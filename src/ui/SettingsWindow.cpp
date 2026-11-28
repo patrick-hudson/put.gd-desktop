@@ -3064,7 +3064,7 @@ void SettingsWindow::showCaptureSettings(const QStringList& affectedActions){
 }
 bool SettingsWindow::showEncryptedLinks(const QString& profileId){
  if(profileId.isEmpty()||profileIndex_<0||profileId_->text()!=profileId)return false;
- // #2145: a destination that can never encrypt has no card: its page opens at the top, as Destinations does.
+ // #2145: a destination that can never encrypt has no card: its page opens as Destinations opens it.
  if(encryptPanel_&&!encryptPanel_->shown()){revealEncryptFor_.clear();return true;}
  // Kept until the card is on screen: a fresh window shows its page, and lays it out, only later.
  revealEncryptFor_=profileId;revealEncryptedLinks();return true;

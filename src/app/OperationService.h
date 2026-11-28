@@ -130,7 +130,8 @@ public:
  // #2145: the editor's and recording review's Encrypt toggle as it opens: {available, on, reason?,
  // shown?}, or empty where the operation doesn't upload (no toggle). shown is false where the
  // destination's type or settings can't make encrypted links at all (Proton Drive, Nextcloud, SFTP
- // without a Link address): the toggle isn't shown, and the reason answers an agent asking for On.
+ // without a Link address) and the choice is off: the toggle isn't shown, and the reason answers an
+ // agent asking for On. A choice that is on there keeps the toggle, so Off stays reachable.
  QJsonObject encryptToggle(const Operation&) const;
  // Whether an upload of this action, as Settings routes it now, could be encrypted (the tray's row).
  bool encryptAvailableFor(const QString& action) const;
@@ -153,7 +154,8 @@ public:
  // choosing it says what to change.
  QJsonObject encryptedEntryState() const;
  // #2145: why this destination can never make encrypted links (its provider's encryptUnavailable),
- // empty where it can. ui.encryptedLinks show refuses with it, as Settings shows no card there.
+ // empty where it can. ui.encryptedLinks show refuses with it while the mode is off, as Settings
+ // shows no card there.
  QString encryptUnavailableFor(const QString& profileId) const;
  // #2119: a person's menu entry was refused by encryptRefusal; emits encryptCheckRequired.
  void announceEncryptCheckRequired(const QString& profileId) {if(!profileId.isEmpty())emit encryptCheckRequired(profileId);}

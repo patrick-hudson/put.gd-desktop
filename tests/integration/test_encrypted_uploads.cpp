@@ -328,7 +328,18 @@ private slots:
    QCOMPARE(f.operations->encryptUnavailableFor("test"),reason);
    const auto refused=show();QCOMPARE(refused.code,QString("encrypt_unavailable"));QCOMPARE(refused.message,reason);QCOMPARE(opened.size(),1);
   }
-  // A route that doesn't upload has no toggle at all.
+  // A choice still on there (Encrypted links on, Link address cleared) keeps the toggle, checked, so Off is reachable.
+ {Fixture on({{"mode","on"}});on.provider->encryptUnavailable="Encrypted links need a Link address for this destination.";PUTGD_TRY_VERIFY(on.operations->ready());
+  Operation op;op.action="region";op.settings=on.settings->snapshot();const auto profile=op.settings.profiles.value("test");
+  op.destination={profile["provider"].toString(),"test",{},profile["settings"].toObject(),profile["credentials"].toObject()};
+  const auto kept=on.operations->encryptToggle(op);QVERIFY(kept.value("shown").toBool(true));QVERIFY(kept["on"].toBool());QVERIFY(!kept["available"].toBool());
+  // Settings keeps that destination's card, so ui.encryptedLinks show opens it.
+  HistoryService onHistory(*on.operations);LocalServer onServer(*on.settings,*on.operations,onHistory);QVERIFY(onServer.listen(on.dir.filePath("runtime")));
+  QStringList onOpened;onServer.setUiActivation([&onOpened](const QString& view,std::function<void(Error)> done){onOpened.append(view);done({});});
+  auto answer=std::make_shared<std::pair<bool,Error>>();
+  onServer.dispatch({{"schemaVersion",1},{"requestId","encrypted-links-show-on"},{"session",onServer.socketPath()},{"method","ui.encryptedLinks"},{"params",QJsonObject{{"action","show"},{"profileId","test"}}}},[answer](Error e,QJsonObject){answer->first=true;answer->second=e;});
+  QVERIFY(waitFor([&]{return answer->first;}));QVERIFY2(!answer->second,qPrintable(answer->second.code));QCOMPARE(onOpened,QStringList{"encryptedLinks:test"});}
+ // A route that doesn't upload has no toggle at all.
   auto local=region();local.destination={};QVERIFY(f.operations->encryptToggle(local).isEmpty());
  }
  // Private sharing shows the entry (a setting to change, not the destination's type), and

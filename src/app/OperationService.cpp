@@ -1552,9 +1552,10 @@ QJsonObject OperationService::encryptToggle(const Operation& op) const {
  const auto options=encryptOptions(op);
  QJsonObject start{{"available",options["available"]},{"on",options["on"]}};if(options.contains("reason"))start["reason"]=options["reason"];
  // #2145: a destination that can never encrypt shows no toggle; a private upload or a missing
- // check is a setting to change, so the toggle stays and a click says what.
+ // check is a setting to change, so the toggle stays and a click says what. A choice still on
+ // there (an SFTP Link address cleared with Encrypted links on) keeps it, so Off stays reachable.
  const auto provider=providers_.find(op.destination.providerId);
- if(!provider||!provider->capabilities(op.destination).encryptUnavailable.isEmpty())start["shown"]=false;
+ if(!options["on"].toBool()&&(!provider||!provider->capabilities(op.destination).encryptUnavailable.isEmpty()))start["shown"]=false;
  return start;
 }
 void OperationService::setEncrypt(const QString& id,bool enabled,JsonReply reply) {
