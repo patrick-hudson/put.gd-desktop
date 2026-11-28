@@ -693,10 +693,10 @@ def _menu_line(tsv, entry=ENTRY):
     return None
 
 
-def _click_in_popup(ctx, popup, point, box):
+def _click_in_popup(ctx, popup, point, box, hover=False):
     ctx._popup = popup
     try:
-        ctx.click_at(*point, head=box.get('head', 0))
+        (ctx.hover if hover else ctx.click_at)(*point, head=box.get('head', 0))
     finally:
         ctx._popup = None
 
@@ -708,7 +708,13 @@ def _click_menu_entry(ctx, scope, role, manager, clicked=None):
         if manager.get('submenu'):
             # The AppImage's Nautilus entry is a script: Scripts, then the entry.
             menu, point = _drawn_entry(ctx, scope, box, manager['submenu'], near)
-            _click_in_popup(ctx, {'pid': menu['pid'], 'rect': menu.get('rect', menu['frame'])}, point, box)
+            popup = {'pid': menu['pid'], 'rect': menu.get('rect', menu['frame'])}
+            _click_in_popup(ctx, popup, point, box)
+            if near:
+                # The submenu is drawn where its parent was, so the pointer left on the
+                # submenu's row can cover an entry's first word and spoil the read (#2144).
+                # Back to the right-click: the popover's corner, clear of every label.
+                _click_in_popup(ctx, popup, near, box, hover=True)
         menu, point = _drawn_entry(ctx, scope, box, near=near)
         ctx.frame('right-click-menu')
         _click_in_popup(ctx, {'pid': menu['pid'], 'rect': menu.get('rect', menu['frame'])}, point, box)
