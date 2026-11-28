@@ -291,13 +291,13 @@ Encryption sits in the shared pipeline between the immutable artifact and naming
    too. A disabled toggle would say nothing. After a failed upload preparation the editor gives
    back its controls with the same rule.
    Where the destination can never encrypt (its `encryptUnavailable` isn't empty: Proton Drive,
-   Nextcloud, SFTP without a Link address) and the upload's choice is off, neither window shows
-   the toggle (#2145). The resident's `OperationService::encryptToggle` sends the window
+   Nextcloud, SFTP without a Link address) and the upload's choice is off when the window opens,
+   neither window shows the toggle (#2145). The resident's `OperationService::encryptToggle` sends the window
    `shown: false` with the reason. Inspect reports `shown: false`, `available: false` and that
    reason; `encrypt` with `on: true` answers `encrypt_unavailable` with it, and `on: false`
    succeeds and changes nothing, since the choice is already off. A choice that is on there (an
    SFTP destination whose Link address was cleared with Encrypted links still on) keeps the
-   toggle, checked, so a click turns it off for this upload. A private upload or a missing check
+   toggle, checked, so a click turns it off for this upload; it stays shown in that window. A private upload or a missing check
    is a setting to change, so the toggle stays there too.
    Recording review shows the toggle whenever the capture's route is an upload with a
    destination (`uploadReviewOptions`), whatever that destination is called, except as just
@@ -357,7 +357,7 @@ Encryption sits in the shared pipeline between the immutable artifact and naming
    `encrypt_passphrase_missing`, `encrypt_passphrase_locked`, then the size refusals. The editor's
    and review's **Encrypt** toggle (`OperationService::encryptOptions`) is offered as On only when
    none of the first three applies, and a click on it shows the first that does. Where the first
-   applies and the choice is off, there is no toggle (#2145). `operation.encrypt`
+   applies and the choice is off when the window opens, there is no toggle (#2145). `operation.encrypt`
    failures are written to the error log under the `upload` kind.
 
    An encrypted request reaches its destination only once its file is encrypted. It skips the
@@ -647,7 +647,7 @@ reachable.
   encrypt: the row never shows for one that can never encrypt, which has no check to run.
 - **No card to open (#2145).** For a saved destination that can never encrypt and whose mode is
   off, `ui.encryptedLinks` `show` opens nothing and answers `encrypt_unavailable` with the
-  provider's reason (`inspect` gives the same reason). One whose mode is still on keeps its card,
+  provider's reason (`inspect` gives the same reason while the form shows the saved settings). One whose mode is still on keeps its card,
   and `show` opens it as usual. The UI's `encryptedLinks:<profileId>` view, reached any other way
   for a destination without a card, opens that destination's page as **Destinations** opens it,
   never scrolled to an empty spot. Settings judges the form as edited: a Link address typed but
