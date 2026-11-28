@@ -128,6 +128,66 @@ private slots:
   QVERIFY(!test->isVisible());QVERIFY(model->item(1)->isEnabled());QVERIFY(model->item(2)->isEnabled());QVERIFY(choice->isEnabled());
   QVERIFY(panel.drive({{"action","mode"},{"mode","on"}},&refusal));QCOMPARE(panel.mode(),QString("on"));
  }
+ // #2145: the panel says whether Settings shows the card: not where the destination's type or
+ // settings can never encrypt, whatever its check says, and On is refused with the reason.
+ void encryptedLinksShownOnlyWhereTheDestinationCanEncrypt_data(){
+  QTest::addColumn<QJsonObject>("profile");QTest::addColumn<QString>("reason");
+  const auto profile=[](const QString& provider,const QJsonObject& settings){return QJsonObject{{"id","p"},{"label","P"},{"provider",provider},{"settings",settings},{"credentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}}};};
+  QTest::newRow("proton drive")<<profile("proton-drive",{})<<"Proton Drive already encrypts files end to end.";
+  QTest::newRow("nextcloud")<<profile("nextcloud",{})<<"Nextcloud share links download HTML files instead of opening them, so an encrypted page can't open there.";
+  QTest::newRow("sftp without a link address")<<profile("sftp",{{"server","files.example.com"},{"publicUrlBase",QJsonValue::Null}})<<"Encrypted links need a Link address for this destination.";
+  QTest::newRow("sftp with a link address")<<profile("sftp",{{"server","files.example.com"},{"publicUrlBase","https://files.example.com/shots/"}})<<QString();
+  QTest::newRow("s3")<<profile("s3",{})<<QString();
+ }
+ void encryptedLinksShownOnlyWhereTheDestinationCanEncrypt(){
+  QFETCH(QJsonObject,profile);QFETCH(QString,reason);
+  QWidget host;auto* form=new QFormLayout(&host);EncryptedLinksPanel panel(&host);
+  panel.build(form,[](QFormLayout* rows,const QString& label,QWidget* control,const QString&){auto* row=new QWidget;auto* line=new QVBoxLayout(row);line->addWidget(control);rows->addRow(label,row);return row;});
+  for(const auto& check:{"untested","passed"}){
+   panel.load(profile,{{"state","passed"},{"encrypt",QJsonObject{{"state",check}}}},false,false);
+   const auto view=panel.viewState();QCOMPARE(panel.shown(),reason.isEmpty());QCOMPARE(view["shown"].toBool(),reason.isEmpty());
+   if(reason.isEmpty())continue;
+   QVERIFY(!view["available"].toBool());QVERIFY(!view["testOffered"].toBool());QCOMPARE(view["reason"].toString(),reason);
+   QString refusal;QVERIFY(!panel.drive({{"action","mode"},{"mode","on"}},&refusal));QCOMPARE(refusal,reason);
+   QVERIFY(panel.drive({{"action","mode"},{"mode","off"}},&refusal));
+  }
+  if(reason.isEmpty())return;
+  // A mode still on there (an SFTP Link address cleared after turning it on) keeps the card, so Off is reachable.
+  auto on=profile;on["encrypt"]=QJsonObject{{"mode","on"}};panel.load(on,{{"state","passed"},{"encrypt",QJsonObject{{"state","passed"}}}},false,false);
+  QVERIFY(panel.shown());QVERIFY(!panel.viewState()["available"].toBool());
+  QCOMPARE(panel.viewState()["reason"].toString(),reason+" Until then, encrypted uploads here fail. Choose Off to upload without encryption.");
+  QString refusal;QVERIFY(panel.drive({{"action","mode"},{"mode","off"}},&refusal));QCOMPARE(panel.mode(),QString("off"));
+ }
+ // #2145: in the window there is no Encrypted links card, and encryptedLinks:<id> lands on the
+ // destination itself, where it can never encrypt; on SFTP the card comes and goes with the Link
+ // address as it is typed.
+ void encryptedLinksCardOnlyWhereTheDestinationCanEncrypt(){
+  QTemporaryDir dir;CredentialStore secrets;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(Settings::developmentTemplate(),{}));
+  UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("destinations");window.show();auto* settings=window.settings();
+  const auto inspect=[&]{auto state=std::make_shared<QJsonObject>();settings->encryptedLinksCommand({{"action","inspect"}},[state](Error,QJsonObject s){*state=s;});(void)waitFor([&]{return !state->isEmpty();});return *state;};
+  auto* section=window.findChild<QWidget*>("encryptedLinksSection");auto* provider=window.findChild<QComboBox*>("storageProvider");QVERIFY(section&&provider);
+  QVERIFY(waitFor([&]{return section->isVisible();}));QVERIFY(inspect()["shown"].toBool());
+  const auto id=inspect()["profileId"].toString();QVERIFY(!id.isEmpty());
+  const auto saved=[&]{return service.document()["profiles"].toArray()[0].toObject();};
+  for(const auto& [type,reason]:QList<QPair<QString,QString>>{{"proton-drive","Proton Drive already encrypts files end to end."},{"nextcloud","Nextcloud share links download HTML files instead of opening them, so an encrypted page can't open there."},{"sftp","Encrypted links need a Link address for this destination."}}){
+   provider->setCurrentIndex(provider->findData(type));PUTGD_TRY_COMPARE(saved()["provider"].toString(),type);
+   QVERIFY2(waitFor([&]{return !section->isVisibleTo(&window);}),qPrintable(type));
+   auto state=inspect();QVERIFY(!state["shown"].toBool());QVERIFY(!state["available"].toBool());QCOMPARE(state["reason"].toString(),reason);
+   auto answer=std::make_shared<std::pair<bool,Error>>();settings->encryptedLinksCommand({{"action","mode"},{"mode","on"}},[answer](Error e,QJsonObject){answer->first=true;answer->second=e;});
+   QVERIFY(waitFor([&]{return answer->first;}));QCOMPARE(answer->second.code,QString("encrypt_unavailable"));QCOMPARE(answer->second.message,reason);
+   // encryptedLinks:<id> opens the destination, at its top, with no card to scroll to.
+   QVERIFY(settings->showEncryptedLinks(id));PUTGD_VERIFY_STEADY(!section->isVisibleTo(&window),50);
+  }
+  auto* link=window.findChild<QLineEdit*>("sftpPublicUrlBase");QVERIFY(link);
+  link->setFocus();link->setText("https://files.example.com/shots/");emit link->textEdited(link->text());
+  QVERIFY(waitFor([&]{return section->isVisibleTo(&window);}));
+  auto state=inspect();QVERIFY(state["shown"].toBool());QVERIFY(state["testOffered"].toBool());QVERIFY(state["reason"].toString().startsWith("Needs"));
+  link->clear();emit link->textEdited(link->text());
+  QVERIFY(waitFor([&]{return !section->isVisibleTo(&window);}));QVERIFY(!inspect()["shown"].toBool());
+  // Back to a destination that can encrypt: the card is there again.
+  provider->setCurrentIndex(provider->findData("s3"));PUTGD_TRY_COMPARE(saved()["provider"].toString(),QString("s3"));
+  QVERIFY(waitFor([&]{return section->isVisibleTo(&window);}));QVERIFY(inspect()["shown"].toBool());
+ }
  // #2118: in the window, the card follows the resident's check: untested until a check passes,
  // changed once the connection differs from the one checked, and its Test button is the
  // destination's own test.

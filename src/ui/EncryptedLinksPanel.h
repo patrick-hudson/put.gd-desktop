@@ -31,6 +31,9 @@ public:
  bool drive(const QJsonObject& command,QString* refusal);
  QString mode() const;
  QWidget* control() const;
+ // #2145: whether Settings shows the card: only where this destination can make encrypted links
+ // (not Proton Drive, Nextcloud, or SFTP until a Link address is typed), or its mode is still on.
+ bool shown() const;
 signals:
  void edited();
  void storePassphrase(const QString& passphrase);
@@ -43,6 +46,6 @@ private:
  void refresh();
  QComboBox* mode_=nullptr;QLabel* state_=nullptr;QLineEdit* passphrase_=nullptr;QPushButton* store_=nullptr;QPushButton* unlock_=nullptr;QLabel* stored_=nullptr;QPushButton* test_=nullptr;
  QFormLayout* form_=nullptr;QWidget* passphraseRow_=nullptr;
- QString provider_,profileId_,credentialMode_,checkState_,checkReason_,hintFor_;bool loaded_=false,connectionPassed_=false,testing_=false,testStartable_=true;
+ QString typeReason_,profileId_,credentialMode_,checkState_,checkReason_,hintFor_;bool keepsMode_=false,loaded_=false,connectionPassed_=false,testing_=false,testStartable_=true;
 };
 }

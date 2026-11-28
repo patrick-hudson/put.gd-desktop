@@ -1462,6 +1462,8 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
    return made;});
  pageLayout->insertWidget(pageLayout->indexOf(PreferenceRows::sectionFor(credentialForm)),sftpPanel_);
  connect(sftpPanel_,&SftpPanel::edited,this,[this]{if(loading_)return;dirty();queueEdit(sftpPanel_,"/profiles/{profile}/settings");if(updateProviderVisibility_)updateProviderVisibility_();});
+ // #2145: the Encrypted links card comes and goes with the Link address as it is typed, before the edit is sent.
+ if(auto* link=sftpPanel_->findChild<QLineEdit*>("sftpPublicUrlBase"))connect(link,&QLineEdit::textChanged,this,[this]{if(!loading_&&providerType_->currentData()==SftpPanel::provider())loadEncryptPanel(true);});
  connect(sftpPanel_,&SftpPanel::secretsEdited,this,[this]{if(!loading_){updateStoreButtons();emit viewStateChanged();}});
  connect(sftpPanel_,&SftpPanel::addressChanged,this,[this]{sftpInspected_.clear();QTimer::singleShot(900,this,[this]{inspectSftp();});});
  connect(sftpPanel_,&SftpPanel::trustRequested,this,[this](const QString& fingerprint){if(admitSetup())beginSetup("trustHostKey",{{"fingerprint",fingerprint}});});
@@ -1484,7 +1486,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  const auto relabel=[](QFormLayout* form,QWidget* row,const QString& text){auto* holder=PreferenceRows::labelFor(form,row);if(auto* label=holder?holder->findChild<QLabel*>():nullptr)label->setText(text);};
  // #2079: Encrypted links, after Credentials: Test upload and link there decides whether it's offered.
  auto* encryptForm=PreferenceRows::card(pageLayout,"Encrypted links","Encrypts uploads on this computer. Only someone with the full link, and the passphrase when one is set, can open them.");
- encryptForm->parentWidget()->setObjectName("encryptedLinksSection");
+ encryptForm->parentWidget()->setObjectName("encryptedLinksSection");encryptSection_=PreferenceRows::sectionFor(encryptForm);
  encryptPanel_=new EncryptedLinksPanel(this);
  encryptPanel_->build(encryptForm,[&](QFormLayout* form,const QString& label,QWidget* control,const QString& hint){return setting(form,label,control,{},hint);});
  connect(encryptPanel_,&EncryptedLinksPanel::edited,this,[this]{if(loading_)return;dirty();queueEdit(encryptPanel_->control(),"/profiles/{profile}/encrypt");emit viewStateChanged();});
@@ -3062,6 +3064,8 @@ void SettingsWindow::showCaptureSettings(const QStringList& affectedActions){
 }
 bool SettingsWindow::showEncryptedLinks(const QString& profileId){
  if(profileId.isEmpty()||profileIndex_<0||profileId_->text()!=profileId)return false;
+ // #2145: a destination that can never encrypt has no card: its page opens at the top, as Destinations does.
+ if(encryptPanel_&&!encryptPanel_->shown()){revealEncryptFor_.clear();return true;}
  // Kept until the card is on screen: a fresh window shows its page, and lays it out, only later.
  revealEncryptFor_=profileId;revealEncryptedLinks();return true;
 }
@@ -3071,6 +3075,7 @@ void SettingsWindow::revealEncryptedLinks(){
   // findControl: the destination page may live in the main window, outside this one.
   auto* section=findControl<QWidget*>("encryptedLinksSection");
   if(revealEncryptFor_.isEmpty()||!section||!encryptPanel_||profileId_->text()!=revealEncryptFor_){if(profileId_->text()!=revealEncryptFor_)revealEncryptFor_.clear();return;}
+  if(!encryptPanel_->shown()){revealEncryptFor_.clear();return;}
   if(!section->isVisible())return;
   auto* test=findControl<QPushButton*>("encryptedLinksTest");
   QWidget* target=test&&test->isVisible()&&test->isEnabled()?static_cast<QWidget*>(test):encryptPanel_->control();
@@ -4258,6 +4263,8 @@ void SettingsWindow::loadEncryptPanel(bool edited){
  // The connection's own check, likewise, so "Uploads work here" is said only of the connection shown.
  status["state"]=checkState(profile);
  encryptPanel_->load(profile,status,false,edited);
+ // #2145: no card where the destination can never encrypt; on SFTP it comes and goes with the Link address.
+ if(encryptSection_)encryptSection_->setVisible(encryptPanel_->shown());
  loading_=previous;
 }
 // ui.encryptedLinks (#2079): inspect the Encrypted links card, change its mode or unlock its passphrase.

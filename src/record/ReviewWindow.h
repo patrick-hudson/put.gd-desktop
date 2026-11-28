@@ -552,7 +552,7 @@ private:
     QActionGroup *speeds_ = nullptr, *formats_ = nullptr;
     QAction* includeAudio_ = nullptr;
     QLabel* destinationFull_ = nullptr;
-    QPushButton* encrypt_ = nullptr; bool encryptAvailable_ = false; QString encryptReason_;
+    QPushButton* encrypt_ = nullptr; bool encryptAvailable_ = false, encryptUnsupported_ = false; QString encryptReason_;
     QPushButton *errorDetails_ = nullptr, *upload_ = nullptr, *save_ = nullptr, *cancel_ = nullptr;
     FileDialog* chooser_ = nullptr;
     QTimer frameTimer_;  // only with PUTGD_RECORD_REVIEW_DELAY_MS (tests, the catalog): frames asked that long after a seek

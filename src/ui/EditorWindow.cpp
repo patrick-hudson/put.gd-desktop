@@ -1020,6 +1020,9 @@ void EditorWindow::setNotice(const QString& reason){
 void EditorWindow::setEncrypt(const QJsonObject& encrypt) {
  if(encrypt.isEmpty()){encrypt_->hide();return;}
  encryptAvailable_=encrypt.value("available").toBool();encryptReason_=encrypt.value("reason").toString();
+ // #2145: a destination that can never encrypt shows no toggle; its reason still answers an agent.
+ encryptUnsupported_=!encrypt.value("shown").toBool(true);
+ if(encryptUnsupported_){encryptAvailable_=false;{const QSignalBlocker block(encrypt_);encrypt_->setChecked(false);}encrypt_->hide();return;}
  {const QSignalBlocker block(encrypt_);encrypt_->setChecked(encrypt.value("on").toBool());}
  // Off is always possible; On only where the destination passed its encrypted-page check, and a
  // click where it didn't shows why (#2118).
@@ -1037,6 +1040,7 @@ void EditorWindow::showEncryptReason() {
  saveFeedbackTimer_->stop();message_->setText(encryptReason_);message_->setWordWrap(true);Ui::role(message_,"secondary");message_->show();placeDestination();saveFeedback_->announce(encryptReason_);
 }
 bool EditorWindow::setEncryptOn(bool on,QString* refusal) {
+ if(encryptUnsupported_){if(!on)return true;*refusal=encryptReason_;return false;}
  if(encrypt_->isHidden()){*refusal=QStringLiteral("This edit has no upload destination.");return false;}
  if(on&&!encryptAvailable_){*refusal=encryptReason_;showEncryptReason();return false;}
  // Asking for the state it already has changes nothing and succeeds.

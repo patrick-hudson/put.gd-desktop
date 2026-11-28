@@ -168,6 +168,21 @@ private slots:
   const auto off=ask(*session,"encrypt",{{"on",false}});QVERIFY2(!off.error,qPrintable(off.error.code+": "+off.error.message));QVERIFY(!off.result["on"].toBool());
   QVERIFY(!ask(*session,"cancel").error);
  }
+ // #2145: a destination that can never encrypt (Proton Drive, Nextcloud, SFTP without a Link
+ // address) shows no toggle; an agent asking for On is told why, and Off succeeds.
+ void encryptToggleHiddenWhereTheDestinationCantEncrypt(){
+  QTemporaryDir root;const auto staging=root.filePath("editing");const auto reason=QString("Proton Drive already encrypts files end to end.");
+  auto session=std::make_shared<EditorSession>();EditorResult result;std::atomic_int changes{0};session->setEncryptHandler([&](bool){++changes;});
+  std::thread worker([&]{auto image=noise({160,90},9);result=EditorJob(staging,PUTGD_PRODUCT_UI_PATH).withLinks(true).withEncrypt({{"available",false},{"on",false},{"reason",reason},{"shown",false}}).run(image,"Upload to synthetic destination",64*1024*1024,session);});
+  auto joined=qScopeGuard([&]{session->cancel();if(worker.joinable())worker.join();});
+  QVERIFY(waitPhase(*session,"editing"));
+  const auto encryptOf=[&]{const auto state=ask(*session,"inspect").result;return state["view"].toObject().contains("encrypt")?state["view"].toObject()["encrypt"].toObject():state["encrypt"].toObject();};
+  auto encrypt=encryptOf();QVERIFY2(!encrypt["shown"].toBool()&&!encrypt["available"].toBool()&&!encrypt["on"].toBool(),qPrintable(QJsonDocument(encrypt).toJson()));QCOMPARE(encrypt["reason"].toString(),reason);
+  const auto refused=ask(*session,"encrypt",{{"on",true}});QCOMPARE(refused.error.code,QString("encrypt_unavailable"));QCOMPARE(refused.error.message,reason);
+  const auto off=ask(*session,"encrypt",{{"on",false}});QVERIFY2(!off.error,qPrintable(off.error.code+": "+off.error.message));
+  QVERIFY(!encryptOf()["shown"].toBool());QCOMPARE(changes.load(),0);
+  QVERIFY(!ask(*session,"cancel").error);
+ }
  // #1618: the saved Quick redact words and patterns ride the bootstrap frame, only when
  // not empty, and the editor accepts them (its exact key count allows both). redactText's own
  // checks answer at once, before any recognition: terms and patterns need the list category.

@@ -144,7 +144,7 @@ OperationService::OperationService(QString root,SettingsService& settings,Provid
   auto options=uploadReviewOptions(op,providers_);
   // #2079: the review's Encrypt toggle starts from the destination's setting.
   // Shown for an upload route, whatever the destination is called.
-  if(routeOf(op).destination=="upload"&&!op.destination.profileId.isEmpty()){const auto encrypt=encryptOptions(op);QJsonObject start{{"available",encrypt["available"]},{"on",encrypt["on"]}};if(encrypt.contains("reason"))start["reason"]=encrypt["reason"];options["encrypt"]=start;}
+  if(const auto encrypt=encryptToggle(op);!encrypt.isEmpty())options["encrypt"]=encrypt;
   return options;
  };
  host.encrypt=[this](const QString& id,bool on){recordEncrypt(id,on);};
@@ -708,8 +708,7 @@ void OperationService::runCheck(Job job) {
  const auto captureStyle=op.settings.captureStyle;const auto styleLimit=std::min(op.settings.limits.imagePixels,op.settings.limits.imageBytes/4);
  const auto coveredRoot=root_+"/covered/"+id;
  // #2079: Open in editor offers the Encrypt toggle beside Upload, as Capture region & edit does.
- const auto encryptNow=encryptOptions(op);
- const QJsonObject encryptStart=routeOf(op).destination=="upload"&&!op.destination.profileId.isEmpty()?QJsonObject{{"available",encryptNow["available"]},{"on",encryptNow["on"]},{"reason",encryptNow["reason"]}}:QJsonObject{};
+ const auto encryptStart=encryptToggle(op);
  session->setEncryptHandler([owner=QPointer<OperationService>(this),id](bool on){
   QMetaObject::invokeMethod(QCoreApplication::instance(),[owner,id,on]{if(owner&&!owner->stopping_)owner->recordEncrypt(id,on);},Qt::QueuedConnection);
  });
@@ -1126,8 +1125,7 @@ void OperationService::startEditing(Operation op,std::shared_ptr<std::atomic_boo
   },Qt::QueuedConnection);
  });
  // #2079: the Encrypt toggle beside Upload, starting from the destination's setting; each change is this upload's choice.
- const auto encryptOptionsNow=encryptOptions(op);
- const QJsonObject encryptStart=routeOf(op).destination=="upload"&&!op.destination.profileId.isEmpty()?QJsonObject{{"available",encryptOptionsNow["available"]},{"on",encryptOptionsNow["on"]},{"reason",encryptOptionsNow["reason"]}}:QJsonObject{};
+ const auto encryptStart=encryptToggle(op);
  session->setEncryptHandler([owner=QPointer<OperationService>(this),id=op.id](bool on){
   QMetaObject::invokeMethod(QCoreApplication::instance(),[owner,id,on]{if(owner&&!owner->stopping_)owner->recordEncrypt(id,on);},Qt::QueuedConnection);
  });
@@ -1512,6 +1510,13 @@ QJsonObject OperationService::encryptedEntryState() const {
  if(!unavailable.isEmpty()){out["reason"]="encrypt_unavailable";out["message"]=unavailable;}
  return out;
 }
+QString OperationService::encryptUnavailableFor(const QString& profileId) const {
+ const auto snapshot=settings_.snapshot();if(!snapshot.profiles.contains(profileId))return {};
+ const auto profile=snapshot.profiles.value(profileId);const auto providerId=profile["provider"].toString();
+ const auto provider=providers_.find(providerId);
+ const Destination destination{providerId,profileId,{},profile["settings"].toObject(),profile["credentials"].toObject()};
+ return provider?provider->capabilities(destination).encryptUnavailable:QStringLiteral("This destination is unavailable.");
+}
 QJsonObject OperationService::encryptStateFor(const QString& action) const {
  Operation op;op.action=action;op.settings=settings_.snapshot();
  const auto route=op.settings.actions.value(action);
@@ -1541,6 +1546,16 @@ QJsonObject OperationService::encryptOptions(const Operation& op) const {
   else if(check.value("state")!="passed"){out["reason"]=encryptCheckMessage(check,op.settings.profiles.value(op.destination.profileId));out["checkRequired"]=true;}
   else out["available"]=true;}
  out["on"]=on;return out;
+}
+QJsonObject OperationService::encryptToggle(const Operation& op) const {
+ if(routeOf(op).destination!="upload"||op.destination.profileId.isEmpty())return {};
+ const auto options=encryptOptions(op);
+ QJsonObject start{{"available",options["available"]},{"on",options["on"]}};if(options.contains("reason"))start["reason"]=options["reason"];
+ // #2145: a destination that can never encrypt shows no toggle; a private upload or a missing
+ // check is a setting to change, so the toggle stays and a click says what.
+ const auto provider=providers_.find(op.destination.providerId);
+ if(!provider||!provider->capabilities(op.destination).encryptUnavailable.isEmpty())start["shown"]=false;
+ return start;
 }
 void OperationService::setEncrypt(const QString& id,bool enabled,JsonReply reply) {
  const auto found=active_.constFind(id);

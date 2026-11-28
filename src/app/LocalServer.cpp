@@ -210,6 +210,8 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(p["action"]=="show"){
    if(!uiActivation_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
    const auto id=p["profileId"].toString();if(!settings_.snapshot().profiles.contains(id)){reply({"profile_not_found","No destination has this ID.",{}},{});return;}
+   // #2145: a destination that can never encrypt has no card to open; nothing opens, and the answer says why.
+   if(const auto unavailable=operations_.encryptUnavailableFor(id);!unavailable.isEmpty()){reply({"encrypt_unavailable",unavailable,{{"profileId",id}}},{});return;}
    uiActivation_("encryptedLinks:"+id,[reply=std::move(reply),id](Error error){reply(error,{{"shown","encryptedLinks"},{"profileId",id}});});return;
   }
   if(!uiCommand_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
