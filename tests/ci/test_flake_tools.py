@@ -48,7 +48,7 @@ FAKE_CTEST = textwrap.dedent('''\
     if '-R' in args:
         pattern = re.compile(args[args.index('-R') + 1])
         chosen = [name for name in selected if pattern.search(name)]
-        # Like CTest's fixtures: a selected test brings the setup tests it needs.
+        # Like CTest's fixtures: a selected test brings the setup tests it needs (FIXTURES_REQUIRED).
         extra = [setup for name in chosen for setup in spec.get('fixtures', {}).get(name, [])]
         selected = [name for name in selected if name in chosen or name in extra]
     cases, failed = [], 0
@@ -262,7 +262,7 @@ class Retry(unittest.TestCase):
                         'ui_catalog_render_2': {'labels': ['integration'], 'results': ['fail', 'pass']},
                         'ui_catalog_render': {'labels': ['integration'], 'results': ['notrun', 'notrun']}}) as fake:
             spec = json.loads(fake.spec.read_text())
-            spec['fixtures'] = {'ui_catalog_render_2': ['ui_catalog_render_1']}
+            spec['fixtures'] = {'ui_catalog_render': ['ui_catalog_render_1', 'ui_catalog_render_2']}
             fake.spec.write_text(json.dumps(spec))
             self.assertEqual(self.run_retry(fake).returncode, 1)
             self.assertEqual(self.ledger(fake)['summary']['failed'], ['ui_catalog_render', 'ui_catalog_render_1'])

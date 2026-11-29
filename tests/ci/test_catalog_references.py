@@ -107,7 +107,8 @@ class Checking(unittest.TestCase):
             first, second, output = root / '1', root / '2', root / 'dark'
             for shard, ok in ((first, True), (second, False)):
                 shard.mkdir()
-                (shard / check.REPORT).write_text(json.dumps({'ok': ok, 'parts': [shard.name], 'problem': 'broke'}))
+                (shard / check.REPORT).write_text(json.dumps({'ok': ok, 'parts': [shard.name], 'problem': 'broke',
+                                                              'scheme': 'dark', 'textScale': None}))
 
             def run(*shards):
                 merged = []
@@ -130,6 +131,11 @@ class Checking(unittest.TestCase):
 
             self.assertEqual(run(first, second), (1, []))
             self.assertEqual(run(first, root / 'never-ran'), (1, []))
+            light = root / 'light'
+            light.mkdir()
+            (light / check.REPORT).write_text(json.dumps({'ok': True, 'parts': ['x'], 'scheme': 'light',
+                                                          'textScale': None}))
+            self.assertEqual(run(first, light), (1, []))
             result, merged = run(first)
             self.assertEqual(result, 0)
             self.assertEqual(merged, [[first]])

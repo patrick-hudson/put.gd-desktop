@@ -205,6 +205,9 @@ def main(argv=None):
             except (OSError, ValueError):
                 return finish(False, 'shard %s has no readable %s; it did not run' % (shard, REPORT))
             report['shards'].append({'parts': check.get('parts'), 'renderSeconds': check.get('renderSeconds')})
+            if check.get('scheme') != args.scheme or check.get('textScale') != args.text_scale:
+                return finish(False, 'shard %s is a %s render at text scale %s, not this one' % (
+                    shard, check.get('scheme'), check.get('textScale')))
             if not check.get('ok'):
                 return finish(False, 'shard %s failed: %s' % (','.join(check.get('parts') or []), check.get('problem')))
         status = merge(args.catalog, output, shards)
