@@ -1368,6 +1368,7 @@ void FilmstripTimeline::paintEvent(QPaintEvent*) {
                     const bool edgeLit = hovered(start ? Target::CoverStart : Target::CoverEnd, mask.id) || (dragId_ == mask.id && drag_ == (start ? Drag::CoverStart : Drag::CoverEnd));
                     if (!selected && !edgeLit) continue;
                     const double w = edgeLit ? 3 : 2;
+                    p.setPen(Qt::NoPen);
                     p.setBrush(ink);
                     p.drawRect(QRectF(start ? bar.left() + 2 : bar.right() - 2 - w, bar.top() + 3, w, bar.height() - 6));
                 }
@@ -1413,7 +1414,9 @@ void FilmstripTimeline::paintEvent(QPaintEvent*) {
             if (t < span.start || t > span.end) continue;
             const bool lit = hovered(start ? Target::CutStart : Target::CutEnd, cut.id) || (dragId_ == cut.id && drag_ == (start ? Drag::CutStart : Drag::CutEnd));
             const double x = xAt(t), y = strip.center().y();
-            Ui::paintRoundedBox(&p, QRectF(x - 5, y - 13, 10, 26), lit ? c.accentHover : c.accent, c.playOutline, 3);
+            // The outline is translucent: lay it under the grip, not over its fill.
+            Ui::paintRoundedBox(&p, QRectF(x - 5, y - 13, 10, 26), c.playOutline, {}, 3);
+            Ui::paintRoundedBox(&p, QRectF(x - 4, y - 12, 8, 24), lit ? c.accentHover : c.accent, {}, 3);
         }
     }
 

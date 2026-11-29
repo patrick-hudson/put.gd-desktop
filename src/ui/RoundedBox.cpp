@@ -96,15 +96,18 @@ void paintRoundedBox(QPainter* p, const QRectF& bounds, const QColor& fill, cons
     p->setRenderHint(QPainter::Antialiasing);
     p->setPen(Qt::NoPen);
     const QPainterPath outer = roundedPath(box, radius, corners);
+    const bool stroked = stroke.isValid() && stroke.alpha() > 0 && strokeWidth > 0;
+    // A whole number of device pixels, so straight edges stay crisp.
+    const QPointF scale = deviceScale(p);
+    const qreal devicePixels = std::max<qreal>(1, std::round(strokeWidth * std::min(scale.x(), scale.y())));
+    const qreal wx = devicePixels / scale.x(), wy = devicePixels / scale.y();
     if (fill.isValid() && fill.alpha() > 0) {
         p->setBrush(fill);
-        p->drawPath(outer);
+        // Under an outline the fill stops halfway into the ring: the ring covers its edge, and
+        // the fill's colour doesn't tint the ring's antialiased outer pixels.
+        p->drawPath(stroked ? roundedPath(box.adjusted(wx / 2, wy / 2, -wx / 2, -wy / 2), innerRadius(radius, std::max(wx, wy) / 2), corners) : outer);
     }
-    if (stroke.isValid() && stroke.alpha() > 0 && strokeWidth > 0) {
-        // A whole number of device pixels, so straight edges stay crisp.
-        const QPointF scale = deviceScale(p);
-        const qreal devicePixels = std::max<qreal>(1, std::round(strokeWidth * std::min(scale.x(), scale.y())));
-        const qreal wx = devicePixels / scale.x(), wy = devicePixels / scale.y();
+    if (stroked) {
         const QRectF inner = box.adjusted(wx, wy, -wx, -wy);
         QPainterPath ring = outer;
         if (!inner.isEmpty()) {
