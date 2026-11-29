@@ -94,7 +94,8 @@ void ActivityStrip::start(const QString& text) {
 }
 
 void ActivityStrip::stop(bool immediately) {
-    if (!active_) return;
+    // A strip already closing still goes at once when asked.
+    if (!active_ && !immediately) return;
     active_ = false;
     retarget(0, closeSeconds);
     if (immediately || revealFor_ <= 0) {
