@@ -139,6 +139,12 @@ Per provider:
 | Custom uploader | Empty | False |
 | Proton Drive | "Proton Drive already encrypts files end to end." | False |
 
+A non-empty `encryptUnavailable` also hides the ways to ask for encryption (#2145): Settings'
+**Encrypted links** card (Settings mirrors the rule in `EncryptedLinksPanel`, as it has no
+providers), the editor's and recording review's **Encrypt** toggle and the tray's **Capture
+region (encrypted)**, and file managers hide **Upload encrypted with put.gd** where they can
+(#2136). A mode or choice still on there keeps the card and the toggle, so **Off** stays reachable.
+
 So a presigned or authorized link still takes one-page encrypted uploads up to 64 MB. A file
 over 64 MB and up to 2 GB fails there with `encrypt_split_unavailable`, because it needs the
 two-file form; a file over 2 GB fails with `encrypt_too_large` on every destination. `ProviderCapabilities::toJson` gives the

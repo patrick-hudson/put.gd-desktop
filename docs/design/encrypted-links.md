@@ -284,14 +284,24 @@ Encryption sits in the shared pipeline between the immutable artifact and naming
    the destination can encrypt (`available`); Off always is. Asking for the state the toggle
    already has succeeds and changes nothing, even while the toggle is disabled. Turning it on
    where encryption is unavailable answers `encrypt_unavailable` with the reason before any other
-   refusal, an export in review included. Where encryption is unavailable the toggle stays
+   refusal, an export in review included. Where encryption is unavailable but the destination
+   could encrypt (a private upload, or a check that hasn't passed), the toggle stays
    clickable (#2118): a click leaves it off and shows the reason in the editor's message line
    or the review's status band, and its tooltip and accessible description carry the reason
    too. A disabled toggle would say nothing. After a failed upload preparation the editor gives
    back its controls with the same rule.
+   Where the destination can never encrypt (its `encryptUnavailable` isn't empty: Proton Drive,
+   Nextcloud, SFTP without a Link address) and the upload's choice is off when the window opens,
+   neither window shows the toggle (#2145). The resident's `OperationService::encryptToggle` sends the window
+   `shown: false` with the reason. Inspect reports `shown: false`, `available: false` and that
+   reason; `encrypt` with `on: true` answers `encrypt_unavailable` with it, and `on: false`
+   succeeds and changes nothing, since the choice is already off. A choice that is on there (an
+   SFTP destination whose Link address was cleared with Encrypted links still on) keeps the
+   toggle, checked, so a click turns it off for this upload; it stays shown in that window. A private upload or a missing check
+   is a setting to change, so the toggle stays there too.
    Recording review shows the toggle whenever the capture's route is an upload with a
-   destination (`uploadReviewOptions`), whatever that destination is called, and disables it
-   while an export runs. `recording.upload`'s own `encrypt` decides that upload alone and
+   destination (`uploadReviewOptions`), whatever that destination is called, except as just
+   described, and disables it while an export runs. `recording.upload`'s own `encrypt` decides that upload alone and
    never moves the toggle; without it the upload takes the toggle's choice as the window shows
    it. `RecordingService::exportTo` fixes that choice when the export starts and keeps it in
    the export request, so Try again (`retryExport`) uses the same choice, and a toggle change
@@ -346,7 +356,8 @@ Encryption sits in the shared pipeline between the immutable artifact and naming
    The order is `encrypt_unavailable`, `encrypt_needs_link`, `encrypt_check_required`,
    `encrypt_passphrase_missing`, `encrypt_passphrase_locked`, then the size refusals. The editor's
    and review's **Encrypt** toggle (`OperationService::encryptOptions`) is offered as On only when
-   none of the first three applies, and a click on it shows the first that does. `operation.encrypt`
+   none of the first three applies, and a click on it shows the first that does. Where the first
+   applies and the choice is off when the window opens, there is no toggle (#2145). `operation.encrypt`
    failures are written to the error log under the `upload` kind.
 
    An encrypted request reaches its destination only once its file is encrypted. It skips the
@@ -552,18 +563,31 @@ capabilities JSON gives them as `encryptedLinks` (true when `encryptUnavailable`
 | SFTP with a Link address | Both forms, if the web server serves `.html` as `text/html`. Without a Link address: "Encrypted links need a Link address for this destination." |
 | Custom uploaders (HTTP) | One page only, and only when the Test check passes. The server names what it stores, so the link has the server's name, not put.gd's random one. |
 | Nextcloud | No: "Nextcloud share links download HTML files instead of opening them, so an encrypted page can't open there." |
-| Proton Drive | Off: "Proton Drive already encrypts files end to end." |
+| Proton Drive | No: "Proton Drive already encrypts files end to end." |
 
 Every destination that can encrypt still needs a passed Test check, with an https link, before
-its first encrypted upload. Settings refuses **On** and **On with a passphrase** on Nextcloud and
-Proton Drive ([configuration](configuration.md#encrypted-links-setting)).
+its first encrypted upload. Where a destination can never encrypt (Nextcloud, Proton Drive, SFTP
+without a Link address), put.gd offers nothing about it (#2145): Settings shows no **Encrypted
+links** card, the editor and recording review show no **Encrypt** toggle, and the tray shows no
+**Capture region (encrypted)**. File managers hide **Upload encrypted with put.gd** where they
+can (#2136; the user guide lists the ones that keep it). The one exception is a mode still on
+there, which keeps the card and the toggle so **Off** stays reachable. The configuration refuses
+**On** and **On with a passphrase** on Nextcloud and Proton Drive
+([configuration](configuration.md#encrypted-links-setting)); an SFTP destination keeps its mode
+when its Link address is cleared. A request that asks to encrypt on any of them is refused with
+`encrypt_unavailable`.
 
 ## Settings and the passphrase
 
 A destination's default is its profile's `encrypt` key, `{mode, passphraseCredentials}`, with
 `mode` `off` (also when absent), `on` or `passphrase`
 ([configuration](configuration.md#encrypted-links-setting)). Settings → Destinations shows it as
-**Encrypted links**: **Off**, **On** or **On with a passphrase**. Changing it affects new uploads
+**Encrypted links**: **Off**, **On** or **On with a passphrase**, on every destination that can
+encrypt. On one that can't, the card isn't there (#2145); an SFTP destination's card appears as
+soon as a **Link address** is typed in the form and goes when it is cleared. A mode still on
+where the destination can't encrypt (a Link address cleared after turning it on) keeps the card,
+with the reason and "Until then, encrypted uploads here fail. Choose Off to upload without
+encryption.", so **Off** stays one choice away. Changing it affects new uploads
 only. **On** stays offered only after a passed check of the connection as shown; **Off**
 always is. Editing any connection setting marks a check that ran on the saved connection `changed` in the
 window until the edited destination passes a Test; a destination with no check stays
@@ -572,7 +596,8 @@ store, stays typed when it is refused, and is cleared with the other typed secre
 Settings closes. Saving a destination whose **Encrypted links** mode didn't change leaves its
 `encrypt` object exactly as saved, `passphraseCredentials` included. Agents drive it with
 `ui.encryptedLinks` (MCP `drive_encrypted_links`): `inspect`, `mode`, `unlock`, `test` and `show`. Its `available` says
-whether encryption can be turned on there, `modeEnabled` whether the choice can change and
+whether encryption can be turned on there, `shown` whether Settings shows the card (false where
+the destination can never encrypt and its mode is off, with `reason` saying why), `modeEnabled` whether the choice can change and
 `saved` whether the file has the mode shown, with nothing for this
 destination still waiting to save. `mode` answers only once the file has the new
 mode and a fresh read from the resident confirms it, or with `settings_not_saved` when it isn't
@@ -581,9 +606,12 @@ saved or can't be confirmed (#2103): until then an agent's next
 
 ### Saying what On needs
 
-On a destination that offers encrypted links (not Proton Drive or Nextcloud, whose card says
-why instead and has no Test button), **On** waits for one passed Test, and every place that can
-ask for encryption says so in plain words with the next step (#2118). A disabled choice with nothing beside it read as broken.
+On a destination that offers encrypted links, **On** waits for one passed Test, and every place
+that can ask for encryption says so in plain words with the next step (#2118). A disabled choice
+with nothing beside it read as broken. A destination that can never encrypt (Proton Drive,
+Nextcloud, SFTP without a Link address) has no card and no toggle at all (#2145): a card there
+could only ever say no. The exception is a mode still on there, which keeps both so **Off** stays
+reachable.
 
 - **Settings.** Under the choice, the **Encrypted links** card says what **On** needs and why,
   and shows its own **Test upload and link**, which starts the destination's own test as the
@@ -615,7 +643,15 @@ ask for encryption says so in plain words with the next step (#2118). A disabled
   no longer passes. Selecting it then opens Settings at that destination's **Encrypted links**
   card (the UI's `encryptedLinks:<profileId>` view), with **Test upload and link** focused, and
   captures nothing. No new tray row and no dialog. `ui.encryptedLinks` `show` opens the same
-  `encryptedLinks:<profileId>` target for agents.
+  `encryptedLinks:<profileId>` target for agents. All of this is for destinations that can
+  encrypt: the row never shows for one that can never encrypt, which has no check to run.
+- **No card to open (#2145).** For a saved destination that can never encrypt and whose mode is
+  off, `ui.encryptedLinks` `show` opens nothing and answers `encrypt_unavailable` with the
+  provider's reason (`inspect` gives the same reason while the form shows the saved settings). One whose mode is still on keeps its card,
+  and `show` opens it as usual. The UI's `encryptedLinks:<profileId>` view, reached any other way
+  for a destination without a card, opens that destination's page as **Destinations** opens it,
+  never scrolled to an empty spot. Settings judges the form as edited: a Link address typed but
+  not yet saved shows the card there before `show` would open it.
 
 The passphrase is kept like any other secret, in its own keychain entry or for this session
 only, never in `config.json` ([credentials](credentials.md)). `setup.storeEncryptPassphrase`
@@ -680,7 +716,14 @@ has a passphrase and the page size, and the Test check's HTTP status, content ty
 - `tests/gui/test_settings_credentials.cpp`: the **Encrypted links** card's words, Test button
   and choice for untested, tested before the check existed, failed, changed and passed
   (`encryptedLinksSayWhatOnNeeds`), and the card following the resident's check in the window
-  (`encryptedLinksCardFollowsTheCheck`).
+  (`encryptedLinksCardFollowsTheCheck`). No card on Proton Drive, Nextcloud and SFTP without a
+  Link address, `shown: false` with the reason, and the SFTP card coming and going as a Link
+  address is typed and cleared (`encryptedLinksShownOnlyWhereTheDestinationCanEncrypt`,
+  `encryptedLinksCardOnlyWhereTheDestinationCanEncrypt`).
+- `tests/integration/test_encrypted_uploads.cpp` (`encryptToggleHiddenWhereTheDestinationCantEncrypt`)
+  and `tests/integration/test_editor_job.cpp` (same name): no toggle, no tray row and no
+  `show` target where the destination can never encrypt, and the editor's toggle hidden with
+  On refused by its reason.
 - `tests/encrypt/browser_vectors.py` serves the pinned viewer on 127.0.0.1 and opens
   `tests/encrypt/harness.html` in headless Firefox and Chromium. WebCrypto encrypts every vector to
   the same bytes as C++, and each page opens as a recipient would: one page and two files, a

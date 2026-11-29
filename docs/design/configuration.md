@@ -506,7 +506,8 @@ has the design.
 The passphrase itself is never in this file ([credentials](credentials.md)). The setting
 affects uploads accepted after it changes; one upload can turn encryption on or off for itself.
 Other destinations that can't encrypt, such as SFTP without a Link address, keep the setting,
-and their encrypted uploads fail with `encrypt_unavailable`. `encrypt` is not part of the connection
+and their encrypted uploads fail with `encrypt_unavailable`. Settings shows such a destination's
+**Encrypted links** card only while its mode is still on, so **Off** stays reachable (#2145). `encrypt` is not part of the connection
 fingerprint below, so changing it keeps the destination's check records.
 
 ## Destination checks
