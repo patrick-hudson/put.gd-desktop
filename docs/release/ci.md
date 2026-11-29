@@ -530,7 +530,7 @@ reads the newest one on a ref. Three rules keep the total bounded:
   in the required `CI` summary.
 
 A cache that fails to save or restore is only a warning in `actions/cache`, and the
-job still passes. That hid #2161 for weeks. The `CI` summary job runs
+job still passes, which is how #2161 went unnoticed. The `CI` summary job runs
 `tools/ci/cache_report.py` once the build, test and package jobs have finished.
 Each `Failed to save:` or `Failed to restore:` warning in the current run attempt
 becomes an error annotation on the `CI` check and a row in its job summary. The
