@@ -665,10 +665,13 @@ void ControlBar::setState(const QString& state) {
 void ControlBar::updateTicker() {
     const bool shown = isVisible() && !handle_ && (state_ == "recording" || state_ == "paused" || state_ == "stopping");
     if (!shown || !timeSource_) { ticker_->stop(); return; }
-    // 30 ticks a second while recording: smooth enough for counting milliseconds, and free on a
-    // slow X11 desktop, where Muffin presents the whole screen for each bar update and a 60 Hz
-    // tick cost the recording about 4 fps on m74 (#2158).
-    const int interval = state_ == "recording" ? 33 : 200;
+    // While recording: 60 ticks a second on Wayland, 10 on X11 (#2158). On m74 (Cinnamon X11),
+    // Muffin presents the whole screen for every bar update, and a visible ticking bar cost a
+    // 60 fps recording about 4 fps at 16 ms and 1.8 fps at 33 ms (SE 0.9, 15 rounds), while
+    // 100 ms measured level with a hidden bar. On Plasma Wayland 16 ms cost nothing (59.94 vs
+    // 59.95). The time still shows milliseconds. The same platform test as the bar's placement.
+    const bool wayland = QGuiApplication::platformName().startsWith("wayland");
+    const int interval = state_ == "recording" ? (wayland ? 16 : 100) : 200;
     if (ticker_->isActive() && ticker_->interval() == interval) return;
     ticker_->start(interval);
     tick();

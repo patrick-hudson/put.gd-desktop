@@ -767,7 +767,7 @@ void RecordSession::finishPrepare(Reply reply) {
     options.clickHighlights = config_.clickHighlights;
     delete bar_;
     bar_ = new ControlBar(options, config_);
-    // The bar reads the retained time itself, 30 times a second while its time is on screen (#2158).
+    // The bar reads the retained time itself on each tick while its time is on screen (#2158).
     bar_->setTimeSource([this] { return pipeline_.running() ? pipeline_.retainedUs() : qint64(-1); });
     // What the bar can record is what the session records: a remembered toggle
     // without a microphone prepares a recording without one.

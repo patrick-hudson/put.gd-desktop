@@ -106,9 +106,18 @@ private slots:
     }
     // #2158: the bar's time counts smoothly between pipeline frames, never goes back, holds while
     // paused and stopping, and ends on the pipeline's time. A 60 fps pipeline whose frames reach
-    // the counter 40 ms after capture, read on 33 ms ticks that wander by a few milliseconds.
+    // the counter 40 ms after capture, read on the bar's ticks (16 ms on Wayland, 100 ms on X11)
+    // that wander by a few milliseconds.
+    void theTimeCountsSmoothlyAndEndsOnThePipeline_data() {
+        QTest::addColumn<qint64>("tick");
+        QTest::newRow("wayland") << qint64(16000);
+        QTest::newRow("x11") << qint64(100000);
+    }
     void theTimeCountsSmoothlyAndEndsOnThePipeline() {
+        QFETCH(qint64, tick);
         constexpr qint64 frame = 16667, latency = 40000;
+        // A sample is seen up to a tick after its frame passed, so the shown time can trail by that.
+        const qint64 near = 2 * frame + tick, stepLimit = tick + tick / 2 + 4000;
         qint64 recorded = 0, frames = 0, now = 0;  // recorded: capture time kept before this run
         qint64 runStart = 0;
         bool recording = false;
@@ -122,7 +131,7 @@ private slots:
         int step = 0;
         const auto tickFor = [&](qint64 us, auto check) {
             for (const qint64 end = now + us; now < end;) {
-                now += 33000 + (step++ % 5) * 700;
+                now += tick + (step++ % 5) * 700;
                 clock.sample(retained(), now);
                 const qint64 next = clock.shown(now);
                 QVERIFY2(next >= shown, qPrintable(QStringLiteral("went back at %1 us").arg(now)));
@@ -134,11 +143,11 @@ private slots:
         // Before the first frame reaches the pipeline, nothing counts.
         recording = true; runStart = now; clock.run(now);
 #define PUTGD_TICK_FOR(...) do { tickFor(__VA_ARGS__); if (QTest::currentTestFailed()) return; } while (false)
-        PUTGD_TICK_FOR(latency - 10000, [](qint64, qint64 next) { QCOMPARE(next, qint64(0)); });
+        PUTGD_TICK_FOR(latency - 10000, [&](qint64, qint64 next) { if (now - runStart < latency) QCOMPARE(next, qint64(0)); });
         // Recording: each tick moves on by about its own length, and the time stays near the truth.
         PUTGD_TICK_FOR(3000000, [&](qint64 before, qint64 next) {
-            QVERIFY2(next - before <= 50000, qPrintable(QStringLiteral("jumped %1 us").arg(next - before)));
-            if (now - runStart > 600000) QVERIFY(std::abs(next - retained()) <= 2 * frame);
+            QVERIFY2(next - before <= stepLimit, qPrintable(QStringLiteral("jumped %1 us").arg(next - before)));
+            if (now - runStart > 600000) QVERIFY2(std::abs(next - retained()) <= near, qPrintable(QStringLiteral("off by %1 us").arg(next - retained())));
         });
         // Paused: the frames still in flight count, then the time holds.
         clock.hold(now);
@@ -149,8 +158,8 @@ private slots:
         // Resumed: no jump from the paused time, then smooth again.
         recording = true; runStart = now; clock.run(now);
         PUTGD_TICK_FOR(1500000, [&](qint64 before, qint64 next) {
-            QVERIFY(next - before <= 50000);
-            if (now - runStart > 600000) QVERIFY(std::abs(next - retained()) <= 2 * frame);
+            QVERIFY(next - before <= stepLimit);
+            if (now - runStart > 600000) QVERIFY2(std::abs(next - retained()) <= near, qPrintable(QStringLiteral("off by %1 us").arg(next - retained())));
         });
         // A source that stops sending frames stops the count within the stall limit.
         const qint64 stalledAt = retained();
@@ -163,7 +172,7 @@ private slots:
         clock.finish(last);
         QCOMPARE(clock.shown(now + 1000000), last);
     }
-    // The bar ticks 30 times a second only while its time is on screen and recording, five times
+    // The bar ticks (60 a second on Wayland, 10 on X11) only while its time is on screen and recording, five times
     // a second while paused, and not at all when hidden or the handle.
     void theTimeTicksOnlyWhileShown() {
         ControlBar bar(barOptions(), putgd::RecordingConfig{});
@@ -175,7 +184,7 @@ private slots:
         QVERIFY(ticker);
         bar.setState("recording");
         QVERIFY(bar.ticking());
-        QCOMPARE(ticker->interval(), 33);
+        QCOMPARE(ticker->interval(), QGuiApplication::platformName().startsWith("wayland") ? 16 : 100);
         retained = 1500000;
         PUTGD_TRY_VERIFY(bar.shownUs() >= 1500000);
         bar.setState("paused");

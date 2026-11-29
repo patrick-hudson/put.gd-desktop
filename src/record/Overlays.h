@@ -190,7 +190,8 @@ protected:
 private:
     enum class Placed { None, Root, Layer };
     void refresh();
-    // Runs the time's ticker only while the time is on screen: 30 times a second while recording,
+    // Runs the time's ticker only while the time is on screen: while recording 60 times a second
+    // on Wayland and 10 on X11,
     // five times a second while paused or stopping (to take frames still in flight).
     void updateTicker();
     void tick();
