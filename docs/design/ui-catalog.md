@@ -43,7 +43,9 @@ inventory or missing listed image fails the check.
 The shards render in parallel, each into `build/dev/ui-catalog/shards/N`, and
 `ui_catalog_render` merges them (`putgd-ui-catalog --merge`) into
 `build/dev/ui-catalog/dark`: the same files and the same `manifest.json`, byte
-for byte, as one unsharded run. The surface map and secret-control gate check
+for byte, as one unsharded run, apart from `catalog-check.json`. The merge
+moves the shards' files rather than copying them, so running it again needs the
+shards again; CTest reruns all five with it, as the fixture requires. The surface map and secret-control gate check
 that directory afterwards. CI uploads it as `ui-catalog` with missing files
 treated as an error; the nightly desktop checker downloads the exact-build
 artifact for live gate admission. `catalog-check.json` records render status
@@ -63,17 +65,23 @@ shards: `main-1`, `main-2`, `main-3`, `pages,editor` and
   state the one before leaves. A state it doesn't keep makes the capture's
   changes (focus, scroll pose, busy phase) without its waits. It writes the
   other files to a folder it discards.
-- Only the shard keeping `main-1` has the fixed data folder. A state that
-  shows the folder's path belongs to that shard, and the others use folders of
-  their own. A shard without the fixed folder fails if a state it keeps draws
-  its own path, so such a state moves to a main part or waits until it settles.
-- The merge checks that every shard saw the same captures in each part and that
-  each capture is kept exactly once. It writes the manifest as one run would.
+- Only the shard keeping `main-1` has the fixed data folder. A state whose shown
+  widgets hold the folder's path in their text (labels, fields, buttons, the
+  current choice, visible rows) belongs to that shard, and the others use
+  folders of their own. A shard without the fixed folder fails if a state it
+  keeps outside the main parts holds its own path, or a main-window capture
+  holds it once the capture has settled, so such a state moves to a main part
+  or waits until it settles. The check reads widget text, not pixels: a path
+  drawn some other way is the comparison's to catch.
+- The merge checks that shards rendering the same part saw the same captures in
+  it, that every capture of every part is kept by exactly one shard, and that no
+  two shards wrote the same file. It writes the manifest as one run would.
 
 Skipped captures don't wait, so a state that worked only because the capture
 before it waited fails or differs in a shard. Wait for the condition the state
 needs (`tests/fixtures/Waits.h`). Before adding a state, render the catalog
-sharded and unsharded and compare the two folders.
+sharded and unsharded and compare the two folders, leaving out
+`catalog-check.json`, which holds timings.
 
 On k72 (2026-11-29) one unsharded run took 229 s, and the five shards 70,
 71, 74, 54 and 35 s side by side, using about 1.4 cores together. They stay out of

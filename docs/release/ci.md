@@ -755,9 +755,11 @@ a fixture it needs failed (`ui_catalog_render` after a failed catalog shard) run
 with them, and its result counts from that run:
 
 - every test passed: the job passes;
-- every failure was an integration test that passed its retry: the job passes,
+- every failure was an integration test that passed its retry, and every test
+  a failed fixture kept from running passed when the retry ran it: the job passes,
   with a workflow warning per test;
-- a unit test failed, an integration test failed twice, or CTest failed
+- a unit test failed, an integration test failed twice, a test a failed
+  fixture kept from running failed or didn't run on the retry, or CTest failed
   without a failed test to show: the job fails.
 
 Nothing passes silently. `tools/ci/flake_ledger.py` writes every test that
