@@ -66,6 +66,11 @@ case "$profile" in
       bash "$install" git ca-certificates $([ "$profile" != native-ubuntu24.04 ] || echo zstd)
     fi
     bash "$root/tools/releases/install-native-deps.sh"
+    # Fedora's zstd requires any libzstd.so.1, so the dependency install upgrades libzstd past the
+    # base image's zstd, which then refuses to run and actions/cache saves nothing (#2161).
+    if [ "$ID" = fedora ]; then
+      bash "$install" "zstd-$(rpm -q --queryformat '%{VERSION}-%{RELEASE}' "libzstd.$(uname -m)")"
+    fi
     # tools/releases/build-arch.sh runs makepkg, which refuses root.
     [ "$ID" != arch ] || useradd --create-home builder
     ;;
@@ -116,6 +121,10 @@ if [ -n "$sources_backup" ]; then
   rm -rf /etc/apt/sources.list.d
   cp -a "$sources_backup"/. /etc/apt/
   rm -rf "$sources_backup"
+fi
+# actions/cache archives with zstd whenever the image has it, and saves nothing when it fails (#2161).
+if command -v zstd >/dev/null; then
+  test "$(printf putgd | zstd -q -T0 | zstd -d -q)" = putgd
 fi
 # Package indexes and downloads are only needed while installing.
 case "$ID" in
