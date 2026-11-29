@@ -20,8 +20,22 @@ OPT_IN = 'rounded-box:'
 
 
 def code(line):
-    """line without its // comment, so a call that is only mentioned doesn't count."""
-    return re.sub(r'//.*', '', line)
+    """line without its // comment, so a call that is only mentioned doesn't count. A // inside
+    a string literal (a stylesheet's url(https://...)) is not a comment."""
+    quote, escaped = None, False
+    for index, char in enumerate(line):
+        if quote:
+            if escaped:
+                escaped = False
+            elif char == '\\':
+                escaped = True
+            elif char == quote:
+                quote = None
+        elif char in '"\'':
+            quote = char
+        elif line.startswith('//', index):
+            return line[:index]
+    return line
 
 
 def check(src):
@@ -72,10 +86,11 @@ class Detection(unittest.TestCase):
                                                   'path.addRoundedRect(r, 6, 6);\n'
                                                   'p->drawRoundRect(r);\n'
                                                   'w->setStyleSheet("background: red; border-radius: 6px;");\n'
-                                                  'w->setStyleSheet("border-top-left-radius: 3px");\n',
+                                                  'w->setStyleSheet("border-top-left-radius: 3px");\n'
+                                                  'w->setStyleSheet("image: url(https://x/a.png); border-radius: 4px");\n',
                                       'core/D.hpp': 'inline void f(QPainter& p){p.drawRoundedRect(r,2,2);}\n'}),
                          [('src/core/D.hpp', 1), ('src/ui/A.cpp', 1), ('src/ui/A.cpp', 2), ('src/ui/A.cpp', 3),
-                          ('src/ui/A.cpp', 4), ('src/ui/A.cpp', 5)])
+                          ('src/ui/A.cpp', 4), ('src/ui/A.cpp', 5), ('src/ui/A.cpp', 6)])
 
     def test_the_helper_opt_in_and_comments_pass(self):
         self.assertEqual(self.tree(**{'ui/RoundedBox.cpp': 'path.addRoundedRect(r,1,1);\n',
