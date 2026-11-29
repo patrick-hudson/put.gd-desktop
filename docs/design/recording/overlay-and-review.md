@@ -69,14 +69,15 @@ keeps its width as the milliseconds change (#2158). The pipeline's retained
 time moves one frame at a time, so the bar reads it on every tick of a timer
 that follows the display's refresh rate, 30 to 60 times a second, and carries
 it forward with the wall clock between frames. A new reading eases the shown
-time toward it, and the shown time never goes back
-(`src/record/SmoothClock.h`). A reading more than a second ahead is shown at
-once. The count starts with the first frame the pipeline keeps, and after
+time toward it, and while recording the shown time never goes back
+(`src/record/SmoothClock.h`). If the shown time is still more than a second
+behind after easing, it moves to the reading at once. The count starts with the first frame the pipeline keeps, and after
 Resume with the first new frame. The wall clock carries a reading at most 2 s,
 so a source that stops sending frames stops the count; a static screen still
 sends frames. Paused or stopping, the time holds and moves only to a reading
 further on, from frames still in flight, which the timer takes five times a
-second. Each stop shows the finished clip's duration before the bar hides.
+second. On a successful stop the bar's time is set to the finished clip's
+duration, exactly, even if that is slightly less, and the bar then hides.
 The timer runs only while the time is on screen: it stops while the bar is
 hidden and while it is the handle, which shows no time. The counting time is
 in the clip only where the full bar is: with `overlayPlacement: compositor`
