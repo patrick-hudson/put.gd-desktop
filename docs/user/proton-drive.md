@@ -33,8 +33,9 @@ name; uploads use the ID. While put.gd asks Proton for something (the account an
 folders, a connection, a new folder or a check), a strip at the top of the page says
 what it is loading. It stays while that work runs: put.gd checks on it, and a check
 that fails is tried again without ending the strip. The strip goes when the work
-finishes, is refused or is no longer available, or when you show another destination. While folders refresh, the known account email
-and selection stay in place.
+finishes, is refused or is no longer available, or when you show another
+destination. While folders refresh, the known account email and selection stay
+in place.
 Existing configurations without a name keep working. Account setup never uploads a file.
 
 Connect stores the session in the secret service's default collection (the
