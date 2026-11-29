@@ -29,8 +29,13 @@ Choose a top-level folder in My files or explicitly create a new put.gd folder,
 and the selection saves automatically. Settings retain its display name alongside
 the folder ID so the picker still shows the selected folder after reopening.
 The Refresh folders button beside Upload folder updates a renamed folder’s display
-name; uploads use the ID. Queries show Loading folders while working and preserve
-the known account email and selection, including when switching destinations.
+name; uploads use the ID. While put.gd asks Proton for something (the account and
+folders, a connection, a new folder or a check), a strip at the top of the page says
+what it is loading. It stays while that work runs; if put.gd can't get the work's
+status, it asks again without ending the strip. The strip goes when the work
+finishes, is refused or is no longer available, or when you show another
+destination. While folders refresh, the known account email and selection stay
+in place.
 Existing configurations without a name keep working. Account setup never uploads a file.
 
 Connect stores the session in the secret service's default collection (the
