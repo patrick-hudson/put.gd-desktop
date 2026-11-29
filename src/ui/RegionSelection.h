@@ -200,9 +200,7 @@ inline void paintRegionPill(QPainter& painter,const QRect& box,const QString& te
     painter.setRenderHint(QPainter::Antialiasing);
     const auto& colors=Theme::current();
     const qreal radius=box.height()/2.0;
-    painter.setBrush(colors.surfaceRaised);
-    painter.setPen(Qt::NoPen);
-    painter.drawRoundedRect(QRectF(box),radius,radius);
+    Ui::paintRoundedBox(&painter,QRectF(box),colors.surfaceRaised,{},radius);
     painter.setPen(colors.text);
     painter.drawText(box,Qt::AlignCenter,text);
     painter.restore();

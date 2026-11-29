@@ -128,9 +128,7 @@ protected:
         const auto& c = Theme::current();
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
-        p.setPen(QPen(c.borderStrong, 1));
-        p.setBrush(Qt::NoBrush);
-        p.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
+        Ui::paintRoundedBox(&p, rect(), {}, c.borderStrong, 4);
         Ui::paintText(p, rect(), text_, c.text, Ui::monoFont(11), Qt::AlignCenter);
     }
 private:
@@ -243,23 +241,17 @@ protected:
         const QRectF body = QRectF(rect()).adjusted(0, 0, 0, 0);
         if (selected_) {
             Ui::paintSelection(p, body, false, 7);
-            p.setPen(Qt::NoPen);
-            p.setBrush(c.accent);
-            p.drawRoundedRect(QRectF(0, 3, 2, height() - 6), 1, 1);
+            Ui::paintRoundedBox(&p, QRectF(0, 3, 2, height() - 6), c.accent, {}, 1);
         } else if (hovered_ || linked_) {
             Ui::paintSelection(p, body, false, 7);
         }
         if (hasFocus() && Ui::keyboardFocus(this)) {
-            p.setPen(QPen(c.accent, 2));
-            p.setBrush(Qt::NoBrush);
-            p.drawRoundedRect(body.adjusted(1, 1, -1, -1), 7, 7);
+            Ui::paintRoundedBox(&p, body, {}, c.accent, 7, 2);
         }
         const int pad = Ui::space(Space::s);
         const int chip = std::max(Ui::scaled(26), QFontMetrics(Ui::font()).height() + 4);
         const QRectF chipRect(pad + 2, (height() - chip) / 2.0, chip, chip);
-        p.setPen(Qt::NoPen);
-        p.setBrush(c.surface);
-        p.drawRoundedRect(chipRect, 6, 6);
+        Ui::paintRoundedBox(&p, chipRect, c.surface, {}, 6);
         const int glyph = std::max(Ui::scaled(15), chip - 10);
         glyph_.paint(&p, QRect(int(chipRect.center().x()) - glyph / 2, int(chipRect.center().y()) - glyph / 2, glyph, glyph));
         const QFont nameFont = Ui::font(Ui::Type::body, true), spanFont = Ui::monoFont(Ui::Type::caption);
@@ -1256,9 +1248,7 @@ void EditsOverlay::paintEvent(QPaintEvent*) {
     const auto& c = Theme::current();
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
-    p.setPen(QPen(c.border, 1));
-    p.setBrush(c.surface);
-    p.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), Ui::Metric::containerRadius, Ui::Metric::containerRadius);
+    Ui::paintRoundedBox(&p, rect(), c.surface, c.border, Ui::Metric::containerRadius);
 }
 }  // namespace putgd::record
 

@@ -196,9 +196,7 @@ protected:
         const auto& c = Theme::current();
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(tone_ == Tone::Warning ? c.warningSurface : tone_ == Tone::Error ? c.dangerSurface : c.surface);
-        painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), Ui::Metric::radius, Ui::Metric::radius);
+        Ui::paintRoundedBox(&painter, rect(), tone_ == Tone::Warning ? c.warningSurface : tone_ == Tone::Error ? c.dangerSurface : c.surface, {}, Ui::Metric::radius);
         const int side = Ui::scaled(16), pad = reviewSpace(Ui::Space::m);
         const QColor ink = tone_ == Tone::Warning ? c.warning : tone_ == Tone::Error ? c.danger : c.text;
         const QRect glyph(pad, (height() - side) / 2, side, side);
@@ -211,9 +209,7 @@ protected:
                 const auto keyFont = Ui::monoFont(Ui::Type::caption);
                 const int keyWidth = QFontMetrics(keyFont).horizontalAdvance(key_) + 10;
                 const QRectF cap(width() - pad - keyWidth, (height() - QFontMetrics(keyFont).height() - 4) / 2.0, keyWidth, QFontMetrics(keyFont).height() + 4);
-                painter.setPen(QPen(c.border, 1));
-                painter.setBrush(Qt::NoBrush);
-                painter.drawRoundedRect(cap.adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
+                Ui::paintRoundedBox(&painter, cap, {}, c.border, 4);
                 Ui::paintText(painter, cap, key_, c.textMuted, keyFont, Qt::AlignCenter, Qt::ElideNone);
             }
         }

@@ -163,7 +163,7 @@ void paintVideoBadge(QPainter& p,const QRect& picture,const QString& length){
  if(!length.isEmpty()&&picture.height()>=40){
   auto font=p.font();font.setPixelSize(qBound(10,size/3,13));font.setBold(true);p.setFont(font);const QFontMetrics metrics(font);
   const QSize pill(metrics.horizontalAdvance(length)+10,metrics.height()+2);const QRect box(picture.bottomRight()-QPoint(pill.width()+3,pill.height()+3),pill);
-  p.setBrush(Theme::mediaScrim());p.drawRoundedRect(box,4,4);p.setPen(Theme::onMedia());p.drawText(box,Qt::AlignCenter,length);
+  Ui::paintRoundedBox(&p,box,Theme::mediaScrim(),{},4);p.setPen(Theme::onMedia());p.drawText(box,Qt::AlignCenter,length);
  }
  p.restore();
 }
@@ -183,7 +183,7 @@ protected:
  void mousePressEvent(QMouseEvent* event)override{pressed_=expandable()&&event->button()==Qt::LeftButton;if(pressed_){pressPosition_=event->position().toPoint();setFocus(Qt::MouseFocusReason);event->accept();}else QLabel::mousePressEvent(event);}
  void mouseReleaseEvent(QMouseEvent* event)override{const bool pressed=std::exchange(pressed_,false);if(pressed&&expandable()&&event->button()==Qt::LeftButton&&rect().contains(event->position().toPoint())&&(event->position().toPoint()-pressPosition_).manhattanLength()<=QApplication::startDragDistance()){activate();event->accept();}else QLabel::mouseReleaseEvent(event);}
  void keyPressEvent(QKeyEvent* event)override{if(expandable()&&(event->key()==Qt::Key_Space||event->key()==Qt::Key_Return||event->key()==Qt::Key_Enter)){if(!event->isAutoRepeat())activate();event->accept();}else QLabel::keyPressEvent(event);}
- void paintEvent(QPaintEvent* event)override{QLabel::paintEvent(event);if(hasFocus()&&expandable()){QPainter painter(this);painter.setPen(Theme::current().accent);painter.setBrush(Qt::NoBrush);painter.drawRoundedRect(rect().adjusted(1,1,-2,-2),7,7);}}
+ void paintEvent(QPaintEvent* event)override{QLabel::paintEvent(event);if(hasFocus()&&expandable()){QPainter painter(this);Ui::paintRoundedBox(&painter,QRectF(rect()).adjusted(1,1,-1,-1),{},Theme::current().accent,7);}}
 private:
  bool pressed_=false;QPoint pressPosition_;
  void refit(){if(image.isNull())return;const auto available=contentsRect().size()-QSize(2*margin(),2*margin());auto picture=QPixmap::fromImage(image).scaled(thumbnail?QSize(available.height(),available.height()):available,Qt::KeepAspectRatio,Qt::SmoothTransformation);if(recording){QPainter painter(&picture);paintVideoBadge(painter,QRect(QPoint(),picture.size()),HistoryModel::duration(image.text(HistoryModel::durationKey).toLongLong()));}setPixmap(picture);}
@@ -216,7 +216,7 @@ protected:
 // The link and its verb share one raised outline; text entry and copying stay native.
 class HistoryLinkBar final:public QWidget {
 public:explicit HistoryLinkBar(QWidget* parent):QWidget(parent){setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);setFixedHeight(Ui::scaled(Ui::Metric::control));}
-protected:void paintEvent(QPaintEvent*)override{QPainter painter(this);painter.setRenderHint(QPainter::Antialiasing);painter.setPen(Ui::controlStroke());painter.setBrush(Theme::current().surfaceRaised);painter.drawRoundedRect(QRectF(rect()).adjusted(0.5,0.5,-0.5,-0.5),Ui::Metric::radius,Ui::Metric::radius);}
+protected:void paintEvent(QPaintEvent*)override{QPainter painter(this);Ui::paintRoundedBox(&painter,rect(),Theme::current().surfaceRaised,Ui::controlStroke(),Ui::Metric::radius);}
 };
 class HistoryLinkCopy final:public QPushButton {
 public:explicit HistoryLinkCopy(QWidget* parent):QPushButton("Copy link",parent){auto refresh=[this]{setProperty("uiPrimaryFill",Theme::scheme()==Theme::Scheme::Dark?QColor(0xD6D5CF):QColor());update();};refresh();connect(&Theme::Notifier::instance(),&Theme::Notifier::changed,this,refresh);}
@@ -263,7 +263,7 @@ public:
  explicit HistoryFilterEditor(QWidget* parent):QFrame(parent){setAttribute(Qt::WA_DeleteOnClose);setAutoFillBackground(false);connect(qApp,&QApplication::focusChanged,this,[this](QWidget*,QWidget* now){if(isVisible()&&now&&!isAncestorOf(now)&&now->window()==window())QTimer::singleShot(0,this,[this]{if(isVisible()&&!isAncestorOf(QApplication::focusWidget())&&!QApplication::activePopupWidget())close();});});window()->installEventFilter(this);}
  std::function<void()> closed;
 protected:
- void paintEvent(QPaintEvent*)override{QPainter painter(this);painter.setRenderHint(QPainter::Antialiasing);const auto& t=Theme::current();painter.setPen(t.border);painter.setBrush(t.surfaceRaised);painter.drawRoundedRect(QRectF(rect()).adjusted(0.5,0.5,-0.5,-0.5),Ui::Metric::radius,Ui::Metric::radius);}
+ void paintEvent(QPaintEvent*)override{QPainter painter(this);const auto& t=Theme::current();Ui::paintRoundedBox(&painter,rect(),t.surfaceRaised,t.border,Ui::Metric::radius);}
  void keyPressEvent(QKeyEvent* event)override{if(event->key()==Qt::Key_Escape){close();event->accept();return;}QFrame::keyPressEvent(event);}
  bool eventFilter(QObject* object,QEvent* event)override{if(object==window()&&event->type()==QEvent::Resize)close();if(event->type()==QEvent::MouseButtonPress&&isVisible()){if(auto* widget=qobject_cast<QWidget*>(object);widget&&widget->window()==window()&&!isAncestorOf(widget)&&widget!=this)QTimer::singleShot(0,this,[this]{close();});}return QFrame::eventFilter(object,event);}
  void showEvent(QShowEvent* event)override{QFrame::showEvent(event);qApp->installEventFilter(this);}
@@ -291,7 +291,7 @@ public:
   edit=new HistoryChipLabel(key,value,this);row->addWidget(edit);remove=Ui::toolButton({},{},"quiet",this);remove->setIcon(Ui::chromeIcon("close"));remove->setIconSize(QSize(Ui::scaled(12),Ui::scaled(12)));remove->setFixedSize(Ui::scaled(24),Ui::scaled(24));row->addWidget(remove,0,Qt::AlignVCenter);
  }
  QToolButton *edit=nullptr,*remove=nullptr;
-protected:void paintEvent(QPaintEvent*)override{QPainter painter(this);painter.setRenderHint(QPainter::Antialiasing);painter.setPen(Ui::controlStroke());painter.setBrush(Theme::current().surfaceRaised);painter.drawRoundedRect(QRectF(rect()).adjusted(0.5,0.5,-0.5,-0.5),Ui::Metric::radius,Ui::Metric::radius);}
+protected:void paintEvent(QPaintEvent*)override{QPainter painter(this);Ui::paintRoundedBox(&painter,rect(),Theme::current().surfaceRaised,Ui::controlStroke(),Ui::Metric::radius);}
 };
 // Chips in at most two lines: what does not fit folds into "+N more", which opens
 // the panel of every filter; Clear filters ends the row.
@@ -777,18 +777,18 @@ public:
   const auto record=i.data(HistoryModel::RecordRole).toJsonObject();
   // Selection is neutral; keyboard focus has its own amber outline.
   if(chosen)Ui::paintSelection(*p,r);
-  else if(grid()){p->setPen(Qt::NoPen);p->setBrush(hover?t.surfaceRaised:t.surface);p->drawRoundedRect(QRectF(r).adjusted(0.5,0.5,-0.5,-0.5),Ui::Metric::containerRadius,Ui::Metric::containerRadius);}
-  else{p->setPen(Qt::NoPen);p->setBrush(hover?t.surface:t.bg);p->drawRoundedRect(QRectF(r),8,8);}
+  else if(grid())Ui::paintRoundedBox(p,r,hover?t.surfaceRaised:t.surface,{},Ui::Metric::containerRadius);
+  else Ui::paintRoundedBox(p,r,hover?t.surface:t.bg,{},8);
   // The keyboard-current row carries the sidebar's accent bar, in single and multiple selection.
   if(chosen&&!grid()&&i==view_->currentIndex())p->fillRect(QRectF(r.left(),r.top()+space(Space::s),2,qMax(0,r.height()-2*space(Space::s))),t.accent);
 
   const int rowTop=r.top();const int rowHeight=grid()?r.height():rowContentHeight()-4;
   QRect thumb=grid()?QRect(r.left()+1,r.top()+1,r.width()-2,galleryRow(i,outer.width()).picture):QRect(r.left()+space(Space::s),rowTop+(rowHeight-historyThumbHeight)/2,historyThumbWidth,historyThumbHeight);
   // Dark pictures need an edge against the dark page: a hairline ring just outside the picture.
-  if(!grid()&&Theme::scheme()==Theme::Scheme::Dark){p->setPen(Qt::NoPen);p->setBrush(t.border);p->drawRoundedRect(QRectF(thumb).adjusted(-1,-1,1,1),5,5);}
-  p->setPen(Qt::NoPen);p->setBrush(t.well);p->drawRoundedRect(thumb,4,4);
+  if(!grid()&&Theme::scheme()==Theme::Scheme::Dark)Ui::paintRoundedBox(p,QRectF(thumb).adjusted(-1,-1,1,1),t.border,{},5);
+  Ui::paintRoundedBox(p,thumb,t.well,{},4);
   const auto image=qvariant_cast<QImage>(i.data(HistoryModel::ThumbnailRole));
-  p->save();QPainterPath thumbnailClip;thumbnailClip.addRoundedRect(thumb,4,4);p->setClipPath(thumbnailClip,Qt::IntersectClip);
+  p->save();p->setClipPath(Ui::roundedClip(p,thumb,4),Qt::IntersectClip);
   if(!image.isNull()){const auto target=grid()?image.size()*qMin(1.0,qMax(double(thumb.width())/image.width(),double(thumb.height())/image.height())):thumb.size();const auto scaled=scaledThumbnail(image,target);const QPoint origin(thumb.center().x()-scaled.width()/2,thumb.center().y()-scaled.height()/2);p->drawImage(origin,scaled);if(video(record))paintVideoBadge(*p,grid()?thumb:QRect(origin,scaled.size()),HistoryModel::duration(image.text(HistoryModel::durationKey).toLongLong()));}
   else{
    // No preview: an honest file-type glyph, never a fabricated picture.
@@ -841,13 +841,13 @@ public:
    auto* style=view_->style();
    // Actions on the picture keep a backdrop that stays readable over any image.
    if(paintQuiet_->property("uiOnMedia").toBool()!=grid())paintQuiet_->setProperty("uiOnMedia",grid());
-   if(grid()){p->save();p->setPen(Qt::NoPen);p->setBrush(Theme::mediaScrim());for(const auto& backdrop:{moreBounds,showPrimary&&slotPrimary(i)?primaryBounds:QRect()})if(!backdrop.isEmpty())p->drawRoundedRect(QRectF(backdrop),Ui::Metric::compactRadius,Ui::Metric::compactRadius);p->restore();}
+   if(grid()){p->save();p->setPen(Qt::NoPen);p->setBrush(Theme::mediaScrim());for(const auto& backdrop:{moreBounds,showPrimary&&slotPrimary(i)?primaryBounds:QRect()})if(!backdrop.isEmpty())Ui::paintRoundedBox(p,backdrop,Theme::mediaScrim(),{},Ui::Metric::compactRadius);p->restore();}
    if(showPrimary&&(!grid()||i!=actionIndex_||!primary_->isVisible())){QStyleOptionButton button;button.rect=primaryBounds;const bool icon=iconPrimary(outer,i);button.text=icon?QString{}:action;if(action=="Copy link"||icon){button.icon=Ui::icon("copy");button.iconSize=QSize(Ui::scaled(16),Ui::scaled(16));}button.state=QStyle::State_Enabled|(option.state&QStyle::State_MouseOver&&primaryBounds.contains(view_->viewport()->mapFromGlobal(QCursor::pos()))?QStyle::State_MouseOver:QStyle::State_None);if(pressed_==i&&pressedAction_==1)button.state|=QStyle::State_Sunken;button.fontMetrics=QFontMetrics(Ui::font());p->save();p->setFont(Ui::font());style->drawControl(QStyle::CE_PushButton,&button,p,(grid()&&!recovery(i))||(!grid()&&iconPrimary(outer,i))?paintQuiet_:paintSecondary_);p->restore();}
    if(grid()&&detailsShown(i)&&(i!=view_->currentIndex()||!details_->isVisible())){QStyleOptionButton button;button.rect=detailsRect(outer,i);button.text="Details";button.state=QStyle::State_Enabled;style->drawControl(QStyle::CE_PushButton,&button,p,details_);}
    if(!grid()||i!=actionIndex_||!more_->isVisible()){QStyleOptionButton more;more.rect=moreBounds;more.state=QStyle::State_Enabled|(moreBounds.contains(view_->viewport()->mapFromGlobal(QCursor::pos()))?QStyle::State_MouseOver:QStyle::State_None);style->drawPrimitive(QStyle::PE_PanelButtonCommand,&more,p,more_);const int side=Ui::scaled(Ui::Metric::icon);Ui::paintChromeGlyph(*p,QRectF(moreBounds.center().x()-side/2.0,moreBounds.center().y()-side/2.0,side,side),"more",grid()?Theme::onMedia():t.textSecondary);}
   }
-  if(i.data(HistoryModel::ActiveRole).toBool()){const int progress=i.data(HistoryModel::ProgressRole).toInt();if(progress>=0){QRectF bar(grid()?galleryPictureRect(outer,i).left():columns.item.left(),grid()?galleryPictureRect(outer,i).bottom()-2:r.bottom()-(below?actionHeight()+12:0)-8,qMax(20,itemWidth),3);p->setPen(Qt::NoPen);p->setBrush(t.surfaceRaised);p->drawRoundedRect(bar,1.5,1.5);bar.setWidth(bar.width()*progress/100);p->setBrush(t.text);p->drawRoundedRect(bar,1.5,1.5);}}
-  if((option.state&QStyle::State_HasFocus)&&view_->hasFocus()&&view_->window()->testAttribute(Qt::WA_KeyboardFocusChange)){p->setPen(QPen(t.accent,1));p->setBrush(Qt::NoBrush);p->drawRoundedRect(QRectF(r).adjusted(0.5,0.5,-0.5,-0.5),8,8);}
+  if(i.data(HistoryModel::ActiveRole).toBool()){const int progress=i.data(HistoryModel::ProgressRole).toInt();if(progress>=0){QRectF bar(grid()?galleryPictureRect(outer,i).left():columns.item.left(),grid()?galleryPictureRect(outer,i).bottom()-2:r.bottom()-(below?actionHeight()+12:0)-8,qMax(20,itemWidth),3);Ui::paintRoundedBox(p,bar,t.surfaceRaised,{},1.5);bar.setWidth(bar.width()*progress/100);Ui::paintRoundedBox(p,bar,t.text,{},1.5);}}
+  if((option.state&QStyle::State_HasFocus)&&view_->hasFocus()&&view_->window()->testAttribute(Qt::WA_KeyboardFocusChange))Ui::paintRoundedBox(p,r,{},t.accent,8);
   p->restore();
  }
  bool editorEvent(QEvent* event,QAbstractItemModel*,const QStyleOptionViewItem& option,const QModelIndex& i)override{

@@ -5,6 +5,7 @@
 
 class QLabel;
 class QPushButton;
+namespace putgd::Ui { class Dot; }
 
 namespace putgd::record {
 // The scroll capture's bar (#1515): what the capture is doing in words, the
@@ -56,7 +57,8 @@ private:
     QString state_ = QStringLiteral("ready"), pausedBy_, finishKey_;
     int rows_ = 0;
     bool outside_ = false, auto_ = false, picture_ = false;
-    QLabel *dot_ = nullptr, *label_ = nullptr, *height_ = nullptr, *hint_ = nullptr;
+    Ui::Dot* dot_ = nullptr;
+    QLabel *label_ = nullptr, *height_ = nullptr, *hint_ = nullptr;
     QPushButton *autoScroll_ = nullptr, *done_ = nullptr, *cancel_ = nullptr;
 };
 }

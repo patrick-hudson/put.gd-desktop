@@ -124,36 +124,10 @@ bool lockedLook(const QStyleOption* option, const QWidget* widget) {
     if (option->state & QStyle::State_Enabled) return false;
     return isLocked(widget) || (widget && (qobject_cast<const QComboBox*>(widget->parentWidget()) || qobject_cast<const QAbstractSpinBox*>(widget->parentWidget())) && isLocked(widget->parentWidget()));
 }
-void rounded(QPainter* p, const QRectF& rect, const QColor& fill, const QColor& stroke = {}, qreal radius = Metric::radius, qreal width = 1) {
-    p->save();
-    p->setRenderHint(QPainter::Antialiasing);
-    p->setBrush(fill.isValid() ? QBrush(fill) : QBrush(Qt::NoBrush));
-    if (stroke.isValid()) {
-        p->setPen(QPen(stroke, width));
-        const qreal inset = width / 2;
-        p->drawRoundedRect(rect.adjusted(inset, inset, -inset, -inset), radius, radius);
-    } else {
-        p->setPen(Qt::NoPen);
-        p->drawRoundedRect(rect, radius, radius);
-    }
-    p->restore();
+void rounded(QPainter* p, const QRectF& rect, const QColor& fill, const QColor& stroke = {}, qreal radius = Metric::radius, qreal width = 1, unsigned corners = AllCorners) {
+    paintRoundedBox(p, rect, fill, stroke, radius, width, corners);
 }
-// A rounded rectangle with only some corners rounded (split fields, units).
-QPainterPath partlyRounded(const QRectF& r, qreal radius, bool left, bool right) {
-    QPainterPath path;
-    const qreal l = left ? radius : 0, rr = right ? radius : 0;
-    path.moveTo(r.left() + l, r.top());
-    path.lineTo(r.right() - rr, r.top());
-    if (rr) path.quadTo(r.right(), r.top(), r.right(), r.top() + rr);
-    path.lineTo(r.right(), r.bottom() - rr);
-    if (rr) path.quadTo(r.right(), r.bottom(), r.right() - rr, r.bottom());
-    path.lineTo(r.left() + l, r.bottom());
-    if (l) path.quadTo(r.left(), r.bottom(), r.left(), r.bottom() - l);
-    path.lineTo(r.left(), r.top() + l);
-    if (l) path.quadTo(r.left(), r.top(), r.left() + l, r.top());
-    path.closeSubpath();
-    return path;
-}
+unsigned sides(bool left, bool right) { return (left ? LeftCorners : 0u) | (right ? RightCorners : 0u); }
 // A text field's frame: raised fill, the 3:1 control outline (the quiet
 // border once disabled), a stronger stroke on hover, an accent stroke while
 // focused, or the danger stroke when the field is invalid.
@@ -164,13 +138,8 @@ void field(QPainter* p, const QRectF& rect, const QStyleOption* option, const QW
     if (widget && widget->property("invalid").toBool()) stroke = t().danger;
     else if (focused && enabled) stroke = t().accent;
     else if (enabled && (option->state & QStyle::State_MouseOver)) stroke = t().textMuted;
-    p->save();
-    p->setRenderHint(QPainter::Antialiasing);
-    p->setPen(QPen(stroke, 1));
     // A locked value has no fill of its own: a read-only frame on the page.
-    p->setBrush(enabled ? QBrush(t().surfaceRaised) : locked ? QBrush(Qt::NoBrush) : QBrush(t().surface));
-    p->drawPath(partlyRounded(rect.adjusted(0.5, 0.5, -0.5, -0.5), controlRadius(widget), !squareLeft, !squareRight));
-    p->restore();
+    rounded(p, rect, enabled ? t().surfaceRaised : locked ? QColor() : t().surface, stroke, controlRadius(widget), 1, sides(!squareLeft, !squareRight));
 }
 struct Look {
     QColor fill, stroke, text;
@@ -283,16 +252,15 @@ void check(QPainter* p, const QRectF& box, const QStyleOption* option, bool keyb
 void radio(QPainter* p, const QRectF& box, const QStyleOption* option, bool keyboard, bool locked = false) {
     const auto& c = t();
     const bool enabled = option->state & QStyle::State_Enabled, on = option->state & QStyle::State_On;
+    // A circle is a box rounded by half its side: the same ring as every outline.
+    const QRectF circle = pixelSnapped(p, box.adjusted(0.25, 0.25, -0.25, -0.25));
+    rounded(p, circle, enabled ? c.surfaceRaised : locked ? QColor() : c.surface, keyboard ? c.accent : on && enabled ? c.text : enabled ? c.controlOutline : locked ? c.textMuted : c.textDisabled, circle.width() / 2, keyboard ? 1.5 : 1);
     p->save();
     p->setRenderHint(QPainter::Antialiasing);
-    const QRectF circle = box.adjusted(0.75, 0.75, -0.75, -0.75);
-    p->setPen(QPen(keyboard ? c.accent : on && enabled ? c.text : enabled ? c.controlOutline : locked ? c.textMuted : c.textDisabled, keyboard ? 1.5 : 1));
-    p->setBrush(enabled ? QBrush(c.surfaceRaised) : locked ? QBrush(Qt::NoBrush) : QBrush(c.surface));
-    p->drawEllipse(circle);
     if (on) {
         p->setPen(Qt::NoPen);
         p->setBrush(enabled ? c.text : c.textMuted);
-        p->drawEllipse(circle.center(), circle.width() * 0.25, circle.width() * 0.25);
+        p->drawEllipse(circle.center(), (box.width() - 1.5) * 0.25, (box.width() - 1.5) * 0.25);
     }
     p->restore();
 }
@@ -582,8 +550,8 @@ void paintChromeGlyph(QPainter& painter, const QRectF& rect, const QString& name
     if (name == "menu") for (int y : {5, 10, 15}) painter.drawLine(QPointF(3, y), QPointF(17, y));
     else if (name == "more") { painter.setPen(Qt::NoPen); painter.setBrush(colour); for (int x : {4, 10, 16}) painter.drawEllipse(QPointF(x, 10), 1.4, 1.4); }
     else if (name == "minimize") painter.drawLine(QPointF(4, 11), QPointF(16, 11));
-    else if (name == "maximize") painter.drawRoundedRect(QRectF(4, 4, 12, 12), 1.5, 1.5);
-    else if (name == "restore") { painter.drawRoundedRect(QRectF(3, 7, 10, 10), 1.5, 1.5); painter.drawLine(QPointF(7, 3), QPointF(17, 3)); painter.drawLine(QPointF(17, 3), QPointF(17, 13)); }
+    else if (name == "maximize") painter.drawPath(roundedPath(QRectF(4, 4, 12, 12), 1.5));
+    else if (name == "restore") { painter.drawPath(roundedPath(QRectF(3, 7, 10, 10), 1.5)); painter.drawLine(QPointF(7, 3), QPointF(17, 3)); painter.drawLine(QPointF(17, 3), QPointF(17, 13)); }
     else if (name == "close") { painter.drawLine(QPointF(5, 5), QPointF(15, 15)); painter.drawLine(QPointF(15, 5), QPointF(5, 15)); }
     else if (name == "check") { QPainterPath tick; tick.moveTo(4, 10.5); tick.lineTo(8, 14.5); tick.lineTo(16, 5.5); painter.drawPath(tick); }
     else if (name == "arrow-up" || name == "arrow-down") {
@@ -1222,18 +1190,9 @@ void Style::drawPrimitive(PrimitiveElement element, const QStyleOption* option, 
             case QStyleOptionViewItem::End: left = false; break;
             default: break;
             }
-        p->save();
-        p->setRenderHint(QPainter::Antialiasing);
-        p->setPen(Qt::NoPen);
-        p->setBrush(fill);
         const QRectF box = QRectF(option->rect).adjusted(left ? 2 : 0, 1, right ? -2 : 0, -1);
-        p->drawPath(partlyRounded(box, 6, left, right));
-        if ((option->state & State_HasFocus) && widget && keyboardFocus(widget) && selected) {
-            p->setPen(QPen(c.accent, 1));
-            p->setBrush(Qt::NoBrush);
-            p->drawPath(partlyRounded(box.adjusted(0.5, 0.5, -0.5, -0.5), 6, left, right));
-        }
-        p->restore();
+        const bool ring = (option->state & State_HasFocus) && widget && keyboardFocus(widget) && selected;
+        rounded(p, box, fill, ring ? c.accent : QColor(), 6, 1, sides(left, right));
         return;
     }
     case PE_FrameGroupBox: {
@@ -1483,12 +1442,7 @@ void Style::drawControl(ControlElement element, const QStyleOption* option, QPai
         const QRectF r = QRectF(option->rect).adjusted(0, 2, 0, -2);
         const bool first = tab->position == QStyleOptionTab::Beginning || tab->position == QStyleOptionTab::OnlyOneTab;
         const bool last = tab->position == QStyleOptionTab::End || tab->position == QStyleOptionTab::OnlyOneTab;
-        p->save();
-        p->setRenderHint(QPainter::Antialiasing);
-        p->setPen(Qt::NoPen);
-        p->setBrush(mix(c.bg, c.surface, 0.6));
-        p->drawPath(partlyRounded(r, Metric::trackRadius, first, last));
-        p->restore();
+        rounded(p, r, mix(c.bg, c.surface, 0.6), {}, Metric::trackRadius, 1, sides(first, last));
         if (option->state & State_Selected) {
             rounded(p, r.adjusted(Metric::segmentInset, Metric::segmentInset, -Metric::segmentInset, -Metric::segmentInset), c.selected, keyboardState(option) ? c.accent : mix(c.borderStrong, c.selected, 0.7), Metric::segmentRadius);
         } else if (option->state & State_MouseOver) {
@@ -1626,12 +1580,7 @@ void Style::drawControl(ControlElement element, const QStyleOption* option, QPai
         if (name == "well") { rounded(p, r, c.well, {}, Metric::containerRadius); return; }
         if (name == "pill") { rounded(p, r, c.selected, {}, Metric::smallRadius); return; }
         if (name == "unitSuffix") {
-            p->save();
-            p->setRenderHint(QPainter::Antialiasing);
-            p->setPen(widget->isEnabled() ? controlOutline() : controlStroke());
-            p->setBrush(widget->isEnabled() ? c.surfaceRaised : c.surface);
-            p->drawPath(partlyRounded(r.adjusted(0.5, 0.5, -0.5, -0.5), Metric::radius, false, true));
-            p->restore();
+            rounded(p, r, widget->isEnabled() ? c.surfaceRaised : c.surface, widget->isEnabled() ? controlOutline() : controlStroke(), Metric::radius, 1, RightCorners);
             return;
         }
         if (frame && (frame->frameShape == QFrame::HLine || frame->frameShape == QFrame::VLine)) {
@@ -1841,7 +1790,7 @@ void paintImageShadow(QPainter& painter, const QRectF& image) {
     for (int spread = 12; spread >= 0; --spread) {
         const int alpha = int(std::lround(89 * std::exp(-spread * spread / 32.0)));
         painter.setPen(QPen(QColor(0, 0, 0, alpha), 1));
-        painter.drawRoundedRect(image.translated(0, 2).adjusted(-spread, -spread, spread, spread), spread, spread);
+        painter.drawPath(roundedPath(QRectF(image.translated(0, 2).adjusted(-spread, -spread, spread, spread)), spread, AllCorners, 0));
     }
     painter.restore();
 }
@@ -1852,7 +1801,7 @@ void Surface::paintEvent(QPaintEvent*) {
     QPainter p(this);
     const auto& c = t();
     if (property("preferenceCard").toBool()) {
-        rounded(&p, QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), Theme::preferenceCard(), Theme::preferenceBorder(), Metric::containerRadius);
+        rounded(&p, rect(), Theme::preferenceCard(), Theme::preferenceBorder(), Metric::containerRadius);
         int previous = -1;
         if (auto* form = findChild<QFormLayout*>()) for (int row = 0; row < form->rowCount(); ++row) {
             auto* item = form->itemAt(row, QFormLayout::FieldRole);
@@ -2043,7 +1992,7 @@ void ElidedLabel::paintEvent(QPaintEvent*) {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
     if (revealable_) {
-        if (isEnabled() && underMouse()) rounded(&p, QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), t().surfaceRaised, {}, 4);
+        if (isEnabled() && underMouse()) rounded(&p, rect(), t().surfaceRaised, {}, 4);
         const auto box = textRect();
         if (wordWrap()) {
             paintChevron(p, QPointF(box.right() + 7 + scaled(14) / 2.0, box.center().y()), scaled(8), Qt::DownArrow, isEnabled() ? t().textSecondary : t().textDisabled);
@@ -2051,10 +2000,7 @@ void ElidedLabel::paintEvent(QPaintEvent*) {
     }
     // A revealable summary's keyboard focus: the amber ring around its text.
     if (revealable_ && keyboardFocus(this)) {
-        p.setRenderHint(QPainter::Antialiasing);
-        p.setPen(QPen(t().accent, 1));
-        p.setBrush(Qt::NoBrush);
-        p.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
+        rounded(&p, rect(), {}, t().accent, 4);
     }
     const QColor ink = property("headerInactive").toBool() ? t().textMuted : palette().color(isEnabled() ? QPalette::Normal : QPalette::Disabled, foregroundRole());
     if (wordWrap()) {
@@ -2228,6 +2174,15 @@ QWidget* blurWarning(const std::function<void()>& useRedact, QWidget* parent) {
 }
 void paintSelection(QPainter& painter, const QRectF& rect, bool keyboardFocused, qreal radius) {
     rounded(&painter, rect, t().selected, keyboardFocused ? t().accent : QColor(), radius);
+}
+void Dot::setColor(const QColor& color) {
+    if (color == color_) return;
+    color_ = color;
+    update();
+}
+void Dot::paintEvent(QPaintEvent*) {
+    QPainter painter(this);
+    rounded(&painter, rect(), color_, {}, std::min(width(), height()) / 2.0);
 }
 
 NavigationDelegate::NavigationDelegate(QObject* parent, int rowHeight) : QStyledItemDelegate(parent), rowHeight_(rowHeight) {}

@@ -158,14 +158,11 @@ protected:
         painter.setRenderHint(QPainter::Antialiasing);
         const QRectF track = QRectF(rect()).adjusted(0.5, 1.5, -0.5, -1.5);
         const qreal radius = track.height() / 2;
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(tokens.borderStrong);
-        painter.drawRoundedRect(track, radius, radius);
+        Ui::paintRoundedBox(&painter, track, tokens.borderStrong, {}, radius);
         if (level_ <= 0.0f) return;
         QRectF fill = track;
         fill.setWidth(std::max(track.height(), track.width() * qreal(level_)));
-        painter.setBrush(level_ > 0.92f ? tokens.live : tokens.accent);
-        painter.drawRoundedRect(fill, radius, radius);
+        Ui::paintRoundedBox(&painter, fill, level_ > 0.92f ? tokens.live : tokens.accent, {}, radius);
     }
 private:
     float level_ = 0.0f;
@@ -410,7 +407,7 @@ ControlBar::ControlBar(const Options& options, const RecordingConfig& config, QW
     top_ = new QHBoxLayout;
     top_->setSpacing(Ui::space(Ui::Space::s));
     rows->addLayout(top_);
-    dot_ = new QLabel(this);
+    dot_ = new Ui::Dot(this);
     dot_->setFixedSize(Ui::scaled(12), Ui::scaled(12));
     // The state is written, not only coloured.
     state_label_ = new QLabel(this);
@@ -552,7 +549,7 @@ void ControlBar::refresh() {
     setPalette(Ui::palette());
     record_->setIcon(Ui::icon("record-dot", tokens.live));
     setProperty("themeScheme", Theme::name(Theme::scheme()));
-    dot_->setStyleSheet(QStringLiteral("background: %1; border-radius: %2px;").arg((recording ? tokens.live : paused ? tokens.textMuted : tokens.textSecondary).name()).arg(dot_->width() / 2.0));
+    dot_->setColor(recording ? tokens.live : paused ? tokens.textMuted : tokens.textSecondary);
     state_label_->setText(recording ? QStringLiteral("Recording") : paused ? QStringLiteral("Paused") : ready ? QStringLiteral("Ready to record") : QStringLiteral("Stopping…"));
     // Once recording starts these are information, not disabled choices.
     const bool withSound = config_.audio.system && !config_.silent();
