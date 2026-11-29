@@ -664,9 +664,10 @@ void ControlBar::setState(const QString& state) {
 void ControlBar::updateTicker() {
     const bool shown = isVisible() && !handle_ && (state_ == "recording" || state_ == "paused" || state_ == "stopping");
     if (!shown || !timeSource_) { ticker_->stop(); return; }
-    // About one tick per displayed frame, at most 60 a second.
-    const qreal hz = screen() && screen()->refreshRate() > 1 ? screen()->refreshRate() : 60;
-    const int interval = state_ == "recording" ? std::clamp(int(std::lround(1000.0 / hz)), 16, 33) : 200;
+    // 30 ticks a second while recording: smooth enough for counting milliseconds, and free on a
+    // slow X11 desktop, where Muffin presents the whole screen for each bar update and a 60 Hz
+    // tick cost the recording about 4 fps on m74 (#2158).
+    const int interval = state_ == "recording" ? 33 : 200;
     if (ticker_->isActive() && ticker_->interval() == interval) return;
     ticker_->start(interval);
     tick();

@@ -139,7 +139,7 @@ public:
     bool outside() const { return outside_; }
     void setState(const QString& state);  // ready | recording | paused | stopping
     // The pipeline's retained time in microseconds, or -1 with no recording. The bar reads it on
-    // each frame while recording and counts smoothly between frames (#2158).
+    // each tick while recording and counts smoothly between frames (#2158).
     void setTimeSource(std::function<qint64()> source) { timeSource_ = std::move(source); }
     // The pipeline's final time, shown as it is.
     void setRetained(qint64 us);
@@ -190,7 +190,7 @@ protected:
 private:
     enum class Placed { None, Root, Layer };
     void refresh();
-    // Runs the time's ticker only while the time is on screen: every frame while recording,
+    // Runs the time's ticker only while the time is on screen: 30 times a second while recording,
     // five times a second while paused or stopping (to take frames still in flight).
     void updateTicker();
     void tick();
