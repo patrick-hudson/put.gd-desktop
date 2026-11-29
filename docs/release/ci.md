@@ -143,8 +143,9 @@ On the 26.04 leg (`-DPUTGD_UI_CATALOG_RENDER=ON`), the suite includes
 the [UI catalog](../design/ui-catalog.md) render: five shard tests,
 `ui_catalog_render_1` to `_5`, that render parts of the catalog side by side,
 and `ui_catalog_render`, which merges them into one render (#2162). One
-unsharded render took the whole test step (221 to 234 s); the slowest shard
-takes about 75 s. On a pull request they run only when a changed path can alter the
+unsharded render took the whole test step (221 to 234 s). With the shards the
+step took 116 s; the slowest shard took 82 s, under `gui_settings_destinations`
+(102 s). On a pull request they run only when a changed path can alter the
 catalog (the `catalog` output of `tools/ci/changes.py`). Every other run renders them. They render the complete dark catalog and reject renderer failures,
 incomplete or restricted manifests, source reads, missing images and skipped
 captures. It does not compare pixels or require reference-image updates.

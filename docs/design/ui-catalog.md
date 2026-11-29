@@ -49,7 +49,7 @@ shards again; CTest reruns all five with it, as the fixture requires. The surfac
 that directory afterwards. CI uploads it as `ui-catalog` with missing files
 treated as an error; the nightly desktop checker downloads the exact-build
 artifact for live gate admission. `catalog-check.json` records render status
-and timing, and the merged one each shard's time.
+and timing; the merged report records each shard's time.
 
 ### Shards
 
