@@ -152,8 +152,9 @@ helper instead:
 - multiplies the outline's logical width by the device scale and rounds it to a
   whole number of device pixels, at least one. A 1 px border is one crisp device
   pixel at 1x and 1.25x and two at 1.5x and 2x, never a blur across two;
-- fills the whole box first and draws the ring over it, so fill and border meet
-  without a gap.
+- under an outline, fills the box only to the middle of the ring and draws the
+  ring over it, so fill and border meet without a gap and the fill's colour
+  doesn't tint the outline's antialiased outer pixels.
 
 `bounds` is the outside of the box: the outline is drawn inside it. Pass the
 widget's `rect()`, not a rect moved in by half a pixel. Snapping is skipped when
