@@ -87,7 +87,11 @@ void ActivityStrip::start(const QString& text) {
         // Under a hidden page the timer waits for showEvent.
         if (isVisible() && !frame_.isActive()) frame_.start();
         tick();
-    } else if (changed) update();
+    } else {
+        // Motion turned back on while it runs: the frames start again.
+        if (isVisible() && animated() && !frame_.isActive()) frame_.start();
+        if (changed) update();
+    }
     if (changed) {
         QAccessibleEvent event(this, QAccessible::NameChanged);
         QAccessible::updateAccessibility(&event);
@@ -140,7 +144,11 @@ void ActivityStrip::hideEvent(QHideEvent* event) {
 
 void ActivityStrip::changeEvent(QEvent* event) {
     QWidget::changeEvent(event);
-    if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange) { updateGeometry();tick(); }
+    if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange) {
+        updateGeometry();tick();
+        // A style that animates again restarts a running strip's frames.
+        if (active_ && isVisible() && animated() && !frame_.isActive()) frame_.start();
+    }
 }
 
 void ActivityStrip::paintEvent(QPaintEvent*) {
@@ -188,7 +196,8 @@ void ActivityStrip::paintEvent(QPaintEvent*) {
         if (right - left < 0.5) return;
         // Never thinner than round: a dash entering or leaving keeps its caps.
         const qreal w = std::max(right - left, trackHeight);
-        const qreal x = std::clamp(left, track.left(), track.right() - w);
+        // max/min, not clamp: a track narrower than one cap would invert clamp's bounds.
+        const qreal x = std::max(track.left(), std::min(left, track.right() - w));
         p.fillPath(roundedPath(QRectF(x, track.top(), w, trackHeight), trackHeight / 2), c.accent);
     };
     if (!moving) { bar(0.35, 0.65);return; }
