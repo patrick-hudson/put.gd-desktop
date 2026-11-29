@@ -4096,8 +4096,10 @@ void SettingsWindow::updateProtonLoading(){
  for(auto it=setupAsked_.constFind(id);it!=setupAsked_.cend()&&it.key()==id;++it)kinds.insert(it.value());
  for(const auto& value:std::as_const(setupJobs_)){const auto job=value.toObject();if(job["profileId"]==id)kinds.insert(job["kind"].toString());}
  QString kind;if(providerType_->currentData()=="proton-drive")for(const auto* step:{"connectAccount","createFolder","testDestination","inspectAccount"})if(kinds.contains(step)){kind=step;break;}
- protonLoadingKind_=kind;
- if(kind.isEmpty()){protonLoading_->stop();return;}
+ // Another destination shown: the strip it had goes at once, without closing over this one.
+ const bool otherDestination=id!=protonLoadingFor_;protonLoadingKind_=kind;protonLoadingFor_=id;
+ if(kind.isEmpty()){protonLoading_->stop(otherDestination);return;}
+ if(otherDestination)protonLoading_->stop(true);
  const auto text=kind=="connectAccount"?(pendingProtonUrl_.isEmpty()?QString("Connecting to Proton…"):QString("Waiting for you to sign in to Proton…")):kind=="createFolder"?QString("Creating the folder in Proton Drive…"):kind=="testDestination"?QString("Checking your Proton account and folder…"):QString("Loading your Proton account and folders…");
  protonLoading_->start(text);
 }

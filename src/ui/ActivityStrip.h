@@ -20,8 +20,9 @@ public:
     explicit ActivityStrip(QWidget* parent = nullptr);
     // Runs the strip with this line, or changes the line while it runs.
     void start(const QString& text);
-    // Fades and collapses the strip; at once when it can't be seen.
-    void stop();
+    // Fades and collapses the strip; at once when it can't be seen or when asked
+    // (what it said no longer belongs to the page under it).
+    void stop(bool immediately = false);
     bool active() const { return active_; }
     QString text() const { return text_; }
     // What an agent reads: active, text, and whether it is on screen now.

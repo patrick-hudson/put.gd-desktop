@@ -262,7 +262,7 @@ private:
  QWidget* protonPanel_=nullptr;QLabel* protonAccount_=nullptr;
  // #2149: the strip at the top of the Proton page while the helper works for the shown destination;
  // setupAsked_ holds each requested step (profile ID to kind) until the resident takes or refuses it.
- Ui::ActivityStrip* protonLoading_=nullptr;QMultiHash<QString,QString> setupAsked_;QString protonLoadingKind_;void updateProtonLoading();
+ Ui::ActivityStrip* protonLoading_=nullptr;QMultiHash<QString,QString> setupAsked_;QString protonLoadingKind_,protonLoadingFor_;void updateProtonLoading();
  QHash<QString,QComboBox*> publicationModes_;
  QUrl pendingProtonUrl_;QString pendingProtonSetup_;QPushButton* protonBrowserRetry_=nullptr;bool protonBrowserOpening_=false;
  QString protonAccountUid_,protonAccountEmail_;bool protonBrowserOpened_=false;

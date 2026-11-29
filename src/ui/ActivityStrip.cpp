@@ -68,7 +68,8 @@ int ActivityStrip::fullHeight() const {
     return space(Space::m) + row + space(Space::s) + 2 + std::max(3, scaled(3)) + space(Space::m) + space(Space::xl);
 }
 
-QSize ActivityStrip::sizeHint() const { return {scaled(240), int(std::lround(fullHeight() * revealed()))}; }
+// The open height; the strip sets its own height while it opens and closes.
+QSize ActivityStrip::sizeHint() const { return {scaled(240), fullHeight()}; }
 QSize ActivityStrip::minimumSizeHint() const { return {0, 0}; }
 
 void ActivityStrip::start(const QString& text) {
@@ -82,7 +83,8 @@ void ActivityStrip::start(const QString& text) {
         active_ = true;
         show();
         retarget(1, openSeconds);
-        if (!frame_.isActive()) frame_.start();
+        // Under a hidden page the timer waits for showEvent.
+        if (isVisible() && !frame_.isActive()) frame_.start();
         tick();
     } else if (changed) update();
     if (changed) {
@@ -91,11 +93,11 @@ void ActivityStrip::start(const QString& text) {
     }
 }
 
-void ActivityStrip::stop() {
+void ActivityStrip::stop(bool immediately) {
     if (!active_) return;
     active_ = false;
     retarget(0, closeSeconds);
-    if (revealFor_ <= 0) {
+    if (immediately || revealFor_ <= 0) {
         // Nothing to watch: gone at once, without a frame later.
         frame_.stop();setFixedHeight(0);hide();
         return;
@@ -112,8 +114,12 @@ void ActivityStrip::tick() {
     const int height = int(std::lround(fullHeight() * shown));
     if (height != this->height()) setFixedHeight(height);
     if (!active_ && shown <= 0) { frame_.stop();setFixedHeight(0);hide();return; }
-    // A still frame needs no timer once it has opened.
-    if (!animated() && shown >= revealTo_) frame_.stop();
+    // Motion turned off mid-way: settle where it was going, and a still frame needs no timer.
+    if (!animated()) {
+        if (!active_) { frame_.stop();setFixedHeight(0);hide();return; }
+        if (shown < revealTo_) { revealFrom_ = revealTo_;revealFor_ = 0;setFixedHeight(fullHeight()); }
+        frame_.stop();
+    }
     update();
 }
 
