@@ -186,9 +186,10 @@ folders…"), a small accent orbit before the line, and a 3 px accent track unde
 where a long dash and a short one sweep across every 2.1 seconds. Its rounded
 shapes go through the shared rounded painter, `Ui::paintRounded`.
 
-- It starts when the request goes out, not when an answer comes back. It ends
-  when the answer arrives, when the request fails or is refused, and at once when
-  the page shows something else. The host works out whether it runs from its own
+- It starts when the request goes out, not when an answer comes back. It stays
+  while the work runs (accepting the request doesn't end it, and a failed status
+  check is retried). It ends when the work finishes, is refused or is no longer
+  available, and at once when the page shows something else. The host works out whether it runs from its own
   request and job state every time that state changes, so it can't be left
   running.
 - It opens by growing its own height over about 0.2 s and closes by collapsing
