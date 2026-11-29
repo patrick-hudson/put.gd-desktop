@@ -130,12 +130,15 @@ ampersands must survive Qt's mnemonic escaping.
 ### Rounded corners
 
 Every rounded fill, outline and clip in the interface goes through
-`src/ui/RoundedBox.h`: `Ui::paintRoundedBox` for a box with a fill and an
-outline, `Ui::roundedClip` to clip a picture to a box, and `Ui::roundedPath`
-for geometry only (IconArt glyphs and drawn illustrations). Never call
-`QPainter::drawRoundedRect`, `QPainterPath::addRoundedRect` or a stylesheet
-`border-radius` for app chrome; `tests/ci/test_rounded_corners.py` fails on
-them. A status dot is `Ui::Dot`.
+`src/ui/RoundedBox.h`: `Ui::paintRoundedBox` for a box with a fill, an
+outline or both, `Ui::roundedClip` to clip a picture to a box, and
+`Ui::roundedPath` for geometry only (IconArt glyphs and drawn illustrations).
+A status dot is `Ui::Dot`. Never use `QPainter::drawRoundedRect`,
+`QPainter::drawRoundRect`, `QPainterPath::addRoundedRect` or a stylesheet
+`border-radius` (including the per-corner `border-top-left-radius` and the like)
+for app chrome. `tests/ci/test_rounded_corners.py` scans the `.cpp` and `.h`
+files under `src/` and fails on any of them, except on a line that carries a
+`rounded-box:` comment saying why.
 
 The helper exists because QPainter draws a pen of 1 device pixel or less with
 its cosmetic line stroker. That stroker gives each step of a curve one pixel of
@@ -145,14 +148,17 @@ helper instead:
 
 - draws an outline as a filled ring, so the corner has the same weight as the
   straight edges;
-- snaps the box to device pixels and makes the outline a whole number of device
-  pixels (at least one), so a 1 px border is one crisp device pixel at 1x, 2x and
-  fractional scales such as 1.25 and 1.5;
+- snaps the box's edges to the nearest device pixel;
+- multiplies the outline's logical width by the device scale and rounds it to a
+  whole number of device pixels, at least one. A 1 px border is one crisp device
+  pixel at 1x and 1.25x and two at 1.5x and 2x, never a blur across two;
 - fills the whole box first and draws the ring over it, so fill and border meet
   without a gap.
 
 `bounds` is the outside of the box: the outline is drawn inside it. Pass the
-widget's `rect()`, not a rect moved in by half a pixel.
+widget's `rect()`, not a rect moved in by half a pixel. Snapping is skipped when
+the painter rotates or shears, or its transform can't be inverted; the box is
+then drawn where it is. `Ui::roundedPath` never snaps: it is plain geometry.
 
 Corners use one continuous-curvature profile (`Ui::cornerSmoothing`, 0.6): the
 curve eases in along each edge instead of meeting it with a sudden circular arc,
@@ -163,7 +169,7 @@ inset)` so the two corners stay concentric.
 
 The exported picture's own rounded corners and shadow (`src/core/CaptureStyleRender.cpp`,
 previewed by the editor canvas) keep Qt's shape: they are image content, not app
-chrome, and say so with a `rounded-box:` comment.
+chrome, and say so with a `rounded-box:` comment on each such line.
 
 ### The wheel over a closed control
 

@@ -159,10 +159,11 @@ The wheel over a closed control scrolls the page and never changes the value. Bu
 dropdown with `Ui::choiceBox()` and every other control whose value would otherwise change on the
 wheel (spin box, slider, tab bar, special dropdowns) with `Ui::wheelSafe<T>()`, as
 `docs/design/visual-language.md` explains.
-Draw every rounded fill, outline and clip with `Ui::paintRoundedBox`, `Ui::roundedClip` or
-`Ui::roundedPath` (`src/ui/RoundedBox.h`), never `drawRoundedRect`, `addRoundedRect` or a stylesheet
-`border-radius`; `tests/ci/test_rounded_corners.py` enforces it (see "Rounded corners" in
-`docs/design/visual-language.md`).
+App chrome draws every rounded fill, outline and clip with `Ui::paintRoundedBox`, `Ui::roundedClip`
+or `Ui::roundedPath` (`src/ui/RoundedBox.h`), never `drawRoundedRect`, `addRoundedRect` or a
+stylesheet `border-radius`; `tests/ci/test_rounded_corners.py` enforces it. Image content such as
+the exported picture's corners marks its exception with a `rounded-box:` comment (see "Rounded
+corners" in `docs/design/visual-language.md`).
 
 Agent source, workflow and acceptance maps are in `docs/automation/agents.md`. The optional Python
 3.12+ official-SDK stdio helper is under `tools/mcp/`; follow `docs/automation/mcp.md` for locked
