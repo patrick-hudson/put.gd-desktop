@@ -154,7 +154,10 @@ helper instead:
   pixel at 1x and 1.25x and two at 1.5x and 2x, never a blur across two;
 - under an outline, fills the box only to the middle of the ring and draws the
   ring over it, so fill and border meet without a gap and the fill's colour
-  doesn't tint the outline's antialiased outer pixels.
+  doesn't tint the outline's antialiased outer pixels. A translucent outline,
+  such as the Border token, therefore blends with the fill on its inner half
+  and with whatever is behind the box on its outer half. At the one or two
+  device pixels an outline covers, that reads as one edge.
 
 `bounds` is the outside of the box: the outline is drawn inside it. Pass the
 widget's `rect()`, not a rect moved in by half a pixel. Snapping is skipped when
