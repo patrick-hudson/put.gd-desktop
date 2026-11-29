@@ -31,8 +31,9 @@ the folder ID so the picker still shows the selected folder after reopening.
 The Refresh folders button beside Upload folder updates a renamed folder’s display
 name; uploads use the ID. While put.gd asks Proton for something (the account and
 folders, a connection, a new folder or a check), a strip at the top of the page says
-what it is loading. It goes when Proton has answered, when the request fails, or
-when you show another destination. While folders refresh, the known account email
+what it is loading. It stays while that work runs: put.gd checks on it, and a check
+that fails is tried again without ending the strip. The strip goes when the work
+finishes, is refused or is no longer available, or when you show another destination. While folders refresh, the known account email
 and selection stay in place.
 Existing configurations without a name keep working. Account setup never uploads a file.
 
