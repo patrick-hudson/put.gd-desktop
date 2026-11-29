@@ -1,5 +1,6 @@
 #include "record/BarPlacement.h"
 #include "record/SmoothClock.h"
+#include "fixtures/Waits.h"
 #include "record/Overlays.h"
 #include <QApplication>
 #include <QCheckBox>
@@ -111,7 +112,7 @@ private slots:
         bool recording = false;
         const auto retained = [&] {
             if (!recording) return frames ? frames * frame : 0;
-            const qint64 passed = std::max<qint64>(0, (now - runStart - latency) / frame + 1);
+            const qint64 passed = now - runStart < latency ? 0 : (now - runStart - latency) / frame + 1;
             return (frames + passed) * frame;
         };
         SmoothClock clock;
@@ -137,7 +138,7 @@ private slots:
         });
         // Paused: the frames still in flight count, then the time holds.
         clock.hold(now);
-        frames += std::max<qint64>(0, (now - runStart) / frame + 1);  // every captured frame arrives
+        frames += (now - runStart) / frame + 1;  // every captured frame arrives
         recorded = frames * frame;
         recording = false;
         tickFor(2000000, [&](qint64, qint64 next) { QCOMPARE(next, recorded); });
@@ -163,11 +164,10 @@ private slots:
         bar.setState("recording");
         QVERIFY(bar.ticking());
         retained = 1500000;
-        QTRY_VERIFY(bar.shownUs() >= 1500000);
+        PUTGD_TRY_VERIFY(bar.shownUs() >= 1500000);
         bar.setState("paused");
         const qint64 paused = bar.shownUs();
-        QTest::qWait(300);
-        QCOMPARE(bar.shownUs(), paused);
+        PUTGD_COMPARE_STEADY(bar.shownUs(), paused, 300);
         bar.setState("recording");
         bar.setHandleWhileRecording(true);
         QVERIFY(!bar.ticking());
