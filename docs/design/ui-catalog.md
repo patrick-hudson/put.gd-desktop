@@ -33,18 +33,52 @@ it wrote and any `skippedCaptures`.
 ## The render-only test
 
 With `-DPUTGD_UI_CATALOG_RENDER=ON` (the Ubuntu 26.04 CI leg only), CTest
-registers `ui_catalog_render`. It runs `tools/ci/check_catalog_render.py`,
+registers five shard tests, `ui_catalog_render_1` to `_5`, and `ui_catalog_render`,
+which needs them (a CTest fixture). Each runs `tools/ci/check_catalog_render.py`,
 which renders offscreen and keeps the catalog's own checks (stepper sizes,
 review footers, state waits, no source reads). A nonzero renderer exit,
 unreadable manifest, restricted or native run, skipped capture, empty image
 inventory or missing listed image fails the check.
 
-The test runs in the `cpu` pool alongside the rest of the suite. It produces
-`build/dev/ui-catalog/dark` with its `manifest.json`, control inventories and
-images. The surface map and secret-control gate check that directory afterwards.
-CI uploads it as `ui-catalog` with missing files treated as an error; the nightly
-desktop checker downloads the exact-build artifact for live gate admission.
-`catalog-check.json` records render status and timing.
+The shards render in parallel, each into `build/dev/ui-catalog/shards/N`, and
+`ui_catalog_render` merges them (`putgd-ui-catalog --merge`) into
+`build/dev/ui-catalog/dark`: the same files and the same `manifest.json`, byte
+for byte, as one unsharded run. The surface map and secret-control gate check
+that directory afterwards. CI uploads it as `ui-catalog` with missing files
+treated as an error; the nightly desktop checker downloads the exact-build
+artifact for live gate admission. `catalog-check.json` records render status
+and timing, and the merged one each shard's time.
+
+### Shards
+
+`PUTGD_CATALOG_PARTS` names the parts a run keeps, in catalog order: `main-1`,
+`main-2` and `main-3` (the main window's states), `pages` (the 68-item History),
+`editor`, `review` (recording review, control bars, overlays and the Proton
+recovery window), `about` and `large-text`. `cmake/TestsGui.cmake` lists the
+shards: `main-1`, `main-2`, `main-3`, `pages,editor` and
+`review,about,large-text`. Without the variable, one run renders everything.
+
+- Every shard builds the same session and main window first.
+- A shard keeping any main part runs all three, since each starts from the
+  state the one before leaves. A state it doesn't keep makes the capture's
+  changes (focus, scroll pose, busy phase) without its waits. It writes the
+  other files to a folder it discards.
+- Only the shard keeping `main-1` has the fixed data folder. A state that
+  shows the folder's path belongs to that shard, and the others use folders of
+  their own. A shard without the fixed folder fails if a state it keeps draws
+  its own path, so such a state moves to a main part or waits until it settles.
+- The merge checks that every shard saw the same captures in each part and that
+  each capture is kept exactly once. It writes the manifest as one run would.
+
+Skipped captures don't wait, so a state that worked only because the capture
+before it waited fails or differs in a shard. Wait for the condition the state
+needs (`tests/fixtures/Waits.h`). Before adding a state, render the catalog
+sharded and unsharded and compare the two folders.
+
+On k72 (2026-11-29) one unsharded run took 229 s, and the five shards 70,
+71, 74, 54 and 35 s side by side, using about 1.4 cores together. They stay out of
+the `cpu` pool. A failed shard leaves `ui_catalog_render` unrun, and
+`tools/ci/ctest_retry.py` reruns it with the shard's retry.
 
 ### Reproducible renders
 
