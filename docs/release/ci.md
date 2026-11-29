@@ -529,6 +529,15 @@ reads the newest one on a ref. Three rules keep the total bounded:
   eviction. `--dry-run` lists the deletions without making them. The job is not
   in the required `CI` summary.
 
+A cache that fails to save or restore is only a warning in `actions/cache`, and the
+job still passes, which is how #2161 went unnoticed. The `CI` summary job runs
+`tools/ci/cache_report.py` once the build, test and package jobs have finished.
+Each `Failed to save:` or `Failed to restore:` warning in the current run attempt
+becomes an error annotation on the `CI` check and a row in its job summary. The
+report never fails the run, so a cache service outage can't block a merge. If it
+can't read the annotations, it leaves a warning instead of the table. A re-run
+reports only its own attempt.
+
 Historical budget per job, measured 2026-10-19 (before non-Linux CI was removed;
 compressed archive sizes; the ceiling is
 `CCACHE_MAXSIZE`, which bounds what a working set can grow to):
@@ -909,7 +918,12 @@ package caches:
   `linux-26.04`, labwc, wl-clipboard and wlr-randr for `budgie_labwc_integration`,
   since the nightly sanitizer job runs those too.
 - **native:** `git` and `ca-certificates`, then `tools/releases/install-native-deps.sh`;
-  Arch also gets the `builder` user `makepkg` needs.
+  Arch also gets the `builder` user `makepkg` needs. Fedora then gets the `zstd` that matches
+  the upgraded `libzstd`. The `zstd` package depends on any `libzstd.so.1`, so installing the
+  release dependencies upgraded only the library, and the 1.5.7 binary then refused to run
+  against libzstd 1.6.0. Until #2161, every Fedora cache save failed that way. In every image
+  that has `zstd`, the build ends with a compress-and-decompress round trip, so an image whose
+  zstd can't archive a cache is never pushed.
 - **appimage:** the base dependencies, `tools/ci/appimage-packages.txt`, `weston` and
   the hosted runner tools the job uses, in one apt transaction; CMake 3.31.6 from
   Kitware (checksum pinned; Ubuntu 24.04's 3.28 is too old for ECM), the version the
