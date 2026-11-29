@@ -1,8 +1,9 @@
 # Design manifesto
 
 put.gd's interface is judged against two design philosophies: Dieter Rams' ten
-principles for good design and Dave Feldman's Pragmatic Design Manifesto. Use
-them when you design a screen, revise a layout or review UI work, including
+principles for good design and Dave Feldman's Pragmatic Design Manifesto. Four
+interaction sources cover what those two leave out: how the app responds,
+recovers and asks for attention. Use them all when you design a screen, revise a layout or review UI work, including
 every council review of a design. The [visual language](visual-language.md),
 [appearance](appearance.md), [interface wording](voice.md) and
 [UI catalog](ui-catalog.md) say how put.gd applies them: tokens, controls,
@@ -48,6 +49,59 @@ Agile Manifesto. This is a summary:
 5. **Outcome over process.** Frameworks and processes serve the outcome. Use as
    much of them as the project needs.
 
+## Interaction and attention
+
+Rams and Feldman say what a screen should look like and how much should be on
+it. These sources say how it should behave. Only the parts that fit a
+capture tool that lives in the tray are used here.
+
+- **Jakob Nielsen,
+  [10 usability heuristics](https://www.nngroup.com/articles/ten-usability-heuristics/).**
+  put.gd uses four: the system status is always visible (1), errors are
+  prevented (5), people recognize instead of recall (6), and people can
+  recognize, understand and recover from errors (9).
+- **Amber Case, [Calm Technology](https://calmtech.com/).** Technology asks for
+  the smallest possible amount of attention, informs and creates calm, works
+  in the periphery and keeps working when it fails. Rams 5 keeps a screen
+  quiet. Calm Technology keeps the app quiet over time: when it interrupts and
+  how loudly.
+- **Jef Raskin, *The Humane Interface*.** The computer never harms the user's
+  work, and doesn't let it come to harm by doing nothing. It never wastes the
+  user's time. Modes cause errors because people act by habit, so every mode
+  is visible and easy to leave.
+- **Alan Cooper, *About Face*: application posture.** A surface's posture is
+  how it holds attention, and it decides that surface's density, chrome and
+  input:
+  - *Daemonic:* works unseen. The tray resident is daemonic.
+  - *Transient:* appears for one job, then goes. The region picker, action
+    bar and notifications are transient.
+  - *Sovereign:* holds attention for a while. The image editor, History and
+    Settings are sovereign.
+
+Two shorter rules go with these. KDE's
+[Human Interface Guidelines](https://develop.kde.org/hig/) ask for software
+that is "simple by default, powerful when needed", which is item 8 in a
+line. The Doherty threshold says a response that comes within about 400 ms
+feels instant and keeps people working. Anything slower shows progress.
+
+## Accessibility where it makes sense
+
+put.gd is a visual tool. Drawing a region, marking up an image and other
+direct work on the picture need a pointer. Forcing a keyboard path through
+them breaks them. Don't mark such a task down for having no keyboard path.
+
+Accessibility counts wherever it fits a visual app, and there it is part of
+"thorough" (item 6):
+
+- Menus, dialogs, forms, Settings and History work from the keyboard, with a
+  sensible focus order and visible focus.
+- Every control has an accessible name, and icon-only buttons have text for
+  screen readers.
+- Text and focus meet the contrast that [appearance](appearance.md#tokens)
+  sets and checks.
+- Pointer-first surfaces still offer the keys people expect: Esc leaves,
+  Enter confirms and the arrow keys nudge where they already do.
+
 ## The review list
 
 A design review scores **each item out of 10** on its own, then gives an
@@ -86,13 +140,16 @@ behavior, packaging and process are reviewed elsewhere.
    exactly, with no false reassurance.
 6. **Aesthetic and thorough** (Rams 3 and 8). Craft down to the last detail:
    alignment, spacing rhythm, type, icon optics, every state, light and dark,
-   large text. Nothing looks arbitrary or unfinished.
+   large text, and
+   [accessibility where it makes sense](#accessibility-where-it-makes-sense).
+   Nothing looks arbitrary or unfinished.
 7. **Long-lasting** (Rams 7). Timeless rather than trendy. No fashionable
    effects that will date. A calm visual language that will still look right in
    five years.
 8. **Stewardship over choice** (Pragmatic 3). Good defaults and guided
    choices. Fewer, better options. Settings a person rarely needs are out of
-   the way, and no choice is offered that the app could make well itself.
+   the way, and no choice is offered that the app could make well itself:
+   simple by default, powerful when needed.
    Defaults never replace the user's own decision where put.gd's guarantees
    require one: what is uploaded and shared, encryption, where credentials are
    kept, and installing updates.
@@ -103,6 +160,22 @@ behavior, packaging and process are reviewed elsewhere.
     and stays consistent in Qt Widgets on Linux desktops. It uses shared
     patterns rather than one-off creations, and the interface itself
     communicates its intent.
+11. **Feedback and recovery** (Nielsen 1, 5 and 9; Raskin). The user can always
+    see what put.gd is doing: selecting, capturing, recording, uploading, done
+    or failed. Every press shows a response at once, and work that takes
+    longer than about 400 ms shows progress. The current mode is visible, and
+    Esc leaves it. The design makes mistakes hard to make. When something
+    fails, the message gives the cause and the next step, and the user's
+    capture, edits and recording survive the failure, a quit or a crash.
+    Feedback never turns into friction: an explicit upload gets no
+    confirmation, undo step or "uploading…" notice
+    ([interface wording](voice.md)).
+12. **Calm and posture** (Calm Technology; Cooper). Each surface takes the
+    attention its posture calls for. The tray resident stays out of sight and
+    speaks only when the user needs to know or act. Transient surfaces open
+    fast, do one job and leave nothing behind. Sovereign windows support
+    longer work with the density it needs. Notifications report outcomes the
+    user needs, once, at the volume the outcome warrants.
 
 Rams 1 (innovative) and Rams 9 (environmentally friendly) count only where they
 apply to a desktop interface: innovation that makes the app more useful, and
@@ -114,6 +187,8 @@ Answer in this form:
 Item 1  Useful                        N/10 or not assessed  — one-line justification
 ...
 Item 10 Realism and communication     N/10 or not assessed  — one-line justification
+Item 11 Feedback and recovery         N/10 or not assessed  — one-line justification
+Item 12 Calm and posture              N/10 or not assessed  — one-line justification
 Overall N/10
 
 Findings (grouped by item, most severe first):
