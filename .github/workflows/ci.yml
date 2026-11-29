@@ -450,8 +450,13 @@ jobs:
   ci:
     name: CI
     if: always()
-    needs: [changes, contracts, linux, packages, pipewire]
+    # sanitizers is not required, only waited for: the cache report reads its annotations too.
+    needs: [changes, contracts, linux, sanitizers, packages, pipewire]
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read  # this run's jobs, for the cache report
+      checks: read  # their annotations
     steps:
       - name: Require every selected job
         env:
@@ -472,3 +477,16 @@ jobs:
               failed |= got != want
           sys.exit(1 if failed else 0)
           PY
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: always()
+        with:
+          ref: ${{ inputs.release_tag || github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/ci/cache_report.py
+          sparse-checkout-cone-mode: false
+      - name: Report caches that did not save or restore
+        # actions/cache only warns when a save fails, and the job passes (#2161).
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/cache_report.py --repo "$GITHUB_REPOSITORY" --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"
