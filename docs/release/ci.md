@@ -757,9 +757,11 @@ with them, and its result counts from that run:
 - every test passed: the job passes;
 - every failure was an integration test that passed its retry, and every test
   a failed fixture kept from running passed when the retry ran it: the job passes,
-  with a workflow warning per test;
+  with a workflow warning per test that failed and then passed its retry;
 - a unit test failed, an integration test failed twice, a test a failed
-  fixture kept from running failed or didn't run on the retry, or CTest failed
+  fixture kept from running failed or didn't run on the retry, a test the retry
+  ran again failed then (CTest reruns a fixture's setup tests, such as every
+  catalog shard, with the tests that need it), or CTest failed
   without a failed test to show: the job fails.
 
 Nothing passes silently. `tools/ci/flake_ledger.py` writes every test that
