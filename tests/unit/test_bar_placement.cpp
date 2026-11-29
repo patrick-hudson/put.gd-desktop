@@ -1,5 +1,6 @@
 #include "record/BarPlacement.h"
 #include "record/SmoothClock.h"
+#include "record/Duration.h"
 #include "fixtures/Waits.h"
 #include "record/Overlays.h"
 #include <QApplication>
@@ -125,14 +126,16 @@ private slots:
                 const qint64 next = clock.shown(now);
                 QVERIFY2(next >= shown, qPrintable(QStringLiteral("went back at %1 us").arg(now)));
                 check(shown, next);
+                if (QTest::currentTestFailed()) return;
                 shown = next;
             }
         };
         // Before the first frame reaches the pipeline, nothing counts.
         recording = true; runStart = now; clock.run(now);
-        tickFor(latency - 10000, [](qint64, qint64 next) { QCOMPARE(next, qint64(0)); });
+#define PUTGD_TICK_FOR(...) do { tickFor(__VA_ARGS__); if (QTest::currentTestFailed()) return; } while (false)
+        PUTGD_TICK_FOR(latency - 10000, [](qint64, qint64 next) { QCOMPARE(next, qint64(0)); });
         // Recording: each tick moves on by about its own length, and the time stays near the truth.
-        tickFor(3000000, [&](qint64 before, qint64 next) {
+        PUTGD_TICK_FOR(3000000, [&](qint64 before, qint64 next) {
             QVERIFY2(next - before <= 30000, qPrintable(QStringLiteral("jumped %1 us").arg(next - before)));
             if (now - runStart > 600000) QVERIFY(std::abs(next - retained()) <= 2 * frame);
         });
@@ -141,13 +144,18 @@ private slots:
         frames += (now - runStart) / frame + 1;  // every captured frame arrives
         recorded = frames * frame;
         recording = false;
-        tickFor(2000000, [&](qint64, qint64 next) { QCOMPARE(next, recorded); });
+        PUTGD_TICK_FOR(2000000, [&](qint64, qint64 next) { QCOMPARE(next, recorded); });
         // Resumed: no jump from the paused time, then smooth again.
         recording = true; runStart = now; clock.run(now);
-        tickFor(1500000, [&](qint64 before, qint64 next) {
+        PUTGD_TICK_FOR(1500000, [&](qint64 before, qint64 next) {
             QVERIFY(next - before <= 30000);
             if (now - runStart > 600000) QVERIFY(std::abs(next - retained()) <= 2 * frame);
         });
+        // A source that stops sending frames stops the count within the stall limit.
+        const qint64 stalledAt = retained();
+        frames += (now - runStart - latency) / frame + 1;
+        recording = false;
+        PUTGD_TICK_FOR(5000000, [&](qint64, qint64 next) { QVERIFY(next <= stalledAt + SmoothClock::stallUs + 2 * frame); });
         // Stopping holds; the pipeline's final time is what is shown at the end.
         clock.hold(now);
         const qint64 last = retained() + 2 * frame;
@@ -166,8 +174,12 @@ private slots:
         retained = 1500000;
         PUTGD_TRY_VERIFY(bar.shownUs() >= 1500000);
         bar.setState("paused");
-        const qint64 paused = bar.shownUs();
-        PUTGD_COMPARE_STEADY(bar.shownUs(), paused, 300);
+        auto* time = bar.findChild<QLabel*>("time");
+        const QString paused = time->text();
+        QCOMPARE(paused, durationTextMs(bar.shownUs()));
+        retained = 1600000;  // a frame still in flight moves a held time forward
+        PUTGD_TRY_COMPARE(time->text(), durationTextMs(1600000));
+        PUTGD_COMPARE_STEADY(time->text(), durationTextMs(1600000), 300);
         bar.setState("recording");
         bar.setHandleWhileRecording(true);
         QVERIFY(!bar.ticking());
@@ -177,7 +189,7 @@ private slots:
         QVERIFY(!bar.ticking());
         bar.setRetained(61234567);
         QCOMPARE(bar.shownUs(), qint64(61234567));
-        QCOMPARE(bar.findChild<QLabel*>("time")->text(), QStringLiteral("1:01.234"));
+        QCOMPARE(time->text(), QStringLiteral("1:01.234"));
     }
 };
 QTEST_MAIN(BarPlacement)

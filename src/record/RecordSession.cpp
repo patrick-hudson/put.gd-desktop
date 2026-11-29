@@ -111,7 +111,7 @@ RecordSession::RecordSession(QObject* parent) : QObject(parent), pipeline_(this)
             progress_.stop();
             closeMicrophone();
             bounds_.hideAll();
-            if (bar_) bar_->hide();
+            if (bar_) { if (!error && durationUs > 0) bar_->setRetained(durationUs); bar_->hide(); }
             releaseAcquisition();
             // A bounded EOS timeout can leave an unindexed Matroska clip. For a
             // disk stop, verify it decodes before promising private review.
@@ -171,7 +171,7 @@ void RecordSession::endCapture(const QString& reason) {
         guard->progress_.stop();
         guard->closeMicrophone();
         guard->bounds_.hideAll();
-        if (guard->bar_) guard->bar_->hide();
+        if (guard->bar_) { if (!error && durationUs > 0) guard->bar_->setRetained(durationUs); guard->bar_->hide(); }
         guard->releaseAcquisition();
         if (!error && (durationUs < 1 || !QFileInfo(guard->workingClip_).isFile())) error = {"recording_failed", "No usable recording was saved.", {}};
         if (error) { error.details["stopReason"] = reason; guard->enterPhase(HelperPhase::Failed); emit guard->event({{"event", "failed"}, {"error", error.toJson()}}); return; }
@@ -914,7 +914,7 @@ void RecordSession::stop(Reply reply) {
         guard->progress_.stop();
         guard->closeMicrophone();
         guard->bounds_.hideAll();
-        if (guard->bar_) guard->bar_->hide();
+        if (guard->bar_) { if (!error && durationUs > 0) guard->bar_->setRetained(durationUs); guard->bar_->hide(); }
         guard->releaseAcquisition();
         // A second Stop refused while the first drains leaves the capture running.
         if (error) { if (!guard->pipeline_.running()) guard->enterPhase(HelperPhase::Failed); reply(error, {}); return; }

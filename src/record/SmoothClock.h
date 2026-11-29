@@ -14,6 +14,10 @@ public:
     // How quickly the shown time closes the gap to the pipeline, and the gap that jumps.
     static constexpr qint64 easeUs = 250000;
     static constexpr qint64 snapUs = 1000000;
+    // The wall clock carries a reading at most this far: a source that stops sending frames
+    // stops the count instead of adding time the clip doesn't have. Static screens still send
+    // frames (repeats or keepalives), at worst one a second at 1 fps.
+    static constexpr qint64 stallUs = 2000000;
 
     // Recording: wall time moves it, from the first sample after this that has moved on.
     void run(qint64 nowUs) {
@@ -54,10 +58,11 @@ private:
         const qint64 dt = std::max<qint64>(0, nowUs - lastUs_);
         lastUs_ = std::max(lastUs_, nowUs);
         if (!running_ || !anchored_ || dt == 0) return;
-        const qint64 target = sampleUs_ + (nowUs - sampleAtUs_);
+        const bool stalled = nowUs - sampleAtUs_ >= stallUs;
+        const qint64 target = sampleUs_ + std::min(nowUs - sampleAtUs_, stallUs);
         const qint64 free = shown_ + dt;
         qint64 next = free + qint64(double(target - free) * (1.0 - std::exp(-double(dt) / double(easeUs))));
-        if (target - next > snapUs) next = target;
+        if (target - next > snapUs || (stalled && next > target)) next = target;
         shown_ = std::max(shown_, next);
     }
     bool running_ = false, anchored_ = false;
