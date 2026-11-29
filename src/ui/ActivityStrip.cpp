@@ -1,5 +1,6 @@
 #include "ActivityStrip.h"
 #include "Theme.h"
+#include "RoundedBox.h"
 #include "Ui.h"
 #include <QAccessible>
 #include <QEvent>
@@ -153,9 +154,9 @@ void ActivityStrip::paintEvent(QPaintEvent*) {
     const bool moving = animated();
     // The card keeps its full size and is uncovered from the top as the strip opens.
     const qreal cardHeight = fullHeight() - space(Space::xl);
-    const QRectF card(0.5, 0.5, width() - 1.0, cardHeight - 1.0);
+    const QRectF card(0, 0, width(), cardHeight);
     p.setClipRect(QRectF(0, 0, width(), height()));
-    paintRounded(p, card, Ui::mix(Theme::preferenceCard(), c.accent, Theme::scheme() == Theme::Scheme::Dark ? 0.045 : 0.035), Theme::preferenceBorder(), Metric::containerRadius);
+    paintRoundedBox(&p, card, Ui::mix(Theme::preferenceCard(), c.accent, Theme::scheme() == Theme::Scheme::Dark ? 0.045 : 0.035), Theme::preferenceBorder(), Metric::containerRadius);
 
     const qreal inset = space(Space::l);
     const qreal row = std::max(lineHeight(Type::body), scaled(Metric::icon));
@@ -180,14 +181,15 @@ void ActivityStrip::paintEvent(QPaintEvent*) {
     const qreal trackHeight = std::max(3, scaled(3));
     const QRectF track(inset, rowTop + row + space(Space::s) + 2, width() - 2 * inset, trackHeight);
     QColor trackColor = c.accent;trackColor.setAlphaF(Theme::scheme() == Theme::Scheme::Dark ? 0.16 : 0.18);
-    paintRounded(p, track, trackColor, {}, trackHeight / 2);
+    // The track and dashes move by fractions of a pixel, so they are filled unsnapped.
+    p.fillPath(roundedPath(track, trackHeight / 2), trackColor);
     const auto bar = [&](qreal tail, qreal head) {
         const qreal left = track.left() + track.width() * clamp01(tail), right = track.left() + track.width() * clamp01(head);
         if (right - left < 0.5) return;
         // Never thinner than round: a dash entering or leaving keeps its caps.
         const qreal w = std::max(right - left, trackHeight);
         const qreal x = std::clamp(left, track.left(), track.right() - w);
-        paintRounded(p, QRectF(x, track.top(), w, trackHeight), c.accent, {}, trackHeight / 2);
+        p.fillPath(roundedPath(QRectF(x, track.top(), w, trackHeight), trackHeight / 2), c.accent);
     };
     if (!moving) { bar(0.35, 0.65);return; }
     const qreal u = std::fmod(std::max<qreal>(0, t) / sweepSeconds, 1.0);
