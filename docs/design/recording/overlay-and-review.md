@@ -67,8 +67,10 @@ mouse actions; the recording hotkey is the keyboard stop route (see
 The bar's time counts milliseconds, `m:ss.mmm`, in mono digits, so the bar
 keeps its width as the milliseconds change (#2158). The pipeline's retained
 time moves one frame at a time, so the bar reads it on every tick of a timer
-that follows the display's refresh rate, 30 to 60 times a second, and carries
-it forward with the wall clock between frames. A new reading eases the shown
+that runs 30 times a second, and carries it forward with the wall clock
+between frames. A 60 Hz tick cost a 1080p60 recording about 4 fps on a slow
+Cinnamon X11 machine, where the compositor presents the whole screen for each
+bar update; 30 a second measured within noise of a hidden bar. A new reading eases the shown
 time toward it, and while recording the shown time never goes back
 (`src/record/SmoothClock.h`). If the shown time is still more than a second
 behind after easing, it moves to the reading at once. The count starts with the first frame the pipeline keeps, and after
