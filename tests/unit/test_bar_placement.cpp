@@ -177,9 +177,9 @@ private slots:
         auto* time = bar.findChild<QLabel*>("time");
         const QString paused = time->text();
         QCOMPARE(paused, durationTextMs(bar.shownUs()));
-        retained = 1600000;  // a frame still in flight moves a held time forward
-        PUTGD_TRY_COMPARE(time->text(), durationTextMs(1600000));
-        PUTGD_COMPARE_STEADY(time->text(), durationTextMs(1600000), 300);
+        retained = bar.shownUs() + 100000;  // a frame still in flight moves a held time forward
+        PUTGD_TRY_COMPARE(time->text(), durationTextMs(retained));
+        PUTGD_COMPARE_STEADY(time->text(), durationTextMs(retained), 300);
         bar.setState("recording");
         bar.setHandleWhileRecording(true);
         QVERIFY(!bar.ticking());
