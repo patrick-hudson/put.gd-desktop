@@ -183,8 +183,9 @@ account, the top of the page says so with `Ui::ActivityStrip`
 a card in the preference-card tokens with a faint accent wash. It holds one line
 of body text that names what is loading ("Loading your Proton account and
 folders…"), a small accent orbit before the line, and a 3 px accent track under it
-where a long dash and a short one sweep across every 2.1 seconds. Its rounded
-shapes go through the shared rounded painter, `Ui::paintRounded`.
+where a long dash and a short one sweep across every 2.1 seconds. Its card is
+drawn with `Ui::paintRoundedBox`; the track and dashes are filled from
+`Ui::roundedPath` without snapping, so they move by fractions of a pixel.
 
 - It starts when the request goes out, not when an answer comes back. It stays
   while the work runs (accepting the request doesn't end it, and a failed status
