@@ -7,6 +7,7 @@
 #include "storage/s3/R2Settings.h"
 #include "storage/sftp/SftpProvider.h"
 #include "ui/SftpPanel.h"
+#include "ui/ActivityStrip.h"
 #include <QFormLayout>
 #include <QClipboard>
 #include <QDir>
@@ -19,6 +20,55 @@
 class SettingsGui:public SettingsGuiFixture {
  Q_OBJECT
 private slots:
+ // #2149: while the Proton helper works for the shown destination, the strip at the top of its
+ // page runs and says what it is loading; it ends with the answer, a failure or another
+ // destination, and agents read the same state through ui.protonDestination.
+ void protonLoadingStripFollowsTheHelper(){
+  QTemporaryDir dir;CredentialStore secrets;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  auto doc=Settings::developmentTemplate();auto profiles=doc["profiles"].toArray();
+  profiles.prepend(QJsonObject{{"id","synthetic-proton"},{"label","Proton Drive"},{"provider","proton-drive"},{"settings",QJsonObject{{"accountRootUid","synthetic-root"},{"folderUid","synthetic-folder"},{"folderName","put.gd"},{"shareByDefault",true},{"linkExpirationDays",0},{"sharePasswordReference",QJsonValue::Null},{"requestTimeoutMs",120000}}},{"credentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}}});
+  doc["profiles"]=profiles;QVERIFY(service.save(doc,{}));
+  UiSessionFixture fixture(service,secrets);
+  fixture.server.setUiDiagnostics([]{return QJsonObject{{"capabilities",QJsonObject{{"providers",QJsonObject{{"proton-drive",QJsonObject{}}}}}}};});
+  QStringList asked;JsonReply pending;
+  fixture.setup.setProviderSetup([&](const QString& kind,const Destination&,const QJsonObject&,JsonReply reply,auto){asked.append(kind);pending=std::move(reply);});
+  fixture.session.refreshSnapshot();QVERIFY(waitFor([&]{return fixture.session.diagnostics()["capabilities"].toObject()["providers"].toObject().contains("proton-drive");}));
+  MainWindow window(fixture.session);window.navigate("destinations");window.show();auto* settings=window.settings();
+  auto* strip=window.findChild<Ui::ActivityStrip*>("protonLoading");auto* list=window.findChild<QListWidget*>("destinationList");QVERIFY(strip&&list);
+  const auto inspect=[&]{auto state=std::make_shared<QJsonObject>();settings->protonCommand({{"action","inspect"}},[state](Error e,QJsonObject s){*state=e?QJsonObject{{"error",e.code}}:s;});(void)waitFor([&]{return !state->isEmpty();});return *state;};
+  const auto folders=QJsonObject{{"accountRootUid","synthetic-root"},{"folders",QJsonArray{QJsonObject{{"uid","synthetic-folder"},{"name","put.gd"}}}}};
+  list->setCurrentRow(0);
+  // Opening Destinations loads the account's folders: the strip runs at once, before any answer.
+  QVERIFY(waitFor([&]{return strip->active();}));QCOMPARE(strip->text(),QString("Loading your Proton account and folders…"));
+  QVERIFY(waitFor([&]{return bool(pending);}));QCOMPARE(asked,QStringList{"inspectAccount"});
+  auto state=inspect();QCOMPARE(state["profileId"].toString(),QString("synthetic-proton"));QVERIFY(state["shown"].toBool());
+  auto loading=state["loading"].toObject();QVERIFY(loading["active"].toBool());QCOMPARE(loading["kind"].toString(),QString("inspectAccount"));QCOMPARE(loading["text"].toString(),strip->text());QVERIFY(state["setupRunning"].toBool());
+  // It opens to its full height, and goes when the helper answers.
+  QVERIFY(waitFor([&]{return strip->isVisible()&&strip->height()==strip->sizeHint().height()&&strip->height()>0;}));
+  std::exchange(pending,{})({},folders);
+  QVERIFY(waitFor([&]{return !strip->active();}));QVERIFY(waitFor([&]{return strip->isHidden()&&strip->height()==0;}));
+  state=inspect();QVERIFY(!state["loading"].toObject()["active"].toBool());QVERIFY(state["loading"].toObject()["kind"].isNull());QVERIFY(state["connected"].toBool());QCOMPARE(state["folder"].toString(),QString("put.gd"));
+  // A failure ends it too.
+  auto* refresh=window.findChild<QPushButton*>("inspectProtonAccount");QVERIFY(refresh);QVERIFY(waitFor([&]{return refresh->isEnabled();}));
+  refresh->click();QVERIFY(waitFor([&]{return strip->active()&&bool(pending);}));
+  std::exchange(pending,{})({"proton_unavailable","Synthetic helper failure.",{}},{});
+  QVERIFY(waitFor([&]{return !strip->active();}));QVERIFY(waitFor([&]{return strip->isHidden();}));QVERIFY(!inspect()["loading"].toObject()["active"].toBool());
+  // Connecting says so, and a refusal before the resident takes the step ends it.
+  QVERIFY(waitFor([&]{return refresh->isEnabled();}));
+  fixture.client.failOnce["setup.connectAccount"]={"setup_refused","Synthetic refusal.",{}};
+  window.findChild<QPushButton*>("connectProtonAccount")->click();
+  QVERIFY(waitFor([&]{return strip->active();}));QCOMPARE(strip->text(),QString("Connecting to Proton…"));QCOMPARE(inspect()["loading"].toObject()["kind"].toString(),QString("connectAccount"));
+  QVERIFY(waitFor([&]{return !strip->active();}));QVERIFY(waitFor([&]{return strip->isHidden();}));
+  // Another destination shown while the helper works: the strip stops at once and stays
+  // stopped when the original answer arrives later.
+  QVERIFY(waitFor([&]{return refresh->isEnabled();}));
+  refresh->click();QVERIFY(waitFor([&]{return strip->active()&&bool(pending);}));
+  list->setCurrentRow(1);QVERIFY(waitFor([&]{return window.findChild<QComboBox*>("storageProvider")->currentData()=="s3";}));
+  QVERIFY(!strip->active());QVERIFY(strip->isHidden());state=inspect();QVERIFY(!state["shown"].toBool());QVERIFY(!state["loading"].toObject()["active"].toBool());
+  std::exchange(pending,{})({},folders);QVERIFY(waitFor([&]{return !inspect()["setupRunning"].toBool();}));
+  list->setCurrentRow(0);QVERIFY(waitFor([&]{return inspect()["shown"].toBool();}));
+  PUTGD_VERIFY_STEADY(!strip->active(),50);QVERIFY(strip->isHidden());
+ }
  // #26, #2117: the wheel over a closed control scrolls the pane under it and never changes the
  // value. That covers every dropdown, spin box, slider and tab bar in History, Settings (Encrypted
  // links among them) and the main navigation, shown or not.

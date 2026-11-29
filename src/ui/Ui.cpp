@@ -1795,6 +1795,9 @@ void paintImageShadow(QPainter& painter, const QRectF& image) {
     painter.restore();
 }
 
+void paintRounded(QPainter& painter, const QRectF& rect, const QColor& fill, const QColor& stroke, qreal radius, qreal width) { rounded(&painter, rect, fill, stroke, radius, width); }
+bool motionAllowed(const QWidget* widget) { return progressAnimationEnabled(widget); }
+
 // ---------------------------------------------------------------- Widgets
 Surface::Surface(const char* role, Qt::Edges hairlines, QWidget* parent) : QWidget(parent), role_(role), edges_(hairlines) {}
 void Surface::paintEvent(QPaintEvent*) {

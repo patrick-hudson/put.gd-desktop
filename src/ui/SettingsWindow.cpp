@@ -27,6 +27,7 @@
 #include <QLocale>
 #include <QProgressBar>
 #include "Ui.h"
+#include "ActivityStrip.h"
 #include <QApplication>
 #include <QAbstractItemModel>
 #include <QListWidget>
@@ -1471,7 +1472,8 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  connect(sftpPanel_,&SftpPanel::clearRequested,this,[this](const QString& name){if(admitSetup()){sftpClearPending_=true;beginSetup("storeCredentials",{{"values",QJsonObject{{name,QString()}}}});}});
  connect(sftpPanel_,&SftpPanel::createFolderRequested,this,[this](const QString& folder,const QString& path){if(admitSetup())beginSetup("createFolder",{{"name",folder},{"path",path}});});
  connect(uploader_,&CustomUploaderPanel::imported,this,[this](const QString& name){if(!name.isEmpty()&&profileLabel_->text()=="Custom uploader"){profileLabel_->setText(name.left(128));queueEdit(profileLabel_);}});
- protonPanel_=new QWidget;protonPanel_->setObjectName("protonDestinationEditor");auto* protonLayout=new QVBoxLayout(protonPanel_);protonLayout->setContentsMargins(0,0,0,0);protonLayout->setSpacing(space(Space::xxl));pageLayout->addWidget(protonPanel_);auto* protonForm=PreferenceRows::card(protonLayout,"Account");auto* folderPrerequisite=new QLabel("Choose an upload folder after connecting");folderPrerequisite->setObjectName("protonFolderPrerequisite");folderPrerequisite->setWordWrap(true);Ui::role(folderPrerequisite,"muted");protonLayout->addWidget(folderPrerequisite);auto* folderForm=PreferenceRows::card(protonLayout,"Where files go");folderForm->parentWidget()->setObjectName("protonFolderSection");protonFolderStatus_=new QLabel;protonFolderStatus_->setObjectName("protonFolderStatus");protonFolderStatus_->setWordWrap(true);protonFolderStatus_->hide();folderForm->addRow(protonFolderStatus_);auto* publicationForm=PreferenceRows::card(protonLayout,"Links");auto* protonAdvancedPanel=new QWidget;auto* protonAdvancedBox=new QVBoxLayout(protonAdvancedPanel);protonAdvancedBox->setContentsMargins(0,0,0,0);auto* protonAdvancedForm=new QFormLayout;Ui::styleForm(protonAdvancedForm);protonAdvancedBox->addLayout(protonAdvancedForm);protonLayout->addWidget(protonAdvancedPanel);protonAdvancedForm->parentWidget()->setObjectName("protonAdvancedSettings");// The account and its Reconnect action share the field column.
+ protonPanel_=new QWidget;protonPanel_->setObjectName("protonDestinationEditor");auto* protonLayout=new QVBoxLayout(protonPanel_);protonLayout->setContentsMargins(0,0,0,0);protonLayout->setSpacing(space(Space::xxl));pageLayout->addWidget(protonPanel_);// #2149: the loading strip opens above Account and owns the gap under it, so nothing jumps.
+ auto* protonTop=new QVBoxLayout;protonTop->setContentsMargins(0,0,0,0);protonTop->setSpacing(0);protonLayout->addLayout(protonTop);protonLoading_=new Ui::ActivityStrip;protonLoading_->setObjectName("protonLoading");protonTop->addWidget(protonLoading_);auto* protonForm=PreferenceRows::card(protonTop,"Account");auto* folderPrerequisite=new QLabel("Choose an upload folder after connecting");folderPrerequisite->setObjectName("protonFolderPrerequisite");folderPrerequisite->setWordWrap(true);Ui::role(folderPrerequisite,"muted");protonLayout->addWidget(folderPrerequisite);auto* folderForm=PreferenceRows::card(protonLayout,"Where files go");folderForm->parentWidget()->setObjectName("protonFolderSection");auto* publicationForm=PreferenceRows::card(protonLayout,"Links");auto* protonAdvancedPanel=new QWidget;auto* protonAdvancedBox=new QVBoxLayout(protonAdvancedPanel);protonAdvancedBox->setContentsMargins(0,0,0,0);auto* protonAdvancedForm=new QFormLayout;Ui::styleForm(protonAdvancedForm);protonAdvancedBox->addLayout(protonAdvancedForm);protonLayout->addWidget(protonAdvancedPanel);protonAdvancedForm->parentWidget()->setObjectName("protonAdvancedSettings");// The account and its Reconnect action share the field column.
  auto* accountField=new QWidget;auto* accountLayout=new QVBoxLayout(accountField);accountLayout->setContentsMargins(0,0,0,0);accountLayout->setSpacing(space(Space::s));
  protonAccount_=new QLabel("Signed out");protonAccount_->setObjectName("protonAccountStatus");protonAccount_->setWordWrap(true);protonAccount_->setAccessibleName("Proton account");protonAccount_->setProperty("uiStatus",true);Ui::role(protonAccount_,"secondary");accountLayout->addWidget(protonAccount_);protonBrowserRetry_=new QPushButton("Try opening browser again");protonBrowserRetry_->setObjectName("retryProtonBrowser");accountLayout->addWidget(protonBrowserRetry_,0,Qt::AlignLeft);protonBrowserRetry_->hide();connect(protonBrowserRetry_,&QPushButton::clicked,this,&SettingsWindow::retryProtonBrowser);auto* connectProton=new QPushButton("Connect account…");connectProton->setObjectName("connectProtonAccount");connectProton->setSizePolicy(QSizePolicy::Maximum,QSizePolicy::Fixed);auto* accountRow=new FormRow;auto* accountRowBox=new QVBoxLayout(accountRow);accountRowBox->setContentsMargins(0,0,0,0);auto* accountLine=new QHBoxLayout;accountLine->setSpacing(space(Space::l));auto* accountText=new QVBoxLayout;accountText->setSpacing(space(Space::xs));accountText->addWidget(Ui::label("Proton account","body"));accountText->addWidget(accountField);accountLine->addLayout(accountText,1);auto* accountActions=new QWidget;accountActions->setObjectName("protonAccountActions");auto* accountButtons=new QVBoxLayout(accountActions);accountButtons->setContentsMargins(0,0,0,0);accountButtons->setSpacing(space(Space::s));accountButtons->addWidget(connectProton);accountButtons->addWidget(protonBrowserRetry_);accountLine->addWidget(accountActions,0,Qt::AlignRight|Qt::AlignVCenter);accountRowBox->addLayout(accountLine);protonForm->addRow(accountRow);new AccountActionSizer(accountRow,accountLine,accountText,accountActions);
  auto* inspectProton=new QPushButton("Refresh folders");inspectProton->setObjectName("inspectProtonAccount");inspectProton->setAccessibleName("Refresh folders");inspectProton->setText({});inspectProton->setIcon(Ui::icon("refresh"));inspectProton->setFixedSize(Ui::scaled(36),Ui::scaled(36));inspectProton->setProperty("uiIconBase",QSize(20,20));inspectProton->setIconSize(QSize(Ui::scaled(20),Ui::scaled(20)));inspectProton->setSizePolicy(QSizePolicy::Maximum,QSizePolicy::Fixed);inspectProton->setToolTip("Reload available Proton folders without changing your selection");
@@ -3779,7 +3781,7 @@ void SettingsWindow::updateProtonAccountDisplay(){
  const bool connected=!protonAccountUid_.isEmpty();const bool tested=checkState(editedProfile())=="passed";
  PreferenceRows::sectionFor(findControl<QWidget*>("protonFolderSection")->findChild<QFormLayout*>())->setVisible(connected);findControl<QWidget*>("protonFolderPrerequisite")->setVisible(!connected);
  protonAccount_->setText(tested?QString("Account and folder checked · Upload and sharing aren't tested"):connected?(protonAccountEmail_.isEmpty()?QString("Account configured"):protonAccountEmail_):QString("Not connected"));
- findControl<QPushButton*>("connectProtonAccount")->setText(connected?"Reconnect account…":"Connect Proton Drive…");sizeProtonAccountButtons();
+ findControl<QPushButton*>("connectProtonAccount")->setText(connected?"Reconnect account…":"Connect Proton Drive…");sizeProtonAccountButtons();updateProtonLoading();
 }
 // Proton's account buttons share the widest visible label; both Connect labels count, so reconnecting never resizes them.
 void SettingsWindow::sizeProtonAccountButtons(){
@@ -3856,7 +3858,7 @@ void SettingsWindow::beginSetup(const QString& kind,const QJsonObject& input){
  const auto testMessage=providerType_->currentData()=="proton-drive"?QString("Checking the Proton account and selected folder…"):providerType_->currentData()==SftpPanel::provider()?QString("Connecting, signing in and testing an upload…"):QString("Testing upload, link and cleanup…");
  if(kind=="testDestination"){testAccepting_=true;setupFeedback(testMessage);}
  updateSetupButton();
- if(kind=="connectAccount"||kind=="inspectAccount")folderRequests_.insert(profileId);
+ setupAsked_.insert(profileId,kind);
  ++setupAccepting_;updateSetupButton();emit viewStateChanged();
  const bool sftpClear=kind=="storeCredentials"&&std::exchange(sftpClearPending_,false);
  // #1892: what an SFTP address check was asked about, so a late answer for another key is dropped.
@@ -3864,7 +3866,7 @@ void SettingsWindow::beginSetup(const QString& kind,const QJsonObject& input){
  // #2118: the connection as it is now, when the request goes out, not when its answer arrives.
  const auto fingerprint=destinationcheck::fingerprint(editedProfile());
  settings_.request("setup."+kind,params,this,[this,kind,profileId,revision,testMessage,sftpClear,sftpInspect,fingerprint](Error e,QJsonObject data){
-  folderRequests_.remove(profileId);--setupAccepting_;if(kind=="testDestination")testAccepting_=false;
+  if(auto asked=setupAsked_.find(profileId,kind);asked!=setupAsked_.end())setupAsked_.erase(asked);--setupAccepting_;if(kind=="testDestination")testAccepting_=false;
   // #2118: ui.encryptedLinks test answers once the resident took or refused the test.
   // It describes the destination it was asked for, even when another is shown by then.
   const auto answerTest=[this,kind](const Error& error){if(kind!="testDestination")return;if(auto reply=std::exchange(encryptTestReply_,{})){const auto asked=std::exchange(encryptTestFor_,{});
@@ -3980,6 +3982,16 @@ void SettingsWindow::sftpCommand(const QJsonObject& params,std::function<void(Er
  state["status"]=destinationStatus_?destinationStatus_->text():QString();
  reply({},state);
 }
+// ui.protonDestination (#2149): the Proton page as shown. Reading it changes nothing on screen.
+void SettingsWindow::protonCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply){
+ if(params["action"]!="inspect"){reply({"invalid_request","Unknown Proton destination action.",{}},{});return;}
+ if(!destinationPage_||!destinationPage_->isVisible()){reply({"ui_view_closed","Open Destinations before driving it.",{}},{});return;}
+ const bool proton=providerType_->currentData()=="proton-drive";
+ QJsonObject loading=protonLoading_->state();loading["kind"]=protonLoadingKind_.isEmpty()?QJsonValue(QJsonValue::Null):QJsonValue(protonLoadingKind_);
+ reply({},{{"profileId",profileId_->text()},{"label",profileLabel_->text()},{"provider",providerType_->currentData().toString()},{"shown",proton&&protonPanel_->isVisible()},
+  {"connected",proton&&!protonAccountUid_.isEmpty()},{"account",proton?protonAccount_->text():QString()},{"folder",proton?protonFolder_->currentText():QString()},
+  {"loading",loading},{"setupRunning",setupAccepting_>0||!setupJobs_.isEmpty()},{"status",destinationStatus_?destinationStatus_->text():QString()}});
+}
 void SettingsWindow::r2Command(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply){
  const auto action=params["action"].toString();
  const auto shown=[this](QWidget* widget){return widget&&widget->isVisibleTo(destinationPage_);};
@@ -4051,9 +4063,8 @@ void SettingsWindow::r2Command(const QJsonObject& params,std::function<void(Erro
 }
 void SettingsWindow::allowControl(QWidget* control,bool allowed){control->setProperty("providerEnabled",allowed);control->setEnabled(allowed&&!setupBusy_);}
 void SettingsWindow::updateSetupButton(){
- const auto id=profileId_->text();bool foldersLoading=folderRequests_.contains(id);
- for(const auto& value:std::as_const(setupJobs_)){const auto job=value.toObject();if(job["profileId"]==id&&(job["kind"]=="connectAccount"||job["kind"]=="inspectAccount"))foldersLoading=true;}
- protonFolderStatus_->setText(foldersLoading?(pendingProtonUrl_.isEmpty()?QString("Loading folders…"):QString("Waiting for Proton sign-in…")):QString{});protonFolderStatus_->setVisible(foldersLoading&&providerType_->currentData()=="proton-drive");
+ const auto id=profileId_->text();
+ updateProtonLoading();
  const bool busy=setupAccepting_||!setupJobs_.isEmpty();
  // While setup runs only its actionable controls are disabled: names, account
  // identity, loading text and help stay readable.
@@ -4076,6 +4087,19 @@ void SettingsWindow::updateSetupButton(){
  findControl<QPushButton*>("testDestination")->setEnabled(!testAccepting_&&!pending);
  if(encryptPanel_){const bool testingHere=std::any_of(setupJobs_.cbegin(),setupJobs_.cend(),[&id](const QJsonValue& value){const auto job=value.toObject();return job["kind"]=="testDestination"&&job["profileId"]==id;});
   encryptPanel_->setTesting(testAccepting_||testingHere,!testAccepting_&&!pending&&!busy);}
+}
+// #2149: what the Proton helper is doing for the shown destination, from the steps asked and the
+// jobs running for it. The strip starts with the request and stops when its answer arrives,
+// fails or is lost; another destination shown stops it at once.
+void SettingsWindow::updateProtonLoading(){
+ const auto id=profileId_->text();QSet<QString> kinds;
+ for(auto it=setupAsked_.constFind(id);it!=setupAsked_.cend()&&it.key()==id;++it)kinds.insert(it.value());
+ for(const auto& value:std::as_const(setupJobs_)){const auto job=value.toObject();if(job["profileId"]==id)kinds.insert(job["kind"].toString());}
+ QString kind;if(providerType_->currentData()=="proton-drive")for(const auto* step:{"connectAccount","createFolder","testDestination","inspectAccount"})if(kinds.contains(step)){kind=step;break;}
+ protonLoadingKind_=kind;
+ if(kind.isEmpty()){protonLoading_->stop();return;}
+ const auto text=kind=="connectAccount"?(pendingProtonUrl_.isEmpty()?QString("Connecting to Proton…"):QString("Waiting for you to sign in to Proton…")):kind=="createFolder"?QString("Creating the folder in Proton Drive…"):kind=="testDestination"?QString("Checking your Proton account and folder…"):QString("Loading your Proton account and folders…");
+ protonLoading_->start(text);
 }
 void SettingsWindow::updateStoreButtons(){
  const auto reason=setupBlockedReason();

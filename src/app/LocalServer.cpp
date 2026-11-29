@@ -164,6 +164,12 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  // #1871: the SFTP form in the open Destinations page, edited, pasted into, tested, trusted and
  // its folder created as a user does. Settings values only (the SSH key file's path among them,
  // #1892), never a password or passphrase.
+ // #2149: the shown Proton destination and what its helper is loading now; inspect only.
+ if(method=="ui.protonDestination") {
+  if(!fields(p,{"action"},{})||p["action"]!="inspect"){reply(invalid(),{});return;}
+  if(!uiCommand_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
+  uiCommand_("protonDestination",p,std::move(reply));return;
+ }
  if(method=="ui.sftpDestination") {
   static const QHash<QString,QStringList> allowed{{"inspect",{"profileId"}},{"set",{"field","value","profileId"}},{"paste",{"text","profileId"}},{"add",{"label"}},
    {"test",{"profileId"}},{"trust",{"fingerprint","profileId"}},{"createFolder",{"profileId"}},{"store",{"profileId"}},{"clear",{"field","profileId"}}};
