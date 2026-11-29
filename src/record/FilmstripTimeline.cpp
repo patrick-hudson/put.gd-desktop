@@ -1416,7 +1416,7 @@ void FilmstripTimeline::paintEvent(QPaintEvent*) {
             const double x = xAt(t), y = strip.center().y();
             // The outline is translucent: lay it under the grip, not over its fill.
             Ui::paintRoundedBox(&p, QRectF(x - 5, y - 13, 10, 26), c.playOutline, {}, 3);
-            Ui::paintRoundedBox(&p, QRectF(x - 4, y - 12, 8, 24), lit ? c.accentHover : c.accent, {}, 3);
+            Ui::paintRoundedBox(&p, QRectF(x - 4, y - 12, 8, 24), lit ? c.accentHover : c.accent, {}, Ui::innerRadius(3, 1));
         }
     }
 
