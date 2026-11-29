@@ -175,6 +175,34 @@ The exported picture's own rounded corners and shadow (`src/core/CaptureStyleRen
 previewed by the editor canvas) keep Qt's shape: they are image content, not app
 chrome, and say so with a `rounded-box:` comment on each such line.
 
+### Loading strips
+
+When a page waits for slow outside work, such as the Proton helper loading an
+account, the top of the page says so with `Ui::ActivityStrip`
+(`src/ui/ActivityStrip.h`) instead of only greying out its controls. The strip is
+a card in the preference-card tokens with a faint accent wash. It holds one line
+of body text that names what is loading ("Loading your Proton account and
+folders…"), a small accent orbit before the line, and a 3 px accent track under it
+where a long dash and a short one sweep across every 2.1 seconds. Its rounded
+shapes go through the shared rounded painter, `Ui::paintRounded`.
+
+- It starts when the request goes out, not when an answer comes back. It ends
+  when the answer arrives, when the request fails or is refused, and at once when
+  the page shows something else. The host works out whether it runs from its own
+  request and job state every time that state changes, so it can't be left
+  running.
+- It opens by growing its own height over about 0.2 s and closes by collapsing
+  over about 0.25 s. The gap under it belongs to the strip, so content below
+  slides instead of jumping.
+- Without style animation, or with reduced motion where Qt reports it (6.12 and
+  later), it opens and closes at once and holds a still frame. No part of it
+  flashes.
+- Controls that can't work until the answer arrives may stay disabled, but their
+  values stay readable.
+- What it shows is readable by agents. The host includes `state()`
+  (`active`, `text`, `visible`) in its inspect answer, as `ui.protonDestination`
+  does.
+
 ### The wheel over a closed control
 
 The mouse wheel scrolls the page under the pointer. It never changes the value
