@@ -36,7 +36,8 @@ Agile Manifesto. This is a summary:
    artifacts.
 2. **Realism over idealism.** Design is a series of trade-offs against
    engineering effort, goals and budget. Take part in the trade-offs instead of
-   arguing only one side. Compromise on scope, never on usability.
+   arguing only one side. Find compromises that keep the result usable,
+   including cutting scope where needed.
 3. **Stewardship over choice.** Design shapes choices. Limit choice to limit
    cognitive load, and guide people toward what their best selves would want
    with sensible defaults and gentle nudges, never dark patterns. Asking for an
@@ -50,9 +51,16 @@ Agile Manifesto. This is a summary:
 ## The review list
 
 A design review scores **each item out of 10** on its own, then gives an
-overall score. For every item, list what keeps it from a 10: the problems you
-see, with the screen and `file:line`, ranked by how much they hurt the user,
-each with a fix that can be built in Qt Widgets.
+overall score. The overall score is the reviewer's own judgment of the whole
+design, not an average of the items. As a guide: 10 means nothing worth
+changing, 8 is good with minor problems, 6 works but has problems a user would
+notice, and 4 or lower gets in the user's way.
+
+For every item, list what keeps it from a 10: the problems you see, ranked by
+how much they hurt the user, each with a fix that can be built in Qt Widgets.
+Point at the screen, mockup or wireframe, and add `file:line` when the code
+exists. Say when a problem is a risk you couldn't confirm, such as interaction
+behavior that a static render can't show, rather than a defect you saw.
 
 Review only the user interface: what is on screen, how it is arranged, how it
 reads and how it responds to input. Agent, CLI and MCP parity, backend
@@ -61,9 +69,9 @@ behavior, packaging and process are reviewed elsewhere.
 1. **Useful** (Rams 2). Every element on screen serves the task in front of
    the user. Nothing distracts from capturing, editing, recording, uploading
    and finding results.
-2. **Understandable** (Rams 4). Each screen explains itself. Its structure,
-   state and next step are clear without help text, hovering or prior
-   knowledge.
+2. **Understandable** (Rams 4). Each screen explains itself. Its main task,
+   current state and next step are clear without hovering or reading the
+   documentation. Tooltips and hints may add detail, never the essentials.
 3. **As little design as possible** (Rams 10). Remove what doesn't earn its
    place: extra bands, borders, labels, repeated facts, decorative chrome.
    Count the things on each screen and ask which could go.
@@ -82,6 +90,9 @@ behavior, packaging and process are reviewed elsewhere.
 8. **Stewardship over choice** (Pragmatic 3). Good defaults and guided
    choices. Fewer, better options. Settings a person rarely needs are out of
    the way, and no choice is offered that the app could make well itself.
+   Defaults never replace the user's own decision where put.gd's guarantees
+   require one: what is uploaded and shared, encryption, where credentials are
+   kept, and installing updates.
 9. **Purpose over art** (Pragmatic 4). Beauty comes from purpose. Density,
    whitespace, emphasis and motion follow what the user is doing on each
    screen. Visuals, words and interaction work as one.
@@ -103,7 +114,7 @@ Item 10 Realism and communication     N/10  — one-line justification
 Overall N/10
 
 Findings (grouped by item, most severe first):
-- [high|medium|low] item K — where (screen, file:line) — problem — concrete fix
+- [high|medium|low] item K — where (screen or mockup, file:line if code exists) — problem — concrete fix
 ```
 
 ## Council reviews

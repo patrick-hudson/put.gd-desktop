@@ -150,9 +150,9 @@ at a window you opened for the test; `end_of_content` means put.gd scrolled to t
 `done` is a capture someone finished, and `truncated` marks a partial image.
 The user-approved Edit & upload image editor (#51) is the still-image editing feature; its
 contract, privacy boundaries and agent control are in `docs/design/image-editor.md`.
-UI design work and every design or council review is judged against `docs/design/design-manifesto.md`
-(Rams' ten principles, the Pragmatic Design Manifesto and its ten-item review list); council
-reviewers are never told a target score.
+UI design work and every UI design review, including council reviews of UI work, are judged
+against `docs/design/design-manifesto.md` (Rams' ten principles, the Pragmatic Design Manifesto
+and its ten-item review list); council reviewers are never told a target score.
 New windows reuse the app style (`putgd::Ui`, `src/ui/Ui.h`) and IconArt glyphs, and every interactive
 capability stays controllable through session methods, `putgd-cli` and the MCP helper.
 The wheel over a closed control scrolls the page and never changes the value. Build an ordinary
