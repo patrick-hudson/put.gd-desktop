@@ -167,7 +167,7 @@ void ActivityStrip::paintEvent(QPaintEvent*) {
 
     // The words, in the page's body type.
     const qreal textLeft = inset + box + space(Space::s);
-    paintText(p, QRectF(textLeft, rowTop, width() - textLeft - inset, row), text_, c.text, font(Type::body));
+    paintText(p, QRectF(textLeft, rowTop, width() - textLeft - inset, row), text_, c.text, Ui::font(Type::body));
 
     // The track and its gold dashes, rounded at both ends.
     const qreal trackHeight = std::max(3, scaled(3));
