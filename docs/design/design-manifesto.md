@@ -113,7 +113,7 @@ Answer in this form:
 ```
 Item 1  Useful                        N/10 or not assessed  — one-line justification
 ...
-Item 10 Realism and communication     N/10  — one-line justification
+Item 10 Realism and communication     N/10 or not assessed  — one-line justification
 Overall N/10
 
 Findings (grouped by item, most severe first):
