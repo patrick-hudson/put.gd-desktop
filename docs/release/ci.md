@@ -531,10 +531,12 @@ reads the newest one on a ref. Three rules keep the total bounded:
 
 A cache that fails to save or restore is only a warning in `actions/cache`, and the
 job still passes. That hid #2161 for weeks. The `CI` summary job runs
-`tools/ci/cache_report.py` after every other job: each `Failed to save:` or
-`Failed to restore:` warning in the run becomes an error annotation on the `CI`
-check and a row in its job summary. The report never fails the run, so a cache
-service outage can't block a merge.
+`tools/ci/cache_report.py` once the build, test and package jobs have finished.
+Each `Failed to save:` or `Failed to restore:` warning in the current run attempt
+becomes an error annotation on the `CI` check and a row in its job summary. The
+report never fails the run, so a cache service outage can't block a merge. If it
+can't read the annotations, it leaves a warning instead of the table. A re-run
+reports only its own attempt.
 
 Historical budget per job, measured 2026-10-19 (before non-Linux CI was removed;
 compressed archive sizes; the ceiling is
@@ -917,9 +919,11 @@ package caches:
   since the nightly sanitizer job runs those too.
 - **native:** `git` and `ca-certificates`, then `tools/releases/install-native-deps.sh`;
   Arch also gets the `builder` user `makepkg` needs. Fedora then gets the `zstd` that matches
-  the upgraded `libzstd`: its `zstd` accepts any `libzstd.so.1`, and the 1.5.7 binary refuses
-  to run against libzstd 1.6.0, so until #2161 every Fedora cache save failed. Every image
-  build ends with a zstd round trip, so an image whose zstd can't archive a cache never ships.
+  the upgraded `libzstd`. The `zstd` package depends on any `libzstd.so.1`, so installing the
+  release dependencies upgraded only the library, and the 1.5.7 binary then refused to run
+  against libzstd 1.6.0. Until #2161, every Fedora cache save failed that way. In every image
+  that has `zstd`, the build ends with a compress-and-decompress round trip, so an image whose
+  zstd can't archive a cache is never pushed.
 - **appimage:** the base dependencies, `tools/ci/appimage-packages.txt`, `weston` and
   the hosted runner tools the job uses, in one apt transaction; CMake 3.31.6 from
   Kitware (checksum pinned; Ubuntu 24.04's 3.28 is too old for ECM), the version the
