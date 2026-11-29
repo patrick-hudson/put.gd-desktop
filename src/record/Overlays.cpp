@@ -416,10 +416,15 @@ ControlBar::ControlBar(const Options& options, const RecordingConfig& config, QW
     state_label_ = new QLabel(this);
     state_label_->setObjectName("state");
     Ui::role(state_label_, "strong");
-    time_ = new QLabel("0:00.0", this);
+    time_ = new QLabel(durationTextMs(0), this);
     time_->setObjectName("time");
+    // Mono digits are all one width, so the label keeps its size as the milliseconds change.
     Ui::setMono(time_, Ui::Type::body);
-    time_->setMinimumWidth(QFontMetrics(time_->font()).horizontalAdvance(QStringLiteral("00:00.0")) + 4);
+    time_->setMinimumWidth(QFontMetrics(time_->font()).horizontalAdvance(QStringLiteral("00:00.000")) + 4);
+    wall_.start();
+    ticker_ = new QTimer(this);
+    ticker_->setTimerType(Qt::PreciseTimer);
+    connect(ticker_, &QTimer::timeout, this, &ControlBar::tick);
     choices_ = new QWidget(this);
     choices_->setObjectName("choices");
     auto* choices = new QHBoxLayout(choices_);
@@ -648,7 +653,40 @@ void ControlBar::refresh() {
     layout()->activate();
     reposition();
 }
-void ControlBar::setState(const QString& state) { state_ = state; refresh(); }
+void ControlBar::setState(const QString& state) {
+    const qint64 now = wall_.nsecsElapsed() / 1000;
+    if (state == "recording") clock_.run(now);
+    else clock_.hold(now);
+    state_ = state;
+    refresh();
+    updateTicker();
+}
+void ControlBar::updateTicker() {
+    const bool shown = isVisible() && !handle_ && (state_ == "recording" || state_ == "paused" || state_ == "stopping");
+    if (!shown || !timeSource_) { ticker_->stop(); return; }
+    // About one tick per displayed frame, at most 60 a second.
+    const qreal hz = screen() && screen()->refreshRate() > 1 ? screen()->refreshRate() : 60;
+    const int interval = state_ == "recording" ? std::clamp(int(std::lround(1000.0 / hz)), 16, 33) : 200;
+    if (ticker_->isActive() && ticker_->interval() == interval) return;
+    ticker_->start(interval);
+    tick();
+}
+void ControlBar::tick() {
+    const qint64 now = wall_.nsecsElapsed() / 1000;
+    if (const qint64 retained = timeSource_ ? timeSource_() : -1; retained >= 0) clock_.sample(retained, now);
+    const QString text = durationTextMs(clock_.shown(now));
+    if (time_->text() != text) time_->setText(text);
+}
+qint64 ControlBar::shownUs() { return clock_.shown(wall_.nsecsElapsed() / 1000); }
+bool ControlBar::ticking() const { return ticker_->isActive(); }
+void ControlBar::showEvent(QShowEvent* event) {
+    QWidget::showEvent(event);
+    updateTicker();
+}
+void ControlBar::hideEvent(QHideEvent* event) {
+    QWidget::hideEvent(event);
+    updateTicker();
+}
 QJsonObject ControlBar::microphoneState() const {
     QJsonObject state{{"requested", microphoneIntent_}, {"effective", config_.audio.microphone}, {"available", options_.microphoneAvailable}};
     if (options_.microphoneAvailable) state["device"] = options_.microphoneLabel;
@@ -693,7 +731,8 @@ void ControlBar::paintEvent(QPaintEvent*) {
     painter.fillRect(rect(), Theme::current().bg);
 }
 void ControlBar::setRetained(qint64 us) {
-    time_->setText(durationText(us));
+    clock_.finish(us);
+    time_->setText(durationTextMs(us));
 }
 QSize ControlBar::widestSize() {
     const QString state = state_;

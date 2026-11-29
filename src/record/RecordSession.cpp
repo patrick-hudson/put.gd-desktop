@@ -65,7 +65,7 @@ QRect desktopRoot() {
 }
 }
 
-RecordSession::RecordSession(QObject* parent) : QObject(parent), pipeline_(this), monitor_(this), levelTimer_(this), progress_(this), barTimer_(this), bounds_(this) {
+RecordSession::RecordSession(QObject* parent) : QObject(parent), pipeline_(this), monitor_(this), levelTimer_(this), progress_(this), bounds_(this) {
     // The meter beside the microphone toggle, about 12 times a second while an input is open.
     levelTimer_.setInterval(80);
     microphoneWatch_.setInterval(1000);
@@ -81,12 +81,9 @@ RecordSession::RecordSession(QObject* parent) : QObject(parent), pipeline_(this)
     });
     progress_.setInterval(1000);
     connect(&progress_, &QTimer::timeout, this, &RecordSession::emitProgress);
-    barTimer_.setInterval(200);
-    connect(&barTimer_, &QTimer::timeout, this, [this] { if (bar_ && pipeline_.running()) bar_->setRetained(pipeline_.retainedUs()); });
     connect(&pipeline_, &RecordingPipeline::failed, this, [this](Error error) {
         enterPhase(HelperPhase::Failed);
         progress_.stop();
-        barTimer_.stop();
         closeMicrophone();
         bounds_.hideAll();
         if (bar_) bar_->hide();
@@ -112,7 +109,6 @@ RecordSession::RecordSession(QObject* parent) : QObject(parent), pipeline_(this)
         showBar("stopping");
         pipeline_.stop([this, details](Error error, qint64 durationUs) {
             progress_.stop();
-            barTimer_.stop();
             closeMicrophone();
             bounds_.hideAll();
             if (bar_) bar_->hide();
@@ -173,7 +169,6 @@ void RecordSession::endCapture(const QString& reason) {
     pipeline_.stop([guard, reason](Error error, qint64 durationUs) {
         if (!guard) return;
         guard->progress_.stop();
-        guard->barTimer_.stop();
         guard->closeMicrophone();
         guard->bounds_.hideAll();
         if (guard->bar_) guard->bar_->hide();
@@ -414,7 +409,6 @@ void RecordSession::cancelLocal() {
     enterPhase(HelperPhase::Cancelled);
     if (exportCancel_) exportCancel_->store(true);
     progress_.stop();
-    barTimer_.stop();
     closeMicrophone();
     if (selection_) { selection_->disconnect(this); selection_->cancel(); selection_->deleteLater(); selection_ = nullptr; }
 #ifdef PUTGD_RECORD_LAYER_SHELL
@@ -773,6 +767,8 @@ void RecordSession::finishPrepare(Reply reply) {
     options.clickHighlights = config_.clickHighlights;
     delete bar_;
     bar_ = new ControlBar(options, config_);
+    // The bar reads the retained time itself, once a frame while its time is on screen (#2158).
+    bar_->setTimeSource([this] { return pipeline_.running() ? pipeline_.retainedUs() : qint64(-1); });
     // What the bar can record is what the session records: a remembered toggle
     // without a microphone prepares a recording without one.
     config_.audio.microphone = bar_->effectiveMicrophone();
@@ -906,7 +902,6 @@ void RecordSession::begin(Reply reply) {
     bounds_.setDimmed(true);
     showBar("recording");
     progress_.start();
-    barTimer_.start();
     reply({}, pipeline_.status());
 }
 void RecordSession::stop(Reply reply) {
@@ -917,7 +912,6 @@ void RecordSession::stop(Reply reply) {
     pipeline_.stop([guard, reply](Error error, qint64 durationUs) {
         if (!guard) return;
         guard->progress_.stop();
-        guard->barTimer_.stop();
         guard->closeMicrophone();
         guard->bounds_.hideAll();
         if (guard->bar_) guard->bar_->hide();

@@ -1,8 +1,10 @@
 #include "record/BarPlacement.h"
+#include "record/SmoothClock.h"
 #include "record/Overlays.h"
 #include <QApplication>
 #include <QCheckBox>
 #include <QJsonArray>
+#include <QLabel>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QtTest>
@@ -98,6 +100,84 @@ private slots:
         cancel->click();
         bar.setState("stopping");
         QVERIFY(!bar.confirming());
+    }
+    // #2158: the bar's time counts smoothly between pipeline frames, never goes back, holds while
+    // paused and stopping, and ends on the pipeline's time. A 60 fps pipeline whose frames reach
+    // the counter 40 ms after capture, read on 16 ms ticks that wander by a few milliseconds.
+    void theTimeCountsSmoothlyAndEndsOnThePipeline() {
+        constexpr qint64 frame = 16667, latency = 40000;
+        qint64 recorded = 0, frames = 0, now = 0;  // recorded: capture time kept before this run
+        qint64 runStart = 0;
+        bool recording = false;
+        const auto retained = [&] {
+            if (!recording) return frames ? frames * frame : 0;
+            const qint64 passed = std::max<qint64>(0, (now - runStart - latency) / frame + 1);
+            return (frames + passed) * frame;
+        };
+        SmoothClock clock;
+        qint64 shown = 0;
+        int step = 0;
+        const auto tickFor = [&](qint64 us, auto check) {
+            for (const qint64 end = now + us; now < end;) {
+                now += 16000 + (step++ % 5) * 700;
+                clock.sample(retained(), now);
+                const qint64 next = clock.shown(now);
+                QVERIFY2(next >= shown, qPrintable(QStringLiteral("went back at %1 us").arg(now)));
+                check(shown, next);
+                shown = next;
+            }
+        };
+        // Before the first frame reaches the pipeline, nothing counts.
+        recording = true; runStart = now; clock.run(now);
+        tickFor(latency - 10000, [](qint64, qint64 next) { QCOMPARE(next, qint64(0)); });
+        // Recording: each tick moves on by about its own length, and the time stays near the truth.
+        tickFor(3000000, [&](qint64 before, qint64 next) {
+            QVERIFY2(next - before <= 30000, qPrintable(QStringLiteral("jumped %1 us").arg(next - before)));
+            if (now - runStart > 600000) QVERIFY(std::abs(next - retained()) <= 2 * frame);
+        });
+        // Paused: the frames still in flight count, then the time holds.
+        clock.hold(now);
+        frames += std::max<qint64>(0, (now - runStart) / frame + 1);  // every captured frame arrives
+        recorded = frames * frame;
+        recording = false;
+        tickFor(2000000, [&](qint64, qint64 next) { QCOMPARE(next, recorded); });
+        // Resumed: no jump from the paused time, then smooth again.
+        recording = true; runStart = now; clock.run(now);
+        tickFor(1500000, [&](qint64 before, qint64 next) {
+            QVERIFY(next - before <= 30000);
+            if (now - runStart > 600000) QVERIFY(std::abs(next - retained()) <= 2 * frame);
+        });
+        // Stopping holds; the pipeline's final time is what is shown at the end.
+        clock.hold(now);
+        const qint64 last = retained() + 2 * frame;
+        clock.finish(last);
+        QCOMPARE(clock.shown(now + 1000000), last);
+    }
+    // The bar redraws every frame only while its time is on screen and recording.
+    void theTimeTicksOnlyWhileShown() {
+        ControlBar bar(barOptions(), putgd::RecordingConfig{});
+        qint64 retained = 0;
+        bar.setTimeSource([&] { return retained; });
+        bar.show();
+        QVERIFY(!bar.ticking());
+        bar.setState("recording");
+        QVERIFY(bar.ticking());
+        retained = 1500000;
+        QTRY_VERIFY(bar.shownUs() >= 1500000);
+        bar.setState("paused");
+        const qint64 paused = bar.shownUs();
+        QTest::qWait(300);
+        QCOMPARE(bar.shownUs(), paused);
+        bar.setState("recording");
+        bar.setHandleWhileRecording(true);
+        QVERIFY(!bar.ticking());
+        bar.setHandleWhileRecording(false);
+        QVERIFY(bar.ticking());
+        bar.hide();
+        QVERIFY(!bar.ticking());
+        bar.setRetained(61234567);
+        QCOMPARE(bar.shownUs(), qint64(61234567));
+        QCOMPARE(bar.findChild<QLabel*>("time")->text(), QStringLiteral("1:01.234"));
     }
 };
 QTEST_MAIN(BarPlacement)
