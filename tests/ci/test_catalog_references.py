@@ -97,6 +97,9 @@ class Checking(unittest.TestCase):
             shard['captures'].append({'file': 'missing.png'})
             (output / 'manifest.json').write_text(json.dumps(shard))
             self.assertIn('missing', check.shard_problem(output, ['main-2']))
+            shard['captures'] = []
+            (output / 'manifest.json').write_text(json.dumps(shard))
+            self.assertIn('no images', check.shard_problem(output, ['main-2']))
 
     def test_merge_needs_every_shard_to_pass(self):
         with tempfile.TemporaryDirectory() as tmp:

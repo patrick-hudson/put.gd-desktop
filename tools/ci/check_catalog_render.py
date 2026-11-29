@@ -155,6 +155,8 @@ def shard_problem(directory, parts):
     skipped = [s.get('state') for s in manifest.get('skippedCaptures') or []]
     if skipped:
         return 'the catalog skipped captures: ' + ', '.join(map(str, skipped))
+    if not manifest.get('captures') or not manifest.get('images'):
+        return 'manifest.json lists no images'
     missing = [c.get('file') for c in manifest.get('captures') or []
                if not c.get('file') or not (Path(directory) / c['file']).is_file()]
     if missing:
