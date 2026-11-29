@@ -59,6 +59,10 @@ FAKE_CTEST = textwrap.dedent('''\
             cases.append(f'<testcase name="{name}" classname="{name}" time="1.5" status="fail">'
                          f'<failure message="Failed"/><system-out>PASS   : T::a()\\n'
                          f'FAIL!  : T::{name}() synthetic failure\\n   Loc: [t.cpp(7)]\\n</system-out></testcase>')
+        elif result == 'notrun':
+            failed += 1
+            cases.append(f'<testcase name="{name}" classname="{name}" time="0" status="notrun">'
+                         f'<skipped message="Fixture dependency failed"/></testcase>')
         else:
             cases.append(f'<testcase name="{name}" classname="{name}" time="0.5" status="run">'
                          f'<system-out>PASS   : T::{name}()</system-out></testcase>')
@@ -233,6 +237,23 @@ class Retry(unittest.TestCase):
             result = self.run_retry(fake)
             self.assertEqual(result.returncode, 1)
             self.assertTrue(self.ledger(fake)['summary']['unexplainedCtestFailure'])
+
+    def test_tests_a_failed_fixture_kept_from_running_run_with_its_retry(self):
+        # ui_catalog_render needs the catalog shards (#2162): when a shard fails,
+        # CTest does not run it, and the retry must, or the render is never joined.
+        with FakeCTest({'ui_catalog_render_2': {'labels': ['integration'], 'results': ['fail', 'pass']},
+                        'ui_catalog_render': {'labels': ['integration'], 'results': ['notrun', 'pass']}}) as fake:
+            result = self.run_retry(fake)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('-R ^(ui_catalog_render_2|ui_catalog_render)$', result.stdout)
+            ledger = self.ledger(fake)
+            self.assertEqual(ledger['summary']['notRunFirst'], ['ui_catalog_render'])
+            self.assertEqual(ledger['summary']['passedOnRetry'], ['ui_catalog_render_2'])
+            self.assertEqual(ledger['tests']['ui_catalog_render']['outcome'], 'passed')
+        with FakeCTest({'ui_catalog_render_2': {'labels': ['integration'], 'results': ['fail', 'pass']},
+                        'ui_catalog_render': {'labels': ['integration'], 'results': ['notrun', 'fail']}}) as fake:
+            self.assertEqual(self.run_retry(fake).returncode, 1)
+            self.assertEqual(self.ledger(fake)['summary']['failed'], ['ui_catalog_render'])
 
     def test_no_retry_switch(self):
         with FakeCTest({'gui_flaky': {'labels': ['integration'], 'results': ['fail', 'pass']}}) as fake:
