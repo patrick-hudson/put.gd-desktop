@@ -20,6 +20,7 @@ Use the shared components before adding window-specific painting:
 | Semantic colors, theme notification and contrast calculation | `src/ui/Theme.h`, `Theme.cpp` |
 | Control painting, geometry, type, surfaces, navigation, visual roles, help, icons and live scheme propagation (`putgd::Ui`) | `src/ui/Ui.h`, `Ui.cpp` |
 | Window theme entry point, `Ui::styleWindow` (needs the bundled fonts, so it lives in `putgd_ui`) | `src/ui/UiWindow.cpp` |
+| Rounded fills, outlines and clips (`Ui::paintRoundedBox`, `Ui::roundedClip`, `Ui::roundedPath`) | `src/ui/RoundedBox.h`, `RoundedBox.cpp` |
 | Bundled IBM Plex Sans and Mono registration | `src/ui/Fonts.h`, `Fonts.cpp` |
 | Action glyphs | `src/ui/IconArt.h` |
 | Synthetic screens of every window state, rendered in CI for inspection | `putgd-ui-catalog` (`tests/gui/ui_catalog.cpp`, [the UI catalog](ui-catalog.md)) |
@@ -125,6 +126,54 @@ mouse hover. Text inputs keep their focused editing frame. Checkboxes and radio
 buttons must remain visibly checked when disabled. Menus preserve shortcuts,
 submenus, checkable state, disabled items and keyboard navigation. Literal
 ampersands must survive Qt's mnemonic escaping.
+
+### Rounded corners
+
+Every rounded fill, outline and clip in the interface goes through
+`src/ui/RoundedBox.h`: `Ui::paintRoundedBox` for a box with a fill, an
+outline or both, `Ui::roundedClip` to clip a picture to a box, and
+`Ui::roundedPath` for geometry only (IconArt glyphs and drawn illustrations).
+A status dot is `Ui::Dot`. Never use `QPainter::drawRoundedRect`,
+`QPainter::drawRoundRect`, `QPainterPath::addRoundedRect` or a stylesheet
+`border-radius` (including the per-corner `border-top-left-radius` and the like)
+for app chrome. `tests/ci/test_rounded_corners.py` scans the `.cpp`, `.h` and `.hpp`
+files under `src/` and fails on any of them, except on a line that carries a
+`rounded-box:` comment saying why.
+
+The helper exists because QPainter draws a pen of 1 device pixel or less with
+its cosmetic line stroker. That stroker gives each step of a curve one pixel of
+ink split between two pixels, about 70% of what a 1 px line needs on a corner's
+diagonal, so outlines thinned and stepped around every corner (#2150). The
+helper instead:
+
+- draws an outline as a filled ring, so the corner has the same weight as the
+  straight edges;
+- snaps the box's edges to the nearest device pixel;
+- multiplies the outline's logical width by the device scale and rounds it to a
+  whole number of device pixels, at least one. A 1 px border is one crisp device
+  pixel at 1x and 1.25x and two at 1.5x and 2x, never a blur across two;
+- under an outline, fills the box only to the middle of the ring and draws the
+  ring over it, so fill and border meet without a gap and the fill's colour
+  doesn't tint the outline's antialiased outer pixels. A translucent outline,
+  such as the Border token, therefore blends with the fill on its inner half
+  and with whatever is behind the box on its outer half. At the one or two
+  device pixels an outline covers, that reads as one edge.
+
+`bounds` is the outside of the box: the outline is drawn inside it. Pass the
+widget's `rect()`, not a rect moved in by half a pixel. Snapping is skipped when
+the painter rotates or shears, or its transform can't be inverted; the box is
+then drawn where it is. `Ui::roundedPath` never snaps: it is plain geometry.
+
+Corners use one continuous-curvature profile (`Ui::cornerSmoothing`, 0.6): the
+curve eases in along each edge instead of meeting it with a sudden circular arc,
+which keeps the outline from kinking where the straight edge ends. A box too
+small for the eased corner falls back towards a circular arc, so pills and
+circles stay round. A box nested inside another uses `Ui::innerRadius(outer,
+inset)` so the two corners stay concentric.
+
+The exported picture's own rounded corners and shadow (`src/core/CaptureStyleRender.cpp`,
+previewed by the editor canvas) keep Qt's shape: they are image content, not app
+chrome, and say so with a `rounded-box:` comment on each such line.
 
 ### The wheel over a closed control
 
