@@ -140,9 +140,13 @@ offscreen contracts do not establish compositor support or physical memory
 acceptance. The Release-preset compile happens in the package builders, not here.
 
 On the 26.04 leg (`-DPUTGD_UI_CATALOG_RENDER=ON`), the suite includes
-one [UI catalog](../design/ui-catalog.md) test, `ui_catalog_render`, in the
-`cpu` pool. On a pull request it runs only when a changed path can alter the
-catalog (the `catalog` output of `tools/ci/changes.py`). Every other run renders it. The test renders the complete dark catalog and rejects renderer failures,
+the [UI catalog](../design/ui-catalog.md) render: five shard tests,
+`ui_catalog_render_1` to `_5`, that render parts of the catalog side by side,
+and `ui_catalog_render`, which merges them into one render (#2162). One
+unsharded render took the whole test step (221 to 234 s). With the shards the
+step took 116 s; the slowest shard took 82 s, under `gui_settings_destinations`
+(102 s). On a pull request they run only when a changed path can alter the
+catalog (the `catalog` output of `tools/ci/changes.py`). Every other run renders them. They render the complete dark catalog and reject renderer failures,
 incomplete or restricted manifests, source reads, missing images and skipped
 captures. It does not compare pixels or require reference-image updates.
 When the catalog was rendered, the surface map and secret-control gate then check
@@ -428,7 +432,7 @@ What the full set doesn't cover:
 - `ocr_confinement_integration` and `desktop_icon_assets`, which the preset leaves out.
   Their binaries aren't instrumented, so they can't load the instrumented QtCore
   (confinement forbids what the sanitizers need; the icon renderer is a build tool).
-- `ui_catalog_render`, which the sanitizer build doesn't register
+- `ui_catalog_render` and its shards, which the sanitizer build doesn't register
   (`PUTGD_UI_CATALOG_RENDER` stays off), and the cases that skip there by design, for
   example the live WebDAV and Nextcloud cases without their servers, the bundled Proton
   runtime case, the opt-in large ZIP64 cases, `native_tray_integration` outside its own
@@ -747,12 +751,18 @@ label follows the behaviour, not the name: `operations_contract` and
 `proton_contract` are integration tests.
 
 `tools/ci/ctest_retry.py` runs CTest once, then reruns the failed integration
-tests once with the same arguments:
+tests once with the same arguments. An integration test CTest didn't run because
+a fixture it needs failed (`ui_catalog_render` after a failed catalog shard) runs
+with them, and its result counts from that run:
 
 - every test passed: the job passes;
-- every failure was an integration test that passed its retry: the job passes,
-  with a workflow warning per test;
-- a unit test failed, an integration test failed twice, or CTest failed
+- every failure was an integration test that passed its retry, and every test
+  a failed fixture kept from running passed when the retry ran it: the job passes,
+  with a workflow warning per test that failed and then passed its retry;
+- a unit test failed, an integration test failed twice, a test a failed
+  fixture kept from running failed or didn't run on the retry, a test the retry
+  ran again failed then (CTest reruns a fixture's setup tests, such as every
+  catalog shard, with the tests that need it), or CTest failed
   without a failed test to show: the job fails.
 
 Nothing passes silently. `tools/ci/flake_ledger.py` writes every test that
