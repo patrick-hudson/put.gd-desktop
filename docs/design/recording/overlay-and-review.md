@@ -64,6 +64,20 @@ and `recording.raise` brings it forward. Stop and Cancel from the bar are
 mouse actions; the recording hotkey is the keyboard stop route (see
 "Tray and hotkey").
 
+The bar's time counts milliseconds, `m:ss.mmm`, in mono digits, so the bar
+keeps its width as it counts (#2158). The pipeline's retained time moves one
+frame at a time, so the bar reads it on every tick of a timer that runs at the
+display's refresh rate, at most 60 times a second, and carries it forward with
+the wall clock between frames. A new reading eases the shown time toward it,
+and the shown time never goes back (`src/record/SmoothClock.h`). It starts
+counting with the first frame the pipeline keeps. Paused or stopping, it holds
+and moves only to a reading further on, from frames still in flight, which the
+timer takes five times a second. The timer runs only while the time is on
+screen: it stops while the bar is hidden and while it is the handle, which
+shows no time, so the counting is never in the recorded pixels. The tray's
+tooltip and menu show the phase (**Recording**, **Recording paused**), not the
+time. `progress` and `inspect` keep reporting the pipeline's `durationUs`.
+
 ### Tray and hotkey
 
 `action.invoke {action: "record", mode?}` is the entry point behind the tray,
