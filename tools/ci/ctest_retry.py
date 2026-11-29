@@ -129,6 +129,9 @@ def main(argv=None):
             attempts.append(dict(retry[name]))
         if name in waiting:
             outcome = 'passed' if retry.get(name, {}).get('outcome') == 'passed' else 'failed'
+        elif retry.get(name, {}).get('outcome') == 'failed':
+            # Run again with a fixture it sets up (a catalog shard), and failed then.
+            outcome = 'failed'
         elif result['outcome'] != 'failed':
             outcome = result['outcome']
         elif name in retry and retry[name]['outcome'] == 'passed':

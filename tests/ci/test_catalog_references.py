@@ -45,6 +45,8 @@ class Checking(unittest.TestCase):
 
             def run(document, status=0):
                 def render(*args, **kwargs):
+                    # Marked as the check's before it renders: a cut-off run's retry may replace it.
+                    self.assertFalse(json.loads((output / check.REPORT).read_text())['ok'])
                     (output / '10-same.png').write_bytes(b'synthetic image placeholder')
                     if document is not None:
                         (output / 'manifest.json').write_text(json.dumps(document))

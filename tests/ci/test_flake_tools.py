@@ -47,7 +47,10 @@ FAKE_CTEST = textwrap.dedent('''\
     selected = list(spec['tests'])
     if '-R' in args:
         pattern = re.compile(args[args.index('-R') + 1])
-        selected = [name for name in selected if pattern.search(name)]
+        chosen = [name for name in selected if pattern.search(name)]
+        # Like CTest's fixtures: a selected test brings the setup tests it needs.
+        extra = [setup for name in chosen for setup in spec.get('fixtures', {}).get(name, [])]
+        selected = [name for name in selected if name in chosen or name in extra]
     cases, failed = [], 0
     for name in selected:
         index = runs.get(name, 0)
@@ -254,6 +257,15 @@ class Retry(unittest.TestCase):
                         'ui_catalog_render': {'labels': ['integration'], 'results': ['notrun', 'fail']}}) as fake:
             self.assertEqual(self.run_retry(fake).returncode, 1)
             self.assertEqual(self.ledger(fake)['summary']['failed'], ['ui_catalog_render'])
+        # CTest reruns every shard with the merge; one that passed first and fails then is the failure.
+        with FakeCTest({'ui_catalog_render_1': {'labels': ['integration'], 'results': ['pass', 'fail']},
+                        'ui_catalog_render_2': {'labels': ['integration'], 'results': ['fail', 'pass']},
+                        'ui_catalog_render': {'labels': ['integration'], 'results': ['notrun', 'notrun']}}) as fake:
+            spec = json.loads(fake.spec.read_text())
+            spec['fixtures'] = {'ui_catalog_render_2': ['ui_catalog_render_1']}
+            fake.spec.write_text(json.dumps(spec))
+            self.assertEqual(self.run_retry(fake).returncode, 1)
+            self.assertEqual(self.ledger(fake)['summary']['failed'], ['ui_catalog_render', 'ui_catalog_render_1'])
 
     def test_no_retry_switch(self):
         with FakeCTest({'gui_flaky': {'labels': ['integration'], 'results': ['fail', 'pass']}}) as fake:

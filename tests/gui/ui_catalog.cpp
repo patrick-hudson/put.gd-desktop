@@ -214,7 +214,7 @@ CatalogShard& catalogShard(){static CatalogShard shard;return shard;}
 int mergeShards(const QString& output,const QStringList& shards){
  const auto fail=[](const QString& why){qCritical("catalog merge: %s",qPrintable(why));return 2;};
  const auto common=[](QJsonObject manifest){for(const auto* key:{"captures","skippedCaptures","images","sequence","sourceReads"})manifest.remove(key);auto scope=manifest["scope"].toObject();scope.remove("parts");manifest["scope"]=scope;return manifest;};
- QJsonObject first;QStringList covered;QHash<QString,QJsonArray> sequence,skipped;QHash<QString,QHash<int,QJsonObject>> kept;int reads=0;
+ QJsonObject first;QStringList covered,images;QHash<QString,QJsonArray> sequence,skipped;QHash<QString,QHash<int,QJsonObject>> kept;int reads=0;
  for(const auto& dir:shards){
   QFile file(QDir(dir).filePath("manifest.json"));if(!file.open(QIODevice::ReadOnly))return fail("no readable manifest.json in "+dir);
   const auto manifest=QJsonDocument::fromJson(file.readAll()).object();const auto parts=manifest["scope"].toObject()["parts"].toArray();
@@ -228,6 +228,7 @@ int mergeShards(const QString& output,const QStringList& shards){
    if(kept[part].contains(index))return fail("two shards kept "+capture["file"].toString());kept[part].insert(index,capture);
   }
   for(const auto& value:manifest["skippedCaptures"].toArray()){auto entry=value.toObject();skipped[entry.take("part").toString()].append(entry);}
+  for(const auto& image:manifest["images"].toArray())images.append(image.toString());
   reads+=manifest["sourceReads"].toInt();
  }
  QJsonArray captures,skippedCaptures;
@@ -248,7 +249,9 @@ int mergeShards(const QString& output,const QStringList& shards){
  }
  auto manifest=first;manifest.remove("sequence");auto scope=manifest["scope"].toObject();scope.remove("parts");manifest["scope"]=scope;
  manifest["captures"]=captures;manifest["skippedCaptures"]=skippedCaptures;manifest["sourceReads"]=reads;
- manifest["images"]=QJsonArray::fromStringList(QDir(output).entryList({"*.png"},QDir::Files,QDir::Name));
+ const auto written=QDir(output).entryList({"*.png"},QDir::Files,QDir::Name);images.sort();
+ if(written!=images)return fail("the merged images are not the ones the shards wrote");
+ manifest["images"]=QJsonArray::fromStringList(written);
  QSaveFile merged(catalogShard().path(output,"manifest.json"));
  if(!merged.open(QIODevice::WriteOnly)||merged.write(QJsonDocument(manifest).toJson(QJsonDocument::Indented))<=0||!merged.commit())return fail("cannot write manifest.json");
  return reads==0?0:2;

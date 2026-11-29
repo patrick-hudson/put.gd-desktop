@@ -183,6 +183,9 @@ def main(argv=None):
     prepare_output(output)
     report = {'scheme': args.scheme, 'textScale': args.text_scale,
               'clock': CLOCK + ' UTC'}
+    # Mark the folder as this check's before it fills, so a run that is cut off
+    # (a timeout) leaves a folder its retry may replace.
+    (output / REPORT).write_text(json.dumps(dict(report, ok=False, problem='did not finish'), indent=2) + '\n')
 
     def finish(ok, problem=''):
         report.update({'ok': ok, 'problem': problem})
