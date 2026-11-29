@@ -65,10 +65,12 @@ endif()
 # With tools/ci/ctest-resources.json (three slots) CTest runs at most three
 # cores' worth of them at once while the mostly idle tests keep the rest.
 # Without a resource spec, as in a plain local `ctest`, this has no effect.
+# The UI catalog's shards (ui_catalog_render_N, #2162) mostly wait: five of
+# them used 1.4 cores together on k72 (2026-11-29), so they stay out of it.
 foreach(test b2_integration collision_policy_integration diagnostics_bundle_contract
     edit_operations_integration editor_contract history_contract image_job_integration
     poster_job_integration s3_delete_integration s3_integration s3_multipart_integration
-    scroll_session_contract sensitive_check_integration ui_catalog_render ui_native_lifecycle_integration version_contract)
+    scroll_session_contract sensitive_check_integration ui_native_lifecycle_integration version_contract)
   if(TEST ${test})
     set_tests_properties(${test} PROPERTIES RESOURCE_GROUPS "cpu:1")
   endif()

@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Render a complete offscreen UI catalog without comparing pixels.
 
-The ui_catalog_render CTest runs this on the Ubuntu 26.04 CI leg. The
+The ui_catalog_render CTests run this on the Ubuntu 26.04 CI leg. The
 catalog's own checks must pass, and its manifest must describe a full,
 synthetic render with no skipped captures and every listed image present.
+
+With --parts it renders one shard (#2162): the catalog parts named, into
+their own folder. With --merge it joins the shard folders into OUTPUT, the
+same files and manifest one unsharded render writes, and checks that.
 """
 import argparse
 import fcntl
@@ -48,12 +52,16 @@ def prepare_output(output):
     output.mkdir(parents=True)
 
 
-def data_folder(scheme, text_scale):
+def data_folder(scheme, text_scale, parts=None):
     """The fixed, emptied data folder of one render variant, and its lock.
 
     Two renders of one variant (two build trees on one host) take turns.
+    Settings shows the folder's path, and only the shard keeping main-1 renders
+    those states (putgd-ui-catalog's CatalogShard): it has the fixed folder, and
+    every other shard a folder of its own, so shards render side by side.
     """
-    folder = DATA_ROOT / ('putgd-catalog-%s%s' % (scheme, '-text-%s' % text_scale if text_scale else ''))
+    shard = '-' + '+'.join(parts) if parts and 'main-1' not in parts else ''
+    folder = DATA_ROOT / ('putgd-catalog-%s%s%s' % (scheme, '-text-%s' % text_scale if text_scale else '', shard))
     lock = open(str(folder) + '.lock', 'a')
     fcntl.flock(lock, fcntl.LOCK_EX)
     if folder.exists():
@@ -65,7 +73,7 @@ def data_folder(scheme, text_scale):
     return folder, lock
 
 
-def render(binary, scheme, output, text_scale=None, log=sys.stderr):
+def render(binary, scheme, output, text_scale=None, log=sys.stderr, parts=None):
     """Run the catalog offscreen at the fixed clock; returns (exit status, seconds)."""
     library = faketime_library()
     if library is None:
@@ -77,7 +85,9 @@ def render(binary, scheme, output, text_scale=None, log=sys.stderr):
     env.pop('PUTGD_TEXT_SCALE', None)
     if text_scale:
         env['PUTGD_TEXT_SCALE'] = str(text_scale)
-    data, lock = data_folder(scheme, text_scale)
+    if parts:
+        env['PUTGD_CATALOG_PARTS'] = ','.join(parts)
+    data, lock = data_folder(scheme, text_scale, parts)
     try:
         with tempfile.TemporaryDirectory(prefix='pgcat-') as runtime:
             os.chmod(runtime, 0o700)
@@ -130,17 +140,54 @@ def render_problem(directory):
     return ''
 
 
+def shard_problem(directory, parts):
+    """Why DIRECTORY is not a clean render of the shard PARTS, or '' when it is."""
+    try:
+        manifest = json.loads((Path(directory) / 'manifest.json').read_text())
+    except (OSError, ValueError):
+        return 'no readable manifest.json; the shard did not finish'
+    if manifest.get('kind') != 'synthetic-ui-catalog' or manifest.get('sourceReads') != 0:
+        return 'manifest.json is not a clean synthetic catalog run'
+    scope = dict(FULL_SCOPE, parts=list(parts))
+    if manifest.get('platform') != 'offscreen' or manifest.get('scope') != scope:
+        return 'not an offscreen render of parts %s (platform %r, scope %r)' % (
+            ','.join(parts), manifest.get('platform'), manifest.get('scope'))
+    skipped = [s.get('state') for s in manifest.get('skippedCaptures') or []]
+    if skipped:
+        return 'the catalog skipped captures: ' + ', '.join(map(str, skipped))
+    if not manifest.get('captures') or not manifest.get('images'):
+        return 'manifest.json lists no images'
+    missing = [c.get('file') for c in manifest.get('captures') or []
+               if not c.get('file') or not (Path(directory) / c['file']).is_file()]
+    if missing:
+        return 'images listed in manifest.json are missing: ' + ', '.join(map(str, missing[:10]))
+    return ''
+
+
+def merge(binary, output, shards, log=sys.stderr):
+    """Join the shard folders into OUTPUT with putgd-ui-catalog --merge; returns its exit status."""
+    return subprocess.run([str(binary), '--merge', str(output)] + [str(s) for s in shards],
+                          stdout=log, stderr=log).returncode
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--catalog', type=Path, required=True, help='the putgd-ui-catalog executable')
     parser.add_argument('--scheme', choices=SCHEMES, required=True)
     parser.add_argument('--output', type=Path, required=True, help='render directory (replaced)')
     parser.add_argument('--text-scale', type=float, help='PUTGD_TEXT_SCALE for the render')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--parts', help='render one shard: these comma-separated catalog parts')
+    mode.add_argument('--merge', type=Path, nargs='+', metavar='SHARD',
+                      help='join these shard folders into OUTPUT instead of rendering')
     args = parser.parse_args(argv)
     output = args.output.resolve()
     prepare_output(output)
     report = {'scheme': args.scheme, 'textScale': args.text_scale,
               'clock': CLOCK + ' UTC'}
+    # Mark the folder as this check's before it fills, so a run that is cut off
+    # (a timeout) leaves a folder its retry may replace.
+    (output / REPORT).write_text(json.dumps(dict(report, ok=False, problem='did not finish'), indent=2) + '\n')
 
     def finish(ok, problem=''):
         report.update({'ok': ok, 'problem': problem})
@@ -149,13 +196,40 @@ def main(argv=None):
             print('ui catalog (%s): %s' % (args.scheme, problem), file=sys.stderr)
         return 0 if ok else 1
 
-    status, seconds = render(args.catalog, args.scheme, output, args.text_scale)
+    if args.merge:
+        shards = [shard.resolve() for shard in args.merge]
+        report['shards'] = []
+        for shard in shards:
+            try:
+                check = json.loads((shard / REPORT).read_text())
+            except (OSError, ValueError):
+                return finish(False, 'shard %s has no readable %s; it did not run' % (shard, REPORT))
+            report['shards'].append({'parts': check.get('parts'), 'renderSeconds': check.get('renderSeconds')})
+            if check.get('scheme') != args.scheme or check.get('textScale') != args.text_scale:
+                return finish(False, 'shard %s is a %s render at text scale %s, not this one' % (
+                    shard, check.get('scheme'), check.get('textScale')))
+            if not check.get('ok'):
+                return finish(False, 'shard %s failed: %s' % (','.join(check.get('parts') or []), check.get('problem')))
+        status = merge(args.catalog, output, shards)
+        if status != 0:
+            return finish(False, 'putgd-ui-catalog --merge failed (exit %d)' % status)
+        problem = render_problem(output)
+        if problem:
+            return finish(False, problem)
+        report['qtVersion'] = json.loads((output / 'manifest.json').read_text()).get('qtVersion')
+        return finish(True)
+
+    parts = args.parts.split(',') if args.parts else None
+    if parts:
+        report['parts'] = parts
+    status, seconds = render(args.catalog, args.scheme, output, args.text_scale, parts=parts)
     report['renderSeconds'] = round(seconds, 1)
-    print('ui catalog (%s%s): rendered in %.1f s' % (args.scheme, ', text x%s' % args.text_scale
-                                                      if args.text_scale else '', seconds))
+    print('ui catalog (%s%s%s): rendered in %.1f s' % (args.scheme, ', text x%s' % args.text_scale
+                                                        if args.text_scale else '',
+                                                        ', ' + args.parts if args.parts else '', seconds))
     if status != 0:
         return finish(False, 'putgd-ui-catalog failed its own checks (exit %d)' % status)
-    problem = render_problem(output)
+    problem = shard_problem(output, parts) if parts else render_problem(output)
     if problem:
         return finish(False, problem)
     report['qtVersion'] = json.loads((output / 'manifest.json').read_text()).get('qtVersion')

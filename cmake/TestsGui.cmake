@@ -20,11 +20,27 @@
   option(PUTGD_UI_CATALOG_RENDER "Render the complete UI catalog (Ubuntu 26.04 CI leg)" OFF)
   if(PUTGD_UI_CATALOG_RENDER)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    # #2162: the render runs as parallel shards, each keeping some of the
+    # catalog's parts (CatalogShard in tests/gui/ui_catalog.cpp), and
+    # ui_catalog_render joins them into the one complete render. Parts in
+    # catalog order; balanced from per-capture times on k72 (2026-11-29).
+    set(putgd_catalog_shards "main-1" "main-2" "main-3" "pages,editor" "review,about,large-text")
+    set(putgd_catalog_shard_dirs)
+    set(putgd_catalog_shard 0)
+    foreach(parts IN LISTS putgd_catalog_shards)
+      math(EXPR putgd_catalog_shard "${putgd_catalog_shard} + 1")
+      set(dir "${CMAKE_CURRENT_BINARY_DIR}/ui-catalog/shards/${putgd_catalog_shard}")
+      list(APPEND putgd_catalog_shard_dirs "${dir}")
+      add_test(NAME ui_catalog_render_${putgd_catalog_shard} COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/check_catalog_render.py"
+        --catalog "$<TARGET_FILE:putgd-ui-catalog>" --scheme dark --parts "${parts}" --output "${dir}")
+      set_tests_properties(ui_catalog_render_${putgd_catalog_shard} PROPERTIES TIMEOUT 300 FIXTURES_SETUP ui_catalog_shards)
+    endforeach()
     add_test(NAME ui_catalog_render COMMAND "${Python3_EXECUTABLE}"
       "${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/check_catalog_render.py"
       --catalog "$<TARGET_FILE:putgd-ui-catalog>" --scheme dark
-      --output "${CMAKE_CURRENT_BINARY_DIR}/ui-catalog/dark")
-    set_tests_properties(ui_catalog_render PROPERTIES TIMEOUT 400)
+      --output "${CMAKE_CURRENT_BINARY_DIR}/ui-catalog/dark" --merge ${putgd_catalog_shard_dirs})
+    set_tests_properties(ui_catalog_render PROPERTIES TIMEOUT 60 FIXTURES_REQUIRED ui_catalog_shards)
   endif()
   # #237: theme switch timing with History (gallery) and Settings open.
   add_executable(putgd-bench-theme-switch tests/performance/bench_theme_switch.cpp)
