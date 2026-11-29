@@ -60,7 +60,10 @@ For every item, list what keeps it from a 10: the problems you see, ranked by
 how much they hurt the user, each with a fix that can be built in Qt Widgets.
 Point at the screen, mockup or wireframe, and add `file:line` when the code
 exists. Say when a problem is a risk you couldn't confirm, such as interaction
-behavior that a static render can't show, rather than a defect you saw.
+behavior that a static render can't show, rather than a defect you saw. When
+the evidence can't support a score for an item at all, such as keyboard use in
+a static mockup, write `not assessed` with what would be needed to judge it,
+and base the overall score on the items you could judge.
 
 Review only the user interface: what is on screen, how it is arranged, how it
 reads and how it responds to input. Agent, CLI and MCP parity, backend
@@ -108,7 +111,7 @@ visual pollution under items 3 and 4.
 Answer in this form:
 
 ```
-Item 1  Useful                        N/10  — one-line justification
+Item 1  Useful                        N/10 or not assessed  — one-line justification
 ...
 Item 10 Realism and communication     N/10  — one-line justification
 Overall N/10
@@ -126,5 +129,7 @@ work under review to one strong model from each of three providers.
   what earlier rounds scored. They score and list problems, and the
   coordinator judges the result from their answers.
 - **Scope.** The coordinator holds the scope. Findings that would add features
-  or change behavior go to their own issue instead of growing the work under
-  review.
+  or change approved behavior go to their own issue instead of growing the work
+  under review. A finding that the work breaks intended behavior, such as the
+  wheel rule in [visual language](visual-language.md), is fixed in the work
+  itself.
