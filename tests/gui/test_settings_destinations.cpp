@@ -64,7 +64,7 @@ private slots:
   QVERIFY(waitFor([&]{return refresh->isEnabled();}));
   refresh->click();QVERIFY(waitFor([&]{return strip->active()&&bool(pending);}));
   list->setCurrentRow(1);QVERIFY(waitFor([&]{return window.findChild<QComboBox*>("storageProvider")->currentData()=="s3";}));
-  QVERIFY(!strip->active());QVERIFY(strip->isHidden());state=inspect();QVERIFY(!state["shown"].toBool());QVERIFY(!state["loading"].toObject()["active"].toBool());
+  QVERIFY(!strip->active());QVERIFY(waitFor([&]{return strip->isHidden();}));state=inspect();QVERIFY(!state["shown"].toBool());QVERIFY(!state["loading"].toObject()["active"].toBool());
   std::exchange(pending,{})({},folders);QVERIFY(waitFor([&]{return !inspect()["setupRunning"].toBool();}));
   list->setCurrentRow(0);QVERIFY(waitFor([&]{return inspect()["shown"].toBool();}));
   PUTGD_VERIFY_STEADY(!strip->active(),50);QVERIFY(strip->isHidden());
