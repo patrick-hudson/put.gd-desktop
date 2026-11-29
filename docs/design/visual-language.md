@@ -136,7 +136,7 @@ outline or both, `Ui::roundedClip` to clip a picture to a box, and
 A status dot is `Ui::Dot`. Never use `QPainter::drawRoundedRect`,
 `QPainter::drawRoundRect`, `QPainterPath::addRoundedRect` or a stylesheet
 `border-radius` (including the per-corner `border-top-left-radius` and the like)
-for app chrome. `tests/ci/test_rounded_corners.py` scans the `.cpp` and `.h`
+for app chrome. `tests/ci/test_rounded_corners.py` scans the `.cpp`, `.h` and `.hpp`
 files under `src/` and fails on any of them, except on a line that carries a
 `rounded-box:` comment saying why.
 
