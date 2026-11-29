@@ -143,7 +143,7 @@ public:
     void setTimeSource(std::function<qint64()> source) { timeSource_ = std::move(source); }
     // The pipeline's final time, shown as it is.
     void setRetained(qint64 us);
-    // The time the bar shows, in microseconds, and whether it is redrawn every frame now.
+    // The time the bar shows, in microseconds, and whether its time ticker runs now.
     qint64 shownUs();
     bool ticking() const;
     // One row or two for this screen (Qt logical pixels); placement calls it

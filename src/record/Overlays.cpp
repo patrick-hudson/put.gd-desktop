@@ -423,6 +423,7 @@ ControlBar::ControlBar(const Options& options, const RecordingConfig& config, QW
     time_->setMinimumWidth(QFontMetrics(time_->font()).horizontalAdvance(QStringLiteral("00:00.000")) + 4);
     wall_.start();
     ticker_ = new QTimer(this);
+    ticker_->setObjectName("timeTicker");
     ticker_->setTimerType(Qt::PreciseTimer);
     connect(ticker_, &QTimer::timeout, this, &ControlBar::tick);
     choices_ = new QWidget(this);
