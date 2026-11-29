@@ -128,6 +128,8 @@ private:
     void drawButtonLabel(const QStyleOption*, const QString& text, const QIcon&, QSize iconSize, QPainter*, const QWidget*, QRect body) const;
 };
 
+// Whether a widget may animate: the style's animation hint, and reduced motion where Qt reports it.
+bool motionAllowed(const QWidget*);
 // Recessed media only: a soft shadow painted before the image.
 void paintImageShadow(QPainter&, const QRectF&);
 

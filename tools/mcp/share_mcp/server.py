@@ -1337,6 +1337,11 @@ def create_server(adapter: CliAdapter) -> MCPServer:
                 params[key] = item
         return await adapter.call('ui.sftpDestination', params)
 
+    @server.tool(annotations=read)
+    async def inspect_proton_destination() -> Json:
+        """Read the Proton Drive destination shown in the open Destinations page (#2149), changing nothing on screen: profileId, label, provider, shown (a Proton destination is on screen), connected, account (the account line as shown), folder, setupRunning, status, and loading: {active, text (the line at the top of the page, such as "Loading your Proton account and folders…"), kind (connectAccount, createFolder, testDestination or inspectAccount, else null), visible}. loading.active turns on when Settings asks the Proton helper for something for this destination and off when its answer arrives, fails or another destination is shown. Open Destinations first (ui.show destinations)."""
+        return await adapter.call('ui.protonDestination', {'action': 'inspect'})
+
     @server.tool(annotations=effect)
     async def sftp_destination_setup(action: str, profile_id: str, expected_revision: str, fingerprint: str | None = None, folder: str | None = None,
                                      path: str | None = None) -> Json:

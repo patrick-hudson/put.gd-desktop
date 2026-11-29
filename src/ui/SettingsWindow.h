@@ -15,7 +15,7 @@
 #include <QUrl>
 class QAction;class QToolButton;class QTabWidget;class QListWidget;class QSpinBox;class QDoubleSpinBox;class QTimer;class QComboBox;class QLineEdit;class QCheckBox;class QLabel;class QPushButton;class QPlainTextEdit;class QDialog;class QFormLayout;class QGridLayout;class QProgressBar;
 namespace putgd {
-class ShortcutEditor;class CustomUploaderPanel;class DavDestinationPanel;class SftpPanel;class ErrorLogPage;namespace Ui{class Banner;}
+class ShortcutEditor;class CustomUploaderPanel;class DavDestinationPanel;class SftpPanel;class ErrorLogPage;namespace Ui{class Banner;class ActivityStrip;}
 class SettingsWindow final:public RetainedWindow {
  Q_OBJECT
 public:
@@ -72,6 +72,9 @@ public:
  void encryptedLinksCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
  // ui.sftpDestination (#1871): the SFTP form, edited, pasted into, tested and trusted as a user does.
  void sftpCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
+ // ui.protonDestination (#2149): inspect reads the shown Proton destination: its account line,
+ // folder and what the helper is loading for it now.
+ void protonCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
  // How those choosers ended, as their buttons handle it: a chosen folder is
  // used, a cancel changes nothing, a failure shows its reason beside the
  // originating row with Try again (tests drive failures through here).
@@ -256,10 +259,13 @@ private:
  QComboBox *providerType_=nullptr,*protonFolder_=nullptr;QSpinBox* protonExpiration_=nullptr;QDoubleSpinBox* protonTimeout_=nullptr;
  QComboBox* b2LinkMode_=nullptr;QSpinBox* b2LinkDays_=nullptr;
  QCheckBox* protonShare_=nullptr;QLineEdit* protonPassword_=nullptr;
- QWidget* protonPanel_=nullptr;QLabel *protonAccount_=nullptr,*protonFolderStatus_=nullptr;
+ QWidget* protonPanel_=nullptr;QLabel* protonAccount_=nullptr;
+ // #2149: the strip at the top of the Proton page while the helper works for the shown destination;
+ // setupAsked_ holds each requested step (profile ID to kind) until the resident takes or refuses it.
+ Ui::ActivityStrip* protonLoading_=nullptr;QMultiHash<QString,QString> setupAsked_;QString protonLoadingKind_,protonLoadingFor_;void updateProtonLoading();
  QHash<QString,QComboBox*> publicationModes_;
  QUrl pendingProtonUrl_;QString pendingProtonSetup_;QPushButton* protonBrowserRetry_=nullptr;bool protonBrowserOpening_=false;
- QString protonAccountUid_,protonAccountEmail_;QSet<QString> folderRequests_;bool protonBrowserOpened_=false;
+ QString protonAccountUid_,protonAccountEmail_;bool protonBrowserOpened_=false;
  std::function<void()> updateProviderVisibility_;
  QSpinBox* scrollHeight_; QCheckBox* scrollFromTop_; QCheckBox* scrollAutoScroll_;
  // #1729: Random names style; the rows show only while Random names is selected.

@@ -313,6 +313,8 @@ class ProductionCliTests(unittest.IsolatedAsyncioTestCase):
                     # #1872: the Nextcloud and WebDAV form, sign-in and its cancel.
                     ('drive_dav_destination', {'action': 'set', 'field': 'server', 'value': 'https://cloud.example.com', 'profile_id': 'synthetic-nc'},
                      'ui.davDestination', {'action': 'set', 'field': 'server', 'value': 'https://cloud.example.com', 'profileId': 'synthetic-nc'}),
+                    # #2149: the Proton page and what its helper is loading, read only.
+                    ('inspect_proton_destination', {}, 'ui.protonDestination', {'action': 'inspect'}),
                     ('sign_in_destination', {'profile_id': 'synthetic-nc', 'expected_revision': 'r'}, 'setup.connectAccount', {'profileId': 'synthetic-nc', 'expectedRevision': 'r'}),
                     ('cancel_setup_job', {'id': 'synthetic-setup'}, 'setup.cancel', {'id': 'synthetic-setup'}),
                     ('list_errors', {'kind': 'deletion', 'resolved': False, 'history_id': 'synthetic-entry'},

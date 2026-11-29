@@ -1795,6 +1795,8 @@ void paintImageShadow(QPainter& painter, const QRectF& image) {
     painter.restore();
 }
 
+bool motionAllowed(const QWidget* widget) { return progressAnimationEnabled(widget); }
+
 // ---------------------------------------------------------------- Widgets
 Surface::Surface(const char* role, Qt::Edges hairlines, QWidget* parent) : QWidget(parent), role_(role), edges_(hairlines) {}
 void Surface::paintEvent(QPaintEvent*) {
