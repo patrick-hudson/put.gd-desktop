@@ -28,7 +28,7 @@ def check(src):
     """Every rounded box in src drawn without the helper, as (file, line, why)."""
     problems = []
     for path in sorted(src.rglob('*')):
-        if path.suffix not in {'.cpp', '.h'} or not path.is_file():
+        if path.suffix not in {'.cpp', '.h', '.hpp'} or not path.is_file():
             continue
         relative = path.relative_to(src).as_posix()
         if relative == HELPER:
@@ -41,7 +41,7 @@ def check(src):
             if match:
                 problems.append((name, number, f'{match.group(1)} draws Qt corners; use Ui::paintRoundedBox, '
                                                 'Ui::roundedClip or Ui::roundedPath'))
-            elif STYLESHEET.search(line):
+            elif STYLESHEET.search(code(line)):
                 problems.append((name, number, 'stylesheet border-radius draws Qt corners; paint the box '
                                                 'with Ui::paintRoundedBox (Ui::Dot for a status dot)'))
     return problems
@@ -72,14 +72,16 @@ class Detection(unittest.TestCase):
                                                   'path.addRoundedRect(r, 6, 6);\n'
                                                   'p->drawRoundRect(r);\n'
                                                   'w->setStyleSheet("background: red; border-radius: 6px;");\n'
-                                                  'w->setStyleSheet("border-top-left-radius: 3px");\n'}),
-                         [('src/ui/A.cpp', 1), ('src/ui/A.cpp', 2), ('src/ui/A.cpp', 3), ('src/ui/A.cpp', 4),
-                          ('src/ui/A.cpp', 5)])
+                                                  'w->setStyleSheet("border-top-left-radius: 3px");\n',
+                                      'core/D.hpp': 'inline void f(QPainter& p){p.drawRoundedRect(r,2,2);}\n'}),
+                         [('src/core/D.hpp', 1), ('src/ui/A.cpp', 1), ('src/ui/A.cpp', 2), ('src/ui/A.cpp', 3),
+                          ('src/ui/A.cpp', 4), ('src/ui/A.cpp', 5)])
 
     def test_the_helper_opt_in_and_comments_pass(self):
         self.assertEqual(self.tree(**{'ui/RoundedBox.cpp': 'path.addRoundedRect(r,1,1);\n',
                                       'core/B.cpp': 'path.addRoundedRect(r,1,1); // rounded-box: exported corners\n',
-                                      'ui/C.cpp': 'Ui::paintRoundedBox(&p,r,fill,stroke,6); // not drawRoundedRect(\n'}),
+                                      'ui/C.cpp': 'Ui::paintRoundedBox(&p,r,fill,stroke,6); // not drawRoundedRect(\n'
+                                                  '// a stylesheet border-radius: is not used\n'}),
                          [])
 
 
