@@ -73,16 +73,18 @@ capture tool that lives in the tray are used here.
   how it holds attention, and it decides that surface's density, chrome and
   input:
   - *Daemonic:* works unseen. The tray resident is daemonic.
-  - *Transient:* appears for one job, then goes. The region picker, action
-    bar and notifications are transient.
-  - *Sovereign:* holds attention for a while. The image editor, History and
-    Settings are sovereign.
+  - *Transient:* appears for one job, then goes. The region picker, the tray
+    menu and notifications are transient.
+  - *Sovereign:* holds attention for a while. The main window with its
+    command band, History, Settings and the image editor are sovereign.
 
 Two shorter rules go with these. KDE's
 [Human Interface Guidelines](https://develop.kde.org/hig/) ask for software
 that is "simple by default, powerful when needed", which is item 8 in a
-line. The Doherty threshold says a response that comes within about 400 ms
-feels instant and keeps people working. Anything slower shows progress.
+line. The Doherty threshold (Doherty and Thadani, IBM, 1982) found that
+people stay in the flow of their work when the system answers within about
+400 ms. put.gd's own rule follows from it: a press answers within that, and
+slower work shows progress.
 
 ## Accessibility where it makes sense
 
@@ -160,16 +162,20 @@ behavior, packaging and process are reviewed elsewhere.
     and stays consistent in Qt Widgets on Linux desktops. It uses shared
     patterns rather than one-off creations, and the interface itself
     communicates its intent.
-11. **Feedback and recovery** (Nielsen 1, 5 and 9; Raskin). The user can always
-    see what put.gd is doing: selecting, capturing, recording, uploading, done
-    or failed. Every press shows a response at once, and work that takes
-    longer than about 400 ms shows progress. The current mode is visible, and
+11. **Feedback and recovery** (Nielsen 1, 5 and 9; Raskin). Item 2 judges
+    whether a screen explains its state. This item judges feedback over time
+    and recovery. While put.gd selects, captures, records or uploads, the user
+    can tell, in the periphery where that is enough: a tray badge that clears
+    is fine when History keeps the outcome. A press answers within about
+    400 ms, and slower work shows progress. The current mode is visible, and
     Esc leaves it. The design makes mistakes hard to make. When something
-    fails, the message gives the cause and the next step, and the user's
-    capture, edits and recording survive the failure, a quit or a crash.
-    Feedback never turns into friction: an explicit upload gets no
-    confirmation, undo step or "uploading…" notice
-    ([interface wording](voice.md)).
+    fails, the message gives the cause and the next step. Nothing is lost
+    silently: what a feature keeps survives the failure, and work its
+    contract discards, such as an interrupted edit or recording, is reported
+    as interrupted. Feedback never turns into friction: an explicit upload
+    gets no routine confirmation, undo step or "uploading…" notice
+    ([interface wording](voice.md)). A privacy check the user turned on, such
+    as the sensitive text check, is not friction.
 12. **Calm and posture** (Calm Technology; Cooper). Each surface takes the
     attention its posture calls for. The tray resident stays out of sight and
     speaks only when the user needs to know or act. Transient surfaces open
