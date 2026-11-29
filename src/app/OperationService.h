@@ -127,6 +127,12 @@ public:
  // reason?, passphrase, checkRequired?}. `on` is the operation's own choice, else the destination's.
  // checkRequired (#2118) is true when only the destination's encrypted-page check stands in the way.
  QJsonObject encryptOptions(const Operation&) const;
+ // #2145: the editor's and recording review's Encrypt toggle as it opens: {available, on, reason?,
+ // shown?}, or empty where the operation doesn't upload (no toggle). shown is false where the
+ // destination's type or settings can't make encrypted links at all (Proton Drive, Nextcloud, SFTP
+ // without a Link address) and the choice is off: the toggle isn't shown, and the reason answers an
+ // agent asking for On. A choice that is on there keeps the toggle, so Off stays reachable.
+ QJsonObject encryptToggle(const Operation&) const;
  // Whether an upload of this action, as Settings routes it now, could be encrypted (the tray's row).
  bool encryptAvailableFor(const QString& action) const;
  // The same as encryptOptions, with the route's profileId. For an action that doesn't upload (a
@@ -147,6 +153,10 @@ public:
  // destination, private sharing and several destinations without a capture default show it, and
  // choosing it says what to change.
  QJsonObject encryptedEntryState() const;
+ // #2145: why this destination can never make encrypted links (its provider's encryptUnavailable),
+ // empty where it can. ui.encryptedLinks show refuses with it while the mode is off, as Settings
+ // shows no card there.
+ QString encryptUnavailableFor(const QString& profileId) const;
  // #2119: a person's menu entry was refused by encryptRefusal; emits encryptCheckRequired.
  void announceEncryptCheckRequired(const QString& profileId) {if(!profileId.isEmpty())emit encryptCheckRequired(profileId);}
  // Tests may point encrypting at another putgd-cli.

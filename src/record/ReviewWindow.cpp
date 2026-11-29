@@ -1342,7 +1342,10 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
         encrypt_->setEnabled(true);
         encrypt_->setToolTip(encryptAvailable_ ? QStringLiteral("Encrypt this upload. Only someone with the full link can open it") : encryptReason_);
         encrypt_->setAccessibleDescription(encryptAvailable_ || encryptReason_.isEmpty() ? QString() : encryptReason_);
-        encrypt_->setVisible(!encrypt.isEmpty());
+        // #2145: none where the destination can never encrypt; its reason still answers an agent.
+        encryptUnsupported_ = !encrypt.isEmpty() && !encrypt.value("shown").toBool(true);
+        if (encryptUnsupported_) { encryptAvailable_ = false; encrypt_->setChecked(false); }
+        encrypt_->setVisible(!encrypt.isEmpty() && !encryptUnsupported_);
     }
     // #2118: where encrypting isn't available, a click shows why and what to do in the status band
     // instead of turning Encrypt on; Off always works.
@@ -3045,6 +3048,7 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
     // #2079: the Encrypt toggle beside Upload, as a click sets it.
     if (action == "encrypt") {
         if (!params["on"].isBool()) return invalid("encrypt takes on: true or false");
+        if (encrypt_ && encryptUnsupported_) return params["on"].toBool() ? DriveResult{"encrypt_unavailable", encryptReason_, {}} : done();
         if (!encrypt_ || encrypt_->isHidden()) return invalid("This recording has no upload destination");
         // Unavailable is said first, as the editor does: a disabled toggle here may only mean that.
         if (params["on"].toBool() && !encryptAvailable_) { showEncryptReason(); return DriveResult{"encrypt_unavailable", encryptReason_, {}}; }

@@ -550,7 +550,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
   if(type=="bootstrap"&&!bootstrapped){
    nonce=object["nonce"].toString();const auto limits=object["limits"].toObject();destination=object["destination"].toString();links=object["links"].toBool(false);
    // #2079: the Encrypt toggle's start, {available, on, reason?}; absent without an upload route.
-   encrypt=object["encrypt"].toObject();if(object.contains("encrypt")&&(!object["encrypt"].isObject()||!encrypt["available"].isBool()||!encrypt["on"].isBool()||(encrypt.contains("reason")&&!encrypt["reason"].isString())||encrypt.size()>3)){fail();return;}
+   encrypt=object["encrypt"].toObject();if(object.contains("encrypt")&&(!object["encrypt"].isObject()||!encrypt["available"].isBool()||!encrypt["on"].isBool()||(encrypt.contains("reason")&&!encrypt["reason"].isString())||(encrypt.contains("shown")&&!encrypt["shown"].isBool())||encrypt.size()>3+(encrypt.contains("shown")?1:0))){fail();return;}
    const QUuid id(nonce);
    if(!recentColorList(object["recentColors"],recentColors)){fail();return;}
    const auto scheme=object["appearance"].toString();

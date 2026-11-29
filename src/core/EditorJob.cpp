@@ -191,7 +191,7 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
  if(submissionError_)request["submissionError"]=QJsonObject{{"code",submissionError_.code},{"message",submissionError_.message}};
  request["destination"]=destination.left(200).isEmpty()?QStringLiteral("Upload"):destination.left(200);
  if(links_)request["links"]=*links_;
- if(!encrypt_.isEmpty()){QJsonObject encrypt{{"available",encrypt_.value("available").toBool()},{"on",encrypt_.value("on").toBool()}};if(encrypt_.value("reason").isString()&&!encrypt_.value("reason").toString().isEmpty())encrypt["reason"]=encrypt_.value("reason").toString().left(300);request["encrypt"]=encrypt;}
+ if(!encrypt_.isEmpty()){QJsonObject encrypt{{"available",encrypt_.value("available").toBool()},{"on",encrypt_.value("on").toBool()}};if(encrypt_.value("reason").isString()&&!encrypt_.value("reason").toString().isEmpty())encrypt["reason"]=encrypt_.value("reason").toString().left(300);if(encrypt_.value("shown").isBool()&&!encrypt_.value("shown").toBool())encrypt["shown"]=false;request["encrypt"]=encrypt;}
  request["recentColors"]=QJsonArray::fromStringList(recentColors_.mid(0,Settings::maximumRecentColors));
  request["appearance"]=appearance_=="light"?QStringLiteral("light"):QStringLiteral("dark");
  request["textLanguages"]=QJsonArray::fromStringList(textjob::validLanguages(textLanguages_)?textLanguages_:QStringList{});

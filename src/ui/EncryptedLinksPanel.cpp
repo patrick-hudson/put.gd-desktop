@@ -10,10 +10,13 @@
 #include <QStandardItemModel>
 namespace putgd {
 namespace {
-// What the destination type says before any check: Proton and Nextcloud never encrypt.
-QString typeReason(const QString& provider) {
+// What the destination's type and settings say before any check, as its provider's
+// encryptUnavailable does: Proton Drive and Nextcloud never encrypt, SFTP only with a Link address.
+QString typeReason(const QJsonObject& profile) {
+ const auto provider=profile.value("provider").toString();
  if(provider=="proton-drive")return QStringLiteral("Proton Drive already encrypts files end to end.");
  if(provider=="nextcloud")return QStringLiteral("Nextcloud share links download HTML files instead of opening them, so an encrypted page can't open there.");
+ if(provider=="sftp"&&!profile.value("settings").toObject().value("publicUrlBase").isString())return QStringLiteral("Encrypted links need a Link address for this destination.");
  return {};
 }
 }
@@ -50,7 +53,7 @@ void EncryptedLinksPanel::build(QFormLayout* form,const Setting& setting) {
  refresh();
 }
 void EncryptedLinksPanel::load(const QJsonObject& profile,const QJsonObject& status,bool passphraseLoaded,bool edited) {
- provider_=profile.value("provider").toString();if(profileId_!=profile.value("id").toString())hintFor_.clear();profileId_=profile.value("id").toString();
+ typeReason_=typeReason(profile);keepsMode_=profile.value("encrypt").toObject().value("mode").toString("off")!="off";if(profileId_!=profile.value("id").toString())hintFor_.clear();profileId_=profile.value("id").toString();
  // Where the passphrase itself is kept: its own reference when saved, else the destination's kind of storage.
  const auto passReference=profile.value("encrypt").toObject().value("passphraseCredentials").toObject();
  credentialMode_=(passReference.isEmpty()?profile.value("credentials").toObject():passReference).value("mode").toString("keychain");
@@ -66,8 +69,11 @@ void EncryptedLinksPanel::load(const QJsonObject& profile,const QJsonObject& sta
 void EncryptedLinksPanel::clearPassphrase() {if(passphrase_)passphrase_->clear();}
 void EncryptedLinksPanel::setPassphraseLoaded(bool loaded) {loaded_=loaded;hintFor_=profileId_;refresh();}
 void EncryptedLinksPanel::setTesting(bool running,bool startable) {if(testing_==running&&testStartable_==startable)return;testing_=running;testStartable_=startable;refresh();}
-bool EncryptedLinksPanel::available() const {return typeReason(provider_).isEmpty()&&checkState_=="passed";}
-bool EncryptedLinksPanel::testOffered() const {return typeReason(provider_).isEmpty()&&checkState_!="passed";}
+bool EncryptedLinksPanel::available() const {return typeReason_.isEmpty()&&checkState_=="passed";}
+bool EncryptedLinksPanel::testOffered() const {return typeReason_.isEmpty()&&checkState_!="passed";}
+// A mode still on where encrypting can't work (an SFTP destination whose Link address was cleared)
+// keeps the card, so Off stays one choice away.
+bool EncryptedLinksPanel::shown() const {return typeReason_.isEmpty()||keepsMode_;}
 QWidget* EncryptedLinksPanel::control() const {return mode_;}
 QString EncryptedLinksPanel::mode() const {return mode_?mode_->currentData().toString():QStringLiteral("off");}
 QJsonObject EncryptedLinksPanel::apply(QJsonObject profile) const {
@@ -87,11 +93,11 @@ QJsonObject EncryptedLinksPanel::apply(QJsonObject profile) const {
 }
 void EncryptedLinksPanel::refresh() {
  if(!mode_)return;
- const auto reason=typeReason(provider_);
+ const auto& reason=typeReason_;
  const bool passed=available();
  // #2118: what On needs and why, beside the choice, in plain words; the button below does it.
  QString text;
- if(!reason.isEmpty())text=reason;
+ if(!reason.isEmpty()){text=reason;if(mode()!="off")text+=QStringLiteral(" Until then, encrypted uploads here fail. Choose Off to upload without encryption.");}
  else if(passed)text=QStringLiteral("Test upload and link showed this destination opens encrypted pages.");
  else if(testing_)text=QStringLiteral("Testing upload, link and encrypted page…");
  else {
@@ -115,8 +121,10 @@ void EncryptedLinksPanel::refresh() {
 }
 QJsonObject EncryptedLinksPanel::viewState() const {
  // available: whether encrypting can be turned on here; modeEnabled: whether the choice can change (Off always can).
+ // #2145: shown: whether Settings shows the card at all; false where the destination's type or
+ // settings can never encrypt, with reason saying why.
  // #2118: testOffered: the card shows its Test upload and link; testing: one runs; testEnabled: it can start now.
- return {{"mode",mode()},{"check",checkState_},{"reason",state_?state_->text():QString()},{"available",available()},{"modeEnabled",mode_&&mode_->isEnabled()},
+ return {{"mode",mode()},{"check",checkState_},{"reason",state_?state_->text():QString()},{"available",available()},{"shown",shown()},{"modeEnabled",mode_&&mode_->isEnabled()},
   {"passphraseLoaded",loaded_},{"passphraseTyped",passphrase_&&!passphrase_->text().isEmpty()},{"unlockOffered",unlock_&&unlock_->isVisibleTo(unlock_->parentWidget())},
   {"testOffered",test_&&testOffered()},{"testing",testing_},{"testEnabled",test_&&testOffered()&&!testing_&&testStartable_}};
 }

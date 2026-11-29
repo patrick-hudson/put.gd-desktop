@@ -302,6 +302,46 @@ private slots:
   state=f.operations->encryptedEntryState();
   QCOMPARE(state,(QJsonObject{{"shown",false},{"reason","no_destination"}}));
  }
+ // #2145: where the destination can never encrypt (Proton Drive, Nextcloud, SFTP without a Link
+ // address), the editor and recording review get no Encrypt toggle, only its reason for an agent;
+ // the tray's encrypted row stays hidden and ui.encryptedLinks show opens nothing. A destination
+ // that can encrypt keeps the toggle, tested or not.
+ void encryptToggleHiddenWhereTheDestinationCantEncrypt() {
+  Fixture f({});f.checkState="untested";PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto region=[&]{Operation op;op.action="region";op.settings=f.settings->snapshot();const auto profile=op.settings.profiles.value("test");
+   op.destination={profile["provider"].toString(),"test",{},profile["settings"].toObject(),profile["credentials"].toObject()};return op;};
+  auto toggle=f.operations->encryptToggle(region());
+  QVERIFY(!toggle.isEmpty());QVERIFY(toggle.value("shown").toBool(true));QVERIFY(!toggle["available"].toBool());
+  QVERIFY(f.operations->encryptUnavailableFor("test").isEmpty());
+  HistoryService history(*f.operations);LocalServer server(*f.settings,*f.operations,history);QVERIFY(server.listen(f.dir.filePath("runtime")));
+  QStringList opened;server.setUiActivation([&opened](const QString& view,std::function<void(Error)> done){opened.append(view);done({});});
+  const auto show=[&]{auto answer=std::make_shared<std::pair<bool,Error>>();
+   server.dispatch({{"schemaVersion",1},{"requestId","encrypted-links-show"},{"session",server.socketPath()},{"method","ui.encryptedLinks"},{"params",QJsonObject{{"action","show"},{"profileId","test"}}}},[answer](Error e,QJsonObject){answer->first=true;answer->second=e;});
+   (void)waitFor([&]{return answer->first;});return answer->second;};
+  QVERIFY(!show());QCOMPARE(opened,QStringList{"encryptedLinks:test"});
+  const auto reason=QString("Proton Drive already encrypts files end to end.");f.provider->encryptUnavailable=reason;
+  for(const auto& check:{"untested","passed"}) {
+   f.checkState=check;toggle=f.operations->encryptToggle(region());
+   QVERIFY(!toggle["shown"].toBool(true));QVERIFY(!toggle["available"].toBool());QVERIFY(!toggle["on"].toBool());QCOMPARE(toggle["reason"].toString(),reason);
+   // The tray's Capture region (encrypted) shows only while encrypting is available or a check would make it so.
+   const auto tray=f.operations->encryptStateFor("region");QVERIFY(!tray["available"].toBool());QVERIFY(!tray["checkRequired"].toBool());
+   QCOMPARE(f.operations->encryptUnavailableFor("test"),reason);
+   const auto refused=show();QCOMPARE(refused.code,QString("encrypt_unavailable"));QCOMPARE(refused.message,reason);QCOMPARE(opened.size(),1);
+  }
+  // A choice still on there (Encrypted links on, Link address cleared) keeps the toggle, checked, so Off is reachable.
+ {Fixture on({{"mode","on"}});on.provider->encryptUnavailable="Encrypted links need a Link address for this destination.";PUTGD_TRY_VERIFY(on.operations->ready());
+  Operation op;op.action="region";op.settings=on.settings->snapshot();const auto profile=op.settings.profiles.value("test");
+  op.destination={profile["provider"].toString(),"test",{},profile["settings"].toObject(),profile["credentials"].toObject()};
+  const auto kept=on.operations->encryptToggle(op);QVERIFY(kept.value("shown").toBool(true));QVERIFY(kept["on"].toBool());QVERIFY(!kept["available"].toBool());
+  // Settings keeps that destination's card, so ui.encryptedLinks show opens it.
+  HistoryService onHistory(*on.operations);LocalServer onServer(*on.settings,*on.operations,onHistory);QVERIFY(onServer.listen(on.dir.filePath("runtime")));
+  QStringList onOpened;onServer.setUiActivation([&onOpened](const QString& view,std::function<void(Error)> done){onOpened.append(view);done({});});
+  auto answer=std::make_shared<std::pair<bool,Error>>();
+  onServer.dispatch({{"schemaVersion",1},{"requestId","encrypted-links-show-on"},{"session",onServer.socketPath()},{"method","ui.encryptedLinks"},{"params",QJsonObject{{"action","show"},{"profileId","test"}}}},[answer](Error e,QJsonObject){answer->first=true;answer->second=e;});
+  QVERIFY(waitFor([&]{return answer->first;}));QVERIFY2(!answer->second,qPrintable(answer->second.code));QCOMPARE(onOpened,QStringList{"encryptedLinks:test"});}
+ // A route that doesn't upload has no toggle at all.
+  auto local=region();local.destination={};QVERIFY(f.operations->encryptToggle(local).isEmpty());
+ }
  // Private sharing shows the entry (a setting to change, not the destination's type), and
  // choosing it says what to change before anything is copied. Upload with put.gd is named only
  // while the destination's Encrypted links is off: when it's on, that entry encrypts too.

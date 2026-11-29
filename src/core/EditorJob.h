@@ -110,7 +110,7 @@ public:
  // Whether the destination gives a link (commandtext::givesLinks): the upload bar says so, not the
  // label. Unset, the editor promises no link.
  EditorJob& withLinks(bool links){links_=links;return *this;}
- // #2079: the Encrypt toggle beside Upload, {available, on, reason?}; its changes come back through the session's encrypt handler.
+ // #2079: the Encrypt toggle beside Upload, {available, on, reason?, shown?} (#2145: shown false hides it); its changes come back through the session's encrypt handler.
  EditorJob& withEncrypt(QJsonObject encrypt){encrypt_=std::move(encrypt);return *this;}
  // "dark" or "light": the helper's scheme, the interface's resolved one.
  EditorJob& withAppearance(QString scheme){appearance_=std::move(scheme);return *this;}
