@@ -81,13 +81,12 @@ public:
  Swatch(const QColor& color,QWidget* parent,bool custom=false):QToolButton(parent),color_(color),custom_(custom){setFixedSize(Ui::scaled(32),Ui::scaled(32));setFocusPolicy(Qt::StrongFocus);setCursor(Qt::PointingHandCursor);}
 protected:
  void paintEvent(QPaintEvent*)override{
-  QPainter p(this);p.setRenderHint(QPainter::Antialiasing);const auto& t=Theme::current();const qreal inset=(width()-Ui::scaled(24))/2.0+0.5;const QRectF box=QRectF(rect()).adjusted(inset,inset,-inset,-inset);
-  p.setBrush(custom_?t.surfaceRaised:color_);
-  p.setPen(QPen(t.controlOutline,1));p.drawRoundedRect(box,Ui::Metric::swatchRadius,Ui::Metric::swatchRadius);
+  QPainter p(this);p.setRenderHint(QPainter::Antialiasing);const auto& t=Theme::current();const qreal inset=(width()-Ui::scaled(24))/2.0;const QRectF box=QRectF(rect()).adjusted(inset,inset,-inset,-inset);
+  Ui::paintRoundedBox(&p,box,custom_?t.surfaceRaised:color_,t.controlOutline,Ui::Metric::swatchRadius);
   if(custom_)Ui::icon("add",t.textSecondary).paint(&p,QRect(qRound(box.center().x()-Ui::scaled(14)/2.0),qRound(box.center().y()-Ui::scaled(14)/2.0),Ui::scaled(14),Ui::scaled(14)));
-  if(isChecked()){p.setPen(QPen(t.text,2));p.setBrush(Qt::NoBrush);p.drawRoundedRect(QRectF(rect()).adjusted(1,1,-1,-1),7,7);}
-  else if(underMouse()){p.setPen(QPen(t.borderStrong,1));p.setBrush(Qt::NoBrush);p.drawRoundedRect(QRectF(rect()).adjusted(1.5,1.5,-1.5,-1.5),7,7);}
-  if(hasFocus()&&window()->testAttribute(Qt::WA_KeyboardFocusChange)){p.setPen(QPen(t.accent,1.5));p.setBrush(Qt::NoBrush);p.drawRoundedRect(QRectF(rect()).adjusted(0.75,0.75,-0.75,-0.75),7,7);}
+  if(isChecked())Ui::paintRoundedBox(&p,rect(),{},t.text,7,2);
+  else if(underMouse())Ui::paintRoundedBox(&p,QRectF(rect()).adjusted(1,1,-1,-1),{},t.borderStrong,Ui::innerRadius(7,1));
+  if(hasFocus()&&window()->testAttribute(Qt::WA_KeyboardFocusChange))Ui::paintRoundedBox(&p,rect(),{},t.accent,7,1.5);
  }
 private:QColor color_;bool custom_;
 };

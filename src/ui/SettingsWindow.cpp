@@ -187,7 +187,7 @@ public:
  using QCheckBox::QCheckBox;
  QSize sizeHint()const override{return property("preferenceIndicator").toBool()?QSize(Ui::scaled(24),Ui::scaled(Ui::Metric::control)):QCheckBox::sizeHint();}
 protected:
- void paintEvent(QPaintEvent* event)override{if(!property("preferenceIndicator").toBool()){QCheckBox::paintEvent(event);return;}QStyleOptionButton option;initStyleOption(&option);option.text.clear();const int side=style()->pixelMetric(QStyle::PM_IndicatorWidth,&option,this);option.rect=QRect((width()-side)/2,(height()-side)/2,side,side);QPainter p(this);style()->drawPrimitive(QStyle::PE_IndicatorCheckBox,&option,&p,this);if(hasFocus()&&Ui::keyboardFocus(this)){p.setPen(Theme::current().accent);p.setBrush(Qt::NoBrush);p.drawRoundedRect(QRectF(rect()).adjusted(.5,.5,-.5,-.5),4,4);}}
+ void paintEvent(QPaintEvent* event)override{if(!property("preferenceIndicator").toBool()){QCheckBox::paintEvent(event);return;}QStyleOptionButton option;initStyleOption(&option);option.text.clear();const int side=style()->pixelMetric(QStyle::PM_IndicatorWidth,&option,this);option.rect=QRect((width()-side)/2,(height()-side)/2,side,side);QPainter p(this);style()->drawPrimitive(QStyle::PE_IndicatorCheckBox,&option,&p,this);if(hasFocus()&&Ui::keyboardFocus(this)){Ui::paintRoundedBox(&p,rect(),{},Theme::current().accent,4);}}
  bool hitButton(const QPoint& point)const override{return rect().contains(point);}
 };
 // Moving a widget between layouts: delete its old item before adding it to the new layout.
@@ -370,9 +370,9 @@ public:
   auto option=shown(base,index);const auto lines=option.text.split(QChar::LineSeparator);const auto& t=Theme::current();
   const bool selected=option.state&QStyle::State_Selected,hover=option.state&QStyle::State_MouseOver,enabled=option.state&QStyle::State_Enabled;
   p->save();p->setRenderHint(QPainter::Antialiasing);const QRectF box=QRectF(option.rect).adjusted(2,2,-2,-2);
-  if(selected||hover){p->setPen(Qt::NoPen);p->setBrush(selected?t.selected:Ui::mix(t.surface,t.surfaceRaised,0.7));p->drawRoundedRect(box,6,6);}
+  if(selected||hover)Ui::paintRoundedBox(p,box,selected?t.selected:Ui::mix(t.surface,t.surfaceRaised,0.7),{},6);
   if(selected)p->fillRect(QRectF(box.left(),box.top()+8,2,box.height()-16),t.accent);
-  if(selected&&option.widget&&Ui::keyboardFocus(option.widget)){p->setPen(QPen(t.accent,1));p->setBrush(Qt::NoBrush);p->drawRoundedRect(box.adjusted(0.5,0.5,-0.5,-0.5),6,6);}
+  if(selected&&option.widget&&Ui::keyboardFocus(option.widget))Ui::paintRoundedBox(p,box,{},t.accent,6);
   const int width=textWidth(option.rect.width()),block=blockHeight(lines,width);const qreal top=option.rect.center().y()+0.5-block/2.0;
   qreal x=box.left()+12;if(!option.icon.isNull()){const int side=Ui::scaled(Ui::Metric::icon);option.icon.paint(p,QRect(int(x),qRound(top+block/2.0-side/2.0),side,side),Qt::AlignCenter,!enabled?QIcon::Disabled:selected?QIcon::Selected:QIcon::Normal);x+=Ui::scaled(Ui::Metric::icon)+10;}
   const QRectF text(x,top,width,block);const QFontMetrics body(Ui::labelFont(selected));
@@ -429,7 +429,7 @@ public:
   const int height=metrics.height()+16,width=qMin(220,8+16+8+metrics.horizontalAdvance(label)+12);
   QPixmap image(QSize(width,height)*ratio);image.setDevicePixelRatio(ratio);image.fill(Qt::transparent);
   QPainter painter(&image);painter.setRenderHint(QPainter::Antialiasing);painter.setOpacity(0.86);
-  painter.setPen(Qt::NoPen);painter.setBrush(Theme::current().surfaceRaised);painter.drawRoundedRect(QRectF(0,0,width,height),7,7);
+  Ui::paintRoundedBox(&painter,QRectF(0,0,width,height),Theme::current().surfaceRaised,{},7);
   item.icon().paint(&painter,QRect(8,(height-16)/2,16,16));
   painter.setFont(font);painter.setPen(Theme::current().text);
   painter.drawText(QRect(32,0,width-32-8,height),Qt::AlignVCenter|Qt::AlignLeft,metrics.elidedText(label,Qt::ElideRight,width-32-8));
@@ -1901,9 +1901,9 @@ QImage SettingsWindow::captureStyleSample(const CaptureStyle& requested){
   painter.fillRect(sample.rect(),tone.bg);
   painter.fillRect(QRect(0,0,1200,72),tone.surfaceRaised);
   for(int index=0;index<3;++index){painter.setBrush(index==0?tone.accent:tone.textMuted);painter.drawEllipse(QPointF(40+index*36,36),11,11);}
-  painter.setBrush(tone.surface);painter.drawRoundedRect(QRectF(48,120,300,580),14,14);
-  for(int row=0;row<7;++row){painter.setBrush(tone.textMuted);painter.drawRoundedRect(QRectF(80,160+row*72,row%2?170:230,20),10,10);}
-  for(int row=0;row<9;++row){painter.setBrush(row==0?tone.text:tone.textMuted);painter.drawRoundedRect(QRectF(400,140+row*60,row==0?420:(row%3==2?520:700),row==0?30:18),9,9);}
+  painter.setBrush(tone.surface);painter.drawPath(Ui::roundedPath(QRectF(48,120,300,580),14));
+  for(int row=0;row<7;++row){painter.setBrush(tone.textMuted);painter.drawPath(Ui::roundedPath(QRectF(80,160+row*72,row%2?170:230,20),10));}
+  for(int row=0;row<9;++row){painter.setBrush(row==0?tone.text:tone.textMuted);painter.drawPath(Ui::roundedPath(QRectF(400,140+row*60,row==0?420:(row%3==2?520:700),row==0?30:18),9));}
  }
  auto style=requested;style.enabled=true;
  const auto geometry=style.geometry(sample.size());

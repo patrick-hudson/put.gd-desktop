@@ -69,7 +69,7 @@ ShadowTile shadowTile(double sigma, int radius) {
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setPen(Qt::NoPen);
         painter.setBrush(QColor(0, 0, 0, shadowAlpha));
-        painter.drawRoundedRect(QRectF(tile.reach, tile.reach, core, core), radius, radius);
+        painter.drawRoundedRect(QRectF(tile.reach, tile.reach, core, core), radius, radius);  // rounded-box: the exported picture's shadow, not app chrome
     }
     blurAlpha(image, std::max(1, int(std::lround(sigma))));
     tile.image = image;
@@ -168,7 +168,7 @@ void paintBackdrop(QPainter& painter, const CaptureStyle& requested, const Captu
 QPainterPath captureOutline(const CaptureStyle::Geometry& geometry, const QSize& capture) {
     QPainterPath path;
     const QRectF box(QPointF(geometry.padding, geometry.padding), QSizeF(capture));
-    if (geometry.radius > 0) path.addRoundedRect(box, geometry.radius, geometry.radius);
+    if (geometry.radius > 0) path.addRoundedRect(box, geometry.radius, geometry.radius);  // rounded-box: the exported picture's corners, not app chrome
     else path.addRect(box);
     return path;
 }

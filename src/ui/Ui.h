@@ -6,6 +6,7 @@
 #include <utility>
 #include "Theme.h"
 #include "IconArt.h"
+#include "RoundedBox.h"
 #include <QFont>
 #include <QIcon>
 #include <QList>
@@ -192,6 +193,18 @@ QString blurWarningText();
 QWidget* blurWarning(const std::function<void()>& useRedact, QWidget* parent = nullptr);
 // Neutral item selection, distinct from the keyboard focus ring and navigation markers.
 void paintSelection(QPainter&, const QRectF&, bool keyboardFocused = false, qreal radius = 8);
+// A filled round status dot (a recording's state), painted with
+// paintRoundedBox rather than a stylesheet radius.
+class Dot final : public QWidget {
+public:
+    explicit Dot(QWidget* parent = nullptr) : QWidget(parent) {}
+    void setColor(const QColor&);
+    QColor color() const { return color_; }
+protected:
+    void paintEvent(QPaintEvent*) override;
+private:
+    QColor color_;
+};
 
 // Rows of a page's sidebar: icon, label and an optional second line (role
 // SecondLineRole), with the shared hover, selected fill and focus ring.

@@ -1,4 +1,5 @@
 #include "IconArt.h"
+#include "RoundedBox.h"
 #include "Theme.h"
 #include <QPainter>
 #include <QPainterPath>
@@ -162,7 +163,7 @@ QImage liftTrayAtSize(const TrayIcon& icon,int pixels) {
   p.save();p.setCompositionMode(QPainter::CompositionMode_Clear);p.setPen(Qt::NoPen);p.setBrush(Qt::black);p.drawEllipse(badge.adjusted(-1.5,-1.5,1.5,1.5));p.restore();
   p.setPen(Qt::NoPen);p.setBrush(recording==1?tints.live:recording==2?tints.idle:tints.error);p.drawEllipse(badge);
   p.save();p.setCompositionMode(QPainter::CompositionMode_Clear);p.setBrush(Qt::black);
-  if(!recording){p.drawRoundedRect(QRectF(18,2,1.5,4),.75,.75);p.drawEllipse(QRectF(18,7,1.5,1.5));}
+  if(!recording){p.drawPath(Ui::roundedPath(QRectF(18,2,1.5,4),.75));p.drawEllipse(QRectF(18,7,1.5,1.5));}
   else if(recording==2){p.drawRect(QRectF(16.5,2.5,1.5,5.5));p.drawRect(QRectF(19.5,2.5,1.5,5.5));}
   p.restore();
  }
@@ -170,7 +171,7 @@ QImage liftTrayAtSize(const TrayIcon& icon,int pixels) {
 }
 QImage liftApp(const QColor& color,int scale) {
  auto image=canvas(scale);QPainter p(&image);p.setRenderHint(QPainter::Antialiasing);
- p.setPen(Qt::NoPen);p.setBrush(Theme::brandTile());p.drawRoundedRect(QRectF(0,0,24,24),5,5);
+ p.setPen(Qt::NoPen);p.setBrush(Theme::brandTile());p.drawPath(Ui::roundedPath(QRectF(0,0,24,24),5));
  p.translate(2.4,2);p.scale(0.8,0.8);
  p.fillPath(tray(),Theme::brandTray());p.fillPath(arrow(),color);
  return image;
@@ -184,7 +185,7 @@ QImage symbol(const QString& name,const QColor& color,int scale,const QColor& se
  // Square bodies span 18 units, horizontal bodies 20; circles overshoot to 21.
  auto fill=[&](const QColor& c){p.setPen(Qt::NoPen);p.setBrush(c);};
  auto line=[&](const QColor& c,qreal width=1.8){p.setBrush(Qt::NoBrush);p.setPen(QPen(c,width,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));};
- auto rounded=[&](qreal x,qreal y,qreal w,qreal h,qreal radius=2){p.drawRoundedRect(QRectF(x,y,w,h),radius,radius);};
+ auto rounded=[&](qreal x,qreal y,qreal w,qreal h,qreal radius=2){p.drawPath(Ui::roundedPath(QRectF(x,y,w,h),radius));};
  auto wash=[&](const QPainterPath& path){auto c=secondary;c.setAlphaF(c.alphaF()*0.18);p.fillPath(path,c);};
  auto folder=[] {QPainterPath path;path.moveTo(3,8);path.lineTo(3,6);path.quadTo(3,4,5,4);path.lineTo(9,4);path.lineTo(12,7);path.lineTo(19,7);path.quadTo(21,7,21,9);path.lineTo(21,18);path.quadTo(21,20,19,20);path.lineTo(5,20);path.quadTo(3,20,3,18);path.closeSubpath();return path;};
  line(color);
@@ -249,7 +250,7 @@ QImage symbol(const QString& name,const QColor& color,int scale,const QColor& se
  } else if(name=="stop") {
   fill(color);rounded(6,6,12,12,2);
  } else if(name=="scroll") {
-  p.drawRoundedRect(QRectF(5,2,14,20),2,2);p.drawLine(QPointF(12,6),QPointF(12,18));p.drawLine(QPointF(8,14),QPointF(12,18));p.drawLine(QPointF(16,14),QPointF(12,18));
+  p.drawPath(Ui::roundedPath(QRectF(5,2,14,20),2));p.drawLine(QPointF(12,6),QPointF(12,18));p.drawLine(QPointF(8,14),QPointF(12,18));p.drawLine(QPointF(16,14),QPointF(12,18));
  } else if(name=="record") {
   rounded(3,6,12,12);QPainterPath lens;lens.moveTo(15,10);lens.lineTo(21,6);lens.lineTo(21,18);lens.lineTo(15,14);p.drawPath(lens);
  } else if(name=="record-dot") {
@@ -273,7 +274,7 @@ QImage symbol(const QString& name,const QColor& color,int scale,const QColor& se
   p.drawLine(3,7,17,7);p.drawLine(17,7,17,21);
  } else if(name=="capture-style") {
   // #1893: a framed picture: a washed backdrop, the capture card inside it with a shadow stroke under it.
-  line(color,1.8);QPainterPath frame;frame.addRoundedRect(QRectF(3,3,18,18),3,3);wash(frame);p.drawPath(frame);
+  line(color,1.8);QPainterPath frame;frame.addPath(Ui::roundedPath(QRectF(3,3,18,18),3));wash(frame);p.drawPath(frame);
   rounded(7,7,10,8,1.5);p.drawLine(QPointF(8.5,17.5),QPointF(17.5,17.5));
  } else if(name=="annotate-arrow") {
   line(color,1.8);p.drawLine(4,20,20,4);p.drawLine(11,4,20,4);p.drawLine(20,4,20,13);
@@ -341,18 +342,18 @@ QImage symbol(const QString& name,const QColor& color,int scale,const QColor& se
  } else if(name=="lock") {
   // Encrypted links (#2079): a padlock, the body filled at secondary weight.
   QPainterPath shackle;shackle.moveTo(8,11);shackle.lineTo(8,8);shackle.cubicTo(8,3.5,16,3.5,16,8);shackle.lineTo(16,11);p.drawPath(shackle);
-  QPainterPath body;body.addRoundedRect(QRectF(5,11,14,10),2,2);wash(body);p.drawPath(body);p.drawLine(QPointF(12,15),QPointF(12,17.5));
+  QPainterPath body;body.addPath(Ui::roundedPath(QRectF(5,11,14,10),2));wash(body);p.drawPath(body);p.drawLine(QPointF(12,15),QPointF(12,17.5));
  } else if(name=="eye") {
   QPainterPath eye;eye.moveTo(2,12);eye.cubicTo(7,4,17,4,22,12);eye.cubicTo(17,20,7,20,2,12);eye.closeSubpath();p.drawPath(eye);p.drawEllipse(QPointF(12,12),3,3);
  } else if(name=="view-list") {
   for(int y:{5,12,19}){p.drawPoint(QPointF(4,y));p.drawLine(9,y,21,y);}
  } else if(name=="view-grid") {
   // History's gallery: four tiles, the first washed like a selected one.
-  QPainterPath first;first.addRoundedRect(QRectF(3.9,3.9,7.2,7.2),1.6,1.6);wash(first);
-  for(const auto& corner:{QPointF(3.9,3.9),QPointF(12.9,3.9),QPointF(3.9,12.9),QPointF(12.9,12.9)})p.drawRoundedRect(QRectF(corner,QSizeF(7.2,7.2)),1.6,1.6);
+  QPainterPath first;first.addPath(Ui::roundedPath(QRectF(3.9,3.9,7.2,7.2),1.6));wash(first);
+  for(const auto& corner:{QPointF(3.9,3.9),QPointF(12.9,3.9),QPointF(3.9,12.9),QPointF(12.9,12.9)})p.drawPath(Ui::roundedPath(QRectF(corner,QSizeF(7.2,7.2)),1.6));
  } else if(name=="panel-right") {
   // The details pane beside a list: the pane side is washed.
-  QPainterPath pane;pane.addRoundedRect(QRectF(14,4,7,16),1.5,1.5);wash(pane);rounded(2.9,4,18.2,16);p.drawLine(14,4,14,20);
+  QPainterPath pane;pane.addPath(Ui::roundedPath(QRectF(14,4,7,16),1.5));wash(pane);rounded(2.9,4,18.2,16);p.drawLine(14,4,14,20);
  } else if(name=="filter") {
   for(const auto& [y,inset]:{std::pair<qreal,qreal>{6,3},{12,6},{18,9}})p.drawLine(QPointF(inset,y),QPointF(24-inset,y));
  } else if(name=="view-detail") {
@@ -368,7 +369,7 @@ QImage symbol(const QString& name,const QColor& color,int scale,const QColor& se
   if(reset){cut(3,1);cut(21,-1);}else{cut(6,1);p.drawLine(3,10,3,14);}p.drawPath(bracket);
  } else if(name=="mask-in"||name=="mask-out") {
   if(name=="mask-out"){p.translate(24,0);p.scale(-1,1);}
-  const QRectF block(10,5,11,14);p.drawRoundedRect(block,1,1);
+  const QRectF block(10,5,11,14);p.drawPath(Ui::roundedPath(block,1));
   p.save();p.setClipRect(block.adjusted(1,1,-1,-1));for(int d=-8;d<12;d+=5)p.drawLine(QPointF(block.left()+d,block.bottom()),QPointF(block.left()+d+14,block.top()));p.restore();
   QPainterPath bracket;bracket.moveTo(7,3);bracket.lineTo(3,3);bracket.lineTo(3,21);bracket.lineTo(7,21);p.drawPath(bracket);
  } else if(name=="remove") {

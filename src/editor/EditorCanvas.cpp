@@ -404,7 +404,7 @@ void EditorCanvas::paintEvent(QPaintEvent*){
  };
  if(styleGeometry.valid())paintFrame();else Ui::paintImageShadow(painter,target);
  // Rounded corners: the image and its marks are clipped to the capture's outline, as export cuts them.
- QPainterPath outline;if(styleGeometry.valid()&&styleGeometry.radius>0)outline.addRoundedRect(target,styleGeometry.radius*scale_,styleGeometry.radius*scale_);
+ QPainterPath outline;if(styleGeometry.valid()&&styleGeometry.radius>0)outline.addRoundedRect(target,styleGeometry.radius*scale_,styleGeometry.radius*scale_); // rounded-box: previews the exported picture's corners (CaptureStyleRender)
  // Paint only the visible source rectangle; never allocate a scaled full frame.
  const QRectF visible=target.intersected(QRectF(rect()));
  if(!visible.isEmpty()){

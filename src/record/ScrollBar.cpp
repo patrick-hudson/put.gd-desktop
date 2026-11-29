@@ -30,7 +30,7 @@ ScrollBar::ScrollBar(QWidget* parent) : QWidget(parent, Qt::Tool | Qt::Frameless
     auto* row = new QHBoxLayout(this);
     row->setContentsMargins(Ui::space(Ui::Space::m), Ui::space(Ui::Space::s), Ui::space(Ui::Space::m), Ui::space(Ui::Space::s));
     row->setSpacing(Ui::space(Ui::Space::s));
-    dot_ = new QLabel(this);
+    dot_ = new Ui::Dot(this);
     dot_->setFixedSize(Ui::scaled(12), Ui::scaled(12));
     // The state is written, not only coloured.
     label_ = new QLabel(this);
@@ -171,7 +171,7 @@ void ScrollBar::refresh() {
     hint_->setText(w[1]);
     height_->setText(ready || state_ == "scrollingToTop" ? QString() : heightText(rows_));
     const QColor dot = driving ? tokens.live : state_ == "lost" ? tokens.warning : ready || finishing ? tokens.textSecondary : tokens.accent;
-    dot_->setStyleSheet(QStringLiteral("background: %1; border-radius: %2px;").arg(dot.name()).arg(dot_->width() / 2.0));
+    dot_->setColor(dot);
     // On, it shows the pause glyph: a checked secondary button differs too little in the dark theme.
     const bool on = auto_ || state_ == "resuming";
     autoScroll_->setChecked(on);

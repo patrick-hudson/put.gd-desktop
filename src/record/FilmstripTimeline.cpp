@@ -202,24 +202,7 @@ struct Steps { double major, minor; };  // seconds
 constexpr Steps kSteps[] = {{0.2, 0.05}, {0.5, 0.1}, {1, 0.25}, {2, 0.5}, {4, 1}, {10, 2}, {20, 5}, {30, 10}, {60, 15}, {120, 30}, {300, 60}, {600, 120}, {1200, 300}, {1800, 600}, {3600, 900}, {7200, 1800}, {14400, 3600}};
 
 QPainterPath bracketPath(const QRectF& r, qreal rad, bool left) {
-    QPainterPath path;
-    if (left) {
-        path.moveTo(r.right(), r.top());
-        path.lineTo(r.left() + rad, r.top());
-        path.arcTo(QRectF(r.left(), r.top(), 2 * rad, 2 * rad), 90, 90);
-        path.lineTo(r.left(), r.bottom() - rad);
-        path.arcTo(QRectF(r.left(), r.bottom() - 2 * rad, 2 * rad, 2 * rad), 180, 90);
-        path.lineTo(r.right(), r.bottom());
-    } else {
-        path.moveTo(r.left(), r.top());
-        path.lineTo(r.right() - rad, r.top());
-        path.arcTo(QRectF(r.right() - 2 * rad, r.top(), 2 * rad, 2 * rad), 90, -90);
-        path.lineTo(r.right(), r.bottom() - rad);
-        path.arcTo(QRectF(r.right() - 2 * rad, r.bottom() - 2 * rad, 2 * rad, 2 * rad), 0, -90);
-        path.lineTo(r.left(), r.bottom());
-    }
-    path.closeSubpath();
-    return path;
+    return Ui::roundedPath(r, rad, left ? Ui::LeftCorners : Ui::RightCorners);
 }
 // The scissors of the Cut tool (24-unit outline), drawn here because IconArt has none yet.
 void paintScissors(QPainter& p, const QRectF& area, const QColor& color) {
@@ -1203,9 +1186,7 @@ void FilmstripTimeline::paintEvent(QPaintEvent*) {
     const auto liveCover = [&](const RecordingMask& mask) { return shownCover(mask); };
     const auto xAt = [&](qint64 t) { return double(xFor(t)); };
     const auto paintFlag = [&](const QRectF& r, const QString& text) {
-        p.setPen(Qt::NoPen);
-        p.setBrush(c.flag);
-        p.drawRoundedRect(r, 4, 4);
+        Ui::paintRoundedBox(&p, r, c.flag, {}, 4);
         Ui::paintText(p, r, text, c.flagText, L.flag, Qt::AlignCenter, Qt::ElideNone);
     };
     const QFontMetrics flagMetrics(L.flag);
@@ -1241,9 +1222,7 @@ void FilmstripTimeline::paintEvent(QPaintEvent*) {
 
     // Filmstrip: tiles, then the dimmed ends, cuts, tint and selection inside one rounded clip.
     p.save();
-    QPainterPath clip;
-    clip.addRoundedRect(QRectF(strip), 6, 6);
-    p.setClipPath(clip);
+    p.setClipPath(Ui::roundedClip(&p, QRectF(strip), 6));
     {
         const int count = std::clamp((strip.width() * kTilesAtFit + kDefaultStrip - 1) / kDefaultStrip, 1, kMaxTiles);
         const qint64 length = span.length();
@@ -1332,7 +1311,7 @@ void FilmstripTimeline::paintEvent(QPaintEvent*) {
         p.setPen(Qt::NoPen);
         p.setBrush(c.chip);
         if (chipWidth <= room) {
-            p.drawRoundedRect(QRectF(centre.x() - chipWidth / 2, centre.y() - L.chipHeight / 2.0, chipWidth, L.chipHeight), L.chipHeight / 2.0, L.chipHeight / 2.0);
+            Ui::paintRoundedBox(&p, QRectF(centre.x() - chipWidth / 2, centre.y() - L.chipHeight / 2.0, chipWidth, L.chipHeight), c.chip, {}, L.chipHeight / 2.0);
             Ui::paintText(p, QRectF(centre.x() - chipWidth / 2, centre.y() - L.chipHeight / 2.0, chipWidth, L.chipHeight), label, c.chipText, L.chip, Qt::AlignCenter, Qt::ElideNone);
         } else if (room >= L.chipHeight) {
             p.drawEllipse(QRectF(centre.x() - L.chipHeight / 2.0, centre.y() - L.chipHeight / 2.0, L.chipHeight, L.chipHeight));
@@ -1363,9 +1342,7 @@ void FilmstripTimeline::paintEvent(QPaintEvent*) {
     {
         const auto lanes = coversRect();
         const auto more = moreRect();
-        p.setPen(Qt::NoPen);
-        p.setBrush(c.lane);
-        p.drawRoundedRect(QRectF(lanes), 4, 4);
+        Ui::paintRoundedBox(&p, QRectF(lanes), c.lane, {}, 4);
         if (edit_.masks.isEmpty()) {
             Ui::paintText(p, QRectF(lanes.left() + 10, lanes.top(), lanes.width() - 20, lanes.height()), QStringLiteral("No covers yet"), c.hint, L.hint, Qt::AlignLeft | Qt::AlignVCenter);
         } else {
@@ -1378,15 +1355,11 @@ void FilmstripTimeline::paintEvent(QPaintEvent*) {
                 const double a = xAt(live.start), b = std::max(xAt(live.end), a + 3);
                 if (b < lanes.left() || a > lanes.right()) continue;
                 p.save();
-                QPainterPath laneClip;
-                laneClip.addRoundedRect(QRectF(lanes), 4, 4);
-                p.setClipPath(laneClip);
+                p.setClipPath(Ui::roundedClip(&p, QRectF(lanes), 4));
                 if (coverLane_[i] == 1 && !more.isNull()) p.setClipRect(QRectF(lanes.left(), lanes.top(), more.left() - 3 - lanes.left(), lanes.height()), Qt::IntersectClip);
                 const QRectF bar(a, lane.top(), b - a, lane.height());
                 const bool lit = hovered(Target::Cover, mask.id) || (drag_ == Drag::CoverSlide && dragId_ == mask.id) || (linkedKind_ == "cover" && linkedId_ == mask.id);
-                p.setPen(Qt::NoPen);
-                p.setBrush(selected ? (lit ? c.accentHover : c.accent) : (lit ? c.idleBarHover : c.idleBar));
-                p.drawRoundedRect(bar, 3, 3);
+                Ui::paintRoundedBox(&p, bar, selected ? (lit ? c.accentHover : c.accent) : (lit ? c.idleBarHover : c.idleBar), {}, 3);
                 const QColor ink = selected ? c.onAccent : c.idleBarText;
                 const QRectF text(std::max(bar.left(), double(lanes.left())) + 8, bar.top(), std::min(bar.right(), double(lanes.right() + 1)) - std::max(bar.left(), double(lanes.left())) - 16, bar.height());
                 if (text.width() > 12) Ui::paintText(p, text, names_->name(mask), ink, L.bar, Qt::AlignLeft | Qt::AlignVCenter, Qt::ElideRight);
@@ -1395,6 +1368,7 @@ void FilmstripTimeline::paintEvent(QPaintEvent*) {
                     const bool edgeLit = hovered(start ? Target::CoverStart : Target::CoverEnd, mask.id) || (dragId_ == mask.id && drag_ == (start ? Drag::CoverStart : Drag::CoverEnd));
                     if (!selected && !edgeLit) continue;
                     const double w = edgeLit ? 3 : 2;
+                    p.setPen(Qt::NoPen);
                     p.setBrush(ink);
                     p.drawRect(QRectF(start ? bar.left() + 2 : bar.right() - 2 - w, bar.top() + 3, w, bar.height() - 6));
                 }
@@ -1402,9 +1376,7 @@ void FilmstripTimeline::paintEvent(QPaintEvent*) {
             }
             if (!more.isNull()) {
                 const QString label = QStringLiteral("+%1").arg(hiddenCovers_);
-                p.setPen(Qt::NoPen);
-                p.setBrush(hovered(Target::More) ? c.moreHover : c.more);
-                p.drawRoundedRect(QRectF(more), 3, 3);
+                Ui::paintRoundedBox(&p, QRectF(more), hovered(Target::More) ? c.moreHover : c.more, {}, 3);
                 Ui::paintText(p, QRectF(more), label, pal.textSecondary, L.bar, Qt::AlignCenter, Qt::ElideNone);
             }
         }
@@ -1412,12 +1384,9 @@ void FilmstripTimeline::paintEvent(QPaintEvent*) {
 
     // The overview track above Fit: where the visible span sits in the recording.
     if (const auto track = overviewRect(); !track.isNull()) {
-        p.setPen(Qt::NoPen);
-        p.setBrush(c.lane);
-        p.drawRoundedRect(QRectF(track), track.height() / 2.0, track.height() / 2.0);
+        Ui::paintRoundedBox(&p, QRectF(track), c.lane, {}, track.height() / 2.0);
         const auto thumb = overviewThumb();
-        p.setBrush(hovered(Target::Overview) || drag_ == Drag::Overview ? c.thumbHover : c.thumb);
-        p.drawRoundedRect(QRectF(thumb), thumb.height() / 2.0, thumb.height() / 2.0);
+        Ui::paintRoundedBox(&p, QRectF(thumb), hovered(Target::Overview) || drag_ == Drag::Overview ? c.thumbHover : c.thumb, {}, thumb.height() / 2.0);
         const double px = track.left() + double(playhead_) * track.width() / double(duration_);
         p.fillRect(QRectF(px - 0.5, track.top(), 1, track.height()), c.play);
     }
@@ -1445,11 +1414,9 @@ void FilmstripTimeline::paintEvent(QPaintEvent*) {
             if (t < span.start || t > span.end) continue;
             const bool lit = hovered(start ? Target::CutStart : Target::CutEnd, cut.id) || (dragId_ == cut.id && drag_ == (start ? Drag::CutStart : Drag::CutEnd));
             const double x = xAt(t), y = strip.center().y();
-            p.setPen(Qt::NoPen);
-            p.setBrush(c.playOutline);
-            p.drawRoundedRect(QRectF(x - 5, y - 13, 10, 26), 3, 3);
-            p.setBrush(lit ? c.accentHover : c.accent);
-            p.drawRoundedRect(QRectF(x - 4, y - 12, 8, 24), 3, 3);
+            // The outline is translucent: lay it under the grip, not over its fill.
+            Ui::paintRoundedBox(&p, QRectF(x - 5, y - 13, 10, 26), c.playOutline, {}, 3);
+            Ui::paintRoundedBox(&p, QRectF(x - 4, y - 12, 8, 24), lit ? c.accentHover : c.accent, {}, Ui::innerRadius(3, 1));
         }
     }
 
@@ -1541,9 +1508,7 @@ void FilmstripTimeline::paintEvent(QPaintEvent*) {
         paintFlag(QRectF(std::clamp<double>(x - w / 2, 0, std::max(0.0, width() - w)), kTop - 2, w, L.flagHeight), text);
     }
     if (Ui::keyboardFocus(this)) {
-        p.setPen(QPen(pal.accent, 1));
-        p.setBrush(Qt::NoBrush);
-        p.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 5, 5);
+        Ui::paintRoundedBox(&p, rect(), {}, pal.accent, 5);
     }
 }
 

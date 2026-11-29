@@ -142,12 +142,11 @@ QJsonObject SensitivePrompt::falseAlarmState() const {
 }
 void SensitivePrompt::paintEvent(QPaintEvent*){
  const auto& tokens=Theme::current();QPainter painter(this);painter.setRenderHint(QPainter::Antialiasing);
- const QRectF card=QRectF(rect()).adjusted(0.5,0.5,-0.5,-0.5);const qreal radius=Ui::scaled(12);
- QPainterPath path;path.addRoundedRect(card,radius,radius);
- painter.fillPath(path,tokens.surfaceRaised);
+ const QRectF card=rect();const qreal radius=Ui::scaled(12);
+ Ui::paintRoundedBox(&painter,card,tokens.surfaceRaised,{},radius);
  // The accent edge says this is put.gd asking, before the text is read.
- painter.save();painter.setClipPath(path);painter.fillRect(QRectF(card.left(),card.top(),card.width(),Ui::scaled(4)),tokens.accent);painter.restore();
- painter.setPen(QPen(tokens.borderStrong,1));painter.drawPath(path);
+ painter.save();painter.setClipPath(Ui::roundedClip(&painter,card,radius));painter.fillRect(QRectF(card.left(),card.top(),card.width(),Ui::scaled(4)),tokens.accent);painter.restore();
+ Ui::paintRoundedBox(&painter,card,{},tokens.borderStrong,radius);
 }
 void SensitivePrompt::mousePressEvent(QMouseEvent* event){
  // No title bar to hold: the panel moves by its body, through the desktop's own move.
