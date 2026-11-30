@@ -73,7 +73,7 @@ install_watch() {
         [ "$description" = "$watch_description" ] || return 1
         # One armed by an earlier build is re-armed so it stops itself too (#2173).
         manager is-active --quiet "$watch_unit.path" &&
-            manager show --property=ExecStart --value "$watch_unit.service" 2>/dev/null | grep -Fq putgd-watch && return 0
+            manager show --property=ExecStart --value "$watch_unit.service" 2>/dev/null | grep -Fq 'stop "$2" putgd-watch ' && return 0
         stop_watch path service || return 1
     fi
     watched=$configured

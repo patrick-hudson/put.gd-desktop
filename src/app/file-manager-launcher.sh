@@ -80,7 +80,7 @@ install_watch() {
         }
         # One armed by an earlier build is re-armed so it stops itself too (#2173).
         if [ "$description" = "$watch_description" ] && manager is-active --quiet "$watch_unit.path" &&
-            manager show --property=ExecStart --value "$watch_unit.service" 2>/dev/null | grep -Fq putgd-watch; then
+            manager show --property=ExecStart --value "$watch_unit.service" 2>/dev/null | grep -Fq 'stop "$2" putgd-watch '; then
             return 0
         fi
         stop_watch path service || {
@@ -99,8 +99,8 @@ install_watch() {
         --property=SuccessExitStatus=SIGTERM \
         /bin/sh -c 'if [ -f "$1" ]; then exec /bin/sh "$1" --cleanup-if-missing; fi; exec systemctl --user --no-block stop "$2"' putgd-watch "$script" "$watch_unit.path" 2>&1 >/dev/null) || {
         # A watch that cannot arm fails its job silently and --collect unloads it,
-        # so only the user manager's journal names the cause.
-        say "systemd-run: ${failure:-the watch did not start; the user manager's journal says why, for example no inotify instances left}"
+        # so only the user manager's journal can name the cause.
+        say "systemd-run: ${failure:-the watch did not start and gave no reason; the user manager's journal may say why, for example no inotify instances left}"
         return 1
     }
     # PathChanged does not report an image removed before the watch was armed.

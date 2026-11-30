@@ -305,7 +305,7 @@ esac
         self.stand_in_manager(run_status=1)
         completed, _ = self.run_launcher("--install-watch")
         self.assertEqual(completed.returncode, 1)
-        self.assertIn("the user manager's journal says why", completed.stderr)
+        self.assertIn("the user manager's journal may say why", completed.stderr)
 
     def test_a_watch_whose_launcher_is_gone_stops_itself(self):
         # #2173: a watch left armed after its data folder was deleted keeps an inotify
@@ -343,8 +343,8 @@ printf '%s\\n' "$*" >> "$PG_CALLS.stops"
         # #2173: a watch armed before it could stop itself is replaced; a current one is kept.
         self.manager_socket(self.user_runtime)
         self.systemd_run("")
-        for command, rearmed in (("argv[]=/bin/sh /x/putgd-upload --cleanup-if-missing", True),
-                                 ("argv[]=/bin/sh -c ... putgd-watch /x/putgd-upload", False)):
+        for command, rearmed in (("argv[]=/bin/sh /x/putgd-watch/putgd-upload --cleanup-if-missing", True),
+                                 ("argv[]=/bin/sh -c ... stop \"$2\" putgd-watch /x/putgd-upload", False)):
             with self.subTest(rearmed=rearmed):
                 self.calls.unlink(missing_ok=True)
                 self.write(self.bin / "systemctl", f"""#!/bin/sh
