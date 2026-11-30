@@ -165,6 +165,10 @@ private slots:
   doc=threeDestinations();QVERIFY(service.save(doc,service.revision()));fixture.session.refreshSnapshot();PUTGD_TRY_VERIFY(!block->isVisible()&&!warning->isVisible());
   doc["captureDefaults"]=QJsonObject{{"destination","local"},{"profileId",QJsonValue::Null},{"publicationMode","default"}};archive=doc["archive"].toObject();archive["keepUploads"]=false;doc["archive"]=archive;QVERIFY(service.save(doc,service.revision()));fixture.session.refreshSnapshot();
   PUTGD_TRY_VERIFY(block->isVisible());PUTGD_VERIFY_STEADY(!warning->isVisible(),200);
+  // A config from before captureDefaults: Capture region's output is the default, as on the page.
+  doc=threeDestinations();doc.remove("captureDefaults");archive=doc["archive"].toObject();archive["keepUploads"]=false;doc["archive"]=archive;actions=doc["actions"].toObject();clipboard=actions["clipboard"].toObject();clipboard["destination"]="local";clipboard["profileId"]=QJsonValue::Null;actions["clipboard"]=clipboard;
+  for(const auto& name:actions.keys())if(name!="clipboard"){auto route=actions[name].toObject();if(route["destination"]=="default"){route["destination"]="upload";route["profileId"]="development-s3";route["publicationMode"]="default";actions[name]=route;}}doc["actions"]=actions;
+  {const auto saved=service.save(doc,service.revision());QVERIFY2(bool(saved),qPrintable(saved.error.message));}fixture.session.refreshSnapshot();PUTGD_TRY_VERIFY(!block->isVisible()&&warning->isVisible());
  }
  // Global hotkeys are suspended while one is recorded; every way a recording
  // ends or fails gives them back.

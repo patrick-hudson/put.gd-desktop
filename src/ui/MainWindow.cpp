@@ -434,7 +434,7 @@ void MainWindow::updateAvailability(){
  const bool capture=tabs_&&tabs_->currentIndex()==2&&settings_&&settings_->currentPage()=="Output";// The band's warning and the recovery notice stay unless the page shows every reason inline: only the
  // no-output reason is said under Destination, never a failing action's own output. Read from the
  // accepted document, as the reasons are, so the page's own refresh order never matters.
- const auto document=session_.document();const auto defaults=document["captureDefaults"].toObject();
+ const auto document=session_.document();const auto defaults=document.contains("captureDefaults")?document["captureDefaults"].toObject():Settings::effectiveAction(document,"region");
  const bool defaultHasNoOutput=(defaults["destination"]!="upload"||defaults["profileId"].toString().isEmpty())&&!document["archive"].toObject()["keepUploads"].toBool();
  const bool explained=capture&&defaultHasNoOutput&&std::all_of(reasons.cbegin(),reasons.cend(),[](const QString& reason){return reason==noOutputText();});
  if(explained&&recovery&&recovery->property("outputRecovery").toBool())recovery->hide();outputWarning_->setVisible(!(settings_&&settings_->changesUnsaved())&&!explained&&!unavailable.isEmpty()&&!(recovery&&!recovery->isHidden()&&recovery->property("outputRecovery").toBool()));if(outputGroup_)outputGroup_->setVisible(!capture);
