@@ -17,6 +17,8 @@ SCANNED = ('src', 'tests', 'tools', 'packaging', 'docs', 'README.md')
 PATH = 'Settings → Capture'
 # The path as text has it: Markdown may wrap a line between its parts.
 PATH_RE = re.compile(r'Settings\s*→\s*Capture\b')
+# A blank line (spaces or tabs allowed) ends a paragraph, and so a sentence.
+BLANK_LINE = re.compile(r'\n[ \t]*\n')
 # Cards and settings still on the Capture page: a path may go on to name one of them.
 STAYS = ('Region selection', 'While selecting', 'Capture delay', 'Wait before capturing',
          'Scrolling capture', 'Screen recording', 'Frame rate', 'Microphone', 'Click highlights',
@@ -41,10 +43,12 @@ def leftovers(text):
                 found.append(text[match.start():match.end() + 40])
             continue
         # A sentence ends at a full stop, a quote or a blank line; Markdown's soft line breaks don't end it.
+        blank_before = [b.end() - 1 for b in BLANK_LINE.finditer(text, 0, match.start())]
+        blank_after = BLANK_LINE.search(text, match.end())
         start = max(text.rfind('.', 0, match.start()), text.rfind('"', 0, match.start()),
-                    text.rfind('\n\n', 0, match.start())) + 1
+                    blank_before[-1] if blank_before else -1) + 1
         ends = [i for i in (text.find('.', match.end()), text.find('"', match.end()),
-                            text.find('\n\n', match.end())) if i >= 0]
+                            blank_after.start() if blank_after else -1) if i >= 0]
         sentence = text[start:min(ends) if ends else len(text)]
         if MOVED_WORDS.search(sentence) or not CAPTURE_WORDS.search(sentence):
             found.append(sentence.strip())
@@ -75,7 +79,8 @@ class SettingsPathTests(unittest.TestCase):
                       'Turn on Keep a local copy in Settings → Capture for future captures.',
                       'Add words in Settings → Capture → Text recognition.',
                       'Open Settings → Capture.',
-                      'Change Sharing in Settings →\n  Capture, or select Upload with put.gd instead.'):
+                      'Change Sharing in Settings →\n  Capture, or select Upload with put.gd instead.',
+                      'Open Settings → Capture\n \t\nChoose a microphone there.'):
             self.assertTrue(leftovers(moved), moved)
         for kept in ('The microphone chosen in Settings → Capture isn\'t connected.',
                      'The look saved in Settings → Capture → Capture style.',
