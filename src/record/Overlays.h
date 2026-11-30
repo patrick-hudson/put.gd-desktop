@@ -2,12 +2,15 @@
 #include <optional>
 #include "core/Error.h"
 #include "core/RecordingModel.h"
+#include "SmoothClock.h"
+#include <QElapsedTimer>
 #include <QJsonObject>
 #include <QList>
 #include <QObject>
 #include <QStringList>
 #include <QRect>
 #include <QWidget>
+class QTimer;
 #include <functional>
 #include "ui/RegionSelection.h"
 
@@ -131,11 +134,18 @@ public:
     // before the first show; returns whether it stays outside the rectangle.
     bool placeOnLayer(const QRect& logical);
     // Collapse to the handle while recording, paused or stopping.
-    void setHandleWhileRecording(bool handle) { handle_ = handle; refresh(); }
+    void setHandleWhileRecording(bool handle) { handle_ = handle; refresh(); updateTicker(); }
     bool handleWhileRecording() const { return handle_; }
     bool outside() const { return outside_; }
     void setState(const QString& state);  // ready | recording | paused | stopping
+    // The pipeline's retained time in microseconds, or -1 with no recording. The bar reads it on
+    // each tick while recording and counts smoothly between frames (#2158).
+    void setTimeSource(std::function<qint64()> source) { timeSource_ = std::move(source); }
+    // The pipeline's final time, shown as it is.
     void setRetained(qint64 us);
+    // The time the bar shows, in microseconds, and whether its time ticker runs now.
+    qint64 shownUs();
+    bool ticking() const;
     // One row or two for this screen (Qt logical pixels); placement calls it
     // for the recorded area's screen, construction for the primary screen.
     void fitTo(const QRect& screen);
@@ -172,12 +182,19 @@ signals:
 protected:
     void keyPressEvent(QKeyEvent*) override;
     void paintEvent(QPaintEvent*) override;
+    void showEvent(QShowEvent*) override;
+    void hideEvent(QHideEvent*) override;
     void mousePressEvent(QMouseEvent*) override;
     void mouseMoveEvent(QMouseEvent*) override;
     void mouseReleaseEvent(QMouseEvent*) override;
 private:
     enum class Placed { None, Root, Layer };
     void refresh();
+    // Runs the time's ticker only while the time is on screen: while recording 60 times a second
+    // on Wayland and 10 on X11,
+    // five times a second while paused or stopping (to take frames still in flight).
+    void updateTicker();
+    void tick();
     void arrange(bool twoRows);
     void askDiscard();
     void keepRecording();
@@ -208,6 +225,10 @@ private:
     // Target, audio and format: inline after the time, or the second row.
     QWidget* choices_ = nullptr;
     QHBoxLayout* top_ = nullptr;
+    std::function<qint64()> timeSource_;
+    SmoothClock clock_;
+    QElapsedTimer wall_;
+    QTimer* ticker_ = nullptr;
 };
 // #198: the helper's windows in the interface's scheme. A stylesheet template
 // with %token% placeholders (and %INDICATORS% for the painted tick) becomes the
