@@ -78,7 +78,9 @@ install_watch() {
             say "cannot read $watch_unit.path from the user manager"
             return 1
         }
-        if [ "$description" = "$watch_description" ] && manager is-active --quiet "$watch_unit.path"; then
+        # One armed by an earlier build is re-armed so it stops itself too (#2173).
+        if [ "$description" = "$watch_description" ] && manager is-active --quiet "$watch_unit.path" &&
+            manager show --property=ExecStart --value "$watch_unit.service" 2>/dev/null | grep -Fq putgd-watch; then
             return 0
         fi
         stop_watch path service || {

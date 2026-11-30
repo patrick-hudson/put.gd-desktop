@@ -71,7 +71,9 @@ install_watch() {
     if unit_exists "$watch_unit.path"; then
         description=$(manager show --property=Description --value "$watch_unit.path" 2>/dev/null) || return 1
         [ "$description" = "$watch_description" ] || return 1
-        manager is-active --quiet "$watch_unit.path" && return 0
+        # One armed by an earlier build is re-armed so it stops itself too (#2173).
+        manager is-active --quiet "$watch_unit.path" &&
+            manager show --property=ExecStart --value "$watch_unit.service" 2>/dev/null | grep -Fq putgd-watch && return 0
         stop_watch path service || return 1
     fi
     watched=$configured

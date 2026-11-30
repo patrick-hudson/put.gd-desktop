@@ -339,6 +339,28 @@ printf '%s\\n' "$*" >> "$PG_CALLS.stops"
         self.assertEqual(Path(str(self.calls) + ".stops").read_text(),
                          "--user --no-block stop putgd-file-manager-fixture.path\n")
 
+    def test_an_armed_watch_from_an_earlier_build_is_rearmed(self):
+        # #2173: a watch armed before it could stop itself is replaced; a current one is kept.
+        self.manager_socket(self.user_runtime)
+        self.systemd_run("")
+        for command, rearmed in (("argv[]=/bin/sh /x/putgd-upload --cleanup-if-missing", True),
+                                 ("argv[]=/bin/sh -c ... putgd-watch /x/putgd-upload", False)):
+            with self.subTest(rearmed=rearmed):
+                self.calls.unlink(missing_ok=True)
+                self.write(self.bin / "systemctl", f"""#!/bin/sh
+case "$*" in
+ *--property=LoadState*) echo loaded ;;
+ *--property=Description*) echo "put.gd file manager integration {"b" * 64}" ;;
+ *--property=ExecStart*) echo '{{ path=/bin/sh ; {command} }}' ;;
+ *" stop "*) printf 'stop\\n' >> "$PG_CALLS" ;;
+esac
+""")
+                self.render()
+                completed, _ = self.run_launcher("--install-watch")
+                self.assertEqual(completed.returncode, 0, completed.stderr)
+                self.assertEqual("stop" in self.calls_made(), rearmed, self.calls_made())
+                self.assertEqual(any(call.startswith("--unit=") for call in self.calls_made()), rearmed, self.calls_made())
+
     @unittest.skipUnless(shutil.which("systemd-run") and subprocess.run(
         ["systemd-run", "--user", "--scope", "--quiet", "--expand-environment=no", "true"],
         capture_output=True).returncode == 0, "needs a user manager with systemd-run 254+")
