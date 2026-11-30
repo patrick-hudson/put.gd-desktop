@@ -1780,12 +1780,12 @@ other tool active it does not. The user's side is in the
       `/home/patrick/project` is covered entirely, not only `patrick`. A sub-box estimated from
       character counts could leave part of a name visible in a proportional font, so none is made.
     - **No list saved.** "My redaction list" is disabled in the menu with the tooltip "Add words
-      or patterns in Settings → Capture → Text recognition" when the saved words and patterns are
+      or patterns in Settings → Text & redaction → My redaction list" when the saved words and patterns are
       both empty. A `redactText` whose `categories` is `list` alone with nothing to match (no
       saved list, no `terms`, no `patterns`) answers `created: []` and `counts: {list: 0}`
       at once, without starting recognition, so it cannot fail for lack of a recognizer. The
-      result line says "Your redaction list is empty. Add words in Settings → Capture → Text
-      recognition." With other categories chosen, recognition runs as usual.
+      result line says "Your redaction list is empty. Add words in Settings → Text & redaction → My
+      redaction list." With other categories chosen, recognition runs as usual.
   - A match becomes Redact marks over its word boxes, one box per line (or per run of a line, below), padded by a quarter of the
     line height above and below and by one and a half characters on each side, clamped to the
     image. A line's matched words are taken left to right, and a new box starts where the gap from
@@ -1960,7 +1960,7 @@ other tool active it does not. The user's side is in the
 ## Checking captures before uploading
 
 [#1804](https://github.com/patrick-hudson/put.gd-desktop/issues/1804) adds **Check captures for
-sensitive text before uploading** to Settings → Capture → Text recognition, with the kinds it looks
+sensitive text before uploading** to Settings → Text & redaction → Sensitive text, with the kinds it looks
 for. It is off by default. With it on, put.gd recognizes the text of an image that is about to upload.
 Kinds set to `redact` are covered automatically. It asks when `warn` matches are left, or when the
 check couldn't finish. An image with nothing found uploads as it does with the option off, with the
@@ -2161,7 +2161,7 @@ not checked (the option off, Edit & upload, a local-only capture) costs nothing.
 
 - **Copy text** is on an image item's inspector and menu, beside Edit, including when a batch has
   several images. It is for PNG and JPEG items and reads the retained local copy, the same rule as Edit again. With no local copy it is
-  disabled with "Copy text needs the local copy. Turn on Keep a local copy in Settings → Capture
+  disabled with "Copy text needs the local copy. Turn on Keep a local copy in Settings → Save & share
   for future captures.". put.gd never downloads an upload to read it. It calls `history.copyText`
   and reports counts in the status line.
 - **Show QR code** is on an uploaded item whose link Copy link would copy. See
@@ -2709,7 +2709,7 @@ and 54 and 56 wrong, and the third 1,268 right.
   sweep's 1,611 Latin captures (YouTube, Walmart, Steam, Home Depot), garbled lines, most likely
   pictures or ornaments read as letters, were read again in another script and kept, against the
   research's finding that a wrong script rises at most 12 points; none of their prompts changed.
-  Choosing the page's language in Settings → Capture → Text recognition reads such a page in it from
+  Choosing the page's language in Settings → Text & redaction → Text recognition reads such a page in it from
   the first pass, with no check and no prompt from English garbage.
 - Forced delivery of an obsolete editor result, one that arrives after the revision changed, was not
   driven on a live desktop. A test in CI covers it.

@@ -404,7 +404,7 @@ what the editor itself guarantees.
   of these and **Remove suggestions**.
   - **My username and name** matches the login name and the real name of the account that runs
     the editor, looked up for the editor process and kept in its memory. **My redaction list** matches
-    the words and patterns saved in Settings → Capture → Text recognition, which reach the editor
+    the words and patterns saved in Settings → Text & redaction → My redaction list, which reach the editor
     when it opens. It is disabled, with a tooltip that says where to add words, while nothing is
     saved. Both are in All of these. Neither list nor name is logged or written to a
     diagnostics package, and the editor sends the matcher no account-name field. The recognized

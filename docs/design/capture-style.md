@@ -48,7 +48,7 @@ disappears in dark chat apps, and apps that flatten alpha to black turn it into 
 design council (Gemini Neon, Sol and Opus, 2026-11-22) chose the presets, the sizes and the
 layout below.
 
-Settings → Capture → **Capture style** sits after Capture delay. It has a **Style screenshots**
+Settings → Capture → **Capture style** is the last card on the page, so it grows without pushing the short cards out of view. It has a **Style screenshots**
 check box. While that is on, it also shows **Look** (the four presets or Custom), **Backdrop**
 with its colours or picture (Custom only), **Padding**, **Rounded corners**, **Soft shadow** and a
 **Preview**. The preview is a 320 × 200 render of a synthetic window, drawn with the light

@@ -156,7 +156,7 @@ Delete is unavailable for that upload, and Test leaves its test file on the serv
 - **Slow connections**: requests that carry file data have no fixed time limit; they stop only
   when no data has moved for a minute.
 - **Names**: an upload never replaces a file. For a name that is taken, choose **Add a unique
-  suffix** or **Skip duplicate names** under Settings → Capture → File names → **When a name
+  suffix** or **Skip duplicate names** under Settings → Save & share → File names → **When a name
   exists**; **Replace the checked object**
   fails with `unsupported_capability`. On a WebDAV server that ignores `If-None-Match` (Test
   warns), two uploads of one name at the same moment could still replace each other.
