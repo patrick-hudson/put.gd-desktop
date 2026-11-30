@@ -635,6 +635,9 @@ void Style::polish(QWidget* widget) {
             button->setIconSize(QSize(scaled(base.width()), scaled(base.height())));
         }
     }
+    // A multi-line field's frame draws its rounded fill; a square viewport fill would notch its corners.
+    if (auto* area = qobject_cast<QAbstractScrollArea*>(widget); area && (qobject_cast<QPlainTextEdit*>(widget) || qobject_cast<QTextEdit*>(widget)) && widget->objectName() != "historySummary")
+        area->viewport()->setAutoFillBackground(false);
     if (auto* edit = qobject_cast<QLineEdit*>(widget); edit && !edit->property("uiPlaceholderFont").toBool()) {
         edit->setProperty("uiPlaceholderFont", true);
         QObject::connect(edit, &QLineEdit::textChanged, edit, [edit, empty = edit->text().isEmpty()](const QString& text) mutable {
@@ -2198,7 +2201,8 @@ QSize NavigationDelegate::sizeHint(const QStyleOptionViewItem& option, const QMo
     // Before the view lays its items out the option has no width: measure against the view's.
     const auto* view = qobject_cast<const QAbstractItemView*>(option.widget);
     const int width = option.rect.width() > 0 ? option.rect.width() : view ? view->viewport()->width() : 0;
-    const bool wrap = index.data(WrapLabelRole).toBool() && width > 0 && QFontMetrics(Ui::labelFont(true)).horizontalAdvance(index.data().toString()) > width - scaled(Metric::icon) - 38 - trailingWidth;
+    // The room paint() gives the label: 2 + 12 before the icon, 10 after it, 10 + 2 at the right edge.
+    const bool wrap = index.data(WrapLabelRole).toBool() && width > 0 && QFontMetrics(Ui::labelFont(true)).horizontalAdvance(index.data().toString()) > width - scaled(Metric::icon) - 36 - trailingWidth;
     const int natural = wrap ? 2 * metrics.height() + 16 : two ? metrics.height() + QFontMetrics(Ui::font(Type::metadata)).height() + 22 : metrics.height() + 16;
     return {option.rect.width(), std::max(scaled(two && rowHeight_ < Metric::destinationRow ? Metric::destinationRow : rowHeight_), natural)};
 }

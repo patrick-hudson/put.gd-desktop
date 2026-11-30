@@ -1158,8 +1158,10 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  auto* sensitiveForm=sensitiveForm_=section(textPage,"Sensitive text");
  sensitiveCheck_=new PreferenceCheck("Check captures for sensitive text before uploading");sensitiveCheck_->setObjectName("sensitiveTextCheck");
  {auto* row=setting(sensitiveForm,"Before uploading",sensitiveCheck_,"/preferences/sensitiveTextCheck","Takes about 1 second per capture (default: off) and can miss small or low-contrast text. It checks screenshots, clipboard images and PNG or JPEG files before they upload, but not recordings or images from Capture region & edit.");
-  // The one line about an unavailable recognizer, inside the checkbox's row (the full reason is in Text recognition).
-  sensitiveUnavailable_=Ui::warningLabel({});sensitiveUnavailable_->setObjectName("sensitiveTextUnavailable");sensitiveUnavailable_->setAccessibleName("Sensitive-text check status");sensitiveUnavailable_->setWordWrap(true);sensitiveUnavailable_->setProperty("preferenceNote",true);sensitiveUnavailable_->hide();qobject_cast<QVBoxLayout*>(row->layout())->addWidget(sensitiveUnavailable_);}
+  // The one line about an unavailable recognizer, inside the checkbox's row (the full reason is in
+  // Text recognition): a warning while the check is on, a muted status line set apart from the note while off.
+  sensitiveUnavailable_=Ui::warningLabel("Text recognition is unavailable, so put.gd asks you before each upload it would have checked.");sensitiveUnavailable_->setObjectName("sensitiveTextUnavailable");sensitiveUnavailable_->setAccessibleName("Sensitive-text check status");sensitiveUnavailable_->setFont(Ui::font(Ui::Type::body));sensitiveUnavailable_->setProperty("preferenceNote",true);sensitiveUnavailable_->hide();qobject_cast<QVBoxLayout*>(row->layout())->addWidget(sensitiveUnavailable_);
+  sensitiveCannotCheck_=Ui::label("Captures can't be checked while text recognition is unavailable.","body");Ui::role(sensitiveCannotCheck_,"muted");sensitiveCannotCheck_->setWordWrap(true);sensitiveCannotCheck_->setObjectName("sensitiveTextCannotCheck");sensitiveCannotCheck_->setAccessibleName("Sensitive-text check status");sensitiveCannotCheck_->setContentsMargins(0,space(Space::s),0,0);sensitiveCannotCheck_->setProperty("preferenceNote",true);sensitiveCannotCheck_->hide();qobject_cast<QVBoxLayout*>(row->layout())->addWidget(sensitiveCannotCheck_);}
  {// A shortcut, not a mode: it sets every kind below at once.
   auto* all=new QToolButton(this);all->setObjectName("sensitiveTextApplyAll");all->setText("Apply to all kinds");all->setIcon(Ui::icon("redact"));all->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
   all->setAccessibleName("Apply to all kinds");all->setToolTip("Set every kind below to Off, Warn or Redact automatically");Ui::role(all,"quiet");all->setProperty("uiFlush",true);all->setPopupMode(QToolButton::InstantPopup);
@@ -1983,9 +1985,8 @@ void SettingsWindow::showSensitiveCheck(){
  sensitiveCheck_->setEnabled(!unavailable||on);sensitiveCheck_->setToolTip({});
  if(sensitiveUnavailable_){
   // On, put.gd treats each check as one that couldn't finish and asks first (SensitivePrompt).
-  sensitiveUnavailable_->setText(!unavailable?QString():on?QStringLiteral("Text recognition is unavailable, so put.gd asks you before each upload it would have checked."):QStringLiteral("Captures can't be checked while text recognition is unavailable."));
-  Ui::role(sensitiveUnavailable_,on?"warning":"muted");sensitiveUnavailable_->setVisible(unavailable);
-  sensitiveCheck_->setAccessibleDescription(sensitiveCheck_->property("settingDescription").toString()+(unavailable?" "+sensitiveUnavailable_->text():QString()));
+  sensitiveUnavailable_->setVisible(unavailable&&on);sensitiveCannotCheck_->setVisible(unavailable&&!on);
+  sensitiveCheck_->setAccessibleDescription(sensitiveCheck_->property("settingDescription").toString()+(unavailable?" "+(on?sensitiveUnavailable_:sensitiveCannotCheck_)->text():QString()));
  }
  const bool kinds=on&&!unavailable;
  if(sensitiveForm_){
@@ -4332,7 +4333,8 @@ void SettingsWindow::reloadFromFile(){
 }
 void SettingsWindow::fitRails(){
  const int width=Ui::railWidth();
- if(settingsRail_)settingsRail_->setFixedWidth(width);if(destinationRail_){int widest=0;const QFontMetrics name(Ui::labelFont(true)),state(Ui::font(Ui::Type::metadata));for(int row=0;row<destinationList_->count();++row){const auto lines=destinationList_->item(row)->text().split('\n');widest=qMax(widest,qMax(name.horizontalAdvance(lines.value(0)),state.horizontalAdvance(lines.value(1))));}const int natural=widest+2*space(Space::l)+28+Ui::scaled(Ui::Metric::icon)+10;destinationRail_->setFixedWidth(qBound(width,natural,width+2*space(Space::xl)));}
+ // Row heights depend on whether a name wraps at the rail's width: measure them again once it is set.
+ if(settingsRail_){settingsRail_->setFixedWidth(width);if(settingsNavigation_)QTimer::singleShot(0,settingsNavigation_,[nav=settingsNavigation_]{nav->doItemsLayout();});}if(destinationRail_){int widest=0;const QFontMetrics name(Ui::labelFont(true)),state(Ui::font(Ui::Type::metadata));for(int row=0;row<destinationList_->count();++row){const auto lines=destinationList_->item(row)->text().split('\n');widest=qMax(widest,qMax(name.horizontalAdvance(lines.value(0)),state.horizontalAdvance(lines.value(1))));}const int natural=widest+2*space(Space::l)+28+Ui::scaled(Ui::Metric::icon)+10;destinationRail_->setFixedWidth(qBound(width,natural,width+2*space(Space::xl)));}
 }
 // How many History items went to the destination shown, for Remove destination's confirmation (#1759).
 void SettingsWindow::refreshUploadedCount(){

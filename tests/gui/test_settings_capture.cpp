@@ -63,7 +63,7 @@ private slots:
   QJsonObject state;PUTGD_TRY_VERIFY((state=window.settings()->saveViewState(),!state.contains("stateError")));
   QCOMPARE(state["draft"].toObject()["preferences"].toObject()["sensitiveTextCheck"].toObject(),older);QVERIFY(!state["dirty"].toBool());
  }
- // #2151: Settings → Capture split into Capture, Save & share and Text & redaction. Pages are found
+ // #2151: the Capture page split into Capture, Save & share and Text & redaction. Pages are found
  // by key; each holds its cards in the planned order; agents show and read them without indexes.
  void capturePagesSplitByKeyWithTheirCards(){
   QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
@@ -117,6 +117,9 @@ private slots:
   auto* destination=window.findChild<QComboBox*>("defaultCaptureDestination");destination->setCurrentIndex(destination->findData(QString{}));window.findChild<QCheckBox*>("keepUploadCopies")->setChecked(false);
   auto* block=window.findChild<QWidget*>("captureOutputBlock");PUTGD_TRY_VERIFY(block->isVisible());
   for(const auto* name:{"captureOutputNotice","enableLocalCopies","chooseCaptureDestination"})QVERIFY2(block->isAncestorOf(window.findChild<QWidget*>(name)),name);
+  // Side by side while both fit; under each other when the block is too narrow for their measured widths.
+  auto* keepButton=window.findChild<QWidget*>("enableLocalCopies");auto* chooseButton=window.findChild<QWidget*>("chooseCaptureDestination");PUTGD_TRY_COMPARE(keepButton->y(),chooseButton->y());
+  block->setFixedWidth(keepButton->sizeHint().width()+chooseButton->sizeHint().width()/2);PUTGD_TRY_VERIFY(chooseButton->y()>keepButton->y());QCOMPARE(chooseButton->x(),keepButton->x());block->setMinimumWidth(0);block->setMaximumWidth(QWIDGETSIZE_MAX);
   auto* pill=window.findChild<QWidget*>("captureOutputGroup");QVERIFY(pill);PUTGD_TRY_VERIFY(!pill->isVisible());
   settings->showPage("Capture");PUTGD_TRY_VERIFY(pill->isVisible());settings->showPage("Text");PUTGD_TRY_VERIFY(pill->isVisible());settings->showPage("Output");PUTGD_TRY_VERIFY(!pill->isVisible());
   // Keep a local copy, on the same page, turns the checkbox on.

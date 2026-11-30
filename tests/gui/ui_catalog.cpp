@@ -337,7 +337,8 @@ struct Native {
 };
 bool waitUntil(const std::function<bool()>& condition){return putgd::test::waitFor(condition,8000);}
 // #2151: a Settings page by its key (its hidden tab's text), never by index.
-QScrollArea* settingsPage(QTabWidget* tabs,const QString& key){for(int i=0;i<tabs->count();++i)if(tabs->tabText(i)==key){tabs->setCurrentIndex(i);return qobject_cast<QScrollArea*>(tabs->widget(i));}qCritical("No Settings page %s",qPrintable(key));return nullptr;}
+// It opens from its title, as the rail leaves it when the page was scrolled elsewhere before.
+QScrollArea* settingsPage(QTabWidget* tabs,const QString& key){for(int i=0;i<tabs->count();++i)if(tabs->tabText(i)==key){tabs->setCurrentIndex(i);auto* scroll=qobject_cast<QScrollArea*>(tabs->widget(i));if(scroll)scroll->verticalScrollBar()->setValue(0);return scroll;}qCritical("No Settings page %s",qPrintable(key));return nullptr;}
 // Scroll a control into view after pending layout (a resize, a banner) settles.
 // ensureWidgetVisible moves the least distance from where the page is, so start
 // from the top (as a user would scroll, which also ends any page-driven follow).
@@ -786,12 +787,12 @@ int main(int argc,char** argv){
  window.findChild<QPlainTextEdit*>("quickRedactTerms")->setPlainText("build-host-7\nProject Aurora\nacme.corp");
  // #2151: text recognition unavailable, with the check off (disabled, muted line) and left on (warning line);
  // the kinds hide in both, and the full reason shows once, in Text recognition.
- {auto* check=window.findChild<QCheckBox*>("sensitiveTextCheck");auto* line=window.findChild<QLabel*>("sensitiveTextUnavailable");if(!check||!line)return 2;
+ {auto* check=window.findChild<QCheckBox*>("sensitiveTextCheck");auto* line=window.findChild<QLabel*>("sensitiveTextUnavailable");auto* off=window.findChild<QLabel*>("sensitiveTextCannotCheck");if(!check||!line||!off)return 2;
   catalogText={{"available",false},{"error",QJsonObject{{"code","text_recognition_unavailable"},{"message","put.gd couldn't start Tesseract (synthetic)."}}}};fixture.session.refreshSnapshot();
-  if(!waitUntil([&]{return line->isVisible()&&!check->isEnabled();}))return 2;scroll->verticalScrollBar()->setValue(0);putgd::test::settle(40);if(!save("settings-text-recognition-unavailable"))return 2;
+  if(!waitUntil([&]{return off->isVisible()&&!check->isEnabled();}))return 2;scroll->verticalScrollBar()->setValue(0);putgd::test::settle(40);if(!save("settings-text-recognition-unavailable"))return 2;
   putgd::test::settle(40);scroll->ensureWidgetVisible(check,0,160);if(!save("settings-sensitive-unavailable-off"))return 2;
-  check->setChecked(true);if(!waitUntil([&]{return check->isEnabled()&&line->text().contains("asks you");}))return 2;putgd::test::settle(40);scroll->ensureWidgetVisible(check,0,160);if(!save("settings-sensitive-unavailable-on"))return 2;
-  check->setChecked(false);catalogText={};fixture.session.refreshSnapshot();if(!waitUntil([&]{return line->isHidden()&&check->isEnabled();}))return 2;
+  check->setChecked(true);if(!waitUntil([&]{return check->isEnabled()&&line->isVisible();}))return 2;putgd::test::settle(40);scroll->ensureWidgetVisible(check,0,160);if(!save("settings-sensitive-unavailable-on"))return 2;
+  check->setChecked(false);catalogText={};fixture.session.refreshSnapshot();if(!waitUntil([&]{return line->isHidden()&&off->isHidden()&&check->isEnabled();}))return 2;
   QJsonObject state;if(!waitUntil([&]{state=window.settings()->saveViewState();return !state.contains("stateError");}))return 2;}
  scroll=settingsPage(tabs,"Capture");if(!scroll)return 2;
  putgd::test::settle(40);scroll->ensureWidgetVisible(window.findChild<QWidget*>("recordingFrameRate"),0,160);if(!save("settings-recording-frame-rate"))return 2;

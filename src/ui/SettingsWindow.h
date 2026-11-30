@@ -305,7 +305,7 @@ public:
  // The preview's synthetic sample at 1200 × 750, and the capture style around it; public for the UI catalog.
  static QImage captureStyleSample(const CaptureStyle& style);
 private:
- QCheckBox* sensitiveCheck_=nullptr;QHash<QString,QComboBox*> sensitiveKinds_;QToolButton* sensitiveApplyAll_=nullptr;void showSensitiveCheck();QFormLayout* sensitiveForm_=nullptr;QLabel* sensitiveUnavailable_=nullptr;QWidget* sensitiveApplyRow_=nullptr;
+ QCheckBox* sensitiveCheck_=nullptr;QHash<QString,QComboBox*> sensitiveKinds_;QToolButton* sensitiveApplyAll_=nullptr;void showSensitiveCheck();QFormLayout* sensitiveForm_=nullptr;QLabel *sensitiveUnavailable_=nullptr,*sensitiveCannotCheck_=nullptr;QWidget* sensitiveApplyRow_=nullptr;
  int pageIndex(const QString& key)const; // #1820: Off, Warn or Redact automatically per kind
 public:
  // What `recording.microphones` and the capability's `clickHighlights` answered; public for the UI catalog.
