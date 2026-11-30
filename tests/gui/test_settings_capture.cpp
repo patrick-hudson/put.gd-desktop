@@ -1,5 +1,9 @@
 #include <QComboBox>
 #include <QAction>
+#include <QListWidget>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QJsonDocument>
 #include "SettingsGuiFixture.h"
 class SettingsGui:public SettingsGuiFixture {
  Q_OBJECT
@@ -9,7 +13,7 @@ private slots:
  void recordingOutputPreservesInheritanceAndExplicitRoutes(){
   QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});auto doc=threeDestinations();auto actions=doc["actions"].toObject();auto region=actions["region"].toObject();region["destination"]="upload";region["profileId"]="synthetic-alternate";region["publicationMode"]="private";actions["region"]=region;
   auto record=actions["record"].toObject();record["shortcut"]="Ctrl+Shift+9";record["destination"]="upload";record["profileId"]="synthetic-third";record["publicationMode"]="share";actions["record"]=record;doc["actions"]=actions;QVERIFY(service.save(doc,{}));const auto original=service.document();QFile stored(service.path());QVERIFY(stored.open(QIODevice::ReadOnly));const auto bytes=stored.readAll();stored.close();
-  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");auto* tabs=window.findChild<QTabWidget*>("settingsTabs");tabs->setCurrentIndex(1);window.show();window.findChild<QToolButton*>("captureExceptionsToggle")->setChecked(true);
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");QVERIFY(window.settings()->showPage("Output"));window.show();window.findChild<QToolButton*>("captureExceptionsToggle")->setChecked(true);
   PUTGD_COMPARE_STEADY(service.document(),original,500);QVERIFY(stored.open(QIODevice::ReadOnly));QCOMPARE(stored.readAll(),bytes);stored.close();
   auto* base=window.findChild<QComboBox*>("defaultCaptureDestination");base->setCurrentIndex(base->findData("synthetic-alternate"));PUTGD_TRY_COMPARE(service.document()["captureDefaults"].toObject()["profileId"].toString(),QString("synthetic-alternate"));QCOMPARE(service.document()["actions"].toObject()["record"].toObject(),record);
  }
@@ -17,7 +21,7 @@ private slots:
  // Random characters, and each choice saves to naming.random*.
  void randomNameRowsFollowTheModeAndSave(){
   QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
-  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.findChild<QTabWidget*>("settingsTabs")->setCurrentIndex(1);window.show();
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");QVERIFY(window.settings()->showPage("Output"));window.show();
   auto* mode=window.findChild<QComboBox*>("namingMode");auto* style=window.findChild<QComboBox*>("randomStyle");auto* length=window.findChild<QSpinBox*>("randomLength");auto* capitals=window.findChild<QCheckBox*>("randomUppercase");auto* digits=window.findChild<QCheckBox*>("randomDigits");
   QVERIFY(mode&&style&&length&&capitals&&digits);
   PUTGD_TRY_VERIFY(!style->isVisible()&&!length->isVisible());
@@ -36,7 +40,7 @@ private slots:
  // #1804: turning the sensitive text check on saves it, and the kept view state still accepts the draft.
  void sensitiveTextCheckSavesAndKeepsTheViewState(){
   QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
-  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.findChild<QTabWidget*>("settingsTabs")->setCurrentIndex(1);window.show();
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");QVERIFY(window.settings()->showPage("Text"));window.show();
   // #1820: one choice per kind, Off, Warn or Redact automatically.
   auto* check=window.findChild<QCheckBox*>("sensitiveTextCheck");auto* email=window.findChild<QComboBox*>("sensitiveTextKind_email");QVERIFY(check&&email);
   check->setChecked(true);PUTGD_TRY_VERIFY(email->isEnabled());email->setCurrentIndex(email->findData("warn"));
@@ -54,10 +58,69 @@ private slots:
   QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
   auto document=threeDestinations();auto preferences=document["preferences"].toObject();
   const QJsonObject older{{"enabled",true},{"categories",QJsonArray{"card"}}};preferences["sensitiveTextCheck"]=older;document["preferences"]=preferences;QVERIFY(service.save(document,{}));
-  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.findChild<QTabWidget*>("settingsTabs")->setCurrentIndex(1);window.show();
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");QVERIFY(window.settings()->showPage("Text"));window.show();
   auto* card=window.findChild<QComboBox*>("sensitiveTextKind_card");QVERIFY(card);PUTGD_TRY_COMPARE(card->currentData().toString(),QString("warn"));
   QJsonObject state;PUTGD_TRY_VERIFY((state=window.settings()->saveViewState(),!state.contains("stateError")));
   QCOMPARE(state["draft"].toObject()["preferences"].toObject()["sensitiveTextCheck"].toObject(),older);QVERIFY(!state["dirty"].toBool());
+ }
+ // #2151: Settings → Capture split into Capture, Save & share and Text & redaction. Pages are found
+ // by key; each holds its cards in the planned order; agents show and read them without indexes.
+ void capturePagesSplitByKeyWithTheirCards(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();auto* settings=window.settings();
+  auto* rail=window.findChild<QListWidget*>("settingsNavigation");QVERIFY(rail);QStringList names;for(int row=0;row<rail->count();++row)names<<rail->item(row)->text();
+  QCOMPARE(names,(QStringList{"General","Capture","Save & share","Text & redaction","Hotkeys","Advanced","Error log"}));
+  const auto inspect=[&](const QJsonObject& params){QJsonObject answer;Error failed;bool done=false;settings->settingsPageCommand(params,[&](Error e,QJsonObject r){failed=e;answer=r;done=true;});return done&&!failed?answer:QJsonObject{};};
+  const auto titles=[&](const QString& page){QStringList out;for(const auto& card:inspect({{"action","inspect"},{"page",page}})["cards"].toArray())out<<card.toObject()["title"].toString();return out;};
+  QCOMPARE(titles("Capture"),(QStringList{"Region selection","Capture delay","Scrolling capture","Screen recording","Capture style"}));
+  QCOMPARE(titles("Output"),(QStringList{"Capture output","Local copies","File names"}));
+  QCOMPARE(titles("Text"),(QStringList{"Text recognition","My redaction list","Sensitive text"}));
+  // inspect reads without moving; show moves as the rail does, and names stay keys.
+  QCOMPARE(settings->currentPage(),QString("General"));
+  const auto shown=inspect({{"action","show"},{"page","Output"}});QCOMPARE(shown["page"].toString(),QString("Output"));QCOMPARE(shown["name"].toString(),QString("Save & share"));QCOMPARE(settings->currentPage(),QString("Output"));QCOMPARE(rail->currentItem()->text(),QString("Save & share"));
+  QCOMPARE(window.findChild<QWidget*>("settingsPageHeadingOutput")->property("text").toString(),QString("Save & share"));
+  bool refused=false;settings->settingsPageCommand({{"action","show"},{"page","Save & share"}},[&](Error e,QJsonObject){refused=bool(e);});QVERIFY(refused);
+  // The redaction boxes report a line count, never their words.
+  window.findChild<QPlainTextEdit*>("quickRedactTerms")->setPlainText("Project Apollo\nbuild-host-7");
+  const auto text=inspect({{"action","inspect"},{"page","Text"}});QCOMPARE(settings->currentPage(),QString("Output"));
+  bool counted=false;for(const auto& card:text["cards"].toArray())for(const auto& value:card.toObject()["rows"].toArray()){const auto row=value.toObject();if(row["control"]=="quickRedactTerms"){counted=true;QCOMPARE(row["label"].toString(),QString("Words and phrases"));QCOMPARE(row["lines"].toInt(),2);QVERIFY(!QJsonDocument(row).toJson().contains("Apollo"));}}
+  QVERIFY(counted);QVERIFY(!QJsonDocument(text).toJson().contains("Apollo"));
+  // The view state names the page by key; one saved before the split reads its old index.
+  QJsonObject state;PUTGD_TRY_VERIFY((state=settings->saveViewState(),!state.contains("stateError")));QCOMPARE(state["section"].toString(),QString("Output"));
+  state["section"]="Text";QVERIFY(settings->restoreViewState(state));QCOMPARE(settings->currentPage(),QString("Text"));
+  state["section"]=2;QVERIFY(settings->restoreViewState(state));QCOMPARE(settings->currentPage(),QString("Shortcuts"));
+  state["section"]=1;QVERIFY(settings->restoreViewState(state));QCOMPARE(settings->currentPage(),QString("Capture"));
+  state["section"]="Nowhere";QVERIFY(!settings->restoreViewState(state));
+  // Output openers land on Save & share; Reload from file… names each setting's page.
+  window.showLocalCopySettings();QCOMPARE(settings->currentPage(),QString("Output"));settings->showPage("Capture");window.showCaptureSettings();QCOMPARE(settings->currentPage(),QString("Output"));
+  for(const auto& [path,page]:QList<QPair<QString,QString>>{{"/naming/mode","Output"},{"/archive/keepUploads","Output"},{"/captureDefaults/profileId","Output"},{"/actions/record/profileId","Output"},{"/actions/region/shortcut","Shortcuts"},{"/preferences/uploadClipboardBehavior","Output"},{"/preferences/quickRedactTerms","Text"},{"/preferences/sensitiveTextCheck","Text"},{"/preferences/textRecognitionLanguages","Text"},{"/preferences/captureStyle","Capture"},{"/preferences/scrollCaptureMaxHeight","Capture"},{"/preferences/recordingFrameRate","Capture"},{"/limits/maxFiles","Advanced"},{"/preferences/notifications","General"}})QCOMPARE(SettingsWindow::settingPage(path),page);
+ }
+ // #2151: the kinds hide while the check is off and come back with their saved choices; Custom
+ // file-name pattern hides under Random names and keeps its open state; the no-output warning and
+ // its two buttons are one block; the status band drops its output pill on Save & share only.
+ void savedChoicesSurviveTheRowsThatHide(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();auto* settings=window.settings();
+  QVERIFY(settings->showPage("Text"));auto* check=window.findChild<QCheckBox*>("sensitiveTextCheck");auto* email=window.findChild<QComboBox*>("sensitiveTextKind_email");auto* all=window.findChild<QWidget*>("sensitiveTextApplyAll");QVERIFY(check&&email&&all);
+  PUTGD_TRY_VERIFY(!email->isVisible()&&!all->isVisible());
+  check->setChecked(true);PUTGD_TRY_VERIFY(email->isVisible()&&all->isVisible());email->setCurrentIndex(email->findData("redact"));
+  PUTGD_TRY_VERIFY(Settings::fromValidated(service.document()).sensitiveTextCover.contains("email"));
+  check->setChecked(false);PUTGD_TRY_VERIFY(!email->isVisible());check->setChecked(true);PUTGD_TRY_VERIFY(email->isVisible());QCOMPARE(email->currentData().toString(),QString("redact"));
+  QVERIFY(!window.findChild<QWidget*>("sensitiveTextUnavailable")->isVisible());
+  QVERIFY(settings->showPage("Output"));auto* mode=window.findChild<QComboBox*>("namingMode");auto* toggle=window.findChild<QToolButton*>("customFileNamePatternToggle");auto* panel=window.findChild<QWidget*>("customFileNamePattern");QVERIFY(mode&&toggle&&panel);
+  QCOMPARE(toggle->accessibleName(),QString("Custom file-name pattern"));toggle->setChecked(true);PUTGD_TRY_VERIFY(panel->isVisible());
+  mode->setCurrentIndex(mode->findData("generated"));PUTGD_TRY_VERIFY(!toggle->isVisible()&&!panel->isVisible());
+  mode->setCurrentIndex(mode->findData("original"));PUTGD_TRY_VERIFY(toggle->isVisible()&&panel->isVisible());
+  // A help click never toggles the row.
+  auto* help=window.findChild<QToolButton*>("customFileNamePatternToggleHelp");QVERIFY(help);help->click();QVERIFY(toggle->isChecked());PUTGD_TRY_VERIFY(window.findChild<QLabel*>("customFileNamePatternToggleHelpText"));
+  auto* note=window.findChild<QLabel*>("customFileNamePatternToggleHelpText");QTest::mouseClick(note,Qt::LeftButton);QVERIFY(toggle->isChecked());
+  auto* destination=window.findChild<QComboBox*>("defaultCaptureDestination");destination->setCurrentIndex(destination->findData(QString{}));window.findChild<QCheckBox*>("keepUploadCopies")->setChecked(false);
+  auto* block=window.findChild<QWidget*>("captureOutputBlock");PUTGD_TRY_VERIFY(block->isVisible());
+  for(const auto* name:{"captureOutputNotice","enableLocalCopies","chooseCaptureDestination"})QVERIFY2(block->isAncestorOf(window.findChild<QWidget*>(name)),name);
+  auto* pill=window.findChild<QWidget*>("captureOutputGroup");QVERIFY(pill);PUTGD_TRY_VERIFY(!pill->isVisible());
+  settings->showPage("Capture");PUTGD_TRY_VERIFY(pill->isVisible());settings->showPage("Text");PUTGD_TRY_VERIFY(pill->isVisible());settings->showPage("Output");PUTGD_TRY_VERIFY(!pill->isVisible());
+  // Keep a local copy, on the same page, turns the checkbox on.
+  window.findChild<QPushButton*>("enableLocalCopies")->click();PUTGD_TRY_VERIFY(Settings::fromValidated(service.document()).archive.keepUploads);
  }
  // Global hotkeys are suspended while one is recorded; every way a recording
  // ends or fails gives them back.

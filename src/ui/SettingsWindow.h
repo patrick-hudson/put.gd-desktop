@@ -33,7 +33,19 @@ public:
  QString autosaveText()const;
  // A conflict or a refused save: edits wait in this window, not in the file.
  bool changesUnsaved()const{return conflict_||autosaveBlocked_;}
+ // Output settings (#2151: Settings → Save & share): Capture output, focused on the affected
+ // actions' exceptions when they have their own output, or Local copies' Keep a local copy.
  void showCaptureSettings(const QStringList& affectedActions={});void showLocalCopySettings();
+ // #2151: pages by stable ASCII key, never by index: General, Capture, Output (Save & share),
+ // Text (Text & redaction), Shortcuts (Hotkeys), Advanced and Errors (Error log).
+ static const QStringList& pageKeys();
+ static QString pageName(const QString& key);
+ // The key of the page that shows the setting at this configuration path.
+ static QString settingPage(const QString& path);
+ QString currentPage()const;
+ bool showPage(const QString& key);
+ // ui.settingsPage: show a page, or read one's cards and their visible rows as a user sees them.
+ void settingsPageCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
  // General → Updates (#293), scrolled into view.
  void showUpdates();
  // #2118: destination profileId's Encrypted links card, its Test upload and link focused when offered;
@@ -55,7 +67,7 @@ public:
  // (ui.diagnostics); see docs/design/diagnostics.md.
  void diagnosticsCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
  QJsonObject diagnosticsState()const;
- // #259: Capture → Local copies' Browse… buttons (dialog outputFolder,
+ // #259: Save & share → Local copies' Browse… buttons (dialog outputFolder,
  // field root|images|videos|text|other) and the package dialog's Choose folder…
  // (diagnosticsFolder): action open|inspect|cancel, answered with the chooser's state.
  void fileDialogCommand(const QString& dialog,const QString& action,const QString& field,std::function<void(Error,QJsonObject)> reply);
@@ -269,14 +281,14 @@ private:
  std::function<void()> updateProviderVisibility_;
  QSpinBox* scrollHeight_; QCheckBox* scrollFromTop_; QCheckBox* scrollAutoScroll_;
  // #1729: Random names style; the rows show only while Random names is selected.
- QComboBox* randomStyle_=nullptr;QSpinBox* randomLength_=nullptr;QCheckBox *randomUppercase_=nullptr,*randomDigits_=nullptr;QFormLayout* namingForm_=nullptr;void showRandomNameRows();
+ QComboBox* randomStyle_=nullptr;QSpinBox* randomLength_=nullptr;QCheckBox *randomUppercase_=nullptr,*randomDigits_=nullptr;QFormLayout* namingForm_=nullptr;void showRandomNameRows();QToolButton* patternToggle_=nullptr;QWidget *patternRow_=nullptr,*patternPanel_=nullptr;
  QLineEdit *root_,*profileId_,*profileLabel_,*reference_,*access_,*secret_,*token_;QComboBox *profile_,*credentialMode_,*acl_,*naming_,*collision_,*addressing_,*regionChoices_,*regionSelection_,*captureDelay_,*recordingFrameRate_,*recordingMicrophone_,*uploadClipboard_,*appearance_;QPlainTextEdit* providerJson_;QCheckBox *keep_,*notifications_,*login_,*unlockAtStartup_,*fileManagerMenu_,*recordingClicks_,*captureDelayShortcuts_,*unhinged_;
  // #1364: Capture → Screen recording's microphone choice and click highlights
  // ask the resident what the sound server and the desktop offer right now.
  // force: ask now (the page was just shown, or the device choice changed); otherwise at most every
  // recordingInputsEveryMs and only while the page is showing, because each ask starts the recording helper.
  void refreshRecordingInputs(bool force=false);
- // Settings → Capture → Text recognition (#1428): the installed languages from
+ // Settings → Text & redaction → Text recognition (#1428): the installed languages from
  // the resident's capabilities, the saved choice, and why recognition is off.
  void showTextLanguages();
  QList<QComboBox*> textLanguages_;QLabel* textRecognitionStatus_=nullptr;QJsonObject textCapabilities_;
@@ -293,7 +305,8 @@ public:
  // The preview's synthetic sample at 1200 × 750, and the capture style around it; public for the UI catalog.
  static QImage captureStyleSample(const CaptureStyle& style);
 private:
- QCheckBox* sensitiveCheck_=nullptr;QHash<QString,QComboBox*> sensitiveKinds_;QToolButton* sensitiveApplyAll_=nullptr;void showSensitiveCheck(); // #1820: Off, Warn or Redact automatically per kind
+ QCheckBox* sensitiveCheck_=nullptr;QHash<QString,QComboBox*> sensitiveKinds_;QToolButton* sensitiveApplyAll_=nullptr;void showSensitiveCheck();QFormLayout* sensitiveForm_=nullptr;QLabel* sensitiveUnavailable_=nullptr;QWidget* sensitiveApplyRow_=nullptr;
+ int pageIndex(const QString& key)const; // #1820: Off, Warn or Redact automatically per kind
 public:
  // What `recording.microphones` and the capability's `clickHighlights` answered; public for the UI catalog.
  void showRecordingMicrophones(const QJsonObject& microphones);void showClickHighlights(const QJsonObject& capability);

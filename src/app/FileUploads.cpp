@@ -24,7 +24,7 @@ Route resolve(const Settings& settings,const QString& requested){
  // captureDefaults.profileId may be null even when its destination is upload.
  if(defaults["destination"]=="upload"&&defaults["profileId"].isString()&&settings.profiles.contains(defaults["profileId"].toString())){route.profileId=defaults["profileId"].toString();return route;}
  if(settings.profiles.size()==1){route.profileId=settings.profiles.cbegin().key();return route;}
- route.error={"destination_required",settings.profiles.isEmpty()?QStringLiteral("No upload destination is set up. Add one in Destinations, then try again."):QStringLiteral("Choose a default destination in Settings → Capture, then try again."),{{"destinations",int(settings.profiles.size())}}};
+ route.error={"destination_required",settings.profiles.isEmpty()?QStringLiteral("No upload destination is set up. Add one in Destinations, then try again."):QStringLiteral("Choose a default destination in Settings → Save & share, then try again."),{{"destinations",int(settings.profiles.size())}}};
  return route;
 }
 QJsonObject routedDocument(const Settings& settings,const Route& route){

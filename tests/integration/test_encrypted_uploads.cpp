@@ -356,7 +356,7 @@ private slots:
   QVERIFY(f.operations->encryptedEntryState()["shown"].toBool());
   const auto refusal=f.operations->encryptRefusal(QString::fromLatin1(OperationService::fileManagerAction),{},"appimage");
   QCOMPARE(refusal.code,QString("encrypt_needs_link"));
-  QCOMPARE(refusal.message,"Encrypted files open only from their link, and Sharing is set to Private upload. Change Sharing in Settings → Capture, or "+instead);
+  QCOMPARE(refusal.message,"Encrypted files open only from their link, and Sharing is set to Private upload. Change Sharing in Settings → Save & share, or "+instead);
   // putgd-cli and MCP keep the general wording.
   QVERIFY(f.operations->encryptRefusal(QString::fromLatin1(OperationService::fileManagerAction)).message.endsWith("or turn off Encrypt to upload it privately."));
  }

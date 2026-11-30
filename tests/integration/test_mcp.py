@@ -98,6 +98,10 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             ('act_on_error', {'id': 'synthetic-error', 'action': 'open_destination'}),
             ('clear_errors', {'ids': []}),
             ('drive_error_log', {'action': 'inspect', 'kind': 'upload'}),
+            # #2151: a Settings page by key; show needs one, and indexes or visible names aren't keys.
+            ('drive_settings_page', {'action': 'show'}),
+            ('drive_settings_page', {'action': 'inspect', 'page': 'Save & share'}),
+            ('drive_settings_page', {'action': 'select', 'page': 'Output'}),
             ('list_errors', {'kind': 'everything'}),
         ]:
             result = await server.call_tool(name, args)
@@ -323,6 +327,8 @@ class ProductionCliTests(unittest.IsolatedAsyncioTestCase):
                     # #1759: Remove from History only from an error log entry, and its confirmation.
                     ('act_on_error', {'id': 'synthetic-error', 'action': 'remove_from_history'}, 'errors.act', {'id': 'synthetic-error', 'action': 'remove_from_history'}),
                     ('drive_error_log', {'action': 'confirmRemove'}, 'ui.errorLog', {'action': 'confirmRemove'}),
+                    ('drive_settings_page', {'action': 'show', 'page': 'Output'}, 'ui.settingsPage', {'action': 'show', 'page': 'Output'}),
+                    ('drive_settings_page', {'action': 'inspect'}, 'ui.settingsPage', {'action': 'inspect'}),
                 ]:
                     await call(name, args)
                     self.assertEqual(self.calls[-1]['method'], method)

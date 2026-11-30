@@ -332,7 +332,7 @@ int scaled(int pixels) { return int(std::lround(pixels * textScale() * applicati
 int railWidth() {
     const QFontMetrics metrics(labelFont(true));
     int text = 0;
-    for (const auto* name : {"All items", "Images", "Recordings", "Other files", "Failed uploads", "General", "Capture", "Hotkeys", "Advanced"})
+    for (const auto* name : {"All items", "Images", "Recordings", "Other files", "Failed uploads", "General", "Capture", "Save & share", "Text & redaction", "Hotkeys", "Advanced"})
         text = std::max(text, metrics.horizontalAdvance(QString::fromLatin1(name)));
     const int natural = 2 * space(Space::l) + 2 * space(Space::m) + scaled(Metric::icon) + space(Space::s) + text;
     return std::clamp(natural, Metric::sidebar, Metric::sidebar + 2 * space(Space::xl));
@@ -1108,11 +1108,13 @@ void Style::drawPrimitive(PrimitiveElement element, const QStyleOption* option, 
         auto look = buttonLook(buttonRole(widget, option), option, element == PE_PanelButtonTool && (option->state & State_AutoRaise), widget);
         const bool segment = widget && qobject_cast<SegmentTrack*>(widget->parentWidget());
         if (segment) { look.fill = QColor(Qt::transparent); look.stroke = QColor(); }
-        QColor stroke = keyboardState(option) ? c.accent : look.stroke;
+        // A disclosure row's chevron (uiRowFocus): its row draws the focus ring around the whole row.
+        const bool ring = keyboardState(option) && !(widget && widget->property("uiRowFocus").toBool());
+        QColor stroke = ring ? c.accent : look.stroke;
         if (!look.fill.isValid() && !stroke.isValid()) return;
         const int inset = segment ? Metric::segmentInset / 2 : 0;
         const QRectF box = QRectF(option->rect).adjusted(inset, inset, -inset, -inset);
-        rounded(p, box, look.fill.isValid() ? look.fill : QColor(Qt::transparent), stroke, controlRadius(widget), keyboardState(option) ? 1.5 : 1);
+        rounded(p, box, look.fill.isValid() ? look.fill : QColor(Qt::transparent), stroke, controlRadius(widget), ring ? 1.5 : 1);
         if (segment && (option->state & State_On))
             p->fillRect(QRectF(box.center().x() - 12, box.bottom() - 3, 24, 2), c.accent);
         return;
@@ -2193,7 +2195,10 @@ QSize NavigationDelegate::sizeHint(const QStyleOptionViewItem& option, const QMo
     const QFontMetrics metrics(Ui::font());
     const auto trailing = index.data(TrailingRole).toString();
     const int trailingWidth = trailing.isEmpty() ? 0 : QFontMetrics(Ui::font(Type::caption)).horizontalAdvance(trailing) + space(Space::s);
-    const bool wrap = index.data(WrapLabelRole).toBool() && QFontMetrics(Ui::labelFont(true)).horizontalAdvance(index.data().toString()) > option.rect.width() - scaled(Metric::icon) - 38 - trailingWidth;
+    // Before the view lays its items out the option has no width: measure against the view's.
+    const auto* view = qobject_cast<const QAbstractItemView*>(option.widget);
+    const int width = option.rect.width() > 0 ? option.rect.width() : view ? view->viewport()->width() : 0;
+    const bool wrap = index.data(WrapLabelRole).toBool() && width > 0 && QFontMetrics(Ui::labelFont(true)).horizontalAdvance(index.data().toString()) > width - scaled(Metric::icon) - 38 - trailingWidth;
     const int natural = wrap ? 2 * metrics.height() + 16 : two ? metrics.height() + QFontMetrics(Ui::font(Type::metadata)).height() + 22 : metrics.height() + 16;
     return {option.rect.width(), std::max(scaled(two && rowHeight_ < Metric::destinationRow ? Metric::destinationRow : rowHeight_), natural)};
 }

@@ -1029,7 +1029,7 @@ def autosave_status(ctx):
     fault = ctx.fixture('settings-save-failure')
     ctx.view('ui.show', {'view': 'settings'})
     _click_history_node(ctx, {'name': 'General', 'role': 'list item'})
-    ctx.wait(lambda: _result(ctx.call('ui.viewState'))['settings']['section'] == 0, 'General settings selected')
+    ctx.wait(lambda: _result(ctx.call('ui.viewState'))['settings']['section'] == 'General', 'General settings selected')
     before = _result(ctx.call('settings.get'))
     enabled = before['document']['preferences']['notifications']
     _frame(ctx, 'before', None)
@@ -1184,8 +1184,8 @@ def _selected_page(ctx, label):
 
 def _capture_settings(ctx):
     ctx.wait(lambda: _selected_page(ctx, 'Settings'), 'Settings navigation tab selected')
-    ctx.wait(lambda: _result(ctx.call('ui.viewState')).get('settings', {}).get('section') == 1,
-             'resident reports Settings Capture section')
+    ctx.wait(lambda: _result(ctx.call('ui.viewState')).get('settings', {}).get('section') == 'Output',
+             'resident reports Settings Save & share section')
 
 
 @recipe('shell.nav', needs=('app-profile',), timeout=240)

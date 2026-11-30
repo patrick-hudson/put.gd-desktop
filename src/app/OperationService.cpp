@@ -78,7 +78,7 @@ QString encryptCheckMessage(const QJsonObject& check,const QJsonObject& profile)
  return QStringLiteral("%1 needs one passed Test upload and link before it can encrypt. It checks that encrypted pages open over https. Select it in Settings → Destinations.").arg(name);
 }
 // #2079: an encrypted file opens only from its link, which a private upload doesn't get.
-QString encryptNeedsLink() {return QStringLiteral("Encrypted files open only from their link, and Sharing is set to Private upload. Change Sharing in Settings → Capture, or turn off Encrypt to upload it privately.");}
+QString encryptNeedsLink() {return QStringLiteral("Encrypted files open only from their link, and Sharing is set to Private upload. Change Sharing in Settings → Save & share, or turn off Encrypt to upload it privately.");}
 qint64 artifactBytes(const Operation& op) {qint64 total=0;for(const auto& item:op.items)total+=item.artifact.bytes;return total;}
 QJsonObject itemFields(const Operation& op,const OperationItem& item) {return {{"operationId",op.id},{"itemId",item.artifact.id},{"provider",op.destination.providerId}};}
 // A diagnostics upload (#123) has no action route: it goes to the destination
@@ -426,7 +426,7 @@ void OperationService::invokeCapture(const QString& requestedAction,JsonReply re
  if(interactive&&!selectingId_.isEmpty()) {reply({"busy_selecting","Another capture selection or countdown is already in progress. Finish or cancel it first.",{}},{});return;}
  const auto route=snapshot.actions.value(action);
  const bool upload=route.destination=="upload"&&!route.profileId.isEmpty();
- if(!upload&&!snapshot.archive.keepUploads&&!(action=="edit"&&(source=="clipboard"||source=="file"))){reply({"output_required","No output is enabled. Choose a destination or turn on Keep a local copy in Settings → Capture.",{}},{});return;}
+ if(!upload&&!snapshot.archive.keepUploads&&!(action=="edit"&&(source=="clipboard"||source=="file"))){reply({"output_required","No output is enabled. Choose a destination or turn on Keep a local copy in Settings → Save & share.",{}},{});return;}
  Operation op;op.id=uuid();op.action=action;op.settings=snapshot;op.settingsRevision=settings_.revision();op.created=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);op.invocation=upload?++invocation_:invalidateCopyEligibility();op.clipboardRevision=source_.clipboardRevision();
  if(upload) {const auto profile=snapshot.profiles.value(route.profileId);op.destination={profile["provider"].toString(),route.profileId,settings_.revision(),profile["settings"].toObject(),profile["credentials"].toObject()};}
  if(encryptValue.isBool())op.encrypt={{"requested",encryptValue.toBool()}};
@@ -628,7 +628,7 @@ QJsonObject sensitiveLog(const QJsonObject& findings){
 }
 }
 // #1804: an image capture, clipboard image or file-manager image going to a destination,
-// with Settings → Capture → Check captures for sensitive text before uploading on.
+// with Settings → Text & redaction → Check captures for sensitive text before uploading on.
 bool OperationService::needsSensitiveCheck(const Job& job) const {
  const auto& op=job.op;
  if(!op.settings.sensitiveTextCheck||op.settings.sensitiveTextCategories.isEmpty()||job.sharingOnly||!job.acquire)return false;
@@ -1108,7 +1108,7 @@ void OperationService::startEditing(Operation op,std::shared_ptr<std::atomic_boo
  op.advance(OperationState::Editing);op.phase="editing";
  const auto path=databasePath(),staging=root_+"/editing",destination=editorDestination(op);
  const bool links=uploadReviewOptions(op,providers_)["links"].toBool(false);
- const auto route=routeOf(op);const Error submissionError=(route.destination!="upload"||route.profileId.isEmpty())&&!op.settings.archive.keepUploads?Error{"output_required","No output is enabled. Choose a destination or turn on Keep a local copy in Settings → Capture.",{}}:Error{};
+ const auto route=routeOf(op);const Error submissionError=(route.destination!="upload"||route.profileId.isEmpty())&&!op.settings.archive.keepUploads?Error{"output_required","No output is enabled. Choose a destination or turn on Keep a local copy in Settings → Save & share.",{}}:Error{};
  const auto recentColors=settings_.snapshot().editorRecentColors;const auto appearance=editorAppearance_;const auto textLanguages=op.settings.textRecognitionLanguages;const bool allCores=op.settings.unhingedMode;const auto redactTerms=op.settings.quickRedactTerms,redactPatterns=op.settings.quickRedactPatterns;
  const auto outputBytes=std::min<qint64>(op.settings.limits.maxFileBytes,qint64(512)*1024*1024);
  const auto style=op.settings.captureStyle;const bool styleStart=styledEdits_.remove(op.id);const auto styleLimit=std::min(op.settings.limits.imagePixels,op.settings.limits.imageBytes/4);
@@ -1408,7 +1408,7 @@ void OperationService::recognizeText(const QJsonObject& params,JsonReply reply) 
     QJsonObject data;{HistoryStore store(database);data=store.detail(historyId,&error);}
     if(error)return {};
     const auto local=data["local"].toObject();
-    if(local["status"]!="saved"||!data["mime"].toString().startsWith("image/")){error={"image_unavailable","Copy text needs a local copy of this image. Turn on Keep a local copy in Settings → Capture for future captures.",{}};return {};}
+    if(local["status"]!="saved"||!data["mime"].toString().startsWith("image/")){error={"image_unavailable","Copy text needs a local copy of this image. Turn on Keep a local copy in Settings → Save & share for future captures.",{}};return {};}
     const auto bytes=readTextImageFile(local["path"].toString(),limits,error);
     if(error){error={"artifact_missing","Couldn't read the local copy of this image.",{}};return {};}
     if(bytes.size()!=data["bytes"].toInteger()||QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex())!=data["sha256"].toString()){error={"artifact_changed","The local copy of this image changed since it was saved.",{}};return {};}
@@ -1433,7 +1433,7 @@ Error OperationService::acceptRecording(Operation& op) {
  const auto acceptedAction=op.action.isEmpty()?Settings::recordingActionName():op.action;
  const auto route=snapshot.actions.value(acceptedAction);
  const bool upload=route.destination=="upload"&&!route.profileId.isEmpty();
- if(!upload&&!snapshot.archive.keepUploads)return {"output_required","No output is enabled. Choose a destination or turn on Keep a local copy in Settings → Capture.",{}};
+ if(!upload&&!snapshot.archive.keepUploads)return {"output_required","No output is enabled. Choose a destination or turn on Keep a local copy in Settings → Save & share.",{}};
  op.id=uuid();op.action=acceptedAction;op.settings=snapshot;op.settingsRevision=settings_.revision();op.created=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);op.invocation=upload?++invocation_:invalidateCopyEligibility();op.clipboardRevision=source_.clipboardRevision();
  if(upload) {const auto profile=snapshot.profiles.value(route.profileId);op.destination={profile["provider"].toString(),route.profileId,settings_.revision(),profile["settings"].toObject(),profile["credentials"].toObject()};}
  auto flag=std::make_shared<std::atomic_bool>(false);active_.insert(op.id,flag);if(upload)beginUploadCopies(op,false);
@@ -1488,8 +1488,8 @@ Error OperationService::encryptRefusal(const QString& action,const QString& prof
   // only while the destination's Encrypted links is off. When it's on, that entry encrypts too.
   const bool plainWorks=state.value("setting").toString(QStringLiteral("off"))=="off";
   if(reason==encryptNeedsLink())return {"encrypt_needs_link",installation.isEmpty()?reason:plainWorks?
-   QStringLiteral("Encrypted files open only from their link, and Sharing is set to Private upload. Change Sharing in Settings → Capture, or select Upload with put.gd instead."):
-   QStringLiteral("Encrypted files open only from their link, and Sharing is set to Private upload. Change Sharing in Settings → Capture, or turn off Encrypted links for this destination."),details};
+   QStringLiteral("Encrypted files open only from their link, and Sharing is set to Private upload. Change Sharing in Settings → Save & share, or select Upload with put.gd instead."):
+   QStringLiteral("Encrypted files open only from their link, and Sharing is set to Private upload. Change Sharing in Settings → Save & share, or turn off Encrypted links for this destination."),details};
   return {"encrypt_unavailable",reason+(installation.isEmpty()?QStringLiteral(" Or upload it without encryption."):
    plainWorks?QStringLiteral(" Select Upload with put.gd instead."):QStringLiteral(" Turn off Encrypted links for this destination.")),details};
  }
@@ -1718,9 +1718,9 @@ Operation OperationService::run(Job job) {
  const auto capabilities=provider->capabilities(op.destination);
  auto publicationMode=routeOf(op).publicationMode;
  if(publicationMode=="default")publicationMode=provider->defaultPublicationMode(op.destination);
- if(publicationMode=="private"&&!capabilities.privateUploads){op.error={"unsupported_capability","This destination doesn't support private uploads. Change Sharing or Destination in Settings → Capture.",{}};op.advance(OperationState::Failed);save();return op;}
+ if(publicationMode=="private"&&!capabilities.privateUploads){op.error={"unsupported_capability","This destination doesn't support private uploads. Change Sharing or Destination in Settings → Save & share.",{}};op.advance(OperationState::Failed);save();return op;}
  // A server that names its own objects has no name to collide with: the policy does not apply (#1361).
- if(!capabilities.serverNamesObjects&&(!capabilities.conditionalCreate||(op.settings.collisionPolicy=="overwrite"&&!capabilities.conditionalReplace))) {op.error={"unsupported_capability","This destination doesn't support the selected When a name exists setting. Change it in Settings → Capture.",{}};op.advance(OperationState::Failed);save();return op;}
+ if(!capabilities.serverNamesObjects&&(!capabilities.conditionalCreate||(op.settings.collisionPolicy=="overwrite"&&!capabilities.conditionalReplace))) {op.error={"unsupported_capability","This destination doesn't support the selected When a name exists setting. Change it in Settings → Save & share.",{}};op.advance(OperationState::Failed);save();return op;}
  // #2079: encrypted items get their page and random name before naming; a retry keeps both.
  if(!job.sharingOnly&&!encryptItems(op,capabilities,publicationMode,job.encryptPassphrase,job.cancelled,saveItem))return op;
  const bool encrypting=encryptWanted(op);
@@ -1770,7 +1770,7 @@ Operation OperationService::run(Job job) {
    item.uploadStatus="stored";targets[QJsonDocument(item.objectReference).toJson(QJsonDocument::Compact)].append(index);checked=true;break;
   }
   if(job.cancelled->load()) {item.uploadStatus="cancelled";item.phase="cancelled";item.error={"cancelled","Upload cancelled before it started. Select Retry upload to try again.",{}};}
-  else if(!checked&&item.uploadStatus=="stored") {item.uploadStatus="failed";item.error={"collision_exhausted","Couldn't find an unused file name after 32 tries. Rename the file or change When a name exists in Settings → Capture.",{}};}
+  else if(!checked&&item.uploadStatus=="stored") {item.uploadStatus="failed";item.error={"collision_exhausted","Couldn't find an unused file name after 32 tries. Rename the file or change When a name exists in Settings → Save & share.",{}};}
   if(!saveItem(item))return op;
  }
  for(const auto& group:std::as_const(targets)) if(group.size()>1) {if(op.settings.collisionPolicy=="overwrite") {for(int i:group)op.items[i].uploadStatus="conflict";}else if(op.settings.collisionPolicy=="skip") {for(int n=1;n<group.size();++n)op.items[group[n]].uploadStatus="skipped";}else {for(int n=1;n<group.size();++n) {auto& item=op.items[group[n]];item.uploadStatus="failed";item.error={"name_alias_conflict","Multiple files in this batch map to the same name at the destination. Rename them and try again.",{}};}}}
@@ -2413,7 +2413,7 @@ void OperationService::copyHistoryImage(const QString& id,JsonReply reply) {
   background([path,id,prepared,preparation](Error& e) {
   HistoryStore store(path);const auto data=store.detail(id,&e);if(e)return QJsonObject{};
   const auto local=data["local"].toObject();
-  if(local["status"]!="saved"||!data["mime"].toString().startsWith("image/")){e={"image_unavailable","Copy image needs a local copy of this image. Turn on Keep a local copy in Settings → Capture for future captures.",{}};return QJsonObject{};}
+  if(local["status"]!="saved"||!data["mime"].toString().startsWith("image/")){e={"image_unavailable","Copy image needs a local copy of this image. Turn on Keep a local copy in Settings → Save & share for future captures.",{}};return QJsonObject{};}
   QFile file(local["path"].toString());
 #ifdef Q_OS_UNIX
   const int fd=::open(QFile::encodeName(file.fileName()).constData(),O_RDONLY|O_CLOEXEC|O_NONBLOCK|O_NOFOLLOW);struct stat identity{};

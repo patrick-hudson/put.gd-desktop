@@ -417,7 +417,7 @@ QJsonObject ProtonProvider::callOnce(const QString& method,const Destination& de
 }
 void ProtonProvider::checkName(const Destination& d,const QString& name,std::function<void(NameCheck)> reply,std::shared_ptr<std::atomic_bool> cancellation){Error e;auto r=call("checkName",d,{{"candidate",name}},e,cancellation);reply({e?"inconclusive":r["status"].toString("inconclusive"),r["objectReference"].toObject(),r["concurrencyToken"].toString(),e?e:parseError(r["error"].toObject())});}
 void ProtonProvider::upload(const UploadRequest& req,std::function<void(UploadResult)> reply){
- if(req.condition!="absent"){reply({"failed",{}, {"unsupported_capability","Proton Drive can't safely replace an existing file. Change When a name exists in Settings → Capture to Add a unique suffix or Skip duplicate names.",{}}});return;}
+ if(req.condition!="absent"){reply({"failed",{}, {"unsupported_capability","Proton Drive can't safely replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.",{}}});return;}
  QJsonObject params{{"requestTimeoutMs",req.requestTimeoutMs?QJsonValue(*req.requestTimeoutMs):QJsonValue(req.destination.settings["requestTimeoutMs"])},{"artifact",req.artifact.toJson()},{"candidate",req.candidate},{"publicationId",req.publicationId},{"condition",req.condition},{"objectReference",req.objectReference},{"concurrencyToken",req.concurrencyToken}};
  if(req.linkFollows)params["linkFollows"]=true;
  const auto account=req.destination.credentialReference["reference"].toString();
