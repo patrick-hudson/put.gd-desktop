@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "issue": "https://github.com/patrick-hudson/put.gd-desktop/issues/511",
   "reviewDate": "2026-10-23",
-  "scope": "Only the audited AppImage ICU build, and Qt's embedded HarfBuzz and SQLite in the exact official libQt6Gui.so.6 (#1055) and libqsqlite.so (#1210). Does not waive other CVEs, native/system dependencies or release/desktop acceptance.",
+  "scope": "Only the audited AppImage ICU build. Does not waive other CVEs, native/system dependencies or release/desktop acceptance. The HarfBuzz (#1055) and SQLite (#1210) dispositions below were retired when Qt 6.12.1 shipped the fixed versions (#2168); they stay as the audit record.",
   "package": {
     "ciRun": 42393675852,
     "ciArtifact": 13582763892,
@@ -33,26 +33,6 @@
       "properties": {
         "putgd:commit": "680f521746a3bd6a86f25f25ee50a62d88b489cf",
         "putgd:filesSha256": "21a40d23f96b21706481da95efd2205f6a93216d052f1afc83b640d2decfefd3",
-        "putgd:toolsAbsent": "true"
-      }
-    },
-    "appimage-harfbuzz-14.5.0": {
-      "package": "appimage",
-      "component": "harfbuzz",
-      "version": "14.5.0",
-      "properties": {
-        "putgd:commit": "025bdad181de241e81bf853c8a2d7bf3d19261a9",
-        "putgd:filesSha256": "e8906210d9994d70ab90f6d810144fce7481165e3588107ba9522380a21677bd",
-        "putgd:toolsAbsent": "true"
-      }
-    },
-    "appimage-sqlite-3.53.4": {
-      "package": "appimage",
-      "component": "sqlite",
-      "version": "3.53.4",
-      "properties": {
-        "putgd:commit": "025bdad181de241e81bf853c8a2d7bf3d19261a9",
-        "putgd:filesSha256": "38df0fcc7e82b2137ac0bfdb785da5eb58318620e408a2b43d1441bf1d57975d",
         "putgd:toolsAbsent": "true"
       }
     }
@@ -399,7 +379,14 @@
       "https://github.com/qt/qtbase/blob/025bdad181de241e81bf853c8a2d7bf3d19261a9/src/3rdparty/harfbuzz-ng/config.h",
       "https://github.com/harfbuzz/harfbuzz/blob/14.5.0/src/hb-shaper-list.hh",
       "https://github.com/patrick-hudson/put.gd-desktop/blob/957f6bfadc08c00e8552b74bb97a2e7910eb7033/docs/evidence/2026-10-31-exact-asset-audit/README.md"
-    ]
+    ],
+    "retired": {
+      "date": "2026-11-30",
+      "pullRequest": 2168,
+      "qt": "6.12.1",
+      "version": "15.1.0",
+      "reason": "Qt 6.12.1 bundles HarfBuzz 15.1.0, at or above the reported fix version 15.0.0, so the AppImage no longer ships the affected version and the exception is removed from policy.json."
+    }
   },
   "sqlite": {
     "issue": "https://github.com/patrick-hudson/put.gd-desktop/issues/1210",
@@ -450,6 +437,13 @@
         "OMIT_COMPLETE"
       ],
       "source": "v26.1104.3892-nightly AppImage"
+    },
+    "retired": {
+      "date": "2026-11-30",
+      "pullRequest": 2168,
+      "qt": "6.12.1",
+      "version": "3.54.1",
+      "reason": "Qt 6.12.1 bundles SQLite 3.54.1, at or above the reported fix version 3.54.0, so the AppImage no longer ships the affected version and the three exceptions are removed from policy.json."
     }
   },
   "stillReported": [
