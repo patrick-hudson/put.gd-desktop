@@ -40,10 +40,11 @@ def leftovers(text):
             if not after[3:].startswith(STAYS):
                 found.append(text[match.start():match.end() + 40])
             continue
+        # A sentence ends at a full stop, a quote or a blank line; Markdown's soft line breaks don't end it.
         start = max(text.rfind('.', 0, match.start()), text.rfind('"', 0, match.start()),
-                    text.rfind('\n', 0, match.start())) + 1
+                    text.rfind('\n\n', 0, match.start())) + 1
         ends = [i for i in (text.find('.', match.end()), text.find('"', match.end()),
-                            text.find('\n', match.end())) if i >= 0]
+                            text.find('\n\n', match.end())) if i >= 0]
         sentence = text[start:min(ends) if ends else len(text)]
         if MOVED_WORDS.search(sentence) or not CAPTURE_WORDS.search(sentence):
             found.append(sentence.strip())
@@ -79,6 +80,7 @@ class SettingsPathTests(unittest.TestCase):
         for kept in ('The microphone chosen in Settings → Capture isn\'t connected.',
                      'The look saved in Settings → Capture → Capture style.',
                      'Settings → Capture → **Screen recording → Frame rate** chooses 30.',
+                     'Choose a microphone in\nSettings →\nCapture.',
                      'the device (**Settings → Capture →\nScreen recording → Microphone**).',
                      'Choose one in Settings → Save & share.'):
             self.assertEqual(leftovers(kept), [], kept)
