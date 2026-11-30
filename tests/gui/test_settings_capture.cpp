@@ -125,6 +125,14 @@ private slots:
   QCOMPARE(toggle->accessibleName(),QString("Custom file-name pattern"));toggle->setChecked(true);PUTGD_TRY_VERIFY(panel->isVisible());
   mode->setCurrentIndex(mode->findData("generated"));PUTGD_TRY_VERIFY(!toggle->isVisible()&&!panel->isVisible());
   mode->setCurrentIndex(mode->findData("original"));PUTGD_TRY_VERIFY(toggle->isVisible()&&panel->isVisible());
+  // Tab follows the rows as shown: Naming, the pattern's help and chevron, its templates, then When a name exists;
+  // Save to and Browse…, then Different folders by file type.
+  const auto after=[](QWidget* from,int steps){QStringList names;for(QWidget* w=from;steps-->0;){do w=w->nextInFocusChain();while(!(w->focusPolicy()&Qt::TabFocus)||!w->isVisible());names<<w->objectName();}return names;};
+  QCOMPARE(after(mode,3),(QStringList{"customFileNamePatternToggleHelp","customFileNamePatternToggle","fileTemplate"}));
+  QCOMPARE(after(window.findChild<QWidget*>("textTemplate"),2),(QStringList{"collisionPolicyHelp","collisionPolicy"}));
+  QVERIFY(after(window.findChild<QWidget*>("archiveRoot"),2).last()=="categoryFoldersToggle");
+  // Tab leaves the rail for the page (the hidden tab bar never takes it).
+  {window.activateWindow();auto* rail=window.findChild<QWidget*>("settingsNavigation");rail->setFocus(Qt::TabFocusReason);PUTGD_TRY_VERIFY(rail->hasFocus());QTest::keyClick(rail,Qt::Key_Tab);PUTGD_TRY_VERIFY(QApplication::focusWidget()&&QApplication::focusWidget()!=rail&&settings->isAncestorOf(QApplication::focusWidget()));}
   // A help click never toggles the row.
   auto* help=window.findChild<QToolButton*>("customFileNamePatternToggleHelp");QVERIFY(help);help->click();QVERIFY(toggle->isChecked());PUTGD_TRY_VERIFY(window.findChild<QLabel*>("customFileNamePatternToggleHelpText"));
   auto* note=window.findChild<QLabel*>("customFileNamePatternToggleHelpText");QTest::mouseClick(note,Qt::LeftButton);QVERIFY(toggle->isChecked());

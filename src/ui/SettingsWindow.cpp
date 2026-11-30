@@ -950,7 +950,8 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  // does), so the window's minimum height never grows with the rows.
  navigation->setMinimumHeight(Ui::scaled(Ui::Metric::navRow)+4);navigation->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Ignored);Ui::transparentView(navigation);railBox->addWidget(navigation,1);outer->addWidget(rail);
  auto* content=new QWidget(this);outer->addWidget(content,1);auto* layout=new QVBoxLayout(content);layout->setContentsMargins(0,0,0,0);layout->setSpacing(0);
- tabs_=Ui::wheelSafe<QTabWidget>(this);tabs_->setObjectName("settingsTabs");tabs_->setAccessibleName("Settings categories");tabs_->tabBar()->hide();tabs_->setDocumentMode(true);layout->addWidget(tabs_,1);
+ tabs_=Ui::wheelSafe<QTabWidget>(this);tabs_->setObjectName("settingsTabs");tabs_->setAccessibleName("Settings categories");tabs_->tabBar()->hide();// The rail chooses pages: the hidden tab bar (the tab widget's focus proxy) must not take Tab, or Tab never leaves the rail.
+ tabs_->tabBar()->setFocusPolicy(Qt::NoFocus);tabs_->setFocusPolicy(Qt::NoFocus);tabs_->setDocumentMode(true);layout->addWidget(tabs_,1);
  connect(navigation,&QListWidget::currentRowChanged,tabs_,[this](int row){if(row>=0)tabs_->setCurrentIndex(row);});connect(tabs_,&QTabWidget::currentChanged,this,[this]{clearCompletedFeedback();});connect(tabs_,&QTabWidget::currentChanged,navigation,[navigation](int index){const QSignalBlocker block(navigation);navigation->setCurrentRow(index);});
  // Hidden on purpose (CompactPageHeading); kept true for agents and accessibility.
  const QHash<QString,QString> pageIntros{{"General","Startup, notifications, appearance and updates."},{"Capture","Region selection, capture delay, scrolling capture, screen recording and capture style."},{"Output","Where captures go, sharing, local copies and file names."},{"Text","Text recognition languages, your redaction list and the sensitive-text check."},{"Shortcuts","Global shortcuts for captures and uploads."},{"Advanced","Limits, history retention, diagnostics and configuration."}};
@@ -1675,6 +1676,16 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  connect(this,&SettingsWindow::viewStateChanged,this,&SettingsWindow::updateStoreButtons);
  setupTimer_=new QTimer(this);setupTimer_->setInterval(500);connect(setupTimer_,&QTimer::timeout,this,&SettingsWindow::pollSetup);
  for(auto* label:findChildren<QLabel*>())label->setTextFormat(Qt::PlainText);
+ // #2151: Tab follows the rows as they show. Controls made before their row joined the window (a
+ // disclosure's chevron, its help) otherwise sit at the end of the focus chain and Tab skips them.
+ {std::function<void(QLayout*,QList<QWidget*>&)> collect=[&](QLayout* layout,QList<QWidget*>& order){
+   // A form's items are indexed in insertion order, which boxing changes: walk it by rows.
+   QList<QLayoutItem*> items;if(auto* form=qobject_cast<QFormLayout*>(layout)){for(int row=0;row<form->rowCount();++row)for(auto role:{QFormLayout::LabelRole,QFormLayout::FieldRole,QFormLayout::SpanningRole})if(auto* item=form->itemAt(row,role))items.append(item);}else for(int i=0;layout&&i<layout->count();++i)items.append(layout->itemAt(i));
+   for(auto* item:std::as_const(items)){if(auto* nested=item->layout()){collect(nested,order);continue;}auto* widget=item->widget();if(!widget)continue;
+    if(widget->focusPolicy()&Qt::TabFocus)order.append(widget);
+    if(widget->layout())collect(widget->layout(),order);
+    else if(!qobject_cast<QAbstractSpinBox*>(widget)&&!qobject_cast<QComboBox*>(widget))for(auto* child:widget->findChildren<QWidget*>(Qt::FindDirectChildrenOnly))if(child->focusPolicy()&Qt::TabFocus)order.append(child);}};
+  for(auto* box:{capture,output,textPage}){QList<QWidget*> order;collect(box,order);for(int i=1;i<order.size();++i)QWidget::setTabOrder(order[i-1],order[i]);}}
  refresh();refreshDiagnostics();refreshDestinationList();updateProviderVisibility_();refreshEffectiveLimits();fitRails();
 }
 const QList<SettingsWindow::DestinationType>& SettingsWindow::destinationTypes(){
