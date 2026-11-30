@@ -332,7 +332,7 @@ void SftpProvider::checkName(const Destination& destination, const QString& cand
 }
 void SftpProvider::upload(const UploadRequest& request, std::function<void(UploadResult)> reply) {
     if (request.condition != "absent") {
-        reply({"failed", {}, {"unsupported_capability", "SFTP uploads can't replace an existing file. Change When a name exists in Settings → Capture to Add a unique suffix or Skip duplicate names.", {}}});
+        reply({"failed", {}, {"unsupported_capability", "SFTP uploads can't replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.", {}}});
         return;
     }
     if (auto e = sftp::validate(request.destination.settings, true)) { reply({"failed", {}, e}); return; }

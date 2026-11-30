@@ -677,7 +677,7 @@ private:
         uncertain = false;
         const auto artifact = Artifact::fromJson(request_["artifact"].toObject());
         const auto name = request_["candidate"].toString();
-        if (request_["condition"].toString() != "absent") { error = {"unsupported_capability", (nextcloud() ? QStringLiteral("Nextcloud") : QStringLiteral("WebDAV")) + " uploads can't replace an existing file. Change When a name exists in Settings → Capture to Add a unique suffix or Skip duplicate names.", {}}; return {{"status", "failed"}}; }
+        if (request_["condition"].toString() != "absent") { error = {"unsupported_capability", (nextcloud() ? QStringLiteral("Nextcloud") : QStringLiteral("WebDAV")) + " uploads can't replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.", {}}; return {{"status", "failed"}}; }
         if (name.isEmpty() || name.toUtf8().size() > maximumNameBytes || name.contains('/')) { error = {"webdav_name_invalid", "The file name is empty, too long, or contains a /.", {}}; return {{"status", "failed"}}; }
         progress("preparing", 0, artifact.bytes);
         if ((error = resolveAccount())) return {{"status", "failed"}};

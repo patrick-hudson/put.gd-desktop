@@ -78,7 +78,9 @@ install_watch() {
             say "cannot read $watch_unit.path from the user manager"
             return 1
         }
-        if [ "$description" = "$watch_description" ] && manager is-active --quiet "$watch_unit.path"; then
+        # One armed by an earlier build is re-armed so it stops itself too (#2173).
+        if [ "$description" = "$watch_description" ] && manager is-active --quiet "$watch_unit.path" &&
+            manager show --property=ExecStart --value "$watch_unit.service" 2>/dev/null | grep -Fq 'stop "$2" putgd-watch '; then
             return 0
         fi
         stop_watch path service || {
@@ -87,12 +89,18 @@ install_watch() {
         }
     fi
     # Updates write the next image beside this one and may remove the old one.
+    # A watch whose launcher is gone (its data folder was deleted) can clean
+    # nothing up, so it stops itself: left armed, each one keeps an inotify
+    # instance of the user's 128 until logout, and enough of them make every
+    # later watch fail (#2173).
     failure=$(env -u LD_LIBRARY_PATH -u LD_PRELOAD XDG_RUNTIME_DIR="$runtime" systemd-run --user --quiet --collect \
         --expand-environment=no --unit="$watch_unit" --description="$watch_description" \
         --path-property="PathChanged=${configured%/*}" --property=Type=oneshot \
         --property=SuccessExitStatus=SIGTERM \
-        /bin/sh "$script" --cleanup-if-missing 2>&1 >/dev/null) || {
-        say "systemd-run: $failure"
+        /bin/sh -c 'if [ -f "$1" ]; then exec /bin/sh "$1" --cleanup-if-missing; fi; exec systemctl --user --no-block stop "$2"' putgd-watch "$script" "$watch_unit.path" 2>&1 >/dev/null) || {
+        # A watch that cannot arm fails its job silently and --collect unloads it,
+        # so only the user manager's journal can name the cause.
+        say "systemd-run: ${failure:-the watch did not start and gave no reason; the user manager's journal may say why, for example no inotify instances left}"
         return 1
     }
     # PathChanged does not report an image removed before the watch was armed.

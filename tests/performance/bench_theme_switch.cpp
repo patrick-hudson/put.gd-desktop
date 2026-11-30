@@ -6,6 +6,7 @@
 #include "fixtures/UiSessionFixture.h"
 #include "ui/UiApplicationController.h"
 #include "ui/MainWindow.h"
+#include "ui/SettingsWindow.h"
 #include "ui/Theme.h"
 #include <QApplication>
 #include <QComboBox>
@@ -55,7 +56,7 @@ int main(int argc,char** argv){
  if(!window){qCritical("Main window did not open");return 2;}window->resize(1320,880);
  auto* list=window->findChild<QListView*>("historyList");if(!list||!waitUntil([&]{return list->model()->rowCount()==items;})){qCritical("Synthetic history did not load");return 2;}
  window->findChild<QToolButton*>("historyGridMode")->click();QTest::qWait(500);
- device.send("activate",{{"view","settings"}});window->findChild<QTabWidget*>("settingsTabs")->setCurrentIndex(0);
+ device.send("activate",{{"view","settings"}});window->settings()->showPage("General");
  auto* combo=window->findChild<QComboBox*>("appearanceTheme");if(!combo)return 2;
  if(!waitUntil([&]{return window->isVisible();}))return 2;QTest::qWait(800);
  // Connected last: the production restyle has run; settle posted layout

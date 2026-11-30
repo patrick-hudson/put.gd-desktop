@@ -592,6 +592,14 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(!uiCommand_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
   uiCommand_("errorLog",p,std::move(reply));return;
  }
+ // #2151: show a Settings page by key, or read one's cards and visible rows.
+ if(method=="ui.settingsPage") {
+  static const QStringList pages{"General","Capture","Output","Text","Shortcuts","Advanced","Errors"};
+  if(!fields(p,{"action"},{"page"})||!p["action"].isString()||!QStringList{"inspect","show"}.contains(p["action"].toString())
+     ||(p["action"]=="show"&&!p.contains("page"))||(p.contains("page")&&(!p["page"].isString()||!pages.contains(p["page"].toString())))){reply(invalid(),{});return;}
+  if(!uiCommand_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
+  uiCommand_("settingsPage",p,std::move(reply));return;
+ }
  if(method=="ui.historySaveDiagnostics") {
   if(!fields(p,{"id"})||!string(p,"id",128)){reply(invalid(),{});return;}
   if(!uiCommand_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}

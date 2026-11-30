@@ -150,7 +150,7 @@ void DavProvider::checkName(const Destination& destination, const QString& candi
 }
 void DavProvider::upload(const UploadRequest& request, std::function<void(UploadResult)> reply) {
     if (request.condition != "absent") {
-        reply({"failed", {}, {"unsupported_capability", label(id_) + " uploads can't replace an existing file. Change When a name exists in Settings → Capture to Add a unique suffix or Skip duplicate names.", {}}});
+        reply({"failed", {}, {"unsupported_capability", label(id_) + " uploads can't replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.", {}}});
         return;
     }
     Error e;

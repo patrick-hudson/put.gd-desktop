@@ -143,8 +143,6 @@ void addProtonFolder(QComboBox* combo,const QString& uid,const QString& name){
  combo->setItemData(combo->count()-1,name,protonFolderNameRole);
 }
 QString title(const QString& s){return s.left(1).toUpper()+s.mid(1);}
-// Settings tabs, in order: General, Capture, Shortcuts, Advanced.
-constexpr int advancedTab=3;
 const QString themePath=QStringLiteral("/preferences/appearance/theme");
 // The shared command names (main window, menu, tray and shortcuts).
 QString actionLabel(const QString& action){return Settings::actionLabel(action);}
@@ -252,11 +250,13 @@ void boxPreferenceRows(QFormLayout* form){
   if(label&&!field->layout()){const bool shown=form->isRowVisible(i);auto taken=form->takeRow(i);delete taken.labelItem;delete taken.fieldItem;auto* wrapper=new FormRow;auto* box=new QVBoxLayout(wrapper);box->addWidget(field);field->setProperty("preferenceRowContainer",QVariant::fromValue(static_cast<QObject*>(wrapper)));wrapper->setProperty("preferenceReadout",true);wrapper->setProperty("preferenceResponsive",field->property("preferenceResponsive"));field=wrapper;form->insertRow(i,field);form->setRowVisible(field,shown);labelItem=nullptr;column=box;}
   if(label||check){
    if(!column){auto* value=new QWidget;value->setLayout(field->layout());column=new QVBoxLayout(field);column->addWidget(value);}
-   auto* value=new FormRow;value->setObjectName(field->objectName()+"PreferenceValue");QList<QWidget*> fullRows,errors;auto* values=new QVBoxLayout(value);values->setContentsMargins(0,0,0,0);values->setSpacing(space(Space::xs));while(auto* part=column->takeAt(0)){if(auto* widget=part->widget()){delete part;if(widget->property("visualRole")=="error")errors.append(widget);else if(widget->objectName()=="captureOutputBlock"){auto* notice=widget->findChild<QLabel*>("captureOutputNotice");widget->layout()->removeWidget(notice);values->addWidget(notice);fullRows.append(widget);}else values->addWidget(widget);}else if(auto* nested=part->layout())values->addLayout(nested);else values->addItem(part);}
+   auto* value=new FormRow;value->setObjectName(field->objectName()+"PreferenceValue");QList<QWidget*> fullRows,errors;auto* values=new QVBoxLayout(value);values->setContentsMargins(0,0,0,0);values->setSpacing(space(Space::xs));while(auto* part=column->takeAt(0)){if(auto* widget=part->widget()){delete part;if(widget->property("visualRole")=="error")errors.append(widget);else if(widget->objectName()=="captureOutputBlock")fullRows.append(widget);else values->addWidget(widget);}else if(auto* nested=part->layout())values->addLayout(nested);else values->addItem(part);}
    if(check){label=new PreferenceLabel(check);check->setProperty("preferenceIndicator",true);check->setFixedWidth(Ui::scaled(24));if(auto* line=qobject_cast<QHBoxLayout*>(values->itemAt(0)->layout())){for(int n=line->count()-1;n>=0;--n){auto* part=line->itemAt(n);if(part->spacerItem()){delete line->takeAt(n);continue;}if(auto* help=part->widget();help&&help!=check){line->removeWidget(help);label=new PreferenceCheckCaption(label,help);}}line->insertStretch(0,1);}}
    if(label){field->setProperty("preferenceLabel",QVariant::fromValue(static_cast<QObject*>(label)));label->setMinimumWidth(0);label->setMaximumWidth(QWIDGETSIZE_MAX);label->setMinimumHeight(0);label->setMaximumHeight(QWIDGETSIZE_MAX);for(auto* text:label->findChildren<QLabel*>())text->setWordWrap(true);}
    if(labelItem){const bool shown=form->isRowVisible(i);auto taken=form->takeRow(i);delete taken.labelItem;delete taken.fieldItem;form->insertRow(i,field);form->setRowVisible(field,shown);}
-   auto* captions=new QWidget;auto* captionBox=new QVBoxLayout(captions);captionBox->setContentsMargins(0,0,0,0);captionBox->setSpacing(space(Space::xs));captionBox->addWidget(label);captionBox->setAlignment(Qt::AlignTop);label->show();for(auto* hint:value->findChildren<QLabel*>(Qt::FindDirectChildrenOnly))if((check&&hint->objectName().endsWith("Hint"))||hint->objectName()=="debugLoggingStatus"){values->removeWidget(hint);captionBox->addWidget(hint);}label=captions;
+   auto* captions=new QWidget;auto* captionBox=new QVBoxLayout(captions);captionBox->setContentsMargins(0,0,0,0);captionBox->setSpacing(space(Space::xs));captionBox->addWidget(label);captionBox->setAlignment(Qt::AlignTop);label->show();// #2151: a preferenceNote (a row's own note) is placed like a hint: under a checkbox row at full
+   // width, under a field's value left-aligned, never in the 24 px indicator column.
+   for(auto* hint:value->findChildren<QLabel*>(Qt::FindDirectChildrenOnly))if((check&&(hint->objectName().endsWith("Hint")||hint->property("preferenceNote").toBool()))||hint->objectName()=="debugLoggingStatus"){values->removeWidget(hint);captionBox->addWidget(hint);}label=captions;
    const auto edits=value->findChildren<QLineEdit*>();const bool numeric=!value->findChildren<QAbstractSpinBox*>().isEmpty()||std::any_of(edits.cbegin(),edits.cend(),[](auto* edit){return edit->property("defaultText").isValid()||edit->property("hasUnit").toBool();});
    const bool technicalField=field->property("preferenceStacked").toBool()||(!field->property("preferenceInline").toBool()&&!check&&!edits.isEmpty()&&!numeric&&value->findChildren<QComboBox*>().isEmpty());
    const bool stacked=false;
@@ -269,7 +269,7 @@ void boxPreferenceRows(QFormLayout* form){
    else{auto* line=new QHBoxLayout;line->setContentsMargins(0,0,0,0);line->setSpacing(space(Space::l));line->addWidget(label,check||choice||compactValue?1:0,Qt::AlignTop);line->addWidget(value,check||choice||compactValue?0:1,compactValue?Qt::AlignRight|Qt::AlignTop:Qt::AlignTop);if(check)value->setFixedWidth(Ui::scaled(24));column->addLayout(line);}
    for(auto* full:fullRows)column->addWidget(full);for(auto* error:errors)column->addWidget(error);label->show();value->show();if(check)new PreferenceCheckRow(check,field);
    for(auto* control:value->findChildren<QWidget*>())if((qobject_cast<QLineEdit*>(control)&&!qobject_cast<QAbstractSpinBox*>(control->parentWidget()))||qobject_cast<QComboBox*>(control)){control->setProperty("uiFullWidth",true);control->setMinimumWidth(0);if(!numeric||qobject_cast<QComboBox*>(control))control->setMaximumWidth(QWIDGETSIZE_MAX);if(technicalField&&qobject_cast<QLineEdit*>(control))Ui::role(control,"technical");if(auto* combo=qobject_cast<QComboBox*>(control)){combo->setProperty("preferenceChoice",choice);combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);}for(auto* line:value->findChildren<QLayout*>())line->setAlignment(control,{});control->show();}
-   if(!check&&!choice&&!stacked&&!numeric)for(auto* text:value->findChildren<QLabel*>()){{const bool left=text->objectName()=="archiveRootHint"||text->objectName()=="updateStatus"||text->objectName().endsWith("Applicability");text->setAlignment((left?Qt::AlignLeft:Qt::AlignRight)|Qt::AlignVCenter);text->setProperty("preferenceReadoutText",!left);}if(text->property("visualRole")!="technical")Ui::role(text,"secondary");}
+   if(!check&&!choice&&!stacked&&!numeric)for(auto* text:value->findChildren<QLabel*>()){{const bool left=text->objectName()=="archiveRootHint"||text->objectName()=="updateStatus"||text->objectName().endsWith("Applicability")||text->property("preferenceNote").toBool();text->setAlignment((left?Qt::AlignLeft:Qt::AlignRight)|Qt::AlignVCenter);text->setProperty("preferenceReadoutText",!left);}if(text->property("visualRole")!="technical")Ui::role(text,"secondary");}
   }
   if(field->property("preferenceRowInset").toBool())continue;if(field->findChild<QFormLayout*>())continue;
   if(column){column->setSizeConstraint(QLayout::SetMinimumSize);column->setContentsMargins(space(Space::l),space(Space::s),space(Space::l),space(Space::s));column->setSpacing(space(field->property("preferenceStacked").toBool()?Space::s:Space::xs));}else if(!field->findChild<QFormLayout*>())field->setContentsMargins(space(Space::l),space(Space::m),space(Space::l),space(Space::m));
@@ -307,6 +307,18 @@ public:
 protected:
  bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::Resize||event->type()==QEvent::Show||event->type()==QEvent::LayoutRequest||event->type()==QEvent::FontChange){const auto margins=row_->layout()->contentsMargins();const int room=row_->width()-margins.left()-margins.right();const int needed=captions_->sizeHint().width()+action_->sizeHint().width()+space(Space::l);line_->setDirection(room>=needed?QBoxLayout::LeftToRight:QBoxLayout::TopToBottom);}return false;}
 private:QWidget* row_;QBoxLayout* line_;QLayout* captions_;QWidget* action_;
+};
+// #2151: a row of buttons side by side while their measured widths fit, stacked under each
+// other when they don't. Labels can change (Choose a destination / Add a destination…), so it
+// measures on every Resize, Show, LayoutRequest and FontChange, as AccountActionSizer does.
+class ButtonStackSizer final:public QObject {
+public:
+ ButtonStackSizer(QWidget* owner,QBoxLayout* line,QList<QWidget*> buttons):QObject(owner),owner_(owner),line_(line),buttons_(std::move(buttons)){owner->installEventFilter(this);for(auto* button:buttons_)button->installEventFilter(this);}
+protected:
+ bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::Resize||event->type()==QEvent::Show||event->type()==QEvent::LayoutRequest||event->type()==QEvent::FontChange){const auto margins=owner_->layout()?owner_->layout()->contentsMargins():QMargins{};const int room=owner_->width()-margins.left()-margins.right();int needed=0,shown=0;for(auto* button:buttons_)if(!button->isHidden()){needed+=button->sizeHint().width();++shown;}needed+=qMax(0,shown-1)*line_->spacing();const auto direction=room>=needed?QBoxLayout::LeftToRight:QBoxLayout::TopToBottom;if(line_->direction()!=direction){line_->setDirection(direction);
+   // The block's height changes with the direction: every row above it measures again.
+   for(auto* widget=owner_;widget;widget=widget->parentWidget()){if(widget->layout())widget->layout()->invalidate();widget->updateGeometry();if(widget->property("preferenceCard").toBool())break;}}}return false;}
+private:QWidget* owner_;QBoxLayout* line_;QList<QWidget*> buttons_;
 };
 class PreferenceChoiceRow final:public QObject {
 public:
@@ -872,9 +884,29 @@ QWidget* labelFor(QFormLayout* form,QWidget* row){if(auto* label=form->labelForF
 QWidget* action(QFormLayout* form,const QString& heading,const QString& hint,QWidget* control){
  auto* row=new FormRow;auto* column=new QVBoxLayout(row);column->setContentsMargins(0,0,0,0);auto* line=new QHBoxLayout;line->setSpacing(space(Space::l));auto* captions=new QVBoxLayout;captions->setSpacing(space(Space::xs));captions->setAlignment(Qt::AlignVCenter);auto* label=Ui::label(heading,"body");label->setWordWrap(true);captions->addWidget(label);if(!hint.isEmpty())captions->addWidget(caption(hint));line->addLayout(captions,1);line->addWidget(control,0,Qt::AlignRight|Qt::AlignVCenter);column->addLayout(line);row->setProperty("preferenceLabel",QVariant::fromValue(static_cast<QObject*>(label)));form->addRow(row);return row;
 }
-QWidget* disclosure(QFormLayout* form,const QString& heading,QLabel* summary,QToolButton* toggle,bool inlineSummary){
- auto* row=action(form,heading,{},toggle);auto* line=qobject_cast<QHBoxLayout*>(row->layout()->itemAt(0)->layout());if(inlineSummary){summary->setAlignment(Qt::AlignRight|Qt::AlignVCenter);line->insertWidget(1,summary,0,Qt::AlignRight|Qt::AlignVCenter);}else{auto* captions=qobject_cast<QVBoxLayout*>(line->itemAt(0)->layout());captions->addWidget(summary);}toggle->setText({});toggle->setProperty("uiFlush",true);toggle->setFixedSize(Ui::scaled(14),Ui::scaled(Ui::Metric::control));
- class Click final:public QObject{public:Click(QWidget* row,QToolButton* toggle):QObject(row),toggle_(toggle){row->installEventFilter(this);for(auto* label:row->findChildren<QLabel*>())label->installEventFilter(this);}protected:bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::MouseButtonRelease&&static_cast<QMouseEvent*>(event)->button()==Qt::LeftButton&&toggle_->isEnabled()){toggle_->click();return true;}return false;}private:QToolButton* toggle_;};new Click(row,toggle);return row;
+QWidget* disclosure(QFormLayout* form,const QString& heading,QLabel* summary,QToolButton* toggle,bool inlineSummary,QToolButton* help){
+ // The toggle keeps its accessible name once its text is cleared.
+ if(toggle->accessibleName().isEmpty())toggle->setAccessibleName(heading);
+ auto* row=action(form,heading,{},toggle);auto* line=qobject_cast<QHBoxLayout*>(row->layout()->itemAt(0)->layout());auto* captions=qobject_cast<QVBoxLayout*>(line->itemAt(0)->layout());
+ // The heading wraps only when the row is too narrow, with its help beside the first line.
+ if(help){auto* title=captions->itemAt(0)->widget();captions->removeWidget(title);captions->insertWidget(0,new PreferenceCheckCaption(title,help));row->setProperty("inlineHelpRow",false);}
+ if(summary){if(inlineSummary){summary->setAlignment(Qt::AlignRight|Qt::AlignVCenter);line->insertWidget(1,summary,0,Qt::AlignRight|Qt::AlignVCenter);}else captions->addWidget(summary);}
+ toggle->setText({});toggle->setProperty("uiFlush",true);toggle->setProperty("uiRowFocus",true);toggle->setFixedSize(Ui::scaled(14),Ui::scaled(Ui::Metric::control));
+ // A completed left click anywhere on the row toggles it, except on its help button or the help
+ // text that button opens (added to the row later, so it is checked by position).
+ class Click final:public QObject{public:Click(QWidget* row,QToolButton* toggle,QToolButton* help):QObject(row),row_(row),toggle_(toggle),help_(help){row->installEventFilter(this);toggle->installEventFilter(this);for(auto* label:row->findChildren<QLabel*>())label->installEventFilter(this);}
+ private:bool pressed_=false;QPoint press_;
+ protected:bool eventFilter(QObject* watched,QEvent* event)override{
+  if(watched==toggle_){if(event->type()==QEvent::FocusIn||event->type()==QEvent::FocusOut)row_->update();return false;}
+  if(watched==row_&&event->type()==QEvent::Paint){if(toggle_->hasFocus()&&Ui::keyboardFocus(toggle_)){QPainter painter(row_);painter.setRenderHint(QPainter::Antialiasing);Ui::paintRoundedBox(&painter,QRectF(row_->rect()).adjusted(1,1,-1,-1),{},Theme::current().accent,Ui::Metric::containerRadius);}return false;}
+  if(event->type()==QEvent::UngrabMouse||event->type()==QEvent::Hide)pressed_=false;
+  if((event->type()!=QEvent::MouseButtonPress&&event->type()!=QEvent::MouseButtonRelease)||static_cast<QMouseEvent*>(event)->button()!=Qt::LeftButton||!toggle_->isEnabled())return false;
+  auto* source=qobject_cast<QWidget*>(watched);const auto at=source->mapTo(row_,static_cast<QMouseEvent*>(event)->position().toPoint());
+  for(auto* hit=row_->childAt(at);hit&&hit!=row_;hit=hit->parentWidget())if(hit==help_||(help_&&hit->objectName()==toggle_->objectName()+"HelpText"))return false;
+  // A completed click: pressed on the row and released on it without dragging.
+  if(event->type()==QEvent::MouseButtonPress){pressed_=true;press_=at;return true;}
+  const bool click=std::exchange(pressed_,false)&&row_->rect().contains(at)&&(at-press_).manhattanLength()<=QApplication::startDragDistance();if(click)toggle_->click();return click;}
+ QWidget* row_;QToolButton* toggle_;QToolButton* help_;};new Click(row,toggle,help);return row;
 }
 QWidget* radio(QRadioButton* radio,const QString& explanation,const QString& detail){auto* row=new FormRow;row->setProperty("inlineHelpRow",true);auto* column=new QVBoxLayout(row);column->setContentsMargins(0,0,0,0);column->setSpacing(space(Space::s));auto* box=new QHBoxLayout;box->setSpacing(space(Space::m));auto* text=new QVBoxLayout;text->setSpacing(space(Space::xs));text->setAlignment(Qt::AlignTop);auto* heading=new QHBoxLayout;heading->setSpacing(space(Space::xs));auto* title=Ui::label(radio->text(),"body");title->setBuddy(radio);title->setWordWrap(true);heading->addWidget(title,0,Qt::AlignTop);auto* help=detail.isEmpty()?nullptr:Ui::helpButton(radio->text(),detail,radio,row);if(help){help->setFixedHeight(Ui::scaled(Ui::Type::bodyLine));help->setProperty("uiIconRaise",1);heading->addWidget(help,0,Qt::AlignTop);}radio->setAccessibleDescription(explanation+(detail.isEmpty()?QString{}:" "+detail));heading->addStretch(1);if(help)text->addLayout(heading);else{heading->removeWidget(title);delete heading;text->addWidget(title,0,Qt::AlignTop);}text->addWidget(new PreferenceCaption(explanation));box->addLayout(text,1);box->insertWidget(0,radio,0,Qt::AlignTop);radio->setContentsMargins(0,qMax(0,(QFontMetrics(Ui::font(Ui::Type::body)).height()-Ui::scaled(18))/2),0,0);column->addLayout(box);radio->setFixedWidth(Ui::scaled(24));radio->setAccessibleName(radio->text());if(help)QObject::connect(help,&QToolButton::toggled,row,[row,radio,column,text]{if(auto* note=row->findChild<QLabel*>(radio->objectName()+"HelpText")){column->removeWidget(note);text->addWidget(note);note->setProperty("uiStatus",true);Ui::role(note,"secondary");}});
  class Click final:public QObject{public:Click(QWidget* row,QRadioButton* radio,QToolButton* help):QObject(row),row_(row),radio_(radio),help_(help){row->installEventFilter(this);for(auto* label:row->findChildren<QLabel*>())label->installEventFilter(this);}protected:bool eventFilter(QObject* watched,QEvent* event)override{if(event->type()!=QEvent::MouseButtonPress&&event->type()!=QEvent::MouseButtonRelease)return false;auto* mouse=static_cast<QMouseEvent*>(event);if(mouse->button()!=Qt::LeftButton||!radio_->isEnabled())return false;auto* target=qobject_cast<QWidget*>(watched);const auto at=target->mapTo(row_,mouse->position().toPoint());if(help_&&help_->geometry().contains(at))return false;if(event->type()==QEvent::MouseButtonPress){pressed_=true;return true;}if(!std::exchange(pressed_,false))return false;if(target->rect().contains(mouse->position().toPoint())){radio_->setFocus(Qt::MouseFocusReason);radio_->click();}return true;}private:QWidget* row_;QRadioButton* radio_;QToolButton* help_;bool pressed_=false;};new Click(row,radio,help);return row;}
@@ -903,43 +935,49 @@ void alignChoices(QWidget* family,bool reserveHelp){
 }
 SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWindow(parent),settings_(settings) {
  setObjectName("settingsPanel");Ui::apply(*qApp);
- // Since 2026-10-26 a sidebar names the four categories; the pages
- // stay one QTabWidget (its tab bar hidden) so state, agents and tests keep
- // the same section indexes.
+ // Since 2026-10-26 a sidebar names the categories; the pages stay one QTabWidget
+ // (its tab bar hidden). #2151: each page has a stable ASCII key (pageKeys()), its
+ // tab text and object-name suffix; callers find pages by key, never by index.
  auto* outer=new QHBoxLayout(this);outer->setContentsMargins(0,0,0,0);outer->setSpacing(0);
  auto* rail=new Ui::Surface("surface",Qt::RightEdge,this);rail->setObjectName("settingsRail");settingsRail_=rail;auto* railBox=new QVBoxLayout(rail);railBox->setContentsMargins(space(Space::l),space(Space::l),space(Space::l),space(Space::l));railBox->setSpacing(space(Space::m));
  // No title: the header navigation already names the page.
  
- auto* navigation=new QListWidget(rail);settingsNavigation_=navigation;navigation->setObjectName("settingsNavigation");navigation->setAccessibleName("Settings categories");navigation->setFrameShape(QFrame::NoFrame);navigation->setItemDelegate(new Ui::NavigationDelegate(navigation));navigation->setMouseTracking(true);navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);navigation->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
- for(const auto& [glyph,label]:QList<QPair<QString,QString>>{{"preferences","General"},{"region","Capture"},{"shortcuts","Hotkeys"},{"settings","Advanced"},{"alert","Error log"}})new QListWidgetItem(Ui::icon(glyph),label,navigation);
- navigation->setFixedHeight(5*Ui::scaled(Ui::Metric::navRow)+4);Ui::transparentView(navigation);railBox->addWidget(navigation);railBox->addStretch();outer->addWidget(rail);
+ auto* navigation=new QListWidget(rail);settingsNavigation_=navigation;navigation->setObjectName("settingsNavigation");navigation->setAccessibleName("Settings categories");navigation->setFrameShape(QFrame::NoFrame);navigation->setItemDelegate(new Ui::NavigationDelegate(navigation));navigation->setMouseTracking(true);navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);navigation->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);navigation->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);navigation->setResizeMode(QListView::Adjust);
+ // Seven rows by key; a name too wide at large text wraps rather than eliding or widening the rail.
+ const QHash<QString,QString> glyphs{{"General","preferences"},{"Capture","region"},{"Output","save"},{"Text","redact"},{"Shortcuts","shortcuts"},{"Advanced","settings"},{"Errors","alert"}};
+ for(const auto& key:pageKeys()){auto* item=new QListWidgetItem(Ui::icon(glyphs.value(key)),pageName(key),navigation);item->setData(Qt::UserRole,key);item->setData(Ui::NavigationDelegate::WrapLabelRole,true);}
+ // The list takes the rail's height and scrolls when it can't fit (as History's sidebar
+ // does), so the window's minimum height never grows with the rows.
+ navigation->setMinimumHeight(Ui::scaled(Ui::Metric::navRow)+4);navigation->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Ignored);Ui::transparentView(navigation);railBox->addWidget(navigation,1);outer->addWidget(rail);
  auto* content=new QWidget(this);outer->addWidget(content,1);auto* layout=new QVBoxLayout(content);layout->setContentsMargins(0,0,0,0);layout->setSpacing(0);
- tabs_=Ui::wheelSafe<QTabWidget>(this);tabs_->setObjectName("settingsTabs");tabs_->setAccessibleName("Settings categories");tabs_->tabBar()->hide();tabs_->setDocumentMode(true);layout->addWidget(tabs_,1);
+ tabs_=Ui::wheelSafe<QTabWidget>(this);tabs_->setObjectName("settingsTabs");tabs_->setAccessibleName("Settings categories");tabs_->tabBar()->hide();// The rail chooses pages: the hidden tab bar (the tab widget's focus proxy) must not take Tab, or Tab never leaves the rail.
+ tabs_->tabBar()->setFocusPolicy(Qt::NoFocus);tabs_->setFocusPolicy(Qt::NoFocus);tabs_->setDocumentMode(true);layout->addWidget(tabs_,1);
  connect(navigation,&QListWidget::currentRowChanged,tabs_,[this](int row){if(row>=0)tabs_->setCurrentIndex(row);});connect(tabs_,&QTabWidget::currentChanged,this,[this]{clearCompletedFeedback();});connect(tabs_,&QTabWidget::currentChanged,navigation,[navigation](int index){const QSignalBlocker block(navigation);navigation->setCurrentRow(index);});
- const QHash<QString,QString> pageIntros{{"General","Startup, notifications, appearance and updates."},{"Capture","Output, sharing, region selection, local copies and file names."},{"Shortcuts","Global shortcuts for captures and uploads."},{"Advanced","Limits, history retention, diagnostics and configuration."}};
- // Pages keep their original keys in object names (settingsPageHeadingShortcuts)
- // and in the hidden tab bar's text; only the visible heading and rail name change.
- const QHash<QString,QString> pageNames{{"Shortcuts","Hotkeys"}};
+ // Hidden on purpose (CompactPageHeading); kept true for agents and accessibility.
+ const QHash<QString,QString> pageIntros{{"General","Startup, notifications, appearance and updates."},{"Capture","Region selection, capture delay, scrolling capture, screen recording and capture style."},{"Output","Where captures go, sharing, local copies and file names."},{"Text","Text recognition languages, your redaction list and the sensitive-text check."},{"Shortcuts","Global shortcuts for captures and uploads."},{"Advanced","Limits, history retention, diagnostics and configuration."}};
+ // Pages keep their keys in object names (settingsPageHeadingShortcuts, settingsPageHeadingOutput)
+ // and in the hidden tab bar's text, so "&" never reaches either; only the visible heading and rail name differ.
  QHash<QString,QHBoxLayout*> pageTitles;
- auto scrollPage=[&](const QString& title){auto* body=new Ui::Surface("preferencePage");auto* box=new QVBoxLayout(body);box->setContentsMargins(space(Space::xxl),qMin(Ui::pageHeaderTop(),space(Space::l)),space(Space::xxl),space(Space::xl));box->setSpacing(space(Space::xxl));box->setAlignment(Qt::AlignTop);auto* header=new QWidget(body);header->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Maximum);header->setMaximumWidth(Ui::scaled(760));auto* headerBox=new QVBoxLayout(header);headerBox->setContentsMargins(0,0,0,0);headerBox->setSpacing(space(Space::s));auto* heading=new QLabel(pageNames.value(title,title),header);Ui::role(heading,"title");heading->setMinimumHeight(Ui::scaled(Ui::Metric::control));heading->setAlignment(Qt::AlignLeft|Qt::AlignVCenter);auto* titleRow=pageTitles[title]=new QHBoxLayout;titleRow->setContentsMargins(0,0,0,0);titleRow->setSpacing(space(Space::l));titleRow->addWidget(heading,1,Qt::AlignVCenter);headerBox->addLayout(titleRow);auto* intro=new QLabel(pageIntros.value(title),header);intro->setWordWrap(true);Ui::role(intro,"muted");headerBox->addWidget(intro);addPreferenceWidget(box,header);auto* scroll=new QScrollArea;scroll->setWidgetResizable(true);scroll->setFrameShape(QFrame::NoFrame);scroll->setWidget(body);heading->setObjectName("settingsPageHeading"+title);intro->setObjectName("settingsPageDescription"+title);new CompactPageHeading(scroll,heading,intro);Ui::responsiveColumns(titleRow,scroll->viewport(),400);tabs_->addTab(scroll,title);return box;};
- auto* general=scrollPage("General");auto* capture=scrollPage("Capture");auto* shortcutsPage=scrollPage("Shortcuts");auto* advancedPage=scrollPage("Advanced");
- // #1753: the Error log, a page of its own after Advanced (index 4), so earlier pages keep their indexes.
+ auto scrollPage=[&](const QString& title){auto* body=new Ui::Surface("preferencePage");auto* box=new QVBoxLayout(body);box->setContentsMargins(space(Space::xxl),qMin(Ui::pageHeaderTop(),space(Space::l)),space(Space::xxl),space(Space::xl));box->setSpacing(space(Space::xxl));box->setAlignment(Qt::AlignTop);auto* header=new QWidget(body);header->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Maximum);header->setMaximumWidth(Ui::scaled(760));auto* headerBox=new QVBoxLayout(header);headerBox->setContentsMargins(0,0,0,0);headerBox->setSpacing(space(Space::s));auto* heading=new QLabel(pageName(title),header);Ui::role(heading,"title");heading->setMinimumHeight(Ui::scaled(Ui::Metric::control));heading->setAlignment(Qt::AlignLeft|Qt::AlignVCenter);auto* titleRow=pageTitles[title]=new QHBoxLayout;titleRow->setContentsMargins(0,0,0,0);titleRow->setSpacing(space(Space::l));titleRow->addWidget(heading,1,Qt::AlignVCenter);headerBox->addLayout(titleRow);auto* intro=new QLabel(pageIntros.value(title),header);intro->setWordWrap(true);Ui::role(intro,"muted");headerBox->addWidget(intro);addPreferenceWidget(box,header);auto* scroll=new QScrollArea;scroll->setWidgetResizable(true);scroll->setFrameShape(QFrame::NoFrame);scroll->setWidget(body);heading->setObjectName("settingsPageHeading"+title);intro->setObjectName("settingsPageDescription"+title);new CompactPageHeading(scroll,heading,intro);Ui::responsiveColumns(titleRow,scroll->viewport(),400);tabs_->addTab(scroll,title);return box;};
+ auto* general=scrollPage("General");auto* capture=scrollPage("Capture");auto* output=scrollPage("Output");auto* textPage=scrollPage("Text");auto* shortcutsPage=scrollPage("Shortcuts");auto* advancedPage=scrollPage("Advanced");
+ // #1753: the Error log, a page of its own after Advanced.
  errorLogPage_=new ErrorLogPage(settings_,this);tabs_->addTab(errorLogPage_,"Errors");
+ const auto preferencePages={general,capture,output,textPage,shortcutsPage,advancedPage};
  connect(errorLogPage_,&ErrorLogPage::destinationRequested,this,&SettingsWindow::destinationSettingsRequested);
  connect(errorLogPage_,&ErrorLogPage::historyRequested,this,&SettingsWindow::historyItemRequested);
- connect(errorLogPage_,&ErrorLogPage::unresolvedChanged,navigation,[navigation](int open){auto* item=navigation->item(4);if(!item)return;item->setData(Ui::NavigationDelegate::TrailingRole,open>0?QString::number(open):QString{});item->setData(Qt::AccessibleDescriptionRole,open>0?QStringLiteral("%1 open").arg(open):QString{});});
+ connect(errorLogPage_,&ErrorLogPage::unresolvedChanged,navigation,[navigation](int open){QListWidgetItem* item=nullptr;for(int row=0;row<navigation->count()&&!item;++row)if(navigation->item(row)->data(Qt::UserRole)=="Errors")item=navigation->item(row);if(!item)return;item->setData(Ui::NavigationDelegate::TrailingRole,open>0?QString::number(open):QString{});item->setData(Qt::AccessibleDescriptionRole,open>0?QStringLiteral("%1 open").arg(open):QString{});});
  // The rail counts open problems from the first snapshot, before the page has loaded.
  if(const int open=settings_.errorLog()["unresolved"].toInt();open>0)emit errorLogPage_->unresolvedChanged(open);
  navigation->setCurrentRow(0);
  QList<QFormLayout*> preferenceForms;
- auto section=[&](QVBoxLayout* box,const QString& heading,const QString& description=QString{}){if(box==general||box==capture||box==advancedPage){auto* form=PreferenceRows::card(box,heading,description);preferenceForms.append(form);return form;}auto* card=Ui::card(heading,description,this);card->layout()->setSizeConstraint(QLayout::SetMinimumSize);box->addWidget(card);auto* form=new QFormLayout;Ui::styleForm(form);qobject_cast<QVBoxLayout*>(card->layout())->addLayout(form);return form;};
+ auto section=[&](QVBoxLayout* box,const QString& heading,const QString& description=QString{}){if(box==general||box==capture||box==output||box==textPage||box==advancedPage){auto* form=PreferenceRows::card(box,heading,description);preferenceForms.append(form);return form;}auto* card=Ui::card(heading,description,this);card->layout()->setSizeConstraint(QLayout::SetMinimumSize);box->addWidget(card);auto* form=new QFormLayout;Ui::styleForm(form);qobject_cast<QVBoxLayout*>(card->layout())->addLayout(form);return form;};
  auto bind=[&](QWidget* widget,const QString& path){widget->setProperty("configPath",path);};
  auto setting=[&](QFormLayout* form,const QString& label,QWidget* control,const QString& path,const QString& hint=QString{},const QString& unit=QString{}){
   if(!qobject_cast<QCheckBox*>(control))control->setAccessibleName(label);if(qobject_cast<QLineEdit*>(control)||qobject_cast<QComboBox*>(control)||qobject_cast<QAbstractSpinBox*>(control))control->setMinimumHeight(Ui::scaled(Ui::Metric::control));if(qobject_cast<QLineEdit*>(control))control->setMaximumWidth(Ui::scaled(480));if(qobject_cast<QAbstractSpinBox*>(control))control->setMaximumWidth(qMax(Ui::scaled(120),control->minimumSizeHint().width()));bind(control,path);const bool separateHints=form->property("separateFieldHints").toBool();QLabel* fieldHint=nullptr;auto* wrapper=new FormRow;wrapper->setProperty("preferenceCaption",label);wrapper->setProperty("visualRole","settingRow");auto* column=new QVBoxLayout(wrapper);column->setSizeConstraint(QLayout::SetMinimumSize);column->setContentsMargins(0,0,0,separateHints?space(Space::s):0);column->setSpacing(space(Space::xs));auto* row=new QHBoxLayout;row->setContentsMargins(0,0,0,0);row->setSpacing(space(Space::s));if(unit.isEmpty()){row->addWidget(control,1);if(qobject_cast<QLineEdit*>(control))row->setAlignment(control,Qt::AlignLeft|Qt::AlignVCenter);}
   else{auto* unitField=new QWidget;auto* unitLayout=new QHBoxLayout(unitField);unitLayout->setContentsMargins(0,0,0,0);unitLayout->setSpacing(0);control->setProperty("hasUnit",true);unitLayout->addWidget(control,1);auto* suffix=new QLabel(unit);suffix->setProperty("visualRole","unitSuffix");unitLayout->addWidget(suffix);row->addWidget(unitField,1);}
   row->addStrut(Ui::scaled(Ui::Metric::control));column->addLayout(row);auto* error=new QLabel;error->setWordWrap(true);error->setObjectName(control->objectName()+"Error");error->setProperty("visualRole","error");error->hide();column->addWidget(error);errors_[control]=error;
   if(!hint.isEmpty()){QLabel* text=control->objectName()=="s3Bucket"?new Ui::ElidedLabel:new QLabel; text->setText(hint);if(auto* elided=qobject_cast<Ui::ElidedLabel*>(text))elided->setElideMode(Qt::ElideMiddle);text->setObjectName(control->objectName()+"Hint");text->setWordWrap(control->objectName()!="s3Bucket");Ui::role(text,"meta");if(separateHints){fieldHint=text;text->setProperty("separateFieldHint",true);text->setContentsMargins(0,0,0,space(Space::s));column->setContentsMargins(0,0,0,0);}else{column->addWidget(text);text->ensurePolished();text->show();wrapper->setMinimumHeight(control->minimumHeight()+space(Space::xs)+text->minimumSizeHint().height());}}
-  const auto help=settingHelp(path,control->objectName());const bool advancedRoutine=tabs_->widget(advancedTab)->isAncestorOf(form->parentWidget())&&path.section('/',-1)!="historyRetentionDays"&&control->objectName()!="debugLogging";const bool routine=(path.startsWith("/naming/")&&path.endsWith("Template"))||advancedRoutine||QStringList{"maxFileBytes","maxBatchBytes","maxFiles","pendingOperations","imageBytes","imagePixels","clipboardTextBytes","concurrentUploads"}.contains(path.section('/',-1));if(auto* check=qobject_cast<QCheckBox*>(control)){
+  const auto help=settingHelp(path,control->objectName());const bool advancedRoutine=tabs_->widget(pageIndex("Advanced"))->isAncestorOf(form->parentWidget())&&path.section('/',-1)!="historyRetentionDays"&&control->objectName()!="debugLogging";const bool routine=(path.startsWith("/naming/")&&path.endsWith("Template"))||advancedRoutine||QStringList{"maxFileBytes","maxBatchBytes","maxFiles","pendingOperations","imageBytes","imagePixels","clipboardTextBytes","concurrentUploads"}.contains(path.section('/',-1));if(auto* check=qobject_cast<QCheckBox*>(control)){
    form->addRow(wrapper);check->setAccessibleName(check->text());if(!help.isEmpty()&&!routine&&control->objectName()!="debugLogging")row->addWidget(Ui::helpButton(check->text(),help,control,wrapper),0,Qt::AlignLeft);check->setAccessibleDescription(help.isEmpty()?hint:help+(hint.isEmpty()?QString{}:" "+hint));check->setProperty("settingDescription",check->accessibleDescription());row->setStretchFactor(check,0);row->addStretch(1);
   }else form->addRow(Ui::settingLabel(label,routine?QString{}:help,control,this),wrapper);if(routine){control->setToolTip(help);control->setAccessibleDescription(help);control->setProperty("settingDescription",help);}if(help.isEmpty()){const auto description=qobject_cast<QCheckBox*>(control)?label+(hint.isEmpty()?QString{}:". "+hint):hint;control->setAccessibleDescription(description);control->setProperty("settingDescription",description);}if(fieldHint)form->addRow(static_cast<QWidget*>(nullptr),fieldHint);return wrapper;
  };
@@ -1043,17 +1081,21 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  connect(downloadUpdate_,&QPushButton::clicked,this,[this,updateBrowser]{const QUrl url(settings_.diagnostics()["update"].toObject()["result"].toObject()["downloadUrl"].toString());if(url.scheme()=="https")host::openLink(url,updateBrowser->opening(url));});
  connect(releaseNotes_,&QPushButton::clicked,this,[this,updateBrowser]{const QUrl url(settings_.diagnostics()["update"].toObject()["result"].toObject()["notesUrl"].toString());if(url.scheme()=="https")host::openLink(url,updateBrowser->opening(url));});
 
- auto* captureDefaults=section(capture,"Capture output","Where captures and clipboard uploads go, and whether they get a share link.");
+ auto* captureDefaults=section(output,"Capture output","Where captures and clipboard uploads go, and whether they get a share link. Add or edit destinations in Destinations.");
  captureProfile_=choices(this,"defaultCaptureDestination",{});auto* destinationRow=setting(captureDefaults,"Destination",captureProfile_,{});
  // With no destination and no local copy every capture fails: say so right under
- // Destination, where it is seen first, with the two ways out (#596 review).
+ // Destination, where it is seen first, with the two ways out (#596 review). #2151: the
+ // warning and its buttons stay one block, flush with Destination's label edge; the buttons
+ // stack when their measured widths don't fit beside each other.
  captureOutputBlock_=new QWidget;captureOutputBlock_->setObjectName("captureOutputBlock");auto* blockLayout=new QVBoxLayout(captureOutputBlock_);blockLayout->setContentsMargins(0,space(Space::xs),0,0);blockLayout->setSpacing(space(Space::s));
  captureOutputNotice_=Ui::warningLabel({});captureOutputNotice_->setObjectName("captureOutputNotice");captureOutputNotice_->setWordWrap(true);blockLayout->addWidget(captureOutputNotice_);
- auto* blockActions=new QHBoxLayout;blockActions->setContentsMargins(0,0,0,0);blockActions->setSpacing(space(Space::s));
- auto* enableLocal=new QPushButton("Keep a local copy");enableLocal->setObjectName("enableLocalCopies");enableLocal->setAccessibleName("Turn on Keep a local copy");blockActions->addWidget(enableLocal);
- chooseOutput_=new QPushButton("Choose a destination");chooseOutput_->setObjectName("chooseCaptureDestination");blockActions->addWidget(chooseOutput_);blockActions->addStretch();blockLayout->addLayout(blockActions);
+ auto* blockActions=new QBoxLayout(QBoxLayout::LeftToRight);blockActions->setContentsMargins(0,0,0,0);blockActions->setSpacing(space(Space::s));blockActions->setAlignment(Qt::AlignLeft);
+ auto* enableLocal=new QPushButton("Keep a local copy");enableLocal->setObjectName("enableLocalCopies");enableLocal->setAccessibleName("Turn on Keep a local copy");enableLocal->setSizePolicy(QSizePolicy::Maximum,QSizePolicy::Fixed);blockActions->addWidget(enableLocal,0,Qt::AlignLeft);
+ chooseOutput_=new QPushButton("Choose a destination");chooseOutput_->setObjectName("chooseCaptureDestination");chooseOutput_->setSizePolicy(QSizePolicy::Maximum,QSizePolicy::Fixed);blockActions->addWidget(chooseOutput_,0,Qt::AlignLeft);blockLayout->addLayout(blockActions);
+ new ButtonStackSizer(captureOutputBlock_,blockActions,{enableLocal,chooseOutput_});
  qobject_cast<QVBoxLayout*>(destinationRow->layout())->addWidget(captureOutputBlock_);captureOutputBlock_->hide();
- connect(enableLocal,&QPushButton::clicked,this,[this]{keep_->setChecked(true);keep_->setFocus(Qt::OtherFocusReason);});
+ // Local copies is on this page too: the button turns the checkbox on and lands on it.
+ connect(enableLocal,&QPushButton::clicked,this,[this]{keep_->setChecked(true);revealAndFocus(keep_);});
  connect(chooseOutput_,&QPushButton::clicked,this,[this]{if(captureProfile_->count()>1){captureProfile_->setFocus(Qt::OtherFocusReason);captureProfile_->showPopup();}else emit destinationsRequested();});
  captureSharing_=choices(this,"defaultCaptureSharing",{});for(const auto& mode:QStringList{"default","share","private"})captureSharing_->addItem(sharingLabel(mode),mode);setting(captureDefaults,"Sharing",captureSharing_,{});
  uploadClipboard_=choices(this,"uploadClipboardBehavior",{});uploadClipboard_->addItem("Copy each link as it finishes","each_link");uploadClipboard_->addItem("Copy a list when uploads finish","list");setting(captureDefaults,"After uploading",uploadClipboard_,"/preferences/uploadClipboardBehavior");
@@ -1094,8 +1136,68 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  auto* delayForm=section(capture,"Capture delay","Screenshots and Copy text can wait a few seconds first, with a countdown you can cancel. Scrolling capture and recording never wait.");
  captureDelay_=choices(this,"captureDelaySeconds",{});for(const int seconds:Settings::captureDelayChoices())captureDelay_->addItem(seconds?QStringLiteral("%1 seconds").arg(seconds):QStringLiteral("None"),seconds);setting(delayForm,"Wait before capturing",captureDelay_,"/preferences/captureDelaySeconds");
  captureDelayShortcuts_=new PreferenceCheck("Also delay captures started by a hotkey");captureDelayShortcuts_->setObjectName("captureDelayShortcuts");setting(delayForm,"Hotkeys",captureDelayShortcuts_,"/preferences/captureDelayShortcuts",{});
+ auto* scrollForm=section(capture,"Scrolling capture","Select scrollable content and capture a tall image.");
+ scrollHeight_=Ui::wheelSafe<QSpinBox>(this);scrollHeight_->setObjectName("scrollCaptureMaxHeight");scrollHeight_->setRange(2000,60000);scrollHeight_->setSingleStep(1000);setting(scrollForm,"Maximum height (px)",scrollHeight_,"/preferences/scrollCaptureMaxHeight");
+ scrollAutoScroll_=new PreferenceCheck("Start with auto-scroll");scrollAutoScroll_->setObjectName("scrollCaptureAutoScroll");setting(scrollForm,"Who scrolls",scrollAutoScroll_,"/preferences/scrollCaptureAutoScroll","When off (default), you scroll the page yourself. When on, put.gd scrolls automatically and pauses if you move the mouse.");
+ scrollFromTop_=new PreferenceCheck("Auto-scroll goes to the top first");scrollFromTop_->setObjectName("scrollCaptureFromTop");setting(scrollForm,"Start position",scrollFromTop_,"/preferences/scrollCaptureFromTop");
+ // #1428: the languages Copy text reads. Up to three, from the installed
+ // Tesseract data; Automatic is the desktop's language when installed, then English.
+ auto* textForm=section(textPage,"Text recognition","Copy text, Quick redact and the sensitive-text check read text in these languages.");
+ for(const auto* caption:{"Language","Second language","Third language"}){
+  auto* language=choices(this,QStringLiteral("textRecognitionLanguage%1").arg(textLanguages_.size()+1),{});textLanguages_.append(language);
+  setting(textForm,caption,language,"/preferences/textRecognitionLanguages");
+ }
+ // A second or third language only follows a chosen first one.
+ connect(textLanguages_.first(),&QComboBox::currentIndexChanged,this,[this]{const bool chosen=!textLanguages_.first()->currentData().toString().isEmpty();for(auto* language:textLanguages_.mid(1))language->setEnabled(chosen);});
+ textRecognitionStatus_=Ui::label({},"body");textRecognitionStatus_->setObjectName("textRecognitionStatus");textRecognitionStatus_->setAccessibleName("Text recognition status");Ui::role(textRecognitionStatus_,"muted");textRecognitionStatus_->setWordWrap(true);textForm->addRow(textRecognitionStatus_);
+ // #1618: Quick redact's saved list. Words are matched ignoring case, patterns are regular expressions as written; both stay in config.json on this machine.
+ // #2151: its own card; each box carries its rule as a note attached under it (preferenceNote).
+ {auto* listForm=section(textPage,"My redaction list","Quick redact uses this list. So does the sensitive-text check, when it is on and its My redaction list kind isn't Off. Both boxes stay in put.gd's configuration file and are never uploaded or logged.");
+  const auto lines=[this](const QString& name,const QString& placeholder){auto* edit=new QPlainTextEdit(this);edit->setObjectName(name);edit->setPlaceholderText(placeholder);edit->setTabChangesFocus(true);edit->setLineWrapMode(QPlainTextEdit::NoWrap);edit->setMinimumHeight(Ui::scaled(88));edit->setMaximumHeight(Ui::scaled(128));return edit;};
+  const auto box=[&](QPlainTextEdit* edit,const QString& label,const QString& path,const QString& note){auto* row=setting(listForm,label,edit,path,note);if(auto* hint=row->findChild<QLabel*>(edit->objectName()+"Hint"))hint->setProperty("preferenceNote",true);};
+  quickRedactTerms_=lines("quickRedactTerms","For example, Project Apollo");
+  box(quickRedactTerms_,"Words and phrases","/preferences/quickRedactTerms","One per line. Case doesn't matter.");
+  quickRedactPatterns_=lines("quickRedactPatterns","For example, \\bJIRA-\\d+\\b");
+  box(quickRedactPatterns_,"Regular expressions","/preferences/quickRedactPatterns","One per line. Case matters unless a pattern starts with (?i). A pattern that matches empty text is refused.");}
+ // #1804: off by default. #1820: each kind is Off, Warn (put.gd asks first) or Redact automatically (covered, no prompt).
+ // #2151: its own card after the list it refers to. The kinds show only while the check is on and
+ // text recognition is available (showSensitiveCheck); hiding resets nothing.
+ auto* sensitiveForm=sensitiveForm_=section(textPage,"Sensitive text");
+ sensitiveCheck_=new PreferenceCheck("Check captures for sensitive text before uploading");sensitiveCheck_->setObjectName("sensitiveTextCheck");
+ {auto* row=setting(sensitiveForm,"Before uploading",sensitiveCheck_,"/preferences/sensitiveTextCheck","Takes about 1 second per capture (default: off) and can miss small or low-contrast text. It checks screenshots, clipboard images and PNG or JPEG files before they upload, but not recordings or images from Capture region & edit.");
+  // The one line about an unavailable recognizer, inside the checkbox's row (the full reason is in
+  // Text recognition): a warning while the check is on, a muted status line set apart from the note while off.
+  sensitiveUnavailable_=Ui::warningLabel("Text recognition is unavailable, so put.gd asks you before each upload it would have checked.");sensitiveUnavailable_->setObjectName("sensitiveTextUnavailable");sensitiveUnavailable_->setAccessibleName("Sensitive-text check status");sensitiveUnavailable_->setProperty("uiWarningTop",space(Space::s));sensitiveUnavailable_->setProperty("preferenceNote",true);sensitiveUnavailable_->hide();qobject_cast<QVBoxLayout*>(row->layout())->addWidget(sensitiveUnavailable_);
+  sensitiveCannotCheck_=Ui::label("Captures can't be checked while text recognition is unavailable.","muted");sensitiveCannotCheck_->setWordWrap(true);sensitiveCannotCheck_->setObjectName("sensitiveTextCannotCheck");sensitiveCannotCheck_->setAccessibleName("Sensitive-text check status");sensitiveCannotCheck_->setContentsMargins(0,space(Space::s),0,0);sensitiveCannotCheck_->setProperty("preferenceNote",true);sensitiveCannotCheck_->hide();qobject_cast<QVBoxLayout*>(row->layout())->addWidget(sensitiveCannotCheck_);}
+ {// A shortcut, not a mode: it sets every kind below at once.
+  auto* all=new QToolButton(this);all->setObjectName("sensitiveTextApplyAll");all->setText("Apply to all kinds");all->setIcon(Ui::icon("redact"));all->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+  all->setAccessibleName("Apply to all kinds");all->setToolTip("Set every kind below to Off, Warn or Redact automatically");Ui::role(all,"quiet");all->setProperty("uiFlush",true);all->setPopupMode(QToolButton::InstantPopup);
+  auto* menu=new QMenu(all);menu->setObjectName("sensitiveTextApplyAllMenu");
+  for(const auto& [value,text]:QList<QPair<QString,QString>>{{"off","Off"},{"warn","Warn"},{"redact","Redact automatically"}}){
+   auto* action=menu->addAction(text);action->setObjectName("sensitiveTextApplyAll_"+value);
+   // All seven change before one edit is queued, so no save sees some of them changed.
+   connect(action,&QAction::triggered,this,[this,value]{for(auto* kind:std::as_const(sensitiveKinds_)){const QSignalBlocker quiet(kind);kind->setCurrentIndex(kind->findData(value));}queueEdit(sensitiveKinds_.value("card"));});
+  }
+  all->setMenu(menu);sensitiveApplyAll_=all;
+  // What Warn and Redact automatically mean, only where those choices are.
+  auto* row=sensitiveApplyRow_=new QWidget(this);row->setObjectName("sensitiveTextCategories");auto* rowColumn=new QVBoxLayout(row);rowColumn->setContentsMargins(0,0,0,0);rowColumn->setSpacing(space(Space::xs));auto* line=new QHBoxLayout;line->setContentsMargins(0,0,0,0);line->addWidget(all);line->addStretch(1);rowColumn->addLayout(line);
+  auto* meaning=PreferenceRows::caption("Warn asks before uploading, and Redact automatically covers matches without asking.");meaning->setObjectName("sensitiveTextApplyAllHint");rowColumn->addWidget(meaning);sensitiveForm->addRow(row);
+  const QList<QPair<QString,QString>> labels{{"card","Card numbers"},{"key","Keys and tokens"},{"list","My redaction list"},{"email","Email addresses"},{"phone","Phone numbers"},{"ip","IP addresses"},{"name","My username and name"}};
+  for(const auto& [category,label]:labels){
+   auto* kind=choices(this,"sensitiveTextKind_"+category,{});kind->addItem("Off","off");kind->addItem("Warn","warn");kind->addItem("Redact automatically","redact");
+   setting(sensitiveForm,label,kind,"/preferences/sensitiveTextCheck");sensitiveKinds_.insert(category,kind);
+  }
+  connect(sensitiveCheck_,&QCheckBox::toggled,this,[this]{showSensitiveCheck();});}
  // #984: the rate of new recordings; the recorder lowers it while one runs if the machine can't keep up.
- // #1893: Capture style, off by default. The rows below the switch show only while it is on; the
+ auto* recordingForm=section(capture,"Screen recording","Record screen, from the tray, the dashboard or its hotkey.");
+ recordingFrameRate_=choices(this,"recordingFrameRate",{});recordingFrameRate_->addItem("30 frames per second",30);recordingFrameRate_->addItem("60 frames per second",60);setting(recordingForm,"Frame rate",recordingFrameRate_,"/preferences/recordingFrameRate");
+ // #1364: which input the recording bar's Microphone toggle opens, and rings at clicks.
+ recordingMicrophone_=choices(this,"recordingMicrophoneDevice",{});recordingMicrophone_->addItem("System default",QString());setting(recordingForm,"Microphone",recordingMicrophone_,"/preferences/recordingMicrophoneDevice");connect(recordingMicrophone_,&QComboBox::activated,this,[this]{refreshRecordingInputs(true);});
+ recordingMicrophoneStatus_=Ui::label({},"body");recordingMicrophoneStatus_->setObjectName("recordingMicrophoneStatus");Ui::role(recordingMicrophoneStatus_,"muted");recordingMicrophoneStatus_->setWordWrap(true);recordingMicrophoneStatus_->hide();recordingForm->addRow(recordingMicrophoneStatus_);
+ recordingClicks_=new PreferenceCheck("Draw a ring at each click");recordingClicks_->setObjectName("recordingClickHighlights");setting(recordingForm,"Click highlights",recordingClicks_,"/preferences/recordingClickHighlights",{});
+ recordingClicksStatus_=Ui::label({},"body");recordingClicksStatus_->setObjectName("recordingClickHighlightsStatus");Ui::role(recordingClicksStatus_,"muted");recordingClicksStatus_->setWordWrap(true);recordingClicksStatus_->hide();recordingForm->addRow(recordingClicksStatus_);
+ // #1893: Capture style, off by default. #2151: last on Capture, as the card that grows (to about a
+ // screen with Custom and its preview), so every short card above it stays in view. The rows below the switch show only while it is on; the
  // backdrop rows only for Custom. Every row edits styleDraft_, written as one preferences.captureStyle.
  {
   auto* styleForm=section(capture,"Capture style","Add a backdrop, padding, rounded corners, and a shadow around screenshots.");
@@ -1133,7 +1235,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
   {
    auto* row=new QWidget(this);row->setObjectName("captureStylePreviewRow");auto* column=new QVBoxLayout(row);column->setContentsMargins(0,0,0,0);column->setSpacing(space(Space::xs));
    stylePreview_=new QLabel(row);stylePreview_->setObjectName("captureStylePreview");stylePreview_->setAccessibleName("Capture style preview");stylePreview_->setFixedSize(Ui::scaled(320),Ui::scaled(200));stylePreview_->setAlignment(Qt::AlignLeft|Qt::AlignVCenter);column->addWidget(stylePreview_);
-   styleSize_=Ui::label({},"meta",row);styleSize_->setObjectName("captureStyleSize");styleSize_->setWordWrap(true);column->addWidget(styleSize_);
+   styleSize_=Ui::label({},"meta",row);styleSize_->setObjectName("captureStyleSize");styleSize_->setProperty("preferenceNote",true);stylePreview_->setProperty("preferenceNote",true);styleSize_->setWordWrap(true);column->addWidget(styleSize_);
    styleForm->addRow(Ui::settingLabel("Preview",{},stylePreview_,this),row);styleRows_.append(row);
   }
   connect(styleEnabled_,&QCheckBox::toggled,this,[this](bool on){if(!loading_)editCaptureStyle([on](CaptureStyle& style){style.enabled=on;});});
@@ -1152,57 +1254,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
   connect(styleCorners_,&QCheckBox::toggled,this,[this](bool on){if(!loading_)editCaptureStyle([on](CaptureStyle& style){style.corners=on;});});
   connect(styleShadow_,&QCheckBox::toggled,this,[this](bool on){if(!loading_)editCaptureStyle([on](CaptureStyle& style){style.shadow=on;});});
  }
- auto* scrollForm=section(capture,"Scrolling capture","Select scrollable content and capture a tall image.");
- scrollHeight_=Ui::wheelSafe<QSpinBox>(this);scrollHeight_->setObjectName("scrollCaptureMaxHeight");scrollHeight_->setRange(2000,60000);scrollHeight_->setSingleStep(1000);setting(scrollForm,"Maximum height (px)",scrollHeight_,"/preferences/scrollCaptureMaxHeight");
- scrollAutoScroll_=new PreferenceCheck("Start with auto-scroll");scrollAutoScroll_->setObjectName("scrollCaptureAutoScroll");setting(scrollForm,"Who scrolls",scrollAutoScroll_,"/preferences/scrollCaptureAutoScroll","When off (default), you scroll the page yourself. When on, put.gd scrolls automatically and pauses if you move the mouse.");
- scrollFromTop_=new PreferenceCheck("Auto-scroll goes to the top first");scrollFromTop_->setObjectName("scrollCaptureFromTop");setting(scrollForm,"Start position",scrollFromTop_,"/preferences/scrollCaptureFromTop");
- // #1428: the languages Copy text reads. Up to three, from the installed
- // Tesseract data; Automatic is the desktop's language when installed, then English.
- auto* textForm=section(capture,"Text recognition","Copy text reads the text and QR codes in a region you select. Nothing is saved or uploaded.");
- for(const auto* caption:{"Language","Second language","Third language"}){
-  auto* language=choices(this,QStringLiteral("textRecognitionLanguage%1").arg(textLanguages_.size()+1),{});textLanguages_.append(language);
-  setting(textForm,caption,language,"/preferences/textRecognitionLanguages");
- }
- // A second or third language only follows a chosen first one.
- connect(textLanguages_.first(),&QComboBox::currentIndexChanged,this,[this]{const bool chosen=!textLanguages_.first()->currentData().toString().isEmpty();for(auto* language:textLanguages_.mid(1))language->setEnabled(chosen);});
- textRecognitionStatus_=Ui::label({},"body");textRecognitionStatus_->setObjectName("textRecognitionStatus");textRecognitionStatus_->setAccessibleName("Text recognition status");Ui::role(textRecognitionStatus_,"muted");textRecognitionStatus_->setWordWrap(true);textForm->addRow(textRecognitionStatus_);
- // #1618: Quick redact's saved list. Words are matched ignoring case, patterns are regular expressions as written; both stay in config.json on this machine.
- {const auto lines=[this](const QString& name,const QString& placeholder){auto* edit=new QPlainTextEdit(this);edit->setObjectName(name);edit->setPlaceholderText(placeholder);edit->setTabChangesFocus(true);edit->setLineWrapMode(QPlainTextEdit::NoWrap);edit->setMinimumHeight(Ui::scaled(88));edit->setMaximumHeight(Ui::scaled(128));return edit;};
-  const auto note=[&](const QString& name,const QString& text){auto* label=Ui::label(text,"body");label->setObjectName(name);Ui::role(label,"muted");label->setWordWrap(true);textForm->addRow(label);};
-  quickRedactTerms_=lines("quickRedactTerms","One word or phrase per line");
-  setting(textForm,"Always suggest redacting",quickRedactTerms_,"/preferences/quickRedactTerms");
-  note("quickRedactTermsHint","Quick redact's \"My redaction list\" covers these wherever recognized text has them, ignoring case. They stay in this configuration file and are never uploaded or logged.");
-  quickRedactPatterns_=lines("quickRedactPatterns","One regular expression per line, for example \\bJIRA-\\d+\\b");
-  setting(textForm,"Patterns (regular expressions)",quickRedactPatterns_,"/preferences/quickRedactPatterns");
-  note("quickRedactPatternsHint","Case matters unless a pattern starts with (?i). A pattern that matches empty text is refused.");}
- // #1804: off by default. #1820: each kind is Off, Warn (put.gd asks first) or Redact automatically (covered, no prompt).
- sensitiveCheck_=new PreferenceCheck("Check captures for sensitive text before uploading");sensitiveCheck_->setObjectName("sensitiveTextCheck");
- setting(textForm,"Before uploading",sensitiveCheck_,"/preferences/sensitiveTextCheck","Takes about 1 second per capture (default: off) and can miss small or low-contrast text. Warn asks before uploading, and Redact automatically covers matches without asking.");
- {// A shortcut, not a mode: it sets every kind below at once.
-  auto* all=new QToolButton(this);all->setObjectName("sensitiveTextApplyAll");all->setText("Apply to all kinds");all->setIcon(Ui::icon("redact"));all->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-  all->setAccessibleName("Apply to all kinds");all->setToolTip("Set every kind below to Off, Warn or Redact automatically");Ui::role(all,"quiet");all->setPopupMode(QToolButton::InstantPopup);
-  auto* menu=new QMenu(all);menu->setObjectName("sensitiveTextApplyAllMenu");
-  for(const auto& [value,text]:QList<QPair<QString,QString>>{{"off","Off"},{"warn","Warn"},{"redact","Redact automatically"}}){
-   auto* action=menu->addAction(text);action->setObjectName("sensitiveTextApplyAll_"+value);
-   // All seven change before one edit is queued, so no save sees some of them changed.
-   connect(action,&QAction::triggered,this,[this,value]{for(auto* kind:std::as_const(sensitiveKinds_)){const QSignalBlocker quiet(kind);kind->setCurrentIndex(kind->findData(value));}queueEdit(sensitiveKinds_.value("card"));});
-  }
-  all->setMenu(menu);sensitiveApplyAll_=all;
-  auto* row=new QWidget(this);row->setObjectName("sensitiveTextCategories");auto* line=new QHBoxLayout(row);line->setContentsMargins(0,0,0,0);line->addWidget(all);line->addStretch(1);textForm->addRow(row);
-  const QList<QPair<QString,QString>> labels{{"card","Card numbers"},{"key","Keys and tokens"},{"list","My redaction list"},{"email","Email addresses"},{"phone","Phone numbers"},{"ip","IP addresses"},{"name","My username and name"}};
-  for(const auto& [category,label]:labels){
-   auto* kind=choices(this,"sensitiveTextKind_"+category,{});kind->addItem("Off","off");kind->addItem("Warn","warn");kind->addItem("Redact automatically","redact");
-   setting(textForm,label,kind,"/preferences/sensitiveTextCheck");sensitiveKinds_.insert(category,kind);
-  }
-  connect(sensitiveCheck_,&QCheckBox::toggled,this,[this]{showSensitiveCheck();});}
- auto* recordingForm=section(capture,"Screen recording","Record screen, from the tray, the dashboard or its hotkey.");
- recordingFrameRate_=choices(this,"recordingFrameRate",{});recordingFrameRate_->addItem("30 frames per second",30);recordingFrameRate_->addItem("60 frames per second",60);setting(recordingForm,"Frame rate",recordingFrameRate_,"/preferences/recordingFrameRate");
- // #1364: which input the recording bar's Microphone toggle opens, and rings at clicks.
- recordingMicrophone_=choices(this,"recordingMicrophoneDevice",{});recordingMicrophone_->addItem("System default",QString());setting(recordingForm,"Microphone",recordingMicrophone_,"/preferences/recordingMicrophoneDevice");connect(recordingMicrophone_,&QComboBox::activated,this,[this]{refreshRecordingInputs(true);});
- recordingMicrophoneStatus_=Ui::label({},"body");recordingMicrophoneStatus_->setObjectName("recordingMicrophoneStatus");Ui::role(recordingMicrophoneStatus_,"muted");recordingMicrophoneStatus_->setWordWrap(true);recordingMicrophoneStatus_->hide();recordingForm->addRow(recordingMicrophoneStatus_);
- recordingClicks_=new PreferenceCheck("Draw a ring at each click");recordingClicks_->setObjectName("recordingClickHighlights");setting(recordingForm,"Click highlights",recordingClicks_,"/preferences/recordingClickHighlights",{});
- recordingClicksStatus_=Ui::label({},"body");recordingClicksStatus_->setObjectName("recordingClickHighlightsStatus");Ui::role(recordingClicksStatus_,"muted");recordingClicksStatus_->setWordWrap(true);recordingClicksStatus_->hide();recordingForm->addRow(recordingClicksStatus_);
- auto* files=section(capture,"Local copies","Captures and clipboard uploads saved on this computer, with or without uploading.");
+ auto* files=section(output,"Local copies","Captures and clipboard uploads saved on this computer, with or without uploading.");
  keep_=new PreferenceCheck("Keep a local copy");keep_->setObjectName("keepUploadCopies");setting(files,"Each capture",keep_,"/archive/keepUploads",{});
  root_=input(this,"archiveRoot");auto* rootRow=setting(files,"Save to",root_,"/archive/root","Use absolute folder paths.");rootRow->setMinimumHeight(0);connect(root_,&QLineEdit::textChanged,this,[this]{inlineError(root_,{});});
  folderChooser_=new FileDialog(this);
@@ -1214,15 +1266,18 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  auto* folderToggle=new QToolButton;folderToggle->setObjectName("categoryFoldersToggle");folderToggle->setText("Different folders by file type");Ui::disclosure(folderToggle);files->addRow(folderToggle);auto* folderPanel=new QWidget;folderPanel->setObjectName("categoryFolders");auto* categoryFolderForm=new QFormLayout(folderPanel);Ui::styleForm(categoryFolderForm);preferenceForms.append(categoryFolderForm);categoryFolderForm->setContentsMargins(0,0,0,0);files->addRow(folderPanel);folderPanel->hide();connect(folderToggle,&QToolButton::toggled,this,[this,folderPanel](bool expanded){folderPanel->setVisible(expanded);emit viewStateChanged();});
  const QHash<QString,QString> categoryLabels{{"images","Images"},{"videos","Recordings"},{"text","Clipboard text"},{"other","Other files"}};for(const auto& category:QStringList{"images","videos","text","other"}){auto* field=folders_[category]=input(this,"folder"+title(category));field->setPlaceholderText("Same as Save to");connect(field,&QLineEdit::textChanged,folderToggle,[folderToggle](const QString& text){if(!text.isEmpty())folderToggle->setChecked(true);});auto* row=setting(categoryFolderForm,categoryLabels.value(category),field,"/archive/folders/"+category);auto* button=new QPushButton("Browse…");button->setAccessibleName("Choose "+categoryLabels.value(category).toLower()+" folder");qobject_cast<QHBoxLayout*>(row->layout()->itemAt(0)->layout())->addWidget(button);connect(button,&QPushButton::clicked,this,[=]{browse(field);});chooserFailure(row,field);}
  connect(keep_,&QCheckBox::toggled,this,[this]{if(!loading_)updateCaptureInheritance();});
- auto* namingForm=section(capture,"File names");naming_=choices(this,"namingMode",{});naming_->addItem("Keep original names","original");naming_->addItem("Random names","generated");naming_->addItem("Custom template","template");setting(namingForm,"Naming",naming_,"/naming/mode");namingForm_=namingForm;
+ auto* namingForm=section(output,"File names");naming_=choices(this,"namingMode",{});naming_->addItem("Keep original names","original");naming_->addItem("Random names","generated");naming_->addItem("Custom template","template");setting(namingForm,"Naming",naming_,"/naming/mode");namingForm_=namingForm;
  randomStyle_=choices(this,"randomStyle",{});randomStyle_->addItem("UUID","uuid");randomStyle_->addItem("Random characters","string");setting(namingForm,"Random name",randomStyle_,"/naming/randomStyle");
  randomLength_=Ui::wheelSafe<QSpinBox>(this);randomLength_->setObjectName("randomLength");randomLength_->setRange(4,64);setting(namingForm,"Length",randomLength_,"/naming/randomLength",{},"characters");
  randomUppercase_=new PreferenceCheck("Include capital letters");randomUppercase_->setObjectName("randomUppercase");setting(namingForm,"Capitals",randomUppercase_,"/naming/randomUppercase");
  randomDigits_=new PreferenceCheck("Include numbers");randomDigits_->setObjectName("randomDigits");setting(namingForm,"Numbers",randomDigits_,"/naming/randomDigits");
  connect(naming_,&QComboBox::currentIndexChanged,this,&SettingsWindow::showRandomNameRows);connect(randomStyle_,&QComboBox::currentIndexChanged,this,&SettingsWindow::showRandomNameRows);
- collision_=choices(this,"collisionPolicy",{"rename","skip","overwrite"});for(int i=0;i<collision_->count();++i)collision_->setItemData(i,collision_->itemText(i));collision_->setItemText(0,"Add a unique suffix");collision_->setItemText(1,"Skip duplicate names");collision_->setItemText(2,"Replace the checked object");setting(namingForm,"When a name exists",collision_,"/naming/collisionPolicy");
- auto* patternToggle=new QToolButton;patternToggle->setObjectName("customFileNamePatternToggle");patternToggle->setText("Custom file-name pattern");Ui::disclosure(patternToggle);auto* patternHeading=new QWidget;auto* patternHeadingLine=new QHBoxLayout(patternHeading);patternHeadingLine->setContentsMargins(0,0,0,0);patternHeadingLine->setSpacing(space(Space::xs));patternHeadingLine->addWidget(patternToggle);patternHeadingLine->addWidget(Ui::helpButton("Custom file-name pattern",settingHelp("/naming/fileTemplate","fileTemplate"),patternToggle,patternHeading));patternHeadingLine->addStretch(1);namingForm->addRow(patternHeading);auto* patternPanel=new QWidget;patternPanel->setObjectName("customFileNamePattern");auto* patternForm=new QFormLayout(patternPanel);Ui::styleForm(patternForm);preferenceForms.append(patternForm);namingForm->addRow(patternPanel);patternPanel->hide();connect(patternToggle,&QToolButton::toggled,patternPanel,&QWidget::setVisible);connect(naming_,&QComboBox::currentIndexChanged,patternToggle,[this,patternToggle]{if(naming_->currentData()=="template")patternToggle->setChecked(true);});
+ // #2151: a standard right-chevron disclosure row, right under the naming rows it belongs to, with
+ // its help button beside the title (a help click never toggles). Hidden under Random names, which
+ // reads none of the four templates (UploadNaming::acquiredName); the saved templates stay.
+ auto* patternToggle=patternToggle_=new QToolButton;patternToggle->setObjectName("customFileNamePatternToggle");patternToggle->setAccessibleName("Custom file-name pattern");Ui::disclosure(patternToggle);auto* patternHelp=Ui::helpButton("Custom file-name pattern",settingHelp("/naming/fileTemplate","fileTemplate"),patternToggle,this);patternRow_=PreferenceRows::disclosure(namingForm,"Custom file-name pattern",nullptr,patternToggle,false,patternHelp);patternRow_->setObjectName("customFileNamePatternRow");auto* patternPanel=patternPanel_=new QWidget;patternPanel->setObjectName("customFileNamePattern");auto* patternForm=new QFormLayout(patternPanel);Ui::styleForm(patternForm);preferenceForms.append(patternForm);namingForm->addRow(patternPanel);patternPanel->hide();connect(patternToggle,&QToolButton::toggled,this,[this](bool open){if(namingForm_&&patternPanel_)namingForm_->setRowVisible(patternPanel_,open&&naming_->currentData()!="generated");emit viewStateChanged();});connect(naming_,&QComboBox::currentIndexChanged,patternToggle,[this,patternToggle]{if(naming_->currentData()=="template")patternToggle->setChecked(true);});
  for(const auto& key:QStringList{"fileTemplate","captureTemplate","imageTemplate","textTemplate"}){templates_[key]=input(this,key);setting(patternForm,key=="fileTemplate"?"Copied & uploaded files":key=="captureTemplate"?"Screen captures":key=="imageTemplate"?"Clipboard images":"Clipboard text",templates_[key],"/naming/"+key);auto* note=PreferenceRows::caption({});note->setObjectName(key+"Applicability");qobject_cast<QVBoxLayout*>(errors_[templates_[key]]->parentWidget()->layout())->addWidget(note);auto applicability=[this,key,note]{const auto mode=naming_->currentData().toString();const bool inactive=mode=="generated"||(key=="fileTemplate"&&mode!="template");note->setText(mode=="generated"?"Inactive while Random names is selected.":"Used only with Custom template naming.");note->setVisible(inactive);};connect(naming_,&QComboBox::currentIndexChanged,note,applicability);applicability();}
+ collision_=choices(this,"collisionPolicy",{"rename","skip","overwrite"});for(int i=0;i<collision_->count();++i)collision_->setItemData(i,collision_->itemText(i));collision_->setItemText(0,"Add a unique suffix");collision_->setItemText(1,"Skip duplicate names");collision_->setItemText(2,"Replace the checked object");setting(namingForm,"When a name exists",collision_,"/naming/collisionPolicy");
  // The rail, the page heading and its intro already name the place: the
 // editor follows under one rule, without a nested "Hotkeys" heading.
  auto* shortcutCard=new QFrame;shortcutCard->setObjectName("shortcutsCard");shortcutCard->setMaximumWidth(Ui::scaled(760));auto* shortcutBox=new QVBoxLayout(shortcutCard);shortcutBox->setContentsMargins(0,0,0,0);shortcutBox->setSpacing(0);shortcutsPage->addWidget(shortcutCard);shortcuts_=new ShortcutEditor(this);shortcutBox->addWidget(shortcuts_);pageTitles["Shortcuts"]->addWidget(shortcuts_->refreshButton(),0,Qt::AlignTop);qobject_cast<QVBoxLayout*>(pageTitles["Shortcuts"]->parentWidget()->layout())->addWidget(shortcuts_->statusLabel());shortcuts_->findChild<QToolButton*>("shortcutDetailsToggle")->hide();shortcuts_->setRecordingControl([session=&settings_,editor=shortcuts_](bool active,std::function<void(Error)> reply){session->setShortcutRecording(active,editor,std::move(reply));});shortcuts_->setRefreshAction([this]{settings_.refreshSnapshot();});
@@ -1480,7 +1535,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  protonFolder_=choices(this,"protonFolder",{});auto* folderRow=setting(folderForm,"Upload folder",protonFolder_,"/profiles/{profile}/settings","Choose a top-level folder for future uploads.");folderRow->setProperty("preferenceStacked",true);auto* createProton=new QPushButton("New folder…");createProton->setObjectName("createProtonFolder");createProton->setSizePolicy(QSizePolicy::Maximum,QSizePolicy::Fixed);
  // The folder fills the value column beside Refresh folders and New folder…, 8 px
  // apart; the two actions move under the folder when the page is narrow.
- {auto* line=qobject_cast<QHBoxLayout*>(folderRow->layout()->itemAt(0)->layout());auto* folderPicker=new QWidget;auto* pickerLayout=new QHBoxLayout(folderPicker);pickerLayout->setContentsMargins(0,0,0,0);pickerLayout->setSpacing(space(Space::s));while(auto* item=line->takeAt(0)){if(auto* widget=item->widget()){const auto alignment=item->alignment();delete item;pickerLayout->addWidget(widget,0,alignment);}else if(item->spacerItem())delete item;else pickerLayout->addItem(item);}pickerLayout->setStretchFactor(protonFolder_,1);line->addWidget(folderPicker,1);auto* folderActions=new QWidget;folderActions->setObjectName("protonFolderActions");auto* actionsLayout=new QHBoxLayout(folderActions);actionsLayout->setContentsMargins(0,0,0,0);actionsLayout->setSpacing(space(Space::s));actionsLayout->addStretch();actionsLayout->addWidget(inspectProton);actionsLayout->addWidget(createProton);line->addWidget(folderActions);new FieldActionsSizer(folderRow,line,folderPicker,folderActions);}protonShare_=new QCheckBox("Create a share link");protonShare_->setObjectName("protonShareDefault");protonShare_->setParent(this);bind(protonShare_,"/profiles/{profile}/settings/shareByDefault");auto* privateMode=new PreferenceRadio(sharingLabel("private"));privateMode->setObjectName("protonKeepPrivate");auto* publicMode=new PreferenceRadio(sharingLabel("share"));publicMode->setObjectName("protonCreateShareLink");protonShare_->hide();auto* shareChoice=PreferenceRows::radio(publicMode,"Anyone with the link can view the file, but they also need the password if you set one. Link copying follows Settings → Capture → After uploading.",{});publicationForm->addRow(shareChoice);publicationForm->addRow(PreferenceRows::radio(privateMode,"No share link is created and the clipboard stays unchanged. Existing member or folder access still applies.",{}));connect(publicMode,&QRadioButton::clicked,this,[this]{protonShare_->setChecked(true);});connect(privateMode,&QRadioButton::clicked,this,[this]{protonShare_->setChecked(false);});connect(protonShare_,&QCheckBox::toggled,this,[=,this](bool share){publicMode->setChecked(share);privateMode->setChecked(!share);if(!loading_)updateCaptureInheritance();});
+ {auto* line=qobject_cast<QHBoxLayout*>(folderRow->layout()->itemAt(0)->layout());auto* folderPicker=new QWidget;auto* pickerLayout=new QHBoxLayout(folderPicker);pickerLayout->setContentsMargins(0,0,0,0);pickerLayout->setSpacing(space(Space::s));while(auto* item=line->takeAt(0)){if(auto* widget=item->widget()){const auto alignment=item->alignment();delete item;pickerLayout->addWidget(widget,0,alignment);}else if(item->spacerItem())delete item;else pickerLayout->addItem(item);}pickerLayout->setStretchFactor(protonFolder_,1);line->addWidget(folderPicker,1);auto* folderActions=new QWidget;folderActions->setObjectName("protonFolderActions");auto* actionsLayout=new QHBoxLayout(folderActions);actionsLayout->setContentsMargins(0,0,0,0);actionsLayout->setSpacing(space(Space::s));actionsLayout->addStretch();actionsLayout->addWidget(inspectProton);actionsLayout->addWidget(createProton);line->addWidget(folderActions);new FieldActionsSizer(folderRow,line,folderPicker,folderActions);}protonShare_=new QCheckBox("Create a share link");protonShare_->setObjectName("protonShareDefault");protonShare_->setParent(this);bind(protonShare_,"/profiles/{profile}/settings/shareByDefault");auto* privateMode=new PreferenceRadio(sharingLabel("private"));privateMode->setObjectName("protonKeepPrivate");auto* publicMode=new PreferenceRadio(sharingLabel("share"));publicMode->setObjectName("protonCreateShareLink");protonShare_->hide();auto* shareChoice=PreferenceRows::radio(publicMode,"Anyone with the link can view the file, but they also need the password if you set one. Link copying follows Settings → Save & share → After uploading.",{});publicationForm->addRow(shareChoice);publicationForm->addRow(PreferenceRows::radio(privateMode,"No share link is created and the clipboard stays unchanged. Existing member or folder access still applies.",{}));connect(publicMode,&QRadioButton::clicked,this,[this]{protonShare_->setChecked(true);});connect(privateMode,&QRadioButton::clicked,this,[this]{protonShare_->setChecked(false);});connect(protonShare_,&QCheckBox::toggled,this,[=,this](bool share){publicMode->setChecked(share);privateMode->setChecked(!share);if(!loading_)updateCaptureInheritance();});
  protonExpiration_=Ui::wheelSafe<QSpinBox>();protonExpiration_->setObjectName("protonExpiration");protonExpiration_->setRange(0,365);protonExpiration_->setSpecialValueText("No expiration");protonExpiration_->setSuffix(" days");setting(protonAdvancedForm,"Link expiration",protonExpiration_,"/profiles/{profile}/settings/linkExpirationDays");protonTimeout_=new ConnectionSpin(1000);protonTimeout_->setObjectName("protonRequestTimeout");protonTimeout_->setDecimals(3);protonTimeout_->setRange(1,ProtonProvider::MaximumRequestTimeoutMs/1000);protonTimeout_->setSuffix(" seconds");setting(protonAdvancedForm,"Request deadline",protonTimeout_,"/profiles/{profile}/settings/requestTimeoutMs");protonPassword_=input(this,"protonSharePassword");protonPassword_->setEchoMode(QLineEdit::Password);setting(protonAdvancedForm,"New link password",protonPassword_,{});auto* storePassword=new QPushButton("Store link password");storePassword->setObjectName("storeProtonPassword");protonAdvancedForm->addRow(storePassword);passwordStoreReason_=new QLabel;passwordStoreReason_->setObjectName("passwordStoreReason");passwordStoreReason_->setWordWrap(true);Ui::role(passwordStoreReason_,"muted");protonAdvancedForm->addRow(passwordStoreReason_);auto* clearPassword=new QPushButton("Use no link password");clearPassword->setObjectName("clearProtonPassword");protonAdvancedForm->addRow(clearPassword);
  connect(connectProton,&QPushButton::clicked,this,[this]{protonBrowserOpened_=false;pendingProtonUrl_.clear();pendingProtonSetup_.clear();protonBrowserOpening_=false;protonBrowserRetry_->hide();sizeProtonAccountButtons();beginSetup("connectAccount");});connect(inspectProton,&QPushButton::clicked,this,[this]{beginSetup("inspectAccount");});connect(createProton,&QPushButton::clicked,this,[this]{bool ok=false;const auto name=QInputDialog::getText(this,"New Proton folder — put.gd","Folder name",QLineEdit::Normal,"put.gd",&ok);if(ok&&!name.trimmed().isEmpty())beginSetup("createFolder",{{"name",name.trimmed()}});});
  connect(storePassword,&QPushButton::clicked,this,[this]{if(!admitSetup())return;const auto reference="putgd/proton/link/"+QUuid::createUuid().toString(QUuid::Id128);auto value=protonPassword_->text();beginSetup("storeSharePassword",{{"password",value},{"reference",reference}});value.fill(QChar{});});connect(clearPassword,&QPushButton::clicked,this,[this]{auto profiles=draft_["profiles"].toArray();if(profileIndex_<0||profileIndex_>=profiles.size())return;auto p=profiles[profileIndex_].toObject();auto s=p["settings"].toObject();s["sharePasswordReference"]=QJsonValue::Null;p["settings"]=s;profiles[profileIndex_]=p;draft_["profiles"]=profiles;queueEdit(protonShare_,"/profiles/{profile}/settings");});
@@ -1596,7 +1651,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  // Keep each existing field as the form's row, so autosave and row visibility keep their identities.
  auto privacyRow=updatesForm->takeRow(privacy);auto privacyNote=updatesForm->takeRow(privacyText);delete privacyRow.fieldItem;delete privacyNote.fieldItem;updatesForm->addRow(privacy);updatesForm->addRow(privacyText);
  for(auto* form:preferenceForms)PreferenceRows::box(form);PreferenceRows::alignChoices(tabs_);
- for(auto* box:{general,capture,shortcutsPage,advancedPage}){box->setSizeConstraint(QLayout::SetMinimumSize);auto* body=box->parentWidget();auto* scroll=qobject_cast<QScrollArea*>(body->parentWidget()->parentWidget());auto* column=new FormRow;column->setObjectName(box==general?"generalPreferenceColumn":box==capture?"capturePreferenceColumn":box==shortcutsPage?"shortcutsPreferenceColumn":"advancedPreferenceColumn");column->setMaximumWidth(Ui::scaled(760));auto* centered=new QVBoxLayout(column);centered->setContentsMargins(0,0,0,0);centered->setSpacing(0);while(auto* item=box->takeAt(0)){if(auto* widget=item->widget()){widget->setMaximumWidth(Ui::scaled(760));if(centered->count())centered->addSpacing(space(centered->count()==1?Space::xl:Space::xxl));addPreferenceWidget(centered,widget);delete item;}else if(auto* nested=item->layout())centered->addLayout(nested);else centered->addItem(item);}column->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Minimum);box->addWidget(column,0,Qt::AlignLeft);if(scroll){scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);new PreferenceColumnSizer(column,scroll->viewport());}}
+ for(auto* box:preferencePages){box->setSizeConstraint(QLayout::SetMinimumSize);auto* body=box->parentWidget();auto* scroll=qobject_cast<QScrollArea*>(body->parentWidget()->parentWidget());auto* column=new FormRow;column->setObjectName(box==general?"generalPreferenceColumn":box==capture?"capturePreferenceColumn":box==output?"outputPreferenceColumn":box==textPage?"textPreferenceColumn":box==shortcutsPage?"shortcutsPreferenceColumn":"advancedPreferenceColumn");column->setMaximumWidth(Ui::scaled(760));auto* centered=new QVBoxLayout(column);centered->setContentsMargins(0,0,0,0);centered->setSpacing(0);while(auto* item=box->takeAt(0)){if(auto* widget=item->widget()){widget->setMaximumWidth(Ui::scaled(760));if(centered->count())centered->addSpacing(space(centered->count()==1?Space::xl:Space::xxl));addPreferenceWidget(centered,widget);delete item;}else if(auto* nested=item->layout())centered->addLayout(nested);else centered->addItem(item);}column->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Minimum);box->addWidget(column,0,Qt::AlignLeft);if(scroll){scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);new PreferenceColumnSizer(column,scroll->viewport());}}
  for(auto* field:destinationBody->findChildren<QWidget*>())if((qobject_cast<QLineEdit*>(field)&&!qobject_cast<QAbstractSpinBox*>(field->parentWidget()))||qobject_cast<QComboBox*>(field)){field->setProperty("uiFullWidth",true);if(auto* combo=qobject_cast<QComboBox*>(field))combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);field->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);field->setMaximumWidth(QWIDGETSIZE_MAX);for(auto* line:destinationBody->findChildren<QLayout*>())line->setAlignment(field,{});}
  for(auto* form:destinationBody->findChildren<QFormLayout*>()){for(int row=0;row<form->rowCount();++row)if(auto* item=form->itemAt(row,QFormLayout::FieldRole);item&&item->widget())item->widget()->setProperty("preferenceResponsive",true);PreferenceRows::box(form);}PreferenceRows::alignChoices(destinationBody,true);
  for(auto* field:destinationBody->findChildren<QWidget*>())if(qobject_cast<QLineEdit*>(field)&&field!=profileLabel_&&!qobject_cast<QComboBox*>(field->parentWidget())&&!qobject_cast<QAbstractSpinBox*>(field->parentWidget()))Ui::role(field,QStringList{"s3PublicUrlBase","s3Endpoint"}.contains(field->objectName())?"technical":"body");
@@ -1607,13 +1662,13 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  auto* destinationColumn=new FormRow;destinationColumn->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Minimum);destinationColumn->setObjectName("destinationPreferenceColumn");auto* destinationColumnBox=new QVBoxLayout(destinationColumn);destinationColumnBox->setContentsMargins(0,0,0,0);destinationColumnBox->setSpacing(space(Space::xxl));while(auto* item=pageLayout->takeAt(0)){if(auto* widget=item->widget()){addPreferenceWidget(destinationColumnBox,widget);delete item;}else destinationColumnBox->addItem(item);}pageLayout->addWidget(destinationColumn,0,Qt::AlignLeft);destinationScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);new PreferenceColumnSizer(destinationColumn,destinationScroll->viewport());
  const auto sharedForms=tabs_->findChildren<QFormLayout*>();for(int page=0;page<tabs_->count();++page)if(auto* scroll=qobject_cast<QScrollArea*>(tabs_->widget(page)))Ui::alignForms(scroll->widget(),sharedForms);Ui::alignChoices(tabs_,sharedForms);
  for(auto* field:findChildren<QLineEdit*>())if(field!=profileLabel_&&!qobject_cast<QComboBox*>(field->parentWidget())&&!qobject_cast<QAbstractSpinBox*>(field->parentWidget())&&field->maximumWidth()==QWIDGETSIZE_MAX&&!field->property("uiFullWidth").toBool())field->setMaximumWidth(Ui::scaled(480));
- for(auto* box:{general,capture,shortcutsPage,advancedPage})for(int i=0;i<box->count();++i)if(auto* widget=box->itemAt(i)->widget())widget->setMaximumWidth(Ui::scaled(760));
+ for(auto* box:preferencePages)for(int i=0;i<box->count();++i)if(auto* widget=box->itemAt(i)->widget())widget->setMaximumWidth(Ui::scaled(760));
  connect(&settings_,&UiSession::accepted,this,[this]{configurationChanged();refreshEffectiveLimits();});connect(&settings_,&UiSession::statusChanged,this,[this]{configurationChanged();refreshDiagnostics();});connect(&settings_,&UiSession::destinationStatusChanged,this,[this]{refreshDestinationList();updateProtonAccountDisplay();});
  // The resident's startup unlock can end after Destinations opened; show the key it read (#600).
  connect(&settings_,&UiSession::credentialsChanged,this,[this]{refreshCredentialHint();});connect(tabs_,&QTabWidget::currentChanged,this,&SettingsWindow::viewStateChanged);
  // #348: Updates stays in view while a freshly shown window settles its size and
  // rows, until the user scrolls or leaves the page.
- if(auto* scroll=qobject_cast<QScrollArea*>(tabs_->widget(0))){
+ if(auto* scroll=qobject_cast<QScrollArea*>(tabs_->widget(pageIndex("General")))){
   connect(scroll->verticalScrollBar(),&QScrollBar::rangeChanged,this,[this]{if(revealUpdates_)revealUpdates();});
   connect(scroll->verticalScrollBar(),&QScrollBar::actionTriggered,this,[this]{revealUpdates_=false;});
   generalPage_=scroll;updatesCard_=updatesForm_->parentWidget();scroll->installEventFilter(this);updatesCard_->installEventFilter(this);
@@ -1621,6 +1676,16 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  connect(this,&SettingsWindow::viewStateChanged,this,&SettingsWindow::updateStoreButtons);
  setupTimer_=new QTimer(this);setupTimer_->setInterval(500);connect(setupTimer_,&QTimer::timeout,this,&SettingsWindow::pollSetup);
  for(auto* label:findChildren<QLabel*>())label->setTextFormat(Qt::PlainText);
+ // #2151: Tab follows the rows as they show. Controls made before their row joined the window (a
+ // disclosure's chevron, its help) otherwise sit at the end of the focus chain and Tab skips them.
+ {std::function<void(QLayout*,QList<QWidget*>&)> collect=[&](QLayout* layout,QList<QWidget*>& order){
+   // A form's items are indexed in insertion order, which boxing changes: walk it by rows.
+   QList<QLayoutItem*> items;if(auto* form=qobject_cast<QFormLayout*>(layout)){for(int row=0;row<form->rowCount();++row)for(auto role:{QFormLayout::LabelRole,QFormLayout::FieldRole,QFormLayout::SpanningRole})if(auto* item=form->itemAt(row,role))items.append(item);}else for(int i=0;layout&&i<layout->count();++i)items.append(layout->itemAt(i));
+   for(auto* item:std::as_const(items)){if(auto* nested=item->layout()){collect(nested,order);continue;}auto* widget=item->widget();if(!widget)continue;
+    if(widget->focusPolicy()&Qt::TabFocus)order.append(widget);
+    if(widget->layout())collect(widget->layout(),order);
+    else if(!qobject_cast<QAbstractSpinBox*>(widget)&&!qobject_cast<QComboBox*>(widget))for(auto* child:widget->findChildren<QWidget*>(Qt::FindDirectChildrenOnly))if(child->focusPolicy()&Qt::TabFocus)order.append(child);}};
+  for(auto* box:{capture,output,textPage}){QList<QWidget*> order;collect(box,order);for(int i=1;i<order.size();++i)QWidget::setTabOrder(order[i-1],order[i]);}}
  refresh();refreshDiagnostics();refreshDestinationList();updateProviderVisibility_();refreshEffectiveLimits();fitRails();
 }
 const QList<SettingsWindow::DestinationType>& SettingsWindow::destinationTypes(){
@@ -1928,12 +1993,26 @@ void SettingsWindow::renderStylePreview(){
  styleSize_->setText(QString("A 1920 × 1080 capture becomes %1 × %2.").arg(example.canvas.width()).arg(example.canvas.height())+(styleDraft_.backdrop=="picture"&&style::loadPicture(styleDraft_.picture,QSize(64,64)).isNull()?QStringLiteral(" The picture can't be read, so Graphite is used until you choose another."):QString()));
 }
 void SettingsWindow::showSensitiveCheck(){
- // Without text recognition there is nothing to check with; a saved choice stays as it was.
+ // Without text recognition there is nothing to check with; a saved choice stays as it was, and a
+ // check left on can still be turned off. #2151: the four states (check × recognizer) say so in
+ // one line inside the checkbox's row; the kinds show only while they can apply. Hiding resets
+ // nothing: turning the check back on brings back the saved choices.
  const bool unavailable=textCapabilities_.contains("available")&&!textCapabilities_["available"].toBool();
- sensitiveCheck_->setEnabled(!unavailable||sensitiveCheck_->isChecked());
- sensitiveCheck_->setToolTip(unavailable?QStringLiteral("Text recognition is unavailable, so captures can't be checked"):QString());
- for(auto* kind:std::as_const(sensitiveKinds_))kind->setEnabled(sensitiveCheck_->isChecked());
- if(sensitiveApplyAll_)sensitiveApplyAll_->setEnabled(sensitiveCheck_->isChecked());
+ const bool on=sensitiveCheck_->isChecked();
+ sensitiveCheck_->setEnabled(!unavailable||on);sensitiveCheck_->setToolTip({});
+ if(sensitiveUnavailable_){
+  // On, put.gd treats each check as one that couldn't finish and asks first (SensitivePrompt).
+  sensitiveUnavailable_->setVisible(unavailable&&on);sensitiveCannotCheck_->setVisible(unavailable&&!on);
+  sensitiveCheck_->setAccessibleDescription(sensitiveCheck_->property("settingDescription").toString()+(unavailable?" "+(on?sensitiveUnavailable_:sensitiveCannotCheck_)->text():QString()));
+ }
+ const bool kinds=on&&!unavailable;
+ if(sensitiveForm_){
+  const auto rowOf=[this](QWidget* widget){while(widget&&sensitiveForm_->indexOf(widget)<0)widget=widget->parentWidget();return widget;};
+  if(auto* row=rowOf(sensitiveApplyRow_))sensitiveForm_->setRowVisible(row,kinds);
+  for(auto* kind:std::as_const(sensitiveKinds_))if(auto* row=rowOf(kind))sensitiveForm_->setRowVisible(row,kinds);
+ }
+ for(auto* kind:std::as_const(sensitiveKinds_))kind->setEnabled(kinds);
+ if(sensitiveApplyAll_)sensitiveApplyAll_->setEnabled(kinds);
 }
 void SettingsWindow::refreshDiagnostics(){
  refreshRecordingInputs();
@@ -2481,7 +2560,7 @@ void SettingsWindow::fileDialogCommand(const QString& dialog,const QString& acti
  }else if(action=="open"&&!chooser->isOpen()){
   QLineEdit* target=field.isEmpty()||field=="root"?root_:folders_.value(field);
   if(!target){reply({"invalid_request","field is root, images, videos, text or other.",{}},{});return;}
-  tabs_->setCurrentIndex(1);chooseOutputFolder(target);
+  showPage("Output");chooseOutputFolder(target);
  }else if(action=="open"){reply({"file_dialog_open","Choose output folder is already open.",{}},chooser->state());return;}
  if(action=="cancel")chooser->cancel();
  reply({},chooser->state());
@@ -2491,17 +2570,17 @@ void SettingsWindow::diagnosticsCommand(const QJsonObject& params,std::function<
  auto* dialog=static_cast<DiagnosticsPackageDialog*>(packageDialog_.data());const bool open=dialog&&dialog->isVisible();
  auto withState=[g=QPointer<SettingsWindow>(this),reply](Error error,QJsonObject result){if(!g){reply(error,result);return;}auto state=g->diagnosticsState();if(!result.isEmpty())state["result"]=result;reply(error,state);};
  if(action=="inspect"){reply({},diagnosticsState());return;}
- if(action=="setDesktopDetails"){if(!params["enabled"].isBool()){reply({"invalid_request","setDesktopDetails takes enabled, true or false.",{}},{});return;}tabs_->setCurrentIndex(advancedTab);findChild<QToolButton*>("desktopSupportDetailsToggle")->setChecked(params["enabled"].toBool());reply({},diagnosticsState());return;}
+ if(action=="setDesktopDetails"){if(!params["enabled"].isBool()){reply({"invalid_request","setDesktopDetails takes enabled, true or false.",{}},{});return;}showPage("Advanced");findChild<QToolButton*>("desktopSupportDetailsToggle")->setChecked(params["enabled"].toBool());reply({},diagnosticsState());return;}
  if(action=="copyDetails"){findChild<QPushButton*>("copyDesktopDetails")->click();reply({},diagnosticsState());return;}
  if(action=="showConfigFolder"){host::showInFolder(settings_.path(),[withState](const QJsonObject& result){withState(result["opened"].toBool()?Error{}:Error{"folder_open_failed","Couldn't show the configuration file in its folder.",{}},result);});return;}
  if(action=="refreshDesktopSupport"){settings_.refreshSnapshot([g=QPointer<SettingsWindow>(this),withState](Error error){if(g)g->refreshDiagnostics();withState(error,{});});return;}
  if(action=="setDebugLogging"){
   if(!params["enabled"].isBool()){reply({"invalid_request","setDebugLogging takes enabled, true or false.",{}},{});return;}
   // The checkbox autosaves like any setting; inspect shows when the resident accepted it.
-  tabs_->setCurrentIndex(advancedTab);debugLogging_->setChecked(params["enabled"].toBool());flushAutosave();refreshLoggingStatus();reply({},diagnosticsState());return;
+  showPage("Advanced");debugLogging_->setChecked(params["enabled"].toBool());flushAutosave();refreshLoggingStatus();reply({},diagnosticsState());return;
  }
- if(action=="clearLogs"){tabs_->setCurrentIndex(advancedTab);clearLogs(withState);return;}
- if(action=="openPackage"){tabs_->setCurrentIndex(advancedTab);openDiagnosticsPackage(params["operation"].toString());dialog=static_cast<DiagnosticsPackageDialog*>(packageDialog_.data());if(params.contains("includeNames"))dialog->setIncludeNames(params["includeNames"].toBool());dialog->whenPreviewed([withState](Error error,QJsonObject){withState(error,{});});return;}
+ if(action=="clearLogs"){showPage("Advanced");clearLogs(withState);return;}
+ if(action=="openPackage"){showPage("Advanced");openDiagnosticsPackage(params["operation"].toString());dialog=static_cast<DiagnosticsPackageDialog*>(packageDialog_.data());if(params.contains("includeNames"))dialog->setIncludeNames(params["includeNames"].toBool());dialog->whenPreviewed([withState](Error error,QJsonObject){withState(error,{});});return;}
  if(!open){reply({"diagnostics_dialog_closed","Open Create diagnostics package first (action openPackage).",{}},{});return;}
  if(action=="setPackage"){
   if(params.contains("folder"))if(auto error=dialog->setFolder(params["folder"].toString(),true)){reply(error,{});return;}
@@ -2580,6 +2659,9 @@ void SettingsWindow::showRandomNameRows(){
  const bool random=naming_->currentData()=="generated";const bool string=random&&randomStyle_->currentData()=="string";
  if(auto* row=rowOf(randomStyle_))namingForm_->setRowVisible(row,random);
  for(QWidget* control:{static_cast<QWidget*>(randomLength_),static_cast<QWidget*>(randomUppercase_),static_cast<QWidget*>(randomDigits_)})if(auto* row=rowOf(control))namingForm_->setRowVisible(row,string);
+ // #2151: Random names reads none of the templates, so their disclosure hides; they stay saved.
+ if(auto* row=rowOf(patternRow_))namingForm_->setRowVisible(row,!random);
+ if(auto* row=rowOf(patternPanel_))namingForm_->setRowVisible(row,!random&&patternToggle_&&patternToggle_->isChecked());
  emit viewStateChanged();
 }
 void SettingsWindow::queueEdit(QWidget* control,QString path){
@@ -3053,11 +3135,16 @@ void SettingsWindow::revealAndFocus(QWidget* target){
  });
 }
 void SettingsWindow::showLocalCopySettings(){
- tabs_->setCurrentIndex(1);revealAndFocus(keep_);
+ showPage("Output");revealAndFocus(keep_);
 }
+const QStringList& SettingsWindow::pageKeys(){static const QStringList keys{"General","Capture","Output","Text","Shortcuts","Advanced","Errors"};return keys;}
+QString SettingsWindow::pageName(const QString& key){static const QHash<QString,QString> names{{"Output","Save & share"},{"Text","Text & redaction"},{"Shortcuts","Hotkeys"},{"Errors","Error log"}};return names.value(key,key);}
+int SettingsWindow::pageIndex(const QString& key)const{for(int i=0;i<tabs_->count();++i)if(tabs_->tabText(i)==key)return i;return -1;}
+QString SettingsWindow::currentPage()const{return tabs_->tabText(tabs_->currentIndex());}
+bool SettingsWindow::showPage(const QString& key){const int index=pageIndex(key);if(index<0)return false;tabs_->setCurrentIndex(index);return true;}
 void SettingsWindow::showCaptureSettings(const QStringList& affectedActions){
  outputRecoveryActions_=affectedActions;updateCaptureInheritance();
- tabs_->setCurrentIndex(1);if(auto* scroll=qobject_cast<QScrollArea*>(tabs_->widget(1)))scroll->verticalScrollBar()->setValue(0);
+ showPage("Output");if(auto* scroll=qobject_cast<QScrollArea*>(tabs_->widget(pageIndex("Output"))))scroll->verticalScrollBar()->setValue(0);
  QStringList targets=affectedActions;if(targets.isEmpty())for(const auto& action:Settings::presentationOrder())if(!useCaptureDefault_[action]->isChecked())targets<<action;
  QWidget* target=captureProfile_;bool overriding=false;
  for(const auto& action:std::as_const(targets))if(actionProfiles_.contains(action)&&!useCaptureDefault_[action]->isChecked()){target=actionProfiles_[action];overriding=true;break;}
@@ -3087,7 +3174,7 @@ void SettingsWindow::revealEncryptedLinks(){
  });
 }
 void SettingsWindow::showUpdates(){
- tabs_->setCurrentIndex(0);revealUpdates_=true;revealUpdates();
+ showPage("General");revealUpdates_=true;revealUpdates();
  // The action the update state offers, else Check now, else the status itself.
  QTimer::singleShot(0,this,[this]{
   QWidget* target=updateStatus_;
@@ -3597,7 +3684,7 @@ QJsonObject SettingsWindow::saveViewState()const{
  if(saving_||setupAccepting_||resetting_)return {{"stateError","request_awaiting_acceptance"}};
  QJsonObject numbers;for(auto it=numbers_.begin();it!=numbers_.end();++it)numbers[it.key()]=it.value()->text()=="Forever"?(it.key()=="failedArtifactDays"?QString("0"):QString{}):it.value()->text();
  auto editors=profileEditors_;const auto count=draft_["profiles"].toArray().size();while(editors.size()<count)editors.append(QJsonValue::Null);if(profileIndex_>=0&&profileIndex_<count)editors[profileIndex_]=retainedProfileEditor();
- QJsonObject state{{"draft",candidate()},{"numbers",numbers},{"profileEditors",editors},{"baseRevision",baseRevision_},{"observedRevision",observed_},{"dirty",dirty_},{"autosaveBlocked",autosaveBlocked_},{"conflict",conflict_},{"initialProfile",initialProfile_},{"profileIndex",profile_->currentIndex()},{"section",tabs_->currentIndex()},{"advanced",findControl<QToolButton*>("advancedSettings")->isChecked()},{"resourceLimits",resourceLimitsToggle_->isChecked()},{"desktopSupportDetails",findChild<QToolButton*>("desktopSupportDetailsToggle")->isChecked()},{"geometry",QJsonArray{x(),y(),width(),height()}},{"setupJobs",setupJobs_},{"provisionalProfile",provisionalProfile_},{"captureRouting",captureRoutingState()}};
+ QJsonObject state{{"draft",candidate()},{"numbers",numbers},{"profileEditors",editors},{"baseRevision",baseRevision_},{"observedRevision",observed_},{"dirty",dirty_},{"autosaveBlocked",autosaveBlocked_},{"conflict",conflict_},{"initialProfile",initialProfile_},{"profileIndex",profile_->currentIndex()},{"section",currentPage()},{"advanced",findControl<QToolButton*>("advancedSettings")->isChecked()},{"resourceLimits",resourceLimitsToggle_->isChecked()},{"desktopSupportDetails",findChild<QToolButton*>("desktopSupportDetailsToggle")->isChecked()},{"geometry",QJsonArray{x(),y(),width(),height()}},{"setupJobs",setupJobs_},{"provisionalProfile",provisionalProfile_},{"captureRouting",captureRoutingState()}};
  // The configuration the draft was based on, when it is known (#1704).
  if(const auto base=restoredDraft_?restoredBase_:baseDocument_.isEmpty()?acceptedDocument():baseDocument_;!base.isEmpty())state["baseDocument"]=base;
  // Do not even export unclassified provider text to the resident. A content-free
@@ -3609,7 +3696,9 @@ bool SettingsWindow::restoreViewState(const QJsonObject& state){
  if(validateUiState({{"schemaVersion",1},{"settings",state}}))return false;
  QSignalBlocker stateSignals(this);protonBrowserOpened_=false;pendingProtonUrl_.clear();pendingProtonSetup_.clear();protonBrowserOpening_=false;protonBrowserRetry_->hide();clearCredentialInputs();loading_=true;draft_=state["draft"].toObject();profileEditors_=state["profileEditors"].toArray();provisionalProfile_=state["provisionalProfile"].toObject();baseRevision_=state["baseRevision"].toString();observed_=state["observedRevision"].toString();initialProfile_=state["initialProfile"].toBool();
  populate();loading_=true;profile_->setCurrentIndex(state["profileIndex"].toInt(-1));loadProfile();const auto numbers=state["numbers"].toObject();for(auto it=numbers_.begin();it!=numbers_.end();++it)it.value()->setText(numbers[it.key()].toString());
- findChild<QToolButton*>("desktopSupportDetailsToggle")->setChecked(state["desktopSupportDetails"].toBool());resourceLimitsToggle_->setChecked(state["resourceLimits"].toBool());findControl<QToolButton*>("advancedSettings")->setChecked(state["advanced"].toBool());tabs_->setCurrentIndex(state["section"].toInt());const auto box=state["geometry"].toArray();setGeometry(box[0].toInt(),box[1].toInt(),box[2].toInt(),box[3].toInt());
+ findChild<QToolButton*>("desktopSupportDetailsToggle")->setChecked(state["desktopSupportDetails"].toBool());resourceLimitsToggle_->setChecked(state["resourceLimits"].toBool());findControl<QToolButton*>("advancedSettings")->setChecked(state["advanced"].toBool());// #2151: the page by key; a view saved before the split names its page by index, in the old
+ // order General, Capture, Shortcuts, Advanced, Errors.
+ if(state["section"].isString())showPage(state["section"].toString());else showPage(QStringList{"General","Capture","Shortcuts","Advanced","Errors"}.value(state["section"].toInt(),"General"));const auto box=state["geometry"].toArray();setGeometry(box[0].toInt(),box[1].toInt(),box[2].toInt(),box[3].toInt());
  dirty_=state["dirty"].toBool();restoredDraft_=dirty_;restoredBase_=state.contains("baseDocument")?state["baseDocument"].toObject():baseRevision_==settings_.revision()?settings_.document():QJsonObject{};autosaveBlocked_=state["autosaveBlocked"].toBool();for(auto* button:std::as_const(retryAutosave_))button->setVisible(autosaveBlocked_||state["conflict"].toBool());conflict_=state["conflict"].toBool();baseDocument_=settings_.document();showConflictActions();loading_=false;updateResourceLimits();setupJobs_=state["setupJobs"].toArray();updateSetupButton();if(!setupJobs_.isEmpty()){setupTimer_->start();pollSetup();}
  // A kept destination order isn't restored: the list shows the file's, and the draft's other
  // edits replay on Retry saving (#1716). A checkpoint that held only a move then holds nothing,
@@ -4209,6 +4298,16 @@ void SettingsWindow::placeConflictBanners(){
   // The line comes back before the banner goes: the row shows while either part does.
   if(conflict_)conflictBanners_[i]->setText(reported?label->text():conflictMessage());label->parentWidget()->setVisible(!conflict_||!reported);reloadConflict_[i]->setVisible(conflict_);conflictBanners_[i]->setVisible(conflict_);}
 }
+// #2151: the one table of which Settings page shows each setting, by its configuration path.
+QString SettingsWindow::settingPage(const QString& path){
+ const auto group=path.section('/',1,1),key=path.section('/',2,2);
+ if(group=="limits"||group=="retention"||path.startsWith("/preferences/diagnostics")||path=="/preferences/unhingedMode")return "Advanced";
+ if(group=="actions")return path.section('/',3,3)=="shortcut"?QStringLiteral("Shortcuts"):QStringLiteral("Output");
+ if(group=="archive"||group=="naming"||group=="captureDefaults"||path=="/preferences/uploadClipboardBehavior")return "Output";
+ if(group=="preferences"&&QStringList{"textRecognitionLanguages","quickRedactTerms","quickRedactPatterns","sensitiveTextCheck"}.contains(key))return "Text";
+ if(group=="preferences"&&(QStringList{"regionSelectionMode","captureDelaySeconds","captureDelayShortcuts","recordingFrameRate","recordingMicrophoneDevice","recordingClickHighlights","captureStyle"}.contains(key)||key.startsWith("scrollCapture")))return "Capture";
+ return "General";
+}
 // What a reload discards, in the words of the page that shows it.
 QStringList SettingsWindow::draftEdits()const{
  QStringList edits;const auto add=[&edits](const QString& text){if(!edits.contains(text))edits.append(text);};
@@ -4219,10 +4318,10 @@ QStringList SettingsWindow::draftEdits()const{
  const auto describe=[&](const QString& path)->QString{
   const auto parts=path.split('/',Qt::SkipEmptyParts);const auto group=parts.value(0);
   if(group=="actions"&&parts.size()>2&&parts[2]=="shortcut")return "Hotkeys → "+actionLabel(parts[1]);
-  if(group=="actions")return "Capture → "+actionLabel(parts.value(1))+" output";
-  if(group=="captureDefaults")return QString("Capture → Capture output");
+  if(group=="actions")return pageName(settingPage(path))+" → "+actionLabel(parts.value(1))+" output";
+  if(group=="captureDefaults")return pageName(settingPage(path))+" → Capture output";
   for(auto prefix=path;!prefix.isEmpty();prefix=prefix.left(qMax(0,int(prefix.lastIndexOf('/'))))){
-   if(names.contains(prefix)){const auto page=group=="limits"||group=="retention"||path.startsWith("/preferences/diagnostics")||path=="/preferences/unhingedMode"?QString("Advanced"):group=="archive"||group=="naming"||path=="/preferences/uploadClipboardBehavior"||path=="/preferences/regionSelectionMode"||path=="/preferences/captureDelaySeconds"||path=="/preferences/captureDelayShortcuts"||path=="/preferences/recordingFrameRate"||path=="/preferences/recordingMicrophoneDevice"||path=="/preferences/recordingClickHighlights"||path=="/preferences/textRecognitionLanguages"||path=="/preferences/quickRedactTerms"||path=="/preferences/quickRedactPatterns"||path=="/preferences/sensitiveTextCheck"?QString("Capture"):QString("General");return page+" → "+names.value(prefix);}
+   if(names.contains(prefix))return pageName(settingPage(path))+" → "+names.value(prefix);
   }
   return "Settings → "+parts.join(" › ");
  };
@@ -4251,7 +4350,8 @@ void SettingsWindow::reloadFromFile(){
 }
 void SettingsWindow::fitRails(){
  const int width=Ui::railWidth();
- if(settingsRail_)settingsRail_->setFixedWidth(width);if(destinationRail_){int widest=0;const QFontMetrics name(Ui::labelFont(true)),state(Ui::font(Ui::Type::metadata));for(int row=0;row<destinationList_->count();++row){const auto lines=destinationList_->item(row)->text().split('\n');widest=qMax(widest,qMax(name.horizontalAdvance(lines.value(0)),state.horizontalAdvance(lines.value(1))));}const int natural=widest+2*space(Space::l)+28+Ui::scaled(Ui::Metric::icon)+10;destinationRail_->setFixedWidth(qBound(width,natural,width+2*space(Space::xl)));}
+ // Row heights depend on whether a name wraps at the rail's width: measure them again once it is set.
+ if(settingsRail_){settingsRail_->setFixedWidth(width);if(settingsNavigation_)QTimer::singleShot(0,settingsNavigation_,[nav=settingsNavigation_]{nav->doItemsLayout();});}if(destinationRail_){int widest=0;const QFontMetrics name(Ui::labelFont(true)),state(Ui::font(Ui::Type::metadata));for(int row=0;row<destinationList_->count();++row){const auto lines=destinationList_->item(row)->text().split('\n');widest=qMax(widest,qMax(name.horizontalAdvance(lines.value(0)),state.horizontalAdvance(lines.value(1))));}const int natural=widest+2*space(Space::l)+28+Ui::scaled(Ui::Metric::icon)+10;destinationRail_->setFixedWidth(qBound(width,natural,width+2*space(Space::xl)));}
 }
 // How many History items went to the destination shown, for Remove destination's confirmation (#1759).
 void SettingsWindow::refreshUploadedCount(){
@@ -4265,6 +4365,78 @@ void SettingsWindow::refreshUploadedCount(){
 void SettingsWindow::showErrorLog(const QJsonObject& target){
  tabs_->setCurrentWidget(errorLogPage_);
  errorLogPage_->showEntry(target);
+}
+// #2151: ui.settingsPage. show selects a page as its rail row does; inspect reads a page (the one
+// shown unless page names another) without changing anything: its cards, and each visible row's
+// label, control, kind, value, enabled state, visible notes and buttons, as a user sees them. Rows
+// opened inside a card (a disclosure's rows, an action's own output) name the panel they are in.
+// The redaction boxes report how many lines they hold, never their text.
+void SettingsWindow::settingsPageCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply){
+ const auto action=params["action"].toString(),key=params.contains("page")?params["page"].toString():currentPage();
+ if(!pageKeys().contains(key)||(action!="inspect"&&action!="show")||(action=="show"&&!params.contains("page"))){reply({"invalid_request","action is inspect or show; page is General, Capture, Output, Text, Shortcuts, Advanced or Errors.",{}},{});return;}
+ if(action=="show")showPage(key);
+ QJsonArray pages;for(const auto& page:pageKeys())pages.append(QJsonObject{{"page",page},{"name",pageName(page)},{"current",page==currentPage()}});
+ QJsonArray cards;auto* scroll=qobject_cast<QScrollArea*>(tabs_->widget(pageIndex(key)));
+ const auto text=[](QWidget* widget){if(auto* label=qobject_cast<QLabel*>(widget))return label->text();for(auto* label:widget->findChildren<QLabel*>())if(!label->text().isEmpty())return label->text();return QString();};
+ // One visible row: its own label, the control it holds and what that control shows.
+ const auto describeRow=[&](QWidget* row,const QString& in)->QJsonObject{
+  QWidget* control=nullptr;QString kind;
+  for(auto* candidate:row->findChildren<QWidget*>()){if(!candidate->isVisibleTo(scroll))continue;
+   if(qobject_cast<QComboBox*>(candidate))kind="choice";else if(qobject_cast<QAbstractSpinBox*>(candidate))kind="number";else if(qobject_cast<QPlainTextEdit*>(candidate))kind="lines";
+   else if(qobject_cast<QLineEdit*>(candidate)&&!qobject_cast<QComboBox*>(candidate->parentWidget())&&!qobject_cast<QAbstractSpinBox*>(candidate->parentWidget()))kind="text";
+   else if(qobject_cast<QCheckBox*>(candidate))kind="check";
+   else if(auto* tool=qobject_cast<QToolButton*>(candidate);tool&&tool->property("uiDisclosure").toBool())kind="disclosure";
+   else if(auto* tool=qobject_cast<QToolButton*>(candidate);tool&&tool->menu())kind="menu";else continue;
+   control=candidate;break;}
+  if(!control&&qobject_cast<QToolButton*>(row)&&row->property("uiDisclosure").toBool()){control=row;kind="disclosure";}
+  QJsonObject shown{{"kind",kind.isEmpty()?QStringLiteral("note"):kind}};if(!in.isEmpty())shown["in"]=in;
+  QString label=row->property("preferenceCaption").toString();
+  if(kind=="check")label=static_cast<QCheckBox*>(control)->text();else if(kind=="disclosure"&&control==row)label=static_cast<QToolButton*>(row)->text();
+  else if(auto* caption=qobject_cast<QWidget*>(row->property("preferenceLabel").value<QObject*>());caption&&(label.isEmpty()||kind=="disclosure"))label=text(caption);
+  if(control){shown["control"]=control->objectName();shown["enabled"]=control->isEnabled();if(label.isEmpty())label=control->accessibleName();}
+  shown["label"]=label;
+  if(auto* combo=qobject_cast<QComboBox*>(control))shown["value"]=combo->currentText();
+  else if(auto* spin=qobject_cast<QAbstractSpinBox*>(control))shown["value"]=spin->text();
+  else if(auto* lines=qobject_cast<QPlainTextEdit*>(control))shown["lines"]=int(lines->toPlainText().split('\n',Qt::SkipEmptyParts).size());
+  else if(auto* line=qobject_cast<QLineEdit*>(control))shown["value"]=line->text();
+  else if(auto* check=qobject_cast<QCheckBox*>(control))shown["checked"]=check->isChecked();
+  else if(auto* tool=qobject_cast<QToolButton*>(control);tool&&kind=="disclosure")shown["open"]=tool->isChecked();
+  // A row that is itself a line of text (a status line) is its own note.
+  auto labels=row->findChildren<QLabel*>();if(auto* own=qobject_cast<QLabel*>(row))labels.prepend(own);
+  QJsonArray notes;for(auto* note:std::as_const(labels)){if(!note->isVisibleTo(scroll)&&note!=row)continue;if(note->text().isEmpty()||note->text()==label||qobject_cast<QComboBox*>(note->parentWidget())||note->property("visualRole")=="unitSuffix")continue;bool inControl=false;for(auto* up=note->parentWidget();up&&up!=row&&note!=row;up=up->parentWidget())inControl|=qobject_cast<QAbstractButton*>(up)!=nullptr;if(inControl)continue;QJsonObject n{{"text",note->text()}};const auto tone=note->property("visualRole").toString();if(tone=="warning"||tone=="error")n["tone"]=tone;if(!note->objectName().isEmpty())n["name"]=note->objectName();notes.append(n);}
+  if(!notes.isEmpty())shown["notes"]=notes;
+  QJsonArray buttons;for(auto* button:row->findChildren<QPushButton*>())if(button->isVisibleTo(scroll))buttons.append(QJsonObject{{"name",button->objectName()},{"text",button->text()},{"enabled",button->isEnabled()}});
+  if(!buttons.isEmpty())shown["buttons"]=buttons;
+  return shown;
+ };
+ // A form's visible rows in order; a row holding forms of its own (an opened panel) gives their rows.
+ std::function<void(QFormLayout*,const QString&,QJsonArray&)> readForm=[&](QFormLayout* form,const QString& in,QJsonArray& rows){
+  for(int i=0;i<form->rowCount();++i){
+   auto* item=form->itemAt(i,QFormLayout::SpanningRole);if(!item)item=form->itemAt(i,QFormLayout::FieldRole);auto* row=item?item->widget():nullptr;
+   if(!row||!row->isVisibleTo(scroll))continue;
+   if(row->findChild<QFormLayout*>()){for(auto* nested:row->findChildren<QFormLayout*>())if(nested->parentWidget()&&nested->parentWidget()->isVisibleTo(scroll))readForm(nested,nested->parentWidget()->objectName(),rows);continue;}
+   // Spacers (Hotkeys' group gaps) have nothing to read.
+   const auto shown=describeRow(row,in);if(shown["kind"]=="note"&&shown["label"].toString().isEmpty()&&!shown.contains("notes"))continue;
+   rows.append(shown);
+  }
+ };
+ if(scroll)for(auto* section:scroll->widget()->findChildren<QWidget*>()){
+  if(!section->property("preferenceSection").toBool()||!section->isVisibleTo(scroll))continue;
+  QWidget* card=nullptr;for(auto* child:section->findChildren<QWidget*>(Qt::FindDirectChildrenOnly))if(child->property("preferenceCard").toBool())card=child;
+  QFormLayout* form=nullptr;if(card)for(int i=0;card->layout()&&i<card->layout()->count()&&!form;++i)form=qobject_cast<QFormLayout*>(card->layout()->itemAt(i)->layout());
+  auto* box=section->layout();QJsonObject entry{{"title",box&&box->count()?text(box->itemAt(0)->widget()):QString()}};
+  if(box&&box->count()>1)if(auto* caption=qobject_cast<QLabel*>(box->itemAt(1)->widget()))entry["description"]=caption->text();
+  QJsonArray rows;if(form)readForm(form,{},rows);
+  // Each action with its own output (Different output for some actions): its header (the action,
+  // the output it gets and Remove), then its own small form.
+  for(auto* exception:section->findChildren<QWidget*>())if(exception->property("preferenceCard").toBool()&&exception->objectName().startsWith("captureException")&&exception->isVisibleTo(scroll)&&exception->layout()&&exception->layout()->count()>1){
+   auto header=describeRow(exception->layout()->itemAt(0)->widget(),exception->objectName());if(auto* name=exception->findChild<QLabel*>(exception->objectName().replace("captureException","captureRowName")))header["label"]=name->text();rows.append(header);
+   if(auto* editor=exception->layout()->itemAt(1)->widget();editor&&editor->isVisibleTo(scroll))if(auto* fields=qobject_cast<QFormLayout*>(editor->layout()))readForm(fields,editor->objectName(),rows);}
+  entry["rows"]=rows;cards.append(entry);
+ }
+ // Hotkeys is one editor card with no section heading: its rows, each hotkey with its binding status.
+ if(key=="Shortcuts"&&shortcuts_)if(auto* card=shortcuts_->findChild<QWidget*>("shortcutPreferenceCard")){QJsonArray rows;for(int i=0;card->layout()&&i<card->layout()->count();++i)if(auto* form=qobject_cast<QFormLayout*>(card->layout()->itemAt(i)->layout()))readForm(form,{},rows);cards.append(QJsonObject{{"title",pageName(key)},{"rows",rows}});}
+ reply({},{{"page",key},{"name",pageName(key)},{"current",key==currentPage()},{"pages",pages},{"cards",cards}});
 }
 void SettingsWindow::errorLogCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply){
  if(params["action"]!="inspect")tabs_->setCurrentWidget(errorLogPage_);

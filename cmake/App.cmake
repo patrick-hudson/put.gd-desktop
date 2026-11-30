@@ -31,7 +31,9 @@ foreach(template IN ITEMS FileManagerScript=src/app/file-manager-script.sh FileM
     FileManagerLauncher987483d=src/app/file-manager-legacy/file-manager-launcher-987483d.sh
     FileManagerLauncher2f1bc55=src/app/file-manager-legacy/file-manager-launcher-2f1bc55.sh
     FileManagerLauncher217621f=src/app/file-manager-legacy/file-manager-launcher-217621f.sh
-    FileManagerLauncher4631e27=src/app/file-manager-legacy/file-manager-launcher-4631e27.sh)
+    FileManagerLauncher4631e27=src/app/file-manager-legacy/file-manager-launcher-4631e27.sh
+    # The hash-aware launcher before its removal watch stopped itself once the launcher was gone (#2173).
+    FileManagerLauncherAf0b119=src/app/file-manager-legacy/file-manager-launcher-af0b119.sh)
   string(REPLACE "=" ";" template "${template}")
   list(GET template 0 template_name)
   list(GET template 1 template_path)

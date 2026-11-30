@@ -301,6 +301,65 @@ esac
         completed, _ = self.run_launcher("--install-watch")
         self.assertEqual(completed.returncode, 1)
         self.assertIn("systemd-run: Unit already exists", completed.stderr)
+        # A watch that could not arm fails without a message (#2173): the log still points somewhere.
+        self.stand_in_manager(run_status=1)
+        completed, _ = self.run_launcher("--install-watch")
+        self.assertEqual(completed.returncode, 1)
+        self.assertIn("the user manager's journal may say why", completed.stderr)
+
+    def test_a_watch_whose_launcher_is_gone_stops_itself(self):
+        # #2173: a watch left armed after its data folder was deleted keeps an inotify
+        # instance until logout; enough of them made every later watch fail.
+        self.manager_socket(self.user_runtime)
+        self.stand_in_manager()
+        self.write(self.bin / "systemd-run", """#!/bin/sh
+for argument do
+    shift
+    case $argument in --*) ;; *) set -- "$argument" "$@"; break ;; esac
+done
+printf '%s\\0' "$@" > "$PG_CALLS.command"
+""")
+        self.render()
+        completed, _ = self.run_launcher("--install-watch")
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        command = Path(str(self.calls) + ".command").read_bytes().split(b"\0")[:-1]
+        self.write(self.bin / "systemctl", """#!/bin/sh
+printf '%s\\n' "$*" >> "$PG_CALLS.stops"
+""")
+        environment = dict(os.environ, PATH=str(self.bin) + os.pathsep + os.environ["PATH"], PG_CALLS=str(self.calls),
+                           PG_RECEIPT=str(self.receipt))
+        # The launcher still there: the service runs its cleanup, and the watch stays.
+        self.write(self.script, RECORDER)
+        subprocess.run(command, env=environment, check=True, timeout=30)
+        self.assertEqual(self.receipt.read_bytes(), b"--cleanup-if-missing\0")
+        self.assertFalse(Path(str(self.calls) + ".stops").exists())
+        # The launcher gone: the service stops its own watch.
+        self.script.unlink()
+        subprocess.run(command, env=environment, check=True, timeout=30)
+        self.assertEqual(Path(str(self.calls) + ".stops").read_text(),
+                         "--user --no-block stop putgd-file-manager-fixture.path\n")
+
+    def test_an_armed_watch_from_an_earlier_build_is_rearmed(self):
+        # #2173: a watch armed before it could stop itself is replaced; a current one is kept.
+        self.manager_socket(self.user_runtime)
+        self.systemd_run("")
+        for command, rearmed in (("argv[]=/bin/sh /x/putgd-watch/putgd-upload --cleanup-if-missing", True),
+                                 ("argv[]=/bin/sh -c ... stop \"$2\" putgd-watch /x/putgd-upload", False)):
+            with self.subTest(rearmed=rearmed):
+                self.calls.unlink(missing_ok=True)
+                self.write(self.bin / "systemctl", f"""#!/bin/sh
+case "$*" in
+ *--property=LoadState*) echo loaded ;;
+ *--property=Description*) echo "put.gd file manager integration {"b" * 64}" ;;
+ *--property=ExecStart*) echo '{{ path=/bin/sh ; {command} }}' ;;
+ *" stop "*) printf 'stop\\n' >> "$PG_CALLS" ;;
+esac
+""")
+                self.render()
+                completed, _ = self.run_launcher("--install-watch")
+                self.assertEqual(completed.returncode, 0, completed.stderr)
+                self.assertEqual("stop" in self.calls_made(), rearmed, self.calls_made())
+                self.assertEqual(any(call.startswith("--unit=") for call in self.calls_made()), rearmed, self.calls_made())
 
     @unittest.skipUnless(shutil.which("systemd-run") and subprocess.run(
         ["systemd-run", "--user", "--scope", "--quiet", "--expand-environment=no", "true"],

@@ -777,8 +777,8 @@ def _navigation(interaction, label, target):
             _page(ctx, 'Settings')
         elif target == 'capture':
             _page(ctx, 'Settings')
-            ctx.wait(lambda: ctx.call('ui.viewState').get('settings', {}).get('section') == 1,
-                     'Settings Capture section')
+            ctx.wait(lambda: ctx.call('ui.viewState').get('settings', {}).get('section') == 'Output',
+                     'Settings Save & share section')
         elif target == 'editFile':
             state = ctx.call('ui.fileDialog', {'dialog': 'editImage', 'action': 'inspect'})
             ctx.expect(state.get('open'), 'edit image file chooser is open')
@@ -955,7 +955,7 @@ def local_failure_attention(ctx):
     ctx.expect(retried['id'] == original and all(i['local']['status'] == 'saved' for i in retried['items']), 'retry retains operation and saves each item')
     _node(ctx, 'Local save failed', 'menu item')
     _press(ctx, 'Local save failed', 'menu item')
-    ctx.wait(lambda: ctx.call('ui.viewState').get('settings', {}).get('section') == 1, 'attention opens local-copy settings')
+    ctx.wait(lambda: ctx.call('ui.viewState').get('settings', {}).get('section') == 'Output', 'attention opens local-copy settings')
     _menu(ctx)
     try:
         ctx.expect(not _nodes(ctx, 'Local save failed', 'menu item'), 'attention click clears latch')
@@ -1363,7 +1363,7 @@ def update_available(ctx):
     label = 'Update available: ' + status['result']['latest']
     _menu(ctx)
     _press(ctx, label, 'menu item')
-    ctx.wait(lambda: ctx.call('ui.viewState').get('settings', {}).get('section') == 0, 'Updates page opened')
+    ctx.wait(lambda: ctx.call('ui.viewState').get('settings', {}).get('section') == 'General', 'Updates page opened')
     _frame(ctx, 'after')
 
 

@@ -108,6 +108,14 @@
         "name": "Advanced",
         "role": "list item"
       },
+      "settingsSection4": {
+        "name": "Save & share",
+        "role": "list item"
+      },
+      "settingsSection5": {
+        "name": "Text & redaction",
+        "role": "list item"
+      },
       "categoryFoldersToggle": {
         "name": "Different folders by file type",
         "role": "check box"
