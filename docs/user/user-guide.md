@@ -30,7 +30,7 @@ the AppImage with `--remove-gnome-extension` (the installer puts it at
 
 ## Choose outputs
 
-In **Settings → Save & share → Capture output**, select the default upload destination or **No destination**. To give one action its own output, open **Different output for some actions** and choose **Add an exception…**. An action without an exception follows future default changes (**Record screen** follows **Capture region**'s output); an exception keeps its own destination and sharing choice until you select **Remove**, which makes it follow the default again. Hotkeys remain independent.
+In **Settings → Save & share → Capture output**, select the default upload destination or **No destination**. To give one action its own output, open **Different output for some actions** and choose **Add an exception…**. An action without an exception follows future default changes; **Record screen** follows **Capture region**'s output instead, including an exception Capture region has. An exception keeps its own destination and sharing choice until you select **Remove**, which makes the action follow what it inherits again: the default, or for **Record screen**, **Capture region**'s output. Hotkeys remain independent.
 
 In **Settings → Save & share → Local copies**, **Keep a local copy** controls local saving independently of the upload destination. Set the main folder and optional image, video, text, and other-file folders there. Recording is not included; video files must already be finalized.
 
@@ -429,7 +429,7 @@ Settings has seven pages, listed down its left side:
 
 - **General**: startup, notifications, appearance, the file-manager menu and updates.
 - **Capture**: how a capture is taken. Region selection, Capture delay, Scrolling capture, Screen recording and Capture style.
-- **Save & share**: where the file goes and what it is called. Capture output (destination, sharing, after uploading and per-action exceptions), Local copies and File names.
+- **Save & share**: where the file goes and what it is called. Capture output (Destination, Sharing, After uploading and Different output for some actions), Local copies and File names.
 - **Text & redaction**: reading and hiding text. Text recognition languages, My redaction list and the sensitive-text check.
 - **Hotkeys**, **Advanced** and **Error log**.
 
