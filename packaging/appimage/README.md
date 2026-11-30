@@ -1,6 +1,6 @@
 # AppImage prerelease assembly
 
-Build x86_64 on Ubuntu 24.04 (glibc 2.39) with the official Qt 6.12.0 gcc_64
+Build x86_64 on Ubuntu 24.04 (glibc 2.39) with the official Qt 6.12.1 gcc_64
 installation, normal distro GCC/Ninja, CMake 3.30 or newer, and the pinned official AWS SDK.
 This matches the oldest current Cinnamon lab. A build on Ubuntu 26.04/Fedora 44
 is not a compatible substitute: AppImage does not replace glibc.
@@ -15,7 +15,7 @@ runtime. The builder checks all tools before executing them.
 
 ## Build prerequisites
 
-Provision Qt 6.12.0 with the existing pinned install-qt-action in GitHub Actions.
+Provision Qt 6.12.1 with the existing pinned install-qt-action in GitHub Actions.
 Include its native GTK3 platform theme, Wayland platforms, SQL SQLite plugin,
 and Qt Wayland development headers. The image also carries Qt's offscreen platform:
 the resident runs image decoding and previews in `putgd-ui --image-job` on it, and
@@ -42,7 +42,7 @@ The locked ECM 6.32.0 requires CMake >=3.30; check `cmake --version` before
 provisioning. Ubuntu 24.04's distro CMake 3.28 is too old for this dependency.
 Use a supported builder with CMake >=3.30 already provisioned; do not assemble
 a replacement toolchain. LayerShellQt 6.8.3 requires Qt >=6.11 and ECM >=6.30;
-the locked Qt 6.12.0 and ECM 6.32.0 satisfy those requirements.
+the locked Qt 6.12.1 and ECM 6.32.0 satisfy those requirements.
 
 ```sh
 cmake -S extra-cmake-modules -B build/ecm -G Ninja -DCMAKE_INSTALL_PREFIX="$DEPENDENCY_PREFIX"
@@ -55,7 +55,7 @@ cmake --install build/layershell
 
 Check out the immutable commits in `tools.lock.json` with ordinary Git, then
 verify `git rev-parse HEAD` against the lock. Clone each `qtLicenseSources` root
-and the `icu` root without building them; these are the matching 6.12.0
+and the `icu` root without building them; these are the matching 6.12.1
 license/source notices for the official binaries and their ICU 73.2. Pass all
 source roots matching the modules actually bundled.
 
