@@ -301,6 +301,11 @@ esac
         completed, _ = self.run_launcher("--install-watch")
         self.assertEqual(completed.returncode, 1)
         self.assertIn("systemd-run: Unit already exists", completed.stderr)
+        # A watch that could not arm fails without a message (#2173): the log still points somewhere.
+        self.stand_in_manager(run_status=1)
+        completed, _ = self.run_launcher("--install-watch")
+        self.assertEqual(completed.returncode, 1)
+        self.assertIn("the user manager's journal says why", completed.stderr)
 
     def test_a_watch_whose_launcher_is_gone_stops_itself(self):
         # #2173: a watch left armed after its data folder was deleted keeps an inotify

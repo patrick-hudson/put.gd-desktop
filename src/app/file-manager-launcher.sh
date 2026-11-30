@@ -96,7 +96,9 @@ install_watch() {
         --path-property="PathChanged=${configured%/*}" --property=Type=oneshot \
         --property=SuccessExitStatus=SIGTERM \
         /bin/sh -c 'if [ -f "$1" ]; then exec /bin/sh "$1" --cleanup-if-missing; fi; exec systemctl --user --no-block stop "$2"' putgd-watch "$script" "$watch_unit.path" 2>&1 >/dev/null) || {
-        say "systemd-run: $failure"
+        # A watch that cannot arm fails its job silently and --collect unloads it,
+        # so only the user manager's journal names the cause.
+        say "systemd-run: ${failure:-the watch did not start; the user manager's journal says why, for example no inotify instances left}"
         return 1
     }
     # PathChanged does not report an image removed before the watch was armed.
