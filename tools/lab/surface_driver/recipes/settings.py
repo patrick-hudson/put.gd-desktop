@@ -14,8 +14,11 @@ from .settings_input import (click as live_click, observe as input_witness,
 
 CORE_ISSUE = 681
 
+# #2151: recipes name a page by its index here; the resident reports its key.
+SECTIONS = ('General', 'Capture', 'Shortcuts', 'Advanced', 'Output', 'Text')
 REFERENCES = ('07-settings-general', '08-settings-capture',
-              '06-settings-shortcuts', '05-settings-advanced')
+              '06-settings-shortcuts', '05-settings-advanced',
+              '08b-settings-save-share', '08c-settings-text-redaction')
 
 
 def result(ctx, reply):
@@ -125,8 +128,8 @@ def opened(ctx, section, *, fixture='settings', keep_output=True):
     ensure_accessible(ctx)
     ctx.use_catalog('settings', REFERENCES[section])
     live_click(ctx, 'settingsSection' + str(section))
-    ctx.wait(lambda: state(ctx).get('settings', {}).get('section') == section,
-             'Settings section ' + str(section))
+    ctx.wait(lambda: state(ctx).get('settings', {}).get('section') == SECTIONS[section],
+             'Settings section ' + SECTIONS[section])
 
 
 def frame(ctx, label, section):
@@ -137,7 +140,7 @@ def saved(ctx, path, value, section):
     ctx.wait(lambda: value_is(get(ctx)['document'], path, value),
              path + ' accepted by resident')
     ctx.wait(lambda: value_is(persisted(ctx), path, value), path + ' persisted')
-    ctx.expect(state(ctx)['settings']['section'] == section, 'expected Settings page remains active')
+    ctx.expect(state(ctx)['settings']['section'] == SECTIONS[section], 'expected Settings page remains active')
 
 
 def scroll_click(ctx, control, window='settings', *, after_window=None):
@@ -239,17 +242,17 @@ checkbox('settings.launch-at-login', 'launchAtLogin', 'preferences.launchAtLogin
 checkbox('settings.unlock-at-startup', 'unlockCredentialsAtStartup',
          'preferences.unlockCredentialsAtStartup', 0, True)
 checkbox('settings.notifications', 'notifications', 'preferences.notifications', 0, True)
-checkbox('capture.keep-copies', 'keepUploadCopies', 'archive.keepUploads', 1, True)
+checkbox('capture.keep-copies', 'keepUploadCopies', 'archive.keepUploads', 4, True)
 checkbox('advanced.debug-logging', 'debugLogging', 'preferences.diagnostics.debugLogging', 3, False)
 
 
 @recipe('settings.nav')
 def navigation(ctx):
     opened(ctx, 0)
-    for section in (1, 2, 3, 0):
-        frame(ctx, 'before-' + str(section), state(ctx)['settings']['section'])
+    for section in (1, 4, 5, 2, 3, 0):
+        frame(ctx, 'before-' + str(section), SECTIONS.index(state(ctx)['settings']['section']))
         live_click(ctx, 'settingsSection' + str(section))
-        ctx.wait(lambda: state(ctx)['settings']['section'] == section, 'rail changes section')
+        ctx.wait(lambda: state(ctx)['settings']['section'] == SECTIONS[section], 'rail changes section')
         frame(ctx, 'after-' + str(section), section)
     persisted(ctx)
 
@@ -291,7 +294,7 @@ def combo(identifier, control, path, section, values):
 
 
 combo('capture.after-upload', 'uploadClipboardBehavior', 'preferences.uploadClipboardBehavior',
-      1, ((1, 'list'), (0, 'each_link')))
+      4, ((1, 'list'), (0, 'each_link')))
 combo('capture.region-mode', 'regionSelectionMode', 'preferences.regionSelectionMode',
       1, ((1, 'screenshot_first'), (0, 'live')))
 combo('advanced.history-retention', 'historyRetentionChoice', 'retention.historyRetentionDays',
@@ -312,24 +315,24 @@ def recent_limit(ctx):
 
 @recipe('capture.archive-root')
 def archive_root(ctx):
-    opened(ctx, 1)
+    opened(ctx, 4)
     original = get(ctx)['document']['archive']['root']
-    frame(ctx, 'before', 1)
+    frame(ctx, 'before', 4)
     try:
         replace(ctx, 'archiveRoot', original.rstrip('/') + '/surface-settings')
-        saved(ctx, 'archive.root', original.rstrip('/') + '/surface-settings', 1)
-        frame(ctx, 'after', 1)
+        saved(ctx, 'archive.root', original.rstrip('/') + '/surface-settings', 4)
+        frame(ctx, 'after', 4)
     finally:
         replace(ctx, 'archiveRoot', original)
-        saved(ctx, 'archive.root', original, 1)
+        saved(ctx, 'archive.root', original, 4)
 
 
 @recipe('capture.category-folders', timeout=240)
 def category_folders(ctx):
-    opened(ctx, 1)
+    opened(ctx, 4)
     original = get(ctx)['document']['archive']['folders']
     root = get(ctx)['document']['archive']['root']
-    frame(ctx, 'before', 1)
+    frame(ctx, 'before', 4)
     # Empty overrides ensure the disclosure starts closed when the page opens.
     patch(ctx, {'archive': {'folders': {k: None for k in ('images', 'videos', 'text', 'other')}}})
     live_click(ctx, 'categoryFoldersToggle')
@@ -338,8 +341,8 @@ def category_folders(ctx):
         for category in ('images', 'videos', 'text', 'other'):
             target = root.rstrip('/') + '/surface-' + category
             replace(ctx, 'folder' + category.title(), target)
-            saved(ctx, 'archive.folders.' + category, target, 1)
-        frame(ctx, 'after', 1)
+            saved(ctx, 'archive.folders.' + category, target, 4)
+        frame(ctx, 'after', 4)
     finally:
         patch(ctx, {'archive': {'folders': original}})
         collapse(ctx, 'categoryFoldersToggle')
@@ -347,25 +350,25 @@ def category_folders(ctx):
 
 @recipe('capture.naming', timeout=240)
 def naming(ctx):
-    opened(ctx, 1)
+    opened(ctx, 4)
     # Both this disclosure and the template editor contain a Clipboard text
     # field. Restore the intended page state before resolving that live name.
     collapse(ctx, 'categoryFoldersToggle')
     original = get(ctx)['document']['naming']
-    frame(ctx, 'before', 1)
+    frame(ctx, 'before', 4)
     try:
         for index, mode in ((1, 'generated'), (2, 'template'), (0, 'original')):
             choose(ctx, 'namingMode', index)
-            saved(ctx, 'naming.mode', mode, 1)
+            saved(ctx, 'naming.mode', mode, 4)
         for index, policy in ((1, 'skip'), (2, 'overwrite'), (0, 'rename')):
             choose(ctx, 'collisionPolicy', index)
-            saved(ctx, 'naming.collisionPolicy', policy, 1)
+            saved(ctx, 'naming.collisionPolicy', policy, 4)
         choose(ctx, 'namingMode', 2)
         for key in ('fileTemplate', 'captureTemplate', 'imageTemplate', 'textTemplate'):
             value = 'surface-{yyyy}-{MM}-{dd}-{name}.{ext}' if key == 'fileTemplate' else 'surface-{yyyy}-{MM}-{dd}-{HH}-{mm}-{ss}.{ext}'
             replace(ctx, key, value)
-            saved(ctx, 'naming.' + key, value, 1)
-        frame(ctx, 'after', 1)
+            saved(ctx, 'naming.' + key, value, 4)
+        frame(ctx, 'after', 4)
     finally:
         patch(ctx, {'naming': original})
 
@@ -775,7 +778,7 @@ def about_modeless(ctx):
     try:
         result(ctx, ctx.view('ui.show', {'view': 'settings'}))
         live_click(ctx, 'settingsSection1')
-        ctx.wait(lambda: state(ctx)['settings']['section'] == 1, 'main window remains usable with About open')
+        ctx.wait(lambda: state(ctx)['settings']['section'] == 'Capture', 'main window remains usable with About open')
         ctx.expect(bool(visible(ctx, '^About put.gd$')), 'About remains open during main-window input')
         ctx.frame('modeless-after')
     finally:
@@ -881,33 +884,33 @@ def routing(ctx):
 @recipe('capture.default-destination')
 def default_destination(ctx):
     fixture = ctx.fixture('settings-destinations')
-    opened(ctx, 1)
+    opened(ctx, 4)
     for index, profile_id in enumerate(fixture.profile_ids, 1):
         choose(ctx, 'defaultCaptureDestination', index)
-        saved(ctx, 'captureDefaults.profileId', profile_id, 1)
+        saved(ctx, 'captureDefaults.profileId', profile_id, 4)
         ctx.wait(lambda: routing(ctx)['default']['profileId'] == profile_id,
                  'default destination is reflected in the live route')
         for action in ('region', 'window', 'desktop', 'clipboard', 'edit', 'record'):
             ctx.expect(routing(ctx)[action]['inherited'] is True and
                        routing(ctx)[action]['profileId'] == profile_id,
                        action + ' inherits the selected destination')
-    frame(ctx, 'destinations-after', 1)
+    frame(ctx, 'destinations-after', 4)
 
 
 @recipe('capture.default-sharing')
 def default_sharing(ctx):
     fixture = ctx.fixture('settings-share-destination')
-    opened(ctx, 1)
+    opened(ctx, 4)
     for index, mode in ((1, 'share'), (0, 'default')):
         choose(ctx, 'defaultCaptureSharing', index)
-        saved(ctx, 'captureDefaults.publicationMode', mode, 1)
+        saved(ctx, 'captureDefaults.publicationMode', mode, 4)
         ctx.wait(lambda: routing(ctx)['default']['publicationMode'] == mode and
                  routing(ctx)['default']['effectivePublicationMode'] == 'share',
                  'default/share publication matches the loopback destination')
-        frame(ctx, 'sharing-' + mode, 1)
+        frame(ctx, 'sharing-' + mode, 4)
     if fixture.private_supported:
         choose(ctx, 'defaultCaptureSharing', 2)
-        saved(ctx, 'captureDefaults.publicationMode', 'private', 1)
+        saved(ctx, 'captureDefaults.publicationMode', 'private', 4)
         ctx.wait(lambda: routing(ctx)['default']['effectivePublicationMode'] == 'private', 'private publication is reflected in the live route')
     else:
         ctx.blocked('Default and share proved with settings-share-destination; Keep private requires a private-capable synthetic provider, which loopback S3 does not supply.', issue=681)
@@ -918,26 +921,26 @@ def no_output(ctx):
     # Keep the owned choices while removing every output, so both recovery
     # controls can be exercised without uploading or acquiring a source.
     fixture = ctx.fixture('settings-destinations')
-    opened(ctx, 1, fixture='settings-no-output', keep_output=False)
+    opened(ctx, 4, fixture='settings-no-output', keep_output=False)
     notice = lambda: ctx.accessible({'owned': True, 'name': 'New captures have no output.*', 'visible': True, 'showing': True})
     ctx.wait(notice, 'no-output warning is drawn before source acquisition')
     live_click(ctx, 'chooseCaptureDestination')
     ctx.keys('Home', 'Down', 'Return', 'Tab')
-    saved(ctx, 'captureDefaults.profileId', fixture.profile_ids[0], 1)
+    saved(ctx, 'captureDefaults.profileId', fixture.profile_ids[0], 4)
     ctx.wait(lambda: not notice(), 'choosing a destination clears no-output warning')
-    frame(ctx, 'destination-recovery', 1)
+    frame(ctx, 'destination-recovery', 4)
     patch(ctx, {'captureDefaults': {'destination': 'upload', 'profileId': None, 'publicationMode': 'default'}})
     ctx.wait(lambda: bool(notice()), 'no-output warning returns')
     live_click(ctx, 'enableLocalCopies')
-    saved(ctx, 'archive.keepUploads', True, 1)
+    saved(ctx, 'archive.keepUploads', True, 4)
     ctx.wait(lambda: not notice(), 'local copies clear no-output warning')
-    frame(ctx, 'local-recovery', 1)
+    frame(ctx, 'local-recovery', 4)
 
 
 @recipe('capture.exceptions', timeout=480)
 def capture_exceptions(ctx):
     fixture = ctx.fixture('settings-action-routes')
-    opened(ctx, 1)
+    opened(ctx, 4)
     live_click(ctx, 'captureExceptionsToggle')
     for action, label in (('region', 'Capture region'), ('window', 'Capture window'),
                           ('desktop', 'Capture desktop'), ('edit', 'Capture region & edit'),
@@ -947,13 +950,13 @@ def capture_exceptions(ctx):
                               'role': 'menu item', 'name': label, 'visible': True, 'showing': True})
         ctx.wait(lambda: not routing(ctx)[action]['inherited'], action + ' exception added')
         choose(ctx, 'profile' + action.title(), 2)
-        saved(ctx, 'actions.' + action + '.profileId', fixture.profile_ids[1], 1)
+        saved(ctx, 'actions.' + action + '.profileId', fixture.profile_ids[1], 4)
         for index, mode in ((1, 'share'), (0, 'default')):
             choose(ctx, 'publication' + action.title(), index)
-            saved(ctx, 'actions.' + action + '.publicationMode', mode, 1)
+            saved(ctx, 'actions.' + action + '.publicationMode', mode, 4)
             ctx.wait(lambda: routing(ctx)[action]['publicationMode'] == mode,
                      action + ' exception sharing reflected in live route')
-        frame(ctx, action + '-exception', 1)
+        frame(ctx, action + '-exception', 4)
         live_click(ctx, 'remove' + action.title() + 'Exception')
         ctx.wait(lambda: routing(ctx)[action]['inherited'], action + ' exception removed')
         ctx.expect(routing(ctx)[action]['profileId'] == routing(ctx)['region' if action == 'record' else 'default']['profileId'],
@@ -962,9 +965,9 @@ def capture_exceptions(ctx):
             ctx.wait(lambda: not any(k in get(ctx)['document']['actions']['record'] for k in ('destination', 'profileId', 'publicationMode')), 'record exception overrides are removed')
             ctx.wait(lambda: not any(k in persisted(ctx)['actions']['record'] for k in ('destination', 'profileId', 'publicationMode')), 'record exception removal is persisted')
         else:
-            saved(ctx, 'actions.' + action + '.destination', 'default', 1)
-            saved(ctx, 'actions.' + action + '.profileId', None, 1)
-            saved(ctx, 'actions.' + action + '.publicationMode', 'default', 1)
+            saved(ctx, 'actions.' + action + '.destination', 'default', 4)
+            saved(ctx, 'actions.' + action + '.profileId', None, 4)
+            saved(ctx, 'actions.' + action + '.publicationMode', 'default', 4)
         persisted(ctx)
 
 
@@ -1050,7 +1053,7 @@ def browse(ctx):
     fixture = ctx.fixture('file-dialog-' + backend)
     if not fixture.available:
         ctx.blocked(fixture.reason, issue=671)
-    opened(ctx, 1)
+    opened(ctx, 4)
     files = dialogs._files(ctx)
     inspect = lambda: fixture.observe('outputFolder', 'root')
     original = get(ctx)['document']['archive']['root']
@@ -1066,8 +1069,8 @@ def browse(ctx):
                             if (s := inspect()) else None, 'folder chooser completed')
         ctx.expect(selected['last']['status'] == 'chosen' and
                    selected['last']['path'].rstrip('/') == files['folder'], 'chooser selected the exact synthetic folder')
-        saved(ctx, 'archive.root', files['folder'], 1)
-        frame(ctx, 'browse-chosen', 1)
+        saved(ctx, 'archive.root', files['folder'], 4)
+        frame(ctx, 'browse-chosen', 4)
     finally:
         if inspect()['open']:
             call(ctx, 'ui.fileDialog', {'dialog': 'outputFolder', 'action': 'cancel', 'field': 'root'})

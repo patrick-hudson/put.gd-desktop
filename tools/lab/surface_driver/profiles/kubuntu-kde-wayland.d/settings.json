@@ -76,6 +76,14 @@
       "name": "Advanced",
       "role": "list item"
     },
+    "settingsSection4": {
+      "name": "Save & share",
+      "role": "list item"
+    },
+    "settingsSection5": {
+      "name": "Text & redaction",
+      "role": "list item"
+    },
     "clearRecordShortcut": {
       "name": "Clear record screen hotkey",
       "role": "push button"

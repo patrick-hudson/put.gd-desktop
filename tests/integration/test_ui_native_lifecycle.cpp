@@ -206,7 +206,7 @@ private slots:
     QCOMPARE(state["numbers"].toObject()["maxFiles"].toString(), QString("unfinished number"));
     QVERIFY(state["dirty"].toBool());
     QVERIFY(state["advanced"].toBool());
-    QCOMPARE(state["section"].toInt(), 0);
+    QCOMPARE(state["section"].toString(), QString("General"));
    }
    retained = helper.closeState;
    helper.acceptClose();

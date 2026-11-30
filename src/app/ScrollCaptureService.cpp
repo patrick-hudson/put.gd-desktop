@@ -58,7 +58,7 @@ void ScrollCaptureService::prepareProbed(QJsonObject p,bool edit,bool autoStart,
  if(!fields(p,{"rect","maxHeight","driver"})||(p.contains("driver")&&p["driver"]!="user"&&p["driver"]!="putgd")||(p.contains("rect")&&!rect(p["rect"]))||(p.contains("maxHeight")&&(!p["maxHeight"].isDouble()||p["maxHeight"].toDouble()!=p["maxHeight"].toInt()||p["maxHeight"].toInt()<2000||p["maxHeight"].toInt()>60000))){reply(invalid(),{});return;}
  if(active()){reply({"scroll_active","A scrolling capture is already running. Stop or cancel it first.",{{"operationId",id_}}},{});return;}
  const auto snapshot=host_.settings();const auto route=snapshot.actions.value(edit?"edit":"scroll");
- if(!(route.destination=="upload"&&!route.profileId.isEmpty())&&!snapshot.archive.keepUploads){reply({"output_required","No output is enabled. Choose a destination or turn on Keep a local copy in Settings → Capture.",{}},{});return;}
+ if(!(route.destination=="upload"&&!route.profileId.isEmpty())&&!snapshot.archive.keepUploads){reply({"output_required","No output is enabled. Choose a destination or turn on Keep a local copy in Settings → Save & share.",{}},{});return;}
  if(!capabilities()["available"].toBool()){reply({"scroll_unavailable","Scrolling capture is unavailable",{{"reason",capabilities()["reason"]}}},{});return;}
  // No selector in this build: no capture, for a caller that names the rectangle either (see probeScroll).
  if(!shell_&&capabilities()["selection"]=="none"){reply({"scroll_unavailable","This desktop doesn't have a region selector for scrolling capture.",{{"reason","region_unavailable"}}},{});return;}

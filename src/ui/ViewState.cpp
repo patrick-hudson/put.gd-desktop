@@ -151,7 +151,7 @@ bool profileEditor(const QJsonValue& value,bool includeProviders=true){
  return true;
 }
 
-// Derived, read-only presentation of Settings → Capture for CLI/MCP readers;
+// Derived, read-only presentation of Settings → Save & share → Capture output for CLI/MCP readers;
 // restoring a view recomputes it from the draft.
 bool captureRouting(const QJsonValue& value){
  if(!fields(value,{"default","region","window","desktop","clipboard","edit","scroll","record","monitor"})||!value.toObject().contains("default"))return false;
@@ -177,7 +177,9 @@ bool settingsState(const QJsonObject& s){
  if(!safeDocument(s["draft"])||!scalars(s["numbers"],limitKeys()+retentionKeys(),true)||!geometry(s["geometry"]))return false;
  for(const auto& key:QStringList{"dirty","conflict","initialProfile","advanced"})if(!s[key].isBool())return false;
  for(const auto& key:QStringList{"baseRevision","observedRevision"})if(!s[key].isString())return false;
- if(!s["profileIndex"].isDouble()||!s["section"].isDouble()||!s["profileEditors"].isArray()||s["profileEditors"].toArray().size()>32)return false;
+ // #2151: section is the page's key; a view saved before the split has its old index.
+ const bool section=s["section"].isDouble()||QStringList{"General","Capture","Output","Text","Shortcuts","Advanced","Errors"}.contains(s["section"].toString());
+ if(!s["profileIndex"].isDouble()||!section||!s["profileEditors"].isArray()||s["profileEditors"].toArray().size()>32)return false;
  for(auto v:s["profileEditors"].toArray())if(!profileEditor(v))return false;
  if(s.contains("provisionalProfile")){
   const auto provisional=s["provisionalProfile"];

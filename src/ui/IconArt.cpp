@@ -263,8 +263,10 @@ QImage symbol(const QString& name,const QColor& color,int scale,const QColor& se
   line(color,1.8);p.drawEllipse(QPointF(6,6),2.8,2.8);p.drawEllipse(QPointF(6,18),2.8,2.8);
   p.drawLine(QPointF(8.2,7.8),QPointF(20,18.5));p.drawLine(QPointF(8.2,16.2),QPointF(20,5.5));
  } else if(name=="redact") {
-  line(color,1.2);p.drawLine(3,5,18,5);p.drawLine(3,9,21,9);p.drawLine(3,13,20,13);p.drawLine(3,17,21,17);p.drawLine(3,21,15,21);
-  fill(color);rounded(7,7,10,12,1);
+  // #2151: lines of text with one covered by a bar, at the shared outline weight (a washed bar, not a
+  // solid block), so it sits beside the other rail glyphs at 16 and 20 px.
+  p.drawLine(3,5,21,5);p.drawLine(3,19,15,19);
+  QPainterPath bar;bar.addPath(Ui::roundedPath(QRectF(3,9,18,6),1.5));wash(bar);p.drawPath(bar);
  } else if(name=="blur") {
   // A soft droplet, distinct from an app grid or pixelation.
   line(color,1.8);QPainterPath drop;drop.moveTo(12,3);drop.cubicTo(9,7,5,10,5,15);drop.cubicTo(5,23,19,23,19,15);drop.cubicTo(19,10,15,7,12,3);p.drawPath(drop);

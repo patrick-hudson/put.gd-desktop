@@ -1,0 +1,83 @@
+"""Settings paths name the page that now shows the setting (#2151).
+
+Settings → Capture was split into Capture, Save & share and Text & redaction. A message, tooltip
+or comment that still sends someone to "Settings → Capture" for a setting that moved points at
+the wrong page. Capture keeps Region selection, Capture delay, Scrolling capture, Screen recording
+and Capture style; every other "Settings → Capture" path is a leftover.
+"""
+from pathlib import Path
+import re
+import subprocess
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+# Where in-app strings, tests and tools live. The user guide and design docs move in their own
+# pull request, so docs/ joins this list there.
+SCANNED = ('src', 'tests', 'tools', 'packaging')
+PATH = 'Settings → Capture'
+# Cards and settings still on the Capture page: a path may go on to name one of them.
+STAYS = ('Region selection', 'While selecting', 'Capture delay', 'Wait before capturing',
+         'Scrolling capture', 'Screen recording', 'Frame rate', 'Microphone', 'Click highlights',
+         'Capture style')
+# Words that place a bare "Settings → Capture" in a sentence about a Capture-page setting.
+CAPTURE_WORDS = re.compile(r'microphone|frame rate|click ring|click highlight|capture delay|'
+                           r'region selection|scrolling capture|capture style|while selecting', re.I)
+# Sentences that name a setting which moved, wherever the path sits in the sentence.
+MOVED_WORDS = re.compile(r'destination|sharing|share link|after uploading|local cop|keep a local|'
+                         r'file name|name exists|unique suffix|duplicate|template|output|'
+                         r'text recognition|redact|sensitive|language', re.I)
+
+
+def leftovers(text):
+    """Each "Settings → Capture" in text that names a page it no longer is."""
+    found = []
+    for match in re.finditer(re.escape(PATH), text):
+        # Markdown wraps lines and bolds names: compare the words alone.
+        after = re.sub(r'\s+', ' ', text[match.end():match.end() + 80]).replace('*', '')
+        if after.startswith(' → '):
+            if not after[3:].startswith(STAYS):
+                found.append(text[match.start():match.end() + 40])
+            continue
+        start = max(text.rfind('.', 0, match.start()), text.rfind('"', 0, match.start()),
+                    text.rfind('\n', 0, match.start())) + 1
+        ends = [i for i in (text.find('.', match.end()), text.find('"', match.end()),
+                            text.find('\n', match.end())) if i >= 0]
+        sentence = text[start:min(ends) if ends else len(text)]
+        if MOVED_WORDS.search(sentence) or not CAPTURE_WORDS.search(sentence):
+            found.append(sentence.strip())
+    return found
+
+
+class SettingsPathTests(unittest.TestCase):
+    def test_moved_settings_name_their_new_page(self):
+        tracked = subprocess.run(['git', 'ls-files', '-z', '--', *SCANNED], cwd=ROOT, check=True,
+                                 capture_output=True).stdout.decode().split('\0')
+        problems = []
+        for name in filter(None, tracked):
+            path = ROOT / name
+            if path.suffix not in ('.cpp', '.h', '.py', '.js', '.json', '.md', '.sh', '.desktop', '.txt') \
+                    or path == Path(__file__).resolve() or not path.is_file():
+                continue
+            text = path.read_text(encoding='utf-8', errors='replace')
+            if PATH not in text:
+                continue
+            problems += ['%s: %s' % (name, found) for found in leftovers(text)]
+        self.assertEqual(problems, [], 'paths to settings that left Settings → Capture:\n' + '\n'.join(problems))
+
+    def test_the_check_tells_moved_paths_from_capture_paths(self):
+        for moved in ('Change Sharing in Settings → Capture, or turn off Encrypt.',
+                      'Change When a name exists in Settings → Capture to Add a unique suffix.',
+                      'Turn on Keep a local copy in Settings → Capture for future captures.',
+                      'Add words in Settings → Capture → Text recognition.',
+                      'Open Settings → Capture.'):
+            self.assertTrue(leftovers(moved), moved)
+        for kept in ('The microphone chosen in Settings → Capture isn\'t connected.',
+                     'The look saved in Settings → Capture → Capture style.',
+                     'Settings → Capture → **Screen recording → Frame rate** chooses 30.',
+                     'the device (**Settings → Capture →\nScreen recording → Microphone**).',
+                     'Choose one in Settings → Save & share.'):
+            self.assertEqual(leftovers(kept), [], kept)
+
+
+if __name__ == '__main__':
+    unittest.main()

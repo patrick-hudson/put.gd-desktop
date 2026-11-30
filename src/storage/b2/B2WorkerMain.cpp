@@ -438,7 +438,7 @@ private:
         const auto publication = request_["publicationId"].toString();
         const auto reference = request_["objectReference"].toObject();
         const auto name = fileName(settings(), request_["candidate"].toString());
-        if (request_["condition"].toString() != "absent") { error = {"unsupported_capability", "Backblaze B2 can't safely replace an existing file. Change When a name exists in Settings → Capture to Add a unique suffix or Skip duplicate names.", {}}; return {}; }
+        if (request_["condition"].toString() != "absent") { error = {"unsupported_capability", "Backblaze B2 can't safely replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.", {}}; return {}; }
         if (reference["key"].toString() != name || !reference["baseline"].isArray()) { error = {"b2_name_check_required", "The name check for this upload is missing", {}}; return {}; }
         const auto baseline = reference["baseline"].toArray();
         progress("preparing", 0, artifact.bytes);

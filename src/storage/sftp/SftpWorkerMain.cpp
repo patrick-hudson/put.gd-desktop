@@ -533,7 +533,7 @@ private:
         const auto artifact = Artifact::fromJson(request_["artifact"].toObject());
         const auto candidate = request_["candidate"].toString();
         if (request_["condition"].toString() != QLatin1String("absent")) {
-            error = {"unsupported_capability", "SFTP uploads can't replace an existing file. Change When a name exists in Settings → Capture to Add a unique suffix or Skip duplicate names.", {}};
+            error = {"unsupported_capability", "SFTP uploads can't replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.", {}};
             return {};
         }
         QFile source(artifact.path);

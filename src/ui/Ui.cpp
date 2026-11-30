@@ -332,7 +332,7 @@ int scaled(int pixels) { return int(std::lround(pixels * textScale() * applicati
 int railWidth() {
     const QFontMetrics metrics(labelFont(true));
     int text = 0;
-    for (const auto* name : {"All items", "Images", "Recordings", "Other files", "Failed uploads", "General", "Capture", "Hotkeys", "Advanced"})
+    for (const auto* name : {"All items", "Images", "Recordings", "Other files", "Failed uploads", "General", "Capture", "Save & share", "Text & redaction", "Hotkeys", "Advanced"})
         text = std::max(text, metrics.horizontalAdvance(QString::fromLatin1(name)));
     const int natural = 2 * space(Space::l) + 2 * space(Space::m) + scaled(Metric::icon) + space(Space::s) + text;
     return std::clamp(natural, Metric::sidebar, Metric::sidebar + 2 * space(Space::xl));
@@ -635,6 +635,9 @@ void Style::polish(QWidget* widget) {
             button->setIconSize(QSize(scaled(base.width()), scaled(base.height())));
         }
     }
+    // A multi-line field's frame draws its rounded fill; a square viewport fill would notch its corners.
+    if (auto* area = qobject_cast<QAbstractScrollArea*>(widget); area && (qobject_cast<QPlainTextEdit*>(widget) || qobject_cast<QTextEdit*>(widget)) && widget->objectName() != "historySummary")
+        area->viewport()->setAutoFillBackground(false);
     if (auto* edit = qobject_cast<QLineEdit*>(widget); edit && !edit->property("uiPlaceholderFont").toBool()) {
         edit->setProperty("uiPlaceholderFont", true);
         QObject::connect(edit, &QLineEdit::textChanged, edit, [edit, empty = edit->text().isEmpty()](const QString& text) mutable {
@@ -1108,11 +1111,13 @@ void Style::drawPrimitive(PrimitiveElement element, const QStyleOption* option, 
         auto look = buttonLook(buttonRole(widget, option), option, element == PE_PanelButtonTool && (option->state & State_AutoRaise), widget);
         const bool segment = widget && qobject_cast<SegmentTrack*>(widget->parentWidget());
         if (segment) { look.fill = QColor(Qt::transparent); look.stroke = QColor(); }
-        QColor stroke = keyboardState(option) ? c.accent : look.stroke;
+        // A disclosure row's chevron (uiRowFocus): its row draws the focus ring around the whole row.
+        const bool ring = keyboardState(option) && !(widget && widget->property("uiRowFocus").toBool());
+        QColor stroke = ring ? c.accent : look.stroke;
         if (!look.fill.isValid() && !stroke.isValid()) return;
         const int inset = segment ? Metric::segmentInset / 2 : 0;
         const QRectF box = QRectF(option->rect).adjusted(inset, inset, -inset, -inset);
-        rounded(p, box, look.fill.isValid() ? look.fill : QColor(Qt::transparent), stroke, controlRadius(widget), keyboardState(option) ? 1.5 : 1);
+        rounded(p, box, look.fill.isValid() ? look.fill : QColor(Qt::transparent), stroke, controlRadius(widget), ring ? 1.5 : 1);
         if (segment && (option->state & State_On))
             p->fillRect(QRectF(box.center().x() - 12, box.bottom() - 3, 24, 2), c.accent);
         return;
@@ -2020,7 +2025,8 @@ protected:
     bool event(QEvent* event) override {
         if (event->type() == QEvent::DynamicPropertyChange || event->type() == QEvent::FontChange) {
             const int gap = property("uiWarningGap").isValid() ? property("uiWarningGap").toInt() : 8;
-            setContentsMargins(role(this) == "warning" ? scaled(Metric::icon) + gap : 0, 0, 0, 0);
+            // uiWarningTop sets a gap above the line, kept through role and font changes.
+            setContentsMargins(role(this) == "warning" ? scaled(Metric::icon) + gap : 0, property("uiWarningTop").toInt(), 0, 0);
         }
         return QLabel::event(event);
     }
@@ -2030,7 +2036,7 @@ protected:
         QPainter p(this);
         const int side = scaled(Metric::icon);
         const auto glyph = IconArt::symbol("alert", t().warning, std::max(1, (side + 23) / 24), t().warning);
-        p.drawImage(QRect(0, std::max(0, (fontMetrics().height() - side) / 2), side, side), glyph);
+        p.drawImage(QRect(0, contentsMargins().top() + std::max(0, (fontMetrics().height() - side) / 2), side, side), glyph);
     }
 };
 }
@@ -2193,7 +2199,11 @@ QSize NavigationDelegate::sizeHint(const QStyleOptionViewItem& option, const QMo
     const QFontMetrics metrics(Ui::font());
     const auto trailing = index.data(TrailingRole).toString();
     const int trailingWidth = trailing.isEmpty() ? 0 : QFontMetrics(Ui::font(Type::caption)).horizontalAdvance(trailing) + space(Space::s);
-    const bool wrap = index.data(WrapLabelRole).toBool() && QFontMetrics(Ui::labelFont(true)).horizontalAdvance(index.data().toString()) > option.rect.width() - scaled(Metric::icon) - 38 - trailingWidth;
+    // Before the view lays its items out the option has no width: measure against the view's.
+    const auto* view = qobject_cast<const QAbstractItemView*>(option.widget);
+    const int width = option.rect.width() > 0 ? option.rect.width() : view ? view->viewport()->width() : 0;
+    // The room paint() gives the label: 2 + 12 before the icon, 10 after it, 10 + 2 at the right edge.
+    const bool wrap = index.data(WrapLabelRole).toBool() && width > 0 && QFontMetrics(Ui::labelFont(true)).horizontalAdvance(index.data().toString()) > width - scaled(Metric::icon) - 36 - trailingWidth;
     const int natural = wrap ? 2 * metrics.height() + 16 : two ? metrics.height() + QFontMetrics(Ui::font(Type::metadata)).height() + 22 : metrics.height() + 16;
     return {option.rect.width(), std::max(scaled(two && rowHeight_ < Metric::destinationRow ? Metric::destinationRow : rowHeight_), natural)};
 }

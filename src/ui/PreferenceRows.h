@@ -18,7 +18,10 @@ QWidget* sectionFor(QFormLayout*);
 QWidget* rowFor(QWidget*);
 QWidget* labelFor(QFormLayout*,QWidget* row);
 QWidget* action(QFormLayout*,const QString& heading,const QString& hint,QWidget* control);
-QWidget* disclosure(QFormLayout*,const QString& heading,QLabel* summary,QToolButton* toggle,bool inlineSummary=false);
+// A right-chevron row that opens rows in place. summary may be null; help, when given, sits beside
+// the heading and its clicks (and its opened text's) never toggle the row. The row draws the
+// focus ring while the toggle has keyboard focus.
+QWidget* disclosure(QFormLayout*,const QString& heading,QLabel* summary,QToolButton* toggle,bool inlineSummary=false,QToolButton* help=nullptr);
 QWidget* radio(QRadioButton*,const QString& explanation,const QString& detail);
 // preferenceStacked keeps a picker full width; other choices move below their
 // caption when the family gutter and a usable field no longer fit.

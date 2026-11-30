@@ -122,6 +122,7 @@ ERROR_KINDS = {'upload', 'capture', 'recording', 'local_save', 'copy', 'deletion
                'credentials', 'settings_save', 'text_recognition', 'diagnostics', 'history', 'desktop_setup', 'other'}
 ERROR_ACTIONS = {'unlock_credentials', 'retry', 'save_diagnostics', 'remove_from_history'}
 ERROR_STEPS = ERROR_ACTIONS | {'open_destination', 'show_in_history'}
+SETTINGS_PAGES = {'General', 'Capture', 'Output', 'Text', 'Shortcuts', 'Advanced', 'Errors'}
 ERROR_LOG_ACTIONS = {'inspect', 'refresh', 'select', 'step', 'setFilter', 'clear', 'confirmClear', 'cancelClear', 'confirmRemove', 'cancelRemove', 'nextPage', 'previousPage'}
 
 
@@ -1384,7 +1385,7 @@ def create_server(adapter: CliAdapter) -> MCPServer:
 
     @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False))
     async def drive_file_dialog(dialog: str, action: str, field: str | None = None, id: str | None = None) -> Json:
-        """Open (action open) a file chooser in the open put.gd window as its button does, read its state (inspect) or close it as a cancel (cancel). dialog: editImage (Edit an image file…), historySaveAs (History → Save as… for the selected file, or the row with history or operation id), outputFolder (Settings → Capture → Local copies: Browse… for field root, images, videos, text or other) diagnosticsFolder (Choose folder… in an open Create diagnostics package dialog) or sftpKey (Choose… beside SSH key for the SFTP destination shown in Destinations, #1892; it opens in ~/.ssh and a chosen file becomes keyFile). The chooser is the desktop's own through the XDG portal, or the themed fallback dialog; the reply shows open, backend portal|fallback, parentWindow, fallbackReason and the last result (status chosen|cancelled|failed, path)."""
+        """Open (action open) a file chooser in the open put.gd window as its button does, read its state (inspect) or close it as a cancel (cancel). dialog: editImage (Edit an image file…), historySaveAs (History → Save as… for the selected file, or the row with history or operation id), outputFolder (Settings → Save & share → Local copies: Browse… for field root, images, videos, text or other) diagnosticsFolder (Choose folder… in an open Create diagnostics package dialog) or sftpKey (Choose… beside SSH key for the SFTP destination shown in Destinations, #1892; it opens in ~/.ssh and a chosen file becomes keyFile). The chooser is the desktop's own through the XDG portal, or the themed fallback dialog; the reply shows open, backend portal|fallback, parentWindow, fallbackReason and the last result (status chosen|cancelled|failed, path)."""
         if dialog not in FILE_DIALOGS or action not in FILE_DIALOG_ACTIONS:
             return invalid()
         if field is not None and (dialog != 'outputFolder' or field not in OUTPUT_FOLDER_FIELDS):
@@ -1480,6 +1481,16 @@ def create_server(adapter: CliAdapter) -> MCPServer:
             if argument is not None:
                 params[name] = argument
         return await adapter.call('ui.errorLog', params)
+
+    @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False))
+    async def drive_settings_page(action: str, page: str | None = None) -> Json:
+        """Show or read a page of the open Settings window by its key (#2151; open Settings first: ui.show settings). Keys: General, Capture (region selection, capture delay, scrolling capture, screen recording, capture style), Output (shown as Save & share: Capture output, Local copies, File names), Text (shown as Text & redaction: Text recognition, My redaction list, Sensitive text), Shortcuts (shown as Hotkeys), Advanced, Errors (Error log; drive it with drive_error_log). action: show (page required) selects the page as its rail row does; inspect reads the page shown, or the one page names, without changing anything. Returns page, name, current, pages (page, name, current) and cards (title, description, rows). Each visible row has label, kind (choice, number, text, lines, check, disclosure, menu or note), control (its object name), enabled, and value (choice, number, text), checked (check), open (disclosure) or lines (the count of lines in a redaction box; its text is never returned), plus visible notes (text, tone warning or error, name) and buttons (name, text, enabled). Change values with settings.patch."""
+        if action not in {'inspect', 'show'} or (action == 'show' and page is None) or (page is not None and page not in SETTINGS_PAGES):
+            return invalid()
+        params: Json = {'action': action}
+        if page is not None:
+            params['page'] = page
+        return await adapter.call('ui.settingsPage', params)
 
     @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False))
     async def history_save_diagnostics(id: str) -> Json:

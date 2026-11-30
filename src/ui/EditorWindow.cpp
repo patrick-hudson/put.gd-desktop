@@ -1316,7 +1316,7 @@ void EditorWindow::setRedactList(QStringList terms,QStringList patterns){
  redactTerms_=std::move(terms);redactPatterns_=std::move(patterns);
  // Nothing saved: the entry says where to add words and stays off (agents can still pass terms).
  const bool empty=redactTerms_.isEmpty()&&redactPatterns_.isEmpty();
- if(quickRedactList_){quickRedactList_->setEnabled(!empty);quickRedactList_->setToolTip(empty?QStringLiteral("Add words or patterns in Settings → Capture → Text recognition"):QStringLiteral("Use words and patterns from Settings → Capture → Text recognition"));}
+ if(quickRedactList_){quickRedactList_->setEnabled(!empty);quickRedactList_->setToolTip(empty?QStringLiteral("Add words or patterns in Settings → Text & redaction → My redaction list"):QStringLiteral("Use words and patterns from Settings → Text & redaction → My redaction list"));}
 }
 void EditorWindow::offerFalseAlarm(bool offered){
  falseAlarmOffered_=offered;falseAlarm_->setVisible(offered);falseAlarm_->setEnabled(offered);
@@ -1348,7 +1348,7 @@ void EditorWindow::quickRedact(const QStringList& categories,TextDone done,QStri
  // The list alone, with nothing saved and nothing given: there is nothing to find, so no recognition starts (and none can fail).
  if(categories==QStringList{"list"}&&redactTerms_.isEmpty()&&redactPatterns_.isEmpty()&&terms.isEmpty()&&patterns.isEmpty()){
   if(busy_){if(done)done({"editor_finalizing","The edit was already submitted or discarded",{}},{});return;}
-  quickRedactResult_->setText("Your redaction list is empty. Add words in Settings → Capture → Text recognition.");Ui::role(quickRedactResult_,"body");quickRedactResult_->show();
+  quickRedactResult_->setText("Your redaction list is empty. Add words in Settings → Text & redaction → My redaction list.");Ui::role(quickRedactResult_,"body");quickRedactResult_->show();
   if(done)done({},{{"created",QJsonArray{}},{"counts",QJsonObject{{"list",0}}}});
   return;
  }
