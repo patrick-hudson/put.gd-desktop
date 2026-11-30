@@ -109,8 +109,8 @@
     },
     "tesseract": {
       "repository": "https://github.com/tesseract-ocr/tesseract.git",
-      "release": "5.5.4",
-      "commit": "7e548e6eff172f38f97664afe7f7ce40db36c8d6",
+      "release": "5.5.5",
+      "commit": "4292f6890aa86ef64eba32090358f40f69dd6d28",
       "configure": [
         "-DDISABLED_LEGACY_ENGINE=OFF",
         "-DDISABLE_CURL=ON",
