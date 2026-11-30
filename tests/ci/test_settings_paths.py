@@ -32,7 +32,8 @@ def leftovers(text):
     """Each "Settings → Capture" in text that names a page it no longer is."""
     found = []
     for match in re.finditer(re.escape(PATH), text):
-        after = text[match.end():match.end() + 80]
+        # Markdown wraps lines and bolds names: compare the words alone.
+        after = re.sub(r'\s+', ' ', text[match.end():match.end() + 80]).replace('*', '')
         if after.startswith(' → '):
             if not after[3:].startswith(STAYS):
                 found.append(text[match.start():match.end() + 40])
@@ -72,6 +73,8 @@ class SettingsPathTests(unittest.TestCase):
             self.assertTrue(leftovers(moved), moved)
         for kept in ('The microphone chosen in Settings → Capture isn\'t connected.',
                      'The look saved in Settings → Capture → Capture style.',
+                     'Settings → Capture → **Screen recording → Frame rate** chooses 30.',
+                     'the device (**Settings → Capture →\nScreen recording → Microphone**).',
                      'Choose one in Settings → Save & share.'):
             self.assertEqual(leftovers(kept), [], kept)
 
