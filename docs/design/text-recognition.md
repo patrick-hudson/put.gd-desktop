@@ -834,7 +834,7 @@ Measured costs are under [performance and memory](#performance-and-memory).
 
 - **A route-free action.** `text` is in `Settings::invocableActionNames()` and in
   `shortcutOrder()`. It has a hotkey and nothing else: no destination, archive or naming, no
-  place under Per-action exceptions, and it is exempt from `output_required`. The config schema
+  place under Different output for some actions, and it is exempt from `output_required`. The config schema
   accepts `actions.text` with only a `shortcut`. Schema 1 normalization adds it with an empty
   hotkey. As with every action added before it, a configuration written by this build is not
   accepted by an older build.
@@ -2305,7 +2305,7 @@ stays available from version 22.
 | Command band | **Copy text**, at the far end of the band's second group, before Upload clipboard; its label never shortens. The glyph `copy-text` is a letter T inside selection corners. Its tooltip says "Select a screen region and copy the text in it". It shows no output line, and its unavailable badge follows `text.sources.region` |
 | Tray, both implementations | **Copy text from region**, in the last command group before Upload clipboard. Native menu ID 41, with no output row |
 | Settings, Hotkeys | A row **Copy text from region** in the last group, before Upload clipboard |
-| Settings, Capture | Text recognition: Language, Second language and Third language |
+| Settings, Text & redaction | Text recognition: Language, Second language and Third language |
 | Capture output summaries | Never list it |
 | History | **Copy text** beside Edit, **QR code** beside Open and **Show QR code** in the item's menu |
 | Editor | The Copy text tool (G), and Quick redact in the Redact panel |
