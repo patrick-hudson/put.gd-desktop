@@ -150,6 +150,18 @@ private slots:
   // Keep a local copy, on the same page, turns the checkbox on.
   window.findChild<QPushButton*>("enableLocalCopies")->click();PUTGD_TRY_VERIFY(Settings::fromValidated(service.document()).archive.keepUploads);
  }
+ // #2151: on Save & share the band's output warning hides only when the page states every reason inline.
+ // No default output (stated under Destination) plus an action whose own output can't upload privately
+ // (not stated there) keeps the warning.
+ void outputWarningStaysForReasonsThePageDoesNotShow(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});auto doc=threeDestinations();
+  doc["captureDefaults"]=QJsonObject{{"destination","local"},{"profileId",QJsonValue::Null},{"publicationMode","default"}};auto archive=doc["archive"].toObject();archive["keepUploads"]=false;doc["archive"]=archive;QVERIFY(service.save(doc,{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();auto* settings=window.settings();QVERIFY(settings->showPage("Output"));
+  auto* warning=window.findChild<QWidget*>("commandOutputWarning");auto* block=window.findChild<QWidget*>("captureOutputBlock");QVERIFY(warning&&block);
+  PUTGD_TRY_VERIFY(block->isVisible());PUTGD_VERIFY_STEADY(!warning->isVisible(),200);
+  doc=service.document();auto actions=doc["actions"].toObject();auto clipboard=actions["clipboard"].toObject();clipboard["destination"]="upload";clipboard["profileId"]="synthetic-alternate";clipboard["publicationMode"]="private";actions["clipboard"]=clipboard;doc["actions"]=actions;QVERIFY(service.save(doc,service.revision()));
+  fixture.session.refreshSnapshot();PUTGD_TRY_VERIFY(warning->isVisible());
+ }
  // Global hotkeys are suspended while one is recorded; every way a recording
  // ends or fails gives them back.
  void shortcutRecordingCancellationAndFailuresReleaseSuspension(){

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "MainWindow.h"
 #include <QDir>
 #include <QKeyEvent>
@@ -111,9 +112,11 @@ protected:
   if(event->key()==Qt::Key_Return||event->key()==Qt::Key_Enter){click();event->accept();return;}QToolButton::keyPressEvent(event);}
  void contextMenuEvent(QContextMenuEvent* event)override{if(!menu()){event->ignore();return;}openMenu(event->reason()==QContextMenuEvent::Mouse?event->globalPos():mapToGlobal(rect().bottomLeft()),event->reason()!=QContextMenuEvent::Mouse);event->accept();}
 };
+// The one reason Save & share also states inline, under Destination (#2151).
+const QString& noOutputText(){static const QString text("New captures have no output. Choose a destination or turn on Keep a local copy.");return text;}
 QString unavailableOutput(const QJsonObject& document,const QString& action){
  const auto route=Settings::effectiveAction(document,action);const bool local=document["archive"].toObject()["keepUploads"].toBool();
- if(route["destination"]!="upload"||route["profileId"].toString().isEmpty())return local?QString{}:QString("New captures have no output. Choose a destination or turn on Keep a local copy.");
+ if(route["destination"]!="upload"||route["profileId"].toString().isEmpty())return local?QString{}:noOutputText();
  QJsonObject profile;for(const auto& value:document["profiles"].toArray())if(value.toObject()["id"]==route["profileId"])profile=value.toObject();
  if(profile.isEmpty())return "The upload destination is unavailable. Choose an output in Settings → Save & share.";
  if(route["publicationMode"]=="private"&&profile["provider"]!="proton-drive")return "This destination doesn't support private uploads. Change Sharing or Destination in Settings → Save & share.";
@@ -428,8 +431,11 @@ void MainWindow::refreshCommands(){
 void MainWindow::updateAvailability(){
  QStringList unavailable,reasons;int routed=0;for(auto* button:actionButtons_){if(button->property("captureAction")==Settings::textActionName())continue;++routed;const auto reason=unavailableOutput(session_.document(),button->property("captureAction").toString());if(reason.isEmpty())continue;unavailable<<button->accessibleName();if(!reasons.contains(reason))reasons<<reason;}
  const auto message=unavailable.isEmpty()?QString{}:unavailable.size()==routed?reasons.join(" "):"Choose an output for "+unavailable.join(", ")+".";outputWarningText_->setText(message);outputWarningText_->setAccessibleDescription(message+" Opens Settings → Save & share.");auto* recovery=findChild<QWidget*>("actionRecoveryNotification");// #2151: Save & share shows the same no-output warning under Destination, so the band hides its pill there.
- const bool capture=tabs_&&tabs_->currentIndex()==2&&settings_&&settings_->currentPage()=="Output";const auto* inlineRecovery=settings_?settings_->findChild<QWidget*>("captureOutputBlock"):nullptr;if(capture&&inlineRecovery&&!inlineRecovery->isHidden()&&recovery&&recovery->property("outputRecovery").toBool())recovery->hide();// The band's warning stays unless the page shows the same reason inline (no destination, no local copy).
- const bool explained=capture&&inlineRecovery&&!inlineRecovery->isHidden();outputWarning_->setVisible(!(settings_&&settings_->changesUnsaved())&&!explained&&!unavailable.isEmpty()&&!(recovery&&!recovery->isHidden()&&recovery->property("outputRecovery").toBool()));if(outputGroup_)outputGroup_->setVisible(!capture);
+ const bool capture=tabs_&&tabs_->currentIndex()==2&&settings_&&settings_->currentPage()=="Output";const auto* inlineRecovery=settings_?settings_->findChild<QWidget*>("captureOutputBlock"):nullptr;
+ // The band's warning and the recovery notice stay unless the page shows every reason inline: only the
+ // no-output reason is said under Destination, never a failing action's own output.
+ const bool explained=capture&&inlineRecovery&&!inlineRecovery->isHidden()&&std::all_of(reasons.cbegin(),reasons.cend(),[](const QString& reason){return reason==noOutputText();});
+ if(explained&&recovery&&recovery->property("outputRecovery").toBool())recovery->hide();outputWarning_->setVisible(!(settings_&&settings_->changesUnsaved())&&!explained&&!unavailable.isEmpty()&&!(recovery&&!recovery->isHidden()&&recovery->property("outputRecovery").toBool()));if(outputGroup_)outputGroup_->setVisible(!capture);
 }
 void MainWindow::showActionFailure(const QString& action,const Error& error){
  const bool output=error.code=="output_required",local=error.code=="archive_failed";
