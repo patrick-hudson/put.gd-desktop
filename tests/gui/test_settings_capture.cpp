@@ -119,8 +119,11 @@ private slots:
   for(const auto* name:{"captureOutputNotice","enableLocalCopies","chooseCaptureDestination"})QVERIFY2(block->isAncestorOf(window.findChild<QWidget*>(name)),name);
   // Side by side while both fit; under each other when the block is too narrow for their measured widths.
   auto* keepButton=window.findChild<QWidget*>("enableLocalCopies");auto* chooseButton=window.findChild<QWidget*>("chooseCaptureDestination");PUTGD_TRY_COMPARE(keepButton->y(),chooseButton->y());
-  block->setFixedWidth(keepButton->sizeHint().width()+chooseButton->sizeHint().width()/2);PUTGD_TRY_VERIFY(chooseButton->y()>keepButton->y());QCOMPARE(chooseButton->x(),keepButton->x());block->setMinimumWidth(0);block->setMaximumWidth(QWIDGETSIZE_MAX);
-  auto* pill=window.findChild<QWidget*>("captureOutputGroup");QVERIFY(pill);PUTGD_TRY_VERIFY(!pill->isVisible());
+  // Labels three times as large no longer fit side by side in the row, so the block stacks them.
+  const auto font=keepButton->font();auto large=font;large.setPixelSize(QFontInfo(font).pixelSize()*3);keepButton->setFont(large);chooseButton->setFont(large);PUTGD_TRY_VERIFY(chooseButton->y()>keepButton->y());QCOMPARE(chooseButton->x(),keepButton->x());
+  // Stacked, the block grows: the warning, then each button below the last, nothing overlapping.
+  auto* notice=window.findChild<QWidget*>("captureOutputNotice");PUTGD_TRY_VERIFY(block->height()>=block->heightForWidth(block->width())&&notice->geometry().bottom()<keepButton->y()&&keepButton->geometry().bottom()<chooseButton->y()&&chooseButton->geometry().bottom()<block->height());
+  keepButton->setFont(font);chooseButton->setFont(font);PUTGD_TRY_COMPARE(keepButton->y(),chooseButton->y());  auto* pill=window.findChild<QWidget*>("captureOutputGroup");QVERIFY(pill);PUTGD_TRY_VERIFY(!pill->isVisible());
   settings->showPage("Capture");PUTGD_TRY_VERIFY(pill->isVisible());settings->showPage("Text");PUTGD_TRY_VERIFY(pill->isVisible());settings->showPage("Output");PUTGD_TRY_VERIFY(!pill->isVisible());
   // Keep a local copy, on the same page, turns the checkbox on.
   window.findChild<QPushButton*>("enableLocalCopies")->click();PUTGD_TRY_VERIFY(Settings::fromValidated(service.document()).archive.keepUploads);

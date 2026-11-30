@@ -764,6 +764,8 @@ int main(int argc,char** argv){
  window.findChild<QCheckBox*>("captureStyleEnabled")->setChecked(false);
  // #1804: Check captures for sensitive text before uploading, with its Look for kinds (Text & redaction since #2151).
  scroll=settingsPage(tabs,"Text");if(!scroll)return 2;
+ // #2151: off, the card is the checkbox and its note; the kinds hide.
+ putgd::test::settle(40);scroll->ensureWidgetVisible(window.findChild<QWidget*>("sensitiveTextCheck"),0,160);if(!save("settings-sensitive-off"))return 2;
  // Turned on, with its draft still a view state Settings can keep (#1804).
  window.findChild<QCheckBox*>("sensitiveTextCheck")->setChecked(true);
  {QJsonObject state;if(!waitUntil([&]{state=window.settings()->saveViewState();return !state.contains("stateError");}))return 2;}
@@ -793,6 +795,12 @@ int main(int argc,char** argv){
   putgd::test::settle(40);scroll->ensureWidgetVisible(check,0,160);if(!save("settings-sensitive-unavailable-off"))return 2;
   check->setChecked(true);if(!waitUntil([&]{return check->isEnabled()&&line->isVisible();}))return 2;putgd::test::settle(40);scroll->ensureWidgetVisible(check,0,160);if(!save("settings-sensitive-unavailable-on"))return 2;
   check->setChecked(false);catalogText={};fixture.session.refreshSnapshot();if(!waitUntil([&]{return line->isHidden()&&off->isHidden()&&check->isEnabled();}))return 2;
+  QJsonObject state;if(!waitUntil([&]{state=window.settings()->saveViewState();return !state.contains("stateError");}))return 2;}
+ // #2151: a saved language whose data isn't installed stays chosen, and the status line says it is skipped.
+ {auto* status=window.findChild<QLabel*>("textRecognitionStatus");if(!status)return 2;catalogText={{"available",true},{"languages",QJsonArray{QJsonObject{{"id","eng"},{"kind","fast"},{"bytes",4113088}}}}};
+  auto doc=settings.document();auto prefs=doc["preferences"].toObject();const auto before=prefs;prefs["textRecognitionLanguages"]=QJsonArray{"eng","deu"};doc["preferences"]=prefs;if(!settings.save(doc,settings.revision()))return 2;fixture.session.refreshSnapshot();
+  if(!waitUntil([&]{return status->text().contains("not installed");}))return 2;scroll->verticalScrollBar()->setValue(0);putgd::test::settle(40);if(!save("settings-text-language-missing"))return 2;
+  doc=settings.document();doc["preferences"]=before;if(!settings.save(doc,settings.revision()))return 2;catalogText={};fixture.session.refreshSnapshot();if(!waitUntil([&]{return !status->text().contains("not installed");}))return 2;
   QJsonObject state;if(!waitUntil([&]{state=window.settings()->saveViewState();return !state.contains("stateError");}))return 2;}
  scroll=settingsPage(tabs,"Capture");if(!scroll)return 2;
  putgd::test::settle(40);scroll->ensureWidgetVisible(window.findChild<QWidget*>("recordingFrameRate"),0,160);if(!save("settings-recording-frame-rate"))return 2;

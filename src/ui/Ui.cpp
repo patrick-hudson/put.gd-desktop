@@ -2025,7 +2025,8 @@ protected:
     bool event(QEvent* event) override {
         if (event->type() == QEvent::DynamicPropertyChange || event->type() == QEvent::FontChange) {
             const int gap = property("uiWarningGap").isValid() ? property("uiWarningGap").toInt() : 8;
-            setContentsMargins(role(this) == "warning" ? scaled(Metric::icon) + gap : 0, 0, 0, 0);
+            // uiWarningTop sets a gap above the line, kept through role and font changes.
+            setContentsMargins(role(this) == "warning" ? scaled(Metric::icon) + gap : 0, property("uiWarningTop").toInt(), 0, 0);
         }
         return QLabel::event(event);
     }
