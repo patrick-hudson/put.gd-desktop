@@ -11,9 +11,9 @@ import subprocess
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-# Where in-app strings, tests and tools live. The user guide and design docs move in their own
-# pull request, so docs/ joins this list there.
-SCANNED = ('src', 'tests', 'tools', 'packaging')
+# Where in-app strings, tests, tools and documentation live. docs/history keeps retired designs as
+# they were written, so it is not scanned.
+SCANNED = ('src', 'tests', 'tools', 'packaging', 'docs', 'README.md')
 PATH = 'Settings → Capture'
 # Cards and settings still on the Capture page: a path may go on to name one of them.
 STAYS = ('Region selection', 'While selecting', 'Capture delay', 'Wait before capturing',
@@ -55,6 +55,8 @@ class SettingsPathTests(unittest.TestCase):
         problems = []
         for name in filter(None, tracked):
             path = ROOT / name
+            if name.startswith('docs/history/'):
+                continue
             if path.suffix not in ('.cpp', '.h', '.py', '.js', '.json', '.md', '.sh', '.desktop', '.txt') \
                     or path == Path(__file__).resolve() or not path.is_file():
                 continue
