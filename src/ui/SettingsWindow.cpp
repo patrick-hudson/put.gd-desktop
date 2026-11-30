@@ -1167,7 +1167,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
   // The one line about an unavailable recognizer, inside the checkbox's row (the full reason is in
   // Text recognition): a warning while the check is on, a muted status line set apart from the note while off.
   sensitiveUnavailable_=Ui::warningLabel("Text recognition is unavailable, so put.gd asks you before each upload it would have checked.");sensitiveUnavailable_->setObjectName("sensitiveTextUnavailable");sensitiveUnavailable_->setAccessibleName("Sensitive-text check status");sensitiveUnavailable_->setProperty("uiWarningTop",space(Space::s));sensitiveUnavailable_->setProperty("preferenceNote",true);sensitiveUnavailable_->hide();qobject_cast<QVBoxLayout*>(row->layout())->addWidget(sensitiveUnavailable_);
-  sensitiveCannotCheck_=Ui::label("Captures can't be checked while text recognition is unavailable.","bodySecondary");sensitiveCannotCheck_->setWordWrap(true);sensitiveCannotCheck_->setObjectName("sensitiveTextCannotCheck");sensitiveCannotCheck_->setAccessibleName("Sensitive-text check status");sensitiveCannotCheck_->setContentsMargins(0,space(Space::s),0,0);sensitiveCannotCheck_->setProperty("preferenceNote",true);sensitiveCannotCheck_->hide();qobject_cast<QVBoxLayout*>(row->layout())->addWidget(sensitiveCannotCheck_);}
+  sensitiveCannotCheck_=Ui::label("Captures can't be checked while text recognition is unavailable.","muted");sensitiveCannotCheck_->setWordWrap(true);sensitiveCannotCheck_->setObjectName("sensitiveTextCannotCheck");sensitiveCannotCheck_->setAccessibleName("Sensitive-text check status");sensitiveCannotCheck_->setContentsMargins(0,space(Space::s),0,0);sensitiveCannotCheck_->setProperty("preferenceNote",true);sensitiveCannotCheck_->hide();qobject_cast<QVBoxLayout*>(row->layout())->addWidget(sensitiveCannotCheck_);}
  {// A shortcut, not a mode: it sets every kind below at once.
   auto* all=new QToolButton(this);all->setObjectName("sensitiveTextApplyAll");all->setText("Apply to all kinds");all->setIcon(Ui::icon("redact"));all->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
   all->setAccessibleName("Apply to all kinds");all->setToolTip("Set every kind below to Off, Warn or Redact automatically");Ui::role(all,"quiet");all->setProperty("uiFlush",true);all->setPopupMode(QToolButton::InstantPopup);
@@ -4357,7 +4357,8 @@ void SettingsWindow::showErrorLog(const QJsonObject& target){
 }
 // #2151: ui.settingsPage. show selects a page as its rail row does; inspect reads a page (the one
 // shown unless page names another) without changing anything: its cards, and each visible row's
-// label, control, kind, value, enabled state, visible notes and buttons, as a user sees them.
+// label, control, kind, value, enabled state, visible notes and buttons, as a user sees them. Rows
+// opened inside a card (a disclosure's rows, an action's own output) name the panel they are in.
 // The redaction boxes report how many lines they hold, never their text.
 void SettingsWindow::settingsPageCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply){
  const auto action=params["action"].toString(),key=params.contains("page")?params["page"].toString():currentPage();
@@ -4366,45 +4367,59 @@ void SettingsWindow::settingsPageCommand(const QJsonObject& params,std::function
  QJsonArray pages;for(const auto& page:pageKeys())pages.append(QJsonObject{{"page",page},{"name",pageName(page)},{"current",page==currentPage()}});
  QJsonArray cards;auto* scroll=qobject_cast<QScrollArea*>(tabs_->widget(pageIndex(key)));
  const auto text=[](QWidget* widget){if(auto* label=qobject_cast<QLabel*>(widget))return label->text();for(auto* label:widget->findChildren<QLabel*>())if(!label->text().isEmpty())return label->text();return QString();};
+ // One visible row: its own label, the control it holds and what that control shows.
+ const auto describeRow=[&](QWidget* row,const QString& in)->QJsonObject{
+  QWidget* control=nullptr;QString kind;
+  for(auto* candidate:row->findChildren<QWidget*>()){if(!candidate->isVisibleTo(scroll))continue;
+   if(qobject_cast<QComboBox*>(candidate))kind="choice";else if(qobject_cast<QAbstractSpinBox*>(candidate))kind="number";else if(qobject_cast<QPlainTextEdit*>(candidate))kind="lines";
+   else if(qobject_cast<QLineEdit*>(candidate)&&!qobject_cast<QComboBox*>(candidate->parentWidget())&&!qobject_cast<QAbstractSpinBox*>(candidate->parentWidget()))kind="text";
+   else if(qobject_cast<QCheckBox*>(candidate))kind="check";
+   else if(auto* tool=qobject_cast<QToolButton*>(candidate);tool&&tool->property("uiDisclosure").toBool())kind="disclosure";
+   else if(auto* tool=qobject_cast<QToolButton*>(candidate);tool&&tool->menu())kind="menu";else continue;
+   control=candidate;break;}
+  if(!control&&qobject_cast<QToolButton*>(row)&&row->property("uiDisclosure").toBool()){control=row;kind="disclosure";}
+  QJsonObject shown{{"kind",kind.isEmpty()?QStringLiteral("note"):kind}};if(!in.isEmpty())shown["in"]=in;
+  QString label=row->property("preferenceCaption").toString();
+  if(kind=="check")label=static_cast<QCheckBox*>(control)->text();else if(kind=="disclosure"&&control==row)label=static_cast<QToolButton*>(row)->text();
+  else if(auto* caption=qobject_cast<QWidget*>(row->property("preferenceLabel").value<QObject*>());caption&&(label.isEmpty()||kind=="disclosure"))label=text(caption);
+  if(control){shown["control"]=control->objectName();shown["enabled"]=control->isEnabled();if(label.isEmpty())label=control->accessibleName();}
+  shown["label"]=label;
+  if(auto* combo=qobject_cast<QComboBox*>(control))shown["value"]=combo->currentText();
+  else if(auto* spin=qobject_cast<QAbstractSpinBox*>(control))shown["value"]=spin->text();
+  else if(auto* lines=qobject_cast<QPlainTextEdit*>(control))shown["lines"]=int(lines->toPlainText().split('\n',Qt::SkipEmptyParts).size());
+  else if(auto* line=qobject_cast<QLineEdit*>(control))shown["value"]=line->text();
+  else if(auto* check=qobject_cast<QCheckBox*>(control))shown["checked"]=check->isChecked();
+  else if(auto* tool=qobject_cast<QToolButton*>(control);tool&&kind=="disclosure")shown["open"]=tool->isChecked();
+  // A row that is itself a line of text (a status line) is its own note.
+  auto labels=row->findChildren<QLabel*>();if(auto* own=qobject_cast<QLabel*>(row))labels.prepend(own);
+  QJsonArray notes;for(auto* note:std::as_const(labels)){if(!note->isVisibleTo(scroll)&&note!=row)continue;if(note->text().isEmpty()||note->text()==label||qobject_cast<QComboBox*>(note->parentWidget())||note->property("visualRole")=="unitSuffix")continue;bool inControl=false;for(auto* up=note->parentWidget();up&&up!=row&&note!=row;up=up->parentWidget())inControl|=qobject_cast<QAbstractButton*>(up)!=nullptr;if(inControl)continue;QJsonObject n{{"text",note->text()}};const auto tone=note->property("visualRole").toString();if(tone=="warning"||tone=="error")n["tone"]=tone;if(!note->objectName().isEmpty())n["name"]=note->objectName();notes.append(n);}
+  if(!notes.isEmpty())shown["notes"]=notes;
+  QJsonArray buttons;for(auto* button:row->findChildren<QPushButton*>())if(button->isVisibleTo(scroll))buttons.append(QJsonObject{{"name",button->objectName()},{"text",button->text()},{"enabled",button->isEnabled()}});
+  if(!buttons.isEmpty())shown["buttons"]=buttons;
+  return shown;
+ };
+ // A form's visible rows in order; a row holding forms of its own (an opened panel) gives their rows.
+ std::function<void(QFormLayout*,const QString&,QJsonArray&)> readForm=[&](QFormLayout* form,const QString& in,QJsonArray& rows){
+  for(int i=0;i<form->rowCount();++i){
+   auto* item=form->itemAt(i,QFormLayout::SpanningRole);if(!item)item=form->itemAt(i,QFormLayout::FieldRole);auto* row=item?item->widget():nullptr;
+   if(!row||!row->isVisibleTo(scroll))continue;
+   if(row->findChild<QFormLayout*>()){for(auto* nested:row->findChildren<QFormLayout*>())if(nested->parentWidget()&&nested->parentWidget()->isVisibleTo(scroll))readForm(nested,nested->parentWidget()->objectName(),rows);continue;}
+   rows.append(describeRow(row,in));
+  }
+ };
  if(scroll)for(auto* section:scroll->widget()->findChildren<QWidget*>()){
   if(!section->property("preferenceSection").toBool()||!section->isVisibleTo(scroll))continue;
   QWidget* card=nullptr;for(auto* child:section->findChildren<QWidget*>(Qt::FindDirectChildrenOnly))if(child->property("preferenceCard").toBool())card=child;
   QFormLayout* form=nullptr;if(card)for(int i=0;card->layout()&&i<card->layout()->count()&&!form;++i)form=qobject_cast<QFormLayout*>(card->layout()->itemAt(i)->layout());
   auto* box=section->layout();QJsonObject entry{{"title",box&&box->count()?text(box->itemAt(0)->widget()):QString()}};
   if(box&&box->count()>1)if(auto* caption=qobject_cast<QLabel*>(box->itemAt(1)->widget()))entry["description"]=caption->text();
-  QJsonArray rows;
-  for(int i=0;form&&i<form->rowCount();++i){
-   auto* item=form->itemAt(i,QFormLayout::SpanningRole);if(!item)item=form->itemAt(i,QFormLayout::FieldRole);auto* row=item?item->widget():nullptr;
-   if(!row||!row->isVisibleTo(scroll)||row->findChild<QFormLayout*>())continue;
-   QWidget* control=nullptr;QString kind;
-   for(auto* candidate:row->findChildren<QWidget*>()){if(!candidate->isVisibleTo(scroll)&&!qobject_cast<QCheckBox*>(candidate))continue;
-    if(qobject_cast<QComboBox*>(candidate))kind="choice";else if(qobject_cast<QAbstractSpinBox*>(candidate))kind="number";else if(qobject_cast<QPlainTextEdit*>(candidate))kind="lines";
-    else if(qobject_cast<QLineEdit*>(candidate)&&!qobject_cast<QComboBox*>(candidate->parentWidget())&&!qobject_cast<QAbstractSpinBox*>(candidate->parentWidget()))kind="text";
-    else if(qobject_cast<QCheckBox*>(candidate)&&candidate->isVisibleTo(scroll))kind="check";
-    else if(auto* tool=qobject_cast<QToolButton*>(candidate);tool&&tool->property("uiDisclosure").toBool())kind="disclosure";
-    else if(auto* tool=qobject_cast<QToolButton*>(candidate);tool&&tool->menu())kind="menu";else continue;
-    control=candidate;break;}
-   if(!control&&qobject_cast<QToolButton*>(row)&&row->property("uiDisclosure").toBool()){control=row;kind="disclosure";}
-   QJsonObject shown{{"kind",kind.isEmpty()?QStringLiteral("note"):kind}};
-   QString label=row->property("preferenceCaption").toString();
-   if(kind=="check")label=static_cast<QCheckBox*>(control)->text();else if(kind=="disclosure"&&control==row)label=static_cast<QToolButton*>(row)->text();
-   else if(auto* caption=qobject_cast<QWidget*>(row->property("preferenceLabel").value<QObject*>());caption&&(label.isEmpty()||kind=="disclosure"))label=text(caption);
-   if(control){shown["control"]=control->objectName();shown["enabled"]=control->isEnabled();if(label.isEmpty())label=control->accessibleName();}
-   shown["label"]=label;
-   if(auto* combo=qobject_cast<QComboBox*>(control))shown["value"]=combo->currentText();
-   else if(auto* spin=qobject_cast<QAbstractSpinBox*>(control))shown["value"]=spin->text();
-   else if(auto* lines=qobject_cast<QPlainTextEdit*>(control))shown["lines"]=int(lines->toPlainText().split('\n',Qt::SkipEmptyParts).size());
-   else if(auto* line=qobject_cast<QLineEdit*>(control))shown["value"]=line->text();
-   else if(auto* check=qobject_cast<QCheckBox*>(control))shown["checked"]=check->isChecked();
-   else if(auto* tool=qobject_cast<QToolButton*>(control);tool&&kind=="disclosure")shown["open"]=tool->isChecked();
-   QJsonArray notes;for(auto* note:row->findChildren<QLabel*>()){if(!note->isVisibleTo(scroll)||note->text().isEmpty()||note->text()==label||qobject_cast<QComboBox*>(note->parentWidget())||note->property("visualRole")=="unitSuffix")continue;bool inControl=false;for(auto* up=note->parentWidget();up&&up!=row;up=up->parentWidget())inControl|=qobject_cast<QAbstractButton*>(up)!=nullptr;if(inControl)continue;QJsonObject n{{"text",note->text()}};const auto tone=note->property("visualRole").toString();if(tone=="warning"||tone=="error")n["tone"]=tone;if(!note->objectName().isEmpty())n["name"]=note->objectName();notes.append(n);}
-   if(!notes.isEmpty())shown["notes"]=notes;
-   QJsonArray buttons;for(auto* button:row->findChildren<QPushButton*>())if(button->isVisibleTo(scroll))buttons.append(QJsonObject{{"name",button->objectName()},{"text",button->text()},{"enabled",button->isEnabled()}});
-   if(!buttons.isEmpty())shown["buttons"]=buttons;
-   rows.append(shown);
-  }
+  QJsonArray rows;if(form)readForm(form,{},rows);
+  // Each action with its own output (Different output for some actions) has its own small form.
+  for(auto* editor:section->findChildren<QWidget*>())if(editor->objectName().startsWith("captureEditor")&&editor->isVisibleTo(scroll))if(auto* fields=qobject_cast<QFormLayout*>(editor->layout()))readForm(fields,editor->objectName(),rows);
   entry["rows"]=rows;cards.append(entry);
  }
+ // Hotkeys is one editor, not cards: each action's shortcut as shown.
+ if(key=="Shortcuts"&&shortcuts_){QJsonArray rows;for(const auto& name:Settings::shortcutOrder())if(auto* edit=shortcuts_->editors().value(name))rows.append(QJsonObject{{"kind","shortcut"},{"label",actionLabel(name)},{"control",edit->objectName()},{"enabled",edit->isEnabled()},{"value",edit->text()}});cards.append(QJsonObject{{"title",pageName(key)},{"rows",rows}});}
  reply({},{{"page",key},{"name",pageName(key)},{"current",key==currentPage()},{"pages",pages},{"cards",cards}});
 }
 void SettingsWindow::errorLogCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply){

@@ -2036,7 +2036,7 @@ protected:
         QPainter p(this);
         const int side = scaled(Metric::icon);
         const auto glyph = IconArt::symbol("alert", t().warning, std::max(1, (side + 23) / 24), t().warning);
-        p.drawImage(QRect(0, std::max(0, (fontMetrics().height() - side) / 2), side, side), glyph);
+        p.drawImage(QRect(0, contentsMargins().top() + std::max(0, (fontMetrics().height() - side) / 2), side, side), glyph);
     }
 };
 }

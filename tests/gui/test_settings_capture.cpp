@@ -85,6 +85,12 @@ private slots:
   const auto text=inspect({{"action","inspect"},{"page","Text"}});QCOMPARE(settings->currentPage(),QString("Output"));
   bool counted=false;for(const auto& card:text["cards"].toArray())for(const auto& value:card.toObject()["rows"].toArray()){const auto row=value.toObject();if(row["control"]=="quickRedactTerms"){counted=true;QCOMPARE(row["label"].toString(),QString("Words and phrases"));QCOMPARE(row["lines"].toInt(),2);QVERIFY(!QJsonDocument(row).toJson().contains("Apollo"));}}
   QVERIFY(counted);QVERIFY(!QJsonDocument(text).toJson().contains("Apollo"));
+  // Rows opened inside a card, status lines and the Hotkeys editor are read too.
+  const auto rowsOf=[&](const QJsonObject& page){QList<QJsonObject> rows;for(const auto& card:page["cards"].toArray())for(const auto& value:card.toObject()["rows"].toArray())rows<<value.toObject();return rows;};
+  window.findChild<QToolButton*>("customFileNamePatternToggle")->setChecked(true);
+  bool template_=false;for(const auto& row:rowsOf(inspect({{"action","inspect"},{"page","Output"}})))template_|=row["control"]=="fileTemplate"&&row["in"]=="customFileNamePattern"&&row["label"]=="Copied & uploaded files";QVERIFY(template_);
+  bool status=false;for(const auto& row:rowsOf(text))for(const auto& note:row["notes"].toArray())status|=note.toObject()["name"]=="textRecognitionStatus";QVERIFY(status);
+  bool hotkey=false;for(const auto& row:rowsOf(inspect({{"action","inspect"},{"page","Shortcuts"}})))hotkey|=row["control"]=="shortcutRegion";QVERIFY(hotkey);
   // The view state names the page by key; one saved before the split reads its old index.
   QJsonObject state;PUTGD_TRY_VERIFY((state=settings->saveViewState(),!state.contains("stateError")));QCOMPARE(state["section"].toString(),QString("Output"));
   state["section"]="Text";QVERIFY(settings->restoreViewState(state));QCOMPARE(settings->currentPage(),QString("Text"));
