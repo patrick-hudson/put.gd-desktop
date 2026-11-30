@@ -11,10 +11,14 @@ import subprocess
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-# Where in-app strings, tests and tools live. The user guide and design docs move in their own
-# pull request, so docs/ joins this list there.
-SCANNED = ('src', 'tests', 'tools', 'packaging')
+# Where in-app strings, tests, tools and documentation live. docs/history keeps retired designs as
+# they were written, so it is not scanned.
+SCANNED = ('src', 'tests', 'tools', 'packaging', 'docs', 'README.md')
 PATH = 'Settings → Capture'
+# The path as text has it: Markdown may wrap a line between its parts.
+PATH_RE = re.compile(r'Settings\s*→\s*Capture\b')
+# A blank line (spaces or tabs allowed) ends a paragraph, and so a sentence.
+BLANK_LINE = re.compile(r'\n[ \t]*\n')
 # Cards and settings still on the Capture page: a path may go on to name one of them.
 STAYS = ('Region selection', 'While selecting', 'Capture delay', 'Wait before capturing',
          'Scrolling capture', 'Screen recording', 'Frame rate', 'Microphone', 'Click highlights',
@@ -31,17 +35,20 @@ MOVED_WORDS = re.compile(r'destination|sharing|share link|after uploading|local 
 def leftovers(text):
     """Each "Settings → Capture" in text that names a page it no longer is."""
     found = []
-    for match in re.finditer(re.escape(PATH), text):
+    for match in PATH_RE.finditer(text):
         # Markdown wraps lines and bolds names: compare the words alone.
         after = re.sub(r'\s+', ' ', text[match.end():match.end() + 80]).replace('*', '')
         if after.startswith(' → '):
             if not after[3:].startswith(STAYS):
                 found.append(text[match.start():match.end() + 40])
             continue
+        # A sentence ends at a full stop, a quote or a blank line; Markdown's soft line breaks don't end it.
+        blank_before = [b.end() - 1 for b in BLANK_LINE.finditer(text, 0, match.start())]
+        blank_after = BLANK_LINE.search(text, match.end())
         start = max(text.rfind('.', 0, match.start()), text.rfind('"', 0, match.start()),
-                    text.rfind('\n', 0, match.start())) + 1
+                    blank_before[-1] if blank_before else -1) + 1
         ends = [i for i in (text.find('.', match.end()), text.find('"', match.end()),
-                            text.find('\n', match.end())) if i >= 0]
+                            blank_after.start() if blank_after else -1) if i >= 0]
         sentence = text[start:min(ends) if ends else len(text)]
         if MOVED_WORDS.search(sentence) or not CAPTURE_WORDS.search(sentence):
             found.append(sentence.strip())
@@ -55,11 +62,13 @@ class SettingsPathTests(unittest.TestCase):
         problems = []
         for name in filter(None, tracked):
             path = ROOT / name
+            if name.startswith('docs/history/'):
+                continue
             if path.suffix not in ('.cpp', '.h', '.py', '.js', '.json', '.md', '.sh', '.desktop', '.txt') \
                     or path == Path(__file__).resolve() or not path.is_file():
                 continue
             text = path.read_text(encoding='utf-8', errors='replace')
-            if PATH not in text:
+            if not PATH_RE.search(text):
                 continue
             problems += ['%s: %s' % (name, found) for found in leftovers(text)]
         self.assertEqual(problems, [], 'paths to settings that left Settings → Capture:\n' + '\n'.join(problems))
@@ -69,11 +78,14 @@ class SettingsPathTests(unittest.TestCase):
                       'Change When a name exists in Settings → Capture to Add a unique suffix.',
                       'Turn on Keep a local copy in Settings → Capture for future captures.',
                       'Add words in Settings → Capture → Text recognition.',
-                      'Open Settings → Capture.'):
+                      'Open Settings → Capture.',
+                      'Change Sharing in Settings →\n  Capture, or select Upload with put.gd instead.',
+                      'Open Settings → Capture\n \t\nChoose a microphone there.'):
             self.assertTrue(leftovers(moved), moved)
         for kept in ('The microphone chosen in Settings → Capture isn\'t connected.',
                      'The look saved in Settings → Capture → Capture style.',
                      'Settings → Capture → **Screen recording → Frame rate** chooses 30.',
+                     'Choose a microphone in\nSettings →\nCapture.',
                      'the device (**Settings → Capture →\nScreen recording → Microphone**).',
                      'Choose one in Settings → Save & share.'):
             self.assertEqual(leftovers(kept), [], kept)

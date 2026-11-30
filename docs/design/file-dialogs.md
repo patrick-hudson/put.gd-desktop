@@ -10,7 +10,7 @@ library). `putgd-ui` and `putgd-record` both link it; the resident does not.
 | Edit image → **Save a copy…** (Ctrl+S, `putgd-ui --edit-image`) | save | Pictures | `put.gd-edit-<time>.png`; PNG image |
 | History → **Save as…** | save | the chooser's choice | the file's name |
 | **Edit an image file…** | open | Pictures | Images (`*.png *.jpg *.jpeg`) |
-| Settings → General → Local copies **Choose folder…** / **Browse…** | folder | the field's folder | — |
+| Settings → Save & share → Local copies **Browse…** | folder | the field's folder | — |
 | Create diagnostics package → **Choose folder…** | folder | the package folder | — |
 
 ## The desktop's chooser through the XDG portal

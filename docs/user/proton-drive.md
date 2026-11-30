@@ -73,7 +73,8 @@ error 200002) before any per-file limit, from 5.5 GiB to 100 TiB, so 200003 was 
 observed; see [the round-10 evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-round10-proton/README.md).
 
 Sharing is the destination default. Clear that choice for private uploads, or
-use Settings → Capture → Per-action exceptions to override publication per action. Private upload
+use Settings → Save & share → Capture output → Different output for some actions to override
+publication per action. Private upload
 creates no public link and leaves the clipboard unchanged. Existing folder and
 member access still applies. Hotkeys remain global app/action settings.
 

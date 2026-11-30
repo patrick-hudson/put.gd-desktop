@@ -255,7 +255,9 @@ Qt's normal event delivery:
 
 The main header has the application menu and name on the left, one centered
 History–Destinations–Settings segmented control, and window controls on the
-right. Each page can have a sidebar for its own categories. The command band
+right. Each page can have a sidebar for its own categories. A sidebar takes the
+height it is given and scrolls when its rows don't fit, and a name too wide for
+the shared rail width wraps rather than eliding (Settings' seven pages, #2151). The command band
 keeps capture and upload actions available across pages.
 
 The command band has one label set at every width: **Capture region** (the
@@ -271,7 +273,7 @@ enlarged text the band keeps wrapping in reading order. A right-click on a split
 button opens its ▾ menu, and Alt+Down, F4, the Menu key or Shift+F10 open it from
 the keyboard; no other button has a context menu.
 
-The status band holds **Capture output: …** (hidden on Settings → Capture, where
+The status band holds **Capture output: …** (hidden on Settings → Save & share, where
 the page shows it) and **Capture delay: …**, which shows on every page, never
 elides and takes the lead accent while a delay is set. When the band is short of
 room, "Settings save automatically" hides first, then the output summary elides.
