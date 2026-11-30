@@ -90,7 +90,8 @@ private slots:
   window.findChild<QToolButton*>("customFileNamePatternToggle")->setChecked(true);
   bool template_=false;for(const auto& row:rowsOf(inspect({{"action","inspect"},{"page","Output"}})))template_|=row["control"]=="fileTemplate"&&row["in"]=="customFileNamePattern"&&row["label"]=="Copied & uploaded files";QVERIFY(template_);
   bool status=false;for(const auto& row:rowsOf(text))for(const auto& note:row["notes"].toArray())status|=note.toObject()["name"]=="textRecognitionStatus";QVERIFY(status);
-  bool hotkey=false;for(const auto& row:rowsOf(inspect({{"action","inspect"},{"page","Shortcuts"}})))hotkey|=row["control"]=="shortcutRegion";QVERIFY(hotkey);
+  bool hotkey=false;for(const auto& row:rowsOf(inspect({{"action","inspect"},{"page","Shortcuts"}})))hotkey|=row["control"]=="shortcutRegion"&&row["kind"]=="text";QVERIFY(hotkey);
+
   // The view state names the page by key; one saved before the split reads its old index.
   QJsonObject state;PUTGD_TRY_VERIFY((state=settings->saveViewState(),!state.contains("stateError")));QCOMPARE(state["section"].toString(),QString("Output"));
   state["section"]="Text";QVERIFY(settings->restoreViewState(state));QCOMPARE(settings->currentPage(),QString("Text"));
@@ -107,6 +108,13 @@ private slots:
  void savedChoicesSurviveTheRowsThatHide(){
   QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
   CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();auto* settings=window.settings();
+  const auto inspect=[&](const QJsonObject& params){QJsonObject answer;Error failed;bool done=false;settings->settingsPageCommand(params,[&](Error e,QJsonObject r){failed=e;answer=r;done=true;});return done&&!failed?answer:QJsonObject{};};
+  const auto rowsOf=[&](const QJsonObject& page){QList<QJsonObject> rows;for(const auto& card:page["cards"].toArray())for(const auto& value:card.toObject()["rows"].toArray())rows<<value.toObject();return rows;};
+  QVERIFY(settings->showPage("Output"));
+  // An action with its own output: its header (summary and Remove), then its Destination and Sharing.
+  PUTGD_TRY_VERIFY(settings->isEnabled());auto* add=window.findChild<QAction*>("addClipboardException");QVERIFY(add);add->trigger();PUTGD_TRY_VERIFY(window.findChild<QWidget*>("captureExceptionClipboard")->isVisibleTo(settings));
+  bool header=false,fields=false;for(const auto& row:rowsOf(inspect({{"action","inspect"},{"page","Output"}}))){bool remove=false;for(const auto& b:row["buttons"].toArray())remove|=b.toObject()["name"]=="removeClipboardException";header|=row["in"]=="captureExceptionClipboard"&&remove;fields|=row["in"]=="captureEditorClipboard"&&row["control"]=="profileClipboard";}
+  QVERIFY(header);QVERIFY(fields);
   QVERIFY(settings->showPage("Text"));auto* check=window.findChild<QCheckBox*>("sensitiveTextCheck");auto* email=window.findChild<QComboBox*>("sensitiveTextKind_email");auto* all=window.findChild<QWidget*>("sensitiveTextApplyAll");QVERIFY(check&&email&&all);
   PUTGD_TRY_VERIFY(!email->isVisible()&&!all->isVisible());
   check->setChecked(true);PUTGD_TRY_VERIFY(email->isVisible()&&all->isVisible());email->setCurrentIndex(email->findData("redact"));

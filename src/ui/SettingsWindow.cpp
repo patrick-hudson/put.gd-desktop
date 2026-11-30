@@ -4404,7 +4404,9 @@ void SettingsWindow::settingsPageCommand(const QJsonObject& params,std::function
    auto* item=form->itemAt(i,QFormLayout::SpanningRole);if(!item)item=form->itemAt(i,QFormLayout::FieldRole);auto* row=item?item->widget():nullptr;
    if(!row||!row->isVisibleTo(scroll))continue;
    if(row->findChild<QFormLayout*>()){for(auto* nested:row->findChildren<QFormLayout*>())if(nested->parentWidget()&&nested->parentWidget()->isVisibleTo(scroll))readForm(nested,nested->parentWidget()->objectName(),rows);continue;}
-   rows.append(describeRow(row,in));
+   // Spacers (Hotkeys' group gaps) have nothing to read.
+   const auto shown=describeRow(row,in);if(shown["kind"]=="note"&&shown["label"].toString().isEmpty()&&!shown.contains("notes"))continue;
+   rows.append(shown);
   }
  };
  if(scroll)for(auto* section:scroll->widget()->findChildren<QWidget*>()){
@@ -4414,12 +4416,15 @@ void SettingsWindow::settingsPageCommand(const QJsonObject& params,std::function
   auto* box=section->layout();QJsonObject entry{{"title",box&&box->count()?text(box->itemAt(0)->widget()):QString()}};
   if(box&&box->count()>1)if(auto* caption=qobject_cast<QLabel*>(box->itemAt(1)->widget()))entry["description"]=caption->text();
   QJsonArray rows;if(form)readForm(form,{},rows);
-  // Each action with its own output (Different output for some actions) has its own small form.
-  for(auto* editor:section->findChildren<QWidget*>())if(editor->objectName().startsWith("captureEditor")&&editor->isVisibleTo(scroll))if(auto* fields=qobject_cast<QFormLayout*>(editor->layout()))readForm(fields,editor->objectName(),rows);
+  // Each action with its own output (Different output for some actions): its header (the action,
+  // the output it gets and Remove), then its own small form.
+  for(auto* exception:section->findChildren<QWidget*>())if(exception->property("preferenceCard").toBool()&&exception->objectName().startsWith("captureException")&&exception->isVisibleTo(scroll)&&exception->layout()&&exception->layout()->count()>1){
+   auto header=describeRow(exception->layout()->itemAt(0)->widget(),exception->objectName());if(auto* name=exception->findChild<QLabel*>(exception->objectName().replace("captureException","captureRowName")))header["label"]=name->text();rows.append(header);
+   if(auto* editor=exception->layout()->itemAt(1)->widget();editor&&editor->isVisibleTo(scroll))if(auto* fields=qobject_cast<QFormLayout*>(editor->layout()))readForm(fields,editor->objectName(),rows);}
   entry["rows"]=rows;cards.append(entry);
  }
- // Hotkeys is one editor, not cards: each action's shortcut as shown.
- if(key=="Shortcuts"&&shortcuts_){QJsonArray rows;for(const auto& name:Settings::shortcutOrder())if(auto* edit=shortcuts_->editors().value(name))rows.append(QJsonObject{{"kind","shortcut"},{"label",actionLabel(name)},{"control",edit->objectName()},{"enabled",edit->isEnabled()},{"value",edit->text()}});cards.append(QJsonObject{{"title",pageName(key)},{"rows",rows}});}
+ // Hotkeys is one editor card with no section heading: its rows, each hotkey with its binding status.
+ if(key=="Shortcuts"&&shortcuts_)if(auto* card=shortcuts_->findChild<QWidget*>("shortcutPreferenceCard")){QJsonArray rows;for(int i=0;card->layout()&&i<card->layout()->count();++i)if(auto* form=qobject_cast<QFormLayout*>(card->layout()->itemAt(i)->layout()))readForm(form,{},rows);cards.append(QJsonObject{{"title",pageName(key)},{"rows",rows}});}
  reply({},{{"page",key},{"name",pageName(key)},{"current",key==currentPage()},{"pages",pages},{"cards",cards}});
 }
 void SettingsWindow::errorLogCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply){
