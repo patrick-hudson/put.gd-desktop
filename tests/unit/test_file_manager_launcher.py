@@ -302,6 +302,38 @@ esac
         self.assertEqual(completed.returncode, 1)
         self.assertIn("systemd-run: Unit already exists", completed.stderr)
 
+    def test_a_watch_whose_launcher_is_gone_stops_itself(self):
+        # #2173: a watch left armed after its data folder was deleted keeps an inotify
+        # instance until logout; enough of them made every later watch fail.
+        self.manager_socket(self.user_runtime)
+        self.stand_in_manager()
+        self.write(self.bin / "systemd-run", """#!/bin/sh
+for argument do
+    shift
+    case $argument in --*) ;; *) set -- "$argument" "$@"; break ;; esac
+done
+printf '%s\\0' "$@" > "$PG_CALLS.command"
+""")
+        self.render()
+        completed, _ = self.run_launcher("--install-watch")
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        command = Path(str(self.calls) + ".command").read_bytes().split(b"\0")[:-1]
+        self.write(self.bin / "systemctl", """#!/bin/sh
+printf '%s\\n' "$*" >> "$PG_CALLS.stops"
+""")
+        environment = dict(os.environ, PATH=str(self.bin) + os.pathsep + os.environ["PATH"], PG_CALLS=str(self.calls),
+                           PG_RECEIPT=str(self.receipt))
+        # The launcher still there: the service runs its cleanup, and the watch stays.
+        self.write(self.script, RECORDER)
+        subprocess.run(command, env=environment, check=True, timeout=30)
+        self.assertEqual(self.receipt.read_bytes(), b"--cleanup-if-missing\0")
+        self.assertFalse(Path(str(self.calls) + ".stops").exists())
+        # The launcher gone: the service stops its own watch.
+        self.script.unlink()
+        subprocess.run(command, env=environment, check=True, timeout=30)
+        self.assertEqual(Path(str(self.calls) + ".stops").read_text(),
+                         "--user --no-block stop putgd-file-manager-fixture.path\n")
+
     @unittest.skipUnless(shutil.which("systemd-run") and subprocess.run(
         ["systemd-run", "--user", "--scope", "--quiet", "--expand-environment=no", "true"],
         capture_output=True).returncode == 0, "needs a user manager with systemd-run 254+")

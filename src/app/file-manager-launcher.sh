@@ -87,11 +87,15 @@ install_watch() {
         }
     fi
     # Updates write the next image beside this one and may remove the old one.
+    # A watch whose launcher is gone (its data folder was deleted) can clean
+    # nothing up, so it stops itself: left armed, each one keeps an inotify
+    # instance of the user's 128 until logout, and enough of them make every
+    # later watch fail (#2173).
     failure=$(env -u LD_LIBRARY_PATH -u LD_PRELOAD XDG_RUNTIME_DIR="$runtime" systemd-run --user --quiet --collect \
         --expand-environment=no --unit="$watch_unit" --description="$watch_description" \
         --path-property="PathChanged=${configured%/*}" --property=Type=oneshot \
         --property=SuccessExitStatus=SIGTERM \
-        /bin/sh "$script" --cleanup-if-missing 2>&1 >/dev/null) || {
+        /bin/sh -c 'if [ -f "$1" ]; then exec /bin/sh "$1" --cleanup-if-missing; fi; exec systemctl --user --no-block stop "$2"' putgd-watch "$script" "$watch_unit.path" 2>&1 >/dev/null) || {
         say "systemd-run: $failure"
         return 1
     }
