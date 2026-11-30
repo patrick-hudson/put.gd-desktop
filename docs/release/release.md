@@ -273,7 +273,7 @@ and nightly coverage classes continue to apply.
 | Fedora 44 RPM | pinned Fedora 44 container | distro Qt and LayerShellQt |
 | Fedora 45 RPM | pinned Fedora 45 container | distro Qt and LayerShellQt; its own build because Fedora 45's FFmpeg 9 has other sonames than Fedora 44's 8.1 |
 | Arch Linux pacman | pinned Arch container, rolling repositories | distro Qt and LayerShellQt |
-| x86_64 AppImage | Ubuntu 24.04, official Qt 6.12.0, locked ECM/LayerShellQt | dynamically bundled Qt/plugins |
+| x86_64 AppImage | Ubuntu 24.04, official Qt 6.12.1, locked ECM/LayerShellQt | dynamically bundled Qt/plugins |
 
 AppImage requires glibc 2.39 or newer; it does not substitute the host libc.
 DEB/RPM/pacman continue using system Qt. AppImage's normal bundled runtime is the
@@ -381,7 +381,7 @@ are in `packaging/appimage/tools.lock.json` beside FFmpeg and QtKeychain, and th
 
 | Component | Version | Commit |
 | --- | --- | --- |
-| Tesseract | 5.5.4 | `7e548e6eff172f38f97664afe7f7ce40db36c8d6` |
+| Tesseract | 5.5.5 | `4292f6890aa86ef64eba32090358f40f69dd6d28` |
 | Leptonica | 1.87.0 | `13275a278eb55b5746e33f95fbf5a2c8f604b3ab` |
 | ZXing-cpp | 3.1.1 | `287c85df6f961c8efbfb5ffd736cd9457b8b890e` |
 | English `tessdata_fast` | the repository head | `87416418657359cb625c412a48b6e1d6d41c29bd`, `eng.traineddata` SHA-256 `7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2` |
