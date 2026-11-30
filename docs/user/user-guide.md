@@ -30,7 +30,7 @@ the AppImage with `--remove-gnome-extension` (the installer puts it at
 
 ## Choose outputs
 
-In **Settings → Save & share → Capture output**, select the default upload destination or **No destination**. To give one action its own output, open **Different output for some actions** and choose **Add an exception…**. An action without an exception follows future default changes; an exception keeps its own destination and sharing choice until you select **Remove**, which makes it follow the default again. Hotkeys remain independent.
+In **Settings → Save & share → Capture output**, select the default upload destination or **No destination**. To give one action its own output, open **Different output for some actions** and choose **Add an exception…**. An action without an exception follows future default changes (**Record screen** follows **Capture region**'s output); an exception keeps its own destination and sharing choice until you select **Remove**, which makes it follow the default again. Hotkeys remain independent.
 
 In **Settings → Save & share → Local copies**, **Keep a local copy** controls local saving independently of the upload destination. Set the main folder and optional image, video, text, and other-file folders there. Recording is not included; video files must already be finalized.
 
