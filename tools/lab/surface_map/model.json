@@ -432,7 +432,7 @@
   {"id": "destinations.empty", "surface": "destinations", "kind": "state", "label": "No destinations yet", "source": "src/ui/SettingsWindow.cpp"},
   {"id": "destinations.autosave", "surface": "destinations", "kind": "state", "label": "Edits autosave after 400 ms; invalid fields stay local", "source": "src/ui/SettingsWindow.cpp"},
 
-  {"id": "settings.nav", "surface": "settings-general", "kind": "button", "label": "Rail: General / Capture / Save & share / Text & redaction / Hotkeys / Advanced / Error log", "control": ["settingsNavigation", "settingsTabs"], "source": "src/ui/SettingsWindow.cpp"},
+  {"id": "settings.nav", "surface": "settings-general", "kind": "button", "label": "Rail: General / Capture / Save & share / Text & redaction / Hotkeys / Advanced / Error log", "control": "settingsNavigation", "source": "src/ui/SettingsWindow.cpp"},
   {"id": "settings.launch-at-login", "surface": "settings-general", "kind": "button", "label": "Launch at login", "control": "launchAtLogin", "method": "settings.patch", "source": "src/app/LoginStartup.cpp"},
   {"id": "settings.unlock-at-startup", "surface": "settings-general", "kind": "button", "label": "Unlock saved credentials when put.gd starts", "control": "unlockCredentialsAtStartup", "method": "settings.patch", "source": "src/ui/SettingsWindow.cpp"},
   {"id": "settings.notifications", "surface": "settings-general", "kind": "button", "label": "Show desktop notifications", "control": "notifications", "method": "settings.patch", "source": "src/ui/SettingsWindow.cpp"},
