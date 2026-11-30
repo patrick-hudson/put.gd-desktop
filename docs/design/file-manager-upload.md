@@ -379,7 +379,7 @@ Nothing asked to be encrypted is ever uploaded unencrypted:
   this destination." while it is on, since **Upload with put.gd** would then
   encrypt too. `encrypt_needs_link` says "Encrypted files open only from their
   link, and Sharing is set to Private upload. Change Sharing in Settings →
-  Capture, or select Upload with put.gd instead." (Encrypted links off) or "…,
+  Save & share, or select Upload with put.gd instead." (Encrypted links off) or "…,
   or turn off Encrypted links for this destination." (on). A request without an
   installation (putgd-cli, MCP) gets `encrypt_unavailable` ending "Or upload it
   without encryption." and `encrypt_needs_link` with its general message,

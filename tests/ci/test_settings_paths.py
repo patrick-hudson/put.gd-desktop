@@ -15,6 +15,8 @@ ROOT = Path(__file__).resolve().parents[2]
 # they were written, so it is not scanned.
 SCANNED = ('src', 'tests', 'tools', 'packaging', 'docs', 'README.md')
 PATH = 'Settings → Capture'
+# The path as text has it: Markdown may wrap a line between its parts.
+PATH_RE = re.compile(r'Settings\s*→\s*Capture\b')
 # Cards and settings still on the Capture page: a path may go on to name one of them.
 STAYS = ('Region selection', 'While selecting', 'Capture delay', 'Wait before capturing',
          'Scrolling capture', 'Screen recording', 'Frame rate', 'Microphone', 'Click highlights',
@@ -31,7 +33,7 @@ MOVED_WORDS = re.compile(r'destination|sharing|share link|after uploading|local 
 def leftovers(text):
     """Each "Settings → Capture" in text that names a page it no longer is."""
     found = []
-    for match in re.finditer(re.escape(PATH), text):
+    for match in PATH_RE.finditer(text):
         # Markdown wraps lines and bolds names: compare the words alone.
         after = re.sub(r'\s+', ' ', text[match.end():match.end() + 80]).replace('*', '')
         if after.startswith(' → '):
@@ -61,7 +63,7 @@ class SettingsPathTests(unittest.TestCase):
                     or path == Path(__file__).resolve() or not path.is_file():
                 continue
             text = path.read_text(encoding='utf-8', errors='replace')
-            if PATH not in text:
+            if not PATH_RE.search(text):
                 continue
             problems += ['%s: %s' % (name, found) for found in leftovers(text)]
         self.assertEqual(problems, [], 'paths to settings that left Settings → Capture:\n' + '\n'.join(problems))
@@ -71,7 +73,8 @@ class SettingsPathTests(unittest.TestCase):
                       'Change When a name exists in Settings → Capture to Add a unique suffix.',
                       'Turn on Keep a local copy in Settings → Capture for future captures.',
                       'Add words in Settings → Capture → Text recognition.',
-                      'Open Settings → Capture.'):
+                      'Open Settings → Capture.',
+                      'Change Sharing in Settings →\n  Capture, or select Upload with put.gd instead.'):
             self.assertTrue(leftovers(moved), moved)
         for kept in ('The microphone chosen in Settings → Capture isn\'t connected.',
                      'The look saved in Settings → Capture → Capture style.',
