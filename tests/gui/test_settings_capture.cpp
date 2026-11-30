@@ -161,6 +161,10 @@ private slots:
   PUTGD_TRY_VERIFY(block->isVisible());PUTGD_VERIFY_STEADY(!warning->isVisible(),200);
   doc=service.document();auto actions=doc["actions"].toObject();auto clipboard=actions["clipboard"].toObject();clipboard["destination"]="upload";clipboard["profileId"]="synthetic-alternate";clipboard["publicationMode"]="private";actions["clipboard"]=clipboard;doc["actions"]=actions;QVERIFY(service.save(doc,service.revision()));
   fixture.session.refreshSnapshot();PUTGD_TRY_VERIFY(warning->isVisible());
+  // Changed elsewhere while the page is open: a working output, then none again; the page and the band agree.
+  doc=threeDestinations();QVERIFY(service.save(doc,service.revision()));fixture.session.refreshSnapshot();PUTGD_TRY_VERIFY(!block->isVisible()&&!warning->isVisible());
+  doc["captureDefaults"]=QJsonObject{{"destination","local"},{"profileId",QJsonValue::Null},{"publicationMode","default"}};archive=doc["archive"].toObject();archive["keepUploads"]=false;doc["archive"]=archive;QVERIFY(service.save(doc,service.revision()));fixture.session.refreshSnapshot();
+  PUTGD_TRY_VERIFY(block->isVisible());PUTGD_VERIFY_STEADY(!warning->isVisible(),200);
  }
  // Global hotkeys are suspended while one is recorded; every way a recording
  // ends or fails gives them back.

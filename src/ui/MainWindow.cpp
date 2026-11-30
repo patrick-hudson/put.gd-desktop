@@ -431,10 +431,12 @@ void MainWindow::refreshCommands(){
 void MainWindow::updateAvailability(){
  QStringList unavailable,reasons;int routed=0;for(auto* button:actionButtons_){if(button->property("captureAction")==Settings::textActionName())continue;++routed;const auto reason=unavailableOutput(session_.document(),button->property("captureAction").toString());if(reason.isEmpty())continue;unavailable<<button->accessibleName();if(!reasons.contains(reason))reasons<<reason;}
  const auto message=unavailable.isEmpty()?QString{}:unavailable.size()==routed?reasons.join(" "):"Choose an output for "+unavailable.join(", ")+".";outputWarningText_->setText(message);outputWarningText_->setAccessibleDescription(message+" Opens Settings → Save & share.");auto* recovery=findChild<QWidget*>("actionRecoveryNotification");// #2151: Save & share shows the same no-output warning under Destination, so the band hides its pill there.
- const bool capture=tabs_&&tabs_->currentIndex()==2&&settings_&&settings_->currentPage()=="Output";const auto* inlineRecovery=settings_?settings_->findChild<QWidget*>("captureOutputBlock"):nullptr;
- // The band's warning and the recovery notice stay unless the page shows every reason inline: only the
- // no-output reason is said under Destination, never a failing action's own output.
- const bool explained=capture&&inlineRecovery&&!inlineRecovery->isHidden()&&std::all_of(reasons.cbegin(),reasons.cend(),[](const QString& reason){return reason==noOutputText();});
+ const bool capture=tabs_&&tabs_->currentIndex()==2&&settings_&&settings_->currentPage()=="Output";// The band's warning and the recovery notice stay unless the page shows every reason inline: only the
+ // no-output reason is said under Destination, never a failing action's own output. Read from the
+ // accepted document, as the reasons are, so the page's own refresh order never matters.
+ const auto document=session_.document();const auto defaults=document["captureDefaults"].toObject();
+ const bool defaultHasNoOutput=(defaults["destination"]!="upload"||defaults["profileId"].toString().isEmpty())&&!document["archive"].toObject()["keepUploads"].toBool();
+ const bool explained=capture&&defaultHasNoOutput&&std::all_of(reasons.cbegin(),reasons.cend(),[](const QString& reason){return reason==noOutputText();});
  if(explained&&recovery&&recovery->property("outputRecovery").toBool())recovery->hide();outputWarning_->setVisible(!(settings_&&settings_->changesUnsaved())&&!explained&&!unavailable.isEmpty()&&!(recovery&&!recovery->isHidden()&&recovery->property("outputRecovery").toBool()));if(outputGroup_)outputGroup_->setVisible(!capture);
 }
 void MainWindow::showActionFailure(const QString& action,const Error& error){
