@@ -17,6 +17,7 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QScreen>
+#include <QScrollArea>
 #include <QShowEvent>
 #include <QTextLayout>
 #include <QWindow>
@@ -43,6 +44,13 @@ public:
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override {
         if (watched != dialog_) return false;
+        if (event->type() == QEvent::Show && dialog_->testAttribute(Qt::WA_TranslucentBackground)) {
+            // A scrolled body sits on the card: QScrollArea fills its widget with the window colour.
+            for (auto* scroll : dialog_->findChildren<QScrollArea*>()) {
+                transparentView(scroll);
+                if (scroll->widget()) scroll->widget()->setAutoFillBackground(false);
+            }
+        }
         if (event->type() == QEvent::Paint && dialog_->testAttribute(Qt::WA_TranslucentBackground)) {
             QPainter painter(dialog_);
             paintDialogCard(painter, QRectF(dialog_->rect()), edgeColor(DialogTone(dialog_->property(toneProperty).toInt())));

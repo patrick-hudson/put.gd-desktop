@@ -2911,6 +2911,10 @@ void ReviewWindow::showAdvice() {
     actions->setContentsMargins(reviewSpace(Ui::Space::l), reviewSpace(Ui::Space::m), reviewSpace(Ui::Space::l), reviewSpace(Ui::Space::m));
     actions->setSpacing(reviewSpace(Ui::Space::s));
     actions->addStretch();
+    // The safe choice first, the action last, as in every put.gd dialog.
+    auto* close = new QPushButton("Close", footer);
+    connect(close, &QPushButton::clicked, this, [dialog] { dialog->close(); });
+    actions->addWidget(close);
     if (failed) {
         auto* retry = new QPushButton("Try again", footer);
         Ui::role(retry, "primary");
@@ -2918,9 +2922,6 @@ void ReviewWindow::showAdvice() {
         connect(retry, &QPushButton::clicked, this, [this, dialog] { dialog->close(); drive({{"action", "retryExport"}}); });
         actions->addWidget(retry);
     }
-    auto* close = new QPushButton("Close", footer);
-    connect(close, &QPushButton::clicked, this, [dialog] { dialog->close(); });
-    actions->addWidget(close);
     root->addWidget(footer);
     const QSize available = availableReviewSize().boundedTo(dialog->screen()->availableGeometry().size());
     const int width = std::min(Ui::scaled(640), available.width());
