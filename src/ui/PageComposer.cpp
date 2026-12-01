@@ -490,7 +490,7 @@ void PageComposer::showAdded(const QJsonObject& answer){
  if(answer.value("revision").toInteger(-1)<revision_){if(saving_||dirty_||saveDelay_->isActive())reloadPending_=true;else load();return;}
  // #2179 Sol D1: work waiting on the window's save (a Share) was for the draft the person saw. The add moved the
  // draft on with rows they haven't looked at, so that work is refused as a conflict, never sent with the new rows.
- if(!afterSave_.isEmpty()){
+ if(!afterSave_.isEmpty()&&(added>0||answer.value("revision").toInteger(-1)>revision_)){
   setStatus(QStringLiteral("The draft changed. Check it, then select Share again."),true);
   auto waiting=std::exchange(afterSave_,{});const Error changed{"page_draft_conflict","The page draft changed while it was being shared. Check it, then share again.",{}};
   for(auto& callback:waiting)callback(changed);
@@ -951,6 +951,7 @@ void PageComposer::saved(Error error,const QJsonObject& answer){
   // the newer one (#2179 Sol D1).
   if(answer.value("revision").toInteger(-1)<revision_){saveError_.clear();if(dirty_)save();else updateBand();
    auto waiting=std::exchange(afterSave_,{});const Error changed{"page_draft_conflict","The page draft changed while it was being saved. Check it, then try again.",{}};
+   if(!waiting.isEmpty())setStatus(QStringLiteral("The draft changed. Check it, then select Share again."),true);
    for(auto& callback:waiting)callback(changed);return;}
   revision_=answer.value("revision").toInteger(-1);saveError_.clear();base_=sending_;
   if(dirty_||saveDelay_->isActive()){if(dirty_)save();return;}

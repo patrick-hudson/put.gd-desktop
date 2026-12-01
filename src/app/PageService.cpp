@@ -150,7 +150,11 @@ PageService::PageService(OperationService& operations,QObject* parent):QObject(p
  // The draft's sources are pinned once the journal can say which operations hold them.
  // A draft read back at startup holds cleanup off the same way until its pins are taken.
  if(!draft_.value("rows").toArray().isEmpty()){operations_.beginPinning();startupPinning_=true;}
- const auto pinStartup=[this]{repin([this]{if(std::exchange(startupPinning_,false))operations_.endPinning();});};
+ // At initialization the current draft, whenever it was written (even before), holds cleanup off until pinned.
+ const auto pinStartup=[this]{
+  if(!startupPinning_&&!draft_.value("rows").toArray().isEmpty()){operations_.beginPinning();startupPinning_=true;}
+  repin([this]{if(std::exchange(startupPinning_,false))operations_.endPinning();});
+ };
  connect(&operations_,&OperationService::initialized,this,pinStartup);
  if(operations_.ready())pinStartup();
 }

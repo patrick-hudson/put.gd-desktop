@@ -2489,7 +2489,7 @@ QStringList HistoryWindow::pagesLine(const QList<QJsonArray>& onPages,int items,
    const bool second=!page.value("note").toString().isEmpty()||page.value("note").toBool()||page.value("secondCopy").toBool();
    // #2179: a partial copy an earlier attempt left stays whatever the delete does.
    const bool partial=page.value("state").toString()=="partial";
-   auto line=subject+" also on "+onThese+(itemsOn>1?QStringLiteral(", which keeps its own copies"):QStringLiteral(", which keeps its own copy"))+(second?QStringLiteral(" and may have a second copy put.gd can't delete."):partial?QStringLiteral(" and may have a partial copy put.gd can't delete."):QStringLiteral("."));
+   auto line=subject+" also on "+onThese+(itemsOn>1?QStringLiteral(", which keeps its own copies"):QStringLiteral(", which keeps its own copy"))+(second&&partial?QStringLiteral(" and may have a second copy and a partial copy put.gd can't delete."):second?QStringLiteral(" and may have a second copy put.gd can't delete."):partial?QStringLiteral(" and may have a partial copy put.gd can't delete."):QStringLiteral("."));
    if(page.value("state").toString()=="unknown")line+=" That page's upload status is unknown. "+(destination.isEmpty()?QStringLiteral("Check its destination."):"Check "+destination+".");
    else if(!page.value("deletable").toBool())line+=" put.gd can't delete that page from "+(destination.isEmpty()?QStringLiteral("its destination."):destination+".");
    else line+=second||partial?QStringLiteral(" Delete that page to take down the copy put.gd knows about."):" Delete that page to take "+them+" down.";
@@ -2501,13 +2501,15 @@ QStringList HistoryWindow::pagesLine(const QList<QJsonArray>& onPages,int items,
   // leaves those pages.
   else{
    const auto where=[](const QJsonObject& page){return page.value("destination").toString(page.value("destinationLabel").toString());};
-   const auto second=[](const QJsonObject& page){return !page.value("note").toString().isEmpty()||page.value("note").toBool()||page.value("secondCopy").toBool()||page.value("state").toString()=="partial";};
-   QList<QJsonObject> deletable,unknown,seconds;QMap<QString,QList<QJsonObject>> kept;
-   for(const auto& page:std::as_const(pages)){if(second(page))seconds.append(page);if(page.value("state").toString()=="unknown")unknown.append(page);else if(!page.value("deletable").toBool())kept[where(page)].append(page);else deletable.append(page);}
+   const auto second=[](const QJsonObject& page){return !page.value("note").toString().isEmpty()||page.value("note").toBool()||page.value("secondCopy").toBool();};
+   // #2179: a partial copy an earlier attempt left is its own leftover, said apart from a second copy.
+   QList<QJsonObject> deletable,unknown,seconds,partials;QMap<QString,QList<QJsonObject>> kept;
+   for(const auto& page:std::as_const(pages)){if(second(page))seconds.append(page);if(page.value("state").toString()=="partial")partials.append(page);if(page.value("state").toString()=="unknown")unknown.append(page);else if(!page.value("deletable").toBool())kept[where(page)].append(page);else deletable.append(page);}
    const auto these=[&](const QList<QJsonObject>& group){if(group.size()>3)return QString("%1 of them").arg(group.size());QStringList named;for(const auto& page:group)named.append(name(page));return join(named,"and");};
    const bool allSecond=seconds.size()==pages.size();
    auto line=subject+" also on "+onThese+", which keep their own copies"+(allSecond?QStringLiteral(" and may have second copies put.gd can't delete."):QStringLiteral("."));
    if(!seconds.isEmpty()&&!allSecond){auto start=these(seconds);start[0]=start[0].toUpper();line+=" "+start+(seconds.size()==1?QStringLiteral(" may have a second copy put.gd can't delete."):QStringLiteral(" may have second copies put.gd can't delete."));}
+   if(!partials.isEmpty()){if(partials.size()==pages.size())line+=QStringLiteral(" They may also have partial copies put.gd can't delete.");else{auto start=these(partials);start[0]=start[0].toUpper();line+=" "+start+(partials.size()==1?QStringLiteral(" may have a partial copy put.gd can't delete."):QStringLiteral(" may have partial copies put.gd can't delete."));}}
    // Only when every page is deletable does deleting them take the selected items down. Otherwise the sentence is
    // about the pages alone: with several selected items, not each one is on every page.
    if(!deletable.isEmpty())line+=deletable.size()==pages.size()?" Delete those pages to take "+them+" down.":itemsOn>1?" Delete "+these(deletable)+(deletable.size()==1?QStringLiteral(" to take that page down."):QStringLiteral(" to take those pages down.")):" Delete "+these(deletable)+" to remove "+them+(deletable.size()==1?QStringLiteral(" from that page."):QStringLiteral(" from those pages."));

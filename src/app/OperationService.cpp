@@ -1918,9 +1918,12 @@ void OperationService::adoptPageCovers(Job job,bool cancel,Error failure) {
  },[this,shared,cancel,failure](Error e,QJsonObject){
   auto job=std::move(*shared);discardCovered(job.replacedFiles);job.replacedFiles.clear();job.payload={};
   if(stopping_)return;
-  if(cancel){job.op.cancelled=true;job.op.advance(OperationState::Cancelled);finish(job.op);return;}
-  if(failure||e){job.op.error=failure?failure:e;if(!job.op.items.isEmpty()&&!failure){job.op.items.first().uploadStatus="failed";job.op.items.first().error=e;}
-   if(failure)returnPageDraft(job.op);job.op.advance(OperationState::Failed);finish(job.op);return;}
+  // Covers that couldn't be adopted are not on record: no draft goes back, since it could only name the originals.
+  // The page stays on its History row, failed, saying why.
+  if(e&&!job.op.items.isEmpty())job.op.items.first().page["composer"]=false;
+  if(cancel&&!e){job.op.cancelled=true;job.op.advance(OperationState::Cancelled);finish(job.op);return;}
+  if(failure||e){job.op.error=e?e:failure;if(!job.op.items.isEmpty()){job.op.items.first().uploadStatus="failed";job.op.items.first().error=job.op.error;}
+   if(!e)returnPageDraft(job.op);job.op.advance(OperationState::Failed);finish(job.op);return;}
   job.op.advance(OperationState::Stored);enqueue(std::move(job));
  });
 }

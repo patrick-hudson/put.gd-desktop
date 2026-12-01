@@ -226,8 +226,9 @@ private slots:
   PUTGD_TRY_VERIFY(shareDone);
   QCOMPARE(shareError.code,QString("page_draft_conflict"));
   QVERIFY(!h.resident.methods().contains("page.share"));QVERIFY(h.resident.shared.isEmpty());
-  // The person's caption is not lost either.
+  // The person's caption is not lost, and the older answer never rolls the window back from the draft History made.
   PUTGD_TRY_COMPARE(h.captions()[0]->toPlainText(),QString("Mine"));
+  QVERIFY(h.shownOrder().contains("d.png"));PUTGD_TRY_COMPARE(h.composer.state().value("revision").toInteger(),qint64(h.resident.revision));
  }
  // A destination the person chose for the draft that can no longer show pages (or is gone) stays chosen and
  // blocks Share; the page never goes to another bucket on its own (council round 2: a wrong-bucket share is silent).
