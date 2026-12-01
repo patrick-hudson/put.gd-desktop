@@ -93,6 +93,12 @@ QString hotkeyText(const QString& portable) {
  const auto text = sequence.toString(QKeySequence::NativeText);
  return sequence.isEmpty() || text.isEmpty() ? portable : text;
 }
+QString boundHotkey(const QJsonObject& status, const QString& action, const QString& configured) {
+ const auto entry = status["bindings"].toObject()[action].toObject();
+ if (configured.isEmpty() || !status["available"].toBool() || !entry["bound"].toBool() || entry["requested"].toString() != configured ||
+     !entry["error"].toString().isEmpty() || !entry["error"].toObject().isEmpty()) return {};
+ return boundHotkeys(entry).value(0);
+}
 QStringList boundHotkeys(const QJsonObject& entry) {
  const auto requested = entry["requested"].toString();
  const auto chord = [](const QString& text) { return QKeySequence::fromString(text, QKeySequence::PortableText); };

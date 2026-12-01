@@ -71,12 +71,12 @@ private slots:
  void menuHintsShowTheConfiguredHotkeyNotTheDesktopsShiftedSymbol() {
   QTemporaryDir directory;ProviderRegistry providers;SettingsService settings(directory.filePath("config.json"));Source source;
   const auto bound=[](const char* requested,const char* effective,const char* actual){return QJsonObject{{"requested",requested},{"effective",effective},{"actual",QJsonArray{actual}},{"bound",true},{"state","bound"}};};
-  source.shortcuts={{"available",true},{"bindings",QJsonObject{{"region",bound("Ctrl+Shift+1","Ctrl+!","Ctrl+!")},{"window",bound("Ctrl+Shift+2","Ctrl+@","Meta+W")}}}};
+  source.shortcuts={{"available",true},{"bindings",QJsonObject{{"region",bound("Ctrl+Shift+1","Ctrl+!","Ctrl+!")},{"window",bound("Ctrl+Shift+2","Ctrl+Shift+2","Meta+W")}}}};
   OperationService operations(directory.filePath("data"),settings,providers,source);PUTGD_TRY_VERIFY(operations.ready());
   TrayController controller(operations,[](const QString&){},[]{});auto* menu=controller.findChild<QSystemTrayIcon*>()->contextMenu();
   const auto row=[menu](const char* name){auto* entry=menu->findChild<QAction*>(name);return entry?entry->text():QString("missing");};
   QCOMPARE(row("region"),Settings::actionLabel("region")+"\tCtrl+Shift+1");
-  // A chord the user rebound in the desktop is what fires, so it is what the row names.
+  // A chord rebound in the desktop (Budgie's rc.xml entry, still bound) is what fires, so it is what the row names.
   QCOMPARE(row("window"),Settings::actionLabel("window")+"\tMeta+W");
   QCOMPARE(row("desktop"),Settings::actionLabel("desktop"));
  }

@@ -53,13 +53,26 @@ private slots:
   QTest::newRow("KDE fr dollar")<<entry("Ctrl+Shift+$","Ctrl+£",QJsonArray{"Ctrl+£"})<<QStringList{"Ctrl+Shift+$"};
   QTest::newRow("X11 string")<<entry("Ctrl+Shift+1",QString(),QJsonValue("Ctrl+Shift+1"))<<QStringList{"Ctrl+Shift+1"};
   QTest::newRow("portal as asked")<<entry("Ctrl+Shift+1","Ctrl+Shift+1",QJsonArray{"Ctrl+Shift+1"})<<QStringList{"Ctrl+Shift+1"};
-  QTest::newRow("rebound in the desktop")<<entry("Ctrl+Shift+1","Ctrl+!",QJsonArray{"Meta+P"})<<QStringList{"Meta+P"};
+  QTest::newRow("rebound in the desktop")<<entry("Ctrl+Shift+1","Ctrl+Shift+1",QJsonArray{"Meta+P"})<<QStringList{"Meta+P"};
   QTest::newRow("two chords")<<entry("Ctrl+Shift+1","Ctrl+!",QJsonArray{"Ctrl+!","Meta+P",""})<<QStringList{"Ctrl+Shift+1","Meta+P"};
   QTest::newRow("nothing held")<<entry("Ctrl+Shift+1","Ctrl+!",QJsonArray{})<<QStringList{};
  }
  void boundHotkeysNameTheConfiguredKey() {
   QFETCH(QJsonObject,entry);QFETCH(QStringList,keys);
   QCOMPARE(putgd::commandtext::boundHotkeys(entry),keys);
+ }
+ // The tray, the window's menus and the scrolling bar name a key only where the desktop confirms the configured one.
+ void boundHotkeyNeedsAConfirmedBindingForTheConfiguredKey() {
+  using putgd::commandtext::boundHotkey;
+  const QJsonObject kde{{"requested","Ctrl+Shift+1"},{"effective","Ctrl+!"},{"actual",QJsonArray{"Ctrl+!"}},{"bound",true},{"state","bound"}};
+  const auto status=[](const QJsonObject& entry,bool available=true){return QJsonObject{{"available",available},{"bindings",QJsonObject{{"region",entry}}}};};
+  QCOMPARE(boundHotkey(status(kde),"region","Ctrl+Shift+1"),QString("Ctrl+Shift+1"));
+  QCOMPARE(boundHotkey(status(kde,false),"region","Ctrl+Shift+1"),QString());
+  QCOMPARE(boundHotkey(status(kde),"region","Ctrl+Shift+2"),QString());  // a new key the desktop hasn't confirmed yet
+  QCOMPARE(boundHotkey(status(kde),"window","Ctrl+Shift+1"),QString());
+  auto pending=kde;pending["bound"]=false;pending["state"]="pending";QCOMPARE(boundHotkey(status(pending),"region","Ctrl+Shift+1"),QString());
+  auto failed=kde;failed["error"]=QJsonObject{{"code","shortcut_conflict"}};QCOMPARE(boundHotkey(status(failed),"region","Ctrl+Shift+1"),QString());
+  QCOMPARE(boundHotkey({},"region","Ctrl+Shift+1"),QString());
  }
  // #1759: deletion goes through the destination this picks; a wrong match deletes from the wrong place.
  void receiptsFindTheirCurrentDestination(){

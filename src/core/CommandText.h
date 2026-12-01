@@ -64,4 +64,8 @@ QString hotkeyText(const QString& portable);
 // KDE registers Ctrl+Shift+1 as Ctrl+!), reads as the requested key; any other
 // chord (the user rebound it in the desktop) is kept as reported.
 QStringList boundHotkeys(const QJsonObject& entry);
+// The key that runs this action now, as portable text: the first of boundHotkeys
+// when the desktop's shortcut status (its "available" and "bindings") confirms a
+// binding for the configured key without an error; empty when it confirms none.
+QString boundHotkey(const QJsonObject& status, const QString& action, const QString& configured);
 }
