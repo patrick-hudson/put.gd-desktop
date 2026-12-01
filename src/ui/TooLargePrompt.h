@@ -41,7 +41,8 @@ public:
  void showSaveFailed(const QString& reason);
  bool saving() const {return saving_;}
  // The words the person reads (tests and inspect).
- static QString summary(int width,int height,qint64 limitPixels);
+ static QString summary(int width,int height,qint64 limitPixels,bool uploads);
+ static QString hint(int width,qint64 limitPixels);
 signals:
  void chosen(const QString& choice);
  void saveRequested(const QString& path);

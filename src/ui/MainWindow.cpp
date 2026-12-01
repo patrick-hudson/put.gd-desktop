@@ -215,7 +215,7 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
    // #2183: Edit scrolling region captures a scrolling region for the editor, on the edit route.
    {auto* scroll=sources->addAction(Ui::icon("scroll"),Settings::actionLabel(Settings::scrollEditActionName()));scroll->setObjectName("editScrollingRegion");
     connect(scroll,&QAction::triggered,this,[this]{const auto reason=unavailableOutput(session_.document(),"edit");if(reason.isEmpty())emit actionRequested(Settings::scrollEditActionName());else showActionFailure("edit",{"output_required",reason,{}});});
-    sources->addSeparator();}
+    sources->addSeparator();sources->setToolTipsVisible(true);}
    connect(sources->addAction(Ui::icon("clipboard"),"Edit clipboard image"),&QAction::triggered,this,[this]{emit editRequested("clipboard",{});});
    connect(sources->addAction(Ui::icon("images"),"Edit an image file…"),&QAction::triggered,this,&MainWindow::chooseImageToEdit);
    button->setMenu(sources);button->setPopupMode(QToolButton::MenuButtonPopup);
@@ -417,11 +417,15 @@ void MainWindow::refreshCommands(){
  QString phase;if(history_)for(const auto& value:history_->activeOperations())if(const auto text=commandtext::recordingPhase(value.toObject());!text.isEmpty())phase=text;
  // Capture region's ▾ rows show their hotkeys in the menu's shortcut column (text after a tab; no
  // key handler is registered). Copy image from region (#2178) also says when the desktop can't select a region.
- for(const auto& [name,action]:{std::pair{"repeatLastRegion",Settings::repeatActionName()},std::pair{"copyRegionImage",Settings::imageCopyActionName()}})
+ // Edit scrolling region (#2183) in Capture region & edit's ▾ likewise, and says when the desktop can't scroll-capture.
+ for(const auto& [name,action]:{std::pair{"repeatLastRegion",Settings::repeatActionName()},std::pair{"copyRegionImage",Settings::imageCopyActionName()},std::pair{"editScrollingRegion",Settings::scrollEditActionName()}})
   if(auto* row=findChild<QAction*>(QString::fromLatin1(name))){const auto key=QKeySequence(Settings::effectiveAction(document,action)["shortcut"].toString()).toString(QKeySequence::NativeText);row->setText(Settings::actionLabel(action)+(key.isEmpty()?QString{}:"\t"+key));}
  if(auto* copyImage=findChild<QAction*>("copyRegionImage")){
   const auto action=Settings::imageCopyActionName();const auto source=unavailableSource(session_.diagnostics(),action);copyImage->setEnabled(source.isEmpty());
   QStringList tip{explanations_.value(action)};if(!source.isEmpty())tip<<source;if(delay>0)tip<<commandtext::delayTooltip(delay);copyImage->setToolTip(tip.join('\n'));
+ }
+ if(auto* scrollEdit=findChild<QAction*>("editScrollingRegion")){
+  const auto source=unavailableSource(session_.diagnostics(),"scroll");scrollEdit->setEnabled(source.isEmpty());scrollEdit->setToolTip(source);
  }
  for(auto* button:std::as_const(actionButtons_)){
   const auto action=button->property("captureAction").toString();const bool routed=Settings::presentationOrder().contains(action);
