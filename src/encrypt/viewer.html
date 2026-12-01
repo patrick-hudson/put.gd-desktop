@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-iYMfHB8EeQarxnhAQuLBDK1hvyyc0vJnnA43sFgpF2M='; style-src 'sha256-0pVa0bEyeQhnBE3nhGNdHJ+Fruis1hkPxFCpZxjjzas='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-bGqiEJtNpQOEHhjXv6q5pc1myZZjEzuuvOU6NEtzfm8='; style-src 'sha256-0pVa0bEyeQhnBE3nhGNdHJ+Fruis1hkPxFCpZxjjzas='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -207,6 +207,16 @@ function manifest(m,room){
  if(sum!==room)throw damaged();
  return m;
 }
+// Keys in order, compact, UTF-8, no lone surrogates: the encoding put.gd writes (encodePageManifest).
+const lone=/[\ud800-\udbff](?![\udc00-\udfff])|(?:[^\ud800-\udbff]|^)[\udc00-\udfff]/;
+function canonical(m,raw){
+ const texts=[m.title];for(const it of m.items)texts.push(it.name,it.type,it.caption);
+ if(texts.some(t=>lone.test(t)))return false;
+ const c=te.encode(JSON.stringify({v:1,title:m.title,items:m.items.map(it=>({name:it.name,type:it.type,size:it.size,caption:it.caption}))}));
+ if(c.length!==raw.length)return false;
+ for(let i=0;i<c.length;i++)if(c[i]!==raw[i])return false;
+ return true;
+}
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
 const note=(body,text)=>body.prepend(el("p","note",text));
 // Each item's own Save to file, writing its byte range straight into the file the person picks.
@@ -278,8 +288,11 @@ async function item(all,parts,at,it,i){
 async function page(d){
  const total=d.meta.size;if(total<4||total>PAGE_MAX)throw damaged();
  const ml=be32(take(d.parts,0,4),0);if(ml>MANIFEST_MAX||4+ml>total)throw damaged();
- let m;try{m=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(take(d.parts,4,ml)))}catch(e){throw damaged()}
+ const raw=take(d.parts,4,ml);
+ let m;try{m=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(raw))}catch(e){throw damaged()}
  manifest(m,total-4-ml);
+ // One manifest, one byte form, as putgd-cli open requires: what put.gd writes, byte for byte.
+ if(!canonical(m,raw))throw damaged();
  const title=m.title||"put.gd page";
  $("name").textContent=title;document.title=title;
  $("size").textContent=m.items.length+(m.items.length===1?" item · ":" items · ")+units(total);

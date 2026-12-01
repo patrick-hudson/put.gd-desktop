@@ -114,6 +114,9 @@
    const nb=d.querySelectorAll("#items>li")[k];
    note(v.id,form+": unreadable item without a save picker",st==="open"&&nb&&!nb.querySelector("button")&&nb.textContent.includes("This browser can't show this item. Open the link in Firefox, or use putgd-cli open."),nb&&nb.textContent);
   }
+  // A manifest that isn't put.gd's exact bytes opens nothing, as putgd-cli open refuses it.
+  d=await load("/pagespaced/plainpage.html");st=await waitState(d);
+  note("plainpage","manifest not in put.gd's byte form",st==="failed"&&status(d)==="This page is damaged."&&!d.querySelector("#items>li"),st+" "+status(d));
   // The plain form shows only pages: a single file in it opens nothing.
   d=await load("/plainfile/hello.html");st=await waitState(d);
   note("hello","plain form that isn't a page",st==="failed"&&status(d)==="This link is incomplete or damaged."&&!d.getElementById("save").href,st+" "+status(d));

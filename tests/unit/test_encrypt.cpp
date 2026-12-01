@@ -16,6 +16,7 @@
 #include <QTemporaryDir>
 #include <QEventLoop>
 #include <QTest>
+#include <memory>
 using namespace putgd;
 namespace {
 const QString vectorsPath=QStringLiteral("tests/fixtures/encrypt/vectors.json");
@@ -75,8 +76,12 @@ public:
   server_.listen(QHostAddress::LocalHost);
   QObject::connect(&server_,&QTcpServer::newConnection,&server_,[this]{
    while(auto* socket=server_.nextPendingConnection()) {
-    QObject::connect(socket,&QTcpSocket::readyRead,socket,[this,socket]{
-     if(!socket->readAll().contains("\r\n\r\n"))return;
+    // The request may arrive in pieces: answer once its headers are all there.
+    auto request=std::make_shared<QByteArray>();
+    QObject::connect(socket,&QTcpSocket::readyRead,socket,[this,socket,request]{
+     request->append(socket->readAll());
+     if(!request->contains("\r\n\r\n"))return;
+     request->clear();
      socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\nContent-Length: "+QByteArray::number(body_.size())+"\r\n\r\n"+body_);
      socket->disconnectFromHost();});
     QObject::connect(socket,&QTcpSocket::disconnected,socket,&QObject::deleteLater);

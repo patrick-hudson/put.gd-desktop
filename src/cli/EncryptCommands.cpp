@@ -105,8 +105,9 @@ int writePage(QIODevice& bundle,qint64 bytes,const QString& target,const QJsonOb
  encrypt::PageManifest manifest;
  if(auto e=encrypt::readPageBundleHead(bundle,bytes,manifest))return finish(pageDamaged());
  if(QFileInfo::exists(target)||QFileInfo(target).isSymLink())return finish({"encrypt_output_exists","Something with that name is already there. Choose a new folder with -o.",{{"path",target}}});
- if(!QDir().mkdir(target))return finish({"encrypt_write_failed","Couldn't create the folder for the page.",{{"path",target}}});
- QFile::setPermissions(target,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);
+ // The folder and every file in it are owner-only from the moment they exist: the items are plaintext.
+ constexpr auto owner=QFile::ReadOwner|QFile::WriteOwner;
+ if(!QDir().mkdir(target,owner|QFile::ExeOwner))return finish({"encrypt_write_failed","Couldn't create the folder for the page.",{{"path",target}}});
  QStringList written;
  const auto undo=[&]{for(const auto& file:written)QFile::remove(file);QDir().rmdir(target);};
  QJsonArray items;QByteArray buffer;
@@ -114,8 +115,8 @@ int writePage(QIODevice& bundle,qint64 bytes,const QString& target,const QJsonOb
   const auto& item=manifest.items[i];
   const auto name=fitName(QStringLiteral("%1-%2").arg(i+1,2,10,QChar('0')).arg(encrypt::pageItemName(item.name)));
   QFile out(QDir(target).filePath(name));
-  if(!out.open(QIODevice::WriteOnly|QIODevice::NewOnly)){undo();return finish({"encrypt_write_failed","Couldn't save an item of the page.",{{"path",out.fileName()}}});}
-  written.append(out.fileName());out.setPermissions(QFile::ReadOwner|QFile::WriteOwner);
+  if(!out.open(QIODevice::WriteOnly|QIODevice::NewOnly,owner)){undo();return finish({"encrypt_write_failed","Couldn't save an item of the page.",{{"path",out.fileName()}}});}
+  written.append(out.fileName());
   for(qint64 left=item.size;left>0;) {
    buffer=bundle.read(qMin<qint64>(left,4*1024*1024));
    if(buffer.isEmpty()){undo();return finish(pageDamaged());}
@@ -127,8 +128,8 @@ int writePage(QIODevice& bundle,qint64 bytes,const QString& target,const QJsonOb
  }
  QFile json(QDir(target).filePath("page.json"));
  const auto text=QJsonDocument(QJsonObject{{"title",manifest.title},{"items",items}}).toJson(QJsonDocument::Indented);
- if(!json.open(QIODevice::WriteOnly|QIODevice::NewOnly)){undo();return finish({"encrypt_write_failed","Couldn't save page.json.",{{"path",json.fileName()}}});}
- written.append(json.fileName());json.setPermissions(QFile::ReadOwner|QFile::WriteOwner);
+ if(!json.open(QIODevice::WriteOnly|QIODevice::NewOnly,owner)){undo();return finish({"encrypt_write_failed","Couldn't save page.json.",{{"path",json.fileName()}}});}
+ written.append(json.fileName());
  if(json.write(text)!=text.size()||!json.flush()){undo();return finish({"encrypt_write_failed","Couldn't save page.json.",{{"path",json.fileName()}}});}
  auto result=about;result["path"]=target;result["page"]=true;result["title"]=manifest.title;result["items"]=items;result["bytes"]=double(bytes);
  return finish({},result);
@@ -152,6 +153,8 @@ int open(const QStringList& args) {
  page.close();
  const bool plainForm=parsed.form==encrypt::PageForm::Plain;
  const auto finalUrl=got.finalUrl.isValid()&&!got.finalUrl.isEmpty()?got.finalUrl:url;
+ // A redirect from https to plain http never gets here: the fetch refuses it (NoLessSafeRedirectPolicy)
+ // and that is encrypt_download_failed. What is checked here is a page asked for over http.
  if(plainForm&&(!secure(url)||!secure(finalUrl)))
   return finish({"page_insecure_link","This page came over plain http, where anyone on the network path could replace it. Ask for an https link.",{{"url",shown(finalUrl)}}});
  QByteArray key;QString passphrase;
@@ -177,7 +180,7 @@ int open(const QStringList& args) {
  }
  if(!container.flush()||!container.seek(0))return finish({"encrypt_write_failed","Couldn't read the temporary file.",{}});
  const QJsonObject about{{"form",plainForm?"plain":parsed.split?"split":"inline"},{"encrypted",!plainForm},{"viewerSha256",QString::fromLatin1(parsed.viewerSha256)}};
- const auto pageTarget=[&](const encrypt::Meta& meta){return QDir::current().absoluteFilePath(parser.isSet("output")?parser.value("output"):safeName(meta.name));};
+ const auto pageTarget=[&](const encrypt::Meta& meta){return QDir::current().absoluteFilePath(parser.isSet("output")?parser.value("output"):fitName(safeName(meta.name)));};
  if(plainForm) {
   // u32 BE meta length || meta || bundle, and only ever a page.
   const auto word=container.read(4);if(word.size()!=4)return finish(pageDamaged());

@@ -10,10 +10,11 @@
 //       marker (the two-file form's CSP has connect-src 'self' in place of 'none'), and the
 //       element must be a form that viewer has. Only then, and only for an encrypted form, does it
 //       read the key (the link's fragment, which is never sent) and the passphrase. A plain page
-//       fetched over plain http (this computer excepted), before or after redirects, is refused
-//       (page_insecure_link). A page opens into PATH as a new folder: each item as NN-name and
-//       page.json with the title, names, types, sizes and captions; a bundle that breaks the
-//       format is page_damaged.
+//       asked for over plain http (this computer excepted), or redirected from http to another
+//       http address, is refused (page_insecure_link); a redirect from https to http is refused
+//       by the fetch itself, for every link, as encrypt_download_failed. A page opens into PATH
+//       as a new folder: each item as NN-name and page.json with the title, names, types, sizes
+//       and captions; a bundle that breaks the format is page_damaged.
 //   putgd-cli --encrypt-probe URL|-
 //       the resident's Test check: fetches URL (or one line of standard input) as a visitor
 //       and reports how it was served.

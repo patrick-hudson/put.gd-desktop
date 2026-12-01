@@ -82,7 +82,8 @@ def previous(pin: str) -> bytes | None:
     """The released viewer with this pin: already kept, or git HEAD's viewer.html."""
     kept = EARLIER / f"{pin}.html"
     if kept.exists():
-        return kept.read_bytes()
+        bytes_ = kept.read_bytes()
+        return bytes_ if hashlib.sha256(bytes_).hexdigest() == pin else None
     try:
         head = subprocess.run(["git", "-C", str(ROOT), "show", "HEAD:src/encrypt/viewer.html"], capture_output=True, check=True).stdout
     except (OSError, subprocess.CalledProcessError):

@@ -72,6 +72,17 @@ def page_html(element: bytes, before: bytes = b"") -> bytes:
     return prefix + element + suffix
 
 
+def spaced(stream: bytes) -> bytes:
+    """The plain page's stream with one space added to its manifest: valid JSON, not put.gd's bytes."""
+    ml = int.from_bytes(stream[:4], "big")
+    meta, bundle = json.loads(stream[4:4 + ml]), stream[4 + ml:]
+    mlen = int.from_bytes(bundle[:4], "big")
+    manifest = bundle[4:4 + mlen].replace(b'"v":1,', b'"v": 1,', 1)
+    bundle = len(manifest).to_bytes(4, "big") + manifest + bundle[4 + mlen:]
+    meta = json.dumps({"name": meta["name"], "size": len(bundle), "type": meta["type"]}, separators=(",", ":"), ensure_ascii=False).encode()
+    return len(meta).to_bytes(4, "big") + meta + bundle
+
+
 def page_form(vid: str, before: bytes = b"") -> bytes | None:
     v = PAGES.get(vid)
     if not v:
@@ -134,6 +145,9 @@ def handler(run: Run):
             if match and match.group(2) in PAGES:
                 before = {"pageform": b"", "pageform-one": ONE_ITEM, "pageform-one-nosave": ONE_ITEM_NO_PICKER}[match.group(1)]
                 return self.send(200, page_form(match.group(2), before), "text/html")
+            match = re.fullmatch(r"/pagespaced/(\w+)\.html", path)
+            if match and match.group(1) in PAGES and not PAGES[match.group(1)]["encrypt"]:
+                return self.send(200, page_html(plain_element(spaced(base64.b64decode(PAGES[match.group(1)]["stream"])))), "text/html")
             match = re.fullmatch(r"/plainfile/(\w+)\.html", path)
             if match and match.group(1) in run.containers:
                 # A single file in the plain form: the viewer shows only pages there.
@@ -186,7 +200,7 @@ def browser_command(name: str, url: str, profile: str) -> list[str] | None:
 
 
 ALLOWED = re.compile(r"^/(harness\.html|harness\.js|reference_encrypt\.js|vectors\.json|result|container/\w+|"
-                     r"(page|split|tampered|split-missing|large|large-nosave|pageform|pageform-one|pageform-one-nosave|plainfile)/\w+\.html|"
+                     r"(page|split|tampered|split-missing|large|large-nosave|pageform|pageform-one|pageform-one-nosave|pagespaced|plainfile)/\w+\.html|"
                      r"(split|split-missing|large|large-nosave)/\w+\.bin)$")
 
 
