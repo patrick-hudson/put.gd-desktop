@@ -3435,12 +3435,22 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
   for(qsizetype i=0;i<plain.size();++i){
    const bool sameRun=i>0&&candidates.at(i-1).line==candidates.at(i).line&&!columnGap(plain,candidates,int(i));
    bool labelled=false;
-   {static const QRegularExpression punctuation(QStringLiteral("^[^\\w]+$"));
+   {// Only a word that is a phone word is a label here: namesPhone's settings and counts (Order No:, Part
+    // Number:, Hotel:, Cancelled:) name IDs as often as phones. "Number" or "No" counts after one (Phone No:).
+    static const QRegularExpression call(QStringLiteral("^(?:tel|tele|telefon|telefone|telephone|telefono|tlf|phone|ph|mobile|mobil|mob|movil|cell|cel|celular|handy|fax|msisdn|whatsapp|contact|kontakt)[.:#]*$"),QRegularExpression::CaseInsensitiveOption),
+     count(QStringLiteral("^(?:number|num|no|nr)[.:#]*$"),QRegularExpression::CaseInsensitiveOption);
+    const auto onLine=[&](qsizetype k){return k>=0&&candidates.at(k).line==candidates.at(i).line;};
+    const auto phoneWord=[&](qsizetype k){return call.match(plain.at(k)).hasMatch()||(count.match(plain.at(k)).hasMatch()&&onLine(k-1)&&!columnGap(plain,candidates,int(k))&&call.match(plain.at(k-1)).hasMatch());};
+    const auto punctuation=[](const QString& w){return std::none_of(w.cbegin(),w.cend(),[](QChar c){return c.isLetterOrNumber();});};
+    // Back past words that are only punctuation, within the column; a label that ends in a colon (a form's
+    // label) may stand one column before.
     qsizetype k=i-1;bool gap=false;
-    while(k>=0&&candidates.at(k).line==candidates.at(i).line){
-     gap=gap||columnGap(plain,candidates,int(k+1));
-     if(!punctuation.match(plain.at(k)).hasMatch()){labelled=namesPhone(plain.at(k))&&(!gap||plain.at(k).endsWith(':'));break;}
-     if(plain.at(k).contains(':')&&k>0&&candidates.at(k-1).line==candidates.at(i).line&&namesPhone(plain.at(k-1))){labelled=true;break;}
+    while(onLine(k)){
+     const bool wide=columnGap(plain,candidates,int(k+1));
+     if(wide&&gap)break;
+     gap=gap||wide;
+     if(!punctuation(plain.at(k))){labelled=phoneWord(k)&&(!gap||plain.at(k).endsWith(':'));break;}
+     if(plain.at(k).contains(':')&&onLine(k-1)&&!columnGap(plain,candidates,int(k))&&phoneWord(k-1)){labelled=true;break;}
      --k;
     }}
    const bool afterGroup=(sameRun&&group.match(plain.at(i-1)).hasMatch())||labelled;
@@ -3547,11 +3557,16 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
      // (Tel 020 7946 09.58, Tel 555 0143 12.50): when what is left is a phone, a dotted pair after it stays
      // in its match, so no group of a phone is left uncovered.
      {static const QRegularExpression amount(QStringLiteral(" \\d+\\.\\d\\d$")),pairs(QStringLiteral("^\\d\\d(?:[ .-]\\d\\d)+$")),pair(QStringLiteral("^ \\d\\d\\.\\d\\d$"));
-      if(!pairs.match(t.mid(start,length)).hasMatch())
+      if(!pairs.match(t.mid(start,length)).hasMatch()){
+       // Every amount cell comes off first; the last one cut goes back only when it is a pair and the
+       // rest is a phone (446.41 16406.68 12.50 stays no phone).
+       qsizetype keep=-1;
        for(auto cell=amount.match(t.mid(start,length));cell.hasMatch();cell=amount.match(t.mid(start,length))){
-        if(pair.match(cell.captured()).hasMatch()&&rule.valid(t.mid(start,cell.capturedStart())))break;
+        keep=pair.match(cell.captured()).hasMatch()?length:-1;
         length=cell.capturedStart();
-       }}
+       }
+       if(keep>=0&&rule.valid(t.mid(start,length)))length=keep;
+      }}
     }
     // A greedy phone span may contain two separate numbers. Retry prefixes at
     // word boundaries, then resume at the accepted prefix's end.

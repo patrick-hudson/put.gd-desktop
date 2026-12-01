@@ -329,6 +329,8 @@ private slots:
    <<"Tel 555 S12-3456 | SO- 202673556 555-201-3344 | Tel 06.12.34 56.78 | SO- 202673556,555-201-3344 | 23456789 87654321 12.50"<<QStringList{"phone"}
    <<QStringList{"phone: 555 S12-3456","phone: 555-201-3344","phone: 06.12.34 56.78","phone: 202673556,555-201-3344","phone: 23456789","phone: 87654321 12.50"};
   QTest::newRow("three amounts side by side are no phone")<<"1234.56 5678.90 1234.56"<<QStringList{"phone"}<<QStringList{};
+  QTest::newRow("amounts before a dotted pair are no phone")<<"889 2601.65 12.50 | 268.09 1869.96 12.50 | 1234.56 5678.90 12.50"<<QStringList{"phone"}<<QStringList{};
+  QTest::newRow("an order label keeps an ID an ID")<<"Order No: S0-202624602 | Part Number: B673-4266 | Hotel: B673-4266 | Cancelled: S0-202624602"<<QStringList{"phone"}<<QStringList{};
   QTest::newRow("a card before an amount gives no phone")<<"4242 4242 4242 4242 12.50"<<QStringList{"phone"}<<QStringList{};
   QTest::newRow("a card or address with a leading S or B misread is still found")<<"Paid S555-5555-5555-4444 ok | Server SB.51.100.7 up"<<QStringList{"card","ip"}<<QStringList{"card: S555-5555-5555-4444","ip: SB.51.100.7"};
   QTest::newRow("a German phone with a slash after its area code")<<"Tel. +49 30 / 813854 or 030 / 813854"<<QStringList{"phone"}<<QStringList{"phone: +49 30 / 813854","phone: 030 / 813854"};
