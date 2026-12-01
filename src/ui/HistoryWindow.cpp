@@ -2036,10 +2036,10 @@ QDialog* HistoryWindow::deletionConfirmation(QWidget* parent,const QJsonObject& 
  // A page in this deletion gets its own sentence after the pages that keep their copies, since its own
  // deletion can fail; this goes right after what the deletion does, before the provider's mechanics.
  {QStringList lines;QList<QJsonArray> onPages;int items=0;bool alsoItems=false;
-  for(const auto& value:targets){const auto target=value.toObject();if(pageTargets.contains(target.value("historyId").toString()))continue;++items;const auto on=target.value("onPages").toArray();onPages.append(on);for(const auto& page:on)alsoItems|=pageTargets.contains(page.toObject().value("historyId").toString());}
+  for(const auto& value:targets){const auto target=value.toObject();if(pageTargets.contains(target.value("historyId").toString()))continue;++items;const auto on=target.value("onPages").toArray();onPages.append(on);for(const auto& page:on){const auto o=page.toObject();if(pageTargets.contains(o.value("historyId").toString())){alsoItems=true;if(pageNames.isEmpty()||pageNames.first().isEmpty())pageNames=QStringList{o.value("title").toString().trimmed()};}}}
   // Name the page being deleted: "this page" is ambiguous when an item's other pages are named next.
-  const auto onDeleted=pageCount==1&&!pageNames.value(0).isEmpty()?"on “"+pageNames.value(0)+"”":QStringLiteral("on the pages in this deletion");
-  if(pageCount)lines<<(alsoItems?"Items "+onDeleted+" that aren't in this deletion keep their own History entries and uploads.":pageCount==1?QStringLiteral("The items on it keep their own History entries and uploads."):QStringLiteral("The items on these pages keep their own History entries and uploads."));
+  const auto onDeleted=pageCount==1&&!pageNames.value(0).isEmpty()?"on “"+pageNames.value(0)+"”":pageCount==1?QStringLiteral("on that page"):QStringLiteral("on those pages");
+  if(pageCount)lines<<(alsoItems?"Items "+onDeleted+" that you didn't select keep their own History entries and uploads.":pageCount==1?QStringLiteral("The items on it keep their own History entries and uploads."):QStringLiteral("The items on these pages keep their own History entries and uploads."));
   if(const auto line=pagesLine(onPages,items,pageTargets);!line.isEmpty())lines<<line;
   if(!lines.isEmpty()){auto* note=new QLabel(lines.join("\n"),dialog);note->setObjectName("deleteConfirmationPages");note->setTextFormat(Qt::PlainText);note->setWordWrap(true);box->insertWidget(box->indexOf(text)+1,note);}}
  // Every exact target, scrollable so a large selection keeps the dialog bounded.
