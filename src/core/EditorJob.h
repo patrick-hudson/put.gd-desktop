@@ -87,6 +87,8 @@ private:
 // recentColors is set whenever the helper reached its checkpoint.
 // `check` (#1804) is how a check ended without an edit: clean, upload, cancel or expired.
 // `covered` (#1820): with a png, the counts of each kind the check covered automatically (redact kinds); empty after an edit.
+// `check` "upload_original" (#2183): the Too large to edit panel's Upload without editing; png holds the staged input
+// as it was staged (digest checked), with its width and height.
 struct EditorResult {QByteArray png;int width=0,height=0;Error error;std::optional<QStringList> recentColors;QString check;QJsonObject findings;QJsonObject covered;};
 
 // Synchronous supervision of `putgd-ui --edit-image`. Run on a background
@@ -129,6 +131,11 @@ public:
  // hands off the covered PNG, and Upload anyway keeps those covers.
  struct Check {QStringList categories;bool prompt=true,redact=true;QString file;QStringList cover={};};
  EditorJob& withCheck(Check check){check_=std::move(check);return *this;}
+ // #2183: a capture over the admission opens the helper's Too large to edit panel instead of failing with
+ // input_excessive. Its Upload without editing ends the job with check "upload_original", the staged original
+ // in png and its size. Discard is cancelled; Save a copy… stays in the helper.
+ // `sensitiveCheck`: Check captures for sensitive text is on, so the panel says this image can't be checked.
+ EditorJob& withTooLarge(bool offer,bool sensitiveCheck=false){tooLarge_=offer;tooLargeChecks_=sensitiveCheck;return *this;}
  // #1893: the Settings capture style for the Style tool, and whether the document starts with it
  // on: a new capture while Capture style is on, or a file asked for with captureStyle (Edit again of an -original).
  // `maxPixels`: the largest styled image the configured image limits allow (the editor also keeps to its own admission).
@@ -155,6 +162,7 @@ private:
  std::optional<bool> links_;
  QJsonObject encrypt_;
  std::optional<Check> check_;
+ bool tooLarge_=false,tooLargeChecks_=false;
  int startupTimeoutMs_,finalizeTimeoutMs_,commandTimeoutMs_;
 };
 }

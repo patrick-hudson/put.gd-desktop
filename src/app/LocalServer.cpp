@@ -90,6 +90,8 @@ int LocalServer::replyDeadlineMs(const QString& method) {
  if(method=="upload.files")return uploadFilesReplyMs;
  if(method=="settings.importUploader")return uploaderImportReplyMs;
  if(method=="operation.reportFalseAlarm")return falseAlarmReplyMs;
+ // #2183: Save a copy of a capture too large to edit writes it whole, under a 65 s helper deadline.
+ if(method=="editor.saveCopy")return 65000+base;
  // Setup runs gsettings and waits for the Shell, each with its own bound.
  if(method=="desktop.setup.recheck")return desktopSetupRecheckReplyMs;
  // The checker child has 40 s of its own (#293).

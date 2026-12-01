@@ -709,6 +709,26 @@ private slots:
         for (const auto& refused : {QJsonValue(QJsonArray{}), QJsonValue(QJsonArray{"eng", "eng"}), QJsonValue(QJsonArray{"../eng"}), QJsonValue(QJsonArray{"eng", "deu", "fra", "spa"}), QJsonValue("eng")})
             QCOMPARE(putgd::Settings::validate(withLanguages(refused)).details["path"].toString(), QStringLiteral("/preferences/textRecognitionLanguages"));
     }
+    // #2183: a configuration from before Capture scrolling region & edit still loads; the new key follows the
+    // edit route (a local-only edit route keeps it local) and takes nothing but a hotkey.
+    void editScrollingRegionFollowsTheEditRoute() {
+        auto document = putgd::Settings::defaults();
+        auto actions = document["actions"].toObject();
+        actions.remove("scrolledit");
+        auto edit = actions["edit"].toObject();edit["destination"] = "local";actions["edit"] = edit;
+        document["actions"] = actions;
+        QVERIFY(!putgd::Settings::validate(document));
+        const auto normalized = putgd::Settings::normalized(document);
+        QCOMPARE(normalized["actions"].toObject()["scrolledit"].toObject(), (QJsonObject{{"shortcut", QString{}}}));
+        auto keyed = normalized;actions = keyed["actions"].toObject();actions["scrolledit"] = QJsonObject{{"shortcut", "Ctrl+Alt+E"}};keyed["actions"] = actions;
+        QVERIFY(!putgd::Settings::validate(keyed));
+        const auto settings = putgd::Settings::fromValidated(keyed);
+        QCOMPARE(settings.actions.value("scrolledit").destination, QStringLiteral("local"));
+        QCOMPARE(settings.actions.value("scrolledit").shortcut, QStringLiteral("Ctrl+Alt+E"));
+        QVERIFY(putgd::Settings::invocableActionNames().contains("scrolledit"));
+        actions["scrolledit"] = actions["region"];keyed["actions"] = actions;
+        QCOMPARE(putgd::Settings::validate(keyed).details["path"].toString(), QStringLiteral("/actions/scrolledit"));
+    }
     // #1618: Quick redact's saved words and regular expressions are optional
     // arrays under preferences, absent by default.
     void quickRedactListDefaultsAndRoundTrip() {

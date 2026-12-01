@@ -26,6 +26,7 @@
 #include "ui/EditorWindow.h"
 #include "ui/QrCodeWindow.h"
 #include "ui/SensitivePrompt.h"
+#include "ui/TooLargePrompt.h"
 #include "core/QrImage.h"
 #include "editor/EditorCommands.h"
 #include "app/DiagnosticsBundle.h"
@@ -657,6 +658,9 @@ int main(int argc,char** argv){
   const auto popup=[&](QMenu* menu,QWidget* anchor,const QString& name){if(!menu||!anchor)return false;menu->popup(anchor->mapToGlobal(anchor->rect().bottomLeft()));putgd::test::settle(100);const auto image=steadyGrab(*menu);const auto rows=catalogMenuRows(*menu);QSaveFile controls(catalogShard().path(output,name+".controls.json"));if(!rows||!image.save(catalogShard().path(output,name+".png"))||!controls.open(QIODevice::WriteOnly)||controls.write(QJsonDocument(QJsonObject{{"width",menu->width()},{"height",menu->height()},{"class","QMenu"},{"controls",*rows},{"keys",QJsonArray{}}}).toJson())<=0||!controls.commit())return false;captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});menu->close();return true;};
   QToolButton* region=nullptr;for(auto* button:window.findChildren<QToolButton*>("captureActionButton"))if(button->property("captureAction")=="region")region=button;
   if(!popup(window.findChild<QMenu*>("captureRegionMenu"),region,"84-capture-region-menu"))return 2;
+  // #2183: Capture region & edit's ▾: Capture scrolling region & edit, then the existing-image sources.
+  {QToolButton* edit=nullptr;for(auto* button:window.findChildren<QToolButton*>("captureActionButton"))if(button->property("captureAction")=="edit")edit=button;
+   if(!popup(window.findChild<QMenu*>("editSourceMenu"),edit,"84b-capture-edit-menu"))return 2;}
   const auto delay=[&](int seconds){auto doc=settings.document();auto prefs=doc["preferences"].toObject();prefs["captureDelaySeconds"]=seconds;doc["preferences"]=prefs;if(!settings.save(doc,settings.revision()))return false;auto* control=window.findChild<QToolButton*>("captureDelayControl");return control&&waitUntil([&]{return control->text()==commandtext::delayTitle(seconds);});};
   const auto before=window.size();window.resize(1440,880);
   if(!delay(5)||!save("85-command-band-delay-set"))return 2;
@@ -1227,6 +1231,19 @@ int main(int argc,char** argv){
   // #1820: card numbers on Redact automatically, email on Warn: the card is covered already, the prompt asks about the email.
   SensitivePrompt::Model mixed;mixed.findings.found={{"email",1}};mixed.covered={{"card",1}};mixed.preview=capture;mixed.destination=found.destination;mixed.falseAlarmAllowed=true;
   if(!prompt("70d-sensitive-prompt-mixed",mixed))return 2;
+ }
+ {
+  // #2183: Capture scrolling region & edit's capture over the editor's 24 MP admission: why, and the capture
+  // offered without editing; after Save a copy…, the saved line and Close; on a local-only route, Keep.
+  const auto shoot=[&](const QString& name,TooLargePrompt::Model model,const std::function<void(TooLargePrompt&)>& then){
+   TooLargePrompt window(std::move(model));window.show();putgd::test::settle(300);if(then)then(window);putgd::test::settle(150);app.processEvents();
+   const auto image=steadyGrab(window);if(!image.save(catalogShard().path(output,name+".png"))||!writeInventory(output,name,window))return false;
+   captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});window.hide();return true;};
+  TooLargePrompt::Model large;large.width=1600;large.height=22400;large.limitPixels=24000000;large.destination="Upload to Project archive · Shared link";large.sensitiveCheck=true;
+  if(!shoot("70g-too-large-to-edit",large,{}))return 2;
+  if(!shoot("70h-too-large-to-edit-saved",large,[](TooLargePrompt& window){window.showSaved("/home/user/Pictures/put.gd-scroll-2026-11-30-14-02-11.png");}))return 2;
+  TooLargePrompt::Model local=large;local.destination="Save to the local archive";local.uploads=false;
+  if(!shoot("70i-too-large-to-edit-local",local,{}))return 2;
  }
  {
   // Dark app content must keep a visible image boundary in either scheme.

@@ -19,6 +19,8 @@ bool knownType(const QString& type){
   "encrypt",
   // Image editor Not sensitive (#2134): the helper staged a false-alarm report; the resident answers.
   "falseAlarm","reportResult",
+  // Image editor Too large to edit (#2183): the panel shows in place of the editor, with the image's size.
+  "tooLarge",
   // Recording helper: unsolicited progress/stop/failure notifications, and
   // the interface scheme its overlays follow while it runs (#198).
   "event","appearance",

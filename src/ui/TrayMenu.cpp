@@ -71,6 +71,8 @@ constexpr Row rows[] {
  /*50*/ {Kind::Command, "region-encrypted", "Capture region (encrypted)", 0, "trayRegionEncrypted"},
  // 51, Copy image from region (#2178): after Copy text, in the group that keeps no picture.
  /*51*/ {Kind::Command, "copyimage", "", 0, "copyimage"},
+ // 52, Capture scrolling region & edit (#2183): under Capture region & edit.
+ /*52*/ {Kind::Command, "scrolledit", "", 0, "scrolledit"},
 };
 constexpr int total = sizeof(rows) / sizeof(rows[0]);
 // Output detail rows in order: the first six, then 38, 40 and 45.
@@ -96,7 +98,8 @@ QList<int> children(int id) {
    if (command.group != group) { result.append(group == 0 ? 6 : 10); group = command.group; }
    for (int child = 1; child <= total; ++child) if (row(child).parent == 0 && row(child).kind == Kind::Command && QLatin1String(row(child).action) == command.action) result.append(child);
    if (command.action == "region") result.append(50);
-   if (command.action == "edit") result.append(13);
+   // Edit image ▸ closes the editing commands: after Capture region & edit and Capture scrolling region & edit.
+   if (command.action == "scrolledit") result.append(13);
   }
   result.append({47, 33, 23, 48, 8, 7, 17, 49, 12});
   return result;
