@@ -168,6 +168,9 @@ QString ErrorLog::record(Entry e) {
 QString ErrorLog::record(const QString& kind,const Error& error,Entry context) {
  context.kind=kind;context.code=error.code;context.message=error.message;
  auto details=error.details;details.remove("errorLogId");
+ // #2179: a draft conflict's answer carries the current page draft (its title and captions): the caller gets it,
+ // the persistent log never does.
+ details.remove("current");
  for(auto it=context.details.begin();it!=context.details.end();++it)details[it.key()]=it.value();
  context.details=details;
  return record(std::move(context));

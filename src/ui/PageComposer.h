@@ -74,6 +74,10 @@ private:
  friend class page::RowWidget;friend class page::RowList;
  // Local edits, kept in draft_ and sent to the resident one at a time.
  void edited(bool immediate=true);void save();void saved(Error,const QJsonObject&);
+ // The title and captions this person changed since the resident last confirmed the draft, put back on `theirs` (the
+ // rows that are still there); `kept` says whether any was.
+ // lost, when given, names the rows whose typed caption had nowhere to go (the other writer removed them).
+ QJsonObject keepLocalEdits(QJsonObject theirs,bool& kept,QStringList* lost=nullptr) const;
  // false when it can't move: out of range, or a row with no copy left (it can only be removed).
  bool moveRow(int from,int to,bool keepFocus=true);void removeRows(QList<int> rows,bool ask,std::function<void(bool)> done={});
  void setCaption(int row,const QString& text);void setTitle(const QString& text);

@@ -42,7 +42,8 @@ private:
  Error persist(const QJsonObject& draft,qint64 revision) const;
  // Replaces the draft (revision + 1) once it is saved, pins its sources, says so, and then calls `done`; a draft
  // that couldn't be saved changes nothing and `done` gets the error.
- void replace(const QJsonObject& draft,std::function<void(Error)> done={});
+ // `done` also gets the revision this change committed: a newer one by the time it runs means another writer won.
+ void replace(const QJsonObject& draft,std::function<void(Error,qint64 committed)> done={});
  // Pins the draft's source operations, then releases the earlier pins, then calls `done`.
  void repin(std::function<void()> done={});
  void answerDraft(QJsonObject extra,JsonReply);
@@ -53,5 +54,7 @@ private:
  qint64 revision_=0,pinGeneration_=0;
  QStringList draftPins_;
  std::function<void(const QString&)> activate_;
+ // A page.share from the draft is being admitted: a second one is refused (operation_busy) until it is answered (#2179 P15).
+ bool sharingDraft_=false;
 };
 }
