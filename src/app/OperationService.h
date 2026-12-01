@@ -125,6 +125,8 @@ public:
  // Share as one page (#2179): a page is an operation of this action with exactly one item (OperationItem::page).
  static constexpr const char* pageAction="page";
  static constexpr const char* pageMime="application/vnd.putgd.page";
+ // #2179: what a covered page item records in place of its SHA-256 while its covered copy isn't kept (yet, or at all).
+ static constexpr const char* coveredCopyLost="covered-copy-lost";
  // The manifest's exact bytes (compact, keys in the format's order) and the bundle's size for it.
  static QByteArray pageManifestBytes(const QJsonObject& manifest);
  static qint64 pageBundleBytes(const QJsonObject& manifest);
