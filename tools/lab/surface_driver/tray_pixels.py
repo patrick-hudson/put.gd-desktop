@@ -279,10 +279,16 @@ def normal(text):
 
 
 def label_score(label, text):
-    """How well an OCR line reads as a menu label; a label ending in * matches any value after it."""
+    """How well an OCR line reads as a menu label; a label ending in * matches any value after it.
+
+    A host that cuts a long label to its menu's width ends it with an ellipsis (Omarchy draws
+    "Capture scrolling regio…", read as "regio."): that line is scored against the label's start.
+    """
     want, got = normal(label.rstrip('*')), normal(text)
     if label.endswith('*'):
         got = got[:len(want)]
+    elif text.rstrip().endswith(('.', '…')) and 8 <= len(got) < len(want):
+        want = want[:len(got)]
     return SequenceMatcher(None, want, got).ratio()
 
 
@@ -307,9 +313,13 @@ def repeated_labels(labels, view, *, threshold=.85):
         return []
     counts = {}
     for line in view:
-        score, label = max((label_score(label, line['text']), label) for label in labels)
-        if score >= threshold:  # Each line counts once, toward the label it reads best as.
-            counts[label] = counts.get(label, 0) + 1
+        scores = [(label_score(label, line['text']), label) for label in labels]
+        top = max(score for score, _ in scores)
+        best = [label for score, label in scores if score == top]
+        # Each line counts once, toward the label it reads best as; a cut line that starts two
+        # labels alike ("Capture scrolling regio…") is neither's second row.
+        if top >= threshold and len(best) == 1:
+            counts[best[0]] = counts.get(best[0], 0) + 1
     return [label for label in labels if counts.get(label, 0) > 1]
 
 
