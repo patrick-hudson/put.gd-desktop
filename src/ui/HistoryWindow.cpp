@@ -113,6 +113,15 @@ QString withoutNextStep(const QJsonObject& record,const QString& text){
  const auto action=HistoryModel::isPage(record)?HistoryModel::pageRecovery(record):QString();if(action.isEmpty())return text;
  const auto at=text.lastIndexOf(" Select "+action+" ");return at<0||text.indexOf(" · ",at)>=0?text:text.left(at);
 }
+// #2179: a failed page's cause in a few words, for a gallery tile too narrow for its whole first clause:
+// "Item 3 changed". Empty when the failure has no short form; the tooltip and accessible text keep the message.
+QString pageShortCause(const QJsonObject& record){
+ const auto error=record.value("error").toObject();const auto code=error.value("code").toString();const int index=error.value("details").toObject().value("index").toInt(-1);
+ if(code==QLatin1String("page_item_changed")&&index>=0)return QStringLiteral("Item %1 changed").arg(index+1);
+ if(code==QLatin1String("page_item_unavailable")&&index>=0)return QStringLiteral("Item %1 has no copy left").arg(index+1);
+ if(code==QLatin1String("page_too_large"))return QStringLiteral("Over the page limit");
+ return {};
+}
 QString failureDescription(const QModelIndex& index){const auto record=index.data(HistoryModel::RecordRole).toJsonObject();QStringList parts{record["name"].toString(index.data().toString()),HistoryModel::encryptedLabel(record),HistoryModel::failureLabel(record),index.data(HistoryModel::CreatedRole).toString(),failureDetail(record)};parts.removeAll({});return parts.join(". ");}
 // Beside the actions the detail keeps one line; on a line of its own its facts wrap
 // whole, and only a fact wider than the row elides.
@@ -650,7 +659,7 @@ public:
  // lines, then the list's detail line with the time at its right. A failure
  // keeps one line of name and gives the next two to where the upload was going
  // and its recovery text, or "Details in ⋯"; when neither fits its row grows.
- struct GalleryCaption {QStringList title;std::shared_ptr<QTextLayout> failure;std::shared_ptr<QTextDocument> detail;int height=0;bool time=true;};
+ struct GalleryCaption {QStringList title;std::shared_ptr<QTextLayout> failure;std::shared_ptr<QTextDocument> detail;int height=0;bool time=true,timeBelow=false;};
  // Every caption's size, paint and action placement asks for its whole row's.
  // Keep each one until the text it shows, its width or the theme changes.
  GalleryCaption galleryCaption(const QModelIndex& i,int width)const{
@@ -679,18 +688,22 @@ public:
    return layout;};
   // The time takes only spare room on the last line; it never displaces the failure text.
   caption.failure=lay(line);
-  // #2179: a failed page's tile gives its short cause, the first clause of its message, elided by words across
-  // the two lines; "Details in ⋯" only when less than two words of it fit. Edit page or Retry upload on the
-  // picture is the next step.
-  if(HistoryModel::isPage(i.data(HistoryModel::RecordRole).toJsonObject())){auto cause=line.size()>label.size()+3?line.mid(label.size()+3).section(". ",0,0).section(", so ",0,0).trimmed():QString{};while(!cause.isEmpty()&&QStringLiteral(".!?…").contains(cause.back()))cause.chop(1);
+  // #2179: a failed page's tile gives its cause, the first clause of its message, whole across the two lines,
+  // giving up the time before a word of it. When it still doesn't fit, the short cause ("Item 3 changed") stands
+  // in; a failure without one elides by words, and "Details in ⋯" only when less than two words of it fit. The
+  // tooltip and accessible text keep the whole message. Edit page or Retry upload on the picture is the next step.
+  if(const auto record=i.data(HistoryModel::RecordRole).toJsonObject();HistoryModel::isPage(record)){auto cause=line.size()>label.size()+3?line.mid(label.size()+3).section(". ",0,0).section(", so ",0,0).trimmed():QString{};while(!cause.isEmpty()&&QStringLiteral(".!?…").contains(cause.back()))cause.chop(1);
    caption.failure=lay(cause.isEmpty()?label:label+" · "+cause);
-   if(caption.failure->lineCount()>2){
+   if(const auto brief=pageShortCause(record);caption.failure->lineCount()>2&&lay(caption.failure->text(),false)->lineCount()>2){
+    if(!brief.isEmpty())caption.failure=lay(label+" · "+brief);else{
     // Start from the words the first two lines hold, then drop words until the cause and its ellipsis fit.
     const auto held=caption.failure->lineAt(1);auto words=cause.left(qMax(0,held.textStart()+held.textLength()-int(label.size())-3)).split(' ',Qt::SkipEmptyParts);std::shared_ptr<QTextLayout> elided;
     for(;words.size()>=2;words.removeLast()){auto text=words.join(' ');while(!text.isEmpty()&&QStringLiteral(",;:·").contains(text.back()))text.chop(1);elided=lay(label+" · "+text+QChar(0x2026));if(elided->lineCount()<=2)break;elided.reset();}
-    caption.failure=elided?elided:lay(label+" · Details in ⋯");}}
+    caption.failure=elided?elided:lay(label+" · Details in ⋯");}}}
   else if(caption.failure->lineCount()>2){auto fallback=lay(label+" · Details in ⋯");if(fallback->lineCount()<=2)caption.failure=fallback;}
-  {auto bare=lay(caption.failure->text(),false);if(bare->lineCount()<caption.failure->lineCount()||(caption.failure->lineCount()>2&&bare->lineCount()<=2)){caption.failure=bare;caption.time=false;}}
+  // A failure that fits one line whole keeps it, and the time takes the second line the caption reserves anyway.
+  {auto bare=lay(caption.failure->text(),false);if(bare->lineCount()==1&&caption.failure->lineCount()==2){caption.failure=bare;caption.timeBelow=true;}
+   else if(bare->lineCount()<caption.failure->lineCount()||(caption.failure->lineCount()>2&&bare->lineCount()<=2)){caption.failure=bare;caption.time=false;}}
   caption.height=title.height()+space(Space::xs)+qMax(2,caption.failure->lineCount())*bodyMetrics.height();return caption;
  }
  int galleryPrimaryWidth(const QModelIndex& i)const{
@@ -891,7 +904,7 @@ public:
    const int metaHeight=QFontMetrics(metaFont).height();
    if(caption.detail){const int top=body.top()+body.height()-metaHeight;p->save();p->translate(body.left(),top);p->setClipRect(QRectF(0,0,body.width(),metaHeight));caption.detail->drawContents(p);p->restore();Ui::paintText(*p,QRectF(body.left(),top,body.width(),metaHeight),i.data(HistoryModel::CreatedRole).toString(),t.textSecondary,metaFont,Qt::AlignRight|Qt::AlignVCenter);}
    else if(caption.failure){const int top=body.top()+titleMetrics.height()+space(Space::xs);caption.failure->draw(p,QPointF(body.left(),top));const auto last=caption.failure->lineAt(caption.failure->lineCount()-1);const int lineHeight=QFontMetrics(Ui::font(Ui::Type::body)).height();
-    if(caption.time)Ui::paintText(*p,QRectF(body.left(),top+(caption.failure->lineCount()-1)*lineHeight,body.width(),lineHeight),i.data(HistoryModel::CreatedRole).toString(),t.textSecondary,metaFont,Qt::AlignRight|Qt::AlignVCenter);Q_UNUSED(last);}
+    if(caption.time)Ui::paintText(*p,QRectF(body.left(),top+(caption.timeBelow?1:caption.failure->lineCount()-1)*lineHeight,body.width(),lineHeight),i.data(HistoryModel::CreatedRole).toString(),t.textSecondary,metaFont,Qt::AlignRight|Qt::AlignVCenter);Q_UNUSED(last);}
   }
   if(!grid()){
    // The time column: right-aligned, apart from the picture so it never reads as a duration.
@@ -2035,9 +2048,13 @@ QDialog* HistoryWindow::deletionConfirmation(QWidget* parent,const QJsonObject& 
  // #1759: a destination removed from Settings can't be reached; the file stays where it went.
  QStringList removed,forgettable;int sharing=0;for(const auto& value:targets)if(value.toObject()["destinationRemoved"].toBool()){removed<<value.toObject()["historyId"].toString();if(value.toObject()["forgettable"].toBool())forgettable<<value.toObject()["historyId"].toString();else if(value.toObject()["retainedBy"]=="sharing")++sharing;}
  if(!removed.isEmpty()){heading->setText(removed.size()==1?QString("Can't delete “%1” — its destination was removed").arg(names.value(removed.first(),"This file")):QString("Can't delete %1 files — their destinations were removed").arg(removed.size()));dialog->setWindowTitle("Destination removed — put.gd");}
- // #2179: one page is a page, not "each file below".
- const auto only=targets.first().toObject();const bool onePage=targets.size()==1&&(pages.contains(only.value("historyId").toString())||only.value("mime").toString()==QLatin1String(HistoryModel::pageMime)||only.value("page").isObject());
- QString consequence=proton?"This selection includes Proton Drive files that put.gd can't safely delete, so nothing will be deleted.":onePage?"Deletes this page from its destination. Copies already cached by browsers or a CDN may stay visible for a while.":"Deletes each file below from its destination. Copies already cached by browsers or a CDN may stay visible for a while.";
+ // #2179: deleting a page leaves its items alone, and an item on a live page stays on that page.
+ QSet<QString> pageTargets;int pageCount=0;
+ QStringList pageNames;
+ for(const auto& value:targets){const auto target=value.toObject();const auto id=target.value("historyId").toString();if(pages.contains(id)||target.value("mime").toString()==QLatin1String(HistoryModel::pageMime)||target.value("page").isObject()){pageTargets.insert(id);++pageCount;pageNames.append(names.value(id,target.value("name").toString()).trimmed());}}
+ // One page is a page, not "each file below"; a batch of pages and files deletes "each item below".
+ const bool onePage=targets.size()==1&&pageCount==1;
+ QString consequence=proton?"This selection includes Proton Drive files that put.gd can't safely delete, so nothing will be deleted.":onePage?"Deletes this page from its destination. Copies already cached by browsers or a CDN may stay visible for a while.":QString("Deletes each %1 below from its destination. Copies already cached by browsers or a CDN may stay visible for a while.").arg(!pageCount?QStringLiteral("file"):pageCount==targets.size()?QStringLiteral("page"):QStringLiteral("item"));
  if(!removed.isEmpty())consequence=QString("The destination for %1 was removed from Settings, so put.gd can't delete %2 remotely. %3 stays at the destination. Select Remove from History only, or add a destination for the same place again to delete %2.").arg(removed.size()==1?QStringLiteral("this file"):QStringLiteral("these files"),removed.size()==1?QStringLiteral("it"):QStringLiteral("them"),removed.size()==1?QStringLiteral("The file"):QStringLiteral("Each file"))+(removed.size()<targets.size()?QString("\n%1 other selected %2 can be deleted separately.").arg(targets.size()-removed.size()).arg(targets.size()-removed.size()==1?"file":"files"):QString{})
   // Each record kept says why: an earlier deletion that may have reached the destination, or a link change not settled yet.
   +(removed.size()-forgettable.size()-sharing>0?QString("\n%1 can't be removed from History yet because an earlier deletion may have reached the destination. Check the file there.").arg(removed.size()-forgettable.size()-sharing):QString{})
@@ -2055,10 +2072,6 @@ QDialog* HistoryWindow::deletionConfirmation(QWidget* parent,const QJsonObject& 
   else for(const auto& value:targets){const auto target=value.toObject();if(target["receipt"].toObject()["destination"].toObject()["providerId"]==it.key()&&!target["effect"].toString().isEmpty()&&!effects.contains(target["effect"].toString()))effects.append(target["effect"].toString());}
   if(!effect.isEmpty())effects.append(effect);
  }if(!effects.isEmpty()){auto* effect=new QLabel(effects.join("\n"),dialog);effect->setObjectName("deleteConfirmationEffect");effect->setTextFormat(Qt::PlainText);effect->setWordWrap(true);Ui::role(effect,"secondary");box->addWidget(effect);}
- // #2179: deleting a page leaves its items alone, and an item on a live page stays on that page.
- QSet<QString> pageTargets;int pageCount=0;
- QStringList pageNames;
- for(const auto& value:targets){const auto target=value.toObject();const auto id=target.value("historyId").toString();if(pages.contains(id)||target.value("mime").toString()==QLatin1String(HistoryModel::pageMime)||target.value("page").isObject()){pageTargets.insert(id);++pageCount;pageNames.append(names.value(id,target.value("name").toString()).trimmed());}}
  if(pageCount&&targets.size()>1&&removed.isEmpty()&&!proton)heading->setText(QString("Delete %1 items from their destinations?").arg(targets.size()));
  // A page in this deletion gets its own sentence after the pages that keep their copies, since its own
  // deletion can fail; this goes right after what the deletion does, before the provider's mechanics.
@@ -2446,34 +2459,40 @@ QJsonObject HistoryWindow::pageShareState()const{
   {"inspector",QJsonObject{{"isPage",HistoryModel::isPage(currentDetail_)},{"items",items},{"showAllVisible",!showAllPageItems_->isHidden()},{"unavailableReason",pageReasonShown_},
    {"editAsNew",QJsonObject{{"visible",!editAsNew_->isHidden()},{"enabled",editAsNew_->isEnabled()},{"tooltip",editAsNew_->toolTip()}}},{"recovery",retry_->isHidden()?QString():retry_->text()}}}};
 }
-// The paragraphs a deletion or a revoke adds for its items that are also on live pages: one item names its page
-// and what can be done about it; several name up to three pages. A page in the same deletion gets a paragraph of
-// its own, after the pages that keep their copies, saying what stays visible if its own deletion fails.
+// The paragraphs a deletion or a revoke adds for its items that are also on live pages: they name up to three
+// pages and what can be done about each, for one item or a batch alike. A page in the same deletion gets a
+// paragraph of its own, after the pages that keep their copies, saying what stays visible if its own deletion fails.
 QStringList HistoryWindow::pagesLine(const QList<QJsonArray>& onPages,int items,const QSet<QString>& alsoDeleting,const QStringList& itemNames){
  QList<QJsonObject> pages,deleting;QSet<QString> seen;int itemsOn=0,itemsOnDeleting=0;QString onlyItem;
  for(int index=0;index<onPages.size();++index){bool onKept=false,onGone=false;for(const auto& value:onPages[index]){const auto page=value.toObject();const auto id=page.value("historyId").toString();const bool gone=alsoDeleting.contains(id);onKept|=!gone;onGone|=gone;if(seen.contains(id))continue;seen.insert(id);(gone?deleting:pages).append(page);}if(onKept){++itemsOn;onlyItem=itemNames.value(index).trimmed();}if(onGone)++itemsOnDeleting;}
  if(pages.isEmpty()&&deleting.isEmpty())return {};
  const auto titled=[](const QJsonObject& page){return !page.value("title").toString().trimmed().isEmpty();};
- const auto name=[&](const QJsonObject& page){const int count=page.value("itemCount").toInt();return titled(page)?"“"+page.value("title").toString().trimmed()+"”":count==1?QStringLiteral("an untitled page (1 item)"):QString("an untitled page (%1 items)").arg(count);};
+ // An untitled page is "an untitled page (3 items)" the first time a paragraph names it, then "the untitled page (3 items)".
+ QSet<QString> mentioned;
+ const auto name=[&](const QJsonObject& page)->QString{if(titled(page))return "“"+page.value("title").toString().trimmed()+"”";const int count=page.value("itemCount").toInt();const auto id=page.value("historyId").toString();const bool again=mentioned.contains(id);mentioned.insert(id);
+  return QString("%1 untitled page (%2)").arg(again?QStringLiteral("the"):QStringLiteral("an"),count==1?QStringLiteral("1 item"):QString("%1 items").arg(count));};
  const auto join=[](const QStringList& names,const QString& last){return names.size()<2?names.value(0):names.mid(0,names.size()-1).join(", ")+" "+last+" "+names.last();};
  QStringList lines;
  if(!pages.isEmpty()){
   QStringList named;for(const auto& page:pages.mid(0,3))named.append(name(page));
   const auto onThese=pages.size()>3?QString("%1 pages, including %2").arg(pages.size()).arg(join(named,"and")):pages.size()==1?(titled(pages.first())?"the page "+named.first():named.first()):"pages ("+join(named,"and")+")";
-  // A batch names its one item on those pages; a single item or a revoke says "It".
-  const auto subject=itemsOn==1&&!onlyItem.isEmpty()?onlyItem+" is":items<=1?QStringLiteral("It's"):QString{};
-  if(items<=1&&pages.size()==1){
+  // A batch names its one item on those pages, or counts them; a single item or a revoke says "It".
+  const auto subject=itemsOn==1&&!onlyItem.isEmpty()?onlyItem+" is":items<=1?QStringLiteral("It's"):QString("%1 of the selected files %2").arg(itemsOn).arg(itemsOn==1?"is":"are");
+  const auto them=itemsOn>1?QStringLiteral("them"):QStringLiteral("it");
+  if(pages.size()==1){
    const auto page=pages.first();const auto destination=page.value("destination").toString(page.value("destinationLabel").toString());
    const bool second=!page.value("note").toString().isEmpty()||page.value("note").toBool()||page.value("secondCopy").toBool();
-   auto line=subject+" also on "+onThese+", which keeps its own copy"+(second?QStringLiteral(" and may have a second copy put.gd can't delete."):QStringLiteral("."));
+   auto line=subject+" also on "+onThese+(itemsOn>1?QStringLiteral(", which keeps its own copies"):QStringLiteral(", which keeps its own copy"))+(second?QStringLiteral(" and may have a second copy put.gd can't delete."):QStringLiteral("."));
    if(page.value("state").toString()=="unknown")line+=" That page's upload status is unknown. "+(destination.isEmpty()?QStringLiteral("Check its destination."):"Check "+destination+".");
    else if(!page.value("deletable").toBool())line+=" put.gd can't delete that page from "+(destination.isEmpty()?QStringLiteral("its destination."):destination+".");
-   else line+=QStringLiteral(" Delete that page to take it down.");
+   else line+=" Delete that page to take "+them+" down.";
    lines<<line;
   }
   // Several pages: what can be done about each, grouped as the single page says it: pages put.gd can delete,
-  // pages it can't, and pages whose upload status is unknown; "those pages" or "them" when a group is all of them.
-  else if(items<=1){
+  // pages it can't, and pages whose upload status is unknown; "those pages" when a group is all of them.
+  // Deleting pages takes the item down only when every page holding it can be deleted; otherwise it only
+  // leaves those pages.
+  else{
    const auto where=[](const QJsonObject& page){return page.value("destination").toString(page.value("destinationLabel").toString());};
    const auto second=[](const QJsonObject& page){return !page.value("note").toString().isEmpty()||page.value("note").toBool()||page.value("secondCopy").toBool();};
    QList<QJsonObject> deletable,unknown,seconds;QMap<QString,QList<QJsonObject>> kept;
@@ -2482,17 +2501,16 @@ QStringList HistoryWindow::pagesLine(const QList<QJsonArray>& onPages,int items,
    const bool allSecond=seconds.size()==pages.size();
    auto line=subject+" also on "+onThese+", which keep their own copies"+(allSecond?QStringLiteral(" and may have second copies put.gd can't delete."):QStringLiteral("."));
    if(!seconds.isEmpty()&&!allSecond){auto start=these(seconds);start[0]=start[0].toUpper();line+=" "+start+(seconds.size()==1?QStringLiteral(" may have a second copy put.gd can't delete."):QStringLiteral(" may have second copies put.gd can't delete."));}
-   if(!deletable.isEmpty())line+=deletable.size()==pages.size()?QStringLiteral(" Delete those pages to take them down."):" Delete "+these(deletable)+(deletable.size()==1?QStringLiteral(" to take it down."):QStringLiteral(" to take them down."));
-   for(auto it=kept.cbegin();it!=kept.cend();++it){const bool all=it.value().size()==pages.size();line+=" put.gd can't delete "+(all?QStringLiteral("them"):these(it.value()))+" from "+(it.key().isEmpty()?(all||it.value().size()>1?QStringLiteral("their destinations."):QStringLiteral("its destination.")):it.key()+".");}
+   if(!deletable.isEmpty())line+=deletable.size()==pages.size()?" Delete those pages to take "+them+" down.":" Delete "+these(deletable)+" to remove "+them+(deletable.size()==1?QStringLiteral(" from that page."):QStringLiteral(" from those pages."));
+   for(auto it=kept.cbegin();it!=kept.cend();++it){const bool all=it.value().size()==pages.size();line+=" put.gd can't delete "+(all?QStringLiteral("those pages"):these(it.value()))+" from "+(it.key().isEmpty()?(all||it.value().size()>1?QStringLiteral("their destinations."):QStringLiteral("its destination.")):it.key()+".");}
    if(!unknown.isEmpty()){QStringList checks;for(const auto& page:std::as_const(unknown))if(const auto at=where(page);!at.isEmpty()&&!checks.contains(at))checks.append(at);const bool all=unknown.size()==pages.size();
     line+=(all?QStringLiteral(" Their upload status is unknown."):" The upload status of "+these(unknown)+" is unknown.")+" Check "+(checks.isEmpty()?(unknown.size()==1?QStringLiteral("its destination."):QStringLiteral("their destinations.")):join(checks,"and")+".");}
    lines<<line;
   }
-  else lines<<(subject.isEmpty()?QString("%1 of the selected files %2").arg(itemsOn).arg(itemsOn==1?"is":"are"):subject)+" also on "+onThese+(pages.size()==1?QStringLiteral(", which keeps its own copy."):QStringLiteral(", which keep their own copies."));
  }
  // A page in this deletion can still fail to delete, and then it keeps showing the selected items on it.
  if(!deleting.isEmpty()&&itemsOnDeleting>0){
-  QStringList names;for(const auto& page:deleting.mid(0,3))names.append(name(page));
+  mentioned.clear();QStringList names;for(const auto& page:deleting.mid(0,3))names.append(name(page));
   const auto which=deleting.size()>3?QString("one of the %1 pages in this deletion, including %2,").arg(deleting.size()).arg(join(names,"and")):join(names,"or");
   const auto stay=itemsOnDeleting==1?QStringLiteral("the selected item stays visible on it."):QStringLiteral("the selected items stay visible on it.");
   lines<<"If "+which+" can't be deleted, "+(deleting.size()==1?stay:itemsOnDeleting==1?QStringLiteral("the selected item stays visible there."):QStringLiteral("the selected items on it stay visible there."));

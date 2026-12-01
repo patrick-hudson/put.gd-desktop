@@ -95,9 +95,9 @@ protected:
  void enterEvent(QEnterEvent* e)override{hot_=true;update();QToolButton::enterEvent(e);}
  void leaveEvent(QEvent* e)override{hot_=false;update();QToolButton::leaveEvent(e);}
  void paintEvent(QPaintEvent* e)override{
-  // A disabled arrow (Move up on the first row) keeps its slot so the columns stay put, but paints nothing.
-  QToolButton::paintEvent(e);if(!isEnabled())return;QPainter p(this);p.setRenderHint(QPainter::Antialiasing);const auto& t=Theme::current();
-  const auto color=(hot_||hasFocus())?t.text:t.textMuted;const int side=Ui::scaled(glyph_=="close"?16:20);
+  // A disabled arrow (Move up on the first row) is drawn in the disabled colour, so the pair still reads as a pair.
+  QToolButton::paintEvent(e);QPainter p(this);p.setRenderHint(QPainter::Antialiasing);const auto& t=Theme::current();
+  const auto color=!isEnabled()?t.textDisabled:(hot_||hasFocus())?t.text:t.textMuted;const int side=Ui::scaled(glyph_=="close"?16:20);
   const QRect box(QPoint((width()-side)/2,(height()-side)/2),QSize(side,side));
   if(glyph_=="close")Ui::paintChromeGlyph(p,box,"close",color);else Ui::icon(glyph_,color).paint(&p,box);
  }
@@ -154,8 +154,8 @@ public:
  BlockingLine(const PageComposer::Line& line,QWidget* parent):QWidget(parent){
   setObjectName("pageBlockingLine");row_=new QHBoxLayout(this);row_->setContentsMargins(0,0,0,0);row_->setSpacing(space(Space::s));column_=new QVBoxLayout;column_->setContentsMargins(0,0,0,0);column_->setSpacing(space(Space::xs));
   glyph_=new QLabel(this);const int side=Ui::scaled(16);const auto& t=Theme::current();
-  glyph_->setPixmap(Ui::icon(line.error||line.warning?"alert":"info",line.error?t.danger:line.warning?t.warning:t.textSecondary).pixmap(side,side));glyph_->setAlignment(Qt::AlignHCenter|Qt::AlignTop);
-  text_=Ui::label(line.text,line.error?"danger":line.warning?"body":"secondary",this);text_->setObjectName("pageBlockingText");text_->setTextFormat(Qt::PlainText);text_->setWordWrap(true);
+  glyph_->setPixmap(Ui::icon(line.error||line.warning?"alert":"info",line.setup?t.textMuted:line.error?t.danger:line.warning?t.warning:t.textSecondary).pixmap(side,side));glyph_->setAlignment(Qt::AlignHCenter|Qt::AlignTop);
+  text_=Ui::label(line.text,line.setup||line.warning?"body":line.error?"danger":"secondary",this);text_->setObjectName("pageBlockingText");text_->setTextFormat(Qt::PlainText);text_->setWordWrap(true);
   // Top-aligned inside its cell: a wrapped label taller than its text would otherwise centre the text, dropping it
   // below the glyph.
   // Expanding, and still height-for-width: a size policy set without that flag (setWordWrap sets it) makes layouts
@@ -273,15 +273,19 @@ public:
   // A row with no copy says why in a few words; the tooltip explains. An empty caption it can't take is not shown.
   QString why;const auto reason=resolved.value("reason").toString();
   if(!available_){
-   if(reason=="local_moved"){noCopy_->setText(QStringLiteral("Local copy moved"));why=QStringLiteral("The local copy moved, so it can't go on a page.");}
-   else if(reason=="local_changed"){noCopy_->setText(QStringLiteral("Local copy changed"));why=QStringLiteral("The local copy changed since it was captured, so it can't go on a page.");}
-   else if(reason=="covered_gone"){noCopy_->setText(QStringLiteral("Redacted copy no longer available"));why=QStringLiteral("The redacted copy made for this page was cleaned up, and put.gd never uses the original instead.");}
-   else{noCopy_->setText(QStringLiteral("Copy was cleaned up"));why=QStringLiteral("put.gd keeps uploaded files for %1 days unless Keep a local copy is on, and can't download them back.").arg(composer_->session_.document().value("retention").toObject().value("failedArtifactDays").toInt(7));}
+   noCopy_->setText(QStringLiteral("No copy left"));
+   if(reason=="local_moved"){why=QStringLiteral("The local copy moved, so it can't go on a page.");}
+   else if(reason=="local_changed"){why=QStringLiteral("The local copy changed since it was captured, so it can't go on a page.");}
+   else if(reason=="covered_gone"){why=QStringLiteral("The redacted copy made for this page was cleaned up, and put.gd never uses the original instead.");}
+   else{why=QStringLiteral("put.gd keeps uploaded files for %1 days unless Keep a local copy is on, and can't download them back.").arg(composer_->session_.document().value("retention").toObject().value("failedArtifactDays").toInt(7));}
   }
   caption_->setVisible(available_||!text.trimmed().isEmpty());
   setToolTip(why);noCopy_->setToolTip(why);noCopy_->setAccessibleDescription(why);
   // With one row there is nothing to drag: the handle keeps its slot but shows nothing.
-  up_->setVisible(available_);down_->setVisible(available_);handle_->setVisible(available_&&!large_);handle_->setEnabled(count>1);
+  // With one row nothing can move: the arrows and the handle go and give their space to the caption. With more, a
+  // row that can't move keeps their slots so the columns line up.
+  for(QWidget* w:{static_cast<QWidget*>(up_),static_cast<QWidget*>(down_),static_cast<QWidget*>(handle_)}){auto policy=w->sizePolicy();policy.setRetainSizeWhenHidden(count>1&&(w!=handle_||!large_));w->setSizePolicy(policy);}
+  up_->setVisible(available_&&count>1);down_->setVisible(available_&&count>1);handle_->setVisible(available_&&!large_&&count>1);handle_->setEnabled(count>1);
   handle_->setToolTip(count>1?QStringLiteral("Drag to reorder"):QString());if(count>1)handle_->setCursor(Qt::OpenHandCursor);else handle_->unsetCursor();
   up_->setEnabled(available_&&index>0);down_->setEnabled(available_&&index+1<count);
   // Screen readers hear which step and which file, kept current as rows move.
@@ -631,12 +635,12 @@ void PageComposer::updateLines(){
   }else{
    const auto check=dest.value("check").toObject();const auto state=check.value("state").toString();
    if(state=="failed"){auto why=check.value("reason").toString().trimmed();if(!why.isEmpty()&&!why.endsWith('.'))why+='.';blocking_<<Line{name+" can't show a page."+(why.isEmpty()?QString():" "+why),"test","Open Destinations"};}
-   else if(state!="passed")blocking_<<Line{QStringLiteral("Run Test upload and link for %1. It must pass before you can share a page.").arg(name),"test","Open Destinations"};
+   else if(state!="passed"){Line line{QStringLiteral("Run Test upload and link for %1. It must pass before you can share a page.").arg(name),"test","Open Destinations"};line.setup=true;blocking_<<line;}
    const auto encrypt=dest.value("encrypt").toObject();
    if(encryptOn()){
     // A choice that can't be honoured disables Share with the toggle's reason; it is never quietly weakened.
     if(!canEncrypt())blocking_<<Line{encrypt.value("reason").toString("This destination can't encrypt pages."),"test","Open Destinations"};
-    else if(encrypt.value("mode").toString()=="passphrase"&&!encrypt.value("passphraseLoaded").toBool())blocking_<<Line{"The Encrypted links passphrase isn't loaded. Unlock it in Destinations.","passphrase","Open Destinations"};
+    else if(encrypt.value("mode").toString()=="passphrase"&&!encrypt.value("passphraseLoaded").toBool()){Line line{"The Encrypted links passphrase isn't loaded. Unlock it in Destinations.","passphrase","Open Destinations"};line.setup=true;blocking_<<line;}
    }
   }
   // Over the limit: how far over, then the one smallest item whose removal clears it, else the largest few that do.
@@ -649,6 +653,22 @@ void PageComposer::updateLines(){
    const auto without=[&](const QSet<int>& out){QJsonArray r,c;for(int i=0;i<keep.size();++i)if(!out.contains(i)){r.append(keep.at(i));c.append(counted.at(i));}return localBundleBytes(title,r,c);};
    QList<int> order;int recordings=0;for(int i=0;i<keep.size();++i){order<<i;if(keep.at(i).toObject().value("type").toString().startsWith("video/")||counted.at(i).toObject().value("isVideo").toBool())++recordings;}
    std::stable_sort(order.begin(),order.end(),[&](int a,int b){return keep.at(a).toObject().value("bytes").toInteger()<keep.at(b).toObject().value("bytes").toInteger();});
+   const auto nameOf=[&](int i){return counted.at(i).toObject().value("uploadedName").toString(keep.at(i).toObject().value("name").toString());};
+   // A size never breaks across lines ("12 MB" stays whole).
+   const auto whole=[](qint64 bytes){return sizeText(bytes).replace(QLatin1Char(' '),QChar(0x00A0));};
+   const auto withSize=[&](int i){return QStringLiteral("%1 (%2)").arg(nameOf(i),whole(keep.at(i).toObject().value("bytes").toInteger()));};
+   // An item over the limit by itself can never go on a page: it is named, never suggested for a removal that would
+   // empty the page. Removing it is offered only when other items stay.
+   QList<int> alone;for(int i:order){QSet<int> others;for(int j=0;j<keep.size();++j)if(j!=i)others.insert(j);if(without(others)>limit)alone<<i;}
+   if(!alone.isEmpty()){
+    std::sort(alone.begin(),alone.end());QStringList sized,list;for(int i:alone){sized<<withSize(i);list<<nameOf(i);}
+    const auto limitName=limit==limitBytes?QStringLiteral("the 64 MB page limit"):QStringLiteral("this uploader's %1 page limit").arg(whole(limit));
+    Line line{alone.size()==1?QStringLiteral("%1 is over %2, so it can't go on a page. Share it on its own.").arg(sized.first(),limitName)
+     :QStringLiteral("%1 are over %2, so they can't go on a page. Share them on their own.").arg(names(sized),limitName)};
+    if(alone.size()<keep.size()){line.action="removeOver";line.actionLabel=alone.size()==1?"Remove "+middle(list.first(),24):alone.size()==2?QStringLiteral("Remove both"):QStringLiteral("Remove those %1").arg(alone.size());line.actionName="Remove "+names(list);
+     for(int i:alone)overRows_<<draftIndex.at(i);}
+    blocking_<<line;
+   }else{
    // The smallest item that clears the limit, preferring one without a caption (less typed work lost).
    const auto uncaptioned=[&](int i){return keep.at(i).toObject().value("caption").toString().trimmed().isEmpty();};
    QSet<int> out;for(int i:order)if(uncaptioned(i)&&without({i})<=limit){out={i};break;}
@@ -660,15 +680,14 @@ void PageComposer::updateLines(){
    // the limit, and the verified item with its own size. The button names it short, with the full name as its tooltip
    // and accessible name.
    const auto limitText=limit==limitBytes?QStringLiteral("Pages hold up to 64 MB."):QStringLiteral("This uploader takes pages up to %1.").arg(sizeText(limit));
-   // A recording among other items can always go on its own instead.
-   const auto alone=recordings==0||keep.size()<2?QString():recordings==1?QStringLiteral(" Or share the recording on its own."):QStringLiteral(" Or share the recordings on their own.");
-   // A size never breaks across lines ("12 MB" stays whole).
-   const auto whole=[](qint64 bytes){return sizeText(bytes).replace(QLatin1Char(' '),QChar(0x00A0));};
-   QStringList sized;for(int i:chosen)sized<<QStringLiteral("%1 (%2)").arg(counted.at(i).toObject().value("uploadedName").toString(keep.at(i).toObject().value("name").toString()),whole(keep.at(i).toObject().value("bytes").toInteger()));
-   Line line{QStringLiteral("This page holds %1. %2 Removing %3 is enough.%4").arg(whole(total),limitText,names(sized),alone),"removeOver",
+   // A recording on the page can always go on its own instead.
+   const auto onItsOwn=recordings==0?QString():recordings==1?QStringLiteral(" Or share the recording on its own."):QStringLiteral(" Or share the recordings on their own.");
+   QStringList sized;for(int i:chosen)sized<<withSize(i);
+   Line line{QStringLiteral("This page holds %1. %2 Removing %3 is enough.%4").arg(whole(total),limitText,names(sized),onItsOwn),"removeOver",
     list.size()==1?"Remove "+middle(list.first(),24):list.size()==2?QStringLiteral("Remove both"):QStringLiteral("Remove those %1").arg(list.size())};
    line.actionName=list.size()==1?"Remove "+list.first():"Remove "+names(list);
    blocking_<<line;
+   }
   }
   Q_UNUSED(previousOver);
   // The suggested rows' sizes read in the danger colour while the line shows; the accent wash stays for rows just added.
@@ -690,7 +709,7 @@ void PageComposer::updateLines(){
     if(o.value("protonSource").toBool())proton<<n;else if(o.value("encryptedSource").toBool())encrypted<<n;}
    const auto said=[](const QStringList& list,const QString& how){return list.size()==1?QStringLiteral("%1 was uploaded %2.").arg(list.first(),how):QStringLiteral("%1 were uploaded %2 (%3).").arg(items(int(list.size())),how,names(list));};
    QStringList parts;if(!encrypted.isEmpty())parts<<said(encrypted,QStringLiteral("encrypted"));if(!proton.isEmpty())parts<<said(proton,QStringLiteral("to Proton Drive"));
-   if(!parts.isEmpty()){notes_<<fact(parts.join(' ')+QStringLiteral(" This page isn't encrypted. Anyone with the link can open it."),true);privateItems=true;}
+   if(!parts.isEmpty()){notes_<<fact(QStringLiteral("This page isn't encrypted. Anyone with the link can open it. ")+parts.join(' '),true);privateItems=true;}
   }
   if(!chosen.isEmpty()&&!rows.isEmpty()&&!privateItems){
    const bool passphrase=dest.value("encrypt").toObject().value("mode").toString()=="passphrase";
@@ -715,7 +734,8 @@ void PageComposer::updateLines(){
  // two or more, a later reason shows only its text and the one button sits once below the group it serves.
  bool destinationsOffered=false;int lastDestination=-1,aboutCount=0;Line opener;
  const auto aboutDestination=[](const QString& action){return action=="test"||action=="passphrase"||action=="destinations";};
- for(int i=0;i<blocking_.size();++i){auto& line=blocking_[i];if(aboutDestination(line.action)){++aboutCount;lastDestination=i;if(destinationsOffered){line.action.clear();line.actionLabel.clear();}else{destinationsOffered=true;opener=line;}}}
+ QSet<QString> aboutActions;
+ for(int i=0;i<blocking_.size();++i){auto& line=blocking_[i];if(aboutDestination(line.action)){++aboutCount;aboutActions.insert(line.action);lastDestination=i;if(destinationsOffered){line.action.clear();line.actionLabel.clear();}else{destinationsOffered=true;opener=line;}}}
  if(aboutCount<2)lastDestination=-1;
  for(int i=0;i<blocking_.size();++i){
   auto line=blocking_.at(i);if(aboutCount>1&&aboutDestination(line.action)){line.action.clear();line.actionLabel.clear();}
@@ -723,7 +743,8 @@ void PageComposer::updateLines(){
   if(i==lastDestination&&!opener.actionLabel.isEmpty()){
    auto* row=new QWidget(blockingBox_);row->setObjectName("pageDestinationsAction");auto* h=new QHBoxLayout(row);h->setContentsMargins(Ui::scaled(16)+space(Space::s),0,0,0);
    // Shared by several reasons, it says what it opens Destinations for first.
-   const auto label=opener.action=="test"?QStringLiteral("Open Destinations to test"):opener.action=="passphrase"?QStringLiteral("Open Destinations to unlock"):opener.actionLabel;
+   // With both a test and the passphrase to see to, it is plain Open Destinations (opening on the test first).
+   const auto label=aboutActions.size()>1?QStringLiteral("Open Destinations"):opener.action=="test"?QStringLiteral("Open Destinations to test"):opener.action=="passphrase"?QStringLiteral("Open Destinations to unlock"):opener.actionLabel;
    auto* button=new QPushButton(label,row);button->setObjectName("pageBlockingAction");button->setProperty("pageAction",opener.action);button->setAutoDefault(false);h->addWidget(button);h->addStretch(1);
    connect(button,&QPushButton::clicked,this,[this,action=opener.action]{lineAction(action);});blockingLayout_->addWidget(row);
   }
@@ -775,6 +796,8 @@ QString PageComposer::shareBlocker()const{
 }
 void PageComposer::updateBand(){
  const auto rows=draft_.value("rows").toArray();
+ // The empty list's hint follows the draft: a typed title makes it a draft that History adds to.
+ if(auto* hint=empty_->findChild<QLabel*>("pageEmptyText"))hint->setText(emptyHint());
  discard_->setText(typed()?"Discard draft…":"Discard draft");discard_->setEnabled(!rows.isEmpty()||!draft_.value("title").toString().isEmpty());
  discard_->setToolTip(typed()?QStringLiteral("Discard this draft. Asks first because it has a title or captions"):QStringLiteral("Discard this draft"));
  // To: every destination whose type can show pages; the list names one whose check hasn't passed.
@@ -796,6 +819,8 @@ void PageComposer::updateBand(){
  {const QSignalBlocker block(encrypt_);encrypt_->setChecked(encryptOn());}
  // On reads at a glance: the padlock closed in the accent; off is the open padlock, flat.
  encrypt_->setIcon(encryptOn()?Ui::icon("lock",Theme::current().accent):Ui::icon("lock-open"));
+ // Off is a secondary button (a subtle border), so it reads as something to select; on keeps its accent tint.
+ if(const auto role=QString::fromLatin1(encryptOn()?"quiet":"secondary");encrypt_->property("visualRole").toString()!=role)Ui::role(encrypt_,role.toLatin1().constData());
  const auto reason=encrypt.value("reason").toString();
  encrypt_->setToolTip(!canEncrypt()?reason:encrypt.value("mode").toString()=="passphrase"?QStringLiteral("Encrypt this page. Opening it needs the full link and the passphrase"):QStringLiteral("Encrypt this page. Only someone with the full link can open it"));
  encrypt_->setAccessibleDescription(QString(encryptOn()?"On":"Off")+(canEncrypt()||reason.isEmpty()?QString():". "+reason));
@@ -877,7 +902,7 @@ void PageComposer::saved(Error error,const QJsonObject& answer){
  if(error.code=="page_draft_conflict"){
   // Someone else (an agent, History) changed the draft first: show theirs, with the title and captions this
   // person changed since the resident last confirmed the draft put back on the rows that are still there.
-  auto current=error.details.value("current").toObject();dirty_=false;saveDelay_->stop();bool kept=false;
+  auto current=error.details.value("current").toObject();dirty_=false;saveDelay_->stop();bool kept=false;QStringList lost;
   if(current.contains("draft")){
    auto theirs=current.value("draft").toObject();
    if(draft_.value("title").toString()!=base_.value("title").toString()&&theirs.value("title").toString()!=draft_.value("title").toString()){theirs["title"]=draft_.value("title");kept=true;}
@@ -889,11 +914,15 @@ void PageComposer::saved(Error error,const QJsonObject& answer){
    {const auto list=draft_.value("rows").toArray();const auto k=keys(list);for(int i=0;i<list.size();++i){const auto caption=list.at(i).toObject().value("caption").toString();if(caption!=before.value(k[i]))mine.insert(k[i],caption);}}
    auto rows=theirs.value("rows").toArray();const auto theirKeys=keys(rows);
    for(int i=0;i<rows.size();++i){auto o=rows.at(i).toObject();const auto& id=theirKeys[i];if(mine.contains(id)&&o.value("caption").toString()!=mine.value(id)){o["caption"]=mine.value(id);rows[i]=o;kept=true;}}
+   // A caption typed on a row the other writer removed has nowhere to go: it is named, not claimed as kept.
+   {const auto list=draft_.value("rows").toArray();const auto k=keys(list);for(int i=0;i<list.size();++i)if(mine.contains(k[i])&&!mine.value(k[i]).trimmed().isEmpty()&&!theirKeys.contains(k[i]))lost<<list.at(i).toObject().value("name").toString();}
    theirs["rows"]=rows;current["draft"]=theirs;
    // What the resident holds is the draft before the person's edits; the edits go back to it at once.
    apply(current);if(kept){base_=error.details.value("current").toObject().value("draft").toObject();save();}
   }else load();
-  setStatus(kept?QStringLiteral("The draft changed. Your edits are kept. Check it, then select Share again."):QStringLiteral("The draft changed. Check it, then select Share again."),true);
+  // "Your edits are kept" only when every one of them was put back.
+  const auto notKept=lost.isEmpty()?QString():lost.size()==1?QStringLiteral(" The caption for %1 couldn't be kept; that item was removed.").arg(lost.first()):QStringLiteral(" The captions for %1 couldn't be kept; those items were removed.").arg(names(lost));
+  setStatus(QStringLiteral("The draft changed.")+(kept&&lost.isEmpty()?QStringLiteral(" Your edits are kept."):notKept)+QStringLiteral(" Check it, then select Share again."),true);
  }else if(error){saveError_=error.message;dirty_=true;updateLines();updateBand();}
  else{
   revision_=answer.value("revision").toInteger(-1);saveError_.clear();base_=sending_;

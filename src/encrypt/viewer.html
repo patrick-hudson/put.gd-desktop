@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nhoHU2j4mG17rJ9c4x+ZfgOXxdRJb56iUY5x/6eEE+w='; style-src 'sha256-DIH4VMBQHX5WwOyV9CtdutDS0q5d5J639v95Pco3tUA='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-VhuGlBwyQ0fxrVYLaY3t4dk+4NqovQYnI/VHLdCjvSw='; style-src 'sha256-Ez1mXbEqMGUv47Dub0s9HOtAMQGUazHxRIjKyVssHYk='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -26,6 +26,10 @@ input{flex:1 1 220px;min-width:0;padding:8px 10px;border:1px solid var(--line);b
 /* One focus ring on the field: its own border turns accent, with no outline around it. */
 input:focus-visible{outline:none;border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 button,a.button{padding:8px 14px;border:1px solid var(--accent);border-radius:6px;background:transparent;color:var(--accent);font:inherit;cursor:pointer;text-decoration:none}
+button:hover,a.button:hover{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+button:active,a.button:active{background:color-mix(in srgb,var(--accent) 20%,transparent)}
+button:disabled{border-color:var(--line);color:var(--dim);cursor:default;background:transparent}
+input::placeholder{color:var(--dim);opacity:1}
 #view{display:flex;justify-content:center}
 #view img{max-width:100%;max-height:80vh;cursor:zoom-in;image-rendering:auto}
 #view.actual{overflow:auto;justify-content:flex-start}
@@ -36,19 +40,24 @@ noscript h2{font-size:15px;margin:24px 0 4px}
 #items{list-style:none;margin:0;padding:0}
 #items>li{margin:0 0 32px}
 @media (max-width:519.98px){#items>li{margin-bottom:24px}}
-/* In reading order on every screen: number and caption, the item, then the size toggle and Download on one row
-   that wraps when both are long. */
+/* In reading order: on wide screens number, caption and Download on the header row, then the item and its size
+   toggle; on phones Download goes under the item, beside the size toggle (the script moves it, so the reading order
+   stays the visual one). */
 figure{margin:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 16px}
 .num{flex:none;font-weight:600;color:var(--accent)}
 figcaption{flex:1 1 0;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
 .body{flex:0 0 100%;min-width:0}
-a.dl{margin-left:auto;max-width:100%;color:var(--dim);font-size:13px;text-underline-offset:2px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+a.dl{margin-left:auto;max-width:50%;color:var(--dim);font-size:13px;text-underline-offset:2px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 a.dl:hover{color:var(--accent)}
-/* A 32 px tall target on phones and touch screens; a line box, not flex, so a long name still ends in "…". */
-@media (max-width:519.98px),(pointer:coarse){a.dl,button.zl{display:inline-block;line-height:32px}}
+@media (max-width:519.98px){a.dl{max-width:100%}}
+/* A 36 px tall target on phones and touch screens; a line box, not flex, so a long name still ends in "…". */
+@media (max-width:519.98px),(pointer:coarse){a.dl,button.zl{display:inline-block;line-height:36px}}
 .scroll{display:flex;justify-content:flex-start}
 .pic img{display:block;max-width:100%;max-height:80vh;height:auto;outline:1px solid var(--line);outline-offset:-1px}
-.pic img:not([src]){display:none}
+/* Before its bytes arrive an image keeps its own box (its size read from the PNG header), so the page doesn't jump. */
+.pic img:not([src]):not([width]){display:none}
+.pic img:not([src])[width]{background:color-mix(in srgb,var(--line) 40%,transparent)}
+@media (pointer:coarse){.zoomable .pic img{touch-action:manipulation}}
 .zoomable .pic img{cursor:zoom-in}
 .zoomable .actual img{cursor:zoom-out;flex:0 0 auto}
 button.zl{border:0;padding:0;background:none;color:var(--dim);font-size:13px;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
@@ -126,7 +135,7 @@ async function checkKey(hd,k){
 }
 function ask(note){
  return new Promise(done=>{const f=$("ask"),p=$("pass");f.hidden=false;say(note||"Enter the passphrase from the sender.",!!note);p.focus();
-  f.onsubmit=e=>{e.preventDefault();if(!p.value)return;f.hidden=true;const v=p.value;p.value="";done(v)}});
+  f.onsubmit=e=>{e.preventDefault();if(!p.value){p.focus();return}f.hidden=true;const v=p.value;p.value="";done(v)}});
 }
 async function fileKey(hd,k,pass){
  let ikm=k;
@@ -245,7 +254,13 @@ function unreadable(body,parts,at,size,name){
    if(!w&&e&&e.name==="AbortError")return;msg.textContent="Couldn't save this item. Select Save to file to try again."}
   finally{b.disabled=false}};
 }
-const pics=[];
+const pics=[],dls=[];
+// Download's place and length follow the screen: the header row with a longer name on wide screens, under the item
+// with a shorter one on phones.
+const phone=matchMedia("(max-width:519.98px)");
+function placeDownload(d){d.a.textContent="Download "+middle(d.name,phone.matches?22:48);
+ if(phone.matches)d.fig.append(d.a);else d.fig.insertBefore(d.a,d.body)}
+phone.addEventListener("change",()=>dls.forEach(placeDownload));
 // An image larger than the column (or 80% of the screen's height) switches between fit and actual size: the
 // picture itself on a click, and the words under it for keyboards and screen readers. The image stays an image
 // with its own alt text. One that fits is a plain image. Checked again when the column changes.
@@ -258,8 +273,8 @@ function fit(r){
   // At actual size the scroll area takes keyboard focus, named, so arrow keys can pan a wide picture.
   const pan=on=>{if(on){r.scroll.tabIndex=0;r.scroll.setAttribute("role","region");r.scroll.setAttribute("aria-label","Item "+r.n+" at actual size")}else{r.scroll.removeAttribute("tabindex");r.scroll.removeAttribute("role");r.scroll.removeAttribute("aria-label")}};
   const toggle=()=>{pan(r.body.classList.toggle("actual"));label()};img.onclick=toggle;l.onclick=toggle;
-  // In reading order: after the picture, before Download.
-  r.fig.insertBefore(l,r.fig.querySelector("a.dl"));r.fig.classList.add("zoomable");r.zoom=true;r.label=l;r.pan=pan;label();
+  // In reading order: right after the picture (Download is on the header row, or after this on phones).
+  r.body.after(l);r.fig.classList.add("zoomable");r.zoom=true;r.label=l;r.pan=pan;label();
  }else if(!big&&r.zoom){r.body.classList.remove("actual");r.pan(false);r.label.remove();img.onclick=null;r.fig.classList.remove("zoomable");r.zoom=false;r.label=null}
 }
 let refit=0;
@@ -287,11 +302,14 @@ async function item(all,parts,at,it,i){
  if(kind==="file"){
   const card=el("div","card");card.append(el("span","cardname",it.name),el("span","cardsize",units(size)),download("button","Download","Download "+it.name));body.append(card);return;
  }
- // A long name keeps its extension: cut in the middle, in full in the tooltip and accessible name.
- fig.append(download("dl","Download "+middle(it.name,28),"Download "+it.name));
+ // A long name keeps its extension: cut in the middle (shorter on phones), in full in the tooltip and accessible name.
+ // On wide screens it sits on the header row; on phones the script moves it under the item.
+ const dl=download("dl","","Download "+it.name);fig.insertBefore(dl,body);dls.push({a:dl,name:it.name,fig,body});placeDownload(dls[dls.length-1]);
  if(kind==="img"){
   const img=new Image(),scroll=el("div","scroll"),r={img,body,scroll,fig,n:i+1,zoom:null,label:null};
   img.alt=it.caption?"":it.name;body.classList.add("pic");scroll.append(img);body.append(scroll);pics.push(r);
+  // A PNG says its size in its first 24 bytes: the image's box is reserved before its bytes are read.
+  if(type==="image/png")blob.slice(16,24).arrayBuffer().then(b=>{const d=new DataView(b);if(b.byteLength===8&&!img.getAttribute("src")){img.width=d.getUint32(0);img.height=d.getUint32(4)}}).catch(()=>{});
   img.onload=()=>fit(r);
   img.onerror=()=>{body.textContent="";note(body,"This browser can't show this image. Select Download to save it.")};
   wake=()=>{img.src=link()};

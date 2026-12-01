@@ -47,7 +47,8 @@ public:
  // body: a note in body text rather than muted (a privacy fact the person should not miss).
  // warning: a fact the person should weigh before sharing (items uploaded encrypted), with a warning glyph; it never blocks.
  // actionName: the action's full name (its tooltip and accessible name) when actionLabel is shortened.
- struct Line {QString text,action,actionLabel;bool error=true,blocks=true,body=false,warning=false;QString actionName;};
+ // setup: a step still to take (run the test, unlock the passphrase), in main text with a muted glyph, not error red.
+ struct Line {QString text,action,actionLabel;bool error=true,blocks=true,body=false,warning=false;QString actionName;bool setup=false;};
  QList<Line> blockingLines() const {return blocking_;}
  QList<Line> noteLines() const {return notes_;}
  // The whole bundle's bytes for these rows and captions (4 + manifest + items), as the resident counts it.
