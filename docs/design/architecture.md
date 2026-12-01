@@ -228,8 +228,10 @@ videos and other files get the named-link form, and an encrypted link is named
 `Encrypted file`. File names are escaped and flattened to one line, a Markdown
 destination with spaces or parentheses goes in `<…>`, and an `&` that starts a
 character reference is escaped, so the rendered link is the recorded one. The
-operation's `copy` record keeps a non-default `format`, which the notice names, also
-for Copy result. History's Copy link stays the bare link; Copy as Markdown and the
+operation's `copy` record keeps a non-default `format`. The desktop completion notice
+(`TrayController::completionMessage`) names it, also after Copy result, which records
+its own `copy` and emits `resultReady`; History's own status line after Copy result
+says only "Copied to clipboard". History's Copy link stays the bare link; Copy as Markdown and the
 session methods' `format` choose per copy.
 
 `list` groups overlapping operations with the same saved mode, explicit-copy
