@@ -203,7 +203,8 @@ void PageService::repin(std::function<void()> done) {
  if(rows.isEmpty()){operations_.unpinSources(draftPins_);draftPins_.clear();if(done)done();return;}
  // The new set is pinned before the old one is released, so rows kept across a change stay pinned throughout.
  const auto database=operations_.databasePath();
- operations_.background([database,rows](Error&){
+ operations_.background([database,rows,gate=repinGateForTesting_](Error&){
+  if(gate)gate();
   HistoryStore store(database);QJsonArray ids;
   for(const auto& value:rows){const auto row=value.toObject();
    for(const auto& key:{"historyId","pageSource"}){const auto id=row.value(key).toString();if(id.isEmpty())continue;Error ignored;const auto operation=store.detail(id,&ignored).value("operationId").toString();if(!operation.isEmpty()&&!ids.contains(operation))ids.append(operation);}}

@@ -1884,6 +1884,15 @@ void OperationService::adoptPageCovers(Job job,bool cancel,Error failure) {
   HistoryStore store(database);
   const auto checkpoint=[&]{manifest["items"]=entries;item.page["manifest"]=manifest;item.page["items"]=items;return store.saveOperation(op,&providers_);};
   if(!shared->replacedFiles.isEmpty()){
+   // #2179 Sol P4: first, before anything here can fail, every item the check covered is journaled as covered with
+   // no copy yet: a failure or a quit from here on leaves it with no copy (Edit page shows it missing), never
+   // pointing at its original.
+   for(auto it=shared->replacedFiles.cbegin();it!=shared->replacedFiles.cend();++it){
+    const int place=it.key().toInt();if(place<0||place>=items.size())continue;
+    auto entry=items[place].toObject();entry["covered"]=true;entry["path"]=QString();entry["sha256"]=QString();items[place]=entry;
+   }
+   if(auto error=checkpoint()){e=error;return QJsonObject{};}
+   if(adoptFailureForTesting_){e={"page_build_failed","Synthetic failure while keeping the redacted copy.",{}};return QJsonObject{};}
    if(!QDir().mkpath(folder)||!QFile::setPermissions(folder,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner)){e={"page_build_failed","Couldn't keep the redacted copy for the page. Check free disk space and try again.",{}};return QJsonObject{};}
    // Every substitution is journaled in one write, naming the place each covered copy is about to take, before any
    // copy moves: a failure or a quit after it leaves each covered item with its copy or with none (no copy left),
