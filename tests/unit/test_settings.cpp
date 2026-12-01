@@ -29,6 +29,38 @@ class SettingsContract final : public QObject {
         return file.readAll();
     }
 private slots:
+ // Every surface writes a hotkey through hotkeyText: Shift with a digit or symbol keeps
+ // the unshifted key (Ctrl+Shift+1), the form the recorder stores (#504), never Ctrl+!.
+ void hotkeyTextKeepsShiftAndTheUnshiftedKey_data() {
+  QTest::addColumn<QString>("portable");QTest::addColumn<QString>("shown");
+  for(const char* key:{"Ctrl+Shift+1","Ctrl+Shift+4","Ctrl+Shift+/","Ctrl+Shift+;","Alt+Shift+7","Meta+Shift+-","Ctrl+Alt+Shift+0","Ctrl+Shift+F12"})QTest::newRow(key)<<QString(key)<<QString(key);
+  QTest::newRow("unbound")<<QString()<<QString();
+  QTest::newRow("not a key")<<QString("Ctrl+Nonsense+Key")<<QString("Ctrl+Nonsense+Key");
+ }
+ void hotkeyTextKeepsShiftAndTheUnshiftedKey() {
+  QFETCH(QString,portable);QFETCH(QString,shown);
+  QCOMPARE(putgd::commandtext::hotkeyText(portable),shown);
+ }
+ // The desktop's report of a binding reads as the configured key when it holds what was asked,
+ // in the desktop's own form or not; KDE's effective chord depends on the layout's Shift level.
+ void boundHotkeysNameTheConfiguredKey_data() {
+  QTest::addColumn<QJsonObject>("entry");QTest::addColumn<QStringList>("keys");
+  const auto entry=[](const QString& requested,const QString& effective,const QJsonValue& actual){QJsonObject e{{"requested",requested},{"actual",actual},{"bound",true}};if(!effective.isNull())e["effective"]=effective;return e;};
+  QTest::newRow("KDE us Shift+1")<<entry("Ctrl+Shift+1","Ctrl+!",QJsonArray{"Ctrl+!"})<<QStringList{"Ctrl+Shift+1"};
+  QTest::newRow("KDE us Shift+/")<<entry("Ctrl+Shift+/","Ctrl+?",QJsonArray{"Ctrl+?"})<<QStringList{"Ctrl+Shift+/"};
+  QTest::newRow("KDE de Shift+7")<<entry("Ctrl+Shift+7","Ctrl+/",QJsonArray{"Ctrl+/"})<<QStringList{"Ctrl+Shift+7"};
+  QTest::newRow("KDE de Shift+0")<<entry("Ctrl+Shift+0","Ctrl+=",QJsonArray{"Ctrl+="})<<QStringList{"Ctrl+Shift+0"};
+  QTest::newRow("KDE fr dollar")<<entry("Ctrl+Shift+$","Ctrl+£",QJsonArray{"Ctrl+£"})<<QStringList{"Ctrl+Shift+$"};
+  QTest::newRow("X11 string")<<entry("Ctrl+Shift+1",QString(),QJsonValue("Ctrl+Shift+1"))<<QStringList{"Ctrl+Shift+1"};
+  QTest::newRow("portal as asked")<<entry("Ctrl+Shift+1","Ctrl+Shift+1",QJsonArray{"Ctrl+Shift+1"})<<QStringList{"Ctrl+Shift+1"};
+  QTest::newRow("rebound in the desktop")<<entry("Ctrl+Shift+1","Ctrl+!",QJsonArray{"Meta+P"})<<QStringList{"Meta+P"};
+  QTest::newRow("two chords")<<entry("Ctrl+Shift+1","Ctrl+!",QJsonArray{"Ctrl+!","Meta+P",""})<<QStringList{"Ctrl+Shift+1","Meta+P"};
+  QTest::newRow("nothing held")<<entry("Ctrl+Shift+1","Ctrl+!",QJsonArray{})<<QStringList{};
+ }
+ void boundHotkeysNameTheConfiguredKey() {
+  QFETCH(QJsonObject,entry);QFETCH(QStringList,keys);
+  QCOMPARE(putgd::commandtext::boundHotkeys(entry),keys);
+ }
  // #1759: deletion goes through the destination this picks; a wrong match deletes from the wrong place.
  void receiptsFindTheirCurrentDestination(){
   const QJsonObject s3{{"providerId","s3"},{"profileId","old"},{"settings",QJsonObject{{"endpoint","https://S3.example.com/"},{"addressing","path"},{"bucket","shots"}}}};

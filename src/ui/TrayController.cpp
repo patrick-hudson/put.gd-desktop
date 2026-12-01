@@ -26,7 +26,6 @@
 #include <QCoreApplication>
 #include <QAction>
 #include <QActionGroup>
-#include <QKeySequence>
 #include <QMenu>
 #include <QWidgetAction>
 #include <QLabel>
@@ -604,7 +603,9 @@ void TrayController::cancelUploads() {
 }
 void TrayController::acknowledgeFailures(){const auto view=attentionView_;failedItems_.clear();errorPending_=false;failureShown_=false;failureTimer_.stop();attentionOperation_.clear();refreshActivity();showView(view);}
 void TrayController::refreshMenu() {
- QHash<QString,QString> shortcuts;const auto settings=operations_.settingsSnapshot();const auto shortcutStatus=operations_.shortcutStatus();const auto bindings=shortcutStatus["bindings"].toObject();for(const auto& action:Settings::shortcutOrder()){const auto binding=bindings[action].toObject();if(!shortcutStatus["available"].toBool()||!binding["bound"].toBool()||!binding["error"].toString().isEmpty()||!binding["error"].toObject().isEmpty()||binding["requested"].toString()!=settings.actions.value(action).shortcut)continue;QStringList actual;if(binding["actual"].isString())actual<<binding["actual"].toString();else for(const auto& value:binding["actual"].toArray())actual<<value.toString();actual.removeAll(QString{});if(!actual.isEmpty())shortcuts.insert(action,actual.first());}
+ QHash<QString,QString> shortcuts;const auto settings=operations_.settingsSnapshot();const auto shortcutStatus=operations_.shortcutStatus();const auto bindings=shortcutStatus["bindings"].toObject();for(const auto& action:Settings::shortcutOrder()){const auto binding=bindings[action].toObject();if(!shortcutStatus["available"].toBool()||!binding["bound"].toBool()||!binding["error"].toString().isEmpty()||!binding["error"].toObject().isEmpty()||binding["requested"].toString()!=settings.actions.value(action).shortcut)continue;
+  // The configured key, not the desktop's form of it (KDE reports Ctrl+Shift+1 as Ctrl+!).
+  const auto keys=commandtext::boundHotkeys(binding);if(!keys.isEmpty())shortcuts.insert(action,keys.first());}
  const auto attention=attentionLabel_=="Failed uploads"?QString("Failed uploads (%1)").arg(failedItems_.size()):attentionLabel_;
  int files=0,uploads=0;bool uploading=false;for(const auto& value:operations_.activeObservations()){
   const auto op=value.toObject();if(op["destination"].toObject()["providerId"].toString().isEmpty()||(op["action"]=="record"&&!recordingHandedOver(op)))continue;uploading=true;++uploads;
@@ -628,7 +629,7 @@ void TrayController::refreshMenu() {
   const auto shown=traymenu::shown(it.key(),state);auto* entry=it.value();
   if(traymenu::kind(it.key())!=traymenu::Kind::Separator){
    // Tab-separated menu text displays a shortcut without registering another key handler.
-   const auto key=QKeySequence(shown.shortcut).toString(QKeySequence::NativeText);
+   const auto key=commandtext::hotkeyText(shown.shortcut);
    entry->setText(QString(shown.label).replace('&',QStringLiteral("&&"))+(key.isEmpty()?QString{}:"\t"+key));
   }
   entry->setVisible(shown.visible);entry->setEnabled(shown.enabled);if(shown.toggle>=0)entry->setChecked(shown.toggle==1);

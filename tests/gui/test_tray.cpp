@@ -66,6 +66,20 @@ private slots:
   QStringList seen;for(const auto& value:controller.trayIconState()["history"].toArray())seen<<value.toObject()["activity"].toString();
   QCOMPARE(seen,(QStringList{"capturing","processing","uploading","complete","idle"}));
  }
+ // KDE holds the default Ctrl+Shift+1 as Ctrl+! (its "effective" chord); the menu still
+ // names the configured key, as the Hotkeys page does, not the shifted symbol.
+ void menuHintsShowTheConfiguredHotkeyNotTheDesktopsShiftedSymbol() {
+  QTemporaryDir directory;ProviderRegistry providers;SettingsService settings(directory.filePath("config.json"));Source source;
+  const auto bound=[](const char* requested,const char* effective,const char* actual){return QJsonObject{{"requested",requested},{"effective",effective},{"actual",QJsonArray{actual}},{"bound",true},{"state","bound"}};};
+  source.shortcuts={{"available",true},{"bindings",QJsonObject{{"region",bound("Ctrl+Shift+1","Ctrl+!","Ctrl+!")},{"window",bound("Ctrl+Shift+2","Ctrl+@","Meta+W")}}}};
+  OperationService operations(directory.filePath("data"),settings,providers,source);PUTGD_TRY_VERIFY(operations.ready());
+  TrayController controller(operations,[](const QString&){},[]{});auto* menu=controller.findChild<QSystemTrayIcon*>()->contextMenu();
+  const auto row=[menu](const char* name){auto* entry=menu->findChild<QAction*>(name);return entry?entry->text():QString("missing");};
+  QCOMPARE(row("region"),Settings::actionLabel("region")+"\tCtrl+Shift+1");
+  // A chord the user rebound in the desktop is what fires, so it is what the row names.
+  QCOMPARE(row("window"),Settings::actionLabel("window")+"\tMeta+W");
+  QCOMPARE(row("desktop"),Settings::actionLabel("desktop"));
+ }
  // New work always shows; a failure or completion shows only once the work has ended.
  // A wrong row here shows an old error over a new upload, or a finished glyph for work still running.
  void activityFollowsTheInputs_data() {

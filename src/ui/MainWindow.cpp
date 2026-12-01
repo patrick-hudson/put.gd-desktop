@@ -35,7 +35,6 @@
 #include <QScrollArea>
 #include <QStackedWidget>
 #include <QJsonArray>
-#include <QKeySequence>
 #include <QToolButton>
 #include <QTabWidget>
 #include <QStatusBar>
@@ -419,7 +418,7 @@ void MainWindow::refreshCommands(){
  // key handler is registered). Copy image from region (#2178) also says when the desktop can't select a region.
  // Capture scrolling region & edit (#2183) in Capture region & edit's ▾ likewise, and says when the desktop can't scroll-capture.
  for(const auto& [name,action]:{std::pair{"repeatLastRegion",Settings::repeatActionName()},std::pair{"copyRegionImage",Settings::imageCopyActionName()},std::pair{"editScrollingRegion",Settings::scrollEditActionName()}})
-  if(auto* row=findChild<QAction*>(QString::fromLatin1(name))){const auto key=QKeySequence(Settings::effectiveAction(document,action)["shortcut"].toString()).toString(QKeySequence::NativeText);row->setText(Settings::actionLabel(action).replace('&',QStringLiteral("&&"))+(key.isEmpty()?QString{}:"\t"+key));}
+  if(auto* row=findChild<QAction*>(QString::fromLatin1(name))){const auto key=commandtext::hotkeyText(Settings::effectiveAction(document,action)["shortcut"].toString());row->setText(Settings::actionLabel(action).replace('&',QStringLiteral("&&"))+(key.isEmpty()?QString{}:"\t"+key));}
  if(auto* copyImage=findChild<QAction*>("copyRegionImage")){
   const auto action=Settings::imageCopyActionName();const auto source=unavailableSource(session_.diagnostics(),action);copyImage->setEnabled(source.isEmpty());
   QStringList tip{explanations_.value(action)};if(!source.isEmpty())tip<<source;if(delay>0)tip<<commandtext::delayTooltip(delay);copyImage->setToolTip(tip.join('\n'));
@@ -429,7 +428,7 @@ void MainWindow::refreshCommands(){
  }
  for(auto* button:std::as_const(actionButtons_)){
   const auto action=button->property("captureAction").toString();const bool routed=Settings::presentationOrder().contains(action);
-  const auto route=Settings::effectiveAction(document,action);const auto key=QKeySequence(route["shortcut"].toString()).toString(QKeySequence::NativeText);
+  const auto route=Settings::effectiveAction(document,action);const auto key=commandtext::hotkeyText(route["shortcut"].toString());
   const auto output=routed?unavailableOutput(document,action):QString{};const auto source=unavailableSource(session_.diagnostics(),action);
   const bool ownOutput=route["destination"]!=defaults["destination"]||route["profileId"]!=defaults["profileId"]||route["publicationMode"]!=defaults["publicationMode"];
   button->setEnabled(true);button->setProperty("captureUnavailable",!(output.isEmpty()?source:output).isEmpty());button->setProperty("captureBadge",!source.isEmpty()||(!output.isEmpty()&&ownOutput));

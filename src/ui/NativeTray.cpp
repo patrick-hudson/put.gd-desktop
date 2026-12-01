@@ -115,7 +115,7 @@ bool validNames(const QStringList& names) {
 }
 // dbusmenu's shortcut property: one list of key names per chord.
 QList<QStringList> shortcutKeys(const QString& text) {
- QList<QStringList> keys;const QKeySequence shortcut(text);
+ QList<QStringList> keys;const auto shortcut=QKeySequence::fromString(text,QKeySequence::PortableText);
  for(int i=0;i<shortcut.count();++i){const auto chord=shortcut[i];const auto modifiers=chord.keyboardModifiers();QStringList parts;if(modifiers&Qt::ControlModifier)parts<<"Control";if(modifiers&Qt::AltModifier)parts<<"Alt";if(modifiers&Qt::ShiftModifier)parts<<"Shift";if(modifiers&Qt::MetaModifier)parts<<"Super";parts<<QKeySequence(chord.key()).toString(QKeySequence::PortableText);keys.append(parts);}
  return keys;
 }

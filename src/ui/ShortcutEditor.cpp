@@ -2,6 +2,7 @@
 #include "ShortcutKeyboard.h"
 #include "PreferenceRows.h"
 #include "Ui.h"
+#include "core/CommandText.h"
 #include "core/Settings.h"
 #include <QApplication>
 #include <QFormLayout>
@@ -29,13 +30,19 @@ QString actualBinding(const QJsonValue& actual) {
  for(const auto& value:actual.toArray())if(!value.toString().isEmpty())bindings.append(value.toString());
  return bindings.join(" / ");
 }
+// The desktop's binding in words, as the tray and menus write it: the configured key
+// where the desktop holds what was asked (Ctrl+Shift+1, not KDE's Ctrl+!).
+QString shownBinding(const QJsonObject& entry) {
+ QStringList keys;for(const auto& key:commandtext::boundHotkeys(entry))keys<<commandtext::hotkeyText(key);
+ return keys.join(" / ");
+}
 // shown is false where the page-level status already says it (nothing reported
 // yet, shortcuts unavailable on this desktop) or the field does (Disabled).
 struct BindingPresentation { QString text;const char* tone;bool shown=true; };
 BindingPresentation bindingPresentation(const QJsonObject& status,const QJsonObject& entry) {
  const auto state=entry["state"].toString();
  const auto error=entry["error"].isObject()?entry["error"].toObject()["code"].toString():entry["error"].toString();
- const auto actual=actualBinding(entry["actual"]);
+ const auto actual=shownBinding(entry);
  if(state=="recording")return {"Paused  ·  Recording a hotkey.","muted"};
  if(error=="disabled"||(state=="unbound"&&entry["requested"].toString().isEmpty()))
   return {"Disabled  ·  No hotkey is assigned.","muted",false};
@@ -186,13 +193,13 @@ bool ShortcutEditor::eventFilter(QObject* object,QEvent* event){
   const auto pressed=keyboard_?keyboard_->chord(*key):key->keyCombination();
   if(!chord_.isEmpty()&&chord_[0].key()!=pressed.key()){finishRecording("Press one key with optional modifiers.");return true;}
   chord_=QKeySequence(pressed);
-  setRecordingStatus(chord_.toString(QKeySequence::NativeText)+" — release all keys to keep it. Escape cancels.");
+  setRecordingStatus(commandtext::hotkeyText(chord_.toString(QKeySequence::PortableText))+" — release all keys to keep it. Escape cancels.");
  }else{
   pressed_.remove(identity);
   const auto heldModifiers=key->modifiers()&(Qt::ControlModifier|Qt::ShiftModifier|Qt::AltModifier|Qt::MetaModifier)&~Qt::KeyboardModifiers(modifier);
   if(!chord_.isEmpty()&&pressed_.isEmpty()&&heldModifiers==Qt::NoModifier){
    const auto text=chord_.toString(QKeySequence::PortableText);
-   input->setText(text);finishRecording(text+" recorded. Changes save automatically.");
+   input->setText(text);finishRecording(commandtext::hotkeyText(text)+" recorded. Changes save automatically.");
   }
  }
  return true;
