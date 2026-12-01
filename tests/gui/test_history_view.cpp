@@ -199,7 +199,7 @@ private slots:
   // A saved local copy goes as the file, the URI list first, then the portal key; never Move.
   QJsonObject files,links,mixed,none;drag({"local"},"local",files);QVERIFY(!QTest::currentTestFailed());const auto fileUri=QUrl::fromLocalFile(localFile).toEncoded();
   QCOMPARE(files["kind"].toString(),QString("files"));QCOMPARE(files["actions"].toArray(),QJsonArray{"copy"});
-  const auto formats=files["formats"].toArray();QCOMPARE(formats.first().toObject()["mime"].toString(),QString("text/uri-list"));QCOMPARE(formats.first().toObject()["text"].toString(),QString::fromUtf8(fileUri+"\r\n"));QCOMPARE(formats.size(),2);
+  const auto formats=files["formats"].toArray();QCOMPARE(formats.first().toObject()["mime"].toString(),QString("text/uri-list"));QCOMPARE(formats.first().toObject()["text"].toString(),QString::fromUtf8(fileUri+"\r\n"));QCOMPARE(formats.size(),files["portal"].toBool()?2:1);  // the portal key only where the document portal runs
   QVERIFY(!QJsonDocument(files).toJson().contains("example.invalid"));
   {const auto payload=historydrag::build({model->record(0)});std::unique_ptr<QMimeData> data(historydrag::mimeData(payload,true));
    // No image bytes: Nautilus would save them re-encoded as "Dropped Image.png" instead of the file.
