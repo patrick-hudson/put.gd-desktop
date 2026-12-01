@@ -14,9 +14,11 @@ int sendSessionRequest(const QString& socketPath,const QString& id,const QString
  // Once any byte reached the socket the resident may have applied the request,
  // so every later failure says outcomeUnknown, as SessionClient and UploadClient
  // do: a script must inspect before retrying, never replay a mutation (#2199).
- qint64 sent=0;QObject::connect(&socket,&QLocalSocket::bytesWritten,&socket,[&sent](qint64 count){sent+=count;});
- const auto unknown=[&](const QString& code,const QString& message){return fail(id,code,message,sent>0?QJsonObject{{"outcomeUnknown",true}}:QJsonObject{});};
- socket.write(SessionProtocol::encodeRequest(id,path,method,params));
+ qint64 sent=0,written=0;QObject::connect(&socket,&QLocalSocket::bytesWritten,&socket,[&sent](qint64 count){sent+=count;});
+ // Bytes that left the socket's own buffer, whether or not bytesWritten was emitted for them.
+ const auto submitted=[&]{return sent>0||(written>0&&socket.bytesToWrite()<written);};
+ const auto unknown=[&](const QString& code,const QString& message){return fail(id,code,message,submitted()?QJsonObject{{"outcomeUnknown",true}}:QJsonObject{});};
+ written=socket.write(SessionProtocol::encodeRequest(id,path,method,params));
  // One 3 s budget for the whole request, however many writes it takes.
  const QDeadlineTimer sendDeadline(3000);
  while(socket.bytesToWrite()>0)if(!socket.waitForBytesWritten(int(sendDeadline.remainingTime())))return unknown("transport_failed","Couldn't send the request to put.gd.");
