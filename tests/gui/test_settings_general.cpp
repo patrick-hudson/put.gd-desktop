@@ -112,6 +112,8 @@ private slots:
      // Nothing reaches past the page: no clipping and no sideways scrolling.
      const int right=widget->mapTo(scroll->widget(),QPoint(widget->width(),0)).x();
      if(!(right<=scroll->viewport()->width()))return QString("%1 %2x%3: %4 ends at %5 of %6").arg(page).arg(size.width()).arg(size.height()).arg(widget->objectName()+":"+widget->metaObject()->className()).arg(right).arg(scroll->viewport()->width());
+     // A dropdown shows its whole current choice.
+     if(auto* combo=qobject_cast<QComboBox*>(widget);combo&&!combo->isEditable()&&combo->property("preferenceChoice").isValid()){const int need=combo->fontMetrics().horizontalAdvance(combo->currentText())+Ui::scaled(Ui::Metric::splitZone);if(combo->width()<need)return QString("%1 %2: %3 is %4 px for \"%5\" (%6)").arg(page).arg(size.width()).arg(combo->objectName()).arg(combo->width()).arg(combo->currentText()).arg(need);}
      // A caption wraps only when its row is narrower than its one line.
      if(auto* label=qobject_cast<QLabel*>(widget);label&&label->property("uiFitCaption").toBool()){
       const int line=label->fontMetrics().horizontalAdvance(QString(label->text()).replace("&&","&"));int help=0;for(auto* button:label->parentWidget()->findChildren<QToolButton*>(Qt::FindDirectChildrenOnly))help+=button->width()+Ui::space(Ui::Space::xs);
