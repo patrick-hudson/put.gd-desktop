@@ -253,6 +253,8 @@ void OperationService::recordUploadCopy(const std::shared_ptr<UploadCopy>& state
  }
  if(state->error)op.error=state->error;
  op.copy={{"links",int(state->links.size())},{"copied",state->copiedLinks},{"encrypted",state->copiedLinks>0&&state->copiedEncrypted}};
+ // #2180: the notice says a Markdown or HTML copy is one.
+ if(op.settings.linkFormat!="link")op.copy["format"]=op.settings.linkFormat;
  {
   // One record per upload (#473): the outcome the notification and Activity
   // show, and for a suppressed copy which guard refused it and the revisions

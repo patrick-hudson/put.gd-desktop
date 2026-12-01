@@ -836,7 +836,7 @@ QString settingHelp(const QString& path,const QString& objectName){
   {"recordingMicrophoneDevice","Input opened by the recording bar's Microphone toggle (default: System default). Stays open only while Microphone is on and closes when recording stops. Output monitors are never used."},
   {"recordingClickHighlights","Draws a ring at the pointer on each click in recordings, where supported (default: off). Drawn into the clip only, except on KDE Plasma where KWin's click effect also appears on screen."},
   {"recordingFrameRate","Frames per second for new recordings (default: 30). 60 fps is smoother but takes about twice the conversion and encoding work. put.gd steps down to 30 or 15 fps if your system falls behind."},
-  {"linkFormat","How links are written when put.gd copies them after an upload (default: Link). Markdown and HTML show a picture only for images a browser opens directly. Other files, encrypted links and share pages get a named link."},
+  {"linkFormat","How put.gd writes the links it copies after an upload (default: Plain link). Markdown and HTML use image markup only for images a browser opens directly. Other files get a named link, and encrypted links are named Encrypted file."},
   {"uploadClipboardBehavior","Copies each link as it finishes (default) or waits for overlapping uploads to finish. Files uploaded together put their links in one list. Clipboard changes cancel pending copies, but links stay in History."},
   {"destination","Upload destination for this action, or No destination to turn uploads off. Local copies are set separately below."},
   {"profileId","Destination for uploads, or No destination to turn uploads off. Local copies are set separately below. Captures are unavailable if both uploads and local copies are off."},
@@ -1101,7 +1101,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  captureSharing_=choices(this,"defaultCaptureSharing",{});for(const auto& mode:QStringList{"default","share","private"})captureSharing_->addItem(sharingLabel(mode),mode);setting(captureDefaults,"Sharing",captureSharing_,{});
  uploadClipboard_=choices(this,"uploadClipboardBehavior",{});uploadClipboard_->addItem("Copy each link as it finishes","each_link");uploadClipboard_->addItem("Copy a list when uploads finish","list");setting(captureDefaults,"After uploading",uploadClipboard_,"/preferences/uploadClipboardBehavior");
  // #2180: how those copied links are written.
- linkFormat_=choices(this,"linkFormat",{});linkFormat_->addItem("Link","link");linkFormat_->addItem("Markdown","markdown");linkFormat_->addItem("HTML","html");setting(captureDefaults,"Link format",linkFormat_,"/preferences/linkFormat");
+ linkFormat_=choices(this,"linkFormat",{});linkFormat_->addItem("Plain link","link");linkFormat_->addItem("Markdown","markdown");linkFormat_->addItem("HTML","html");setting(captureDefaults,"Link format",linkFormat_,"/preferences/linkFormat");
  captureExceptions_=new QToolButton;captureExceptions_->setObjectName("captureExceptionsToggle");captureExceptions_->setAccessibleName("Different output for some actions");Ui::disclosure(captureExceptions_);auto* exceptionsSummary=Ui::label({},"secondary");exceptionsSummary->setObjectName("captureExceptionsSummary");PreferenceRows::disclosure(captureDefaults,"Different output for some actions",exceptionsSummary,captureExceptions_,true);
  // Only exceptions occupy rows; the hidden inheritance boxes keep the existing
  // config, view-state and agent paths.
