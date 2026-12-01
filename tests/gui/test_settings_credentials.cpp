@@ -120,7 +120,7 @@ private slots:
   test->click();QCOMPARE(asked.size(),1);
   QVERIFY(panel.drive({{"action","test"}},&refusal));QCOMPARE(asked.size(),2);
   // While it runs, the card says so and can't start a second one.
-  panel.setTesting(true,false);QCOMPARE(state->text(),QString("Testing upload, link and encrypted page…"));QVERIFY(!test->isEnabled());
+  panel.setTesting(true,false);QCOMPARE(state->text(),QString("Testing upload, link and put.gd page…"));QVERIFY(!test->isEnabled());
   QVERIFY(!panel.drive({{"action","test"}},&refusal));QCOMPARE(refusal,QString("Test upload and link is already running."));
   test->click();QCOMPARE(asked.size(),2);
   // A pass reaches the card as a status refresh: On is offered in place and the test goes.
