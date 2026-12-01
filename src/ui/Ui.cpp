@@ -2471,6 +2471,8 @@ CardColumns::Plan CardColumns::plan(int width, bool commit) const {
     for (auto* item : items_) if (!item->isEmpty()) result.shown.append(item);
     const int gap = columnGap(), rowGap = spacing() < 0 ? space(Space::xxl) : spacing();
     result.columns = result.shown.size() >= 2 && splitsInto2(width, rule_) ? 2 : 1;
+    // A section that can't shrink to one column keeps the page in one: nothing overflows its column.
+    if (result.columns == 2) for (auto* item : result.shown) if (item->minimumSize().width() > (width - gap) / 2) { result.columns = 1; break; }
     result.column = result.columns == 2 ? (width - gap) / 2 : width;
     QList<int> heights;
     for (auto* item : result.shown) heights.append(itemHeight(item, result.column));
@@ -2523,8 +2525,10 @@ void CardColumns::setGeometry(const QRect& rect) {
     for (int i = 0; i < placed_.shown.size(); ++i) {
         auto* item = placed_.shown[i];
         const int column = i < placed_.split ? 0 : 1;
-        const int height = itemHeight(item, placed_.column);
-        item->setGeometry(QRect(area.left() + column * (placed_.column + gap), y[column], placed_.column, height));
+        // The right column takes the odd pixel, so it ends at the content's edge.
+        const int width = column ? area.width() - placed_.column - gap : placed_.column;
+        const int height = itemHeight(item, width);
+        item->setGeometry(QRect(area.left() + column * (placed_.column + gap), y[column], width, height));
         y[column] += height + rowGap;
     }
 }
@@ -3159,7 +3163,7 @@ namespace {
 class FitLabel final:public QLabel {
 public:
  using QLabel::QLabel;
- QSize sizeHint()const override{const auto base=QLabel::sizeHint();if(!wordWrap())return base;const auto shown=buddy()?QString(text()).replace(QLatin1String("&&"),QLatin1String("&")):text();const auto margins=contentsMargins();return {qCeil(QFontMetricsF(font()).horizontalAdvance(shown))+margins.left()+margins.right()+2,qMax(base.height(),fontMetrics().height())};}
+ QSize sizeHint()const override{if(!wordWrap())return QLabel::sizeHint();const auto shown=buddy()?QString(text()).replace(QLatin1String("&&"),QLatin1String("&")):text();const auto margins=contentsMargins();return {qCeil(QFontMetricsF(font()).horizontalAdvance(shown))+margins.left()+margins.right()+2,fontMetrics().height()+margins.top()+margins.bottom()};}
 };
 }
 QWidget* settingLabel(const QString& title,const QString& description,QWidget* control,QWidget* parent){

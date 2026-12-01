@@ -199,12 +199,13 @@ void addPreferenceWidget(QBoxLayout* layout,QWidget* widget){layout->addWidget(w
 class PreferenceColumnSizer final:public QObject {
 public:
  // sections, when given, is watched too: a section shown or hidden can change whether the page splits.
- PreferenceColumnSizer(QWidget* column,QWidget* viewport,std::function<bool()> splits,Ui::ColumnRule rule={},QWidget* sections=nullptr):QObject(column),column_(column),viewport_(viewport),splits_(std::move(splits)),rule_(rule){viewport->installEventFilter(this);if(sections)sections->installEventFilter(this);apply();}
+ PreferenceColumnSizer(QWidget* column,QWidget* viewport,std::function<bool(int)> splits,Ui::ColumnRule rule={},QWidget* sections=nullptr):QObject(column),column_(column),viewport_(viewport),splits_(std::move(splits)),rule_(rule){viewport->installEventFilter(this);if(sections)sections->installEventFilter(this);apply();}
 protected:
  bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::Resize||event->type()==QEvent::Show||event->type()==QEvent::LayoutRequest)apply();return false;}
 private:
- void apply(){const int width=Ui::contentWidth(viewport_->width()-2*space(Space::xxl),splits_&&splits_(),rule_);if(column_->width()!=width||column_->minimumWidth()!=width)column_->setFixedWidth(width);}
- QWidget* column_;QWidget* viewport_;std::function<bool()> splits_;Ui::ColumnRule rule_;
+ // Two columns only where the page's sections really split at that width (CardColumns::splitsAt).
+ void apply(){const int room=viewport_->width()-2*space(Space::xxl);const int wide=Ui::contentWidth(room,true,rule_);const bool split=splits_&&Ui::splitsInto2(qMax(0,room),rule_)&&splits_(wide);const int width=split?wide:Ui::contentWidth(room,false,rule_);if(column_->width()!=width||column_->minimumWidth()!=width)column_->setFixedWidth(width);}
+ QWidget* column_;QWidget* viewport_;std::function<bool(int)> splits_;Ui::ColumnRule rule_;
 };
 class PreferenceLabel final:public QLabel {
 public:
@@ -324,7 +325,7 @@ private:QWidget* owner_;QBoxLayout* line_;QList<QWidget*> buttons_;
 };
 class PreferenceChoiceRow final:public QObject {
 public:
- PreferenceChoiceRow(QWidget* value,QWidget* field,QBoxLayout* line,int width,int gutter,bool compact):QObject(value),value_(value),field_(field),line_(line),compact_(compact){field->installEventFilter(this);setWidths(width,gutter);}
+ PreferenceChoiceRow(QWidget* value,QWidget* field,QBoxLayout* line,int width,int gutter,bool compact):QObject(value),value_(value),field_(field),line_(line),compact_(compact){spare_=new QSpacerItem(0,0,QSizePolicy::Fixed,QSizePolicy::Minimum);line_->addItem(spare_);field->installEventFilter(this);setWidths(width,gutter);}
  // cap, when set, bounds a fixed choice at its longest option (visual-language.md: ordinary choices
  // get sensible widths, paths and free text take the room).
  void setWidths(int width,int gutter,bool stacked=false,int cap=0){width_=width;gutter_=gutter;stacked_=stacked;cap_=cap;apply();}
@@ -333,15 +334,17 @@ protected:
 private:
  void apply(){const auto margins=field_->layout()->contentsMargins();const int available=qMax(0,field_->width()-margins.left()-margins.right());const bool stacked=!compact_&&stacked_;const auto direction=stacked?QBoxLayout::TopToBottom:QBoxLayout::LeftToRight;if(line_->direction()!=direction)line_->setDirection(direction);auto* captions=line_->itemAt(0)->widget();captions->setMinimumWidth(stacked||compact_?0:gutter_-space(Space::l));captions->setMaximumWidth(stacked||compact_?QWIDGETSIZE_MAX:gutter_-space(Space::l));if(auto* label=qobject_cast<QWidget*>(field_->property("preferenceLabel").value<QObject*>()))label->setMinimumHeight(stacked?0:Ui::scaled(Ui::Metric::control));value_->setMinimumWidth(0);value_->setMaximumWidth(compact_?qMin(width_,available):cap_>0?cap_:QWIDGETSIZE_MAX);
  // Aligned, a capped choice would shrink to its hint; hold it at its cap or the room the row has.
- if(cap_>0&&!compact_)value_->setMinimumWidth(qMin(cap_,qMax(0,available-(stacked?0:gutter_)))); if(compact_)value_->setMinimumWidth(qMin(width_,available));line_->setStretch(0,compact_?1:0);line_->setStretch(1,compact_?0:1);field_->setProperty("stacked",stacked);// A read-only value sits under its label when stacked, at the row's end inline.
- for(auto* text:value_->findChildren<QLabel*>())if(text->property("preferenceReadoutText").toBool())text->setAlignment((stacked?Qt::AlignLeft:Qt::AlignRight)|Qt::AlignVCenter);line_->setSpacing(space(stacked?Space::s:Space::l));// A capped choice sits at the label column's edge; the row's spare width stays after it.
- line_->setAlignment(value_,compact_?Qt::AlignRight|Qt::AlignTop:cap_>0?Qt::AlignLeft|Qt::AlignTop:Qt::AlignTop);
+ if(compact_)value_->setMinimumWidth(qMin(width_,available));line_->setStretch(0,compact_?1:0);line_->setStretch(1,compact_?0:1);field_->setProperty("stacked",stacked);// A read-only value sits under its label when stacked, at the row's end inline.
+ for(auto* text:value_->findChildren<QLabel*>())if(text->property("preferenceReadoutText").toBool())text->setAlignment((stacked?Qt::AlignLeft:Qt::AlignRight)|Qt::AlignVCenter);line_->setSpacing(space(stacked?Space::s:Space::l));line_->setAlignment(value_,compact_?Qt::AlignRight|Qt::AlignTop:Qt::AlignTop);
+ // A capped choice sits at the label column's edge and fills up to its cap; the row's spare width
+ // goes to a spacer after it.
+ const bool capped=cap_>0&&!compact_&&!stacked;spare_->changeSize(0,0,capped?QSizePolicy::Expanding:QSizePolicy::Fixed,QSizePolicy::Minimum);if(const int at=line_->indexOf(value_);at>=0)line_->setStretch(at,compact_?0:capped?1000:1);if(const int at=line_->indexOf(spare_);at>=0)line_->setStretch(at,capped?1:0);line_->invalidate();
   // A newly shown hint can leave an existing value rectangle with undersized
   // child geometry. Refresh the inner layout once it has enough room.
   if(auto* layout=value_->layout();layout&&value_->isVisible()&&value_->height()>=layout->totalMinimumSize().height())
    for(int i=0;i<layout->count();++i)if(auto* item=layout->itemAt(i);!item->isEmpty()&&item->geometry().height()<item->minimumSize().height()){layout->invalidate();break;}
  }
- QWidget* value_;QWidget* field_;QBoxLayout* line_;bool compact_;bool stacked_=false;int width_=0,gutter_=0,cap_=0;
+ QWidget* value_;QWidget* field_;QBoxLayout* line_;QSpacerItem* spare_=nullptr;bool compact_;bool stacked_=false;int width_=0,gutter_=0,cap_=0;
 };
 // Keep half the row for the captions and permit two helper lines before stacking.
 class ConnectionTestSizer final:public QObject {
@@ -923,13 +926,15 @@ void box(QFormLayout* form){boxPreferenceRows(form);}
 void alignChoices(QWidget* family,bool reserveHelp){
  class Family final:public QObject {
  public:
-  explicit Family(QWidget* root,bool reserveHelp):QObject(root),root_(root),reserveHelp_(reserveHelp){if(reserveHelp_)root_->installEventFilter(this);for(auto* combo:root->findChildren<QComboBox*>())if(combo->property("preferenceChoice").toBool()){combo->installEventFilter(this);connect(combo->model(),&QAbstractItemModel::dataChanged,this,[this]{schedule();});connect(combo->model(),&QAbstractItemModel::rowsInserted,this,[this]{schedule();});connect(combo->model(),&QAbstractItemModel::rowsRemoved,this,[this]{schedule();});connect(combo->model(),&QAbstractItemModel::modelReset,this,[this]{schedule();});}for(auto* field:root->findChildren<QWidget*>())if(field->property("preferenceChoiceValue").toBool()||field->property("preferenceInlineValue").toBool()){auto* row=field->parentWidget();row->installEventFilter(this);if(auto* caption=row->property("preferenceLabel").value<QObject*>())caption->installEventFilter(this);if(field->property("preferenceShortcutValue").toBool())for(auto* edit:field->findChildren<QLineEdit*>())connect(edit,&QLineEdit::textChanged,this,[this]{schedule();});}
+  explicit Family(QWidget* root,bool reserveHelp):QObject(root),root_(root),reserveHelp_(reserveHelp){if(reserveHelp_)root_->installEventFilter(this);for(auto* combo:root->findChildren<QComboBox*>())if(combo->property("preferenceChoice").toBool()){combo->installEventFilter(this);connect(combo->model(),&QAbstractItemModel::dataChanged,this,[this]{schedule();});connect(combo->model(),&QAbstractItemModel::rowsInserted,this,[this]{schedule();});connect(combo->model(),&QAbstractItemModel::rowsRemoved,this,[this]{schedule();});connect(combo->model(),&QAbstractItemModel::modelReset,this,[this]{schedule();});}for(auto* field:root->findChildren<QWidget*>())if(field->property("preferenceChoiceValue").toBool()||field->property("preferenceInlineValue").toBool()){auto* row=field->parentWidget();row->installEventFilter(this);if(auto* caption=row->property("preferenceLabel").value<QObject*>())caption->installEventFilter(this);
+    // A preset row's own field or Reset appearing changes whether its choice is capped.
+    if(field->property("preferenceChoiceValue").toBool()){for(auto* edit:field->findChildren<QLineEdit*>())if(!qobject_cast<QComboBox*>(edit->parentWidget()))edit->installEventFilter(this);for(auto* button:field->findChildren<QAbstractButton*>())button->installEventFilter(this);}if(field->property("preferenceShortcutValue").toBool())for(auto* edit:field->findChildren<QLineEdit*>())connect(edit,&QLineEdit::textChanged,this,[this]{schedule();});}
    for(auto* widget:root->findChildren<QWidget*>())if(auto* editor=dynamic_cast<ShortcutEditor*>(widget))editor->setPromptChanged([guard=QPointer<Family>(this)]{if(guard)guard->schedule();});
    schedule();}
  protected:
   // Model/text/prompt changes plus font, visibility and size events cover the sizing inputs.
   // LayoutRequest is also produced by apply itself, so observing it feeds the next pass forever.
-  bool eventFilter(QObject*,QEvent* e)override{if(e->type()==QEvent::FontChange||e->type()==QEvent::Show||e->type()==QEvent::Resize)schedule();return false;}
+  bool eventFilter(QObject*,QEvent* e)override{if(e->type()==QEvent::FontChange||e->type()==QEvent::Show||e->type()==QEvent::Hide||e->type()==QEvent::Resize)schedule();return false;}
  private:
   void schedule(){if(pending_)return;pending_=true;QTimer::singleShot(0,this,[this]{pending_=false;int captionWidth=0,shortcutWidth=0,helpWidth=0;
    const auto values=root_->findChildren<QWidget*>();
@@ -945,9 +950,16 @@ void alignChoices(QWidget* family,bool reserveHelp){
    const int gutter=qMin(gutterCap,qMax(0,captionWidth-(reserveHelp_?0:helpWidth)))+helpWidth+space(Space::l);QHash<QWidget*,bool> cardStacked;const auto cardFor=[](QWidget* value){for(auto* owner=value->parentWidget();owner;owner=owner->parentWidget())if(owner->property("preferenceCard").toBool())return owner;return static_cast<QWidget*>(nullptr);};for(auto* value:values)if(value->property("preferenceInlineValue").toBool()||value->property("preferenceChoiceValue").toBool()){auto* field=value->parentWidget();auto* card=cardFor(value);const auto margins=field->layout()->contentsMargins();const int room=field->width()-margins.left()-margins.right();const auto combos=value->findChildren<QComboBox*>();const bool fixedChoice=value->property("preferenceChoiceValue").toBool()&&!combos.isEmpty()&&std::none_of(combos.cbegin(),combos.cend(),[](auto* combo){return combo->isEditable();})&&value->findChildren<QLineEdit*>().isEmpty();const int need=qMax(value->minimumSizeHint().width(),fixedChoice?qMin(Ui::scaled(280),value->sizeHint().width()):Ui::scaled(280));if(value->isVisibleTo(root_))cardStacked[card]|=room<gutter+need;}
    for(auto* value:values)if(value->property("preferenceInlineValue").toBool()||value->property("preferenceChoiceValue").toBool()){const bool compact=value->property("preferenceShortcutValue").toBool();const int measured=compact?shortcutWidth:Ui::scaled(280);auto* row=static_cast<PreferenceChoiceRow*>(value->property("preferenceChoiceSizer").value<QObject*>());const bool created=!row;if(!row){auto* field=value->parentWidget();auto* line=qobject_cast<QBoxLayout*>(field->layout()->itemAt(0)->layout());if(!line)continue;row=new PreferenceChoiceRow(value,field,line,measured,gutter,compact);value->setProperty("preferenceChoiceSizer",QVariant::fromValue(static_cast<QObject*>(row)));}// On Settings pages a fixed choice (only non-editable dropdowns, maybe with a unit) is as wide as its
     // longest option; Destinations keeps its full-width fields.
-    int cap=0;{const auto combos=value->findChildren<QComboBox*>();if(!reserveHelp_&&!compact&&value->property("preferenceChoiceValue").toBool()&&!combos.isEmpty()&&value->findChildren<QLineEdit*>().isEmpty()&&value->findChildren<QAbstractButton*>().isEmpty()&&std::none_of(combos.cbegin(),combos.cend(),[](auto* combo){return combo->isEditable();})){for(auto* combo:combos){int longest=0;for(int i=0;i<combo->count();++i)longest=qMax(longest,combo->fontMetrics().horizontalAdvance(combo->itemText(i)));cap+=longest+Ui::scaled(Ui::Metric::splitZone)+2*space(Space::m)+(combo->iconSize().width()>0&&!combo->itemIcon(0).isNull()?combo->iconSize().width()+space(Space::s):0);}cap+=(int(combos.size())-1)*space(Space::s);for(auto* unit:value->findChildren<QLabel*>())if(unit->property("visualRole")=="unitSuffix"&&!unit->isHidden())cap+=unit->sizeHint().width()+space(Space::s);cap=qMax(cap,Ui::scaled(320));}}
-    row->setWidths(measured,gutter,cardStacked.value(cardFor(value)),cap);if(reserveHelp_&&created)value->parentWidget()->layout()->activate();}});}
-  QWidget* root_;bool reserveHelp_;bool pending_=false;
+    int cap=0;{const auto combos=value->findChildren<QComboBox*>();const auto edits=value->findChildren<QLineEdit*>();const auto buttons=value->findChildren<QAbstractButton*>();const auto shownIn=[](QWidget* value){return [value](QWidget* w){return w->isVisibleTo(value)&&!qobject_cast<QComboBox*>(w->parentWidget());};};if(!reserveHelp_&&!compact&&value->property("preferenceChoiceValue").toBool()&&!combos.isEmpty()&&std::none_of(edits.cbegin(),edits.cend(),shownIn(value))&&std::none_of(buttons.cbegin(),buttons.cend(),shownIn(value))&&std::none_of(combos.cbegin(),combos.cend(),[](auto* combo){return combo->isEditable();})){for(auto* combo:combos){int longest=0;for(int i=0;i<combo->count();++i)longest=qMax(longest,combo->fontMetrics().horizontalAdvance(combo->itemText(i)));cap+=longest+Ui::scaled(Ui::Metric::splitZone)+2*space(Space::m)+(combo->iconSize().width()>0&&!combo->itemIcon(0).isNull()?combo->iconSize().width()+space(Space::s):0);}cap+=(int(combos.size())-1)*space(Space::s);for(auto* unit:value->findChildren<QLabel*>())if(unit->property("visualRole")=="unitSuffix"&&!unit->isHidden())cap+=unit->sizeHint().width()+space(Space::s);cap=qMax(cap,Ui::scaled(320));}}
+    row->setWidths(measured,gutter,cardStacked.value(cardFor(value)),cap);if(reserveHelp_&&created)value->parentWidget()->layout()->activate();}
+   // Rows that stack or unstack change the sections' heights for a reason the user didn't cause
+   // (a resize from a narrow window settling): let two-column pages choose their split again.
+   // Only a card that was shown before and stacks differently now counts; a card a disclosure
+   // reveals doesn't, so opening one never moves a section.
+   bool restacked=false;for(auto it=cardStacked.cbegin();it!=cardStacked.cend();++it)restacked|=lastStacked_.contains(it.key())&&lastStacked_.value(it.key())!=it.value();
+   for(auto it=cardStacked.cbegin();it!=cardStacked.cend();++it)lastStacked_[it.key()]=it.value();
+   if(restacked)for(auto* owner:root_->findChildren<QWidget*>())if(auto* flow=dynamic_cast<Ui::CardColumns*>(owner->layout()))flow->resetSplit();});}
+  QWidget* root_;bool reserveHelp_;bool pending_=false;QHash<QWidget*,bool> lastStacked_;
  };
  new Family(family,reserveHelp);
 }
@@ -1672,8 +1684,9 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  // Keep each existing field as the form's row, so autosave and row visibility keep their identities.
  auto privacyRow=updatesForm->takeRow(privacy);auto privacyNote=updatesForm->takeRow(privacyText);delete privacyRow.fieldItem;delete privacyNote.fieldItem;updatesForm->addRow(privacy);updatesForm->addRow(privacyText);
  for(auto* form:preferenceForms)PreferenceRows::box(form);
- // Forms on one page share a label column (visual-language.md); each page measures its own.
- for(int page=0;page<tabs_->count();++page)PreferenceRows::alignChoices(tabs_->widget(page));
+ // One label column across Settings, measured from the captions that sit in it, so values stay at
+ // one x when you move between pages.
+ PreferenceRows::alignChoices(tabs_);
  for(auto* box:preferencePages){box->setSizeConstraint(QLayout::SetMinimumSize);auto* body=box->parentWidget();auto* scroll=qobject_cast<QScrollArea*>(body->parentWidget()->parentWidget());auto* column=new FormRow;column->setObjectName(box==general?"generalPreferenceColumn":box==capture?"capturePreferenceColumn":box==output?"outputPreferenceColumn":box==textPage?"textPreferenceColumn":box==shortcutsPage?"shortcutsPreferenceColumn":"advancedPreferenceColumn");auto* centered=new QVBoxLayout(column);centered->setContentsMargins(0,0,0,0);centered->setSpacing(0);
   // The page header spans the content; its sections flow into one column, or two on a wide window
   // (Ui::CardColumns), in their reading order. Hotkeys has one section that splits by itself.
@@ -1681,7 +1694,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
   while(auto* item=box->takeAt(0)){if(!centered->count()){if(auto* widget=item->widget()){addPreferenceWidget(centered,widget);delete item;centered->addSpacing(space(Space::xl));centered->addWidget(sections);continue;}}
    if(auto* widget=item->widget()){flow->addWidget(widget);delete flow->takeAt(flow->count()-1);flow->addItem(new QWidgetItem(widget));delete item;}else if(auto* nested=item->layout()){auto* holder=new QWidget;nested->setParent(nullptr);holder->setLayout(nested);flow->addWidget(holder);}else delete item;}
   column->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Minimum);box->addWidget(column,0,Qt::AlignLeft);if(scroll){scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);// A page splits when it shows two sections or more; Hotkeys splits its groups.
-   const bool groups=box==shortcutsPage;new PreferenceColumnSizer(column,scroll->viewport(),[flow,scroll,groups]{if(groups)return true;int shown=0;for(int i=0;i<flow->count();++i)if(auto* w=flow->itemAt(i)->widget();w&&w->isVisibleTo(scroll))++shown;return shown>=2;},groups?Ui::keyRows:Ui::ColumnRule{},sections);}}
+   const bool groups=box==shortcutsPage;auto* splitter=groups?dynamic_cast<Ui::CardColumns*>(shortcuts_->findChild<QWidget*>("shortcutGroups")->layout()):flow;new PreferenceColumnSizer(column,scroll->viewport(),[splitter](int width){return splitter&&splitter->splitsAt(width);},groups?Ui::keyRows:Ui::ColumnRule{},groups?shortcuts_->findChild<QWidget*>("shortcutGroups"):sections);}}
  for(auto* field:destinationBody->findChildren<QWidget*>())if((qobject_cast<QLineEdit*>(field)&&!qobject_cast<QAbstractSpinBox*>(field->parentWidget()))||qobject_cast<QComboBox*>(field)){field->setProperty("uiFullWidth",true);if(auto* combo=qobject_cast<QComboBox*>(field))combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);field->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);field->setMaximumWidth(QWIDGETSIZE_MAX);for(auto* line:destinationBody->findChildren<QLayout*>())line->setAlignment(field,{});}
  for(auto* form:destinationBody->findChildren<QFormLayout*>()){for(int row=0;row<form->rowCount();++row)if(auto* item=form->itemAt(row,QFormLayout::FieldRole);item&&item->widget())item->widget()->setProperty("preferenceResponsive",true);PreferenceRows::box(form);}PreferenceRows::alignChoices(destinationBody,true);
  for(auto* field:destinationBody->findChildren<QWidget*>())if(qobject_cast<QLineEdit*>(field)&&field!=profileLabel_&&!qobject_cast<QComboBox*>(field->parentWidget())&&!qobject_cast<QAbstractSpinBox*>(field->parentWidget()))Ui::role(field,QStringList{"s3PublicUrlBase","s3Endpoint"}.contains(field->objectName())?"technical":"body");

@@ -414,6 +414,12 @@ public:
     explicit CardColumns(QWidget* parent = nullptr);
     ~CardColumns() override;
     void setRule(const ColumnRule& rule) { rule_ = rule; splitKey_.clear(); invalidate(); }
+    // Choose the split again at the next placement: for a change that settles the sections' layout
+    // (rows stacking or unstacking), not for one the user makes.
+    void resetSplit() { splitKey_.clear(); invalidate(); }
+    // Whether these sections would use two columns at this width: two columns fit and every
+    // shown section's minimum width fits one of them.
+    bool splitsAt(int width) const { return plan(width, false).columns == 2; }
     void addItem(QLayoutItem*) override;
     int count() const override { return int(items_.size()); }
     QLayoutItem* itemAt(int index) const override { return items_.value(index); }

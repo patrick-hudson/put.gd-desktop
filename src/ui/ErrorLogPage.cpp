@@ -74,6 +74,11 @@ ErrorLogPage::ErrorLogPage(UiSession& session,QWidget* parent):QWidget(parent),s
  // under its pager (#responsive).
  auto* page=new QScrollArea(this);page->setObjectName("errorLogScroll");page->setWidgetResizable(true);page->setFrameShape(QFrame::NoFrame);page->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);outer->addWidget(page,1);
  auto* body=new Ui::Surface("preferencePage",{},this);body->setObjectName("errorLogBody");page->setWidget(body);
+ // Its content ends where the other Settings pages' does (Ui::contentWidth), not at the window's edge.
+ class Bound final:public QObject{public:explicit Bound(QWidget* body):QObject(body),body_(body){body->installEventFilter(this);}
+ protected:bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::Resize||event->type()==QEvent::Show){auto* box=body_->layout();if(!box)return false;auto margins=box->contentsMargins();const int right=qMax(space(Space::xxl),body_->width()-space(Space::xxl)-Ui::contentWidth(body_->width()-2*space(Space::xxl),true));if(margins.right()!=right){margins.setRight(right);box->setContentsMargins(margins);}}return false;}
+ private:QWidget* body_;};
+ new Bound(body);
  auto* box=new QVBoxLayout(body);box->setContentsMargins(space(Space::xxl),qMin(Ui::pageHeaderTop(),space(Space::l)),space(Space::xxl),space(Space::xl));box->setSpacing(space(Space::l));
  // The same header as the other Settings pages: title and one line of what it is for.
  auto* heading=new QLabel("Error log",body);heading->setObjectName("settingsPageHeadingErrors");Ui::role(heading,"title");heading->setMinimumHeight(Ui::scaled(Ui::Metric::control));heading->setAlignment(Qt::AlignLeft|Qt::AlignVCenter);
@@ -88,8 +93,8 @@ ErrorLogPage::ErrorLogPage(UiSession& session,QWidget* parent):QWidget(parent),s
  auto* filters=new QHBoxLayout;filters->setSpacing(space(Space::s));
  kind_=Ui::choiceBox(body);kind_->setObjectName("errorLogKind");kind_->setAccessibleName("Kind of action");kind_->addItem("All actions",QString{});
  for(const auto& kind:QStringList{"upload","capture","recording","local_save","copy","deletion","share_link","destination_test","destination_setup","credentials","settings_save","text_recognition","diagnostics","history","desktop_setup","other"})kind_->addItem(kindLabel(kind),kind);
- kind_->setMinimumHeight(Ui::scaled(Ui::Metric::control));filters->addWidget(kind_);
- search_=new QLineEdit(body);search_->setObjectName("errorLogSearch");search_->setPlaceholderText("Search messages, files, and destinations");search_->setAccessibleName("Search the error log");search_->setClearButtonEnabled(true);search_->setMinimumHeight(Ui::scaled(Ui::Metric::control));filters->addWidget(search_,1);
+ kind_->setMinimumHeight(Ui::scaled(Ui::Metric::control));kind_->setSizeAdjustPolicy(QComboBox::AdjustToContents);kind_->setSizePolicy(QSizePolicy::Maximum,QSizePolicy::Fixed);filters->addWidget(kind_);
+ search_=new QLineEdit(body);search_->setObjectName("errorLogSearch");search_->setPlaceholderText("Search messages, files, and destinations");search_->setAccessibleName("Search the error log");search_->setClearButtonEnabled(true);search_->setProperty("uiFullWidth",true);search_->setMinimumHeight(Ui::scaled(Ui::Metric::control));filters->addWidget(search_,1);
  openOnly_=new QCheckBox("Open problems only",body);openOnly_->setObjectName("errorLogOpenOnly");filters->addWidget(openOnly_);
  box->addLayout(filters);
  searchDelay_=new QTimer(this);searchDelay_->setSingleShot(true);searchDelay_->setInterval(250);
@@ -106,11 +111,11 @@ ErrorLogPage::ErrorLogPage(UiSession& session,QWidget* parent):QWidget(parent),s
  table_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);table_->setTextElideMode(Qt::ElideRight);table_->header()->setStretchLastSection(false);
  // Fixed widths that fit their usual text ("Yesterday 23:59", "Destination test"); the message takes the rest.
  for(const auto& [column,width]:QList<std::pair<int,int>>{{TimeColumn,128},{ActionColumn,136},{ItemColumn,200},{DestinationColumn,150},{StatusColumn,88}}){table_->header()->setSectionResizeMode(column,QHeaderView::Interactive);table_->setColumnWidth(column,Ui::scaled(width));}
- table_->header()->setSectionResizeMode(MessageColumn,QHeaderView::Stretch);table_->setMinimumHeight(Ui::scaled(160));
+ table_->header()->setSectionResizeMode(MessageColumn,QHeaderView::Stretch);table_->setMinimumHeight(Ui::scaled(112));
  // When the table is too narrow for every column, Item, then Destination, then Action give way so the
  // message keeps room to be read; the selected entry's details below still show all of them.
- class ColumnFit final:public QObject{public:explicit ColumnFit(QTreeWidget* table):QObject(table),table_(table){table->viewport()->installEventFilter(this);}
- protected:bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::Resize)fit();return false;}
+ class ColumnFit final:public QObject{public:explicit ColumnFit(QTreeWidget* table):QObject(table),table_(table){table->viewport()->installEventFilter(this);table->installEventFilter(this);}
+ protected:bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::Resize||event->type()==QEvent::Show||event->type()==QEvent::FontChange)fit();return false;}
  private:
   void fit(){const QList<std::pair<int,int>> widths{{TimeColumn,128},{ActionColumn,136},{ItemColumn,200},{DestinationColumn,150},{StatusColumn,88}};const auto width=[&](int column){for(const auto& [c,w]:widths)if(c==column)return Ui::scaled(w);return 0;};
    int needed=Ui::scaled(240);for(const auto& [column,ignored]:widths)needed+=width(column);QList<int> hidden;
