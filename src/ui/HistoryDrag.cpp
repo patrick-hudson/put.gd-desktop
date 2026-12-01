@@ -41,7 +41,9 @@ QByteArray portalKey(const QList<QUrl>& urls){
  auto start=QDBusMessage::createMethodCall(documentsService,"/org/freedesktop/portal/documents","org.freedesktop.portal.FileTransfer","StartTransfer");
  // Read-only for the target, and ended by the portal once the target has read it.
  start<<QVariantMap{{"writable",false},{"autostop",true}};
- const QDBusReply<QString> key=bus.call(start,QDBus::Block,3000);if(!key.isValid()||key.value().isEmpty())return {};
+ // A local service that answers in milliseconds; a portal that stalls costs at most a second per
+ // call, and the target then reads text/uri-list instead.
+ const QDBusReply<QString> key=bus.call(start,QDBus::Block,1000);if(!key.isValid()||key.value().isEmpty())return {};
  const auto stop=[&]{auto message=QDBusMessage::createMethodCall(documentsService,"/org/freedesktop/portal/documents","org.freedesktop.portal.FileTransfer","StopTransfer");message<<key.value();bus.call(message,QDBus::NoBlock);return QByteArray{};};
  // Session buses commonly take at most 16 descriptors a message, so the files go in batches.
  for(qsizetype first=0;first<urls.size();first+=16){
@@ -49,7 +51,7 @@ QByteArray portalKey(const QList<QUrl>& urls){
   for(const auto& url:urls.mid(first,16)){const int fd=::open(QFile::encodeName(url.toLocalFile()).constData(),O_PATH|O_CLOEXEC);if(fd<0)return stop();fds.append(QDBusUnixFileDescriptor(fd));::close(fd);}
   auto add=QDBusMessage::createMethodCall(documentsService,"/org/freedesktop/portal/documents","org.freedesktop.portal.FileTransfer","AddFiles");
   add<<key.value()<<QVariant::fromValue(fds)<<QVariantMap{};
-  if(bus.call(add,QDBus::Block,3000).type()!=QDBusMessage::ReplyMessage)return stop();
+  if(bus.call(add,QDBus::Block,1000).type()!=QDBusMessage::ReplyMessage)return stop();
  }
  // NUL-terminated, as GTK writes it.
  return key.value().toUtf8()+'\0';
