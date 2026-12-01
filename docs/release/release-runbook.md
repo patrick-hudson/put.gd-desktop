@@ -263,6 +263,7 @@ build the promotion by hand:
    its `plan()` from Python with its fetch skipped:
 
    ```sh
+   commit=$(git rev-parse HEAD)   # on the new branch, before the CHANGELOG commit
    git update-ref refs/remotes/pin/nightly "$commit"
    git update-ref refs/remotes/pin/main origin/main
    python3 - <<'PY'
@@ -271,7 +272,8 @@ build the promotion by hand:
    import promote
    git = promote.git
    promote.git = lambda root, *a, **k: '' if a[0] == 'fetch' else git(root, *a, **k)
-   plan = promote.plan(Path('.'), remote='pin', repository='patrick-hudson/put.gd-desktop')
+   plan = promote.plan(Path('.'), remote='pin', repository='patrick-hudson/put.gd-desktop',
+                      released=promote.changelog.released_tags)
    Path('CHANGELOG.md').write_text(plan['changelog'])
    PY
    git update-ref -d refs/remotes/pin/nightly
