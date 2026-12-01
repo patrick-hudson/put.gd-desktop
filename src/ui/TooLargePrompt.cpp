@@ -5,6 +5,7 @@
 #include <QCloseEvent>
 #include <QCursor>
 #include <QDateTime>
+#include <QFileDialog>
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -50,7 +51,7 @@ TooLargePrompt::TooLargePrompt(Model model,QWidget* parent)
  glyph->setPixmap(Ui::icon("alert",Theme::current().warning).pixmap(glyphSize,glyphSize));glyph->setFixedSize(glyphSize,glyphSize);heading->addWidget(glyph,0,Qt::AlignTop);
  auto* title=Ui::label(QStringLiteral("Too large to edit"),"sectionTitle",this);title->setObjectName("tooLargeTitle");title->setWordWrap(true);heading->addWidget(title,1);box->addLayout(heading);
  auto* text=Ui::label(summary(model_.width,model_.height,model_.limitPixels),"body",this);text->setTextFormat(Qt::PlainText);text->setObjectName("tooLargeSummary");text->setWordWrap(true);box->addWidget(text);
- auto* hint=Ui::label(model_.uploads?QStringLiteral("You can upload it or save a copy without editing. To edit, capture a shorter part of the page."):QStringLiteral("You can keep it or save a copy without editing. To edit, capture a shorter part of the page."),"secondary",this);
+ auto* hint=Ui::label(model_.uploads?QStringLiteral("You can upload it or save a copy without editing. It goes as captured: put.gd can't check an image this large for sensitive text. To edit, capture a shorter part of the page."):QStringLiteral("You can keep it or save a copy without editing. To edit, capture a shorter part of the page."),"secondary",this);
  hint->setObjectName("tooLargeHint");hint->setTextFormat(Qt::PlainText);hint->setWordWrap(true);box->addWidget(hint);
  if(!model_.destination.isEmpty()){auto* where=Ui::label(QString(),"meta",this);where->ensurePolished();where->setText(where->fontMetrics().elidedText(model_.destination,Qt::ElideMiddle,inner));where->setTextFormat(Qt::PlainText);where->setObjectName("tooLargeDestination");where->setWordWrap(true);box->addWidget(where);}
  // The saved copy's name, or why it couldn't be saved.
@@ -96,14 +97,20 @@ void TooLargePrompt::refresh(){
 bool TooLargePrompt::openSaveDialog(){
  if(decided_||saving_||chooser_->isOpen())return false;
  auto folder=QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);if(folder.isEmpty())folder=QDir::homePath();
- const auto name=QStringLiteral("put.gd-scroll-")+QDateTime::currentDateTime().toString("yyyy-MM-dd-HH-mm-ss")+QStringLiteral(".png");
- const bool opened=chooser_->open({FileDialog::Mode::Save,QStringLiteral("Save a copy — put.gd"),folder,name,{{QStringLiteral("PNG image"),{QStringLiteral("*.png")}}}},[this](const FileDialog::Result& result){
+ return chooseCopy(QDir(folder).filePath(QStringLiteral("put.gd-scroll-")+QDateTime::currentDateTime().toString("yyyy-MM-dd-HH-mm-ss")+QStringLiteral(".png")));
+}
+bool TooLargePrompt::chooseCopy(const QString& suggested){
+ const QFileInfo target(suggested);
+ const bool opened=chooser_->open({FileDialog::Mode::Save,QStringLiteral("Save a copy — put.gd"),target.absolutePath(),target.fileName(),{{QStringLiteral("PNG image"),{QStringLiteral("*.png")}}}},[this](const FileDialog::Result& result){
   if(decided_||saving_)return;
   if(result.failed()){showSaveFailed(result.error);return;}
   if(!result.chosen())return;
   auto path=result.path;if(!path.endsWith(QStringLiteral(".png"),Qt::CaseInsensitive))path+=QStringLiteral(".png");
+  // The chooser confirmed the name it was given; a changed name that exists is confirmed there too, as the editor does.
+  if(path!=result.path&&QFileInfo::exists(path)){chooseCopy(path);return;}
   emit saveRequested(path);
  });
+ if(auto* dialog=chooser_->fallbackDialog())dialog->setDefaultSuffix(QStringLiteral("png"));
  refresh();return opened;
 }
 void TooLargePrompt::showSaving(){saving_=true;saveError_.clear();refresh();}

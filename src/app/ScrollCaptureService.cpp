@@ -49,7 +49,8 @@ void ScrollCaptureService::releaseHeld(){
  if(clock_.elapsed()<notBefore_){holdTimer_.start(int(notBefore_-clock_.elapsed()));return;}
  held_=false;std::exchange(heldRun_,{})();
 }
-void ScrollCaptureService::invoke(bool edit,JsonReply reply){if(active()){command("stop",{{"id",id_}},reply);return;}prepare({},edit,true,reply);}
+// Pressed again, an action's own key is Done; the other scroll action never finishes a capture that goes elsewhere (#2183).
+void ScrollCaptureService::invoke(bool edit,JsonReply reply){if(active()){if(edit!=edit_){reply({"scroll_active","A scrolling capture is already running. Stop or cancel it first.",{{"operationId",id_}}},{});return;}command("stop",{{"id",id_}},reply);return;}prepare({},edit,true,reply);}
 void ScrollCaptureService::prepare(QJsonObject p,bool edit,bool autoStart,JsonReply reply){
  QPointer<ScrollCaptureService> g(this);
  backend_->refreshCapabilities([g,p,edit,autoStart,reply]{if(g)QMetaObject::invokeMethod(g,[g,p,edit,autoStart,reply]{if(g)g->prepareProbed(p,edit,autoStart,reply);},Qt::QueuedConnection);});

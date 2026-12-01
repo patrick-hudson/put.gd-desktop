@@ -87,7 +87,8 @@ private:
 // recentColors is set whenever the helper reached its checkpoint.
 // `check` (#1804) is how a check ended without an edit: clean, upload, cancel or expired.
 // `covered` (#1820): with a png, the counts of each kind the check covered automatically (redact kinds); empty after an edit.
-// `check` "upload_original" (#2183): the Too large to edit panel's Upload without editing, with width and height of the original.
+// `check` "upload_original" (#2183): the Too large to edit panel's Upload without editing; png holds the staged input
+// as it was staged (digest checked), with its width and height.
 struct EditorResult {QByteArray png;int width=0,height=0;Error error;std::optional<QStringList> recentColors;QString check;QJsonObject findings;QJsonObject covered;};
 
 // Synchronous supervision of `putgd-ui --edit-image`. Run on a background
@@ -131,8 +132,8 @@ public:
  struct Check {QStringList categories;bool prompt=true,redact=true;QString file;QStringList cover={};};
  EditorJob& withCheck(Check check){check_=std::move(check);return *this;}
  // #2183: a capture over the admission opens the helper's Too large to edit panel instead of failing with
- // input_excessive. Its Upload without editing ends the job with check "upload_original" and the image's size:
- // the caller uploads its own original. Discard is cancelled; Save a copy… stays in the helper.
+ // input_excessive. Its Upload without editing ends the job with check "upload_original", the staged original
+ // in png and its size. Discard is cancelled; Save a copy… stays in the helper.
  EditorJob& withTooLarge(bool offer){tooLarge_=offer;return *this;}
  // #1893: the Settings capture style for the Style tool, and whether the document starts with it
  // on: a new capture while Capture style is on, or a file asked for with captureStyle (Edit again of an -original).

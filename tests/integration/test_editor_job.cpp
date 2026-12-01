@@ -146,7 +146,7 @@ private slots:
     QVERIFY(!ask(*session,"submit").error);
    }else QVERIFY(!ask(*session,"cancel").error);
    if(worker.joinable())worker.join();
-   if(upload){QVERIFY2(!result.error,qPrintable(result.error.code));QCOMPARE(result.check,QString("upload_original"));QCOMPARE(QSize(result.width,result.height),QSize(1000,24001));QVERIFY(result.png.isEmpty());}
+   if(upload){QVERIFY2(!result.error,qPrintable(result.error.code));QCOMPARE(result.check,QString("upload_original"));QCOMPARE(QSize(result.width,result.height),QSize(1000,24001));QCOMPARE(result.png,original);}
    else QCOMPARE(result.error.code,QString("cancelled"));
    QCOMPARE(filesUnder(staging),0);
   }

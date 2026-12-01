@@ -491,7 +491,16 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
  if(error.isEmpty()&&!stopped&&(!checkpoint||process.state()!=QProcess::NotRunning||process.exitStatus()!=QProcess::NormalExit||process.exitCode()!=0))error=checkpoint&&reply["ok"].toBool()?"editor_exit_handed_off":"editor_exit";
  control.stop();
  if(!error.isEmpty())return fail(error);
- if(!reply["ok"].toBool()&&reply["code"]=="too_large_upload"){result.check=QStringLiteral("upload_original");session->setPhase("closed");return result;}
+ // #2183: Upload without editing: the input this worker staged, read back through its pinned descriptor and
+ // checked against the digest it was staged with, never the source path again.
+ if(!reply["ok"].toBool()&&reply["code"]=="too_large_upload"){
+  struct stat finalDirectory{},finalInput{};
+  if(!ownedDirectory(directory.path(),finalDirectory)||!sameFile(directoryIdentity,finalDirectory))return fail("editor_io");
+  if(::fstat(input.handle(),&finalInput)||!privateFile(finalInput,0400)||!sameFile(inputIdentity,finalInput)||finalInput.st_size!=inputIdentity.st_size||!input.seek(0))return fail("editor_io");
+  auto original=input.read(inputIdentity.st_size+1);
+  if(original.size()!=inputIdentity.st_size||QString::fromLatin1(QCryptographicHash::hash(original,QCryptographicHash::Sha256).toHex())!=inputHash)return fail("editor_io");
+  result.check=QStringLiteral("upload_original");result.png=std::move(original);session->setPhase("closed");return result;
+ }
  if(!reply["ok"].toBool()&&reply["code"].toString().startsWith("check_")){result.check=reply["code"].toString().mid(6);session->setPhase("closed");return result;}
  if(!reply["ok"].toBool())return fail(reply["code"].toString());
  // Bind the handoff to the authenticated digest and the pinned private files.
