@@ -187,9 +187,10 @@ only when all of these hold:
     means a regular `libputgd-nautilus.so` or `libputgd-caja.so`, owned by root
     like its folder, in that file manager's extension folder. Every plugin offers
     **Upload with put.gd**, but only one built since #2119 offers **Upload
-    encrypted with put.gd**. A running Files or Caja must also have loaded the
-    plugin now on disk. These programs load plugins only when they start, so
-    until then the script stays.
+    encrypted with put.gd**. Every running Files or Caja must also have loaded the
+    plugin now on disk, since they load plugins only when they start. Until then
+    the script stays. Restarting the file manager doesn't apply the menu again;
+    the script goes the next time put.gd does.
   - The GNOME desktop icons (DING) scripts are the exception, because the package
     writes its own scripts there (below).
 - **It is exactly what an AppImage wrote.** Its bytes match a template put.gd has
@@ -267,11 +268,14 @@ again about two seconds after the changes stop, without a restart:
 - **The AppImage** drops the copies the package now provides, and writes them
   again when the package is removed.
 - **The package** moves the AppImage's copies aside as it does at start, and
-  writes the scripts a newly installed GNOME desktop icons extension needs.
+  writes the scripts a newly installed GNOME desktop icons extension needs, and
+  the entries for a newly installed COSMIC Files.
 
 Next to a package from before #2119, whose files offer only **Upload with
-put.gd**, a current AppImage keeps its own **Upload encrypted with put.gd** until
-the package is updated.
+put.gd**, a current AppImage keeps its own **Upload encrypted with put.gd** menu
+files, and its Files and Caja scripts as described above, until the package is
+updated. COSMIC Files isn't covered: there the AppImage defers to the package's
+entry if it has one.
 
 ## What happens
 
