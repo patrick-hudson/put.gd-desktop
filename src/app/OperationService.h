@@ -101,7 +101,6 @@ public:
  void copyRegionImage(const QJsonObject& options,JsonReply);
  // The live or terminal record of a Copy image operation; false when the ID is not one.
  bool inspectImageCopy(const QString& id,QJsonObject& record) const;
- QString imageCopyActiveId() const {return imageCopy_?imageCopy_->op.id:QString{};}
  // The internal action of a diagnostics package upload (#123), outside the
  // sharing actions: recorded in history and deletable like any upload.
  static constexpr const char* diagnosticsAction="diagnostics";

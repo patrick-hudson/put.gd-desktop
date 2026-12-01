@@ -139,13 +139,16 @@ void OperationService::imageCopyAcquired(const QString& id,PayloadResult result)
   if(imageCopy_->cancel->load()){endImageCopy(id,"cancelled",{},"not_copied");return;}
   if(error){endImageCopy(id,"failed",error,"not_copied");return;}
   const QJsonObject facts{{"width",size->width()},{"height",size->height()},{"bytes",double(png->size())}};
-  const auto ticket=imageCopy_->op.invocation;const auto revision=imageCopy_->op.clipboardRevision;
-  // Suppressed when the user changed the clipboard after acceptance, or a later explicit copy took the ticket.
-  const auto eligible=[this,ticket,revision]{return ticket!=0&&ticket==invocation_&&revision==source_.clipboardRevision();};
+  const auto ticket=imageCopy_->op.invocation;const auto revision=imageCopy_->op.clipboardRevision;const auto cancelled=imageCopy_->cancel;
+  // Suppressed when the user changed the clipboard after acceptance, a later explicit copy took the
+  // ticket, or the operation was cancelled before the copy reached the clipboard.
+  const auto eligible=[this,ticket,revision,cancelled]{return !cancelled->load()&&ticket!=0&&ticket==invocation_&&revision==source_.clipboardRevision();};
   if(!eligible()){endImageCopy(id,"completed",{},"suppressed",facts);return;}
   CopyPayload copy;copy.kind="image";copy.encodedImage=std::move(*png);*png=QByteArray();
-  deliverCopy(copy,[this,id,facts](Error copied) {
+  deliverCopy(copy,[this,id,facts,cancelled](Error copied) {
+   // A copy that already reached the clipboard is reported as copied, even after a late cancel.
    if(!copied)endImageCopy(id,"completed",{},"copied",facts);
+   else if(cancelled->load())endImageCopy(id,"cancelled",{},"not_copied");
    else if(copied.code=="copy_suppressed")endImageCopy(id,"completed",{},"suppressed",facts);
    else endImageCopy(id,"failed",copied,"failed",facts);
   },eligible);
