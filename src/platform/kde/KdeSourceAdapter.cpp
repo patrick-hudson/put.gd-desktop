@@ -44,12 +44,12 @@ QJsonObject KdeSourceAdapter::capabilities()const{
  // The countdown pill is a layer surface of the region helper.
  QJsonObject delay{{"available",region["available"].toBool()},{"seconds",QJsonArray{3,5,10}},{"indicator","layer-surface"}};if(!region["available"].toBool())delay["error"]=region["error"];
  if(core_)region["helper"]=helper;
- return {{"adapter","kde-wayland"},{"resident",core_?"qt-core":"qt-widgets"},{"captureHelper",helper},{"outputs",outputs},{"capture",QJsonObject{{"region",region},{"text",region},{"window",window},{"desktop",desktop},{"monitor",monitor},{"repeat",repeat}}},{"delay",delay},{"clipboard",clipboard_.status()},{"shortcuts",QJsonObject{{"available",shortcuts_.available()},{"bindings",shortcuts_.status()}}}};
+ return {{"adapter","kde-wayland"},{"resident",core_?"qt-core":"qt-widgets"},{"captureHelper",helper},{"outputs",outputs},{"capture",QJsonObject{{"region",region},{"text",region},{"copyimage",region},{"window",window},{"desktop",desktop},{"monitor",monitor},{"repeat",repeat}}},{"delay",delay},{"clipboard",clipboard_.status()},{"shortcuts",QJsonObject{{"available",shortcuts_.available()},{"bindings",shortcuts_.status()}}}};
 }
 SourceAdapter::PreparedAcquisition KdeSourceAdapter::prepareAcquisition(const QString& requested){
  // Copy text (#1428) selects exactly as a region does, with the same selector,
  // cleanup and fence; only Repeat's memory is left alone.
- const bool text=requested==QLatin1String("text");const QString action=text?QStringLiteral("region"):requested;
+ const bool text=SourceAdapter::regionOnly(requested);const QString action=text?QStringLiteral("region"):requested;
  QPointer<KdeSourceAdapter> guard(this);
  if(action=="clipboard"){const auto revision=clipboard_.revision();return [guard,revision](const ResourceLimits& limits,std::function<void(PayloadResult)> cb){if(guard)guard->clipboard_.acquire(limits,std::move(cb),revision);else cb({{},{"source_unavailable","Desktop adapter closed",{}}});};}
  if(action=="window"){
@@ -134,7 +134,7 @@ void KdeSourceAdapter::countdown(int seconds,std::function<void(Error)> reply){
 }
 void KdeSourceAdapter::sessionLocked(std::function<void(bool)> reply){querySessionLocked(this,std::move(reply));}
 SourceAdapter::PreparedAcquisition KdeSourceAdapter::prepareAcquisition(const QString& requested,const ResourceLimits& acceptedLimits,std::function<void(Error)> terminal,std::function<void()> released){
- const bool text=requested==QLatin1String("text");const QString action=text?QStringLiteral("region"):requested;
+ const bool text=SourceAdapter::regionOnly(requested);const QString action=text?QStringLiteral("region"):requested;
 #if defined(PUTGD_HAVE_LAYER_SHELL) && QT_VERSION >= QT_VERSION_CHECK(6,5,0)
  // The selector returns geometry only, so it need not wait for the two journal
  // saves; the pixels still do. Every other case keeps its path through capture().

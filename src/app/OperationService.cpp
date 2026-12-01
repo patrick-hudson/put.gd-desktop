@@ -389,6 +389,8 @@ void OperationService::invoke(const QString& action,JsonReply reply,const QJsonO
   QJsonObject params{{"source","region"},{"copy",true},{"agent",agent}};if(delay.toInt()>0)params["delaySeconds"]=delay.toInt();
   recognizeText(params,std::move(reply));return;
  }
+ // Copy image (#2178) is route-free too: a region, then its PNG on the clipboard only.
+ if(action==Settings::imageCopyActionName()){copyRegionImage(options,std::move(reply));return;}
  return invokeCapture(action,std::move(reply),options,activationToken,sensitiveMode);
 }
 void OperationService::invokeCapture(const QString& requestedAction,JsonReply reply,const QJsonObject& requested,const QString& activationToken,const QString& sensitiveMode) {
@@ -2239,7 +2241,10 @@ void OperationService::settlePreview(const PosterTask& task,Error e,QJsonObject 
  for(const auto& reply:task.replies)reply(e,e?QJsonObject{}:result);
 }
 void OperationService::recent(JsonReply reply) {const auto path=databasePath();const int limit=settings_.snapshot().recentActivityLimit;background([path,limit](Error& e) {HistoryStore store(path);return QJsonObject{{"operations",store.recent(limit,&e)}};},[this,reply](Error e,QJsonObject data){auto values=data["operations"].toArray();for(qsizetype i=0;i<values.size();++i)values[i]=currentObservation(values[i].toObject());data["operations"]=values;reply(e,data);});}
-void OperationService::inspect(const QString& id,JsonReply reply) {const auto path=databasePath();background([path,id](Error& e) {HistoryStore store(path);return store.operation(id,&e).publicJson();},[this,reply](Error e,QJsonObject data){reply(e,currentObservation(data));});}
+void OperationService::inspect(const QString& id,JsonReply reply) {
+ // A Copy image operation is never journaled (#2178): it is answered from memory.
+ if(QJsonObject record;inspectImageCopy(id,record)){reply({},record);return;}
+ const auto path=databasePath();background([path,id](Error& e) {HistoryStore store(path);return store.operation(id,&e).publicJson();},[this,reply](Error e,QJsonObject data){reply(e,currentObservation(data));});}
 void OperationService::cancel(const QString& id,JsonReply reply,const QString& itemId) {
  if(!itemId.isEmpty()) {
   // One file of an active batch: waiting stops at once, a running transfer is
@@ -2252,6 +2257,11 @@ void OperationService::cancel(const QString& id,JsonReply reply,const QString& i
  // cancelling its operation ends the capture or review and discards the clip.
  if(scroll_&&scroll_->activeId()==id){scroll_->command("cancel",{{"id",id}},std::move(reply));return;}
  // A text operation ends in its service, which also stops a running helper.
+ // Copy image (#2178): the selector closes and nothing is copied.
+ if(imageCopy_&&imageCopy_->op.id==id){imageCopy_->cancel->store(true);if(!imageCopy_->delivered)source_.cancelAcquisition();
+  // A native copy of this image still being transferred (GNOME's chunked copy) is told to stop before it commits.
+  if(imageCopy_->nativeCopy)source_.invalidateCopyEligibility();reply({},{{"operationId",id},{"cancellationRequested",true},{"effect",imageCopy_->delivered?"Nothing is copied unless the image already reached the clipboard":"The selection ends; nothing is copied"}});return;}
+ if(QJsonObject record;inspectImageCopy(id,record)){reply({"operation_inactive","This Copy image operation has already ended",{{"state",record.value("state")}}},{});return;}
  if(text_&&text_->activeId()==id){text_->cancel(id,[](Error,QJsonObject){});reply({},{{"operationId",id},{"cancellationRequested",true},{"effect","Text recognition stops; nothing is copied"}});return;}
  if(recording_&&recording_->activeId()==id){recording_->command("cancel",{{"id",id}},[reply,id](Error error,QJsonObject){reply(error,error?QJsonObject{}:QJsonObject{{"operationId",id},{"cancellationRequested",true},{"effect","The recording and its working clip are discarded"}});});return;}
  if(active_.contains(id)) {active_[id]->store(true);{std::lock_guard lock(itemCancelsMutex_);for(const auto& flag:itemCancels_.value(id))flag->store(true);}uploadSlots_.wake();interruptUploadCopy(id);if(selectingId_==id)source_.cancelAcquisition();if(editingId_==id&&editor_)editor_->cancel();if(const auto check=checkSessions_.value(id))check->cancel();

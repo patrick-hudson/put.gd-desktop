@@ -67,7 +67,8 @@ QStringList Settings::actionNames() { return {"region", "window", "desktop", "cl
 QString Settings::recordingActionName() { return QStringLiteral("record"); }
 QString Settings::repeatActionName() { return QStringLiteral("repeat"); }
 QString Settings::textActionName() { return QStringLiteral("text"); }
-QStringList Settings::invocableActionNames() { return actionNames() << recordingActionName() << repeatActionName() << textActionName(); }
+QString Settings::imageCopyActionName() { return QStringLiteral("copyimage"); }
+QStringList Settings::invocableActionNames() { return actionNames() << recordingActionName() << repeatActionName() << textActionName() << imageCopyActionName(); }
 const QList<Settings::Command>& Settings::actionTable() {
     static const QList<Command> table{
         {"region", "Capture region", "Capture region", 0, true},
@@ -79,6 +80,7 @@ const QList<Settings::Command>& Settings::actionTable() {
         {"edit", "Capture region & edit", "Capture region & edit", 1, true},
         {"record", "Record screen", "Record screen", 1, true},
         {"text", "Copy text from region", "Copy text", 2, false},
+        {"copyimage", "Copy image from region", {}, 2, false},
         {"clipboard", "Upload clipboard", "Upload clipboard", 2, true},
     };
     return table;
@@ -88,7 +90,7 @@ int Settings::actionGroup(const QString& action) { for (const auto& c : actionTa
 QStringList Settings::presentationOrder() { QStringList order; for (const auto& c : actionTable()) if (c.routed) order << c.action; return order; }
 QStringList Settings::shortcutOrder() { QStringList order; for (const auto& c : actionTable()) order << c.action; return order; }
 QList<int> Settings::captureDelayChoices() { return {0, 3, 5, 10}; }
-bool Settings::delayableAction(const QString& action) { return QStringList{"region", "window", "monitor", "desktop", "repeat", "edit", "text"}.contains(action); }
+bool Settings::delayableAction(const QString& action) { return QStringList{"region", "window", "monitor", "desktop", "repeat", "edit", "text", "copyimage"}.contains(action); }
 bool Settings::delayableEditSource(const QString& source) { return QStringList{"region", "window", "desktop"}.contains(source); }
 
 QString Settings::quickRedactPatternError(const QString& pattern) {
@@ -170,6 +172,11 @@ QJsonObject Settings::normalized(const QJsonObject& original) {
         actions[textActionName()] = QJsonObject{{"shortcut", QString{}}};
         changed = true;
     }
+    // Copy image from region (#2178) is route-free too: a hotkey, unassigned until the user sets one.
+    if (!actions.contains(imageCopyActionName())) {
+        actions[imageCopyActionName()] = QJsonObject{{"shortcut", QString{}}};
+        changed = true;
+    }
     if (!changed) return doc;
     auto result = doc;
     result["actions"] = actions;
@@ -189,6 +196,7 @@ QJsonObject Settings::defaults() {
     actions[recordingActionName()] = QJsonObject{{"shortcut", QString{}}};
     actions[repeatActionName()] = QJsonObject{{"shortcut", QString{}}};
     actions[textActionName()] = QJsonObject{{"shortcut", QString{}}};
+    actions[imageCopyActionName()] = QJsonObject{{"shortcut", QString{}}};
     auto documents = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
     if (documents.isEmpty()) documents = QDir::homePath();
     return {{"schemaVersion", 1}, {"actions", actions}, {"profiles", QJsonArray{}},
@@ -296,12 +304,14 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
     definedActions.remove(recordingActionName());
     definedActions.remove(repeatActionName());
     definedActions.remove(textActionName());
+    definedActions.remove(imageCopyActionName());
     if (!doc["actions"].isObject() || !keys(definedActions, actionNames()))
-        return invalid("/actions", "Define exactly region, window, desktop, clipboard, and optional edit, monitor, record, repeat and text actions.");
+        return invalid("/actions", "Define exactly region, window, desktop, clipboard, and optional edit, monitor, record, repeat, text and copyimage actions.");
     auto validatedActions = actionNames();
     if (hasRecord) validatedActions.append(recordingActionName());
     validatedActions.append(repeatActionName());
     validatedActions.append(textActionName());
+    validatedActions.append(imageCopyActionName());
     for (const auto& name : std::as_const(validatedActions)) {
         // A copy: operator[] on the temporary object would return a reference into it.
         const QJsonValue value = doc["actions"].toObject().value(name);
@@ -312,8 +322,10 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
         // Copy text has no route: nothing but its hotkey is accepted.
         if (name == textActionName() && !(value.isObject() && keys(action, {"shortcut"})))
             return invalid("/actions/" + name, "Copy text only takes a hotkey and has no upload or local output.");
+        if (name == imageCopyActionName() && !(value.isObject() && keys(action, {"shortcut"})))
+            return invalid("/actions/" + name, "Copy image only takes a hotkey and has no upload or local output.");
         // A shortcut-only record entry follows the region route.
-        const bool inheritedRecord = (name == recordingActionName() || name == repeatActionName() || name == textActionName()) && value.isObject() && keys(action, {"shortcut"});
+        const bool inheritedRecord = (name == recordingActionName() || name == repeatActionName() || name == textActionName() || name == imageCopyActionName()) && value.isObject() && keys(action, {"shortcut"});
         if (inheritedRecord) {
             if (!text(action["shortcut"], 0, 128)) return invalid("/actions/" + name, "Action fields or profile references are invalid.");
         } else if (!value.isObject() || !(keys(action, {"destination", "profileId", "shortcut"}) || keys(action, {"destination", "profileId", "shortcut", "publicationMode"})) ||
@@ -582,6 +594,7 @@ Settings Settings::fromValidated(const QJsonObject& original) {
     settings.actions.insert(repeatActionName(), {repeat["destination"].toString(), repeat["profileId"].toString(), repeat["shortcut"].toString(), repeat["publicationMode"].toString("default")});
     // Route-free: no destination or profile, only the hotkey.
     settings.actions.insert(textActionName(), {QString{}, QString{}, doc["actions"].toObject()[textActionName()].toObject()["shortcut"].toString(), QStringLiteral("default")});
+    settings.actions.insert(imageCopyActionName(), {QString{}, QString{}, doc["actions"].toObject().value(imageCopyActionName()).toObject().value("shortcut").toString(), QStringLiteral("default")});
     for (const auto& entry : doc["profiles"].toArray()) settings.profiles.insert(entry.toObject()["id"].toString(), entry.toObject());
     const auto archive = doc["archive"].toObject();
     settings.archive.keepUploads = archive["keepUploads"].toBool();
