@@ -66,7 +66,9 @@ TooLargePrompt::TooLargePrompt(Model model,QWidget* parent)
  // its first height and clipped the text above, #2190) and no empty line waits for a status.
  hint_=Ui::label(this->hint(model_.width,model_.limitPixels),"secondary",this);
  hint_->setObjectName("tooLargeHint");hint_->setTextFormat(Qt::PlainText);hint_->setWordWrap(true);hint_->setAlignment(Qt::AlignLeft|Qt::AlignTop);
- line_=Ui::label(QString(),"secondary",this);line_->setObjectName("tooLargeSaveLine");line_->setTextFormat(Qt::PlainText);line_->setWordWrap(true);line_->setAlignment(Qt::AlignLeft|Qt::AlignTop);
+ // One line, shortened to fit (a name in the middle, a failure at its end, opened in full from the keyboard
+ // or a click), so a long status never needs more than the hint's room.
+ line_=new Ui::ElidedLabel(this);Ui::role(line_,"secondary");line_->setObjectName("tooLargeSaveLine");line_->setTextFormat(Qt::PlainText);line_->setElideMode(Qt::ElideMiddle);line_->setAlignment(Qt::AlignLeft|Qt::AlignTop);
  auto* area=new QWidget(this);status_=new QStackedLayout(area);status_->setContentsMargins(0,0,0,0);status_->addWidget(hint_);status_->addWidget(line_);box->addWidget(area);
  if(!model_.destination.isEmpty()){auto* where=Ui::label(QString(),"meta",this);where->ensurePolished();where->setText(where->fontMetrics().elidedText(model_.destination,Qt::ElideMiddle,inner));where->setToolTip(model_.destination);where->setAccessibleName(model_.destination);where->setTextFormat(Qt::PlainText);where->setObjectName("tooLargeDestination");where->setWordWrap(true);box->addWidget(where);}
  cancel_=new QPushButton(QStringLiteral("Discard"),this);cancel_->setObjectName("tooLargeDiscard");cancel_->setToolTip(QStringLiteral("Discard the capture"));
@@ -105,8 +107,9 @@ void TooLargePrompt::refresh(){
  if(saving_)text=QStringLiteral("Saving a copy…");
  else if(!saveError_.isEmpty()){text=QStringLiteral("Couldn't save the copy: ")+saveError_;role="danger";}
  else if(!saved_.isEmpty()){text=QStringLiteral("Saved ")+QFileInfo(saved_).fileName();role="success";}
- // A failure wraps in the hint's room; a saved copy's tooltip names its whole path.
+ // A failure can be opened in full; a saved copy's tooltip names its whole path.
  const bool failed=!saveError_.isEmpty();
+ line_->setElideMode(failed?Qt::ElideRight:Qt::ElideMiddle);line_->setRevealable(failed);if(failed){line_->setRevealText(text);line_->setRevealTitle(QStringLiteral("Save a copy failed"));}
  line_->setText(text);line_->setToolTip(!saved_.isEmpty()&&!failed&&!saving_?saved_:text);Ui::role(line_,role);line_->setAccessibleName(text);
  status_->setCurrentWidget(text.isEmpty()?hint_:line_);
 }

@@ -6,6 +6,7 @@
 
 class QLabel;class QPushButton;
 class QStackedLayout;
+namespace putgd::Ui {class ElidedLabel;}
 
 // #2183: what the editor shows instead of itself when a scrolling capture is over
 // its 24-megapixel admission. It says so and why (the capture's size against the
@@ -60,6 +61,6 @@ private:
  QString saved_,saveError_;
  FileDialog* chooser_=nullptr;
  QPushButton *upload_=nullptr,*save_=nullptr,*cancel_=nullptr;
- QLabel *hint_=nullptr,*line_=nullptr;QStackedLayout* status_=nullptr;
+ QLabel* hint_=nullptr;Ui::ElidedLabel* line_=nullptr;QStackedLayout* status_=nullptr;
 };
 }
