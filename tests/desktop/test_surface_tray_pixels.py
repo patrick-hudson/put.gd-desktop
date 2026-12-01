@@ -210,6 +210,13 @@ class TheOpenMenu(unittest.TestCase):
         self.assertEqual(tp.unknown_lines(scroll, cut), [])
         self.assertEqual([m and m['text'] for m in tp.align(scroll, cut)], [l['text'] for l in cut])
         self.assertEqual(tp.repeated_labels(scroll, cut + [dict(cut[0])]), ['Capture scrolling region'])
+        self.assertTrue(tp.repeated_labels(scroll, cut + [dict(cut[2])]))  # two cut lines are one row too many
+        # A whole row OCR ends with a stray period stays that row, not the longer one it starts.
+        stray = [dict(l) for l in seen]
+        stray[2] = dict(text='Capture scrolling region.', rect=[0, 0, 1, 1])
+        self.assertEqual([m and m['text'] for m in tp.align(scroll, stray)],
+                         ['Capture scrolling region', 'Capture region & edit', None, 'Edit image'])
+        self.assertEqual(tp.repeated_labels(scroll, stray), ['Capture scrolling region'])
         self.assertLess(tp.label_score('Capture region', 'Capture.'), .85)  # too short to stand for a row
 
     def test_a_mark_read_from_the_menu_corner_does_not_move_the_row_box(self):
