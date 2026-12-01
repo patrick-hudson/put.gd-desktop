@@ -1889,7 +1889,9 @@ void OperationService::adoptPageCovers(Job job,bool cancel,Error failure) {
    // pointing at its original.
    for(auto it=shared->replacedFiles.cbegin();it!=shared->replacedFiles.cend();++it){
     const int place=it.key().toInt();if(place<0||place>=items.size())continue;
-    auto entry=items[place].toObject();entry["covered"]=true;entry["path"]=QString();entry["sha256"]=QString();items[place]=entry;
+    // The marker in place of a SHA-256 keeps the row identifiable (a row with no History ID needs one): it
+    // matches no bytes, so the row reads "no copy left" and never resolves to the original.
+    auto entry=items[place].toObject();entry["covered"]=true;entry["path"]=QString();entry["sha256"]=QString::fromLatin1(coveredCopyLost);items[place]=entry;
    }
    if(auto error=checkpoint()){e=error;return QJsonObject{};}
    if(adoptFailureForTesting_){e={"page_build_failed","Synthetic failure while keeping the redacted copy.",{}};return QJsonObject{};}

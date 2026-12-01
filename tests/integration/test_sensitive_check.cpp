@@ -692,6 +692,16 @@ private slots:
   const QJsonObject draft{{"rows",QJsonArray{QJsonObject{{"historyId",item},{"sha256",inspected.value("sha256").toString()},{"pageSource",op.items.first().artifact.id}}}},{"fromPage",op.items.first().artifact.id},{"editKind","edit"}};
   const auto row=call([&](JsonReply r){f.pages->draft("set",{{"draft",draft},{"revision",revision}},r);}).result["rows"].toArray().first().toObject();
   QVERIFY(!row.value("available").toBool());QCOMPARE(row.value("reason").toString(),QString("covered_gone"));
+  // #2179 Sol D5: Edit page of the same page when the item has no History ID (as page.inspect gives an item it can't
+  // name): the draft still loads, beside a row that keeps its History ID, and the covered row shows no copy left.
+  QVERIFY(!inspected.value("sha256").toString().isEmpty());
+  const QJsonObject unnamed{{"rows",QJsonArray{QJsonObject{{"historyId",""},{"sha256",inspected.value("sha256").toString()},{"pageSource",op.items.first().artifact.id}},QJsonObject{{"historyId",item}}}},{"fromPage",op.items.first().artifact.id},{"editKind","edit"}};
+  const auto current=call([&](JsonReply r){f.pages->draft("get",{},r);}).result["revision"].toDouble();
+  const auto loaded=call([&](JsonReply r){f.pages->draft("set",{{"draft",unnamed},{"revision",current}},r);});
+  QVERIFY2(!loaded.error,qPrintable(loaded.error.message));
+  const auto rows=loaded.result["rows"].toArray();QCOMPARE(rows.size(),2);
+  QVERIFY(!rows.at(0).toObject().value("available").toBool());QCOMPARE(rows.at(0).toObject().value("reason").toString(),QString("covered_gone"));
+  QVERIFY(rows.at(1).toObject().value("available").toBool());
  }
  void aSelectionUploadsEachFileCovered(){
   Fixture f(page({"nothing"}),true,false,everyKind);PUTGD_TRY_VERIFY(f.operations->ready());
