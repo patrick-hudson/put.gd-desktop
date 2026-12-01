@@ -459,8 +459,19 @@ void PageComposer::load(){
  readDraft([this](Error error,const QJsonObject& answer,bool current){
   if(!current){updateBand();return;}
   if(error){setStatus(error.message,true);updateBand();return;}
-  if(saving_||dirty_||saveDelay_->isActive()){reloadPending_=true;updateBand();return;}apply(answer);
+  showRead(answer);
  });
+}
+void PageComposer::showRead(const QJsonObject& answer){
+ // The first draft the window reads: a title typed before it arrived couldn't be saved yet (save waits for a
+ // loaded window), so it is kept on that draft and saved now, never dropped and never leaving the window unloaded.
+ if(!loaded_){
+  bool kept=false;auto merged=answer;merged["draft"]=keepLocalEdits(answer.value("draft").toObject(),kept);
+  apply(merged);base_=answer.value("draft").toObject();if(kept){saveDelay_->stop();save();}return;
+ }
+ // Later reads wait for the person's own edits to be saved, then read again (#2179 Sol S9).
+ if(saving_||dirty_||saveDelay_->isActive()){reloadPending_=true;updateBand();return;}
+ apply(answer);
 }
 void PageComposer::readDraft(std::function<void(Error,const QJsonObject&,bool current)> then){
  // Every page.draft get goes through here, one at a time. A request while one is on its way waits for a read started
@@ -1065,10 +1076,10 @@ void PageComposer::editPage(const QString& historyId,std::function<void(Error)> 
   });
  };
  if(!loaded_){
-  // An earlier read may have loaded the window meanwhile and the person may be typing: their edits wait for their
-  // save, as on any read (#2179 Sol S9).
+  // An earlier read may have loaded the window meanwhile and the person may be typing: their edits are kept, as on
+  // any read (#2179 Sol S9).
   readDraft([this,historyId,done,asNew](Error error,const QJsonObject& answer,bool current){if(error){setStatus(error.message,true);if(done)done(error);return;}
-   if(current&&(saving_||dirty_||saveDelay_->isActive()))reloadPending_=true;else if(current)apply(answer);editPage(historyId,done,asNew);});return;
+   if(current)showRead(answer);editPage(historyId,done,asNew);});return;
  }
  if(!rows.isEmpty()&&draft_.value("fromPage").toString()==historyId){if(done)done({});return;}
  go();
@@ -1123,7 +1134,7 @@ void PageComposer::command(const QJsonObject& params,std::function<void(Error,QJ
   if(!live_){reply({},state());return;}
   flush([this,reply](Error flushed){if(flushed){reply(flushed,state());return;}
    refreshing_=true;updateBand();
-   readDraft([this,reply](Error error,const QJsonObject& a,bool current){if(current&&!error&&!saving_&&!dirty_&&!saveDelay_->isActive())apply(a);else updateBand();reply(error,state());});});
+   readDraft([this,reply](Error error,const QJsonObject& a,bool current){if(current&&!error)showRead(a);else updateBand();reply(error,state());});});
   return;
  }
  if(action=="close"){close();reply({},state());return;}

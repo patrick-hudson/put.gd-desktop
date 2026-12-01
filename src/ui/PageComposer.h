@@ -143,6 +143,8 @@ private:
  // the one the window holds (an error is always current). Requests made while a read is on its way share the next.
  void readDraft(std::function<void(Error,const QJsonObject&,bool current)> then);
  void startRead(QList<std::function<void(Error,const QJsonObject&,bool)>> waiting);
+ // Shows a current read: the first one keeps a title typed before it (and saves it); later ones wait for unsaved edits.
+ void showRead(const QJsonObject& answer);
  bool reading_=false;QList<std::function<void(Error,const QJsonObject&,bool)>> readAfter_;
  Ui::ActivityStrip* loading_=nullptr;QTimer* loadingDelay_=nullptr;
  QList<std::function<void(Error)>> afterSave_;

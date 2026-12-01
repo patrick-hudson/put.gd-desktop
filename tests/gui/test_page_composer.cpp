@@ -4,6 +4,7 @@
 #include <QApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QLineEdit>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -282,6 +283,16 @@ private slots:
   PUTGD_TRY_COMPARE(h.resident.draft.value("rows").toArray().first().toObject().value("caption").toString(),QString("Mine"));
   PUTGD_TRY_COMPARE(finished,2);
   QCOMPARE(h.captions()[0]->toPlainText(),QString("Mine"));
+ }
+ // #2179 cubic: a title typed while the window's first read is on its way can't be saved yet. When the read answers,
+ // the window loads and the title is kept and saved, never dropped and never leaving the window unloaded.
+ void aTitleTypedBeforeTheFirstReadIsKept(){
+  Harness h;h.resident.holdGets=true;h.composer.show();PUTGD_TRY_COMPARE(int(h.resident.held.size()),1);
+  auto* title=h.composer.findChild<QLineEdit*>("pageTitle");QVERIFY(title);title->setFocus();QTest::keyClicks(title,"Early");
+  h.resident.holdGets=false;h.resident.held.takeFirst()();
+  PUTGD_TRY_VERIFY(h.composer.state().value("loaded").toBool());
+  PUTGD_TRY_COMPARE(h.resident.draft.value("title").toString(),QString("Early"));
+  QCOMPARE(title->text(),QString("Early"));QCOMPARE(h.composer.state().value("rows").toArray().size(),3);
  }
  // A destination the person chose for the draft that can no longer show pages (or is gone) stays chosen and
  // blocks Share; the page never goes to another bucket on its own (council round 2: a wrong-bucket share is silent).
