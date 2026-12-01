@@ -99,7 +99,7 @@ private slots:
         QPointer<QMessageBox> wide = Ui::notice(&parent, "Error — put.gd", "Couldn't save your draft: another put.gd window holds it open.", Ui::DialogTone::Error);
         wide->show();
         PUTGD_TRY_VERIFY(wide && wide->isVisible());
-        auto* heading = wide->findChild<QLabel*>("qt_msgbox_label");
+        auto* heading = wide->findChild<QLabel*>("dialogHeading");
         QApplication::processEvents();
         // The case itself: wider than the column, narrower than QMessageBox's soft limit.
         const int natural = heading->fontMetrics().horizontalAdvance(heading->text());

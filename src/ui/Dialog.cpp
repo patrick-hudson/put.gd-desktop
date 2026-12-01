@@ -90,6 +90,7 @@ class Message final : public QMessageBox {
 public:
     Message(DialogTone tone, const QString& title, const QString& text, StandardButtons buttons, QWidget* parent)
         : QMessageBox(QMessageBox::NoIcon, title, text, buttons, parent), tone_(tone) {
+        heading_->setObjectName(QStringLiteral("dialogHeading"));
         const auto name = glyphName(tone);
         if (!name.isEmpty()) {
             glyph_ = new QLabel(this);
@@ -115,7 +116,12 @@ protected:
     void showEvent(QShowEvent* event) override {
         QMessageBox::showEvent(event);
         auto* grid = qobject_cast<QGridLayout*>(layout());
-        auto* title = findChild<QLabel*>("qt_msgbox_label");
+        // The card's own heading: QMessageBox turns its label's word wrap off whenever the box is
+        // narrower than its soft limit (half the screen, at most 500 px), which would cut a heading
+        // a little wider than the column. Its label stays, hidden, for QMessageBox::text().
+        if (auto* stock = findChild<QLabel*>("qt_msgbox_label")) stock->hide();
+        auto* title = heading_;
+        title->setText(text());
         auto* body = findChild<QLabel*>("qt_msgbox_informativelabel");
         auto* buttons = findChild<QDialogButtonBox*>();
         if (!grid || !title || !buttons) return;
@@ -222,6 +228,7 @@ private:
     DialogTone tone_;
     QLabel* glyph_ = nullptr;
     QScrollArea* scroll_ = nullptr;
+    QLabel* heading_ = new QLabel(this);
 };
 
 Message* message(QWidget* parent, DialogTone tone, const QString& title, const QString& text, QMessageBox::StandardButtons buttons) {
@@ -241,7 +248,12 @@ Message* message(QWidget* parent, DialogTone tone, const QString& title, const Q
     box->setOption(QMessageBox::Option::DontUseNativeDialog);
 #endif
     // The type roles of put.gd's other dialogs and prompts: a section title over body text.
-    if (auto* heading = box->findChild<QLabel*>("qt_msgbox_label")) role(heading, "sectionTitle");
+    if (auto* heading = box->findChild<QLabel*>("dialogHeading")) {
+        role(heading, "sectionTitle");
+        heading->setTextFormat(Qt::PlainText);
+        heading->setWordWrap(true);
+        heading->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    }
     if (auto* consequence = box->findChild<QLabel*>("qt_msgbox_informativelabel")) {
         role(consequence, "body");
         // Messages are plain text, the explanation as well as the heading.
