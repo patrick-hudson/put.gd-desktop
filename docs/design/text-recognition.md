@@ -1409,8 +1409,10 @@ other tool active it does not. The user's side is in the
       address.
   - Where a kind's shape fixes the alphabet, the usual confusions are allowed: `O` for `0`, `l` and
     `I` for `1`, `S` for `5` and `B` for `8` inside numbers, and a misread character or two inside
-    a token (lowercase `i` reads as `1` too). For the phone kind only (#2085), the run of letters that
-    opens an ID is its prefix, not misread digits (`SO-202690544`, the SKU `B673-4266`):
+    a token (lowercase `i` reads as `1` too). The digit view applies only to a word that holds a digit
+    and no letter outside `O`, `l`, `I`, `i`, `S` and `B`; any other word is read as written. For the
+    phone kind only (#2085), within such a word the run of letters that opens an ID is its prefix, not
+    misread digits (`SO-202690544`, the SKU `B673-4266`):
     - The run starts the word, after any leading punctuation except a dialling form's `+`
       (`(SO-202618505`). Or, when the word starts with a digit or a `+`, the run starts at the first
       letter that follows a character no number is written with: not a digit, a space, or one of
@@ -1420,20 +1422,21 @@ other tool active it does not. The user's side is in the
       tail it reads on into, below), zero to four digits or look-alikes and then a hyphen and a digit
       follow it (`S0-202690544`, `B673-4266`).
     - A run of only `O`, `l`, `I` and `i` is still a misread digit (`O20 7946 0958`,
-      `l-800-555-0199`), and so is an `S` or `B` with no hyphen after it (`555 S1B 4567`).
+      `l-800-555-0199`), and so is a single-letter run of `S` or `B` with no hyphen after it
+      (`555 S1B 4567`).
     - A single hyphen-joined `S` or `B` is read as a digit again in two places. One is after a
       phone's own group: the word before it, in the same column, is one to four digits, optionally
       with `(`, `)` or a leading `+` (`Tel 555 S12-3456`). The other is after a phone label (below).
       Runs of two letters or more stay a prefix after a label (`Tel SO-202690544` is no phone).
-    - A phone label here is a calling word on its own, ignoring case and with a trailing `.`, `:` or
-      `#`: `tel`, `tele`, `telefon`, `telefone`, `telephone`, `telefono`, `tlf`, `phone`, `ph`,
+    - A phone label here is a calling word on its own, ignoring case and with any number of trailing
+      `.`, `:` or `#`: `tel`, `tele`, `telefon`, `telefone`, `telephone`, `telefono`, `tlf`, `phone`, `ph`,
       `mobile`, `mobil`, `mob`, `movil`, `cell`, `cel`, `celular`, `handy`, `fax`, `msisdn`,
       `whatsapp`, `contact` or `kontakt`. `number`, `num`, `no` and `nr` count only right after one in
       the same column (`Phone No:`). This is narrower than the phone-word test for settings below:
       `call`, a phone word inside a longer word (`Hotel`, `Cancelled`) and `Order No:` are no labels.
       The label is the nearest word before on the line, back past words that are only punctuation
-      within the column. A colon read as its own word counts after a calling word in the same column
-      (`Tel` `:` `B6 73-4266`). A label that ends in a colon may stand one column before
+      within the column. A word of punctuation holding a colon counts after a label in the same column,
+      a calling word or a `Phone No` pair (`Tel` `:` `B6 73-4266`). A label that ends in a colon may stand one column before
       (`Phone:` and a column gap, then `B6 73-4266`); the walk stops at a second column gap.
 
     Cards, addresses and every other kind keep the plain digit view. A number separated by dots alone is a phone number only as 3-3-4 or in pairs, so a
@@ -1592,13 +1595,14 @@ other tool active it does not. The user's side is in the
       shorter numbers;
     - the tail of an ID whose prefix recognition read as a word of its own (#2085), for a candidate
       that doesn't start with `+`. The candidate starts right after a space that follows the prefix
-      word on the same recognized line, with the two boxes no more than one and a half of the prefix
-      word's characters apart, and in one of two forms:
-      - The prefix word is any leading punctuation except `+`, then an ASCII letter, then one or more
-        letters or digits, then a hyphen (`S0-` `202673556,`). A word that names a phone, as the
+      word on the same recognized line, with the next box starting at or to the right of the prefix
+      word's left edge and no more than one and a half of the prefix word's characters past its right
+      edge, and in one of two forms:
+      - The prefix word is any leading characters other than ASCII letters, digits, `_` and `+`, then
+        an ASCII letter, then one or more ASCII letters or digits, then a hyphen (`S0-` `202673556,`). A word that names a phone, as the
         settings rule below reads names, keeps its number (`Tel- 555 0143`).
-      - The prefix word is any leading punctuation except `+`, then `S` or `B`, then one to three
-        digits or look-alikes. Its next word, in the digit view, is one to three digits, a hyphen and
+      - The prefix word is the same kind of leading characters, then `S` or `B`, then one to three
+        digits or `O`, `l`, `I` or `i`. Its next word, in the digit view, is one to three digits, a hyphen and
         two to four digits (an optional `,` or `;` after them), fewer than seven digits in all
         (`B6` `73-4266`). And reading on into that next word must be what keeps the `S` or `B` a
         letter (no phone label or phone group before it, as above).
