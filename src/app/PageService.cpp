@@ -1,6 +1,7 @@
 #include "PageService.h"
 #include "core/Log.h"
 #include "core/UploadNaming.h"
+#include "encrypt/PageBundle.h"
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -95,11 +96,11 @@ private:
  static qint64 bundleSlice(const OperationItem& item,const QJsonArray& shown,qsizetype k) {
   if(item.page.value("file").toObject().isEmpty()||item.artifact.path.isEmpty()||k>=shown.size())return -1;
   QFile bundle(item.artifact.path);if(!bundle.open(QIODevice::ReadOnly)||bundle.size()!=item.artifact.bytes)return -1;
-  const auto head=bundle.read(4);if(head.size()!=4)return -1;
-  const qint64 manifest=(qint64(uchar(head[0]))<<24)|(qint64(uchar(head[1]))<<16)|(qint64(uchar(head[2]))<<8)|qint64(uchar(head[3]));
-  qint64 offset=4+manifest,total=4+manifest;
-  for(qsizetype j=0;j<shown.size();++j){const auto size=qint64(shown[j].toObject().value("size").toDouble());if(j<k)offset+=size;total+=size;}
-  return total==bundle.size()?offset:-1;
+  // The format's own reader: the manifest's exact bytes and rules, and sizes that fill the bundle exactly.
+  encrypt::PageManifest manifest;if(encrypt::readPageBundleHead(bundle,bundle.size(),manifest)||manifest.items.size()!=shown.size())return -1;
+  qint64 offset=bundle.pos();
+  for(qsizetype j=0;j<k;++j)offset+=manifest.items[j].size;
+  return manifest.items[k].size==qint64(shown[k].toObject().value("size").toDouble())?offset:-1;
  }
  HistoryStore store_;QSet<QString> active_;Settings settings_;QHash<QString,Operation> operations_;
 };
@@ -152,8 +153,7 @@ QString PageService::pageName(const QJsonObject& record,const Settings& settings
   name=UploadNaming::candidate(artifact,settings.namingMode,false,255,settings.randomName);
   if(name.isEmpty())name=artifact.name;
  }
- for(auto& c:name)if(c=='/'||c=='\\'||c.category()==QChar::Other_Control)c='_';
- if(name.size()>maximumName){name.truncate(maximumName);if(name.back().isHighSurrogate())name.chop(1);}
+ name=encrypt::pageItemName(name);
  return name.isEmpty()?QStringLiteral("item"):name;
 }
 void PageService::load() {
@@ -353,10 +353,13 @@ void PageService::admit(const QJsonObject& params,JsonReply reply) {
   QList<OperationService::PageSource> sources;QJsonArray shown;QStringList pins;
   for(const auto& value:*found){const auto o=value.toObject();sources.append(sourceFrom(o));for(const auto& id:o.value("operations").toArray())if(!pins.contains(id.toString()))pins.append(id.toString());}
   for(const auto& s:sources)shown.append(QJsonObject{{"name",s.name},{"type",s.type},{"size",double(s.bytes)},{"caption",s.caption}});
+  title=encrypt::pageTitle(title);
   const QJsonObject manifest{{"v",1},{"title",title},{"items",shown}};
   const auto manifestBytes=OperationService::pageManifestBytes(manifest).size();
   const auto content=OperationService::pageBundleBytes(manifest);const auto limit=operations_.pageLimit();
   if(manifestBytes>maximumManifest){reply({"page_too_large","The captions and names are too long for one page. Shorten some captions.",{{"manifestBytes",double(manifestBytes)},{"limitBytes",double(maximumManifest)},{"contentBytes",double(content)}}},{});return;}
+  // Every other rule of the format (names, types, captions), as the viewer will check them.
+  if(auto error=OperationService::checkPageManifest(manifest)){reply(error,{});return;}
   if(content>limit){
    // The items that push it over: the largest first, until what is left fits.
    QList<int> order;for(int i=0;i<sources.size();++i)order.append(i);

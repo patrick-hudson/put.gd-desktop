@@ -20,6 +20,7 @@
 #include "core/UploadNaming.h"
 #include "core/EncryptJob.h"
 #include "core/HelperFiles.h"
+#include "encrypt/PageBundle.h"
 #include "core/HostEnvironment.h"
 #include "FileUploads.h"
 #include "FalseAlarmReports.h"
@@ -1648,23 +1649,20 @@ bool OperationService::encryptItems(Operation& op,const ProviderCapabilities& ca
  return true;
 }
 // Share as one page (#2179).
-QByteArray OperationService::pageManifestBytes(const QJsonObject& manifest) {
- // Keys in the format's order (QJsonObject would sort them): {"v":1,"title":…,"items":[{"name","type","size","caption"}…]}.
- const auto text=[](const QString& value){auto quoted=QJsonDocument(QJsonArray{value}).toJson(QJsonDocument::Compact);return quoted.mid(1,quoted.size()-2);};
- QByteArray out="{\"v\":1,\"title\":"+text(manifest.value("title").toString())+",\"items\":[";
- const auto items=manifest.value("items").toArray();
- for(qsizetype i=0;i<items.size();++i){
-  const auto item=items[i].toObject();
-  if(i)out+=',';
-  out+="{\"name\":"+text(item.value("name").toString())+",\"type\":"+text(item.value("type").toString())+",\"size\":"+QByteArray::number(qint64(item.value("size").toDouble()))+",\"caption\":"+text(item.value("caption").toString())+"}";
- }
- return out+"]}";
+namespace {
+encrypt::PageManifest pageManifest(const QJsonObject& manifest) {
+ encrypt::PageManifest out;out.title=manifest.value("title").toString();
+ for(const auto& value:manifest.value("items").toArray()){const auto item=value.toObject();out.items.append({item.value("name").toString(),item.value("type").toString(),qint64(item.value("size").toDouble()),item.value("caption").toString()});}
+ return out;
 }
+}
+// The page format's own encoding and size (src/encrypt/PageBundle.h), from the manifest as an operation records it.
+QByteArray OperationService::pageManifestBytes(const QJsonObject& manifest) {return encrypt::encodePageManifest(pageManifest(manifest));}
 qint64 OperationService::pageBundleBytes(const QJsonObject& manifest) {
- qint64 total=4+pageManifestBytes(manifest).size();
- for(const auto& item:manifest.value("items").toArray())total+=qint64(item.toObject().value("size").toDouble());
- return total;
+ QList<qint64> sizes;for(const auto& item:manifest.value("items").toArray())sizes.append(qint64(item.toObject().value("size").toDouble()));
+ return encrypt::pageBundleBytes(pageManifestBytes(manifest).size(),sizes);
 }
+Error OperationService::checkPageManifest(const QJsonObject& manifest) {return encrypt::checkPageManifest(pageManifest(manifest));}
 void OperationService::pinSources(const QStringList& ids) {for(const auto& id:ids)if(!id.isEmpty())++pins_[id];}
 void OperationService::unpinSources(const QStringList& ids) {for(const auto& id:ids){auto it=pins_.find(id);if(it==pins_.end())continue;if(--*it<=0)pins_.erase(it);}}
 void OperationService::releasePagePins(const QString& id) {if(const auto pins=pagePins_.take(id);!pins.isEmpty())unpinSources(pins);}
@@ -1919,8 +1917,9 @@ bool OperationService::buildPage(Operation& op,const Job& job,const ProviderCapa
  }
  // The bundle is the item's own artifact under the History ID it already has; the page uploads under a random name.
  item.artifact.path=result.bundle.path;item.artifact.sha256=result.bundle.sha256;item.artifact.bytes=result.bundle.bytes;
- const auto pageName=EncryptJob::randomName("html");
- auto file=result.page;file.name=pageName;file.mime="text/html";file.category="other";
+ // The job named the page randomly (12 letters and digits, .html): that is the upload's name, kept by Retry.
+ const auto pageName=result.page.name;
+ auto file=result.page;
  item.page["file"]=file.toJson();item.page["built"]=true;item.page["encrypted"]=encrypting;item.page["pageBytes"]=double(file.bytes);item.page["contentBytes"]=double(result.bundle.bytes);
  if(encrypting)item.encrypt={{"status","encrypted"},{"form","inline"},{"key",result.key},{"passphrase",!passphrase.isEmpty()},{"page",file.toJson()}};
  item.candidate=pageName;item.phase="stored";

@@ -118,6 +118,8 @@ public:
  // The manifest's exact bytes (compact, keys in the format's order) and the bundle's size for it.
  static QByteArray pageManifestBytes(const QJsonObject& manifest);
  static qint64 pageBundleBytes(const QJsonObject& manifest);
+ // The format's manifest rules (page_damaged with details.rule when one breaks).
+ static Error checkPageManifest(const QJsonObject& manifest);
  // One item's bytes as admission resolved them: the retained artifact, a local copy of equal size, or a page's
  // covered copy. The page job checks size and SHA-256 again while it reads.
  // offset >= 0: the bytes are a slice of another page's retained bundle or kept copy at `path`; sharePage copies them into the new
@@ -564,7 +566,7 @@ private:
  QHash<QString,int> pins_;
  QHash<QString,QStringList> pagePins_; // a page operation's pins, released when its job ends
  std::function<bool(const QJsonObject&)> pageDraftReturn_;std::function<bool()> pageDraftEmpty_;
- qint64 pageLimit_=67108864LL;
+ qint64 pageLimit_=67108864LL; // encrypt::pageLimit
  // Builds the page of a page operation that has none (or none left) before naming; false when its journal write failed.
  // Stops the run (returns false) when the page couldn't be built or its journal write failed; the operation is then failed.
  bool buildPage(Operation& op,const Job& job,const ProviderCapabilities&,const std::function<bool(const OperationItem&)>& saveItem);
