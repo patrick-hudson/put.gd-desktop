@@ -547,6 +547,12 @@ private slots:
   // Copy result writes the upload's own format again.
   PUTGD_TRY_COMPARE(operations.diagnostics()["activeOperations"].toInt(),0);
   source.copied={};bool replied=false;operations.copyResult(single,[&](Error e,QJsonObject){QVERIFY(!e);replied=true;});PUTGD_TRY_VERIFY(replied);QCOMPARE(source.copied.text,markdown(one));
+  // #2207: with no automatic copy recorded (an upload detached from a pending list), Copy result's own record
+  // still counts every link it copied and names the format, so the notice doesn't say "Link copied".
+  {auto cleared=journal.operation(batch);cleared.copy={};QVERIFY(!journal.saveOperation(cleared));}
+  replied=false;operations.copyResult(batch,[&](Error e,QJsonObject){QVERIFY(!e);replied=true;});PUTGD_TRY_VERIFY(replied);
+  PUTGD_TRY_COMPARE(journal.operation(batch).copy.value("copied").toInt(),3);
+  QCOMPARE(journal.operation(batch).copy.value("format").toString(),QString("markdown"));QCOMPARE(source.copied.text,lines.join('\n'));
   // History: Copy link stays the bare link whatever the setting; Copy as Markdown and HTML on request.
   replied=false;history.copyLink(one.artifact.id,[&](Error e,QJsonObject r){QVERIFY(!e);QCOMPARE(r["format"].toString(),QString("link"));replied=true;});PUTGD_TRY_VERIFY(replied);QCOMPARE(source.copied.text,one.link());
   replied=false;history.copyLink(one.artifact.id,[&](Error e,QJsonObject){QVERIFY(!e);replied=true;},"markdown");PUTGD_TRY_VERIFY(replied);QCOMPARE(source.copied.text,markdown(one));

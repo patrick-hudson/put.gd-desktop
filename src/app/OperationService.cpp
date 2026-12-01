@@ -2372,7 +2372,10 @@ void OperationService::performCopy(Operation op,bool explicitCopy,JsonReply repl
  if(urls.isEmpty()&&files.isEmpty()) {op.copyStatus="no_result";record(op);return;}
  CopyPayload payload;
  if(!urls.isEmpty()) {payload.kind="text";payload.text=urls.join('\n');
-  // #2180: the completion notice names a Markdown or HTML copy, also when no automatic copy was recorded.
+  // The completion notice counts and names what this copy holds (#2207), also when no automatic copy was
+  // recorded: one upload detached from a pending list before its own copy. A Markdown or HTML copy says so (#2180).
+  bool sealed=true;for(const auto& item:std::as_const(op.items))if(item.linkAvailable())sealed&=item.encrypted();
+  op.copy={{"links",int(urls.size())},{"copied",int(urls.size())},{"encrypted",sealed}};
   if(op.settings.linkFormat!="link")op.copy["format"]=op.settings.linkFormat;}
  else {payload.kind="files";payload.files=files;}
  auto suppression=std::make_shared<QJsonObject>();
