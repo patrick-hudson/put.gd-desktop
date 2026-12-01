@@ -3420,10 +3420,10 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
  QList<QString> plain,numbers,hex;
  for(const auto& word:candidates){const auto text=normalized(word.text);plain.append(text);numbers.append(digitView(text));hex.append(hexView(text));}
  // #2085: the phone rule's own digit view, which keeps an ID's letter prefix (digitView). A bare group
- // of up to four digits before the word on its line ("555", "(555)", "+1") is a phone's.
+ // of up to four digits before the word on its line ("555", "(555)", "+1"), not a column apart, is a phone's.
  QList<QString> phoneDigits;
  {static const QRegularExpression group(QStringLiteral("^[(+]?\\d{1,4}\\)?$"));
-  for(qsizetype i=0;i<plain.size();++i)phoneDigits.append(digitView(plain.at(i),true,i>0&&candidates.at(i-1).line==candidates.at(i).line&&group.match(plain.at(i-1)).hasMatch()));}
+  for(qsizetype i=0;i<plain.size();++i)phoneDigits.append(digitView(plain.at(i),true,i>0&&candidates.at(i-1).line==candidates.at(i).line&&!columnGap(plain,candidates,int(i))&&group.match(plain.at(i-1)).hasMatch()));}
  const auto email=emailView(plain,candidates);
  const QList<QString>* views[4]={&plain,&numbers,&hex,&email};
  const auto full=wrappingLines(candidates);
@@ -3504,8 +3504,10 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
       const auto& left=plain.at(a);const auto& ra=candidates.at(a).rect;const auto& rb=candidates.at(b).rect;
       const double glyph=double(ra.width())/qMax<qsizetype>(1,left.size());
       if(candidates.at(a).line==candidates.at(b).line&&rb.left()>=ra.left()&&rb.left()-ra.right()<=1.5*glyph&&prefix.match(left).hasMatch()&&!namesPhone(left.chopped(1))){
-       // Only the tail itself: a phone after it in the span is matched as usual (SO- 202673556 555-201-3344).
-       qsizetype tail=start;while(tail<t.size()&&joined.owner.at(tail)==b)++tail;
+       // Only the tail itself: a phone after it is matched as usual (SO- 202673556 555-201-3344).
+       // The tail's own digits, not the rest of its word: a phone in the next CSV cell is matched too
+       // (SO- 202673556,555-201-3344).
+       qsizetype tail=start;while(tail<end&&joined.owner.at(tail)==b)++tail;
        offset=tail;continue;}
      }
      // #2085: spreadsheet cells that run together: an amount with its cents after a space (446.41
@@ -3534,8 +3536,10 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
      for(qsizetype end=found.capturedStart()+1;end<found.capturedEnd();++end)if(joined.text.at(end)==' '&&timestamp(joined.text.mid(found.capturedStart(),end-found.capturedStart())))stamp=end;
      if(stamp>0){offset=stamp;continue;}
     }
-    // A span the amount rule above cut short is judged as cut (1234.56 5678.90 1234.56).
-    if(rule.category=="phone"&&length==found.capturedLength()&&rule.valid&&!rule.valid(found.captured())&&digits(found.captured())>15&&!((cardShaped(found.captured())||fours())&&evenlySpaced())){
+    // A span the amount rule above cut short is judged as cut (1234.56 5678.90 1234.56, and
+    // 23456789 87654321 12.50 splits into its two numbers).
+    const auto span=joined.text.mid(start,length);const qsizetype spanEnd=start+length;
+    if(rule.category=="phone"&&rule.valid&&!rule.valid(span)&&digits(span)>15&&!((cardShaped(span)||fours())&&evenlySpaced())){
      const auto accept=[&](qsizetype end){
       const auto prefix=joined.text.mid(found.capturedStart(),end-found.capturedStart());
       const auto shorter=rule.pattern.match(prefix);
@@ -3544,10 +3548,10 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
      };
      // #1820: the widest gap between the span's words first, where two fields (table columns) meet.
      bool split=false;
-     {const auto words=owners(joined,found.capturedStart(),found.capturedLength());int widest=-1,after=-1;
+     {const auto words=owners(joined,start,length);int widest=-1,after=-1;
       for(qsizetype i=1;i<words.size();++i){const int gap=candidates.at(words.at(i)).rect.left()-candidates.at(words.at(i-1)).rect.right();if(gap>widest){widest=gap;after=words.at(i);}}
-      if(after>=0)for(qsizetype end=found.capturedStart();end<found.capturedEnd();++end)if(joined.owner.at(end)==after){qsizetype space=end-1;while(space>found.capturedStart()&&!joined.text.at(space).isSpace())--space;if(space>found.capturedStart()&&joined.text.at(space).isSpace())split=accept(space);break;}}
-     if(!split)for(qsizetype end=found.capturedEnd()-1;end>found.capturedStart();--end){
+      if(after>=0)for(qsizetype end=found.capturedStart();end<spanEnd;++end)if(joined.owner.at(end)==after){qsizetype space=end-1;while(space>found.capturedStart()&&!joined.text.at(space).isSpace())--space;if(space>found.capturedStart()&&joined.text.at(space).isSpace())split=accept(space);break;}}
+     if(!split)for(qsizetype end=spanEnd-1;end>found.capturedStart();--end){
       if(!joined.text.at(end).isSpace())continue;
       const auto prefix=joined.text.mid(found.capturedStart(),end-found.capturedStart());
       const auto shorter=rule.pattern.match(prefix);
