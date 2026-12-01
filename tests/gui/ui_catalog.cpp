@@ -543,6 +543,8 @@ int main(int argc,char** argv){
  // thumbnail, a card for a file without one and for a link, and a count badge.
  {
   QImage thumbnail(640,400,QImage::Format_RGB32);{QPainter p(&thumbnail);QLinearGradient g(0,0,640,400);g.setColorAt(0,QColor(0x2f6f9f));g.setColorAt(1,QColor(0xe8b66d));p.fillRect(thumbnail.rect(),g);p.fillRect(60,60,300,40,QColor(255,255,255,200));}
+  // The drag picture's pointer margin follows XCURSOR_SIZE; the catalog draws it at the default size.
+  qunsetenv("XCURSOR_SIZE");
   using historydrag::Payload;auto payload=[](Payload::Kind kind,QStringList names,QString mime={}){Payload d;d.kind=kind;d.names=names;for(const auto& n:names)d.urls.append(kind==Payload::Kind::Files?QUrl::fromLocalFile("/home/synthetic/Pictures/"+n):QUrl("https://files.example.invalid/"+n));d.category=mime.startsWith("image/")||names.first().endsWith(".png")?"images":names.first().endsWith(".txt")?"text":"other";d.pressedThumbnail=true;return d;};
   const QList<std::pair<Payload,QImage>> drags{{payload(Payload::Kind::Files,{"Screenshot 2026-11-29 at 14.03.22.png"},"image/png"),thumbnail},{payload(Payload::Kind::Files,{"Screenshot 2026-11-29.png","Recording 2026-11-29.webm","notes.txt"}),thumbnail},
    {payload(Payload::Kind::Files,{"Quarterly budget review notes for the finance team.txt"}),{}},{payload(Payload::Kind::Links,{"Screenshot 2026-11-29 at 14.03.22.png"}),{}},{payload(Payload::Kind::Links,{"a.png","b.png"}),{}}};
