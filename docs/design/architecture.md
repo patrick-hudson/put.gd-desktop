@@ -222,11 +222,13 @@ were encrypted; the notice counts from it.
 Each link is written in the operation's `preferences.linkFormat` snapshot (#2180)
 by one formatter, `src/core/LinkFormat.cpp`, from the durable item read at dispatch:
 the bare link, Markdown or HTML. The image form needs an image type browsers draw
-(by the recorded MIME type) and a destination whose link serves the file's bytes, or a
-custom uploader link whose path ends in an image extension; nothing fetches the link; encrypted links, share pages,
+(by the recorded MIME type) and a destination whose link serves the file's bytes (a
+WebDAV link only when it isn't the file's own WebDAV address, the receipt's
+`objectReference.target`), or a custom uploader link whose path ends in an image extension; nothing fetches the link; encrypted links, share pages,
 videos and other files get the named-link form, and an encrypted link is named
 `Encrypted file`. File names are escaped and flattened to one line, a Markdown
-destination with spaces or parentheses goes in `<…>`, and an `&` that starts a
+destination with spaces, parentheses or a backslash goes in `<…>` with each backslash
+doubled, and an `&` that starts a
 character reference is escaped, so the rendered link is the recorded one. The
 operation's `copy` record keeps a non-default `format`. The desktop completion notice
 (`TrayController::completionMessage`) names it, also after Copy result, which records

@@ -122,7 +122,9 @@ Every comment an agent leaves on GitHub starts with the attribution note in
 asks to have posted word for word without attribution.
 Promote `nightly` to `main` only through `tools/releases/promote.py --open` (a `release:
 promote nightly YY.MDD.N` pull request from `nightly`, merged with a merge commit);
-its merge tags the stable `vYY.MDD.N` and stages its draft. There is no candidate
+its merge tags the stable `vYY.MDD.N` and stages its draft. The one exception is an
+older nightly the user names: build that promotion by hand as the runbook's
+"Promoting an older nightly" says. There is no candidate
 channel; stable publication stays manual after exact-asset acceptance. Never
 create, move or delete `v*` tags by hand. Hotfixes target `main` and are merged
 back into `nightly` by pull request. When the user asks for a release, follow
