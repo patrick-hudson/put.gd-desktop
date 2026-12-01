@@ -116,9 +116,7 @@ void TooLargePrompt::refresh(){
  line_->setElideMode(failed?Qt::ElideRight:Qt::ElideMiddle);line_->setRevealable(failed);if(failed){line_->setRevealText(text);line_->setRevealTitle(QStringLiteral("Save a copy failed"));}
  line_->setText(text);line_->setToolTip(!saved_.isEmpty()&&!failed&&!saving_?saved_:text);Ui::role(line_,role);line_->setAccessibleName(text);
  if(failed)line_->setAccessibleDescription(QStringLiteral("Save a copy failed. Press Enter to show the full text."));
- // Buttons enabled again (a chooser closed, a save ended) take the keyboard back: Close after a saved copy,
- // the failure line after a failed one, Save a copy… otherwise. Disabling them had dropped the focus.
- if(isVisible()&&save_->isEnabled()&&(!focusWidget()||!focusWidget()->isEnabled()))(failed?static_cast<QWidget*>(line_):!saved_.isEmpty()?cancel_:save_)->setFocus(Qt::OtherFocusReason);
+
  status_->setCurrentWidget(text.isEmpty()?hint_:line_);
 }
 bool TooLargePrompt::openSaveDialog(){
@@ -131,7 +129,7 @@ bool TooLargePrompt::chooseCopy(const QString& suggested){
  const bool opened=chooser_->open({FileDialog::Mode::Save,QStringLiteral("Save a copy — put.gd"),target.absolutePath(),target.fileName(),{{QStringLiteral("PNG image"),{QStringLiteral("*.png")}}}},[this](const FileDialog::Result& result){
   if(decided_||saving_)return;
   if(result.failed()){showSaveFailed(result.error);return;}
-  if(!result.chosen())return;
+  if(!result.chosen()){takeFocus();return;}
   auto path=result.path;if(!path.endsWith(QStringLiteral(".png"),Qt::CaseInsensitive))path+=QStringLiteral(".png");
   // The chooser confirmed the name it was given; a changed name that exists is confirmed there too, as the editor does.
   if(path!=result.path&&QFileInfo::exists(path)){chooseCopy(path);return;}
@@ -141,8 +139,14 @@ bool TooLargePrompt::chooseCopy(const QString& suggested){
  refresh();return opened;
 }
 void TooLargePrompt::showSaving(){saving_=true;saveError_.clear();refresh();}
-void TooLargePrompt::showSaved(const QString& path){saving_=false;saveError_.clear();saved_=path;refresh();}
-void TooLargePrompt::showSaveFailed(const QString& reason){saving_=false;saveError_=reason;refresh();}
+void TooLargePrompt::showSaved(const QString& path){saving_=false;saveError_.clear();saved_=path;refresh();takeFocus();}
+void TooLargePrompt::showSaveFailed(const QString& reason){saving_=false;saveError_=reason;refresh();takeFocus();}
+// After a chooser closes or a save ends, the keyboard comes back where the panel now points: the failure line
+// after a failed save, Close after a saved copy, Save a copy… after a cancel. Disabling the buttons dropped it.
+void TooLargePrompt::takeFocus(){
+ if(!isVisible()||decided_)return;
+ (!saveError_.isEmpty()?static_cast<QWidget*>(line_):!saved_.isEmpty()?static_cast<QWidget*>(cancel_):static_cast<QWidget*>(save_))->setFocus(Qt::OtherFocusReason);
+}
 bool TooLargePrompt::choose(const QString& choice){
  if(decided_||saving_||(choice!="upload"&&choice!="cancel"))return false;
  if(chooser_->isOpen())chooser_->cancel();

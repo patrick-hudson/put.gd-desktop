@@ -58,6 +58,7 @@ private:
  void fit();
  void refresh();
  bool chooseCopy(const QString& suggested);
+ void takeFocus();
  Model model_;bool decided_=false,saving_=false;int room_=0;
  QString saved_,saveError_;
  FileDialog* chooser_=nullptr;
