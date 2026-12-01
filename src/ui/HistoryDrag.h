@@ -28,6 +28,9 @@ struct Payload {
  // Files of the dragged rows that offer neither a local copy nor a live link, or
  // only the other kind than the pressed row's.
  int leftOut=0;
+ // Of those, by reason: a local copy (left out of a links drag), only a live link (left out of a
+ // files drag), or neither.
+ int leftOutLocalCopy=0,leftOutLinkOnly=0,leftOutNothing=0;
  // The first file's History category (images, videos, text, other), for its card glyph, and
  // whether the pressed row's own first file goes, so its thumbnail shows what the drop delivers.
  QString category;bool pressedThumbnail=false;
@@ -53,4 +56,6 @@ QJsonObject describe(const Payload&,bool portal);
 QPixmap pixmap(const Payload&,const QImage& thumbnail,qreal devicePixelRatio);
 // Where the pointer sits on that picture: in its clear top-left margin, off the glyph and name.
 QPoint pixmapHotSpot();
+// The status line after a drop that left selected files out; empty when none were.
+QString leftOutNotice(const Payload&);
 }

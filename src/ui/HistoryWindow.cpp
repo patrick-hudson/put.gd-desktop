@@ -1433,15 +1433,16 @@ QList<QJsonObject> HistoryWindow::dragRows(int pressed)const{
  QList<QJsonObject> records;if(pressed<0||!rows.contains(model_->index(pressed)))return records;records.append(model_->record(pressed));for(const auto& index:std::as_const(rows))if(index.row()!=pressed)records.append(model_->record(index.row()));return records;
 }
 void HistoryWindow::dragOut(const QModelIndex& pressed){
- const auto payload=historydrag::build(dragRows(pressed.row()));if(payload.empty())return;
+ const auto payload=historydrag::build(dragRows(pressed.row()));
+ // The row offered something when History loaded it; its local copy or link has gone since.
+ if(payload.empty()){if(payload.reason=="nothing_to_drag")Ui::feedback(status_,"Nothing to drag: this item has no local copy or live link now.");return;}
  auto* drag=new QDrag(table_);drag->setMimeData(historydrag::mimeData(payload,historydrag::portalAvailable()));
  const auto picture=historydrag::pixmap(payload,pressed.data(HistoryModel::ThumbnailRole).value<QImage>(),table_->devicePixelRatioF());
  drag->setPixmap(picture);drag->setHotSpot(historydrag::pixmapHotSpot());
  // Copy only: History's own file and link stay where they are whatever the target does.
  if(drag->exec(Qt::CopyAction,Qt::CopyAction)==Qt::IgnoreAction||!payload.leftOut)return;
- // Selected files that could not go the same way as the pressed one were left out: say so.
- const bool links=payload.kind==historydrag::Payload::Kind::Links;
- Ui::feedback(status_,payload.leftOut==1?QString(links?"1 selected file has a local copy, so its link was left out.":"1 selected file has no local copy and was left out."):QString(links?"%1 selected files have local copies, so their links were left out.":"%1 selected files have no local copy and were left out.").arg(payload.leftOut));
+ // Selected files that could not go the same way as the pressed one were left out: say which and why.
+ Ui::feedback(status_,historydrag::leftOutNotice(payload));
 }
 QStringList HistoryWindow::selectedIds()const{QStringList ids;for(auto index:table_->selectionModel()->selectedRows()){auto r=model_->record(index.row());const auto records=r["records"].toArray();if(records.isEmpty())ids.append("operation:"+r["operationId"].toString());else for(auto v:records)ids.append(v.toObject()["id"].toString());}return ids;}
 QJsonObject HistoryWindow::selectedRecord()const{if(model_->busy())return {};const auto rows=table_->selectionModel()->selectedRows();if(rows.size()!=1)return {};const auto group=model_->record(rows.first().row());for(const auto& v:group["records"].toArray())if(v.toObject()["id"]==items_->currentData().toString())return v.toObject();return group["records"].toArray().isEmpty()?QJsonObject{}:group["records"].toArray().first().toObject();}

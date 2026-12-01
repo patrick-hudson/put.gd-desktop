@@ -12,6 +12,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFontMetrics>
+#include <QFontMetricsF>
 #include <QJsonArray>
 #include <QPainter>
 #include <fcntl.h>
@@ -87,13 +88,13 @@ Payload build(const QList<QJsonObject>& rows,const std::function<bool(const QStr
  Offer only;
  for(const auto& offer:std::as_const(offers)){
   // A file goes as its link only when it has no local copy: a links drag leaves local copies out.
-  if(asFiles?offer.path.isEmpty():(!offer.link.isValid()||!offer.path.isEmpty()))continue;
+  if(asFiles?offer.path.isEmpty():(!offer.link.isValid()||!offer.path.isEmpty())){++(!offer.path.isEmpty()?payload.leftOutLocalCopy:offer.link.isValid()?payload.leftOutLinkOnly:payload.leftOutNothing);continue;}
   const auto url=asFiles?QUrl::fromLocalFile(offer.path):offer.link;if(payload.urls.contains(url))continue;
   if(payload.urls.isEmpty())payload.category=offer.category;
   payload.urls.append(url);payload.names.append(offer.name);payload.ids.append(offer.id);only=offer;
  }
  payload.pressedThumbnail=!offers.isEmpty()&&payload.ids.contains(offers.first().id);
- payload.leftOut=total-int(payload.urls.size());
+ payload.leftOut=payload.leftOutLocalCopy+payload.leftOutLinkOnly+payload.leftOutNothing;
  if(asFiles&&payload.urls.size()==1&&only.mime.startsWith("image/")){payload.imageMime=only.mime;payload.imagePath=only.path;}
  return payload;
 }
@@ -125,15 +126,24 @@ QJsonObject describe(const Payload& payload,bool portal){
  }
  QJsonArray urls;for(const auto& url:payload.urls)urls.append(url.toString(QUrl::FullyEncoded));
  return {{"kind",payload.kind==Payload::Kind::Files?"files":payload.kind==Payload::Kind::Links?"links":"none"},{"reason",payload.reason},{"formats",formatList},{"urls",urls},
-  {"names",QJsonArray::fromStringList(payload.names)},{"ids",QJsonArray::fromStringList(payload.ids)},{"leftOut",payload.leftOut},{"actions",QJsonArray{"copy"}},{"portal",portal}};
+  {"names",QJsonArray::fromStringList(payload.names)},{"ids",QJsonArray::fromStringList(payload.ids)},{"leftOut",payload.leftOut},{"leftOutReasons",QJsonObject{{"localCopy",payload.leftOutLocalCopy},{"linkOnly",payload.leftOutLinkOnly},{"nothing",payload.leftOutNothing}}},{"actions",QJsonArray{"copy"}},{"portal",portal}};
 }
 QPoint pixmapHotSpot(){return QPoint(Ui::scaled(4),Ui::scaled(4));}
+QString leftOutNotice(const Payload& p){
+ if(!p.leftOut)return {};
+ const auto files=[](int n){return n==1?QString("1 file"):QString("%1 files").arg(n);};
+ QStringList reasons;
+ if(p.leftOutLocalCopy)reasons.append(files(p.leftOutLocalCopy)+(p.leftOutLocalCopy==1?" has":" have")+" a local copy; drag "+(p.leftOutLocalCopy==1?"it on its own":"them on their own"));
+ if(p.leftOutLinkOnly)reasons.append(files(p.leftOutLinkOnly)+(p.leftOutLinkOnly==1?" has":" have")+" no local copy, only a link");
+ if(p.leftOutNothing)reasons.append(files(p.leftOutNothing)+(p.leftOutNothing==1?" has":" have")+" no local copy or live link");
+ return QString("Left out %1 of the selection: %2.").arg(files(p.leftOut),reasons.join("; "));
+}
 QPixmap pixmap(const Payload& payload,const QImage& thumbnail,qreal dpr){
  const auto& t=Theme::current();const int count=int(payload.urls.size());
  const int pad=Ui::space(Ui::Space::s),badge=Ui::scaled(22),radius=Ui::Metric::radius;
  // A clear margin at the top left holds the pointer (pixmapHotSpot), so it covers neither glyph nor
  // name, and the badge's room is always kept, so the pointer sits the same way with or without one.
- const int lead=Ui::scaled(14),over=badge/2;
+ const int lead=qMax(Ui::scaled(14),qEnvironmentVariableIntValue("XCURSOR_SIZE")*2/3),over=badge/2;
  QSizeF body;QImage picture;
  if(!thumbnail.isNull()&&payload.kind==Payload::Kind::Files&&payload.pressedThumbnail){
   // At most 128 logical pixels whatever the text size, and never a sliver: a tall scrolling
@@ -143,12 +153,22 @@ QPixmap pixmap(const Payload& payload,const QImage& thumbnail,qreal dpr){
   const auto filled=thumbnail.scaled(size,Qt::KeepAspectRatioByExpanding,Qt::SmoothTransformation);
   picture=filled.copy(QRect(QPoint((filled.width()-size.width())/2,(filled.height()-size.height())/2),size));body=QSizeF(picture.size())/dpr;
  }
- const QFont font=Ui::font(Ui::Type::body);const QFontMetrics metrics(font);const int iconSize=Ui::scaled(16),cardHeight=qMax(Ui::scaled(36),metrics.height()+2*pad),textWidth=Ui::scaled(240);
+ const QFont font=Ui::font(Ui::Type::body);const QFontMetricsF metrics(font);const int iconSize=Ui::scaled(16),textWidth=Ui::scaled(240);
+ const int cardHeight=qMax(Ui::scaled(36),qCeil(metrics.height())+2*pad);
+ // The badge, measured first: on a card the text keeps clear of it at any count and text size.
+ const QString number=count>99?QString("99+"):QString::number(count);const QFont strong=Ui::font(Ui::Type::metadata,true);
+ const int pillWidth=count>1?qMax(badge,qCeil(QFontMetricsF(strong).horizontalAdvance(number))+Ui::scaled(10)):0;
+ const int rightPad=count>1&&picture.isNull()?qMax(pad,pillWidth-over+Ui::space(Ui::Space::xs)):pad;
  // The card names the pressed item; the badge alone carries the count. A link shows itself, without
- // its scheme, query or fragment (an encrypted link's key never shows).
+ // its scheme, query or fragment (an encrypted link's key never shows), keeping its host whole and
+ // shortening only its path; a host too long for the card is cut at its end. The text is shortened
+ // first and the card sized to it.
  const bool links=payload.kind==Payload::Kind::Links;const auto first=payload.urls.value(0);
  const QString name=links?first.toDisplayString(QUrl::RemoveScheme|QUrl::RemoveUserInfo|QUrl::RemoveQuery|QUrl::RemoveFragment).mid(2):payload.names.value(0);
- if(picture.isNull())body=QSizeF(pad*2+iconSize+pad+qMin(textWidth,metrics.horizontalAdvance(name)),cardHeight);
+ QString shown=metrics.elidedText(name,QFileInfo(name).suffix().isEmpty()?Qt::ElideRight:Qt::ElideMiddle,textWidth);
+ if(links&&metrics.horizontalAdvance(name)>textWidth){const auto host=name.section('/',0,0)+'/';const qreal room=textWidth-metrics.horizontalAdvance(host);
+  shown=room<metrics.horizontalAdvance(QStringLiteral("…/x"))?metrics.elidedText(name,Qt::ElideRight,textWidth):host+metrics.elidedText(name.mid(host.size()),Qt::ElideMiddle,room);}
+ if(picture.isNull())body=QSizeF(pad+iconSize+pad+qCeil(metrics.horizontalAdvance(shown))+rightPad,cardHeight);
  const QSize size(lead+qCeil(body.width())+over+2,lead+qCeil(body.height())+over+2);
  QPixmap result(size*dpr);result.setDevicePixelRatio(dpr);result.fill(Qt::transparent);
  QPainter p(&result);p.setRenderHint(QPainter::Antialiasing);p.setRenderHint(QPainter::SmoothPixmapTransform);
@@ -161,11 +181,11 @@ QPixmap pixmap(const Payload& payload,const QImage& thumbnail,qreal dpr){
   const auto glyph=links?"copy":category=="images"?"images":category=="videos"?"record":category=="text"?"clipboard":"document";
   const QRectF icon(box.left()+pad,box.center().y()-iconSize/2.0,iconSize,iconSize);Ui::icon(glyph).paint(&p,icon.toRect());
   const qreal left=icon.right()+pad;
-  Ui::paintText(p,QRectF(left,box.top(),box.right()-pad-left,box.height()),name,t.text,font,Qt::AlignLeft|Qt::AlignVCenter,!links&&QFileInfo(name).suffix().isEmpty()?Qt::ElideRight:Qt::ElideMiddle);
+  Ui::paintText(p,QRectF(left,box.top(),box.right()-rightPad-left+1,box.height()),shown,t.text,font,Qt::AlignLeft|Qt::AlignVCenter,Qt::ElideNone);
  }
  if(count>1){
-  const QString number=count>99?QString("99+"):QString::number(count);const QFont strong=Ui::font(Ui::Type::metadata,true);const int width=qMax(badge,QFontMetrics(strong).horizontalAdvance(number)+Ui::scaled(10));
-  const QRectF pill(box.right()-width+over,box.top()-over,width,badge);Ui::paintRoundedBox(&p,pill,t.accent,t.borderStrong,badge/2.0);
+  // A ring of the page colour separates the badge from the picture or card under it.
+  const QRectF pill(box.right()-pillWidth+over,box.top()-over,pillWidth,badge);Ui::paintRoundedBox(&p,pill,t.accent,t.bg,badge/2.0);
   Ui::paintText(p,pill,number,t.onAccent,strong,Qt::AlignCenter,Qt::ElideNone);
  }
  return result;

@@ -208,8 +208,8 @@ private slots:
   QCOMPARE(links["formats"].toArray(),QJsonArray({QJsonObject{{"mime","text/uri-list"},{"text","https://example.invalid/remote.png\r\n"}},QJsonObject{{"mime","text/plain"},{"text","https://example.invalid/remote.png"}}}));
   // The pressed row decides the kind; a selected row joins only with the same kind (a
   // links drag leaves out a file that has a local copy).
-  drag({"local","remote"},"local",mixed);QCOMPARE(mixed["urls"].toArray(),QJsonArray{QString::fromUtf8(fileUri)});QCOMPARE(mixed["leftOut"].toInt(),1);
-  drag({"local","remote"},"remote",mixed);QCOMPARE(mixed["urls"].toArray(),QJsonArray{"https://example.invalid/remote.png"});QCOMPARE(mixed["leftOut"].toInt(),1);
+  drag({"local","remote"},"local",mixed);QCOMPARE(mixed["urls"].toArray(),QJsonArray{QString::fromUtf8(fileUri)});QCOMPARE(mixed["leftOut"].toInt(),1);QCOMPARE(mixed["leftOutReasons"].toObject()["linkOnly"].toInt(),1);
+  drag({"local","remote"},"remote",mixed);QCOMPARE(mixed["urls"].toArray(),QJsonArray{"https://example.invalid/remote.png"});QCOMPARE(mixed["leftOut"].toInt(),1);QCOMPARE(mixed["leftOutReasons"].toObject()["localCopy"].toInt(),1);
   // A deleted local copy and no link: nothing to drag, and the row is not draggable.
   QVERIFY(!model->flags(model->index(2)).testFlag(Qt::ItemIsDragEnabled));
   drag({"gone"},"gone",none);QCOMPARE(none["kind"].toString(),QString("none"));QCOMPARE(none["reason"].toString(),QString("nothing_to_drag"));
