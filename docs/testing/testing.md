@@ -364,8 +364,8 @@ design is in [scrolling capture](../design/scroll-capture.md).
   busy host (#2099). Those are the loop for a loop fallback, and the source's grab and copy threads
   for a source fallback:
   - each of them used less CPU a frame than a 60 fps interval. The loop gets twice that in
-    unoptimized code (the dev preset). The grab and copy threads run GStreamer's optimized code,
-    usually well under 1 ms a frame, and get one 60 fps interval in any build;
+    unoptimized code (the dev preset). The grab and copy threads run GStreamer's optimized code
+    and get one 60 fps interval in any build;
   - when the loop caused the fallback, its CPU time plus its wait for a CPU, per frame it took, is at
     least 60% of a 60 fps interval;
   - one of them waited for a CPU for at least a tenth of the time. The waits come from the kernel's
