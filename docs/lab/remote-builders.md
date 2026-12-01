@@ -926,7 +926,8 @@ Before you release:
 2. Remove anything temporary you added: desktop entries (then run
    `kbuildsycoca6 --noincremental`), user extension copies (then log out and in
    again, and check that the packaged extension loaded), packages you added (put back
-   the acquire-time version of any package you replaced), and
+   the acquire-time version of any package you replaced, or the newest version the
+   host's own repository offers), and
    `~/.local/share/putgd`, `~/.cache/putgd` or `~/.config/putgd` if your runs
    created them.
 3. Run `release HOST --session ID`. On the host it inventories `flatpak ps`
@@ -988,7 +989,8 @@ Before you release:
    Never use `--not-mine` for a package you installed or restored.
 
    A refused release exits 1 and its last line starts with `NOT RELEASED:`, also
-   written to stderr. Read the exit code and the whole output: don't pipe `release`
+   written to stderr (with `--json`, stdout stays the JSON reply and the line goes
+   only to stderr). Read the exit code and the whole output: don't pipe `release`
    through `tail` or `grep`. On 2026-12-01 a `release ... | tail -1` hid a refusal
    and the session held m74 for 35 more minutes.
 4. Tell the next session in the queue and your coordinator.
