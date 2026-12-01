@@ -50,7 +50,10 @@ def pinned(page: str) -> str:
         raise SystemExit("viewer.html's CSP must be exactly the pinned policy (see CSP in tools/encrypt/pin_viewer.py)")
     # The CSP stops fetches; this catches an address a later edit might navigate to, written
     # plainly, protocol-relative (//host) or hidden in character references or escapes.
-    if page.count("<!--putgd-sealed-->") != 1 or re.search(OUTSIDE, page):
+    # The CSP's own hashes are base64 and may hold "//": only that one validated policy tag is left
+    # out of the scan, never other text that looks like a hash.
+    scanned = CSP.sub("", page, count=1)
+    if page.count("<!--putgd-sealed-->") != 1 or re.search(OUTSIDE, scanned):
         raise SystemExit("viewer.html needs one <!--putgd-sealed--> marker and no outside address")
     page, scripts = re.subn(r"script-src 'sha256-[^']*'", f"script-src 'sha256-{csp_hash(script.group(1))}'", page)
     page, styles = re.subn(r"style-src 'sha256-[^']*'", f"style-src 'sha256-{csp_hash(style.group(1))}'", page)

@@ -63,6 +63,11 @@ ONE_ITEM_NO_PICKER = ONE_ITEM.replace(b"window.showSaveFilePicker=async", b"wind
 NO_OBSERVER = b"""<script>
 window.IntersectionObserver=function(){this.observe=()=>{};this.unobserve=()=>{}};
 </script>"""
+# Test only: a one-shot reader at its worst. No observer callback and no blob read ever settles, so
+# anything on the way to a first-screen item's source that waits for one shows up as a missing source.
+STALLED = NO_OBSERVER + b"""<script>
+Blob.prototype.arrayBuffer=function(){return new Promise(()=>{})};Blob.prototype.text=function(){return new Promise(()=>{})};
+</script>"""
 PAGES = {v["id"]: v for v in VECTORS.get("pages", [])}
 
 
@@ -146,10 +151,10 @@ def handler(run: Run):
             match = re.fullmatch(r"/(large|large-nosave)/(\w+)\.bin", path)
             if match and match.group(2) in run.containers:
                 return self.send(200, run.containers[match.group(2)], "application/octet-stream")
-            match = re.fullmatch(r"/(pageform|pageform-one|pageform-one-nosave|pageform-noobserver)/(\w+)\.html", path)
+            match = re.fullmatch(r"/(pageform|pageform-one|pageform-one-nosave|pageform-noobserver|pageform-stalled)/(\w+)\.html", path)
             if match and match.group(2) in PAGES:
                 before = {"pageform": b"", "pageform-one": ONE_ITEM, "pageform-one-nosave": ONE_ITEM_NO_PICKER,
-                          "pageform-noobserver": NO_OBSERVER}[match.group(1)]
+                          "pageform-noobserver": NO_OBSERVER, "pageform-stalled": STALLED}[match.group(1)]
                 return self.send(200, page_form(match.group(2), before), "text/html")
             match = re.fullmatch(r"/pagespaced/(\w+)\.html", path)
             if match and match.group(1) in PAGES and not PAGES[match.group(1)]["encrypt"]:
@@ -206,18 +211,22 @@ def browser_command(name: str, url: str, profile: str) -> list[str] | None:
 
 
 ALLOWED = re.compile(r"^/(harness\.html|harness\.js|reference_encrypt\.js|vectors\.json|result|container/\w+|"
-                     r"(page|split|tampered|split-missing|large|large-nosave|pageform|pageform-one|pageform-one-nosave|pageform-noobserver|pagespaced|plainfile)/\w+\.html|"
+                     r"(page|split|tampered|split-missing|large|large-nosave|pageform|pageform-one|pageform-one-nosave|pageform-noobserver|pageform-stalled|pagespaced|plainfile)/\w+\.html|"
                      r"(split|split-missing|large|large-nosave)/\w+\.bin)$")
 
 
 def one_shot(name: str, base: str, profile: str) -> list[str]:
     """Renders each page vector once, as a one-shot headless capture does (Chromium's --dump-dom
     under virtual time), and checks that every image on its first screen got its blob source, which
-    the viewer sets as it builds the page. A page that waits for a later rendering step shows empty
+    the viewer sets as it builds the page. Plain pages only: a plain page is built inside the page's
+    own script, before its load event, so this is exact; an encrypted page renders after WebCrypto,
+    whose timing a single render can't fix, and the harness's stalled check covers both forms. A page that waits for a later rendering step shows empty
     items to such a reader (#2179: the plain form did). Text comes from an asynchronous read, so its
     arrival in one render is timing; the harness's observer-free check covers it."""
     problems = []
     for vid, v in PAGES.items():
+        if v["encrypt"]:
+            continue
         fragment = "#v1." + base64.urlsafe_b64encode(bytes.fromhex(v["link"])).decode().rstrip("=") if v["encrypt"] else ""
         command = browser_command(name, f"{base}/pageform/{vid}.html{fragment}", os.path.join(profile, "one-shot-" + vid))
         command[-1:-1] = ["--dump-dom", "--virtual-time-budget=10000", "--window-size=1280,1400"]

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-v5WBVkrERCfgrQjtZuKWjKthfUHcsfb5qzDyp5h7ojQ='; style-src 'sha256-Ez1mXbEqMGUv47Dub0s9HOtAMQGUazHxRIjKyVssHYk='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-FEhKzd8wvgLFrYHXw73Lz0S/Tu7zxzSeCHq5MNyLQ0Y='; style-src 'sha256-Ez1mXbEqMGUv47Dub0s9HOtAMQGUazHxRIjKyVssHYk='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -283,7 +283,9 @@ addEventListener("resize",()=>{cancelAnimationFrame(refit);refit=requestAnimatio
 // Download is focused or selected.
 const NEAR=800,closeBy=e=>{const r=e.getBoundingClientRect();return r.top<innerHeight+NEAR&&r.bottom>-NEAR};
 const near=typeof IntersectionObserver==="function"?new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){near.unobserve(e.target);e.target.wake()}},{rootMargin:NEAR+"px 0px"}):null;
-async function item(all,parts,at,it,i){
+// Builds one item with no pause, so a reader that renders the page once sees what is on its first
+// screen; nothing here waits for a blob read. Its read-back check runs once it is on the page; the promise settles then.
+function item(all,parts,at,it,i){
  const type=it.type.toLowerCase().split(";")[0].trim(),size=it.size;
  const kind=IMG.includes(type)?"img":VID.includes(type)?"video":AUD.includes(type)?"audio":type==="text/plain"&&size<=4194304?"text":"file";
  const name=it.name.replace(/[\/\\\u0000-\u001f\u007f]/g,"_").slice(0,200)||"file";
@@ -293,16 +295,22 @@ async function item(all,parts,at,it,i){
  fig.append(el("span","num",(i+1)+"."));
  if(it.caption)fig.append(el("figcaption","",it.caption));
  fig.append(body);li.append(fig);$("items").append(li);
- if(!await readable(blob))return unreadable(body,parts,at,size,name);
- // A wake asked for before the item's loader exists (its Download focused while a PNG's header is read) is kept and
- // runs once the loader is in place.
- let url="",woke=false,ready=false,asked=false,wake=()=>{};
+ let url="",woke=false,wake=()=>{},media=null;
  const link=()=>url||(url=URL.createObjectURL(blob));
+ // One the browser can't read back (checked below) comes off the page and gets Save to file instead.
+ const retract=()=>{woke=true;if(near)near.unobserve(li);
+  if(media){media.onload=media.onerror=null;media.removeAttribute("src")}
+  if(url){URL.revokeObjectURL(url);url=""}
+  for(const x of [...fig.children])if(x!==body&&!x.matches(".num,figcaption"))x.remove();
+  const d=dls.findIndex(x=>x.fig===fig);if(d>=0)dls.splice(d,1);
+  const r=pics.findIndex(x=>x.fig===fig);if(r>=0)pics.splice(r,1);
+  fig.classList.remove("zoomable");body.className="body";body.textContent="";unreadable(body,parts,at,size,name)};
+ const checked=()=>readable(blob).then(ok=>{if(!ok)retract()});
  const download=(cls,text,label)=>{const a=el("a",cls,text);a.href=link();a.download=name;a.title=label||text;if(label)a.setAttribute("aria-label",label);
   const now=()=>li.wake();a.addEventListener("focus",now);a.addEventListener("pointerdown",now);a.addEventListener("click",now);return a};
- li.wake=()=>{if(woke)return;if(!ready){asked=true;return}woke=true;if(near)near.unobserve(li);wake()};
+ li.wake=()=>{if(woke)return;woke=true;if(near)near.unobserve(li);wake()};
  if(kind==="file"){
-  const card=el("div","card");card.append(el("span","cardname",it.name),el("span","cardsize",units(size)),download("button","Download","Download "+it.name));body.append(card);return;
+  const card=el("div","card");card.append(el("span","cardname",it.name),el("span","cardsize",units(size)),download("button","Download","Download "+it.name));body.append(card);return checked();
  }
  // A long name keeps its extension: cut in the middle (shorter on phones), in full in the tooltip and accessible name.
  // On wide screens it sits on the header row; on phones the script moves it under the item.
@@ -310,14 +318,16 @@ async function item(all,parts,at,it,i){
  if(kind==="img"){
   const img=new Image(),scroll=el("div","scroll"),r={img,body,scroll,fig,n:i+1,zoom:null,label:null};
   img.alt=it.caption?"":it.name;body.classList.add("pic");scroll.append(img);body.append(scroll);pics.push(r);
-  // A PNG says its size in its first 24 bytes: the image's box is reserved before its bytes are read (awaited here,
-  // before the image can wake and get its source).
-  if(type==="image/png")try{const b=await blob.slice(16,24).arrayBuffer(),d=new DataView(b);if(b.byteLength===8){img.width=d.getUint32(0);img.height=d.getUint32(4)}}catch(e){}
+  // A PNG says its size in its header: the image's box is reserved before it loads, read from the bytes already
+  // here (no blob read, so nothing waits).
+  if(type==="image/png"&&size>=24){const h=take(parts,at+12,12),d=new DataView(h.buffer);
+   if(String.fromCharCode(h[0],h[1],h[2],h[3])==="IHDR"&&d.getUint32(4)&&d.getUint32(8)){img.width=d.getUint32(4);img.height=d.getUint32(8)}}
+  media=img;
   img.onload=()=>fit(r);
   img.onerror=()=>{body.textContent="";note(body,"This browser can't show this image. Select Download to save it.")};
   wake=()=>{img.src=link()};
  }else if(kind==="video"||kind==="audio"){
-  const m=el(kind);m.controls=true;m.preload="metadata";body.append(m);
+  const m=el(kind);m.controls=true;m.preload="metadata";body.append(m);media=m;
   m.onerror=()=>{body.textContent="";note(body,"This browser can't play this item. Select Download to save it.")};
   wake=()=>{m.src=link()};
  }else{
@@ -327,8 +337,8 @@ async function item(all,parts,at,it,i){
  // What is already near the screen gets its bytes now, not on the observer's first callback: a
  // plain page is built with no pause, and a reader that renders it once (a one-shot screenshot)
  // never gets that callback.
- ready=true;
- if(asked||!near||closeBy(li))li.wake();else near.observe(li);
+ if(!near||closeBy(li))li.wake();else near.observe(li);
+ return checked();
 }
 async function page(d){
  const total=d.meta.size;if(total<4||total>PAGE_MAX)throw damaged();
@@ -344,8 +354,10 @@ async function page(d){
  document.body.classList.add("page");$("items").hidden=false;
  const all=new Blob(d.parts);let at=4+ml;const shown=[];
  m.items.forEach((it,i)=>{shown.push(item(all,d.parts,at,it,i));at+=it.size});
+ // Every item is on the page now; their read-back checks finish after.
+ $("status").hidden=true;
  await Promise.all(shown);
- $("status").hidden=true;document.documentElement.dataset.state="open";
+ document.documentElement.dataset.state="open";
 }
 // Base64 text of a data element, decoded in slices.
 function decode(t,min,max){
