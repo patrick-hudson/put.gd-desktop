@@ -3522,13 +3522,13 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
     // A card-grouped run whose words are evenly spaced is one printed number, not two to split; a wider
     // gap between its words is two fields (two phone numbers in a table), split as before (#1820).
     const auto evenlySpaced=[&]{
-     const auto words=owners(joined,found.capturedStart(),found.capturedLength());
+     const auto words=owners(joined,start,length);
      int widest=0,narrowest=INT_MAX;
      for(qsizetype i=1;i<words.size();++i){const auto& a=candidates.at(words.at(i-1)).rect;const auto& b=candidates.at(words.at(i)).rect;if(a.y()!=b.y()&&a.bottom()<b.top())return false;const int gap=qMax(0,b.left()-a.right());widest=qMax(widest,gap);narrowest=qMin(narrowest,gap);}
      return words.size()<2||widest<=2*qMax(narrowest,2)+2;
     };
     // #1939: nor is a longer run of four-digit groups printed evenly (a tracking number).
-    const auto fours=[&]{const auto text=found.captured();const auto groups=numberGroups(text);for(qsizetype i=0;i+1<groups.size();++i)if(groups.at(i).size()!=4)return false;return groups.size()>2&&!found.captured().contains('-');};
+    const auto fours=[&]{const auto text=joined.text.mid(start,length);const auto groups=numberGroups(text);for(qsizetype i=0;i+1<groups.size();++i)if(groups.at(i).size()!=4)return false;return groups.size()>2&&!text.contains('-');};
     // #2076: one that starts with a date and its time (20261124 215426 555-0123) is the timestamp, then
     // another number: matching starts again after the longest timestamp at a space.
     if(rule.category=="phone"&&rule.valid&&!rule.valid(found.captured())&&digits(found.captured())>15){
@@ -3536,8 +3536,8 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
      for(qsizetype end=found.capturedStart()+1;end<found.capturedEnd();++end)if(joined.text.at(end)==' '&&timestamp(joined.text.mid(found.capturedStart(),end-found.capturedStart())))stamp=end;
      if(stamp>0){offset=stamp;continue;}
     }
-    // A span the amount rule above cut short is judged as cut (1234.56 5678.90 1234.56, and
-    // 23456789 87654321 12.50 splits into its two numbers).
+    // A span the amount rule above cut short is judged as cut, here and in evenlySpaced and fours
+    // (1234.56 5678.90 1234.56; 23456789 87654321 12.50 splits into its two numbers).
     const auto span=joined.text.mid(start,length);const qsizetype spanEnd=start+length;
     if(rule.category=="phone"&&rule.valid&&!rule.valid(span)&&digits(span)>15&&!((cardShaped(span)||fours())&&evenlySpaced())){
      const auto accept=[&](qsizetype end){
