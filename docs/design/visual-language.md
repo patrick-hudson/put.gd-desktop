@@ -318,6 +318,7 @@ shorter scope label beside the lead for four of them.
 | | `desktop` | Capture desktop | Desktop |
 | | `scroll` | Capture scrolling region | Scrolling region |
 | Editing and recording | `edit` | Capture region & edit | Capture region & edit |
+| | `scrolledit` | Capture scrolling region & edit | none: the first entry in Capture region & edit's ▾ menu |
 | | `record` | Record screen | Record screen |
 | Nothing kept as a picture | `text` | Copy text from region | Copy text |
 | | `copyimage` | Copy image from region | none: an entry in Capture region's ▾ menu |
