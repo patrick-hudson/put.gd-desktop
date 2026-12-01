@@ -3427,13 +3427,25 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
    tail(QStringLiteral("^\\d{1,3}-\\d{2,4}[,;]?$"));
   // A short S or B word that recognition split off an ID (B6 73-4266, no wider apart than a word space)
   // reads on into the next word when that word is the ID's tail: one hyphen and fewer than seven digits,
-  // so no phone of its own (B6 555-0143 and Suite B6 555-201-3344 keep their phones). A word that names a
-  // phone right before it, in the same column, keeps it a phone (Tel B6 73-4266).
+  // so no phone of its own (B6 555-0143 and Suite B6 555-201-3344 keep their phones). A phone label before
+  // the word keeps a lone S or B a misread digit (Tel B6 73-4266, Tel S12-3456, Tel : B6 73-4266): a word
+  // that names a phone in the same column, past punctuation read as words of their own, or a label that
+  // ends in a colon in a column before it (Phone:    B6 73-4266). A word in another column that only holds
+  // a phone word (Hotel, Mobile) is a cell, not a label.
   for(qsizetype i=0;i<plain.size();++i){
    const bool sameRun=i>0&&candidates.at(i-1).line==candidates.at(i).line&&!columnGap(plain,candidates,int(i));
-   const bool afterGroup=sameRun&&group.match(plain.at(i-1)).hasMatch();
+   bool labelled=false;
+   {static const QRegularExpression punctuation(QStringLiteral("^[^\\w]+$"));
+    qsizetype k=i-1;bool gap=false;
+    while(k>=0&&candidates.at(k).line==candidates.at(i).line){
+     gap=gap||columnGap(plain,candidates,int(k+1));
+     if(!punctuation.match(plain.at(k)).hasMatch()){labelled=namesPhone(plain.at(k))&&(!gap||plain.at(k).endsWith(':'));break;}
+     if(plain.at(k).contains(':')&&k>0&&candidates.at(k-1).line==candidates.at(i).line&&namesPhone(plain.at(k-1))){labelled=true;break;}
+     --k;
+    }}
+   const bool afterGroup=(sameRun&&group.match(plain.at(i-1)).hasMatch())||labelled;
    QString next;
-   if(!(sameRun&&namesPhone(plain.at(i-1)))&&i+1<plain.size()&&candidates.at(i+1).line==candidates.at(i).line&&split.match(plain.at(i)).hasMatch()
+   if(!labelled&&i+1<plain.size()&&candidates.at(i+1).line==candidates.at(i).line&&split.match(plain.at(i)).hasMatch()
       &&tail.match(numbers.at(i+1)).hasMatch()&&digits(numbers.at(i+1))<7){
     const auto& a=candidates.at(i).rect;const auto& b=candidates.at(i+1).rect;
     if(b.left()>=a.left()&&b.left()-a.right()<=1.5*double(a.width())/qMax<qsizetype>(1,plain.at(i).size()))next=numbers.at(i+1);
@@ -3530,11 +3542,16 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
        offset=tail;continue;}
      }
      // #2085: spreadsheet cells that run together: an amount with its cents after a space (446.41
-     // 16406.68, a phone then 12.50) is a cell of its own and leaves the span. A phone written in pairs
-     // keeps its last pair (Tel 06.12.34 56.78).
-     {static const QRegularExpression amount(QStringLiteral(" \\d+\\.\\d\\d$")),pairs(QStringLiteral("^\\d\\d(?:[ .-]\\d\\d)+$"));
+     // 16406.68, 889 2601.65) is a cell of its own and leaves the span. A phone written in pairs keeps its
+     // last pair (Tel 06.12.34 56.78), and so does a phone whose last group only looks like an amount
+     // (Tel 020 7946 09.58, Tel 555 0143 12.50): when what is left is a phone, a dotted pair after it stays
+     // in its match, so no group of a phone is left uncovered.
+     {static const QRegularExpression amount(QStringLiteral(" \\d+\\.\\d\\d$")),pairs(QStringLiteral("^\\d\\d(?:[ .-]\\d\\d)+$")),pair(QStringLiteral("^ \\d\\d\\.\\d\\d$"));
       if(!pairs.match(t.mid(start,length)).hasMatch())
-       for(auto cell=amount.match(t.mid(start,length));cell.hasMatch();cell=amount.match(t.mid(start,length)))length=cell.capturedStart();}
+       for(auto cell=amount.match(t.mid(start,length));cell.hasMatch();cell=amount.match(t.mid(start,length))){
+        if(pair.match(cell.captured()).hasMatch()&&rule.valid(t.mid(start,cell.capturedStart())))break;
+        length=cell.capturedStart();
+       }}
     }
     // A greedy phone span may contain two separate numbers. Retry prefixes at
     // word boundaries, then resume at the accepted prefix's end.
