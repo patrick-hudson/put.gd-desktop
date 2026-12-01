@@ -8,6 +8,7 @@
 #include <QJsonDocument>
 #include <QPointer>
 #include <QSaveFile>
+#include <QTimer>
 #include <algorithm>
 namespace putgd {
 namespace {
@@ -221,10 +222,15 @@ void PageService::repin(std::function<void()> done) {
    // pins them, so it never deletes what the saved draft still holds (#2179 cubic).
    logging::warning(logOperation(),"Page draft sources not pinned",{{"error",logging::errorFields(error)}});
    if(!std::exchange(pinsUnknown_,true))operations_.beginPinning();
+   // Looked up again on its own, sooner at first, then at most once a minute, so cleanup comes back without another
+   // change to the draft; the hold stays until a lookup succeeds.
+   QTimer::singleShot(repinRetryMs_,this,[this,generation]{if(pinsUnknown_&&generation==pinGeneration_)repin();});
+   repinRetryMs_=std::min(repinRetryMs_*2,60000);
   }else if(generation==pinGeneration_){
    QStringList pins;for(const auto& id:result.value("operations").toArray())pins.append(id.toString());
    operations_.pinSources(pins);operations_.unpinSources(draftPins_);draftPins_=pins;
    if(std::exchange(pinsUnknown_,false))operations_.endPinning();
+   repinRetryMs_=500;
   }
   if(done)done();
  });

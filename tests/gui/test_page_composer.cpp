@@ -30,6 +30,9 @@ public:
  QList<QJsonObject> shared; // the drafts page.share took
  // With holdSets, each page.draft set is decided at once but its answer waits in `held` until the test sends it.
  bool holdSets=false;QList<std::function<void()>> held;
+ // With holdGets, each page.draft get reads the draft at once (as the resident answers in order) but its answer
+ // waits in `held` too.
+ bool holdGets=false;
  // Another writer (an agent, History) changes the draft behind the window's back.
  void changeElsewhere(const QString& caption){auto rows=draft.value("rows").toArray();auto row=rows[0].toObject();row["caption"]=caption;rows[0]=row;draft["rows"]=rows;++revision;}
  QJsonObject answer()const{
@@ -39,6 +42,7 @@ public:
  QStringList methods()const{QStringList out;for(const auto& c:calls)out<<c.first+(c.second.contains("action")?":"+c.second.value("action").toString():QString());return out;}
  RequestId request(const QString& method,const QJsonObject& params,QObject* receiver,Reply reply)override{
   calls.append({method,params});QPointer<QObject> guard(receiver);
+  if(holdGets&&method=="page.draft"&&params.value("action")=="get"){const auto out=answer();held.append([guard,reply,out]{if(guard)reply({},out);});return ++next_;}
   if(holdSets&&method=="page.draft"&&params.value("action")=="set"){Error error;const auto out=handle(method,params,error);held.append([guard,reply,error,out]{if(guard)reply(error,out);});return ++next_;}
   QTimer::singleShot(0,this,[this,method,params,guard,reply]{if(!guard)return;Error error;const auto out=handle(method,params,error);reply(error,out);});
   return ++next_;
@@ -229,6 +233,22 @@ private slots:
   // The person's caption is not lost, and the older answer never rolls the window back from the draft History made.
   PUTGD_TRY_COMPARE(h.captions()[0]->toPlainText(),QString("Mine"));
   QVERIFY(h.shownOrder().contains("d.png"));PUTGD_TRY_COMPARE(h.composer.state().value("revision").toInteger(),qint64(h.resident.revision));
+ }
+ // #2179 Sol S2: a draft read starts, then a save of the person's caption succeeds, then the read's answer arrives,
+ // naming the revision before the save. The window keeps the saved caption and revision: an older read never rolls
+ // it back (a Share would then send a draft without the caption the person typed and saw saved).
+ void anOlderDraftReadNeverRollsBackASave(){
+  Harness h;QVERIFY(h.open());PUTGD_TRY_COMPARE(h.captions().size(),3);
+  const auto before=h.resident.revision;
+  h.resident.holdGets=true;h.composer.load();PUTGD_TRY_COMPARE(int(h.resident.held.size()),1);h.resident.holdGets=false;
+  auto* caption=h.captions()[0];caption->setFocus();QTest::keyClicks(caption,"Mine");
+  PUTGD_TRY_COMPARE(h.resident.draft.value("rows").toArray().first().toObject().value("caption").toString(),QString("Mine"));
+  PUTGD_TRY_COMPARE(h.composer.state().value("revision").toInteger(),qint64(before+1));
+  h.resident.held.takeFirst()();
+  QCoreApplication::processEvents();
+  QCOMPARE(h.composer.state().value("revision").toInteger(),qint64(before+1));
+  QCOMPARE(h.composer.state().value("rows").toArray().first().toObject().value("caption").toString(),QString("Mine"));
+  QCOMPARE(h.captions()[0]->toPlainText(),QString("Mine"));
  }
  // A destination the person chose for the draft that can no longer show pages (or is gone) stays chosen and
  // blocks Share; the page never goes to another bucket on its own (council round 2: a wrong-bucket share is silent).

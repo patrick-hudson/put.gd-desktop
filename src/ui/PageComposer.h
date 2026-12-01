@@ -141,6 +141,9 @@ private:
  bool refreshing_=false;
  // Each draft read's number: only the latest one applies, and none that a newer answer (a save, an add) overtook.
  quint64 loads_=0;
+ // page.draft get; `then` is told whether the answer may be shown: it is the latest read, and its revision isn't
+ // older than the one the window holds (an error is current when it is the latest).
+ void readDraft(std::function<void(Error,const QJsonObject&,bool current)> then);
  Ui::ActivityStrip* loading_=nullptr;QTimer* loadingDelay_=nullptr;
  QList<std::function<void(Error)>> afterSave_;
  // The rows the over-limit line suggests removing (draft indexes), for its Remove action.

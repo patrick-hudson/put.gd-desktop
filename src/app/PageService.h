@@ -48,7 +48,7 @@ private:
  // `done` also gets the revision this change committed: a newer one by the time it runs means another writer won.
  void replace(const QJsonObject& draft,std::function<void(Error,qint64 committed)> done={});
  // Pins the draft's source operations, then releases the earlier pins, then calls `done`. When the lookup fails the
- // earlier pins stay, and cleanup is held off until a later lookup succeeds.
+ // earlier pins stay, cleanup is held off, and the lookup is retried with backoff until one succeeds.
  void repin(std::function<void()> done={});
  void answerDraft(QJsonObject extra,JsonReply);
  void admit(const QJsonObject& params,JsonReply);
@@ -64,6 +64,8 @@ private:
  bool startupPinning_=false;
  // The last pin lookup failed: cleanup is held off (one beginPinning) until a later lookup succeeds.
  bool pinsUnknown_=false;
+ // The next retry of a failed pin lookup: 0.5 s, doubling to at most a minute, back to 0.5 s once one succeeds.
+ int repinRetryMs_=500;
  std::function<void(Error&)> repinGateForTesting_;
 };
 }

@@ -219,17 +219,24 @@ def safe_redact_text(command: Any) -> bool:
 PAGE_TIMEOUT = 150
 
 
-def utf16_length(value: str) -> int:
-    """The resident counts text in UTF-16 units (QString::size()), so an emoji counts as two."""
-    return len(value.encode('utf-16-le', 'surrogatepass')) // 2
+def utf16_within(value: Any, limit: int) -> bool:
+    """Text the resident takes: at most `limit` UTF-16 units (QString::size(), so an emoji counts as two), and no lone
+    surrogate (the resident refuses it, and it has no UTF-8 form to send). Each code point is at least one unit, so
+    longer text is refused before it is encoded."""
+    if not isinstance(value, str) or len(value) > limit:
+        return False
+    try:
+        return len(value.encode('utf-16-le')) // 2 <= limit
+    except UnicodeEncodeError:
+        return False
 
 
 def page_title(value: Any) -> bool:
-    return isinstance(value, str) and utf16_length(value) <= PAGE_TITLE_LENGTH and not any(c in REDACT_BREAKS for c in value)
+    return utf16_within(value, PAGE_TITLE_LENGTH) and not any(c in REDACT_BREAKS for c in value)
 
 
 def page_caption(value: Any) -> bool:
-    return isinstance(value, str) and utf16_length(value) <= PAGE_CAPTION_LENGTH
+    return utf16_within(value, PAGE_CAPTION_LENGTH)
 
 
 def page_index(value: Any) -> bool:
@@ -308,8 +315,9 @@ class CliAdapter:
         timeout = max(self.timeout, timeout or 0)
         request_id = str(uuid4())
         try:
-            encoded = json.dumps(params, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
-        except (ValueError, TypeError):
+            # A lone surrogate anywhere has no UTF-8 form: the request is refused, never a crash.
+            encoded = json.dumps(params, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode()
+        except (ValueError, TypeError, UnicodeEncodeError):
             return invalid()
         args = [self.cli, '--request-id', request_id]
         if self.socket is not None:
@@ -321,7 +329,7 @@ class CliAdapter:
         except OSError:
             return failure('cli_unavailable', 'Cannot launch the configured production CLI', request_id)
         try:
-            stdout, _ = await asyncio.wait_for(process.communicate(encoded.encode()), timeout)
+            stdout, _ = await asyncio.wait_for(process.communicate(encoded), timeout)
         except TimeoutError:
             if process.returncode is None:
                 process.kill()

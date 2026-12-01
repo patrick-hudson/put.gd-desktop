@@ -456,13 +456,20 @@ void PageComposer::load(){
  if(!live_)return;
  // Until the fresh draft arrives, Share waits: rows may have lost their copies while the window was closed.
  refreshing_=true;updateBand();loadingDelay_->start();
- // Opening the window can ask twice (the activation, then the show), and Edit page's own answer may land first: a
- // read that is no longer the latest never rolls the window back (#2179 cubic).
- session_.request("page.draft",{{"action","get"}},this,[this,read=++loads_](Error error,QJsonObject answer){
-  if(read!=loads_)return;
-  refreshing_=false;loadingDelay_->stop();loading_->stop();
+ readDraft([this](Error error,const QJsonObject& answer,bool current){
+  if(!current){updateBand();return;}
   if(error){setStatus(error.message,true);updateBand();return;}
   if(saving_||dirty_||saveDelay_->isActive()){reloadPending_=true;updateBand();return;}apply(answer);
+ });
+}
+void PageComposer::readDraft(std::function<void(Error,const QJsonObject&,bool current)> then){
+ // Every page.draft get goes through here. Opening the window can ask twice (the activation, then the show), and a
+ // save, an add or Edit page's own answer may land first: a read that is no longer the latest, or names an older
+ // revision than the window holds, never rolls the window back (#2179 cubic, Sol S2).
+ session_.request("page.draft",{{"action","get"}},this,[this,read=++loads_,then=std::move(then)](Error error,QJsonObject answer){
+  const bool latest=read==loads_;
+  if(latest){refreshing_=false;loadingDelay_->stop();loading_->stop();}
+  then(error,answer,latest&&(error||answer.value("revision").toInteger(-1)>=revision_));
  });
 }
 void PageComposer::apply(const QJsonObject& answer){
@@ -1050,7 +1057,7 @@ void PageComposer::editPage(const QString& historyId,std::function<void(Error)> 
   });
  };
  if(!loaded_){
-  session_.request("page.draft",{{"action","get"}},this,[this,historyId,done,asNew](Error error,QJsonObject answer){if(error){setStatus(error.message,true);if(done)done(error);return;}apply(answer);editPage(historyId,done,asNew);});return;
+  readDraft([this,historyId,done,asNew](Error error,const QJsonObject& answer,bool current){if(error){setStatus(error.message,true);if(done)done(error);return;}if(current)apply(answer);editPage(historyId,done,asNew);});return;
  }
  if(!rows.isEmpty()&&draft_.value("fromPage").toString()==historyId){if(done)done({});return;}
  go();
@@ -1105,7 +1112,7 @@ void PageComposer::command(const QJsonObject& params,std::function<void(Error,QJ
   if(!live_){reply({},state());return;}
   flush([this,reply](Error flushed){if(flushed){reply(flushed,state());return;}
    refreshing_=true;updateBand();
-   session_.request("page.draft",{{"action","get"}},this,[this,reply](Error error,QJsonObject a){refreshing_=false;if(!error&&!saving_&&!dirty_&&!saveDelay_->isActive())apply(a);else updateBand();reply(error,state());});});
+   readDraft([this,reply](Error error,const QJsonObject& a,bool current){if(current&&!error&&!saving_&&!dirty_&&!saveDelay_->isActive())apply(a);else updateBand();reply(error,state());});});
   return;
  }
  if(action=="close"){close();reply({},state());return;}

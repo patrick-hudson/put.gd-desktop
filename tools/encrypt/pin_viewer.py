@@ -41,6 +41,18 @@ CSP = re.compile(r'<meta http-equiv="Content-Security-Policy" content="default-s
 OUTSIDE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:\s*//|(?<![:\\/])//(?=[A-Za-z0-9\[%])|&#|&(?:colon|sol|NewLine|Tab);|\\(?:x2f|u002f|u\{2f\})", re.I)
 
 
+# JavaScript escapes that stand for one character: \xHH, \uHHHH and \u{H…} (any number of leading zeros).
+ESCAPE = re.compile(r"\\(?:x([0-9A-Fa-f]{2})|u([0-9A-Fa-f]{4})|u\{([0-9A-Fa-f]+)\})")
+
+
+def unescaped(text: str) -> str:
+    """The text with every JavaScript character escape read as the character it stands for, and \\/ as /."""
+    def character(match: re.Match) -> str:
+        point = int(next(group for group in match.groups() if group), 16)
+        return chr(point) if point <= 0x10FFFF else match.group(0)
+    return ESCAPE.sub(character, text).replace("\\/", "/")
+
+
 def pinned(page: str) -> str:
     script = re.search(r"<script>(.*?)</script>", page, re.S)
     style = re.search(r"<style>(.*?)</style>", page, re.S)
@@ -53,8 +65,8 @@ def pinned(page: str) -> str:
     # The CSP's own hashes are base64 and may hold "//": only that one validated policy tag is left
     # out of the scan, never other text that looks like a hash.
     # A line break, not nothing, in its place: the text on either side must not join into "//host".
-    # A JavaScript-escaped slash ("https:\/\/host") is read as the slash it stands for.
-    scanned = CSP.sub("\n", page, count=1).replace("\\/", "/")
+    # JavaScript escapes ("https:\/\/host", "\u{00002f}", "\x3a") are read as the characters they stand for.
+    scanned = unescaped(CSP.sub("\n", page, count=1))
     if page.count("<!--putgd-sealed-->") != 1 or re.search(OUTSIDE, scanned):
         raise SystemExit("viewer.html needs one <!--putgd-sealed--> marker and no outside address")
     page, scripts = re.subn(r"script-src 'sha256-[^']*'", f"script-src 'sha256-{csp_hash(script.group(1))}'", page)

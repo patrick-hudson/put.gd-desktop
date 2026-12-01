@@ -207,29 +207,33 @@ private slots:
   QVERIFY(f.operations->pinnedSources().contains(sourceOperation));
   f.operations->setCleanupVisitForTesting({});
  }
- // #2179 cubic: a draft change whose pin lookup fails (History couldn't be read) never releases the pins the saved
- // draft still needs: cleanup removes nothing until a later lookup pins its sources again. Otherwise cleanup deletes
- // the only copy of an item the draft holds.
+ // #2179 cubic, Sol S1: a draft change whose pin lookup fails (History couldn't be read) never releases the pins the
+ // saved draft still needs, and protects a source it adds that was never pinned: cleanup removes nothing until a
+ // lookup succeeds. The lookup is retried on its own, so cleanup comes back without another change to the draft.
+ // Otherwise cleanup deletes the only copy of an item the draft holds.
  void aFailedPinLookupKeepsTheDraftsSources() {
   Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());
-  const auto first=f.upload("one.png",png('a')),other=f.upload("two.png",png('b'));
-  const auto path=f.artifactPath(first),otherPath=f.artifactPath(other);QVERIFY(QFileInfo::exists(path));QVERIFY(QFileInfo::exists(otherPath));
-  const auto sourceOperation=f.detail(first).value("operationId").toString();
+  const auto first=f.upload("one.png",png('a')),added=f.upload("two.png",png('b')),other=f.upload("three.png",png('c'));
+  const auto path=f.artifactPath(first),addedPath=f.artifactPath(added),otherPath=f.artifactPath(other);
+  for(const auto& p:{path,addedPath,otherPath})QVERIFY(QFileInfo::exists(p));
+  const auto sourceOperation=f.detail(first).value("operationId").toString(),addedOperation=f.detail(added).value("operationId").toString();
   const auto set=[&](const QJsonObject& draft){const auto revision=f.call([&](JsonReply r){f.pages->draft("get",{},r);}).value("revision").toDouble();
    return f.call([&](JsonReply r){f.pages->draft("set",{{"draft",draft},{"revision",revision}},r);});};
-  const QJsonArray rows{QJsonObject{{"historyId",first}}};
-  QVERIFY(!set({{"rows",rows}}).contains("error"));QVERIFY(f.operations->pinnedSources().contains(sourceOperation));
+  QVERIFY(!set({{"rows",QJsonArray{QJsonObject{{"historyId",first}}}}}).contains("error"));QVERIFY(f.operations->pinnedSources().contains(sourceOperation));
   f.pages->setRepinGateForTesting([](Error& e){e={"history_io","Synthetic read failure",{}};});
   auto ungate=qScopeGuard([&]{f.pages->setRepinGateForTesting({});});
-  QVERIFY(!set({{"title","Still here"},{"rows",rows}}).contains("error"));
+  // The change adds an item whose source was never pinned; its lookup fails.
+  QVERIFY(!set({{"title","Still here"},{"rows",QJsonArray{QJsonObject{{"historyId",first}},QJsonObject{{"historyId",added}}}}}).contains("error"));
+  QVERIFY(f.operations->pinnedSources().contains(sourceOperation));QVERIFY(!f.operations->pinnedSources().contains(addedOperation));
+  QVERIFY(!f.call([&](JsonReply r){f.operations->cleanup(r);}).contains("error"));
+  QVERIFY(QFileInfo::exists(path));QVERIFY(QFileInfo::exists(addedPath));
+  // History reads again: with no other change to the draft, the retried lookup pins both sources and cleanup runs,
+  // taking only the item the draft doesn't hold.
+  f.pages->setRepinGateForTesting({});
+  PUTGD_TRY_VERIFY_WITH_TIMEOUT(f.operations->pinnedSources().contains(addedOperation),15000);
   QVERIFY(f.operations->pinnedSources().contains(sourceOperation));
   QVERIFY(!f.call([&](JsonReply r){f.operations->cleanup(r);}).contains("error"));
-  QVERIFY(QFileInfo::exists(path));
-  // A lookup that succeeds again pins the draft's sources and lets cleanup run: the item the draft doesn't hold goes.
-  f.pages->setRepinGateForTesting({});
-  QVERIFY(!set({{"rows",rows}}).contains("error"));QVERIFY(f.operations->pinnedSources().contains(sourceOperation));
-  QVERIFY(!f.call([&](JsonReply r){f.operations->cleanup(r);}).contains("error"));
-  QVERIFY(QFileInfo::exists(path));QVERIFY(!QFileInfo::exists(otherPath));
+  QVERIFY(QFileInfo::exists(path));QVERIFY(QFileInfo::exists(addedPath));QVERIFY(!QFileInfo::exists(otherPath));
  }
  // A draft change is answered with what it committed: when another writer's change lands before its answer, the
  // answer is a conflict, never the other writer's draft under this caller's name (which a window would then share).
