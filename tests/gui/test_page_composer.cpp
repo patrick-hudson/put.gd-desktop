@@ -123,7 +123,7 @@ private slots:
  void shareDisabledReasonsAndLiveEnabling(){
   Harness h({"a.png"},"untested");QVERIFY(h.open());
   auto* share=h.composer.findChild<QPushButton*>("pageShare");QVERIFY(share);
-  const auto reason=QString("Team bucket (S3) needs a passed Test upload and link before it can show a page.");
+  const auto reason=QString("Run Test upload and link for Team bucket (S3). It must pass before you can share a page.");
   PUTGD_TRY_VERIFY(!share->isEnabled());QCOMPARE(share->toolTip(),reason);QCOMPARE(share->accessibleDescription(),reason);
   QCOMPARE(h.composer.state().value("shareReason").toString(),reason);
   // A passed Test reaches the window as a destination status change; it reads the draft again.
@@ -134,8 +134,8 @@ private slots:
   h.resident.items["a.png"]=item("a.png",1000,false);h.resident.draft["title"]="t";h.composer.load();
   PUTGD_TRY_COMPARE(h.composer.state().value("shareReason").toString(),QString("1 item has no copy left."));
   h.resident.items["a.png"]=item("a.png",70LL*1024*1024);auto rows=h.resident.draft.value("rows").toArray();auto row=rows[0].toObject();row["bytes"]=70LL*1024*1024;rows[0]=row;h.resident.draft["rows"]=rows;h.composer.load();
-  PUTGD_TRY_VERIFY(h.composer.state().value("shareReason").toString().startsWith("This page holds 70"));
-  QVERIFY(h.composer.state().value("shareReason").toString().contains("Removing a.png is enough."));
+  PUTGD_TRY_VERIFY(h.composer.state().value("shareReason").toString().contains("over the 64 MB limit. Removing a.png is enough."));
+  QCOMPARE(h.composer.state().value("blocking").toArray().first().toObject().value("actionLabel").toString(),QString("Remove a.png"));
   QVERIFY(!share->isEnabled());
  }
  // Encrypt: on for items uploaded encrypted or to Proton Drive, the user's choice sticks and is sent with Share, and
@@ -186,6 +186,21 @@ private slots:
   // Once the window shows the resident's draft, Share sends exactly that.
   out=h.command({{"action","share"}});QCOMPARE(out.value("operationId").toString(),QString("page-operation"));
   QCOMPARE(h.resident.shared.size(),1);QCOMPARE(h.resident.shared.first().value("rows").toArray().first().toObject().value("caption").toString(),QString("Newer"));
+ }
+ // A destination the person chose for the draft that can no longer show pages (or is gone) stays chosen and
+ // blocks Share; the page never goes to another bucket on its own (council round 2: a wrong-bucket share is silent).
+ void aChosenDestinationNeverSilentlySwitches(){
+  Harness h({"a.png"});h.resident.draft["profileId"]="team";
+  auto other=destination("other","passed");other["label"]="Other bucket";
+  auto broken=destination("team","passed");broken["pageUnavailable"]="This destination type can't show put.gd pages.";
+  h.resident.destinations={broken,other};h.resident.defaultProfile="other";QVERIFY(h.open());
+  const auto state=h.composer.state();QCOMPARE(state.value("destination").toObject().value("profileId").toString(),QString("team"));
+  QVERIFY(!state.value("shareEnabled").toBool());QVERIFY(state.value("shareReason").toString().contains("can't show a page any more"));
+  QCOMPARE(h.command({{"action","share"}}).value("error").toString(),QString("control_unavailable"));QVERIFY(h.resident.shared.isEmpty());
+  // Gone from Settings altogether: still not switched.
+  h.resident.destinations={other};h.composer.load();
+  PUTGD_TRY_VERIFY(h.composer.state().value("shareReason").toString().startsWith("The destination this draft was going to is gone."));
+  QCOMPARE(h.composer.state().value("destination").toObject().value("profileId").toString(),QString("team"));QVERIFY(h.resident.shared.isEmpty());
  }
  // ui.page: every action the window offers, as an agent drives it; questions are answered, then acted on with confirm.
  void uiPageDrivesEveryAction(){

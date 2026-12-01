@@ -21,7 +21,9 @@ public:
  void draft(const QString& action,const QJsonObject& params,JsonReply);
  void addToDraft(const QStringList& historyIds,JsonReply);
  // What ui.snapshot carries: {revision, rows}.
- QJsonObject snapshot() const {return {{"revision",double(revision_)},{"rows",draft_.value("rows").toArray().size()}};}
+ // typed: the draft holds typed work (a title, or a caption) even without rows, so it still counts as a draft.
+ QJsonObject snapshot() const {bool typed=!draft_.value("title").toString().trimmed().isEmpty();for(const auto& row:draft_.value("rows").toArray())typed|=!row.toObject().value("caption").toString().trimmed().isEmpty();
+  return {{"revision",double(revision_)},{"rows",draft_.value("rows").toArray().size()},{"typed",typed}};}
  // The UI view a returned draft opens ("page:returned").
  void setUiActivation(std::function<void(const QString&)> activate) {activate_=std::move(activate);}
  // The draft's shape, as page.draft set takes it; invalid_request when it is wrong.

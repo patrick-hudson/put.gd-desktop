@@ -257,7 +257,9 @@ protected:void paintEvent(QPaintEvent*)override{QPainter painter(this);QStyleOpt
 class HistoryActionRow final:public QWidget {
 public:explicit HistoryActionRow(QWidget* parent):QWidget(parent){setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);}
 protected:
- bool event(QEvent* event)override{const bool result=QWidget::event(event);if(event->type()==QEvent::Resize||event->type()==QEvent::LayoutRequest)if(auto* box=qobject_cast<QBoxLayout*>(layout())){int required=0,count=0;QList<QPushButton*> buttons;for(int i=0;i<box->count();++i)if(auto* widget=box->itemAt(i)->widget();widget&&!widget->isHidden()){if(auto* button=qobject_cast<QPushButton*>(widget)){if(!button->property("historyLabel").isValid())button->setProperty("historyLabel",button->text());QStyleOptionButton option;option.initFrom(button);option.text=button->property("historyLabel").toString();option.icon=button->icon();option.iconSize=button->iconSize();required+=button->style()->sizeFromContents(QStyle::CT_PushButton,&option,QSize(),button).width();buttons.append(button);}else required+=widget->sizeHint().width();++count;}required+=qMax(0,count-1)*box->spacing();const bool labels=width()>=required;for(auto* button:buttons){const auto text=labels?button->property("historyLabel").toString():QString{};if(button->text()!=text)button->setText(text);}setProperty("labelsVisible",labels);}return result;}
+ // Show too: buttons shown or hidden while the row was hidden post no layout request, so labels dropped for
+ // a wider set of buttons would otherwise stay dropped.
+ bool event(QEvent* event)override{const bool result=QWidget::event(event);if(event->type()==QEvent::Resize||event->type()==QEvent::LayoutRequest||event->type()==QEvent::Show)if(auto* box=qobject_cast<QBoxLayout*>(layout())){int required=0,count=0;QList<QPushButton*> buttons;for(int i=0;i<box->count();++i)if(auto* widget=box->itemAt(i)->widget();widget&&!widget->isHidden()){if(auto* button=qobject_cast<QPushButton*>(widget)){if(!button->property("historyLabel").isValid())button->setProperty("historyLabel",button->text());QStyleOptionButton option;option.initFrom(button);option.text=button->property("historyLabel").toString();option.icon=button->icon();option.iconSize=button->iconSize();required+=button->style()->sizeFromContents(QStyle::CT_PushButton,&option,QSize(),button).width();buttons.append(button);}else required+=widget->sizeHint().width();++count;}required+=qMax(0,count-1)*box->spacing();const bool labels=width()>=required;for(auto* button:buttons){const auto text=labels?button->property("historyLabel").toString():QString{};if(button->text()!=text)button->setText(text);}setProperty("labelsVisible",labels);}return result;}
 };
 // A minimum-date sentinel leaves date entry and calendar navigation native.
 class HistoryDate final:public QDateEdit {
@@ -664,7 +666,10 @@ public:
    int lines=pass(INT_MAX);if(room)for(int attempt=0;attempt<3;++attempt){const int next=pass(lines-1);if(next==lines)break;lines=next;}
    return layout;};
   // The time takes only spare room on the last line; it never displaces the failure text.
-  caption.failure=lay(line);if(caption.failure->lineCount()>2){auto fallback=lay(label+" · Details in ⋯");if(fallback->lineCount()<=2)caption.failure=fallback;}
+  caption.failure=lay(line);
+  // #2179: a failed page's tile says "Page not shared"; its Edit page on the picture is the next step.
+  if(HistoryModel::isPage(i.data(HistoryModel::RecordRole).toJsonObject()))caption.failure=lay(label);
+  else if(caption.failure->lineCount()>2){auto fallback=lay(label+" · Details in ⋯");if(fallback->lineCount()<=2)caption.failure=fallback;}
   {auto bare=lay(caption.failure->text(),false);if(bare->lineCount()<caption.failure->lineCount()||(caption.failure->lineCount()>2&&bare->lineCount()<=2)){caption.failure=bare;caption.time=false;}}
   caption.height=title.height()+space(Space::xs)+qMax(2,caption.failure->lineCount())*bodyMetrics.height();return caption;
  }
@@ -1150,10 +1155,11 @@ bar->addWidget(selectionNote_,1);
  // #1428: Copy text beside Edit again; Show QR code after Open, beside Copy link.
  showQr_=new QPushButton("QR code",this);showQr_->setObjectName("showHistoryQrCode");showQr_->setIcon(Ui::icon("qr-code"));showQr_->setAccessibleName("Show QR code");actionRow->insertWidget(actionRow->indexOf(open_)+1,showQr_,0,Qt::AlignLeft|Qt::AlignVCenter);connect(showQr_,&QPushButton::clicked,this,[this]{requestQrCode(currentDetail_);});
  // #2179: a shared page is never changed in place; its items start a new page.
- // Its own row under Open and QR code, so their labels keep fitting the inspector.
  editAsNew_=new QPushButton("Edit as new page",this);editAsNew_->setObjectName("editHistoryPageAsNew");editAsNew_->setIcon(Ui::icon("page-stack"));editAsNew_->setIconSize(QSize(Ui::scaled(16),Ui::scaled(16)));Ui::role(editAsNew_,"quiet");editAsNew_->setProperty("uiDensity","compact");editAsNew_->setProperty("uiFlush",true);editAsNew_->hide();connect(editAsNew_,&QPushButton::clicked,this,[this]{editPage(currentDetail_.value("id").toString());});
  copyText_=new QPushButton("Copy text",this);copyText_->setObjectName("copyHistoryText");copyText_->setIcon(Ui::icon("copy-text"));copyText_->setAccessibleName("Copy text from image");actionRow->addWidget(copyText_,0,Qt::AlignLeft|Qt::AlignVCenter);connect(copyText_,&QPushButton::clicked,this,[this]{copyText(currentDetail_);});
  textPoll_=new QTimer(this);textPoll_->setInterval(250);connect(textPoll_,&QTimer::timeout,this,&HistoryWindow::pollText);saveDiagnostics_=new QPushButton("Save diagnostics…",this);saveDiagnostics_->setObjectName("saveHistoryDiagnostics");saveDiagnostics_->setAccessibleName("Save diagnostics for this upload");saveDiagnostics_->setIcon(Ui::icon("download"));actionRow->addWidget(saveDiagnostics_,0,Qt::AlignLeft|Qt::AlignVCenter);saveDiagnostics_->setToolTip("Save a redacted diagnostics package (.zip) for this upload");saveDiagnostics_->hide();connect(saveDiagnostics_,&QPushButton::clicked,this,[this]{const auto rows=table_->selectionModel()->selectedRows();if(rows.size()==1)saveDiagnostics(model_->record(rows.first().row())["operationId"].toString());});for(auto* button:{open_,showQr_,copyText_,copyImage_,saveAs_,editAgain_,saveDiagnostics_}){button->setIconSize(QSize(Ui::scaled(16),Ui::scaled(16)));Ui::role(button,"quiet");button->setProperty("uiDensity","compact");}copyImage_->hide();saveAs_->hide();auto* actionMore=Ui::toolButton({}, {},"quiet",browserAction_);actionMore->setObjectName("historyInspectorMore");actionMore->setProperty("uiDensity","compact");actionMore->setIcon(Ui::chromeIcon("more"));actionMore->setAccessibleName("More file actions");actionMore->setToolTip(actionMore->accessibleName());auto* fileMenu=new QMenu(actionMore);fileMenu->setObjectName("historyInspectorMenu");actionMore->setMenu(fileMenu);actionMore->setPopupMode(QToolButton::InstantPopup);actionRow->addWidget(actionMore,0,Qt::AlignLeft|Qt::AlignVCenter);actionRow->addStretch();
+ // #2179: Edit as new page after QR code, so ⋯ stays last.
+ actionRow->insertWidget(actionRow->indexOf(actionMore),editAsNew_,0,Qt::AlignLeft|Qt::AlignVCenter);editAsNew_->setProperty("uiFlush",false);
  // #2180: the file chosen here, also one file of a batch, as Markdown.
  {auto* markdown=fileMenu->addAction("Copy as Markdown");markdown->setObjectName("historyInspectorCopyMarkdown");connect(markdown,&QAction::triggered,this,[this]{const auto record=selectedRecord();if(!record.isEmpty())copyHistoryLink(record,"markdown");});connect(fileMenu,&QMenu::aboutToShow,markdown,[this,markdown]{const bool link=currentDetail_.value("linkAvailable").toBool()||currentDetail_.value("linkRefreshable").toBool();markdown->setVisible(link);markdown->setEnabled(link);markdown->setText(currentDetail_.value("linkRefreshable").toBool()?"Refresh and copy as Markdown":"Copy as Markdown");});}
  for(auto* button:{copyImage_,saveAs_}){auto* action=fileMenu->addAction(button->text());action->setObjectName(button->objectName()+"Action");connect(action,&QAction::triggered,button,&QPushButton::click);connect(fileMenu,&QMenu::aboutToShow,action,[button,action]{action->setVisible(button->isEnabled());action->setEnabled(button->isEnabled());});}
@@ -1234,7 +1240,10 @@ void HistoryWindow::updateInspectorLayout(){if(!split_)return;updateFooterLayout
  // the list a readable name beside its thumbnail and actions, the inspector
  // its preview and buttons. Below that the inspector opens over the list.
  const int selected=table_->selectionModel()->selectedRows().size();const bool single=selected==1,gallery=grid_->isChecked();
- const int inspectorWidth=qMax(Ui::scaled(380),qMax(copy_->minimumWidth(),copy_->sizeHint().width())+open_->sizeHint().width()+editAgain_->sizeHint().width()+findChild<QToolButton*>("historyInspectorMore")->sizeHint().width()+3*space(Space::s)+2*space(Space::l));compact_=split_->width()<Ui::scaled(420)+inspectorWidth;if((!compact_&&!detailsFromGallery_)||(!selected&&!restoringSelection_))detailsOpen_=false;
+ int inspectorWidth=qMax(Ui::scaled(380),qMax(copy_->minimumWidth(),copy_->sizeHint().width())+open_->sizeHint().width()+editAgain_->sizeHint().width()+findChild<QToolButton*>("historyInspectorMore")->sizeHint().width()+3*space(Space::s)+2*space(Space::l));
+ // #2179: a page's row holds Open, QR code, Edit as new page and ⋯; the pane is wide enough for their labels.
+ if(HistoryModel::isPage(currentDetail_)&&!editAsNew_->isHidden()){const auto labeled=[](QPushButton* button){QStyleOptionButton option;option.initFrom(button);option.text=button->property("historyLabel").isValid()?button->property("historyLabel").toString():button->text();option.icon=button->icon();option.iconSize=button->iconSize();return button->style()->sizeFromContents(QStyle::CT_PushButton,&option,QSize(),button).width();};
+  inspectorWidth=qMax(inspectorWidth,labeled(open_)+labeled(showQr_)+labeled(editAsNew_)+findChild<QToolButton*>("historyInspectorMore")->sizeHint().width()+3*space(Space::xs)+2*space(Space::l)+2);}compact_=split_->width()<Ui::scaled(420)+inspectorWidth;if((!compact_&&!detailsFromGallery_)||(!selected&&!restoringSelection_))detailsOpen_=false;
  const bool details=compact_&&detailsOpen_,back=detailsOpen_&&compact_;detailsClose_->setVisible(true);split_->setOrientation(Qt::Horizontal);
  inspectorScroll_->setMinimumWidth(compact_||details?0:inspectorWidth);inspectorScroll_->setMaximumWidth(compact_||details?QWIDGETSIZE_MAX:inspectorWidth);inspectorScroll_->setMaximumHeight(QWIDGETSIZE_MAX);
  // Spend the viewport left after the measured title, outcome and actions on the image.
@@ -1289,7 +1298,7 @@ void HistoryWindow::updateFooterLayout(){
  const bool narrow=header->width()<Ui::scaled(900);if(heading_->property("compactHeading").toBool()!=narrow){heading_->setProperty("compactHeading",narrow);Ui::role(heading_,"title");}
  {const bool words=!narrow;management->setToolButtonStyle(words?Qt::ToolButtonTextOnly:Qt::ToolButtonIconOnly);management->setProperty("noChevron",!words);management->setIconSize(QSize(Ui::scaled(Ui::Metric::icon),Ui::scaled(Ui::Metric::icon)));}
  // #2179: Page draft (N) sits after Filter while a draft exists.
- const bool draft=session_.pageDraftRows()>0;QList<QWidget*> controls{filtersToggle_,views,detailsToggle_,management};if(draft)controls.insert(1,pageDraft_);
+ const bool draft=session_.pageDraftExists();QList<QWidget*> controls{filtersToggle_,views,detailsToggle_,management};if(draft)controls.insert(1,pageDraft_);
  const auto controlWidth=[&]{int width=0;for(auto* control:controls)width+=qMax(control->minimumWidth(),control->sizeHint().width());return width;};
  // Filter keeps its word while the heading still fits beside the tools; then it keeps its glyph and chevron.
  filtersToggle_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);count_->setMinimumWidth(0);
@@ -1349,8 +1358,9 @@ void HistoryWindow::updatePager(){
  if(!footerRow_)return;if(!model_->busy())pagerTotal_=int(qMin<qint64>(model_->total(),INT_MAX));
  auto* previous=findChild<QPushButton*>("historyPrevious");auto* next=findChild<QPushButton*>("historyNext");const auto& q=model_->query();const int pages=pageCount(),page=q.offset/qMax(1,q.limit)+1,files=model_->filesReturned();
  const bool loading=model_->busy();previous->setEnabled(!loading&&q.offset>0);next->setEnabled(!loading&&page<pages);
- const auto plain=loading||!files?QString{}:QString("Page %1 of %2 · items %3–%4 of %5").arg(page).arg(pages).arg(QLocale().toString(q.offset+1),QLocale().toString(q.offset+files),QLocale().toString(model_->total()));
- pagePosition_->setText(plain.isEmpty()?QString{}:QString("<span style=\"font-weight:500\">Page %1 of %2</span> · items %3–%4 of %5").arg(page).arg(pages).arg(QLocale().toString(q.offset+1),QLocale().toString(q.offset+files),QLocale().toString(model_->total())));
+ // #2179: "Page N of M" read like a put.gd page; the pager says which items show.
+ const auto plain=loading||!files?QString{}:QString("Items %1–%2 of %3").arg(QLocale().toString(q.offset+1),QLocale().toString(q.offset+files),QLocale().toString(model_->total()));
+ pagePosition_->setText(plain.toHtmlEscaped());
  pagePosition_->setAccessibleName(plain);pagePosition_->setToolTip(plain);footerRow_->setVisible(pages>1);
 }
 void HistoryWindow::goToPage(int page){
@@ -1574,7 +1584,7 @@ void HistoryWindow::loadSelectedItem(){
  // Copy text and Show QR code stay in view when they cannot apply, disabled with the reason.
  {const auto noText=copyTextUnavailable(data),noQr=qrUnavailable(data);const bool image=data["mime"].toString().startsWith("image/");const bool uploaded=data["uploadStatus"]=="uploaded";
   g->copyText_->setVisible(image);g->copyText_->setEnabled(noText.isEmpty()&&!g->textPoll_->isActive());g->copyText_->setToolTip(noText.isEmpty()?"Copy text from this image":noText);
-  g->showQr_->setVisible(uploaded);g->showQr_->setEnabled(noQr.isEmpty());g->showQr_->setToolTip(noQr.isEmpty()?"Show the link as a QR code":noQr);}auto observed=data;observed["operation"]=g->model_->record(g->table_->currentIndex().row())["operation"];g->capabilityHint_->setText(missingLocalCopyHint(observed));g->outcome_->setVisible(localAvailable);g->capabilityHint_->setVisible(!localAvailable);g->changeLocalCopies_->setVisible(!localAvailable);g->link_->setVisible(data["linkAvailable"].toBool());g->link_->parentWidget()->setVisible(g->copy_->isEnabled()||data["linkAvailable"].toBool());
+  g->showQr_->setVisible(uploaded);g->showQr_->setEnabled(noQr.isEmpty());g->showQr_->setToolTip(noQr.isEmpty()?"Show the link as a QR code":noQr);}auto observed=data;observed["operation"]=g->model_->record(g->table_->currentIndex().row())["operation"];{const auto hint=missingLocalCopyHint(observed);g->capabilityHint_->setProperty("baseText",hint);g->capabilityHint_->setText(hint);}g->outcome_->setVisible(localAvailable);g->capabilityHint_->setVisible(!localAvailable);g->changeLocalCopies_->setVisible(!localAvailable);g->link_->setVisible(data["linkAvailable"].toBool());g->link_->parentWidget()->setVisible(g->copy_->isEnabled()||data["linkAvailable"].toBool());
   // #2179: a page has no image actions and no local copy; it lists its items and starts a new page from them.
   if(HistoryModel::isPage(data)){
    for(auto* b:{g->copyImage_,g->saveAs_,g->editAgain_,g->copyText_}){b->setEnabled(false);b->hide();}g->capabilityHint_->hide();g->changeLocalCopies_->hide();g->outcome_->show();g->previewStatus_->hide();
@@ -1620,10 +1630,11 @@ void HistoryWindow::updateActions(){
  // would otherwise reflow twice on every selection change (#1064).
  // #2179: once an item's detail arrives the more menu holds Share as one page (or Add to page draft) too, and
  // #2180 Copy as Markdown when it has a link.
- auto* more=findChild<QToolButton*>("historyInspectorMore");more->setVisible(copyImage_->isEnabled()||saveAs_->isEnabled()||!currentDetail_.isEmpty()||currentDetail_.value("linkAvailable").toBool()||currentDetail_.value("linkRefreshable").toBool());
- const QList<QWidget*> row{open_,showQr_,editAgain_,copyText_,saveDiagnostics_,more};const bool shown=std::any_of(row.begin(),row.end(),[](const QWidget* widget){return !widget->isHidden();});
- bool first=true;for(auto* widget:row){const bool flush=first&&!widget->isHidden();if(shown&&widget->property("uiFlush").toBool()!=flush){widget->setProperty("uiFlush",flush);QEvent changed(QEvent::StyleChange);QCoreApplication::sendEvent(widget,&changed);widget->updateGeometry();widget->update();}if(!widget->isHidden())first=false;}browserAction_->setVisible(!first);int position=0;if(!browserAction_->isHidden())actions_->addWidget(browserAction_,position++,0);
- for(auto* button:{editAsNew_,share_,revoke_,inspectLink_,cancel_})if(!button->isHidden())actions_->addWidget(button,position++,0,Qt::AlignLeft);
+ // #2179: ⋯ shows only with something in it: a page has no Share as one page, and a failed page has no link.
+ auto* more=findChild<QToolButton*>("historyInspectorMore");more->setVisible(copyImage_->isEnabled()||saveAs_->isEnabled()||(!currentDetail_.isEmpty()&&!HistoryModel::isPage(currentDetail_))||forgetKey_->isVisible()||currentDetail_.value("linkAvailable").toBool()||currentDetail_.value("linkRefreshable").toBool());
+ const QList<QWidget*> row{open_,showQr_,editAsNew_,editAgain_,copyText_,saveDiagnostics_,more};const bool shown=std::any_of(row.begin(),row.end(),[](const QWidget* widget){return !widget->isHidden();});
+ bool first=true;for(auto* widget:row){const bool flush=first&&!widget->isHidden();if(shown&&widget->property("uiFlush").toBool()!=flush){widget->setProperty("uiFlush",flush);QEvent changed(QEvent::StyleChange);QCoreApplication::sendEvent(widget,&changed);widget->updateGeometry();widget->update();}if(!widget->isHidden())first=false;}browserAction_->setVisible(!first);QCoreApplication::postEvent(browserAction_,new QEvent(QEvent::LayoutRequest));int position=0;if(!browserAction_->isHidden())actions_->addWidget(browserAction_,position++,0);
+ for(auto* button:{share_,revoke_,inspectLink_,cancel_})if(!button->isHidden())actions_->addWidget(button,position++,0,Qt::AlignLeft);
  findChild<QWidget*>("historyLinkRule")->setVisible(!link_->parentWidget()->isHidden());updateInspectorLayout();
 }
 void HistoryWindow::openBrowser(const QString& url){
@@ -1771,7 +1782,7 @@ void HistoryWindow::showRowMenu(const QModelIndex& i,const QPoint& point,bool ov
   if(file["mime"].toString().startsWith("image/")){const auto reason=copyTextUnavailable(file);auto* text=menu.addAction(Ui::icon("copy-text"),"Copy text",this,[this,file]{copyText(file);});text->setEnabled(reason.isEmpty()&&!textPoll_->isActive());text->setToolTip(reason.isEmpty()?"Copy text from this image":reason);}
   if(file["uploadStatus"]=="uploaded"){const auto reason=qrUnavailable(file);auto* qr=menu.addAction(Ui::icon("qr-code"),"Show QR code",this,[this,file]{requestQrCode(file);});qr->setEnabled(reason.isEmpty());qr->setToolTip(reason.isEmpty()?"Show the link as a QR code":reason);}
   menu.setToolTipsVisible(true);}
- {const auto share=pageAction();auto* action=menu.addAction(share.label,this,[this]{sharePage();});action->setObjectName("historyRowMenuSharePage");action->setEnabled(share.enabled);action->setToolTip(share.tooltip);menu.setToolTipsVisible(true);}
+ if(!page){const auto share=pageAction();auto* action=menu.addAction(share.label,this,[this]{sharePage();});action->setObjectName("historyRowMenuSharePage");action->setEnabled(share.enabled);action->setToolTip(share.tooltip);menu.setToolTipsVisible(true);}
  if(!inspector)menu.addAction(findChild<QAction*>("historyShowDetails"));
  menu.addSeparator();
  if(remaining("Save diagnostics for this upload")&&(!overflow||!inspector||saveDiagnostics_->isHidden())&&diagnosticsAvailable(i.row()))menu.addAction("Save diagnostics for this upload",this,[this,row]{saveDiagnostics(row["operationId"].toString());});
@@ -2021,18 +2032,13 @@ QDialog* HistoryWindow::deletionConfirmation(QWidget* parent,const QJsonObject& 
  QSet<QString> pageTargets;int pageCount=0;
  for(const auto& value:targets){const auto target=value.toObject();const auto id=target.value("historyId").toString();if(pages.contains(id)||target.value("mime").toString()==QLatin1String(HistoryModel::pageMime)||target.value("page").isObject()){pageTargets.insert(id);++pageCount;}}
  if(pageCount&&targets.size()>1&&removed.isEmpty()&&!proton)heading->setText(QString("Delete %1 items from their destinations?").arg(targets.size()));
- // A page in this deletion gets its own sentence; "keeps its own copy" is said only of pages that stay.
- {QStringList lines,deletedPages;QList<QJsonArray> onPages;int items=0;
-  for(const auto& value:targets){const auto target=value.toObject();if(pageTargets.contains(target.value("historyId").toString()))continue;++items;QJsonArray staying;
-   for(const auto& page:target.value("onPages").toArray()){const auto id=page.toObject().value("historyId").toString();if(!pageTargets.contains(id)){staying.append(page);continue;}if(!deletedPages.contains(id))deletedPages.append(id);}
-   onPages.append(staying);}
-  const auto pageName=[&](const QString& id){const auto name=names.value(id);return name.isEmpty()||name.startsWith(QStringLiteral("Page · "))?QStringLiteral("An untitled page"):"“"+name+"”";};
-  if(!deletedPages.isEmpty()){QStringList named;for(const auto& id:std::as_const(deletedPages))named.append(pageName(id));
-   const auto joined=named.size()<2?named.value(0):named.mid(0,named.size()-1).join(", ")+" and "+named.last();
-   lines<<joined+(named.size()==1?QStringLiteral(" is deleted here too. Items on this page that aren't in this deletion keep their own History entries and uploads."):QStringLiteral(" are deleted here too. Items on these pages that aren't in this deletion keep their own History entries and uploads."));}
-  else if(pageCount)lines<<(pageCount==1?QStringLiteral("The items on it keep their own History entries and uploads."):QStringLiteral("The items on these pages keep their own History entries and uploads."));
-  if(const auto line=pagesLine(onPages,items);!line.isEmpty())lines<<line;
-  if(!lines.isEmpty()){auto* note=new QLabel(lines.join("\n"),dialog);note->setObjectName("deleteConfirmationPages");note->setTextFormat(Qt::PlainText);note->setWordWrap(true);box->addWidget(note);}}
+ // A page in this deletion is still named among an item's pages, "(also being deleted)", since its own
+ // deletion can fail; this goes right after what the deletion does, before the provider's mechanics.
+ {QStringList lines;QList<QJsonArray> onPages;int items=0;bool alsoItems=false;
+  for(const auto& value:targets){const auto target=value.toObject();if(pageTargets.contains(target.value("historyId").toString()))continue;++items;const auto on=target.value("onPages").toArray();onPages.append(on);for(const auto& page:on)alsoItems|=pageTargets.contains(page.toObject().value("historyId").toString());}
+  if(pageCount)lines<<(alsoItems?(pageCount==1?QStringLiteral("Items on this page that aren't in this deletion keep their own History entries and uploads."):QStringLiteral("Items on these pages that aren't in this deletion keep their own History entries and uploads.")):pageCount==1?QStringLiteral("The items on it keep their own History entries and uploads."):QStringLiteral("The items on these pages keep their own History entries and uploads."));
+  if(const auto line=pagesLine(onPages,items,pageTargets);!line.isEmpty())lines<<line;
+  if(!lines.isEmpty()){auto* note=new QLabel(lines.join("\n"),dialog);note->setObjectName("deleteConfirmationPages");note->setTextFormat(Qt::PlainText);note->setWordWrap(true);box->insertWidget(box->indexOf(text)+1,note);}}
  // Every exact target, scrollable so a large selection keeps the dialog bounded.
  auto* list=new QWidget;auto* rows=new QVBoxLayout(list);rows->setContentsMargins(0,space(Space::m),0,space(Space::m));rows->setSpacing(space(Space::m));rows->setAlignment(Qt::AlignTop);
  for(int index=0;index<targets.size();++index){
@@ -2189,7 +2195,7 @@ void HistoryWindow::command(const QJsonObject& params,std::function<void(Error,Q
    if(!HistoryModel::isPage(found)){reply({"history_selection_invalid","That item isn't a page.",{{"id",id}}},historyState());return;}
    if(HistoryModel::pageRecovery(found).isEmpty()&&(HistoryModel::failed(found)||HistoryModel::page(found).value("sharedAgain").toBool())){reply({"history_action_unavailable","This page was shared again as a new page.",{{"id",id}}},historyState());return;}
    editPage(id);}
-  else if(action=="openPageDraft"){if(session_.pageDraftRows()<=0){reply({"history_action_unavailable","There is no page draft.",{}},historyState());return;}emit pageDraftRequested();}
+  else if(action=="openPageDraft"){if(!session_.pageDraftExists()){reply({"history_action_unavailable","There is no page draft.",{}},historyState());return;}emit pageDraftRequested();}
   else{if(showAllPageItems_->isHidden()){reply({"history_action_unavailable","Select a page with more than five items first.",{}},historyState());return;}showAllPageItems_->click();}
  }
  else if(action=="cancelAll")prepareCancelAll();
@@ -2334,7 +2340,8 @@ void HistoryWindow::forgetEncryptKey(const QString& id){
 // composer names the rest.
 HistoryWindow::PageAction HistoryWindow::pageAction()const{
  PageAction action;if(model_->busy())return action;const auto rows=table_->selectionModel()->selectedRows();if(rows.isEmpty())return action;
- const bool draft=session_.pageDraftRows()>0;action.visible=true;action.label=draft?QStringLiteral("Add to page draft"):QStringLiteral("Share as one page");
+ // A draft with typed work (a title or a caption) and no rows is still the one draft: adds go to it.
+ const bool draft=session_.pageDraftExists();action.visible=true;action.label=draft?QStringLiteral("Add to page draft"):QStringLiteral("Share as one page");
  QStringList reasons;bool any=false;for(const auto& index:rows){const auto reason=HistoryModel::pageRowUnaddable(model_->record(index.row()));if(reason.isEmpty())any=true;else if(!reasons.contains(reason))reasons.append(reason);}
  action.enabled=any&&!pageAdding_;
  if(!any){action.reason=reasons.size()==1?reasons.first():QStringLiteral("None of the selected items can go on a page.");action.tooltip=action.reason;}
@@ -2345,10 +2352,15 @@ void HistoryWindow::updatePageActions(){
  if(!sharePage_||!inspectorPage_||!pageReason_)return;const auto action=pageAction();
  sharePage_->setText(action.label.isEmpty()?QStringLiteral("Share as one page"):action.label);sharePage_->setEnabled(action.enabled);sharePage_->setToolTip(action.tooltip);sharePage_->setAccessibleName(sharePage_->text());sharePage_->setAccessibleDescription(action.tooltip);
  if(auto* folded=findChild<QAction*>("historySelectionMenuSharePage")){folded->setText(sharePage_->text());folded->setEnabled(action.enabled);folded->setToolTip(action.tooltip);}
- inspectorPage_->setText(sharePage_->text());inspectorPage_->setEnabled(action.enabled);inspectorPage_->setToolTip(action.tooltip);inspectorPage_->setVisible(action.visible&&!currentDetail_.isEmpty());
- // The inspector says quietly why this item can't go on a page; a page's own reason needs no line.
- const auto rows=table_->selectionModel()->selectedRows();const bool single=rows.size()==1&&!currentDetail_.isEmpty();
- const bool reason=single&&!action.reason.isEmpty()&&!HistoryModel::isPage(model_->record(rows.first().row()));pageReason_->setText(reason?QStringLiteral("Can't go on a page: ")+action.reason:QString());pageReason_->setVisible(reason);
+ inspectorPage_->setText(sharePage_->text());inspectorPage_->setEnabled(action.enabled);inspectorPage_->setToolTip(action.tooltip);inspectorPage_->setVisible(action.visible&&!currentDetail_.isEmpty()&&!HistoryModel::isPage(currentDetail_));
+ // Why this item can't go on a page, only while a draft exists or after an add left it out; a page's own
+ // reason needs no line. With no local copy the reason joins that line as its last sentence.
+ const auto rows=table_->selectionModel()->selectedRows();const bool single=rows.size()==1&&!currentDetail_.isEmpty();const auto record=single?model_->record(rows.first().row()):QJsonObject{};
+ bool leftOut=false;for(const auto& file:record.value("records").toArray())leftOut|=pageLeftOut_.contains(file.toObject().value("id").toString());
+ const bool reason=single&&!action.reason.isEmpty()&&!HistoryModel::isPage(record)&&(session_.pageDraftExists()||leftOut);
+ const auto base=capabilityHint_->property("baseText").toString();const bool fold=reason&&!capabilityHint_->isHidden()&&!base.isEmpty();
+ if(!base.isEmpty())capabilityHint_->setText(fold?base+' '+action.reason:base);
+ pageReasonShown_=reason?action.reason:QString();pageReason_->setText(reason&&!fold?action.reason:QString());pageReason_->setVisible(reason&&!fold);
 }
 void HistoryWindow::updatePageDraft(){
  const int rows=session_.pageDraftRows();pageDraft_->setAccessibleName(QString("Page draft (%1)").arg(rows));pageDraft_->setAccessibleDescription(pageDraft_->toolTip());
@@ -2366,6 +2378,7 @@ void HistoryWindow::sharePage(std::function<void(Error,QJsonObject)> done){
   if(!g)return;g->pageAdding_=false;g->updatePageActions();emit g->viewStateChanged();
   if(e){g->notify(e);if(done)done(e,{});return;}
   auto left=answer.value("leftOut").toArray();for(const auto& item:unsent)left.append(item);answer["leftOut"]=left;
+  g->pageLeftOut_.clear();for(const auto& item:std::as_const(left))g->pageLeftOut_.insert(item.toObject().value("historyId").toString());g->pageLeftOut_.remove(QString());g->updatePageActions();
   if(answer.value("added").toInt()>0)emit g->pageDraftAdded(answer);
   else{
    // Nothing went in, so the composer doesn't open: History says why, naming what was left out.
@@ -2396,7 +2409,7 @@ QJsonObject HistoryWindow::pageShareState()const{
  for(int i=0;i<pageItemsShown_.size();++i){const auto item=pageItemsShown_[i].toObject();items.append(QJsonObject{{"index",i+1},{"name",item.value("name")},{"type",item.value("type")},{"size",item.value("size")},{"caption",item.value("caption")},{"shown",i<shown}});}
  return {{"action",QJsonObject{{"visible",action.visible},{"label",action.label},{"enabled",action.enabled},{"reason",action.reason},{"tooltip",action.tooltip}}},{"adding",pageAdding_},
   {"draftButton",QJsonObject{{"visible",!pageDraft_->isHidden()},{"text",pageDraft_->text()},{"rows",session_.pageDraftRows()}}},{"revokeReading",revokeReading_},
-  {"inspector",QJsonObject{{"isPage",HistoryModel::isPage(currentDetail_)},{"items",items},{"showAllVisible",!showAllPageItems_->isHidden()},{"unavailableReason",pageReason_->isHidden()?QString():pageReason_->text()},
+  {"inspector",QJsonObject{{"isPage",HistoryModel::isPage(currentDetail_)},{"items",items},{"showAllVisible",!showAllPageItems_->isHidden()},{"unavailableReason",pageReasonShown_},
    {"editAsNew",QJsonObject{{"visible",!editAsNew_->isHidden()},{"enabled",editAsNew_->isEnabled()},{"tooltip",editAsNew_->toolTip()}}},{"recovery",retry_->isHidden()?QString():retry_->text()}}}};
 }
 // The line a deletion or a revoke adds for its items that are also on live pages: one item names its page and
