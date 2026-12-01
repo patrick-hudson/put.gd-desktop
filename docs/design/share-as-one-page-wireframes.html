@@ -1,5 +1,5 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><title>Share as one page wireframes r2</title>
+<html><head><meta charset="utf-8"><title>Share as one page wireframes r3</title>
 <style>
 :root{--bg:#1d1e20;--panel:#26272a;--field:#1a1b1d;--fg:#e8e6e1;--dim:#a19f99;--line:#3a3b3e;--accent:#e0b44a;--bad:#ff8a7a;--sel:#3b3523}
 *{box-sizing:border-box}
@@ -17,7 +17,7 @@ h2{font-size:14px;margin:28px 0 8px;color:var(--accent);font-weight:600}
 .btn.quiet.on{background:#3a3b3e;border-color:#55565a}
 .btn.link{background:transparent;border:0;color:var(--dim);text-decoration:underline;padding:0}
 .btn.dis{opacity:.45}
-.ib{display:inline-flex;width:24px;height:24px;border-radius:5px;align-items:center;justify-content:center;color:var(--dim);font-size:13px}
+.ib{display:inline-flex;width:30px;height:30px;border-radius:5px;align-items:center;justify-content:center;color:var(--dim);font-size:13px}
 .field{background:var(--field);border:1px solid var(--line);border-radius:6px;padding:6px 9px;color:var(--fg)}
 .ph{color:#6f6d68}
 .thumb{width:64px;height:44px;border-radius:5px;background:linear-gradient(135deg,#4a5568,#2d3748);flex:none;position:relative}
@@ -41,7 +41,7 @@ h2{font-size:14px;margin:28px 0 8px;color:var(--accent);font-weight:600}
 .status{padding:6px 12px 10px;color:var(--dim);font-size:12px;background:var(--panel)}
 .label{position:absolute;background:var(--accent);color:#111;font-weight:700;font-size:11px;border-radius:10px;padding:1px 7px}
 /* history */
-.hist{display:flex;width:760px;height:430px}
+.hist{display:flex;width:900px;height:430px}
 .side{width:150px;border-right:1px solid var(--line);padding:10px;color:var(--dim)}
 .side div{padding:4px 6px;border-radius:5px}
 .side .on{background:var(--panel);color:var(--fg)}
@@ -49,7 +49,7 @@ h2{font-size:14px;margin:28px 0 8px;color:var(--accent);font-weight:600}
 .hrow{display:flex;gap:10px;align-items:center;padding:7px 12px;border-bottom:1px solid #2c2d30}
 .hrow.s{background:var(--sel)}
 .hrow .thumb{width:46px;height:32px}
-.strip{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--panel)}
+.strip{display:flex;gap:8px;white-space:nowrap;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--panel)}
 .menu{position:absolute;background:#2b2c2f;border:1px solid var(--line);border-radius:8px;padding:5px 0;width:230px;box-shadow:0 8px 24px #000a}
 .menu div{padding:5px 14px}
 .menu .h{color:var(--dim);font-size:11px}
@@ -74,7 +74,7 @@ h2{font-size:14px;margin:28px 0 8px;color:var(--accent);font-weight:600}
 .caption{color:var(--dim);font-size:12px;margin-top:6px;max-width:740px}
 .tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:10px;border:1px solid var(--line);color:var(--dim);margin-left:6px}
 </style></head><body>
-<h1>Share as one page: wireframes (#2179), revision 2</h1>
+<h1>Share as one page: wireframes (#2179), revision 3</h1>
 <div class="note">Draft for design review. App chrome uses the app theme tokens (dark shown); the recipient page uses viewer.html's own tokens and follows the browser's light/dark. Wireframes, not renders: spacing and type approximate putgd::Ui.</div>
 
 <h2>A. History: start from a selection</h2>
@@ -82,7 +82,7 @@ h2{font-size:14px;margin:28px 0 8px;color:var(--accent);font-weight:600}
 <div>
 <div class="win hist"><div class="side"><div class="on">All items</div><div>Images</div><div>Recordings</div><div>Other files</div><div>Failed uploads</div></div>
 <div class="list">
-<div class="strip"><b>3 selected</b><span class="btn">Copy links</span><span class="btn">Share as one page</span><span class="btn">Delete 3 from destination…</span><span style="margin-left:auto" class="ib">✕</span></div>
+<div class="strip"><b>3 selected</b><span class="vdim">3 files</span><span class="btn">Copy 3 links</span><span class="btn">Share as one page</span><span class="btn">Delete from destination…</span><span style="margin-left:auto" class="btn quiet">Clear selection</span></div>
 <div class="hrow s"><div class="thumb"></div><div style="flex:1">settings-destinations.png<div class="vdim">Today 10:41 · S3 · 178 KB</div></div></div>
 <div class="hrow s"><div class="thumb"></div><div style="flex:1">forget-menu.png<div class="vdim">Today 10:42 · S3 · 88 KB</div></div></div>
 <div class="hrow s"><div class="thumb v"></div><div style="flex:1">confirm.webm<div class="vdim">Today 10:44 · S3 · 3.9 MB</div></div></div>
@@ -90,14 +90,14 @@ h2{font-size:14px;margin:28px 0 8px;color:var(--accent);font-weight:600}
 <div class="hrow"><div class="thumb gone"></div><div style="flex:1">old-dashboard.png<div class="vdim">Nov 12 · S3 · Local file unavailable</div></div></div>
 <div class="menu" style="left:290px;top:150px"><div class="h">3 selected</div><div>Copy links</div><div class="hl">Share as one page</div><div>Delete 3 from destination…</div><hr><div>Clear selection</div><div>Copy details</div></div>
 </div></div>
-<div class="caption">The selection bar (header with details closed, selection inspector with them open) and the batch ("N selected") menu gain <b>Share as one page</b>. Items enter oldest first. While a draft exists the action reads <b>Add to page</b>, and with nothing selected the header shows <b>Page draft (N)</b> (panel A2).</div>
+<div class="caption">The selection bar (header with details closed, selection inspector with them open) and the batch ("N selected") menu gain <b>Share as one page</b>. Items enter oldest first; pages, running uploads and file-less rows are left out and named. While a draft exists the action reads <b>Add to page (N)</b> (panel A2).</div>
 <div>
-<div class="win hist" style="width:560px;height:200px"><div class="side"><div class="on">All items</div><div>Images</div><div>Recordings</div></div>
-<div class="list"><div class="strip"><b>236 items</b><span style="margin-left:auto" class="btn">Page draft (3)</span><span class="ib">⋯</span></div>
+<div class="win hist" style="width:900px;height:200px"><div class="side"><div class="on">All items</div><div>Images</div><div>Recordings</div></div>
+<div class="list"><div class="strip"><b>All items</b><span class="vdim">236 items</span><span class="field" style="margin-left:auto;padding:3px 8px;width:120px"><span class="ph">Search</span></span><span class="btn">Filter</span><span class="btn">Page draft (4)</span><span class="ib">☰</span><span class="ib">▦</span><span class="btn quiet">Manage</span></div>
 <div class="hrow"><div class="thumb"></div><div style="flex:1">settings-destinations.png<div class="vdim">Today 10:41 · S3 · 178 KB</div></div></div>
 <div class="hrow"><div class="thumb"></div><div style="flex:1">bug-report.png<div class="vdim">Yesterday · B2 · 412 KB</div></div></div>
 </div></div>
-<div class="caption" style="width:560px">A2. A draft exists and nothing is selected: <b>Page draft (3)</b> in the History header reopens it. The draft (IDs, title, captions) survives close, Esc and restart.</div>
+<div class="caption" style="width:560px">A2. While a draft exists, <b>Page draft (4)</b> sits with the header's controls (no selection or one row selected) and folds with them; it raises or opens the composer. The selection action then reads <b>Add to page (4)</b>. The draft (IDs, title, captions, destination, Encrypt choice) survives close, Esc and restart.</div>
 </div>
 </div>
 </div>
@@ -107,10 +107,10 @@ h2{font-size:14px;margin:28px 0 8px;color:var(--accent);font-weight:600}
 <div>
 <div class="win" style="width:620px"><div class="tb">Share as one page — put.gd</div>
 <div style="padding:12px"><div class="field"><span class="ph">Title (optional)</span> </div></div>
-<div class="item"><div class="num">1</div><div class="thumb"></div><div class="meta"><div class="n">settings-destinations.png <span>178 KB</span></div><div class="field">Open Settings → Destinations.</div></div><div class="tools"><span class="ib">⠿</span><span class="ib" style="margin-left:10px">✕</span></div></div>
+<div class="item"><div class="num">1</div><div class="thumb"></div><div class="meta"><div class="n">settings-destinations.png <span>178 KB</span></div><div class="field">Open Settings → Destinations.</div></div><div class="tools"><span class="ib" style="visibility:hidden">↑</span><span class="ib" style="visibility:hidden">↓</span><span class="ib">⠿</span><span class="ib" style="margin-left:10px">✕</span></div></div>
 <div class="item focus"><div class="num">2</div><div class="thumb"></div><div class="meta"><div class="n">forget-menu.png <span>88 KB</span></div><div class="field"><span class="ph">Caption (optional)</span></div></div><div class="tools"><span class="ib">↑</span><span class="ib">↓</span><span class="ib">⠿</span><span class="ib" style="margin-left:10px">✕</span></div></div>
-<div class="item"><div class="num">3</div><div class="thumb v"></div><div class="meta"><div class="n">confirm.webm <span>3.9 MB</span></div><div class="field">Select Forget, then confirm.<br>The destination's files stay.</div></div><div class="tools"><span class="ib">⠿</span><span class="ib" style="margin-left:10px">✕</span></div></div>
-<div class="band"><span class="vdim">To</span><span class="field" style="padding:4px 9px">Team bucket (S3) ▾</span><span class="btn quiet on">🔒 Encrypt</span><span class="vdim" style="margin-left:auto">3 items · 4.2 MB</span><span class="btn quiet">Start over</span><span class="btn primary">Share</span></div>
+<div class="item"><div class="num">3</div><div class="thumb v"></div><div class="meta"><div class="n">confirm.webm <span>3.9 MB</span></div><div class="field">Select Forget, then confirm.<br>The destination's files stay.</div></div><div class="tools"><span class="ib" style="visibility:hidden">↑</span><span class="ib" style="visibility:hidden">↓</span><span class="ib">⠿</span><span class="ib" style="margin-left:10px">✕</span></div></div>
+<div class="band"><span class="btn quiet">Discard draft…</span><span class="vdim">To</span><span class="field" style="padding:4px 9px">Team bucket (S3) ▾</span><span class="btn quiet on">🔒 Encrypt</span><span class="vdim" style="margin-left:auto">3 items · 4.2 MB</span><span class="btn primary">Share</span></div>
 </div>
 <div class="caption">Rows: number, thumbnail of the file that will be used, name and size, caption (grows to 3 lines). Drag handle and Remove always; Move up/down on the hovered or focused row (row 2 here); Alt+Up/Down and a row context menu. Encrypt is the editor's checkable quiet button. Share is primary but never the default button: Ctrl+Enter shares, Enter in the title does nothing.</div>
 </div>
@@ -118,19 +118,20 @@ h2{font-size:14px;margin:28px 0 8px;color:var(--accent);font-weight:600}
 <div>
 <div class="win" style="width:640px"><div class="tb">Share as one page — put.gd</div>
 <div style="padding:12px"><div class="field">Reset a destination</div></div>
-<div class="item"><div class="num">1</div><div class="thumb"></div><div class="meta"><div class="n">settings-destinations.png <span>178 KB</span></div><div class="field">Open Settings → Destinations.</div></div><div class="tools"><span class="ib">⠿</span><span class="ib" style="margin-left:10px">✕</span></div></div>
-<div class="item"><div class="num">2</div><div class="thumb gone"></div><div class="meta"><div class="n">old-dashboard.png <span>—</span></div><div class="bad" style="margin-top:8px">No copy left on this computer. Remove it to share the rest.</div></div><div class="tools"><span class="ib" style="color:var(--fg)">✕</span></div></div>
-<div class="band"><span class="vdim">To</span><span class="field" style="padding:4px 9px">Team bucket (S3) ▾</span><span class="btn quiet">🔒 Encrypt</span><span class="vdim" style="margin-left:auto">2 items · 178 KB</span><span class="btn quiet">Start over</span><span class="btn primary dis">Share</span></div>
-<div class="status"><span style="color:var(--fg)">Remove the item with no copy left to share the rest.</span><br>1 of these items was shared encrypted. This page isn't encrypted.</div>
+<div class="item"><div class="num">1</div><div class="thumb"></div><div class="meta"><div class="n">settings-destinations.png <span>178 KB</span></div><div class="field">Open Settings → Destinations.</div></div><div class="tools"><span class="ib" style="visibility:hidden">↑</span><span class="ib" style="visibility:hidden">↓</span><span class="ib">⠿</span><span class="ib" style="margin-left:10px">✕</span></div></div>
+<div class="item"><div class="num">2</div><div class="thumb gone"></div><div class="meta"><div class="n">old-dashboard.png <span>—</span></div><div class="bad" style="margin-top:8px">No copy left on this computer.</div></div><div class="tools"><span class="ib" style="color:var(--fg)">✕</span></div></div>
+<div class="band"><span class="btn quiet">Discard draft…</span><span class="vdim">To</span><span class="field" style="padding:4px 9px">Team bucket (S3) ▾</span><span class="btn quiet">🔓 Encrypt</span><span class="vdim" style="margin-left:auto">2 items · 178 KB</span><span class="btn primary dis">Share</span></div>
+<div class="status"><span style="color:var(--fg)">1 item has no copy left.</span> <span class="btn" style="padding:2px 8px">Remove those</span><br>1 of these items was uploaded encrypted or to Proton Drive. This page isn't encrypted.</div>
 </div>
-<div class="caption">A row whose bytes are gone (artifact cleanup after 7 days, local copy moved or changed) carries the only error colour and offers only Remove. Share is disabled; the blocking reason is always visible in the status area (first), then any honesty lines, one per fact.</div>
+<div class="caption">Encrypt off (open lock, no fill) vs on (closed lock, checked fill, panel to the left). A row whose bytes are gone carries the only error colour and offers only Remove; its tooltip says why (cleanup after 7 days, or the local copy moved or changed). The status area counts it, blocking reasons first, then honesty lines. Discard draft… sits far left, away from Share, and asks only when the title or a caption has text.</div>
 
 <div class="win" style="width:640px;margin-top:16px"><div class="tb">Share as one page — put.gd</div>
-<div class="item"><div class="num">1</div><div class="thumb"></div><div class="meta"><div class="n">settings-destinations.png <span>178 KB</span></div><div class="field"><span class="ph">Caption (optional)</span></div></div><div class="tools"><span class="ib">⠿</span><span class="ib" style="margin-left:10px">✕</span></div></div>
-<div class="band"><span class="vdim">To</span><span class="field" style="padding:4px 9px">Team bucket (S3) — needs Test upload and link ▾</span><span class="vdim" style="margin-left:auto">1 item · 178 KB</span><span class="btn primary dis">Share</span></div>
+<div style="padding:12px"><div class="field"><span class="ph">Title (optional)</span></div></div>
+<div class="item"><div class="num">1</div><div class="thumb"></div><div class="meta"><div class="n">settings-destinations.png <span>178 KB</span></div><div class="field"><span class="ph">Caption (optional)</span></div></div><div class="tools"><span class="ib" style="visibility:hidden">↑</span><span class="ib" style="visibility:hidden">↓</span><span class="ib">⠿</span><span class="ib" style="margin-left:10px">✕</span></div></div>
+<div class="band"><span class="btn quiet dis">Discard draft…</span><span class="vdim">To</span><span class="field" style="padding:4px 9px">Team bucket (S3) ▾</span><span class="btn quiet">🔓 Encrypt</span><span class="vdim" style="margin-left:auto">1 item · 178 KB</span><span class="btn primary dis">Share</span></div>
 <div class="status"><span style="color:var(--fg)">Team bucket (S3) needs a passed Test upload and link before it can show a page.</span> <span class="btn" style="margin-left:6px">Open Destinations</span></div>
 </div>
-<div class="caption">The default destination can show pages but hasn't passed the check: it stays selected (never a silent switch to another bucket), Share waits, the line names it and opens Destinations. Destinations that can never show pages (Nextcloud, Proton Drive, SFTP without a Link address) aren't listed.</div>
+<div class="caption">The default destination can show pages but hasn't passed the check: it stays selected (never a silent switch to another bucket), its list entry reads "(not checked)", Share waits, the line names it and opens its Encrypted links card with Test focused. A passed Test enables Share live. A failed check shows its reason instead. Destinations that can never show pages (Nextcloud, Proton Drive, SFTP without a Link address) aren't listed.</div>
 </div>
 </div>
 
@@ -138,34 +139,38 @@ h2{font-size:14px;margin:28px 0 8px;color:var(--accent);font-weight:600}
 <div class="row">
 <div class="win" style="width:900px;height:330px;display:flex">
 <div style="flex:1;border-right:1px solid var(--line)">
-<div class="hrow s"><div class="thumb" style="position:relative"><div class="badge">▤</div></div><div style="flex:1">Reset a destination <span class="vdim">🔒</span><div class="vdim">Today 10:50 · Page · 3 items · S3 · 5.7 MB</div></div></div>
+<div class="hrow s"><div class="thumb" style="position:relative"><div class="badge">▤</div></div><div style="flex:1">Reset a destination <span class="vdim">🔒</span><div class="vdim">Today 10:50 · Page · 3 items · S3 · 4.2 MB</div></div></div>
 <div class="hrow"><div class="thumb v"></div><div style="flex:1">confirm.webm<div class="vdim">Today 10:44 · S3 · 3.9 MB</div></div></div>
 <div class="hrow"><div class="thumb"></div><div style="flex:1">forget-menu.png<div class="vdim">Today 10:42 · S3 · 88 KB</div></div></div>
 </div>
 <div style="width:380px;padding:14px">
-<div style="font-weight:600">Reset a destination</div><div class="vdim">Encrypted page · 3 items · Team bucket (S3)</div>
-<div style="margin:10px 0;display:flex;gap:6px;flex-wrap:wrap"><span class="btn">Copy link</span><span class="btn">Open in browser</span><span class="ib">⋯</span></div>
+<div style="font-weight:600">Reset a destination</div><div class="vdim">Encrypted page · 3 items · 4.2 MB · Team bucket (S3)</div>
+<div class="field" style="margin-top:10px;display:flex;justify-content:space-between"><span class="vdim">files.example.com/Q7mz…html#v1…</span><span>Copy link</span></div>
+<div style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap"><span class="btn">Open</span><span class="btn">QR code</span><span class="btn">Edit as new page</span><span class="ib">⋯</span></div>
 <div class="vdim" style="margin-top:8px">1 · settings-destinations.png<br><span style="color:var(--fg)">Open Settings → Destinations.</span></div>
-<div class="vdim" style="margin-top:8px">2 · forget-menu.png <span style="font-style:italic">(no caption)</span></div>
+<div class="vdim" style="margin-top:8px">2 · forget-menu.png</div>
 <div class="vdim" style="margin-top:8px">3 · confirm.webm<br><span style="color:var(--fg)">Select Forget, then confirm. The destination's files stay.</span></div>
+<div class="vdim" style="margin-top:14px">Uploaded page 5.7 MB · Today 10:50</div>
+<div style="margin-top:12px"><span class="btn" style="border-color:var(--bad);color:var(--bad)">Delete from destination…</span></div>
 </div></div>
-<div class="caption" style="width:560px">One History entry per page, in Other files: first image's preview with a new IconArt <code>page-stack</code> badge, the title (or "Page · 3 items"), lock glyph when encrypted. Copy link and Open in browser lead; ⋯ holds Show QR code, <b>Edit as new page</b> (a new link; pages never change in place), Forget key…, Delete from destination…. Image actions aren't offered.</div>
+<div class="caption" style="width:560px">One History entry per page, in Other files: first image's preview with a new IconArt <code>page-stack</code> badge, the title (or "Page · 3 items"), lock glyph when encrypted. Details reuse the inspector: link bar with Copy link; Open, QR code, <b>Edit as new page</b> (a new link; pages never change in place), ⋯ with Forget key…; the items with captions; the summary (content 4.2 MB, uploaded page 5.7 MB); Delete from destination… at the bottom. No image actions and no local-copy hint.</div>
 </div>
 
-<h2>D. Delete confirmations (existing dialog, one added line each; the item line also goes in Revoke link… for Proton and Nextcloud items, and only counts live pages)</h2>
+<h2>D. Delete confirmations (existing dialogs, one added line; the item line also goes in Revoke link… and in batch deletes, and counts only live pages)</h2>
 <div class="row">
 <div class="win" style="width:520px"><div class="tb">Delete from destination — put.gd</div><div style="padding:16px">Delete "Reset a destination" from Team bucket (S3)?<p class="vdim">[the provider's existing effect lines stay here]</p><p class="vdim">The items on it keep their own History entries and uploads.</p><div style="text-align:right"><span class="btn">Cancel</span> <span class="btn" style="border-color:var(--bad);color:var(--bad)">Delete page</span></div></div></div>
-<div class="win" style="width:520px"><div class="tb">Delete from destination — put.gd</div><div style="padding:16px">Delete "forget-menu.png" from Team bucket (S3)?<p class="vdim">[the provider's existing effect lines stay here]</p><p class="vdim">It's also on the page "Reset a destination", which keeps its own copy. Delete that page to take it down.</p><div style="text-align:right"><span class="btn">Cancel</span> <span class="btn" style="border-color:var(--bad);color:var(--bad)">Delete</span></div></div></div>
+<div class="win" style="width:520px"><div class="tb">Delete from destination — put.gd</div><div style="padding:16px">Delete 3 files from Team bucket (S3)?<p class="vdim">[the provider's existing effect lines stay here]</p><p class="vdim">2 of these are also on pages ("Reset a destination" and an untitled page (3 items)), which keep their own copies.</p><div style="text-align:right"><span class="btn">Cancel</span> <span class="btn" style="border-color:var(--bad);color:var(--bad)">Delete 3 files</span></div></div></div>
 </div>
 
 <h2>E. Recipient: desktop (plain page, dark) and phone (encrypted, light)</h2>
 <div class="row">
 <div class="win" style="width:900px"><div class="tb">files.example.com/Q7mz2PaX0bLk.html</div>
 <div class="viewer" style="padding:16px 0"><div style="max-width:760px;margin:0 auto;padding:0 16px">
-<header><h3>Reset a destination</h3><span class="vdim">3 items · 5.7 MB</span></header>
-<div class="step"><div class="cap"><span class="sn">1</span><span>Open Settings → Destinations.</span><span class="dl">Download</span></div><div class="shot" style="height:230px">settings-destinations.png (fit to column, click: actual size)</div></div>
-<div class="step"><div class="cap"><span class="sn">2</span><span class="dl">Download</span></div><div class="shot" style="height:120px">forget-menu.png</div></div>
+<header><h3>Reset a destination</h3><span class="vdim">3 items · 4.2 MB</span></header>
+<div class="step"><div class="cap"><span class="sn">1</span><span>Open Settings → Destinations.</span><span class="dl">Download</span></div><div class="shot" style="height:230px">settings-destinations.png (larger than the column: a borderless button, "View actual size")</div></div>
+<div class="step"><div class="cap"><span class="sn">2</span><span class="dl">Download</span></div><div class="shot" style="height:120px;width:60%">forget-menu.png (already fits: a plain image)</div></div>
 <div class="step"><div class="cap"><span class="sn">3</span><span>Select Forget, then confirm.<br>The destination's files stay.</span><span class="dl">Download</span></div><div class="shot" style="height:150px;background:linear-gradient(135deg,#4e3f5c,#2a2234)">▶ video player (browser controls, no autoplay)</div></div>
+<div class="vdim" style="border-top:1px solid #3a3b3e;padding-top:10px">Shared with put.gd.</div>
 </div></div></div>
 <div class="light">
 <div class="phone"><div class="bar">files.example.com</div>
@@ -175,7 +180,7 @@ h2{font-size:14px;margin:28px 0 8px;color:var(--accent);font-weight:600}
 </div></div>
 <div class="phone" style="margin-top:14px"><div class="bar">files.example.com</div>
 <div class="viewer" style="padding:12px">
-<header style="display:block"><h3>Reset a destination</h3><span class="vdim">3 items · 5.7 MB</span></header>
+<header style="display:block"><h3>Reset a destination</h3><span class="vdim">3 items · 4.2 MB</span></header>
 <div class="step"><div class="cap"><span class="sn" style="color:#8a6410">1</span><span>Open Settings → Destinations.</span></div><div class="shot" style="height:150px">image, full width</div><div style="text-align:right;margin-top:6px"><span class="dl" style="color:#5f5e5a">Download</span></div></div>
 <div class="step"><div class="cap"><span class="sn" style="color:#8a6410">2</span></div><div class="shot" style="height:90px"></div></div>
 </div></div>
