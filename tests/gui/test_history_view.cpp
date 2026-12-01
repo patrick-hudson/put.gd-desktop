@@ -3,6 +3,7 @@
 // the rendered catalog, except a layout that puts a control out of reach.
 #include <QDateTime>
 #include <QJsonDocument>
+#include <QFile>
 #include <QMimeData>
 #include <memory>
 #include <QApplication>
@@ -223,6 +224,21 @@ private slots:
   // A deleted local copy and no link: nothing to drag, and the row is not draggable.
   QVERIFY(!model->flags(model->index(2)).testFlag(Qt::ItemIsDragEnabled));
   drag({"gone"},"gone",none);QCOMPARE(none["kind"].toString(),QString("none"));QCOMPARE(none["reason"].toString(),QString("nothing_to_drag"));QCOMPARE(none["leftOutReasons"].toObject()["localCopy"].toInt()+none["leftOutReasons"].toObject()["linkOnly"].toInt()+none["leftOutReasons"].toObject()["nothing"].toInt(),none["leftOut"].toInt());QCOMPARE(none["leftOutReasons"].toObject()["nothing"].toInt(),1);
+ }
+ // #2179: a page row drags its link only (an encrypted page's key included), never a file, even when its
+ // record names a file on disk: a dropped page file would hand over the bundle instead of the shared page.
+ void dragOutOfAPageCarriesOnlyItsLink() {
+  QTemporaryDir d;const auto bundle=d.filePath("bundle");{QFile f(bundle);QVERIFY(f.open(QIODevice::WriteOnly));f.write("x");}
+  const QString link("https://example.invalid/Q7mz2PaX0bLk.html#v1.Rk2c8w");
+  const QJsonObject page{{"id","page-1"},{"name","Reset a destination"},{"mime","application/vnd.putgd.page"},{"category","other"},{"page",QJsonObject{{"encrypted",true}}},
+   {"local",QJsonObject{{"status","saved"},{"path",bundle}}},{"linkAvailable",true},{"link",link}};
+  const auto payload=historydrag::build({page});QCOMPARE(payload.kind,historydrag::Payload::Kind::Links);QCOMPARE(payload.urls,QList<QUrl>{QUrl(link)});
+  std::unique_ptr<QMimeData> data(historydrag::mimeData(payload,true));
+  QCOMPARE(data->formats(),QStringList({"text/uri-list","text/plain"}));QCOMPARE(data->text(),link);QCOMPARE(data->urls(),QList<QUrl>{QUrl(link)});
+  QVERIFY(!data->data("text/uri-list").contains("file:"));
+  // Beside a file row with a local copy, the page never becomes a file: a file drag leaves it out.
+  const QJsonObject file{{"id","shot"},{"name","shot.png"},{"mime","image/png"},{"category","images"},{"local",QJsonObject{{"status","saved"},{"path",bundle}}}};
+  const auto mixed=historydrag::build({file,page});QCOMPARE(mixed.kind,historydrag::Payload::Kind::Files);QCOMPARE(mixed.urls,QList<QUrl>{QUrl::fromLocalFile(bundle)});QCOMPARE(mixed.leftOutLinkOnly,1);
  }
  void offlineSearchUsesOriginalReceiptsAndRemovedLinksAreDisabled() {
   QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));ProviderRegistry registry;Source source;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());

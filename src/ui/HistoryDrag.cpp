@@ -22,7 +22,10 @@
 namespace putgd::historydrag {
 namespace {
 QJsonArray files(const QJsonObject& row){auto list=row["records"].toArray();if(list.isEmpty()&&!row.contains("operation"))list.append(row);return list;}
-QString localPath(const QJsonObject& file){const auto local=file["local"].toObject();const auto path=local["path"].toString();return local["status"]=="saved"&&QFileInfo(path).isAbsolute()?path:QString{};}
+// #2179: a page drags its link only, never a file. Its private bundle is not the page, and a page
+// keeps no local copy; even a record that claimed one would not go as a file.
+bool isPage(const QJsonObject& file){return file["mime"].toString()==QLatin1String("application/vnd.putgd.page")||file["page"].isObject();}
+QString localPath(const QJsonObject& file){if(isPage(file))return {};const auto local=file["local"].toObject();const auto path=local["path"].toString();return local["status"]=="saved"&&QFileInfo(path).isAbsolute()?path:QString{};}
 QUrl liveLink(const QJsonObject& file){
  if(!file["linkAvailable"].toBool())return {};
  // History may have been open since the link expired; an expired link is not offered (Copy link refreshes it).
