@@ -40,6 +40,8 @@ public:
  // #2179: the page draft's {revision, rows} as the resident keeps it; empty until known.
  QJsonObject pageDraft()const{return pageDraft_;}
  int pageDraftRows()const{return pageDraft_.value("rows").toInt();}
+ // A draft exists while it has rows or typed work (a title or a caption): a title-only draft is still one.
+ bool pageDraftExists()const{return pageDraftRows()>0||pageDraft_.value("typed").toBool();}
  SessionClient::RequestId request(const QString&,const QJsonObject&,QObject*,SessionClient::Reply);
  void saveAsync(const QJsonObject&,const QString&,std::function<void(Result)>);
  void reloadAsync(std::function<void(Result)>);

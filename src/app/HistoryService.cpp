@@ -320,7 +320,7 @@ QJsonObject HistoryService::pageAddable(const QJsonObject& record,const Operatio
  if(retained.isEmpty()&&local.path.isEmpty()&&!hadFile)return no(QStringLiteral("This entry has no file."));
  if(presentAt(retained,bytes))return {{"ok",true}};
  if(local.status=="saved"){if(presentAt(local.path,bytes))return {{"ok",true}};return no(QStringLiteral("The local copy moved or changed, so it can't go on a page."));}
- return no(QStringLiteral("put.gd's copy was cleaned up. Turn on Keep a local copy to share older items on a page."));
+ return no(QStringLiteral("put.gd's copy was cleaned up. Turn on Keep a local copy to keep future uploads available for pages."));
 }
 QJsonArray HistoryService::livePages(const HistoryStore& store,const ProviderRegistry& providers,const QJsonArray& profiles,Error& e) {
  QJsonArray pages;OperationCache operations(store);

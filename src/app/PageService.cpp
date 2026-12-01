@@ -137,16 +137,16 @@ OperationService::PageSource sourceFrom(const QJsonObject& o) {
 PageService::PageService(OperationService& operations,QObject* parent):QObject(parent),operations_(operations),path_(QFileInfo(operations.databasePath()).absolutePath()+"/page-draft.json") {
  load();
  operations_.setPageDraftReturn([this](const QJsonObject& draft){
-  // A draft comes back only into an empty composer: a newer draft with items keeps its place, and the page's
-  // History row keeps the returned one behind Edit page.
-  if(!draft_.value("rows").toArray().isEmpty()||draft.value("rows").toArray().isEmpty())return false;
+  // A draft comes back only into an empty composer: a newer draft with items or a typed title keeps its place, and
+  // the page's History row keeps the returned one behind Edit page.
+  if(!empty()||draft.value("rows").toArray().isEmpty())return false;
   // Only a draft that was saved comes back; otherwise it stays on the page's History row (Edit page).
   bool saved=!persist(draft,revision_+1);
   if(!saved)return false;
   replace(draft);
   if(activate_)activate_(QStringLiteral("page:returned"));
   return true;
- },[this]{return draft_.value("rows").toArray().isEmpty();});
+ },[this]{return empty();});
  // The draft's sources are pinned once the journal can say which operations hold them.
  connect(&operations_,&OperationService::initialized,this,[this]{repin();});
  if(operations_.ready())repin();

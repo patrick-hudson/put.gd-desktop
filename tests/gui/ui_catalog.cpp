@@ -1123,10 +1123,11 @@ int main(int argc,char** argv){
   drive({{"action","openDetails"}});if(!waitUntil([&]{const auto inspector=pageState()["inspector"].toObject();return inspector["isPage"].toBool()&&inspector["items"].toArray().size()==7&&inspector["showAllVisible"].toBool();})){qCritical("#2179 the page inspector didn't list the page's items");return 2;}
   if(!shoot("history-page-inspector"))return 2;
   drive({{"action","select"},{"ids",QJsonArray{"synthetic-page-failed-file"}}});if(!waitUntil([&]{return pageState()["inspector"].toObject()["recovery"].toString()=="Edit page";})||!shoot("history-page-failed"))return 2;
-  drive({{"action","select"},{"ids",QJsonArray{"synthetic-page-pdf-file"}}});if(!waitUntil([&]{return !pageState()["inspector"].toObject()["unavailableReason"].toString().isEmpty();})){qCritical("#2179 no pageAddable reason for an item with no copy left");return 2;}if(!shoot("history-page-unavailable"))return 2;
-  // A page draft of four rows, as ui.snapshot reports it: Page draft (4) in the header, and Add to page draft.
+  // A page draft of four rows, as ui.snapshot reports it: Page draft (4) in the header, Add to page draft, and
+  // an item's reason it can't go on a page.
   {QJsonObject snapshot;pageFixture.server.dispatch({{"schemaVersion",1},{"requestId","page-draft"},{"session",pageFixture.server.socketPath()},{"method","ui.snapshot"},{"params",QJsonObject{}}},[&](Error error,QJsonObject data){if(!error)snapshot=data;});if(!waitUntil([&]{return !snapshot.isEmpty();}))return 2;
    snapshot["pageDraft"]=QJsonObject{{"revision",7},{"rows",4}};pageFixture.session.applySnapshot(snapshot);}
+  drive({{"action","select"},{"ids",QJsonArray{"synthetic-page-pdf-file"}}});if(!waitUntil([&]{return !pageState()["inspector"].toObject()["unavailableReason"].toString().isEmpty();})){qCritical("#2179 no pageAddable reason for an item with no copy left");return 2;}if(!shoot("history-page-unavailable"))return 2;
   drive({{"action","clearSelection"}});if(!waitUntil([&]{return pageState()["draftButton"].toObject()["visible"].toBool();})||!shoot("history-page-draft-header"))return 2;
   drive({{"action","select"},{"ids",QJsonArray{"synthetic-page-notes-file","synthetic-page-untitled-file"}}});drive({{"action","closeDetails"}});if(!waitUntil([&]{const auto action=pageState()["action"].toObject();return action["label"]=="Add to page draft"&&action["enabled"].toBool();})||!shoot("history-page-add-to-draft"))return 2;
   drive({{"action","clearSelection"}});view.resize(1060,680);drive({{"action","inspect"}});if(!shoot("history-page-draft-narrow"))return 2;view.resize(1440,960);
@@ -1157,7 +1158,7 @@ int main(int argc,char** argv){
     if(serial==2||serial==30){op.restore(OperationState::Partial);item.uploadStatus="failed";item.remoteStatus="not_requested";item.shareStatus="not_requested";item.receipt={};item.error={"synthetic_network","Connection interrupted. Try again.",{}};}
     // #2179: pages sit among the screenshots, one History entry each: an encrypted titled page and an untitled one.
     if(serial==1||serial==3){const bool titled=serial==1;QJsonArray items;qint64 content=4;for(int i=0;i<(titled?7:3);++i){items.append(QJsonObject{{"name",QString("step-%1.png").arg(i+1)},{"type","image/png"},{"size",40960+i*1024},{"caption",titled&&i==0?QStringLiteral("Open Settings → Destinations."):QString()}});content+=40960+i*1024;}
-     op.action="page";item.artifact.name=titled?QStringLiteral("Reset a destination"):QStringLiteral("Page · 3 items");item.artifact.mime=HistoryModel::pageMime;item.artifact.category="other";item.artifact.bytes=content;if(!titled)item.artifact.previewPath.clear();
+     op.action="page";op.destination.providerId="s3";op.destination.profileId="synthetic-archive";item.receipt.destination=op.destination;item.receipt.objectReference=QJsonObject{{"schemaVersion",1},{"key",op.id+".html"},{"versionId",""},{"sha256",QString(64,'a')},{"bytes",36000}};item.artifact.name=titled?QStringLiteral("Reset a destination"):QStringLiteral("Page · 3 items");item.artifact.mime=HistoryModel::pageMime;item.artifact.category="other";item.artifact.bytes=content;if(!titled)item.artifact.previewPath.clear();
      if(titled)item.encrypt={{"status","encrypted"},{"key",QString("v1.")+"synthetic-catalog"+"-key"},{"page",QJsonObject{{"id",op.id+"-page"},{"name","Q7mz2PaX0bLk.html"},{"mime","text/html"},{"bytes",double(content*4/3)}}}};
      item.page=QJsonObject{{"manifest",QJsonObject{{"v",1},{"title",titled?QStringLiteral("Reset a destination"):QString()},{"items",items}}},{"encrypted",titled},{"contentBytes",double(content)},{"pageBytes",double(content*4/3)},{"built",false}};}
     op.items.append(item);if(ledger.saveOperation(op))return 2;}}
@@ -1504,13 +1505,19 @@ int main(int argc,char** argv){
    const auto proton=pagecatalog::unavailable("synthetic-proton","Proton Drive","proton-drive","Proton Drive share links open in Proton's own viewer, which can't show a put.gd page.");
    const QList<Item> guide{{"settings-destinations.png","image/png",182311,"Open Settings → Destinations.",preview(0)},{"forget-menu.png","image/png",90112,{},preview(1)},
     {"confirm.webm","video/webm",4120331,"Select Forget, then confirm.\nThe destination's files stay.",preview(2)}};
-   const auto grabComposer=[&](const QString& name,const QJsonObject& answer,const std::function<void(PageComposer&)>& prepare={}){
+   const auto grabComposer=[&](const QString& name,const QJsonObject& answer,const std::function<void(PageComposer&)>& prepare={},const std::function<void(PageComposer&)>& shown={}){
     PageComposer composer(fixture.session);composer.setLive(false);composer.apply(answer);if(prepare)prepare(composer);composer.show();
     if(!waitUntil([&]{return !composer.previewsLoading();}))return false;putgd::test::settle(200);app.processEvents();
+    if(shown){shown(composer);putgd::test::settle(200);app.processEvents();}
     const auto image=steadyGrab(composer);if(!image.save(catalogShard().path(output,name+".png"))||!native.step(composer,name)||!writeInventory(output,name,composer))return false;
     captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});composer.hide();return true;};
    // Three captioned items, Encrypt on, the second row's caption focused.
    if(!grabComposer("page-composer",pagecatalog::answer("Reset a destination",guide,{team,proton},"synthetic-team",true),[](PageComposer& c){if(const auto captions=c.findChildren<QPlainTextEdit*>("pageRowCaption");captions.size()>1)QTimer::singleShot(0,captions[1],[field=captions[1]]{field->setFocus(Qt::TabFocusReason);});}))return 2;
+   // The same window after a live switch to the other theme: rows, previews, glyphs and the padlock follow.
+   {const auto scheme=Theme::scheme();const auto other=scheme==Theme::Scheme::Dark?Theme::Scheme::Light:Theme::Scheme::Dark;
+    QList<Item> switched=guide;switched[2].encryptedSource=true;
+    const bool ok=grabComposer("page-composer-theme-switched",pagecatalog::answer("Reset a destination",switched,{team,proton},"synthetic-team",false),{},[&](PageComposer&){Theme::setScheme(other);});
+    Theme::setScheme(scheme);if(!ok)return 2;}
    // A row with no copy left (read-only caption, only Remove), and an item uploaded encrypted on a plain page.
    QList<Item> problems{guide[0],{"old-dashboard.png","image/png",412000,"The dashboard before the reset.",{},false,"cleaned_up"}};problems[0].encryptedSource=true;
    if(!grabComposer("page-composer-problems",pagecatalog::answer("Reset a destination",problems,{team,proton},"synthetic-team",false)))return 2;

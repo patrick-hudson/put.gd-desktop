@@ -20,8 +20,9 @@ public:
  // page.draft get, set (with the revision it was based on) and discard.
  void draft(const QString& action,const QJsonObject& params,JsonReply);
  void addToDraft(const QStringList& historyIds,JsonReply);
- // What ui.snapshot carries: {revision, rows}.
- QJsonObject snapshot() const {return {{"revision",double(revision_)},{"rows",draft_.value("rows").toArray().size()}};}
+ // What ui.snapshot carries: {revision, rows, typed}. typed: the draft holds typed work (a title, or a caption), so
+ // it counts as a draft even without rows.
+ QJsonObject snapshot() const {return {{"revision",double(revision_)},{"rows",draft_.value("rows").toArray().size()},{"typed",typed()}};}
  // The UI view a returned draft opens ("page:returned").
  void setUiActivation(std::function<void(const QString&)> activate) {activate_=std::move(activate);}
  // The draft's shape, as page.draft set takes it; invalid_request when it is wrong.
@@ -32,6 +33,10 @@ signals:
  // The draft changed (page.draftChanged): ui.snapshot's pageDraft.revision tells the window.
  void draftChanged(qint64 revision);
 private:
+ // Typed work in the draft (a title or a caption); an empty draft has neither that nor rows, and only an empty
+ // draft takes a returned one.
+ bool typed() const {bool any=!draft_.value("title").toString().trimmed().isEmpty();for(const auto& row:draft_.value("rows").toArray())any|=!row.toObject().value("caption").toString().trimmed().isEmpty();return any;}
+ bool empty() const {return draft_.value("rows").toArray().isEmpty()&&!typed();}
  void load();
  // Writes this draft and revision to the data folder (atomically); history_io when it couldn't.
  Error persist(const QJsonObject& draft,qint64 revision) const;

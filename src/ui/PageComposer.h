@@ -13,7 +13,8 @@
 #include <optional>
 class QLabel;class QLineEdit;class QPushButton;class QScrollArea;class QStackedWidget;class QVBoxLayout;class QHBoxLayout;class QBoxLayout;class QTimer;class QComboBox;
 namespace putgd {
-namespace page { class RowWidget;class RowList;class BlockingLine;class DestinationBox; }
+namespace Ui { class ActivityStrip; }
+namespace page { class RowWidget;class RowList;class BlockingLine;class NoteLine;class DestinationBox; }
 // #2179 Share as one page: the composer, a sovereign window ("Share as one page — put.gd") over the one
 // page draft the resident keeps. The window holds no draft of its own beyond edits on their way to the
 // resident: every change goes to page.draft set, and every page.draftChanged, destination check or
@@ -44,7 +45,8 @@ public:
  // The status lines as the window shows them, for the catalog and tests.
  // A blocking reason (error, and it disables Share unless blocks is false) or a note, with its action.
  // body: a note in body text rather than muted (a privacy fact the person should not miss).
- struct Line {QString text,action,actionLabel;bool error=true,blocks=true,body=false;};
+ // warning: a fact the person should weigh before sharing (items uploaded encrypted), with a warning glyph; it never blocks.
+ struct Line {QString text,action,actionLabel;bool error=true,blocks=true,body=false,warning=false;};
  QList<Line> blockingLines() const {return blocking_;}
  QList<Line> noteLines() const {return notes_;}
  // The whole bundle's bytes for these rows and captions (4 + manifest + items), as the resident counts it.
@@ -80,6 +82,8 @@ private:
  void syncRows();void renumber();void updateBand();void updateLines();void placeBand();void scrollToRow(int row);
  bool typed() const;bool captioned(const QList<int>& rows) const;
  QJsonObject destination(const QString& profileId) const;QString chosenProfile() const;
+ // A saved destination by its id, whether or not it can show pages; empty when it's gone.
+ QJsonObject anyDestination(const QString& profileId) const;
  QString destinationName(const QJsonObject&) const;
  // The Encrypt toggle: its default rule, whether it is on, and why it can't be.
  bool encryptDefault() const;bool encryptOn() const;
@@ -123,6 +127,9 @@ private:
  bool sharing_=false,live_=true;
  // A page.draft get is on its way (the window opened, or an agent asked): Share waits for it.
  bool refreshing_=false;
+ Ui::ActivityStrip* loading_=nullptr;QTimer* loadingDelay_=nullptr;
  QList<std::function<void(Error)>> afterSave_;
+ // The rows the over-limit line suggests removing (draft indexes), for its Remove action.
+ QList<int> overRows_;
 };
 }
