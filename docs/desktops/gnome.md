@@ -135,6 +135,12 @@ user who turns it on gets attached put.gd dialogs there, because the X11 modal
 hint is not covered by this setting
 ([evidence](https://github.com/patrick-hudson/put.gd-evidence/tree/3268fed84fc28f2ecfbb274bb1a9a2ba17816c59/records/2026-11-07-gnome-attached-dialogs)).
 
+Because they aren't attached, Mutter places put.gd's dialogs by its rule for
+an ordinary window with a parent. It centres them left to right and a third of
+the way down the parent's spare height, so a short dialog opens above the
+parent's centre (#2237). Attaching would centre them but bring back the drag
+above, so put.gd keeps this placement.
+
 ## Acceptance boundary
 
 On GNOME 50, Ubuntu AppIndicators renders the native icon/menu but omits SNI
