@@ -325,9 +325,9 @@ The message dialogs (`Ui::confirm`, `Ui::notice` and `Ui::showHelp`) share one l
   by it, and Ctrl+C copies the whole message.
 - **Buttons.** They sit on the right, the safe choice first and the action last. In a
   confirmation the safe choice is the default, has the focus and is the Escape answer.
-- **Placement.** A message dialog and a short question open at their final size. On X11,
-  put.gd centers them on their parent window. Wayland compositors, and the window manager
-  for a desktop-framed dialog, place dialogs themselves.
+- **Placement.** A message dialog opens at its final size. On X11, put.gd centers message
+  dialogs and short questions on their parent window. Wayland compositors, and the window
+  manager for a desktop-framed dialog, place dialogs themselves.
 
 A short question's action is the default and stays disabled while the text is blank.
 
