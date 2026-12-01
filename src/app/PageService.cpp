@@ -148,7 +148,7 @@ PageService::PageService(OperationService& operations,QObject* parent):QObject(p
   return true;
  },[this]{return draft_.value("rows").toArray().isEmpty();});
  // The draft's sources are pinned once the journal can say which operations hold them.
- connect(&operations_,&OperationService::initialized,this,&PageService::repin);
+ connect(&operations_,&OperationService::initialized,this,[this]{repin();});
  if(operations_.ready())repin();
 }
 QString PageService::pageName(const QJsonObject& record,const Settings& settings) {
