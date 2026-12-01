@@ -1,22 +1,32 @@
 #!/usr/bin/env python3
-"""Pin the encrypted-link viewer page (#2079).
+"""Pin the recipient viewer page (#2079, #2179).
 
 The viewer's Content-Security-Policy allows its one inline script and one inline
 style by SHA-256 only. After an edit to either, this rewrites the two hashes in
 src/encrypt/viewer.html, writes the page's own SHA-256 into src/encrypt/EncryptPage.cpp
-(viewerSha256) and prints it for the design document. `--check` changes
-nothing and fails when a hash is out of date; CI runs it.
+(viewerSha256) and prints it for the design document.
+
+Links already shared carry their own copy of the viewer they were made with, and
+putgd-cli open checks a page against it byte for byte, so a released viewer is never
+dropped: when the pin changes, the previous viewer is kept as
+src/encrypt/viewers/<sha256>.html (from that file, or from git HEAD's viewer.html) and
+its pin is appended to earlierViewerSha256. `--replace` drops the previous pin instead,
+only for a viewer that was never released. `--check` changes nothing and fails when a
+hash is out of date or an earlier viewer is missing, changed or unlisted; CI runs it.
 """
 import argparse
 import base64
 import hashlib
 import pathlib
 import re
+import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 VIEWER = ROOT / "src/encrypt/viewer.html"
+EARLIER = ROOT / "src/encrypt/viewers"
 PAGE = ROOT / "src/encrypt/EncryptPage.cpp"
+LIST = re.compile(r"( // earlier-viewers-begin\n)(.*?)( // earlier-viewers-end\n)", re.S)
 
 
 def csp_hash(text: str) -> str:
@@ -49,26 +59,84 @@ def pinned(page: str) -> str:
     return page
 
 
+def listed(source: str) -> list[str]:
+    block = LIST.search(source)
+    if not block:
+        raise SystemExit("src/encrypt/EncryptPage.cpp must hold the earlier-viewers-begin/-end list")
+    pins = re.findall(r'^ "([0-9a-f]{64})",$', block.group(2), re.M)
+    if len(pins) != len(block.group(2).splitlines()):
+        raise SystemExit("earlierViewerSha256 must list one \"<64 hex>\", per line")
+    return pins
+
+
+def archived() -> dict[str, bytes]:
+    files = {}
+    for path in sorted(EARLIER.glob("*")):
+        if not re.fullmatch(r"[0-9a-f]{64}\.html", path.name):
+            raise SystemExit(f"src/encrypt/viewers/ holds only <sha256>.html files: {path.name}")
+        files[path.stem] = path.read_bytes()
+    return files
+
+
+def previous(pin: str) -> bytes | None:
+    """The released viewer with this pin: already kept, or git HEAD's viewer.html."""
+    kept = EARLIER / f"{pin}.html"
+    if kept.exists():
+        bytes_ = kept.read_bytes()
+        return bytes_ if hashlib.sha256(bytes_).hexdigest() == pin else None
+    try:
+        head = subprocess.run(["git", "-C", str(ROOT), "show", "HEAD:src/encrypt/viewer.html"], capture_output=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return head if hashlib.sha256(head).hexdigest() == pin else None
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--replace", action="store_true", help="drop the previous pin (a viewer that was never released)")
     options = parser.parse_args()
     current = VIEWER.read_text(encoding="utf-8")
     wanted = pinned(current)
     digest = hashlib.sha256(wanted.encode("utf-8")).hexdigest()
-    recorded = re.search(r'viewerSha256\[\]="([0-9a-f]{64})"', PAGE.read_text(encoding="utf-8"))
+    source = PAGE.read_text(encoding="utf-8")
+    recorded = re.search(r'viewerSha256\[\]="([0-9a-f]{64})"', source)
+    pins, files = listed(source), archived()
     if options.check:
         problems = []
         if wanted != current:
             problems.append("the CSP hashes in src/encrypt/viewer.html are out of date: run tools/encrypt/pin_viewer.py")
         if not recorded or recorded.group(1) != digest:
             problems.append(f"src/encrypt/EncryptPage.cpp viewerSha256 must be {digest}")
+        for pin in pins:
+            if pin not in files:
+                problems.append(f"earlier viewer {pin} is listed but src/encrypt/viewers/{pin}.html is missing")
+            elif hashlib.sha256(files[pin]).hexdigest() != pin:
+                problems.append(f"src/encrypt/viewers/{pin}.html changed: a released viewer is kept byte for byte")
+        for pin in files:
+            if pin not in pins:
+                problems.append(f"src/encrypt/viewers/{pin}.html is not listed in earlierViewerSha256")
+        if digest in pins:
+            problems.append("the current viewer is also listed as an earlier one")
         for problem in problems:
             print(problem, file=sys.stderr)
         return 1 if problems else 0
-    source, count = re.subn(r'viewerSha256\[\]="[0-9a-f]{64}"', f'viewerSha256[]="{digest}"', PAGE.read_text(encoding="utf-8"))
-    if count != 1:
+    if not recorded or source.count("viewerSha256[]=") != 1:
         raise SystemExit("src/encrypt/EncryptPage.cpp must hold exactly one viewerSha256[]=\"<64 hex>\" pin")
+    old = recorded.group(1)
+    if old != digest and not options.replace and old not in pins:
+        bytes_ = previous(old)
+        if bytes_ is None:
+            raise SystemExit(f"can't find the previous viewer {old} to keep: restore src/encrypt/viewers/{old}.html, "
+                             "or pass --replace if it was never released")
+        EARLIER.mkdir(exist_ok=True)
+        (EARLIER / f"{old}.html").write_bytes(bytes_)
+        pins.append(old)
+    if digest in pins:
+        raise SystemExit("this viewer is already an earlier pin: change viewer.html")
+    entries = "".join(f' "{pin}",\n' for pin in pins)
+    source = LIST.sub(lambda m: m.group(1) + entries + m.group(3), source, count=1)
+    source = source.replace(f'viewerSha256[]="{old}"', f'viewerSha256[]="{digest}"', 1)
     VIEWER.write_text(wanted, encoding="utf-8")
     PAGE.write_text(source, encoding="utf-8")
     print(digest)
