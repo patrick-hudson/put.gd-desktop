@@ -52,10 +52,10 @@ QJsonObject X11SourceAdapter::capabilities()const {
  const auto captureStatus=QJsonObject{{"available",capture_.available()},{"mode","visible-pixels"},{"consent","none"}};
  const auto clipboardStatus=QJsonObject{{"available",clipboard_.available()},{"types",QJsonArray{"files","image","text"}},{"import","asynchronous-x11-selection"},{"result","qt-ownership"}};
  auto repeat=captureStatus;repeat["remembered"]=lastRegion_.has_value();
- return {{"adapter","cinnamon-x11"},{"capture",QJsonObject{{"region",captureStatus},{"text",captureStatus},{"window",captureStatus},{"desktop",captureStatus},{"monitor",captureStatus},{"repeat",repeat}}},{"delay",QJsonObject{{"available",capture_.available()},{"seconds",QJsonArray{3,5,10}},{"indicator","window"}}},{"clipboard",clipboardStatus},{"shortcuts",QJsonObject{{"available",shortcuts_.available()},{"bindings",shortcuts_.status()},{"keyPaths",shortcuts_.keyPaths()}}}};
+ return {{"adapter","cinnamon-x11"},{"capture",QJsonObject{{"region",captureStatus},{"text",captureStatus},{"copyimage",captureStatus},{"window",captureStatus},{"desktop",captureStatus},{"monitor",captureStatus},{"repeat",repeat}}},{"delay",QJsonObject{{"available",capture_.available()},{"seconds",QJsonArray{3,5,10}},{"indicator","window"}}},{"clipboard",clipboardStatus},{"shortcuts",QJsonObject{{"available",shortcuts_.available()},{"bindings",shortcuts_.status()},{"keyPaths",shortcuts_.keyPaths()}}}};
 }
 SourceAdapter::PreparedAcquisition X11SourceAdapter::prepareAcquisition(const QString& requested) {
- const bool text=requested==QLatin1String("text");const QString action=text?QStringLiteral("region"):requested;
+ const bool text=SourceAdapter::regionOnly(requested);const QString action=text?QStringLiteral("region"):requested;
  QPointer<X11SourceAdapter> guard(this);
  if(action=="clipboard"){const auto revision=clipboard_.revision();return [guard,revision](const ResourceLimits& limits,std::function<void(PayloadResult)> cb){if(guard)guard->clipboard_.acquire(limits,std::move(cb),revision);else cb({{},{"source_unavailable","Desktop adapter closed",{}}});};}
  // Repeat last region (#1363): the remembered rectangle on an unchanged layout.

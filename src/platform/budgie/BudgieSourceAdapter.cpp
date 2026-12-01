@@ -50,7 +50,7 @@ QJsonObject BudgieSourceAdapter::capabilities()const{
  QJsonObject delay{{"available",region["available"].toBool()},{"seconds",QJsonArray{3,5,10}},{"indicator","layer-surface"}};if(!region["available"].toBool())delay["error"]=region["error"];
  region["helper"]=helper;
  return {{"adapter","budgie-wayland"},{"resident","qt-core"},{"captureHelper",helper},{"outputs",outputs},{"imageCopy",pixels},
-  {"capture",QJsonObject{{"region",region},{"text",region},{"window",window},{"desktop",desktop},{"monitor",monitor},{"repeat",repeat}}},{"delay",delay},{"clipboard",clipboard_.status()},
+  {"capture",QJsonObject{{"region",region},{"text",region},{"copyimage",region},{"window",window},{"desktop",desktop},{"monitor",monitor},{"repeat",repeat}}},{"delay",delay},{"clipboard",clipboard_.status()},
   {"shortcuts",shortcuts_.capabilities()}};
 }
 void BudgieSourceAdapter::captureActiveWindow(const ResourceLimits& limits,quint64 generation,std::function<void(QImage,Error)> complete){

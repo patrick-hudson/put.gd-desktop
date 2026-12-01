@@ -654,6 +654,25 @@ private slots:
         // Repeat always follows the region route and only its key is its own.
         QCOMPARE(settings.actions.value("repeat").destination, settings.actions.value("region").destination);
     }
+    // A configuration written before Copy image existed (#2178) has no copyimage
+    // action. It must still load, and the new entry takes a hotkey and nothing else.
+    void configurationFromBeforeCopyImageStillLoads() {
+        auto document = putgd::Settings::defaults();
+        auto actions = document["actions"].toObject();
+        actions.remove("copyimage");
+        document["actions"] = actions;
+        QVERIFY(!putgd::Settings::validate(document));
+        const auto normalized = putgd::Settings::normalized(document);
+        QCOMPARE(normalized["actions"].toObject()["copyimage"].toObject(), (QJsonObject{{"shortcut", QString{}}}));
+        const auto settings = putgd::Settings::fromValidated(normalized);
+        QVERIFY(settings.actions.contains("copyimage"));
+        QVERIFY(settings.actions.value("copyimage").destination.isEmpty());
+        auto routed = normalized;
+        actions = routed["actions"].toObject();
+        actions["copyimage"] = actions["region"];
+        routed["actions"] = actions;
+        QCOMPARE(putgd::Settings::validate(routed).details["path"].toString(), QStringLiteral("/actions/copyimage"));
+    }
     // A configuration written before Copy text existed (#1428) has no text action
     // and no languages preference. It must still load, with its routes as they
     // were; a refusal here would stop the resident starting after an update.

@@ -1,3 +1,4 @@
+#include <QDirIterator>
 #include "fixtures/U2Fixtures.h"
 #include "core/Log.h"
 #include <QScopeGuard>
@@ -106,6 +107,32 @@ private slots:
   Source source;source.payload=textPayload();OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());QString id;Error error;bool replied=false;operations.invoke("clipboard",[&](Error e,QJsonObject result){error=e;id=result["operationId"].toString();replied=true;});PUTGD_TRY_VERIFY(replied);
   if(!destination&&!localCopy){QCOMPARE(error.code,QString("output_required"));QVERIFY(id.isEmpty());QCOMPARE(source.reads,0);QCOMPARE(provider->uploads.load(),0);QCOMPARE(operations.diagnostics()["activeOperations"].toInt(),0);return;}
   QVERIFY2(!error,qPrintable(error.message));QVERIFY(!id.isEmpty());HistoryStore journal(operations.databasePath());PUTGD_TRY_COMPARE(journal.operation(id).stateName(),QString("completed"));PUTGD_TRY_COMPARE(operations.diagnostics()["activeOperations"].toInt(),0);const auto op=journal.operation(id);QCOMPARE(op.items.size(),1);const auto item=op.items.first();QCOMPARE(provider->uploads.load(),destination?1:0);QCOMPARE(item.uploadStatus,destination?QString("uploaded"):QString("local_only"));QCOMPARE(item.local.status=="saved",localCopy);if(localCopy){QFile file(item.local.path);QVERIFY(file.open(QIODevice::ReadOnly));QCOMPARE(file.readAll(),source.payload.bytes);}
+ }
+ // Copy image from region (#2178) needs no output: with no destination and no
+ // local copy, Capture region is refused, while Copy image puts the region's
+ // pixels on the clipboard as a PNG without the source's metadata, and leaves no
+ // file, journal row or History entry behind.
+ void copyImageNeedsNoOutputAndLeavesNothingBehind() {
+  QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();registry.add("opaque",provider);SettingsService settings(d.filePath("config.json"),[&](auto id,auto value){return registry.validate(id,value);});
+  auto doc=configuration(d.path());auto archive=doc["archive"].toObject();archive["keepUploads"]=false;doc["archive"]=archive;
+  auto actions=doc["actions"].toObject();for(const auto& name:Settings::actionNames()){auto action=actions[name].toObject();action["destination"]="local";action["profileId"]=QJsonValue(QJsonValue::Null);actions[name]=action;}doc["actions"]=actions;QVERIFY(settings.save(doc,{}));
+  Source source;source.payload.kind="image";source.payload.mime="image/png";source.payload.image=QImage(40,20,QImage::Format_ARGB32);source.payload.image.fill(QColor(10,200,30));source.payload.image.setPixelColor(3,4,QColor(250,1,2));
+  source.payload.image.setText("Comment","CANARY-2178-metadata");
+  OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  const auto invoke=[&](const QString& action,Error& error){QString id;bool replied=false;operations.invoke(action,[&](Error e,QJsonObject result){error=e;id=result["operationId"].toString();replied=true;});return waitFor([&]{return replied;})?id:QString();};
+  Error refused;QVERIFY(invoke("region",refused).isEmpty());QCOMPARE(refused.code,QString("output_required"));QCOMPARE(source.reads,0);
+  Error error;const auto id=invoke("copyimage",error);QVERIFY2(!error,qPrintable(error.message));QVERIFY(!id.isEmpty());
+  QJsonObject record;const auto inspect=[&]{bool answered=false;operations.inspect(id,[&](Error e,QJsonObject result){QVERIFY(!e);record=result;answered=true;});return waitFor([&]{return answered;});};
+  PUTGD_TRY_VERIFY(inspect()&&record["state"]=="completed");
+  QCOMPARE(record["copyStatus"].toString(),QString("copied"));QCOMPARE(record["width"].toInt(),40);QCOMPARE(record["height"].toInt(),20);
+  QCOMPARE(source.reads,1);QCOMPARE(source.copies,1);QCOMPARE(source.copied.kind,QString("image"));QCOMPARE(provider->uploads.load(),0);
+  QVERIFY(source.copied.encodedImage.startsWith("\x89PNG"));QVERIFY(!source.copied.encodedImage.contains("CANARY-2178"));
+  const auto copied=QImage::fromData(source.copied.encodedImage,"PNG");QCOMPARE(copied.size(),QSize(40,20));QCOMPARE(copied.pixelColor(3,4),QColor(250,1,2));QCOMPARE(copied.pixelColor(0,0),QColor(10,200,30));
+  PUTGD_TRY_COMPARE(operations.diagnostics()["activeOperations"].toInt(),0);
+  // Nothing on disk: no journal row and no image file anywhere under the data or archive folders.
+  {HistoryStore journal(operations.databasePath());Error missing;journal.operation(id,&missing);QVERIFY(missing);}
+  QDirIterator files(d.path(),QDir::Files|QDir::Hidden,QDirIterator::Subdirectories);
+  while(files.hasNext()){QFile file(files.next());QVERIFY(file.open(QIODevice::ReadOnly));QVERIFY2(!file.readAll().contains("\x89PNG"),qPrintable(file.fileName()));}
  }
  // Cancel on a finished upload (#1433) is refused and leaves its row as it was:
  // a completed upload read as cancelled is hidden in History while its link is live.

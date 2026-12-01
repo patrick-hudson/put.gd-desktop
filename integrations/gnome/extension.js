@@ -28,10 +28,11 @@ const CHUNK = 65536;
 // a rectangle the resident remembered, passed to Acquire with its layout key.
 const SOURCES = ['region', 'window', 'desktop', 'clipboard', 'monitor', 'repeat'];
 // text (#1428, extension version 23) is Copy text: its key prepares a native
-// region selection, as edit's does.
-// scrolledit (#2183, extension version 26) is Edit scrolling region: relayed as
-// scroll is, since the scrolling capture selects its own region.
-const ACTIONS = [...SOURCES, 'edit', 'record', 'scroll', 'text', 'scrolledit'];
+// region selection, as edit's does. copyimage (#2178, extension version 26) is
+// Copy image from region, which selects the same way. scrolledit (#2183,
+// extension version 27) is Edit scrolling region: relayed as scroll is, since
+// the scrolling capture selects its own region.
+const ACTIONS = [...SOURCES, 'edit', 'record', 'scroll', 'text', 'copyimage', 'scrolledit'];
 const DELAYS = [3, 5, 10];
 const XML = `<node><interface name="${IFACE}">
 <method name="Hello"><arg type="s" direction="out"/></method>
@@ -1225,7 +1226,7 @@ export default class PutgdExtension extends Extension {
                 return;
             }
             try {
-                await this._prepare(id, action === 'edit' || action === 'text' ? 'region' : action, sender);
+                await this._prepare(id, ['edit', 'text', 'copyimage'].includes(action) ? 'region' : action, sender);
             } catch (error) {
                 const request = this._requests.get(id);
                 if (!request)
