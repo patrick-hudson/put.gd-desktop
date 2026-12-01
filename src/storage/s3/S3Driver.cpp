@@ -1943,9 +1943,9 @@ void NetworkS3Driver::testDestination(const Destination& destination, DurableChe
                     return;
                 }
                 if (reachable) {
-                    // The test file is uploaded by now: a failed delete (even one never sent) leaves it.
+                    // The test file is uploaded by now: unless the delete is confirmed, it may still be there.
                     auto error = removed.error;
-                    if (error) error.message = "The test upload and link worked, but put.gd couldn't delete the test file: " + error.message + " Check the bucket for the test file before testing again.";
+                    if (error) error.message = "The test upload and link worked, but put.gd couldn't confirm the test file was deleted: " + error.message + " Check the bucket for the test file before testing again.";
                     reply(result, error);
                     return;
                 }
