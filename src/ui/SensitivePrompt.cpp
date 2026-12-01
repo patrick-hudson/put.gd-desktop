@@ -125,7 +125,8 @@ SensitivePrompt::SensitivePrompt(Model model,QWidget* parent)
   };
   // Width of a row of these buttons with the spacing between them; the stretch needs none.
   const auto width=[](std::initializer_list<QPushButton*> buttons){int sum=0,count=0;for(auto* button:buttons)if(button){sum+=button->sizeHint().width();++count;}return sum+std::max(0,count-1)*space(Space::s);};
-  if(width({cancel_,edit_,upload_,redact_})+space(Space::xl)<=inner){rows_=1;box->addLayout(row({cancel_,edit_},{upload_,redact_}));}
+  // One row also holds Cancel's extra gap and the two layout gaps around it and the stretch.
+  if(width({cancel_,edit_,upload_,redact_})+space(Space::xl)+2*space(Space::s)<=inner){rows_=1;box->addLayout(row({cancel_,edit_},{upload_,redact_}));}
   else if(std::max(width({cancel_,edit_}),width({upload_,redact_}))<=inner){rows_=2;box->addLayout(row({cancel_,edit_},{}));box->addLayout(row({},{upload_,redact_}));}
   // Not even a pair fits (a narrow screen at large text): one button a row, the primary last.
   else{rows_=0;for(auto* button:{cancel_,edit_,upload_,redact_})if(button){++rows_;box->addLayout(row({},{button}));}}

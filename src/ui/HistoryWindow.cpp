@@ -702,7 +702,7 @@ public:
     caption.failure=elided?elided:lay(label+" · Details in ⋯");}}}
   else if(caption.failure->lineCount()>2){auto fallback=lay(label+" · Details in ⋯");if(fallback->lineCount()<=2)caption.failure=fallback;}
   // A failure that fits one line whole keeps it, and the time takes the second line the caption reserves anyway.
-  {auto bare=lay(caption.failure->text(),false);if(bare->lineCount()==1&&caption.failure->lineCount()==2){caption.failure=bare;caption.timeBelow=true;}
+  {auto bare=lay(caption.failure->text(),false);if(bare->lineCount()==1&&caption.failure->lineCount()>=2){caption.failure=bare;caption.timeBelow=true;}
    else if(bare->lineCount()<caption.failure->lineCount()||(caption.failure->lineCount()>2&&bare->lineCount()<=2)){caption.failure=bare;caption.time=false;}}
   caption.height=title.height()+space(Space::xs)+qMax(2,caption.failure->lineCount())*bodyMetrics.height();return caption;
  }
@@ -2501,7 +2501,9 @@ QStringList HistoryWindow::pagesLine(const QList<QJsonArray>& onPages,int items,
    const bool allSecond=seconds.size()==pages.size();
    auto line=subject+" also on "+onThese+", which keep their own copies"+(allSecond?QStringLiteral(" and may have second copies put.gd can't delete."):QStringLiteral("."));
    if(!seconds.isEmpty()&&!allSecond){auto start=these(seconds);start[0]=start[0].toUpper();line+=" "+start+(seconds.size()==1?QStringLiteral(" may have a second copy put.gd can't delete."):QStringLiteral(" may have second copies put.gd can't delete."));}
-   if(!deletable.isEmpty())line+=deletable.size()==pages.size()?" Delete those pages to take "+them+" down.":" Delete "+these(deletable)+" to remove "+them+(deletable.size()==1?QStringLiteral(" from that page."):QStringLiteral(" from those pages."));
+   // Only when every page is deletable does deleting them take the selected items down. Otherwise the sentence is
+   // about the pages alone: with several selected items, not each one is on every page.
+   if(!deletable.isEmpty())line+=deletable.size()==pages.size()?" Delete those pages to take "+them+" down.":itemsOn>1?" Delete "+these(deletable)+(deletable.size()==1?QStringLiteral(" to take that page down."):QStringLiteral(" to take those pages down.")):" Delete "+these(deletable)+" to remove "+them+(deletable.size()==1?QStringLiteral(" from that page."):QStringLiteral(" from those pages."));
    for(auto it=kept.cbegin();it!=kept.cend();++it){const bool all=it.value().size()==pages.size();line+=" put.gd can't delete "+(all?QStringLiteral("those pages"):these(it.value()))+" from "+(it.key().isEmpty()?(all||it.value().size()>1?QStringLiteral("their destinations."):QStringLiteral("its destination.")):it.key()+".");}
    if(!unknown.isEmpty()){QStringList checks;for(const auto& page:std::as_const(unknown))if(const auto at=where(page);!at.isEmpty()&&!checks.contains(at))checks.append(at);const bool all=unknown.size()==pages.size();
     line+=(all?QStringLiteral(" Their upload status is unknown."):" The upload status of "+these(unknown)+" is unknown.")+" Check "+(checks.isEmpty()?(unknown.size()==1?QStringLiteral("its destination."):QStringLiteral("their destinations.")):join(checks,"and")+".");}

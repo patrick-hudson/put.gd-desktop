@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-VhuGlBwyQ0fxrVYLaY3t4dk+4NqovQYnI/VHLdCjvSw='; style-src 'sha256-Ez1mXbEqMGUv47Dub0s9HOtAMQGUazHxRIjKyVssHYk='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-BGS5m+mo4LWUaOa4YR/GgWoYOOkhQJHPJu2wPSUmpvs='; style-src 'sha256-Ez1mXbEqMGUv47Dub0s9HOtAMQGUazHxRIjKyVssHYk='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -308,8 +308,9 @@ async function item(all,parts,at,it,i){
  if(kind==="img"){
   const img=new Image(),scroll=el("div","scroll"),r={img,body,scroll,fig,n:i+1,zoom:null,label:null};
   img.alt=it.caption?"":it.name;body.classList.add("pic");scroll.append(img);body.append(scroll);pics.push(r);
-  // A PNG says its size in its first 24 bytes: the image's box is reserved before its bytes are read.
-  if(type==="image/png")blob.slice(16,24).arrayBuffer().then(b=>{const d=new DataView(b);if(b.byteLength===8&&!img.getAttribute("src")){img.width=d.getUint32(0);img.height=d.getUint32(4)}}).catch(()=>{});
+  // A PNG says its size in its first 24 bytes: the image's box is reserved before its bytes are read (awaited here,
+  // before the image can wake and get its source).
+  if(type==="image/png")try{const b=await blob.slice(16,24).arrayBuffer(),d=new DataView(b);if(b.byteLength===8){img.width=d.getUint32(0);img.height=d.getUint32(4)}}catch(e){}
   img.onload=()=>fit(r);
   img.onerror=()=>{body.textContent="";note(body,"This browser can't show this image. Select Download to save it.")};
   wake=()=>{img.src=link()};

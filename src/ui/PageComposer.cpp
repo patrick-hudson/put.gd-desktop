@@ -665,7 +665,8 @@ void PageComposer::updateLines(){
     const auto limitName=limit==limitBytes?QStringLiteral("the 64 MB page limit"):QStringLiteral("this uploader's %1 page limit").arg(whole(limit));
     Line line{alone.size()==1?QStringLiteral("%1 is over %2, so it can't go on a page. Share it on its own.").arg(sized.first(),limitName)
      :QStringLiteral("%1 are over %2, so they can't go on a page. Share them on their own.").arg(names(sized),limitName)};
-    if(alone.size()<keep.size()){line.action="removeOver";line.actionLabel=alone.size()==1?"Remove "+middle(list.first(),24):alone.size()==2?QStringLiteral("Remove both"):QStringLiteral("Remove those %1").arg(alone.size());line.actionName="Remove "+names(list);
+    // Remove is offered only when the items left after it fit; otherwise the line names them and waits.
+    if(alone.size()<keep.size()&&without(QSet<int>(alone.begin(),alone.end()))<=limit){line.action="removeOver";line.actionLabel=alone.size()==1?"Remove "+middle(list.first(),24):alone.size()==2?QStringLiteral("Remove both"):QStringLiteral("Remove those %1").arg(alone.size());line.actionName="Remove "+names(list);
      for(int i:alone)overRows_<<draftIndex.at(i);}
     blocking_<<line;
    }else{
