@@ -1409,7 +1409,16 @@ other tool active it does not. The user's side is in the
       address.
   - Where a kind's shape fixes the alphabet, the usual confusions are allowed: `O` for `0`, `l` and
     `I` for `1`, `S` for `5` and `B` for `8` inside numbers, and a misread character or two inside
-    a token. A number separated by dots alone is a phone number only as 3-3-4 or in pairs, so a
+    a token. For the phone kind only (#2085), letters that open a word are an ID's prefix, not
+    misread digits (`SO-202690544`, the SKU `B673-4266`, `13_|SO-…` after a row number and a cell
+    border). A run of letters stays letters when it holds an `S` or a `B` and is two letters or more,
+    or is one `S` or `B` joined to the number by a hyphen within five characters. A run of `O`, `l` and
+    `I` alone is still a misread digit (`O20 7946 0958`, `l-800-555-0199`), and so is a lone `S` or
+    `B` after a phone's own group in the same column (`555 S1B 4567`, `Tel 555 S12-3456`) or after a
+    phone label (`Tel`, `Phone`, `Mobile`, `Fax` and the other calling words; `No` or `Number` only
+    right after one), within its column past words that are only punctuation, or one column before
+    when the label ends in a colon (`Tel: B6 73-4266`). Cards, addresses and every other kind keep
+    the plain digit view. A number separated by dots alone is a phone number only as 3-3-4 or in pairs, so a
     version such as 26.1112.4660 is not suggested. A group of more than ten unbroken digits counts as a
     phone number only with a leading `+`, or as an 11-digit mobile written whole (below), so the
     tail of a UUID is not taken for one. A number
@@ -1562,7 +1571,19 @@ other tool active it does not. The user's side is in the
       colon attached, read as its own word, or missing) or `-/+`, only counts lie between, the row holds three counts or more, and free's header (`used`,
       `free`) is within three lines above;
     - a longer evenly spaced run of four-digit groups (a tracking number), which is not split into
-      shorter numbers.
+      shorter numbers;
+    - the tail of an ID whose prefix recognition read as a word of its own (#2085): the number right
+      after a word of letters first that ends in a hyphen (`S0-` `202673556,`), or after a short `S` or
+      `B` word with one to three digits whose next word is a tail of one hyphen and fewer than seven
+      digits (`B6` `73-4266`), no further apart than a word space. Only that word's own digits are set
+      aside, so a phone after it is matched (`SO- 202673556 555-201-3344`, `SO- 202673556,555-201-3344`),
+      a word that names a phone keeps its number (`Tel- 555 0143`), and a phone of its own after a
+      short `S` or `B` word stays one (`Suite B6 555-0143`);
+    - an amount with its cents after a space, a spreadsheet cell of its own (`446.41 16406.68`,
+      `889 2601.65 12.50`; #2085): every such cell at the span's end is cut off. When what is left is a
+      phone and the last cell cut is a dotted pair, that pair stays in the match, so no group of a
+      phone is left uncovered (`Tel 020 7946 09.58`; `Tel 555 0143 12.50` takes the price too). A
+      phone written in pairs keeps its last pair (`Tel 06.12.34 56.78`).
 
     An 11-digit mobile number written whole is a phone number (`1[3-9]` and 9 digits for China,
     `0[1-9]` and 9 digits for the trunk-0 countries such as `07700…`, `090…` and `010…`), and so is
@@ -2660,7 +2681,13 @@ and 54 and 56 wrong, and the third 1,268 right.
 
 ## Known limits
 
-- On #2076's sweep of 206 real desktop captures, two small groups of false matches remain by design.
+- On #2076's sweep of 206 real desktop captures, #2085 took false phone matches from 1,127 to 590
+  with recall unchanged. What remains is mostly bare IDs in table columns (process IDs in `ps` and
+  `pstree`, inode numbers in `stat`, bare order numbers). Without column context they look exactly like
+  local phone numbers, and a contacts table's phone column gives the same signal, so they stay a
+  limit. An SKU whose letter recognition dropped or read as a digit or `(` (`229-6868`, `(520-7452`) is
+  a local number's shape and stays one too.
+- On the same sweep, two small groups of false matches remain by design.
   An IP address is suggested for a few misread fragments that still read as an address (`0.6.0.6`
   for a listening socket's `0.0.0.0`; 14 matches). An email address is suggested where `ip addr`'s
   interface name (`vethbd22d30@if33`) runs into the text after it so that the whole reads as an
