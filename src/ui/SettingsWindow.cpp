@@ -578,7 +578,7 @@ public:
   auto* inventory=new QToolButton(this);inventory->setObjectName("packageContentsToggle");inventory->setText("Package contents");Ui::disclosure(inventory);layout->addWidget(inventory);layout->addWidget(contents_);layout->addWidget(operations_);contents_->hide();operations_->hide();connect(inventory,&QToolButton::toggled,contents_,&QWidget::setVisible);connect(inventory,&QToolButton::toggled,operations_,&QWidget::setVisible);connect(inventory,&QToolButton::toggled,this,[this]{fit();});
   result_=label("packageResult");Ui::role(result_,"status");result_->hide();layout->addWidget(result_);
   rule_=Ui::rule(this);root->addWidget(rule_);
-  auto* buttons=footer_=new QHBoxLayout;buttons->setContentsMargins(space(Space::l),space(Space::s),space(Space::l),space(Space::s));buttons->setSpacing(space(Space::s));buttons->addStrut(Ui::scaled(56)-2*space(Space::s));show_=new QPushButton("Show in folder",this);show_->setObjectName("showPackageInFolder");show_->hide();buttons->addWidget(show_);buttons->addStretch();
+  auto* buttons=footer_=new QHBoxLayout;buttons->setContentsMargins(space(Space::xl),space(Space::s),space(Space::xl),space(Space::l));buttons->setSpacing(space(Space::s));buttons->addStrut(Ui::scaled(56)-2*space(Space::s));show_=new QPushButton("Show in folder",this);show_->setObjectName("showPackageInFolder");show_->hide();buttons->addWidget(show_);buttons->addStretch();
   close_=new QPushButton("Cancel",this);close_->setObjectName("closePackage");buttons->addWidget(close_);
   save_=new QPushButton("Save package",this);save_->setObjectName("savePackage");Ui::role(save_,"primary");save_->setDefault(true);buttons->addWidget(save_);root->addLayout(buttons);
   connect(includeNames_,&QCheckBox::toggled,this,[this]{refreshPreview();});

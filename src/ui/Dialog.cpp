@@ -18,6 +18,8 @@
 #include <QPushButton>
 #include <QScreen>
 #include <QScrollArea>
+#include <QScrollBar>
+#include <QSpinBox>
 #include <QShowEvent>
 #include <QTextLayout>
 #include <QWindow>
@@ -144,31 +146,33 @@ protected:
             body->setContentsMargins(0, 0, 0, 0);
             body->setAlignment(Qt::AlignLeft | Qt::AlignTop);
             grid->setRowMinimumHeight(1, space(Space::s));
-            grid->addWidget(body, 2, 1);
         }
         grid->setRowMinimumHeight(3, space(Space::l));
         grid->addWidget(buttons, 4, 0, 1, 2);
+        // One column: the heading beside the glyph, the explanation under both. Help reads wider.
         const auto margins = grid->contentsMargins();
-        const int available = screen()->availableGeometry().width() - 2 * space(Space::xl) - margins.left() - margins.right() - indent;
+        const QRect area = screen()->availableGeometry();
+        const int available = area.width() - 2 * space(Space::xl) - margins.left() - margins.right();
         title->ensurePolished();
         const int naturalTitle = title->fontMetrics().size(Qt::TextExpandTabs, title->text()).width();
-        const int natural = std::max({naturalTitle,
+        const int natural = std::max({naturalTitle + indent,
             body ? body->fontMetrics().size(Qt::TextExpandTabs, body->text()).width() : 0,
-            buttons->sizeHint().width() - indent});
-        const int contentWidth = std::max(1, std::min({scaled(420) - indent, available, natural}));
-        int titleWidth = contentWidth;
-        if (naturalTitle > contentWidth) {
-            const auto linesAt = [&](int width) {
+            buttons->sizeHint().width()});
+        const int width = std::max(1, std::min({scaled(tone_ == DialogTone::Help ? 520 : 420), available, natural}));
+        const int titleColumn = std::max(1, width - indent);
+        int titleWidth = titleColumn;
+        if (naturalTitle > titleColumn) {
+            const auto linesAt = [&](int columnWidth) {
                 QTextLayout text(title->text(), title->font());
                 QTextOption option; option.setWrapMode(QTextOption::WordWrap); text.setTextOption(option);
                 text.beginLayout();
                 int lines = 0;
-                for (auto line = text.createLine(); line.isValid(); line = text.createLine()) { line.setLineWidth(width); ++lines; }
+                for (auto line = text.createLine(); line.isValid(); line = text.createLine()) { line.setLineWidth(columnWidth); ++lines; }
                 text.endLayout();
                 return lines;
             };
-            const int lines = linesAt(contentWidth);
-            int low = 1, high = contentWidth;
+            const int lines = linesAt(titleColumn);
+            int low = 1, high = titleColumn;
             // Balance the title without changing its text or the shared column.
             while (low < high) {
                 const int middle = (low + high) / 2;
@@ -177,9 +181,36 @@ protected:
             }
             titleWidth = low;
         }
-        title->setContentsMargins(0, 0, contentWidth - titleWidth, 0);
-        title->setFixedWidth(contentWidth);
-        if (body) body->setFixedWidth(contentWidth);
+        title->setContentsMargins(0, 0, titleColumn - titleWidth, 0);
+        title->setFixedWidth(titleColumn);
+        if (body) {
+            // Never taller than the screen: a long explanation scrolls, the heading and buttons stay.
+            const int room = area.height() - 2 * space(Space::xl) - margins.top() - margins.bottom() - title->heightForWidth(titleColumn)
+                - space(Space::s) - space(Space::l) - buttons->sizeHint().height();
+            body->setMinimumHeight(0);
+            body->setMaximumHeight(QWIDGETSIZE_MAX);
+            body->setFixedWidth(width);
+            if (body->heightForWidth(width) > room && room > scaled(120)) {
+                if (!scroll_) {
+                    scroll_ = new QScrollArea(this);
+                    scroll_->setObjectName(QStringLiteral("dialogBodyScroll"));
+                    scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+                    transparentView(scroll_);
+                }
+                const int inner = width - scroll_->verticalScrollBar()->sizeHint().width() - space(Space::s);
+                body->setFixedWidth(inner);
+                body->setFixedHeight(body->heightForWidth(inner));
+                if (scroll_->widget() != body) scroll_->setWidget(body);
+                body->setAutoFillBackground(false);
+                scroll_->setFixedSize(width, room);
+                scroll_->show();
+                grid->addWidget(scroll_, 2, 0, 1, 2);
+            } else {
+                if (scroll_ && scroll_->widget() == body) { scroll_->takeWidget(); scroll_->hide(); }
+                grid->addWidget(body, 2, 0, 1, 2);
+                body->show();
+            }
+        }
         grid->activate();
         adjustSize();
     }
@@ -190,6 +221,7 @@ private:
     }
     DialogTone tone_;
     QLabel* glyph_ = nullptr;
+    QScrollArea* scroll_ = nullptr;
 };
 
 Message* message(QWidget* parent, DialogTone tone, const QString& title, const QString& text, QMessageBox::StandardButtons buttons) {
@@ -278,8 +310,17 @@ void frameDialog(QDialog* dialog, DialogTone tone, const QString& heading) {
         }
 }
 
+void setDialogTone(QDialog* dialog, DialogTone tone) {
+    if (!dialog) return;
+    dialog->setProperty(toneProperty, int(tone));
+    dialog->update();
+}
+
 QMessageBox* confirm(QWidget* parent, const QString& title, const QString& text, const QString& action, const QString& safe, bool destructive) {
-    auto* box = message(parent, DialogTone::Neutral, title, text, QMessageBox::Yes | QMessageBox::Cancel);
+    // A one-line question is the explanation under the window's topic, never a heading of two sentences.
+    const auto shown = text.contains(QLatin1Char('\n')) ? text : topic(title) + QLatin1Char('\n') + text;
+    auto* box = message(parent, DialogTone::Neutral, title, shown, QMessageBox::Yes | QMessageBox::Cancel);
+    box->setProperty("confirmationText", text);
     box->setObjectName(QStringLiteral("confirmAction"));
     auto* yes = box->button(QMessageBox::Yes);
     yes->setObjectName("confirmDiscard");
@@ -331,7 +372,13 @@ QString askText(QWidget* parent, const QString& title, const QString& label, con
     if (auto* buttons = dialog.findChild<QDialogButtonBox*>()) {
         QEvent change(QEvent::StyleChange);
         QCoreApplication::sendEvent(buttons, &change);
-        if (auto* ok = buttons->button(QDialogButtonBox::Ok)) ok->setProperty("visualRole", "primary");
+        if (auto* ok = buttons->button(QDialogButtonBox::Ok)) {
+            ok->setProperty("visualRole", "primary");
+            // A blank name does nothing: the action waits for one.
+            const auto named = [ok](const QString& value) { ok->setEnabled(!value.trimmed().isEmpty()); };
+            QObject::connect(&dialog, &QInputDialog::textValueChanged, ok, named);
+            named(initial);
+        }
     }
     const bool ok = dialog.exec() == QDialog::Accepted;
     if (accepted) *accepted = ok;
@@ -351,6 +398,12 @@ QColor chooseColor(const QColor& initial, QWidget* parent, const QString& title,
         column->setSpacing(space(Space::m));
     }
     frameDialog(&dialog, DialogTone::Neutral, topic(title));
+    // Sentence case, as everywhere else in put.gd; the wheel scrolls past a number, never changes it.
+    for (auto* button : dialog.findChildren<QPushButton*>()) {
+        if (button->text() == QStringLiteral("&Pick Screen Color")) button->setText(QStringLiteral("&Pick screen color"));
+        else if (button->text() == QStringLiteral("&Add to Custom Colors")) button->setText(QStringLiteral("&Add to custom colors"));
+    }
+    for (auto* number : dialog.findChildren<QSpinBox*>()) leaveWheelToPane(number);
     if (auto* buttons = dialog.findChild<QDialogButtonBox*>()) {
         QEvent change(QEvent::StyleChange);
         QCoreApplication::sendEvent(buttons, &change);

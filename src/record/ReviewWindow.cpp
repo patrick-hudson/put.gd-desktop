@@ -2887,11 +2887,21 @@ void ReviewWindow::showAdvice() {
     root->setSpacing(0);
     auto* body = new QWidget(dialog);
     auto* layout = new QVBoxLayout(body);
-    layout->setContentsMargins(reviewSpace(Ui::Space::xl), reviewSpace(Ui::Space::l), reviewSpace(Ui::Space::xl), reviewSpace(Ui::Space::l));
+    layout->setContentsMargins(reviewSpace(Ui::Space::xl), reviewSpace(Ui::Space::l) + reviewSpace(Ui::Space::xs), reviewSpace(Ui::Space::xl), reviewSpace(Ui::Space::l));
     layout->setSpacing(reviewSpace(Ui::Space::m));
+    // The alert glyph beside the heading, as on put.gd's other error notices.
+    auto* headingRow = new QHBoxLayout;
+    headingRow->setSpacing(reviewSpace(Ui::Space::s));
+    auto* glyph = new QLabel(body);
+    glyph->setObjectName("reviewAdviceGlyph");
+    const int glyphSize = Ui::scaled(20);
+    glyph->setPixmap(Ui::icon(QStringLiteral("alert"), Theme::current().danger).pixmap(glyphSize, glyphSize));
+    glyph->setFixedSize(glyphSize, glyphSize);
+    headingRow->addWidget(glyph, 0, Qt::AlignVCenter);
     auto* heading = new QLabel(title, body);
     Ui::role(heading, "sectionTitle");
-    layout->addWidget(heading);
+    headingRow->addWidget(heading, 1);
+    layout->addLayout(headingRow);
     // The heading already says "Export failed"; the details don't repeat it.
     auto shown = message_.text;
     if (shown.startsWith(title + QStringLiteral(": "))) { shown.remove(0, title.size() + 2); if (!shown.isEmpty()) shown[0] = shown[0].toUpper(); }
@@ -2903,12 +2913,12 @@ void ReviewWindow::showAdvice() {
     Ui::readOnlyText(text);
     text->setAccessibleName(title);
     layout->addWidget(text);
-    layout->addStretch();
     root->addWidget(body, 1);
     // The buttons sit on the dialog's own card.
     auto* footer = new QWidget(dialog);
     auto* actions = new QHBoxLayout(footer);
-    actions->setContentsMargins(reviewSpace(Ui::Space::l), reviewSpace(Ui::Space::m), reviewSpace(Ui::Space::l), reviewSpace(Ui::Space::m));
+    // The buttons line up with the text column above them.
+    actions->setContentsMargins(reviewSpace(Ui::Space::xl), 0, reviewSpace(Ui::Space::xl), reviewSpace(Ui::Space::l));
     actions->setSpacing(reviewSpace(Ui::Space::s));
     actions->addStretch();
     // The safe choice first, the action last, as in every put.gd dialog.
@@ -2924,8 +2934,12 @@ void ReviewWindow::showAdvice() {
     }
     root->addWidget(footer);
     const QSize available = availableReviewSize().boundedTo(dialog->screen()->availableGeometry().size());
-    const int width = std::min(Ui::scaled(640), available.width());
-    const int height = heading->sizeHint().height() + text->heightForWidth(std::max(1, width - layout->contentsMargins().left() - layout->contentsMargins().right())) + footer->sizeHint().height() + Ui::scaled(62);
+    // As wide as the message needs, between 420 and 640 scaled px, and exactly as tall.
+    const auto margins = layout->contentsMargins();
+    const int natural = text->fontMetrics().size(Qt::TextExpandTabs, shown).width() + margins.left() + margins.right();
+    const int width = std::min({Ui::scaled(640), available.width(), std::max(Ui::scaled(420), natural)});
+    const int inner = std::max(1, width - margins.left() - margins.right());
+    const int height = margins.top() + std::max(heading->sizeHint().height(), glyphSize) + layout->spacing() + text->heightForWidth(inner) + margins.bottom() + footer->sizeHint().height();
     dialog->resize(QSize(width, height).boundedTo(available));
     dialog->show();
     text->setFocus();

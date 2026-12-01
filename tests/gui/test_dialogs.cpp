@@ -73,6 +73,10 @@ private slots:
         QCOMPARE(box->findChild<QLabel*>("qt_msgbox_informativelabel")->text(), QStringLiteral("Deletes it."));
         action->click();
         QCOMPARE(box->result(), int(QMessageBox::Yes));
+        // A one-line question is the explanation under the window's topic.
+        std::unique_ptr<QMessageBox> plain(Ui::confirm(&parent, "Clear logs — put.gd", "Delete every put.gd log file?", "Clear logs", "Cancel", true));
+        QCOMPARE(plain->text(), QStringLiteral("Clear logs"));
+        QCOMPARE(plain->informativeText(), QStringLiteral("Delete every put.gd log file?"));
     }
 
     void noticeClosesOnEscapeWithItsGlyph() {
@@ -106,7 +110,11 @@ private slots:
             auto* dialog = openDialog<QInputDialog>();
             if (!dialog) return;
             timer->deleteLater();
-            action = dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->text();
+            auto* ok = dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+            action = ok->text();
+            // A blank name does nothing, so the action waits for one.
+            dialog->setTextValue("   ");
+            if (ok->isEnabled()) action = QStringLiteral("enabled while blank");
             dialog->setTextValue("  Shared  ");
             QTest::keyClick(dialog->findChild<QLineEdit*>(), Qt::Key_Return);
         });

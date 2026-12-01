@@ -830,6 +830,10 @@ int Style::styleHint(StyleHint hint, const QStyleOption* option, const QWidget* 
     case SH_DialogButtonBox_ButtonsHaveIcons: return 0;
     case SH_ScrollBar_Transient: return 0;
     case SH_Widget_Animation_Duration: return 110;
+    // put.gd dialogs show no permanent mnemonic underlines (the colour picker's labels); the shortcuts still work.
+    case SH_UnderlineShortcut:
+        if (widget && widget->window() && widget->window()->property("uiDialog").toBool()) return 0;
+        return QProxyStyle::styleHint(hint, option, widget, data);
     case SH_DialogButtonLayout:
         // put.gd dialogs (Dialog.h) put the safe choice first and the named action last, on the right.
         if (widget && widget->window()->property("uiDialog").toBool()) return QDialogButtonBox::GnomeLayout;
@@ -1147,6 +1151,14 @@ void Style::drawPrimitive(PrimitiveElement element, const QStyleOption* option, 
             if (widget->objectName() == "historySummary") return;
             field(p, option->rect, option, widget, widget->hasFocus());
             return;
+        }
+        // The colour picker's wells: a hairline edge around every swatch, so white shows on a white card.
+        if (widget && QByteArray(widget->metaObject()->className()).endsWith("QWellArray")) {
+            p->save();
+            p->setPen(QPen(c.borderStrong, 1));
+            p->setBrush(Qt::NoBrush);
+            p->drawRect(QRectF(option->rect).adjusted(0.5, 0.5, -0.5, -0.5));
+            p->restore();
         }
         return;
     }

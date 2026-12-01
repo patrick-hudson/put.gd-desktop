@@ -24,6 +24,8 @@ enum class DialogTone { Neutral, Warning, Error, Help };
 // A non-empty heading is put above the dialog's own layout (for dialogs whose
 // content has no heading, such as the color picker).
 void frameDialog(QDialog*, DialogTone = DialogTone::Neutral, const QString& heading = {});
+// A framed dialog whose answer turned out to be a warning (nothing can be done).
+void setDialogTone(QDialog*, DialogTone);
 // The panel's background: shared with the prompts that are panels of their own.
 void paintDialogCard(QPainter&, const QRectF&, const QColor& edge);
 

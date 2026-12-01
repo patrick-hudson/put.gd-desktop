@@ -91,7 +91,7 @@ private:
  QList<QJsonObject> selectedFiles()const;QStringList deletableIds()const;QStringList selectedLinkIds()const;bool selectionHasLinks()const;void copySelectedLinks(const QString& format=QStringLiteral("link"));
  // Filters · N, its description and Clear filters follow the applied query.
  void updateFilterSummary();QStringList activeFilters()const;void clearFilters(bool all);
- void updateMultiSummary();void prepareCancelAll();void confirmCancelAll();
+ void updateMultiSummary();void prepareCancelAll();void confirmCancelAll();void cancelUploads(const QStringList& ids);
  QJsonObject selectionSummaryState_;QPointer<QDialog> cancelAllConfirmation_;QStringList cancelAllIds_;QWidget *singleInspector_=nullptr,*selectionInspector_=nullptr,*selectionSummary_=nullptr;
  void updateSelectionBar();void updateFooterLayout();void openBrowser(const QString& url);void forgetEncryptKey(const QString& id);
  // Below the width both panes need at this text size, the inspector opens
