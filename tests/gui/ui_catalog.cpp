@@ -619,7 +619,9 @@ int main(int argc,char** argv){
    // once the window is active. Focus set while it is inactive lands wherever activation leaves it.
    if(!waitUntil([&]{return window.isActiveWindow();}))return false;auto* closer=window.findChild<QWidget*>("historyDetailsBack");if(!closer||!closer->isVisible())closer=window.findChild<QWidget*>("historyDetailsClose");
    if(!closer)return false;closer->setFocus(Qt::OtherFocusReason);if(!waitUntil([&]{return closer->hasFocus();}))return false;
-   for(int step=0;step<3&&!focusedPreview->hasFocus();++step){QTest::keyClick(QApplication::focusWidget(),Qt::Key_Tab);app.processEvents();}
+   // From Back, Tab on to Close; from Close the preview must be the next stop.
+   auto* close=window.findChild<QWidget*>("historyDetailsClose");for(int step=0;step<6&&!close->hasFocus();++step){QTest::keyClick(QApplication::focusWidget(),Qt::Key_Tab);app.processEvents();}
+   if(!close->hasFocus())return false;QTest::keyClick(close,Qt::Key_Tab);app.processEvents();
    if(!focusedPreview->hasFocus())return false;}if(name=="01-history-list"||name=="10-history-compact"){auto* selectedPreview=window.findChild<QLabel*>("historyPreview");if(!selectedPreview||!waitUntil([&]{return !selectedPreview->pixmap().isNull();}))return false;}
   if(!keep){if(prepare)prepare();freezeBusy(window);captures.append(QJsonObject{{"file",name+".png"}});return true;}
   // The selected preview's arrival relayouts the inspector; steadyGrab waits for the list's thumbnails.
@@ -775,8 +777,9 @@ int main(int argc,char** argv){
  {auto* scroll=qobject_cast<QScrollArea*>(tabs->currentWidget());auto* retention=window.findChild<QLineEdit*>("historyRetentionDays");putgd::test::settle(100);scroll->ensureWidgetVisible(retention,0,100);if(!save("settings-forever-retention"))return 2;scroll->verticalScrollBar()->setValue(0);auto* limit=window.findChild<QLineEdit*>("maxFileBytes");const auto before=limit->text();limit->setText("3");if(!save("settings-numeric-limit-unit"))return 2;limit->setText(before);}
  settingsPage(tabs,"Shortcuts");if(!save("06-settings-shortcuts"))return 2;settingsPage(tabs,"General");if(!save("07-settings-general"))return 2;
  // #2151: the three pages split from Capture, each from its title.
- // #2240: at enlarged text the page's layout settles after the switch, so a shard must not claim it before.
- settingsPage(tabs,"Output");putgd::test::settle(100);app.processEvents();if(!save("08b-settings-save-share"))return 2;settingsPage(tabs,"Text");if(!save("08c-settings-text-redaction"))return 2;
+ // #2240: the local copies folder shows the catalog data folder; at enlarged text it reaches the page's
+ // view only once the page has laid out, so wait for it before a shard claims the state.
+ settingsPage(tabs,"Output");{auto* folder=window.findChild<QWidget*>("archiveRoot");if(!folder||!waitUntil([&]{return !folder->visibleRegion().isEmpty();}))return 2;}if(!save("08b-settings-save-share"))return 2;settingsPage(tabs,"Text");if(!save("08c-settings-text-redaction"))return 2;
  settingsPage(tabs,"Capture");if(!save("08-settings-capture"))return 2;{auto* scroll=qobject_cast<QScrollArea*>(tabs->currentWidget());scroll->ensureWidgetVisible(window.findChild<QWidget*>("scrollCaptureMaxHeight"),0,24);if(!save("settings-scroll-capture"))return 2;scroll->verticalScrollBar()->setValue(0);}
  // #2151: Custom file-name pattern, a right-chevron row under the naming rows on Save & share:
  // closed with its keyboard focus ring, then open.
@@ -849,7 +852,7 @@ int main(int argc,char** argv){
  putgd::test::settle(40);if(!save("settings-recording-no-microphone"))return 2;
  scroll->verticalScrollBar()->setValue(0);}
  window.navigate("destinations");destinations->setCurrentRow(1);window.findChild<QLineEdit*>("credentialAccessKey")->setText("EXAM-synthetic-preview-access");window.findChild<QLineEdit*>("credentialSecretKey")->setText("synthetic-preview-secret");window.findChild<QPushButton*>("storeCredentials")->click();if(!waitUntil([&]{return window.findChild<QLabel*>("storedCredentialHint")->text().contains("EXAM");}))return 2;auto* destinationScroll=window.findChild<QScrollArea*>("destinationScroll");destinationScroll->verticalScrollBar()->setValue(destinationScroll->verticalScrollBar()->maximum());if(!save("09-stored-credential-hint"))return 2;
- window.resize(1060,680);window.navigate("history");if(!save("10-history-compact")||window.width()!=1060||window.height()!=680)return 2;{window.history()->command({{"action","openDetails"}},[](Error,QJsonObject){});window.activateWindow();putgd::test::settle(30);auto* focusedPreview=window.findChild<QLabel*>("historyPreview");focusedPreview->setFocus(Qt::TabFocusReason);if(!waitUntil([&]{return focusedPreview->hasFocus();}))return 2;if(!save("10a-history-compact-preview-focus"))return 2;window.history()->command({{"action","closeDetails"}},[](Error,QJsonObject){});// A closed pane in the wide list is a standing choice; the next states show it.
+ window.resize(1060,680);window.navigate("history");if(!save("10-history-compact")||window.width()!=1060||window.height()!=680)return 2;{window.history()->command({{"action","openDetails"}},[](Error,QJsonObject){});auto* focusedPreview=window.findChild<QLabel*>("historyPreview");if(!waitUntil([&]{return focusedPreview->isVisible();})||!save("10a-history-compact-preview-focus"))return 2;window.history()->command({{"action","closeDetails"}},[](Error,QJsonObject){});// A closed pane in the wide list is a standing choice; the next states show it.
   if(!window.history()->historyState()["detailsWanted"].toBool())window.history()->command({{"action","toggleDetails"}},[](Error,QJsonObject){});}window.findChild<QToolButton*>("historyManagementExpanded")->setChecked(true);if(!save("46-history-maintenance-compact"))return 2;{auto* menu=window.findChild<QMenu*>("historyManagementMenu");if(!menu||!menu->isVisible())return 2;const auto image=steadyGrab(*menu);if(!image.save(catalogShard().path(output,"57-history-management-menu.png")))return 2;captures.append(QJsonObject{{"file","57-history-management-menu.png"},{"width",image.width()},{"height",image.height()}});}window.findChild<QToolButton*>("historyManagementExpanded")->setChecked(false);
  // Actual SettingsWindow actions build these dialogs; no copied dialog text.
  window.navigate("destinations");destinations->setCurrentRow(1);
