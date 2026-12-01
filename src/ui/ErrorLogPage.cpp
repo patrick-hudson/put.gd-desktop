@@ -74,9 +74,9 @@ ErrorLogPage::ErrorLogPage(UiSession& session,QWidget* parent):QWidget(parent),s
  // under its pager (#responsive).
  auto* page=new QScrollArea(this);page->setObjectName("errorLogScroll");page->setWidgetResizable(true);page->setFrameShape(QFrame::NoFrame);page->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);outer->addWidget(page,1);
  auto* body=new Ui::Surface("preferencePage",{},this);body->setObjectName("errorLogBody");page->setWidget(body);
- // Its content ends where the other Settings pages' does (Ui::contentWidth), not at the window's edge.
+ // A table uses the width it has, up to where a two-column Settings page ends, not the window's edge.
  class Bound final:public QObject{public:explicit Bound(QWidget* body):QObject(body),body_(body){body->installEventFilter(this);}
- protected:bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::Resize||event->type()==QEvent::Show){auto* box=body_->layout();if(!box)return false;auto margins=box->contentsMargins();const int right=qMax(space(Space::xxl),body_->width()-space(Space::xxl)-Ui::contentWidth(body_->width()-2*space(Space::xxl),true));if(margins.right()!=right){margins.setRight(right);box->setContentsMargins(margins);}}return false;}
+ protected:bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::Resize||event->type()==QEvent::Show){auto* box=body_->layout();if(!box)return false;auto margins=box->contentsMargins();const int right=qMax(space(Space::xxl),body_->width()-space(Space::xxl)-(2*Ui::scaled(Ui::Metric::twoColumnMaximum)+Ui::columnGap()));if(margins.right()!=right){margins.setRight(right);box->setContentsMargins(margins);}}return false;}
  private:QWidget* body_;};
  new Bound(body);
  auto* box=new QVBoxLayout(body);box->setContentsMargins(space(Space::xxl),qMin(Ui::pageHeaderTop(),space(Space::l)),space(Space::xxl),space(Space::xl));box->setSpacing(space(Space::l));
@@ -111,7 +111,7 @@ ErrorLogPage::ErrorLogPage(UiSession& session,QWidget* parent):QWidget(parent),s
  table_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);table_->setTextElideMode(Qt::ElideRight);table_->header()->setStretchLastSection(false);
  // Fixed widths that fit their usual text ("Yesterday 23:59", "Destination test"); the message takes the rest.
  for(const auto& [column,width]:QList<std::pair<int,int>>{{TimeColumn,128},{ActionColumn,136},{ItemColumn,200},{DestinationColumn,150},{StatusColumn,88}}){table_->header()->setSectionResizeMode(column,QHeaderView::Interactive);table_->setColumnWidth(column,Ui::scaled(width));}
- table_->header()->setSectionResizeMode(MessageColumn,QHeaderView::Stretch);table_->setMinimumHeight(Ui::scaled(112));
+ table_->header()->setSectionResizeMode(MessageColumn,QHeaderView::Stretch);table_->setMinimumHeight(Ui::scaled(160));
  // When the table is too narrow for every column, Item, then Destination, then Action give way so the
  // message keeps room to be read; the selected entry's details below still show all of them.
  class ColumnFit final:public QObject{public:explicit ColumnFit(QTreeWidget* table):QObject(table),table_(table){table->viewport()->installEventFilter(this);table->installEventFilter(this);}
@@ -149,6 +149,12 @@ ErrorLogPage::ErrorLogPage(UiSession& session,QWidget* parent):QWidget(parent),s
  connect(technicalToggle_,&QToolButton::toggled,this,[this,copyEntry](bool on){technical_->setVisible(on);copyEntry->setVisible(on);});
  connect(copyEntry,&QPushButton::clicked,this,[this]{QApplication::clipboard()->setText(technical_->toPlainText());feedback("Details copied.",false);});
  detailBox->addStretch(1);details_->hide();
+ // The details pane takes its share of the height only while it shows an entry; until then the
+ // table has the page (#responsive).
+ class FollowDetails final:public QObject{public:FollowDetails(QWidget* details,QWidget* pane):QObject(details),pane_(pane){details->installEventFilter(this);pane->setVisible(!details->isHidden());}
+ protected:bool eventFilter(QObject* watched,QEvent* event)override{if(event->type()==QEvent::ShowToParent||event->type()==QEvent::HideToParent)pane_->setVisible(!static_cast<QWidget*>(watched)->isHidden());return false;}
+ private:QWidget* pane_;};
+ new FollowDetails(details_,scroll);
  unlockPoll_=new QTimer(this);unlockPoll_->setInterval(500);
  connect(unlockPoll_,&QTimer::timeout,this,[this]{
   if(unlockPending_)return;unlockPending_=true;
