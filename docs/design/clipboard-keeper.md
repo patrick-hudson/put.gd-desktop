@@ -25,6 +25,10 @@ reach this code.
    loses them.
 2. It connects with its own data-control device and looks at the selection:
    - Still put.gd's copy: it waits for the resident to let go (10 s at most).
+     It asks the compositor again every 100 ms with a new data-control device,
+     which is told the current selection. Hyprland never says that a selection
+     went away when its owner quit, so a keeper that only waited to be told
+     kept nothing there.
    - Empty: it gives a clipboard manager 300 ms to restore it.
    - Anything else: another app owns the clipboard, and it exits.
 3. If nobody restored the selection, it offers the same types and bytes itself.
