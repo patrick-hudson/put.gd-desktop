@@ -252,7 +252,8 @@ start, as below.
 
 - **When put.gd rewrites an entry** it keeps, a copy that still carries the
   managed marker but was changed since put.gd wrote it is moved aside first,
-  under the same backup folder. It is never overwritten.
+  under the same backup folder. One behind a linked folder can't be moved
+  safely, so it is left as it is. Either way, it is never overwritten.
 
 ### While put.gd runs
 
