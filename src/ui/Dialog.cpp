@@ -87,10 +87,11 @@ QColor glyphColor(DialogTone tone) {
 }
 
 // QDialog centres a dialog on its parent before showEvent; the layout there resizes it, so
-// centre it again where put.gd places its own windows (X11; a Wayland compositor places them).
+// centre put.gd's frameless card again on X11, where the window is exactly its widget. A
+// Wayland compositor places windows itself, and a desktop-framed one is the window manager's.
 void recentre(QDialog* dialog) {
     auto* parent = dialog->parentWidget();
-    if (!parent || QGuiApplication::platformName() != QLatin1String("xcb")) return;
+    if (!parent || QGuiApplication::platformName() != QLatin1String("xcb") || !dialog->windowFlags().testFlag(Qt::FramelessWindowHint)) return;
     const auto centre = parent->window()->frameGeometry().center();
     QRect placed(centre - QPoint(dialog->width() / 2, dialog->height() / 2), dialog->size());
     // Never past the edges of the screen the parent is on.
