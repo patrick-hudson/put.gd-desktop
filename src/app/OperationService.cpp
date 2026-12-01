@@ -2372,12 +2372,17 @@ void OperationService::performCopy(Operation op,bool explicitCopy,JsonReply repl
  if(urls.isEmpty()&&files.isEmpty()) {op.copyStatus="no_result";record(op);return;}
  CopyPayload payload;
  if(!urls.isEmpty()) {payload.kind="text";payload.text=urls.join('\n');
-  // #2180: the completion notice names a Markdown or HTML copy, also when no automatic copy was recorded.
+  // The completion notice counts and names what this copy holds (#2207), also when no automatic copy was
+  // recorded: one upload detached from a pending list before its own copy. A Markdown or HTML copy says so (#2180).
+  // Copied and encrypted describe what the clipboard took, so they're filled in only once it has.
+  op.copy={{"links",int(urls.size())},{"copied",0},{"encrypted",false}};
   if(op.settings.linkFormat!="link")op.copy["format"]=op.settings.linkFormat;}
  else {payload.kind="files";payload.files=files;}
+ bool sealed=!urls.isEmpty();for(const auto& item:std::as_const(op.items))if(item.linkAvailable())sealed&=item.encrypted();
  auto suppression=std::make_shared<QJsonObject>();
- const auto completeCopy=[op,record,suppression](Error error) mutable {
+ const auto completeCopy=[op,record,suppression,links=int(urls.size()),sealed](Error error) mutable {
   op.copyStatus=error?(error.code=="copy_suppressed"?"suppressed":"failed"):"copied";
+  if(!error&&links>0){op.copy["copied"]=links;op.copy["encrypted"]=sealed;}
   if(error)op.error=error;
   QJsonObject copy;
   if(error){copy["error"]=logging::errorFields(error);if(error.code=="copy_suppressed")copy["suppression"]=suppression->isEmpty()?nativeCopyGuard(error):*suppression;}
