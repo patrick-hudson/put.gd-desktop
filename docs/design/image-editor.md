@@ -193,7 +193,47 @@ with `source`/`path`) open the other sources:
 | `file` | One absolute path to a static PNG or JPEG, read by signature; animated PNG is refused |
 
 Inputs larger than **24 megapixels** are rejected before staging with
-`edit_input_too_large`. Output is always PNG.
+`edit_input_too_large`, except a scrolling capture (`scroll` source, Capture scrolling
+region & edit), which opens the [Too large to edit](#too-large-to-edit) panel. Output is
+always PNG.
+
+### Too large to edit
+
+A scrolling capture over the admission is staged as usual, and the helper shows a panel
+instead of the editor (#2183). It never decodes the image.
+
+- **What it says.** The capture's size against the limit, and the tallest capture of
+  this width that fits.
+- **The sensitive-text line.** With Check captures for sensitive text on and an upload
+  route, it adds that put.gd can't check an image this large. The resident passes the
+  setting in the bootstrap's `tooLarge: {sensitiveCheck}`.
+- **Choices.**
+  - **Upload without editing**: on a local-only route it reads **Keep in archive**.
+  - **Save a copy…**: copies the staged bytes to a chosen file. The status takes the
+    hint's place, so the fixed-size panel never resizes.
+  - **Discard**: it reads **Close** after a saved copy.
+- **Keyboard.** No button is the default. Focus starts on Save a copy…, Enter acts only on
+  the focused button, and Escape discards.
+- **Upload.** It ends the job with `check: upload_original`. The resident takes the staged
+  input back through its pinned descriptor, checks it against its staging digest, and
+  sends it on the edit route. History notes "Too large to edit (W × H px), so it was sent
+  without editing", or "kept" on a local-only route.
+
+Agents drive the panel with the editor's methods:
+
+- `editor.inspect` answers `phase: too_large` with `width`, `height`, `megapixels`
+  (rounded up to one decimal), `limitMegapixels`, `destination`, `uploadLabel`, `shown`,
+  `choices` (empty while a copy saves or once decided), `saving` and `fileDialog`. It adds
+  `saved` (the path) after a saved copy and `saveError` after a failed one.
+- `editor.submit` uploads (or keeps) without editing and answers `submitted: true,
+  withoutEditing: true`.
+- `editor.saveCopy {path, overwrite?}` writes the capture as captured. It has an 80 s reply
+  deadline, because the file is copied whole.
+- While a copy saves, `editor.submit`, `editor.saveCopy`, `editor.fileDialog` and
+  `editor.cancel` answer `editor_busy`.
+- `editor.fileDialog` and `editor.raise` work as in the editor.
+- `editor.cancel` discards.
+- Any other editor command answers `editor_too_large`.
 
 ## Process and privacy boundaries
 
@@ -218,8 +258,11 @@ generation `1`. UiControl's known frame types gained `editing`, `finalizing`,
    (up to six `#rrggbb`) from settings. Files are opened
    through a pinned directory descriptor with `O_NOFOLLOW`, identity and digest
    checks.
-2. `ready` with the matching build, then `activate`; the helper decodes with an
-   allocation limit and shows the window, then sends `editing`.
+2. `ready` with the matching build, then `activate`. The helper decodes with an
+   allocation limit and shows the window, then sends `editing`. A scrolling capture over
+   the admission is the exception. The helper reads only its size, shows the
+   [Too large to edit](#too-large-to-edit) panel without decoding it, and sends `tooLarge`
+   with the width and height.
 3. Agent commands: `command` (requestId, command, params) → `commandResult`
    (ok with result, or code and message).
    Copy image: `copyImage` (copyId, bytes, sha256, width, height) → `copyResult`
@@ -232,8 +275,9 @@ generation `1`. UiControl's known frame types gained `editing`, `finalizing`,
 5. `checkpointAccepted`; the helper exits 0 within 5 s.
 
 Startup is limited to 20 s and finalization to 120 s; editing itself has no
-deadline. Each agent command must answer within 8 s, and at most 16 may wait;
-a command past its deadline answers `editor_timeout`, and the helper's late
+deadline. Each agent command must answer within 8 s, and at most 16 may wait. A Save a
+copy on the Too large to edit panel has 65 s, and the reply to `editor.saveCopy` waits up
+to 80 s. A command past its deadline answers `editor_timeout`, and the helper's late
 answer to it (a large Save a copy or Copy image still finishing) is dropped
 rather than ending the edit.
 The resident accepts the handoff only after the helper ends cleanly (a normal zero exit, or

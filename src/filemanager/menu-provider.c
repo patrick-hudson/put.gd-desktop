@@ -38,9 +38,10 @@ static void upload(FmMenuItem *item, gpointer argv) {
   }
 }
 
-// One item: the launcher's argv, owned by the item's activate handler. The encrypted item's
-// name, PutgdMenu::UploadEncrypted, is how an AppImage beside this package tells the plugin
-// offers Upload encrypted with put.gd (#2138, FileManagerIntegration's systemPlugin): keep it.
+// One item: the launcher's argv, owned by the item's activate handler. Keep the encrypted
+// item's name, PutgdMenu::UploadEncrypted: an AppImage beside this package looks for it in the
+// installed plugin's bytes to learn that the plugin offers Upload encrypted with put.gd
+// (#2138, FileManagerIntegration's systemPlugin).
 static FmMenuItem *upload_item(GList *files, guint count, gboolean encrypt) {
   char **argv = g_new0(char *, count + 5), **arg = argv;
   *arg++ = g_strdup(PUTGD_FM_LAUNCHER); *arg++ = g_strdup("--upload");

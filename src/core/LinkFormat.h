@@ -13,9 +13,11 @@ bool valid(const QString& format);
 // Whether a browser opening this link shows the picture itself, so the image
 // form fits: an image type browsers draw, from a destination whose link serves
 // the file's own bytes. Encrypted links open put.gd's decrypting page, Proton
-// Drive and Nextcloud links open a share page, and a custom uploader's link
-// counts only when its path names an image file.
-bool showsImage(const QString& mime, const QString& providerId, const QString& url, bool encrypted);
+// Drive and Nextcloud links open a share page, a WebDAV link counts only when it
+// is not the file's own WebDAV address (`davTarget`, the receipt's
+// objectReference.target): without a Link address it asks for the sign-in. A
+// custom uploader's link counts only when its path names an image file.
+bool showsImage(const QString& mime, const QString& providerId, const QString& url, bool encrypted, const QString& davTarget = {});
 bool showsImage(const OperationItem& item);
 // The item's link written in the format; empty when it has no link. An encrypted
 // link is labelled "Encrypted file": its file name is kept from the destination

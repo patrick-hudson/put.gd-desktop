@@ -1,6 +1,7 @@
 """Fault-injection checks for Tier 1's independent result oracles."""
 from contextlib import contextmanager, nullcontext
 import io
+import re
 from pathlib import Path
 import sys
 import unittest
@@ -535,6 +536,26 @@ class BarHandlePlacement(unittest.TestCase):
             self.run_recipe(caps, 'hidden', [788, 120])
         with self.assertRaises(AssertionError):
             self.run_recipe(caps, 'hidden', [788, 560], pause=False)
+
+
+class TrayLayout(unittest.TestCase):
+    """A new tray row must reach Tier 1's oracle in the same PR, not fail the next nightly (#2185, #2190)."""
+
+    def native_idle_rows(self):
+        # The idle rows test_native_tray.cpp reads back from NativeTray's dbusmenu, separators left out.
+        source = (Path(__file__).resolve().parents[1] / 'integration' / 'test_native_tray.cpp').read_text()
+        anchor = source.index('// The agreed idle rows (#1532)')
+        start = source.index('QStringList{', anchor) + len('QStringList{')
+        return re.findall(r'"((?:[^"\\]|\\.)*)"', source[start:source.index('}', start)])
+
+    def test_oracle_lists_every_idle_tray_row_in_order(self):
+        native = self.native_idle_rows()
+        self.assertGreater(len(native), 10, 'the idle row list in test_native_tray.cpp was not found')
+        # The two rows that show a value ("Capture delay: none"; "Capture output" with no destination,
+        # "Capture output: mixed" on a lab guest) are wildcards in the oracle; every other row is exact.
+        values = {'Capture delay: none': 'Capture delay: *', 'Capture output': 'Capture output: *'}
+        self.assertEqual(list(outcomes.TRAY_LAYOUT), [values.get(row, row) for row in native],
+                         'outcomes.TRAY_LAYOUT must list the tray rows NativeTray shows, in order')
 
 if __name__ == '__main__':
     unittest.main()

@@ -211,7 +211,7 @@ QImage symbol(const QString& name,const QColor& color,int scale,const QColor& se
   // corners. Few parts, with clear space between them, so it reads at 16 px (council on #2185).
   QPainterPath corners;corners.moveTo(8,3);corners.lineTo(3,3);corners.lineTo(3,8);corners.moveTo(3,16);corners.lineTo(3,21);corners.lineTo(8,21);
   corners.moveTo(16,3);corners.lineTo(21,3);corners.lineTo(21,8);corners.moveTo(16,21);corners.lineTo(21,21);corners.lineTo(21,16);p.drawPath(corners);
-  // The peak stands on a ground line, as in `images`, so it never reads as a warning triangle.
+  // The peak stands on a ground line, so it never reads as a warning triangle.
   // The washed area, then the two slopes and the ground, each stroked once.
   QPainterPath peak;peak.moveTo(9.5,16.5);peak.lineTo(13.5,10.5);peak.lineTo(17,16.5);peak.closeSubpath();wash(peak);
   QPainterPath slopes;slopes.moveTo(9.5,16.5);slopes.lineTo(13.5,10.5);slopes.lineTo(17,16.5);p.drawPath(slopes);p.drawLine(QPointF(6,16.5),QPointF(18,16.5));
