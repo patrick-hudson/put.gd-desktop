@@ -761,7 +761,8 @@ CVE-2026-119586 matches it by version alone: the bug is in the `.recover` comman
 of the `sqlite3` command-line shell, which is not part of the `sqlite3.c`
 amalgamation Qt compiles, and the AppImage ships no `sqlite3` executable. Its
 acceptance is bound to the qtbase commit and the exact `libqsqlite.so`, and
-expires on 2027-03-01.
+expires on 2027-03-01. Its evidence is the published `v26.1130.7495-nightly`
+AppImage and its SBOM, not the #1249 package described below.
 
 The evidence package is the development-identity AppImage of pull request
 #1249 (CI run 42393675852), not a published nightly or stable draft. Each
