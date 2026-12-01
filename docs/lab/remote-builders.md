@@ -970,12 +970,27 @@ Before you release:
    scope gets the usual rules above. If a new item belongs to another session (its
    notes or its owner say so), name it with `--not-mine ID`; the receipt records
    it. Never use `--not-mine` for your own items.
-   Leave the putgd package as acquire found it: the same version, or none.
+   Leave the putgd package as acquire found it: the same version, or none, or the
+   host put back on its channel's newest published package.
    `acquire`, `release` and `status --check` say `no putgd package installed` when
    there is none (with `config files of deb <ver> only` if a removal left them). A
-   changed version counts as new, and a package that was there at acquire and is
-   gone blocks the release. Reinstall it, or give `--removed-ok REASON` when the
+   changed version counts as new, with one exception (#2252): a package that replaced
+   one there at acquire and is the newest version the host's own repository offers is
+   listed as "put back on the host's published package", doesn't block, and the
+   receipt records it under `check.restored`. "Newest the repository offers" is read from
+   the host's local package metadata: apt's candidate, only when `apt-cache madison`
+   lists it from a repository, or dnf's newest available version from its cache. So
+   refresh the package lists (`apt-get update`, `dnf makecache`) before you reinstall
+   from the repository. A dev or CI build, an older nightly, and a package installed
+   where there was none still block. A package that was there at acquire and is
+   gone blocks the release too. Reinstall it, or give `--removed-ok REASON` when the
    removal is intended; the receipt records the reason under `removedOk`.
+   Never use `--not-mine` for a package you installed or restored.
+
+   A refused release exits 1 and its last line starts with `NOT RELEASED:`, also
+   written to stderr. Read the exit code and the whole output: don't pipe `release`
+   through `tail` or `grep`. On 2026-12-01 a `release ... | tail -1` hid a refusal
+   and the session held m74 for 35 more minutes.
 4. Tell the next session in the queue and your coordinator.
 
 Each release and break writes a JSON receipt to `~/putgd-lab/locks/history/` on
