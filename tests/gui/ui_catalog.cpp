@@ -1087,7 +1087,18 @@ int main(int argc,char** argv){
  // history, so the main one keeps its rows. The deletion confirmations carry delete.prepare's onPages.
  {
   DataDir pageData("pgw");if(!pageData.isValid())return 2;SettingsService pageSettings(pageData.filePath("synthetic-config.json"),[](const QString&,const QJsonObject&){return Error{};});if(!pageSettings.save(config,{}))return 2;
-  ProviderRegistry pageRegistry;Source pageSource;OperationService pageOperations(pageData.filePath("data"),pageSettings,pageRegistry,pageSource);installCatalogText(pageOperations);if(!waitUntil([&]{return pageOperations.ready();}))return 2;
+  // An S3 destination that can delete exactly what it stored, so a shared page's inspector offers Delete from destination….
+  struct PageCatalogS3 final:StorageProvider {
+   ProviderCapabilities capabilities(const Destination&)const override{ProviderCapabilities c;c.conditionalCreate=true;c.conditionalReplace=true;c.conditionalDelete=true;c.stat=true;c.remove=true;c.urls=true;c.deletionEffect="Deletes exactly this object. Other objects in the bucket remain.";return c;}
+   QString serializationKey(const Destination&,const QJsonObject&,const QString& name)const override{return name;}
+   Error validateSettings(const QJsonObject&)const override{return {};}
+   void checkName(const Destination&,const QString& name,std::function<void(NameCheck)> done,std::shared_ptr<std::atomic_bool> = {})override{done({"absent",{{"syntheticName",name}},{},{}});}
+   void upload(const UploadRequest&,std::function<void(UploadResult)> done)override{done({"failed",{},{"synthetic_only","Catalog destinations take no uploads",{}}});}
+   void stat(const StorageReceipt&,std::function<void(StatResult)> done)override{done({"unknown",{},{}});}
+   void reconcile(const UploadRequest&,std::function<void(StatResult)> done)override{done({"unknown",{},{}});}
+   void remove(const DeleteRequest&,DurableCheckpoint,std::function<void(DeleteResult)> done)override{done({"failed",{},{"synthetic_only","No remote objects exist",{}}});}
+  };
+  ProviderRegistry pageRegistry;pageRegistry.add("s3",std::make_shared<PageCatalogS3>());Source pageSource;OperationService pageOperations(pageData.filePath("data"),pageSettings,pageRegistry,pageSource);installCatalogText(pageOperations);if(!waitUntil([&]{return pageOperations.ready();}))return 2;
   const auto archive=config["profiles"].toArray().last().toObject();const Destination bucket{"s3","synthetic-archive","synthetic-revision",archive["settings"].toObject(),archive["credentials"].toObject()};
   const auto notesPath=pageData.filePath("notes.txt");{QFile notes(notesPath);if(!notes.open(QIODevice::WriteOnly)||notes.write("Reset steps\n")<=0)return 2;}
   const QJsonArray resetItems{QJsonObject{{"name","settings-destinations.png"},{"type","image/png"},{"size",182311},{"caption","Open Settings → Destinations."}},QJsonObject{{"name","forget-menu.png"},{"type","image/png"},{"size",90112},{"caption",""}},
@@ -1121,6 +1132,8 @@ int main(int argc,char** argv){
   {bool recognised=false;for(int row=0;row<model->rowCount();++row){const auto record=model->record(row);if(record["id"]=="synthetic-page-reset-file")recognised=HistoryModel::isPage(record)&&HistoryModel::pageItemCount(record)==7;}if(!recognised){qCritical("#2179 the seeded page record wasn't recognised: the resident dropped its page");return 2;}}
   drive({{"action","select"},{"ids",QJsonArray{"synthetic-page-reset-file"}}});drive({{"action","closeDetails"}});if(!shoot("history-page-row"))return 2;
   drive({{"action","openDetails"}});if(!waitUntil([&]{const auto inspector=pageState()["inspector"].toObject();return inspector["isPage"].toBool()&&inspector["items"].toArray().size()==7&&inspector["showAllVisible"].toBool();})){qCritical("#2179 the page inspector didn't list the page's items");return 2;}
+  // A shared S3 page with delete capabilities offers Delete from destination….
+  if(!waitUntil([&]{auto* remove=view.findChild<QPushButton*>("deleteHistoryRemote");return remove&&remove->isVisible();})){qCritical("#2179 the shared page's inspector didn't offer Delete from destination…");return 2;}
   if(!shoot("history-page-inspector"))return 2;
   drive({{"action","select"},{"ids",QJsonArray{"synthetic-page-failed-file"}}});if(!waitUntil([&]{return pageState()["inspector"].toObject()["recovery"].toString()=="Edit page";})||!shoot("history-page-failed"))return 2;
   // A page draft of four rows, as ui.snapshot reports it: Page draft (4) in the header, Add to page draft, and
@@ -1139,7 +1152,10 @@ int main(int argc,char** argv){
    const QHash<QString,QString> names{{"synthetic-page-reset-file","Reset a destination"},{"synthetic-step-1","settings-destinations.png"},{"synthetic-step-2","forget-menu.png"}};const QSet<QString> pages{"synthetic-page-reset-file"};
    const QJsonObject pageTarget{{"historyId","synthetic-page-reset-file"},{"receipt",receipt("Q7mz2PaX0bLk.html")}};
    const QJsonObject first{{"historyId","synthetic-step-1"},{"receipt",receipt("screenshots/settings-destinations.png")},{"onPages",QJsonArray{reset}}},second{{"historyId","synthetic-step-2"},{"receipt",receipt("screenshots/forget-menu.png")},{"onPages",QJsonArray{reset,untitled}}};
-   for(const auto& [name,targets]:QList<std::pair<QString,QJsonArray>>{{"history-page-delete-confirmation",QJsonArray{pageTarget}},{"history-page-item-delete-confirmation",QJsonArray{first}},{"history-page-delete-batch",QJsonArray{pageTarget,first,second}}}){
+   // One item on two pages: one put.gd can delete and one whose upload status is unknown.
+   auto unsure=untitled;unsure["state"]="unknown";unsure["deletable"]=false;unsure["destinationLabel"]="Project archive";
+   const QJsonObject onTwo{{"historyId","synthetic-step-2"},{"receipt",receipt("screenshots/forget-menu.png")},{"onPages",QJsonArray{reset,unsure}}};
+   for(const auto& [name,targets]:QList<std::pair<QString,QJsonArray>>{{"history-page-delete-confirmation",QJsonArray{pageTarget}},{"history-page-item-delete-confirmation",QJsonArray{first}},{"history-page-item-delete-two-pages",QJsonArray{onTwo}},{"history-page-delete-batch",QJsonArray{pageTarget,first,second}}}){
     QPointer<QDialog> confirmation=HistoryWindow::deletionConfirmation(&view,{{"targets",targets},{"acknowledgement",QString(64,'0')}},names,config["profiles"].toArray(),0,pages);confirmation->show();putgd::test::settle(150);app.processEvents();
     if(!confirmation->findChild<QLabel*>("deleteConfirmationPagesLine")||!saveDialog(output,name,*confirmation,captures))return 2;delete confirmation.data();}}
  }

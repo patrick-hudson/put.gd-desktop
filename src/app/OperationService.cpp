@@ -1927,7 +1927,8 @@ bool OperationService::buildPage(Operation& op,const Job& job,const ProviderCapa
  const EncryptJob builder(encryptHelper_);
  auto result=builder.runPage(pageManifestBytes(manifest),inputs,manifest.value("title").toString(),encrypting,folder,passphrase,job.cancelled);
  if(result.error){
-  if(result.error.code=="cancelled"){item.uploadStatus="cancelled";item.phase="cancelled";item.error={"cancelled","Upload cancelled before it started. Select Retry upload to try again.",{}};op.cancelled=true;return false;}
+  // A page cancelled while it was being built is recovered with Edit page (History), not Retry upload.
+  if(result.error.code=="cancelled"){item.uploadStatus="cancelled";item.phase="cancelled";item.error={"cancelled","Sharing was cancelled before the page was uploaded. Select Edit page to share it.",{}};op.cancelled=true;return false;}
   auto error=result.error;
   // The item that changed is named by its place and name.
   if(error.code=="page_item_changed"){const int index=error.details.value("index").toInt(-1);

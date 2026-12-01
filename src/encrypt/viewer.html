@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-6HLpCVlLwq7a1Kxui2vcDh00G1P1GA+4vGQgfhaCpf8='; style-src 'sha256-ZImVOOP8yY1MRSAtHhgmlbc2dqkaBaSwxwv+ghF3EQo='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nhoHU2j4mG17rJ9c4x+ZfgOXxdRJb56iUY5x/6eEE+w='; style-src 'sha256-DIH4VMBQHX5WwOyV9CtdutDS0q5d5J639v95Pco3tUA='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -36,23 +36,22 @@ noscript h2{font-size:15px;margin:24px 0 4px}
 #items{list-style:none;margin:0;padding:0}
 #items>li{margin:0 0 32px}
 @media (max-width:519.98px){#items>li{margin-bottom:24px}}
-figure{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"num cap dl" "body body body";gap:8px 10px;align-items:baseline}
-.num{grid-area:num;font-weight:600;color:var(--accent)}
-figcaption{grid-area:cap;white-space:pre-wrap;overflow-wrap:anywhere}
-a.dl{grid-area:dl;justify-self:end;color:var(--dim);font-size:13px;text-underline-offset:2px;max-width:min(260px,38vw);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+/* In reading order on every screen: number and caption, the item, then the size toggle and Download on one row
+   that wraps when both are long. */
+figure{margin:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 16px}
+.num{flex:none;font-weight:600;color:var(--accent)}
+figcaption{flex:1 1 0;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.body{flex:0 0 100%;min-width:0}
+a.dl{margin-left:auto;max-width:100%;color:var(--dim);font-size:13px;text-underline-offset:2px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 a.dl:hover{color:var(--accent)}
-.body{grid-area:body;min-width:0}
-figure.zoomable{grid-template-areas:"num cap dl" "body body body" "zl zl zl"}
-/* On a phone the size toggle and Download share one row under the item, wrapping when both are long. */
-@media (max-width:519.98px){figure,figure.zoomable{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 16px}.num{flex:none}figcaption{flex:1 1 0;min-width:0}.body{flex:0 0 100%;order:1}button.zl{order:2}a.dl{order:3;margin-left:auto;max-width:100%}}
 /* A 32 px tall target on phones and touch screens; a line box, not flex, so a long name still ends in "…". */
 @media (max-width:519.98px),(pointer:coarse){a.dl,button.zl{display:inline-block;line-height:32px}}
-.scroll{display:flex;justify-content:center}
+.scroll{display:flex;justify-content:flex-start}
 .pic img{display:block;max-width:100%;max-height:80vh;height:auto;outline:1px solid var(--line);outline-offset:-1px}
 .pic img:not([src]){display:none}
 .zoomable .pic img{cursor:zoom-in}
 .zoomable .actual img{cursor:zoom-out;flex:0 0 auto}
-button.zl{grid-area:zl;justify-self:start;border:0;padding:0;background:none;color:var(--dim);font-size:13px;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+button.zl{border:0;padding:0;background:none;color:var(--dim);font-size:13px;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 button.zl:hover{color:var(--accent)}
 .actual .scroll{overflow-x:auto;justify-content:flex-start}
 .actual .pic img,.actual.pic img{max-width:none;max-height:none}
@@ -256,9 +255,12 @@ function fit(r){
  if(big&&!r.zoom){
   const l=el("button","zl");l.type="button";
   const label=()=>{const t=r.body.classList.contains("actual")?"Fit image":"View actual size";l.textContent=t;l.setAttribute("aria-label",t+", item "+r.n)};
-  const toggle=()=>{r.body.classList.toggle("actual");label()};img.onclick=toggle;l.onclick=toggle;
-  r.fig.append(l);r.fig.classList.add("zoomable");r.zoom=true;r.label=l;label();
- }else if(!big&&r.zoom){r.body.classList.remove("actual");r.label.remove();img.onclick=null;r.fig.classList.remove("zoomable");r.zoom=false;r.label=null}
+  // At actual size the scroll area takes keyboard focus, named, so arrow keys can pan a wide picture.
+  const pan=on=>{if(on){r.scroll.tabIndex=0;r.scroll.setAttribute("role","region");r.scroll.setAttribute("aria-label","Item "+r.n+" at actual size")}else{r.scroll.removeAttribute("tabindex");r.scroll.removeAttribute("role");r.scroll.removeAttribute("aria-label")}};
+  const toggle=()=>{pan(r.body.classList.toggle("actual"));label()};img.onclick=toggle;l.onclick=toggle;
+  // In reading order: after the picture, before Download.
+  r.fig.insertBefore(l,r.fig.querySelector("a.dl"));r.fig.classList.add("zoomable");r.zoom=true;r.label=l;r.pan=pan;label();
+ }else if(!big&&r.zoom){r.body.classList.remove("actual");r.pan(false);r.label.remove();img.onclick=null;r.fig.classList.remove("zoomable");r.zoom=false;r.label=null}
 }
 let refit=0;
 addEventListener("resize",()=>{cancelAnimationFrame(refit);refit=requestAnimationFrame(()=>pics.forEach(fit))});
@@ -298,7 +300,7 @@ async function item(all,parts,at,it,i){
   m.onerror=()=>{body.textContent="";note(body,"This browser can't play this item. Select Download to save it.")};
   wake=()=>{m.src=link()};
  }else{
-  const pre=el("pre");pre.tabIndex=0;body.append(pre);
+  const pre=el("pre");pre.tabIndex=0;pre.setAttribute("role","region");pre.setAttribute("aria-label",it.name);body.append(pre);
   wake=()=>{blob.text().then(t=>{pre.textContent=t},()=>note(body,"This browser can't show this item. Select Download to save it."))};
  }
  // What is already near the screen gets its bytes now, not on the observer's first callback: a

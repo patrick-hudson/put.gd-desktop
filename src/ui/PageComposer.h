@@ -91,6 +91,8 @@ private:
  bool encryptDefault() const;bool encryptOn() const;
  // What Share needs: empty when it can share.
  QString shareBlocker() const;
+ // What the empty list says to do next.
+ QString emptyHint() const;
  QJsonObject encryptState() const;QJsonArray rowsState() const;QJsonObject destinationState() const;
  void setStatus(const QString& text,bool error=false);
  void lineAction(const QString& action);void fitNotes();
@@ -136,5 +138,7 @@ private:
  QList<std::function<void(Error)>> afterSave_;
  // The rows the over-limit line suggests removing (draft indexes), for its Remove action.
  QList<int> overRows_;
+ // What the reasons, notes and To list last showed: they are rebuilt only when it changes.
+ QString linesShown_,toShown_;
 };
 }

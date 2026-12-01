@@ -106,6 +106,13 @@ QColor metadataColor(const QJsonObject& record,const QString& part,const QColor&
  return status&&(part=="Deletion failed"||part=="Sharing failed"||part.startsWith("Couldn't copy"))?t.danger:status&&remote.isEmpty()&&copy=="copied"?t.success:neutral;
 }
 QString failureDetail(const QJsonObject& record){auto text=HistoryModel::statusText(record);const auto label=HistoryModel::failureLabel(record);if(text==label)return {};if(text.startsWith(label+" · "))text.remove(0,label.size()+3);return text;}
+// #2179: a failed page's row shows only the cause: its Edit page or Retry upload button sits beside the row, or,
+// with the row selected, under the inspector's full message, which keeps "Select Edit page…". The text never
+// follows the selection, so the row keeps its height.
+QString withoutNextStep(const QJsonObject& record,const QString& text){
+ const auto action=HistoryModel::isPage(record)?HistoryModel::pageRecovery(record):QString();if(action.isEmpty())return text;
+ const auto at=text.lastIndexOf(" Select "+action+" ");return at<0||text.indexOf(" · ",at)>=0?text:text.left(at);
+}
 QString failureDescription(const QModelIndex& index){const auto record=index.data(HistoryModel::RecordRole).toJsonObject();QStringList parts{record["name"].toString(index.data().toString()),HistoryModel::encryptedLabel(record),HistoryModel::failureLabel(record),index.data(HistoryModel::CreatedRole).toString(),failureDetail(record)};parts.removeAll({});return parts.join(". ");}
 // Beside the actions the detail keeps one line; on a line of its own its facts wrap
 // whole, and only a fact wider than the row elides.
@@ -429,9 +436,10 @@ void HistoryWindow::metadataDocument(QTextDocument& document,const QModelIndex& 
   // Which parts may give way: 0 kind, 1 size, 2 file count, 3 destination; the rest are state words.
   QList<std::pair<int,QString>> shown;bool seenDestination=false;
   for(int i=0;i<parts.size();++i){int role=4;if(stored&&i==0&&parts[i]==kind)role=0;else if(stored&&i<=2&&parts[i]==size)role=1;else if(stored&&(parts[i].endsWith(" files")||parts[i].endsWith(" items")||parts[i]=="1 item")&&parts[i].section(' ',0,0).toInt()>0)role=2;else if(stored&&!seenDestination&&parts[i]==destination){role=3;seenDestination=true;}shown.append({role,parts[i]});}
-  // #2179: every page card in the gallery reads items · size · state, titled or untitled; its glyph says page.
+  // #2179: a titled page's card in the gallery reads items · size · state, an untitled one size · state, since
+  // its name already counts its items; its glyph says page.
   if(gallery&&HistoryModel::isPage(record)){shown.erase(std::remove_if(shown.begin(),shown.end(),[](const auto& part){return part.first==0||part.first==3;}),shown.end());
-   const int items=HistoryModel::pageItemCount(record);if(items>0&&std::none_of(shown.begin(),shown.end(),[](const auto& part){return part.first==2;}))shown.prepend({2,items==1?QStringLiteral("1 item"):QString("%1 items").arg(items)});}
+   const int items=HistoryModel::untitledPage(record)?0:HistoryModel::pageItemCount(record);if(items>0&&std::none_of(shown.begin(),shown.end(),[](const auto& part){return part.first==2;}))shown.prepend({2,items==1?QStringLiteral("1 item"):QString("%1 items").arg(items)});}
   const auto html=[&](const QList<std::pair<int,QString>>& line){QStringList spans;for(const auto& [role,part]:line)spans.append(metadataSpan(part,metadataColor(record,part,t.textMuted),role==4&&outcomePart(record,part)));return spans.join(metadataSpan(" · ",t.textMuted));};
   const auto measure=[&](const QList<std::pair<int,QString>>& line){QTextDocument probe;probe.setDocumentMargin(0);probe.setDefaultFont(document.defaultFont());probe.setHtml(html(line));return probe.idealWidth();};
   const auto without=[&](int role){auto line=shown;line.erase(std::remove_if(line.begin(),line.end(),[role](const auto& part){return part.first==role;}),line.end());return line;};
@@ -460,7 +468,7 @@ void HistoryWindow::metadataDocument(QTextDocument& document,const QModelIndex& 
  if(bounded&&!HistoryModel::failed(record))text=QFontMetrics(document.defaultFont()).elidedText(text,Qt::ElideRight,qMax(20,width));
  if(HistoryModel::failed(record)&&!separated){
   // Something to read before going on: body size, the destination in the label.
-  auto line=index.data(HistoryModel::SubtitleRole).toString();if(line.isEmpty())line=HistoryModel::statusText(record);const auto label=line.section(" · ",0,0);auto detail=line.mid(label.size());const auto body=Ui::font(Ui::Type::body);document.setDefaultFont(body);
+  auto line=index.data(HistoryModel::SubtitleRole).toString();if(line.isEmpty())line=HistoryModel::statusText(record);line=withoutNextStep(record,line);const auto label=line.section(" · ",0,0);auto detail=line.mid(label.size());const auto body=Ui::font(Ui::Type::body);document.setDefaultFont(body);
   document.setHtml("<span style=\"color:"+t.danger.name()+";font-size:"+QString::number(body.pixelSize())+"px\">"+label.toHtmlEscaped()+"</span><span style=\"color:"+t.textSecondary.name()+";font-size:"+QString::number(body.pixelSize())+"px\">"+statusPhrases(detail,true).toHtmlEscaped()+"</span>");
  }
  else if(HistoryModel::failed(record)){const auto label=HistoryModel::failureLabel(record);auto detail=text;if(detail.startsWith(label))detail.remove(0,label.size());document.setHtml(metadataSpan(label,t.danger,true)+"<span style=\"color:"+t.textSecondary.name()+";font-size:"+QString::number(Ui::font(Ui::Type::technical).pixelSize())+"px\">"+statusPhrases(detail,true).toHtmlEscaped()+"</span>");}
@@ -671,10 +679,16 @@ public:
    return layout;};
   // The time takes only spare room on the last line; it never displaces the failure text.
   caption.failure=lay(line);
-  // #2179: a failed page's tile gives its short cause, the first clause of its message, or "Details in ⋯" when
-  // that takes more than two lines; Edit page or Retry upload on the picture is the next step.
+  // #2179: a failed page's tile gives its short cause, the first clause of its message, elided by words across
+  // the two lines; "Details in ⋯" only when less than two words of it fit. Edit page or Retry upload on the
+  // picture is the next step.
   if(HistoryModel::isPage(i.data(HistoryModel::RecordRole).toJsonObject())){auto cause=line.size()>label.size()+3?line.mid(label.size()+3).section(". ",0,0).section(", so ",0,0).trimmed():QString{};while(!cause.isEmpty()&&QStringLiteral(".!?…").contains(cause.back()))cause.chop(1);
-   caption.failure=lay(cause.isEmpty()?label:label+" · "+cause);if(caption.failure->lineCount()>2)caption.failure=lay(label+" · Details in ⋯");}
+   caption.failure=lay(cause.isEmpty()?label:label+" · "+cause);
+   if(caption.failure->lineCount()>2){
+    // Start from the words the first two lines hold, then drop words until the cause and its ellipsis fit.
+    const auto held=caption.failure->lineAt(1);auto words=cause.left(qMax(0,held.textStart()+held.textLength()-int(label.size())-3)).split(' ',Qt::SkipEmptyParts);std::shared_ptr<QTextLayout> elided;
+    for(;words.size()>=2;words.removeLast()){auto text=words.join(' ');while(!text.isEmpty()&&QStringLiteral(",;:·").contains(text.back()))text.chop(1);elided=lay(label+" · "+text+QChar(0x2026));if(elided->lineCount()<=2)break;elided.reset();}
+    caption.failure=elided?elided:lay(label+" · Details in ⋯");}}
   else if(caption.failure->lineCount()>2){auto fallback=lay(label+" · Details in ⋯");if(fallback->lineCount()<=2)caption.failure=fallback;}
   {auto bare=lay(caption.failure->text(),false);if(bare->lineCount()<caption.failure->lineCount()||(caption.failure->lineCount()>2&&bare->lineCount()<=2)){caption.failure=bare;caption.time=false;}}
   caption.height=title.height()+space(Space::xs)+qMax(2,caption.failure->lineCount())*bodyMetrics.height();return caption;
@@ -1312,7 +1326,9 @@ void HistoryWindow::updateFooterLayout(){
  const auto tight=[&]{return available<180+controlWidth()+int(controls.size())*gap+findChild<QWidget*>("historyHeadingGroup")->minimumSizeHint().width()+space(Space::l);};
  // Page draft (N) shrinks to its glyph and count before Filter loses its word.
  // Its glyph shows at every width: "Page draft (4)", then the count alone.
- {const int rows=session_.pageDraftRows();pageDraft_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);pageDraft_->setText(QString("Page draft (%1)").arg(rows));if(draft&&tight())pageDraft_->setText(QString::number(rows));}
+ {const int rows=session_.pageDraftRows();pageDraft_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);pageDraft_->setText(QString("Page draft (%1)").arg(rows));
+  // #2179: narrow, the button shows only the count, so its tooltip says what the count is.
+  const bool countOnly=draft&&tight();if(countOnly)pageDraft_->setText(QString::number(rows));pageDraft_->setToolTip(countOnly?QString("Open the page draft (%1)").arg(rows==1?QStringLiteral("1 item"):QString("%1 items").arg(rows)):QStringLiteral("Open the page draft"));pageDraft_->setAccessibleDescription(pageDraft_->toolTip());}
  if(tight())filtersToggle_->setToolButtonStyle(Qt::ToolButtonIconOnly);
  const int required=180+controlWidth()+int(controls.size())*gap;
  const bool details=compact_&&detailsOpen_,selecting=selectionHeader()&&!details,wrap=!selecting&&required>available;auto* heading=findChild<QWidget*>("historyHeadingGroup");
@@ -1595,7 +1611,7 @@ void HistoryWindow::loadSelectedItem(){
   // #2179: a page has no image actions and no local copy; it lists its items and starts a new page from them.
   if(HistoryModel::isPage(data)){
    for(auto* b:{g->copyImage_,g->saveAs_,g->editAgain_,g->copyText_}){b->setEnabled(false);b->hide();}g->capabilityHint_->hide();g->changeLocalCopies_->hide();g->outcome_->show();g->previewStatus_->hide();
-   const auto group=g->model_->record(g->table_->currentIndex().row());const bool shared=!HistoryModel::failed(group)&&!HistoryModel::page(group).value("sharedAgain").toBool()&&!g->model_->data(g->table_->currentIndex(),HistoryModel::ActiveRole).toBool();
+   const auto group=g->model_->record(g->table_->currentIndex().row());const bool shared=HistoryModel::pageEditableAsNew(group);
    const bool missing=HistoryModel::page(data).value("missingCopies").toBool()||HistoryModel::page(group).value("missingCopies").toBool();
    g->editAsNew_->setVisible(shared);g->editAsNew_->setEnabled(shared);g->editAsNew_->setToolTip(missing?QStringLiteral("Some items have no copy left."):QStringLiteral("Start a new page from these items"));g->editAsNew_->setAccessibleDescription(g->editAsNew_->toolTip());
    g->forgetKey_->setVisible(data["encrypted"].toBool()&&!data["encrypt"].toObject()["keyForgotten"].toBool());
@@ -1761,12 +1777,13 @@ void HistoryWindow::showRowMenu(const QModelIndex& i,const QPoint& point,bool ov
  QMenu menu(this);menu.setObjectName("historyRowMenu");
  const bool inspector=!inspectorScroll_->isHidden();const auto primary=i.data(HistoryModel::PrimaryActionRole).toString();auto remaining=[&](const QString& action){return !overflow||action!=primary;};
  if(remaining("Cancel upload")&&i.data(HistoryModel::ActiveRole).toBool())menu.addAction("Cancel operation",this,[this]{operationAction("operation.cancel");});
- // #2179: a failed page offers Edit page beside Retry upload (Retry builds again from the same sources); a
- // page shared again as a new page offers neither, and a shared page starts a new one with Edit as new page.
+ // #2179: a failed page offers Edit page beside Retry upload (Retry builds again from the same sources) and a
+ // cancelled one Edit page; a page shared again as a new page offers neither, and only an uploaded page starts a
+ // new one with Edit as new page.
  const bool page=HistoryModel::isPage(row),sharedAgain=page&&HistoryModel::page(row).value("sharedAgain").toBool();
  if(remaining("Edit page")&&!HistoryModel::pageRecovery(row).isEmpty())menu.addAction(Ui::icon("page-stack"),"Edit page",this,[this,id=row.value("id").toString()]{editPage(id);});
  if(remaining("Retry upload")&&HistoryModel::retryUpload(row)&&!sharedAgain)menu.addAction("Retry upload",this,[this]{operationAction("operation.retry");});
- if(page&&!HistoryModel::failed(row)&&!sharedAgain&&!i.data(HistoryModel::ActiveRole).toBool()){auto* again=menu.addAction(Ui::icon("page-stack"),"Edit as new page",this,[this,id=row.value("id").toString()]{editPage(id);});if(HistoryModel::page(row).value("missingCopies").toBool())again->setToolTip("Some items have no copy left.");menu.setToolTipsVisible(true);}
+ if(HistoryModel::pageEditableAsNew(row)){auto* again=menu.addAction(Ui::icon("page-stack"),"Edit as new page",this,[this,id=row.value("id").toString()]{editPage(id);});if(HistoryModel::page(row).value("missingCopies").toBool())again->setToolTip("Some items have no copy left.");menu.setToolTipsVisible(true);}
  if(const auto finish=HistoryModel::finishShareLabel(row);!finish.isEmpty()&&remaining(finish))menu.addAction(finish,this,[this]{finishShareLink();});
  if(remaining("Retry local save")&&HistoryModel::retryLocalSave(row))menu.addAction("Retry local save",this,[this]{operationAction("operation.retryLocalSave");});
  // A batch's links are its result, offered when any of its files has one (as the selection's Copy links does);
@@ -1816,8 +1833,9 @@ void HistoryWindow::updateSummary(){
  const auto when=HistoryModel::longTimestamp(created);
  QList<std::pair<QString,QString>> rows;auto row=[&](const QString& label,const QString& value){if(!value.isEmpty())rows.append({label,value});};
  row("Type",type);row("Destination",destinationLabel(data));row("Created",when);row("Size",size);
- // #2179: a page's size is its content; what the destination stores is about a third more, as text.
- if(page){if(const int count=HistoryModel::pageItemCount(data);count>0)row("Items",QString::number(count));const auto pageBytes=HistoryModel::page(data).value("pageBytes").toInteger();if(pageBytes>0&&data["uploadStatus"]=="uploaded"&&!QStringList{"removed","already_missing"}.contains(data["remoteStatus"].toString()))row("Stored at the destination",HistoryModel::fileSize(pageBytes)+" (pages store content as text)");}
+ // #2179: a page's size is its content; what the destination stores is about a third more, as text. Its items
+ // are listed above, so they need no count.
+ if(page){const auto pageBytes=HistoryModel::page(data).value("pageBytes").toInteger();if(pageBytes>0&&data["uploadStatus"]=="uploaded"&&!QStringList{"removed","already_missing"}.contains(data["remoteStatus"].toString()))row("Stored at the destination",HistoryModel::fileSize(pageBytes)+" (pages store content as text)");}
  if(data["name"].toString()!=title_->text()&&QFileInfo(data["name"].toString()).completeBaseName()!=title_->text())row("File",data["name"].toString());
  // The recorded outcomes use the same grid; the type row already
  // names the format. The upload state is a row too unless the line under
@@ -2017,7 +2035,9 @@ QDialog* HistoryWindow::deletionConfirmation(QWidget* parent,const QJsonObject& 
  // #1759: a destination removed from Settings can't be reached; the file stays where it went.
  QStringList removed,forgettable;int sharing=0;for(const auto& value:targets)if(value.toObject()["destinationRemoved"].toBool()){removed<<value.toObject()["historyId"].toString();if(value.toObject()["forgettable"].toBool())forgettable<<value.toObject()["historyId"].toString();else if(value.toObject()["retainedBy"]=="sharing")++sharing;}
  if(!removed.isEmpty()){heading->setText(removed.size()==1?QString("Can't delete “%1” — its destination was removed").arg(names.value(removed.first(),"This file")):QString("Can't delete %1 files — their destinations were removed").arg(removed.size()));dialog->setWindowTitle("Destination removed — put.gd");}
- QString consequence=proton?"This selection includes Proton Drive files that put.gd can't safely delete, so nothing will be deleted.":"Deletes each file below from its destination. Copies already cached by browsers or a CDN may stay visible for a while.";
+ // #2179: one page is a page, not "each file below".
+ const auto only=targets.first().toObject();const bool onePage=targets.size()==1&&(pages.contains(only.value("historyId").toString())||only.value("mime").toString()==QLatin1String(HistoryModel::pageMime)||only.value("page").isObject());
+ QString consequence=proton?"This selection includes Proton Drive files that put.gd can't safely delete, so nothing will be deleted.":onePage?"Deletes this page from its destination. Copies already cached by browsers or a CDN may stay visible for a while.":"Deletes each file below from its destination. Copies already cached by browsers or a CDN may stay visible for a while.";
  if(!removed.isEmpty())consequence=QString("The destination for %1 was removed from Settings, so put.gd can't delete %2 remotely. %3 stays at the destination. Select Remove from History only, or add a destination for the same place again to delete %2.").arg(removed.size()==1?QStringLiteral("this file"):QStringLiteral("these files"),removed.size()==1?QStringLiteral("it"):QStringLiteral("them"),removed.size()==1?QStringLiteral("The file"):QStringLiteral("Each file"))+(removed.size()<targets.size()?QString("\n%1 other selected %2 can be deleted separately.").arg(targets.size()-removed.size()).arg(targets.size()-removed.size()==1?"file":"files"):QString{})
   // Each record kept says why: an earlier deletion that may have reached the destination, or a link change not settled yet.
   +(removed.size()-forgettable.size()-sharing>0?QString("\n%1 can't be removed from History yet because an earlier deletion may have reached the destination. Check the file there.").arg(removed.size()-forgettable.size()-sharing):QString{})
@@ -2204,10 +2224,10 @@ void HistoryWindow::command(const QJsonObject& params,std::function<void(Error,Q
   if(action=="sharePage"){if(table_->selectionModel()->selectedRows().isEmpty()){reply({"history_selection_invalid","Select the items to put on a page first.",{}},historyState());return;}
    sharePage([g=QPointer<HistoryWindow>(this),reply](Error e,QJsonObject answer){if(!g)return;auto state=g->historyState();state["pageAdd"]=answer;reply(e,state);});return;}
   if(action=="editPage"){if(!params.value("id").isString()||params.value("id").toString().isEmpty()){reply({"invalid_request","editPage needs the page's history id",{}},{});return;}
-   const auto id=params.value("id").toString();QJsonObject found;for(int row=0;row<model_->rowCount()&&found.isEmpty();++row){const auto r=model_->record(row);for(const auto& v:r.value("records").toArray())if(v.toObject().value("id").toString()==id)found=r;}
+   const auto id=params.value("id").toString();QJsonObject found;int foundRow=-1;for(int row=0;row<model_->rowCount()&&found.isEmpty();++row){const auto r=model_->record(row);for(const auto& v:r.value("records").toArray())if(v.toObject().value("id").toString()==id){found=r;foundRow=row;}}
    if(found.isEmpty()){reply({"history_row_not_found","That page is not on the History page shown; search or page to it first.",{{"id",id}}},historyState());return;}
    if(!HistoryModel::isPage(found)){reply({"history_selection_invalid","That item isn't a page.",{{"id",id}}},historyState());return;}
-   if(HistoryModel::pageRecovery(found).isEmpty()&&(HistoryModel::failed(found)||HistoryModel::page(found).value("sharedAgain").toBool())){reply({"history_action_unavailable","This page was shared again as a new page.",{{"id",id}}},historyState());return;}
+   if(HistoryModel::pageRecovery(found).isEmpty()&&!HistoryModel::pageEditableAsNew(found)){reply({"history_action_unavailable",HistoryModel::page(found).value("sharedAgain").toBool()?QStringLiteral("This page was shared again as a new page."):model_->index(foundRow).data(HistoryModel::ActiveRole).toBool()?QStringLiteral("This page can't be edited while it's being shared."):QStringLiteral("This page can't be edited."),{{"id",id}}},historyState());return;}
    editPage(id);}
   else if(action=="openPageDraft"){if(!session_.pageDraftExists()){reply({"history_action_unavailable","There is no page draft.",{}},historyState());return;}emit pageDraftRequested();}
   else{if(showAllPageItems_->isHidden()){reply({"history_action_unavailable","Select a page with more than five items first.",{}},historyState());return;}showAllPageItems_->click();}
@@ -2451,7 +2471,23 @@ QStringList HistoryWindow::pagesLine(const QList<QJsonArray>& onPages,int items,
    else line+=QStringLiteral(" Delete that page to take it down.");
    lines<<line;
   }
-  else if(items<=1)lines<<subject+" also on "+onThese+", which keep their own copies. Delete those pages to take them down.";
+  // Several pages: what can be done about each, grouped as the single page says it: pages put.gd can delete,
+  // pages it can't, and pages whose upload status is unknown; "those pages" or "them" when a group is all of them.
+  else if(items<=1){
+   const auto where=[](const QJsonObject& page){return page.value("destination").toString(page.value("destinationLabel").toString());};
+   const auto second=[](const QJsonObject& page){return !page.value("note").toString().isEmpty()||page.value("note").toBool()||page.value("secondCopy").toBool();};
+   QList<QJsonObject> deletable,unknown,seconds;QMap<QString,QList<QJsonObject>> kept;
+   for(const auto& page:std::as_const(pages)){if(second(page))seconds.append(page);if(page.value("state").toString()=="unknown")unknown.append(page);else if(!page.value("deletable").toBool())kept[where(page)].append(page);else deletable.append(page);}
+   const auto these=[&](const QList<QJsonObject>& group){if(group.size()>3)return QString("%1 of them").arg(group.size());QStringList named;for(const auto& page:group)named.append(name(page));return join(named,"and");};
+   const bool allSecond=seconds.size()==pages.size();
+   auto line=subject+" also on "+onThese+", which keep their own copies"+(allSecond?QStringLiteral(" and may have second copies put.gd can't delete."):QStringLiteral("."));
+   if(!seconds.isEmpty()&&!allSecond){auto start=these(seconds);start[0]=start[0].toUpper();line+=" "+start+(seconds.size()==1?QStringLiteral(" may have a second copy put.gd can't delete."):QStringLiteral(" may have second copies put.gd can't delete."));}
+   if(!deletable.isEmpty())line+=deletable.size()==pages.size()?QStringLiteral(" Delete those pages to take them down."):" Delete "+these(deletable)+(deletable.size()==1?QStringLiteral(" to take it down."):QStringLiteral(" to take them down."));
+   for(auto it=kept.cbegin();it!=kept.cend();++it){const bool all=it.value().size()==pages.size();line+=" put.gd can't delete "+(all?QStringLiteral("them"):these(it.value()))+" from "+(it.key().isEmpty()?(all||it.value().size()>1?QStringLiteral("their destinations."):QStringLiteral("its destination.")):it.key()+".");}
+   if(!unknown.isEmpty()){QStringList checks;for(const auto& page:std::as_const(unknown))if(const auto at=where(page);!at.isEmpty()&&!checks.contains(at))checks.append(at);const bool all=unknown.size()==pages.size();
+    line+=(all?QStringLiteral(" Their upload status is unknown."):" The upload status of "+these(unknown)+" is unknown.")+" Check "+(checks.isEmpty()?(unknown.size()==1?QStringLiteral("its destination."):QStringLiteral("their destinations.")):join(checks,"and")+".");}
+   lines<<line;
+  }
   else lines<<(subject.isEmpty()?QString("%1 of the selected files %2").arg(itemsOn).arg(itemsOn==1?"is":"are"):subject)+" also on "+onThese+(pages.size()==1?QStringLiteral(", which keeps its own copy."):QStringLiteral(", which keep their own copies."));
  }
  // A page in this deletion can still fail to delete, and then it keeps showing the selected items on it.

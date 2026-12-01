@@ -70,9 +70,14 @@ public:
  // The page's items as its manifest lists them ({name, type, size, caption}), in order.
  static QJsonArray pageItems(const QJsonObject& record);
  static int pageItemCount(const QJsonObject& record);
- // A failed page's recovery: "Edit page" when it has no built page to send (it failed before its upload, or
- // cleanup took the built file), "Retry upload" when it does; empty when it isn't a failed page or was shared again.
+ // A failed or cancelled page's recovery: "Edit page" when it has no built page to send (it failed before its
+ // upload, or cleanup took the built file) or its upload was cancelled, "Retry upload" when it does; empty when
+ // it isn't such a page or was shared again.
  static QString pageRecovery(const QJsonObject& record);
+ // Edit as new page: only a page whose upload is done, not shared again and not running.
+ static bool pageEditableAsNew(const QJsonObject& record);
+ // An untitled page, whose name already says "Page · N items".
+ static bool untitledPage(const QJsonObject& record);
  // Why one stored file can't go on a page (the resident's pageAddable reason, word for word); empty when it can.
  static QString pageUnaddable(const QJsonObject& file);
  // The same for a row: empty when any of its files can go on a page, else the first file's reason.

@@ -134,7 +134,7 @@ private slots:
   h.resident.items["a.png"]=item("a.png",1000,false);h.resident.draft["title"]="t";h.composer.load();
   PUTGD_TRY_COMPARE(h.composer.state().value("shareReason").toString(),QString("1 item has no copy left."));
   h.resident.items["a.png"]=item("a.png",70LL*1024*1024);auto rows=h.resident.draft.value("rows").toArray();auto row=rows[0].toObject();row["bytes"]=70LL*1024*1024;rows[0]=row;h.resident.draft["rows"]=rows;h.composer.load();
-  PUTGD_TRY_VERIFY(h.composer.state().value("shareReason").toString().contains("over the 64 MB limit. Removing a.png is enough."));
+  PUTGD_TRY_VERIFY(h.composer.state().value("shareReason").toString().contains(QStringLiteral("Pages hold up to 64 MB. Removing a.png (70\u00a0MB) is enough.")));
   QCOMPARE(h.composer.state().value("blocking").toArray().first().toObject().value("actionLabel").toString(),QString("Remove a.png"));
   QVERIFY(!share->isEnabled());
  }
@@ -146,7 +146,7 @@ private slots:
   PUTGD_TRY_VERIFY(encrypt->isChecked());QVERIFY(!h.composer.state().value("encrypt").toObject().value("userChoice").toBool());
   // Turned off by the user: kept in the draft, so adding items or reopening doesn't turn it back on.
   encrypt->click();PUTGD_TRY_COMPARE(h.resident.draft.value("encrypt"),QJsonValue(false));
-  {bool said=false;for(const auto& note:h.composer.state().value("notes").toArray())said|=note.toObject().value("text").toString().endsWith("This page isn't encrypted.");QVERIFY(said);}
+  {bool said=false;for(const auto& note:h.composer.state().value("notes").toArray())said|=note.toObject().value("text").toString().contains("This page isn't encrypted.");QVERIFY(said);}
   h.composer.load();PUTGD_VERIFY_STEADY(!encrypt->isChecked(),100);
   // On again, then the destination can no longer encrypt: Share is disabled with the reason, Encrypt stays on, and
   // Share sends nothing.
@@ -168,6 +168,18 @@ private slots:
   {Harness h;h.resident.draft["title"]="Reset a destination";QVERIFY(h.open());auto* discard=h.composer.findChild<QPushButton*>("pageDiscard");PUTGD_TRY_COMPARE(discard->text(),QString("Discard draft…"));
    bool asked=false;answerQuestion({},&asked);discard->click();QVERIFY(asked);PUTGD_VERIFY_STEADY(!h.resident.methods().contains("page.draft:discard"),100);QCOMPARE(h.resident.draft.value("title").toString(),QString("Reset a destination"));
    answerQuestion("Discard");discard->click();PUTGD_TRY_VERIFY(h.resident.methods().contains("page.draft:discard"));}
+ }
+ // Move down into the last place disables Move down. Focus goes to the row's Move up, never to Remove, where the
+ // next key press would silently delete the row (council round 4).
+ void moveToTheEndNeverFocusesRemove(){
+  Harness h;QVERIFY(h.open());PUTGD_TRY_COMPARE(h.captions().size(),3);
+  const auto down=h.composer.findChildren<QToolButton*>("pageRowMoveDown");QToolButton* second=nullptr;
+  for(auto* b:down)if(b->accessibleName().contains("item 2,"))second=b;QVERIFY(second);
+  second->setFocus(Qt::TabFocusReason);QTest::keyClick(second,Qt::Key_Space);
+  QCOMPARE(h.shownOrder(),QStringList({"a.png","c.png","b.png"}));
+  auto* focused=h.composer.focusWidget();QVERIFY(focused);QCOMPARE(focused->objectName(),QString("pageRowMoveUp"));
+  QTest::keyClick(focused,Qt::Key_Space);QCOMPARE(h.shownOrder(),QStringList({"a.png","b.png","c.png"}));
+  PUTGD_TRY_COMPARE(h.order(),QStringList({"a.png","b.png","c.png"}));
  }
  // Share sends only the draft the window shows. When another writer changed the draft first (a conflict on the
  // window's own save, or a change it hadn't read yet), nothing is shared: the window shows the resident's draft

@@ -132,6 +132,10 @@ private slots:
   QStringList lines;for(auto* label:both->findChildren<QLabel*>("deleteConfirmationPagesLine"))lines.append(label->text());
   QVERIFY2(lines.contains("forget-menu.png is also on an untitled page (3 items), which keeps its own copy."),qPrintable(lines.join('|')));
   QVERIFY2(lines.contains("If “Reset a destination” can't be deleted, the selected items stay visible on it."),qPrintable(lines.join('|')));
+  // On several pages, the item asks to delete only the pages put.gd can delete, and names what to do about the rest.
+  auto unsure=untitled;unsure["state"]="unknown";unsure["deletable"]=false;unsure["destinationLabel"]="Archive";auto kept=onPages.first().toObject();kept["historyId"]="page-3";kept["title"]="Onboarding";kept["deletable"]=false;kept["destinationLabel"]="Proton Drive";
+  std::unique_ptr<QDialog> several(HistoryWindow::deletionConfirmation(&parent,{{"targets",QJsonArray{QJsonObject{{"historyId","item-1"},{"receipt",receipt},{"onPages",QJsonArray{onPages.first(),unsure,kept}}}}}},{{"item-1","step.png"}},{}));
+  QCOMPARE(several->findChild<QLabel*>("deleteConfirmationPagesLine")->text(),QString("It's also on pages (“Reset a destination”, an untitled page (3 items) and “Onboarding”), which keep their own copies. Delete “Reset a destination” to take it down. put.gd can't delete “Onboarding” from Proton Drive. The upload status of an untitled page (3 items) is unknown. Check Archive."));
  }
  // A link whose object was removed is never offered for copying.
  // An uploaded file whose link was not confirmed is finished by one click: the link-only
@@ -253,6 +257,18 @@ private slots:
   // Beside a file row with a local copy, the page never becomes a file: a files drag leaves it out.
   const QJsonObject file{{"id","shot"},{"name","shot.png"},{"mime","image/png"},{"category","images"},{"local",QJsonObject{{"status","saved"},{"path",bundle}}}};
   const auto mixed=historydrag::build({file,record});QCOMPARE(mixed.kind,historydrag::Payload::Kind::Files);QCOMPARE(mixed.urls,QList<QUrl>{QUrl::fromLocalFile(bundle)});QCOMPARE(mixed.leftOutLinkOnly,1);
+ }
+ // #2179: a page whose upload was cancelled offers Edit page, never Edit as new page, which is for a page that was
+ // shared. Without it the cancelled page offers no way back, and its items must be found and added again by hand.
+ void cancelledPageOffersEditPage() {
+  QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));ProviderRegistry registry;Source source;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  {HistoryStore ledger(operations.databasePath());Operation op;op.id="op-page";op.action="page";op.created="2026-11-29T03:00:00.000Z";op.restore(OperationState::Cancelled);op.cancelled=true;op.settings=settings.snapshot();
+   OperationItem item;item.artifact.id="page-1";item.artifact.name="Reset a destination";item.artifact.mime=HistoryModel::pageMime;item.artifact.category="other";item.artifact.bytes=1;item.local.status="disabled";item.uploadStatus="cancelled";item.phase="cancelled";
+   item.page=QJsonObject{{"manifest",QJsonObject{{"v",1},{"title","Reset a destination"},{"items",QJsonArray{QJsonObject{{"name","a.png"},{"type","image/png"},{"size",1},{"caption",""}}}}}},{"contentBytes",1},{"built",true}};
+   op.items.append(item);QVERIFY(!ledger.saveOperation(op));}
+  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);HistoryModel model(fixture.session);model.setShowCancelled(true);model.setQuery({});PUTGD_TRY_COMPARE(model.rowCount(),1);
+  const auto row=model.record(0);QVERIFY(HistoryModel::isPage(row));
+  QCOMPARE(model.index(0).data(HistoryModel::PrimaryActionRole).toString(),QString("Edit page"));QCOMPARE(HistoryModel::pageRecovery(row),QString("Edit page"));QVERIFY(!HistoryModel::pageEditableAsNew(row));
  }
  void offlineSearchUsesOriginalReceiptsAndRemovedLinksAreDisabled() {
   QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));ProviderRegistry registry;Source source;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
