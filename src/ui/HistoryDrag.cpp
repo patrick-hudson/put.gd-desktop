@@ -16,6 +16,7 @@
 #include <QFontMetricsF>
 #include <QJsonArray>
 #include <QPainter>
+#include <QTimer>
 #include <fcntl.h>
 #include <unistd.h>
 namespace putgd::historydrag {
@@ -33,18 +34,23 @@ bool defaultExists(const QString& path){return QFileInfo(path).isFile();}
 QByteArray uriListBytes(const QList<QUrl>& urls){QByteArray out;for(const auto& url:urls)out+=url.toEncoded()+"\r\n";return out;}
 QByteArray plainBytes(const QList<QUrl>& urls){QStringList lines;for(const auto& url:urls)lines.append(url.toString(QUrl::FullyEncoded));return lines.join('\n').toUtf8();}
 constexpr auto documentsService="org.freedesktop.portal.Documents";
+void stopTransfer(const QString& key){
+ auto message=QDBusMessage::createMethodCall(documentsService,"/org/freedesktop/portal/documents","org.freedesktop.portal.FileTransfer","StopTransfer");
+ message<<key;QDBusConnection::sessionBus().call(message,QDBus::NoBlock);
+}
 // Hands the files to the file-transfer portal and answers its key, or nothing when
 // the portal refuses: the drop target then reads text/uri-list instead.
 QByteArray portalKey(const QList<QUrl>& urls){
  static const int registered=[]{qDBusRegisterMetaType<QList<QDBusUnixFileDescriptor>>();return 0;}();Q_UNUSED(registered);
  auto bus=QDBusConnection::sessionBus();if(!bus.isConnected())return {};
  auto start=QDBusMessage::createMethodCall(documentsService,"/org/freedesktop/portal/documents","org.freedesktop.portal.FileTransfer","StartTransfer");
- // Read-only for the target, and ended by the portal once the target has read it.
- start<<QVariantMap{{"writable",false},{"autostop",true}};
+ // Read-only for the target. Not ended by its first retrieval: Nautilus retrieves once to
+ // preview the drop and again on it. The drag ends it (DragData).
+ start<<QVariantMap{{"writable",false},{"autostop",false}};
  // A local service that answers in milliseconds; a portal that stalls costs at most a second per
  // call, and the target then reads text/uri-list instead.
  const QDBusReply<QString> key=bus.call(start,QDBus::Block,1000);if(!key.isValid()||key.value().isEmpty())return {};
- const auto stop=[&]{auto message=QDBusMessage::createMethodCall(documentsService,"/org/freedesktop/portal/documents","org.freedesktop.portal.FileTransfer","StopTransfer");message<<key.value();bus.call(message,QDBus::NoBlock);return QByteArray{};};
+ const auto stop=[&]{stopTransfer(key.value());return QByteArray{};};
  // Session buses commonly take at most 16 descriptors a message, so the files go in batches.
  for(qsizetype first=0;first<urls.size();first+=16){
   QList<QDBusUnixFileDescriptor> fds;
@@ -59,6 +65,9 @@ QByteArray portalKey(const QList<QUrl>& urls){
 class DragData final:public QMimeData {
 public:
  DragData(Payload payload,bool portal):payload_(std::move(payload)),formats_(historydrag::formats(payload_,portal)){}
+ // The drag's one transfer ends when the drag lets go of its data, a little later so a target
+ // still retrieving the files finishes first.
+ ~DragData()override{if(key_.size()>1)QTimer::singleShot(10000,[key=QString::fromUtf8(key_.chopped(1))]{stopTransfer(key);});}
  QStringList formats()const override{return formats_;}
  bool hasFormat(const QString& mime)const override{return formats_.contains(mime);}
 protected:
@@ -68,13 +77,13 @@ protected:
   if(mime==uriList&&type.id()==QMetaType::QVariantList){QVariantList list;for(const auto& url:payload_.urls)list.append(url);return list;}
   if(mime==uriList)return uriListBytes(payload_.urls);
   if(mime==plainText)return plainBytes(payload_.urls);
-  // A new transfer for every request, as GTK makes one: a transfer ends after its first
-  // RetrieveFiles (autostop), and Nautilus retrieves once to preview the drop and again on it.
-  if(mime==portalTransfer)return portalKey(payload_.urls);
+  // One transfer for the whole drag, made when a target first asks; a portal that failed or
+  // stalled once is not asked again during this drag.
+  if(mime==portalTransfer){if(!portalAsked_){portalAsked_=true;key_=portalKey(payload_.urls);}return key_;}
   return {};
  }
 private:
- Payload payload_;QStringList formats_;
+ Payload payload_;QStringList formats_;mutable bool portalAsked_=false;mutable QByteArray key_;
 };
 }
 bool draggable(const QJsonObject& row){for(const auto& value:files(row)){const auto file=value.toObject();const auto path=localPath(file);if((!path.isEmpty()&&defaultExists(path))||liveLink(file).isValid())return true;}return false;}
