@@ -47,7 +47,8 @@ public:
  // body: a note in body text rather than muted (a privacy fact the person should not miss).
  // warning: a fact the person should weigh before sharing (items uploaded encrypted), with a warning glyph; it never blocks.
  // actionName: the action's full name (its tooltip and accessible name) when actionLabel is shortened.
- struct Line {QString text,action,actionLabel;bool error=true,blocks=true,body=false,warning=false;QString actionName;};
+ // setup: a step still to take (run the test, unlock the passphrase), in main text with a muted glyph, not error red.
+ struct Line {QString text,action,actionLabel;bool error=true,blocks=true,body=false,warning=false;QString actionName;bool setup=false;};
  QList<Line> blockingLines() const {return blocking_;}
  QList<Line> noteLines() const {return notes_;}
  // The whole bundle's bytes for these rows and captions (4 + manifest + items), as the resident counts it.
@@ -75,7 +76,8 @@ private:
  void edited(bool immediate=true);void save();void saved(Error,const QJsonObject&);
  // The title and captions this person changed since the resident last confirmed the draft, put back on `theirs` (the
  // rows that are still there); `kept` says whether any was.
- QJsonObject keepLocalEdits(QJsonObject theirs,bool& kept) const;
+ // lost, when given, names the rows whose typed caption had nowhere to go (the other writer removed them).
+ QJsonObject keepLocalEdits(QJsonObject theirs,bool& kept,QStringList* lost=nullptr) const;
  // false when it can't move: out of range, or a row with no copy left (it can only be removed).
  bool moveRow(int from,int to,bool keepFocus=true);void removeRows(QList<int> rows,bool ask,std::function<void(bool)> done={});
  void setCaption(int row,const QString& text);void setTitle(const QString& text);

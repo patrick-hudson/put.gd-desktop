@@ -134,8 +134,10 @@ private slots:
   h.resident.items["a.png"]=item("a.png",1000,false);h.resident.draft["title"]="t";h.composer.load();
   PUTGD_TRY_COMPARE(h.composer.state().value("shareReason").toString(),QString("1 item has no copy left."));
   h.resident.items["a.png"]=item("a.png",70LL*1024*1024);auto rows=h.resident.draft.value("rows").toArray();auto row=rows[0].toObject();row["bytes"]=70LL*1024*1024;rows[0]=row;h.resident.draft["rows"]=rows;h.composer.load();
-  PUTGD_TRY_VERIFY(h.composer.state().value("shareReason").toString().contains(QStringLiteral("Pages hold up to 64 MB. Removing a.png (70\u00a0MB) is enough.")));
-  QCOMPARE(h.composer.state().value("blocking").toArray().first().toObject().value("actionLabel").toString(),QString("Remove a.png"));
+  // One item over the limit by itself is named and never suggested for removal: that would empty the page (council
+  // round 5).
+  PUTGD_TRY_COMPARE(h.composer.state().value("shareReason").toString(),QStringLiteral("a.png (70\u00a0MB) is over the 64 MB page limit, so it can't go on a page. Share it on its own."));
+  QVERIFY(!h.composer.state().value("blocking").toArray().first().toObject().contains("actionLabel"));
   QVERIFY(!share->isEnabled());
  }
  // Encrypt: on for items uploaded encrypted or to Proton Drive, the user's choice sticks and is sent with Share, and

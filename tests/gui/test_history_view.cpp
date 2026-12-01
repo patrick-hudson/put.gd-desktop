@@ -130,12 +130,12 @@ private slots:
   const QJsonArray batch{QJsonObject{{"historyId","page-1"},{"receipt",receipt}},QJsonObject{{"historyId","item-1"},{"receipt",receipt},{"onPages",onPages}},QJsonObject{{"historyId","item-2"},{"receipt",receipt},{"onPages",QJsonArray{onPages.first(),untitled}}}};
   std::unique_ptr<QDialog> both(HistoryWindow::deletionConfirmation(&parent,{{"targets",batch}},{{"page-1","Reset a destination"},{"item-1","step.png"},{"item-2","forget-menu.png"}},{},0,{"page-1"}));
   QStringList lines;for(auto* label:both->findChildren<QLabel*>("deleteConfirmationPagesLine"))lines.append(label->text());
-  QVERIFY2(lines.contains("forget-menu.png is also on an untitled page (3 items), which keeps its own copy."),qPrintable(lines.join('|')));
+  QVERIFY2(lines.contains("forget-menu.png is also on an untitled page (3 items), which keeps its own copy. Delete that page to take it down."),qPrintable(lines.join('|')));
   QVERIFY2(lines.contains("If “Reset a destination” can't be deleted, the selected items stay visible on it."),qPrintable(lines.join('|')));
   // On several pages, the item asks to delete only the pages put.gd can delete, and names what to do about the rest.
   auto unsure=untitled;unsure["state"]="unknown";unsure["deletable"]=false;unsure["destinationLabel"]="Archive";auto kept=onPages.first().toObject();kept["historyId"]="page-3";kept["title"]="Onboarding";kept["deletable"]=false;kept["destinationLabel"]="Proton Drive";
   std::unique_ptr<QDialog> several(HistoryWindow::deletionConfirmation(&parent,{{"targets",QJsonArray{QJsonObject{{"historyId","item-1"},{"receipt",receipt},{"onPages",QJsonArray{onPages.first(),unsure,kept}}}}}},{{"item-1","step.png"}},{}));
-  QCOMPARE(several->findChild<QLabel*>("deleteConfirmationPagesLine")->text(),QString("It's also on pages (“Reset a destination”, an untitled page (3 items) and “Onboarding”), which keep their own copies. Delete “Reset a destination” to take it down. put.gd can't delete “Onboarding” from Proton Drive. The upload status of an untitled page (3 items) is unknown. Check Archive."));
+  QCOMPARE(several->findChild<QLabel*>("deleteConfirmationPagesLine")->text(),QString("It's also on pages (“Reset a destination”, an untitled page (3 items) and “Onboarding”), which keep their own copies. Delete “Reset a destination” to remove it from that page. put.gd can't delete “Onboarding” from Proton Drive. The upload status of the untitled page (3 items) is unknown. Check Archive."));
  }
  // A link whose object was removed is never offered for copying.
  // An uploaded file whose link was not confirmed is finished by one click: the link-only
