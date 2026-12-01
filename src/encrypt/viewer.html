@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-5JLRHnnxP3Pn9qUzBx8WDgRKhrvHjPbjMxIGWHEPCPk='; style-src 'sha256-lRaF2+C5e2OS8dKHajREvZDXPDaHe/ovIYPnYaoj6cU='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-375/BoXEZAq9DRiQoav2YEzHhVFnN+WGlsC9vraSL8E='; style-src 'sha256-lRaF2+C5e2OS8dKHajREvZDXPDaHe/ovIYPnYaoj6cU='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -86,7 +86,7 @@ const fail=e=>say(e&&e.user?e.message:"This link is incomplete or damaged.",true
 const err=m=>{const e=new Error(m);e.user=true;return e};
 const be32=(b,o)=>((b[o]<<24)>>>0)+(b[o+1]<<16)+(b[o+2]<<8)+b[o+3];
 // KB, MB and GB at 1024, as the app shows sizes; never a byte count.
-const units=n=>{if(n<103)return n>0?"<0.1 KB":"0 KB";const u=["KB","MB","GB"];let i=0;n/=1024;while(n>=1024&&i<2){n/=1024;i++}return n.toFixed(1)+" "+u[i]};
+const units=n=>{if(n<103)return n>0?"<0.1 KB":"0 KB";const u=["KB","MB","GB"];let i=0;n/=1024;while(n>=1023.95&&i<2){n/=1024;i++}return n.toFixed(1)+" "+u[i]};
 const cat=(a,b)=>{const c=new Uint8Array(a.length+b.length);c.set(a);c.set(b,a.length);return c};
 const pos=(i,last)=>{const p=new Uint8Array(5);new DataView(p.buffer).setUint32(0,i);p[4]=last?1:0;return p};
 const hkdf=async(ikm,salt,info)=>new Uint8Array(await S.deriveBits({name:"HKDF",hash:"SHA-256",salt,info:te.encode(info)},await S.importKey("raw",ikm,"HKDF",false,["deriveBits"]),256));

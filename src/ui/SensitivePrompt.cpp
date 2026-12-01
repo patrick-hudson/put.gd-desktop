@@ -73,7 +73,7 @@ SensitivePrompt::SensitivePrompt(Model model,QWidget* parent)
   const auto rest=page?QString()
    :(model_.redactAllowed?QStringLiteral(" · Redact and upload or Upload anyway accepts this file and checks the rest. Cancel uploads none of the selected files."):QStringLiteral(" · Upload anyway accepts this file and checks the rest. Cancel uploads none of the selected files."));
   file->setText(file->fontMetrics().elidedText(model_.file,Qt::ElideMiddle,inner)+rest);file->setTextFormat(Qt::PlainText);file->setObjectName("sensitiveFile");file->setWordWrap(true);box->addWidget(file);}
- if(page){auto* note=Ui::label(model_.page=="row"?QStringLiteral("Your choice applies to this item. The rest are checked next. Cancel shares nothing. The draft stays on this page's History row behind Edit page."):QStringLiteral("Your choice applies to this item. The rest are checked next. Cancel shares nothing. Your page draft stays."),"meta",this);
+ if(page){auto* note=Ui::label(model_.page=="row"?QStringLiteral("Your choice applies to this item. Cancel shares nothing. The draft stays on this page's History row behind Edit page."):QStringLiteral("Your choice applies to this item. Cancel shares nothing. Your page draft stays."),"meta",this);
   note->setTextFormat(Qt::PlainText);note->setObjectName("sensitivePageNote");note->setWordWrap(true);box->addWidget(note);}
  if(!model_.preview.isNull()){
   // The capture as Redact and upload sends it (and Open in editor starts it), scaled down; no text is shown apart from the pixels.
@@ -102,11 +102,11 @@ SensitivePrompt::SensitivePrompt(Model model,QWidget* parent)
   connect(edit_,&QPushButton::clicked,this,[this]{choose("edit");});
  }
  // A page's item isn't uploaded on its own: the choice is about this item, and the page goes on to the next.
- upload_=new QPushButton(page?QIcon():Ui::icon("upload"),page?QStringLiteral("Continue without redacting"):QStringLiteral("Upload anyway"),this);upload_->setObjectName("sensitiveUpload");
- upload_->setToolTip(page?QStringLiteral("Keep this item as it is and check the next one"):covers.isEmpty()?QStringLiteral("Upload capture without new redactions"):QStringLiteral("Upload with only automatic redactions applied"));
+ upload_=new QPushButton(page?QIcon():Ui::icon("upload"),page?(covers.isEmpty()?QStringLiteral("Continue without redacting"):QStringLiteral("Continue with automatic redactions only")):QStringLiteral("Upload anyway"),this);upload_->setObjectName("sensitiveUpload");
+ upload_->setToolTip(page?(covers.isEmpty()?QStringLiteral("Keep this item as it is and go on"):QStringLiteral("Keep only the automatic redactions in this item and go on")):covers.isEmpty()?QStringLiteral("Upload capture without new redactions"):QStringLiteral("Upload with only automatic redactions applied"));
  if(model_.redactAllowed){
   redact_=new QPushButton(Ui::icon("redact"),page?QStringLiteral("Redact and continue"):QStringLiteral("Redact and upload"),this);redact_->setObjectName("sensitiveRedact");
-  redact_->setToolTip(page?QStringLiteral("Cover the suggested text in this item and check the next one"):QStringLiteral("Apply suggested redactions and upload now"));Ui::role(redact_,"primary");redact_->setDefault(true);
+  redact_->setToolTip(page?QStringLiteral("Cover the suggested text in this item and go on"):QStringLiteral("Apply suggested redactions and upload now"));Ui::role(redact_,"primary");redact_->setDefault(true);
   connect(redact_,&QPushButton::clicked,this,[this]{choose("redact_upload");});
  }
  connect(upload_,&QPushButton::clicked,this,[this]{choose("upload");});

@@ -46,7 +46,7 @@ private:
   if(method=="page.draft"){
    const auto action=p.value("action").toString();
    if(action=="get")return answer();
-   if(action=="discard"){draft=QJsonObject{{"title",""},{"profileId",""},{"encrypt",QJsonValue::Null},{"rows",QJsonArray{}},{"fromPage",""},{"editKind",""}};++revision;return {{"revision",double(revision)}};}
+   if(action=="discard"){if(p.contains("revision")&&(!p.value("revision").isDouble()||p.value("revision").toInteger()!=revision)){error={"page_draft_conflict","The draft changed.",{{"current",answer()}}};return {};}draft=QJsonObject{{"title",""},{"profileId",""},{"encrypt",QJsonValue::Null},{"rows",QJsonArray{}},{"fromPage",""},{"editKind",""}};++revision;return {{"revision",double(revision)}};}
    if(action=="set"){if(!p.value("revision").isDouble()||p.value("revision").toInteger()!=revision){error={"page_draft_conflict","The draft changed.",{{"current",answer()}}};return {};}draft=p.value("draft").toObject();++revision;return answer();}
   }
   if(method=="page.addToDraft"){
@@ -217,6 +217,8 @@ private slots:
   h.command({{"action","discard"},{"confirm",true}});PUTGD_TRY_COMPARE(h.composer.state().value("rows").toArray().size(),0);
   h.resident.pageInspect={{"title","Old page"},{"encrypted",true},{"items",QJsonArray{QJsonObject{{"historyId","a.png"},{"name","a.png"},{"type","image/png"},{"size",1000},{"sha256",QString(64,'1')},{"caption","Kept"}}}}};
   h.resident.historyDetail={{"uploadStatus","uploaded"},{"profileId","team"}};
+  out=h.command({{"action","editPage"},{"id","page-1"},{"asNew",false}});QCOMPARE(out.value("editKind").toString(),QString("edit"));
+  h.command({{"action","discard"},{"confirm",true}});PUTGD_TRY_COMPARE(h.composer.state().value("rows").toArray().size(),0);
   out=h.command({{"action","editPage"},{"id","page-1"}});QCOMPARE(out.value("editKind").toString(),QString("editAsNew"));QCOMPARE(out.value("encrypt").toObject().value("checked").toBool(),true);
   QCOMPARE(h.resident.draft.value("rows").toArray().first().toObject().value("pageSource").toString(),QString("page-1"));
   QVERIFY(out.value("notes").toArray().last().toObject().value("text").toString().startsWith("Sharing makes a new link."));

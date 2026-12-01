@@ -737,7 +737,9 @@ void PageComposer::discard(bool askFirst,std::function<void(bool)> done){
  // Asks only when there is typed work to lose; an untyped draft discards at once.
  if(askFirst&&typed()&&!ask("Discard draft — put.gd","Discard this draft?\nIts title and captions are lost.","Discard")){if(done)done(false);return;}
  saveDelay_->stop();dirty_=false;
- session_.request("page.draft",{{"action","discard"}},this,[this,done](Error error,QJsonObject answer){
+ session_.request("page.draft",{{"action","discard"},{"revision",double(revision_)}},this,[this,done](Error error,QJsonObject answer){
+  // A draft changed since the window read it (an agent added items) is not thrown away unseen.
+  if(error.code=="page_draft_conflict"){const auto current=error.details.value("current").toObject();if(current.contains("draft"))apply(current);else load();setStatus(QStringLiteral("The draft changed. Check it, then discard it again."),true);if(done)done(false);return;}
   if(error){setStatus(error.message,true);if(done)done(false);return;}
   revision_=answer.value("revision").toInteger(-1);draft_=QJsonObject{{"title",""},{"profileId",""},{"encrypt",QJsonValue::Null},{"rows",QJsonArray{}},{"fromPage",""},{"editKind",""}};rows_={};
   {const QSignalBlocker block(title_);title_->clear();}marked_.clear();earlier_=0;clearAddStatus();syncRows();updateLines();updateBand();load();if(done)done(true);
