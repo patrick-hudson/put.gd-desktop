@@ -65,7 +65,7 @@ QRect desktopRoot() {
 }
 }
 
-RecordSession::RecordSession(QObject* parent) : QObject(parent), pipeline_(this), monitor_(this), levelTimer_(this), progress_(this), barTimer_(this), bounds_(this) {
+RecordSession::RecordSession(QObject* parent) : QObject(parent), pipeline_(this), monitor_(this), levelTimer_(this), progress_(this), bounds_(this) {
     // The meter beside the microphone toggle, about 12 times a second while an input is open.
     levelTimer_.setInterval(80);
     microphoneWatch_.setInterval(1000);
@@ -81,12 +81,9 @@ RecordSession::RecordSession(QObject* parent) : QObject(parent), pipeline_(this)
     });
     progress_.setInterval(1000);
     connect(&progress_, &QTimer::timeout, this, &RecordSession::emitProgress);
-    barTimer_.setInterval(200);
-    connect(&barTimer_, &QTimer::timeout, this, [this] { if (bar_ && pipeline_.running()) bar_->setRetained(pipeline_.retainedUs()); });
     connect(&pipeline_, &RecordingPipeline::failed, this, [this](Error error) {
         enterPhase(HelperPhase::Failed);
         progress_.stop();
-        barTimer_.stop();
         closeMicrophone();
         bounds_.hideAll();
         if (bar_) bar_->hide();
@@ -112,10 +109,9 @@ RecordSession::RecordSession(QObject* parent) : QObject(parent), pipeline_(this)
         showBar("stopping");
         pipeline_.stop([this, details](Error error, qint64 durationUs) {
             progress_.stop();
-            barTimer_.stop();
             closeMicrophone();
             bounds_.hideAll();
-            if (bar_) bar_->hide();
+            if (bar_) { if (!error && durationUs > 0) bar_->setRetained(durationUs); bar_->hide(); }
             releaseAcquisition();
             // A bounded EOS timeout can leave an unindexed Matroska clip. For a
             // disk stop, verify it decodes before promising private review.
@@ -124,7 +120,7 @@ RecordSession::RecordSession(QObject* parent) : QObject(parent), pipeline_(this)
                 error = previewFrame(workingClip_, {}, config_, 0, 64, resolved_.canvas, frame);
             }
             if (error || durationUs < 1) {
-                if (!error) error = {"recording_failed", "The clip could not be finalized", {}};
+                if (!error) error = {"recording_failed", "Couldn't finish saving the recording.", {}};
                 if (!details.isEmpty()) {
                     // Keep a drain/decoder failure's actual diagnosis. Low space
                     // explains why we stopped, not necessarily why it failed.
@@ -173,12 +169,11 @@ void RecordSession::endCapture(const QString& reason) {
     pipeline_.stop([guard, reason](Error error, qint64 durationUs) {
         if (!guard) return;
         guard->progress_.stop();
-        guard->barTimer_.stop();
         guard->closeMicrophone();
         guard->bounds_.hideAll();
-        if (guard->bar_) guard->bar_->hide();
+        if (guard->bar_) { if (!error && durationUs > 0) guard->bar_->setRetained(durationUs); guard->bar_->hide(); }
         guard->releaseAcquisition();
-        if (!error && (durationUs < 1 || !QFileInfo(guard->workingClip_).isFile())) error = {"recording_failed", "The recording produced no retained frames", {}};
+        if (!error && (durationUs < 1 || !QFileInfo(guard->workingClip_).isFile())) error = {"recording_failed", "No usable recording was saved.", {}};
         if (error) { error.details["stopReason"] = reason; guard->enterPhase(HelperPhase::Failed); emit guard->event({{"event", "failed"}, {"error", error.toJson()}}); return; }
         guard->durationUs_ = durationUs;
         guard->enterPhase(HelperPhase::Recorded);
@@ -233,7 +228,7 @@ void RecordSession::command(const QString& command, const QJsonObject& params, R
     if (command == "cancel") { cancelLocal(); reply({}, {}); return; }
     if (command == "audio") {
         // recording.audio: the bar's two toggles, set as a click sets them, while the bar is at Ready.
-        if (!bar_) { reply({"recording_state", "The audio sources can be changed only before Record", {}}, {}); return; }
+        if (!bar_) { reply({"recording_state", "Audio sources can only be changed before you select Record.", {}}, {}); return; }
         const bool system = params["system"].toBool(false), microphone = params["microphone"].toBool(false);
         if ((system || microphone) && config_.silent()) { reply({"recording_unsupported", "GIF and WebP are silent", {{"field", "audio"}, {"reason", "silent_format"}}}, {}); return; }
         if (system && !capabilities_["audio"].toObject()["system"].toBool()) { reply({"recording_unsupported", "System audio cannot be recorded here", {{"field", "audio.system"}}}, {}); return; }
@@ -414,7 +409,6 @@ void RecordSession::cancelLocal() {
     enterPhase(HelperPhase::Cancelled);
     if (exportCancel_) exportCancel_->store(true);
     progress_.stop();
-    barTimer_.stop();
     closeMicrophone();
     if (selection_) { selection_->disconnect(this); selection_->cancel(); selection_->deleteLater(); selection_ = nullptr; }
 #ifdef PUTGD_RECORD_LAYER_SHELL
@@ -474,7 +468,7 @@ void RecordSession::prepare(const QJsonObject& params, Reply reply) {
 }
 void RecordSession::acquire(Reply reply) {
     // A cancel that arrived while the selector was closing opens nothing.
-    if (phase_ == HelperPhase::Cancelled) { reply({"cancelled", "Recording canceled before the source opened", {}}, {}); return; }
+    if (phase_ == HelperPhase::Cancelled) { reply({"cancelled", "Recording cancelled before the capture source opened.", {}}, {}); return; }
     const auto acquisition = capabilities_["acquisition"].toString();
     if (acquisition == "kde-screencast" || acquisition == "mutter-screencast") { prepareNative(std::move(reply)); return; }
     if (acquisition == "wlr-capture") { prepareImageCopy(std::move(reply)); return; }
@@ -491,7 +485,7 @@ void RecordSession::select(Reply reply) {
     QPointer<RecordSession> guard(this);
     auto cancelled = [guard, reply](const Error& error) {
         if (!guard) return;
-        reply(error.code == "cancelled" ? Error{"cancelled", "Region selection canceled; nothing was recorded", {}} : error, {});
+        reply(error.code == "cancelled" ? Error{"cancelled", "Region selection cancelled before recording started.", {}} : error, {});
     };
     const auto mode = surfaceMode();
     if (mode == SurfaceMode::X11) {
@@ -548,7 +542,7 @@ void RecordSession::select(Reply reply) {
     // GNOME's selector lives in the Shell extension: the resident asks it for the
     // rectangle before the helper starts, and says itself why it cannot (#131).
     // Without one there is no honest region.
-    reply({"region_unavailable", "This desktop has no region selector for recordings; pass target.rect", {}}, {});
+    reply({"region_unavailable", "This desktop has no region selector for recordings. Specify the region with target.rect.", {}}, {});
 }
 void RecordSession::completeSelection(const QJsonObject& params, Reply reply) {
     const auto r = params["rect"].toArray();
@@ -681,12 +675,12 @@ void RecordSession::prepareImageCopy(Reply reply) {
         source.identity = target_.identity;
     } else if (target_.kind == "region") {
         for (QScreen* candidate : screens) if (candidate->geometry().contains(target_.rect)) screen = candidate;
-        if (!screen) { reply({"recording_unsupported", "A region recording here covers one output; this region spans outputs or leaves them", {{"rect", rectJson(target_.rect)}}}, {}); return; }
+        if (!screen) { reply({"recording_unsupported", "A region recording must stay on one monitor. Select a region inside a single monitor.", {{"rect", rectJson(target_.rect)}}}, {}); return; }
     } else if (target_.kind == "monitor") {
         for (QScreen* candidate : screens) if ((target_.identity.isEmpty() && candidate == QGuiApplication::primaryScreen()) || candidate->name() == target_.identity) screen = candidate;
         if (!screen) { reply({"recording_target", "No monitor has this name", {{"identity", target_.identity}}}, {}); return; }
     } else if (target_.kind == "desktop") {
-        if (screens.size() != 1) { reply({"recording_unsupported", "Recording the whole desktop here covers one output; record a monitor instead", {{"outputs", int(screens.size())}}}, {}); return; }
+        if (screens.size() != 1) { reply({"recording_unsupported", "Recording the whole desktop only covers one monitor here. Record a monitor instead.", {{"outputs", int(screens.size())}}}, {}); return; }
         screen = screens.first();
     }
     if (screen) { source.identity = screen->name(); shared = screen->geometry(); }
@@ -751,7 +745,7 @@ void RecordSession::finishWayland(quint32 node, int fd, const QRect& shared, con
 }
 void RecordSession::finishPrepare(Reply reply) {
     // A stream that opened after a cancel shows no ring and no bar.
-    if (phase_ == HelperPhase::Cancelled) { releaseAcquisition(); reply({"cancelled", "Recording canceled before the source opened", {}}, {}); return; }
+    if (phase_ == HelperPhase::Cancelled) { releaseAcquisition(); reply({"cancelled", "Recording cancelled before the capture source opened.", {}}, {}); return; }
     if (!portalTarget_) {
         ResolvedTarget resolved;
         if (auto e = resolveX11Target(target_, resolved)) { reply(e, {}); return; }
@@ -773,6 +767,8 @@ void RecordSession::finishPrepare(Reply reply) {
     options.clickHighlights = config_.clickHighlights;
     delete bar_;
     bar_ = new ControlBar(options, config_);
+    // The bar reads the retained time itself on each tick while its time is on screen (#2158).
+    bar_->setTimeSource([this] { return pipeline_.running() ? pipeline_.retainedUs() : qint64(-1); });
     // What the bar can record is what the session records: a remembered toggle
     // without a microphone prepares a recording without one.
     config_.audio.microphone = bar_->effectiveMicrophone();
@@ -859,7 +855,7 @@ void RecordSession::start(Reply reply) {
     QPointer<RecordSession> guard(this);
     QTimer::singleShot(handleSettleMs, this, [guard, reply = std::move(reply)]() mutable {
         if (!guard) return;
-        if (guard->phase_ == HelperPhase::Cancelled) { reply({"cancelled", "Recording canceled before it started", {}}, {}); return; }
+        if (guard->phase_ == HelperPhase::Cancelled) { reply({"cancelled", "Recording cancelled before it started.", {}}, {}); return; }
         guard->begin(std::move(reply));
     });
 }
@@ -906,7 +902,6 @@ void RecordSession::begin(Reply reply) {
     bounds_.setDimmed(true);
     showBar("recording");
     progress_.start();
-    barTimer_.start();
     reply({}, pipeline_.status());
 }
 void RecordSession::stop(Reply reply) {
@@ -917,14 +912,13 @@ void RecordSession::stop(Reply reply) {
     pipeline_.stop([guard, reply](Error error, qint64 durationUs) {
         if (!guard) return;
         guard->progress_.stop();
-        guard->barTimer_.stop();
         guard->closeMicrophone();
         guard->bounds_.hideAll();
-        if (guard->bar_) guard->bar_->hide();
+        if (guard->bar_) { if (!error && durationUs > 0) guard->bar_->setRetained(durationUs); guard->bar_->hide(); }
         guard->releaseAcquisition();
         // A second Stop refused while the first drains leaves the capture running.
         if (error) { if (!guard->pipeline_.running()) guard->enterPhase(HelperPhase::Failed); reply(error, {}); return; }
-        if (durationUs < 1 || !QFileInfo(guard->workingClip_).isFile()) { guard->enterPhase(HelperPhase::Failed); reply({"recording_failed", "The recording produced no retained frames", {}}, {}); return; }
+        if (durationUs < 1 || !QFileInfo(guard->workingClip_).isFile()) { guard->enterPhase(HelperPhase::Failed); reply({"recording_failed", "No usable recording was saved.", {}}, {}); return; }
         guard->durationUs_ = durationUs;
         guard->enterPhase(HelperPhase::Recorded);
         guard->noteCaptured();
@@ -946,6 +940,7 @@ void RecordSession::openReview() {
     options.sharingMode = reviewOptions_["sharingMode"].toString();
     options.links = reviewOptions_["links"].toBool(false);
     options.uploadSummary = reviewOptions_["summary"].toString();
+    options.encrypt = reviewOptions_["encrypt"].toObject();
     options.durationUs = durationUs_;
     options.canvas = resolved_.canvas;
     for (const auto& value : capabilities_["formats"].toArray()) options.formats.append(value.toString());
@@ -965,6 +960,7 @@ void RecordSession::openReview() {
     });
     connect(review_, &ReviewWindow::uploadRequested, this, [guard](quint64 revision, const RecordingConfig& config) { if (guard) emit guard->event({{"event", "uploadRequested"}, {"revision", double(revision)}, {"config", config.toJson()}}); });
     connect(review_, &ReviewWindow::retryExportRequested, this, [guard] { if (guard) emit guard->event({{"event", "retryExportRequested"}}); });
+    connect(review_, &ReviewWindow::encryptToggled, this, [guard](bool on) { if (guard) emit guard->event({{"event", "encrypt"}, {"on", on}}); });
     connect(review_, &ReviewWindow::saveCopyRequested, this, [guard](const QString& path, quint64 revision) { if (guard) emit guard->event({{"event", "saveCopyRequested"}, {"path", path}, {"revision", double(revision)}}); });
     connect(review_, &ReviewWindow::cancelRequested, this, [guard] { if (!guard) return; guard->cancelLocal(); emit guard->event({{"event", "cancelled"}}); });
     review_->show();

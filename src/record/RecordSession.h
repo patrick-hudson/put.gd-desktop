@@ -146,7 +146,7 @@ private:
     QJsonObject window_;
     bool targetClosed_ = false;
     int sourceReopens_ = 0;
-    QTimer progress_, barTimer_;
+    QTimer progress_;
     SelectionOverlay* selection_ = nullptr;
     LayerShellRegionOverlay* kdeSelection_ = nullptr;
     BoundsOverlay bounds_;

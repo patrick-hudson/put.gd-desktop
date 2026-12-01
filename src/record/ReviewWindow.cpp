@@ -196,9 +196,7 @@ protected:
         const auto& c = Theme::current();
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(tone_ == Tone::Warning ? c.warningSurface : tone_ == Tone::Error ? c.dangerSurface : c.surface);
-        painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), Ui::Metric::radius, Ui::Metric::radius);
+        Ui::paintRoundedBox(&painter, rect(), tone_ == Tone::Warning ? c.warningSurface : tone_ == Tone::Error ? c.dangerSurface : c.surface, {}, Ui::Metric::radius);
         const int side = Ui::scaled(16), pad = reviewSpace(Ui::Space::m);
         const QColor ink = tone_ == Tone::Warning ? c.warning : tone_ == Tone::Error ? c.danger : c.text;
         const QRect glyph(pad, (height() - side) / 2, side, side);
@@ -211,9 +209,7 @@ protected:
                 const auto keyFont = Ui::monoFont(Ui::Type::caption);
                 const int keyWidth = QFontMetrics(keyFont).horizontalAdvance(key_) + 10;
                 const QRectF cap(width() - pad - keyWidth, (height() - QFontMetrics(keyFont).height() - 4) / 2.0, keyWidth, QFontMetrics(keyFont).height() + 4);
-                painter.setPen(QPen(c.border, 1));
-                painter.setBrush(Qt::NoBrush);
-                painter.drawRoundedRect(cap.adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
+                Ui::paintRoundedBox(&painter, cap, {}, c.border, 4);
                 Ui::paintText(painter, cap, key_, c.textMuted, keyFont, Qt::AlignCenter, Qt::ElideNone);
             }
         }
@@ -966,7 +962,7 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     audioIntent_ = config_.audio.any();
     applyAudio();
     setObjectName("putgd-review");
-    setWindowTitle("Review recording");
+    setWindowTitle("Review recording — put.gd");
     // The app's painted controls (#198: in the interface's scheme).
     Fonts::load();
     if (auto* app = qobject_cast<QApplication*>(QCoreApplication::instance())) Ui::apply(*app);
@@ -992,7 +988,6 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     name->setFont(Ui::font(Ui::Type::body, true));
     auto* draft = new QLabel(QStringLiteral("Not uploaded"), title);
     draft->setObjectName("draftState");
-    draft->setToolTip("Nothing uploads until you choose Upload; Save a copy… exports locally.");
     Ui::role(draft, "meta");
     titleRow->addWidget(name);
     titleRow->addWidget(draft);
@@ -1027,19 +1022,19 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     select_ = tool({}, "select", "Select", "Select (V)", toolRow_);
     select_->setObjectName("toolSelect");
     select_->setCheckable(true);
-    cut_ = tool("Cut", "cut", "Cut", "Cut the selected time (C)", toolRow_);
+    cut_ = tool("Cut", "cut", "Cut", "Cut selected time (C)", toolRow_);
     cut_->setObjectName("toolCut");
-    redact_ = tool("Redact", "redact", "Redact", "Redact part of the picture for the selected time, or the whole recording (X)", toolRow_);
+    redact_ = tool("Redact", "redact", "Redact", "Redact an area for the selected time range, or the whole recording (X)", toolRow_);
     redact_->setObjectName("toolRedact");
     redact_->setCheckable(true);
-    blur_ = tool("Blur", "blur", "Blur", "Blur part of the picture for the selected time, or the whole recording (B). Blur may be reversible.", toolRow_);
+    blur_ = tool("Blur", "blur", "Blur", "Blur an area for the selected time range, or the whole recording (B). Blurred text can sometimes be recovered.", toolRow_);
     blur_->setObjectName("toolBlur");
     blur_->setCheckable(true);
     undo_ = tool({}, "undo", "Undo", "Undo (Ctrl+Z)", toolRow_);
     undo_->setObjectName("toolUndo");
     redo_ = tool({}, "redo", "Redo", "Redo (Ctrl+Shift+Z)", toolRow_);
     redo_->setObjectName("toolRedo");
-    pictureZoom_ = tool("Fit · 100%", nullptr, "Picture zoom", "Zoom the picture", toolRow_);
+    pictureZoom_ = tool("Fit · 100%", nullptr, "Picture zoom", "Zoom video", toolRow_);
     pictureZoom_->setObjectName("pictureZoom");
     pictureZoom_->setPopupMode(QToolButton::InstantPopup);
     auto* zoomMenu = new QMenu(pictureZoom_);
@@ -1047,7 +1042,7 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     auto* fit = zoomMenu->addAction(Ui::icon("zoom-fit"), QStringLiteral("Fit"));
     auto* actual = zoomMenu->addAction(Ui::icon("zoom-actual"), QStringLiteral("100%"));
     pictureZoom_->setMenu(zoomMenu);
-    editsToggle_ = tool("Edits", "panel-right", "Edits", "Show the edits panel", toolRow_);
+    editsToggle_ = tool("Edits", "panel-right", "Edits", "Show edits panel", toolRow_);
     editsToggle_->setObjectName("editsToggle");
     editsToggle_->setCheckable(true);
     editsToggle_->hide();
@@ -1122,18 +1117,18 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     placeBanner_->setObjectName("placementBanner");
     auto* cancelPlace = placeBanner_->setAction(QStringLiteral("Cancel"), QStringLiteral("Esc"));
     cancelPlace->setObjectName("cancelPlacement");
-    cancelPlace->setToolTip(QStringLiteral("Cancel placing the cover (Esc)"));
+    cancelPlace->setToolTip(QStringLiteral("Cancel cover placement (Esc)"));
     connect(cancelPlace, &QPushButton::clicked, this, &ReviewWindow::cancelPlacement);
     messageRow->insertWidget(messageRow->count() - 1, placeBanner_);
     blurBanner_ = new ViewerBanner(ViewerBanner::Tone::Warning, toolMessages_);
     blurBanner_->setObjectName("blurWarning");
-    blurBanner_->setText(QStringLiteral("Blur may be reversible. Use Redact for private information."));
+    blurBanner_->setText(QStringLiteral("Blurred text can sometimes be recovered. Use Redact for secrets."));
     messageRow->insertWidget(messageRow->count() - 1, blurBanner_);
     frameError_ = new ViewerBanner(ViewerBanner::Tone::Error, toolMessages_);
     frameError_->setObjectName("previewError");
     auto* retryPreview = frameError_->setAction(QStringLiteral("Retry preview"), {});
     retryPreview->setObjectName("retryPreview");
-    retryPreview->setToolTip(QStringLiteral("Decode the frame at the playhead again"));
+    retryPreview->setToolTip(QStringLiteral("Retry loading this frame"));
     connect(retryPreview, &QPushButton::clicked, this, [this] { drive({{"action", "retryPreview"}}); });
     messageRow->insertWidget(messageRow->count() - 1, frameError_);
     // Errors, results and format advice with their actions; shown only when there are any.
@@ -1159,7 +1154,7 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     auto* transport = new QHBoxLayout(transport_);
     transport->setContentsMargins(reviewSpace(Ui::Space::m), 0, reviewSpace(Ui::Space::m), 0);
     transport->setSpacing(reviewSpace(Ui::Space::xs));
-    play_ = tool({}, "play", "Play", "Play the kept footage silently (Space)", transport_);
+    play_ = tool({}, "play", "Play", "Play silent preview (Space)", transport_);
     play_->setObjectName("play");
     // Play and its speeds are two buttons side by side, so each answers over
     // all of its visible half (W13: a split button gave its centre to the menu).
@@ -1289,12 +1284,12 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     format_->setMenu(formatMenu_);
     cancel_ = new QPushButton("Discard…", actions);
     cancel_->setObjectName("discard");
-    cancel_->setToolTip("Discard this recording and its edits (asks first)");
+    cancel_->setToolTip("Discard recording and edits");
     Ui::role(cancel_, "quiet");
     save_ = new QPushButton("Save a copy…", actions);
     save_->setObjectName("saveCopy");
     save_->setIcon(Ui::icon("save"));
-    save_->setToolTip("Export the reviewed clip to a file on this computer. Nothing is uploaded.");
+    save_->setToolTip("Save edited clip to a file");
     destinationMenu_ = new DestinationMenu(actions);
     destinationMenu_->setObjectName("uploadDestinationMenu");
     destinationMenu_->setAutoRaise(true);
@@ -1320,15 +1315,43 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     upload_->setIcon(Ui::icon("upload"));
     upload_->setDefault(true);
     Ui::role(upload_, "primary");
-    upload_->setToolTip("Upload the reviewed clip with its edits (Ctrl+Enter). The preview is silent; video exports keep the recorded audio.");
+    upload_->setToolTip("Upload edited clip (Ctrl+Enter). Preview is silent, but video formats keep recorded audio.");
     actionRow->addWidget(format_);
     actionRow->addStretch(1);
     actionRow->addWidget(cancel_);
     actionRow->addSpacing(12 - actionRow->spacing());
     actionRow->addWidget(save_);
     actionRow->addWidget(destinationMenu_);
+    // #2079: Encrypt, beside Upload: this upload only, starting from the destination's Encrypted links setting.
+    encrypt_ = new QPushButton("Encrypt", actions);
+    encrypt_->setObjectName("reviewEncrypt");
+    encrypt_->setCheckable(true);
+    encrypt_->setIcon(Ui::icon("lock"));
+    Ui::role(encrypt_, "quiet");
+    encrypt_->setProperty("driveAction", QJsonObject{{"action", "encrypt"}});
+    {
+        const auto encrypt = options.encrypt;
+        encryptAvailable_ = encrypt.value("available").toBool();
+        encryptReason_ = encrypt.value("reason").toString();
+        encrypt_->setChecked(encrypt.value("on").toBool());
+        // #2118: clickable even where encrypting isn't available, so a click can say why.
+        encrypt_->setEnabled(true);
+        encrypt_->setToolTip(encryptAvailable_ ? QStringLiteral("Encrypt this upload. Only someone with the full link can open it") : encryptReason_);
+        encrypt_->setAccessibleDescription(encryptAvailable_ || encryptReason_.isEmpty() ? QString() : encryptReason_);
+        // #2145: none where the destination can never encrypt; its reason still answers an agent.
+        encryptUnsupported_ = !encrypt.isEmpty() && !encrypt.value("shown").toBool(true);
+        if (encryptUnsupported_) { encryptAvailable_ = false; encrypt_->setChecked(false); }
+        encrypt_->setVisible(!encrypt.isEmpty() && !encryptUnsupported_);
+    }
+    // #2118: where encrypting isn't available, a click shows why and what to do in the status band
+    // instead of turning Encrypt on; Off always works.
+    connect(encrypt_, &QPushButton::toggled, this, [this](bool on) {
+        if (on && !encryptAvailable_) { { const QSignalBlocker block(encrypt_); encrypt_->setChecked(false); } showEncryptReason(); return; }
+        emit encryptToggled(on);
+    });
+    actionRow->addWidget(encrypt_);
     actionRow->addWidget(upload_);
-    for (auto* button : std::initializer_list<QWidget*>{format_, cancel_, save_, destinationMenu_, upload_}) {
+    for (auto* button : std::initializer_list<QWidget*>{format_, cancel_, save_, destinationMenu_, encrypt_, upload_}) {
         // A click never takes the keys; Tab still reaches them (Q16).
         button->setFocusPolicy(Qt::TabFocus);
         button->setProperty("uiDensity", "compact");
@@ -2004,7 +2027,7 @@ void ReviewWindow::selectEdit(const QString& kind, const QString& id) {
 QList<QPair<QString, QString>> ReviewWindow::editsInOrder() const {
     struct Item { qint64 start; QString kind, id; };
     QList<Item> items;
-    if (edit_.trimStart > 0 || (edit_.trimEnd && *edit_.trimEnd < options_.durationUs)) items.append({edit_.trimStart, QStringLiteral("trim"), {}});
+    if (edit_.trimStart > 0 || (edit_.trimEnd && *edit_.trimEnd < options_.durationUs)) items.append(Item{edit_.trimStart, QStringLiteral("trim"), {}});
     for (const auto& cut : edit_.cuts) items.append({cut.start, QStringLiteral("cut"), cut.id});
     for (const auto& mask : edit_.masks) items.append({mask.start, QStringLiteral("cover"), mask.id});
     std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.start < b.start; });
@@ -2395,6 +2418,8 @@ bool ReviewWindow::setConfig(const RecordingConfig& config, quint64 seq) {
 }
 void ReviewWindow::setExporting(bool exporting, const QString& label) {
     stopPlayback();
+    // #2079: the resident ignores the Encrypt toggle while an export runs, so it can't change then.
+    if (encrypt_) encrypt_->setEnabled(!exporting);
     if (exporting) { cancelPlacement(); chooser_->cancel(); if (adviceDialog_) { adviceDialog_->close(); adviceDialog_.clear(); } if (overlay_->isOpen()) overlay_->dismiss(); }
     if (exporting && discard_) answerDiscard(false);
     exporting_ = exporting;
@@ -2471,7 +2496,7 @@ void ReviewWindow::upload(std::optional<quint64> refusalsAtPress) {
     view_->commitNudge();
     panel_->flushStrength();
     if (refusals_ != mark) {
-        uploadNotice_ = {QStringLiteral("Nothing was uploaded: a change wasn't applied. Check the edits, then upload again."), QStringLiteral("warning"), {}};
+        uploadNotice_ = {QStringLiteral("Couldn't apply an edit, so the upload didn't start. Check your edits, then select Upload again."), QStringLiteral("warning"), {}};
         refreshAll();
         return;
     }
@@ -2497,7 +2522,7 @@ void ReviewWindow::cancelUpload(const QString& why) {
     uploadWaiting_ = false;
     uploadWait_.stop();
     // Its own status line, kept when the awaited answer arrives.
-    uploadNotice_ = {QStringLiteral("Upload cancelled: %1. Press Upload again.").arg(why.isEmpty() ? QStringLiteral("you changed the clip") : why), QStringLiteral("warning"), {}};
+    uploadNotice_ = {QStringLiteral("The upload didn't start because %1. Select Upload again.").arg(why.isEmpty() ? QStringLiteral("the clip changed") : why), QStringLiteral("warning"), {}};
     refreshAll();
 }
 void ReviewWindow::emitConfig() {
@@ -2562,7 +2587,7 @@ void ReviewWindow::refreshTools() {
     redact_->setChecked(placing_ && placing_->kind == "solid");
     blur_->setChecked(placing_ && placing_->kind == "blur");
     cut_->setEnabled(idle && timeSelection_.has_value() && !placing_);
-    cut_->setToolTip(timeSelection_ ? QStringLiteral("Cut the selected time (C)") : QStringLiteral("Select time on the filmstrip to cut it (C)"));
+    cut_->setToolTip(timeSelection_ ? QStringLiteral("Cut selected time (C)") : QStringLiteral("Select a time range on the timeline to cut (C)"));
     undo_->setEnabled(idle && (edit_.canUndo || placing_));
     redo_->setEnabled(idle && edit_.canRedo && !placing_);
     pictureZoom_->setText(view_->actualSize() ? QStringLiteral("100%") : QStringLiteral("Fit · %1%").arg(view_->zoomPercent()));
@@ -2577,11 +2602,11 @@ void ReviewWindow::refreshTransport() {
     const bool differs = edit_.trimStart > 0 || edit_.trimEnd || !edit_.cuts.isEmpty();
     if (excluded) clipTime_->setText(QStringLiteral("rec %1 · excluded").arg(durationText(playhead_)));
     else clipTime_->setText(differs ? QStringLiteral("clip · rec %1").arg(durationText(playhead_)) : QStringLiteral("clip time"));
-    time_->setToolTip(QStringLiteral("Clip time after trims and cuts / clip length. Recording time %1 of %2.").arg(durationText(playhead_), durationText(options_.durationUs)));
+    time_->setToolTip(QStringLiteral("Edited clip time / length. Original recording: %1 of %2.").arg(durationText(playhead_), durationText(options_.durationUs)));
     time_->setAccessibleDescription(time_->text() + (excluded ? QStringLiteral(", excluded from output") : QString()));
     play_->setIcon(Ui::icon(playing_ ? "pause" : "play"));
     play_->setAccessibleName(playing_ ? QStringLiteral("Pause") : QStringLiteral("Play"));
-    play_->setToolTip(playing_ ? QStringLiteral("Pause the preview (Space)") : QStringLiteral("Play the kept footage silently (Space); speeds in its menu"));
+    play_->setToolTip(playing_ ? QStringLiteral("Pause preview (Space)") : QStringLiteral("Play silent preview (Space)"));
     const int zoom = timeline_->zoom();
     timelineZoom_->setText(zoom <= 1 ? QStringLiteral("Fit") : QStringLiteral("%1×").arg(zoom));
 }
@@ -2619,7 +2644,7 @@ void ReviewWindow::refreshFooter() {
     // Save and Upload wait while a cover is being placed.
     upload_->setEnabled(!exporting_ && !placing_);
     save_->setEnabled(!exporting_ && !placing_);
-    upload_->setToolTip(placing_ ? QStringLiteral("Place or cancel the cover first") : QStringLiteral("Upload the reviewed clip with its edits (Ctrl+Enter). The preview is silent; video exports keep the recorded audio."));
+    upload_->setToolTip(placing_ ? QStringLiteral("Place or cancel the cover first") : QStringLiteral("Upload edited clip (Ctrl+Enter). Preview is silent, but video formats keep recorded audio."));
 }
 void ReviewWindow::refreshPanel() {
     if (!panel_) return;
@@ -2680,12 +2705,17 @@ QList<ReviewWindow::StatusEntry> ReviewWindow::statusEntries() const {
     if (config_.animation() && animationMaxEdge_ > 0 && !options_.canvas.isEmpty()) {
         const auto size = recording::outputSize(options_.canvas, config_.maxEdge);
         if (std::max(size.width(), size.height()) > animationMaxEdge_) {
-            StatusEntry edge{QStringLiteral("%1 is limited to %2 px and this recording is %3 × %4 px, so the export will be refused.").arg(formatShort(config_.format)).arg(animationMaxEdge_).arg(size.width()).arg(size.height()), QStringLiteral("warning"), {}};
+            StatusEntry edge{QStringLiteral("%1 is limited to %2 px, and this recording is %3 × %4 px. Choose a smaller size or another format before exporting.").arg(formatShort(config_.format)).arg(animationMaxEdge_).arg(size.width()).arg(size.height()), QStringLiteral("warning"), {}};
             if (const auto mp4 = offerCompatibleVideo()) edge.actions.append(*mp4);
             entries.append(edge);
         }
     }
     return entries;
+}
+void ReviewWindow::showEncryptReason() {
+    if (encryptReason_.isEmpty() || exporting_) return;
+    uploadNotice_ = {encryptReason_, QStringLiteral("info"), {}};
+    refreshStatus();
 }
 void ReviewWindow::refreshStatus() {
     if (!statusRow_) return;
@@ -2696,7 +2726,7 @@ void ReviewWindow::refreshStatus() {
         if (raw.contains("No space left", Qt::CaseInsensitive) || (raw.contains("disk", Qt::CaseInsensitive) && (raw.contains("full", Qt::CaseInsensitive) || raw.contains("space", Qt::CaseInsensitive))))
             entry.text = QStringLiteral("Disk is full. Free up space, then try again.");
         else if (raw.contains("Permission denied", Qt::CaseInsensitive))
-            entry.text = QStringLiteral("Couldn't save the copy: permission denied. Choose another location, then try again.");
+            entry.text = QStringLiteral("Couldn't save the copy because permission was denied. Choose another location, then try again.");
         else {
             entry.text = raw.section('\n', 0, 0);
             if (std::any_of(entry.actions.cbegin(), entry.actions.cend(), [](const auto& action) { return action.second["action"] == "retryExport"; }) && !entry.text.contains("save", Qt::CaseInsensitive) && !entry.text.contains("export", Qt::CaseInsensitive) && !entry.text.contains("upload", Qt::CaseInsensitive))
@@ -2849,7 +2879,7 @@ void ReviewWindow::showAdvice() {
     dialog->setObjectName("reviewAdvice");
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     const QString title = failed ? QStringLiteral("Export failed") : QStringLiteral("Recording error");
-    dialog->setWindowTitle(title);
+    dialog->setWindowTitle(title + QStringLiteral(" — put.gd"));
     dialog->setAccessibleName(title);
     auto* root = new QVBoxLayout(dialog);
     root->setContentsMargins(0, 0, 0, 0);
@@ -2984,6 +3014,7 @@ QJsonObject ReviewWindow::inspect() const {
         {"discardConfirmation", QJsonObject{{"open", bool(discard_)}, {"text", discard_ ? QJsonValue(discard_->text()) : QJsonValue(QJsonValue::Null)}}},
         {"fileDialog", chooser_->state()},
         {"format", QJsonObject{{"format", config_.format}, {"codec", config_.codec}}},
+        {"encrypt", QJsonObject{{"shown", encrypt_ && encrypt_->isVisibleTo(this)}, {"on", encrypt_ && encrypt_->isChecked()}, {"available", encryptAvailable_}, {"reason", encryptReason_}}},
         {"video", QJsonObject{{"rect", rect(video)}, {"share", double(video.width()) * video.height() / area}}},
         {"header", QJsonObject{{"visible", header_->isVisibleTo(this)}, {"rect", rect(header_->geometry())}, {"customFrame", Ui::WindowHeader::customFrame()}}}};
 }
@@ -3010,6 +3041,17 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
     const auto invalid = [](const QString& message) { return DriveResult{"invalid_request", message, {}}; };
     auto done = [this](const QString& error = {}) { return error.isEmpty() ? DriveResult{{}, {}, inspect()} : DriveResult{"invalid_request", error, {}}; };
     if (action == "inspect") return done();
+    // #2079: the Encrypt toggle beside Upload, as a click sets it.
+    if (action == "encrypt") {
+        if (!params["on"].isBool()) return invalid("encrypt takes on: true or false");
+        if (encrypt_ && encryptUnsupported_) return params["on"].toBool() ? DriveResult{"encrypt_unavailable", encryptReason_, {}} : done();
+        if (!encrypt_ || encrypt_->isHidden()) return invalid("This recording has no upload destination");
+        // Unavailable is said first, as the editor does: a disabled toggle here may only mean that.
+        if (params["on"].toBool() && !encryptAvailable_) { showEncryptReason(); return DriveResult{"encrypt_unavailable", encryptReason_, {}}; }
+        if (!encrypt_->isEnabled() && params["on"].toBool() != encrypt_->isChecked()) return DriveResult{"recording_state", "Encrypt can't change while an export runs", {}};
+        encrypt_->setChecked(params["on"].toBool());
+        return done();
+    }
     // The discard confirmation, as the Discard… button, the close button and its two answers.
     if (action == "keepReviewing" || action == "confirmDiscard") {
         if (!discard_) return {"recording_state", "No discard confirmation is open", {}};
@@ -3026,7 +3068,7 @@ ReviewWindow::DriveResult ReviewWindow::driveAction(const QJsonObject& params) {
     if (action == "saveCopyDialog") {
         if (placing_) return {"recording_state", "Place or cancel the cover first", {}};
         if (!saveWaitingPath_.isEmpty()) return {"recording_state", "A chosen copy is waiting for your last change to be saved", {}};
-        if (!chooseCopy() && !chooser_->isOpen()) return {"recording_state", "No copy was saved: a change wasn't applied. Check the edits, then save again.", {}};
+        if (!chooseCopy() && !chooser_->isOpen()) return {"recording_state", "Couldn't apply an edit, so no copy was saved. Check your edits, then select Save a copy… again.", {}};
         return done();
     }
     if (action == "discard") { askDiscard(); return done(); }
@@ -3489,7 +3531,7 @@ void ReviewWindow::refreshNote() {
     if (placing_) {
         const auto& span = placing_->span;
         // A blur's prompt carries its warning (Q13).
-        const auto what = placing_->kind == "solid" ? QStringLiteral("Draw the redaction") : QStringLiteral("Draw the blur (may be reversible)");
+        const auto what = placing_->kind == "solid" ? QStringLiteral("Draw the redaction") : QStringLiteral("Draw the blur (text can be recovered)");
         auto text = placing_->whole ? what + QStringLiteral(" · whole recording") : QStringLiteral("%1 · %2 – %3").arg(what, durationText(span.start), durationText(span.end));
         if (!placeHint_.isEmpty()) text = placeHint_;
         placeBanner_->setText(waiting && loadingFrame_ ? QStringLiteral("Loading the frame to draw on…") : text);
@@ -3543,15 +3585,15 @@ void ReviewWindow::showFrameError(qint64 at, const QString& message) {
     debugLog("review: preview failed " + message);
     QString reason;
     const QFileInfo clip(options_.workingClip);
-    if (!clip.exists()) reason = QStringLiteral("the private recording file is missing");
-    else if (!clip.isReadable()) reason = QStringLiteral("the private recording file isn't readable; check its permissions");
-    else if (message.startsWith("Cannot open") || message.startsWith("Cannot read") || message.startsWith("Reading")) reason = QStringLiteral("the private recording file couldn't be read; check that it is intact");
-    else if (message.startsWith("The working clip has no video")) reason = QStringLiteral("the private recording has no readable video track");
-    else if (message.startsWith("No frame")) reason = QStringLiteral("no video frame is available at this time; try a nearby frame");
-    else reason = QStringLiteral("the video frame couldn't be decoded; try a nearby frame or retry the preview");
+    if (!clip.exists()) reason = QStringLiteral("Couldn't show the frame at %1. The recording file is missing.");
+    else if (!clip.isReadable()) reason = QStringLiteral("Couldn't read the recording at %1. Check file permissions.");
+    else if (message.startsWith("Cannot open") || message.startsWith("Cannot read") || message.startsWith("Reading")) reason = QStringLiteral("Couldn't read the recording at %1. The file may be damaged.");
+    else if (message.startsWith("The working clip has no video")) reason = QStringLiteral("Couldn't show the frame at %1. The recording has no readable video track.");
+    else if (message.startsWith("No frame")) reason = QStringLiteral("No frame at %1. Try a nearby frame.");
+    else reason = QStringLiteral("Couldn't decode the frame at %1. Select Retry preview.");
     // A retry asks again even for the same time.
     frameAsked_.reset();
-    view_->setPreviewError(QStringLiteral("The frame at %1 couldn't be decoded (%2).").arg(durationText(at), reason));
+    view_->setPreviewError(reason.arg(durationText(at)));
 }
 void ReviewWindow::decodeFrameNow() {
     QImage image;
@@ -3678,15 +3720,15 @@ bool ReviewWindow::chooseCopy(std::optional<quint64> refusalsAtPress) {
     if (exporting_ || placing_ || chooser_->isOpen() || !saveWaitingPath_.isEmpty()) return false;
     view_->commitNudge();
     panel_->flushStrength();
-    if (refusals_ != mark) { showError(QStringLiteral("No copy was saved: a change wasn't applied. Check the edits, then save again."), false); return false; }
+    if (refusals_ != mark) { showError(QStringLiteral("Couldn't apply an edit, so no copy was saved. Check your edits, then select Save a copy… again."), false); return false; }
     saveAwaits_ = proposalSeq_;
     saveRefusalMark_ = mark;
     const auto extension = config_.extension();
-    FileDialog::Options options{FileDialog::Mode::Save, "Save a copy", QDir::homePath(), "recording." + extension, {{config_.format.toUpper(), {"*." + extension}}}};
+    FileDialog::Options options{FileDialog::Mode::Save, "Save a copy — put.gd", QDir::homePath(), "recording." + extension, {{config_.format.toUpper(), {"*." + extension}}}};
     return chooser_->open(options, [this, extension](const FileDialog::Result& result) {
         if (result.failed()) { showError("Couldn't save a copy there: " + result.error, false); return; }
         if (!result.chosen() || exporting_) return;
-        if (refusals_ != saveRefusalMark_) { showError(QStringLiteral("No copy was saved: a change wasn't applied. Check the edits, then save again."), false); return; }
+        if (refusals_ != saveRefusalMark_) { showError(QStringLiteral("Couldn't apply an edit, so no copy was saved. Check your edits, then select Save a copy… again."), false); return; }
         const auto& path = result.path;
         saveWaitingPath_ = path.endsWith("." + extension, Qt::CaseInsensitive) ? path : path + "." + extension;
         saveWait_.start();
@@ -3703,7 +3745,7 @@ void ReviewWindow::cancelSaveCopy(const QString& why) {
     if (saveWaitingPath_.isEmpty()) return;
     saveWaitingPath_.clear();
     saveWait_.stop();
-    showError(QStringLiteral("No copy was saved: %1. Check the edits, then save again.").arg(why), false);
+    showError(QStringLiteral("No copy was saved because %1. Check your edits, then select Save a copy… again.").arg(why), false);
 }
 void ReviewWindow::hideEvent(QHideEvent* e) {
     // Upload, cancel and a stop elsewhere hide the review: its chooser goes too
@@ -3946,8 +3988,8 @@ void ReviewWindow::askDiscard() {
     if (discard_) { discard_->raise(); discard_->activateWindow(); return; }
     stopPlayback();
     view_->commitNudge();
-    auto* box = Ui::confirm(this, QStringLiteral("Discard recording"),
-        QStringLiteral("Discard this recording and its edits?\nThe recording, its trim, cuts and covers are deleted. Nothing has been uploaded; copies you saved stay."),
+    auto* box = Ui::confirm(this, QStringLiteral("Discard recording — put.gd"),
+        QStringLiteral("Discard this recording and its edits?\nDeletes the recording along with its trim, cuts, and covers. Copies you saved stay."),
         QStringLiteral("Discard recording"), QStringLiteral("Keep reviewing"), true);
     auto* keep = box->button(QMessageBox::Cancel);
     keep->setObjectName("keepReviewing");

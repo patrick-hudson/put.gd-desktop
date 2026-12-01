@@ -98,6 +98,10 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             ('act_on_error', {'id': 'synthetic-error', 'action': 'open_destination'}),
             ('clear_errors', {'ids': []}),
             ('drive_error_log', {'action': 'inspect', 'kind': 'upload'}),
+            # #2151: a Settings page by key; show needs one, and indexes or visible names aren't keys.
+            ('drive_settings_page', {'action': 'show'}),
+            ('drive_settings_page', {'action': 'inspect', 'page': 'Save & share'}),
+            ('drive_settings_page', {'action': 'select', 'page': 'Output'}),
             ('list_errors', {'kind': 'everything'}),
         ]:
             result = await server.call_tool(name, args)
@@ -255,6 +259,9 @@ class ProductionCliTests(unittest.IsolatedAsyncioTestCase):
                     return reply.structured_content
                 for name, args in [
                     ('perform_action', {'action': 'clipboard', 'shell': 'extra'}),
+                    # #2134: only report names put.gd writes.
+                    ('create_diagnostics_bundle', {'include_false_alarm_reports': ['../escape']}),
+                    ('create_diagnostics_bundle', {'include_false_alarm_reports': [7]}),
                     ('delete_history_uploads', {'ids': ['synthetic-entry'], 'acknowledgement': False}),
                 ]:
                     rejected = await call(name, args)
@@ -294,6 +301,14 @@ class ProductionCliTests(unittest.IsolatedAsyncioTestCase):
                      'editor.apply', {'id': 'synthetic-operation', 'commands': [{'op': 'redactText', 'categories': ['name', 'list'], 'terms': ['Project Aurora'], 'patterns': ['\\bJIRA-\\d+\\b']}]}),
                     ('edit_image', {'id': 'synthetic-operation', 'commands': [{'op': 'redactText', 'categories': ['email', 'phone', 'ip', 'card', 'key', 'name', 'list']}]},
                      'editor.apply', {'id': 'synthetic-operation', 'commands': [{'op': 'redactText', 'categories': ['email', 'phone', 'ip', 'card', 'key', 'name', 'list']}]}),
+                    # #2134: Not sensitive, the reports it saved, and a package without them.
+                    ('report_false_alarm', {'id': 'synthetic-operation'}, 'operation.reportFalseAlarm', {'id': 'synthetic-operation'}),
+                    ('list_false_alarm_reports', {}, 'diagnostics.falseAlarms', {}),
+                    ('create_diagnostics_bundle', {'preview': True, 'include_false_alarm_reports': True}, 'diagnostics.bundle', {'preview': True, 'falseAlarmReports': True}),
+                    ('create_diagnostics_bundle', {'preview': True, 'include_false_alarm_reports': False}, 'diagnostics.bundle', {'preview': True}),
+                    ('create_diagnostics_bundle', {'include_false_alarm_reports': ['putgd-false-alarm-20261128T045729017Z-9b5224a9']},
+                     'diagnostics.bundle', {'falseAlarmReports': ['putgd-false-alarm-20261128T045729017Z-9b5224a9']}),
+                    ('create_diagnostics_bundle', {'include_false_alarm_reports': []}, 'diagnostics.bundle', {'falseAlarmReports': []}),
                     ('copy_history_text', {'id': 'synthetic-entry', 'keep_result': True}, 'history.copyText', {'id': 'synthetic-entry', 'keepResult': True}),
                     ('history_qr_code', {'id': 'synthetic-entry', 'mode': 'save', 'path': '/tmp/synthetic-qr.png', 'overwrite': True},
                      'history.qr', {'id': 'synthetic-entry', 'mode': 'save', 'path': '/tmp/synthetic-qr.png', 'overwrite': True}),
@@ -302,6 +317,8 @@ class ProductionCliTests(unittest.IsolatedAsyncioTestCase):
                     # #1872: the Nextcloud and WebDAV form, sign-in and its cancel.
                     ('drive_dav_destination', {'action': 'set', 'field': 'server', 'value': 'https://cloud.example.com', 'profile_id': 'synthetic-nc'},
                      'ui.davDestination', {'action': 'set', 'field': 'server', 'value': 'https://cloud.example.com', 'profileId': 'synthetic-nc'}),
+                    # #2149: the Proton page and what its helper is loading, read only.
+                    ('inspect_proton_destination', {}, 'ui.protonDestination', {'action': 'inspect'}),
                     ('sign_in_destination', {'profile_id': 'synthetic-nc', 'expected_revision': 'r'}, 'setup.connectAccount', {'profileId': 'synthetic-nc', 'expectedRevision': 'r'}),
                     ('cancel_setup_job', {'id': 'synthetic-setup'}, 'setup.cancel', {'id': 'synthetic-setup'}),
                     ('list_errors', {'kind': 'deletion', 'resolved': False, 'history_id': 'synthetic-entry'},
@@ -310,6 +327,8 @@ class ProductionCliTests(unittest.IsolatedAsyncioTestCase):
                     # #1759: Remove from History only from an error log entry, and its confirmation.
                     ('act_on_error', {'id': 'synthetic-error', 'action': 'remove_from_history'}, 'errors.act', {'id': 'synthetic-error', 'action': 'remove_from_history'}),
                     ('drive_error_log', {'action': 'confirmRemove'}, 'ui.errorLog', {'action': 'confirmRemove'}),
+                    ('drive_settings_page', {'action': 'show', 'page': 'Output'}, 'ui.settingsPage', {'action': 'show', 'page': 'Output'}),
+                    ('drive_settings_page', {'action': 'inspect'}, 'ui.settingsPage', {'action': 'inspect'}),
                 ]:
                     await call(name, args)
                     self.assertEqual(self.calls[-1]['method'], method)

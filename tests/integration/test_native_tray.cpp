@@ -293,7 +293,7 @@ private slots:
   const auto fired = request("ui.snapshot")["diagnostics"].toObject()["shortcuts"].toObject()["keyPaths"].toObject()["lastActivation"].toObject();
   QCOMPARE(fired["action"].toString(), QString("region"));
   QCOMPARE(fired["path"].toString(), QString(menuOpen ? "raw" : "passive"));
-  const auto body=notifications.values.first()["body"].toString();QVERIFY(body.contains("No output is enabled"));QVERIFY(body.contains("Settings → Capture"));QVERIFY(body.contains("Keep a local copy in Settings → Capture"));
+  const auto body=notifications.values.first()["body"].toString();QVERIFY(body.contains("No output is enabled"));QVERIFY(body.contains("Settings → Save & share"));QVERIFY(body.contains("Keep a local copy in Settings → Save & share"));
   for(int repeat=0;repeat<2;++repeat){
    desktop.key(XK_Control_L,true);desktop.key(XK_1,true);
    desktop.key(XK_1,false);desktop.key(XK_Control_L,false);
@@ -405,9 +405,9 @@ private slots:
   tray.setActivity(Theme::trayTints(false).error,"Failed uploads\nRecording paused",-2);QVERIFY(pixels()!=failed);QVERIFY(qdbus_cast<WireTooltip>(properties()["ToolTip"]).description.contains("Recording paused"));
   // The live block shows the recording's phase, the upload and the failure together;
   // Record screen keeps its label and Show recording raises the session.
-  traymenu::State state;state.upload="Uploading a file";state.uploads=1;state.attention=true;state.recording="Recording paused";state.attentionLabel="Local save needs attention";tray.setMenu(state);
+  traymenu::State state;state.upload="Uploading a file";state.uploads=1;state.attention=true;state.recording="Recording paused";state.attentionLabel="Local save failed";tray.setMenu(state);
   auto property=[&](int id,const QString& name){return qdbus_cast<QDBusVariant>(call("/Menu","com.canonical.dbusmenu","GetProperty",{id,name}).arguments().first()).variant();};
-  QCOMPARE(property(22,"label").toString(),QString("Local save needs attention"));QCOMPARE(property(16,"label").toString(),QString("Record screen"));QCOMPARE(property(42,"label").toString(),QString("Recording paused"));QVERIFY(!property(42,"enabled").toBool());
+  QCOMPARE(property(22,"label").toString(),QString("Local save failed"));QCOMPARE(property(16,"label").toString(),QString("Record screen"));QCOMPARE(property(42,"label").toString(),QString("Recording paused"));QVERIFY(!property(42,"enabled").toBool());
   for(const int id:{42,43,19,20,22,21})QVERIFY2(property(id,"visible").toBool(),qPrintable(QString::number(id)));
   QSignalSpy actions(&tray,&NativeTray::actionActivated);click(42);PUTGD_VERIFY_STEADY(actions.isEmpty(),30);click(43);PUTGD_TRY_COMPARE(actions.size(),1);QCOMPARE(actions.first().first().toString(),QString("show-recording"));
   tray.setMenu({});for(const int id:{42,43,19,20,22,21})QVERIFY(!property(id,"visible").toBool());click(43);PUTGD_COMPARE_STEADY(actions.size(),1,30);
@@ -442,19 +442,28 @@ private slots:
   }
   reply = call("/Menu", "com.canonical.dbusmenu", "GetLayout", {0, -1, QStringList{}});
   QCOMPARE(reply.signature(), QString("u(ia{sv}av)")); QCOMPARE(reply.arguments().at(0).toUInt(), uint(1));
-  auto layout = qdbus_cast<WireLayout>(reply.arguments().at(1)); QCOMPARE(layout.id, 0); QCOMPARE(layout.children.size(), 28);
+  auto layout = qdbus_cast<WireLayout>(reply.arguments().at(1)); QCOMPARE(layout.id, 0); QCOMPARE(layout.children.size(), 29);
   // The live block leads and stays hidden while nothing happens.
   for(int i=0;i<6;++i){const auto item=qdbus_cast<WireLayout>(layout.children[i].variant());QCOMPARE(item.id,QList<int>({42,43,19,20,22,21})[i]);QVERIFY(!item.props["visible"].toBool());}
   layout.children.erase(layout.children.begin(),layout.children.begin()+6);
   QCOMPARE(layout.props["children-display"].toString(), QString("submenu"));
   // The agreed order (2026-11-14), each group closed by a separator; "-" is a separator.
-  const QStringList order{"Capture region","Repeat last region","Capture window","Capture monitor","Capture desktop","Capture scrolling region","-","Capture region & edit","Edit image","Record screen","-","Copy text from region","Upload clipboard","-","Capture delay: none","Capture output","-","Open put.gd","Settings","Update available","-","Quit put.gd"};
-  const QList<int> ids{1,32,2,31,3,39,6,5,13,16,10,41,4,47,33,23,48,8,7,17,49,12};
+  const QStringList order{"Capture region","Capture region (encrypted)","Repeat last region","Capture window","Capture monitor","Capture desktop","Capture scrolling region","-","Capture region & edit","Edit image","Record screen","-","Copy text from region","Upload clipboard","-","Capture delay: none","Capture output","-","Open put.gd","Settings","Update available","-","Quit put.gd"};
+  const QList<int> ids{1,50,32,2,31,3,39,6,5,13,16,10,41,4,47,33,23,48,8,7,17,49,12};
   QCOMPARE(layout.children.size(),order.size());
   for (int i = 0; i < order.size(); ++i) {const auto item=qdbus_cast<WireLayout>(layout.children.at(i).variant());QCOMPARE(item.id,ids[i]);if(order[i]=="-")QCOMPARE(item.props["type"].toString(),QString("separator"));else QCOMPARE(item.props["label"].toString(),order[i]);}
-  QVERIFY(!qdbus_cast<WireLayout>(layout.children.at(19).variant()).props["visible"].toBool());
+  QVERIFY(!qdbus_cast<WireLayout>(layout.children.at(20).variant()).props["visible"].toBool());
+  // #2079: Capture region (encrypted), command 50, shows only once its destination passed the encrypted-link check.
+  const auto encryptedRow=[](const WireLayout& menu){for(const auto& child:menu.children){const auto item=qdbus_cast<WireLayout>(child.variant());if(item.id==50)return item;}return WireLayout{};};
+  QCOMPARE(encryptedRow(layout).id,50);QVERIFY(!encryptedRow(layout).props["visible"].toBool());
+  // Once it passed, the row shows and starts an encrypted region capture.
+  {QSignalSpy encryptedActions(&tray,&NativeTray::actionActivated);traymenu::State encrypted;encrypted.encryptedRegion=true;tray.setMenu(encrypted);
+   const auto shown=qdbus_cast<WireLayout>(call("/Menu","com.canonical.dbusmenu","GetLayout",{0,-1,QStringList{}}).arguments().at(1));
+   const auto row=encryptedRow(shown);QCOMPARE(row.id,50);QVERIFY(row.props["visible"].toBool());
+   QCOMPARE(click(50).type(),QDBusMessage::ReplyMessage);PUTGD_TRY_COMPARE(encryptedActions.size(),1);QCOMPARE(encryptedActions.first().first().toString(),QString("region-encrypted"));
+   tray.setMenu({});}
   // The capture delay is a radio group one level down, None chosen until told otherwise.
-  const auto delay = qdbus_cast<WireLayout>(layout.children.at(14).variant());
+  const auto delay = qdbus_cast<WireLayout>(layout.children.at(15).variant());
   QCOMPARE(delay.id, 33); QCOMPARE(delay.props["children-display"].toString(), QString("submenu")); QCOMPARE(delay.children.size(), 5);
   for (int i = 0; i < 4; ++i) {
    const auto choice = qdbus_cast<WireLayout>(delay.children.at(i).variant());
@@ -466,14 +475,14 @@ private slots:
   {traymenu::State state;state.delay=5;tray.setMenu(state);const auto set=qdbus_cast<WireLayout>(call("/Menu","com.canonical.dbusmenu","GetLayout",{33,-1,QStringList{}}).arguments().at(1));QCOMPARE(set.props["label"].toString(),QString("Capture delay: 5 seconds"));QCOMPARE(qdbus_cast<WireLayout>(set.children.at(2).variant()).props["toggle-state"].toInt(),1);const auto row=qdbus_cast<WireLayout>(set.children.at(4).variant());QCOMPARE(row.props["label"].toString(),QString("Hotkeys capture at once"));QVERIFY(row.props["visible"].toBool());QVERIFY(!row.props["enabled"].toBool());
    state.hotkeysDelay=true;tray.setMenu(state);QVERIFY(!qdbus_cast<QDBusVariant>(call("/Menu","com.canonical.dbusmenu","GetProperty",{44,QString("visible")}).arguments().first()).variant().toBool());tray.setMenu({});}
   // Other editor sources sit in one submenu.
-  const auto editImage = qdbus_cast<WireLayout>(layout.children.at(8).variant());
+  const auto editImage = qdbus_cast<WireLayout>(layout.children.at(9).variant());
   QCOMPARE(editImage.id, 13); QCOMPARE(editImage.props["children-display"].toString(), QString("submenu"));
   QCOMPARE(editImage.children.size(), 2);
   QCOMPARE(qdbus_cast<WireLayout>(editImage.children.at(0).variant()).props["label"].toString(), QString("Edit clipboard image"));
   QCOMPARE(qdbus_cast<WireLayout>(editImage.children.at(1).variant()).props["label"].toString(), QString("Edit an image file…"));
   // Depth 1 lists the submenu header without expanding it.
   layout = qdbus_cast<WireLayout>(call("/Menu", "com.canonical.dbusmenu", "GetLayout", {0, 1, QStringList{}}).arguments().at(1));
-  QVERIFY(qdbus_cast<WireLayout>(layout.children.at(6+8).variant()).children.isEmpty());
+  QVERIFY(qdbus_cast<WireLayout>(layout.children.at(6+9).variant()).children.isEmpty());
   reply = call("/Menu", "com.canonical.dbusmenu", "GetLayout", {0, 0, QStringList{"label"}});
   layout = qdbus_cast<WireLayout>(reply.arguments().at(1)); QVERIFY(layout.children.isEmpty()); QVERIFY(layout.props.isEmpty());
   QCOMPARE(call("/Menu", "com.canonical.dbusmenu", "AboutToShow", {0}).arguments().at(0).toBool(), false);
@@ -665,7 +674,7 @@ private slots:
    QVERIFY(peer.unregisterService("org.freedesktop.Notifications")); QVERIFY(peer.registerService("org.freedesktop.Notifications"));
    PUTGD_TRY_VERIFY(notifications.serverQueries > queries); putgd::test::settle(50);
    const auto sent = notifications.values.size();
-   tray.notify("put.gd — diagnostics saved", "Synthetic package", false, {}, {{"show-in-folder", "Show in folder", "/synthetic.zip"}});
+   tray.notify("Diagnostics saved", "Synthetic package", false, {}, {{"show-in-folder", "Show in folder", "/synthetic.zip"}});
    PUTGD_TRY_COMPARE(notifications.values.size(), sent + 1); QCOMPARE(notifications.values.last()["timeout"].toInt(), timeout);
    QCOMPARE(notifications.values.last()["hints"].toMap().contains("resident"), timeout == 0);
    tray.notify("put.gd — failed", "Synthetic failure", true); PUTGD_TRY_COMPARE(notifications.values.size(), sent + 2);
@@ -726,7 +735,7 @@ private slots:
   TrayController controller(operations,[](const QString&){},[]{});PUTGD_TRY_VERIFY(controller.available());
   emit operations.sensitivePromptShown("synthetic-operation");
   PUTGD_TRY_COMPARE(notifications.values.size(),1);
-  QCOMPARE(notifications.values[0]["body"].toString(),QString("A capture is waiting for your decision"));
+  QCOMPARE(notifications.values[0]["body"].toString(),QString("A capture needs review before it uploads."));
   QCOMPARE(notifications.values[0]["actions"].toStringList(),QStringList({"show-sensitive","Show"}));
  }
  void failedUploadOffersDiagnosticsAndShowInFolder() {
@@ -744,7 +753,7 @@ private slots:
   const auto package=directory.filePath("putgd-diagnostics-20261020-010203Z.zip");{QFile file(package);QVERIFY(file.open(QIODevice::WriteOnly));file.write("PK");}
   QStringList requested;controller.setDiagnosticsSaver([&](const QString& id,JsonReply reply){requested.append(id);reply({},{{"path",package},{"bytes",2048}});});
   QString id;operations.invoke("clipboard",[&](Error error,QJsonObject value){QVERIFY(!error);id=value["operationId"].toString();});
-  PUTGD_TRY_COMPARE(notifications.values.size(),1);QVERIFY2(notifications.values[0]["summary"].toString()=="Completed with a problem",qPrintable(notifications.values[0]["summary"].toString()+" / "+notifications.values[0]["body"].toString()));
+  PUTGD_TRY_COMPARE(notifications.values.size(),1);QVERIFY2(notifications.values[0]["summary"].toString()=="Finished with errors",qPrintable(notifications.values[0]["summary"].toString()+" / "+notifications.values[0]["body"].toString()));
   QCOMPARE(notifications.values[0]["actions"].toStringList(),QStringList({"save-diagnostics","Save diagnostics for this upload"}));
   // #152: the body names the failure, not a clipboard code; #151: it stays until used.
   QVERIFY2(notifications.values[0]["body"].toString().startsWith("Upload failed: "),qPrintable(notifications.values[0]["body"].toString()));
@@ -752,7 +761,7 @@ private slots:
   // A click on the body uses the resident notification up too: put.gd closes it.
   notifications.closed.clear();emit notifications.ActionInvoked(1,"default");putgd::test::settle(50);PUTGD_TRY_VERIFY(requested.isEmpty());PUTGD_TRY_COMPARE(notifications.closed,QList<uint>{1});
   emit notifications.ActionInvoked(1,"save-diagnostics");PUTGD_TRY_COMPARE(requested,QStringList{id});QCOMPARE(notifications.closed,QList<uint>{1});
-  PUTGD_TRY_COMPARE(notifications.values.size(),2);QCOMPARE(notifications.values[1]["summary"].toString(),QString("put.gd — diagnostics saved"));
+  PUTGD_TRY_COMPARE(notifications.values.size(),2);QCOMPARE(notifications.values[1]["summary"].toString(),QString("Diagnostics saved"));
   QVERIFY(notifications.values[1]["body"].toString().contains("putgd-diagnostics-20261020-010203Z.zip"));QVERIFY(notifications.values[1]["body"].toString().contains("Nothing was uploaded"));
   QCOMPARE(notifications.values[1]["actions"].toStringList(),QStringList({"show-in-folder","Show in folder"}));
   // The action is spent once used.
@@ -772,7 +781,7 @@ private slots:
   controller.saveDiagnostics(id);PUTGD_TRY_COMPARE(notifications.values.size(),3);QCOMPARE(notifications.values[2]["body"].toString(),QString("Synthetic folder failure"));QVERIFY(notifications.values[2]["actions"].toStringList().isEmpty());
   // A package the dialog also uploaded (#158) says where it went, or why it didn't.
   controller.notifyDiagnosticsSaved({{"path",package},{"bytes",2048},{"link","https://example.invalid/p.zip"},{"linkCopied",true},{"upload",QJsonObject{{"label","Synthetic S3"}}}});
-  PUTGD_TRY_COMPARE(notifications.values.size(),4);QVERIFY2(notifications.values[3]["body"].toString().endsWith(". Uploaded to Synthetic S3; link copied."),qPrintable(notifications.values[3]["body"].toString()));
+  PUTGD_TRY_COMPARE(notifications.values.size(),4);QVERIFY2(notifications.values[3]["body"].toString().endsWith(". Uploaded to Synthetic S3. Link copied."),qPrintable(notifications.values[3]["body"].toString()));
   controller.notifyDiagnosticsSaved({{"path",package},{"bytes",2048},{"uploadError",QJsonObject{{"code","s3_permission_denied"},{"message","S3 denied the request (HTTP 403)."}}}});
   PUTGD_TRY_COMPARE(notifications.values.size(),5);QVERIFY2(notifications.values[4]["body"].toString().endsWith(". Not uploaded: access denied by the destination."),qPrintable(notifications.values[4]["body"].toString()));
   // #223: a package saved under a name the caller chose opens from its button too;
@@ -786,7 +795,7 @@ private slots:
   // A package removed before the click says so instead of doing nothing.
   controller.notifyDiagnosticsSaved({{"path",custom},{"bytes",2048}});PUTGD_TRY_COMPARE(notifications.values.size(),7);QVERIFY(QFile::remove(custom));
   emit notifications.ActionInvoked(7,"show-in-folder");PUTGD_TRY_COMPARE(notifications.values.size(),8);
-  QCOMPARE(notifications.values[7]["summary"].toString(),QString("put.gd — Show in folder"));QCOMPARE(notifications.values[7]["body"].toString(),QString("The diagnostics package is no longer there"));
+  QCOMPARE(notifications.values[7]["summary"].toString(),QString("Show in folder failed"));QCOMPARE(notifications.values[7]["body"].toString(),QString("Couldn't find the diagnostics package."));
   putgd::test::settle(50);PUTGD_TRY_COMPARE(files.shown.size(),3);PUTGD_TRY_COMPARE(opened().size(),1);
  }
  void selfStoppedRecordingAndKeptUploadsAreAnnounced() {
@@ -794,11 +803,11 @@ private slots:
   QTemporaryDir directory;ProviderRegistry providers;SettingsService settings(directory.filePath("config.json"));QVERIFY(settings.save(configuration(directory.path(),true),{}));Source source;
   OperationService operations(directory.filePath("data"),settings,providers,source);PUTGD_TRY_VERIFY(operations.ready());
   TrayController controller(operations,[](const QString&){},[]{});PUTGD_TRY_VERIFY(controller.available());const auto before=notifications.values.size();
-  emit operations.recording().budgetStopped("synthetic",{{"reason","disk_space"},{"message","Recording stopped at 0:03: the disk ran out of room."}});
-  PUTGD_TRY_COMPARE(notifications.values.size(),before+1);QCOMPARE(notifications.values.last()["summary"].toString(),QString("put.gd — recording stopped"));
-  QCOMPARE(notifications.values.last()["body"].toString(),QString("Recording stopped at 0:03: the disk ran out of room."));
+  emit operations.recording().budgetStopped("synthetic",{{"reason","disk_space"},{"message","Recording stopped at 0:03 because the disk ran out of space."}});
+  PUTGD_TRY_COMPARE(notifications.values.size(),before+1);QCOMPARE(notifications.values.last()["summary"].toString(),QString("Recording stopped"));
+  QCOMPARE(notifications.values.last()["body"].toString(),QString("Recording stopped at 0:03 because the disk ran out of space."));
   emit operations.incompleteUploadsKept({{"count",2},{"message","Automatic cleanup could not cancel 2 incomplete uploads in bucket synthetic."}});
-  PUTGD_TRY_COMPARE(notifications.values.size(),before+2);QCOMPARE(notifications.values.last()["summary"].toString(),QString("put.gd — incomplete uploads left"));
+  PUTGD_TRY_COMPARE(notifications.values.size(),before+2);QCOMPARE(notifications.values.last()["summary"].toString(),QString("Incomplete uploads left"));
   QCOMPARE(notifications.values.last()["body"].toString(),QString("Automatic cleanup could not cancel 2 incomplete uploads in bucket synthetic."));
  }
  void coreControllerRoutesAllFourActionsWithoutViews() {

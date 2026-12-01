@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "MainWindow.h"
 #include <QDir>
 #include <QKeyEvent>
@@ -111,12 +112,14 @@ protected:
   if(event->key()==Qt::Key_Return||event->key()==Qt::Key_Enter){click();event->accept();return;}QToolButton::keyPressEvent(event);}
  void contextMenuEvent(QContextMenuEvent* event)override{if(!menu()){event->ignore();return;}openMenu(event->reason()==QContextMenuEvent::Mouse?event->globalPos():mapToGlobal(rect().bottomLeft()),event->reason()!=QContextMenuEvent::Mouse);event->accept();}
 };
+// The one reason Save & share also states inline, under Destination (#2151).
+const QString& noOutputText(){static const QString text("New captures have no output. Choose a destination or turn on Keep a local copy.");return text;}
 QString unavailableOutput(const QJsonObject& document,const QString& action){
  const auto route=Settings::effectiveAction(document,action);const bool local=document["archive"].toObject()["keepUploads"].toBool();
- if(route["destination"]!="upload"||route["profileId"].toString().isEmpty())return local?QString{}:QString("New captures have no output. Choose a destination or turn on Keep a local copy.");
+ if(route["destination"]!="upload"||route["profileId"].toString().isEmpty())return local?QString{}:noOutputText();
  QJsonObject profile;for(const auto& value:document["profiles"].toArray())if(value.toObject()["id"]==route["profileId"])profile=value.toObject();
- if(profile.isEmpty())return "The upload destination is unavailable. Choose an output in Settings → Capture.";
- if(route["publicationMode"]=="private"&&profile["provider"]!="proton-drive")return "This destination doesn't support private uploads. Choose sharing in Settings → Capture.";
+ if(profile.isEmpty())return "The upload destination is unavailable. Choose an output in Settings → Save & share.";
+ if(route["publicationMode"]=="private"&&profile["provider"]!="proton-drive")return "This destination doesn't support private uploads. Change Sharing or Destination in Settings → Save & share.";
  return {};
 }
 // Why the desktop can't run this action's capture, from the adapter's capabilities (#1295); empty when it can or nothing is reported.
@@ -180,9 +183,9 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
  firstRow_=new QHBoxLayout;firstRow_->setContentsMargins(0,0,0,0);firstRow_->setSpacing(space(Space::s));secondRow_=new QHBoxLayout;secondRow_->setContentsMargins(0,0,0,0);secondRow_->setSpacing(space(Space::s));
  divider_=Ui::rule(band_,Qt::Vertical);divider_->setObjectName("commandBandDivider");divider_->setFixedHeight(Ui::scaled(20));
  bandBox_->addLayout(firstRow_);bandBox_->addWidget(divider_,0,Qt::AlignVCenter);bandBox_->addLayout(secondRow_,1);
- const QHash<QString,QString> explanations{{"region","Drag to select an area of your screen. Press Escape to cancel.\n\nIts menu repeats the last region you captured."},{"window","Capture the focused external app window, including its frame where supported."},{"monitor","Capture the monitor the pointer is on, at its native size."},{"desktop","Capture all enabled monitors, including desktop panels."},{"clipboard","Upload copied local files, an image, or plain text, in that order. Text URLs are uploaded as text."},{"edit","Select a region, then redact, blur, crop or annotate it. Nothing uploads until you choose Upload.\n\nUse its menu to edit the clipboard image or an image file instead, or drop a PNG or JPEG on this button."},{"scroll","Select scrollable content. Capture stops at the bottom, at the height cap, or when you choose Stop."},{"record","Drag to select an area, then use the floating bar to record, pause and stop. Stop opens a review window; nothing uploads until you choose Upload there."},{"text","Select a region and copy the text in it. Nothing is saved or uploaded."}};
+ const QHash<QString,QString> explanations{{"region","Drag to select a screen region (Esc to cancel). Open its menu for Repeat last region."},{"window","Capture the active app window, including its frame where supported."},{"monitor","Capture the monitor the pointer is on, at its native size."},{"desktop","Capture all enabled monitors, including desktop panels."},{"clipboard","Upload copied local files, an image, or plain text, in that order. Text URLs are uploaded as text."},{"edit","Select a screen region to redact, blur, crop, or annotate before uploading. Open its menu, or drop a PNG or JPEG here, to edit an existing image."},{"scroll","Select a scrollable area. Auto-scroll stops at the bottom. Select Done to finish manually."},{"record","Select a screen region to record. Stopping opens the review window before uploading."},{"text","Select a screen region and copy the text in it"}};
  explanations_=explanations;
- const auto actionHelp=[&]{QStringList help;for(const auto& command:Settings::actionTable())if(!command.barLabel.isEmpty())help<<command.label+": "+explanations.value(command.action);help<<"Each button starts that action after finished settings edits are saved. Screen captures close this window to keep it out of the capture; clipboard uploads keep it open. Store or clear unfinished credentials before a screen capture. Right-click Capture region or Capture region & edit, or use their ▾, for Repeat last region and the editor's other sources. Capture delay in the status bar makes region, window, monitor and desktop captures, Capture region & edit and Copy text wait a few seconds first; scrolling capture and recording never wait. Settings → Capture selects the upload destination, and Keep a local copy independently enables local saving. Both can be enabled. With neither enabled, capture actions are unavailable. Shared uploads copy a link; private uploads create no link. Select the output summary in the status bar to see each action's output behavior. Results and recovery actions appear in History.";return help.join("\n\n");}();
+ const auto actionHelp=[&]{QStringList help;for(const auto& command:Settings::actionTable())if(!command.barLabel.isEmpty())help<<command.label+": "+explanations.value(command.action);help<<QStringList{"• Each button saves finished Settings edits, then starts its action.","• Screen captures hide this window. Clipboard uploads keep it open.","• Store or clear unfinished credentials before a screen capture.","• Capture delay in the status bar applies to every capture except scrolling capture and recording.","• Settings → Save & share sets the destination and Keep a local copy. With neither on, capture actions are unavailable.","• Shared uploads copy a link. Private uploads create none.","• Select the output summary in the status bar to see where each action goes. Results and recovery steps are in History."}.join("\n");return help.join("\n\n");}();
  int group=0;
  for(const auto& command:Settings::actionTable()){
   if(command.barLabel.isEmpty())continue;const auto action=command.action;
@@ -213,7 +216,7 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
  firstRowEnd_=new QSpacerItem(0,0,QSizePolicy::Fixed,QSizePolicy::Minimum);firstRow_->addItem(firstRowEnd_);
  connect(&session_,&UiSession::accepted,this,&MainWindow::refreshCommands);
  connect(helpAction,&QAction::triggered,this,[this,actionHelp]{Ui::showHelp("How capture actions work",actionHelp,this);});
- outputWarning_=new Ui::Surface("surface",Qt::BottomEdge,center);outputWarning_->setObjectName("commandOutputWarning");auto* warningRow=new QHBoxLayout(outputWarning_);warningRow->setContentsMargins(space(Space::l),space(Space::s),space(Space::m),space(Space::s));warningRow->setSpacing(space(Space::m));outputWarningText_=new QLabel(outputWarning_);outputWarningText_->setObjectName("commandOutputWarningText");outputWarningText_->setTextFormat(Qt::PlainText);outputWarningText_->setWordWrap(true);outputWarningText_->installEventFilter(this);Ui::role(outputWarningText_,"body");auto* warningGlyph=new QLabel(outputWarning_);warningGlyph->setObjectName("commandOutputWarningGlyph");auto refreshGlyph=[warningGlyph]{const int size=Ui::scaled(18);warningGlyph->setFixedSize(size,size);warningGlyph->setPixmap(Ui::icon("alert",Theme::current().warning).pixmap(size,size));};connect(&Theme::Notifier::instance(),&Theme::Notifier::changed,warningGlyph,refreshGlyph);refreshGlyph();warningRow->addSpacing(warningGlyph->width()+space(Space::m));warningRow->addWidget(outputWarningText_,1,Qt::AlignVCenter);auto* chooseOutput=new QPushButton("Change output",outputWarning_);chooseOutput->setObjectName("chooseCommandOutput");chooseOutput->setToolTip("Open Settings → Capture to choose the output");warningRow->addWidget(chooseOutput);connect(chooseOutput,&QPushButton::clicked,this,[this]{navigate("settings");QStringList affected;for(const auto& action:Settings::presentationOrder())if(!unavailableOutput(session_.document(),action).isEmpty())affected<<action;settings_->showCaptureSettings(affected);});layout->addWidget(outputWarning_);connect(&session_,&UiSession::accepted,this,&MainWindow::updateAvailability);updateAvailability();
+ outputWarning_=new Ui::Surface("surface",Qt::BottomEdge,center);outputWarning_->setObjectName("commandOutputWarning");auto* warningRow=new QHBoxLayout(outputWarning_);warningRow->setContentsMargins(space(Space::l),space(Space::s),space(Space::m),space(Space::s));warningRow->setSpacing(space(Space::m));outputWarningText_=new QLabel(outputWarning_);outputWarningText_->setObjectName("commandOutputWarningText");outputWarningText_->setTextFormat(Qt::PlainText);outputWarningText_->setWordWrap(true);outputWarningText_->installEventFilter(this);Ui::role(outputWarningText_,"body");auto* warningGlyph=new QLabel(outputWarning_);warningGlyph->setObjectName("commandOutputWarningGlyph");auto refreshGlyph=[warningGlyph]{const int size=Ui::scaled(18);warningGlyph->setFixedSize(size,size);warningGlyph->setPixmap(Ui::icon("alert",Theme::current().warning).pixmap(size,size));};connect(&Theme::Notifier::instance(),&Theme::Notifier::changed,warningGlyph,refreshGlyph);refreshGlyph();warningRow->addSpacing(warningGlyph->width()+space(Space::m));warningRow->addWidget(outputWarningText_,1,Qt::AlignVCenter);auto* chooseOutput=new QPushButton("Change output",outputWarning_);chooseOutput->setObjectName("chooseCommandOutput");chooseOutput->setToolTip("Open Settings → Save & share to change the output");warningRow->addWidget(chooseOutput);connect(chooseOutput,&QPushButton::clicked,this,[this]{navigate("settings");QStringList affected;for(const auto& action:Settings::presentationOrder())if(!unavailableOutput(session_.document(),action).isEmpty())affected<<action;settings_->showCaptureSettings(affected);});layout->addWidget(outputWarning_);connect(&session_,&UiSession::accepted,this,&MainWindow::updateAvailability);updateAvailability();
  // Edit an image file… whose chooser could not open: the reason under the band
  // that holds the action, with Try again. A cancel shows nothing.
  chooserFailure_=new Ui::Surface("surface",Qt::BottomEdge,center);chooserFailure_->setObjectName("editImageChooserFailure");{auto* row=new QHBoxLayout(chooserFailure_);row->setContentsMargins(space(Space::l),space(Space::s),space(Space::m),space(Space::s));row->setSpacing(space(Space::m));
@@ -250,7 +253,7 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
   }
   auto* hotkeys=delays->addAction(commandtext::hotkeysImmediate());hotkeys->setObjectName("captureDelayHotkeys");hotkeys->setEnabled(false);hotkeys->setProperty("visualRole","information");}
  statusRow->addWidget(delay_);
- // When the output summary is hidden (Settings → Capture), the remaining status
+ // When the output summary is hidden (Settings → Save & share), the remaining status
  // items stay together at the right instead of spreading across the band.
  statusRow->addStretch(0);updateAvailability();
  // The running build, from the resident identity About also shows. Stable and
@@ -275,7 +278,7 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
  auto updateAvailable=[this]{
   const auto update=session_.diagnostics()["update"].toObject();const auto result=update["result"].toObject();
   const bool available=update["supported"].toBool()&&result["updateAvailable"].toBool();
-  updateLink_->setToolTip("put.gd "+result["latest"].toString()+" is available. Open Settings → General → Updates.");
+  updateLink_->setToolTip("Open Settings → General → Updates to view put.gd "+result["latest"].toString());
   updateLink_->setAccessibleName("Update available: put.gd "+result["latest"].toString());updateLink_->setVisible(available);updateSaveStatus();
  };
  connect(&session_,&UiSession::statusChanged,this,updateAvailable);updateAvailable();
@@ -392,8 +395,8 @@ void MainWindow::updateDelay(){
  for(auto* choice:delay_->menu()->actions())if(choice->isCheckable())choice->setChecked(choice->data().toInt()==delay);
  if(auto* row=delay_->menu()->findChild<QAction*>("captureDelayHotkeys"))row->setVisible(delay>0&&!hotkeys);
  delay_->setAccessibleName(title);
- const auto tip=delay>0?QStringLiteral("Capture region, Capture window, Capture monitor, Capture desktop, Repeat last region, Capture region & edit and Copy text from region wait %1 seconds first, with a countdown you can cancel. ").arg(delay)+(hotkeys?QStringLiteral("Hotkeys wait too."):QStringLiteral("Hotkeys capture at once.")):QStringLiteral("Captures start at once. A delay gives you time to open a menu or hover a button before the capture.");
- delay_->setToolTip(tip);delay_->setAccessibleDescription(tip+" Scrolling capture and recording never wait.");
+ const auto tip=delay>0?(hotkeys?QStringLiteral("Wait %1 seconds before captures (hotkeys wait too)"):QStringLiteral("Wait %1 seconds before captures (hotkeys capture immediately)")).arg(delay):QStringLiteral("Add a countdown before captures");
+ delay_->setToolTip(tip);delay_->setAccessibleDescription(tip+". Scrolling capture and recording never wait.");
  delay_->setMinimumWidth(delay_->sizeHint().width());
 }
 // Each action button's state, tooltip and description: availability, its
@@ -417,8 +420,8 @@ void MainWindow::refreshCommands(){
   if(action==Settings::recordingActionName()&&!phase.isEmpty())description+="\n"+phase;
   button->setAccessibleDescription(description);
   QStringList tip{button->accessibleName()+(key.isEmpty()?QString{}:QString(" · ")+key)};
-  // Copy text has no output line: its tooltip says what it does instead.
-  if(!routed)tip<<explanations_.value(action);else tip<<summary.detail.value(action);
+  // Copy text has no output line: its tooltip says what it does instead. Record screen says what it does above its output line.
+  if(!routed)tip<<explanations_.value(action);else{if(action==Settings::recordingActionName())tip<<explanations_.value(action);tip<<summary.detail.value(action);}
   if(!output.isEmpty())tip<<output;if(!source.isEmpty())tip<<source;
   if(delay>0&&Settings::delayableAction(action))tip<<commandtext::delayTooltip(delay);
   if(action==Settings::recordingActionName()&&!phase.isEmpty())tip<<phase;
@@ -427,7 +430,14 @@ void MainWindow::refreshCommands(){
 }
 void MainWindow::updateAvailability(){
  QStringList unavailable,reasons;int routed=0;for(auto* button:actionButtons_){if(button->property("captureAction")==Settings::textActionName())continue;++routed;const auto reason=unavailableOutput(session_.document(),button->property("captureAction").toString());if(reason.isEmpty())continue;unavailable<<button->accessibleName();if(!reasons.contains(reason))reasons<<reason;}
- const auto message=unavailable.isEmpty()?QString{}:unavailable.size()==routed?reasons.join(" "):"Choose an output for: "+unavailable.join(", ")+".";outputWarningText_->setText(message);outputWarningText_->setAccessibleDescription(message+" Opens Settings → Capture.");auto* recovery=findChild<QWidget*>("actionRecoveryNotification");const bool capture=tabs_&&tabs_->currentIndex()==2&&settings_&&settings_->findChild<QTabWidget*>("settingsTabs")->currentIndex()==1;const auto* inlineRecovery=settings_?settings_->findChild<QWidget*>("captureOutputBlock"):nullptr;if(capture&&inlineRecovery&&!inlineRecovery->isHidden()&&recovery&&recovery->property("outputRecovery").toBool())recovery->hide();outputWarning_->setVisible(!(settings_&&settings_->changesUnsaved())&&!capture&&!unavailable.isEmpty()&&!(recovery&&!recovery->isHidden()&&recovery->property("outputRecovery").toBool()));if(outputGroup_)outputGroup_->setVisible(!capture);
+ const auto message=unavailable.isEmpty()?QString{}:unavailable.size()==routed?reasons.join(" "):"Choose an output for "+unavailable.join(", ")+".";outputWarningText_->setText(message);outputWarningText_->setAccessibleDescription(message+" Opens Settings → Save & share.");auto* recovery=findChild<QWidget*>("actionRecoveryNotification");// #2151: Save & share shows the same no-output warning under Destination, so the band hides its pill there.
+ const bool capture=tabs_&&tabs_->currentIndex()==2&&settings_&&settings_->currentPage()=="Output";// The band's warning and the recovery notice stay unless the page shows every reason inline: only the
+ // no-output reason is said under Destination, never a failing action's own output. Read from the
+ // accepted document, as the reasons are, so the page's own refresh order never matters.
+ const auto document=session_.document();const auto defaults=document.contains("captureDefaults")?document["captureDefaults"].toObject():Settings::effectiveAction(document,"region");
+ const bool defaultHasNoOutput=(defaults["destination"]!="upload"||defaults["profileId"].toString().isEmpty())&&!document["archive"].toObject()["keepUploads"].toBool();
+ const bool explained=capture&&defaultHasNoOutput&&!reasons.isEmpty()&&!(settings_&&settings_->changesUnsaved())&&std::all_of(reasons.cbegin(),reasons.cend(),[](const QString& reason){return reason==noOutputText();});
+ if(explained&&recovery&&recovery->property("outputRecovery").toBool())recovery->hide();outputWarning_->setVisible(!(settings_&&settings_->changesUnsaved())&&!explained&&!unavailable.isEmpty()&&!(recovery&&!recovery->isHidden()&&recovery->property("outputRecovery").toBool()));if(outputGroup_)outputGroup_->setVisible(!capture);
 }
 void MainWindow::showActionFailure(const QString& action,const Error& error){
  const bool output=error.code=="output_required",local=error.code=="archive_failed";
@@ -446,11 +456,11 @@ MainWindow::~MainWindow(){
 }
 bool MainWindow::chooseImageToEdit(){
  auto folder=QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);if(folder.isEmpty())folder=QDir::homePath();
- return chooser_->open({FileDialog::Mode::Open,"Edit an image file",folder,{},{{"Images",{"*.png","*.jpg","*.jpeg"}}}},[this](const FileDialog::Result& result){imageChooserFinished(result);});
+ return chooser_->open({FileDialog::Mode::Open,"Edit an image file — put.gd",folder,{},{{"Images",{"*.png","*.jpg","*.jpeg"}}}},[this](const FileDialog::Result& result){imageChooserFinished(result);});
 }
 void MainWindow::imageChooserFinished(const FileDialog::Result& result){
  chooserFailure_->setVisible(result.failed());
- if(result.failed())Ui::feedback(chooserError_,"Edit an image file: the file chooser couldn't open"+(result.error.isEmpty()?QString("."):": "+result.error.left(1).toLower()+result.error.mid(1)+(result.error.endsWith('.')?"":"."))+" Nothing was opened.",true);
+ if(result.failed())Ui::feedback(chooserError_,"Couldn't open the file chooser"+(result.error.isEmpty()?QString("."):": "+result.error.left(1).toLower()+result.error.mid(1)+(result.error.endsWith('.')?"":".")),true);
  if(result.chosen())emit editRequested("file",result.path);
 }
 QString MainWindow::droppedImage(const QMimeData* data){

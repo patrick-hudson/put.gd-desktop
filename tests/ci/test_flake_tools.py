@@ -47,7 +47,10 @@ FAKE_CTEST = textwrap.dedent('''\
     selected = list(spec['tests'])
     if '-R' in args:
         pattern = re.compile(args[args.index('-R') + 1])
-        selected = [name for name in selected if pattern.search(name)]
+        chosen = [name for name in selected if pattern.search(name)]
+        # Like CTest's fixtures: a selected test brings the setup tests it needs (FIXTURES_REQUIRED).
+        extra = [setup for name in chosen for setup in spec.get('fixtures', {}).get(name, [])]
+        selected = [name for name in selected if name in chosen or name in extra]
     cases, failed = [], 0
     for name in selected:
         index = runs.get(name, 0)
@@ -59,6 +62,10 @@ FAKE_CTEST = textwrap.dedent('''\
             cases.append(f'<testcase name="{name}" classname="{name}" time="1.5" status="fail">'
                          f'<failure message="Failed"/><system-out>PASS   : T::a()\\n'
                          f'FAIL!  : T::{name}() synthetic failure\\n   Loc: [t.cpp(7)]\\n</system-out></testcase>')
+        elif result == 'notrun':
+            failed += 1
+            cases.append(f'<testcase name="{name}" classname="{name}" time="0" status="notrun">'
+                         f'<skipped message="Fixture dependency failed"/></testcase>')
         else:
             cases.append(f'<testcase name="{name}" classname="{name}" time="0.5" status="run">'
                          f'<system-out>PASS   : T::{name}()</system-out></testcase>')
@@ -234,6 +241,32 @@ class Retry(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertTrue(self.ledger(fake)['summary']['unexplainedCtestFailure'])
 
+    def test_tests_a_failed_fixture_kept_from_running_run_with_its_retry(self):
+        # ui_catalog_render needs the catalog shards (#2162): when a shard fails,
+        # CTest does not run it, and the retry must, or the render is never joined.
+        with FakeCTest({'ui_catalog_render_2': {'labels': ['integration'], 'results': ['fail', 'pass']},
+                        'ui_catalog_render': {'labels': ['integration'], 'results': ['notrun', 'pass']}}) as fake:
+            result = self.run_retry(fake)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('-R ^(ui_catalog_render_2|ui_catalog_render)$', result.stdout)
+            ledger = self.ledger(fake)
+            self.assertEqual(ledger['summary']['notRunFirst'], ['ui_catalog_render'])
+            self.assertEqual(ledger['summary']['passedOnRetry'], ['ui_catalog_render_2'])
+            self.assertEqual(ledger['tests']['ui_catalog_render']['outcome'], 'passed')
+        with FakeCTest({'ui_catalog_render_2': {'labels': ['integration'], 'results': ['fail', 'pass']},
+                        'ui_catalog_render': {'labels': ['integration'], 'results': ['notrun', 'fail']}}) as fake:
+            self.assertEqual(self.run_retry(fake).returncode, 1)
+            self.assertEqual(self.ledger(fake)['summary']['failed'], ['ui_catalog_render'])
+        # CTest reruns every shard with the merge; one that passed first and fails then is the failure.
+        with FakeCTest({'ui_catalog_render_1': {'labels': ['integration'], 'results': ['pass', 'fail']},
+                        'ui_catalog_render_2': {'labels': ['integration'], 'results': ['fail', 'pass']},
+                        'ui_catalog_render': {'labels': ['integration'], 'results': ['notrun', 'notrun']}}) as fake:
+            spec = json.loads(fake.spec.read_text())
+            spec['fixtures'] = {'ui_catalog_render': ['ui_catalog_render_1', 'ui_catalog_render_2']}
+            fake.spec.write_text(json.dumps(spec))
+            self.assertEqual(self.run_retry(fake).returncode, 1)
+            self.assertEqual(self.ledger(fake)['summary']['failed'], ['ui_catalog_render', 'ui_catalog_render_1'])
+
     def test_no_retry_switch(self):
         with FakeCTest({'gui_flaky': {'labels': ['integration'], 'results': ['fail', 'pass']}}) as fake:
             self.assertEqual(self.run_retry(fake, '--no-retry').returncode, 1)
@@ -263,16 +296,7 @@ class Tracker(unittest.TestCase):
                                      'attempts': [{'outcome': 'passed', 'seconds': 1.0, 'details': []}]}}}
 
     def track(self, existing):
-        github = self.FakeGitHub(existing)
-        original = ledger_tool.GitHub
-        ledger_tool.GitHub = lambda repo, token: (setattr(github, 'repo', repo), github)[1]
-        github.find_issue = lambda name: original.find_issue(github, name)
-        github.ensure_label = lambda: None
-        try:
-            ledger_tool.issues(self.flaky_ledger(), 'o/r', 'token')
-        finally:
-            ledger_tool.GitHub = original
-        return github.calls
+        return self.track_with(self.FakeGitHub(existing))
 
     def test_new_flaky_test_opens_one_issue_with_the_run_link(self):
         calls = self.track([])
@@ -292,6 +316,66 @@ class Tracker(unittest.TestCase):
         self.assertEqual([(m, p) for m, p, _ in calls if m != 'GET'], [('POST', '/repos/o/r/issues/7/comments')])
         calls = self.track([dict(issue, state='closed')])
         self.assertIn(('PATCH', '/repos/o/r/issues/7', {'state': 'open'}), calls)
+
+    # A closed issue stays closed when the run's commit lacks the fix it was closed with (#1845:
+    # a branch cut before the fix reopened it); when the fix can't be resolved, it reopens as before.
+    def track_closed(self, ancestor=1, commit_id=None, timeline=None):
+        issue = {'number': 7, 'state': 'closed', 'html_url': 'u', 'closed_at': '2026-11-24T03:22:39Z',
+                 'body': '<!-- flake-ledger: gui_flaky -->'}
+        github = self.FakeGitHub([issue])
+        plain, self.git_calls = github.call, []
+
+        def call(method, path, body=None):
+            if method == 'GET' and '/timeline' in path:
+                if timeline:
+                    timeline()
+                return [{'event': 'closed', 'commit_id': commit_id}]
+            if method == 'GET' and path == '/repos/o/r':
+                return {'default_branch': 'nightly'}
+            return plain(method, path, body)
+
+        def git(*args):
+            self.git_calls.append(args)
+            out = 'f1x\n' if args[0] == 'rev-list' else ''
+            return subprocess.CompletedProcess(args, ancestor if args[0] == 'merge-base' else 0, out, '')
+        github.call = call
+        github.git = git
+        return self.track_with(github)
+
+    def track_with(self, github):
+        original = ledger_tool.GitHub
+        ledger_tool.GitHub = lambda repo, token: (setattr(github, 'repo', repo), github)[1]
+        github.find_issue = lambda name: original.find_issue(github, name)
+        github.lacks_fix = lambda issue, sha: original.lacks_fix(github, issue, sha, getattr(github, 'git', None))
+        github.ensure_label = lambda: None
+        try:
+            ledger_tool.issues(self.flaky_ledger(), 'o/r', 'token')
+        finally:
+            ledger_tool.GitHub = original
+        return github.calls
+
+    def test_a_run_without_the_fix_comments_but_does_not_reopen(self):
+        calls = self.track_closed(ancestor=1)
+        self.assertNotIn('PATCH', [m for m, _, _ in calls])
+        comment = [b for m, p, b in calls if p == '/repos/o/r/issues/7/comments'][0]['body']
+        self.assertIn('Not reopened: commit `abcdef123456` does not contain the fix', comment)
+        # The branch head at the close comes from first-parent history, not a commit-date search
+        # that can land on a side branch merged later.
+        self.assertEqual(self.git_calls, [('rev-list', '--first-parent', '-1', '--before=2026-11-24T03:22:39Z',
+                                           'refs/remotes/origin/nightly'),
+                                          ('merge-base', '--is-ancestor', 'f1x', 'abcdef1234567890')])
+
+    def test_a_run_with_the_fix_reopens(self):
+        calls = self.track_closed(ancestor=0, commit_id='c105e')
+        self.assertIn(('PATCH', '/repos/o/r/issues/7', {'state': 'open'}), calls)
+        self.assertEqual(self.git_calls, [('merge-base', '--is-ancestor', 'c105e', 'abcdef1234567890')])
+
+    def test_a_fix_that_cannot_be_resolved_reopens_as_before(self):
+        def broken():
+            raise ledger_tool.urllib.error.URLError('down')
+        self.assertIn(('PATCH', '/repos/o/r/issues/7', {'state': 'open'}), self.track_closed(timeline=broken))
+        # An unknown commit (git exit 128) is doubt, not "lacks the fix".
+        self.assertIn(('PATCH', '/repos/o/r/issues/7', {'state': 'open'}), self.track_closed(ancestor=128))
 
     def test_missing_token_warns_and_succeeds(self):
         self.assertEqual(ledger_tool.issues(self.flaky_ledger(), 'o/r', ''), 0)
@@ -343,6 +427,123 @@ class Tracker(unittest.TestCase):
             self.assertNotIn('No GITHUB_TOKEN', result.stdout)
             self.assertIn('Flaky-test tracker not updated', result.stdout)
 
+
+
+class SanitizerTracker(unittest.TestCase):
+    """`failures`: the nightly sanitizer run of every test files what failed in one issue (#2065)."""
+    TITLE = 'Tests fail under ASan/UBSan in the nightly run of every test'
+
+    def ledger(self, **tests):
+        return {'schemaVersion': 1,
+                'source': {'kind': 'ci', 'GITHUB_REPOSITORY': 'o/r', 'GITHUB_RUN_ID': '5', 'GITHUB_RUN_ATTEMPT': '1',
+                           'GITHUB_SHA': 'abcdef1234567890', 'GITHUB_REF_NAME': 'nightly', 'GITHUB_EVENT_NAME': 'schedule'},
+                'summary': {'unexplainedCtestFailure': False},
+                'tests': {'steady': {'labels': ['unit'], 'outcome': 'passed',
+                                     'attempts': [{'outcome': 'passed', 'details': []}]}, **tests}}
+
+    class FakeSearch(Tracker.FakeGitHub):
+        # The issue lookup is a title search: GitHub answers {'items': [...]}.
+        def call(self, method, path, body=None):
+            if method == 'GET':
+                self.calls.append((method, path, body))
+                return {'items': self.issues}
+            return super().call(method, path, body)
+
+    def file(self, ledger, existing=()):
+        github = self.FakeSearch(list(existing))
+        original = ledger_tool.GitHub
+        ledger_tool.GitHub = lambda repo, token: github
+        try:
+            with tempfile.TemporaryDirectory() as directory:
+                summary = Path(directory) / 'summary.md'
+                code = ledger_tool.failures(ledger, self.TITLE, 'sanitizers (every test)', 'o/r', 'token', summary)
+                return code, github.calls, summary.read_text()
+        finally:
+            ledger_tool.GitHub = original
+
+    def test_a_clean_run_files_nothing_and_passes(self):
+        code, calls, summary = self.file(self.ledger())
+        self.assertEqual((code, calls), (0, []))
+        self.assertIn('Every test passed under ASan/UBSan.', summary)
+
+    def test_a_failed_test_opens_the_issue_once_with_its_report(self):
+        ub = {'labels': ['unit'], 'outcome': 'failed', 'attempts': [{'outcome': 'failed', 'details': [
+            '/src/a.cpp:9:3: runtime error: signed integer overflow', 'SUMMARY: UndefinedBehaviorSanitizer: x']}]}
+        code, calls, summary = self.file(self.ledger(history_contract=ub))
+        self.assertEqual(code, 1)
+        created = [body for method, path, body in calls if method == 'POST' and path == '/repos/o/r/issues']
+        self.assertEqual([(body['title'], body['labels']) for body in created], [(self.TITLE, ['area: tests'])])
+        comment = [body for method, path, body in calls if path == '/repos/o/r/issues/99/comments'][0]['body']
+        self.assertIn('`history_contract`: failed', comment)
+        self.assertIn('runtime error: signed integer overflow', comment)
+        self.assertIn('https://github.com/o/r/actions/runs/5/attempts/1', comment)
+        self.assertIn('`abcdef123456` on `nightly`', comment)
+        self.assertNotIn('steady', comment)
+        self.assertIn('runtime error: signed integer overflow', summary)
+
+    def test_an_open_issue_gets_a_comment_and_other_titles_are_ignored(self):
+        failed = {'labels': ['unit'], 'outcome': 'failed', 'attempts': [{'outcome': 'failed', 'details': ['FAIL! x']}]}
+        existing = [{'number': 3, 'title': 'Something else', 'state': 'open'},
+                    {'number': 7, 'title': self.TITLE, 'state': 'open', 'html_url': 'u'}]
+        code, calls, _ = self.file(self.ledger(a=failed), existing)
+        self.assertEqual(code, 1)
+        self.assertEqual([(m, p) for m, p, _ in calls if m != 'GET'], [('POST', '/repos/o/r/issues/7/comments')])
+        # Found by its exact title among open issues, not by a label someone may remove.
+        search = [p for m, p, _ in calls if m == 'GET'][0]
+        self.assertTrue(search.startswith('/search/issues?q='), search)
+        self.assertNotIn('label', search)
+
+    def test_a_sanitizer_report_its_retry_hid_still_fails(self):
+        hidden = {'labels': ['integration'], 'outcome': 'passed_on_retry', 'attempts': [
+            {'outcome': 'failed', 'details': ['FAIL! x', '==1==ERROR: AddressSanitizer: heap-use-after-free']},
+            {'outcome': 'passed', 'details': []}]}
+        plain_flake = {'labels': ['integration'], 'outcome': 'passed_on_retry', 'attempts': [
+            {'outcome': 'failed', 'details': ['FAIL! timeout']}, {'outcome': 'passed', 'details': []}]}
+        code, calls, _ = self.file(self.ledger(gui_hidden=hidden, gui_flake=plain_flake))
+        self.assertEqual(code, 1)
+        comment = [body for method, path, body in calls if path.endswith('/comments')][0]['body']
+        self.assertIn('`gui_hidden`: sanitizer report, then passed its retry', comment)
+        self.assertIn('heap-use-after-free', comment)
+        self.assertNotIn('gui_flake', comment)
+        # A flake without a sanitizer report is the flaky-test tracker's, not a failure.
+        self.assertEqual(self.file(self.ledger(gui_flake=plain_flake))[:2], (0, []))
+
+    def test_a_missing_ledger_or_an_unexplained_ctest_failure_counts(self):
+        code, calls, _ = self.file(None)
+        self.assertEqual(code, 1)
+        self.assertIn('no test ledger', [b for _, p, b in calls if p.endswith('/comments')][0]['body'])
+        ledger = self.ledger()
+        ledger['summary']['unexplainedCtestFailure'] = True
+        self.assertEqual(self.file(ledger)[0], 1)
+
+    def test_a_run_of_no_tests_fails_and_a_long_failure_keeps_its_report(self):
+        empty = self.ledger()
+        empty['tests'] = {}
+        code, calls, _ = self.file(empty)
+        self.assertEqual(code, 1)
+        self.assertIn('no test ran', [b for _, p, b in calls if p.endswith('/comments')][0]['body'])
+        long = {'labels': ['unit'], 'outcome': 'failed', 'attempts': [{'outcome': 'failed', 'details': ['FAIL! x'] * 24,
+                                                                       'sanitizer': ['==3==ERROR: AddressSanitizer: x']}]}
+        comment = [b for _, p, b in self.file(self.ledger(a=long))[1] if p.endswith('/comments')][0]['body']
+        self.assertIn('AddressSanitizer: x', comment)
+
+    def test_without_a_token_it_still_fails_the_step(self):
+        self.assertEqual(ledger_tool.failures(None, self.TITLE, 'job', 'o/r', ''), 1)
+
+    def test_a_sanitizer_report_after_many_failure_lines_is_still_seen(self):
+        output = ''.join(f'FAIL!  : T::case{i}() x\n' for i in range(40)) + '==7==ERROR: AddressSanitizer: heap-use-after-free\n'
+        with tempfile.TemporaryDirectory() as directory:
+            junit = Path(directory) / 'r.xml'
+            junit.write_text('<?xml version="1.0"?><testsuite><testcase name="gui_x" status="fail"><failure message="Failed"/>'
+                             f'<system-out>{output}</system-out></testcase></testsuite>')
+            attempt = retry.junit_results(junit)['gui_x']
+        self.assertEqual(len(attempt['details']), 24)
+        self.assertNotIn('AddressSanitizer', ''.join(attempt['details']))
+        self.assertEqual(ledger_tool.sanitizer_report(attempt), ['==7==ERROR: AddressSanitizer: heap-use-after-free'])
+
+    def test_ctest_retry_keeps_ubsan_runtime_error_lines(self):
+        line = '/src/core/History.cpp:41:12: runtime error: load of value 7, which is not a valid value'
+        self.assertEqual([m.group(0) for m in retry.FAILURE_LINE.finditer('PASS : x\n' + line + '\n')], [line])
 
 class Stress(unittest.TestCase):
     def test_counts_every_iteration_into_one_ledger_and_stops_its_own_loops(self):

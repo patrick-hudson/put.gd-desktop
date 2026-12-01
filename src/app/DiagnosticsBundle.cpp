@@ -3,6 +3,7 @@
 #include "core/HostEnvironment.h"
 #include "core/Log.h"
 #include "core/ZipWriter.h"
+#include "FalseAlarmReports.h"
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -61,6 +62,9 @@ QJsonObject itemSummary(const OperationItem& item,int attempts) {
  if(item.error)result["error"]=item.error.toJson();
  if(!item.receipt.directUrl.isEmpty())result["directUrl"]=item.receipt.directUrl;
  if(item.objectReference.contains("key"))result["objectKey"]=item.objectReference["key"];
+ // #2079: how it was encrypted, never its key.
+ if(!item.encrypt.isEmpty()){QJsonObject encrypt{{"status",item.encrypt.value("status")},{"form",item.encrypt.value("form")},{"passphrase",item.encrypt.value("passphrase")},{"keyForgotten",item.encrypt.value("keyForgotten")}};
+  if(item.encrypt.contains("reason"))encrypt["reason"]=item.encrypt.value("reason");if(item.encrypt.contains("data"))encrypt["dataStatus"]=item.encrypt.value("data").toObject().value("uploadStatus");result["encrypt"]=encrypt;}
  return result;
 }
 }
@@ -165,8 +169,17 @@ QJsonValue PackageRedactor::json(const QJsonValue& value,const QString& key) con
 DiagnosticsBundles::DiagnosticsBundles(OperationService& operations,QString stateRoot,QObject* parent):QObject(parent),operations_(operations),stateRoot_(std::move(stateRoot)) {}
 QString DiagnosticsBundles::defaultFolder(const Settings& settings) {return QDir(settings.archive.root).filePath("diagnostics");}
 Error DiagnosticsBundles::parse(const QJsonObject& params,BundleRequest& request) {
- const Error invalid{"invalid_request","diagnostics.bundle takes operation (an ID), since (1m to 365d, such as 7d or 24h), includeNames, output (an absolute .zip path or folder), preview, and upload with profileId and copyLink",{}};
- for(auto it=params.begin();it!=params.end();++it)if(!QStringList{"operation","since","includeNames","output","preview","upload","profileId","copyLink"}.contains(it.key()))return invalid;
+ const Error invalid{"invalid_request","diagnostics.bundle takes operation (an ID), since (1m to 365d, such as 7d or 24h), includeNames, output (an absolute .zip path or folder), preview, falseAlarmReports, and upload with profileId and copyLink",{}};
+ for(auto it=params.begin();it!=params.end();++it)if(!QStringList{"operation","since","includeNames","output","preview","upload","profileId","copyLink","falseAlarmReports"}.contains(it.key()))return invalid;
+ if(params.contains("falseAlarmReports")){
+  const auto value=params["falseAlarmReports"];
+  if(value.isArray()){
+   QStringList names;const auto list=value.toArray();if(list.size()>10000)return invalid;
+   for(const auto& name:list){if(!name.isString()||!FalseAlarmReports::reportName(name.toString()))return invalid;names.append(name.toString());}
+   request.falseAlarmNames=names;request.falseAlarmReports=!names.isEmpty();
+  }else if(value.isBool())request.falseAlarmReports=value.toBool();
+  else return invalid;
+ }
  if(params.contains("upload")){if(!params["upload"].isBool())return invalid;request.upload=params["upload"].toBool();}
  if(params.contains("copyLink")){if(!params["copyLink"].isBool()||!request.upload)return invalid;request.copyLink=params["copyLink"].toBool();}
  if(params.contains("profileId")){const auto id=params["profileId"].toString();if(!params["profileId"].isString()||id.isEmpty()||id.size()>64||!request.upload)return invalid;request.profileId=id;}
@@ -185,10 +198,11 @@ Error DiagnosticsBundles::parse(const QJsonObject& params,BundleRequest& request
  return {};
 }
 void DiagnosticsBundles::create(const BundleRequest& request,JsonReply reply) {
- if(running_){reply({"diagnostics_busy","A diagnostics package is already being created; try again when it finishes",{}},{});return;}
+ if(running_){reply({"diagnostics_busy","A diagnostics package is already being created. Try again when it finishes.",{}},{});return;}
  const auto snapshot=operations_.settingsSnapshot();
  Context context;
  context.databasePath=operations_.databasePath();context.logsDirectory=stateRoot_+"/logs";context.defaultFolder=defaultFolder(snapshot);
+ if(auto* reports=operations_.falseAlarmReports())context.falseAlarmsDirectory=reports->directory();
  context.home=QDir::homePath();context.settings=snapshot.document;
  // Each provider says what of its settings a package may carry: a custom uploader
  // keeps the names of its headers, parameters and arguments and drops every value (#1361).
@@ -264,7 +278,7 @@ void DiagnosticsBundles::check(const QString& profileId,std::function<void(Error
   const auto tested=guarded->tested_.value(profileId);const auto failedAt=QDateTime::fromString(last["created"].toString(),Qt::ISODateWithMs);
   const bool testedSince=tested.isValid()&&failedAt.isValid()&&tested>failedAt;
   if(!testedSince&&QStringList{"failed","partial"}.contains(last["state"].toString())&&credentialOrConfigurationError({lastError["code"].toString(),{},{}})) {
-   done({"diagnostics_destination_failing","The last upload to this destination failed with a credential or configuration error, so the package was not uploaded. Fix the destination in Settings, then upload it.",
+   done({"diagnostics_destination_failing","The last upload to this destination failed due to a credential or configuration error, so the upload didn't start. Fix the destination in Destinations, then try again.",
     {{"profileId",profileId},{"operationId",last["operationId"]},{"lastError",lastError["code"]}}},target);return;
   }
   const auto previous=guarded->checked_.value(profileId);
@@ -275,7 +289,7 @@ void DiagnosticsBundles::check(const QString& profileId,std::function<void(Error
    // A provider test may answer on its worker thread; continue on the session thread.
    QMetaObject::invokeMethod(owner,[guarded,profileId,revision,target,done,tested] {
     if(!guarded)return;
-    if(tested){guarded->checked_.remove(profileId);done({"diagnostics_destination_unavailable","Test connection failed for this destination, so the package was not uploaded",{{"profileId",profileId},{"error",tested.toJson()}}},target);return;}
+    if(tested){guarded->checked_.remove(profileId);done({"diagnostics_destination_unavailable","Connection test failed for this destination, so the upload didn't start.",{{"profileId",profileId},{"error",tested.toJson()}}},target);return;}
     guarded->checked_.insert(profileId,{revision,QDateTime::currentDateTimeUtc()});guarded->destinationTested(profileId);
     done({},target);
    },Qt::QueuedConnection);
@@ -298,7 +312,7 @@ void DiagnosticsBundles::upload(QJsonObject result,const BundleRequest& request,
   if(error){result["uploadError"]=error.toJson();logging::warning(logApp(),"Diagnostics package not uploaded",{{"error",logging::errorFields(error)}});}
   reply({},result);
  };
- if(profileId.isEmpty()){settle(result,{"diagnostics_no_destination","No upload destination is set up, so the package was saved locally only",{}});return;}
+ if(profileId.isEmpty()){settle(result,{"diagnostics_no_destination","No upload destination is set up, so the upload didn't start. The package was saved locally.",{}});return;}
  QPointer<DiagnosticsBundles> guarded(this);
  const auto path=result["path"].toString();const bool copyLink=request.copyLink;
  check(profileId,[guarded,result,settle,profileId,path,copyLink](Error error,QJsonObject target) mutable {
@@ -315,10 +329,10 @@ void DiagnosticsBundles::upload(QJsonObject result,const BundleRequest& request,
    if(item.artifact.id.size())upload["historyId"]=item.artifact.id;
    result["upload"]=upload;
    if(op.state()!=OperationState::Completed||item.uploadStatus!="uploaded") {
-    auto error=item.error?item.error:op.error?op.error:Error{"diagnostics_upload_failed","The package was not uploaded",{}};
+    auto error=item.error?item.error:op.error?op.error:Error{"diagnostics_upload_failed","Couldn't upload the diagnostics package. The local copy was saved.",{}};
     error.details["operationId"]=op.id;settle(result,error);return;
    }
-   if(!item.linkAvailable()){settle(result,{"diagnostics_link_unavailable","The package was uploaded, but this destination gives it no link",{{"operationId",op.id}}});return;}
+   if(!item.linkAvailable()){settle(result,{"diagnostics_link_unavailable","The diagnostics package uploaded, but this destination doesn't create links.",{{"operationId",op.id}}});return;}
    result["link"]=item.receipt.directUrl;
    logging::info(logApp(),"Diagnostics package uploaded",{{"operationId",op.id},{"provider",op.destination.providerId},{"profileId",op.destination.profileId}});
    if(!copyLink){settle(result,{});return;}
@@ -509,13 +523,21 @@ QJsonObject DiagnosticsBundles::build(const Context& context,const BundleRequest
  QByteArray logBytes;for(const auto& line:selected)logBytes+=line.bytes;
  QList<QPair<QString,QByteArray>> entries{{"environment.json",environmentBytes},{"diagnostics.json",diagnosticsBytes},{"config.redacted.json",configBytes},
   {"operations.json",operationsBytes},{"coredumps.json",coredumpBytes},{"logs/putgd.jsonl",logBytes}};
+ // #2134: false-alarm reports, a deliberate exception to "no pixels or recognized text": whole reports, newest
+ // first, in an allowance of their own beside the 20 MiB, so they never push out log records. A preview counts
+ // them without reading them.
+ FalseAlarmReports::Selection reports;
+ if(request.falseAlarmReports&&!context.falseAlarmsDirectory.isEmpty())reports=FalseAlarmReports::select(context.falseAlarmsDirectory,from,to,request.operationId,FalseAlarmReports::bundleBytes,!request.preview,request.falseAlarmNames?&*request.falseAlarmNames:nullptr);
+ QJsonArray reportNames;
+ for(const auto& report:std::as_const(reports.reports)){reportNames.append(report.name);for(const auto& [name,bytes]:report.files)entries.append({"false-alarms/"+report.name+"/"+name,bytes});}
+ const QJsonObject reportSummary{{"included",reports.reports.size()},{"omitted",reports.omitted},{"invalid",reports.invalid},{"eligible",reports.eligible},{"bytes",double(reports.bytes)},{"maximumBytes",double(FalseAlarmReports::bundleBytes)},{"requested",request.falseAlarmReports},{"names",reportNames}};
  QJsonArray manifestFiles;for(const auto& [path,bytes]:entries)manifestFiles.append(QJsonObject{{"path",path},{"bytes",bytes.size()},{"sha256",sha256(bytes)}});
  QJsonObject scope{{"from",fromText},{"to",toText}};
  if(!request.operationId.isEmpty())scope["operationId"]=request.operationId;else scope["since"]=QString::number(request.sinceMs/60000)+"m";
  const QJsonObject manifest{{"schemaVersion",1},{"created",iso(now)},{"build",QJsonDocument::fromJson(buildManifestJson()).object()},
   {"redaction",request.includeNames?"names":"hashed"},{"scope",scope},{"files",manifestFiles},{"operations",operationList.size()},
   {"logs",QJsonObject{{"records",selected.size()},{"eligibleRecords",eligible},{"droppedRecords",dropped},{"sourceFiles",files.size()}}},
-  {"maximumBytes",maximumBytes}};
+  {"maximumBytes",maximumBytes},{"falseAlarmReports",reportSummary}};
  // A preview (the Settings dialog) shows what the package would hold and where it
  // would go, from the same selection, and writes nothing.
  if(request.preview) {
@@ -525,7 +547,7 @@ QJsonObject DiagnosticsBundles::build(const Context& context,const BundleRequest
   const auto folder=request.output.isEmpty()?context.defaultFolder:output.isDir()?output.absoluteFilePath():output.absolutePath();
   return {{"preview",true},{"files",names},{"redaction",request.includeNames?"names":"hashed"},{"scope",scope},{"operations",operationList.size()},
    {"operationList",summaries},{"logRecords",selected.size()},{"droppedLogRecords",dropped},{"folder",folder},{"defaultFolder",request.output.isEmpty()},
-   {"maximumBytes",maximumBytes}};
+   {"maximumBytes",maximumBytes},{"falseAlarmReports",reportSummary}};
  }
  ZipWriter zip(now);zip.add("manifest.json",QJsonDocument(manifest).toJson(QJsonDocument::Indented));
  for(const auto& [path,bytes]:entries)zip.add(path,bytes);
@@ -539,7 +561,7 @@ QJsonObject DiagnosticsBundles::build(const Context& context,const BundleRequest
  }else {
   const QFileInfo info(request.output);
   if(info.isDir())path=uniqueName(info.absoluteFilePath(),now);
-  else if(info.exists()||info.isSymLink()){error={"diagnostics_output_exists","A file already exists at the output path; choose another name or a folder",{{"path",request.output}}};return {};}
+  else if(info.exists()||info.isSymLink()){error={"diagnostics_output_exists","A file already exists at that path. Choose another name or a folder.",{{"path",request.output}}};return {};}
   else if(!request.output.endsWith(".zip",Qt::CaseInsensitive)){error={"invalid_request","The output path must be a folder or end in .zip",{}};return {};}
   else if(!info.dir().exists()){error={"diagnostics_output_unavailable","The output folder does not exist",{{"path",info.absolutePath()}}};return {};}
   else path=info.absoluteFilePath();
@@ -550,6 +572,6 @@ QJsonObject DiagnosticsBundles::build(const Context& context,const BundleRequest
  QJsonArray names;names.append("manifest.json");for(const auto& entry:entries)names.append(entry.first);
  return {{"path",path},{"bytes",archiveBytes.size()},{"sha256",sha256(archiveBytes)},{"redaction",request.includeNames?"names":"hashed"},
   {"files",names},{"operations",operationList.size()},{"logRecords",selected.size()},{"droppedLogRecords",dropped},
-  {"defaultFolder",inDefaultFolder},{"pruned",pruned}};
+  {"defaultFolder",inDefaultFolder},{"pruned",pruned},{"falseAlarmReports",reportSummary}};
 }
 }

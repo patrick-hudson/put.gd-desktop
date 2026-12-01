@@ -2,6 +2,7 @@
 #include "LocalServer.h"
 #include "RecordingBackend.h"
 #include "ScrollBackend.h"
+#include "FalseAlarmReports.h"
 #include "client/SessionProtocol.h"
 #include "core/BuildInfo.h"
 #include "core/Log.h"
@@ -87,6 +88,7 @@ int LocalServer::replyDeadlineMs(const QString& method) {
  // Checking a large folder over GVfs or KIOFuse stats every file before the reply.
  if(method=="upload.files")return uploadFilesReplyMs;
  if(method=="settings.importUploader")return uploaderImportReplyMs;
+ if(method=="operation.reportFalseAlarm")return falseAlarmReplyMs;
  // Setup runs gsettings and waits for the Shell, each with its own bound.
  if(method=="desktop.setup.recheck")return desktopSetupRecheckReplyMs;
  // The checker child has 40 s of its own (#293).
@@ -159,6 +161,12 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(!uiCommand_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
   uiCommand_("customUploader",p,std::move(reply));return;
  }
+ // #2149: the shown Proton destination and what its helper is loading now; inspect only.
+ if(method=="ui.protonDestination") {
+  if(!fields(p,{"action"},{})||p["action"]!="inspect"){reply(invalid(),{});return;}
+  if(!uiCommand_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
+  uiCommand_("protonDestination",p,std::move(reply));return;
+ }
  // #1871: the SFTP form in the open Destinations page, edited, pasted into, tested, trusted and
  // its folder created as a user does. Settings values only (the SSH key file's path among them,
  // #1892), never a password or passphrase.
@@ -200,6 +208,23 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  }
  // #1872: the Nextcloud and WebDAV forms in the open Destinations page, edited and signed in as a
  // user does. Settings values and button presses only, never a credential.
+ // #2079: Destinations → Encrypted links as a user drives it: inspect, mode {mode}, unlock or (#2118) test.
+ // #2118: show {profileId} opens Settings at that destination's card, as the tray's Capture region
+ // (encrypted) does while its check doesn't pass.
+ if(method=="ui.encryptedLinks") {
+  if(!fields(p,{"action"},{"profileId","mode"})||!QStringList{"inspect","mode","unlock","test","show"}.contains(p["action"].toString())||(p["action"]=="mode")!=p.contains("mode")||(p.contains("mode")&&!QStringList{"off","on","passphrase"}.contains(p["mode"].toString()))||(p.contains("profileId")&&!string(p,"profileId",64))||(p["action"]=="show"&&!p.contains("profileId"))){reply(invalid(),{});return;}
+  if(p["action"]=="show"){
+   if(!uiActivation_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
+   const auto id=p["profileId"].toString();if(!settings_.snapshot().profiles.contains(id)){reply({"profile_not_found","No destination has this ID.",{}},{});return;}
+   // #2145: a destination that can never encrypt has no card to open; nothing opens, and the answer says why.
+   // One whose mode is still on keeps its card in Settings (so Off is reachable), and opens as usual.
+   const auto mode=settings_.snapshot().profiles.value(id).value("encrypt").toObject().value("mode").toString(QStringLiteral("off"));
+   if(const auto unavailable=operations_.encryptUnavailableFor(id);!unavailable.isEmpty()&&mode=="off"){reply({"encrypt_unavailable",unavailable,{{"profileId",id}}},{});return;}
+   uiActivation_("encryptedLinks:"+id,[reply=std::move(reply),id](Error error){reply(error,{{"shown","encryptedLinks"},{"profileId",id}});});return;
+  }
+  if(!uiCommand_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
+  uiCommand_("encryptedLinks",p,std::move(reply));return;
+ }
  if(method=="ui.davDestination") {
   static const QHash<QString,QStringList> allowed{{"inspect",{"profileId"}},{"set",{"field","value","profileId"}},{"add",{"label","provider"}},{"appPassword",{"value","profileId"}},
    {"signIn",{"profileId"}},{"cancelSignIn",{"profileId"}},{"openBrowser",{"profileId"}},{"signOut",{"profileId"}},{"createFolder",{"profileId"}},{"test",{"profileId"}},{"unlock",{"profileId"}}};
@@ -216,26 +241,35 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   uiCommand_("davDestination",p,std::move(reply));return;
  }
  if(method=="action.invoke") {
-  if(!fields(p,{"action"},{"source","path","mode","delaySeconds","sensitiveText","captureStyle","person"})||(p.contains("person")&&!string(p,"person",128))||(p.contains("captureStyle")&&(p["action"]!="edit"||!p["captureStyle"].isBool()))||!string(p,"action")||(p.contains("source")&&!string(p,"source",32))||(p.contains("path")&&!string(p,"path",4096))||(p.contains("mode")&&(p["action"]!="record"||!string(p,"mode",16)))){reply(invalid(),{});return;}
+  if(!fields(p,{"action"},{"source","path","mode","delaySeconds","sensitiveText","captureStyle","person","encrypt"})||(p.contains("encrypt")&&!p["encrypt"].isBool())||(p.contains("person")&&!string(p,"person",128))||(p.contains("captureStyle")&&(p["action"]!="edit"||!p["captureStyle"].isBool()))||!string(p,"action")||(p.contains("source")&&!string(p,"source",32))||(p.contains("path")&&!string(p,"path",4096))||(p.contains("mode")&&(p["action"]!="record"||!string(p,"mode",16)))){reply(invalid(),{});return;}
   auto options=p;options.remove("action");options.remove("person");operations_.invoke(p["action"].toString(),reply,options,!fromPerson(p));return;
  }
  // "Upload with put.gd" from a file manager (#1105): absolute paths only; the
  // client resolves URIs first. A menu entry's client names its installation and
  // the resident refuses another's; the CLI and MCP name none.
  if(method=="upload.files") {
-  if(!fields(p,{"paths"},{"installation","profileId","sensitiveText"})||!p["paths"].isArray()||p["paths"].toArray().isEmpty()||p["paths"].toArray().size()>10000
+  // #2079: encrypt {enabled, passphrase?}: this upload's own Encrypt choice, and putgd-cli upload --passphrase-file's passphrase.
+  const auto encrypt=p["encrypt"].toObject();
+  if(p.contains("encrypt")&&(!p["encrypt"].isObject()||!encrypt["enabled"].isBool()||!fields(encrypt,{"enabled"},{"passphrase"})||(encrypt.contains("passphrase")&&(!encrypt["enabled"].toBool()||!string(encrypt,"passphrase",1024)||encrypt["passphrase"].toString().normalized(QString::NormalizationForm_C).toUtf8().size()>1024||encrypt["passphrase"].toString().contains('\n')||encrypt["passphrase"].toString().contains('\r'))))){reply(invalid(),{});return;}
+  if(!fields(p,{"paths"},{"installation","profileId","sensitiveText","encrypt"})||!p["paths"].isArray()||p["paths"].toArray().isEmpty()||p["paths"].toArray().size()>10000
      ||(p.contains("installation")&&!QStringList{"system","appimage"}.contains(p["installation"].toString()))||(p.contains("sensitiveText")&&p["sensitiveText"]!="prompt"&&p["sensitiveText"]!="report")||(p.contains("profileId")&&!string(p,"profileId",64))){reply(invalid(),{});return;}
   QStringList paths;for(const auto& value:p["paths"].toArray()){if(!value.isString()||value.toString().isEmpty()||value.toString().size()>4096||!QDir::isAbsolutePath(value.toString())){reply(invalid(),{});return;}paths.append(value.toString());}
   // #1804: put.gd's own menu entry (it names its installation) asks a person; the CLI and MCP get operation.decide.
   const auto sensitive=p["sensitiveText"].toString(p.contains("installation")?QStringLiteral("prompt"):QStringLiteral("report"));
-  operations_.uploadFiles(paths,p["profileId"].toString(),p["installation"].toString(),std::move(reply),sensitive);return;
+  // #2118: putgd-cli upload --encrypt where the encrypted-page check hasn't passed sends nothing and says why.
+  if(encrypt["enabled"].toBool())if(auto refusal=operations_.encryptRefusal(QString::fromLatin1(OperationService::fileManagerAction),p["profileId"].toString(),p["installation"].toString())){
+   // #2119: a menu entry's person gets that destination's Encrypted links card, with its Test, beside the notice.
+   if(p.contains("installation")&&refusal.code=="encrypt_check_required")operations_.announceEncryptCheckRequired(refusal.details["profileId"].toString());
+   reply(refusal,{});return;
+  }
+  operations_.uploadFiles(paths,p["profileId"].toString(),p["installation"].toString(),std::move(reply),sensitive,encrypt);return;
  }
  if(method=="editor.open") {
   if(!fields(p,{},{"source","path","captureStyle"})||(p.contains("source")&&!string(p,"source",32))||(p.contains("path")&&!string(p,"path",4096))||(p.contains("captureStyle")&&!p["captureStyle"].isBool())){reply(invalid(),{});return;}
   operations_.invoke("edit",reply,p);return;
  }
  // Agent control of the one open editor; the helper validates each command.
- if(QStringList{"editor.inspect","editor.apply","editor.preview","editor.saveCopy","editor.copy","editor.fileDialog","editor.submit","editor.cancel","editor.raise"}.contains(method)) {
+ if(QStringList{"editor.inspect","editor.apply","editor.preview","editor.saveCopy","editor.copy","editor.fileDialog","editor.encrypt","editor.submit","editor.cancel","editor.raise"}.contains(method)) {
   if(!string(p,"id")){reply(invalid(),{});return;}
   auto params=p;params.remove("id");operations_.editorCommand(p["id"].toString(),method.mid(7),params,reply);return;
  }
@@ -332,7 +366,9 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
    // The review window's feel controls (S, N, = / -, a cover bar's slide, the "+n" chip, [ ], Up / Down).
    "setSkimming","setSnapping","zoomIn","zoomOut","retimeCover","moreCovers","markSelection","editPoint",
    // A cut's Set to playhead and the overview track.
-   "setCutEdge","scrollTimeline"};
+   "setCutEdge","scrollTimeline",
+   // #2079: the Encrypt toggle beside Upload.
+   "encrypt"};
   // The numbers are plain JSON numbers (the window checks ranges and whole values); the strings are bounded.
   const auto number=[&](const char* key){return !p.contains(key)||p[key].isDouble();};
   if(!fields(p,{"id","action"},{"time","speed","kind","rect","maskId","strength","format","codec","start","end","cutId","editId","edge","level","mode","dx","dy","delta","open","width","height","on","at"})||!string(p,"id")||!string(p,"action",32)||!actions.contains(p["action"].toString())
@@ -344,12 +380,21 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   operations_.recordingCommand("review",p,reply);return;
  }
  if(method=="recording.saveCopy") {if(!fields(p,{"id","path"},{"overwrite"})||!string(p,"id")||!string(p,"path",4096)||(p.contains("overwrite")&&!p["overwrite"].isBool())){reply(invalid(),{});return;}operations_.recordingCommand("saveCopy",p,reply);return;}
- if(method=="recording.upload") {if(!fields(p,{"id","revision"})||!string(p,"id")||!p["revision"].isDouble()){reply(invalid(),{});return;}operations_.recordingCommand("upload",p,reply);return;}
+ // #2079: encrypt decides this upload alone; the review's Encrypt toggle is left as the user set it.
+ if(method=="recording.upload") {if(!fields(p,{"id","revision"},{"encrypt"})||!string(p,"id")||!p["revision"].isDouble()||(p.contains("encrypt")&&!p["encrypt"].isBool())){reply(invalid(),{});return;}
+  operations_.recordingCommand("upload",p,reply);return;}
+ // #2079: the Encrypt toggle beside Upload in the editor and recording review, for a capture that hasn't started uploading.
+ if(method=="operation.encrypt") {if(!fields(p,{"id","enabled"})||!string(p,"id")||!p["enabled"].isBool()){reply(invalid(),{});return;}operations_.setEncrypt(p["id"].toString(),p["enabled"].toBool(),reply);return;}
  if(method=="operation.recent") {if(!p.isEmpty())reply(invalid(),{});else operations_.recent(reply);return;}
  // #1804, #1898: Redact and upload, Open in editor, Upload anyway or Cancel for a capture waiting in sensitive_text_found.
  if(method=="operation.decide") {
   if(!fields(p,{"id","choice"},{"prompt"})||!string(p,"id")||!string(p,"choice",16)||(p.contains("prompt")&&(!p["prompt"].isDouble()||p["prompt"].toDouble()!=p["prompt"].toInt()||p["prompt"].toInt()<1))){reply(invalid(),{});return;}
   operations_.decideSensitive(p["id"].toString(),p["choice"].toString(),reply,p["prompt"].toInt());return;
+ }
+ // #2134: Not sensitive for a capture's sensitive text warning, or in the editor it opened: a false-alarm report.
+ if(method=="operation.reportFalseAlarm") {
+  if(!fields(p,{"id"})||!string(p,"id")){reply(invalid(),{});return;}
+  operations_.reportFalseAlarm(p["id"].toString(),reply);return;
  }
  if(method=="operation.cancel"&&p.contains("itemId")) {if(!fields(p,{"id","itemId"})||!string(p,"id")||!string(p,"itemId")) {reply(invalid(),{});return;}operations_.cancel(p["id"].toString(),reply,p["itemId"].toString());return;}
  if(method.startsWith("operation.")) {
@@ -382,9 +427,9 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   }
   HistoryQuery q;q.search=p["search"].toString();q.category=p["category"].toString();q.mime=p["mime"].toString();q.profileId=p["profileId"].toString();q.uploadStatus=p["uploadStatus"].toString();q.localStatus=p["localStatus"].toString();q.remoteStatus=p["remoteStatus"].toString();q.from=p["from"].toString();q.to=p["to"].toString();history_.counts(q,days,reply);return;
  }
- if(method=="history.detail"||method=="history.preview"||method=="history.copyLink"||method=="history.unlockLinkCredentials"||method=="history.unlockCredentials"||method=="history.copyImage"||(method.startsWith("delete.")&&method!="delete.prepare"&&method!="delete.confirm")) {
+ if(method=="history.detail"||method=="history.preview"||method=="history.copyLink"||method=="history.forgetKey"||method=="history.unlockLinkCredentials"||method=="history.unlockCredentials"||method=="history.copyImage"||(method.startsWith("delete.")&&method!="delete.prepare"&&method!="delete.confirm")) {
   // history.preview alone takes an optional boolean retry (Retry preview).
-  if(!fields(p,{"id"},method=="history.preview"?QStringList{"retry"}:QStringList{})||!string(p,"id")||(p.contains("retry")&&!p["retry"].isBool())) {reply(invalid(),{});return;}const auto id=p["id"].toString();if(method=="history.detail")history_.detail(id,[this,reply](Error e,QJsonObject data){if(!e&&operations_.operationSettling(data.value("operationId").toString()))data["settling"]=true;reply(e,data);});else if(method=="history.preview")history_.preview(id,reply,p["retry"].toBool());else if(method=="history.copyLink")history_.copyLink(id,reply);else if(method=="history.unlockLinkCredentials")history_.unlockLinkCredentials(id,reply);else if(method=="history.unlockCredentials")history_.unlockItemCredentials(id,reply);else if(method=="history.copyImage")history_.copyImage(id,reply);else if(method=="delete.inspect")history_.inspectDelete(id,reply);else if(method=="delete.retry")history_.retryDelete(id,reply);else if(method=="delete.cancel")history_.cancelDelete(id,reply);else reply({"unknown_method","Unknown deletion method",{}},{});return;
+  if(!fields(p,{"id"},method=="history.preview"?QStringList{"retry"}:QStringList{})||!string(p,"id")||(p.contains("retry")&&!p["retry"].isBool())) {reply(invalid(),{});return;}const auto id=p["id"].toString();if(method=="history.detail")history_.detail(id,[this,reply](Error e,QJsonObject data){if(!e&&operations_.operationSettling(data.value("operationId").toString()))data["settling"]=true;reply(e,data);});else if(method=="history.preview")history_.preview(id,reply,p["retry"].toBool());else if(method=="history.copyLink")history_.copyLink(id,reply);else if(method=="history.forgetKey")history_.forgetEncryptKey(id,reply);else if(method=="history.unlockLinkCredentials")history_.unlockLinkCredentials(id,reply);else if(method=="history.unlockCredentials")history_.unlockItemCredentials(id,reply);else if(method=="history.copyImage")history_.copyImage(id,reply);else if(method=="delete.inspect")history_.inspectDelete(id,reply);else if(method=="delete.retry")history_.retryDelete(id,reply);else if(method=="delete.cancel")history_.cancelDelete(id,reply);else reply({"unknown_method","Unknown deletion method",{}},{});return;
  }
  if(method=="history.copyLinks") {
   if(!fields(p,{"ids"})||!p["ids"].isArray()||p["ids"].toArray().isEmpty()||p["ids"].toArray().size()>1000) {reply(invalid(),{});return;}
@@ -402,8 +447,8 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   QStringList ids;for(const auto& id:p["ids"].toArray()) {if(!id.isString()||id.toString().isEmpty()||id.toString().size()>128) {reply(invalid(),{});return;}ids.append(id.toString());}
   if(method=="delete.prepare")history_.prepareDelete(ids,reply);else history_.deleteConfirmed(ids,p["acknowledgement"].toString(),reply);return;
  }
- if(QStringList{"setup.connectAccount","setup.inspectAccount","setup.createFolder","setup.storeSharePassword","setup.signOut","setup.trustHostKey"}.contains(method)) {
-  const bool hasInput=method=="setup.createFolder"||method=="setup.storeSharePassword"||method=="setup.trustHostKey";
+ if(QStringList{"setup.connectAccount","setup.inspectAccount","setup.createFolder","setup.storeSharePassword","setup.signOut","setup.trustHostKey","setup.storeEncryptPassphrase","setup.unlockEncryptPassphrase"}.contains(method)) {
+  const bool hasInput=method=="setup.createFolder"||method=="setup.storeSharePassword"||method=="setup.trustHostKey"||method=="setup.storeEncryptPassphrase";
   if(!fields(p,hasInput?QStringList{"profileId","expectedRevision","input"}:QStringList{"profileId","expectedRevision"})||!string(p,"profileId")||!p["expectedRevision"].isString()||(hasInput&&!p["input"].isObject())){reply(invalid(),{});return;}
   if(!setup_){reply({"setup_unavailable","This resident has no setup service",{}},{});return;}
   setup_->start(method.mid(6),p["profileId"].toString(),p["expectedRevision"].toString(),p["input"].toObject(),std::move(reply));return;
@@ -445,9 +490,9 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(!openLink_){reply({"ui_unavailable","This resident cannot open links",{}},{});return;}
   history_.detail(p["id"].toString(),[open=openLink_,reply](Error e,QJsonObject data){
    if(e){reply(e,{});return;}
-   if(!data["linkAvailable"].toBool()){reply({"link_unavailable","This recorded link is no longer available",{}},{});return;}
-   open(QUrl(data["receipt"].toObject()["directUrl"].toString()),[reply](const QJsonObject& result){
-    if(result["opened"].toBool())reply({},result);else reply({"link_not_opened","The link could not be opened on this desktop",result},{});
+   if(!data["linkAvailable"].toBool()){reply({"link_unavailable","This link is no longer available.",{}},{});return;}
+   open(QUrl(data["link"].toString()),[reply](const QJsonObject& result){
+    if(result["opened"].toBool())reply({},result);else reply({"link_not_opened","Couldn't open the link in your browser.",result},{});
    });
   });
   return;
@@ -529,7 +574,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   entry.operationId=p["operationId"].toString();entry.profileId=p["profileId"].toString();entry.itemName=p["itemName"].toString();
   entry.subject=entry.kind+":"+entry.code+":"+(entry.historyId.isEmpty()?entry.operationId:entry.historyId);
   const auto id=errorLog_->record(entry);
-  if(id.isEmpty()){reply({"error_log_full","The error log can't keep up; this entry wasn't saved",{}},{});return;}
+  if(id.isEmpty()){reply({"error_log_full","The error log queue is full, so this entry wasn't saved.",{}},{});return;}
   reply({},{{"id",id}});return;
  }
  // Drives the open Settings → Error log page the way a user does.
@@ -546,6 +591,14 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
      ||(p.contains("resolvedOnly")&&(action!="clear"||!p["resolvedOnly"].isBool()))){reply(invalid(),{});return;}
   if(!uiCommand_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
   uiCommand_("errorLog",p,std::move(reply));return;
+ }
+ // #2151: show a Settings page by key, or read one's cards and visible rows.
+ if(method=="ui.settingsPage") {
+  static const QStringList pages{"General","Capture","Output","Text","Shortcuts","Advanced","Errors"};
+  if(!fields(p,{"action"},{"page"})||!p["action"].isString()||!QStringList{"inspect","show"}.contains(p["action"].toString())
+     ||(p["action"]=="show"&&!p.contains("page"))||(p.contains("page")&&(!p["page"].isString()||!pages.contains(p["page"].toString())))){reply(invalid(),{});return;}
+  if(!uiCommand_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
+  uiCommand_("settingsPage",p,std::move(reply));return;
  }
  if(method=="ui.historySaveDiagnostics") {
   if(!fields(p,{"id"})||!string(p,"id",128)){reply(invalid(),{});return;}
@@ -580,7 +633,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  if(method=="settings.reorderProfiles") {
   if(!fields(p,{"order","expectedRevision"})||!p["order"].isArray()||p["order"].toArray().size()>64||!p["expectedRevision"].isString()) {reply(invalid(),{});return;}
   // Reorder only the accepted document it was read from; the save rechecks the file under its lock.
-  if(p["expectedRevision"].toString()!=settings_.revision()) {reply({"config_conflict","Configuration changed; reload or rebase before saving.",{{"observedRevision",settings_.metadata()["observedRevision"]}}},{});return;}
+  if(p["expectedRevision"].toString()!=settings_.revision()) {reply({"config_conflict","Settings changed elsewhere. Reload before saving.",{{"observedRevision",settings_.metadata()["observedRevision"]}}},{});return;}
   QJsonObject document;if(auto error=Settings::reorderProfiles(settings_.document(),p["order"].toArray(),document)) {reply(error,{});return;}
   if(document==settings_.document()) {reply({},{{"changed",false},{"metadata",settings_.metadata()}});return;}
   QPointer<LocalServer> guarded(this);settings_.saveAsync(document,p["expectedRevision"].toString(),[guarded,reply](Result result) {if(guarded)reply(result.error,{{"changed",true},{"metadata",guarded->settings_.metadata()}});});return;
@@ -629,7 +682,29 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  else if(method=="history.clear")history_.clear(reply);
  else if(method=="cache.clear")operations_.cleanup(reply);
  // Removes every persistent log file and starts a new one (#74).
- else if(method=="logs.clear")operations_.background([](Error& error){return logging::clear(error);},reply);
+ else if(method=="logs.clear")operations_.background([reports=operations_.falseAlarmReports()](Error& error){
+  // #2134: Clear logs removes the false-alarm reports too: they live beside the logs and hold screen content. They go
+  // even when clearing the logs fails, and the answer says how both went.
+  Error logsError;auto result=logging::clear(logsError);
+  const auto removed=reports?reports->clear():FalseAlarmReports::Removed{};
+  result["removedReports"]=removed.reports;result["removedReportBytes"]=double(removed.bytes);
+  if(removed.reports)logging::info(logApp(),"False alarm reports cleared",{{"reports",removed.reports},{"bytes",double(removed.bytes)}});
+  if(logsError){
+   auto details=logsError.details;details["removedReports"]=removed.reports;details["removedReportBytes"]=double(removed.bytes);if(removed.left)details["reportsLeft"]=removed.left;
+   const auto reportsLine=removed.left?QStringLiteral(" The false-alarm reports weren't all deleted either."):removed.reports==1?QStringLiteral(" 1 false-alarm report was deleted."):removed.reports>1?QStringLiteral(" %1 false-alarm reports were deleted.").arg(removed.reports):QString();
+   error={logsError.code,logsError.message+reportsLine,details};
+   return QJsonObject{};
+  }
+  // A report still there afterwards is said, never passed over: the logs are cleared, the reports are not all gone.
+  if(removed.left){
+   auto details=result;details["reportsLeft"]=removed.left;
+   error={"false_alarm_clear_incomplete",removed.left<0?QStringLiteral("Logs cleared, but the false-alarm reports folder isn't put.gd's own folder, so its reports weren't deleted."):QStringLiteral("Logs cleared, but %1 false-alarm report folder(s) couldn't be deleted.").arg(removed.left),details};
+   logging::warning(logApp(),"False alarm reports not all cleared",{{"left",removed.left}});
+   return QJsonObject{};
+  }
+  return result;},reply);
+ // #2134: the saved false-alarm reports, without their contents.
+ else if(method=="diagnostics.falseAlarms"){if(!p.isEmpty()){reply(invalid(),{});return;}auto* reports=operations_.falseAlarmReports();if(!reports){reply({"false_alarm_unavailable","Reports can't be saved here",{}},{});return;}operations_.background([reports](Error&){return reports->list();},reply);}
  else reply({"unknown_method","Unknown session method",{}},{});
 }
 
@@ -639,15 +714,15 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
 void LocalServer::noteOutcome(const QString& method,const QJsonObject& p,Error& error) {
  if(!errorLog_)return;
  static const QHash<QString,QString> kinds{
-  {"history.copyLink","copy"},{"history.copyLinks","copy"},{"history.copyImage","copy"},{"history.qr","copy"},{"operation.copy","copy"},
+  {"history.copyLink","copy"},{"history.copyLinks","copy"},{"history.forgetKey","history"},{"history.copyImage","copy"},{"history.qr","copy"},{"operation.copy","copy"},
   {"history.copyText","text_recognition"},{"text.recognize","text_recognition"},
   {"history.share","share_link"},{"history.revokeLink","share_link"},{"history.openLink","share_link"},
-  {"history.unlockLinkCredentials","credentials"},{"history.unlockCredentials","credentials"},{"setup.unlockCredentials","credentials"},{"setup.storeCredentials","credentials"},{"setup.storeSharePassword","credentials"},
+  {"history.unlockLinkCredentials","credentials"},{"history.unlockCredentials","credentials"},{"setup.unlockCredentials","credentials"},{"setup.storeCredentials","credentials"},{"setup.storeSharePassword","credentials"},{"setup.storeEncryptPassphrase","credentials"},{"setup.unlockEncryptPassphrase","credentials"},
   {"setup.testDestination","destination_test"},{"setup.connectAccount","destination_setup"},{"setup.createFolder","destination_setup"},{"setup.signOut","destination_setup"},{"setup.trustHostKey","destination_setup"},
   {"delete.prepare","deletion"},{"delete.confirm","deletion"},{"delete.retry","deletion"},{"delete.cancel","deletion"},
-  {"operation.retry","upload"},{"operation.retryLocalSave","local_save"},{"operation.cancel","upload"},{"upload.files","upload"},
+  {"operation.retry","upload"},{"operation.retryLocalSave","local_save"},{"operation.cancel","upload"},{"operation.encrypt","upload"},{"upload.files","upload"},
   {"recording.start","recording"},{"recording.stop","recording"},{"recording.upload","recording"},{"recording.saveCopy","recording"},
-  {"diagnostics.bundle","diagnostics"},{"settings.save","settings_save"},{"settings.patch","settings_save"},{"settings.reorderProfiles","settings_save"},{"settings.importUploader","settings_save"},
+  {"diagnostics.bundle","diagnostics"},{"operation.reportFalseAlarm","diagnostics"},{"settings.save","settings_save"},{"settings.patch","settings_save"},{"settings.reorderProfiles","settings_save"},{"settings.importUploader","settings_save"},
   {"history.clear","history"},{"history.forget","history"},{"cache.clear","history"},{"action.invoke",""}};
  if(!kinds.contains(method))return;
  // A diagnostics preview writes nothing; its refusal is the dialog's own message.
@@ -694,12 +769,12 @@ void LocalServer::actOnError(const QJsonObject& entry,const QString& action,Json
   dispatch(request("delete.prepare",{{"ids",ids}}),[guarded,request,historyId,ids,answer](Error error,QJsonObject preview){
    if(error){answer(error,{});return;}
    const auto target=preview["targets"].toArray().first().toObject();
-   if(!target["destinationRemoved"].toBool()){answer({"destination_not_removed","This file's destination is in Settings again, so put.gd can delete it there. Delete it from History instead.",{{"historyId",historyId}}},{});return;}
+   if(!target["destinationRemoved"].toBool()){answer({"destination_not_removed","This file's destination is back in Destinations, so put.gd can delete it there. Delete it from History instead.",{{"historyId",historyId}}},{});return;}
    const auto retainedBy=target["retainedBy"].toString();
-   if(!target["forgettable"].toBool()){answer({"history_record_retained",retainedBy=="sharing"?QStringLiteral("This file can't be removed from History yet: a share link change hasn't finished. Check its link in History first."):QStringLiteral("This file can't be removed from History yet: an earlier deletion may have reached the destination. Check the file there."),{{"historyId",historyId},{"retainedBy",retainedBy}}},{});return;}
+   if(!target["forgettable"].toBool()){answer({"history_record_retained",retainedBy=="sharing"?QStringLiteral("Couldn't remove this file from History because a share link change hasn't finished. Check its link in History first."):QStringLiteral("Couldn't remove this file from History because an earlier deletion may have reached the destination. Check the file there first."),{{"historyId",historyId},{"retainedBy",retainedBy}}},{});return;}
    if(!guarded){answer({"error_log_unavailable","This resident keeps no error log",{}},{});return;}
    guarded->dispatch(request("history.forget",{{"ids",ids}}),[historyId,answer](Error error,QJsonObject result){
-    if(!error&&result["removed"].toInt()<1)error={"history_record_retained","This file can't be removed from History yet: a deletion or link change started meanwhile.",{{"historyId",historyId}}};
+    if(!error&&result["removed"].toInt()<1)error={"history_record_retained","Couldn't remove this file from History because a deletion or share link change started.",{{"historyId",historyId}}};
     answer(error,result);
    });
   });

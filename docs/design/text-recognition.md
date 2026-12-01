@@ -921,7 +921,7 @@ other tool active it does not. The user's side is in the
   dialog. A binary code's row shows its kind and length only, with Copy and Open link disabled.
 - **Quick redact** is a menu in the Redact tool's panel (Email addresses, Phone numbers, IP
   addresses, Card numbers, Keys and tokens, My username and name, My redaction list, All of
-  these, and Remove suggestions) with "Suggestions only. Recognition can miss text." always
+  these, and Remove suggestions) with "Check the image before uploading. Detection can miss text." always
   beside it.
   - The second read of uncertain tokens is matched apart from the first. Quick redact matches
     the first read, then a page where each second-read word replaces the first-read words whose
@@ -1184,18 +1184,78 @@ other tool active it does not. The user's side is in the
       byte or word groups or more, or twelve byte groups or more without one; the groups (and the
       offset) are skipped, while the text column after them is only evidence for the fallback below
       and is still matched. A fingerprint of exactly ten groups of four hex is skipped;
-    - a digest: up to four words joined, 129 characters at most, 32, 40, 56, 64, 96 or 128 hex
-      characters within two as read. It is skipped when it starts its row (after a line number)
-      before a ref (`refs/…`, `HEAD`) or a file name in its own column (within four characters of it,
-      not in a pane beside it, #1958), the rest of that column at most a word in brackets. It is also skipped on the rows after a checksum tool (`md5sum`, `sha*sum`, `b2sum`,
+    - a digest: up to six words joined, 130 characters at most, whose length is within two of 32,
+      40, 56, 64, 96 or 128 and that hold a digit once the confusions are mapped. Each word is hex
+      as read: at most one character in eight outside hex once the confusions are mapped (the same
+      test for the glued label's value below). Each word joins
+      within one and a half characters of the furthest right edge so far, and, once the words so far
+      already make a digest, within 0.95 of a character or less (under a space: two digests or a
+      digest and a hex secret printed side by side stay apart); the longest join that reaches a
+      digest's length counts (#2084: a SHA-256
+      split after 42 characters is not a SHA-1 and a remainder). It is skipped when it starts its row
+      (after a line number) before a ref (`refs/…`, `HEAD`) or a file name in its own column (within
+      four characters of it, not in a pane beside it, #1958), the rest of that column at most a word in
+      brackets. #2084: the file name may also be read as recognition reads one, filling the rest of
+      the column, up to five words once its split pieces are joined back (below):
+      - after sha256sum's binary-mode `*` read as one or two of `*`, `=`, `|`, `~`, `+` and `§`, as a
+        word of its own or stuck to the name's start;
+      - with pieces less than three quarters of a character apart joined back, and an extension
+        split off after the dot in one or two pieces within one and a half characters
+        (`IMG_20261117_082356.` `jpg`, `.` `j` `pg`; a letter, then up to eleven letters or digits);
+      - with spaces (`Screenshot From 2026-11-10 01-21-08.png`) only after a gap of one and a half
+        characters or more from the digest, or after the binary mark as a word of its own (on the
+        rows after any of the commands below, whatever the gap): a digit somewhere in the name, no
+        word naming a secret, and no word of eight letters and digits or more with both before its
+        extension. The last word is the file name.
+      Here and in the rules below, a word names a secret when a part of it, split at anything but an
+      ASCII letter, at a lowercase-to-capital change and before the last capital of a run of
+      capitals when a lowercase letter follows it (`apiKey`, `APISecret`, `my-secret`, `TOKEN2`), is,
+      ignoring case, a secret word:
+      `secret`, `key`, `token`, `password`, `passwd`, `pwd`, `signing`, `private`, `hmac`, `auth`,
+      `credential`, `credentials`, `apikey` or `api`.
+    - a checksum listing whose command scrolled away (#2084): a row with a digest at its start and
+      more words in its column, right below or above a row skipped by the rule before for its own file
+      name or ref (its digest starting within four characters of that one's, within two and a half
+      heights), when its name's words run together have a digit and after it end in `.`, `-`, `«` or
+      `,` (a space may follow) and a common file extension, in any case: `png`, `jpg`, `jpeg`, `gif`,
+      `webp`, `heic`, `svg`, `pdf`, `txt`, `csv`, `md`, `log`, `json`, `xml`, `yml`, `yaml`, `gz`, `xz`,
+      `bz`, `bz2`, `zst`, `zip`, `tar`, `tgz`, `7z`, `iso`, `img`, `deb`, `rpm`, `AppImage`, `mp4`,
+      `webm`, `mkv`, `mov`, `mp3`, `wav`, `sql`, `sh`, `py`, `exe`, `bin` or `dmg`
+      (`Sc` `reen-Capture-2026-10-26-00-49-08` `-png`). One of its words is shaped like a file's stem:
+      after at most two marks, it starts with two letters or more, and after letters and digits
+      alone comes a `-` or `_`, followed by a digit, with only letters, digits, `-` or `_` allowed in
+      between
+      (so `rotated 2026-01-01 - log` and `2026-01-01-utc` are no name), its words
+      hold no `=` but the binary mark, and they name no secret. A row found this way vouches for no other.
+    - git log's abbreviated hash before its full one (`--format='%h %H …'`, #2084): the row's first
+      word (after a line number or a lone mark) of 6 to 12 characters with a digit, hex after the confusions but for one character, then within
+      four characters a digest of 40 or 64 characters (within two). Compared without case, after the
+      confusions and with `¢` read as `c`, the abbreviation is at most two edits (one for six
+      characters) from the start of the full hash, and no word on the row names a secret. Such a row
+      is skipped only when the row right above or below is one too, its abbreviation within four
+      characters of this one's and within two and a half heights.
+    - a lockfile's `sha256:` stuck to its value as read (#2084): a word that starts, after an
+      optional `"`, `'`, `(` or `[`, with `sha` and `1`, `224`, `256`, `384`, `512`, or a misreading of
+      `256` (`25` or `2S` then `6` or `e`) or of `512` (`5` or `S`, then `1`, `l` or `I`, then `2`),
+      then up to three of `:`, `;`, `l`, `I`, `i`, `J`, `j`, `f`, `t`, `|`, `!`, `[`, `]` and `(`, then
+      six characters of hex or `o`, `O`, `l`, `I`. Its value is the rest of the word, hex as read, and
+      the hex words after it, six words at most with the label's, each within one and a half
+      characters of the word before (0.95 or less once the value is a digest's length), to 32, 40,
+      64, 96 or 128 characters within two; the word and
+      those words are skipped, nothing else on the row. A label read right (`sha256:`, `sha512-`)
+      takes the hash-word rule instead, and a misread one is not skipped on a row with a secret word
+      or right after an authorization scheme (`Bearer`, `Basic`, `token`, `bot`, `digest`,
+      `negotiate`).
+    - a digest on the rows after a checksum tool (`md5sum`, `sha*sum`, `b2sum`,
       `b3sum`, `cksum`, as read too: `mdSsum`), a git plumbing command (`rev-parse`, `show-ref`,
       `ls-remote`, `rev-list`, `cat-file`, `submodule` and the like) or `podman`/`docker` with
       `--no-trunc`, `inspect` or `--digests`. The row is cut into columns at gaps of more than four
       characters; the first column whose words (after a line number) hold the whole command anchors
       the rows. Each later row needs a column starting within four characters of the anchor (after a
       line number only when the command's row has one), right below the row before (within two and a
-      half heights), a digest there followed by nothing or one more word, the first row's form, and
-      no `=` anywhere on the row; anything else, or 200 rows, ends them;
+      half heights), a digest there followed by nothing, one more word, or a file name as recognition
+      reads one (above, #2084), the first row's form, and no `=` anywhere on the row but the binary
+      mark at the name's start; anything else, or 200 rows, ends them;
     - the value of a label that names an identifier, a public key or a signature, from these
       families: request, trace and event identifiers in hex and dashes (`ID`, `Event ID`, `trace_id`,
       `span_id`, `request_id`, `req`, `correlation_id`, `Boot ID`, `Machine ID`,
@@ -1230,7 +1290,12 @@ other tool active it does not. The user's side is in the
     to 16 hex and a word containing an algorithm's name, `sha2`, `md5`, `rsa`, `ed25519`, `x86_64` or
     `aarch64`, are not such words), or when the segment joined holds a known prefix's token or a JSON
     web token. The same holds for a segment that ends its row when the next row's first segment
-    starts at that row's first word and holds such a word. This restores the ordinary matching of
+    starts at that row's first word and holds such a word, unless the row is a digest's row (before a
+    file name or ref, or after a checksum command) whose last word alone passes the file-name test
+    (no space, `=` or `:` in it, and either a name ending in a letter, digit, `_`, `)` or `-`, a
+    dot and an extension of a letter and up to eleven letters or digits, or a path with a slash and
+    something after it, `refs/…` included; #2084): a token's head would end its row, so the next row is matched
+    as its own. This restores the ordinary matching of
     those words; it doesn't by itself guarantee a mark.
   - Not keys either (#1940):
     - the repeated-run rule (above) skips a run whose commonest letters as read (up to four, making
@@ -1245,6 +1310,15 @@ other tool active it does not. The user's side is in the
       confusions above, such as `l`, `I`, `i`, `|`, `!` for `1` and `S` for `5`), not counting an `o`
       or `O` read for zero, so a receipt's leaders
       (`ccooecoo`) and a page's ornament read as `EOEOEOOOOO` (#1975) are no hex;
+    - a hex run takes in no word that is a clock time of its own (one or two digits, a colon, two
+      digits, and optionally a colon and two more, then at most a comma or a dot) when the part of
+      the segment being matched also holds, as a word of its own, an English weekday or month in
+      three letters with a capital (`Mon` to `Sun`, and `Jan` to `Nov` but for `Feb`, which like `Dec`
+      is all hex letters; a comma or dot after it allowed), which no hex word is, and `ps` always
+      shows the weekday; so `ps`'s start time (`625799 625287 Sat Oct 24 01:26:36 2026`, hex only
+      through `Sat` and `Oct` misread) is no hex (#2084). A run beside the time is still tried without
+      it; a colon misread inside one hex word, or a clock-shaped piece with no such date word beside
+      it, does not count;
     - a hash word names a digest only in the run's own segment or in up to three words and 32
       characters on each side of it, stopping at a word with seven hex characters in a row or a gap
       wider than 30 characters, so a `commit <sha>` in another window on the same row leaves a hex
@@ -1376,7 +1450,10 @@ other tool active it does not. The user's side is in the
     four or more (`4111 111111111111`), or the start of one with a tail of up to three digits, or four
     after twelve, split off (`25285945833551 94`, `411111111111 1111`); a phone's `273` before a
     16-digit number and an EAN-13 before a date are no card. A number read as one word keeps the
-    earlier rule. A card number is never all zeros.
+    earlier rule. A card number is never all zeros, nor a date with its time as the phone kind reads
+    one (`2026-11-24-21-54-26-123`), nor 14 digits that are a whole date and time, or 17 with its
+    milliseconds (`20261124215421`, `20261124215421009`: no card issuer's numbers start 19 or 20)
+    (#2076). A card label before it still lets the earlier card check take it (below).
   - A counted row is no card or phone number:
     - three groups or more of up to nine digits, stepping up or down by the same one or multiple
       of five, all of them, or four in a row (calendar days after a week number, `2023 2024 2025
@@ -1396,6 +1473,12 @@ other tool active it does not. The user's side is in the
     `Amex`, `CC`, `PAN`, `Credit`, `Debit` and their kin), a number needs only the earlier card
     check (13 to 19 digits, Luhn, no ISBN, not all zeros), so its grouping and a counted look don't
     count against it (`Card: 4110 4111 4112 4113`).
+  - A UPS tracking number whose `1Z` recognition read as `12` is no card: a number of 18 digits,
+    counted whatever spaces or dashes lie between them, that starts with `12` (`128505239413052898`)
+    is left out by the card kind's own check, since about one in ten
+    of them passes Luhn (#2076). A card label before it still lets the earlier card check take it, the card check
+    Keys and tokens uses to find cards inside a token's run is unchanged, and cards numbered from 1 with other lengths (UATP's 15 digits, Indonesia's GPN `1946…` with 16) stay
+    cards.
   - A phone number is also not:
     - a number immediately after a currency sign (`€ $ £ ¥ ₹`, touching it), or with a currency sign or code
       (`EUR`, `USD`, `GBP`, `CHF`, `JPY`, `kr`, `zł`, `₽`) as the next word on its line (`1 234 567 €`);
@@ -1414,13 +1497,67 @@ other tool active it does not. The user's side is in the
       `~2026-61798-25`, #1975); a dialling form with `+` after it (`~+1-202-555-0143`) stays one;
     - a browser's build date in a user agent: an unbroken number in a word that starts with
       `Gecko/` and a digit, optionally after `(` or `[` (`Gecko/20100101`, `Gecko/20100101)`);
-    - a date with a dashed time (`2026-11-22 14-03-57`, a GNOME screenshot name);
+    - a date with its time (#2076), in the ways file names and logs print one: put.gd's own capture
+      names (`Text-2026-11-24-21-54-26.txt`), a GNOME screenshot name (`2026-11-22 14-03-57`), ISO
+      and log dates with a dashed, dotted or spaced time (`2026-11-24 21.54.26`), day or month first
+      (`24/11/2026 21-54-26`, `11-24-2026 21-54`) and compact (`20261124-215426`). The date uses one
+      separator throughout (`-`, `.`, `/` or a space) and must exist (a year 1900 to 2099); the time
+      must exist too (hours to 23, minutes and seconds to 59). After the seconds, three or six digits
+      of a second may follow a `-` or `.` (`…-26-123`). Only an ISO date may carry its hour alone
+      (`2026-11-22 14`); a day- or month-first date needs its minutes. A date spaced like a phone's
+      groups counts only with its hours and minutes spaced the same way and no fraction
+      (`2026 11 24 21 54`), and a compact date only with its time, so `Tel 20261124`,
+      `Tel 1960 11 24 21` and `Tel 2026 11 24 2154` stay phone numbers, as does a number that starts
+      with `+`.
+
+      The number must end with the timestamp. A group after it set apart the way its time's last
+      group is continues the number (`2026-11-24 06 12 34`, then ` 56 78`); a group set apart some
+      other way is another field (`2026-11-24-21-54-26 1234`). When the number goes on and starts
+      with a year-first date whose parts are set apart by `-`, `.` or `/` and that is followed by a
+      space, the date is set aside and matching starts again after it
+      (`Updated 2026-11-24 06 12 34 56 78` finds `06 12 34 56 78`). A run of more than 15 digits
+      that starts with a timestamp ending at a space is set aside up to the longest such timestamp,
+      and matching starts again after it (`20261124 215426 555-0123` finds `555-0123`). The phone
+      pattern starts no number at a slashed date's left, so after a slash or a space the date
+      before it is read back and judged with the number. Known limits: a two-digit year
+      (`24-11-26 21-54-26`) is not taken as a date, and a phone whose groups change separator right
+      after an ISO date (`2026-11-24 06-12-34 56 78`) reads as a dashed time followed by another
+      field, so it is missed;
     - an EAN-13 as printed under its bar code (1-6-6);
     - three groups of at most three digits up to 255, with no leading `+` and no `(` (colour
       channels);
     - a count with spaced thousands (`1 912 615`, one or two digits then two or three groups of
       three);
-    - an unbroken size in an `ls -l` row (the row starts with a file mode, a month and day follow);
+    - an unbroken size in an `ls -l` row (the row starts with a file mode, a month and day follow, or,
+      with `--time-style=long-iso`, a real ISO date with a year from 1900 to 2099: `2461343 2026-10-27`,
+      the size read apart or with the date, as the row's fourth or fifth word; #2076). A number before a date in a file name, or
+      outside such a row, stays a phone number (`Tel 5550123 2026-10-27`);
+    - a process's ID in a log line: unbroken digits in brackets right after a word that names no
+      phone, with a colon after them (`kwin_wayland_wrapper[1445660]:`, #2076). A bracketed phone with
+      separators (`Call[202-555-0143]`) or after a phone word (`Call[2025550143]:`, `Tlf[…]:`) stays one;
+    - the value of a setting that names a count, before `=` (#2076): the setting's last `.`-separated
+      part, ignoring case, is one of `pid`, `ppid`, `tid`, `tgid`, `pgid`, `uid`, `gid`, `euid`,
+      `egid`, `auid`, `ses`, `inode`, `ino`, `seq`, `size`, `bytes`, `len`, `length`, `count`,
+      `max-age`, `maxage`, `ttl`, `expires`, `timeout`, `offset`, `timestamp`, `epoch`, `nonce`, `rss`
+      or `vsz` (`pid=3945093`, `max-age=31536000`). Only an unbroken value up to a space is set aside,
+      before the long-span retry, and matching goes on after it (`pid=123456 2025550143` finds
+      `2025550143`). A value with separators (`count=202-555-0143`), a `+` dialling form, any other
+      setting (`tel=`, `ph=`, `handy=`, `port=`, `code=`, `mobileNo=`) and a name with a phone word in
+      any part (`phone.pid=`, `ph.pid=`) keep their number.
+
+      A name's parts are split at `.`, `_`, `=`, `:`, `#` and `-`, ignoring case. A part is a phone
+      word when it is one of `tel`, `tele`, `telefon`, `telefone`, `telephone`, `telefono`, `tlf`,
+      `phone`, `ph`, `mobile`, `mobil`, `mob`, `movil`, `cell`, `cel`, `celular`, `handy`, `fax`,
+      `msisdn`, `whatsapp`, `call`, `contact`, `kontakt`, `number`, `num`, `no` or `nr`, or when it
+      holds `tel`, `phone`, `mobil`, `msisdn`, `whatsapp`, `handy`, `contact`, `call`, `cell`, `fax`
+      or `number` (`mobileNo`, `emergencyContact`). The same test applies to a log line's bracket name
+      and to a label before a version;
+    - a number with a version in it: two dots or more, a first group of one or two digits and a later
+      group of four or more, when fewer than 7 other digits remain (`67598 26.0909.7058`, a ZIP code
+      beside a build number; #2076). A `+` dialling form (`+44.20.7946.0958`), a phone word among the
+      two words before it or stuck to it (`Tel 44 20.7946.0958`, `Tel=44 20.7946.0958`), a phone beside
+      the version (`5550123 26.10.7058`) and the phone groupings `202.555.0143` and `06.12.34.56.78`
+      stay phone numbers;
     - an unbroken number in a `free` row: the row starts with `Mem`, `Swap` or `Total` (with its
       colon attached, read as its own word, or missing) or `-/+`, only counts lie between, the row holds three counts or more, and free's header (`used`,
       `free`) is within three lines above;
@@ -1490,6 +1627,9 @@ other tool active it does not. The user's side is in the
   - Speed (#1897): each segment is scanned once with one pattern of every prefix's head, and a
     prefix's own pattern runs only where its head occurs; the run search looks only as far as 256
     characters reach from each word and rules a window out from running counts before reading it.
+    After each run it finds, the search goes on in the rest of the segment; whether that part is
+    interface text, or holds a clock time beside a date, comes from running counts by word, so
+    those checks don't read the rest of the line again for each run (#2112).
     A line of thousands of token-shaped words takes well under a second.
   - A word belongs to one match at most. Where kinds overlap the more specific wins, in the order
     key, email, card, ip, phone, name, list. A login inside an email address stays part of the
@@ -1640,7 +1780,7 @@ other tool active it does not. The user's side is in the
       `/home/patrick/project` is covered entirely, not only `patrick`. A sub-box estimated from
       character counts could leave part of a name visible in a proportional font, so none is made.
     - **No list saved.** "My redaction list" is disabled in the menu with the tooltip "Add words
-      or patterns in Settings → Capture → Text recognition." when the saved words and patterns are
+      or patterns in Settings → Capture → Text recognition" when the saved words and patterns are
       both empty. A `redactText` whose `categories` is `list` alone with nothing to match (no
       saved list, no `terms`, no `patterns`) answers `created: []` and `counts: {list: 0}`
       at once, without starting recognition, so it cannot fail for lack of a recognizer. The
@@ -1762,7 +1902,7 @@ other tool active it does not. The user's side is in the
     the backtick. The quote is the evidence, so a word such as `add` under a digest with no open
     quote is not taken (#1850).
     Recall wins over that precision. One invocation is one undo step. The result says "Added 3
-    suggested redactions" or "No matches found. Text can still be there.", with a line for each
+    suggested redactions" or "No matches found. Check the image manually.", with a line for each
     skipped pattern. There is no "safe" verdict and no upload confirmation.
   - **Each mark remembers why it was added.** A mark Quick redact adds carries its category
     (`name`, `list`, `email`, and so on), never the recognized text, and the box it was suggested
@@ -1874,11 +2014,11 @@ is never wider than that 90%: the preview shrinks to fit, and a long file or des
 shortened in the middle.
 Focus starts on **Redact and upload**, or on **Cancel** when it isn't offered.
 
-- The title is "Sensitive text found", or "put.gd couldn't finish checking this capture". The body
+- The title is "Sensitive text found", or "Couldn't finish checking this capture". The body
   names what was found by kind and count: "This capture shows a card number and a key or token. It
   hasn't been uploaded." It never shows the text, except as pixels in the preview.
 - A preview shows the image with every suggested Redact and automatic cover applied, when the helper could decode it.
-  Then come "Suggestions only. Recognition can miss text." and the destination.
+  Then come "Check the image before uploading. Detection can miss text." and the destination.
 - **Redact and upload** (the default button) keeps every suggestion, the `warn` kinds found and the
   automatic covers, exactly as the preview shows them. The helper exports and hands off that PNG as an
   automatic cover does, marked as redacted, with no editor step. The resident accepts it only when its
@@ -1887,6 +2027,19 @@ Focus starts on **Redact and upload**, or on **Cancel** when it isn't offered.
   "Covered …", and **Keep a local copy** keeps the original. It is offered when a `warn` kind was found
   (`sensitive.found` not empty), for each file of a selection too. A check that couldn't finish and found
   only automatic covers, or nothing, doesn't offer it.
+- **Not sensitive** is a quiet button on the "Check the image before uploading. Detection can
+  miss text." line. It is offered when the check found or covered something on an image it could
+  read. It saves a [false-alarm report](diagnostics.md#false-alarm-reports) and shows one line
+  under it: "Saving a report for diagnostics…", then "Report saved for diagnostics." (the button
+  goes away) or "Couldn't save the report. <why>" (the button works again). The panel stays open
+  with its existing choices, and nothing uploads or changes. There is no dialog, and one report per
+  prompt. The editor that **Open in editor** opens shows the same button next to **Quick redact**
+  in the Redact tool's panel, with the same line. Its report uses what the check found and the
+  covered image as the check left it, not later edits. A check that finished and found only kinds
+  set to **Redact automatically** uploads with no panel, so no report can be made for it. A check
+  that couldn't finish opens the panel even then, and offers **Not sensitive** when it covered
+  something. Ordinary Capture region & edit, recordings and Quick redact you run yourself in the
+  editor are not covered.
 - **Open in editor** opens the editor on the same document, with the
   suggested marks already placed and the Redact tool chosen. Nothing is recognized a second time.
   From there it is an ordinary edit: its Upload sends the edited PNG, and its Cancel stores and uploads
@@ -1927,6 +2080,23 @@ settles a panel that a person is looking at.
   the last prompt's findings for a moment) and then on to the upload or the end. After `edit` the
   phase becomes `editing`, the `editor.*` methods drive the editor by the same ID, and `editor.submit`
   (MCP `submit_editor`) sends the edited image.
+- **Not sensitive.** `operation.reportFalseAlarm {id}` (MCP `report_false_alarm`) does what the
+  button does for that capture, while its check's prompt waits (panel or report mode, phase
+  `sensitive_text_found`) or in the editor that check opened. It replies `{saved: true, name, path,
+  bytes, operationId}` and waits up to 90 s (the CLI 105 s). Nothing else changes: at a waiting
+  prompt, answer it with `operation.decide` as usual; in the check's editor, the editor's own
+  `editor.submit` or `editor.cancel` ends it. `operation.inspect` shows the report in
+  `sensitive.falseAlarm`: `{state: saving}`, then `{state: saved, name, bytes}` or `{state: failed,
+  code}`, for the panel and in report mode alike. `editor.inspect` of the check's editor has
+  `falseAlarm` with `offered` and `state` (`none`, `saving`, `saved` or `failed`), `message` while a
+  line is shown and `name` once saved. There is one report per prompt: a
+  request while one is saving answers `editor_busy`, and one after it was saved answers
+  `false_alarm_already_saved` (or, from a helper that stopped waiting, that report again). The report
+  is prepared off the GUI thread from what the check left; a decision taken meanwhile wins, and the
+  report is then dropped with `editor_finalizing`. A capture cancelled or decided while its report is
+  prepared closes at once: the helper never waits for the preparation, and that report isn't saved.
+  A report that timed out in the helper stays outstanding; if it saves after all, that is the report,
+  and a retry sent meanwhile is answered with it. Refusals of availability and timing: `false_alarm_unavailable` (nothing flagged on a readable image, no prompt or check editor open, or the capture was decided; or, on saving, the reports folder isn't usable, no name could be found or the report's private folder couldn't be made), `false_alarm_already_saved`, `sensitive_check_running`, `editor_busy` (a report is still being saved) and `editor_finalizing` (the capture was decided while the report was prepared). Failures saving it: `false_alarm_write_failed` (the folder couldn't be written, such as a full disk), `edit_output_invalid` (the editor's report wasn't in the expected form), `editor_io` and `image_job_io` (staging), `edit_export_failed` (the covered image couldn't be encoded) and `editor_timeout` (no answer in time; a report that saves later still counts) and `editor_closed` (put.gd was closing).
 - **File selections.** A selection can ask once per file. `sensitive.prompt` numbers each prompt. Pass
   it as `prompt` when answering, so a decision never reaches a later file's prompt.
 - **Refusals.**
@@ -1950,12 +2120,22 @@ or upload the text as text. The image itself is what uploads or is saved locally
 choice. The resident gets findings only: kinds with counts, whether the check finished and why not, and
 the prompt number. It logs the check's start, outcome, findings and duration. The journal,
 observations, `operation.inspect` and diagnostics carry the same findings and nothing more, up to
-the decision; `operation.decide` answers only `decided` and `operationId`. The panel shows kinds and counts. After **Open in editor** the
+the decision, apart from a false-alarm report's state and name (`sensitive.falseAlarm`) once **Not
+sensitive** was selected; `operation.decide` answers only `decided` and `operationId`. The panel shows kinds and counts. After **Open in editor** the
 check's document becomes an ordinary editor. When the check placed no marks (it couldn't finish, and
 found nothing), the editor still holds the check's recognition result, and `editor.inspect` can return
 those words to the same-user caller that asks, without another recognition run. Placing any suggested
 mark starts a new recognition revision, which clears the result. The notification says only that a capture is waiting.
 Tests and evidence use only test values.
+
+A [false-alarm report](diagnostics.md#false-alarm-reports) is the one place put.gd keeps the image
+and the recognized text. It is saved only when the user selects **Not sensitive** (or an agent calls
+`operation.reportFalseAlarm`), it stays on disk under the log retention rules, and
+[diagnostics.md](diagnostics.md#an-exception-to-the-diagnostics-rules) records the exception and its
+bounds. A finished check that found only **Redact automatically** kinds uploads with no panel and
+keeps no original, so it has no report.
+The report's original image and recognized text are unredacted and show whatever the capture held;
+only `covered.png` has the suggested covers over it.
 
 ### Cost
 
@@ -2023,7 +2203,11 @@ not checked (the option off, Edit & upload, a local-only capture) costs nothing.
 Every interactive capability has a session method, a `putgd-cli` form (the CLI forwards any
 method as it is) and an MCP tool with strict validation, `additionalProperties: false`.
 `schemas/text-recognition.schema.json` states every
-helper message and session method as data, with examples under `tests/fixtures/text/`. A
+helper message and session method as data, with examples under `tests/fixtures/text/`.
+`tests/integration/test_config_schema.py` checks the helper protocol's examples
+(`helper-protocol.json`) against it. The helper's output carries an
+optional `engine` member, `{version, scale, bands}` (#2134): Tesseract's own version string, the
+largest scale a panel was read at and the number of bands, which a false-alarm report records. A
 parameter that names an operation is spelled `id`. The recognition methods reply at once and are
 followed through `inspect`, as for scrolling capture and recording.
 
@@ -2118,7 +2302,7 @@ stays available from version 22.
 
 | Surface | Control |
 | --- | --- |
-| Command band | **Copy text**, at the far end of the band's second group, before Upload clipboard; its label never shortens. The glyph `copy-text` is a letter T inside selection corners. Its tooltip says "Select a region and copy the text in it. Nothing is saved or uploaded." It shows no output line, and its unavailable badge follows `text.sources.region` |
+| Command band | **Copy text**, at the far end of the band's second group, before Upload clipboard; its label never shortens. The glyph `copy-text` is a letter T inside selection corners. Its tooltip says "Select a screen region and copy the text in it". It shows no output line, and its unavailable badge follows `text.sources.region` |
 | Tray, both implementations | **Copy text from region**, in the last command group before Upload clipboard. Native menu ID 41, with no output row |
 | Settings, Hotkeys | A row **Copy text from region** in the last group, before Upload clipboard |
 | Settings, Capture | Text recognition: Language, Second language and Third language |
@@ -2476,6 +2660,11 @@ and 54 and 56 wrong, and the third 1,268 right.
 
 ## Known limits
 
+- On #2076's sweep of 206 real desktop captures, two small groups of false matches remain by design.
+  An IP address is suggested for a few misread fragments that still read as an address (`0.6.0.6`
+  for a listening socket's `0.0.0.0`; 14 matches). An email address is suggested where `ip addr`'s
+  interface name (`vethbd22d30@if33`) runs into the text after it so that the whole reads as an
+  address (2 matches).
 - Recognition can misread. Small, unusual or low-contrast type, superscripts and a busy background
   produce errors. Check what you paste.
 - A capture with a lot of text is returned cut at the 16 second budget and marked as cut.

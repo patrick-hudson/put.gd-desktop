@@ -2,6 +2,7 @@
 #include "QuickRedact.h"
 #include <QElapsedTimer>
 #include <QChar>
+#include <QDate>
 #include <QHash>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -500,12 +501,17 @@ bool prefixHead(const QString& word) {
 // characters that are not hex once recognition's confusions are mapped, so a window can be ruled out
 // for the run tests in constant time before they read it.
 struct Counts {QList<int> upper,lower,digit,alnum,nonHex,hexDigit;};
-struct Segment {QList<int> words;QString text;QList<int> starts;mutable QList<QList<int>> heads;mutable bool headsFound=false;mutable Counts counts;};
+// pieces (#2112): running totals by piece of each piece's wordShape and of the clock and date pieces, so
+// a part of a segment is judged in constant time. segmentMatches recurses on the rest of a part after
+// each run it finds, and judging each part piece by piece cost a line's square.
+struct PieceCounts {QList<int> odd,ordinary,spoken,secret,clock,date;};
+struct Segment {QList<int> words;QString text;QList<int> starts;mutable QList<QList<int>> heads;mutable bool headsFound=false;mutable Counts counts;mutable PieceCounts pieces;};
 void findHeads(const Segment& segment);
 // A mark in a segment, by piece; a prefixed token also keeps where its prefix
 // starts in the segment's text and its nominal length (0 for a hex or base64 run).
 // payload: a JSON web token found by its payload, its header misread or on the line above.
-struct Found {int from=0;int to=0;int prefix=-1;int length=0;bool dotted=false;bool payload=false;};
+// kind (#2134): the index of the prefix that found it, or -1 for a hex or base64 run; for false-alarm reports.
+struct Found {int from=0;int to=0;int prefix=-1;int length=0;bool dotted=false;bool payload=false;int kind=-1;};
 // The token segments of one line: maximal runs of token pieces, joined.
 // #1895: a gap of more than six characters between two pieces ends a segment. Recognition splits a
 // token with gaps of a word space, or a few characters where it dropped some (a JWT on the corpus:
@@ -723,7 +729,7 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
   }
   segmentMatches(segment,first,start-1,found);const int at=base+int(match.capturedStart());
   const bool payload=prefix.dotted&&at>0&&(segment.text.at(at-1)=='.'||segment.text.at(at-1)==',');
-  found.append({start,end,at,prefix.length,prefix.dotted,payload});segmentMatches(segment,end+1,last,found);return;
+  found.append({start,end,at,prefix.length,prefix.dotted,payload,index});segmentMatches(segment,end+1,last,found);return;
  }
  // Runs of up to 256 characters are tried, so a long line costs little on the
  // interface thread; a longer blob passes on a part of it and is marked whole.
@@ -752,6 +758,22 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
  // #1897: each piece looks only as far as 256 characters reach (the window's end moves on with it), so
  // a line of thousands of pieces costs about its length, not its square.
  int bestFirst=-1,bestLast=-1,bestLength=0;
+ const auto endOf=[&](int j){return j+1<segment.starts.size()?segment.starts.at(j+1):int(segment.text.size());};
+ if(segment.pieces.odd.isEmpty()){
+  // Each piece's shape (interfaceText), and whether it is a clock time or a weekday or month name (#2084).
+  static const QRegularExpression clock(QStringLiteral("^\\d{1,2}:\\d\\d(?::\\d\\d)?[,.]?$")),
+   date(QStringLiteral("^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Jan|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov)[,.]?$"));
+  auto& c=segment.pieces;const auto n=segment.starts.size();
+  for(auto* list:{&c.odd,&c.ordinary,&c.spoken,&c.secret,&c.clock,&c.date})list->fill(0,n+1);
+  for(qsizetype p=0;p<n;++p){
+   const auto piece=segment.text.mid(segment.starts.at(p),endOf(int(p))-segment.starts.at(p));
+   const auto shape=wordShape(piece);const bool isClock=clock.match(piece).hasMatch();
+   c.odd[p+1]=c.odd[p]+shape.odd;c.ordinary[p+1]=c.ordinary[p]+shape.ordinary;
+   c.spoken[p+1]=c.spoken[p]+(shape.spoken?1:0);c.secret[p+1]=c.secret[p]+(shape.secret?1:0);
+   c.clock[p+1]=c.clock[p]+(isClock?1:0);c.date[p+1]=c.date[p]+(!isClock&&date.match(piece).hasMatch()?1:0);
+  }
+ }
+ const auto inPart=[&](const QList<int>& totals,int from,int to){return totals.at(to+1)-totals.at(from);};
  // #1971/#1972: a part of a segment joined from several words is interface text run together, and
  // no base64 run, when fewer than 20 of its characters lie outside ordinary words and numbers, at
  // least as many lie in them, one of them is a word of five letters or more, and none names a
@@ -759,16 +781,18 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
  // "SKHynix" "HFS512GD9TNI-L2B0B"), a video title. A token that recognition split keeps most of its
  // 32 characters or more in odd parts. Judged once on the whole part, so a window inside it can't
  // leave out the words that show what it is.
- const bool interfaceText=[&]{
-  if(first==last)return false;
-  WordShape all;
-  for(int p=first;p<=last;++p){
-   const auto shape=wordShape(segment.text.mid(segment.starts.at(p),(p+1<segment.starts.size()?segment.starts.at(p+1):int(segment.text.size()))-segment.starts.at(p)));
-   all.odd+=shape.odd;all.ordinary+=shape.ordinary;all.spoken=all.spoken||shape.spoken;all.secret=all.secret||shape.secret;
-  }
-  return all.odd<20&&all.ordinary>=all.odd&&all.spoken&&!all.secret;
- }();
- const auto endOf=[&](int j){return j+1<segment.starts.size()?segment.starts.at(j+1):int(segment.text.size());};
+ const auto& c=segment.pieces;
+ const bool interfaceText=first!=last&&inPart(c.odd,first,last)<20&&inPart(c.ordinary,first,last)>=inPart(c.odd,first,last)
+  &&inPart(c.spoken,first,last)>0&&inPart(c.secret,first,last)==0;
+ // #2084: a hex run takes no piece that is a clock time of its own beside a date's words: ps's start
+ // time ("625799" "625287" "Sat" "Oct" "24" "01:26:36" "2026") is hex only through "Sat" and "Oct"
+ // misread (5af, 0cf). The clock counts only when the part also holds a weekday or month name as a
+ // piece of its own, which no hex piece is (Feb and Dec are hex letters, so not those; ps always shows
+ // the weekday), so a hex secret recognition split around a clock-shaped
+ // piece (and a year-shaped one) stays a run (Sol on #2090). A run beside the time is still tried
+ // without it.
+ const bool dated=inPart(c.date,first,last)>0;
+ const auto clockIn=[&](int from,int to){return dated&&inPart(c.clock,from,to)>0;};
  int reach=first;
  for(int i=first;i<=last;++i){
   reach=qMax(reach,i);
@@ -780,7 +804,7 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
   if(to-from<=bestLength||to-from<24)break;
   if(!possible(from,to))continue;
   const auto run=segment.text.mid(from,to-from);
-  if(hexRun(run)||(base64Run(run)&&!interfaceText)||repeatedRun(run)){bestFirst=i;bestLast=j;bestLength=to-from;break;}
+  if((hexRun(run)&&!clockIn(i,j))||(base64Run(run)&&!interfaceText)||repeatedRun(run)){bestFirst=i;bestLast=j;bestLength=to-from;break;}
   }
  }
  if(bestFirst<0)return;
@@ -1122,6 +1146,15 @@ QList<QList<int>> structuralMatches(const Segment& segment,const QList<QString>&
  }
  return out;
 }
+// #2084: whether a word names a secret: a part of it, split at anything but a letter, at a
+// lowercase-to-capital change and before the last capital of a run of them, is a secret word (TOKEN,
+// apiKey, APISecret, my-secret.txt).
+bool namesSecret(const QString& word) {
+ static const QSet<QString> secrets{"secret","key","token","password","passwd","pwd","signing","private","hmac","auth","credential","credentials","apikey","api"};
+ static const QRegularExpression parts(QStringLiteral("[^A-Za-z]+|(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])"));
+ const auto split=word.split(parts,Qt::SkipEmptyParts);
+ return std::any_of(split.cbegin(),split.cend(),[](const QString& part){return secrets.contains(part.toLower());});
+}
 // #1940: words that show public data rather than a key, by what the screen shows around them. They take
 // no part in the hex, base64 and repeated runs; a known prefix's token or a JSON web token in one is
 // never public, and a secret-named setting, a password URL and a PEM block are found as before.
@@ -1151,6 +1184,9 @@ QSet<int> publicWords(const QMap<int,QList<int>>& lines,const QList<QString>& pl
  // Words that are the evidence for a public one (its label, the file name or ref after a digest): they
  // are no unknown neighbour (below).
  QSet<int> known;
+ // #2084: the file names among them that end a digest's row whole (name.ext), whose row a token's head
+ // can't end (the fail-closed guard below).
+ QSet<int> names;
  const auto glyph=[&](int w){return double(candidates.at(w).rect.width())/qMax<qsizetype>(1,plain.at(w).size());};
  const auto gap=[&](int a,int b){return double(candidates.at(b).rect.left()-candidates.at(a).rect.right())/qMax(1.0,qMax(glyph(a),glyph(b)));};
  // The words of a row from `from` on, up to a gap of four characters (a column or a pane beside it).
@@ -1161,20 +1197,73 @@ QSet<int> publicWords(const QMap<int,QList<int>>& lines,const QList<QString>& pl
   if(line.size()>1&&(number.match(plain.at(line.first())).hasMatch()||std::none_of(plain.at(line.first()).cbegin(),plain.at(line.first()).cend(),[](QChar c){return c.isLetterOrNumber();})))return 1;
   return 0;
  };
- // The words of a digest starting at word i: up to four, joined while hex, to a digest's length.
+ // The words of a digest starting at word i: up to six, joined while hex, to a digest's length.
+ // #2084: the longest such join, so a SHA-256 that recognition split after 39 to 42 characters is
+ // not taken for a SHA-1 with its remainder left over.
  const auto digestAt=[&](const QList<int>& line,int i){
-  QString joined;
-  for(int j=i;j<line.size()&&j<i+4;++j){
+  // The gap is measured from the furthest right edge so far: recognition can box a stray "fF" inside
+  // the piece before it.
+  QString joined;int best=0,furthest=i;
+  for(int j=i;j<line.size()&&j<i+6;++j){
    const auto& t=plain.at(line.at(j));
-   if(!hexish(t)||(j>i&&gap(line.at(j-1),line.at(j))>1.5))return 0;
+   // ...and past a whole digest only with less than a space before the next piece: two digests or a
+   // digest and a hex secret printed side by side are not one.
+   const bool whole=best==j-i&&best>0;
+   if(!hexish(t)||(j>i&&gap(line.at(furthest),line.at(j))>(whole?0.95:1.5)))break;
+   if(candidates.at(line.at(j)).rect.right()>candidates.at(line.at(furthest)).rect.right())furthest=j;
    joined+=t;
-   if(joined.size()>129)return 0;
-   for(const int length:{32,40,56,64,96,128})if(std::abs(int(joined.size())-length)<=2&&hasDigit(mapped(joined)))return j-i+1;
+   if(joined.size()>130)break;
+   for(const int length:{32,40,56,64,96,128})if(std::abs(int(joined.size())-length)<=2&&hasDigit(mapped(joined)))best=j-i+1;
   }
-  return 0;
+  return best;
+ };
+ // #2084: the end of a file name that starts at word `at` of a row, before `end`, or -1. As recognition
+ // reads one: after sha256sum's binary-mode "*" read as a mark of its own or stuck to it ("=", "|",
+ // "~=", "+"); with its extension split off at the dot ("IMG_20261117_082356." "jpg"); with spaces
+ // ("Screenshot From 2026-11-10 01-21-08.png") when `spaced` (after a gap of two spaces), up to five
+ // words with a digit among them, none naming a secret and none token-like (eight letters and digits
+ // or more, with both, before its extension).
+ static const QRegularExpression markWord(QStringLiteral("^[*=|~+§]{1,2}$")),markLead(QStringLiteral("^[*=|~+§]{1,2}(?=[A-Za-z0-9_.])")),extension(QStringLiteral("^[A-Za-z][A-Za-z0-9]{0,11}$"));
+ const auto fileEnd=[&](const QList<int>& row,int at,int end,const QRegularExpression& file,bool spaced){
+  if(at+1<end&&markWord.match(plain.at(row.at(at))).hasMatch())++at;
+  // The name's words: pieces with less than a space between them joined back, and an extension split
+  // off at its dot, in one or two pieces ("." "jpg", "." "j" "pg").
+  QStringList words;QList<int> ends;
+  for(int j=at;j<end&&words.size()<5;++j){
+   auto t=plain.at(row.at(j));
+   if(j==at)t.remove(markLead);
+   for(;;){
+    if(j+1<end&&gap(row.at(j),row.at(j+1))<0.75){t+=plain.at(row.at(++j));continue;}
+    if(!t.endsWith('.'))break;
+    if(j+1<end&&gap(row.at(j),row.at(j+1))<=1.5&&extension.match(plain.at(row.at(j+1))).hasMatch()){
+     t+=plain.at(row.at(++j));
+     if(j+1<end&&gap(row.at(j),row.at(j+1))<=1.5&&extension.match(t.mid(t.lastIndexOf('.')+1)+plain.at(row.at(j+1))).hasMatch())t+=plain.at(row.at(++j));
+    }
+    break;
+   }
+   words.append(t);ends.append(j+1);
+  }
+  for(int k=0;k<words.size();++k){
+   if(!file.match(words.at(k)).hasMatch())continue;
+   if(k==0)return ends.at(0);
+   if(!spaced||!hasDigit(words.mid(0,k+1).join(QString())))return -1;
+   for(int i=0;i<=k;++i){
+    const auto& word=words.at(i);const auto dot=word.lastIndexOf('.');const auto stem=dot>0?word.left(dot):word;
+    int alnum=0;bool digit=false,letter=false;for(const auto c:stem)if(c.isLetterOrNumber()){++alnum;digit=digit||c.isDigit();letter=letter||c.isLetter();}
+    if((alnum>=8&&digit&&letter)||namesSecret(word))return -1;
+   }
+   return ends.at(k);
+  }
+  return -1;
  };
  static const QRegularExpression command(QStringLiteral("\\b(?:md[5S]|sha[0-9SlI]{0,3}|b2|b3|ck)sum\\b|\\bgit\\b.*\\b(?:rev-parse|show-ref|ls-remote|rev-list|merge-base|hash-object|write-tree|cat-file|submodule)\\b|\\b(?:podman|docker)\\b.*(?:--no-trunc|\\binspect\\b|--digests)"),QRegularExpression::CaseInsensitiveOption);
  static const QRegularExpression file(QStringLiteral("^\\*?[^\\s=:]*[A-Za-z0-9_)-]\\.[A-Za-z][A-Za-z0-9]{0,11}$|^[^\\s=:]*/[^\\s=:]+$"));
+ // #2084: the rows that start with a digest and more words in its column, by row: where the digest
+ // starts, its words, the column's end, and whether the row shows a file name or ref after it.
+ struct Listed {int lead=0;int digest=0;int end=0;bool named=false;};
+ QHash<int,Listed> listed;
+ // #2084: the rows of git log's abbreviated and full hashes: where they start and how many words.
+ QHash<int,QPair<int,int>> logged;
  for(int k=0;k<keys.size();++k){
   const auto& line=lines[keys.at(k)];const int n=int(line.size());const int lead=leadOf(line);
   // A W3C traceparent, a word of its own.
@@ -1226,9 +1315,62 @@ QSet<int> publicWords(const QMap<int,QList<int>>& lines,const QList<QString>& pl
    const auto& next=plain.at(line.at(lead+d));
    static const QRegularExpression aside(QStringLiteral("^\\(.*\\)$"));
    const bool rest=end==lead+d+1||(end==lead+d+2&&aside.match(plain.at(line.at(lead+d+1))).hasMatch());
-   if(rest&&(next.startsWith(QLatin1String("refs/"))||next.startsWith(QLatin1String("HEAD"))||file.match(next).hasMatch())){
+   // #2084: or a file name as recognition reads it, the whole rest of the column.
+   const bool named=fileEnd(line,lead+d,end,file,gap(line.at(lead+d-1),line.at(lead+d))>=1.5||markWord.match(next).hasMatch())==end;
+   if((rest&&(next.startsWith(QLatin1String("refs/"))||next.startsWith(QLatin1String("HEAD"))||file.match(next).hasMatch()))||named){
     for(int i=lead;i<lead+d;++i)mark(line.at(i));
     for(int i=lead+d;i<end;++i)known.insert(line.at(i));
+    if(file.match(plain.at(line.at(end-1))).hasMatch())names.insert(line.at(end-1));
+    listed.insert(k,{lead,d,end,true});
+   }else listed.insert(k,{lead,d,end,false});
+  }
+  // #2084: "sha256:" stuck to its value as recognition reads a lockfile's hash: its 256 or 512 misread
+  // (sha25e, sha2S6, shaS12) and its colon read as l, I, J, f, |, [ or ( or lost, then hex as read.
+  // The value is the rest of that word and the hex words joined after it (up to six, each within one
+  // and a half characters, less than a space once it is whole), to a digest's length within two; only
+  // those words are skipped, and only for a misread label on a row with no secret word.
+  for(int i=0;i<n;++i){
+   static const QRegularExpression glued(QStringLiteral("^[\"'(\\[]?sha(?:1|224|256|384|512|2[5S][6e]|[5S][1lI]2)[:;lIiJjft|!\\[\\](]{0,3}(?=[0-9a-fA-FoOlI]{6})"));
+   const auto m=glued.match(plain.at(line.at(i)));if(!m.hasMatch())continue;
+   // Read right, "sha256:" is a hash word and takes the hash-word rule, with its veto (Sol on #2090);
+   // misread, it is skipped only on a row that names no secret and not after an authorization scheme.
+   static const QRegularExpression exact(QStringLiteral("^[\"'(\\[]?sha(?:1|224|256|384|512)[:-]"),QRegularExpression::CaseInsensitiveOption);
+   static const QSet<QString> schemes{"bearer","basic","token","bot","digest","negotiate"};
+   if(exact.match(plain.at(line.at(i))).hasMatch()||(i>0&&schemes.contains(plain.at(line.at(i-1)).toLower()))||std::any_of(line.cbegin(),line.cend(),[&](int w){return namesSecret(plain.at(w));}))continue;
+   QString value=plain.at(line.at(i)).mid(m.capturedLength());int last=-1;
+   for(int j=i;j<n&&j<i+6;++j){
+    // Past a whole digest only with less than a space before the next piece, as in digestAt.
+    if(j>i){if(!hexish(plain.at(line.at(j)))||gap(line.at(j-1),line.at(j))>(last==j-1?0.95:1.5))break;value+=plain.at(line.at(j));}
+    else if(!hexish(value))break;
+    for(const int length:{32,40,64,96,128})if(std::abs(int(value.size())-length)<=2)last=j;
+   }
+   if(last>=0){for(int j=i;j<=last;++j)mark(line.at(j));i=last;}
+  }
+  // #2084: git log's abbreviated hash before its full one (--format='%h %H …'): a word of 7 to 12
+  // characters with a digit, hex as read but for one character, then (within four characters) a SHA-1
+  // or SHA-256 whose start reads the same but for two characters as recognition misreads them
+  // ("©3724d5" "¢c3724d57b…"), or of 6 but for one (its first character lost), on a row that names
+  // no secret. Such a row counts only beside another of the same form, its abbreviation within four
+  // characters of this one's, right above or below (a log's rows; below).
+  if(lead+1<n&&gap(line.at(lead),line.at(lead+1))<=4.0){
+   const auto fold=[&](const QString& word){auto m=mapped(word).toLower();m.replace(QChar(0xa2),QChar('c'));return m;};
+   const auto abbreviated=fold(plain.at(line.at(lead)));
+   const int m=int(abbreviated.size());
+   if(m>=6&&m<=12&&hasDigit(abbreviated)&&std::count_if(abbreviated.cbegin(),abbreviated.cend(),[&](QChar c){return !isHex(c);})<=1){
+    const int d=digestAt(line,lead+1);
+    QString full;for(int i=lead+1;i<lead+1+d;++i)full+=plain.at(line.at(i));
+    if(d>0&&(std::abs(int(full.size())-40)<=2||std::abs(int(full.size())-64)<=2)&&std::none_of(line.cbegin(),line.cend(),[&](int w){return namesSecret(plain.at(w));})){
+     // The edit distance from the abbreviated hash to the nearest start of the full one.
+     const auto start=fold(full).left(m+2);
+     QList<int> previous(start.size()+1),current(start.size()+1);
+     std::iota(previous.begin(),previous.end(),0);
+     for(int i=1;i<=m;++i){
+      current[0]=i;
+      for(int j=1;j<=start.size();++j)current[j]=std::min({previous[j]+1,current[j-1]+1,previous[j-1]+(abbreviated.at(i-1)==start.at(j-1)?0:1)});
+      std::swap(previous,current);
+     }
+     if(*std::min_element(previous.cbegin(),previous.cend())<=(m>=7?2:1))logged.insert(k,{lead,d+1});
+    }
    }
   }
   // The digest rows after a checksum or git plumbing command, in the command's own column: the row is
@@ -1259,13 +1401,16 @@ QSet<int> publicWords(const QMap<int,QList<int>>& lines,const QList<QString>& pl
      const auto& box=candidates.at(row.at(at)).rect;
      if(box.top()<=above||box.top()-above>2.5*qMax(height,box.height()))break;
      const int d=digestAt(row,at);
-     if(d==0||at+d<end-1)break;
+     // #2084: the file name as recognition reads it (fileEnd) is one more word too.
+     if(d==0||(at+d<end-1&&fileEnd(row,at+d,end,file,true)!=end))break;
      const int shape=at+d<end?1:0;
      if(form>=0&&shape!=form)break;
-     if(std::any_of(row.cbegin(),row.cend(),[&](int w){return plain.at(w).contains('=');}))break;
+     // ...and sha256sum's binary-mode "*" read as "=" before the name is no assignment.
+     if(std::any_of(row.cbegin(),row.cend(),[&](int w){return plain.at(w).contains('=')&&!(at+d<end&&w==row.at(at+d)&&(markWord.match(plain.at(w)).hasMatch()||markLead.match(plain.at(w)).hasMatch())&&!plain.at(w).mid(2).contains('='));}))break;
      form=shape;above=box.top();height=box.height();
      for(int i=at;i<at+d;++i)mark(row.at(i));
      for(int i=at+d;i<end;++i)known.insert(row.at(i));
+     if(at+d<end&&file.match(plain.at(row.at(end-1))).hasMatch())names.insert(row.at(end-1));
     }
    }}
   // Labelled public values: kind 0 hex (with dashes: UUIDs), kind 1 base64; a length of 0 runs on.
@@ -1361,6 +1506,53 @@ QSet<int> publicWords(const QMap<int,QList<int>>& lines,const QList<QString>& pl
    i=qMax(i,j-1);
   }
  }
+ for(auto it=logged.cbegin();it!=logged.cend();++it){
+  const auto& row=lines[keys.at(it.key())];const auto& box=candidates.at(row.at(it->first)).rect;
+  const auto beside=[&](int m){
+   const auto other=logged.constFind(m);if(other==logged.cend())return false;
+   const auto& near=candidates.at(lines[keys.at(m)].at(other->first)).rect;
+   return std::abs(near.left()-box.left())<=4*glyph(row.at(it->first))&&std::abs(near.top()-box.top())<=2.5*qMax(near.height(),box.height());
+  };
+  if(beside(it.key()-1)||beside(it.key()+1))for(int i=it->first;i<it->first+it->second;++i)mark(row.at(i));
+ }
+ // #2084: a checksum listing whose command scrolled away: a row with a digest at its start and more
+ // words after it in its column, right below or above a row that shows a digest before a file name
+ // (its digest starting within four characters of that one's, within two and a half of its heights),
+ // is a row of the listing too when recognition broke its name ("Sc" "reen-Capture-…" "-png",
+ // "invoice-INV-2026-71617" "-" "pdf"): the name's words run together hold a digit and end in one of
+ // ".", "-", "«", "," and a common file extension; no word holds an "=" but sha256sum's mark, and none
+ // names a secret. Only a row shown by its own name vouches for another.
+ {static const QRegularExpression broken(QStringLiteral("\\d[^\\s=]*[.\\-«,]\\s?(?:png|jpe?g|gif|webp|heic|svg|pdf|txt|csv|md|log|json|xml|ya?ml|gz|xz|bz2?|zst|zip|tar|tgz|7z|iso|img|deb|rpm|AppImage|mp4|webm|mkv|mov|mp3|wav|sql|sh|py|exe|bin|dmg)$"),QRegularExpression::CaseInsensitiveOption);
+  QList<int> found;
+  for(auto it=listed.cbegin();it!=listed.cend();++it){
+   if(it->named)continue;
+   const int k=it.key();const auto& row=lines[keys.at(k)];const auto& box=candidates.at(row.at(it->lead)).rect;
+   const auto beside=[&](int m){
+    const auto other=listed.constFind(m);if(other==listed.cend()||!other->named)return false;
+    const auto& near=candidates.at(lines[keys.at(m)].at(other->lead)).rect;
+    return std::abs(near.left()-box.left())<=4*glyph(row.at(it->lead))&&std::abs(near.top()-box.top())<=2.5*qMax(near.height(),box.height());
+   };
+   if(!beside(k-1)&&!beside(k+1))continue;
+   QString name;bool clean=true;
+   for(int i=it->lead+it->digest;i<it->end&&clean;++i){
+    auto t=plain.at(row.at(i));
+    if(i==it->lead+it->digest)t.remove(markLead);
+    if(t.contains('=')&&!markWord.match(t).hasMatch())clean=false;
+    clean=clean&&!namesSecret(t);
+    if(!markWord.match(t).hasMatch())name+=t;
+   }
+   // ...and one word of it shaped like a file's stem: two letters or more first, then "-" or "_" and a
+   // digit later in the word ("reen-Capture-2026-10-26-00-49-08", "invoice-INV-2026-71617"), so a
+   // date and a word after it ("rotated 2026-01-01 - log", "2026-01-01-utc") are no name (Sol on #2090).
+   static const QRegularExpression stem(QStringLiteral("^[^A-Za-z0-9]{0,2}[A-Za-z]{2,}[A-Za-z0-9]*[-_][-_A-Za-z0-9]*\\d"));
+   bool stemmed=false;for(int i=it->lead+it->digest;i<it->end;++i)stemmed=stemmed||stem.match(plain.at(row.at(i))).hasMatch();
+   if(clean&&stemmed&&broken.match(name).hasMatch())found.append(k);
+  }
+  for(const int k:found){
+   const auto& it=listed[k];const auto& row=lines[keys.at(k)];
+   for(int i=it.lead;i<it.lead+it.digest;++i)mark(row.at(i));
+   for(int i=it.lead+it.digest;i<it.end;++i)known.insert(row.at(i));
+  }}
  // Fails closed: where a public word would have joined a token segment with a word that is neither
  // public nor its evidence and looks like a secret of its own (eight letters and digits or more, with
  // both, after any label in it: a recovery code, a UUID after "API Key:"), that segment's words all stay
@@ -1388,7 +1580,9 @@ QSet<int> publicWords(const QMap<int,QList<int>>& lines,const QList<QString>& pl
    // A known prefix's token or a JSON web token in the segment as joined ("ghp_" "<body>" split by
    // recognition after a public label) keeps it as it was too.
    if(!unknown){QList<Found> tokens;segmentMatches(segment,0,int(segment.words.size())-1,tokens);unknown=std::any_of(tokens.cbegin(),tokens.cend(),[](const Found& f){return f.length>0;});}
-   if(!unknown&&segment.words.last()==line.last()&&k+1<keys.size()){
+   // #2084: not after a row that ends with the evidence for its public words (a digest's file name): a
+   // token's head would end the row, and the row below is a row of the listing, matched as its own.
+   if(!unknown&&segment.words.last()==line.last()&&!names.contains(line.last())&&k+1<keys.size()){
     const auto& next=plainSegments[keys.at(k+1)];
     if(!next.isEmpty()&&next.first().words.first()==lines[keys.at(k+1)].first())unknown=std::any_of(next.first().words.cbegin(),next.first().words.cend(),unknownWord);
    }
@@ -2060,11 +2254,14 @@ QList<QList<int>> twoFactorMatches(const QMap<int,QList<int>>& lines,const QList
   close(int(keys.size()));}
  return out;
 }
-QList<QList<int>> keyMatches(const QList<RecognizedWord>& candidates,const QList<QString>& plain) {
+// #2134: each match with the rules that found it (KeyMatch::rules), for false-alarm reports.
+struct KeyMatch {QList<int> words;QStringList rules;};
+QList<KeyMatch> keyMatches(const QList<RecognizedWord>& candidates,const QList<QString>& plain) {
  QMap<int,QList<int>> lines;for(int i=0;i<candidates.size();++i)lines[candidates.at(i).line].append(i);
  const auto lineText=[&](const QList<int>& line){QStringList words;for(const int i:line)words.append(plain.at(i));return words.join(' ');};
  static const QRegularExpression begin(QStringLiteral("[-—–~_=.]{2,} ?BEGIN\\b[A-Z0-9 ]*PRIVATE ?KEY")),end(QStringLiteral("[-—–~_=.]{2,} ?END\\b[A-Z0-9 ]*PRIVATE ?KEY"));
- QList<QList<int>> out;
+ QList<QList<int>> out;QStringList why;
+ const auto add=[&](QList<QList<int>> more,const QString& rule){for(auto& words:more){out.append(std::move(words));why.append(rule);}};
  const auto shown=publicWords(lines,plain,candidates);
  // #1897: what a line gives the wrap checks is the same whichever token above reaches it, so it is
  // worked out once: its segments, whether its first holds a card or an address, and that segment's
@@ -2140,7 +2337,7 @@ QList<QList<int>> keyMatches(const QList<RecognizedWord>& candidates,const QList
    // #1894: with its END line found below (within 100 lines), the block is every line in between,
    // whatever recognition made of a body line ("MIIEow…" read with a stray mark kept the first one bare).
    int closingAt=-1;for(int j=k+1;j<keys.size()&&j<=k+100&&closingAt<0;++j)if(end.match(lineText(lines[keys.at(j)])).hasMatch())closingAt=j;
-   if(closingAt>0){for(int j=k+1;j<=closingAt;++j)block+=lines[keys.at(j)];k=closingAt;out.append(block);continue;}
+   if(closingAt>0){for(int j=k+1;j<=closingAt;++j)block+=lines[keys.at(j)];k=closingAt;out.append(block);why.append(QStringLiteral("pem"));continue;}
    while(k+1<keys.size()){
     const auto& next=lines[keys.at(k+1)];const auto text=lineText(next);
     const bool closing=end.match(text).hasMatch();
@@ -2148,9 +2345,9 @@ QList<QList<int>> keyMatches(const QList<RecognizedWord>& candidates,const QList
     if(!closing&&!(pieces&&joined.size()>=16))break;
     block+=next;++k;if(closing)break;
    }
-   out.append(block);continue;
+   out.append(block);why.append(QStringLiteral("pem"));continue;
   }
-  if(end.match(lineText(line)).hasMatch()){out.append(line);continue;}
+  if(end.match(lineText(line)).hasMatch()){out.append(line);why.append(QStringLiteral("pem"));continue;}
   // #1894: a certificate or a public key block is public: its lines stay visible up to its END line.
   {static const QRegularExpression publicBegin(QStringLiteral("[-\u2014\u2013~_=.]{2,} ?BEGIN\\b[A-Z0-9 ]*(?:CERTIFICATE|PUBLIC ?KEY)[A-Z0-9 ]*")),publicEnd(QStringLiteral("[-\u2014\u2013~_=.]{2,} ?END\\b[A-Z0-9 ]*(?:CERTIFICATE|PUBLIC ?KEY)[A-Z0-9 ]*"));
    // Its own END (CERTIFICATE with CERTIFICATE), and no BEGIN of any block between: otherwise it is
@@ -2169,10 +2366,10 @@ QList<QList<int>> keyMatches(const QList<RecognizedWord>& candidates,const QList
     }
     if(closed){k=j;continue;}
    }}
-  for(const auto& segment:segments(line,plain,candidates,true))out+=structuralMatches(segment,plain,candidates);
+  for(const auto& segment:segments(line,plain,candidates,true))add(structuralMatches(segment,plain,candidates),QStringLiteral("structural"));
   // #1941: labelled values beside or below their label, command-line flags and cookies.
-  out+=labelledMatches(line,k+1<keys.size()?lines[keys.at(k+1)]:QList<int>{},plain,candidates);
-  out+=commandMatches(line,plain,candidates);
+  add(labelledMatches(line,k+1<keys.size()?lines[keys.at(k+1)]:QList<int>{},plain,candidates),QStringLiteral("labelled"));
+  add(commandMatches(line,plain,candidates),QStringLiteral("command"));
   const auto lineSegments=segments(line,plain,candidates,false,&shown);
   // Whether the row names a digest at all, worked out once; where each word sits on it, for the label
   // beside a run (below).
@@ -2183,6 +2380,16 @@ QList<QList<int>> keyMatches(const QList<RecognizedWord>& candidates,const QList
   for(int s=0;s<lineSegments.size();++s){
    const auto& segment=lineSegments.at(s);
    QList<Found> found;segmentMatches(segment,0,int(segment.words.size())-1,found);
+   // Where each "data:" starts in the segment and the one place a data: URI from it can end: past its
+   // media type, which runs to the first character outside [a-z/+.-] as the publishable pattern reads it
+   // caselessly (ASCII letters, and the long s and Kelvin sign that fold to s and k), then ";base64,".
+   // Found once for the publishable check below (#2112).
+   QList<QPair<int,int>> dataAt;
+   for(auto i=segment.text.indexOf(QLatin1String("data:"),0,Qt::CaseInsensitive);i>=0;i=segment.text.indexOf(QLatin1String("data:"),i+1,Qt::CaseInsensitive)){
+    auto e=i+5;
+    while(e<segment.text.size()){const auto c=segment.text.at(e);if(!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||c=='/'||c=='+'||c=='.'||c=='-'||c==QChar(0x17f)||c==QChar(0x212a)))break;++e;}
+    dataAt.append({int(i),int(e)+8});
+   }
    // #1895: a hex run with a hash word on its line (a "Git SHA" or "SHA-256" label cell, "commit",
    // "sha256:") is a digest, not a key, unless a secret word is on the line too. With no word either
    // way it stays covered: a hash and a hex secret look the same.
@@ -2210,7 +2417,16 @@ QList<QList<int>> keyMatches(const QList<RecognizedWord>& candidates,const QList
       const auto rest=segment.text.mid(segment.starts.at(p+1),qMax(0,runEnd-segment.starts.at(p+1)));
       shown=publicRun(rest);
      }
-     return publishable.match(segment.text.left(at)).hasMatch()||publishableIn.match(segment.text.mid(at,qMax(0,firstEnd-at))).hasMatch()||(sshPublic&&f.length==0&&blob.match(run).hasMatch())||shown||(f.dotted&&unsignedJwt(segment.text.mid(f.prefix,runEnd-f.prefix)));
+     // A publishable prefix ends where the run starts: a few characters, or a data: URI from its "data:"
+     // on when the run starts where that URI can end. Only that much of the text before the run is
+     // searched (#2112: the whole line before each run cost a long line's square), never from inside a
+     // surrogate pair. A cut that starts later than the line can't pass for its start: no prefix is 32
+     // characters, and a data: URI doesn't start with pk. Only the last "data:" before the run can end
+     // there: an earlier one's media type stops at the later one's colon.
+     qsizetype from=qMax(0,at-32);
+     {const auto d=std::lower_bound(dataAt.cbegin(),dataAt.cend(),QPair<int,int>{at,0});if(d!=dataAt.cbegin()&&at==std::prev(d)->second)from=qMin<qsizetype>(from,std::prev(d)->first);}
+     if(from>0&&segment.text.at(from).isLowSurrogate())--from;
+     return publishable.match(segment.text.mid(from,at-from)).hasMatch()||publishableIn.match(segment.text.mid(at,qMax(0,firstEnd-at))).hasMatch()||(sshPublic&&f.length==0&&blob.match(run).hasMatch())||shown||(f.dotted&&unsignedJwt(segment.text.mid(f.prefix,runEnd-f.prefix)));
     }),found.end());}
    // #1940: a hash word names a digest in the run's own segment or in the label beside it: up to three
    // words and 32 characters either side ("SHA-256", "Git SHA", "checksum":, ENV['hash'] ||=), none
@@ -2366,23 +2582,24 @@ QList<QList<int>> keyMatches(const QList<RecognizedWord>& candidates,const QList
      if(next.first().words.last()!=nextLine.last())break;
     }
     out.append(words);
+    {QStringList rules;for(const auto& f:std::as_const(found))rules.append(f.payload||(f.dotted&&f.kind>=0)?QStringLiteral("jwt"):f.kind>=0?QStringLiteral("prefix.%1").arg(f.kind):QStringLiteral("run"));
+     rules.removeDuplicates();why.append(rules.join(','));}
    }
   }
  }
  // #1941: 2FA setup keys, recovery codes and numbered seed phrases, read over rows.
- out+=twoFactorMatches(lines,plain,candidates);
+ add(twoFactorMatches(lines,plain,candidates),QStringLiteral("two_factor"));
  // #1894: matches that share a word are one secret (a token and the assignment it is the value of),
  // joined in one pass over their words (#1897: overlapping wrap chains make many such matches).
  {QList<int> parent(out.size());std::iota(parent.begin(),parent.end(),0);
   const auto root=[&](int i){while(parent[i]!=i){parent[i]=parent[parent[i]];i=parent[i];}return i;};
   QHash<int,int> owner;
   for(int i=0;i<out.size();++i)for(const int w:out.at(i)){const auto it=owner.constFind(w);if(it==owner.cend())owner.insert(w,i);else parent[root(i)]=root(it.value());}
-  QMap<int,QList<int>> merged;
-  for(int i=0;i<out.size();++i){auto& words=merged[root(i)];words+=out.at(i);}
-  QList<QList<int>> joined;
-  for(auto words:std::as_const(merged)){std::sort(words.begin(),words.end());words.erase(std::unique(words.begin(),words.end()),words.end());joined.append(words);}
-  out=joined;}
- return out;
+  QMap<int,KeyMatch> merged;
+  for(int i=0;i<out.size();++i){auto& match=merged[root(i)];match.words+=out.at(i);for(const auto& rule:why.at(i).split(','))if(!match.rules.contains(rule))match.rules.append(rule);}
+  QList<KeyMatch> joined;
+  for(auto match:std::as_const(merged)){std::sort(match.words.begin(),match.words.end());match.words.erase(std::unique(match.words.begin(),match.words.end()),match.words.end());joined.append(match);}
+  return joined;}
 }
 struct Rule {QString category;QRegularExpression pattern;std::function<bool(const QString&)> valid;int view=0;};
 // Grouped as a card is printed (4-4-4-4, with an optional short fifth group, or 4-6-5), with one separator
@@ -2465,9 +2682,88 @@ bool cardGrouping(const QString& text) {
  }
  return shorter<=1;
 }
+// #2076: a date with its time, as file names, logs and timestamps print them, is no number to call or
+// card: put.gd's own capture names (2026-11-24-21-54-26), ISO and log dates with a dashed, dotted or
+// spaced time (2026-11-24 21.54.26), day or month first (24/11/2026 21-54-26), compact (20261124-215426)
+// and a millisecond tail (…-26-123, three or six digits). The date must be a real one (a year 1900 to
+// 2099) and the time one (hours to 23, minutes and seconds to 59). Only an ISO date may have its hour
+// alone (2026-11-22 14); a day- or month-first date needs its minutes too, so a phone's pairs read
+// together (Tel 06-12-2026-21) stay a phone. A date spaced like a phone's groups (2026 11 24) counts
+// only with its hours and minutes spaced the same way (2026 11 24 21 54), and a compact date only with
+// its time, so a phone's digits that merely could be a date stay (Tel 20261124, Tel 1960 11 24 21,
+// Tel 2026 11 24 2154). The caller checks that no more digits follow (timestampAt).
+bool timestamp(const QString& text) {
+ static const QRegularExpression ymd(R"(^((?:19|20)\d\d)([-./ ])(\d{1,2})\2(\d{1,2})(?:([-. ])(.*))?$)"),
+  dmy(R"(^(\d{1,2})([-./ ])(\d{1,2})\2((?:19|20)\d\d)(?:([-. ])(.*))?$)"),
+  compact(R"(^((?:19|20)\d\d)(\d\d)(\d\d)[-. ](.+)$)"),
+  // The time: an hour alone, with minutes and seconds apart (21-54-26, 21.54, 21 54) or together
+  // (2154, 215426), and milliseconds or microseconds after the seconds; spaced, apart by spaces alone.
+  apart(R"(^(\d{1,2})(?:[-. ](\d\d)(?:[-. ](\d\d)(?:[-.](?:\d{3}|\d{6}))?)?)?$)"),together(R"(^(\d\d)(\d\d)(?:(\d\d)(?:[-.](?:\d{3}|\d{6}))?)?$)"),
+  spacedTime(R"(^(\d{1,2}) (\d\d)(?: (\d\d))?$)");
+ const auto real=[](int year,int month,int d){return QDate(year,month,d).isValid();};
+ enum class Time {Hour,Minutes,Spaced};
+ const auto time=[&](const QString& rest,Time need){
+  const auto shapes=need==Time::Spaced?QList<const QRegularExpression*>{&spacedTime}:QList<const QRegularExpression*>{&apart,&together};
+  for(const auto* shape:shapes){
+   const auto t=shape->match(rest);if(!t.hasMatch())continue;
+   const bool minutes=!t.captured(2).isEmpty();
+   if(t.captured(1).toInt()>23||(need!=Time::Hour&&!minutes))continue;
+   if((minutes&&t.captured(2).toInt()>59)||(!t.captured(3).isEmpty()&&t.captured(3).toInt()>59))continue;
+   return true;
+  }
+  return false;
+ };
+ // A date, then optionally its time after one separator (a spaced date's must be a space).
+ const auto dated=[&](const QRegularExpressionMatch& m,bool iso){
+  const bool spaced=m.captured(2)==QLatin1String(" ");
+  if(m.captured(5).isEmpty())return !spaced;
+  if(spaced&&m.captured(5)!=QLatin1String(" "))return false;
+  return time(m.captured(6),spaced?Time::Spaced:iso?Time::Hour:Time::Minutes);
+ };
+ if(const auto m=ymd.match(text);m.hasMatch()&&real(m.captured(1).toInt(),m.captured(3).toInt(),m.captured(4).toInt()))return dated(m,true);
+ if(const auto m=dmy.match(text);m.hasMatch()){
+  const int a=m.captured(1).toInt(),b=m.captured(3).toInt(),year=m.captured(4).toInt();
+  if(real(year,b,a)||real(year,a,b))return dated(m,false);
+ }
+ if(const auto m=compact.match(text);m.hasMatch()&&real(m.captured(1).toInt(),m.captured(2).toInt(),m.captured(3).toInt()))return time(m.captured(4),Time::Minutes);
+ return false;
+}
+// #2076: ...and only where the number ends with it: a timestamp the pattern cut short of more digit
+// groups spaced the way its time is (2026-11-24 06 12 34, then 56 78) is a date and another number,
+// not one timestamp. A group set apart some other way is another field (2026-11-24-21-54-26 1234).
+bool timestampAt(const QString& text,qsizetype start,qsizetype length) {
+ const auto end=start+length;
+ if(end+1<text.size()&&!text.at(end).isDigit()&&text.at(end+1).isDigit()){
+  qsizetype k=end-1;while(k>start&&text.at(k).isDigit())--k;
+  if(k>start&&text.at(k)==text.at(end))return false;
+ }
+ return timestamp(text.mid(start,length));
+}
+// #2076: a 14-digit run that is a whole date and time (20261124215421), or 17 with its milliseconds,
+// is no card: no card issuer numbers start 19 or 20.
+bool compactTimestamp(const QString& text) {
+ static const QRegularExpression shape(R"(^((?:19|20)\d\d)(\d\d)(\d\d)([01]\d|2[0-3])([0-5]\d)([0-5]\d)(?:\d{3})?$)");
+ const auto m=shape.match(text);
+ return m.hasMatch()&&QDate(m.captured(1).toInt(),m.captured(2).toInt(),m.captured(3).toInt()).isValid();
+}
+// #2076: a word or setting name that names a phone: each part of it split at ".", "_" or "-" (phone.pid,
+// tlf, ph.pid, Tel=), as a calling word or with a phone word inside it (mobileNo, userPhone,
+// emergencyContact). A word that only holds one by chance (recall) keeps its number: the safe side.
+bool namesPhone(const QString& name) {
+ static const QRegularExpression word(QStringLiteral("^(?:tel|tele|telefon|telefone|telephone|telefono|tlf|phone|ph|mobile|mobil|mob|movil|cell|cel|celular|handy|fax|msisdn|whatsapp|call|contact|kontakt|number|num|no|nr)$"),QRegularExpression::CaseInsensitiveOption),
+  inside(QStringLiteral("tel|phone|mobil|msisdn|whatsapp|handy|contact|call|cell|fax|number"),QRegularExpression::CaseInsensitiveOption);
+ static const QRegularExpression parts(QStringLiteral("[._=:#-]+"));
+ for(const auto& part:name.split(parts,Qt::SkipEmptyParts))if(word.match(part).hasMatch()||inside.match(part).hasMatch())return true;
+ return false;
+}
 // A card number as the earlier rule read it: 13 to 19 digits, Luhn-valid, no ISBN-13, and (#1939) not
 // all zeros (0000 0000 0000 0000 passes Luhn).
 bool cardNumber(const QString& m) {QString d;for(const auto c:m)if(c.isDigit())d+=c;return d.size()>=13&&d.size()<=19&&d.count('0')<d.size()&&luhn(d)&&!isbn13(d);}
+// #2076: a UPS tracking number is 1Z and 16 characters; recognition reads its "1Z" as "12", and one in ten
+// of those 18-digit runs passes Luhn (128505239413052898). No card is numbered 12 with 18 digits. Only
+// the card kind's own check leaves it out: a card label still takes it (cardValid), and the key rule's
+// card check (otherMatch) keeps the plain test.
+bool upsTracking(const QString& m) {QString d;for(const auto c:m)if(c.isDigit())d+=c;return d.size()==18&&d.startsWith(QLatin1String("12"));}
 // 0: as read; 1: digits; 2: hex; 3: email.
 const QList<Rule>& rules() {
  static const QList<Rule> list{
@@ -2480,7 +2776,7 @@ const QList<Rule>& rules() {
   // #1939: a card number is grouped as a card is printed and is no counted row, except after a card
   // label (findOrdered). A diff's sign may start its word before three digits or more
   // (-5493-9997-9808-2174, -411 11111 1111 1111, {+4111...); a country code (+82 10-...) starts none.
-  {"card",QRegularExpression(R"((?:(?<![\d-])|(?<=(?<![^\s{])[-+])(?=\d{3}))(?<!\d\.)\d(?:[ -]?\d){12,18}(?!\d))"),[](const QString& m){return cardNumber(m)&&cardGrouping(m)&&!countedRow(m);},1},
+  {"card",QRegularExpression(R"((?:(?<![\d-])|(?<=(?<![^\s{])[-+])(?=\d{3}))(?<!\d\.)\d(?:[ -]?\d){12,18}(?!\d))"),[](const QString& m){return cardNumber(m)&&cardGrouping(m)&&!countedRow(m)&&!timestamp(m)&&!compactTimestamp(m)&&!upsTracking(m);},1},
   // #1939: a package version shaped as an address is none: after an epoch (1:8.17.4.28) or before a
   // release (8.17.4.28-3.fc45, 2.11.7.54-1ubuntu2). A range (10.0.0.1-10.0.0.255) stays. Each
   // lookbehind has a fixed length: Qt 6.4's PCRE2 rejects variable-length ones.
@@ -2525,6 +2821,11 @@ const QList<Rule>& rules() {
     const int count=digits(m);return count>=7&&count<=15&&!date.match(m).hasMatch()&&!dotted.match(m).hasMatch();},1},
  };
  return list;
+}
+// #2134: a rule's name in a false-alarm report: its kind, and for addresses which form.
+QString ruleName(const Rule& rule){
+ if(rule.category=="ip")return rule.view==2?QStringLiteral("ip.v6"):QStringLiteral("ip.v4");
+ return rule.category;
 }
 // #1856: words that hold a card number or an address of their own, read as the
 // card and email rules read them (an address's lost dot restored, #1840).
@@ -2771,12 +3072,12 @@ QList<Form> nameForms(const QString& login,const QString& realName) {
 }
 // A hit keeps the words no earlier match claimed, as for keys: dropping it
 // would leave a name bare because a neighbour took one of its words.
-void claim(const QString& category,QList<int> words,QSet<int>& taken,QList<Match>& matches) {
+void claim(const QString& category,QList<int> words,QSet<int>& taken,QList<Match>& matches,const QString& rule={}) {
  words.erase(std::remove_if(words.begin(),words.end(),[&](int w){return taken.contains(w);}),words.end());
  if(words.isEmpty())return;
  std::sort(words.begin(),words.end());words.erase(std::unique(words.begin(),words.end()),words.end());
  for(const int w:words)taken.insert(w);
- matches.append({category,words});
+ matches.append({category,words,rule.isEmpty()?category:rule});
 }
 // Decision 6: the subjects a pattern sees (QuickRedact.h): every line, then
 // every pair of consecutive lines in reading order, joined with "\n". A pair's
@@ -2984,21 +3285,21 @@ Result findRead(const QList<RecognizedWord>& candidates,const QStringList& chose
   QList<QString> plain,literal;for(const auto& word:ordered){plain.append(normalized(word.text));literal.append(literalView(word.text));}
   if(name&&!cancelled()){
    const auto joined=join(literal,ordered,false,QStringLiteral("name"),full);
-   for(const auto& f:nameForms(sources.login,sources.realName))for(const auto& words:formHits(joined,f))claim("name",words,taken,result.matches);
+   for(const auto& f:nameForms(sources.login,sources.realName))for(const auto& words:formHits(joined,f))claim("name",words,taken,result.matches,QStringLiteral("name.account"));
    // #1942: a shell prompt whose "@" recognition read as a letter or two, or lost
    // ("mriveraPmint:~$", "hsatofinova:~$", "ychenorion:~$"), runs the login into the host,
    // so no word edge ends it. A prompt-shaped word (host, ":", then "~" or "/") that starts
    // with the login, after at most two characters of window edge or caret ("|lsoconnor@…"),
    // is the login's.
    if(const auto login=promptLogin(sources.login);!login.isEmpty())
-    for(int w=0;w<ordered.size();++w)if(!taken.contains(w)&&promptHolds(literal.at(w),login))claim("name",{w},taken,result.matches);
+    for(int w=0;w<ordered.size();++w)if(!taken.contains(w)&&promptHolds(literal.at(w),login))claim("name",{w},taken,result.matches,QStringLiteral("name.prompt"));
   }
   if(list&&!cancelled()){
    // A list entry matches only whole, with the variations above.
    const auto joined=join(literal,ordered,false,QStringLiteral("list"),full);
    QList<Form> forms;for(const auto& term:sources.terms){auto f=form(termParts(term));if(!f.parts.isEmpty())forms.append(f);}
    std::stable_sort(forms.begin(),forms.end(),[](const Form& a,const Form& b){return a.weight>b.weight;});
-   for(const auto& f:std::as_const(forms)){if(cancelled())break;for(const auto& words:formHits(joined,f))claim("list",words,taken,result.matches);}
+   for(const auto& f:std::as_const(forms)){if(cancelled())break;for(const auto& words:formHits(joined,f))claim("list",words,taken,result.matches,QStringLiteral("list.word"));}
   }
   if(cancelled()){skipRest(0);return mapped(std::move(result),original);}
   publish(false);
@@ -3029,7 +3330,7 @@ Result findRead(const QList<RecognizedWord>& candidates,const QStringList& chose
      if(hit.start<0||hit.length<=0||hit.start+hit.length>subject.text.text.size())continue;
      // A pair's hit only when it crosses the line break.
      if(subject.lineBreak>=0&&!(hit.start<=subject.lineBreak&&hit.start+hit.length>subject.lineBreak))continue;
-     claim("list",owners(subject.text,hit.start,hit.length),taken,result.matches);
+     claim("list",owners(subject.text,hit.start,hit.length),taken,result.matches,QStringLiteral("list.pattern.%1").arg(p+1));
     }
    }
    publish(true);
@@ -3111,10 +3412,10 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
  // Keys and tokens first: the most specific kind, matched line by line.
  // A key match that overlaps an earlier one keeps its other words: dropping it
  // would leave a token bare because a neighbour claimed one of its words.
- if(chosen.contains("key"))for(auto words:keyMatches(candidates,plain)){
+ if(chosen.contains("key"))for(auto [words,rules]:keyMatches(candidates,plain)){
   words.erase(std::remove_if(words.begin(),words.end(),[&](int w){return taken.contains(w);}),words.end());
   if(words.isEmpty())continue;
-  for(int w:words){taken.insert(w);keyTaken.insert(w);}matches.append({"key",words});
+  for(int w:words){taken.insert(w);keyTaken.insert(w);}matches.append({"key",words,"key."+rules.join(QStringLiteral(",key."))});
  }
  // The rules run in order of specificity; a word belongs to the first match.
  for(const auto& rule:rules()){
@@ -3133,6 +3434,44 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
     auto found=rule.pattern.match(joined.text,offset);if(!found.hasMatch())break;
     auto length=found.capturedLength();
     qsizetype start=found.capturedStart();
+    // #2076: a date with its time in any of the ways files and logs print one is no number to call
+    // (timestamp), when the number ends there; a span that starts with an ISO date and is not one
+    // whole timestamp is the date, then another number (Updated 2026-11-24 202 555 0143, 2026-11-24 06
+    // 12 34 56 78): matching starts again after the date. A "+" dialling form is never a timestamp.
+    if(rule.category=="phone"&&!found.captured().startsWith('+')){
+     static const QRegularExpression lead(R"(^(?:19|20)\d\d([-./])\d{1,2}\1\d{1,2} )");
+     const bool whole=timestampAt(joined.text,found.capturedStart(),found.capturedLength());
+     const auto date=lead.match(found.captured());
+     if(!whole&&date.hasMatch()&&timestamp(date.captured().trimmed())){offset=found.capturedStart()+date.capturedLength();continue;}
+     if(whole){offset=found.capturedEnd();continue;}
+    }
+    // #2076: a process's ID in a log line (kwin_wayland_wrapper[1445660]:: unbroken digits in brackets
+    // right after a word that names no phone, a colon after them) and a count after a setting that
+    // names one (pid=3945093, auid=…, ses=…, max-age=31536000) are no numbers to call. This runs before
+    // the long-span retry, so only the count's own value is set aside and matching goes on after it
+    // (pid=123456 2025550143). A "+" dialling form is never one, a qualified setting that names a phone
+    // keeps its number (phone.pid=), and any other setting does too (ph=, handy=, port=, code=).
+    if(rule.category=="phone"&&!found.captured().startsWith('+')){
+     const auto& t=joined.text;const auto end=found.capturedEnd();
+     // The word or setting name right before start, back to a space or a bracket: letters, digits, _ - .
+     const auto nameBefore=[&](qsizetype at){qsizetype k=at;while(k>0&&(t.at(k-1).isLetterOrNumber()||t.at(k-1)=='_'||t.at(k-1)=='-'||t.at(k-1)=='.'))--k;return t.mid(k,at-k);};
+     static const QRegularExpression digitsOnly(QStringLiteral("^\\d+$"));
+     if(start>=2&&t.at(start-1)=='['&&end+1<t.size()&&t.at(end)==']'&&t.at(end+1)==':'&&digitsOnly.match(found.captured()).hasMatch()){
+      const auto name=nameBefore(start-1);
+      if(!name.isEmpty()&&!namesPhone(name)){offset=end;continue;}
+     }
+     if(start>=2&&t.at(start-1)=='='){
+      const auto name=nameBefore(start-1);
+      static const QSet<QString> counts{"pid","ppid","tid","tgid","pgid","uid","gid","euid","egid","auid","ses","inode","ino","seq","size","bytes","len","length","count","max-age","maxage","ttl","expires","timeout","offset","timestamp","epoch","nonce","rss","vsz"};
+      const auto last=name.section(QLatin1Char('.'),-1).toLower();
+      if(counts.contains(last)&&!namesPhone(name)){
+       qsizetype valueEnd=start;while(valueEnd<end&&t.at(valueEnd).isDigit())++valueEnd;
+       // A value that doesn't start with a digit ("(") is no count, nor is one that runs on with a
+       // separator (count=202-555-0143: a phone's first group); matching goes on as usual.
+       if(valueEnd>start&&(valueEnd==end||t.at(valueEnd)==' ')){offset=valueEnd;continue;}
+      }
+     }
+    }
     // A greedy phone span may contain two separate numbers. Retry prefixes at
     // word boundaries, then resume at the accepted prefix's end.
     // A card-grouped run whose words are evenly spaced is one printed number, not two to split; a wider
@@ -3145,6 +3484,13 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
     };
     // #1939: nor is a longer run of four-digit groups printed evenly (a tracking number).
     const auto fours=[&]{const auto text=found.captured();const auto groups=numberGroups(text);for(qsizetype i=0;i+1<groups.size();++i)if(groups.at(i).size()!=4)return false;return groups.size()>2&&!found.captured().contains('-');};
+    // #2076: one that starts with a date and its time (20261124 215426 555-0123) is the timestamp, then
+    // another number: matching starts again after the longest timestamp at a space.
+    if(rule.category=="phone"&&rule.valid&&!rule.valid(found.captured())&&digits(found.captured())>15){
+     qsizetype stamp=-1;
+     for(qsizetype end=found.capturedStart()+1;end<found.capturedEnd();++end)if(joined.text.at(end)==' '&&timestamp(joined.text.mid(found.capturedStart(),end-found.capturedStart())))stamp=end;
+     if(stamp>0){offset=stamp;continue;}
+    }
     if(rule.category=="phone"&&rule.valid&&!rule.valid(found.captured())&&digits(found.captured())>15&&!((cardShaped(found.captured())||fours())&&evenlySpaced())){
      const auto accept=[&](qsizetype end){
       const auto prefix=joined.text.mid(found.capturedStart(),end-found.capturedStart());
@@ -3270,6 +3616,16 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
      static const QSet<QString> states{"AL","AK","AZ","AR","CA","CO","CT","DE","FL","GA","HI","ID","IL","IN","IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT","VA","WA","WV","WI","WY","DC","PR"};
      const int first=words.first();const int line=candidates.at(first).line;
      const auto number=joined.text.mid(start,length);
+     // #2076: the pattern starts no number right after a digit's dot, a slash's digits or a longer run,
+     // so a date with its time may give it only the time's part: after a slashed date's last slash
+     // (2026/11/24 21-54-26) or after the date itself (24.11.2026 21-54-26-123, cut at 17 digits). The
+     // date is read back to the left, up to one space, and the whole is judged as one.
+     if(start>0&&(joined.text.at(start-1)=='/'||joined.text.at(start-1)==' ')){
+      qsizetype from=start-(joined.text.at(start-1)==' '?1:0);
+      while(from>0&&(joined.text.at(from-1).isDigit()||joined.text.at(from-1)=='/'||joined.text.at(from-1)=='.'||joined.text.at(from-1)=='-'))--from;
+      while(from<start&&!joined.text.at(from).isDigit())++from;
+      if(from<start&&timestampAt(joined.text,from,start+length-from))continue;
+     }
      if(zip.match(number).hasMatch()){
       // A ZIP+4 is no phone, except one shaped as a Brazilian mobile (9XXXX-XXXX) with no ZIP word or
       // state code before it.
@@ -3277,6 +3633,21 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
       while(before.endsWith(',')||before.endsWith(':'))before.chop(1);
       if(!number.startsWith('9')||zipWord.match(before).hasMatch()||states.contains(before))continue;
      }
+     // #2076: nor a number with a version in it (67598 26.0909.7058: a ZIP code beside a build number):
+     // two dots or more, a first group of one or two digits and a later group of four or more. A "+"
+     // dialling form (+44.20.7946.0958), or a number after a word that names a phone (Tel 44 20.7946.0958),
+     // keeps it.
+     {static const QRegularExpression version(R"((?:^|[^\d.])\d{1,2}(?:\.\d+){2,}(?![\d.]))"),groups(R"(\.\d{4,})"),
+       label(QStringLiteral("^(?:tel|tele|telefon|telefone|telephone|telefono|tlf|phone|ph|mobile|mobil|mob|cell|cel|celular|handy|fax|whatsapp|call|contact|kontakt)[.:]*$"),QRegularExpression::CaseInsensitiveOption);
+      // ...and only when the version is all but a few digits of it: 5550123 26.10.7058 is a phone,
+      // then a version.
+      bool versioned=false;
+      if(!number.startsWith('+'))for(auto it=version.globalMatch(number);it.hasNext();){const auto v=it.next().captured();if(groups.match(v).hasMatch()&&digits(number)-digits(v)<7)versioned=true;}
+      bool labelled=false;
+      for(int k=first-1;k>=0&&k>=first-2&&candidates.at(k).line==line;--k)if(label.match(candidates.at(k).text).hasMatch()||namesPhone(candidates.at(k).text))labelled=true;
+      // A label stuck to the number's own word (Tel=44, Tel:44).
+      {const auto& w=candidates.at(first).text;qsizetype d=0;while(d<w.size()&&!w.at(d).isDigit()&&w.at(d)!='+'&&w.at(d)!='(')++d;if(d>0&&namesPhone(w.left(d)))labelled=true;}
+      if(versioned&&!labelled)continue;}
      // Inside an ISBN's own number ("ISBN 978 4 579 64374 5", "ISBN-13: 978-…"): the words after an
      // ISBN word made of digits and hyphens, up to 13 digits.
      {QSet<int> isbnWords;
@@ -3306,6 +3677,11 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
       static const QRegularExpression mode(QStringLiteral("^[-dlcbps][-rwxsStT]{9}[.+@]?$"));
       int head=first;while(head>0&&candidates.at(head-1).line==line)--head;
       if(bare&&mode.match(candidates.at(head).text).hasMatch()&&months.contains(after.toLower())&&day.match(next).hasMatch())continue;
+      // #2076: ...or an ISO date (ls -l --time-style=long-iso: 2461343 2026-10-27), read apart or with the size.
+      {static const QRegularExpression iso(R"(^((?:19|20)\d\d)-(\d\d)-(\d\d)$)"),sized(R"(^\d+ ((?:19|20)\d\d)-(\d\d)-(\d\d)$)");
+       const auto real=[](const QRegularExpressionMatch& d){return d.hasMatch()&&QDate(d.captured(1).toInt(),d.captured(2).toInt(),d.captured(3).toInt()).isValid();};
+       // The size is the fifth field (mode, links, owner, group, size), or the fourth with ls -o or -g.
+       if(mode.match(candidates.at(head).text).hasMatch()&&(first-head==4||first-head==3)&&((bare&&real(iso.match(after)))||real(sized.match(number))))continue;}
       // A `free` row: the row starts with Mem:, Swap:, Total: or -/+, only numbers lie between, the row
       // holds at least three counts, and free's header is above it.
       {static const QRegularExpression count(QStringLiteral("^[0-9.,]+[KMGTi]?$"));
@@ -3393,7 +3769,7 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
        &&std::all_of(words.cbegin(),words.cend(),[&](int w){return !taken.contains(w)||released(w);}))
      words.erase(std::remove_if(words.begin(),words.end(),released),words.end());}
    if(words.isEmpty()||std::any_of(words.cbegin(),words.cend(),[&](int w){return taken.contains(w);}))continue;
-   for(int w:words)taken.insert(w);matches.append({rule.category,words});
+   for(int w:words)taken.insert(w);matches.append({rule.category,words,ruleName(rule)});
    if(!joined.isEmpty())soft.append({int(matches.size())-1,joined});
   }
  }

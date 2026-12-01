@@ -96,11 +96,17 @@ bool uploaderSettings(const QJsonValue& value){
  return scalars(settings,uploaderScalars());
 }
 bool providerSettings(const QString& provider,const QJsonValue& settings){return provider=="custom-http"?uploaderSettings(settings):scalars(settings,providerKeys(provider));}
+// #2079: Encrypted links' choice, shaped as settings keep it: a mode and, for a passphrase, its credential reference.
+bool encryptDraft(const QJsonValue& value){
+ if(!fields(value,{"mode","passphraseCredentials"}))return false;
+ const auto encrypt=value.toObject();
+ return QStringList{"off","on","passphrase"}.contains(encrypt["mode"].toString())&&(!encrypt.contains("passphraseCredentials")||scalars(encrypt["passphraseCredentials"],{"mode","reference"}));
+}
 bool safeProfile(const QJsonValue& value){
- if(!fields(value,{"id","label","provider","settings","credentials"}))return false;
+ if(!fields(value,{"id","label","provider","settings","credentials","encrypt"}))return false;
  const auto profile=value.toObject();const auto provider=profile["provider"].toString();
  return profile["id"].isString()&&profile["label"].isString()&&QStringList{"s3","proton-drive","backblaze-b2","cloudflare-r2","custom-http","nextcloud","webdav","sftp"}.contains(provider)
-  &&providerSettings(provider,profile["settings"])&&scalars(profile["credentials"],{"mode","reference"});
+  &&providerSettings(provider,profile["settings"])&&scalars(profile["credentials"],{"mode","reference"})&&(!profile.contains("encrypt")||encryptDraft(profile["encrypt"]));
 }
 bool safeDocument(const QJsonValue& value){
  if(!fields(value,{"schemaVersion","actions","profiles","archive","naming","limits","retention","preferences","captureDefaults"}))return false;
@@ -145,7 +151,7 @@ bool profileEditor(const QJsonValue& value,bool includeProviders=true){
  return true;
 }
 
-// Derived, read-only presentation of Settings → Capture for CLI/MCP readers;
+// Derived, read-only presentation of Settings → Save & share → Capture output for CLI/MCP readers;
 // restoring a view recomputes it from the draft.
 bool captureRouting(const QJsonValue& value){
  if(!fields(value,{"default","region","window","desktop","clipboard","edit","scroll","record","monitor"})||!value.toObject().contains("default"))return false;
@@ -171,7 +177,9 @@ bool settingsState(const QJsonObject& s){
  if(!safeDocument(s["draft"])||!scalars(s["numbers"],limitKeys()+retentionKeys(),true)||!geometry(s["geometry"]))return false;
  for(const auto& key:QStringList{"dirty","conflict","initialProfile","advanced"})if(!s[key].isBool())return false;
  for(const auto& key:QStringList{"baseRevision","observedRevision"})if(!s[key].isString())return false;
- if(!s["profileIndex"].isDouble()||!s["section"].isDouble()||!s["profileEditors"].isArray()||s["profileEditors"].toArray().size()>32)return false;
+ // #2151: section is the page's key; a view saved before the split has its old index.
+ const bool section=s["section"].isDouble()||QStringList{"General","Capture","Output","Text","Shortcuts","Advanced","Errors"}.contains(s["section"].toString());
+ if(!s["profileIndex"].isDouble()||!section||!s["profileEditors"].isArray()||s["profileEditors"].toArray().size()>32)return false;
  for(auto v:s["profileEditors"].toArray())if(!profileEditor(v))return false;
  if(s.contains("provisionalProfile")){
   const auto provisional=s["provisionalProfile"];
@@ -181,7 +189,7 @@ bool settingsState(const QJsonObject& s){
  if(!s["setupJobs"].isArray())return false;
  for(auto v:s["setupJobs"].toArray()){if(!scalars(v,{"setupId","kind","profileId","revision","fingerprint","sftpClear","sftpInspect"},true))return false;auto job=v.toObject();
   // The connection a Test started with (#1692): a SHA-256 in lowercase hex, never settings.
-  if(job.contains("fingerprint")&&!QRegularExpression(QRegularExpression::anchoredPattern("[0-9a-f]{64}")).match(job["fingerprint"].toString()).hasMatch())return false;if(job["setupId"].toString().isEmpty()||!QStringList{"storeCredentials","unlockCredentials","testDestination","connectAccount","inspectAccount","createFolder","storeSharePassword","signOut","trustHostKey"}.contains(job["kind"].toString()))return false;}
+  if(job.contains("fingerprint")&&!QRegularExpression(QRegularExpression::anchoredPattern("[0-9a-f]{64}")).match(job["fingerprint"].toString()).hasMatch())return false;if(job["setupId"].toString().isEmpty()||!QStringList{"storeCredentials","unlockCredentials","testDestination","connectAccount","inspectAccount","createFolder","storeSharePassword","signOut","trustHostKey","storeEncryptPassphrase","unlockEncryptPassphrase"}.contains(job["kind"].toString()))return false;}
  return true;
 }
 bool historyState(const QJsonObject& s){if(s.contains("savedPath")&&(!s["savedPath"].isString()||s["savedPath"].toString().contains(QChar(0))||(!s["savedPath"].toString().isEmpty()&&!QDir::isAbsolutePath(s["savedPath"].toString()))))return false;for(const auto& key:QStringList{"gridMode","showCancelled","detailsOpen","detailsFromGallery","detailsWanted"})if(s.contains(key)&&!s[key].isBool())return false;if(s.contains("selectedItemId")&&!s["selectedItemId"].isString())return false;if(!fields(s,{"query","filters","selectedIds","deletionId","sharingId","filtersExpanded","managementExpanded","receiptExpanded","geometry","gridMode","showCancelled","selectedItemId","detailsOpen","detailsFromGallery","detailsWanted","galleryScroll","listScroll","savedPath"})||!fields(s["query"],filterKeys()+QStringList{"limit","offset"})||!scalars(s["filters"],filterKeys(),true)||!stringArray(s["selectedIds"])||!s["deletionId"].isString()||(s.contains("sharingId")&&!s["sharingId"].isString())||!geometry(s["geometry"]))return false;auto q=s["query"].toObject();for(auto it=q.begin();it!=q.end();++it)if(it.key()=="limit"||it.key()=="offset"){if(!it.value().isDouble()||std::floor(it.value().toDouble())!=it.value().toDouble()||it.value().toDouble()<0||it.value().toDouble()>2147483647)return false;}else if(!it.value().isString())return false;for(const auto& key:QStringList{"filtersExpanded","managementExpanded","receiptExpanded"})if(!s[key].isBool())return false;for(const auto& key:QStringList{"galleryScroll","listScroll"})if(s.contains(key)&&(!s[key].isDouble()||s[key].toDouble()<0||s[key].toDouble()>2147483647||std::floor(s[key].toDouble())!=s[key].toDouble()))return false;return true;}
@@ -196,18 +204,18 @@ bool appearanceState(const QJsonValue& value){
  return true;
 }
 Error validateUiState(const QJsonObject& state){
- if(QJsonDocument(state).toJson(QJsonDocument::Compact).size()>maximumUiStateBytes)return {"ui_state_too_large","The draft exceeds the 8 MB UI state limit. Keep this window open and reduce the draft before closing.",{}};
+ if(QJsonDocument(state).toJson(QJsonDocument::Compact).size()>maximumUiStateBytes)return {"ui_state_too_large","Window state is over the 8 MB limit. Keep this window open and reduce what it holds before closing.",{}};
  for(const auto& key:QStringList{"settings","history","activity"})if(state[key].isObject()&&state[key].toObject().contains("stateError")){
   const auto reason=state[key].toObject()["stateError"].toString();
-  if(reason=="ui_state_too_large")return {"ui_state_too_large","The draft exceeds the 8 MB UI state limit. Keep this window open and reduce the draft before closing.",{}};
-  if(reason=="request_awaiting_acceptance")return {"ui_request_pending","A request is awaiting resident acceptance. Wait for its result before closing this window.",{}};
-  return {"ui_state_unclassified","The draft contains unclassified provider settings. Keep this window open and correct these fields before closing.",{}};
+  if(reason=="ui_state_too_large")return {"ui_state_too_large","Window state is over the 8 MB limit. Keep this window open and reduce what it holds before closing.",{}};
+  if(reason=="request_awaiting_acceptance")return {"ui_request_pending","A request is still being processed. Wait for it to finish before closing this window.",{}};
+  return {"ui_state_unclassified","Your draft contains unsupported destination settings. Keep this window open and fix them before closing.",{}};
  }
  bool valid=fields(state,{"schemaVersion","settings","history","activity","main","appearance"})&&state["schemaVersion"]==1&&(!state.contains("appearance")||appearanceState(state["appearance"]));
  if(state.contains("main")){const auto main=state["main"].toObject();valid=valid&&fields(state["main"],{"page","geometry"})&&geometry(main["geometry"])&&main["page"].isDouble()&&main["page"].toDouble()==main["page"].toInt()&&main["page"].toInt()>=0&&main["page"].toInt()<=2;}
  if(state.contains("settings"))valid=valid&&state["settings"].isObject()&&settingsState(state["settings"].toObject());
  if(state.contains("history"))valid=valid&&state["history"].isObject()&&historyState(state["history"].toObject());
  if(state.contains("activity")){const auto s=state["activity"].toObject();valid=valid&&fields(state["activity"],{"selectedId","selectedItemId","collapsedIds","geometry"})&&s["selectedId"].isString()&&s["selectedItemId"].isString()&&stringArray(s["collapsedIds"],10000)&&geometry(s["geometry"]);}
- return valid?Error{}:Error{"ui_state_invalid","UI state contains unsupported fields, credential entry data, or unclassified provider settings. Keep the draft open and correct these fields before closing.",{}};
+ return valid?Error{}:Error{"ui_state_invalid","This window has unsupported settings or unsaved credential fields. Keep it open and fix or clear them before closing.",{}};
 }
 }

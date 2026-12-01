@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include "SettingsWindow.h"
 #include "ErrorLogPage.h"
@@ -5,6 +6,7 @@
 #include "DavDestinationPanel.h"
 #include "storage/dav/DavCommon.h"
 #include "SftpPanel.h"
+#include "EncryptedLinksPanel.h"
 #include "core/CommandText.h"
 #include "MainWindow.h"
 #include "storage/proton/ProtonProvider.h"
@@ -25,6 +27,7 @@
 #include <QLocale>
 #include <QProgressBar>
 #include "Ui.h"
+#include "ActivityStrip.h"
 #include <QApplication>
 #include <QAbstractItemModel>
 #include <QListWidget>
@@ -74,7 +77,6 @@
 #include <utility>
 #include <tuple>
 #include <QTabBar>
-#include <QWheelEvent>
 #include <QRegularExpression>
 #include <QDrag>
 #include <QDragMoveEvent>
@@ -107,6 +109,9 @@
 #include <QGuiApplication>
 #include <QScopedValueRollback>
 #include <QCoreApplication>
+
+// Update messages from the resident and the update helper may already end a sentence.
+static QString endSentence(QString text){text=text.trimmed();return text.isEmpty()||text.endsWith('.')?text:text+".";}
 namespace putgd {
 using Ui::Space;
 using Ui::space;
@@ -138,8 +143,6 @@ void addProtonFolder(QComboBox* combo,const QString& uid,const QString& name){
  combo->setItemData(combo->count()-1,name,protonFolderNameRole);
 }
 QString title(const QString& s){return s.left(1).toUpper()+s.mid(1);}
-// Settings tabs, in order: General, Capture, Shortcuts, Advanced.
-constexpr int advancedTab=3;
 const QString themePath=QStringLiteral("/preferences/appearance/theme");
 // The shared command names (main window, menu, tray and shortcuts).
 QString actionLabel(const QString& action){return Settings::actionLabel(action);}
@@ -183,7 +186,7 @@ public:
  using QCheckBox::QCheckBox;
  QSize sizeHint()const override{return property("preferenceIndicator").toBool()?QSize(Ui::scaled(24),Ui::scaled(Ui::Metric::control)):QCheckBox::sizeHint();}
 protected:
- void paintEvent(QPaintEvent* event)override{if(!property("preferenceIndicator").toBool()){QCheckBox::paintEvent(event);return;}QStyleOptionButton option;initStyleOption(&option);option.text.clear();const int side=style()->pixelMetric(QStyle::PM_IndicatorWidth,&option,this);option.rect=QRect((width()-side)/2,(height()-side)/2,side,side);QPainter p(this);style()->drawPrimitive(QStyle::PE_IndicatorCheckBox,&option,&p,this);if(hasFocus()&&Ui::keyboardFocus(this)){p.setPen(Theme::current().accent);p.setBrush(Qt::NoBrush);p.drawRoundedRect(QRectF(rect()).adjusted(.5,.5,-.5,-.5),4,4);}}
+ void paintEvent(QPaintEvent* event)override{if(!property("preferenceIndicator").toBool()){QCheckBox::paintEvent(event);return;}QStyleOptionButton option;initStyleOption(&option);option.text.clear();const int side=style()->pixelMetric(QStyle::PM_IndicatorWidth,&option,this);option.rect=QRect((width()-side)/2,(height()-side)/2,side,side);QPainter p(this);style()->drawPrimitive(QStyle::PE_IndicatorCheckBox,&option,&p,this);if(hasFocus()&&Ui::keyboardFocus(this)){Ui::paintRoundedBox(&p,rect(),{},Theme::current().accent,4);}}
  bool hitButton(const QPoint& point)const override{return rect().contains(point);}
 };
 // Moving a widget between layouts: delete its old item before adding it to the new layout.
@@ -247,11 +250,13 @@ void boxPreferenceRows(QFormLayout* form){
   if(label&&!field->layout()){const bool shown=form->isRowVisible(i);auto taken=form->takeRow(i);delete taken.labelItem;delete taken.fieldItem;auto* wrapper=new FormRow;auto* box=new QVBoxLayout(wrapper);box->addWidget(field);field->setProperty("preferenceRowContainer",QVariant::fromValue(static_cast<QObject*>(wrapper)));wrapper->setProperty("preferenceReadout",true);wrapper->setProperty("preferenceResponsive",field->property("preferenceResponsive"));field=wrapper;form->insertRow(i,field);form->setRowVisible(field,shown);labelItem=nullptr;column=box;}
   if(label||check){
    if(!column){auto* value=new QWidget;value->setLayout(field->layout());column=new QVBoxLayout(field);column->addWidget(value);}
-   auto* value=new FormRow;value->setObjectName(field->objectName()+"PreferenceValue");QList<QWidget*> fullRows,errors;auto* values=new QVBoxLayout(value);values->setContentsMargins(0,0,0,0);values->setSpacing(space(Space::xs));while(auto* part=column->takeAt(0)){if(auto* widget=part->widget()){delete part;if(widget->property("visualRole")=="error")errors.append(widget);else if(widget->objectName()=="captureOutputBlock"){auto* notice=widget->findChild<QLabel*>("captureOutputNotice");widget->layout()->removeWidget(notice);values->addWidget(notice);fullRows.append(widget);}else values->addWidget(widget);}else if(auto* nested=part->layout())values->addLayout(nested);else values->addItem(part);}
+   auto* value=new FormRow;value->setObjectName(field->objectName()+"PreferenceValue");QList<QWidget*> fullRows,errors;auto* values=new QVBoxLayout(value);values->setContentsMargins(0,0,0,0);values->setSpacing(space(Space::xs));while(auto* part=column->takeAt(0)){if(auto* widget=part->widget()){delete part;if(widget->property("visualRole")=="error")errors.append(widget);else if(widget->objectName()=="captureOutputBlock")fullRows.append(widget);else values->addWidget(widget);}else if(auto* nested=part->layout())values->addLayout(nested);else values->addItem(part);}
    if(check){label=new PreferenceLabel(check);check->setProperty("preferenceIndicator",true);check->setFixedWidth(Ui::scaled(24));if(auto* line=qobject_cast<QHBoxLayout*>(values->itemAt(0)->layout())){for(int n=line->count()-1;n>=0;--n){auto* part=line->itemAt(n);if(part->spacerItem()){delete line->takeAt(n);continue;}if(auto* help=part->widget();help&&help!=check){line->removeWidget(help);label=new PreferenceCheckCaption(label,help);}}line->insertStretch(0,1);}}
    if(label){field->setProperty("preferenceLabel",QVariant::fromValue(static_cast<QObject*>(label)));label->setMinimumWidth(0);label->setMaximumWidth(QWIDGETSIZE_MAX);label->setMinimumHeight(0);label->setMaximumHeight(QWIDGETSIZE_MAX);for(auto* text:label->findChildren<QLabel*>())text->setWordWrap(true);}
    if(labelItem){const bool shown=form->isRowVisible(i);auto taken=form->takeRow(i);delete taken.labelItem;delete taken.fieldItem;form->insertRow(i,field);form->setRowVisible(field,shown);}
-   auto* captions=new QWidget;auto* captionBox=new QVBoxLayout(captions);captionBox->setContentsMargins(0,0,0,0);captionBox->setSpacing(space(Space::xs));captionBox->addWidget(label);captionBox->setAlignment(Qt::AlignTop);label->show();for(auto* hint:value->findChildren<QLabel*>(Qt::FindDirectChildrenOnly))if((check&&hint->objectName().endsWith("Hint"))||hint->objectName()=="debugLoggingStatus"){values->removeWidget(hint);captionBox->addWidget(hint);}label=captions;
+   auto* captions=new QWidget;auto* captionBox=new QVBoxLayout(captions);captionBox->setContentsMargins(0,0,0,0);captionBox->setSpacing(space(Space::xs));captionBox->addWidget(label);captionBox->setAlignment(Qt::AlignTop);label->show();// #2151: a preferenceNote (a row's own note) is placed like a hint: under a checkbox row at full
+   // width, under a field's value left-aligned, never in the 24 px indicator column.
+   for(auto* hint:value->findChildren<QLabel*>(Qt::FindDirectChildrenOnly))if((check&&(hint->objectName().endsWith("Hint")||hint->property("preferenceNote").toBool()))||hint->objectName()=="debugLoggingStatus"){values->removeWidget(hint);captionBox->addWidget(hint);}label=captions;
    const auto edits=value->findChildren<QLineEdit*>();const bool numeric=!value->findChildren<QAbstractSpinBox*>().isEmpty()||std::any_of(edits.cbegin(),edits.cend(),[](auto* edit){return edit->property("defaultText").isValid()||edit->property("hasUnit").toBool();});
    const bool technicalField=field->property("preferenceStacked").toBool()||(!field->property("preferenceInline").toBool()&&!check&&!edits.isEmpty()&&!numeric&&value->findChildren<QComboBox*>().isEmpty());
    const bool stacked=false;
@@ -264,7 +269,7 @@ void boxPreferenceRows(QFormLayout* form){
    else{auto* line=new QHBoxLayout;line->setContentsMargins(0,0,0,0);line->setSpacing(space(Space::l));line->addWidget(label,check||choice||compactValue?1:0,Qt::AlignTop);line->addWidget(value,check||choice||compactValue?0:1,compactValue?Qt::AlignRight|Qt::AlignTop:Qt::AlignTop);if(check)value->setFixedWidth(Ui::scaled(24));column->addLayout(line);}
    for(auto* full:fullRows)column->addWidget(full);for(auto* error:errors)column->addWidget(error);label->show();value->show();if(check)new PreferenceCheckRow(check,field);
    for(auto* control:value->findChildren<QWidget*>())if((qobject_cast<QLineEdit*>(control)&&!qobject_cast<QAbstractSpinBox*>(control->parentWidget()))||qobject_cast<QComboBox*>(control)){control->setProperty("uiFullWidth",true);control->setMinimumWidth(0);if(!numeric||qobject_cast<QComboBox*>(control))control->setMaximumWidth(QWIDGETSIZE_MAX);if(technicalField&&qobject_cast<QLineEdit*>(control))Ui::role(control,"technical");if(auto* combo=qobject_cast<QComboBox*>(control)){combo->setProperty("preferenceChoice",choice);combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);}for(auto* line:value->findChildren<QLayout*>())line->setAlignment(control,{});control->show();}
-   if(!check&&!choice&&!stacked&&!numeric)for(auto* text:value->findChildren<QLabel*>()){{const bool left=text->objectName()=="archiveRootHint"||text->objectName()=="updateStatus"||text->objectName().endsWith("Applicability");text->setAlignment((left?Qt::AlignLeft:Qt::AlignRight)|Qt::AlignVCenter);text->setProperty("preferenceReadoutText",!left);}if(text->property("visualRole")!="technical")Ui::role(text,"secondary");}
+   if(!check&&!choice&&!stacked&&!numeric)for(auto* text:value->findChildren<QLabel*>()){{const bool left=text->objectName()=="archiveRootHint"||text->objectName()=="updateStatus"||text->objectName().endsWith("Applicability")||text->property("preferenceNote").toBool();text->setAlignment((left?Qt::AlignLeft:Qt::AlignRight)|Qt::AlignVCenter);text->setProperty("preferenceReadoutText",!left);}if(text->property("visualRole")!="technical")Ui::role(text,"secondary");}
   }
   if(field->property("preferenceRowInset").toBool())continue;if(field->findChild<QFormLayout*>())continue;
   if(column){column->setSizeConstraint(QLayout::SetMinimumSize);column->setContentsMargins(space(Space::l),space(Space::s),space(Space::l),space(Space::s));column->setSpacing(space(field->property("preferenceStacked").toBool()?Space::s:Space::xs));}else if(!field->findChild<QFormLayout*>())field->setContentsMargins(space(Space::l),space(Space::m),space(Space::l),space(Space::m));
@@ -280,7 +285,7 @@ QJsonValue connectionValue(const QString& key,const QString& text){const auto va
 class ConnectionSpin final:public QDoubleSpinBox {
 public:
  // Rates are whole KB/s; the lowest reads "Any progress" rather than a byte fraction.
- explicit ConnectionSpin(qint64 factor,QWidget* parent=nullptr):QDoubleSpinBox(parent){setLocale(QLocale::c());setDecimals(factor==1000?3:0);setRange(factor==1024?0.0:1.0/factor,factor==1024?std::floor(2147483647.0/factor):2147483647.0/factor);if(factor==1024)setSpecialValueText("Any progress");setKeyboardTracking(false);}
+ explicit ConnectionSpin(qint64 factor,QWidget* parent=nullptr):QDoubleSpinBox(parent){Ui::leaveWheelToPane(this);setLocale(QLocale::c());setDecimals(factor==1000?3:0);setRange(factor==1024?0.0:1.0/factor,factor==1024?std::floor(2147483647.0/factor):2147483647.0/factor);if(factor==1024)setSpecialValueText("Any progress");setKeyboardTracking(false);}
  QLineEdit* editor()const{return lineEdit();}
 protected:
  QString textFromValue(double value)const override{auto text=QString::number(value,'f',decimals());if(text.contains('.')){while(text.endsWith('0'))text.chop(1);if(text.endsWith('.'))text.chop(1);}return text;}
@@ -302,6 +307,18 @@ public:
 protected:
  bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::Resize||event->type()==QEvent::Show||event->type()==QEvent::LayoutRequest||event->type()==QEvent::FontChange){const auto margins=row_->layout()->contentsMargins();const int room=row_->width()-margins.left()-margins.right();const int needed=captions_->sizeHint().width()+action_->sizeHint().width()+space(Space::l);line_->setDirection(room>=needed?QBoxLayout::LeftToRight:QBoxLayout::TopToBottom);}return false;}
 private:QWidget* row_;QBoxLayout* line_;QLayout* captions_;QWidget* action_;
+};
+// #2151: a row of buttons side by side while their measured widths fit, stacked under each
+// other when they don't. Labels can change (Choose a destination / Add a destination…), so it
+// measures on every Resize, Show, LayoutRequest and FontChange, as AccountActionSizer does.
+class ButtonStackSizer final:public QObject {
+public:
+ ButtonStackSizer(QWidget* owner,QBoxLayout* line,QList<QWidget*> buttons):QObject(owner),owner_(owner),line_(line),buttons_(std::move(buttons)){owner->installEventFilter(this);for(auto* button:buttons_)button->installEventFilter(this);}
+protected:
+ bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::Resize||event->type()==QEvent::Show||event->type()==QEvent::LayoutRequest||event->type()==QEvent::FontChange){const auto margins=owner_->layout()?owner_->layout()->contentsMargins():QMargins{};const int room=owner_->width()-margins.left()-margins.right();int needed=0,shown=0;for(auto* button:buttons_)if(!button->isHidden()){needed+=button->sizeHint().width();++shown;}needed+=qMax(0,shown-1)*line_->spacing();const auto direction=room>=needed?QBoxLayout::LeftToRight:QBoxLayout::TopToBottom;if(line_->direction()!=direction){line_->setDirection(direction);
+   // The block's height changes with the direction: every row above it measures again.
+   for(auto* widget=owner_;widget;widget=widget->parentWidget()){if(widget->layout())widget->layout()->invalidate();widget->updateGeometry();if(widget->property("preferenceCard").toBool())break;}}}return false;}
+private:QWidget* owner_;QBoxLayout* line_;QList<QWidget*> buttons_;
 };
 class PreferenceChoiceRow final:public QObject {
 public:
@@ -366,9 +383,9 @@ public:
   auto option=shown(base,index);const auto lines=option.text.split(QChar::LineSeparator);const auto& t=Theme::current();
   const bool selected=option.state&QStyle::State_Selected,hover=option.state&QStyle::State_MouseOver,enabled=option.state&QStyle::State_Enabled;
   p->save();p->setRenderHint(QPainter::Antialiasing);const QRectF box=QRectF(option.rect).adjusted(2,2,-2,-2);
-  if(selected||hover){p->setPen(Qt::NoPen);p->setBrush(selected?t.selected:Ui::mix(t.surface,t.surfaceRaised,0.7));p->drawRoundedRect(box,6,6);}
+  if(selected||hover)Ui::paintRoundedBox(p,box,selected?t.selected:Ui::mix(t.surface,t.surfaceRaised,0.7),{},6);
   if(selected)p->fillRect(QRectF(box.left(),box.top()+8,2,box.height()-16),t.accent);
-  if(selected&&option.widget&&Ui::keyboardFocus(option.widget)){p->setPen(QPen(t.accent,1));p->setBrush(Qt::NoBrush);p->drawRoundedRect(box.adjusted(0.5,0.5,-0.5,-0.5),6,6);}
+  if(selected&&option.widget&&Ui::keyboardFocus(option.widget))Ui::paintRoundedBox(p,box,{},t.accent,6);
   const int width=textWidth(option.rect.width()),block=blockHeight(lines,width);const qreal top=option.rect.center().y()+0.5-block/2.0;
   qreal x=box.left()+12;if(!option.icon.isNull()){const int side=Ui::scaled(Ui::Metric::icon);option.icon.paint(p,QRect(int(x),qRound(top+block/2.0-side/2.0),side,side),Qt::AlignCenter,!enabled?QIcon::Disabled:selected?QIcon::Selected:QIcon::Normal);x+=Ui::scaled(Ui::Metric::icon)+10;}
   const QRectF text(x,top,width,block);const QFontMetrics body(Ui::labelFont(selected));
@@ -425,7 +442,7 @@ public:
   const int height=metrics.height()+16,width=qMin(220,8+16+8+metrics.horizontalAdvance(label)+12);
   QPixmap image(QSize(width,height)*ratio);image.setDevicePixelRatio(ratio);image.fill(Qt::transparent);
   QPainter painter(&image);painter.setRenderHint(QPainter::Antialiasing);painter.setOpacity(0.86);
-  painter.setPen(Qt::NoPen);painter.setBrush(Theme::current().surfaceRaised);painter.drawRoundedRect(QRectF(0,0,width,height),7,7);
+  Ui::paintRoundedBox(&painter,QRectF(0,0,width,height),Theme::current().surfaceRaised,{},7);
   item.icon().paint(&painter,QRect(8,(height-16)/2,16,16));
   painter.setFont(font);painter.setPen(Theme::current().text);
   painter.drawText(QRect(32,0,width-32-8,height),Qt::AlignVCenter|Qt::AlignLeft,metrics.elidedText(label,Qt::ElideRight,width-32-8));
@@ -511,7 +528,7 @@ private:
  QRect textArea()const{QStyleOptionFrame option;initStyleOption(&option);return style()->subElementRect(QStyle::SE_LineEditContents,&option,this).marginsRemoved(textMargins()).adjusted(2,1,-2,-1);}
 };
 // What a chooser that could not open says, before what stays as it was.
-QString chooserFailureText(const QString& error){return "The folder chooser couldn't open"+(error.isEmpty()?QString("."):": "+error.left(1).toLower()+error.mid(1)+(error.endsWith('.')?"":"."));}
+QString chooserFailureText(const QString& error){return "Couldn't open the folder chooser"+(error.isEmpty()?QString("."):": "+error.left(1).toLower()+error.mid(1)+(error.endsWith('.')?"":"."));}
 QString capitalized(const QString& text){return text.isEmpty()?text:text.left(1).toUpper()+text.mid(1);}
 QString localTime(const QString& iso){const auto time=QDateTime::fromString(iso,Qt::ISODateWithMs);return time.isValid()?QLocale().toString(time.toLocalTime(),QLocale::ShortFormat):iso;}
 QString operationLine(const QJsonObject& op){
@@ -527,27 +544,27 @@ public:
  using Reply=std::function<void(Error,QJsonObject)>;
  std::function<void(const QString&)> folderChosen; // an empty folder means the default
  DiagnosticsPackageDialog(UiSession& session,QWidget* parent):QDialog(parent),session_(session){
-  setObjectName("diagnosticsPackageDialog");setWindowTitle("Create diagnostics package");setAccessibleName("Create diagnostics package");setModal(true);const auto* display=parent?parent->screen():QGuiApplication::primaryScreen();setMinimumWidth(qMin(Ui::scaled(560),display?display->availableGeometry().width():Ui::scaled(560)));
+  setObjectName("diagnosticsPackageDialog");setWindowTitle("Create diagnostics package — put.gd");setAccessibleName("Create diagnostics package");setModal(true);const auto* display=parent?parent->screen():QGuiApplication::primaryScreen();setMinimumWidth(qMin(Ui::scaled(560),display?display->availableGeometry().width():Ui::scaled(560)));
   // The body scrolls inside the screen's height; Cancel and Save stay pinned below it.
   auto* root=new QVBoxLayout(this);root->setContentsMargins(0,0,0,0);root->setSpacing(0);
   scroll_=new QScrollArea(this);scroll_->setObjectName("diagnosticsPackageScroll");scroll_->setWidgetResizable(true);scroll_->setFrameShape(QFrame::NoFrame);scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);root->addWidget(scroll_,1);
   auto* body=new QWidget;body->setObjectName("diagnosticsPackageBody");scroll_->setWidget(body);
   auto* layout=new QVBoxLayout(body);layout->setContentsMargins(space(Space::xl),space(Space::xl),space(Space::xl),space(Space::xl));layout->setSpacing(space(Space::m));
   auto* heading=new QLabel("Create diagnostics package",this);Ui::role(heading,"sectionTitle");layout->addWidget(heading);
-  auto* intro=new QLabel("A .zip a maintainer can use to work out what went wrong. It is always saved on this computer; nothing is uploaded unless you choose to below.",this);intro->setWordWrap(true);Ui::role(intro,"muted");layout->addWidget(intro);
+  auto* intro=new QLabel("Saves a .zip file to help troubleshoot a problem. Nothing is uploaded unless you turn on Also upload and copy a link.",this);intro->setWordWrap(true);Ui::role(intro,"muted");layout->addWidget(intro);
   auto* form=new QFormLayout;Ui::styleForm(form);form->setVerticalSpacing(space(Space::m));layout->addLayout(form);
   auto label=[this](const char* name){auto* l=new QLabel(this);l->setObjectName(name);l->setWordWrap(true);l->setTextFormat(Qt::PlainText);l->setTextInteractionFlags(Qt::TextSelectableByMouse);return l;};
   scope_=label("packageScope");form->addRow("Covers",scope_);
   contents_=label("packageContents");contents_->setTextFormat(Qt::RichText);
   operations_=label("packageOperations");
-  auto* never=new QLabel("Credentials, tokens, signed links, file contents, screenshots and clipboard text are never included.",this);never->setWordWrap(true);Ui::role(never,"muted");form->addRow("Never",never);
+  never_=new QLabel(neverText(0),this);never_->setObjectName("packageNever");never_->setWordWrap(true);Ui::role(never_,"muted");form->addRow("Never",never_);
   auto* names=new QWidget(this);auto* namesLayout=new QVBoxLayout(names);namesLayout->setContentsMargins(0,0,0,0);namesLayout->setSpacing(space(Space::xs));
   includeNames_=new QCheckBox("Include file names",this);includeNames_->setObjectName("includeFileNames");includeNames_->setAccessibleName("Include file names");namesLayout->addWidget(includeNames_);
   redaction_=label("packageRedaction");Ui::role(redaction_,"muted");namesLayout->addWidget(redaction_);form->addRow("Names",names);
   auto* where=new QWidget(this);auto* whereLayout=new QHBoxLayout(where);whereLayout->setContentsMargins(0,0,0,0);whereLayout->setSpacing(space(Space::s));
   folder_=label("packageFolder");Ui::role(folder_,"technical");whereLayout->addWidget(folder_,1);
   auto* choose=new QPushButton("Choose folder…",this);choose->setObjectName("choosePackageFolder");whereLayout->addWidget(choose);
-  useDefault_=new QPushButton("Use default",this);useDefault_->setObjectName("defaultPackageFolder");useDefault_->setToolTip("Save to <archive root>/diagnostics, where put.gd keeps the newest 10 packages for 30 days.");whereLayout->addWidget(useDefault_);
+  useDefault_=new QPushButton("Use default",this);useDefault_->setObjectName("defaultPackageFolder");useDefault_->setToolTip("Reset to the default diagnostics folder");whereLayout->addWidget(useDefault_);
   form->addRow("Save to",where);
   // A chooser that could not open says so beside Save to, with Try again; the folder stays.
   chooserFailure_=new QWidget(this);chooserFailure_->setObjectName("packageFolderChooserFailure");auto* failureLayout=new QHBoxLayout(chooserFailure_);failureLayout->setContentsMargins(0,0,0,0);failureLayout->setSpacing(space(Space::s));
@@ -582,10 +599,10 @@ public:
   custom_=folder;if(remember&&folderChosen)folderChosen(folder);refreshPreview();return {};
  }
  // Choose folder…: the desktop's folder chooser (#259); false while it is open.
- bool chooseFolder(){return chooser_->open({FileDialog::Mode::Folder,"Save diagnostics packages to",folder_->text(),{},{}},[this](const FileDialog::Result& result){chooserFinished(result);});}
+ bool chooseFolder(){return chooser_->open({FileDialog::Mode::Folder,"Save diagnostics packages to — put.gd",folder_->text(),{},{}},[this](const FileDialog::Result& result){chooserFinished(result);});}
  // A cancel changes nothing and says nothing; a failure keeps the folder and offers Try again.
  void chooserFinished(const FileDialog::Result& result){
-  chooserFailure_->setVisible(result.failed());if(result.failed())chooserError_->setText(chooserFailureText(result.error)+" The package still saves to the folder shown.");
+  chooserFailure_->setVisible(result.failed());if(result.failed())chooserError_->setText(chooserFailureText(result.error));
   if(result.chosen())setFolder(result.path,true);fit();
  }
  FileDialog& folderDialog(){return *chooser_;}
@@ -601,6 +618,10 @@ public:
  QJsonObject params(bool preview)const{
   QJsonObject p{{"includeNames",includeNames_->isChecked()}};if(!operation_.isEmpty())p["operation"]=operation_;if(!custom_.isEmpty())p["output"]=custom_;
   if(preview)p["preview"]=true;else p["notify"]=true;
+  // #2134: the preview asks what reports there are, for the notice; the package holds only the reports the preview
+  // named (fewer when one is gone or no longer whole by then), never one the notice didn't count.
+  if(preview)p["falseAlarmReports"]=true;
+  else{QJsonArray names;for(const auto& name:preview_.value("falseAlarmReports").toObject().value("names").toArray())names.append(name);p["falseAlarmReports"]=names;}
   if(!preview&&uploading()){p["upload"]=true;p["copyLink"]=true;p["profileId"]=target_["profileId"].toString();}
   return p;
  }
@@ -615,14 +636,14 @@ public:
    if(uploadAvailable()&&saved_.isEmpty()&&!saving_){
     upload_->setText("Also upload to "+target_["label"].toString()+" and copy a link");upload_->show();
     uploadNote_->setText(target_["warning"].toString());
-   } else if(!uploadAvailable()){upload_->hide();uploadNote_->setText("Upload unavailable: "+unavailableReason());}
+   } else if(!uploadAvailable()){upload_->hide();uploadNote_->setText("Upload unavailable. "+unavailableReason());}
    if(saved_.isEmpty()&&!saving_)save_->setText(saveLabel());
    fit();
   });
  }
  void refreshPreview(){
   const auto sequence=++previewSequence_;previewing_=true;save_->setEnabled(false);
-  redaction_->setText(includeNames_->isChecked()?"File names, object keys, links, buckets and labels are kept as they are.":"File names, object keys, links, buckets and labels are replaced by hashes; the same name gets the same hash throughout the package.");
+  redaction_->setText(includeNames_->isChecked()?"File names, object keys, links, buckets, and labels are included as-is.":"File names, object keys, links, buckets, and labels are hashed consistently across the package.");
   session_.request("diagnostics.bundle",params(true),this,[this,sequence](Error error,QJsonObject preview){
    if(sequence!=previewSequence_)return;
    previewing_=false;error_=error;preview_=error?QJsonObject{}:preview;showPreview();
@@ -638,11 +659,14 @@ public:
    else {
     saved_=saved;save_->setText("Saved");close_->setText("Close");show_->show();
     auto text="Saved "+QFileInfo(saved["path"].toString()).fileName()+" ("+ByteSize::summary(saved["bytes"].toInteger())+") in "+QDir::toNativeSeparators(QFileInfo(saved["path"].toString()).absolutePath())+".";
+    // #2134: what this package holds, as saved: only the reports the preview named, and fewer if one was gone by then.
+    if(const int reports=saved.value("falseAlarmReports").toObject().value("included").toInt();reports>0)
+     text+=(reports==1?QString("\nIt includes 1 false-alarm report, with pictures of your screen and the text read from them."):QString("\nIt includes %1 false-alarm reports, with pictures of your screen and the text read from them.").arg(reports));
     // The local copy is kept whatever happens to the upload.
     const auto uploadError=saved["uploadError"].toObject();
     if(uploadError["code"]=="diagnostics_link_unavailable")text+="\nUploaded to "+saved["upload"].toObject()["label"].toString()+", but this destination gives it no link.";
     // The diagnostics_* messages already say the package wasn't uploaded; a provider's doesn't.
-    else if(!uploadError.isEmpty())text+="\n"+(uploadError["code"].toString().startsWith("diagnostics_")?QString{}:QString("Not uploaded: "))+uploadError["message"].toString()+(uploadError["message"].toString().endsWith('.')?"":".")+" The saved package is kept.";
+    else if(!uploadError.isEmpty())text+="\n"+(uploadError["code"].toString().startsWith("diagnostics_")?QString{}:QString("Not uploaded: "))+uploadError["message"].toString()+(uploadError["message"].toString().endsWith('.')?"":".");
     else if(saved.contains("link"))text+="\nUploaded to "+saved["upload"].toObject()["label"].toString()+(saved["linkCopied"].toBool()?". Link copied: ":". Link (not copied): ")+saved["link"].toString();
     if(uploadError.isEmpty()||uploadError["code"]=="diagnostics_link_unavailable")Ui::success(result_,text);else Ui::feedback(result_,text,true);
     result_->setTextInteractionFlags(Qt::TextSelectableByMouse);result_->show();
@@ -687,7 +711,12 @@ private:
   QStringList files;
   const QHash<QString,QString> about{{"manifest.json","contents and checksums"},{"environment.json","system, desktop and Qt versions"},{"diagnostics.json","put.gd's current state"},
    {"config.redacted.json","settings without credentials"},{"coredumps.json","system crash reports, stack traces only"},{"operations.json",(count==1?QString("1 upload"):QString("%1 uploads").arg(count))},{"logs/putgd.jsonl",QString("%1 log records").arg(records)+(preview_["droppedLogRecords"].toInt()?QString(", %1 older ones left out to stay under 20 MB").arg(preview_["droppedLogRecords"].toInt()):QString{})}};
-  for(const auto& name:preview_["files"].toArray())files.append(QString(R"(<span style="font-family: '%1'; font-size: %2px">%3</span>: %4)").arg(Ui::monoFamily().toHtmlEscaped()).arg(Ui::scaled(Ui::Type::metadata)).arg(name.toString().toHtmlEscaped(),about.value(name.toString()).toHtmlEscaped()));
+  const auto fileLine=[](const QString& name,const QString& text){return QString(R"(<span style="font-family: '%1'; font-size: %2px">%3</span>: %4)").arg(Ui::monoFamily().toHtmlEscaped()).arg(Ui::scaled(Ui::Type::metadata)).arg(name.toHtmlEscaped(),text.toHtmlEscaped());};
+  for(const auto& name:preview_["files"].toArray())files.append(fileLine(name.toString(),about.value(name.toString())));
+  // #2134: false-alarm reports hold real screen content, and the package says so before it is saved.
+  const int reports=preview_.value("falseAlarmReports").toObject().value("included").toInt();
+  if(reports>0)files.append(fileLine("false-alarms/",reports==1?QString("1 false-alarm report"):QString("%1 false-alarm reports").arg(reports)));
+  never_->setText(neverText(reports));Ui::role(never_,reports>0?"warning":"muted");
   contents_->setText(files.join("<br>"));
   QStringList lines;const auto list=preview_["operationList"].toArray();
   for(int i=0;i<list.size()&&i<5;++i)lines.append(operationLine(list[i].toObject()));
@@ -701,14 +730,20 @@ private:
  QString unavailableReason()const{
   const auto reason=target_["reason"].toString();const auto label=target_["label"].toString();
   auto sentence=[](QString text){text=text.trimmed();return text.isEmpty()||text.endsWith('.')?text:text+".";};
-  if(reason=="diagnostics_no_destination")return "no upload destination is set up.";
-  if(reason=="diagnostics_destination_failing")return "the last upload to "+label+" failed with a credential or configuration error. Fix the destination in Settings, then try again.";
-  if(reason=="diagnostics_destination_unavailable"){const auto detail=target_["details"].toObject()["error"].toObject()["message"].toString();return "Test connection to "+label+" failed"+(detail.isEmpty()?QString("."):": "+sentence(detail));}
-  return sentence(target_["message"].toString("no working upload destination"));
+  if(reason=="diagnostics_no_destination")return "No upload destination is set up.";
+  if(reason=="diagnostics_destination_failing")return "The last upload to "+label+" failed with a credential or configuration error. Fix it in Destinations, then try again.";
+  if(reason=="diagnostics_destination_unavailable"){const auto detail=target_["details"].toObject()["error"].toObject()["message"].toString();return "The connection test for "+label+" failed."+(detail.isEmpty()?QString():" "+sentence(detail));}
+  auto fallback=sentence(target_["message"].toString("No working upload destination"));if(!fallback.isEmpty())fallback[0]=fallback[0].toUpper();return fallback;
  }
  QString saveLabel()const{return uploading()?"Save and upload":"Save package";}
+ // What a package never holds, and the one exception, said before saving when the package will hold reports (#2134).
+ static QString neverText(int reports){
+  if(reports<1)return "Credentials, tokens, signed links, file contents, screenshots, and clipboard text are never included.";
+  return (reports==1?QString("This package includes 1 false-alarm report"):QString("This package includes %1 false-alarm reports").arg(reports))
+   +", with pictures of your screen and the text read from them, which can show anything that was on screen. Apart from those, credentials, tokens, signed links, file contents, screenshots, and clipboard text are never included.";
+ }
  UiSession& session_;
- QLabel *scope_,*contents_,*operations_,*redaction_,*folder_,*result_;QCheckBox* includeNames_;QPushButton *useDefault_,*show_,*close_,*save_;FileDialog* chooser_=nullptr;
+ QLabel *scope_,*contents_,*operations_,*redaction_,*folder_,*result_,*never_=nullptr;QCheckBox* includeNames_;QPushButton *useDefault_,*show_,*close_,*save_;FileDialog* chooser_=nullptr;
  QScrollArea* scroll_=nullptr;QFrame* rule_=nullptr;QHBoxLayout* footer_=nullptr;QWidget* chooserFailure_=nullptr;QLabel* chooserError_=nullptr;
  QCheckBox* upload_;QLabel* uploadNote_;QJsonObject target_;bool checkingTarget_=false,uploadRequested_=false;quint64 targetSequence_=0;
  QString operation_,custom_;QJsonObject preview_,saved_;Error error_;bool previewing_=false,saving_=false;quint64 previewSequence_=0;QList<Reply> previewReplies_;
@@ -760,71 +795,71 @@ private:
 };
 QString settingHelp(const QString& path,const QString& objectName){
  static const QHash<QString,QString> s3Help{
-  {"endpoint","The HTTPS address of the S3 service, without the bucket name or object prefix. It starts with the standard AWS endpoint for the selected region. Use your service's endpoint for compatible storage. A custom value is preserved when you change the region."},
-  {"storageClass","The S3 storage class requested for new uploads. STANDARD is the default. Other classes can have different access, retrieval and storage costs; use a value supported by your destination. This setting doesn't change the class of existing objects."},
-  {"publicUrlBase","An optional HTTPS base URL for copied direct links, such as your own CDN or custom domain. The object path is appended to this URL. Leave it empty to use the destination's direct URL. A custom domain doesn't make private objects public or configure DNS or a bucket policy."},
-  {"connectTimeoutMs","The connection timeout shown in seconds, with millisecond precision. The default is 5 seconds. It limits how long a storage request waits to establish a connection; it is separate from the overall request timeout below."},
-  {"requestTimeoutMs","The request timeout shown in seconds, with millisecond precision. The default is 60 seconds, or 10 minutes for Backblaze B2. It limits how long one storage request may take. It is off for requests that send file or part data. For S3 and R2, Minimum transfer speed and Low-speed window decide when such a request times out on a stall; for Backblaze B2, one that moves no data for 30 seconds, or for the connect timeout if that is longer, times out. A timed-out upload may still need reconciliation before its remote result is known."},
-  {"lowSpeedBytesPerSecond","The minimum sustained transfer rate in whole KB/s (1 KB = 1024 bytes). The default, Any progress, treats any data still moving as progress. A transfer below this rate for the low-speed window is considered stalled. This is a stall threshold, not an upload speed limit or a file-size limit."},
-  {"lowSpeedTimeSeconds","The number of seconds a transfer may remain below the minimum transfer rate before it is considered stalled. The default is 30 seconds. It works with Minimum transfer and doesn't cap an upload's total duration."}};
+  {"endpoint","HTTPS address of the S3 service, without a bucket name or folder. Defaults to the AWS endpoint for the selected region. Custom endpoints stay when you change Region."},
+  {"storageClass","S3 storage class for new uploads (default: STANDARD). Other classes have different retrieval and storage costs, so use one your destination supports."},
+  {"publicUrlBase","Optional HTTPS base URL for copied links, such as a CDN or custom domain. Leave empty to use the destination's default URL. Doesn't make private files public."},
+  {"connectTimeoutMs","Seconds to wait when opening a connection, with millisecond precision (default: 5 seconds, or 10 seconds for Backblaze B2). Separate from Request timeout."},
+  {"requestTimeoutMs","Seconds a storage request can take, with millisecond precision (default: 60 seconds, or 10 minutes for Backblaze B2). Doesn't cap file transfers themselves, which use stall detection instead. Check the destination after a timeout."},
+  {"lowSpeedBytesPerSecond","Minimum sustained transfer rate in whole KB/s (1 KB = 1024 bytes, default: Any progress). Transfers staying below this for the Low-speed window time out as stalled. Not a speed cap."},
+  {"lowSpeedTimeSeconds","Seconds a transfer can stay below Minimum transfer speed before timing out as stalled (default: 30 seconds). Doesn't cap total upload time."}};
  static const QHash<QString,QString> numberHelp{
-  {"pendingImageBytes","Maximum total decoded image content retained by jobs waiting for or undergoing encoding. The default is 64 MB. An acquisition that can't fit fails with image_memory_limit; it isn't silently deferred or changed. The limit is released after disk persistence or queued cancellation. This bounds source payloads, not total app RSS, compositor frames, encoding workspace or the current native clipboard representation."},
-  {"maxFiles","The maximum number of files accepted from one clipboard action. The default is 100. A batch above this limit is rejected before uploading its files. This is a per-action limit and doesn't restrict the total number of history entries."},
-  {"pendingOperations","The maximum number of queued operations waiting for processing, in addition to those currently running. The default is 8. When the queue is full, a new action is rejected rather than accumulating more pending work."},
-  {"concurrentUploads","How many files upload at the same time, across every capture and batch. The default is 3. A new capture starts while a large or slow upload continues, and a large file uses one upload however long it takes. Each S3 upload runs in its own small worker process (about 40 MB); Proton Drive uploads one file at a time per account whatever this is set to. Higher values help many small files more than one large one."},
-  {"maxFileBytes","The largest individual uploaded file, in GB. Auto, the default, sets no size limit of put.gd's own: uploads stream from disk, so memory doesn't grow with file size. Whatever this is set to, a file larger than the destination accepts (5120 GB for S3) or than the free disk space allows is rejected before uploading; put.gd always keeps 5% of the disk, up to 4 GB and at least 1 GB, free for the system. No limit (an empty field) also sets none. Fractional GB values are accepted when they can be represented exactly in stored units."},
-  {"maxBatchBytes","The maximum combined size of one clipboard file batch, in GB. Auto, the default, and No limit (an empty field) set none of put.gd's own; free disk space still bounds every batch. This applies to the whole batch in addition to the individual file-size limit."},
-  {"pendingArtifactBytes","The maximum acquired content waiting in the pending artifact store on disk, in GB. Auto, the default, and No limit (an empty field) set none of put.gd's own: free disk space is the bound, keeping 5% of the disk (up to 4 GB, at least 1 GB) free for the system. New uploads are rejected when they would exceed this limit. This is a disk-content ceiling, not memory allocated at startup."},
-  {"clipboardTextBytes","The largest text payload accepted from the clipboard, in MB. The default is 16 MB. Larger text is rejected before uploading. One MB equals 1,048,576 bytes; this limit doesn't apply to ordinary file uploads."},
-  {"imagePixels","The largest image, shown in megapixels (one million pixels), calculated as width × height. The default is 100 megapixels. This protects against oversized decoded images independently of their encoded file size."},
-  {"imageBytes","The maximum accepted image payload size, in MB. The default is 512 MB. It works alongside the image-pixel limit; an image must satisfy both limits. One MB equals 1,048,576 bytes. This is a ceiling, not a persistent allocation."},
-  {"failedArtifactDays","How many days failed or interrupted local artifacts are kept for explicit retry before cleanup may remove them. The default is 7 days. Set 0 to disable age-based removal of failed artifacts. This controls local retry content and doesn't delete remote objects."},
-  {"recentActivityLimit","The maximum number of recent operation snapshots available to History. The default is 100. This bounds the activity list; it doesn't set the complete upload-history retention period below."},
-  {"previewCacheBytes","The maximum total size of generated image previews stored on disk, in MB. The default is 256 MB. Set 0 to disable stored previews. This is a disk-cache limit, not a memory allowance; previews may be regenerated or removed by cleanup."},
-  {"historyRetentionDays","How many days completed history metadata is retained before automatic pruning. Choose Forever to keep history indefinitely, or enter a number of days. Removing old history metadata doesn't delete remote uploads or your saved local files."}};
+  {"pendingImageBytes","Total memory for uncompressed images waiting for or being encoded (default: 64 MB). A capture that doesn't fit fails with image_memory_limit. This doesn't cap put.gd's total memory."},
+  {"maxFiles","Maximum files accepted in one clipboard or file-manager upload (default: 100, up to 10,000). Larger batches fail with input_excessive before uploading."},
+  {"pendingOperations","Maximum queued captures and uploads waiting to run, beyond active ones (default: 8, up to 1,024). New actions fail with queue_full when the queue is full."},
+  {"concurrentUploads","Maximum files uploading at once across all captures and batches (default: 3). Each active S3 upload uses about 40 MB of RAM, and Proton Drive always uploads one file at a time per account."},
+  {"maxFileBytes","Largest single file to upload, in GB (default: Auto, a 1,024 GB ceiling). Larger files fail with input_excessive. Free disk space beyond a 1–4 GB reserve and destination limits (5,120 GB on S3) still apply."},
+  {"maxBatchBytes","Maximum total size of one multi-file upload, in GB (default: Auto, a 1,024 GB ceiling). Larger batches fail with input_excessive. Free disk space and destination limits still apply."},
+  {"pendingArtifactBytes","Disk limit for files waiting to upload, in GB (default: Auto, a 1,024 GB ceiling). New uploads that wouldn't fit fail with input_excessive. Free disk space beyond a 1–4 GB reserve still applies."},
+  {"clipboardTextBytes","Largest plain text upload accepted from the clipboard, in MB (default: 16 MB). Larger text fails with input_excessive before uploading. Doesn't apply to file uploads."},
+  {"imagePixels","Maximum image area in megapixels, calculated as width × height (default: 100 megapixels). Larger images fail with input_excessive, whatever their file size."},
+  {"imageBytes","Maximum accepted image size, in MB (default: 512 MB). Larger images fail with input_excessive. Images must fit both this limit and Largest image size."},
+  {"failedArtifactDays","Days to keep local files from failed or interrupted uploads for retry (default: 7 days). Change it to Forever to keep them until you clear them."},
+  {"recentActivityLimit","Maximum recent activity items kept for History (default: 100, up to 10,000). Doesn't limit how long completed History entries stay."},
+  {"previewCacheBytes","Disk limit for cached History thumbnails, in MB (default: 256 MB). Set to 0 to turn off cached thumbnails. Thumbnails regenerate as needed."},
+  {"historyRetentionDays","Days to keep completed History entries before automatic removal (default: Forever). Removing History entries doesn't delete uploaded files or local copies."}};
  static const QHash<QString,QString> descriptions{
-  {"unlockCredentialsAtStartup","Reads saved destination credentials from the desktop keyring once when put.gd starts, so uploads work without pressing Unlock. If the keyring is locked, the desktop shows its own unlock prompt then. Uploads and hotkeys never unlock the keyring."},
-  {"checkForUpdates","Once a day put.gd asks app.put.gd for the newest version on its channel. The request is the same from every computer: no version, account, locale or ID. The comparison happens here, and nothing is installed without you. Stable builds also show a notification once for each new version; nightly builds show it only here. Check now works with daily checks off."},
-  {"updateChannel","Starts on the channel of this build: a nightly build follows nightly, a release or release candidate follows stable. Choose the other one to watch it instead. Changing it doesn't change what is installed: an AppImage then offers to switch to that channel's newest release, which you start yourself. A DEB or RPM that updates from put.gd's apt or dnf repository follows that repository's channel instead, which only you change, in a terminal."},
-  {"updateStatus","The result of the last check and when the next one runs. Download opens the new package for this installation in your browser. When this installation updates from put.gd's apt or dnf repository, Open software updates opens your system's updater instead."},
-  {"updateInstall","Download and install fetches the new AppImage, checks it against the release's SHA256SUMS and puts it in place of the one put.gd runs from, at the same path, so login startup and menu entries keep working. It downloads only the parts that changed (a zsync update), and the whole file if that doesn't work. The current version is kept beside it as a hidden backup until the new one has started. When you watch the other channel, the same steps switch to that channel's release, checked with its own signing key; an older version is installed only after you confirm."},
-  {"otherChannel","This installation updates from put.gd's apt or dnf repository, so your system decides which channel it installs. These commands put the package's copy of the other channel's repository file in place, then install that channel's package. put.gd never runs them for you."},
-  {"debugLogging","Adds detailed debug records to put.gd's log on this computer, for a maintainer working out a problem. It turns itself off 24 hours after you turn it on; restarting doesn't extend it. Credentials, tokens and file contents are never logged."},
-  {"logSummary","put.gd keeps a log of what it did in its state folder, at most 14 days and 50 MB by default (Advanced settings in the configuration file). Clear logs deletes every log file and starts a new one; uploads, history, settings and saved diagnostics packages stay."},
-  {"uncleanExit","When put.gd starts and finds it didn't shut down cleanly last time, it records why: a signal such as a logout, or an unknown cause such as a crash, a forced kill or a power loss. The newest one is shown here and included in diagnostics packages."},
-  {"unhingedMode","Text recognition, recording encode, video previews and History thumbnails use every CPU core at normal priority, instead of a share of them at low priority, so heavy work finishes sooner. On a computer with more than four cores, text recognition also gives its second look at unclear text more time, in proportion to the extra cores. Memory limits stay, scaled to the memory this computer has free, so put.gd never runs it out of memory. Off, put.gd leaves cores for your other apps."},
-  {"fileManagerMenu","Adds Upload with put.gd to the right-click menu of the file managers on this computer: Files (Scripts), Dolphin, Nemo, Thunar (Send To), Caja (Scripts), PCManFM, Pantheon Files and COSMIC Files. Turning it off removes only the entries this AppImage wrote."},
-  {"fileManagerFolders","How a folder you choose Upload with put.gd for is uploaded. Upload as a .zip makes one <folder name>.zip with everything inside it, and copies one link. Upload each file uploads every file in it and its subfolders, one link each; symbolic links are skipped, and the file limit under Advanced (100 by default, up to 10,000) counts every file, so a large folder needs a .zip or a higher limit."},
-  {"regionSelectionMode","Live desktop keeps the screen updating while you drag; close an open menu first. Screenshot first captures every monitor before the selector opens and cuts your region from that picture, so open menus and tooltips are included. Applies to new captures."},
-  {"captureDelaySeconds","Waits this long before Capture region, Repeat last region, Capture window, Capture monitor, Capture desktop, Capture region & edit and Copy text from region, when you start one from the tray or this window. Capture scrolling region and Record screen never wait. A pill at the top of the screen counts down; click it to cancel. A region is chosen first and captured when the countdown ends, so there is time to open a menu or hover a button. Capture delay in the tray and in this window's status bar sets the same choice."},
-  {"captureDelayShortcuts","Makes captures you start with a hotkey wait for the capture delay too. Off, a hotkey always captures at once, whatever the delay is set to."},
-  {"recordingMicrophoneDevice","The input the recording bar's Microphone toggle opens. System default follows the sound settings; an output's monitor is never used as a microphone. The microphone is opened only while the toggle is on and released when the recording stops."},
-  {"recordingClickHighlights","Draws a ring at the pointer on each click in new recordings, so a viewer can see what was pressed. Where the desktop reports clicks, the ring is drawn into the clip only; on Plasma, KWin's own click effect is switched on for the length of the recording and also shows on the screen."},
-  {"recordingFrameRate","Frames per second for new recordings. 60 looks smoother and takes about twice the work to convert and encode. When the computer can't keep up during a recording, put.gd lowers the rate for the rest of it (60 to 30, then 15) so the desktop you're recording stays responsive; the clip keeps its full length. Applies to new recordings."},
-  {"uploadClipboardBehavior","Copy each link writes successful upload links individually. Copy a list writes one newline-separated list in submission order after overlapping uploads finish. Copying something yourself pauses automatic copies; links stay available in History. Applies to new operations."},
-  {"destination","Choose a destination for this action or turn uploads off. Local copies are set separately, under Local copies. Applies to new captures, without changing accepted jobs."},
-  {"profileId","Choose a saved destination for uploads, or No destination to turn uploads off. Local copies are set separately, under Local copies. With both outputs off, capture actions are unavailable. Changing this doesn't move earlier uploads or alter accepted jobs."},
-  {"publicationMode","Use the destination default, create a share link, or keep uploads private. Whether a share link is copied, and how, follows After uploading in Settings → Capture. Private mode creates no share link and leaves the clipboard unchanged; existing member or folder permissions still apply. Unsupported modes are rejected before uploading."},
-  {"mode","Keep original names preserves the names of copied files. Random names uses a UUID or a string of random characters, plus the extension. Custom template renames copied and uploaded files too. Generated captures use their templates unless Random names is selected. Names remain fixed on retry."},
-  {"randomStyle","A UUID is 36 characters and practically never repeats. Random characters makes a shorter name of the length and characters you choose; lowercase letters are always used. Shorter names are easier to share but repeat sooner, and a repeat follows When a name exists."},
-  {"randomLength","Characters before the extension, 4 to 64. Twelve lowercase letters, capitals and numbers give more than 10^21 names."},
-  {"collisionPolicy","For remote duplicates, add a unique suffix (default; a random-characters name gets a new random name instead), skip the file, or replace the checked object where safely supported. Replacement may change content served by an existing link. Local files always preserve existing files and add a suffix."},
-  {"label","Display name used in destination selectors. Renaming it doesn't rename a bucket, change credentials or move uploaded files."},
-  {"aclMode","Use bucket policy sends no ACL with each upload (the default); the bucket's policy decides who can open files. Request public read asks S3 to make each new object publicly readable through an object ACL, which needs ACLs enabled on the bucket and the s3:PutObjectAcl permission. Neither choice changes the bucket policy, and the policy or Block Public Access can still refuse access, so test the resulting link."},
-  {"addressing","Automatic lets the client select addressing (default). Virtual puts the bucket in the hostname; path puts it in the URL path. Some S3-compatible endpoints require path addressing."},
-  {"reference","Identifier for the credentials in the desktop secret service, not an access key. Changing it selects a different stored entry. Session mode stores no reference. Unlock saved credentials to inspect an existing entry."},
-  {"protonExpiration","Share-link expiration in days. Zero means no expiration. Applies to newly created links; it doesn't update existing shares or delete stored files."},
-  {"protonRequestTimeout","Overall Proton request deadline in seconds, with millisecond precision. Default 120 seconds. Allow time for large transfers. A timeout may require inspecting the remote result before retrying."},
-  {"protonSharePassword","Password for future Proton share links. Store link password explicitly; the configuration stores only its secret-store reference. Use no link password clears that reference for future links. Existing links are unchanged."},
-  {"linkMode","Public links never expire and require public read access. Private bucket gives S3 uploads a signed GET link and Backblaze B2 uploads a download authorization link, lasting 1–7 days. This setting does not change bucket policy. S3 uses its endpoint host; temporary credentials may expire sooner."},
-  {"customEndpoint","Show and edit the S3 service endpoint. An unchanged AWS endpoint follows the selected region; custom endpoints are preserved. Unchecking hides this editor without changing an existing custom endpoint."}};
+  {"unlockCredentialsAtStartup","Reads saved credentials from your keychain once at startup (default: on). If the keychain is locked, your desktop prompts to unlock it then. Uploads and hotkeys never unlock it."},
+  {"checkForUpdates","Checks app.put.gd once a day for new releases (default: on), without sending your version, account, locale, or any ID. Updates are never installed automatically."},
+  {"updateChannel","Release channel to check (defaults to this build's channel). Changing it doesn't install anything immediately. AppImages offer a switch button here, while repository packages follow the system repository."},
+  {"updateStatus","Result of the last update check and next scheduled check. Select Download to open the package in your browser, or Open software updates for repository installs."},
+  {"updateInstall","Downloads the new AppImage, verifies it against SHA256SUMS, and replaces the current file in place. Keeps a hidden backup until the new version starts, and asks before installing an older version."},
+  {"otherChannel","Commands to switch your system's apt or dnf repository to the other channel and install its package. Run them in a terminal yourself."},
+  {"debugLogging","Writes detailed troubleshooting logs locally and turns off automatically after 24 hours. Never logs credentials, tokens, or file contents."},
+  {"logSummary","Local activity logs, kept for up to 14 days and 50 MB by default. Clear logs deletes all log files and false-alarm reports, and starts a fresh log."},
+  {"uncleanExit","Most recent unexpected exit detected on startup, such as a logout signal, crash, or power loss. Included in diagnostics packages."},
+  {"unhingedMode","Uses all CPU cores at normal priority for text recognition, recording, and thumbnails (default: off). Heavy work finishes faster, but other apps may slow down. Memory limits still apply."},
+  {"fileManagerMenu","Adds Upload with put.gd to supported file managers' right-click menus (default: on). Turning it off removes only the entries this AppImage created."},
+  {"fileManagerFolders","How Upload with put.gd handles folders (default: Upload as a .zip). Upload as a .zip sends one archive. Upload each file uploads every file separately, skips symlinks, and counts against Files in a batch."},
+  {"regionSelectionMode","Live desktop (default) keeps the screen updating while you drag. Screenshot first selects from a screenshot of all monitors, including open menus and tooltips."},
+  {"captureDelaySeconds","Countdown before screenshots and Copy text started from this window or the tray (default: None). Select the countdown pill to cancel. Scrolling capture and recording never wait."},
+  {"captureDelayShortcuts","Applies Wait before capturing to hotkey captures too (default: off). When off, hotkeys capture immediately regardless of the delay."},
+  {"recordingMicrophoneDevice","Input opened by the recording bar's Microphone toggle (default: System default). Stays open only while Microphone is on and closes when recording stops. Output monitors are never used."},
+  {"recordingClickHighlights","Draws a ring at the pointer on each click in recordings, where supported (default: off). Drawn into the clip only, except on KDE Plasma where KWin's click effect also appears on screen."},
+  {"recordingFrameRate","Frames per second for new recordings (default: 30). 60 fps is smoother but takes about twice the conversion and encoding work. put.gd steps down to 30 or 15 fps if your system falls behind."},
+  {"uploadClipboardBehavior","Copies each link as it finishes (default) or waits for overlapping uploads to finish. Files uploaded together put their links in one list. Clipboard changes cancel pending copies, but links stay in History."},
+  {"destination","Upload destination for this action, or No destination to turn uploads off. Local copies are set separately below."},
+  {"profileId","Destination for uploads, or No destination to turn uploads off. Local copies are set separately below. Captures are unavailable if both uploads and local copies are off."},
+  {"publicationMode","Use the destination default, create a share link, or keep uploads private. Private mode creates no link and leaves your clipboard alone, and fails with unsupported_capability if the destination can't keep uploads private."},
+  {"mode","How uploaded and saved files are named (default: Keep original names). Random names uses a UUID or random characters. Custom template renames copied files too, while captures use templates unless Random names is chosen."},
+  {"randomStyle","Format for random file names (default: UUID, 36 characters). Random characters makes shorter names using lowercase letters plus any options below. Shorter names collide sooner."},
+  {"randomLength","Characters before the extension, from 4 to 64 (default: 12). Twelve mixed letters and numbers give over 10^21 combinations."},
+  {"collisionPolicy","Handles remote name conflicts (default: Add a unique suffix). Skip duplicate names keeps the file, Replace the checked object overwrites it, changing what links serve, and unsupported choices fail with unsupported_capability. Local copies add a suffix only for taken names."},
+  {"label","Local label shown in menus and History."},
+  {"aclMode","Use bucket policy sends no ACL (default). Request public read sets a public-read object ACL, which needs bucket ACLs enabled and s3:PutObjectAcl. Bucket policy or Block Public Access can still block access."},
+  {"addressing","How the bucket appears in S3 request URLs (default: Automatic). Bucket in hostname uses virtual-host style, and Bucket in URL path uses path style. Some S3-compatible services require path style."},
+  {"reference","Key name for credentials in your desktop keychain, not an access key. Changing it points to a different stored entry. Session-only mode stores no reference."},
+  {"protonExpiration","Days before new share links expire, from 0 to 365 (default: No expiration). Expired links don't delete stored files."},
+  {"protonRequestTimeout","Overall Proton request timeout in seconds, with millisecond precision (default: 120 seconds). Allow enough time for large files. Check Proton Drive before retrying after a timeout."},
+  {"protonSharePassword","Optional password for future Proton share links. Select Store link password to save it in your keychain. Select Use no link password to stop password-protecting future links."},
+  {"linkMode","Public bucket links never expire and need public read access (default for S3 and B2). Private bucket creates expiring links (default for R2, 1–7 days)."},
+  {"customEndpoint","Show the Endpoint field for S3-compatible services. Turning this off hides the field without clearing a custom endpoint."}};
  const auto key=path.section('/',-1);
 
 
  if(objectName.startsWith("proton"))return descriptions.value(objectName);
  if(s3Help.contains(key))return s3Help.value(key);
  if(numberHelp.contains(key))return numberHelp.value(key);
- if(path.startsWith("/naming/")&&key.endsWith("Template"))return "Names "+QString(objectName=="fileTemplate"?"copied and uploaded files when Custom template is selected":objectName=="captureTemplate"?"screen captures":objectName=="imageTemplate"?"clipboard images":"clipboard text")+". Tokens: {name} is the source stem, {ext} its extension without a dot, {yyyy}, {MM}, {dd}, {HH}, {mm}, {ss} use local action time, and {uuid} is unique per item. Include a dot before {ext}; paths and unknown tokens are rejected. Existing history and accepted jobs are unchanged.";
+ if(path.startsWith("/naming/")&&key.endsWith("Template"))return "Template for "+QString(objectName=="fileTemplate"?"copied and uploaded files when Naming is Custom template":objectName=="captureTemplate"?"screen captures":objectName=="imageTemplate"?"clipboard images":"clipboard text")+". Tokens: {name}, {ext}, {yyyy}, {MM}, {dd}, {HH}, {mm}, {ss}, {uuid}. Put a dot before {ext}, with no folders or unknown tokens.";
  if(objectName=="credentialMode")return descriptions.value(objectName);
  return descriptions.value(key,descriptions.value(objectName));
 }
@@ -849,9 +884,29 @@ QWidget* labelFor(QFormLayout* form,QWidget* row){if(auto* label=form->labelForF
 QWidget* action(QFormLayout* form,const QString& heading,const QString& hint,QWidget* control){
  auto* row=new FormRow;auto* column=new QVBoxLayout(row);column->setContentsMargins(0,0,0,0);auto* line=new QHBoxLayout;line->setSpacing(space(Space::l));auto* captions=new QVBoxLayout;captions->setSpacing(space(Space::xs));captions->setAlignment(Qt::AlignVCenter);auto* label=Ui::label(heading,"body");label->setWordWrap(true);captions->addWidget(label);if(!hint.isEmpty())captions->addWidget(caption(hint));line->addLayout(captions,1);line->addWidget(control,0,Qt::AlignRight|Qt::AlignVCenter);column->addLayout(line);row->setProperty("preferenceLabel",QVariant::fromValue(static_cast<QObject*>(label)));form->addRow(row);return row;
 }
-QWidget* disclosure(QFormLayout* form,const QString& heading,QLabel* summary,QToolButton* toggle,bool inlineSummary){
- auto* row=action(form,heading,{},toggle);auto* line=qobject_cast<QHBoxLayout*>(row->layout()->itemAt(0)->layout());if(inlineSummary){summary->setAlignment(Qt::AlignRight|Qt::AlignVCenter);line->insertWidget(1,summary,0,Qt::AlignRight|Qt::AlignVCenter);}else{auto* captions=qobject_cast<QVBoxLayout*>(line->itemAt(0)->layout());captions->addWidget(summary);}toggle->setText({});toggle->setProperty("uiFlush",true);toggle->setFixedSize(Ui::scaled(14),Ui::scaled(Ui::Metric::control));
- class Click final:public QObject{public:Click(QWidget* row,QToolButton* toggle):QObject(row),toggle_(toggle){row->installEventFilter(this);for(auto* label:row->findChildren<QLabel*>())label->installEventFilter(this);}protected:bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::MouseButtonRelease&&static_cast<QMouseEvent*>(event)->button()==Qt::LeftButton&&toggle_->isEnabled()){toggle_->click();return true;}return false;}private:QToolButton* toggle_;};new Click(row,toggle);return row;
+QWidget* disclosure(QFormLayout* form,const QString& heading,QLabel* summary,QToolButton* toggle,bool inlineSummary,QToolButton* help){
+ // The toggle keeps its accessible name once its text is cleared.
+ if(toggle->accessibleName().isEmpty())toggle->setAccessibleName(heading);
+ auto* row=action(form,heading,{},toggle);auto* line=qobject_cast<QHBoxLayout*>(row->layout()->itemAt(0)->layout());auto* captions=qobject_cast<QVBoxLayout*>(line->itemAt(0)->layout());
+ // The heading wraps only when the row is too narrow, with its help beside the first line.
+ if(help){auto* title=captions->itemAt(0)->widget();captions->removeWidget(title);captions->insertWidget(0,new PreferenceCheckCaption(title,help));row->setProperty("inlineHelpRow",false);}
+ if(summary){if(inlineSummary){summary->setAlignment(Qt::AlignRight|Qt::AlignVCenter);line->insertWidget(1,summary,0,Qt::AlignRight|Qt::AlignVCenter);}else captions->addWidget(summary);}
+ toggle->setText({});toggle->setProperty("uiFlush",true);toggle->setProperty("uiRowFocus",true);toggle->setFixedSize(Ui::scaled(14),Ui::scaled(Ui::Metric::control));
+ // A completed left click anywhere on the row toggles it, except on its help button or the help
+ // text that button opens (added to the row later, so it is checked by position).
+ class Click final:public QObject{public:Click(QWidget* row,QToolButton* toggle,QToolButton* help):QObject(row),row_(row),toggle_(toggle),help_(help){row->installEventFilter(this);toggle->installEventFilter(this);for(auto* label:row->findChildren<QLabel*>())label->installEventFilter(this);}
+ private:bool pressed_=false;QPoint press_;
+ protected:bool eventFilter(QObject* watched,QEvent* event)override{
+  if(watched==toggle_){if(event->type()==QEvent::FocusIn||event->type()==QEvent::FocusOut)row_->update();return false;}
+  if(watched==row_&&event->type()==QEvent::Paint){if(toggle_->hasFocus()&&Ui::keyboardFocus(toggle_)){QPainter painter(row_);painter.setRenderHint(QPainter::Antialiasing);Ui::paintRoundedBox(&painter,QRectF(row_->rect()).adjusted(1,1,-1,-1),{},Theme::current().accent,Ui::Metric::containerRadius);}return false;}
+  if(event->type()==QEvent::UngrabMouse||event->type()==QEvent::Hide)pressed_=false;
+  if((event->type()!=QEvent::MouseButtonPress&&event->type()!=QEvent::MouseButtonRelease)||static_cast<QMouseEvent*>(event)->button()!=Qt::LeftButton||!toggle_->isEnabled())return false;
+  auto* source=qobject_cast<QWidget*>(watched);const auto at=source->mapTo(row_,static_cast<QMouseEvent*>(event)->position().toPoint());
+  for(auto* hit=row_->childAt(at);hit&&hit!=row_;hit=hit->parentWidget())if(hit==help_||(help_&&hit->objectName()==toggle_->objectName()+"HelpText"))return false;
+  // A completed click: pressed on the row and released on it without dragging.
+  if(event->type()==QEvent::MouseButtonPress){pressed_=true;press_=at;return true;}
+  const bool click=std::exchange(pressed_,false)&&row_->rect().contains(at)&&(at-press_).manhattanLength()<=QApplication::startDragDistance();if(click)toggle_->click();return click;}
+ QWidget* row_;QToolButton* toggle_;QToolButton* help_;};new Click(row,toggle,help);return row;
 }
 QWidget* radio(QRadioButton* radio,const QString& explanation,const QString& detail){auto* row=new FormRow;row->setProperty("inlineHelpRow",true);auto* column=new QVBoxLayout(row);column->setContentsMargins(0,0,0,0);column->setSpacing(space(Space::s));auto* box=new QHBoxLayout;box->setSpacing(space(Space::m));auto* text=new QVBoxLayout;text->setSpacing(space(Space::xs));text->setAlignment(Qt::AlignTop);auto* heading=new QHBoxLayout;heading->setSpacing(space(Space::xs));auto* title=Ui::label(radio->text(),"body");title->setBuddy(radio);title->setWordWrap(true);heading->addWidget(title,0,Qt::AlignTop);auto* help=detail.isEmpty()?nullptr:Ui::helpButton(radio->text(),detail,radio,row);if(help){help->setFixedHeight(Ui::scaled(Ui::Type::bodyLine));help->setProperty("uiIconRaise",1);heading->addWidget(help,0,Qt::AlignTop);}radio->setAccessibleDescription(explanation+(detail.isEmpty()?QString{}:" "+detail));heading->addStretch(1);if(help)text->addLayout(heading);else{heading->removeWidget(title);delete heading;text->addWidget(title,0,Qt::AlignTop);}text->addWidget(new PreferenceCaption(explanation));box->addLayout(text,1);box->insertWidget(0,radio,0,Qt::AlignTop);radio->setContentsMargins(0,qMax(0,(QFontMetrics(Ui::font(Ui::Type::body)).height()-Ui::scaled(18))/2),0,0);column->addLayout(box);radio->setFixedWidth(Ui::scaled(24));radio->setAccessibleName(radio->text());if(help)QObject::connect(help,&QToolButton::toggled,row,[row,radio,column,text]{if(auto* note=row->findChild<QLabel*>(radio->objectName()+"HelpText")){column->removeWidget(note);text->addWidget(note);note->setProperty("uiStatus",true);Ui::role(note,"secondary");}});
  class Click final:public QObject{public:Click(QWidget* row,QRadioButton* radio,QToolButton* help):QObject(row),row_(row),radio_(radio),help_(help){row->installEventFilter(this);for(auto* label:row->findChildren<QLabel*>())label->installEventFilter(this);}protected:bool eventFilter(QObject* watched,QEvent* event)override{if(event->type()!=QEvent::MouseButtonPress&&event->type()!=QEvent::MouseButtonRelease)return false;auto* mouse=static_cast<QMouseEvent*>(event);if(mouse->button()!=Qt::LeftButton||!radio_->isEnabled())return false;auto* target=qobject_cast<QWidget*>(watched);const auto at=target->mapTo(row_,mouse->position().toPoint());if(help_&&help_->geometry().contains(at))return false;if(event->type()==QEvent::MouseButtonPress){pressed_=true;return true;}if(!std::exchange(pressed_,false))return false;if(target->rect().contains(mouse->position().toPoint())){radio_->setFocus(Qt::MouseFocusReason);radio_->click();}return true;}private:QWidget* row_;QRadioButton* radio_;QToolButton* help_;bool pressed_=false;};new Click(row,radio,help);return row;}
@@ -880,43 +935,49 @@ void alignChoices(QWidget* family,bool reserveHelp){
 }
 SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWindow(parent),settings_(settings) {
  setObjectName("settingsPanel");Ui::apply(*qApp);
- // Since 2026-10-26 a sidebar names the four categories; the pages
- // stay one QTabWidget (its tab bar hidden) so state, agents and tests keep
- // the same section indexes.
+ // Since 2026-10-26 a sidebar names the categories; the pages stay one QTabWidget
+ // (its tab bar hidden). #2151: each page has a stable ASCII key (pageKeys()), its
+ // tab text and object-name suffix; callers find pages by key, never by index.
  auto* outer=new QHBoxLayout(this);outer->setContentsMargins(0,0,0,0);outer->setSpacing(0);
  auto* rail=new Ui::Surface("surface",Qt::RightEdge,this);rail->setObjectName("settingsRail");settingsRail_=rail;auto* railBox=new QVBoxLayout(rail);railBox->setContentsMargins(space(Space::l),space(Space::l),space(Space::l),space(Space::l));railBox->setSpacing(space(Space::m));
  // No title: the header navigation already names the page.
  
- auto* navigation=new QListWidget(rail);settingsNavigation_=navigation;navigation->setObjectName("settingsNavigation");navigation->setAccessibleName("Settings categories");navigation->setFrameShape(QFrame::NoFrame);navigation->setItemDelegate(new Ui::NavigationDelegate(navigation));navigation->setMouseTracking(true);navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);navigation->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
- for(const auto& [glyph,label]:QList<QPair<QString,QString>>{{"preferences","General"},{"region","Capture"},{"shortcuts","Hotkeys"},{"settings","Advanced"},{"alert","Error log"}})new QListWidgetItem(Ui::icon(glyph),label,navigation);
- navigation->setFixedHeight(5*Ui::scaled(Ui::Metric::navRow)+4);Ui::transparentView(navigation);railBox->addWidget(navigation);railBox->addStretch();outer->addWidget(rail);
+ auto* navigation=new QListWidget(rail);settingsNavigation_=navigation;navigation->setObjectName("settingsNavigation");navigation->setAccessibleName("Settings categories");navigation->setFrameShape(QFrame::NoFrame);navigation->setItemDelegate(new Ui::NavigationDelegate(navigation));navigation->setMouseTracking(true);navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);navigation->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);navigation->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);navigation->setResizeMode(QListView::Adjust);
+ // Seven rows by key; a name too wide at large text wraps rather than eliding or widening the rail.
+ const QHash<QString,QString> glyphs{{"General","preferences"},{"Capture","region"},{"Output","save"},{"Text","redact"},{"Shortcuts","shortcuts"},{"Advanced","settings"},{"Errors","alert"}};
+ for(const auto& key:pageKeys()){auto* item=new QListWidgetItem(Ui::icon(glyphs.value(key)),pageName(key),navigation);item->setData(Qt::UserRole,key);item->setData(Ui::NavigationDelegate::WrapLabelRole,true);}
+ // The list takes the rail's height and scrolls when it can't fit (as History's sidebar
+ // does), so the window's minimum height never grows with the rows.
+ navigation->setMinimumHeight(Ui::scaled(Ui::Metric::navRow)+4);navigation->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Ignored);Ui::transparentView(navigation);railBox->addWidget(navigation,1);outer->addWidget(rail);
  auto* content=new QWidget(this);outer->addWidget(content,1);auto* layout=new QVBoxLayout(content);layout->setContentsMargins(0,0,0,0);layout->setSpacing(0);
- tabs_=new QTabWidget(this);tabs_->setObjectName("settingsTabs");tabs_->setAccessibleName("Settings categories");tabs_->tabBar()->installEventFilter(this);tabs_->tabBar()->hide();tabs_->setDocumentMode(true);layout->addWidget(tabs_,1);
+ tabs_=Ui::wheelSafe<QTabWidget>(this);tabs_->setObjectName("settingsTabs");tabs_->setAccessibleName("Settings categories");tabs_->tabBar()->hide();// The rail chooses pages: the hidden tab bar (the tab widget's focus proxy) must not take Tab, or Tab never leaves the rail.
+ tabs_->tabBar()->setFocusPolicy(Qt::NoFocus);tabs_->setFocusPolicy(Qt::NoFocus);tabs_->setDocumentMode(true);layout->addWidget(tabs_,1);
  connect(navigation,&QListWidget::currentRowChanged,tabs_,[this](int row){if(row>=0)tabs_->setCurrentIndex(row);});connect(tabs_,&QTabWidget::currentChanged,this,[this]{clearCompletedFeedback();});connect(tabs_,&QTabWidget::currentChanged,navigation,[navigation](int index){const QSignalBlocker block(navigation);navigation->setCurrentRow(index);});
- const QHash<QString,QString> pageIntros{{"General","Startup, notifications, appearance and updates."},{"Capture","Output, sharing, region selection, local copies and file names."},{"Shortcuts","Keys that start captures and uploads from anywhere, even while put.gd is in the background."},{"Advanced","Limits, history retention, diagnostics and configuration."}};
- // Pages keep their original keys in object names (settingsPageHeadingShortcuts)
- // and in the hidden tab bar's text; only the visible heading and rail name change.
- const QHash<QString,QString> pageNames{{"Shortcuts","Hotkeys"}};
+ // Hidden on purpose (CompactPageHeading); kept true for agents and accessibility.
+ const QHash<QString,QString> pageIntros{{"General","Startup, notifications, appearance and updates."},{"Capture","Region selection, capture delay, scrolling capture, screen recording and capture style."},{"Output","Where captures go, sharing, local copies and file names."},{"Text","Text recognition languages, your redaction list and the sensitive-text check."},{"Shortcuts","Global shortcuts for captures and uploads."},{"Advanced","Limits, history retention, diagnostics and configuration."}};
+ // Pages keep their keys in object names (settingsPageHeadingShortcuts, settingsPageHeadingOutput)
+ // and in the hidden tab bar's text, so "&" never reaches either; only the visible heading and rail name differ.
  QHash<QString,QHBoxLayout*> pageTitles;
- auto scrollPage=[&](const QString& title){auto* body=new Ui::Surface("preferencePage");auto* box=new QVBoxLayout(body);box->setContentsMargins(space(Space::xxl),qMin(Ui::pageHeaderTop(),space(Space::l)),space(Space::xxl),space(Space::xl));box->setSpacing(space(Space::xxl));box->setAlignment(Qt::AlignTop);auto* header=new QWidget(body);header->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Maximum);header->setMaximumWidth(Ui::scaled(760));auto* headerBox=new QVBoxLayout(header);headerBox->setContentsMargins(0,0,0,0);headerBox->setSpacing(space(Space::s));auto* heading=new QLabel(pageNames.value(title,title),header);Ui::role(heading,"title");heading->setMinimumHeight(Ui::scaled(Ui::Metric::control));heading->setAlignment(Qt::AlignLeft|Qt::AlignVCenter);auto* titleRow=pageTitles[title]=new QHBoxLayout;titleRow->setContentsMargins(0,0,0,0);titleRow->setSpacing(space(Space::l));titleRow->addWidget(heading,1,Qt::AlignVCenter);headerBox->addLayout(titleRow);auto* intro=new QLabel(pageIntros.value(title),header);intro->setWordWrap(true);Ui::role(intro,"muted");headerBox->addWidget(intro);addPreferenceWidget(box,header);auto* scroll=new QScrollArea;scroll->setWidgetResizable(true);scroll->setFrameShape(QFrame::NoFrame);scroll->setWidget(body);heading->setObjectName("settingsPageHeading"+title);intro->setObjectName("settingsPageDescription"+title);new CompactPageHeading(scroll,heading,intro);Ui::responsiveColumns(titleRow,scroll->viewport(),400);tabs_->addTab(scroll,title);return box;};
- auto* general=scrollPage("General");auto* capture=scrollPage("Capture");auto* shortcutsPage=scrollPage("Shortcuts");auto* advancedPage=scrollPage("Advanced");
- // #1753: the Error log, a page of its own after Advanced (index 4), so earlier pages keep their indexes.
+ auto scrollPage=[&](const QString& title){auto* body=new Ui::Surface("preferencePage");auto* box=new QVBoxLayout(body);box->setContentsMargins(space(Space::xxl),qMin(Ui::pageHeaderTop(),space(Space::l)),space(Space::xxl),space(Space::xl));box->setSpacing(space(Space::xxl));box->setAlignment(Qt::AlignTop);auto* header=new QWidget(body);header->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Maximum);header->setMaximumWidth(Ui::scaled(760));auto* headerBox=new QVBoxLayout(header);headerBox->setContentsMargins(0,0,0,0);headerBox->setSpacing(space(Space::s));auto* heading=new QLabel(pageName(title),header);Ui::role(heading,"title");heading->setMinimumHeight(Ui::scaled(Ui::Metric::control));heading->setAlignment(Qt::AlignLeft|Qt::AlignVCenter);auto* titleRow=pageTitles[title]=new QHBoxLayout;titleRow->setContentsMargins(0,0,0,0);titleRow->setSpacing(space(Space::l));titleRow->addWidget(heading,1,Qt::AlignVCenter);headerBox->addLayout(titleRow);auto* intro=new QLabel(pageIntros.value(title),header);intro->setWordWrap(true);Ui::role(intro,"muted");headerBox->addWidget(intro);addPreferenceWidget(box,header);auto* scroll=new QScrollArea;scroll->setWidgetResizable(true);scroll->setFrameShape(QFrame::NoFrame);scroll->setWidget(body);heading->setObjectName("settingsPageHeading"+title);intro->setObjectName("settingsPageDescription"+title);new CompactPageHeading(scroll,heading,intro);Ui::responsiveColumns(titleRow,scroll->viewport(),400);tabs_->addTab(scroll,title);return box;};
+ auto* general=scrollPage("General");auto* capture=scrollPage("Capture");auto* output=scrollPage("Output");auto* textPage=scrollPage("Text");auto* shortcutsPage=scrollPage("Shortcuts");auto* advancedPage=scrollPage("Advanced");
+ // #1753: the Error log, a page of its own after Advanced.
  errorLogPage_=new ErrorLogPage(settings_,this);tabs_->addTab(errorLogPage_,"Errors");
+ const auto preferencePages={general,capture,output,textPage,shortcutsPage,advancedPage};
  connect(errorLogPage_,&ErrorLogPage::destinationRequested,this,&SettingsWindow::destinationSettingsRequested);
  connect(errorLogPage_,&ErrorLogPage::historyRequested,this,&SettingsWindow::historyItemRequested);
- connect(errorLogPage_,&ErrorLogPage::unresolvedChanged,navigation,[navigation](int open){auto* item=navigation->item(4);if(!item)return;item->setData(Ui::NavigationDelegate::TrailingRole,open>0?QString::number(open):QString{});item->setData(Qt::AccessibleDescriptionRole,open>0?QStringLiteral("%1 open").arg(open):QString{});});
+ connect(errorLogPage_,&ErrorLogPage::unresolvedChanged,navigation,[navigation](int open){QListWidgetItem* item=nullptr;for(int row=0;row<navigation->count()&&!item;++row)if(navigation->item(row)->data(Qt::UserRole)=="Errors")item=navigation->item(row);if(!item)return;item->setData(Ui::NavigationDelegate::TrailingRole,open>0?QString::number(open):QString{});item->setData(Qt::AccessibleDescriptionRole,open>0?QStringLiteral("%1 open").arg(open):QString{});});
  // The rail counts open problems from the first snapshot, before the page has loaded.
  if(const int open=settings_.errorLog()["unresolved"].toInt();open>0)emit errorLogPage_->unresolvedChanged(open);
  navigation->setCurrentRow(0);
  QList<QFormLayout*> preferenceForms;
- auto section=[&](QVBoxLayout* box,const QString& heading,const QString& description=QString{}){if(box==general||box==capture||box==advancedPage){auto* form=PreferenceRows::card(box,heading,description);preferenceForms.append(form);return form;}auto* card=Ui::card(heading,description,this);card->layout()->setSizeConstraint(QLayout::SetMinimumSize);box->addWidget(card);auto* form=new QFormLayout;Ui::styleForm(form);qobject_cast<QVBoxLayout*>(card->layout())->addLayout(form);return form;};
+ auto section=[&](QVBoxLayout* box,const QString& heading,const QString& description=QString{}){if(box==general||box==capture||box==output||box==textPage||box==advancedPage){auto* form=PreferenceRows::card(box,heading,description);preferenceForms.append(form);return form;}auto* card=Ui::card(heading,description,this);card->layout()->setSizeConstraint(QLayout::SetMinimumSize);box->addWidget(card);auto* form=new QFormLayout;Ui::styleForm(form);qobject_cast<QVBoxLayout*>(card->layout())->addLayout(form);return form;};
  auto bind=[&](QWidget* widget,const QString& path){widget->setProperty("configPath",path);};
  auto setting=[&](QFormLayout* form,const QString& label,QWidget* control,const QString& path,const QString& hint=QString{},const QString& unit=QString{}){
   if(!qobject_cast<QCheckBox*>(control))control->setAccessibleName(label);if(qobject_cast<QLineEdit*>(control)||qobject_cast<QComboBox*>(control)||qobject_cast<QAbstractSpinBox*>(control))control->setMinimumHeight(Ui::scaled(Ui::Metric::control));if(qobject_cast<QLineEdit*>(control))control->setMaximumWidth(Ui::scaled(480));if(qobject_cast<QAbstractSpinBox*>(control))control->setMaximumWidth(qMax(Ui::scaled(120),control->minimumSizeHint().width()));bind(control,path);const bool separateHints=form->property("separateFieldHints").toBool();QLabel* fieldHint=nullptr;auto* wrapper=new FormRow;wrapper->setProperty("preferenceCaption",label);wrapper->setProperty("visualRole","settingRow");auto* column=new QVBoxLayout(wrapper);column->setSizeConstraint(QLayout::SetMinimumSize);column->setContentsMargins(0,0,0,separateHints?space(Space::s):0);column->setSpacing(space(Space::xs));auto* row=new QHBoxLayout;row->setContentsMargins(0,0,0,0);row->setSpacing(space(Space::s));if(unit.isEmpty()){row->addWidget(control,1);if(qobject_cast<QLineEdit*>(control))row->setAlignment(control,Qt::AlignLeft|Qt::AlignVCenter);}
   else{auto* unitField=new QWidget;auto* unitLayout=new QHBoxLayout(unitField);unitLayout->setContentsMargins(0,0,0,0);unitLayout->setSpacing(0);control->setProperty("hasUnit",true);unitLayout->addWidget(control,1);auto* suffix=new QLabel(unit);suffix->setProperty("visualRole","unitSuffix");unitLayout->addWidget(suffix);row->addWidget(unitField,1);}
   row->addStrut(Ui::scaled(Ui::Metric::control));column->addLayout(row);auto* error=new QLabel;error->setWordWrap(true);error->setObjectName(control->objectName()+"Error");error->setProperty("visualRole","error");error->hide();column->addWidget(error);errors_[control]=error;
   if(!hint.isEmpty()){QLabel* text=control->objectName()=="s3Bucket"?new Ui::ElidedLabel:new QLabel; text->setText(hint);if(auto* elided=qobject_cast<Ui::ElidedLabel*>(text))elided->setElideMode(Qt::ElideMiddle);text->setObjectName(control->objectName()+"Hint");text->setWordWrap(control->objectName()!="s3Bucket");Ui::role(text,"meta");if(separateHints){fieldHint=text;text->setProperty("separateFieldHint",true);text->setContentsMargins(0,0,0,space(Space::s));column->setContentsMargins(0,0,0,0);}else{column->addWidget(text);text->ensurePolished();text->show();wrapper->setMinimumHeight(control->minimumHeight()+space(Space::xs)+text->minimumSizeHint().height());}}
-  const auto help=settingHelp(path,control->objectName());const bool advancedRoutine=tabs_->widget(advancedTab)->isAncestorOf(form->parentWidget())&&path.section('/',-1)!="historyRetentionDays"&&control->objectName()!="debugLogging";const bool routine=(path.startsWith("/naming/")&&path.endsWith("Template"))||advancedRoutine||QStringList{"maxFileBytes","maxBatchBytes","maxFiles","pendingOperations","imageBytes","imagePixels","clipboardTextBytes","concurrentUploads"}.contains(path.section('/',-1));if(auto* check=qobject_cast<QCheckBox*>(control)){
+  const auto help=settingHelp(path,control->objectName());const bool advancedRoutine=tabs_->widget(pageIndex("Advanced"))->isAncestorOf(form->parentWidget())&&path.section('/',-1)!="historyRetentionDays"&&control->objectName()!="debugLogging";const bool routine=(path.startsWith("/naming/")&&path.endsWith("Template"))||advancedRoutine||QStringList{"maxFileBytes","maxBatchBytes","maxFiles","pendingOperations","imageBytes","imagePixels","clipboardTextBytes","concurrentUploads"}.contains(path.section('/',-1));if(auto* check=qobject_cast<QCheckBox*>(control)){
    form->addRow(wrapper);check->setAccessibleName(check->text());if(!help.isEmpty()&&!routine&&control->objectName()!="debugLogging")row->addWidget(Ui::helpButton(check->text(),help,control,wrapper),0,Qt::AlignLeft);check->setAccessibleDescription(help.isEmpty()?hint:help+(hint.isEmpty()?QString{}:" "+hint));check->setProperty("settingDescription",check->accessibleDescription());row->setStretchFactor(check,0);row->addStretch(1);
   }else form->addRow(Ui::settingLabel(label,routine?QString{}:help,control,this),wrapper);if(routine){control->setToolTip(help);control->setAccessibleDescription(help);control->setProperty("settingDescription",help);}if(help.isEmpty()){const auto description=qobject_cast<QCheckBox*>(control)?label+(hint.isEmpty()?QString{}:". "+hint):hint;control->setAccessibleDescription(description);control->setProperty("settingDescription",description);}if(fieldHint)form->addRow(static_cast<QWidget*>(nullptr),fieldHint);return wrapper;
  };
@@ -928,17 +989,17 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  appearance_=choices(this,"appearanceTheme",{});appearance_->addItem("Match the desktop","system");appearance_->addItem("Dark","dark");appearance_->addItem("Light","light");setting(look,"Theme",appearance_,"/preferences/appearance/theme");
  // "Upload with put.gd" in file managers (#1105). DEB and RPM install system-wide
  // entries that are always on; only the AppImage's per-user entries switch off.
- auto* fileManager=section(general,"File manager","Upload with put.gd in your file manager's right-click menu.");
- fileManagerMenu_=new PreferenceCheck("Add Upload with put.gd to the right-click menu");fileManagerMenu_->setObjectName("fileManagerMenu");
+ auto* fileManager=section(general,"File manager","Upload with put.gd and Upload encrypted with put.gd in your file manager's right-click menu.");
+ fileManagerMenu_=new PreferenceCheck("Add the put.gd upload entries to the right-click menu");fileManagerMenu_->setObjectName("fileManagerMenu");
  const bool appImage=host::installationClass()=="appimage";
- setting(fileManager,"File manager menu",fileManagerMenu_,"/preferences/fileManagerMenu",appImage?QString{}:QStringLiteral("Always on: the installed package adds it for everyone."));
+ setting(fileManager,"File manager menu",fileManagerMenu_,"/preferences/fileManagerMenu",appImage?QString{}:QStringLiteral("Always on because the installed package adds it for everyone."));
  fileManagerMenu_->setEnabled(appImage);
  fileManagerFolders_=choices(this,"fileManagerFolders",{});fileManagerFolders_->addItem("Upload as a .zip","zip");fileManagerFolders_->addItem("Upload each file","files");setting(fileManager,"Folders",fileManagerFolders_,"/preferences/fileManagerFolders");
  // Updates (#293): the daily check, its channel and the last result. The
  // resident runs the check; this page shows it and starts Check now.
  auto* updatesForm=section(general,"Updates","Nothing installs automatically.");updatesIntro_=qobject_cast<QLabel*>(PreferenceRows::sectionFor(updatesForm)->layout()->itemAt(1)->widget());updatesIntro_->setObjectName("updatesIntro");
- auto* privacy=new QToolButton;privacy->setObjectName("updatePrivacyDetails");privacy->setText("What the check sends");Ui::disclosure(privacy);updatesForm->addRow(privacy);auto* privacyText=new QLabel("GET /update/v1/stable.json or /update/v1/nightly.json on app.put.gd. Headers: User-Agent: put.gd-update-check/1; Accept: application/json; Accept-Language: en. No query or cookies. The server receives your network IP address. Version comparison happens on this computer.");privacyText->setObjectName("updatePrivacyFields");privacyText->setWordWrap(true);Ui::role(privacyText,"muted");updatesForm->addRow(privacyText);privacyText->hide();connect(privacy,&QToolButton::toggled,privacyText,&QWidget::setVisible);
- updatesForm_=updatesForm;checkUpdates_=new PreferenceCheck("Check for updates once a day");checkUpdates_->setObjectName("checkForUpdates");updateRows_.append(setting(updatesForm,"Updates",checkUpdates_,"/preferences/updates/check"));connect(checkUpdates_,&QCheckBox::toggled,this,[this]{updatesIntro_->setText(checkUpdates_->isChecked()?"Checks app.put.gd once a day. Nothing installs automatically.":"Checks app.put.gd when you choose Check now. Nothing installs automatically.");});
+ auto* privacy=new QToolButton;privacy->setObjectName("updatePrivacyDetails");privacy->setText("What the check sends");Ui::disclosure(privacy);updatesForm->addRow(privacy);auto* privacyText=new QLabel("Requests GET /update/v1/stable.json or /update/v1/nightly.json on app.put.gd with User-Agent: put.gd-update-check/1, Accept: application/json, and Accept-Language: en. No query string or cookies are sent, and version checks happen locally. The server sees your IP address.");privacyText->setObjectName("updatePrivacyFields");privacyText->setWordWrap(true);Ui::role(privacyText,"muted");updatesForm->addRow(privacyText);privacyText->hide();connect(privacy,&QToolButton::toggled,privacyText,&QWidget::setVisible);
+ updatesForm_=updatesForm;checkUpdates_=new PreferenceCheck("Check for updates once a day");checkUpdates_->setObjectName("checkForUpdates");updateRows_.append(setting(updatesForm,"Updates",checkUpdates_,"/preferences/updates/check"));connect(checkUpdates_,&QCheckBox::toggled,this,[this]{updatesIntro_->setText(checkUpdates_->isChecked()?"Checks app.put.gd once a day. Nothing installs automatically.":"Checks app.put.gd when you select Check now. Nothing installs automatically.");});
  updateChannel_=choices(this,"updateChannel",{});updateChannel_->addItem("Stable","stable");updateChannel_->addItem("Nightly","nightly");auto* channelRow=setting(updatesForm,"Channel",updateChannel_,"/preferences/updates/channel");updateRows_.append(channelRow);
  // A repository install shows its repository's channel and can't choose (#386).
  updateChannelSource_=new QLabel;updateChannelSource_->setObjectName("updateChannelSource");updateChannelSource_->setWordWrap(true);Ui::role(updateChannelSource_,"muted");updateChannelSource_->hide();channelRow->layout()->addWidget(updateChannelSource_);
@@ -973,17 +1034,16 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
    if(offer["older"].toBool()){
     const auto image=QFileInfo(settings_.diagnostics()["update"].toObject()["install"].toObject()["image"].toString()).fileName();
     const auto target=offer["to"].toString()+" "+offer["version"].toString();
-    if(!Ui::confirm(this,"Switch to an older version","Switch to "+target+", which is older than this build ("+
-       settings_.diagnostics()["update"].toObject()["build"].toObject()["version"].toString()+")?\n\nput.gd replaces "+image+" with "+target+
-       ", checked against the "+offer["to"].toString()+" release's signature, at the same path. An older version may not open settings or history saved by a newer one. "
-       "This version is kept as a hidden backup until the new one has started.","Switch to "+target))return;
+    if(!Ui::confirm(this,"Switch to an older version — put.gd","Switch to "+target+" (older than "+
+       settings_.diagnostics()["update"].toObject()["build"].toObject()["version"].toString()+")?\n\nReplaces "+image+" with "+target+
+       " after verifying its "+offer["to"].toString()+" signature. An older version may not open settings or history saved by a newer one.","Switch to "+target))return;
     params["allowOlder"]=true;
    }
   }
   installUpdate_->setEnabled(false);Ui::feedback(installStatus_,"Starting…");updatesForm_->setRowVisible(installRow_,true);
   settings_.request("update.install",params,this,[g=QPointer<SettingsWindow>(this)](Error error,QJsonObject){
    if(!g)return;
-   if(error){g->installUpdate_->setEnabled(true);Ui::feedback(g->installStatus_,error.message+".",true);return;}
+   if(error){g->installUpdate_->setEnabled(true);Ui::feedback(g->installStatus_,endSentence(error.message),true);return;}
    g->settings_.refreshSnapshot([g](Error){if(g)g->refreshUpdateStatus();});
   });
  });
@@ -991,7 +1051,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
   restartUpdate_->setEnabled(false);
   settings_.request("update.restart",{{"confirm",true}},this,[g=QPointer<SettingsWindow>(this)](Error error,QJsonObject){
    if(!g)return;g->restartUpdate_->setEnabled(true);
-   if(error)Ui::feedback(g->installStatus_,error.message+".",true);else Ui::feedback(g->installStatus_,"Restarting…");
+   if(error)Ui::feedback(g->installStatus_,endSentence(error.message),true);else Ui::feedback(g->installStatus_,"Restarting…");
   });
  });
  auto* commandRow=new QWidget;auto* commandLayout=new QHBoxLayout(commandRow);commandLayout->setContentsMargins(0,0,0,0);commandLayout->setSpacing(space(Space::s));
@@ -1014,24 +1074,28 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  connect(channelDocs,&QPushButton::clicked,this,[this,channelBrowser]{const QUrl url(settings_.diagnostics()["update"].toObject()["action"].toObject()["otherChannel"].toObject()["docs"].toString());if(url.scheme()=="https")host::openLink(url,channelBrowser->opening(url));});
  connect(openUpdates_,&QPushButton::clicked,this,[this]{
   openUpdates_->setEnabled(false);
-  settings_.request("update.openSoftwareUpdates",{},this,[g=QPointer<SettingsWindow>(this)](Error error,QJsonObject){if(!g)return;g->openUpdates_->setEnabled(true);if(error)Ui::feedback(g->updateStatus_,error.message+".");});
+  settings_.request("update.openSoftwareUpdates",{},this,[g=QPointer<SettingsWindow>(this)](Error error,QJsonObject){if(!g)return;g->openUpdates_->setEnabled(true);if(error)Ui::feedback(g->updateStatus_,endSentence(error.message));});
  });
  connect(copyCommand,&QPushButton::clicked,this,[this]{qApp->clipboard()->setText(updateCommand_->text());});
  connect(checkNow_,&QPushButton::clicked,this,[this]{checkForUpdates({});});
  connect(downloadUpdate_,&QPushButton::clicked,this,[this,updateBrowser]{const QUrl url(settings_.diagnostics()["update"].toObject()["result"].toObject()["downloadUrl"].toString());if(url.scheme()=="https")host::openLink(url,updateBrowser->opening(url));});
  connect(releaseNotes_,&QPushButton::clicked,this,[this,updateBrowser]{const QUrl url(settings_.diagnostics()["update"].toObject()["result"].toObject()["notesUrl"].toString());if(url.scheme()=="https")host::openLink(url,updateBrowser->opening(url));});
 
- auto* captureDefaults=section(capture,"Capture output","Where captures and clipboard uploads go, and whether they get a share link.");
+ auto* captureDefaults=section(output,"Capture output","Where captures and clipboard uploads go, and whether they get a share link. Add or edit destinations in Destinations.");
  captureProfile_=choices(this,"defaultCaptureDestination",{});auto* destinationRow=setting(captureDefaults,"Destination",captureProfile_,{});
  // With no destination and no local copy every capture fails: say so right under
- // Destination, where it is seen first, with the two ways out (#596 review).
+ // Destination, where it is seen first, with the two ways out (#596 review). #2151: the
+ // warning and its buttons stay one block, flush with Destination's label edge; the buttons
+ // stack when their measured widths don't fit beside each other.
  captureOutputBlock_=new QWidget;captureOutputBlock_->setObjectName("captureOutputBlock");auto* blockLayout=new QVBoxLayout(captureOutputBlock_);blockLayout->setContentsMargins(0,space(Space::xs),0,0);blockLayout->setSpacing(space(Space::s));
  captureOutputNotice_=Ui::warningLabel({});captureOutputNotice_->setObjectName("captureOutputNotice");captureOutputNotice_->setWordWrap(true);blockLayout->addWidget(captureOutputNotice_);
- auto* blockActions=new QHBoxLayout;blockActions->setContentsMargins(0,0,0,0);blockActions->setSpacing(space(Space::s));
- auto* enableLocal=new QPushButton("Keep a local copy");enableLocal->setObjectName("enableLocalCopies");enableLocal->setAccessibleName("Turn on Keep a local copy");blockActions->addWidget(enableLocal);
- chooseOutput_=new QPushButton("Choose a destination");chooseOutput_->setObjectName("chooseCaptureDestination");blockActions->addWidget(chooseOutput_);blockActions->addStretch();blockLayout->addLayout(blockActions);
+ auto* blockActions=new QBoxLayout(QBoxLayout::LeftToRight);blockActions->setContentsMargins(0,0,0,0);blockActions->setSpacing(space(Space::s));blockActions->setAlignment(Qt::AlignLeft);
+ auto* enableLocal=new QPushButton("Keep a local copy");enableLocal->setObjectName("enableLocalCopies");enableLocal->setAccessibleName("Turn on Keep a local copy");enableLocal->setSizePolicy(QSizePolicy::Maximum,QSizePolicy::Fixed);blockActions->addWidget(enableLocal,0,Qt::AlignLeft);
+ chooseOutput_=new QPushButton("Choose a destination");chooseOutput_->setObjectName("chooseCaptureDestination");chooseOutput_->setSizePolicy(QSizePolicy::Maximum,QSizePolicy::Fixed);blockActions->addWidget(chooseOutput_,0,Qt::AlignLeft);blockLayout->addLayout(blockActions);
+ new ButtonStackSizer(captureOutputBlock_,blockActions,{enableLocal,chooseOutput_});
  qobject_cast<QVBoxLayout*>(destinationRow->layout())->addWidget(captureOutputBlock_);captureOutputBlock_->hide();
- connect(enableLocal,&QPushButton::clicked,this,[this]{keep_->setChecked(true);keep_->setFocus(Qt::OtherFocusReason);});
+ // Local copies is on this page too: the button turns the checkbox on and lands on it.
+ connect(enableLocal,&QPushButton::clicked,this,[this]{keep_->setChecked(true);revealAndFocus(keep_);});
  connect(chooseOutput_,&QPushButton::clicked,this,[this]{if(captureProfile_->count()>1){captureProfile_->setFocus(Qt::OtherFocusReason);captureProfile_->showPopup();}else emit destinationsRequested();});
  captureSharing_=choices(this,"defaultCaptureSharing",{});for(const auto& mode:QStringList{"default","share","private"})captureSharing_->addItem(sharingLabel(mode),mode);setting(captureDefaults,"Sharing",captureSharing_,{});
  uploadClipboard_=choices(this,"uploadClipboardBehavior",{});uploadClipboard_->addItem("Copy each link as it finishes","each_link");uploadClipboard_->addItem("Copy a list when uploads finish","list");setting(captureDefaults,"After uploading",uploadClipboard_,"/preferences/uploadClipboardBehavior");
@@ -1072,46 +1136,106 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  auto* delayForm=section(capture,"Capture delay","Screenshots and Copy text can wait a few seconds first, with a countdown you can cancel. Scrolling capture and recording never wait.");
  captureDelay_=choices(this,"captureDelaySeconds",{});for(const int seconds:Settings::captureDelayChoices())captureDelay_->addItem(seconds?QStringLiteral("%1 seconds").arg(seconds):QStringLiteral("None"),seconds);setting(delayForm,"Wait before capturing",captureDelay_,"/preferences/captureDelaySeconds");
  captureDelayShortcuts_=new PreferenceCheck("Also delay captures started by a hotkey");captureDelayShortcuts_->setObjectName("captureDelayShortcuts");setting(delayForm,"Hotkeys",captureDelayShortcuts_,"/preferences/captureDelayShortcuts",{});
+ auto* scrollForm=section(capture,"Scrolling capture","Select scrollable content and capture a tall image.");
+ scrollHeight_=Ui::wheelSafe<QSpinBox>(this);scrollHeight_->setObjectName("scrollCaptureMaxHeight");scrollHeight_->setRange(2000,60000);scrollHeight_->setSingleStep(1000);setting(scrollForm,"Maximum height (px)",scrollHeight_,"/preferences/scrollCaptureMaxHeight");
+ scrollAutoScroll_=new PreferenceCheck("Start with auto-scroll");scrollAutoScroll_->setObjectName("scrollCaptureAutoScroll");setting(scrollForm,"Who scrolls",scrollAutoScroll_,"/preferences/scrollCaptureAutoScroll","When off (default), you scroll the page yourself. When on, put.gd scrolls automatically and pauses if you move the mouse.");
+ scrollFromTop_=new PreferenceCheck("Auto-scroll goes to the top first");scrollFromTop_->setObjectName("scrollCaptureFromTop");setting(scrollForm,"Start position",scrollFromTop_,"/preferences/scrollCaptureFromTop");
+ // #1428: the languages Copy text reads. Up to three, from the installed
+ // Tesseract data; Automatic is the desktop's language when installed, then English.
+ auto* textForm=section(textPage,"Text recognition","Copy text, Quick redact and the sensitive-text check read text in these languages.");
+ for(const auto* caption:{"Language","Second language","Third language"}){
+  auto* language=choices(this,QStringLiteral("textRecognitionLanguage%1").arg(textLanguages_.size()+1),{});textLanguages_.append(language);
+  setting(textForm,caption,language,"/preferences/textRecognitionLanguages");
+ }
+ // A second or third language only follows a chosen first one.
+ connect(textLanguages_.first(),&QComboBox::currentIndexChanged,this,[this]{const bool chosen=!textLanguages_.first()->currentData().toString().isEmpty();for(auto* language:textLanguages_.mid(1))language->setEnabled(chosen);});
+ textRecognitionStatus_=Ui::label({},"body");textRecognitionStatus_->setObjectName("textRecognitionStatus");textRecognitionStatus_->setAccessibleName("Text recognition status");Ui::role(textRecognitionStatus_,"muted");textRecognitionStatus_->setWordWrap(true);textForm->addRow(textRecognitionStatus_);
+ // #1618: Quick redact's saved list. Words are matched ignoring case, patterns are regular expressions as written; both stay in config.json on this machine.
+ // #2151: its own card; each box carries its rule as a note attached under it (preferenceNote).
+ {auto* listForm=section(textPage,"My redaction list","Quick redact uses this list. So does the sensitive-text check, when it is on and its My redaction list kind isn't Off. Both boxes stay in put.gd's configuration file and are never uploaded or logged.");
+  const auto lines=[this](const QString& name,const QString& placeholder){auto* edit=new QPlainTextEdit(this);edit->setObjectName(name);edit->setPlaceholderText(placeholder);edit->setTabChangesFocus(true);edit->setLineWrapMode(QPlainTextEdit::NoWrap);edit->setMinimumHeight(Ui::scaled(88));edit->setMaximumHeight(Ui::scaled(128));return edit;};
+  const auto box=[&](QPlainTextEdit* edit,const QString& label,const QString& path,const QString& note){auto* row=setting(listForm,label,edit,path,note);if(auto* hint=row->findChild<QLabel*>(edit->objectName()+"Hint"))hint->setProperty("preferenceNote",true);};
+  quickRedactTerms_=lines("quickRedactTerms","For example, Project Apollo");
+  box(quickRedactTerms_,"Words and phrases","/preferences/quickRedactTerms","One per line. Case doesn't matter.");
+  quickRedactPatterns_=lines("quickRedactPatterns","For example, \\bJIRA-\\d+\\b");
+  box(quickRedactPatterns_,"Regular expressions","/preferences/quickRedactPatterns","One per line. Case matters unless a pattern starts with (?i). A pattern that matches empty text is refused.");}
+ // #1804: off by default. #1820: each kind is Off, Warn (put.gd asks first) or Redact automatically (covered, no prompt).
+ // #2151: its own card after the list it refers to. The kinds show only while the check is on and
+ // text recognition is available (showSensitiveCheck); hiding resets nothing.
+ auto* sensitiveForm=sensitiveForm_=section(textPage,"Sensitive text");
+ sensitiveCheck_=new PreferenceCheck("Check captures for sensitive text before uploading");sensitiveCheck_->setObjectName("sensitiveTextCheck");
+ {auto* row=setting(sensitiveForm,"Before uploading",sensitiveCheck_,"/preferences/sensitiveTextCheck","Takes about 1 second per capture (default: off) and can miss small or low-contrast text. It checks screenshots, clipboard images and PNG or JPEG files before they upload, but not recordings or images from Capture region & edit.");
+  // The one line about an unavailable recognizer, inside the checkbox's row (the full reason is in
+  // Text recognition): a warning while the check is on, a muted status line set apart from the note while off.
+  sensitiveUnavailable_=Ui::warningLabel("Text recognition is unavailable, so put.gd asks you before each upload it would have checked.");sensitiveUnavailable_->setObjectName("sensitiveTextUnavailable");sensitiveUnavailable_->setAccessibleName("Sensitive-text check status");sensitiveUnavailable_->setProperty("uiWarningTop",space(Space::s));sensitiveUnavailable_->setProperty("preferenceNote",true);sensitiveUnavailable_->hide();qobject_cast<QVBoxLayout*>(row->layout())->addWidget(sensitiveUnavailable_);
+  sensitiveCannotCheck_=Ui::label("Captures can't be checked while text recognition is unavailable.","muted");sensitiveCannotCheck_->setWordWrap(true);sensitiveCannotCheck_->setObjectName("sensitiveTextCannotCheck");sensitiveCannotCheck_->setAccessibleName("Sensitive-text check status");sensitiveCannotCheck_->setContentsMargins(0,space(Space::s),0,0);sensitiveCannotCheck_->setProperty("preferenceNote",true);sensitiveCannotCheck_->hide();qobject_cast<QVBoxLayout*>(row->layout())->addWidget(sensitiveCannotCheck_);}
+ {// A shortcut, not a mode: it sets every kind below at once.
+  auto* all=new QToolButton(this);all->setObjectName("sensitiveTextApplyAll");all->setText("Apply to all kinds");all->setIcon(Ui::icon("redact"));all->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+  all->setAccessibleName("Apply to all kinds");all->setToolTip("Set every kind below to Off, Warn or Redact automatically");Ui::role(all,"quiet");all->setProperty("uiFlush",true);all->setPopupMode(QToolButton::InstantPopup);
+  auto* menu=new QMenu(all);menu->setObjectName("sensitiveTextApplyAllMenu");
+  for(const auto& [value,text]:QList<QPair<QString,QString>>{{"off","Off"},{"warn","Warn"},{"redact","Redact automatically"}}){
+   auto* action=menu->addAction(text);action->setObjectName("sensitiveTextApplyAll_"+value);
+   // All seven change before one edit is queued, so no save sees some of them changed.
+   connect(action,&QAction::triggered,this,[this,value]{for(auto* kind:std::as_const(sensitiveKinds_)){const QSignalBlocker quiet(kind);kind->setCurrentIndex(kind->findData(value));}queueEdit(sensitiveKinds_.value("card"));});
+  }
+  all->setMenu(menu);sensitiveApplyAll_=all;
+  // What Warn and Redact automatically mean, only where those choices are.
+  auto* row=sensitiveApplyRow_=new QWidget(this);row->setObjectName("sensitiveTextCategories");auto* rowColumn=new QVBoxLayout(row);rowColumn->setContentsMargins(0,0,0,0);rowColumn->setSpacing(space(Space::xs));auto* line=new QHBoxLayout;line->setContentsMargins(0,0,0,0);line->addWidget(all);line->addStretch(1);rowColumn->addLayout(line);
+  auto* meaning=PreferenceRows::caption("Warn asks before uploading, and Redact automatically covers matches without asking.");meaning->setObjectName("sensitiveTextApplyAllHint");rowColumn->addWidget(meaning);sensitiveForm->addRow(row);
+  const QList<QPair<QString,QString>> labels{{"card","Card numbers"},{"key","Keys and tokens"},{"list","My redaction list"},{"email","Email addresses"},{"phone","Phone numbers"},{"ip","IP addresses"},{"name","My username and name"}};
+  for(const auto& [category,label]:labels){
+   auto* kind=choices(this,"sensitiveTextKind_"+category,{});kind->addItem("Off","off");kind->addItem("Warn","warn");kind->addItem("Redact automatically","redact");
+   setting(sensitiveForm,label,kind,"/preferences/sensitiveTextCheck");sensitiveKinds_.insert(category,kind);
+  }
+  connect(sensitiveCheck_,&QCheckBox::toggled,this,[this]{showSensitiveCheck();});}
  // #984: the rate of new recordings; the recorder lowers it while one runs if the machine can't keep up.
- // #1893: Capture style, off by default. The rows below the switch show only while it is on; the
+ auto* recordingForm=section(capture,"Screen recording","Record screen, from the tray, the dashboard or its hotkey.");
+ recordingFrameRate_=choices(this,"recordingFrameRate",{});recordingFrameRate_->addItem("30 frames per second",30);recordingFrameRate_->addItem("60 frames per second",60);setting(recordingForm,"Frame rate",recordingFrameRate_,"/preferences/recordingFrameRate");
+ // #1364: which input the recording bar's Microphone toggle opens, and rings at clicks.
+ recordingMicrophone_=choices(this,"recordingMicrophoneDevice",{});recordingMicrophone_->addItem("System default",QString());setting(recordingForm,"Microphone",recordingMicrophone_,"/preferences/recordingMicrophoneDevice");connect(recordingMicrophone_,&QComboBox::activated,this,[this]{refreshRecordingInputs(true);});
+ recordingMicrophoneStatus_=Ui::label({},"body");recordingMicrophoneStatus_->setObjectName("recordingMicrophoneStatus");Ui::role(recordingMicrophoneStatus_,"muted");recordingMicrophoneStatus_->setWordWrap(true);recordingMicrophoneStatus_->hide();recordingForm->addRow(recordingMicrophoneStatus_);
+ recordingClicks_=new PreferenceCheck("Draw a ring at each click");recordingClicks_->setObjectName("recordingClickHighlights");setting(recordingForm,"Click highlights",recordingClicks_,"/preferences/recordingClickHighlights",{});
+ recordingClicksStatus_=Ui::label({},"body");recordingClicksStatus_->setObjectName("recordingClickHighlightsStatus");Ui::role(recordingClicksStatus_,"muted");recordingClicksStatus_->setWordWrap(true);recordingClicksStatus_->hide();recordingForm->addRow(recordingClicksStatus_);
+ // #1893: Capture style, off by default. #2151: last on Capture, as the card that grows (to about a
+ // screen with Custom and its preview), so every short card above it stays in view. The rows below the switch show only while it is on; the
  // backdrop rows only for Custom. Every row edits styleDraft_, written as one preferences.captureStyle.
  {
-  auto* styleForm=section(capture,"Capture style","Put screenshots on a backdrop with padding, rounded corners and a shadow. The captured pixels are not changed.");
+  auto* styleForm=section(capture,"Capture style","Add a backdrop, padding, rounded corners, and a shadow around screenshots.");
   const auto stylePath=QStringLiteral("/preferences/captureStyle");
   styleEnabled_=new PreferenceCheck("Style screenshots");styleEnabled_->setObjectName("captureStyleEnabled");
-  setting(styleForm,"Screenshots",styleEnabled_,stylePath,"Region, window, monitor, desktop and scrolling captures, before they upload or are saved. Capture region & edit starts with it on, in the editor's Style tool. With Keep a local copy on, the capture as it was is kept beside it with -original in its name.");
+  setting(styleForm,"Screenshots",styleEnabled_,stylePath,"Styles region, window, monitor, desktop and scrolling captures before saving or uploading (default: off). When on, Capture region & edit starts with Style this image selected. Automatically styled captures kept locally include an -original file.");
   styleLook_=choices(this,"captureStyleLook",{});for(const auto& preset:CaptureStyle::presets())styleLook_->addItem(preset.label,preset.id);styleLook_->addItem("Custom","custom");
   styleRows_.append(setting(styleForm,"Look",styleLook_,stylePath));
-  styleBackdrop_=choices(this,"captureStyleBackdrop",{});for(const auto& [kind,label]:QList<QPair<QString,QString>>{{"color","Colour"},{"gradient","Gradient"},{"picture","Picture"},{"none","None (transparent)"}})styleBackdrop_->addItem(label,kind);
+  styleBackdrop_=choices(this,"captureStyleBackdrop",{});for(const auto& [kind,label]:QList<QPair<QString,QString>>{{"color","Color"},{"gradient","Gradient"},{"picture","Picture"},{"none","None (transparent)"}})styleBackdrop_->addItem(label,kind);
   styleCustomRows_.append(setting(styleForm,"Backdrop",styleBackdrop_,stylePath));
   {
    // One swatch for a colour, two for a gradient (135°, top left to bottom right).
    styleColorsRow_=new QWidget(this);styleColorsRow_->setObjectName("captureStyleColors");auto* line=new QHBoxLayout(styleColorsRow_);line->setContentsMargins(0,0,0,0);line->setSpacing(space(Space::s));
    for(const bool end:{false,true}){
-    auto* button=new QToolButton(styleColorsRow_);button->setObjectName(end?"captureStyleColorEnd":"captureStyleColor");button->setAccessibleName(end?"Gradient end colour":"Backdrop colour");
+    auto* button=new QToolButton(styleColorsRow_);button->setObjectName(end?"captureStyleColorEnd":"captureStyleColor");button->setAccessibleName(end?"Gradient end color":"Backdrop color");
     button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);Ui::role(button,"quiet");button->setMinimumHeight(Ui::scaled(Ui::Metric::control));line->addWidget(button);
     (end?styleColorEnd_:styleColor_)=button;connect(button,&QToolButton::clicked,this,[this,end]{pickStyleColor(end);});
    }
    line->addStretch(1);
    auto* row=new QWidget(this);auto* column=new QVBoxLayout(row);column->setContentsMargins(0,0,0,0);column->addWidget(styleColorsRow_);
-   styleForm->addRow(Ui::settingLabel("Colours",{},styleColor_,this),row);styleCustomRows_.append(row);styleColorsRow_=row;
+   styleForm->addRow(Ui::settingLabel("Colors",{},styleColor_,this),row);styleCustomRows_.append(row);styleColorsRow_=row;
   }
   {
    stylePictureRow_=new QWidget(this);stylePictureRow_->setObjectName("captureStylePicture");auto* line=new QHBoxLayout(stylePictureRow_);line->setContentsMargins(0,0,0,0);line->setSpacing(space(Space::s));
    stylePictureName_=Ui::label("No picture chosen","secondary",stylePictureRow_);stylePictureName_->setObjectName("captureStylePictureName");line->addWidget(stylePictureName_,1);
-   stylePicture_=new QPushButton("Choose picture…",stylePictureRow_);stylePicture_->setObjectName("captureStyleChoosePicture");Ui::role(stylePicture_,"quiet");stylePicture_->setToolTip("A PNG or JPEG. put.gd keeps its own copy, so moving or deleting the file later changes nothing. A photo makes styled screenshots several times larger.");line->addWidget(stylePicture_);
+   stylePicture_=new QPushButton("Choose picture…",stylePictureRow_);stylePicture_->setObjectName("captureStyleChoosePicture");Ui::role(stylePicture_,"quiet");stylePicture_->setToolTip("Choose a PNG or JPEG backdrop. Photos make styled screenshots several times larger.");line->addWidget(stylePicture_);
    connect(stylePicture_,&QPushButton::clicked,this,&SettingsWindow::chooseStylePicture);
    styleForm->addRow(Ui::settingLabel("Picture",{},stylePicture_,this),stylePictureRow_);styleCustomRows_.append(stylePictureRow_);
    pictureChooser_=new FileDialog(this);
   }
   stylePadding_=choices(this,"captureStylePadding",{});stylePadding_->addItem("Small","small");stylePadding_->addItem("Medium","medium");stylePadding_->addItem("Large","large");
-  styleRows_.append(setting(styleForm,"Padding",stylePadding_,stylePath,"Grows with the capture: a little around a small region, more around a full screen."));
+  styleRows_.append(setting(styleForm,"Padding",stylePadding_,stylePath,"Scales with capture size, adding less padding around small regions and more around full screens."));
   styleCorners_=new PreferenceCheck("Rounded corners");styleCorners_->setObjectName("captureStyleCorners");styleRows_.append(setting(styleForm,"Corners",styleCorners_,stylePath));
   styleShadow_=new PreferenceCheck("Soft shadow");styleShadow_->setObjectName("captureStyleShadow");styleRows_.append(setting(styleForm,"Shadow",styleShadow_,stylePath));
   {
    auto* row=new QWidget(this);row->setObjectName("captureStylePreviewRow");auto* column=new QVBoxLayout(row);column->setContentsMargins(0,0,0,0);column->setSpacing(space(Space::xs));
    stylePreview_=new QLabel(row);stylePreview_->setObjectName("captureStylePreview");stylePreview_->setAccessibleName("Capture style preview");stylePreview_->setFixedSize(Ui::scaled(320),Ui::scaled(200));stylePreview_->setAlignment(Qt::AlignLeft|Qt::AlignVCenter);column->addWidget(stylePreview_);
-   styleSize_=Ui::label({},"meta",row);styleSize_->setObjectName("captureStyleSize");styleSize_->setWordWrap(true);column->addWidget(styleSize_);
+   styleSize_=Ui::label({},"meta",row);styleSize_->setObjectName("captureStyleSize");styleSize_->setProperty("preferenceNote",true);stylePreview_->setProperty("preferenceNote",true);styleSize_->setWordWrap(true);column->addWidget(styleSize_);
    styleForm->addRow(Ui::settingLabel("Preview",{},stylePreview_,this),row);styleRows_.append(row);
   }
   connect(styleEnabled_,&QCheckBox::toggled,this,[this](bool on){if(!loading_)editCaptureStyle([on](CaptureStyle& style){style.enabled=on;});});
@@ -1130,57 +1254,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
   connect(styleCorners_,&QCheckBox::toggled,this,[this](bool on){if(!loading_)editCaptureStyle([on](CaptureStyle& style){style.corners=on;});});
   connect(styleShadow_,&QCheckBox::toggled,this,[this](bool on){if(!loading_)editCaptureStyle([on](CaptureStyle& style){style.shadow=on;});});
  }
- auto* scrollForm=section(capture,"Scrolling capture","Select scrollable content and capture a tall image.");
- scrollHeight_=new QSpinBox(this);scrollHeight_->setObjectName("scrollCaptureMaxHeight");scrollHeight_->setRange(2000,60000);scrollHeight_->setSingleStep(1000);setting(scrollForm,"Maximum height (px)",scrollHeight_,"/preferences/scrollCaptureMaxHeight");
- scrollAutoScroll_=new PreferenceCheck("Start with auto-scroll");scrollAutoScroll_->setObjectName("scrollCaptureAutoScroll");setting(scrollForm,"Who scrolls",scrollAutoScroll_,"/preferences/scrollCaptureAutoScroll","Off: the capture waits for you to scroll. On: put.gd turns the page, and moving the mouse pauses it.");
- scrollFromTop_=new PreferenceCheck("Auto-scroll goes to the top first");scrollFromTop_->setObjectName("scrollCaptureFromTop");setting(scrollForm,"Start position",scrollFromTop_,"/preferences/scrollCaptureFromTop");
- // #1428: the languages Copy text reads. Up to three, from the installed
- // Tesseract data; Automatic is the desktop's language when installed, then English.
- auto* textForm=section(capture,"Text recognition","Copy text reads the text and QR codes in a region you select. Nothing is saved or uploaded.");
- for(const auto* caption:{"Language","Second language","Third language"}){
-  auto* language=choices(this,QStringLiteral("textRecognitionLanguage%1").arg(textLanguages_.size()+1),{});textLanguages_.append(language);
-  setting(textForm,caption,language,"/preferences/textRecognitionLanguages");
- }
- // A second or third language only follows a chosen first one.
- connect(textLanguages_.first(),&QComboBox::currentIndexChanged,this,[this]{const bool chosen=!textLanguages_.first()->currentData().toString().isEmpty();for(auto* language:textLanguages_.mid(1))language->setEnabled(chosen);});
- textRecognitionStatus_=Ui::label({},"body");textRecognitionStatus_->setObjectName("textRecognitionStatus");textRecognitionStatus_->setAccessibleName("Text recognition status");Ui::role(textRecognitionStatus_,"muted");textRecognitionStatus_->setWordWrap(true);textForm->addRow(textRecognitionStatus_);
- // #1618: Quick redact's saved list. Words are matched ignoring case, patterns are regular expressions as written; both stay in config.json on this machine.
- {const auto lines=[this](const QString& name,const QString& placeholder){auto* edit=new QPlainTextEdit(this);edit->setObjectName(name);edit->setPlaceholderText(placeholder);edit->setTabChangesFocus(true);edit->setLineWrapMode(QPlainTextEdit::NoWrap);edit->setMinimumHeight(Ui::scaled(88));edit->setMaximumHeight(Ui::scaled(128));return edit;};
-  const auto note=[&](const QString& name,const QString& text){auto* label=Ui::label(text,"body");label->setObjectName(name);Ui::role(label,"muted");label->setWordWrap(true);textForm->addRow(label);};
-  quickRedactTerms_=lines("quickRedactTerms","One word or phrase per line");
-  setting(textForm,"Always suggest redacting",quickRedactTerms_,"/preferences/quickRedactTerms");
-  note("quickRedactTermsHint","Quick redact's \"My redaction list\" covers these wherever recognized text has them, ignoring case. They stay in this configuration file and are never uploaded or logged.");
-  quickRedactPatterns_=lines("quickRedactPatterns","One regular expression per line, for example \\bJIRA-\\d+\\b");
-  setting(textForm,"Patterns (regular expressions)",quickRedactPatterns_,"/preferences/quickRedactPatterns");
-  note("quickRedactPatternsHint","Case matters unless a pattern starts with (?i). A pattern that matches empty text is refused.");}
- // #1804: off by default. #1820: each kind is Off, Warn (put.gd asks first) or Redact automatically (covered, no prompt).
- sensitiveCheck_=new PreferenceCheck("Check captures for sensitive text before uploading");sensitiveCheck_->setObjectName("sensitiveTextCheck");
- setting(textForm,"Before uploading",sensitiveCheck_,"/preferences/sensitiveTextCheck","Reads the text of each image capture before it uploads, which takes about a second. Warn asks first: redact it, upload anyway or cancel. Redact automatically covers what it finds and uploads without asking. It covers only text put.gd detects: recognition can miss small, faint or dark-theme text, so it isn't a guarantee.");
- {// A shortcut, not a mode: it sets every kind below at once.
-  auto* all=new QToolButton(this);all->setObjectName("sensitiveTextApplyAll");all->setText("Apply to all kinds");all->setIcon(Ui::icon("redact"));all->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-  all->setAccessibleName("Apply to all kinds");all->setToolTip("Set every kind below to Off, Warn or Redact automatically");Ui::role(all,"quiet");all->setPopupMode(QToolButton::InstantPopup);
-  auto* menu=new QMenu(all);menu->setObjectName("sensitiveTextApplyAllMenu");
-  for(const auto& [value,text]:QList<QPair<QString,QString>>{{"off","Off"},{"warn","Warn"},{"redact","Redact automatically"}}){
-   auto* action=menu->addAction(text);action->setObjectName("sensitiveTextApplyAll_"+value);
-   // All seven change before one edit is queued, so no save sees some of them changed.
-   connect(action,&QAction::triggered,this,[this,value]{for(auto* kind:std::as_const(sensitiveKinds_)){const QSignalBlocker quiet(kind);kind->setCurrentIndex(kind->findData(value));}queueEdit(sensitiveKinds_.value("card"));});
-  }
-  all->setMenu(menu);sensitiveApplyAll_=all;
-  auto* row=new QWidget(this);row->setObjectName("sensitiveTextCategories");auto* line=new QHBoxLayout(row);line->setContentsMargins(0,0,0,0);line->addWidget(all);line->addStretch(1);textForm->addRow(row);
-  const QList<QPair<QString,QString>> labels{{"card","Card numbers"},{"key","Keys and tokens"},{"list","My redaction list"},{"email","Email addresses"},{"phone","Phone numbers"},{"ip","IP addresses"},{"name","My username and name"}};
-  for(const auto& [category,label]:labels){
-   auto* kind=choices(this,"sensitiveTextKind_"+category,{});kind->addItem("Off","off");kind->addItem("Warn","warn");kind->addItem("Redact automatically","redact");
-   setting(textForm,label,kind,"/preferences/sensitiveTextCheck");sensitiveKinds_.insert(category,kind);
-  }
-  connect(sensitiveCheck_,&QCheckBox::toggled,this,[this]{showSensitiveCheck();});}
- auto* recordingForm=section(capture,"Screen recording","Record screen, from the tray, the dashboard or its hotkey.");
- recordingFrameRate_=choices(this,"recordingFrameRate",{});recordingFrameRate_->addItem("30 frames per second",30);recordingFrameRate_->addItem("60 frames per second",60);setting(recordingForm,"Frame rate",recordingFrameRate_,"/preferences/recordingFrameRate");
- // #1364: which input the recording bar's Microphone toggle opens, and rings at clicks.
- recordingMicrophone_=choices(this,"recordingMicrophoneDevice",{});recordingMicrophone_->addItem("System default",QString());setting(recordingForm,"Microphone",recordingMicrophone_,"/preferences/recordingMicrophoneDevice");connect(recordingMicrophone_,&QComboBox::activated,this,[this]{refreshRecordingInputs(true);});
- recordingMicrophoneStatus_=Ui::label({},"body");recordingMicrophoneStatus_->setObjectName("recordingMicrophoneStatus");Ui::role(recordingMicrophoneStatus_,"muted");recordingMicrophoneStatus_->setWordWrap(true);recordingMicrophoneStatus_->hide();recordingForm->addRow(recordingMicrophoneStatus_);
- recordingClicks_=new PreferenceCheck("Draw a ring at each click");recordingClicks_->setObjectName("recordingClickHighlights");setting(recordingForm,"Click highlights",recordingClicks_,"/preferences/recordingClickHighlights",{});
- recordingClicksStatus_=Ui::label({},"body");recordingClicksStatus_->setObjectName("recordingClickHighlightsStatus");Ui::role(recordingClicksStatus_,"muted");recordingClicksStatus_->setWordWrap(true);recordingClicksStatus_->hide();recordingForm->addRow(recordingClicksStatus_);
- auto* files=section(capture,"Local copies","Captures and clipboard uploads saved on this computer, with or without uploading.");
+ auto* files=section(output,"Local copies","Captures and clipboard uploads saved on this computer, with or without uploading.");
  keep_=new PreferenceCheck("Keep a local copy");keep_->setObjectName("keepUploadCopies");setting(files,"Each capture",keep_,"/archive/keepUploads",{});
  root_=input(this,"archiveRoot");auto* rootRow=setting(files,"Save to",root_,"/archive/root","Use absolute folder paths.");rootRow->setMinimumHeight(0);connect(root_,&QLineEdit::textChanged,this,[this]{inlineError(root_,{});});
  folderChooser_=new FileDialog(this);
@@ -1192,21 +1266,24 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  auto* folderToggle=new QToolButton;folderToggle->setObjectName("categoryFoldersToggle");folderToggle->setText("Different folders by file type");Ui::disclosure(folderToggle);files->addRow(folderToggle);auto* folderPanel=new QWidget;folderPanel->setObjectName("categoryFolders");auto* categoryFolderForm=new QFormLayout(folderPanel);Ui::styleForm(categoryFolderForm);preferenceForms.append(categoryFolderForm);categoryFolderForm->setContentsMargins(0,0,0,0);files->addRow(folderPanel);folderPanel->hide();connect(folderToggle,&QToolButton::toggled,this,[this,folderPanel](bool expanded){folderPanel->setVisible(expanded);emit viewStateChanged();});
  const QHash<QString,QString> categoryLabels{{"images","Images"},{"videos","Recordings"},{"text","Clipboard text"},{"other","Other files"}};for(const auto& category:QStringList{"images","videos","text","other"}){auto* field=folders_[category]=input(this,"folder"+title(category));field->setPlaceholderText("Same as Save to");connect(field,&QLineEdit::textChanged,folderToggle,[folderToggle](const QString& text){if(!text.isEmpty())folderToggle->setChecked(true);});auto* row=setting(categoryFolderForm,categoryLabels.value(category),field,"/archive/folders/"+category);auto* button=new QPushButton("Browse…");button->setAccessibleName("Choose "+categoryLabels.value(category).toLower()+" folder");qobject_cast<QHBoxLayout*>(row->layout()->itemAt(0)->layout())->addWidget(button);connect(button,&QPushButton::clicked,this,[=]{browse(field);});chooserFailure(row,field);}
  connect(keep_,&QCheckBox::toggled,this,[this]{if(!loading_)updateCaptureInheritance();});
- auto* namingForm=section(capture,"File names");naming_=choices(this,"namingMode",{});naming_->addItem("Keep original names","original");naming_->addItem("Random names","generated");naming_->addItem("Custom template","template");setting(namingForm,"Naming",naming_,"/naming/mode");namingForm_=namingForm;
+ auto* namingForm=section(output,"File names");naming_=choices(this,"namingMode",{});naming_->addItem("Keep original names","original");naming_->addItem("Random names","generated");naming_->addItem("Custom template","template");setting(namingForm,"Naming",naming_,"/naming/mode");namingForm_=namingForm;
  randomStyle_=choices(this,"randomStyle",{});randomStyle_->addItem("UUID","uuid");randomStyle_->addItem("Random characters","string");setting(namingForm,"Random name",randomStyle_,"/naming/randomStyle");
- randomLength_=new QSpinBox(this);randomLength_->setObjectName("randomLength");randomLength_->setRange(4,64);setting(namingForm,"Length",randomLength_,"/naming/randomLength",{},"characters");
+ randomLength_=Ui::wheelSafe<QSpinBox>(this);randomLength_->setObjectName("randomLength");randomLength_->setRange(4,64);setting(namingForm,"Length",randomLength_,"/naming/randomLength",{},"characters");
  randomUppercase_=new PreferenceCheck("Include capital letters");randomUppercase_->setObjectName("randomUppercase");setting(namingForm,"Capitals",randomUppercase_,"/naming/randomUppercase");
  randomDigits_=new PreferenceCheck("Include numbers");randomDigits_->setObjectName("randomDigits");setting(namingForm,"Numbers",randomDigits_,"/naming/randomDigits");
  connect(naming_,&QComboBox::currentIndexChanged,this,&SettingsWindow::showRandomNameRows);connect(randomStyle_,&QComboBox::currentIndexChanged,this,&SettingsWindow::showRandomNameRows);
- collision_=choices(this,"collisionPolicy",{"rename","skip","overwrite"});for(int i=0;i<collision_->count();++i)collision_->setItemData(i,collision_->itemText(i));collision_->setItemText(0,"Add a unique suffix");collision_->setItemText(1,"Skip duplicate names");collision_->setItemText(2,"Replace the checked object");setting(namingForm,"When a name exists",collision_,"/naming/collisionPolicy");
- auto* patternToggle=new QToolButton;patternToggle->setObjectName("customFileNamePatternToggle");patternToggle->setText("Custom file-name pattern");Ui::disclosure(patternToggle);auto* patternHeading=new QWidget;auto* patternHeadingLine=new QHBoxLayout(patternHeading);patternHeadingLine->setContentsMargins(0,0,0,0);patternHeadingLine->setSpacing(space(Space::xs));patternHeadingLine->addWidget(patternToggle);patternHeadingLine->addWidget(Ui::helpButton("Custom file-name pattern",settingHelp("/naming/fileTemplate","fileTemplate"),patternToggle,patternHeading));patternHeadingLine->addStretch(1);namingForm->addRow(patternHeading);auto* patternPanel=new QWidget;patternPanel->setObjectName("customFileNamePattern");auto* patternForm=new QFormLayout(patternPanel);Ui::styleForm(patternForm);preferenceForms.append(patternForm);namingForm->addRow(patternPanel);patternPanel->hide();connect(patternToggle,&QToolButton::toggled,patternPanel,&QWidget::setVisible);connect(naming_,&QComboBox::currentIndexChanged,patternToggle,[this,patternToggle]{if(naming_->currentData()=="template")patternToggle->setChecked(true);});
+ // #2151: a standard right-chevron disclosure row, right under the naming rows it belongs to, with
+ // its help button beside the title (a help click never toggles). Hidden under Random names, which
+ // reads none of the four templates (UploadNaming::acquiredName); the saved templates stay.
+ auto* patternToggle=patternToggle_=new QToolButton;patternToggle->setObjectName("customFileNamePatternToggle");patternToggle->setAccessibleName("Custom file-name pattern");Ui::disclosure(patternToggle);auto* patternHelp=Ui::helpButton("Custom file-name pattern",settingHelp("/naming/fileTemplate","fileTemplate"),patternToggle,this);patternRow_=PreferenceRows::disclosure(namingForm,"Custom file-name pattern",nullptr,patternToggle,false,patternHelp);patternRow_->setObjectName("customFileNamePatternRow");auto* patternPanel=patternPanel_=new QWidget;patternPanel->setObjectName("customFileNamePattern");auto* patternForm=new QFormLayout(patternPanel);Ui::styleForm(patternForm);preferenceForms.append(patternForm);namingForm->addRow(patternPanel);patternPanel->hide();connect(patternToggle,&QToolButton::toggled,this,[this](bool open){if(namingForm_&&patternPanel_)namingForm_->setRowVisible(patternPanel_,open&&naming_->currentData()!="generated");emit viewStateChanged();});connect(naming_,&QComboBox::currentIndexChanged,patternToggle,[this,patternToggle]{if(naming_->currentData()=="template")patternToggle->setChecked(true);});
  for(const auto& key:QStringList{"fileTemplate","captureTemplate","imageTemplate","textTemplate"}){templates_[key]=input(this,key);setting(patternForm,key=="fileTemplate"?"Copied & uploaded files":key=="captureTemplate"?"Screen captures":key=="imageTemplate"?"Clipboard images":"Clipboard text",templates_[key],"/naming/"+key);auto* note=PreferenceRows::caption({});note->setObjectName(key+"Applicability");qobject_cast<QVBoxLayout*>(errors_[templates_[key]]->parentWidget()->layout())->addWidget(note);auto applicability=[this,key,note]{const auto mode=naming_->currentData().toString();const bool inactive=mode=="generated"||(key=="fileTemplate"&&mode!="template");note->setText(mode=="generated"?"Inactive while Random names is selected.":"Used only with Custom template naming.");note->setVisible(inactive);};connect(naming_,&QComboBox::currentIndexChanged,note,applicability);applicability();}
+ collision_=choices(this,"collisionPolicy",{"rename","skip","overwrite"});for(int i=0;i<collision_->count();++i)collision_->setItemData(i,collision_->itemText(i));collision_->setItemText(0,"Add a unique suffix");collision_->setItemText(1,"Skip duplicate names");collision_->setItemText(2,"Replace the checked object");setting(namingForm,"When a name exists",collision_,"/naming/collisionPolicy");
  // The rail, the page heading and its intro already name the place: the
 // editor follows under one rule, without a nested "Hotkeys" heading.
  auto* shortcutCard=new QFrame;shortcutCard->setObjectName("shortcutsCard");shortcutCard->setMaximumWidth(Ui::scaled(760));auto* shortcutBox=new QVBoxLayout(shortcutCard);shortcutBox->setContentsMargins(0,0,0,0);shortcutBox->setSpacing(0);shortcutsPage->addWidget(shortcutCard);shortcuts_=new ShortcutEditor(this);shortcutBox->addWidget(shortcuts_);pageTitles["Shortcuts"]->addWidget(shortcuts_->refreshButton(),0,Qt::AlignTop);qobject_cast<QVBoxLayout*>(pageTitles["Shortcuts"]->parentWidget()->layout())->addWidget(shortcuts_->statusLabel());shortcuts_->findChild<QToolButton*>("shortcutDetailsToggle")->hide();shortcuts_->setRecordingControl([session=&settings_,editor=shortcuts_](bool active,std::function<void(Error)> reply){session->setShortcutRecording(active,editor,std::move(reply));});shortcuts_->setRefreshAction([this]{settings_.refreshSnapshot();});
  for(const auto& action:Settings::shortcutOrder()){auto* edit=shortcuts_->findChild<QLineEdit*>("shortcut"+title(action));bind(edit,"/actions/"+action+"/shortcut");}
  // The reset action stays with the disclosed limits.
- auto* resetAll=new QPushButton("Reset resource and history limits…");resetAll->setObjectName("resetAdvancedDefaults");resetAll->setToolTip("Resets the upload, image, memory, cache and history limits. Diagnostics and the config file are unchanged.");
+ auto* resetAll=new QPushButton("Reset resource and history limits…");resetAll->setObjectName("resetAdvancedDefaults");resetAll->setToolTip("Restore default upload, image, memory, cache, and history limits");
  // One column, like the other pages: two narrow columns crowded labels and values.
  resourceLimitsToggle_=new QToolButton;resourceLimitsToggle_->setObjectName("resourceLimitsToggle");resourceLimitsToggle_->setText("Resource limits");Ui::disclosure(resourceLimitsToggle_);resourceLimitsToggle_->setProperty("uiFlush",true);resourceLimits_=new QWidget;resourceLimits_->setObjectName("resourceLimits");auto* resources=new QVBoxLayout(resourceLimits_);resources->setContentsMargins(space(Space::l),space(Space::m),space(Space::l),space(Space::m));resources->setSpacing(space(Space::xl));advancedPage->addWidget(resourceLimits_);resourceLimits_->hide();connect(resourceLimitsToggle_,&QToolButton::toggled,resourceLimits_,&QWidget::setVisible);connect(resourceLimitsToggle_,&QToolButton::toggled,this,&SettingsWindow::viewStateChanged);
  Ui::role(resetAll,"quiet");auto* left=resources;auto* right=advancedPage;
@@ -1217,7 +1294,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
    edit->hide();editor=combo;connect(combo,&QComboBox::currentIndexChanged,this,[combo,edit](int index){if(index>=0)edit->setText(combo->itemData(index).toString());});connect(edit,&QLineEdit::textChanged,combo,[combo](const QString& value){bool valid=false;const auto days=value.toLongLong(&valid);if(!valid||days<0)return;const auto stored=QString::number(days);const QSignalBlocker block(combo);int index=combo->findData(stored);if(index<0){combo->addItem(QString("%1 days").arg(days),stored);index=combo->count()-1;}combo->setCurrentIndex(index);});}
   // File, batch and waiting-upload sizes: Auto follows this computer's memory, an empty field is No limit.
   else if(Settings::artifactByteLimitKeys().contains(key)){auto* combo=choices(this,key+"Choice",{});combo->setEditable(true);combo->setInsertPolicy(QComboBox::NoInsert);combo->addItem("Auto","Auto");combo->addItem("No limit",QString{});combo->setLineEdit(edit);edit->setPlaceholderText("No limit");editor=combo;connect(combo,&QComboBox::activated,this,[this,combo,edit](int index){edit->setText(combo->itemData(index).toString());queueEdit(edit);});}
-  if(editor!=edit&&key!="historyRetentionDays"&&key!="failedArtifactDays")editor->setProperty("formWidth",120);const bool retention=defaults["retention"].toObject().contains(key);auto* wrap=setting(form,name,editor,QString(retention?"/retention/":"/limits/")+key,{},key=="failedArtifactDays"?QString{}:unit);if(editor!=edit){errors_[edit]=errors_[editor];edit->setAccessibleName(editor->accessibleName());edit->setAccessibleDescription(editor->accessibleDescription());edit->setProperty("settingDescription",editor->property("settingDescription"));bind(edit,QString(retention?"/retention/":"/limits/")+key);}if(key.endsWith("Bytes")){const auto description=editor->accessibleDescription()+" Size labels use 1024 math: 1 MB = 1,048,576 bytes; 1 GB = 1,073,741,824 bytes.";editor->setAccessibleDescription(description);edit->setAccessibleDescription(description);editor->setProperty("settingDescription",description);edit->setProperty("settingDescription",description);}const QJsonValue value=retention?defaults["retention"].toObject()[key]:defaults["limits"].toObject()[key];const qint64 factor=displayUnit(key);const auto text=value.isNull()?QString{}:value.isString()?QStringLiteral("Auto"):ByteSize::exact(value.toInteger(),factor);edit->setProperty("defaultText",text);if(!retention)connect(edit,&QLineEdit::textChanged,this,[this]{updateResourceLimits();});if(!unit.isEmpty()){for(auto* suffix:wrap->findChildren<QLabel*>())if(suffix->property("visualRole")=="unitSuffix"){suffix->setObjectName(key+"Unit");auto updateUnit=[edit,editor,suffix]{const auto value=edit->text().trimmed();bool numeric=false;value.toDouble(&numeric);const bool showUnit=numeric&&edit->objectName()!="failedArtifactDays";suffix->setVisible(showUnit);editor->setProperty("hasUnit",showUnit);editor->update();};connect(edit,&QLineEdit::textChanged,this,updateUnit);updateUnit();}}auto* reset=new QPushButton("Reset");reset->setAccessibleName("Reset "+name+" to default");reset->setToolTip("Default: "+(text.isEmpty()?QString(key=="historyRetentionDays"?"Forever":"No limit"):text+(unit.isEmpty()||text=="Auto"?QString{}:" "+unit)));auto* row=qobject_cast<QHBoxLayout*>(wrap->layout()->itemAt(0)->layout());
+  if(editor!=edit&&key!="historyRetentionDays"&&key!="failedArtifactDays")editor->setProperty("formWidth",120);const bool retention=defaults["retention"].toObject().contains(key);auto* wrap=setting(form,name,editor,QString(retention?"/retention/":"/limits/")+key,{},key=="failedArtifactDays"?QString{}:unit);if(editor!=edit){errors_[edit]=errors_[editor];edit->setAccessibleName(editor->accessibleName());edit->setAccessibleDescription(editor->accessibleDescription());edit->setProperty("settingDescription",editor->property("settingDescription"));bind(edit,QString(retention?"/retention/":"/limits/")+key);}if(key.endsWith("Bytes")){const auto description=editor->accessibleDescription()+"";editor->setAccessibleDescription(description);edit->setAccessibleDescription(description);editor->setProperty("settingDescription",description);edit->setProperty("settingDescription",description);}const QJsonValue value=retention?defaults["retention"].toObject()[key]:defaults["limits"].toObject()[key];const qint64 factor=displayUnit(key);const auto text=value.isNull()?QString{}:value.isString()?QStringLiteral("Auto"):ByteSize::exact(value.toInteger(),factor);edit->setProperty("defaultText",text);if(!retention)connect(edit,&QLineEdit::textChanged,this,[this]{updateResourceLimits();});if(!unit.isEmpty()){for(auto* suffix:wrap->findChildren<QLabel*>())if(suffix->property("visualRole")=="unitSuffix"){suffix->setObjectName(key+"Unit");auto updateUnit=[edit,editor,suffix]{const auto value=edit->text().trimmed();bool numeric=false;value.toDouble(&numeric);const bool showUnit=numeric&&edit->objectName()!="failedArtifactDays";suffix->setVisible(showUnit);editor->setProperty("hasUnit",showUnit);editor->update();};connect(edit,&QLineEdit::textChanged,this,updateUnit);updateUnit();}}auto* reset=new QPushButton("Reset");reset->setAccessibleName("Reset "+name+" to default");reset->setToolTip("Default: "+(text.isEmpty()?QString(key=="historyRetentionDays"?"Forever":"No limit"):text+(unit.isEmpty()||text=="Auto"?QString{}:" "+unit)));auto* row=qobject_cast<QHBoxLayout*>(wrap->layout()->itemAt(0)->layout());
   // Exact value boxes stay compact; their suffixes carry the units. A changed value
   // gets Reset beside it, an unchanged one nothing.
   if(!qobject_cast<QComboBox*>(editor))editor->setFixedWidth(Ui::scaled(120));for(int i=0;i<row->count();++i)row->setStretch(i,0);
@@ -1226,17 +1303,17 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
    // Below the value and its unit, so a long hint never stretches that control row.
    qobject_cast<QVBoxLayout*>(wrap->layout())->insertWidget(1,resolved);connect(edit,&QLineEdit::textChanged,this,[this]{updateLimitHints();});}
   row->addWidget(reset);row->addStretch(1);auto update=[=]{const auto value=edit->text()=="Forever"?(key=="failedArtifactDays"?QString("0"):QString{}):edit->text();const bool changed=value!=text;reset->setVisible(changed);wrap->setProperty("changed",changed);wrap->style()->unpolish(wrap);wrap->style()->polish(wrap);};connect(edit,&QLineEdit::textChanged,this,update);connect(reset,&QPushButton::clicked,this,[=,this]{edit->setText(text);queueEdit(edit);});update();};
- auto* uploads=section(left,"Uploads");number(uploads,"concurrentUploads","Uploads at once",{});number(uploads,"maxFileBytes","Largest file","GB");number(uploads,"maxBatchBytes","Largest batch","GB");number(uploads,"pendingArtifactBytes","Space for queued files","GB");number(uploads,"maxFiles","Files in a batch",{});number(uploads,"pendingOperations","Queued operations",{});
+ auto* uploads=section(left,"Uploads");number(uploads,"concurrentUploads","Uploads at once",{});number(uploads,"maxFileBytes","Largest file","GB");number(uploads,"maxBatchBytes","Largest batch","GB");number(uploads,"pendingArtifactBytes","Space for queued files","GB");number(uploads,"maxFiles","Files in a batch",{});number(uploads,"pendingOperations","Queued actions",{});
  uploadReserveHint_=new QLabel;uploadReserveHint_->setObjectName("uploadReserveHint");uploadReserveHint_->setWordWrap(true);Ui::role(uploadReserveHint_,"muted");qobject_cast<QVBoxLayout*>(errors_[numbers_["pendingArtifactBytes"]]->parentWidget()->layout())->insertWidget(1,uploadReserveHint_);
  auto* images=section(left,"Images and clipboard");number(images,"imageBytes","Largest image","MB");number(images,"imagePixels","Largest image size","megapixels");number(images,"clipboardTextBytes","Clipboard text limit","MB");
  auto* memory=section(left,"Memory and cache");number(memory,"pendingImageBytes","Memory for queued images","MB");number(memory,"previewCacheBytes","Thumbnail cache","MB");
  auto* retention=section(right,"History");number(retention,"historyRetentionDays","Keep history for","days");number(retention,"failedArtifactDays","Keep files for retry","days");auto* retryConsequence=PreferenceRows::caption("After this period, local retry files may be removed. Uploaded files aren't affected.");retryConsequence->setObjectName("failedArtifactConsequence");qobject_cast<QVBoxLayout*>(errors_[numbers_["failedArtifactDays"]]->parentWidget()->layout())->addWidget(retryConsequence);number(retention,"recentActivityLimit","Items in recent list",{});retention->addRow(resourceLimitsToggle_);retention->addRow(resourceLimits_);
- resources->addWidget(resetAll,0,Qt::AlignRight);connect(resetAll,&QPushButton::clicked,this,[this]{if(!Ui::confirm(this,"Reset limits to defaults","Reset the limits on this page to their defaults: uploads, images and clipboard, memory and cache, and history retention?\n\nDebug logging, diagnostics, the config file and every other setting stay as they are.","Reset limits"))return;// #1704: the reset limits save as one operation.
+ resources->addWidget(resetAll,0,Qt::AlignRight);connect(resetAll,&QPushButton::clicked,this,[this]{if(!Ui::confirm(this,"Reset limits to defaults — put.gd","Reset upload, image, clipboard, memory, cache, and history limits to their defaults?","Reset limits"))return;// #1704: the reset limits save as one operation.
   QStringList paths;{const QScopedValueRollback quiet(loading_,true);for(auto* field:std::as_const(numbers_)){field->setText(field->property("defaultText").toString());if(const auto path=field->property("configPath").toString();!path.isEmpty())paths.append(path);}}
   for(auto* field:std::as_const(numbers_))inlineError(field,{});queueGlobal("limits",paths,findControl<QPushButton*>("resetAdvancedDefaults"));});
  // #1937: one switch that lifts every CPU share put.gd keeps for heavy work.
  auto* performanceForm=section(right,"Performance");
- unhinged_=new PreferenceCheck("Unhinged mode");unhinged_->setObjectName("unhingedMode");setting(performanceForm,"CPU use",unhinged_,"/preferences/unhingedMode","Uses every CPU core for text recognition and other heavy work, which can slow your other apps while put.gd works.");
+ unhinged_=new PreferenceCheck("Unhinged mode");unhinged_->setObjectName("unhingedMode");setting(performanceForm,"CPU use",unhinged_,"/preferences/unhingedMode");
  // Diagnostics (#122): what the persistent log holds and the package a maintainer needs.
  // Advanced, above Config file (#238); Reset limits to defaults leaves it alone.
  auto* diagnosticsForm=section(right,"Diagnostics","Logs and diagnostics packages stay on this computer.");
@@ -1247,8 +1324,8 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  loggingWarning_=new QLabel;loggingWarning_->setObjectName("loggingDegraded");loggingWarning_->setWordWrap(true);Ui::role(loggingWarning_,"warning");loggingWarning_->hide();diagnosticsForm->addRow(loggingWarning_);
  uncleanExit_=new QLabel;uncleanExit_->setObjectName("uncleanExit");uncleanExit_->setWordWrap(true);uncleanExit_->setAccessibleName("Last unclean exit");Ui::role(uncleanExit_,"secondary");auto* exitRow=PreferenceRows::action(diagnosticsForm,"Last unclean exit",{},uncleanExit_);auto* exitLine=qobject_cast<QBoxLayout*>(exitRow->layout()->itemAt(0)->layout());exitLine->setAlignment(uncleanExit_,Qt::AlignRight|Qt::AlignBaseline);exitLine->setAlignment(exitLine->itemAt(0)->layout(),Qt::AlignBaseline);uncleanExit_->setAlignment(Qt::AlignRight);
  for(auto* value:{logSummary_,uncleanExit_}){const auto help=settingHelp({},value->objectName());value->setToolTip(help);value->setAccessibleDescription(help);value->setProperty("settingDescription",help);}
- auto* createPackage=new QPushButton("Create…");createPackage->setObjectName("createDiagnosticsPackage");createPackage->setAccessibleName("Create diagnostics package");createPackage->setToolTip("Preview and save a redacted .zip of recent failures, settings and logs. Nothing is uploaded.");Ui::role(createPackage,"secondary");PreferenceRows::action(diagnosticsForm,"Diagnostics package","A redacted .zip you can send to a maintainer.",createPackage);
- connect(clearLogs_,&QPushButton::clicked,this,[this]{if(!Ui::confirm(this,"Clear logs","Delete every put.gd log file? Uploads, history, settings and saved diagnostics packages stay.","Clear logs",true))return;clearLogs({});});
+ auto* createPackage=new QPushButton("Create…");createPackage->setObjectName("createDiagnosticsPackage");createPackage->setAccessibleName("Create diagnostics package");createPackage->setToolTip("Preview and save a redacted .zip of recent failures, settings, and logs");Ui::role(createPackage,"secondary");PreferenceRows::action(diagnosticsForm,"Diagnostics package","A redacted .zip you can send to a maintainer.",createPackage);
+ connect(clearLogs_,&QPushButton::clicked,this,[this]{if(!Ui::confirm(this,"Clear logs — put.gd","Delete every put.gd log file and false-alarm report? Uploads, history, settings and saved diagnostics packages stay.","Clear logs",true))return;clearLogs({});});
  connect(createPackage,&QPushButton::clicked,this,[this]{openDiagnosticsPackage();});
 
  auto* supportToggle=new QToolButton;supportToggle->setObjectName("desktopSupportDetailsToggle");supportToggle->setText("Desktop support details");Ui::disclosure(supportToggle);supportToggle->setProperty("uiFlush",true);diagnosticsForm->addRow(supportToggle);
@@ -1265,11 +1342,11 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  // Retain the richer integration readouts for existing agent consumers.
  for(const auto& key:QStringList{"integration","window","desktop"}){auto* value=new QLabel(capabilities_);value->setObjectName("desktopSupport"+title(key));value->hide();}
  configPath_=new Ui::ElidedLabel;configPath_->setObjectName("configPath");configPath_->setTextFormat(Qt::PlainText);configPath_->setTextInteractionFlags(Qt::TextSelectableByMouse|Qt::TextSelectableByKeyboard);Ui::role(configPath_,"path");static_cast<Ui::ElidedLabel*>(configPath_)->setElideMode(Qt::ElideMiddle);auto* configLabel=Ui::label("Configuration file","secondary");configLabel->setObjectName("configPathLabel");configLabel->setBuddy(configPath_);configLabel->setWordWrap(true);configLabel->setProperty("desktopSupportKey",true);configLabel->setContentsMargins(0,space(Space::xs),0,0);configPath_->setContentsMargins(0,space(Space::xs),0,0);supportEntry(configLabel,configPath_);
- auto* configActions=new QHBoxLayout;configActions->setContentsMargins(0,0,0,0);configActions->setSpacing(0);auto* revealConfig=new QPushButton("Show in folder");revealConfig->setObjectName("showConfigInFolder");auto* editor=new QPushButton("Open in editor");editor->setObjectName("openConfigEditor");auto* reload=new QPushButton("Reload from file…");reload->setObjectName("reloadSettings");reload->setToolTip("Replace this window's settings with the configuration file as it is now.");auto* copyPath=new QPushButton("Copy path");copyPath->setObjectName("copyConfigPath");copyPath->hide();configActions->addWidget(revealConfig);auto* fileDot1=Ui::label(" · ","secondary");configActions->addWidget(fileDot1);configActions->addWidget(editor);auto* fileDot2=Ui::label(" · ","secondary");configActions->addWidget(fileDot2);configActions->addWidget(reload);configActions->addSpacing(space(Space::s));configActions->addWidget(copyPath);configActions->addStretch();auto* fileActions=new QWidget;fileActions->setLayout(configActions);supportGrid->addWidget(fileActions,supportRow++,1);class FileActionsSizer final:public QObject{public:FileActionsSizer(QWidget* row,QBoxLayout* line,QLabel* a,QLabel* b):QObject(row),row_(row),line_(line),a_(a),b_(b){row->installEventFilter(this);}protected:bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::Resize||event->type()==QEvent::Show||event->type()==QEvent::LayoutRequest){int needed=0;for(int i=0;i<line_->count();++i)if(auto* widget=line_->itemAt(i)->widget();widget&&(!widget->isHidden()||widget==a_||widget==b_))needed+=widget->sizeHint().width();const bool stack=row_->width()<needed;line_->setDirection(stack?QBoxLayout::TopToBottom:QBoxLayout::LeftToRight);a_->setVisible(!stack);b_->setVisible(!stack);}return false;}private:QWidget* row_;QBoxLayout* line_;QLabel* a_;QLabel* b_;};new FileActionsSizer(fileActions,configActions,fileDot1,fileDot2);
+ auto* configActions=new QHBoxLayout;configActions->setContentsMargins(0,0,0,0);configActions->setSpacing(0);auto* revealConfig=new QPushButton("Show in folder");revealConfig->setObjectName("showConfigInFolder");auto* editor=new QPushButton("Open in editor");editor->setObjectName("openConfigEditor");auto* reload=new QPushButton("Reload from file…");reload->setObjectName("reloadSettings");reload->setToolTip("Reload settings from the configuration file");auto* copyPath=new QPushButton("Copy path");copyPath->setObjectName("copyConfigPath");copyPath->hide();configActions->addWidget(revealConfig);auto* fileDot1=Ui::label(" · ","secondary");configActions->addWidget(fileDot1);configActions->addWidget(editor);auto* fileDot2=Ui::label(" · ","secondary");configActions->addWidget(fileDot2);configActions->addWidget(reload);configActions->addSpacing(space(Space::s));configActions->addWidget(copyPath);configActions->addStretch();auto* fileActions=new QWidget;fileActions->setLayout(configActions);supportGrid->addWidget(fileActions,supportRow++,1);class FileActionsSizer final:public QObject{public:FileActionsSizer(QWidget* row,QBoxLayout* line,QLabel* a,QLabel* b):QObject(row),row_(row),line_(line),a_(a),b_(b){row->installEventFilter(this);}protected:bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::Resize||event->type()==QEvent::Show||event->type()==QEvent::LayoutRequest){int needed=0;for(int i=0;i<line_->count();++i)if(auto* widget=line_->itemAt(i)->widget();widget&&(!widget->isHidden()||widget==a_||widget==b_))needed+=widget->sizeHint().width();const bool stack=row_->width()<needed;line_->setDirection(stack?QBoxLayout::TopToBottom:QBoxLayout::LeftToRight);a_->setVisible(!stack);b_->setVisible(!stack);}return false;}private:QWidget* row_;QBoxLayout* line_;QLabel* a_;QLabel* b_;};new FileActionsSizer(fileActions,configActions,fileDot1,fileDot2);
  connect(revealConfig,&QPushButton::clicked,this,[this]{diagnosticsCommand({{"action","showConfigFolder"}},[g=QPointer<SettingsWindow>(this)](Error error,QJsonObject){if(g&&error)g->status(error);});});
  for(const auto& entry:QList<QPair<QString,QString>>{{"accepted","Accepted revision"},{"observed","Observed revision"}}){auto* label=Ui::label(entry.second,"secondary");label->setObjectName(entry.first+"RevisionLabel");label->setWordWrap(true);label->setProperty("desktopSupportKey",true);auto* value=new MetadataLabel;value->setObjectName(entry.first+"Revision");value->setWordWrap(true);value->setTextInteractionFlags(Qt::TextSelectableByMouse|Qt::TextSelectableByKeyboard);Ui::role(value,"path");value->setProperty("feedbackTone","warning");Ui::role(value,"path");supportEntry(label,value);}
  metadata_=new MetadataLabel(capabilities_);metadata_->setObjectName("settingsMetadata");metadata_->setTextInteractionFlags(Qt::TextSelectableByMouse|Qt::TextSelectableByKeyboard);metadata_->hide();
- auto* editorFailure=new QLabel("Couldn't open the config file in an editor. Copy its path and open it manually.");editorFailure->setObjectName("configEditorFailure");editorFailure->setWordWrap(true);Ui::role(editorFailure,"error");supportGrid->addWidget(editorFailure,supportRow++,1);editorFailure->hide();connect(copyPath,&QPushButton::clicked,this,[this]{qApp->clipboard()->setText(settings_.path());});connect(editor,&QPushButton::clicked,this,[this,editorFailure,copyPath]{host::openFile(settings_.path(),[failure=QPointer<QLabel>(editorFailure),copy=QPointer<QPushButton>(copyPath)](const QJsonObject& result){if(failure)failure->setVisible(!result["opened"].toBool());if(copy)copy->setVisible(!result["opened"].toBool());});});connect(reload,&QPushButton::clicked,this,&SettingsWindow::reloadFromFile);
+ auto* editorFailure=new QLabel("Couldn't open the config file in an editor. Select Copy path and open it manually.");editorFailure->setObjectName("configEditorFailure");editorFailure->setWordWrap(true);Ui::role(editorFailure,"error");supportGrid->addWidget(editorFailure,supportRow++,1);editorFailure->hide();connect(copyPath,&QPushButton::clicked,this,[this]{qApp->clipboard()->setText(settings_.path());});connect(editor,&QPushButton::clicked,this,[this,editorFailure,copyPath]{host::openFile(settings_.path(),[failure=QPointer<QLabel>(editorFailure),copy=QPointer<QPushButton>(copyPath)](const QJsonObject& result){if(failure)failure->setVisible(!result["opened"].toBool());if(copy)copy->setVisible(!result["opened"].toBool());});});connect(reload,&QPushButton::clicked,this,&SettingsWindow::reloadFromFile);
  auto* closing=new QWidget;auto* closingBox=new QVBoxLayout(closing);closingBox->setContentsMargins(0,space(Space::xs),0,0);closingBox->setSpacing(space(Space::m));auto* rule=new Ui::Surface("surface",Qt::TopEdge);rule->setFixedHeight(1);closingBox->addWidget(rule);supportGrid->addWidget(closing,supportRow++,0,1,2);
  auto* diagnose=new QPushButton("Refresh desktop support");diagnose->setObjectName("refreshDesktopSupport");auto* copyDiagnostics=new QPushButton("Copy details");copyDiagnostics->setObjectName("copyDesktopDetails");auto* diagnosticActions=new QHBoxLayout;diagnosticActions->setContentsMargins(0,0,0,0);diagnosticActions->setSpacing(space(Space::s));diagnosticActions->addWidget(diagnose);diagnosticActions->addStretch();diagnosticActions->addWidget(copyDiagnostics);for(auto* button:{revealConfig,editor,reload,copyPath,diagnose,copyDiagnostics}){Ui::role(button,"textAction");button->setProperty("uiFlush",true);button->setProperty("uiDensity","compact");}closingBox->addLayout(diagnosticActions);connect(diagnose,&QPushButton::clicked,this,[this]{settings_.refreshSnapshot();});connect(copyDiagnostics,&QPushButton::clicked,this,[this]{qApp->clipboard()->setText(QString::fromUtf8(QJsonDocument(settings_.diagnostics()).toJson(QJsonDocument::Indented))+"\n"+metadataText_);});
  class SupportKeysSizer final:public QObject{public:SupportKeysSizer(QWidget* panel,QGridLayout* grid):QObject(panel),panel_(panel),grid_(grid){panel->installEventFilter(this);for(auto* label:panel->findChildren<QLabel*>())if(label->property("desktopSupportWraps").toBool())label->installEventFilter(this);}protected:bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::Resize||event->type()==QEvent::Show||event->type()==QEvent::LayoutRequest||event->type()==QEvent::FontChange){QList<QLabel*> keys;int widest=0;for(auto* label:panel_->findChildren<QLabel*>())if(label->property("desktopSupportKey").toBool()){keys.append(label);widest=qMax(widest,qCeil(QFontMetricsF(label->font()).horizontalAdvance(label->text()))+1);}const int width=qMin(widest+space(Space::l),qMax(160,int(panel_->width()*0.32)));if(grid_->columnMinimumWidth(0)!=width)grid_->setColumnMinimumWidth(0,width);for(auto* label:keys){if(label->width()!=width-space(Space::l))label->setFixedWidth(width-space(Space::l));label->setMinimumHeight(qMax(Ui::lineHeight(Ui::Type::body),label->heightForWidth(label->width())));}
@@ -1285,31 +1362,45 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  profile_=choices(this,"destinationProfile",{});profile_->hide();profileId_=input(this,"destinationId");profileId_->hide();providerJson_=new QPlainTextEdit(this);providerJson_->setObjectName("providerSettingsJson");providerJson_->hide();
  auto* destinationHeader=new QWidget;destinationHeader->setObjectName("destinationHeader");destinationHeader->setMaximumWidth(Ui::scaled(760));auto* headerLayout=new QGridLayout(destinationHeader);headerLayout->setContentsMargins(0,0,0,0);headerLayout->setHorizontalSpacing(space(Space::m));headerLayout->setVerticalSpacing(0);headerLayout->setColumnStretch(0,1);headerLayout->setRowMinimumHeight(0,Ui::scaled(Ui::Metric::control));pageLayout->addWidget(destinationHeader);auto* titleLine=new QHBoxLayout;titleLine->setContentsMargins(0,0,0,0);titleLine->setSpacing(space(Space::s));headerLayout->addLayout(titleLine,0,0);
  auto* titleActions=new QHBoxLayout;titleActions->setSpacing(space(Space::s));
- profileLabel_=new DestinationTitle(this);profileLabel_->setFixedHeight(Ui::scaled(Ui::Metric::control));profileLabel_->setObjectName("destinationLabel");profileLabel_->setProperty("visualRole","editableTitle");Ui::showTextStartWhenUnfocused(profileLabel_);profileLabel_->setPlaceholderText("Destination name");profileLabel_->setAccessibleName("Destination name");bind(profileLabel_,"/profiles/{profile}/label");titleLine->addWidget(profileLabel_,0,Qt::AlignVCenter);profileLabel_->setAccessibleDescription("Rename this destination without changing existing uploads.");profileLabel_->setProperty("settingDescription",profileLabel_->accessibleDescription());auto* providerState=PreferenceRows::caption({});providerState->setObjectName("destinationProviderState");providerState->setProperty("uiStatus",false);Ui::role(providerState,"secondary");providerState->setWordWrap(false);providerState->setSizePolicy(QSizePolicy::Minimum,QSizePolicy::Preferred);titleLine->addWidget(providerState,0,Qt::AlignVCenter);auto* addCredentials=new QPushButton("Add credentials…");addCredentials->setObjectName("addDestinationCredentials");Ui::role(addCredentials,"textAction");addCredentials->setProperty("uiFlush",true);addCredentials->hide();titleLine->addWidget(addCredentials,0,Qt::AlignVCenter);titleLine->addStretch(1);connect(addCredentials,&QPushButton::clicked,this,[this,destinationScroll]{QTimer::singleShot(0,this,[this,destinationScroll]{QWidget* field=access_->text().isEmpty()?access_:secret_;
+ profileLabel_=new DestinationTitle(this);profileLabel_->setFixedHeight(Ui::scaled(Ui::Metric::control));profileLabel_->setObjectName("destinationLabel");profileLabel_->setProperty("visualRole","editableTitle");Ui::showTextStartWhenUnfocused(profileLabel_);profileLabel_->setPlaceholderText("Destination name");profileLabel_->setAccessibleName("Destination name");bind(profileLabel_,"/profiles/{profile}/label");titleLine->addWidget(profileLabel_,0,Qt::AlignVCenter);profileLabel_->setAccessibleDescription("Local label shown in menus and History.");profileLabel_->setProperty("settingDescription",profileLabel_->accessibleDescription());auto* providerState=PreferenceRows::caption({});providerState->setObjectName("destinationProviderState");providerState->setProperty("uiStatus",false);Ui::role(providerState,"secondary");providerState->setWordWrap(false);providerState->setSizePolicy(QSizePolicy::Minimum,QSizePolicy::Preferred);titleLine->addWidget(providerState,0,Qt::AlignVCenter);auto* addCredentials=new QPushButton("Add credentials…");addCredentials->setObjectName("addDestinationCredentials");Ui::role(addCredentials,"textAction");addCredentials->setProperty("uiFlush",true);addCredentials->hide();titleLine->addWidget(addCredentials,0,Qt::AlignVCenter);titleLine->addStretch(1);connect(addCredentials,&QPushButton::clicked,this,[this,destinationScroll]{QTimer::singleShot(0,this,[this,destinationScroll]{QWidget* field=access_->text().isEmpty()?access_:secret_;
    // A custom uploader has no key pair: go to its first secret value that still needs one, or to Store when all are typed.
    if(providerType_->currentData()==CustomUploaderPanel::provider()){field=uploader_?uploader_->credentialField():nullptr;if(!field)field=findControl<QPushButton*>("storeCredentials");}
    destinationScroll->widget()->layout()->activate();field->setFocus(Qt::TabFocusReason);destinationScroll->ensureWidgetVisible(field,space(Space::xl),space(Space::xl));const auto centre=field->mapTo(destinationScroll->widget(),field->rect().center());destinationScroll->ensureVisible(centre.x(),centre.y(),field->width()/2+space(Space::xl),field->height()/2+space(Space::xl));});});
  auto* testScope=new QLabel;testScope->setObjectName("destinationTestScope");testScope->setWordWrap(true);testScope->setTextFormat(Qt::PlainText);testScope->setProperty("uiStatus",true);Ui::role(testScope,"secondary");auto* test=new QPushButton("Test upload and link");test->setObjectName("testDestination");test->setSizePolicy(QSizePolicy::Maximum,QSizePolicy::Fixed);defaultButton_=new QPushButton("Make default");defaultButton_->setObjectName("makeDefaultDestination");titleActions->addWidget(defaultButton_);auto* more=new QPushButton;more->setIcon(Ui::chromeIcon("more"));more->setToolTip("Destination actions");more->setProperty("noChevron",true);more->setAccessibleName("Destination actions");more->setObjectName("destinationActions");more->setFixedSize(Ui::scaled(36),Ui::scaled(36));titleActions->addWidget(more);
  headerLayout->addLayout(titleActions,0,1,Qt::AlignRight|Qt::AlignVCenter);
- auto* description=new QLabel("Amazon S3 or compatible storage. Existing uploads keep their original destination.");description->setWordWrap(true);description->setObjectName("destinationProviderDescription");Ui::role(description,"bodySecondary");description->setContentsMargins(0,space(Space::s),0,0);headerLayout->addWidget(description,1,0,1,2);
- auto* destinationMenu=new QMenu(more);more->setMenu(destinationMenu);auto* rename=destinationMenu->addAction("Rename destination");rename->setObjectName("renameDestination");connect(rename,&QAction::triggered,this,[this]{QTimer::singleShot(0,this,[this]{profileLabel_->setFocus(Qt::ShortcutFocusReason);profileLabel_->selectAll();});});destinationMenu->addSeparator();auto* serviceMenu=destinationMenu->addMenu("Storage service");auto* services=new QActionGroup(serviceMenu);services->setObjectName("storageServices");services->setExclusive(true);for(const auto& service:QList<QPair<QString,QString>>{{"Amazon S3 / compatible","s3"},{"Proton Drive","proton-drive"},{"Backblaze B2","backblaze-b2"},{"Cloudflare R2",r2::providerId},{"Nextcloud",dav::nextcloudId},{"WebDAV",dav::webdavId},{"Custom uploader (HTTP)",CustomUploaderPanel::provider()},{"SFTP",SftpPanel::provider()}}){auto* action=serviceMenu->addAction(service.first);action->setCheckable(true);action->setData(service.second);services->addAction(action);connect(action,&QAction::triggered,this,[this,action]{providerType_->setCurrentIndex(providerType_->findData(action->data()));});}auto* remove=new QPushButton("Remove destination",this);remove->setObjectName("removeDestination");remove->hide();connect(destinationMenu->addAction("Remove destination…"),&QAction::triggered,remove,&QPushButton::click);destinationMenu->addSeparator();moveUp_=destinationMenu->addAction("Move up");moveDown_=destinationMenu->addAction("Move down");
+ auto* description=new QLabel("Amazon S3 or compatible storage.");description->setWordWrap(true);description->setObjectName("destinationProviderDescription");Ui::role(description,"bodySecondary");description->setContentsMargins(0,space(Space::s),0,0);headerLayout->addWidget(description,1,0,1,2);
+ auto* destinationMenu=new QMenu(more);more->setMenu(destinationMenu);auto* rename=destinationMenu->addAction("Rename destination");rename->setObjectName("renameDestination");connect(rename,&QAction::triggered,this,[this]{QTimer::singleShot(0,this,[this]{profileLabel_->setFocus(Qt::ShortcutFocusReason);profileLabel_->selectAll();});});destinationMenu->addSeparator();auto* serviceMenu=destinationMenu->addMenu("Storage service");serviceMenu->setObjectName("storageServiceMenu");auto* services=new QActionGroup(serviceMenu);services->setObjectName("storageServices");services->setExclusive(true);
+ const auto populateDestinationMenu=[](QMenu* menu,const auto& addEntry){
+  QString currentGroup;bool started=false;
+  for(const auto& type:destinationTypes()){
+   if(!started||type.group!=currentGroup){
+    if(!type.group.isEmpty())menu->addSection(type.group);
+    else if(started)menu->addSeparator();
+    currentGroup=type.group;
+   }
+   started=true;
+   addEntry(menu,type);
+  }
+ };
+ populateDestinationMenu(serviceMenu,[this,services](QMenu* menu,const DestinationType& type){
+  auto* action=menu->addAction(type.label);action->setCheckable(true);action->setData(type.id);services->addAction(action);
+  connect(action,&QAction::triggered,this,[this,action]{providerType_->setCurrentIndex(providerType_->findData(action->data()));});
+ });
+ auto* remove=new QPushButton("Remove destination",this);remove->setObjectName("removeDestination");remove->hide();connect(destinationMenu->addAction("Remove destination…"),&QAction::triggered,remove,&QPushButton::click);destinationMenu->addSeparator();moveUp_=destinationMenu->addAction("Move up");moveDown_=destinationMenu->addAction("Move down");
  for(auto* move:{moveUp_,moveDown_}){move->setObjectName(move==moveUp_?"moveDestinationUp":"moveDestinationDown");move->setShortcut(QKeySequence(Qt::ALT|(move==moveUp_?Qt::Key_Up:Qt::Key_Down)));move->setShortcutContext(Qt::WidgetShortcut);destinationList_->addAction(move);connect(move,&QAction::triggered,this,[this,move]{QJsonObject result;if(auto error=moveSelectedDestination(move==moveUp_?-1:1,{},result))status(error);});}
  destinationList->moveRequested=[this](int from,int to){if(auto error=moveDestination(from,to))status(error);};
  destinationMenu->addSeparator();connect(destinationMenu->addAction("Copy details"),&QAction::triggered,this,[this]{qApp->clipboard()->setText(QString::fromUtf8(QJsonDocument(editedProfile()).toJson(QJsonDocument::Indented)));});
- auto* dev=new QPushButton("Import development S3",this);dev->setObjectName("importDevelopmentS3");dev->hide();auto* addMenu=new QMenu(add);add->setMenu(addMenu);connect(addMenu->addAction("Amazon S3 / S3-compatible"),&QAction::triggered,this,[this]{addS3Profile();});connect(addMenu->addAction("Proton Drive"),&QAction::triggered,this,[this]{const auto count=profile_->count();addS3Profile("Proton Drive");if(profile_->count()==count)return;providerType_->setCurrentIndex(providerType_->findData("proton-drive"));queueEdit(profileLabel_);});connect(addMenu->addAction("Backblaze B2"),&QAction::triggered,this,[this]{const auto count=profile_->count();addS3Profile("Backblaze B2");if(profile_->count()==count)return;providerType_->setCurrentIndex(providerType_->findData("backblaze-b2"));queueEdit(profileLabel_);});
- // #1678: Cloudflare R2, its own destination type over the S3 API.
- {auto* r2Add=addMenu->addAction("Cloudflare R2");r2Add->setObjectName("addCloudflareR2");connect(r2Add,&QAction::triggered,this,[this]{const auto count=profile_->count();addS3Profile("Cloudflare R2",{},r2::providerId);if(profile_->count()==count)return;providerType_->setCurrentIndex(providerType_->findData(r2::providerId));queueEdit(profileLabel_);});}
- // #1361: one HTTP request the user describes, or imports from a ShareX .sxcu file.
- // #1872: Nextcloud and WebDAV start as themselves, never as an S3 draft that is then switched.
- for(const auto& [name,provider]:QList<QPair<QString,QString>>{{"Nextcloud",dav::nextcloudId},{"WebDAV",dav::webdavId}}){auto* add=addMenu->addAction(name);add->setObjectName(provider==dav::nextcloudId?"addNextcloud":"addWebdav");connect(add,&QAction::triggered,this,[this,name,provider]{const auto count=profile_->count();addS3Profile(name,{},provider);if(profile_->count()==count)return;queueEdit(profileLabel_);});}
- {auto* custom=addMenu->addAction("Custom uploader (HTTP)");custom->setObjectName("addCustomUploader");connect(custom,&QAction::triggered,this,[this]{const auto count=profile_->count();addS3Profile("Custom uploader");if(profile_->count()==count)return;providerType_->setCurrentIndex(providerType_->findData(CustomUploaderPanel::provider()));queueEdit(profileLabel_);});}
- // #1871: SFTP to the user's own server, over their own ssh.
- {auto* sftpAdd=addMenu->addAction("SFTP");sftpAdd->setObjectName("addSftp");connect(sftpAdd,&QAction::triggered,this,[this]{const auto count=profile_->count();addS3Profile("SFTP",{},SftpPanel::provider());if(profile_->count()==count)return;queueEdit(profileLabel_);});}
+ auto* dev=new QPushButton("Import development S3",this);dev->setObjectName("importDevelopmentS3");dev->hide();auto* addMenu=new QMenu(add);addMenu->setObjectName("destinationAddMenu");add->setMenu(addMenu);
+ populateDestinationMenu(addMenu,[this](QMenu* menu,const DestinationType& type){
+  auto* item=menu->addAction(type.label);item->setObjectName(type.addActionName);item->setData(type.id);
+  connect(item,&QAction::triggered,this,[this,type]{const auto count=profile_->count();addS3Profile(type.defaultName,{},type.id);if(profile_->count()==count)return;if(type.id!="s3")queueEdit(profileLabel_);});
+ });
 #ifndef NDEBUG
+ addMenu->addSeparator();
  connect(addMenu->addAction("Import development S3"),&QAction::triggered,dev,&QPushButton::click);
 #endif
  auto* destinationDetails=PreferenceRows::card(pageLayout,"Where files go");destinationDetails->parentWidget()->setObjectName("destinationEditor");
- providerType_=choices(this,"storageProvider",{});providerType_->addItem("Amazon S3","s3");providerType_->addItem("Proton Drive","proton-drive");providerType_->addItem("Backblaze B2","backblaze-b2");providerType_->addItem("Cloudflare R2",r2::providerId);providerType_->addItem("Nextcloud",dav::nextcloudId);providerType_->addItem("WebDAV",dav::webdavId);providerType_->addItem("Custom uploader (HTTP)",CustomUploaderPanel::provider());providerType_->addItem("SFTP",SftpPanel::provider());connect(providerType_,&QComboBox::currentIndexChanged,this,[this,services]{for(auto* action:services->actions())action->setChecked(action->data()==providerType_->currentData());});setting(destinationDetails,"Storage service",providerType_,"/profiles/{profile}");
+ providerType_=choices(this,"storageProvider",{});for(const auto& type:destinationTypes())providerType_->addItem(type.label,type.id);connect(providerType_,&QComboBox::currentIndexChanged,this,[this,services]{for(auto* action:services->actions())action->setChecked(action->data()==providerType_->currentData());});setting(destinationDetails,"Storage service",providerType_,"/profiles/{profile}");
  auto* s3Service=choices(this,"s3Service",{"Amazon S3","Other S3-compatible"});s3Service->setAccessibleName("S3-compatible service");auto* s3ServiceRow=setting(destinationDetails,"S3 service",s3Service,{});s3Service->setAccessibleName("S3-compatible service");
  // #1678: Cloudflare R2 names its account and jurisdiction; put.gd builds the endpoint from them.
  r2AccountId_=input(this,"r2AccountId");r2AccountId_->setPlaceholderText("32 characters, such as 0123456789abcdef0123456789abcdef");
@@ -1337,7 +1428,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  // An S3 destination on Cloudflare R2 offers to become a Cloudflare R2 destination: same name, ID,
  // routes and credentials. Only this click converts it.
  auto* moveToR2=new QPushButton("Move to Cloudflare R2",this);moveToR2->setObjectName("moveToCloudflareR2");moveToR2->setSizePolicy(QSizePolicy::Maximum,QSizePolicy::Fixed);
- auto* moveToR2Row=setting(destinationDetails,"Cloudflare R2",moveToR2,{},"This destination uses Cloudflare R2. As a Cloudflare R2 destination it keeps its name, routes and credentials, and asks for the Account ID instead of Region and Endpoint. Uploads already in History keep their recorded destination.");
+ auto* moveToR2Row=setting(destinationDetails,"Cloudflare R2",moveToR2,{},"Switch this S3 destination to Cloudflare R2 using your Account ID instead of Region and Endpoint. Keeps its name, routes, and credentials.");
  moveToR2->setAccessibleName(moveToR2->text());moveToR2Row->setObjectName("moveToCloudflareR2Row");moveToR2Row->setProperty("preferenceInline",true);
  // Left-aligned in its row, as the other row actions are.
  for(auto* line:moveToR2Row->findChildren<QHBoxLayout*>())if(line->indexOf(moveToR2)>=0)line->setAlignment(moveToR2,Qt::AlignLeft|Qt::AlignVCenter);
@@ -1351,13 +1442,13 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  r2UnitStatus_=new QLabel;r2UnitStatus_->setObjectName("r2UnitStatus");r2UnitStatus_->setWordWrap(true);Ui::role(r2UnitStatus_,"warning");destinationDetails->addRow(QString(),r2UnitStatus_);r2UnitStatus_->hide();
  regionChoices_=choices(this,"s3RegionChoices",s3Regions());regionChoices_->setEditable(true);regionChoices_->setInsertPolicy(QComboBox::NoInsert);regionChoices_->setLineEdit(s3_["region"]);setting(destinationDetails,"Region",regionChoices_,"/profiles/{profile}/settings/region");bind(s3_["region"],"/profiles/{profile}/settings/region");
  errors_[s3_["region"]]=errors_[regionChoices_];
- setting(destinationDetails,"Folder in bucket",s3_["objectPrefix"],"/profiles/{profile}/settings/objectPrefix","Optional. Existing uploads stay where they are.")->setProperty("preferenceInline",true);
+ setting(destinationDetails,"Folder in bucket",s3_["objectPrefix"],"/profiles/{profile}/settings/objectPrefix","Optional.")->setProperty("preferenceInline",true);
  s3_["objectPrefix"]->setPlaceholderText("Bucket root");
  auto* links=PreferenceRows::card(pageLayout,"Links");linksPanel_=links->parentWidget();// What the upload asks S3 for, not a promise about who can open the link.
- acl_=choices(this,"s3AclMode",{"omit","public-read"});for(int i=0;i<acl_->count();++i)acl_->setItemData(i,acl_->itemText(i));acl_->setItemText(0,"Use bucket policy");acl_->setItemText(1,"Request public read");auto* aclRow=setting(links,"Upload access request",acl_,"/profiles/{profile}/settings/aclMode","Bucket policy also controls access. Test the resulting link.");auto* aclHint=aclRow->findChild<QLabel*>("s3AclModeHint");b2LinkMode_=choices(this,"b2LinkMode",{});b2LinkMode_->addItem("Public bucket: links that never expire","public");b2LinkMode_->addItem("Private bucket: links that expire","authorized");auto* b2ModeRow=setting(links,"Who can open files",b2LinkMode_,"/profiles/{profile}/settings/linkMode");b2LinkDays_=new QSpinBox;b2LinkDays_->setObjectName("b2LinkDays");b2LinkDays_->setRange(1,b2::maximumLinkDays);b2LinkDays_->setSuffix(" days");auto* b2DaysRow=setting(links,"Links last",b2LinkDays_,"/profiles/{profile}/settings/linkValidityDays","Links expire after 1–7 days; files stay in the bucket. S3 uses the endpoint host, ignoring Link domain. Temporary credentials can expire sooner than the chosen duration.");auto* b2DaysHint=b2DaysRow->findChild<QLabel*>("b2LinkDaysHint");connect(b2LinkMode_,&QComboBox::activated,this,[this]{queueEdit(b2LinkMode_);queueEdit(b2LinkDays_);if(providerType_->currentData()=="backblaze-b2")queueEdit(s3_["publicUrlBase"]);updateProviderVisibility_();});connect(b2LinkDays_,&QSpinBox::editingFinished,this,[this]{queueEdit(b2LinkDays_);});auto* linkDomainRow=setting(links,"Link domain",s3_["publicUrlBase"],"/profiles/{profile}/settings/publicUrlBase");s3_["publicUrlBase"]->setPlaceholderText("https://i.example.com");linkExample_=new Ui::ElidedLabel;linkExample_->setObjectName("linkExample");linkExample_->setWordWrap(false);static_cast<Ui::ElidedLabel*>(linkExample_)->setElideMode(Qt::ElideMiddle);linkExample_->setTextInteractionFlags(Qt::TextSelectableByMouse|Qt::TextSelectableByKeyboard);linkExample_->setAccessibleName("Example link");Ui::role(linkExample_,"secondary");Ui::setMono(linkExample_,Ui::Type::technical);auto* exampleLine=new QWidget;exampleLine->setObjectName("linkExampleLine");auto* exampleBox=new QHBoxLayout(exampleLine);exampleBox->setContentsMargins(0,0,0,0);exampleBox->setSpacing(space(Space::xs));exampleBox->addWidget(Ui::label("Example:","secondary"));exampleBox->addWidget(linkExample_,1);linkDomainRow->layout()->addWidget(exampleLine);
+ acl_=choices(this,"s3AclMode",{"omit","public-read"});for(int i=0;i<acl_->count();++i)acl_->setItemData(i,acl_->itemText(i));acl_->setItemText(0,"Use bucket policy");acl_->setItemText(1,"Request public read");auto* aclRow=setting(links,"Upload access request",acl_,"/profiles/{profile}/settings/aclMode","Bucket policy also controls access. Test the resulting link.");auto* aclHint=aclRow->findChild<QLabel*>("s3AclModeHint");b2LinkMode_=choices(this,"b2LinkMode",{});b2LinkMode_->addItem("Public bucket: links that never expire","public");b2LinkMode_->addItem("Private bucket: links that expire","authorized");auto* b2ModeRow=setting(links,"Who can open files",b2LinkMode_,"/profiles/{profile}/settings/linkMode");b2LinkDays_=Ui::wheelSafe<QSpinBox>();b2LinkDays_->setObjectName("b2LinkDays");b2LinkDays_->setRange(1,b2::maximumLinkDays);b2LinkDays_->setSuffix(" days");auto* b2DaysRow=setting(links,"Links last",b2LinkDays_,"/profiles/{profile}/settings/linkValidityDays","Links expire after 1–7 days. S3 uses the endpoint host, ignoring Link domain, and temporary credentials can expire sooner.");auto* b2DaysHint=b2DaysRow->findChild<QLabel*>("b2LinkDaysHint");connect(b2LinkMode_,&QComboBox::activated,this,[this]{queueEdit(b2LinkMode_);queueEdit(b2LinkDays_);if(providerType_->currentData()=="backblaze-b2")queueEdit(s3_["publicUrlBase"]);updateProviderVisibility_();});connect(b2LinkDays_,&QSpinBox::editingFinished,this,[this]{queueEdit(b2LinkDays_);});auto* linkDomainRow=setting(links,"Link domain",s3_["publicUrlBase"],"/profiles/{profile}/settings/publicUrlBase");s3_["publicUrlBase"]->setPlaceholderText("https://i.example.com");linkExample_=new Ui::ElidedLabel;linkExample_->setObjectName("linkExample");linkExample_->setWordWrap(false);static_cast<Ui::ElidedLabel*>(linkExample_)->setElideMode(Qt::ElideMiddle);linkExample_->setTextInteractionFlags(Qt::TextSelectableByMouse|Qt::TextSelectableByKeyboard);linkExample_->setAccessibleName("Example link");Ui::role(linkExample_,"secondary");Ui::setMono(linkExample_,Ui::Type::technical);auto* exampleLine=new QWidget;exampleLine->setObjectName("linkExampleLine");auto* exampleBox=new QHBoxLayout(exampleLine);exampleBox->setContentsMargins(0,0,0,0);exampleBox->setSpacing(space(Space::xs));exampleBox->addWidget(Ui::label("Example:","secondary"));exampleBox->addWidget(linkExample_,1);linkDomainRow->layout()->addWidget(exampleLine);
  // R2's S3 endpoint never serves public reads (#1679), so public links there need the bucket's
  // r2.dev address or a custom domain: an empty Link domain is called out before any test.
- auto* r2LinkWarning=new QLabel("Cloudflare R2 doesn't serve public links from its S3 endpoint. Enter the bucket's r2.dev address or a custom domain, or choose Private bucket: links that expire.");r2LinkWarning->setObjectName("r2LinkDomainWarning");r2LinkWarning->setWordWrap(true);Ui::role(r2LinkWarning,"warning");links->addRow(QString(),r2LinkWarning);
+ auto* r2LinkWarning=new QLabel("Cloudflare R2 doesn't serve public links from its S3 endpoint. Enter the bucket's r2.dev address or a custom domain, or select Private bucket: links that expire.");r2LinkWarning->setObjectName("r2LinkDomainWarning");r2LinkWarning->setWordWrap(true);Ui::role(r2LinkWarning,"warning");links->addRow(QString(),r2LinkWarning);
  auto* advanced=new QToolButton;advanced->setObjectName("advancedSettings");advanced->setText("Advanced connection settings");advanced->setAccessibleName("Advanced connection settings");Ui::disclosure(advanced);advanced->setProperty("uiFlush",true);pageLayout->addWidget(advanced);auto* connectionSummary=new QLabel;connectionSummary->setObjectName("connectionSummary");connectionSummary->setWordWrap(true);Ui::role(connectionSummary,"muted");pageLayout->addWidget(connectionSummary);auto* advancedRow=PreferenceRows::disclosure(destinationDetails,"Advanced connection settings",connectionSummary,advanced);advancedRow->setObjectName("advancedConnectionRow");auto* advancedCaption=static_cast<QLabel*>(advancedRow->property("preferenceLabel").value<QObject*>());auto* connectionPanel=new QWidget;connectionPanel->setMaximumWidth(Ui::scaled(760));auto* connectionBox=new QVBoxLayout(connectionPanel);connectionBox->setContentsMargins(0,0,0,0);auto* connection=new QFormLayout;Ui::styleForm(connection);connectionBox->addLayout(connection);pageLayout->addWidget(connectionPanel);connectionPanel_=connectionPanel;
  endpointHint_=new EndpointLabel;endpointHint_->setObjectName("s3EndpointValue");endpointHint_->setWordWrap(true);endpointHint_->setTextInteractionFlags(Qt::TextSelectableByMouse);endpointHint_->setAccessibleName("Endpoint in use");Ui::role(endpointHint_,"technical");auto* endpointCaption=new QLabel("Endpoint");connection->addRow(endpointCaption,endpointHint_);Ui::alignFormValue(endpointCaption,endpointHint_);
  auto* endpointWarning=new QLabel("Backblaze B2's S3 API lacks the conditional writes put.gd needs, so uploads to it fail. Use the Backblaze B2 storage service instead.");endpointWarning->setObjectName("s3EndpointWarning");endpointWarning->setWordWrap(true);Ui::role(endpointWarning,"warning");destinationDetails->addRow(QString(),endpointWarning);auto* customEndpoint=new QCheckBox("Use a custom endpoint");customEndpoint->setObjectName("customEndpoint");auto* customEndpointRow=Ui::settingRow("Use a custom endpoint",settingHelp({},"customEndpoint"),customEndpoint,this);connection->addRow(QString(),customEndpointRow);setting(connection,"Endpoint",s3_["endpoint"],"/profiles/{profile}/settings/endpoint");// Picking a service switches to it (#1699): Amazon S3 sets an AWS region and its standard endpoint and
@@ -1390,7 +1481,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  credentialHint_=new QLabel;credentialHint_->setObjectName("storedCredentialHint");credentialHint_->setWordWrap(true);credentialHint_->setAccessibleName("Stored credential identification");auto* currentKeyRow=new FormRow;auto* currentKeyBox=new QVBoxLayout(currentKeyRow);currentKeyBox->setContentsMargins(0,0,0,0);auto* currentKeyLine=new QHBoxLayout;currentKeyLine->setSpacing(space(Space::l));auto* currentKeyCaption=Ui::label("Current key","body");currentKeyCaption->setBuddy(credentialHint_);currentKeyLine->addWidget(currentKeyCaption,0,Qt::AlignBaseline);currentKeyLine->addWidget(credentialHint_,1,Qt::AlignBaseline);credentialHint_->setAlignment(Qt::AlignRight|Qt::AlignVCenter);Ui::role(credentialHint_,"bodySecondary");currentKeyBox->addLayout(currentKeyLine);credentialHint_->setProperty("preferenceRowContainer",QVariant::fromValue(static_cast<QObject*>(currentKeyRow)));credentialForm->addRow(currentKeyRow);credentialForm_=credentialForm;credentialForm->setRowVisible(PreferenceRows::rowFor(credentialHint_),false);
  access_=input(this,"credentialAccessKey");secret_=input(this,"credentialSecretKey");token_=input(this,"credentialSessionToken");secret_->setEchoMode(QLineEdit::Password);token_->setEchoMode(QLineEdit::Password);auto* accessRow=setting(credentialForm,"Access key ID",access_,{});auto* secretRow=setting(credentialForm,"Secret access key",secret_,{});showSecret_=new QPushButton("Show",this);showSecret_->setObjectName("showCredentialSecret");showSecret_->setCheckable(true);showSecret_->hide();auto* reveal=secret_->addAction(Ui::icon("eye"),QLineEdit::TrailingPosition);reveal->setObjectName("showCredentialSecretAction");reveal->setText("Show secret access key");reveal->setToolTip(reveal->text());reveal->setCheckable(true);connect(reveal,&QAction::toggled,showSecret_,&QPushButton::setChecked);connect(showSecret_,&QPushButton::toggled,reveal,&QAction::setChecked);connect(showSecret_,&QPushButton::toggled,this,&SettingsWindow::toggleCredentialSecret);connect(showSecret_,&QPushButton::toggled,reveal,[this,reveal](bool){reveal->setText((showSecret_->isChecked()?QString("Hide "):QString("Show "))+secret_->accessibleName().toLower());reveal->setToolTip(reveal->text());});token_->setPlaceholderText("Paste a session token (optional)");auto* tokenRow=setting(credentialForm,"Session token",token_,{});credentialMode_=choices(this,"credentialMode",{"keychain","session"});for(int i=0;i<credentialMode_->count();++i)credentialMode_->setItemData(i,credentialMode_->itemText(i));credentialMode_->setItemText(0,"System keychain");credentialMode_->setItemText(1,"This session only");auto* storageRow=setting(credentialForm,"Credential storage",credentialMode_,"/profiles/{profile}/credentials");credentialStorageNotice_=new QLabel("Existing credentials aren't copied to the new storage location.");credentialStorageNotice_->setObjectName("credentialStorageNotice");credentialStorageNotice_->setWordWrap(true);Ui::role(credentialStorageNotice_,"muted");storageRow->layout()->addWidget(credentialStorageNotice_);credentialStorageNotice_->hide();connect(credentialMode_,&QComboBox::currentIndexChanged,this,[this]{if(loading_)return;credentialStorageNotice_->show();if(credentialMode_->currentData()=="keychain"&&reference_->text().isEmpty())reference_->setText("putgd/"+profileId_->text());});
  // Content-sized and in the field column, 8 px apart side by side or stacked.
- auto* credentialActionRow=new QWidget;credentialActionRow->setObjectName("credentialActions");auto* credentialActions=new QHBoxLayout(credentialActionRow);credentialActions->setContentsMargins(0,0,0,0);credentialActions->setSpacing(space(Space::s));auto* credentials=credentialStoreButton_=new QPushButton;credentials->setObjectName("storeCredentials");Ui::role(credentials,"primary");auto* credentialLifetime=PreferenceRows::caption({});auto credentialLabel=[this,credentials,credentialLifetime]{credentialLifetime->setText(credentialMode_->currentData()=="session"?"Will be kept until put.gd closes":"Will be saved in the desktop keychain");credentials->setText(credentialMode_->currentData()=="session"?"Use for this session":"Save to keychain");const auto help="Choose "+credentials->text()+" to apply typed credentials after destination edits save. "+(credentialMode_->currentData()=="session"?QString("They stay in memory until put.gd exits."):QString("They are saved in the desktop secret service."));for(auto* field:QList<QWidget*>{credentialMode_,access_,secret_,token_}){field->setToolTip(help);field->setAccessibleDescription(help);field->setProperty("settingDescription",help);}};connect(credentialMode_,&QComboBox::currentIndexChanged,credentials,credentialLabel);credentialLabel();auto* unlock=new QPushButton("Unlock saved credentials");unlock->setObjectName("unlockCredentials");unlock->hide();for(auto* button:{credentials,unlock}){button->setMinimumHeight(Ui::scaled(Ui::Metric::control));button->setSizePolicy(QSizePolicy::Maximum,QSizePolicy::Fixed);credentialActions->addWidget(button,0,Qt::AlignRight);}auto* applyCredentials=PreferenceRows::action(credentialForm,{}, {},credentialActionRow);auto* applyCaptions=qobject_cast<QBoxLayout*>(applyCredentials->layout()->itemAt(0)->layout()->itemAt(0)->layout());auto* applyHeading=applyCaptions->itemAt(0)->widget();applyHeading->hide();applyCaptions->addWidget(credentialLifetime);auto* applyLine=qobject_cast<QBoxLayout*>(applyCredentials->layout()->itemAt(0)->layout());Ui::responsiveColumns(applyLine,destinationScroll->viewport(),640);Ui::responsiveColumns(credentialActions,destinationScroll->viewport(),600);credentialStoreReason_=new QLabel;credentialStoreReason_->setObjectName("credentialStoreReason");credentialStoreReason_->setWordWrap(true);Ui::role(credentialStoreReason_,"muted");applyCaptions->addWidget(credentialStoreReason_);
+ auto* credentialActionRow=new QWidget;credentialActionRow->setObjectName("credentialActions");auto* credentialActions=new QHBoxLayout(credentialActionRow);credentialActions->setContentsMargins(0,0,0,0);credentialActions->setSpacing(space(Space::s));auto* credentials=credentialStoreButton_=new QPushButton;credentials->setObjectName("storeCredentials");Ui::role(credentials,"primary");auto* credentialLifetime=PreferenceRows::caption({});auto credentialLabel=[this,credentials,credentialLifetime]{credentialLifetime->setText(credentialMode_->currentData()=="session"?"Will be kept until put.gd closes":"Will be saved in the desktop keychain");credentials->setText(credentialMode_->currentData()=="session"?"Use for this session":"Save to keychain");const auto help="Select "+credentials->text()+(credentialMode_->currentData()=="session"?QString(" to use typed credentials. They stay in memory until put.gd exits."):QString(" to save typed credentials in your desktop keychain."));for(auto* field:QList<QWidget*>{credentialMode_,access_,secret_,token_}){field->setToolTip(help);field->setAccessibleDescription(help);field->setProperty("settingDescription",help);}};connect(credentialMode_,&QComboBox::currentIndexChanged,credentials,credentialLabel);credentialLabel();auto* unlock=new QPushButton("Unlock saved credentials");unlock->setObjectName("unlockCredentials");unlock->hide();for(auto* button:{credentials,unlock}){button->setMinimumHeight(Ui::scaled(Ui::Metric::control));button->setSizePolicy(QSizePolicy::Maximum,QSizePolicy::Fixed);credentialActions->addWidget(button,0,Qt::AlignRight);}auto* applyCredentials=PreferenceRows::action(credentialForm,{}, {},credentialActionRow);auto* applyCaptions=qobject_cast<QBoxLayout*>(applyCredentials->layout()->itemAt(0)->layout()->itemAt(0)->layout());auto* applyHeading=applyCaptions->itemAt(0)->widget();applyHeading->hide();applyCaptions->addWidget(credentialLifetime);auto* applyLine=qobject_cast<QBoxLayout*>(applyCredentials->layout()->itemAt(0)->layout());Ui::responsiveColumns(applyLine,destinationScroll->viewport(),640);Ui::responsiveColumns(credentialActions,destinationScroll->viewport(),600);credentialStoreReason_=new QLabel;credentialStoreReason_->setObjectName("credentialStoreReason");credentialStoreReason_->setWordWrap(true);Ui::role(credentialStoreReason_,"muted");applyCaptions->addWidget(credentialStoreReason_);
  // #1361: the custom uploader's Request and Response cards sit above Credentials,
  // where its secret values are stored. Its rows use this window's row style.
  uploader_=new CustomUploaderPanel(this);
@@ -1427,6 +1518,8 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
    return made;});
  pageLayout->insertWidget(pageLayout->indexOf(PreferenceRows::sectionFor(credentialForm)),sftpPanel_);
  connect(sftpPanel_,&SftpPanel::edited,this,[this]{if(loading_)return;dirty();queueEdit(sftpPanel_,"/profiles/{profile}/settings");if(updateProviderVisibility_)updateProviderVisibility_();});
+ // #2145: the Encrypted links card comes and goes with the Link address as it is typed, before the edit is sent.
+ if(auto* link=sftpPanel_->findChild<QLineEdit*>("sftpPublicUrlBase"))connect(link,&QLineEdit::textChanged,this,[this]{if(!loading_&&providerType_->currentData()==SftpPanel::provider())loadEncryptPanel(true);});
  connect(sftpPanel_,&SftpPanel::secretsEdited,this,[this]{if(!loading_){updateStoreButtons();emit viewStateChanged();}});
  connect(sftpPanel_,&SftpPanel::addressChanged,this,[this]{sftpInspected_.clear();QTimer::singleShot(900,this,[this]{inspectSftp();});});
  connect(sftpPanel_,&SftpPanel::trustRequested,this,[this](const QString& fingerprint){if(admitSetup())beginSetup("trustHostKey",{{"fingerprint",fingerprint}});});
@@ -1434,20 +1527,34 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  connect(sftpPanel_,&SftpPanel::clearRequested,this,[this](const QString& name){if(admitSetup()){sftpClearPending_=true;beginSetup("storeCredentials",{{"values",QJsonObject{{name,QString()}}}});}});
  connect(sftpPanel_,&SftpPanel::createFolderRequested,this,[this](const QString& folder,const QString& path){if(admitSetup())beginSetup("createFolder",{{"name",folder},{"path",path}});});
  connect(uploader_,&CustomUploaderPanel::imported,this,[this](const QString& name){if(!name.isEmpty()&&profileLabel_->text()=="Custom uploader"){profileLabel_->setText(name.left(128));queueEdit(profileLabel_);}});
- protonPanel_=new QWidget;protonPanel_->setObjectName("protonDestinationEditor");auto* protonLayout=new QVBoxLayout(protonPanel_);protonLayout->setContentsMargins(0,0,0,0);protonLayout->setSpacing(space(Space::xxl));pageLayout->addWidget(protonPanel_);auto* protonForm=PreferenceRows::card(protonLayout,"Account");auto* folderPrerequisite=new QLabel("Choose an upload folder after connecting");folderPrerequisite->setObjectName("protonFolderPrerequisite");folderPrerequisite->setWordWrap(true);Ui::role(folderPrerequisite,"muted");protonLayout->addWidget(folderPrerequisite);auto* folderForm=PreferenceRows::card(protonLayout,"Where files go");folderForm->parentWidget()->setObjectName("protonFolderSection");protonFolderStatus_=new QLabel;protonFolderStatus_->setObjectName("protonFolderStatus");protonFolderStatus_->setWordWrap(true);protonFolderStatus_->hide();folderForm->addRow(protonFolderStatus_);auto* publicationForm=PreferenceRows::card(protonLayout,"Links");auto* protonAdvancedPanel=new QWidget;auto* protonAdvancedBox=new QVBoxLayout(protonAdvancedPanel);protonAdvancedBox->setContentsMargins(0,0,0,0);auto* protonAdvancedForm=new QFormLayout;Ui::styleForm(protonAdvancedForm);protonAdvancedBox->addLayout(protonAdvancedForm);protonLayout->addWidget(protonAdvancedPanel);protonAdvancedForm->parentWidget()->setObjectName("protonAdvancedSettings");// The account and its Reconnect action share the field column.
+ protonPanel_=new QWidget;protonPanel_->setObjectName("protonDestinationEditor");auto* protonLayout=new QVBoxLayout(protonPanel_);protonLayout->setContentsMargins(0,0,0,0);protonLayout->setSpacing(space(Space::xxl));pageLayout->addWidget(protonPanel_);// #2149: the loading strip opens above Account and owns the gap under it, so nothing jumps.
+ auto* protonTop=new QVBoxLayout;protonTop->setContentsMargins(0,0,0,0);protonTop->setSpacing(0);protonLayout->addLayout(protonTop);protonLoading_=new Ui::ActivityStrip;protonLoading_->setObjectName("protonLoading");protonTop->addWidget(protonLoading_);auto* protonForm=PreferenceRows::card(protonTop,"Account");auto* folderPrerequisite=new QLabel("Choose an upload folder after connecting");folderPrerequisite->setObjectName("protonFolderPrerequisite");folderPrerequisite->setWordWrap(true);Ui::role(folderPrerequisite,"muted");protonLayout->addWidget(folderPrerequisite);auto* folderForm=PreferenceRows::card(protonLayout,"Where files go");folderForm->parentWidget()->setObjectName("protonFolderSection");auto* publicationForm=PreferenceRows::card(protonLayout,"Links");auto* protonAdvancedPanel=new QWidget;auto* protonAdvancedBox=new QVBoxLayout(protonAdvancedPanel);protonAdvancedBox->setContentsMargins(0,0,0,0);auto* protonAdvancedForm=new QFormLayout;Ui::styleForm(protonAdvancedForm);protonAdvancedBox->addLayout(protonAdvancedForm);protonLayout->addWidget(protonAdvancedPanel);protonAdvancedForm->parentWidget()->setObjectName("protonAdvancedSettings");// The account and its Reconnect action share the field column.
  auto* accountField=new QWidget;auto* accountLayout=new QVBoxLayout(accountField);accountLayout->setContentsMargins(0,0,0,0);accountLayout->setSpacing(space(Space::s));
  protonAccount_=new QLabel("Signed out");protonAccount_->setObjectName("protonAccountStatus");protonAccount_->setWordWrap(true);protonAccount_->setAccessibleName("Proton account");protonAccount_->setProperty("uiStatus",true);Ui::role(protonAccount_,"secondary");accountLayout->addWidget(protonAccount_);protonBrowserRetry_=new QPushButton("Try opening browser again");protonBrowserRetry_->setObjectName("retryProtonBrowser");accountLayout->addWidget(protonBrowserRetry_,0,Qt::AlignLeft);protonBrowserRetry_->hide();connect(protonBrowserRetry_,&QPushButton::clicked,this,&SettingsWindow::retryProtonBrowser);auto* connectProton=new QPushButton("Connect account…");connectProton->setObjectName("connectProtonAccount");connectProton->setSizePolicy(QSizePolicy::Maximum,QSizePolicy::Fixed);auto* accountRow=new FormRow;auto* accountRowBox=new QVBoxLayout(accountRow);accountRowBox->setContentsMargins(0,0,0,0);auto* accountLine=new QHBoxLayout;accountLine->setSpacing(space(Space::l));auto* accountText=new QVBoxLayout;accountText->setSpacing(space(Space::xs));accountText->addWidget(Ui::label("Proton account","body"));accountText->addWidget(accountField);accountLine->addLayout(accountText,1);auto* accountActions=new QWidget;accountActions->setObjectName("protonAccountActions");auto* accountButtons=new QVBoxLayout(accountActions);accountButtons->setContentsMargins(0,0,0,0);accountButtons->setSpacing(space(Space::s));accountButtons->addWidget(connectProton);accountButtons->addWidget(protonBrowserRetry_);accountLine->addWidget(accountActions,0,Qt::AlignRight|Qt::AlignVCenter);accountRowBox->addLayout(accountLine);protonForm->addRow(accountRow);new AccountActionSizer(accountRow,accountLine,accountText,accountActions);
- auto* inspectProton=new QPushButton("Refresh folders");inspectProton->setObjectName("inspectProtonAccount");inspectProton->setAccessibleName("Refresh folders");inspectProton->setText({});inspectProton->setIcon(Ui::icon("refresh"));inspectProton->setFixedSize(Ui::scaled(36),Ui::scaled(36));inspectProton->setProperty("uiIconBase",QSize(20,20));inspectProton->setIconSize(QSize(Ui::scaled(20),Ui::scaled(20)));inspectProton->setSizePolicy(QSizePolicy::Maximum,QSizePolicy::Fixed);inspectProton->setToolTip("Reload the available Proton folders without changing the selected upload folder.");
+ auto* inspectProton=new QPushButton("Refresh folders");inspectProton->setObjectName("inspectProtonAccount");inspectProton->setAccessibleName("Refresh folders");inspectProton->setText({});inspectProton->setIcon(Ui::icon("refresh"));inspectProton->setFixedSize(Ui::scaled(36),Ui::scaled(36));inspectProton->setProperty("uiIconBase",QSize(20,20));inspectProton->setIconSize(QSize(Ui::scaled(20),Ui::scaled(20)));inspectProton->setSizePolicy(QSizePolicy::Maximum,QSizePolicy::Fixed);inspectProton->setToolTip("Reload available Proton folders without changing your selection");
  protonFolder_=choices(this,"protonFolder",{});auto* folderRow=setting(folderForm,"Upload folder",protonFolder_,"/profiles/{profile}/settings","Choose a top-level folder for future uploads.");folderRow->setProperty("preferenceStacked",true);auto* createProton=new QPushButton("New folder…");createProton->setObjectName("createProtonFolder");createProton->setSizePolicy(QSizePolicy::Maximum,QSizePolicy::Fixed);
  // The folder fills the value column beside Refresh folders and New folder…, 8 px
  // apart; the two actions move under the folder when the page is narrow.
- {auto* line=qobject_cast<QHBoxLayout*>(folderRow->layout()->itemAt(0)->layout());auto* folderPicker=new QWidget;auto* pickerLayout=new QHBoxLayout(folderPicker);pickerLayout->setContentsMargins(0,0,0,0);pickerLayout->setSpacing(space(Space::s));while(auto* item=line->takeAt(0)){if(auto* widget=item->widget()){const auto alignment=item->alignment();delete item;pickerLayout->addWidget(widget,0,alignment);}else if(item->spacerItem())delete item;else pickerLayout->addItem(item);}pickerLayout->setStretchFactor(protonFolder_,1);line->addWidget(folderPicker,1);auto* folderActions=new QWidget;folderActions->setObjectName("protonFolderActions");auto* actionsLayout=new QHBoxLayout(folderActions);actionsLayout->setContentsMargins(0,0,0,0);actionsLayout->setSpacing(space(Space::s));actionsLayout->addStretch();actionsLayout->addWidget(inspectProton);actionsLayout->addWidget(createProton);line->addWidget(folderActions);new FieldActionsSizer(folderRow,line,folderPicker,folderActions);}protonShare_=new QCheckBox("Create a share link");protonShare_->setObjectName("protonShareDefault");protonShare_->setParent(this);bind(protonShare_,"/profiles/{profile}/settings/shareByDefault");auto* privateMode=new PreferenceRadio(sharingLabel("private"));privateMode->setObjectName("protonKeepPrivate");auto* publicMode=new PreferenceRadio(sharingLabel("share"));publicMode->setObjectName("protonCreateShareLink");protonShare_->hide();auto* shareChoice=PreferenceRows::radio(publicMode,"Anyone with the link can view it; they also need any password set under Advanced link settings. Links are copied as set under Settings → Capture → After uploading. Expiration and password apply to future shares; existing links stay unchanged.",{});publicationForm->addRow(shareChoice);publicationForm->addRow(PreferenceRows::radio(privateMode,"No share link is created and the clipboard stays unchanged. Existing member or folder access still applies.",{}));connect(publicMode,&QRadioButton::clicked,this,[this]{protonShare_->setChecked(true);});connect(privateMode,&QRadioButton::clicked,this,[this]{protonShare_->setChecked(false);});connect(protonShare_,&QCheckBox::toggled,this,[=,this](bool share){publicMode->setChecked(share);privateMode->setChecked(!share);if(!loading_)updateCaptureInheritance();});
- protonExpiration_=new QSpinBox;protonExpiration_->setObjectName("protonExpiration");protonExpiration_->setRange(0,365);protonExpiration_->setSpecialValueText("No expiration");protonExpiration_->setSuffix(" days");setting(protonAdvancedForm,"Link expiration",protonExpiration_,"/profiles/{profile}/settings/linkExpirationDays");protonTimeout_=new ConnectionSpin(1000);protonTimeout_->setObjectName("protonRequestTimeout");protonTimeout_->setDecimals(3);protonTimeout_->setRange(1,ProtonProvider::MaximumRequestTimeoutMs/1000);protonTimeout_->setSuffix(" seconds");setting(protonAdvancedForm,"Request deadline",protonTimeout_,"/profiles/{profile}/settings/requestTimeoutMs");protonPassword_=input(this,"protonSharePassword");protonPassword_->setEchoMode(QLineEdit::Password);setting(protonAdvancedForm,"New link password",protonPassword_,{});auto* storePassword=new QPushButton("Store link password");storePassword->setObjectName("storeProtonPassword");protonAdvancedForm->addRow(storePassword);passwordStoreReason_=new QLabel;passwordStoreReason_->setObjectName("passwordStoreReason");passwordStoreReason_->setWordWrap(true);Ui::role(passwordStoreReason_,"muted");protonAdvancedForm->addRow(passwordStoreReason_);auto* clearPassword=new QPushButton("Use no link password");clearPassword->setObjectName("clearProtonPassword");protonAdvancedForm->addRow(clearPassword);
- connect(connectProton,&QPushButton::clicked,this,[this]{protonBrowserOpened_=false;pendingProtonUrl_.clear();pendingProtonSetup_.clear();protonBrowserOpening_=false;protonBrowserRetry_->hide();sizeProtonAccountButtons();beginSetup("connectAccount");});connect(inspectProton,&QPushButton::clicked,this,[this]{beginSetup("inspectAccount");});connect(createProton,&QPushButton::clicked,this,[this]{bool ok=false;const auto name=QInputDialog::getText(this,"New Proton folder","Folder name",QLineEdit::Normal,"put.gd",&ok);if(ok&&!name.trimmed().isEmpty())beginSetup("createFolder",{{"name",name.trimmed()}});});
+ {auto* line=qobject_cast<QHBoxLayout*>(folderRow->layout()->itemAt(0)->layout());auto* folderPicker=new QWidget;auto* pickerLayout=new QHBoxLayout(folderPicker);pickerLayout->setContentsMargins(0,0,0,0);pickerLayout->setSpacing(space(Space::s));while(auto* item=line->takeAt(0)){if(auto* widget=item->widget()){const auto alignment=item->alignment();delete item;pickerLayout->addWidget(widget,0,alignment);}else if(item->spacerItem())delete item;else pickerLayout->addItem(item);}pickerLayout->setStretchFactor(protonFolder_,1);line->addWidget(folderPicker,1);auto* folderActions=new QWidget;folderActions->setObjectName("protonFolderActions");auto* actionsLayout=new QHBoxLayout(folderActions);actionsLayout->setContentsMargins(0,0,0,0);actionsLayout->setSpacing(space(Space::s));actionsLayout->addStretch();actionsLayout->addWidget(inspectProton);actionsLayout->addWidget(createProton);line->addWidget(folderActions);new FieldActionsSizer(folderRow,line,folderPicker,folderActions);}protonShare_=new QCheckBox("Create a share link");protonShare_->setObjectName("protonShareDefault");protonShare_->setParent(this);bind(protonShare_,"/profiles/{profile}/settings/shareByDefault");auto* privateMode=new PreferenceRadio(sharingLabel("private"));privateMode->setObjectName("protonKeepPrivate");auto* publicMode=new PreferenceRadio(sharingLabel("share"));publicMode->setObjectName("protonCreateShareLink");protonShare_->hide();auto* shareChoice=PreferenceRows::radio(publicMode,"Anyone with the link can view the file, but they also need the password if you set one. Link copying follows Settings → Save & share → After uploading.",{});publicationForm->addRow(shareChoice);publicationForm->addRow(PreferenceRows::radio(privateMode,"No share link is created and the clipboard stays unchanged. Existing member or folder access still applies.",{}));connect(publicMode,&QRadioButton::clicked,this,[this]{protonShare_->setChecked(true);});connect(privateMode,&QRadioButton::clicked,this,[this]{protonShare_->setChecked(false);});connect(protonShare_,&QCheckBox::toggled,this,[=,this](bool share){publicMode->setChecked(share);privateMode->setChecked(!share);if(!loading_)updateCaptureInheritance();});
+ protonExpiration_=Ui::wheelSafe<QSpinBox>();protonExpiration_->setObjectName("protonExpiration");protonExpiration_->setRange(0,365);protonExpiration_->setSpecialValueText("No expiration");protonExpiration_->setSuffix(" days");setting(protonAdvancedForm,"Link expiration",protonExpiration_,"/profiles/{profile}/settings/linkExpirationDays");protonTimeout_=new ConnectionSpin(1000);protonTimeout_->setObjectName("protonRequestTimeout");protonTimeout_->setDecimals(3);protonTimeout_->setRange(1,ProtonProvider::MaximumRequestTimeoutMs/1000);protonTimeout_->setSuffix(" seconds");setting(protonAdvancedForm,"Request deadline",protonTimeout_,"/profiles/{profile}/settings/requestTimeoutMs");protonPassword_=input(this,"protonSharePassword");protonPassword_->setEchoMode(QLineEdit::Password);setting(protonAdvancedForm,"New link password",protonPassword_,{});auto* storePassword=new QPushButton("Store link password");storePassword->setObjectName("storeProtonPassword");protonAdvancedForm->addRow(storePassword);passwordStoreReason_=new QLabel;passwordStoreReason_->setObjectName("passwordStoreReason");passwordStoreReason_->setWordWrap(true);Ui::role(passwordStoreReason_,"muted");protonAdvancedForm->addRow(passwordStoreReason_);auto* clearPassword=new QPushButton("Use no link password");clearPassword->setObjectName("clearProtonPassword");protonAdvancedForm->addRow(clearPassword);
+ connect(connectProton,&QPushButton::clicked,this,[this]{protonBrowserOpened_=false;pendingProtonUrl_.clear();pendingProtonSetup_.clear();protonBrowserOpening_=false;protonBrowserRetry_->hide();sizeProtonAccountButtons();beginSetup("connectAccount");});connect(inspectProton,&QPushButton::clicked,this,[this]{beginSetup("inspectAccount");});connect(createProton,&QPushButton::clicked,this,[this]{bool ok=false;const auto name=QInputDialog::getText(this,"New Proton folder — put.gd","Folder name",QLineEdit::Normal,"put.gd",&ok);if(ok&&!name.trimmed().isEmpty())beginSetup("createFolder",{{"name",name.trimmed()}});});
  connect(storePassword,&QPushButton::clicked,this,[this]{if(!admitSetup())return;const auto reference="putgd/proton/link/"+QUuid::createUuid().toString(QUuid::Id128);auto value=protonPassword_->text();beginSetup("storeSharePassword",{{"password",value},{"reference",reference}});value.fill(QChar{});});connect(clearPassword,&QPushButton::clicked,this,[this]{auto profiles=draft_["profiles"].toArray();if(profileIndex_<0||profileIndex_>=profiles.size())return;auto p=profiles[profileIndex_].toObject();auto s=p["settings"].toObject();s["sharePasswordReference"]=QJsonValue::Null;p["settings"]=s;profiles[profileIndex_]=p;draft_["profiles"]=profiles;queueEdit(protonShare_,"/profiles/{profile}/settings");});
  auto formRow=[this](QWidget* field)->QWidget*{return errors_.contains(field)?errors_[field]->parentWidget():field;};
  const auto relabel=[](QFormLayout* form,QWidget* row,const QString& text){auto* holder=PreferenceRows::labelFor(form,row);if(auto* label=holder?holder->findChild<QLabel*>():nullptr)label->setText(text);};
- updateProviderVisibility_=[=,this]{for(const auto& update:connectionDefaults)update();const auto provider=providerType_->currentData().toString();for(auto* action:services->actions())action->setChecked(action->data()==provider);const bool s3=provider=="s3";const bool b2=provider=="backblaze-b2";const bool r2=provider==r2::providerId;const bool storage=s3||b2||r2;const bool http=provider==CustomUploaderPanel::provider();const bool sftpDest=provider==SftpPanel::provider();const bool dav=dav::isDav(provider);const bool davCredentials=provider==dav::webdavId||(provider==dav::nextcloudId&&dav_->appPasswordShown());const bool authorized=(b2&&b2LinkMode_->currentData()=="authorized")||((s3||r2)&&b2LinkMode_->currentData()=="presigned");const bool expanded=advanced->isChecked();updateR2Feedback();s3_["publicUrlBase"]->setPlaceholderText(r2?"https://pub-….r2.dev":"https://i.example.com");links->setRowVisible(r2LinkWarning,r2&&!authorized&&s3_["publicUrlBase"]->text().trimmed().isEmpty());advancedCaption->setText(storage?"Advanced connection settings":"Advanced link settings");advanced->setAccessibleName(advancedCaption->text());description->setProperty("compactText",s3?"Amazon S3":r2?"Cloudflare R2":b2?"Backblaze B2 · Native API":http?"Custom uploader · HTTP":provider==dav::nextcloudId?"Nextcloud":provider==dav::webdavId?"WebDAV":sftpDest?"SFTP · Your own server":"Proton Drive · Third-party integration");description->setProperty("fullText",s3?"Amazon S3 or compatible storage. Existing uploads keep their original destination.":r2?"Cloudflare R2 through its S3 API. Existing uploads keep their original destination.":b2?"Backblaze B2 through its native API. Existing uploads keep their original destination.":http?"Your own server or any service with a ShareX custom uploader, through one HTTP request. Existing uploads keep their original destination.":provider==dav::nextcloudId?"Your Nextcloud: uploads go to a folder in your files with a public share link. Existing uploads keep their original destination.":provider==dav::webdavId?"A folder on a WebDAV server. Existing uploads keep their original destination.":sftpDest?"Your own server over SFTP, through your OpenSSH client and its settings. Existing uploads keep their original destination.":"Third-party Proton Drive integration. Share links open a Proton page.");description->setText(description->property("fullText").toString());for(auto* field:{s3_["bucket"],s3_["objectPrefix"]})destinationDetails->setRowVisible(formRow(field),storage);PreferenceRows::sectionFor(destinationDetails)->setVisible(storage);destinationDetails->setRowVisible(formRow(providerType_),false);destinationDetails->setRowVisible(s3ServiceRow,s3);destinationDetails->setRowVisible(r2AccountRow,r2);destinationDetails->setRowVisible(r2JurisdictionRow,r2);destinationDetails->setRowVisible(moveToR2Row,s3&&r2::fromS3Settings(editedProfile()["settings"].toObject()).has_value());destinationDetails->setRowVisible(formRow(regionChoices_),s3);connection->setRowVisible(PreferenceRows::rowFor(endpointHint_),(s3&&!customEndpoint->isChecked())||r2);destinationDetails->setRowVisible(endpointWarning,s3&&s3_["endpoint"]->text().contains("backblazeb2.com"));connection->setRowVisible(customEndpointRow,s3);connection->setRowVisible(formRow(s3_["endpoint"]),s3&&customEndpoint->isChecked());PreferenceRows::sectionFor(links)->setVisible(storage);links->setRowVisible(aclRow,s3&&!authorized);aclHint->setVisible(s3&&!authorized);links->setRowVisible(b2ModeRow,storage);links->setRowVisible(b2DaysRow,authorized);if(b2DaysHint){const auto hint=s3||r2?QString("Uses the S3 endpoint host, ignoring Link domain. Temporary credentials can expire sooner than the chosen 1–7 days. Files stay in the bucket."):QString("Links expire after 1–7 days; files stay in the bucket.");b2DaysHint->setText(hint);b2LinkDays_->setAccessibleDescription(hint);b2LinkDays_->setToolTip(hint);b2LinkDays_->setProperty("settingDescription",hint);}links->setRowVisible(formRow(s3_["publicUrlBase"]),storage&&!authorized);auto* exampleHost=(s3||r2)&&authorized?b2DaysRow:linkDomainRow;if(exampleLine->parentWidget()!=exampleHost){exampleHost->layout()->addWidget(exampleLine);exampleLine->show();}connectionPanel_->setVisible(storage&&expanded);for(auto it=connectionRows.begin();it!=connectionRows.end();++it)connection->setRowVisible(it.value(),s3||(r2&&it.key()!="storageClass")||it.key()=="connectTimeoutMs"||it.key()=="requestTimeoutMs");connection->setRowVisible(addressRow,s3);PreferenceRows::sectionFor(credentialForm)->setVisible(storage||http||dav||sftpDest);for(auto* row:sftpPanel_->signInRows())credentialForm->setRowVisible(row,sftpDest);if(credentialHeading)credentialHeading->setText(sftpDest?"Sign-in":"Credentials");if(credentialCaption)credentialCaption->setText(sftpDest?"All optional. Leave them empty to sign in with your SSH agent and ~/.ssh/config, as ssh does in a terminal. Secrets never enter settings or history.":"Credentials never enter settings or history. Typed replacements are cleared after use and when this window closes or reloads.");relabel(credentialForm,storageRow,sftpDest?"Keep secrets in":"Credential storage");credentialMode_->setAccessibleName(sftpDest?"Keep secrets in":"Credential storage");credentialForm->setRowVisible(tokenRow,s3);credentialForm->setRowVisible(accessRow,storage||davCredentials);credentialForm->setRowVisible(secretRow,storage||davCredentials);currentKeyCaption->setText(http||sftpDest?"Stored values":dav?"Stored login":"Current key");uploader_->setVisible(http);sftpPanel_->setVisible(sftpDest);dav_->setProvider(dav?provider:dav_->provider());dav_->setVisible(dav);if(dav){findControl<QPushButton*>("storeCredentials")->setVisible(davCredentials);access_->setVisible(davCredentials);secret_->setVisible(davCredentials);}const auto accessLabel=b2?QStringLiteral("Application key ID"):provider==dav::nextcloudId?QStringLiteral("Login name"):provider==dav::webdavId?QStringLiteral("User"):QStringLiteral("Access key ID");const auto secretLabel=b2?QStringLiteral("Application key"):provider==dav::nextcloudId?QStringLiteral("App password"):provider==dav::webdavId?QStringLiteral("Password"):QStringLiteral("Secret access key");relabel(credentialForm,accessRow,accessLabel);relabel(credentialForm,secretRow,secretLabel);access_->setAccessibleName(accessLabel);secret_->setAccessibleName(secretLabel);protonPanel_->setVisible(provider=="proton-drive");if(auto* footer=findControl<QWidget*>("destinationTestSection");footer&&footer->parentWidget()!=(storage||http||dav||sftpDest?credentialForm->parentWidget():protonForm->parentWidget())){auto* previous=storage||http||dav||sftpDest?protonForm:credentialForm;auto taken=previous->takeRow(footer);delete taken.fieldItem;delete taken.labelItem;(storage||http||dav||sftpDest?credentialForm:protonForm)->addRow(footer);footer->show();}if(auto* footer=findControl<QWidget*>("destinationTestSection"))footer->show();test->setVisible(storage||http||dav||sftpDest||provider=="proton-drive");test->setText(sftpDest?sftpPanel_->testLabel():storage||http||dav?"Test upload and link":"Check account and folder");sizeProtonAccountButtons();test->setAccessibleName(test->text());testScope->setText(storage?"Tests an upload, its link and cleanup.":dav?"Uploads a small test file, opens its link without signing in and compares it, then deletes it.":sftpDest?"Connects, signs in, uploads a small test file, opens its link when Link address is set, and deletes it.":http?"Uploads a small test file and opens its link. The file is deleted when the server returns a deletion URL.":"Checks account and folder access. Upload and sharing aren't tested.");showSecret_->setAccessibleName((showSecret_->isChecked()?QString("Hide "):QString("Show "))+secret_->accessibleName().toLower());reveal->setText(showSecret_->accessibleName());reveal->setToolTip(reveal->text());test->setToolTip(sftpDest?"Each step says what it proved: connection, host key, sign-in, folder, upload, link and cleanup.":s3||r2?"Checks an upload, link access and cleanup. Expiring links must work while unsigned access is denied.":dav?"Uploads a small synthetic file, opens the link put.gd would copy as a visitor does, compares the bytes, and deletes the file only while it is unchanged.":http?"Uploads a small synthetic file with this destination's request, opens the returned link, and deletes the file when a deletion URL came back.":b2?"Checks the application key, a test upload, the link put.gd hands out, cleanup and a large-file start.":"Checks the signed-in Proton account and selected folder without uploading. Upload and sharing aren't tested.");if(advancedRow->parentWidget()!=(storage?destinationDetails->parentWidget():publicationForm->parentWidget())){auto* previous=storage?publicationForm:destinationDetails;auto taken=previous->takeRow(advancedRow);delete taken.fieldItem;delete taken.labelItem;auto* target=storage?destinationDetails:publicationForm;int row=-1;QFormLayout::ItemRole role;target->getWidgetPosition(storage?connectionPanel_:protonAdvancedPanel,&row,&role);target->insertRow(row<0?target->rowCount():row,advancedRow);}advancedRow->show();advanced->setVisible(true);if(http||dav)advancedRow->hide();QStringList departures;if(s3&&s3_["storageClass"]->text()!="STANDARD")departures.append(storageClassLabel(s3_["storageClass"]->text()));if(s3&&addressing_->currentData()!="auto")departures.append(addressing_->currentText());for(const auto& timeout:{QString("connectTimeoutMs"),QString("requestTimeoutMs")})if(inputText(s3_[timeout]).toDouble()!=(timeout=="connectTimeoutMs"?5:60))departures.append(inputText(s3_[timeout])+(timeout=="connectTimeoutMs"?" s connect":" s request"));connectionSummary->setText(departures.join(" · "));connectionSummary->setVisible(storage&&!expanded&&!departures.isEmpty());protonAdvancedForm->parentWidget()->setVisible(provider=="proton-drive"&&expanded);endpointHint_->setText(r2?r2::endpoint(r2AccountId_->text(),r2Jurisdiction_->currentData().toString()):s3_["endpoint"]->text());updateBucketHint();{const QSignalBlocker block(s3Service);const auto endpoint=s3_["endpoint"]->text();s3Service->setCurrentIndex(s3AmazonEndpoint(endpoint)?0:1);}if(b2){const auto settings=editedProfile()["settings"].toObject();static_cast<Ui::ElidedLabel*>(linkExample_)->setText(b2::fileUrl(settings,"https://f000.backblazeb2.com",b2::fileName(settings,"Screenshot.png"))+(authorized?QStringLiteral("?Authorization=…"):QString()));}else{auto settings=editedProfile()["settings"].toObject();if(r2)settings=r2::s3Settings(settings);if((s3||r2)&&authorized)settings["publicUrlBase"]=QJsonValue::Null;static_cast<Ui::ElidedLabel*>(linkExample_)->setText(publicObjectUrl(settings,s3_["objectPrefix"]->text()+"Screenshot.png")+((s3||r2)&&authorized?QStringLiteral("?X-Amz-Signature=…"):QString()));}};
+ // #2079: Encrypted links, after Credentials: Test upload and link there decides whether it's offered.
+ auto* encryptForm=PreferenceRows::card(pageLayout,"Encrypted links","Encrypts uploads on this computer. Only someone with the full link, and the passphrase when one is set, can open them.");
+ encryptForm->parentWidget()->setObjectName("encryptedLinksSection");encryptSection_=PreferenceRows::sectionFor(encryptForm);
+ encryptPanel_=new EncryptedLinksPanel(this);
+ encryptPanel_->build(encryptForm,[&](QFormLayout* form,const QString& label,QWidget* control,const QString& hint){return setting(form,label,control,{},hint);});
+ connect(encryptPanel_,&EncryptedLinksPanel::edited,this,[this]{if(loading_)return;dirty();queueEdit(encryptPanel_->control(),"/profiles/{profile}/encrypt");emit viewStateChanged();});
+ // #2103: a save's answer, a conflict or a stop settles the ui.encryptedLinks calls waiting on it.
+ connect(this,&SettingsWindow::viewStateChanged,this,[this]{if(!encryptWaits_.isEmpty())settleEncryptWaits();});
+ connect(encryptPanel_,&EncryptedLinksPanel::storePassphrase,this,[this](const QString& text){if(admitSetup())beginSetup("storeEncryptPassphrase",{{"passphrase",text}});});
+ connect(encryptPanel_,&EncryptedLinksPanel::unlockPassphrase,this,[this]{if(admitSetup())beginSetup("unlockEncryptPassphrase");});
+ // #2118: the card's Test upload and link is the destination's own test, as its header button starts it.
+ connect(encryptPanel_,&EncryptedLinksPanel::testRequested,this,[this]{if(auto* test=findControl<QPushButton*>("testDestination");test&&test->isEnabled())test->click();});
+ connect(&settings_,&UiSession::destinationStatusChanged,this,[this]{loadEncryptPanel(true);});
+ updateProviderVisibility_=[=,this]{for(const auto& update:connectionDefaults)update();const auto provider=providerType_->currentData().toString();for(auto* action:services->actions())action->setChecked(action->data()==provider);const bool s3=provider=="s3";const bool b2=provider=="backblaze-b2";const bool r2=provider==r2::providerId;const bool storage=s3||b2||r2;const bool http=provider==CustomUploaderPanel::provider();const bool sftpDest=provider==SftpPanel::provider();const bool dav=dav::isDav(provider);const bool davCredentials=provider==dav::webdavId||(provider==dav::nextcloudId&&dav_->appPasswordShown());const bool authorized=(b2&&b2LinkMode_->currentData()=="authorized")||((s3||r2)&&b2LinkMode_->currentData()=="presigned");const bool expanded=advanced->isChecked();updateR2Feedback();s3_["publicUrlBase"]->setPlaceholderText(r2?"https://pub-….r2.dev":"https://i.example.com");links->setRowVisible(r2LinkWarning,r2&&!authorized&&s3_["publicUrlBase"]->text().trimmed().isEmpty());advancedCaption->setText(storage?"Advanced connection settings":"Advanced link settings");advanced->setAccessibleName(advancedCaption->text());description->setProperty("compactText",s3?"Amazon S3":r2?"Cloudflare R2":b2?"Backblaze B2 · Native API":http?"Custom uploader · HTTP":provider==dav::nextcloudId?"Nextcloud":provider==dav::webdavId?"WebDAV":sftpDest?"SFTP · Your own server":"Proton Drive · Third-party integration");description->setProperty("fullText",s3?"Amazon S3 or compatible storage.":r2?"Cloudflare R2 through its S3 API.":b2?"Backblaze B2 through its native API.":http?"Your own server or any ShareX custom uploader over HTTP.":provider==dav::nextcloudId?"Uploads to a folder in your Nextcloud files with a public share link.":provider==dav::webdavId?"A folder on a WebDAV server.":sftpDest?"Your own server over SFTP using your OpenSSH client and config.":"Third-party Proton Drive integration. Share links open a Proton page.");description->setText(description->property("fullText").toString());for(auto* field:{s3_["bucket"],s3_["objectPrefix"]})destinationDetails->setRowVisible(formRow(field),storage);PreferenceRows::sectionFor(destinationDetails)->setVisible(storage);destinationDetails->setRowVisible(formRow(providerType_),false);destinationDetails->setRowVisible(s3ServiceRow,s3);destinationDetails->setRowVisible(r2AccountRow,r2);destinationDetails->setRowVisible(r2JurisdictionRow,r2);destinationDetails->setRowVisible(moveToR2Row,s3&&r2::fromS3Settings(editedProfile()["settings"].toObject()).has_value());destinationDetails->setRowVisible(formRow(regionChoices_),s3);connection->setRowVisible(PreferenceRows::rowFor(endpointHint_),(s3&&!customEndpoint->isChecked())||r2);destinationDetails->setRowVisible(endpointWarning,s3&&s3_["endpoint"]->text().contains("backblazeb2.com"));connection->setRowVisible(customEndpointRow,s3);connection->setRowVisible(formRow(s3_["endpoint"]),s3&&customEndpoint->isChecked());PreferenceRows::sectionFor(links)->setVisible(storage);links->setRowVisible(aclRow,s3&&!authorized);aclHint->setVisible(s3&&!authorized);links->setRowVisible(b2ModeRow,storage);links->setRowVisible(b2DaysRow,authorized);if(b2DaysHint){const auto hint=s3||r2?QString("Links last 1–7 days (default: 7) and use the S3 endpoint host, ignoring Link domain. Temporary credentials can expire sooner. Files stay in the bucket."):QString("Links expire after 1–7 days (default: 7). Files stay in the bucket.");b2DaysHint->setText(hint);b2LinkDays_->setAccessibleDescription(hint);b2LinkDays_->setToolTip(hint);b2LinkDays_->setProperty("settingDescription",hint);}links->setRowVisible(formRow(s3_["publicUrlBase"]),storage&&!authorized);auto* exampleHost=(s3||r2)&&authorized?b2DaysRow:linkDomainRow;if(exampleLine->parentWidget()!=exampleHost){exampleHost->layout()->addWidget(exampleLine);exampleLine->show();}connectionPanel_->setVisible(storage&&expanded);for(auto it=connectionRows.begin();it!=connectionRows.end();++it)connection->setRowVisible(it.value(),s3||(r2&&it.key()!="storageClass")||it.key()=="connectTimeoutMs"||it.key()=="requestTimeoutMs");connection->setRowVisible(addressRow,s3);PreferenceRows::sectionFor(credentialForm)->setVisible(storage||http||dav||sftpDest);for(auto* row:sftpPanel_->signInRows())credentialForm->setRowVisible(row,sftpDest);if(credentialHeading)credentialHeading->setText(sftpDest?"Sign-in":"Credentials");if(credentialCaption)credentialCaption->setText(sftpDest?"All optional. Leave them empty to sign in with your SSH agent and ~/.ssh/config, as ssh does in a terminal. Secrets never enter settings or history.":"Credentials never enter settings or history. Typed replacements are cleared after use and when this window closes or reloads.");relabel(credentialForm,storageRow,sftpDest?"Keep secrets in":"Credential storage");credentialMode_->setAccessibleName(sftpDest?"Keep secrets in":"Credential storage");credentialForm->setRowVisible(tokenRow,s3);credentialForm->setRowVisible(accessRow,storage||davCredentials);credentialForm->setRowVisible(secretRow,storage||davCredentials);currentKeyCaption->setText(http||sftpDest?"Stored values":dav?"Stored login":"Current key");uploader_->setVisible(http);sftpPanel_->setVisible(sftpDest);dav_->setProvider(dav?provider:dav_->provider());dav_->setVisible(dav);if(dav){findControl<QPushButton*>("storeCredentials")->setVisible(davCredentials);access_->setVisible(davCredentials);secret_->setVisible(davCredentials);}const auto accessLabel=b2?QStringLiteral("Application key ID"):provider==dav::nextcloudId?QStringLiteral("Login name"):provider==dav::webdavId?QStringLiteral("User"):QStringLiteral("Access key ID");const auto secretLabel=b2?QStringLiteral("Application key"):provider==dav::nextcloudId?QStringLiteral("App password"):provider==dav::webdavId?QStringLiteral("Password"):QStringLiteral("Secret access key");relabel(credentialForm,accessRow,accessLabel);relabel(credentialForm,secretRow,secretLabel);access_->setAccessibleName(accessLabel);secret_->setAccessibleName(secretLabel);protonPanel_->setVisible(provider=="proton-drive");if(auto* footer=findControl<QWidget*>("destinationTestSection");footer&&footer->parentWidget()!=(storage||http||dav||sftpDest?credentialForm->parentWidget():protonForm->parentWidget())){auto* previous=storage||http||dav||sftpDest?protonForm:credentialForm;auto taken=previous->takeRow(footer);delete taken.fieldItem;delete taken.labelItem;(storage||http||dav||sftpDest?credentialForm:protonForm)->addRow(footer);footer->show();}if(auto* footer=findControl<QWidget*>("destinationTestSection"))footer->show();test->setVisible(storage||http||dav||sftpDest||provider=="proton-drive");test->setText(sftpDest?sftpPanel_->testLabel():storage||http||dav?"Test upload and link":"Check account and folder");sizeProtonAccountButtons();test->setAccessibleName(test->text());testScope->setText(storage?"Tests an upload, its link and cleanup.":dav?"Uploads a small test file, opens its link without signing in and compares it, then deletes it.":sftpDest?"Connects, signs in, uploads a small test file, opens its link when Link address is set, and deletes it.":http?"Uploads a small test file and opens its link. The file is deleted only when the server returns a deletion URL put.gd can use.":"Checks account and folder access. Upload and sharing aren't tested.");showSecret_->setAccessibleName((showSecret_->isChecked()?QString("Hide "):QString("Show "))+secret_->accessibleName().toLower());reveal->setText(showSecret_->accessibleName());reveal->setToolTip(reveal->text());test->setToolTip(sftpDest?"Test connection, host key, sign-in, folder, upload, link, and cleanup":s3||r2?"Test upload, link access, and cleanup. Expiring links must work while unsigned access is denied.":dav?"Upload a test file, verify its public link, and delete it if unchanged":http?"Upload a test file, open its link, and delete it if a usable deletion URL is returned":b2?"Test application key, upload, link, cleanup, and large-file start":"Check Proton account and folder access without uploading");if(advancedRow->parentWidget()!=(storage?destinationDetails->parentWidget():publicationForm->parentWidget())){auto* previous=storage?publicationForm:destinationDetails;auto taken=previous->takeRow(advancedRow);delete taken.fieldItem;delete taken.labelItem;auto* target=storage?destinationDetails:publicationForm;int row=-1;QFormLayout::ItemRole role;target->getWidgetPosition(storage?connectionPanel_:protonAdvancedPanel,&row,&role);target->insertRow(row<0?target->rowCount():row,advancedRow);}advancedRow->show();advanced->setVisible(true);if(http||dav)advancedRow->hide();QStringList departures;if(s3&&s3_["storageClass"]->text()!="STANDARD")departures.append(storageClassLabel(s3_["storageClass"]->text()));if(s3&&addressing_->currentData()!="auto")departures.append(addressing_->currentText());for(const auto& timeout:{QString("connectTimeoutMs"),QString("requestTimeoutMs")})if(inputText(s3_[timeout]).toDouble()!=(timeout=="connectTimeoutMs"?5:60))departures.append(inputText(s3_[timeout])+(timeout=="connectTimeoutMs"?" s connect":" s request"));connectionSummary->setText(departures.join(" · "));connectionSummary->setVisible(storage&&!expanded&&!departures.isEmpty());protonAdvancedForm->parentWidget()->setVisible(provider=="proton-drive"&&expanded);endpointHint_->setText(r2?r2::endpoint(r2AccountId_->text(),r2Jurisdiction_->currentData().toString()):s3_["endpoint"]->text());updateBucketHint();{const QSignalBlocker block(s3Service);const auto endpoint=s3_["endpoint"]->text();s3Service->setCurrentIndex(s3AmazonEndpoint(endpoint)?0:1);}if(b2){const auto settings=editedProfile()["settings"].toObject();static_cast<Ui::ElidedLabel*>(linkExample_)->setText(b2::fileUrl(settings,"https://f000.backblazeb2.com",b2::fileName(settings,"Screenshot.png"))+(authorized?QStringLiteral("?Authorization=…"):QString()));}else{auto settings=editedProfile()["settings"].toObject();if(r2)settings=r2::s3Settings(settings);if((s3||r2)&&authorized)settings["publicUrlBase"]=QJsonValue::Null;static_cast<Ui::ElidedLabel*>(linkExample_)->setText(publicObjectUrl(settings,s3_["objectPrefix"]->text()+"Screenshot.png")+((s3||r2)&&authorized?QStringLiteral("?X-Amz-Signature=…"):QString()));}};
  // Keep advanced controls and the connection test inside the provider's cards.
  pageLayout->removeWidget(advanced);pageLayout->removeWidget(connectionPanel_);destinationDetails->addRow(connectionPanel_);protonLayout->removeWidget(protonAdvancedForm->parentWidget());publicationForm->addRow(protonAdvancedForm->parentWidget());
  for(const auto& key:QStringList{"publicUrlBase","bucket","objectPrefix","endpoint"})connect(s3_[key],&QLineEdit::textChanged,this,[this]{if(!loading_&&updateProviderVisibility_)updateProviderVisibility_();});connect(r2AccountId_,&QLineEdit::textChanged,this,[this]{if(!loading_&&updateProviderVisibility_)updateProviderVisibility_();});
@@ -1456,14 +1563,14 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  connect(destinationList_,&QListWidget::currentRowChanged,this,[this](int index){if(!loading_)profile_->setCurrentIndex(index);refreshUploadedCount();});
  // Kept current while Destinations shows: a new upload or a History change counts at once.
  connect(&settings_,&UiSession::statusChanged,this,[this]{if(destinationPage_&&destinationPage_->isVisible())refreshUploadedCount();});connect(profile_,&QComboBox::currentIndexChanged,this,[this]{if(loading_)return;flushTyping();storeProfile();loadProfile();refreshDestinationList();if(destinationPage_->isVisible())activateDestinations();emit viewStateChanged();});
- connect(defaultButton_,&QPushButton::clicked,this,[this]{if(checkState(editedProfile())!="passed"&&!Ui::confirm(this,"Use an untested destination","This connection has not passed a test with its current settings. Use \""+profileLabel_->text()+"\" as the capture default? Per-action exceptions will stay unchanged.","Make default"))return;{const QSignalBlocker block(captureProfile_);captureProfile_->setCurrentIndex(captureProfile_->findData(profileId_->text()));}queueCaptureEdit(defaultButton_);});
+ connect(defaultButton_,&QPushButton::clicked,this,[this]{if(checkState(editedProfile())!="passed"&&!Ui::confirm(this,"Use an untested destination — put.gd","Use \""+profileLabel_->text()+"\" as the capture default?\nThis destination hasn't passed a connection test with its current settings. Per-action destinations stay unchanged.","Make default"))return;{const QSignalBlocker block(captureProfile_);captureProfile_->setCurrentIndex(captureProfile_->findData(profileId_->text()));}queueCaptureEdit(defaultButton_);});
  connect(remove,&QPushButton::clicked,this,[this]{flushTyping();
  // #1759: the confirmation says how many History items went to it (counted when it was selected); their files stay there.
  const auto all=candidate()["profiles"].toArray();const int at=profile_->currentIndex();if(at<0||at>=all.size())return;const auto label=profileLabel_->text();
  const int uploaded=uploadedCounts_.value(all[at].toObject()["id"].toString(),-1);
- const auto files=uploaded<0?QStringLiteral("Files already uploaded to it stay there, and History keeps them."):uploaded==0?QStringLiteral("No History items were uploaded to it."):QStringLiteral("%1 History %2 uploaded to it; %3 there, and History keeps %4. put.gd can delete %4 there again only if you add a destination for the same place.").arg(uploaded).arg(uploaded==1?"item was":"items were",uploaded==1?"its file stays":"their files stay",uploaded==1?"it":"them");
+ const auto files=uploaded<0?QStringLiteral("Files already uploaded stay at the destination."):uploaded==0?QStringLiteral("No History items were uploaded to this destination."):QStringLiteral("%1 History %2 uploaded here. %3 at the destination, and put.gd can delete %4 again only if you add a destination for the same place.").arg(uploaded).arg(uploaded==1?"item was":"items were",uploaded==1?"Its file stays":"Their files stay",uploaded==1?"it":"them");
  const auto removing=all[at].toObject()["id"].toString();
- if(davRemoving_!=removing&&!Ui::confirm(this,"Remove destination","Remove \""+label+"\" from settings?\n"+files,"Remove destination",true))return;
+ if(davRemoving_!=removing&&!Ui::confirm(this,"Remove destination — put.gd","Remove \""+label+"\" from Settings?\n"+files,"Remove destination",true))return;
  // #1872: a Nextcloud destination's app password is revoked on the server first (SettingsDav.cpp);
  // the removal follows once that has an answer, whatever it is.
  if(all[at].toObject()["provider"]==dav::nextcloudId&&davRemoving_!=removing&&!selectedDestinationChanged()){revokeBeforeRemoving(removing);return;}
@@ -1491,7 +1598,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  }
  connect(credentials,&QPushButton::clicked,this,[this]{if(!admitSetup())return;resetCredentialSecretDisplay();
   // #1361: a custom uploader stores the values typed into its Secret rows, by name.
-  if(providerType_->currentData()==CustomUploaderPanel::provider()){QJsonObject values;const auto typed=uploader_->typedSecrets();for(auto it=typed.cbegin();it!=typed.cend();++it)values[it.key()]=it.value();if(values.isEmpty()){status({"credential_invalid","Type a value into a row marked Secret first; those are the values stored here.",{}});return;}beginSetup("storeCredentials",{{"values",values}});return;}
+  if(providerType_->currentData()==CustomUploaderPanel::provider()){QJsonObject values;const auto typed=uploader_->typedSecrets();for(auto it=typed.cbegin();it!=typed.cend();++it)values[it.key()]=it.value();if(values.isEmpty()){status({"credential_invalid","Enter a value in a field marked Secret first.",{}});return;}beginSetup("storeCredentials",{{"values",values}});return;}
   // #1871: an SFTP destination stores its password and key passphrase by name; an empty one is not used.
   if(providerType_->currentData()==SftpPanel::provider()){if(!sftpPanel_->hasTypedSecrets()){status({"credential_invalid","Type a password or a key passphrase first. Leave both empty to sign in with your SSH agent or key files.",{}});return;}QJsonObject values;const auto typed=sftpPanel_->typedSecrets();for(auto it=typed.cbegin();it!=typed.cend();++it)values[it.key()]=it.value();beginSetup("storeCredentials",{{"values",values}});return;}
   QJsonObject value{{"accessKey",access_->text()},{"secretKey",secret_->text()},{"sessionToken",token_->text()}};beginSetup("storeCredentials",value);});connect(unlock,&QPushButton::clicked,this,[this]{beginSetup("unlockCredentials");});connect(test,&QPushButton::clicked,this,[this]{beginSetup("testDestination");});
@@ -1506,7 +1613,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  // Settings' status is a footer under the scrolling page, set off by a hairline.
  QList<SettingsStatusRow*> feedbackRows;QList<QHBoxLayout*> statusRows;for(int i=0;i<2;++i){auto* message=new QWidget;auto* text=new QVBoxLayout(message);text->setContentsMargins(0,0,0,0);text->setSpacing(space(Space::xs));auto* holder=new QWidget;auto* held=new QVBoxLayout(holder);held->setContentsMargins(0,0,0,0);held->addWidget(i?destinationStatus_:status_);text->addWidget(holder);text->addWidget(i?destinationFileError_:fileError_);auto* row=new SettingsStatusRow(message,i==1);row->setObjectName(i?"destinationStatusRow":"settingsStatusRow");feedbackRows.append(row);statusRows.append(row->actions());if(i){destinationContentLayout->addWidget(row);}else layout->addWidget(row);}
  // Council 22: a conflict is a warning, not a failure: a banner with Reload from file…, not red text.
- for(int i=0;i<2;++i){auto* banner=new Ui::Banner(Ui::Banner::Tone::Warning,conflictMessage());banner->setObjectName(i?"destinationConflictBanner":"settingsConflictBanner");banner->setAction("Reload from file…");auto* reload=banner->actionButton();reload->setObjectName(i?"reloadDestinationConflict":"reloadConflict");reload->setAccessibleName("Reload settings from file");reload->setToolTip("Replace this window's settings with the configuration file as it is now. Asks first, naming the unsaved edits it discards.");reload->hide();banner->hide();reloadConflict_.insert(i,reload);conflictBanners_.insert(i,banner);feedbackRows[i]->addBanner(banner);connect(reload,&QPushButton::clicked,this,&SettingsWindow::reloadFromFile);}
+ for(int i=0;i<2;++i){auto* banner=new Ui::Banner(Ui::Banner::Tone::Warning,conflictMessage());banner->setObjectName(i?"destinationConflictBanner":"settingsConflictBanner");banner->setAction("Reload from file…");auto* reload=banner->actionButton();reload->setObjectName(i?"reloadDestinationConflict":"reloadConflict");reload->setAccessibleName("Reload settings from file");reload->setToolTip("Reload settings from file, asking before discarding unsaved edits");reload->hide();banner->hide();reloadConflict_.insert(i,reload);conflictBanners_.insert(i,banner);feedbackRows[i]->addBanner(banner);connect(reload,&QPushButton::clicked,this,&SettingsWindow::reloadFromFile);}
  for(int i=0;i<2;++i){auto* retry=new QPushButton("Retry saving");retry->setObjectName(i?"retryDestinationAutosave":"retryAutosave");retry->hide();retryAutosave_.append(retry);statusRows[i]->addWidget(retry,0,Qt::AlignTop);connect(retry,&QPushButton::clicked,this,&SettingsWindow::retrySaving);}
  for(int i=0;i<2;++i)new VisibleWithParts(feedbackRows[i],{i?destinationStatus_:status_,conflictBanners_[i],retryAutosave_[i],i?destinationFileError_:fileError_});
  auto* testSection=new FormRow;testSection->setObjectName("destinationTestSection");auto* testBox=new QVBoxLayout(testSection);testBox->setContentsMargins(space(Space::l),space(Space::s),space(Space::l),space(Space::s));testBox->setSpacing(space(Space::s));auto* testLine=new QHBoxLayout;testLine->setSpacing(space(Space::l));auto* testText=new QVBoxLayout;testText->setSpacing(space(Space::xs));testText->setAlignment(Qt::AlignVCenter);testText->addWidget(Ui::label("Connection test","body"));testText->addWidget(testScope);testLine->addLayout(testText,1);testLine->addWidget(test,0,Qt::AlignRight|Qt::AlignVCenter);testBox->addLayout(testLine);new ConnectionTestSizer(testSection,testLine,testScope,test);credentialForm->addRow(testSection);testSection->setProperty("preferenceRow",true);testSection->setProperty("preferenceRowInset",true);testSection->setProperty("preferenceNaturalHeight",true);
@@ -1544,7 +1651,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  // Keep each existing field as the form's row, so autosave and row visibility keep their identities.
  auto privacyRow=updatesForm->takeRow(privacy);auto privacyNote=updatesForm->takeRow(privacyText);delete privacyRow.fieldItem;delete privacyNote.fieldItem;updatesForm->addRow(privacy);updatesForm->addRow(privacyText);
  for(auto* form:preferenceForms)PreferenceRows::box(form);PreferenceRows::alignChoices(tabs_);
- for(auto* box:{general,capture,shortcutsPage,advancedPage}){box->setSizeConstraint(QLayout::SetMinimumSize);auto* body=box->parentWidget();auto* scroll=qobject_cast<QScrollArea*>(body->parentWidget()->parentWidget());auto* column=new FormRow;column->setObjectName(box==general?"generalPreferenceColumn":box==capture?"capturePreferenceColumn":box==shortcutsPage?"shortcutsPreferenceColumn":"advancedPreferenceColumn");column->setMaximumWidth(Ui::scaled(760));auto* centered=new QVBoxLayout(column);centered->setContentsMargins(0,0,0,0);centered->setSpacing(0);while(auto* item=box->takeAt(0)){if(auto* widget=item->widget()){widget->setMaximumWidth(Ui::scaled(760));if(centered->count())centered->addSpacing(space(centered->count()==1?Space::xl:Space::xxl));addPreferenceWidget(centered,widget);delete item;}else if(auto* nested=item->layout())centered->addLayout(nested);else centered->addItem(item);}column->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Minimum);box->addWidget(column,0,Qt::AlignLeft);if(scroll){scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);new PreferenceColumnSizer(column,scroll->viewport());}}
+ for(auto* box:preferencePages){box->setSizeConstraint(QLayout::SetMinimumSize);auto* body=box->parentWidget();auto* scroll=qobject_cast<QScrollArea*>(body->parentWidget()->parentWidget());auto* column=new FormRow;column->setObjectName(box==general?"generalPreferenceColumn":box==capture?"capturePreferenceColumn":box==output?"outputPreferenceColumn":box==textPage?"textPreferenceColumn":box==shortcutsPage?"shortcutsPreferenceColumn":"advancedPreferenceColumn");column->setMaximumWidth(Ui::scaled(760));auto* centered=new QVBoxLayout(column);centered->setContentsMargins(0,0,0,0);centered->setSpacing(0);while(auto* item=box->takeAt(0)){if(auto* widget=item->widget()){widget->setMaximumWidth(Ui::scaled(760));if(centered->count())centered->addSpacing(space(centered->count()==1?Space::xl:Space::xxl));addPreferenceWidget(centered,widget);delete item;}else if(auto* nested=item->layout())centered->addLayout(nested);else centered->addItem(item);}column->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Minimum);box->addWidget(column,0,Qt::AlignLeft);if(scroll){scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);new PreferenceColumnSizer(column,scroll->viewport());}}
  for(auto* field:destinationBody->findChildren<QWidget*>())if((qobject_cast<QLineEdit*>(field)&&!qobject_cast<QAbstractSpinBox*>(field->parentWidget()))||qobject_cast<QComboBox*>(field)){field->setProperty("uiFullWidth",true);if(auto* combo=qobject_cast<QComboBox*>(field))combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);field->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);field->setMaximumWidth(QWIDGETSIZE_MAX);for(auto* line:destinationBody->findChildren<QLayout*>())line->setAlignment(field,{});}
  for(auto* form:destinationBody->findChildren<QFormLayout*>()){for(int row=0;row<form->rowCount();++row)if(auto* item=form->itemAt(row,QFormLayout::FieldRole);item&&item->widget())item->widget()->setProperty("preferenceResponsive",true);PreferenceRows::box(form);}PreferenceRows::alignChoices(destinationBody,true);
  for(auto* field:destinationBody->findChildren<QWidget*>())if(qobject_cast<QLineEdit*>(field)&&field!=profileLabel_&&!qobject_cast<QComboBox*>(field->parentWidget())&&!qobject_cast<QAbstractSpinBox*>(field->parentWidget()))Ui::role(field,QStringList{"s3PublicUrlBase","s3Endpoint"}.contains(field->objectName())?"technical":"body");
@@ -1555,13 +1662,13 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  auto* destinationColumn=new FormRow;destinationColumn->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Minimum);destinationColumn->setObjectName("destinationPreferenceColumn");auto* destinationColumnBox=new QVBoxLayout(destinationColumn);destinationColumnBox->setContentsMargins(0,0,0,0);destinationColumnBox->setSpacing(space(Space::xxl));while(auto* item=pageLayout->takeAt(0)){if(auto* widget=item->widget()){addPreferenceWidget(destinationColumnBox,widget);delete item;}else destinationColumnBox->addItem(item);}pageLayout->addWidget(destinationColumn,0,Qt::AlignLeft);destinationScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);new PreferenceColumnSizer(destinationColumn,destinationScroll->viewport());
  const auto sharedForms=tabs_->findChildren<QFormLayout*>();for(int page=0;page<tabs_->count();++page)if(auto* scroll=qobject_cast<QScrollArea*>(tabs_->widget(page)))Ui::alignForms(scroll->widget(),sharedForms);Ui::alignChoices(tabs_,sharedForms);
  for(auto* field:findChildren<QLineEdit*>())if(field!=profileLabel_&&!qobject_cast<QComboBox*>(field->parentWidget())&&!qobject_cast<QAbstractSpinBox*>(field->parentWidget())&&field->maximumWidth()==QWIDGETSIZE_MAX&&!field->property("uiFullWidth").toBool())field->setMaximumWidth(Ui::scaled(480));
- for(auto* box:{general,capture,shortcutsPage,advancedPage})for(int i=0;i<box->count();++i)if(auto* widget=box->itemAt(i)->widget())widget->setMaximumWidth(Ui::scaled(760));
+ for(auto* box:preferencePages)for(int i=0;i<box->count();++i)if(auto* widget=box->itemAt(i)->widget())widget->setMaximumWidth(Ui::scaled(760));
  connect(&settings_,&UiSession::accepted,this,[this]{configurationChanged();refreshEffectiveLimits();});connect(&settings_,&UiSession::statusChanged,this,[this]{configurationChanged();refreshDiagnostics();});connect(&settings_,&UiSession::destinationStatusChanged,this,[this]{refreshDestinationList();updateProtonAccountDisplay();});
  // The resident's startup unlock can end after Destinations opened; show the key it read (#600).
  connect(&settings_,&UiSession::credentialsChanged,this,[this]{refreshCredentialHint();});connect(tabs_,&QTabWidget::currentChanged,this,&SettingsWindow::viewStateChanged);
  // #348: Updates stays in view while a freshly shown window settles its size and
  // rows, until the user scrolls or leaves the page.
- if(auto* scroll=qobject_cast<QScrollArea*>(tabs_->widget(0))){
+ if(auto* scroll=qobject_cast<QScrollArea*>(tabs_->widget(pageIndex("General")))){
   connect(scroll->verticalScrollBar(),&QScrollBar::rangeChanged,this,[this]{if(revealUpdates_)revealUpdates();});
   connect(scroll->verticalScrollBar(),&QScrollBar::actionTriggered,this,[this]{revealUpdates_=false;});
   generalPage_=scroll;updatesCard_=updatesForm_->parentWidget();scroll->installEventFilter(this);updatesCard_->installEventFilter(this);
@@ -1569,12 +1676,47 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  connect(this,&SettingsWindow::viewStateChanged,this,&SettingsWindow::updateStoreButtons);
  setupTimer_=new QTimer(this);setupTimer_->setInterval(500);connect(setupTimer_,&QTimer::timeout,this,&SettingsWindow::pollSetup);
  for(auto* label:findChildren<QLabel*>())label->setTextFormat(Qt::PlainText);
- // The wheel scrolls the page: a number under the pointer must not change, or take focus, as the page moves past it.
- for(auto* spin:findChildren<QAbstractSpinBox*>()){spin->setFocusPolicy(Qt::StrongFocus);spin->installEventFilter(this);}
+ // #2151: Tab follows the rows as they show. Controls made before their row joined the window (a
+ // disclosure's chevron, its help) otherwise sit at the end of the focus chain and Tab skips them.
+ {std::function<void(QLayout*,QList<QWidget*>&)> collect=[&](QLayout* layout,QList<QWidget*>& order){
+   // A form's items are indexed in insertion order, which boxing changes: walk it by rows.
+   QList<QLayoutItem*> items;if(auto* form=qobject_cast<QFormLayout*>(layout)){for(int row=0;row<form->rowCount();++row)for(auto role:{QFormLayout::LabelRole,QFormLayout::FieldRole,QFormLayout::SpanningRole})if(auto* item=form->itemAt(row,role))items.append(item);}else for(int i=0;layout&&i<layout->count();++i)items.append(layout->itemAt(i));
+   for(auto* item:std::as_const(items)){if(auto* nested=item->layout()){collect(nested,order);continue;}auto* widget=item->widget();if(!widget)continue;
+    if(widget->focusPolicy()&Qt::TabFocus)order.append(widget);
+    if(widget->layout())collect(widget->layout(),order);
+    else if(!qobject_cast<QAbstractSpinBox*>(widget)&&!qobject_cast<QComboBox*>(widget))for(auto* child:widget->findChildren<QWidget*>(Qt::FindDirectChildrenOnly))if(child->focusPolicy()&Qt::TabFocus)order.append(child);}};
+  for(auto* box:{capture,output,textPage}){QList<QWidget*> order;collect(box,order);for(int i=1;i<order.size();++i)QWidget::setTabOrder(order[i-1],order[i]);}}
  refresh();refreshDiagnostics();refreshDestinationList();updateProviderVisibility_();refreshEffectiveLimits();fitRails();
+}
+const QList<SettingsWindow::DestinationType>& SettingsWindow::destinationTypes(){
+ // #2088: one ordered list for Add destination, Storage service and the hidden provider selector.
+ // Grouped by how the user thinks about the destination, and sorted alphabetically within each
+ // group so a new provider slots into place by its group and label.
+ static const QList<DestinationType> types=[]{
+  const QStringList groupOrder{"Object storage","Cloud drives","File servers",{}};
+  QList<DestinationType> list{
+   {"s3","Amazon S3 / S3-compatible","S3 destination","addS3","Object storage"},
+   {"backblaze-b2","Backblaze B2","Backblaze B2","addBackblazeB2","Object storage"},
+   {r2::providerId,"Cloudflare R2","Cloudflare R2","addCloudflareR2","Object storage"},
+   {dav::nextcloudId,"Nextcloud","Nextcloud","addNextcloud","Cloud drives"},
+   {"proton-drive","Proton Drive","Proton Drive","addProtonDrive","Cloud drives"},
+   {SftpPanel::provider(),"SFTP","SFTP","addSftp","File servers"},
+   {dav::webdavId,"WebDAV","WebDAV","addWebdav","File servers"},
+   {CustomUploaderPanel::provider(),"Custom uploader (HTTP)","Custom uploader","addCustomUploader",{}},
+  };
+  const auto rank=[&](const QString& group){const auto i=groupOrder.indexOf(group);return i<0?groupOrder.size():i;};
+  std::stable_sort(list.begin(),list.end(),[&](const DestinationType& a,const DestinationType& b){
+   const auto ga=rank(a.group),gb=rank(b.group);
+   return ga!=gb?ga<gb:a.label.compare(b.label,Qt::CaseInsensitive)<0;
+  });
+  return list;
+ }();
+ return types;
 }
 SettingsWindow::~SettingsWindow(){
  revealUpdates_=false;
+ for(auto& wait:std::exchange(encryptWaits_,{}))wait.reply({"ui_view_closed","Settings closed before Encrypted links was saved.",{}},{});
+ if(auto pending=std::exchange(encryptTestReply_,{}))pending({"ui_view_closed","Settings closed before Test upload and link started.",{}},{});
  for(auto* child:findChildren<QObject*>())disconnect(child,nullptr,this,nullptr);
  if(destinationPage_)for(auto* child:destinationPage_->findChildren<QObject*>())disconnect(child,nullptr,this,nullptr);
  disconnect(&settings_,nullptr,this,nullptr);
@@ -1583,9 +1725,9 @@ bool SettingsWindow::eventFilter(QObject* watched,QEvent* event){
  if(watched==destinationPage_&&event->type()==QEvent::Hide)resetCredentialSecretDisplay();
  // A destination opened before its page was on screen scrolls to its Endpoint problem now (#1676).
  if(watched==destinationPage_&&event->type()==QEvent::Show&&!loading_)showS3SettingsProblems();
+ // #2118: Encrypted links asked for before the page was on screen is scrolled to now, once laid out.
+ if(watched==destinationPage_&&event->type()==QEvent::Show)revealEncryptedLinks();
  if(watched==destinationPage_&&event->type()==QEvent::Hide)s3_["endpoint"]->setProperty("revealedFor",{});
- if(watched==tabs_->tabBar()&&event->type()==QEvent::Wheel){event->ignore();return true;}
- if(event->type()==QEvent::Wheel&&qobject_cast<QAbstractSpinBox*>(watched)){event->ignore();return true;}
  if(revealUpdates_&&(event->type()==QEvent::Move||event->type()==QEvent::Resize)&&watched==updatesCard_)revealUpdates();
  if(event->type()==QEvent::Hide&&watched==generalPage_&&!event->spontaneous())revealUpdates_=false;
  return RetainedWindow::eventFilter(watched,event);
@@ -1650,7 +1792,7 @@ bool SettingsWindow::updateRegionFeedback(bool clearOnly){
 // #1675: the refused-file line follows the configuration's validation state alone.
 void SettingsWindow::showFileError(){
  const auto error=settings_.metadata()["validation"].toObject()["error"].toObject();const auto code=error["code"].toString();const bool refused=!code.isEmpty()&&code!="config_missing";
- for(auto* line:{fileError_,destinationFileError_})if(line){line->setText(refused?"The configuration file wasn't loaded: "+error["message"].toString():QString());line->setToolTip(refused?code:QString());line->setVisible(refused);}
+ for(auto* line:{fileError_,destinationFileError_})if(line){line->setText(refused?"Couldn't load the configuration file: "+error["message"].toString():QString());line->setToolTip(refused?code:QString());line->setVisible(refused);}
 }
 bool SettingsWindow::formOwnsFeedback(QWidget* control)const{
  // Cloudflare R2's fields are the form's too (#1699): updateR2Feedback() alone writes their messages.
@@ -1779,7 +1921,7 @@ void SettingsWindow::syncCaptureStyle(){
  stylePadding_->setCurrentIndex(stylePadding_->findData(style.padding));
  styleCorners_->setChecked(style.corners);styleShadow_->setChecked(style.shadow);
  const auto swatch=[](QToolButton* button,const QString& color){
-  QPixmap chip(Ui::scaled(16),Ui::scaled(16));chip.fill(QColor(color));button->setIcon(QIcon(chip));button->setText(color);button->setToolTip("Choose a colour ("+color+")");
+  QPixmap chip(Ui::scaled(16),Ui::scaled(16));chip.fill(QColor(color));button->setIcon(QIcon(chip));button->setText(color);button->setToolTip("Choose a color ("+color+")");
  };
  swatch(styleColor_,style.color);swatch(styleColorEnd_,style.colorEnd);
  styleColorEnd_->setVisible(style.backdrop=="gradient");
@@ -1796,22 +1938,22 @@ void SettingsWindow::editCaptureStyle(const std::function<void(CaptureStyle&)>& 
  styleDraft_=style;syncCaptureStyle();queueEdit(styleEnabled_);
 }
 void SettingsWindow::pickStyleColor(bool end){
- const auto chosen=QColorDialog::getColor(QColor(end?styleDraft_.colorEnd:styleDraft_.color),this,end?"Gradient end colour":"Backdrop colour");
+ const auto chosen=QColorDialog::getColor(QColor(end?styleDraft_.colorEnd:styleDraft_.color),this,end?"Gradient end color — put.gd":"Backdrop color — put.gd");
  if(!chosen.isValid())return;
  editCaptureStyle([end,name=chosen.name()](CaptureStyle& style){(end?style.colorEnd:style.color)=name;});
 }
 // The chosen picture is decoded once, here, and kept as put.gd's own PNG in its data folder, named by
 // its digest: the backdrop never depends on the user's original file, and the resident never decodes it.
 void SettingsWindow::chooseStylePicture(){
- pictureChooser_->open({FileDialog::Mode::Open,"Choose a backdrop picture",{},{},{{"Images",{"*.png","*.jpg","*.jpeg"}}}},[this](const FileDialog::Result& result){
+ pictureChooser_->open({FileDialog::Mode::Open,"Choose a backdrop picture — put.gd",{},{},{{"Images",{"*.png","*.jpg","*.jpeg"}}}},[this](const FileDialog::Result& result){
   if(!result.chosen()){if(result.failed())stylePictureName_->setText(result.error);return;}
   const auto picture=style::loadPicture(result.path,QSize(style::maximumPictureEdge,style::maximumPictureEdge));
-  if(picture.isNull()){stylePictureName_->setText("That picture can't be used: choose a PNG or JPEG of at most 64 MB.");return;}
+  if(picture.isNull()){stylePictureName_->setText("Couldn't use that picture. Choose a PNG or JPEG up to 64 MB.");return;}
   QByteArray png;{QBuffer buffer(&png);buffer.open(QIODevice::WriteOnly);QImageWriter writer(&buffer,"png");if(!writer.write(picture))png.clear();}
   const auto folder=QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)+"/putgd/backdrops";
   const auto path=folder+"/"+QString::fromLatin1(QCryptographicHash::hash(png,QCryptographicHash::Sha256).toHex())+".png";
   QSaveFile file(path);
-  if(png.isEmpty()||!QDir().mkpath(folder)||!file.open(QIODevice::WriteOnly)||file.write(png)!=png.size()||!file.commit()){stylePictureName_->setText("The picture couldn't be saved in put.gd's data folder; check free disk space.");return;}
+  if(png.isEmpty()||!QDir().mkpath(folder)||!file.open(QIODevice::WriteOnly)||file.write(png)!=png.size()||!file.commit()){stylePictureName_->setText("Couldn't save the picture to put.gd's data folder. Check your free disk space.");return;}
   QFile::setPermissions(path,QFile::ReadOwner|QFile::WriteOwner);
   styleCustom_=true;editCaptureStyle([path](CaptureStyle& style){style.backdrop="picture";style.picture=path;});
  });
@@ -1826,9 +1968,9 @@ QImage SettingsWindow::captureStyleSample(const CaptureStyle& requested){
   painter.fillRect(sample.rect(),tone.bg);
   painter.fillRect(QRect(0,0,1200,72),tone.surfaceRaised);
   for(int index=0;index<3;++index){painter.setBrush(index==0?tone.accent:tone.textMuted);painter.drawEllipse(QPointF(40+index*36,36),11,11);}
-  painter.setBrush(tone.surface);painter.drawRoundedRect(QRectF(48,120,300,580),14,14);
-  for(int row=0;row<7;++row){painter.setBrush(tone.textMuted);painter.drawRoundedRect(QRectF(80,160+row*72,row%2?170:230,20),10,10);}
-  for(int row=0;row<9;++row){painter.setBrush(row==0?tone.text:tone.textMuted);painter.drawRoundedRect(QRectF(400,140+row*60,row==0?420:(row%3==2?520:700),row==0?30:18),9,9);}
+  painter.setBrush(tone.surface);painter.drawPath(Ui::roundedPath(QRectF(48,120,300,580),14));
+  for(int row=0;row<7;++row){painter.setBrush(tone.textMuted);painter.drawPath(Ui::roundedPath(QRectF(80,160+row*72,row%2?170:230,20),10));}
+  for(int row=0;row<9;++row){painter.setBrush(row==0?tone.text:tone.textMuted);painter.drawPath(Ui::roundedPath(QRectF(400,140+row*60,row==0?420:(row%3==2?520:700),row==0?30:18),9));}
  }
  auto style=requested;style.enabled=true;
  const auto geometry=style.geometry(sample.size());
@@ -1851,12 +1993,26 @@ void SettingsWindow::renderStylePreview(){
  styleSize_->setText(QString("A 1920 × 1080 capture becomes %1 × %2.").arg(example.canvas.width()).arg(example.canvas.height())+(styleDraft_.backdrop=="picture"&&style::loadPicture(styleDraft_.picture,QSize(64,64)).isNull()?QStringLiteral(" The picture can't be read, so Graphite is used until you choose another."):QString()));
 }
 void SettingsWindow::showSensitiveCheck(){
- // Without text recognition there is nothing to check with; a saved choice stays as it was.
+ // Without text recognition there is nothing to check with; a saved choice stays as it was, and a
+ // check left on can still be turned off. #2151: the four states (check × recognizer) say so in
+ // one line inside the checkbox's row; the kinds show only while they can apply. Hiding resets
+ // nothing: turning the check back on brings back the saved choices.
  const bool unavailable=textCapabilities_.contains("available")&&!textCapabilities_["available"].toBool();
- sensitiveCheck_->setEnabled(!unavailable||sensitiveCheck_->isChecked());
- sensitiveCheck_->setToolTip(unavailable?QStringLiteral("Text recognition is unavailable, so captures can't be checked"):QString());
- for(auto* kind:std::as_const(sensitiveKinds_))kind->setEnabled(sensitiveCheck_->isChecked());
- if(sensitiveApplyAll_)sensitiveApplyAll_->setEnabled(sensitiveCheck_->isChecked());
+ const bool on=sensitiveCheck_->isChecked();
+ sensitiveCheck_->setEnabled(!unavailable||on);sensitiveCheck_->setToolTip({});
+ if(sensitiveUnavailable_){
+  // On, put.gd treats each check as one that couldn't finish and asks first (SensitivePrompt).
+  sensitiveUnavailable_->setVisible(unavailable&&on);sensitiveCannotCheck_->setVisible(unavailable&&!on);
+  sensitiveCheck_->setAccessibleDescription(sensitiveCheck_->property("settingDescription").toString()+(unavailable?" "+(on?sensitiveUnavailable_:sensitiveCannotCheck_)->text():QString()));
+ }
+ const bool kinds=on&&!unavailable;
+ if(sensitiveForm_){
+  const auto rowOf=[this](QWidget* widget){while(widget&&sensitiveForm_->indexOf(widget)<0)widget=widget->parentWidget();return widget;};
+  if(auto* row=rowOf(sensitiveApplyRow_))sensitiveForm_->setRowVisible(row,kinds);
+  for(auto* kind:std::as_const(sensitiveKinds_))if(auto* row=rowOf(kind))sensitiveForm_->setRowVisible(row,kinds);
+ }
+ for(auto* kind:std::as_const(sensitiveKinds_))kind->setEnabled(kinds);
+ if(sensitiveApplyAll_)sensitiveApplyAll_->setEnabled(kinds);
 }
 void SettingsWindow::refreshDiagnostics(){
  refreshRecordingInputs();
@@ -1909,20 +2065,20 @@ void SettingsWindow::updateResourceLimits(){
 void SettingsWindow::updateLimitHints(){
  const auto disk=effectiveLimits_["disk"].toObject();const auto reserve=disk["reserveBytes"].toInteger(-1);
  bool shared=true;const auto first=effectiveLimits_.value("maxFileBytes");shared=!first.isUndefined();for(const auto& key:Settings::artifactByteLimitKeys())shared&=numbers_.value(key)->text().trimmed().compare("auto",Qt::CaseInsensitive)==0&&effectiveLimits_.value(key)==first;
- uploadReserveHint_->setText(shared?(first.isNull()?QString("No limit on this computer"):first.isDouble()?ByteSize::summary(first.toInteger())+" on this computer":QString{})+(reserve>0?" · keeps "+ByteSize::summary(reserve)+" free":QString{}):QString{});uploadReserveHint_->setVisible(!uploadReserveHint_->text().isEmpty());
+ uploadReserveHint_->setText(shared?(first.isNull()?QString("1,024 GB on this computer"):first.isDouble()?ByteSize::summary(first.toInteger())+" on this computer":QString{})+(reserve>0?" · keeps "+ByteSize::summary(reserve)+" free":QString{}):QString{});uploadReserveHint_->setVisible(!uploadReserveHint_->text().isEmpty());
  for(auto it=limitHints_.begin();it!=limitHints_.end();++it){
   const bool automatic=numbers_.value(it.key())->text().trimmed().compare("auto",Qt::CaseInsensitive)==0;const auto value=effectiveLimits_.value(it.key());
   QString text;
-  if(automatic&&value.isNull())text="No limit on this computer"+(reserve>0?" · keeps "+ByteSize::summary(reserve)+" free":QString{});
+  if(automatic&&value.isNull())text="1,024 GB on this computer"+(reserve>0?" · keeps "+ByteSize::summary(reserve)+" free":QString{});
   else if(automatic&&value.isDouble())text=ByteSize::summary(value.toInteger())+" on this computer";
   it.value()->setText(text);it.value()->setVisible(!shared&&!text.isEmpty());
-  it.value()->setToolTip(text.isEmpty()?QString{}:QString("On this computer, Auto sets no size limit of put.gd's own. Each upload still needs room on the disk: put.gd keeps %1 free (5% of the disk, between 1 and 4 GB), and the destination's own maximum object size applies.").arg(ByteSize::summary(qMax<qint64>(reserve,0))));
+  it.value()->setToolTip(text.isEmpty()?QString{}:QString("Auto uses a 1,024 GB ceiling here. put.gd still keeps %1 free (5% of disk, 1–4 GB), and destination size limits still apply.").arg(ByteSize::summary(qMax<qint64>(reserve,0))));
  }
 }
 void SettingsWindow::addS3Profile(const QString& defaultLabel,const QString& name,const QString& provider){
  flushTyping();storeProfile();draft_=candidate();auto profiles=draft_["profiles"].toArray();if(profiles.size()>=32){status({"profile_limit","At most 32 destinations are supported",{}});return;}
  bool accepted=false;// An agent names the destination itself (ui.r2Destination add); a person types it in the dialog.
- const auto destinationName=name.isEmpty()?QInputDialog::getText(this,"Add destination","Destination name",QLineEdit::Normal,defaultLabel,&accepted).trimmed():(accepted=true,name.trimmed());if(!accepted||destinationName.isEmpty())return;
+ const auto destinationName=name.isEmpty()?QInputDialog::getText(this,"Add destination — put.gd","Destination name",QLineEdit::Normal,defaultLabel,&accepted).trimmed():(accepted=true,name.trimmed());if(!accepted||destinationName.isEmpty())return;
  QJsonObject restored=provisionalProfile_.value("profile").toObject();
  QString id=restored.value("id").toString();int number=1;
  // #1704: a new ID is one neither this window nor the file has, so a destination being removed
@@ -1965,12 +2121,12 @@ void SettingsWindow::loadProfile(){
  // The form shows this destination's request; another destination's notice does not follow it.
  uploader_->setSettings(http?s:CustomUploaderPanel::defaultSettings());sftpPanel_->setSettings(sftpDest?s:SftpPanel::defaultSettings());if(shownProfile!=p["id"].toString()){sftpClearPending_=false;sftpPanel_->keyChooser().cancel();sftpPanel_->clearOffers();sftpPanel_->setResolved({});sftpInspected_.clear();}if(shownProfile!=p["id"].toString()){uploader_->setNotice({});s3OtherService_={};}
  providerType_->setCurrentIndex(providerType_->findData(p["provider"].toString()));const bool proton=p["provider"]=="proton-drive";protonPanel_->setVisible(proton);protonAccountUid_=s["accountRootUid"].toString();protonAccountEmail_.clear();protonShare_->setChecked(s["shareByDefault"].toBool(true));protonExpiration_->setValue(s["linkExpirationDays"].toInt());protonTimeout_->setValue(s["requestTimeoutMs"].toInt(120000)/1000.0);protonFolder_->clear();addProtonFolder(protonFolder_,s["folderUid"].toString(),s["folderName"].toString());
- findControl<QPushButton*>("storeCredentials")->setVisible(storage||http||dav||sftpDest);findControl<QPushButton*>("testDestination")->setVisible(storage||proton||http||dav||sftpDest);access_->setVisible(storage||dav);secret_->setVisible(storage||dav);token_->setVisible(s3);for(auto it=s3_.begin();it!=s3_.end();++it){auto v=s[it.key()];setInputText(it.value(),v.isDouble()?ByteSize::exact(v.toInteger(),connectionUnit(it.key())):v.toString());allowControl(it.value(),s3||(b2&&b2SharedKeys().contains(it.key()))||(r2&&r2::settingKeys().contains(it.key())));}allowControl(b2LinkMode_,storage);allowControl(b2LinkDays_,storage);b2LinkMode_->setItemData(1,s3||r2?"presigned":"authorized");b2LinkMode_->setCurrentIndex(qMax(0,b2LinkMode_->findData(s["linkMode"].toString("public"))));b2LinkDays_->setValue(s["linkValidityDays"].toInt(b2::maximumLinkDays));s3_["region"]->setProperty("previousRegion",s["region"].toString());allowControl(regionChoices_,s3);allowControl(r2AccountId_,r2);allowControl(r2Jurisdiction_,r2);r2AccountId_->setText(r2?s["accountId"].toString():QString());if(r2&&!r2BucketFrom_.contains(p["id"].toString()))r2BucketFrom_[p["id"].toString()]=s["accountId"].toString()+"|"+s["jurisdiction"].toString("default");r2Jurisdiction_->setCurrentIndex(qMax(0,r2Jurisdiction_->findData(s["jurisdiction"].toString("default"))));allowControl(acl_,s3);allowControl(addressing_,s3);acl_->setCurrentIndex(acl_->findData(s["aclMode"].toString()));addressing_->setCurrentIndex(addressing_->findData(s["addressing"].toString()));allowControl(providerJson_,!storage);providerJson_->setPlainText(proton||b2||r2||http||dav||sftpDest?QString{}:QString::fromUtf8(QJsonDocument(s).toJson(QJsonDocument::Indented)));auto ref=p["credentials"].toObject();credentialMode_->setCurrentIndex(credentialMode_->findData(ref["mode"].toString()));reference_->setText(ref["reference"].toString());if(profileIndex_>=0&&profileIndex_<profileEditors_.size()&&profileEditors_[profileIndex_].toObject().contains("id"))applyProfileEditor(profileEditors_[profileIndex_].toObject());restoreCredentialInputs();if(updateProviderVisibility_)updateProviderVisibility_();showS3SettingsProblems();loading_=previous;updateProtonAccountDisplay();updateSetupButton();refreshDestinationList();refreshCredentialHint();if(sftpDest)QTimer::singleShot(0,this,[this]{inspectSftp();});}
+ findControl<QPushButton*>("storeCredentials")->setVisible(storage||http||dav||sftpDest);findControl<QPushButton*>("testDestination")->setVisible(storage||proton||http||dav||sftpDest);access_->setVisible(storage||dav);secret_->setVisible(storage||dav);token_->setVisible(s3);for(auto it=s3_.begin();it!=s3_.end();++it){auto v=s[it.key()];setInputText(it.value(),v.isDouble()?ByteSize::exact(v.toInteger(),connectionUnit(it.key())):v.toString());allowControl(it.value(),s3||(b2&&b2SharedKeys().contains(it.key()))||(r2&&r2::settingKeys().contains(it.key())));}allowControl(b2LinkMode_,storage);allowControl(b2LinkDays_,storage);b2LinkMode_->setItemData(1,s3||r2?"presigned":"authorized");b2LinkMode_->setCurrentIndex(qMax(0,b2LinkMode_->findData(s["linkMode"].toString("public"))));b2LinkDays_->setValue(s["linkValidityDays"].toInt(b2::maximumLinkDays));s3_["region"]->setProperty("previousRegion",s["region"].toString());allowControl(regionChoices_,s3);allowControl(r2AccountId_,r2);allowControl(r2Jurisdiction_,r2);r2AccountId_->setText(r2?s["accountId"].toString():QString());if(r2&&!r2BucketFrom_.contains(p["id"].toString()))r2BucketFrom_[p["id"].toString()]=s["accountId"].toString()+"|"+s["jurisdiction"].toString("default");r2Jurisdiction_->setCurrentIndex(qMax(0,r2Jurisdiction_->findData(s["jurisdiction"].toString("default"))));allowControl(acl_,s3);allowControl(addressing_,s3);acl_->setCurrentIndex(acl_->findData(s["aclMode"].toString()));addressing_->setCurrentIndex(addressing_->findData(s["addressing"].toString()));allowControl(providerJson_,!storage);providerJson_->setPlainText(proton||b2||r2||http||dav||sftpDest?QString{}:QString::fromUtf8(QJsonDocument(s).toJson(QJsonDocument::Indented)));auto ref=p["credentials"].toObject();credentialMode_->setCurrentIndex(credentialMode_->findData(ref["mode"].toString()));reference_->setText(ref["reference"].toString());if(profileIndex_>=0&&profileIndex_<profileEditors_.size()&&profileEditors_[profileIndex_].toObject().contains("id"))applyProfileEditor(profileEditors_[profileIndex_].toObject());restoreCredentialInputs();if(updateProviderVisibility_)updateProviderVisibility_();loadEncryptPanel(false);showS3SettingsProblems();loading_=previous;updateProtonAccountDisplay();updateSetupButton();refreshDestinationList();refreshCredentialHint();if(sftpDest)QTimer::singleShot(0,this,[this]{inspectSftp();});}
 QJsonObject SettingsWindow::editedProfile()const{auto profiles=draft_["profiles"].toArray();if(profileIndex_<0||profileIndex_>=profiles.size())return {};auto p=profiles[profileIndex_].toObject();p["id"]=profileId_->text();p["label"]=profileLabel_->text();auto s=p["settings"].toObject();if(p["provider"]=="s3"){for(auto it=s3_.begin();it!=s3_.end();++it){if(it.key().endsWith("Ms")||it.key().startsWith("lowSpeed")){auto value=connectionValue(it.key(),inputText(it.value()));s[it.key()]=value;}else if(it.key()=="publicUrlBase"&&it.value()->text().isEmpty())s[it.key()]=QJsonValue::Null;else s[it.key()]=it.value()->text();}const auto linkMode=b2LinkMode_->currentData().toString();if(s.contains("linkMode")||linkMode!="public")s["linkMode"]=linkMode;if(s.contains("linkValidityDays")||linkMode!="public"||b2LinkDays_->value()!=7)s["linkValidityDays"]=b2LinkDays_->value();s["aclMode"]=acl_->currentData().toString();s["addressing"]=addressing_->currentData().toString();}else if(p["provider"]=="proton-drive"){s["accountRootUid"]=protonAccountUid_;s["folderUid"]=protonFolder_->currentData().toString();const auto folderName=protonFolder_->currentData(protonFolderNameRole).toString();if(folderName.isEmpty())s.remove("folderName");else s["folderName"]=folderName;s["shareByDefault"]=protonShare_->isChecked();s["linkExpirationDays"]=protonExpiration_->hasAcceptableInput()?QJsonValue(protonExpiration_->value()):QJsonValue(protonExpiration_->text());s["requestTimeoutMs"]=protonTimeout_->hasAcceptableInput()?QJsonValue(qRound64(protonTimeout_->value()*1000)):QJsonValue(protonTimeout_->text());}else if(p["provider"]==r2::providerId){
   // #1678: what the R2 form shows; the endpoint, region and addressing come from r2::s3Settings().
   QJsonObject r2;for(const auto& key:r2::settingKeys())if(s3_.contains(key)){auto* field=s3_.value(key);if(key.endsWith("Ms")||key.startsWith("lowSpeed"))r2[key]=connectionValue(key,inputText(field));else if(key=="publicUrlBase"&&field->text().isEmpty())r2[key]=QJsonValue::Null;else r2[key]=field->text();}
   r2["accountId"]=r2AccountId_->text();r2["jurisdiction"]=r2Jurisdiction_->currentData().toString();r2["linkMode"]=b2LinkMode_->currentData().toString();r2["linkValidityDays"]=b2LinkDays_->value();s=r2;
- }else if(p["provider"]=="backblaze-b2"){for(const auto& key:b2SharedKeys()){auto* field=s3_.value(key);if(key.endsWith("Ms"))s[key]=ByteSize::fromDecimal(inputText(field),1000);else if(key=="publicUrlBase"&&field->text().isEmpty())s[key]=QJsonValue::Null;else s[key]=field->text();}s["linkMode"]=b2LinkMode_->currentData().toString();s["linkValidityDays"]=b2LinkDays_->value();if(s["linkMode"]=="authorized")s["publicUrlBase"]=QJsonValue::Null;}else if(p["provider"]==CustomUploaderPanel::provider()){s=uploader_->settings();}else if(dav::isDav(p["provider"].toString())){s=dav_->settings();}else if(p["provider"]==SftpPanel::provider()){s=sftpPanel_->settings();}else {auto parsed=QJsonDocument::fromJson(providerJson_->toPlainText().toUtf8());if(parsed.isObject())s=parsed.object();else s={{"invalidJson",true}};}p["settings"]=s;p["credentials"]=QJsonObject{{"mode",credentialMode_->currentData().toString()},{"reference",credentialMode_->currentData().toString()=="session"?QJsonValue(QJsonValue::Null):QJsonValue(reference_->text().isEmpty()&&p["provider"]==SftpPanel::provider()?"putgd/sftp/"+p["id"].toString():reference_->text())}};return p;}
+ }else if(p["provider"]=="backblaze-b2"){for(const auto& key:b2SharedKeys()){auto* field=s3_.value(key);if(key.endsWith("Ms"))s[key]=ByteSize::fromDecimal(inputText(field),1000);else if(key=="publicUrlBase"&&field->text().isEmpty())s[key]=QJsonValue::Null;else s[key]=field->text();}s["linkMode"]=b2LinkMode_->currentData().toString();s["linkValidityDays"]=b2LinkDays_->value();if(s["linkMode"]=="authorized")s["publicUrlBase"]=QJsonValue::Null;}else if(p["provider"]==CustomUploaderPanel::provider()){s=uploader_->settings();}else if(dav::isDav(p["provider"].toString())){s=dav_->settings();}else if(p["provider"]==SftpPanel::provider()){s=sftpPanel_->settings();}else {auto parsed=QJsonDocument::fromJson(providerJson_->toPlainText().toUtf8());if(parsed.isObject())s=parsed.object();else s={{"invalidJson",true}};}p["settings"]=s;p["credentials"]=QJsonObject{{"mode",credentialMode_->currentData().toString()},{"reference",credentialMode_->currentData().toString()=="session"?QJsonValue(QJsonValue::Null):QJsonValue(reference_->text().isEmpty()&&p["provider"]==SftpPanel::provider()?"putgd/sftp/"+p["id"].toString():reference_->text())}};if(encryptPanel_)p=encryptPanel_->apply(p);return p;}
 void SettingsWindow::storeProfile(){
  auto profiles=draft_["profiles"].toArray();if(profileIndex_<0||profileIndex_>=profiles.size())return;
  while(profileEditors_.size()<profiles.size())profileEditors_.append(QJsonValue::Null);
@@ -2175,7 +2331,7 @@ void SettingsWindow::showUpdateChannel(){
 void SettingsWindow::refreshUpdateStatus(){
  const auto update=settings_.diagnostics()["update"].toObject();const auto build=update["build"].toObject();const auto result=update["result"].toObject();
  const bool supported=update["supported"].toBool();
- updatesIntro_->setVisible(supported);updatesIntro_->setText(checkUpdates_->isChecked()?"Checks app.put.gd once a day. Nothing installs automatically.":"Checks app.put.gd when you choose Check now. Nothing installs automatically.");
+ updatesIntro_->setVisible(supported);updatesIntro_->setText(checkUpdates_->isChecked()?"Checks app.put.gd once a day. Nothing installs automatically.":"Checks app.put.gd when you select Check now. Nothing installs automatically.");
  // The choice shows this build's channel until it is changed (#344).
  showUpdateChannel();
  // A build that never checks has nothing to choose: only the reason shows.
@@ -2201,8 +2357,8 @@ void SettingsWindow::refreshUpdateStatus(){
  if(!other.isEmpty()){
   const auto to=other["channel"].toString();
   otherChannelText_->setText(to=="stable"?
-   QString("To move to stable, run these commands in a terminal. Stable is usually older than a nightly, so the last command installs it as a downgrade. Leave it out to keep this version until a newer stable release is out; your system updater then installs it."):
-   QString("To move to nightly, run these commands in a terminal. Nightly builds come from the newest code every day, so they're usually newer than the stable release."));
+   QString("Run these commands in a terminal to switch to stable. Because stable is usually older than nightly, the last command downgrades put.gd. Omit it to wait for a newer stable release."):
+   QString("Run these commands in a terminal to switch to nightly. Nightly builds update daily from the latest code."));
   QStringList commands;for(const auto& command:other["commands"].toArray())commands.append(command.toString());
   otherChannelCommands_->setText(commands.join(" &&\n"));
  }
@@ -2221,17 +2377,17 @@ void SettingsWindow::refreshUpdateStatus(){
  else if(switching&&!offer.isEmpty()){
   const auto target=offer["to"].toString()+" "+offer["version"].toString();
   text=offer["older"].toBool()?capitalized(target)+" is older than this "+build["channel"].toString()+" build ("+current+"). Switching installs the older version in its place.":
-   capitalized(target)+" is available. This is "+build["channel"].toString()+" "+current+"; switching replaces it with the "+offer["to"].toString()+" release.";
+   capitalized(target)+" is available. This is "+build["channel"].toString()+" "+current+". Switching replaces it with the "+offer["to"].toString()+" release.";
  }
  else if(switching&&!result.isEmpty()&&result["latest"].isNull())
-  text="There's no "+channel+" release yet. This "+build["channel"].toString()+" build ("+current+") stays as it is, and doesn't get "+build["channel"].toString()+
-   " updates while "+capitalized(channel)+" is chosen. put.gd offers the switch once the first "+channel+" release is out.";
+  text="No "+channel+" release is out yet. This "+build["channel"].toString()+" build ("+current+") stays installed without "+build["channel"].toString()+
+   " updates while "+capitalized(channel)+" is selected.";
  else if(!older.isEmpty())
-  text="Your system now updates put.gd from the "+channel+" repository. "+capitalized(channel)+" "+older["version"].toString()+" is older than this "+build["channel"].toString()+" build ("+current+
-   "), so the system updater keeps this version until a newer "+channel+" release is out. To install "+channel+" "+older["version"].toString()+" now, run the command below.";
+  text="Your system tracks the "+channel+" repository. "+capitalized(channel)+" "+older["version"].toString()+" is older than this "+build["channel"].toString()+" build ("+current+
+   "), so your updater will wait for a newer "+channel+" release. Run the command below to downgrade now.";
  else if(managed&&channel!=build["channel"].toString()&&!result.isEmpty()&&result["latest"].isNull())
-  text="There's no "+channel+" release yet. Your system updates put.gd from the "+channel+" repository, so this "+build["channel"].toString()+" build ("+current+
-   ") stays as it is until the first "+channel+" release, which the system updater then installs.";
+  text="No "+channel+" release is out yet. Your system tracks the "+channel+" repository, so this "+build["channel"].toString()+" build ("+current+
+   ") stays until the first "+channel+" release arrives.";
  else if(available&&managed)text="put.gd "+result["latest"].toString()+" is available from put.gd's "+action["channel"].toString()+" repository. This is "+current+".";
  else if(available)text="put.gd "+result["latest"].toString()+" is available. This is "+current+".";
  else if(!result.isEmpty()&&result["latest"].isNull())text="No "+channel+" release has been published yet. This is "+current+".";
@@ -2240,7 +2396,7 @@ void SettingsWindow::refreshUpdateStatus(){
  if(!update["checking"].toBool()){
   if(!update["checkedAt"].isNull())text+=" Checked "+localTime(update["checkedAt"].toString())+".";
   const auto error=update["error"].toObject();
-  if(!error.isEmpty())text+=" The last check failed: "+error["message"].toString()+".";
+  if(!error.isEmpty())text+=" The last check failed: "+endSentence(error["message"].toString());
   if(!update["nextCheckAt"].isNull())text+=" Next check "+localTime(update["nextCheckAt"].toString())+".";
   else if(!update["check"].toBool())text+=" Daily checks are off.";
  }
@@ -2298,7 +2454,7 @@ void SettingsWindow::refreshInstallStatus(const QJsonObject& update,bool availab
    howText+" on "+localTime(installed["installedAt"].toString())+".");
   return;
  }
- Ui::feedback(installStatus_,"The update wasn't installed: "+error["message"].toString()+".",true);
+ Ui::feedback(installStatus_,"The update wasn't installed: "+endSentence(error["message"].toString()),true);
 }
 void SettingsWindow::checkForUpdates(std::function<void(Error,QJsonObject)> done){
  checkNow_->setEnabled(false);Ui::feedback(updateStatus_,"Checking…");
@@ -2310,7 +2466,7 @@ void SettingsWindow::checkForUpdates(std::function<void(Error,QJsonObject)> done
 void SettingsWindow::refreshLoggingStatus(){
  const auto data=settings_.diagnostics();const auto logging=data["logging"].toObject();
  const auto expires=logging["debugLoggingExpiresAt"].toString();
- debugLoggingStatus_->setText(logging["debugLogging"].toBool()&&!expires.isEmpty()?"On. Turns itself off at "+localTime(expires)+".":debugLogging_->isChecked()?QString("On. Turns itself off 24 hours after it was turned on."):QString("Records detailed logs for a maintainer and turns itself off after 24 hours."));debugLoggingStatus_->setText(debugLoggingStatus_->text()+" Credentials, tokens and file contents are never logged.");static_cast<PreferenceCaption*>(debugLoggingStatus_)->refreshHeight();
+ debugLoggingStatus_->setText(logging["debugLogging"].toBool()&&!expires.isEmpty()?"On. Turns off automatically at "+localTime(expires)+".":debugLogging_->isChecked()?QString("On. Turns off automatically after 24 hours."):QString("Writes detailed troubleshooting logs locally and turns off automatically after 24 hours."));debugLoggingStatus_->setText(debugLoggingStatus_->text()+" Never logs credentials, tokens, or file contents.");static_cast<PreferenceCaption*>(debugLoggingStatus_)->refreshHeight();
  if(!logging["available"].toBool(true)||logging.isEmpty())logSummary_->setText(logging.isEmpty()?QString("Log status isn't available yet."):"The log folder isn't available: "+logging["directory"].toString());
  else{
   const int files=logging["files"].toInt();const auto oldest=logging["oldestRecord"].toString();const auto retention=logging["retention"].toObject();
@@ -2327,7 +2483,7 @@ void SettingsWindow::refreshLoggingStatus(){
  if(last.isEmpty())uncleanExit_->setText(unclean.isEmpty()?QString("Not available yet."):QString("None recorded."));
  else{
   const auto version=last["previousVersion"].toString();const auto when=localTime(last["previousStart"].toString());
-  const auto cause=last["cause"]=="signal"?QString("ended by signal %1 (for example a logout)").arg(last["signal"].toInt()):QString("stopped unexpectedly: a crash, a forced kill or a power loss");
+  const auto cause=last["cause"]=="signal"?QString("ended by signal %1 (for example a logout)").arg(last["signal"].toInt()):QString("stopped unexpectedly (a crash, forced kill, or power loss)");
   uncleanExit_->setText("put.gd"+(version.isEmpty()?QString{}:" "+version)+" started "+when+" and "+cause+". Found at the next start, "+localTime(last["detectedAt"].toString())+(unclean["detected"].toBool()?" (this start).":"."));
   Ui::role(uncleanExit_,last["cause"]=="signal"?"muted":"warning");
  }
@@ -2337,7 +2493,10 @@ void SettingsWindow::clearLogs(std::function<void(Error,QJsonObject)> done){
  settings_.request("logs.clear",{},this,[g=QPointer<SettingsWindow>(this),done](Error error,QJsonObject result){
   if(g){
    g->clearLogs_->setEnabled(true);
-   if(error)g->status(error);else Ui::feedback(plain(g->status_),QString("Logs cleared: %1 files, %2 removed.").arg(result["removedFiles"].toInt()).arg(ByteSize::summary(result["removedBytes"].toInteger())));
+   if(error)g->status(error);else{
+    const int reports=result["removedReports"].toInt();
+    Ui::feedback(plain(g->status_),QString("Logs cleared: %1 files, %2 removed.").arg(result["removedFiles"].toInt()).arg(ByteSize::summary(result["removedBytes"].toInteger()))+(reports==1?QString(" 1 false-alarm report removed."):reports>1?QString(" %1 false-alarm reports removed.").arg(reports):QString()));
+   }
    // The log's new figures come with the next snapshot.
    g->settings_.refreshSnapshot([g,done,error,result](Error){if(g)g->refreshLoggingStatus();if(done)done(error,result);});return;
   }
@@ -2371,12 +2530,12 @@ QJsonObject SettingsWindow::diagnosticsState()const{
  return state;
 }
 bool SettingsWindow::chooseOutputFolder(QLineEdit* field){
- return folderChooser_->open({FileDialog::Mode::Folder,"Choose output folder",field->text(),{},{}},[this,field=QPointer<QLineEdit>(field)](const FileDialog::Result& result){if(field)outputFolderChosen(field,result);});
+ return folderChooser_->open({FileDialog::Mode::Folder,"Choose output folder — put.gd",field->text(),{},{}},[this,field=QPointer<QLineEdit>(field)](const FileDialog::Result& result){if(field)outputFolderChosen(field,result);});
 }
 // A cancel says nothing; a failure is not a cancel: it is shown under the row
 // whose Browse… opened it, the folder unchanged, with Try again.
 void SettingsWindow::outputFolderChosen(QLineEdit* field,const FileDialog::Result& result){
- if(auto* failure=chooserFailures_.value(field)){failure->setVisible(result.failed());if(result.failed())failure->findChild<QLabel*>()->setText(chooserFailureText(result.error)+" The folder is unchanged.");}
+ if(auto* failure=chooserFailures_.value(field)){failure->setVisible(result.failed());if(result.failed())failure->findChild<QLabel*>()->setText(chooserFailureText(result.error));}
  if(result.chosen()){field->setText(result.path);queueEdit(field);}
 }
 void SettingsWindow::folderChooserFinished(const QString& dialog,const QString& field,const FileDialog::Result& result){
@@ -2401,7 +2560,7 @@ void SettingsWindow::fileDialogCommand(const QString& dialog,const QString& acti
  }else if(action=="open"&&!chooser->isOpen()){
   QLineEdit* target=field.isEmpty()||field=="root"?root_:folders_.value(field);
   if(!target){reply({"invalid_request","field is root, images, videos, text or other.",{}},{});return;}
-  tabs_->setCurrentIndex(1);chooseOutputFolder(target);
+  showPage("Output");chooseOutputFolder(target);
  }else if(action=="open"){reply({"file_dialog_open","Choose output folder is already open.",{}},chooser->state());return;}
  if(action=="cancel")chooser->cancel();
  reply({},chooser->state());
@@ -2411,17 +2570,17 @@ void SettingsWindow::diagnosticsCommand(const QJsonObject& params,std::function<
  auto* dialog=static_cast<DiagnosticsPackageDialog*>(packageDialog_.data());const bool open=dialog&&dialog->isVisible();
  auto withState=[g=QPointer<SettingsWindow>(this),reply](Error error,QJsonObject result){if(!g){reply(error,result);return;}auto state=g->diagnosticsState();if(!result.isEmpty())state["result"]=result;reply(error,state);};
  if(action=="inspect"){reply({},diagnosticsState());return;}
- if(action=="setDesktopDetails"){if(!params["enabled"].isBool()){reply({"invalid_request","setDesktopDetails takes enabled, true or false.",{}},{});return;}tabs_->setCurrentIndex(advancedTab);findChild<QToolButton*>("desktopSupportDetailsToggle")->setChecked(params["enabled"].toBool());reply({},diagnosticsState());return;}
+ if(action=="setDesktopDetails"){if(!params["enabled"].isBool()){reply({"invalid_request","setDesktopDetails takes enabled, true or false.",{}},{});return;}showPage("Advanced");findChild<QToolButton*>("desktopSupportDetailsToggle")->setChecked(params["enabled"].toBool());reply({},diagnosticsState());return;}
  if(action=="copyDetails"){findChild<QPushButton*>("copyDesktopDetails")->click();reply({},diagnosticsState());return;}
  if(action=="showConfigFolder"){host::showInFolder(settings_.path(),[withState](const QJsonObject& result){withState(result["opened"].toBool()?Error{}:Error{"folder_open_failed","Couldn't show the configuration file in its folder.",{}},result);});return;}
  if(action=="refreshDesktopSupport"){settings_.refreshSnapshot([g=QPointer<SettingsWindow>(this),withState](Error error){if(g)g->refreshDiagnostics();withState(error,{});});return;}
  if(action=="setDebugLogging"){
   if(!params["enabled"].isBool()){reply({"invalid_request","setDebugLogging takes enabled, true or false.",{}},{});return;}
   // The checkbox autosaves like any setting; inspect shows when the resident accepted it.
-  tabs_->setCurrentIndex(advancedTab);debugLogging_->setChecked(params["enabled"].toBool());flushAutosave();refreshLoggingStatus();reply({},diagnosticsState());return;
+  showPage("Advanced");debugLogging_->setChecked(params["enabled"].toBool());flushAutosave();refreshLoggingStatus();reply({},diagnosticsState());return;
  }
- if(action=="clearLogs"){tabs_->setCurrentIndex(advancedTab);clearLogs(withState);return;}
- if(action=="openPackage"){tabs_->setCurrentIndex(advancedTab);openDiagnosticsPackage(params["operation"].toString());dialog=static_cast<DiagnosticsPackageDialog*>(packageDialog_.data());if(params.contains("includeNames"))dialog->setIncludeNames(params["includeNames"].toBool());dialog->whenPreviewed([withState](Error error,QJsonObject){withState(error,{});});return;}
+ if(action=="clearLogs"){showPage("Advanced");clearLogs(withState);return;}
+ if(action=="openPackage"){showPage("Advanced");openDiagnosticsPackage(params["operation"].toString());dialog=static_cast<DiagnosticsPackageDialog*>(packageDialog_.data());if(params.contains("includeNames"))dialog->setIncludeNames(params["includeNames"].toBool());dialog->whenPreviewed([withState](Error error,QJsonObject){withState(error,{});});return;}
  if(!open){reply({"diagnostics_dialog_closed","Open Create diagnostics package first (action openPackage).",{}},{});return;}
  if(action=="setPackage"){
   if(params.contains("folder"))if(auto error=dialog->setFolder(params["folder"].toString(),true)){reply(error,{});return;}
@@ -2500,6 +2659,9 @@ void SettingsWindow::showRandomNameRows(){
  const bool random=naming_->currentData()=="generated";const bool string=random&&randomStyle_->currentData()=="string";
  if(auto* row=rowOf(randomStyle_))namingForm_->setRowVisible(row,random);
  for(QWidget* control:{static_cast<QWidget*>(randomLength_),static_cast<QWidget*>(randomUppercase_),static_cast<QWidget*>(randomDigits_)})if(auto* row=rowOf(control))namingForm_->setRowVisible(row,string);
+ // #2151: Random names reads none of the templates, so their disclosure hides; they stay saved.
+ if(auto* row=rowOf(patternRow_))namingForm_->setRowVisible(row,!random);
+ if(auto* row=rowOf(patternPanel_))namingForm_->setRowVisible(row,!random&&patternToggle_&&patternToggle_->isChecked());
  emit viewStateChanged();
 }
 void SettingsWindow::queueEdit(QWidget* control,QString path){
@@ -2643,6 +2805,8 @@ void SettingsWindow::queueDestinationEdit(QWidget* control,const QString& edited
  if(profileIndex_<0)return;
  if(providerType_->currentData()=="proton-drive")updateProtonAccountDisplay();
  const auto profile=editedProfile();const auto id=profile["id"].toString();if(id.isEmpty())return;
+ // #2079: an edited connection is untested for Encrypted links until its own Test passes.
+ if(edited!="encrypt")loadEncryptPanel(true);
  // A destination switched to another service here isn't saved field by field: until its new service
  // is saved, each edit sends all of it, so a field never lands in the old service's settings.
  // Only a service changed in this window counts: one another writer changed is never undone from here.
@@ -2721,7 +2885,7 @@ void SettingsWindow::dropRoutesTo(const QString& id,const QString& reason){
  // Actions set to inherit a default output the file doesn't have, and that is no longer queued,
  // have nothing to inherit: the resident would refuse them.
  if(!acceptedDocument().value("captureDefaults").isObject()&&!queued("/captureDefaults"))saveQueue_.erase(std::remove_if(saveQueue_.begin(),saveQueue_.end(),[](const SaveOperation& op){return op.key.startsWith("routing:/actions/")&&setsInheritance(op);}),saveQueue_.end());
- if(saveQueue_.size()!=before){const auto message=reason.isEmpty()?QStringLiteral("A route to a destination removed elsewhere wasn't saved."):reason;if(!removedElsewhere_.contains(message))removedElsewhere_.append(message);answered_=true;}
+ if(saveQueue_.size()!=before){const auto message=reason.isEmpty()?QStringLiteral("Capture settings for a destination removed elsewhere weren't saved."):reason;if(!removedElsewhere_.contains(message))removedElsewhere_.append(message);answered_=true;}
 }
 void SettingsWindow::queueOrder(){
  SaveOperation op;op.kind=SaveOperation::Kind::Order;op.key="order";op.order=profileOrder();op.controls[QString()]=destinationList_;
@@ -2751,7 +2915,7 @@ void SettingsWindow::queueRouting(QWidget* control,const QString& onlyFor){
   if(!onlyFor.isEmpty()&&shown!=onlyFor&&!(inherits&&inherited==onlyFor))continue;
   if(removing.contains(named)&&shown.isEmpty()&&!queued(path))continue;
   // A route to an add refused outright waits for nothing: it goes once that add is saved.
-  if(refusedAdd(shown)||(inherits&&refusedAdd(inherited))){const auto message=QStringLiteral("A route to a destination that wasn't saved isn't saved yet.");if(!removedElsewhere_.contains(message)){removedElsewhere_.append(message);answered_=true;}continue;}
+  if(refusedAdd(shown)||(inherits&&refusedAdd(inherited))){const auto message=QStringLiteral("Capture settings for an unsaved destination haven't been saved yet.");if(!removedElsewhere_.contains(message)){removedElsewhere_.append(message);answered_=true;}continue;}
   // A route set back to the accepted one still goes when a queued or sent operation is changing it.
   // With no default output in the file, the sharing mode shown is the Region action's: it goes
   // only if the user changed it.
@@ -2869,7 +3033,7 @@ QJsonObject SettingsWindow::applyOperation(QJsonObject doc,const SaveOperation& 
 void SettingsWindow::updateCaptureInheritance(){
  auto describe=[this](QLabel* label,bool upload){
   const bool local=keep_->isChecked();
-  const auto text=upload?(local?QString("Uploads to the selected destination and keeps a local copy."):QString("Uploads to the selected destination; no local copy is kept.")):(local?QString("Uploads are off; keeps a local copy in your folders."):QString("New captures have no output. Choose a destination or turn on Keep a local copy."));
+  const auto text=upload?(local?QString("Uploads to the selected destination and keeps a local copy."):QString("Uploads to the selected destination without a local copy.")):(local?QString("Uploads are off. Keeps a local copy in your folders."):QString("New captures have no output. Choose a destination or turn on Keep a local copy."));
   if(label==captureOutputNotice_){label->setText(text);Ui::role(label,!upload&&!local?"warning":"secondary");}else Ui::feedback(label,text,!upload&&!local);
  };
  const auto defaultLabel=[this](QComboBox* profile){const auto resolved=destinationDefaultSharing(profile->currentData().toString());return resolved.isEmpty()?sharingLabel("default"):QString("Destination default — ")+(resolved=="private"?"private upload":"shared link");};
@@ -2951,9 +3115,9 @@ void SettingsWindow::queueCaptureEdit(QWidget* control){
 }
 QString SettingsWindow::autosaveText()const{
  if(conflict_)return "Settings changed elsewhere — reload to continue.";
- if(autosaveBlocked_)return "Couldn’t save changes — retry saving.";
- if(!protonPassword_->text().isEmpty())return "Choose "+findControl<QPushButton*>("storeProtonPassword")->text()+" to apply the link password";
- if(!access_->text().isEmpty()||(!savedSecretShown_&&!secret_->text().isEmpty())||!token_->text().isEmpty())return "Choose "+credentialStoreButton_->text()+" to apply credentials";
+ if(autosaveBlocked_)return "Couldn't save changes. Select Retry saving.";
+ if(!protonPassword_->text().isEmpty())return "Select "+findControl<QPushButton*>("storeProtonPassword")->text()+" to apply the link password";
+ if(!access_->text().isEmpty()||(!savedSecretShown_&&!secret_->text().isEmpty())||!token_->text().isEmpty())return "Select "+credentialStoreButton_->text()+" to apply credentials";
  return {};
 }
 void SettingsWindow::clearCompletedFeedback(){
@@ -2971,19 +3135,46 @@ void SettingsWindow::revealAndFocus(QWidget* target){
  });
 }
 void SettingsWindow::showLocalCopySettings(){
- tabs_->setCurrentIndex(1);revealAndFocus(keep_);
+ showPage("Output");revealAndFocus(keep_);
 }
+const QStringList& SettingsWindow::pageKeys(){static const QStringList keys{"General","Capture","Output","Text","Shortcuts","Advanced","Errors"};return keys;}
+QString SettingsWindow::pageName(const QString& key){static const QHash<QString,QString> names{{"Output","Save & share"},{"Text","Text & redaction"},{"Shortcuts","Hotkeys"},{"Errors","Error log"}};return names.value(key,key);}
+int SettingsWindow::pageIndex(const QString& key)const{for(int i=0;i<tabs_->count();++i)if(tabs_->tabText(i)==key)return i;return -1;}
+QString SettingsWindow::currentPage()const{return tabs_->tabText(tabs_->currentIndex());}
+bool SettingsWindow::showPage(const QString& key){const int index=pageIndex(key);if(index<0)return false;tabs_->setCurrentIndex(index);return true;}
 void SettingsWindow::showCaptureSettings(const QStringList& affectedActions){
  outputRecoveryActions_=affectedActions;updateCaptureInheritance();
- tabs_->setCurrentIndex(1);if(auto* scroll=qobject_cast<QScrollArea*>(tabs_->widget(1)))scroll->verticalScrollBar()->setValue(0);
+ showPage("Output");if(auto* scroll=qobject_cast<QScrollArea*>(tabs_->widget(pageIndex("Output"))))scroll->verticalScrollBar()->setValue(0);
  QStringList targets=affectedActions;if(targets.isEmpty())for(const auto& action:Settings::presentationOrder())if(!useCaptureDefault_[action]->isChecked())targets<<action;
  QWidget* target=captureProfile_;bool overriding=false;
  for(const auto& action:std::as_const(targets))if(actionProfiles_.contains(action)&&!useCaptureDefault_[action]->isChecked()){target=actionProfiles_[action];overriding=true;break;}
  captureExceptions_->setChecked(overriding);
  revealAndFocus(target);
 }
+bool SettingsWindow::showEncryptedLinks(const QString& profileId){
+ if(profileId.isEmpty()||profileIndex_<0||profileId_->text()!=profileId)return false;
+ // #2145: a destination that can never encrypt has no card: its page opens as Destinations opens it.
+ if(encryptPanel_&&!encryptPanel_->shown()){revealEncryptFor_.clear();return true;}
+ // Kept until the card is on screen: a fresh window shows its page, and lays it out, only later.
+ revealEncryptFor_=profileId;revealEncryptedLinks();return true;
+}
+void SettingsWindow::revealEncryptedLinks(){
+ if(revealEncryptFor_.isEmpty())return;
+ QTimer::singleShot(0,this,[this]{
+  // findControl: the destination page may live in the main window, outside this one.
+  auto* section=findControl<QWidget*>("encryptedLinksSection");
+  if(revealEncryptFor_.isEmpty()||!section||!encryptPanel_||profileId_->text()!=revealEncryptFor_){if(profileId_->text()!=revealEncryptFor_)revealEncryptFor_.clear();return;}
+  if(!encryptPanel_->shown()){revealEncryptFor_.clear();return;}
+  if(!section->isVisible())return;
+  auto* test=findControl<QPushButton*>("encryptedLinksTest");
+  QWidget* target=test&&test->isVisible()&&test->isEnabled()?static_cast<QWidget*>(test):encryptPanel_->control();
+  for(auto* parent=section->parentWidget();parent;parent=parent->parentWidget())if(auto* scroll=qobject_cast<QScrollArea*>(parent)){if(auto* layout=scroll->widget()->layout())layout->activate();scroll->ensureWidgetVisible(section,24,24);scroll->ensureWidgetVisible(target,24,24);break;}
+  target->setFocus(Qt::TabFocusReason);target->setAttribute(Qt::WA_KeyboardFocusChange);target->window()->setAttribute(Qt::WA_KeyboardFocusChange);target->update();
+  revealEncryptFor_.clear();
+ });
+}
 void SettingsWindow::showUpdates(){
- tabs_->setCurrentIndex(0);revealUpdates_=true;revealUpdates();
+ showPage("General");revealUpdates_=true;revealUpdates();
  // The action the update state offers, else Check now, else the status itself.
  QTimer::singleShot(0,this,[this]{
   QWidget* target=updateStatus_;
@@ -3051,7 +3242,7 @@ void SettingsWindow::queueDraftDifferences(const QJsonObject& base,bool withOrde
 bool SettingsWindow::replayRestoredDraft(){
  // An older checkpoint saved no base, and the file has changed since: what the user changed can't
  // be told from what changed elsewhere, so nothing is guessed.
- if(restoredBase_.isEmpty()){status({"config_conflict",QStringLiteral("Changes made before an update can't be merged automatically; Reload discards them."),{}});return false;}
+ if(restoredBase_.isEmpty()){status({"config_conflict",QStringLiteral("Changes made before an update can't be merged automatically. Reload from file… discards them."),{}});return false;}
  auto later=std::exchange(saveQueue_,{});
  // A kept destination order is never replayed; a move made since restoring is queued already (#1716).
  queueDraftDifferences(restoredBase_,false);
@@ -3082,7 +3273,10 @@ void SettingsWindow::drainSaves(){
   const auto doc=applyOperation(acceptedDocument(),op);
   if(doc==acceptedDocument()){operationSettled(op);continue;}
   saving_=true;sending_=op;emit viewStateChanged();
-  settings_.saveAsync(doc,observed_,[g=QPointer<SettingsWindow>(this),op,doc](Result result){if(g)g->saveAnswered(op,result,doc);});
+  // A restored checkpoint's base with this operation as it is sent now; it replaces the base once
+  // the save is accepted (#1735).
+  const auto restoredSent=restoredDraft_&&!restoredBase_.isEmpty()?applyOperation(restoredBase_,op):QJsonObject{};
+  settings_.saveAsync(doc,observed_,[g=QPointer<SettingsWindow>(this),op,doc,restoredSent](Result result){if(g)g->saveAnswered(op,result,doc,restoredSent);});
   return;
  }
  // A switch the resident accepted is done: a later service change elsewhere is never undone from here.
@@ -3100,7 +3294,7 @@ void SettingsWindow::operationSettled(const SaveOperation& op){
 // A reply changes the accepted state and the saved or "wasn't saved" line. It never changes a
 // field's text, cursor or message, since it can arrive while the next value is being typed; it may
 // update the destination list's state and the stored-credential hint.
-void SettingsWindow::saveAnswered(SaveOperation op,const Result& result,const QJsonObject& sent){
+void SettingsWindow::saveAnswered(SaveOperation op,const Result& result,const QJsonObject& sent,const QJsonObject& restoredSent){
  saving_=false;sending_={};answered_=true;
  // A switch the resident accepted is done before anything else is sent: a later service change
  // made elsewhere is never undone from here (#1699).
@@ -3124,6 +3318,10 @@ void SettingsWindow::saveAnswered(SaveOperation op,const Result& result,const QJ
   requeue(std::move(op));autosaveFailure(error);return;
  }
  baseRevision_=settings_.revision();baseDocument_=settings_.document();observed_=settings_.metadata()["observedRevision"].toString();
+ // A restored checkpoint's base takes what this window saved since, as it was sent, and nothing
+ // saved elsewhere: the draft's optional keys then follow this window's saves, and a replay still
+ // finds only the checkpoint's own edits (#1735).
+ if(restoredDraft_&&!restoredSent.isEmpty())restoredBase_=restoredSent;
  if(!settings_.document()["profiles"].toArray().isEmpty())initialProfile_=false;
  if(op.kind==SaveOperation::Kind::Fields){
   notSaved_.remove(op.id+"|*");
@@ -3201,7 +3399,7 @@ void SettingsWindow::saveRefused(SaveOperation op,const Error& error,const QJson
   // A destination that isn't shown is named in the footer.
   QString label=error.details["profileLabel"].toString();for(const auto& value:draft_["profiles"].toArray())if(label.isEmpty()&&value.toObject()["id"]==id)label=value.toObject()["label"].toString();if(label.isEmpty())label=id;
   // An add refused outright takes the routes waiting on it, so none waits for it indefinitely.
-  if(refusedAdd(id))dropRoutesTo(id,"A route to "+label+" wasn't saved: "+label+" wasn't saved.");
+  if(refusedAdd(id))dropRoutesTo(id,"Capture settings for "+label+" weren't saved because "+label+" couldn't be saved.");
   if(id!=profileId_->text()){
    for(auto* line:{status_,destinationStatus_}){plain(line);line->setProperty("errorCode",error.code);Ui::feedback(line,label+" wasn't saved: "+error.message,true);}
    return;
@@ -3264,7 +3462,7 @@ void SettingsWindow::autosaveFailure(const Error& error){
  endAppearancePreview();
  // A conflicting reorder is not kept: the list goes back to the saved order.
  const bool reordered=conflict_&&reorderPending_;if(reordered)restoreReorderBaseline();
- auto message=error;if(conflict_)message.message=conflictMessage()+QString(reordered?" The previous destination order is restored.":"");else message.message+=" Your edits remain in this window. Retry saving when ready; the request won't repeat automatically.";status(message);
+ auto message=error;if(conflict_)message.message=conflictMessage()+QString(reordered?" The previous destination order is restored.":"");else message.message+=" Select Retry saving when ready. Saving won't retry automatically.";status(message);
  for(auto* button:std::as_const(retryAutosave_))button->setVisible(true);showConflictActions();
  settleDirty();emit viewStateChanged();
 }
@@ -3411,6 +3609,8 @@ void SettingsWindow::refreshCredentialHint(){
  settings_.request("setup.credentialHint",{{"profileId",id},{"expectedRevision",revision}},this,[g=QPointer<SettingsWindow>(this),id,revision,savedAs](Error error,QJsonObject hint){
   if(!g||g->profileId_->text()!=id||g->settings_.revision()!=revision||!QStringList{"s3","backblaze-b2",r2::providerId,dav::nextcloudId,dav::webdavId,CustomUploaderPanel::provider(),SftpPanel::provider()}.contains(g->providerType_->currentData().toString())||savedAs(id)!=g->providerType_->currentData().toString())return;
   if(error)return;
+  // #2079: whether this destination's Encrypted links passphrase is loaded, never the passphrase; only a current answer counts.
+  if(g->encryptPanel_)g->encryptPanel_->setPassphraseLoaded(hint["encryptPassphraseLoaded"].toBool());
   // #1871: an SFTP destination's password and key passphrase, each optional: which are stored, never a value.
   if(g->providerType_->currentData()==SftpPanel::provider()){
    QStringList stored;for(const auto& value:hint["storedValues"].toArray())stored.append(value.toString());
@@ -3460,7 +3660,7 @@ void SettingsWindow::refreshDestinationList(const QJsonObject& document){
   QString state=davProfile?(profile["provider"]==dav::nextcloudId?(s["server"].toString().isEmpty()?"Needs a server":s["accountName"].toString().isEmpty()?"Signed out":needsCredentials?"Needs credentials":checkText(profile,"Connected","Test failed","Needs testing","Ready to test")):(s["address"].toString().isEmpty()?"Needs a folder address":needsCredentials?"Needs credentials":checkText(profile,"Connected","Test failed","Needs testing","Ready to test"))):proton?(s["accountRootUid"].toString().isEmpty()?"Signed out":s["folderUid"].toString().isEmpty()?"Choose a folder":checkText(profile,"Account and folder checked","Check failed","Needs checking","Configured")):profile["provider"]==CustomUploaderPanel::provider()?(s["requestUrl"].toString().isEmpty()?"Needs a request URL":(profile["id"]==profileId_->text()&&uploader_&&(!uploader_->typedSecrets().isEmpty()||!uploader_->missingSecrets().isEmpty()))||(credentialAvailability_.contains(profile["id"].toString())&&!credentialAvailability_.value(profile["id"].toString()))?"Needs credentials":checkText(profile,"Connected","Test failed","Needs testing","Ready to test")):profile["provider"]==SftpPanel::provider()?(s["server"].toString().isEmpty()?"Needs a server":checkText(profile,"Connected","Test failed","Needs testing","Ready to test")):(s["bucket"].toString().isEmpty()?"Needs a bucket":credentialAvailability_.contains(profile["id"].toString())&&!credentialAvailability_.value(profile["id"].toString())?"Needs credentials":checkText(profile,"Connected","Test failed","Needs testing","Ready to test"));if(isDefault)state="Default · "+state;auto* item=row<destinationList_->count()?destinationList_->item(row):new QListWidgetItem(destinationList_);++row;item->setIcon(Ui::icon(proton?"proton":profile["provider"]==CustomUploaderPanel::provider()||profile["provider"]==SftpPanel::provider()||davProfile?"upload":"bucket"));item->setText(profile["label"].toString()+"\n"+state);item->setToolTip(profile["label"].toString()+"\n"+state);if(profile["id"]==profileId_->text()){selectedDefault=isDefault;if(auto* status=findControl<QLabel*>("destinationProviderState")){status->setText(state);findControl<QPushButton*>("addDestinationCredentials")->setVisible(state.contains("Needs credentials"));const bool needsSetup=state.contains("Needs ")||state.contains(" failed")||state.contains("Signed out")||state.contains("Choose a folder");Ui::role(status,needsSetup?"version":"secondary");}defaultButton_->setText(checkState(profile)=="passed"?"Make default":"Make default…");}}
  destinationList_->setCurrentRow(profileIndex_);const bool has=profileIndex_>=0;if(moveUp_){moveUp_->setEnabled(profileIndex_>0);moveDown_->setEnabled(has&&profileIndex_<int(profiles.size())-1);}defaultButton_->setEnabled(has&&!selectedDefault&&!(providerType_->currentData()=="s3"&&s3_["bucket"]->text().isEmpty()));
  // The sidebar already identifies the default; only offer an action for others.
- defaultButton_->setVisible(has&&!selectedDefault);Ui::setLocked(defaultButton_,false);defaultButton_->setToolTip(selectedDefault?"Captures and clipboard uploads use this destination by default.":"Use this destination for captures and clipboard uploads by default.");
+ defaultButton_->setVisible(has&&!selectedDefault);Ui::setLocked(defaultButton_,false);defaultButton_->setToolTip(selectedDefault?"Default destination for captures and clipboard uploads":"Use this destination by default for captures and clipboard uploads");
  fitRails();
 }
 QJsonObject SettingsWindow::profileEditorState()const{
@@ -3484,7 +3684,7 @@ QJsonObject SettingsWindow::saveViewState()const{
  if(saving_||setupAccepting_||resetting_)return {{"stateError","request_awaiting_acceptance"}};
  QJsonObject numbers;for(auto it=numbers_.begin();it!=numbers_.end();++it)numbers[it.key()]=it.value()->text()=="Forever"?(it.key()=="failedArtifactDays"?QString("0"):QString{}):it.value()->text();
  auto editors=profileEditors_;const auto count=draft_["profiles"].toArray().size();while(editors.size()<count)editors.append(QJsonValue::Null);if(profileIndex_>=0&&profileIndex_<count)editors[profileIndex_]=retainedProfileEditor();
- QJsonObject state{{"draft",candidate()},{"numbers",numbers},{"profileEditors",editors},{"baseRevision",baseRevision_},{"observedRevision",observed_},{"dirty",dirty_},{"autosaveBlocked",autosaveBlocked_},{"conflict",conflict_},{"initialProfile",initialProfile_},{"profileIndex",profile_->currentIndex()},{"section",tabs_->currentIndex()},{"advanced",findControl<QToolButton*>("advancedSettings")->isChecked()},{"resourceLimits",resourceLimitsToggle_->isChecked()},{"desktopSupportDetails",findChild<QToolButton*>("desktopSupportDetailsToggle")->isChecked()},{"geometry",QJsonArray{x(),y(),width(),height()}},{"setupJobs",setupJobs_},{"provisionalProfile",provisionalProfile_},{"captureRouting",captureRoutingState()}};
+ QJsonObject state{{"draft",candidate()},{"numbers",numbers},{"profileEditors",editors},{"baseRevision",baseRevision_},{"observedRevision",observed_},{"dirty",dirty_},{"autosaveBlocked",autosaveBlocked_},{"conflict",conflict_},{"initialProfile",initialProfile_},{"profileIndex",profile_->currentIndex()},{"section",currentPage()},{"advanced",findControl<QToolButton*>("advancedSettings")->isChecked()},{"resourceLimits",resourceLimitsToggle_->isChecked()},{"desktopSupportDetails",findChild<QToolButton*>("desktopSupportDetailsToggle")->isChecked()},{"geometry",QJsonArray{x(),y(),width(),height()}},{"setupJobs",setupJobs_},{"provisionalProfile",provisionalProfile_},{"captureRouting",captureRoutingState()}};
  // The configuration the draft was based on, when it is known (#1704).
  if(const auto base=restoredDraft_?restoredBase_:baseDocument_.isEmpty()?acceptedDocument():baseDocument_;!base.isEmpty())state["baseDocument"]=base;
  // Do not even export unclassified provider text to the resident. A content-free
@@ -3496,7 +3696,9 @@ bool SettingsWindow::restoreViewState(const QJsonObject& state){
  if(validateUiState({{"schemaVersion",1},{"settings",state}}))return false;
  QSignalBlocker stateSignals(this);protonBrowserOpened_=false;pendingProtonUrl_.clear();pendingProtonSetup_.clear();protonBrowserOpening_=false;protonBrowserRetry_->hide();clearCredentialInputs();loading_=true;draft_=state["draft"].toObject();profileEditors_=state["profileEditors"].toArray();provisionalProfile_=state["provisionalProfile"].toObject();baseRevision_=state["baseRevision"].toString();observed_=state["observedRevision"].toString();initialProfile_=state["initialProfile"].toBool();
  populate();loading_=true;profile_->setCurrentIndex(state["profileIndex"].toInt(-1));loadProfile();const auto numbers=state["numbers"].toObject();for(auto it=numbers_.begin();it!=numbers_.end();++it)it.value()->setText(numbers[it.key()].toString());
- findChild<QToolButton*>("desktopSupportDetailsToggle")->setChecked(state["desktopSupportDetails"].toBool());resourceLimitsToggle_->setChecked(state["resourceLimits"].toBool());findControl<QToolButton*>("advancedSettings")->setChecked(state["advanced"].toBool());tabs_->setCurrentIndex(state["section"].toInt());const auto box=state["geometry"].toArray();setGeometry(box[0].toInt(),box[1].toInt(),box[2].toInt(),box[3].toInt());
+ findChild<QToolButton*>("desktopSupportDetailsToggle")->setChecked(state["desktopSupportDetails"].toBool());resourceLimitsToggle_->setChecked(state["resourceLimits"].toBool());findControl<QToolButton*>("advancedSettings")->setChecked(state["advanced"].toBool());// #2151: the page by key; a view saved before the split names its page by index, in the old
+ // order General, Capture, Shortcuts, Advanced, Errors.
+ if(state["section"].isString())showPage(state["section"].toString());else showPage(QStringList{"General","Capture","Shortcuts","Advanced","Errors"}.value(state["section"].toInt(),"General"));const auto box=state["geometry"].toArray();setGeometry(box[0].toInt(),box[1].toInt(),box[2].toInt(),box[3].toInt());
  dirty_=state["dirty"].toBool();restoredDraft_=dirty_;restoredBase_=state.contains("baseDocument")?state["baseDocument"].toObject():baseRevision_==settings_.revision()?settings_.document():QJsonObject{};autosaveBlocked_=state["autosaveBlocked"].toBool();for(auto* button:std::as_const(retryAutosave_))button->setVisible(autosaveBlocked_||state["conflict"].toBool());conflict_=state["conflict"].toBool();baseDocument_=settings_.document();showConflictActions();loading_=false;updateResourceLimits();setupJobs_=state["setupJobs"].toArray();updateSetupButton();if(!setupJobs_.isEmpty()){setupTimer_->start();pollSetup();}
  // A kept destination order isn't restored: the list shows the file's, and the draft's other
  // edits replay on Retry saving (#1716). A checkpoint that held only a move then holds nothing,
@@ -3550,7 +3752,7 @@ void SettingsWindow::toggleCredentialSecret(bool shown){
  // Amazon S3 and Cloudflare R2 (#1699) keep a secret key the resident can show.
  const auto reveals=[this]{return providerType_->currentData()=="s3"||providerType_->currentData()==r2::providerId;};
  if(!reveals()||selectedDestinationChanged()||saving_||conflict_||initialProfile_){
-  resetCredentialSecretDisplay();status({"save_first","Save valid destination settings before showing credentials",{}});return;
+  resetCredentialSecretDisplay();status({"save_first","Save valid destination settings before showing credentials.",{}});return;
  }
  const auto serial=++secretRevealSerial_;const auto id=profileId_->text(),revision=settings_.revision();
  secret_->setReadOnly(true);
@@ -3603,6 +3805,8 @@ void SettingsWindow::clearCredentialInputs(){
  credentialDrafts_.clear();provisionalCredentials_.clear();
  if(protonPassword_)protonPassword_->clear();
  access_->clear();secret_->clear();token_->clear();if(uploader_)uploader_->clearTypedSecrets();if(sftpPanel_)sftpPanel_->clearTypedSecrets();
+ // #2079: a typed Encrypted links passphrase goes with the other typed secrets.
+ if(encryptPanel_)encryptPanel_->clearPassphrase();
 }
 void SettingsWindow::closeEvent(QCloseEvent* event){clearCredentialInputs();RetainedWindow::closeEvent(event);}
 Error SettingsWindow::actionSaveError()const{
@@ -3666,7 +3870,7 @@ void SettingsWindow::updateProtonAccountDisplay(){
  const bool connected=!protonAccountUid_.isEmpty();const bool tested=checkState(editedProfile())=="passed";
  PreferenceRows::sectionFor(findControl<QWidget*>("protonFolderSection")->findChild<QFormLayout*>())->setVisible(connected);findControl<QWidget*>("protonFolderPrerequisite")->setVisible(!connected);
  protonAccount_->setText(tested?QString("Account and folder checked · Upload and sharing aren't tested"):connected?(protonAccountEmail_.isEmpty()?QString("Account configured"):protonAccountEmail_):QString("Not connected"));
- findControl<QPushButton*>("connectProtonAccount")->setText(connected?"Reconnect account…":"Connect Proton Drive…");sizeProtonAccountButtons();
+ findControl<QPushButton*>("connectProtonAccount")->setText(connected?"Reconnect account…":"Connect Proton Drive…");sizeProtonAccountButtons();updateProtonLoading();
 }
 // Proton's account buttons share the widest visible label; both Connect labels count, so reconnecting never resizes them.
 void SettingsWindow::sizeProtonAccountButtons(){
@@ -3726,11 +3930,11 @@ void SettingsWindow::setupFeedback(const QString& message,bool success){
  }
 }
 QString SettingsWindow::setupBlockedReason()const{
- if(conflict_)return "Resolve the settings conflict before saving credentials";
- if(autosaveBlocked_)return "Retry saving your changes before storing. Typed values are kept here.";
- if(savePending())return "Wait for settings to finish saving. Typed values are kept here.";
- if(initialProfile_||profile_->currentIndex()<0||selectedDestinationChanged())return "Finish valid destination edits to continue. Typed values are kept here.";
- if(setupAccepting_||!setupJobs_.isEmpty())return "Wait for destination setup to finish. Typed values are kept here.";
+ if(conflict_)return "Resolve the settings conflict before saving credentials.";
+ if(autosaveBlocked_)return "Select Retry saving before saving credentials.";
+ if(savePending())return "Wait for settings to finish saving.";
+ if(initialProfile_||profile_->currentIndex()<0||selectedDestinationChanged())return "Finish valid destination edits to continue.";
+ if(setupAccepting_||!setupJobs_.isEmpty())return "Wait for destination setup to finish.";
  return {};
 }
 bool SettingsWindow::admitSetup(){
@@ -3739,18 +3943,24 @@ bool SettingsWindow::admitSetup(){
 }
 void SettingsWindow::beginSetup(const QString& kind,const QJsonObject& input){
  if(selectedDestinationChanged()||saving_||conflict_||initialProfile_||profile_->currentIndex()<0){status({"save_first","Finish valid destination edits before connecting. Changes save automatically.",{}});return;}
- const auto profileId=profileId_->text(),revision=settings_.revision();QJsonObject params{{"profileId",profileId},{"expectedRevision",revision}};if(kind=="storeCredentials")params["credentials"]=input;else if(kind=="createFolder"||kind=="storeSharePassword"||kind=="trustHostKey")params["input"]=input;
+ const auto profileId=profileId_->text(),revision=settings_.revision();QJsonObject params{{"profileId",profileId},{"expectedRevision",revision}};if(kind=="storeCredentials")params["credentials"]=input;else if(kind=="createFolder"||kind=="storeSharePassword"||kind=="trustHostKey"||kind=="storeEncryptPassphrase")params["input"]=input;
  const auto testMessage=providerType_->currentData()=="proton-drive"?QString("Checking the Proton account and selected folder…"):providerType_->currentData()==SftpPanel::provider()?QString("Connecting, signing in and testing an upload…"):QString("Testing upload, link and cleanup…");
  if(kind=="testDestination"){testAccepting_=true;setupFeedback(testMessage);}
  updateSetupButton();
- if(kind=="connectAccount"||kind=="inspectAccount")folderRequests_.insert(profileId);
+ setupAsked_.insert(profileId,kind);
  ++setupAccepting_;updateSetupButton();emit viewStateChanged();
  const bool sftpClear=kind=="storeCredentials"&&std::exchange(sftpClearPending_,false);
  // #1892: what an SFTP address check was asked about, so a late answer for another key is dropped.
  const auto sftpInspect=kind=="inspectAccount"&&providerType_->currentData()==SftpPanel::provider()?sftpInspectKey():QString();
- settings_.request("setup."+kind,params,this,[this,kind,profileId,revision,testMessage,sftpClear,sftpInspect](Error e,QJsonObject data){
-  folderRequests_.remove(profileId);--setupAccepting_;if(kind=="testDestination")testAccepting_=false;
-  if(e){updateSetupButton();status(e);if(kind=="connectAccount"&&profileId==profileId_->text()){protonAccount_->setText("Connection failed: "+e.message);dav_->setSignIn(DavDestinationPanel::SignIn::Idle);davCancelPending_=false;}emit viewStateChanged();return;}
+ // #2118: the connection as it is now, when the request goes out, not when its answer arrives.
+ const auto fingerprint=destinationcheck::fingerprint(editedProfile());
+ settings_.request("setup."+kind,params,this,[this,kind,profileId,revision,testMessage,sftpClear,sftpInspect,fingerprint](Error e,QJsonObject data){
+  if(auto asked=setupAsked_.find(profileId,kind);asked!=setupAsked_.end())setupAsked_.erase(asked);--setupAccepting_;if(kind=="testDestination")testAccepting_=false;
+  // #2118: ui.encryptedLinks test answers once the resident took or refused the test.
+  // It describes the destination it was asked for, even when another is shown by then.
+  const auto answerTest=[this,kind](const Error& error){if(kind!="testDestination")return;if(auto reply=std::exchange(encryptTestReply_,{})){const auto asked=std::exchange(encryptTestFor_,{});
+   if(error)reply(error,{});else if(asked==profileId_->text())reply({},encryptState());else reply({},{{"profileId",asked},{"testing",true},{"shown",false}});}};
+  if(e){updateSetupButton();status(e);answerTest(e);if(kind=="connectAccount"&&profileId==profileId_->text()){protonAccount_->setText("Connection failed: "+e.message);dav_->setSignIn(DavDestinationPanel::SignIn::Idle);davCancelPending_=false;}emit viewStateChanged();return;}
   if(kind=="connectAccount"&&dav::isDav(providerType_->currentData().toString())&&profileId==profileId_->text()){davSignInSetup_=data["setupId"].toString();
    // Cancel was pressed before the sign-in was accepted: it is cancelled now, and no browser opens.
    if(davCancelPending_){davCancelPending_=false;davAdoptedSetup_=davSignInSetup_;cancelDavSignIn();}}
@@ -3760,10 +3970,11 @@ void SettingsWindow::beginSetup(const QString& kind,const QJsonObject& input){
    // A custom uploader's values often come from an imported file: they are kept until the store has succeeded.
    if(kind=="storeCredentials"&&providerType_->currentData()!=CustomUploaderPanel::provider()&&!sftpClear)clearCurrentCredentialInputs();
    else if(kind=="storeSharePassword"){protonPassword_->clear();rememberCredentialInputs();}
+   else if(kind=="storeEncryptPassphrase"&&encryptPanel_)encryptPanel_->clearPassphrase();
   }
   for(int i=setupJobs_.size()-1;i>=0;--i){const auto old=setupJobs_[i].toObject();if(old["kind"]==kind&&old["profileId"]==profileId)setupJobs_.removeAt(i);}
   // #1871: a Clear is marked on its own job record; its completion keeps the other typed secret.
-  QJsonObject record{{"setupId",data["setupId"]},{"kind",kind},{"profileId",profileId},{"revision",revision},{"fingerprint",destinationcheck::fingerprint(editedProfile())}};
+  QJsonObject record{{"setupId",data["setupId"]},{"kind",kind},{"profileId",profileId},{"revision",revision},{"fingerprint",fingerprint}};
   if(sftpClear)record["sftpClear"]=QStringLiteral("true");  // the saved view state keeps string fields only
   if(!sftpInspect.isEmpty())record["sftpInspect"]=sftpInspect;
   setupJobs_.append(record);
@@ -3772,7 +3983,7 @@ void SettingsWindow::beginSetup(const QString& kind,const QJsonObject& input){
   static const QHash<QString,QString> progress{{"connectAccount","Connecting account…"},{"storeCredentials","Storing credentials…"},{"unlockCredentials","Unlocking saved credentials…"},{"createFolder","Creating folder…"},{"storeSharePassword","Storing link password…"},{"signOut","Signing out…"}};
   updateSetupButton();if(kind=="inspectAccount")Ui::feedback(plain(destinationStatus_),{});else setupFeedback(kind=="testDestination"?testMessage:progress.value(kind,"Working…"));
   if(kind=="connectAccount"&&profileId==profileId_->text())protonAccount_->setText("Connecting to Proton…");
-  emit viewStateChanged();setupTimer_->start();pollSetup();
+  emit viewStateChanged();setupTimer_->start();pollSetup();answerTest({});
  });
 }
 // ui.customUploader (#1361): the open Custom uploader form, driven as a user drives it.
@@ -3860,6 +4071,16 @@ void SettingsWindow::sftpCommand(const QJsonObject& params,std::function<void(Er
  state["status"]=destinationStatus_?destinationStatus_->text():QString();
  reply({},state);
 }
+// ui.protonDestination (#2149): the Proton page as shown. Reading it changes nothing on screen.
+void SettingsWindow::protonCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply){
+ if(params["action"]!="inspect"){reply({"invalid_request","Unknown Proton destination action.",{}},{});return;}
+ if(!destinationPage_||!destinationPage_->isVisible()){reply({"ui_view_closed","Open Destinations before driving it.",{}},{});return;}
+ const bool proton=providerType_->currentData()=="proton-drive";
+ QJsonObject loading=protonLoading_->state();loading["kind"]=protonLoadingKind_.isEmpty()?QJsonValue(QJsonValue::Null):QJsonValue(protonLoadingKind_);
+ reply({},{{"profileId",profileId_->text()},{"label",profileLabel_->text()},{"provider",providerType_->currentData().toString()},{"shown",proton&&protonPanel_->isVisible()},
+  {"connected",proton&&!protonAccountUid_.isEmpty()},{"account",proton?protonAccount_->text():QString()},{"folder",proton?protonFolder_->currentText():QString()},
+  {"loading",loading},{"setupRunning",setupAccepting_>0||!setupJobs_.isEmpty()},{"status",destinationStatus_?destinationStatus_->text():QString()}});
+}
 void SettingsWindow::r2Command(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply){
  const auto action=params["action"].toString();
  const auto shown=[this](QWidget* widget){return widget&&widget->isVisibleTo(destinationPage_);};
@@ -3931,9 +4152,8 @@ void SettingsWindow::r2Command(const QJsonObject& params,std::function<void(Erro
 }
 void SettingsWindow::allowControl(QWidget* control,bool allowed){control->setProperty("providerEnabled",allowed);control->setEnabled(allowed&&!setupBusy_);}
 void SettingsWindow::updateSetupButton(){
- const auto id=profileId_->text();bool foldersLoading=folderRequests_.contains(id);
- for(const auto& value:std::as_const(setupJobs_)){const auto job=value.toObject();if(job["profileId"]==id&&(job["kind"]=="connectAccount"||job["kind"]=="inspectAccount"))foldersLoading=true;}
- protonFolderStatus_->setText(foldersLoading?(pendingProtonUrl_.isEmpty()?QString("Loading folders…"):QString("Waiting for Proton sign-in…")):QString{});protonFolderStatus_->setVisible(foldersLoading&&providerType_->currentData()=="proton-drive");
+ const auto id=profileId_->text();
+ updateProtonLoading();
  const bool busy=setupAccepting_||!setupJobs_.isEmpty();
  // While setup runs only its actionable controls are disabled: names, account
  // identity, loading text and help stay readable.
@@ -3954,6 +4174,23 @@ void SettingsWindow::updateSetupButton(){
  updateStoreButtons();
  const bool pending=std::any_of(setupJobs_.cbegin(),setupJobs_.cend(),[](const QJsonValue& value){return value.toObject()["kind"]=="testDestination";});
  findControl<QPushButton*>("testDestination")->setEnabled(!testAccepting_&&!pending);
+ if(encryptPanel_){const bool testingHere=std::any_of(setupJobs_.cbegin(),setupJobs_.cend(),[&id](const QJsonValue& value){const auto job=value.toObject();return job["kind"]=="testDestination"&&job["profileId"]==id;});
+  encryptPanel_->setTesting(testAccepting_||testingHere,!testAccepting_&&!pending&&!busy);}
+}
+// #2149: what the Proton helper is doing for the shown destination, from the steps asked and the
+// jobs running for it. The strip starts with the request and stops when its answer arrives,
+// fails or is lost; another destination shown stops it at once.
+void SettingsWindow::updateProtonLoading(){
+ const auto id=profileId_->text();QSet<QString> kinds;
+ for(auto it=setupAsked_.constFind(id);it!=setupAsked_.cend()&&it.key()==id;++it)kinds.insert(it.value());
+ for(const auto& value:std::as_const(setupJobs_)){const auto job=value.toObject();if(job["profileId"]==id)kinds.insert(job["kind"].toString());}
+ QString kind;if(providerType_->currentData()=="proton-drive")for(const auto* step:{"connectAccount","createFolder","testDestination","inspectAccount"})if(kinds.contains(step)){kind=step;break;}
+ // Another destination shown: the strip it had goes at once, without closing over this one.
+ const bool otherDestination=id!=protonLoadingFor_;protonLoadingKind_=kind;protonLoadingFor_=id;
+ if(kind.isEmpty()){protonLoading_->stop(otherDestination);return;}
+ if(otherDestination)protonLoading_->stop(true);
+ const auto text=kind=="connectAccount"?(pendingProtonUrl_.isEmpty()?QString("Connecting to Proton…"):QString("Waiting for you to sign in to Proton…")):kind=="createFolder"?QString("Creating the folder in Proton Drive…"):kind=="testDestination"?QString("Checking your Proton account and folder…"):QString("Loading your Proton account and folders…");
+ protonLoading_->start(text);
 }
 void SettingsWindow::updateStoreButtons(){
  const auto reason=setupBlockedReason();
@@ -3987,7 +4224,7 @@ void SettingsWindow::pollSetup(){
    if(pendingProtonSetup_==id){pendingProtonUrl_.clear();pendingProtonSetup_.clear();protonBrowserOpening_=false;protonBrowserRetry_->hide();sizeProtonAccountButtons();}
    const bool sftpClearDone=job["sftpClear"].toString()=="true";
    setupJobs_.removeAt(index);updateSetupButton();if(setupJobs_.isEmpty())setupTimer_->stop();
-   if(e)e.message="This setup result is no longer available; the action was not repeated.";
+   if(e)e.message="This setup result is no longer available. The action wasn't repeated.";
    else{const auto error=data["error"].toObject();e={error["code"].toString(),error["message"].toString(),error["details"].toObject()};}
    // A test is for the shown destination while its connection is the one tested, the rule
    // its row follows: a rename or a reorder during the test keeps it current (#1692).
@@ -4004,13 +4241,15 @@ void SettingsWindow::pollSetup(){
    if(e&&sftpShown&&data["kind"]=="testDestination"&&currentTest){sftpPanel_->showTestError(e.code,e.message,e.details);
     // #1892: the host key box shows the fingerprint; the status line only says where to look.
     if(!sftpPanel_->offeredFingerprint().isEmpty())e.message=e.code=="ssh_trusted_key_changed"?QStringLiteral("The server's host key changed. Compare the new key above before you trust it."):QStringLiteral("put.gd doesn't know this server's host key yet. Compare it above before you trust it.");}
+   // #2118: how the last Test of each destination ended, for ui.encryptedLinks inspect.
+   if(job["kind"]=="testDestination"){QJsonObject outcome{{"state",e?"failed":"passed"},{"fingerprint",job["fingerprint"]}};if(e){outcome["code"]=e.code;outcome["message"]=e.message;}else if(data["result"].toObject().contains("encrypt"))outcome["encrypt"]=data["result"].toObject()["encrypt"].toObject()["state"];testOutcomes_.insert(job["profileId"].toString(),outcome);}
    if(e){if(job["kind"]=="testDestination"&&!currentTest)e.message="Connection test failed for the original destination settings. "+e.message;
     // A custom uploader's test shows the start of a reply it could not read, so the Response fields can be fixed.
     if(const auto excerpt=data["result"].toObject()["replyExcerpt"].toString();!excerpt.isEmpty())e.message+=" The reply began: "+excerpt;
     status(e);if(data["kind"]=="connectAccount"&&data["profileId"]==profileId_->text())protonAccount_->setText("Connection failed: "+e.message);}else {
     if(data["kind"]=="storeCredentials"&&data["profileId"]==profileId_->text()&&providerType_->currentData()==CustomUploaderPanel::provider()){clearCurrentCredentialInputs();uploader_->setNotice({});}
     if(data["kind"]=="storeCredentials"&&data["profileId"]==profileId_->text()&&providerType_->currentData()==SftpPanel::provider()&&!sftpClearDone)clearCurrentCredentialInputs();
-    if(data["kind"]=="storeCredentials"||data["kind"]=="unlockCredentials")refreshCredentialHint();
+    if(data["kind"]=="storeCredentials"||data["kind"]=="unlockCredentials"||data["kind"]=="storeEncryptPassphrase"||data["kind"]=="unlockEncryptPassphrase")refreshCredentialHint();
     const auto result=data["result"].toObject();const auto kind=data["kind"].toString();
     // #1871: SFTP's own setup steps, for the destination they were asked about.
     const bool sftpJob=[&]{for(const auto& v:settings_.document()["profiles"].toArray())if(v.toObject()["id"]==data["profileId"])return v.toObject()["provider"]==SftpPanel::provider();return false;}();
@@ -4035,8 +4274,13 @@ void SettingsWindow::pollSetup(){
 
     if(kind=="createFolder"){protonAccountUid_=result["accountRootUid"].toString();addProtonFolder(protonFolder_,result["uid"].toString(),result["name"].toString());protonFolder_->setCurrentIndex(protonFolder_->count()-1);dirty();queueEdit(protonFolder_);}
     else if(kind=="storeSharePassword"){auto profiles=draft_["profiles"].toArray();if(profileIndex_>=0&&profileIndex_<profiles.size()){auto p=profiles[profileIndex_].toObject();auto s=p["settings"].toObject();s["sharePasswordReference"]=result["reference"];p["settings"]=s;profiles[profileIndex_]=p;draft_["profiles"]=profiles;dirty();queueEdit(protonFolder_);}}
-    if(kind=="testDestination")setupFeedback(currentTest?(result["testScope"]=="account-folder"?"Connection successful. Account and selected folder are accessible. Upload and sharing were not tested.":result["cleanupStatus"]=="unsupported"?(result["deletionLeftOut"].toString().isEmpty()?"Connection successful. The test upload and its link work. The test file stays on the server: this uploader returned no deletion URL.":result["deletionLeftOut"]=="other_host"?"Connection successful. The test upload and its link work. The test file stays on the server: the deletion URL it returned is on another host than the request URL, so put.gd did not keep it.":"Connection successful. The test upload and its link work. The test file stays on the server: put.gd did not keep the deletion URL it returned."):"Connection successful. Test upload, link and cleanup passed."):"Connection test succeeded for the original destination settings. Test again to check the current settings.",true);
-    else{static const QHash<QString,QString> results{{"storeCredentials","Credentials stored."},{"unlockCredentials","Saved credentials unlocked."},{"createFolder","Folder created."},{"storeSharePassword","Link password stored."}};setupFeedback(results.value(kind,"Done.")+(QStringList{"createFolder","storeSharePassword"}.contains(kind)&&dirty_?" Changes save automatically.":""),true);}
+    if(kind=="testDestination")setupFeedback(currentTest?(result["testScope"]=="account-folder"?"Connection successful. Account and selected folder are accessible. Upload and sharing were not tested.":result["cleanupStatus"]=="unsupported"?(result["deletionLeftOut"].toString().isEmpty()?"Connection successful. Test upload and link work. The test file stays on the server because no deletion URL was returned.":result["deletionLeftOut"]=="other_host"?"Connection successful. Test upload and link work. The test file stays on the server because the deletion URL was on another host than the Request URL.":"Connection successful. Test upload and link work. The test file stays on the server because the deletion URL wasn't usable."):"Connection successful. Test upload, link and cleanup passed."):"Connection test succeeded for the original destination settings. Test again to check the current settings.",true);
+    // #2079: what the encrypted-page check found, after the test's own result.
+    if(kind=="testDestination"&&currentTest&&result.contains("encrypt")){const auto encrypt=result["encrypt"].toObject();
+     const auto note=encrypt["state"]=="passed"?QStringLiteral("Encrypted links work here."):"Encrypted links aren't available: "+encrypt["reason"].toString();
+     setupFeedback(plain(destinationStatus_)->text()+" "+note,true);loadEncryptPanel(true);}
+    else if(kind=="testDestination"){}
+    else{static const QHash<QString,QString> results{{"storeCredentials","Credentials stored."},{"unlockCredentials","Saved credentials unlocked."},{"createFolder","Folder created."},{"storeSharePassword","Link password stored."},{"storeEncryptPassphrase","Encrypted links passphrase saved."},{"unlockEncryptPassphrase","Encrypted links passphrase unlocked."}};setupFeedback(results.value(kind,"Done.")+(QStringList{"createFolder","storeSharePassword"}.contains(kind)&&dirty_?" Changes save automatically.":""),true);}
    }
    emit viewStateChanged();
   }else{
@@ -4047,12 +4291,22 @@ void SettingsWindow::pollSetup(){
  });
 }
 void SettingsWindow::showConflictActions(){placeConflictBanners();if(captureOutputBlock_)updateCaptureInheritance();}
-QString SettingsWindow::conflictMessage(){return QStringLiteral("Settings changed elsewhere. Your edits are kept here: Retry saving applies them to the file as it is now, and Reload discards them.");}
+QString SettingsWindow::conflictMessage(){return QStringLiteral("Settings changed elsewhere. Select Retry saving to apply your edits to the current file, or Reload from file… to discard them.");}
 // The banner says what the status line would; the line keeps its words for agents and other errors.
 void SettingsWindow::placeConflictBanners(){
  for(int i=0;i<conflictBanners_.size();++i){auto* label=i?destinationStatus_:status_;if(!label)continue;const bool reported=label->property("errorCode").toString()=="config_conflict"&&!label->text().isEmpty();
   // The line comes back before the banner goes: the row shows while either part does.
   if(conflict_)conflictBanners_[i]->setText(reported?label->text():conflictMessage());label->parentWidget()->setVisible(!conflict_||!reported);reloadConflict_[i]->setVisible(conflict_);conflictBanners_[i]->setVisible(conflict_);}
+}
+// #2151: the one table of which Settings page shows each setting, by its configuration path.
+QString SettingsWindow::settingPage(const QString& path){
+ const auto group=path.section('/',1,1),key=path.section('/',2,2);
+ if(group=="limits"||group=="retention"||path.startsWith("/preferences/diagnostics")||path=="/preferences/unhingedMode")return "Advanced";
+ if(group=="actions")return path.section('/',3,3)=="shortcut"?QStringLiteral("Shortcuts"):QStringLiteral("Output");
+ if(group=="archive"||group=="naming"||group=="captureDefaults"||path=="/preferences/uploadClipboardBehavior")return "Output";
+ if(group=="preferences"&&QStringList{"textRecognitionLanguages","quickRedactTerms","quickRedactPatterns","sensitiveTextCheck"}.contains(key))return "Text";
+ if(group=="preferences"&&(QStringList{"regionSelectionMode","captureDelaySeconds","captureDelayShortcuts","recordingFrameRate","recordingMicrophoneDevice","recordingClickHighlights","captureStyle"}.contains(key)||key.startsWith("scrollCapture")))return "Capture";
+ return "General";
 }
 // What a reload discards, in the words of the page that shows it.
 QStringList SettingsWindow::draftEdits()const{
@@ -4064,10 +4318,10 @@ QStringList SettingsWindow::draftEdits()const{
  const auto describe=[&](const QString& path)->QString{
   const auto parts=path.split('/',Qt::SkipEmptyParts);const auto group=parts.value(0);
   if(group=="actions"&&parts.size()>2&&parts[2]=="shortcut")return "Hotkeys → "+actionLabel(parts[1]);
-  if(group=="actions")return "Capture → "+actionLabel(parts.value(1))+" output";
-  if(group=="captureDefaults")return QString("Capture → Capture output");
+  if(group=="actions")return pageName(settingPage(path))+" → "+actionLabel(parts.value(1))+" output";
+  if(group=="captureDefaults")return pageName(settingPage(path))+" → Capture output";
   for(auto prefix=path;!prefix.isEmpty();prefix=prefix.left(qMax(0,int(prefix.lastIndexOf('/'))))){
-   if(names.contains(prefix)){const auto page=group=="limits"||group=="retention"||path.startsWith("/preferences/diagnostics")||path=="/preferences/unhingedMode"?QString("Advanced"):group=="archive"||group=="naming"||path=="/preferences/uploadClipboardBehavior"||path=="/preferences/regionSelectionMode"||path=="/preferences/captureDelaySeconds"||path=="/preferences/captureDelayShortcuts"||path=="/preferences/recordingFrameRate"||path=="/preferences/recordingMicrophoneDevice"||path=="/preferences/recordingClickHighlights"||path=="/preferences/textRecognitionLanguages"||path=="/preferences/quickRedactTerms"||path=="/preferences/quickRedactPatterns"||path=="/preferences/sensitiveTextCheck"?QString("Capture"):QString("General");return page+" → "+names.value(prefix);}
+   if(names.contains(prefix))return pageName(settingPage(path))+" → "+names.value(prefix);
   }
   return "Settings → "+parts.join(" › ");
  };
@@ -4090,13 +4344,14 @@ QStringList SettingsWindow::draftEdits()const{
 }
 void SettingsWindow::reloadFromFile(){
  const auto edits=draftEdits();
- const QString text="Replace this window's settings with the configuration file as it is now?\n\n"+(edits.isEmpty()?QString("There are no unsaved edits to discard."):"These unsaved edits are discarded:\n• "+edits.join("\n• "));
- if(!Ui::confirm(this,"Reload settings from file",text,"Reload from file",!edits.isEmpty()))return;
+ const QString text=edits.isEmpty()?QString("Reload settings from the configuration file?"):"Reload settings from the configuration file?\n\nThese unsaved changes will be discarded:\n• "+edits.join("\n• ");
+ if(!Ui::confirm(this,"Reload settings from file — put.gd",text,"Reload from file",!edits.isEmpty()))return;
  resetDraft(true);
 }
 void SettingsWindow::fitRails(){
  const int width=Ui::railWidth();
- if(settingsRail_)settingsRail_->setFixedWidth(width);if(destinationRail_){int widest=0;const QFontMetrics name(Ui::labelFont(true)),state(Ui::font(Ui::Type::metadata));for(int row=0;row<destinationList_->count();++row){const auto lines=destinationList_->item(row)->text().split('\n');widest=qMax(widest,qMax(name.horizontalAdvance(lines.value(0)),state.horizontalAdvance(lines.value(1))));}const int natural=widest+2*space(Space::l)+28+Ui::scaled(Ui::Metric::icon)+10;destinationRail_->setFixedWidth(qBound(width,natural,width+2*space(Space::xl)));}
+ // Row heights depend on whether a name wraps at the rail's width: measure them again once it is set.
+ if(settingsRail_){settingsRail_->setFixedWidth(width);if(settingsNavigation_)QTimer::singleShot(0,settingsNavigation_,[nav=settingsNavigation_]{nav->doItemsLayout();});}if(destinationRail_){int widest=0;const QFontMetrics name(Ui::labelFont(true)),state(Ui::font(Ui::Type::metadata));for(int row=0;row<destinationList_->count();++row){const auto lines=destinationList_->item(row)->text().split('\n');widest=qMax(widest,qMax(name.horizontalAdvance(lines.value(0)),state.horizontalAdvance(lines.value(1))));}const int natural=widest+2*space(Space::l)+28+Ui::scaled(Ui::Metric::icon)+10;destinationRail_->setFixedWidth(qBound(width,natural,width+2*space(Space::xl)));}
 }
 // How many History items went to the destination shown, for Remove destination's confirmation (#1759).
 void SettingsWindow::refreshUploadedCount(){
@@ -4111,6 +4366,78 @@ void SettingsWindow::showErrorLog(const QJsonObject& target){
  tabs_->setCurrentWidget(errorLogPage_);
  errorLogPage_->showEntry(target);
 }
+// #2151: ui.settingsPage. show selects a page as its rail row does; inspect reads a page (the one
+// shown unless page names another) without changing anything: its cards, and each visible row's
+// label, control, kind, value, enabled state, visible notes and buttons, as a user sees them. Rows
+// opened inside a card (a disclosure's rows, an action's own output) name the panel they are in.
+// The redaction boxes report how many lines they hold, never their text.
+void SettingsWindow::settingsPageCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply){
+ const auto action=params["action"].toString(),key=params.contains("page")?params["page"].toString():currentPage();
+ if(!pageKeys().contains(key)||(action!="inspect"&&action!="show")||(action=="show"&&!params.contains("page"))){reply({"invalid_request","action is inspect or show; page is General, Capture, Output, Text, Shortcuts, Advanced or Errors.",{}},{});return;}
+ if(action=="show")showPage(key);
+ QJsonArray pages;for(const auto& page:pageKeys())pages.append(QJsonObject{{"page",page},{"name",pageName(page)},{"current",page==currentPage()}});
+ QJsonArray cards;auto* scroll=qobject_cast<QScrollArea*>(tabs_->widget(pageIndex(key)));
+ const auto text=[](QWidget* widget){if(auto* label=qobject_cast<QLabel*>(widget))return label->text();for(auto* label:widget->findChildren<QLabel*>())if(!label->text().isEmpty())return label->text();return QString();};
+ // One visible row: its own label, the control it holds and what that control shows.
+ const auto describeRow=[&](QWidget* row,const QString& in)->QJsonObject{
+  QWidget* control=nullptr;QString kind;
+  for(auto* candidate:row->findChildren<QWidget*>()){if(!candidate->isVisibleTo(scroll))continue;
+   if(qobject_cast<QComboBox*>(candidate))kind="choice";else if(qobject_cast<QAbstractSpinBox*>(candidate))kind="number";else if(qobject_cast<QPlainTextEdit*>(candidate))kind="lines";
+   else if(qobject_cast<QLineEdit*>(candidate)&&!qobject_cast<QComboBox*>(candidate->parentWidget())&&!qobject_cast<QAbstractSpinBox*>(candidate->parentWidget()))kind="text";
+   else if(qobject_cast<QCheckBox*>(candidate))kind="check";
+   else if(auto* tool=qobject_cast<QToolButton*>(candidate);tool&&tool->property("uiDisclosure").toBool())kind="disclosure";
+   else if(auto* tool=qobject_cast<QToolButton*>(candidate);tool&&tool->menu())kind="menu";else continue;
+   control=candidate;break;}
+  if(!control&&qobject_cast<QToolButton*>(row)&&row->property("uiDisclosure").toBool()){control=row;kind="disclosure";}
+  QJsonObject shown{{"kind",kind.isEmpty()?QStringLiteral("note"):kind}};if(!in.isEmpty())shown["in"]=in;
+  QString label=row->property("preferenceCaption").toString();
+  if(kind=="check")label=static_cast<QCheckBox*>(control)->text();else if(kind=="disclosure"&&control==row)label=static_cast<QToolButton*>(row)->text();
+  else if(auto* caption=qobject_cast<QWidget*>(row->property("preferenceLabel").value<QObject*>());caption&&(label.isEmpty()||kind=="disclosure"))label=text(caption);
+  if(control){shown["control"]=control->objectName();shown["enabled"]=control->isEnabled();if(label.isEmpty())label=control->accessibleName();}
+  shown["label"]=label;
+  if(auto* combo=qobject_cast<QComboBox*>(control))shown["value"]=combo->currentText();
+  else if(auto* spin=qobject_cast<QAbstractSpinBox*>(control))shown["value"]=spin->text();
+  else if(auto* lines=qobject_cast<QPlainTextEdit*>(control))shown["lines"]=int(lines->toPlainText().split('\n',Qt::SkipEmptyParts).size());
+  else if(auto* line=qobject_cast<QLineEdit*>(control))shown["value"]=line->text();
+  else if(auto* check=qobject_cast<QCheckBox*>(control))shown["checked"]=check->isChecked();
+  else if(auto* tool=qobject_cast<QToolButton*>(control);tool&&kind=="disclosure")shown["open"]=tool->isChecked();
+  // A row that is itself a line of text (a status line) is its own note.
+  auto labels=row->findChildren<QLabel*>();if(auto* own=qobject_cast<QLabel*>(row))labels.prepend(own);
+  QJsonArray notes;for(auto* note:std::as_const(labels)){if(!note->isVisibleTo(scroll)&&note!=row)continue;if(note->text().isEmpty()||note->text()==label||qobject_cast<QComboBox*>(note->parentWidget())||note->property("visualRole")=="unitSuffix")continue;bool inControl=false;for(auto* up=note->parentWidget();up&&up!=row&&note!=row;up=up->parentWidget())inControl|=qobject_cast<QAbstractButton*>(up)!=nullptr;if(inControl)continue;QJsonObject n{{"text",note->text()}};const auto tone=note->property("visualRole").toString();if(tone=="warning"||tone=="error")n["tone"]=tone;if(!note->objectName().isEmpty())n["name"]=note->objectName();notes.append(n);}
+  if(!notes.isEmpty())shown["notes"]=notes;
+  QJsonArray buttons;for(auto* button:row->findChildren<QPushButton*>())if(button->isVisibleTo(scroll))buttons.append(QJsonObject{{"name",button->objectName()},{"text",button->text()},{"enabled",button->isEnabled()}});
+  if(!buttons.isEmpty())shown["buttons"]=buttons;
+  return shown;
+ };
+ // A form's visible rows in order; a row holding forms of its own (an opened panel) gives their rows.
+ std::function<void(QFormLayout*,const QString&,QJsonArray&)> readForm=[&](QFormLayout* form,const QString& in,QJsonArray& rows){
+  for(int i=0;i<form->rowCount();++i){
+   auto* item=form->itemAt(i,QFormLayout::SpanningRole);if(!item)item=form->itemAt(i,QFormLayout::FieldRole);auto* row=item?item->widget():nullptr;
+   if(!row||!row->isVisibleTo(scroll))continue;
+   if(row->findChild<QFormLayout*>()){for(auto* nested:row->findChildren<QFormLayout*>())if(nested->parentWidget()&&nested->parentWidget()->isVisibleTo(scroll))readForm(nested,nested->parentWidget()->objectName(),rows);continue;}
+   // Spacers (Hotkeys' group gaps) have nothing to read.
+   const auto shown=describeRow(row,in);if(shown["kind"]=="note"&&shown["label"].toString().isEmpty()&&!shown.contains("notes"))continue;
+   rows.append(shown);
+  }
+ };
+ if(scroll)for(auto* section:scroll->widget()->findChildren<QWidget*>()){
+  if(!section->property("preferenceSection").toBool()||!section->isVisibleTo(scroll))continue;
+  QWidget* card=nullptr;for(auto* child:section->findChildren<QWidget*>(Qt::FindDirectChildrenOnly))if(child->property("preferenceCard").toBool())card=child;
+  QFormLayout* form=nullptr;if(card)for(int i=0;card->layout()&&i<card->layout()->count()&&!form;++i)form=qobject_cast<QFormLayout*>(card->layout()->itemAt(i)->layout());
+  auto* box=section->layout();QJsonObject entry{{"title",box&&box->count()?text(box->itemAt(0)->widget()):QString()}};
+  if(box&&box->count()>1)if(auto* caption=qobject_cast<QLabel*>(box->itemAt(1)->widget()))entry["description"]=caption->text();
+  QJsonArray rows;if(form)readForm(form,{},rows);
+  // Each action with its own output (Different output for some actions): its header (the action,
+  // the output it gets and Remove), then its own small form.
+  for(auto* exception:section->findChildren<QWidget*>())if(exception->property("preferenceCard").toBool()&&exception->objectName().startsWith("captureException")&&exception->isVisibleTo(scroll)&&exception->layout()&&exception->layout()->count()>1){
+   auto header=describeRow(exception->layout()->itemAt(0)->widget(),exception->objectName());if(auto* name=exception->findChild<QLabel*>(exception->objectName().replace("captureException","captureRowName")))header["label"]=name->text();rows.append(header);
+   if(auto* editor=exception->layout()->itemAt(1)->widget();editor&&editor->isVisibleTo(scroll))if(auto* fields=qobject_cast<QFormLayout*>(editor->layout()))readForm(fields,editor->objectName(),rows);}
+  entry["rows"]=rows;cards.append(entry);
+ }
+ // Hotkeys is one editor card with no section heading: its rows, each hotkey with its binding status.
+ if(key=="Shortcuts"&&shortcuts_)if(auto* card=shortcuts_->findChild<QWidget*>("shortcutPreferenceCard")){QJsonArray rows;for(int i=0;card->layout()&&i<card->layout()->count();++i)if(auto* form=qobject_cast<QFormLayout*>(card->layout()->itemAt(i)->layout()))readForm(form,{},rows);cards.append(QJsonObject{{"title",pageName(key)},{"rows",rows}});}
+ reply({},{{"page",key},{"name",pageName(key)},{"current",key==currentPage()},{"pages",pages},{"cards",cards}});
+}
 void SettingsWindow::errorLogCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply){
  if(params["action"]!="inspect")tabs_->setCurrentWidget(errorLogPage_);
  errorLogPage_->command(params,std::move(reply));
@@ -4120,5 +4447,82 @@ bool SettingsWindow::selectDestination(const QString& profileId){
  const auto profiles=candidate()["profiles"].toArray();
  for(int row=0;row<profiles.size()&&row<destinationList_->count();++row)if(profiles[row].toObject()["id"]==profileId){destinationList_->setCurrentRow(row);return true;}
  return false;
+}
+void SettingsWindow::loadEncryptPanel(bool edited){
+ if(!encryptPanel_||profileIndex_<0)return;
+ const auto profiles=draft_["profiles"].toArray();if(profileIndex_>=profiles.size())return;
+ const auto profile=edited?editedProfile():profiles[profileIndex_].toObject();
+ const bool previous=loading_;loading_=true;
+ auto status=settings_.destinationStatus().value(profile["id"].toString()).toObject();
+ // A check of the saved connection says nothing about an edited one: until it is tested, On isn't
+ // offered, and the card says the destination changed after its check (#2118).
+ const auto check=status["encrypt"].toObject();
+ if(check.contains("fingerprint")&&check["fingerprint"].toString()!=destinationcheck::fingerprint(profile))status["encrypt"]=QJsonObject{{"state","changed"}};
+ // The connection's own check, likewise, so "Uploads work here" is said only of the connection shown.
+ status["state"]=checkState(profile);
+ encryptPanel_->load(profile,status,false,edited);
+ // #2145: no card where the destination can never encrypt; on SFTP it comes and goes with the Link address.
+ if(encryptSection_)encryptSection_->setVisible(encryptPanel_->shown());
+ loading_=previous;
+}
+// ui.encryptedLinks (#2079): inspect the Encrypted links card, change its mode or unlock its passphrase.
+void SettingsWindow::encryptedLinksCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply){
+ if(!destinationPage_||!destinationPage_->isVisible()){reply({"ui_view_closed","Open Destinations before driving it.",{}},{});return;}
+ if(QApplication::activeModalWidget()){reply({"control_unavailable","That control isn't shown or can't be used for this destination right now.",{}},{});return;}
+ const auto requested=params["profileId"].toString();
+ if(!requested.isEmpty()&&requested!=profileId_->text()){const int index=profile_->findData(requested);if(index<0){reply({"profile_not_found","No destination has this ID.",{}},{});return;}profile_->setCurrentIndex(index);}
+ if(profileIndex_<0||!encryptPanel_){reply({"profile_not_found","Select a destination first.",{}},{});return;}
+ const auto action=params["action"].toString();
+ // #2118: test answers once the resident took or refused it (beginSetup's request).
+ if(action=="test"){if(encryptTestReply_){reply({"setup_busy","Test upload and link is already starting.",{}},{});return;}encryptTestReply_=reply;encryptTestFor_=profileId_->text();}
+ if(action!="inspect"){QString refusal;if(!encryptPanel_->drive(params,&refusal)){if(action=="test")encryptTestReply_={};reply({action=="test"?"control_unavailable":"encrypt_unavailable",refusal,{}},{});return;}}
+ // A test Settings refused before asking the resident (an edit still saving, say) is answered with what Settings shows.
+ if(action=="test"){if(!testAccepting_)if(auto pending=std::exchange(encryptTestReply_,{})){const auto shown=status_->text();pending({"setup_busy",shown.isEmpty()?QStringLiteral("Test upload and link couldn't start."):shown,{}},{});}return;}
+ if(action!="mode"){reply({},encryptState());return;}
+ // #2103: a mode change answers once the file has it, never while it is only queued: an agent's
+ // next call, such as setup.storeEncryptPassphrase, reads the saved mode.
+ const auto serial=++encryptWaitSerial_;encryptWaits_.append({serial,profileId_->text(),encryptPanel_->mode(),std::move(reply)});
+ // Within the resident's 10 s deadline for a window's answer (UiProcessController).
+ QTimer::singleShot(8000,this,[this,serial]{settleEncryptWaits(serial);});
+ // The resident's own copy confirms it: a change made elsewhere that this window hasn't read yet
+ // could otherwise make the change look already saved. Only a snapshot requested after this call
+ // counts, and one asked for while a save is in flight is requested after it.
+ settings_.refreshSnapshotAfter([g=QPointer<SettingsWindow>(this),serial](Error e){if(!g)return;for(auto& wait:g->encryptWaits_)if(wait.serial==serial){wait.confirmed=true;wait.confirmError=e;}g->settleEncryptWaits();});
+ settleEncryptWaits();
+}
+QString SettingsWindow::savedEncryptMode(const QString& profileId)const{
+ for(const auto& value:settings_.document()["profiles"].toArray())if(const auto profile=value.toObject();profile.value("id")==profileId)return profile.value("encrypt").toObject().value("mode").toString(QStringLiteral("off"));
+ return {};
+}
+// saved: the file has the mode shown, with nothing for this destination still waiting to be sent.
+QJsonObject SettingsWindow::encryptState()const{
+ auto state=encryptPanel_->viewState();const auto id=profileId_->text();state["profileId"]=id;
+ // #2118: how this destination's last Test upload and link ended, while this window watched it.
+ // Only of the connection shown: an edited destination's earlier test says nothing about it.
+ if(auto outcome=testOutcomes_.value(id);!outcome.isEmpty()&&outcome.take("fingerprint").toString()==destinationcheck::fingerprint(editedProfile()))state["lastTest"]=outcome;
+ state["saved"]=savedEncryptMode(id)==encryptPanel_->mode()&&!queued("destination:"+id);return state;
+}
+// Each waiting mode change is answered once the file has it, or with settings_not_saved once it can't
+// be: saving stopped (a conflict, a failure waiting for Retry saving), the edit was refused or replaced,
+// or, at its deadline (expired), it is still queued, such as behind a destination setup.
+void SettingsWindow::settleEncryptWaits(quint64 expired){
+ QList<std::pair<EncryptWait,Error>> answered;
+ for(int i=0;i<encryptWaits_.size();){
+  const auto& wait=encryptWaits_[i];const bool pending=queued("destination:"+wait.profileId);
+  Error error;bool done=true;
+  const bool saved=savedEncryptMode(wait.profileId)==wait.mode&&!pending;
+  if(saved&&wait.confirmed&&!wait.confirmError){}
+  else if(saved&&!wait.confirmed&&wait.serial!=expired)done=false;
+  else if(wait.confirmError)error={"settings_not_saved","Encrypted links couldn't be confirmed as saved: "+wait.confirmError.message,{}};
+  else if(conflict_||autosaveBlocked_){const auto shown=status_->property("feedbackTone")=="error"?status_->text():QString();error={"settings_not_saved",shown.isEmpty()?QStringLiteral("Encrypted links wasn't saved. Settings stopped saving; see its message."):"Encrypted links wasn't saved. "+shown,{}};}
+  else if(!pending&&!saved){QString reason;for(auto it=notSaved_.cbegin();it!=notSaved_.cend();++it)if(it.key().section('|',0,0)==wait.profileId)reason=it.value();
+   error={"settings_not_saved",reason.isEmpty()?QStringLiteral("Encrypted links wasn't saved. It was changed again, here or elsewhere, before it saved."):"Encrypted links wasn't saved: "+reason,{}};}
+  else if(wait.serial==expired)error={"settings_not_saved",QStringLiteral("Encrypted links isn't saved yet. Inspect it again until saved is true before relying on it."),{{"pending",true}}};
+  else done=false;
+  if(!done){++i;continue;}
+  answered.append({encryptWaits_.takeAt(i),error});
+ }
+ // A success describes the change that was saved, whatever the panel shows by now.
+ for(auto& [wait,error]:answered){if(error){wait.reply(error,{});continue;}auto state=encryptPanel_&&wait.profileId==profileId_->text()?encryptState():QJsonObject{{"profileId",wait.profileId}};state["mode"]=wait.mode;state["saved"]=true;wait.reply({},state);}
 }
 }

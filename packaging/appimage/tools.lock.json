@@ -49,42 +49,42 @@
   },
   "buildInputs": {
     "distribution": "Ubuntu 24.04",
-    "qt": "6.12.0",
+    "qt": "6.12.1",
     "layerShellQt": {
       "repository": "https://github.com/KDE/layer-shell-qt.git",
-      "release": "6.8.2",
-      "commit": "842f397180f349380e9f7d466c9e746e4dd7faaa"
+      "release": "6.8.3",
+      "commit": "aec8e40027e62823d8e1ac696f9f593715c74965"
     },
     "extraCmakeModules": {
       "repository": "https://github.com/KDE/extra-cmake-modules.git",
-      "release": "6.31.0",
-      "commit": "2958379fb49c71129f119ec17f88df0b5ea21550"
+      "release": "6.32.0",
+      "commit": "f694cada1ca4cba20bbf3848b2b142ec7f6a5de5"
     },
     "qtLicenseSources": [
       {
         "repository": "https://github.com/qt/qtbase.git",
-        "release": "6.12.0",
-        "commit": "025bdad181de241e81bf853c8a2d7bf3d19261a9"
+        "release": "6.12.1",
+        "commit": "5af1a37e31a869cd6eb8a73d82e2c71a450e6634"
       },
       {
         "repository": "https://github.com/qt/qtwayland.git",
-        "release": "6.12.0",
-        "commit": "c4f85cd060e3e80a7d71829defac9cf5a40e8ffa"
+        "release": "6.12.1",
+        "commit": "966a42a19fcde2ff0cee3e0cd692237eef9bfb3d"
       },
       {
         "repository": "https://github.com/qt/qtsvg.git",
-        "release": "6.12.0",
-        "commit": "883a58532078d003cefef0a549bfe9f885ce41f5"
+        "release": "6.12.1",
+        "commit": "ce2d9787bf7c6e4d9ab79b33b99ebbcfec7aef00"
       },
       {
         "repository": "https://github.com/qt/qtimageformats.git",
-        "release": "6.12.0",
-        "commit": "dc13f2fbff1d579cfb2eb2d9092e3563b4d05b8e"
+        "release": "6.12.1",
+        "commit": "032f617fbb10c3116e1cf23b630974f9f729efd1"
       },
       {
         "repository": "https://github.com/qt/qttranslations.git",
-        "release": "6.12.0",
-        "commit": "2811457ceff8f0c24a1c4d14f947a283a17239d0"
+        "release": "6.12.1",
+        "commit": "201bdab42f65751f1392b38a5f64ecccc9a0657d"
       }
     ],
     "icu": {
@@ -94,13 +94,13 @@
     },
     "qtKeychain": {
       "repository": "https://github.com/frankosterfeld/qtkeychain.git",
-      "release": "0.17.0",
-      "commit": "875f77d9f61bd97fd84cca47ce3bc71186dfbd09"
+      "release": "0.18.0",
+      "commit": "e86bc3cbb50b172be61ed857803a372412b6ad85"
     },
     "ffmpeg": {
       "repository": "https://github.com/FFmpeg/FFmpeg.git",
-      "release": "9.0.2",
-      "commit": "946fcce07b6dcd0331c8cc609192aeff5e1924f8"
+      "release": "9.1",
+      "commit": "74e4393595cf2b5857f0da925c4e0dd74ea306e5"
     },
     "mimalloc": {
       "repository": "https://github.com/microsoft/mimalloc.git",
@@ -109,8 +109,8 @@
     },
     "tesseract": {
       "repository": "https://github.com/tesseract-ocr/tesseract.git",
-      "release": "5.5.4",
-      "commit": "7e548e6eff172f38f97664afe7f7ce40db36c8d6",
+      "release": "5.5.5",
+      "commit": "4292f6890aa86ef64eba32090358f40f69dd6d28",
       "configure": [
         "-DDISABLED_LEGACY_ENGINE=OFF",
         "-DDISABLE_CURL=ON",

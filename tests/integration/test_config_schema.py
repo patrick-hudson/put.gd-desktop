@@ -127,6 +127,30 @@ class ConfigurationSchema(unittest.TestCase):
                            {'theme': 'dark', 'overrides': {'dark': {}}}, {'theme': 'dark', 'colour': 'red'}):
             self.assertFalse(validator.is_valid(legacy | {'appearance': appearance}), appearance)
 
+    def test_encrypted_links_setting(self):
+        # #2079: a destination's Encrypted links default and its passphrase's own entry.
+        schema = json.loads((Path(__file__).resolve().parents[2] / 'schemas/config.schema.json').read_text(encoding='utf-8'))
+        # The profile rules without each provider's own settings schema, which this test doesn't fill in.
+        items = {key: value for key, value in schema['properties']['profiles']['items'].items() if key != 'allOf'}
+        validator = Draft202012Validator(items | {'$defs': schema['$defs']})
+        profile = {'id': 'bucket', 'label': 'Bucket', 'provider': 's3', 'settings': {},
+                   'credentials': {'mode': 'keychain', 'reference': 'putgd/bucket'}}
+        keychain = {'mode': 'keychain', 'reference': 'putgd/encrypt/bucket'}
+        for encrypt in ({'mode': 'off'}, {'mode': 'on'}, {'mode': 'passphrase', 'passphraseCredentials': keychain},
+                     {'mode': 'passphrase', 'passphraseCredentials': {'mode': 'session', 'reference': None}}):
+            with self.subTest(encrypt=encrypt):
+                self.assertTrue(validator.is_valid(profile | {'encrypt': encrypt}))
+        for encrypt in ({}, {'mode': 'always'}, {'mode': 'passphrase'}, {'mode': 'on', 'extra': True},
+                     {'mode': 'passphrase', 'passphraseCredentials': {'mode': 'keychain', 'reference': ''}},
+                     {'mode': 'passphrase', 'passphraseCredentials': {'mode': 'keychain', 'reference': None}},
+                     {'mode': 'passphrase', 'passphraseCredentials': {'mode': 'session', 'reference': 'putgd/x'}}):
+            with self.subTest(encrypt=encrypt):
+                self.assertFalse(validator.is_valid(profile | {'encrypt': encrypt}))
+        for provider in ('proton-drive', 'nextcloud'):
+            with self.subTest(provider=provider):
+                self.assertTrue(validator.is_valid(profile | {'provider': provider, 'encrypt': {'mode': 'off'}}))
+                self.assertFalse(validator.is_valid(profile | {'provider': provider, 'encrypt': {'mode': 'on'}}))
+
     def test_optional_proton_folder_name_keeps_legacy_settings_valid(self):
         schema = json.loads((Path(__file__).resolve().parents[2] / 'schemas/config.schema.json').read_text(encoding='utf-8'))
         validator = Draft202012Validator(schema['$defs']['protonSettings'])
@@ -213,8 +237,13 @@ class ConfigurationSchema(unittest.TestCase):
                     self.assertEqual([error.message for error in errors], [])
                     inherited = copy.deepcopy(document)
                     inherited['captureDefaults'] = {'destination': 'local', 'profileId': None, 'publicationMode': 'default'}
+                    # Only actions with an output inherit it: Repeat last region and Copy text take a hotkey only.
+                    routed = {name for name, rules in schema['properties']['actions']['properties'].items()
+                              if 'destination' in rules.get('properties', {})}
+                    self.assertNotIn('text', routed)
+                    self.assertNotIn('repeat', routed)
                     for name, action in inherited['actions'].items():
-                        if name != 'repeat':  # Repeat is always a shortcut-only entry.
+                        if name in routed:
                             action.update(destination='default', profileId=None, publicationMode='default')
                     validator.validate(inherited)
                     checked = subprocess.run([cli, '--socket', str(socket), 'settings.validate', json.dumps({'document': inherited})], env=environment,
@@ -249,6 +278,24 @@ class ConfigurationSchema(unittest.TestCase):
                     except subprocess.TimeoutExpired:
                         resident.kill()
                         resident.wait(timeout=5)
+
+
+
+class TextHelperProtocolSchema(unittest.TestCase):
+    # #2134: every example of the text-job helper protocol is judged by schemas/text-recognition.schema.json
+    # as the example says, including the output's engine member.
+    def test_helper_protocol_examples(self):
+        root = Path(__file__).resolve().parents[2]
+        schema = json.loads((root / 'schemas/text-recognition.schema.json').read_text(encoding='utf-8'))
+        examples = json.loads((root / 'tests/fixtures/text/helper-protocol.json').read_text(encoding='utf-8'))
+        kinds = set()
+        for case in examples['cases']:
+            kinds.add(case['kind'])
+            validator = Draft202012Validator({**schema, '$ref': '#/$defs/helper/$defs/' + case['kind']})
+            with self.subTest(case['name']):
+                self.assertEqual(validator.is_valid(case['value']), case['valid'])
+        self.assertIn('output', kinds)
+        self.assertTrue(any('engine' in case['value'] and case['valid'] for case in examples['cases'] if case['kind'] == 'output'))
 
 
 if __name__ == '__main__':

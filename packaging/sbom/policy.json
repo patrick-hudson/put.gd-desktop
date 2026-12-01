@@ -12,15 +12,6 @@
   },
   "ignore": [
     {
-      "id": "CVE-2026-107696",
-      "component": "ffmpeg",
-      "scope": "appimage-ffmpeg-9.0.2",
-      "reason": "Affected code is not built or shipped: RTSP demuxer and muxer (ff_rtsp_connect's redirect loop in libavformat/rtsp.c, compiled only for the RTSP demuxer/muxer and SDP demuxer; the build has --disable-network and only the file protocol). Verified against the pinned source, CI configure output and exact bundled libraries.",
-      "expires": "2027-01-21",
-      "issue": 511,
-      "evidence": "packaging/sbom/dispositions/511.json"
-    },
-    {
       "id": "CVE-2025-5222",
       "component": "icu",
       "scope": "appimage-icu-73.2",
@@ -28,55 +19,9 @@
       "expires": "2027-01-21",
       "issue": 511,
       "evidence": "packaging/sbom/dispositions/511.json"
-    },
-    {
-      "id": "CVE-2026-113679",
-      "component": "harfbuzz",
-      "scope": "appimage-harfbuzz-14.5.0",
-      "reason": "Affected code is not built or shipped: HarfBuzz's experimental WebAssembly shaper (hb-wasm-api/hb-wasm-shape, WAMR). Qt 6.12.0's bundled HarfBuzz compiles neither file and does not define HAVE_WASM; verified against the Qt source, the official binary's configuration and the exact libQt6Gui.so.6.",
-      "expires": "2027-01-29",
-      "issue": 1055,
-      "evidence": "packaging/sbom/dispositions/511.json"
-    },
-    {
-      "id": "CVE-2026-119373",
-      "component": "sqlite",
-      "scope": "appimage-sqlite-3.53.4",
-      "reason": "Compiled but not reached: fts5MergeRowidLists in SQLite's FTS5. Qt 6.12.0's driver compiles FTS5, but put.gd creates no FTS tables, loads no extensions, attaches no databases and opens only its own private history.sqlite. Reaching this code takes a replaced history file, which already means code running as the user. Verified against put.gd's source, the Qt source and the exact libqsqlite.so; no Qt release carries SQLite 3.54.",
-      "expires": "2027-02-03",
-      "issue": 1210,
-      "evidence": "packaging/sbom/dispositions/511.json"
-    },
-    {
-      "id": "CVE-2026-119374",
-      "component": "sqlite",
-      "scope": "appimage-sqlite-3.53.4",
-      "reason": "Compiled but not reached: fts5DoSecureDelete in SQLite's FTS5. Qt 6.12.0's driver compiles FTS5, but put.gd creates no FTS tables, loads no extensions, attaches no databases and opens only its own private history.sqlite. Reaching this code takes a replaced history file, which already means code running as the user. Verified against put.gd's source, the Qt source and the exact libqsqlite.so; no Qt release carries SQLite 3.54.",
-      "expires": "2027-02-03",
-      "issue": 1210,
-      "evidence": "packaging/sbom/dispositions/511.json"
-    },
-    {
-      "id": "CVE-2026-119379",
-      "component": "sqlite",
-      "scope": "appimage-sqlite-3.53.4",
-      "reason": "Affected code is not built or shipped: SQLite's session extension (sqlite3changeset_apply). Qt 6.12.0's driver does not define SQLITE_ENABLE_SESSION; verified against the Qt source and the compile options in the exact libqsqlite.so.",
-      "expires": "2027-02-03",
-      "issue": 1210,
-      "evidence": "packaging/sbom/dispositions/511.json"
     }
   ],
   "scopes": {
-    "appimage-ffmpeg-9.0.2": {
-      "package": "appimage",
-      "component": "ffmpeg",
-      "version": "9.0.2",
-      "properties": {
-        "putgd:commit": "946fcce07b6dcd0331c8cc609192aeff5e1924f8",
-        "putgd:filesSha256": "4951e9d7eedc8dcf16551f993c4a230fec1bbb36a8bbcb1e00fdc295275fecc0",
-        "putgd:toolsAbsent": "true"
-      }
-    },
     "appimage-icu-73.2": {
       "package": "appimage",
       "component": "icu",
@@ -86,38 +31,7 @@
         "putgd:filesSha256": "21a40d23f96b21706481da95efd2205f6a93216d052f1afc83b640d2decfefd3",
         "putgd:toolsAbsent": "true"
       }
-    },
-    "appimage-harfbuzz-14.5.0": {
-      "package": "appimage",
-      "component": "harfbuzz",
-      "version": "14.5.0",
-      "properties": {
-        "putgd:commit": "025bdad181de241e81bf853c8a2d7bf3d19261a9",
-        "putgd:filesSha256": "e8906210d9994d70ab90f6d810144fce7481165e3588107ba9522380a21677bd",
-        "putgd:toolsAbsent": "true"
-      }
-    },
-    "appimage-sqlite-3.53.4": {
-      "package": "appimage",
-      "component": "sqlite",
-      "version": "3.53.4",
-      "properties": {
-        "putgd:commit": "025bdad181de241e81bf853c8a2d7bf3d19261a9",
-        "putgd:filesSha256": "38df0fcc7e82b2137ac0bfdb785da5eb58318620e408a2b43d1441bf1d57975d",
-        "putgd:toolsAbsent": "true"
-      }
     }
   },
-  "upstreamAdvisories": [
-    {
-      "id": "GHSA-p268-p2w7-qr8x",
-      "component": "bun",
-      "version": "1.4.4",
-      "helperSha256": "34dda9fa8550029058b84b95f3a8bbb97f8c377fdd68007bfedf5d4dab21c09b",
-      "reason": "Not reached in put.gd's default launch: the use-after-free is in LSQUIC's HTTP/3 QPACK decoding, which Bun runs only for Bun.serve with http3: true, node:quic, or its experimental HTTP/3 fetch client. putgd-proton-runtime is a stdio client that serves nothing; neither its sources nor any bundled dependency use those APIs, and put.gd sets no Bun flag, so HTTP/3 is off. If the user's environment sets BUN_FEATURE_FLAG_EXPERIMENTAL_HTTP3_CLIENT or BUN_OPTIONS=--experimental-http3-fetch, a request can move to HTTP/3 only after an Alt-Svc upgrade from a malicious peer the helper accepts over TLS for a Proton API or storage origin, and Bun has not confirmed the client half is exploitable. Bound to the reviewed helper of v26.1124.6905-nightly. Ship Bun 1.4.5 and clear those variables in the next release (#2005).",
-      "expires": "2027-01-15",
-      "issue": 2005,
-      "evidence": "packaging/sbom/dispositions/2005.json"
-    }
-  ]
+  "upstreamAdvisories": []
 }

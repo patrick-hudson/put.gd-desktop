@@ -28,7 +28,7 @@ QString sensitiveReasonText(const QString& reason){
  if(reason=="truncated")return QStringLiteral("Recognition stopped at its time or size limit, so part of the image was not read.");
  if(reason=="too_large")return QStringLiteral("The image is over 24 megapixels, too large to read.");
  if(reason=="patterns_skipped")return QStringLiteral("A pattern in your redaction list didn't finish in time.");
- if(reason=="name_unchecked")return QStringLiteral("Your account name could not be looked up in time.");
+ if(reason=="name_unchecked")return QStringLiteral("Couldn't look up your account name in time.");
  if(reason=="language_missing")return QStringLiteral("A language chosen in Settings has no data installed, so text in it wasn't read.");
  if(reason=="matching_unfinished")return QStringLiteral("Matching didn't finish in time.");
  if(reason=="unavailable")return QStringLiteral("Text recognition is not available.");
@@ -53,7 +53,7 @@ SensitivePrompt::SensitivePrompt(Model model,QWidget* parent)
  auto* heading=new QHBoxLayout;heading->setSpacing(space(Space::s));
  auto* glyph=new QLabel(this);glyph->setObjectName("sensitiveGlyph");const int glyphSize=Ui::scaled(24);
  glyph->setPixmap(Ui::icon("alert",Theme::current().warning).pixmap(glyphSize,glyphSize));glyph->setFixedSize(glyphSize,glyphSize);heading->addWidget(glyph,0,Qt::AlignTop);
- auto* title=Ui::label(complete?QStringLiteral("Sensitive text found"):QStringLiteral("put.gd couldn't finish checking this capture"),"sectionTitle",this);
+ auto* title=Ui::label(complete?QStringLiteral("Sensitive text found"):QStringLiteral("Couldn't finish checking this capture"),"sectionTitle",this);
  title->setObjectName("sensitiveTitle");title->setWordWrap(true);heading->addWidget(title,1);box->addLayout(heading);
  QString body;
  const auto subject=model_.file.isEmpty()?QStringLiteral("This capture"):QStringLiteral("This image");
@@ -66,28 +66,37 @@ SensitivePrompt::SensitivePrompt(Model model,QWidget* parent)
  auto* text=Ui::label(body.trimmed(),"body",this);text->setTextFormat(Qt::PlainText);text->setObjectName("sensitiveSummary");text->setWordWrap(true);box->addWidget(text);
  // A file-manager selection is answered as a whole: the editor edits one image.
  // A name with no spaces doesn't wrap: it is shortened in the middle to the panel's width.
- if(!model_.file.isEmpty()){auto* file=Ui::label(QString(),"meta",this);file->ensurePolished();file->setText(file->fontMetrics().elidedText(model_.file,Qt::ElideMiddle,inner)+(model_.redactAllowed?QStringLiteral(" · Redact and upload or Upload anyway sends this file and checks the rest, Cancel sends none"):QStringLiteral(" · Upload anyway keeps this file and checks the rest, Cancel sends none")));file->setTextFormat(Qt::PlainText);file->setObjectName("sensitiveFile");file->setWordWrap(true);box->addWidget(file);}
+ if(!model_.file.isEmpty()){auto* file=Ui::label(QString(),"meta",this);file->ensurePolished();file->setText(file->fontMetrics().elidedText(model_.file,Qt::ElideMiddle,inner)+(model_.redactAllowed?QStringLiteral(" · Redact and upload or Upload anyway accepts this file and checks the rest. Cancel uploads none of the selected files."):QStringLiteral(" · Upload anyway accepts this file and checks the rest. Cancel uploads none of the selected files.")));file->setTextFormat(Qt::PlainText);file->setObjectName("sensitiveFile");file->setWordWrap(true);box->addWidget(file);}
  if(!model_.preview.isNull()){
   // The capture as Redact and upload sends it (and Open in editor starts it), scaled down; no text is shown apart from the pixels.
   auto* preview=new QLabel(this);preview->setObjectName("sensitivePreview");preview->setAlignment(Qt::AlignCenter);
   const auto dpr=devicePixelRatioF();auto pixmap=QPixmap::fromImage(model_.preview.scaled(QSize(std::min(Ui::scaled(480),inner),Ui::scaled(300))*dpr,Qt::KeepAspectRatio,Qt::SmoothTransformation));pixmap.setDevicePixelRatio(dpr);
   preview->setPixmap(pixmap);preview->setAccessibleName(any?QStringLiteral("The capture with the suggested redactions"):QStringLiteral("The capture"));box->addWidget(preview,1);
  }
- auto* caution=Ui::label(QStringLiteral("Suggestions only. Recognition can miss text."),"secondary",this);caution->setObjectName("sensitiveCaution");caution->setWordWrap(true);box->addWidget(caution);
+ auto* caution=Ui::label(QStringLiteral("Check the image before uploading. Detection can miss text."),"secondary",this);caution->setObjectName("sensitiveCaution");caution->setWordWrap(true);
+ if(model_.falseAlarmAllowed){
+  // #2134: a quiet way to say the check was wrong. It saves a report for diagnostics and leaves the choices as they are.
+  auto* line=new QHBoxLayout;line->setSpacing(space(Space::s));line->addWidget(caution,1);
+  falseAlarm_=new QPushButton(QStringLiteral("Not sensitive"),this);falseAlarm_->setObjectName("sensitiveFalseAlarm");Ui::role(falseAlarm_,"quiet");falseAlarm_->setAutoDefault(false);
+  falseAlarm_->setToolTip(QStringLiteral("Save a report for diagnostics that this isn't sensitive. The upload still waits for your choice."));falseAlarm_->setAccessibleDescription(falseAlarm_->toolTip());
+  connect(falseAlarm_,&QPushButton::clicked,this,[this]{if(!decided_&&falseAlarmState_!="saving"&&falseAlarmState_!="saved")emit falseAlarmRequested();});
+  line->addWidget(falseAlarm_,0,Qt::AlignVCenter);box->addLayout(line);
+  falseAlarmLine_=Ui::label(QString(),"secondary",this);falseAlarmLine_->setObjectName("sensitiveFalseAlarmLine");falseAlarmLine_->setTextFormat(Qt::PlainText);falseAlarmLine_->setWordWrap(true);falseAlarmLine_->hide();box->addWidget(falseAlarmLine_);
+ }else box->addWidget(caution);
  if(!model_.destination.isEmpty()){auto* where=Ui::label(QString(),"meta",this);where->ensurePolished();where->setText(where->fontMetrics().elidedText(model_.destination,Qt::ElideMiddle,inner));where->setTextFormat(Qt::PlainText);where->setObjectName("sensitiveDestination");where->setWordWrap(true);box->addWidget(where);}
  // #1898: four choices. Cancel and Open in editor on the left, Upload anyway and the primary Redact and upload on
  // the right: one row where it fits the screen, else the right pair on a row of its own under the left pair, else
  // one button a row.
- cancel_=new QPushButton(QStringLiteral("Cancel"),this);cancel_->setObjectName("sensitiveCancel");cancel_->setToolTip(QStringLiteral("Upload nothing. With Keep a local copy on, the capture is saved locally."));
+ cancel_=new QPushButton(QStringLiteral("Cancel"),this);cancel_->setObjectName("sensitiveCancel");cancel_->setToolTip(QStringLiteral("Cancel upload. Saves locally if Keep a local copy is on."));
  if(model_.editAllowed){
   edit_=new QPushButton(Ui::icon("edit"),QStringLiteral("Open in editor"),this);edit_->setObjectName("sensitiveEdit");
-  edit_->setToolTip(QStringLiteral("Open the editor with the suggested redactions placed, to change them; Upload there sends it"));
+  edit_->setToolTip(QStringLiteral("Edit suggested redactions before uploading"));
   connect(edit_,&QPushButton::clicked,this,[this]{choose("edit");});
  }
- upload_=new QPushButton(Ui::icon("upload"),QStringLiteral("Upload anyway"),this);upload_->setObjectName("sensitiveUpload");upload_->setToolTip(covers.isEmpty()?QStringLiteral("Upload the capture as it is"):QStringLiteral("Upload the capture with what put.gd already covered, and nothing else covered"));
+ upload_=new QPushButton(Ui::icon("upload"),QStringLiteral("Upload anyway"),this);upload_->setObjectName("sensitiveUpload");upload_->setToolTip(covers.isEmpty()?QStringLiteral("Upload capture without new redactions"):QStringLiteral("Upload with only automatic redactions applied"));
  if(model_.redactAllowed){
   redact_=new QPushButton(Ui::icon("redact"),QStringLiteral("Redact and upload"),this);redact_->setObjectName("sensitiveRedact");
-  redact_->setToolTip(QStringLiteral("Cover everything the preview shows covered and upload, without opening the editor"));Ui::role(redact_,"primary");redact_->setDefault(true);
+  redact_->setToolTip(QStringLiteral("Apply suggested redactions and upload now"));Ui::role(redact_,"primary");redact_->setDefault(true);
   connect(redact_,&QPushButton::clicked,this,[this]{choose("redact_upload");});
  }
  connect(upload_,&QPushButton::clicked,this,[this]{choose("upload");});
@@ -107,20 +116,37 @@ SensitivePrompt::SensitivePrompt(Model model,QWidget* parent)
   // Not even a pair fits (a narrow screen at large text): one button a row, the primary last.
   else{rows_=0;for(auto* button:{cancel_,edit_,upload_,redact_})if(button){++rows_;box->addLayout(row({},{button}));}}
  }
- setMinimumWidth(std::min(Ui::scaled(460),room));
+ setMinimumWidth(std::min(Ui::scaled(460),room));room_=room;
+ fit();
+}
+void SensitivePrompt::fit(){
  // A fixed size: tiling compositors (Hyprland, Budgie's labwc) float such a window instead of tiling it.
  // Never wider than the room; wrapped text takes the height it needs at that width.
- adjustSize();const int width=std::min(sizeHint().expandedTo(minimumSize()).width(),room);
+ setMinimumSize(std::min(Ui::scaled(460),room_),0);setMaximumSize(QWIDGETSIZE_MAX,QWIDGETSIZE_MAX);
+ adjustSize();const int width=std::min(sizeHint().expandedTo(minimumSize()).width(),room_);
  setFixedSize(width,hasHeightForWidth()?heightForWidth(width):sizeHint().height());
+}
+void SensitivePrompt::showFalseAlarm(const QString& state,const QString& text,const QString& name){
+ if(!falseAlarm_)return;
+ falseAlarmState_=state;if(!name.isEmpty())falseAlarmName_=name;falseAlarm_->setEnabled(state=="failed"&&!decided_);falseAlarm_->setVisible(state!="saved");
+ falseAlarmLine_->setText(text);Ui::role(falseAlarmLine_,state=="failed"?"danger":"secondary");falseAlarmLine_->setVisible(!text.isEmpty());
+ // The width stays; the panel grows by the line.
+ const int width=this->width();setMinimumSize(0,0);setMaximumSize(QWIDGETSIZE_MAX,QWIDGETSIZE_MAX);
+ setFixedSize(width,hasHeightForWidth()?heightForWidth(width):sizeHint().height());
+}
+QJsonObject SensitivePrompt::falseAlarmState() const {
+ QJsonObject state{{"offered",falseAlarm_!=nullptr},{"state",falseAlarmState_}};
+ if(falseAlarmLine_&&!falseAlarmLine_->text().isEmpty())state["message"]=falseAlarmLine_->text();
+ if(!falseAlarmName_.isEmpty())state["name"]=falseAlarmName_;
+ return state;
 }
 void SensitivePrompt::paintEvent(QPaintEvent*){
  const auto& tokens=Theme::current();QPainter painter(this);painter.setRenderHint(QPainter::Antialiasing);
- const QRectF card=QRectF(rect()).adjusted(0.5,0.5,-0.5,-0.5);const qreal radius=Ui::scaled(12);
- QPainterPath path;path.addRoundedRect(card,radius,radius);
- painter.fillPath(path,tokens.surfaceRaised);
+ const QRectF card=rect();const qreal radius=Ui::scaled(12);
+ Ui::paintRoundedBox(&painter,card,tokens.surfaceRaised,{},radius);
  // The accent edge says this is put.gd asking, before the text is read.
- painter.save();painter.setClipPath(path);painter.fillRect(QRectF(card.left(),card.top(),card.width(),Ui::scaled(4)),tokens.accent);painter.restore();
- painter.setPen(QPen(tokens.borderStrong,1));painter.drawPath(path);
+ painter.save();painter.setClipPath(Ui::roundedClip(&painter,card,radius));painter.fillRect(QRectF(card.left(),card.top(),card.width(),Ui::scaled(4)),tokens.accent);painter.restore();
+ Ui::paintRoundedBox(&painter,card,{},tokens.borderStrong,radius);
 }
 void SensitivePrompt::mousePressEvent(QMouseEvent* event){
  // No title bar to hold: the panel moves by its body, through the desktop's own move.
@@ -137,7 +163,7 @@ void SensitivePrompt::showEvent(QShowEvent* event){
 QJsonObject SensitivePrompt::state() const {
  const auto choices=QJsonArray::fromStringList(this->choices());
  auto out=model_.findings.json();out["shown"]=isVisible();
- {QJsonObject covers;for(const auto& [category,count]:model_.covered)if(count>0)covers[category]=count;if(!covers.isEmpty())out["covered"]=covers;}out["choices"]=choices;out["buttonRows"]=rows_;if(!model_.file.isEmpty())out["file"]=model_.file;return out;
+ {QJsonObject covers;for(const auto& [category,count]:model_.covered)if(count>0)covers[category]=count;if(!covers.isEmpty())out["covered"]=covers;}out["choices"]=choices;out["buttonRows"]=rows_;if(!model_.file.isEmpty())out["file"]=model_.file;out["falseAlarm"]=falseAlarmState();return out;
 }
 QStringList SensitivePrompt::choices() const {
  QStringList out;if(redact_)out<<QStringLiteral("redact_upload");if(edit_)out<<QStringLiteral("edit");
@@ -145,7 +171,7 @@ QStringList SensitivePrompt::choices() const {
 }
 bool SensitivePrompt::choose(const QString& choice){
  if(decided_||!choices().contains(choice))return false;
- decided_=true;for(auto* button:{redact_,edit_,upload_,cancel_})if(button)button->setEnabled(false);
+ decided_=true;for(auto* button:{redact_,edit_,upload_,cancel_,falseAlarm_})if(button)button->setEnabled(false);
  emit chosen(choice);return true;
 }
 void SensitivePrompt::closeEvent(QCloseEvent* event){if(!decided_)choose("cancel");event->accept();}

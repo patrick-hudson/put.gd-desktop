@@ -22,6 +22,7 @@
 #include "ui/CustomUploaderPanel.h"
 #include "ui/SftpPanel.h"
 #include "ui/Ui.h"
+#include "ui/ActivityStrip.h"
 #include "ui/EditorWindow.h"
 #include "ui/QrCodeWindow.h"
 #include "ui/SensitivePrompt.h"
@@ -42,6 +43,8 @@
 #include <QDialog>
 #include <QPointer>
 #include <QDir>
+#include <QDirIterator>
+#include <QHash>
 #include <QFileInfo>
 #include <QImage>
 #include <QJsonDocument>
@@ -67,9 +70,11 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QTest>
+#include <algorithm>
 #include <atomic>
 #include <optional>
 #include <thread>
+#include <utility>
 #include <QScopeGuard>
 #include <QAbstractButton>
 #include <QAbstractItemView>
@@ -119,6 +124,138 @@ bool checkSteppers(QWidget& window){
  }
  return true;
 }
+// Sharded renders (#2162). PUTGD_CATALOG_PARTS names the parts of the catalog
+// this process keeps; tools/ci/check_catalog_render.py renders the shards in
+// parallel and `putgd-ui-catalog --merge` joins them into the render one process
+// makes. Every shard builds the same session and main window first. A shard
+// keeping any main part runs them all, since each starts from the state the
+// one before leaves: a state it does not keep makes the capture's changes
+// without its waits, and other files it writes go to a discarded folder. The data
+// folder's path shows in some states, and only the shard keeping main-1 has
+// the fixed folder, so a state showing it belongs to that shard.
+class CatalogShard {
+public:
+ static const QStringList& order(){static const QStringList parts{"main-1","main-2","main-3","pages","editor","review","about","large-text"};return parts;}
+ bool load(){
+  const auto value=qEnvironmentVariable("PUTGD_CATALOG_PARTS");if(value.isEmpty())return true;
+  active_=true;kept_=value.split(',');
+  for(const auto& part:kept_)if(!order().contains(part)||kept_.count(part)!=1){qCritical("Unknown or repeated catalog part: %s",qPrintable(part));return false;}
+  root_=qEnvironmentVariable("PUTGD_CATALOG_DATA_DIR");if(root_.isEmpty()){qCritical("A sharded catalog needs PUTGD_CATALOG_DATA_DIR");return false;}
+  discard_.emplace();return discard_->isValid();
+ }
+ bool active()const{return active_;}
+ bool failed()const{return failed_;}
+ QStringList kept()const{return kept_;}
+ bool keeps(const QString& part)const{return !active_||kept_.contains(part);}
+ // Enter PART, which starts after CAPTURES; true when this process renders it.
+ bool enter(const QString& part,const QJsonArray& captures){
+  current_=part;const bool runs=!active_||(part.startsWith("main-")?std::any_of(kept_.begin(),kept_.end(),[](const QString& p){return p.startsWith("main-");}):keeps(part));
+  if(runs)starts_.append({part,int(captures.size())});return runs;
+ }
+ // Whether this process keeps the output named STEM, decided once per stem.
+ bool claim(const QString& stem){
+  if(!active_)return true;
+  if(const auto it=claims_.constFind(stem);it!=claims_.constEnd())return *it;
+  bool keep=keeps(current_);
+  if(keep!=keeps("main-1")&&showsDataFolder()){
+   if(!current_.startsWith("main-")){qCritical("%s shows the catalog data folder; only the shard keeping main-1 has the fixed folder",qPrintable(stem));failed_=true;}
+   keep=keeps("main-1");
+  }
+  claims_.insert(stem,keep);return keep;
+ }
+ // After a kept capture: a shard without the fixed folder must not have drawn its own.
+ bool verify(const QString& stem){
+  if(!active_||keeps("main-1")||!showsDataFolder())return true;
+  qCritical("%s showed the catalog data folder only after it was claimed; make the state wait until it is settled",qPrintable(stem));
+  failed_=true;return false;
+ }
+ QString path(const QString& output,const QString& file){return QDir(claim(file.section('.',0,0))?output:discard_->path()).filePath(file);}
+ QJsonObject tagged(QJsonObject entry)const{if(active_)entry["part"]=current_;return entry;}
+ // The shard's own captures, each with its part and place in it, and every
+ // part's full sequence, so the merge can order them and check each is kept once.
+ void describe(QJsonObject& manifest,const QJsonArray& captures)const{
+  QJsonObject sequence;QJsonArray kept;
+  for(int s=0;s<starts_.size();++s){
+   const auto& [part,start]=starts_[s];const int end=s+1<starts_.size()?starts_[s+1].second:int(captures.size());QJsonArray files;
+   for(int i=start;i<end;++i){auto capture=captures[i].toObject();const auto file=capture["file"].toString();files.append(file);
+    if(claims_.value(file.section('.',0,0),keeps(part))){capture["part"]=part;capture["index"]=i-start;kept.append(capture);}}
+   sequence[part]=files;
+  }
+  manifest["captures"]=kept;manifest["sequence"]=sequence;
+ }
+private:
+ // A drawn widget of a shown window whose text holds the data folder's path.
+ bool showsDataFolder()const{
+  for(auto* top:QApplication::topLevelWidgets()){
+   if(!top->isVisible())continue;auto widgets=top->findChildren<QWidget*>();widgets.prepend(top);
+   for(auto* w:widgets){
+    if(!w->isVisible()||w->visibleRegion().isEmpty())continue;QStringList texts{w->windowTitle()};
+    if(auto* l=qobject_cast<QLabel*>(w))texts<<l->text();
+    else if(auto* e=qobject_cast<QLineEdit*>(w))texts<<e->text()<<e->placeholderText();
+    else if(auto* b=qobject_cast<QAbstractButton*>(w))texts<<b->text();
+    else if(auto* p=qobject_cast<QPlainTextEdit*>(w))texts<<p->toPlainText();
+    else if(auto* t=qobject_cast<QTextEdit*>(w))texts<<t->toPlainText();
+    else if(auto* c=qobject_cast<QComboBox*>(w))texts<<c->currentText();
+    else if(auto* v=qobject_cast<QAbstractItemView*>(w);v&&v->model()){
+     const auto* m=v->model();const auto shown=v->viewport()->rect();
+     for(int r=0;r<std::min(m->rowCount(),500);++r)for(int c=0;c<m->columnCount();++c){const auto index=m->index(r,c);if(v->visualRect(index).intersects(shown))texts<<index.data().toString();}
+    }
+    for(const auto& text:texts)if(text.contains(root_))return true;
+   }
+  }
+  return false;
+ }
+ bool active_=false,failed_=false;QStringList kept_;QString root_,current_="main-1";
+ QList<std::pair<QString,int>> starts_;QHash<QString,bool> claims_;std::optional<QTemporaryDir> discard_;
+};
+CatalogShard& catalogShard(){static CatalogShard shard;return shard;}
+// `putgd-ui-catalog --merge OUTPUT SHARD...`: move the shards' files into
+// OUTPUT and write the manifest one unsharded run writes.
+int mergeShards(const QString& output,const QStringList& shards){
+ const auto fail=[](const QString& why){qCritical("catalog merge: %s",qPrintable(why));return 2;};
+ const auto common=[](QJsonObject manifest){for(const auto* key:{"captures","skippedCaptures","images","sequence","sourceReads"})manifest.remove(key);auto scope=manifest["scope"].toObject();scope.remove("parts");manifest["scope"]=scope;return manifest;};
+ QJsonObject first;QStringList covered,images;QHash<QString,QJsonArray> sequence,skipped;QHash<QString,QHash<int,QJsonObject>> kept;int reads=0;
+ for(const auto& dir:shards){
+  QFile file(QDir(dir).filePath("manifest.json"));if(!file.open(QIODevice::ReadOnly))return fail("no readable manifest.json in "+dir);
+  const auto manifest=QJsonDocument::fromJson(file.readAll()).object();const auto parts=manifest["scope"].toObject()["parts"].toArray();
+  if(parts.isEmpty())return fail(dir+" is not a catalog shard");
+  for(const auto& part:parts){if(covered.contains(part.toString()))return fail("two shards keep "+part.toString());covered.append(part.toString());}
+  if(first.isEmpty())first=manifest;else if(common(manifest)!=common(first))return fail(dir+" is from a different build or run");
+  const auto own=manifest["sequence"].toObject();
+  for(auto it=own.begin();it!=own.end();++it){if(sequence.contains(it.key())&&sequence[it.key()]!=it.value().toArray())return fail("shards rendered "+it.key()+" differently");sequence[it.key()]=it.value().toArray();}
+  for(const auto& value:manifest["captures"].toArray()){
+   auto capture=value.toObject();const auto part=capture.take("part").toString();const int index=capture.take("index").toInt(-1);
+   if(kept[part].contains(index))return fail("two shards kept "+capture["file"].toString());kept[part].insert(index,capture);
+  }
+  for(const auto& value:manifest["skippedCaptures"].toArray()){auto entry=value.toObject();skipped[entry.take("part").toString()].append(entry);}
+  for(const auto& image:manifest["images"].toArray())images.append(image.toString());
+  reads+=manifest["sourceReads"].toInt();
+ }
+ QJsonArray captures,skippedCaptures;
+ for(const auto& part:CatalogShard::order()){
+  if(!covered.contains(part))return fail("no shard keeps "+part);
+  if(!sequence.contains(part))return fail("no shard rendered "+part);
+  const auto files=sequence[part];if(kept[part].size()!=files.size())return fail("shards kept other captures than "+part+" has");
+  for(int i=0;i<files.size();++i){const auto capture=kept[part].value(i);if(capture["file"]!=files[i])return fail(files[i].toString()+" was kept by no shard");captures.append(capture);}
+  for(const auto& entry:skipped.value(part))skippedCaptures.append(entry);
+ }
+ for(const auto& dir:shards){
+  QStringList found;for(QDirIterator files(dir,QDir::Files|QDir::Hidden,QDirIterator::Subdirectories);files.hasNext();)found.append(files.next());
+  for(const auto& from:found){
+   const auto name=QDir(dir).relativeFilePath(from);if(name=="manifest.json"||name=="catalog-check.json")continue;
+   const auto to=catalogShard().path(output,name);if(QFileInfo::exists(to))return fail("two shards wrote "+name);
+   if(!QDir().mkpath(QFileInfo(to).path())||!QFile::rename(from,to))return fail("cannot move "+from);
+  }
+ }
+ auto manifest=first;manifest.remove("sequence");auto scope=manifest["scope"].toObject();scope.remove("parts");manifest["scope"]=scope;
+ manifest["captures"]=captures;manifest["skippedCaptures"]=skippedCaptures;manifest["sourceReads"]=reads;
+ const auto written=QDir(output).entryList({"*.png"},QDir::Files,QDir::Name);images.sort();
+ if(written!=images)return fail("the merged images are not the ones the shards wrote");
+ manifest["images"]=QJsonArray::fromStringList(written);
+ QSaveFile merged(catalogShard().path(output,"manifest.json"));
+ if(!merged.open(QIODevice::WriteOnly)||merged.write(QJsonDocument(manifest).toJson(QJsonDocument::Indented))<=0||!merged.commit())return fail("cannot write manifest.json");
+ return reads==0?0:2;
+}
 // Surface map (tools/lab/surface_map): every visible control and key binding of
 // a captured window, in the capture's pixel coordinates, so hotspots and key
 // strips come from the build rather than from hand-placed rectangles.
@@ -153,11 +290,11 @@ QJsonObject inventory(QWidget& root){
  return {{"width",root.width()},{"height",root.height()},{"class",QString::fromLatin1(root.metaObject()->className())},{"controls",controls},{"keys",keys}};
 }
 bool writeInventory(const QString& output,const QString& name,QWidget& root){
- QSaveFile f(QDir(output).filePath(name+".controls.json"));
+ QSaveFile f(catalogShard().path(output,name+".controls.json"));
  return f.open(QIODevice::WriteOnly)&&f.write(QJsonDocument(inventory(root)).toJson())>0&&f.commit();
 }
 bool saveDialog(const QString& output,const QString& name,QWidget& dialog,QJsonArray& captures){
- const auto image=dialog.grab();if(!image.save(QDir(output).filePath(name+".png"))||!writeInventory(output,name,dialog))return false;
+ const auto image=dialog.grab();if(!image.save(catalogShard().path(output,name+".png"))||!writeInventory(output,name,dialog))return false;
  captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});return true;
 }
 // Native capture mode (2026-10-26): with
@@ -199,6 +336,9 @@ struct Native {
  }
 };
 bool waitUntil(const std::function<bool()>& condition){return putgd::test::waitFor(condition,8000);}
+// #2151: a Settings page by its key (its hidden tab's text), never by index.
+// It opens from its title, as the rail leaves it when the page was scrolled elsewhere before.
+QScrollArea* settingsPage(QTabWidget* tabs,const QString& key){for(int i=0;i<tabs->count();++i)if(tabs->tabText(i)==key){tabs->setCurrentIndex(i);auto* scroll=qobject_cast<QScrollArea*>(tabs->widget(i));if(scroll)scroll->verticalScrollBar()->setValue(0);return scroll;}qCritical("No Settings page %s",qPrintable(key));return nullptr;}
 // Scroll a control into view after pending layout (a resize, a banner) settles.
 // ensureWidgetVisible moves the least distance from where the page is, so start
 // from the top (as a user would scroll, which also ends any page-driven follow).
@@ -252,7 +392,7 @@ private:
 };
 QImage iconSpecimen(){
  const auto& theme=Theme::current();const auto& tints=Theme::trayTints(Theme::scheme()==Theme::Scheme::Light);
- const QStringList names{"region","window","desktop","record","alert","clipboard","copy","save","history","destinations","settings","preferences","info","shortcuts","images","bucket","proton","add","upload","download","failed-uploads","edit","stop","select","cut","redact","blur","crop","capture-style","copy-text","qr-code","annotate-arrow","rectangle","highlight","chevron-down","text","undo","redo","refresh","zoom-fit","zoom-actual","back","forward","up","folder-new","view-list","view-detail","play","pause","trim-in","trim-out","trim-reset","mask-in","mask-out","remove","file","video"};
+ const QStringList names{"region","window","desktop","record","alert","clipboard","copy","save","history","destinations","settings","preferences","info","shortcuts","images","bucket","proton","add","upload","download","failed-uploads","edit","stop","select","cut","redact","blur","crop","capture-style","copy-text","qr-code","lock","annotate-arrow","rectangle","highlight","chevron-down","text","undo","redo","refresh","zoom-fit","zoom-actual","back","forward","up","folder-new","view-list","view-detail","play","pause","trim-in","trim-out","trim-reset","mask-in","mask-out","remove","file","video"};
  const int rows=(names.size()+7)/8,identityY=64+rows*94;
  QImage image(1280,identityY+340,QImage::Format_RGB32);image.fill(theme.bg);QPainter p(&image);p.setPen(theme.text);p.setFont(Ui::font(Ui::Type::body));
  p.drawText(24,28,"Outline family · 40 px reference + actual 16 px and 20 px (text-scaled) · production renderer");
@@ -320,7 +460,7 @@ bool writeTrayLayouts(const QString& output){
  {auto s=idle;s.delay=5;s.hotkeysDelay=true;states.append({"delay set, hotkeys wait too",s});}
  {auto s=idle;s.recording="Recording";s.upload="Uploading 2 files…";s.uploads=2;s.attention=true;s.attentionLabel="Failed uploads (1)";s.update="Update available: 26.1231.1";s.delay=3;s.output=mixedSummary.tray;s.outputRows=mixedSummary.rows;states.append({"everything at once",s});}
  QString text;for(const auto& [name,state]:states)text+="## "+name+"\n\n"+traymenu::text(state)+"\n";
- QSaveFile file(QDir(output).filePath("tray-native-layout.txt"));
+ QSaveFile file(catalogShard().path(output,"tray-native-layout.txt"));
  return file.open(QIODevice::WriteOnly)&&file.write(text.toUtf8())>0&&file.commit();
 }
 bool captureTrayMenus(const QString& output,QJsonArray& captures){
@@ -348,8 +488,8 @@ bool captureTrayMenus(const QString& output,QJsonArray& captures){
   // visible action rows, including QWidgetAction output labels. Hidden
   // conditional actions have no click target; child QLabel geometry is not a row.
   const auto rows=catalogMenuRows(root);if(!rows)return false;
-  const auto image=steadyGrab(root);QSaveFile controls(QDir(output).filePath(name+".controls.json"));
-  if(!image.save(QDir(output).filePath(name+".png"))||!controls.open(QIODevice::WriteOnly)||controls.write(QJsonDocument(QJsonObject{{"width",root.width()},{"height",root.height()},{"class","QMenu"},{"controls",*rows},{"keys",QJsonArray{}}}).toJson())<=0||!controls.commit())return false;
+  const auto image=steadyGrab(root);QSaveFile controls(catalogShard().path(output,name+".controls.json"));
+  if(!image.save(catalogShard().path(output,name+".png"))||!controls.open(QIODevice::WriteOnly)||controls.write(QJsonDocument(QJsonObject{{"width",root.width()},{"height",root.height()},{"class","QMenu"},{"controls",*rows},{"keys",QJsonArray{}}}).toJson())<=0||!controls.commit())return false;
   captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});root.close();return true;
  };
  if(!shot(*menu,"00-tray-menu-idle"))return false;
@@ -368,6 +508,11 @@ bool captureTrayMenus(const QString& output,QJsonArray& captures){
 }
 }
 int main(int argc,char** argv){
+ if(argc>=2&&qstrcmp(argv[1],"--merge")==0){
+  if(argc<4){qCritical("Usage: putgd-ui-catalog --merge OUTPUT_DIRECTORY SHARD_DIRECTORY...");return 2;}
+  QStringList shards;for(int i=3;i<argc;++i)shards.append(QString::fromLocal8Bit(argv[i]));
+  return mergeShards(QString::fromLocal8Bit(argv[2]),shards);
+ }
  QApplication app(argc,argv);app.setApplicationName("putgd-ui-catalog");
  // Settings renders the resident's disk reserve. Keep both disk inputs synthetic,
  // just like the catalog's clock and build identity, regardless of the CI volume.
@@ -378,9 +523,9 @@ int main(int argc,char** argv){
  QApplication::setCursorFlashTime(0);
  // Offscreen renders show put.gd's own frame (header window controls,
  // Review's compact header), as on X11 and Wayland; native runs decide it.
- if(QGuiApplication::platformName()=="offscreen")Ui::WindowHeader::setCustomFrameOverride(1);app.setWindowIcon(Ui::icon("brand"));Native native;if(qEnvironmentVariable("PUTGD_CATALOG_THEME")=="light")Theme::setScheme(Theme::Scheme::Light);if(app.arguments().size()!=2){qCritical("Usage: putgd-ui-catalog OUTPUT_DIRECTORY");return 2;}const auto output=QFileInfo(app.arguments().at(1)).absoluteFilePath();if(!QDir().mkpath(output)){qCritical("Cannot create catalog output directory");return 2;}
- if(!iconSpecimen().save(QDir(output).filePath("00-icon-specimen.png")))return 2;
- {const int side=Ui::scaled(16);QImage providers(360,140,QImage::Format_RGB32);providers.fill(Theme::current().bg);QPainter painter(&providers);painter.setPen(Theme::current().textSecondary);painter.setFont(Ui::font(Ui::Type::metadata));int x=12;for(const auto& name:QStringList{"destinations","bucket","proton"}){const auto glyph=Ui::icon(name).pixmap(side,side).toImage();painter.drawImage(QPoint(x,8),glyph);painter.drawImage(QPoint(x+36,8),glyph.scaled(side*3,side*3,Qt::IgnoreAspectRatio,Qt::FastTransformation));painter.drawText(QRect(x,100,112,32),name);x+=120;}painter.end();if(!providers.save(QDir(output).filePath("provider-icons-16.png")))return 2;}
+ if(QGuiApplication::platformName()=="offscreen")Ui::WindowHeader::setCustomFrameOverride(1);app.setWindowIcon(Ui::icon("brand"));Native native;if(qEnvironmentVariable("PUTGD_CATALOG_THEME")=="light")Theme::setScheme(Theme::Scheme::Light);if(app.arguments().size()!=2){qCritical("Usage: putgd-ui-catalog OUTPUT_DIRECTORY");return 2;}const auto output=QFileInfo(app.arguments().at(1)).absoluteFilePath();if(!QDir().mkpath(output)){qCritical("Cannot create catalog output directory");return 2;}if(!catalogShard().load())return 2;
+ if(!iconSpecimen().save(catalogShard().path(output,"00-icon-specimen.png")))return 2;
+ {const int side=Ui::scaled(16);QImage providers(360,140,QImage::Format_RGB32);providers.fill(Theme::current().bg);QPainter painter(&providers);painter.setPen(Theme::current().textSecondary);painter.setFont(Ui::font(Ui::Type::metadata));int x=12;for(const auto& name:QStringList{"destinations","bucket","proton"}){const auto glyph=Ui::icon(name).pixmap(side,side).toImage();painter.drawImage(QPoint(x,8),glyph);painter.drawImage(QPoint(x+36,8),glyph.scaled(side*3,side*3,Qt::IgnoreAspectRatio,Qt::FastTransformation));painter.drawText(QRect(x,100,112,32),name);x+=120;}painter.end();if(!providers.save(catalogShard().path(output,"provider-icons-16.png")))return 2;}
  // The fixture calls the resident dispatcher directly and never opens a socket,
  // but enforce the same Linux path precondition before constructing the app.
  const auto socket=QDir(QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation)).filePath("putgd/session.sock");if(socket.toUtf8().size()>107){qCritical("Resolved Unix socket exceeds 107 UTF-8 bytes");return 2;}
@@ -391,7 +536,7 @@ int main(int argc,char** argv){
   for(const bool light:{false,true}){const int y=light?200:0;const auto& panel=Theme::palette(light?Theme::Scheme::Light:Theme::Scheme::Dark);painter.fillRect(0,y,states.width(),200,panel.bg);painter.setPen(panel.text);const auto& tints=Theme::trayTints(light);
    const QList<IconArt::TrayIcon> icons{{tints.idle},{tints.capture},{tints.process},{tints.process,50},{tints.upload,-1,0,IconArt::TrayGlyph::Mark,true},{tints.error,-2},{tints.idle,-1,1},{tints.process,50,2}};
    for(int n=0;n<labels.size();++n){const auto icon=Ui::trayIcon(icons[n]);painter.drawPixmap(n*180+66,y+8,icon.pixmap(48,48));int x=n*180+32;for(int size:{16,20,24}){painter.drawPixmap(x,y+76,icon.pixmap(size,size));x+=40;}painter.drawText(QRect(n*180,y+112,180,84),Qt::AlignHCenter|Qt::TextWordWrap,labels[n]);}
-  }painter.end();if(!states.save(QDir(output).filePath("settings-tray-states.png")))return 2;
+  }painter.end();if(!states.save(catalogShard().path(output,"settings-tray-states.png")))return 2;
  }
  {
   // The calendar's glyphs through each stage, with the sizes a host may pick: no stage replaces them.
@@ -401,7 +546,7 @@ int main(int argc,char** argv){
    const auto turkey=IconArt::TrayGlyph::Turkey,tree=IconArt::TrayGlyph::Tree;
    const QList<IconArt::TrayIcon> icons{{tints.idle,-1,0,turkey},{tints.capture,-1,0,turkey},{tints.process,50,0,turkey},{tints.upload,-1,0,turkey,true},{tints.process,-1,0,tree},{tints.process,100,0,tree},{tints.upload,-1,0,tree,true}};
    for(int n=0;n<labels.size();++n){const auto icon=Ui::trayIcon(icons[n]);painter.drawPixmap(n*180+66,y+8,icon.pixmap(48,48));int x=n*180+32;for(int size:{16,22,24}){painter.drawPixmap(x,y+76,icon.pixmap(size,size));x+=40;}painter.drawText(QRect(n*180,y+112,180,84),Qt::AlignHCenter|Qt::TextWordWrap,labels[n]);}
-  }painter.end();if(!seasons.save(QDir(output).filePath("settings-tray-seasons.png")))return 2;
+  }painter.end();if(!seasons.save(catalogShard().path(output,"settings-tray-seasons.png")))return 2;
  }
  DataDir data("pgr");if(!data.isValid())return 2;const auto config=catalogConfig(data.path());SettingsService settings(data.filePath("synthetic-config.json"),[](const QString&,const QJsonObject&){return Error{};});if(!settings.save(config,{})){qCritical("Cannot write synthetic catalog configuration");return 2;}
  // No production provider or capture action is used. Credentials below are
@@ -412,7 +557,7 @@ int main(int argc,char** argv){
   {const auto at=[&](int seconds){return now.addSecs(-seconds).toString(Qt::ISODateWithMs);};
    const QJsonArray entries{
     QJsonObject{{"id","synthetic-error-deletion"},{"time",at(60)},{"firstTime",at(60)},{"occurrences",1},{"kind","deletion"},{"code","credential_setup_required"},{"title","Credentials for this file's destination aren't loaded."},
-     {"message","Credentials for this file's destination aren't loaded. Unlock its saved credentials, or enter them again in Destinations if they were for one session only."},{"details",QJsonObject{{"deletionStatus","failed"}}},
+     {"message","Credentials for this destination are locked or missing. Unlock saved credentials, or enter them again in Destinations if they were for this session only."},{"details",QJsonObject{{"deletionStatus","failed"}}},
      {"subject","deletion:synthetic-preview-file-0"},{"resolved",false},{"historyId","synthetic-preview-file-0"},{"itemId","synthetic-preview-file-0"},{"deletionId","synthetic-deletion"},{"profileId","synthetic-archive"},{"provider","s3"},{"destination","Project archive"},
      {"nextSteps",QJsonArray{"unlock_credentials","open_destination","retry","show_in_history"}}},
     QJsonObject{{"id","synthetic-error-upload"},{"time",at(900)},{"firstTime",at(1500)},{"occurrences",3},{"kind","upload"},{"code","s3_permission_denied"},{"title","S3 denied the request (HTTP 403)."},
@@ -428,7 +573,7 @@ int main(int argc,char** argv){
  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);
  // Diagnostics packages save into the catalog's temporary state; the upload
  // destination's check is answered here, so nothing reaches the network.
- DiagnosticsBundles bundles(operations,data.filePath("state"));bundles.setDestinationTest([](const QString&,std::function<void(Error)> done){done({});});fixture.server.setDiagnosticsBundles(&bundles);ErrorLog errorLog(operations);fixture.server.setErrorLog(&errorLog);JsonReply loadFolders;fixture.setup.setProviderSetup([&](const QString& kind,const Destination& destination,const QJsonObject&,JsonReply reply,auto){if(destination.providerId=="sftp"&&kind=="inspectAccount"){const auto key=destination.settings.value("keyFile").toString();reply({},{{"line",key.isEmpty()?QString("Connects to files.example.com:2222 as alice with key id_ed25519 (agent)"):"Connects to files.example.com:2222 as alice with key "+QFileInfo(key).fileName()}});return;}loadFolders=std::move(reply);});QJsonObject catalogUpdate;fixture.server.setUiDiagnostics([&]{const QJsonObject available{{"available",true}};return QJsonObject{{"update",catalogUpdate},{"trayAvailable",true},{"capabilities",QJsonObject{{"source",QJsonObject{{"adapter","gnome-wayland"},{"capture",QJsonObject{{"region",available},{"window",available},{"desktop",available}}}}},{"providers",QJsonObject{{"proton-drive",QJsonObject{}}}}}}};});fixture.session.refreshSnapshot();if(!waitUntil([&]{return fixture.session.diagnostics()["capabilities"].toObject()["providers"].toObject().contains("proton-drive");}))return 2;native.cover();MainWindow window(fixture.session);window.resize(1440,960);auto* catalogStatus=new QLabel("Synthetic catalog");Ui::role(catalogStatus,"meta");window.statusBar()->addPermanentWidget(catalogStatus);QObject::connect(&window,&MainWindow::settingsCreated,catalogStatus,[catalogStatus](SettingsWindow* settings){QObject::connect(settings,&SettingsWindow::viewStateChanged,catalogStatus,[catalogStatus,settings]{catalogStatus->setVisible(!settings->changesUnsaved());});});window.show();auto* list=window.findChild<QListView*>("historyList");if(!list||!waitUntil([&]{return list->model()->rowCount()==8;})){qCritical("Synthetic history did not load");return 2;}list->selectionModel()->select(list->model()->index(0,0),QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);list->setCurrentIndex(list->model()->index(0,0));
+ DiagnosticsBundles bundles(operations,data.filePath("state"));bundles.setDestinationTest([](const QString&,std::function<void(Error)> done){done({});});fixture.server.setDiagnosticsBundles(&bundles);ErrorLog errorLog(operations);fixture.server.setErrorLog(&errorLog);JsonReply loadFolders;fixture.setup.setProviderSetup([&](const QString& kind,const Destination& destination,const QJsonObject&,JsonReply reply,auto){if(destination.providerId=="sftp"&&kind=="inspectAccount"){const auto key=destination.settings.value("keyFile").toString();reply({},{{"line",key.isEmpty()?QString("Connects to files.example.com:2222 as alice with key id_ed25519 (agent)"):"Connects to files.example.com:2222 as alice with key "+QFileInfo(key).fileName()}});return;}loadFolders=std::move(reply);});QJsonObject catalogUpdate,catalogText;fixture.server.setUiDiagnostics([&]{const QJsonObject available{{"available",true}};return QJsonObject{{"update",catalogUpdate},{"trayAvailable",true},{"capabilities",QJsonObject{{"text",catalogText},{"source",QJsonObject{{"adapter","gnome-wayland"},{"capture",QJsonObject{{"region",available},{"window",available},{"desktop",available}}}}},{"providers",QJsonObject{{"proton-drive",QJsonObject{}}}}}}};});fixture.session.refreshSnapshot();if(!waitUntil([&]{return fixture.session.diagnostics()["capabilities"].toObject()["providers"].toObject().contains("proton-drive");}))return 2;native.cover();MainWindow window(fixture.session);window.resize(1440,960);auto* catalogStatus=new QLabel("Synthetic catalog");Ui::role(catalogStatus,"meta");window.statusBar()->addPermanentWidget(catalogStatus);QObject::connect(&window,&MainWindow::settingsCreated,catalogStatus,[catalogStatus](SettingsWindow* settings){QObject::connect(settings,&SettingsWindow::viewStateChanged,catalogStatus,[catalogStatus,settings]{catalogStatus->setVisible(!settings->changesUnsaved());});});window.show();auto* list=window.findChild<QListView*>("historyList");if(!list||!waitUntil([&]{return list->model()->rowCount()==8;})){qCritical("Synthetic history did not load");return 2;}list->selectionModel()->select(list->model()->index(0,0),QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);list->setCurrentIndex(list->model()->index(0,0));
  // The compact tier is shared API; show it before individual surfaces adopt it.
  {
   Ui::Surface specimen("bg");auto* rows=new QVBoxLayout(&specimen);rows->setContentsMargins(Ui::space(Ui::Space::xl),Ui::space(Ui::Space::xl),Ui::space(Ui::Space::xl),Ui::space(Ui::Space::xl));rows->setSpacing(Ui::space(Ui::Space::l));
@@ -436,19 +581,24 @@ int main(int argc,char** argv){
    for(const auto* role:{"primary","lead","secondary","quiet"}){auto* button=new QPushButton(role,&specimen);Ui::role(button,role);if(compact)button->setProperty("uiDensity","compact");row->addWidget(button);}
    auto* combo=new QComboBox(&specimen);combo->addItems({"Compatible MP4","Smaller WebM"});if(compact)combo->setProperty("uiDensity","compact");row->addWidget(combo);auto* tool=Ui::toolButton("Start here","trim-in","quiet",&specimen);if(compact)tool->setProperty("uiDensity","compact");row->addWidget(tool);rows->addLayout(row);auto* measured=row->itemAt(0)->widget();measured->ensurePolished();caption->setText(QString("%1 · %2 px / %3 px%4").arg(compact?"Compact":"Standard").arg(measured->sizeHint().height()).arg(measured->font().pixelSize()).arg(compact?" Regular":""));
   }
-  specimen.adjustSize();specimen.show();putgd::test::settle(30);if(!steadyGrab(specimen).save(QDir(output).filePath("00-control-tiers.png")))return 2;
+  specimen.adjustSize();specimen.show();putgd::test::settle(30);if(!steadyGrab(specimen).save(catalogShard().path(output,"00-control-tiers.png")))return 2;
  }
  {
   Ui::Surface specimen("bg");auto* rows=new QVBoxLayout(&specimen);rows->setContentsMargins(Ui::space(Ui::Space::xl),Ui::space(Ui::Space::xl),Ui::space(Ui::Space::xl),Ui::space(Ui::Space::xl));rows->setSpacing(Ui::space(Ui::Space::l));
   rows->addWidget(Ui::label("Inactive actions and readable locked values","section"));auto* row=new QHBoxLayout;row->setSpacing(Ui::space(Ui::Space::s));
   auto* active=new QPushButton("Start here",&specimen);row->addWidget(active);auto* inactive=new QPushButton("Start here",&specimen);inactive->setEnabled(false);row->addWidget(inactive);
   auto* locked=new QComboBox(&specimen);locked->addItem("Forever");Ui::setLocked(locked,true);locked->setEnabled(false);row->addWidget(locked);auto* unavailable=new QComboBox(&specimen);unavailable->addItem("Unavailable");unavailable->setEnabled(false);row->addWidget(unavailable);rows->addLayout(row);
-  specimen.adjustSize();specimen.show();putgd::test::settle(30);if(!steadyGrab(specimen).save(QDir(output).filePath("00-inactive-locked-controls.png")))return 2;
+  specimen.adjustSize();specimen.show();putgd::test::settle(30);if(!steadyGrab(specimen).save(catalogShard().path(output,"00-inactive-locked-controls.png")))return 2;
  }
- QJsonArray captures,skippedCaptures;auto save=[&](const QString& name,const std::function<void()>& prepare={}){putgd::test::settle(450);app.processEvents();if(name=="01a-history-preview-focus"||name=="10a-history-compact-preview-focus"){window.activateWindow();auto* focusedPreview=window.findChild<QLabel*>("historyPreview");if(QGuiApplication::platformName()=="offscreen"&&!focusedPreview->isVisible()){skippedCaptures.append(QJsonObject{{"state",name},{"reason","inspector_hidden"}});return true;}focusedPreview->setFocus(Qt::TabFocusReason);app.processEvents();if(!focusedPreview->hasFocus())return false;}if(name=="01-history-list"||name=="10-history-compact"){auto* selectedPreview=window.findChild<QLabel*>("historyPreview");if(!selectedPreview||!waitUntil([&]{return !selectedPreview->pixmap().isNull();}))return false;}
+ QJsonArray captures,skippedCaptures;auto save=[&](const QString& name,const std::function<void()>& prepare={}){
+  // A shard that does not keep this state (CatalogShard) skips its waits and
+  // capture but makes the changes a capture makes: focus, scroll pose, busy phase.
+  // A shard decides in the capture's scroll pose, since that can bring a path into view.
+  if(prepare&&catalogShard().active())prepare();const bool keep=catalogShard().claim(name);if(keep){putgd::test::settle(450);app.processEvents();}if(name=="01a-history-preview-focus"||name=="10a-history-compact-preview-focus"){window.activateWindow();auto* focusedPreview=window.findChild<QLabel*>("historyPreview");if(QGuiApplication::platformName()=="offscreen"&&!focusedPreview->isVisible()){if(keep)skippedCaptures.append(catalogShard().tagged(QJsonObject{{"state",name},{"reason","inspector_hidden"}}));return true;}focusedPreview->setFocus(Qt::TabFocusReason);app.processEvents();if(!focusedPreview->hasFocus())return false;}if(name=="01-history-list"||name=="10-history-compact"){auto* selectedPreview=window.findChild<QLabel*>("historyPreview");if(!selectedPreview||!waitUntil([&]{return !selectedPreview->pixmap().isNull();}))return false;}
+  if(!keep){if(prepare)prepare();freezeBusy(window);captures.append(QJsonObject{{"file",name+".png"}});return true;}
   // The selected preview's arrival relayouts the inspector; steadyGrab waits for the list's thumbnails.
   putgd::test::settle(100);app.processEvents();
-  if(!checkSteppers(window))return false;const auto image=steadyGrab(window,prepare);const auto path=QDir(output).filePath(name+".png");if(!image.save(path))return false;if(!native.step(window,name)||!writeInventory(output,name,window))return false;captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});return true;};
+  if(!checkSteppers(window))return false;const auto image=steadyGrab(window,prepare);if(!catalogShard().verify(name))return false;const auto path=catalogShard().path(output,name+".png");if(!image.save(path))return false;if(!native.step(window,name)||!writeInventory(output,name,window))return false;captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});return true;};
  // The command band (council 2026-11-14): its renders at 1,320 px, at the
  // default 1,440 px window and at 1,060 px, and what fitBand measured. The enlarged-text pair
  // comes from a second run of this catalog (PUTGD_CATALOG_BAR_ONLY, below).
@@ -463,7 +613,7 @@ int main(int argc,char** argv){
   const auto before=window.size();window.navigate("history");
   for(const auto& [name,size]:states){window.resize(size);if(!save(name))return false;measure(name);}
   window.resize(before);putgd::test::settle(100);
-  QSaveFile file(QDir(output).filePath(report));return file.open(QIODevice::WriteOnly)&&file.write(QJsonDocument(sizes).toJson())>0&&file.commit();
+  QSaveFile file(catalogShard().path(output,report));return file.open(QIODevice::WriteOnly)&&file.write(QJsonDocument(sizes).toJson())>0&&file.commit();
  };
  if(qEnvironmentVariableIsSet("PUTGD_CATALOG_BAR_ONLY")){
   if(!commandBand({{"82-command-band-large-text",{1440,880}},{"83-command-band-large-text-narrow",{1060,680}}},"command-band-measurements-large-text.json"))return 2;
@@ -471,29 +621,40 @@ int main(int argc,char** argv){
    // #1898: the sensitive text prompt's four choices at enlarged text: one row where the screen has room, else two.
    QImage capture(960,540,QImage::Format_RGB32);capture.fill(QColor("#1e1e1e"));
    {QPainter painter(&capture);painter.setFont(Ui::monoFont(28));painter.setPen(QColor("#e6e6e6"));painter.drawText(40,120,"$ pay --card");painter.fillRect(QRect(240,150,420,44),Qt::black);}
-   SensitivePrompt::Model found;found.findings.found={{"card",1},{"key",1}};found.preview=capture;found.destination="Upload to Project archive · Shared link";
+   SensitivePrompt::Model found;found.findings.found={{"card",1},{"key",1}};found.preview=capture;found.destination="Upload to Project archive · Shared link";found.falseAlarmAllowed=true;
    SensitivePrompt prompt(std::move(found));prompt.show();putgd::test::settle(300);app.processEvents();
-   const auto image=steadyGrab(prompt);if(!image.save(QDir(output).filePath("70e-sensitive-prompt-large-text.png")))return 2;
+   const auto image=steadyGrab(prompt);if(!image.save(catalogShard().path(output,"70e-sensitive-prompt-large-text.png")))return 2;
    captures.append(QJsonObject{{"file","70e-sensitive-prompt-large-text.png"},{"width",image.width()},{"height",image.height()}});prompt.hide();
   }
-  QSaveFile file(QDir(output).filePath("large-text-captures.json"));if(!file.open(QIODevice::WriteOnly)||file.write(QJsonDocument(captures).toJson())<=0||!file.commit())return 2;
+  // #2151: the three pages split from Capture at enlarged text, at the default and the minimum window
+  // size: rail names wrap rather than elide, the kinds show with the check on, and the no-output
+  // warning's two buttons stack when they don't fit side by side.
+  {const auto before=window.size();window.navigate("settings");auto* tabs=window.findChild<QTabWidget*>("settingsTabs");if(!tabs)return 2;
+   for(const auto& [size,suffix]:QList<std::pair<QSize,QString>>{{QSize(1440,960),QString()},{QSize(1060,680),QString("-compact")}}){window.resize(size);putgd::test::settle(100);
+    for(const auto& [key,name]:QList<std::pair<QString,QString>>{{"Capture","settings-capture"},{"Output","settings-save-share"},{"Text","settings-text-redaction"}}){if(!settingsPage(tabs,key))return 2;putgd::test::settle(60);if(!save(name+"-large-text"+suffix))return 2;}}
+   auto* scroll=settingsPage(tabs,"Text");auto* check=window.findChild<QCheckBox*>("sensitiveTextCheck");if(!scroll||!check)return 2;check->setChecked(true);putgd::test::settle(80);scroll->ensureWidgetVisible(window.findChild<QWidget*>("sensitiveTextKind_name"),0,40);if(!save("settings-sensitive-kinds-large-text-compact"))return 2;check->setChecked(false);
+   scroll=settingsPage(tabs,"Output");auto* destination=window.findChild<QComboBox*>("defaultCaptureDestination");auto* keep=window.findChild<QCheckBox*>("keepUploadCopies");if(!scroll||!destination||!keep)return 2;destination->setCurrentIndex(destination->findData(QString{}));keep->setChecked(false);
+   if(!waitUntil([&]{return window.findChild<QWidget*>("captureOutputBlock")->isVisible();}))return 2;putgd::test::settle(80);scroll->verticalScrollBar()->setValue(0);if(!save("settings-no-output-large-text-compact"))return 2;
+   keep->setChecked(true);window.resize(before);}
+  QSaveFile file(catalogShard().path(output,"large-text-captures.json"));if(!file.open(QIODevice::WriteOnly)||file.write(QJsonDocument(captures).toJson())<=0||!file.commit())return 2;
   return source.reads==0?0:2;
  }
  const bool recordOnly=qEnvironmentVariableIsSet("PUTGD_CATALOG_RECORD_ONLY");
  const bool editorOnly=qEnvironmentVariableIsSet("PUTGD_CATALOG_EDITOR_ONLY");
  if(!recordOnly){
  if(!editorOnly){
+ if(catalogShard().enter("main-1",captures)){
  auto* preview=window.findChild<QLabel*>("historyPreview");if(!preview||!waitUntil([&]{return !preview->pixmap().isNull();}))return 2;
  if(QGuiApplication::platformName()=="offscreen"){
   if(!captureTrayMenus(output,captures))return 2;
-  QMenu status(&window);auto* information=status.addAction("Uploading… 50% · 2 MB of 4 MB");information->setEnabled(false);information->setProperty("visualRole","information");status.addSeparator();status.addAction("Cancel upload");status.addSeparator();status.addAction("History");status.show();putgd::test::settle(20);if(!steadyGrab(status).save(QDir(output).filePath("00-tray-upload-status.png"))||!writeInventory(output,"00-tray-upload-status",status))return 2;status.close();
-  QMenu menu(&window);menu.addAction("All actions: Shared link · R&&D · No local copy")->setEnabled(false);menu.addAction("Capture region && edit: Nothing is saved or uploaded")->setEnabled(false);menu.addSeparator();menu.addAction("Change output");menu.show();putgd::test::settle(20);const auto image=steadyGrab(menu);if(!image.save(QDir(output).filePath("00-output-menu-literal-ampersand.png"))||!writeInventory(output,"00-output-menu-literal-ampersand",menu))return 2;captures.append(QJsonObject{{"file","00-output-menu-literal-ampersand.png"},{"controls","00-output-menu-literal-ampersand.controls.json"},{"width",image.width()},{"height",image.height()}});menu.close();
+  QMenu status(&window);auto* information=status.addAction("Uploading… 50% · 2 MB of 4 MB");information->setEnabled(false);information->setProperty("visualRole","information");status.addSeparator();status.addAction("Cancel upload");status.addSeparator();status.addAction("History");status.show();putgd::test::settle(20);if(!steadyGrab(status).save(catalogShard().path(output,"00-tray-upload-status.png"))||!writeInventory(output,"00-tray-upload-status",status))return 2;status.close();
+  QMenu menu(&window);menu.addAction("All actions: Shared link · R&&D · No local copy")->setEnabled(false);menu.addAction("Capture region && edit: Nothing is saved or uploaded")->setEnabled(false);menu.addSeparator();menu.addAction("Change output");menu.show();putgd::test::settle(20);const auto image=steadyGrab(menu);if(!image.save(catalogShard().path(output,"00-output-menu-literal-ampersand.png"))||!writeInventory(output,"00-output-menu-literal-ampersand",menu))return 2;captures.append(QJsonObject{{"file","00-output-menu-literal-ampersand.png"},{"controls","00-output-menu-literal-ampersand.controls.json"},{"width",image.width()},{"height",image.height()}});menu.close();
  }
  if(!save("01-history-list"))return 2;
  if(!commandBand({{"80-command-band-1320",{1320,880}},{"80a-command-band-1440",{1440,880}},{"81-command-band-1060",{1060,680}}},"command-band-measurements.json"))return 2;
  // The split buttons' ▾ menus and the status band's capture delay, set and open.
  if(QGuiApplication::platformName()=="offscreen"){
-  const auto popup=[&](QMenu* menu,QWidget* anchor,const QString& name){if(!menu||!anchor)return false;menu->popup(anchor->mapToGlobal(anchor->rect().bottomLeft()));putgd::test::settle(100);const auto image=steadyGrab(*menu);const auto rows=catalogMenuRows(*menu);QSaveFile controls(QDir(output).filePath(name+".controls.json"));if(!rows||!image.save(QDir(output).filePath(name+".png"))||!controls.open(QIODevice::WriteOnly)||controls.write(QJsonDocument(QJsonObject{{"width",menu->width()},{"height",menu->height()},{"class","QMenu"},{"controls",*rows},{"keys",QJsonArray{}}}).toJson())<=0||!controls.commit())return false;captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});menu->close();return true;};
+  const auto popup=[&](QMenu* menu,QWidget* anchor,const QString& name){if(!menu||!anchor)return false;menu->popup(anchor->mapToGlobal(anchor->rect().bottomLeft()));putgd::test::settle(100);const auto image=steadyGrab(*menu);const auto rows=catalogMenuRows(*menu);QSaveFile controls(catalogShard().path(output,name+".controls.json"));if(!rows||!image.save(catalogShard().path(output,name+".png"))||!controls.open(QIODevice::WriteOnly)||controls.write(QJsonDocument(QJsonObject{{"width",menu->width()},{"height",menu->height()},{"class","QMenu"},{"controls",*rows},{"keys",QJsonArray{}}}).toJson())<=0||!controls.commit())return false;captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});menu->close();return true;};
   QToolButton* region=nullptr;for(auto* button:window.findChildren<QToolButton*>("captureActionButton"))if(button->property("captureAction")=="region")region=button;
   if(!popup(window.findChild<QMenu*>("captureRegionMenu"),region,"84-capture-region-menu"))return 2;
   const auto delay=[&](int seconds){auto doc=settings.document();auto prefs=doc["preferences"].toObject();prefs["captureDelaySeconds"]=seconds;doc["preferences"]=prefs;if(!settings.save(doc,settings.revision()))return false;auto* control=window.findChild<QToolButton*>("captureDelayControl");return control&&waitUntil([&]{return control->text()==commandtext::delayTitle(seconds);});};
@@ -507,7 +668,7 @@ int main(int argc,char** argv){
  }
 
  {auto* preview=window.findChild<QLabel*>("historyPreview");const bool open=!preview->isVisible();if(open)window.history()->command({{"action","openDetails"}},[](Error,QJsonObject){});preview->setFocus(Qt::TabFocusReason);if(!save("01a-history-preview-focus"))return 2;if(open)window.history()->command({{"action","closeDetails"}},[](Error,QJsonObject){});list->setFocus();}
- if(QGuiApplication::platformName()=="offscreen"){auto* header=window.findChild<QWidget*>("windowHeader");const QPoint at(header->width()/2,header->height()-4);QContextMenuEvent event(QContextMenuEvent::Mouse,at,header->mapToGlobal(at));app.sendEvent(header,&event);auto* menu=header->findChild<QMenu*>("windowContextMenu");if(!menu)return 2;putgd::test::settle(40);QPixmap shot=steadyGrab(window);{QPainter painter(&shot);painter.drawPixmap(window.mapFromGlobal(menu->mapToGlobal(QPoint())),steadyGrab(*menu));}if(!shot.save(QDir(output).filePath("settings-header-context-menu.png")))return 2;menu->close();}
+ if(QGuiApplication::platformName()=="offscreen"){auto* header=window.findChild<QWidget*>("windowHeader");const QPoint at(header->width()/2,header->height()-4);QContextMenuEvent event(QContextMenuEvent::Mouse,at,header->mapToGlobal(at));app.sendEvent(header,&event);auto* menu=header->findChild<QMenu*>("windowContextMenu");if(!menu)return 2;putgd::test::settle(40);QPixmap shot=steadyGrab(window);{QPainter painter(&shot);painter.drawPixmap(window.mapFromGlobal(menu->mapToGlobal(QPoint())),steadyGrab(*menu));}if(!shot.save(catalogShard().path(output,"settings-header-context-menu.png")))return 2;menu->close();}
 
  list->selectionModel()->select(list->model()->index(1,0),QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);list->setCurrentIndex(list->model()->index(1,0));{auto* inspector=window.findChild<QScrollArea*>("historyInspectorScroll");if(!waitUntil([&]{return window.findChild<QLabel*>("historyTitle")->text().startsWith("Quarterly");}))return 2;putgd::test::settle(50);inspector->verticalScrollBar()->setValue(inspector->verticalScrollBar()->maximum());if(!save("52-history-long-inspector"))return 2;inspector->verticalScrollBar()->setValue(0);}list->selectionModel()->select(list->model()->index(0,0),QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);list->setCurrentIndex(list->model()->index(0,0));
  list->selectionModel()->select(list->model()->index(2,0),QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);list->setCurrentIndex(list->model()->index(2,0));if(!save("54-history-local-copy-guidance"))return 2;list->selectionModel()->select(list->model()->index(0,0),QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);list->setCurrentIndex(list->model()->index(0,0));
@@ -518,9 +679,9 @@ int main(int argc,char** argv){
  {auto* page=window.history();auto* failedOnly=window.findChild<QListWidget*>("historyCategories");if(!page||!failedOnly)return 2;failedOnly->setCurrentRow(5);if(!waitUntil([&]{return list->model()->rowCount()<8&&!page->historyState()["busy"].toBool();})||!save("40-history-filters-active"))return 2;
   list->selectionModel()->select(list->model()->index(0,0),QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);list->setCurrentIndex(list->model()->index(0,0));if(!save("50-history-failure-recovery"))return 2;page->command({{"action","openDetails"}},[](Error,QJsonObject){});if(!save("50a-history-failure-inspector"))return 2;page->command({{"action","closeDetails"}},[](Error,QJsonObject){});// A closed pane in the wide list is a standing choice; the next states show it.
   if(!window.history()->historyState()["detailsWanted"].toBool())window.history()->command({{"action","toggleDetails"}},[](Error,QJsonObject){});window.findChild<QAction*>("historyAllFilters")->setChecked(true);if(!save("history-failed-filters-locked"))return 2;window.findChild<QAction*>("historyAllFilters")->setChecked(false);
-  {HistoryWindow compact(fixture.session);compact.resize(Ui::scaled(Ui::Metric::historySidebar)+Ui::scaled(400)+160,Ui::scaled(480));compact.show();compact.findChild<QListWidget*>("historyCategories")->setCurrentRow(5);auto* rows=compact.findChild<QListView*>("historyList");if(!waitUntil([&]{return rows->model()->rowCount()==1;}))return 2;rows->selectionModel()->select(rows->model()->index(0,0),QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);rows->setCurrentIndex(rows->model()->index(0,0));putgd::test::settle(100);const auto image=steadyGrab(compact);if(!image.save(QDir(output).filePath("50b-history-failure-compact.png")))return 2;captures.append(QJsonObject{{"file","50b-history-failure-compact.png"},{"width",image.width()},{"height",image.height()}});compact.command({{"action","openDetails"}},[](Error,QJsonObject){});putgd::test::settle(100);const auto details=steadyGrab(compact);if(!details.save(QDir(output).filePath("50c-history-failure-compact-inspector.png")))return 2;captures.append(QJsonObject{{"file","50c-history-failure-compact-inspector.png"},{"width",details.width()},{"height",details.height()}});}
+  {HistoryWindow compact(fixture.session);compact.resize(Ui::scaled(Ui::Metric::historySidebar)+Ui::scaled(400)+160,Ui::scaled(480));compact.show();compact.findChild<QListWidget*>("historyCategories")->setCurrentRow(5);auto* rows=compact.findChild<QListView*>("historyList");if(!waitUntil([&]{return rows->model()->rowCount()==1;}))return 2;rows->selectionModel()->select(rows->model()->index(0,0),QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);rows->setCurrentIndex(rows->model()->index(0,0));putgd::test::settle(100);const auto image=steadyGrab(compact);if(!image.save(catalogShard().path(output,"50b-history-failure-compact.png")))return 2;captures.append(QJsonObject{{"file","50b-history-failure-compact.png"},{"width",image.width()},{"height",image.height()}});compact.command({{"action","openDetails"}},[](Error,QJsonObject){});putgd::test::settle(100);const auto details=steadyGrab(compact);if(!details.save(catalogShard().path(output,"50c-history-failure-compact-inspector.png")))return 2;captures.append(QJsonObject{{"file","50c-history-failure-compact-inspector.png"},{"width",details.width()},{"height",details.height()}});}
   failedOnly->setCurrentRow(0);if(!waitUntil([&]{return list->model()->rowCount()==8;}))return 2;
-  window.findChild<QAction*>("historyAllFilters")->setChecked(true);if(!save("45-history-filters-expanded"))return 2;window.findChild<QAction*>("historyAddFilterremoteStatus")->trigger();{auto* remote=window.findChild<QComboBox*>("historyRemoteState");if(!remote)return 2;auto* scroll=window.findChild<QScrollArea*>("historyFiltersScroll");scroll->ensureWidgetVisible(remote);remote->showPopup();putgd::test::settle(80);auto* popup=remote->view()->window();QPixmap shot=steadyGrab(window);{QPainter painter(&shot);painter.drawPixmap(window.mapFromGlobal(popup->mapToGlobal(QPoint())),steadyGrab(*popup));}if(!shot.save(QDir(output).filePath("history-remote-groups.png")))return 2;captures.append(QJsonObject{{"file","history-remote-groups.png"},{"width",shot.width()},{"height",shot.height()}});remote->hidePopup();scroll->verticalScrollBar()->setValue(0);}for(const auto& key:{"from","to","mime","exactRemoteStatus"})window.findChild<QAction*>(QString("historyAddFilter")+key)->trigger();{auto* scroll=window.findChild<QScrollArea*>("historyFiltersScroll");putgd::test::settle(50);scroll->verticalScrollBar()->setValue(scroll->verticalScrollBar()->maximum());if(!save("62-history-technical-filters"))return 2;scroll->verticalScrollBar()->setValue(0);}window.findChild<QToolButton*>("historyTechnicalFiltersExpanded")->setChecked(false);window.findChild<QAction*>("historyAllFilters")->setChecked(false);
+  window.findChild<QAction*>("historyAllFilters")->setChecked(true);if(!save("45-history-filters-expanded"))return 2;window.findChild<QAction*>("historyAddFilterremoteStatus")->trigger();{auto* remote=window.findChild<QComboBox*>("historyRemoteState");if(!remote)return 2;auto* scroll=window.findChild<QScrollArea*>("historyFiltersScroll");scroll->ensureWidgetVisible(remote);remote->showPopup();putgd::test::settle(80);auto* popup=remote->view()->window();QPixmap shot=steadyGrab(window);{QPainter painter(&shot);painter.drawPixmap(window.mapFromGlobal(popup->mapToGlobal(QPoint())),steadyGrab(*popup));}if(!shot.save(catalogShard().path(output,"history-remote-groups.png")))return 2;captures.append(QJsonObject{{"file","history-remote-groups.png"},{"width",shot.width()},{"height",shot.height()}});remote->hidePopup();scroll->verticalScrollBar()->setValue(0);}for(const auto& key:{"from","to","mime","exactRemoteStatus"})window.findChild<QAction*>(QString("historyAddFilter")+key)->trigger();{auto* scroll=window.findChild<QScrollArea*>("historyFiltersScroll");putgd::test::settle(50);scroll->verticalScrollBar()->setValue(scroll->verticalScrollBar()->maximum());if(!save("62-history-technical-filters"))return 2;scroll->verticalScrollBar()->setValue(0);}window.findChild<QToolButton*>("historyTechnicalFiltersExpanded")->setChecked(false);window.findChild<QAction*>("historyAllFilters")->setChecked(false);
   list->selectionModel()->select(QItemSelection(list->model()->index(1,0),list->model()->index(3,0)),QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);if(!save("41-history-selection"))return 2;{const auto previous=window.size();window.resize(Ui::scaled(1800),960);if(!save("41a-history-selection-inspector"))return 2;window.resize(previous);}
   // The confirmation for two of the preview's uploads, as delete.prepare answers.
   QJsonArray targets;QHash<QString,QString> names;const auto model=qobject_cast<HistoryModel*>(list->model());
@@ -537,7 +698,7 @@ int main(int argc,char** argv){
   if(!confirmation->findChild<QPushButton*>("confirmActionButton")||!saveDialog(output,"confirm-history-delete-supported",*confirmation,captures))return 2;delete confirmation.data();
   {auto single=supportedTargets.first().toObject();auto receipt=single["receipt"].toObject();receipt["destination"]=QJsonObject{{"providerId","opaque"},{"profileId","synthetic-archive"}};receipt["objectReference"]=QJsonObject{{"opaqueIdentity","synthetic-target-token"}};single["receipt"]=receipt;single["effect"]="Removes the exact recorded file. Local copies and history remain.";
    confirmation=HistoryWindow::deletionConfirmation(&window,{{"targets",QJsonArray{single}}},names,config["profiles"].toArray());confirmation->show();if(!saveDialog(output,"confirm-history-delete-opaque-single",*confirmation,captures))return 2;delete confirmation.data();}
-  confirmation=HistoryWindow::deletionConfirmation(&window,{{"targets",targets}},names,fixture.session.document()["profiles"].toArray());confirmation->setMaximumHeight(640);confirmation->resize(confirmation->width(),qMin(640,confirmation->height()));confirmation->findChild<QToolButton*>("deleteConfirmationDetailsExpanded")->setChecked(true);confirmation->show();putgd::test::settle(100);auto* targetScroll=confirmation->findChild<QScrollArea*>("deleteConfirmationTargets");targetScroll->verticalScrollBar()->setValue(targetScroll->verticalScrollBar()->maximum());putgd::test::settle(50);const auto technicalShot=confirmation->findChild<QPlainTextEdit*>("deleteConfirmationDetails")->window()->grab();if(!technicalShot.save(QDir(output).filePath("49-history-delete-details.png")))return 2;captures.append(QJsonObject{{"file","49-history-delete-details.png"},{"width",technicalShot.width()},{"height",technicalShot.height()}});delete confirmation.data();
+  confirmation=HistoryWindow::deletionConfirmation(&window,{{"targets",targets}},names,fixture.session.document()["profiles"].toArray());confirmation->setMaximumHeight(640);confirmation->resize(confirmation->width(),qMin(640,confirmation->height()));confirmation->findChild<QToolButton*>("deleteConfirmationDetailsExpanded")->setChecked(true);confirmation->show();putgd::test::settle(100);auto* targetScroll=confirmation->findChild<QScrollArea*>("deleteConfirmationTargets");targetScroll->verticalScrollBar()->setValue(targetScroll->verticalScrollBar()->maximum());putgd::test::settle(50);const auto technicalShot=confirmation->findChild<QPlainTextEdit*>("deleteConfirmationDetails")->window()->grab();if(!technicalShot.save(catalogShard().path(output,"49-history-delete-details.png")))return 2;captures.append(QJsonObject{{"file","49-history-delete-details.png"},{"width",technicalShot.width()},{"height",technicalShot.height()}});delete confirmation.data();
   list->clearSelection();auto* search=window.findChild<QLineEdit*>("historySearch");fixture.client.replyDelayMs["history.list"]=1200;search->setText("quarterly budget");QMetaObject::invokeMethod(search,"returnPressed");if(!save("47-history-filtering"))return 2;if(!waitUntil([&]{return !page->historyState()["busy"].toBool();}))return 2;fixture.client.replyDelayMs.remove("history.list");search->setText("quarterly budget");QMetaObject::invokeMethod(search,"returnPressed");if(!waitUntil([&]{return list->model()->rowCount()==0&&!page->historyState()["busy"].toBool();})||!save("43-history-no-matches"))return 2;
   window.findChild<QPushButton*>("historyResetView")->click();if(!waitUntil([&]{return list->model()->rowCount()==8;}))return 2;
   fixture.client.failOnce["history.list"]={"synthetic_load","Couldn't read the history database on this computer.",{}};search->setText("Screenshot");QMetaObject::invokeMethod(search,"returnPressed");if(!waitUntil([&]{return window.findChild<QPushButton*>("historyRetryLoading")->isVisible();})||!save("51-history-loading-failure"))return 2;window.findChild<QPushButton*>("historyRetryLoading")->click();if(!waitUntil([&]{return list->model()->rowCount()>0&&!page->historyState()["busy"].toBool();}))return 2;search->clear();QMetaObject::invokeMethod(search,"returnPressed");if(!waitUntil([&]{return list->model()->rowCount()==8&&!page->historyState()["busy"].toBool();}))return 2;
@@ -553,7 +714,7 @@ int main(int argc,char** argv){
    {HistoryStore ledger(operations.databasePath());if(ledger.saveOperation(expired))return 2;}window.history()->refresh();if(!waitUntil([&]{return list->model()->rowCount()==9;}))return 2;
    window.history()->command({{"action","select"},{"ids",QJsonArray{item.artifact.id}}},[](Error,QJsonObject){});window.history()->command({{"action","openDetails"}},[](Error,QJsonObject){});
    if(!waitUntil([&]{return window.findChild<QPushButton*>("copyHistoryLink")->text()=="Refresh and copy link";}))return 2;
-   fixture.client.failOnce["history.copyLink"]={"credential_setup_required","Credentials for this file's destination aren't loaded. Unlock its saved credentials, or enter them again in Destinations if they were for one session only.",{}};window.findChild<QPushButton*>("copyHistoryLink")->click();if(!waitUntil([&]{return window.findChild<QPushButton*>("historyUnlockLinkCredentials")->isVisible();}))return 2;
+   fixture.client.failOnce["history.copyLink"]={"credential_setup_required","Credentials for this destination are locked or missing. Unlock saved credentials, or enter them again in Destinations if they were for this session only.",{}};window.findChild<QPushButton*>("copyHistoryLink")->click();if(!waitUntil([&]{return window.findChild<QPushButton*>("historyUnlockLinkCredentials")->isVisible();}))return 2;
    if(!save("s3-history-expired-unlock"))return 2;
    {HistoryStore ledger(operations.databasePath());if(ledger.expireBefore("2001-01-01T00:00:00.000Z"))return 2;}window.history()->refresh();if(!waitUntil([&]{return list->model()->rowCount()==8;}))return 2;
    list->selectionModel()->select(list->model()->index(0,0),QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);list->setCurrentIndex(list->model()->index(0,0));
@@ -561,24 +722,35 @@ int main(int argc,char** argv){
    for(auto* label:window.history()->findChildren<QLabel*>())if(label->accessibleName()=="History status"){label->clear();label->hide();}
    window.history()->command({{"action","dismissNotice"}},[](Error,QJsonObject){});
   }
- }window.navigate("destinations");auto* destinations=window.findChild<QListWidget*>("destinationList");if(!destinations)return 2;destinations->setCurrentRow(0);if(!waitUntil([&]{return bool(loadFolders);}))return 2;loadFolders({},{{"accountRootUid","synthetic-root"},{"accountEmail","designer@example.invalid"},{"folders",QJsonArray{QJsonObject{{"uid","synthetic-folder"},{"name","put.gd"}}}}});if(!waitUntil([&]{return window.findChild<QLabel*>("protonAccountStatus")->text().contains("designer@example.invalid");}))return 2;if(!save("03-destinations-proton"))return 2;{const auto size=window.size();auto* scroll=window.findChild<QScrollArea*>("destinationScroll");for(const bool compact:{false,true}){if(compact)window.resize(1060,680);reveal(scroll,window.findChild<QWidget*>("protonKeepPrivate"),40);if(!save(compact?"settings-radio-choices-compact":"settings-radio-choices"))return 2;}window.resize(size);scroll->verticalScrollBar()->setValue(0);}window.findChild<QPushButton*>("inspectProtonAccount")->click();if(!waitUntil([&]{return window.findChild<QLabel*>("protonFolderStatus")->isVisible();})||!save("16-proton-loading-folders"))return 2;loadFolders({},{{"accountRootUid","synthetic-root"},{"folders",QJsonArray{QJsonObject{{"uid","synthetic-folder"},{"name","put.gd"}}}}});if(!waitUntil([&]{return !window.findChild<QLabel*>("protonFolderStatus")->isVisible();}))return 2;destinations->setCurrentRow(1);if(!save("04-destinations-s3"))return 2;
- {const auto size=window.size();auto* action=window.findChild<QPushButton*>("addDestinationCredentials");if(action&&action->isVisible()){window.resize(1060,680);putgd::test::settle(100);window.activateWindow();action->click();if(!waitUntil([&]{return window.findChild<QLineEdit*>("credentialAccessKey")->hasFocus();})||!save("settings-add-credentials-focus"))return 2;window.resize(size);window.findChild<QScrollArea*>("destinationScroll")->verticalScrollBar()->setValue(0);}}
- window.navigate("settings");auto* tabs=window.findChild<QTabWidget*>("settingsTabs");if(!tabs)return 2;tabs->setCurrentIndex(3);if(!save("05-settings-advanced"))return 2;
+ }window.navigate("destinations");auto* destinations=window.findChild<QListWidget*>("destinationList");if(!destinations)return 2;destinations->setCurrentRow(0);if(!waitUntil([&]{return bool(loadFolders);}))return 2;std::exchange(loadFolders,{})({},{{"accountRootUid","synthetic-root"},{"accountEmail","designer@example.invalid"},{"folders",QJsonArray{QJsonObject{{"uid","synthetic-folder"},{"name","put.gd"}}}}});if(!waitUntil([&]{return window.findChild<QLabel*>("protonAccountStatus")->text().contains("designer@example.invalid");}))return 2;if(!save("03-destinations-proton"))return 2;{const auto size=window.size();auto* scroll=window.findChild<QScrollArea*>("destinationScroll");for(const bool compact:{false,true}){if(compact)window.resize(1060,680);reveal(scroll,window.findChild<QWidget*>("protonKeepPrivate"),40);if(!save(compact?"settings-radio-choices-compact":"settings-radio-choices"))return 2;}window.resize(size);scroll->verticalScrollBar()->setValue(0);}window.findChild<QPushButton*>("inspectProtonAccount")->click();
+ // #2149: the loading strip fully open, on a pinned clock so the frame is the same every run.
+ {auto* strip=window.findChild<Ui::ActivityStrip*>("protonLoading");if(!strip||!waitUntil([&]{return strip->active()&&strip->height()==strip->sizeHint().height()&&strip->height()>0;})){qCritical("The Proton loading strip did not open");return 2;}strip->setProperty("uiActivityClock",0.42);strip->update();if(!save("16-proton-loading-folders"))return 2;strip->setProperty("uiActivityClock",QVariant());
+ if(!waitUntil([&]{return bool(loadFolders);}))return 2;std::exchange(loadFolders,{})({},{{"accountRootUid","synthetic-root"},{"folders",QJsonArray{QJsonObject{{"uid","synthetic-folder"},{"name","put.gd"}}}}});if(!waitUntil([&]{return strip->isHidden();}))return 2;}destinations->setCurrentRow(1);if(!save("04-destinations-s3"))return 2;
+ {const auto size=window.size();auto* action=window.findChild<QPushButton*>("addDestinationCredentials");waitUntil([&]{return action&&action->isVisible();});if(action&&action->isVisible()){window.resize(1060,680);putgd::test::settle(100);window.activateWindow();action->click();if(!waitUntil([&]{return window.findChild<QLineEdit*>("credentialAccessKey")->hasFocus();})||!save("settings-add-credentials-focus"))return 2;window.resize(size);window.findChild<QScrollArea*>("destinationScroll")->verticalScrollBar()->setValue(0);}}
+ catalogShard().enter("main-2",captures);
+ window.navigate("settings");auto* tabs=window.findChild<QTabWidget*>("settingsTabs");if(!tabs)return 2;settingsPage(tabs,"Advanced");if(!save("05-settings-advanced"))return 2;
  // #1937: Unhinged mode on, in Advanced's Performance card (shown only; nothing saves).
  {auto* scroll=qobject_cast<QScrollArea*>(tabs->currentWidget());auto* unhinged=window.findChild<QCheckBox*>("unhingedMode");if(!scroll||!unhinged)return 2;{const QSignalBlocker quiet(unhinged);unhinged->setChecked(true);}putgd::test::settle(50);scroll->ensureWidgetVisible(unhinged,0,80);if(!save("settings-advanced-unhinged-mode"))return 2;{const QSignalBlocker quiet(unhinged);unhinged->setChecked(false);}scroll->verticalScrollBar()->setValue(0);}
- {tabs->setCurrentIndex(4);auto* table=window.findChild<QTreeWidget*>("errorLogTable");if(!table||!waitUntil([&]{return table->topLevelItemCount()>=3;}))return 2;if(!save("05f-settings-error-log"))return 2;
+ {settingsPage(tabs,"Errors");auto* table=window.findChild<QTreeWidget*>("errorLogTable");if(!table||!waitUntil([&]{return table->topLevelItemCount()>=3;}))return 2;if(!save("05f-settings-error-log"))return 2;
   window.settings()->errorLogCommand({{"action","select"},{"id","synthetic-error-deletion"}},[](Error,QJsonObject){});if(!waitUntil([&]{return window.findChild<QWidget*>("errorLogDetails")->isVisible();}))return 2;if(!save("05g-settings-error-log-entry"))return 2;
-  tabs->setCurrentIndex(3);}{auto* support=window.findChild<QToolButton*>("desktopSupportDetailsToggle");support->setChecked(true);auto* scroll=qobject_cast<QScrollArea*>(tabs->currentWidget());putgd::test::settle(50);scroll->ensureWidgetVisible(window.findChild<QWidget*>("desktopSupportDetails"),0,20);if(!save("settings-desktop-support-expanded"))return 2;
+  settingsPage(tabs,"Advanced");}{auto* support=window.findChild<QToolButton*>("desktopSupportDetailsToggle");support->setChecked(true);auto* scroll=qobject_cast<QScrollArea*>(tabs->currentWidget());putgd::test::settle(50);scroll->ensureWidgetVisible(window.findChild<QWidget*>("desktopSupportDetails"),0,20);if(!save("settings-desktop-support-expanded"))return 2;
   // #1364: a desktop that draws click rings but not in window recordings (Budgie on labwc) names that here.
-  window.settings()->showClickHighlights({{"available",true},{"route","labwc-mouse-binds"},{"drawnBy","recorder"},{"targets",QJsonArray{"monitor","desktop","region"}},{"targetReasons",QJsonObject{{"window","A window recording on labwc has no pointer position: the compositor's window capture source has no cursor source, and labwc reports no window geometry."}}}});
+  window.settings()->showClickHighlights({{"available",true},{"route","labwc-mouse-binds"},{"drawnBy","recorder"},{"targets",QJsonArray{"monitor","desktop","region"}},{"targetReasons",QJsonObject{{"window","Window recordings on labwc can't highlight clicks. labwc's window capture has no cursor source and reports no window geometry."}}}});
   putgd::test::settle(50);scroll->ensureWidgetVisible(window.findChild<QWidget*>("desktopSupportDetails"),0,20);if(!save("settings-desktop-support-click-limits"))return 2;
   support->setChecked(false);scroll->verticalScrollBar()->setValue(0);}window.findChild<QToolButton*>("resourceLimitsToggle")->setChecked(true);if(!save("settings-resource-limits-expanded"))return 2;{auto* help=window.findChild<QToolButton*>("historyRetentionChoiceHelp");if(!help)return 2;help->setChecked(true);auto* scroll=qobject_cast<QScrollArea*>(tabs->currentWidget());putgd::test::settle(50);scroll->ensureWidgetVisible(window.findChild<QLabel*>("historyRetentionChoiceHelpText"),0,20);if(!save("settings-retention-help"))return 2;help->setChecked(false);scroll->verticalScrollBar()->setValue(0);}window.findChild<QToolButton*>("resourceLimitsToggle")->setChecked(false);
  {auto* scroll=qobject_cast<QScrollArea*>(tabs->currentWidget());auto* retention=window.findChild<QLineEdit*>("historyRetentionDays");putgd::test::settle(100);scroll->ensureWidgetVisible(retention,0,100);if(!save("settings-forever-retention"))return 2;scroll->verticalScrollBar()->setValue(0);auto* limit=window.findChild<QLineEdit*>("maxFileBytes");const auto before=limit->text();limit->setText("3");if(!save("settings-numeric-limit-unit"))return 2;limit->setText(before);}
- tabs->setCurrentIndex(2);if(!save("06-settings-shortcuts"))return 2;tabs->setCurrentIndex(0);if(!save("07-settings-general"))return 2;tabs->setCurrentIndex(1);if(!save("08-settings-capture"))return 2;{auto* scroll=qobject_cast<QScrollArea*>(tabs->currentWidget());scroll->ensureWidgetVisible(window.findChild<QWidget*>("scrollCaptureMaxHeight"),0,24);if(!save("settings-scroll-capture"))return 2;scroll->verticalScrollBar()->setValue(0);}window.findChild<QToolButton*>("customFileNamePatternToggle")->setChecked(true);{auto* scroll=qobject_cast<QScrollArea*>(tabs->currentWidget());putgd::test::settle(40);scroll->ensureWidgetVisible(window.findChild<QWidget*>("customFileNamePattern"),0,24);if(!save("settings-custom-name-pattern"))return 2;window.findChild<QToolButton*>("customFileNamePatternToggle")->setChecked(false);scroll->verticalScrollBar()->setValue(0);}
+ settingsPage(tabs,"Shortcuts");if(!save("06-settings-shortcuts"))return 2;settingsPage(tabs,"General");if(!save("07-settings-general"))return 2;
+ // #2151: the three pages split from Capture, each from its title.
+ settingsPage(tabs,"Output");if(!save("08b-settings-save-share"))return 2;settingsPage(tabs,"Text");if(!save("08c-settings-text-redaction"))return 2;
+ settingsPage(tabs,"Capture");if(!save("08-settings-capture"))return 2;{auto* scroll=qobject_cast<QScrollArea*>(tabs->currentWidget());scroll->ensureWidgetVisible(window.findChild<QWidget*>("scrollCaptureMaxHeight"),0,24);if(!save("settings-scroll-capture"))return 2;scroll->verticalScrollBar()->setValue(0);}
+ // #2151: Custom file-name pattern, a right-chevron row under the naming rows on Save & share:
+ // closed with its keyboard focus ring, then open.
+ {auto* scroll=settingsPage(tabs,"Output");auto* toggle=window.findChild<QToolButton*>("customFileNamePatternToggle");if(!scroll||!toggle)return 2;window.activateWindow();toggle->setFocus(Qt::TabFocusReason);toggle->setAttribute(Qt::WA_KeyboardFocusChange);window.setAttribute(Qt::WA_KeyboardFocusChange);putgd::test::settle(40);scroll->ensureWidgetVisible(toggle,0,160);if(!save("settings-custom-name-pattern-focus"))return 2;}
+ window.findChild<QToolButton*>("customFileNamePatternToggle")->setChecked(true);{auto* scroll=qobject_cast<QScrollArea*>(tabs->currentWidget());putgd::test::settle(40);scroll->ensureWidgetVisible(window.findChild<QWidget*>("customFileNamePattern"),0,24);if(!save("settings-custom-name-pattern"))return 2;window.findChild<QToolButton*>("customFileNamePatternToggle")->setChecked(false);scroll->verticalScrollBar()->setValue(0);}
 // #1729: Random names set to random characters shows the length and character rows.
 {auto* scroll=qobject_cast<QScrollArea*>(tabs->currentWidget());auto* mode=window.findChild<QComboBox*>("namingMode");auto* style=window.findChild<QComboBox*>("randomStyle");if(!mode||!style)return 2;const int modeBefore=mode->currentIndex(),styleBefore=style->currentIndex();mode->setCurrentIndex(mode->findData("generated"));putgd::test::settle(40);scroll->ensureWidgetVisible(style,0,120);if(!save("settings-random-name-uuid"))return 2;style->setCurrentIndex(style->findData("string"));putgd::test::settle(40);scroll->ensureWidgetVisible(window.findChild<QWidget*>("randomDigits"),0,120);if(!save("settings-random-name-string"))return 2;style->setCurrentIndex(styleBefore);mode->setCurrentIndex(modeBefore);scroll->verticalScrollBar()->setValue(0);}
 // #984: the Screen recording section's frame rate, below Region selection.
-{auto* scroll=qobject_cast<QScrollArea*>(tabs->currentWidget());
+{auto* scroll=settingsPage(tabs,"Capture");
  // #1363: the Capture delay section, between Region selection and Screen recording.
  putgd::test::settle(40);scroll->ensureWidgetVisible(window.findChild<QWidget*>("captureDelayShortcuts"),0,160);if(!save("settings-capture-delay"))return 2;
  // #1893: Capture style, off by default; turned on (Graphite) and then Custom with a gradient, each a draft Settings can keep.
@@ -590,7 +762,10 @@ int main(int argc,char** argv){
  {QJsonObject state;if(!waitUntil([&]{state=window.settings()->saveViewState();return !state.contains("stateError");}))return 2;}
  putgd::test::settle(80);scroll->ensureWidgetVisible(window.findChild<QWidget*>("captureStylePreview"),0,40);if(!save("settings-capture-style-custom"))return 2;
  window.findChild<QCheckBox*>("captureStyleEnabled")->setChecked(false);
- // #1804: Check captures for sensitive text before uploading, with its Look for kinds.
+ // #1804: Check captures for sensitive text before uploading, with its Look for kinds (Text & redaction since #2151).
+ scroll=settingsPage(tabs,"Text");if(!scroll)return 2;
+ // #2151: off, the card is the checkbox and its note; the kinds hide.
+ putgd::test::settle(40);scroll->ensureWidgetVisible(window.findChild<QWidget*>("sensitiveTextCheck"),0,160);if(!save("settings-sensitive-off"))return 2;
  // Turned on, with its draft still a view state Settings can keep (#1804).
  window.findChild<QCheckBox*>("sensitiveTextCheck")->setChecked(true);
  {QJsonObject state;if(!waitUntil([&]{state=window.settings()->saveViewState();return !state.contains("stateError");}))return 2;}
@@ -612,19 +787,35 @@ int main(int argc,char** argv){
   QJsonObject state;if(!waitUntil([&]{state=window.settings()->saveViewState();return !state.contains("stateError");}))return 2;
   const auto kept=state["draft"].toObject()["preferences"].toObject()["quickRedactTerms"].toArray();if(kept!=QJsonArray{"Project"+nbsp+"Aurora","acme"})return 2;}
  window.findChild<QPlainTextEdit*>("quickRedactTerms")->setPlainText("build-host-7\nProject Aurora\nacme.corp");
+ // #2151: text recognition unavailable, with the check off (disabled, muted line) and left on (warning line);
+ // the kinds hide in both, and the full reason shows once, in Text recognition.
+ {auto* check=window.findChild<QCheckBox*>("sensitiveTextCheck");auto* line=window.findChild<QLabel*>("sensitiveTextUnavailable");auto* off=window.findChild<QLabel*>("sensitiveTextCannotCheck");if(!check||!line||!off)return 2;
+  catalogText={{"available",false},{"error",QJsonObject{{"code","text_recognition_unavailable"},{"message","put.gd couldn't start Tesseract (synthetic)."}}}};fixture.session.refreshSnapshot();
+  if(!waitUntil([&]{return off->isVisible()&&!check->isEnabled();}))return 2;scroll->verticalScrollBar()->setValue(0);putgd::test::settle(40);if(!save("settings-text-recognition-unavailable"))return 2;
+  putgd::test::settle(40);scroll->ensureWidgetVisible(check,0,160);if(!save("settings-sensitive-unavailable-off"))return 2;
+  check->setChecked(true);if(!waitUntil([&]{return check->isEnabled()&&line->isVisible();}))return 2;putgd::test::settle(40);scroll->ensureWidgetVisible(check,0,160);if(!save("settings-sensitive-unavailable-on"))return 2;
+  check->setChecked(false);catalogText={};fixture.session.refreshSnapshot();if(!waitUntil([&]{return line->isHidden()&&off->isHidden()&&check->isEnabled();}))return 2;
+  QJsonObject state;if(!waitUntil([&]{state=window.settings()->saveViewState();return !state.contains("stateError");}))return 2;}
+ // #2151: a saved language whose data isn't installed stays chosen, and the status line says it is skipped.
+ {auto* status=window.findChild<QLabel*>("textRecognitionStatus");if(!status)return 2;catalogText={{"available",true},{"languages",QJsonArray{QJsonObject{{"id","eng"},{"kind","fast"},{"bytes",4113088}}}}};
+  auto doc=settings.document();auto prefs=doc["preferences"].toObject();const auto before=prefs;prefs["textRecognitionLanguages"]=QJsonArray{"eng","deu"};doc["preferences"]=prefs;if(!settings.save(doc,settings.revision()))return 2;fixture.session.refreshSnapshot();
+  if(!waitUntil([&]{return status->text().contains("not installed");}))return 2;scroll->verticalScrollBar()->setValue(0);putgd::test::settle(40);if(!save("settings-text-language-missing"))return 2;
+  doc=settings.document();doc["preferences"]=before;if(!settings.save(doc,settings.revision()))return 2;catalogText={};fixture.session.refreshSnapshot();if(!waitUntil([&]{return !status->text().contains("not installed");}))return 2;
+  QJsonObject state;if(!waitUntil([&]{state=window.settings()->saveViewState();return !state.contains("stateError");}))return 2;}
+ scroll=settingsPage(tabs,"Capture");if(!scroll)return 2;
  putgd::test::settle(40);scroll->ensureWidgetVisible(window.findChild<QWidget*>("recordingFrameRate"),0,160);if(!save("settings-recording-frame-rate"))return 2;
  // #1364: the microphone choice and click highlights, as the resident answers for this desktop.
  window.settings()->showRecordingMicrophones({{"available",true},{"device",QJsonObject{{"id","alsa_input.usb-Example_Microphone-00.mono-fallback"},{"label","Example USB Microphone"}}},{"devices",QJsonArray{QJsonObject{{"id","alsa_input.usb-Example_Microphone-00.mono-fallback"},{"label","Example USB Microphone"},{"default",true}},QJsonObject{{"id","alsa_input.pci-0000_00_1f.3.analog-stereo"},{"label","Built-in Audio Analog Stereo"},{"default",false}}}},{"defaultIsMonitor",false}});
  window.settings()->showClickHighlights({{"available",true},{"route","x11-xinput2"},{"drawnBy","recorder"},{"targets",QJsonArray{"monitor","desktop","region","window"}}});
  putgd::test::settle(40);scroll->ensureWidgetVisible(window.findChild<QWidget*>("recordingClickHighlights"),0,60);if(!save("settings-recording-microphone-clicks"))return 2;
  // No microphone (the default input is an output's monitor), and a desktop whose rings the compositor draws.
- window.settings()->showRecordingMicrophones({{"available",false},{"reason","default_is_monitor"},{"message","The system's default input is the monitor of an output, not a microphone. Plug one in, or choose a device in Settings."},{"devices",QJsonArray{}},{"defaultIsMonitor",true}});
- window.settings()->showClickHighlights({{"available",true},{"route","kwin-mouseclick-effect"},{"drawnBy","compositor"},{"targets",QJsonArray{"monitor","desktop","region"}},{"note","KWin draws the rings on the screen for the length of the recording; window recordings carry none."}});
+ window.settings()->showRecordingMicrophones({{"available",false},{"reason","default_is_monitor"},{"message","The system's default input is an output monitor, not a microphone. Plug in a microphone, or choose one in Settings → Capture."},{"devices",QJsonArray{}},{"defaultIsMonitor",true}});
+ window.settings()->showClickHighlights({{"available",true},{"route","kwin-mouseclick-effect"},{"drawnBy","compositor"},{"targets",QJsonArray{"monitor","desktop","region"}},{"note","KWin draws click rings on the screen while recording. Window recordings don't include them."}});
  putgd::test::settle(40);if(!save("settings-recording-no-microphone"))return 2;
  scroll->verticalScrollBar()->setValue(0);}
  window.navigate("destinations");destinations->setCurrentRow(1);window.findChild<QLineEdit*>("credentialAccessKey")->setText("EXAM-synthetic-preview-access");window.findChild<QLineEdit*>("credentialSecretKey")->setText("synthetic-preview-secret");window.findChild<QPushButton*>("storeCredentials")->click();if(!waitUntil([&]{return window.findChild<QLabel*>("storedCredentialHint")->text().contains("EXAM");}))return 2;auto* destinationScroll=window.findChild<QScrollArea*>("destinationScroll");destinationScroll->verticalScrollBar()->setValue(destinationScroll->verticalScrollBar()->maximum());if(!save("09-stored-credential-hint"))return 2;
  window.resize(1060,680);window.navigate("history");if(!save("10-history-compact")||window.width()!=1060||window.height()!=680)return 2;{window.history()->command({{"action","openDetails"}},[](Error,QJsonObject){});window.activateWindow();putgd::test::settle(30);auto* focusedPreview=window.findChild<QLabel*>("historyPreview");focusedPreview->setFocus(Qt::TabFocusReason);if(!waitUntil([&]{return focusedPreview->hasFocus();}))return 2;if(!save("10a-history-compact-preview-focus"))return 2;window.history()->command({{"action","closeDetails"}},[](Error,QJsonObject){});// A closed pane in the wide list is a standing choice; the next states show it.
-  if(!window.history()->historyState()["detailsWanted"].toBool())window.history()->command({{"action","toggleDetails"}},[](Error,QJsonObject){});}window.findChild<QToolButton*>("historyManagementExpanded")->setChecked(true);if(!save("46-history-maintenance-compact"))return 2;{auto* menu=window.findChild<QMenu*>("historyManagementMenu");if(!menu||!menu->isVisible())return 2;const auto image=steadyGrab(*menu);if(!image.save(QDir(output).filePath("57-history-management-menu.png")))return 2;captures.append(QJsonObject{{"file","57-history-management-menu.png"},{"width",image.width()},{"height",image.height()}});}window.findChild<QToolButton*>("historyManagementExpanded")->setChecked(false);
+  if(!window.history()->historyState()["detailsWanted"].toBool())window.history()->command({{"action","toggleDetails"}},[](Error,QJsonObject){});}window.findChild<QToolButton*>("historyManagementExpanded")->setChecked(true);if(!save("46-history-maintenance-compact"))return 2;{auto* menu=window.findChild<QMenu*>("historyManagementMenu");if(!menu||!menu->isVisible())return 2;const auto image=steadyGrab(*menu);if(!image.save(catalogShard().path(output,"57-history-management-menu.png")))return 2;captures.append(QJsonObject{{"file","57-history-management-menu.png"},{"width",image.width()},{"height",image.height()}});}window.findChild<QToolButton*>("historyManagementExpanded")->setChecked(false);
  // Actual SettingsWindow actions build these dialogs; no copied dialog text.
  window.navigate("destinations");destinations->setCurrentRow(1);
  {auto* mode=window.findChild<QComboBox*>("b2LinkMode");mode->setCurrentIndex(mode->findData("presigned"));emit mode->activated(mode->currentIndex());if(!save("s3-presigned-links"))return 2;mode->setCurrentIndex(mode->findData("public"));emit mode->activated(mode->currentIndex());}
@@ -635,11 +826,11 @@ int main(int argc,char** argv){
  };
  if(!captureQuestion("confirm-make-default-untested",[&]{window.findChild<QPushButton*>("makeDefaultDestination")->click();})||
     !captureQuestion("confirm-remove-destination",[&]{window.findChild<QPushButton*>("removeDestination")->click();})||
-    !captureQuestion("confirm-add-destination-name",[&]{auto* add=window.findChild<QPushButton*>("addS3Destination");add->menu()->actions().first()->trigger();}))return 2;
+    !captureQuestion("confirm-add-destination-name",[&]{auto* add=window.findChild<QPushButton*>("addS3Destination");for(auto* action:add->menu()->actions())if(!action->isSeparator()){action->trigger();break;}}))return 2;
  destinations->setCurrentRow(0);
  if(!captureQuestion("confirm-new-proton-folder",[&]{window.findChild<QPushButton*>("createProtonFolder")->click();}))return 2;
  destinations->setCurrentRow(1);
- window.navigate("settings");tabs->setCurrentIndex(3);
+ window.navigate("settings");settingsPage(tabs,"Advanced");
  if(!captureQuestion("confirm-reset-limits",[&]{window.findChild<QPushButton*>("resetAdvancedDefaults")->click();})||
     !captureQuestion("confirm-clear-logs",[&]{window.findChild<QPushButton*>("clearLogs")->click();}))return 2;
  const auto previousUpdate=catalogUpdate;
@@ -659,7 +850,7 @@ int main(int argc,char** argv){
  // Below the side-by-side breakpoint (150% text) the inspector opens over the list.
  {bool opened=false;window.history()->command({{"action","openDetails"}},[&](Error,QJsonObject state){opened=state["detailsOpen"].toBool();});if(opened&&!save("44-history-compact-details"))return 2;window.history()->command({{"action","closeDetails"}},[](Error,QJsonObject){});}
  window.findChild<QToolButton*>("historyGridMode")->click();if(!save("history-gallery-compact"))return 2;window.history()->command({{"action","openDetails"}},[](Error,QJsonObject){});if(!save("67-history-gallery-compact-details"))return 2;
- {auto* page=window.history();if(!waitUntil([&]{return page->historyState()["canExpandPreview"].toBool();}))return 2;page->command({{"action","expandPreview"}},[](Error,QJsonObject){});auto* dialog=page->findChild<QDialog*>("historyExpandedPreview");if(!dialog)return 2;putgd::test::settle(100);const auto image=steadyGrab(*dialog);if(!image.save(QDir(output).filePath("68-history-expanded-preview.png")))return 2;captures.append(QJsonObject{{"file","68-history-expanded-preview.png"},{"width",image.width()},{"height",image.height()}});page->command({{"action","closePreview"}},[](Error,QJsonObject){});}
+ {auto* page=window.history();if(!waitUntil([&]{return page->historyState()["canExpandPreview"].toBool();}))return 2;page->command({{"action","expandPreview"}},[](Error,QJsonObject){});auto* dialog=page->findChild<QDialog*>("historyExpandedPreview");if(!dialog)return 2;putgd::test::settle(100);const auto image=steadyGrab(*dialog);if(!image.save(catalogShard().path(output,"68-history-expanded-preview.png")))return 2;captures.append(QJsonObject{{"file","68-history-expanded-preview.png"},{"width",image.width()},{"height",image.height()}});page->command({{"action","closePreview"}},[](Error,QJsonObject){});}
  {const auto before=window.size();window.resize(1060,900);if(!save("70-history-taller-details"))return 2;window.resize(before);}
  {const auto before=window.size(),minimum=window.minimumSize();window.setMinimumHeight(480);window.resize(1060,480);if(!save("71-history-thumbnail-details"))return 2;window.setMinimumSize(minimum);window.resize(before);}
  window.history()->command({{"action","closeDetails"}},[](Error,QJsonObject){});window.findChild<QToolButton*>("historyListMode")->click();
@@ -677,6 +868,7 @@ int main(int argc,char** argv){
   const auto previousDialog=qgetenv("PUTGD_FILE_DIALOG");qputenv("PUTGD_FILE_DIALOG","fallback");page->saveAsDialogCommand("open",{},[](Error,QJsonObject){});QFileDialog* chooser=nullptr;if(!waitUntil([&]{return (chooser=page->saveAsDialog().fallbackDialog())&&chooser->isVisible();}))return 2;auto copyReleased=std::make_shared<std::atomic_bool>(false);auto releaseCopy=qScopeGuard([copyReleased]{copyReleased->store(true);});fixture.session.background([copyReleased](Error&){while(!copyReleased->load())std::this_thread::sleep_for(std::chrono::milliseconds(1));return QJsonObject{};},page,[](Error,QJsonObject){});chooser->selectFile(data.filePath("Design review copy.png"));QMetaObject::invokeMethod(chooser,"accept");if(!waitUntil([&]{return page->historyState()["copyJob"].toObject()["status"]=="saving";})||!save("69a-history-saving-copy"))return 2;copyReleased->store(true);if(!waitUntil([&]{return !page->historyState()["savedPath"].toString().isEmpty();})||!save("69-history-saved-copy"))return 2;page->command({{"action","dismissSavedCopy"}},[](Error,QJsonObject){});if(!save("69b-history-dismissed-copy"))return 2;if(previousDialog.isNull())qunsetenv("PUTGD_FILE_DIALOG");else qputenv("PUTGD_FILE_DIALOG",previousDialog);
  }
 
+ catalogShard().enter("main-3",captures);
  window.navigate("destinations");{
   auto* provider=window.findChild<QComboBox*>("storageProvider");provider->setCurrentIndex(provider->findData("backblaze-b2"));putgd::test::settle(100);destinationScroll->verticalScrollBar()->setValue(0);if(!save("settings-b2-compact"))return 2;
   auto* mode=window.findChild<QComboBox*>("b2LinkMode");mode->setCurrentIndex(mode->findData("authorized"));
@@ -742,7 +934,7 @@ int main(int argc,char** argv){
   auto* resolved=window.findChild<QLabel*>("sftpResolved");if(!resolved||!waitUntil([&]{return resolved->isVisible()&&!resolved->text().isEmpty();}))return 2;
   destinationScroll->verticalScrollBar()->setValue(0);if(!save("settings-sftp"))return 2;
   const QString fingerprint="ED25519 SHA256:lKD1cde7y8vs6nPz/4s3tCa5I1qSUf7Et8Vb93KG/90";
-  panel->showTestError("ssh_host_unknown_key","The server's host key is "+fingerprint+". Trust it only if it matches the key your server's admin gave you.",{{"fingerprint",fingerprint}});
+  panel->showTestError("ssh_host_unknown_key","The server's host key is "+fingerprint+". Select Trust key only if it matches the key your server's admin gave you.",{{"fingerprint",fingerprint}});
   if(!save("settings-sftp-trust-key",scrollPose(destinationScroll,window.findChild<QWidget*>("sftpHostKeyBanner"),40)))return 2;
   panel->clearOffers();
   // #1892: the one Sign-in section: a key file chosen outside ~/.ssh (synthetic, private), the two
@@ -772,15 +964,15 @@ int main(int argc,char** argv){
   if(!save("settings-uploader-stored",scrollPose(destinationScroll,window.findChild<QWidget*>("uploaderHeaders"),120,true)))return 2;
   if(!save("settings-uploader-credentials",scrollPose(destinationScroll,window.findChild<QWidget*>("credentialsEditor"),40)))return 2;
   uploader->openImport();auto* dialog=window.findChild<QDialog*>("importSxcuDialog");if(!dialog||!waitUntil([&]{return dialog->isVisible();}))return 2;
-  {putgd::test::settle(150);const auto image=steadyGrab(*dialog);if(!image.save(QDir(output).filePath("settings-uploader-import-dialog.png")))return 2;captures.append(QJsonObject{{"file","settings-uploader-import-dialog.png"},{"width",image.width()},{"height",image.height()}});}
+  {putgd::test::settle(150);const auto image=steadyGrab(*dialog);if(!image.save(catalogShard().path(output,"settings-uploader-import-dialog.png")))return 2;captures.append(QJsonObject{{"file","settings-uploader-import-dialog.png"},{"width",image.width()},{"height",image.height()}});}
   dialog->reject();provider->setCurrentIndex(provider->findData("s3"));if(!waitUntil([&]{return window.settings()->flushAutosave();}))return 2;
   // The session slot belongs to the destination, not the service: put the S3 keys back for the captures below.
   window.findChild<QLineEdit*>("credentialAccessKey")->setText("EXAM-synthetic-preview-access");window.findChild<QLineEdit*>("credentialSecretKey")->setText("synthetic-preview-secret");window.findChild<QPushButton*>("storeCredentials")->click();if(!waitUntil([&]{return window.findChild<QLabel*>("storedCredentialHint")->text().contains("EXAM");}))return 2;
  }
- window.navigate("settings");tabs->setCurrentIndex(0);if(!save("settings-general-compact"))return 2;window.findChild<QToolButton*>("updatePrivacyDetails")->setChecked(true);if(auto* scroll=qobject_cast<QScrollArea*>(tabs->currentWidget()))scroll->ensureWidgetVisible(window.findChild<QWidget*>("updatePrivacyFields"),0,40);if(!save("settings-update-privacy"))return 2;window.findChild<QToolButton*>("updatePrivacyDetails")->setChecked(false);tabs->setCurrentIndex(2);if(!save("settings-shortcuts-compact"))return 2;tabs->setCurrentIndex(3);if(!save("11-advanced-compact"))return 2;window.navigate("destinations");destinations->setCurrentRow(0);destinationScroll->verticalScrollBar()->setValue(0);if(!save("12-proton-compact"))return 2;{auto* advanced=window.findChild<QToolButton*>("advancedSettings");advanced->setChecked(true);putgd::test::settle(100);destinationScroll->ensureWidgetVisible(window.findChild<QWidget*>("protonRequestTimeout"),0,40);if(!save("settings-proton-steppers-1060"))return 2;advanced->setChecked(false);}destinations->setCurrentRow(1);{auto* label=window.findChild<QLineEdit*>("destinationLabel");if(!label)return 2;const auto original=label->text();label->selectAll();label->insert(QString("Production screenshots for customer support — ").repeated(3).left(120));destinationScroll->verticalScrollBar()->setValue(0);if(!save("17-destination-long-name-compact"))return 2;if(!waitUntil([&]{return window.settings()->flushAutosave()&&window.findChild<QLabel*>("storedCredentialHint")->text().contains("EXAM");}))return 2;if(!save("18-destination-credentials-compact",scrollPose(destinationScroll,window.findChild<QWidget*>("credentialActions"),40)))return 2;label->selectAll();label->insert(original);destinationScroll->verticalScrollBar()->setValue(0);}
- window.navigate("settings");tabs->setCurrentIndex(1);if(!save("13-capture-compact"))return 2;window.findChild<QToolButton*>("categoryFoldersToggle")->setChecked(true);putgd::test::settle(100);if(auto* scroll=qobject_cast<QScrollArea*>(tabs->currentWidget()))scroll->ensureWidgetVisible(window.findChild<QWidget*>("folderOther"),0,24);if(!save("settings-category-folders"))return 2;window.findChild<QToolButton*>("categoryFoldersToggle")->setChecked(false);if(auto* scroll=qobject_cast<QScrollArea*>(tabs->currentWidget()))scroll->verticalScrollBar()->setValue(0);window.findChild<QToolButton*>("captureExceptionsToggle")->setChecked(true);if(!save("14-capture-exceptions-compact"))return 2;{auto* scroll=qobject_cast<QScrollArea*>(tabs->currentWidget());putgd::test::settle(100);scroll->ensureWidgetVisible(window.findChild<QWidget*>("captureRowRegion"),0,80);if(!save("settings-exceptions-compact"))return 2;scroll->verticalScrollBar()->setValue(0);}
+ window.navigate("settings");settingsPage(tabs,"General");if(!save("settings-general-compact"))return 2;window.findChild<QToolButton*>("updatePrivacyDetails")->setChecked(true);if(auto* scroll=qobject_cast<QScrollArea*>(tabs->currentWidget()))scroll->ensureWidgetVisible(window.findChild<QWidget*>("updatePrivacyFields"),0,40);if(!save("settings-update-privacy"))return 2;window.findChild<QToolButton*>("updatePrivacyDetails")->setChecked(false);settingsPage(tabs,"Shortcuts");if(!save("settings-shortcuts-compact"))return 2;settingsPage(tabs,"Advanced");if(!save("11-advanced-compact"))return 2;window.navigate("destinations");destinations->setCurrentRow(0);destinationScroll->verticalScrollBar()->setValue(0);if(!save("12-proton-compact"))return 2;{auto* advanced=window.findChild<QToolButton*>("advancedSettings");advanced->setChecked(true);putgd::test::settle(100);destinationScroll->ensureWidgetVisible(window.findChild<QWidget*>("protonRequestTimeout"),0,40);if(!save("settings-proton-steppers-1060"))return 2;advanced->setChecked(false);}destinations->setCurrentRow(1);{auto* label=window.findChild<QLineEdit*>("destinationLabel");if(!label)return 2;const auto original=label->text();label->selectAll();label->insert(QString("Production screenshots for customer support — ").repeated(3).left(120));destinationScroll->verticalScrollBar()->setValue(0);if(!save("17-destination-long-name-compact"))return 2;if(!waitUntil([&]{return window.settings()->flushAutosave()&&window.findChild<QLabel*>("storedCredentialHint")->text().contains("EXAM");}))return 2;if(!save("18-destination-credentials-compact",scrollPose(destinationScroll,window.findChild<QWidget*>("credentialActions"),40)))return 2;label->selectAll();label->insert(original);destinationScroll->verticalScrollBar()->setValue(0);}
+ window.navigate("settings");settingsPage(tabs,"Capture");if(!save("13-capture-compact"))return 2;settingsPage(tabs,"Text");if(!save("13c-text-redaction-compact"))return 2;settingsPage(tabs,"Output");if(!save("13b-save-share-compact"))return 2;window.findChild<QToolButton*>("categoryFoldersToggle")->setChecked(true);putgd::test::settle(100);if(auto* scroll=qobject_cast<QScrollArea*>(tabs->currentWidget()))scroll->ensureWidgetVisible(window.findChild<QWidget*>("folderOther"),0,24);if(!save("settings-category-folders"))return 2;window.findChild<QToolButton*>("categoryFoldersToggle")->setChecked(false);if(auto* scroll=qobject_cast<QScrollArea*>(tabs->currentWidget()))scroll->verticalScrollBar()->setValue(0);window.findChild<QToolButton*>("captureExceptionsToggle")->setChecked(true);if(!save("14-capture-exceptions-compact"))return 2;{auto* scroll=qobject_cast<QScrollArea*>(tabs->currentWidget());putgd::test::settle(100);scroll->ensureWidgetVisible(window.findChild<QWidget*>("captureRowRegion"),0,80);if(!save("settings-exceptions-compact"))return 2;scroll->verticalScrollBar()->setValue(0);}
  window.findChild<QToolButton*>("captureExceptionsToggle")->setChecked(false);auto* destination=window.findChild<QComboBox*>("defaultCaptureDestination");destination->setCurrentIndex(destination->findData(QString{}));window.findChild<QCheckBox*>("keepUploadCopies")->setChecked(false);if(!waitUntil([&]{return !settings.snapshot().archive.keepUploads&&settings.snapshot().actions["region"].destination=="local";}))return 2;if(!save("15-capture-no-output"))return 2;for(auto* button:window.findChildren<QToolButton*>("captureActionButton"))if(button->property("captureAction")=="region")button->click();if(!save("main-unavailable-recovery"))return 2;window.findChild<QToolButton*>("dismissActionRecovery")->click();
- {auto* menu=window.findChild<QMenu*>("editSourceMenu");menu->popup(window.findChild<QWidget*>("commandBand")->mapToGlobal(QPoint(220,50)));putgd::test::settle(100);const auto image=steadyGrab(*menu);if(!image.save(QDir(output).filePath("history-edit-sources-no-output.png")))return 2;captures.append(QJsonObject{{"file","history-edit-sources-no-output.png"},{"width",image.width()},{"height",image.height()}});menu->close();}
+ {auto* menu=window.findChild<QMenu*>("editSourceMenu");menu->popup(window.findChild<QWidget*>("commandBand")->mapToGlobal(QPoint(220,50)));putgd::test::settle(100);const auto image=steadyGrab(*menu);if(!image.save(catalogShard().path(output,"history-edit-sources-no-output.png")))return 2;captures.append(QJsonObject{{"file","history-edit-sources-no-output.png"},{"width",image.width()},{"height",image.height()}});menu->close();}
  // Locked values: the inherited per-action outputs, scrolled into view.
  window.findChild<QToolButton*>("captureExceptionsToggle")->setChecked(true);if(auto* scroll=qobject_cast<QScrollArea*>(tabs->currentWidget()))if(auto* region=window.findChild<QComboBox*>("profileRegion")){putgd::test::settle(100);scroll->ensureWidgetVisible(region,0,200);}if(!save("50-capture-exceptions-locked"))return 2;window.findChild<QToolButton*>("captureExceptionsToggle")->setChecked(false);
  // Settings review: replacement storage, setup admission and deep-link focus.
@@ -792,7 +984,7 @@ int main(int argc,char** argv){
  // Reload from file… sits beside the message on both pages.
  window.navigate("destinations");window.findChild<QLineEdit*>("credentialAccessKey")->setText("EXAM-synthetic-conflict");{auto doc=settings.document();auto prefs=doc["preferences"].toObject();prefs["notifications"]=!prefs["notifications"].toBool();doc["preferences"]=prefs;if(!settings.save(doc,settings.revision()))return 2;}
  if(!waitUntil([&]{return window.settings()->saveViewState()["conflict"].toBool();}))return 2;if(!save("52-destinations-conflict"))return 2;putgd::test::settle(100);destinationScroll->ensureWidgetVisible(window.findChild<QWidget*>("credentialActions")->parentWidget(),0,16);if(!save("64-credential-store-conflict"))return 2;
- window.navigate("settings");tabs->setCurrentIndex(0);if(!save("51-settings-conflict"))return 2;
+ window.navigate("settings");settingsPage(tabs,"General");if(!save("51-settings-conflict"))return 2;
  {const auto size=window.size();catalogUpdate={{"supported",true},{"result",QJsonObject{{"updateAvailable",true},{"latest","26.1231.99999-nightly"}}}};fixture.session.refreshSnapshot();if(!waitUntil([&]{return window.findChild<QPushButton*>("updateAvailable")->isVisible();}))return 2;window.resize(1060,680);putgd::test::settle(100);
   // A user scroll to the top, which also ends Settings' "reveal Updates" follow. The
   // page header must use its current compact height after the resize (#778).
@@ -802,7 +994,7 @@ int main(int argc,char** argv){
  // The 2026-10-26 settings pass: an overridden action among compact rows,
  // chooser failures beside their actions, the status-band summary's full text
  // and the diagnostics package dialog.
- {window.navigate("settings");tabs->setCurrentIndex(1);auto* override=window.findChild<QCheckBox*>("overrideClipboard");if(!override)return 2;
+ {window.navigate("settings");settingsPage(tabs,"Output");auto* override=window.findChild<QCheckBox*>("overrideClipboard");if(!override)return 2;
   // The reload above re-enables and repopulates the page once its reply lands.
   if(!waitUntil([&]{return window.settings()->isEnabled();}))return 2;putgd::test::settle(450);window.findChild<QToolButton*>("captureExceptionsToggle")->setChecked(true);override->click();auto* scroll=qobject_cast<QScrollArea*>(tabs->currentWidget());
   if(!waitUntil([&]{return settings.document()["actions"].toObject()["clipboard"].toObject()["destination"]!="default"&&override->isChecked();}))return 2;putgd::test::settle(100);if(scroll)scroll->ensureWidgetVisible(window.findChild<QWidget*>("captureEditorClipboard"),0,40);if(!save("54-capture-exception-override"))return 2;
@@ -811,7 +1003,7 @@ int main(int argc,char** argv){
   window.findChild<QCheckBox*>("overrideRecord")->click();auto* recordProfile=window.findChild<QComboBox*>("profileRecord");recordProfile->setCurrentIndex(recordProfile->findData("synthetic-archive"));auto* recordSharing=window.findChild<QComboBox*>("publicationRecord");recordSharing->setCurrentIndex(recordSharing->findData("share"));
   if(!waitUntil([&]{return settings.snapshot().actions["record"].publicationMode=="share"&&settings.snapshot().actions["record"].profileId=="synthetic-archive";}))return 2;if(scroll)scroll->ensureWidgetVisible(window.findChild<QWidget*>("captureEditorRecord"),0,40);if(!save("67-recording-explicit-output"))return 2;
   window.navigate("history");auto* summaryMixed=window.findChild<QToolButton*>("captureOutputSummary");summaryMixed->menu()->popup(summaryMixed->mapToGlobal(QPoint(0,-summaryMixed->menu()->sizeHint().height())));putgd::test::settle(450);
-  {QPixmap shot=steadyGrab(window);if(auto* popup=summaryMixed->menu()){QPainter painter(&shot);painter.drawPixmap(window.mapFromGlobal(popup->mapToGlobal(QPoint())),steadyGrab(*popup));}if(!shot.save(QDir(output).filePath("main-mixed-outputs.png")))return 2;captures.append(QJsonObject{{"file","main-mixed-outputs.png"},{"width",shot.width()},{"height",shot.height()}});if(auto* popup=summaryMixed->menu())popup->close();}
+  {QPixmap shot=steadyGrab(window);if(auto* popup=summaryMixed->menu()){QPainter painter(&shot);painter.drawPixmap(window.mapFromGlobal(popup->mapToGlobal(QPoint())),steadyGrab(*popup));}if(!shot.save(catalogShard().path(output,"main-mixed-outputs.png")))return 2;captures.append(QJsonObject{{"file","main-mixed-outputs.png"},{"width",shot.width()},{"height",shot.height()}});if(auto* popup=summaryMixed->menu())popup->close();}
   window.findChild<QPushButton*>("chooseCommandOutput")->click();if(!save("main-output-recovery"))return 2;
   window.findChild<QCheckBox*>("overrideRecord")->click();regionProfile->setCurrentIndex(regionProfile->findData(QString{}));regionOverride->click();
   window.findChild<QToolButton*>("captureExceptionsToggle")->setChecked(false);
@@ -820,9 +1012,9 @@ int main(int argc,char** argv){
   window.imageChooserFinished(failed);if(!save("56-edit-image-chooser-failed"))return 2;window.imageChooserFinished(cancelled);
   // The summary's full text opens from the keyboard in its own popup, over the window.
   window.navigate("history");auto* summary=window.findChild<QToolButton*>("captureOutputSummary");if(!summary)return 2;window.activateWindow();summary->setFocus(Qt::TabFocusReason);summary->menu()->popup(summary->mapToGlobal(QPoint(0,-summary->menu()->sizeHint().height())));putgd::test::settle(450);
-  {QPixmap shot=steadyGrab(window);if(auto* popup=summary->menu()){QPainter painter(&shot);painter.drawPixmap(window.mapFromGlobal(popup->mapToGlobal(QPoint())),steadyGrab(*popup));}if(!shot.save(QDir(output).filePath("57-output-summary-full-text.png")))return 2;captures.append(QJsonObject{{"file","57-output-summary-full-text.png"},{"width",shot.width()},{"height",shot.height()}});if(auto* popup=summary->menu())popup->close();}
+  {QPixmap shot=steadyGrab(window);if(auto* popup=summary->menu()){QPainter painter(&shot);painter.drawPixmap(window.mapFromGlobal(popup->mapToGlobal(QPoint())),steadyGrab(*popup));}if(!shot.save(catalogShard().path(output,"57-output-summary-full-text.png")))return 2;captures.append(QJsonObject{{"file","57-output-summary-full-text.png"},{"width",shot.width()},{"height",shot.height()}});if(auto* popup=summary->menu())popup->close();}
   bool opened=false;window.settings()->diagnosticsCommand({{"action","openPackage"}},[&](Error,QJsonObject){opened=true;});if(!waitUntil([&]{return opened&&!window.settings()->diagnosticsState()["package"].toObject()["uploadTarget"].toObject()["checking"].toBool();}))return 2;
-  if(auto* dialog=window.settings()->findChild<QDialog*>("diagnosticsPackageDialog")){putgd::test::settle(450);app.processEvents();const auto image=steadyGrab(*dialog);if(!image.save(QDir(output).filePath("58-diagnostics-package.png")))return 2;captures.append(QJsonObject{{"file","58-diagnostics-package.png"},{"width",image.width()},{"height",image.height()}});dialog->findChild<QToolButton*>("packageContentsToggle")->setChecked(true);reveal(dialog->findChild<QScrollArea*>("diagnosticsPackageScroll"),dialog->findChild<QLabel*>("packageContents"),20);if(!steadyGrab(*dialog).save(QDir(output).filePath("settings-package-contents-expanded.png")))return 2;dialog->reject();}else return 2;
+  if(auto* dialog=window.settings()->findChild<QDialog*>("diagnosticsPackageDialog")){putgd::test::settle(450);app.processEvents();const auto image=steadyGrab(*dialog);if(!image.save(catalogShard().path(output,"58-diagnostics-package.png")))return 2;captures.append(QJsonObject{{"file","58-diagnostics-package.png"},{"width",image.width()},{"height",image.height()}});dialog->findChild<QToolButton*>("packageContentsToggle")->setChecked(true);reveal(dialog->findChild<QScrollArea*>("diagnosticsPackageScroll"),dialog->findChild<QLabel*>("packageContents"),20);if(!steadyGrab(*dialog).save(catalogShard().path(output,"settings-package-contents-expanded.png")))return 2;dialog->reject();}else return 2;
  }
  window.navigate("destinations");destinationScroll->verticalScrollBar()->setValue(0);window.findChild<QAction*>("renameDestination")->trigger();if(!save("main-rename-destination"))return 2;
  window.navigate("settings");window.settings()->showUpdates();putgd::test::settle(100);auto* browserFeedback=static_cast<Ui::BrowserFeedback*>(window.findChild<QWidget*>("updateBrowserFeedback"));browserFeedback->opening(QUrl("https://example.invalid/synthetic-release"))({{"opened",false}});
@@ -832,7 +1024,7 @@ int main(int argc,char** argv){
  QJsonObject realSnapshot;fixture.server.dispatch({{"schemaVersion",1},{"requestId","preview-version"},{"session",fixture.server.socketPath()},{"method","ui.snapshot"},{"params",QJsonObject{}}},[&](Error error,QJsonObject data){if(!error)realSnapshot=data;});if(!waitUntil([&]{return !realSnapshot.isEmpty();}))return 2;
  {auto snapshot=realSnapshot;auto build=snapshot["build"].toObject();build["version"]="26.1026.12345-nightly";build["dirty"]=false;snapshot["build"]=build;fixture.session.applySnapshot(snapshot);auto* failure=static_cast<Ui::BrowserFeedback*>(window.findChild<QWidget*>("appVersionBrowserFeedback"));failure->opening(QUrl("https://example.invalid/synthetic-release"))({{"opened",false}});putgd::test::settle(100);qobject_cast<QScrollArea*>(tabs->widget(0))->verticalScrollBar()->setValue(0);window.settings()->showUpdates();if(!save("main-version-browser-failure"))return 2;fixture.session.applySnapshot(realSnapshot);}
  window.navigate("settings");window.settings()->showUpdates();catalogUpdate={{"supported",true},{"check",true},{"checkedAt",QJsonValue::Null},{"nextCheckAt",QJsonValue::Null},{"channelSource","repository"},{"channel","nightly"},{"build",QJsonObject{{"version","26.1026.1-nightly"},{"channel","nightly"},{"supported",true}}},{"action",QJsonObject{{"kind","software-updates"},{"repository","managed"},{"file","/etc/yum.repos.d/putgd.repo"}}}};fixture.session.refreshSnapshot();if(!waitUntil([&]{return Ui::isLocked(window.findChild<QComboBox*>("updateChannel"));})||!save("65-repository-update-channel"))return 2;
- window.showActionFailure("region",{"output_required","No output is enabled. Choose a destination or turn on Keep a local copy in Settings → Capture.",{}});if(!save("history-tray-output-recovery"))return 2;
+ window.showActionFailure("region",{"output_required","No output is enabled. Choose a destination or turn on Keep a local copy in Settings → Save & share.",{}});if(!save("history-tray-output-recovery"))return 2;
  window.showActionFailure("region",{"s3_settings_invalid","Invalid S3 settings; choose the correct bucket and endpoint.",{}});if(!save("history-tray-destination-recovery"))return 2;
  window.navigate("history");window.history()->command({{"action","closeDetails"}},[](Error,QJsonObject){});window.findChild<QToolButton*>("historyListMode")->click();if(!window.history()->historyState()["detailsWanted"].toBool())window.history()->command({{"action","toggleDetails"}},[](Error,QJsonObject){});
  {HistoryStore ledger(operations.databasePath());for(int i=0;i<24;++i){Operation op;op.id=QString("synthetic-many-active-%1").arg(i);op.created=now.addSecs(i+100).toString(Qt::ISODateWithMs);op.action="clipboard";op.restore(OperationState::Running);op.phase="uploading";op.settings=settings.snapshot();if(ledger.saveOperation(op))return 2;}}
@@ -840,10 +1032,11 @@ int main(int argc,char** argv){
  // Work in progress sorts first, under its own heading above the days.
  window.history()->command({{"action","clearSelection"}},[](Error,QJsonObject){});list->scrollToTop();if(!save("history-in-progress"))return 2;
  window.history()->command({{"action","cancelAll"}},[](Error,QJsonObject){});{auto* dialog=window.history()->findChild<QDialog*>("historyCancelAllConfirmation");if(!dialog||!dialog->isVisible())return 2;putgd::test::settle(100);if(!saveDialog(output,"history-cancel-all-confirmation",*dialog,captures))return 2;}window.history()->command({{"action","keepUploading"}},[](Error,QJsonObject){});
+ }
  // A larger history for the states that need several pages and days: the pager,
  // day sections with a pinned and a continued heading, the selection bar in the
  // header, filter chips on one and two lines and the gallery's day sections.
- {
+ if(catalogShard().enter("pages",captures)){
   DataDir pagesData("pgp");if(!pagesData.isValid())return 2;SettingsService pagesSettings(pagesData.filePath("synthetic-config.json"),[](const QString&,const QJsonObject&){return Error{};});if(!pagesSettings.save(config,{}))return 2;
   ProviderRegistry pagesRegistry;Source pagesSource;OperationService pagesOperations(pagesData.filePath("data"),pagesSettings,pagesRegistry,pagesSource);installCatalogText(pagesOperations);if(!waitUntil([&]{return pagesOperations.ready();}))return 2;
   {HistoryStore ledger(pagesOperations.databasePath());const int perDay[]={4,14,9,20,15,6};int serial=0;const auto today=QDateTime::currentDateTime();
@@ -856,7 +1049,7 @@ int main(int argc,char** argv){
   HistoryService pagesHistory(pagesOperations);UiSessionFixture pagesFixture(pagesSettings,pagesOperations,pagesHistory);MainWindow pages(pagesFixture.session);pages.resize(1440,960);pages.show();pages.navigate("history");
   auto* rows=pages.findChild<QListView*>("historyList");auto* model=qobject_cast<HistoryModel*>(rows->model());if(!waitUntil([&]{return !model->busy()&&model->total()==68;}))return 2;
   auto drive=[&](const QJsonObject& params){bool done=false;pages.history()->command(params,[&](Error e,QJsonObject){if(e)qWarning()<<"catalog ui.history"<<params<<e.code;done=true;});waitUntil([&]{return done;});putgd::test::settle(300);return waitUntil([&]{return !model->busy()&&pages.history()->historyState()["countLabel"].toString()!="";});};
-  auto shoot=[&](const QString& name){putgd::test::settle(450);app.processEvents();const auto image=steadyGrab(pages);if(!image.save(QDir(output).filePath(name+".png"))||!writeInventory(output,name,pages))return false;captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});return true;};
+  auto shoot=[&](const QString& name){putgd::test::settle(450);app.processEvents();const auto image=steadyGrab(pages);if(!image.save(catalogShard().path(output,name+".png"))||!writeInventory(output,name,pages))return false;captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});return true;};
   if(!drive({{"action","inspect"}})||!shoot("history-pages"))return 2;
   // Scrolled into Yesterday: its heading stays pinned over the rows.
   for(int row=0;row<model->rowCount();++row)if(model->data(model->index(row),HistoryModel::DayRole).toString()=="Yesterday"){rows->scrollTo(model->index(row+3),QAbstractItemView::PositionAtTop);break;}
@@ -871,7 +1064,8 @@ int main(int argc,char** argv){
  }
  }
  // Editor: the same widgets the --edit-image helper shows, over a synthetic capture.
- if(!editorIcons().save(QDir(output).filePath("00-editor-icons.png")))return 2;
+ if(catalogShard().enter("editor",captures)){
+ if(!editorIcons().save(catalogShard().path(output,"00-editor-icons.png")))return 2;
  {
   editor::EditDocument doc(syntheticCapture(1));QJsonArray created;QString code,message;
   const QJsonArray edits{
@@ -883,7 +1077,7 @@ int main(int argc,char** argv){
    QJsonObject{{"op","add"},{"shape",QJsonObject{{"kind","text"},{"at",QJsonArray{620,530}},{"text","New total"}}}}};
   if(!editor::Commands::apply(doc,edits,created,code,message)){qCritical("%s",qPrintable(message));return 2;}
   EditorWindow editor(doc);editor.setDestination("Private upload to Project archive",false);editor.resize(1180,820);editor.show();
-  auto grab=[&](const QString& name){putgd::test::settle(450);app.processEvents();if(!checkSteppers(editor))return false;const auto image=steadyGrab(editor);const auto path=QDir(output).filePath(name+".png");if(!image.save(path))return false;if(!native.step(editor,name)||!writeInventory(output,name,editor))return false;captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});return true;};
+  auto grab=[&](const QString& name){putgd::test::settle(450);app.processEvents();if(!checkSteppers(editor))return false;const auto image=steadyGrab(editor);const auto path=catalogShard().path(output,name+".png");if(!image.save(path))return false;if(!native.step(editor,name)||!writeInventory(output,name,editor))return false;captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});return true;};
   editor.selectTool(editor::Tool::Redact);if(!grab("20-editor-redact"))return 2;
   editor.selectTool(editor::Tool::Blur);if(!grab("21-editor-blur-warning"))return 2;
   editor.findChild<QWidget*>("blurStrength")->setFocus(Qt::TabFocusReason);if(!grab("21a-editor-blur-focus"))return 2;
@@ -898,7 +1092,7 @@ int main(int argc,char** argv){
   editor.resize(1060,820);if(!grab("26c-editor-1060"))return 2;
   editor.viewCommand({{"action","geometryDetails"}},code,message);if(!grab("26h-editor-geometry-expanded"))return 2;editor.viewCommand({{"action","geometryDetails"}},code,message);
   editor.viewCommand({{"action","keyboardHelp"}},code,message);putgd::test::settle(100);if(!grab("26d-editor-keyboard-help"))return 2;editor.viewCommand({{"action","keyboardHelp"}},code,message);editor.selectTool(editor::Tool::Text);if(!grab("26e-editor-text-stepper-1060"))return 2;editor.selectTool(editor::Tool::Select);editor.canvas().select(quint64(created[3].toDouble()));editor.resize(1180,820);
-  {auto* zoom=editor.findChild<QToolButton*>("editorZoom");zoom->menu()->popup(zoom->mapToGlobal(QPoint(0,zoom->height())));putgd::test::settle(100);if(!zoom->menu()->grab().save(QDir(output).filePath("26f-editor-zoom-menu.png")))return 2;zoom->menu()->close();}
+  {auto* zoom=editor.findChild<QToolButton*>("editorZoom");zoom->menu()->popup(zoom->mapToGlobal(QPoint(0,zoom->height())));putgd::test::settle(100);if(!zoom->menu()->grab().save(catalogShard().path(output,"26f-editor-zoom-menu.png")))return 2;zoom->menu()->close();}
   editor.activateWindow();editor.canvas().setFocus(Qt::TabFocusReason);QTest::keyClick(&editor.canvas(),Qt::Key_Tab);if(!grab("26a-editor-properties-focus"))return 2;
   {editor::Shape label;label.kind=editor::Shape::Kind::Text;label.text="Edge label";label.fontPixels=20;const QFontMetrics metrics(editor::textFont({},20));label.rect=QRect(QPoint(800,520),QSize(metrics.horizontalAdvance(label.text)+1,metrics.height()));const auto id=doc.add(label);editor.documentEdited();editor.canvas().select(id);auto* size=editor.findChild<QSpinBox*>("textSize");size->setValue(200);if(doc.find(id)->fontPixels>=200||!grab("26j-editor-text-size-at-edge"))return 2;doc.remove(id);editor.documentEdited();}
   {editor::Shape label;label.kind=editor::Shape::Kind::Text;label.rect=QRect(940,580,20,20);label.text="Edge label";const auto id=doc.add(label);editor.documentEdited();editor.canvas().select(id);editor.canvas().setFocus();QTest::keyClick(&editor.canvas(),Qt::Key_Return);auto* field=editor.canvas().findChild<QLineEdit*>("annotationText");if(!field||!field->isVisible())return 2;field->setText("Long annotation text extends past the image edge");if(!grab("26b-editor-text-edge"))return 2;editor.canvas().finishText(false);QApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);label=*doc.find(id);label.rect.moveTopLeft(QPoint(460,420));doc.replace(label);editor.documentEdited();editor.canvas().select(id);editor.canvas().setFocus();QTest::keyClick(&editor.canvas(),Qt::Key_Return);field=editor.canvas().findChild<QLineEdit*>("annotationText");if(!field||!field->isVisible())return 2;field->setText("Review ready");if(!grab("26i-editor-text-anchor"))return 2;editor.canvas().finishText(false);doc.remove(id);editor.documentEdited();editor.canvas().select(quint64(created[3].toDouble()));}
@@ -909,13 +1103,13 @@ int main(int argc,char** argv){
   editor.showSaved("/home/synthetic/Pictures/put.gd-edit-2026-10-26-14-03-22.png");if(!grab("27-editor-saved"))return 2;editor.resize(900,620);if(!grab("27b-editor-saved-compact"))return 2;editor.resize(1180,820);
   editor.showSavedCopy();if(!grab("27a-editor-folder-failed"))return 2;
   editor.showSaveFailed("/media/synthetic/readonly/put.gd-edit-2026-10-26-14-03-22.png","Permission denied");if(!grab("28-editor-save-failed"))return 2;editor.resize(900,620);if(!grab("28c-editor-save-failed-compact"))return 2;editor.resize(1180,820);
-  {auto* target=editor.findChild<Ui::ElidedLabel*>("editorSaveError");editor.findChild<QToolButton*>("editorSaveDetails")->click();if(!target->fullTextPopup())return 2;if(!grab("28a-editor-save-path"))return 2;const auto popup=target->fullTextPopup()->grab();if(!popup.save(QDir(output).filePath("28b-editor-save-path-popup.png")))return 2;captures.append(QJsonObject{{"file","28b-editor-save-path-popup.png"},{"width",popup.width()},{"height",popup.height()}});target->fullTextPopup()->close();}
+  {auto* target=editor.findChild<Ui::ElidedLabel*>("editorSaveError");editor.findChild<QToolButton*>("editorSaveDetails")->click();if(!target->fullTextPopup())return 2;if(!grab("28a-editor-save-path"))return 2;const auto popup=target->fullTextPopup()->grab();if(!popup.save(catalogShard().path(output,"28b-editor-save-path-popup.png")))return 2;captures.append(QJsonObject{{"file","28b-editor-save-path-popup.png"},{"width",popup.width()},{"height",popup.height()}});target->fullTextPopup()->close();}
   editor.canvas().select(0);editor.resize(900,620);
   // Discard… asks first; the dialog alone, as the desktop shows it over the editor.
   editor.viewCommand({{"action","discard"}},code,message);if(auto* box=editor.findChild<QDialog*>("confirmAction")){putgd::test::settle(450);app.processEvents();if(!saveDialog(output,"19-editor-discard-confirm",*box,captures))return 2;}else return 2;
   editor.viewCommand({{"action","keepEditing"}},code,message);
   {QTemporaryDir copy;const auto target=copy.filePath("preview-copy.png");if(!editor.writeCopy(target))return 2;
-   if(!editor.grab().save(QDir(output).filePath("29a-editor-saving.png")))return 2;
+   if(!editor.grab().save(catalogShard().path(output,"29a-editor-saving.png")))return 2;
    captures.append(QJsonObject{{"file","29a-editor-saving.png"},{"width",editor.width()},{"height",editor.height()}});
    if(!waitUntil([&]{return !editor.savingCopy();}))return 2;}
   editor.setBusy("Preparing the edited image…");if(!grab("25-editor-finalizing"))return 2;
@@ -923,7 +1117,7 @@ int main(int argc,char** argv){
   // A result over the output's limit: editing resumes with the reason, and a
   // destination too long to sit beside the actions wraps above them.
   editor.setDestination("Upload to Production screenshots for customer support (EU) · Shared link",true);
-  editor.showPreparationFailed("The edited image is 41.3 MB, over the 25 MB limit for this output. Your edits are kept: crop it and try again, or save a copy.");if(!grab("29-editor-preparation-failed"))return 2;
+  editor.showPreparationFailed("Edited image is 41.3 MB, over the 25 MB limit. The upload didn't start. Crop it and select Upload again, or select Save a copy… instead.");if(!grab("29-editor-preparation-failed"))return 2;
   // Clear state 29's failure and the earlier saved-copy feedback before the swatches.
   editor.viewCommand({{"action","keepEditing"}},code,message);if(!code.isEmpty())return 2;
   editor.viewCommand({{"action","dismissSavedCopy"}},code,message);if(!code.isEmpty())return 2;
@@ -945,7 +1139,7 @@ int main(int argc,char** argv){
    QJsonObject{{"op","add"},{"shape",QJsonObject{{"kind","blur"},{"rect",QJsonArray{337,194,256,130}},{"style","pixelate"},{"strength",14}}}}};
   if(!editor::Commands::apply(doc,edits,created,code,message)){qCritical("%s",qPrintable(message));return 2;}
   EditorWindow editor(doc);editor.setDestination("Private upload to Project archive",false);editor.resize(1180,820);editor.show();
-  auto grab=[&](const QString& name){putgd::test::settle(450);app.processEvents();if(!checkSteppers(editor))return false;const auto image=steadyGrab(editor);const auto path=QDir(output).filePath(name+".png");if(!image.save(path))return false;if(!native.step(editor,name)||!writeInventory(output,name,editor))return false;captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});return true;};
+  auto grab=[&](const QString& name){putgd::test::settle(450);app.processEvents();if(!checkSteppers(editor))return false;const auto image=steadyGrab(editor);const auto path=catalogShard().path(output,name+".png");if(!image.save(path))return false;if(!native.step(editor,name)||!writeInventory(output,name,editor))return false;captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});return true;};
   editor.selectTool(editor::Tool::Step);if(!grab("30-editor-step"))return 2;
   editor.selectTool(editor::Tool::Select);editor.canvas().select(quint64(created[1].toDouble()));if(!grab("30a-editor-step-selected"))return 2;
   editor.selectTool(editor::Tool::Pen);if(!grab("30b-editor-pen"))return 2;
@@ -983,7 +1177,7 @@ int main(int argc,char** argv){
   editor::EditDocument doc(page);EditorWindow editor(doc);editor.setDestination("Private upload to Project archive",false);editor.resize(1180,820);
   editor.text().setRunner([fake](const QImage&,const textjob::Options&,Error&,TextJob::Cancel){return fake;});
   editor.show();
-  auto grab=[&](const QString& name){putgd::test::settle(450);app.processEvents();if(!checkSteppers(editor))return false;const auto image=steadyGrab(editor);const auto path=QDir(output).filePath(name+".png");if(!image.save(path))return false;if(!native.step(editor,name)||!writeInventory(output,name,editor))return false;captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});return true;};
+  auto grab=[&](const QString& name){putgd::test::settle(450);app.processEvents();if(!checkSteppers(editor))return false;const auto image=steadyGrab(editor);const auto path=catalogShard().path(output,name+".png");if(!image.save(path))return false;if(!native.step(editor,name)||!writeInventory(output,name,editor))return false;captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});return true;};
   editor.selectTool(editor::Tool::CopyText);if(!waitUntil([&]{return editor.text().state()=="completed";}))return 2;
   editor.text().layer().select(8,14);editor.textSelectionEdited();if(!grab("30l-editor-copy-text"))return 2;
   editor.selectTool(editor::Tool::Redact);bool redacted=false;editor.quickRedact({"email","phone","ip"},[&](Error error,QJsonObject){redacted=!error;});if(!waitUntil([&]{return redacted;}))return 2;
@@ -993,7 +1187,7 @@ int main(int argc,char** argv){
   editor.canvas().select(doc.shapes().first().id);if(!grab("30p-editor-quick-redact-suggested-selected"))return 2;
   // #1618: the menu with My username and name and My redaction list, the list entry off until Settings has a list, then on; and Remove suggestions once marks were suggested.
   {auto* menu=editor.findChild<QToolButton*>("quickRedact")->menu();
-   const auto shot=[&](const QString& name){menu->popup(editor.mapToGlobal(QPoint(40,300)));putgd::test::settle(200);app.processEvents();const auto image=menu->grab();menu->hide();if(!image.save(QDir(output).filePath(name+".png")))return false;captures.append(QJsonObject{{"file",name+".png"},{"width",image.width()},{"height",image.height()}});return true;};
+   const auto shot=[&](const QString& name){menu->popup(editor.mapToGlobal(QPoint(40,300)));putgd::test::settle(200);app.processEvents();const auto image=menu->grab();menu->hide();if(!image.save(catalogShard().path(output,name+".png")))return false;captures.append(QJsonObject{{"file",name+".png"},{"width",image.width()},{"height",image.height()}});return true;};
    if(!menu->findChild<QAction*>("quickRedact_name")||!menu->findChild<QAction*>("quickRedact_list")||!menu->findChild<QAction*>("quickRedact_remove"))return 2;
    if(menu->findChild<QAction*>("quickRedact_list")->isEnabled())return 2; // nothing saved: off, with a tooltip pointing to Settings
    if(!shot("30n-editor-quick-redact-menu-list-off"))return 2;
@@ -1005,7 +1199,7 @@ int main(int argc,char** argv){
  {
   // #1428: History's Show QR code window, black on white in both themes.
   QrCodeWindow window("item","screenshot.png","https://example.com/i/Kx7Qm2Zp.png",{});window.show();putgd::test::settle(300);app.processEvents();
-  const auto image=steadyGrab(window);if(!image.save(QDir(output).filePath("69-history-qr-code.png")))return 2;
+  const auto image=steadyGrab(window);if(!image.save(catalogShard().path(output,"69-history-qr-code.png")))return 2;
   captures.append(QJsonObject{{"file","69-history-qr-code.png"},{"width",image.width()},{"height",image.height()}});window.close();
  }
  {
@@ -1015,16 +1209,23 @@ int main(int argc,char** argv){
   {QPainter painter(&capture);painter.setFont(Ui::monoFont(28));painter.setPen(QColor("#e6e6e6"));painter.drawText(40,120,"$ pay --card");painter.fillRect(QRect(240,150,420,44),Qt::black);painter.drawText(40,240,"Payment accepted");}
   const auto prompt=[&](const QString& name,SensitivePrompt::Model model){
    SensitivePrompt window(std::move(model));window.show();putgd::test::settle(300);app.processEvents();
-   const auto image=steadyGrab(window);if(!image.save(QDir(output).filePath(name+".png"))||!writeInventory(output,name,window))return false;
+   const auto image=steadyGrab(window);if(!image.save(catalogShard().path(output,name+".png"))||!writeInventory(output,name,window))return false;
    captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});window.hide();return true;};
-  SensitivePrompt::Model found;found.findings.found={{"card",1},{"key",1}};found.preview=capture;found.destination="Upload to Project archive · Shared link";
+  // #2134: a finding offers Not sensitive, as the editor helper offers it.
+  SensitivePrompt::Model found;found.findings.found={{"card",1},{"key",1}};found.preview=capture;found.destination="Upload to Project archive · Shared link";found.falseAlarmAllowed=true;
   if(!prompt("70a-sensitive-prompt",found))return 2;
+  {
+   // #2134: after Not sensitive, the report's line under it; the choices stay.
+   SensitivePrompt window(found);window.show();putgd::test::settle(300);window.showFalseAlarm("saved","Report saved for diagnostics.");putgd::test::settle(200);app.processEvents();
+   const auto image=steadyGrab(window);if(!image.save(catalogShard().path(output,"70f-sensitive-prompt-report-saved.png"))||!writeInventory(output,"70f-sensitive-prompt-report-saved",window))return 2;
+   captures.append(QJsonObject{{"file","70f-sensitive-prompt-report-saved.png"},{"controls","70f-sensitive-prompt-report-saved.controls.json"},{"width",image.width()},{"height",image.height()}});window.hide();
+  }
   SensitivePrompt::Model partial;partial.findings.complete=false;partial.findings.reason="truncated";partial.preview=capture;partial.destination=found.destination;
   if(!prompt("70b-sensitive-prompt-incomplete",partial))return 2;
-  SensitivePrompt::Model files;files.findings.found={{"card",2}};files.editAllowed=false;files.file="File 2 of 3: receipt.png";files.preview=capture;files.destination=found.destination;
+  SensitivePrompt::Model files;files.findings.found={{"card",2}};files.editAllowed=false;files.file="File 2 of 3: receipt.png";files.preview=capture;files.destination=found.destination;files.falseAlarmAllowed=true;
   if(!prompt("70c-sensitive-prompt-files",files))return 2;
   // #1820: card numbers on Redact automatically, email on Warn: the card is covered already, the prompt asks about the email.
-  SensitivePrompt::Model mixed;mixed.findings.found={{"email",1}};mixed.covered={{"card",1}};mixed.preview=capture;mixed.destination=found.destination;
+  SensitivePrompt::Model mixed;mixed.findings.found={{"email",1}};mixed.covered={{"card",1}};mixed.preview=capture;mixed.destination=found.destination;mixed.falseAlarmAllowed=true;
   if(!prompt("70d-sensitive-prompt-mixed",mixed))return 2;
  }
  {
@@ -1032,25 +1233,38 @@ int main(int argc,char** argv){
   QImage image(960,600,QImage::Format_RGB32);image.fill(QColor("#191919"));
   QPainter painter(&image);painter.fillRect(QRect(0,0,960,44),QColor("#202020"));painter.setFont(Ui::font());painter.setPen(QColor("#F0F0EC"));painter.drawText(QRect(24,0,900,44),Qt::AlignVCenter,"Synthetic dark screenshot");painter.end();
   editor::EditDocument doc(image);EditorWindow editor(doc);editor.setDestination("Private upload to Project archive",false);editor.resize(1180,820);editor.selectTool(editor::Tool::Select);editor.show();putgd::test::settle(450);
-  const auto captured=steadyGrab(editor);if(!captured.save(QDir(output).filePath("26l-editor-dark-content.png")))return 2;
+  const auto captured=steadyGrab(editor);if(!captured.save(catalogShard().path(output,"26l-editor-dark-content.png")))return 2;
   captures.append(QJsonObject{{"file","26l-editor-dark-content.png"},{"width",captured.width()},{"height",captured.height()}});editor.allowClose();editor.close();
+ }
+ {
+  // #2134: the editor the sensitive text check opened, in the Redact tool, with Not sensitive beside Quick redact; in a
+  // narrow window the two stack instead of clipping.
+  QImage image(960,600,QImage::Format_RGB32);image.fill(QColor("#f4f4f2"));
+  QPainter painter(&image);painter.setFont(Ui::monoFont(26));painter.setPen(QColor("#202020"));painter.drawText(40,120,"GET /api/v2/orders   200 63292");painter.fillRect(QRect(330,96,190,34),Qt::black);painter.end();
+  for(const auto& [name,size]:{std::pair{QStringLiteral("26m-editor-not-sensitive"),QSize(1180,820)},std::pair{QStringLiteral("26n-editor-not-sensitive-narrow"),QSize(760,700)}}){
+   editor::EditDocument doc(image);EditorWindow editor(doc);editor.setDestination("Upload to Project archive",false);editor.resize(size);editor.selectTool(editor::Tool::Redact);editor.offerFalseAlarm(true);editor.show();putgd::test::settle(450);
+   const auto captured=steadyGrab(editor);if(!captured.save(catalogShard().path(output,name+".png"))||!writeInventory(output,name,editor))return 2;
+   captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",captured.width()},{"height",captured.height()}});editor.allowClose();editor.close();
+  }
+ }
  }
  }
 #ifdef PUTGD_CATALOG_REVIEW
- if(!editorOnly){
-  // Settings recovery at the supported compact width.
+ if(!editorOnly&&catalogShard().enter("review",captures)){
+  // Settings recovery at the supported compact width. The Proton loading strip (#2149)
+  // runs while the sign-in waits, so the browser retry pins its clock.
  if(!recordOnly){DataDir temp("pgs");if(!temp.isValid())return 2;SettingsService config(temp.filePath("config.json"),[](auto,auto){return Error{};});auto doc=Settings::developmentTemplate();auto profiles=doc["profiles"].toArray();auto profile=profiles.first().toObject();profile["provider"]="proton-drive";profile["settings"]=ProtonProvider::defaults();profiles[0]=profile;doc["profiles"]=profiles;if(!config.save(doc,{}))return 2;CredentialStore secrets;UiSessionFixture recovery(config,secrets);JsonReply finish;
-  recovery.setup.setProviderSetup([&](const QString&,const Destination&,const QJsonObject&,JsonReply done,auto event){finish=done;event({{"event","auth"},{"url","https://account.proton.me/cli?synthetic-preview"}});});host::setTestOpener([](const QUrl&){});MainWindow recover(recovery.session);recover.resize(1060,680);recover.navigate("destinations");recover.show();putgd::test::settle(100);if(!steadyGrab(recover).save(QDir(output).filePath("settings-proton-signed-out.png")))return 2;captures.append(QJsonObject{{"file","settings-proton-signed-out.png"},{"width",recover.width()},{"height",recover.height()}});recover.findChild<QPushButton*>("connectProtonAccount")->click();if(!waitUntil([&]{return recover.settings()->saveViewState()["setupJobs"].toArray().size()==1&&recover.findChild<QLabel*>("protonAccountStatus")->text().contains("browser");}))return 2;const auto job=recover.settings()->saveViewState()["setupJobs"].toArray().first().toObject()["setupId"].toString();recover.settings()->protonBrowserFinished(job,{{"opened",false}});putgd::test::settle(100);if(!steadyGrab(recover).save(QDir(output).filePath("settings-proton-browser-retry.png")))return 2;captures.append(QJsonObject{{"file","settings-proton-browser-retry.png"},{"width",recover.width()},{"height",recover.height()}});finish({"synthetic_cancelled","Synthetic preview finished",{}},{});host::setTestOpener({});
+  recovery.setup.setProviderSetup([&](const QString&,const Destination&,const QJsonObject&,JsonReply done,auto event){finish=done;event({{"event","auth"},{"url","https://account.proton.me/cli?synthetic-preview"}});});host::setTestOpener([](const QUrl&){});MainWindow recover(recovery.session);recover.resize(1060,680);recover.navigate("destinations");recover.show();putgd::test::settle(100);if(!steadyGrab(recover).save(catalogShard().path(output,"settings-proton-signed-out.png")))return 2;captures.append(QJsonObject{{"file","settings-proton-signed-out.png"},{"width",recover.width()},{"height",recover.height()}});recover.findChild<QPushButton*>("connectProtonAccount")->click();if(!waitUntil([&]{return recover.settings()->saveViewState()["setupJobs"].toArray().size()==1&&recover.findChild<QLabel*>("protonAccountStatus")->text().contains("browser");}))return 2;const auto job=recover.settings()->saveViewState()["setupJobs"].toArray().first().toObject()["setupId"].toString();recover.settings()->protonBrowserFinished(job,{{"opened",false}});putgd::test::settle(100);{auto* strip=recover.findChild<Ui::ActivityStrip*>("protonLoading");if(!strip||!waitUntil([&]{return strip->active()&&strip->height()==strip->sizeHint().height()&&strip->height()>0;})){qCritical("The Proton loading strip did not open for the browser retry");return 2;}strip->setProperty("uiActivityClock",0.42);strip->update();if(!steadyGrab(recover).save(catalogShard().path(output,"settings-proton-browser-retry.png")))return 2;strip->setProperty("uiActivityClock",QVariant());}captures.append(QJsonObject{{"file","settings-proton-browser-retry.png"},{"width",recover.width()},{"height",recover.height()}});finish({"synthetic_cancelled","Synthetic preview finished",{}},{});host::setTestOpener({});
   // The job list can empty before its terminal feedback arrives. Acknowledge
   // that visible result before starting the missing-config capture.
   if(!waitUntil([&]{return recover.settings()->saveViewState()["setupJobs"].toArray().isEmpty()&&recover.findChild<QLabel*>("settingsStatus")->property("errorCode").toString()=="synthetic_cancelled";}))return 2;
-  recover.navigate("settings");recover.findChild<QTabWidget*>("settingsTabs")->setCurrentIndex(3);QFile::remove(config.path());recover.findChild<QPushButton*>("openConfigEditor")->click();auto* scroll=qobject_cast<QScrollArea*>(recover.findChild<QTabWidget*>("settingsTabs")->currentWidget());if(!waitUntil([&]{return recover.findChild<QLabel*>("settingsStatus")->property("errorCode").toString()=="config_missing"&&!recover.findChild<QLabel*>("configEditorFailure")->isHidden();}))return 2;scroll->ensureWidgetVisible(recover.findChild<QLabel*>("configEditorFailure"));if(!steadyGrab(recover).save(QDir(output).filePath("settings-config-editor-failure.png")))return 2;captures.append(QJsonObject{{"file","settings-config-editor-failure.png"},{"width",recover.width()},{"height",recover.height()}});
+  recover.navigate("settings");settingsPage(recover.findChild<QTabWidget*>("settingsTabs"),"Advanced");QFile::remove(config.path());recover.findChild<QPushButton*>("openConfigEditor")->click();auto* scroll=qobject_cast<QScrollArea*>(recover.findChild<QTabWidget*>("settingsTabs")->currentWidget());if(!waitUntil([&]{return recover.findChild<QLabel*>("settingsStatus")->property("errorCode").toString()=="config_missing"&&!recover.findChild<QLabel*>("configEditorFailure")->isHidden();}))return 2;scroll->ensureWidgetVisible(recover.findChild<QLabel*>("configEditorFailure"));if(!steadyGrab(recover).save(catalogShard().path(output,"settings-config-editor-failure.png")))return 2;captures.append(QJsonObject{{"file","settings-config-editor-failure.png"},{"width",recover.width()},{"height",recover.height()}});
  }
  // #1613: the private review in the mock's four states (open; editing with a
  // trim, a cut and two covers; compact 1100×700 with the Edits overlay open on
  // a selected cut; the light theme), over a synthetic frame and synthetic
  // filmstrip tiles (no clip exists here), and the ready control bar.
-  record::ReviewWindow::Options o;o.workingClip=QDir(output).filePath("no-clip.mkv");o.destination="Project archive";o.sharingMode="share";o.links=true;o.uploadSummary="Upload to Project archive · Shared link";o.durationUs=32000000;o.canvas=QSize(960,600);o.availableSize=record::ReviewWindow::defaultSize();o.formats={"mp4","webm","gif","webp"};o.codecs=QJsonObject{{"mp4",QJsonArray{"h264","h265"}},{"webm",QJsonArray{"vp9"}}};
+  record::ReviewWindow::Options o;o.workingClip=catalogShard().path(output,"no-clip.mkv");o.destination="Project archive";o.sharingMode="share";o.links=true;o.uploadSummary="Upload to Project archive · Shared link";o.durationUs=32000000;o.canvas=QSize(960,600);o.availableSize=record::ReviewWindow::defaultSize();o.formats={"mp4","webm","gif","webp"};o.codecs=QJsonObject{{"mp4",QJsonArray{"h264","h265"}},{"webm",QJsonArray{"vp9"}}};
   RecordingConfig config;config.format="mp4";config.codec="h264";config.fps=30;config.audio.system=true;o.audioRecorded=true;
   // No clip exists: hold the frame refresh so the synthetic frame stays until a state asks for one.
   qputenv("PUTGD_RECORD_REVIEW_DELAY_MS","3600000");
@@ -1060,9 +1274,9 @@ int main(int argc,char** argv){
   // The frame the resident would decode: the synthetic picture with the covers active at that time.
   RecordingEdit shown;
   auto frameAt=[&](qint64 at){auto image=syntheticCapture(2);QPainter p(&image);for(const auto& m:shown.masks){if(!(m.start<=at&&at<m.end))continue;if(m.kind=="solid")p.fillRect(m.rect,Qt::black);else p.drawImage(m.rect,image.copy(m.rect).scaled(std::max(1,m.rect.width()/12),std::max(1,m.rect.height()/12)).scaled(m.rect.size(),Qt::IgnoreAspectRatio,Qt::SmoothTransformation));}return image;};
-  auto shot=[&](QWidget& w,const QString& name){if(auto* r=qobject_cast<record::ReviewWindow*>(&w))if(auto* view=r->findChild<record::FrameView*>();view&&view->previewError().isEmpty()){const auto at=qint64(r->inspect()["playheadUs"].toDouble());view->setFrame(frameAt(at),at);}putgd::test::settle(450);app.processEvents();if(auto* r=qobject_cast<record::ReviewWindow*>(&w)){const auto problem=putgd::test::reviewFooterProblem(*r);if(!problem.isEmpty()){qCritical()<<name<<problem;w.grab().save(QDir(output).filePath(name+"-failed.png"));return false;}}if(!checkSteppers(w))return false;const auto image=steadyGrab(w);if(!image.save(QDir(output).filePath(name+".png")))return false;if(!native.step(w,name)||!writeInventory(output,name,w))return false;captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});return true;};
+  auto shot=[&](QWidget& w,const QString& name){if(auto* r=qobject_cast<record::ReviewWindow*>(&w))if(auto* view=r->findChild<record::FrameView*>();view&&view->previewError().isEmpty()){const auto at=qint64(r->inspect()["playheadUs"].toDouble());view->setFrame(frameAt(at),at);}putgd::test::settle(450);app.processEvents();if(auto* r=qobject_cast<record::ReviewWindow*>(&w)){const auto problem=putgd::test::reviewFooterProblem(*r);if(!problem.isEmpty()){qCritical()<<name<<problem;w.grab().save(catalogShard().path(output,name+"-failed.png"));return false;}}if(!checkSteppers(w))return false;const auto image=steadyGrab(w);if(!image.save(catalogShard().path(output,name+".png")))return false;if(!native.step(w,name)||!writeInventory(output,name,w))return false;captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});return true;};
   // Each review state also keeps the window's own state (inspect).
-  auto inspected=[&](record::ReviewWindow& r,const QString& name){QSaveFile f(QDir(output).filePath(name+".json"));return f.open(QIODevice::WriteOnly)&&f.write(QJsonDocument(r.inspect()).toJson())>0&&f.commit();};
+  auto inspected=[&](record::ReviewWindow& r,const QString& name){QSaveFile f(catalogShard().path(output,name+".json"));return f.open(QIODevice::WriteOnly)&&f.write(QJsonDocument(r.inspect()).toJson())>0&&f.commit();};
   if(!shot(review,"30-review")||!inspected(review,"30-review"))return 2;
   RecordingEdit edit;edit.revision=2;edit.canUndo=true;edit.trimStart=2600000;edit.trimEnd=29400000;edit.cuts={RecordingCut{"c-wait",13000000,19500000}};
   RecordingMask solid;solid.id="m-solid";solid.kind="solid";solid.rect=QRect(61,194,256,40);solid.start=8200000;solid.end=12600000;
@@ -1148,9 +1362,9 @@ int main(int argc,char** argv){
   selector.cancel();
  }
 #endif
- if(!recordOnly&&!editorOnly){
+ if(!recordOnly&&!editorOnly&&catalogShard().enter("about",captures)){
   AboutWindow about(fixture.session.build(),&window);Ui::styleWindow(about);about.show();
-  auto grabAbout=[&](const QString& name){app.processEvents();const auto image=steadyGrab(about);if(!image.save(QDir(output).filePath(name+".png"))||!native.step(about,name)||!writeInventory(output,name,about))return false;captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});return true;};
+  auto grabAbout=[&](const QString& name){app.processEvents();const auto image=steadyGrab(about);if(!image.save(catalogShard().path(output,name+".png"))||!native.step(about,name)||!writeInventory(output,name,about))return false;captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});return true;};
   if(!grabAbout("about"))return 2;auto* details=about.findChild<QToolButton*>("buildDetails");if(!details)return 2;details->click();if(!grabAbout("about-build-details"))return 2;about.findChild<QPushButton*>("copyBuildDetails")->click();if(!grabAbout("about-build-details-copied"))return 2;about.close();
  }
  // The custom frame under real input: the driver moves, maximizes, restores,
@@ -1158,15 +1372,15 @@ int main(int argc,char** argv){
  window.resize(1060,680);window.showNormal();if(!native.chrome(window,"90-chrome"))return 2;
  // The command band at enlarged text: a second run of this catalog, since the
  // text scale is read once per process (Ui::textScale).
- if(QGuiApplication::platformName()=="offscreen"&&!recordOnly&&!editorOnly){
-  auto environment=QProcessEnvironment::systemEnvironment();environment.insert("PUTGD_TEXT_SCALE","1.5");environment.insert("PUTGD_CATALOG_BAR_ONLY","1");
+ if(QGuiApplication::platformName()=="offscreen"&&!recordOnly&&!editorOnly&&catalogShard().enter("large-text",captures)){
+  auto environment=QProcessEnvironment::systemEnvironment();environment.insert("PUTGD_TEXT_SCALE","1.5");environment.insert("PUTGD_CATALOG_BAR_ONLY","1");environment.remove("PUTGD_CATALOG_PARTS");
   if(const auto root=environment.value("PUTGD_CATALOG_DATA_DIR");!root.isEmpty())environment.insert("PUTGD_CATALOG_DATA_DIR",QDir(root).filePath("large-text"));
-  QProcess child;child.setProcessEnvironment(environment);child.setProcessChannelMode(QProcess::ForwardedChannels);const auto large=QDir(output).filePath("large-text");child.start(QCoreApplication::applicationFilePath(),{large});
+  QProcess child;child.setProcessEnvironment(environment);child.setProcessChannelMode(QProcess::ForwardedChannels);const auto large=catalogShard().path(output,"large-text");child.start(QCoreApplication::applicationFilePath(),{large});
   if(!child.waitForFinished(180000)||child.exitStatus()!=QProcess::NormalExit||child.exitCode()!=0){qCritical("The enlarged-text command band render failed");return 2;}
   QFile listed(QDir(large).filePath("large-text-captures.json"));if(!listed.open(QIODevice::ReadOnly))return 2;for(const auto& value:QJsonDocument::fromJson(listed.readAll()).array()){// Images only: inventories are read from the catalog's own folder, and these repeat the default ones.
   auto capture=value.toObject();capture.remove("controls");capture["file"]="large-text/"+capture["file"].toString();captures.append(capture);}
  }
- QSaveFile manifest(QDir(output).filePath("manifest.json"));if(!manifest.open(QIODevice::WriteOnly))return 2;manifest.write(QJsonDocument(QJsonObject{{"kind","synthetic-ui-catalog"},{"build",sourceBuild()},{"qtVersion",QString::fromLatin1(qVersion())},{"desktopAcceptance",false},{"platform",QGuiApplication::platformName()},{"networkActions",0},{"credentialFixture","synthetic session only"},{"sourceReads",source.reads},{"captures",captures},{"skippedCaptures",skippedCaptures},
+ QJsonObject document{{"kind","synthetic-ui-catalog"},{"build",sourceBuild()},{"qtVersion",QString::fromLatin1(qVersion())},{"desktopAcceptance",false},{"platform",QGuiApplication::platformName()},{"networkActions",0},{"credentialFixture","synthetic session only"},{"sourceReads",source.reads},{"captures",captures},{"skippedCaptures",skippedCaptures},
   // What this run covered, and every image it wrote (not all are captures),
   // so a partial render cannot pass for a complete one.
   {"scope",QJsonObject{{"review",
@@ -1176,5 +1390,9 @@ int main(int argc,char** argv){
    false
 #endif
   },{"recordOnly",recordOnly},{"editorOnly",editorOnly},{"handshake",native.active()}}},
-  {"images",QJsonArray::fromStringList(QDir(output).entryList({"*.png"},QDir::Files,QDir::Name))}}).toJson(QJsonDocument::Indented));if(!manifest.commit())return 2;return source.reads==0?0:2;
+  {"images",QJsonArray::fromStringList(QDir(output).entryList({"*.png"},QDir::Files,QDir::Name))}};
+ // A shard's manifest names its parts, so it never passes for a complete render.
+ if(catalogShard().active()){catalogShard().describe(document,captures);auto scope=document["scope"].toObject();scope["parts"]=QJsonArray::fromStringList(catalogShard().kept());document["scope"]=scope;}
+ QSaveFile manifest(QDir(output).filePath("manifest.json"));if(!manifest.open(QIODevice::WriteOnly)||manifest.write(QJsonDocument(document).toJson(QJsonDocument::Indented))<=0||!manifest.commit())return 2;
+ return source.reads==0&&!catalogShard().failed()?0:2;
 }

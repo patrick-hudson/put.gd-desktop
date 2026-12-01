@@ -5,7 +5,10 @@ Usage: ctest_retry.py --ledger PATH --junit PATH -- CTEST_ARGS...
 
 The CTEST_ARGS (a preset, --parallel, --resource-spec-file, ...) are used for
 both passes. Only tests labelled `integration` (cmake/TestPolicy.cmake) are
-retried, once, after the whole first pass. The result:
+retried, once, after the whole first pass, with every integration test CTest
+did not run because a fixture it needs failed (ui_catalog_render joins the
+catalog shards, #2162): the retry runs the fixture again, so they run then too
+and count by that run. The result:
 
 - every test passed the first time: exit 0;
 - some integration tests failed and each passed its retry: exit 0, and each is
@@ -27,7 +30,9 @@ import time
 import xml.etree.ElementTree as ElementTree
 
 RETRY_LABEL = 'integration'
-FAILURE_LINE = re.compile(r'^(FAIL!|XPASS|QFATAL|   Actual|   Expected|   Loc:|putgd wait:|.*Sanitizer).*$', re.M)
+FAILURE_LINE = re.compile(r'^(FAIL!|XPASS|QFATAL|   Actual|   Expected|   Loc:|putgd wait:|.*Sanitizer|.*: runtime error:).*$', re.M)
+# A sanitizer's own report lines, kept apart so a long failure can't push them out of `details`.
+SANITIZER_LINE = re.compile(r'^(.*Sanitizer|.*: runtime error:).*$', re.M)
 
 
 def registered(ctest_args, cwd=None):
@@ -63,8 +68,9 @@ def junit_results(path):
         output = case.findtext('system-out') or ''
         details = [match.group(0).rstrip() for match in FAILURE_LINE.finditer(output)][:24] if outcome == 'failed' else []
         message = failure.get('message', '') if failure is not None else ''
-        results[name] = {'outcome': outcome, 'seconds': float(case.get('time') or 0),
-                         'message': message, 'details': details}
+        sanitizer = [match.group(0).rstrip() for match in SANITIZER_LINE.finditer(output)][:8] if outcome == 'failed' else []
+        results[name] = {'outcome': outcome, 'notRun': status == 'notrun', 'seconds': float(case.get('time') or 0),
+                         'message': message, 'details': details, 'sanitizer': sanitizer}
     return results
 
 
@@ -100,13 +106,18 @@ def main(argv=None):
     failed = sorted(name for name, result in first.items() if result['outcome'] == 'failed')
     retryable = [] if args.no_retry else [name for name in failed if RETRY_LABEL in labels.get(name, [])]
     blocking = [name for name in failed if name not in retryable]
+    # Tests a failed fixture kept from running, rerun with it.
+    waiting = sorted(name for name, result in first.items() if retryable and result.get('notRun')
+                     and RETRY_LABEL in labels.get(name, []))
 
     passes = [{'kind': 'first', 'command': first_command, 'exitCode': first_code, 'seconds': first_seconds}]
     retry = {}
     if retryable:
         retry_junit = args.junit.with_name(args.junit.stem + '-retry' + args.junit.suffix)
         print(f'Retrying {len(retryable)} failed integration test(s) once: {", ".join(retryable)}', flush=True)
-        code, seconds, command = run_ctest(ctest_args, retry_junit, retryable)
+        if waiting:
+            print(f'Running with them the test(s) their failure kept from running: {", ".join(waiting)}', flush=True)
+        code, seconds, command = run_ctest(ctest_args, retry_junit, retryable + waiting)
         passes.append({'kind': 'retry', 'command': command, 'exitCode': code, 'seconds': seconds,
                        'junit': retry_junit.name})
         retry = junit_results(retry_junit)
@@ -116,7 +127,12 @@ def main(argv=None):
         attempts = [dict(result)]
         if name in retry:
             attempts.append(dict(retry[name]))
-        if result['outcome'] != 'failed':
+        if name in waiting:
+            outcome = 'passed' if retry.get(name, {}).get('outcome') == 'passed' else 'failed'
+        elif retry.get(name, {}).get('outcome') == 'failed':
+            # Run again with a fixture it sets up (a catalog shard), and failed then.
+            outcome = 'failed'
+        elif result['outcome'] != 'failed':
             outcome = result['outcome']
         elif name in retry and retry[name]['outcome'] == 'passed':
             outcome = 'passed_on_retry'
@@ -124,6 +140,7 @@ def main(argv=None):
             outcome = 'failed'
         tests[name] = {'labels': labels.get(name, []), 'outcome': outcome, 'attempts': attempts}
     missing = [name for name in retryable if name not in retry]
+    missing += [name for name in waiting if name not in retry]
     for name in missing:
         tests[name]['outcome'] = 'failed'
 
@@ -138,7 +155,8 @@ def main(argv=None):
         'source': {'kind': 'ci', **environment_identity()},
         'retryLabel': RETRY_LABEL,
         'passes': passes,
-        'summary': {'tests': len(tests), 'failedFirst': failed, 'retried': retryable, 'passedOnRetry': flaky,
+        'summary': {'tests': len(tests), 'failedFirst': failed, 'retried': retryable, 'notRunFirst': waiting,
+                    'passedOnRetry': flaky,
                     'failed': still_failing, 'blocking': blocking, 'unexplainedCtestFailure': unexplained,
                     'ok': ok},
         'tests': tests,

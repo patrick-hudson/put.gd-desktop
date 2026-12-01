@@ -47,7 +47,7 @@ UiApplicationController::UiApplicationController(UiSession& session,UiControl& c
   // Keep editing disabled until the resident acknowledges cancellation.
   if(closeSequence_.isEmpty()){
    if(closing_){closing_->setEnabled(true);closing_->show();openViews_.insert(closing_);}
-   closing_.clear();notify({"ui_checkpoint_timeout","Window state is still being saved. Your draft is open; try closing it again.",{}});return;
+   closing_.clear();notify({"ui_checkpoint_timeout","Still saving window state. Your draft is open. Try closing the window again.",{}});return;
   }
   closeCancelSequence_=control_.send("closeCancel",{{"replyTo",closeSequence_}});
  });
@@ -62,12 +62,12 @@ UiApplicationController::~UiApplicationController(){
   if(window){window->removeEventFilter(this);disconnect(window,nullptr,this,nullptr);}
 }
 QWidget* UiApplicationController::view(const QString& name){
- if(name.startsWith("historyCancelAll:")||name=="historyFailed"||name.startsWith("actionRecovery:")||name.startsWith("errors:")||QStringList{"settings","updates","history","activity","destinations","editFile","captureSettings","errors"}.contains(name)){
+ if(name.startsWith("historyCancelAll:")||name=="historyFailed"||name.startsWith("actionRecovery:")||name.startsWith("errors:")||name.startsWith("encryptedLinks:")||QStringList{"settings","updates","history","activity","destinations","editFile","captureSettings","errors"}.contains(name)){
   if(!main_){
    main_=std::make_unique<MainWindow>(session_);
    connect(main_.get(),&MainWindow::settingsCreated,this,[this](SettingsWindow* settings){
     connect(settings,&SettingsWindow::appearancePreview,this,[this](const QString& theme){themePreview_=theme;followAppearance();});
-    if(saved_.contains("settings")&&!settings->restoreViewState(saved_["settings"].toObject()))notify({"ui_state_invalid","Saved settings draft could not be restored.",{}});
+    if(saved_.contains("settings")&&!settings->restoreViewState(saved_["settings"].toObject()))notify({"ui_state_invalid","Couldn't restore your saved settings draft.",{}});
    });
    // Pending drafts and destination setup keep their existing eager lifecycle.
    // Clean retained settings can wait until navigation or an agent command;
@@ -76,7 +76,7 @@ QWidget* UiApplicationController::view(const QString& name){
    bool active=settingsState["dirty"].toBool()||settingsState["conflict"].toBool()||settingsState["autosaveBlocked"].toBool()||!settingsState["setupJobs"].toArray().isEmpty()||!settingsState["provisionalProfile"].toObject().isEmpty();
    for(const auto& editor:settingsState["profileEditors"].toArray())active|=editor.toObject()["providers"].toObject().size()>1;
    if(active)main_->settings();
-   if(saved_.contains("history")&&!main_->history()->restoreViewState(saved_["history"].toObject()))notify({"ui_state_invalid","Saved history state could not be restored.",{}});
+   if(saved_.contains("history")&&!main_->history()->restoreViewState(saved_["history"].toObject()))notify({"ui_state_invalid","Couldn't restore your saved History state.",{}});
    if(saved_.contains("main"))main_->restoreViewState(saved_["main"].toObject(),name=="editFile");
    main_->installEventFilter(this);connect(main_.get(),&MainWindow::viewStateChanged,this,[this]{dirtyCheckpoint_=true;checkpointDelay_.start();});
    // A Wayland window may never report a move: checkpoint once it exists, so
@@ -92,6 +92,9 @@ QWidget* UiApplicationController::view(const QString& name){
   // Scrolled once the window is shown and laid out, as editFile opens its picker.
   if(name=="captureSettings"){main_->navigate("settings");QTimer::singleShot(0,main_.get(),[main=QPointer<MainWindow>(main_.get())]{if(main)main->showCaptureSettings();});return main_.get();}
   if(name=="updates"){main_->navigate("settings");QTimer::singleShot(0,main_.get(),[main=QPointer<MainWindow>(main_.get())]{if(main)main->settings()->showUpdates();});return main_.get();}
+  // #2118: "encryptedLinks:<profile id>" opens that destination at its Encrypted links card and its Test.
+  // A destination that isn't there (removed meanwhile) refuses the activation rather than show another.
+  if(name.startsWith("encryptedLinks:")){const auto id=name.mid(15);main_->showDestination(id);if(!main_->settings()->showEncryptedLinks(id))return nullptr;return main_.get();}
   if(name=="historyFailed"){main_->navigate("history");main_->history()->showFailedUploads();return main_.get();}
   // Settings → Error log (#1753); "errors:<target JSON>" opens it on one entry.
   if(name=="errors"||name.startsWith("errors:")){const auto target=name=="errors"?QJsonObject{}:QJsonDocument::fromJson(name.mid(7).toUtf8()).object();main_->navigate("settings");QTimer::singleShot(0,main_.get(),[main=QPointer<MainWindow>(main_.get()),target]{if(main)main->showErrorLog(target);});return main_.get();}
@@ -135,7 +138,7 @@ void UiApplicationController::checkpoint(){
 void UiApplicationController::notify(const Error& error){
  QWidget* parent=closing_?closing_.data():QApplication::activeWindow();
  if(!parent)parent=main_?static_cast<QWidget*>(main_.get()):about_.get();
- auto* notice=new QMessageBox(QMessageBox::Warning,"put.gd",error.message,QMessageBox::Ok,parent);
+ auto* notice=new QMessageBox(QMessageBox::Warning,"Error — put.gd",error.message,QMessageBox::Ok,parent);
  notice->setTextFormat(Qt::PlainText);notice->setWindowModality(Qt::NonModal);
  notice->setAttribute(Qt::WA_DeleteOnClose);notice->show();
 }
@@ -156,7 +159,7 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
   auto it=recordingRequests_.find(payload["replyTo"].toString());if(it==recordingRequests_.end())return;
   const auto request=std::move(it.value());recordingRequests_.erase(it);if(recordingRequests_.isEmpty())recordingDeadline_.stop();
   const auto value=payload["error"].toObject();Error error{value["code"].toString(),value["message"].toString(),value["details"].toObject()};
-  if(!error&&payload["active"]!=request.active)error={"ui_protocol","Invalid hotkey recording acknowledgement.",{}};
+  if(!error&&payload["active"]!=request.active)error={"ui_protocol","Unexpected reply while pausing or restoring hotkeys.",{}};
   if(request.reply)request.reply(error);
   return;
  }
@@ -175,7 +178,7 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
   auto answer=[guard=QPointer<UiApplicationController>(this),sequence](Error error,QJsonObject result){if(guard&&!guard->exiting_)guard->control_.send("commandResult",{{"replyTo",sequence},{"error",error.toJson()},{"result",result}});};
   Error error;QJsonObject result;
   if(payload["version"]!=1)error={"ui_command_unsupported","This window does not support that command version.",{{"version",payload["version"]}}};
-  else if(!QStringList{"moveDestination","diagnostics","historySaveDiagnostics","history","historyQr","fileDialog","customUploader","r2Destination","davDestination","sftpDestination","errorLog"}.contains(name))error={"ui_command_unknown","This window does not support that command.",{}};
+  else if(!QStringList{"moveDestination","diagnostics","historySaveDiagnostics","history","historyQr","fileDialog","customUploader","r2Destination","davDestination","sftpDestination","protonDestination","errorLog","encryptedLinks","settingsPage"}.contains(name))error={"ui_command_unknown","This window does not support that command.",{}};
   else if(!main_||!main_->isVisible()||closing_)error={"ui_view_closed",name=="historySaveDiagnostics"||name=="history"||name=="historyQr"?"Open History before driving it.":name=="fileDialog"?"Open put.gd's window (History or Settings) before driving it.":"Open Settings before driving it.",{}};
   // #259: the open, save and folder choosers, as their buttons open them.
   else if(name=="fileDialog"){
@@ -197,6 +200,8 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
   else if(name=="history"){main_->history()->command(params,answer);return;}
   // #1753: Settings → Error log, its rows, filters, next steps and Clear.
   else if(name=="errorLog"){if(params["action"]!="inspect")main_->navigate("settings");main_->settings()->errorLogCommand(params,answer);return;}
+  // #2151: a Settings page by key, shown or read as a user sees it; inspect changes nothing on screen.
+  else if(name=="settingsPage"){if(params["action"]=="show")main_->navigate("settings");main_->settings()->settingsPageCommand(params,answer);return;}
   // #1428: history.qr show, after the resident refreshed the link.
   else if(name=="historyQr"){main_->history()->showQrCode(params,answer);return;}
   // #1361: the Custom uploader form in Destinations; its secret values never leave the window.
@@ -207,6 +212,10 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
   else if(name=="davDestination"){main_->settings()->davCommand(params,answer);return;}
   // #1871: the SFTP form in Destinations; it carries no credentials.
   else if(name=="sftpDestination"){main_->settings()->sftpCommand(params,answer);return;}
+  // #2149: the Proton page and what its helper is loading; inspect only.
+  else if(name=="protonDestination"){main_->settings()->protonCommand(params,answer);return;}
+  // #2079: the Encrypted links card of the destination shown; a passphrase is typed in the window only.
+  else if(name=="encryptedLinks"){main_->settings()->encryptedLinksCommand(params,answer);return;}
   else error=main_->settings()->moveSelectedDestination(params["direction"].toString()=="up"?-1:1,params["profileId"].toString(),result);
   answer(error,result);return;
  }
@@ -226,7 +235,7 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
   if(closeCancelSequence_.isEmpty()||payload["replyTo"]!=closeCancelSequence_)return;
   closeSequence_.clear();closeCancelSequence_.clear();closeDeadline_.stop();
   if(closing_){closing_->setEnabled(true);closing_->show();openViews_.insert(closing_);}
-  closing_.clear();notify({"ui_close_cancelled","Closing took too long. Your draft is still open; try closing it again.",{}});return;
+  closing_.clear();notify({"ui_close_cancelled","Closing took too long. Your draft is still open. Try closing the window again.",{}});return;
  }
  if(type=="closeAccepted"||type=="closeRejected"){
   if(closeSequence_.isEmpty()||payload["replyTo"]!=closeSequence_)return;
@@ -238,7 +247,7 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
   if(closing_){closing_->setEnabled(true);closing_->show();openViews_.insert(closing_);}
   closing_.clear();
   const auto error=payload["error"].toObject();
-  notify({error["code"].toString(),error["message"].toString("The draft could not be retained. Keep this window open."),{}});
+  notify({error["code"].toString(),error["message"].toString("Couldn't save your draft. Keep this window open."),{}});
  }
 }
 bool UiApplicationController::eventFilter(QObject* object,QEvent* event){
@@ -289,7 +298,7 @@ void UiApplicationController::prepareAction(){
  // Clipboard and file sources capture nothing, so windows stay in place.
  const bool screen=pendingAction_!="clipboard"&&!pendingOptions_.contains("source");
  if(screen&&main_&&main_->existingSettings()&&main_->existingSettings()->hasCredentialInputs()){
-  pendingAction_.clear();notify({"credentials_not_stored","Store or clear unfinished credentials in Destinations before taking a screen capture.",{}});return;
+  pendingAction_.clear();notify({"credentials_not_stored","Save or clear unfinished credentials in Destinations before taking a screen capture.",{}});return;
  }
  if(const auto error=validateUiState(snapshot());error){pendingAction_.clear();notify(error);return;}
  if(!screen){invokeAction();return;}

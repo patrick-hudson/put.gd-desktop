@@ -45,6 +45,8 @@ manager_runtime() {
 # hook visits home directories, and no extra process polls while the app is off.
 manager() {
     runtime=$(manager_runtime) || return 1
+    # A watch whose script is gone stops itself instead of holding one of the
+    # user's inotify instances until logout (#2173).
     env -u LD_LIBRARY_PATH -u LD_PRELOAD XDG_RUNTIME_DIR="$runtime" systemctl --user "$@"
 }
 
@@ -69,17 +71,22 @@ install_watch() {
     if unit_exists "$watch_unit.path"; then
         description=$(manager show --property=Description --value "$watch_unit.path" 2>/dev/null) || return 1
         [ "$description" = "$watch_description" ] || return 1
-        manager is-active --quiet "$watch_unit.path" && return 0
+        # One armed by an earlier build is re-armed so it stops itself too (#2173).
+        manager is-active --quiet "$watch_unit.path" &&
+            manager show --property=ExecStart --value "$watch_unit.service" 2>/dev/null | grep -Fq 'stop "$2" putgd-watch ' && return 0
         stop_watch path service || return 1
     fi
     watched=$configured
     [ "$kind" != appimage ] || watched=${configured%/*}
     runtime=$(manager_runtime) || return 1
+    # A watch whose script is gone stops itself instead of holding one of the
+    # user's inotify instances until logout (#2173).
     env -u LD_LIBRARY_PATH -u LD_PRELOAD XDG_RUNTIME_DIR="$runtime" systemd-run --user --quiet --collect \
         --expand-environment=no --unit="$watch_unit" --description="$watch_description" \
         --path-property="PathChanged=$watched" --property=Type=oneshot \
         --property=SuccessExitStatus=SIGTERM \
-        /bin/sh "$script" --cleanup-if-missing >/dev/null 2>&1 || return 1
+        /bin/sh -c 'if [ -f "$1" ]; then exec /bin/sh "$1" --cleanup-if-missing; fi; exec systemctl --user --no-block stop "$2"' \
+        putgd-watch "$script" "$watch_unit.path" >/dev/null 2>&1 || return 1
     # PathChanged does not trigger for an installation already removed before
     # the watch was armed. Check once after arming, with the same update grace.
     manager start --no-block "$watch_unit.service" >/dev/null 2>&1

@@ -78,7 +78,9 @@ install_watch() {
             say "cannot read $watch_unit.path from the user manager"
             return 1
         }
-        if [ "$description" = "$watch_description" ] && manager is-active --quiet "$watch_unit.path"; then
+        # One armed by an earlier build is re-armed so it stops itself too (#2173).
+        if [ "$description" = "$watch_description" ] && manager is-active --quiet "$watch_unit.path" &&
+            manager show --property=ExecStart --value "$watch_unit.service" 2>/dev/null | grep -Fq 'stop "$2" putgd-watch '; then
             return 0
         fi
         stop_watch path service || {
@@ -87,12 +89,18 @@ install_watch() {
         }
     fi
     # Updates write the next image beside this one and may remove the old one.
+    # A watch whose launcher is gone (its data folder was deleted) can clean
+    # nothing up, so it stops itself: left armed, each one keeps an inotify
+    # instance of the user's 128 until logout, and enough of them make every
+    # later watch fail (#2173).
     failure=$(env -u LD_LIBRARY_PATH -u LD_PRELOAD XDG_RUNTIME_DIR="$runtime" systemd-run --user --quiet --collect \
         --expand-environment=no --unit="$watch_unit" --description="$watch_description" \
         --path-property="PathChanged=${configured%/*}" --property=Type=oneshot \
         --property=SuccessExitStatus=SIGTERM \
-        /bin/sh "$script" --cleanup-if-missing 2>&1 >/dev/null) || {
-        say "systemd-run: $failure"
+        /bin/sh -c 'if [ -f "$1" ]; then exec /bin/sh "$1" --cleanup-if-missing; fi; exec systemctl --user --no-block stop "$2"' putgd-watch "$script" "$watch_unit.path" 2>&1 >/dev/null) || {
+        # A watch that cannot arm fails its job silently and --collect unloads it,
+        # so only the user manager's journal can name the cause.
+        say "systemd-run: ${failure:-the watch did not start and gave no reason; the user manager's journal may say why, for example no inotify instances left}"
         return 1
     }
     # PathChanged does not report an image removed before the watch was armed.
@@ -111,12 +119,21 @@ remove_owned() {
     case $1 in
         # The launcher's own folder holds only put.gd's files.
         "$own_directory"/*) ours "$1" && rm -f -- "$1" ;;
-        *) ours "$1" && grep -Fq -- 'X-putgd-Managed=true' "$1" && rm -f -- "$1" ;;
     esac
     return 0
 }
 
-# Remove put.gd's COSMIC context action: exactly the one line put.gd wrote,
+# A menu entry elsewhere goes only while it still has the bytes put.gd wrote, which
+# the record keeps as "hash <sha256> <path>" (#2132). An edited entry, one another
+# install took over, or one without a recorded hash stays where it is.
+remove_exact() {
+    ours "$2" && grep -Fq -- 'X-putgd-Managed=true' "$2" || return 0
+    command -v sha256sum >/dev/null 2>&1 || return 0
+    [ "$(sha256sum <"$2" 2>/dev/null | cut -d ' ' -f 1)" = "$1" ] && rm -f -- "$2"
+    return 0
+}
+
+# Remove one of put.gd's COSMIC context actions: exactly a line put.gd wrote,
 # found exactly once. COSMIC Files never rewrites the list itself; after a
 # hand edit the line may differ, and the entry is left (its command then fails
 # harmlessly).
@@ -125,8 +142,10 @@ remove_cosmic_line() {
     [ "$(grep -Fxc -- "$2" "$1" 2>/dev/null)" = 1 ] || return 0
     mode=$(stat -c '%a' -- "$1" 2>/dev/null) || return 0
     staged=$(mktemp -- "$1.putgd-XXXXXX") || return 0
-    if cp -- "$1" "$1.putgd-backup" && grep -Fxv -- "$2" "$1" >"$staged" && chmod -- "$mode" "$staged" &&
-        mv -f -- "$staged" "$1"; then
+    # The backup keeps the list as it was before this cleanup's first removal.
+    if { [ "$cosmic_backed_up" = true ] || cp -- "$1" "$1.putgd-backup"; } && grep -Fxv -- "$2" "$1" >"$staged" &&
+        chmod -- "$mode" "$staged" && mv -f -- "$staged" "$1"; then
+        cosmic_backed_up=true
         return 0
     fi
     rm -f -- "$staged"
@@ -137,15 +156,19 @@ cleanup_missing() {
     ours "$record" && grep -Fxq -- '# X-putgd-Managed=true' "$record" &&
         grep -Fxq -- "# X-putgd-IntegrationId=$integration_id" "$record" || return 0
     cosmic=
-    cosmic_line=
+    cosmic_backed_up=false
+    # The record lists the COSMIC file before its lines, one per entry (#2119).
     while IFS= read -r line; do
         case $line in
             'file '*) remove_owned "${line#file }" ;;
+            'hash '*)
+                line=${line#hash }
+                remove_exact "${line%% *}" "${line#* }"
+                ;;
             'cosmic '*) cosmic=${line#cosmic } ;;
-            'cosmic-line '*) cosmic_line=${line#cosmic-line } ;;
+            'cosmic-line '*) [ -z "$cosmic" ] || remove_cosmic_line "$cosmic" "${line#cosmic-line }" ;;
         esac
     done <"$record"
-    [ -z "$cosmic" ] || [ -z "$cosmic_line" ] || remove_cosmic_line "$cosmic" "$cosmic_line"
     rm -f -- "$record"
     stop_watch path
 }

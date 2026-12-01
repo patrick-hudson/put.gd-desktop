@@ -619,6 +619,18 @@ guest and sshd's restart cost the row its guest.
 | Live R2 (live rows) | Three uploads to a Cloudflare R2 destination with the bucket-scoped key: public links on `https://cf.ul.gy` and on the bucket's r2.dev address, then a presigned link (signed for at most a day, refused unsigned). Each GET returns the file; each delete from History leaves the origin without the object. A public GET after a delete is recorded, not judged, as either host may serve a cached copy |
 | Live Proton (live rows) | An upload; the recipient's download matches the saved bytes; after revoking, the link no longer resolves. A row with `"proton": false` leaves it out (—) until a Proton lend is proven on its golden |
 
+A Live Proton attempt first lends the builder's session to the guest. Sometimes the attempt's
+own lend stops before the test and leaves nothing in the guest's keychain. That is: the Proton
+source check after it passed; the attempt started exactly one new lend for this run; that
+lend's `lend.json` names no guest entry and ends at `provision_failed_abandoned` or
+`lend_failed`; the Proton lock is not blocked; and every `provision*.json` is at
+`cleanup_confirmed`. Then the attempt is recorded as ⚪ (`not_run`) and the cell runs its
+second attempt. The attempt's assertion names the lend step that failed. It names the guest
+keyring only when the provider is one the controller knows, with "(just restarted)" when it
+was, and it always ends "nothing left in the guest". For example: "Proton lend stopped before
+the test: guest keychain import refused on 2 tries; guest keyring ksecretd; nothing left in
+the guest" (#2105). Any other unreturned lend still stops the row.
+
 ➖ marks a feature the [acceptance matrix](../testing/acceptance-matrix.md) says that
 desktop does not support (`UNSUPPORTED` in `nightly_desktops.py`, with the matrix's
 words; empty today); it is never red and opens no issue. Use it only for something no user
@@ -950,7 +962,12 @@ Before you release:
    gone (#1925). xvfb-run's default `/tmp/xvfb-run.*/Xauthority` never matches.
    Every other matching process, including a lab `Xvfb` whose parent still runs,
    is shared SSH work, such as another session's build or memory collector: it
-   appears only in the summary and doesn't block release. If a new item belongs to another session (its
+   appears only in the summary and doesn't block release. A matching process in the cgroup of
+   one of the host's own services, `putgd-signer.service` under the builder account's systemd
+   user manager (d69's package signer, started every 10 minutes by `putgd-signer.timer`), is
+   standing host activity: it gets a note and never blocks, although it inherits the user
+   manager's display variables (#2015). The same command run from an SSH or desktop session
+   scope gets the usual rules above. If a new item belongs to another session (its
    notes or its owner say so), name it with `--not-mine ID`; the receipt records
    it. Never use `--not-mine` for your own items.
    Leave the putgd package as acquire found it: the same version, or none.
@@ -1038,6 +1055,18 @@ reference that can delete the object. The slot stays in
 `~/putgd-lab/locks/tier1-guest.lock.d/`, and every later nightly on that builder
 stops at `guest retained: live remote cleanup unresolved` until a person
 resolves it. The guest stays kept until you finish these steps.
+
+When the failed recipe recorded a `failed_step=` note, the row's reason is that
+note: the pass and step that failed, such as `expiring-link pass, History
+delete: History confirms object removal (status=unknown,
+error=s3_transport_unknown, stage=object_head, curl=35, http=-1, removal not
+confirmed)` (#2051), followed by any fixture cleanup failures. Without one it is
+the recipe's whole note, as before. The status and codes are the History
+deletion's own; the note never carries its message, link or key ID. Counters from
+earlier passes, such as `cloudfront_after_delete_status=200`, stay in the cell's
+full note but are not the cause. A deletion's lookup or DELETE that got no reply
+(`http=-1`) with `curl=35` or `curl=7` was already sent again twice by the app
+(`docs/user/s3.md`), so three attempts in a row failed to connect.
 
 The nightly also keeps a guest for other cleanup errors, and the same commands
 recover it. Never retire the overlay, release the lease or remove the slot's
@@ -1218,9 +1247,20 @@ then start again from step 1.
    `disk.qcow2` is already gone) and then stopped or had its lease release
    refused, a retry finishes or
    re-checks that cleanup against the row's existing `completion-manifest.json`
-   instead of retiring twice. When the disk is gone, that check needs an
+   instead of retiring twice. It writes no new evidence archive or completion
+   manifest. If a later attempt already replaced the manifest or
+   `completion.json`, the retry puts back the exact copies the receipt hashed
+   from their `.before-recovery-*` files and keeps the replaced ones. If either
+   exact copy can't be found, either file is unsafe to replace (anything but
+   an owned, single-link regular file with no symlink in its path), or another
+   file the manifest lists has changed,
+   the slot stays kept. When the disk is gone, that check needs an
    `overlay-cleanup.json` that matches the manifest; without one the slot stays
-   kept, so ask your coordinator. Its evidence goes to
+   kept, so ask your coordinator. A retry stopped before guarded cleanup reuses
+   an earlier `attachments.tgz` or `attachments-recovery-<hex>.tgz` only when it
+   passes the same file check, is complete and readable, and holds exactly the
+   files of the row's audited attempts. Otherwise, when the row has audited
+   attempts, it writes a fresh archive and keeps the old one. Its evidence goes to
    `operator-recovery/<time>-<hex>/stale-recovery/` in the row's evidence
    directory. A refusal prints its reason. An unexpected failure after that
    directory exists leaves `stale-recovery-error.json` in

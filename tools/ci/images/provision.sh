@@ -50,7 +50,11 @@ case "$profile" in
     useradd --create-home --shell /bin/bash putgd-ci
     ;;
   sanitizers)
-    bash "$install" "${test_packages[@]}" clang libclang-rt-dev llvm curl liblayershellqtinterface-dev
+    # nightly.yml runs every test here (#2065): the GStreamer plugins for the recording and
+    # scroll-capture tests, and labwc for budgie_labwc_integration, which skips without it.
+    bash "$install" "${test_packages[@]}" clang libclang-rt-dev llvm curl liblayershellqtinterface-dev \
+      gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-pipewire \
+      gstreamer1.0-libav labwc wl-clipboard wlr-randr
     useradd --create-home --shell /bin/bash putgd-ci
     ;;
   native-*)
@@ -62,6 +66,11 @@ case "$profile" in
       bash "$install" git ca-certificates $([ "$profile" != native-ubuntu24.04 ] || echo zstd)
     fi
     bash "$root/tools/releases/install-native-deps.sh"
+    # Fedora's zstd requires any libzstd.so.1, so the dependency install upgrades libzstd past the
+    # base image's zstd, which then refuses to run and actions/cache saves nothing (#2161).
+    if [ "$ID" = fedora ]; then
+      bash "$install" "zstd-$(rpm -q --queryformat '%{VERSION}-%{RELEASE}' "libzstd.$(uname -m)")"
+    fi
     # tools/releases/build-arch.sh runs makepkg, which refuses root.
     [ "$ID" != arch ] || useradd --create-home builder
     ;;
@@ -112,6 +121,10 @@ if [ -n "$sources_backup" ]; then
   rm -rf /etc/apt/sources.list.d
   cp -a "$sources_backup"/. /etc/apt/
   rm -rf "$sources_backup"
+fi
+# actions/cache archives with zstd whenever the image has it, and saves nothing when it fails (#2161).
+if command -v zstd >/dev/null; then
+  test "$(printf putgd | zstd -q -T0 | zstd -d -q)" = putgd
 fi
 # Package indexes and downloads are only needed while installing.
 case "$ID" in

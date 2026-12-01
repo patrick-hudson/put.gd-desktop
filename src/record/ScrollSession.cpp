@@ -211,6 +211,7 @@ SessionEnd ScrollSession::run(const std::atomic<bool>& stop, const std::atomic<b
         const bool correcting = !auto_ && pausedBy_ == HandBack::Pointer && clock_.nowMs() - handBackAt_ < 1000;
         if (auto frame = source_.nextFrame(auto_ ? 15 : correcting ? 10 : 40)) feed(*frame);
         else if (source_.lost()) return done(SessionEnd::SourceLost);
+        else expireSkips();
         // Nothing more can be written: the capture ends here, with a reason.
         if (canvas_.failed()) return done(SessionEnd::CanvasFailed);
         if (sizeChanged_) return done(SessionEnd::FrameSizeChanged);
@@ -239,6 +240,8 @@ void ScrollSession::takeScreenAtDone() {
 }
 
 void ScrollSession::finishTracker() {
+    // No frame comes after this one: skipped frames still pending are Lost.
+    tracker_->expire(LLONG_MAX);
     stats_.endedLost = tracker_->state() == TrackState::Lost;
     const auto totals = tracker_->finish();
     stats_.frames = totals.frames;
@@ -290,7 +293,7 @@ void ScrollSession::feedTracker(const FrameView& view, int64_t t) {
     ++framesSinceStep_;
     lastFrameAt_ = clock_.nowMs();
     const TrackerHint hint = hintFor(t);
-    const TrackResult r = tracker_->addFrame(view, hint);
+    const TrackResult r = tracker_->addFrame(view, hint, t);
     // A frame that shows nothing of the page: fewer rows with texture than
     // the tracker needs as evidence, outside what it has learned as pinned (a
     // header, a footer), put.gd's bar inside the region and the side margins.
@@ -448,7 +451,15 @@ bool ScrollSession::pump(int ms) {
         if (left <= 0) return true;
         if (auto frame = source_.nextFrame(int(left))) feed(*frame);
         else if (source_.lost()) return false;
+        else expireSkips();
     }
+}
+
+// No frame came: frames skipped before it may be Lost by now (#2064).
+void ScrollSession::expireSkips() {
+    if (tracker_->state() == TrackState::Lost) return;
+    tracker_->expire(clock_.nowMs());
+    if (tracker_->state() == TrackState::Lost) lostSincePlaced_ = true;
 }
 
 void ScrollSession::applyRequests() {
@@ -657,8 +668,13 @@ void ScrollSession::autoTick() {
             // the distance (settled); a step whose time runs out without one,
             // with frames or none, settles unmeasured and a later step
             // measures again. Later steps keep the distance within bounds of
-            // the first one.
-            const bool measuring = phase_ == Phase::Settle && stepFromRest_ && stepNotches_ > 0 && stats_.pxPerNotch <= 0;
+            // the first one. A step sent from a rest nothing proved measures
+            // nothing, but it asks for the frame too: that frame proves the
+            // rest the next step measures from. Without it, on a stream that
+            // sends only changes, every step after one that settled unmeasured
+            // began unproved, and the whole capture went one notch a step
+            // (#2000: 78 steps for 24 after a 3.5 s stall).
+            const bool measuring = phase_ == Phase::Settle && stepNotches_ > 0 && stats_.pxPerNotch <= 0;
             if (measuring && quiet && !rested && !timedOut) {
                 const int64_t movedAt = lastMoveAt_;
                 const int wait = int(std::min<int64_t>(opts_.freshAtDoneMs > 0 ? opts_.freshAtDoneMs : 1500, opts_.stepTimeoutMs - (now - stepSentAt_)));

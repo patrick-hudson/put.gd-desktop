@@ -185,6 +185,40 @@ esac
         self.assertFalse(self.script.exists())
         self.assertEqual(self.configuration.read_bytes(), configuration)
 
+    def test_a_watch_whose_script_is_gone_stops_itself(self):
+        # #2173: a watch left armed after its script was deleted keeps an inotify instance
+        # until logout; enough of them made every later watch fail.
+        mockbin = self.root / "manager-bin"
+        mockbin.mkdir()
+        manager = mockbin / "systemctl"
+        manager.write_text("""#!/bin/sh
+case "$*" in
+ *--property=LoadState*) echo not-found ;;
+ *" stop "*) printf '%s\\n' "$*" >> "$PG_STOPS" ;;
+esac
+""")
+        runner = mockbin / "systemd-run"
+        runner.write_text("""#!/bin/sh
+for argument do
+    shift
+    case $argument in --*) ;; *) set -- "$argument" "$@"; break ;; esac
+done
+printf '%s\\0' "$@" > "$PG_COMMAND"
+""")
+        manager.chmod(0o700)
+        runner.chmod(0o700)
+        self.render(self.images / "putgd-launcher", kind="native", watch_unit="putgd-login-startup-fixture")
+        stops, recorded = self.root / "stops", self.root / "command"
+        self.command_env = {"PATH": str(mockbin) + os.pathsep + os.environ["PATH"],
+                            "PG_STOPS": str(stops), "PG_COMMAND": str(recorded)}
+        completed, _ = self.run_script("--install-watch")
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        command = recorded.read_bytes().split(b"\0")[:-1]
+        environment = dict(os.environ, **self.command_env)
+        self.script.unlink()
+        subprocess.run(command, env=environment, check=True, timeout=30)
+        self.assertEqual(stops.read_text(), "--user --no-block stop putgd-login-startup-fixture.path\n")
+
     def test_missing_native_install_removes_only_managed_startup_files(self):
         self.render(self.images / "putgd-launcher", kind="native")
         config = self.configuration.read_bytes()

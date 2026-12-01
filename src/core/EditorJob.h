@@ -58,8 +58,24 @@ public:
  using PhaseHandler=std::function<void(const QString& phase,const QJsonObject& findings)>;
  void setPhaseHandler(PhaseHandler);
  PhaseHandler phaseHandler() const;
+ // #2079: the window's Encrypt toggle changed. Called on the editor worker thread.
+ using EncryptHandler=std::function<void(bool on)>;
+ void setEncryptHandler(EncryptHandler);
+ EncryptHandler encryptHandler() const;
+ // #2134: Not sensitive in a check's prompt or its editor. The worker hands over the original image as it was
+ // staged (byte for byte, `suffix` png or jpg), the covered PNG and the helper's report JSON (checked against the
+ // digests it announced), `from` prompt or editor. The resident saves the report and calls `done` once, from any
+ // thread, with {name, bytes} or an error; the worker relays it as reportResult.
+ struct Report {QByteArray original;QString suffix;QByteArray covered;QByteArray json;QString from;};
+ using ReportHandler=std::function<void(Report,std::function<void(Error,QJsonObject)> done)>;
+ void setReportHandler(ReportHandler);
+ ReportHandler reportHandler() const;
+ void finishReport(const QString& reportId,Error,QJsonObject);
+ struct ReportResult {QString reportId;Error error;QJsonObject saved;};
+ QList<ReportResult> takeReportResults();
 private:
- PhaseHandler phaseHandler_;int prompts_=0;
+ PhaseHandler phaseHandler_;int prompts_=0;EncryptHandler encryptHandler_;
+ ReportHandler reportHandler_;QList<ReportResult> reportResults_;
  mutable std::mutex mutex_;
  QList<Pending> queue_;
  CopyHandler copyHandler_;std::optional<Error> copyResult_;
@@ -81,6 +97,8 @@ public:
  static constexpr int maximumQueuedCommands=16;
  // The largest edited PNG the editor hands to the clipboard.
  static constexpr qint64 maximumCopyBytes=128LL*1024*1024;
+ // #2134: the largest report JSON a helper may hand over with a false-alarm report.
+ static constexpr qint64 maximumReportJsonBytes=9LL*1024*1024;
  // The longest text the editor hands to the clipboard, and how many such copies may wait.
  static constexpr qsizetype maximumTextCopyCharacters=4*1024*1024;
  static constexpr int maximumTextCopies=4;
@@ -92,6 +110,8 @@ public:
  // Whether the destination gives a link (commandtext::givesLinks): the upload bar says so, not the
  // label. Unset, the editor promises no link.
  EditorJob& withLinks(bool links){links_=links;return *this;}
+ // #2079: the Encrypt toggle beside Upload, {available, on, reason?, shown?} (#2145: shown false hides it); its changes come back through the session's encrypt handler.
+ EditorJob& withEncrypt(QJsonObject encrypt){encrypt_=std::move(encrypt);return *this;}
  // "dark" or "light": the helper's scheme, the interface's resolved one.
  EditorJob& withAppearance(QString scheme){appearance_=std::move(scheme);return *this;}
  // The saved text recognition languages (#1428) for Copy text and Quick redact.
@@ -133,6 +153,7 @@ private:
  bool allCores_=false;
  Error submissionError_;
  std::optional<bool> links_;
+ QJsonObject encrypt_;
  std::optional<Check> check_;
  int startupTimeoutMs_,finalizeTimeoutMs_,commandTimeoutMs_;
 };

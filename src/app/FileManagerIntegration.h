@@ -3,7 +3,8 @@
 #include <QJsonObject>
 #include <QStringList>
 namespace putgd {
-// "Upload with put.gd" in file managers (#1105): the per-user files put.gd
+// "Upload with put.gd" in file managers (#1105), and beside it "Upload encrypted
+// with put.gd" (#2119): the per-user files put.gd
 // writes. DEB and RPM menu files and plugins are system files; the system
 // install adds only its GNOME desktop icons (DING) script and its COSMIC entry
 // here. The AppImage writes every per-user entry through a stable launcher in
@@ -26,6 +27,9 @@ struct FileManagerContext {
  QString desktop,kdeVersion;                 // XDG_CURRENT_DESKTOP and KDE_SESSION_VERSION, for tests; empty asks the environment
  QString cgroupFile=QStringLiteral("/proc/self/cgroup"); // what the AppImage launcher reads
  QString userRuntime; // the login's runtime directory, where its user manager listens; empty: /run/user/<uid>
+ QString stateRoot;   // put.gd's state folder, for entries moved aside (#2132); empty: logging::stateRoot()
+ QString replacedStamp; // tests: the backup folder's name under file-manager-replaced; empty: the current UTC time
+ uint systemOwner=0;    // who owns the package's menu files and their folders: root; tests use their own uid
 };
 struct FileManagerResult {
  Error error;               // e.g. {"cosmic_context_actions_unparseable",...}: nothing written to that file
@@ -51,8 +55,27 @@ public:
  // The service itself runs the launcher's shell copy (no put.gd binary is left
  // then); this is the same cleanup in process, for any put.gd resident.
  static Error cleanupIfMissing(const FileManagerContext&);
- // The menu label and the per-user file paths, for tests and diagnostics.
+ // The menu labels and the per-user file paths, for tests and diagnostics.
  static QString label();
+ static QString encryptedLabel(); // #2119: the entry that uploads encrypted links
+ // #2132: the menu file the package installs at <XDG data dir>/<relative>, byte for byte; empty for another path.
+ static QByteArray packagedMenu(const QString& relative);
+ // #2136: the per-user menu file at <relative> as an earlier AppImage wrote it from that file's
+ // earlier template, with this context's launcher and icon; empty where there is none. For tests.
+ static QByteArray earlierMenuForTesting(const FileManagerContext&,const QString& relative);
+ // #2132: this context's AppImage launcher as #2119's build wrote it, before entries carried hashes; for tests.
+ static QByteArray earlierLauncherForTesting(const FileManagerContext&);
+
+ // #2136: the marker that hides "Upload encrypted with put.gd" in file managers that can
+ // hide it, <dataRoot>/file-manager/encrypted-entry-hidden (src/filemanager/encrypted-entry.h).
+ // dataRoot here is always <XDG data home>/putgd, the path the menus read, even when the
+ // resident's own data root is still a legacy folder.
+ static QString encryptedEntryMarker(const QString& dataRoot);
+ // The data home the menus read the marker under: XDG_DATA_HOME when absolute, else home/.local/share.
+ static QString encryptedEntryDataHome(const QString& xdgDataHome,const QString& home);
+ // Writes the marker, its one line `why` (a provider ID, or no-destination), when hidden, and
+ // removes it when not. Only a change touches the file; `changed` says whether one did.
+ static Error setEncryptedEntryHidden(const QString& dataRoot,bool hidden,const QString& why,bool* changed=nullptr);
  // The /bin/sh -c script that restarts a restartable file manager, its name as $1; empty for any other name.
  static QString restartScript(const QString& name);
  // The existing system directories whose put.gd files (menu files, plugins) make

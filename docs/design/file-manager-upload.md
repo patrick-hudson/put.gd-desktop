@@ -9,6 +9,13 @@ alone. The usual finished or failure notification appears unless **Show
 desktop notifications** is off. History manages the uploads afterwards.
 There is no confirmation step and no extra "uploading" notice.
 
+**Upload encrypted with put.gd** sits alongside it in every menu that has the
+entry (most file managers list it right after; Dolphin's KF6 packages list it
+further down, among its plugin actions) and uploads the same selection as encrypted links ([Encrypted
+uploads](#encrypted-uploads), #2119). Where the destination can't encrypt at
+all, file managers that can hide it do ([When the encrypted entry
+hides](#when-the-encrypted-entry-hides), #2136).
+
 The design, its council review and the decisions behind it are in
 [GitHub issue #1105](https://github.com/patrick-hudson/put.gd-desktop/issues/1105).
 
@@ -76,8 +83,8 @@ link was copied on the `v26.1101.3698-nightly` DEB and AppImage.
   window closes, so the entry may appear only after the file manager restarts
   or the user logs in again.
 - **AppImage:** the first time it runs, put.gd writes per-user entries and
-  shows "Upload with put.gd is now in your file manager's right-click menu",
-  once per installation. **Settings → General → File manager → File manager
+  shows "Added "Upload with put.gd" and "Upload encrypted with put.gd" to your
+  file manager's right-click menu.", once per installation. **Settings → General → File manager → File manager
   menu** turns them off (removing only the files this AppImage wrote) and on
   again; `preferences.fileManagerMenu` holds the switch.
 - **PCManFM and PCManFM-Qt**, with the AppImage: they load their entries at
@@ -96,15 +103,18 @@ Per-user files:
 
 | Format | Path |
 |---|---|
-| KIO (mode 0755) | `$XDG_DATA_HOME/kio/servicemenus/putgd-upload.desktop` |
-| Nemo | `$XDG_DATA_HOME/nemo/actions/putgd-upload.nemo_action` |
-| Thunar | `$XDG_DATA_HOME/Thunar/sendto/putgd-upload.desktop` |
-| FileManager-Actions | `$XDG_DATA_HOME/file-manager/actions/putgd-upload.desktop` |
-| Contractor | `$XDG_DATA_HOME/contractor/putgd-upload.contract` |
-| Nautilus | `$XDG_DATA_HOME/nautilus/scripts/Upload with put.gd` |
-| DING | `$HOME/.local/share/nautilus/scripts/Upload with put.gd` |
-| Caja | `$XDG_CONFIG_HOME/caja/scripts/Upload with put.gd` |
-| COSMIC | `$XDG_CONFIG_HOME/cosmic/com.system76.CosmicFiles/v1/context_actions`, backup `context_actions.putgd-backup` |
+| KIO (mode 0755) | `$XDG_DATA_HOME/kio/servicemenus/putgd-upload.desktop`, both entries as two actions |
+| Nemo | `$XDG_DATA_HOME/nemo/actions/putgd-upload.nemo_action` and `putgd-upload-encrypted.nemo_action` |
+| Thunar | `$XDG_DATA_HOME/Thunar/sendto/putgd-upload.desktop` and `putgd-upload-encrypted.desktop` |
+| FileManager-Actions | `$XDG_DATA_HOME/file-manager/actions/putgd-upload.desktop` and `putgd-upload-encrypted.desktop` |
+| Contractor | `$XDG_DATA_HOME/contractor/putgd-upload.contract` and `putgd-upload-encrypted.contract` |
+| Nautilus | `$XDG_DATA_HOME/nautilus/scripts/Upload with put.gd` and `Upload encrypted with put.gd` |
+| DING | `$HOME/.local/share/nautilus/scripts/Upload with put.gd` and `Upload encrypted with put.gd` |
+| Caja | `$XDG_CONFIG_HOME/caja/scripts/Upload with put.gd` and `Upload encrypted with put.gd` |
+| COSMIC | `$XDG_CONFIG_HOME/cosmic/com.system76.CosmicFiles/v1/context_actions`, one entry each, backup `context_actions.putgd-backup` |
+
+The DEB and RPM install the same menu files under `/usr/share`, and their
+Nautilus, Caja and Peony plugins return both items.
 
 The AppImage's stable launcher (`putgd-upload`), icon copy (`putgd.svg`),
 ownership record (`<installation>.owned`), version stamp
@@ -145,9 +155,100 @@ harmlessly.
 When a DEB/RPM and the AppImage are both installed, the AppImage skips each
 per-user file whose system counterpart exists, so there is one entry.
 
+### An AppImage used before the package (#2132)
+
+If the AppImage ran before the DEB or RPM was installed, its per-user menu files
+have the same names as the package's, and a per-user file hides the system one.
+What that looks like depends on the AppImage's age and the file manager:
+
+- **Dolphin** keeps both actions in one service menu file. An AppImage from before
+  encrypted uploads (#2119) wrote that file with only **Upload with put.gd**, so
+  **Upload encrypted with put.gd** disappears.
+- **Nemo, Thunar, PCManFM and Pantheon Files** use a separate file per entry. An
+  AppImage from before #2119 wrote only the plain file. Its **Upload with put.gd**
+  replaces the package's, while the package's **Upload encrypted with put.gd**
+  still shows, so the two entries run different installs.
+- **A newer AppImage** wrote both entries, so both still show everywhere, but they
+  run the AppImage's launcher rather than the package's.
+
+At every start, the package's resident moves those copies out of the way. A
+per-user file moves only when all of these hold:
+
+- **The package has its own copy.**
+  - For a menu file (Dolphin, Nemo, Thunar, PCManFM, Pantheon Files), the
+    highest-priority `XDG_DATA_DIRS` folder that has that file decides. It must
+    be root-owned, and so must the file. It must not be the user's own folder
+    under another name. The file must be a packaged put.gd file that offers both
+    entries, either in itself (Dolphin's service menu) or together with its
+    plain or encrypted sibling beside it.
+  - For a Files or Caja script, the package's plugin must be installed: a regular
+    `libputgd-nautilus.so` or `libputgd-caja.so` in that file manager's extension
+    folder.
+  - The GNOME desktop icons (DING) scripts are the exception, because the package
+    writes its own scripts there (below).
+- **It is exactly what an AppImage wrote.** Its bytes match a template put.gd has
+  shipped, with only the launcher, icon and script path filled in, each in any
+  spelling of the same folder (such as `/home` and `/var/home`). An edited copy
+  doesn't match and stays where it is.
+- **It is a plain file in the user's folder.** It is not a link, no folder
+  between the user's data or config folder and it is a link, it is the user's
+  own file, and it is still the one that was read.
+
+The AppImage's own skip uses the same tests: its menu copy is skipped for such a
+package copy, and its Files or Caja script for such a plugin.
+
+A moved file goes under put.gd's state folder: `$XDG_STATE_HOME/putgd` when
+`XDG_STATE_HOME` is an absolute path, otherwise `~/.local/state/putgd`. It lands
+at `file-manager-replaced/<UTC time>/<area>/<path>` and keeps its mode. The
+area is one of:
+
+- `data`, for a file in the user's data folder (`$XDG_DATA_HOME`, by default
+  `~/.local/share`), including the GNOME desktop icons scripts in the usual
+  setup;
+- `config`, for a Caja script;
+- `home`, for a desktop icons script, which always lives in
+  `~/.local/share/nautilus/scripts`, only when `$XDG_DATA_HOME` points elsewhere.
+
+The resident log line "Moved aside an AppImage file manager entry that the
+installed package replaces" gives both paths (`path` and `movedTo`). The
+AppImage's record drops those lines.
+
+Moving a file back isn't a lasting undo: an exact copy is moved aside again at
+the package's next start. Restoring an edited desktop icons script over the
+package's script replaces the package's script. To keep both, move the package's
+script aside first; the package then moves the edited one aside again at its next
+start, as below.
+
+### Desktop icons scripts and removals
+
+- **Desktop icons scripts.** These belong to the package once it writes them. An
+  AppImage script that carries put.gd's managed marker (`X-putgd-Managed=true`)
+  but isn't exactly what put.gd wrote is moved aside first, under the same backup
+  folder, and the AppImage's record stops naming the scripts. A script without
+  the marker isn't put.gd's: it is left in place and not replaced.
+- **Hashes in the record.** The owned record keeps a SHA-256 for each entry file
+  put.gd wrote outside its own folder (`hash <sha256> <path>`).
+- **When the AppImage is gone,** its removal never deletes a file the package
+  wrote, and leaves anything changed in place:
+  - the launcher's shell copy deletes an entry only when its bytes match the
+    recorded hash;
+  - the in-process cleanup also accepts an exact rendering.
+- **When the AppImage stops keeping an entry** (a package arrived, or the menu was
+  turned off), a changed copy that still carries the managed marker is moved
+  aside rather than deleted. One without the marker is left in place, and it is
+  not backed up.
+- **Earlier launchers.** A launcher written by an earlier build, before entries
+  carried hashes, is upgraded by the package's start when it is exactly one of
+  those earlier launchers. It keeps its paths and mode, and the record gains
+  hashes for the entries that are still the AppImage's. A launcher that was
+  edited, or isn't otherwise an exact earlier one, is left as it is and keeps
+  that build's removal, which deletes any marked entry.
+
+Coexistence edge cases kept from #1105 are in #2138.
+
 ## What happens
 
-The entry runs `putgd --upload -- <paths or URIs>` (DEB/RPM through
+The entry runs `putgd --upload -- <paths or URIs>` (the encrypted entry `putgd --upload --encrypt -- ...`) (DEB/RPM through
 `/usr/bin/putgd-launcher`; the AppImage through its stable launcher, then
 AppRun's `--upload` fast path). That short-lived client:
 
@@ -248,6 +349,123 @@ capture.
 Mixed selections of files and folders follow these rules per item, in one
 upload.
 
+## Encrypted uploads
+
+**Upload encrypted with put.gd** (#2119) sends `upload.files` with
+`encrypt: {enabled: true}`, the way `putgd-cli upload --encrypt` does. It goes
+to the same destination as **Upload with put.gd** ([Destination](#destination))
+and uses that destination's **Encrypted links** passphrase setting. Folders
+follow **Folders**: one encrypted `.zip`, or one encrypted link per file. The
+[encrypted links design](encrypted-links.md) covers the pages, keys and limits.
+
+Nothing asked to be encrypted is ever uploaded unencrypted:
+
+- A destination that hasn't passed **Test upload and link**, failed it, or
+  changed since is refused before anything is accepted (`encrypt_check_required`,
+  for every `upload.files` caller). The client's "Upload didn't start" notice
+  gives the reason. Because a menu entry's request names its installation, the
+  resident also opens that destination's **Encrypted links** card
+  (`encryptedLinks:<profile id>`), the same place the tray's
+  **Capture region (encrypted)** opens. A request from another installation's
+  entry is refused with `installation_mismatch` first, so a DEB's entry never
+  opens a running AppImage's Settings.
+- A destination that can't encrypt at all (Proton Drive, Nextcloud, SFTP
+  without a **Link address**, or one whose provider this build doesn't have:
+  `encrypt_unavailable`) and a private route (`encrypt_needs_link`) are also
+  refused before anything is accepted (#2136), with the destination in
+  `details.profileId`. From a menu entry, `encrypt_unavailable` gives the
+  destination's reason, then "Select Upload with put.gd instead." while the
+  destination's **Encrypted links** is off, or "Turn off Encrypted links for
+  this destination." while it is on, since **Upload with put.gd** would then
+  encrypt too. `encrypt_needs_link` says "Encrypted files open only from their
+  link, and Sharing is set to Private upload. Change Sharing in Settings →
+  Capture, or select Upload with put.gd instead." (Encrypted links off) or "…,
+  or turn off Encrypted links for this destination." (on). A request without an
+  installation (putgd-cli, MCP) gets `encrypt_unavailable` ending "Or upload it
+  without encryption." and `encrypt_needs_link` with its general message,
+  ending "or turn off Encrypt to upload it privately." A saved passphrase that isn't loaded
+  and a file over a size limit (`encrypt_too_large`, `encrypt_split_unavailable`)
+  fail each item before it is sent. The resident's failure notice says why, and
+  History keeps the upload.
+- A build from before the encrypted entry has no `--encrypt` option, so an old
+  client refuses that command line with a usage error and uploads nothing. Before
+  it sends an encrypted upload, the client reads `capabilities`; only a resident
+  that answers `uploadFiles.encrypt: true` gets the files. An older one, which
+  would refuse the field or skip the up-front check, gets nothing, and the notice
+  says "put.gd was updated. Quit put.gd and open it again, then try again." It
+  never asks again without `encrypt`.
+
+## When the encrypted entry hides
+
+**Upload encrypted with put.gd** disappears where it could never work (#2136):
+when the destination **Upload with put.gd** goes to ([Destination](#destination))
+can't serve an encrypted page whatever is tested (Proton Drive, Nextcloud, SFTP
+without a **Link address**, or a destination whose provider this build doesn't
+have, "This destination is unavailable."), or when no destination is set up.
+Neither a destination that hasn't passed **Test upload and link** nor **Private
+upload** sharing hides it by itself, as long as the destination's type can
+encrypt: choosing it then opens the test, or says to change **Sharing**.
+Several destinations with no capture default show it too, and choosing it asks
+for a default as **Upload with put.gd** does.
+
+The resident keeps a marker for it, `encrypted-entry-hidden` in
+`putgd/file-manager/` under the data home: `$XDG_DATA_HOME` when it is an
+absolute path, else `~/.local/share` (an empty or relative value is ignored, as
+the XDG spec says), for put.gd and every menu alike. The marker existing hides the entry, and
+its one line names why: a provider ID, or `no-destination`. No marker shows it,
+so a resident that never ran or an older build changes nothing. The resident
+rewrites it at start and after every settings change, and only when the answer
+changes. File managers read it at every menu and never call the resident:
+
+| File manager | How it hides | Cost per menu |
+|---|---|---|
+| Files (Nautilus), Caja, Peony, native packages' plugins (DEB, RPM and Arch, Peony on the DEBs only) | The plugin leaves the item out | one `access()` |
+| Nemo (packaged and AppImage entries) | `Conditions=exec /bin/sh -c 'test ! -e …'` | one `/bin/sh`, about 2 ms |
+| PCManFM-Qt | `ShowIfTrue=` with the same test | one `/bin/sh` |
+| Dolphin and Konqueror on KF6, native packages (Ubuntu 26.04 and Debian 13 DEB, Fedora 44 and 45 RPM, Arch) | The `putgd` KFileItemAction plugin, `kf6/kfileitemaction/putgd.so`, leaves its action out | one `access()` |
+
+A change needs no file manager restart. Nemo, PCManFM-Qt and Dolphin check the
+marker at every menu; Files and Caja ask their plugins again when the selection
+changes, so a menu reopened on the same selection still shows the earlier
+answer until another item is selected. Everywhere else
+the entry stays, and choosing it is refused before anything is copied with the
+destination's reason: Dolphin with the Ubuntu 24.04 DEB and with the AppImage
+(service menus have no condition), Files and Caja with the AppImage (their
+Scripts entries), Thunar's Send To (read once, no variables), Pantheon's
+Contractor, COSMIC, PCManFM (libfm ignores `ShowIfTrue`), and the DING script.
+
+On KF6 the native packages (DEB, RPM, Arch) split Dolphin's two entries:
+**Upload with put.gd** stays in the KIO service menu, which they install
+without its encrypted action, and
+the plugin offers **Upload encrypted with put.gd**. Its name, icon and command
+come from that service menu's `putgdUploadEncrypted` action at build time, and
+KIO runs the command as it runs service menus, so remote items get KIOFuse or
+kioexec paths. Dolphin lists the plugin's entry among its other plugin actions
+(after Share and Compress), not right after **Upload with put.gd**. It shows for
+files, folders and a selection of both (checked with KIO 6.13, 6.24 and 6.31),
+and in Plasma's desktop icons too. The plugin links KF6 KIO like any Dolphin
+plugin, because Plasma's desktop loads KIO with local symbols, but the packages
+don't depend on KDE: the RPM leaves the KF6 libraries out of its requirements,
+the DEB's dependency scan reads a `shlibs.local`, written at build time, that
+names them with no dependency, and the Arch package lists Dolphin only as an
+optional dependency. Where KIO isn't installed the plugin is
+simply unused. When the package moves an AppImage's old menu copies aside
+(#2132), this plain service menu together with the package's plugin counts as
+the package offering both entries. The plugin must then be a regular file
+owned, with its library folder, by root, like the package's other files.
+Plugins are on by default, and Dolphin's **Configure → Context Menu** lists it
+as **Upload encrypted with put.gd**.
+
+`capabilities.uploadFiles.encryptedEntry` and
+`diagnostics.fileManagerMenu.encryptedEntry` report the state as
+`{shown, reason?, message?, provider?, profileId?}`. `reason` is
+`encrypt_unavailable` (with the provider's `message`) or `no_destination`.
+`shown` is what put.gd intends. Diagnostics adds the marker's path, and an
+`error` (`file_manager_io`, with the path) when the marker couldn't be written
+or removed, for example because a folder or link stands in its place. The
+resident logs that failure and tries again at its next start or settings change,
+and until then the menus follow the marker as it is.
+
 ## Notifications without a tray
 
 Notifications go to `org.freedesktop.Notifications` whether or not a
@@ -260,9 +478,15 @@ dialog from the host's `zenity`, `kdialog` or `xmessage`, whichever comes first.
 
 ## Agents and the CLI
 
-`upload.files` `{paths, profileId?, installation?}` takes absolute paths. The
+`upload.files` `{paths, profileId?, installation?, encrypt?}` takes absolute paths;
+`encrypt` is `{enabled, passphrase?}`. The
 CLI form is `putgd-cli upload.files '{"paths":["/abs/a.png","/abs/folder"]}'`,
-and the MCP tool is `upload_files(paths, profile_id?)`. Without `installation`
+and the MCP tool is `upload_files(paths, profile_id?, encrypt?)`. An agent drives
+the encrypted entry exactly as a menu does with
+`putgd-cli upload.files '{"paths":[...],"installation":"system","encrypt":{"enabled":true}}'`
+(or `"appimage"`). `operation.inspect` reports the request's `encrypt.requested`
+at once, and an item's `encrypt` details (status, form, key) only once that item
+is encrypted. Without `installation`
 there is no identity check. Poll `operation.inspect` with the returned
 `operationId`. Both settings take `settings.patch` and MCP
 `patch_configuration` like any other.

@@ -249,8 +249,13 @@ def _details(ctx):
 def _size(ctx, byte_count, caption='Size'):
     # UI uses traditional labels with binary arithmetic. Assert the visible
     # accessible value as well as the authoritative byte count.
-    if byte_count < 1024:
-        label = str(byte_count) + ' B'
+    if byte_count <= 0:
+        label = '0 KB'
+    elif byte_count <= 102:
+        label = '<0.1 KB'
+    elif byte_count < 1024:
+        value = (Decimal(byte_count) / 1024).quantize(Decimal('0.1'), rounding=ROUND_HALF_UP)
+        label = str(value) + ' KB'
     else:
         unit, suffix = (1024, 'KB') if byte_count < 1024**2 else ((1024**2, 'MB') if byte_count < 1024**3 else (1024**3, 'GB'))
         precision = (1 if byte_count < 10 * 1024 else 0) if suffix == 'KB' else 2
@@ -606,11 +611,11 @@ def delete_remote(ctx):
     _wait_window(ctx, 'historyConfirmAction')
     ctx.frame('question', window='historyConfirmAction')
     ctx.click('text:Show the full deletion preparation', window='historyConfirmAction')
-    _wait_window(ctx, 'Deletion technical details')
-    ctx.click('text:Copy technical details', window='Deletion technical details')
+    _wait_window(ctx, 'Deletion technical details — put.gd')
+    ctx.click('text:Copy technical details', window='Deletion technical details — put.gd')
     expected = _result(ctx.call('delete.prepare', {'ids': [row['id']]}))
     preparation = json.loads(ctx.clipboard_text(expected_json=expected))
-    ctx.frame('technical-details', window='Deletion technical details')
+    ctx.frame('technical-details', window='Deletion technical details — put.gd')
     ctx.expect([target['historyId'] for target in preparation['targets']] == [row['id']], 'dialog prepares only exact fixture identity')
     ctx.keys('Esc')
     _confirm_button(ctx, 'historyConfirmAction', 'Cancel')
@@ -1024,7 +1029,7 @@ def autosave_status(ctx):
     fault = ctx.fixture('settings-save-failure')
     ctx.view('ui.show', {'view': 'settings'})
     _click_history_node(ctx, {'name': 'General', 'role': 'list item'})
-    ctx.wait(lambda: _result(ctx.call('ui.viewState'))['settings']['section'] == 0, 'General settings selected')
+    ctx.wait(lambda: _result(ctx.call('ui.viewState'))['settings']['section'] == 'General', 'General settings selected')
     before = _result(ctx.call('settings.get'))
     enabled = before['document']['preferences']['notifications']
     _frame(ctx, 'before', None)
@@ -1179,8 +1184,8 @@ def _selected_page(ctx, label):
 
 def _capture_settings(ctx):
     ctx.wait(lambda: _selected_page(ctx, 'Settings'), 'Settings navigation tab selected')
-    ctx.wait(lambda: _result(ctx.call('ui.viewState')).get('settings', {}).get('section') == 1,
-             'resident reports Settings Capture section')
+    ctx.wait(lambda: _result(ctx.call('ui.viewState')).get('settings', {}).get('section') == 'Output',
+             'resident reports Settings Save & share section')
 
 
 @recipe('shell.nav', needs=('app-profile',), timeout=240)

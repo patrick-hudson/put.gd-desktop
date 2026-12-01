@@ -76,8 +76,8 @@ protected:
   // The desktop's panel: a launcher and two tasks, then the tray with put.gd lit in it.
   p.fillRect(QRectF(0,floor,width(),panelHeight()),c.surface);p.fillRect(QRectF(0,floor,width(),1),c.surfaceRaised);p.setPen(Qt::NoPen);
   const qreal pip=6*u,mid=floor+panelHeight()/2.0;
-  p.setBrush(c.surfaceRaised);p.drawRoundedRect(QRectF(12*u,mid-pip/2,pip,pip),1.5*u,1.5*u);for(const qreal x:{26.0,62.0})p.drawRoundedRect(QRectF(x*u,mid-pip/2,30*u,pip),1.5*u,1.5*u);
-  p.drawRoundedRect(QRectF(width()-40*u,mid-pip/2,28*u,pip),1.5*u,1.5*u);p.drawEllipse(QRectF(width()-54*u,mid-pip/2,pip,pip));p.setBrush(c.accent);p.drawEllipse(QRectF(width()-66*u,mid-pip/2,pip,pip));
+  p.setBrush(c.surfaceRaised);p.drawPath(Ui::roundedPath(QRectF(12*u,mid-pip/2,pip,pip),1.5*u));for(const qreal x:{26.0,62.0})p.drawPath(Ui::roundedPath(QRectF(x*u,mid-pip/2,30*u,pip),1.5*u));
+  p.drawPath(Ui::roundedPath(QRectF(width()-40*u,mid-pip/2,28*u,pip),1.5*u));p.drawEllipse(QRectF(width()-54*u,mid-pip/2,pip,pip));p.setBrush(c.accent);p.drawEllipse(QRectF(width()-66*u,mid-pip/2,pip,pip));
   // The selection: lit, ringed, with the region picker's four grab corners.
   p.setRenderHint(QPainter::Antialiasing,false);p.fillRect(lit,c.bg);
   const qreal ring=qMax<qreal>(1,qRound(u)),grip=qRound(3*u),arm=qRound(16*u);const QRectF box=lit.adjusted(-ring,-ring,ring,ring);
@@ -88,12 +88,12 @@ protected:
 private:
  // A window on the dimmed desktop: a title strip and quiet lines of content, or a picture.
  static void drawWindow(QPainter& p,const QRectF& frame,bool picture){
-  const auto& c=Theme::current();const qreal u=Ui::scaled(1000)/1000.0,strip=14*u;p.save();p.setPen(Qt::NoPen);QPainterPath shape;shape.addRoundedRect(frame,5*u,5*u);p.setClipPath(shape,Qt::IntersectClip);
+  const auto& c=Theme::current();const qreal u=Ui::scaled(1000)/1000.0,strip=14*u;p.save();p.setPen(Qt::NoPen);QPainterPath shape;shape.addPath(Ui::roundedPath(frame,5*u));p.setClipPath(shape,Qt::IntersectClip);
   p.fillRect(frame,c.surface);p.fillRect(QRectF(frame.left(),frame.top(),frame.width(),strip),c.surfaceRaised);p.setBrush(c.textDisabled);
   for(int i=1;i<=2;++i)p.drawEllipse(QRectF(frame.right()-i*10*u,frame.top()+5*u,4*u,4*u));
   const QRectF inner=frame.adjusted(9*u,strip+9*u,-9*u,-9*u);p.setBrush(c.surfaceRaised);
-  if(picture){p.setBrush(Ui::mix(c.surfaceRaised,c.accent,0.1));p.drawRoundedRect(inner,3*u,3*u);p.setClipRect(inner,Qt::IntersectClip);p.setBrush(Ui::mix(c.surfaceRaised,c.accent,0.42));p.drawEllipse(QPointF(inner.left()+72*u,inner.top()+26*u),9*u,9*u);QPainterPath hills;hills.moveTo(inner.left(),inner.bottom());hills.lineTo(inner.left()+40*u,inner.top()+52*u);hills.lineTo(inner.left()+70*u,inner.top()+72*u);hills.lineTo(inner.left()+100*u,inner.top()+44*u);hills.lineTo(inner.right(),inner.top()+66*u);hills.lineTo(inner.right(),inner.bottom());hills.closeSubpath();p.setBrush(Ui::mix(c.surfaceRaised,c.accent,0.22));p.drawPath(hills);}
-  else for(int i=0;i<5;++i)p.drawRoundedRect(QRectF(inner.left(),inner.top()+i*11*u,inner.width()*(i%3==2?0.62:0.86),5*u),2*u,2*u);
+  if(picture){p.setBrush(Ui::mix(c.surfaceRaised,c.accent,0.1));p.drawPath(Ui::roundedPath(inner,3*u));p.setClipRect(inner,Qt::IntersectClip);p.setBrush(Ui::mix(c.surfaceRaised,c.accent,0.42));p.drawEllipse(QPointF(inner.left()+72*u,inner.top()+26*u),9*u,9*u);QPainterPath hills;hills.moveTo(inner.left(),inner.bottom());hills.lineTo(inner.left()+40*u,inner.top()+52*u);hills.lineTo(inner.left()+70*u,inner.top()+72*u);hills.lineTo(inner.left()+100*u,inner.top()+44*u);hills.lineTo(inner.right(),inner.top()+66*u);hills.lineTo(inner.right(),inner.bottom());hills.closeSubpath();p.setBrush(Ui::mix(c.surfaceRaised,c.accent,0.22));p.drawPath(hills);}
+  else for(int i=0;i<5;++i)p.drawPath(Ui::roundedPath(QRectF(inner.left(),inner.top()+i*11*u,inner.width()*(i%3==2?0.62:0.86),5*u),2*u));
   p.restore();
  }
  QPointer<QWidget> selection_;

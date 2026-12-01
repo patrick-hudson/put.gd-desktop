@@ -85,6 +85,8 @@ private until explicit submission; only the sanitized PNG enters the shared
 pipeline. `putgd-ui --image-job` performs generic codec discovery, decoding and
 preview work offscreen without providers, credentials or application windows.
 The parent validates private file identity, limits, hashes and normal exit.
+The image editor has one exception: a helper still running 5 s after a handed-off image is
+stopped, and its image can still be checked and used (see [image editor](image-editor.md#process-and-privacy-boundaries)).
 Known PNG readers verify the signature and disable automatic format discovery.
 See [image editor](image-editor.md) and [image worker](image-worker.md).
 
@@ -165,8 +167,13 @@ does not load AWS libraries. The worker loads the private module from the exact
 build/install path, checks its ABI/build/transport identity, and owns SDK
 initialization, clients, requests and shutdown on its SDK thread. Module code
 stays pinned for that process lifetime; normal worker exit releases its mappings.
-Dispatch lanes and admission are bounded. SDK automatic retries are disabled;
-the adapter reconciles its own bounded attempts. A crashed, timed-out or abnormal
+Dispatch lanes and admission are bounded. SDK automatic retries are disabled,
+except for a request whose connection was never set up (no reply, and libcurl's
+"couldn't connect" or a failed TLS handshake) that is safe to send again: a read,
+which changes nothing even if libcurl already resent it, or a request on a fresh
+never-reused connection such as every DELETE, which libcurl can't have sent before.
+It is sent up to twice more (#2051). Uploads and parts get no SDK resend; the adapter
+reconciles its own bounded attempts. A crashed, timed-out or abnormal
 worker never authorizes blind replay of a possible mutation. See [S3](../user/s3.md).
 
 `putgd-b2-worker` performs B2 HTTP in a fresh process per request, and
@@ -201,9 +208,16 @@ to short-lived `putgd-cli` children, keeping TLS out of the idle resident.
 
 Upload copying follows issue #32. `preferences.uploadClipboardBehavior` defaults
 to `each_link`, including legacy configurations. A confirmed link becomes eligible
-after its durable item checkpoint. Batch links copy in source order: each ready
-link waits for earlier files to settle. A separate sharing step, as on Proton,
-must settle before that file advances the ordering cursor (#478).
+after its durable item checkpoint. With `each_link`, each operation's links are
+copied as they become ready, except that one operation with several files (a
+folder uploaded file by file, several files chosen in one action) copies its links
+once, in file order, when it finishes (#2127). That uses a group of one, like
+`list`'s, so links are re-read at dispatch. With `list`, such an operation is
+simply one member of the group below and can share its list with other
+overlapping uploads. A separate sharing step, as on Proton, must settle before
+that file's link counts as ready (#478). The operation's `copy` record holds how
+many links it was to copy, how many the clipboard commits held, and whether they
+were encrypted; the notice counts from it.
 
 `list` groups overlapping operations with the same saved mode, explicit-copy
 epoch and expected clipboard revision. It copies available links in invocation

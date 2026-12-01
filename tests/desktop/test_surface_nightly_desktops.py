@@ -477,6 +477,117 @@ class NightlyTests(unittest.TestCase):
             self.reset = reset
             return records[0], cells, retire, (root/'putgd-lab/locks/tier1-guest.lock.d').exists()
 
+    def proton_lend_row(self, lends, provision_state='cleanup_confirmed', provider='ksecretd'):
+        """Run a live Proton-only row whose lends play LENDS in turn: 'clean' stops before the test with
+        its import cleaned up, 'green' and 'red' carry back after a passed or failed test (#2105)."""
+        from tools.lab import lab, nightly_desktop_guest as guest, provision_live_credentials as credentials
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            locks = root/'putgd-lab/locks'
+            locks.mkdir(parents=True)
+            (locks/'proton-registry.json').write_text('{}')
+            pins = root/'pins'
+            pins.write_text('localhost ssh-ed25519 synthetic-public-pin\n')
+            artifacts = root/'artifacts'
+            (artifacts/'packages').mkdir(parents=True)
+            package = artifacts/'packages/putgd-test-test.deb'
+            package.write_bytes(b'synthetic package')
+            identity = dict(driver=BUILD, gitCommit=BUILD, packages={package.name:nightly.digest(package)})
+            row = dict(name='Test', profile='test', knownHosts=str(pins), bootstrapKey='unused', live=True,
+                       package='deb', asset='test.deb', desktop='test', golden='/unused/golden')
+            plays = list(lends)
+            attempts, results = [], []
+            def private(path, value):
+                path.write_text(json.dumps(value))
+                path.chmod(0o600)
+            def command(argv, **kwargs):
+                if argv[:2] == ['git', 'rev-parse']:
+                    return BUILD
+                if 'launch' in argv:
+                    run = Path(argv[argv.index('--run')+1])
+                    run.mkdir(parents=True)
+                    (run/'state.json').write_text('{}')
+                if 'lend' in argv:
+                    run = argv[argv.index('lend')+1]
+                    attempts.append(Path(argv[argv.index('--out')+1]).name)
+                    folder = root/f'putgd-lab/proton/receipts/2026-11-26T12-59-0{len(attempts)}Z-run'
+                    folder.mkdir(parents=True)
+                    play = plays.pop(0)
+                    results.append(play)
+                    if play in ('green', 'red'):
+                        private(folder/'lend.json', dict(run=run, step='cleaned', reference='putgd-lab-x'))
+                        (locks/'proton-registry.json').write_text(json.dumps(dict(lastLend=dict(
+                            run=run, carriedBack='carry-back-1.json', receipts=str(folder)))))
+                        return
+                    for name in ('provision-1.json', 'provision.json'):
+                        private(folder/name, dict(state=provision_state))
+                    private(folder/'lend.json', dict(
+                        run=run, step='provision_failed_abandoned', failedStep='import', reference=None,
+                        failure='synthetic private text', guestKeyring=dict(provider=provider, restarted=True),
+                        provisionTries=[dict(attempt=1), dict(attempt=2)]))
+                    raise RuntimeError('lend failed (exit 1); private log retained')
+            verdict = nightly.verdict
+            def observed(target, recipe):
+                last = results[-1] if results else None
+                return (nightly.cell('green') if last == 'green' else
+                        nightly.cell('red', 'synthetic functional failure') if last == 'red' else verdict(target, recipe))
+            loaded = lambda path: (path, json.loads(Path(path).read_text()))
+            with patch.object(nightly, 'ROOT', root), patch.object(nightly.Path, 'home', return_value=root), \
+                    patch.object(nightly, 'await_host', return_value=0), patch.object(nightly, 'preflight', return_value={}), \
+                    patch.object(nightly, 'command', side_effect=command), patch.object(nightly, 'verdict', side_effect=observed), \
+                    patch.object(nightly, 'LOCAL', []), patch.object(nightly, 'LIVE', ['proton_region_upload']), \
+                    patch.object(credentials, '_load_receipt', side_effect=loaded), \
+                    patch.object(guest, 'prepare', return_value=root/'profiles'), \
+                    patch.object(guest, 'hold_package_updates'), \
+                    patch.object(lab, 'state', return_value=dict(id='test', golden_sha256='a'*64)), \
+                    patch.object(lab, 'reset'), patch.object(nightly, 'guest_clients_live', return_value=False), \
+                    patch.object(nightly, 'retire'), patch('tools.lab.desktop_lock.Desktop') as lock:
+                lock.return_value.acquire.return_value = {}
+                lock.return_value.release.return_value = {}
+                lock.return_value.heartbeat.return_value = {}
+                lock.return_value.status.return_value = dict(state='free')
+                records = nightly.worker_run(dict(host='d69', rows=[row]), 'vtest', identity, artifacts, root/'output',
+                                             nightly.time.monotonic() + 10**6)
+            return records[0], attempts
+
+    def test_a_cleanly_failed_proton_lend_runs_the_cells_second_attempt(self):
+        record, attempts = self.proton_lend_row(['clean', 'green'])
+        self.assertEqual(attempts, ['proton_region_upload-1', 'proton_region_upload-2'])
+        upload = record['cells']['proton_region_upload']
+        self.assertEqual(upload['status'], 'green')
+        first = upload['attempts'][0]
+        self.assertEqual(first['status'], 'not_run')
+        self.assertEqual(first['assertion'], 'Proton lend stopped before the test: guest keychain import refused on '
+                                             '2 tries; guest keyring ksecretd (just restarted); nothing left in the guest')
+        self.assertNotIn('notRunReason', record)
+
+    def test_a_proton_lend_that_fails_cleanly_twice_names_the_lend_step_not_a_missing_receipt(self):
+        record, attempts = self.proton_lend_row(['clean', 'clean'])
+        self.assertEqual(len(attempts), 2)
+        upload = record['cells']['proton_region_upload']
+        self.assertEqual(upload['status'], 'not_run')
+        self.assertTrue(upload['assertion'].startswith('Proton lend stopped before the test: guest keychain import'))
+        self.assertNotIn('receipt missing', upload['assertion'])
+        self.assertNotIn('synthetic private text', json.dumps(record))
+
+    def test_a_clean_lend_failure_after_an_earlier_attempts_carry_back_still_names_the_lend(self):
+        record, attempts = self.proton_lend_row(['red', 'clean'])
+        upload = record['cells']['proton_region_upload']
+        self.assertEqual([a['status'] for a in upload['attempts']], ['red', 'not_run'])
+        self.assertTrue(upload['attempts'][1]['assertion'].startswith('Proton lend stopped before the test'))
+        self.assertEqual(upload['status'], 'not_run')
+
+    def test_an_unknown_keyring_provider_is_left_out_of_the_assertion(self):
+        record, _ = self.proton_lend_row(['clean', 'clean'], provider='synthetic-secret')
+        assertion = record['cells']['proton_region_upload']['assertion']
+        self.assertNotIn('synthetic-secret', json.dumps(record))
+        self.assertNotIn('guest keyring', assertion)
+
+    def test_a_proton_lend_whose_import_is_not_proven_clean_still_stops_the_row(self):
+        record, attempts = self.proton_lend_row(['clean', 'green'], provision_state='import_pending')
+        self.assertEqual(attempts, ['proton_region_upload-1'])
+        self.assertIn('Proton guest provisioning did not complete', record['notRunReason'])
+
     def test_lost_session_stops_the_row_with_the_first_failure(self):
         record, cells, retire, slot = self.lost_session_row(['notification monitor cleanup unavailable',
                                                              'resident quit transport unavailable; private session retained'])
@@ -519,6 +630,26 @@ class NightlyTests(unittest.TestCase):
         retire.assert_not_called()
         self.assertTrue(slot and record['cleanupBlocked'])
         self.assertIn('live remote cleanup unresolved', record['notRunReason'])
+
+    def test_failed_recipe_note_names_the_failed_pass_and_step_not_the_earlier_counters(self):
+        # #2051: the expiring-link pass failed; the public pass's cloudfront_after_delete_status=200 is not the cause.
+        with tempfile.TemporaryDirectory() as out:
+            def receipt(note):
+                Path(out, 'receipt.json').write_text(json.dumps({'interactions': [
+                    {'interaction': 'region.to-upload', 'functional': 'failed', 'note': note}]}))
+            receipt('s3_missing_head_404_count=1; cloudfront_after_delete_status=200; presigned_status=200; unsigned_status=403; '
+                    'deletion_settled=status=unknown, error=s3_transport_unknown, stage=delete_object, curl=35, http=-1; '
+                    'failed_step=expiring-link pass, History delete: History confirms object removal (status=unknown, '
+                    'error=s3_transport_unknown, stage=delete_object, curl=35, http=-1, removal not confirmed); '
+                    'History confirms object removal (status=unknown); fixture cleanup failed: owned history and cache: RecipeBlocked; '
+                    'accepted settings: RecipeBlocked')
+            self.assertEqual(nightly.failed_recipe_note(out, 'fallback'),
+                             'expiring-link pass, History delete: History confirms object removal (status=unknown, '
+                             'error=s3_transport_unknown, stage=delete_object, curl=35, http=-1, removal not confirmed); '
+                             'fixture cleanup failed: owned history and cache: RecipeBlocked; accepted settings: RecipeBlocked')
+            # A recipe that names no step keeps its whole note.
+            receipt('one; two')
+            self.assertEqual(nightly.failed_recipe_note(out, 'fallback'), 'one; two')
 
     def test_an_unresolved_live_cleanup_stops_the_row_before_any_retry_or_later_flow(self):
         record, cells, retire, slot = self.lost_session_row([], marker=True)
@@ -1216,6 +1347,170 @@ class NightlyTests(unittest.TestCase):
             (evidence/'idle-1/receipt.json').write_text('{"environment": {"changed": true}}')
             with self.assertRaisesRegex(nightly.NotRun, 'does not match'):
                 nightly.unaudited_attempt(evidence/'idle-1')
+
+    def retirement_fixture(self, root):
+        """A real guarded cleanup over one stopped overlay and one terminal attempt; only QEMU probes are faked."""
+        from contextlib import ExitStack, contextmanager
+        from tools.lab import lab
+        # The module lab.py itself calls (it may be imported under its plain name).
+        overlay_cleanup = lab.overlay_cleanup
+        golden = root/'work/lab-images/golden/disk.qcow2'
+        golden.parent.mkdir(parents=True)
+        golden.write_text('golden')
+        run = root/'work/lab-runs/n12345678'
+        run.mkdir(parents=True)
+        (run/'disk.qcow2').write_text('overlay')
+        nightly.save(run/'state.json', dict(schemaVersion=1, overlay=str(run/'disk.qcow2'), golden=str(golden), id='n12345678'))
+        out = root/'row'
+        attempt = out/'idle_memory-1'
+        attempt.mkdir(parents=True)
+        (attempt/'receipt.json').write_text(json.dumps(dict(secret_scan=dict(passed=True), environment=dict(
+            coverage_export=dict(published=True, scanned_before_copy=True, copy_scan_passed=True)))))
+        (attempt/'coverage.json').write_text('{}')
+        mark_terminal(attempt, 0)
+        @contextmanager
+        def image_lock(_disk):
+            yield None
+        stack = ExitStack()
+        stack.enter_context(patch.object(overlay_cleanup, 'ROOT', root))
+        stack.enter_context(patch.object(overlay_cleanup, '_image_lock', image_lock))
+        stack.enter_context(patch.object(overlay_cleanup, '_check_chains'))
+        stack.enter_context(patch.object(overlay_cleanup, '_lock_alive'))
+        stack.enter_context(patch.object(lab, 'reset'))
+        processes = stack.enter_context(patch.object(overlay_cleanup, '_check_processes'))
+        return stack, run, out, processes
+
+    def interrupt_after_prepared(self, run, out, processes):
+        # The recovery deadline fires between the prepared receipt and the unlink.
+        processes.side_effect = [None, nightly.NotRun('guest recovery deadline exhausted; explicit recovery required')]
+        with self.assertRaisesRegex(nightly.NotRun, 'deadline'):
+            nightly.retire(run, out, {'idle_memory-1': {'status': 'green'}})
+        processes.side_effect = None
+        receipt = json.loads((run/'overlay-cleanup.json').read_text())
+        self.assertEqual(receipt['status'], 'prepared')
+        self.assertTrue((run/'disk.qcow2').exists())
+        return receipt
+
+    def test_a_retirement_retried_after_an_interrupted_cleanup_finishes_from_its_own_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            stack, run, out, processes = self.retirement_fixture(root)
+            with stack:
+                # Interrupted after the archive, before any manifest names it.
+                real_save = nightly.save
+                def stopped(path, value):
+                    if Path(path).name == 'completion.json':
+                        raise nightly.NotRun('guest recovery deadline exhausted; explicit recovery required')
+                    real_save(path, value)
+                with patch.object(nightly, 'save', side_effect=stopped), self.assertRaises(nightly.NotRun):
+                    nightly.retire(run, out, {'idle_memory-1': {'status': 'green'}})
+                self.assertFalse((out/'completion-manifest.json').exists())
+                # Interrupted before guarded cleanup prepared anything: the retry reuses the checked archive.
+                processes.side_effect = nightly.NotRun('guest recovery deadline exhausted; explicit recovery required')
+                with self.assertRaises(nightly.NotRun):
+                    nightly.retire(run, out, {'idle_memory-1': {'status': 'green'}})
+                self.assertFalse((run/'overlay-cleanup.json').exists())
+                receipt = self.interrupt_after_prepared(run, out, processes)
+                self.assertEqual(sorted(p.name for p in out.glob('attachments*.tgz')), ['attachments.tgz'])
+                manifest = nightly.digest(out/'completion-manifest.json')
+                self.assertEqual(receipt['evidence']['sha256'], manifest)
+                # The retry (recovery passes no cells, so its own outcome would differ) writes no new evidence.
+                nightly.retire(run, out, {})
+                self.assertFalse((run/'disk.qcow2').exists())
+                done = json.loads((run/'overlay-cleanup.json').read_text())
+                self.assertEqual((done['status'], done['evidence']), ('completed', receipt['evidence']))
+                self.assertEqual(nightly.digest(out/'completion-manifest.json'), manifest)
+                self.assertEqual(json.loads((out/'retirement.json').read_text())['status'], 'completed')
+                self.assertEqual(sorted(p.name for p in out.glob('attachments*.tgz')), ['attachments.tgz'])
+                # Retrying a finished retirement only re-checks it.
+                nightly.retire(run, out, {})
+                self.assertEqual(json.loads((run/'overlay-cleanup.json').read_text())['status'], 'completed')
+
+    def test_a_retry_puts_back_the_manifest_a_later_attempt_replaced(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            stack, run, out, processes = self.retirement_fixture(root)
+            with stack:
+                receipt = self.interrupt_after_prepared(run, out, processes)
+                # An older controller (or the manual retire call) retried by writing new evidence over it.
+                for name in ('completion.json', 'completion-manifest.json'):
+                    nightly.keep_aside(out/name)
+                nightly.save(out/'completion.json', dict(json.loads((out/'completion.json').read_text()), outcome='failed'))
+                nightly.save(out/'completion-manifest.json', dict(json.loads((out/'completion.json').read_text()),
+                             files={'completion.json': nightly.digest(out/'completion.json')}))
+                nightly.retire(run, out, {})
+                self.assertFalse((run/'disk.qcow2').exists())
+                self.assertEqual(nightly.digest(out/'completion-manifest.json'), receipt['evidence']['sha256'])
+                self.assertEqual(json.loads((out/'completion.json').read_text())['outcome'], 'passed')
+                # The replaced files stay in the evidence.
+                outcomes = sorted(json.loads(p.read_text())['outcome'] for p in out.glob('completion.json.before-recovery-*'))
+                self.assertIn('failed', outcomes)
+
+    def test_a_retry_never_reuses_an_archive_missing_its_gzip_footer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            stack, run, out, processes = self.retirement_fixture(root)
+            with stack:
+                processes.side_effect = nightly.NotRun('guest recovery deadline exhausted; explicit recovery required')
+                with self.assertRaises(nightly.NotRun):
+                    nightly.retire(run, out, {'idle_memory-1': {'status': 'green'}})
+                (out/'completion-manifest.json').unlink()
+                complete = (out/'attachments.tgz').read_bytes()
+                (out/'attachments.tgz').write_bytes(complete[:-8])
+                self.assertEqual(nightly.archived_files(out/'attachments.tgz'), nightly.attempt_files(out, [out/'idle_memory-1']))
+                self.assertIsNone(nightly.earlier_archive(out, [out/'idle_memory-1']))
+                # Nor one with a second gzip member appended after the tar.
+                import gzip, io, tarfile as tar
+                extra = io.BytesIO()
+                with tar.open(fileobj=extra, mode='w') as stream:
+                    info = tar.TarInfo('idle_memory-1/extra.txt')
+                    info.size = 5
+                    stream.addfile(info, io.BytesIO(b'extra'))
+                (out/'attachments.tgz').write_bytes(complete+gzip.compress(extra.getvalue()))
+                self.assertEqual(nightly.archived_files(out/'attachments.tgz'), nightly.attempt_files(out, [out/'idle_memory-1']))
+                self.assertIsNone(nightly.earlier_archive(out, [out/'idle_memory-1']))
+                (out/'attachments.tgz').write_bytes(complete)
+                self.assertEqual(nightly.earlier_archive(out, [out/'idle_memory-1']), out/'attachments.tgz')
+
+    def test_a_retry_never_puts_evidence_back_over_a_symlink(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            stack, run, out, processes = self.retirement_fixture(root)
+            with stack:
+                self.interrupt_after_prepared(run, out, processes)
+                nightly.keep_aside(out/'completion-manifest.json')
+                (out/'completion-manifest.json').unlink()
+                (out/'completion-manifest.json').symlink_to(root/'elsewhere.json')
+                with self.assertRaisesRegex(nightly.NotRun, 'not an owned single-link regular file'):
+                    nightly.retire(run, out, {})
+                self.assertTrue((out/'completion-manifest.json').is_symlink())
+                self.assertTrue((run/'disk.qcow2').exists())
+
+    def test_a_retry_refuses_a_manifest_or_member_changed_by_anything_else(self):
+        from tools.lab import lab
+        for change in ('manifest', 'member'):
+            with self.subTest(change=change), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp).resolve()
+                stack, run, out, processes = self.retirement_fixture(root)
+                with stack:
+                    receipt = self.interrupt_after_prepared(run, out, processes)
+                    if change == 'manifest':
+                        # Bytes no earlier attempt wrote: nothing in the evidence matches the receipt.
+                        value = json.loads((out/'completion-manifest.json').read_text())
+                        nightly.save(out/'completion-manifest.json', dict(value, outcome='passed', extra=True))
+                        expected = (nightly.NotRun, 'names a completion manifest that is not in the evidence')
+                    else:
+                        with (out/'attachments.tgz').open('ab') as stream:
+                            stream.write(b'tampered')
+                        expected = (lab.LabError, 'Evidence member checksum mismatch')
+                    before = sorted(p.name for p in out.iterdir())
+                    with self.assertRaisesRegex(*expected):
+                        nightly.retire(run, out, {})
+                    with self.assertRaisesRegex(*expected):
+                        nightly.finish_retirement(run, out)
+                    self.assertTrue((run/'disk.qcow2').exists())
+                    self.assertEqual(json.loads((run/'overlay-cleanup.json').read_text()), receipt)
+                    self.assertEqual(sorted(p.name for p in out.iterdir()), before)
 
     def test_wait_does_not_outlive_worker_deadline(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1969,6 +2264,30 @@ with n.controller_shutdown(workers):
             (locks/'proton.lock').write_text('blocked: lent copy outstanding on second attempt\n')
             with self.assertRaisesRegex(RuntimeError,'carry-back unresolved'):
                 nightly.baton_returned('/current')
+
+    def test_an_earlier_lend_is_not_this_attempts_carry_back_through_a_home_alias(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            real = Path(tmp)/'var/home'
+            folder = real/'putgd-lab/proton/receipts/2026-11-26T12-59-01Z-run'
+            folder.mkdir(parents=True)
+            (folder/'lend.json').write_text('{}')
+            (real/'putgd-lab/locks').mkdir(parents=True)
+            alias = Path(tmp)/'home'
+            alias.symlink_to(real)
+            (real/'putgd-lab/locks/proton-registry.json').write_text(json.dumps(dict(lastLend=dict(
+                run='/current', carriedBack='carry-back-1.json', receipts=str(folder)))))
+            with patch.object(nightly.Path, 'home', return_value=alias):
+                before = nightly.lend_receipts()  # read through the alias, as the worker does
+                self.assertFalse(nightly.baton_returned('/current', before))
+                self.assertTrue(nightly.baton_returned('/current', set()))
+            # A linked lend.json keeps its own name, so private_file still sees and refuses the link.
+            linked = real/'putgd-lab/proton/receipts/2026-11-26T13-00-00Z-run'
+            linked.mkdir()
+            (linked/'lend.json').symlink_to(folder/'lend.json')
+            with patch.object(nightly.Path, 'home', return_value=alias):
+                self.assertIn(linked/'lend.json', nightly.lend_receipts())
+                with self.assertRaises(RuntimeError):
+                    nightly.private_file(linked/'lend.json')
 
     def test_stable_draft_requires_explicit_named_opt_in_and_timer_ignores_it(self):
         draft = dict(tag_name='v26.1104.3870', draft=True, published_at=None)

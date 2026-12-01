@@ -18,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager
 import datetime as dt
 import fcntl
+import gzip
 import hashlib
 import json
 import os
@@ -497,12 +498,24 @@ def lost_guest_session(out):
 
 
 def failed_recipe_note(out, fallback):
-    """A failed recipe's own note; a recipe that passed only has its cleanup to report."""
+    """A failed recipe's own note; a recipe that passed only has its cleanup to report.
+
+    A recipe that names its failed pass and step (a failed_step=… note, #2051) gives that note alone,
+    and the fixture cleanup failures after it: the counters of the passes before it are not the cause.
+    """
     try:
         rows = json.loads((Path(out)/'receipt.json').read_text()).get('interactions', [])
-        return next((r['note'] for r in rows if r.get('functional') != 'passed' and r.get('note')), fallback)
+        note = next((r['note'] for r in rows if r.get('functional') != 'passed' and r.get('note')), fallback)
     except (OSError, ValueError, AttributeError, TypeError):
         return fallback
+    if not isinstance(note, str):
+        return fallback
+    parts = note.split('; ')
+    step = next((i for i, part in enumerate(parts) if part.startswith('failed_step=')), None)
+    if step is None:
+        return note
+    cleanup = next((i for i in range(step+1, len(parts)) if parts[i].startswith('fixture cleanup failed')), len(parts))
+    return '; '.join([parts[step].removeprefix('failed_step=')]+parts[cleanup:])
 
 
 def worker_identity():
@@ -999,8 +1012,7 @@ def recover_guest(config, owner, out, cells):
         # An earlier retirement got as far as guarded cleanup (prepared or completed), then stopped or its lease
         # release refused. Finish or re-verify it against its own manifest; retiring again would write new
         # evidence that no longer matches the cleanup receipt.
-        lab.cleanup_overlay(run, evidence_manifest=evidence/'completion-manifest.json',
-                            images_root=Path(lab.state(run)['golden']).parents[1])
+        finish_retirement(run, evidence)
         guest = 'cleanup finished or re-checked from the earlier manifest'
     elif (run/'state.json').exists():
         # retire uses exact QEMU/overlay ownership and the existing evidence gate.
@@ -1238,8 +1250,148 @@ def await_host(config, out, row, *, clock=time.monotonic, sleep=time.sleep, work
             sleep(min(30, max(0, deadline-clock())))
 
 
+def keep_aside(path):
+    """Copy an evidence file aside before a retirement replaces it; earlier copies are never overwritten."""
+    if path.exists():
+        shutil.copy2(path, path.with_name(path.name+'.before-recovery-'+uuid.uuid4().hex[:8]))
+
+
+def evidence_file(path):
+    """True for a file guarded cleanup would accept as evidence: owned, regular, single-link, no symlink in its path."""
+    from tools.lab.overlay_cleanup import CleanupError, _regular
+    try:
+        _regular(path)
+        return True
+    except (CleanupError, OSError):
+        return False
+
+
+def put_back(source, target):
+    """Make target byte-for-byte the kept copy source, keeping the current target aside."""
+    if os.path.lexists(target) and not evidence_file(target):
+        raise NotRun('guest retained: '+str(target)+' is not an owned single-link regular file; inspect it before recovery')
+    keep_aside(target)
+    temporary = target.with_name(target.name+'.restore-'+uuid.uuid4().hex[:8])
+    shutil.copy2(source, temporary)
+    temporary.replace(target)
+
+
+def kept_copy(out, name, sha256):
+    """The current file or a copy an earlier retirement kept aside whose bytes hash to sha256, or None."""
+    for path in [out/name, *sorted(out.glob(name+'.before-recovery-*'))]:
+        if evidence_file(path) and digest(path) == sha256:
+            return path
+    return None
+
+
+def settle_earlier_manifest(run, out):
+    """Put back the evidence an earlier retirement's cleanup receipt names (#1681). True when a receipt exists.
+
+    Guarded cleanup records the hash of the completion manifest it checked in run/overlay-cleanup.json.
+    A retirement interrupted after that writes no new evidence on retry: it re-verifies the manifest the
+    receipt names. When a later retry already replaced the manifest or completion.json (an older controller,
+    or the documented manual call of retire), the earlier attempt's exact bytes are still in the evidence as
+    .before-recovery copies, so the retry puts those back. A manifest whose bytes are nowhere in the
+    evidence is a foreign change and is refused here; a member file changed since is refused by cleanup.
+    """
+    receipt_path = run/'overlay-cleanup.json'
+    if not os.path.lexists(receipt_path):
+        return False
+    manifest = out/'completion-manifest.json'
+    try:
+        named = json.loads(receipt_path.read_text()).get('evidence')
+    except (OSError, ValueError, AttributeError):
+        named = None
+    if not (isinstance(named, dict) and named.get('manifest') == str(manifest)
+            and isinstance(named.get('sha256'), str)):
+        # Not a receipt for this evidence: guarded cleanup refuses it with its own reason.
+        return True
+    earlier = kept_copy(out, manifest.name, named['sha256'])
+    if earlier is None:
+        raise NotRun('guest retained: the cleanup receipt names a completion manifest that is not in the evidence; '
+                     'inspect '+str(out)+' before recovery')
+    files = json.loads(earlier.read_text()).get('files')
+    proof = files.get('completion.json') if isinstance(files, dict) else None
+    completion = kept_copy(out, 'completion.json', proof) if isinstance(proof, str) else None
+    if completion is None:
+        raise NotRun('guest retained: the cleanup receipt\'s completion manifest names a completion.json that is '
+                     'not in the evidence; inspect '+str(out)+' before recovery')
+    if earlier != manifest:
+        put_back(earlier, manifest)
+    if completion != out/'completion.json':
+        put_back(completion, out/'completion.json')
+    return True
+
+
+def finish_retirement(run, out):
+    """Guarded cleanup against the manifest an earlier retirement's receipt names."""
+    from tools.lab import lab
+    settle_earlier_manifest(run, out)
+    save(out/'retirement.json', lab.cleanup_overlay(run, evidence_manifest=out/'completion-manifest.json',
+         images_root=Path(lab.state(run)['golden']).parents[1]))
+
+
+def archived_files(archive):
+    """{member name: sha256} of an evidence archive's regular files."""
+    with tarfile.open(archive) as stream:
+        return {member.name: hashlib.sha256(stream.extractfile(member).read()).hexdigest()
+                for member in stream.getmembers() if member.isfile()}
+
+
+def exact_archive_files(archive):
+    """archived_files, only for an archive that is one whole tar and nothing else.
+
+    tarfile stops at the end-of-archive marker and never checks the gzip footer. Read the gzip stream
+    to its end (a truncated footer raises) and refuse any data after the tar but zero padding (a
+    concatenated gzip member or appended bytes).
+    """
+    with gzip.open(archive) as compressed, tarfile.open(fileobj=compressed, mode='r:') as stream:
+        files = {member.name: hashlib.sha256(stream.extractfile(member).read()).hexdigest()
+                 for member in stream.getmembers() if member.isfile()}
+        compressed.seek(stream.offset)
+        while chunk := compressed.read(1 << 20):
+            if chunk.strip(b'\0'):
+                raise ValueError('data after the evidence archive')
+    return files
+
+
+def attempt_files(out, attempts):
+    """{relative name: sha256} of every regular file under the attempt directories."""
+    files = {}
+    for attempt in attempts:
+        for path in attempt.rglob('*'):
+            if path.is_file() and not path.is_symlink():
+                files[str(path.relative_to(out))] = digest(path)
+    return files
+
+
+def earlier_archive(out, attempts):
+    """An archive an interrupted earlier retirement already wrote that holds exactly these attempts' files."""
+    from tools.lab.surface_driver.collect import require_terminal
+    # The same terminal audit collect() requires before it archives anything.
+    for attempt in attempts:
+        require_terminal(attempt)
+    current = None
+    for archive in sorted(out.glob('attachments*.tgz')):
+        if not re.fullmatch(r'attachments(-recovery-[0-9a-f]{8})?\.tgz', archive.name) or not evidence_file(archive):
+            continue
+        current = attempt_files(out, attempts) if current is None else current
+        try:
+            if exact_archive_files(archive) == current:
+                return archive
+        except Exception:
+            # A partial or unreadable archive is never reused; a fresh one is written.
+            continue
+    return None
+
+
 def retire(run, out, rows):
     from tools.lab import lab
+    if settle_earlier_manifest(run, out):
+        # Guarded cleanup already prepared or finished from earlier evidence: never write new evidence.
+        lab.reset(run)
+        finish_retirement(run, out)
+        return
     info = lab.state(run)
     # Collect only terminal audited run directories. Rehash the archive before
     # writing the existing guarded cleanup manifest; never remove failed evidence.
@@ -1249,20 +1401,19 @@ def retire(run, out, rows):
     # record and receipt are hashed into the completion manifest instead.
     unaudited = sorted((a for a in attempts if unaudited_attempt(a)), key=lambda a: a.name)
     attempts = [a for a in attempts if a not in unaudited]
-    archive = out/'attachments.tgz'
-    if archive.exists():
-        archive = out/('attachments-recovery-'+uuid.uuid4().hex[:8]+'.tgz')
-    if attempts:
+    # A retry after an interruption before guarded cleanup reuses the archive the earlier attempt wrote
+    # and checked, so each retry does not add another copy of the row's evidence.
+    archive = earlier_archive(out, attempts) if attempts else None
+    if attempts and archive is None:
+        archive = out/'attachments.tgz'
+        if archive.exists():
+            archive = out/('attachments-recovery-'+uuid.uuid4().hex[:8]+'.tgz')
         collect(attempts, archive)
-        with tarfile.open(archive) as stream:
-            for member in stream.getmembers():
-                if member.isfile():
-                    content = stream.extractfile(member).read()
-                    if hashlib.sha256(content).hexdigest() != digest(out/member.name):
-                        raise RuntimeError('exported evidence checksum mismatch')
+        for name, sha256 in archived_files(archive).items():
+            if sha256 != digest(out/name):
+                raise RuntimeError('exported evidence checksum mismatch')
     for name in ('completion.json', 'completion-manifest.json'):
-        if (out/name).exists():
-            shutil.copy2(out/name, out/(name+'.before-recovery-'+uuid.uuid4().hex[:8]))
+        keep_aside(out/name)
     completion = dict(schemaVersion=1, kind='vm-overlay-cleanup-evidence', run=str(run),
         runId=info['id'], completed=True, evidenceExportVerified=True,
         outcome='passed' if rows and not unaudited and all(passed(c) for c in rows.values()) else 'failed')
@@ -1273,24 +1424,78 @@ def retire(run, out, rows):
     for attempt in unaudited:
         for name in (UNAUDITED_ATTEMPT, 'receipt.json'):
             files[attempt.name+'/'+name] = digest(attempt/name)
-    if archive.exists():
+    if archive is not None:
         files[archive.name] = digest(archive)
     save(out/'completion-manifest.json', dict(completion, files=files))
     lab.reset(run)
-    save(out/'retirement.json', lab.cleanup_overlay(run, evidence_manifest=out/'completion-manifest.json',
-         images_root=Path(info['golden']).parents[1]))
+    finish_retirement(run, out)
 
 
-def baton_returned(run):
+def baton_returned(run, before=None):
+    """Whether the lend for RUN carried its copy back; with BEFORE (lend_receipts() taken ahead of
+    this attempt), only a lend started since counts, not an earlier attempt's."""
     locks = Path.home()/'putgd-lab/locks'
     proton = locks/'proton.lock'
     if proton.exists() and 'lent copy outstanding' in proton.read_text():
         raise RuntimeError('Proton carry-back unresolved; overlay retained')
     last = json.loads((locks/'proton-registry.json').read_text()).get('lastLend', {})
+    if before is not None and Path(str(last.get('receipts'))).resolve()/'lend.json' in before:
+        return False
     if last.get('run') == str(run) and last.get('carriedBack'):
         return True
     # lend may stop while preparing the guest, before exporting any session.
     return False
+
+
+def lend_receipts():
+    # The folder is resolved (on Atomic /home is a link to /var/home, and the lend runs with the
+    # resolved HOME); lend.json itself is not, so private_file still refuses a link there.
+    return {path.parent.resolve()/path.name for path in (Path.home()/'putgd-lab/proton/receipts').glob('*/lend.json')}
+
+
+# A guest keyring's provider as the receipts record it (a process name, truncated to 15 bytes),
+# and the fixed name a public assertion uses; any other value is left out.
+KEYRING_PROVIDERS = {'ksecretd': 'ksecretd', 'kwalletd6': 'kwalletd6', 'kwalletd5': 'kwalletd5',
+                     'gnome-keyring-d': 'gnome-keyring', 'oo7-daemon': 'oo7-daemon'}
+LEND_STEPS = {'import': 'guest keychain import refused', 'export': "builder's session export refused",
+              'prepare_keyring': 'guest keyring preparation failed', 'place_brokers': 'guest broker placement failed',
+              'host_brokers': "builder's lab brokers missing or unsafe"}
+
+
+def clean_lend_failure(run, before):
+    """Why the one lend of RUN started since BEFORE stopped ahead of its test, when its receipts prove
+    nothing was left in the guest's keychain (#2105); None otherwise. The reason is built only from
+    fixed text and receipt categories, never from a lend's own message."""
+    from tools.lab.provision_live_credentials import _load_receipt
+    lends = []
+    for path in lend_receipts()-before:
+        try:
+            lent = json.loads(private_file(path).read_text())
+        except (OSError, ValueError, RuntimeError):
+            return None
+        if lent.get('run') == str(run):
+            lends.append((path.parent, lent))
+    if len(lends) != 1:
+        return None
+    folder, lent = lends[0]
+    if lent.get('step') not in ('provision_failed_abandoned', 'lend_failed') or lent.get('reference'):
+        return None
+    for receipt in folder.glob('provision*.json'):
+        try:
+            _, value = _load_receipt(receipt)
+        except Exception:  # noqa: BLE001 - an unreadable receipt proves nothing
+            return None
+        if value.get('state') != 'cleanup_confirmed':
+            return None
+    reason = 'Proton lend stopped before the test: '+LEND_STEPS.get(lent.get('failedStep'), 'lend failed')
+    tries = len(lent.get('provisionTries') or [])
+    if tries > 1:
+        reason += f' on {tries} tries'
+    keyring = lent.get('guestKeyring') or {}
+    provider = KEYRING_PROVIDERS.get(keyring.get('provider')) if isinstance(keyring.get('provider'), str) else None
+    if provider:
+        reason += f'; guest keyring {provider}'+(' (just restarted)' if keyring.get('restarted') is True else '')
+    return reason+'; nothing left in the guest'
 
 
 def package_path(artifacts, tag, row, identity):
@@ -1417,6 +1622,7 @@ def worker_run(config, tag, identity, artifacts, out, deadline):
                                 '--out', str(target), '--campaign', 'nightly-desktops',
                                 '--coverage', str(rowout/(name+'-coverage.json'))]
                             if destination == 'proton':
+                                lends_before = lend_receipts()
                                 proton_command = config.get('protonCommand', [sys.executable, str(ROOT/'tools/lab/proton_lab.py')])
                                 check = [*proton_command, 'check', '--session', session,
                                          '--owner', 'nightly-desktops']
@@ -1444,10 +1650,18 @@ def worker_run(config, tag, identity, artifacts, out, deadline):
                             cells[flow].update(observed)
                             if destination == 'proton':
                                 # lend must have returned the baton even when assertions failed.
-                                returned = baton_returned(run)
+                                returned = baton_returned(run, lends_before)
                                 command(check, log=rowout/(name+'-check-after.json'), env=env)
                                 if not returned:
-                                    raise NotRun('Proton guest provisioning did not complete; source check passed')
+                                    failure = clean_lend_failure(run, lends_before)
+                                    if failure is None:
+                                        raise NotRun('Proton guest provisioning did not complete; source check passed')
+                                    # Nothing reached the guest's keychain, or it was removed: the
+                                    # cell's next attempt may lend again (#2105). The attempt's own
+                                    # lend failed, so whatever verdict found is not its result.
+                                    observed.update(cell(assertion=failure), attempt=attempt)
+                                    cells[flow].update(observed)
+                                    continue
                             marker_left = (run/lab.LIVE_CLEANUP_MARKER).exists()
                             if marker_left or lost_guest_session(target):
                                 # The failing cell is the row's reported result (#1214). A live cleanup that is

@@ -150,8 +150,21 @@ at a window you opened for the test; `end_of_content` means put.gd scrolled to t
 `done` is a capture someone finished, and `truncated` marks a partial image.
 The user-approved Edit & upload image editor (#51) is the still-image editing feature; its
 contract, privacy boundaries and agent control are in `docs/design/image-editor.md`.
+UI design work and every UI design review, including council reviews of UI work, are judged
+against `docs/design/design-manifesto.md` (Rams' ten principles, the Pragmatic Design Manifesto,
+its interaction sources and its twelve-item review list); council reviewers are never told a
+target score.
 New windows reuse the app style (`putgd::Ui`, `src/ui/Ui.h`) and IconArt glyphs, and every interactive
 capability stays controllable through session methods, `putgd-cli` and the MCP helper.
+The wheel over a closed control scrolls the page and never changes the value. Build an ordinary
+dropdown with `Ui::choiceBox()` and every other control whose value would otherwise change on the
+wheel (spin box, slider, tab bar, special dropdowns) with `Ui::wheelSafe<T>()`, as
+`docs/design/visual-language.md` explains.
+App chrome draws every rounded fill, outline and clip with `Ui::paintRoundedBox`, `Ui::roundedClip`
+or `Ui::roundedPath` (`src/ui/RoundedBox.h`), never `drawRoundedRect`, `drawRoundRect`,
+`addRoundedRect` or a stylesheet `border-radius`, per-corner forms included; `tests/ci/test_rounded_corners.py` enforces it. Image content such as
+the exported picture's corners marks its exception with a `rounded-box:` comment (see "Rounded
+corners" in `docs/design/visual-language.md`).
 
 Agent source, workflow and acceptance maps are in `docs/automation/agents.md`. The optional Python
 3.12+ official-SDK stdio helper is under `tools/mcp/`; follow `docs/automation/mcp.md` for locked

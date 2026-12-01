@@ -85,7 +85,9 @@ REVIEW_ACTIONS = {'inspect', 'seek', 'play', 'pause', 'speed', 'setIn', 'setOut'
                   # The review window's feel controls: S, N, = / -, a cover bar's slide, the "+n" chip, [ ], Up / Down.
                   'setSkimming', 'setSnapping', 'zoomIn', 'zoomOut', 'retimeCover', 'moreCovers', 'markSelection', 'editPoint',
                   # A cut's Set to playhead and the zoomed timeline's overview track.
-                  'setCutEdge', 'scrollTimeline'}
+                  'setCutEdge', 'scrollTimeline',
+                  # #2079: the Encrypt toggle beside Upload.
+                  'encrypt'}
 REVIEW_EDIT_KINDS = {'cut', 'cover', 'trim'}
 # The timeline's zoom ladder depends on the recording (inspect's timeline.zoomLevels); the window checks the level.
 REVIEW_SPEEDS = {0.5, 1, 2, 4}
@@ -108,6 +110,8 @@ DESKTOP_SETUP_RECHECK_TIMEOUT = 100
 TEXT_SOURCES = {'region', 'window', 'monitor', 'desktop', 'clipboard', 'file', 'history'}
 TEXT_SCREEN_SOURCES = {'region', 'window', 'monitor', 'desktop'}
 TEXT_LANGUAGE = re.compile(r'[a-z]{3,4}(_[a-z0-9]+){0,2}')
+# #2134: a false-alarm report's name, as the resident writes it.
+FALSE_ALARM_NAME = re.compile(r'putgd-false-alarm-[0-9]{8}T[0-9]{9}Z-[0-9a-f]{8}')
 REDACT_CATEGORIES = {'email', 'phone', 'ip', 'card', 'key', 'name', 'list'}
 # Quick redact terms and patterns (#1618): the editor checks each pattern compiles.
 REDACT_TERMS_MAX, REDACT_TERM_LENGTH = 200, 100
@@ -118,6 +122,7 @@ ERROR_KINDS = {'upload', 'capture', 'recording', 'local_save', 'copy', 'deletion
                'credentials', 'settings_save', 'text_recognition', 'diagnostics', 'history', 'desktop_setup', 'other'}
 ERROR_ACTIONS = {'unlock_credentials', 'retry', 'save_diagnostics', 'remove_from_history'}
 ERROR_STEPS = ERROR_ACTIONS | {'open_destination', 'show_in_history'}
+SETTINGS_PAGES = {'General', 'Capture', 'Output', 'Text', 'Shortcuts', 'Advanced', 'Errors'}
 ERROR_LOG_ACTIONS = {'inspect', 'refresh', 'select', 'step', 'setFilter', 'clear', 'confirmClear', 'cancelClear', 'confirmRemove', 'cancelRemove', 'nextPage', 'previousPage'}
 
 
@@ -326,8 +331,8 @@ def create_server(adapter: CliAdapter) -> MCPServer:
         return await adapter.call('ui.viewState', {})
 
     @server.tool(annotations=effect)
-    async def perform_action(action: str, delay_seconds: int | None = None) -> Json:
-        """Acquire region/window/monitor/desktop/clipboard, then configured local save or public upload; may copy result. `monitor` captures the monitor the pointer is on. `repeat` captures the rectangle of the last region capture again with no selector (repeat_unavailable when there is none yet, repeat_layout_changed when the monitors changed since); its operation is a region capture. delay_seconds (3, 5 or 10; region, window, monitor, desktop, repeat and edit only) shows a cancellable countdown first: a region is selected before it runs, every other target is taken when it ends, and a screen that is locked at that moment captures nothing (session_locked). cancel_operation ends a countdown. `edit` opens the editor after a region selection instead; use open_editor for other sources. `scroll` starts a scrolling region capture; invoking it again while capturing stops and keeps the image. `record` starts a screen recording from a dragged region (or raises the active one); drive it with the recording tools. `text` (Copy text from region) lets the user select a region and copies the text and codes in it to the clipboard; nothing is saved or uploaded, it has no output route, and get_text_recognition follows it."""
+    async def perform_action(action: str, delay_seconds: int | None = None, encrypt: bool | None = None) -> Json:
+        """Acquire region/window/monitor/desktop/clipboard, then configured local save or public upload; may copy result. `monitor` captures the monitor the pointer is on. `repeat` captures the rectangle of the last region capture again with no selector (repeat_unavailable when there is none yet, repeat_layout_changed when the monitors changed since); its operation is a region capture. delay_seconds (3, 5 or 10; region, window, monitor, desktop, repeat and edit only) shows a cancellable countdown first: a region is selected before it runs, every other target is taken when it ends, and a screen that is locked at that moment captures nothing (session_locked). cancel_operation ends a countdown. `edit` opens the editor after a region selection instead; use open_editor for other sources. `scroll` starts a scrolling region capture; invoking it again while capturing stops and keeps the image. `record` starts a screen recording from a dragged region (or raises the active one); drive it with the recording tools. `text` (Copy text from region) lets the user select a region and copies the text and codes in it to the clipboard; nothing is saved or uploaded, it has no output route, and get_text_recognition follows it. encrypt true or false (a capture action) overrides the destination's Encrypted links setting for this upload (#2079): an encrypted upload is an encrypted page whose link carries its key after #, and it fails with encrypt_check_required or encrypt_unavailable rather than upload unencrypted. encrypt true where the destination hasn't passed Test upload and link's encrypted-page check is refused with encrypt_check_required before anything is captured; its message says what to do (drive_encrypted_links test)."""
         if action not in {'region', 'window', 'monitor', 'desktop', 'repeat', 'clipboard', 'edit', 'record', 'scroll', 'text'}:
             return invalid()
         params: Json = {'action': action}
@@ -335,12 +340,16 @@ def create_server(adapter: CliAdapter) -> MCPServer:
             if type(delay_seconds) is not int or delay_seconds not in DELAY_SECONDS or action not in DELAYABLE_ACTIONS:
                 return invalid()
             params['delaySeconds'] = delay_seconds
+        if encrypt is not None:
+            if type(encrypt) is not bool or action in {'record', 'scroll', 'text'}:
+                return invalid()
+            params['encrypt'] = encrypt
         # The resident answers when the operation is accepted, before any countdown.
         return await adapter.call('action.invoke', params)
 
     @server.tool(annotations=effect)
-    async def upload_files(paths: list[str], profile_id: str | None = None) -> Json:
-        """Upload files and folders right away, as a file manager's "Upload with put.gd" does (#1105): 1-10000 absolute paths to existing regular files or folders. Folders follow preferences.fileManagerFolders: zip (default) uploads each folder as one <folder name>.zip; files uploads every file in it (symlinks skipped; limits.maxFiles counts the expanded files). Goes to profile_id, else captureDefaults' destination when it is an upload with a profile, else the only destination; with none it is refused with destination_required and nothing is saved locally. Uses captureDefaults.publicationMode and copies the links like a capture. Every path is checked before anything is accepted: a refusal (files_rejected, input_excessive, destination_object_too_large, disk_space_insufficient) names each bad file in details.files. Returns operationId; poll get_operation until it finishes."""
+    async def upload_files(paths: list[str], profile_id: str | None = None, encrypt: bool | None = None) -> Json:
+        """Upload files and folders right away, as a file manager's "Upload with put.gd" does (#1105): 1-10000 absolute paths to existing regular files or folders. Folders follow preferences.fileManagerFolders: zip (default) uploads each folder as one <folder name>.zip; files uploads every file in it (symlinks skipped; limits.maxFiles counts the expanded files). Goes to profile_id, else captureDefaults' destination when it is an upload with a profile, else the only destination; with none it is refused with destination_required and nothing is saved locally. Uses captureDefaults.publicationMode and copies the links like a capture. Every path is checked before anything is accepted: a refusal (files_rejected, input_excessive, destination_object_too_large, disk_space_insufficient) names each bad file in details.files. Returns operationId; poll get_operation until it finishes. encrypt true or false overrides the destination's Encrypted links setting (#2079), and encrypt true is refused with encrypt_check_required before anything is sent where the destination hasn't passed Test upload and link's encrypted-page check (#2118); a passphrase is never passed here, only the destination's own from the keychain."""
         if not isinstance(paths, list) or not 0 < len(paths) <= 10000 or not all(identifier(path, 4096) and path.startswith('/') for path in paths):
             return invalid()
         if profile_id is not None and not identifier(profile_id, 64):
@@ -348,6 +357,10 @@ def create_server(adapter: CliAdapter) -> MCPServer:
         params: Json = {'paths': paths}
         if profile_id is not None:
             params['profileId'] = profile_id
+        if encrypt is not None:
+            if type(encrypt) is not bool:
+                return invalid()
+            params['encrypt'] = {'enabled': encrypt}
         return await adapter.call('upload.files', params, timeout=150)
 
     @server.tool(annotations=effect)
@@ -703,7 +716,7 @@ def create_server(adapter: CliAdapter) -> MCPServer:
                                      delta: int | None = None, panel_open: bool | None = None,
                                      width: int | None = None, height: int | None = None, on: bool | None = None,
                                      at: list[int] | None = None) -> Json:
-        """Work the open Review recording window's controls as a user does, one action per call: inspect (playhead, playing, speed, trim, masks with their timeline bars, selectedMaskId, status, size, the unobscured video's rect and share of the window), seek {time_us}, play, pause, speed {0.5|1|2|4}, setIn / setOut (trim start/end at the playhead, keys I/O), resetTrim, addMask {kind blur|solid, optional rect [x,y,w,h] canvas pixels, else centred at half the frame's width and height; as X/B then drawing the box: the cover spans the time selection snapped to whole frames, or the whole recording}, selectMask {mask_id, or none to clear}, placeMask {rect; the selected mask's rectangle, as a drag or the frame's arrow keys set it; or, while a cover is armed, at [x, y]: a click there places a default box about 20% × 8% of the frame centred on that canvas point}, setMaskIn / setMaskOut (the selected mask's start/end at the playhead, Shift+I/O), strength {2-64, selected blur}, removeMask (selected, Delete), useSolidCover (the panel's Redact choice: turns the selected blur, or an armed Blur, into a redaction; serialized kind stays solid), format {format, codec}, trimToLimit (trims the end so the kept clip, after cuts, fits a GIF/WebP length limit), dismissStatus (clears an error or result in the status line; inspect's statusRow lists each line's text, tone and its actions as the drive calls they make), retryExport (Try again: repeats the last failed Save a copy target or explicit Upload; an Upload retry publishes), retryPreview (decodes the playhead frame again; inspect's preview shows error, stale and frameTimeUs), discard (asks as Discard… and the close button do; inspect's discardConfirmation), keepReviewing / confirmDiscard (answer it; control_recording cancel discards without asking), saveCopyDialog (opens Save copy… as the button does: the desktop's file chooser through the XDG portal, or the themed fallback dialog; inspect's fileDialog shows open, backend portal|fallback, fallbackReason and the last result, and a file picked there is saved like recording.saveCopy) and closeFileDialog (closes it as a cancel); showAdvice opens error details when an error is present; showInFolder and copyPath open the saved copy in its folder or copy its absolute path; dismissSavedCopy hides that result. The redesigned window's controls, each the code its button, key or gesture runs: selectRange {start_us, end_us} (a drag on the filmstrip: a half-open source-time selection) / clearSelection (Esc); cut (C: the selected time, once the resident accepts it the playhead lands 1 s before the seam); selectCut {cut_id} (a click on the cut), adjustCut {cut_id, start_us, end_us} (drag its edges), restoreCut {cut_id} (Restore), playAcross {cut_id}; undo / redo (the resident's history; undo while placing cancels the placement); armRedact / armBlur (X / B: arm a cover for the selection or the whole recording; then placeMask {rect} draws its box as a drag does, one addMask) and cancelPlacement (Esc, the banner's Cancel); selectEdit {kind cut|cover|trim, edit_id; none for a trim} (a row of Edits), nextEdit / previousEdit (Alt+Right / Alt+Left); seekCoverStart / seekCoverEnd (Shows from / Until: the first / last kept covered frame of the selected cover), setCoverEdgeToPlayhead {edge start|end} (Set to playhead), setCoverEdge {edge start|end, time_us} (types a time into Shows from / Until: snapped to a whole frame), coverKind {kind solid|blur} (Redact | Blur for the selected cover); timelineZoom {level: one of inspect's timeline.zoomLevels, 1 is Fit} / timelineFit (Shift+Z) / zoomIn / zoomOut (= and -; the view stays where it is); setSkimming {on} (S, the transport's Skim toggle: off, hover never changes the viewer) / setSnapping {on} (N); retimeCover {start_us, end_us} (slides or retimes the selected cover, as dragging its bar's body: one edit); moreCovers (the "+n" chip: the Edits list at the covers the lanes hide); markSelection {edge start|end} ([ and ]: the time selection's start or end at the playhead); editPoint {delta 1|-1} (Up / Down: the playhead to the next or previous trim end, cut or cover edge); setCutEdge {cut_id, edge start|end} (a selected cut's Set to playhead: Starts at the frame on screen, or Ends after it); scrollTimeline {start_us} (the overview track: the zoomed timeline's view from that source time; refused at Fit); viewerZoom {mode fit|actual}, viewerPan {dx, dy} (source pixels, at actual); frameStep {delta 1|-1} (, and .); skim {time_us} / skimEnd (paused hover on the timeline: the tile at once, the exact frame arrives later; inspect timeline.skim shows time and exact); panel {panel_open} (the folded Edits overlay; refused while the panel is beside the viewer); resize {width, height} (the window, to fold or unfold the panel); setTrim {start_us, end_us optional: the recording's end} (the brackets). Invalid values are invalid_request; a state that refuses the action (nothing selected, nothing to undo, placing a cover) is recording_state. Inspect includes selection (the time span or null), selectedEdit {kind, id}, cuts, edits (the Edits rows), timeline (zoom, zoomLevels, skimming, snapping, hover, visible span, skim, tiles), viewer {zoom, percent, pan, live: the cover being moved {maskId, pending} or null, selectedCover: the selected cover's box and eight grips in window coordinates or null, arrowsClaimed, placeWaiting}, preview (error, stale, frameTimeUs, shownUs, edgePreviewUs, edgeHeld), toolNote (the tool row's note or null), panel (folded, overlayOpen, mode, buttons), placement (with its banner), warning (the blur banner text), undo {canUndo, canRedo}, outputDurationUs, playhead {sourceUs, outputUs}, size and folded, plus savedCopy (path, revision, current and folder-open result), the output playhead and duration, and stable mask names. Edits go through the resident like the window's own; the reply is the window state plus the resident's edit after it, or the resident's refusal of the edit as the error (inspect's lastRefusal keeps the last one). Only retryExport can repeat a previously requested Upload; use upload_recording for a new upload."""
+        """Work the open Review recording window's controls as a user does, one action per call: inspect (playhead, playing, speed, trim, masks with their timeline bars, selectedMaskId, status, size, the unobscured video's rect and share of the window), seek {time_us}, play, pause, speed {0.5|1|2|4}, setIn / setOut (trim start/end at the playhead, keys I/O), resetTrim, addMask {kind blur|solid, optional rect [x,y,w,h] canvas pixels, else centred at half the frame's width and height; as X/B then drawing the box: the cover spans the time selection snapped to whole frames, or the whole recording}, selectMask {mask_id, or none to clear}, placeMask {rect; the selected mask's rectangle, as a drag or the frame's arrow keys set it; or, while a cover is armed, at [x, y]: a click there places a default box about 20% × 8% of the frame centred on that canvas point}, setMaskIn / setMaskOut (the selected mask's start/end at the playhead, Shift+I/O), strength {2-64, selected blur}, removeMask (selected, Delete), useSolidCover (the panel's Redact choice: turns the selected blur, or an armed Blur, into a redaction; serialized kind stays solid), format {format, codec}, trimToLimit (trims the end so the kept clip, after cuts, fits a GIF/WebP length limit), dismissStatus (clears an error or result in the status line; inspect's statusRow lists each line's text, tone and its actions as the drive calls they make), retryExport (Try again: repeats the last failed Save a copy target or explicit Upload; an Upload retry publishes), retryPreview (decodes the playhead frame again; inspect's preview shows error, stale and frameTimeUs), discard (asks as Discard… and the close button do; inspect's discardConfirmation), keepReviewing / confirmDiscard (answer it; control_recording cancel discards without asking), saveCopyDialog (opens Save copy… as the button does: the desktop's file chooser through the XDG portal, or the themed fallback dialog; inspect's fileDialog shows open, backend portal|fallback, fallbackReason and the last result, and a file picked there is saved like recording.saveCopy) and closeFileDialog (closes it as a cancel); showAdvice opens error details when an error is present; showInFolder and copyPath open the saved copy in its folder or copy its absolute path; dismissSavedCopy hides that result. The redesigned window's controls, each the code its button, key or gesture runs: selectRange {start_us, end_us} (a drag on the filmstrip: a half-open source-time selection) / clearSelection (Esc); cut (C: the selected time, once the resident accepts it the playhead lands 1 s before the seam); selectCut {cut_id} (a click on the cut), adjustCut {cut_id, start_us, end_us} (drag its edges), restoreCut {cut_id} (Restore), playAcross {cut_id}; undo / redo (the resident's history; undo while placing cancels the placement); armRedact / armBlur (X / B: arm a cover for the selection or the whole recording; then placeMask {rect} draws its box as a drag does, one addMask) and cancelPlacement (Esc, the banner's Cancel); selectEdit {kind cut|cover|trim, edit_id; none for a trim} (a row of Edits), nextEdit / previousEdit (Alt+Right / Alt+Left); seekCoverStart / seekCoverEnd (Shows from / Until: the first / last kept covered frame of the selected cover), setCoverEdgeToPlayhead {edge start|end} (Set to playhead), setCoverEdge {edge start|end, time_us} (types a time into Shows from / Until: snapped to a whole frame), coverKind {kind solid|blur} (Redact | Blur for the selected cover); timelineZoom {level: one of inspect's timeline.zoomLevels, 1 is Fit} / timelineFit (Shift+Z) / zoomIn / zoomOut (= and -; the view stays where it is); encrypt {on} (the Encrypt toggle beside Upload, #2079: on is refused with encrypt_unavailable where encrypting isn't available, and while an export runs) / setSkimming {on} (S, the transport's Skim toggle: off, hover never changes the viewer) / setSnapping {on} (N); retimeCover {start_us, end_us} (slides or retimes the selected cover, as dragging its bar's body: one edit); moreCovers (the "+n" chip: the Edits list at the covers the lanes hide); markSelection {edge start|end} ([ and ]: the time selection's start or end at the playhead); editPoint {delta 1|-1} (Up / Down: the playhead to the next or previous trim end, cut or cover edge); setCutEdge {cut_id, edge start|end} (a selected cut's Set to playhead: Starts at the frame on screen, or Ends after it); scrollTimeline {start_us} (the overview track: the zoomed timeline's view from that source time; refused at Fit); viewerZoom {mode fit|actual}, viewerPan {dx, dy} (source pixels, at actual); frameStep {delta 1|-1} (, and .); skim {time_us} / skimEnd (paused hover on the timeline: the tile at once, the exact frame arrives later; inspect timeline.skim shows time and exact); panel {panel_open} (the folded Edits overlay; refused while the panel is beside the viewer); resize {width, height} (the window, to fold or unfold the panel); setTrim {start_us, end_us optional: the recording's end} (the brackets). Invalid values are invalid_request; a state that refuses the action (nothing selected, nothing to undo, placing a cover) is recording_state. Inspect includes selection (the time span or null), selectedEdit {kind, id}, cuts, edits (the Edits rows), timeline (zoom, zoomLevels, skimming, snapping, hover, visible span, skim, tiles), viewer {zoom, percent, pan, live: the cover being moved {maskId, pending} or null, selectedCover: the selected cover's box and eight grips in window coordinates or null, arrowsClaimed, placeWaiting}, preview (error, stale, frameTimeUs, shownUs, edgePreviewUs, edgeHeld), toolNote (the tool row's note or null), panel (folded, overlayOpen, mode, buttons), placement (with its banner), warning (the blur banner text), undo {canUndo, canRedo}, outputDurationUs, playhead {sourceUs, outputUs}, size and folded, plus savedCopy (path, revision, current and folder-open result), the output playhead and duration, and stable mask names. Edits go through the resident like the window's own; the reply is the window state plus the resident's edit after it, or the resident's refusal of the edit as the error (inspect's lastRefusal keeps the last one). Only retryExport can repeat a previously requested Upload; use upload_recording for a new upload."""
         if not identifier(id) or action not in REVIEW_ACTIONS:
             return invalid()
         params: Json = {'id': id, 'action': action}
@@ -800,7 +813,7 @@ def create_server(adapter: CliAdapter) -> MCPServer:
                     'setCoverEdgeToPlayhead': ('edge',), 'setCoverEdge': ('edge', 'time'), 'coverKind': ('kind',), 'timelineZoom': ('level',), 'viewerZoom': ('mode',),
                     'viewerPan': ('dx', 'dy'), 'frameStep': ('delta',), 'skim': ('time',), 'panel': ('open',), 'resize': ('width', 'height'),
                     'setSkimming': ('on',), 'setSnapping': ('on',), 'retimeCover': ('start', 'end'), 'markSelection': ('edge',), 'editPoint': ('delta',),
-                    'setCutEdge': ('cutId', 'edge'), 'scrollTimeline': ('start',)}
+                    'setCutEdge': ('cutId', 'edge'), 'scrollTimeline': ('start',), 'encrypt': ('on',)}
         if any(name not in params for name in required.get(action, ())):
             return invalid()
         if action == 'selectEdit' and params['kind'] != 'trim' and 'editId' not in params:
@@ -837,11 +850,14 @@ def create_server(adapter: CliAdapter) -> MCPServer:
         return await adapter.call('recording.saveCopy', params)
 
     @server.tool(annotations=effect)
-    async def upload_recording(id: str, revision: int) -> Json:
-        """The only action that publishes: export the result at the reviewed revision, validate it and send it through the configured destination (may publish a public link and copy it). Returns once the export starts (state exporting, with operationId); exports can take minutes. If get_recording shows reviewing again, lastExport.error says why and nothing was uploaded; once the session is handed to the upload it is recording_unavailable and get_operation on operationId has the outcome. Never falls back to the unedited clip."""
-        if not identifier(id) or type(revision) is not int or revision < 1:
+    async def upload_recording(id: str, revision: int, encrypt: bool | None = None) -> Json:
+        """The only action that publishes: export the result at the reviewed revision, validate it and send it through the configured destination (may publish a public link and copy it). Returns once the export starts (state exporting, with operationId); exports can take minutes. If get_recording shows reviewing again, lastExport.error says why and nothing was uploaded; once the session is handed to the upload it is recording_unavailable and get_operation on operationId has the outcome. Never falls back to the unedited clip. encrypt true or false decides encryption for this upload alone and leaves the review's Encrypt toggle as it is; encrypt true where encryption isn't available is refused with encrypt_unavailable before anything is sent (#2079)."""
+        if not identifier(id) or type(revision) is not int or revision < 1 or (encrypt is not None and type(encrypt) is not bool):
             return invalid()
-        return await adapter.call('recording.upload', {'id': id, 'revision': revision})
+        params: Json = {'id': id, 'revision': revision}
+        if encrypt is not None:
+            params['encrypt'] = encrypt
+        return await adapter.call('recording.upload', params)
 
     @server.tool(annotations=read)
     async def get_operation(id: str, kind: str = 'operation') -> Json:
@@ -872,6 +888,18 @@ def create_server(adapter: CliAdapter) -> MCPServer:
         if prompt is not None:
             params['prompt'] = prompt
         return await adapter.call('operation.decide', params)
+
+    @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False))
+    async def report_false_alarm(id: str) -> Json:
+        """Not sensitive (#2134): save a false-alarm report for a capture whose sensitive text check flagged something that isn't sensitive, while it waits in sensitive_text_found (the panel or decide_upload) or in the editor that check opened. The report goes to put.gd's diagnostics folder beside the logs and follows the log retention settings; a diagnostics package includes it only when create_diagnostics_bundle is asked for reports (include_false_alarm_reports). It holds the original image as checked, the image with the suggested covers, and a JSON of every finding with its recognized text, words, boxes, confidences and the rule that fired, the recognition engine and settings (Quick redact's saved words and patterns as counts only) and the capture's kind. Its configuration fields hold no destination details, saved credentials or saved words; the original image and the recognized text are unredacted and can hold anything that was on screen, credentials and links included. The decision still waits: decide_upload afterwards as usual. Returns saved, name, path and bytes. false_alarm_unavailable: nothing was flagged, or no prompt or check editor is open; false_alarm_already_saved: this capture already has a report; sensitive_check_running: still checking."""
+        if not identifier(id):
+            return invalid()
+        return await adapter.call('operation.reportFalseAlarm', {'id': id}, timeout=105)
+
+    @server.tool(annotations=read)
+    async def list_false_alarm_reports() -> Json:
+        """The false-alarm reports (#2134) saved with report_false_alarm or the Not sensitive button, newest first: name, created, bytes, operationId, reportedFrom (prompt or editor), found and covered kinds with counts, and directory, total bytes and retention {days, bytes} (from retention.logDays and retention.logBytes). Never their pictures or text; clear_logs removes them."""
+        return await adapter.call('diagnostics.falseAlarms', {})
 
     @server.tool(annotations=effect)
     async def cancel_operation(id: str, kind: str = 'operation', item_id: str | None = None) -> Json:
@@ -943,8 +971,36 @@ def create_server(adapter: CliAdapter) -> MCPServer:
         return await adapter.call(methods[action], {'id': id})
 
     @server.tool(annotations=effect)
+    async def set_encrypt(id: str, enabled: bool) -> Json:
+        """Turn the Encrypt toggle beside Upload on or off for an open editor (also one opened from the sensitive text prompt) or recording review (#2079), as its window's own toggle does; it applies when that upload starts. Refused with encrypt_unavailable before a sensitive text check's editor opens, recording_state while recording or exporting, encrypt_too_late once the upload started, operation_not_found once it finished. To encrypt a capture from the start, pass encrypt to perform_action or upload_files."""
+        if not identifier(id) or type(enabled) is not bool:
+            return invalid()
+        return await adapter.call('operation.encrypt', {'id': id, 'enabled': enabled})
+
+    @server.tool(annotations=effect)
+    async def drive_encrypted_links(action: str, mode: str | None = None, profile_id: str | None = None) -> Json:
+        """Work Destinations → Encrypted links for the shown (or profile_id) destination, as a user does (#2079): inspect (mode, check passed|failed|unsupported|changed|untested (changed: the connection differs from the one checked), reason: the card's words, which say what On needs and why, available: encrypting can be turned on here, shown: Settings shows the card (false where the destination can never encrypt and its mode is off: Proton Drive, Nextcloud, SFTP without a Link address; reason says why), modeEnabled: the choice can change (Off always can), testOffered: the card shows Test upload and link, testing, testEnabled, passphraseLoaded, passphraseTyped, unlockOffered, saved: the file has the mode shown), mode {off|on|passphrase} (a change to on or passphrase is refused with encrypt_unavailable and the card's words until Test upload and link passed the encrypted-page check; asking for the mode already selected succeeds; off always works; answers once the mode is saved, or settings_not_saved when it wasn't, or wasn't yet after 8 s), unlock (reads the saved passphrase from the keychain; may prompt), show (needs profile_id; opens Settings at that destination's card, with its Test upload and link focused when that button is shown and enabled, else the mode choice, as the tray's Capture region (encrypted) does while the check doesn't pass; Destinations needn't be open; a destination that can never encrypt and whose mode is off has no card, so nothing opens and it answers encrypt_unavailable with the reason), test (selects the card's Test upload and link, the destination's own test; answers once the resident accepted it with testing true, or with the resident's refusal, setup_busy when Settings didn't ask, control_unavailable when no test is offered, and only profileId, testing and shown false when another destination is shown by then; to follow it, inspect until testing is false, then read lastTest and available). A passphrase is typed in the window only, never passed here. Every action but show needs Destinations open (ui_view_closed otherwise)."""
+        if action not in {'inspect', 'mode', 'unlock', 'test', 'show'} or (action == 'mode') != (mode is not None) or (action == 'show' and profile_id is None):
+            return invalid()
+        if mode is not None and mode not in {'off', 'on', 'passphrase'}:
+            return invalid()
+        if profile_id is not None and not identifier(profile_id, 64):
+            return invalid()
+        params: Json = {'action': action}
+        if mode is not None:
+            params['mode'] = mode
+        if profile_id is not None:
+            params['profileId'] = profile_id
+        return await adapter.call('ui.encryptedLinks', params)
+
+    @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=False))
+    async def forget_history_key(id: str) -> Json:
+        """Forget key (#2079): remove an encrypted link's key from History, so put.gd can't open the file or show its link again (Copy link and QR code stop being offered). The file stays at the destination, and anyone who already has the full link can still open it until the file is deleted there. history_not_encrypted for an item that isn't an encrypted link; history_busy while its upload runs or another History change of it is being written."""
+        return await adapter.call('history.forgetKey', {'id': id}) if identifier(id) else invalid()
+
+    @server.tool(annotations=effect)
     async def copy_history_link(id: str) -> Json:
-        """Copy the recorded link. Expired S3 presigned and B2 authorized links refresh from the saved receipt and original cached credentials before copying. credential_setup_required never opens a keyring prompt; explicitly unlock saved credentials first."""
+        """Copy the recorded link (an encrypted link with its key after #, history.detail's link). Expired S3 presigned and B2 authorized links refresh from the saved receipt and original cached credentials before copying. credential_setup_required never opens a keyring prompt; explicitly unlock saved credentials first."""
         return await adapter.call('history.copyLink', {'id': id}, timeout=645) if identifier(id) else invalid()
 
     @server.tool(annotations=effect)
@@ -1007,8 +1063,8 @@ def create_server(adapter: CliAdapter) -> MCPServer:
                                         include_names: bool = False, output: str | None = None,
                                         preview: bool = False, notify: bool = False,
                                         upload: bool = False, profile_id: str | None = None,
-                                        copy_link: bool = False) -> Json:
-        """Save a diagnostics package (.zip) locally for a maintainer: manifest with SHA-256s, environment, diagnostics, redacted configuration, failed/partial/interrupted operations with HTTP/provider codes and S3 request IDs, coredumpctl stack traces where available, and log records, at most 20 MiB. operation_id packages one operation and the log around it; otherwise since (1m-365d, default 7d) picks failures and logs. File names, object keys and URLs are hashed unless include_names; credentials, tokens, signed URLs, file bytes, clipboard and the raw history database are never included. output is an absolute .zip path (never overwritten) or folder; the default <archive>/diagnostics keeps only the newest 10 packages for 30 days. The local copy is always saved first. preview returns the files, redaction, operations, log record count and folder without writing or uploading anything; notify makes the resident show a "diagnostics saved" notification with Show in folder. upload then sends the saved package to a working destination (profile_id, default the capture destination; skipped with uploadError when its last upload failed with a credential or configuration error or Test connection fails) as putgd-diagnostics-<uuid>.zip, recorded in history as a diagnostics upload; on a public-read bucket anyone with the link can download it, and a Proton Drive link expires after 7 days. copy_link also copies the link. Returns path, bytes, sha256, counts, and with upload: upload (destination, warning, operationId, historyId), link or uploadError."""
+                                        copy_link: bool = False, include_false_alarm_reports: bool | list[str] = False) -> Json:
+        """Save a diagnostics package (.zip) locally for a maintainer: manifest with SHA-256s, environment, diagnostics, redacted configuration, failed/partial/interrupted operations with HTTP/provider codes and S3 request IDs, coredumpctl stack traces where available, and log records, at most 20 MiB. operation_id packages one operation and the log around it; otherwise since (1m-365d, default 7d) picks failures and logs. File names, object keys and URLs are hashed unless include_names; outside the false-alarm reports described below, credentials, tokens, signed URLs, file bytes, clipboard and the raw history database are never included; a false-alarm report holds a checked image, its covered copy and the text recognized on it, which show whatever was on screen, credentials and links included. output is an absolute .zip path (never overwritten) or folder; the default <archive>/diagnostics keeps only the newest 10 packages for 30 days. The local copy is always saved first. preview returns the files, redaction, operations, log record count and folder without writing or uploading anything; notify makes the resident show a "diagnostics saved" notification with Show in folder. upload then sends the saved package to a working destination (profile_id, default the capture destination; skipped with uploadError when its last upload failed with a credential or configuration error or Test connection fails) as putgd-diagnostics-<uuid>.zip, recorded in history as a diagnostics upload; on a public-read bucket anyone with the link can download it, and a Proton Drive link expires after 7 days. copy_link also copies the link. False-alarm reports (#2134) are left out unless asked for: they hold real screen content (the unredacted original image, the covered image and the recognized text of each finding). include_false_alarm_reports true includes the window's (or that operation's) reports whole, newest first, up to 64 MiB on top of the rest, under false-alarms/<name>/, and a list of report names (as list_false_alarm_reports or a preview's falseAlarmReports.names give them) holds at most those, an empty list none; falseAlarmReports in the reply and the preview counts what is included and omitted. Returns path, bytes, sha256, counts, and with upload: upload (destination, warning, operationId, historyId), link or uploadError."""
         if operation_id is not None and not identifier(operation_id, 128):
             return invalid()
         if since is not None and not (isinstance(since, str) and 2 <= len(since) <= 8):
@@ -1018,6 +1074,12 @@ def create_server(adapter: CliAdapter) -> MCPServer:
         if type(preview) is not bool or type(notify) is not bool or (preview and notify):
             return invalid()
         if type(upload) is not bool or type(copy_link) is not bool or (profile_id is not None and not identifier(profile_id, 64)):
+            return invalid()
+        if type(include_false_alarm_reports) is list:
+            if (len(include_false_alarm_reports) > 10000 or
+                    not all(type(name) is str and FALSE_ALARM_NAME.fullmatch(name) for name in include_false_alarm_reports)):
+                return invalid()
+        elif type(include_false_alarm_reports) is not bool:
             return invalid()
         # A preview writes and uploads nothing.
         if (profile_id is not None or copy_link) and not upload or (preview and upload):
@@ -1035,6 +1097,10 @@ def create_server(adapter: CliAdapter) -> MCPServer:
             params['preview'] = True
         if notify:
             params['notify'] = True
+        if type(include_false_alarm_reports) is list:
+            params['falseAlarmReports'] = list(include_false_alarm_reports)
+        elif include_false_alarm_reports:
+            params['falseAlarmReports'] = True
         if upload:
             params['upload'] = True
             if profile_id is not None:
@@ -1103,7 +1169,7 @@ def create_server(adapter: CliAdapter) -> MCPServer:
 
     @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=False))
     async def clear_logs() -> Json:
-        """Delete every persistent log file in put.gd's state folder and start a new one; returns removedFiles and removedBytes. Uploads, history, settings and saved diagnostics packages are untouched. inspect shows the log folder size, file count and oldest record under diagnostics.logging."""
+        """Delete every persistent log file in put.gd's state folder and start a new one, and every false-alarm report (#2134) beside them; returns removedFiles, removedBytes, removedReports and removedReportBytes. Uploads, history, settings and saved diagnostics packages are untouched. inspect shows the log folder size, file count and oldest record under diagnostics.logging."""
         return await adapter.call('logs.clear', {})
 
     @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False))
@@ -1272,6 +1338,11 @@ def create_server(adapter: CliAdapter) -> MCPServer:
                 params[key] = item
         return await adapter.call('ui.sftpDestination', params)
 
+    @server.tool(annotations=read)
+    async def inspect_proton_destination() -> Json:
+        """Read the Proton Drive destination shown in the open Destinations page (#2149), changing nothing on screen: profileId, label, provider, shown (a Proton destination is on screen), connected, account (the account line as shown), folder, setupRunning, status, and loading: {active, text (the line at the top of the page, such as "Loading your Proton account and folders…"), kind (connectAccount, createFolder, testDestination or inspectAccount, else null), visible}. loading.active turns on when Settings asks the Proton helper for something for this destination and off when its answer arrives, fails or another destination is shown. Open Destinations first (ui.show destinations)."""
+        return await adapter.call('ui.protonDestination', {'action': 'inspect'})
+
     @server.tool(annotations=effect)
     async def sftp_destination_setup(action: str, profile_id: str, expected_revision: str, fingerprint: str | None = None, folder: str | None = None,
                                      path: str | None = None) -> Json:
@@ -1314,7 +1385,7 @@ def create_server(adapter: CliAdapter) -> MCPServer:
 
     @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False))
     async def drive_file_dialog(dialog: str, action: str, field: str | None = None, id: str | None = None) -> Json:
-        """Open (action open) a file chooser in the open put.gd window as its button does, read its state (inspect) or close it as a cancel (cancel). dialog: editImage (Edit an image file…), historySaveAs (History → Save as… for the selected file, or the row with history or operation id), outputFolder (Settings → Capture → Local copies: Browse… for field root, images, videos, text or other) diagnosticsFolder (Choose folder… in an open Create diagnostics package dialog) or sftpKey (Choose… beside SSH key for the SFTP destination shown in Destinations, #1892; it opens in ~/.ssh and a chosen file becomes keyFile). The chooser is the desktop's own through the XDG portal, or the themed fallback dialog; the reply shows open, backend portal|fallback, parentWindow, fallbackReason and the last result (status chosen|cancelled|failed, path)."""
+        """Open (action open) a file chooser in the open put.gd window as its button does, read its state (inspect) or close it as a cancel (cancel). dialog: editImage (Edit an image file…), historySaveAs (History → Save as… for the selected file, or the row with history or operation id), outputFolder (Settings → Save & share → Local copies: Browse… for field root, images, videos, text or other) diagnosticsFolder (Choose folder… in an open Create diagnostics package dialog) or sftpKey (Choose… beside SSH key for the SFTP destination shown in Destinations, #1892; it opens in ~/.ssh and a chosen file becomes keyFile). The chooser is the desktop's own through the XDG portal, or the themed fallback dialog; the reply shows open, backend portal|fallback, parentWindow, fallbackReason and the last result (status chosen|cancelled|failed, path)."""
         if dialog not in FILE_DIALOGS or action not in FILE_DIALOG_ACTIONS:
             return invalid()
         if field is not None and (dialog != 'outputFolder' or field not in OUTPUT_FOLDER_FIELDS):
@@ -1410,6 +1481,16 @@ def create_server(adapter: CliAdapter) -> MCPServer:
             if argument is not None:
                 params[name] = argument
         return await adapter.call('ui.errorLog', params)
+
+    @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False))
+    async def drive_settings_page(action: str, page: str | None = None) -> Json:
+        """Show or read a page of the open Settings window by its key (#2151; open Settings first: ui.show settings). Keys: General, Capture (region selection, capture delay, scrolling capture, screen recording, capture style), Output (shown as Save & share: Capture output, Local copies, File names), Text (shown as Text & redaction: Text recognition, My redaction list, Sensitive text), Shortcuts (shown as Hotkeys), Advanced, Errors (Error log; drive it with drive_error_log). action: show (page required) selects the page as its rail row does; inspect reads the page shown, or the one page names, without changing anything. Returns page, name, current, pages (page, name, current) and cards (title, description, rows). Each visible row has label, kind (choice, number, text, lines, check, disclosure, menu or note), control (its object name), enabled, and value (choice, number, text), checked (check), open (disclosure) or lines (the count of lines in a redaction box; its text is never returned), plus visible notes (text, tone warning or error, name) and buttons (name, text, enabled). Change values with settings.patch."""
+        if action not in {'inspect', 'show'} or (action == 'show' and page is None) or (page is not None and page not in SETTINGS_PAGES):
+            return invalid()
+        params: Json = {'action': action}
+        if page is not None:
+            params['page'] = page
+        return await adapter.call('ui.settingsPage', params)
 
     @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False))
     async def history_save_diagnostics(id: str) -> Json:

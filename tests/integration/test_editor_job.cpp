@@ -7,11 +7,14 @@
 #include <QImage>
 #include <QImageWriter>
 #include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QRandomGenerator>
 #include <QSemaphore>
 #include <QTemporaryDir>
 #include <QScopeGuard>
 #include <QTest>
+#include "fixtures/Waits.h"
 #include <thread>
 #include <mutex>
 #include <atomic>
@@ -136,6 +139,50 @@ private slots:
   QCOMPARE(QSize(result.width,result.height),expected);QCOMPARE(QImage::fromData(result.png,"PNG").size(),expected);
  }
 
+ // #2079: the Encrypt toggle rides the bootstrap frame; the window shows it, the encrypt command flips
+ // it as a click does, and each change reaches the resident's encrypt handler.
+ void encryptToggleStartsShownAndReportsChanges(){
+  QTemporaryDir root;const auto staging=root.filePath("editing");
+  auto session=std::make_shared<EditorSession>();EditorResult result;std::atomic_int changes{0};std::atomic_bool last{false};
+  session->setEncryptHandler([&](bool on){last=on;++changes;});
+  std::thread worker([&]{auto image=noise({160,90},7);result=EditorJob(staging,PUTGD_PRODUCT_UI_PATH).withLinks(true).withEncrypt({{"available",true},{"on",false}}).run(image,"Upload to synthetic destination",64*1024*1024,session);});
+  auto joined=qScopeGuard([&]{session->cancel();if(worker.joinable())worker.join();});
+  QVERIFY(waitPhase(*session,"editing"));
+  auto state=ask(*session,"inspect").result;QVERIFY2(state["view"].toObject()["encrypt"].toObject()["shown"].toBool()||state["encrypt"].toObject()["shown"].toBool(),qPrintable(QJsonDocument(state).toJson()));
+  const auto turned=ask(*session,"encrypt",{{"on",true}});QVERIFY2(!turned.error,qPrintable(turned.error.message));QVERIFY(turned.result["on"].toBool());
+  PUTGD_TRY_COMPARE(changes.load(),1);QVERIFY(last.load());
+  QVERIFY(!ask(*session,"submit").error);worker.join();QVERIFY2(!result.error,qPrintable(result.error.code+": "+result.error.message));
+ }
+ // A destination that can't encrypt: the toggle shows its reason and refuses On.
+ void encryptToggleRefusesOnWhereUnavailable(){
+  QTemporaryDir root;const auto staging=root.filePath("editing");
+  auto session=std::make_shared<EditorSession>();EditorResult result;
+  std::thread worker([&]{auto image=noise({160,90},8);result=EditorJob(staging,PUTGD_PRODUCT_UI_PATH).withEncrypt({{"available",false},{"on",false},{"reason","Select Test upload and link for this destination first."}}).run(image,"Upload to synthetic destination",64*1024*1024,session);});
+  auto joined=qScopeGuard([&]{session->cancel();if(worker.joinable())worker.join();});
+  QVERIFY(waitPhase(*session,"editing"));
+  const auto refused=ask(*session,"encrypt",{{"on",true}});
+  QCOMPARE(refused.error.code,QString("encrypt_unavailable"));QCOMPARE(refused.error.message,QString("Select Test upload and link for this destination first."));
+  const auto state=ask(*session,"inspect").result;const auto encrypt=state["view"].toObject().contains("encrypt")?state["view"].toObject()["encrypt"].toObject():state["encrypt"].toObject();
+  QVERIFY2(!encrypt["on"].toBool()&&!encrypt["available"].toBool(),qPrintable(QJsonDocument(state).toJson()));QCOMPARE(encrypt["reason"].toString(),QString("Select Test upload and link for this destination first."));
+  // Off where it is already off succeeds: automation can make sure encrypting is off.
+  const auto off=ask(*session,"encrypt",{{"on",false}});QVERIFY2(!off.error,qPrintable(off.error.code+": "+off.error.message));QVERIFY(!off.result["on"].toBool());
+  QVERIFY(!ask(*session,"cancel").error);
+ }
+ // #2145: a destination that can never encrypt (Proton Drive, Nextcloud, SFTP without a Link
+ // address) shows no toggle; an agent asking for On is told why, and Off succeeds.
+ void encryptToggleHiddenWhereTheDestinationCantEncrypt(){
+  QTemporaryDir root;const auto staging=root.filePath("editing");const auto reason=QString("Proton Drive already encrypts files end to end.");
+  auto session=std::make_shared<EditorSession>();EditorResult result;std::atomic_int changes{0};session->setEncryptHandler([&](bool){++changes;});
+  std::thread worker([&]{auto image=noise({160,90},9);result=EditorJob(staging,PUTGD_PRODUCT_UI_PATH).withLinks(true).withEncrypt({{"available",false},{"on",false},{"reason",reason},{"shown",false}}).run(image,"Upload to synthetic destination",64*1024*1024,session);});
+  auto joined=qScopeGuard([&]{session->cancel();if(worker.joinable())worker.join();});
+  QVERIFY(waitPhase(*session,"editing"));
+  const auto encryptOf=[&]{const auto state=ask(*session,"inspect").result;return state["view"].toObject().contains("encrypt")?state["view"].toObject()["encrypt"].toObject():state["encrypt"].toObject();};
+  auto encrypt=encryptOf();QVERIFY2(!encrypt["shown"].toBool()&&!encrypt["available"].toBool()&&!encrypt["on"].toBool(),qPrintable(QJsonDocument(encrypt).toJson()));QCOMPARE(encrypt["reason"].toString(),reason);
+  const auto refused=ask(*session,"encrypt",{{"on",true}});QCOMPARE(refused.error.code,QString("encrypt_unavailable"));QCOMPARE(refused.error.message,reason);
+  const auto off=ask(*session,"encrypt",{{"on",false}});QVERIFY2(!off.error,qPrintable(off.error.code+": "+off.error.message));
+  QVERIFY(!encryptOf()["shown"].toBool());QCOMPARE(changes.load(),0);
+  QVERIFY(!ask(*session,"cancel").error);
+ }
  // #1618: the saved Quick redact words and patterns ride the bootstrap frame, only when
  // not empty, and the editor accepts them (its exact key count allows both). redactText's own
  // checks answer at once, before any recognition: terms and patterns need the list category.
@@ -215,6 +262,17 @@ private slots:
   const auto helpers=childProcesses("putgd-ui");QCOMPARE(helpers.size(),1);QCOMPARE(::kill(helpers.first(),SIGKILL),0);
   if(worker.joinable())worker.join();
   QCOMPARE(result.error.code,QString("editor_exit"));QVERIFY(result.png.isEmpty());QCOMPARE(filesUnder(staging),0);QCOMPARE(session->phase(),QString("closed"));
+ }
+ // #2011: a helper that handed off its image and then doesn't close is stopped, and the
+ // image it handed off still goes on: the edit is not failed with editor_exit.
+ void helperThatDoesNotCloseAfterHandoffStillHandsOff(){
+  qputenv("PUTGD_TEST_EDITOR_MODE","linger");auto restore=qScopeGuard([]{qunsetenv("PUTGD_TEST_EDITOR_MODE");});
+  QTemporaryDir root;const auto staging=root.filePath("editing");auto session=std::make_shared<EditorSession>();
+  auto image=noise({32,32},7);
+  const auto result=EditorJob(staging,PUTGD_EDITOR_FIXTURE).run(image,"Upload",1024*1024,session);
+  QVERIFY2(!result.error,qPrintable(result.error.code+": "+result.error.message));
+  QCOMPARE(result.width,4);QCOMPARE(result.height,4);QVERIFY(!inspectSanitizedPng(result.png));
+  QCOMPARE(filesUnder(staging),0);QVERIFY(childProcesses("test_editor_hel").isEmpty());
  }
  // An untrusted helper's bad output never becomes the image. Only the timeout row has
  // short deadlines; the others get ones a slow machine cannot reach first.

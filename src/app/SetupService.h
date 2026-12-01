@@ -17,6 +17,11 @@ public:
  ~SetupService() override;
  using ProviderSetup=std::function<void(const QString&,const Destination&,const QJsonObject&,JsonReply,std::function<void(QJsonObject)>)>;
  void setProviderSetup(ProviderSetup handler){providerSetup_=std::move(handler);}
+ // Encrypted links (#2079): after a passed Test, the encrypted-page check of the same destination.
+ // It answers {state, reason?, cleanup} or an empty object when the destination type can't
+ // encrypt at all; the test's result gains it as `encrypt`, and a failed check never fails the test.
+ using EncryptChecker=std::function<void(const QString& profileId,const QJsonObject& profile,std::shared_ptr<std::atomic_bool> cancelled,std::function<void(QJsonObject)>)>;
+ void setEncryptChecker(EncryptChecker checker){encryptChecker_=std::move(checker);}
  // A provider whose credentials are named values instead of a key pair (a custom
  // HTTP uploader, #1361). Given a saved profile and typed values, it fills `names`
  // with the credential-store keys the profile's settings need and checks the values;
@@ -24,6 +29,10 @@ public:
  // values over the cached ones and stores the set.
  using NamedCredentials=std::function<Error(const QJsonObject& profile,const QMap<QString,QString>& values,QStringList* names)>;
  void setNamedCredentials(NamedCredentials handler){namedCredentials_=std::move(handler);}
+ // The destination types that always sign in with keys put.gd's credential store holds: S3, B2,
+ // R2, Nextcloud and WebDAV (#2118: also DestinationStatus's session rule). usesCredentialStore
+ // adds a custom uploader's named values.
+ static bool storesKeys(const QJsonObject& profile);
  // What a key pair stored for a profile is bound to (#1872): the non-secret text the provider
  // keeps beside it, in place of a session token; empty for a provider that binds nothing.
  using CredentialBinding=std::function<QString(const QJsonObject& profile)>;
@@ -56,6 +65,8 @@ signals:
  void changed(const QString& setupId);
 private:
  bool startupUnlockDone_=false;
+ // True only while the startup read starts its jobs: one per saved entry, so the 32-job cap doesn't skip any.
+ bool startupUnlocking_=false;
  quint64 credentialGeneration_=0;
  QSet<QString> startupUnlocks_;
  struct CompletionContext {std::mutex mutex;SetupService* owner=nullptr;};
@@ -64,6 +75,8 @@ private:
  CredentialStore& credentials_;
  DestinationTester tester_;
  ProviderSetup providerSetup_;
+ EncryptChecker encryptChecker_;
+ QSet<QString> encryptChecking_;
  NamedCredentials namedCredentials_;
  CredentialBinding credentialBinding_;
  DestinationStatus* status_=nullptr;

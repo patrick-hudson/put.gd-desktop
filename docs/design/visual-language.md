@@ -20,6 +20,7 @@ Use the shared components before adding window-specific painting:
 | Semantic colors, theme notification and contrast calculation | `src/ui/Theme.h`, `Theme.cpp` |
 | Control painting, geometry, type, surfaces, navigation, visual roles, help, icons and live scheme propagation (`putgd::Ui`) | `src/ui/Ui.h`, `Ui.cpp` |
 | Window theme entry point, `Ui::styleWindow` (needs the bundled fonts, so it lives in `putgd_ui`) | `src/ui/UiWindow.cpp` |
+| Rounded fills, outlines and clips (`Ui::paintRoundedBox`, `Ui::roundedClip`, `Ui::roundedPath`) | `src/ui/RoundedBox.h`, `RoundedBox.cpp` |
 | Bundled IBM Plex Sans and Mono registration | `src/ui/Fonts.h`, `Fonts.cpp` |
 | Action glyphs | `src/ui/IconArt.h` |
 | Synthetic screens of every window state, rendered in CI for inspection | `putgd-ui-catalog` (`tests/gui/ui_catalog.cpp`, [the UI catalog](ui-catalog.md)) |
@@ -126,6 +127,130 @@ buttons must remain visibly checked when disabled. Menus preserve shortcuts,
 submenus, checkable state, disabled items and keyboard navigation. Literal
 ampersands must survive Qt's mnemonic escaping.
 
+### Rounded corners
+
+Every rounded fill, outline and clip in the interface goes through
+`src/ui/RoundedBox.h`: `Ui::paintRoundedBox` for a box with a fill, an
+outline or both, `Ui::roundedClip` to clip a picture to a box, and
+`Ui::roundedPath` for geometry only (IconArt glyphs and drawn illustrations).
+A status dot is `Ui::Dot`. Never use `QPainter::drawRoundedRect`,
+`QPainter::drawRoundRect`, `QPainterPath::addRoundedRect` or a stylesheet
+`border-radius` (including the per-corner `border-top-left-radius` and the like)
+for app chrome. `tests/ci/test_rounded_corners.py` scans the `.cpp`, `.h` and `.hpp`
+files under `src/` and fails on any of them, except on a line that carries a
+`rounded-box:` comment saying why.
+
+The helper exists because QPainter draws a pen of 1 device pixel or less with
+its cosmetic line stroker. That stroker gives each step of a curve one pixel of
+ink split between two pixels, about 70% of what a 1 px line needs on a corner's
+diagonal, so outlines thinned and stepped around every corner (#2150). The
+helper instead:
+
+- draws an outline as a filled ring, so the corner has the same weight as the
+  straight edges;
+- snaps the box's edges to the nearest device pixel;
+- multiplies the outline's logical width by the device scale and rounds it to a
+  whole number of device pixels, at least one. A 1 px border is one crisp device
+  pixel at 1x and 1.25x and two at 1.5x and 2x, never a blur across two;
+- under an outline, fills the box only to the middle of the ring and draws the
+  ring over it, so fill and border meet without a gap and the fill's colour
+  doesn't tint the outline's antialiased outer pixels. A translucent outline,
+  such as the Border token, therefore blends with the fill on its inner half
+  and with whatever is behind the box on its outer half. At the one or two
+  device pixels an outline covers, that reads as one edge.
+
+`bounds` is the outside of the box: the outline is drawn inside it. Pass the
+widget's `rect()`, not a rect moved in by half a pixel. Snapping is skipped when
+the painter rotates or shears, or its transform can't be inverted; the box is
+then drawn where it is. `Ui::roundedPath` never snaps: it is plain geometry.
+
+Corners use one continuous-curvature profile (`Ui::cornerSmoothing`, 0.6): the
+curve eases in along each edge instead of meeting it with a sudden circular arc,
+which keeps the outline from kinking where the straight edge ends. A box too
+small for the eased corner falls back towards a circular arc, so pills and
+circles stay round. A box nested inside another uses `Ui::innerRadius(outer,
+inset)` so the two corners stay concentric.
+
+The exported picture's own rounded corners and shadow (`src/core/CaptureStyleRender.cpp`,
+previewed by the editor canvas) keep Qt's shape: they are image content, not app
+chrome, and say so with a `rounded-box:` comment on each such line.
+
+### Loading strips
+
+When a page waits for slow outside work, such as the Proton helper loading an
+account, the top of the page says so with `Ui::ActivityStrip`
+(`src/ui/ActivityStrip.h`) instead of only greying out its controls. The strip is
+a card in the preference-card tokens with a faint accent wash. It holds one line
+of body text that names what is loading ("Loading your Proton account and
+folders…"), a small accent orbit before the line, and a 3 px accent track under it
+where a long dash and a short one sweep across every 2.1 seconds. Its card is
+drawn with `Ui::paintRoundedBox`; the track and dashes are filled from
+`Ui::roundedPath` without snapping, so they move by fractions of a pixel.
+
+- It starts when the request goes out, not when an answer comes back. It stays
+  while the work runs (accepting the request doesn't end it, and a failed status
+  check is retried). It ends when the work finishes, is refused or is no longer
+  available, and at once when the page shows something else. The host works out whether it runs from its own
+  request and job state every time that state changes, so it can't be left
+  running.
+- It opens by growing its own height over about 0.2 s and closes by collapsing
+  over about 0.25 s. The gap under it belongs to the strip, so content below
+  slides instead of jumping.
+- Without style animation, or with reduced motion where Qt reports it (6.12 and
+  later), it opens and closes at once and holds a still frame. No part of it
+  flashes.
+- Controls that can't work until the answer arrives may stay disabled, but their
+  values stay readable.
+- What it shows is readable by agents. The host includes `state()`
+  (`active`, `text`, `visible`) in its inspect answer, as `ui.protonDestination`
+  does.
+
+### The wheel over a closed control
+
+The mouse wheel scrolls the page under the pointer. It never changes the value
+of a closed control. Someone scrolling a long Settings page or History's filters
+passes over dropdowns, number fields, sliders and tabs. If the control under the
+pointer took the wheel, the page would stop scrolling and a setting would change
+without anyone noticing. This was fixed in October 2026 (#26) and came back in
+November (#2117), when new code built its dropdowns straight from Qt.
+
+- Build an ordinary dropdown with `Ui::choiceBox()`.
+- Build every other control that changes its value on the wheel with
+  `Ui::wheelSafe<T>()`: spin boxes, date fields, sliders, tab bars, and
+  dropdowns that need their own Qt class, such as the image editor's
+  `QFontComboBox`. For a tab widget, `wheelSafe` guards the widget's tab bar.
+- A class derived from one of these controls calls `Ui::leaveWheelToPane(this)`
+  in its constructor, as the recording window's `FormatBox` and `MaskBox` do. A
+  class derived from `QTabWidget` calls `Ui::leaveWheelToPane(tabBar())` instead,
+  because the tab bar is what takes the wheel.
+- Controls that Qt creates itself inside one of its own widgets get the guard
+  after the widget is built, by calling `Ui::leaveWheelToPane()` on each. The
+  fallback file dialog does this for its folder and file-type dropdowns
+  (`src/ui/FileDialog.cpp`).
+- Scrolling past such a control doesn't focus it either. Tab and a click still do.
+- An open dropdown list still scrolls. Keys, clicks and the step buttons still
+  change the value.
+- A widget that is itself what the wheel moves, such as the image editor's canvas
+  or the recording timeline, keeps the wheel. Its `wheelEvent` declaration says
+  why in a `wheel-input:` comment.
+
+`tests/ci/test_wheel_input.py` reads `src/` and fails on four things:
+
+- a Qt control of these kinds constructed directly;
+- `Ui::wheelSafe<QComboBox>()`, where `Ui::choiceBox()` belongs;
+- a class derived from one of these controls that doesn't guard itself;
+- a `wheelEvent` override.
+
+A `wheel-input:` comment on the same line marks a deliberate exception to any of
+them. The test reads source text, so it can't catch every way to build a
+control, and review still matters. Two widget tests send wheel events through
+Qt's normal event delivery:
+
+- **Settings:** the values don't change over the guarded controls, and the page
+  scrolls over **Encrypted links**.
+- **Image editor:** the toolbar values don't change, and the canvas neither zooms
+  nor pans.
+
 ## Navigation and window behavior
 
 The main header has the application menu and name on the left, one centered
@@ -174,6 +299,8 @@ write path for the preference; a window-specific theme control must not create a
 second source of truth.
 
 ## Words and actions
+
+How each kind of string is worded is in [interface wording](voice.md).
 
 Use the same action names in the tray, menus, help, accessible names and hotkey
 settings. One table, `Settings::actionTable()`, holds them with their order and

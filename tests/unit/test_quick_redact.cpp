@@ -2,11 +2,15 @@
 // row is recognized words in reading order ("|" starts a new line), the
 // categories asked for, and every match expected as "category: words".
 #include "editor/QuickRedact.h"
+#include "editor/FalseAlarmReport.h"
+#include <QJsonArray>
+#include <QJsonDocument>
 #include "fixtures/Waits.h"
 #include <QCryptographicHash>
 #include <QElapsedTimer>
 #include <QPainter>
 #include <QtTest>
+#include <ctime>
 #include <tuple>
 using namespace putgd::editor;
 namespace {
@@ -46,6 +50,55 @@ Q_DECLARE_METATYPE(putgd::editor::quickRedact::Sources)
 class QuickRedactTest final:public QObject {
  Q_OBJECT
 private slots:
+ // #2134: each match names the rule that fired, for a false-alarm report: its kind and form, and for the
+ // user's own list only "list.word" or the pattern's number, never the word or pattern.
+ void eachMatchNamesItsRule() {
+  const auto token="ghp_"+hexOf("rule2134",36);
+  const auto page=words("mail jane@example.com | call +1 415 555 0100 | host 10.0.0.12 | card 4111 1111 1111 1111 | token "+token);
+  QHash<QString,QString> rules;for(const auto& match:quickRedact::find(page,all))rules[match.category]=match.rule;
+  QCOMPARE(rules.value("email"),QString("email"));QCOMPARE(rules.value("phone"),QString("phone"));QCOMPARE(rules.value("ip"),QString("ip.v4"));
+  QCOMPARE(rules.value("card"),QString("card"));QVERIFY2(rules.value("key").startsWith("key.prefix."),qPrintable(rules.value("key")));
+  const auto listed=words("Project Aurora ticket JIRA-42");
+  quickRedact::Sources sources;sources.terms={"Project Aurora"};sources.patterns={"\\bJIRA-\\d+\\b"};
+  QStringList seen;for(const auto& match:quickRedact::find(listed,{"list"},sources,2000).matches)seen.append(match.rule);
+  QCOMPARE(seen,(QStringList{"list.word","list.pattern.1"}));
+  // A match is still its kind and words: the rule takes no part in comparing two.
+  QCOMPARE((quickRedact::Match{"card",{1,2},"card"}),(quickRedact::Match{"card",{1,2}}));
+ }
+ // #2134: the helper's part of a false-alarm report: each finding's recognized text, words, lines, boxes, marks
+ // and rule, every recognized word, how recognition read the page, and nothing of the user's saved patterns.
+ // Past its size, only the lines around each match are listed.
+ void aFalseAlarmReportListsEachFindingAndItsWords() {
+  falseAlarm::Input input;
+  input.run.candidates=words("Ticket JIRA-42 | call +1 415 555 0100 | Thanks");
+  quickRedact::Sources sources;sources.patterns={"\\bJIRA-\\d+\\b"};
+  input.run.matches=quickRedact::find(input.run.candidates,{"phone","list"},sources,2000).matches;QCOMPARE(input.run.matches.size(),2);
+  for(const auto& match:std::as_const(input.run.matches)){QRect box;for(const int w:match.words)box|=input.run.candidates.at(w).rect;input.run.marks.append({box});}
+  input.run.recognition={{"engine",QJsonObject{{"name","tesseract"},{"version","5.5.0"},{"scale",2.0}}}};input.run.valid=true;
+  input.reportedFrom="prompt";input.image=QSize(800,100);input.findings={{"found",QJsonObject{{"phone",1}}},{"complete",true}};
+  input.covered={{"list",1}};input.categories={"phone","list"};input.cover={"list"};
+  const auto report=falseAlarm::build(input);
+  QCOMPARE(report["reportedFrom"].toString(),QString("prompt"));QCOMPARE(report["recognition"].toObject()["engine"].toObject()["scale"].toDouble(),2.0);
+  const auto findings=report["findings"].toArray();QCOMPARE(findings.size(),2);
+  QHash<QString,QJsonObject> byKind;for(const auto& value:findings)byKind.insert(value.toObject()["kind"].toString(),value.toObject());
+  QCOMPARE(byKind["phone"]["text"].toString(),QString("+1 415 555 0100"));QCOMPARE(byKind["phone"]["rule"].toString(),QString("phone"));
+  QCOMPARE(byKind["phone"]["automatic"].toBool(),false);QCOMPARE(byKind["phone"]["lines"].toArray(),(QJsonArray{1}));QVERIFY(byKind["phone"]["covered"].toBool());
+  QCOMPARE(byKind["list"]["rule"].toString(),QString("list.pattern.1"));QVERIFY(byKind["list"]["automatic"].toBool());
+  const auto listed=report["words"].toObject();QCOMPARE(listed["total"].toInt(),int(input.run.candidates.size()));QCOMPARE(listed["omitted"].toInt(),0);
+  const auto first=byKind["phone"]["words"].toArray().first().toInt();
+  QCOMPARE(listed["list"].toArray().at(first).toObject()["text"].toString(),QString("+1"));
+  QCOMPARE(report["check"].toObject()["automatic"].toArray(),(QJsonArray{"list"}));
+  QVERIFY(!QJsonDocument(report).toJson().contains("\\\\d"));
+  // A page past the word limit lists the lines around each match, and indexes still point into that list.
+  falseAlarm::Input large=input;QString page;
+  for(int line=0;line<falseAlarm::maximumWords/4+10;++line)page+=QStringLiteral("alpha beta gamma delta | ");
+  page+="call +1 415 555 0100";
+  large.run.candidates=words(page);large.run.matches=quickRedact::find(large.run.candidates,{"phone"});QCOMPARE(large.run.matches.size(),1);large.run.marks={{}};
+  const auto trimmed=falseAlarm::build(large);const auto kept=trimmed["words"].toObject();
+  QVERIFY(kept["omitted"].toInt()>0);QVERIFY(kept["listed"].toInt()<=13);
+  const auto index=trimmed["findings"].toArray().first().toObject()["words"].toArray().first().toInt();
+  QVERIFY(index>=0);QCOMPARE(kept["list"].toArray().at(index).toObject()["text"].toString(),QString("+1"));
+ }
  // #1911: the second read of an uncertain token's line is matched apart from
  // the first. Side by side on one row the two readings would be one line:
  // SHORT_SHA=... read twice became a key. A token only the second read got
@@ -146,6 +199,11 @@ private slots:
   QTest::newRow("a card after an editor line number")<<"17 4111 1111 1111 1111"<<QStringList{"card"}<<QStringList{"card: 4111 1111 1111 1111"};
   QTest::newRow("a card after two short numbers")<<"12 34 4111 1111 1111 1111"<<QStringList{"card"}<<QStringList{"card: 4111 1111 1111 1111"};
   QTest::newRow("a card after a phone number")<<"Ada 202-555-0143 5555 5555 5555 4444"<<all<<QStringList{"phone: 202-555-0143","card: 5555 5555 5555 4444"};
+  // #2076: a UPS tracking number whose "1Z" recognition read as "12" is no card; cards numbered from 1
+  // (UATP's 15 digits, Indonesia's GPN 1946… with 16) still are, and a card label still takes the 18 digits.
+  QTest::newRow("a UPS tracking number read as digits is no card")<<"Tracking 128505239413052898 | 124720166656432305"<<QStringList{"card"}<<QStringList{};
+  QTest::newRow("cards numbered from 1 are cards")<<"Airline 1234 567890 12347 | Debit 1946 3400 0000 0005"<<QStringList{"card"}<<QStringList{"card: 1234 567890 12347","card: 1946 3400 0000 0005"};
+  QTest::newRow("a labelled 18-digit number is a card")<<"Card: 128505239413052898"<<QStringList{"card"}<<QStringList{"card: 128505239413052898"};
   QTest::newRow("a tracking number holds no card")<<"Tracking 5744 7621 6827 5217 60 and 9400 1527 3806 7569 1933 50"<<QStringList{"card"}<<QStringList{};
   QTest::newRow("a tracking number after an order number holds no card")<<"13 43358981 5762 9815 7175 3077 6995 30"<<QStringList{"card"}<<QStringList{};
   QTest::newRow("an EAN after a date holds no card")<<"2026-11-22 1043533606843 12"<<QStringList{"card"}<<QStringList{};
@@ -204,6 +262,45 @@ private slots:
   QTest::newRow("axis ticks are no phone")<<"0 20 40 60 80 100"<<all<<QStringList{};
   QTest::newRow("all zeros is no card")<<"0000 0000 0000 0000"<<QStringList{"card"}<<QStringList{};
   QTest::newRow("a screenshot name is no card or phone")<<"Screenshot From 2026-11-22 14-03-57.png"<<all<<QStringList{};
+  // #2076: put.gd's own capture names, as its History window and QR dialog show them, and a date with
+  // its time in the other ways files and logs print one.
+  QTest::newRow("put.gd's capture names are no phone")<<"QR code: Text-2026-11-24-21-54-26.txt | Text- 2026-11-24-21-54-26 | Capture 2026-11-24-21-54-26.png | 2026-11-24-21-54"<<all<<QStringList{};
+  QTest::newRow("a date and time in any separator style is no phone")
+   <<"2026-11-24 21.54.26 | 2026-11-24 21 54 26 | 2026.11.24-21.54.26 | 2026/11/24 21-54-26 | 2026 11 24 21 54 26 | 20261124-215426 | IMG 20261124 215426.jpg | 24/11/2026 21-54-26 | 24.11.2026 21.54 | 24-11-2026 21 54 | 11-24-2026 21-54-26 | 11.24.2026 21.54 | 2026-11-24-215426 | 2026-11-24 2154 | 24.11.2026 21-54-26-123"
+   <<all<<QStringList{};
+  QTest::newRow("a timestamp with milliseconds is no card")<<"Screenshot 2026-11-24-21-54-26-123.png"<<QStringList{"card","phone"}<<QStringList{};
+  // A phone whose digits only could be a date stays one: a compact date, a spaced date without its
+  // spaced minutes, no real month, day or hour. A phone after a date is found whole.
+  QTest::newRow("a phone shaped almost as a date and time is a phone")
+   <<"Tel 20261124 | Tel 1960 11 24 21 | Tel 2026 11 24 2154 | Tel 2026-13-24-21-54-26 | Tel 2026-11-24-24-54-26 | Updated 2026-11-24 202 555 0143 | Tel 06-12-34-56-78"
+   <<QStringList{"phone"}<<QStringList{"phone: 20261124","phone: 1960 11 24 21","phone: 2026 11 24 2154","phone: 2026-13-24-21-54-26","phone: 2026-11-24-24-54-26","phone: 202 555 0143","phone: 06-12-34-56-78"};
+  // Sol on #2078: numbers that do collide with a timestamp's shape. A day-first date needs its minutes, a
+  // fraction of a second has three or six digits, a date is only a timestamp where the number ends,
+  // and a date is a real one.
+  QTest::newRow("a phone that collides with a timestamp's shape is a phone")
+   <<"Tel 06-12-2026-21 | Tel 06-12-2026 78 | Updated 2026-11-24 06 12 34 56 78 | Tel 2026-02-31-21-54-26"
+   <<QStringList{"phone"}<<QStringList{"phone: 06-12-2026-21","phone: 06-12-2026 78","phone: 06 12 34 56 78","phone: 2026-02-31-21-54-26"};
+  QTest::newRow("a phone after a slashed date is no fraction of a second")<<"Updated 2026/11/24 21-54-26-12"<<QStringList{"phone"}<<QStringList{"phone: 2026/11/24 21-54-26-12"};
+  QTest::newRow("a timestamp before another number gives no phone")<<"20261124 215426 1234"<<QStringList{"phone"}<<QStringList{};
+  QTest::newRow("a phone after a compact timestamp is a phone")<<"20261124 215426 555-0123"<<QStringList{"phone"}<<QStringList{"phone: 555-0123"};
+  QTest::newRow("a timestamp before another field is no phone")<<"2026-11-24-21-54-26 1234 | Updated 2026-11-24 21-54-26 1234"<<QStringList{"phone"}<<QStringList{};
+  QTest::newRow("a compact timestamp is no card")<<"Run 20261124215421 done | Run 20261124215421009 done"<<QStringList{"card","phone"}<<QStringList{};
+  // #2076: process IDs, setting counts, versions and file sizes on real screens are no phone numbers;
+  // a phone in the same places still is.
+  QTest::newRow("a process ID and setting counts are no phone")<<"kwin_wayland_wrapper[1445660]: | audit: pid=3945093 auid=4294967295 ses=4294967295"<<QStringList{"phone"}<<QStringList{};
+  QTest::newRow("a phone setting or bracket stays a phone")<<"tel=2025550143 | msisdn=2125550100 | Call [202-555-0143] | Call[202-555-0143] | ph=2025550143 | phone-work=2025550143 | mobileNo=2025550143"<<QStringList{"phone"}
+   <<QStringList{"phone: tel=2025550143","phone: msisdn=2125550100","phone: [202-555-0143]","phone: Call[202-555-0143]","phone: ph=2025550143","phone: phone-work=2025550143","phone: mobileNo=2025550143"};
+  QTest::newRow("a phone after a setting's count is a phone")<<"pid=1234 2025550143 | pid=123456 2025550143 | pid=(202) 555-0143"<<QStringList{"phone"}<<QStringList{"phone: 2025550143","phone: 2025550143","phone: pid=(202) 555-0143"};
+  QTest::newRow("a phone in a setting or bracket that names none is a phone")<<"port=+442079460958 | code=202-555-0143 | phone.pid=2025550143 | Call[2025550143]: | Tlf[2025550143]: | ph.pid=2025550143 | count=202-555-0143 | emergencyContact[2025550143]:"<<QStringList{"phone"}
+   <<QStringList{"phone: port=+442079460958","phone: code=202-555-0143","phone: phone.pid=2025550143","phone: Call[2025550143]:","phone: Tlf[2025550143]:","phone: ph.pid=2025550143","phone: count=202-555-0143","phone: emergencyContact[2025550143]:"};
+  QTest::newRow("a labelled phone with a dotted tail is a phone")<<"Tel 44 20.7946.0958 | Tel=44 20.7946.0958 | 5550123 26.10.7058"<<QStringList{"phone"}<<QStringList{"phone: 44 20.7946.0958","phone: Tel=44 20.7946.0958","phone: 5550123 26.10.7058"};
+  QTest::newRow("a phone in an ls -l file name is a phone")<<"-rw-r--r-- 1 lab lab 42 Oct 27 04:02 5550123 2026-10-27"<<QStringList{"phone"}<<QStringList{"phone: 5550123 2026-10-27"};
+  QTest::newRow("a dotted international phone is a phone")<<"Tel +44.20.7946.0958"<<QStringList{"phone"}<<QStringList{"phone: +44.20.7946.0958"};
+  QTest::newRow("a phone before a date outside ls -l is a phone")<<"Tel 5550123 2026-10-27"<<QStringList{"phone"}<<QStringList{"phone: 5550123 2026-10-27"};
+  QTest::newRow("a ZIP code beside a build number is no phone")<<"67598 26.0909.7058 | 29885 26.1022.6582"<<QStringList{"phone"}<<QStringList{};
+  QTest::newRow("a phone with dots is still a phone")<<"Tel 202.555.0143 | Tel 06.12.34.56.78"<<QStringList{"phone"}<<QStringList{"phone: 202.555.0143","phone: 06.12.34.56.78"};
+  QTest::newRow("a file size before an ISO date is no phone")<<"-rw-r--r-- 1 lab lab 2461343 2026-10-27 04:02 backup.tar.gz"<<all<<QStringList{};
+  QTest::newRow("a phone after a slashed date is a phone")<<"Updated 2026/11/24 0612345678"<<QStringList{"phone"}<<QStringList{"phone: 2026/11/24 0612345678"};
   QTest::newRow("a browser build date is no phone")<<"Mozilla/5.0 (X11; Linux x86_64; rv:120.0) Gecko/20100101 Firefox/120.0"<<all<<QStringList{};
   QTest::newRow("an order number is no phone")<<"Order #10234567 shipped"<<all<<QStringList{};
   // CodeRabbit on #1957: an order number with its "#" read apart; phones an exemption must not take.
@@ -996,6 +1093,98 @@ private slots:
                                {secret,QRect(0,30,512,20),90,1},{"API_KEY=prod",QRect(900,30,96,20),90,1}};
   QVERIFY(found(tabbed,QStringList{"key"}).join(' ').contains(secret));
  }
+ // #2084: hashes in sha256sum and git log output as recognition misreads them, on real screens (#2076's
+ // sweep). Each row is laid out by its characters, 8 px each, so two spaces are a gap of two. A digest
+ // stays visible however recognition split or misread it and its file name; a hex run that only looks
+ // like one stays covered.
+ void misreadHashListings_data() {
+  QTest::addColumn<QStringList>("rows");
+  QTest::addColumn<QStringList>("expected");
+  const auto h64=hexOf("s",64),g64=hexOf("t",64),k64=hexOf("k",64),h40=hexOf("c",40),k40=hexOf("q",40);
+  // A misread digest: £ for f, l for 1, a doubled "Ff", as #2084's examples show. A "^" splits a word
+  // where recognition did, with less than a space between the pieces.
+  auto misread=[](QString hex){hex.replace(0,1,"£");hex.replace(QChar('1'),QChar('l'));return hex.left(30)+"Ff"+hex.mid(31);};
+  QTest::newRow("a SHA-256 split after 42 characters before its file name")<<QStringList{h64.left(42)+"^"+h64.mid(42)+"  Screen-Capture-2026-10-26-00-49-08.png"}<<QStringList{};
+  QTest::newRow("a SHA-256 split after 32 characters")<<QStringList{h64.left(32)+"^"+h64.mid(32)+"  backup-2026-10-27-0402.tar.gz"}<<QStringList{};
+  QTest::newRow("a misread SHA-256 split in three")<<QStringList{misread(h64).left(18)+"^"+misread(h64).mid(18,2)+"^"+misread(h64).mid(20)+"  dump_09-11-2026_06-37.sql.gz"}<<QStringList{};
+  QTest::newRow("a file name with spaces")<<QStringList{h64+"  Screenshot From 2026-11-10 01-21-08.png"}<<QStringList{};
+  QTest::newRow("a file name read without its underscores")<<QStringList{h64+"  IMG 20261019 074707.jpg"}<<QStringList{};
+  QTest::newRow("an extension split off at its dot")<<QStringList{h64+"  IMG_20261117_082356. jpg"}<<QStringList{};
+  QTest::newRow("an extension split in two")<<QStringList{h64+"  IMG_20261102_071115. j pg"}<<QStringList{};
+  QTest::newRow("sha256sum's binary mark read as a word")<<QStringList{h64+" = backup-2026-11-07-1512.tar.gz",g64+" | invoice-INV-2026-75511.pdf"}<<QStringList{};
+  QTest::newRow("sha256sum's binary mark read stuck to the name")<<QStringList{h64+" ~=dump_09-11-2026_06-37.sql.gz"}<<QStringList{};
+  QTest::newRow("a listing row with a name recognition broke, between two others")<<QStringList{h64+"  Capture-2026-10-17-07-34-31.png",g64+"  Sc reen-Capture-2026-10-26-00-49-08 -png",hexOf("u",64)+"  Text-2026-10-24-17-03-03.txt"}<<QStringList{};
+  QTest::newRow("a listing row above one whose digest is garbled")<<QStringList{h64+"  scan_20261121205104.pdf","ececn eee "+g64.mid(28)+"  scan_20261124162004.pdf"}<<QStringList{"key: eee "+g64.mid(28)+" scan_20261124162004.pdf"};
+  // A git log row next to another of its form.
+  const auto logRow=[&](const char* seed){const auto h=hexOf(seed,40);return h.left(7)+" "+h+" 2026-10-02 13:00:00 -0500 release";};
+  QTest::newRow("git log's abbreviated and full hashes")<<QStringList{h40.left(7)+" "+h40+" 2026-10-10 18:00:00 -0500 release 26.1010.6999",logRow("g1")}<<QStringList{};
+  QTest::newRow("git log's full hash misread and split")<<QStringList{logRow("g1"),h40.left(7)+" "+misread(h40).left(29)+"^"+misread(h40).mid(29)+" 2026-10-08 00:00:00 -0500 release"}<<QStringList{};
+  QTest::newRow("git log's hashes with c read as a copyright sign and a cent sign")<<QStringList{logRow("g1"),"©"+h40.mid(1,6)+" ¢"+h40+" 2026-10-18 01:00:00 -0500 release"}<<QStringList{};
+  QTest::newRow("git log's abbreviated hash with its first character lost")<<QStringList{logRow("g1"),h40.mid(1,6)+" "+h40+" 2026-10-01 21:00:00 -0500 release"}<<QStringList{};
+  QTest::newRow("a lockfile's sha256 label read stuck to its value")<<QStringList{"openssl 6.14.38 sha256lJ"+h64,"zstd 2.2.31 sha25elf"+g64}<<QStringList{};
+  QTest::newRow("ps start times are no hex")<<QStringList{"625799 625287 Sat Oct 24 01:26:36 2026 32-17:53:36 75044 /usr/bin/nemo-desktop","625806 625287 Sat Oct 24 01:26:36 2026 32-17:53:36 5912 /usr/libexec/geoclue-2.0/demos/agent"}<<QStringList{};
+  // Fails closed: a hex run that only looks like a listing's row stays covered.
+  QTest::newRow("a hex run before words with no digit stays covered")<<QStringList{k64+"  copied for deploy.sh"}<<QStringList{"key: "+k64+" copied for"};
+  QTest::newRow("a hex run before a name that names a token stays covered")<<QStringList{k64+"  token 2026 deploy.sh"}<<QStringList{"key: "+k64+" token 2026"};
+  QTest::newRow("a hex run a single space before a spaced name stays covered")<<QStringList{k64+" copied 2026 notes.txt"}<<QStringList{"key: "+k64+" copied 2026 notes.txt"};
+  QTest::newRow("a hex run before a token-like word in a name stays covered")<<QStringList{k64+"  backup a1b2c3d4e5 f.txt"}<<QStringList{"key: "+k64+" backup a1b2c3d4e5 f.txt"};
+  QTest::newRow("a hex row with an assignment below a listing row stays covered")<<QStringList{h64+"  Capture-2026-10-17-07-34-31.png",k64+"  API_KEY=prod"}<<QStringList{"key: "+k64+" API_KEY=prod"};
+  QTest::newRow("a hex row naming a secret below a listing row stays covered")<<QStringList{h64+"  Capture-2026-10-17-07-34-31.png",k64+"  my secret"}<<QStringList{"key: "+k64+" my secret"};
+  QTest::newRow("a hex row before a plain word below a listing row stays covered")<<QStringList{h64+"  Capture-2026-10-17-07-34-31.png",k64+"  production"}<<QStringList{"key: "+k64+" production"};
+  QTest::newRow("git log's hashes on a row naming a token stay covered")<<QStringList{k40.left(7)+" "+k40+" rotate token"}<<QStringList{"key: "+k40.left(7)+" "+k40+" rotate token"};
+  QTest::newRow("a bare hex row below a listing row stays covered")<<QStringList{h64+"  Capture-2026-10-17-07-34-31.png",k64}<<QStringList{"key: "+k64};
+  QTest::newRow("a hex run after a short hex word that is not its start stays covered")<<QStringList{"abc1234 "+k40+" 2026-10-10 18:00:00"}<<QStringList{"key: abc1234 "+k40+" 2026-10-10 18:00:00"};
+  QTest::newRow("a 32-character hex run after its own start stays covered")<<QStringList{k64.left(7)+" "+k64.left(32)+" 2026-10-10"}<<QStringList{"key: "+k64.left(7)+" "+k64.left(32)+" 2026-10-10"};
+  QTest::newRow("a hex run beside a clock time stays covered")<<QStringList{"12:00:01 "+k40}<<QStringList{"key: 12:00:01 "+k40};
+  // Sol on #2090.
+  QTest::newRow("a hex row with a date below a listing row stays covered")<<QStringList{h64+"  Capture-2026-10-17-07-34-31.png",k64+"  CREATED 2026-01-01"}<<QStringList{"key: "+k64+" CREATED 2026-01-01"};
+  QTest::newRow("a hex row with a dated sentence below a listing row stays covered")<<QStringList{h64+"  Capture-2026-10-17-07-34-31.png",k64+"  CREATED 2026-01-01."}<<QStringList{"key: "+k64+" CREATED 2026-01-01."};
+  QTest::newRow("a hex row with a date and a short word below a listing row stays covered")<<QStringList{h64+"  Capture-2026-10-17-07-34-31.png",k64+"  rotated 2026-01-01-utc"}<<QStringList{"key: "+k64+" rotated 2026-01-01-utc"};
+  QTest::newRow("a hex row with a date, a dash and an extension word below a listing row stays covered")<<QStringList{h64+"  Capture-2026-10-17-07-34-31.png",k64+"  rotated 2026-01-01 - log"}<<QStringList{"key: "+k64+" rotated 2026-01-01 - log"};
+  QTest::newRow("a hex row with a dated log message and a time zone below a listing row stays covered")<<QStringList{h64+"  Capture-2026-10-17-07-34-31.png",k64+"  rotated 2026-01-01-utc - log"}<<QStringList{"key: "+k64+" rotated 2026-01-01-utc - log"};
+  QTest::newRow("a hex secret split around Feb and a clock-shaped piece stays covered")<<QStringList{k64.left(20)+" Feb 12:34:56 "+k64.mid(20,20)}<<QStringList{"key: "+k64.left(20)+" Feb 12:34:56 "+k64.mid(20,20)};
+  QTest::newRow("a hex secret split around Dec and a clock-shaped piece stays covered")<<QStringList{k64.left(20)+" Dec 12:34:56 "+k64.mid(20,20)}<<QStringList{"key: "+k64.left(20)+" Dec 12:34:56 "+k64.mid(20,20)};
+  QTest::newRow("a hex secret split around year- and clock-shaped pieces stays covered")<<QStringList{k64.left(20)+" 2026 12:34:56 "+k64.mid(20,20)}<<QStringList{"key: "+k64.left(20)+" 2026 12:34:56 "+k64.mid(20,20)};
+  QTest::newRow("a misread sha256 label after an acronym's secret word stays covered")<<QStringList{"APISecret copied from sha256l"+k64}<<QStringList{"key: APISecret copied from sha256l"+k64};
+  QTest::newRow("a hex secret split around a clock-shaped piece stays covered")<<QStringList{k64.left(28)+" 12:34:56 "+k64.mid(28,28)}<<QStringList{"key: "+k64.left(28)+" 12:34:56 "+k64.mid(28,28)};
+  QTest::newRow("a hex secret a space before a digest stays covered")<<QStringList{k64.left(32)+" "+h64.left(32)+"  ubuntu.iso"}<<QStringList{"key: "+k64.left(32)+" "+h64.left(32)+" ubuntu.iso"};
+  QTest::newRow("a hex secret after a glued sha256 label's digest stays covered")<<QStringList{"sha256lJ"+h64+" "+k64}<<QStringList{"key: sha256lJ"+h64+" "+k64};
+  QTest::newRow("a hex secret with a clock-shaped misread inside stays covered")<<QStringList{k40.left(10)+"12:34"+k40.mid(15)}<<QStringList{"key: "+k40.left(10)+"12:34"+k40.mid(15)};
+  QTest::newRow("a lone abbreviated and full hash stays covered")<<QStringList{k40.left(7)+" "+k40+" 2026-10-10"}<<QStringList{"key: "+k40.left(7)+" "+k40+" 2026-10-10"};
+  QTest::newRow("a hex value after a bearer scheme and a misread sha256 label stays covered")<<QStringList{"Authorization: Bearer sha256l"+k64}<<QStringList{"key: Authorization: Bearer sha256l"+k64};
+  QTest::newRow("a misread sha256 label after a key word stays covered")<<QStringList{"Your key is sha256l"+k64}<<QStringList{"key: key is sha256l"+k64};
+  QTest::newRow("a misread sha256 label beside a secret's name stays covered")<<QStringList{"SECRET=sha2S6l"+k64}<<QStringList{"key: SECRET=sha2S6l"+k64};
+ }
+ void misreadHashListings() {
+  QFETCH(QStringList,rows);QFETCH(QStringList,expected);
+  QList<RecognizedWord> page;
+  for(int r=0;r<rows.size();++r){
+   const auto& row=rows.at(r);int splits=0;
+   for(qsizetype at=0;at<row.size();){
+    if(row.at(at)==' '){++at;continue;}
+    if(row.at(at)=='^'){++at;++splits;continue;}
+    qsizetype end=at;while(end<row.size()&&row.at(end)!=' '&&row.at(end)!='^')++end;
+    page.append({row.mid(at,end-at),QRect(int(at-splits)*8,r*18,int(end-at)*8,14),90,r});at=end;
+   }
+  }
+  QCOMPARE(found(page,QStringList{"key","card"}),expected);
+ }
+ // #2084: a stray piece boxed inside the one before it ("fF" read over a digest's middle) breaks no digest.
+ void aStrayPieceBreaksNoDigest() {
+  const auto h64=hexOf("s",64);
+  QList<RecognizedWord> stray{{h64.left(27),QRect(3,0,253,14),90,0},{"fF",QRect(219,0,7,14),90,0},{h64.mid(29),QRect(259,0,255,14),90,0},{"VID_20261026_201759.mp4",QRect(529,0,185,14),90,0}};
+  QCOMPARE(found(stray,QStringList{"key"}),QStringList{});
+ }
+ // #2084 (Sol on #2090): hiding a public digest from the key rule hides no card: a card glued to a hex
+ // field is still a card when cards alone are asked for, at a digest's length too.
+ void cardsInsideHexWords() {
+  const auto glued=QStringLiteral("4111111111111111")+hexOf("z",30);
+  QList<RecognizedWord> card{{glued,QRect(0,0,int(glued.size())*8,14),90,0}};
+  QCOMPARE(found(card,QStringList{"card"}),QStringList{"card: "+glued});
+  const auto sized=QStringLiteral("4111111111111111")+hexOf("z",16);
+  QList<RecognizedWord> listed{{sized,QRect(0,0,int(sized.size())*8,14),90,0},{"refs/tags/v1.4.2",QRect(int(sized.size())*8+16,0,128,14),90,0}};
+  QCOMPARE(found(listed,QStringList{"card"}),QStringList{"card: "+sized});
+ }
  // #1940: a value of no fixed length (a DKIM signature, a kubeconfig certificate) runs on only over rows
  // a wrap leaves, each reaching the right edge: a key's row after the certificate's short last row is
  // not the certificate's.
@@ -1677,21 +1866,21 @@ private slots:
   QVERIFY(result.matches.isEmpty());
  }
  // #1897: lines built to make the key rules work hard stay fast with every kind asked for: long runs of
- // token heads, assignments, URL schemes and token-shaped pieces, as one word and as many.
+ // token heads, assignments, URL schemes and token-shaped pieces, as one word and as many. A page is its
+ // lead, then each unit repeated count times.
  void pathologicalLinesStayFast_data() {
-  QTest::addColumn<QString>("page");
-  const auto repeat=[](const QString& unit,int count){QString out;for(int i=0;i<count;++i)out+=unit;return out;};
-  QTest::newRow("JWT heads in one word")<<repeat("eyJ.",4000);
-  QTest::newRow("token heads in one word")<<repeat(QString("gh")+"p_",3000)+repeat("sk-",3000)+repeat("AK"+QString("IA"),3000);
-  QTest::newRow("token heads as words")<<repeat(QString("gh")+"p_a1B2 ",3000);
-  QTest::newRow("assignments in one word")<<repeat(",TOKEN=a1B2c3D4",2000);
-  QTest::newRow("URL schemes in one word")<<repeat("postgres://u:",2000);
-  QTest::newRow("a long base64 word")<<repeat("aB3dE5fG7hJ9kL1mN3pQ+/",1000);
-  QTest::newRow("many token-shaped words")<<repeat("aB3dE5fG7h ",4000);
+  QTest::addColumn<QString>("lead");QTest::addColumn<QStringList>("units");QTest::addColumn<int>("count");
+  QTest::newRow("JWT heads in one word")<<QString()<<QStringList{"eyJ."}<<4000;
+  QTest::newRow("token heads in one word")<<QString()<<QStringList{QString("gh")+"p_","sk-","AK"+QString("IA")}<<3000;
+  QTest::newRow("token heads as words")<<QString()<<QStringList{QString("gh")+"p_a1B2 "}<<3000;
+  QTest::newRow("assignments in one word")<<QString()<<QStringList{",TOKEN=a1B2c3D4"}<<2000;
+  QTest::newRow("URL schemes in one word")<<QString()<<QStringList{"postgres://u:"}<<2000;
+  QTest::newRow("a long base64 word")<<QString()<<QStringList{"aB3dE5fG7hJ9kL1mN3pQ+/"}<<1000;
+  QTest::newRow("many token-shaped words")<<QString()<<QStringList{"aB3dE5fG7h "}<<4000;
   // #1940 (Sol on #1954): many short segments on one row, each with a run, beside hash words.
-  QTest::newRow("many separated runs beside hash words")<<repeat("sha256 ~~ 9f86d081884c7d659a2feaa0c55ad015 ~~ ",1500);
-  QTest::newRow("many token-shaped lines")<<repeat("aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3 | ",300);
-  QTest::newRow("a PEM begin and many lines")<<QString("-----BEGIN RSA PRIV")+"ATE KEY----- | "+repeat("aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3 | ",400);
+  QTest::newRow("many separated runs beside hash words")<<QString()<<QStringList{"sha256 ~~ 9f86d081884c7d659a2feaa0c55ad015 ~~ "}<<1500;
+  QTest::newRow("many token-shaped lines")<<QString()<<QStringList{"aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3 | "}<<300;
+  QTest::newRow("a PEM begin and many lines")<<QString("-----BEGIN RSA PRIV")+"ATE KEY----- | "<<QStringList{"aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3 | "}<<400;
  }
  // Sol on #1902: the faster search finds what the plain one did.
  void theFastSearchFindsWhatThePlainOneDid() {
@@ -1707,13 +1896,23 @@ private slots:
    QStringList all;for(const auto& m:found(words(page),QStringList{"key"}))all.append(m);
    QVERIFY2(all.join(' ').contains("z7Kq2Lm9Vb4Nqr7mvs1fg2py6nwj3zr4t51"),qPrintable(all.join(" / ")));}
  }
+ // #2112: judged by the thread's CPU time against the same page an eighth as long, not by wall time
+ // against a fixed limit, which a busy runner stretched past it. A matcher that costs a page's length
+ // takes about 8 times as long on 8 times the page, one that costs its square about 64; the wrap chains
+ // of "many token-shaped lines" take about 16.
  void pathologicalLinesStayFast() {
-  QFETCH(QString,page);
-  const auto candidates=words(page);
-  QElapsedTimer clock;clock.start();
-  const auto result=quickRedact::find(candidates,{"email","phone","ip","card","key"});
-  qInfo("%s: %lld ms, %lld words, %lld matches",QTest::currentDataTag(),clock.elapsed(),qint64(candidates.size()),qint64(result.size()));
-  QVERIFY2(clock.elapsed()<putgd::test::scaled(1000),qPrintable(QString::number(clock.elapsed())));
+  QFETCH(QString,lead);QFETCH(QStringList,units);QFETCH(int,count);
+  const auto page=[&](int repeats){QString out=lead;for(const auto& unit:units)for(int i=0;i<repeats;++i)out+=unit;return words(out);};
+  const auto cpuMs=[](const QList<RecognizedWord>& candidates){
+   timespec from{},to{};clock_gettime(CLOCK_THREAD_CPUTIME_ID,&from);
+   quickRedact::find(candidates,{"email","phone","ip","card","key"});
+   clock_gettime(CLOCK_THREAD_CPUTIME_ID,&to);return double(to.tv_sec-from.tv_sec)*1e3+double(to.tv_nsec-from.tv_nsec)/1e6;
+  };
+  const auto whole=page(count),eighth=page(count/8);
+  const double wholeMs=cpuMs(whole),eighthMs=cpuMs(eighth);
+  const auto report=QString("%1 words: %2 ms, %3 words: %4 ms").arg(whole.size()).arg(wholeMs,0,'f',1).arg(eighth.size()).arg(eighthMs,0,'f',1);
+  qInfo("%s: %s",QTest::currentDataTag(),qPrintable(report));
+  QVERIFY2(wholeMs<24*eighthMs,qPrintable(report));
  }
  // M2: progress after the terms and after the patterns, the rest skipped, so a
  // caller that stops waiting keeps what was found.

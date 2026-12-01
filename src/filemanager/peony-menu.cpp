@@ -1,16 +1,30 @@
-// "Upload with put.gd" in Peony's folder views and desktop (#1105). Peony loads
-// this plugin into its own process, so it only builds one action and, when it
-// is chosen, starts the launcher with the selection's URIs, unchanged. Built
+// "Upload with put.gd" and "Upload encrypted with put.gd" (#2119) in Peony's
+// folder views and desktop (#1105). Peony loads this plugin into its own
+// process, so it only builds the two actions and, when one is chosen, starts
+// the launcher with the selection's URIs, unchanged. Built
 // against the libpeony interface headers (inline only) and the distro Qt's
 // headers without linking either: Qt resolves from Peony, and no libpeony
 // symbol is used. QT_NO_VERSION_TAGGING drops the reference a linked QtCore would satisfy.
+// #2136: the encrypted action is left out while the resident's marker exists, one
+// access() per menu (encrypted-entry.h).
+#include "encrypted-entry.h"
 #include <menu-plugin-iface.h>
 #include <QAction>
 #include <QIcon>
 #include <QObject>
 #include <QProcess>
+#include <cstdlib>
+#include <string>
+#include <unistd.h>
 
 namespace {
+
+// The marker under $XDG_DATA_HOME when it is absolute, else ~/.local/share (encrypted-entry.h).
+bool encryptedHidden() {
+  const char *data=std::getenv("XDG_DATA_HOME"), *home=std::getenv("HOME");
+  const std::string base=data && data[0] == '/' ? std::string(data) : std::string(home ? home : "") + "/.local/share";
+  return access((base + "/" PUTGD_FM_ENCRYPTED_HIDDEN).c_str(), F_OK) == 0;
+}
 
 class PutgdPeonyMenu : public QObject, public Peony::MenuPluginInterface {
   Q_OBJECT
@@ -29,11 +43,16 @@ public:
   // Peony re-parents the returned actions to its menu.
   QList<QAction *> menuActions(Types types, const QString &, const QStringList &selection) override {
     if(selection.isEmpty() || !(types.testFlag(DirectoryView) || types.testFlag(DesktopWindow))) return {};
-    auto *action=new QAction(icon(), QStringLiteral("Upload with put.gd"), nullptr);
-    QObject::connect(action, &QAction::triggered, action, [selection] {
-      QProcess::startDetached(QStringLiteral("/usr/bin/putgd-launcher"), QStringList{QStringLiteral("--upload"), QStringLiteral("--")} + selection);
-    });
-    return {action};
+    const auto action=[this, &selection](const QString& label, const QStringList& options) {
+      auto *item=new QAction(icon(), label, nullptr);
+      QObject::connect(item, &QAction::triggered, item, [selection, options] {
+        QProcess::startDetached(QStringLiteral("/usr/bin/putgd-launcher"), options + QStringList{QStringLiteral("--")} + selection);
+      });
+      return item;
+    };
+    QList<QAction *> actions{action(QStringLiteral("Upload with put.gd"), {QStringLiteral("--upload")})};
+    if(!encryptedHidden()) actions << action(QStringLiteral("Upload encrypted with put.gd"), {QStringLiteral("--upload"), QStringLiteral("--encrypt")});
+    return actions;
   }
 private:
   bool enabled_=true;

@@ -1,6 +1,6 @@
 # AppImage prerelease assembly
 
-Build x86_64 on Ubuntu 24.04 (glibc 2.39) with the official Qt 6.12.0 gcc_64
+Build x86_64 on Ubuntu 24.04 (glibc 2.39) with the official Qt 6.12.1 gcc_64
 installation, normal distro GCC/Ninja, CMake 3.30 or newer, and the pinned official AWS SDK.
 This matches the oldest current Cinnamon lab. A build on Ubuntu 26.04/Fedora 44
 is not a compatible substitute: AppImage does not replace glibc.
@@ -15,7 +15,7 @@ runtime. The builder checks all tools before executing them.
 
 ## Build prerequisites
 
-Provision Qt 6.12.0 with the existing pinned install-qt-action in GitHub Actions.
+Provision Qt 6.12.1 with the existing pinned install-qt-action in GitHub Actions.
 Include its native GTK3 platform theme, Wayland platforms, SQL SQLite plugin,
 and Qt Wayland development headers. The image also carries Qt's offscreen platform:
 the resident runs image decoding and previews in `putgd-ui --image-job` on it, and
@@ -38,11 +38,11 @@ other unused database clients are not application dependencies.
 
 Build `extra-cmake-modules` and `layer-shell-qt` at the immutable commits in
 `tools.lock.json`, using their own CMake projects and a private install prefix.
-The locked ECM 6.31.0 requires CMake >=3.30; check `cmake --version` before
+The locked ECM 6.32.0 requires CMake >=3.30; check `cmake --version` before
 provisioning. Ubuntu 24.04's distro CMake 3.28 is too old for this dependency.
 Use a supported builder with CMake >=3.30 already provisioned; do not assemble
-a replacement toolchain. LayerShellQt 6.8.1 requires Qt >=6.11 and ECM >=6.30;
-the locked Qt 6.12.0 and ECM 6.31.0 satisfy those requirements.
+a replacement toolchain. LayerShellQt 6.8.3 requires Qt >=6.11 and ECM >=6.30;
+the locked Qt 6.12.1 and ECM 6.32.0 satisfy those requirements.
 
 ```sh
 cmake -S extra-cmake-modules -B build/ecm -G Ninja -DCMAKE_INSTALL_PREFIX="$DEPENDENCY_PREFIX"
@@ -55,12 +55,12 @@ cmake --install build/layershell
 
 Check out the immutable commits in `tools.lock.json` with ordinary Git, then
 verify `git rev-parse HEAD` against the lock. Clone each `qtLicenseSources` root
-and the `icu` root without building them; these are the matching 6.12.0
+and the `icu` root without building them; these are the matching 6.12.1
 license/source notices for the official binaries and their ICU 73.2. Pass all
 source roots matching the modules actually bundled.
 
 Build QtKeychain at the immutable `qtKeychain` commit in `tools.lock.json`
-(currently 0.17.0, `875f77d9f61bd97fd84cca47ce3bc71186dfbd09`):
+(currently 0.18.0, `e86bc3cbb50b172be61ed857803a372412b6ad85`):
 
 ```sh
 cmake -S qtkeychain -B build/qtkeychain -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_ROOT" -DCMAKE_INSTALL_PREFIX="$DEPENDENCY_PREFIX" -DBUILD_WITH_QT6=ON -DBUILD_TEST_APPLICATION=OFF -DBUILD_TRANSLATIONS=OFF
@@ -77,7 +77,7 @@ image. This keeps the Ubuntu 24.04 compatibility baseline coherent on newer
 hosts. The desktop supplies the running Secret Service/keyring daemon.
 
 The screen recorder `putgd-record` links a pinned upstream FFmpeg (`ffmpeg` in
-`tools.lock.json`, 9.0.2) that `tools/releases/provision-appimage.py` builds into
+`tools.lock.json`, 9.1) that `tools/releases/provision-appimage.py` builds into
 the same dependency prefix with FFmpeg's own `configure`, using exactly the
 options in `media.json` (`--enable-gpl` with libx264 and libx265, nothing
 non-free, no programs, only the demuxers, decoders, encoders, muxers and
@@ -106,7 +106,7 @@ cmake --build --preset release
 
 `putgd-region` must exist: omitting it breaks native KDE region capture.
 `putgd-record` must exist and link each FFmpeg library at the soname the
-dependency prefix's build gives it (9.0: `libavcodec.so.63`); `build-appimage.sh`
+dependency prefix's build gives it (9.x: `libavcodec.so.63`); `build-appimage.sh`
 refuses a helper linked against the distro FFmpeg.
 After the release build, use CMake's `DESTDIR` install into a new staging root.
 Do not reuse stale staging contents.

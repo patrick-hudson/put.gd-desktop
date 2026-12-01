@@ -130,6 +130,7 @@ the last accepted in-memory settings and the bad file so it can be corrected.
 | Each profile's `id`, `label`, `provider` | Unique stable ID, display label, registered adapter ID |
 | Each profile's `settings` | Non-secret settings validated by its provider adapter |
 | Each profile's `credentials` | `keychain` plus a nonempty `reference`, or `session` plus `null` reference |
+| Each profile's `encrypt` | Optional [encrypted links](#encrypted-links-setting) default for new uploads: `mode` `off` (also when absent), `on` or `passphrase`, and `passphraseCredentials` for the passphrase |
 | `archive.keepUploads` | `false`; enables local saving for every new action, independently of its upload destination |
 | `archive.root` | User Documents folder plus `put.gd`; must be absolute |
 | `archive.folders` | `images`, `videos`, `text`, `other`; each absolute or `null` |
@@ -156,9 +157,9 @@ the last accepted in-memory settings and the bad file so it can be corrected.
 | `retention.recentActivityLimit` | 100 visible recent entries; does not prune history |
 | `retention.previewCacheBytes` | 256 MiB, image previews and video posters together; zero disables retained previews and History's previews made on selection (`history.preview`) |
 | `retention.historyRetentionDays` | `null` means no automatic record expiry |
-| `retention.logDays` | Optional, default 14 (1–365): days to keep persistent log files ([diagnostics.md](diagnostics.md#retention)) |
-| `retention.logBytes` | Optional, default 50 MiB (1 MiB–1 GiB): total size of persistent log files; the oldest go first |
-| `preferences.uploadClipboardBehavior` | `each_link` (default, including when absent in older configurations) copies every successful upload link individually; `list` copies an ordered list once overlapping uploads settle |
+| `retention.logDays` | Optional, default 14 (1–365): days to keep persistent log files and false-alarm reports ([diagnostics.md](diagnostics.md#retention)) |
+| `retention.logBytes` | Optional, default 50 MiB (1 MiB–1 GiB): total size of persistent log files; the oldest go first. False-alarm reports have the same limit, counted on their own |
+| `preferences.uploadClipboardBehavior` | `each_link` (default, including when absent in older configurations) copies every successful upload link individually; `list` copies an ordered list once overlapping uploads settle. With `each_link`, one upload of several files (a folder uploaded file by file, several files chosen at once) still copies its links once, as one ordered list (#2127). With `list`, its links join the list of any overlapping uploads |
 | `preferences.regionSelectionMode` | Optional, default `live` (also when absent): region screenshots select over the live desktop, and an open menu must close first (#341). `screenshot_first` captures every monitor before the selector opens; you drag over that frozen frame, open menus included, and the result is cut from it with no second capture (#629). put.gd's own tray menu closes before either mode starts, on GNOME too (#924). Applies to Capture region and Capture region & edit; recording always selects live. Settings → Capture → Region selection, `settings.patch` and MCP `patch_configuration` set it |
 | `preferences.captureDelaySeconds` | Optional integer, `0` (default, also when absent), `3`, `5` or `10`: the delay the tray's and the main window's Capture region, Repeat last region, Capture window, Capture monitor, Capture desktop, Capture region & edit and Copy text from region wait before capturing (scrolling capture and recording never wait), with a countdown that can be cancelled. Chosen in Settings → Capture → Capture delay, in the tray's **Capture delay** submenu and in the main window's **Capture delay** status-band control. A hotkey capture is immediate unless `preferences.captureDelayShortcuts` is on, and `action.invoke` (CLI, MCP `perform_action`) takes its own `delaySeconds` and ignores this preference. `settings.patch` and MCP `patch_configuration` set it. See [capture delay](capture-delay.md) |
 | `preferences.captureDelayShortcuts` | Optional boolean, `false` by default (also when absent): whether a capture started by a hotkey also waits `preferences.captureDelaySeconds`. Settings → Capture → Capture delay → **Also delay captures started by a hotkey**; `settings.patch` and MCP `patch_configuration` set it. See [capture delay](capture-delay.md) |
@@ -479,6 +480,36 @@ Encoding workspace, native frozen monitor frames and the current clipboard resul
 are separate transient/ownership costs. Retry artifacts and previews live on disk;
 previewCacheBytes bounds disk bytes rather than a preloaded image heap.
 
+## Encrypted links setting
+
+A profile's optional `encrypt` key (#2079) is the destination's default for new uploads to it.
+It is the **Encrypted links** setting in Settings → Destinations; [encrypted links](encrypted-links.md)
+has the design.
+
+```json
+"encrypt": {"mode": "passphrase", "passphraseCredentials": {"mode": "keychain", "reference": "putgd/encrypt/s3-1"}}
+```
+
+- `mode` is `off`, `on` or `passphrase`. A profile without `encrypt` is `off`.
+- `passphraseCredentials` is required with `passphrase` and optional otherwise. It is
+  `{"mode": "keychain", "reference": …}` with a reference of 1 to 256 characters, or
+  `{"mode": "session", "reference": null}`. It names the passphrase's own entry, so a
+  keychain reference that any destination's `credentials.reference` or another destination's
+  passphrase also uses is refused. Saving one would replace the other.
+- `mode` `on` or `passphrase` is refused on Proton Drive, which already encrypts end to end,
+  and on Nextcloud, whose share links download HTML files.
+- An invalid `encrypt` fails at `/profiles/encrypt` with "Choose Off, On or On with a passphrase
+  for Encrypted links.", "This destination type can't encrypt links. Set Encrypted links to Off.", "The
+  Encrypted links passphrase needs its own keychain reference, not the destination's." or "The
+  Encrypted links passphrase needs its own keychain reference, not another destination's."
+
+The passphrase itself is never in this file ([credentials](credentials.md)). The setting
+affects uploads accepted after it changes; one upload can turn encryption on or off for itself.
+Other destinations that can't encrypt, such as SFTP without a Link address, keep the setting,
+and their encrypted uploads fail with `encrypt_unavailable`. Settings shows such a destination's
+**Encrypted links** card only while its mode is still on, so **Off** stays reachable (#2145). `encrypt` is not part of the connection
+fingerprint below, so changing it keeps the destination's check records.
+
 ## Destination checks
 
 The resident keeps each destination's last check in `destination-status.json` in the
@@ -565,6 +596,22 @@ What updates the record:
   record.
 - A Test or upload records nothing when, at the moment it finishes, the destination's
   fingerprint or credential revision differs from the ones it started with.
+
+The encrypted-link Test check (#2079) is kept in the same file under `encryptChecks`, keyed by
+profile ID: `passed`, the failure `reason` (at most 300 characters), the connection
+fingerprint it checked and the `credentialRevision` it ran with. Only a Test writes it
+([the Test check](encrypted-links.md#the-test-check)). It counts while the fingerprint matches
+the destination as saved, and is removed with the destination. Loading drops an entry whose
+`credentialRevision` is missing or isn't the destination's current revision. An entry for a
+destination with session-only keys is never written, so it ends with the resident like that
+destination's own record. New credentials stored for the destination, or for another destination that
+shares its keychain entry, remove it too, and a check that ran while the keys changed, or was
+cancelled, records nothing. A Test whose destination was saved with another fingerprint or
+credential revision before it finished runs no check and reports it `untested`. Each
+`destinationStatus` entry carries it as `encrypt`, `{state: passed|failed|untested, reason?,
+fingerprint?}`, also when the destination's own check is untested. `fingerprint` is the one
+the check ran on, so Settings can show an edited, unsaved connection as untested. An upload decides with the fingerprint of the settings it was
+accepted with.
 
 A file that cannot be read whole starts empty. On reading, a revision must be an exact
 integer from 0 to 2^53, and a record's `errorCode` must be one of the refusals above;

@@ -4,6 +4,8 @@ Proton Drive is a provider in the shared upload, retry and history pipeline. The
 Qt app in a Proton-enabled build uses a privately packaged executable built
 from the official Drive SDK and pinned official account/CLI sources. Users of
 that build do not install a CLI, Bun or Node.js. This is a third-party integration, not officially supported by Proton.
+The helper starts with the app's environment minus every `BUN_*` variable, so a
+Bun setting in your shell (such as `BUN_OPTIONS`) never changes how it connects.
 put.gd ships and maintains it as an experimental production integration.
 The 2026-10-15 product decision accepts upstream's readiness position; ongoing
 compatibility, packaging and user recovery are put.gd responsibilities.
@@ -27,8 +29,13 @@ Choose a top-level folder in My files or explicitly create a new put.gd folder,
 and the selection saves automatically. Settings retain its display name alongside
 the folder ID so the picker still shows the selected folder after reopening.
 The Refresh folders button beside Upload folder updates a renamed folder’s display
-name; uploads use the ID. Queries show Loading folders while working and preserve
-the known account email and selection, including when switching destinations.
+name; uploads use the ID. While put.gd asks Proton for something (the account and
+folders, a connection, a new folder or a check), a strip at the top of the page says
+what it is loading. It stays while that work runs; if put.gd can't get the work's
+status, it asks again without ending the strip. The strip goes when the work
+finishes, is refused or is no longer available, or when you show another
+destination. While folders refresh, the known account email and selection stay
+in place.
 Existing configurations without a name keep working. Account setup never uploads a file.
 
 Connect stores the session in the secret service's default collection (the
@@ -162,7 +169,7 @@ changed gets no link. Agents call `operation.retry` with `"scope":"sharing"`
 `retry_would_upload` while another file of the upload still needs its upload
 (#1399, #1496). **Inspect link** only reads: it never makes a link. A row whose
 link is uncertain with no link wanted, such as an interrupted inspection or
-revocation, shows **Sharing outcome needs inspection** and offers Inspect link.
+revocation, shows **Share link status unknown** and offers Inspect link.
 After a crash the notification is not shown again, so the History row is where
 an unfinished link appears.
 
@@ -395,17 +402,45 @@ python3 tools/lab/proton_lab.py lend "$run" --session ID --owner NAME --purpose 
 Under the builder's Proton lock, `lend`:
 1. Copies the guest brokers into the VM and gives the VM the same blank lab keyring.
 2. Exports the builder's session through the [private credential bridge](../../tools/lab/secret_bridge/README.md)
-   and imports it under a new `putgd-lab-UUID` name.
+   and imports it under a new `putgd-lab-UUID` name. If the import fails, `lend` removes
+   the guest entry, and once the removal is confirmed it imports again, once, with new
+   broker processes: under a fresh name, or under the `--guest-reference` name when one was
+   given. There is no second import when the removal is not confirmed: the Proton lock then
+   stays blocked for `recover`. There is also none when the import never reached the guest
+   (`nothing_imported`): `lend` then stops and releases the lock. KDE's keyring refuses about one new process in a hundred
+   ([#1418](https://github.com/patrick-hudson/put.gd-desktop/issues/1418)), so the bridge also
+   repeats a refused keychain call once in the same process.
 3. Runs COMMAND with `PUTGD_LAB_RUN`, `PUTGD_LAB_PROTON_REFERENCE` and
    `PUTGD_LAB_PROTON_RECEIPTS` set.
 4. Quits the guest's put.gd, collects the guest copy and carries it back to the
    builder's entry (an exact compare-and-replace under the production account lock,
-   with `reconcile_carry_back` after an ambiguous reply).
+   with `reconcile_carry_back` after an ambiguous reply). A failed collect is made once
+   more by new broker processes. A new process's read can come back empty for an entry
+   that is there, and only a new process gets past that ([#2111](https://github.com/patrick-hudson/put.gd-desktop/issues/2111)).
+   A failed collect changes neither keychain entry nor the session `lend` holds in memory.
+   Before the second try, `lend` checks the guest keyring as it does for an import and
+   pauses for two seconds. If the second collect fails too, the copy
+   stays outstanding and the lock stays blocked for `recover`.
 5. Deletes only the guest entry.
 
 Receipts go in `~/putgd-lab/proton/receipts/<time>-<run>/` and hold names and states,
-never session material. `lend` also records its outcome in the registry as
-`lastLend`. The smoke test creates a new folder, runs **Check account and folder**
+never session material. `lend.json` also records:
+- `guestKeyring`: the guest keyring's provider, default collection and whether it was just
+  restarted.
+- `provisionTries`: one entry per import try. A try that worked has `imported: true`. A failed
+  try has `failedStep: import` and its cleanup: `pending` until the removal is confirmed, then
+  `confirmed`, or `nothing_imported`. Once its cleanup is settled it also has `keyringAfter`,
+  the guest keyring's state after the failure.
+- `collectTries`: written when a collect failed. Every try has its `attempt` number and its time
+  (`at`). A failed try also has `failedStep: collect` and `keyringAfter`, the guest keyring's
+  state after the failure. The try that worked has `collected: true`.
+- `failedStep` and `failure`: when the lend stopped before COMMAND with nothing left in the
+  guest (step `lend_failed` or `provision_failed_abandoned`). The step is `host_brokers`,
+  `place_brokers`, `prepare_keyring`, `export` or `import`.
+
+When a first import fails and its cleanup is confirmed, its receipt is renamed
+`provision-1.json` before the second try, which uses `provision.json`. `lend` also records its
+outcome in the registry as `lastLend`. The smoke test creates a new folder, runs **Check account and folder**
 against it and requires the `account-folder` scope. It then uploads a synthetic
 image privately into that folder, and creates, inspects and revokes its link. With
 `--pictures` it saves the guest's Destinations and History. It has these options:

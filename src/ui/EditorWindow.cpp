@@ -81,13 +81,12 @@ public:
  Swatch(const QColor& color,QWidget* parent,bool custom=false):QToolButton(parent),color_(color),custom_(custom){setFixedSize(Ui::scaled(32),Ui::scaled(32));setFocusPolicy(Qt::StrongFocus);setCursor(Qt::PointingHandCursor);}
 protected:
  void paintEvent(QPaintEvent*)override{
-  QPainter p(this);p.setRenderHint(QPainter::Antialiasing);const auto& t=Theme::current();const qreal inset=(width()-Ui::scaled(24))/2.0+0.5;const QRectF box=QRectF(rect()).adjusted(inset,inset,-inset,-inset);
-  p.setBrush(custom_?t.surfaceRaised:color_);
-  p.setPen(QPen(t.controlOutline,1));p.drawRoundedRect(box,Ui::Metric::swatchRadius,Ui::Metric::swatchRadius);
+  QPainter p(this);p.setRenderHint(QPainter::Antialiasing);const auto& t=Theme::current();const qreal inset=(width()-Ui::scaled(24))/2.0;const QRectF box=QRectF(rect()).adjusted(inset,inset,-inset,-inset);
+  Ui::paintRoundedBox(&p,box,custom_?t.surfaceRaised:color_,t.controlOutline,Ui::Metric::swatchRadius);
   if(custom_)Ui::icon("add",t.textSecondary).paint(&p,QRect(qRound(box.center().x()-Ui::scaled(14)/2.0),qRound(box.center().y()-Ui::scaled(14)/2.0),Ui::scaled(14),Ui::scaled(14)));
-  if(isChecked()){p.setPen(QPen(t.text,2));p.setBrush(Qt::NoBrush);p.drawRoundedRect(QRectF(rect()).adjusted(1,1,-1,-1),7,7);}
-  else if(underMouse()){p.setPen(QPen(t.borderStrong,1));p.setBrush(Qt::NoBrush);p.drawRoundedRect(QRectF(rect()).adjusted(1.5,1.5,-1.5,-1.5),7,7);}
-  if(hasFocus()&&window()->testAttribute(Qt::WA_KeyboardFocusChange)){p.setPen(QPen(t.accent,1.5));p.setBrush(Qt::NoBrush);p.drawRoundedRect(QRectF(rect()).adjusted(0.75,0.75,-0.75,-0.75),7,7);}
+  if(isChecked())Ui::paintRoundedBox(&p,rect(),{},t.text,7,2);
+  else if(underMouse())Ui::paintRoundedBox(&p,QRectF(rect()).adjusted(1,1,-1,-1),{},t.borderStrong,Ui::innerRadius(7,1));
+  if(hasFocus()&&window()->testAttribute(Qt::WA_KeyboardFocusChange))Ui::paintRoundedBox(&p,rect(),{},t.accent,7,1.5);
  }
 private:QColor color_;bool custom_;
 };
@@ -212,7 +211,7 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
  // The custom picker follows the palette, making two even rows of four rather
  // than six and an orphaned pair; recent custom colours get their own row.
  customColor_=new Swatch({},colorRow_,true);customColor_->setObjectName("customColor");
- customColor_->setToolTip("Custom color…");customColor_->setAccessibleName("Custom color");grid->addWidget(customColor_,cell/4,cell%4);
+ customColor_->setToolTip("Custom color");customColor_->setAccessibleName("Custom color");grid->addWidget(customColor_,cell/4,cell%4);
  grid->setColumnStretch(4,1);layout->addLayout(grid);
  connect(customColor_,&QToolButton::clicked,this,&EditorWindow::pickCustomColor);
  auto* recent=new QWidget(colorRow_);recentLayout_=new QHBoxLayout(recent);recentLayout_->setContentsMargins(0,0,0,0);recentLayout_->setSpacing(Ui::space(Space::xs));recentLayout_->addStretch(1);recent->setObjectName("recentColors");recent->setAccessibleName("Recent custom colors");layout->addWidget(recent);
@@ -237,7 +236,7 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
  properties->addWidget(blurRow_);
  // Step: the number the next click places, or the selected step's number.
  stepRow_=column(panel,layout);stepRow_->setObjectName("editorStep");stepLabel_=fieldLabel("Next number",stepRow_);layout->addWidget(stepLabel_);
- stepNumber_=new QSpinBox(stepRow_);stepNumber_->setObjectName("stepNumber");stepNumber_->setRange(1,editor::maximumStepNumber);stepNumber_->setKeyboardTracking(false);stepNumber_->setAccessibleName("Next step number");stepLabel_->setBuddy(stepNumber_);
+ stepNumber_=Ui::wheelSafe<QSpinBox>(stepRow_);stepNumber_->setObjectName("stepNumber");stepNumber_->setRange(1,editor::maximumStepNumber);stepNumber_->setKeyboardTracking(false);stepNumber_->setAccessibleName("Next step number");stepLabel_->setBuddy(stepNumber_);
  {auto* row=new QHBoxLayout;row->setContentsMargins(0,0,0,0);row->addWidget(stepNumber_);row->addStretch(1);layout->addLayout(row);}
  properties->addWidget(stepRow_);
  connect(stepNumber_,&QSpinBox::valueChanged,this,[this](int value){
@@ -246,10 +245,10 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
   canvas_->setNextStepNumber(value);refresh();
  });
  textRow_=column(panel,layout);layout->addWidget(fieldLabel("Font",textRow_));
- font_=new QFontComboBox(textRow_);font_->setObjectName("textFont");font_->setAccessibleName("Font");font_->setCurrentFont(QFont());font_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);font_->setMinimumContentsLength(8);layout->addWidget(font_);
+ font_=Ui::wheelSafe<QFontComboBox>(textRow_);font_->setObjectName("textFont");font_->setAccessibleName("Font");font_->setCurrentFont(QFont());font_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);font_->setMinimumContentsLength(8);layout->addWidget(font_);
  layout->addWidget(fieldLabel("Size in image pixels",textRow_));
  // Image pixels; applied when typing finishes (Enter or leaving the field) or on each step.
- textSize_=new QSpinBox(textRow_);textSize_->setObjectName("textSize");textSize_->setRange(editor::minimumFontPixels,editor::maximumFontPixels);textSize_->setValue(28);textSize_->setSuffix(" px");
+ textSize_=Ui::wheelSafe<QSpinBox>(textRow_);textSize_->setObjectName("textSize");textSize_->setRange(editor::minimumFontPixels,editor::maximumFontPixels);textSize_->setValue(28);textSize_->setSuffix(" px");
  textSize_->setKeyboardTracking(false);textSize_->setAccessibleName("Text size in image pixels");layout->addWidget(textSize_);
  properties->addWidget(textRow_);
  // Copy text (#1428): what recognition found, the two copies, what it reads, codes.
@@ -258,8 +257,8 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
  {
   // One above the other: side by side they are wider than the panel.
   auto* buttons=new QVBoxLayout;buttons->setContentsMargins(0,0,0,0);buttons->setSpacing(Ui::space(Space::xs));
-  copySelection_=new QPushButton("Copy selection",copyTextRow_);copySelection_->setObjectName("editorCopySelection");copySelection_->setToolTip("Copy the selected words (Ctrl+C)");Ui::role(copySelection_,"primary");
-  copyAllText_=new QPushButton("Copy all text",copyTextRow_);copyAllText_->setObjectName("editorCopyAllText");copyAllText_->setToolTip("Copy every word, and the content of each code on a line of its own");Ui::role(copyAllText_,"quiet");
+  copySelection_=new QPushButton("Copy selection",copyTextRow_);copySelection_->setObjectName("editorCopySelection");copySelection_->setToolTip("Copy selected text (Ctrl+C)");Ui::role(copySelection_,"primary");
+  copyAllText_=new QPushButton("Copy all text",copyTextRow_);copyAllText_->setObjectName("editorCopyAllText");copyAllText_->setToolTip("Copy all recognized text and QR code content");Ui::role(copyAllText_,"quiet");
   buttons->addWidget(copySelection_,0,Qt::AlignLeft);buttons->addWidget(copyAllText_,0,Qt::AlignLeft);layout->addLayout(buttons);
   connect(copySelection_,&QPushButton::clicked,this,[this]{copyRecognizedText(false);});connect(copyAllText_,&QPushButton::clicked,this,[this]{copyRecognizedText(true);});
  }
@@ -273,17 +272,23 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
  quickRedactRow_=column(panel,layout);quickRedactRow_->setObjectName("editorQuickRedact");
  {
   quickRedact_=new QToolButton(quickRedactRow_);quickRedact_->setObjectName("quickRedact");quickRedact_->setText("Quick redact");quickRedact_->setIcon(Ui::icon("redact"));quickRedact_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-  quickRedact_->setPopupMode(QToolButton::InstantPopup);quickRedact_->setAccessibleName("Quick redact");quickRedact_->setToolTip("Add Redact marks over recognized text of one kind");Ui::role(quickRedact_,"quiet");
+  quickRedact_->setPopupMode(QToolButton::InstantPopup);quickRedact_->setAccessibleName("Quick redact");quickRedact_->setToolTip("Add suggested Redact marks by type");Ui::role(quickRedact_,"quiet");
   auto* menu=new QMenu(quickRedact_);menu->setObjectName("quickRedactMenu");menu->setToolTipsVisible(true);
   for(const auto& category:editor::quickRedact::categories()){auto* action=menu->addAction(quickRedactLabel(category));action->setObjectName("quickRedact_"+category);if(category=="key")action->setToolTip(editor::quickRedact::keyShapes().join("\n"));if(category=="list")quickRedactList_=action;connect(action,&QAction::triggered,this,[this,category]{quickRedact({category});});}
   menu->addSeparator();auto* every=menu->addAction("All of these");every->setObjectName("quickRedact_all");connect(every,&QAction::triggered,this,[this]{quickRedact(editor::quickRedact::categories());});
   // Takes back every suggestion still there (one undo step); marks you drew stay.
-  menu->addSeparator();quickRedactRemove_=menu->addAction("Remove suggestions");quickRedactRemove_->setObjectName("quickRedact_remove");quickRedactRemove_->setToolTip("Remove every mark Quick redact suggested and you haven't deleted. Marks you drew stay.");connect(quickRedactRemove_,&QAction::triggered,this,[this]{removeSuggestions();});
+  menu->addSeparator();quickRedactRemove_=menu->addAction("Remove suggestions");quickRedactRemove_->setObjectName("quickRedact_remove");quickRedactRemove_->setToolTip("Clear Quick redact suggestions, keeping marks you drew");connect(quickRedactRemove_,&QAction::triggered,this,[this]{removeSuggestions();});
   setRedactList({},{});
   quickRedact_->setMenu(menu);
-  auto* row=new QHBoxLayout;row->setContentsMargins(0,0,0,0);row->addWidget(quickRedact_);row->addStretch(1);layout->addLayout(row);
-  auto* caution=Ui::label("Suggestions only. Recognition can miss text.","secondary",quickRedactRow_);caution->setObjectName("quickRedactCaution");caution->setWordWrap(true);layout->addWidget(caution);
+  // #2134: Not sensitive, in the editor the sensitive text check opened: saves a false-alarm report.
+  falseAlarm_=new QPushButton("Not sensitive",quickRedactRow_);falseAlarm_->setObjectName("editorFalseAlarm");Ui::role(falseAlarm_,"quiet");falseAlarm_->setAutoDefault(false);
+  falseAlarm_->setToolTip("Save a report for diagnostics that the check found something that isn't sensitive");falseAlarm_->setAccessibleDescription(falseAlarm_->toolTip());falseAlarm_->hide();
+  connect(falseAlarm_,&QPushButton::clicked,this,[this]{if(falseAlarmState_!="saving"&&falseAlarmState_!="saved")emit falseAlarmRequested();});
+  // Side by side where the pane has room for both; stacked otherwise (placeDocument), so neither label clips.
+  auto* row=new QBoxLayout(QBoxLayout::LeftToRight);row->setContentsMargins(0,0,0,0);row->addWidget(quickRedact_,0,Qt::AlignLeft);row->addWidget(falseAlarm_,0,Qt::AlignLeft);row->addStretch(1);layout->addLayout(row);quickRedactButtons_=row;
+  auto* caution=Ui::label("Check the image before uploading. Detection can miss text.","secondary",quickRedactRow_);caution->setObjectName("quickRedactCaution");caution->setWordWrap(true);layout->addWidget(caution);
   quickRedactResult_=new QLabel(quickRedactRow_);quickRedactResult_->setObjectName("quickRedactResult");quickRedactResult_->setWordWrap(true);Ui::role(quickRedactResult_,"body");quickRedactResult_->hide();layout->addWidget(quickRedactResult_);
+  falseAlarmResult_=Ui::label({},"secondary",quickRedactRow_);falseAlarmResult_->setObjectName("editorFalseAlarmResult");falseAlarmResult_->setWordWrap(true);falseAlarmResult_->hide();layout->addWidget(falseAlarmResult_);
  }
  properties->addWidget(quickRedactRow_);
  connect(text_,&EditorTextRecognition::changed,this,[this]{canvas_->update();refresh();});
@@ -293,7 +298,7 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
  // shadow come from Settings → Capture → Capture style (Saved look) or a preset.
  styleRow_=column(panel,layout);styleRow_->setObjectName("editorStyle");
  {
-  styleEnabled_=new QCheckBox("Style this image",styleRow_);styleEnabled_->setObjectName("editorStyleEnabled");styleEnabled_->setAccessibleDescription("Puts the image on a backdrop with padding, rounded corners and a shadow when it is saved or uploaded");layout->addWidget(styleEnabled_);
+  styleEnabled_=new QCheckBox("Style this image",styleRow_);styleEnabled_->setObjectName("editorStyleEnabled");styleEnabled_->setAccessibleDescription("Add a backdrop, padding, rounded corners, and a shadow");layout->addWidget(styleEnabled_);
   layout->addWidget(fieldLabel("Look",styleRow_));
   styleLook_=Ui::choiceBox(styleRow_);styleLook_->setObjectName("editorStyleLook");styleLook_->setAccessibleName("Style look");
   for(const auto& preset:CaptureStyle::presets())styleLook_->addItem(preset.label,preset.id);
@@ -325,17 +330,17 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
  const char* names[4]={"geometryX","geometryY","geometryWidth","geometryHeight"};
  for(int i=0;i<4;++i){
   geometryLabels_[i]=fieldLabel({},geometryFields_);
-  auto* box=new QSpinBox(geometryFields_);box->setObjectName(names[i]);box->setSuffix(" px");box->setKeyboardTracking(false);box->setMinimumWidth(Ui::scaled(64));
+  auto* box=Ui::wheelSafe<QSpinBox>(geometryFields_);box->setObjectName(names[i]);box->setSuffix(" px");box->setKeyboardTracking(false);box->setMinimumWidth(Ui::scaled(64));
   geometryLabels_[i]->setBuddy(box);geometry_[i]=box;
   fields->addWidget(geometryLabels_[i],(i/2)*2,i%2);fields->addWidget(box,(i/2)*2+1,i%2);
   connect(box,&QSpinBox::valueChanged,this,&EditorWindow::applyGeometry);
  }
  layout->addWidget(geometryFields_);properties->addWidget(geometryRow_);properties->addWidget(cropRow_);
  connect(geometryDisclosure_,&QToolButton::toggled,this,[this]{syncGeometry();});
- remove_=new QPushButton(heading);remove_->setObjectName("removeMark");remove_->setAccessibleName("Remove mark");remove_->setProperty("uiDensity","compact");remove_->setIcon(Ui::icon("remove"));remove_->setProperty("uiIconBase",QSize(20,20));remove_->setIconSize(QSize(Ui::scaled(20),Ui::scaled(20)));remove_->setFixedSize(Ui::scaled(28),Ui::scaled(28));remove_->setToolTip("Remove the selected mark (Delete)");Ui::role(remove_,"quiet");remove_->installEventFilter(this);titleRow->addWidget(remove_,0,Qt::AlignTop);
+ remove_=new QPushButton(heading);remove_->setObjectName("removeMark");remove_->setAccessibleName("Remove mark");remove_->setProperty("uiDensity","compact");remove_->setIcon(Ui::icon("remove"));remove_->setProperty("uiIconBase",QSize(20,20));remove_->setIconSize(QSize(Ui::scaled(20),Ui::scaled(20)));remove_->setFixedSize(Ui::scaled(28),Ui::scaled(28));remove_->setToolTip("Remove selected mark (Delete)");Ui::role(remove_,"quiet");remove_->installEventFilter(this);titleRow->addWidget(remove_,0,Qt::AlignTop);
  auto* keyboardHelp=new QToolButton(panel);keyboardHelp->setObjectName("editorKeyboardHelp");keyboardHelp->setProperty("uiFlush",true);keyboardHelp->setText("Keyboard help");keyboardHelp->setAccessibleName("Keyboard help");Ui::disclosure(keyboardHelp);properties->addWidget(keyboardHelp,0,Qt::AlignLeft);
  auto* keyboardText=new KeyboardHelp(panel);keyboardText->setObjectName("editorKeyboardHelpText");
- const QList<QPair<QString,QString>> shortcuts{{"[ / ]","Cycle marks"},{"Arrows","Move"},{"Shift+arrows","Resize"},{"Ctrl+arrows","Move 10 px"},{"Ctrl+Shift+arrows","Resize 10 px"},{"Tab","Focus properties"},{"Delete","Remove mark"},{"Escape","Deselect"},{"Insert","Place mark"},{"Shift+drag","Square, circle, 45° line"},{"Ctrl+Z","Undo"},{"Ctrl+Shift+Z","Redo"},{"Ctrl+Shift+C","Copy image"}};
+ const QList<QPair<QString,QString>> shortcuts{{"[ / ]","Cycle marks"},{"Arrows","Move"},{"Shift+arrows","Resize"},{"Ctrl+arrows","Move 10 px"},{"Ctrl+Shift+arrows","Resize 10 px"},{"Alt+arrows","Pan canvas"},{"Alt+Shift+arrows","Pan canvas farther"},{"Tab","Focus properties"},{"Delete","Remove mark"},{"Escape","Deselect"},{"Insert","Place mark"},{"Shift+drag","Square, circle, 45° line"},{"Ctrl+Z","Undo"},{"Ctrl+Shift+Z","Redo"},{"Ctrl+Shift+C","Copy image"}};
  QStringList keyboardSummary;
  for(const auto& [keys,description]:shortcuts){auto* key=new QLabel(keys,keyboardText);Ui::setMono(key);Ui::role(key,"secondary");auto* meaning=new QLabel(description,keyboardText);meaning->setWordWrap(true);Ui::role(meaning,"secondary");keyboardText->addShortcut(key,meaning);keyboardSummary.append(keys+": "+description);}
  keyboardText->setAccessibleName("Keyboard help");keyboardText->setProperty("text",keyboardSummary.join('\n'));keyboardText->hide();properties->addWidget(keyboardText);
@@ -354,7 +359,7 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
  auto* noticeLayout=new QGridLayout(noticeContent);noticeLayout->setContentsMargins(0,0,0,0);noticeLayout->setSpacing(Ui::space(Space::s));
  noticeText_=new QLabel(notice_);noticeText_->setObjectName("editorPreparationReason");noticeText_->setTextFormat(Qt::PlainText);noticeText_->setWordWrap(true);Ui::role(noticeText_,"secondary");noticeLayout->addWidget(noticeText_,0,0,1,3);noticeLayout->setColumnStretch(2,1);
  keepEditing_=new QPushButton("Keep editing",notice_);keepEditing_->setObjectName("keepEditing");noticeLayout->addWidget(keepEditing_,1,0);
- saveInstead_=new QPushButton("Save a copy…",notice_);saveInstead_->setObjectName("saveCopyInstead");saveInstead_->setToolTip("Save the edited image to a file instead (Ctrl+S)");noticeLayout->addWidget(saveInstead_,1,1);
+ saveInstead_=new QPushButton("Save a copy…",notice_);saveInstead_->setObjectName("saveCopyInstead");saveInstead_->setToolTip("Save edited image to a file (Ctrl+S)");noticeLayout->addWidget(saveInstead_,1,1);
  notice_->hide();footerGrid_->addWidget(notice_,0,0,1,5);
  // Elision keeps the actions reachable; keyboard activation reveals the name.
  destination_=new Ui::ElidedLabel(document);destination_->setElideMode(Qt::ElideRight);destination_->setRevealable(true);destination_->setObjectName("editorDestination");destination_->setTextFormat(Qt::PlainText);Ui::role(destination_,"meta");
@@ -382,7 +387,7 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
  auto* details=Ui::toolButton("Details",{},"quiet",saveFeedback_);details->setObjectName("editorSaveDetails");recoveryRow->insertWidget(0,details);connect(details,&QToolButton::clicked,this,[this]{if(auto* popup=saveError_->fullTextPopup();popup&&popup->isVisible())popup->close();else saveError_->reveal();});
  auto* copyPath=new QAction("Copy full path",savedLabel_);savedLabel_->addAction(copyPath);connect(copyPath,&QAction::triggered,this,&EditorWindow::copySavedPath);
  showFolder_=new QPushButton("Show in folder",saveFeedback_);showFolder_->setObjectName("showSavedCopy");showFolder_->hide();Ui::role(showFolder_,"quiet");recoveryRow->addWidget(showFolder_);
- copyPath_=new QPushButton("Copy path",saveFeedback_);copyPath_->setObjectName("copySavedPath");copyPath_->setToolTip("Copy the saved copy's full path");copyPath_->hide();Ui::role(copyPath_,"quiet");recoveryRow->addWidget(copyPath_);
+ copyPath_=new QPushButton("Copy path",saveFeedback_);copyPath_->setObjectName("copySavedPath");copyPath_->setToolTip("Copy full file path");copyPath_->hide();Ui::role(copyPath_,"quiet");recoveryRow->addWidget(copyPath_);
  savedMore_=Ui::toolButton({}, {},"quiet",saveFeedback_);savedMore_->setIcon(Ui::chromeIcon("more"));savedMore_->setObjectName("editorSavedMore");savedMore_->setAccessibleName("Saved copy actions");savedMore_->setToolTip("Saved copy actions");savedMore_->setPopupMode(QToolButton::InstantPopup);savedMore_->hide();recoveryRow->addWidget(savedMore_);
  auto* savedMenu=new QMenu(savedMore_);savedMore_->setMenu(savedMenu);
  auto* showSaved=savedMenu->addAction("Show in folder");showSaved->setObjectName("showSavedCopyMenu");connect(showSaved,&QAction::triggered,this,&EditorWindow::showSavedCopy);
@@ -391,15 +396,22 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
  saveFeedback_->setDismissible(true,"Dismiss save feedback");auto* dismiss=saveFeedback_->dismissButton();dismiss->setFocusPolicy(Qt::StrongFocus);dismiss->setObjectName("dismissEditorSavedCopy");connect(dismiss,&QToolButton::clicked,this,&EditorWindow::dismissSavedCopy);setTabOrder(showFolder_,copyPath_);setTabOrder(copyPath_,dismiss);setTabOrder(chooseAnother_,dismiss);
  setTabOrder(savedMore_,dismiss);
  for(auto* button:saveFeedback_->findChildren<QAbstractButton*>()){button->setProperty("uiDensity","compact");button->style()->unpolish(button);button->style()->polish(button);}
- folderError_=new Ui::ElidedLabel(saveFeedback_);folderError_->setText("Couldn't open the folder. Use Copy path instead.");folderError_->setObjectName("editorFolderError");folderError_->setTextFormat(Qt::PlainText);Ui::role(folderError_,"body");folderError_->hide();resultRow->addWidget(folderError_,1);feedback->addWidget(result,0,0);feedback->addWidget(actions,0,1);
+ folderError_=new Ui::ElidedLabel(saveFeedback_);folderError_->setText("Couldn't open the folder. Select Copy path instead.");folderError_->setObjectName("editorFolderError");folderError_->setTextFormat(Qt::PlainText);Ui::role(folderError_,"body");folderError_->hide();resultRow->addWidget(folderError_,1);feedback->addWidget(result,0,0);feedback->addWidget(actions,0,1);
 
  message_=new QLabel(result);message_->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);message_->hide();resultRow->insertWidget(0,message_,1);
  // Copy image: the same sanitized PNG as Upload and Save a copy, on the
  // clipboard; nothing uploads and History gains nothing.
- copyImage_=new QPushButton("Copy image",footer);copyImage_->setObjectName("editorCopyImage");copyImage_->setIcon(Ui::icon("copy"));copyImage_->setProperty("uiIconBase",QSize(20,20));copyImage_->setIconSize(QSize(Ui::scaled(20),Ui::scaled(20)));Ui::role(copyImage_,"quiet");copyImage_->setToolTip("Copy the edited image to the clipboard (Ctrl+Shift+C). Nothing is uploaded.");copyImage_->setAccessibleDescription(copyImage_->toolTip());
- save_=new QPushButton("Save a copy…",footer);save_->setObjectName("editorSaveCopy");save_->setIcon(Ui::icon("save"));save_->setProperty("uiIconBase",QSize(20,20));save_->setIconSize(QSize(Ui::scaled(20),Ui::scaled(20)));save_->setToolTip("Save the edited image to a file (Ctrl+S)");footerGrid_->addWidget(copyImage_,2,1);footerGrid_->addWidget(save_,2,2);
+ copyImage_=new QPushButton("Copy image",footer);copyImage_->setObjectName("editorCopyImage");copyImage_->setIcon(Ui::icon("copy"));copyImage_->setProperty("uiIconBase",QSize(20,20));copyImage_->setIconSize(QSize(Ui::scaled(20),Ui::scaled(20)));Ui::role(copyImage_,"quiet");copyImage_->setToolTip("Copy edited image to clipboard (Ctrl+Shift+C)");copyImage_->setAccessibleDescription(copyImage_->toolTip());
+ save_=new QPushButton("Save a copy…",footer);save_->setObjectName("editorSaveCopy");save_->setIcon(Ui::icon("save"));save_->setProperty("uiIconBase",QSize(20,20));save_->setIconSize(QSize(Ui::scaled(20),Ui::scaled(20)));save_->setToolTip("Save edited image to a file (Ctrl+S)");footerGrid_->addWidget(copyImage_,2,1);footerGrid_->addWidget(save_,2,2);
  cancel_=new QPushButton("Cancel",footer);cancel_->setObjectName("editorCancel");Ui::role(cancel_,"quiet");footerGrid_->addWidget(cancel_,2,3);
- upload_=new QPushButton("Upload",uploadGroup);upload_->setObjectName("editorUpload");upload_->setIcon(Ui::icon("upload"));upload_->setProperty("uiIconBase",QSize(20,20));upload_->setIconSize(QSize(Ui::scaled(20),Ui::scaled(20)));Ui::role(upload_,"primary");upload_->setToolTip("Upload the finished, sanitized image (Ctrl+Enter). The source file is not uploaded.");upload_->setAutoDefault(false);uploadRow->addWidget(upload_);footerGrid_->addWidget(uploadGroup,2,4);
+ // #2079: Encrypt, beside Upload: this upload only, starting from the destination's Encrypted links setting.
+ encrypt_=new QPushButton("Encrypt",uploadGroup);encrypt_->setObjectName("editorEncrypt");encrypt_->setCheckable(true);encrypt_->setIcon(Ui::icon("lock"));encrypt_->setProperty("uiIconBase",QSize(20,20));encrypt_->setIconSize(QSize(Ui::scaled(20),Ui::scaled(20)));Ui::role(encrypt_,"quiet");encrypt_->setAutoDefault(false);encrypt_->hide();uploadRow->addWidget(encrypt_);
+ // #2118: where encrypting isn't available, Encrypt stays clickable and a click shows why and what to
+ // do in the feedback line instead of turning on; a disabled button would say nothing.
+ connect(encrypt_,&QPushButton::toggled,this,[this](bool on){
+  if(on&&!encryptAvailable_){{const QSignalBlocker block(encrypt_);encrypt_->setChecked(false);}showEncryptReason();return;}
+  describeEncrypt();emit encryptToggled(on);});
+ upload_=new QPushButton("Upload",uploadGroup);upload_->setObjectName("editorUpload");upload_->setIcon(Ui::icon("upload"));upload_->setProperty("uiIconBase",QSize(20,20));upload_->setIconSize(QSize(Ui::scaled(20),Ui::scaled(20)));Ui::role(upload_,"primary");upload_->setToolTip("Upload edited image (Ctrl+Enter)");upload_->setAutoDefault(false);uploadRow->addWidget(upload_);footerGrid_->addWidget(uploadGroup,2,4);
  root->addWidget(footer);
 
  connect(tools_,&QButtonGroup::idClicked,this,[this](int id){selectTool(Tool(id));});
@@ -523,7 +535,7 @@ void EditorWindow::pickCustomColor(){
  const bool highlight=canvas_->tool()==Tool::Highlight||(shape&&shape->kind==editor::Shape::Kind::Highlight);
  // The dialog's own custom-color grid shows the same recent picks.
  for(int i=0;i<QColorDialog::customCount();++i)QColorDialog::setCustomColor(i,i<recentColors_.size()?QColor(recentColors_[i]):QColor(Qt::white));
- const auto color=QColorDialog::getColor(highlight?highlightColor_:annotationColor_,this,"Custom color");
+ const auto color=QColorDialog::getColor(highlight?highlightColor_:annotationColor_,this,"Custom color — put.gd");
  if(!color.isValid())return;
  // Palette colors are already one click away; only custom colors are remembered.
  bool palette=false;for(auto* swatch:std::as_const(swatches_))palette=palette||swatch->property("swatchColor").value<QColor>()==color;
@@ -550,7 +562,8 @@ void EditorWindow::setDestination(const QString& destination,bool links){
  if(summary.startsWith("Private upload to ")){summary=summary.mid(18);mode="Private upload";}
  else if(summary.startsWith("Upload to ")){summary=summary.mid(10);if(!links)mode="Upload only";else{if(summary.endsWith(" · Shared link"))summary.chop(14);mode="Shared link";}}
  sharingMode_->setText(mode);sharingMode_->setAccessibleName(mode);
- destination_->setText(summary);destination_->setAccessibleName(summary);const auto description="Upload to "+summary+(mode.isEmpty()?QString{}:mode=="Private upload"?QString(" as a private upload"):mode=="Upload only"?QString(" without a link"):QString(" with a shared link"))+" (Ctrl+Enter)";upload_->setToolTip(description);upload_->setAccessibleDescription(description);placeDestination();}
+ destination_->setText(summary);destination_->setAccessibleName(summary);// No upload route (local archive, or no output): the summary already says what the button does.
+ const auto description=(mode.isEmpty()?summary:"Upload edited image to "+summary+(mode=="Private upload"?QString(" as a private upload"):mode=="Upload only"?QString(" without a link"):QString(" with a shared link")))+" (Ctrl+Enter)";upload_->setToolTip(description);upload_->setAccessibleDescription(description);placeDestination();}
 
 void EditorWindow::placeDestination(){
  if(!footerGrid_)return;
@@ -668,6 +681,11 @@ void EditorWindow::placeDocument(){
  auto* cropButtons=qobject_cast<QBoxLayout*>(cropRow_->layout());
  const int cropWidth=findChild<QPushButton*>("applyCrop")->sizeHint().width()+findChild<QPushButton*>("cancelCrop")->sizeHint().width()+cropButtons->spacing();
  cropButtons->setDirection(cropWidth>available?QBoxLayout::TopToBottom:QBoxLayout::LeftToRight);
+ // #2134: Quick redact and Not sensitive, the same way.
+ if(quickRedactButtons_){
+  const int redactWidth=quickRedact_->sizeHint().width()+(falseAlarm_->isVisibleTo(this)?falseAlarm_->sizeHint().width()+quickRedactButtons_->spacing():0);
+  quickRedactButtons_->setDirection(redactWidth>available?QBoxLayout::TopToBottom:QBoxLayout::LeftToRight);
+ }
 }
 
 void EditorWindow::documentEdited(){canvas_->documentChanged();refresh();}
@@ -704,7 +722,7 @@ void EditorWindow::refresh(){
   auto* radius=static_cast<BlurRadius*>(blurRow_);const auto name=pixelate?QStringLiteral("Block size"):QStringLiteral("Blur radius");
   if(radius->label()->text()!=name){radius->label()->setText(name);strengthValue_->setAccessibleName(name);strength_->setAccessibleName(name);
    const auto description=QString("%1 in image pixels, %2 to %3").arg(name).arg(editor::EditDocument::minimumBlur).arg(editor::EditDocument::maximumBlur);strengthValue_->setAccessibleDescription(description);strengthValue_->setToolTip(description);strength_->setAccessibleDescription(description);}
-  blurWarning_->findChild<QLabel*>("editorToolWarning")->setText(pixelate?QStringLiteral("Pixelation may be reversible."):Ui::blurWarningText());
+  blurWarning_->findChild<QLabel*>("editorToolWarning")->setText(pixelate?QStringLiteral("Pixelated text can sometimes be recovered."):Ui::blurWarningText());
  }
  {
   const bool selectedStep=kind(Kind::Step)&&tool!=Tool::Crop;
@@ -745,7 +763,7 @@ void EditorWindow::refresh(){
    {int(Tool::Step),{"Place step","step"}},{int(Tool::Pen),{"Place pen stroke","pen"}},{int(Tool::Ellipse),{"Place ellipse","ellipse"}},{int(Tool::Line),{"Place line","line"}}};
   auto entry=placing.value(int(tool));placeRow_->setVisible(entry.first);
   if(entry.first&&tool==Tool::Blur&&pixelate)entry={"Place pixelation","blur"};
-  if(entry.first){place_->setText(QString::fromUtf8(entry.first));place_->setIcon(Ui::icon(entry.second));place_->setToolTip(QString("%1 in the middle of the image, without the pointer (Insert)").arg(QString::fromUtf8(entry.first)));}
+  if(entry.first){place_->setText(QString::fromUtf8(entry.first));place_->setIcon(Ui::icon(entry.second));place_->setToolTip(QString("%1 in the center of the image (Insert)").arg(QString::fromUtf8(entry.first)));}
  }
  syncGeometry();syncSaved();remove_->setVisible(shape&&tool!=Tool::Crop);
  bool options=false;for(auto* row:{colorRow_,widthRow_,blurRow_,textRow_,cropRow_,geometryRow_,stepRow_,copyTextRow_,quickRedactRow_,styleRow_})options=options||!row->isHidden();
@@ -754,12 +772,12 @@ void EditorWindow::refresh(){
  // Cancel asks about discarding edits once there are any; it says so.
  const bool edited=doc_.modified();
  if(cancel_->text()!=(edited?"Discard…":"Cancel")){
-  cancel_->setText(edited?"Discard…":"Cancel");cancel_->setToolTip(edited?"Discard your edits and close without uploading (asks first)":"Close the editor without uploading");placeDestination();
+  cancel_->setText(edited?"Discard…":"Cancel");cancel_->setToolTip(edited?"Discard edits and close":"Close editor");placeDestination();
  }
  const int percent=int(std::lround(canvas_->zoom()*100));
  status_->setText(canvas_->fitted()?QString("Fit · %1%").arg(percent):QString("%1%").arg(percent));status_->setAccessibleName("Zoom");placeTools();
  for(auto* action:status_->menu()->actions())if(action->isCheckable())action->setChecked(action->data().toInt()==(canvas_->fitted()?0:percent));
- status_->setToolTip("Zoom: Ctrl+plus / Ctrl+minus. Fit: Ctrl+0. Actual size: Ctrl+1.\nCanvas pan: Alt+arrows; Alt+Shift+arrows pan farther.");status_->setAccessibleDescription(QString("%1% · %2").arg(percent).arg(canvas_->fitted()?"Fit to window":"Custom zoom")+". "+status_->toolTip());
+ status_->setToolTip("Zoom (Ctrl+plus, Ctrl+minus), fit (Ctrl+0), or 100% (Ctrl+1)");status_->setAccessibleDescription(QString("%1% · %2").arg(percent).arg(canvas_->fitted()?"Fit to window":"Custom zoom")+". "+status_->toolTip());
 }
 
 void EditorWindow::syncGeometry(){
@@ -814,7 +832,7 @@ bool EditorWindow::saveCopy(){
 }
 void EditorWindow::chooseCopy(const QString& path){
  const QFileInfo target(path);
- chooser_->open({FileDialog::Mode::Save,"Save a copy",target.absolutePath(),target.fileName(),{{"PNG image",{"*.png"}}}},[this](const FileDialog::Result& result){
+ chooser_->open({FileDialog::Mode::Save,"Save a copy — put.gd",target.absolutePath(),target.fileName(),{{"PNG image",{"*.png"}}}},[this](const FileDialog::Result& result){
   if(busy_||savingCopy_)return;
   if(result.failed()){showSaveFailed({},result.error);return;}
   if(!result.chosen())return;
@@ -872,7 +890,7 @@ bool EditorWindow::exportForCopy(ExportDone done,std::function<QString(const QBy
  // The same snapshot and render as Save a copy, off the GUI thread.
  auto snapshot=doc_.snapshotForExport();
  copying_=true;lastCopy_={{"status","copying"}};
- for(auto* button:{save_,saveInstead_,chooseAnother_,upload_,cancel_,copyImage_})button->setEnabled(false);
+ for(auto* button:{save_,saveInstead_,chooseAnother_,upload_,cancel_,copyImage_,encrypt_})button->setEnabled(false);
  copyImage_->setMinimumWidth(copyImage_->sizeHint().width());copyImage_->setText("Copying…");
  struct Result {QByteArray png;QSize size;QString staged;};
  auto result=std::make_shared<Result>();
@@ -886,7 +904,7 @@ bool EditorWindow::exportForCopy(ExportDone done,std::function<QString(const QBy
 }
 void EditorWindow::showCopied(){
  copying_=false;lastCopy_={{"status","copied"}};
- for(auto* button:{save_,saveInstead_,chooseAnother_,upload_,cancel_,copyImage_})button->setEnabled(!busy_);
+ for(auto* button:{save_,saveInstead_,chooseAnother_,upload_,cancel_,copyImage_})button->setEnabled(!busy_);encrypt_->setEnabled(!busy_);
  // Brief confirmation on the button itself; its width holds still.
  copyImage_->setText("Image copied");copyImage_->setAccessibleName("Image copied");
  QAccessibleEvent event(copyImage_,QAccessible::NameChanged);QAccessible::updateAccessibility(&event);
@@ -895,7 +913,7 @@ void EditorWindow::showCopied(){
 }
 void EditorWindow::showCopyFailed(const QString& reason){
  copying_=false;lastCopy_={{"status","failed"},{"reason",reason}};++copyFeedback_;
- for(auto* button:{save_,saveInstead_,chooseAnother_,upload_,cancel_,copyImage_})button->setEnabled(!busy_);
+ for(auto* button:{save_,saveInstead_,chooseAnother_,upload_,cancel_,copyImage_})button->setEnabled(!busy_);encrypt_->setEnabled(!busy_);
  copyImage_->setText("Copy image");copyImage_->setAccessibleName("Copy image");
  setFailure("Couldn't copy the image: "+reason);
 }
@@ -932,10 +950,10 @@ void EditorWindow::showSaveFailed(const QString& path,const QString& reason){
  saveTarget_->setText(file.fileName());
  saveTarget_->hide();
  const auto where=path.isEmpty()?QStringLiteral("the copy"):file.absoluteFilePath();
- saveError_->setText(QString("Couldn't save: %1").arg(reason.trimmed()));saveError_->setRevealText(where+"\n\n"+saveError_->text()+"\nYour edits are kept.");
+ saveError_->setText(QString("Couldn't save: %1").arg(reason.trimmed()));saveError_->setRevealText(where+"\n\n"+saveError_->text());
  saveTarget_->setToolTip(where);saveTarget_->setAccessibleDescription(where);
- saveError_->setToolTip(path.isEmpty()?QStringLiteral("Your edits are kept."):QString("%1\nYour edits are kept.").arg(where));saveError_->setAccessibleName("Save a copy failed");
- saveError_->setAccessibleDescription(QString("Couldn't save %1: %2. Your edits are kept.").arg(where,why));
+ saveError_->setToolTip(path.isEmpty()?QString():QString("%1").arg(where));saveError_->setAccessibleName("Save a copy failed");
+ saveError_->setAccessibleDescription(QString("Couldn't save %1: %2.").arg(where,why));
  saveError_->show();savedLabel_->hide();showFolder_->hide();copyPath_->hide();chooseAnother_->show();
  header_->setDocument("Edit image","Not uploaded");saveFeedbackVisible_=true;placeDestination();saveFeedback_->announce(saveError_->accessibleDescription());
 }
@@ -955,7 +973,7 @@ bool EditorWindow::showSavedCopy(){
  folderError_->hide();
  host::showInFolder(path,[self,request](const QJsonObject& result){
   if(!self||self->folderRequest_!=request)return;
-  self->lastShowInFolder_=result;self->saveError_->setText("Couldn't open folder");self->saveError_->setRevealText(self->lastSave_["path"].toString()+"\n\nCouldn't open the folder. Use Copy path instead.");
+  self->lastShowInFolder_=result;self->saveError_->setText("Couldn't open folder");self->saveError_->setRevealText(self->lastSave_["path"].toString()+"\n\nCouldn't open the folder. Select Copy path instead.");
   if(!result["opened"].toBool()){self->saveFeedbackTimer_->stop();self->saveFeedbackVisible_=true;}else if(self->saveFeedbackVisible_)self->saveFeedbackTimer_->start(6000);
   self->syncSaved();self->placeDestination();if(!result["opened"].toBool())self->saveFeedback_->announce(self->folderError_->text());
  });
@@ -987,6 +1005,9 @@ void EditorWindow::setFailure(const QString& message){saveFeedbackTimer_->stop()
 void EditorWindow::showPreparationFailed(const QString& reason){
  // Nothing was handed off: the draft and its controls come back as they were.
  busy_=false;for(auto* widget:actionable())widget->setEnabled(true);unsetCursor();
+ // Encrypt keeps its own rule: On only where the destination can encrypt, Off always; a click
+ // where it can't says why (#2118).
+ encrypt_->setEnabled(true);
  message_->hide();destination_->setVisible(!destination_->text().isEmpty());
  setNotice(reason);refresh();keepEditing_->setFocus();
 }
@@ -995,6 +1016,41 @@ void EditorWindow::setNotice(const QString& reason){
  notice_->setVisible(!reason.isEmpty());save_->setVisible(reason.isEmpty());placeDestination();
 }
 
+void EditorWindow::setEncrypt(const QJsonObject& encrypt) {
+ if(encrypt.isEmpty()){encrypt_->hide();return;}
+ encryptAvailable_=encrypt.value("available").toBool();encryptReason_=encrypt.value("reason").toString();
+ // #2145: a destination that can never encrypt shows no toggle; its reason still answers an agent.
+ encryptUnsupported_=!encrypt.value("shown").toBool(true);
+ if(encryptUnsupported_){encryptAvailable_=false;{const QSignalBlocker block(encrypt_);encrypt_->setChecked(false);}encrypt_->hide();return;}
+ {const QSignalBlocker block(encrypt_);encrypt_->setChecked(encrypt.value("on").toBool());}
+ // Off is always possible; On only where the destination passed its encrypted-page check, and a
+ // click where it didn't shows why (#2118).
+ encrypt_->setEnabled(true);
+ encrypt_->setToolTip(encryptAvailable_?QStringLiteral("Encrypt this upload. Only someone with the full link can open it"):encryptReason_);
+ describeEncrypt();
+ encrypt_->show();
+}
+void EditorWindow::describeEncrypt() {
+ const auto state=encrypt_->isChecked()?QStringLiteral("On"):QStringLiteral("Off");
+ encrypt_->setAccessibleDescription(encryptAvailable_||encryptReason_.isEmpty()?state:state+". "+encryptReason_);
+}
+void EditorWindow::showEncryptReason() {
+ if(encryptReason_.isEmpty()||busy_||savingCopy_)return;
+ saveFeedbackTimer_->stop();message_->setText(encryptReason_);message_->setWordWrap(true);Ui::role(message_,"secondary");message_->show();placeDestination();saveFeedback_->announce(encryptReason_);
+}
+bool EditorWindow::setEncryptOn(bool on,QString* refusal) {
+ if(encryptUnsupported_){if(!on)return true;*refusal=encryptReason_;return false;}
+ if(encrypt_->isHidden()){*refusal=QStringLiteral("This edit has no upload destination.");return false;}
+ if(on&&!encryptAvailable_){*refusal=encryptReason_;showEncryptReason();return false;}
+ // Asking for the state it already has changes nothing and succeeds.
+ if(on==encrypt_->isChecked())return true;
+ if(!encrypt_->isEnabled()){*refusal=QStringLiteral("Encrypt can't be changed right now.");return false;}
+ encrypt_->setChecked(on);return true;
+}
+QJsonObject EditorWindow::encryptState() const {
+ QJsonObject out{{"shown",!encrypt_->isHidden()},{"on",encrypt_->isChecked()},{"available",encryptAvailable_},{"enabled",encrypt_->isEnabled()}};
+ if(!encryptReason_.isEmpty())out["reason"]=encryptReason_;return out;
+}
 QJsonObject EditorWindow::viewState() const {
  const auto& style=canvas_->style();const auto selected=canvas_->selected();
  QJsonObject message;if(!message_->isHidden())message={{"text",message_->text()},{"tone",message_->property("visualRole").toString()}};
@@ -1009,7 +1065,7 @@ QJsonObject EditorWindow::viewState() const {
   {"message",message.isEmpty()?QJsonValue():QJsonValue(message)},{"lastSave",save.isEmpty()?QJsonValue():QJsonValue(save)},
   {"saveFeedbackVisible",saveFeedbackVisible_&&!busy_&&!savingCopy_},{"saveDetailsOpen",saveError_->fullTextPopup()&&saveError_->fullTextPopup()->isVisible()},
   {"lastShowInFolder",lastShowInFolder_.isEmpty()?QJsonValue():QJsonValue(lastShowInFolder_)},{"lastCopiedPath",lastCopiedPath_.isEmpty()?QJsonValue():QJsonValue(lastCopiedPath_)},
-  {"cancelLabel",cancel_->text()},{"destination",QJsonObject{{"text",destination_->text()+(sharingMode_->text().isEmpty()?QString():" · "+sharingMode_->text())},{"sharingMode",sharingMode_->text()},{"above",destinationAbove_}}},
+  {"encrypt",encryptState()},{"cancelLabel",cancel_->text()},{"destination",QJsonObject{{"text",destination_->text()+(sharingMode_->text().isEmpty()?QString():" · "+sharingMode_->text())},{"sharingMode",sharingMode_->text()},{"above",destinationAbove_}}},
   {"preparationFailure",notice_->isHidden()?QJsonValue():QJsonValue(QJsonObject{{"text",noticeText_->text()}})},
   {"keyboardHelp",QJsonObject{{"open",findChild<QToolButton*>("editorKeyboardHelp")->isChecked()},{"text",findChild<QWidget*>("editorKeyboardHelpText")->property("text").toString()}}},
   {"discardConfirmation",QJsonObject{{"open",bool(discard_)},{"text",discard_?QJsonValue(discard_->property("confirmationText").toString()):QJsonValue()}}}};
@@ -1024,7 +1080,7 @@ QJsonObject EditorWindow::viewCommand(const QJsonObject& params,QString& code,QS
  if(busy_)return fail("editor_finalizing","The edit was already submitted or discarded");
  // A drag in progress owns the document's current undo step: a change made now would join it, and abandoning the drag
  // would roll it back after the agent was told it worked. Every action that edits the document or changes what is selected waits for the drag.
- if(QStringList{"removeMark","removeSuggestions","place","geometry","applyCrop","blurStyle","stepNumber","select","selectNext","selectPrevious","selectAffectedText"}.contains(action)&&doc_.inGesture())return fail("editor_busy","A mark is being dragged; try again when the drag ends");
+ if(QStringList{"removeMark","removeSuggestions","place","geometry","applyCrop","blurStyle","stepNumber","select","selectNext","selectPrevious","selectAffectedText"}.contains(action)&&doc_.inGesture())return fail("editor_busy","A mark is being dragged. Try again when the drag ends.");
  // Keep editing answers the discard question, else dismisses a preparation
  // failure: both buttons carry that label.
  if(action=="keepEditing"||action=="confirmDiscard"){
@@ -1124,8 +1180,8 @@ void EditorWindow::requestCancel(){
  if(busy_||savingCopy_||copying_)return;
  if(discard_){discard_->raise();discard_->activateWindow();return;}
  if(!doc_.modified()){emit cancelRequested();return;}
- const auto text=QString("Discard your edits and close the editor?\nNothing has been uploaded. Your marks and crop will be lost%1.").arg(lastSave_.value("status")=="saved"?"; copies you saved stay":"");
- auto* box=Ui::confirm(this,"Discard edits?",text,"Discard edits",QStringLiteral("Keep editing"),true);
+ const auto text=lastSave_.value("status")=="saved"?QStringLiteral("Discard edits and close?\nYour unsaved edits will be lost. Copies you saved stay."):QStringLiteral("Discard edits and close?\nYour unsaved edits will be lost.");
+ auto* box=Ui::confirm(this,"Discard edits — put.gd",text,"Discard edits",QStringLiteral("Keep editing"),true);
  auto* keep=box->button(QMessageBox::Cancel);keep->setObjectName("keepEditingConfirm");
  box->setWindowModality(Qt::WindowModal);box->setAttribute(Qt::WA_DeleteOnClose);
  connect(box,&QDialog::finished,this,[this,box](int result){
@@ -1190,7 +1246,7 @@ void EditorWindow::rebuildCodes(){
 }
 void EditorWindow::textOutcome(const QString& what,Error error,int characters,TextDone done){
  const auto status=!error?QStringLiteral("copied"):error.code=="copy_suppressed"?QStringLiteral("suppressed"):QStringLiteral("failed");
- textFeedback_->setText(status=="copied"?QString("Copied %1").arg(what):status=="suppressed"?QStringLiteral("Text not copied: the clipboard changed"):"Text could not be copied: "+error.message);
+ textFeedback_->setText(status=="copied"?QString("Copied %1").arg(what):status=="suppressed"?QStringLiteral("Text not copied because your clipboard changed"):"Couldn't copy the text: "+error.message);
  Ui::role(textFeedback_,status=="copied"?"secondary":"danger");textFeedback_->show();
  if(done){if(status=="failed")done(error,{});else done({},{{"copyStatus",status},{"characters",characters}});}
 }
@@ -1219,8 +1275,8 @@ void EditorWindow::openCode(int index,TextDone done){
  if(!link.isValid()){if(done)done({"link_unsupported","Only an http or https link opens",{}},{});return;}
  // At once, with no dialog: the whole link is already in the code's row.
  host::openLink(link,[g=QPointer<EditorWindow>(this),done](const QJsonObject& result){
-  if(g&&!result["opened"].toBool()){g->textFeedback_->setText("The link could not be opened");Ui::role(g->textFeedback_,"danger");g->textFeedback_->show();}
-  if(done){if(result["opened"].toBool())done({},result);else done({"link_not_opened","The link could not be opened on this desktop",result},{});}
+  if(g&&!result["opened"].toBool()){g->textFeedback_->setText("Couldn't open the link.");Ui::role(g->textFeedback_,"danger");g->textFeedback_->show();}
+  if(done){if(result["opened"].toBool())done({},result);else done({"link_not_opened","Couldn't open the link on this desktop.",result},{});}
  });
 }
 bool EditorWindow::parseRedactText(const QJsonObject& entry,QStringList& categories,QStringList& terms,QStringList& patterns,QString& code,QString& message){
@@ -1250,7 +1306,7 @@ bool EditorWindow::parseRedactText(const QJsonObject& entry,QStringList& categor
  return true;
 }
 QJsonObject EditorWindow::applyCommands(const QJsonArray& commands,QString& code,QString& message){
- if(doc_.inGesture()){code="editor_busy";message="A mark is being dragged; try again when the drag ends";return {};}
+ if(doc_.inGesture()){code="editor_busy";message="A mark is being dragged. Try again when the drag ends.";return {};}
  QJsonArray created;
  if(!editor::Commands::apply(doc_,commands,created,code,message))return {};
  documentEdited();
@@ -1260,7 +1316,25 @@ void EditorWindow::setRedactList(QStringList terms,QStringList patterns){
  redactTerms_=std::move(terms);redactPatterns_=std::move(patterns);
  // Nothing saved: the entry says where to add words and stays off (agents can still pass terms).
  const bool empty=redactTerms_.isEmpty()&&redactPatterns_.isEmpty();
- if(quickRedactList_){quickRedactList_->setEnabled(!empty);quickRedactList_->setToolTip(empty?QStringLiteral("Add words or patterns in Settings → Capture → Text recognition."):QStringLiteral("Words and patterns saved in Settings → Capture → Text recognition."));}
+ if(quickRedactList_){quickRedactList_->setEnabled(!empty);quickRedactList_->setToolTip(empty?QStringLiteral("Add words or patterns in Settings → Text & redaction → My redaction list"):QStringLiteral("Use words and patterns from Settings → Text & redaction → My redaction list"));}
+}
+void EditorWindow::offerFalseAlarm(bool offered){
+ falseAlarmOffered_=offered;falseAlarm_->setVisible(offered);falseAlarm_->setEnabled(offered);
+ if(!offered){falseAlarmResult_->hide();falseAlarmState_=QStringLiteral("none");falseAlarmName_.clear();}
+ QTimer::singleShot(0,this,&EditorWindow::placeDocument);
+}
+void EditorWindow::showFalseAlarm(const QString& state,const QString& text,const QString& name){
+ falseAlarmState_=state;falseAlarm_->setEnabled(state=="failed");if(!name.isEmpty())falseAlarmName_=name;
+ // Saved once: the button goes, and the line says so.
+ falseAlarm_->setVisible(falseAlarmOffered_&&state!="saved");
+ falseAlarmResult_->setText(text);Ui::role(falseAlarmResult_,state=="failed"?"danger":"secondary");falseAlarmResult_->setVisible(!text.isEmpty());
+ QTimer::singleShot(0,this,&EditorWindow::placeDocument);
+}
+QJsonObject EditorWindow::falseAlarmState() const {
+ QJsonObject state{{"offered",falseAlarmOffered_},{"state",falseAlarmState_}};
+ if(!falseAlarmResult_->text().isEmpty())state["message"]=falseAlarmResult_->text();
+ if(!falseAlarmName_.isEmpty())state["name"]=falseAlarmName_;
+ return state;
 }
 int EditorWindow::removeSuggestions(){
  if(busy_)return 0;
@@ -1270,11 +1344,11 @@ int EditorWindow::removeSuggestions(){
 }
 void EditorWindow::quickRedact(const QStringList& categories,TextDone done,QStringList terms,QStringList patterns,QStringList first){
  if(quickRedacting_){if(done)done({"editor_busy","Quick redact is already waiting for recognition",{}},{});return;}
- if(doc_.inGesture()){if(done)done({"editor_busy","A mark is being dragged; try again when the drag ends",{}},{});return;}
+ if(doc_.inGesture()){if(done)done({"editor_busy","A mark is being dragged. Try again when the drag ends.",{}},{});return;}
  // The list alone, with nothing saved and nothing given: there is nothing to find, so no recognition starts (and none can fail).
  if(categories==QStringList{"list"}&&redactTerms_.isEmpty()&&redactPatterns_.isEmpty()&&terms.isEmpty()&&patterns.isEmpty()){
   if(busy_){if(done)done({"editor_finalizing","The edit was already submitted or discarded",{}},{});return;}
-  quickRedactResult_->setText("Your redaction list is empty. Add words in Settings → Capture → Text recognition.");Ui::role(quickRedactResult_,"body");quickRedactResult_->show();
+  quickRedactResult_->setText("Your redaction list is empty. Add words in Settings → Text & redaction → My redaction list.");Ui::role(quickRedactResult_,"body");quickRedactResult_->show();
   if(done)done({},{{"created",QJsonArray{}},{"counts",QJsonObject{{"list",0}}}});
   return;
  }
@@ -1283,7 +1357,7 @@ void EditorWindow::quickRedact(const QStringList& categories,TextDone done,QStri
  text_->whenRecognized([g=QPointer<EditorWindow>(this),categories,done,dragWait,terms=std::move(terms),patterns=std::move(patterns),first=std::move(first)](Error error){
   if(!g)return;
   const auto stopWith=[&](const QString& text,const char* role,Error failure){g->quickRedacting_=false;g->quickRedactResult_->setText(text);Ui::role(g->quickRedactResult_,role);g->refresh();if(done)done(failure,{});};
-  if(g->busy_){stopWith("Quick redact added nothing: the edit was already submitted.","danger",{"editor_finalizing","The edit was already submitted or discarded",{}});return;}
+  if(g->busy_){stopWith("Quick redact added no marks because the edit was submitted or discarded.","danger",{"editor_finalizing","The edit was already submitted or discarded",{}});return;}
   if(error){stopWith(error.code=="edit_stale"?QStringLiteral("A redaction or the crop changed, so nothing was added. Try again."):error.message,"danger",error);return;}
   // The saved list and an agent's own terms, for this run (#1618). Never stored or logged. The account is
   // looked up by the runner, on its worker thread, only when name is chosen.
@@ -1308,18 +1382,19 @@ void EditorWindow::quickRedact(const QStringList& categories,TextDone done,QStri
     g->quickRedacting_=false;
     const auto fail=[&](const QString& text,Error failure){g->quickRedactResult_->setText(text);Ui::role(g->quickRedactResult_,"danger");g->refresh();if(done)done(failure,{});};
     if(g->doc_.inGesture()){fail("A mark was still being dragged, so nothing was added. Try again.",{"editor_busy","A mark was still being dragged while Quick redact waited",{}});return;}
-    if(g->busy_){fail("Quick redact added nothing: the edit was already submitted.",{"editor_finalizing","The edit was already submitted or discarded",{}});return;}
+    if(g->busy_){fail("Quick redact added no marks because the edit was submitted or discarded.",{"editor_finalizing","The edit was already submitted or discarded",{}});return;}
     if(g->text_->revision()!=revision){fail("A redaction or the crop changed, so nothing was added. Try again.",{"edit_stale","A Redact mark or the crop changed while Quick redact was matching",{}});return;}
     // Every match is ordinary Redact marks, all added as one undo step. A mark the user deleted from an earlier run is not added back.
     QJsonObject counts;for(const auto& category:categories)counts[category]=0;QJsonArray created;
     g->doc_.beginGesture();
+    QList<QList<QRect>> placedByMatch;
     for(const auto& match:found.matches){
-     bool any=false;
+     bool any=false;placedByMatch.append(QList<QRect>{});
      // Each padded mark comes with the recognized words' own box it was built from: that, never the padded mark, is what a
     // deleted suggestion is remembered by (padding makes two neighbouring one-character words look like one suggestion).
     for(const auto& [rect,words]:markedWords(candidates,match,g->doc_.imageRect(),g->doc_.base())){
       if(g->doc_.dismissed(words,match.category))continue;
-      editor::Shape shape;shape.kind=editor::Shape::Kind::Redact;shape.rect=rect;shape.suggested=match.category;shape.suggestedAt=words;created.append(double(g->doc_.add(shape)));any=true;
+      editor::Shape shape;shape.kind=editor::Shape::Kind::Redact;shape.rect=rect;shape.suggested=match.category;shape.suggestedAt=words;created.append(double(g->doc_.add(shape)));any=true;placedByMatch.last().append(rect);
      }
      if(any)counts[match.category]=counts[match.category].toInt()+1;
     }
@@ -1337,11 +1412,16 @@ void EditorWindow::quickRedact(const QStringList& categories,TextDone done,QStri
      counts["key"]=counts["key"].toInt()+1;codeKinds[kind]=codeKinds[kind].toInt()+1;
     }
     g->doc_.commitGesture();
+    // #2134: what this run matched and covered, kept for a false-alarm report.
+    {QuickRedactRun run;run.candidates=candidates;run.matches=found.matches;run.categories=categories;run.recognition=g->text_->details();run.valid=true;
+     run.marks=std::move(placedByMatch);
+     if(categories.contains(QLatin1String("key")))for(const auto& code:codes)run.codes.append({code.kind,code.quad.boundingRect()});
+     g->lastQuickRedact_=std::move(run);}
     const auto added=created.size();
-    QStringList lines{added?QString("Added %1 suggested %2").arg(added).arg(added==1?"redaction":"redactions"):QStringLiteral("No matches found. Text can still be there.")};
+    QStringList lines{added?QString("Added %1 suggested %2").arg(added).arg(added==1?"redaction":"redactions"):QStringLiteral("No matches found. Check the image manually.")};
     QJsonArray skipped;for(const int index:found.skippedPatterns){skipped.append(index);lines<<QString("Pattern %1 didn't finish and was skipped.").arg(index+1);}
     // The account lookup did not answer in time: the other categories ran without it (#1618).
-    if(found.nameUnchecked)lines<<QStringLiteral("My username and name was not checked: the account lookup did not answer in time.");
+    if(found.nameUnchecked)lines<<QStringLiteral("Skipped 'My username and name'. Account lookup timed out.");
     g->quickRedactResult_->setText(lines.join('\n'));Ui::role(g->quickRedactResult_,"body");
     g->documentEdited();
     QJsonObject result{{"created",created},{"counts",counts}};if(!codeKinds.isEmpty())result["codes"]=codeKinds;if(!skipped.isEmpty())result["skippedPatterns"]=skipped;if(found.nameUnchecked)result["nameUnchecked"]=true;if(found.unfinished)result["unfinished"]=true;

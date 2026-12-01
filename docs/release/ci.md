@@ -15,7 +15,7 @@ dropped on 2026-10-31; CI no longer compiles or provisions Windows.
 | `ci.yml` | every pull request, pushes to `nightly`, manual runs; called by nightly and release | contracts, Linux tests, clang ASan/UBSan core tests, packages, the AppImage's pipewiresrc on PipeWire 1.6; on `nightly` pushes, cache pruning |
 | `ci-images.yml` | called first by `ci.yml`; 00:17 UTC daily and manual | check the prebuilt images the container jobs run in and build any whose inputs changed; daily, build the new week's images ([CI images](#ci-images)) |
 | `package.yml` | called by `ci.yml` | five native packages, AppImage, their SBOMs and vulnerability scan, and with a tag the collected `release-assets` |
-| `nightly.yml` | 10:23 UTC daily and manual | skip unchanged source, or tag the commit and publish the packages push CI built for it (testing and packaging here when it can't), then notify put.gd-site; re-scan the latest stable release's SBOMs |
+| `nightly.yml` | 10:23 UTC daily and manual | skip unchanged source, or tag the commit and publish the packages push CI built for it (testing and packaging here when it can't), then notify put.gd-site; run every test under clang ASan/UBSan; re-scan the latest stable release's SBOMs |
 | `release.yml` | pushes to `main` and manual | tag the stable merge commit, test, package and stage a draft |
 | `renovate.yml` | 04:17 UTC Mondays and manual; pull requests that change it | open dependency-update pull requests against `nightly`; on pull requests, a read-only lookup ([dependency updates](#dependency-updates)) |
 
@@ -27,6 +27,9 @@ job skipped because the change cannot affect it is.
 
 `tools/ci/changes.py` classifies a pull request's changed paths. Pushes, the
 schedule, manual runs and stable release callers select everything by default.
+A manual run with the test-only `full_sanitizers` input selects only contracts and
+`sanitizers`, which then runs every test as the nightly does
+([below](#every-test-under-the-sanitizers-nightly)).
 The nightly caller sets `reuse_source_ci: true`: `tools/ci/reuse_ci.py` looks for
 a successful `ci.yml` push run on `nightly` at the exact commit. It requires
 contracts, both Linux test jobs, sanitizers and `CI` to
@@ -137,9 +140,13 @@ offscreen contracts do not establish compositor support or physical memory
 acceptance. The Release-preset compile happens in the package builders, not here.
 
 On the 26.04 leg (`-DPUTGD_UI_CATALOG_RENDER=ON`), the suite includes
-one [UI catalog](../design/ui-catalog.md) test, `ui_catalog_render`, in the
-`cpu` pool. On a pull request it runs only when a changed path can alter the
-catalog (the `catalog` output of `tools/ci/changes.py`). Every other run renders it. The test renders the complete dark catalog and rejects renderer failures,
+the [UI catalog](../design/ui-catalog.md) render: five shard tests,
+`ui_catalog_render_1` to `_5`, that render parts of the catalog side by side,
+and `ui_catalog_render`, which merges them into one render (#2162). One
+unsharded render took the whole test step (221 to 234 s). With the shards the
+step took 116 s; the slowest shard took 82 s, under `gui_settings_destinations`
+(102 s). On a pull request they run only when a changed path can alter the
+catalog (the `catalog` output of `tools/ci/changes.py`). Every other run renders them. They render the complete dark catalog and reject renderer failures,
 incomplete or restricted manifests, source reads, missing images and skipped
 captures. It does not compare pixels or require reference-image updates.
 When the catalog was rendered, the surface map and secret-control gate then check
@@ -158,7 +165,8 @@ platform-model tests. The test preset makes every UBSan report fatal; any ASan
 report already is. Waits and test timeouts scale by 5 there, and the same
 [retry policy](#flaky-tests) applies. The job is not in the required `CI` summary yet (issue
 [#90](https://github.com/patrick-hudson/put.gd-desktop/issues/90)); add it there once
-it has run green on `nightly` for a while.
+it has run green on `nightly` for a while. Its steps live in the composite action
+`.github/actions/sanitizers`, which the nightly run of every test shares.
 
 Distro Qt is not instrumented, so ASan can't check loads made inside it. The bug
 [#76](https://github.com/patrick-hudson/put.gd-desktop/pull/76) fixed kept a
@@ -396,6 +404,51 @@ the operator's own `gh` login (see [releases](release.md#stable)).
 `tests/ci/test_release_channels.py` pins the nightly step and forbids every other
 `/dispatches` call in the workflows: workflows never start one another.
 
+### Every test under the sanitizers, nightly
+
+The subset leaves most tests unchecked: the first run of the whole set (#2065) found a
+heap-use-after-free in the image editor (#2067), in a test the per-PR job doesn't run. So
+`nightly.yml`'s `sanitizers (every test, clang ASan/UBSan)` job builds the same
+`clang-asan` tree and runs the `clang-asan-all` test preset: every registered test, the
+`nightly` label included, with the linux job's CPU pool and the same retry policy. It
+runs whenever `plan` doesn't skip, so it doesn't run on a day whose source is already a
+published nightly, and a run started again for the same source runs it again.
+
+- **A failure shows.** The job fails, which fails the nightly workflow run. A workflow
+  error names the failed tests; the job summary lists each with its first report lines.
+- **It is filed.** `tools/ci/flake_ledger.py failures` adds one comment per failed run to
+  the open issue *Tests fail under ASan/UBSan in the nightly run of every test*, found by
+  its exact title, or opens it (label `area: tests`). A failed test counts, and so do
+  CTest failing without a failed test, a run that stopped before its tests finished, and
+  a test whose sanitizer report only its retry hid. Manual `full_sanitizers` runs on a
+  branch comment on the same issue, naming their branch. Close it after a full run that
+  contains the fix passes; the next failure opens a new one.
+- **It never gates publication.** `publish` doesn't wait for it. The run holds the
+  `nightly-publication` concurrency group while it runs, so a manual nightly started
+  meanwhile waits for it.
+
+What the full set doesn't cover:
+
+- `ocr_confinement_integration` and `desktop_icon_assets`, which the preset leaves out.
+  Their binaries aren't instrumented, so they can't load the instrumented QtCore
+  (confinement forbids what the sanitizers need; the icon renderer is a build tool).
+- `ui_catalog_render` and its shards, which the sanitizer build doesn't register
+  (`PUTGD_UI_CATALOG_RENDER` stays off), and the cases that skip there by design, for
+  example the live WebDAV and Nextcloud cases without their servers, the bundled Proton
+  runtime case, the opt-in large ZIP64 cases, `native_tray_integration` outside its own
+  invocation, and the allocator and crash-handler cases that sanitizers replace.
+
+Leaks from inside third-party libraries are suppressed in `tests/sanitizer/lsan.supp`,
+with the reason beside each: Ubuntu 26.04's fontconfig keeps its parsed configuration
+when Qt adds an application font, and libdbus keeps a connection read buffer at exit.
+Neither showed on Fedora 45: on aurora-amd every test that loads the fonts or starts the
+D-Bus-using capture and record helpers passed under LeakSanitizer. Suppress nothing from
+put.gd's own frames; fix it.
+
+To check a fix on a branch, start `ci.yml` by hand with `full_sanitizers` (Actions >
+CI > Run workflow): contracts and the full sanitizer run, about 10 minutes. Locally,
+build the `clang-asan` preset and run `ctest --preset clang-asan-all`.
+
 ### Sanitizers job runtime
 
 Caches: the instrumented QtCore is 29 MiB compressed, the SDK prefix 4 MiB and the
@@ -406,6 +459,10 @@ new distro Qt or clang package, or an edit to the recipe, rebuilds it once (abou
 container.
 
 Measured run times from 2026-10-19 are in [the CI records](../history/ci-records.md#sanitizers-job-runtime-2026-10-19).
+
+The nightly run of every test restores these same caches. It saves no compiler cache,
+and saves the SDK prefix or QtCore only when one is missing, like the per-PR job. On 2026-11-25 its
+job took 520 s with warm caches, 347 s of it testing 170 tests at `--parallel 4`.
 
 ## Speed measures
 
@@ -475,6 +532,15 @@ reads the newest one on a ref. Three rules keep the total bounded:
   caches (SDK prefixes) are left to GitHub's seven-day idle
   eviction. `--dry-run` lists the deletions without making them. The job is not
   in the required `CI` summary.
+
+A cache that fails to save or restore is only a warning in `actions/cache`, and the
+job still passes, which is how #2161 went unnoticed. The `CI` summary job runs
+`tools/ci/cache_report.py` once the build, test and package jobs have finished.
+Each `Failed to save:` or `Failed to restore:` warning in the current run attempt
+becomes an error annotation on the `CI` check and a row in its job summary. The
+report never fails the run, so a cache service outage can't block a merge. If it
+can't read the annotations, it leaves a warning instead of the table. A re-run
+reports only its own attempt.
 
 Historical budget per job, measured 2026-10-19 (before non-Linux CI was removed;
 compressed archive sizes; the ceiling is
@@ -685,12 +751,18 @@ label follows the behaviour, not the name: `operations_contract` and
 `proton_contract` are integration tests.
 
 `tools/ci/ctest_retry.py` runs CTest once, then reruns the failed integration
-tests once with the same arguments:
+tests once with the same arguments. An integration test CTest didn't run because
+a fixture it needs failed (`ui_catalog_render` after a failed catalog shard) runs
+with them, and its result counts from that run:
 
 - every test passed: the job passes;
-- every failure was an integration test that passed its retry: the job passes,
-  with a workflow warning per test;
-- a unit test failed, an integration test failed twice, or CTest failed
+- every failure was an integration test that passed its retry, and every test
+  a failed fixture kept from running passed when the retry ran it: the job passes,
+  with a workflow warning per test that failed and then passed its retry;
+- a unit test failed, an integration test failed twice, a test a failed
+  fixture kept from running failed or didn't run on the retry, a test the retry
+  ran again failed then (CTest reruns a fixture's setup tests, such as every
+  catalog shard, with the tests that need it), or CTest failed
   without a failed test to show: the job fails.
 
 Nothing passes silently. `tools/ci/flake_ledger.py` writes every test that
@@ -851,9 +923,17 @@ which ranks the Ubuntu mirrors, installs the profile's packages through
 package caches:
 
 - **linux and sanitizers:** the build and test packages that `ci.yml` used to
-  install, plus the unprivileged `putgd-ci` user CTest runs as.
+  install, plus the unprivileged `putgd-ci` user CTest runs as. `sanitizers` also has
+  the GStreamer plugins the recording and scroll-capture tests need, and, like
+  `linux-26.04`, labwc, wl-clipboard and wlr-randr for `budgie_labwc_integration`,
+  since the nightly sanitizer job runs those too.
 - **native:** `git` and `ca-certificates`, then `tools/releases/install-native-deps.sh`;
-  Arch also gets the `builder` user `makepkg` needs.
+  Arch also gets the `builder` user `makepkg` needs. Fedora then gets the `zstd` that matches
+  the upgraded `libzstd`. The `zstd` package depends on any `libzstd.so.1`, so installing the
+  release dependencies upgraded only the library, and the 1.5.7 binary then refused to run
+  against libzstd 1.6.0. Until #2161, every Fedora cache save failed that way. In every image
+  that has `zstd`, the build ends with a compress-and-decompress round trip, so an image whose
+  zstd can't archive a cache is never pushed.
 - **appimage:** the base dependencies, `tools/ci/appimage-packages.txt`, `weston` and
   the hosted runner tools the job uses, in one apt transaction; CMake 3.31.6 from
   Kitware (checksum pinned; Ubuntu 24.04's 3.28 is too old for ECM), the version the
@@ -991,6 +1071,7 @@ run time and above its worst bounded install path (four stopped attempts plus
 | `contracts` | 4 | 75 |
 | `linux` (2 releases) | 4–7 | 60 |
 | `sanitizers` | 3–6, more when QtCore is rebuilt | 90 |
+| nightly `sanitizers (every test)` | 9–11, about 8 more when QtCore is rebuilt | 60 |
 | `pipewire`, `packages / appimage-pipewire` | 1–2 | 30 |
 | nightly `publish`, release `draft` | 7–8 (including collection when it reuses push CI) / 6 | 60 |
 

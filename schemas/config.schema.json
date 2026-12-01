@@ -573,6 +573,27 @@
           "settings",
           "credentials"
         ],
+        "if": {
+          "properties": {
+            "provider": {
+              "enum": [
+                "proton-drive",
+                "nextcloud"
+              ]
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "encrypt": {
+              "properties": {
+                "mode": {
+                  "const": "off"
+                }
+              }
+            }
+          }
+        },
         "properties": {
           "id": {
             "type": "string",
@@ -589,6 +610,82 @@
           },
           "settings": {
             "type": "object"
+          },
+          "encrypt": {
+            "description": "Encrypted links (#2079): this destination's default for new uploads. off (the default when absent), on, or passphrase, whose passphrase is kept under passphraseCredentials like any other secret.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "mode"
+            ],
+            "properties": {
+              "mode": {
+                "enum": [
+                  "off",
+                  "on",
+                  "passphrase"
+                ]
+              },
+              "passphraseCredentials": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "mode",
+                  "reference"
+                ],
+                "properties": {
+                  "mode": {
+                    "enum": [
+                      "keychain",
+                      "session"
+                    ]
+                  },
+                  "reference": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 256
+                  }
+                },
+                "if": {
+                  "properties": {
+                    "mode": {
+                      "const": "keychain"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "reference": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "reference": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            },
+            "if": {
+              "properties": {
+                "mode": {
+                  "const": "passphrase"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "mode",
+                "passphraseCredentials"
+              ]
+            }
           },
           "credentials": {
             "type": "object",
@@ -1184,7 +1281,7 @@
         "fileManagerMenu": {
           "type": "boolean",
           "default": true,
-          "description": "Whether the AppImage adds Upload with put.gd to your file managers' right-click menus (per-user files it writes and removes). DEB and RPM installs add system-wide entries that are always on. Omitted means true."
+          "description": "Whether the AppImage adds Upload with put.gd and Upload encrypted with put.gd to your file managers' right-click menus (per-user files it writes and removes). DEB and RPM installs add system-wide entries that are always on. Omitted means true."
         },
         "unlockCredentialsAtStartup": {
           "type": "boolean",

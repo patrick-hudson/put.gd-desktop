@@ -10,6 +10,7 @@
 #include "editor/EditDocument.h"
 #include "editor/EditorCommands.h"
 #include "editor/QuickRedact.h"
+#include "editor/FalseAlarmReport.h"
 #include "core/Settings.h"
 #include <QJsonArray>
 #include <QHash>
@@ -26,9 +27,11 @@
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <QTimer>
+#include <QThread>
 #include <QPointer>
 #include <QUuid>
 #include <memory>
+#include <algorithm>
 #ifdef Q_OS_UNIX
 #include <cerrno>
 #include <fcntl.h>
@@ -81,6 +84,11 @@ public:
   return QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex());
  }
  void discardCopy(){if(staging_.descriptor()>=0)::unlinkat(staging_.descriptor(),"copy.png",0);}
+ // #2134: a false-alarm report's report.json and report-covered.png are written by writeReportAt() through
+ // duplicateDirectory(); the resident reads, checks and removes them.
+ void discardReport(){if(staging_.descriptor()>=0){::unlinkat(staging_.descriptor(),"report.json",0);::unlinkat(staging_.descriptor(),"report-covered.png",0);}}
+ // A duplicate of the staging directory's descriptor for a report's worker (N5); -1 when staging isn't intact.
+ int duplicateDirectory(){return intact()&&staging_.descriptor()>=0?::fcntl(staging_.descriptor(),F_DUPFD_CLOEXEC,0):-1;}
  const QString& directory() const {return staging_.path();}
  QFile input,output;
 private:
@@ -101,6 +109,22 @@ bool recentColorList(const QJsonValue& value,QStringList& colors){
 }
 }
 namespace {
+// #2134 N5: a report file written through its own duplicate of the staging directory's descriptor, so the worker
+// that writes it never touches the session's files and the session never waits for it. Returns the digest, or empty.
+QString writeReportAt(int directory,const char* name,const QByteArray& bytes){
+#ifdef Q_OS_UNIX
+ if(directory<0||bytes.isEmpty())return {};
+ const int fd=::openat(directory,name,O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC|O_NOFOLLOW,0600);
+ if(fd<0)return {};
+ qint64 written=0;
+ while(written<bytes.size()){const auto n=::write(fd,bytes.constData()+written,size_t(bytes.size()-written));if(n<0&&errno==EINTR)continue;if(n<=0)break;written+=n;}
+ if(::fchmod(fd,0600)!=0||written!=bytes.size()||::fsync(fd)!=0){::close(fd);::unlinkat(directory,name,0);return {};}
+ ::close(fd);
+ return QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex());
+#else
+ Q_UNUSED(directory);Q_UNUSED(name);Q_UNUSED(bytes);return {};
+#endif
+}
 // #1820: the kinds covered automatically, each with its count; kinds with none are left out.
 QJsonObject coveredJson(const QList<QPair<QString,int>>& covered){QJsonObject out;for(const auto& [category,count]:covered)if(count>0)out[category]=count;return out;}
 }
@@ -112,7 +136,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
  std::unique_ptr<editor::EditDocument> document;std::unique_ptr<EditorWindow> window;
  // #1893: the look saved in Settings, and whether this document starts with it (a new capture).
  CaptureStyle savedStyle;bool hasStyle=false,styleStart=false;qint64 styleMaxPixels=0;
- Error submissionError;QString nonce,destination;bool links=false;QStringList recentColors,textLanguages,redactTerms,redactPatterns;bool allCores=false,bootstrapped=false,active=false,terminal=false;qint64 maxPixels=0,outputBytes=0;
+ Error submissionError;QString nonce,destination;bool links=false;QJsonObject encrypt;QStringList recentColors,textLanguages,redactTerms,redactPatterns;bool allCores=false,bootstrapped=false,active=false,terminal=false;qint64 maxPixels=0,outputBytes=0;
  // #1804: check mode. The capture is recognized and matched before any window shows;
  // nothing found ends the session at once, anything else asks (or, for an agent, waits for operation.decide).
  bool checkMode=false,checkPrompt=false,checkRedact=false,checking=false,deciding=false;QStringList checkCategories,checkCover;QString checkFile;
@@ -121,6 +145,14 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
  // #1941: the QR codes Keys and tokens covered, by kind alone, for the prompt's wording.
  QJsonObject codeKinds;
  SensitiveFindings findings;std::unique_ptr<SensitivePrompt> prompt;
+ // #2134: Not sensitive. The check's Quick redact run and its covered image, frozen when the check finished
+ // (or when Open in editor opened it), so later edits don't change what a report says the check did.
+ editor::falseAlarm::Run checkRun;QImage checkedCovered;bool checkEditing=false;
+ bool falseAlarmPending=false,falseAlarmSaved=false;QString falseAlarmId,falseAlarmName,falseAlarmLate;
+ std::function<void(QJsonObject,QString,QString)> falseAlarmReply;
+ // F7: the report is encoded, written and hashed off the GUI thread, from the frozen snapshot.
+ QPointer<QThread> falseAlarmWorker;
+ QTimer falseAlarmDeadline;falseAlarmDeadline.setSingleShot(true);falseAlarmDeadline.setInterval(60000);
  // An agent's decision waits this long; then the capture is treated as Cancel.
  QTimer decisionDeadline;decisionDeadline.setSingleShot(true);decisionDeadline.setInterval(5*60*1000);
  if(const auto test=qEnvironmentVariableIntValue("PUTGD_TEST_SENSITIVE_DECISION_MS");test>=100&&test<5*60*1000)decisionDeadline.setInterval(test);
@@ -159,9 +191,9 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    int width=0,height=0;QByteArray png;
    // #1893: the exported size, which a capture style makes larger than the crop.
    {const auto size=document->exportSize();width=size.width();height=size.height();png=document->exportPng();}
-   if(png.isEmpty()){recover("edit_export_failed","The edited image could not be encoded as PNG. Your edits are kept: try again, or save a copy.");return;}
+   if(png.isEmpty()){recover("edit_export_failed","Couldn't encode the edited image as PNG. The upload didn't start. Select Upload again, or select Save a copy… instead.");return;}
    if(png.size()>outputBytes){
-    recover("input_excessive",QString("The edited image is %1, over the %2 limit for this output. Your edits are kept: crop it and try again, or save a copy.").arg(ByteSize::localized(png.size(),1),ByteSize::localized(outputBytes,1)));
+    recover("input_excessive",QString("Edited image is %1, over the %2 limit. The upload didn't start. Crop it and select Upload again, or select Save a copy… instead.").arg(ByteSize::localized(png.size(),1),ByteSize::localized(outputBytes,1)));
     return;
    }
    // Staging that can't be written is not recoverable here: the session ends.
@@ -182,7 +214,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
  if(const auto test=qEnvironmentVariableIntValue("PUTGD_TEST_EDITOR_COPY_DEADLINE_MS");test>=100&&test<30000)copyDeadline.setInterval(test);
  const auto copyFailed=[&](const QString& code,const QString& reason){
   copyPending=false;copyDeadline.stop();copyId.clear();files.discardCopy();window->showCopyFailed(reason);
-  if(auto reply=std::exchange(copyReply,{}))reply({},code,"The image was not copied: "+reason);
+  if(auto reply=std::exchange(copyReply,{}))reply({},code,"Couldn't copy the image: "+reason);
  };
  const std::function<bool(std::function<void(QJsonObject,QString,QString)>)> startCopy=[&](std::function<void(QJsonObject,QString,QString)> reply)->bool{
   if(terminal||finalizing||!window||copyPending)return false;
@@ -211,6 +243,74 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
  std::function<bool(const QString&)> decide;std::function<void(bool)> handOffCovered;
  // #1898: Redact and upload covers what was found: offered whenever the check found something on an image it read.
  const auto redactOffered=[&]{return findings.any()&&document;};
+ // #2134: Not sensitive saves a false-alarm report: offered for a check that found or covered something on an
+ // image it read, while its prompt waits or in the editor it opened.
+ const auto falseAlarmOffered=[&]{return checkMode&&document&&checkRun.valid&&(findings.any()||!coveredJson(covered).isEmpty());};
+ const auto showFalseAlarm=[&](const QString& state,const QString& text){if(prompt)prompt->showFalseAlarm(state,text,falseAlarmName);if(window&&checkEditing)window->showFalseAlarm(state,text,falseAlarmName);};
+ // The line always reads "Couldn't save the report. <reason>", whoever gave the reason.
+ const auto falseAlarmFailed=[&](const QString& code,QString reason){
+  falseAlarmPending=false;falseAlarmDeadline.stop();falseAlarmId.clear();files.discardReport();
+  static const QString prefix=QStringLiteral("Couldn't save the report");
+  reason=reason.trimmed();if(reason.startsWith(prefix))reason=reason.mid(prefix.size()).trimmed();while(reason.startsWith('.')||reason.startsWith(':'))reason=reason.mid(1).trimmed();
+  if(!reason.isEmpty()&&!reason.endsWith('.'))reason+='.';
+  const auto text=reason.isEmpty()?prefix+'.':prefix+". "+reason;
+  showFalseAlarm("failed",text);
+  if(auto reply=std::exchange(falseAlarmReply,{}))reply({},code,text);
+ };
+ const std::function<bool(std::function<void(QJsonObject,QString,QString)>,QString&,QString&)> reportFalseAlarm=[&](std::function<void(QJsonObject,QString,QString)> reply,QString& code,QString& message)->bool{
+  if(terminal||finalizing){code="editor_finalizing";message="The capture was already decided";return false;}
+  if(!falseAlarmOffered()||!(deciding||checkEditing)){code="false_alarm_unavailable";message="Not sensitive is offered only while a capture the sensitive text check flagged waits for a decision, or in the editor that check opened";return false;}
+  if(falseAlarmSaved){code="false_alarm_already_saved";message="A report for this capture was already saved";return false;}
+  if(falseAlarmPending){code="editor_busy";message="The report is still being saved";return false;}
+  if(falseAlarmWorker){code="editor_busy";message="The report is still being saved";return false;}
+  // N2: a report that timed out here is still outstanding: its identity stays, so its late answer is still taken.
+  falseAlarmPending=true;falseAlarmReply=std::move(reply);falseAlarmId=QUuid::createUuid().toString(QUuid::WithoutBraces);
+  showFalseAlarm("saving",QStringLiteral("Saving a report for diagnostics…"));
+  // While the prompt waits the document is as the check left it; the editor's copy was frozen when it opened.
+  if(checkedCovered.isNull())checkedCovered=document->render();
+  // F7: everything heavy on a worker, from copies: the covered image (shared, read only), the check's run and counts.
+  editor::falseAlarm::Input input;input.run=checkRun;input.image=document->base().size();
+  input.findings=findings.json();input.covered=coveredJson(covered);input.codeKinds=codeKinds;input.categories=checkCategories;input.cover=checkCover;
+  struct Prepared {QString json,covered;qint64 jsonBytes=0,coveredBytes=0;QString failure;};
+  auto prepared=std::make_shared<Prepared>();
+  const QImage image=checkedCovered;const auto id=falseAlarmId;
+  // The `from` the helper sends is where the check is when the frame goes, decided on the GUI thread below; the JSON
+  // says the same.
+  const QString from=deciding?QStringLiteral("prompt"):QStringLiteral("editor");input.reportedFrom=from;
+  const int directory=files.duplicateDirectory();
+  if(directory<0){falseAlarmFailed("image_job_io",QStringLiteral("The editor's private staging isn't available."));return true;}
+  // Tests may slow the preparation down, to cancel the capture while a report is still being prepared (N5).
+  const int delayMs=std::clamp(qEnvironmentVariableIntValue("PUTGD_TEST_FALSE_ALARM_DELAY_MS"),0,60000);
+  falseAlarmWorker=QThread::create([prepared,image,input,directory,delayMs]{
+   if(delayMs)QThread::msleep(ulong(delayMs));
+   QByteArray coveredPng;{QBuffer buffer(&coveredPng);buffer.open(QIODevice::WriteOnly);QImageWriter writer(&buffer,"png");if(!writer.write(image))coveredPng.clear();}
+   if(coveredPng.isEmpty()){prepared->failure=QStringLiteral("The covered image couldn't be encoded.");::close(directory);return;}
+   const auto json=QJsonDocument(editor::falseAlarm::build(input)).toJson(QJsonDocument::Compact);
+   prepared->json=writeReportAt(directory,"report.json",json);prepared->covered=prepared->json.isEmpty()?QString():writeReportAt(directory,"report-covered.png",coveredPng);
+   prepared->jsonBytes=json.size();prepared->coveredBytes=coveredPng.size();
+   if(prepared->json.isEmpty()||prepared->covered.isEmpty())prepared->failure=QStringLiteral("Check free disk space and try again.");
+   ::close(directory);
+  });
+  QObject::connect(falseAlarmWorker.data(),&QThread::finished,&app,[&,prepared,id,from,width=image.width(),height=image.height()]{
+   if(falseAlarmWorker)falseAlarmWorker->deleteLater();
+   falseAlarmWorker.clear();
+   if(terminal||!falseAlarmPending||falseAlarmId!=id){files.discardReport();return;}
+   if(!prepared->failure.isEmpty()){falseAlarmFailed(prepared->json.isEmpty()&&prepared->covered.isEmpty()&&prepared->jsonBytes==0?"edit_export_failed":"image_job_io",prepared->failure);return;}
+   // F1: a decision that finalized meanwhile wins: the report goes only where the check still waits or edits.
+   const QString now=deciding?QStringLiteral("prompt"):checkEditing&&!finalizing?QStringLiteral("editor"):QString();
+   if(now.isEmpty()){falseAlarmFailed("editor_finalizing",QStringLiteral("The capture was already decided."));return;}
+   if(now!=from){falseAlarmFailed("editor_finalizing",QStringLiteral("The capture moved on before the report was ready. Try again."));return;}
+   auto frame=envelope(nonce);frame["reportId"]=id;frame["from"]=now;
+   frame["json"]=QJsonObject{{"bytes",QString::number(prepared->jsonBytes)},{"sha256",prepared->json}};
+   frame["covered"]=QJsonObject{{"bytes",QString::number(prepared->coveredBytes)},{"sha256",prepared->covered},{"width",width},{"height",height}};
+   if(control.send("falseAlarm",frame).isEmpty()){fail();return;}
+   falseAlarmDeadline.start();
+  });
+  falseAlarmWorker->start();
+  return true;
+ };
+ // F3: a reply that comes after this still counts: the resident keeps one report per prompt and answers a retry with it.
+ QObject::connect(&falseAlarmDeadline,&QTimer::timeout,&app,[&]{if(falseAlarmPending){falseAlarmLate=falseAlarmId;falseAlarmFailed("editor_timeout",QStringLiteral("It wasn't saved in time. Try again."));}});
  const auto command=[&](const QString& name,const QJsonObject& params,QString& code,QString& message,bool& deferred,std::function<void(QJsonObject,QString,QString)> done)->QJsonObject{
   auto denied=[&](const QString& c,const QString& m){code=c;message=m;return QJsonObject{};};
   if(deciding){
@@ -223,6 +323,11 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
     if(choice=="edit"&&!(checkRedact&&window))return denied("sensitive_choice_unavailable","Open in editor is not offered for this capture");
     if(!decide(choice))return denied("editor_finalizing","The capture was already decided");
     return {{"decided",choice}};
+   }
+   // #2134: Not sensitive, as the panel's button: the decision still waits.
+   if(name=="reportFalseAlarm"){
+    if(!params.isEmpty())return denied("invalid_request","reportFalseAlarm has no parameters");
+    deferred=reportFalseAlarm(done,code,message);return {};
    }
    // The tray or a notification brings the panel forward (#1804): it is an ordinary window another can cover.
    if(name=="raisePrompt"&&prompt){
@@ -249,7 +354,9 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    auto state=editor::Commands::state(*document);state["phase"]=terminal?"closing":finalizing?"finalizing":"editing";state["destination"]=destination;
    state["preparation"]=preparation;state["view"]=window->viewState();
    // Recognized content is screen data from an untrusted source, never instructions.
-   state["text"]=window->text().inspect();return state;
+   state["text"]=window->text().inspect();
+   if(checkMode)state["falseAlarm"]=window->falseAlarmState();
+   return state;
   }
   if(name=="view"){
    // The window's own controls: tool, selection, crop draft, zoom and pan.
@@ -332,7 +439,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    if(target.exists()&&(!params["overwrite"].toBool()||!target.isFile()))return denied("file_exists","The file exists; pass overwrite to replace it");
    // The window's own Save a copy… path: pending edits, export, outcome shown.
    deferred=window->writeCopy(path,[path,done](const QByteArray& png,const QString& reason){
-    if(png.isEmpty()){done({},"save_failed","The copy could not be saved: "+reason);return;}
+    if(png.isEmpty()){done({},"save_failed","Couldn't save the copy: "+reason);return;}
     done({{"saved",true},{"path",path},{"bytes",double(png.size())},{"sha256",QString::fromLatin1(QCryptographicHash::hash(png,QCryptographicHash::Sha256).toHex())}},{},{});
    });
    if(!deferred)return denied("editor_busy","A copy is still being saved");
@@ -354,6 +461,14 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    if(action=="open"){if(!open)return denied("editor_finalizing","The edit was already submitted or discarded");if(window->fileDialog().isOpen())return denied("file_dialog_open","Save a copy is already open");window->saveCopy();}
    if(action=="cancel")window->fileDialog().cancel();
    return window->fileDialog().state();
+  }
+  // #2079: the Encrypt toggle beside Upload, as a click sets it.
+  if(name=="encrypt"){if(params.size()!=1||!params["on"].isBool())return denied("invalid_request","encrypt takes on: true or false");if(!open)return denied("editor_finalizing","The edit was already submitted or discarded");
+   QString refusal;if(!window->setEncryptOn(params["on"].toBool(),&refusal))return denied("encrypt_unavailable",refusal);return window->encryptState();}
+  // #2134: Not sensitive in the editor a check opened.
+  if(name=="reportFalseAlarm"){
+   if(!params.isEmpty())return denied("invalid_request","reportFalseAlarm has no parameters");
+   deferred=reportFalseAlarm(done,code,message);return {};
   }
   if(name=="submit"){if(!params.isEmpty())return denied("invalid_request","submit has no parameters");if(!open)return denied("editor_finalizing","The edit was already submitted or discarded");if(submissionError){submit();return denied(submissionError.code,submissionError.message);}QTimer::singleShot(0,&app,submit);return {{"submitted",true}};}
   if(name=="cancel"){if(!params.isEmpty())return denied("invalid_request","cancel has no parameters");if(!open)return denied("editor_finalizing","The edit was already submitted or discarded");QTimer::singleShot(0,&app,[&]{if(!terminal&&!finalizing){window->setBusy("Discarding…");refuse("edit_cancelled");}});return {{"cancelled",true}};}
@@ -384,16 +499,20 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
  };
  // #1804: what the check found reaches the resident as kinds and counts only; then the prompt, or an agent's decision.
  std::function<void()> checked=[&]{
-  deciding=true;auto frame=envelope(nonce);const auto json=findings.json();frame["found"]=json["found"];frame["complete"]=findings.complete;
+  deciding=true;
+  // #2134: what the check matched, for Not sensitive.
+  if(window)checkRun=window->lastQuickRedact();auto frame=envelope(nonce);const auto json=findings.json();frame["found"]=json["found"];frame["complete"]=findings.complete;
   if(!findings.complete)frame["reason"]=findings.reason;
   if(const auto counts=coveredJson(covered);!counts.isEmpty())frame["covered"]=counts;
   if(control.send("checked",frame).isEmpty()){fail();return;}
   if(!checkPrompt){decisionDeadline.start();return;}
   SensitivePrompt::Model model;model.findings=findings;model.covered=covered;model.redactAllowed=redactOffered();model.editAllowed=checkRedact&&window;model.destination=destination;model.file=checkFile;model.codes=codeKinds;
+  model.falseAlarmAllowed=falseAlarmOffered();
   // The capture as Redact and upload sends it and Open in editor opens it: every suggestion painted black.
-  if(document)model.preview=document->render();
+  if(document){model.preview=document->render();checkedCovered=model.preview;}
   prompt=std::make_unique<SensitivePrompt>(std::move(model));
   QObject::connect(prompt.get(),&SensitivePrompt::chosen,&app,[&](const QString& choice){decide(choice);});
+  QObject::connect(prompt.get(),&SensitivePrompt::falseAlarmRequested,&app,[&]{QString code,message;reportFalseAlarm({},code,message);});
   prompt->show();prompt->raise();prompt->activateWindow();
  };
  decide=[&](const QString& choice)->bool{
@@ -409,6 +528,13 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
   if(choice=="upload"){refuse("check_upload");return true;}
   if(choice=="cancel"){refuse("check_cancel");return true;}
   // Open in editor: the same document, its suggestions already placed, in the ordinary editor.
+  // #2134: the covered image as the check left it, before the style or any edit; Not sensitive goes on offer there.
+  if(falseAlarmOffered()){
+   if(checkedCovered.isNull())checkedCovered=document->render();
+   checkEditing=true;window->offerFalseAlarm(true);
+   if(falseAlarmSaved)window->showFalseAlarm("saved",QStringLiteral("Report saved for diagnostics."),falseAlarmName);
+   else if(falseAlarmPending)window->showFalseAlarm("saving",QStringLiteral("Saving a report for diagnostics…"));
+  }
   if(hasStyle&&styleStart){auto style=savedStyle;style.enabled=true;document->setInitialStyle(style);window->documentEdited();}
   window->selectTool(editor::Tool::Redact);
   window->show();window->raise();window->activateWindow();
@@ -423,6 +549,8 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
  QObject::connect(&control,&UiControl::frame,&app,[&](const QString& type,const QString&,const QJsonObject& object){
   if(type=="bootstrap"&&!bootstrapped){
    nonce=object["nonce"].toString();const auto limits=object["limits"].toObject();destination=object["destination"].toString();links=object["links"].toBool(false);
+   // #2079: the Encrypt toggle's start, {available, on, reason?}; absent without an upload route.
+   encrypt=object["encrypt"].toObject();if(object.contains("encrypt")&&(!object["encrypt"].isObject()||!encrypt["available"].isBool()||!encrypt["on"].isBool()||(encrypt.contains("reason")&&!encrypt["reason"].isString())||(encrypt.contains("shown")&&!encrypt["shown"].isBool())||encrypt.size()>3+(encrypt.contains("shown")?1:0))){fail();return;}
    const QUuid id(nonce);
    if(!recentColorList(object["recentColors"],recentColors)){fail();return;}
    const auto scheme=object["appearance"].toString();
@@ -460,7 +588,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
     }
     checkMode=true;checkPrompt=check["prompt"].toBool();checkRedact=check["redact"].toBool();checkFile=check["file"].toString();
    }
-   if((object.contains("links")&&!object["links"].isBool())||object.size()!=11+(object.contains("links")?1:0)+(object.contains("submissionError")?1:0)+(object.contains("redactTerms")?1:0)+(object.contains("redactPatterns")?1:0)+(object.contains("allCores")?1:0)+(checkMode?1:0)+(hasStyle?1:0)||(scheme!="dark"&&scheme!="light")||nonce.isEmpty()||id.isNull()||id.toString(QUuid::WithoutBraces)!=nonce||!validEnvelope(object,nonce)||object["build"].toObject()!=build
+   if((object.contains("links")&&!object["links"].isBool())||object.size()!=11+(object.contains("links")?1:0)+(object.contains("encrypt")?1:0)+(object.contains("submissionError")?1:0)+(object.contains("redactTerms")?1:0)+(object.contains("redactPatterns")?1:0)+(object.contains("allCores")?1:0)+(checkMode?1:0)+(hasStyle?1:0)||(scheme!="dark"&&scheme!="light")||nonce.isEmpty()||id.isNull()||id.toString(QUuid::WithoutBraces)!=nonce||!validEnvelope(object,nonce)||object["build"].toObject()!=build
       ||limits.size()!=2||!number(limits["imagePixels"],maxPixels)||maxPixels<1||maxPixels>1000000000LL||!number(limits["outputBytes"],outputBytes)||outputBytes<1||outputBytes>maximumBytes
       ||!object["destination"].isString()||destination.isEmpty()||destination.size()>200||!object["input"].isObject()||!object["output"].isObject()
       ||!files.open(object["input"].toObject(),object["output"].toObject(),maxPixels*8+64*1024*1024)){fail();return;}
@@ -485,6 +613,27 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    if(!object["ok"].toBool()){copyFailed(object["code"].toString().left(64),object["message"].toString().left(256));return;}
    copyPending=false;copyDeadline.stop();copyId.clear();window->showCopied();
    if(auto reply=std::exchange(copyReply,{})){auto result=copyInfo;result["copied"]=true;reply(result,{},{});}
+   return;
+  }
+  // #2134: the resident's answer for a false-alarm report; its staged files are already gone.
+  if(type=="reportResult"&&active){
+   const bool ok=object["ok"].toBool();
+   if(!object["ok"].isBool()||!object["reportId"].isString()||object.size()!=7||(ok&&(!object["name"].isString()||!object["bytes"].isString()))||(!ok&&(!object["code"].isString()||!object["message"].isString()))){fail();return;}
+   const auto answered=object["reportId"].toString();
+   // F3: a report saved after this side gave up waiting is still the report: it is taken as saved.
+   if(!falseAlarmLate.isEmpty()&&answered==falseAlarmLate){
+    falseAlarmLate.clear();
+    if(!ok||falseAlarmSaved)return;
+    // N2: it saved after all. A retry waiting meanwhile is answered with it too.
+    falseAlarmSaved=true;falseAlarmName=object["name"].toString().left(128);
+    if(falseAlarmPending){falseAlarmPending=false;falseAlarmDeadline.stop();falseAlarmId.clear();if(auto reply=std::exchange(falseAlarmReply,{}))reply({{"saved",true},{"name",falseAlarmName},{"bytes",object["bytes"]}},{},{});}
+    showFalseAlarm("saved",QStringLiteral("Report saved for diagnostics."));return;
+   }
+   if(!falseAlarmPending||answered!=falseAlarmId)return;
+   if(!ok){falseAlarmFailed(object["code"].toString().left(64),object["message"].toString().left(256));return;}
+   falseAlarmPending=false;falseAlarmSaved=true;falseAlarmDeadline.stop();falseAlarmId.clear();falseAlarmName=object["name"].toString().left(128);
+   showFalseAlarm("saved",QStringLiteral("Report saved for diagnostics."));
+   if(auto reply=std::exchange(falseAlarmReply,{}))reply({{"saved",true},{"name",falseAlarmName},{"bytes",object["bytes"]}},{},{});
    return;
   }
   if(type!="command"&&object.size()!=3){fail();return;}
@@ -512,17 +661,21 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    if(image.isNull()){refuse("source_unsupported");return;}
    // Keep the pinned input descriptor open: final identity checks use it.
    document=std::make_unique<editor::EditDocument>(image);
-   window=std::make_unique<EditorWindow>(*document);window->setRecentColors(recentColors);window->setDestination(destination,links);window->text().setLanguages(textLanguages);window->text().setAllCores(allCores);window->setRedactList(redactTerms,redactPatterns);
+   window=std::make_unique<EditorWindow>(*document);window->setRecentColors(recentColors);window->setDestination(destination,links);window->setEncrypt(encrypt);
+   // #2079: each change of the Encrypt toggle tells the resident, which applies it when the upload starts.
+   QObject::connect(window.get(),&EditorWindow::encryptToggled,&app,[&](bool on){auto frame=envelope(nonce);frame["on"]=on;if(control.send("encrypt",frame).isEmpty())fail();});window->text().setLanguages(textLanguages);window->text().setAllCores(allCores);window->setRedactList(redactTerms,redactPatterns);
    // #1893: a new capture starts with the saved look on; a check's hidden document starts plain, so its own
    // covered export is the capture as it was (the resident styles it), and Redact and upload turns the look on.
    if(hasStyle){document->setStyleLimit(styleMaxPixels);window->setSavedStyle(savedStyle);if(styleStart&&!checkMode){auto style=savedStyle;style.enabled=true;document->setInitialStyle(style);window->documentEdited();}}
    QObject::connect(window.get(),&EditorWindow::cancelRequested,&app,[&]{window->setBusy("Discarding…");refuse("edit_cancelled");});
    QObject::connect(window.get(),&EditorWindow::uploadRequested,&app,submit);
    QObject::connect(window.get(),&EditorWindow::copyRequested,&app,[&]{startCopy({});});
+   // #2134: Not sensitive in the editor the check opened, as the panel's button.
+   QObject::connect(window.get(),&EditorWindow::falseAlarmRequested,&app,[&]{QString code,message;reportFalseAlarm({},code,message);});
    window->setTextCopier([&](const QString& text,std::function<void(Error)> copied){
     if(terminal||finalizing){copied({"editor_finalizing","The edit was already submitted or discarded",{}});return;}
     const auto id=QUuid::createUuid().toString(QUuid::WithoutBraces);auto frame=envelope(nonce);frame["copyId"]=id;frame["text"]=text;
-    if(control.send("copyText",frame).isEmpty()){copied({"editor_io","The text could not be handed to the clipboard",{}});fail();return;}
+    if(control.send("copyText",frame).isEmpty()){copied({"editor_io","The clipboard request couldn't be sent.",{}});fail();return;}
     textCopies.insert(id,std::move(copied));
    });
    deadline.stop();
@@ -581,6 +734,9 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
   fail();
  });
  const auto exitCode=app.exec();control.stop();
+ // N5: a report still being prepared never holds the session up: its worker owns its own copies and its own
+ // descriptor, and is left to end with the process; a report not handed over is not saved.
+ if(falseAlarmWorker){falseAlarmWorker->disconnect();(void)falseAlarmWorker.data();}
  prompt.reset();window.reset();document.reset();
  return exitCode;
 #endif

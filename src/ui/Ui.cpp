@@ -124,36 +124,10 @@ bool lockedLook(const QStyleOption* option, const QWidget* widget) {
     if (option->state & QStyle::State_Enabled) return false;
     return isLocked(widget) || (widget && (qobject_cast<const QComboBox*>(widget->parentWidget()) || qobject_cast<const QAbstractSpinBox*>(widget->parentWidget())) && isLocked(widget->parentWidget()));
 }
-void rounded(QPainter* p, const QRectF& rect, const QColor& fill, const QColor& stroke = {}, qreal radius = Metric::radius, qreal width = 1) {
-    p->save();
-    p->setRenderHint(QPainter::Antialiasing);
-    p->setBrush(fill.isValid() ? QBrush(fill) : QBrush(Qt::NoBrush));
-    if (stroke.isValid()) {
-        p->setPen(QPen(stroke, width));
-        const qreal inset = width / 2;
-        p->drawRoundedRect(rect.adjusted(inset, inset, -inset, -inset), radius, radius);
-    } else {
-        p->setPen(Qt::NoPen);
-        p->drawRoundedRect(rect, radius, radius);
-    }
-    p->restore();
+void rounded(QPainter* p, const QRectF& rect, const QColor& fill, const QColor& stroke = {}, qreal radius = Metric::radius, qreal width = 1, unsigned corners = AllCorners) {
+    paintRoundedBox(p, rect, fill, stroke, radius, width, corners);
 }
-// A rounded rectangle with only some corners rounded (split fields, units).
-QPainterPath partlyRounded(const QRectF& r, qreal radius, bool left, bool right) {
-    QPainterPath path;
-    const qreal l = left ? radius : 0, rr = right ? radius : 0;
-    path.moveTo(r.left() + l, r.top());
-    path.lineTo(r.right() - rr, r.top());
-    if (rr) path.quadTo(r.right(), r.top(), r.right(), r.top() + rr);
-    path.lineTo(r.right(), r.bottom() - rr);
-    if (rr) path.quadTo(r.right(), r.bottom(), r.right() - rr, r.bottom());
-    path.lineTo(r.left() + l, r.bottom());
-    if (l) path.quadTo(r.left(), r.bottom(), r.left(), r.bottom() - l);
-    path.lineTo(r.left(), r.top() + l);
-    if (l) path.quadTo(r.left(), r.top(), r.left() + l, r.top());
-    path.closeSubpath();
-    return path;
-}
+unsigned sides(bool left, bool right) { return (left ? LeftCorners : 0u) | (right ? RightCorners : 0u); }
 // A text field's frame: raised fill, the 3:1 control outline (the quiet
 // border once disabled), a stronger stroke on hover, an accent stroke while
 // focused, or the danger stroke when the field is invalid.
@@ -164,13 +138,8 @@ void field(QPainter* p, const QRectF& rect, const QStyleOption* option, const QW
     if (widget && widget->property("invalid").toBool()) stroke = t().danger;
     else if (focused && enabled) stroke = t().accent;
     else if (enabled && (option->state & QStyle::State_MouseOver)) stroke = t().textMuted;
-    p->save();
-    p->setRenderHint(QPainter::Antialiasing);
-    p->setPen(QPen(stroke, 1));
     // A locked value has no fill of its own: a read-only frame on the page.
-    p->setBrush(enabled ? QBrush(t().surfaceRaised) : locked ? QBrush(Qt::NoBrush) : QBrush(t().surface));
-    p->drawPath(partlyRounded(rect.adjusted(0.5, 0.5, -0.5, -0.5), controlRadius(widget), !squareLeft, !squareRight));
-    p->restore();
+    rounded(p, rect, enabled ? t().surfaceRaised : locked ? QColor() : t().surface, stroke, controlRadius(widget), 1, sides(!squareLeft, !squareRight));
 }
 struct Look {
     QColor fill, stroke, text;
@@ -283,16 +252,15 @@ void check(QPainter* p, const QRectF& box, const QStyleOption* option, bool keyb
 void radio(QPainter* p, const QRectF& box, const QStyleOption* option, bool keyboard, bool locked = false) {
     const auto& c = t();
     const bool enabled = option->state & QStyle::State_Enabled, on = option->state & QStyle::State_On;
+    // A circle is a box rounded by half its side: the same ring as every outline.
+    const QRectF circle = pixelSnapped(p, box.adjusted(0.25, 0.25, -0.25, -0.25));
+    rounded(p, circle, enabled ? c.surfaceRaised : locked ? QColor() : c.surface, keyboard ? c.accent : on && enabled ? c.text : enabled ? c.controlOutline : locked ? c.textMuted : c.textDisabled, circle.width() / 2, keyboard ? 1.5 : 1);
     p->save();
     p->setRenderHint(QPainter::Antialiasing);
-    const QRectF circle = box.adjusted(0.75, 0.75, -0.75, -0.75);
-    p->setPen(QPen(keyboard ? c.accent : on && enabled ? c.text : enabled ? c.controlOutline : locked ? c.textMuted : c.textDisabled, keyboard ? 1.5 : 1));
-    p->setBrush(enabled ? QBrush(c.surfaceRaised) : locked ? QBrush(Qt::NoBrush) : QBrush(c.surface));
-    p->drawEllipse(circle);
     if (on) {
         p->setPen(Qt::NoPen);
         p->setBrush(enabled ? c.text : c.textMuted);
-        p->drawEllipse(circle.center(), circle.width() * 0.25, circle.width() * 0.25);
+        p->drawEllipse(circle.center(), (box.width() - 1.5) * 0.25, (box.width() - 1.5) * 0.25);
     }
     p->restore();
 }
@@ -364,7 +332,7 @@ int scaled(int pixels) { return int(std::lround(pixels * textScale() * applicati
 int railWidth() {
     const QFontMetrics metrics(labelFont(true));
     int text = 0;
-    for (const auto* name : {"All items", "Images", "Recordings", "Other files", "Failed uploads", "General", "Capture", "Hotkeys", "Advanced"})
+    for (const auto* name : {"All items", "Images", "Recordings", "Other files", "Failed uploads", "General", "Capture", "Save & share", "Text & redaction", "Hotkeys", "Advanced"})
         text = std::max(text, metrics.horizontalAdvance(QString::fromLatin1(name)));
     const int natural = 2 * space(Space::l) + 2 * space(Space::m) + scaled(Metric::icon) + space(Space::s) + text;
     return std::clamp(natural, Metric::sidebar, Metric::sidebar + 2 * space(Space::xl));
@@ -582,8 +550,8 @@ void paintChromeGlyph(QPainter& painter, const QRectF& rect, const QString& name
     if (name == "menu") for (int y : {5, 10, 15}) painter.drawLine(QPointF(3, y), QPointF(17, y));
     else if (name == "more") { painter.setPen(Qt::NoPen); painter.setBrush(colour); for (int x : {4, 10, 16}) painter.drawEllipse(QPointF(x, 10), 1.4, 1.4); }
     else if (name == "minimize") painter.drawLine(QPointF(4, 11), QPointF(16, 11));
-    else if (name == "maximize") painter.drawRoundedRect(QRectF(4, 4, 12, 12), 1.5, 1.5);
-    else if (name == "restore") { painter.drawRoundedRect(QRectF(3, 7, 10, 10), 1.5, 1.5); painter.drawLine(QPointF(7, 3), QPointF(17, 3)); painter.drawLine(QPointF(17, 3), QPointF(17, 13)); }
+    else if (name == "maximize") painter.drawPath(roundedPath(QRectF(4, 4, 12, 12), 1.5));
+    else if (name == "restore") { painter.drawPath(roundedPath(QRectF(3, 7, 10, 10), 1.5)); painter.drawLine(QPointF(7, 3), QPointF(17, 3)); painter.drawLine(QPointF(17, 3), QPointF(17, 13)); }
     else if (name == "close") { painter.drawLine(QPointF(5, 5), QPointF(15, 15)); painter.drawLine(QPointF(15, 5), QPointF(5, 15)); }
     else if (name == "check") { QPainterPath tick; tick.moveTo(4, 10.5); tick.lineTo(8, 14.5); tick.lineTo(16, 5.5); painter.drawPath(tick); }
     else if (name == "arrow-up" || name == "arrow-down") {
@@ -667,6 +635,9 @@ void Style::polish(QWidget* widget) {
             button->setIconSize(QSize(scaled(base.width()), scaled(base.height())));
         }
     }
+    // A multi-line field's frame draws its rounded fill; a square viewport fill would notch its corners.
+    if (auto* area = qobject_cast<QAbstractScrollArea*>(widget); area && (qobject_cast<QPlainTextEdit*>(widget) || qobject_cast<QTextEdit*>(widget)) && widget->objectName() != "historySummary")
+        area->viewport()->setAutoFillBackground(false);
     if (auto* edit = qobject_cast<QLineEdit*>(widget); edit && !edit->property("uiPlaceholderFont").toBool()) {
         edit->setProperty("uiPlaceholderFont", true);
         QObject::connect(edit, &QLineEdit::textChanged, edit, [edit, empty = edit->text().isEmpty()](const QString& text) mutable {
@@ -852,6 +823,7 @@ int Style::styleHint(StyleHint hint, const QStyleOption* option, const QWidget* 
     case SH_ItemView_MovementWithoutUpdatingSelection: return 1;
     case SH_Menu_MouseTracking: case SH_MenuBar_MouseTracking: return 1;
     case SH_Menu_SubMenuPopupDelay: return 160;
+    case SH_Menu_SupportsSections: return 1;
     case SH_ToolTipLabel_Opacity: return 255;
     case SH_Slider_AbsoluteSetButtons: return Qt::LeftButton;
     case SH_FocusFrame_Mask: case SH_RubberBand_Mask: return 0;
@@ -964,8 +936,22 @@ QSize Style::sizeFromContents(ContentsType type, const QStyleOption* option, con
     case CT_MenuItem: {
         const auto* item = qstyleoption_cast<const QStyleOptionMenuItem*>(option);
         if (!item) break;
-        if (item->menuItemType == QStyleOptionMenuItem::Separator) return {contents.width(), 9};
         const auto* menu = qobject_cast<const QMenu*>(widget);
+        if (item->menuItemType == QStyleOptionMenuItem::Separator) {
+            if (item->text.isEmpty()) return {contents.width(), 9};
+            const QFont sectionFont = font(Type::metadata, true);
+            const QFontMetrics metrics(sectionFont);
+            bool first = true;
+            if (menu) {
+                for (const auto* action : menu->actions()) {
+                    if (!action->isVisible()) continue;
+                    first = action->isSeparator() && action->text() == item->text;
+                    break;
+                }
+            }
+            const int w = 12 + metrics.size(Qt::TextSingleLine | Qt::TextShowMnemonic, item->text).width() + 16;
+            return {w, metrics.height() + scaled(first ? 10 : 18)};
+        }
         const auto actions = menu ? menu->actions() : QList<QAction*>{};
         const bool information = std::any_of(actions.cbegin(), actions.cend(), [item](const QAction* action) { return action->text() == item->text && action->property("visualRole") == "information"; });
         const QFontMetrics metrics(information ? font(Type::technical) : item->font);
@@ -1125,11 +1111,13 @@ void Style::drawPrimitive(PrimitiveElement element, const QStyleOption* option, 
         auto look = buttonLook(buttonRole(widget, option), option, element == PE_PanelButtonTool && (option->state & State_AutoRaise), widget);
         const bool segment = widget && qobject_cast<SegmentTrack*>(widget->parentWidget());
         if (segment) { look.fill = QColor(Qt::transparent); look.stroke = QColor(); }
-        QColor stroke = keyboardState(option) ? c.accent : look.stroke;
+        // A disclosure row's chevron (uiRowFocus): its row draws the focus ring around the whole row.
+        const bool ring = keyboardState(option) && !(widget && widget->property("uiRowFocus").toBool());
+        QColor stroke = ring ? c.accent : look.stroke;
         if (!look.fill.isValid() && !stroke.isValid()) return;
         const int inset = segment ? Metric::segmentInset / 2 : 0;
         const QRectF box = QRectF(option->rect).adjusted(inset, inset, -inset, -inset);
-        rounded(p, box, look.fill.isValid() ? look.fill : QColor(Qt::transparent), stroke, controlRadius(widget), keyboardState(option) ? 1.5 : 1);
+        rounded(p, box, look.fill.isValid() ? look.fill : QColor(Qt::transparent), stroke, controlRadius(widget), ring ? 1.5 : 1);
         if (segment && (option->state & State_On))
             p->fillRect(QRectF(box.center().x() - 12, box.bottom() - 3, 24, 2), c.accent);
         return;
@@ -1207,18 +1195,9 @@ void Style::drawPrimitive(PrimitiveElement element, const QStyleOption* option, 
             case QStyleOptionViewItem::End: left = false; break;
             default: break;
             }
-        p->save();
-        p->setRenderHint(QPainter::Antialiasing);
-        p->setPen(Qt::NoPen);
-        p->setBrush(fill);
         const QRectF box = QRectF(option->rect).adjusted(left ? 2 : 0, 1, right ? -2 : 0, -1);
-        p->drawPath(partlyRounded(box, 6, left, right));
-        if ((option->state & State_HasFocus) && widget && keyboardFocus(widget) && selected) {
-            p->setPen(QPen(c.accent, 1));
-            p->setBrush(Qt::NoBrush);
-            p->drawPath(partlyRounded(box.adjusted(0.5, 0.5, -0.5, -0.5), 6, left, right));
-        }
-        p->restore();
+        const bool ring = (option->state & State_HasFocus) && widget && keyboardFocus(widget) && selected;
+        rounded(p, box, fill, ring ? c.accent : QColor(), 6, 1, sides(left, right));
         return;
     }
     case PE_FrameGroupBox: {
@@ -1361,8 +1340,34 @@ void Style::drawControl(ControlElement element, const QStyleOption* option, QPai
         const QRect r = option->rect;
         if (item->menuItemType == QStyleOptionMenuItem::Separator) {
             p->save();
-            p->setPen(c.border);
-            p->drawLine(r.left() + 10, r.center().y(), r.right() - 10, r.center().y());
+            if (item->text.isEmpty()) {
+                p->setPen(c.border);
+                p->drawLine(r.left() + 10, r.center().y(), r.right() - 10, r.center().y());
+            } else {
+                const auto* menu = qobject_cast<const QMenu*>(widget);
+                const auto* action = menu ? menu->actionAt(r.center()) : nullptr;
+                bool first = true;
+                if (menu && action) {
+                    for (const auto* candidate : menu->actions()) {
+                        if (!candidate->isVisible()) continue;
+                        first = candidate == action;
+                        break;
+                    }
+                }
+                int top = r.top() + scaled(6);
+                if (!first) {
+                    const int ruleY = r.top() + scaled(4);
+                    p->setPen(c.border);
+                    p->drawLine(r.left() + 10, ruleY, r.right() - 10, ruleY);
+                    top = r.top() + scaled(14);
+                }
+                const QFont sectionFont = font(Type::metadata, true);
+                p->setFont(sectionFont);
+                p->setPen(c.textMuted);
+                const QRect textRect(r.left() + 12, top, std::max(0, r.width() - 24), std::max(0, r.y() + r.height() - top - scaled(4)));
+                const auto elided = QFontMetrics(sectionFont).elidedText(item->text, Qt::ElideRight, textRect.width(), Qt::TextShowMnemonic);
+                p->drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft | Qt::TextShowMnemonic | Qt::TextSingleLine, elided);
+            }
             p->restore();
             return;
         }
@@ -1442,12 +1447,7 @@ void Style::drawControl(ControlElement element, const QStyleOption* option, QPai
         const QRectF r = QRectF(option->rect).adjusted(0, 2, 0, -2);
         const bool first = tab->position == QStyleOptionTab::Beginning || tab->position == QStyleOptionTab::OnlyOneTab;
         const bool last = tab->position == QStyleOptionTab::End || tab->position == QStyleOptionTab::OnlyOneTab;
-        p->save();
-        p->setRenderHint(QPainter::Antialiasing);
-        p->setPen(Qt::NoPen);
-        p->setBrush(mix(c.bg, c.surface, 0.6));
-        p->drawPath(partlyRounded(r, Metric::trackRadius, first, last));
-        p->restore();
+        rounded(p, r, mix(c.bg, c.surface, 0.6), {}, Metric::trackRadius, 1, sides(first, last));
         if (option->state & State_Selected) {
             rounded(p, r.adjusted(Metric::segmentInset, Metric::segmentInset, -Metric::segmentInset, -Metric::segmentInset), c.selected, keyboardState(option) ? c.accent : mix(c.borderStrong, c.selected, 0.7), Metric::segmentRadius);
         } else if (option->state & State_MouseOver) {
@@ -1585,12 +1585,7 @@ void Style::drawControl(ControlElement element, const QStyleOption* option, QPai
         if (name == "well") { rounded(p, r, c.well, {}, Metric::containerRadius); return; }
         if (name == "pill") { rounded(p, r, c.selected, {}, Metric::smallRadius); return; }
         if (name == "unitSuffix") {
-            p->save();
-            p->setRenderHint(QPainter::Antialiasing);
-            p->setPen(widget->isEnabled() ? controlOutline() : controlStroke());
-            p->setBrush(widget->isEnabled() ? c.surfaceRaised : c.surface);
-            p->drawPath(partlyRounded(r.adjusted(0.5, 0.5, -0.5, -0.5), Metric::radius, false, true));
-            p->restore();
+            rounded(p, r, widget->isEnabled() ? c.surfaceRaised : c.surface, widget->isEnabled() ? controlOutline() : controlStroke(), Metric::radius, 1, RightCorners);
             return;
         }
         if (frame && (frame->frameShape == QFrame::HLine || frame->frameShape == QFrame::VLine)) {
@@ -1800,10 +1795,12 @@ void paintImageShadow(QPainter& painter, const QRectF& image) {
     for (int spread = 12; spread >= 0; --spread) {
         const int alpha = int(std::lround(89 * std::exp(-spread * spread / 32.0)));
         painter.setPen(QPen(QColor(0, 0, 0, alpha), 1));
-        painter.drawRoundedRect(image.translated(0, 2).adjusted(-spread, -spread, spread, spread), spread, spread);
+        painter.drawPath(roundedPath(QRectF(image.translated(0, 2).adjusted(-spread, -spread, spread, spread)), spread, AllCorners, 0));
     }
     painter.restore();
 }
+
+bool motionAllowed(const QWidget* widget) { return progressAnimationEnabled(widget); }
 
 // ---------------------------------------------------------------- Widgets
 Surface::Surface(const char* role, Qt::Edges hairlines, QWidget* parent) : QWidget(parent), role_(role), edges_(hairlines) {}
@@ -1811,7 +1808,7 @@ void Surface::paintEvent(QPaintEvent*) {
     QPainter p(this);
     const auto& c = t();
     if (property("preferenceCard").toBool()) {
-        rounded(&p, QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), Theme::preferenceCard(), Theme::preferenceBorder(), Metric::containerRadius);
+        rounded(&p, rect(), Theme::preferenceCard(), Theme::preferenceBorder(), Metric::containerRadius);
         int previous = -1;
         if (auto* form = findChild<QFormLayout*>()) for (int row = 0; row < form->rowCount(); ++row) {
             auto* item = form->itemAt(row, QFormLayout::FieldRole);
@@ -2002,7 +1999,7 @@ void ElidedLabel::paintEvent(QPaintEvent*) {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
     if (revealable_) {
-        if (isEnabled() && underMouse()) rounded(&p, QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), t().surfaceRaised, {}, 4);
+        if (isEnabled() && underMouse()) rounded(&p, rect(), t().surfaceRaised, {}, 4);
         const auto box = textRect();
         if (wordWrap()) {
             paintChevron(p, QPointF(box.right() + 7 + scaled(14) / 2.0, box.center().y()), scaled(8), Qt::DownArrow, isEnabled() ? t().textSecondary : t().textDisabled);
@@ -2010,10 +2007,7 @@ void ElidedLabel::paintEvent(QPaintEvent*) {
     }
     // A revealable summary's keyboard focus: the amber ring around its text.
     if (revealable_ && keyboardFocus(this)) {
-        p.setRenderHint(QPainter::Antialiasing);
-        p.setPen(QPen(t().accent, 1));
-        p.setBrush(Qt::NoBrush);
-        p.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
+        rounded(&p, rect(), {}, t().accent, 4);
     }
     const QColor ink = property("headerInactive").toBool() ? t().textMuted : palette().color(isEnabled() ? QPalette::Normal : QPalette::Disabled, foregroundRole());
     if (wordWrap()) {
@@ -2031,7 +2025,8 @@ protected:
     bool event(QEvent* event) override {
         if (event->type() == QEvent::DynamicPropertyChange || event->type() == QEvent::FontChange) {
             const int gap = property("uiWarningGap").isValid() ? property("uiWarningGap").toInt() : 8;
-            setContentsMargins(role(this) == "warning" ? scaled(Metric::icon) + gap : 0, 0, 0, 0);
+            // uiWarningTop sets a gap above the line, kept through role and font changes.
+            setContentsMargins(role(this) == "warning" ? scaled(Metric::icon) + gap : 0, property("uiWarningTop").toInt(), 0, 0);
         }
         return QLabel::event(event);
     }
@@ -2041,7 +2036,7 @@ protected:
         QPainter p(this);
         const int side = scaled(Metric::icon);
         const auto glyph = IconArt::symbol("alert", t().warning, std::max(1, (side + 23) / 24), t().warning);
-        p.drawImage(QRect(0, std::max(0, (fontMetrics().height() - side) / 2), side, side), glyph);
+        p.drawImage(QRect(0, contentsMargins().top() + std::max(0, (fontMetrics().height() - side) / 2), side, side), glyph);
     }
 };
 }
@@ -2161,7 +2156,7 @@ void Banner::paintEvent(QPaintEvent*) {
     } else painter.drawImage(glyph, IconArt::symbol("alert", tone, std::max(1, (side + 23) / 24), tone));
 }
 QString blurWarningText() {
-    return QStringLiteral("Blur may be reversible.");
+    return QStringLiteral("Blurred text can sometimes be recovered.");
 }
 QWidget* blurWarning(const std::function<void()>& useRedact, QWidget* parent) {
     auto* warning = new QWidget(parent);
@@ -2172,10 +2167,10 @@ QWidget* blurWarning(const std::function<void()>& useRedact, QWidget* parent) {
     text->setObjectName("blurWarningText");
     layout->addWidget(text);
     // It switches tools; unlike the review's Use Redact it converts nothing.
-    auto* action = toolButton("Choose Redact tool", {}, "textAction", warning);
+    auto* action = toolButton("Switch to Redact", {}, "textAction", warning);
     action->setObjectName("useRedact");
-    action->setToolTip(QStringLiteral("Existing blur marks are unchanged."));
-    action->setAccessibleDescription(QStringLiteral("Blur may be reversible. Choose Redact tool for private information. Existing blur marks are unchanged."));
+    action->setToolTip(QStringLiteral("Existing blurs aren't converted"));
+    action->setAccessibleDescription(QStringLiteral("Blurred text can sometimes be recovered. Select Switch to Redact for secrets (existing blurs aren't converted)."));
     action->setProperty("uiFlush", true);
     auto* actions = new QHBoxLayout;
     actions->setContentsMargins(text->contentsMargins().left(), 0, 0, 0);
@@ -2188,6 +2183,15 @@ QWidget* blurWarning(const std::function<void()>& useRedact, QWidget* parent) {
 void paintSelection(QPainter& painter, const QRectF& rect, bool keyboardFocused, qreal radius) {
     rounded(&painter, rect, t().selected, keyboardFocused ? t().accent : QColor(), radius);
 }
+void Dot::setColor(const QColor& color) {
+    if (color == color_) return;
+    color_ = color;
+    update();
+}
+void Dot::paintEvent(QPaintEvent*) {
+    QPainter painter(this);
+    rounded(&painter, rect(), color_, {}, std::min(width(), height()) / 2.0);
+}
 
 NavigationDelegate::NavigationDelegate(QObject* parent, int rowHeight) : QStyledItemDelegate(parent), rowHeight_(rowHeight) {}
 QSize NavigationDelegate::sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const {
@@ -2195,7 +2199,11 @@ QSize NavigationDelegate::sizeHint(const QStyleOptionViewItem& option, const QMo
     const QFontMetrics metrics(Ui::font());
     const auto trailing = index.data(TrailingRole).toString();
     const int trailingWidth = trailing.isEmpty() ? 0 : QFontMetrics(Ui::font(Type::caption)).horizontalAdvance(trailing) + space(Space::s);
-    const bool wrap = index.data(WrapLabelRole).toBool() && QFontMetrics(Ui::labelFont(true)).horizontalAdvance(index.data().toString()) > option.rect.width() - scaled(Metric::icon) - 38 - trailingWidth;
+    // Before the view lays its items out the option has no width: measure against the view's.
+    const auto* view = qobject_cast<const QAbstractItemView*>(option.widget);
+    const int width = option.rect.width() > 0 ? option.rect.width() : view ? view->viewport()->width() : 0;
+    // The room paint() gives the label: 2 + 12 before the icon, 10 after it, 10 + 2 at the right edge.
+    const bool wrap = index.data(WrapLabelRole).toBool() && width > 0 && QFontMetrics(Ui::labelFont(true)).horizontalAdvance(index.data().toString()) > width - scaled(Metric::icon) - 36 - trailingWidth;
     const int natural = wrap ? 2 * metrics.height() + 16 : two ? metrics.height() + QFontMetrics(Ui::font(Type::metadata)).height() + 22 : metrics.height() + 16;
     return {option.rect.width(), std::max(scaled(two && rowHeight_ < Metric::destinationRow ? Metric::destinationRow : rowHeight_), natural)};
 }
@@ -2600,6 +2608,8 @@ Segmented::Segmented(QWidget* parent) : QTabBar(parent) {
     setUsesScrollButtons(false);
     setElideMode(Qt::ElideNone);
     setFocusPolicy(Qt::StrongFocus);
+    // The wheel never switches the page under the pointer.
+    leaveWheelToPane(this);
     setMouseTracking(true);
     setAttribute(Qt::WA_Hover);
 }
@@ -3077,13 +3087,25 @@ void paintIndicators(const QString& folder, const Theme::Palette& p)
     }
 }
 class ChoiceBox final:public QComboBox {
-public:explicit ChoiceBox(QWidget* parent):QComboBox(parent){setSizeAdjustPolicy(QComboBox::AdjustToContents);}
+public:explicit ChoiceBox(QWidget* parent):QComboBox(parent){setSizeAdjustPolicy(QComboBox::AdjustToContents);leaveWheelToPane(this);}
  QSize naturalSizeHint()const{return QComboBox::sizeHint();}
  QSize sizeHint()const override{auto size=naturalSizeHint();if(const int width=property("formChoiceWidth").toInt();width>0)size.setWidth(width);return size;}
-protected:
- // Leave wheel input to the containing pane. The open popup handles its own scrolling.
- void wheelEvent(QWheelEvent* event)override {event->ignore();}
 };
+// One filter for every guarded control. An ignored wheel event travels on to
+// the parent, so the scroll area under the control scrolls. The open dropdown
+// list is its own window and never sees this filter.
+class WheelToPane final:public QObject {
+public:using QObject::QObject;
+protected:
+ bool eventFilter(QObject*,QEvent* event)override{if(event->type()!=QEvent::Wheel)return false;event->ignore();return true;}
+};
+}
+void leaveWheelToPane(QWidget* control){
+ static QPointer<WheelToPane> filter;
+ if(!filter)filter=new WheelToPane(qApp);
+ control->installEventFilter(filter);
+ // Scrolling past a control does not focus it either; Tab and clicks still do.
+ if(control->focusPolicy()==Qt::WheelFocus)control->setFocusPolicy(Qt::StrongFocus);
 }
 QComboBox* choiceBox(QWidget* parent){return new ChoiceBox(parent);}
 void role(QWidget* widget,const char* value){widget->setProperty("visualRole",value);widget->style()->unpolish(widget);widget->style()->polish(widget);}
@@ -3125,7 +3147,7 @@ QToolButton* helpButton(const QString& title,const QString& description,QWidget*
  });return button;
 }
 void showHelp(const QString& title,const QString& description,QWidget* parent){
- auto* dialog=new QMessageBox(QMessageBox::NoIcon,QStringLiteral("Help"),title,QMessageBox::Close,parent);dialog->setObjectName("settingHelpDialog");dialog->setAttribute(Qt::WA_DeleteOnClose);dialog->setTextFormat(Qt::PlainText);dialog->setInformativeText(description);dialog->open();
+ auto* dialog=new QMessageBox(QMessageBox::NoIcon,QStringLiteral("Help — put.gd"),title,QMessageBox::Close,parent);dialog->setObjectName("settingHelpDialog");dialog->setAttribute(Qt::WA_DeleteOnClose);dialog->setTextFormat(Qt::PlainText);dialog->setInformativeText(description);dialog->open();
 }
 QWidget* settingLabel(const QString& title,const QString& description,QWidget* control,QWidget* parent){
  if(!qobject_cast<QLabel*>(control))control->setMinimumHeight(qMax(control->minimumHeight(),Ui::scaled(Ui::Metric::control)));

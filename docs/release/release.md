@@ -273,7 +273,7 @@ and nightly coverage classes continue to apply.
 | Fedora 44 RPM | pinned Fedora 44 container | distro Qt and LayerShellQt |
 | Fedora 45 RPM | pinned Fedora 45 container | distro Qt and LayerShellQt; its own build because Fedora 45's FFmpeg 9 has other sonames than Fedora 44's 8.1 |
 | Arch Linux pacman | pinned Arch container, rolling repositories | distro Qt and LayerShellQt |
-| x86_64 AppImage | Ubuntu 24.04, official Qt 6.12.0, locked ECM/LayerShellQt | dynamically bundled Qt/plugins |
+| x86_64 AppImage | Ubuntu 24.04, official Qt 6.12.1, locked ECM/LayerShellQt | dynamically bundled Qt/plugins |
 
 AppImage requires glibc 2.39 or newer; it does not substitute the host libc.
 DEB/RPM/pacman continue using system Qt. AppImage's normal bundled runtime is the
@@ -381,7 +381,7 @@ are in `packaging/appimage/tools.lock.json` beside FFmpeg and QtKeychain, and th
 
 | Component | Version | Commit |
 | --- | --- | --- |
-| Tesseract | 5.5.4 | `7e548e6eff172f38f97664afe7f7ce40db36c8d6` |
+| Tesseract | 5.5.5 | `4292f6890aa86ef64eba32090358f40f69dd6d28` |
 | Leptonica | 1.87.0 | `13275a278eb55b5746e33f95fbf5a2c8f604b3ab` |
 | ZXing-cpp | 3.1.1 | `287c85df6f961c8efbfb5ffd736cd9457b8b890e` |
 | English `tessdata_fast` | the repository head | `87416418657359cb625c412a48b6e1d6d41c29bd`, `eng.traineddata` SHA-256 `7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2` |
@@ -669,8 +669,9 @@ requires every such acceptance to name the Bun version in
 `tools/proton/runtime-lock.json` and the helper hash in
 `tools/proton/notices/SOURCES.json`, so a Bun or helper change removes or
 reassesses it.
-GHSA-p268-p2w7-qr8x (Bun 1.4.4's HTTP/3 code, unreachable in put.gd's default
-launch of the helper) is accepted until 2027-01-15; #2005 ships Bun 1.4.5.
+No upstream advisory is accepted at present. The 26.1124 stable accepted
+GHSA-p268-p2w7-qr8x for Bun 1.4.4; the helper moved to Bun 1.4.5, which fixes it,
+and the acceptance was removed (#2005).
 The retained `exact-asset-audit-TAG` artifact includes failures and raw findings.
 See [the runbook](release-runbook.md#4-run-acceptance-on-the-stable-draft) for the
 builder command and the separate manual review/acceptance boundary.
@@ -721,7 +722,7 @@ as a new finding again:
 ```json
 "ignore": [
   {"id": "CVE-YYYY-NNNNN", "component": "ffmpeg", "reason": "the affected decoder is not built (media.json)",
-   "expires": "2027-01-21", "issue": 511, "scope": "appimage-ffmpeg-9.0.2"}
+   "expires": "2027-01-21", "issue": 511, "scope": "appimage-ffmpeg-9.1"}
 ]
 ```
 
@@ -736,13 +737,16 @@ compiled configure string is part of those library bytes. Adding a tool,
 changing a library/configuration, source pin or version, or passing an older
 SBOM without these properties stops the acceptance from matching. Regenerate an
 old SBOM from its verified package; never copy scope properties into it by hand.
-The repository contract also requires reassessment when the locked source or
+The repository contract also requires reassessment when an accepted component's
+locked source changes, and, while an FFmpeg acceptance is active, when the
 `media.json` configure list changes. The existing stable severity/fix gate stays
 unchanged, and all accepted findings remain in the report with reasons and expiry.
 
 The [#511 evidence](../../packaging/sbom/dispositions/511.json) records the omitted
 RTSP demuxer and muxer behind FFmpeg 9.0.2's one Critical/High match,
-CVE-2026-107696 (#1249; 7.1.5 had 29).
+CVE-2026-107696 (#1249; 7.1.5 had 29). The 9.1 build's scan (CI run 45606650620,
+Grype database built 2026-11-25) matched no FFmpeg finding, so that acceptance was
+retired with the move (#2047), and no FFmpeg finding is accepted.
 It also resolves the reachability question for ICU 73.2 CVE-2025-5222: the
 [upstream fix](https://github.com/unicode-org/icu/commit/2c667e31cfd0b6bb1923627a932fd3453a5bac77)
 changes `tools/genrb/parse.cpp`, and that parser and `SRBRoot` belong to the
@@ -750,11 +754,12 @@ changes `tools/genrb/parse.cpp`, and that parser and `SRBRoot` belong to the
 and `libicuuc`; neither `genrb` nor `libicutu` is present. This acceptance applies
 to those exact runtime bytes, not to the ICU source package or a system `genrb`.
 No new upstream patch or ICU ABI substitution is needed for this disposition.
-The acceptances expire on 2027-01-21 and do not cover other CVEs.
+The ICU acceptance expires on 2027-01-21 and does not cover other CVEs.
 
 The evidence package is the development-identity AppImage of pull request
 #1249 (CI run 42393675852), not a published nightly or stable draft. Each
-later package must satisfy the same fingerprint guards, and the exact stable draft still requires its current scan and other
+later package must satisfy the fingerprint guards of the acceptances still in
+`policy.json` (ICU, HarfBuzz, SQLite), and the exact stable draft still requires its current scan and other
 release acceptance. The [remaining-findings assessment](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-24-release-blockers-511-416-419/README.md)
 checks the exact source behind libtiff CVE-2026-4775 and GStreamer CVE-2025-3887.
 Qt's pinned libtiff already contains all four upstream overflow corrections.

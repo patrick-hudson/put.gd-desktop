@@ -1,8 +1,13 @@
 #include "SettingsGuiFixture.h"
+#include "fixtures/WheelProbe.h"
+#include "app/DestinationStatus.h"
+#include "core/DestinationCheck.h"
+#include <QRegularExpression>
 #include "storage/s3/R2Provider.h"
 #include "storage/s3/R2Settings.h"
 #include "storage/sftp/SftpProvider.h"
 #include "ui/SftpPanel.h"
+#include "ui/ActivityStrip.h"
 #include <QFormLayout>
 #include <QClipboard>
 #include <QDir>
@@ -15,6 +20,80 @@
 class SettingsGui:public SettingsGuiFixture {
  Q_OBJECT
 private slots:
+ // #2149: while the Proton helper works for the shown destination, the strip at the top of its
+ // page runs and says what it is loading; it ends with the answer, a failure or another
+ // destination, and agents read the same state through ui.protonDestination.
+ void protonLoadingStripFollowsTheHelper(){
+  QTemporaryDir dir;CredentialStore secrets;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  auto doc=Settings::developmentTemplate();auto profiles=doc["profiles"].toArray();
+  profiles.prepend(QJsonObject{{"id","synthetic-proton"},{"label","Proton Drive"},{"provider","proton-drive"},{"settings",QJsonObject{{"accountRootUid","synthetic-root"},{"folderUid","synthetic-folder"},{"folderName","put.gd"},{"shareByDefault",true},{"linkExpirationDays",0},{"sharePasswordReference",QJsonValue::Null},{"requestTimeoutMs",120000}}},{"credentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}}});
+  doc["profiles"]=profiles;QVERIFY(service.save(doc,{}));
+  UiSessionFixture fixture(service,secrets);
+  fixture.server.setUiDiagnostics([]{return QJsonObject{{"capabilities",QJsonObject{{"providers",QJsonObject{{"proton-drive",QJsonObject{}}}}}}};});
+  QStringList asked;JsonReply pending;
+  fixture.setup.setProviderSetup([&](const QString& kind,const Destination&,const QJsonObject&,JsonReply reply,auto){asked.append(kind);pending=std::move(reply);});
+  fixture.session.refreshSnapshot();QVERIFY(waitFor([&]{return fixture.session.diagnostics()["capabilities"].toObject()["providers"].toObject().contains("proton-drive");}));
+  MainWindow window(fixture.session);window.navigate("destinations");window.show();auto* settings=window.settings();
+  auto* strip=window.findChild<Ui::ActivityStrip*>("protonLoading");auto* list=window.findChild<QListWidget*>("destinationList");QVERIFY(strip&&list);
+  const auto inspect=[&]{auto state=std::make_shared<QJsonObject>();settings->protonCommand({{"action","inspect"}},[state](Error e,QJsonObject s){*state=e?QJsonObject{{"error",e.code}}:s;});(void)waitFor([&]{return !state->isEmpty();});return *state;};
+  const auto folders=QJsonObject{{"accountRootUid","synthetic-root"},{"folders",QJsonArray{QJsonObject{{"uid","synthetic-folder"},{"name","put.gd"}}}}};
+  list->setCurrentRow(0);
+  // Opening Destinations loads the account's folders: the strip runs at once, before any answer.
+  QVERIFY(waitFor([&]{return strip->active();}));QCOMPARE(strip->text(),QString("Loading your Proton account and folders…"));
+  QVERIFY(waitFor([&]{return bool(pending);}));QCOMPARE(asked,QStringList{"inspectAccount"});
+  auto state=inspect();QCOMPARE(state["profileId"].toString(),QString("synthetic-proton"));QVERIFY(state["shown"].toBool());
+  auto loading=state["loading"].toObject();QVERIFY(loading["active"].toBool());QCOMPARE(loading["kind"].toString(),QString("inspectAccount"));QCOMPARE(loading["text"].toString(),strip->text());QVERIFY(state["setupRunning"].toBool());
+  // It opens to its full height, and goes when the helper answers.
+  QVERIFY(waitFor([&]{return strip->isVisible()&&strip->height()==strip->sizeHint().height()&&strip->height()>0;}));
+  std::exchange(pending,{})({},folders);
+  QVERIFY(waitFor([&]{return !strip->active();}));QVERIFY(waitFor([&]{return strip->isHidden()&&strip->height()==0;}));
+  state=inspect();QVERIFY(!state["loading"].toObject()["active"].toBool());QVERIFY(state["loading"].toObject()["kind"].isNull());QVERIFY(state["connected"].toBool());QCOMPARE(state["folder"].toString(),QString("put.gd"));
+  // A failure ends it too.
+  auto* refresh=window.findChild<QPushButton*>("inspectProtonAccount");QVERIFY(refresh);QVERIFY(waitFor([&]{return refresh->isEnabled();}));
+  refresh->click();QVERIFY(waitFor([&]{return strip->active()&&bool(pending);}));
+  std::exchange(pending,{})({"proton_unavailable","Synthetic helper failure.",{}},{});
+  QVERIFY(waitFor([&]{return !strip->active();}));QVERIFY(waitFor([&]{return strip->isHidden();}));QVERIFY(!inspect()["loading"].toObject()["active"].toBool());
+  // Connecting says so, and a refusal before the resident takes the step ends it.
+  QVERIFY(waitFor([&]{return refresh->isEnabled();}));
+  fixture.client.failOnce["setup.connectAccount"]={"setup_refused","Synthetic refusal.",{}};
+  window.findChild<QPushButton*>("connectProtonAccount")->click();
+  QVERIFY(waitFor([&]{return strip->active();}));QCOMPARE(strip->text(),QString("Connecting to Proton…"));QCOMPARE(inspect()["loading"].toObject()["kind"].toString(),QString("connectAccount"));
+  QVERIFY(waitFor([&]{return !strip->active();}));QVERIFY(waitFor([&]{return strip->isHidden();}));
+  // Another destination shown while the helper works: the strip stops at once and stays
+  // stopped when the original answer arrives later.
+  QVERIFY(waitFor([&]{return refresh->isEnabled();}));
+  refresh->click();QVERIFY(waitFor([&]{return strip->active()&&bool(pending);}));
+  list->setCurrentRow(1);QVERIFY(waitFor([&]{return window.findChild<QComboBox*>("storageProvider")->currentData()=="s3";}));
+  QVERIFY(!strip->active());QVERIFY(waitFor([&]{return strip->isHidden();}));state=inspect();QVERIFY(!state["shown"].toBool());QVERIFY(!state["loading"].toObject()["active"].toBool());
+  std::exchange(pending,{})({},folders);QVERIFY(waitFor([&]{return !inspect()["setupRunning"].toBool();}));
+  list->setCurrentRow(0);QVERIFY(waitFor([&]{return inspect()["shown"].toBool();}));
+  PUTGD_VERIFY_STEADY(!strip->active(),50);QVERIFY(strip->isHidden());
+ }
+ // #26, #2117: the wheel over a closed control scrolls the pane under it and never changes the
+ // value. That covers every dropdown, spin box, slider and tab bar in History, Settings (Encrypted
+ // links among them) and the main navigation, shown or not.
+ void closedControlsLeaveTheWheelToThePane(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);
+  // A passed encryption check, so the Encrypted links choice is enabled as it was where #2117 was found.
+  DestinationStatus checks(dir.filePath("destination-status.json"),service);fixture.server.setDestinationStatus(&checks);
+  const auto first=service.document()["profiles"].toArray().first().toObject();
+  checks.encryptChecked(first["id"].toString(),destinationcheck::fingerprint(first),true,{});fixture.session.invalidate();
+  MainWindow window(fixture.session);window.resize(960,560);window.navigate("destinations");window.show();
+  QVERIFY(putgd::test::waitForWindowExposed(&window));
+  auto* encrypted=window.findChild<QComboBox*>("encryptedLinksMode");QVERIFY(encrypted);
+  PUTGD_TRY_VERIFY(encrypted->isEnabled());QCOMPARE(encrypted->currentData().toString(),QString("off"));
+  // First on its own: the sweep may move a Region or ACL choice before it, which ends the passed check.
+  QScrollBar* page=nullptr;for(auto* p=encrypted->parentWidget();p&&!page;p=p->parentWidget())if(auto* area=qobject_cast<QAbstractScrollArea*>(p))page=area->verticalScrollBar();
+  QVERIFY(page&&page->maximum()>0);page->setValue(page->minimum());
+  putgd::test::wheelOver(encrypted,-120);
+  QCOMPARE(encrypted->currentData().toString(),QString("off"));QVERIFY(page->value()>page->minimum());
+  const auto sweep=putgd::test::sweepClosedControls(&window);
+  QVERIFY2(sweep.changed.isEmpty(),qPrintable(sweep.changed.join(", ")));
+  for(const auto* name:{"encryptedLinksMode","historyRemoteState","historyItems","mainNavigation","b2LinkDays","scrollCaptureMaxHeight","protonExpiration"})QVERIFY2(sweep.checked.contains(name),name);
+  QVERIFY(sweep.checked.filter(QRegularExpression("^historyChoice")).size()>=2);
+  QVERIFY2(sweep.scrolled.contains("encryptedLinksMode"),qPrintable(sweep.scrolled.join(", ")));
+ }
  // Moving a destination keeps its unstored credential input and every action's route.
  void reorderingDestinationsKeepsSelectionEditsAndRouting(){
   QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
@@ -69,7 +148,7 @@ private slots:
  void newDestinationThenRegionSavesBoth(){
   QTemporaryDir dir;CredentialStore secrets;S3Provider provider(secrets);SettingsService service(dir.filePath("config.json"),[&](auto,auto value){return provider.validateSettings(value);});QVERIFY(service.save(Settings::developmentTemplate(),{}));
   UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("destinations");window.show();
-  QAction* add=nullptr;for(auto* action:window.findChildren<QAction*>())if(action->text()=="Amazon S3 / S3-compatible")add=action;QVERIFY(add);
+  auto* add=window.findChild<QAction*>("addS3");QVERIFY(add);
   // Add destination asks for a name first.
   QTimer::singleShot(0,[]{for(auto* widget:QApplication::topLevelWidgets())if(auto* dialog=qobject_cast<QInputDialog*>(widget))dialog->accept();});add->trigger();
   auto* bucket=window.findChild<QLineEdit*>("s3Bucket");auto* region=window.findChild<QLineEdit*>("s3Region");QVERIFY(bucket&&region);
@@ -185,7 +264,7 @@ private slots:
   auto* list=window.findChild<QListWidget*>("destinationList");auto* label=window.findChild<QLineEdit*>("destinationLabel");auto* bucket=window.findChild<QLineEdit*>("s3Bucket");
   auto* notifications=window.settings()->findChild<QCheckBox*>("notifications");auto* route=window.settings()->findChild<QComboBox*>("defaultCaptureDestination");auto* shown=window.settings()->findChild<QComboBox*>("destinationProfile");
   auto* retry=window.findChild<QPushButton*>("retryDestinationAutosave");auto* banner=window.findChild<QWidget*>("destinationConflictBanner");
-  QAction* add=nullptr;for(auto* action:window.findChildren<QAction*>())if(action->text()=="Amazon S3 / S3-compatible")add=action;
+  auto* add=window.findChild<QAction*>("addS3");
   QVERIFY(list&&label&&bucket&&notifications&&route&&shown&&retry&&banner&&add);
   struct Intent{QString id,label,bucket,prefix;bool refused=false;};QList<Intent> model;
   const auto intentOf=[](const QJsonObject& p){const auto s=p["settings"].toObject();return Intent{p["id"].toString(),p["label"].toString(),s["bucket"].toString(),s["objectPrefix"].toString()};};
@@ -291,7 +370,7 @@ private slots:
   const auto first=service.document()["profiles"].toArray()[0].toObject();
   UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("destinations");window.show();
   auto* region=window.findChild<QLineEdit*>("s3Region");QVERIFY(region);region->setText("Western North America (WNAM)");QMetaObject::invokeMethod(region,"editingFinished");
-  QAction* add=nullptr;for(auto* action:window.findChildren<QAction*>())if(action->text()=="Amazon S3 / S3-compatible")add=action;QVERIFY(add);
+  auto* add=window.findChild<QAction*>("addS3");QVERIFY(add);
   QTimer::singleShot(0,[]{for(auto* widget:QApplication::topLevelWidgets())if(auto* dialog=qobject_cast<QInputDialog*>(widget)){dialog->setTextValue("Second");dialog->accept();}});add->trigger();
   auto* bucket=window.findChild<QLineEdit*>("s3Bucket");bucket->setText("second-bucket");QMetaObject::invokeMethod(bucket,"editingFinished");
   const auto profiles=[&]{return service.document()["profiles"].toArray();};
@@ -379,7 +458,7 @@ private slots:
   const auto ids=profileIds(service.document());
   QJsonObject result;QVERIFY(!window.settings()->moveSelectedDestination(1,ids[0],result));
   PUTGD_TRY_COMPARE(fixture.client.held.size(),qsizetype(1));
-  QAction* add=nullptr;for(auto* action:window.findChildren<QAction*>())if(action->text()=="Amazon S3 / S3-compatible")add=action;QVERIFY(add);
+  auto* add=window.findChild<QAction*>("addS3");QVERIFY(add);
   QTimer::singleShot(0,[]{for(auto* widget:QApplication::topLevelWidgets())if(auto* dialog=qobject_cast<QInputDialog*>(widget)){dialog->setTextValue("Later");dialog->accept();}});add->trigger();
   QVERIFY(!window.settings()->moveSelectedDestination(-1,"later",result));
   QVERIFY(!window.settings()->moveSelectedDestination(1,ids[1],result));
@@ -537,7 +616,7 @@ private slots:
   auto* retry=window.findChild<QPushButton*>("retryDestinationAutosave");auto* banner=window.findChild<QWidget*>("destinationConflictBanner");auto* fileLine=window.findChild<QLabel*>("destinationConfigFileError");QVERIFY(retry&&banner&&fileLine);
   PUTGD_TRY_VERIFY(banner->isVisible()&&retry->isVisible());
   retry->click();
-  PUTGD_TRY_VERIFY(fileLine->isVisible()&&fileLine->text().startsWith("The configuration file wasn't loaded"));
+  PUTGD_TRY_VERIFY(fileLine->isVisible()&&fileLine->text().startsWith("Couldn't load the configuration file"));
   PUTGD_VERIFY_STEADY(banner->isVisible()&&fixture.client.held.isEmpty(),800);
   QVERIFY(read.open(QIODevice::ReadOnly));QCOMPARE(read.readAll(),written);
  }
@@ -592,7 +671,7 @@ private slots:
   list->setCurrentRow(2);label->setText("Third renamed");QMetaObject::invokeMethod(label,"editingFinished");
   PUTGD_TRY_COMPARE(fixture.client.held.size(),qsizetype(1));
   list->setCurrentRow(1);QTimer::singleShot(0,[]{for(auto* widget:QApplication::topLevelWidgets())if(auto* message=qobject_cast<QMessageBox*>(widget))message->button(QMessageBox::Yes)->click();});window.findChild<QPushButton*>("removeDestination")->click();
-  QAction* add=nullptr;for(auto* action:window.findChildren<QAction*>())if(action->text()=="Amazon S3 / S3-compatible")add=action;QVERIFY(add);
+  auto* add=window.findChild<QAction*>("addS3");QVERIFY(add);
   QTimer::singleShot(0,[]{for(auto* widget:QApplication::topLevelWidgets())if(auto* dialog=qobject_cast<QInputDialog*>(widget)){dialog->setTextValue("Synthetic alternate");dialog->accept();}});add->trigger();
   auto* bucket=window.findChild<QLineEdit*>("s3Bucket");bucket->setText("replacement-bucket");QMetaObject::invokeMethod(bucket,"editingFinished");
   PUTGD_TRY_VERIFY((fixture.client.release(),profileIds(service.document())==QStringList({"development-s3","synthetic-third","synthetic-alternate-2"})));
@@ -625,7 +704,7 @@ private slots:
   auto* list=window.findChild<QListWidget*>("destinationList");auto* label=window.findChild<QLineEdit*>("destinationLabel");
   list->setCurrentRow(0);label->setText("First renamed");QMetaObject::invokeMethod(label,"editingFinished");
   PUTGD_TRY_COMPARE(fixture.client.held.size(),qsizetype(1));
-  QAction* add=nullptr;for(auto* action:window.findChildren<QAction*>())if(action->text()=="Amazon S3 / S3-compatible")add=action;QVERIFY(add);
+  auto* add=window.findChild<QAction*>("addS3");QVERIFY(add);
   QTimer::singleShot(0,[]{for(auto* widget:QApplication::topLevelWidgets())if(auto* dialog=qobject_cast<QInputDialog*>(widget)){dialog->setTextValue("Later");dialog->accept();}});add->trigger();
   QTimer::singleShot(0,[]{for(auto* widget:QApplication::topLevelWidgets())if(auto* message=qobject_cast<QMessageBox*>(widget))message->button(QMessageBox::Yes)->click();});window.findChild<QPushButton*>("removeDestination")->click();
   // Elsewhere, a destination with the ID the cancelled one had.
@@ -661,7 +740,7 @@ private slots:
   UiSessionFixture fixture(service,secrets);fixture.client.failOnce.insert("settings.save",Error{"synthetic_transport","Synthetic transport failure",{}});
   QJsonObject checkpoint;
   {MainWindow first(fixture.session);first.navigate("destinations");first.show();
-   QAction* add=nullptr;for(auto* action:first.findChildren<QAction*>())if(action->text()=="Amazon S3 / S3-compatible")add=action;QVERIFY(add);
+   auto* add=first.findChild<QAction*>("addS3");QVERIFY(add);
    QTimer::singleShot(0,[]{for(auto* widget:QApplication::topLevelWidgets())if(auto* dialog=qobject_cast<QInputDialog*>(widget)){dialog->setTextValue("Later");dialog->accept();}});add->trigger();
    PUTGD_TRY_VERIFY(first.findChild<QPushButton*>("retryDestinationAutosave")->isVisible());
    first.findChild<QListWidget*>("destinationList")->setCurrentRow(0);auto* label=first.findChild<QLineEdit*>("destinationLabel");label->setText("Renamed here");QMetaObject::invokeMethod(label,"editingFinished");
@@ -794,6 +873,32 @@ private slots:
   PUTGD_TRY_VERIFY(service.document()["profiles"].toArray()[0].toObject()["label"].toString()=="Renamed here");
   PUTGD_VERIFY_STEADY(service.document()["preferences"].toObject()["updates"].toObject()["check"]==QJsonValue(false),300);
  }
+ // #1735: a same-revision checkpoint taken mid-rename, with no Updates object in the file. The
+ // rename is finished in the restored window, then daily checks go off and back on: each save is
+ // accepted, and the window ends saved instead of refusing actions until Reload.
+ void restoredRenameThenUpdatesToggleEndsSaved(){
+  QTemporaryDir dir;CredentialStore secrets;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  auto doc=threeDestinations();auto preferences=doc["preferences"].toObject();preferences.remove("updates");doc["preferences"]=preferences;QVERIFY(service.save(doc,{}));
+  UiSessionFixture fixture(service,secrets);const auto revision=service.revision();
+  QJsonObject checkpoint;
+  {MainWindow first(fixture.session);first.navigate("destinations");first.show();first.activateWindow();QVERIFY(putgd::test::waitForWindowActive(&first));
+   auto* label=first.findChild<QLineEdit*>("destinationLabel");label->setFocus();PUTGD_TRY_VERIFY(label->hasFocus());label->selectAll();QTest::keyClicks(label,"Renamed");
+   checkpoint=first.settings()->saveViewState();QVERIFY(!checkpoint.contains("stateError"));QVERIFY(checkpoint["dirty"].toBool());
+   // The window goes away without sending the typed name, as when its process ends mid-rename.
+   fixture.client.failOnce.insert("settings.save",Error{"synthetic_transport","Synthetic transport failure",{}});}
+  PUTGD_TRY_VERIFY(!fixture.client.failOnce.contains("settings.save"));PUTGD_VERIFY_STEADY(service.revision()==revision,300);
+  MainWindow second(fixture.session);QVERIFY(second.settings()->restoreViewState(checkpoint));second.navigate("destinations");second.show();second.activateWindow();QVERIFY(putgd::test::waitForWindowActive(&second));
+  auto* label=second.findChild<QLineEdit*>("destinationLabel");QCOMPARE(label->text(),QString("Renamed"));
+  label->setFocus();PUTGD_TRY_VERIFY(label->hasFocus());label->end(false);QTest::keyClicks(label," here");QMetaObject::invokeMethod(label,"editingFinished");
+  PUTGD_TRY_VERIFY(service.document()["profiles"].toArray()[0].toObject()["label"].toString()=="Renamed here");
+  PUTGD_TRY_VERIFY(second.settings()->flushAutosave()&&!second.settings()->actionSaveError());
+  second.navigate("settings");auto* check=second.settings()->findChild<QCheckBox*>("checkForUpdates");QVERIFY(check&&check->isChecked());
+  check->click();PUTGD_TRY_VERIFY(service.document()["preferences"].toObject()["updates"].toObject()["check"]==QJsonValue(false));
+  PUTGD_TRY_VERIFY(second.settings()->flushAutosave()&&!second.settings()->actionSaveError());
+  check->click();PUTGD_TRY_VERIFY(service.document()["preferences"].toObject()["updates"].toObject()["check"]!=QJsonValue(false));
+  PUTGD_TRY_VERIFY(second.settings()->flushAutosave()&&!second.settings()->actionSaveError());
+  QVERIFY(!second.settings()->saveViewState()["dirty"].toBool());
+ }
  void legacyCheckpointIsNotMergedIntoAChangedFile(){
   QTemporaryDir dir;CredentialStore secrets;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(Settings::developmentTemplate(),{}));
   UiSessionFixture fixture(service,secrets);fixture.client.failOnce.insert("settings.save",Error{"synthetic_transport","Synthetic transport failure",{}});
@@ -816,7 +921,7 @@ private slots:
   QTemporaryDir dir;CredentialStore secrets;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
   UiSessionFixture fixture(service,secrets);fixture.client.hold=[](const QString& method,const QJsonObject&){return method=="settings.save";};
   MainWindow window(fixture.session);window.navigate("destinations");window.show();
-  QAction* add=nullptr;for(auto* action:window.findChildren<QAction*>())if(action->text()=="Amazon S3 / S3-compatible")add=action;QVERIFY(add);
+  auto* add=window.findChild<QAction*>("addS3");QVERIFY(add);
   QTimer::singleShot(0,[]{for(auto* widget:QApplication::topLevelWidgets())if(auto* dialog=qobject_cast<QInputDialog*>(widget)){dialog->setTextValue("Later");dialog->accept();}});add->trigger();
   PUTGD_TRY_COMPARE(fixture.client.held.size(),qsizetype(1));
   QTimer::singleShot(0,[]{for(auto* widget:QApplication::topLevelWidgets())if(auto* message=qobject_cast<QMessageBox*>(widget))message->button(QMessageBox::Yes)->click();});window.findChild<QPushButton*>("removeDestination")->click();
@@ -853,7 +958,7 @@ private slots:
   QTemporaryDir dir;CredentialStore secrets;S3Provider provider(secrets);SettingsService service(dir.filePath("config.json"),[&](auto,auto value){return provider.validateSettings(value);});QVERIFY(service.save(Settings::developmentTemplate(),{}));QVERIFY(!service.document().contains("captureDefaults"));
   UiSessionFixture fixture(service,secrets);fixture.client.hold=[](const QString& method,const QJsonObject&){return method=="settings.save";};
   MainWindow window(fixture.session);window.navigate("destinations");window.show();
-  QAction* add=nullptr;for(auto* action:window.findChildren<QAction*>())if(action->text()=="Amazon S3 / S3-compatible")add=action;QVERIFY(add);
+  auto* add=window.findChild<QAction*>("addS3");QVERIFY(add);
   QTimer::singleShot(0,[]{for(auto* widget:QApplication::topLevelWidgets())if(auto* dialog=qobject_cast<QInputDialog*>(widget)){dialog->setTextValue("Second");dialog->accept();}});add->trigger();
   PUTGD_TRY_COMPARE(fixture.client.held.size(),qsizetype(1));
   auto* route=window.settings()->findChild<QComboBox*>("defaultCaptureDestination");QVERIFY(route->findData("second")>=0);
@@ -865,7 +970,7 @@ private slots:
   if(!beforeRefusal)route->setCurrentIndex(route->findData("second"));
   // Nothing goes while the add can't be saved: anything sent now would be held.
   PUTGD_VERIFY_STEADY(fixture.client.held.isEmpty(),500);fixture.client.hold={};
-  auto* status=window.findChild<QLabel*>("settingsStatus");QVERIFY2(status->text().startsWith("A route to "),qPrintable(status->text()));
+  auto* status=window.findChild<QLabel*>("settingsStatus");QVERIFY2(status->text().startsWith("Capture settings for "),qPrintable(status->text()));
   window.findChild<QListWidget*>("destinationList")->setCurrentRow(0);
   window.findChild<QLineEdit*>("credentialAccessKey")->setText("SYNTHETICACCESSKEY");window.findChild<QLineEdit*>("credentialSecretKey")->setText("synthetic-secret");
   PUTGD_TRY_VERIFY(window.findChild<QPushButton*>("storeCredentials")->isEnabled());
@@ -925,7 +1030,7 @@ private slots:
  void routeToRefusedAddSurvivesRetry(){
   QTemporaryDir dir;CredentialStore secrets;S3Provider provider(secrets);SettingsService service(dir.filePath("config.json"),[&](auto,auto value){return provider.validateSettings(value);});QVERIFY(service.save(Settings::developmentTemplate(),{}));
   UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("destinations");window.show();
-  QAction* add=nullptr;for(auto* action:window.findChildren<QAction*>())if(action->text()=="Amazon S3 / S3-compatible")add=action;QVERIFY(add);
+  auto* add=window.findChild<QAction*>("addS3");QVERIFY(add);
   QTimer::singleShot(0,[]{for(auto* widget:QApplication::topLevelWidgets())if(auto* dialog=qobject_cast<QInputDialog*>(widget)){dialog->setTextValue("Second");dialog->accept();}});add->trigger();
   auto* status=window.findChild<QLabel*>("destinationStatus");PUTGD_TRY_VERIFY(status->text().contains("bucket"));
   auto* route=window.settings()->findChild<QComboBox*>("defaultCaptureDestination");route->setCurrentIndex(route->findData("second"));
@@ -977,7 +1082,7 @@ private slots:
   auto* label=window.findChild<QLineEdit*>("destinationLabel");auto* route=window.settings()->findChild<QComboBox*>("defaultCaptureDestination");QVERIFY(label&&route);
   label->setText("First renamed");QMetaObject::invokeMethod(label,"editingFinished");
   PUTGD_TRY_COMPARE(fixture.client.held.size(),qsizetype(1));
-  QAction* add=nullptr;for(auto* action:window.findChildren<QAction*>())if(action->text()=="Amazon S3 / S3-compatible")add=action;QVERIFY(add);
+  auto* add=window.findChild<QAction*>("addS3");QVERIFY(add);
   QTimer::singleShot(0,[]{for(auto* widget:QApplication::topLevelWidgets())if(auto* dialog=qobject_cast<QInputDialog*>(widget)){dialog->setTextValue("Later");dialog->accept();}});add->trigger();
   QVERIFY(route->findData("later")>=0);route->setCurrentIndex(route->findData("later"));
   QTimer::singleShot(0,[]{for(auto* widget:QApplication::topLevelWidgets())if(auto* message=qobject_cast<QMessageBox*>(widget))message->button(QMessageBox::Yes)->click();});window.findChild<QPushButton*>("removeDestination")->click();
@@ -1003,7 +1108,7 @@ private slots:
   fixture.client.hold=[&](const QString& method,const QJsonObject& params){const bool hold=method=="settings.save"||(holdReads&&method=="ui.snapshot");if(hold){methods.append(method);if(method=="settings.save"&&sent.isEmpty())sent=params;}return hold;};
   const auto releaseFirst=[&](const QString& method){const int i=methods.indexOf(method);if(i<0)return false;methods.removeAt(i);return fixture.client.release(i);};
   MainWindow window(fixture.session);window.navigate("destinations");window.show();
-  QAction* add=nullptr;for(auto* action:window.findChildren<QAction*>())if(action->text()=="Amazon S3 / S3-compatible")add=action;QVERIFY(add);
+  auto* add=window.findChild<QAction*>("addS3");QVERIFY(add);
   QTimer::singleShot(0,[]{for(auto* widget:QApplication::topLevelWidgets())if(auto* dialog=qobject_cast<QInputDialog*>(widget)){dialog->setTextValue("Later");dialog->accept();}});add->trigger();
   PUTGD_TRY_COMPARE(methods.count("settings.save"),qsizetype(1));
   QTimer::singleShot(0,[]{for(auto* widget:QApplication::topLevelWidgets())if(auto* message=qobject_cast<QMessageBox*>(widget))message->button(QMessageBox::Yes)->click();});window.findChild<QPushButton*>("removeDestination")->click();
@@ -1261,7 +1366,7 @@ private slots:
   // refused beside the form and the saved row stays as it was.
   auto* secret=window.findChild<QCheckBox*>("uploaderFieldSecret1");secret->click();
   auto* refused=window.findChild<QLabel*>("uploaderSecretsError");QVERIFY(refused);
-  PUTGD_TRY_VERIFY(refused->isVisible()&&refused->text().contains("does not store"));
+  PUTGD_TRY_VERIFY(refused->isVisible()&&refused->text().contains("isn't stored"));
   QCOMPARE(saved()["settings"].toObject()["arguments"].toArray()[1].toObject(),QJsonObject({{"name","token"},{"secret",true}}));
  }
  // #1787: every ⓘ in Settings opens its explanation directly under its own field and a second
@@ -1311,6 +1416,95 @@ private slots:
   for(const auto* name:{"s3StorageClass","s3ConnectTimeoutMsControl","s3RequestTimeoutMsControl","s3LowSpeedBytesPerSecondControl","s3LowSpeedTimeSecondsControl","s3Addressing","credentialReference","customEndpoint","customFileNamePatternToggle"})QVERIFY2(checked.contains(name),qPrintable(QString("%1 checked; got %2").arg(name,checked.join(", "))));
   QVERIFY2(checked.size()>=20,qPrintable("only checked "+checked.join(", ")));
   QVERIFY2(misplaced.isEmpty(),qPrintable(misplaced.join("\n")));
+ }
+ // #2088: Add destination, Storage service and the backing provider selector share one grouped,
+ // alphabetically ordered list; section headers render visibly and keyboard navigation skips them.
+ void addDestinationAndServiceMenusMatchSingleOrderedCatalog(){
+  const auto& types=SettingsWindow::destinationTypes();
+  QCOMPARE(types.size(),8);
+  const QStringList expectedIds{"s3","backblaze-b2","cloudflare-r2","nextcloud","proton-drive","sftp","webdav","custom-http"};
+  const QStringList expectedLabels{"Amazon S3 / S3-compatible","Backblaze B2","Cloudflare R2","Nextcloud","Proton Drive","SFTP","WebDAV","Custom uploader (HTTP)"};
+  const QStringList expectedGroups{"Object storage","Object storage","Object storage","Cloud drives","Cloud drives","File servers","File servers",{}};
+  QStringList ids,labels,groups;
+  for(const auto& t:types){ids<<t.id;labels<<t.label;groups<<t.group;}
+  QCOMPARE(ids,expectedIds);
+  QCOMPARE(labels,expectedLabels);
+  QCOMPARE(groups,expectedGroups);
+  // Every group is sorted alphabetically by label.
+  for(int i=1;i<types.size();++i)if(types[i].group==types[i-1].group)QVERIFY2(types[i-1].label.compare(types[i].label,Qt::CaseInsensitive)<0,qPrintable(types[i-1].label+" vs "+types[i].label));
+
+  QTemporaryDir dir;CredentialStore secrets;
+  SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  QVERIFY(service.save(Settings::developmentTemplate(),{}));
+  UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("destinations");window.show();
+
+  auto* addButton=window.findChild<QPushButton*>("addS3Destination");QVERIFY(addButton&&addButton->menu());
+  auto* addMenu=addButton->menu();QCOMPARE(addMenu->objectName(),QString("destinationAddMenu"));
+  auto* serviceMenu=window.findChild<QMenu*>("storageServiceMenu");QVERIFY(serviceMenu);
+  auto* providerCombo=window.findChild<QComboBox*>("storageProvider");QVERIFY(providerCombo);
+
+  const auto menuEntries=[](QMenu* menu){
+   QStringList entries;
+   for(auto* action:menu->actions()){
+    if(action->text()=="Import development S3")break;
+    entries<<(action->isSeparator()?(action->text().isEmpty()?QStringLiteral("---"):QStringLiteral("[%1]").arg(action->text())):action->text());
+   }
+   while(!entries.isEmpty()&&entries.last()=="---")entries.removeLast();
+   return entries;
+  };
+  const QStringList expectedMenu{
+   "[Object storage]","Amazon S3 / S3-compatible","Backblaze B2","Cloudflare R2",
+   "[Cloud drives]","Nextcloud","Proton Drive",
+   "[File servers]","SFTP","WebDAV",
+   "---","Custom uploader (HTTP)"
+  };
+  QCOMPARE(menuEntries(addMenu),expectedMenu);
+  QCOMPARE(menuEntries(serviceMenu),expectedMenu);
+
+  QStringList comboIds,comboLabels;
+  for(int i=0;i<providerCombo->count();++i){comboIds<<providerCombo->itemData(i).toString();comboLabels<<providerCombo->itemText(i);}
+  QCOMPARE(comboIds,expectedIds);
+  QCOMPARE(comboLabels,expectedLabels);
+
+  // Section headers render visibly in both dark and light schemes, are taller than plain 9 px
+  // separators, and keyboard navigation skips them straight to the first real entry.
+  for(const auto scheme:{Theme::Scheme::Dark,Theme::Scheme::Light}){
+   Theme::setScheme(scheme);
+   addMenu->popup(window.mapToGlobal(QPoint(20,20)));
+   putgd::test::settle(40);
+   const auto actions=addMenu->actions();
+   QVERIFY(actions.size()>=12);
+   const QRect firstSection=addMenu->actionGeometry(actions[0]);
+   const QRect laterSection=addMenu->actionGeometry(actions[4]);
+   const QRect plainSep=addMenu->actionGeometry(actions[10]);
+   QVERIFY2(firstSection.height()>plainSep.height(),qPrintable(QString("first %1 <= plain %2").arg(firstSection.height()).arg(plainSep.height())));
+   QVERIFY2(laterSection.height()>firstSection.height(),qPrintable(QString("later %1 <= first %2").arg(laterSection.height()).arg(firstSection.height())));
+   const QImage rendered=addMenu->grab().toImage().convertToFormat(QImage::Format_ARGB32);
+   const auto bg=Theme::current().surfaceRaised.rgb();
+   auto inkCount=[&](const QRect& rect){
+    int ink=0;
+    for(int y=qMax(0,rect.top());y<=qMin(rendered.height()-1,rect.bottom());++y)
+     for(int x=qMax(0,rect.left());x<=qMin(rendered.width()-1,rect.right());++x)
+      if(rendered.pixel(x,y)!=bg)++ink;
+    return ink;
+   };
+   QVERIFY2(inkCount(firstSection)>30,qPrintable(QString("scheme %1: Object storage header drew only %2 ink px").arg(int(scheme)).arg(inkCount(firstSection))));
+   QVERIFY2(inkCount(laterSection)>30,qPrintable(QString("scheme %1: Cloud drives header drew only %2 ink px").arg(int(scheme)).arg(inkCount(laterSection))));
+   QTest::keyClick(addMenu,Qt::Key_Down);
+   QVERIFY(addMenu->activeAction());
+   QCOMPARE(addMenu->activeAction()->text(),QString("Amazon S3 / S3-compatible"));
+   addMenu->close();
+  }
+  Theme::setScheme(Theme::Scheme::Dark);
+
+  // Triggering a non-S3 entry creates that provider directly with its expected default name.
+  auto* addB2=addMenu->findChild<QAction*>("addBackblazeB2");QVERIFY(addB2);
+  QString offeredDefault;
+  QTimer::singleShot(0,[&]{for(auto* w:QApplication::topLevelWidgets())if(auto* d=qobject_cast<QInputDialog*>(w)){offeredDefault=d->textValue();d->setTextValue("My B2");d->accept();}});
+  addB2->trigger();
+  QCOMPARE(offeredDefault,QString("Backblaze B2"));
+  QCOMPARE(providerCombo->currentData().toString(),QString("backblaze-b2"));
+  QCOMPARE(window.findChild<QLineEdit*>("destinationLabel")->text(),QString("My B2"));
  }
 };
 QTEST_MAIN(SettingsGui)

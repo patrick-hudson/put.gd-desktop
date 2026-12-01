@@ -158,25 +158,22 @@ protected:
         painter.setRenderHint(QPainter::Antialiasing);
         const QRectF track = QRectF(rect()).adjusted(0.5, 1.5, -0.5, -1.5);
         const qreal radius = track.height() / 2;
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(tokens.borderStrong);
-        painter.drawRoundedRect(track, radius, radius);
+        Ui::paintRoundedBox(&painter, track, tokens.borderStrong, {}, radius);
         if (level_ <= 0.0f) return;
         QRectF fill = track;
         fill.setWidth(std::max(track.height(), track.width() * qreal(level_)));
-        painter.setBrush(level_ > 0.92f ? tokens.live : tokens.accent);
-        painter.drawRoundedRect(fill, radius, radius);
+        Ui::paintRoundedBox(&painter, fill, level_ > 0.92f ? tokens.live : tokens.accent, {}, radius);
     }
 private:
     float level_ = 0.0f;
 };
 }
 QString formatHint(const QString& format, const QString& codec) {
-    if (format == "mp4" && codec == "h265") return QStringLiteral("Smaller files, but Firefox and Chrome on Linux cannot play H.265 links; Safari and Edge can. Use MP4 (H.264) for broader playback compatibility.");
+    if (format == "mp4" && codec == "h265") return QStringLiteral("Smaller files, but Firefox and Chrome on Linux can't play H.265 links (Safari and Edge can). Use MP4 (H.264) for wider browser support.");
     if (format == "mp4") return QStringLiteral("Recommended for browser sharing.");
-    if (format == "webm") return QStringLiteral("VP9 with Opus audio; plays in browsers except older Safari.");
-    if (format == "gif") return QStringLiteral("Silent animation, at most 60 s and 1280 px.");
-    return QStringLiteral("Silent animated WebP, at most 60 s and 1280 px.");
+    if (format == "webm") return QStringLiteral("VP9 with Opus audio. Plays in most browsers except older Safari.");
+    if (format == "gif") return QStringLiteral("Silent animation, up to 60 s and 1280 px");
+    return QStringLiteral("Silent animated WebP, up to 60 s and 1280 px");
 }
 QString formatLabel(const QString& format, const QString& codec) {
     if (format == "mp4") return codec == "h265" ? QStringLiteral("Smaller video — MP4 (H.265)") : QStringLiteral("Compatible video — MP4 (H.264) · Recommended");
@@ -410,16 +407,22 @@ ControlBar::ControlBar(const Options& options, const RecordingConfig& config, QW
     top_ = new QHBoxLayout;
     top_->setSpacing(Ui::space(Ui::Space::s));
     rows->addLayout(top_);
-    dot_ = new QLabel(this);
+    dot_ = new Ui::Dot(this);
     dot_->setFixedSize(Ui::scaled(12), Ui::scaled(12));
     // The state is written, not only coloured.
     state_label_ = new QLabel(this);
     state_label_->setObjectName("state");
     Ui::role(state_label_, "strong");
-    time_ = new QLabel("0:00.0", this);
+    time_ = new QLabel(durationTextMs(0), this);
     time_->setObjectName("time");
+    // Mono digits are all one width, so the label keeps its size as the milliseconds change.
     Ui::setMono(time_, Ui::Type::body);
-    time_->setMinimumWidth(QFontMetrics(time_->font()).horizontalAdvance(QStringLiteral("00:00.0")) + 4);
+    time_->setMinimumWidth(QFontMetrics(time_->font()).horizontalAdvance(QStringLiteral("00:00.000")) + 4);
+    wall_.start();
+    ticker_ = new QTimer(this);
+    ticker_->setObjectName("timeTicker");
+    ticker_->setTimerType(Qt::PreciseTimer);
+    connect(ticker_, &QTimer::timeout, this, &ControlBar::tick);
     choices_ = new QWidget(this);
     choices_->setObjectName("choices");
     auto* choices = new QHBoxLayout(choices_);
@@ -445,7 +448,7 @@ ControlBar::ControlBar(const Options& options, const RecordingConfig& config, QW
     format_->setObjectName("format");
     format_->setProperty("purposeMinimum", true);
     format_->setAccessibleName("Recording format");
-    format_->setToolTip("The format the recording is reviewed and exported in");
+    format_->setToolTip("Recording and export format");
     for (const auto& format : options.formats) {
         const auto codecs = options.codecs[format].toArray();
         if (codecs.isEmpty()) { format_->addItem(formatLabel(format, {}), QStringList{format, QString()}); format_->setItemData(format_->count() - 1, formatLabel(format, {}) + "\n" + formatHint(format, {}), Qt::ToolTipRole); }
@@ -478,7 +481,7 @@ ControlBar::ControlBar(const Options& options, const RecordingConfig& config, QW
     Ui::role(stop_, "primary");
     cancel_ = new QPushButton("Cancel", this);
     cancel_->setObjectName("cancel");
-    cancel_->setToolTip("Discard this recording");
+    cancel_->setToolTip("Cancel recording");
     Ui::role(cancel_, "quiet");
     // The discard question, in the bar so it stays where the bar may be (never over the clip).
     question_ = new QLabel("Discard this recording?", this);
@@ -552,7 +555,7 @@ void ControlBar::refresh() {
     setPalette(Ui::palette());
     record_->setIcon(Ui::icon("record-dot", tokens.live));
     setProperty("themeScheme", Theme::name(Theme::scheme()));
-    dot_->setStyleSheet(QStringLiteral("background: %1; border-radius: %2px;").arg((recording ? tokens.live : paused ? tokens.textMuted : tokens.textSecondary).name()).arg(dot_->width() / 2.0));
+    dot_->setColor(recording ? tokens.live : paused ? tokens.textMuted : tokens.textSecondary);
     state_label_->setText(recording ? QStringLiteral("Recording") : paused ? QStringLiteral("Paused") : ready ? QStringLiteral("Ready to record") : QStringLiteral("Stopping…"));
     // Once recording starts these are information, not disabled choices.
     const bool withSound = config_.audio.system && !config_.silent();
@@ -561,8 +564,8 @@ void ControlBar::refresh() {
     audio_->blockSignals(true);
     audio_->setChecked(audioIntent_);
     audio_->blockSignals(false);
-    audio_->setText(config_.silent() ? QStringLiteral("System audio — used for video formats") : QStringLiteral("System audio"));
-    audio_->setToolTip(config_.silent() ? QStringLiteral("GIF and WebP are silent") : ready ? QStringLiteral("Include the sound the computer plays") : withSound ? QStringLiteral("System audio is being recorded") : QStringLiteral("System audio is not being recorded"));
+    audio_->setText(config_.silent() ? QStringLiteral("System audio (video only)") : QStringLiteral("System audio"));
+    audio_->setToolTip(config_.silent() ? QStringLiteral("GIF and WebP have no audio") : ready ? QStringLiteral("Record system audio") : withSound ? QStringLiteral("Recording system audio") : QStringLiteral("System audio off"));
     const bool narrated = config_.audio.microphone && !config_.silent();
     microphone_->setEnabled(ready && options_.microphoneAvailable && !config_.silent());
     // Without one the toggle says so itself; why is in its tooltip.
@@ -572,10 +575,10 @@ void ControlBar::refresh() {
     // Without a microphone the box is empty whatever was chosen last time; the choice is kept for when one is there.
     microphone_->setChecked(microphoneIntent_ && options_.microphoneAvailable);
     microphone_->blockSignals(false);
-    microphone_->setToolTip(config_.silent() ? QStringLiteral("GIF and WebP are silent")
-        : !options_.microphoneAvailable ? (options_.microphoneUnavailable.isEmpty() ? QStringLiteral("No microphone is available") : options_.microphoneUnavailable)
-        : narrated ? QStringLiteral("Recording your voice from %1. The microphone is open while this is ticked.").arg(options_.microphoneLabel)
-        : QStringLiteral("Narrate the recording with %1").arg(options_.microphoneLabel));
+    microphone_->setToolTip(config_.silent() ? QStringLiteral("GIF and WebP have no audio")
+        : !options_.microphoneAvailable ? (options_.microphoneUnavailable.isEmpty() ? QStringLiteral("No microphone available") : options_.microphoneUnavailable)
+        : narrated ? QStringLiteral("Recording from %1. The microphone stays open while this is on.").arg(options_.microphoneLabel)
+        : QStringLiteral("Record audio from %1").arg(options_.microphoneLabel));
     microphone_->setAccessibleDescription(microphone_->toolTip());
     microphone_->setVisible(ready);
     // The meter stays beside the toggle before Record and beside the facts during it.
@@ -586,7 +589,6 @@ void ControlBar::refresh() {
     formatAudio_->setText(QStringLiteral("%1 has no audio").arg(config_.format == "gif" ? QStringLiteral("GIF") : QStringLiteral("WebP")));
     formatAudio_->setVisible(ready && config_.silent());
     target_->setVisible(ready && !options_.targetLabel.isEmpty());
-    choices_->setToolTip(options_.targetLabel);
     choices_->setAccessibleDescription(options_.targetLabel);
     lockedFacts_->setVisible(!ready);
     lockedAudio_->hide();
@@ -603,7 +605,7 @@ void ControlBar::refresh() {
     lockedFacts_->setText(facts.join(QStringLiteral(" · ")));
     lockedFacts_->setAccessibleName(lockedFacts_->text());
     lockedFormat_->setAccessibleName(QStringLiteral("Recording format: ") + lockedFormat_->text());
-    lockedFormat_->setToolTip(format_->currentText() + QStringLiteral("\nRecording format; choose the export format in review"));
+    lockedFormat_->setToolTip(format_->currentText() + QStringLiteral("\nChange the export format in review"));
     cancel_->setText(ready ? QStringLiteral("Cancel") : QStringLiteral("Discard…"));
     keep_->setText(paused ? QStringLiteral("Keep paused") : QStringLiteral("Keep recording"));
     state_label_->setVisible(!handle);
@@ -617,7 +619,7 @@ void ControlBar::refresh() {
     for (auto* w : std::initializer_list<QWidget*>{question_, keep_, discard_}) w->setVisible(asking);
     stop_->setEnabled(state_ != "stopping");
     cancel_->setEnabled(state_ != "stopping");
-    cancel_->setToolTip(ready ? QStringLiteral("Close without recording") : QStringLiteral("Discard this recording (asks first)"));
+    cancel_->setToolTip(ready ? QStringLiteral("Cancel recording") : QStringLiteral("Discard recording"));
     layout()->setContentsMargins(handle ? QMargins(Ui::space(Ui::Space::s), Ui::space(Ui::Space::xs), Ui::space(Ui::Space::s), Ui::space(Ui::Space::xs)) : QMargins(Ui::space(Ui::Space::m), Ui::space(Ui::Space::s), Ui::space(Ui::Space::m), Ui::space(Ui::Space::s)));
     // Measure the current full text before applying any wrapping from a prior state.
     for (auto* label : {target_, lockedFacts_}) {
@@ -649,7 +651,44 @@ void ControlBar::refresh() {
     layout()->activate();
     reposition();
 }
-void ControlBar::setState(const QString& state) { state_ = state; refresh(); }
+void ControlBar::setState(const QString& state) {
+    const qint64 now = wall_.nsecsElapsed() / 1000;
+    if (state == "recording") clock_.run(now);
+    else clock_.hold(now);
+    state_ = state;
+    refresh();
+    updateTicker();
+}
+void ControlBar::updateTicker() {
+    const bool shown = isVisible() && !handle_ && (state_ == "recording" || state_ == "paused" || state_ == "stopping");
+    if (!shown || !timeSource_) { ticker_->stop(); return; }
+    // While recording: 60 ticks a second on Wayland, 10 on X11 (#2158). On m74 (Cinnamon X11),
+    // Muffin presents the whole screen for every bar update, and a visible ticking bar cost a
+    // 60 fps recording about 4 fps at 16 ms and 1.8 fps at 33 ms (SE 0.9, 15 rounds), while
+    // 100 ms measured level with a hidden bar. On Plasma Wayland 16 ms cost nothing (59.94 vs
+    // 59.95). The time still shows milliseconds. The same platform test as the bar's placement.
+    const bool wayland = QGuiApplication::platformName().startsWith("wayland");
+    const int interval = state_ == "recording" ? (wayland ? 16 : 100) : 200;
+    if (ticker_->isActive() && ticker_->interval() == interval) return;
+    ticker_->start(interval);
+    tick();
+}
+void ControlBar::tick() {
+    const qint64 now = wall_.nsecsElapsed() / 1000;
+    if (const qint64 retained = timeSource_ ? timeSource_() : -1; retained >= 0) clock_.sample(retained, now);
+    const QString text = durationTextMs(clock_.shown(now));
+    if (time_->text() != text) time_->setText(text);
+}
+qint64 ControlBar::shownUs() { return clock_.shown(wall_.nsecsElapsed() / 1000); }
+bool ControlBar::ticking() const { return ticker_->isActive(); }
+void ControlBar::showEvent(QShowEvent* event) {
+    QWidget::showEvent(event);
+    updateTicker();
+}
+void ControlBar::hideEvent(QHideEvent* event) {
+    QWidget::hideEvent(event);
+    updateTicker();
+}
 QJsonObject ControlBar::microphoneState() const {
     QJsonObject state{{"requested", microphoneIntent_}, {"effective", config_.audio.microphone}, {"available", options_.microphoneAvailable}};
     if (options_.microphoneAvailable) state["device"] = options_.microphoneLabel;
@@ -694,7 +733,8 @@ void ControlBar::paintEvent(QPaintEvent*) {
     painter.fillRect(rect(), Theme::current().bg);
 }
 void ControlBar::setRetained(qint64 us) {
-    time_->setText(durationText(us));
+    clock_.finish(us);
+    time_->setText(durationTextMs(us));
 }
 QSize ControlBar::widestSize() {
     const QString state = state_;

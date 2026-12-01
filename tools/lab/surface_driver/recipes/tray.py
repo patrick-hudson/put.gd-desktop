@@ -123,7 +123,7 @@ CONTROLS = {
     **LABELS, **{'trayOutputRow%d' % i: row for i, row in enumerate(OUTPUT_ROWS)},
     'trayCancelUpload': 'Cancel upload', 'edit-sources': 'Edit image', 'trayEditClipboard': 'Edit clipboard image',
     'trayEditFile': 'Edit an image file…', 'history': 'Open put.gd', 'preferences': 'Settings',
-    'trayQuit': 'Quit put.gd',
+    'trayQuit': 'Quit put.gd', 'trayRegionEncrypted': 'Capture region (encrypted)',
 }
 
 
@@ -216,7 +216,7 @@ def _icon_node(ctx, timeout=10):
         return None
 
 
-TRAY_TITLES = ('Capturing', 'Processing', 'Uploading', 'Upload complete', 'Saved', 'Needs attention')
+TRAY_TITLES = ('Capturing', 'Processing', 'Uploading', 'Upload complete', 'Saved', 'Last action failed')
 
 
 def _published_glyphs(ctx):
@@ -777,8 +777,8 @@ def _navigation(interaction, label, target):
             _page(ctx, 'Settings')
         elif target == 'capture':
             _page(ctx, 'Settings')
-            ctx.wait(lambda: ctx.call('ui.viewState').get('settings', {}).get('section') == 1,
-                     'Settings Capture section')
+            ctx.wait(lambda: ctx.call('ui.viewState').get('settings', {}).get('section') == 'Output',
+                     'Settings Save & share section')
         elif target == 'editFile':
             state = ctx.call('ui.fileDialog', {'dialog': 'editImage', 'action': 'inspect'})
             ctx.expect(state.get('open'), 'edit image file chooser is open')
@@ -948,17 +948,17 @@ def local_failure_attention(ctx):
     else:
         ctx.note('failure badge had already timed out before the first frame')
     _menu(ctx)
-    _node(ctx, 'Local save needs attention', 'menu item')
+    _node(ctx, 'Local save failed', 'menu item')
     _frame(ctx, 'attention-row')
     fixture.retry()
     retried = _settled(ctx, fixture.state)
     ctx.expect(retried['id'] == original and all(i['local']['status'] == 'saved' for i in retried['items']), 'retry retains operation and saves each item')
-    _node(ctx, 'Local save needs attention', 'menu item')
-    _press(ctx, 'Local save needs attention', 'menu item')
-    ctx.wait(lambda: ctx.call('ui.viewState').get('settings', {}).get('section') == 1, 'attention opens local-copy settings')
+    _node(ctx, 'Local save failed', 'menu item')
+    _press(ctx, 'Local save failed', 'menu item')
+    ctx.wait(lambda: ctx.call('ui.viewState').get('settings', {}).get('section') == 'Output', 'attention opens local-copy settings')
     _menu(ctx)
     try:
-        ctx.expect(not _nodes(ctx, 'Local save needs attention', 'menu item'), 'attention click clears latch')
+        ctx.expect(not _nodes(ctx, 'Local save failed', 'menu item'), 'attention click clears latch')
         _frame(ctx, 'after')
         ctx.review('Compare the panel danger glyph and badge with idle')
     finally:
@@ -1043,7 +1043,7 @@ def _diagnostics(ctx, *, reveal=False, denied=False, resident=False):
             ctx.expect(notice.get('timeout') == (0 if expected else 10000),
                        'action banner timeout agrees with desktop policy')
         _action(ctx, notice, 'save-diagnostics')
-        result = _notice(ctx, 'put.gd — diagnostics not saved' if denied else 'put.gd — diagnostics saved')
+        result = _notice(ctx, 'Diagnostics not saved' if denied else 'Diagnostics saved')
         if denied:
             _drawn_notice(ctx, result)
         else:
@@ -1091,7 +1091,7 @@ def diagnostics_not_saved(ctx):
 @recipe('notification.recording-stopped', desktop_drawn=True)
 def recording_stopped(ctx):
     fixture = ctx.fixture('recording-budget-stop')
-    notice = _notice(ctx, 'put.gd — recording stopped', body='Largest file')
+    notice = _notice(ctx, 'Recording stopped', body='Largest file')
     _drawn_notice(ctx, notice)
     state = ctx.call('recording.inspect', {'id': fixture.recording_id})
     ctx.expect(state['state'] == 'reviewing' and state.get('stopReason') == 'budget',
@@ -1102,7 +1102,7 @@ def recording_stopped(ctx):
 @recipe('notification.incomplete-uploads', desktop_drawn=True, timeout=300)
 def incomplete_uploads(ctx):
     fixture = ctx.fixture('upload-incomplete')
-    notice = _notice(ctx, 'put.gd — incomplete uploads left')
+    notice = _notice(ctx, 'Incomplete uploads left')
     _drawn_notice(ctx, notice)
     state = ctx.call('operation.inspect', {'id': fixture.operationId})
     ctx.expect(state['state'] in ('failed', 'partial'), 'multipart failure retained its exact operation')
@@ -1149,8 +1149,8 @@ def idle(ctx):
                     and min(rect[2:]) > 0):
                 names.add(node.get('name'))
         ctx.expect('Cancel upload' not in names, 'idle menu has no cancel-upload row')
-        ctx.expect(not names.intersection({'Local save needs attention', 'Destination needs attention',
-                   'Capture needs attention', 'Action needs attention'}), 'idle menu has no attention latch')
+        ctx.expect(not names.intersection({'Local save failed', 'Destination error',
+                   'Capture failed', 'Action failed'}), 'idle menu has no attention latch')
         _frame(ctx, 'after')
         ctx.review('Saved panel frame needs glyph/tint review; menu metadata cannot establish icon pixels')
     finally:
@@ -1243,6 +1243,27 @@ def _ocr_notice(ctx, notice, area):
     return ' '.join(notice['summary'].split()) in ' '.join(read['stdout'].split())
 
 
+def _ocr_frame(ctx, notice, frame, by_body=False):
+    """The banner's summary (by_body: its body's first words) read inside one compositor frame on
+    head 0 (desktop = head pixels there)."""
+    wanted = ' '.join((__import__('html').unescape(notice.get('body', '')).split()[:3] if by_body
+                       else notice['summary'].split()))
+    if not wanted:
+        return False
+    image = ctx.target.capture_image(0).convert('RGB')
+    x, y, w, h = (int(v) for v in frame)
+    left, top, right, bottom = max(0, x), max(0, y), min(image.width, x + w), min(image.height, y + h)
+    if right - left < 8 or bottom - top < 8:
+        return False  # off screen: not drawn where anyone can see it
+    import base64
+    import io
+    stream = io.BytesIO()
+    image.crop((left, top, right, bottom)).resize(((right - left) * 2, (bottom - top) * 2)).save(stream, format='PNG')
+    read = ctx.shell('printf %s ' + shlex.quote(base64.b64encode(stream.getvalue()).decode())
+                     + ' | base64 -d | tesseract stdin - --psm 6 2>/dev/null')
+    return not read['returncode'] and wanted in ' '.join(read['stdout'].split())
+
+
 def _drawn_notice(ctx, notice, *, by_body=False):
     area = ctx.profile.get('notifications', {}).get('ocr_area')
     if area and not by_body:
@@ -1261,6 +1282,10 @@ def _drawn_notice(ctx, notice, *, by_body=False):
             rect = node.get('rect')
             if isinstance(rect, dict):
                 rect = [rect[k] for k in ('x', 'y', 'width', 'height')]
+            if not rect and node.get('coordinate_space') == 'ambiguous-notification':
+                # Several shell banners match this node (#1003: put.gd's first-run notice under
+                # "Upload complete"). Drawn only if its summary reads inside one of their frames.
+                return any(_ocr_frame(ctx, notice, frame, by_body) for frame in node.get('candidate_frames') or [])
             if not rect and unplaced:
                 # A layer-shell popup the compositor gives no position (labwc): showing is all there is to prove.
                 return node.get('coordinate_space') == 'window-relative'
@@ -1338,7 +1363,7 @@ def update_available(ctx):
     label = 'Update available: ' + status['result']['latest']
     _menu(ctx)
     _press(ctx, label, 'menu item')
-    ctx.wait(lambda: ctx.call('ui.viewState').get('settings', {}).get('section') == 0, 'Updates page opened')
+    ctx.wait(lambda: ctx.call('ui.viewState').get('settings', {}).get('section') == 'General', 'Updates page opened')
     _frame(ctx, 'after')
 
 
@@ -1459,7 +1484,7 @@ def action_rejected(ctx):
 def upload_failed_notice(ctx):
     failed = ctx.fixture('tray-failed')
     ctx.expect(failed.state['state'] in ('failed', 'partial'), 'loopback write fault fails the owned upload')
-    notice = _notice(ctx, 'Completed with a problem', body='Upload failed')
+    notice = _notice(ctx, 'Finished with errors', body='Upload failed')
     ctx.expect(bool(notice.get('body')), 'failure notice includes a reason')
     _drawn_notice(ctx, notice)
     _frame(ctx, 'failed-upload')
