@@ -79,7 +79,7 @@ const QList<Settings::Command>& Settings::actionTable() {
         {"desktop", "Capture desktop", "Desktop", 0, true},
         {"scroll", "Capture scrolling region", "Scrolling region", 0, true},
         {"edit", "Capture region & edit", "Capture region & edit", 1, true},
-        {"scrolledit", "Edit scrolling region", {}, 1, false},
+        {"scrolledit", "Capture scrolling region & edit", {}, 1, false},
         {"record", "Record screen", "Record screen", 1, true},
         {"text", "Copy text from region", "Copy text", 2, false},
         {"copyimage", "Copy image from region", {}, 2, false},
@@ -179,7 +179,7 @@ QJsonObject Settings::normalized(const QJsonObject& original) {
         actions[imageCopyActionName()] = QJsonObject{{"shortcut", QString{}}};
         changed = true;
     }
-    // Edit scrolling region (#2183) is a key only and always follows the edit route.
+    // Capture scrolling region & edit (#2183) is a key only and always follows the edit route.
     if (!actions.contains(scrollEditActionName())) {
         actions[scrollEditActionName()] = QJsonObject{{"shortcut", QString{}}};
         changed = true;
@@ -334,9 +334,9 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
             return invalid("/actions/" + name, "Copy text only takes a hotkey and has no upload or local output.");
         if (name == imageCopyActionName() && !(value.isObject() && keys(action, {"shortcut"})))
             return invalid("/actions/" + name, "Copy image only takes a hotkey and has no upload or local output.");
-        // Edit scrolling region is a key only: it always uses the Capture region & edit output.
+        // Capture scrolling region & edit is a key only: it always uses the Capture region & edit output.
         if (name == scrollEditActionName() && !(value.isObject() && keys(action, {"shortcut"})))
-            return invalid("/actions/" + name, "Edit scrolling region only takes a hotkey. It uses the Capture region & edit output.");
+            return invalid("/actions/" + name, "Capture scrolling region & edit only takes a hotkey. It uses the Capture region & edit output.");
         // A shortcut-only record entry follows the region route.
         const bool inheritedRecord = (name == recordingActionName() || name == repeatActionName() || name == textActionName() || name == imageCopyActionName() || name == scrollEditActionName()) && value.isObject() && keys(action, {"shortcut"});
         if (inheritedRecord) {
@@ -586,7 +586,7 @@ QJsonObject Settings::effectiveAction(const QJsonObject& original,const QString&
         return inherited;
     }
     if(name==scrollEditActionName()) {
-        // #2183: Edit scrolling region follows the edit route with its own key.
+        // #2183: Capture scrolling region & edit follows the edit route with its own key.
         auto inherited=effectiveAction(doc,"edit");
         inherited["shortcut"]=action["shortcut"];
         return inherited;

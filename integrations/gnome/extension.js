@@ -30,7 +30,7 @@ const SOURCES = ['region', 'window', 'desktop', 'clipboard', 'monitor', 'repeat'
 // text (#1428, extension version 23) is Copy text: its key prepares a native
 // region selection, as edit's does. copyimage (#2178, extension version 26) is
 // Copy image from region, which selects the same way. scrolledit (#2183,
-// extension version 27) is Edit scrolling region: relayed as scroll is, since
+// extension version 27) is Capture scrolling region & edit: relayed as scroll is, since
 // the scrolling capture selects its own region.
 const ACTIONS = [...SOURCES, 'edit', 'record', 'scroll', 'text', 'copyimage', 'scrolledit'];
 const DELAYS = [3, 5, 10];

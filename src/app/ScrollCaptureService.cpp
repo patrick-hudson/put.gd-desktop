@@ -73,7 +73,7 @@ void ScrollCaptureService::prepareProbed(QJsonObject p,bool edit,bool autoStart,
  // #1515: who turns the page at the start (the setting, unless the caller says), and the key that finishes it here (the `scroll` hotkey pressed again).
  if(!p.contains("driver"))p["driver"]=settings.scrollCaptureAutoScroll?"putgd":"user";
  view_["driver"]=p["driver"];view_["paused"]=false;
- // An edit's own key (#2183) is Edit scrolling region's.
+ // An edit's own key (#2183) is Capture scrolling region & edit's.
  {const auto key=QKeySequence::fromString(settings.actions.value(edit?Settings::scrollEditActionName():QStringLiteral("scroll")).shortcut,QKeySequence::PortableText).toString(QKeySequence::NativeText);if(!key.isEmpty())p["finishKey"]=key;}
  // #2183: the editor route captures the whole page too. A result over the editor's admission opens the
  // editor's Too large to edit panel instead, which offers it without editing; it is never cut to fit.

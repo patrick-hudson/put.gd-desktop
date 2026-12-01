@@ -375,8 +375,8 @@ void OperationService::invoke(const QString& action,JsonReply reply,const QJsonO
  const auto sensitiveMode=sensitiveValue.toString(QStringLiteral("report"));
  // Screen recording is its own session: the tray opens or raises it, a global
  // shortcut toggles it (prepare, start, stop) so the keyboard can end a recording.
- // Edit scrolling region (#2183): its own hotkey and menu entry, the same capture as edit with source scroll.
- if(action==Settings::scrollEditActionName()){if(!options.isEmpty()){reply({"invalid_request","Edit scrolling region takes no parameters",{}},{});return;}if(!scroll_->active())scrollSensitiveMode_=sensitiveMode;scroll_->invoke(true,reply);return;}
+ // Capture scrolling region & edit (#2183): its own hotkey and menu entry, the same capture as edit with source scroll.
+ if(action==Settings::scrollEditActionName()){if(!options.isEmpty()){reply({"invalid_request","Capture scrolling region & edit takes no parameters",{}},{});return;}if(!scroll_->active())scrollSensitiveMode_=sensitiveMode;scroll_->invoke(true,reply);return;}
  if(action=="scroll"||(action=="edit"&&options["source"]=="scroll")){if((action=="scroll"&&!options.isEmpty())||(action=="edit"&&options.size()!=1)){reply({"invalid_request","Invalid scroll action parameters",{}},{});return;}if(!scroll_->active())scrollSensitiveMode_=sensitiveMode; /* a running capture keeps the mode it started with */scroll_->invoke(action=="edit",reply);return;}
  if(scroll_->active()){reply({"scroll_active","A scrolling capture is already running. Stop or cancel it first.",{{"operationId",scroll_->activeId()}}},{});return;}
  if(action==Settings::recordingActionName()) {

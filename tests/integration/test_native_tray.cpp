@@ -448,7 +448,7 @@ private slots:
   layout.children.erase(layout.children.begin(),layout.children.begin()+6);
   QCOMPARE(layout.props["children-display"].toString(), QString("submenu"));
   // The agreed order (2026-11-14), each group closed by a separator; "-" is a separator.
-  const QStringList order{"Capture region","Capture region (encrypted)","Repeat last region","Capture window","Capture monitor","Capture desktop","Capture scrolling region","-","Capture region & edit","Edit scrolling region","Edit image","Record screen","-","Copy text from region","Copy image from region","Upload clipboard","-","Capture delay: none","Capture output","-","Open put.gd","Settings","Update available","-","Quit put.gd"};
+  const QStringList order{"Capture region","Capture region (encrypted)","Repeat last region","Capture window","Capture monitor","Capture desktop","Capture scrolling region","-","Capture region & edit","Capture scrolling region & edit","Edit image","Record screen","-","Copy text from region","Copy image from region","Upload clipboard","-","Capture delay: none","Capture output","-","Open put.gd","Settings","Update available","-","Quit put.gd"};
   const QList<int> ids{1,50,32,2,31,3,39,6,5,52,13,16,10,41,51,4,47,33,23,48,8,7,17,49,12};
   QCOMPARE(layout.children.size(),order.size());
   for (int i = 0; i < order.size(); ++i) {const auto item=qdbus_cast<WireLayout>(layout.children.at(i).variant());QCOMPARE(item.id,ids[i]);if(order[i]=="-")QCOMPARE(item.props["type"].toString(),QString("separator"));else QCOMPARE(item.props["label"].toString(),order[i]);}
@@ -527,7 +527,7 @@ private slots:
   }
   // The agreed idle rows (#1532), separators left out.
   QCOMPARE(shown, (QStringList{"Capture region", "Repeat last region", "Capture window", "Capture monitor", "Capture desktop",
-   "Capture scrolling region", "Capture region & edit", "Edit scrolling region", "Edit image", "Record screen", "Copy text from region", "Copy image from region", "Upload clipboard",
+   "Capture scrolling region", "Capture region & edit", "Capture scrolling region & edit", "Edit image", "Record screen", "Copy text from region", "Copy image from region", "Upload clipboard",
    "Capture delay: none", "Capture output", "Open put.gd", "Settings", "Quit put.gd"}));
   // Cinnamon's xapp-sn-watcher asks with AboutToShowGroup, other hosts with AboutToShow; a submenu counts nothing.
   const auto group = [&](const QList<int>& ids) { return call("/Menu", "com.canonical.dbusmenu", "AboutToShowGroup", {QVariant::fromValue(ids)}); };

@@ -709,7 +709,7 @@ private slots:
         for (const auto& refused : {QJsonValue(QJsonArray{}), QJsonValue(QJsonArray{"eng", "eng"}), QJsonValue(QJsonArray{"../eng"}), QJsonValue(QJsonArray{"eng", "deu", "fra", "spa"}), QJsonValue("eng")})
             QCOMPARE(putgd::Settings::validate(withLanguages(refused)).details["path"].toString(), QStringLiteral("/preferences/textRecognitionLanguages"));
     }
-    // #2183: a configuration from before Edit scrolling region still loads; the new key follows the
+    // #2183: a configuration from before Capture scrolling region & edit still loads; the new key follows the
     // edit route (a local-only edit route keeps it local) and takes nothing but a hotkey.
     void editScrollingRegionFollowsTheEditRoute() {
         auto document = putgd::Settings::defaults();

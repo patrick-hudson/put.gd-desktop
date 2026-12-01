@@ -580,7 +580,7 @@
               "maxLength": 128
             }
           },
-          "description": "Edit scrolling region: a hotkey only. It starts a scrolling capture that opens in the image editor, with the edit action's output. Optional; when absent it has no hotkey."
+          "description": "Capture scrolling region & edit: a hotkey only. It starts a scrolling capture that opens in the image editor, with the edit action's output. Optional; when absent it has no hotkey."
         }
       }
     },

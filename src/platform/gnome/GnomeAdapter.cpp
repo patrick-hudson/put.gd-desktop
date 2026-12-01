@@ -487,7 +487,7 @@ void GnomeAdapter::applyShortcutBindings(std::function<void(Error)> reply){
    for(const auto& action:Settings::invocableActionNames()){
     auto entry=bindings_[action].toObject();entry["requested"]=requested_.value(action);
     // An extension loaded before Copy text (#1428, version 23) does not know its key; that is the login step's to fix, not a failed restore.
-    // Copy image (#2178) came with version 26 in the same way, Edit scrolling region (#2183) with 27.
+    // Copy image (#2178) came with version 26 in the same way, Capture scrolling region & edit (#2183) with 27.
     const bool textUnknown=(action==Settings::textActionName()&&helper_["extensionVersion"].toInt()<23)||(action==Settings::imageCopyActionName()&&helper_["extensionVersion"].toInt()<26)||(action==Settings::scrollEditActionName()&&helper_["extensionVersion"].toInt()<27);
     if(recording_){entry["state"]="recording";if(!textUnknown&&(!entry["bound"].isBool()||entry["bound"].toBool()))error={"shortcut_recording_failed","GNOME did not release all of put.gd's hotkeys.",{}};}
     if(!recording_&&reply&&!textUnknown&&!requested_.value(action).isEmpty()&&!entry["bound"].toBool())error={"shortcut_restore_failed","A saved hotkey could not be restored.",{}};
