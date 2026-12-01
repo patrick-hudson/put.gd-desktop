@@ -131,19 +131,22 @@ QJsonObject describe(const Payload& payload,bool portal){
 QPoint pixmapHotSpot(){return QPoint(Ui::scaled(4),Ui::scaled(4));}
 QString leftOutNotice(const Payload& p){
  if(!p.leftOut)return {};
- const auto files=[](int n){return n==1?QString("1 file"):QString("%1 files").arg(n);};
- QStringList reasons;
- if(p.leftOutLocalCopy)reasons.append(files(p.leftOutLocalCopy)+(p.leftOutLocalCopy==1?" has":" have")+" a local copy; drag "+(p.leftOutLocalCopy==1?"it on its own":"them on their own"));
- if(p.leftOutLinkOnly)reasons.append(files(p.leftOutLinkOnly)+(p.leftOutLinkOnly==1?" has":" have")+" no local copy, only a link");
- if(p.leftOutNothing)reasons.append(files(p.leftOutNothing)+(p.leftOutNothing==1?" has":" have")+" no local copy or live link");
- return QString("Left out %1 of the selection: %2.").arg(files(p.leftOut),reasons.join("; "));
+ // Short sentences (docs/design/voice.md): how many, then each reason, then what to do.
+ const int reasons=(p.leftOutLocalCopy>0)+(p.leftOutLinkOnly>0)+(p.leftOutNothing>0);const bool one=p.leftOut==1;
+ const auto subject=[&](int n){return reasons==1?QString(one?"It has":"They have"):QString("%1 %2").arg(n).arg(n==1?"has":"have");};
+ QStringList sentences{one?QString("Left out 1 selected file."):QString("Left out %1 selected files.").arg(p.leftOut)};
+ if(p.leftOutLocalCopy)sentences.append(subject(p.leftOutLocalCopy)+" a local copy.");
+ if(p.leftOutLinkOnly)sentences.append(subject(p.leftOutLinkOnly)+" only a link.");
+ if(p.leftOutNothing)sentences.append(subject(p.leftOutNothing)+" no local copy or live link.");
+ if(p.leftOutLocalCopy||p.leftOutLinkOnly)sentences.append(reasons>1?QString("Drag each kind on its own."):one?QString("Drag it on its own."):QString("Drag them on their own."));
+ return sentences.join(' ');
 }
 QPixmap pixmap(const Payload& payload,const QImage& thumbnail,qreal dpr){
  const auto& t=Theme::current();const int count=int(payload.urls.size());
  const int pad=Ui::space(Ui::Space::s),badge=Ui::scaled(22),radius=Ui::Metric::radius;
  // A clear margin at the top left holds the pointer (pixmapHotSpot), so it covers neither glyph nor
  // name, and the badge's room is always kept, so the pointer sits the same way with or without one.
- const int lead=qMax(Ui::scaled(14),qEnvironmentVariableIntValue("XCURSOR_SIZE")*2/3),over=badge/2;
+ const int lead=qMax(Ui::scaled(14),qRound(qEnvironmentVariableIntValue("XCURSOR_SIZE")/dpr*2/3)),over=badge/2;
  QSizeF body;QImage picture;
  if(!thumbnail.isNull()&&payload.kind==Payload::Kind::Files&&payload.pressedThumbnail){
   // At most 128 logical pixels whatever the text size, and never a sliver: a tall scrolling

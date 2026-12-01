@@ -85,7 +85,7 @@ private:
  // The stored files of the selected rows, and those delete.prepare can take.
  // #2182: the rows a drag from the History list carries, the pressed row (the current
  // one when pressed is -1) first, and the drag itself.
- QList<QJsonObject> dragRows(int pressed=-1)const;void dragOut(const QModelIndex& pressed);
+ QList<QJsonObject> dragRows(int pressed=-1)const;void dragOut(const QModelIndex& pressed);QString dragNotice_;
  QList<QJsonObject> selectedFiles()const;QStringList deletableIds()const;QStringList selectedLinkIds()const;bool selectionHasLinks()const;void copySelectedLinks();
  // Filters · N, its description and Clear filters follow the applied query.
  void updateFilterSummary();QStringList activeFilters()const;void clearFilters(bool all);
