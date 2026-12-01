@@ -79,6 +79,12 @@
   for(const v of doc.pages||[]){
    const files=v.items.map(it=>content(it.content)),form=v.encrypt?"encrypted":"plain";
    const url="/pageform/"+v.id+".html#"+(v.encrypt?frag(unhex(v.link)):"v1.ignored");
+   // The first screen loads even when the observer never calls back (a reader that renders the
+   // page once); every other item loads as it comes near, below.
+   {const n=await load("/pageform-noobserver/"+v.id+".html#"+(v.encrypt?frag(unhex(v.link)):""));const ns=await waitState(n);
+    const first=n.querySelector("#items>li img"),text=n.querySelector("#items>li pre");await settle(first);
+    for(let j=0;j<50&&text&&text.textContent==="";j++)await sleep(100);
+    note(v.id,form+": first screen loads without the observer",ns==="open"&&first&&first.naturalWidth>0&&text&&text.textContent.length>0,ns+" "+(first&&first.naturalWidth));}
    let d=await load(url),st=await waitState(d);note(v.id,form+" page opens",st==="open",st+" "+status(d));
    if(st!=="open")continue;
    const li=[...d.querySelectorAll("#items>li")];
