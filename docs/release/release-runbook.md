@@ -257,10 +257,28 @@ desktop check yet out of stable. `promote.py` always promotes `nightly` HEAD, so
 build the promotion by hand:
 
 1. Branch `release/<name>` from the nightly tag's commit. Add one commit with
-   `CHANGELOG.md`'s `[Unreleased]` section. Generate it with `promote.py`'s
-   `plan()` with the nightly ref pointing at that commit, so it lists only what
-   the commit holds. Check that the branch's diff against the commit is
-   `CHANGELOG.md` only.
+   `CHANGELOG.md`'s `[Unreleased]` section, listing only what that commit holds.
+   `promote.py` has no option for this, since it always fetches and plans
+   `origin/nightly`. Instead, point two local refs at the right commits and call
+   its `plan()` from Python with its fetch skipped:
+
+   ```sh
+   git update-ref refs/remotes/pin/nightly "$commit"
+   git update-ref refs/remotes/pin/main origin/main
+   python3 - <<'PY'
+   import sys; sys.path.insert(0, 'tools/releases')
+   from pathlib import Path
+   import promote
+   git = promote.git
+   promote.git = lambda root, *a, **k: '' if a[0] == 'fetch' else git(root, *a, **k)
+   plan = promote.plan(Path('.'), remote='pin', repository='patrick-hudson/put.gd-desktop')
+   Path('CHANGELOG.md').write_text(plan['changelog'])
+   PY
+   git update-ref -d refs/remotes/pin/nightly
+   git update-ref -d refs/remotes/pin/main
+   ```
+
+   Check that the branch's diff against the commit is `CHANGELOG.md` only.
 2. Open the promotion pull request into `main` from that branch, and say in its
    body which later merges it leaves out.
 3. Open a pull request into `nightly` whose head is that same `CHANGELOG.md`
