@@ -2258,7 +2258,9 @@ void OperationService::cancel(const QString& id,JsonReply reply,const QString& i
  if(scroll_&&scroll_->activeId()==id){scroll_->command("cancel",{{"id",id}},std::move(reply));return;}
  // A text operation ends in its service, which also stops a running helper.
  // Copy image (#2178): the selector closes and nothing is copied.
- if(imageCopy_&&imageCopy_->op.id==id){imageCopy_->cancel->store(true);if(!imageCopy_->delivered)source_.cancelAcquisition();reply({},{{"operationId",id},{"cancellationRequested",true},{"effect",imageCopy_->delivered?"Nothing is copied unless the image already reached the clipboard":"The selection ends; nothing is copied"}});return;}
+ if(imageCopy_&&imageCopy_->op.id==id){imageCopy_->cancel->store(true);if(!imageCopy_->delivered)source_.cancelAcquisition();
+  // A native copy of this image still being transferred (GNOME's chunked copy) is told to stop before it commits.
+  if(imageCopy_->nativeCopy)source_.invalidateCopyEligibility();reply({},{{"operationId",id},{"cancellationRequested",true},{"effect",imageCopy_->delivered?"Nothing is copied unless the image already reached the clipboard":"The selection ends; nothing is copied"}});return;}
  if(QJsonObject record;inspectImageCopy(id,record)){reply({"operation_inactive","This Copy image operation has already ended",{{"state",record.value("state")}}},{});return;}
  if(text_&&text_->activeId()==id){text_->cancel(id,[](Error,QJsonObject){});reply({},{{"operationId",id},{"cancellationRequested",true},{"effect","Text recognition stops; nothing is copied"}});return;}
  if(recording_&&recording_->activeId()==id){recording_->command("cancel",{{"id",id}},[reply,id](Error error,QJsonObject){reply(error,error?QJsonObject{}:QJsonObject{{"operationId",id},{"cancellationRequested",true},{"effect","The recording and its working clip are discarded"}});});return;}

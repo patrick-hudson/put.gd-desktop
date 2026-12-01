@@ -142,7 +142,13 @@ void OperationService::imageCopyAcquired(const QString& id,PayloadResult result)
   const auto ticket=imageCopy_->op.invocation;const auto revision=imageCopy_->op.clipboardRevision;const auto cancelled=imageCopy_->cancel;
   // Suppressed when the user changed the clipboard after acceptance, a later explicit copy took the
   // ticket, or the operation was cancelled before the copy reached the clipboard.
-  const auto eligible=[this,ticket,revision,cancelled]{return !cancelled->load()&&ticket!=0&&ticket==invocation_&&revision==source_.clipboardRevision();};
+  // The copy queue asks this right before the native copy starts, one copy at a time: a yes
+  // marks that copy as this operation's, so a cancel during its transfer can stop it.
+  const auto eligible=[this,id,ticket,revision,cancelled]{
+   const bool yes=!cancelled->load()&&ticket!=0&&ticket==invocation_&&revision==source_.clipboardRevision();
+   if(yes&&imageCopy_&&imageCopy_->op.id==id)imageCopy_->nativeCopy=true;
+   return yes;
+  };
   if(!eligible()){endImageCopy(id,"completed",{},"suppressed",facts);return;}
   CopyPayload copy;copy.kind="image";copy.encodedImage=std::move(*png);*png=QByteArray();
   deliverCopy(copy,[this,id,facts,cancelled](Error copied) {

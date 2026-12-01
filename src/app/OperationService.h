@@ -516,7 +516,7 @@ private:
  QHash<QString,Error> textSourceErrors() const;
  std::unique_ptr<TextService> text_;
  // Copy image from region (#2178): one at a time, in memory only.
- struct ImageCopy {Operation op;std::shared_ptr<std::atomic_bool> cancel;bool delivered=false;};
+ struct ImageCopy {Operation op;std::shared_ptr<std::atomic_bool> cancel;bool delivered=false,nativeCopy=false;};
  std::optional<ImageCopy> imageCopy_;QHash<QString,QJsonObject> imageCopyRecords_;QStringList imageCopyOrder_;
  Error imageCopySourceError() const;
  void imageCopyAcquired(const QString& id,PayloadResult result);
