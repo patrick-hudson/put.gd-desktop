@@ -59,6 +59,11 @@ Blob.prototype.slice=function(...a){const r=slice.apply(this,a);if(this.size===%
 Blob.prototype.arrayBuffer=function(){return this.bad?Promise.reject(new DOMException("unreadable","NotReadableError")):read.call(this)}})();
 </script>""" % UNREADABLE) + LARGE.replace(b"Blob.prototype.arrayBuffer=function(){return Promise.reject(new DOMException(\"unreadable\",\"NotReadableError\"))};\n", b"")
 ONE_ITEM_NO_PICKER = ONE_ITEM.replace(b"window.showSaveFilePicker=async", b"window.showSaveFilePicker=undefined;window.unusedPicker=async")
+# Test only: an IntersectionObserver that never calls back, as a reader that renders a page once
+# never gets the callback. What is on the first screen must load without it.
+NO_OBSERVER = b"""<script>
+window.IntersectionObserver=function(){this.observe=()=>{};this.unobserve=()=>{}};
+</script>"""
 PAGES = {v["id"]: v for v in VECTORS.get("pages", [])}
 
 
@@ -142,9 +147,10 @@ def handler(run: Run):
             match = re.fullmatch(r"/(large|large-nosave)/(\w+)\.bin", path)
             if match and match.group(2) in run.containers:
                 return self.send(200, run.containers[match.group(2)], "application/octet-stream")
-            match = re.fullmatch(r"/(pageform|pageform-one|pageform-one-nosave)/(\w+)\.html", path)
+            match = re.fullmatch(r"/(pageform|pageform-one|pageform-one-nosave|pageform-noobserver)/(\w+)\.html", path)
             if match and match.group(2) in PAGES:
-                before = {"pageform": b"", "pageform-one": ONE_ITEM, "pageform-one-nosave": ONE_ITEM_NO_PICKER}[match.group(1)]
+                before = {"pageform": b"", "pageform-one": ONE_ITEM, "pageform-one-nosave": ONE_ITEM_NO_PICKER,
+                          "pageform-noobserver": NO_OBSERVER}[match.group(1)]
                 return self.send(200, page_form(match.group(2), before), "text/html")
             match = re.fullmatch(r"/pagespaced/(\w+)\.html", path)
             if match and match.group(1) in PAGES and not PAGES[match.group(1)]["encrypt"]:
@@ -201,7 +207,7 @@ def browser_command(name: str, url: str, profile: str) -> list[str] | None:
 
 
 ALLOWED = re.compile(r"^/(harness\.html|harness\.js|reference_encrypt\.js|vectors\.json|result|container/\w+|"
-                     r"(page|split|tampered|split-missing|large|large-nosave|pageform|pageform-one|pageform-one-nosave|pagespaced|plainfile)/\w+\.html|"
+                     r"(page|split|tampered|split-missing|large|large-nosave|pageform|pageform-one|pageform-one-nosave|pageform-noobserver|pagespaced|plainfile)/\w+\.html|"
                      r"(split|split-missing|large|large-nosave)/\w+\.bin)$")
 
 

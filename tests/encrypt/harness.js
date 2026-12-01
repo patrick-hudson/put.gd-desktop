@@ -79,13 +79,16 @@
   for(const v of doc.pages||[]){
    const files=v.items.map(it=>content(it.content)),form=v.encrypt?"encrypted":"plain";
    const url="/pageform/"+v.id+".html#"+(v.encrypt?frag(unhex(v.link)):"v1.ignored");
+   // The first screen loads even when the observer never calls back (a reader that renders the
+   // page once); every other item loads as it comes near, below.
+   {const n=await load("/pageform-noobserver/"+v.id+".html#"+(v.encrypt?frag(unhex(v.link)):""));const ns=await waitState(n);
+    const first=n.querySelector("#items>li img"),text=n.querySelector("#items>li pre");await settle(first);
+    for(let j=0;j<50&&text&&text.textContent==="";j++)await sleep(100);
+    note(v.id,form+": first screen loads without the observer",ns==="open"&&first&&first.naturalWidth>0&&text&&text.textContent.length>0,ns+" "+(first&&first.naturalWidth));}
    let d=await load(url),st=await waitState(d);note(v.id,form+" page opens",st==="open",st+" "+status(d));
    if(st!=="open")continue;
    const li=[...d.querySelectorAll("#items>li")];
    note(v.id,form+": every item, in order",li.length===v.items.length,li.length);
-   // The first screen loads with no scrolling; every other item loads as it comes near, below.
-   {const first=li[0]&&li[0].querySelector("img");await settle(first);
-    note(v.id,form+": first screen loads without scrolling",first&&first.naturalWidth>0&&d.scrollingElement.scrollTop===0,first&&first.naturalWidth)}
    note(v.id,form+": title",d.getElementById("name").textContent===(v.title||"put.gd page")&&d.title===(v.title||"put.gd page"),d.getElementById("name").textContent);
    note(v.id,form+": item count in the header",d.getElementById("size").textContent.startsWith(v.items.length+" items · "),d.getElementById("size").textContent);
    note(v.id,form+": footer",d.getElementById("foot").textContent===(v.encrypt?"Encrypted with put.gd. Decrypted in this browser.":"Shared with put.gd."),d.getElementById("foot").textContent);
