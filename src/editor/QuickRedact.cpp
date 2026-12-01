@@ -30,7 +30,10 @@ bool hasDigit(const QString& text) {return std::any_of(text.cbegin(),text.cend()
 // Inside a number the shape fixes the alphabet to digits: O, l, I, S and B
 // read as 0, 1, 1, 5 and 8 in a word that has a digit and no other letter, and
 // @ as 0 between two digits or a digit and a dot (198.51.10@.223, #1913).
-QString digitView(const QString& original) {
+// The phone rule's view (ids) keeps an ID's letter prefix as letters (#2085, below); a phone's group
+// before the word on its line (afterGroup) says its letters are misread digits after all, and the next
+// word when recognition split the ID there (next: B6 73-4266) is read on with it.
+QString digitView(const QString& original,bool ids=false,bool afterGroup=false,const QString& next={}) {
  static const QHash<QChar,QChar> confused{{'O','0'},{'l','1'},{'I','1'},{'i','1'},{'S','5'},{'B','8'}};
  if(!hasDigit(original))return original;
  // #1820: between two digits, recognition reads a printed hyphen as a hyphen-like dash or a minus sign
@@ -38,7 +41,24 @@ QString digitView(const QString& original) {
  QString word=original;
  for(qsizetype i=1;i+1<word.size();++i){const auto c=word.at(i).unicode();if((c==0x2010||c==0x2011||c==0x2012||c==0x2013||c==0x2212)&&word.at(i-1).isDigit()&&word.at(i+1).isDigit())word[i]=QChar('-');}
  for(const auto c:word)if(c.isLetter()&&!confused.contains(c))return word;
- QString out=word;for(auto& c:out)c=confused.value(c,c);
+ QString out=word;
+ // #2085: for the phone rule, letters that open the word are an ID's prefix, not misread digits: the
+ // order number SO-202690544 and the SKU B673-4266 read as 50-202690544 and 8673-4266, both phones.
+ // Such a run of letters stays letters when it holds an S or a B and is two letters or more, or is
+ // joined to the number by a hyphen within five characters and no phone group comes before the word
+ // (Tel 555 S12-3456 stays a phone). A run of O, l and I alone is still a misread 0 or 1
+ // (O20 7946 0958, l-800-555-0199, OO1 23 45), and so is an S or B among a phone's spaced groups
+ // (555 S1B 4567). The run opens the word after any punctuation but a dialling form's "+", or follows a
+ // character no number is written with: a row number and a cell border before it (13_|SO-202657843).
+ // Cards and addresses keep the plain digit view (S555-5555-5555-4444, SB.51.100.7).
+ qsizetype p=ids?0:word.size();while(p<word.size()&&!word.at(p).isLetterOrNumber()&&word.at(p)!='+')++p;
+ if(p<word.size()&&!word.at(p).isLetter()){p=0;while(p<word.size()&&!(word.at(p).isLetter()&&p>0&&!word.at(p-1).isDigit()&&!QStringLiteral("+-.()/ ").contains(word.at(p-1))))++p;}
+ qsizetype q=p;while(q<word.size()&&word.at(q).isLetter())++q;
+ {static const QRegularExpression joined(QStringLiteral("^[0-9OlIiSB]{0,4}-\\d"));
+  const auto run=QStringView(word).mid(p,q-p);
+  const bool prefix=(run.contains(u'S')||run.contains(u'B'))&&(run.size()>=2||(!afterGroup&&joined.match(word.mid(q)+next).hasMatch()));
+  if(!prefix)q=p;}
+ for(qsizetype i=0;i<out.size();++i)if(i<p||i>=q)out[i]=confused.value(out.at(i),out.at(i));
  for(qsizetype i=1;i+1<out.size();++i)if(out.at(i)=='@'&&(out.at(i-1).isDigit()||out.at(i-1)=='.')&&(out.at(i+1).isDigit()||out.at(i+1)=='.'))out[i]='0';
  return out;
 }
@@ -3400,6 +3420,50 @@ namespace {
 QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringList& chosen) {
  QList<QString> plain,numbers,hex;
  for(const auto& word:candidates){const auto text=normalized(word.text);plain.append(text);numbers.append(digitView(text));hex.append(hexView(text));}
+ // #2085: the phone rule's own digit view, which keeps an ID's letter prefix (digitView). A bare group
+ // of up to four digits before the word on its line ("555", "(555)", "+1"), not a column apart, is a phone's.
+ QList<QString> phoneDigits;QList<bool> splitTail(plain.size(),false);
+ {static const QRegularExpression group(QStringLiteral("^[(+]?\\d{1,4}\\)?$")),split(QStringLiteral("^[^\\w+]*[SB][0-9OlIi]{1,3}$")),
+   tail(QStringLiteral("^\\d{1,3}-\\d{2,4}[,;]?$"));
+  // A short S or B word that recognition split off an ID (B6 73-4266, no wider apart than a word space)
+  // reads on into the next word when that word is the ID's tail: one hyphen and fewer than seven digits,
+  // so no phone of its own (B6 555-0143 and Suite B6 555-201-3344 keep their phones). A phone label before
+  // the word keeps a lone S or B a misread digit (Tel B6 73-4266, Tel S12-3456, Tel : B6 73-4266): a word
+  // that names a phone in the same column, past punctuation read as words of their own, or a label that
+  // ends in a colon in a column before it (Phone:    B6 73-4266). A word in another column that only holds
+  // a phone word (Hotel, Mobile) is a cell, not a label.
+  for(qsizetype i=0;i<plain.size();++i){
+   const bool sameRun=i>0&&candidates.at(i-1).line==candidates.at(i).line&&!columnGap(plain,candidates,int(i));
+   bool labelled=false;
+   {// Only a word that is a phone word is a label here: namesPhone's settings and counts (Order No:, Part
+    // Number:, Hotel:, Cancelled:) name IDs as often as phones. "Number" or "No" counts after one (Phone No:).
+    static const QRegularExpression call(QStringLiteral("^(?:tel|tele|telefon|telefone|telephone|telefono|tlf|phone|ph|mobile|mobil|mob|movil|cell|cel|celular|handy|fax|msisdn|whatsapp|contact|kontakt)[.:#]*$"),QRegularExpression::CaseInsensitiveOption),
+     count(QStringLiteral("^(?:number|num|no|nr)[.:#]*$"),QRegularExpression::CaseInsensitiveOption);
+    const auto onLine=[&](qsizetype k){return k>=0&&candidates.at(k).line==candidates.at(i).line;};
+    const auto phoneWord=[&](qsizetype k){return call.match(plain.at(k)).hasMatch()||(count.match(plain.at(k)).hasMatch()&&onLine(k-1)&&!columnGap(plain,candidates,int(k))&&call.match(plain.at(k-1)).hasMatch());};
+    const auto punctuation=[](const QString& w){return std::none_of(w.cbegin(),w.cend(),[](QChar c){return c.isLetterOrNumber();});};
+    // Back past words that are only punctuation, within the column; a label that ends in a colon (a form's
+    // label) may stand one column before.
+    qsizetype k=i-1;bool gap=false;
+    while(onLine(k)){
+     const bool wide=columnGap(plain,candidates,int(k+1));
+     if(wide&&gap)break;
+     gap=gap||wide;
+     if(!punctuation(plain.at(k))){labelled=phoneWord(k)&&(!gap||plain.at(k).endsWith(':'));break;}
+     if(plain.at(k).contains(':')&&onLine(k-1)&&!columnGap(plain,candidates,int(k))&&phoneWord(k-1)){labelled=true;break;}
+     --k;
+    }}
+   const bool afterGroup=(sameRun&&group.match(plain.at(i-1)).hasMatch())||labelled;
+   QString next;
+   if(!labelled&&i+1<plain.size()&&candidates.at(i+1).line==candidates.at(i).line&&split.match(plain.at(i)).hasMatch()
+      &&tail.match(numbers.at(i+1)).hasMatch()&&digits(numbers.at(i+1))<7){
+    const auto& a=candidates.at(i).rect;const auto& b=candidates.at(i+1).rect;
+    if(b.left()>=a.left()&&b.left()-a.right()<=1.5*double(a.width())/qMax<qsizetype>(1,plain.at(i).size()))next=numbers.at(i+1);
+   }
+   phoneDigits.append(digitView(plain.at(i),true,afterGroup,next));
+   // The tail is set aside only when reading on is what kept the letter (BI5 555-0143 keeps its phone).
+   if(!next.isEmpty()&&phoneDigits.last()!=digitView(plain.at(i),true,afterGroup))splitTail[i+1]=true;
+  }}
  const auto email=emailView(plain,candidates);
  const QList<QString>* views[4]={&plain,&numbers,&hex,&email};
  const auto full=wrappingLines(candidates);
@@ -3427,7 +3491,7 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
   struct Pass {bool wrapped;bool columns;};
   const QList<Pass> passes=!number?QList<Pass>{{false,false},{true,false}}:rule.category=="card"?QList<Pass>{{false,true},{true,true},{false,false}}:QList<Pass>{{false,true},{true,true}};
   for(const auto& [wrapped,columns]:passes){
-   const auto joined=join(*views[rule.view],candidates,wrapped,rule.category,full,true,columns);
+   const auto joined=join(rule.category=="phone"?phoneDigits:*views[rule.view],candidates,wrapped,rule.category,full,true,columns);
    const bool spaced=number&&!columns;
    qsizetype offset=0;
    while(offset<joined.text.size()){
@@ -3471,19 +3535,51 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
        if(valueEnd>start&&(valueEnd==end||t.at(valueEnd)==' ')){offset=valueEnd;continue;}
       }
      }
+     // #2085: an ID's letter prefix that recognition read as a word of its own (SO- 202690544), or an S
+     // or B word the phone view kept as an ID's start (B6 73-4266): the number right after it, no wider
+     // apart than a word space, is the ID's tail. A word that names a
+     // phone keeps its number (Tel- 555 0143).
+     if(start>=2&&t.at(start-1)==' '&&joined.owner.at(start-1)<0&&joined.owner.at(start-2)>=0&&joined.owner.at(start)>=0){
+      const int a=joined.owner.at(start-2),b=joined.owner.at(start);
+      static const QRegularExpression prefix(QStringLiteral("^[^\\w+]*[A-Za-z][A-Za-z0-9]+-$"));
+      const auto& left=plain.at(a);const auto& ra=candidates.at(a).rect;const auto& rb=candidates.at(b).rect;
+      const double glyph=double(ra.width())/qMax<qsizetype>(1,left.size());
+      if(candidates.at(a).line==candidates.at(b).line&&rb.left()>=ra.left()&&rb.left()-ra.right()<=1.5*glyph&&((prefix.match(left).hasMatch()&&!namesPhone(left.chopped(1)))||(b==a+1&&splitTail.at(b)))){
+       // Only the tail itself: a phone after it is matched as usual (SO- 202673556 555-201-3344).
+       // The tail's own digits, not the rest of its word: a phone in the next CSV cell is matched too
+       // (SO- 202673556,555-201-3344).
+       qsizetype tail=start;while(tail<end&&joined.owner.at(tail)==b)++tail;
+       offset=tail;continue;}
+     }
+     // #2085: spreadsheet cells that run together: an amount with its cents after a space (446.41
+     // 16406.68, 889 2601.65) is a cell of its own and leaves the span. A phone written in pairs keeps its
+     // last pair (Tel 06.12.34 56.78), and so does a phone whose last group only looks like an amount
+     // (Tel 020 7946 09.58, Tel 555 0143 12.50): when what is left is a phone, a dotted pair after it stays
+     // in its match, so no group of a phone is left uncovered.
+     {static const QRegularExpression amount(QStringLiteral(" \\d+\\.\\d\\d$")),pairs(QStringLiteral("^\\d\\d(?:[ .-]\\d\\d)+$")),pair(QStringLiteral("^ \\d\\d\\.\\d\\d$"));
+      if(!pairs.match(t.mid(start,length)).hasMatch()){
+       // Every amount cell comes off first; the last one cut goes back only when it is a pair and the
+       // rest is a phone (446.41 16406.68 12.50 stays no phone).
+       qsizetype keep=-1;
+       for(auto cell=amount.match(t.mid(start,length));cell.hasMatch();cell=amount.match(t.mid(start,length))){
+        keep=pair.match(cell.captured()).hasMatch()?length:-1;
+        length=cell.capturedStart();
+       }
+       if(keep>=0&&rule.valid(t.mid(start,length)))length=keep;
+      }}
     }
     // A greedy phone span may contain two separate numbers. Retry prefixes at
     // word boundaries, then resume at the accepted prefix's end.
     // A card-grouped run whose words are evenly spaced is one printed number, not two to split; a wider
     // gap between its words is two fields (two phone numbers in a table), split as before (#1820).
     const auto evenlySpaced=[&]{
-     const auto words=owners(joined,found.capturedStart(),found.capturedLength());
+     const auto words=owners(joined,start,length);
      int widest=0,narrowest=INT_MAX;
      for(qsizetype i=1;i<words.size();++i){const auto& a=candidates.at(words.at(i-1)).rect;const auto& b=candidates.at(words.at(i)).rect;if(a.y()!=b.y()&&a.bottom()<b.top())return false;const int gap=qMax(0,b.left()-a.right());widest=qMax(widest,gap);narrowest=qMin(narrowest,gap);}
      return words.size()<2||widest<=2*qMax(narrowest,2)+2;
     };
     // #1939: nor is a longer run of four-digit groups printed evenly (a tracking number).
-    const auto fours=[&]{const auto text=found.captured();const auto groups=numberGroups(text);for(qsizetype i=0;i+1<groups.size();++i)if(groups.at(i).size()!=4)return false;return groups.size()>2&&!found.captured().contains('-');};
+    const auto fours=[&]{const auto text=joined.text.mid(start,length);const auto groups=numberGroups(text);for(qsizetype i=0;i+1<groups.size();++i)if(groups.at(i).size()!=4)return false;return groups.size()>2&&!text.contains('-');};
     // #2076: one that starts with a date and its time (20261124 215426 555-0123) is the timestamp, then
     // another number: matching starts again after the longest timestamp at a space.
     if(rule.category=="phone"&&rule.valid&&!rule.valid(found.captured())&&digits(found.captured())>15){
@@ -3491,7 +3587,10 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
      for(qsizetype end=found.capturedStart()+1;end<found.capturedEnd();++end)if(joined.text.at(end)==' '&&timestamp(joined.text.mid(found.capturedStart(),end-found.capturedStart())))stamp=end;
      if(stamp>0){offset=stamp;continue;}
     }
-    if(rule.category=="phone"&&rule.valid&&!rule.valid(found.captured())&&digits(found.captured())>15&&!((cardShaped(found.captured())||fours())&&evenlySpaced())){
+    // A span the amount rule above cut short is judged as cut, here and in evenlySpaced and fours
+    // (1234.56 5678.90 1234.56; 23456789 87654321 12.50 splits into its two numbers).
+    const auto span=joined.text.mid(start,length);const qsizetype spanEnd=start+length;
+    if(rule.category=="phone"&&rule.valid&&!rule.valid(span)&&digits(span)>15&&!((cardShaped(span)||fours())&&evenlySpaced())){
      const auto accept=[&](qsizetype end){
       const auto prefix=joined.text.mid(found.capturedStart(),end-found.capturedStart());
       const auto shorter=rule.pattern.match(prefix);
@@ -3500,10 +3599,10 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
      };
      // #1820: the widest gap between the span's words first, where two fields (table columns) meet.
      bool split=false;
-     {const auto words=owners(joined,found.capturedStart(),found.capturedLength());int widest=-1,after=-1;
+     {const auto words=owners(joined,start,length);int widest=-1,after=-1;
       for(qsizetype i=1;i<words.size();++i){const int gap=candidates.at(words.at(i)).rect.left()-candidates.at(words.at(i-1)).rect.right();if(gap>widest){widest=gap;after=words.at(i);}}
-      if(after>=0)for(qsizetype end=found.capturedStart();end<found.capturedEnd();++end)if(joined.owner.at(end)==after){qsizetype space=end-1;while(space>found.capturedStart()&&!joined.text.at(space).isSpace())--space;if(space>found.capturedStart()&&joined.text.at(space).isSpace())split=accept(space);break;}}
-     if(!split)for(qsizetype end=found.capturedEnd()-1;end>found.capturedStart();--end){
+      if(after>=0)for(qsizetype end=found.capturedStart();end<spanEnd;++end)if(joined.owner.at(end)==after){qsizetype space=end-1;while(space>found.capturedStart()&&!joined.text.at(space).isSpace())--space;if(space>found.capturedStart()&&joined.text.at(space).isSpace())split=accept(space);break;}}
+     if(!split)for(qsizetype end=spanEnd-1;end>found.capturedStart();--end){
       if(!joined.text.at(end).isSpace())continue;
       const auto prefix=joined.text.mid(found.capturedStart(),end-found.capturedStart());
       const auto shorter=rule.pattern.match(prefix);

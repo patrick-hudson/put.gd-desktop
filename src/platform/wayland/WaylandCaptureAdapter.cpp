@@ -25,7 +25,7 @@ bool WaylandCaptureAdapter::unchanged(const QList<CaptureFrame>& before,quint64 
 SourceAdapter::PreparedAcquisition WaylandCaptureAdapter::prepareAcquisition(const QString& requested){
  // Copy text (#1428) selects exactly as a region does, with the same selector, cleanup
  // and lock witness; only Repeat's memory is left alone.
- const bool text=requested==QLatin1String("text");const QString action=text?QStringLiteral("region"):requested;
+ const bool text=SourceAdapter::regionOnly(requested);const QString action=text?QStringLiteral("region"):requested;
  QPointer<WaylandCaptureAdapter> guard(this);
  if(action=="clipboard"){const auto revision=clipboard_.revision();return [guard,revision](const ResourceLimits& limits,std::function<void(PayloadResult)> cb){if(guard)guard->clipboard_.acquire(limits,std::move(cb),revision);else cb({{},{"source_unavailable","Desktop adapter closed",{}}});};}
  if(action=="region"&&takeEarlyCancel())return [](const ResourceLimits&,std::function<void(PayloadResult)> cb){cb({{},{"cancelled","Region selection cancelled",{}}});};
@@ -99,7 +99,7 @@ void WaylandCaptureAdapter::countdown(int seconds,std::function<void(Error)> rep
  countdown_.start(seconds,captureAppearance_,std::move(reply));
 }
 SourceAdapter::PreparedAcquisition WaylandCaptureAdapter::prepareAcquisition(const QString& requested,const ResourceLimits& acceptedLimits,std::function<void(Error)> terminal,std::function<void()> released){
- const bool text=requested==QLatin1String("text");const QString action=text?QStringLiteral("region"):requested;
+ const bool text=SourceAdapter::regionOnly(requested);const QString action=text?QStringLiteral("region"):requested;
  if(action=="region"&&takeEarlyCancel()){
   const Error cancelled{"cancelled","Region selection cancelled",{}};
   if(terminal)terminal(cancelled);

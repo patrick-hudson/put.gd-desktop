@@ -47,7 +47,7 @@ Error validateSettings(const QJsonObject& s) {
     if (!serviceUrl(s["apiUrl"])) return bad("the API address must be an HTTPS URL");
     const auto mode = s["linkMode"].toString();
     if (!QStringList{"public", "authorized"}.contains(mode)) return bad("links are public or authorized");
-    if (!integer(s["linkValidityDays"], 1, maximumLinkDays)) return bad("Links last must be 1 to 7 days.");
+    if (!integer(s["linkValidityDays"], 1, maximumLinkDays)) return bad("Links must last 1 to 7 days.");
     if (!s["publicUrlBase"].isNull() && (!serviceUrl(s["publicUrlBase"]) || mode != "public"))
         return bad("Link domain must be an HTTPS URL and applies to public buckets only.");
     if (!integer(s["connectTimeoutMs"], 1000, 120000) || !integer(s["requestTimeoutMs"], 1000, 3600000))

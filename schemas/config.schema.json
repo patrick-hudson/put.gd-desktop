@@ -557,6 +557,18 @@
             }
           },
           "description": "Copy text from region: a hotkey only. It copies the text and QR codes in a selected region and stores nothing, so it has no destination, archive or naming. Optional; when absent it has no hotkey."
+        },
+        "copyimage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["shortcut"],
+          "properties": {
+            "shortcut": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          "description": "Copy image from region: a hotkey only. It copies a selected region's PNG to the clipboard and stores nothing, so it has no destination, archive or naming. Optional; when absent it has no hotkey."
         }
       }
     },
@@ -1218,6 +1230,15 @@
           ],
           "default": "each_link",
           "description": "Copy every successful upload link individually as it becomes available, or one ordered list after overlapping uploads settle. Omitted legacy settings use each_link."
+        },
+        "linkFormat": {
+          "enum": [
+            "link",
+            "markdown",
+            "html"
+          ],
+          "default": "link",
+          "description": "How automatically copied links and Copy result are written: the bare link, Markdown (an image for pictures a browser shows, otherwise a named link) or HTML (<img> or <a>). Omitted settings use link."
         },
         "regionSelectionMode": {
           "enum": [

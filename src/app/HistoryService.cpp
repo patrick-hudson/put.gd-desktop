@@ -1,4 +1,5 @@
 #include "HistoryService.h"
+#include "core/LinkFormat.h"
 #include "core/Log.h"
 #include "core/QrImage.h"
 #include <QFileInfo>
@@ -176,14 +177,15 @@ void HistoryService::unlockItemCredentials(const QString& id,JsonReply reply) {
   provider->unlockLinkCredentials(receipt,[reply,profileId=receipt.destination.profileId](Error e){reply(e,{{"unlocked",!e},{"profileId",profileId}});});
  });
 }
-void HistoryService::copyLink(const QString& id,JsonReply reply) {
+void HistoryService::copyLink(const QString& id,JsonReply reply,const QString& format) {
  if(!operations_.ready()){reply(operations_.notReadyError(),{});return;}
  const auto ticket=operations_.invalidateCopyEligibility();
- operations_.background([this,id](Error& e) {return copyableLink(id,e); },[this,id,reply,ticket](Error e,QJsonObject data) {
+ operations_.background([this,id](Error& e) {return copyableLink(id,e); },[this,id,reply,ticket,format](Error e,QJsonObject data) {
   if(e){reply(e,{});return;}
   if(!data["linkAvailable"].toBool()){reply({"link_unavailable","This link is no longer available.",{}},{});return;}
   notifyChanged();
-  operations_.copyHistoryUrl(data["link"].toString(),[this,id,reply](Error e,QJsonObject result) {
+  operations_.copyHistoryUrl(linkformat::recordText(data,format),[this,id,reply,format](Error e,QJsonObject result) {
+   result["format"]=format;
    if(e||!result["copied"].toBool()){reply(e,result);return;}
    const auto path=operations_.databasePath();
    operations_.background([path,id](Error& e){HistoryStore store(path);QString operationId;e=store.recordCopiedLink(id,operationId);return QJsonObject{{"operationId",operationId}};},
@@ -208,16 +210,17 @@ void HistoryService::forgetEncryptKey(const QString& id,JsonReply reply) {
   });
  });
 }
-void HistoryService::copyLinks(const QStringList& ids,JsonReply reply) {
+void HistoryService::copyLinks(const QStringList& ids,JsonReply reply,const QString& format) {
  if(!operations_.ready()){reply(operations_.notReadyError(),{});return;}
  const auto ticket=operations_.invalidateCopyEligibility();
- operations_.background([this,ids](Error& e) {
+ operations_.background([this,ids,format](Error& e) {
   QStringList urls;
-  for(const auto& id:ids){const auto data=copyableLink(id,e);if(e)return QJsonObject{};if(!data["linkAvailable"].toBool()){e={"link_unavailable","This link is no longer available.",{{"historyId",id}}};return QJsonObject{};}urls.append(data["link"].toString());}
+  for(const auto& id:ids){const auto data=copyableLink(id,e);if(e)return QJsonObject{};if(!data["linkAvailable"].toBool()){e={"link_unavailable","This link is no longer available.",{{"historyId",id}}};return QJsonObject{};}urls.append(linkformat::recordText(data,format));}
   return QJsonObject{{"text",urls.join('\n')}};
- },[this,ids,reply,ticket](Error e,QJsonObject links) {
+ },[this,ids,reply,ticket,format](Error e,QJsonObject links) {
   if(e){reply(e,{});return;}
-  operations_.copyHistoryUrl(links["text"].toString(),[this,ids,reply](Error e,QJsonObject result) {
+  operations_.copyHistoryUrl(links["text"].toString(),[this,ids,reply,format](Error e,QJsonObject result) {
+   result["format"]=format;
    if(e||!result["copied"].toBool()){reply(e,result);return;}
    result["links"]=int(ids.size());const auto path=operations_.databasePath();
    operations_.background([path,ids](Error& e){HistoryStore store(path);QJsonArray changed;for(const auto& id:ids){QString operationId;if((e=store.recordCopiedLink(id,operationId)))break;if(!operationId.isEmpty())changed.append(operationId);}return QJsonObject{{"operations",changed}};},

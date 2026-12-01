@@ -150,6 +150,11 @@
         "role": "combo box",
         "label": "After uploading"
       },
+      "linkFormat": {
+        "name": "*",
+        "role": "combo box",
+        "label": "Link format"
+      },
       "regionSelectionMode": {
         "name": "*",
         "role": "combo box",

@@ -69,6 +69,8 @@ constexpr Row rows[] {
  /*49*/ {Kind::Separator, "", "", 0, "traySeparatorQuit"},
  // #2079: Capture region with Encrypt on for this upload, shown under Capture region when its destination can encrypt.
  /*50*/ {Kind::Command, "region-encrypted", "Capture region (encrypted)", 0, "trayRegionEncrypted"},
+ // 51, Copy image from region (#2178): after Copy text, in the group that keeps no picture.
+ /*51*/ {Kind::Command, "copyimage", "", 0, "copyimage"},
 };
 constexpr int total = sizeof(rows) / sizeof(rows[0]);
 // Output detail rows in order: the first six, then 38, 40 and 45.

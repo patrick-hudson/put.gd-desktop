@@ -295,6 +295,8 @@ def combo(identifier, control, path, section, values):
 
 combo('capture.after-upload', 'uploadClipboardBehavior', 'preferences.uploadClipboardBehavior',
       4, ((1, 'list'), (0, 'each_link')))
+combo('capture.link-format', 'linkFormat', 'preferences.linkFormat',
+      4, ((1, 'markdown'), (2, 'html'), (0, 'link')))
 combo('capture.region-mode', 'regionSelectionMode', 'preferences.regionSelectionMode',
       1, ((1, 'screenshot_first'), (0, 'live')))
 combo('advanced.history-retention', 'historyRetentionChoice', 'retention.historyRetentionDays',

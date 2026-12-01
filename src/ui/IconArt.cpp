@@ -206,6 +206,16 @@ QImage symbol(const QString& name,const QColor& color,int scale,const QColor& se
   QPainterPath corners;corners.moveTo(8,3);corners.lineTo(3,3);corners.lineTo(3,8);corners.moveTo(3,16);corners.lineTo(3,21);corners.lineTo(8,21);
   corners.moveTo(16,3);corners.lineTo(21,3);corners.lineTo(21,8);corners.moveTo(16,21);corners.lineTo(21,21);corners.lineTo(21,16);p.drawPath(corners);
   p.drawLine(QPointF(8,8),QPointF(16,8));p.drawLine(QPointF(12,8),QPointF(12,17));
+ } else if(name=="copy-image") {
+  // Copy image from region (#2178): a picture, one peak and a sun, inside the region's selection
+  // corners. Few parts, with clear space between them, so it reads at 16 px (council on #2185).
+  QPainterPath corners;corners.moveTo(8,3);corners.lineTo(3,3);corners.lineTo(3,8);corners.moveTo(3,16);corners.lineTo(3,21);corners.lineTo(8,21);
+  corners.moveTo(16,3);corners.lineTo(21,3);corners.lineTo(21,8);corners.moveTo(16,21);corners.lineTo(21,21);corners.lineTo(21,16);p.drawPath(corners);
+  // The peak stands on a ground line, as in `images`, so it never reads as a warning triangle.
+  // The washed area, then the two slopes and the ground, each stroked once.
+  QPainterPath peak;peak.moveTo(9.5,16.5);peak.lineTo(13.5,10.5);peak.lineTo(17,16.5);peak.closeSubpath();wash(peak);
+  QPainterPath slopes;slopes.moveTo(9.5,16.5);slopes.lineTo(13.5,10.5);slopes.lineTo(17,16.5);p.drawPath(slopes);p.drawLine(QPointF(6,16.5),QPointF(18,16.5));
+  fill(color);p.drawEllipse(QPointF(8.8,9.6),1.4,1.4);
  } else if(name=="qr-code") {
   // Show QR code (#1428): three finder squares and a few modules.
   rounded(3,3,7,7,1.5);rounded(14,3,7,7,1.5);rounded(3,14,7,7,1.5);

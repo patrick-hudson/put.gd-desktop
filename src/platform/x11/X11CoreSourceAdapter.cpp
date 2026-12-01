@@ -11,7 +11,7 @@ X11CoreSourceAdapter::X11CoreSourceAdapter(QObject* parent,QString helperPath):Q
   if(helper_.crosshairHeld())helper_.cancel();
  });connect(&shortcuts_,&X11Shortcuts::pressed,this,[this](const QString& action){
   // First thing at the press, before logging, settings, freezing or the helper's load.
-  crosshairHeld_=(action=="region"||action=="edit"||action=="text")&&!regionScreenshotFirst_&&helper_.holdCrosshair();
+  crosshairHeld_=(action=="region"||action=="edit"||SourceAdapter::regionOnly(action))&&!regionScreenshotFirst_&&helper_.holdCrosshair();
  });connect(&shortcuts_,&X11Shortcuts::activated,this,[this](const QString& action){
   emit actionRequested(action);
   if(std::exchange(crosshairHeld_,false))helper_.releaseUnclaimedCrosshair();
@@ -43,11 +43,11 @@ quint64 X11CoreSourceAdapter::clipboardRevision()const{return clipboard_.revisio
 QJsonObject X11CoreSourceAdapter::capabilities()const{
  const QJsonObject capture{{"available",capture_.available()},{"mode","visible-pixels"},{"consent","none"},{"helper",helper_.diagnostics()}};
  auto repeat=capture;repeat["remembered"]=lastRegion_.has_value();
- return {{"adapter","cinnamon-core-x11"},{"capture",QJsonObject{{"region",capture},{"text",capture},{"window",capture},{"desktop",capture},{"monitor",capture},{"repeat",repeat}}},{"delay",QJsonObject{{"available",capture_.available()},{"seconds",QJsonArray{3,5,10}},{"indicator","helper-window"}}},{"clipboard",QJsonObject{{"available",clipboard_.available()},{"types",QJsonArray{"files","image","text"}},{"import","asynchronous-x11-selection"},{"result","native-x11-ownership"}}},{"shortcuts",QJsonObject{{"available",shortcuts_.available()},{"bindings",shortcuts_.status()},{"keyPaths",shortcuts_.keyPaths()}}}};
+ return {{"adapter","cinnamon-core-x11"},{"capture",QJsonObject{{"region",capture},{"text",capture},{"copyimage",capture},{"window",capture},{"desktop",capture},{"monitor",capture},{"repeat",repeat}}},{"delay",QJsonObject{{"available",capture_.available()},{"seconds",QJsonArray{3,5,10}},{"indicator","helper-window"}}},{"clipboard",QJsonObject{{"available",clipboard_.available()},{"types",QJsonArray{"files","image","text"}},{"import","asynchronous-x11-selection"},{"result","native-x11-ownership"}}},{"shortcuts",QJsonObject{{"available",shortcuts_.available()},{"bindings",shortcuts_.status()},{"keyPaths",shortcuts_.keyPaths()}}}};
 }
 SourceAdapter::PreparedAcquisition X11CoreSourceAdapter::prepareAcquisition(const QString& requested){
  // Copy text (#1428) selects exactly as a region does; only Repeat's memory is left alone.
- const bool text=requested==QLatin1String("text");const QString action=text?QStringLiteral("region"):requested;
+ const bool text=SourceAdapter::regionOnly(requested);const QString action=text?QStringLiteral("region"):requested;
  QPointer<X11CoreSourceAdapter> guard(this);
  if(action=="clipboard"){const auto revision=clipboard_.revision();return [guard,revision](const ResourceLimits& limits,std::function<void(PayloadResult)> callback){if(guard)guard->clipboard_.acquire(limits,std::move(callback),revision);else callback({{},{"source_unavailable","Desktop adapter closed",{}}});};}
  if(helper_.busy())return [](const ResourceLimits&,std::function<void(PayloadResult)> callback){callback({{},{"busy_selecting","Region selection is already active",{}}});};
@@ -61,7 +61,7 @@ SourceAdapter::PreparedAcquisition X11CoreSourceAdapter::prepareAcquisition(cons
  return prepareAcquisition(action,acceptedLimits,std::move(earlyTerminal),{});
 }
 SourceAdapter::PreparedAcquisition X11CoreSourceAdapter::prepareAcquisition(const QString& requested,const ResourceLimits& acceptedLimits,std::function<void(Error)> earlyTerminal,std::function<void()> earlyReleased){
- const bool text=requested==QLatin1String("text");const QString action=text?QStringLiteral("region"):requested;
+ const bool text=SourceAdapter::regionOnly(requested);const QString action=text?QStringLiteral("region"):requested;
  if(action=="clipboard"){auto acquisition=prepareAcquisition(action);if(earlyReleased)earlyReleased();return acquisition;}
  QPointer<X11CoreSourceAdapter> guard(this);
  if(helper_.busy()){if(earlyReleased)earlyReleased();return [](const ResourceLimits&,std::function<void(PayloadResult)> callback){callback({{},{"busy_selecting","Region selection is already active",{}}});};}

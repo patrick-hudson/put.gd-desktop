@@ -1409,7 +1409,37 @@ other tool active it does not. The user's side is in the
       address.
   - Where a kind's shape fixes the alphabet, the usual confusions are allowed: `O` for `0`, `l` and
     `I` for `1`, `S` for `5` and `B` for `8` inside numbers, and a misread character or two inside
-    a token. A number separated by dots alone is a phone number only as 3-3-4 or in pairs, so a
+    a token (lowercase `i` reads as `1` too). The digit view applies only to a word that holds a digit
+    and no letter outside `O`, `l`, `I`, `i`, `S` and `B`; any other word is read as written. For the
+    phone kind only (#2085), within such a word the run of letters that opens an ID is its prefix, not
+    misread digits (`SO-202690544`, the SKU `B673-4266`):
+    - The run starts the word, after any leading punctuation except a dialling form's `+`
+      (`(SO-202618505`). Or, when the word starts with a digit or a `+`, the run starts at the first
+      letter that follows a character no number is written with: not a digit, a space, or one of
+      `+ - . ( ) /` (`13_|SO-202657843`, a row number and a cell border before it).
+    - The run stays letters when it holds an `S` or a `B` and has two letters or more (`SO-`,
+      `SO0-`, `Bi57-`). A run of one `S` or `B` stays a letter when, within its word (or the split-off
+      tail it reads on into, below), zero to four digits or look-alikes and then a hyphen and a digit
+      follow it (`S0-202690544`, `B673-4266`).
+    - A run of only `O`, `l`, `I` and `i` is still a misread digit (`O20 7946 0958`,
+      `l-800-555-0199`), and so is a single-letter run of `S` or `B` with no hyphen after it
+      (`555 S1B 4567`).
+    - A single hyphen-joined `S` or `B` is read as a digit again in two places. One is after a
+      phone's own group: the word before it, in the same column, is one to four digits, optionally
+      with `(`, `)` or a leading `+` (`Tel 555 S12-3456`). The other is after a phone label (below).
+      Runs of two letters or more stay a prefix after a label (`Tel SO-202690544` is no phone).
+    - A phone label here is a calling word on its own, ignoring case and with any number of trailing
+      `.`, `:` or `#`: `tel`, `tele`, `telefon`, `telefone`, `telephone`, `telefono`, `tlf`, `phone`, `ph`,
+      `mobile`, `mobil`, `mob`, `movil`, `cell`, `cel`, `celular`, `handy`, `fax`, `msisdn`,
+      `whatsapp`, `contact` or `kontakt`. `number`, `num`, `no` and `nr` count only right after one in
+      the same column (`Phone No:`). This is narrower than the phone-word test for settings below:
+      `call`, a phone word inside a longer word (`Hotel`, `Cancelled`) and `Order No:` are no labels.
+      The label is the nearest word before on the line, back past words that are only punctuation
+      within the column. A word of punctuation holding a colon counts after a label in the same column,
+      a calling word or a `Phone No` pair (`Tel` `:` `B6 73-4266`). A label that ends in a colon may stand one column before
+      (`Phone:` and a column gap, then `B6 73-4266`); the walk stops at a second column gap.
+
+    Cards, addresses and every other kind keep the plain digit view. A number separated by dots alone is a phone number only as 3-3-4 or in pairs, so a
     version such as 26.1112.4660 is not suggested. A group of more than ten unbroken digits counts as a
     phone number only with a leading `+`, or as an 11-digit mobile written whole (below), so the
     tail of a UUID is not taken for one. A number
@@ -1562,7 +1592,31 @@ other tool active it does not. The user's side is in the
       colon attached, read as its own word, or missing) or `-/+`, only counts lie between, the row holds three counts or more, and free's header (`used`,
       `free`) is within three lines above;
     - a longer evenly spaced run of four-digit groups (a tracking number), which is not split into
-      shorter numbers.
+      shorter numbers;
+    - the tail of an ID whose prefix recognition read as a word of its own (#2085), for a candidate
+      that doesn't start with `+`. The candidate starts right after a space that follows the prefix
+      word on the same recognized line, with the next box starting at or to the right of the prefix
+      word's left edge and no more than one and a half of the prefix word's characters past its right
+      edge, and in one of two forms:
+      - The prefix word is any leading characters other than ASCII letters, digits, `_` and `+`, then
+        an ASCII letter, then one or more ASCII letters or digits, then a hyphen (`S0-` `202673556,`). A word that names a phone, as the
+        settings rule below reads names, keeps its number (`Tel- 555 0143`).
+      - The prefix word is the same kind of leading characters, then `S` or `B`, then one to three
+        digits or `O`, `l`, `I` or `i`. Its next word, in the digit view, is one to three digits, a hyphen and
+        two to four digits (an optional `,` or `;` after them), fewer than seven digits in all
+        (`B6` `73-4266`). And reading on into that next word must be what keeps the `S` or `B` a
+        letter (no phone label or phone group before it, as above).
+
+      Only that next word's own digits are set aside, so a phone after it is matched
+      (`SO- 202673556 555-201-3344`, `SO- 202673556,555-201-3344`). A phone of its own after a short
+      `S` or `B` word is no tail and stays one (`Suite B6 555-0143`);
+    - an amount with its cents after a space, a spreadsheet cell of its own (`446.41 16406.68`,
+      `889 2601.65 12.50`; #2085). For a candidate that doesn't start with `+` and isn't written
+      wholly in pairs (`Tel 06.12.34 56.78` keeps its last pair), every ` digits.dd` cell at the
+      span's end is cut off. If the last cell cut is a dotted pair (` dd.dd`) and what is left is a
+      phone, that pair is put back, so no group of a phone is left uncovered (`Tel 020 7946 09.58`;
+      `Tel 555 0143 12.50` takes the price too). The span is then judged as usual: the long-span
+      retry and the checks below run on it as cut.
 
     An 11-digit mobile number written whole is a phone number (`1[3-9]` and 9 digits for China,
     `0[1-9]` and 9 digits for the trunk-0 countries such as `07700…`, `090…` and `010…`), and so is
@@ -2660,7 +2714,13 @@ and 54 and 56 wrong, and the third 1,268 right.
 
 ## Known limits
 
-- On #2076's sweep of 206 real desktop captures, two small groups of false matches remain by design.
+- On #2076's sweep of 206 real desktop captures, #2085 took false phone matches from 1,127 to 590
+  with recall unchanged. What remains is mostly bare IDs in table columns (process IDs in `ps` and
+  `pstree`, inode numbers in `stat`, bare order numbers). Without column context they look exactly like
+  local phone numbers, and a contacts table's phone column gives the same signal, so they stay a
+  limit. An SKU whose letter recognition dropped or read as a digit or `(` (`229-6868`, `(520-7452`) is
+  a local number's shape and stays one too.
+- On the same sweep, two small groups of false matches remain by design.
   An IP address is suggested for a few misread fragments that still read as an address (`0.6.0.6`
   for a listening socket's `0.0.0.0`; 14 matches). An email address is suggested where `ip addr`'s
   interface name (`vethbd22d30@if33`) runs into the text after it so that the whole reads as an
