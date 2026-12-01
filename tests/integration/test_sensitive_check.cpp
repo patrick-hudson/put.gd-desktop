@@ -140,7 +140,8 @@ struct PageFixture:Fixture {
   if(!putgd::test::waitFor([&]{return !Operation::activeState(inspect(id)["state"].toString())&&operations->diagnostics()["activeOperations"].toInt()==0;},40000))return {};
   return inspect(id)["items"].toArray().first().toObject()["artifact"].toObject()["id"].toString();
  }
- void checkEverything(){auto doc=settings->document();auto preferences=doc["preferences"].toObject();preferences["sensitiveTextCheck"]=everyKind;doc["preferences"]=preferences;QVERIFY(settings->save(doc,settings->revision()));}
+ void checkEverything(){check(everyKind);}
+ void check(const QJsonObject& kinds){auto doc=settings->document();auto preferences=doc["preferences"].toObject();preferences["sensitiveTextCheck"]=kinds;doc["preferences"]=preferences;QVERIFY(settings->save(doc,settings->revision()));}
  QString artifactPath(const QString& historyId){HistoryStore journal(operations->databasePath());const auto op=journal.operation(journal.detail(historyId).value("operationId").toString());for(const auto& item:op.items)if(item.artifact.id==historyId)return item.artifact.path;return {};}
  Call share(const QJsonObject& params){return call([&](JsonReply r){pages->share(params,r);});}
 };
@@ -646,6 +647,28 @@ private slots:
   const auto row=draft["draft"].toObject()["rows"].toArray().first().toObject();
   QCOMPARE(row.value("sha256").toString(),entry.value("sha256").toString());QCOMPARE(row.value("pageSource").toString(),journal.operation(id).items.first().artifact.id);
   QVERIFY(draft["rows"].toArray().first().toObject().value("available").toBool());
+ }
+ // #2179 Sol P12: Cancel at a later item's prompt, once the check covered an earlier item, keeps that cover: the
+ // page's journal and the draft that comes back name the covered copy, so sharing it again never shows the original.
+ void cancelAtALaterItemKeepsTheEarlierCover(){
+  PageFixture f(page({"nothing"}));PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto receipt=f.dir.filePath("receipt.png"),notes=f.dir.filePath("notes.png");QVERIFY(page(card).save(receipt,"PNG"));QVERIFY(page(key).save(notes,"PNG"));
+  const auto first=f.upload(receipt),second=f.upload(notes);QVERIFY(!first.isEmpty()&&!second.isEmpty());
+  QVERIFY(!call([&](JsonReply r){f.pages->addToDraft({first,second},r);}).error);
+  f.check(kinds({{"card","redact"},{"key","warn"}}));
+  const auto shared=f.share({{"fromDraft",true},{"sensitiveText","report"}});QVERIFY2(!shared.error,qPrintable(shared.error.message));
+  const auto id=shared.result["operationId"].toString();
+  QVERIFY(putgd::test::waitFor([&]{return f.inspect(id)["sensitive"].toObject()["prompt"].toInt()>=1;},40000));
+  QVERIFY(!call([&](JsonReply r){f.operations->decideSensitive(id,"cancel",r);}).error);
+  PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["state"].toString(),QString("cancelled"),40000);
+  HistoryStore journal(f.operations->databasePath());const auto op=journal.operation(id);const auto entries=op.items.first().page.value("items").toArray();
+  QVERIFY(entries.at(0).toObject().value("covered").toBool());QVERIFY(!entries.at(1).toObject().value("covered").toBool());
+  QVERIFY(!op.items.first().page.value("checked").toBool());
+  PUTGD_TRY_VERIFY(!call([&](JsonReply r){f.pages->draft("get",{},r);}).result["draft"].toObject()["rows"].toArray().isEmpty());
+  const auto rows=call([&](JsonReply r){f.pages->draft("get",{},r);}).result["draft"].toObject()["rows"].toArray();
+  QCOMPARE(rows.at(0).toObject().value("sha256").toString(),entries.at(0).toObject().value("sha256").toString());
+  QCOMPARE(rows.at(0).toObject().value("pageSource").toString(),op.items.first().artifact.id);
+  QVERIFY(rows.at(1).toObject().value("pageSource").toString().isEmpty());
  }
  void aSelectionUploadsEachFileCovered(){
   Fixture f(page({"nothing"}),true,false,everyKind);PUTGD_TRY_VERIFY(f.operations->ready());
