@@ -90,9 +90,9 @@ HistoryModel::RowFacts HistoryModel::rowFacts(const QJsonObject& r){
  RowFacts facts;facts.active=active(r);facts.failed=failed(r);facts.draggable=historydrag::draggable(r);
  if(facts.active)return facts;
  if(r["remoteStatus"]=="failed"&&!r["deleteOperationId"].toString().isEmpty())facts.primary="Retry deletion";
- // #2179: a failed page offers Edit page or Retry upload; one shared again as a new page offers neither.
+ // #2179: a failed or cancelled page offers Edit page or Retry upload; one shared again as a new page offers neither.
  else if(isPage(r)&&page(r).value("sharedAgain").toBool()){return facts;}
- else if(isPage(r)&&failed(r)&&!pageRecovery(r).isEmpty()){facts.primary=pageRecovery(r);return facts;}
+ else if(!pageRecovery(r).isEmpty()){facts.primary=pageRecovery(r);return facts;}
  else if(copyLocalResult(r))facts.primary="Copy result";else if(retryUpload(r))facts.primary="Retry upload";else if(finishShareLink(r))facts.primary=finishShareLabel(r);else if(retryLocalSave(r))facts.primary="Retry local save";else if(r["linkAvailable"].toBool()||r["linkRefreshable"].toBool())facts.primary="Copy link";
  return facts;
 }
@@ -105,9 +105,14 @@ QJsonArray HistoryModel::pageItems(const QJsonObject& r){
 }
 int HistoryModel::pageItemCount(const QJsonObject& r){const auto items=pageItems(r);if(!items.isEmpty())return int(items.size());return page(r).value("itemCount").toInt();}
 QString HistoryModel::pageRecovery(const QJsonObject& r){
- if(!isPage(r)||page(r).value("sharedAgain").toBool()||!retryUpload(r))return {};
+ if(!isPage(r)||page(r).value("sharedAgain").toBool()||active(r)||settlingRow(r))return {};
+ // A cancelled page is edited again, like one that failed before its upload: Edit as new page is for a shared one.
+ const auto op=r["operation"].toObject();if(op["state"]=="cancelled"||op["cancelled"].toBool()||r["uploadStatus"]=="cancelled")return QStringLiteral("Edit page");
+ if(!retryUpload(r))return {};
  return page(r).value("built").toBool()?QStringLiteral("Retry upload"):QStringLiteral("Edit page");
 }
+bool HistoryModel::pageEditableAsNew(const QJsonObject& r){return isPage(r)&&r["uploadStatus"]=="uploaded"&&!page(r).value("sharedAgain").toBool()&&!active(r);}
+bool HistoryModel::untitledPage(const QJsonObject& r){return isPage(r)&&page(r).value("manifest").toObject().value("title").toString().trimmed().isEmpty()&&r.value("name").toString().startsWith(QStringLiteral("Page · "));}
 QString HistoryModel::pageUnaddable(const QJsonObject& file){
  if(file.value("pageAddable").isObject()){const auto addable=file.value("pageAddable").toObject();if(addable.value("ok").toBool())return {};const auto reason=addable.value("reason").toString();return reason.isEmpty()?QStringLiteral("This item can't go on a page."):reason;}
  // A resident that doesn't say: pages and work still running are never addable; the resident decides the rest.
@@ -295,8 +300,8 @@ QVariant HistoryModel::data(const QModelIndex& i,int role)const{
   QStringList parts{friendlyAction(isPage(r)?QStringLiteral("page"):op["action"].toString(r["category"].toString())),fileSize(r["bytes"].toInteger())};if(files.size()>1)parts.append(QString("%1 files").arg(files.size()));
   // #2179: a page counts its items before its size, as everywhere else; an untitled page's name already says
   // "Page · N items", so its line starts at the size.
-  if(isPage(r)){const int items=pageItemCount(r);const bool untitled=page(r).value("manifest").toObject().value("title").toString().trimmed().isEmpty()&&r.value("name").toString().startsWith(QStringLiteral("Page · "));
-   if(untitled)parts.removeFirst();else if(items>0)parts.insert(1,items==1?QStringLiteral("1 item"):QStringLiteral("%1 items").arg(items));}if(!where.isEmpty())parts.append(where);
+  if(isPage(r)){const int items=pageItemCount(r);
+   if(untitledPage(r))parts.removeFirst();else if(items>0)parts.insert(1,items==1?QStringLiteral("1 item"):QStringLiteral("%1 items").arg(items));}if(!where.isEmpty())parts.append(where);
   if(active(r)||op["state"]=="cancelled"||(r["uploadStatus"]=="local_only"&&localCopyUnavailable(r))){parts.append(statusText(r));return parts.join(" · ");}
   if(op["action"]=="scroll"&&!op["note"].toString().isEmpty())parts.append(op["note"].toString());
   const auto remote=remoteStateText(r);if(!remote.isEmpty())parts.append(remote);
