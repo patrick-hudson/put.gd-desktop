@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-9fh3y+NFysB9Z0tP8sJ8+j1v2JmPd6RWLEBh0bo//Sc='; style-src 'sha256-Ez1mXbEqMGUv47Dub0s9HOtAMQGUazHxRIjKyVssHYk='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-FEhKzd8wvgLFrYHXw73Lz0S/Tu7zxzSeCHq5MNyLQ0Y='; style-src 'sha256-Ez1mXbEqMGUv47Dub0s9HOtAMQGUazHxRIjKyVssHYk='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -354,8 +354,10 @@ async function page(d){
  document.body.classList.add("page");$("items").hidden=false;
  const all=new Blob(d.parts);let at=4+ml;const shown=[];
  m.items.forEach((it,i)=>{shown.push(item(all,d.parts,at,it,i));at+=it.size});
+ // Every item is on the page now; their read-back checks finish after.
+ $("status").hidden=true;
  await Promise.all(shown);
- $("status").hidden=true;document.documentElement.dataset.state="open";
+ document.documentElement.dataset.state="open";
 }
 // Base64 text of a data element, decoded in slices.
 function decode(t,min,max){
