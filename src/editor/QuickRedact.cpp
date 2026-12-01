@@ -3426,10 +3426,11 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
  static const QRegularExpression split(QStringLiteral("^[^\\w+]*[SB][0-9OlIi]{1,3}$"));
  {static const QRegularExpression group(QStringLiteral("^[(+]?\\d{1,4}\\)?$"));
   // A short S or B word that recognition split off an ID (B6 73-4266, no wider apart than a word space)
-  // reads on into the next word.
+  // reads on into the next word, unless a word that names a phone comes right before it (Tel B6 73-4266).
   for(qsizetype i=0;i<plain.size();++i){
    QString next;
-   if(i+1<plain.size()&&candidates.at(i+1).line==candidates.at(i).line&&split.match(plain.at(i)).hasMatch()){
+   const bool labelled=i>0&&candidates.at(i-1).line==candidates.at(i).line&&namesPhone(QString(plain.at(i-1)).remove(QRegularExpression(QStringLiteral("[:.=#]+$"))));
+   if(!labelled&&i+1<plain.size()&&candidates.at(i+1).line==candidates.at(i).line&&split.match(plain.at(i)).hasMatch()){
     const auto& a=candidates.at(i).rect;const auto& b=candidates.at(i+1).rect;
     if(b.left()>=a.left()&&b.left()-a.right()<=1.5*double(a.width())/qMax<qsizetype>(1,plain.at(i).size()))next=plain.at(i+1);
    }
