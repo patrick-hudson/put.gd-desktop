@@ -2031,7 +2031,7 @@ QDialog* HistoryWindow::deletionConfirmation(QWidget* parent,const QJsonObject& 
  // #2179: deleting a page leaves its items alone, and an item on a live page stays on that page.
  QSet<QString> pageTargets;int pageCount=0;
  QStringList pageNames;
- for(const auto& value:targets){const auto target=value.toObject();const auto id=target.value("historyId").toString();if(pages.contains(id)||target.value("mime").toString()==QLatin1String(HistoryModel::pageMime)||target.value("page").isObject()){pageTargets.insert(id);++pageCount;pageNames.append(target.value("name").toString().trimmed());}}
+ for(const auto& value:targets){const auto target=value.toObject();const auto id=target.value("historyId").toString();if(pages.contains(id)||target.value("mime").toString()==QLatin1String(HistoryModel::pageMime)||target.value("page").isObject()){pageTargets.insert(id);++pageCount;pageNames.append(names.value(id,target.value("name").toString()).trimmed());}}
  if(pageCount&&targets.size()>1&&removed.isEmpty()&&!proton)heading->setText(QString("Delete %1 items from their destinations?").arg(targets.size()));
  // A page in this deletion gets its own sentence after the pages that keep their copies, since its own
  // deletion can fail; this goes right after what the deletion does, before the provider's mechanics.
