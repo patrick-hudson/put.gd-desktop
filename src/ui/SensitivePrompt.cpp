@@ -66,7 +66,14 @@ SensitivePrompt::SensitivePrompt(Model model,QWidget* parent)
  auto* text=Ui::label(body.trimmed(),"body",this);text->setTextFormat(Qt::PlainText);text->setObjectName("sensitiveSummary");text->setWordWrap(true);box->addWidget(text);
  // A file-manager selection is answered as a whole: the editor edits one image.
  // A name with no spaces doesn't wrap: it is shortened in the middle to the panel's width.
- if(!model_.file.isEmpty()){auto* file=Ui::label(QString(),"meta",this);file->ensurePolished();file->setText(file->fontMetrics().elidedText(model_.file,Qt::ElideMiddle,inner)+(model_.redactAllowed?QStringLiteral(" · Redact and upload or Upload anyway accepts this file and checks the rest. Cancel uploads none of the selected files."):QStringLiteral(" · Upload anyway accepts this file and checks the rest. Cancel uploads none of the selected files.")));file->setTextFormat(Qt::PlainText);file->setObjectName("sensitiveFile");file->setWordWrap(true);box->addWidget(file);}
+ // #2179: a page's items are answered one by one ("Item 2 of 5: name"); Cancel shares nothing and the draft stays.
+ const bool page=!model_.page.isEmpty();
+ if(!model_.file.isEmpty()){auto* file=Ui::label(QString(),"meta",this);file->ensurePolished();
+  const auto rest=page?(model_.redactAllowed?QStringLiteral(" · Redact and upload or Upload anyway accepts this item and checks the rest."):QStringLiteral(" · Upload anyway accepts this item and checks the rest."))
+   :(model_.redactAllowed?QStringLiteral(" · Redact and upload or Upload anyway accepts this file and checks the rest. Cancel uploads none of the selected files."):QStringLiteral(" · Upload anyway accepts this file and checks the rest. Cancel uploads none of the selected files."));
+  file->setText(file->fontMetrics().elidedText(model_.file,Qt::ElideMiddle,inner)+rest);file->setTextFormat(Qt::PlainText);file->setObjectName("sensitiveFile");file->setWordWrap(true);box->addWidget(file);}
+ if(page){auto* note=Ui::label(model_.page=="row"?QStringLiteral("Cancel shares nothing. The draft stays on this page's History row behind Edit page."):QStringLiteral("Cancel shares nothing. Your page draft stays."),"meta",this);
+  note->setTextFormat(Qt::PlainText);note->setObjectName("sensitivePageNote");note->setWordWrap(true);box->addWidget(note);}
  if(!model_.preview.isNull()){
   // The capture as Redact and upload sends it (and Open in editor starts it), scaled down; no text is shown apart from the pixels.
   auto* preview=new QLabel(this);preview->setObjectName("sensitivePreview");preview->setAlignment(Qt::AlignCenter);
@@ -87,8 +94,8 @@ SensitivePrompt::SensitivePrompt(Model model,QWidget* parent)
  // #1898: four choices. Cancel and Open in editor on the left, Upload anyway and the primary Redact and upload on
  // the right: one row where it fits the screen, else the right pair on a row of its own under the left pair, else
  // one button a row.
- cancel_=new QPushButton(QStringLiteral("Cancel"),this);cancel_->setObjectName("sensitiveCancel");cancel_->setToolTip(QStringLiteral("Cancel upload. Saves locally if Keep a local copy is on."));
- if(model_.editAllowed){
+ cancel_=new QPushButton(QStringLiteral("Cancel"),this);cancel_->setObjectName("sensitiveCancel");cancel_->setToolTip(page?QStringLiteral("Cancel sharing this page. Your draft stays."):QStringLiteral("Cancel upload. Saves locally if Keep a local copy is on."));
+ if(model_.editAllowed&&!page){
   edit_=new QPushButton(Ui::icon("edit"),QStringLiteral("Open in editor"),this);edit_->setObjectName("sensitiveEdit");
   edit_->setToolTip(QStringLiteral("Edit suggested redactions before uploading"));
   connect(edit_,&QPushButton::clicked,this,[this]{choose("edit");});
@@ -163,7 +170,7 @@ void SensitivePrompt::showEvent(QShowEvent* event){
 QJsonObject SensitivePrompt::state() const {
  const auto choices=QJsonArray::fromStringList(this->choices());
  auto out=model_.findings.json();out["shown"]=isVisible();
- {QJsonObject covers;for(const auto& [category,count]:model_.covered)if(count>0)covers[category]=count;if(!covers.isEmpty())out["covered"]=covers;}out["choices"]=choices;out["buttonRows"]=rows_;if(!model_.file.isEmpty())out["file"]=model_.file;out["falseAlarm"]=falseAlarmState();return out;
+ {QJsonObject covers;for(const auto& [category,count]:model_.covered)if(count>0)covers[category]=count;if(!covers.isEmpty())out["covered"]=covers;}out["choices"]=choices;out["buttonRows"]=rows_;if(!model_.file.isEmpty())out["file"]=model_.file;if(!model_.page.isEmpty())out["page"]=model_.page;out["falseAlarm"]=falseAlarmState();return out;
 }
 QStringList SensitivePrompt::choices() const {
  QStringList out;if(redact_)out<<QStringLiteral("redact_upload");if(edit_)out<<QStringLiteral("edit");

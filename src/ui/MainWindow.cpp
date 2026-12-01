@@ -230,6 +230,7 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
  pages_->addWidget(new QWidget(pages_));pages_->addWidget(new QWidget(pages_));
  connect(tabs_,&QTabBar::currentChanged,this,[this](int row){if(settings_)settings_->clearCompletedFeedback();if(row>0)settings();pages_->setCurrentIndex(row);if(row==1)settings_->activateDestinations();updateAvailability();emit viewStateChanged();});
  connect(history_,&HistoryWindow::viewStateChanged,this,&MainWindow::viewStateChanged);connect(history_,&HistoryWindow::activityChanged,this,&MainWindow::refreshCommands);connect(history_,&HistoryWindow::editRequested,this,&MainWindow::editRequested);connect(history_,&HistoryWindow::chooseImageRequested,this,&MainWindow::chooseImageToEdit);
+ connect(history_,&HistoryWindow::pageDraftAdded,this,&MainWindow::pageDraftAdded);connect(history_,&HistoryWindow::pageDraftRequested,this,&MainWindow::pageDraftRequested);connect(history_,&HistoryWindow::pageEditRequested,this,&MainWindow::pageEditRequested);
  setStatusBar(new StatusBand(this));
  auto* statusContent=new QWidget;statusContent->setObjectName("statusContent");statusContent->installEventFilter(this);auto* statusRow=new QHBoxLayout(statusContent);statusRow->setContentsMargins(0,0,0,0);statusRow->setSpacing(space(Space::s));statusBar()->addWidget(statusContent,1);
  // One output control; the popup owns the per-action details and navigation.

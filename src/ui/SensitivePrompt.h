@@ -44,6 +44,9 @@ public:
   QJsonObject codes;
   // #2134: Not sensitive saves a false-alarm report for diagnostics; offered when anything was found or covered.
   bool falseAlarmAllowed=false;
+  // #2179: a page's item ("composer" or "row": where the draft stays when Cancel shares nothing); empty otherwise.
+  // A page never offers Open in editor.
+  QString page;
  };
  explicit SensitivePrompt(Model,QWidget* parent=nullptr);
  QJsonObject state() const;

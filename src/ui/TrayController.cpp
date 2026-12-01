@@ -457,6 +457,8 @@ QString TrayController::completionTitle(const QJsonObject& operation) {
  const auto copyInfo=operation["copy"].toObject();
  const bool copiedEncrypted=copyInfo.contains("encrypted")?copyInfo["encrypted"].toBool():encrypted;
  const int copiedLinks=copyInfo.contains("copied")?copyInfo["copied"].toInt():int(items.size());
+ // #2179: a page says "page" where an upload says "link"; not copied, it keeps the upload's wording.
+ if(!problem&&operation["action"]=="page")return operation["copyStatus"]=="copied"?QString(copiedEncrypted?"Encrypted page link copied":"Page link copied"):QString("Upload complete");
  if(!problem)return localOnly?QString("Saved locally"):copiedEncrypted&&operation["copyStatus"]=="copied"?QString(copiedLinks>1?"Encrypted links copied":"Encrypted link copied"):QString("Upload complete");
  if((localFailed&&localOnly)||operation["error"].toObject()["code"]=="archive_failed")return "Local save failed";
  return "Finished with errors";
@@ -477,13 +479,15 @@ QString TrayController::completionMessage(const QJsonObject& operation,bool hasL
  const auto copyInfo=operation["copy"].toObject();
  const int links=copyInfo.contains("copied")?copyInfo["copied"].toInt():1,wanted=copyInfo.contains("links")?copyInfo["links"].toInt():1;
  const bool copiedEncrypted=copyInfo.contains("encrypted")?copyInfo["encrypted"].toBool():encrypted;
- const QString copied=copy=="copied"?(localOnly?"Result copied to clipboard.":copiedEncrypted?(links>1?QStringLiteral("%1 encrypted links copied to clipboard.").arg(links):QStringLiteral("Encrypted link copied to clipboard."))+(passphrase?QStringLiteral(" Send the passphrase separately."):QString()):links>1?QStringLiteral("%1 links copied to clipboard.").arg(links):QStringLiteral("Link copied to clipboard.")):copy=="failed"?(localOnly?"Couldn't copy the result.":wanted>1?"Couldn't copy the links.":"Couldn't copy the link."):
+ const bool page=operation["action"]=="page";
+ const QString copied=copy=="copied"&&page?(copiedEncrypted?QStringLiteral("Encrypted page link copied to clipboard."):QStringLiteral("Page link copied to clipboard."))+(copiedEncrypted&&passphrase?QStringLiteral(" Send the passphrase separately."):QString()):
+  copy=="copied"?(localOnly?"Result copied to clipboard.":copiedEncrypted?(links>1?QStringLiteral("%1 encrypted links copied to clipboard.").arg(links):QStringLiteral("Encrypted link copied to clipboard."))+(passphrase?QStringLiteral(" Send the passphrase separately."):QString()):links>1?QStringLiteral("%1 links copied to clipboard.").arg(links):QStringLiteral("Link copied to clipboard.")):copy=="failed"?(localOnly?"Couldn't copy the result.":wanted>1?"Couldn't copy the links.":"Couldn't copy the link."):
   copy=="suppressed"?(localOnly?"Result not copied because your clipboard changed. Copy it from History.":wanted>1?"Links not copied because your clipboard changed. Copy them from History.":"Link not copied because your clipboard changed. Copy it from History."):QString{};
  // #1820: a covered upload whose original, before covering, couldn't be kept locally says so, whatever the upload's outcome.
  const QString originalNote=operation["sensitive"].toObject()["original"].toObject()["status"]=="failed"?QStringLiteral("Couldn't save the unredacted original locally."):QString();
  if(!QStringList{"failed","partial","interrupted"}.contains(state)) {
   if(localOnly)return "Saved locally"+(copy=="copied"?QString(" and copied to clipboard."):copy=="failed"?QString(", but couldn't copy the result."):copy=="suppressed"?QString(", but not copied because your clipboard changed. Copy it from History."):QString("."));
-  QStringList parts{items.size()>1?QString("%1 files uploaded.").arg(items.size()):QString("Uploaded.")};
+  QStringList parts{page?QString("Page uploaded."):items.size()>1?QString("%1 files uploaded.").arg(items.size()):QString("Uploaded.")};
   // #1820: what the sensitive text check covered on its own, never after a check that couldn't finish.
   if(const auto sensitive=operation["sensitive"].toObject();sensitive["complete"].toBool(false))if(const auto covered=coveredSentence(sensitive["covered"].toObject());!covered.isEmpty())parts.append(covered);
   if(!originalNote.isEmpty())parts.append(originalNote);

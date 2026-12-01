@@ -4,6 +4,7 @@
 #include "HistoryWindow.h"
 #include "MainWindow.h"
 #include "AboutWindow.h"
+#include "PageComposer.h"
 #include "ViewState.h"
 #include "WindowActivation.h"
 #include <QApplication>
@@ -58,9 +59,23 @@ UiApplicationController::~UiApplicationController(){
  disconnect(&control_,nullptr,this,nullptr);
  // QWidget destruction emits hide events. Remove filters and callbacks before
  // state/timer members are destroyed, then let the view owners release widgets.
- for(auto* window:QList<QWidget*>{main_.get(),about_.get()})
+ for(auto* window:QList<QWidget*>{main_.get(),about_.get(),page_.get()})
   if(window){window->removeEventFilter(this);disconnect(window,nullptr,this,nullptr);}
 }
+PageComposer* UiApplicationController::composer(){
+ if(page_)return page_.get();
+ page_=std::make_unique<PageComposer>(session_);page_->installEventFilter(this);
+ connect(page_.get(),&PageComposer::historyRequested,this,[this]{if(auto* window=view("history")){openViews_.insert(window);window->show();window->raise();window->activateWindow();}});
+ // Open Destinations: that destination's Encrypted links card, focused on what the reason needs; with no
+ // destination that can show a page, Settings → Destinations.
+ connect(page_.get(),&PageComposer::destinationsRequested,this,[this](const QString& profileId,const QString& focus){
+  auto* window=view("destinations");if(!window)return;
+  if(!profileId.isEmpty()){main_->showDestination(profileId);main_->settings()->showEncryptedLinks(profileId,focus=="passphrase"?focus:QString());}
+  openViews_.insert(window);window->show();window->raise();window->activateWindow();
+ });
+ return page_.get();
+}
+void UiApplicationController::showComposer(){auto* page=composer();openViews_.insert(page);page->show();page->raise();page->activateWindow();}
 QWidget* UiApplicationController::view(const QString& name){
  if(name.startsWith("historyCancelAll:")||name=="historyFailed"||name.startsWith("actionRecovery:")||name.startsWith("errors:")||name.startsWith("encryptedLinks:")||QStringList{"settings","updates","history","activity","destinations","editFile","captureSettings","errors"}.contains(name)){
   if(!main_){
@@ -86,6 +101,10 @@ QWidget* UiApplicationController::view(const QString& name){
    connect(main_.get(),&MainWindow::actionRequested,this,&UiApplicationController::requestAction);
    connect(main_.get(),&MainWindow::editRequested,this,&UiApplicationController::requestEdit);
    connect(main_.get(),&MainWindow::aboutRequested,this,[this]{if(auto* about=view("about")){openViews_.insert(about);about->show();about->raise();about->activateWindow();}});
+   // #2179: History's Share as one page / Add to page draft, Page draft (N), Edit page and Edit as new page.
+   connect(main_.get(),&MainWindow::pageDraftAdded,this,[this](const QJsonObject& answer){showComposer();page_->showAdded(answer);});
+   connect(main_.get(),&MainWindow::pageDraftRequested,this,[this]{showComposer();});
+   connect(main_.get(),&MainWindow::pageEditRequested,this,[this](const QString& id){showComposer();page_->editPage(id);});
   }
   // The tray's "Edit image > From a file" shows the main window, then its picker.
   if(name=="editFile"){QTimer::singleShot(0,main_.get(),[main=QPointer<MainWindow>(main_.get())]{if(main)main->chooseImageToEdit();});return main_.get();}
@@ -101,6 +120,12 @@ QWidget* UiApplicationController::view(const QString& name){
   if(name.startsWith("historyCancelAll:")){QStringList ids;for(const auto& id:QJsonDocument::fromJson(name.mid(17).toUtf8()).array())if(id.isString())ids<<id.toString();main_->navigate("history");QTimer::singleShot(0,main_.get(),[main=QPointer<MainWindow>(main_.get()),ids]{if(main)main->history()->confirmUploads(ids);});return main_.get();}
   if(name.startsWith("actionRecovery:")){const auto data=QJsonDocument::fromJson(name.mid(15).toUtf8()).object();main_->showActionFailure(data["action"].toString(),{data["code"].toString(),data["message"].toString(),{}});return main_.get();}
   main_->navigate(name);return main_.get();
+ }
+ // #2179: the page composer. "page:edit:<history id>" only opens it: ui.page editPage, sent right after, loads the
+ // page (with asNew), so the page isn't loaded twice. "page:returned" says the draft came back from a page that
+ // didn't share.
+ if(name=="page"||name=="page:returned"||name.startsWith("page:edit:")){
+  auto* page=composer();if(name=="page:returned")page->showReturned();else page->load();return page;
  }
  if(name=="about"){
   if(!about_){about_=std::make_unique<AboutWindow>(session_.build());about_->installEventFilter(this);}
@@ -178,7 +203,12 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
   auto answer=[guard=QPointer<UiApplicationController>(this),sequence](Error error,QJsonObject result){if(guard&&!guard->exiting_)guard->control_.send("commandResult",{{"replyTo",sequence},{"error",error.toJson()},{"result",result}});};
   Error error;QJsonObject result;
   if(payload["version"]!=1)error={"ui_command_unsupported","This window does not support that command version.",{{"version",payload["version"]}}};
-  else if(!QStringList{"moveDestination","diagnostics","historySaveDiagnostics","history","historyQr","fileDialog","customUploader","r2Destination","davDestination","sftpDestination","protonDestination","errorLog","encryptedLinks","settingsPage"}.contains(name))error={"ui_command_unknown","This window does not support that command.",{}};
+  else if(!QStringList{"moveDestination","diagnostics","historySaveDiagnostics","history","historyQr","fileDialog","customUploader","r2Destination","davDestination","sftpDestination","protonDestination","errorLog","encryptedLinks","settingsPage","page"}.contains(name))error={"ui_command_unknown","This window does not support that command.",{}};
+  // #2179: ui.page drives the composer; the resident opens it first for open and editPage.
+  else if(name=="page"){
+   if(closing_||!page_||!page_->isVisible()){answer({"ui_view_closed","Open Share as one page before driving it.",{}},{});return;}
+   page_->command(params,answer);return;
+  }
   else if(!main_||!main_->isVisible()||closing_)error={"ui_view_closed",name=="historySaveDiagnostics"||name=="history"||name=="historyQr"?"Open History before driving it.":name=="fileDialog"?"Open put.gd's window (History or Settings) before driving it.":"Open Settings before driving it.",{}};
   // #259: the open, save and folder choosers, as their buttons open them.
   else if(name=="fileDialog"){
@@ -305,7 +335,7 @@ void UiApplicationController::prepareAction(){
  for(auto* widget:QApplication::topLevelWidgets())if(auto* dialog=qobject_cast<QDialog*>(widget);dialog&&dialog!=about_.get()&&dialog->isVisible()){
   pendingAction_.clear();dialog->raise();dialog->activateWindow();return;
  }
- for(auto* window:QList<QWidget*>{about_.get(),main_.get()})if(window&&window->isVisible()){actionWindows_.append(window);window->hide();}
+ for(auto* window:QList<QWidget*>{about_.get(),main_.get(),page_.get()})if(window&&window->isVisible()){actionWindows_.append(window);window->hide();}
  // Let the compositor unmap our windows and restore the external focus.
  captureDelay_.start();
 }
@@ -320,7 +350,7 @@ void UiApplicationController::invokeAction(){
   actionDispatching_=false;if(exiting_||quitting_||closing_){clearPendingAction(false);return;}
   if(error){clearPendingAction(true);notify(error);return;}
   clearPendingAction(false);
-  if(screen){if(about_)about_->close();if(main_)main_->close();}
+  if(screen){if(about_)about_->close();if(page_)page_->close();if(main_)main_->close();}
  });
 }
 void UiApplicationController::requestQuit(){

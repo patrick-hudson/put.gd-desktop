@@ -33,6 +33,8 @@ public:
 signals:void settingsCreated(SettingsWindow*);void viewStateChanged();void actionRequested(const QString&);
  // Edit & upload from a source other than a region: "clipboard" or "file" with a path.
  void editRequested(const QString& source,const QString& path,bool captureStyle=false);void quitRequested();void aboutRequested();
+ // #2179: History's Share as one page, Page draft (N), Edit page and Edit as new page, for the composer.
+ void pageDraftAdded(const QJsonObject& answer);void pageDraftRequested();void pageEditRequested(const QString& historyId);
 protected:
  bool eventFilter(QObject*,QEvent*)override;
 private:
