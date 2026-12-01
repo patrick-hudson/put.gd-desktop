@@ -186,7 +186,7 @@ only when all of these hold:
   - For a Files or Caja script, the package's plugin must offer that entry. That
     means a regular `libputgd-nautilus.so` or `libputgd-caja.so`, owned by root
     like its folder, in that file manager's extension folder. Every plugin offers
-    **Upload with put.gd**, but only one built since #2119 offers **Upload
+    **Upload with put.gd**, but only plugins built since #2119 offer **Upload
     encrypted with put.gd**. Every running Files or Caja must also have loaded the
     plugin now on disk, since they load plugins only when they start. Until then
     the script stays. Restarting the file manager doesn't apply the menu again;
