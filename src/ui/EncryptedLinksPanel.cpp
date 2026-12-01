@@ -136,7 +136,13 @@ bool EncryptedLinksPanel::drive(const QJsonObject& command,QString* refusal) {
   if(index>0&&!available()&&mode_->currentIndex()!=index){*refusal=state_->text();return false;}
   mode_->setCurrentIndex(index);refresh();emit edited();return true;
  }
- if(action=="unlock"){if(mode()!="passphrase"){*refusal=QStringLiteral("Choose On with a passphrase first");return false;}emit unlockPassphrase();return true;}
+ if(action=="unlock"){
+  if(mode()!="passphrase"){*refusal=QStringLiteral("Choose On with a passphrase first");return false;}
+  // As the card offers Unlock: only for a passphrase saved to the keychain that isn't loaded (#2199).
+  if(loaded_){*refusal=QStringLiteral("The passphrase is already loaded");return false;}
+  if(credentialMode_!="keychain"){*refusal=QStringLiteral("Unlock reads a passphrase saved to the keychain; this one is kept for this session only");return false;}
+  emit unlockPassphrase();return true;
+ }
  // #2118: the card's Test upload and link, as a click on it.
  if(action=="test"){
   if(!testOffered()){*refusal=available()?QStringLiteral("Test upload and link already passed the encrypted-page check here."):state_->text();return false;}

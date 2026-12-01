@@ -209,7 +209,7 @@ void HelperSupervisor::receive(quint64 generation, const QString& type, const QJ
     if (payload["role"] != "record" || payload["nonce"] != child_->nonce || payload["generation"] != QString::number(child_->generation)) { failChild(generation, fault(HelperFault::Protocol, the() + " answered with a foreign envelope")); return; }
     if (type == "ready") {
         if (child_->ready || payload.size() != 4) { failChild(generation, fault(HelperFault::Protocol, "Unexpected ready frame")); return; }
-        if (payload["build"].toObject() != build()) { failChild(generation, fault(HelperFault::Build, the() + " doesn't match this version of put.gd. Reinstall put.gd and restart it.")); return; }
+        if (payload["build"].toObject() != build()) { failChild(generation, fault(HelperFault::Build, the() + " doesn't match this build of put.gd. Reinstall put.gd and restart it.")); return; }
         child_->ready = true;
         startup_.stop();
         auto found = child_->outstanding.find("prepare");
