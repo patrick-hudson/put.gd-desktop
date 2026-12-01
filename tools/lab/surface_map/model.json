@@ -203,7 +203,7 @@
   {"id": "dialogs", "label": "File dialogs", "kind": "dialog", "placeholder": "Portal dialogs are the desktop's own; the themed fallback is a plain Qt dialog."},
   {"id": "confirm", "label": "Confirmations and notices", "kind": "dialog", "capture": "19-editor-discard-confirm"},
   {"id": "sensitive-prompt", "label": "Sensitive text prompt", "kind": "dialog", "capture": "70a-sensitive-prompt", "notes": "#1804: put.gd's own frameless panel, shown only when Check captures for sensitive text before uploading finds something or cannot finish. Drawn by the editor helper."},
-  {"id": "too-large-prompt", "label": "Too large to edit panel", "kind": "dialog", "capture": "70g-too-large-to-edit", "notes": "#2183: shown by the editor helper instead of the editor when an Capture scrolling region & edit capture is over its 24 MP admission. Offers the capture without editing."}
+  {"id": "too-large-prompt", "label": "Too large to edit panel", "kind": "dialog", "capture": "70g-too-large-to-edit", "notes": "#2183: shown by the editor helper instead of the editor when a Capture scrolling region & edit capture is over its 24 MP admission. Offers the capture without editing."}
  ],
  "interactions": [
   {"id": "shortcut.region", "surface": "shortcuts", "kind": "shortcut", "label": "Capture region", "keys": ["Ctrl+Shift+1"], "method": "action.invoke", "to": "region", "source": "src/core/Settings.cpp"},
