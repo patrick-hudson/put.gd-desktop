@@ -320,6 +320,7 @@ shorter scope label beside the lead for four of them.
 | Editing and recording | `edit` | Capture region & edit | Capture region & edit |
 | | `record` | Record screen | Record screen |
 | Nothing kept as a picture | `text` | Copy text from region | Copy text |
+| | `copyimage` | Copy image from region | none: an entry in Capture region's ▾ menu |
 | | `clipboard` | Upload clipboard | Upload clipboard |
 
 The tray separates the groups with separators, the command band with its divider

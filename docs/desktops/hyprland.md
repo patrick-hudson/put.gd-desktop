@@ -289,6 +289,12 @@ Two Omarchy 4.5 facts shape the capture, both measured in the lab VM:
   process's `XDG_RUNTIME_DIR`. A quickshell configuration without that target refuses the call at no
   cost, and a card of another application with the same summary goes too.
 
+## Copy image from region
+
+Copy image from region (#2178) selects a region as `text` does, with the early press catcher armed
+for it. Its bind is `putgd:copyimage`, labelled "Copy image from region", with no default key. The
+PNG lands on the clipboard through the clipboard keeper like any other result.
+
 ## Copy text
 
 Copy text ([design](../design/text-recognition.md)) selects a region exactly as **Capture region**
