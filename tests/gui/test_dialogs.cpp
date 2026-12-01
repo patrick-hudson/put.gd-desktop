@@ -66,7 +66,11 @@ private slots:
         // As the review and editor confirmations are opened: modality is set after the box is built.
         box->setWindowModality(Qt::WindowModal);
         box->open();
+        // Its final size from the moment it shows: desktops place a window at the size it maps at.
+        const auto shown = box->size();
         PUTGD_TRY_VERIFY(box->isVisible());
+        QApplication::processEvents();
+        QCOMPARE(box->size(), shown);
         // put.gd's panel: no desktop frame, the safe choice before the action on the right.
         QVERIFY(box->windowFlags().testFlag(Qt::FramelessWindowHint));
         // The safe choice has the focus once the card is laid out.

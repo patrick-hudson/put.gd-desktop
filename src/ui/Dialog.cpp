@@ -251,6 +251,9 @@ protected:
         }
         grid->activate();
         adjustSize();
+        // QMessageBox sizes itself again on the layout request this posted. Take it now, before the
+        // window is mapped: a desktop places (and X11 keeps) the window at the size it first maps at.
+        QCoreApplication::sendPostedEvents(this, QEvent::LayoutRequest);
         recentre(this);
         // The safe choice has the focus, as before the layout moved the labels.
         if (auto* safe = defaultButton()) safe->setFocus(Qt::OtherFocusReason);
