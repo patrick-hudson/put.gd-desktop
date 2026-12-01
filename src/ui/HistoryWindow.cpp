@@ -1057,9 +1057,10 @@ HistoryWindow::HistoryWindow(UiSession& session,QWidget* parent):RetainedWindow(
  selectionBar_=new QWidget(listPane);selectionBar_->setObjectName("historySelectionBar");selectionBar_->setAccessibleName("Selection actions");{auto* bar=new QHBoxLayout(selectionBar_);bar->setContentsMargins(space(Space::xs),0,0,0);bar->setSpacing(space(Space::s));
   selectionCount_=new QLabel(selectionBar_);selectionCount_->setObjectName("historySelectionCount");selectionCount_->setTextFormat(Qt::PlainText);Ui::role(selectionCount_,"title");bar->addWidget(selectionCount_);selectionNote_=new Ui::ElidedLabel(selectionBar_);selectionNote_->setObjectName("historySelectionNote");static_cast<Ui::ElidedLabel*>(selectionNote_)->setElideMode(Qt::ElideRight);Ui::role(selectionNote_,"bodySecondary");bar->addWidget(selectionNote_,1);bar->addStretch();
   auto* details=new QAction("Show details",this);details->setObjectName("historyShowDetails");details->setToolTip("Show selected item details (Enter)");connect(details,&QAction::triggered,this,[this]{openSelectedDetails();});
-  copyLinks_=new QPushButton("Copy links",selectionBar_);copyLinks_->setObjectName("historyCopyLinks");copyLinks_->setToolTip("Copy available links from selection, one per line");bar->addWidget(copyLinks_);selectionLinkHint_=new QLabel(selectionBar_);selectionLinkHint_->setObjectName("historySelectionLinkHint");selectionLinkHint_->setWordWrap(true);Ui::role(selectionLinkHint_,"meta");selectionLinkHint_->hide();bar->addWidget(selectionLinkHint_);connect(copyLinks_,&QPushButton::clicked,this,&HistoryWindow::copySelectedLinks);
+  copyLinks_=new QPushButton("Copy links",selectionBar_);copyLinks_->setObjectName("historyCopyLinks");copyLinks_->setToolTip("Copy available links from selection, one per line");bar->addWidget(copyLinks_);selectionLinkHint_=new QLabel(selectionBar_);selectionLinkHint_->setObjectName("historySelectionLinkHint");selectionLinkHint_->setWordWrap(true);Ui::role(selectionLinkHint_,"meta");selectionLinkHint_->hide();bar->addWidget(selectionLinkHint_);connect(copyLinks_,&QPushButton::clicked,this,[this]{copySelectedLinks();});
   deleteSelected_=new QPushButton("Delete from destination…",selectionBar_);deleteSelected_->setObjectName("historyDeleteSelected");Ui::role(deleteSelected_,"danger");bar->addWidget(deleteSelected_);connect(deleteSelected_,&QPushButton::clicked,this,[this]{const auto ids=deletableIds();prepareDelete(ids,int(selectedFiles().size())-int(ids.size()));});
   auto* more=Ui::toolButton({}, {},"quiet",selectionBar_);more->setObjectName("historySelectionMore");more->setIcon(Ui::chromeIcon("more"));more->setAccessibleName("More selection actions");more->setToolTip(more->accessibleName());bar->addWidget(more);auto* menu=new QMenu(more);more->setMenu(menu);more->setPopupMode(QToolButton::InstantPopup);
+  auto* copyMarkdown=menu->addAction("Copy as Markdown");copyMarkdown->setObjectName("historySelectionCopyMarkdown");connect(copyMarkdown,&QAction::triggered,this,[this]{copySelectedLinks("markdown");});
   auto* copyDetails=menu->addAction("Copy details");copyDetails->setObjectName("historyCopySelectionDetails");connect(copyDetails,&QAction::triggered,this,[this]{QJsonArray details;for(const auto& row:table_->selectionModel()->selectedRows())details.append(model_->record(row.row()));QApplication::clipboard()->setText(QString::fromUtf8(QJsonDocument(details).toJson(QJsonDocument::Indented)));Ui::feedback(status_,"Selected item details copied.");});
   auto* clearSelection=menu->addAction("Clear selection");clearSelection->setObjectName("historyClearSelection");connect(clearSelection,&QAction::triggered,this,[this]{table_->clearSelection();table_->setFocus();});
   // Folded here when the header is too narrow for the bar's own buttons.
@@ -1386,7 +1387,7 @@ void HistoryWindow::updateSelectionBar(){if(!selectionBar_)return;
  {QStringList note;if(files.size()!=rows)note<<QString("%1 files").arg(files.size());note<<HistoryModel::fileSize(selectionSummaryState_["bytes"].toInteger());const auto states=selectionSummaryState_["uploadStates"].toObject();
   if(states.size()==1&&states.contains("uploaded"))note<<"all uploaded";else if(!states.isEmpty()){const auto* choices=findChild<QComboBox*>("historyChoiceuploadStatus");QStringList tally;for(auto it=states.begin();it!=states.end();++it){const int choice=choices->findData(it.key());tally<<QString("%1 %2").arg(it.value().toInt()).arg((choice>=0?choices->itemText(choice):it.key().isEmpty()?QString("not recorded"):it.key()).toLower());}note<<tally.join(", ");}
   if(!model_->query().search.isEmpty())note<<"in results for “"+model_->query().search+"”";selectionNote_->setText(note.join(" · "));selectionNote_->setToolTip(note.join(" · "));}
- findChild<QAction*>("historyShowDetails")->setEnabled(rows>=1);copyLinks_->setVisible(several&&!links.isEmpty());copyLinks_->setText(QString("Copy %1 %2").arg(links.size()).arg(links.size()==1?"link":"links"));copyLinks_->setAccessibleName(copyLinks_->text());
+ findChild<QAction*>("historyShowDetails")->setEnabled(rows>=1);copyLinks_->setVisible(several&&!links.isEmpty());findChild<QAction*>("historySelectionCopyMarkdown")->setVisible(several&&!links.isEmpty());copyLinks_->setText(QString("Copy %1 %2").arg(links.size()).arg(links.size()==1?"link":"links"));copyLinks_->setAccessibleName(copyLinks_->text());
  selectionLinkHint_->setText(QString("%1 selected %2 %3 no link").arg(missing).arg(rows==files.size()?(missing==1?"item":"items"):(missing==1?"file":"files")).arg(missing==1?"has":"have"));selectionLinkHint_->setVisible(several&&!links.isEmpty()&&missing>0);
  const auto deletable=several?deletableIds():QStringList{};const int fileCount=several?int(files.size()):0;deleteSelected_->setVisible(!deletable.isEmpty());
  deleteSelected_->setToolTip(deletable.size()==fileCount?QString("Delete %1 selected files from their destinations").arg(fileCount):QString("Delete %1 of %2 selected files from their destinations. The rest have no confirmed upload.").arg(deletable.size()).arg(fileCount));
@@ -1423,9 +1424,10 @@ QList<QJsonObject> HistoryWindow::selectedFiles()const{if(model_->busy())return 
 QStringList HistoryWindow::deletableIds()const{QStringList ids;for(const auto& file:selectedFiles())if(HistoryModel::remoteDeletable(file))ids.append(file["id"].toString());return ids;}
 QStringList HistoryWindow::selectedLinkIds()const{QStringList ids;for(const auto& file:selectedFiles())if(file["linkAvailable"].toBool()||file["linkRefreshable"].toBool())ids.append(file["id"].toString());return ids;}
 bool HistoryWindow::selectionHasLinks()const{return !selectedLinkIds().isEmpty();}
-void HistoryWindow::copySelectedLinks(){
+void HistoryWindow::copySelectedLinks(const QString& format){
  const auto ids=selectedLinkIds();if(ids.isEmpty())return;
- session_.request("history.copyLinks",{{"ids",QJsonArray::fromStringList(ids)}},this,[g=QPointer<HistoryWindow>(this),count=ids.size()](Error e,QJsonObject){if(g)g->notify(e,count==1?QString("Stored link copied."):QString("%1 stored links copied, one per line.").arg(count));});
+ const bool markdown=format=="markdown";
+ session_.request("history.copyLinks",{{"ids",QJsonArray::fromStringList(ids)},{"format",format}},this,[g=QPointer<HistoryWindow>(this),count=ids.size(),markdown](Error e,QJsonObject){if(g)g->notify(e,markdown?(count==1?QString("Link copied as Markdown."):QString("%1 links copied as Markdown, one per line.").arg(count)):count==1?QString("Stored link copied."):QString("%1 stored links copied, one per line.").arg(count));});
 }
 // The applied query's advanced restrictions, by their field labels.
 QStringList HistoryWindow::activeFilters()const{
@@ -1526,16 +1528,16 @@ void HistoryWindow::operationAction(const QString& method,const QJsonObject& ext
 // #1496: the link-only retry. The resident refuses it if any file still needs its upload.
 bool HistoryWindow::finishShareLink(){if(sharingAccepting_||sharingTimer_->isActive()){notice("Wait for the current share link request to finish.");return false;}operationAction("operation.retry",{{"scope","sharing"}});return true;}
 QStringList HistoryWindow::finishableIds()const{QStringList ids;for(int row=0;row<model_->rowCount();++row){const auto r=model_->record(row);if(!HistoryModel::finishShareLink(r))continue;auto files=r["records"].toArray();if(files.isEmpty())files.append(r);for(const auto& v:std::as_const(files))if(v.toObject()["linkFinishable"].toBool())ids.append(v.toObject()["id"].toString());}return ids;}
-void HistoryWindow::copyHistoryLink(const QJsonObject& record){
+void HistoryWindow::copyHistoryLink(const QJsonObject& record,const QString& format){
  // A row owns its copy request even while its inspector detail is still loading.
  const auto id=record["id"].toString();if(id.isEmpty())return;
  const bool keychain=record["receipt"].toObject()["destination"].toObject()["credentials"].toObject()["mode"]=="keychain";
- session_.request("history.copyLink",{{"id",id}},this,[g=QPointer<HistoryWindow>(this),id,keychain](Error e,QJsonObject result){
+ session_.request("history.copyLink",{{"id",id},{"format",format}},this,[g=QPointer<HistoryWindow>(this),id,keychain,markdown=format=="markdown"](Error e,QJsonObject result){
   if(!g||g->selectedRecord()["id"]!=id)return;
   const bool needsUnlock=e.code=="credential_setup_required"&&keychain;
   g->unlockLinkItemId_=needsUnlock?id:QString{};
   if(auto* unlock=g->findChild<QPushButton*>("historyUnlockLinkCredentials")){unlock->setEnabled(true);unlock->setVisible(needsUnlock);}
-  g->notify(e,result["copied"].toBool()?"Stored link copied.":"The link was not copied.");
+  g->notify(e,!result["copied"].toBool()?"The link was not copied.":markdown?"Link copied as Markdown.":"Stored link copied.");
   if(needsUnlock)g->openSelectedDetails();else if(!e)g->loadSelectedItem();
  });
 }
@@ -1625,7 +1627,8 @@ void HistoryWindow::showRowMenu(const QModelIndex& i,const QPoint& point,bool ov
  auto* selection=table_->selectionModel();
  if((collective||!overflow)&&selection->selectedRows().size()>1&&selection->isSelected(i)){
   selection->setCurrentIndex(i,QItemSelectionModel::NoUpdate);QMenu menu(this);menu.setObjectName("historyRowMenu");menu.addSection(QString("%1 selected").arg(selection->selectedRows().size()));
-  if(!overflow&&selectionHasLinks())menu.addAction(copyLinks_->text(),this,&HistoryWindow::copySelectedLinks);
+  if(!overflow&&selectionHasLinks())menu.addAction(copyLinks_->text(),this,[this]{copySelectedLinks();});
+  if(selectionHasLinks())menu.addAction("Copy as Markdown",this,[this]{copySelectedLinks("markdown");});
   if(const auto ids=deletableIds();!overflow&&!ids.isEmpty())menu.addAction(ids.size()==selectedFiles().size()?QString("Delete from destination…"):QString("Delete %1 from destination…").arg(ids.size()),this,[this]{const auto ids=deletableIds();prepareDelete(ids,int(selectedFiles().size())-int(ids.size()));});
   if(!overflow){menu.addSeparator();menu.addAction("Clear selection",this,[this]{table_->clearSelection();});}menu.addAction("Copy details",this,[this]{QJsonArray details;for(const auto& row:table_->selectionModel()->selectedRows())details.append(model_->record(row.row()));QApplication::clipboard()->setText(QString::fromUtf8(QJsonDocument(details).toJson(QJsonDocument::Indented)));Ui::feedback(status_,"Selected item details copied.");});menu.exec(point);return;
  }
@@ -1638,6 +1641,8 @@ void HistoryWindow::showRowMenu(const QModelIndex& i,const QPoint& point,bool ov
  if(remaining("Retry local save")&&HistoryModel::retryLocalSave(row))menu.addAction("Retry local save",this,[this]{operationAction("operation.retryLocalSave");});
  // A batch's links are its result; one file's link is the stored link.
  if(remaining("Copy link")&&(row["linkAvailable"].toBool()||row["linkRefreshable"].toBool()))menu.addAction(Ui::icon("copy"),files.size()>1?"Copy links":"Copy link",this,[this,row,files]{if(files.size()>1&&!row["operationId"].toString().isEmpty()){copySelectedLinks();return;}copyHistoryLink(files.first().toObject());});
+ // #2180: the same link(s) written as Markdown: a picture for an image a browser shows, otherwise a named link.
+ if(row["linkAvailable"].toBool()||row["linkRefreshable"].toBool())menu.addAction(Ui::icon("copy"),"Copy as Markdown",this,[this,row,files]{if(files.size()>1&&!row["operationId"].toString().isEmpty()){copySelectedLinks("markdown");return;}copyHistoryLink(files.first().toObject(),"markdown");});
  // #1871: an SFTP upload without a Link address has no link; where it went on the server instead.
  if(files.size()==1&&!row["linkAvailable"].toBool()&&files.first().toObject()["uploadStatus"]=="uploaded"){const auto receipt=files.first().toObject()["receipt"].toObject();const auto place=receipt["objectReference"].toObject()["location"].toString();if(receipt["destination"].toObject()["providerId"]=="sftp"&&!place.isEmpty())menu.addAction(Ui::icon("copy"),"Copy path",this,[this,place]{QGuiApplication::clipboard()->setText(place);notify({},"Path copied: "+place);});}
  if(remaining("Copy result")&&HistoryModel::copyLocalResult(row))menu.addAction("Copy result",this,[this]{operationAction("operation.copy");});
@@ -1995,7 +2000,7 @@ bool HistoryWindow::restoreViewState(const QJsonObject& state){
 }
 QJsonObject HistoryWindow::historyState()const{
  const auto& q=model_->query();const int rows=table_->selectionModel()->selectedRows().size();QJsonArray actions;
- if(rows>1){if(selectionHasLinks())actions.append("copyLinks");if(!deletableIds().isEmpty())actions.append("delete");actions.append("clearSelection");}
+ if(rows>1){if(selectionHasLinks()){actions.append("copyLinks");actions.append("copyMarkdown");}if(!deletableIds().isEmpty())actions.append("delete");actions.append("clearSelection");}
  return {{"query",QJsonObject{{"limit",q.limit},{"offset",q.offset},{"search",q.search},{"category",q.category},{"mime",q.mime},{"profileId",q.profileId},{"uploadStatus",q.uploadStatus},{"localStatus",q.localStatus},{"remoteStatus",q.remoteStatus},{"from",q.from},{"to",q.to}}},
   {"selectionSummary",rows>1?selectionSummaryState_:QJsonObject{}},{"cancelAllConfirmation",QJsonObject{{"open",cancelAllConfirmation_&&cancelAllConfirmation_->isVisible()},{"operationIds",QJsonArray::fromStringList(cancelAllIds_)}}},{"activeOperationCount",model_->activeOperations().size()},{"activeFilters",QJsonArray::fromStringList(activeFilters())},{"filtersLabel",activeFilters().isEmpty()?QString("Filters"):QString("Filters · %1").arg(activeFilters().size())},{"selectedIds",QJsonArray::fromStringList(selectedIds())},{"selectedRows",rows},{"selectionActions",actions},{"deletableIds",QJsonArray::fromStringList(deletableIds())},{"eligibleLinkIds",QJsonArray::fromStringList(selectedLinkIds())},{"finishableIds",QJsonArray::fromStringList(finishableIds())},
   {"savedPath",savedPath_},{"savedCopyVisible",!savedCopy_->isHidden()},{"copyJob",copyJob_},{"savedCopyFolder",savedFolderResult_},{"previewExpanded",expandedPreview_&&expandedPreview_->isVisible()},{"canExpandPreview",!static_cast<HistoryPreview*>(preview_)->image.isNull()},{"canRetryPreview",!retryPreview_->isHidden()&&retryPreview_->isEnabled()},{"canRetryLoading",!retryLoading_->isHidden()},{"busy",model_->busy()},{"deletion",selectedDeletion_.isEmpty()?QJsonObject{}:QJsonObject{{"id",selectedDeletion_["id"]},{"historyId",currentDetail_.value("id")},{"name",currentDetail_.value("name")},{"canRetry",!deletionRetry_->isHidden()},{"canCancel",!deletionCancel_->isHidden()&&deletionCancel_->isEnabled()},{"canRemoveFromHistory",!deletionForget_->isHidden()},{"canUnlock",!deletionUnlock_->isHidden()&&deletionUnlock_->isEnabled()},{"canOpenDestination",!deletionDestination_->isHidden()},{"status",deletionStatus_->isHidden()?QString{}:deletionStatus_->text()}}},{"layout",compact_?"compact":"split"},{"detailsOpen",detailsOpen_},{"detailsWanted",detailsWanted_},{"heading",heading_->text()},{"countLabel",count_->text()},{"categoryTotals",model_->categoryTotals()},{"days",model_->daySections()?model_->dayCounts():QJsonArray{}},{"page",pageState()},
@@ -2039,6 +2044,10 @@ void HistoryWindow::command(const QJsonObject& params,std::function<void(Error,Q
  else if(action=="setView"){setDetailsOpen(false);setGridMode(params["view"].toString()=="gallery");}
  else if(action=="finishShareLink"){const auto rows=table_->selectionModel()->selectedRows();if(rows.size()!=1||!HistoryModel::finishShareLink(model_->record(rows.first().row()))){reply({"history_selection_invalid","Select one row that offers Finish share link first.",{}},historyState());return;}if(!finishShareLink()){reply({"history_busy","Wait for the current share link request to finish.",{}},historyState());return;}}
  else if(action=="copySelectedLinks"){if(table_->selectionModel()->selectedRows().size()<2||selectedLinkIds().isEmpty()){reply({"history_selection_invalid","Select two or more rows with stored links first.",{}},historyState());return;}copySelectedLinks();}
+ // #2180: Copy as Markdown, from the row menu (one row) or the selection's menu (several).
+ else if(action=="copySelectedMarkdown"){const auto rows=table_->selectionModel()->selectedRows();if(rows.isEmpty()||selectedLinkIds().isEmpty()){reply({"history_selection_invalid","Select one or more rows with stored links first.",{}},historyState());return;}
+  const auto row=model_->record(rows.first().row());const auto files=row["records"].toArray();
+  if(rows.size()==1&&files.size()==1)copyHistoryLink(files.first().toObject(),"markdown");else copySelectedLinks("markdown");}
  else if(action=="deleteSelected"){const auto ids=deletableIds();if(table_->selectionModel()->selectedRows().size()<2||ids.isEmpty()){reply({"history_selection_invalid","Select two or more rows with confirmed uploads first.",{}},historyState());return;}prepareDelete(ids,int(selectedFiles().size())-int(ids.size()));}
  else if(action=="cancelConfirmation"){bool closed=false;for(auto* dialog:findChildren<QDialog*>("confirmAction"))if(dialog->isVisible()){dialog->reject();closed=true;}if(!closed){reply({"history_confirmation_unavailable","No deletion confirmation is open.",{}},historyState());return;}}
  else if(action=="expandPreview"){if(!expandPreview()){reply({"history_preview_unavailable","Select a file with a loaded preview first.",{}},historyState());return;}}

@@ -2,6 +2,7 @@
 #include "HistoryService.h"
 #include "StorageLocations.h"
 #include "DestinationTestJournal.h"
+#include "core/LinkFormat.h"
 #include "core/CommandText.h"
 #include "core/ImagePages.h"
 #include "client/SessionProtocol.h"
@@ -2367,7 +2368,7 @@ void OperationService::performCopy(Operation op,bool explicitCopy,JsonReply repl
   record(op,{{"suppression",explicitCopy?copyGuard(false,false,"superseded",ticket,invocation_,0,0):copyGuard(false,false,"newer_action",op.invocation,invocation_,op.clipboardRevision,source_.clipboardRevision())}});return;
  }
  QStringList urls,files;QString localKind;
- for(const auto& item:std::as_const(op.items)) {if(item.linkAvailable())urls.append(item.link());if(item.uploadStatus=="local_only"&&item.local.status=="saved") {files.append(item.local.path);localKind=item.artifact.category;}}
+ for(const auto& item:std::as_const(op.items)) {if(item.linkAvailable())urls.append(linkformat::text(item,op.settings.linkFormat));if(item.uploadStatus=="local_only"&&item.local.status=="saved") {files.append(item.local.path);localKind=item.artifact.category;}}
  if(urls.isEmpty()&&files.isEmpty()) {op.copyStatus="no_result";record(op);return;}
  CopyPayload payload;
  if(!urls.isEmpty()) {payload.kind="text";payload.text=urls.join('\n');}
