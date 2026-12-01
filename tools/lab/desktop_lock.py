@@ -186,14 +186,22 @@ def package_source(item):
 
 def compare(baseline, current, not_mine=()):
     """Split the host's items into ones present at acquire and ones that appeared since. A package
-    whose source (deb, rpm) has no package at all any more is listed as removed."""
+    whose source (deb, rpm) has no package at all any more is listed as removed. A package that
+    replaced one of the same source and is the newest version the host's own repository offers
+    (collect_inventory marks it published) is the host put back on its channel's package: it is
+    listed as restored, not left (#2252). A dev or CI build, or a package where there was none,
+    is still left."""
     known = {item['key'] for item in baseline}
     sources = {package_source(item) for item in current if item['kind'] == 'package'}
+    had = {package_source(item) for item in baseline if item['kind'] == 'package'}
     new = [item for item in current if item['key'] not in known]
+    restored = {item['key'] for item in new
+                if item['kind'] == 'package' and item.get('published') is True and package_source(item) in had}
     claimed = set(not_mine)
-    excused = {item['key'] for item in new if claimed & {item['id'], item['key']}}
-    return {'left': [item for item in new if item['key'] not in excused],
+    excused = {item['key'] for item in new if claimed & {item['id'], item['key']} and item['key'] not in restored}
+    return {'left': [item for item in new if item['key'] not in excused | restored],
             'notMine': [item for item in new if item['key'] in excused],
+            'restored': [item for item in new if item['key'] in restored],
             'preexisting': [item for item in current if item['key'] in known],
             'removed': [item for item in baseline if item['kind'] == 'package' and package_source(item) not in sources],
             'unmatchedNotMine': sorted(claimed - {identity for item in new for identity in (item['id'], item['key'])})}
@@ -369,6 +377,36 @@ def mem_available():
         return None
 
 
+def repository_version(source, run=execute):
+    """The newest putgd version this host's configured repositories offer for SOURCE (deb, rpm),
+    from their local metadata only, or None when that can't be told. For deb it is apt's candidate,
+    and only if a repository (not the dpkg status file) lists it: a hand-installed build newer than
+    the repository is apt's candidate too. For rpm it is dnf's newest available version from its
+    cache, which never includes an installed package."""
+    try:
+        if source == 'deb':
+            code, output = run(['apt-cache', 'show', '--no-all-versions', 'putgd'])
+            candidate = next((line.split(':', 1)[1].strip() for line in output.splitlines()
+                              if line.startswith('Version:')), None) if code == 0 else None
+            code, output = run(['apt-cache', 'madison', 'putgd'])
+            listed = {fields[1].strip() for fields in (line.split('|') for line in output.splitlines())
+                      if len(fields) >= 3} if code == 0 else set()
+            return candidate if candidate in listed else None
+        code, output = run(['dnf', '-C', '-q', 'repoquery', '--available', '--latest-limit=1',
+                            '--qf', '%{evr}\n', 'putgd'])
+        lines = output.split() if code == 0 else []
+        return lines[0] if len(lines) == 1 else None
+    except LockError:  # a hung package manager: unknown, so the package stays an ordinary item
+        return None
+
+
+def published_package(item, source, version, run):
+    """Mark a package item published when VERSION is the newest its host's repository offers."""
+    if version and repository_version(source, run) == version:
+        item['published'] = True
+        item['detail'] += ' (the newest in this host\'s repository)'
+
+
 def collect_inventory(home, run=execute, own=None, environment=process_environment, orphaned=process_orphaned,
                       parent=process_parent, tmp=tmp_usage, memory=mem_available, cgroup=process_cgroup):
     """List what a desktop session can leave on this host: matching processes in the desktop
@@ -436,10 +474,12 @@ def collect_inventory(home, run=execute, own=None, environment=process_environme
     code, output = run(['rpm', '-q', '--qf', '%{VERSION}-%{RELEASE}', 'putgd'])
     if code == 0:
         add('package', 'putgd', 'package:rpm:' + output.strip(), 'rpm putgd ' + output.strip())
+        published_package(items[-1], 'rpm', output.strip(), run)
     code, output = run(['dpkg-query', '-W', '-f', '${db:Status-Abbrev} ${Version}', 'putgd'])
     status, _, version = output.partition(' ')
     if code == 0 and status[1:2] not in ('', 'n', 'c'):
         add('package', 'putgd', 'package:deb:' + version.strip(), 'deb putgd ' + version.strip())
+        published_package(items[-1], 'deb', version.strip(), run)
     if len(items) == packages:
         notes.append('no putgd package installed' + (f' (config files of deb {version.strip()} only)'
                                                       if code == 0 and status[1:2] == 'c' else ''))
@@ -690,7 +730,11 @@ class Desktop:
                                 'acquired it. Stop or remove yours (exact PIDs only) and check again; name '
                                 "another session's item with --not-mine ID" +
                                 ('. Move /tmp scratch you still need to ~/work/tmp (tools/lab/scratch.py): '
-                                 '/tmp here is RAM' if any(item['kind'] == 'tmp' for item in blocking) else ''),
+                                 '/tmp here is RAM' if any(item['kind'] == 'tmp' for item in blocking) else '') +
+                                ('. A putgd package counts as put back only at the version it had when you '
+                                 "acquired, or at the newest version this host's own repository offers: refresh "
+                                 'the package lists and reinstall it from there'
+                                 if any(item['kind'] == 'package' for item in blocking) else ''),
                                 check=check, notes=notes)
             if check['removed'] and not removed_ok:
                 raise LockError(f'Not released: {len(check["removed"])} putgd package(s) installed when you acquired '
@@ -943,6 +987,8 @@ def describe(reply):
             lines += describe_items('appeared since the lock was taken', check['left'])
         if check['notMine']:
             lines += describe_items('named --not-mine', check['notMine'])
+        if check.get('restored'):
+            lines += describe_items("put back on the host's published package", check['restored'])
         if check.get('removed'):
             lines += describe_items('removed since the lock was taken', check['removed'])
         if check['preexisting'] and action == 'release' and reply['ok']:
@@ -962,7 +1008,14 @@ def describe(reply):
         lines.append(f'  tray host: {tray.get("extension")} {tray.get("state")}, StatusNotifierWatcher host registered')
     if action == 'release' and reply['ok']:
         lines.append('  Tell the next session in the queue and your coordinator')
+    if action == 'release' and not reply['ok'] and not reply.get('unreachable'):
+        lines.append(refused_line(reply))
     return lines
+
+
+def refused_line(reply):
+    """A refused release's last line, so `release ... | tail -1` still shows that the lock is held (#2252)."""
+    return f'NOT RELEASED: {reply["host"]} is still locked to your session (exit 1): {reply["message"]}'
 
 
 def explain_tray_host(reply):
@@ -1162,6 +1215,9 @@ def main(argv=None, run=subprocess.run, popen=subprocess.Popen):
     else:
         for reply in replies:
             print('\n'.join(describe(reply)))
+    if args.action == 'release' and not replies[0]['ok'] and not replies[0].get('unreachable'):
+        # Also on stderr, which a `| tail` or `| grep` on stdout doesn't swallow.
+        print(refused_line(replies[0]), file=sys.stderr)
     if any(reply.get('unreachable') for reply in replies):
         return 3
     return 0 if all(reply['ok'] for reply in replies) else 1
