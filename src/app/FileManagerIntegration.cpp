@@ -419,17 +419,37 @@ QStringList libraryDirectories(const FileManagerContext& c) {
 // plugin offers Upload with put.gd; only one built since #2119 offers Upload encrypted with
 // put.gd, and it names that item PutgdMenu::UploadEncrypted (menu-provider.c). An older
 // package's plugin beside a current AppImage leaves the encrypted entry to the AppImage (#2138 L3).
-bool systemPlugin(const FileManagerContext& c,const QString& relative,bool encrypted) {
+QString systemPluginPath(const FileManagerContext& c,const QString& relative,bool encrypted) {
  const auto module=relative.startsWith("caja/")?QStringLiteral("libputgd-caja.so"):relative.startsWith("peony")?QStringLiteral("libputgd-peony.so"):QStringLiteral("libputgd-nautilus.so");
  for(const auto& root:libraryDirectories(c)) {
   const QFileInfo folder(QDir(root).filePath(relative));
   const QFileInfo file(QDir(folder.filePath()).filePath(module));
   if(!file.isFile()||file.isSymLink()||file.ownerId()!=c.systemOwner||folder.ownerId()!=c.systemOwner)continue;
-  if(!encrypted)return true;
+  if(!encrypted)return file.filePath();
   bool read=false;const auto bytes=readSmall(file.filePath(),&read);
-  if(read&&bytes.contains(QByteArrayLiteral("PutgdMenu::UploadEncrypted")))return true;
+  if(read&&bytes.contains(QByteArrayLiteral("PutgdMenu::UploadEncrypted")))return file.filePath();
  }
- return false;
+ return {};
+}
+// #2138: Files and Caja load their plugins only when they start, and Files keeps running. While one
+// of this user's running instances hasn't loaded the module now on disk (it maps none, or the
+// replaced file, "(deleted)"), it offers nothing from it, so a Scripts entry stays until a later pass.
+bool loadedWhereRunning(const FileManagerContext& c,const QString& relative,const QString& module) {
+ const auto process=relative.startsWith("caja/")?QByteArrayLiteral("caja"):QByteArrayLiteral("nautilus");
+ const QDir proc(c.procRoot.isEmpty()?QStringLiteral("/proc"):c.procRoot);
+ for(const auto& pid:proc.entryList(QDir::Dirs|QDir::NoDotAndDotDot)) {
+  if(pid.isEmpty()||!pid.front().isDigit()||QFileInfo(proc.filePath(pid)).ownerId()!=::getuid())continue;
+  if(readSmall(proc.filePath(pid+"/comm")).trimmed()!=process)continue;
+  bool loaded=false;
+  for(const auto& line:readSmall(proc.filePath(pid+"/maps")).split('\n'))if(line.endsWith(' '+QFile::encodeName(module))) {loaded=true;break;}
+  if(!loaded)return false;
+ }
+ return true;
+}
+// Whether put.gd's system plugin for a file manager offers an entry, in the running file manager too.
+bool systemPlugin(const FileManagerContext& c,const QString& relative,bool encrypted) {
+ const auto module=systemPluginPath(c,relative,encrypted);
+ return !module.isEmpty()&&loadedWhereRunning(c,relative,module);
 }
 // #2136: the package's KF6 KIO plugin, qt6/plugins/kf6/kfileitemaction/putgd.so in a library
 // root. Like the other counterparts: a regular file, no link, owned with its root by the system owner.
@@ -859,9 +879,9 @@ QStringList FileManagerIntegration::watchedDirectories(const FileManagerContext&
   for(const auto* relative:{"nautilus/extensions-4","caja/extensions-2.0","qt6/plugins/kf6/kfileitemaction"})wanted.append({root,QString::fromLatin1(relative)});
  QStringList directories;
  for(const auto& [root,relative]:wanted) {
-  if(!QFileInfo(root).isDir())continue;
   auto folder=QDir::cleanPath(QDir(root).filePath(relative));
-  const auto top=QDir::cleanPath(root);
+  // A root that doesn't exist yet is watched through the nearest folder above it that does.
+  const auto top=QFileInfo(root).isDir()?QDir::cleanPath(root):QStringLiteral("/");
   while(!QFileInfo(folder).isDir()&&folder.size()>top.size())folder=QFileInfo(folder).path();
   directories<<folder;
  }
@@ -905,9 +925,22 @@ FileManagerResult FileManagerIntegration::apply(const FileManagerContext& c) {
  const auto systemRecord=appImage&&QFileInfo(c.systemLauncher).isExecutable()?readRecord(recordPath(c,"system")):Record{};
  Record next;
  const auto fail=[&](const Error& error){if(!result.error)result.error=error;};
+ Mover edited(c,"Moved aside a changed file manager entry before put.gd rewrote it");
+ // The spellings put.gd has used for these paths: either record's, and this pass's own.
+ const auto otherRecord=readRecord(recordPath(c,appImage?QStringLiteral("system"):QStringLiteral("appimage"))).files;
  const auto keep=[&](const QString& path,const QByteArray& bytes,QFile::Permissions mode) {
   // In its own folder put.gd owns every file; elsewhere only the marked ones.
   const bool outside=!QDir::cleanPath(path).startsWith(QDir::cleanPath(own)+'/');
+  // #2138: a marked entry someone changed since put.gd wrote it is moved aside, never overwritten:
+  // a pass now also runs whenever a package changes.
+  if(outside&&managedFile(path)) {
+   const auto before=identity(path);bool read=false;const auto current=readSmall(path,&read);
+   const auto place=placeOf(c,path);const auto spelled=previous.files+next.files+otherRecord;
+   if(read&&current!=bytes&&place.valid()&&contained(place.root,place.relative)
+      &&!generated(c,path,current,place.format,place.kind,launcherPath(c),spelled,previous.hashes.value(path))
+      &&!generated(c,path,current,place.format,place.kind,c.systemLauncher,spelled)
+      &&edited.move(path,place,before,current).isEmpty()) {fail(ioError("Cannot move a changed file manager entry aside",path));return;}
+  }
   switch(commit(path,bytes,mode,outside)) {
   case Write::Written:result.written<<path;next.files<<path;if(outside)next.hashes.insert(path,bytesHash(bytes));break;
   case Write::Unchanged:next.files<<path;if(outside)next.hashes.insert(path,bytesHash(bytes));break;

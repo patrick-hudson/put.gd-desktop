@@ -30,6 +30,7 @@ struct FileManagerContext {
  QString stateRoot;   // put.gd's state folder, for entries moved aside (#2132); empty: logging::stateRoot()
  QString replacedStamp; // tests: the backup folder's name under file-manager-replaced; empty: the current UTC time
  uint systemOwner=0;    // who owns the package's menu files and their folders: root; tests use their own uid
+ QString procRoot;      // tests: where running processes are listed; empty: /proc (#2138, plugins loaded by a running Files or Caja)
 };
 struct FileManagerResult {
  Error error;               // e.g. {"cosmic_context_actions_unparseable",...}: nothing written to that file
@@ -80,7 +81,7 @@ public:
  static QString restartScript(const QString& name);
  // #2138 L1: the folders a running resident watches to apply again when a package is installed,
  // upgraded or removed: each system folder a pass reads, or while it is missing, the nearest
- // folder above it that exists, up to its data or library root.
+ // folder above it that exists, up to its data or library root (or above a root that doesn't exist yet).
  static QStringList watchedDirectories(const FileManagerContext&);
  static QString launcherPath(const FileManagerContext&);
  static QString cosmicPath(const FileManagerContext&);
