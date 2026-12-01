@@ -368,7 +368,7 @@ Confirming it journals the intent, then sends one GET of the recorded deletion U
   XBackBone's link is a page about the file, not the file. What shows the deletion is the same
   final address going from 200 to 404 or 410 across put.gd's request. When the two checks end
   at different final addresses, for example because the link redirected to a login page once,
-  they show nothing. XBackBone answers
+  they can't confirm removal through this exception. XBackBone answers
   its confirmation form with a redirect both when it deletes the file and when it refuses
   to, and only the link tells the two apart (#2100). A deletion URL that names a stored value follows no redirect
   to another host, since the server could have written the value into the address it
