@@ -121,10 +121,11 @@ QWidget* UiApplicationController::view(const QString& name){
   if(name.startsWith("actionRecovery:")){const auto data=QJsonDocument::fromJson(name.mid(15).toUtf8()).object();main_->showActionFailure(data["action"].toString(),{data["code"].toString(),data["message"].toString(),{}});return main_.get();}
   main_->navigate(name);return main_.get();
  }
- // #2179: the page composer; "page:edit:<history id>" loads that page into it (Edit page, Edit as new page), and
- // "page:returned" says the draft came back from a page that didn't share.
+ // #2179: the page composer. "page:edit:<history id>" only opens it: ui.page editPage, sent right after, loads the
+ // page (with asNew), so the page isn't loaded twice. "page:returned" says the draft came back from a page that
+ // didn't share.
  if(name=="page"||name=="page:returned"||name.startsWith("page:edit:")){
-  auto* page=composer();if(name=="page:returned")page->showReturned();else if(name.startsWith("page:edit:"))page->editPage(name.mid(10));else page->load();return page;
+  auto* page=composer();if(name=="page:returned")page->showReturned();else page->load();return page;
  }
  if(name=="about"){
   if(!about_){about_=std::make_unique<AboutWindow>(session_.build());about_->installEventFilter(this);}

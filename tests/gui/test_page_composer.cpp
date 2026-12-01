@@ -150,7 +150,7 @@ private slots:
   h.resident.destinations={destination("team","passed","off",false)};h.composer.load();
   PUTGD_TRY_COMPARE(h.composer.state().value("shareReason").toString(),QString("This destination can no longer encrypt."));
   QVERIFY(encrypt->isChecked());QVERIFY(!h.composer.findChild<QPushButton*>("pageShare")->isEnabled());
-  QCOMPARE(h.command({{"action","share"}}).value("error").toString(),QString("page_share_unavailable"));QVERIFY(!h.resident.methods().contains("page.share"));
+  QCOMPARE(h.command({{"action","share"}}).value("error").toString(),QString("control_unavailable"));QVERIFY(!h.resident.methods().contains("page.share"));
   // Able again: Share carries Encrypt as shown.
   h.resident.destinations={destination("team","passed")};h.composer.load();PUTGD_TRY_VERIFY(h.composer.findChild<QPushButton*>("pageShare")->isEnabled());
   QCOMPARE(h.command({{"action","share"}}).value("operationId").toString(),QString("page-operation"));
@@ -181,7 +181,7 @@ private slots:
   QCOMPARE(h.command({{"action","destination"},{"profileId","missing"}}).value("error").toString(),QString("page_unavailable"));
   h.command({{"action","encrypt"},{"on",true}});PUTGD_TRY_COMPARE(h.resident.draft.value("encrypt"),QJsonValue(true));
   // A row without a copy can only be removed; removing a captioned row asks first.
-  QCOMPARE(h.command({{"action","caption"},{"index",3},{"text","x"}}).value("error").toString(),QString("page_caption_read_only"));
+  QCOMPARE(h.command({{"action","caption"},{"index",3},{"text","x"}}).value("error").toString(),QString("control_unavailable"));
   QCOMPARE(h.command({{"action","removeUnavailable"}}).value("rows").toArray().size(),3);
   out=h.command({{"action","remove"},{"index",0}});QVERIFY(out.contains("confirm"));QCOMPARE(out.value("state").toObject().value("rows").toArray().size(),3);
   QCOMPARE(h.command({{"action","remove"},{"index",0},{"confirm",true}}).value("rows").toArray().size(),2);PUTGD_TRY_COMPARE(h.order(),QStringList({"a.png","b.png"}));

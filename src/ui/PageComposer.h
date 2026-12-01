@@ -10,6 +10,7 @@
 #include <QHash>
 #include <QImage>
 #include <functional>
+#include <optional>
 class QLabel;class QLineEdit;class QPushButton;class QScrollArea;class QStackedWidget;class QVBoxLayout;class QHBoxLayout;class QBoxLayout;class QTimer;class QComboBox;
 namespace putgd {
 namespace page { class RowWidget;class RowList;class BlockingLine;class DestinationBox; }
@@ -30,7 +31,8 @@ public:
  // added and left out until the next change.
  void showAdded(const QJsonObject& answer);
  // Edit page / Edit as new page: the page's manifest becomes the draft, unless another draft holds items.
- void editPage(const QString& historyId,std::function<void(Error)> done={});
+ // asNew: Edit as new page (true) or Edit page (false); unset, the page's own state decides (shared or not).
+ void editPage(const QString& historyId,std::function<void(Error)> done={},std::optional<bool> asNew={});
  // The draft came back from a page that didn't share (Cancel at the sensitive text check).
  void showReturned();
  // ui.page: drives the window as its controls do and answers its state (see state()).

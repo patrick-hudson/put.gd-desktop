@@ -51,7 +51,7 @@ ALLOWED = {
     # The edit document reads capture style data and geometry (#1893); core never includes the editor.
     'editor': {'core'},
     # #2179: the page composer sizes a page with the page core (PageBundle.h, EncryptPage.h, Qt Core only) and reads
-    # the container's size constants; the interface links putgd_encrypt_page, never the crypto.
+    # the container's size constants (EncryptCrypto.h); the interface links putgd_encrypt_page, never the crypto.
     'ui': {'client', 'core', 'encrypt', 'ipc', 'platform'},
     'capture': {'core', 'ipc', 'platform', 'platform/x11', 'ui'},
     'record': {'core', 'ipc', 'platform', 'platform/wayland', 'platform/x11', 'ui'},

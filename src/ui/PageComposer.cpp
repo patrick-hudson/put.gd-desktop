@@ -676,7 +676,7 @@ void PageComposer::discard(bool askFirst,std::function<void(bool)> done){
  });
 }
 void PageComposer::share(std::function<void(Error,QJsonObject)> reply){
- const auto blocker=shareBlocker();if(!blocker.isEmpty()){if(reply)reply({"page_share_unavailable",blocker,{}},state());return;}
+ const auto blocker=shareBlocker();if(!blocker.isEmpty()){if(reply)reply({"control_unavailable",blocker,{}},state());return;}
  sharing_=true;status_.clear();updateLines();updateBand();
  flush([this,reply](Error error){
   if(error){sharing_=false;updateLines();updateBand();if(reply)reply(error,state());return;}
@@ -694,18 +694,19 @@ void PageComposer::share(std::function<void(Error,QJsonObject)> reply){
   });
  });
 }
-void PageComposer::editPage(const QString& historyId,std::function<void(Error)> done){
+void PageComposer::editPage(const QString& historyId,std::function<void(Error)> done,std::optional<bool> asNew){
  const auto rows=draft_.value("rows").toArray();
- auto go=[this,historyId,done]{
-  session_.request("history.detail",{{"id",historyId}},this,[this,historyId,done](Error error,QJsonObject record){
+ auto go=[this,historyId,done,asNew]{
+  session_.request("history.detail",{{"id",historyId}},this,[this,historyId,done,asNew](Error error,QJsonObject record){
    if(error){setStatus(error.message,true);if(done)done(error);return;}
-   session_.request("page.inspect",{{"id",historyId}},this,[this,historyId,record,done](Error error,QJsonObject page){
+   session_.request("page.inspect",{{"id",historyId}},this,[this,historyId,record,done,asNew](Error error,QJsonObject page){
     if(error){setStatus(error.message,true);if(done)done(error);return;}
     // Rebuilt from the page's own manifest, so no row goes missing; the resident resolves each row's bytes from the
     // page's bundle, else from the item's sources only when they match what the page holds.
     QJsonArray rows;for(const auto& value:page.value("items").toArray()){const auto item=value.toObject();
      rows.append(QJsonObject{{"historyId",item.value("historyId").toString()},{"caption",item.value("caption").toString()},{"name",item.value("name").toString()},{"type",item.value("type").toString()},{"bytes",item.value("size").toInteger()},{"sha256",item.value("sha256").toString()},{"pageSource",historyId}});}
-    const bool shared=record.value("uploadStatus").toString()=="uploaded";
+    // Edit as new page for a shared page, Edit page for one that failed before it was shared; an agent may say which.
+    const bool shared=asNew.value_or(record.value("uploadStatus").toString()=="uploaded");
     const auto profile=record.value("profileId").toString(record.value("operation").toObject().value("destination").toObject().value("profileId").toString());
     QJsonObject draft{{"title",page.value("title").toString()},{"profileId",profile},{"encrypt",page.value("encrypted").toBool()},{"rows",rows},{"fromPage",historyId},{"editKind",shared?"editAsNew":"edit"}};
     session_.request("page.draft",{{"action","set"},{"draft",draft},{"revision",revision_}},this,[this,done](Error error,QJsonObject answer){
@@ -717,7 +718,7 @@ void PageComposer::editPage(const QString& historyId,std::function<void(Error)> 
   });
  };
  if(!loaded_){
-  session_.request("page.draft",{{"action","get"}},this,[this,historyId,done](Error error,QJsonObject answer){if(error){setStatus(error.message,true);if(done)done(error);return;}apply(answer);editPage(historyId,done);});return;
+  session_.request("page.draft",{{"action","get"}},this,[this,historyId,done,asNew](Error error,QJsonObject answer){if(error){setStatus(error.message,true);if(done)done(error);return;}apply(answer);editPage(historyId,done,asNew);});return;
  }
  // Another draft with items opens instead: pages are never changed in place, and one draft at a time.
  if(!rows.isEmpty()&&draft_.value("fromPage").toString()!=historyId){
@@ -760,7 +761,7 @@ QJsonObject PageComposer::state()const{
 void PageComposer::command(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply){
  const auto action=params.value("action").toString();
  const QHash<QString,QStringList> allowed{{"open",{}},{"inspect",{}},{"add",{"historyIds"}},{"move",{"from","to"}},{"remove",{"index","confirm"}},{"removeUnavailable",{"confirm"}},{"replaceEarlier",{"confirm"}},
-  {"caption",{"index","text"}},{"title",{"text"}},{"destination",{"profileId"}},{"encrypt",{"on"}},{"discard",{"confirm"}},{"share",{}},{"close",{}},{"editPage",{"id"}}};
+  {"caption",{"index","text"}},{"title",{"text"}},{"destination",{"profileId"}},{"encrypt",{"on"}},{"discard",{"confirm"}},{"share",{}},{"close",{}},{"editPage",{"id","asNew"}}};
  const Error invalid{"invalid_request","ui.page takes action and that action's fields.",{}};
  if(!allowed.contains(action)){reply(invalid,{});return;}
  for(auto it=params.begin();it!=params.end();++it)if(it.key()!="action"&&!allowed.value(action).contains(it.key())){reply(invalid,{});return;}
@@ -773,7 +774,8 @@ void PageComposer::command(const QJsonObject& params,std::function<void(Error,QJ
  auto question=[this,reply](const QString& text,const QString& button){reply({},QJsonObject{{"confirm",QJsonObject{{"text",text},{"action",button}}},{"state",state()}});};
  if(action=="open"||action=="inspect"){if(!loaded_){session_.request("page.draft",{{"action","get"}},this,[this,reply](Error error,QJsonObject a){if(!error)apply(a);reply(error,state());});return;}reply({},state());return;}
  if(action=="close"){close();reply({},state());return;}
- if(action=="editPage"){if(!params.value("id").isString()||params.value("id").toString().isEmpty()){reply(invalid,{});return;}editPage(params.value("id").toString(),[this,reply](Error error){reply(error,state());});return;}
+ if(action=="editPage"){if(!params.value("id").isString()||params.value("id").toString().isEmpty()||(params.contains("asNew")&&!params.value("asNew").isBool())){reply(invalid,{});return;}
+  const std::optional<bool> asNew=params.contains("asNew")?std::optional<bool>(params.value("asNew").toBool()):std::nullopt;editPage(params.value("id").toString(),[this,reply](Error error){reply(error,state());},asNew);return;}
  if(action=="add"){
   const auto ids=params.value("historyIds").toArray();if(ids.isEmpty()||ids.size()>500){reply(invalid,{});return;}for(const auto& id:ids)if(!id.isString()){reply(invalid,{});return;}
   flush([this,ids,reply](Error flushed){if(flushed){reply(flushed,state());return;}session_.request("page.addToDraft",{{"historyIds",ids}},this,[this,reply](Error error,QJsonObject a){if(error){reply(error,state());return;}showAdded(a);auto out=state();for(const auto* key:{"added","leftOut","overLimit"})if(a.contains(key))out[key]=a.value(key);reply({},out);});});return;
@@ -782,17 +784,17 @@ void PageComposer::command(const QJsonObject& params,std::function<void(Error,QJ
  if(action=="remove"){int at=0;if(!index("index",at)){reply(invalid,{});return;}if(!confirmed&&captioned({at})){question("Remove this item? Its caption is lost.","Remove");return;}removeRows({at},false);answer();return;}
  if(action=="removeUnavailable"||action=="replaceEarlier"){
   QList<int> rows;if(action=="replaceEarlier")for(int i=0;i<earlier_;++i)rows<<i;else for(int i=0;i<rows_.size();++i)if(!rows_.at(i).toObject().value("available").toBool(true))rows<<i;
-  if(rows.isEmpty()){reply({"page_nothing_to_remove",action=="replaceEarlier"?"There are no earlier items to replace.":"Every item has a copy.",{}},state());return;}
+  if(rows.isEmpty()){reply({"control_unavailable",action=="replaceEarlier"?"There are no earlier items to replace.":"Every item has a copy.",{}},state());return;}
   if(!confirmed&&captioned(rows)){question(rows.size()==1?QStringLiteral("Remove this item? Its caption is lost."):QStringLiteral("Remove %1 items? Their captions are lost.").arg(rows.size()),"Remove");return;}
   removeRows(rows,false);answer();return;
  }
  if(action=="caption"){int at=0;if(!index("index",at)||!params.value("text").isString()){reply(invalid,{});return;}
-  if(!rows_.at(at).toObject().value("available").toBool(true)){reply({"page_caption_read_only","This item has no copy left, so its caption can't change.",{}},state());return;}
+  if(!rows_.at(at).toObject().value("available").toBool(true)){reply({"control_unavailable","This item has no copy left, so its caption can't change.",{}},state());return;}
   rowWidgets_[at]->caption()->setPlainText(params.value("text").toString().left(captionLimit));answer();return;}
  if(action=="title"){if(!params.value("text").isString()){reply(invalid,{});return;}title_->setText(params.value("text").toString().left(titleLimit));setTitle(title_->text());answer();return;}
  if(action=="destination"){const auto id=params.value("profileId").toString();if(!params.value("profileId").isString()||destination(id).isEmpty()){reply({"page_unavailable","That destination can't show pages, or isn't saved.",{}},state());return;}setDestination(id,true);answer();return;}
  if(action=="encrypt"){if(!params.value("on").isBool()){reply(invalid,{});return;}const bool on=params.value("on").toBool();
-  if(on&&!canEncrypt()){reply({"encrypt_unavailable",destination(chosenProfile()).value("encrypt").toObject().value("reason").toString("This destination can't encrypt pages."),{}},state());return;}setEncrypt(on,true);answer();return;}
+  if(on&&!canEncrypt()){reply({"control_unavailable",destination(chosenProfile()).value("encrypt").toObject().value("reason").toString("This destination can't encrypt pages."),{}},state());return;}setEncrypt(on,true);answer();return;}
  if(action=="discard"){if(!confirmed&&typed()){question("Discard this draft? Its title and captions are lost.","Discard");return;}discard(false,[this,reply](bool){reply({},state());});return;}
  if(action=="share"){share(reply);return;}
  reply(invalid,{});
