@@ -517,9 +517,18 @@ private slots:
   QCOMPARE(text(item("s3","image/png","https://bucket.example/k3Xq.html","shot.png",true),"markdown"),QString("[Encrypted file](https://bucket.example/k3Xq.html#v1.synthetic)"));
   QVERIFY(showsImage(item("custom-http","image/png","https://host.example/i/abc.PNG?x=1","a.png")));
   QVERIFY(!showsImage(item("custom-http","image/png","https://host.example/view/abc","a.png")));
+  // #2213: a WebDAV link without a Link address is the file's own WebDAV address, which asks for the
+  // sign-in, so it is a link; with a Link address elsewhere it is the picture.
+  auto dav=[&](const QString& url){auto i=item("webdav","image/png",url,"shot.png");i.receipt.objectReference={{"target","https://dav.example:443/up/shot.png"}};return i;};
+  QCOMPARE(text(dav("https://dav.example/up/shot.png"),"markdown"),QString("[shot.png](https://dav.example/up/shot.png)"));
+  QCOMPARE(text(dav("https://cdn.example/up/shot.png"),"markdown"),QString("![shot.png](https://cdn.example/up/shot.png)"));
+  const QJsonObject record{{"link","https://dav.example/up/shot.png"},{"name","shot.png"},{"mime","image/png"},{"receipt",QJsonObject{{"destination",QJsonObject{{"providerId","webdav"}}},{"objectReference",QJsonObject{{"target","https://dav.example:443/up/shot.png"}}}}}};
+  QCOMPARE(recordText(record,"html"),QString("<a href=\"https://dav.example/up/shot.png\">shot.png</a>"));
   // Escaping: the name stays text, the URL stays one destination, the list stays one link per line.
   QCOMPARE(text("https://e.example/a.png","a]b*c_d`e<f&g!|h\\i[j",false,"markdown"),QString("[a\\]b\\*c\\_d\\`e\\<f\\&g\\!\\|h\\\\i\\[j](https://e.example/a.png)"));
   QCOMPARE(text("https://e.example/a b(1).png","x",true,"markdown"),QString("![x](<https://e.example/a b(1).png>)"));
+  // A backslash in <…> would still escape the next character, or a final one the closing >.
+  QCOMPARE(text("https://e.example/a\\_b\\","x",false,"markdown"),QString("[x](<https://e.example/a\\\\_b\\\\>)"));
   QCOMPARE(text("https://e.example/?a=1&b=\"2\"","<b> 'q' & \"z\"",true,"html"),QString("<img src=\"https://e.example/?a=1&amp;b=&quot;2&quot;\" alt=\"&lt;b&gt; &#39;q&#39; &amp; &quot;z&quot;\">"));
   QCOMPARE(text("https://e.example/a","line\nbreak here",false,"markdown"),QString("[line break here](https://e.example/a)"));
   QCOMPARE(text("https://e.example/a","",false,"markdown"),QString("[file](https://e.example/a)"));
