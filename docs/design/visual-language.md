@@ -300,6 +300,45 @@ Appearance remains in Settings → General → Appearance. There is one persiste
 write path for the preference; a window-specific theme control must not create a
 second source of truth.
 
+### Dialogs
+
+Every confirmation, error notice, warning, help and short question is put.gd's own
+panel, built by the one dialog component in `src/ui/Dialog.h`: `Ui::confirm`,
+`Ui::notice`, `Ui::showHelp`, `Ui::askText` and `Ui::chooseColor`. A dialog built by
+hand from `QDialog` calls `Ui::frameDialog`. Where put.gd draws its own window chrome,
+the panel has no desktop title bar or frame. It is a raised rounded card with a 4 px
+scaled top edge in the accent, warning or danger color, and it moves by its body, like
+the sensitive text prompt. Its heading is in the card, because no title bar shows it,
+while the window title still names it for window switchers and agents.
+`PUTGD_SYSTEM_DECORATIONS=1` gives dialogs the desktop's frame again.
+
+The message dialogs (`Ui::confirm`, `Ui::notice` and `Ui::showHelp`) share one layout:
+- **Heading and text.** The heading uses the section title role and the explanation uses
+  body text. A one-line confirmation shows its window topic as the heading over the
+  question.
+- **Glyphs.** An error or warning notice has the alert glyph beside its heading and help
+  has the info glyph. A confirmation has none, because its named action says what
+  happens.
+- **Long explanations.** An explanation taller than the screen allows scrolls inside the
+  card, and the card stays within the screen.
+- **Text and copying.** The text doesn't take the mouse, so the card moves when dragged
+  by it, and Ctrl+C copies the whole message.
+- **Buttons.** They sit on the right, the safe choice first and the action last. In a
+  confirmation the safe choice is the default, has the focus and is the Escape answer.
+- **Placement.** A message dialog opens at its final size. On X11, put.gd centers message
+  dialogs and short questions on their parent window. Wayland compositors, and the window
+  manager for a desktop-framed dialog, place dialogs themselves.
+
+A short question's action is the default and stays disabled while the text is blank.
+
+File choosers belong to `FileDialog`. Viewer windows (History's preview and QR code, and
+a deletion's technical details) keep the desktop frame. `tests/ci/test_themed_dialogs.py`
+guards the source:
+- it fails on a stock `QMessageBox`, `QInputDialog`, `QColorDialog`, `QErrorMessage`,
+  `QProgressDialog` or `QFontDialog` outside the component;
+- it fails on a `QDialog` built by hand, in a source and header pair, that is neither
+  framed with `Ui::frameDialog` nor marked with a `dialog-frame:` comment saying why.
+
 ## Words and actions
 
 How each kind of string is worded is in [interface wording](voice.md).
@@ -326,8 +365,9 @@ shorter scope label beside the lead for four of them.
 
 The tray separates the groups with separators, the command band with its divider
 and far end, and Settings → Hotkeys with a gap. Output lists leave out `repeat`
-(it follows Capture region), `text` and `copyimage` (neither has an output: the
-result goes only to the clipboard). The words of the
+(it follows Capture region), `scrolledit` (it follows Capture region & edit),
+`text` and `copyimage` (neither has an output: the result goes only to the
+clipboard). The words of the
 capture output summary and its rows come from one function
 (`commandtext::outputSummary`) for the tray, the status band and its popup; a
 timing word ("Uploads right away", "Upload when you choose") goes only on a row

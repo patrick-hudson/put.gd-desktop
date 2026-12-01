@@ -7,7 +7,7 @@
 #include <QSet>
 #include <QList>
 #include <memory>
-class QWidget;
+class QWidget;class QMessageBox;
 namespace putgd {
 class MainWindow;class AboutWindow;class PageComposer;
 class UiApplicationController final:public QObject {
@@ -15,6 +15,8 @@ class UiApplicationController final:public QObject {
 public:
  UiApplicationController(UiSession&,UiControl&,QJsonObject state,QObject* parent=nullptr);
  ~UiApplicationController() override;
+ // The notice an error the window can't show in place opens (not yet shown; it deletes itself when closed).
+ static QMessageBox* errorNotice(QWidget* parent,const Error&);
 signals:
  void exitRequested();
 protected:

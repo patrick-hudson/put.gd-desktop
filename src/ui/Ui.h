@@ -7,6 +7,7 @@
 #include "Theme.h"
 #include "IconArt.h"
 #include "RoundedBox.h"
+#include "Dialog.h"
 #include <QFont>
 #include <QIcon>
 #include <QList>
@@ -18,7 +19,7 @@
 #include <QStringList>
 #include <QWidget>
 
-class QPushButton;class QApplication;class QLineEdit;class QMessageBox;
+class QPushButton;class QApplication;class QLineEdit;
 class QGridLayout;class QFormLayout;class QAbstractButton;class QAbstractScrollArea;class QFontMetricsF;class QBoxLayout;class QFrame;class QHBoxLayout;class QLabel;class QMenu;class QToolButton;
 class QHeaderView;class QComboBox;class QAbstractItemView;
 
@@ -378,13 +379,6 @@ private:
 };
 // An item view drawn on the surface behind it (no Base fill of its own).
 void transparentView(QAbstractScrollArea*);
-// A confirmation that names its action: the title, the consequence and its
-// concrete target in text, Cancel (initially focused, Escape) and the named
-// action. The action is QMessageBox::Yes underneath and window titles stay as
-// they were, so agents and tests that find a dialog and press Yes keep working. True when the action was chosen.
-bool confirm(QWidget* parent, const QString& title, const QString& text, const QString& action, bool destructive = false);
-// The same component for asynchronous session control; caller opens and owns it.
-QMessageBox* confirm(QWidget* parent, const QString& title, const QString& text, const QString& action, const QString& safe, bool destructive);
 // One gutter for a page, or a family of forms including hidden pages
 // (widest label, capped at 240 scaled px). Choices cap at 400 scaled px;
 // text and path fields grow. Call once a page's forms are built.
@@ -453,7 +447,6 @@ void feedback(QLabel*,const QString&,bool error=false);
 void success(QLabel*,const QString&);
 QToolButton* helpButton(const QString& title,const QString& description,QWidget* control,QWidget* parent);
 // The same help dialog without a button (a menu entry opens it).
-void showHelp(const QString& title,const QString& description,QWidget* parent);
 QWidget* settingLabel(const QString& title,const QString& description,QWidget* control,QWidget* parent);
 QWidget* settingRow(const QString& title,const QString& description,QWidget* control,QWidget* parent);
 // Applies the bundled font and the scheme palette to a window and its

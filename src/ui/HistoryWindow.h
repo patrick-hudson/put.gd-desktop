@@ -6,7 +6,7 @@
 #include <functional>
 #include <QPointer>
 #include <QSet>
-class QTextDocument;class QGridLayout;class QCheckBox;class QDialog;class QSplitter;class QListWidget;class QVBoxLayout;class QScrollArea;class QStackedWidget;class QResizeEvent;class QListView;class QLabel;class QPushButton;class QPlainTextEdit;class QTimer;class QAction;class QLineEdit;class QComboBox;class QProgressBar;class QToolButton;
+class QTextDocument;class QGridLayout;class QCheckBox;class QDialog;class QMessageBox;class QSplitter;class QListWidget;class QVBoxLayout;class QScrollArea;class QStackedWidget;class QResizeEvent;class QListView;class QLabel;class QPushButton;class QPlainTextEdit;class QTimer;class QAction;class QLineEdit;class QComboBox;class QProgressBar;class QToolButton;
 namespace putgd {
 class FileDialog;class QrCodeWindow;namespace Ui { class ElidedLabel;class Banner; }
 class HistoryWindow final:public RetainedWindow {
@@ -57,6 +57,8 @@ public:HistoryWindow(UiSession&,QWidget* parent=nullptr);void refresh();QJsonObj
  // and history.detail give them): empty when none is. items counts the targets, alsoDeleting the pages in the same
  // deletion; itemNames, parallel to onPages, lets a batch name its one item on a page.
  static QStringList pagesLine(const QList<QJsonArray>& onPages,int items,const QSet<QString>& alsoDeleting={},const QStringList& itemNames={});
+ // Forget key…'s confirmation (#2079): Forget key (historyForgetKeyConfirm) is its Yes, Cancel the default.
+ static QMessageBox* forgetKeyConfirmation(QWidget* parent);
 // The active operations History last read (operation.recent); activityChanged follows them.
  QJsonArray activeOperations()const;
 signals:void viewStateChanged();void activityChanged();
@@ -105,7 +107,7 @@ private:
  QList<QJsonObject> selectedFiles()const;QStringList deletableIds()const;QStringList selectedLinkIds()const;bool selectionHasLinks()const;void copySelectedLinks(const QString& format=QStringLiteral("link"));
  // Filters · N, its description and Clear filters follow the applied query.
  void updateFilterSummary();QStringList activeFilters()const;void clearFilters(bool all);
- void updateMultiSummary();void prepareCancelAll();void confirmCancelAll();
+ void updateMultiSummary();void prepareCancelAll();void confirmCancelAll();void cancelUploads(const QStringList& ids);
  QJsonObject selectionSummaryState_;QPointer<QDialog> cancelAllConfirmation_;QStringList cancelAllIds_;QWidget *singleInspector_=nullptr,*selectionInspector_=nullptr,*selectionSummary_=nullptr;
  void updateSelectionBar();void updateFooterLayout();void openBrowser(const QString& url);void forgetEncryptKey(const QString& id);
  // Below the width both panes need at this text size, the inspector opens

@@ -3,6 +3,7 @@
 #include "ui/MainWindow.h"
 #include "ui/AboutWindow.h"
 #include "ui/HistoryWindow.h"
+#include "ui/UiApplicationController.h"
 #include "ui/HistoryModel.h"
 #include "ui/FileDialog.h"
 #include "ui/TrayController.h"
@@ -61,6 +62,8 @@
 #include <QLabel>
 #include <QPlainTextEdit>
 #include <QMessageBox>
+#include <QAction>
+#include <memory>
 #include <QMenu>
 #include <QProgressBar>
 #include <QPushButton>
@@ -881,6 +884,12 @@ int main(int argc,char** argv){
  window.navigate("settings");settingsPage(tabs,"Advanced");
  if(!captureQuestion("confirm-reset-limits",[&]{window.findChild<QPushButton*>("resetAdvancedDefaults")->click();})||
     !captureQuestion("confirm-clear-logs",[&]{window.findChild<QPushButton*>("clearLogs")->click();}))return 2;
+ // Help, an error notice and Forget key…, built as the app builds them; each alone, as the desktop shows it.
+ {const auto captureOpen=[&](const QString& name,QWidget* dialog){if(!dialog)return false;if(!dialog->isVisible())dialog->show();putgd::test::settle(200);app.processEvents();const bool captured=saveDialog(output,name,*dialog,captures);dialog->close();return captured;};
+  if(auto* help=window.findChild<QAction*>("captureActionsHelp"))help->trigger();else return 2;
+  if(!captureOpen("dialog-setting-help",window.findChild<QMessageBox*>("settingHelpDialog"))||
+     !captureOpen("dialog-error-notice",UiApplicationController::errorNotice(&window,{"ui_state_invalid","Couldn't restore your saved History state.",{}})))return 2;
+  std::unique_ptr<QMessageBox> forget(HistoryWindow::forgetKeyConfirmation(&window));if(!captureOpen("confirm-forget-key",forget.get()))return 2;}
  const auto previousUpdate=catalogUpdate;
  catalogUpdate={{"supported",true},{"build",QJsonObject{{"version","26.1029.1"},{"channel","nightly"}}},
                 {"install",QJsonObject{{"available",true},{"image","/tmp/synthetic-putgd.AppImage"},
@@ -1240,6 +1249,9 @@ int main(int argc,char** argv){
   // Discard… asks first; the dialog alone, as the desktop shows it over the editor.
   editor.viewCommand({{"action","discard"}},code,message);if(auto* box=editor.findChild<QDialog*>("confirmAction")){putgd::test::settle(450);app.processEvents();if(!saveDialog(output,"19-editor-discard-confirm",*box,captures))return 2;}else return 2;
   editor.viewCommand({{"action","keepEditing"}},code,message);
+  // Custom color… opens put.gd's colour picker; captured while it waits, then cancelled.
+  {bool captured=false;QTimer::singleShot(450,&app,[&]{if(auto* picker=qobject_cast<QDialog*>(QApplication::activeModalWidget())){captured=saveDialog(output,"19a-editor-custom-color",*picker,captures);picker->reject();}});
+   if(auto* custom=editor.findChild<QToolButton*>("customColor"))custom->click();if(!captured)return 2;}
   {QTemporaryDir copy;const auto target=copy.filePath("preview-copy.png");if(!editor.writeCopy(target))return 2;
    if(!editor.grab().save(catalogShard().path(output,"29a-editor-saving.png")))return 2;
    captures.append(QJsonObject{{"file","29a-editor-saving.png"},{"width",editor.width()},{"height",editor.height()}});
@@ -1444,6 +1456,10 @@ int main(int argc,char** argv){
    const bool ok=shot(review,"33-review-light")&&inspected(review,"33-review-light");Theme::setScheme(scheme);if(!ok)return 2;}
   // Discard… asks first; the dialog alone, as the desktop shows it over the review.
   review.drive({{"action","discard"}});if(auto* box=review.findChild<QMessageBox*>("confirmAction")){if(!shot(*box,"41-review-discard-confirm"))return 2;}else return 2;review.drive({{"action","keepReviewing"}});
+  // An export failure's Details: put.gd's error dialog over the review window.
+  review.showError("Export failed: The encoder stopped before the clip was finished (synthetic).");review.drive({{"action","showAdvice"}});
+  if(auto* advice=review.findChild<QDialog*>("reviewAdvice")){putgd::test::settle(200);app.processEvents();if(!saveDialog(output,"41a-review-error-advice",*advice,captures))return 2;advice->close();}else return 2;
+  review.showError({});
   qunsetenv("PUTGD_RECORD_REVIEW_DELAY_MS");
   // The review window's own frame under real input (compact header).
   // Alone on the backdrop, so the driver locates and drives only this window.
