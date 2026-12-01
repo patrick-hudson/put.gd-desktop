@@ -283,20 +283,37 @@ build the promotion by hand:
    ```
 
    If the commit already has an `[Unreleased]` section, the snippet stops: check
-   that the section lists only that commit's changes before going on. Check that
-   the branch's diff against the commit is `CHANGELOG.md` only.
+   that the section lists only that commit's changes. The section is then
+   already on `nightly`, so skip the commit and step 3. Otherwise commit the
+   section:
+
+   ```sh
+   git add CHANGELOG.md
+   git commit -m "changelog: next stable release (<nightly tag>)"
+   ```
+
+   Check that the branch's diff against the commit is `CHANGELOG.md` only, then
+   push it.
 2. Open the promotion pull request into `main` from that branch, and say in its
-   body which later merges it leaves out.
-3. Open a pull request into `nightly` whose head is that same `CHANGELOG.md`
-   commit.
-4. Merge both with merge commits, never squash or rebase. Then both branches
-   share the `CHANGELOG.md` commit, and the next ordinary promotion merges
-   cleanly; a recreated section conflicts there.
+   body which later merges it leaves out. This is the one promotion that
+   `promote.py --open` does not open (AGENTS.md allows it for this case only).
+3. Push the same `CHANGELOG.md` commit as a second branch, `changelog/<name>`,
+   and open a pull request into `nightly` from it. Unlike an ordinary promotion,
+   curating the changelog pull request doesn't update the promotion: push any
+   change to the section as a new commit to both branches, so both pull requests
+   keep the same head.
+4. Wait for `CI` to pass on both pull requests at that head (on the one, when
+   step 3 was skipped). Then ask the user to merge them with merge commits,
+   never squash or rebase, as in step 2 above; merge them yourself only if the
+   user told you to. Then both
+   branches share the `CHANGELOG.md` commit, and the next ordinary promotion
+   merges cleanly; a recreated section conflicts there.
 5. Continue from step 3 above. The stable is a new build of `main`'s merge commit,
    not the nightly's bytes, so the draft still gets the full desktop check on the
    stable draft and the exact-asset audit.
 
-First used for `v26.1130.7495-nightly` (#2195).
+First used for `v26.1130.7495-nightly`: #2195 into `main` and #2197 into `nightly`,
+both merged by the user.
 
 **A run fails after a draft was partly uploaded.** Rerun the failed job of the
 same run; the publisher keeps matching uploads and adds missing ones. A new run
