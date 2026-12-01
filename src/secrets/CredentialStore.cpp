@@ -9,10 +9,10 @@ Error storeError(QKeychain::Job* job) {
     // Backend error strings can contain service details; expose stable categories only.
     const auto denied = job->error() == QKeychain::AccessDenied || job->error() == QKeychain::AccessDeniedByUser;
     // An entry that isn't there says so in its details, for a caller that only reads one if it exists.
-    // Unlocking can't bring it back, so its message asks for the values again.
+    // A locked keychain can answer "not found" too, so the message offers both ways out.
     if (job->error() == QKeychain::EntryNotFound)
         return {"credential_store_unavailable",
-                "The saved credentials aren't in the system keychain anymore. Enter them again in Destinations, or use credentials for this session.",
+                "Couldn't find the saved credentials in the system keychain. Unlock it; if they're still missing, enter them again in Destinations, or use credentials for this session.",
                 QJsonObject{{"missing", true}}};
     return {denied ? "credential_access_denied" : "credential_store_unavailable",
             "Couldn't access the system keychain. Unlock it, or use credentials for this session.", {}};

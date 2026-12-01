@@ -18,8 +18,9 @@
 namespace putgd {
 namespace {
 Error uncertain(){return {"s3_transport_unknown","The S3 helper exited unexpectedly, so the request may already have taken effect in S3. Check the bucket before trying again.",{}};}
-// Readiness comes before every S3 request: a lost answer to it means S3 was never contacted.
-Error unready(){return {"s3_module_unavailable","The S3 helper lost contact with put.gd before it contacted S3. Try again, and restart put.gd if this keeps happening.",{}};}
+// Readiness comes before each S3 request: a lost answer to it means that request was never sent.
+// (A destination test's cleanup asks again after its test upload, so not "S3 was never contacted".)
+Error unready(){return {"s3_module_unavailable","The S3 helper lost contact with put.gd before it sent this request to S3. Try again, and restart put.gd if this keeps happening.",{}};}
 struct Exchange {std::mutex mutex;std::condition_variable changed;bool complete=false;QJsonObject reply;};
 class Worker final {
 public:
