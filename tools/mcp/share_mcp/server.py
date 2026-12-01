@@ -58,7 +58,7 @@ def safe_patch(value: Any) -> bool:
 EDITOR_SOURCES = {'scroll', 'region', 'window', 'desktop', 'clipboard', 'file'}
 # Delayed capture (#1363): the delays action.invoke accepts and the actions that take one.
 DELAY_SECONDS = {0, 3, 5, 10}
-DELAYABLE_ACTIONS = {'region', 'window', 'monitor', 'desktop', 'repeat', 'edit', 'text'}
+DELAYABLE_ACTIONS = {'region', 'window', 'monitor', 'desktop', 'repeat', 'edit', 'text', 'copyimage'}
 EDITOR_OPS = {'add', 'update', 'remove', 'crop', 'resetCrop', 'undo', 'redo', 'redactText', 'style'}
 # The editor window's view and selection controls, one per drive_editor call.
 EDITOR_VIEW_ACTIONS = {'inspect', 'tool', 'select', 'selectNext', 'selectPrevious', 'selectAffectedText', 'removeMark', 'removeSuggestions', 'place', 'geometry', 'applyCrop',
@@ -332,8 +332,8 @@ def create_server(adapter: CliAdapter) -> MCPServer:
 
     @server.tool(annotations=effect)
     async def perform_action(action: str, delay_seconds: int | None = None, encrypt: bool | None = None) -> Json:
-        """Acquire region/window/monitor/desktop/clipboard, then configured local save or public upload; may copy result. `monitor` captures the monitor the pointer is on. `repeat` captures the rectangle of the last region capture again with no selector (repeat_unavailable when there is none yet, repeat_layout_changed when the monitors changed since); its operation is a region capture. delay_seconds (3, 5 or 10; region, window, monitor, desktop, repeat and edit only) shows a cancellable countdown first: a region is selected before it runs, every other target is taken when it ends, and a screen that is locked at that moment captures nothing (session_locked). cancel_operation ends a countdown. `edit` opens the editor after a region selection instead; use open_editor for other sources. `scroll` starts a scrolling region capture; invoking it again while capturing stops and keeps the image. `record` starts a screen recording from a dragged region (or raises the active one); drive it with the recording tools. `text` (Copy text from region) lets the user select a region and copies the text and codes in it to the clipboard; nothing is saved or uploaded, it has no output route, and get_text_recognition follows it. encrypt true or false (a capture action) overrides the destination's Encrypted links setting for this upload (#2079): an encrypted upload is an encrypted page whose link carries its key after #, and it fails with encrypt_check_required or encrypt_unavailable rather than upload unencrypted. encrypt true where the destination hasn't passed Test upload and link's encrypted-page check is refused with encrypt_check_required before anything is captured; its message says what to do (drive_encrypted_links test)."""
-        if action not in {'region', 'window', 'monitor', 'desktop', 'repeat', 'clipboard', 'edit', 'record', 'scroll', 'text'}:
+        """Acquire region/window/monitor/desktop/clipboard, then configured local save or public upload; may copy result. `monitor` captures the monitor the pointer is on. `repeat` captures the rectangle of the last region capture again with no selector (repeat_unavailable when there is none yet, repeat_layout_changed when the monitors changed since); its operation is a region capture. delay_seconds (3, 5 or 10; region, window, monitor, desktop, repeat and edit only) shows a cancellable countdown first: a region is selected before it runs, every other target is taken when it ends, and a screen that is locked at that moment captures nothing (session_locked). cancel_operation ends a countdown. `edit` opens the editor after a region selection instead; use open_editor for other sources. `scroll` starts a scrolling region capture; invoking it again while capturing stops and keeps the image. `record` starts a screen recording from a dragged region (or raises the active one); drive it with the recording tools. `text` (Copy text from region) lets the user select a region and copies the text and codes in it to the clipboard; nothing is saved or uploaded, it has no output route, and get_text_recognition follows it. `copyimage` (Copy image from region, #2178) lets the user select a region and puts its image on the clipboard as a PNG with no metadata; nothing is saved, uploaded or listed in History, no sensitive text check runs, and get_operation follows it from memory (state, copyStatus copied/suppressed/failed, width, height, bytes); cancel_operation ends its selection. encrypt true or false (a capture action) overrides the destination's Encrypted links setting for this upload (#2079): an encrypted upload is an encrypted page whose link carries its key after #, and it fails with encrypt_check_required or encrypt_unavailable rather than upload unencrypted. encrypt true where the destination hasn't passed Test upload and link's encrypted-page check is refused with encrypt_check_required before anything is captured; its message says what to do (drive_encrypted_links test)."""
+        if action not in {'region', 'window', 'monitor', 'desktop', 'repeat', 'clipboard', 'edit', 'record', 'scroll', 'text', 'copyimage'}:
             return invalid()
         params: Json = {'action': action}
         if delay_seconds is not None:
@@ -341,7 +341,7 @@ def create_server(adapter: CliAdapter) -> MCPServer:
                 return invalid()
             params['delaySeconds'] = delay_seconds
         if encrypt is not None:
-            if type(encrypt) is not bool or action in {'record', 'scroll', 'text'}:
+            if type(encrypt) is not bool or action in {'record', 'scroll', 'text', 'copyimage'}:
                 return invalid()
             params['encrypt'] = encrypt
         # The resident answers when the operation is accepted, before any countdown.
@@ -861,7 +861,7 @@ def create_server(adapter: CliAdapter) -> MCPServer:
 
     @server.tool(annotations=read)
     async def get_operation(id: str, kind: str = 'operation') -> Json:
-        """Inspect upload, separately persisted deletion or sharing (kind share: a shareOperationId; its status and the confirmed link expiresAt) operation; does not fetch remote content."""
+        """Inspect upload, separately persisted deletion or sharing (kind share: a shareOperationId; its status and the confirmed link expiresAt) operation; also a recent Copy image from region (copyimage) operation, kept in memory only; does not fetch remote content."""
         if not identifier(id) or kind not in {'operation', 'delete', 'share'}:
             return invalid()
         return await adapter.call(kind + '.inspect', {'id': id})

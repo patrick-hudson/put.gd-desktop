@@ -442,17 +442,17 @@ private slots:
   }
   reply = call("/Menu", "com.canonical.dbusmenu", "GetLayout", {0, -1, QStringList{}});
   QCOMPARE(reply.signature(), QString("u(ia{sv}av)")); QCOMPARE(reply.arguments().at(0).toUInt(), uint(1));
-  auto layout = qdbus_cast<WireLayout>(reply.arguments().at(1)); QCOMPARE(layout.id, 0); QCOMPARE(layout.children.size(), 29);
+  auto layout = qdbus_cast<WireLayout>(reply.arguments().at(1)); QCOMPARE(layout.id, 0); QCOMPARE(layout.children.size(), 30);
   // The live block leads and stays hidden while nothing happens.
   for(int i=0;i<6;++i){const auto item=qdbus_cast<WireLayout>(layout.children[i].variant());QCOMPARE(item.id,QList<int>({42,43,19,20,22,21})[i]);QVERIFY(!item.props["visible"].toBool());}
   layout.children.erase(layout.children.begin(),layout.children.begin()+6);
   QCOMPARE(layout.props["children-display"].toString(), QString("submenu"));
   // The agreed order (2026-11-14), each group closed by a separator; "-" is a separator.
-  const QStringList order{"Capture region","Capture region (encrypted)","Repeat last region","Capture window","Capture monitor","Capture desktop","Capture scrolling region","-","Capture region & edit","Edit image","Record screen","-","Copy text from region","Upload clipboard","-","Capture delay: none","Capture output","-","Open put.gd","Settings","Update available","-","Quit put.gd"};
-  const QList<int> ids{1,50,32,2,31,3,39,6,5,13,16,10,41,4,47,33,23,48,8,7,17,49,12};
+  const QStringList order{"Capture region","Capture region (encrypted)","Repeat last region","Capture window","Capture monitor","Capture desktop","Capture scrolling region","-","Capture region & edit","Edit image","Record screen","-","Copy text from region","Copy image from region","Upload clipboard","-","Capture delay: none","Capture output","-","Open put.gd","Settings","Update available","-","Quit put.gd"};
+  const QList<int> ids{1,50,32,2,31,3,39,6,5,13,16,10,41,51,4,47,33,23,48,8,7,17,49,12};
   QCOMPARE(layout.children.size(),order.size());
   for (int i = 0; i < order.size(); ++i) {const auto item=qdbus_cast<WireLayout>(layout.children.at(i).variant());QCOMPARE(item.id,ids[i]);if(order[i]=="-")QCOMPARE(item.props["type"].toString(),QString("separator"));else QCOMPARE(item.props["label"].toString(),order[i]);}
-  QVERIFY(!qdbus_cast<WireLayout>(layout.children.at(20).variant()).props["visible"].toBool());
+  QVERIFY(!qdbus_cast<WireLayout>(layout.children.at(21).variant()).props["visible"].toBool());
   // #2079: Capture region (encrypted), command 50, shows only once its destination passed the encrypted-link check.
   const auto encryptedRow=[](const WireLayout& menu){for(const auto& child:menu.children){const auto item=qdbus_cast<WireLayout>(child.variant());if(item.id==50)return item;}return WireLayout{};};
   QCOMPARE(encryptedRow(layout).id,50);QVERIFY(!encryptedRow(layout).props["visible"].toBool());
@@ -493,8 +493,8 @@ private slots:
  }
  void everyActionAndActivationUsesFixedIds() {
   NativeTray tray; PUTGD_TRY_VERIFY(tray.available()); QSignalSpy actions(&tray, &NativeTray::actionActivated);
-  const QList<int> ids{1,2,3,4,5,7,8,12,14,15,31,32,39,41};
-  const QStringList expected{"region","window","desktop","clipboard","edit","settings","history","quit","edit-clipboard","edit-file","monitor","repeat","scroll","text"};
+  const QList<int> ids{1,2,3,4,5,7,8,12,14,15,31,32,39,41,51};
+  const QStringList expected{"region","window","desktop","clipboard","edit","settings","history","quit","edit-clipboard","edit-file","monitor","repeat","scroll","text","copyimage"};
   for (int i = 0; i < ids.size(); ++i) { QCOMPARE(click(ids[i]).type(), QDBusMessage::ReplyMessage); PUTGD_TRY_COMPARE(actions.size(), i+1); QCOMPARE(actions.at(i).at(0).toString(), expected[i]); }
   // Separators and the submenu header dispatch nothing.
   QCOMPARE(click(6).type(), QDBusMessage::ReplyMessage); QCOMPARE(click(10).type(), QDBusMessage::ReplyMessage); QCOMPARE(click(13).type(), QDBusMessage::ReplyMessage);
@@ -527,7 +527,7 @@ private slots:
   }
   // The agreed idle rows (#1532), separators left out.
   QCOMPARE(shown, (QStringList{"Capture region", "Repeat last region", "Capture window", "Capture monitor", "Capture desktop",
-   "Capture scrolling region", "Capture region & edit", "Edit image", "Record screen", "Copy text from region", "Upload clipboard",
+   "Capture scrolling region", "Capture region & edit", "Edit image", "Record screen", "Copy text from region", "Copy image from region", "Upload clipboard",
    "Capture delay: none", "Capture output", "Open put.gd", "Settings", "Quit put.gd"}));
   // Cinnamon's xapp-sn-watcher asks with AboutToShowGroup, other hosts with AboutToShow; a submenu counts nothing.
   const auto group = [&](const QList<int>& ids) { return call("/Menu", "com.canonical.dbusmenu", "AboutToShowGroup", {QVariant::fromValue(ids)}); };

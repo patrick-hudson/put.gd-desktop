@@ -55,6 +55,13 @@ ErrorLog::ErrorLog(OperationService& operations,QObject* parent):QObject(parent)
   Entry context;context.action=Settings::textActionName();context.operationId=id;context.subject="text:"+id;
   this->record("text_recognition",errorFrom(record["error"].toObject()),context);
  });
+ // Copy image (#2178) leaves no journal row: a failure is listed from its terminal record.
+ connect(&operations_,&OperationService::imageCopyFinished,this,[this](const QString& id,const QJsonObject& record){
+  if(record["state"]!="failed")return;
+  Entry context;context.action=Settings::imageCopyActionName();context.operationId=id;context.subject="copyimage:"+id;
+  // "capture": there is nothing kept to retry from, so the entry offers no Retry.
+  this->record("capture",errorFrom(record["error"].toObject()),context);
+ });
  // The table is read once the journal is recovered; entries queued before then wait.
  connect(&operations_,&OperationService::initialized,this,[this]{load();pump();});
  if(operations_.ready())load();

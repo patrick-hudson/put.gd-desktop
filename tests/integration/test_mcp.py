@@ -275,6 +275,8 @@ class ProductionCliTests(unittest.IsolatedAsyncioTestCase):
                     ('install_update', {'confirm': True}, 'update.install', {'confirm': True}),
                     # Text recognition and QR codes (#1428): each tool forwards its one method.
                     ('perform_action', {'action': 'text', 'delay_seconds': 3}, 'action.invoke', {'action': 'text', 'delaySeconds': 3}),
+                    # Copy image from region (#2178): the same action call, with a delay.
+                    ('perform_action', {'action': 'copyimage', 'delay_seconds': 3}, 'action.invoke', {'action': 'copyimage', 'delaySeconds': 3}),
                     ('recognize_text', {'source': 'file', 'path': '/tmp/synthetic.png', 'languages': ['eng', 'deu'], 'copy': True},
                      'text.recognize', {'source': 'file', 'path': '/tmp/synthetic.png', 'languages': ['eng', 'deu'], 'copy': True}),
                     ('get_text_recognition', {'id': 'synthetic-operation'}, 'text.inspect', {'id': 'synthetic-operation'}),
