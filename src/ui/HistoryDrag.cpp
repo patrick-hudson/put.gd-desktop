@@ -68,11 +68,13 @@ protected:
   if(mime==uriList&&type.id()==QMetaType::QVariantList){QVariantList list;for(const auto& url:payload_.urls)list.append(url);return list;}
   if(mime==uriList)return uriListBytes(payload_.urls);
   if(mime==plainText)return plainBytes(payload_.urls);
-  if(mime==portalTransfer){if(!portalAsked_){portalAsked_=true;key_=portalKey(payload_.urls);}return key_;}
+  // A new transfer for every request, as GTK makes one: a transfer ends after its first
+  // RetrieveFiles (autostop), and Nautilus retrieves once to preview the drop and again on it.
+  if(mime==portalTransfer)return portalKey(payload_.urls);
   return {};
  }
 private:
- Payload payload_;QStringList formats_;mutable bool portalAsked_=false;mutable QByteArray key_;
+ Payload payload_;QStringList formats_;
 };
 }
 bool draggable(const QJsonObject& row){for(const auto& value:files(row)){const auto file=value.toObject();const auto path=localPath(file);if((!path.isEmpty()&&defaultExists(path))||liveLink(file).isValid())return true;}return false;}
