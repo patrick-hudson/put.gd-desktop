@@ -3,6 +3,8 @@
 #include "PreviewReader.h"
 #include "Theme.h"
 #include "Ui.h"
+#include "encrypt/EncryptCrypto.h"
+#include "encrypt/EncryptPage.h"
 #include <QAbstractTextDocumentLayout>
 #include <QApplication>
 #include <QComboBox>
@@ -49,11 +51,23 @@ QString names(const QStringList& list){
  return QStringList(list.mid(0,3)).join(", ")+QStringLiteral(" and %1 more").arg(list.size()-3);
 }
 QString items(int n){return n==1?QStringLiteral("1 item"):QStringLiteral("%1 items").arg(n);}
-// The page's upload: the content as base64 inside the viewer, about a third larger (#2179). The viewer's own bytes
-// are a fixed overhead W1's viewer pins; this estimate is only shown as "about" and used for the text-only limit.
-constexpr qint64 viewerOverhead=96*1024;
-qint64 uploadEstimate(qint64 content){return viewerOverhead+(content+512+2)/3*4;}
-qint64 contentWithin(qint64 upload){return std::max<qint64>(0,(upload-viewerOverhead)/4*3-512);}
+// The page's upload (#2179): the current viewer around one data element holding base64 of the plaintext stream (meta
+// record and bundle), encrypted into the container first when the page is encrypted (EncryptPage.h, EncryptCrypto.h).
+qint64 base64Bytes(qint64 bytes){return (bytes+2)/3*4;}
+qint64 uploadBytes(const QString& title,qint64 bundle,bool encrypted){
+ // The meta record exactly as encodeMeta writes it: a length word, then the compact JSON.
+ const auto meta=QJsonDocument(QJsonObject{{"name",encrypt::pageMetaName(title)},{"type",QString::fromLatin1(encrypt::pageType)},{"size",double(bundle)}}).toJson(QJsonDocument::Compact);
+ const qint64 plaintext=4+meta.size()+bundle;
+ const qint64 data=encrypted?encrypt::headerBytes+plaintext+(plaintext+encrypt::chunkBytes-1)/encrypt::chunkBytes*encrypt::tagBytes:plaintext;
+ const auto form=encrypted?encrypt::PageForm::Inline:encrypt::PageForm::Plain;
+ return encrypt::pagePrefix(form).size()+encrypt::dataOpen(form).size()+base64Bytes(data)+encrypt::dataClose().size()+encrypt::pageSuffix().size();
+}
+// The largest bundle whose page fits `upload` bytes.
+qint64 bundleWithin(const QString& title,qint64 upload,bool encrypted){
+ qint64 low=0,high=encrypt::pageLimit;
+ while(low<high){const qint64 mid=low+(high-low+1)/2;if(uploadBytes(title,mid,encrypted)<=upload)low=mid;else high=mid-1;}
+ return low;
+}
 // A short phrase for a reason History's add left an item out.
 QString leftOutReason(const QString& reason){
  if(reason=="page")return QStringLiteral("a page");if(reason=="running"||reason=="uploading")return QStringLiteral("still uploading");
@@ -465,15 +479,18 @@ QString PageComposer::destinationName(const QJsonObject& d)const{
  if(label.isEmpty())return kind;if(kind.isEmpty()||label==kind||label.endsWith("("+kind+")"))return label;return label+" ("+kind+")";
 }
 qint64 PageComposer::bundleBytes(const QString& title,const QJsonArray& draftRows){return localBundleBytes(title,draftRows,{});}
-qint64 PageComposer::localBundleBytes(const QString& title,const QJsonArray& draftRows,const QJsonArray& resolved){
- // W1's encrypt::pageBundleBytes counts the same: 4 + compact manifest + the items. (Swap in on rebase.)
- QJsonArray items;qint64 content=0;
- for(int i=0;i<draftRows.size();++i){const auto r=draftRows.at(i).toObject();const auto name=resolved.at(i).toObject().value("uploadedName").toString(r.value("name").toString());
-  items.append(QJsonObject{{"name",name},{"type",r.value("type").toString()},{"size",r.value("bytes").toInteger()},{"caption",r.value("caption").toString()}});content+=r.value("bytes").toInteger();}
- const auto manifest=QJsonDocument(QJsonObject{{"v",1},{"title",title},{"items",items}}).toJson(QJsonDocument::Compact);
- return 4+manifest.size()+content;
+encrypt::PageManifest PageComposer::manifest(const QString& title,const QJsonArray& draftRows,const QJsonArray& resolved){
+ // The manifest as the resident will build it: the uploaded name and the title as a page carries them (PageBundle.h).
+ encrypt::PageManifest out;out.title=encrypt::pageTitle(title);
+ for(int i=0;i<draftRows.size();++i){const auto r=draftRows.at(i).toObject();
+  out.items.append({encrypt::pageItemName(resolved.at(i).toObject().value("uploadedName").toString(r.value("name").toString())),r.value("type").toString(),r.value("bytes").toInteger(),r.value("caption").toString()});}
+ return out;
 }
-qint64 PageComposer::manifestBytes()const{return localBundleBytes(draft_.value("title").toString(),draft_.value("rows").toArray(),rows_)-4-contentBytes();}
+qint64 PageComposer::localBundleBytes(const QString& title,const QJsonArray& draftRows,const QJsonArray& resolved){
+ const auto page=manifest(title,draftRows,resolved);QList<qint64> sizes;for(const auto& item:page.items)sizes.append(item.size);
+ return encrypt::pageBundleBytes(encrypt::encodePageManifest(page).size(),sizes);
+}
+qint64 PageComposer::manifestBytes()const{return encrypt::encodePageManifest(manifest(draft_.value("title").toString(),draft_.value("rows").toArray(),rows_)).size();}
 qint64 PageComposer::contentBytes()const{qint64 sum=0;for(const auto& v:draft_.value("rows").toArray())sum+=v.toObject().value("bytes").toInteger();return sum;}
 void PageComposer::updateLines(){
  blocking_.clear();notes_.clear();
@@ -493,7 +510,7 @@ void PageComposer::updateLines(){
   }
   // Over the limit: how far over, and the items that push it over, largest first.
   const qint64 total=localBundleBytes(draft_.value("title").toString(),rows,rows_);
-  const qint64 textOnly=dest.value("textOnlyLimitBytes").toInteger();const qint64 limit=textOnly>0?std::min(limitBytes,contentWithin(textOnly)):limitBytes;
+  const qint64 textOnly=dest.value("textOnlyLimitBytes").toInteger();const qint64 limit=textOnly>0?std::min(limitBytes,bundleWithin(draft_.value("title").toString(),textOnly,encryptOn())):limitBytes;
   if(!rows.isEmpty()&&total>limit){
    QList<std::pair<qint64,QString>> sized;for(int i=0;i<rows.size();++i){const auto r=rows.at(i).toObject();sized<<std::pair{r.value("bytes").toInteger(),rows_.at(i).toObject().value("uploadedName").toString(r.value("name").toString())};}
    std::stable_sort(sized.begin(),sized.end(),[](const auto& a,const auto& b){return a.first>b.first;});
@@ -514,6 +531,8 @@ void PageComposer::updateLines(){
   if(draft_.value("editKind").toString()=="editAsNew")notes_<<Line{"Sharing makes a new link. The earlier page stays until you delete it.",{},{},false,false};
  }
  notes_<<addLines_;
+ // A draft the resident didn't take blocks Share: sharing now would share its older copy, not what this window shows.
+ if(!saveError_.isEmpty())blocking_<<Line{QStringLiteral("Couldn't save the draft. %1").arg(saveError_),"retrySave","Try again"};
  if(!status_.isEmpty()){if(statusError_)blocking_<<Line{status_,{},{},true,false};else notes_<<Line{status_,{},{},false,false};}
  // Rebuild the two areas.
  while(auto* item=blockingLayout_->takeAt(0)){if(auto* w=item->widget())w->deleteLater();delete item;}
@@ -537,7 +556,7 @@ void PageComposer::fitNotes(){
 void PageComposer::lineAction(const QString& action){
  const auto chosen=chosenProfile();
  if(action=="destinations")emit destinationsRequested({},{});else if(action=="test")emit destinationsRequested(chosen,"test");else if(action=="passphrase")emit destinationsRequested(chosen,"passphrase");
- else if(action=="removeUnavailable")removeUnavailable(true);else if(action=="replaceEarlier")replaceEarlier(true);
+ else if(action=="removeUnavailable")removeUnavailable(true);else if(action=="retrySave")save();else if(action=="replaceEarlier")replaceEarlier(true);
 }
 QString PageComposer::shareBlocker()const{
  if(!loaded_)return QStringLiteral("Loading the draft.");
@@ -563,7 +582,7 @@ void PageComposer::updateBand(){
  encrypt_->setToolTip(canEncrypt()?QStringLiteral("Encrypt this page. Only someone with the full link can open it"):reason);
  encrypt_->setAccessibleDescription(QString(encryptOn()?"On":"Off")+(canEncrypt()||reason.isEmpty()?QString():". "+reason));
  const qint64 total=localBundleBytes(draft_.value("title").toString(),rows,rows_);
- total_->setText(rows.isEmpty()?QString():items(int(rows.size()))+" · "+sizeText(total));total_->setToolTip(rows.isEmpty()?QString():QStringLiteral("Upload size: about %1 (pages store content as text)").arg(sizeText(uploadEstimate(total))));
+ total_->setText(rows.isEmpty()?QString():items(int(rows.size()))+" · "+sizeText(total));total_->setToolTip(rows.isEmpty()?QString():QStringLiteral("Upload size: %1 (pages store content as text)").arg(sizeText(uploadBytes(draft_.value("title").toString(),total,encryptOn()))));
  const auto blocker=shareBlocker();share_->setEnabled(blocker.isEmpty());share_->setToolTip(blocker.isEmpty()?QStringLiteral("Share page (Ctrl+Enter)"):blocker);share_->setAccessibleDescription(blocker);
  placeBand();
 }
@@ -628,21 +647,23 @@ void PageComposer::saved(Error error,const QJsonObject& answer){
   const auto current=error.details.value("current").toObject();dirty_=false;
   if(current.contains("draft"))apply(current);else load();
   setStatus("The draft changed outside this window. This window shows the latest.");
- }else if(error){setStatus(error.message,true);}
+ }else if(error){saveError_=error.message;dirty_=true;updateLines();updateBand();}
  else{
-  revision_=answer.value("revision").toVariant().toString();
+  revision_=answer.value("revision").toVariant().toString();saveError_.clear();
   if(dirty_||saveDelay_->isActive()){if(dirty_)save();return;}
   rows_=answer.value("rows").toArray();destinations_=answer.value("destinations").toArray();defaultProfile_=answer.value("defaultProfileId").toString(defaultProfile_);
   const auto draft=answer.value("draft").toObject();if(draft.value("rows").toArray().size()==draft_.value("rows").toArray().size())draft_=draft;
   renumber();updateLines();updateBand();
   if(reloadPending_&&session_.pageDraft().value("revision").toString()!=revision_)load();reloadPending_=false;
  }
- if(!saving_&&!dirty_&&!saveDelay_->isActive()){auto waiting=std::exchange(afterSave_,{});for(auto& callback:waiting)callback(error);}
+ // Waiting work (Share, an agent's command) hears a failed save at once; otherwise once every edit is saved.
+ if(error||(!saving_&&!dirty_&&!saveDelay_->isActive())){auto waiting=std::exchange(afterSave_,{});for(auto& callback:waiting)callback(error.code=="page_draft_conflict"?Error{}:error);}
 }
 void PageComposer::flush(std::function<void(Error)> done){
  if(saveDelay_->isActive()){saveDelay_->stop();save();}
  if(!saving_&&!dirty_){done({});return;}
- afterSave_.append(std::move(done));
+ // Edits a failed save left behind are sent again first.
+ afterSave_.append(std::move(done));if(!saving_)save();
 }
 void PageComposer::discard(bool askFirst,std::function<void(bool)> done){
  // Asks only when there is typed work to lose; an untyped draft discards at once.
@@ -730,7 +751,7 @@ QJsonObject PageComposer::state()const{
  const auto rows=draft_.value("rows").toArray();const qint64 total=localBundleBytes(draft_.value("title").toString(),rows,rows_);
  const auto blocker=shareBlocker();
  QJsonObject out{{"open",isVisible()},{"loaded",loaded_},{"revision",revision_},{"title",draft_.value("title").toString()},{"rows",rowsState()},{"destination",destinationState()},{"encrypt",encryptState()},
-  {"blocking",blocking},{"notes",notes},{"total",QJsonObject{{"items",rows.size()},{"contentBytes",total},{"text",total_->text()},{"uploadBytesEstimate",uploadEstimate(total)}}},
+  {"blocking",blocking},{"notes",notes},{"total",QJsonObject{{"items",rows.size()},{"contentBytes",total},{"text",total_->text()},{"uploadBytes",uploadBytes(draft_.value("title").toString(),total,encryptOn())}}},
   {"shareEnabled",share_->isEnabled()},{"discard",QJsonObject{{"label",discard_->text()},{"enabled",discard_->isEnabled()},{"asks",typed()}}},{"fromPage",draft_.value("fromPage").toString()},{"editKind",draft_.value("editKind").toString()},{"bandWrapped",bandWrapped_}};
  if(!blocker.isEmpty())out["shareReason"]=blocker;
  if(earlier_>0)out["earlier"]=earlier_;
@@ -755,7 +776,7 @@ void PageComposer::command(const QJsonObject& params,std::function<void(Error,QJ
  if(action=="editPage"){if(!params.value("id").isString()||params.value("id").toString().isEmpty()){reply(invalid,{});return;}editPage(params.value("id").toString(),[this,reply](Error error){reply(error,state());});return;}
  if(action=="add"){
   const auto ids=params.value("historyIds").toArray();if(ids.isEmpty()||ids.size()>500){reply(invalid,{});return;}for(const auto& id:ids)if(!id.isString()){reply(invalid,{});return;}
-  flush([this,ids,reply](Error){session_.request("page.addToDraft",{{"historyIds",ids}},this,[this,reply](Error error,QJsonObject a){if(error){reply(error,state());return;}showAdded(a);auto out=state();for(const auto* key:{"added","leftOut","overLimit"})if(a.contains(key))out[key]=a.value(key);reply({},out);});});return;
+  flush([this,ids,reply](Error flushed){if(flushed){reply(flushed,state());return;}session_.request("page.addToDraft",{{"historyIds",ids}},this,[this,reply](Error error,QJsonObject a){if(error){reply(error,state());return;}showAdded(a);auto out=state();for(const auto* key:{"added","leftOut","overLimit"})if(a.contains(key))out[key]=a.value(key);reply({},out);});});return;
  }
  if(action=="move"){int from=0,to=0;if(!index("from",from)||!index("to",to)){reply(invalid,{});return;}moveRow(from,to,false);answer();return;}
  if(action=="remove"){int at=0;if(!index("index",at)){reply(invalid,{});return;}if(!confirmed&&captioned({at})){question("Remove this item? Its caption is lost.","Remove");return;}removeRows({at},false);answer();return;}

@@ -1,5 +1,6 @@
 #pragma once
 #include "UiSession.h"
+#include "encrypt/PageBundle.h"
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QList>
@@ -45,9 +46,9 @@ public:
  QList<Line> noteLines() const {return notes_;}
  // The whole bundle's bytes for these rows and captions (4 + manifest + items), as the resident counts it.
  static qint64 bundleBytes(const QString& title,const QJsonArray& draftRows);
- static constexpr qint64 limitBytes=64LL*1024*1024;
- static constexpr qint64 manifestLimit=256LL*1024;
- static constexpr int titleLimit=120,captionLimit=1000,captionCountFrom=850;
+ static constexpr qint64 limitBytes=encrypt::pageLimit;
+ static constexpr qint64 manifestLimit=encrypt::maximumManifestBytes;
+ static constexpr int titleLimit=encrypt::maximumPageTitle,captionLimit=encrypt::maximumPageCaption,captionCountFrom=850;
 signals:
  void historyRequested();
  // Open Destinations: the destination's Encrypted links card, focused on what the reason needs ("test" or
@@ -86,6 +87,7 @@ private:
  // Runs once every local edit reached the resident (or failed to).
  void flush(std::function<void(Error)> done);
  bool canEncrypt() const;
+ static encrypt::PageManifest manifest(const QString& title,const QJsonArray& draftRows,const QJsonArray& resolved);
  static qint64 localBundleBytes(const QString& title,const QJsonArray& draftRows,const QJsonArray& resolved);
  qint64 manifestBytes() const;qint64 contentBytes() const;
  void clearAddStatus();
@@ -106,6 +108,8 @@ private:
  QSet<int> marked_;int earlier_=0;QList<Line> addLines_;QTimer* markTimer_=nullptr;
  // A refusal or outcome in the status area ("Nothing was shared.", an admission error), until the next change.
  QString status_;bool statusError_=false;
+ // Why the last page.draft set failed; it blocks Share until a save succeeds.
+ QString saveError_;
  // Previews by path, loaded off the UI thread once.
  QHash<QString,QImage> thumbs_;QSet<QString> thumbLoading_;
  QList<Line> blocking_,notes_;

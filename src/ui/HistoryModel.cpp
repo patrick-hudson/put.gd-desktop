@@ -90,7 +90,8 @@ HistoryModel::RowFacts HistoryModel::rowFacts(const QJsonObject& r){
  if(facts.active)return facts;
  if(r["remoteStatus"]=="failed"&&!r["deleteOperationId"].toString().isEmpty())facts.primary="Retry deletion";
  // #2179: a failed page offers Edit page or Retry upload; one shared again as a new page offers neither.
- else if(isPage(r)&&(failed(r)||page(r).value("sharedAgain").toBool())){facts.primary=pageRecovery(r);return facts;}
+ else if(isPage(r)&&page(r).value("sharedAgain").toBool()){return facts;}
+ else if(isPage(r)&&failed(r)&&!pageRecovery(r).isEmpty()){facts.primary=pageRecovery(r);return facts;}
  else if(copyLocalResult(r))facts.primary="Copy result";else if(retryUpload(r))facts.primary="Retry upload";else if(finishShareLink(r))facts.primary=finishShareLabel(r);else if(retryLocalSave(r))facts.primary="Retry local save";else if(r["linkAvailable"].toBool()||r["linkRefreshable"].toBool())facts.primary="Copy link";
  return facts;
 }

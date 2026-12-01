@@ -119,7 +119,7 @@ private slots:
   const QJsonObject receipt{{"destination",QJsonObject{{"providerId","s3"},{"profileId","archive"},{"settings",QJsonObject{{"bucket","captures"}}}}},{"objectReference",QJsonObject{{"key","step.png"}}}};
   const QJsonArray onPages{QJsonObject{{"historyId","page-1"},{"title","Reset a destination"},{"itemCount",3},{"deletable",true},{"state","uploaded"}}};
   std::unique_ptr<QDialog> dialog(HistoryWindow::deletionConfirmation(&parent,{{"targets",QJsonArray{QJsonObject{{"historyId","item-1"},{"receipt",receipt},{"onPages",onPages}}}}},{{"item-1","step.png"}},{}));
-  auto* line=dialog->findChild<QLabel*>("deleteConfirmationPages");QVERIFY(line);QVERIFY2(line->text().contains("Reset a destination"),qPrintable(line->text()));
+  auto* line=dialog->findChild<QLabel*>("deleteConfirmationPages");QVERIFY(line);QVERIFY2(line->text().contains("Reset a destination"),qPrintable(line->text()));QVERIFY2(line->text().contains("which keeps its own copy"),qPrintable(line->text()));
  }
  // A link whose object was removed is never offered for copying.
  // An uploaded file whose link was not confirmed is finished by one click: the link-only
