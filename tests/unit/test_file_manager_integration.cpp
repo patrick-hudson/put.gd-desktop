@@ -703,7 +703,7 @@ private slots:
   write(QDir(c.procRoot).filePath("4242/comm"),"caja\n");
   result=FileManagerIntegration::apply(c);
   QVERIFY(!result.error);QVERIFY(!QFileInfo::exists(f.nautilus()));QVERIFY(!QFileInfo::exists(f.nautilus(encryptedScript)));
-  // Files restarted with the plugin loaded: the Scripts entries go.
+  // Files running again: without the plugin loaded the Scripts entries come back; once it is loaded they go.
   files("7f00-7f01 r-xp 00000000 fd:01 97 /usr/lib/libglib-2.0.so.0\n");QVERIFY(!FileManagerIntegration::apply(c).error);
   QVERIFY(QFileInfo::exists(f.nautilus(encryptedScript)));
   files("7f00-7f01 r-xp 00000000 fd:01 98 "+QFile::encodeName(module)+"\n");

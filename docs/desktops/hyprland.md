@@ -295,6 +295,12 @@ Copy image from region (#2178) selects a region as `text` does, with the early p
 for it. Its bind is `putgd:copyimage`, labelled "Copy image from region", with no default key. The
 PNG lands on the clipboard through the clipboard keeper like any other result.
 
+## Capture scrolling region & edit
+
+Capture scrolling region & edit (#2183) binds as `putgd:scrolledit`, labelled "Scrolling region capture
+and edit", with no default key. It starts the same scrolling capture as `putgd:scroll`, and its
+result opens in the editor.
+
 ## Copy text
 
 Copy text ([design](../design/text-recognition.md)) selects a region exactly as **Capture region**

@@ -29,8 +29,10 @@ QString markdownText(const QString& text) {
  return out;
 }
 // A destination in angle brackets may hold spaces and parentheses; only <, > and a
-// line break can't appear there, so those are percent-encoded. A destination also decodes
-// character references, so an & that starts one is escaped and the link stays the recorded URL.
+// line break can't appear there, so those are percent-encoded. A backslash there still escapes
+// the punctuation after it (a final one would escape the closing >), so it is doubled. A
+// destination also decodes character references, so an & that starts one is escaped. Either
+// way the link stays the recorded URL.
 QString markdownUrl(const QString& url) {
  bool plain=true;for(const auto c:url)if(c.isSpace()||c==QLatin1Char('(')||c==QLatin1Char(')')||c==QLatin1Char('<')||c==QLatin1Char('>')||c==QLatin1Char('\\')){plain=false;break;}
  static const QRegularExpression reference(QStringLiteral("&(?=#?[A-Za-z0-9]+;)"));
@@ -43,21 +45,31 @@ QString markdownUrl(const QString& url) {
   else if(c==QLatin1Char('>'))out+=QStringLiteral("%3E");
   else if(c==QLatin1Char('\n'))out+=QStringLiteral("%0A");
   else if(c==QLatin1Char('\r'))out+=QStringLiteral("%0D");
+  else if(c==QLatin1Char('\\'))out+=QStringLiteral("\\\\");
   else out+=c;
  }
  return plain?out:QString(QLatin1Char('<')+out+QLatin1Char('>'));
+}
+// The address with its default port written out, so two spellings of one address compare equal.
+QString sameAddress(const QString& url) {
+ const QUrl u(url);if(!u.isValid()||u.host().isEmpty())return {};
+ const auto scheme=u.scheme().toLower();
+ auto host=u.host().toLower();if(host.contains(QLatin1Char(':')))host=QLatin1Char('[')+host+QLatin1Char(']');
+ return scheme+"://"+host+":"+QString::number(u.port(scheme==QLatin1String("https")?443:80))+u.path(QUrl::FullyEncoded);
 }
 QString html(const QString& text) {return text.toHtmlEscaped().replace(QLatin1Char('\''),QStringLiteral("&#39;"));}
 }
 const QStringList& names() {static const QStringList list{"link","markdown","html"};return list;}
 bool valid(const QString& format) {return names().contains(format);}
-bool showsImage(const QString& mime,const QString& provider,const QString& url,bool encrypted) {
+bool showsImage(const QString& mime,const QString& provider,const QString& url,bool encrypted,const QString& davTarget) {
  if(encrypted||!drawnType(mime))return false;
- static const QStringList direct{"s3","backblaze-b2","cloudflare-r2","webdav","sftp"};
+ static const QStringList direct{"s3","backblaze-b2","cloudflare-r2","sftp"};
  if(direct.contains(provider))return true;
+ // Without a Link address the link is the file's WebDAV address, which asks for the sign-in.
+ if(provider==QLatin1String("webdav")){const auto link=sameAddress(url);return !link.isEmpty()&&!davTarget.isEmpty()&&link!=davTarget;}
  return provider==QLatin1String("custom-http")&&imagePath(url);
 }
-bool showsImage(const OperationItem& item) {return showsImage(item.artifact.mime,item.receipt.destination.providerId,item.receipt.directUrl,item.encrypted());}
+bool showsImage(const OperationItem& item) {return showsImage(item.artifact.mime,item.receipt.destination.providerId,item.receipt.directUrl,item.encrypted(),item.receipt.objectReference.value("target").toString());}
 QString text(const QString& url,const QString& label,bool image,const QString& format) {
  if(url.isEmpty()||format==QLatin1String("link")||!valid(format))return url;
  auto name=oneLine(label);
@@ -71,7 +83,9 @@ QString text(const OperationItem& item,const QString& format) {
 }
 QString recordText(const QJsonObject& record,const QString& format) {
  const bool encrypted=record.value("encrypted").toBool();const auto url=record.value("link").toString();
- const auto provider=record.value("receipt").toObject().value("destination").toObject().value("providerId").toString();
- return text(url,encrypted?QStringLiteral("Encrypted file"):record.value("name").toString(),showsImage(record.value("mime").toString(),provider,url,encrypted),format);
+ const auto receipt=record.value("receipt").toObject();
+ const auto provider=receipt.value("destination").toObject().value("providerId").toString();
+ const auto target=receipt.value("objectReference").toObject().value("target").toString();
+ return text(url,encrypted?QStringLiteral("Encrypted file"):record.value("name").toString(),showsImage(record.value("mime").toString(),provider,url,encrypted,target),format);
 }
 }

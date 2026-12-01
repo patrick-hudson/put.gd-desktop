@@ -25,6 +25,7 @@
 #include "ui/ActivityStrip.h"
 #include "ui/EditorWindow.h"
 #include "ui/QrCodeWindow.h"
+#include "ui/HistoryDrag.h"
 #include "ui/SensitivePrompt.h"
 #include "ui/TooLargePrompt.h"
 #include "core/QrImage.h"
@@ -538,6 +539,21 @@ int main(int argc,char** argv){
    const QList<IconArt::TrayIcon> icons{{tints.idle},{tints.capture},{tints.process},{tints.process,50},{tints.upload,-1,0,IconArt::TrayGlyph::Mark,true},{tints.error,-2},{tints.idle,-1,1},{tints.process,50,2}};
    for(int n=0;n<labels.size();++n){const auto icon=Ui::trayIcon(icons[n]);painter.drawPixmap(n*180+66,y+8,icon.pixmap(48,48));int x=n*180+32;for(int size:{16,20,24}){painter.drawPixmap(x,y+76,icon.pixmap(size,size));x+=40;}painter.drawText(QRect(n*180,y+112,180,84),Qt::AlignHCenter|Qt::TextWordWrap,labels[n]);}
   }painter.end();if(!states.save(catalogShard().path(output,"settings-tray-states.png")))return 2;
+ }
+ // #2182: the picture under the pointer while a History row is dragged out: an image's
+ // thumbnail, a card for a file without one and for a link, and a count badge.
+ {
+  QImage thumbnail(640,400,QImage::Format_RGB32);{QPainter p(&thumbnail);QLinearGradient g(0,0,640,400);g.setColorAt(0,QColor(0x2f6f9f));g.setColorAt(1,QColor(0xe8b66d));p.fillRect(thumbnail.rect(),g);p.fillRect(60,60,300,40,QColor(255,255,255,200));}
+  // The drag picture's pointer margin follows XCURSOR_SIZE; the catalog draws it at the default size.
+  qunsetenv("XCURSOR_SIZE");
+  using historydrag::Payload;auto payload=[](Payload::Kind kind,QStringList names,QString mime={}){Payload d;d.kind=kind;d.names=names;for(const auto& n:names)d.urls.append(kind==Payload::Kind::Files?QUrl::fromLocalFile("/home/synthetic/Pictures/"+n):QUrl("https://files.example.invalid/"+n));d.category=mime.startsWith("image/")||names.first().endsWith(".png")?"images":names.first().endsWith(".txt")?"text":"other";d.pressedThumbnail=true;return d;};
+  const QList<std::pair<Payload,QImage>> drags{{payload(Payload::Kind::Files,{"Screenshot 2026-11-29 at 14.03.22.png"},"image/png"),thumbnail},{payload(Payload::Kind::Files,{"Screenshot 2026-11-29.png","Recording 2026-11-29.webm","notes.txt"}),thumbnail},
+   {payload(Payload::Kind::Files,{"Quarterly budget review notes for the finance team.txt"}),{}},{payload(Payload::Kind::Links,{"Screenshot 2026-11-29 at 14.03.22.png"}),{}},{payload(Payload::Kind::Links,{"a.png","b.png"}),{}}};
+  // The sheet fits its specimens at any text scale.
+  QList<QPixmap> pixmaps;int width=16,height=0;for(const auto& [drag,picture]:drags){pixmaps.append(historydrag::pixmap(drag,picture,1));width+=pixmaps.last().width()+24;height=qMax(height,pixmaps.last().height());}
+  QImage sheet(width,height+32,QImage::Format_ARGB32_Premultiplied);sheet.fill(Theme::current().bg);QPainter painter(&sheet);int x=16;
+  for(const auto& pixmap:std::as_const(pixmaps)){painter.drawPixmap(x,16,pixmap);x+=pixmap.width()+24;}
+  painter.end();if(!sheet.save(catalogShard().path(output,"history-drag-out.png")))return 2;
  }
  {
   // The calendar's glyphs through each stage, with the sizes a host may pick: no stage replaces them.
