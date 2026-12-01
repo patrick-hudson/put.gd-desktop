@@ -68,6 +68,8 @@ private slots:
         PUTGD_TRY_VERIFY(box->isVisible());
         // put.gd's panel: no desktop frame, the safe choice before the action on the right.
         QVERIFY(box->windowFlags().testFlag(Qt::FramelessWindowHint));
+        // The safe choice has the focus once the card is laid out.
+        PUTGD_TRY_COMPARE(box->focusWidget(), static_cast<QWidget*>(keep));
         QVERIFY(box->testAttribute(Qt::WA_TranslucentBackground));
         QVERIFY(keep->mapTo(box.get(), QPoint()).x() < action->mapTo(box.get(), QPoint()).x());
         QCOMPARE(box->findChild<QLabel*>("qt_msgbox_informativelabel")->text(), QStringLiteral("Deletes it."));

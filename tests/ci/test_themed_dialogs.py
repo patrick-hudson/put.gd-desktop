@@ -17,10 +17,10 @@ COMPONENT = {'ui/Dialog.cpp', 'ui/Dialog.h'}
 # Stock dialogs that only the component may use.
 STOCK = re.compile(r'\b(QInputDialog|QColorDialog|QErrorMessage|QProgressDialog|QFontDialog)\b')
 # A QMessageBox built anywhere else: new, on the stack, a subclass, or a static helper.
-MESSAGE_BOX = re.compile(r'new\s+QMessageBox\b|\bQMessageBox\s+\w+\s*[({]|public\s+QMessageBox\b'
+MESSAGE_BOX = re.compile(r'new\s+QMessageBox\b|\bQMessageBox\s+\w+\s*[({;]|public\s+QMessageBox\b|make_(?:unique|shared)<QMessageBox>'
                          r'|QMessageBox::(?:warning|information|critical|question|about|aboutQt)\s*\(')
 # A dialog built by hand: framed with Ui::frameDialog in the same .h/.cpp pair, or opted out.
-HAND_BUILT = re.compile(r'new\s+QDialog\s*\(|public\s+QDialog\b|(?<![:\w])QDialog\s+\w+\s*[({;]')
+HAND_BUILT = re.compile(r'new\s+QDialog\s*\(|public\s+QDialog\b|(?<![:\w])QDialog\s+\w+\s*[({;]|make_(?:unique|shared)<QDialog>')
 FRAMED = re.compile(r'\bframeDialog\s*\(')
 OPT_OUT = 'dialog-frame:'
 FILE_CHOOSER = {'ui/FileDialog.cpp', 'ui/FileDialog.h'}
@@ -66,8 +66,9 @@ def check(src):
             elif MESSAGE_BOX.search(text):
                 problems.append((name, number, 'a stock QMessageBox; use Ui::confirm, Ui::notice or '
                                                 'Ui::showHelp (src/ui/Dialog.h)'))
-            if HAND_BUILT.search(text) and OPT_OUT not in line and OPT_OUT not in previous:
-                hand_built.setdefault(stem, []).append((name, number))
+            if OPT_OUT not in line and OPT_OUT not in previous:
+                # Every construction on the line counts, so a second dialog can't hide behind a framed one.
+                hand_built.setdefault(stem, []).extend((name, number) for _ in HAND_BUILT.finditer(text))
             framed[stem] = framed.get(stem, 0) + len(FRAMED.findall(text))
             previous = line
     for stem, sites in hand_built.items():
@@ -102,8 +103,10 @@ class Detection(unittest.TestCase):
         src = self.tree(**{'ui/A.cpp': 'auto* b=new QMessageBox(QMessageBox::Warning,"t","x",QMessageBox::Ok,this);\n'
                                        'QMessageBox box(QMessageBox::Warning,"t","x");\n'
                                        'QMessageBox::warning(this,"t","x");\n'
-                                       'class B final : public QMessageBox {};\n'})
-        self.assertEqual([line for _, line, _ in check(src)], [1, 2, 3, 4])
+                                       'class B final : public QMessageBox {};\n'
+                                       'QMessageBox msg;\n'
+                                       'auto box=std::make_unique<QMessageBox>();\n'})
+        self.assertEqual([line for _, line, _ in check(src)], [1, 2, 3, 4, 5, 6])
 
     def test_enum_use_and_casts_are_allowed(self):
         src = self.tree(**{'ui/A.cpp': 'box->button(QMessageBox::Cancel)->click();\n'
@@ -132,8 +135,11 @@ class Detection(unittest.TestCase):
                            'ui/D.cpp': '// dialog-frame: a viewer\nauto* d=new QDialog(this);\n'
                                        'auto* e=new QDialog(this); // dialog-frame: another viewer\n',
                            'ui/E.cpp': 'auto* d=new QDialog(this);Ui::frameDialog(d);\nauto* e=new QDialog(this);\n',
-                           'ui/F.cpp': 'QDialog dialog(this);dialog.exec();\n'})
-        self.assertEqual(sorted({name for name, _, _ in check(src)}), ['src/ui/A.cpp', 'src/ui/E.cpp', 'src/ui/F.cpp'])
+                           'ui/F.cpp': 'QDialog dialog(this);dialog.exec();\n',
+                           'ui/G.cpp': 'auto d=std::make_unique<QDialog>(this);\n',
+                           'ui/H.cpp': 'QDialog first(p);QDialog second(p);Ui::frameDialog(&first);\n'})
+        self.assertEqual(sorted({name for name, _, _ in check(src)}),
+                         ['src/ui/A.cpp', 'src/ui/E.cpp', 'src/ui/F.cpp', 'src/ui/G.cpp', 'src/ui/H.cpp'])
 
 
 if __name__ == '__main__':

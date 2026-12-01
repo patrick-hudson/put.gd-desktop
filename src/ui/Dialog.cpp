@@ -9,6 +9,7 @@
 #include <QDialogButtonBox>
 #include <QEvent>
 #include <QGridLayout>
+#include <QGuiApplication>
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
@@ -83,9 +84,19 @@ QColor glyphColor(DialogTone tone) {
     }
 }
 
+// QDialog centres a dialog on its parent before showEvent; the layout there resizes it, so
+// centre it again where put.gd places its own windows (X11; a Wayland compositor places them).
+void recentre(QDialog* dialog) {
+    auto* parent = dialog->parentWidget();
+    if (!parent || QGuiApplication::platformName() != QLatin1String("xcb")) return;
+    const auto centre = parent->window()->frameGeometry().center();
+    dialog->move(centre - QPoint(dialog->width() / 2, dialog->height() / 2));
+}
+
 // The message layout: an optional glyph beside the heading, the explanation
 // below it, then the buttons on the right, safe choice first. One text column
-// no wider than 420 scaled px, its heading lines balanced.
+// no wider than 420 scaled px (520 for help), its heading lines balanced. The text
+// is set before the box is shown and stays as it is while shown.
 class Message final : public QMessageBox {
 public:
     Message(DialogTone tone, const QString& title, const QString& text, StandardButtons buttons, QWidget* parent)
@@ -196,7 +207,7 @@ protected:
             body->setMinimumHeight(0);
             body->setMaximumHeight(QWIDGETSIZE_MAX);
             body->setFixedWidth(width);
-            if (body->heightForWidth(width) > room && room > scaled(120)) {
+            if (body->heightForWidth(width) > room) {
                 if (!scroll_) {
                     scroll_ = new QScrollArea(this);
                     scroll_->setObjectName(QStringLiteral("dialogBodyScroll"));
@@ -208,7 +219,7 @@ protected:
                 body->setFixedHeight(body->heightForWidth(inner));
                 if (scroll_->widget() != body) scroll_->setWidget(body);
                 body->setAutoFillBackground(false);
-                scroll_->setFixedSize(width, room);
+                scroll_->setFixedSize(width, std::max(room, scaled(80)));
                 scroll_->show();
                 grid->addWidget(scroll_, 2, 0, 1, 2);
             } else {
@@ -219,6 +230,9 @@ protected:
         }
         grid->activate();
         adjustSize();
+        recentre(this);
+        // The safe choice has the focus, as before the layout moved the labels.
+        if (auto* safe = defaultButton()) safe->setFocus(Qt::OtherFocusReason);
     }
 private:
     void paintGlyph() {
@@ -252,13 +266,15 @@ Message* message(QWidget* parent, DialogTone tone, const QString& title, const Q
         role(heading, "sectionTitle");
         heading->setTextFormat(Qt::PlainText);
         heading->setWordWrap(true);
-        heading->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        // The card moves by its body, text included; Ctrl+C still copies the message.
+        heading->setTextInteractionFlags(Qt::NoTextInteraction);
     }
     if (auto* consequence = box->findChild<QLabel*>("qt_msgbox_informativelabel")) {
         role(consequence, "body");
         // Messages are plain text, the explanation as well as the heading.
         consequence->setTextFormat(Qt::PlainText);
         consequence->setOpenExternalLinks(false);
+        consequence->setTextInteractionFlags(Qt::NoTextInteraction);
     }
     return box;
 }
@@ -295,6 +311,7 @@ protected:
             if (at > 0 && !buttons->property("uiSpaced").toBool()) { column->insertSpacing(at, space(Space::s)); buttons->setProperty("uiSpaced", true); }
         }
         adjustSize();
+        recentre(this);
     }
 };
 }
@@ -402,8 +419,7 @@ QString askText(QWidget* parent, const QString& title, const QString& label, con
 }
 
 QColor chooseColor(const QColor& initial, QWidget* parent, const QString& title, const QStringList& recent) {
-    if (!recent.isEmpty())
-        for (int i = 0; i < QColorDialog::customCount(); ++i) QColorDialog::setCustomColor(i, i < recent.size() ? QColor(recent[i]) : QColor(Qt::white));
+    for (int i = 0; i < QColorDialog::customCount(); ++i) QColorDialog::setCustomColor(i, i < recent.size() ? QColor(recent[i]) : QColor(Qt::white));
     QColorDialog dialog(initial, parent);
     dialog.setObjectName(QStringLiteral("chooseColor"));
     // put.gd's own picker on every desktop, so it can be drawn as a put.gd panel.

@@ -49,6 +49,7 @@ void showHelp(const QString& title, const QString& description, QWidget* parent)
 QString askText(QWidget* parent, const QString& title, const QString& label, const QString& initial, const QString& action, bool* accepted = nullptr);
 
 // put.gd's colour picker; an invalid colour when cancelled. Its custom-colour
-// grid shows recent (colour names, most recent first), white past them.
+// grid shows recent (colour names, most recent first), white past them, so no
+// earlier picker's colours stay in it.
 QColor chooseColor(const QColor& initial, QWidget* parent, const QString& title, const QStringList& recent = {});
 }
