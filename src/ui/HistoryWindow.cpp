@@ -1384,10 +1384,19 @@ void HistoryWindow::prepareCancelAll(){
 void HistoryWindow::showFailedUploads(){clearFilters(true);categories_->setCurrentRow(5);}
 void HistoryWindow::confirmUploads(const QStringList& ids){
  if(cancelAllConfirmation_&&cancelAllConfirmation_->isVisible()){cancelAllConfirmation_->raise();return;}cancelAllIds_=ids;cancelAllIds_.removeAll(QString{});cancelAllIds_.removeDuplicates();if(cancelAllIds_.isEmpty())return;
- auto* dialog=new QDialog(this);cancelAllConfirmation_=dialog;dialog->setAttribute(Qt::WA_DeleteOnClose);dialog->setObjectName("historyCancelAllConfirmation");dialog->setWindowTitle("Cancel all uploads — put.gd");dialog->setWindowModality(Qt::WindowModal);auto* box=new QVBoxLayout(dialog);box->setContentsMargins(space(Space::xl),space(Space::xl),space(Space::xl),space(Space::xl));box->setSpacing(space(Space::l));auto* title=new QLabel(QString("Cancel %1 active uploads?").arg(cancelAllIds_.size()),dialog);title->setWordWrap(true);Ui::role(title,"sectionTitle");box->addWidget(title);auto* effect=new QLabel("Stops uploads that were running when this dialog opened. Newer uploads keep running.",dialog);effect->setWordWrap(true);box->addWidget(effect);auto* buttons=new QHBoxLayout;buttons->addStretch();auto* keep=new QPushButton("Keep uploading",dialog);keep->setObjectName("historyKeepUploading");keep->setDefault(true);auto* cancel=new QPushButton(QString("Cancel %1 uploads").arg(cancelAllIds_.size()),dialog);cancel->setObjectName("historyConfirmCancelAll");cancel->setAutoDefault(false);Ui::role(cancel,"danger");buttons->addWidget(keep);buttons->addWidget(cancel);box->addLayout(buttons);connect(keep,&QPushButton::clicked,dialog,&QDialog::reject);connect(cancel,&QPushButton::clicked,this,&HistoryWindow::confirmCancelAll);connect(dialog,&QDialog::finished,this,[this](int){cancelAllIds_.clear();emit viewStateChanged();});Ui::styleWindow(*dialog);dialog->resize(Ui::scaled(480),dialog->sizeHint().height());dialog->open();keep->setFocus();emit viewStateChanged();
+ const auto count=cancelAllIds_.size();
+ auto* dialog=Ui::confirm(this,"Cancel all uploads — put.gd",QString("Cancel %1 active uploads?\nStops uploads that were running when this dialog opened. Newer uploads keep running.").arg(count),QString("Cancel %1 uploads").arg(count),"Keep uploading",true);
+ cancelAllConfirmation_=dialog;dialog->setAttribute(Qt::WA_DeleteOnClose);dialog->setObjectName("historyCancelAllConfirmation");
+ auto* keep=dialog->button(QMessageBox::Cancel);keep->setObjectName("historyKeepUploading");dialog->button(QMessageBox::Yes)->setObjectName("historyConfirmCancelAll");
+ // The uploads that were running when it opened; newer ones keep running.
+ connect(dialog,&QDialog::finished,this,[this](int result){const auto ids=std::exchange(cancelAllIds_,{});if(result==QMessageBox::Yes&&!ids.isEmpty())cancelUploads(ids);emit viewStateChanged();});
+ dialog->open();keep->setFocus();emit viewStateChanged();
 }
 void HistoryWindow::confirmCancelAll(){
- if(!cancelAllConfirmation_||!cancelAllConfirmation_->isVisible()||cancelAllIds_.isEmpty())return;const auto ids=cancelAllIds_;cancelAllConfirmation_->accept();
+ // Cancel N uploads, as a person presses it: the confirmation's finished handler cancels them.
+ if(auto* box=qobject_cast<QMessageBox*>(cancelAllConfirmation_.data());box&&box->isVisible()&&!cancelAllIds_.isEmpty())box->button(QMessageBox::Yes)->click();
+}
+void HistoryWindow::cancelUploads(const QStringList& ids){
  // An upload that finished after the dialog opened answers operation_inactive: it is
  // not a failure, and History shows it finished. Only real cancellations are counted.
  auto remaining=std::make_shared<int>(ids.size());auto requested=std::make_shared<int>(0);auto failures=std::make_shared<QStringList>();auto recorded=std::make_shared<QString>();for(const auto& id:ids)session_.request("operation.cancel",{{"id",id}},this,[g=QPointer<HistoryWindow>(this),remaining,requested,failures,recorded](Error e,QJsonObject){if(!e)++*requested;else if(e.code!="operation_inactive"){failures->append(e.message);if(recorded->isEmpty())*recorded=e.details["errorLogId"].toString();}if(--*remaining||!g)return;if(!failures->isEmpty())g->showError(QString("Some uploads couldn't be cancelled. ")+failures->join(" "),recorded->isEmpty()?QJsonObject{}:QJsonObject{{"id",*recorded}});else Ui::feedback(g->status_,*requested==0?QString("Those uploads had already finished."):*requested==1?QString("Cancellation requested for 1 upload."):QString("Cancellation requested for %1 uploads.").arg(*requested));g->refresh();});
@@ -1777,6 +1786,7 @@ void HistoryWindow::releasePreview(){previewRequestTimer_->stop();if(previewCanc
 bool HistoryWindow::expandPreview(){
  const auto* source=static_cast<HistoryPreview*>(preview_);if(source->image.isNull())return false;
  if(expandedPreview_&&expandedPreview_->isVisible()){expandedPreview_->raise();expandedPreview_->activateWindow();return true;}
+ // dialog-frame: the expanded preview is a resizable viewer window, not a question.
  auto* dialog=new QDialog(this);expandedPreview_=dialog;dialog->setObjectName("historyExpandedPreview");dialog->setAttribute(Qt::WA_DeleteOnClose);dialog->setWindowTitle("Preview: "+currentDetail_.value("name").toString()+" — put.gd");dialog->setWindowModality(Qt::WindowModal);Ui::styleWindow(*dialog);
  auto* box=new QVBoxLayout(dialog);box->setContentsMargins(space(Space::l),space(Space::l),space(Space::l),space(Space::l));box->setSpacing(space(Space::m));auto* title=new Ui::ElidedLabel(dialog);title->setText(currentDetail_.value("name").toString());title->setElideMode(titleElision(title->text()));Ui::role(title,"sectionTitle");box->addWidget(title);auto* picture=new HistoryPreview(dialog);picture->setObjectName("historyExpandedImage");picture->setAccessibleName("Expanded preview of "+currentDetail_.value("name").toString());picture->setAlignment(Qt::AlignCenter);picture->setMinimumSize(120,120);picture->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Ignored);Ui::role(picture,"well");picture->setImage(source->image,source->recording);box->addWidget(picture,1);
  auto* close=new QPushButton("Close preview",dialog);close->setObjectName("closeHistoryPreview");close->setDefault(true);box->addWidget(close,0,Qt::AlignRight);connect(close,&QPushButton::clicked,dialog,&QDialog::accept);const QPointer<QWidget> returnFocus=preview_;connect(dialog,&QDialog::finished,this,[this,returnFocus]{QTimer::singleShot(0,this,[this,returnFocus]{if(!isVisible())return;auto* target=returnFocus&&returnFocus->isVisible()?returnFocus.data():preview_;if(target->isVisible()){window()->activateWindow();target->setFocus(Qt::OtherFocusReason);}});emit viewStateChanged();});
@@ -1884,8 +1894,8 @@ QString originalDestination(const QJsonObject& receipt,const QJsonArray& profile
 }
 }
 QDialog* HistoryWindow::deletionConfirmation(QWidget* parent,const QJsonObject& preparation,const QHash<QString,QString>& names,const QJsonArray& profiles,int skipped){
- auto* dialog=new QDialog(parent);dialog->setObjectName("confirmAction");dialog->setWindowTitle("Delete from destination — put.gd");dialog->setModal(true);
- auto* box=new QVBoxLayout(dialog);box->setContentsMargins(space(Space::xl),space(Space::l),space(Space::xl),space(Space::l));box->setSpacing(space(Space::m));const auto targets=preparation["targets"].toArray();
+ auto* dialog=new QDialog(parent);dialog->setObjectName("confirmAction");dialog->setWindowTitle("Delete from destination — put.gd");dialog->setModal(true);Ui::frameDialog(dialog);
+ auto* box=new QVBoxLayout(dialog);box->setContentsMargins(space(Space::xl),space(Space::l)+space(Space::xs),space(Space::xl),space(Space::l));box->setSpacing(space(Space::m));const auto targets=preparation["targets"].toArray();
  const auto first=names.value(targets.first().toObject()["historyId"].toString(),"this file");
  auto* heading=new QLabel(targets.size()==1?QString("Delete “%1” from its destination?").arg(first):QString("Delete %1 files from their destinations?").arg(targets.size()),dialog);heading->setObjectName("deleteConfirmationHeading");heading->setTextFormat(Qt::PlainText);heading->setWordWrap(true);Ui::role(heading,"sectionTitle");box->addWidget(heading);
  const bool proton=std::any_of(targets.begin(),targets.end(),[](const QJsonValue& value){return value.toObject()["receipt"].toObject()["destination"].toObject()["providerId"]=="proton-drive";});
@@ -1928,6 +1938,7 @@ QDialog* HistoryWindow::deletionConfirmation(QWidget* parent,const QJsonObject& 
  auto* scroll=new QScrollArea(dialog);scroll->setObjectName("deleteConfirmationTargets");scroll->setAccessibleName("Remote targets to delete");scroll->setWidget(list);scroll->setWidgetResizable(true);scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);scroll->setFrameShape(QFrame::NoFrame);Ui::transparentView(scroll);
  scroll->setMinimumHeight(0);box->addWidget(Ui::rule(dialog));box->addWidget(scroll,1);box->addWidget(Ui::rule(dialog));
  auto* toggle=new QToolButton(dialog);toggle->setObjectName("deleteConfirmationDetailsExpanded");toggle->setText("Technical details");Ui::disclosure(toggle);toggle->setProperty("uiFlush",true);toggle->setAccessibleName("Show the full deletion preparation");box->addWidget(toggle,0,Qt::AlignLeft);
+ // dialog-frame: the receipt is a resizable text viewer beside the confirmation.
  auto* detailsDialog=new QDialog(dialog);detailsDialog->setWindowTitle("Deletion technical details — put.gd");auto* detailsBox=new QVBoxLayout(detailsDialog);auto* details=new QPlainTextEdit(QString::fromUtf8(QJsonDocument(preparation).toJson(QJsonDocument::Indented)),detailsDialog);details->setObjectName("deleteConfirmationDetails");details->setReadOnly(true);details->setLineWrapMode(QPlainTextEdit::NoWrap);Ui::role(details,"diagnostics");details->setAccessibleName("Deletion preparation receipt");detailsBox->addWidget(details);auto* copyDetails=new QPushButton("Copy technical details",detailsDialog);copyDetails->setObjectName("copyDeletionTechnicalDetails");detailsBox->addWidget(copyDetails);QObject::connect(copyDetails,&QPushButton::clicked,details,[details]{QApplication::clipboard()->setText(details->toPlainText());});detailsDialog->resize(Ui::scaled(520),Ui::scaled(320));
  QObject::connect(toggle,&QToolButton::toggled,detailsDialog,[detailsDialog](bool on){detailsDialog->setVisible(on);});QObject::connect(detailsDialog,&QDialog::finished,toggle,[toggle]{toggle->setChecked(false);});
  auto* buttons=new QHBoxLayout;buttons->setSpacing(space(Space::s));buttons->addStretch();auto* cancel=new QPushButton(unsupported?"Close":"Cancel",dialog);cancel->setObjectName("confirmCancel");cancel->setAutoDefault(true);cancel->setDefault(true);buttons->addWidget(cancel);QPushButton* action=nullptr;if(!unsupported){action=new QPushButton(QString("Delete %1 %2").arg(targets.size()).arg(targets.size()==1?"file":"files"),dialog);action->setObjectName("confirmActionButton");action->setAccessibleName(action->text());action->setAutoDefault(false);Ui::role(action,"danger");buttons->addWidget(action);}box->addLayout(buttons);
@@ -2183,11 +2194,13 @@ void HistoryWindow::showItem(const QString& historyId){
    g->restoreSelection_={historyId};g->restoringSelection_=true;g->selectedItemId_=historyId;g->applyFilters();}
  });
 }
+QMessageBox* HistoryWindow::forgetKeyConfirmation(QWidget* parent){
+ auto* box=Ui::confirm(parent,"Forget key — put.gd","Forget this encrypted link's key?\nput.gd can't open the file or show its link again. Anyone who already has the full link can still open it until you delete the file at the destination.","Forget key",QStringLiteral("Cancel"),true);
+ box->button(QMessageBox::Yes)->setObjectName("historyForgetKeyConfirm");return box;
+}
 void HistoryWindow::forgetEncryptKey(const QString& id){
- QMessageBox box(QMessageBox::Warning,"Forget key — put.gd","Forget this encrypted link's key?",QMessageBox::Cancel,this);
- box.setInformativeText("put.gd can't open the file or show its link again. Anyone who already has the full link can still open it until you delete the file at the destination.");
- auto* forget=box.addButton("Forget key",QMessageBox::DestructiveRole);forget->setObjectName("historyForgetKeyConfirm");box.setDefaultButton(QMessageBox::Cancel);
- box.exec();if(box.clickedButton()!=forget)return;
+ std::unique_ptr<QMessageBox> box(forgetKeyConfirmation(this));
+ if(box->exec()!=QMessageBox::Yes)return;
  session_.request("history.forgetKey",{{"id",id}},this,[g=QPointer<HistoryWindow>(this)](Error e,QJsonObject){if(g)g->notify(e,"Key forgotten.");});
 }
 }
