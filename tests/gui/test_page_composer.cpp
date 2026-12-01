@@ -262,7 +262,26 @@ private slots:
   QVERIFY(h.composer.state().value("loaded").toBool());
   PUTGD_TRY_COMPARE(h.resident.draft.value("fromPage").toString(),QString("page-1"));
   QCOMPARE(h.composer.state().value("rows").toArray().size(),1);
-  QVERIFY(h.resident.methods().count("page.draft:get")<=3);
+  // One read each, none restarted.
+  QCOMPARE(int(h.resident.methods().count("page.draft:get")),2);
+ }
+ // #2179 Sol S9: an Edit page request's read, queued behind another that already loaded the draft, answers while
+ // the person is typing a caption. The caption survives in the window and reaches the resident; the read never
+ // replaces it (and the save that follows never sends the reverted text).
+ void aQueuedEditPageReadNeverOverwritesTyping(){
+  Harness h;
+  h.resident.historyDetail={{"uploadStatus","uploaded"},{"profileId","team"}};
+  int finished=0;
+  h.composer.editPage("page-1",[&](Error){++finished;},true);
+  h.resident.holdGets=true;h.composer.editPage("page-1",[&](Error){++finished;},true);
+  PUTGD_TRY_COMPARE(int(h.resident.held.size()),1);PUTGD_TRY_COMPARE(finished,1);
+  QVERIFY(h.open());PUTGD_TRY_COMPARE(h.captions().size(),3);
+  auto* caption=h.captions()[0];caption->setFocus();QTest::keyClicks(caption,"Mine");
+  h.resident.holdGets=false;h.resident.held.takeFirst()();
+  QCOMPARE(h.captions()[0]->toPlainText(),QString("Mine"));
+  PUTGD_TRY_COMPARE(h.resident.draft.value("rows").toArray().first().toObject().value("caption").toString(),QString("Mine"));
+  PUTGD_TRY_COMPARE(finished,2);
+  QCOMPARE(h.captions()[0]->toPlainText(),QString("Mine"));
  }
  // A destination the person chose for the draft that can no longer show pages (or is gone) stays chosen and
  // blocks Share; the page never goes to another bucket on its own (council round 2: a wrong-bucket share is silent).

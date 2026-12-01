@@ -1039,12 +1039,14 @@ void PageComposer::editPage(const QString& historyId,std::function<void(Error)> 
  // The refusal names the action the page's row has: Edit as new page for a shared page, Edit page for one that wasn't.
  const auto busy=[this,done](bool shared){setStatus(QStringLiteral("Share or discard this draft first, then select %1 again.").arg(shared?"Edit as new page":"Edit page"));if(done)done({});};
  const bool otherDraft=(!rows.isEmpty()||typed())&&draft_.value("fromPage").toString()!=historyId;
- auto go=[this,historyId,done,asNew,busy,otherDraft]{
-  session_.request("history.detail",{{"id",historyId}},this,[this,historyId,done,asNew,busy,otherDraft](Error error,QJsonObject record){
+ // The page replaces the draft only if it is still the revision this request saw empty: another Edit page (or an
+ // edit) that landed meanwhile makes it a conflict, never silently replaced (#2179 Sol S10).
+ auto go=[this,historyId,done,asNew,busy,otherDraft,seen=revision_]{
+  session_.request("history.detail",{{"id",historyId}},this,[this,historyId,done,asNew,busy,otherDraft,seen](Error error,QJsonObject record){
    if(error){setStatus(error.message,true);if(done)done(error);return;}
    // Another draft with items opens instead: pages are never changed in place, and one draft at a time.
    if(otherDraft){busy(asNew.value_or(record.value("uploadStatus").toString()=="uploaded"));return;}
-   session_.request("page.inspect",{{"id",historyId}},this,[this,historyId,record,done,asNew,busy](Error error,QJsonObject page){
+   session_.request("page.inspect",{{"id",historyId}},this,[this,historyId,record,done,asNew,busy,seen](Error error,QJsonObject page){
     if(error){setStatus(error.message,true);if(done)done(error);return;}
     // Rebuilt from the page's own manifest, so no row goes missing; the resident resolves each row's bytes from the
     // page's bundle, else from the item's sources only when they match what the page holds.
@@ -1054,7 +1056,7 @@ void PageComposer::editPage(const QString& historyId,std::function<void(Error)> 
     const bool shared=asNew.value_or(record.value("uploadStatus").toString()=="uploaded");
     const auto profile=record.value("profileId").toString(record.value("operation").toObject().value("destination").toObject().value("profileId").toString());
     QJsonObject draft{{"title",page.value("title").toString()},{"profileId",profile},{"encrypt",page.value("encryptRequested").toBool(page.value("encrypted").toBool())},{"rows",rows},{"fromPage",historyId},{"editKind",shared?"editAsNew":"edit"}};
-    session_.request("page.draft",{{"action","set"},{"draft",draft},{"revision",double(revision_)}},this,[this,done,busy,shared](Error error,QJsonObject answer){
+    session_.request("page.draft",{{"action","set"},{"draft",draft},{"revision",double(seen)}},this,[this,done,busy,shared](Error error,QJsonObject answer){
      if(error.code=="page_draft_conflict"){const auto current=error.details.value("current").toObject();if(current.contains("draft"))apply(current);busy(shared);return;}
      if(error){setStatus(error.message,true);if(done)done(error);return;}
      marked_.clear();earlier_=0;clearAddStatus();apply(answer);if(done)done({});
@@ -1063,7 +1065,10 @@ void PageComposer::editPage(const QString& historyId,std::function<void(Error)> 
   });
  };
  if(!loaded_){
-  readDraft([this,historyId,done,asNew](Error error,const QJsonObject& answer,bool current){if(error){setStatus(error.message,true);if(done)done(error);return;}if(current)apply(answer);editPage(historyId,done,asNew);});return;
+  // An earlier read may have loaded the window meanwhile and the person may be typing: their edits wait for their
+  // save, as on any read (#2179 Sol S9).
+  readDraft([this,historyId,done,asNew](Error error,const QJsonObject& answer,bool current){if(error){setStatus(error.message,true);if(done)done(error);return;}
+   if(current&&(saving_||dirty_||saveDelay_->isActive()))reloadPending_=true;else if(current)apply(answer);editPage(historyId,done,asNew);});return;
  }
  if(!rows.isEmpty()&&draft_.value("fromPage").toString()==historyId){if(done)done({});return;}
  go();
