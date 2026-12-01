@@ -35,7 +35,6 @@
 #include <QScrollArea>
 #include <QStackedWidget>
 #include <QJsonArray>
-#include <QKeySequence>
 #include <QToolButton>
 #include <QTabWidget>
 #include <QStatusBar>
@@ -121,6 +120,11 @@ QString unavailableOutput(const QJsonObject& document,const QString& action){
  if(profile.isEmpty())return "The upload destination is unavailable. Choose an output in Settings → Save & share.";
  if(route["publicationMode"]=="private"&&profile["provider"]!="proton-drive")return "This destination doesn't support private uploads. Change Sharing or Destination in Settings → Save & share.";
  return {};
+}
+// The hotkey a row or tooltip names: the key the desktop confirms for the configured one
+// (the tray's hint, commandtext::boundHotkey), else the configured key.
+QString shownHotkey(const QJsonObject& diagnostics,const QString& action,const QString& configured){
+ const auto bound=commandtext::boundHotkey(diagnostics["shortcuts"].toObject(),action,configured);return bound.isEmpty()?configured:bound;
 }
 // Why the desktop can't run this action's capture, from the adapter's capabilities (#1295); empty when it can or nothing is reported.
 QString unavailableSource(const QJsonObject& diagnostics,const QString& action){
@@ -313,7 +317,9 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
  statusRow->addWidget(updateLink_);statusRow->addWidget(version_);statusRow->addWidget(versionGroup);
  for(auto* control:QList<QWidget*>{destination_,delay_,version_,versionLink_,updateLink_,explanation_,saveStatus_}){control->setProperty("uiStatus",true);Ui::role(control,control->property("visualRole").toByteArray().constData());}
  connect(&session_,&UiSession::accepted,this,[this,updateDestination]{updateDestination();updateSaveStatus();});
- const auto currentGaps=[this]{QString gaps;auto actions=Settings::presentationOrder();actions<<Settings::textActionName()<<Settings::imageCopyActionName();for(const auto& action:std::as_const(actions))gaps+=unavailableSource(session_.diagnostics(),action)+'\n';return gaps;};
+ const auto currentGaps=[this]{QString gaps;auto actions=Settings::presentationOrder();actions<<Settings::textActionName()<<Settings::imageCopyActionName();for(const auto& action:std::as_const(actions))gaps+=unavailableSource(session_.diagnostics(),action)+'\n';
+  // A hotkey the desktop now confirms differently changes the rows' shortcut column and the tooltips too.
+  {const auto document=session_.document();for(const auto& action:Settings::shortcutOrder())gaps+=shownHotkey(session_.diagnostics(),action,Settings::effectiveAction(document,action)["shortcut"].toString())+'\n';}return gaps;};
  // Seeded now: the first snapshot is not a change, and rebuilding an open popup for it re-lays out its labels (#1303).
  sourceGaps_=currentGaps();
  connect(&session_,&UiSession::statusChanged,this,[this,updateDestination,currentGaps]{
@@ -419,7 +425,7 @@ void MainWindow::refreshCommands(){
  // key handler is registered). Copy image from region (#2178) also says when the desktop can't select a region.
  // Capture scrolling region & edit (#2183) in Capture region & edit's ▾ likewise, and says when the desktop can't scroll-capture.
  for(const auto& [name,action]:{std::pair{"repeatLastRegion",Settings::repeatActionName()},std::pair{"copyRegionImage",Settings::imageCopyActionName()},std::pair{"editScrollingRegion",Settings::scrollEditActionName()}})
-  if(auto* row=findChild<QAction*>(QString::fromLatin1(name))){const auto key=QKeySequence(Settings::effectiveAction(document,action)["shortcut"].toString()).toString(QKeySequence::NativeText);row->setText(Settings::actionLabel(action).replace('&',QStringLiteral("&&"))+(key.isEmpty()?QString{}:"\t"+key));}
+  if(auto* row=findChild<QAction*>(QString::fromLatin1(name))){const auto key=commandtext::hotkeyText(shownHotkey(session_.diagnostics(),action,Settings::effectiveAction(document,action)["shortcut"].toString()));row->setText(Settings::actionLabel(action).replace('&',QStringLiteral("&&"))+(key.isEmpty()?QString{}:"\t"+key));}
  if(auto* copyImage=findChild<QAction*>("copyRegionImage")){
   const auto action=Settings::imageCopyActionName();const auto source=unavailableSource(session_.diagnostics(),action);copyImage->setEnabled(source.isEmpty());
   QStringList tip{explanations_.value(action)};if(!source.isEmpty())tip<<source;if(delay>0)tip<<commandtext::delayTooltip(delay);copyImage->setToolTip(tip.join('\n'));
@@ -429,7 +435,7 @@ void MainWindow::refreshCommands(){
  }
  for(auto* button:std::as_const(actionButtons_)){
   const auto action=button->property("captureAction").toString();const bool routed=Settings::presentationOrder().contains(action);
-  const auto route=Settings::effectiveAction(document,action);const auto key=QKeySequence(route["shortcut"].toString()).toString(QKeySequence::NativeText);
+  const auto route=Settings::effectiveAction(document,action);const auto key=commandtext::hotkeyText(shownHotkey(session_.diagnostics(),action,route["shortcut"].toString()));
   const auto output=routed?unavailableOutput(document,action):QString{};const auto source=unavailableSource(session_.diagnostics(),action);
   const bool ownOutput=route["destination"]!=defaults["destination"]||route["profileId"]!=defaults["profileId"]||route["publicationMode"]!=defaults["publicationMode"];
   button->setEnabled(true);button->setProperty("captureUnavailable",!(output.isEmpty()?source:output).isEmpty());button->setProperty("captureBadge",!source.isEmpty()||(!output.isEmpty()&&ownOutput));

@@ -45,6 +45,8 @@ public:
         // #2079: the Encrypt choice the review's toggle holds now (as the window shows it); an
         // upload started without its own encrypt is admitted with it. Optional.
         std::function<bool(const Operation&)> encryptChoice;
+        // The desktop's shortcut status (capabilities()["shortcuts"]), for the hotkey a bar names; optional.
+        std::function<QJsonObject()> shortcuts;
     };
     RecordingService(QString stagingRoot, Host, QObject* parent = nullptr);
     ~RecordingService() override;

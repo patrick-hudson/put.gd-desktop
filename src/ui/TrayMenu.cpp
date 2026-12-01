@@ -157,7 +157,7 @@ QString text(const State& state) {
     line = s.toggle == 1 ? "● " : s.toggle == 0 ? "○ " : QString{};
     line += kind(child) == Kind::Info ? "[" + s.label + "]" : s.label;
     if (kind(child) == Kind::Submenu) line += "  ▸";
-    if (!s.shortcut.isEmpty()) line += "    " + s.shortcut;
+    if (!s.shortcut.isEmpty()) line += "    " + commandtext::hotkeyText(s.shortcut);
    }
    lines << indent + line + QString("    #%1").arg(child);
    if (kind(child) == Kind::Submenu) walk(child, depth + 1);
