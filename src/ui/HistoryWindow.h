@@ -5,7 +5,7 @@
 #include <memory>
 #include <functional>
 #include <QPointer>
-class QTextDocument;class QGridLayout;class QCheckBox;class QDialog;class QSplitter;class QListWidget;class QVBoxLayout;class QScrollArea;class QStackedWidget;class QResizeEvent;class QListView;class QLabel;class QPushButton;class QPlainTextEdit;class QTimer;class QLineEdit;class QComboBox;class QProgressBar;class QToolButton;
+class QTextDocument;class QGridLayout;class QCheckBox;class QDialog;class QMessageBox;class QSplitter;class QListWidget;class QVBoxLayout;class QScrollArea;class QStackedWidget;class QResizeEvent;class QListView;class QLabel;class QPushButton;class QPlainTextEdit;class QTimer;class QLineEdit;class QComboBox;class QProgressBar;class QToolButton;
 namespace putgd {
 class FileDialog;class QrCodeWindow;namespace Ui { class ElidedLabel;class Banner; }
 class HistoryWindow final:public RetainedWindow {
@@ -49,6 +49,8 @@ public:HistoryWindow(UiSession&,QWidget* parent=nullptr);void refresh();QJsonObj
  // The deletion dialog's third outcome (#1759): Remove from History only, for files whose destination was removed.
  static constexpr int forgetResult=2;
  static QDialog* deletionConfirmation(QWidget* parent,const QJsonObject& preparation,const QHash<QString,QString>& names,const QJsonArray& profiles,int skipped=0);
+ // Forget key…'s confirmation (#2079): Forget key (historyForgetKeyConfirm) is its Yes, Cancel the default.
+ static QMessageBox* forgetKeyConfirmation(QWidget* parent);
 // The active operations History last read (operation.recent); activityChanged follows them.
  QJsonArray activeOperations()const;
 signals:void viewStateChanged();void activityChanged();

@@ -2881,6 +2881,7 @@ void ReviewWindow::showAdvice() {
     const QString title = failed ? QStringLiteral("Export failed") : QStringLiteral("Recording error");
     dialog->setWindowTitle(title + QStringLiteral(" — put.gd"));
     dialog->setAccessibleName(title);
+    Ui::frameDialog(dialog, Ui::DialogTone::Error);
     auto* root = new QVBoxLayout(dialog);
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
@@ -2904,7 +2905,8 @@ void ReviewWindow::showAdvice() {
     layout->addWidget(text);
     layout->addStretch();
     root->addWidget(body, 1);
-    auto* footer = new Ui::Surface("bg", Qt::TopEdge, dialog);
+    // The buttons sit on the dialog's own card.
+    auto* footer = new QWidget(dialog);
     auto* actions = new QHBoxLayout(footer);
     actions->setContentsMargins(reviewSpace(Ui::Space::l), reviewSpace(Ui::Space::m), reviewSpace(Ui::Space::l), reviewSpace(Ui::Space::m));
     actions->setSpacing(reviewSpace(Ui::Space::s));

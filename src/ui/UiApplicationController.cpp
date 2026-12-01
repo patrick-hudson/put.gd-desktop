@@ -1,4 +1,5 @@
 #include "UiApplicationController.h"
+#include "Dialog.h"
 #include "FileDialog.h"
 #include "SettingsWindow.h"
 #include "HistoryWindow.h"
@@ -138,9 +139,11 @@ void UiApplicationController::checkpoint(){
 void UiApplicationController::notify(const Error& error){
  QWidget* parent=closing_?closing_.data():QApplication::activeWindow();
  if(!parent)parent=main_?static_cast<QWidget*>(main_.get()):about_.get();
- auto* notice=new QMessageBox(QMessageBox::Warning,"Error — put.gd",error.message,QMessageBox::Ok,parent);
- notice->setTextFormat(Qt::PlainText);notice->setWindowModality(Qt::NonModal);
- notice->setAttribute(Qt::WA_DeleteOnClose);notice->show();
+ errorNotice(parent,error)->show();
+}
+QMessageBox* UiApplicationController::errorNotice(QWidget* parent,const Error& error){
+ auto* notice=Ui::notice(parent,"Error — put.gd",error.message,Ui::DialogTone::Error);
+ notice->setObjectName("errorNotice");notice->setWindowModality(Qt::NonModal);return notice;
 }
 void UiApplicationController::allowClose(){
  exiting_=true;actionDelay_.stop();captureDelay_.stop();pendingAction_.clear();checkpointDelay_.stop();closeDeadline_.stop();

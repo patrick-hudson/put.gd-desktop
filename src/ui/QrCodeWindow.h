@@ -14,7 +14,7 @@ class FileDialog;
 // Copy image and Save go through the resident (history.qr), which refreshes the
 // link again and writes the 1,024 px PNG; this window touches neither the
 // clipboard nor a file.
-class QrCodeWindow final:public QDialog {
+class QrCodeWindow final:public QDialog { // dialog-frame: a resizable viewer window, not a question
  Q_OBJECT
 public:
  using Reply=std::function<void(Error,QJsonObject)>;

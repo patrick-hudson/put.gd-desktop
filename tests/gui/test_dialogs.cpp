@@ -1,0 +1,128 @@
+// put.gd's dialog component (src/ui/Dialog.h): the safe choice is the default
+// and Escape's, the action is named, and the dialog is put.gd's own panel where
+// put.gd draws its own window chrome. A regression here deletes something on
+// Enter or Escape, or brings the desktop's title bar back, without any error.
+#include "ui/Ui.h"
+#include <QApplication>
+#include <QColorDialog>
+#include <QDialogButtonBox>
+#include <QInputDialog>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QTimer>
+#include <QtTest>
+#include <memory>
+#include "fixtures/Waits.h"
+
+using namespace putgd;
+
+namespace {
+template<class Dialog> Dialog* openDialog() {
+    for (auto* widget : QApplication::topLevelWidgets())
+        if (auto* dialog = qobject_cast<Dialog*>(widget); dialog && dialog->isVisible()) return dialog;
+    return nullptr;
+}
+// Answers the next modal dialog of that type with a key press once it shows.
+template<class Dialog> void pressInNext(int key) {
+    auto* timer = new QTimer(qApp);
+    timer->setInterval(10);
+    QObject::connect(timer, &QTimer::timeout, timer, [timer, key] {
+        auto* dialog = openDialog<Dialog>();
+        if (!dialog) return;
+        timer->deleteLater();
+        auto* target = dialog->focusWidget() ? dialog->focusWidget() : static_cast<QWidget*>(dialog);
+        QTest::keyClick(target, Qt::Key(key));
+    });
+    timer->start();
+}
+}
+
+class DialogsTest : public QObject {
+    Q_OBJECT
+private slots:
+    void initTestCase() { Ui::apply(*qApp); Ui::WindowHeader::setCustomFrameOverride(1); }
+    void cleanupTestCase() { Ui::WindowHeader::setCustomFrameOverride(0); }
+
+    void confirmationKeepsTheSafeChoiceOnEnterAndEscape() {
+        QWidget parent;
+        parent.show();
+        for (const int key : {Qt::Key_Escape, Qt::Key_Return}) {
+            pressInNext<QMessageBox>(key);
+            QVERIFY2(!Ui::confirm(&parent, "Discard recording — put.gd", "Discard this recording?\nDeletes it.", "Discard recording", true),
+                     key == Qt::Key_Escape ? "Escape chose the action" : "Enter chose the action");
+        }
+        std::unique_ptr<QMessageBox> box(Ui::confirm(&parent, "Discard recording — put.gd", "Discard this recording?\nDeletes it.", "Discard recording", "Keep reviewing", true));
+        auto* action = box->findChild<QPushButton*>("confirmDiscard");
+        auto* keep = box->button(QMessageBox::Cancel);
+        QVERIFY(action && keep);
+        QCOMPARE(box->objectName(), QStringLiteral("confirmAction"));
+        QCOMPARE(action->text(), QStringLiteral("Discard recording"));
+        QCOMPARE(action->property("visualRole").toString(), QStringLiteral("danger"));
+        QCOMPARE(box->defaultButton(), keep);
+        QCOMPARE(box->escapeButton(), static_cast<QAbstractButton*>(keep));
+        // As the review and editor confirmations are opened: modality is set after the box is built.
+        box->setWindowModality(Qt::WindowModal);
+        box->open();
+        PUTGD_TRY_VERIFY(box->isVisible());
+        // put.gd's panel: no desktop frame, the safe choice before the action on the right.
+        QVERIFY(box->windowFlags().testFlag(Qt::FramelessWindowHint));
+        QVERIFY(box->testAttribute(Qt::WA_TranslucentBackground));
+        QVERIFY(keep->mapTo(box.get(), QPoint()).x() < action->mapTo(box.get(), QPoint()).x());
+        QCOMPARE(box->findChild<QLabel*>("qt_msgbox_informativelabel")->text(), QStringLiteral("Deletes it."));
+        action->click();
+        QCOMPARE(box->result(), int(QMessageBox::Yes));
+    }
+
+    void noticeClosesOnEscapeWithItsGlyph() {
+        QWidget parent;
+        parent.show();
+        QPointer<QMessageBox> notice = Ui::notice(&parent, "Error — put.gd", "Couldn't restore your saved History state.", Ui::DialogTone::Error);
+        QVERIFY(notice->findChild<QLabel*>("dialogGlyph"));
+        QCOMPARE(notice->defaultButton(), notice->findChild<QPushButton*>("dialogClose"));
+        QCOMPARE(notice->findChild<QPushButton*>("dialogClose")->text(), QStringLiteral("Close"));
+        // As the error notice is opened: setWindowModality resets a QMessageBox's window flags.
+        notice->setWindowModality(Qt::NonModal);
+        notice->show();
+        PUTGD_TRY_VERIFY(notice && notice->isVisible());
+        QVERIFY(notice->windowFlags().testFlag(Qt::FramelessWindowHint));
+        QTest::keyClick(notice->focusWidget() ? notice->focusWidget() : notice.data(), Qt::Key_Escape);
+        // It deletes itself once closed.
+        PUTGD_TRY_VERIFY(!notice);
+    }
+
+    void textQuestionNamesItsActionAndCancelsOnEscape() {
+        QWidget parent;
+        parent.show();
+        pressInNext<QInputDialog>(Qt::Key_Escape);
+        bool accepted = true;
+        QVERIFY(Ui::askText(&parent, "New Proton folder — put.gd", "Folder name", "put.gd", "Create folder", &accepted).isEmpty());
+        QVERIFY(!accepted);
+        QString action;
+        auto* timer = new QTimer(this);
+        timer->setInterval(10);
+        connect(timer, &QTimer::timeout, timer, [timer, &action] {
+            auto* dialog = openDialog<QInputDialog>();
+            if (!dialog) return;
+            timer->deleteLater();
+            action = dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->text();
+            dialog->setTextValue("  Shared  ");
+            QTest::keyClick(dialog->findChild<QLineEdit*>(), Qt::Key_Return);
+        });
+        timer->start();
+        QCOMPARE(Ui::askText(&parent, "New Proton folder — put.gd", "Folder name", "put.gd", "Create folder", &accepted), QStringLiteral("Shared"));
+        QVERIFY(accepted);
+        QCOMPARE(action, QStringLiteral("Create folder"));
+    }
+
+    void colorPickerCancelsOnEscape() {
+        QWidget parent;
+        parent.show();
+        pressInNext<QColorDialog>(Qt::Key_Escape);
+        QVERIFY(!Ui::chooseColor(Qt::red, &parent, "Custom color — put.gd").isValid());
+    }
+};
+
+QTEST_MAIN(DialogsTest)
+#include "test_dialogs.moc"
