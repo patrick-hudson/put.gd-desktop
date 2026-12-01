@@ -34,6 +34,10 @@ enum {
  graceMs=300,
  // The resident releases the selection right after starting the keeper.
  ownerExitMs=10000,
+ // How often the keeper asks again whether the resident still owns the selection.
+ // Hyprland 0.56 never tells data-control clients that a selection went away with
+ // its owner (no selection(nil) event), so the keeper can't wait to be told.
+ ownerCheckMs=100,
  // A paste that stops reading.
  stallMs=5000,
  maxTransfers=32,
@@ -56,8 +60,10 @@ static struct ext_data_control_device_v1* device;
 static uint32_t wlrName, wlrVersion;
 static struct offer* current;
 static enum state state=connecting;
-static int64_t deadline;
+static int64_t deadline,nextOwnerCheck;
 static bool finished;
+// A selection event arrived since the device was made.
+static bool selectionSeen;
 
 static int64_t nowMs(void)
 {
@@ -136,6 +142,7 @@ static void selection(void* data,struct ext_data_control_device_v1* d,struct ext
  struct offer* next=proxy?ext_data_control_offer_v1_get_user_data(proxy):NULL;
  if(next!=current)dropOffer(current);
  current=next;
+ selectionSeen=true;
  evaluate();
 }
 
@@ -170,6 +177,25 @@ static void sourceCancelled(void* data,struct ext_data_control_source_v1* source
  finished=true; // Pastes already under way still finish.
 }
 static const struct ext_data_control_source_v1_listener sourceListener={sourceSend,sourceCancelled};
+
+// Makes a new data device and waits for its first events: a new device is told the
+// current selection, also on a compositor that doesn't announce one going away.
+// Mir announces nothing while the selection is empty, so a finished round trip
+// with no selection event means an empty selection.
+static bool watchSelection(struct wl_display* display)
+{
+ if(device){
+  ext_data_control_device_v1_destroy(device);
+  dropOffer(current);
+  current=NULL;
+ }
+ selectionSeen=false;
+ device=ext_data_control_manager_v1_get_data_device(manager,seat);
+ ext_data_control_device_v1_add_listener(device,&deviceListener,NULL);
+ if(wl_display_roundtrip(display)<0)return false;
+ if(!selectionSeen)evaluate();
+ return true;
+}
 
 static void takeSelection(void)
 {
@@ -218,6 +244,12 @@ static int run(struct wl_display* display)
  for(;;){
   if(state==waitingForManager&&nowMs()>=deadline)takeSelection();
   else if(state==ownerPresent&&nowMs()>=deadline)return 0;
+  else if(state==ownerPresent&&nowMs()>=nextOwnerCheck){
+   // Still the resident's, as far as the compositor has said: ask again.
+   if(!watchSelection(display))return 1;
+   nextOwnerCheck=nowMs()+ownerCheckMs;
+   continue;
+  }
   if(finished&&transferCount==0)return 0;
   const int64_t now=nowMs();
   for(int i=transferCount-1;i>=0;--i)if(now-transfers[i].progressed>=stallMs)removeTransfer(i);
@@ -228,6 +260,7 @@ static int run(struct wl_display* display)
   for(int i=0;i<transferCount;++i)polled[i+1]=(struct pollfd){.fd=transfers[i].fd,.events=POLLOUT};
   int64_t wait=-1;
   if(state==waitingForManager||state==ownerPresent)wait=deadline>now?deadline-now:0;
+  if(state==ownerPresent&&nextOwnerCheck-now<wait)wait=nextOwnerCheck>now?nextOwnerCheck-now:0;
   if(transferCount&&(wait<0||wait>stallMs))wait=stallMs;
   const int ready=poll(polled,(nfds_t)transferCount+1,(int)wait);
   if(ready<0&&errno!=EINTR){wl_display_cancel_read(display);return 1;}
@@ -264,13 +297,10 @@ int main(void)
  // driven through the ext API, as the resident does.
  if(!manager&&wlrName)manager=wl_registry_bind(registry,wlrName,&zwlr_data_control_manager_v1_interface,wlrVersion<2?wlrVersion:2);
  if(!manager||!seat)return 1;
- device=ext_data_control_manager_v1_get_data_device(manager,seat);
- ext_data_control_device_v1_add_listener(device,&deviceListener,NULL);
- // Mir announces nothing while the selection is empty, so a finished round
- // trip with no event means an empty selection.
- if(wl_display_roundtrip(display)<0)return 1;
+ if(!watchSelection(display))return 1;
  state=ownerPresent;
  deadline=nowMs()+ownerExitMs;
+ nextOwnerCheck=nowMs()+ownerCheckMs;
  evaluate();
  return run(display);
 }
