@@ -73,7 +73,7 @@ private:
  void moveRow(int from,int to,bool keepFocus=true);void removeRows(QList<int> rows,bool ask,std::function<void(bool)> done={});
  void setCaption(int row,const QString& text);void setTitle(const QString& text);
  void setDestination(const QString& profileId,bool user);void setEncrypt(bool on,bool user);
- void discard(bool ask,std::function<void(bool)> done={});void share(std::function<void(Error,QJsonObject)> reply={});
+ void discard(bool ask,std::function<void(Error)> done={});void share(std::function<void(Error,QJsonObject)> reply={});
  void replaceEarlier(bool ask,std::function<void(bool)> done={});void removeUnavailable(bool ask,std::function<void(bool)> done={});
  // Rebuilds or updates the row widgets from draft_ and rows_, keeping focus on the same row.
  void rebuildTabOrder();void fitHeightOnce();void ensureFits();bool fitted_=false;

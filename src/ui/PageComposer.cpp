@@ -733,16 +733,22 @@ void PageComposer::flush(std::function<void(Error)> done){
  // Edits a failed save left behind are sent again first.
  afterSave_.append(std::move(done));if(!saving_)save();
 }
-void PageComposer::discard(bool askFirst,std::function<void(bool)> done){
+void PageComposer::discard(bool askFirst,std::function<void(Error)> done){
  // Asks only when there is typed work to lose; an untyped draft discards at once.
- if(askFirst&&typed()&&!ask("Discard draft — put.gd","Discard this draft?\nIts title and captions are lost.","Discard")){if(done)done(false);return;}
+ if(askFirst&&typed()&&!ask("Discard draft — put.gd","Discard this draft?\nIts title and captions are lost.","Discard")){if(done)done({"cancelled","Discard was cancelled.",{}});return;}
+ // Edits not yet sent are being thrown away anyway; a save already on its way is waited for, so the discard
+ // names the revision that save made and doesn't conflict with the window's own change.
  saveDelay_->stop();dirty_=false;
- session_.request("page.draft",{{"action","discard"},{"revision",double(revision_)}},this,[this,done](Error error,QJsonObject answer){
-  // A draft changed since the window read it (an agent added items) is not thrown away unseen.
-  if(error.code=="page_draft_conflict"){const auto current=error.details.value("current").toObject();if(current.contains("draft"))apply(current);else load();setStatus(QStringLiteral("The draft changed. Check it, then discard it again."),true);if(done)done(false);return;}
-  if(error){setStatus(error.message,true);if(done)done(false);return;}
+ if(saving_){afterSave_.append([this,done](Error){discard(false,done);});return;}
+ QJsonObject params{{"action","discard"}};
+ // The revision the window shows, once it has read one: a draft changed since (an agent added items) is not
+ // thrown away unseen.
+ if(revision_>=0)params["revision"]=double(revision_);
+ session_.request("page.draft",params,this,[this,done](Error error,QJsonObject answer){
+  if(error.code=="page_draft_conflict"){const auto current=error.details.value("current").toObject();if(current.contains("draft"))apply(current);else load();setStatus(QStringLiteral("The draft changed. Check it, then discard it again."),true);if(done)done(error);return;}
+  if(error){setStatus(error.message,true);if(done)done(error);return;}
   revision_=answer.value("revision").toInteger(-1);draft_=QJsonObject{{"title",""},{"profileId",""},{"encrypt",QJsonValue::Null},{"rows",QJsonArray{}},{"fromPage",""},{"editKind",""}};rows_={};
-  {const QSignalBlocker block(title_);title_->clear();}marked_.clear();earlier_=0;clearAddStatus();syncRows();updateLines();updateBand();load();if(done)done(true);
+  {const QSignalBlocker block(title_);title_->clear();}marked_.clear();earlier_=0;clearAddStatus();syncRows();updateLines();updateBand();load();if(done)done({});
  });
 }
 void PageComposer::share(std::function<void(Error,QJsonObject)> reply){
@@ -879,7 +885,7 @@ void PageComposer::command(const QJsonObject& params,std::function<void(Error,QJ
  if(action=="destination"){const auto id=params.value("profileId").toString();if(!params.value("profileId").isString()||destination(id).isEmpty()){reply({"page_unavailable","That destination can't show pages, or isn't saved.",{}},state());return;}setDestination(id,true);answer();return;}
  if(action=="encrypt"){if(!params.value("on").isBool()){reply(invalid,{});return;}const bool on=params.value("on").toBool();
   if(on&&!canEncrypt()){reply({"control_unavailable",destination(chosenProfile()).value("encrypt").toObject().value("reason").toString("This destination can't encrypt pages."),{}},state());return;}setEncrypt(on,true);answer();return;}
- if(action=="discard"){if(!confirmed&&typed()){question("Discard this draft? Its title and captions are lost.","Discard");return;}discard(false,[this,reply](bool){reply({},state());});return;}
+ if(action=="discard"){if(!confirmed&&typed()){question("Discard this draft? Its title and captions are lost.","Discard");return;}discard(false,[this,reply](Error error){reply(error,state());});return;}
  if(action=="share"){share(reply);return;}
  reply(invalid,{});
 }
