@@ -185,6 +185,10 @@ static const struct ext_data_control_source_v1_listener sourceListener={sourceSe
 static bool watchSelection(struct wl_display* display)
 {
  if(device){
+  // First everything the compositor has already told the old device: a copy
+  // by another app that is still unread must not be lost with it.
+  if(wl_display_roundtrip(display)<0)return false;
+  if(state!=ownerPresent||finished)return true;
   ext_data_control_device_v1_destroy(device);
   dropOffer(current);
   current=NULL;
