@@ -26,7 +26,7 @@ public:
  };
  explicit TooLargePrompt(Model,QWidget* parent=nullptr);
  // {phase: "too_large", width, height, megapixels, limitMegapixels, destination, uploadLabel,
- //  choices, saving, saved?, saveError?, fileDialog}
+ //  shown, choices (none while a copy saves), saving, saved?, saveError?, fileDialog}
  QJsonObject state() const;
  // upload or cancel; false once decided or for any other choice.
  bool choose(const QString& choice);

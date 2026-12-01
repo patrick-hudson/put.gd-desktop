@@ -472,7 +472,7 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
    // Quick redact (#1428) answers when recognition is done, under the recognition deadline.
    bool recognizing=false;for(const auto& entry:pending.params["commands"].toArray())recognizing=recognizing||entry.toObject()["op"]=="redactText";
    // #2134: a false-alarm report encodes the covered image and waits for the resident to save it.
-   const qint64 limit=pending.command=="apply"&&recognizing?qMax<qint64>(commandTimeoutMs_,textjob::maximumDeadlineMs+5000):pending.command=="reportFalseAlarm"?qMax<qint64>(commandTimeoutMs_,65000):commandTimeoutMs_;
+   const qint64 limit=pending.command=="apply"&&recognizing?qMax<qint64>(commandTimeoutMs_,textjob::maximumDeadlineMs+5000):pending.command=="reportFalseAlarm"||(oversized&&pending.command=="saveCopy")?qMax<qint64>(commandTimeoutMs_,65000):commandTimeoutMs_;
    outstanding.insert(id,{std::move(pending.reply),clock.elapsed()+limit});
   }
   for(auto it=outstanding.begin();it!=outstanding.end();){if(clock.elapsed()>it->deadline){it->reply({"editor_timeout","The editor did not answer this command in time",{}},{});if(expired.size()<256)expired.insert(it.key());it=outstanding.erase(it);}else ++it;}

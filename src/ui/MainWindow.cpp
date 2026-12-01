@@ -201,9 +201,10 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
    button->setMenu(options);button->setPopupMode(QToolButton::MenuButtonPopup);
   }
   if(action=="edit"){
-   // The button captures a region to edit; its menu edits an image that
-   // already exists instead and never starts a capture, so it stays usable
-   // when region capture is not. A dropped PNG or JPEG does the same.
+   // The button captures a region to edit. Its menu starts Edit scrolling
+   // region (#2183), or edits an image that already exists, which starts no
+   // capture and stays usable when region capture is not. A dropped PNG or
+   // JPEG does the same.
    editButton_=button;button->setAcceptDrops(true);button->installEventFilter(this);
    auto* sources=new QMenu(this);sources->setObjectName("editSourceMenu");
    // #2183: Edit scrolling region captures a scrolling region for the editor, on the edit route.

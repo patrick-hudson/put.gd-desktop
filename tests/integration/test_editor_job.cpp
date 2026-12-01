@@ -135,7 +135,7 @@ private slots:
    QVERIFY(waitPhase(*session,"editing"));
    auto state=ask(*session,"inspect");QVERIFY2(!state.error,qPrintable(state.error.code));
    QCOMPARE(state.result["phase"].toString(),QString("too_large"));QCOMPARE(state.result["width"].toInt(),1000);QCOMPARE(state.result["height"].toInt(),24001);
-   QCOMPARE(state.result["megapixels"].toDouble(),24.0);QCOMPARE(state.result["choices"].toArray(),QJsonArray({"upload","saveCopy","cancel"}));
+   QCOMPARE(state.result["megapixels"].toDouble(),24.1);QCOMPARE(state.result["choices"].toArray(),QJsonArray({"upload","saveCopy","cancel"}));
    QCOMPARE(ask(*session,"apply",{{"commands",QJsonArray{QJsonObject{{"op","undo"}}}}}).error.code,QString("editor_too_large"));
    if(upload){
     const auto copy=root.filePath("copy.png");

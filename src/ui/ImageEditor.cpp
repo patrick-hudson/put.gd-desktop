@@ -253,8 +253,10 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
   if(!files.input.seek(0))return QStringLiteral("the capture couldn't be read");
   QSaveFile target(path);
   if(!target.open(QIODevice::WriteOnly))return target.errorString();
-  QByteArray chunk;
-  while(!(chunk=files.input.read(1024*1024)).isEmpty())if(target.write(chunk)!=chunk.size()){target.cancelWriting();return target.errorString();}
+  QByteArray chunk;qint64 copied=0;
+  while(!(chunk=files.input.read(1024*1024)).isEmpty()){if(target.write(chunk)!=chunk.size()){target.cancelWriting();return target.errorString();}copied+=chunk.size();}
+  // A read that stopped early is never a saved copy.
+  if(copied!=files.input.size()){target.cancelWriting();return QStringLiteral("the capture couldn't be read");}
   if(!files.checkInput()){target.cancelWriting();return QStringLiteral("the capture changed in private staging");}
   if(!target.commit())return target.errorString();
   return {};

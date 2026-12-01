@@ -27,8 +27,9 @@
 namespace putgd {
 using Ui::Space;using Ui::space;
 namespace {
-// Megapixels to one decimal, rounded down, so a capture just over the limit never reads as the limit itself.
-QString megapixels(qint64 pixels){return QLocale(QLocale::English).toString(std::floor(double(pixels)/100000.0)/10.0,'f',1);}
+// Megapixels to one decimal, rounded up, so a capture just over the limit never reads as the limit itself.
+double megapixelValue(qint64 pixels){return std::ceil(double(pixels)/100000.0)/10.0;}
+QString megapixels(qint64 pixels){return QLocale(QLocale::English).toString(megapixelValue(pixels),'f',1);}
 }
 QString TooLargePrompt::summary(int width,int height,qint64 limitPixels){
  const QLocale english(QLocale::English);
@@ -122,9 +123,9 @@ bool TooLargePrompt::choose(const QString& choice){
  decided_=true;refresh();emit chosen(choice);return true;
 }
 QJsonObject TooLargePrompt::state() const {
- QJsonObject out{{"phase","too_large"},{"width",model_.width},{"height",model_.height},{"megapixels",std::floor(double(qint64(model_.width)*model_.height)/100000.0)/10.0},
+ QJsonObject out{{"phase","too_large"},{"width",model_.width},{"height",model_.height},{"megapixels",megapixelValue(qint64(model_.width)*model_.height)},
   {"limitMegapixels",double(model_.limitPixels)/1000000.0},{"destination",model_.destination},{"uploadLabel",upload_->text()},{"shown",isVisible()},
-  {"choices",decided_?QJsonArray{}:QJsonArray{"upload","saveCopy","cancel"}},{"saving",saving_},{"fileDialog",chooser_->state()}};
+  {"choices",decided_||saving_?QJsonArray{}:QJsonArray{"upload","saveCopy","cancel"}},{"saving",saving_},{"fileDialog",chooser_->state()}};
  if(!saved_.isEmpty())out["saved"]=saved_;
  if(!saveError_.isEmpty())out["saveError"]=saveError_;
  return out;
