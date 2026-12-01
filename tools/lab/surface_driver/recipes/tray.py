@@ -465,10 +465,11 @@ def _pixel_menu(ctx, labels, glyphs):
                 image = _settled_menu(ctx, box, showing)
                 opened.update(image=image)
                 top = _read_menu(ctx, image, box, labels=labels)
-                rest += top
                 clickable = tray_pixels.align(labels, top)
                 if clickable[0] is not None:
                     break
+            # Only the view the rows are clicked in is checked: a part-way view's cut rows are no text.
+            rest += top
             opened.update(image=image)
         unknown = tray_pixels.unknown_lines(labels, first + rest)
         ctx.note('tray_menu_drawn=' + json.dumps(dict(box=list(box), lines=[l['text'] for l in first],
