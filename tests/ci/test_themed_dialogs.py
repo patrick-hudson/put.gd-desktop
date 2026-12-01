@@ -20,7 +20,7 @@ STOCK = re.compile(r'\b(QInputDialog|QColorDialog|QErrorMessage|QProgressDialog|
 MESSAGE_BOX = re.compile(r'new\s+QMessageBox\b|\bQMessageBox\s+\w+\s*[({]|public\s+QMessageBox\b'
                          r'|QMessageBox::(?:warning|information|critical|question|about|aboutQt)\s*\(')
 # A dialog built by hand: framed with Ui::frameDialog in the same .h/.cpp pair, or opted out.
-HAND_BUILT = re.compile(r'new\s+QDialog\s*\(|public\s+QDialog\b')
+HAND_BUILT = re.compile(r'new\s+QDialog\s*\(|public\s+QDialog\b|(?<![:\w])QDialog\s+\w+\s*[({;]')
 FRAMED = re.compile(r'\bframeDialog\s*\(')
 OPT_OUT = 'dialog-frame:'
 FILE_CHOOSER = {'ui/FileDialog.cpp', 'ui/FileDialog.h'}
@@ -131,8 +131,9 @@ class Detection(unittest.TestCase):
                            'ui/C.cpp': 'C::C(QWidget* p):QDialog(p){Ui::frameDialog(this);}\n',
                            'ui/D.cpp': '// dialog-frame: a viewer\nauto* d=new QDialog(this);\n'
                                        'auto* e=new QDialog(this); // dialog-frame: another viewer\n',
-                           'ui/E.cpp': 'auto* d=new QDialog(this);Ui::frameDialog(d);\nauto* e=new QDialog(this);\n'})
-        self.assertEqual(sorted({name for name, _, _ in check(src)}), ['src/ui/A.cpp', 'src/ui/E.cpp'])
+                           'ui/E.cpp': 'auto* d=new QDialog(this);Ui::frameDialog(d);\nauto* e=new QDialog(this);\n',
+                           'ui/F.cpp': 'QDialog dialog(this);dialog.exec();\n'})
+        self.assertEqual(sorted({name for name, _, _ in check(src)}), ['src/ui/A.cpp', 'src/ui/E.cpp', 'src/ui/F.cpp'])
 
 
 if __name__ == '__main__':

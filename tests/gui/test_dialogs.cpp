@@ -94,6 +94,21 @@ private slots:
         QTest::keyClick(notice->focusWidget() ? notice->focusWidget() : notice.data(), Qt::Key_Escape);
         // It deletes itself once closed.
         PUTGD_TRY_VERIFY(!notice);
+        // A heading a little wider than the column (QMessageBox leaves text under 500 px
+        // unwrapped) wraps inside it, whole, even after later layout passes.
+        QPointer<QMessageBox> wide = Ui::notice(&parent, "Error — put.gd", "Couldn't save your draft: another put.gd window holds it open.", Ui::DialogTone::Error);
+        wide->show();
+        PUTGD_TRY_VERIFY(wide && wide->isVisible());
+        auto* heading = wide->findChild<QLabel*>("qt_msgbox_label");
+        QApplication::processEvents();
+        // The case itself: wider than the column, narrower than QMessageBox's soft limit.
+        const int natural = heading->fontMetrics().horizontalAdvance(heading->text());
+        QVERIFY2(natural > heading->width() - heading->contentsMargins().right() && natural < 500, qPrintable(QString("natural %1, column %2").arg(natural).arg(heading->width())));
+        QVERIFY(heading->wordWrap());
+        QVERIFY2(heading->height() >= heading->heightForWidth(heading->width()), "the heading is cut off");
+        auto* close = wide->findChild<QPushButton*>("dialogClose");
+        QVERIFY(heading->mapTo(wide.data(), QPoint(0, heading->height())).y() <= close->mapTo(wide.data(), QPoint()).y());
+        wide->close();
     }
 
     void textQuestionNamesItsActionAndCancelsOnEscape() {

@@ -236,9 +236,18 @@ Message* message(QWidget* parent, DialogTone tone, const QString& title, const Q
     box->setTextFormat(Qt::PlainText);
     box->setProperty("confirmationText", text);
     if (split >= 0) box->setInformativeText(text.mid(split + 1).trimmed());
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+    // Always put.gd's own layout, never a platform theme's message box.
+    box->setOption(QMessageBox::Option::DontUseNativeDialog);
+#endif
     // The type roles of put.gd's other dialogs and prompts: a section title over body text.
     if (auto* heading = box->findChild<QLabel*>("qt_msgbox_label")) role(heading, "sectionTitle");
-    if (auto* consequence = box->findChild<QLabel*>("qt_msgbox_informativelabel")) role(consequence, "body");
+    if (auto* consequence = box->findChild<QLabel*>("qt_msgbox_informativelabel")) {
+        role(consequence, "body");
+        // Messages are plain text, the explanation as well as the heading.
+        consequence->setTextFormat(Qt::PlainText);
+        consequence->setOpenExternalLinks(false);
+    }
     return box;
 }
 
@@ -387,6 +396,8 @@ QColor chooseColor(const QColor& initial, QWidget* parent, const QString& title,
     dialog.setObjectName(QStringLiteral("chooseColor"));
     // put.gd's own picker on every desktop, so it can be drawn as a put.gd panel.
     dialog.setOption(QColorDialog::DontUseNativeDialog);
+    // The native picker took the colour in the constructor; the widgets made now start from it too.
+    dialog.setCurrentColor(initial);
     dialog.setWindowTitle(title);
     if (auto* column = qobject_cast<QBoxLayout*>(dialog.layout())) {
         column->setContentsMargins(space(Space::xl), space(Space::l) + space(Space::xs), space(Space::xl), space(Space::l));
