@@ -678,6 +678,9 @@ int main(int argc,char** argv){
    window.navigate("settings");if(!tabs)tabs=window.findChild<QTabWidget*>("settingsTabs");if(!tabs)return false;
    for(const auto& [key,name]:QList<std::pair<QString,QString>>{{"General","general"},{"Capture","capture"},{"Output","save-share"},{"Text","text"},{"Shortcuts","hotkeys"},{"Advanced","advanced"},{"Errors","errors"}}){if(key=="Errors"){for(int i=0;i<tabs->count();++i)if(tabs->tabText(i)==key)tabs->setCurrentIndex(i);}else if(!settingsPage(tabs,key))return false;putgd::test::settle(60);if(!shoot(prefix+"settings-"+name+"-"+suffix))return false;}
   }
+  // The longer S3 form, last, so the Proton states above keep their loaded account.
+  window.navigate("destinations");if(auto* destinations=window.findChild<QListWidget*>("destinationList");destinations&&destinations->count()>1)destinations->setCurrentRow(1);else return false;
+  for(const auto& [suffix,size]:sizes){window.resize(size);putgd::test::settle(100);if(!shoot(prefix+"destinations-s3-"+suffix))return false;}
   window.resize(before);window.navigate("history");putgd::test::settle(100);
   QSaveFile file(catalogShard().path(output,prefix+"responsive-measurements.json"));return file.open(QIODevice::WriteOnly)&&file.write(QJsonDocument(report).toJson())>0&&file.commit();
  };

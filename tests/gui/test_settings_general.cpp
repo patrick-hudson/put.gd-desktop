@@ -99,22 +99,28 @@ private slots:
     QVERIFY(settings->showPage(page));auto* scroll=qobject_cast<QScrollArea*>(settings->findChild<QTabWidget*>("settingsTabs")->currentWidget());QVERIFY(scroll);
     QWidget* column=nullptr;for(auto* widget:scroll->widget()->findChildren<QWidget*>())if(widget->objectName().endsWith("PreferenceColumn"))column=widget;QVERIFY(column);
     const int room=scroll->viewport()->width()-2*Ui::space(Ui::Space::xxl);
-    PUTGD_TRY_COMPARE(column->width(),Ui::contentWidth(room,true));
+    const auto rule=page=="Shortcuts"?Ui::keyRows:Ui::ColumnRule{};PUTGD_TRY_COMPARE(column->width(),Ui::contentWidth(room,true,rule));
     const auto answer=inspect(page);const int columns=answer["columns"].toInt();
-    QCOMPARE(columns,Ui::splitsInto2(room)?2:1);QCOMPARE(answer["contentWidth"].toInt(),column->width());
-    QVERIFY2(column->width()<=(columns==2?2*Ui::scaled(Ui::Metric::twoColumnMaximum)+Ui::space(Ui::Space::xxl):Ui::scaled(Ui::Metric::contentColumn)),qPrintable(page));
-    // Wider than the old fixed 760 column wherever the window has the room.
-    if(room>=Ui::scaled(Ui::Metric::contentColumn))QVERIFY(column->width()>=Ui::scaled(Ui::Metric::contentColumn));
+    QCOMPARE(columns,Ui::splitsInto2(room,page=="Shortcuts"?Ui::keyRows:Ui::ColumnRule{})?2:1);QCOMPARE(answer["contentWidth"].toInt(),column->width());
+    QVERIFY2(column->width()<=(columns==2?2*Ui::scaled(rule.maximum)+Ui::columnGap():Ui::scaled(rule.single)),qPrintable(page));
+    // As wide as the rule allows wherever the window has the room (the old layout stayed at 760).
+    if(room>=Ui::scaled(rule.single))QVERIFY(column->width()>=Ui::scaled(rule.single));
+    // Choices and captions are sized on a later event loop pass, so these must still hold once it ran:
+    const auto pageProblem=[&]()->QString{
     for(auto* widget:scroll->widget()->findChildren<QWidget*>()){
      if(!widget->isVisibleTo(scroll)||widget->isWindow())continue;
      // Nothing reaches past the page: no clipping and no sideways scrolling.
      const int right=widget->mapTo(scroll->widget(),QPoint(widget->width(),0)).x();
-     QVERIFY2(right<=scroll->viewport()->width(),qPrintable(QString("%1 %2x%3: %4 ends at %5 of %6").arg(page).arg(size.width()).arg(size.height()).arg(widget->objectName()+":"+widget->metaObject()->className()).arg(right).arg(scroll->viewport()->width())));
+     if(!(right<=scroll->viewport()->width()))return QString("%1 %2x%3: %4 ends at %5 of %6").arg(page).arg(size.width()).arg(size.height()).arg(widget->objectName()+":"+widget->metaObject()->className()).arg(right).arg(scroll->viewport()->width());
      // A caption wraps only when its row is narrower than its one line.
      if(auto* label=qobject_cast<QLabel*>(widget);label&&label->property("uiFitCaption").toBool()){
       const int line=label->fontMetrics().horizontalAdvance(QString(label->text()).replace("&&","&"));int help=0;for(auto* button:label->parentWidget()->findChildren<QToolButton*>(Qt::FindDirectChildrenOnly))help+=button->width()+Ui::space(Ui::Space::xs);
-      if(label->parentWidget()->width()>=line+help+Ui::space(Ui::Space::xs))QVERIFY2(label->heightForWidth(label->width())==label->heightForWidth(QWIDGETSIZE_MAX),qPrintable(QString("%1 %2: \"%3\" wraps at %4 of %5").arg(page).arg(size.width()).arg(label->text()).arg(label->width()).arg(line)));}
+      if(label->parentWidget()->width()>=line+help+Ui::space(Ui::Space::xs))if(!(label->heightForWidth(label->width())==label->heightForWidth(QWIDGETSIZE_MAX)))return QString("%1 %2: \"%3\" wraps at %4 of %5").arg(page).arg(size.width()).arg(label->text()).arg(label->width()).arg(line);}
     }
+    // Every caption starts at its card's inner edge (the rows' 16 px inset), however wide its value is.
+    {int edge=-1;for(auto* label:scroll->widget()->findChildren<QLabel*>())if(label->property("uiFitCaption").toBool()&&label->isVisibleTo(scroll)){QWidget* card=label;while(card&&!card->property("preferenceCard").toBool())card=card->parentWidget();if(!card)continue;const int x=label->mapTo(card,QPoint()).x();if(edge<0)edge=Ui::space(Ui::Space::l);if(!(edge==x))return QString("%1 %2: \"%3\" starts at %4 in its card, other captions at %5").arg(page).arg(size.width()).arg(label->text()).arg(x).arg(edge);}}
+     return {};};
+    {const auto settled=[&]{const auto problem=pageProblem();if(!problem.isEmpty())qWarning("%s",qPrintable(problem));return problem.isEmpty();};PUTGD_VERIFY_STEADY(settled(),120);}
     // In two columns, the sections, keyboard order and the agent answer read left column first.
     if(columns==2){
      QWidget* owner=nullptr;for(auto* widget:scroll->widget()->findChildren<QWidget*>())if(page=="Shortcuts"?widget->objectName()=="shortcutGroups":widget->objectName().endsWith("PreferenceSections"))owner=widget;
@@ -128,6 +134,16 @@ private slots:
     }
    }
   }
+  // Opening a section's disclosure at a fixed width never moves a section to the other column, and
+  // crossing the breakpoint and back keeps the focused control focused.
+  {window.resize(1920,1080);QVERIFY(settings->showPage("Shortcuts"));auto* groups=settings->findChild<QWidget*>("shortcutGroups");auto* flow=dynamic_cast<Ui::CardColumns*>(groups->layout());QVERIFY(flow);
+   const int room=qobject_cast<QScrollArea*>(settings->findChild<QTabWidget*>("settingsTabs")->currentWidget())->viewport()->width()-2*Ui::space(Ui::Space::xxl);
+   PUTGD_TRY_COMPARE(flow->columns(),Ui::splitsInto2(room,Ui::keyRows)?2:1);
+   const auto columnsNow=[&]{QList<int> out;for(int i=0;i<flow->count();++i)out<<flow->columnOf(flow->itemAt(i));return out;};const auto placed=columnsNow();
+   auto* help=settings->findChild<QToolButton*>("shortcutHelpToggle");QVERIFY(help);help->click();PUTGD_TRY_VERIFY(settings->findChild<QLabel*>("shortcutHelp")->isVisible());PUTGD_COMPARE_STEADY(columnsNow(),placed,200);help->click();
+   window.activateWindow();auto* field=settings->findChild<QWidget*>("recordRegionShortcut");field->setFocus(Qt::TabFocusReason);
+   window.resize(window.minimumSize());PUTGD_TRY_COMPARE(flow->columns(),1);window.resize(1920,1080);PUTGD_TRY_COMPARE(columnsNow(),placed);
+   if(window.isActiveWindow())QVERIFY(field->hasFocus());}
   // Hotkeys keep every row, name and agent answer in their groups.
   const auto hotkeys=inspect("Shortcuts")["cards"].toArray();QCOMPARE(hotkeys.size(),1);QCOMPARE(hotkeys[0].toObject()["rows"].toArray().size(),int(Settings::shortcutOrder().size())+1);
   for(const auto& action:Settings::shortcutOrder())QVERIFY2(settings->findChild<QLineEdit*>("shortcut"+action.left(1).toUpper()+action.mid(1)),qPrintable(action));

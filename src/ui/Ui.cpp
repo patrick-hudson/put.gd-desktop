@@ -2443,11 +2443,15 @@ private:
 }
 void responsiveColumns(QBoxLayout* layout, QWidget* watched, int threshold) { new ColumnSwitch(layout, watched, threshold); }
 
-bool splitsInto2(int room) { return room >= 2 * scaled(Metric::twoColumnMinimum) + space(Space::xxl); }
-int contentWidth(int room, bool splits) {
+int columnGap() { return space(Space::xxl); }
+namespace {
+int columnMinimum(const ColumnRule& rule) { return int(std::lround(rule.minimum * std::min(textScale() * applicationScale(), qreal(1.25)))); }
+}
+bool splitsInto2(int room, const ColumnRule& rule) { return room >= 2 * columnMinimum(rule) + columnGap(); }
+int contentWidth(int room, bool splits, const ColumnRule& rule) {
     room = qMax(0, room);
-    if (splits && splitsInto2(room)) return qMin(room, 2 * scaled(Metric::twoColumnMaximum) + space(Space::xxl));
-    return qMin(room, scaled(Metric::contentColumn));
+    if (splits && splitsInto2(room, rule)) return qMin(room, 2 * scaled(rule.maximum) + columnGap());
+    return qMin(room, scaled(rule.single));
 }
 CardColumns::CardColumns(QWidget* parent) : QLayout(parent) { setContentsMargins(0, 0, 0, 0); }
 CardColumns::~CardColumns() { while (auto* item = takeAt(0)) delete item; }
@@ -2462,11 +2466,11 @@ QLayoutItem* CardColumns::takeAt(int index) {
 int CardColumns::itemHeight(QLayoutItem* item, int width) const {
     return item->hasHeightForWidth() ? item->heightForWidth(width) : item->sizeHint().height();
 }
-CardColumns::Plan CardColumns::plan(int width) const {
+CardColumns::Plan CardColumns::plan(int width, bool commit) const {
     Plan result;
     for (auto* item : items_) if (!item->isEmpty()) result.shown.append(item);
-    const int gap = space(Space::xxl), rowGap = spacing() < 0 ? space(Space::xxl) : spacing();
-    result.columns = result.shown.size() >= 2 && splitsInto2(width) ? 2 : 1;
+    const int gap = columnGap(), rowGap = spacing() < 0 ? space(Space::xxl) : spacing();
+    result.columns = result.shown.size() >= 2 && splitsInto2(width, rule_) ? 2 : 1;
     result.column = result.columns == 2 ? (width - gap) / 2 : width;
     QList<int> heights;
     for (auto* item : result.shown) heights.append(itemHeight(item, result.column));
@@ -2476,39 +2480,45 @@ CardColumns::Plan CardColumns::plan(int width) const {
         result.height = stack(0, result.split);
         return result;
     }
-    // Keep the split while only heights change; choose it again for a new width or shown set.
-    if (splitKey_ != result.shown || splitWidth_ != width || split_ < 1 || split_ >= result.shown.size()) {
-        int best = 1, bestHeight = std::numeric_limits<int>::max();
+    // A placed split stays while the shown sections and the column count do; a section opening or
+    // closing, or the window widening within two columns, never moves one to the other column.
+    int split = split_;
+    if (splitKey_ != result.shown || split < 1 || split >= result.shown.size()) {
+        int bestHeight = std::numeric_limits<int>::max();
         for (int k = 1; k < result.shown.size(); ++k) {
             const int tallest = qMax(stack(0, k), stack(k, int(result.shown.size())));
-            if (tallest < bestHeight) { bestHeight = tallest; best = k; }
+            if (tallest < bestHeight) { bestHeight = tallest; split = k; }
         }
-        splitKey_ = result.shown; splitWidth_ = width; split_ = best;
+        if (commit) { splitKey_ = result.shown; split_ = split; }
     }
-    result.split = split_;
+    result.split = split;
     result.height = qMax(stack(0, result.split), stack(result.split, int(result.shown.size())));
     return result;
 }
 int CardColumns::heightForWidth(int width) const {
     const auto margins = contentsMargins();
-    return plan(width - margins.left() - margins.right()).height + margins.top() + margins.bottom();
+    return plan(width - margins.left() - margins.right(), false).height + margins.top() + margins.bottom();
 }
 QSize CardColumns::sizeHint() const {
     int width = 0;
     for (auto* item : items_) if (!item->isEmpty()) width = qMax(width, item->sizeHint().width());
+    const auto margins = contentsMargins();
+    width += margins.left() + margins.right();
     return {width, heightForWidth(qMax(width, geometry().width()))};
 }
 QSize CardColumns::minimumSize() const {
-    int width = 0;
-    for (auto* item : items_) if (!item->isEmpty()) width = qMax(width, item->minimumSize().width());
+    // Height comes from heightForWidth at the width the layout is given.
+    int width = 0, height = 0;
+    for (auto* item : items_) if (!item->isEmpty()) { width = qMax(width, item->minimumSize().width()); height = qMax(height, item->minimumSize().height()); }
     const auto margins = contentsMargins();
-    return {width + margins.left() + margins.right(), heightForWidth(qMax(width, geometry().width()))};
+    return {width + margins.left() + margins.right(), height + margins.top() + margins.bottom()};
 }
 void CardColumns::setGeometry(const QRect& rect) {
     QLayout::setGeometry(rect);
     const auto area = contentsRect();
-    placed_ = plan(area.width());
-    const int gap = space(Space::xxl), rowGap = spacing() < 0 ? space(Space::xxl) : spacing();
+    if (plan(area.width(), false).columns == 1) splitKey_.clear();
+    placed_ = plan(area.width(), true);
+    const int gap = columnGap(), rowGap = spacing() < 0 ? space(Space::xxl) : spacing();
     int y[2] = {area.top(), area.top()};
     for (int i = 0; i < placed_.shown.size(); ++i) {
         auto* item = placed_.shown[i];

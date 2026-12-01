@@ -70,7 +70,10 @@ QString ErrorLogPage::stepLabel(const QString& step,const QString& kind) {
 ErrorLogPage::ErrorLogPage(UiSession& session,QWidget* parent):QWidget(parent),session_(session) {
  setObjectName("errorLogPage");
  auto* outer=new QVBoxLayout(this);outer->setContentsMargins(0,0,0,0);outer->setSpacing(0);
- auto* body=new Ui::Surface("preferencePage",{},this);body->setObjectName("errorLogBody");outer->addWidget(body,1);
+ // A short window scrolls the page, as other Settings pages do, rather than squeezing the table
+ // under its pager (#responsive).
+ auto* page=new QScrollArea(this);page->setObjectName("errorLogScroll");page->setWidgetResizable(true);page->setFrameShape(QFrame::NoFrame);page->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);outer->addWidget(page,1);
+ auto* body=new Ui::Surface("preferencePage",{},this);body->setObjectName("errorLogBody");page->setWidget(body);
  auto* box=new QVBoxLayout(body);box->setContentsMargins(space(Space::xxl),qMin(Ui::pageHeaderTop(),space(Space::l)),space(Space::xxl),space(Space::xl));box->setSpacing(space(Space::l));
  // The same header as the other Settings pages: title and one line of what it is for.
  auto* heading=new QLabel("Error log",body);heading->setObjectName("settingsPageHeadingErrors");Ui::role(heading,"title");heading->setMinimumHeight(Ui::scaled(Ui::Metric::control));heading->setAlignment(Qt::AlignLeft|Qt::AlignVCenter);
@@ -104,6 +107,17 @@ ErrorLogPage::ErrorLogPage(UiSession& session,QWidget* parent):QWidget(parent),s
  // Fixed widths that fit their usual text ("Yesterday 23:59", "Destination test"); the message takes the rest.
  for(const auto& [column,width]:QList<std::pair<int,int>>{{TimeColumn,128},{ActionColumn,136},{ItemColumn,200},{DestinationColumn,150},{StatusColumn,88}}){table_->header()->setSectionResizeMode(column,QHeaderView::Interactive);table_->setColumnWidth(column,Ui::scaled(width));}
  table_->header()->setSectionResizeMode(MessageColumn,QHeaderView::Stretch);table_->setMinimumHeight(Ui::scaled(160));
+ // When the table is too narrow for every column, Item, then Destination, then Action give way so the
+ // message keeps room to be read; the selected entry's details below still show all of them.
+ class ColumnFit final:public QObject{public:explicit ColumnFit(QTreeWidget* table):QObject(table),table_(table){table->viewport()->installEventFilter(this);}
+ protected:bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::Resize)fit();return false;}
+ private:
+  void fit(){const QList<std::pair<int,int>> widths{{TimeColumn,128},{ActionColumn,136},{ItemColumn,200},{DestinationColumn,150},{StatusColumn,88}};const auto width=[&](int column){for(const auto& [c,w]:widths)if(c==column)return Ui::scaled(w);return 0;};
+   int needed=Ui::scaled(240);for(const auto& [column,ignored]:widths)needed+=width(column);QList<int> hidden;
+   for(int column:{int(ItemColumn),int(DestinationColumn),int(ActionColumn)}){if(needed<=table_->viewport()->width())break;hidden.append(column);needed-=width(column);}
+   for(int column:{int(ItemColumn),int(DestinationColumn),int(ActionColumn)})if(table_->header()->isSectionHidden(column)!=hidden.contains(column))table_->header()->setSectionHidden(column,hidden.contains(column));}
+  QTreeWidget* table_;};
+ new ColumnFit(table_);
  listBox->addWidget(table_,1);
  empty_=new QLabel("No errors.",listPane);empty_->setObjectName("errorLogEmpty");empty_->setWordWrap(true);empty_->setAlignment(Qt::AlignCenter);Ui::role(empty_,"muted");empty_->hide();listBox->addWidget(empty_);
  auto* pager=new QHBoxLayout;pager->setSpacing(space(Space::s));pageText_=new QLabel(listPane);pageText_->setObjectName("errorLogPageText");Ui::role(pageText_,"meta");pager->addWidget(pageText_,1);
