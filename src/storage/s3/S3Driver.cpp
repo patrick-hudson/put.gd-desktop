@@ -1942,7 +1942,13 @@ void NetworkS3Driver::testDestination(const Destination& destination, DurableChe
                     reply(result, {"s3_multipart_permission", message, multipart.details});
                     return;
                 }
-                if (reachable) { reply(result, removed.error); return; }
+                if (reachable) {
+                    // The test file is uploaded by now: a failed delete (even one never sent) leaves it.
+                    auto error = removed.error;
+                    if (error) error.message = "The test upload and link worked, but put.gd couldn't delete the test file: " + error.message + " Check the bucket for the test file before testing again.";
+                    reply(result, error);
+                    return;
+                }
                 Error error{"public_url_unreachable", destination.settings.value("linkMode")=="presigned"?"The test upload worked, but expiring link access didn't work as expected. The signed URL must work and unsigned access must be denied. Check the bucket policy and Endpoint.":"The test upload worked, but the public link didn't return the test file. Check Link domain and the bucket's public-read policy or ACL settings.", {}};
                 if (removed.error) error.message += " Cleanup also failed: " + removed.error.message;
                 else if (removed.status != "removed" && removed.status != "missing") error.message += " Couldn't confirm the test file was deleted. Check the bucket for the test file before testing again.";
