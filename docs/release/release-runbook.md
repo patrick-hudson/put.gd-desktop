@@ -274,13 +274,17 @@ build the promotion by hand:
    promote.git = lambda root, *a, **k: '' if a[0] == 'fetch' else git(root, *a, **k)
    plan = promote.plan(Path('.'), remote='pin', repository='patrick-hudson/put.gd-desktop',
                       released=promote.changelog.released_tags)
+   if plan['changelog'] is None:
+       sys.exit('CHANGELOG.md already has an [Unreleased] section')
    Path('CHANGELOG.md').write_text(plan['changelog'])
    PY
    git update-ref -d refs/remotes/pin/nightly
    git update-ref -d refs/remotes/pin/main
    ```
 
-   Check that the branch's diff against the commit is `CHANGELOG.md` only.
+   If the commit already has an `[Unreleased]` section, the snippet stops: check
+   that the section lists only that commit's changes before going on. Check that
+   the branch's diff against the commit is `CHANGELOG.md` only.
 2. Open the promotion pull request into `main` from that branch, and say in its
    body which later merges it leaves out.
 3. Open a pull request into `nightly` whose head is that same `CHANGELOG.md`
