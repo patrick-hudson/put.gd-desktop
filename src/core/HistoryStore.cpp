@@ -151,8 +151,12 @@ void HistoryStore::relocate(Operation& op) const {
    if(item.encrypt.contains("page"))item.encrypt["page"]=move(item.encrypt.value("page").toObject());
    if(item.encrypt.contains("data")){auto data=item.encrypt.value("data").toObject();data["artifact"]=move(data.value("artifact").toObject());item.encrypt["data"]=data;}
   }
-  // #2179: a page's built file and its covered copies sit in its operation's folder too.
-  if(item.isPage())item.page=relocatePage(item.page,op.id);
+  // #2179: a page's built file and its covered copies sit in its operation's folder too, and so does its bundle, the
+  // item's artifact, under the page job's own file name rather than the History ID.
+  if(item.isPage()){
+   item.page=relocatePage(item.page,op.id);
+   if(const auto file=QFileInfo(artifact.path).fileName();!file.isEmpty()&&file!=artifact.id)artifact.path=relocated(artifact.path,artifactPath(root_,op.id,file),"/artifacts/"+op.id+"/"+file);
+  }
  }
 }
 QJsonObject HistoryStore::relocatePage(QJsonObject page,const QString& operationId) const {

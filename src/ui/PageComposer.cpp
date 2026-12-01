@@ -465,8 +465,28 @@ void PageComposer::apply(const QJsonObject& answer){
  syncRows();updateLines();updateBand();
  if(isVisible()&&!fitted_)QTimer::singleShot(0,this,[this]{fitHeightOnce();});
 }
+QJsonObject PageComposer::keepLocalEdits(QJsonObject theirs,bool& kept) const{
+ if(draft_.value("title").toString()!=base_.value("title").toString()&&theirs.value("title").toString()!=draft_.value("title").toString()){theirs["title"]=draft_.value("title");kept=true;}
+ // A row is the same row by its History item, or for an item kept from an earlier page (no History item of its
+ // own) by that page, its bytes and name; a repeat of the same item counts as the next one.
+ const auto keys=[](const QJsonArray& list){QStringList out;QHash<QString,int> seen;for(const auto& v:list){const auto o=v.toObject();const auto id=o.value("historyId").toString();
+  const auto key=(id.isEmpty()?QStringLiteral("page:%1:%2:%3").arg(o.value("pageSource").toString(),o.value("sha256").toString(),o.value("name").toString()):id)+QStringLiteral("#%1").arg(seen[id.isEmpty()?o.value("pageSource").toString()+o.value("sha256").toString()+o.value("name").toString():id]++);out<<key;}return out;};
+ QHash<QString,QString> before,mine;{const auto list=base_.value("rows").toArray();const auto k=keys(list);for(int i=0;i<list.size();++i)before.insert(k[i],list.at(i).toObject().value("caption").toString());}
+ {const auto list=draft_.value("rows").toArray();const auto k=keys(list);for(int i=0;i<list.size();++i){const auto caption=list.at(i).toObject().value("caption").toString();if(caption!=before.value(k[i]))mine.insert(k[i],caption);}}
+ auto rows=theirs.value("rows").toArray();const auto theirKeys=keys(rows);
+ for(int i=0;i<rows.size();++i){auto o=rows.at(i).toObject();const auto& id=theirKeys[i];if(mine.contains(id)&&o.value("caption").toString()!=mine.value(id)){o["caption"]=mine.value(id);rows[i]=o;kept=true;}}
+ theirs["rows"]=rows;return theirs;
+}
 void PageComposer::showAdded(const QJsonObject& answer){
- const int added=answer.value("added").toInt();apply(answer);const int count=int(rowWidgets_.size());
+ const int added=answer.value("added").toInt();
+ // A caption or title still waiting on its save isn't lost to History's add: it goes back on the rows, and is saved
+ // on the draft the add made (#2179 P13).
+ if(saving_||dirty_||saveDelay_->isActive()){
+  bool kept=false;auto merged=answer;merged["draft"]=keepLocalEdits(answer.value("draft").toObject(),kept);
+  apply(merged);base_=answer.value("draft").toObject();
+  if(kept){if(saving_)dirty_=true;else{saveDelay_->stop();save();}}
+ }else apply(answer);
+ const int count=int(rowWidgets_.size());
  earlier_=std::max(0,count-added);addLines_.clear();marked_.clear();
  if(added>0){
   Line line{QStringLiteral("Added %1 (%2 total).").arg(items(added)).arg(count)};if(earlier_>0){line.action="replaceEarlier";line.actionLabel=QStringLiteral("Replace the earlier %1").arg(earlier_);}line.error=false;line.blocks=false;addLines_<<line;
@@ -879,23 +899,16 @@ void PageComposer::saved(Error error,const QJsonObject& answer){
   // person changed since the resident last confirmed the draft put back on the rows that are still there.
   auto current=error.details.value("current").toObject();dirty_=false;saveDelay_->stop();bool kept=false;
   if(current.contains("draft")){
-   auto theirs=current.value("draft").toObject();
-   if(draft_.value("title").toString()!=base_.value("title").toString()&&theirs.value("title").toString()!=draft_.value("title").toString()){theirs["title"]=draft_.value("title");kept=true;}
-   // A row is the same row by its History item, or for an item kept from an earlier page (no History item of its
-   // own) by that page, its bytes and name; a repeat of the same item counts as the next one.
-   const auto keys=[](const QJsonArray& list){QStringList out;QHash<QString,int> seen;for(const auto& v:list){const auto o=v.toObject();const auto id=o.value("historyId").toString();
-    const auto key=(id.isEmpty()?QStringLiteral("page:%1:%2:%3").arg(o.value("pageSource").toString(),o.value("sha256").toString(),o.value("name").toString()):id)+QStringLiteral("#%1").arg(seen[id.isEmpty()?o.value("pageSource").toString()+o.value("sha256").toString()+o.value("name").toString():id]++);out<<key;}return out;};
-   QHash<QString,QString> before,mine;{const auto list=base_.value("rows").toArray();const auto k=keys(list);for(int i=0;i<list.size();++i)before.insert(k[i],list.at(i).toObject().value("caption").toString());}
-   {const auto list=draft_.value("rows").toArray();const auto k=keys(list);for(int i=0;i<list.size();++i){const auto caption=list.at(i).toObject().value("caption").toString();if(caption!=before.value(k[i]))mine.insert(k[i],caption);}}
-   auto rows=theirs.value("rows").toArray();const auto theirKeys=keys(rows);
-   for(int i=0;i<rows.size();++i){auto o=rows.at(i).toObject();const auto& id=theirKeys[i];if(mine.contains(id)&&o.value("caption").toString()!=mine.value(id)){o["caption"]=mine.value(id);rows[i]=o;kept=true;}}
-   theirs["rows"]=rows;current["draft"]=theirs;
+   current["draft"]=keepLocalEdits(current.value("draft").toObject(),kept);
    // What the resident holds is the draft before the person's edits; the edits go back to it at once.
    apply(current);if(kept){base_=error.details.value("current").toObject().value("draft").toObject();save();}
   }else load();
   setStatus(kept?QStringLiteral("The draft changed. Your edits are kept. Check it, then select Share again."):QStringLiteral("The draft changed. Check it, then select Share again."),true);
  }else if(error){saveError_=error.message;dirty_=true;updateLines();updateBand();}
  else{
+  // A save answered after a newer change (History's add) already moved the draft on keeps that newer revision.
+  if(answer.value("revision").toInteger(-1)<revision_){saveError_.clear();if(dirty_)save();else updateBand();
+   if(error||(!saving_&&!dirty_&&!saveDelay_->isActive())){auto waiting=std::exchange(afterSave_,{});for(auto& callback:waiting)callback(error);}return;}
   revision_=answer.value("revision").toInteger(-1);saveError_.clear();base_=sending_;
   if(dirty_||saveDelay_->isActive()){if(dirty_)save();return;}
   rows_=answer.value("rows").toArray();destinations_=answer.value("destinations").toArray();defaultProfile_=answer.value("defaultProfileId").toString(defaultProfile_);
@@ -978,7 +991,7 @@ void PageComposer::editPage(const QString& historyId,std::function<void(Error)> 
     // Edit as new page for a shared page, Edit page for one that failed before it was shared; an agent may say which.
     const bool shared=asNew.value_or(record.value("uploadStatus").toString()=="uploaded");
     const auto profile=record.value("profileId").toString(record.value("operation").toObject().value("destination").toObject().value("profileId").toString());
-    QJsonObject draft{{"title",page.value("title").toString()},{"profileId",profile},{"encrypt",page.value("encrypted").toBool()},{"rows",rows},{"fromPage",historyId},{"editKind",shared?"editAsNew":"edit"}};
+    QJsonObject draft{{"title",page.value("title").toString()},{"profileId",profile},{"encrypt",page.value("encryptRequested").toBool(page.value("encrypted").toBool())},{"rows",rows},{"fromPage",historyId},{"editKind",shared?"editAsNew":"edit"}};
     session_.request("page.draft",{{"action","set"},{"draft",draft},{"revision",double(revision_)}},this,[this,done,busy,shared](Error error,QJsonObject answer){
      if(error.code=="page_draft_conflict"){const auto current=error.details.value("current").toObject();if(current.contains("draft"))apply(current);busy(shared);return;}
      if(error){setStatus(error.message,true);if(done)done(error);return;}
