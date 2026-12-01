@@ -31,8 +31,9 @@ bool hasDigit(const QString& text) {return std::any_of(text.cbegin(),text.cend()
 // read as 0, 1, 1, 5 and 8 in a word that has a digit and no other letter, and
 // @ as 0 between two digits or a digit and a dot (198.51.10@.223, #1913).
 // The phone rule's view (ids) keeps an ID's letter prefix as letters (#2085, below); a phone's group
-// before the word on its line (afterGroup) says its letters are misread digits after all.
-QString digitView(const QString& original,bool ids=false,bool afterGroup=false) {
+// before the word on its line (afterGroup) says its letters are misread digits after all, and the next
+// word when recognition split the ID there (next: B6 73-4266) is read on with it.
+QString digitView(const QString& original,bool ids=false,bool afterGroup=false,const QString& next={}) {
  static const QHash<QChar,QChar> confused{{'O','0'},{'l','1'},{'I','1'},{'i','1'},{'S','5'},{'B','8'}};
  if(!hasDigit(original))return original;
  // #1820: between two digits, recognition reads a printed hyphen as a hyphen-like dash or a minus sign
@@ -55,7 +56,7 @@ QString digitView(const QString& original,bool ids=false,bool afterGroup=false) 
  qsizetype q=p;while(q<word.size()&&word.at(q).isLetter())++q;
  {static const QRegularExpression joined(QStringLiteral("^[0-9OlIiSB]{0,4}-\\d"));
   const auto run=QStringView(word).mid(p,q-p);
-  const bool prefix=(run.contains(u'S')||run.contains(u'B'))&&(run.size()>=2||(!afterGroup&&joined.match(QStringView(word).mid(q)).hasMatch()));
+  const bool prefix=(run.contains(u'S')||run.contains(u'B'))&&(run.size()>=2||(!afterGroup&&joined.match(word.mid(q)+next).hasMatch()));
   if(!prefix)q=p;}
  for(qsizetype i=0;i<out.size();++i)if(i<p||i>=q)out[i]=confused.value(out.at(i),out.at(i));
  for(qsizetype i=1;i+1<out.size();++i)if(out.at(i)=='@'&&(out.at(i-1).isDigit()||out.at(i-1)=='.')&&(out.at(i+1).isDigit()||out.at(i+1)=='.'))out[i]='0';
@@ -3422,8 +3423,18 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
  // #2085: the phone rule's own digit view, which keeps an ID's letter prefix (digitView). A bare group
  // of up to four digits before the word on its line ("555", "(555)", "+1"), not a column apart, is a phone's.
  QList<QString> phoneDigits;
+ static const QRegularExpression split(QStringLiteral("^[^\\w+]*[SB][0-9OlIi]{1,3}$"));
  {static const QRegularExpression group(QStringLiteral("^[(+]?\\d{1,4}\\)?$"));
-  for(qsizetype i=0;i<plain.size();++i)phoneDigits.append(digitView(plain.at(i),true,i>0&&candidates.at(i-1).line==candidates.at(i).line&&!columnGap(plain,candidates,int(i))&&group.match(plain.at(i-1)).hasMatch()));}
+  // A short S or B word that recognition split off an ID (B6 73-4266, no wider apart than a word space)
+  // reads on into the next word.
+  for(qsizetype i=0;i<plain.size();++i){
+   QString next;
+   if(i+1<plain.size()&&candidates.at(i+1).line==candidates.at(i).line&&split.match(plain.at(i)).hasMatch()){
+    const auto& a=candidates.at(i).rect;const auto& b=candidates.at(i+1).rect;
+    if(b.left()>=a.left()&&b.left()-a.right()<=1.5*double(a.width())/qMax<qsizetype>(1,plain.at(i).size()))next=plain.at(i+1);
+   }
+   phoneDigits.append(digitView(plain.at(i),true,i>0&&candidates.at(i-1).line==candidates.at(i).line&&!columnGap(plain,candidates,int(i))&&group.match(plain.at(i-1)).hasMatch(),next));
+  }}
  const auto email=emailView(plain,candidates);
  const QList<QString>* views[4]={&plain,&numbers,&hex,&email};
  const auto full=wrappingLines(candidates);
@@ -3495,15 +3506,16 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
        if(valueEnd>start&&(valueEnd==end||t.at(valueEnd)==' ')){offset=valueEnd;continue;}
       }
      }
-     // #2085: an ID's letter prefix that recognition read as a word of its own (SO- 202690544): the
-     // number right after it, no wider apart than a word space, is the ID's tail. A word that names a
+     // #2085: an ID's letter prefix that recognition read as a word of its own (SO- 202690544), or an S
+     // or B word the phone view kept as an ID's start (B6 73-4266): the number right after it, no wider
+     // apart than a word space, is the ID's tail. A word that names a
      // phone keeps its number (Tel- 555 0143).
      if(start>=2&&t.at(start-1)==' '&&joined.owner.at(start-1)<0&&joined.owner.at(start-2)>=0&&joined.owner.at(start)>=0){
       const int a=joined.owner.at(start-2),b=joined.owner.at(start);
       static const QRegularExpression prefix(QStringLiteral("^[^\\w+]*[A-Za-z][A-Za-z0-9]+-$"));
       const auto& left=plain.at(a);const auto& ra=candidates.at(a).rect;const auto& rb=candidates.at(b).rect;
       const double glyph=double(ra.width())/qMax<qsizetype>(1,left.size());
-      if(candidates.at(a).line==candidates.at(b).line&&rb.left()>=ra.left()&&rb.left()-ra.right()<=1.5*glyph&&prefix.match(left).hasMatch()&&!namesPhone(left.chopped(1))){
+      if(candidates.at(a).line==candidates.at(b).line&&rb.left()>=ra.left()&&rb.left()-ra.right()<=1.5*glyph&&((prefix.match(left).hasMatch()&&!namesPhone(left.chopped(1)))||(split.match(left).hasMatch()&&phoneDigits.at(a)!=numbers.at(a)))){
        // Only the tail itself: a phone after it is matched as usual (SO- 202673556 555-201-3344).
        // The tail's own digits, not the rest of its word: a phone in the next CSV cell is matched too
        // (SO- 202673556,555-201-3344).

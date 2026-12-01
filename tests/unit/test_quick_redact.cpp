@@ -314,6 +314,7 @@ private slots:
   // #2085: order IDs and SKUs with a letter prefix, CSV cells and spreadsheet amounts on real screens
   // (#2076's sweep) are no phone numbers; a phone beside them still is.
   QTest::newRow("letter-prefixed order IDs and SKUs are no phone")<<"SO-202690544 | S0-202624602 | SO0-202670695 | (SO-202618505 | 13_|SO-202657843 | B673-4266 | Bi57-3100 | S0- 202673556, | SO- 202641643"<<QStringList{"phone"}<<QStringList{};
+  QTest::newRow("a SKU that recognition split after its first digit is no phone")<<"CUST-242153 B6 73-4266 6"<<QStringList{"phone"}<<QStringList{};
   QTest::newRow("comma-joined CSV cells are no phone")<<"SO-202624602,2026-11-09,2026-11-10 | S0-202690544, | B673-4266,6,268.09,1869.96, | CUST-436452,A496-2133,8,126.97,8734.18"<<QStringList{"phone"}<<QStringList{};
   QTest::newRow("spreadsheet amounts side by side are no phone")<<"446.41 16406.68 | 889 2601.65 | 2 507.49 4251.24"<<QStringList{"phone"}<<QStringList{};
   QTest::newRow("a phone beside order IDs and CSV cells is a phone")
