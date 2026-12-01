@@ -416,7 +416,8 @@ def create_server(adapter: CliAdapter) -> MCPServer:
         params: Json = {'id': id, 'path': path}
         if overwrite:
             params['overwrite'] = True
-        return await adapter.call('editor.saveCopy', params)
+        # A capture too large to edit is copied whole: its helper deadline is 65 s, the resident's 80 s (#2183).
+        return await adapter.call('editor.saveCopy', params, timeout=90)
 
     @server.tool(annotations=effect)
     async def copy_editor_image(id: str) -> Json:
