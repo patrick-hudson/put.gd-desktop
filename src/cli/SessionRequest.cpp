@@ -19,6 +19,7 @@ int sendSessionRequest(const QString& socketPath,const QString& id,const QString
  const auto submitted=[&]{return sent>0||(written>0&&socket.bytesToWrite()<written);};
  const auto unknown=[&](const QString& code,const QString& message){return fail(id,code,message,submitted()?QJsonObject{{"outcomeUnknown",true}}:QJsonObject{});};
  written=socket.write(SessionProtocol::encodeRequest(id,path,method,params));
+ if(written<=0)return unknown("transport_failed","Couldn't send the request to put.gd.");
  // One 3 s budget for the whole request, however many writes it takes.
  const QDeadlineTimer sendDeadline(3000);
  while(socket.bytesToWrite()>0)if(!socket.waitForBytesWritten(int(sendDeadline.remainingTime())))return unknown("transport_failed","Couldn't send the request to put.gd.");
