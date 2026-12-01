@@ -463,7 +463,7 @@ private slots:
    QCOMPARE(click(50).type(),QDBusMessage::ReplyMessage);PUTGD_TRY_COMPARE(encryptedActions.size(),1);QCOMPARE(encryptedActions.first().first().toString(),QString("region-encrypted"));
    tray.setMenu({});}
   // The capture delay is a radio group one level down, None chosen until told otherwise.
-  const auto delay = qdbus_cast<WireLayout>(layout.children.at(15).variant());
+  const auto delay = qdbus_cast<WireLayout>(layout.children.at(16).variant());
   QCOMPARE(delay.id, 33); QCOMPARE(delay.props["children-display"].toString(), QString("submenu")); QCOMPARE(delay.children.size(), 5);
   for (int i = 0; i < 4; ++i) {
    const auto choice = qdbus_cast<WireLayout>(delay.children.at(i).variant());
