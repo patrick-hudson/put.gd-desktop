@@ -1231,6 +1231,15 @@
           "default": "each_link",
           "description": "Copy every successful upload link individually as it becomes available, or one ordered list after overlapping uploads settle. Omitted legacy settings use each_link."
         },
+        "linkFormat": {
+          "enum": [
+            "link",
+            "markdown",
+            "html"
+          ],
+          "default": "link",
+          "description": "How automatically copied links and Copy result are written: the bare link, Markdown (an image for pictures a browser shows, otherwise a named link) or HTML (<img> or <a>). Omitted settings use link."
+        },
         "regionSelectionMode": {
           "enum": [
             "live",

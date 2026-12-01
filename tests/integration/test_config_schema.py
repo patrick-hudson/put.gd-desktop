@@ -45,6 +45,11 @@ class ConfigurationSchema(unittest.TestCase):
             self.assertTrue(validator.is_valid(legacy | {'uploadClipboardBehavior': mode}))
         for mode in ('latest', True, None, 42):
             self.assertFalse(validator.is_valid(legacy | {'uploadClipboardBehavior': mode}))
+        # #2180: the copied link format, link when omitted.
+        for form in ('link', 'markdown', 'html'):
+            self.assertTrue(validator.is_valid(legacy | {'linkFormat': form}))
+        for form in ('Markdown', 'bbcode', True, None):
+            self.assertFalse(validator.is_valid(legacy | {'linkFormat': form}))
 
     def test_region_selection_modes(self):
         # #629: live by default (omitted), or screenshot_first.

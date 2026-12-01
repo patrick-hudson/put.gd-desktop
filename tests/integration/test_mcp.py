@@ -57,6 +57,9 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             ('edit_image', {'id': 'synthetic-operation', 'commands': [{'op': 'redactText', 'categories': ['username']}]}),
             ('edit_image', {'id': 'synthetic-operation', 'commands': [{'op': 'redactText', 'categories': ['email', 'phone', 'ip', 'card', 'key', 'name', 'list', 'email']}]}),
             ('perform_action', {'action': 'shell'}),
+            # #2180: only the three link formats.
+            ('copy_history_link', {'id': 'synthetic-entry', 'format': 'bbcode'}),
+            ('copy_history_links', {'ids': ['synthetic-entry'], 'format': 'Markdown'}),
             ('delete_history_uploads', {'ids': [], 'acknowledgement': ''}),
             ('patch_configuration', {'patch': {'accessKey': 'synthetic'}, 'expected_revision': 'r'}),
             ('patch_configuration', {'patch': {'captureDefaults': {'accessKey': 'synthetic'}}, 'expected_revision': 'r'}),
@@ -312,6 +315,10 @@ class ProductionCliTests(unittest.IsolatedAsyncioTestCase):
                      'diagnostics.bundle', {'falseAlarmReports': ['putgd-false-alarm-20261128T045729017Z-9b5224a9']}),
                     ('create_diagnostics_bundle', {'include_false_alarm_reports': []}, 'diagnostics.bundle', {'falseAlarmReports': []}),
                     ('copy_history_text', {'id': 'synthetic-entry', 'keep_result': True}, 'history.copyText', {'id': 'synthetic-entry', 'keepResult': True}),
+                    # #2180: Copy as Markdown and the HTML form, for one link and a selection.
+                    ('copy_history_link', {'id': 'synthetic-entry', 'format': 'markdown'}, 'history.copyLink', {'id': 'synthetic-entry', 'format': 'markdown'}),
+                    ('copy_history_links', {'ids': ['synthetic-a', 'synthetic-b'], 'format': 'html'}, 'history.copyLinks', {'ids': ['synthetic-a', 'synthetic-b'], 'format': 'html'}),
+                    ('drive_history', {'action': 'copySelectedMarkdown'}, 'ui.history', {'action': 'copySelectedMarkdown'}),
                     ('history_qr_code', {'id': 'synthetic-entry', 'mode': 'save', 'path': '/tmp/synthetic-qr.png', 'overwrite': True},
                      'history.qr', {'id': 'synthetic-entry', 'mode': 'save', 'path': '/tmp/synthetic-qr.png', 'overwrite': True}),
                     ('drive_r2_destination', {'action': 'set', 'field': 'jurisdiction', 'value': 'eu', 'profile_id': 'synthetic-r2'},

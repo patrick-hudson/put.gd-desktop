@@ -21,12 +21,13 @@ public:
  void unlockLinkCredentials(const QString&,JsonReply);
  // Unlocks the saved credentials of the destination the item was uploaded to.
  void unlockItemCredentials(const QString&,JsonReply);
- void copyLink(const QString&,JsonReply);
+ // #2180: format is link (the bare URL), markdown or html (core/LinkFormat.h).
+ void copyLink(const QString&,JsonReply,const QString& format=QStringLiteral("link"));
  // Forget key (#2079): the encrypted link's key leaves History; the file stays where it was uploaded.
  void forgetEncryptKey(const QString&,JsonReply);
  // Several stored links at once, one per line in selection order: all of
  // them, or none when any is no longer available.
- void copyLinks(const QStringList& ids,JsonReply);
+ void copyLinks(const QStringList& ids,JsonReply,const QString& format=QStringLiteral("link"));
  // history.qr (#1428): the QR code of the link Copy link would copy now, after
  // the same receipt refresh, as a PNG on the clipboard (copy) or in a new file
  // (save; an existing one only with overwrite), or handed to `show` for the
