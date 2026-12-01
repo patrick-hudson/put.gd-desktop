@@ -91,19 +91,28 @@ private slots:
         notice->show();
         PUTGD_TRY_VERIFY(notice && notice->isVisible());
         QVERIFY(notice->windowFlags().testFlag(Qt::FramelessWindowHint));
+        // The heading font and column, for the wide heading below (fonts differ between distributions).
+        const auto headingMetrics = notice->findChild<QLabel*>("dialogHeading")->fontMetrics();
+        // A notice's column: 420 scaled px less the glyph and its gap.
+        const int column = Ui::scaled(420) - Ui::scaled(20) - Ui::space(Ui::Space::s);
         QTest::keyClick(notice->focusWidget() ? notice->focusWidget() : notice.data(), Qt::Key_Escape);
         // It deletes itself once closed.
         PUTGD_TRY_VERIFY(!notice);
         // A heading a little wider than the column (QMessageBox leaves text under 500 px
         // unwrapped) wraps inside it, whole, even after later layout passes.
-        QPointer<QMessageBox> wide = Ui::notice(&parent, "Error — put.gd", "Couldn't save your draft: another put.gd window holds it open.", Ui::DialogTone::Error);
+        QString text = QStringLiteral("Couldn't save your draft:");
+        for (const auto* word : {"another", "put.gd", "window", "holds", "it", "open", "right", "now", "so", "try", "again", "later"}) {
+            if (headingMetrics.horizontalAdvance(text) > column) break;
+            text += QLatin1Char(' ') + QLatin1String(word);
+        }
+        QPointer<QMessageBox> wide = Ui::notice(&parent, "Error — put.gd", text, Ui::DialogTone::Error);
         wide->show();
         PUTGD_TRY_VERIFY(wide && wide->isVisible());
         auto* heading = wide->findChild<QLabel*>("dialogHeading");
         QApplication::processEvents();
         // The case itself: wider than the column, narrower than QMessageBox's soft limit.
         const int natural = heading->fontMetrics().horizontalAdvance(heading->text());
-        QVERIFY2(natural > heading->width() - heading->contentsMargins().right() && natural < 500, qPrintable(QString("natural %1, column %2").arg(natural).arg(heading->width())));
+        QVERIFY2(heading->width() == column && natural > column && natural < 500, qPrintable(QString("natural %1, column %2 of %3").arg(natural).arg(heading->width()).arg(column)));
         QVERIFY(heading->wordWrap());
         QVERIFY2(heading->height() >= heading->heightForWidth(heading->width()), "the heading is cut off");
         auto* close = wide->findChild<QPushButton*>("dialogClose");
