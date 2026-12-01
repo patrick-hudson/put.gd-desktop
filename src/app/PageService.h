@@ -56,5 +56,7 @@ private:
  std::function<void(const QString&)> activate_;
  // A page.share from the draft is being admitted: a second one is refused (operation_busy) until it is answered (#2179 P15).
  bool sharingDraft_=false;
+ // The draft read at startup holds cleanup off until its pins are taken.
+ bool startupPinning_=false;
 };
 }

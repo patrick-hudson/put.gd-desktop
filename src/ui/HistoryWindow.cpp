@@ -1849,6 +1849,11 @@ void HistoryWindow::updateSummary(){
  // #2179: a page's size is its content; what the destination stores is about a third more, as text. Its items
  // are listed above, so they need no count.
  if(page){const auto pageBytes=HistoryModel::page(data).value("pageBytes").toInteger();if(pageBytes>0&&data["uploadStatus"]=="uploaded"&&!QStringList{"removed","already_missing"}.contains(data["remoteStatus"].toString()))row("Stored at the destination",HistoryModel::fileSize(pageBytes)+" (pages store content as text)");}
+ // #2179: what may be at the destination besides the copy put.gd knows, which deleting the page doesn't remove.
+ if(page){const auto held=HistoryModel::page(data);
+  if(held.value("secondCopy").toBool())row("Second copy","An earlier attempt may have left a second copy that put.gd can't find or delete.");
+  QStringList partials;for(const auto& value:held.value("partials").toArray())partials<<value.toString();
+  if(!partials.isEmpty())row("Partial copies",(partials.size()==1?QStringLiteral("An earlier attempt may have left part of the page at "):QStringLiteral("Earlier attempts may have left part of the page at "))+partials.join(", ")+QStringLiteral(". Deleting the page doesn't remove it."));}
  if(data["name"].toString()!=title_->text()&&QFileInfo(data["name"].toString()).completeBaseName()!=title_->text())row("File",data["name"].toString());
  // The recorded outcomes use the same grid; the type row already
  // names the format. The upload state is a row too unless the line under
@@ -2482,10 +2487,12 @@ QStringList HistoryWindow::pagesLine(const QList<QJsonArray>& onPages,int items,
   if(pages.size()==1){
    const auto page=pages.first();const auto destination=page.value("destination").toString(page.value("destinationLabel").toString());
    const bool second=!page.value("note").toString().isEmpty()||page.value("note").toBool()||page.value("secondCopy").toBool();
-   auto line=subject+" also on "+onThese+(itemsOn>1?QStringLiteral(", which keeps its own copies"):QStringLiteral(", which keeps its own copy"))+(second?QStringLiteral(" and may have a second copy put.gd can't delete."):QStringLiteral("."));
+   // #2179: a partial copy an earlier attempt left stays whatever the delete does.
+   const bool partial=page.value("state").toString()=="partial";
+   auto line=subject+" also on "+onThese+(itemsOn>1?QStringLiteral(", which keeps its own copies"):QStringLiteral(", which keeps its own copy"))+(second?QStringLiteral(" and may have a second copy put.gd can't delete."):partial?QStringLiteral(" and may have a partial copy put.gd can't delete."):QStringLiteral("."));
    if(page.value("state").toString()=="unknown")line+=" That page's upload status is unknown. "+(destination.isEmpty()?QStringLiteral("Check its destination."):"Check "+destination+".");
    else if(!page.value("deletable").toBool())line+=" put.gd can't delete that page from "+(destination.isEmpty()?QStringLiteral("its destination."):destination+".");
-   else line+=" Delete that page to take "+them+" down.";
+   else line+=second||partial?QStringLiteral(" Delete that page to take down the copy put.gd knows about."):" Delete that page to take "+them+" down.";
    lines<<line;
   }
   // Several pages: what can be done about each, grouped as the single page says it: pages put.gd can delete,
@@ -2494,7 +2501,7 @@ QStringList HistoryWindow::pagesLine(const QList<QJsonArray>& onPages,int items,
   // leaves those pages.
   else{
    const auto where=[](const QJsonObject& page){return page.value("destination").toString(page.value("destinationLabel").toString());};
-   const auto second=[](const QJsonObject& page){return !page.value("note").toString().isEmpty()||page.value("note").toBool()||page.value("secondCopy").toBool();};
+   const auto second=[](const QJsonObject& page){return !page.value("note").toString().isEmpty()||page.value("note").toBool()||page.value("secondCopy").toBool()||page.value("state").toString()=="partial";};
    QList<QJsonObject> deletable,unknown,seconds;QMap<QString,QList<QJsonObject>> kept;
    for(const auto& page:std::as_const(pages)){if(second(page))seconds.append(page);if(page.value("state").toString()=="unknown")unknown.append(page);else if(!page.value("deletable").toBool())kept[where(page)].append(page);else deletable.append(page);}
    const auto these=[&](const QList<QJsonObject>& group){if(group.size()>3)return QString("%1 of them").arg(group.size());QStringList named;for(const auto& page:group)named.append(name(page));return join(named,"and");};

@@ -148,8 +148,11 @@ PageService::PageService(OperationService& operations,QObject* parent):QObject(p
   return true;
  },[this]{return empty();});
  // The draft's sources are pinned once the journal can say which operations hold them.
- connect(&operations_,&OperationService::initialized,this,[this]{repin();});
- if(operations_.ready())repin();
+ // A draft read back at startup holds cleanup off the same way until its pins are taken.
+ if(!draft_.value("rows").toArray().isEmpty()){operations_.beginPinning();startupPinning_=true;}
+ const auto pinStartup=[this]{repin([this]{if(std::exchange(startupPinning_,false))operations_.endPinning();});};
+ connect(&operations_,&OperationService::initialized,this,pinStartup);
+ if(operations_.ready())pinStartup();
 }
 QString PageService::pageName(const QJsonObject& record,const Settings& settings) {
  QString name;
@@ -181,11 +184,13 @@ Error PageService::persist(const QJsonObject& draft,qint64 revision) const {
  return {};
 }
 void PageService::replace(const QJsonObject& draft,std::function<void(Error,qint64)> done) {
+ // From before the draft is written until its pins are taken, cleanup removes nothing (#2179 Sol P6).
+ operations_.beginPinning();
  // Saved first: a draft that isn't on disk would come back as the old one after a restart.
- if(auto error=persist(draft,revision_+1)){if(done)done(error,revision_);return;}
+ if(auto error=persist(draft,revision_+1)){operations_.endPinning();if(done)done(error,revision_);return;}
  draft_=draft;++revision_;emit draftChanged(revision_);
  // The change is acknowledged once its sources are pinned, so cleanup can't take them in between.
- repin([done,committed=revision_]{if(done)done({},committed);});
+ repin([this,done,committed=revision_]{operations_.endPinning();if(done)done({},committed);});
 }
 void PageService::repin(std::function<void()> done) {
  const auto generation=++pinGeneration_;

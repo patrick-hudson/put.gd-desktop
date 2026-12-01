@@ -149,6 +149,12 @@ public:
  void pinSources(const QStringList& operationIds);
  void unpinSources(const QStringList& operationIds);
  QStringList pinnedSources() const {std::lock_guard lock(pinsMutex_);return pins_.keys();}
+ // A draft is being saved and its pins looked up (#2179 Sol P6): from before its write until its pins are taken,
+ // cleanup removes no operation folder at all, since it can't yet know which ones the draft will hold.
+ void beginPinning() {std::lock_guard lock(pinsMutex_);++pinsPending_;}
+ void endPinning() {std::lock_guard lock(pinsMutex_);if(pinsPending_>0)--pinsPending_;}
+ // Whether cleanup must leave this operation's folder: it is pinned, or a draft's pins are still being taken.
+ bool cleanupMustKeep(const QString& operationId) const {std::lock_guard lock(pinsMutex_);return pinsPending_>0||pins_.contains(operationId);}
  QStringList activeOperationIds() const {return active_.keys();}
  // A manual Clear temporary files is running: a page's Share is refused with cleanup_busy.
  bool manualCleanupRunning() const {return cleanupInProgress_&&!automaticCleanup_;}
@@ -585,7 +591,7 @@ private:
  FalseAlarmReports* falseAlarms_=nullptr;
  // #2179: pages.
  // Guarded by pinsMutex_: cleanup's worker reads it live while it removes a folder (#2179 P6).
- QHash<QString,int> pins_;mutable std::mutex pinsMutex_;
+ QHash<QString,int> pins_;mutable std::mutex pinsMutex_;int pinsPending_=0;
  std::function<void(const QString&)> cleanupVisitForTesting_;
  QHash<QString,QStringList> pagePins_; // a page operation's pins, released when its job ends
  std::function<bool(const QJsonObject&)> pageDraftReturn_;std::function<bool()> pageDraftEmpty_;
@@ -596,7 +602,8 @@ private:
  // Cancel or a failed check of a page shared from the composer: its draft goes back there when PageService takes it.
  void returnPageDraft(Operation& op);
  // After a page's check: covered copies move into the page's folder and are recorded; then the page queues to build.
- void adoptPageCovers(Job job);
+ // cancel / failure: the page ends cancelled or failed once its covers are adopted, never marked checked.
+ void adoptPageCovers(Job job,bool cancel=false,Error failure={});
  void releasePagePins(const QString& id);
  // Edit page of a failed page was shared again as a new page: that page's row says so.
  void markSharedAgain(const QString& id);
