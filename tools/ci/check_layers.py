@@ -56,7 +56,8 @@ ALLOWED = {
     'ocr': {'core', 'ipc'},
     # Encrypted links (#2079): the format and viewer (Qt Core and OpenSSL); only the CLI links the crypto.
     'encrypt': {'core'},
-    'cli': {'core', 'encrypt'},
+    # The CLI checks replies with the session protocol every client shares (#2199).
+    'cli': {'client', 'core', 'encrypt'},
     'main': {'app', 'core', 'platform', 'platform/budgie', 'platform/gnome', 'platform/hyprland', 'platform/kde', 'platform/wayland', 'platform/x11',
              'storage/b2', 'storage/dav', 'storage/http', 'storage/proton', 'storage/s3', 'storage/sftp', 'ui'},
 }

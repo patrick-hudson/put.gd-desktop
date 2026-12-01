@@ -175,6 +175,33 @@ private slots:
   client.start(PUTGD_APP_PATH,{"--history"});PUTGD_TRY_COMPARE_WITH_TIMEOUT(client.state(),QProcess::NotRunning,5000);QCOMPARE(client.exitStatus(),QProcess::NormalExit);QCOMPARE(client.exitCode(),1);QCOMPARE(requests,1);
   const auto error=client.readAllStandardError();QVERIFY2(error.contains(expectedCode+':'),error.constData());QVERIFY(!error.contains("synthetic-private"));QVERIFY(client.readAllStandardOutput().isEmpty());QVERIFY(!QFileInfo::exists(d.filePath("config/putgd/config.json")));QVERIFY(!QFileInfo::exists(d.filePath("data/putgd")));
  }
+ // #2199: once the request reached the resident, a lost or broken reply leaves the
+ // outcome unknown, so a script must not replay a mutation; a bare {"ok":true} is
+ // not a success.
+ void cliMarksOutcomeUnknownAfterTheRequestWasSent_data() {
+  QTest::addColumn<QString>("variant");QTest::addColumn<QString>("expectedCode");
+  QTest::newRow("closed")<<QString("closed")<<QString("transport_failed");
+  QTest::newRow("bare-ok")<<QString("bare-ok")<<QString("invalid_response");
+  QTest::newRow("ok-without-error")<<QString("ok-without-error")<<QString("invalid_response");
+ }
+ void cliMarksOutcomeUnknownAfterTheRequestWasSent() {
+  QFETCH(QString,variant);QFETCH(QString,expectedCode);
+  QTemporaryDir d;QLocalServer server;server.setSocketOptions(QLocalServer::UserAccessOption);QVERIFY(server.listen(d.filePath("session.sock")));int requests=0;
+  connect(&server,&QLocalServer::newConnection,this,[&]{auto* socket=server.nextPendingConnection();socket->setParent(&server);
+   connect(socket,&QLocalSocket::readyRead,socket,[&,socket]{
+    auto bytes=socket->property("request").toByteArray()+socket->readAll();socket->setProperty("request",bytes);if(!bytes.endsWith('\n'))return;
+    QObject::disconnect(socket,&QLocalSocket::readyRead,socket,nullptr);++requests;const auto id=QJsonDocument::fromJson(bytes).object()["requestId"].toString();
+    QJsonObject response{{"schemaVersion",1},{"requestId",id},{"ok",true}};
+    if(variant=="ok-without-error")response["result"]=QJsonObject{};
+    if(variant!="closed")socket->write(QJsonDocument(response).toJson(QJsonDocument::Compact)+'\n');
+    socket->disconnectFromServer();
+   });
+  });
+  QProcess client;client.start(PUTGD_CLI_PATH,{"--socket",server.fullServerName(),"--request-id","sent-request","settings.patch","{}"});
+  PUTGD_TRY_COMPARE(client.state(),QProcess::NotRunning);QCOMPARE(requests,1);QCOMPARE(client.exitCode(),1);
+  const auto response=QJsonDocument::fromJson(client.readAllStandardOutput()).object();QVERIFY(!response["ok"].toBool());QCOMPARE(response["requestId"].toString(),QString("sent-request"));
+  QCOMPARE(response["error"].toObject()["code"].toString(),expectedCode);QVERIFY(response["error"].toObject()["details"].toObject()["outcomeUnknown"].toBool());
+ }
  void realClientHistoryLinkCopyUpdatesPersistedOperationStatus(){
   QTemporaryDir d;ProviderRegistry registry;SettingsService settings(d.filePath("config.json"));Source source;
   OperationService ops(d.filePath("data"),settings,registry,source);HistoryService history(ops);LocalServer server(settings,ops,history);QVERIFY(server.listen(d.filePath("runtime")));PUTGD_TRY_VERIFY(ops.ready());
