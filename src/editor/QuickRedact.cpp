@@ -38,7 +38,22 @@ QString digitView(const QString& original) {
  QString word=original;
  for(qsizetype i=1;i+1<word.size();++i){const auto c=word.at(i).unicode();if((c==0x2010||c==0x2011||c==0x2012||c==0x2013||c==0x2212)&&word.at(i-1).isDigit()&&word.at(i+1).isDigit())word[i]=QChar('-');}
  for(const auto c:word)if(c.isLetter()&&!confused.contains(c))return word;
- QString out=word;for(auto& c:out)c=confused.value(c,c);
+ QString out=word;
+ // #2085: letters that open the word are an ID's prefix, not misread digits: the order number
+ // SO-202690544 and the SKU B673-4266 read as 50-202690544 and 8673-4266, both phones. Such a run of
+ // letters stays letters when it holds an S or a B and is two letters or more, or is joined to the number
+ // by a hyphen within five characters. A run of O, l and I alone is still a misread 0 or 1
+ // (O20 7946 0958, l-800-555-0199, OO1 23 45), and so is an S or B among a phone's spaced groups
+ // (555 S1B 4567). The run opens the word after any punctuation but a dialling form's "+", or follows a
+ // character no number is written with: a row number and a cell border before it (13_|SO-202657843).
+ qsizetype p=0;while(p<word.size()&&!word.at(p).isLetterOrNumber()&&word.at(p)!='+')++p;
+ if(p<word.size()&&!word.at(p).isLetter()){p=0;while(p<word.size()&&!(word.at(p).isLetter()&&p>0&&!word.at(p-1).isDigit()&&!QStringLiteral("+-.()/ ").contains(word.at(p-1))))++p;}
+ qsizetype q=p;while(q<word.size()&&word.at(q).isLetter())++q;
+ {static const QRegularExpression joined(QStringLiteral("^[0-9OlIiSB]{0,4}-\\d"));
+  const auto run=QStringView(word).mid(p,q-p);
+  const bool prefix=(run.contains(u'S')||run.contains(u'B'))&&(run.size()>=2||joined.match(QStringView(word).mid(q)).hasMatch());
+  if(!prefix)q=p;}
+ for(qsizetype i=0;i<out.size();++i)if(i<p||i>=q)out[i]=confused.value(out.at(i),out.at(i));
  for(qsizetype i=1;i+1<out.size();++i)if(out.at(i)=='@'&&(out.at(i-1).isDigit()||out.at(i-1)=='.')&&(out.at(i+1).isDigit()||out.at(i+1)=='.'))out[i]='0';
  return out;
 }
@@ -3471,6 +3486,20 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
        if(valueEnd>start&&(valueEnd==end||t.at(valueEnd)==' ')){offset=valueEnd;continue;}
       }
      }
+     // #2085: an ID's letter prefix that recognition read as a word of its own (SO- 202690544): the
+     // number right after it, no wider apart than a word space, is the ID's tail. A word that names a
+     // phone keeps its number (Tel- 555 0143).
+     if(start>=2&&t.at(start-1)==' '&&joined.owner.at(start-1)<0&&joined.owner.at(start-2)>=0&&joined.owner.at(start)>=0){
+      const int a=joined.owner.at(start-2),b=joined.owner.at(start);
+      static const QRegularExpression prefix(QStringLiteral("^[^\\w+]*[A-Za-z][A-Za-z0-9]+-$"));
+      const auto& left=plain.at(a);const auto& ra=candidates.at(a).rect;const auto& rb=candidates.at(b).rect;
+      const double glyph=double(ra.width())/qMax<qsizetype>(1,left.size());
+      if(candidates.at(a).line==candidates.at(b).line&&rb.left()>=ra.left()&&rb.left()-ra.right()<=1.5*glyph&&prefix.match(left).hasMatch()&&!namesPhone(left.chopped(1))){offset=end;continue;}
+     }
+     // #2085: spreadsheet cells that run together: an amount with its cents after a space (446.41
+     // 16406.68, a phone then 12.50) is a cell of its own and leaves the span.
+     {static const QRegularExpression amount(QStringLiteral(" \\d+\\.\\d\\d$"));
+      for(auto cell=amount.match(t.mid(start,length));cell.hasMatch();cell=amount.match(t.mid(start,length)))length=cell.capturedStart();}
     }
     // A greedy phone span may contain two separate numbers. Retry prefixes at
     // word boundaries, then resume at the accepted prefix's end.
