@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-bGqiEJtNpQOEHhjXv6q5pc1myZZjEzuuvOU6NEtzfm8='; style-src 'sha256-0pVa0bEyeQhnBE3nhGNdHJ+Fruis1hkPxFCpZxjjzas='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IfXj6nSvcpMEC0mDzk8blHIxnybe9Qx6MMf4LQ9PVKg='; style-src 'sha256-0pVa0bEyeQhnBE3nhGNdHJ+Fruis1hkPxFCpZxjjzas='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -248,7 +248,8 @@ let refit=0;
 addEventListener("resize",()=>{cancelAnimationFrame(refit);refit=requestAnimationFrame(()=>pics.forEach(fit))});
 // Images, media and text get their bytes as they come near the screen, or at once when their
 // Download is focused or selected.
-const near=typeof IntersectionObserver==="function"?new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){near.unobserve(e.target);e.target.wake()}},{rootMargin:"800px 0px"}):null;
+const NEAR=800,closeBy=e=>{const r=e.getBoundingClientRect();return r.top<innerHeight+NEAR&&r.bottom>-NEAR};
+const near=typeof IntersectionObserver==="function"?new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){near.unobserve(e.target);e.target.wake()}},{rootMargin:NEAR+"px 0px"}):null;
 async function item(all,parts,at,it,i){
  const type=it.type.toLowerCase().split(";")[0].trim(),size=it.size;
  const kind=IMG.includes(type)?"img":VID.includes(type)?"video":AUD.includes(type)?"audio":type==="text/plain"&&size<=4194304?"text":"file";
@@ -283,7 +284,10 @@ async function item(all,parts,at,it,i){
   const pre=el("pre");pre.tabIndex=0;body.append(pre);
   wake=()=>{blob.text().then(t=>{pre.textContent=t},()=>note(body,"This browser can't show this item. Select Download to save it."))};
  }
- if(near)near.observe(li);else li.wake();
+ // What is already near the screen gets its bytes now, not on the observer's first callback: a
+ // plain page is built with no pause, and a reader that renders it once (a one-shot screenshot)
+ // never gets that callback.
+ if(!near||closeBy(li))li.wake();else near.observe(li);
 }
 async function page(d){
  const total=d.meta.size;if(total<4||total>PAGE_MAX)throw damaged();
