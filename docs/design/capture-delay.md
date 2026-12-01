@@ -6,7 +6,7 @@ Each one is native on every desktop adapter; no portal picker stands in for any 
 | Addition | What it does | How it is started |
 | --- | --- | --- |
 | Capture monitor | Captures the monitor the pointer is on, at that monitor's native size | The `monitor` action: tray, the action bar's Monitor button, a hotkey (unbound by default), `action.invoke`, MCP `perform_action` |
-| Delayed capture | Waits 3, 5 or 10 seconds before a region, window, monitor or desktop capture, a repeat, Capture region & edit or Copy text from region; scrolling capture and recording never wait | `delaySeconds` on `action.invoke`; the tray and the main window pass `preferences.captureDelaySeconds`, and so does a hotkey when `preferences.captureDelayShortcuts` is on |
+| Delayed capture | Waits 3, 5 or 10 seconds before a region, window, monitor or desktop capture, a repeat, Capture region & edit, Copy text from region or Copy image from region; scrolling capture and recording never wait | `delaySeconds` on `action.invoke`; the tray and the main window pass `preferences.captureDelaySeconds`, and so does a hotkey when `preferences.captureDelayShortcuts` is on |
 | Repeat last region | Captures the rectangle of the last region capture again, with no selector | The `repeat` action: tray, the Capture region split button's ▾ menu (also on a right-click), a hotkey (unbound by default), `action.invoke`, MCP |
 
 ## Capture monitor
@@ -62,7 +62,7 @@ An edit of the clipboard or a file reads no screen, so a delay on one is refused
 - **Capture region & edit** waits like Capture region, from the tray, the action
   bar and (with the option above) its hotkey. The Edit image entries (the
   clipboard, a file) in the tray and the edit button's ▾ menu never wait.
-- **Copy text from region** waits like Capture region. **Capture scrolling
+- **Copy text from region** and **Copy image from region** wait like Capture region. **Capture scrolling
   region** and **Record screen** never wait.
 - **`action.invoke` and MCP `perform_action`** use the `delaySeconds` they are given
   and never read the preference.

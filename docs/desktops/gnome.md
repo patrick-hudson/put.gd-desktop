@@ -378,6 +378,15 @@ ignores `beat` and has no `scroll` in its `ACTIONS`: the `scroll` shortcut repor
 error (`helper_outdated`, else `region_unavailable`) instead of a capture. Log out and back in once,
 as for any extension update ([Setup](#setup)).
 
+## Copy image from region
+
+Copy image from region (#2178) adds the `copyimage` action to the extension's hotkey list
+(extension **version 26**). It prepares a native region selection as `text` does, and the adapter
+keeps its prepared hotkey tickets by action. Its picture goes to the clipboard through the
+extension (`St.Clipboard`), which the Shell owns, so it stays pasteable after the action ends. A
+session that still has version 25 loaded reports `helper_outdated` for `capture.copyimage` and its
+hotkey until the next login, as it does for every extension update.
+
 ## Copy text
 
 Copy text ([design](../design/text-recognition.md)) adds the `text` action to the extension's hotkey
