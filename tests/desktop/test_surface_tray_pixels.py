@@ -195,6 +195,13 @@ class TheOpenMenu(unittest.TestCase):
         self.assertEqual(tp.repeated_labels((), shortened), [])
         # The lookalike alone is not read as Capture region.
         self.assertEqual(tp.align(['Capture region'], [lines[2]]), [None])
+        # Omarchy's overlapping views read Capture scrolling region twice; the second reading is not
+        # the Capture scrolling region & edit row, which neither view read (#2190 put the two in one menu).
+        scroll = ['Capture scrolling region', 'Capture region & edit', 'Capture scrolling region & edit', 'Edit image']
+        seen = [dict(text=t, rect=[0, 0, 1, 1]) for t in ('Capture scrolling region', 'Capture region & edit',
+                                                          'Capture scrolling region', 'Edit image')]
+        self.assertEqual([m and m['text'] for m in tp.align(scroll, seen)],
+                         ['Capture scrolling region', 'Capture region & edit', None, 'Edit image'])
 
     def test_a_mark_read_from_the_menu_corner_does_not_move_the_row_box(self):
         # Budgie, 2026-11-21: the menu's corner read as '‘' (15x43 px) on the first line moved the

@@ -1026,11 +1026,14 @@ def window_recording(ctx):
             selectors._cancel_record(ctx, rid)
 
 
-# The agreed tray layout (#1532; docs/user/user-guide.md lists it), idle and with no update.
+# The agreed tray layout (#1532; docs/user/user-guide.md lists it), idle and with no update. It must
+# list the idle rows tests/integration/test_native_tray.cpp reads from NativeTray's own menu, in that
+# order; tests/desktop/test_surface_recipes_outcomes.py fails PR CI when a tray row is added without it.
 TRAY_LAYOUT = ('Capture region', 'Repeat last region', 'Capture window', 'Capture monitor', 'Capture desktop',
-               'Capture scrolling region', 'Capture region & edit', 'Edit image', 'Record screen',
-               'Copy text from region', 'Upload clipboard', 'Capture delay: *', 'Capture output: *',
-               'Open put.gd', 'Settings', 'Quit put.gd')
+               'Capture scrolling region', 'Capture region & edit', 'Capture scrolling region & edit',
+               'Edit image', 'Record screen', 'Copy text from region', 'Copy image from region',
+               'Upload clipboard', 'Capture delay: *', 'Capture output: *', 'Open put.gd', 'Settings',
+               'Quit put.gd')
 
 
 def _box(node):
