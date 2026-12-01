@@ -193,7 +193,43 @@ with `source`/`path`) open the other sources:
 | `file` | One absolute path to a static PNG or JPEG, read by signature; animated PNG is refused |
 
 Inputs larger than **24 megapixels** are rejected before staging with
-`edit_input_too_large`. Output is always PNG.
+`edit_input_too_large`, except a scrolling capture (`scroll` source, Capture scrolling
+region & edit), which opens the [Too large to edit](#too-large-to-edit) panel. Output is
+always PNG.
+
+### Too large to edit
+
+A scrolling capture over the admission is staged as usual, and the helper shows a panel
+instead of the editor (#2183). It never decodes the image.
+
+- **What it says.** The capture's size against the limit, and the tallest capture of
+  this width that fits.
+- **The sensitive-text line.** With Check captures for sensitive text on and an upload
+  route, it adds that put.gd can't check an image this large. The resident passes the
+  setting in the bootstrap's `tooLarge: {sensitiveCheck}`.
+- **Choices.**
+  - **Upload without editing**: on a local-only route it reads **Keep in archive**.
+  - **Save a copy…**: copies the staged bytes to a chosen file. The status takes the
+    hint's place, so the fixed-size panel never resizes.
+  - **Discard**: it reads **Close** after a saved copy.
+- **Keyboard.** No button is the default. Focus starts on Save a copy…, Enter acts only on
+  the focused button, and Escape discards.
+- **Upload.** It ends the job with `check: upload_original`. The resident takes the staged
+  input back through its pinned descriptor, checks it against its staging digest, and
+  sends it on the edit route. History notes "Too large to edit (W × H px), so it was sent
+  without editing", or "kept" on a local-only route.
+
+Agents drive the panel with the editor's methods:
+
+- `editor.inspect` answers `phase: too_large` with `width`, `height`, `megapixels`
+  (rounded up), `limitMegapixels`, `destination`, `uploadLabel`, `choices`, `saving`,
+  `saved`, `saveError` and `fileDialog`.
+- `editor.submit` uploads (or keeps) without editing.
+- `editor.saveCopy {path, overwrite?}` writes the capture as captured. It has an 80 s reply
+  deadline, because the file is copied whole.
+- `editor.fileDialog` and `editor.raise` work as in the editor.
+- `editor.cancel` discards.
+- Any other editor command answers `editor_too_large`.
 
 ## Process and privacy boundaries
 

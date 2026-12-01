@@ -17,8 +17,10 @@ capture you finish yourself is the page as far as you scrolled it.
 
 1. **Start.** The tray's **Capture scrolling region**, the main window's button, the
    `scroll` hotkey (unbound by default), `action.invoke {"action":"scroll"}` or the MCP
-   `perform_action`. `editor.open {"source":"scroll"}` does the same and opens the result
-   in the [editor](image-editor.md) instead of sending it on.
+   `perform_action`. **Capture scrolling region & edit** (#2183: the tray, the Capture region
+   & edit ▾ menu, the `scrolledit` hotkey, unbound by default, or `action.invoke
+   {"action":"scrolledit"}`) and `editor.open {"source":"scroll"}` do the same and open
+   the result in the [editor](image-editor.md) instead of sending it on.
 2. **Select.** The recording region selector opens, live as for a recording. The ring sits
    just outside the rectangle. The bar sits beside the rectangle, or inside its bottom-right
    corner when there is no room beside it ([the bar](#the-bar)).
@@ -27,17 +29,20 @@ capture you finish yourself is the page as far as you scrolled it.
    put.gd and takes it back; **Start with auto-scroll** in Settings
    (`preferences.scrollCaptureAutoScroll`, off by default) starts with it on. Moving the
    mouse pauses auto-scroll, and the capture follows you from there.
-4. **End.** **Done** (the bar's button, the `scroll` hotkey again, Esc on X11,
+4. **End.** **Done** (the bar's button, the capture's own hotkey again, `scroll` or
+   `scrolledit`, Esc on X11,
    `scroll.stop`), auto-scroll at the end of the page, the height cap, or ten minutes with
    nothing to follow. Done keeps the image; **Cancel** discards it.
 5. **Result.** One PNG, routed by the `scroll` action's output like a region capture
-   (local copy, upload, History, link copy). Through the editor, by the `edit` action's.
+   (local copy, upload, History, link copy). Through the editor, by the `edit` action's. A
+   result over the editor's 24 MP admission opens the editor's
+   [Too large to edit](image-editor.md#too-large-to-edit) panel instead.
 
 One scroll session exists at a time. It excludes recording, the editor and any other
 selection: `scroll_active` for a request that arrives during one (the record action,
 `recording.prepare`, a screenshot), and `recording_active`, `editor_active` or
-`busy_selecting` for a scroll request during those. A second `scroll` invoke while one is
-capturing is Done. Installing an update is refused while a capture runs.
+`busy_selecting` for a scroll request during those. A second invoke of the same action while one is
+capturing is Done. The other scrolling action answers `scroll_active` and leaves it running. Installing an update is refused while a capture runs.
 
 ## Process boundary
 
@@ -461,8 +466,8 @@ helper exit until the resident has admitted them.
 
 - **Height cap.** The image never exceeds the cap, which is the smallest of
   `preferences.scrollCaptureMaxHeight` (2,000 to 60,000, default 30,000),
-  `limits.imagePixels / width` and `limits.imageBytes / (4 × width)`; for the editor route
-  also `EditorJob::admissionPixels / width` (24 MP, 15,000 px at 1,600 wide). The helper
+  `limits.imagePixels / width` and `limits.imageBytes / (4 × width)`, for the editor route
+  too (#2183): its image is never cut to the editor's 24 MP. The helper
   reports the height it applied as `appliedMaxHeight`.
 - **Idle bound.** A capture with no frame placed with movement and no command for 10
   minutes ends by itself. Where a placed frame ever moved (the user's scrolling or

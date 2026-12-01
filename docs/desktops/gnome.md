@@ -388,10 +388,17 @@ session that still has version 25 loaded reports `helper_outdated` for `capture.
 hotkey when one is assigned (an unassigned one reads `disabled`), until the next login, as for every
 extension update.
 
+## Capture scrolling region & edit
+
+Capture scrolling region & edit (#2183) adds the `scrolledit` action to the extension's hotkey list
+(extension **version 27**). Like `scroll`, its key press is only relayed: the scrolling capture
+selects its own region. A session that still has version 25 or 26 loaded reports `helper_outdated`
+for its hotkey when one is assigned (an unassigned one reads `disabled`), until the next login.
+
 ## Copy text
 
 Copy text ([design](../design/text-recognition.md)) adds the `text` action to the extension's hotkey
-list (extension **version 23**; the packages now carry version 26). The extension prepares a native region selection
+list (extension **version 23**; the packages now carry version 27). The extension prepares a native region selection
 for `text` as it does for `edit`, and the adapter keeps the prepared hotkey tickets for it by action.
 A text capture never changes the rectangle that **Repeat last region** remembers.
 
