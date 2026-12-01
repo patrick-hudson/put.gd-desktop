@@ -458,8 +458,8 @@ def _pixel_menu(ctx, labels, glyphs):
                 if None not in read:
                     break
             # Back to the top, then click from a fresh read of that view: rows are clicked only where
-            # they are drawn now.
-            for _ in range(2):
+            # they are drawn now. One more batch up than went down, slow input included.
+            for _ in range(attempt + 2):
                 ctx.click_drawn(*centre, 0, lambda current: showing(current) is not None, wheel=10)
                 ctx.click_drawn(*park, 0, lambda current: showing(current) is not None, button=None)
                 image = _settled_menu(ctx, box, showing)
