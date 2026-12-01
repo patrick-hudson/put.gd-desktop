@@ -29,7 +29,7 @@ FILE_CHOOSER = {'ui/FileDialog.cpp', 'ui/FileDialog.h'}
 # A file chooser built outside FileDialog: new, on the stack, a temporary, a subclass, or a static helper.
 FILE_DIALOG = re.compile(r'new\s+QFileDialog\b|(?<![:\w])QFileDialog\s+\w+\s*[({;]|public\s+QFileDialog\b'
                          r'|(?<![:\w])QFileDialog\s*[({]'  # a temporary, or copy-initialized
-                         r'|make_(?:unique|shared)\s*<\s*QFileDialog\s*>|QFileDialog::get\w+\s*\(')
+                         r'|make_(?:unique|shared)\s*<\s*QFileDialog\s*>|QFileDialog\s*::\s*get\w+\s*\(')
 
 
 def code(line):
@@ -181,8 +181,9 @@ class Detection(unittest.TestCase):
                                        'QPointer<QFileDialog> fallback_;\n'
                                        'QFileDialog chooser2 = QFileDialog(this);\n'
                                        'QFileDialog(this).exec();\n'
-                                       'auto* f=qobject_cast<QFileDialog*>(w);\n'})
-        self.assertEqual([line for _, line, _ in check(src)], [1, 2, 3, 4, 8, 9])
+                                       'auto* f=qobject_cast<QFileDialog*>(w);\n'
+                                       'const auto g=QFileDialog::\n    getSaveFileName(this);\n'})
+        self.assertEqual([line for _, line, _ in check(src)], [1, 2, 3, 4, 8, 9, 11])
         # Only FileDialog builds one; the dialog component doesn't either.
         self.assertEqual(check(self.tree(**{'ui/Dialog.cpp': 'QFileDialog chooser(this);\n'})),
                          [('src/ui/Dialog.cpp', 1, 'a QFileDialog outside FileDialog; use FileDialog (src/ui/FileDialog.h)')])

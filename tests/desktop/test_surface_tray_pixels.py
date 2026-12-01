@@ -213,7 +213,7 @@ class TheOpenMenu(unittest.TestCase):
         self.assertTrue(tp.repeated_labels(scroll, cut + [dict(cut[2])]))  # two cut lines are one row too many
         # Two identical cut lines are a repeat even with no whole row read: they are one row drawn twice.
         twice = [dict(text='Capture scrolling regio.', rect=[0, 0, 1, 1]) for _ in range(2)]
-        self.assertTrue(tp.repeated_labels(scroll, twice))
+        self.assertEqual(tp.repeated_labels(scroll, twice), ['Capture scrolling region'])
         # A whole row OCR ends with a stray period stays that row, not the longer one it starts.
         stray = [dict(l) for l in seen]
         stray[2] = dict(text='Capture scrolling region.', rect=[0, 0, 1, 1])
