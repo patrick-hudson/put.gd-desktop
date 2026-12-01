@@ -258,8 +258,11 @@ generation `1`. UiControl's known frame types gained `editing`, `finalizing`,
    (up to six `#rrggbb`) from settings. Files are opened
    through a pinned directory descriptor with `O_NOFOLLOW`, identity and digest
    checks.
-2. `ready` with the matching build, then `activate`; the helper decodes with an
-   allocation limit and shows the window, then sends `editing`.
+2. `ready` with the matching build, then `activate`. The helper decodes with an
+   allocation limit and shows the window, then sends `editing`. A scrolling capture over
+   the admission is the exception: the helper reads only its size, shows the
+   [Too large to edit](#too-large-to-edit) panel without decoding it, and sends `tooLarge`
+   with the width and height.
 3. Agent commands: `command` (requestId, command, params) → `commandResult`
    (ok with result, or code and message).
    Copy image: `copyImage` (copyId, bytes, sha256, width, height) → `copyResult`
@@ -272,7 +275,9 @@ generation `1`. UiControl's known frame types gained `editing`, `finalizing`,
 5. `checkpointAccepted`; the helper exits 0 within 5 s.
 
 Startup is limited to 20 s and finalization to 120 s; editing itself has no
-deadline. Each agent command must answer within 8 s, and at most 16 may wait;
+deadline. Each agent command must answer within 8 s, except a Save a copy on the Too large
+to edit panel, which has 65 s (the reply to `editor.saveCopy` waits up to 80 s), and at most
+16 may wait;
 a command past its deadline answers `editor_timeout`, and the helper's late
 answer to it (a large Save a copy or Copy image still finishing) is dropped
 rather than ending the edit.

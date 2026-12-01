@@ -481,7 +481,8 @@ On a build with no region selector (`scroll.capabilities` `selection: none`, `av
 `foundAgain` counts times put.gd lost the page while the user scrolled and found it again. Rows may be missing there: read `note` and check the image. The same count is in the helper result and `scroll.inspect`, including through `putgd-cli`. It does not change `endReason` or `truncated`.
 
 One scroll session exists at a time. While it is capturing, another `action.invoke` (and
-`recording.prepare`) is `scroll_active`, and `action.invoke {"action":"scroll"}` is Done.
+`recording.prepare`) is `scroll_active`. The action that started it (`scroll` or `scrolledit`) is
+Done, and the other is `scroll_active` too. `scroll.stop` is Done whichever started it.
 Auto-scroll sends real input to whatever is under the rectangle: point it only at a window
 you opened for the purpose.
 `scroll.start` on a session that is not `ready` is `scroll_state`; a command sent while another is
