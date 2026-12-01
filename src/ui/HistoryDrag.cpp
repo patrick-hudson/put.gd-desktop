@@ -1,0 +1,148 @@
+#include "HistoryDrag.h"
+#include "RoundedBox.h"
+#include "Theme.h"
+#include "Ui.h"
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
+#include <QDBusMessage>
+#include <QDBusMetaType>
+#include <QDBusReply>
+#include <QDBusUnixFileDescriptor>
+#include <QFile>
+#include <QFileInfo>
+#include <QFontMetrics>
+#include <QJsonArray>
+#include <QPainter>
+#include <fcntl.h>
+#include <unistd.h>
+namespace putgd::historydrag {
+namespace {
+QJsonArray files(const QJsonObject& row){auto list=row["records"].toArray();if(list.isEmpty()&&!row.contains("operation"))list.append(row);return list;}
+QString localPath(const QJsonObject& file){const auto local=file["local"].toObject();const auto path=local["path"].toString();return local["status"]=="saved"&&QFileInfo(path).isAbsolute()?path:QString{};}
+QUrl liveLink(const QJsonObject& file){
+ if(!file["linkAvailable"].toBool())return {};
+ const QUrl url(file["link"].toString(),QUrl::StrictMode);
+ return url.isValid()&&(url.scheme()=="https"||url.scheme()=="http")&&!url.host().isEmpty()?url:QUrl{};
+}
+bool defaultExists(const QString& path){return QFileInfo(path).isFile();}
+QByteArray uriListBytes(const QList<QUrl>& urls){QByteArray out;for(const auto& url:urls)out+=url.toEncoded()+"\r\n";return out;}
+QByteArray plainBytes(const QList<QUrl>& urls){QStringList lines;for(const auto& url:urls)lines.append(url.toString(QUrl::FullyEncoded));return lines.join('\n').toUtf8();}
+constexpr auto documentsService="org.freedesktop.portal.Documents";
+// Hands the files to the file-transfer portal and answers its key, or nothing when
+// the portal refuses: the drop target then reads text/uri-list instead.
+QByteArray portalKey(const QList<QUrl>& urls){
+ static const int registered=[]{qDBusRegisterMetaType<QList<QDBusUnixFileDescriptor>>();return 0;}();Q_UNUSED(registered);
+ auto bus=QDBusConnection::sessionBus();if(!bus.isConnected())return {};
+ auto start=QDBusMessage::createMethodCall(documentsService,"/org/freedesktop/portal/documents","org.freedesktop.portal.FileTransfer","StartTransfer");
+ // Read-only for the target, and ended by the portal once the target has read it.
+ start<<QVariantMap{{"writable",false},{"autostop",true}};
+ const QDBusReply<QString> key=bus.call(start,QDBus::Block,3000);if(!key.isValid()||key.value().isEmpty())return {};
+ QList<QDBusUnixFileDescriptor> fds;
+ for(const auto& url:urls){const int fd=::open(QFile::encodeName(url.toLocalFile()).constData(),O_PATH|O_CLOEXEC);if(fd<0)return {};fds.append(QDBusUnixFileDescriptor(fd));::close(fd);}
+ auto add=QDBusMessage::createMethodCall(documentsService,"/org/freedesktop/portal/documents","org.freedesktop.portal.FileTransfer","AddFiles");
+ add<<key.value()<<QVariant::fromValue(fds)<<QVariantMap{};
+ if(bus.call(add,QDBus::Block,3000).type()!=QDBusMessage::ReplyMessage)return {};
+ // NUL-terminated, as GTK writes it.
+ return key.value().toUtf8()+'\0';
+}
+class DragData final:public QMimeData {
+public:
+ DragData(Payload payload,bool portal):payload_(std::move(payload)),formats_(historydrag::formats(payload_,portal)){}
+ QStringList formats()const override{return formats_;}
+ bool hasFormat(const QString& mime)const override{return formats_.contains(mime);}
+protected:
+ QVariant retrieveData(const QString& mime,QMetaType type)const override{
+  if(!formats_.contains(mime))return {};
+  // urls() asks for a list of URLs; the platform drag code asks for bytes.
+  if(mime==uriList&&type.id()==QMetaType::QVariantList){QVariantList list;for(const auto& url:payload_.urls)list.append(url);return list;}
+  if(mime==uriList)return uriListBytes(payload_.urls);
+  if(mime==plainText)return plainBytes(payload_.urls);
+  if(mime==portalTransfer){if(!portalAsked_){portalAsked_=true;key_=portalKey(payload_.urls);}return key_;}
+  if(mime==payload_.imageMime){QFile file(payload_.imagePath);return file.open(QIODevice::ReadOnly)?file.readAll():QByteArray{};}
+  return {};
+ }
+private:
+ Payload payload_;QStringList formats_;mutable bool portalAsked_=false;mutable QByteArray key_;
+};
+}
+bool draggable(const QJsonObject& row){for(const auto& value:files(row)){const auto file=value.toObject();const auto path=localPath(file);if((!path.isEmpty()&&defaultExists(path))||liveLink(file).isValid())return true;}return false;}
+Payload build(const QList<QJsonObject>& rows,const std::function<bool(const QString&)>& fileExists){
+ Payload payload;if(rows.isEmpty()){payload.reason="no_rows";return payload;}
+ const auto exists=fileExists?fileExists:defaultExists;
+ struct Offer {QString id,name,mime,path;QUrl link;};
+ QList<Offer> offers;int total=0;
+ for(const auto& row:rows)for(const auto& value:files(row)){const auto file=value.toObject();++total;Offer offer{file["id"].toString(),file["name"].toString(),file["mime"].toString(),localPath(file),liveLink(file)};if(!offer.path.isEmpty()&&!exists(offer.path))offer.path.clear();offers.append(offer);}
+ // The pressed row's first file that offers anything decides the kind.
+ const int pressedFiles=int(files(rows.first()).size());
+ for(int i=0;i<pressedFiles&&payload.kind==Payload::Kind::None;++i){if(!offers[i].path.isEmpty())payload.kind=Payload::Kind::Files;else if(offers[i].link.isValid())payload.kind=Payload::Kind::Links;}
+ if(payload.kind==Payload::Kind::None){payload.reason="nothing_to_drag";payload.leftOut=total;return payload;}
+ const bool asFiles=payload.kind==Payload::Kind::Files;
+ Offer only;
+ for(const auto& offer:std::as_const(offers)){
+  if(asFiles?offer.path.isEmpty():!offer.link.isValid())continue;
+  const auto url=asFiles?QUrl::fromLocalFile(offer.path):offer.link;if(payload.urls.contains(url))continue;
+  payload.urls.append(url);payload.names.append(offer.name);payload.ids.append(offer.id);only=offer;
+ }
+ payload.leftOut=total-int(payload.urls.size());
+ if(asFiles&&payload.urls.size()==1&&only.mime.startsWith("image/")){payload.imageMime=only.mime;payload.imagePath=only.path;}
+ return payload;
+}
+bool portalAvailable(){
+ auto bus=QDBusConnection::sessionBus();if(!bus.isConnected()||!bus.interface())return false;
+ if(bus.interface()->isServiceRegistered(documentsService))return true;
+ // D-Bus starts the document portal on first use; it need not be running yet.
+ static const bool activatable=[bus]{const QDBusReply<QStringList> names=bus.interface()->activatableServiceNames();return names.isValid()&&names.value().contains(documentsService);}();
+ return activatable;
+}
+QStringList formats(const Payload& payload,bool portal){
+ if(payload.kind==Payload::Kind::Links)return {uriList,plainText};
+ if(payload.kind!=Payload::Kind::Files)return {};
+ // Chromium, Electron and X11 targets read text/uri-list and take the first
+ // format they know, so it leads; the image's bytes come last, for targets that
+ // take only pictures.
+ QStringList list{uriList};if(portal)list.append(portalTransfer);if(!payload.imageMime.isEmpty())list.append(payload.imageMime);return list;
+}
+QMimeData* mimeData(const Payload& payload,bool portal){return new DragData(payload,portal);}
+QJsonObject describe(const Payload& payload,bool portal){
+ QJsonArray formatList;
+ for(const auto& mime:formats(payload,portal)){
+  QJsonObject entry{{"mime",mime}};
+  if(mime==uriList)entry["text"]=QString::fromUtf8(uriListBytes(payload.urls));
+  else if(mime==plainText)entry["text"]=QString::fromUtf8(plainBytes(payload.urls));
+  else if(mime==portalTransfer)entry["onDrop"]=true;  // the key is made only when a target asks
+  else{entry["onDrop"]=true;entry["bytes"]=double(QFileInfo(payload.imagePath).size());}
+  formatList.append(entry);
+ }
+ QJsonArray urls;for(const auto& url:payload.urls)urls.append(url.toString(QUrl::FullyEncoded));
+ return {{"kind",payload.kind==Payload::Kind::Files?"files":payload.kind==Payload::Kind::Links?"links":"none"},{"reason",payload.reason},{"formats",formatList},{"urls",urls},
+  {"names",QJsonArray::fromStringList(payload.names)},{"ids",QJsonArray::fromStringList(payload.ids)},{"leftOut",payload.leftOut},{"actions",QJsonArray{"copy"}},{"portal",portal}};
+}
+QPixmap pixmap(const Payload& payload,const QImage& thumbnail,qreal dpr){
+ const auto& t=Theme::current();const int count=int(payload.urls.size());
+ const int pad=Ui::scaled(8),badge=Ui::scaled(22);
+ QSizeF body;QImage picture;
+ if(!thumbnail.isNull()&&payload.kind==Payload::Kind::Files){const int edge=Ui::scaled(128);picture=thumbnail.scaled(QSize(edge,edge)*dpr,Qt::KeepAspectRatio,Qt::SmoothTransformation);body=QSizeF(picture.size())/dpr;}
+ const QFont font=Ui::font(Ui::Type::body);const QFontMetrics metrics(font);const int iconSize=Ui::scaled(16),cardHeight=Ui::scaled(36),textWidth=Ui::scaled(200);
+ const QString name=count>1?QString("%1 %2").arg(count).arg(payload.kind==Payload::Kind::Links?"links":"files"):payload.names.value(0);
+ if(picture.isNull())body=QSizeF(pad*2+iconSize+Ui::scaled(8)+qMin(textWidth,metrics.horizontalAdvance(name)),cardHeight);
+ // Room for the badge over the top-right corner.
+ const int over=count>1?badge/2:0;const QSize size(qCeil(body.width())+over+2,qCeil(body.height())+over+2);
+ QPixmap result(size*dpr);result.setDevicePixelRatio(dpr);result.fill(Qt::transparent);
+ QPainter p(&result);p.setRenderHint(QPainter::Antialiasing);p.setRenderHint(QPainter::SmoothPixmapTransform);
+ const QRectF box(1,1+over,body.width(),body.height());
+ if(!picture.isNull()){p.save();p.setClipPath(Ui::roundedClip(&p,box,8));p.drawImage(box,picture);p.restore();Ui::paintRoundedBox(&p,box,{},t.borderStrong,8);}
+ else{
+  Ui::paintRoundedBox(&p,box,t.surfaceRaised,t.borderStrong,8);
+  const auto glyph=payload.kind==Payload::Kind::Links?"open-external":payload.imageMime.isEmpty()?"save":"image";
+  const QRectF icon(box.left()+pad,box.center().y()-iconSize/2.0,iconSize,iconSize);Ui::icon(glyph).paint(&p,icon.toRect());
+  p.setFont(font);p.setPen(t.text);const qreal left=icon.right()+Ui::scaled(8);const QRectF text(left,box.top(),box.right()-pad-left,box.height());
+  p.drawText(text,Qt::AlignLeft|Qt::AlignVCenter,metrics.elidedText(name,Qt::ElideMiddle,int(text.width())));
+ }
+ if(count>1){
+  const QString number=count>99?QString("99+"):QString::number(count);const QFont strong=Ui::font(Ui::Type::metadata,true);const int width=qMax(badge,QFontMetrics(strong).horizontalAdvance(number)+Ui::scaled(10));
+  const QRectF pill(box.right()-width+over,box.top()-over,width,badge);Ui::paintRoundedBox(&p,pill,t.accent,{},badge/2.0);
+  p.setFont(strong);p.setPen(t.onAccent);p.drawText(pill,Qt::AlignCenter,number);
+ }
+ return result;
+}
+}

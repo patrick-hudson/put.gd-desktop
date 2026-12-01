@@ -2,6 +2,9 @@
 // confirmed targets. Layout, copy and view states are left to acceptance and
 // the rendered catalog, except a layout that puts a control out of reach.
 #include <QDateTime>
+#include <QJsonDocument>
+#include <QMimeData>
+#include <memory>
 #include <QApplication>
 #include <QDialog>
 #include <QLabel>
@@ -13,6 +16,7 @@
 #include <QSignalSpy>
 #include <QTimer>
 #include <QToolButton>
+#include "ui/HistoryDrag.h"
 #include "ui/HistoryModel.h"
 #include "ui/HistoryWindow.h"
 #include "ui/Ui.h"
@@ -176,6 +180,38 @@ private slots:
   // The title wrapped onto more than one line and got the height to show all of them.
   QVERIFY(title->heightForWidth(title->width())>QFontMetrics(title->font()).height());
   QVERIFY(title->height()>=title->heightForWidth(title->width()));
+ }
+ // #2182: a History row drags out as its saved local file, or as its live link when it
+ // has no local copy; a row with neither starts no drag. A wrong kind or format order
+ // fails silently in the drop target (a link where a file was wanted, nothing attached).
+ void dragOutCarriesTheLocalFileOrTheLink() {
+  QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));ProviderRegistry registry;Source source;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  const auto localFile=d.filePath("shot one.png");{QImage image(8,8,QImage::Format_RGB32);image.fill(Qt::red);QVERIFY(image.save(localFile));}
+  auto add=[&](const QString& id,const QString& created,const QString& localPath,const QString& link){HistoryStore ledger(operations.databasePath());Operation op;op.id="op-"+id;op.created=created;op.restore(OperationState::Completed);op.settings=settings.snapshot();OperationItem item;item.artifact.id=id;item.artifact.name=id+".png";item.artifact.mime="image/png";item.artifact.category="images";item.uploadStatus="uploaded";if(!localPath.isEmpty()){item.local.status="saved";item.local.path=localPath;}item.receipt.directUrl=link;op.items.append(item);QVERIFY(!ledger.saveOperation(op));};
+  add("local","2026-11-29T03:00:00.000Z",localFile,"https://example.invalid/local.png");add("remote","2026-11-29T02:00:00.000Z",{},"https://example.invalid/remote.png");add("gone","2026-11-29T01:00:00.000Z",d.filePath("deleted.png"),{});
+  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);HistoryWindow window(fixture.session);window.resize(1100,700);window.show();
+  auto* list=window.findChild<QListView*>("historyList");auto* model=qobject_cast<HistoryModel*>(list->model());PUTGD_TRY_COMPARE(model->rowCount(),3);
+  QVERIFY(list->dragEnabled());QCOMPARE(list->defaultDropAction(),Qt::CopyAction);
+  QVERIFY(model->flags(model->index(0)).testFlag(Qt::ItemIsDragEnabled));QVERIFY(model->flags(model->index(1)).testFlag(Qt::ItemIsDragEnabled));
+  auto drag=[&](const QStringList& ids,const QString& current,QJsonObject& result){window.command({{"action","select"},{"ids",QJsonArray::fromStringList(ids)}},[](Error,QJsonObject){});for(int row=0;row<model->rowCount();++row)if(model->record(row)["id"]==current)list->selectionModel()->setCurrentIndex(model->index(row),QItemSelectionModel::NoUpdate);
+   result={};bool done=false;fixture.client.request("ui.history",{{"action","dragPayload"}},&window,[&](Error e,QJsonObject r){QVERIFY2(!e,qPrintable(e.message));result=r["drag"].toObject();done=true;});PUTGD_TRY_VERIFY(done);};
+  fixture.server.setUiCommand([&](const QString&,const QJsonObject& p,JsonReply reply){window.command(p,std::move(reply));});
+  // A saved local copy goes as the file, the URI list first and the image's own bytes last; never Move.
+  QJsonObject files,links,mixed,none;drag({"local"},"local",files);QVERIFY(!QTest::currentTestFailed());const auto fileUri=QUrl::fromLocalFile(localFile).toEncoded();
+  QCOMPARE(files["kind"].toString(),QString("files"));QCOMPARE(files["actions"].toArray(),QJsonArray{"copy"});
+  const auto formats=files["formats"].toArray();QCOMPARE(formats.first().toObject()["mime"].toString(),QString("text/uri-list"));QCOMPARE(formats.first().toObject()["text"].toString(),QString::fromUtf8(fileUri+"\r\n"));QCOMPARE(formats.last().toObject()["mime"].toString(),QString("image/png"));
+  QVERIFY(!QJsonDocument(files).toJson().contains("example.invalid"));
+  {const auto payload=historydrag::build({model->record(0)});std::unique_ptr<QMimeData> data(historydrag::mimeData(payload,true));
+   QCOMPARE(data->formats(),QStringList({"text/uri-list","application/vnd.portal.filetransfer","image/png"}));QCOMPARE(data->urls(),QList<QUrl>{QUrl::fromLocalFile(localFile)});QFile file(localFile);QVERIFY(file.open(QIODevice::ReadOnly));QCOMPARE(data->data("image/png"),file.readAll());}
+  // No local copy: the live link, as a URI and as text.
+  drag({"remote"},"remote",links);QCOMPARE(links["kind"].toString(),QString("links"));
+  QCOMPARE(links["formats"].toArray(),QJsonArray({QJsonObject{{"mime","text/uri-list"},{"text","https://example.invalid/remote.png\r\n"}},QJsonObject{{"mime","text/plain"},{"text","https://example.invalid/remote.png"}}}));
+  // The pressed row decides the kind; a selected row joins only with the same kind.
+  drag({"local","remote"},"local",mixed);QCOMPARE(mixed["urls"].toArray(),QJsonArray{QString::fromUtf8(fileUri)});QCOMPARE(mixed["leftOut"].toInt(),1);
+  drag({"local","remote"},"remote",mixed);QCOMPARE(mixed["urls"].toArray(),QJsonArray({"https://example.invalid/remote.png","https://example.invalid/local.png"}));
+  // A deleted local copy and no link: nothing to drag, and the row is not draggable.
+  QVERIFY(!model->flags(model->index(2)).testFlag(Qt::ItemIsDragEnabled));
+  drag({"gone"},"gone",none);QCOMPARE(none["kind"].toString(),QString("none"));QCOMPARE(none["reason"].toString(),QString("nothing_to_drag"));
  }
  void offlineSearchUsesOriginalReceiptsAndRemovedLinksAreDisabled() {
   QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));ProviderRegistry registry;Source source;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
