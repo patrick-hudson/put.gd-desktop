@@ -252,7 +252,7 @@ draft; continue from step 3. Afterwards, open a pull request merging `main` into
 `nightly` so the fix is kept. No version is bumped anywhere.
 
 **Promoting an older nightly.** Use this when the user names a published nightly
-and `nightly` has moved past it, for example to keep features that haven't had a
+newer than the last stable and `nightly` has moved past it, for example to keep features that haven't had a
 desktop check yet out of stable. `promote.py` always promotes `nightly` HEAD, so
 build the promotion by hand:
 
@@ -262,14 +262,15 @@ build the promotion by hand:
    the commit holds. Check that the branch's diff against the commit is
    `CHANGELOG.md` only.
 2. Open the promotion pull request into `main` from that branch, and say in its
-   body which later merges it leaves out. Every nightly commit keeps its SHA, so
-   the next ordinary promotion still merges cleanly.
+   body which later merges it leaves out.
 3. Open a pull request into `nightly` whose head is that same `CHANGELOG.md`
-   commit, and merge it with a merge commit. A cherry-pick, squash or rebase
-   recreates the section and makes the next finalize and promotion conflict.
-4. Continue from step 3 above. The stable is a new build of `main`'s merge commit,
-   not the nightly's bytes, so the draft still gets the full desktop check
-   (`nightly_desktops.py TAG --stable-draft`) and the exact-asset audit.
+   commit.
+4. Merge both with merge commits, never squash or rebase. Then both branches
+   share the `CHANGELOG.md` commit, and the next ordinary promotion merges
+   cleanly; a recreated section conflicts there.
+5. Continue from step 3 above. The stable is a new build of `main`'s merge commit,
+   not the nightly's bytes, so the draft still gets the full desktop check on the
+   stable draft and the exact-asset audit.
 
 First used for `v26.1130.7495-nightly` (#2195).
 
