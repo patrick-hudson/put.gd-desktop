@@ -278,6 +278,8 @@ public:
  void setClockForTesting(std::function<QDateTime()> clock) {clock_=std::move(clock);}
  // Tests: runs on the cleanup worker as a pass reaches each operation folder, before it decides to remove it.
  void setCleanupVisitForTesting(std::function<void(const QString& operationId)> visit) {cleanupVisitForTesting_=std::move(visit);}
+ // Tests: adopting a page's covered copies fails right after their items are journaled as covered.
+ void setAdoptFailureForTesting(bool fail) {adoptFailureForTesting_=fail;}
  void shutdown();
  QJsonObject capabilities() const;
  QJsonObject diagnostics() const;
@@ -593,6 +595,7 @@ private:
  // Guarded by pinsMutex_: cleanup's worker reads it live while it removes a folder (#2179 P6).
  QHash<QString,int> pins_;mutable std::mutex pinsMutex_;int pinsPending_=0;
  std::function<void(const QString&)> cleanupVisitForTesting_;
+ std::atomic_bool adoptFailureForTesting_{false};
  QHash<QString,QStringList> pagePins_; // a page operation's pins, released when its job ends
  std::function<bool(const QJsonObject&)> pageDraftReturn_;std::function<bool()> pageDraftEmpty_;
  qint64 pageLimit_=67108864LL; // encrypt::pageLimit

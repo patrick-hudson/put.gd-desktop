@@ -670,6 +670,29 @@ private slots:
   QCOMPARE(rows.at(0).toObject().value("pageSource").toString(),op.items.first().artifact.id);
   QVERIFY(rows.at(1).toObject().value("pageSource").toString().isEmpty());
  }
+ // #2179 Sol P4: keeping a covered copy fails after the check covered the item (here right after the first journal
+ // write; in life a full disk or an unreadable copy). The page's record never names the original for that item, so
+ // Edit page finds no copy instead of bringing the unredacted original back.
+ void aCoverThatCantBeKeptNeverBringsBackTheOriginal(){
+  PageFixture f(page({"nothing"}));PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto path=f.dir.filePath("receipt.png");QVERIFY(page(card).save(path,"PNG"));
+  const auto item=f.upload(path);QVERIFY(!item.isEmpty());const auto uploads=f.provider->uploads.load();
+  f.checkEverything();f.operations->setAdoptFailureForTesting(true);
+  const auto shared=f.share({{"items",QJsonArray{QJsonObject{{"historyId",item}}}},{"sensitiveText","report"}});QVERIFY2(!shared.error,qPrintable(shared.error.message));
+  const auto id=shared.result["operationId"].toString();
+  PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["state"].toString(),QString("failed"),60000);
+  QCOMPARE(f.provider->uploads.load(),uploads);
+  HistoryStore journal(f.operations->databasePath());const auto op=journal.operation(id);
+  const auto entry=op.items.first().page.value("items").toArray().first().toObject();
+  QVERIFY(entry.value("covered").toBool());QVERIFY(entry.value("path").toString().isEmpty());
+  QVERIFY(entry.value("sha256").toString()!=journal.detail(item).value("sha256").toString());
+  // Edit page, as the window builds it from page.inspect: the row has no copy left.
+  const auto inspected=call([&](JsonReply r){f.pages->inspect(op.items.first().artifact.id,r);}).result["items"].toArray().first().toObject();
+  const auto revision=call([&](JsonReply r){f.pages->draft("get",{},r);}).result["revision"].toDouble();
+  const QJsonObject draft{{"rows",QJsonArray{QJsonObject{{"historyId",item},{"sha256",inspected.value("sha256").toString()},{"pageSource",op.items.first().artifact.id}}}},{"fromPage",op.items.first().artifact.id},{"editKind","edit"}};
+  const auto row=call([&](JsonReply r){f.pages->draft("set",{{"draft",draft},{"revision",revision}},r);}).result["rows"].toArray().first().toObject();
+  QVERIFY(!row.value("available").toBool());QCOMPARE(row.value("reason").toString(),QString("covered_gone"));
+ }
  void aSelectionUploadsEachFileCovered(){
   Fixture f(page({"nothing"}),true,false,everyKind);PUTGD_TRY_VERIFY(f.operations->ready());
   const auto first=f.dir.filePath("receipt.png"),second=f.dir.filePath("notes.jpg");QVERIFY(page(card).save(first,"PNG"));QVERIFY(page(card).save(second,"JPG",95));

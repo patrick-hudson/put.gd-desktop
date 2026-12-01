@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-BGS5m+mo4LWUaOa4YR/GgWoYOOkhQJHPJu2wPSUmpvs='; style-src 'sha256-Ez1mXbEqMGUv47Dub0s9HOtAMQGUazHxRIjKyVssHYk='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-v5WBVkrERCfgrQjtZuKWjKthfUHcsfb5qzDyp5h7ojQ='; style-src 'sha256-Ez1mXbEqMGUv47Dub0s9HOtAMQGUazHxRIjKyVssHYk='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -294,11 +294,13 @@ async function item(all,parts,at,it,i){
  if(it.caption)fig.append(el("figcaption","",it.caption));
  fig.append(body);li.append(fig);$("items").append(li);
  if(!await readable(blob))return unreadable(body,parts,at,size,name);
- let url="",woke=false,wake=()=>{};
+ // A wake asked for before the item's loader exists (its Download focused while a PNG's header is read) is kept and
+ // runs once the loader is in place.
+ let url="",woke=false,ready=false,asked=false,wake=()=>{};
  const link=()=>url||(url=URL.createObjectURL(blob));
  const download=(cls,text,label)=>{const a=el("a",cls,text);a.href=link();a.download=name;a.title=label||text;if(label)a.setAttribute("aria-label",label);
   const now=()=>li.wake();a.addEventListener("focus",now);a.addEventListener("pointerdown",now);a.addEventListener("click",now);return a};
- li.wake=()=>{if(woke)return;woke=true;if(near)near.unobserve(li);wake()};
+ li.wake=()=>{if(woke)return;if(!ready){asked=true;return}woke=true;if(near)near.unobserve(li);wake()};
  if(kind==="file"){
   const card=el("div","card");card.append(el("span","cardname",it.name),el("span","cardsize",units(size)),download("button","Download","Download "+it.name));body.append(card);return;
  }
@@ -325,7 +327,8 @@ async function item(all,parts,at,it,i){
  // What is already near the screen gets its bytes now, not on the observer's first callback: a
  // plain page is built with no pause, and a reader that renders it once (a one-shot screenshot)
  // never gets that callback.
- if(!near||closeBy(li))li.wake();else near.observe(li);
+ ready=true;
+ if(asked||!near||closeBy(li))li.wake();else near.observe(li);
 }
 async function page(d){
  const total=d.meta.size;if(total<4||total>PAGE_MAX)throw damaged();

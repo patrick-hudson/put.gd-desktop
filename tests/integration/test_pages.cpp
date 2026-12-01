@@ -10,7 +10,9 @@
 #include <QDirIterator>
 #include <QImage>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QTemporaryDir>
+#include <thread>
 using namespace putgd;using namespace putgd::test;
 // Share as one page (#2179) through the resident's real pipeline and the real putgd-cli page job. Each test guards
 // a failure that would be silent and costly: a page sent with an item the user didn't see, a redaction undone, a
@@ -174,14 +176,18 @@ private slots:
   const auto first=f.upload("one.png",png('a'));const auto path=f.artifactPath(first);QVERIFY(QFileInfo::exists(path));
   const auto sourceOperation=f.detail(first).value("operationId").toString();
   const auto revision=f.call([&](JsonReply r){f.pages->draft("get",{},r);}).value("revision").toDouble();
-  std::atomic_bool changed{false};bool answered=false;Error saved;
+  std::atomic_bool changed{false},released{false};bool answered=false;Error saved;
+  // The draft's pin lookup waits until this cleanup pass is over, so the pass meets a draft whose pins aren't taken.
+  f.pages->setRepinGateForTesting([&released]{for(int i=0;i<2000&&!released.load();++i)std::this_thread::sleep_for(std::chrono::milliseconds(10));});
+  auto release=qScopeGuard([&]{released=true;f.pages->setRepinGateForTesting({});});
   f.operations->setCleanupVisitForTesting([&](const QString& name){
    if(name!=sourceOperation||changed.exchange(true))return;
    // On the resident's own thread, as a person's edit or History's add would arrive, while this pass waits.
    QMetaObject::invokeMethod(f.pages.get(),[&]{f.pages->draft("set",{{"draft",QJsonObject{{"rows",QJsonArray{QJsonObject{{"historyId",first}}}}}},{"revision",revision}},[&](Error e,QJsonObject){saved=e;answered=true;});},Qt::BlockingQueuedConnection);
   });
   QVERIFY(!f.call([&](JsonReply r){f.operations->cleanup(r);}).contains("error"));
-  QVERIFY(changed.load());QVERIFY(QFileInfo::exists(path));
+  QVERIFY(changed.load());QVERIFY(!answered);QVERIFY(QFileInfo::exists(path));
+  released=true;
   // The draft's answer comes once its sources are pinned.
   PUTGD_TRY_VERIFY(answered);QVERIFY2(!saved,qPrintable(saved.message));
   QVERIFY(f.operations->pinnedSources().contains(sourceOperation));

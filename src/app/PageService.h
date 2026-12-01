@@ -25,6 +25,8 @@ public:
  QJsonObject snapshot() const {return {{"revision",double(revision_)},{"rows",draft_.value("rows").toArray().size()},{"typed",typed()}};}
  // The UI view a returned draft opens ("page:returned").
  void setUiActivation(std::function<void(const QString&)> activate) {activate_=std::move(activate);}
+ // Tests: runs on the worker that looks up a draft's pins, before it does, so a test can hold it there.
+ void setRepinGateForTesting(std::function<void()> gate) {repinGateForTesting_=std::move(gate);}
  // The draft's shape, as page.draft set takes it; invalid_request when it is wrong.
  static Error validateDraft(const QJsonObject&);
  // The name an item goes on a page under: the one it was uploaded under, else the one its upload would get now.
@@ -58,5 +60,6 @@ private:
  bool sharingDraft_=false;
  // The draft read at startup holds cleanup off until its pins are taken.
  bool startupPinning_=false;
+ std::function<void()> repinGateForTesting_;
 };
 }
