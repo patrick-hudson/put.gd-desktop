@@ -40,7 +40,12 @@ QByteArray png(char fill) {QImage image(16,16,QImage::Format_RGB32);image.fill(Q
 QByteArray read(const QString& path) {QFile file(path);return file.open(QIODevice::ReadOnly)?file.readAll():QByteArray();}
 void write(const QString& path,const QByteArray& bytes) {QFile file(path);if(file.open(QIODevice::WriteOnly|QIODevice::Truncate))file.write(bytes);}
 // The same size, other bytes: what a size check alone can't see.
-void change(const QString& path) {auto bytes=read(path);if(!bytes.isEmpty())bytes[bytes.size()/2]=char(bytes[bytes.size()/2]^0x5a);write(path,bytes);}
+// Retained artifacts are read-only; the change is made as another program would, and must have happened.
+bool change(const QString& path) {
+ const auto before=read(path);if(before.isEmpty())return false;auto bytes=before;bytes[bytes.size()/2]=char(bytes[bytes.size()/2]^0x5a);
+ const auto permissions=QFile::permissions(path);QFile::setPermissions(path,permissions|QFile::WriteOwner);write(path,bytes);QFile::setPermissions(path,permissions);
+ const auto after=read(path);return after.size()==before.size()&&after!=before;
+}
 struct Fixture {
  QTemporaryDir dir;ProviderRegistry registry;std::shared_ptr<KeepingProvider> provider=std::make_shared<KeepingProvider>();
  std::unique_ptr<SettingsService> settings;Source source;std::unique_ptr<OperationService> operations;std::unique_ptr<PageService> pages;
@@ -109,7 +114,7 @@ private slots:
  void itemChangedAfterShareUploadsNothing() {
   Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());
   const auto first=f.upload("one.png",png('a')),second=f.upload("clip.png",png('b'));
-  change(f.artifactPath(second));
+  QVERIFY(change(f.artifactPath(second)));
   const auto before=f.provider->count();
   const auto [error,id]=f.share({{"items",QJsonArray{QJsonObject{{"historyId",first}},QJsonObject{{"historyId",second}}}}});QVERIFY2(!error,qPrintable(error.message));
   const auto op=f.wait(id);
@@ -126,7 +131,7 @@ private slots:
   const auto [error,id]=f.share({{"items",QJsonArray{QJsonObject{{"historyId",first},{"caption","Step one."}}}}});QVERIFY2(!error,qPrintable(error.message));
   auto op=f.wait(id);QCOMPARE(op.items.first().uploadStatus,QString("failed"));
   const auto built=op.items.first().uploadArtifact();const auto bytes=read(built.path);QVERIFY(!bytes.isEmpty());
-  change(f.artifactPath(first));
+  QVERIFY(change(f.artifactPath(first)));
   Error retried;bool done=false;f.operations->retry(id,[&](Error e,QJsonObject){retried=e;done=true;});PUTGD_TRY_VERIFY(done);QVERIFY2(!retried,qPrintable(retried.message));
   op=f.wait(id);QCOMPARE(op.items.first().uploadStatus,QString("uploaded"));
   QCOMPARE(op.items.first().uploadArtifact().id,built.id);QCOMPARE(f.provider->file(op.items.first().candidate),bytes);QCOMPARE(f.provider->count(),before+1);
