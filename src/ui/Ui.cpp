@@ -1152,8 +1152,8 @@ void Style::drawPrimitive(PrimitiveElement element, const QStyleOption* option, 
             field(p, option->rect, option, widget, widget->hasFocus());
             return;
         }
-        // The colour picker's wells: a hairline edge around every swatch, so white shows on a white card.
-        if (widget && QByteArray(widget->metaObject()->className()).endsWith("QWellArray")) {
+        // The colour picker's wells and preview: a hairline edge, so white shows on a white card.
+        if (widget && (QByteArray(widget->metaObject()->className()).endsWith("QWellArray") || QByteArray(widget->metaObject()->className()).endsWith("QColorShowLabel"))) {
             p->save();
             p->setPen(QPen(c.borderStrong, 1));
             p->setBrush(Qt::NoBrush);

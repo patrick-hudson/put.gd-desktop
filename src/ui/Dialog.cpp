@@ -236,8 +236,9 @@ Message* message(QWidget* parent, DialogTone tone, const QString& title, const Q
     box->setTextFormat(Qt::PlainText);
     box->setProperty("confirmationText", text);
     if (split >= 0) box->setInformativeText(text.mid(split + 1).trimmed());
-    if (auto* heading = box->findChild<QLabel*>("qt_msgbox_label")) role(heading, "strong");
-    if (auto* consequence = box->findChild<QLabel*>("qt_msgbox_informativelabel")) role(consequence, "secondary");
+    // The type roles of put.gd's other dialogs and prompts: a section title over body text.
+    if (auto* heading = box->findChild<QLabel*>("qt_msgbox_label")) role(heading, "sectionTitle");
+    if (auto* consequence = box->findChild<QLabel*>("qt_msgbox_informativelabel")) role(consequence, "body");
     return box;
 }
 
@@ -308,12 +309,6 @@ void frameDialog(QDialog* dialog, DialogTone tone, const QString& heading) {
             title->setWordWrap(true);
             column->insertWidget(0, title);
         }
-}
-
-void setDialogTone(QDialog* dialog, DialogTone tone) {
-    if (!dialog) return;
-    dialog->setProperty(toneProperty, int(tone));
-    dialog->update();
 }
 
 QMessageBox* confirm(QWidget* parent, const QString& title, const QString& text, const QString& action, const QString& safe, bool destructive) {
@@ -404,6 +399,12 @@ QColor chooseColor(const QColor& initial, QWidget* parent, const QString& title,
         else if (button->text() == QStringLiteral("&Add to Custom Colors")) button->setText(QStringLiteral("&Add to custom colors"));
     }
     for (auto* number : dialog.findChildren<QSpinBox*>()) leaveWheelToPane(number);
+    // Qt's picker fills some of its parts with the window colour: here that is the card.
+    {
+        auto palette = dialog.palette();
+        palette.setColor(QPalette::Window, Theme::current().surfaceRaised);
+        dialog.setPalette(palette);
+    }
     if (auto* buttons = dialog.findChild<QDialogButtonBox*>()) {
         QEvent change(QEvent::StyleChange);
         QCoreApplication::sendEvent(buttons, &change);
