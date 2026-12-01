@@ -290,6 +290,16 @@ content, so it has no resize edges, maximize or window menu. Its top is a painte
 scene, a dimmed desktop with put.gd's identity in a lit region selection, and it
 follows the theme tokens.
 
+Custom Linux chrome uses `QWindow` system move and resize rather than
+compositor-specific positioning. Verify dragging, all resize edges, minimize,
+maximize/restore, double-click, close and keyboard window management on both X11
+and native Wayland. The `PUTGD_SYSTEM_DECORATIONS=1` fallback uses desktop
+decorations for windows that otherwise use custom chrome.
+
+Appearance remains in Settings → General → Appearance. There is one persisted
+write path for the preference; a window-specific theme control must not create a
+second source of truth.
+
 ### Dialogs
 
 Every confirmation, error notice, warning, help and short question is put.gd's own
@@ -297,9 +307,11 @@ panel, built by the one dialog component in `src/ui/Dialog.h`: `Ui::confirm`,
 `Ui::notice`, `Ui::showHelp`, `Ui::askText` and `Ui::chooseColor`. A dialog built by
 hand from `QDialog` calls `Ui::frameDialog`. Where put.gd draws its own window chrome,
 the panel has no desktop title bar or frame. It is a raised rounded card with a 4 px
-coloured top edge (the accent, or the danger colour for an error), and it moves by its
-body, like the sensitive text prompt. Its heading is in the card, because no title bar
-shows it, while the window title still names it for window switchers and agents.
+coloured top edge (the accent, or the danger colour for an error). It moves by its
+body, text included, like the sensitive text prompt, and Ctrl+C copies the whole
+message. It opens at its final size, so the desktop centres it on its parent. Its
+heading is in the card, because no title bar shows it, while the window title still
+names it for window switchers and agents.
 `PUTGD_SYSTEM_DECORATIONS=1` gives dialogs the desktop's frame again.
 
 A dialog's heading uses the section title role and its explanation uses body text. A
@@ -315,16 +327,6 @@ a deletion's technical details) keep the desktop frame. `tests/ci/test_themed_di
 fails on a stock `QMessageBox`, `QInputDialog`, `QColorDialog` or other stock dialog
 outside the component. It also fails on a hand-built `QDialog` that is neither framed nor
 marked with a `dialog-frame:` comment saying why.
-
-Custom Linux chrome uses `QWindow` system move and resize rather than
-compositor-specific positioning. Verify dragging, all resize edges, minimize,
-maximize/restore, double-click, close and keyboard window management on both X11
-and native Wayland. The `PUTGD_SYSTEM_DECORATIONS=1` fallback uses desktop
-decorations for windows that otherwise use custom chrome.
-
-Appearance remains in Settings → General → Appearance. There is one persisted
-write path for the preference; a window-specific theme control must not create a
-second source of truth.
 
 ## Words and actions
 
