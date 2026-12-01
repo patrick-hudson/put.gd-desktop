@@ -709,6 +709,13 @@ private slots:
   files("7f00-7f01 r-xp 00000000 fd:01 98 "+QFile::encodeName(module)+"\n");
   result=FileManagerIntegration::apply(c);
   QVERIFY(!result.error);QVERIFY(result.removed.contains(f.nautilus(encryptedScript)));QVERIFY(!QFileInfo::exists(f.nautilus(encryptedScript)));
+  // A library root reached through a link: the kernel names the module by its resolved path.
+  Fixture g;auto& d=g.context;d.installation="appimage";g.installPlugin("nautilus/extensions-4","libputgd-nautilus.so");
+  const auto linkedRoot=g.path("lib link");QVERIFY(QFile::link(d.libraryDirs[0],linkedRoot));d.libraryDirs={linkedRoot};
+  write(QDir(d.procRoot).filePath("4242/comm"),"nautilus\n");
+  write(QDir(d.procRoot).filePath("4242/maps"),"7f00-7f01 r-xp 00000000 fd:01 98 "+QFile::encodeName(QFileInfo(module).fileName().prepend(QDir(g.path("system lib")).canonicalPath()+"/nautilus/extensions-4/"))+"\n");
+  result=FileManagerIntegration::apply(d);
+  QVERIFY(!result.error);QVERIFY(!QFileInfo::exists(g.nautilus()));QVERIFY(!QFileInfo::exists(g.nautilus(encryptedScript)));
  }
  // #2138: a pass now also runs at every package change. A marked entry someone edited is moved
  // aside before the pass writes its own, never overwritten.
@@ -750,8 +757,11 @@ private slots:
   // The folder appears first, its files a moment later (as dpkg and rpm do).
   QVERIFY(QDir().mkpath(QDir(c.dataDirs[0]).filePath("nemo/actions")));
   PUTGD_TRY_VERIFY(watch.watched().contains(QDir(c.dataDirs[0]).filePath("nemo/actions")));
-  f.package("nemo/actions/putgd-upload.nemo_action");
   PUTGD_TRY_VERIFY(changed.count()>=1);
+  // The files written into the new folder are a change of their own.
+  const auto created=changed.count();
+  f.package("nemo/actions/putgd-upload.nemo_action");
+  PUTGD_TRY_VERIFY(changed.count()>created);
   auto result=FileManagerIntegration::apply(c);
   QVERIFY2(!result.error,qPrintable(result.error.message));QVERIFY(!QFileInfo::exists(f.menu("nemo/actions/putgd-upload.nemo_action")));
   // A plugin folder created later is noticed too.

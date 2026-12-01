@@ -440,8 +440,10 @@ bool loadedWhereRunning(const FileManagerContext& c,const QString& relative,cons
  for(const auto& pid:proc.entryList(QDir::Dirs|QDir::NoDotAndDotDot)) {
   if(pid.isEmpty()||!pid.front().isDigit()||QFileInfo(proc.filePath(pid)).ownerId()!=::getuid())continue;
   if(readSmall(proc.filePath(pid+"/comm")).trimmed()!=process)continue;
+  // The kernel names a mapped file by its resolved path.
+  const auto named=' '+QFile::encodeName(module),resolved=' '+QFile::encodeName(QFileInfo(module).canonicalFilePath());
   bool loaded=false;
-  for(const auto& line:readSmall(proc.filePath(pid+"/maps")).split('\n'))if(line.endsWith(' '+QFile::encodeName(module))) {loaded=true;break;}
+  for(const auto& line:readSmall(proc.filePath(pid+"/maps")).split('\n'))if(line.endsWith(named)||line.endsWith(resolved)) {loaded=true;break;}
   if(!loaded)return false;
  }
  return true;
