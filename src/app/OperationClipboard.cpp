@@ -197,7 +197,7 @@ void OperationService::settleUploadGroup(const std::shared_ptr<UploadCopyGroup>&
    included->insert(state->operation.id);
    // #2180: each link in its upload's link format, from the durable items read at dispatch.
    const auto& items=state->operation.items;
-   for(auto it=state->links.cbegin();it!=state->links.cend();++it)urls.append(it.key()<items.size()&&items[it.key()].link()==it.value()?linkformat::text(items[it.key()],state->operation.settings.linkFormat):it.value());
+   for(auto it=state->links.cbegin();it!=state->links.cend();++it)urls.append(it.key()<items.size()?linkformat::text(items[it.key()],state->operation.settings.linkFormat):it.value());
   }
   payload.text=urls.join('\n');return payload;
  },[this,members,included,group](Error error) {

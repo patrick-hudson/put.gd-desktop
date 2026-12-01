@@ -1,5 +1,6 @@
 #include "LinkFormat.h"
 #include "Operation.h"
+#include <QRegularExpression>
 #include <QUrl>
 namespace putgd::linkformat {
 namespace {
@@ -28,12 +29,23 @@ QString markdownText(const QString& text) {
  return out;
 }
 // A destination in angle brackets may hold spaces and parentheses; only <, > and a
-// line break can't appear there, so those are percent-encoded.
+// line break can't appear there, so those are percent-encoded. A destination also decodes
+// character references, so an & that starts one is escaped and the link stays the recorded URL.
 QString markdownUrl(const QString& url) {
  bool plain=true;for(const auto c:url)if(c.isSpace()||c==QLatin1Char('(')||c==QLatin1Char(')')||c==QLatin1Char('<')||c==QLatin1Char('>')||c==QLatin1Char('\\')){plain=false;break;}
- if(plain)return url;
- QString out=url;out.replace(QLatin1Char('<'),QStringLiteral("%3C")).replace(QLatin1Char('>'),QStringLiteral("%3E")).replace(QLatin1Char('\n'),QStringLiteral("%0A")).replace(QLatin1Char('\r'),QStringLiteral("%0D"));
- return QLatin1Char('<')+out+QLatin1Char('>');
+ static const QRegularExpression reference(QStringLiteral("&(?=#?[A-Za-z0-9]+;)"));
+ QString out;out.reserve(url.size()+2);
+ for(qsizetype at=0;at<url.size();++at) {
+  const auto c=url.at(at);
+  if(c==QLatin1Char('&')&&reference.match(url,at,QRegularExpression::NormalMatch,QRegularExpression::AnchorAtOffsetMatchOption).hasMatch())out+=QLatin1Char('\\');
+  if(plain)out+=c;
+  else if(c==QLatin1Char('<'))out+=QStringLiteral("%3C");
+  else if(c==QLatin1Char('>'))out+=QStringLiteral("%3E");
+  else if(c==QLatin1Char('\n'))out+=QStringLiteral("%0A");
+  else if(c==QLatin1Char('\r'))out+=QStringLiteral("%0D");
+  else out+=c;
+ }
+ return plain?out:QString(QLatin1Char('<')+out+QLatin1Char('>'));
 }
 QString html(const QString& text) {return text.toHtmlEscaped().replace(QLatin1Char('\''),QStringLiteral("&#39;"));}
 }

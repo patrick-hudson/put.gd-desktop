@@ -524,9 +524,11 @@ private slots:
   QCOMPARE(text("https://e.example/a","line\nbreak here",false,"markdown"),QString("[line break here](https://e.example/a)"));
   QCOMPARE(text("https://e.example/a","",false,"markdown"),QString("[file](https://e.example/a)"));
   QVERIFY(text(QString(),"x",true,"markdown").isEmpty());
+  // A destination decodes character references: one that is really part of the URL stays literal.
+  QCOMPARE(text("https://e.example/a&amp;b.png?x=1&y=2","x",true,"markdown"),QString("![x](https://e.example/a\\&amp;b.png?x=1&y=2)"));
  }
- // #2180: automatic copies, Copy result and History's copies all write the chosen format, in both
- // clipboard behaviours: a single upload (each_link) and one request's list.
+ // #2180: automatic copies, Copy result and History's copies all write the chosen format: a single
+ // upload's own copy and the one-list copy (the list path both list mode and a multi-file request use).
  void copiedLinksFollowTheLinkFormat() {
   QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();provider->dispatcher=this;registry.add("opaque",provider);
   SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});auto doc=configuration(d.path());auto prefs=doc["preferences"].toObject();prefs["linkFormat"]="markdown";doc["preferences"]=prefs;QVERIFY(settings.save(doc,{}));
