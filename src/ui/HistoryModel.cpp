@@ -310,6 +310,8 @@ void HistoryModel::rebuild(){
  const bool destinations=keep?scanDestinations():false;
  const qint64 minute=QDateTime::currentSecsSinceEpoch()/60;const bool timesMoved=std::exchange(timesMinute_,minute)!=minute;
  if(keep&&destinations==multipleDestinations_&&(!dayLabelsFor_.isValid()||dayLabelsFor_==QDate::currentDate())){
+  // A row whose record is unchanged can still have become draggable (its local copy came back, #2182).
+  facts_=facts;
   for(int row:changed)emit dataChanged(index(row),index(row),{RecordRole,SubtitleRole,ThumbnailRole,ProgressRole,OutputRole,Qt::ToolTipRole,Qt::AccessibleTextRole});
   // Nothing else repaints the rows that didn't change, so their ages would stop.
   if(timesMoved&&!rows_.isEmpty())emit dataChanged(index(0),index(rows_.size()-1),{CreatedRole});

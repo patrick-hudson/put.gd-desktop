@@ -193,8 +193,8 @@ private slots:
   auto* list=window.findChild<QListView*>("historyList");auto* model=qobject_cast<HistoryModel*>(list->model());PUTGD_TRY_COMPARE(model->rowCount(),3);
   QVERIFY(list->dragEnabled());QCOMPARE(list->defaultDropAction(),Qt::CopyAction);
   QVERIFY(model->flags(model->index(0)).testFlag(Qt::ItemIsDragEnabled));QVERIFY(model->flags(model->index(1)).testFlag(Qt::ItemIsDragEnabled));
-  auto drag=[&](const QStringList& ids,const QString& current,QJsonObject& result){window.command({{"action","select"},{"ids",QJsonArray::fromStringList(ids)}},[](Error,QJsonObject){});for(int row=0;row<model->rowCount();++row)if(model->record(row)["id"]==current)list->selectionModel()->setCurrentIndex(model->index(row),QItemSelectionModel::NoUpdate);
-   result={};bool done=false;fixture.client.request("ui.history",{{"action","dragPayload"}},&window,[&](Error e,QJsonObject r){QVERIFY2(!e,qPrintable(e.message));result=r["drag"].toObject();done=true;});PUTGD_TRY_VERIFY(done);};
+  auto drag=[&](const QStringList& ids,const QString& current,QJsonObject& result){window.command({{"action","select"},{"ids",QJsonArray::fromStringList(ids)}},[](Error,QJsonObject){});
+   result={};bool done=false;fixture.client.request("ui.history",{{"action","dragPayload"},{"pressed",current}},&window,[&](Error e,QJsonObject r){QVERIFY2(!e,qPrintable(e.message));result=r["drag"].toObject();done=true;});PUTGD_TRY_VERIFY(done);};
   fixture.server.setUiCommand([&](const QString&,const QJsonObject& p,JsonReply reply){window.command(p,std::move(reply));});
   // A saved local copy goes as the file, the URI list first and the image's own bytes last; never Move.
   QJsonObject files,links,mixed,none;drag({"local"},"local",files);QVERIFY(!QTest::currentTestFailed());const auto fileUri=QUrl::fromLocalFile(localFile).toEncoded();
@@ -206,9 +206,10 @@ private slots:
   // No local copy: the live link, as a URI and as text.
   drag({"remote"},"remote",links);QCOMPARE(links["kind"].toString(),QString("links"));
   QCOMPARE(links["formats"].toArray(),QJsonArray({QJsonObject{{"mime","text/uri-list"},{"text","https://example.invalid/remote.png\r\n"}},QJsonObject{{"mime","text/plain"},{"text","https://example.invalid/remote.png"}}}));
-  // The pressed row decides the kind; a selected row joins only with the same kind.
+  // The pressed row decides the kind; a selected row joins only with the same kind (a
+  // links drag leaves out a file that has a local copy).
   drag({"local","remote"},"local",mixed);QCOMPARE(mixed["urls"].toArray(),QJsonArray{QString::fromUtf8(fileUri)});QCOMPARE(mixed["leftOut"].toInt(),1);
-  drag({"local","remote"},"remote",mixed);QCOMPARE(mixed["urls"].toArray(),QJsonArray({"https://example.invalid/remote.png","https://example.invalid/local.png"}));
+  drag({"local","remote"},"remote",mixed);QCOMPARE(mixed["urls"].toArray(),QJsonArray{"https://example.invalid/remote.png"});QCOMPARE(mixed["leftOut"].toInt(),1);
   // A deleted local copy and no link: nothing to drag, and the row is not draggable.
   QVERIFY(!model->flags(model->index(2)).testFlag(Qt::ItemIsDragEnabled));
   drag({"gone"},"gone",none);QCOMPARE(none["kind"].toString(),QString("none"));QCOMPARE(none["reason"].toString(),QString("nothing_to_drag"));

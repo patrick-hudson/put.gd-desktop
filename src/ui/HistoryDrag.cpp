@@ -8,6 +8,7 @@
 #include <QDBusMetaType>
 #include <QDBusReply>
 #include <QDBusUnixFileDescriptor>
+#include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
 #include <QFontMetrics>
@@ -21,6 +22,8 @@ QJsonArray files(const QJsonObject& row){auto list=row["records"].toArray();if(l
 QString localPath(const QJsonObject& file){const auto local=file["local"].toObject();const auto path=local["path"].toString();return local["status"]=="saved"&&QFileInfo(path).isAbsolute()?path:QString{};}
 QUrl liveLink(const QJsonObject& file){
  if(!file["linkAvailable"].toBool())return {};
+ // History may have been open since the link expired; an expired link is not offered (Copy link refreshes it).
+ const auto expires=QDateTime::fromString(file["linkExpiresAt"].toString(),Qt::ISODateWithMs);if(expires.isValid()&&expires<=QDateTime::currentDateTimeUtc())return {};
  const QUrl url(file["link"].toString(),QUrl::StrictMode);
  return url.isValid()&&(url.scheme()=="https"||url.scheme()=="http")&&!url.host().isEmpty()?url:QUrl{};
 }
@@ -37,11 +40,15 @@ QByteArray portalKey(const QList<QUrl>& urls){
  // Read-only for the target, and ended by the portal once the target has read it.
  start<<QVariantMap{{"writable",false},{"autostop",true}};
  const QDBusReply<QString> key=bus.call(start,QDBus::Block,3000);if(!key.isValid()||key.value().isEmpty())return {};
- QList<QDBusUnixFileDescriptor> fds;
- for(const auto& url:urls){const int fd=::open(QFile::encodeName(url.toLocalFile()).constData(),O_PATH|O_CLOEXEC);if(fd<0)return {};fds.append(QDBusUnixFileDescriptor(fd));::close(fd);}
- auto add=QDBusMessage::createMethodCall(documentsService,"/org/freedesktop/portal/documents","org.freedesktop.portal.FileTransfer","AddFiles");
- add<<key.value()<<QVariant::fromValue(fds)<<QVariantMap{};
- if(bus.call(add,QDBus::Block,3000).type()!=QDBusMessage::ReplyMessage)return {};
+ const auto stop=[&]{auto message=QDBusMessage::createMethodCall(documentsService,"/org/freedesktop/portal/documents","org.freedesktop.portal.FileTransfer","StopTransfer");message<<key.value();bus.call(message,QDBus::NoBlock);return QByteArray{};};
+ // Session buses commonly take at most 16 descriptors a message, so the files go in batches.
+ for(qsizetype first=0;first<urls.size();first+=16){
+  QList<QDBusUnixFileDescriptor> fds;
+  for(const auto& url:urls.mid(first,16)){const int fd=::open(QFile::encodeName(url.toLocalFile()).constData(),O_PATH|O_CLOEXEC);if(fd<0)return stop();fds.append(QDBusUnixFileDescriptor(fd));::close(fd);}
+  auto add=QDBusMessage::createMethodCall(documentsService,"/org/freedesktop/portal/documents","org.freedesktop.portal.FileTransfer","AddFiles");
+  add<<key.value()<<QVariant::fromValue(fds)<<QVariantMap{};
+  if(bus.call(add,QDBus::Block,3000).type()!=QDBusMessage::ReplyMessage)return stop();
+ }
  // NUL-terminated, as GTK writes it.
  return key.value().toUtf8()+'\0';
 }
@@ -79,7 +86,8 @@ Payload build(const QList<QJsonObject>& rows,const std::function<bool(const QStr
  const bool asFiles=payload.kind==Payload::Kind::Files;
  Offer only;
  for(const auto& offer:std::as_const(offers)){
-  if(asFiles?offer.path.isEmpty():!offer.link.isValid())continue;
+  // A file goes as its link only when it has no local copy: a links drag leaves local copies out.
+  if(asFiles?offer.path.isEmpty():(!offer.link.isValid()||!offer.path.isEmpty()))continue;
   const auto url=asFiles?QUrl::fromLocalFile(offer.path):offer.link;if(payload.urls.contains(url))continue;
   payload.urls.append(url);payload.names.append(offer.name);payload.ids.append(offer.id);only=offer;
  }
