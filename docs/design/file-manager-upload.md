@@ -172,7 +172,9 @@ What that looks like depends on the AppImage's age and the file manager:
   run the AppImage's launcher rather than the package's.
 
 At every start, the package's resident moves those copies out of the way. A
-per-user file moves only when all of these hold:
+running resident also does this when a package is installed, upgraded or
+removed (see [While put.gd runs](#while-putgd-runs)). A per-user file moves
+only when all of these hold:
 
 - **The package has its own copy.**
   - For a menu file (Dolphin, Nemo, Thunar, PCManFM, Pantheon Files), the
@@ -181,9 +183,14 @@ per-user file moves only when all of these hold:
     under another name. The file must be a packaged put.gd file that offers both
     entries, either in itself (Dolphin's service menu) or together with its
     plain or encrypted sibling beside it.
-  - For a Files or Caja script, the package's plugin must be installed: a regular
-    `libputgd-nautilus.so` or `libputgd-caja.so` in that file manager's extension
-    folder.
+  - For a Files or Caja script, the package's plugin must offer that entry. That
+    means a regular `libputgd-nautilus.so` or `libputgd-caja.so`, owned by root
+    like its folder, in that file manager's extension folder. Every plugin offers
+    **Upload with put.gd**, but only plugins built since #2119 offer **Upload
+    encrypted with put.gd**. Every running Files or Caja must also have loaded the
+    plugin now on disk, since they load plugins only when they start. Until then
+    the script stays. Restarting the file manager doesn't apply the menu again;
+    the script goes the next time put.gd does.
   - The GNOME desktop icons (DING) scripts are the exception, because the package
     writes its own scripts there (below).
 - **It is exactly what an AppImage wrote.** Its bytes match a template put.gd has
@@ -244,7 +251,31 @@ start, as below.
   edited, or isn't otherwise an exact earlier one, is left as it is and keeps
   that build's removal, which deletes any marked entry.
 
-Coexistence edge cases kept from #1105 are in #2138.
+- **When put.gd rewrites an entry** it keeps, a copy that still carries the
+  managed marker but was changed since put.gd wrote it is moved aside first,
+  under the same backup folder. One behind a linked folder can't be moved
+  safely, so it is left as it is. Either way, it is never overwritten.
+
+### While put.gd runs
+
+A running resident, from either installation, watches the system folders the
+menu depends on. These are each file manager's menu folder, the GNOME desktop
+icons and COSMIC Files entries, and the Files, Caja and Dolphin plugin folders.
+A folder that doesn't exist yet is watched through the nearest folder above it.
+When a package is installed, upgraded or removed, the resident applies the menu
+again about two seconds after the changes stop, without a restart:
+
+- **The AppImage** drops the copies the package now provides, and writes them
+  again when the package is removed.
+- **The package** moves the AppImage's copies aside as it does at start, and
+  writes the scripts a newly installed GNOME desktop icons extension needs, and
+  the entries for a newly installed COSMIC Files.
+
+Next to a package from before #2119, whose files offer only **Upload with
+put.gd**, a current AppImage keeps its own **Upload encrypted with put.gd** menu
+files, and its Files and Caja scripts as described above, until the package is
+updated. COSMIC Files isn't covered: there the AppImage defers to the package's
+entry if it has one.
 
 ## What happens
 
