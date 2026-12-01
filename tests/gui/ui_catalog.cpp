@@ -9,6 +9,7 @@
 #include "ui/TrayController.h"
 #include "ui/TrayMenu.h"
 #include "core/CommandText.h"
+#include <QAccessible>
 #include <QProcess>
 #include <QFileDialog>
 #include "fixtures/TrayCatalog.h"
@@ -622,6 +623,14 @@ int main(int argc,char** argv){
    // From Back, Tab on to Close; from Close the preview must be the next stop.
    auto* close=window.findChild<QWidget*>("historyDetailsClose");for(int step=0;step<6&&!close->hasFocus();++step){QTest::keyClick(QApplication::focusWidget(),Qt::Key_Tab);app.processEvents();}
    if(!close->hasFocus())return false;QTest::keyClick(close,Qt::Key_Tab);app.processEvents();
+   if(!focusedPreview->hasFocus())return false;
+   // #2248: one lap of Tab from the preview back to it: every stop is a control a user can see and
+   // a screen reader can name, so no Tab lands on an invisible, unnamed scroll area.
+   for(int step=0;step<100;++step){QTest::keyClick(QApplication::focusWidget(),Qt::Key_Tab);app.processEvents();auto* stop=QApplication::focusWidget();if(!stop)return false;if(stop==focusedPreview)break;
+    // On screen: its rectangle clipped by every ancestor (visibleRegion leaves out children, so a list
+    // whose viewport covers it would count as hidden).
+    QRect shown=stop->rect();for(auto* w=stop;w&&!w->isWindow();w=w->parentWidget()){shown=QRect(w->mapToParent(shown.topLeft()),shown.size()).intersected(w->parentWidget()->rect());}
+    auto* accessible=QAccessible::queryAccessibleInterface(stop);if(!stop->isVisible()||shown.isEmpty()||!accessible||accessible->text(QAccessible::Name).trimmed().isEmpty()){qCritical("%s: Tab stops on %s (%s), which shows nothing or has no name",qPrintable(name),qPrintable(stop->objectName()),stop->metaObject()->className());return false;}}
    if(!focusedPreview->hasFocus())return false;}if(name=="01-history-list"||name=="10-history-compact"){auto* selectedPreview=window.findChild<QLabel*>("historyPreview");if(!selectedPreview||!waitUntil([&]{return !selectedPreview->pixmap().isNull();}))return false;}
   if(!keep){if(prepare)prepare();freezeBusy(window);captures.append(QJsonObject{{"file",name+".png"}});return true;}
   // The selected preview's arrival relayouts the inspector; steadyGrab waits for the list's thumbnails.
