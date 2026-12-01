@@ -141,7 +141,7 @@ bool checkSteppers(QWidget& window){
 // the fixed folder, so a state showing it belongs to that shard.
 class CatalogShard {
 public:
- static const QStringList& order(){static const QStringList parts{"main-1","main-2","main-3","pages","editor","review","about","large-text"};return parts;}
+ static const QStringList& order(){static const QStringList parts{"main-1","main-2","main-3","pages","editor","review","about","widths","large-text"};return parts;}
  bool load(){
   const auto value=qEnvironmentVariable("PUTGD_CATALOG_PARTS");if(value.isEmpty())return true;
   active_=true;kept_=value.split(',');
@@ -652,6 +652,42 @@ int main(int argc,char** argv){
   window.resize(before);putgd::test::settle(100);
   QSaveFile file(catalogShard().path(output,report));return file.open(QIODevice::WriteOnly)&&file.write(QJsonDocument(sizes).toJson())>0&&file.commit();
  };
+ // Responsive layout (visual-language.md): every main-window page at the minimum, default and two
+ // wide window sizes, with what each page measured: its content columns and any label that wraps.
+ // Runs in its own process (PUTGD_CATALOG_WIDTHS_ONLY, from the widths part below), once per text size.
+ const auto responsiveSweep=[&](const QString& prefix)->bool{
+  QJsonArray report;const auto before=window.size();
+  const QList<std::pair<QString,QSize>> sizes{{"1060",QSize(1060,680)},{"1440",QSize(1440,880)},{"1920",QSize(1920,1080)},{"2560",QSize(2560,1440)}};
+  const auto measure=[&](const QString& state){
+   QJsonArray wrapped,columns;
+   for(auto* label:window.findChildren<QLabel*>()){if(!label->isVisible()||!label->wordWrap()||label->text().isEmpty()||label->visibleRegion().isEmpty())continue;const auto metrics=label->fontMetrics();const int advance=metrics.horizontalAdvance(label->buddy()?QString(label->text()).replace("&&","&"):label->text());if(advance<=label->width()||label->text().contains('\n'))continue;wrapped.append(QJsonObject{{"name",label->objectName()},{"text",label->text().left(80)},{"width",label->width()},{"advance",advance}});}
+   for(auto* widget:window.findChildren<QWidget*>())if(widget->isVisible()&&(widget->objectName().endsWith("PreferenceColumn")||widget->objectName()=="historyList"||widget->objectName()=="historyInspectorScroll")){QJsonObject column{{"name",widget->objectName()},{"x",widget->mapTo(&window,QPoint()).x()},{"width",widget->width()}};
+    for(auto* flow:widget->findChildren<QWidget*>())if(auto* cards=dynamic_cast<Ui::CardColumns*>(flow->layout());cards&&flow->isVisible())column[flow->objectName()]=cards->columns();
+    int stacked=0;for(auto* row:widget->findChildren<QWidget*>())if(row->isVisible()&&row->property("stacked").toBool()&&row->property("preferenceRow").toBool())++stacked;column["stackedRows"]=stacked;columns.append(column);}
+   report.append(QJsonObject{{"state",state},{"textScale",Ui::textScale()},{"window",QJsonArray{window.width(),window.height()}},{"columns",columns},{"wrapped",wrapped}});};
+  const auto shoot=[&](const QString& name){if(!save(name))return false;measure(name);return true;};
+  auto* tabs=window.findChild<QTabWidget*>("settingsTabs");
+  for(const auto& [suffix,size]:sizes){
+   window.resize(size);putgd::test::settle(100);
+   window.navigate("history");window.history()->command({{"action","setView"},{"view","list"}},[](Error,QJsonObject){});list->selectionModel()->select(list->model()->index(0,0),QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);list->setCurrentIndex(list->model()->index(0,0));window.history()->command({{"action","openDetails"}},[](Error,QJsonObject){});
+   if(!shoot(prefix+"history-list-"+suffix))return false;
+   window.history()->command({{"action","setView"},{"view","gallery"}},[](Error,QJsonObject){});if(!shoot(prefix+"history-gallery-"+suffix))return false;
+   window.history()->command({{"action","openDetails"}},[](Error,QJsonObject){});if(!shoot(prefix+"history-gallery-details-"+suffix))return false;
+   window.history()->command({{"action","setView"},{"view","list"}},[](Error,QJsonObject){});window.history()->command({{"action","openDetails"}},[](Error,QJsonObject){});
+   window.navigate("destinations");if(!shoot(prefix+"destinations-"+suffix))return false;
+   window.navigate("settings");if(!tabs)tabs=window.findChild<QTabWidget*>("settingsTabs");if(!tabs)return false;
+   for(const auto& [key,name]:QList<std::pair<QString,QString>>{{"General","general"},{"Capture","capture"},{"Output","save-share"},{"Text","text"},{"Shortcuts","hotkeys"},{"Advanced","advanced"},{"Errors","errors"}}){if(key=="Errors"){for(int i=0;i<tabs->count();++i)if(tabs->tabText(i)==key)tabs->setCurrentIndex(i);}else if(!settingsPage(tabs,key))return false;putgd::test::settle(60);if(!shoot(prefix+"settings-"+name+"-"+suffix))return false;}
+  }
+  window.resize(before);window.navigate("history");putgd::test::settle(100);
+  QSaveFile file(catalogShard().path(output,prefix+"responsive-measurements.json"));return file.open(QIODevice::WriteOnly)&&file.write(QJsonDocument(report).toJson())>0&&file.commit();
+ };
+ if(qEnvironmentVariableIsSet("PUTGD_CATALOG_WIDTHS_ONLY")){
+  {auto* preview=window.findChild<QLabel*>("historyPreview");if(!preview||!waitUntil([&]{return !preview->pixmap().isNull();}))return 2;}
+  window.navigate("destinations");auto* destinations=window.findChild<QListWidget*>("destinationList");if(!destinations)return 2;destinations->setCurrentRow(0);if(!waitUntil([&]{return bool(loadFolders);}))return 2;std::exchange(loadFolders,{})({},{{"accountRootUid","synthetic-root"},{"accountEmail","designer@example.invalid"},{"folders",QJsonArray{QJsonObject{{"uid","synthetic-folder"},{"name","put.gd"}}}}});putgd::test::settle(200);
+  if(!responsiveSweep({}))return 2;
+  QSaveFile file(catalogShard().path(output,"widths-captures.json"));if(!file.open(QIODevice::WriteOnly)||file.write(QJsonDocument(captures).toJson())<=0||!file.commit())return 2;
+  return source.reads==0?0:2;
+ }
  if(qEnvironmentVariableIsSet("PUTGD_CATALOG_BAR_ONLY")){
   if(!commandBand({{"82-command-band-large-text",{1440,880}},{"83-command-band-large-text-narrow",{1060,680}}},"command-band-measurements-large-text.json"))return 2;
   // #2240: at enlarged text the default window is compact, so details open over the list;
@@ -1447,6 +1483,18 @@ int main(int argc,char** argv){
  // The custom frame under real input: the driver moves, maximizes, restores,
  // resizes and finally closes the main window.
  window.resize(1060,680);window.showNormal();if(!native.chrome(window,"90-chrome"))return 2;
+ // Every main-window page at four window widths, at the default and at enlarged text: two more
+ // runs of this catalog, each from a fresh window, so the images don't depend on the shard.
+ if(QGuiApplication::platformName()=="offscreen"&&!recordOnly&&!editorOnly&&catalogShard().enter("widths",captures)){
+  for(const auto& [scale,folder]:{std::pair{QString("1"),QString("widths")},std::pair{QString("1.5"),QString("widths-large-text")}}){
+   auto environment=QProcessEnvironment::systemEnvironment();environment.insert("PUTGD_TEXT_SCALE",scale);environment.insert("PUTGD_CATALOG_WIDTHS_ONLY","1");environment.remove("PUTGD_CATALOG_PARTS");
+   if(const auto root=environment.value("PUTGD_CATALOG_DATA_DIR");!root.isEmpty())environment.insert("PUTGD_CATALOG_DATA_DIR",QDir(root).filePath(folder));
+   QProcess child;child.setProcessEnvironment(environment);child.setProcessChannelMode(QProcess::ForwardedChannels);const auto dir=catalogShard().path(output,folder);child.start(QCoreApplication::applicationFilePath(),{dir});
+   if(!child.waitForFinished(300000)||child.exitStatus()!=QProcess::NormalExit||child.exitCode()!=0){qCritical("The %s window-width render failed",qPrintable(folder));return 2;}
+   QFile listed(QDir(dir).filePath("widths-captures.json"));if(!listed.open(QIODevice::ReadOnly))return 2;for(const auto& value:QJsonDocument::fromJson(listed.readAll()).array()){// Images only, as for large-text.
+    auto capture=value.toObject();capture.remove("controls");capture["file"]=folder+"/"+capture["file"].toString();captures.append(capture);}
+  }
+ }
  // The command band at enlarged text: a second run of this catalog, since the
  // text scale is read once per process (Ui::textScale).
  if(QGuiApplication::platformName()=="offscreen"&&!recordOnly&&!editorOnly&&catalogShard().enter("large-text",captures)){

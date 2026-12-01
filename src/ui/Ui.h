@@ -12,6 +12,7 @@
 #include <QIcon>
 #include <QList>
 #include <QLabel>
+#include <QLayout>
 #include <QPointer>
 #include <QProxyStyle>
 #include <QStyledItemDelegate>
@@ -39,6 +40,11 @@ constexpr int navRow = 38, destinationRow = 68, historyRow = 76, thumbWidth = 80
 constexpr int sidebar = 216, historySidebar = sidebar, settingsSidebar = sidebar, destinationSidebar = sidebar, inspector = 340;
 // Each form family measures its labels up to this bound.
 constexpr int labelGutter = 220;
+// Responsive content: one readable column up to contentColumn; two columns of at least
+// twoColumnMinimum and at most twoColumnMaximum each, columnGap apart, where both fit; the History
+// details pane takes historyDetailsShare percent of the page up to historyDetailsMaximum.
+constexpr int contentColumn = 880, twoColumnMinimum = 600, twoColumnMaximum = 760, columnGap = 32;
+constexpr int historyDetailsShare = 30, historyDetailsMaximum = 560;
 }
 // Type sizes and minimum line boxes in logical pixels.
 namespace Type {
@@ -386,6 +392,42 @@ void alignForms(QWidget* page, const QList<QFormLayout*>& sharedForms = {});
 // Side by side while the watched widget is at least threshold px wide,
 // stacked below that: never two cramped columns.
 void responsiveColumns(QBoxLayout*, QWidget* watched, int threshold);
+// Responsive content (visual-language.md, "Responsive layout"). A page's content grows with the
+// window up to one readable column (contentColumn); when two columns of at least twoColumnMinimum
+// fit side by side, pages that can split use two of at most twoColumnMaximum each.
+int contentWidth(int room, bool splits);
+bool splitsInto2(int room);
+// Sections in one column, or in two when each gets at least the two-column minimum. Reading order
+// runs down the left column, then the right: the first sections go left, split where the two
+// column heights come closest. The split is kept while sections grow or shrink (a disclosure
+// opening never moves a section to the other column) and chosen again when the column count, the
+// width or the shown sections change.
+class CardColumns final : public QLayout {
+public:
+    explicit CardColumns(QWidget* parent = nullptr);
+    ~CardColumns() override;
+    void addItem(QLayoutItem*) override;
+    int count() const override { return int(items_.size()); }
+    QLayoutItem* itemAt(int index) const override { return items_.value(index); }
+    QLayoutItem* takeAt(int index) override;
+    QSize sizeHint() const override;
+    QSize minimumSize() const override;
+    Qt::Orientations expandingDirections() const override { return Qt::Horizontal; }
+    bool hasHeightForWidth() const override { return true; }
+    int heightForWidth(int width) const override;
+    void setGeometry(const QRect&) override;
+    // The columns used at the current width, and the items each holds in order.
+    int columns() const { return placed_.columns; }
+    int columnOf(QLayoutItem*) const;
+private:
+    struct Plan { int columns = 1, split = 0, column = 0, height = 0; QList<QLayoutItem*> shown; };
+    Plan plan(int width) const;
+    int itemHeight(QLayoutItem*, int width) const;
+    QList<QLayoutItem*> items_;
+    mutable QList<QLayoutItem*> splitKey_;
+    mutable int splitWidth_ = -1, split_ = -1;
+    Plan placed_;
+};
 // Show a title from its beginning when it is not being edited. Keep the normal
 // shrinkable line-edit geometry so long names cannot displace adjacent actions.
 void showTextStartWhenUnfocused(QLineEdit*);

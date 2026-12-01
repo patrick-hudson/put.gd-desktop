@@ -24,7 +24,7 @@
     # catalog's parts (CatalogShard in tests/gui/ui_catalog.cpp), and
     # ui_catalog_render joins them into the one complete render. Parts in
     # catalog order; balanced from per-capture times on k72 (2026-11-29).
-    set(putgd_catalog_shards "main-1" "main-2" "main-3" "pages,editor" "review,about,large-text")
+    set(putgd_catalog_shards "main-1" "main-2" "main-3" "pages,editor" "review,about,large-text" "widths")
     set(putgd_catalog_shard_dirs)
     set(putgd_catalog_shard 0)
     foreach(parts IN LISTS putgd_catalog_shards)

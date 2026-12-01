@@ -1,4 +1,5 @@
 #include "SettingsGuiFixture.h"
+#include <algorithm>
 class SettingsGui:public SettingsGuiFixture {
  Q_OBJECT
 private slots:
@@ -83,6 +84,55 @@ private slots:
    }
   }
  }
+ // Responsive layout (visual-language.md): Settings content follows the window up to one readable
+ // column, or two where both fit; a caption never wraps while its row has room; nothing clips or
+ // scrolls sideways at the minimum window; in two columns the sections, Tab order and agents read
+ // down the left column, then the right. CTest also runs this at 1.5x text.
+ void responsiveLayoutFollowsTheWindow(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();auto* settings=window.settings();
+  const auto inspect=[&](const QString& page){QJsonObject answer;settings->settingsPageCommand({{"action","inspect"},{"page",page}},[&](Error,QJsonObject r){answer=r;});return answer;};
+  const QStringList pages{"General","Capture","Output","Text","Shortcuts","Advanced"};
+  for(const auto& size:{QSize(1060,680),QSize(1440,880),QSize(1920,1080),QSize(2560,1440)}){
+   window.resize(size.expandedTo(window.minimumSize()));
+   for(const auto& page:pages){
+    QVERIFY(settings->showPage(page));auto* scroll=qobject_cast<QScrollArea*>(settings->findChild<QTabWidget*>("settingsTabs")->currentWidget());QVERIFY(scroll);
+    QWidget* column=nullptr;for(auto* widget:scroll->widget()->findChildren<QWidget*>())if(widget->objectName().endsWith("PreferenceColumn"))column=widget;QVERIFY(column);
+    const int room=scroll->viewport()->width()-2*Ui::space(Ui::Space::xxl);
+    PUTGD_TRY_COMPARE(column->width(),Ui::contentWidth(room,true));
+    const auto answer=inspect(page);const int columns=answer["columns"].toInt();
+    QCOMPARE(columns,Ui::splitsInto2(room)?2:1);QCOMPARE(answer["contentWidth"].toInt(),column->width());
+    QVERIFY2(column->width()<=(columns==2?2*Ui::scaled(Ui::Metric::twoColumnMaximum)+Ui::space(Ui::Space::xxl):Ui::scaled(Ui::Metric::contentColumn)),qPrintable(page));
+    // Wider than the old fixed 760 column wherever the window has the room.
+    if(room>=Ui::scaled(Ui::Metric::contentColumn))QVERIFY(column->width()>=Ui::scaled(Ui::Metric::contentColumn));
+    for(auto* widget:scroll->widget()->findChildren<QWidget*>()){
+     if(!widget->isVisibleTo(scroll)||widget->isWindow())continue;
+     // Nothing reaches past the page: no clipping and no sideways scrolling.
+     const int right=widget->mapTo(scroll->widget(),QPoint(widget->width(),0)).x();
+     QVERIFY2(right<=scroll->viewport()->width(),qPrintable(QString("%1 %2x%3: %4 ends at %5 of %6").arg(page).arg(size.width()).arg(size.height()).arg(widget->objectName()+":"+widget->metaObject()->className()).arg(right).arg(scroll->viewport()->width())));
+     // A caption wraps only when its row is narrower than its one line.
+     if(auto* label=qobject_cast<QLabel*>(widget);label&&label->property("uiFitCaption").toBool()){
+      const int line=label->fontMetrics().horizontalAdvance(QString(label->text()).replace("&&","&"));int help=0;for(auto* button:label->parentWidget()->findChildren<QToolButton*>(Qt::FindDirectChildrenOnly))help+=button->width()+Ui::space(Ui::Space::xs);
+      if(label->parentWidget()->width()>=line+help+Ui::space(Ui::Space::xs))QVERIFY2(label->heightForWidth(label->width())==label->heightForWidth(QWIDGETSIZE_MAX),qPrintable(QString("%1 %2: \"%3\" wraps at %4 of %5").arg(page).arg(size.width()).arg(label->text()).arg(label->width()).arg(line)));}
+    }
+    // In two columns, the sections, keyboard order and the agent answer read left column first.
+    if(columns==2){
+     QWidget* owner=nullptr;for(auto* widget:scroll->widget()->findChildren<QWidget*>())if(page=="Shortcuts"?widget->objectName()=="shortcutGroups":widget->objectName().endsWith("PreferenceSections"))owner=widget;
+     QVERIFY(owner);auto* flow=dynamic_cast<Ui::CardColumns*>(owner->layout());QVERIFY(flow);
+     QList<QWidget*> shown;for(int i=0;i<flow->count();++i)if(auto* w=flow->itemAt(i)->widget();w&&w->isVisibleTo(scroll))shown<<w;
+     int last=0;bool right=false;for(auto* w:shown){const int c=flow->columnOf(flow->itemAt(flow->indexOf(w)));QVERIFY(c>=last);last=c;right|=c==1;if(c==0)QCOMPARE(w->x(),0);else QVERIFY(w->x()>=owner->width()/2);}
+     QVERIFY2(right,qPrintable(page));
+     // Tab order: the focusable controls of each section come in section order.
+     QList<int> order;QWidget* start=shown.first();QWidget* step=start;for(int guard=0;guard<2000;++guard){step=step->nextInFocusChain();if(step==start)break;if(!step->isVisibleTo(scroll)||!(step->focusPolicy()&Qt::TabFocus)||!step->isEnabled())continue;for(int i=0;i<shown.size();++i)if(shown[i]->isAncestorOf(step)){if(order.isEmpty()||order.last()!=i)order<<i;break;}}
+     QVERIFY2(std::is_sorted(order.cbegin(),order.cend()),qPrintable(page));
+    }
+   }
+  }
+  // Hotkeys keep every row, name and agent answer in their groups.
+  const auto hotkeys=inspect("Shortcuts")["cards"].toArray();QCOMPARE(hotkeys.size(),1);QCOMPARE(hotkeys[0].toObject()["rows"].toArray().size(),int(Settings::shortcutOrder().size())+1);
+  for(const auto& action:Settings::shortcutOrder())QVERIFY2(settings->findChild<QLineEdit*>("shortcut"+action.left(1).toUpper()+action.mid(1)),qPrintable(action));
+ }
+
 };
 QTEST_MAIN(SettingsGui)
 #include "test_settings_general.moc"

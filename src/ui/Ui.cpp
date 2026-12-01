@@ -1,5 +1,6 @@
 #include "Ui.h"
 #include "IconArt.h"
+#include <limits>
 #include <QAccessibleWidget>
 #include <QAccessible>
 #include <QClipboard>
@@ -14,6 +15,7 @@
 #include <QFocusEvent>
 #include <QFontDatabase>
 #include <QFontMetricsF>
+#include <QtMath>
 #include <QHash>
 #include <QIconEngine>
 #include <QKeyEvent>
@@ -2441,6 +2443,86 @@ private:
 }
 void responsiveColumns(QBoxLayout* layout, QWidget* watched, int threshold) { new ColumnSwitch(layout, watched, threshold); }
 
+bool splitsInto2(int room) { return room >= 2 * scaled(Metric::twoColumnMinimum) + space(Space::xxl); }
+int contentWidth(int room, bool splits) {
+    room = qMax(0, room);
+    if (splits && splitsInto2(room)) return qMin(room, 2 * scaled(Metric::twoColumnMaximum) + space(Space::xxl));
+    return qMin(room, scaled(Metric::contentColumn));
+}
+CardColumns::CardColumns(QWidget* parent) : QLayout(parent) { setContentsMargins(0, 0, 0, 0); }
+CardColumns::~CardColumns() { while (auto* item = takeAt(0)) delete item; }
+void CardColumns::addItem(QLayoutItem* item) { items_.append(item); invalidate(); }
+QLayoutItem* CardColumns::takeAt(int index) {
+    if (index < 0 || index >= items_.size()) return nullptr;
+    auto* item = items_.takeAt(index);
+    splitKey_.clear();
+    invalidate();
+    return item;
+}
+int CardColumns::itemHeight(QLayoutItem* item, int width) const {
+    return item->hasHeightForWidth() ? item->heightForWidth(width) : item->sizeHint().height();
+}
+CardColumns::Plan CardColumns::plan(int width) const {
+    Plan result;
+    for (auto* item : items_) if (!item->isEmpty()) result.shown.append(item);
+    const int gap = space(Space::xxl), rowGap = spacing() < 0 ? space(Space::xxl) : spacing();
+    result.columns = result.shown.size() >= 2 && splitsInto2(width) ? 2 : 1;
+    result.column = result.columns == 2 ? (width - gap) / 2 : width;
+    QList<int> heights;
+    for (auto* item : result.shown) heights.append(itemHeight(item, result.column));
+    const auto stack = [&](int from, int to) { int total = 0; for (int i = from; i < to; ++i) total += heights[i] + (i > from ? rowGap : 0); return total; };
+    if (result.columns == 1) {
+        result.split = int(result.shown.size());
+        result.height = stack(0, result.split);
+        return result;
+    }
+    // Keep the split while only heights change; choose it again for a new width or shown set.
+    if (splitKey_ != result.shown || splitWidth_ != width || split_ < 1 || split_ >= result.shown.size()) {
+        int best = 1, bestHeight = std::numeric_limits<int>::max();
+        for (int k = 1; k < result.shown.size(); ++k) {
+            const int tallest = qMax(stack(0, k), stack(k, int(result.shown.size())));
+            if (tallest < bestHeight) { bestHeight = tallest; best = k; }
+        }
+        splitKey_ = result.shown; splitWidth_ = width; split_ = best;
+    }
+    result.split = split_;
+    result.height = qMax(stack(0, result.split), stack(result.split, int(result.shown.size())));
+    return result;
+}
+int CardColumns::heightForWidth(int width) const {
+    const auto margins = contentsMargins();
+    return plan(width - margins.left() - margins.right()).height + margins.top() + margins.bottom();
+}
+QSize CardColumns::sizeHint() const {
+    int width = 0;
+    for (auto* item : items_) if (!item->isEmpty()) width = qMax(width, item->sizeHint().width());
+    return {width, heightForWidth(qMax(width, geometry().width()))};
+}
+QSize CardColumns::minimumSize() const {
+    int width = 0;
+    for (auto* item : items_) if (!item->isEmpty()) width = qMax(width, item->minimumSize().width());
+    const auto margins = contentsMargins();
+    return {width + margins.left() + margins.right(), heightForWidth(qMax(width, geometry().width()))};
+}
+void CardColumns::setGeometry(const QRect& rect) {
+    QLayout::setGeometry(rect);
+    const auto area = contentsRect();
+    placed_ = plan(area.width());
+    const int gap = space(Space::xxl), rowGap = spacing() < 0 ? space(Space::xxl) : spacing();
+    int y[2] = {area.top(), area.top()};
+    for (int i = 0; i < placed_.shown.size(); ++i) {
+        auto* item = placed_.shown[i];
+        const int column = i < placed_.split ? 0 : 1;
+        const int height = itemHeight(item, placed_.column);
+        item->setGeometry(QRect(area.left() + column * (placed_.column + gap), y[column], placed_.column, height));
+        y[column] += height + rowGap;
+    }
+}
+int CardColumns::columnOf(QLayoutItem* item) const {
+    const int index = int(placed_.shown.indexOf(item));
+    return index < 0 ? -1 : index < placed_.split ? 0 : 1;
+}
+
 void focusTooltips(QAbstractButton* button) {
     if (button->property("uiFocusTooltip").toBool()) return;
     button->setProperty("uiFocusTooltip", true);
@@ -3060,10 +3142,20 @@ QToolButton* helpButton(const QString& title,const QString& description,QWidget*
   note->setVisible(open);button->setAccessibleDescription(open?"Explanation shown. "+description:description);
  });return button;
 }
+namespace {
+// A caption asks for its whole line (fractional advances rounded up, as QLabel lays them out), so a row with room never wraps it; a row without room still
+// shrinks it to its longest word and wraps (heightForWidth). A plain word-wrapping QLabel beside a
+// stretch gets Qt's heuristic wrapped width instead, which wrapped captions that fit (#responsive).
+class FitLabel final:public QLabel {
+public:
+ using QLabel::QLabel;
+ QSize sizeHint()const override{const auto base=QLabel::sizeHint();if(!wordWrap())return base;const auto shown=buddy()?QString(text()).replace(QLatin1String("&&"),QLatin1String("&")):text();const auto margins=contentsMargins();return {qCeil(QFontMetricsF(font()).horizontalAdvance(shown))+margins.left()+margins.right()+2,qMax(base.height(),fontMetrics().height())};}
+};
+}
 QWidget* settingLabel(const QString& title,const QString& description,QWidget* control,QWidget* parent){
  if(!qobject_cast<QLabel*>(control))control->setMinimumHeight(qMax(control->minimumHeight(),Ui::scaled(Ui::Metric::control)));
  control->setAccessibleName(qobject_cast<QCheckBox*>(control)?static_cast<QCheckBox*>(control)->text():title);auto* row=new QWidget(parent);row->setFixedHeight(Ui::scaled(Ui::Metric::control));auto* layout=new QHBoxLayout(row);layout->setContentsMargins(0,0,0,0);layout->setSpacing(space(Space::xs));
- auto* label=new QLabel(QString(title).replace('&',QLatin1String("&&")),row);label->setBuddy(control);layout->addWidget(label);
+ auto* label=new FitLabel(QString(title).replace('&',QLatin1String("&&")),row);label->setBuddy(control);label->setProperty("uiFitCaption",true);layout->addWidget(label);
  if(!description.trimmed().isEmpty()&&description.simplified()!=title.simplified())layout->addWidget(helpButton(title,description,control,row));
  layout->addStretch();return row;
 }
