@@ -332,9 +332,19 @@ def clipped_top(labels, view, box, overlap, *, band=20, threshold=.85):
 
 
 def align(labels, lines, *, threshold=.85):
-    """Match LABELS to OCR LINES in order (each line used once); the matched line per label or None."""
+    """Match LABELS to OCR LINES in order (each line used once); the matched line per label or None.
+
+    A line counts only for the labels it reads best as: Capture scrolling region scores .87 as
+    Capture scrolling region & edit, and a second reading of it from an overlapping scroll view
+    must not stand in for that row when it was never read.
+    """
     n, m = len(labels), len(lines)
     scores = [[label_score(a, b['text']) for b in lines] for a in labels]
+    for j in range(m):
+        top = max((scores[i][j] for i in range(n)), default=0)
+        for i in range(n):
+            if scores[i][j] < top:
+                scores[i][j] = 0.0
     # best[i][j]: (labels matched, total score) using labels[i:] and lines[j:].
     best = [[(0, 0.0)] * (m + 1) for _ in range(n + 1)]
     for i in range(n - 1, -1, -1):

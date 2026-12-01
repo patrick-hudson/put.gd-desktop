@@ -537,9 +537,6 @@ class BarHandlePlacement(unittest.TestCase):
         with self.assertRaises(AssertionError):
             self.run_recipe(caps, 'hidden', [788, 560], pause=False)
 
-if __name__ == '__main__':
-    unittest.main()
-
 
 class TrayLayout(unittest.TestCase):
     """A new tray row must reach Tier 1's oracle in the same PR, not fail the next nightly (#2185, #2190)."""
@@ -554,7 +551,11 @@ class TrayLayout(unittest.TestCase):
     def test_oracle_lists_every_idle_tray_row_in_order(self):
         native = self.native_idle_rows()
         self.assertGreater(len(native), 10, 'the idle row list in test_native_tray.cpp was not found')
-        # A row whose value changes ("Capture delay: none", "Capture output: mixed") is matched by its prefix.
-        oracle = [row[:-1].rstrip(': ') if row.endswith('*') else row for row in outcomes.TRAY_LAYOUT]
-        shown = [next((n for n in native if n == want or n.startswith(want + ':')), want) for want in oracle]
-        self.assertEqual(shown, native, 'outcomes.TRAY_LAYOUT must list the tray rows NativeTray shows, in order')
+        # The two rows that show a value ("Capture delay: none"; "Capture output" with no destination,
+        # "Capture output: mixed" on a lab guest) are wildcards in the oracle; every other row is exact.
+        values = {'Capture delay: none': 'Capture delay: *', 'Capture output': 'Capture output: *'}
+        self.assertEqual(list(outcomes.TRAY_LAYOUT), [values.get(row, row) for row in native],
+                         'outcomes.TRAY_LAYOUT must list the tray rows NativeTray shows, in order')
+
+if __name__ == '__main__':
+    unittest.main()
