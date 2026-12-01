@@ -78,9 +78,9 @@ public:
     //          autoStart, selection: "helper"|"shell", driver: "user"|"putgd",
     //          finishKey?: the key that finishes the capture, for the bar}.
     // driver is who turns the page at the start; fromTop applies to auto-scroll only.
-    // maxPixels bounds width x height of the image (the smallest of
-    // limits.imagePixels, limits.imageBytes / 4 and, for the editor route,
-    // EditorJob::admissionPixels): the helper knows the width only once frames
+    // maxPixels bounds width x height of the image (the smaller of
+    // limits.imagePixels and limits.imageBytes / 4; the editor route too, #2183,
+    // whose result over the editor's admission is offered without editing): the helper knows the width only once frames
     // arrive, and reports the height it applied as appliedMaxHeight.
     // With no rect and selection "helper" the helper opens its region selector;
     // with selection "shell" (GNOME) the resident selects through RecordingShell

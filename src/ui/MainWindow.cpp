@@ -183,7 +183,7 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
  firstRow_=new QHBoxLayout;firstRow_->setContentsMargins(0,0,0,0);firstRow_->setSpacing(space(Space::s));secondRow_=new QHBoxLayout;secondRow_->setContentsMargins(0,0,0,0);secondRow_->setSpacing(space(Space::s));
  divider_=Ui::rule(band_,Qt::Vertical);divider_->setObjectName("commandBandDivider");divider_->setFixedHeight(Ui::scaled(20));
  bandBox_->addLayout(firstRow_);bandBox_->addWidget(divider_,0,Qt::AlignVCenter);bandBox_->addLayout(secondRow_,1);
- const QHash<QString,QString> explanations{{"region","Drag to select a screen region (Esc to cancel). Open its menu for Repeat last region or Copy image from region."},{"window","Capture the active app window, including its frame where supported."},{"monitor","Capture the monitor the pointer is on, at its native size."},{"desktop","Capture all enabled monitors, including desktop panels."},{"clipboard","Upload copied local files, an image, or plain text, in that order. Text URLs are uploaded as text."},{"edit","Select a screen region to redact, blur, crop, or annotate before uploading. Open its menu, or drop a PNG or JPEG here, to edit an existing image."},{"scroll","Select a scrollable area. Auto-scroll stops at the bottom. Select Done to finish manually."},{"record","Select a screen region to record. Stopping opens the review window before uploading."},{"text","Select a screen region and copy the text in it."},{"copyimage","Copy a selected region's image to the clipboard only\nNot added to History. The sensitive text check doesn't run."}};
+ const QHash<QString,QString> explanations{{"region","Drag to select a screen region (Esc to cancel). Open its menu for Repeat last region or Copy image from region."},{"window","Capture the active app window, including its frame where supported."},{"monitor","Capture the monitor the pointer is on, at its native size."},{"desktop","Capture all enabled monitors, including desktop panels."},{"clipboard","Upload copied local files, an image, or plain text, in that order. Text URLs are uploaded as text."},{"edit","Select a screen region to redact, blur, crop, or annotate before uploading. Open its menu for Capture scrolling region & edit, or to edit an existing image; a PNG or JPEG dropped here opens too."},{"scroll","Select a scrollable area. Auto-scroll stops at the bottom. Select Done to finish manually."},{"record","Select a screen region to record. Stopping opens the review window before uploading."},{"text","Select a screen region and copy the text in it."},{"copyimage","Copy a selected region's image to the clipboard only\nNot added to History. The sensitive text check doesn't run."}};
  explanations_=explanations;
  const auto actionHelp=[&]{QStringList help;for(const auto& command:Settings::actionTable())if(!command.barLabel.isEmpty())help<<command.label+": "+explanations.value(command.action);help<<Settings::actionLabel(Settings::imageCopyActionName())+" (in Capture region's menu): "+QString(explanations.value(Settings::imageCopyActionName())).replace('\n',QStringLiteral(". "));help<<QStringList{"• Each button saves finished Settings edits, then starts its action.","• Screen captures hide this window. Clipboard uploads keep it open.","• Store or clear unfinished credentials before a screen capture.","• Capture delay in the status bar applies to every capture except scrolling capture and recording.","• Settings → Save & share sets the destination and Keep a local copy. With neither on, capture actions are unavailable, except Copy text and Copy image from region, which only use the clipboard.","• Shared uploads copy a link. Private uploads create none.","• Select the output summary in the status bar to see where each action goes. Results and recovery steps are in History."}.join("\n");return help.join("\n\n");}();
  int group=0;
@@ -206,11 +206,16 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
    button->setMenu(options);button->setPopupMode(QToolButton::MenuButtonPopup);
   }
   if(action=="edit"){
-   // The button captures a region to edit; its menu edits an image that
-   // already exists instead and never starts a capture, so it stays usable
-   // when region capture is not. A dropped PNG or JPEG does the same.
+   // The button captures a region to edit. Its menu starts Capture scrolling
+   // region & edit (#2183), or edits an image that already exists, which starts no
+   // capture and stays usable when region capture is not. A dropped PNG or
+   // JPEG does the same.
    editButton_=button;button->setAcceptDrops(true);button->installEventFilter(this);
    auto* sources=new QMenu(this);sources->setObjectName("editSourceMenu");
+   // #2183: Capture scrolling region & edit captures a scrolling region for the editor, on the edit route.
+   {auto* scroll=sources->addAction(Ui::icon("scroll"),Settings::actionLabel(Settings::scrollEditActionName()).replace('&',QStringLiteral("&&")));scroll->setObjectName("editScrollingRegion");
+    connect(scroll,&QAction::triggered,this,[this]{const auto reason=unavailableOutput(session_.document(),"edit");if(reason.isEmpty())emit actionRequested(Settings::scrollEditActionName());else showActionFailure("edit",{"output_required",reason,{}});});
+    sources->addSeparator();sources->setToolTipsVisible(true);}
    connect(sources->addAction(Ui::icon("clipboard"),"Edit clipboard image"),&QAction::triggered,this,[this]{emit editRequested("clipboard",{});});
    connect(sources->addAction(Ui::icon("images"),"Edit an image file…"),&QAction::triggered,this,&MainWindow::chooseImageToEdit);
    button->setMenu(sources);button->setPopupMode(QToolButton::MenuButtonPopup);
@@ -413,11 +418,15 @@ void MainWindow::refreshCommands(){
  QString phase;if(history_)for(const auto& value:history_->activeOperations())if(const auto text=commandtext::recordingPhase(value.toObject());!text.isEmpty())phase=text;
  // Capture region's ▾ rows show their hotkeys in the menu's shortcut column (text after a tab; no
  // key handler is registered). Copy image from region (#2178) also says when the desktop can't select a region.
- for(const auto& [name,action]:{std::pair{"repeatLastRegion",Settings::repeatActionName()},std::pair{"copyRegionImage",Settings::imageCopyActionName()}})
-  if(auto* row=findChild<QAction*>(QString::fromLatin1(name))){const auto key=QKeySequence(Settings::effectiveAction(document,action)["shortcut"].toString()).toString(QKeySequence::NativeText);row->setText(Settings::actionLabel(action)+(key.isEmpty()?QString{}:"\t"+key));}
+ // Capture scrolling region & edit (#2183) in Capture region & edit's ▾ likewise, and says when the desktop can't scroll-capture.
+ for(const auto& [name,action]:{std::pair{"repeatLastRegion",Settings::repeatActionName()},std::pair{"copyRegionImage",Settings::imageCopyActionName()},std::pair{"editScrollingRegion",Settings::scrollEditActionName()}})
+  if(auto* row=findChild<QAction*>(QString::fromLatin1(name))){const auto key=QKeySequence(Settings::effectiveAction(document,action)["shortcut"].toString()).toString(QKeySequence::NativeText);row->setText(Settings::actionLabel(action).replace('&',QStringLiteral("&&"))+(key.isEmpty()?QString{}:"\t"+key));}
  if(auto* copyImage=findChild<QAction*>("copyRegionImage")){
   const auto action=Settings::imageCopyActionName();const auto source=unavailableSource(session_.diagnostics(),action);copyImage->setEnabled(source.isEmpty());
   QStringList tip{explanations_.value(action)};if(!source.isEmpty())tip<<source;if(delay>0)tip<<commandtext::delayTooltip(delay);copyImage->setToolTip(tip.join('\n'));
+ }
+ if(auto* scrollEdit=findChild<QAction*>("editScrollingRegion")){
+  const auto source=unavailableSource(session_.diagnostics(),"scroll");scrollEdit->setEnabled(source.isEmpty());scrollEdit->setToolTip(source);
  }
  for(auto* button:std::as_const(actionButtons_)){
   const auto action=button->property("captureAction").toString();const bool routed=Settings::presentationOrder().contains(action);

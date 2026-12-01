@@ -232,7 +232,7 @@ private slots:
  }
  // Only rows that read the screen wait; the others answer the click at once.
  void onlyScreenReadingRowsWait() {
-  for(const auto* row:{"region","repeat","window","monitor","desktop","scroll","edit","record","text","copyimage"})QVERIFY2(traysettle::readsScreen(row),row);
+  for(const auto* row:{"region","repeat","window","monitor","desktop","scroll","edit","scrolledit","record","text","copyimage"})QVERIFY2(traysettle::readsScreen(row),row);
   for(const auto* row:{"clipboard","edit-clipboard","edit-file","settings","history","delay-3","show-recording","quit"})QVERIFY2(!traysettle::readsScreen(row),row);
  }
  // The capture starts only after the host's close and the fade after it, in each order hosts send them.

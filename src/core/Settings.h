@@ -178,6 +178,10 @@ struct Settings {
     // Copy image from region (#2178): route-free like Copy text. The selected
     // region's PNG goes to the clipboard only: no file, upload or History entry.
     static QString imageCopyActionName();
+    // Capture scrolling region & edit (#2183): in settings only its hotkey, on the edit route.
+    // The tray, the Capture region & edit ▾ menu and that hotkey start a scrolling capture
+    // that opens in the editor (`edit` with source `scroll`).
+    static QString scrollEditActionName();
     // Shortcut rows and tray entries: every actionTable() entry, in its order.
     static QStringList shortcutOrder();
     // One row per command the tray, the window's action bar, Settings → Hotkeys

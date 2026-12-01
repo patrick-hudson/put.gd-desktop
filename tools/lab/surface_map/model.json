@@ -202,7 +202,8 @@
   {"id": "review", "label": "Recording review", "kind": "window", "capture": "30-review"},
   {"id": "dialogs", "label": "File dialogs", "kind": "dialog", "placeholder": "Portal dialogs are the desktop's own; the themed fallback is a plain Qt dialog."},
   {"id": "confirm", "label": "Confirmations and notices", "kind": "dialog", "capture": "19-editor-discard-confirm"},
-  {"id": "sensitive-prompt", "label": "Sensitive text prompt", "kind": "dialog", "capture": "70a-sensitive-prompt", "notes": "#1804: put.gd's own frameless panel, shown only when Check captures for sensitive text before uploading finds something or cannot finish. Drawn by the editor helper."}
+  {"id": "sensitive-prompt", "label": "Sensitive text prompt", "kind": "dialog", "capture": "70a-sensitive-prompt", "notes": "#1804: put.gd's own frameless panel, shown only when Check captures for sensitive text before uploading finds something or cannot finish. Drawn by the editor helper."},
+  {"id": "too-large-prompt", "label": "Too large to edit panel", "kind": "dialog", "capture": "70g-too-large-to-edit", "notes": "#2183: shown by the editor helper instead of the editor when a Capture scrolling region & edit capture is over its 24 MP admission. Offers the capture without editing."}
  ],
  "interactions": [
   {"id": "shortcut.region", "surface": "shortcuts", "kind": "shortcut", "label": "Capture region", "keys": ["Ctrl+Shift+1"], "method": "action.invoke", "to": "region", "source": "src/core/Settings.cpp"},
@@ -211,6 +212,7 @@
   {"id": "shortcut.edit", "surface": "shortcuts", "kind": "shortcut", "label": "Capture region & edit (unbound by default)", "method": "action.invoke", "to": "region", "source": "src/core/Settings.cpp"},
   {"id": "shortcut.record", "surface": "shortcuts", "kind": "shortcut", "label": "Record screen (toggle: start, stop, or raise)", "method": "action.invoke", "to": "recsel", "source": "src/ui/TrayController.cpp"},
   {"id": "shortcut.scroll", "surface": "shortcuts", "kind": "shortcut", "label": "Capture scrolling region; pressed again during a capture: Done (keeps the image)", "method": "action.invoke", "to": "scrollbar", "source": "src/app/ScrollCaptureService.cpp"},
+  {"id": "shortcut.scrolledit", "surface": "shortcuts", "kind": "shortcut", "label": "Capture scrolling region & edit (unbound by default); pressed again during a capture: Done (opens the editor)", "method": "action.invoke", "to": "scrollbar", "source": "src/core/Settings.cpp"},
   {"id": "shortcut.clipboard", "surface": "shortcuts", "kind": "shortcut", "label": "Upload clipboard (unbound by default)", "method": "action.invoke", "source": "src/core/Settings.cpp"},
   {"id": "shortcut.over-open-menu", "surface": "shortcuts", "kind": "shortcut", "label": "Fires while another client holds the keyboard (X11 raw XI2, GNOME POPUP mode)", "source": "src/platform/x11/X11Shortcuts.cpp"},
   {"id": "shortcut.ignored-while-recording", "surface": "shortcuts", "kind": "shortcut", "label": "Ignored while the Settings shortcut recorder is active", "source": "src/main.cpp"},
@@ -289,6 +291,7 @@
   {"id": "tray.menu-capture-desktop", "surface": "tray", "kind": "menu-item", "label": "Capture desktop", "method": "action.invoke", "source": "src/ui/TrayController.cpp", "capture": "00-tray-menu-idle", "control": "desktop"},
   {"id": "tray.menu-capture-scroll", "surface": "tray", "kind": "menu-item", "label": "Capture scrolling region", "method": "action.invoke", "source": "src/ui/TrayMenu.cpp", "capture": "00-tray-menu-idle", "control": "scroll"},
   {"id": "tray.menu-capture-region-edit", "surface": "tray", "kind": "menu-item", "label": "Capture region & edit", "to": "region", "method": "action.invoke", "source": "src/ui/TrayController.cpp", "capture": "00-tray-menu-idle", "control": "edit"},
+  {"id": "tray.menu-scroll-edit", "surface": "tray", "kind": "menu-item", "label": "Capture scrolling region & edit (#2183)", "to": "scrollbar", "method": "action.invoke", "source": "src/ui/TrayMenu.cpp", "capture": "00-tray-menu-idle", "control": "scrolledit"},
   {"id": "tray.menu-edit-sources", "surface": "tray", "kind": "menu-item", "label": "Edit image source submenu", "control": "edit-sources", "source": "src/ui/TrayController.cpp"},
   {"id": "tray.menu-edit-clipboard", "surface": "tray", "kind": "menu-item", "label": "Edit image ▸ Edit clipboard image", "to": "editor", "method": "editor.open", "source": "src/ui/TrayController.cpp", "capture": "00-tray-edit-submenu", "control": "text:Edit clipboard image"},
   {"id": "tray.menu-edit-file", "surface": "tray", "kind": "menu-item", "label": "Edit image ▸ Edit an image file…", "to": "dialogs", "source": "src/ui/TrayController.cpp", "capture": "00-tray-edit-submenu", "control": "text:Edit an image file…"},
@@ -345,6 +348,7 @@
   {"id": "shell.command-capture-desktop", "surface": "shell", "kind": "button", "label": "Desktop (Capture desktop)", "control": "text:Desktop", "method": "action.invoke", "source": "src/ui/MainWindow.cpp"},
   {"id": "shell.command-capture-scroll", "surface": "shell", "kind": "button", "label": "Scrolling region (Capture scrolling region)", "control": "text:Scrolling region", "method": "action.invoke", "source": "src/ui/MainWindow.cpp"},
   {"id": "shell.command-capture-edit", "surface": "shell", "kind": "button", "label": "Capture region & edit (split button)", "control": "text:Capture region & edit", "to": "region", "method": "action.invoke", "source": "src/ui/MainWindow.cpp"},
+  {"id": "shell.edit-menu-scroll", "surface": "shell", "kind": "gesture", "label": "Capture region & edit ▾: Capture scrolling region & edit (#2183)", "to": "scrollbar", "method": "action.invoke", "source": "src/ui/MainWindow.cpp", "capture": "84b-capture-edit-menu", "control": "editScrollingRegion"},
   {"id": "shell.command-record", "surface": "shell", "kind": "button", "label": "Record screen", "control": "text:Record screen", "to": "recsel", "method": "action.invoke", "source": "src/ui/MainWindow.cpp"},
   {"id": "shell.command-upload-clipboard", "surface": "shell", "kind": "button", "label": "Upload clipboard", "control": "text:Upload clipboard", "method": "action.invoke", "source": "src/ui/MainWindow.cpp"},
   {"id": "shell.command-copy-text", "surface": "shell", "kind": "button", "label": "Copy text (Copy text from region)", "control": "text:Copy text", "method": "action.invoke", "source": "src/ui/MainWindow.cpp"},
@@ -587,6 +591,9 @@
   {"id": "sensitive.upload", "surface": "sensitive-prompt", "kind": "button", "label": "Upload anyway", "control": "sensitiveUpload", "method": "operation.decide", "source": "src/ui/SensitivePrompt.cpp"},
   {"id": "sensitive.cancel", "surface": "sensitive-prompt", "kind": "button", "label": "Cancel", "control": "sensitiveCancel", "keys": ["Escape"], "method": "operation.decide", "source": "src/ui/SensitivePrompt.cpp"},
   {"id": "sensitive.false-alarm", "surface": "sensitive-prompt", "kind": "button", "label": "Not sensitive (saves a false-alarm report for diagnostics; the panel stays open) (#2134)", "control": "sensitiveFalseAlarm", "method": "operation.reportFalseAlarm", "source": "src/ui/SensitivePrompt.cpp"},
+  {"id": "too-large.upload", "surface": "too-large-prompt", "kind": "button", "label": "Upload without editing (Keep in archive on a local-only route)", "control": "tooLargeUpload", "keys": ["Return"], "method": "editor.submit", "source": "src/ui/TooLargePrompt.cpp"},
+  {"id": "too-large.save", "surface": "too-large-prompt", "kind": "button", "label": "Save a copy… (the capture as it is; the panel stays open)", "control": "tooLargeSaveCopy", "method": "editor.saveCopy", "to": "dialogs", "source": "src/ui/TooLargePrompt.cpp"},
+  {"id": "too-large.discard", "surface": "too-large-prompt", "kind": "button", "label": "Discard (Close after a saved copy)", "control": "tooLargeDiscard", "keys": ["Escape"], "method": "editor.cancel", "source": "src/ui/TooLargePrompt.cpp"},
   {"id": "capture.sensitive-check", "surface": "settings-text-redaction", "kind": "field", "label": "Check captures for sensitive text before uploading", "control": "sensitiveTextCheck", "method": "settings.patch", "source": "src/ui/SettingsWindow.cpp"},
   {"id": "capture.sensitive-kinds", "surface": "settings-text-redaction", "kind": "field", "label": "Each kind: Off, Warn or Redact automatically (#1820)", "control": "sensitiveTextKind_card", "method": "settings.patch", "source": "src/ui/SettingsWindow.cpp"},
   {"id": "capture.capture-style", "surface": "settings-capture", "kind": "field", "label": "Capture style: Style screenshots (off by default) (#1893)", "control": "captureStyleEnabled", "capture": "settings-capture-style", "method": "settings.patch", "source": "src/ui/SettingsWindow.cpp"},

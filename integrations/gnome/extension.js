@@ -29,8 +29,10 @@ const CHUNK = 65536;
 const SOURCES = ['region', 'window', 'desktop', 'clipboard', 'monitor', 'repeat'];
 // text (#1428, extension version 23) is Copy text: its key prepares a native
 // region selection, as edit's does. copyimage (#2178, extension version 26) is
-// Copy image from region, which selects the same way.
-const ACTIONS = [...SOURCES, 'edit', 'record', 'scroll', 'text', 'copyimage'];
+// Copy image from region, which selects the same way. scrolledit (#2183,
+// extension version 27) is Capture scrolling region & edit: relayed as scroll is, since
+// the scrolling capture selects its own region.
+const ACTIONS = [...SOURCES, 'edit', 'record', 'scroll', 'text', 'copyimage', 'scrolledit'];
 const DELAYS = [3, 5, 10];
 const XML = `<node><interface name="${IFACE}">
 <method name="Hello"><arg type="s" direction="out"/></method>
@@ -1218,7 +1220,7 @@ export default class PutgdExtension extends Extension {
             if (!['desktop', 'window', 'monitor', 'repeat'].includes(action))
                 this._closeTrayMenu(sender);
             // Recording selects its own region later; only the key press is relayed.
-            if (action === 'record' || action === 'scroll') {
+            if (action === 'record' || action === 'scroll' || action === 'scrolledit') {
                 if (this._enabled)
                     this._dbus.emit_signal('Action', new GLib.Variant('(ss)', [action, id]));
                 return;

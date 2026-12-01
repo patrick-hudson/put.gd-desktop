@@ -24,6 +24,8 @@ public:
  explicit HistoryModel(UiSession&,QObject* parent=nullptr);
  int rowCount(const QModelIndex& parent={})const override;
  QVariant data(const QModelIndex&,int role=Qt::DisplayRole)const override;
+ // #2182: a row with a saved local copy or a live link can be dragged out.
+ Qt::ItemFlags flags(const QModelIndex&)const override;
  void setQuery(const UiHistoryQuery&);void refresh();QJsonObject record(int)const;bool linkAvailable(int)const;
  bool busy()const{return queryBusy_;}
  qint64 total()const{return total_;}const UiHistoryQuery& query()const{return query_;}
@@ -92,7 +94,7 @@ private:
  // One counts request per change of the page's files (never per progress update).
  void requestCounts();QString section(int row)const;QString destination(int row)const;
  // What the row offers and whether it failed: fixed until the next rebuild.
- struct RowFacts {bool active=false,failed=false;QString primary;bool operator==(const RowFacts&)const=default;};
+ struct RowFacts {bool active=false,failed=false,draggable=false;QString primary;bool operator==(const RowFacts&)const=default;};
  static RowFacts rowFacts(const QJsonObject&);
  QString dayLabel(int row)const;
  // Per row, kept with rows_: the parsed local creation time and facts that
