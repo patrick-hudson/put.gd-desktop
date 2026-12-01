@@ -261,8 +261,8 @@ the shared rail width wraps rather than eliding (Settings' seven pages, #2151). 
 keeps capture and upload actions available across pages.
 
 The command band has one label set at every width: **Capture region** (the
-lead, a split button whose ▾ holds Repeat last region), **Window**, **Monitor**,
-**Desktop**, **Scrolling region**, a divider, **Capture region & edit** (a split
+lead, a split button whose ▾ holds Repeat last region and Copy image from region),
+**Window**, **Monitor**, **Desktop**, **Scrolling region**, a divider, **Capture region & edit** (a split
 button with the editor's other sources) and **Record screen**, then at the far
 end **Copy text** and **Upload clipboard**. The scope labels' accessible names
 are the full action names. The band takes one row when it fits; otherwise the
@@ -318,6 +318,7 @@ shorter scope label beside the lead for four of them.
 | | `desktop` | Capture desktop | Desktop |
 | | `scroll` | Capture scrolling region | Scrolling region |
 | Editing and recording | `edit` | Capture region & edit | Capture region & edit |
+| | `scrolledit` | Capture scrolling region & edit | none: the first entry in Capture region & edit's ▾ menu |
 | | `record` | Record screen | Record screen |
 | Nothing kept as a picture | `text` | Copy text from region | Copy text |
 | | `copyimage` | Copy image from region | none: an entry in Capture region's ▾ menu |
@@ -325,7 +326,8 @@ shorter scope label beside the lead for four of them.
 
 The tray separates the groups with separators, the command band with its divider
 and far end, and Settings → Hotkeys with a gap. Output lists leave out `repeat`
-(it follows Capture region) and `text` (it has no output). The words of the
+(it follows Capture region), `text` and `copyimage` (neither has an output: the
+result goes only to the clipboard). The words of the
 capture output summary and its rows come from one function
 (`commandtext::outputSummary`) for the tray, the status band and its popup; a
 timing word ("Uploads right away", "Upload when you choose") goes only on a row

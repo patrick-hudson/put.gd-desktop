@@ -525,7 +525,8 @@ private slots:
    const auto row = value.toObject(); QVERIFY(!row["name"].toString().isEmpty());
    if (row["visible"].toBool()) shown << row["label"].toString();
   }
-  // The agreed idle rows (#1532), separators left out.
+  // The agreed idle rows (#1532), separators left out. Tier 1's oracle (outcomes.TRAY_LAYOUT) must list
+  // the same rows; tests/desktop/test_surface_recipes_outcomes.py compares the two.
   QCOMPARE(shown, (QStringList{"Capture region", "Repeat last region", "Capture window", "Capture monitor", "Capture desktop",
    "Capture scrolling region", "Capture region & edit", "Capture scrolling region & edit", "Edit image", "Record screen", "Copy text from region", "Copy image from region", "Upload clipboard",
    "Capture delay: none", "Capture output", "Open put.gd", "Settings", "Quit put.gd"}));
