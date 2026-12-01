@@ -218,6 +218,7 @@ class TheOpenMenu(unittest.TestCase):
                          ['Capture scrolling region', 'Capture region & edit', None, 'Edit image'])
         self.assertEqual(tp.repeated_labels(scroll, stray), ['Capture scrolling region'])
         self.assertLess(tp.label_score('Capture region', 'Capture.'), .85)  # too short to stand for a row
+        self.assertLess(tp.label_score('Copy image from region', 'Copy image.'), .85)  # a cut keeps most of the label
 
     def test_a_mark_read_from_the_menu_corner_does_not_move_the_row_box(self):
         # Budgie, 2026-11-21: the menu's corner read as '‘' (15x43 px) on the first line moved the

@@ -283,12 +283,13 @@ def label_score(label, text):
 
     A host that cuts a long label to its menu's width ends it with an ellipsis (Omarchy draws
     "Capture scrolling regio…", read as "regio."): that line is scored against the label's start,
-    a hair below a whole label it reads as, so "Capture scrolling region." stays that row.
+    a hair below a whole label it reads as, so "Capture scrolling region." stays that row. A cut
+    keeps most of the label; a short line that only starts one ("Pin to top.") is no cut row.
     """
     want, got = normal(label.rstrip('*')), normal(text)
     if label.endswith('*'):
         got = got[:len(want)]
-    elif text.rstrip().endswith(('.', '…')) and 8 <= len(got) < len(want):
+    elif text.rstrip().endswith(('.', '…')) and max(8, .6 * len(want)) <= len(got) < len(want):
         return .99 * SequenceMatcher(None, want[:len(got)], got).ratio()
     return SequenceMatcher(None, want, got).ratio()
 
