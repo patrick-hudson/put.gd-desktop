@@ -320,6 +320,12 @@ private slots:
    <<"SO-202690544 +1 (555) 201-3344 | B673-4266 555-201-3344 | Ada,+44 20 7946 0958,ada@example.com | Ben,555-201-3344,ben@example.com | SO-202624602,+33 6 12 34 56 78, | Tel O20 7946 0958 | Call l-800-555-0199 | Tel 555 0143 12.50 | Tel- 555 0143 | Tel +81 90-1234-5678"
    <<QStringList{"phone"}
    <<QStringList{"phone: +1 (555) 201-3344","phone: 555-201-3344","phone: Ada,+44 20 7946 0958,ada@example.com","phone: Ben,555-201-3344,ben@example.com","phone: SO-202624602,+33 6 12 34 56 78,","phone: O20 7946 0958","phone: l-800-555-0199","phone: 555 0143","phone: 555 0143","phone: +81 90-1234-5678"};
+  // Sol on #2184: the phone rule's ID prefixes leave cards, addresses and phones around them alone.
+  QTest::newRow("a phone beside an ID's prefix and tail is a phone")
+   <<"Tel 555 S12-3456 | SO- 202673556 555-201-3344 | Tel 06.12.34 56.78"<<QStringList{"phone"}
+   <<QStringList{"phone: 555 S12-3456","phone: 555-201-3344","phone: 06.12.34 56.78"};
+  QTest::newRow("three amounts side by side are no phone")<<"1234.56 5678.90 1234.56"<<QStringList{"phone"}<<QStringList{};
+  QTest::newRow("a card or address with a leading S or B misread is still found")<<"Paid S555-5555-5555-4444 ok | Server SB.51.100.7 up"<<QStringList{"card","ip"}<<QStringList{"card: S555-5555-5555-4444","ip: SB.51.100.7"};
   QTest::newRow("a German phone with a slash after its area code")<<"Tel. +49 30 / 813854 or 030 / 813854"<<QStringList{"phone"}<<QStringList{"phone: +49 30 / 813854","phone: 030 / 813854"};
   QTest::newRow("an EAN under its bar code is no phone")<<"EAN 9 602850 531546"<<all<<QStringList{};
   QTest::newRow("colour channels are no phone")<<"rgb 147 19 65"<<all<<QStringList{};
