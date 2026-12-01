@@ -207,7 +207,7 @@ gives AI agents the same controls.
 [Report a bug](https://github.com/patrick-hudson/put.gd-desktop/issues) ·
 [MIT license](LICENSE)
 
-<sub>Screenshots: put.gd 26.1111.4633 nightly on GNOME 50.6 (Wayland), Fedora Linux 44.
+<sub>Screenshots: put.gd 26.1201.7501 on GNOME 50.6 (Wayland), Fedora Linux 44.
 Demo media: [Sintel](https://commons.wikimedia.org/wiki/File:Sintel_trailer-1080p.ogv)
 © copyright Blender Foundation | durian.blender.org,
 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/); NASA photos (public domain).</sub>
