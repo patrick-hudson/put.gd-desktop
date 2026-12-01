@@ -1,0 +1,207 @@
+// #2179 Share as one page: the composer. Only failures that would be silent and costly: a step guide shared in the
+// wrong order, a page meant to be encrypted shared plain, typed captions lost, Share offered when it can't work, and
+// agents unable to drive what a person can. The resident's own page rules (bytes, pins, building) are tested with it.
+#include <QApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QSignalSpy>
+#include <QTest>
+#include <QTimer>
+#include <QToolButton>
+#include "ui/PageComposer.h"
+#include "ui/Ui.h"
+#include "fixtures/Waits.h"
+using namespace putgd;
+namespace {
+// The resident's page.draft side as contract §5 gives it, kept in memory: it stores the draft, answers with the rows
+// resolved from a table of items and the destinations the test sets, and records every call. The resident's own
+// rules are tested in its suites; this tests what the window does with the answers.
+class DraftResident final:public SessionClient {
+public:
+ DraftResident():SessionClient(QString()){}
+ QJsonObject draft{{"title",""},{"profileId",""},{"encrypt",QJsonValue::Null},{"rows",QJsonArray{}},{"fromPage",""},{"editKind",""}};
+ QJsonArray destinations;QString defaultProfile;int revision=1;
+ QHash<QString,QJsonObject> items; // historyId → resolved row (available, uploadedName, encryptedSource…) plus name/type/bytes
+ QList<std::pair<QString,QJsonObject>> calls;
+ QJsonObject pageInspect,historyDetail;
+ QJsonObject answer()const{
+  QJsonArray resolved;for(const auto& v:draft.value("rows").toArray()){auto r=items.value(v.toObject().value("historyId").toString());r.remove("name");r.remove("type");r.remove("bytes");if(!r.contains("available"))r["available"]=true;resolved.append(r);}
+  return {{"revision",QString::number(revision)},{"draft",draft},{"rows",resolved},{"destinations",destinations},{"defaultProfileId",defaultProfile}};
+ }
+ QStringList methods()const{QStringList out;for(const auto& c:calls)out<<c.first+(c.second.contains("action")?":"+c.second.value("action").toString():QString());return out;}
+ RequestId request(const QString& method,const QJsonObject& params,QObject* receiver,Reply reply)override{
+  calls.append({method,params});QPointer<QObject> guard(receiver);
+  QTimer::singleShot(0,this,[this,method,params,guard,reply]{if(!guard)return;Error error;const auto out=handle(method,params,error);reply(error,out);});
+  return ++next_;
+ }
+ void abandon(RequestId)override{}
+private:
+ QJsonObject handle(const QString& method,const QJsonObject& p,Error& error){
+  if(method=="page.draft"){
+   const auto action=p.value("action").toString();
+   if(action=="get")return answer();
+   if(action=="discard"){draft=QJsonObject{{"title",""},{"profileId",""},{"encrypt",QJsonValue::Null},{"rows",QJsonArray{}},{"fromPage",""},{"editKind",""}};++revision;return {{"revision",QString::number(revision)}};}
+   if(action=="set"){if(p.value("revision").toString()!=QString::number(revision)){error={"page_draft_conflict","The draft changed.",{{"current",answer()}}};return {};}draft=p.value("draft").toObject();++revision;return answer();}
+  }
+  if(method=="page.addToDraft"){
+   auto rows=draft.value("rows").toArray();int added=0;
+   for(const auto& id:p.value("historyIds").toArray()){const auto item=items.value(id.toString());rows.append(QJsonObject{{"historyId",id.toString()},{"caption",""},{"name",item.value("name").toString()},{"type",item.value("type").toString()},{"bytes",item.value("bytes").toInteger()},{"sha256",QString(64,'0')}});++added;}
+   draft["rows"]=rows;++revision;auto out=answer();out["added"]=added;out["leftOut"]=QJsonArray{};return out;
+  }
+  if(method=="page.share")return {{"operationId","page-operation"}};
+  if(method=="page.inspect")return pageInspect;
+  if(method=="history.detail")return historyDetail;
+  error={"unknown_method","Not part of this test.",{}};return {};
+ }
+ RequestId next_=0;
+};
+QJsonObject destination(const QString& id,const QString& check,const QString& mode="off",bool canEncrypt=true){
+ return {{"profileId",id},{"label","Team bucket"},{"provider","s3"},{"check",QJsonObject{{"state",check}}},{"encrypt",QJsonObject{{"available",check=="passed"&&canEncrypt},{"mode",mode},{"passphraseLoaded",true},{"reason",canEncrypt?QString():QString("This destination can no longer encrypt.")}}},{"deletionUrl",true}};
+}
+QJsonObject item(const QString& name,qint64 bytes=1000,bool available=true){return {{"name",name},{"type","image/png"},{"bytes",bytes},{"uploadedName",name},{"available",available}};}
+struct Harness {
+ DraftResident resident;UiSession session{resident};PageComposer composer{session};
+ explicit Harness(const QStringList& names={"a.png","b.png","c.png"},const QString& check="passed"){
+  resident.destinations={destination("team",check)};resident.defaultProfile="team";
+  QJsonArray rows;for(const auto& n:names){resident.items.insert(n,item(n));rows.append(QJsonObject{{"historyId",n},{"caption",""},{"name",n},{"type","image/png"},{"bytes",1000},{"sha256",QString(64,'0')}});}
+  resident.draft["rows"]=rows;
+ }
+ bool open(){composer.show();composer.activateWindow();return putgd::test::waitForWindowActive(&composer)&&putgd::test::waitFor([&]{return composer.state().value("loaded").toBool();});}
+ QStringList order()const{QStringList out;for(const auto& r:resident.draft.value("rows").toArray())out<<r.toObject().value("historyId").toString();return out;}
+ QStringList shownOrder()const{QStringList out;for(const auto& r:composer.state().value("rows").toArray())out<<r.toObject().value("historyId").toString();return out;}
+ QList<QPlainTextEdit*> captions()const{auto list=composer.findChildren<QPlainTextEdit*>("pageRowCaption");std::sort(list.begin(),list.end(),[](auto* a,auto* b){return a->mapTo(a->window(),QPoint()).y()<b->mapTo(b->window(),QPoint()).y();});return list;}
+ QJsonObject command(const QJsonObject& params){QJsonObject out;bool done=false;Error error;composer.command(params,[&](Error e,QJsonObject r){error=e;out=r;done=true;});if(!putgd::test::waitFor([&]{return done;}))return {{"timedOut",true}};if(error)out["error"]=error.code;return out;}
+};
+// Answers the next modal question with the named button (or Cancel when empty), once it appears.
+void answerQuestion(const QString& button,bool* seen=nullptr){
+ auto* timer=new QTimer;timer->setInterval(20);auto tries=std::make_shared<int>(0);
+ QObject::connect(timer,&QTimer::timeout,[timer,tries,button,seen]{
+  if(auto* box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget())){if(seen)*seen=true;timer->stop();timer->deleteLater();for(auto* b:box->buttons())if(b->text()==(button.isEmpty()?QString("Cancel"):button)){b->click();break;}return;}
+  if(++*tries>250){timer->stop();timer->deleteLater();}
+ });
+ timer->start();
+}
+}
+class PageComposerGui:public QObject {
+ Q_OBJECT
+private slots:
+ // Alt+Up/Alt+Down from inside a caption reorders the page, focus stays in that caption, and the resident gets the
+ // new order: a step guide shared in the wrong order is wrong in a way the sender wouldn't notice.
+ void keyboardReorderFromCaptionKeepsFocusAndOrder(){
+  Harness h;QVERIFY(h.open());PUTGD_TRY_COMPARE(h.captions().size(),3);
+  auto* caption=h.captions()[1];caption->setFocus();QTest::keyClicks(caption,"Second step");
+  QTest::keyClick(caption,Qt::Key_Up,Qt::AltModifier);
+  QCOMPARE(h.shownOrder(),QStringList({"b.png","a.png","c.png"}));
+  QCOMPARE(h.composer.focusWidget(),caption);QCOMPARE(caption->accessibleName(),QString("Caption for item 1, b.png"));
+  QTest::keyClick(caption,Qt::Key_Down,Qt::AltModifier);QTest::keyClick(caption,Qt::Key_Down,Qt::AltModifier);
+  QCOMPARE(h.shownOrder(),QStringList({"a.png","c.png","b.png"}));QCOMPARE(h.composer.focusWidget(),caption);
+  // At the end, Move down does nothing and is disabled.
+  QTest::keyClick(caption,Qt::Key_Down,Qt::AltModifier);QCOMPARE(h.shownOrder(),QStringList({"a.png","c.png","b.png"}));
+  QVERIFY(!h.composer.state().value("rows").toArray().last().toObject().value("moveDownEnabled").toBool());
+  PUTGD_TRY_COMPARE(h.order(),QStringList({"a.png","c.png","b.png"}));
+  PUTGD_TRY_COMPARE(h.resident.draft.value("rows").toArray().last().toObject().value("caption").toString(),QString("Second step"));
+ }
+ // Hovering a row's tools changes only their colour: rows that moved under the pointer would put Remove where Move
+ // down was.
+ void rowsDoNotMoveOnHover(){
+  Harness h;QVERIFY(h.open());PUTGD_TRY_COMPARE(h.captions().size(),3);putgd::test::settle(50);
+  const auto rows=h.composer.findChildren<QWidget*>("pageRow");QList<QRect> before;for(auto* r:rows)before<<r->geometry();
+  QList<QRect> tools;for(auto* t:h.composer.findChildren<QToolButton*>())tools<<t->geometry();
+  for(auto* t:h.composer.findChildren<QToolButton*>()){QTest::mouseMove(t);QEvent enter(QEvent::Enter);QApplication::sendEvent(t,&enter);}
+  const auto geometry=[&]{QList<QRect> out;for(auto* r:rows)out<<r->geometry();for(auto* t:h.composer.findChildren<QToolButton*>())out<<t->geometry();return out;};
+  PUTGD_COMPARE_STEADY(geometry(),before+tools,100);
+ }
+ // Share says why it can't work, as its tooltip and accessible description, and turns on by itself once the
+ // destination's check passes, without reopening the window.
+ void shareDisabledReasonsAndLiveEnabling(){
+  Harness h({"a.png"},"untested");QVERIFY(h.open());
+  auto* share=h.composer.findChild<QPushButton*>("pageShare");QVERIFY(share);
+  const auto reason=QString("Team bucket (S3) needs a passed Test upload and link before it can show a page.");
+  PUTGD_TRY_VERIFY(!share->isEnabled());QCOMPARE(share->toolTip(),reason);QCOMPARE(share->accessibleDescription(),reason);
+  QCOMPARE(h.composer.state().value("shareReason").toString(),reason);
+  // A passed Test reaches the window as a destination status change; it reads the draft again.
+  h.resident.destinations={destination("team","passed")};
+  h.session.applySnapshot({{"destinationStatus",QJsonObject{{"team",QJsonObject{{"state","passed"}}}}}});
+  PUTGD_TRY_VERIFY(share->isEnabled());QCOMPARE(share->toolTip(),QString("Share page (Ctrl+Enter)"));
+  // A row with no copy and a page over 64 MB each disable it again, with their own reasons.
+  h.resident.items["a.png"]=item("a.png",1000,false);h.resident.draft["title"]="t";h.composer.load();
+  PUTGD_TRY_COMPARE(h.composer.state().value("shareReason").toString(),QString("1 item has no copy left."));
+  h.resident.items["a.png"]=item("a.png",70LL*1024*1024);auto rows=h.resident.draft.value("rows").toArray();auto row=rows[0].toObject();row["bytes"]=70LL*1024*1024;rows[0]=row;h.resident.draft["rows"]=rows;h.composer.load();
+  PUTGD_TRY_VERIFY(h.composer.state().value("shareReason").toString().startsWith("This page holds 70"));
+  QVERIFY(h.composer.state().value("shareReason").toString().contains("Remove a.png, or share it on its own."));
+  QVERIFY(!share->isEnabled());
+ }
+ // Encrypt: on for items uploaded encrypted or to Proton Drive, the user's choice sticks and is sent with Share, and
+ // a choice the destination can't honour disables Share rather than sharing the page plain.
+ void encryptDefaultsStickAndAreNeverWeakened(){
+  Harness h({"secret.png","plain.png"});auto secret=h.resident.items["secret.png"];secret["encryptedSource"]=true;h.resident.items["secret.png"]=secret;
+  QVERIFY(h.open());auto* encrypt=h.composer.findChild<QPushButton*>("pageEncrypt");QVERIFY(encrypt);
+  PUTGD_TRY_VERIFY(encrypt->isChecked());QVERIFY(!h.composer.state().value("encrypt").toObject().value("userChoice").toBool());
+  // Turned off by the user: kept in the draft, so adding items or reopening doesn't turn it back on.
+  encrypt->click();PUTGD_TRY_COMPARE(h.resident.draft.value("encrypt"),QJsonValue(false));
+  QVERIFY(h.composer.state().value("notes").toArray().first().toObject().value("text").toString().endsWith("This page isn't encrypted."));
+  h.composer.load();PUTGD_VERIFY_STEADY(!encrypt->isChecked(),100);
+  // On again, then the destination can no longer encrypt: Share is disabled with the reason, Encrypt stays on, and
+  // Share sends nothing.
+  encrypt->click();PUTGD_TRY_COMPARE(h.resident.draft.value("encrypt"),QJsonValue(true));
+  h.resident.destinations={destination("team","passed","off",false)};h.composer.load();
+  PUTGD_TRY_COMPARE(h.composer.state().value("shareReason").toString(),QString("This destination can no longer encrypt."));
+  QVERIFY(encrypt->isChecked());QVERIFY(!h.composer.findChild<QPushButton*>("pageShare")->isEnabled());
+  QCOMPARE(h.command({{"action","share"}}).value("error").toString(),QString("page_share_unavailable"));QVERIFY(!h.resident.methods().contains("page.share"));
+  // Able again: Share carries Encrypt as shown.
+  h.resident.destinations={destination("team","passed")};h.composer.load();PUTGD_TRY_VERIFY(h.composer.findChild<QPushButton*>("pageShare")->isEnabled());
+  QCOMPARE(h.command({{"action","share"}}).value("operationId").toString(),QString("page-operation"));
+  const auto shared=std::find_if(h.resident.calls.cbegin(),h.resident.calls.cend(),[](const auto& c){return c.first=="page.share";});QVERIFY(shared!=h.resident.calls.cend());
+  QCOMPARE(shared->second.value("encrypt").toObject().value("enabled").toBool(),true);QCOMPARE(shared->second.value("fromDraft").toBool(),true);QCOMPARE(shared->second.value("profileId").toString(),QString("team"));
+ }
+ // Discard draft asks only when there's typed work (a title or a caption) and keeps it on Cancel.
+ void discardAsksOnlyWithTypedText(){
+  {Harness h;QVERIFY(h.open());auto* discard=h.composer.findChild<QPushButton*>("pageDiscard");PUTGD_TRY_VERIFY(discard->isEnabled());QCOMPARE(discard->text(),QString("Discard draft"));
+   discard->click();PUTGD_TRY_VERIFY(h.resident.methods().contains("page.draft:discard"));}
+  {Harness h;h.resident.draft["title"]="Reset a destination";QVERIFY(h.open());auto* discard=h.composer.findChild<QPushButton*>("pageDiscard");PUTGD_TRY_COMPARE(discard->text(),QString("Discard draft…"));
+   bool asked=false;answerQuestion({},&asked);discard->click();QVERIFY(asked);PUTGD_VERIFY_STEADY(!h.resident.methods().contains("page.draft:discard"),100);QCOMPARE(h.resident.draft.value("title").toString(),QString("Reset a destination"));
+   answerQuestion("Discard");discard->click();PUTGD_TRY_VERIFY(h.resident.methods().contains("page.draft:discard"));}
+ }
+ // ui.page: every action the window offers, as an agent drives it; questions are answered, then acted on with confirm.
+ void uiPageDrivesEveryAction(){
+  Harness h({"a.png","b.png"});h.resident.items.insert("c.png",item("c.png"));h.resident.items.insert("gone.png",item("gone.png",1000,false));
+  h.resident.destinations.append(QJsonObject{{"profileId","other"},{"label","Other bucket"},{"provider","s3"},{"check",QJsonObject{{"state","passed"}}},{"encrypt",QJsonObject{{"available",true},{"mode","off"}}}});
+  QVERIFY(h.open());
+  QCOMPARE(h.command({{"action","inspect"}}).value("rows").toArray().size(),2);
+  QCOMPARE(h.command({{"action","bogus"}}).value("error").toString(),QString("invalid_request"));
+  QCOMPARE(h.command({{"action","move"},{"from",0},{"to",1},{"extra",1}}).value("error").toString(),QString("invalid_request"));
+  auto out=h.command({{"action","add"},{"historyIds",QJsonArray{"c.png","gone.png"}}});QCOMPARE(out.value("added").toInt(),2);QCOMPARE(out.value("earlier").toInt(),2);
+  QCOMPARE(h.command({{"action","move"},{"from",2},{"to",0}}).value("rows").toArray().first().toObject().value("historyId").toString(),QString("c.png"));PUTGD_TRY_COMPARE(h.order().first(),QString("c.png"));
+  h.command({{"action","caption"},{"index",0},{"text","First"}});PUTGD_TRY_COMPARE(h.resident.draft.value("rows").toArray().first().toObject().value("caption").toString(),QString("First"));
+  h.command({{"action","title"},{"text","Guide"}});PUTGD_TRY_COMPARE(h.resident.draft.value("title").toString(),QString("Guide"));
+  h.command({{"action","destination"},{"profileId","other"}});PUTGD_TRY_COMPARE(h.resident.draft.value("profileId").toString(),QString("other"));
+  QCOMPARE(h.command({{"action","destination"},{"profileId","missing"}}).value("error").toString(),QString("page_unavailable"));
+  h.command({{"action","encrypt"},{"on",true}});PUTGD_TRY_COMPARE(h.resident.draft.value("encrypt"),QJsonValue(true));
+  // A row without a copy can only be removed; removing a captioned row asks first.
+  QCOMPARE(h.command({{"action","caption"},{"index",3},{"text","x"}}).value("error").toString(),QString("page_caption_read_only"));
+  QCOMPARE(h.command({{"action","removeUnavailable"}}).value("rows").toArray().size(),3);
+  out=h.command({{"action","remove"},{"index",0}});QVERIFY(out.contains("confirm"));QCOMPARE(out.value("state").toObject().value("rows").toArray().size(),3);
+  QCOMPARE(h.command({{"action","remove"},{"index",0},{"confirm",true}}).value("rows").toArray().size(),2);PUTGD_TRY_COMPARE(h.order(),QStringList({"a.png","b.png"}));
+  // Discard asks while the title has text, then discards.
+  QVERIFY(h.command({{"action","discard"}}).contains("confirm"));QVERIFY(!h.resident.methods().contains("page.draft:discard"));
+  h.command({{"action","discard"},{"confirm",true}});PUTGD_TRY_VERIFY(h.resident.methods().contains("page.draft:discard"));PUTGD_TRY_COMPARE(h.composer.state().value("rows").toArray().size(),0);
+  // replaceEarlier after an add removes the rows that were there before.
+  h.command({{"action","add"},{"historyIds",QJsonArray{"a.png"}}});out=h.command({{"action","add"},{"historyIds",QJsonArray{"b.png","c.png"}}});QCOMPARE(out.value("earlier").toInt(),1);
+  QCOMPARE(h.command({{"action","replaceEarlier"}}).value("rows").toArray().size(),2);PUTGD_TRY_COMPARE(h.order(),QStringList({"b.png","c.png"}));
+  // Edit as new page of a shared page: its manifest becomes the draft, encrypted as it was, from its own bundle.
+  h.command({{"action","discard"},{"confirm",true}});PUTGD_TRY_COMPARE(h.composer.state().value("rows").toArray().size(),0);
+  h.resident.pageInspect={{"title","Old page"},{"encrypted",true},{"items",QJsonArray{QJsonObject{{"historyId","a.png"},{"name","a.png"},{"type","image/png"},{"size",1000},{"sha256",QString(64,'1')},{"caption","Kept"}}}}};
+  h.resident.historyDetail={{"uploadStatus","uploaded"},{"profileId","team"}};
+  out=h.command({{"action","editPage"},{"id","page-1"}});QCOMPARE(out.value("editKind").toString(),QString("editAsNew"));QCOMPARE(out.value("encrypt").toObject().value("checked").toBool(),true);
+  QCOMPARE(h.resident.draft.value("rows").toArray().first().toObject().value("pageSource").toString(),QString("page-1"));
+  QVERIFY(out.value("notes").toArray().last().toObject().value("text").toString().startsWith("Sharing makes a new link."));
+  // Share, then the window closes.
+  out=h.command({{"action","share"}});QCOMPARE(out.value("operationId").toString(),QString("page-operation"));PUTGD_TRY_VERIFY(!h.composer.isVisible());
+  QVERIFY(h.open());QCOMPARE(h.command({{"action","close"}}).value("open").toBool(),false);
+ }
+};
+QTEST_MAIN(PageComposerGui)
+#include "test_page_composer.moc"

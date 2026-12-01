@@ -139,7 +139,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
  Error submissionError;QString nonce,destination;bool links=false;QJsonObject encrypt;QStringList recentColors,textLanguages,redactTerms,redactPatterns;bool allCores=false,bootstrapped=false,active=false,terminal=false;qint64 maxPixels=0,outputBytes=0;
  // #1804: check mode. The capture is recognized and matched before any window shows;
  // nothing found ends the session at once, anything else asks (or, for an agent, waits for operation.decide).
- bool checkMode=false,checkPrompt=false,checkRedact=false,checking=false,deciding=false;QStringList checkCategories,checkCover;QString checkFile;
+ bool checkMode=false,checkPrompt=false,checkRedact=false,checking=false,deciding=false;QStringList checkCategories,checkCover;QString checkFile,checkPage;
  // #1820: what the check covered on its own (redact kinds), counted by kind; the warn kinds are in findings.
  QList<QPair<QString,int>> covered;
  // #1941: the QR codes Keys and tokens covered, by kind alone, for the prompt's wording.
@@ -506,7 +506,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
   if(const auto counts=coveredJson(covered);!counts.isEmpty())frame["covered"]=counts;
   if(control.send("checked",frame).isEmpty()){fail();return;}
   if(!checkPrompt){decisionDeadline.start();return;}
-  SensitivePrompt::Model model;model.findings=findings;model.covered=covered;model.redactAllowed=redactOffered();model.editAllowed=checkRedact&&window;model.destination=destination;model.file=checkFile;model.codes=codeKinds;
+  SensitivePrompt::Model model;model.findings=findings;model.covered=covered;model.redactAllowed=redactOffered();model.editAllowed=checkRedact&&window;model.destination=destination;model.file=checkFile;model.codes=codeKinds;model.page=checkPage;if(!checkPage.isEmpty())model.editAllowed=false;
   model.falseAlarmAllowed=falseAlarmOffered();
   // The capture as Redact and upload sends it and Open in editor opens it: every suggestion painted black.
   if(document){model.preview=document->render();checkedCovered=model.preview;}
@@ -577,7 +577,9 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    // #1804: check mode, its categories, whether a person is asked and whether Redact and upload is offered.
    if(object.contains("check")){
     const auto check=object["check"].toObject();checkCategories.clear();
-    if(!object["check"].isObject()||check.size()!=3+(check.contains("file")?1:0)+(check.contains("cover")?1:0)||!check["prompt"].isBool()||!check["redact"].isBool()||!check["categories"].isArray()||(check.contains("file")&&(!check["file"].isString()||check["file"].toString().size()>300))){fail();return;}
+    // #2179: "page" ("composer" or "row") marks a page's item; anything else is refused.
+    if(!object["check"].isObject()||check.size()!=3+(check.contains("file")?1:0)+(check.contains("cover")?1:0)+(check.contains("page")?1:0)||!check["prompt"].isBool()||!check["redact"].isBool()||!check["categories"].isArray()||(check.contains("file")&&(!check["file"].isString()||check["file"].toString().size()>300))
+       ||(check.contains("page")&&check["page"]!=QJsonValue("composer")&&check["page"]!=QJsonValue("row"))){fail();return;}
     for(const auto& category:check["categories"].toArray()){if(!category.isString()||!editor::quickRedact::categories().contains(category.toString())||checkCategories.contains(category.toString())){fail();return;}checkCategories.append(category.toString());}
     if(checkCategories.isEmpty()){fail();return;}
     // #1820: the kinds covered without asking, each one of the categories.
@@ -586,7 +588,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
      if(!check["cover"].isArray()||check["cover"].toArray().isEmpty()){fail();return;}
      for(const auto& category:check["cover"].toArray()){if(!category.isString()||!checkCategories.contains(category.toString())||checkCover.contains(category.toString())){fail();return;}checkCover.append(category.toString());}
     }
-    checkMode=true;checkPrompt=check["prompt"].toBool();checkRedact=check["redact"].toBool();checkFile=check["file"].toString();
+    checkMode=true;checkPrompt=check["prompt"].toBool();checkRedact=check["redact"].toBool();checkFile=check["file"].toString();checkPage=check["page"].toString();
    }
    if((object.contains("links")&&!object["links"].isBool())||object.size()!=11+(object.contains("links")?1:0)+(object.contains("encrypt")?1:0)+(object.contains("submissionError")?1:0)+(object.contains("redactTerms")?1:0)+(object.contains("redactPatterns")?1:0)+(object.contains("allCores")?1:0)+(checkMode?1:0)+(hasStyle?1:0)||(scheme!="dark"&&scheme!="light")||nonce.isEmpty()||id.isNull()||id.toString(QUuid::WithoutBraces)!=nonce||!validEnvelope(object,nonce)||object["build"].toObject()!=build
       ||limits.size()!=2||!number(limits["imagePixels"],maxPixels)||maxPixels<1||maxPixels>1000000000LL||!number(limits["outputBytes"],outputBytes)||outputBytes<1||outputBytes>maximumBytes

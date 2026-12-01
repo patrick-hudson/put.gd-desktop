@@ -54,6 +54,12 @@
   add_executable(putgd-bench-history-scroll tests/performance/bench_history_scroll.cpp)
   target_include_directories(putgd-bench-history-scroll PRIVATE tests src)
   target_link_libraries(putgd-bench-history-scroll PRIVATE putgd_ui_application putgd_app Qt6::Test)
+  # #2179: the Share as one page composer.
+  add_executable(test_page_composer tests/gui/test_page_composer.cpp)
+  target_include_directories(test_page_composer PRIVATE tests src)
+  target_link_libraries(test_page_composer PRIVATE putgd_ui Qt6::Test)
+  add_test(NAME gui_page_composer COMMAND test_page_composer)
+  set_tests_properties(gui_page_composer PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
   add_executable(test_editor_window tests/gui/test_editor_window.cpp)
   target_link_libraries(test_editor_window PRIVATE putgd_editor_window Qt6::Test)
   add_test(NAME gui_editor_window COMMAND test_editor_window)

@@ -112,6 +112,15 @@ private slots:
   std::unique_ptr<QDialog> dialog(HistoryWindow::deletionConfirmation(&parent,{{"targets",targets}},names,{}));dialog->show();QCoreApplication::processEvents();QVERIFY(!dialog->findChild<QPushButton*>("confirmActionButton"));
   QSignalSpy accepted(dialog.get(),&QDialog::accepted);dialog->findChild<QPushButton*>("confirmCancel")->click();QVERIFY(!dialog->isVisible());QCOMPARE(accepted.count(),0);
  }
+ // #2179: deleting an item that is also on a live page says the page keeps its copy. Without the line the
+ // user takes the item for gone from the web while the page still shows it.
+ void deletionOfAnItemOnALivePageNamesThePage(){
+  QWidget parent;parent.resize(1060,680);parent.show();
+  const QJsonObject receipt{{"destination",QJsonObject{{"providerId","s3"},{"profileId","archive"},{"settings",QJsonObject{{"bucket","captures"}}}}},{"objectReference",QJsonObject{{"key","step.png"}}}};
+  const QJsonArray onPages{QJsonObject{{"historyId","page-1"},{"title","Reset a destination"},{"itemCount",3},{"deletable",true},{"state","uploaded"}}};
+  std::unique_ptr<QDialog> dialog(HistoryWindow::deletionConfirmation(&parent,{{"targets",QJsonArray{QJsonObject{{"historyId","item-1"},{"receipt",receipt},{"onPages",onPages}}}}},{{"item-1","step.png"}},{}));
+  auto* line=dialog->findChild<QLabel*>("deleteConfirmationPages");QVERIFY(line);QVERIFY2(line->text().contains("Reset a destination"),qPrintable(line->text()));
+ }
  // A link whose object was removed is never offered for copying.
  // An uploaded file whose link was not confirmed is finished by one click: the link-only
  // retry for exactly its operation, which makes the link once and uploads nothing (#1496).
