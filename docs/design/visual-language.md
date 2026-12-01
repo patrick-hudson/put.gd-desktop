@@ -309,7 +309,7 @@ hand from `QDialog` calls `Ui::frameDialog`. Where put.gd draws its own window c
 the panel has no desktop title bar or frame. It is a raised rounded card with a 4 px
 coloured top edge (the accent, or the danger colour for an error). It moves by its
 body, text included, like the sensitive text prompt, and Ctrl+C copies the whole
-message. It opens at its final size, so the desktop centres it on its parent. Its
+message. It opens at its final size, and on X11 put.gd centres it on its parent. Its
 heading is in the card, because no title bar shows it, while the window title still
 names it for window switchers and agents.
 `PUTGD_SYSTEM_DECORATIONS=1` gives dialogs the desktop's frame again.
