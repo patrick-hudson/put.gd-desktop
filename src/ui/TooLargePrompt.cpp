@@ -55,8 +55,11 @@ TooLargePrompt::TooLargePrompt(Model model,QWidget* parent)
  auto* hint=Ui::label(model_.uploads?QStringLiteral("You can upload it or save a copy without editing. It goes as captured: put.gd can't check an image this large for sensitive text. To edit, capture a shorter part of the page."):QStringLiteral("You can keep it or save a copy without editing. To edit, capture a shorter part of the page."),"secondary",this);
  hint->setObjectName("tooLargeHint");hint->setTextFormat(Qt::PlainText);hint->setWordWrap(true);box->addWidget(hint);
  if(!model_.destination.isEmpty()){auto* where=Ui::label(QString(),"meta",this);where->ensurePolished();where->setText(where->fontMetrics().elidedText(model_.destination,Qt::ElideMiddle,inner));where->setTextFormat(Qt::PlainText);where->setObjectName("tooLargeDestination");where->setWordWrap(true);box->addWidget(where);}
- // The saved copy's name, or why it couldn't be saved.
- line_=Ui::label(QString(),"secondary",this);line_->setObjectName("tooLargeSaveLine");line_->setTextFormat(Qt::PlainText);line_->setWordWrap(true);line_->hide();box->addWidget(line_);
+ // The saved copy's name, or why it couldn't be saved: one line, its room kept from the start, so the panel
+ // never resizes (GNOME kept the fixed-size panel at its first height and clipped the text above, #2190).
+ // A long line is shortened in the middle; its tooltip has all of it.
+ line_=new Ui::ElidedLabel(this);Ui::role(line_,"secondary");line_->setObjectName("tooLargeSaveLine");line_->setTextFormat(Qt::PlainText);line_->setElideMode(Qt::ElideMiddle);
+ line_->ensurePolished();line_->setMinimumHeight(line_->fontMetrics().height());box->addWidget(line_);
  cancel_=new QPushButton(QStringLiteral("Discard"),this);cancel_->setObjectName("tooLargeDiscard");cancel_->setToolTip(QStringLiteral("Discard the capture"));
  save_=new QPushButton(Ui::icon("save"),QStringLiteral("Save a copy…"),this);save_->setObjectName("tooLargeSaveCopy");save_->setToolTip(QStringLiteral("Save the capture to a file without editing"));
  upload_=new QPushButton(Ui::icon(model_.uploads?"upload":"save"),model_.uploads?QStringLiteral("Upload without editing"):QStringLiteral("Keep without editing"),this);upload_->setObjectName("tooLargeUpload");
@@ -91,9 +94,7 @@ void TooLargePrompt::refresh(){
  if(saving_)text=QStringLiteral("Saving a copy…");
  else if(!saveError_.isEmpty()){text=QStringLiteral("Couldn't save the copy: ")+saveError_;role="danger";}
  else if(!saved_.isEmpty()){text=QStringLiteral("Saved ")+QFileInfo(saved_).fileName();role="success";}
- line_->setText(text);Ui::role(line_,role);line_->setAccessibleName(text);
- const bool grow=line_->isHidden()!=text.isEmpty();line_->setVisible(!text.isEmpty());
- if(grow){const int width=this->width();setMinimumSize(0,0);setMaximumSize(QWIDGETSIZE_MAX,QWIDGETSIZE_MAX);setFixedSize(width,hasHeightForWidth()?heightForWidth(width):sizeHint().height());}
+ line_->setText(text);line_->setToolTip(text);Ui::role(line_,role);line_->setAccessibleName(text);
 }
 bool TooLargePrompt::openSaveDialog(){
  if(decided_||saving_||chooser_->isOpen())return false;
