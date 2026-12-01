@@ -290,6 +290,32 @@ content, so it has no resize edges, maximize or window menu. Its top is a painte
 scene, a dimmed desktop with put.gd's identity in a lit region selection, and it
 follows the theme tokens.
 
+### Dialogs
+
+Every confirmation, error notice, warning, help and short question is put.gd's own
+panel, built by the one dialog component in `src/ui/Dialog.h`: `Ui::confirm`,
+`Ui::notice`, `Ui::showHelp`, `Ui::askText` and `Ui::chooseColor`. A dialog built by
+hand from `QDialog` calls `Ui::frameDialog`. Where put.gd draws its own window chrome,
+the panel has no desktop title bar or frame. It is a raised rounded card with a 4 px
+coloured top edge (the accent, or the danger colour for an error), and it moves by its
+body, like the sensitive text prompt. Its heading is in the card, because no title bar
+shows it, while the window title still names it for window switchers and agents.
+`PUTGD_SYSTEM_DECORATIONS=1` gives dialogs the desktop's frame again.
+
+A dialog's heading uses the section title role and its explanation uses body text. A
+one-line confirmation shows its window topic as the heading over the question. An error
+or warning notice has the alert glyph beside its heading, help has the info glyph, and a
+confirmation has none, because its named action says what happens. A long explanation
+scrolls inside the card, and the card never grows past the screen. Buttons sit on the
+right, the safe choice first and the action last. The safe choice is the default and
+the Escape answer. A short question's action stays disabled until something is typed.
+
+File choosers belong to `FileDialog`. Viewer windows (History's preview and QR code, and
+a deletion's technical details) keep the desktop frame. `tests/ci/test_themed_dialogs.py`
+fails on a stock `QMessageBox`, `QInputDialog`, `QColorDialog` or other stock dialog
+outside the component. It also fails on a hand-built `QDialog` that is neither framed nor
+marked with a `dialog-frame:` comment saying why.
+
 Custom Linux chrome uses `QWindow` system move and resize rather than
 compositor-specific positioning. Verify dragging, all resize edges, minimize,
 maximize/restore, double-click, close and keyboard window management on both X11
