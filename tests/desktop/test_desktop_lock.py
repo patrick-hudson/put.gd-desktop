@@ -313,9 +313,9 @@ class ReleaseCleanupCheck(LockTest):
         self.items = [deb('26.1130.7495~nightly')]
         self.acquire()
         self.items = [published(deb('26.1201.7650~nightly'))]
-        reply = self.desktop.release('local_a', True)
-        self.assertEqual((reply['check']['left'], reply['check']['restored'], reply['check']['removed']),
-                         ([], [published(deb('26.1201.7650~nightly'))], []))
+        reply = self.desktop.release('local_a', True, not_mine=['putgd'])  # never excuses a restored package
+        self.assertEqual((reply['check']['left'], reply['check']['notMine'], reply['check']['restored'],
+                          reply['check']['removed']), ([], [], [published(deb('26.1201.7650~nightly'))], []))
         receipt = json.loads(Path(reply['receipt']).read_text())
         self.assertEqual(receipt['check']['restored'], [published(deb('26.1201.7650~nightly'))])
         self.assertIn("put back on the host's published package", '\n'.join(lock.describe(
