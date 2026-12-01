@@ -75,6 +75,8 @@ struct Settings {
     // Opt-in debug logging; the resident turns it off again after 24 hours.
     bool debugLogging = false;
     QString uploadClipboardBehavior = "each_link";
+    // preferences.linkFormat (#2180): link (default), markdown or html, for automatic copies and Copy result.
+    QString linkFormat = "link";
     // preferences.regionSelectionMode (#629): live (default) keeps the desktop
     // updating under the selector; screenshot_first freezes every monitor first.
     int scrollCaptureMaxHeight = 30000;

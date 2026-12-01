@@ -157,6 +157,14 @@ private slots:
   QVERIFY2(TrayController::completionMessage(operation,false).contains("Couldn't copy the links."),qPrintable(TrayController::completionMessage(operation,false)));
   operation=QJsonObject{{"state","completed"},{"copyStatus","copied"},{"items",QJsonArray{item("https://a",false)}},{"copy",copy(1,1,false)}};
   QCOMPARE(TrayController::completionMessage(operation,false),QString("Uploaded. Link copied to clipboard."));
+  // #2180: a Markdown or HTML copy is named as one.
+  {auto info=copy(2,2,false);info["format"]="markdown";operation["copy"]=info;}
+  QCOMPARE(TrayController::completionMessage(operation,false),QString("Uploaded. 2 links copied as Markdown."));
+  {auto info=copy(1,1,false);info["format"]="html";operation["copy"]=info;}
+  QCOMPARE(TrayController::completionMessage(operation,false),QString("Uploaded. Link copied as HTML."));
+  // A Markdown copy that didn't land names the History action that gives it back (Copy link is bare).
+  operation["copyStatus"]="suppressed";{auto info=copy(1,0,false);info["format"]="markdown";operation["copy"]=info;}
+  QVERIFY2(TrayController::completionMessage(operation,false).contains("Link not copied because your clipboard changed. Use Copy as Markdown in History."),qPrintable(TrayController::completionMessage(operation,false)));
  }
  // #1820: an upload the sensitive text check covered says what it covered, never after a check that couldn't finish.
  void aCoveredUploadSaysWhatWasCovered() {

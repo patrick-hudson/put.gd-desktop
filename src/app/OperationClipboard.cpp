@@ -1,4 +1,5 @@
 #include "OperationService.h"
+#include "core/LinkFormat.h"
 #include "core/Log.h"
 #include <QMap>
 #include <QPointer>
@@ -131,7 +132,7 @@ void OperationService::queueLinkCopy(const std::shared_ptr<UploadCopy>& state,co
  auto payload=std::make_shared<CopyPayload>();payload->kind="text";
  // Whether the durable item resolved at dispatch is an encrypted one (#2127), for the notice.
  auto encrypted=std::make_shared<bool>(false);
- const auto path=databasePath();const auto id=state->operation.id;
+ const auto path=databasePath();const auto id=state->operation.id;const auto format=state->operation.settings.linkFormat;
  queueCopy([payload]{return *payload;},[this,state,index,encrypted](Error error) {
   --state->pending;
   if(!error){state->copied=true;++state->copiedLinks;state->copiedEncrypted&=*encrypted;}
@@ -144,11 +145,12 @@ void OperationService::queueLinkCopy(const std::shared_ptr<UploadCopy>& state,co
   const auto guard=copyGuard(stopping_,state->cancellation->load(),"superseded",state->epoch,uploadCopyEpoch_,state->revision,source_.clipboardRevision());
   if(!guard.isEmpty())state->suppression=guard;return guard.isEmpty();
  },true,
- [this,path,id,item,payload,encrypted](auto ready) {
+ [this,path,id,item,payload,encrypted,format](auto ready) {
   // Resolve the durable item again at dispatch, including every resumed copy.
-  background([path,id,item](Error& error) {
+  background([path,id,item,format](Error& error) {
    HistoryStore store(path);const auto op=store.operation(id,&error);QString url;bool sealed=false;
-   for(const auto& value:op.items)if(value.artifact.id==item&&value.linkAvailable()){url=value.link();sealed=value.encrypted();}
+   // #2180: written in the link format the upload started with.
+   for(const auto& value:op.items)if(value.artifact.id==item&&value.linkAvailable()){url=linkformat::text(value,format);sealed=value.encrypted();}
    return QJsonObject{{"url",url},{"encrypted",sealed}};
   },[payload,encrypted,ready](Error error,QJsonObject value){payload->text=value["url"].toString();*encrypted=value["encrypted"].toBool();ready(error);});
  },{id});
@@ -193,7 +195,9 @@ void OperationService::settleUploadGroup(const std::shared_ptr<UploadCopyGroup>&
   CopyPayload payload;payload.kind="text";QStringList urls;included->clear();
   for(const auto& state:members)if(!state->cancellation->load()&&!state->links.isEmpty()) {
    included->insert(state->operation.id);
-   for(const auto& url:std::as_const(state->links))urls.append(url);
+   // #2180: each link in its upload's link format, from the durable items read at dispatch.
+   const auto& items=state->operation.items;
+   for(auto it=state->links.cbegin();it!=state->links.cend();++it)urls.append(it.key()<items.size()?linkformat::text(items[it.key()],state->operation.settings.linkFormat):it.value());
   }
   payload.text=urls.join('\n');return payload;
  },[this,members,included,group](Error error) {
@@ -249,6 +253,8 @@ void OperationService::recordUploadCopy(const std::shared_ptr<UploadCopy>& state
  }
  if(state->error)op.error=state->error;
  op.copy={{"links",int(state->links.size())},{"copied",state->copiedLinks},{"encrypted",state->copiedLinks>0&&state->copiedEncrypted}};
+ // #2180: the notice says a Markdown or HTML copy is one.
+ if(op.settings.linkFormat!="link")op.copy["format"]=op.settings.linkFormat;
  {
   // One record per upload (#473): the outcome the notification and Activity
   // show, and for a suppressed copy which guard refused it and the revisions

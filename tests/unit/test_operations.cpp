@@ -1,5 +1,6 @@
 #include <QDirIterator>
 #include "fixtures/U2Fixtures.h"
+#include "core/LinkFormat.h"
 #include "core/Log.h"
 #include <QScopeGuard>
 #include <utility>
@@ -499,6 +500,58 @@ private slots:
   PUTGD_TRY_COMPARE(journal.operation(id).copyStatus,QString("copied"));
   const auto op=journal.operation(id);QCOMPARE(op.items.size(),3);QStringList links;for(const auto& item:op.items)links.append(item.link());
   QCOMPARE(source.copies,1);QCOMPARE(source.copied.text,links.join('\n'));
+ }
+ // #2180: a pasted link must render as what it is. Image syntax only where a browser draws the
+ // linked bytes; a file name can never end the link text, start markup or split the line.
+ void linkFormatWritesMarkdownAndHtmlSafely() {
+  using namespace linkformat;
+  auto item=[](const QString& provider,const QString& mime,const QString& url,const QString& name,bool encrypted=false){OperationItem i;i.uploadStatus="uploaded";i.receipt.directUrl=url;i.receipt.destination.providerId=provider;i.artifact.mime=mime;i.artifact.name=name;if(encrypted)i.encrypt={{"status","encrypted"},{"key","v1.synthetic"}};return i;};
+  const auto png=item("s3","image/png","https://bucket.example/shot.png","shot.png");
+  QCOMPARE(text(png,"link"),QString("https://bucket.example/shot.png"));
+  QCOMPARE(text(png,"markdown"),QString("![shot.png](https://bucket.example/shot.png)"));
+  QCOMPARE(text(png,"html"),QString("<img src=\"https://bucket.example/shot.png\" alt=\"shot.png\">"));
+  // Share pages, players, put.gd's decrypting page and other files are links, not pictures.
+  QCOMPARE(text(item("proton-drive","image/png","https://drive.example/urls/X#k","shot.png"),"markdown"),QString("[shot.png](https://drive.example/urls/X#k)"));
+  QCOMPARE(text(item("nextcloud","image/png","https://cloud.example/s/X","shot.png"),"markdown"),QString("[shot.png](https://cloud.example/s/X)"));
+  QCOMPARE(text(item("s3","video/mp4","https://bucket.example/clip.mp4","clip.mp4"),"html"),QString("<a href=\"https://bucket.example/clip.mp4\">clip.mp4</a>"));
+  QCOMPARE(text(item("s3","image/png","https://bucket.example/k3Xq.html","shot.png",true),"markdown"),QString("[Encrypted file](https://bucket.example/k3Xq.html#v1.synthetic)"));
+  QVERIFY(showsImage(item("custom-http","image/png","https://host.example/i/abc.PNG?x=1","a.png")));
+  QVERIFY(!showsImage(item("custom-http","image/png","https://host.example/view/abc","a.png")));
+  // Escaping: the name stays text, the URL stays one destination, the list stays one link per line.
+  QCOMPARE(text("https://e.example/a.png","a]b*c_d`e<f&g!|h\\i[j",false,"markdown"),QString("[a\\]b\\*c\\_d\\`e\\<f\\&g\\!\\|h\\\\i\\[j](https://e.example/a.png)"));
+  QCOMPARE(text("https://e.example/a b(1).png","x",true,"markdown"),QString("![x](<https://e.example/a b(1).png>)"));
+  QCOMPARE(text("https://e.example/?a=1&b=\"2\"","<b> 'q' & \"z\"",true,"html"),QString("<img src=\"https://e.example/?a=1&amp;b=&quot;2&quot;\" alt=\"&lt;b&gt; &#39;q&#39; &amp; &quot;z&quot;\">"));
+  QCOMPARE(text("https://e.example/a","line\nbreak here",false,"markdown"),QString("[line break here](https://e.example/a)"));
+  QCOMPARE(text("https://e.example/a","",false,"markdown"),QString("[file](https://e.example/a)"));
+  QVERIFY(text(QString(),"x",true,"markdown").isEmpty());
+  // A destination decodes character references: one that is really part of the URL stays literal.
+  QCOMPARE(text("https://e.example/a&amp;b.png?x=1&y=2","x",true,"markdown"),QString("![x](https://e.example/a\\&amp;b.png?x=1&y=2)"));
+ }
+ // #2180: automatic copies, Copy result and History's copies all write the chosen format: a single
+ // upload's own copy and the one-list copy (the list path both list mode and a multi-file request use).
+ void copiedLinksFollowTheLinkFormat() {
+  QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();provider->dispatcher=this;registry.add("opaque",provider);
+  SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});auto doc=configuration(d.path());auto prefs=doc["preferences"].toObject();prefs["linkFormat"]="markdown";doc["preferences"]=prefs;QVERIFY(settings.save(doc,{}));
+  Source source;source.payload=textPayload();
+  OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());HistoryService history(operations);HistoryStore journal(operations.databasePath());
+  auto markdown=[](const OperationItem& item){return "["+item.artifact.name+"]("+item.link()+")";};
+  QString single;operations.invoke("clipboard",[&](Error e,QJsonObject r){QVERIFY(!e);single=r["operationId"].toString();});
+  PUTGD_TRY_COMPARE(journal.operation(single).copyStatus,QString("copied"));
+  const auto one=journal.operation(single).items.first();QVERIFY(!one.artifact.name.contains(QRegularExpression("[\\\\`*_\\[\\]<>&!|~#]")));
+  QCOMPARE(source.copied.text,markdown(one));
+  source.payload.kind="files";source.payload.bytes.clear();for(int i=0;i<3;++i)source.payload.files.append(fixture(d.path(),QString("format-%1.txt").arg(i),QByteArray("synthetic format ")+QByteArray::number(i)));
+  QString batch;operations.invoke("clipboard",[&](Error e,QJsonObject r){QVERIFY(!e);batch=r["operationId"].toString();});
+  PUTGD_TRY_COMPARE(journal.operation(batch).copyStatus,QString("copied"));
+  const auto op=journal.operation(batch);QCOMPARE(op.items.size(),3);QStringList lines;for(const auto& item:op.items)lines.append(markdown(item));
+  QCOMPARE(source.copied.text,lines.join('\n'));
+  // Copy result writes the upload's own format again.
+  PUTGD_TRY_COMPARE(operations.diagnostics()["activeOperations"].toInt(),0);
+  source.copied={};bool replied=false;operations.copyResult(single,[&](Error e,QJsonObject){QVERIFY(!e);replied=true;});PUTGD_TRY_VERIFY(replied);QCOMPARE(source.copied.text,markdown(one));
+  // History: Copy link stays the bare link whatever the setting; Copy as Markdown and HTML on request.
+  replied=false;history.copyLink(one.artifact.id,[&](Error e,QJsonObject r){QVERIFY(!e);QCOMPARE(r["format"].toString(),QString("link"));replied=true;});PUTGD_TRY_VERIFY(replied);QCOMPARE(source.copied.text,one.link());
+  replied=false;history.copyLink(one.artifact.id,[&](Error e,QJsonObject){QVERIFY(!e);replied=true;},"markdown");PUTGD_TRY_VERIFY(replied);QCOMPARE(source.copied.text,markdown(one));
+  replied=false;history.copyLinks({op.items[0].artifact.id,op.items[1].artifact.id},[&](Error e,QJsonObject){QVERIFY(!e);replied=true;},"html");PUTGD_TRY_VERIFY(replied);
+  QCOMPARE(source.copied.text,QString("<a href=\"%1\">%2</a>\n<a href=\"%3\">%4</a>").arg(op.items[0].link(),op.items[0].artifact.name,op.items[1].link(),op.items[1].artifact.name));
  }
  // #478: Proton Drive's link arrives from the sharing step, after the file's
  // transfer has settled. each_link must still copy it.
