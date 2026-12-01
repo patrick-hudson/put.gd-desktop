@@ -53,7 +53,7 @@ bool styleDraft(const QJsonValue& value){
 }
 bool preferencesDraft(const QJsonValue& value){
  auto object=value.toObject();const auto style=object.take("captureStyle");const auto sensitive=object.take("sensitiveTextCheck");const auto colors=object.take("editorRecentColors");const auto diagnostics=object.take("diagnostics");const auto appearance=object.take("appearance");const auto updates=object.take("updates");const auto languages=object.take("textRecognitionLanguages");const auto terms=object.take("quickRedactTerms");const auto patterns=object.take("quickRedactPatterns");
- return value.isObject()&&(languages.isUndefined()||stringArray(languages,3))&&(terms.isUndefined()||stringArray(terms,200))&&(patterns.isUndefined()||stringArray(patterns,50))&&scalars(object,{"scrollCaptureMaxHeight","scrollCaptureFromTop","scrollCaptureAutoScroll","notifications","launchAtLogin","uploadClipboardBehavior","regionSelectionMode","captureDelaySeconds","captureDelayShortcuts","recordingFrameRate","recordingMicrophone","recordingMicrophoneDevice","recordingClickHighlights","unlockCredentialsAtStartup","fileManagerFolders","fileManagerMenu","unhingedMode"})&&(colors.isUndefined()||stringArray(colors,6))
+ return value.isObject()&&(languages.isUndefined()||stringArray(languages,3))&&(terms.isUndefined()||stringArray(terms,200))&&(patterns.isUndefined()||stringArray(patterns,50))&&scalars(object,{"scrollCaptureMaxHeight","scrollCaptureFromTop","scrollCaptureAutoScroll","notifications","launchAtLogin","uploadClipboardBehavior","linkFormat","regionSelectionMode","captureDelaySeconds","captureDelayShortcuts","recordingFrameRate","recordingMicrophone","recordingMicrophoneDevice","recordingClickHighlights","unlockCredentialsAtStartup","fileManagerFolders","fileManagerMenu","unhingedMode"})&&(colors.isUndefined()||stringArray(colors,6))
   &&(diagnostics.isUndefined()||scalars(diagnostics,{"debugLogging","packageFolder"}))&&(appearance.isUndefined()||appearanceDraft(appearance))&&(updates.isUndefined()||scalars(updates,{"check","channel"}))&&(sensitive.isUndefined()||sensitiveDraft(sensitive))&&(style.isUndefined()||styleDraft(style));
 }
 bool stringArray(const QJsonValue& value,int maximum){if(!value.isArray()||value.toArray().size()>maximum)return false;for(auto v:value.toArray())if(!v.isString())return false;return true;}
@@ -112,7 +112,7 @@ bool safeDocument(const QJsonValue& value){
  if(!fields(value,{"schemaVersion","actions","profiles","archive","naming","limits","retention","preferences","captureDefaults"}))return false;
  const auto d=value.toObject();
  if(d.contains("captureDefaults")&&!scalars(d["captureDefaults"],{"destination","profileId","publicationMode"}))return false;
- if(d["schemaVersion"]!=1||!fields(d["actions"],{"region","window","desktop","clipboard","edit","scroll","record","monitor","repeat","text"}))return false;
+ if(d["schemaVersion"]!=1||!fields(d["actions"],{"region","window","desktop","clipboard","edit","scroll","record","monitor","repeat","text","copyimage"}))return false;
  for(auto action:d["actions"].toObject())if(!scalars(action,{"destination","profileId","shortcut","publicationMode"}))return false;
  if(!d["profiles"].isArray()||d["profiles"].toArray().size()>32)return false;
  for(auto v:d["profiles"].toArray())if(!safeProfile(v))return false;

@@ -91,6 +91,16 @@ public:
  // region does and never changes what Repeat last region remembers.
  // Answers {operationId, state} once the operation is journaled.
  void recognizeText(const QJsonObject& params,JsonReply);
+ // Copy image from region (#2178), action.invoke {"action":"copyimage", delaySeconds?}:
+ // a region selected as for Capture region (the adapter's `copyimage` action, which
+ // never changes what Repeat last region remembers), its pixels re-encoded as a PNG
+ // with no metadata, and one explicit copy. Nothing is saved, uploaded, journaled or
+ // listed in History, and no sensitive text check runs, because nothing is shared.
+ // Answers {operationId, state: "accepted"}; operation.inspect and operation.cancel
+ // follow it from memory (the last 32 are kept, nothing on disk).
+ void copyRegionImage(const QJsonObject& options,JsonReply);
+ // The live or terminal record of a Copy image operation; false when the ID is not one.
+ bool inspectImageCopy(const QString& id,QJsonObject& record) const;
  // The internal action of a diagnostics package upload (#123), outside the
  // sharing actions: recorded in history and deletable like any upload.
  static constexpr const char* diagnosticsAction="diagnostics";
@@ -325,6 +335,9 @@ signals:
  // nothing recognized; notification is the Copy text message for an operation
  // that asked for a copy (after the clipboard's acknowledgement), else empty.
  void textFinished(const QString& operationId,const QJsonObject& record,const QString& notification);
+ // A Copy image operation ended (#2178). record is its terminal record: state,
+ // copyStatus, the image's size, and error when it failed. Never the pixels.
+ void imageCopyFinished(const QString& operationId,const QJsonObject& record);
  // upload.files found no destination to upload to (#1105): Settings should open.
  void destinationRequired();
  // #2119: an encrypted upload.files from a menu entry (it names its installation) was refused because
@@ -543,6 +556,12 @@ private:
  // The sources this desktop cannot read for text, each with its adapter's own error.
  QHash<QString,Error> textSourceErrors() const;
  std::unique_ptr<TextService> text_;
+ // Copy image from region (#2178): one at a time, in memory only.
+ struct ImageCopy {Operation op;std::shared_ptr<std::atomic_bool> cancel;bool delivered=false,nativeCopy=false;};
+ std::optional<ImageCopy> imageCopy_;QHash<QString,QJsonObject> imageCopyRecords_;QStringList imageCopyOrder_;
+ Error imageCopySourceError() const;
+ void imageCopyAcquired(const QString& id,PayloadResult result);
+ void endImageCopy(const QString& id,const QString& state,Error error,const QString& copyStatus,QJsonObject facts={});
  QSet<QString> preparedOwners_,finishedPrepared_;
  std::mutex acquisitionMutex_;
  bool ready_=false,stopping_=false,cleanupInProgress_=false;

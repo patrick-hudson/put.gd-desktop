@@ -311,6 +311,28 @@ private slots:
   QTest::newRow("a wrapped card after a row number")<<"18 4111 1111 | 1111 1111 xx | xxxxxxxxxxxx"<<QStringList{"card"}<<QStringList{"card: 4111 1111 1111 1111"};
   QTest::newRow("a file size in ls -l is no phone")<<"-rw-r--r-- 1 alice alice 12345678 Nov 22 12:00 big.iso"<<all<<QStringList{};
   QTest::newRow("a phone in a pane beside a free row is a phone")<<"Swap: 5953869 Telefon: +49 151 2083 0585"<<QStringList{"phone"}<<QStringList{"phone: 5953869","phone: +49 151 2083 0585"};
+  // #2085: order IDs and SKUs with a letter prefix, CSV cells and spreadsheet amounts on real screens
+  // (#2076's sweep) are no phone numbers; a phone beside them still is.
+  QTest::newRow("letter-prefixed order IDs and SKUs are no phone")<<"SO-202690544 | S0-202624602 | SO0-202670695 | (SO-202618505 | 13_|SO-202657843 | B673-4266 | Bi57-3100 | S0- 202673556, | SO- 202641643"<<QStringList{"phone"}<<QStringList{};
+  QTest::newRow("a SKU that recognition split after its first digit is no phone")<<"CUST-242153 B6 73-4266 6"<<QStringList{"phone"}<<QStringList{};
+  QTest::newRow("a phone after a short S or B word is a phone")<<"Office B1 555-201-3344 | Suite B6 555-0143 | Tel: BI5 555-0143 | SO2 555 0143 | Unit S4 202-555-0143"<<QStringList{"phone"}
+   <<QStringList{"phone: B1 555-201-3344","phone: B6 555-0143","phone: 555-0143","phone: 555 0143","phone: S4 202-555-0143"};
+  QTest::newRow("a labelled phone with a misread first digit is a phone")<<"Tel: B6 73-4266 | Phone B6 73-4266 | Tel S12-3456 | Tel : B6 73-4266"<<QStringList{"phone"}<<QStringList{"phone: B6 73-4266","phone: B6 73-4266","phone: S12-3456","phone: B6 73-4266"};
+  QTest::newRow("comma-joined CSV cells are no phone")<<"SO-202624602,2026-11-09,2026-11-10 | S0-202690544, | B673-4266,6,268.09,1869.96, | CUST-436452,A496-2133,8,126.97,8734.18"<<QStringList{"phone"}<<QStringList{};
+  QTest::newRow("spreadsheet amounts side by side are no phone")<<"446.41 16406.68 | 889 2601.65 | 2 507.49 4251.24"<<QStringList{"phone"}<<QStringList{};
+  QTest::newRow("a phone beside order IDs and CSV cells is a phone")
+   <<"SO-202690544 +1 (555) 201-3344 | B673-4266 555-201-3344 | Ada,+44 20 7946 0958,ada@example.com | Ben,555-201-3344,ben@example.com | SO-202624602,+33 6 12 34 56 78, | Tel O20 7946 0958 | Call l-800-555-0199 | Tel 555 0143 12.50 | Tel 020 7946 09.58 | Tel- 555 0143 | Tel +81 90-1234-5678"
+   <<QStringList{"phone"}
+   <<QStringList{"phone: +1 (555) 201-3344","phone: 555-201-3344","phone: Ada,+44 20 7946 0958,ada@example.com","phone: Ben,555-201-3344,ben@example.com","phone: SO-202624602,+33 6 12 34 56 78,","phone: O20 7946 0958","phone: l-800-555-0199","phone: 555 0143 12.50","phone: 020 7946 09.58","phone: 555 0143","phone: +81 90-1234-5678"};
+  // Sol on #2184: the phone rule's ID prefixes leave cards, addresses and phones around them alone.
+  QTest::newRow("a phone beside an ID's prefix and tail is a phone")
+   <<"Tel 555 S12-3456 | SO- 202673556 555-201-3344 | Tel 06.12.34 56.78 | SO- 202673556,555-201-3344 | 23456789 87654321 12.50"<<QStringList{"phone"}
+   <<QStringList{"phone: 555 S12-3456","phone: 555-201-3344","phone: 06.12.34 56.78","phone: 202673556,555-201-3344","phone: 23456789","phone: 87654321 12.50"};
+  QTest::newRow("three amounts side by side are no phone")<<"1234.56 5678.90 1234.56"<<QStringList{"phone"}<<QStringList{};
+  QTest::newRow("amounts before a dotted pair are no phone")<<"889 2601.65 12.50 | 268.09 1869.96 12.50 | 1234.56 5678.90 12.50"<<QStringList{"phone"}<<QStringList{};
+  QTest::newRow("an order label keeps an ID an ID")<<"Order No: S0-202624602 | Part Number: B673-4266 | Hotel: B673-4266 | Cancelled: S0-202624602"<<QStringList{"phone"}<<QStringList{};
+  QTest::newRow("a card before an amount gives no phone")<<"4242 4242 4242 4242 12.50"<<QStringList{"phone"}<<QStringList{};
+  QTest::newRow("a card or address with a leading S or B misread is still found")<<"Paid S555-5555-5555-4444 ok | Server SB.51.100.7 up"<<QStringList{"card","ip"}<<QStringList{"card: S555-5555-5555-4444","ip: SB.51.100.7"};
   QTest::newRow("a German phone with a slash after its area code")<<"Tel. +49 30 / 813854 or 030 / 813854"<<QStringList{"phone"}<<QStringList{"phone: +49 30 / 813854","phone: 030 / 813854"};
   QTest::newRow("an EAN under its bar code is no phone")<<"EAN 9 602850 531546"<<all<<QStringList{};
   QTest::newRow("colour channels are no phone")<<"rgb 147 19 65"<<all<<QStringList{};

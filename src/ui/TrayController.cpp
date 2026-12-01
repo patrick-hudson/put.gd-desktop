@@ -374,6 +374,21 @@ TrayController::TrayController(OperationService& operations,
   }
   if(!notification.isEmpty()&&operations_.settingsSnapshot().notifications)notifyMessage("text_"+record["copyStatus"].toString(),"Copy text",notification,false);
  });
+ // Copy image (#2178): one notification once the clipboard has the picture. It
+ // names the size only and has no action buttons; there is no file to open.
+ connect(&operations_,&OperationService::imageCopyFinished,this,[this](const QString& id,const QJsonObject& record){
+  refreshActivity();
+  const bool notify=operations_.settingsSnapshot().notifications;
+  if(record["state"]=="failed") {
+   const auto error=record["error"].toObject();const Error failure{error["code"].toString(),error["message"].toString(),error["details"].toObject()};
+   latchFailure(failure,{{"id",id},{"action",Settings::imageCopyActionName()},{"state","failed"},{"error",error}});
+   if(notify)notifyMessage("operation_failed","Copy image failed",failure.message,true);
+   return;
+  }
+  if(record["state"]!="completed"||!notify)return;
+  if(record["copyStatus"]=="copied")notifyMessage("image_copied","Copy image",QStringLiteral("Image copied to the clipboard (%1 × %2 px)").arg(record["width"].toInt()).arg(record["height"].toInt()),false);
+  else if(record["copyStatus"]=="suppressed")notifyMessage("image_copy_suppressed","Copy image","Image not copied because your clipboard changed. Select Copy image from region again.",false);
+ });
  connect(&operations_,&OperationService::storageActivityChanged,this,&TrayController::refreshActivity);
  // Not every tray host asks before it shows the menu (Cinnamon's does not), so the
  // output summary, the shortcuts and the capture delay follow the configuration
@@ -480,9 +495,13 @@ QString TrayController::completionMessage(const QJsonObject& operation,bool hasL
  const int links=copyInfo.contains("copied")?copyInfo["copied"].toInt():1,wanted=copyInfo.contains("links")?copyInfo["links"].toInt():1;
  const bool copiedEncrypted=copyInfo.contains("encrypted")?copyInfo["encrypted"].toBool():encrypted;
  const bool page=operation["action"]=="page";
- const QString copied=copy=="copied"&&page?(copiedEncrypted?QStringLiteral("Encrypted page link copied to clipboard."):QStringLiteral("Page link copied to clipboard."))+(copiedEncrypted&&passphrase?QStringLiteral(" Send the passphrase separately."):QString()):
+ QString copied=copy=="copied"&&page?(copiedEncrypted?QStringLiteral("Encrypted page link copied to clipboard."):QStringLiteral("Page link copied to clipboard."))+(copiedEncrypted&&passphrase?QStringLiteral(" Send the passphrase separately."):QString()):
   copy=="copied"?(localOnly?"Result copied to clipboard.":copiedEncrypted?(links>1?QStringLiteral("%1 encrypted links copied to clipboard.").arg(links):QStringLiteral("Encrypted link copied to clipboard."))+(passphrase?QStringLiteral(" Send the passphrase separately."):QString()):links>1?QStringLiteral("%1 links copied to clipboard.").arg(links):QStringLiteral("Link copied to clipboard.")):copy=="failed"?(localOnly?"Couldn't copy the result.":wanted>1?"Couldn't copy the links.":"Couldn't copy the link."):
   copy=="suppressed"?(localOnly?"Result not copied because your clipboard changed. Copy it from History.":wanted>1?"Links not copied because your clipboard changed. Copy them from History.":"Link not copied because your clipboard changed. Copy it from History."):QString{};
+ // #2180: a Markdown or HTML copy says so, since the clipboard doesn't hold a bare link.
+ if(const auto format=copyInfo["format"].toString();copy=="copied"&&!localOnly&&(format=="markdown"||format=="html"))copied.replace(QStringLiteral("copied to clipboard."),format=="html"?QStringLiteral("copied as HTML."):QStringLiteral("copied as Markdown."));
+ // History's Copy link is the bare link, so a Markdown copy that didn't land names the action that gives it back.
+ else if(copy=="suppressed"&&!localOnly&&format=="markdown")copied.replace(QRegularExpression(QStringLiteral("Copy (it|them) from History\\.$")),QStringLiteral("Use Copy as Markdown in History."));
  // #1820: a covered upload whose original, before covering, couldn't be kept locally says so, whatever the upload's outcome.
  const QString originalNote=operation["sensitive"].toObject()["original"].toObject()["status"]=="failed"?QStringLiteral("Couldn't save the unredacted original locally."):QString();
  if(!QStringList{"failed","partial","interrupted"}.contains(state)) {
@@ -562,7 +581,7 @@ void TrayController::retintMenu() {
  const auto tint=Theme::trayTints(panel_.light()).idle;
  // Menu entry IDs name actions, not glyphs: map each one, so an ID without its
  // own IconArt glyph never falls back to the generic file.
- static const QHash<QString,QString> glyphs{{"region","region"},{"repeat","refresh"},{"edit","edit"},{"edit-sources","edit"},{"window","window"},{"monitor","monitor"},{"desktop","desktop"},{"scroll","scroll"},{"text","copy-text"},{"record","record"},{"clipboard","clipboard"},{"preferences","preferences"},{"history","history"},{"update","download"}};
+ static const QHash<QString,QString> glyphs{{"region","region"},{"repeat","refresh"},{"edit","edit"},{"edit-sources","edit"},{"window","window"},{"monitor","monitor"},{"desktop","desktop"},{"scroll","scroll"},{"text","copy-text"},{"copyimage","copy-image"},{"record","record"},{"clipboard","clipboard"},{"preferences","preferences"},{"history","history"},{"update","download"}};
  for(auto* action:std::as_const(menuRows_))if(const auto glyph=glyphs.value(action->data().toString());!glyph.isEmpty())action->setIcon(Ui::icon(glyph,tint));
 }
 QJsonObject TrayController::trayTint()const {
@@ -825,6 +844,7 @@ void TrayController::invokeAction(const QString& action, bool fromShortcut, cons
    if (error.code != "busy_selecting") guard->logError(ErrorLog::kindForAction(action),error,"action.invoke:"+action,action);
    // A second Copy text press while one runs: say so and change nothing else.
    if (error.code == "text_busy") { if (guard->operations_.settingsSnapshot().notifications) guard->notifyMessage("text_busy", "Copy text", error.message, false); return; }
+   if (error.code == "copy_image_busy") { if (guard->operations_.settingsSnapshot().notifications) guard->notifyMessage("copy_image_busy", "Copy image", error.message, false); return; }
    if (fromShortcut) {
     // Re-entry must not map a view over selection or startup recovery.
     if (error.code == "busy_selecting" || error.code == "initializing") return;

@@ -65,7 +65,8 @@ QJsonObject B2Provider::call(const QString& method, const Destination& destinati
     params["credentials"] = QJsonObject{{"keyId", credential->accessKey}, {"applicationKey", credential->secretKey}};
     ++active_;
     struct Release { std::atomic_int& count; ~Release() { --count; } } release{active_};
-    const bool mutation = method != "checkName" && method != "stat";
+    // Reconcile and refreshLink only read the bucket (a download authorization changes nothing in it).
+    const bool mutation = !QStringList{"checkName", "stat", "reconcile", "refreshLink"}.contains(method);
     const auto ending = worker::unconfirmedEnding(method, mutation, "the bucket", ", so the file may already be uploaded. Select Retry upload to check before sending again.");
     const worker::ExchangePolicy policy{"b2", "B2", "B2", "b2_transport_unknown",
         "Couldn't start the Backblaze B2 helper. Reinstall put.gd.",

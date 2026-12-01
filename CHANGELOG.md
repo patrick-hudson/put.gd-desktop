@@ -11,6 +11,85 @@ pull requests merged since the previous stable release, curated in its
 published, `promote.py --finalize vYY.MDD.N` names the section after it; the
 date is the day it was published.
 
+## [26.1201.7501] - 2026-12-01
+
+### Added
+
+- Add Upload encrypted with put.gd beside Upload with put.gd ([#2122](https://github.com/patrick-hudson/put.gd-desktop/pull/2122)), closes [#2119](https://github.com/patrick-hudson/put.gd-desktop/issues/2119)
+- Not sensitive saves a false-alarm report for diagnostics ([#2140](https://github.com/patrick-hudson/put.gd-desktop/pull/2140)), closes [#2134](https://github.com/patrick-hudson/put.gd-desktop/issues/2134)
+- Proton Drive page shows a loading strip while the helper works ([#2153](https://github.com/patrick-hudson/put.gd-desktop/pull/2153)), closes [#2149](https://github.com/patrick-hudson/put.gd-desktop/issues/2149)
+- Split Settings → Capture into Capture, Save & share, and Text & redaction ([#2172](https://github.com/patrick-hudson/put.gd-desktop/pull/2172)), closes [#2151](https://github.com/patrick-hudson/put.gd-desktop/issues/2151)
+
+### Fixed
+
+- Promote.py --open opens the promotion pull request even when the change list is over GitHub's body limit ([#2013](https://github.com/patrick-hudson/put.gd-desktop/pull/2013)), closes [#2010](https://github.com/patrick-hudson/put.gd-desktop/issues/2010)
+- The stable draft audit no longer fails on runners without libva, because its AppImage probes use AppRun's bundled libva fallback ([#2014](https://github.com/patrick-hudson/put.gd-desktop/pull/2014))
+- A putgd-signer run on d69 no longer blocks a desktop lock release ([#2018](https://github.com/patrick-hudson/put.gd-desktop/pull/2018)), closes [#2015](https://github.com/patrick-hudson/put.gd-desktop/issues/2015)
+- Auto-scroll measures its step size again after a first step that missed it ([#2020](https://github.com/patrick-hudson/put.gd-desktop/pull/2020)), closes [#2000](https://github.com/patrick-hudson/put.gd-desktop/issues/2000)
+- Keep a flaky-test issue closed when the run predates its fix ([#2027](https://github.com/patrick-hudson/put.gd-desktop/pull/2027))
+- Say what happened in tray, status and notification text ([#2033](https://github.com/patrick-hudson/put.gd-desktop/pull/2033))
+- Say what failed and how to fix it in app and CLI error messages ([#2034](https://github.com/patrick-hudson/put.gd-desktop/pull/2034))
+- Say what failed and how to fix it in upload destination errors ([#2035](https://github.com/patrick-hudson/put.gd-desktop/pull/2035))
+- Say what failed and how to fix it in desktop and recording errors ([#2036](https://github.com/patrick-hudson/put.gd-desktop/pull/2036))
+- Say what failed and how to fix it in window error messages ([#2037](https://github.com/patrick-hudson/put.gd-desktop/pull/2037))
+- Keep Settings descriptions to what matters at the control ([#2040](https://github.com/patrick-hudson/put.gd-desktop/pull/2040))
+- Show sizes as KB, never raw bytes or Qt's kB ([#2041](https://github.com/patrick-hudson/put.gd-desktop/pull/2041))
+- Reword titles, tooltips, hints, dialogs and editor text to say less, plainly ([#2042](https://github.com/patrick-hudson/put.gd-desktop/pull/2042))
+- Recording review's blur warning matches the image editor; "cancelled" default and History row hint reworded ([#2045](https://github.com/patrick-hudson/put.gd-desktop/pull/2045)), closes [#2044](https://github.com/patrick-hudson/put.gd-desktop/issues/2044)
+- Retry an S3 request whose connection was never set up, so History delete stops leaving files behind ([#2052](https://github.com/patrick-hudson/put.gd-desktop/pull/2052))
+- Live S3 cells name the delete's settled status and the pass and step that failed ([#2053](https://github.com/patrick-hudson/put.gd-desktop/pull/2053))
+- A restored window ends saved after a rename and turning daily checks off and on ([#2058](https://github.com/patrick-hudson/put.gd-desktop/pull/2058))
+- Upload an edit whose editor is slow to close after handing it off ([#2060](https://github.com/patrick-hudson/put.gd-desktop/pull/2060))
+- Stop reading freed memory when a pen stroke ends ([#2068](https://github.com/patrick-hudson/put.gd-desktop/pull/2068)), closes [#2067](https://github.com/patrick-hudson/put.gd-desktop/issues/2067)
+- Capture X11 scrolling at 60 frames a second, falling back to 30 when it can't keep up ([#2071](https://github.com/patrick-hudson/put.gd-desktop/pull/2071))
+- Build the Arch package with GCC 16 again ([#2075](https://github.com/patrick-hudson/put.gd-desktop/pull/2075))
+- Stop flagging dates with their times as phone numbers or cards ([#2078](https://github.com/patrick-hudson/put.gd-desktop/pull/2078))
+- Stop warning on misread UPS tracking numbers as card numbers ([#2082](https://github.com/patrick-hudson/put.gd-desktop/pull/2082))
+- Stop reading process IDs, setting counts, versions and file sizes as phone numbers ([#2083](https://github.com/patrick-hudson/put.gd-desktop/pull/2083))
+- Keep the closing tray menu out of captures started from it ([#2086](https://github.com/patrick-hudson/put.gd-desktop/pull/2086)), closes [#2081](https://github.com/patrick-hudson/put.gd-desktop/issues/2081)
+- Keep misread sha256sum and git log hashes from being flagged as keys ([#2090](https://github.com/patrick-hudson/put.gd-desktop/pull/2090))
+- Group and alphabetize the Add destination and Storage service menus ([#2092](https://github.com/patrick-hudson/put.gd-desktop/pull/2092)), closes [#2088](https://github.com/patrick-hudson/put.gd-desktop/issues/2088)
+- Retry a refused guest keychain import and keep the Proton cell's second attempt ([#2106](https://github.com/patrick-hudson/put.gd-desktop/pull/2106)), closes [#2105](https://github.com/patrick-hudson/put.gd-desktop/issues/2105)
+- Ui.encryptedLinks answers a mode change only once it is saved ([#2108](https://github.com/patrick-hudson/put.gd-desktop/pull/2108)), closes [#2103](https://github.com/patrick-hudson/put.gd-desktop/issues/2103)
+- Make a failed Proton guest collect once more instead of stopping the lend ([#2113](https://github.com/patrick-hudson/put.gd-desktop/pull/2113)), closes [#2111](https://github.com/patrick-hudson/put.gd-desktop/issues/2111)
+- Stop Quick redact's key search rereading a long line for each run ([#2116](https://github.com/patrick-hudson/put.gd-desktop/pull/2116)), closes [#2112](https://github.com/patrick-hudson/put.gd-desktop/issues/2112)
+- The wheel over a closed dropdown or number field scrolls the page instead of changing it ([#2120](https://github.com/patrick-hudson/put.gd-desktop/pull/2120))
+- X11 scrolling-capture test accepts a fallback to 30 fps only when the host was busy ([#2124](https://github.com/patrick-hudson/put.gd-desktop/pull/2124)), closes [#1535](https://github.com/patrick-hudson/put.gd-desktop/issues/1535), [#2099](https://github.com/patrick-hudson/put.gd-desktop/issues/2099)
+- Copy one request's several links once, as one list ([#2133](https://github.com/patrick-hudson/put.gd-desktop/pull/2133)), closes [#2127](https://github.com/patrick-hudson/put.gd-desktop/issues/2127)
+- The installed package moves aside the AppImage's old menu entries that hide its own ([#2137](https://github.com/patrick-hudson/put.gd-desktop/pull/2137)), closes [#2132](https://github.com/patrick-hudson/put.gd-desktop/issues/2132)
+- Hyprland right-click check finds Upload with put.gd again ([#2146](https://github.com/patrick-hudson/put.gd-desktop/pull/2146)), closes [#2144](https://github.com/patrick-hudson/put.gd-desktop/issues/2144)
+- Hide Encrypted links where the destination can't encrypt ([#2147](https://github.com/patrick-hudson/put.gd-desktop/pull/2147)), closes [#2145](https://github.com/patrick-hudson/put.gd-desktop/issues/2145)
+- Draw rounded box outlines at one even weight, crisp at fractional scales ([#2154](https://github.com/patrick-hudson/put.gd-desktop/pull/2154)), closes [#2150](https://github.com/patrick-hudson/put.gd-desktop/issues/2150)
+- Count the recording bar's time smoothly in milliseconds ([#2159](https://github.com/patrick-hudson/put.gd-desktop/pull/2159)), closes [#2158](https://github.com/patrick-hudson/put.gd-desktop/issues/2158)
+
+### Changed
+
+- deps: update the AWS SDK for C++ to 1.11.937 with its CRT submodules re-pinned ([#1549](https://github.com/patrick-hudson/put.gd-desktop/pull/1549))
+- deps: update the SBOM scanners to syft 1.57.2 and grype 0.122.1 ([#1550](https://github.com/patrick-hudson/put.gd-desktop/pull/1550))
+- deps: update the AppImage's qtkeychain to 0.18.0, layer-shell-qt to 6.8.3 and extra-cmake-modules to 6.32.0 ([#1552](https://github.com/patrick-hudson/put.gd-desktop/pull/1552))
+- deps: bump renovatebot/github-action from 46.3.12 to 46.3.15 ([#1553](https://github.com/patrick-hudson/put.gd-desktop/pull/1553))
+- changelog: v26.1124.6926 ([#2016](https://github.com/patrick-hudson/put.gd-desktop/pull/2016))
+- Compile the Proton helper with Bun 1.4.5 and stop it inheriting Bun switches ([#2021](https://github.com/patrick-hudson/put.gd-desktop/pull/2021)), closes [#2005](https://github.com/patrick-hudson/put.gd-desktop/issues/2005)
+- deps(appimage): build the bundled FFmpeg from 9.1 to clear its critical and high CVEs ([#2049](https://github.com/patrick-hudson/put.gd-desktop/pull/2049))
+- A nightly guest's retirement retried after an interrupted cleanup finishes from its own evidence ([#2055](https://github.com/patrick-hudson/put.gd-desktop/pull/2055)), closes [#1681](https://github.com/patrick-hudson/put.gd-desktop/issues/1681)
+- The lab docs say a retried nightly guest retirement writes no new evidence ([#2056](https://github.com/patrick-hudson/put.gd-desktop/pull/2056))
+- perf(tray): stop waiting 184 ms for a Cinnamon tray menu that's already gone ([#2094](https://github.com/patrick-hudson/put.gd-desktop/pull/2094))
+- Encrypted links that only the people holding the link can open ([#2097](https://github.com/patrick-hudson/put.gd-desktop/pull/2097)), closes [#2079](https://github.com/patrick-hudson/put.gd-desktop/issues/2079)
+- Encrypted links in the user guide, design and automation docs ([#2098](https://github.com/patrick-hudson/put.gd-desktop/pull/2098))
+- XBackBone deletions that redirect after confirming count as removed once the link is gone ([#2101](https://github.com/patrick-hudson/put.gd-desktop/pull/2101)), closes [#2100](https://github.com/patrick-hudson/put.gd-desktop/issues/2100)
+- The custom uploader guide says when a redirected deletion counts as removed ([#2102](https://github.com/patrick-hudson/put.gd-desktop/pull/2102))
+- Encrypted links says it needs one passed Test upload and link, and offers the test where it's asked for ([#2125](https://github.com/patrick-hudson/put.gd-desktop/pull/2125))
+- User guide leads Encrypted links with its one-test requirement ([#2128](https://github.com/patrick-hudson/put.gd-desktop/pull/2128))
+- Offline S3 fixture returns an object's Content-Type, as S3 does ([#2130](https://github.com/patrick-hudson/put.gd-desktop/pull/2130))
+- Upload encrypted with put.gd hides where the destination can't encrypt ([#2139](https://github.com/patrick-hudson/put.gd-desktop/pull/2139)), closes [#2136](https://github.com/patrick-hudson/put.gd-desktop/issues/2136)
+- deps: Update aws/aws-sdk-cpp to v1.11.940 ([#2167](https://github.com/patrick-hudson/put.gd-desktop/pull/2167))
+- deps: Update Qt (AppImage) to v6.12.1 ([#2168](https://github.com/patrick-hudson/put.gd-desktop/pull/2168))
+- deps: Update tesseract-ocr/tesseract to v5.5.5 ([#2169](https://github.com/patrick-hudson/put.gd-desktop/pull/2169))
+- deps: bump the github-actions group with 2 updates ([#2170](https://github.com/patrick-hudson/put.gd-desktop/pull/2170))
+- A file manager removal watch stops itself once its launcher is gone ([#2174](https://github.com/patrick-hudson/put.gd-desktop/pull/2174)), closes [#2173](https://github.com/patrick-hudson/put.gd-desktop/issues/2173)
+
+Also 51 documentation and test changes: [#2012](https://github.com/patrick-hudson/put.gd-desktop/pull/2012), [#2019](https://github.com/patrick-hudson/put.gd-desktop/pull/2019), [#2022](https://github.com/patrick-hudson/put.gd-desktop/pull/2022), [#2023](https://github.com/patrick-hudson/put.gd-desktop/pull/2023), [#2026](https://github.com/patrick-hudson/put.gd-desktop/pull/2026), [#2030](https://github.com/patrick-hudson/put.gd-desktop/pull/2030), [#2031](https://github.com/patrick-hudson/put.gd-desktop/pull/2031), [#2032](https://github.com/patrick-hudson/put.gd-desktop/pull/2032), [#2038](https://github.com/patrick-hudson/put.gd-desktop/pull/2038), [#2039](https://github.com/patrick-hudson/put.gd-desktop/pull/2039), [#2043](https://github.com/patrick-hudson/put.gd-desktop/pull/2043), [#2046](https://github.com/patrick-hudson/put.gd-desktop/pull/2046), [#2048](https://github.com/patrick-hudson/put.gd-desktop/pull/2048), [#2050](https://github.com/patrick-hudson/put.gd-desktop/pull/2050), [#2054](https://github.com/patrick-hudson/put.gd-desktop/pull/2054), [#2057](https://github.com/patrick-hudson/put.gd-desktop/pull/2057), [#2059](https://github.com/patrick-hudson/put.gd-desktop/pull/2059), [#2070](https://github.com/patrick-hudson/put.gd-desktop/pull/2070), [#2072](https://github.com/patrick-hudson/put.gd-desktop/pull/2072), [#2073](https://github.com/patrick-hudson/put.gd-desktop/pull/2073), [#2074](https://github.com/patrick-hudson/put.gd-desktop/pull/2074), [#2080](https://github.com/patrick-hudson/put.gd-desktop/pull/2080), [#2087](https://github.com/patrick-hudson/put.gd-desktop/pull/2087), [#2089](https://github.com/patrick-hudson/put.gd-desktop/pull/2089), [#2091](https://github.com/patrick-hudson/put.gd-desktop/pull/2091), [#2093](https://github.com/patrick-hudson/put.gd-desktop/pull/2093), [#2095](https://github.com/patrick-hudson/put.gd-desktop/pull/2095), [#2096](https://github.com/patrick-hudson/put.gd-desktop/pull/2096), [#2107](https://github.com/patrick-hudson/put.gd-desktop/pull/2107), [#2109](https://github.com/patrick-hudson/put.gd-desktop/pull/2109), [#2110](https://github.com/patrick-hudson/put.gd-desktop/pull/2110), [#2114](https://github.com/patrick-hudson/put.gd-desktop/pull/2114), [#2115](https://github.com/patrick-hudson/put.gd-desktop/pull/2115), [#2121](https://github.com/patrick-hudson/put.gd-desktop/pull/2121), [#2123](https://github.com/patrick-hudson/put.gd-desktop/pull/2123), [#2126](https://github.com/patrick-hudson/put.gd-desktop/pull/2126), [#2135](https://github.com/patrick-hudson/put.gd-desktop/pull/2135), [#2141](https://github.com/patrick-hudson/put.gd-desktop/pull/2141), [#2142](https://github.com/patrick-hudson/put.gd-desktop/pull/2142), [#2143](https://github.com/patrick-hudson/put.gd-desktop/pull/2143), [#2148](https://github.com/patrick-hudson/put.gd-desktop/pull/2148), [#2152](https://github.com/patrick-hudson/put.gd-desktop/pull/2152), [#2155](https://github.com/patrick-hudson/put.gd-desktop/pull/2155), [#2156](https://github.com/patrick-hudson/put.gd-desktop/pull/2156), [#2157](https://github.com/patrick-hudson/put.gd-desktop/pull/2157), [#2160](https://github.com/patrick-hudson/put.gd-desktop/pull/2160), [#2163](https://github.com/patrick-hudson/put.gd-desktop/pull/2163), [#2164](https://github.com/patrick-hudson/put.gd-desktop/pull/2164), [#2165](https://github.com/patrick-hudson/put.gd-desktop/pull/2165), [#2166](https://github.com/patrick-hudson/put.gd-desktop/pull/2166), [#2171](https://github.com/patrick-hudson/put.gd-desktop/pull/2171).
+
 ## [26.1124.6926] - 2026-11-24
 
 New places to upload, an optional check that looks for passwords, keys and card numbers before an image uploads, styled screenshots, text reading in more languages, and many reliability fixes. The AppImage's bundled FFmpeg moves to 9.0.2.
@@ -111,5 +190,6 @@ For anyone moving from the nightly builds:
 - **GNOME 50:** needs the put.gd Shell extension. After installing a DEB or RPM, log out and back in, then enable it. The AppImage needs the matching extension installed separately; see the [GNOME desktop notes](docs/desktops/gnome.md).
 - **Fedora recording:** needs extra encoder packages. See the [recording guide](docs/design/recording.md).
 
+[26.1201.7501]: https://github.com/patrick-hudson/put.gd-desktop/compare/v26.1124.6926...v26.1201.7501
 [26.1124.6926]: https://github.com/patrick-hudson/put.gd-desktop/compare/v26.1105.3906...v26.1124.6926
 [26.1105.3906]: https://github.com/patrick-hudson/put.gd-desktop/releases/tag/v26.1105.3906

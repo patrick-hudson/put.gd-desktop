@@ -75,6 +75,8 @@ struct Settings {
     // Opt-in debug logging; the resident turns it off again after 24 hours.
     bool debugLogging = false;
     QString uploadClipboardBehavior = "each_link";
+    // preferences.linkFormat (#2180): link (default), markdown or html, for automatic copies and Copy result.
+    QString linkFormat = "link";
     // preferences.regionSelectionMode (#629): live (default) keeps the desktop
     // updating under the selector; screenshot_first freezes every monitor first.
     int scrollCaptureMaxHeight = 30000;
@@ -162,7 +164,7 @@ struct Settings {
     // Every output-routed sharing action, including the later optional "edit" action.
     static QStringList actionNames();
     // Everything the tray, the dashboard rail and a global shortcut can start:
-    // the sharing actions plus the screen-recording, repeat and Copy text actions.
+    // the sharing actions plus the screen-recording, repeat, Copy text and Copy image actions.
     static QStringList invocableActionNames();
     // Routed actions in the command order: actionTable() without repeat and text.
     static QStringList presentationOrder();
@@ -173,6 +175,9 @@ struct Settings {
     // Copy text (#1428): route-free. It has a hotkey and no destination, archive,
     // naming or publication, so it is in no output list and never output_required.
     static QString textActionName();
+    // Copy image from region (#2178): route-free like Copy text. The selected
+    // region's PNG goes to the clipboard only: no file, upload or History entry.
+    static QString imageCopyActionName();
     // Shortcut rows and tray entries: every actionTable() entry, in its order.
     static QStringList shortcutOrder();
     // One row per command the tray, the window's action bar, Settings → Hotkeys
@@ -180,7 +185,7 @@ struct Settings {
     // (empty when the bar has no button for it) and its group. The order is the
     // order every surface uses: the screenshots (region, repeat, window, monitor,
     // desktop, scroll), then editing and recording (edit, record), then the
-    // two that capture no picture to keep (text, clipboard). Each surface filters
+    // ones that keep no picture (text, copyimage, clipboard). Each surface filters
     // and places from this table; none keeps its own list.
     struct Command { QString action, label, barLabel; int group = 0; bool routed = true; };
     static const QList<Command>& actionTable();

@@ -1,4 +1,5 @@
 #include "app/FileManagerIntegration.h"
+#include "app/FileManagerWatch.h"
 #include "filemanager/encrypted-entry.h"
 #include "fixtures/ElfImage.h"
 #include "fixtures/Waits.h"
@@ -9,6 +10,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QProcess>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QtEndian>
@@ -50,9 +52,9 @@ struct Fixture {
   context.home=path("home");context.dataHome=path("xdg data");context.configHome=path("xdg config");
   context.dataRoot=path("put.gd's data/putgd");context.dataDirs={path("system share")};context.libraryDirs={path("system lib")};
   context.searchPath=path("bin");context.version="26.1031.1";context.iconSource=path("putgd.svg");
-  context.systemLauncher=path("system bin/putgd-launcher");context.stateRoot=path("xdg state/putgd");context.systemOwner=::getuid();context.appImage=path("Applications/putgd-26.1031.1-x86_64.AppImage");
+  context.systemLauncher=path("system bin/putgd-launcher");context.stateRoot=path("xdg state/putgd");context.systemOwner=::getuid();context.procRoot=path("proc");context.appImage=path("Applications/putgd-26.1031.1-x86_64.AppImage");
   receipt=path("receipt");
-  for(const auto& directory:{context.home,context.dataHome,context.configHome,context.dataRoot,context.dataDirs[0],context.libraryDirs[0],context.searchPath})QDir().mkpath(directory);
+  for(const auto& directory:{context.home,context.dataHome,context.configHome,context.dataRoot,context.dataDirs[0],context.libraryDirs[0],context.searchPath,context.procRoot})QDir().mkpath(directory);
   write(context.iconSource,"<svg xmlns=\"http://www.w3.org/2000/svg\"/>\n");
   write(context.appImage,elfImage(updateInformation),programMode);
   launcher(context.systemLauncher);
@@ -86,7 +88,10 @@ struct Fixture {
   write(data.filePath(sibling),packaged(sibling));
  }
  void installCosmic() const {write(QDir(context.dataDirs[0]).filePath("applications/com.system76.CosmicFiles.desktop"),"[Desktop Entry]\n");}
- void installPlugin(const QString& relative,const QString& name) const {write(QDir(context.libraryDirs[0]).filePath(relative+"/"+name),"\x7f""ELF");}
+ // A plugin as the package installs it: since #2119 it offers both items, PutgdMenu::Upload and
+ // PutgdMenu::UploadEncrypted (menu-provider.c); one from before offers only the first (#2138 L3).
+ void installPlugin(const QString& relative,const QString& name) const {write(QDir(context.libraryDirs[0]).filePath(relative+"/"+name),QByteArray("\x7f""ELF")+'\0'+"PutgdMenu::Upload"+'\0'+"PutgdMenu::UploadEncrypted"+'\0');}
+ void installOlderPlugin(const QString& relative,const QString& name) const {write(QDir(context.libraryDirs[0]).filePath(relative+"/"+name),QByteArray("\x7f""ELF")+'\0'+"PutgdMenu::Upload"+'\0');}
  int run(const QString& file,const QStringList& arguments,const QString& workingDirectory={},const QHash<QString,QString>& environment={}) const {
   QProcess process;auto env=QProcessEnvironment::systemEnvironment();
   env.insert("PATH",context.searchPath+":/usr/bin:/bin");env.remove("CAJA_SCRIPT_SELECTED_URIS");
@@ -628,6 +633,148 @@ private slots:
   QVERIFY(!QFileInfo::exists(f.menu("kio/servicemenus/putgd-upload.desktop")));QVERIFY(!QFileInfo::exists(f.menu(thunar)));
   QCOMPARE(readAll(QDir(c.stateRoot).filePath("file-manager-replaced/off/data/"+thunar)),changed);
   QVERIFY(!QFileInfo::exists(QDir(c.stateRoot).filePath("file-manager-replaced/off/data/kio/servicemenus/putgd-upload.desktop")));
+ }
+ // #2138 L3: a current AppImage beside a package from before #2119, whose Files and Caja plugins
+ // offer only Upload with put.gd: the AppImage keeps its own Upload encrypted with put.gd there,
+ // and leaves it once the package is updated.
+ void appImageKeepsTheEncryptedEntryAnOlderPackagesPluginLacks() {
+  Fixture f;auto& c=f.context;c.installation="appimage";
+  f.installOlderPlugin("nautilus/extensions-4","libputgd-nautilus.so");f.installOlderPlugin("caja/extensions-2.0","libputgd-caja.so");
+  auto result=FileManagerIntegration::apply(c);
+  QVERIFY2(!result.error,qPrintable(result.error.message));
+  QVERIFY(!QFileInfo::exists(f.nautilus()));QVERIFY(!QFileInfo::exists(f.caja()));QVERIFY(result.skipped.contains(f.caja()));
+  QVERIFY(result.written.contains(f.nautilus(encryptedScript)));QVERIFY(readAll(f.nautilus(encryptedScript)).contains("\nencrypt=true\n"));
+  QVERIFY(result.written.contains(f.caja(encryptedScript)));QVERIFY(readAll(f.caja(encryptedScript)).contains("\nencrypt=true\n"));
+  // The package is updated: its plugins offer both, so the AppImage's copies go.
+  f.installPlugin("nautilus/extensions-4","libputgd-nautilus.so");f.installPlugin("caja/extensions-2.0","libputgd-caja.so");
+  result=FileManagerIntegration::apply(c);
+  QVERIFY2(!result.error,qPrintable(result.error.message));
+  QVERIFY(result.removed.contains(f.nautilus(encryptedScript)));QVERIFY(!QFileInfo::exists(f.nautilus(encryptedScript)));
+  QVERIFY(result.removed.contains(f.caja(encryptedScript)));QVERIFY(!QFileInfo::exists(f.caja(encryptedScript)));
+  // A plugin that isn't owned like the package's files offers nothing.
+  Fixture g;g.context.installation="appimage";g.installPlugin("nautilus/extensions-4","libputgd-nautilus.so");g.context.systemOwner=::getuid()+1;
+  result=FileManagerIntegration::apply(g.context);
+  QVERIFY(!result.error);QVERIFY(QFileInfo::exists(g.nautilus()));QVERIFY(QFileInfo::exists(g.nautilus(encryptedScript)));
+ }
+ // #2138 L3: the whole of a package from before #2119 beside a current AppImage: plain-only menu
+ // files and KIO menu, plain-only plugins. Every encrypted entry stays the AppImage's.
+ void appImageBesideAPackageFromBeforeTheEncryptedEntryOffersBoth() {
+  Fixture f;auto& c=f.context;c.installation="appimage";
+  for(const auto& relative:menuFiles)write(QDir(c.dataDirs[0]).filePath(relative),relative.startsWith("kio/")
+   ?QByteArray("[Desktop Entry]\nActions=putgdUpload;\n\n[Desktop Action putgdUpload]\nName=Upload with put.gd\nExec=/usr/bin/putgd-launcher --upload -- %F\n"):packaged(relative));
+  f.installOlderPlugin("nautilus/extensions-4","libputgd-nautilus.so");f.installOlderPlugin("caja/extensions-2.0","libputgd-caja.so");
+  const auto result=FileManagerIntegration::apply(c);
+  QVERIFY2(!result.error,qPrintable(result.error.message));
+  // Each per-user copy, which shadows the package's plain-only file, offers both entries.
+  for(const auto& relative:allMenuFiles)QVERIFY2(result.written.contains(f.menu(relative)),qPrintable(relative));
+  QVERIFY(readAll(f.menu(menuFiles[0])).contains("--upload --encrypt"));
+  QVERIFY(QFileInfo::exists(f.nautilus(encryptedScript)));QVERIFY(QFileInfo::exists(f.caja(encryptedScript)));
+ }
+ // #2138 L1: the folders a running resident watches: each one a pass reads, or the nearest one
+ // above a missing one, never above its root; a missing root isn't watched.
+ void watchedDirectoriesFollowFoldersAsTheyAppear() {
+  QTemporaryDir root;QVERIFY(root.isValid());
+  FileManagerContext context;context.dataDirs={root.filePath("share"),root.filePath("missing share")};context.libraryDirs={root.filePath("lib")};
+  QVERIFY(QDir().mkpath(root.filePath("share")));QVERIFY(QDir().mkpath(root.filePath("lib/nautilus/extensions-4")));
+  auto directories=FileManagerIntegration::watchedDirectories(context);directories.sort();
+  // A root that doesn't exist yet is watched through the folder above it.
+  QCOMPARE(directories,(QStringList{root.path(),root.filePath("lib"),root.filePath("lib/nautilus/extensions-4"),root.filePath("share")}));
+  QVERIFY(QDir().mkpath(root.filePath("share/nemo/actions")));QVERIFY(QDir().mkpath(root.filePath("share/gnome-shell")));
+  directories=FileManagerIntegration::watchedDirectories(context);
+  QVERIFY(directories.contains(root.filePath("share/nemo/actions")));QVERIFY(directories.contains(root.filePath("share/gnome-shell")));
+  QVERIFY(directories.contains(root.filePath("share")));QVERIFY(!directories.contains(root.filePath("share/nemo")));
+  for(const auto& directory:directories)QVERIFY2(directory==root.path()||directory.startsWith(root.filePath("share"))||directory.startsWith(root.filePath("lib")),qPrintable(directory));
+  QVERIFY(QDir().mkpath(root.filePath("missing share/nemo/actions")));
+  directories=FileManagerIntegration::watchedDirectories(context);
+  QVERIFY(directories.contains(root.filePath("missing share/nemo/actions")));QVERIFY(directories.contains(root.filePath("missing share")));
+ }
+ // #2138: Files loads its plugin only when it starts. While a running Files hasn't loaded the
+ // package's plugin (none mapped, or the replaced file), the AppImage's Scripts entries stay.
+ void scriptsStayWhileRunningFilesLacksThePlugin() {
+  Fixture f;auto& c=f.context;c.installation="appimage";f.installPlugin("nautilus/extensions-4","libputgd-nautilus.so");
+  const auto module=QDir(c.libraryDirs[0]).filePath("nautilus/extensions-4/libputgd-nautilus.so");
+  const auto files=[&](const QByteArray& maps){write(QDir(c.procRoot).filePath("4242/comm"),"nautilus\n");write(QDir(c.procRoot).filePath("4242/maps"),maps);};
+  files("7f00-7f01 r-xp 00000000 fd:01 99 /usr/lib/libglib-2.0.so.0\n");
+  auto result=FileManagerIntegration::apply(c);
+  QVERIFY2(!result.error,qPrintable(result.error.message));QVERIFY(QFileInfo::exists(f.nautilus()));QVERIFY(QFileInfo::exists(f.nautilus(encryptedScript)));
+  files("7f00-7f01 r-xp 00000000 fd:01 98 "+QFile::encodeName(module)+" (deleted)\n");
+  QVERIFY(!FileManagerIntegration::apply(c).error);QVERIFY(QFileInfo::exists(f.nautilus(encryptedScript)));
+  // Another program's process says nothing about Files.
+  write(QDir(c.procRoot).filePath("4242/comm"),"caja\n");
+  result=FileManagerIntegration::apply(c);
+  QVERIFY(!result.error);QVERIFY(!QFileInfo::exists(f.nautilus()));QVERIFY(!QFileInfo::exists(f.nautilus(encryptedScript)));
+  // Files restarted with the plugin loaded: the Scripts entries go.
+  files("7f00-7f01 r-xp 00000000 fd:01 97 /usr/lib/libglib-2.0.so.0\n");QVERIFY(!FileManagerIntegration::apply(c).error);
+  QVERIFY(QFileInfo::exists(f.nautilus(encryptedScript)));
+  files("7f00-7f01 r-xp 00000000 fd:01 98 "+QFile::encodeName(module)+"\n");
+  result=FileManagerIntegration::apply(c);
+  QVERIFY(!result.error);QVERIFY(result.removed.contains(f.nautilus(encryptedScript)));QVERIFY(!QFileInfo::exists(f.nautilus(encryptedScript)));
+  // A library root reached through a link: the kernel names the module by its resolved path.
+  Fixture g;auto& d=g.context;d.installation="appimage";g.installPlugin("nautilus/extensions-4","libputgd-nautilus.so");
+  const auto linkedRoot=g.path("lib link");QVERIFY(QFile::link(d.libraryDirs[0],linkedRoot));d.libraryDirs={linkedRoot};
+  write(QDir(d.procRoot).filePath("4242/comm"),"nautilus\n");
+  write(QDir(d.procRoot).filePath("4242/maps"),"7f00-7f01 r-xp 00000000 fd:01 98 "+QFile::encodeName(QFileInfo(module).fileName().prepend(QDir(g.path("system lib")).canonicalPath()+"/nautilus/extensions-4/"))+"\n");
+  result=FileManagerIntegration::apply(d);
+  QVERIFY(!result.error);QVERIFY(!QFileInfo::exists(g.nautilus()));QVERIFY(!QFileInfo::exists(g.nautilus(encryptedScript)));
+ }
+ // #2138: a pass now also runs at every package change. A marked entry someone edited is moved
+ // aside before the pass writes its own, never overwritten.
+ void anEditedEntryIsMovedAsideBeforeItIsRewritten() {
+  Fixture f;auto& c=f.context;c.installation="appimage";c.replacedStamp="edit";
+  QVERIFY(!FileManagerIntegration::apply(c).error);
+  const auto path=f.menu("nemo/actions/putgd-upload-encrypted.nemo_action");
+  const auto wanted=readAll(path),edited=wanted+"# mine\n";
+  write(path,edited);
+  auto result=FileManagerIntegration::apply(c);
+  QVERIFY2(!result.error,qPrintable(result.error.message));
+  QCOMPARE(readAll(path),wanted);QVERIFY(result.written.contains(path));
+  QCOMPARE(readAll(QDir(c.stateRoot).filePath("file-manager-replaced/edit/data/nemo/actions/putgd-upload-encrypted.nemo_action")),edited);
+  // An exact earlier rendering is put.gd's own and is simply rewritten.
+  const auto kio=f.menu("kio/servicemenus/putgd-upload.desktop");
+  write(kio,FileManagerIntegration::earlierMenuForTesting(c,"kio/servicemenus/putgd-upload.desktop"),programMode);
+  c.replacedStamp="earlier";result=FileManagerIntegration::apply(c);
+  QVERIFY(!result.error);QVERIFY(result.written.contains(kio));
+  QVERIFY(!QFileInfo::exists(QDir(c.stateRoot).filePath("file-manager-replaced/earlier")));
+  // Behind a linked folder it can't be moved aside safely, so it is left as it is, not rewritten.
+  Fixture g;auto& d=g.context;d.installation="appimage";
+  const auto elsewhere=g.path("my actions");QVERIFY(QDir().mkpath(elsewhere));QVERIFY(QDir().mkpath(QDir(d.dataHome).filePath("nemo")));
+  QVERIFY(QFile::link(elsewhere,QDir(d.dataHome).filePath("nemo/actions")));
+  QVERIFY(!FileManagerIntegration::apply(d).error);
+  const auto linked=g.menu("nemo/actions/putgd-upload-encrypted.nemo_action");
+  const auto mine=readAll(linked)+"# mine\n";write(linked,mine);
+  result=FileManagerIntegration::apply(d);
+  QVERIFY2(!result.error,qPrintable(result.error.message));
+  QCOMPARE(readAll(linked),mine);QVERIFY(result.skipped.contains(linked));
+  QVERIFY(!QFileInfo::exists(QDir(d.stateRoot).filePath("file-manager-replaced")));
+ }
+ // #2138 L1: a package installed while a resident runs, into folders that didn't exist at its
+ // start, and then removed: the watch says so each time, once per burst, with no restart.
+ void runningResidentNoticesAPackageInFoldersCreatedLater() {
+  Fixture f;auto& c=f.context;c.installation="appimage";
+  FileManagerWatch watch(c,50);QSignalSpy changed(&watch,&FileManagerWatch::changed);
+  QVERIFY(!watch.watched().contains(QDir(c.dataDirs[0]).filePath("nemo/actions")));
+  QVERIFY(!FileManagerIntegration::apply(c).error);QVERIFY(QFileInfo::exists(f.menu("nemo/actions/putgd-upload.nemo_action")));
+  // The folder appears first, its files a moment later (as dpkg and rpm do).
+  QVERIFY(QDir().mkpath(QDir(c.dataDirs[0]).filePath("nemo/actions")));
+  PUTGD_TRY_VERIFY(watch.watched().contains(QDir(c.dataDirs[0]).filePath("nemo/actions")));
+  PUTGD_TRY_VERIFY(changed.count()>=1);
+  // The files written into the new folder are a change of their own.
+  const auto created=changed.count();
+  f.package("nemo/actions/putgd-upload.nemo_action");
+  PUTGD_TRY_VERIFY(changed.count()>created);
+  auto result=FileManagerIntegration::apply(c);
+  QVERIFY2(!result.error,qPrintable(result.error.message));QVERIFY(!QFileInfo::exists(f.menu("nemo/actions/putgd-upload.nemo_action")));
+  // A plugin folder created later is noticed too.
+  const auto before=changed.count();
+  f.installPlugin("nautilus/extensions-4","libputgd-nautilus.so");
+  PUTGD_TRY_VERIFY(changed.count()>before);
+  // The package removed, its folders with it: the AppImage's copies come back at the next pass.
+  const auto removed=changed.count();
+  QVERIFY(QDir(QDir(c.dataDirs[0]).filePath("nemo")).removeRecursively());
+  PUTGD_TRY_VERIFY(changed.count()>removed);
+  PUTGD_TRY_VERIFY(watch.watched().contains(c.dataDirs[0]));
+  result=FileManagerIntegration::apply(c);
+  QVERIFY(!result.error);QVERIFY(result.written.contains(f.menu("nemo/actions/putgd-upload.nemo_action")));
  }
  // #2132 N2: an older package's menu file (only Upload with put.gd) or a lookalike isn't the package's copy.
  // #2132 N2, L5, S5: the package's counterpart is a packaged put.gd file offering both entries, in

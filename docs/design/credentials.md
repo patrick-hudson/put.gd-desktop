@@ -34,10 +34,12 @@ has no `passphraseCredentials`. Storing and unlocking one destination's passphra
 a time, and a keychain passphrase entry takes the same one-at-a-time lock as any other
 keychain entry. Settings refuses a passphrase reference that another keychain entry also uses
 ([configuration](configuration.md#encrypted-links-setting)). `setup.credentialHint` reports
-`encryptPassphraseLoaded`, never the value. An upload never unlocks it: an encrypted upload whose
-passphrase isn't loaded fails with `encrypt_passphrase_locked`. The passphrase reaches only the encryption helper's standard input.
+`encryptPassphraseLoaded`, never the value. An upload never unlocks it: an encrypted upload that uses the destination's saved
+passphrase while it isn't loaded fails with `encrypt_passphrase_locked`. An upload given its own
+passphrase with `putgd-cli upload --encrypt --passphrase-file` doesn't use the saved one, so it doesn't
+need it loaded. The passphrase reaches only the encryption helper's standard input.
 History, the journal and diagnostics record only that a link has one. A passphrase given to one
-upload with `putgd-cli upload --passphrase-file` is held in memory for that request only.
+upload with `putgd-cli upload --encrypt --passphrase-file` is held in memory for that request only.
 
 `CredentialStore::unlock` reads a referenced OS secret with QtKeychain.
 `CredentialStore::save` writes it and caches it only after backend success.

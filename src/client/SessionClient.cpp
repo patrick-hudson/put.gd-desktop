@@ -311,7 +311,8 @@ void SessionClient::transportFailed(RequestId id, bool timedOut) {
     if (!pending || pending->complete) return;
     Error error = timedOut
         ? Error{"client_timeout", "put.gd didn't respond in time.", {}}
-        : Error{"client_unavailable", "Lost the connection to put.gd.", {}};
+        // Also a socket that was never there or refused the connection, not only one that dropped.
+        : Error{"client_unavailable", "Couldn't reach put.gd, or the connection to it closed.", {}};
     if (pending->submitted) error.details["outcomeUnknown"] = true;
     finish(id, std::move(error));
 }

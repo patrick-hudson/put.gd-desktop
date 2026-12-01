@@ -7,8 +7,9 @@
 //  a page  {kind: "page", manifest (base64 of the manifest's exact bytes, PageBundle.h), title,
 //           inputs: [{path, bytes, sha256}] (one per manifest item, in order), encrypt (bool),
 //           bundle, page, passphrase (optional, encrypted pages only)}
-// `page`, `data` and `bundle` are files the resident created (O_EXCL, mode 0600) in private
-// folders; the helper only writes into them. A page's items are read once, hashed as they are
+// `page`, `data` and `bundle` are empty files the resident created (O_EXCL, mode 0600) in private
+// folders and keeps; the helper only opens them, checks each is an empty private regular file of
+// this user, and writes it. It creates and deletes nothing. A page's items are read once, hashed as they are
 // read and refused with page_item_changed (details.index, 0-based) when one is missing or its
 // size or SHA-256 differs; a bundle over 64 MiB is refused with page_too_large.
 // One JSON reply on standard output: {ok, key (the link fragment, "v1.…"; none for a plain page),
