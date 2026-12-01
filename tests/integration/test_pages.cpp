@@ -154,6 +154,17 @@ private slots:
   QVERIFY(!f.call([&](JsonReply r){f.operations->cleanup(r);}).contains("error"));
   QVERIFY(!QFileInfo::exists(path));
  }
+ // A source pinned while a cleanup pass is already running (a draft add, a page's share) is still skipped: the pass
+ // reads the pins as it reaches each folder, not only as it starts.
+ void aPinTakenDuringCleanupKeepsTheSource() {
+  Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto first=f.upload("one.png",png('a'));const auto path=f.artifactPath(first);QVERIFY(QFileInfo::exists(path));
+  const auto sourceOperation=f.detail(first).value("operationId").toString();
+  f.operations->setCleanupVisitForTesting([&](const QString& name){if(name==sourceOperation)f.operations->pinSources({sourceOperation});});
+  QVERIFY(!f.call([&](JsonReply r){f.operations->cleanup(r);}).contains("error"));
+  QVERIFY(QFileInfo::exists(path));
+  f.operations->setCleanupVisitForTesting({});f.operations->unpinSources({sourceOperation});
+ }
  // A draft change is answered with what it committed: when another writer's change lands before its answer, the
  // answer is a conflict, never the other writer's draft under this caller's name (which a window would then share).
  void aDraftAnswerIsTheDraftItCommitted() {

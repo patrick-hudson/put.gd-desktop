@@ -3023,6 +3023,7 @@ QJsonObject OperationService::cleanArtifacts(const CleanupPass& pass,Error& e) {
    // Without its artifact no Retry can resume the upload: abort it first, best effort.
    // #2179: a pin taken after this pass started (a page draft, a page job) still counts: it is read here, under the
    // lock pinSources takes, so a source is either pinned before its folder goes or seen gone after.
+   if(cleanupVisitForTesting_)cleanupVisitForTesting_(name);
    {std::unique_lock pinned(pinsMutex_);if(pins_.contains(name))continue;
    abandonUploads(store,op,outcome);visited.insert(name);
    if(auto error=artifacts.remove(name)) {e=error;break;}}++removed;
