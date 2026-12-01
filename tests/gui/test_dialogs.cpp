@@ -4,6 +4,7 @@
 // Enter or Escape, or brings the desktop's title bar back, without any error.
 #include "ui/Ui.h"
 #include <QApplication>
+#include <QClipboard>
 #include <QColorDialog>
 #include <QDialogButtonBox>
 #include <QInputDialog>
@@ -73,6 +74,9 @@ private slots:
         QVERIFY(box->testAttribute(Qt::WA_TranslucentBackground));
         QVERIFY(keep->mapTo(box.get(), QPoint()).x() < action->mapTo(box.get(), QPoint()).x());
         QCOMPARE(box->findChild<QLabel*>("qt_msgbox_informativelabel")->text(), QStringLiteral("Deletes it."));
+        // The text doesn't take the mouse, so Copy copies the whole message.
+        QTest::keySequence(box.get(), QKeySequence::Copy);
+        QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("Discard this recording?\nDeletes it."));
         action->click();
         QCOMPARE(box->result(), int(QMessageBox::Yes));
         // A one-line question is the explanation under the window's topic.

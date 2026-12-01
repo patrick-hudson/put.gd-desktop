@@ -9,7 +9,9 @@
 #include <QDialogButtonBox>
 #include <QEvent>
 #include <QGridLayout>
+#include <QClipboard>
 #include <QGuiApplication>
+#include <QKeyEvent>
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
@@ -90,7 +92,14 @@ void recentre(QDialog* dialog) {
     auto* parent = dialog->parentWidget();
     if (!parent || QGuiApplication::platformName() != QLatin1String("xcb")) return;
     const auto centre = parent->window()->frameGeometry().center();
-    dialog->move(centre - QPoint(dialog->width() / 2, dialog->height() / 2));
+    QRect placed(centre - QPoint(dialog->width() / 2, dialog->height() / 2), dialog->size());
+    // Never past the edges of the screen the parent is on.
+    if (auto* screen = parent->window()->screen()) {
+        const auto area = screen->availableGeometry();
+        placed.moveLeft(std::max(area.left(), std::min(placed.left(), area.right() + 1 - placed.width())));
+        placed.moveTop(std::max(area.top(), std::min(placed.top(), area.bottom() + 1 - placed.height())));
+    }
+    dialog->move(placed.topLeft());
 }
 
 // The message layout: an optional glyph beside the heading, the explanation
@@ -119,6 +128,17 @@ public:
         QMessageBox::setVisible(visible);
     }
 protected:
+    void keyPressEvent(QKeyEvent* event) override {
+        // The text doesn't take the mouse (the card moves by it), so Copy takes the whole message;
+        // QMessageBox does this only on Windows.
+        if (event == QKeySequence::Copy) {
+            const auto body = informativeText();
+            QGuiApplication::clipboard()->setText(body.isEmpty() ? text() : text() + QLatin1Char('\n') + body);
+            event->accept();
+            return;
+        }
+        QMessageBox::keyPressEvent(event);
+    }
     bool event(QEvent* event) override {
         // The glyph follows the scheme.
         if (glyph_ && (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange)) paintGlyph();
@@ -266,7 +286,7 @@ Message* message(QWidget* parent, DialogTone tone, const QString& title, const Q
         role(heading, "sectionTitle");
         heading->setTextFormat(Qt::PlainText);
         heading->setWordWrap(true);
-        // The card moves by its body, text included; Ctrl+C still copies the message.
+        // The card moves by its body, text included; Ctrl+C copies the message (Message::keyPressEvent).
         heading->setTextInteractionFlags(Qt::NoTextInteraction);
     }
     if (auto* consequence = box->findChild<QLabel*>("qt_msgbox_informativelabel")) {
