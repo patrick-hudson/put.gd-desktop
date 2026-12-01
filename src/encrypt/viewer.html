@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-h3pKedjUcu3xDXakYo2TjobJYwWcXHHnAqdxIUed8Dw='; style-src 'sha256-ZImVOOP8yY1MRSAtHhgmlbc2dqkaBaSwxwv+ghF3EQo='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-6HLpCVlLwq7a1Kxui2vcDh00G1P1GA+4vGQgfhaCpf8='; style-src 'sha256-ZImVOOP8yY1MRSAtHhgmlbc2dqkaBaSwxwv+ghF3EQo='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -94,8 +94,9 @@ const err=m=>{const e=new Error(m);e.user=true;return e};
 const be32=(b,o)=>((b[o]<<24)>>>0)+(b[o+1]<<16)+(b[o+2]<<8)+b[o+3];
 // KB, MB and GB at 1024, as the app shows sizes; never a byte count.
 // Sizes as the app shows them: KB below 1 MB (one decimal below 10 KB), then MB or GB to two decimals at most.
-const units=n=>{if(n<=0)return"0 KB";if(n<=102)return"<0.1 KB";if(n<1048576)return(n/1024).toFixed(n<10240?1:0)+" KB";
- const g=n>=1073741824,u=g?1073741824:1048576;let w=Math.floor(n/u),h=Math.floor(((n%u)*100+u/2)/u);if(h===100){w++;h=0}
+// Rounding that reaches the next unit carries into it: just under 1 MB reads 1 MB, not 1024 KB.
+const units=n=>{if(n<=0)return"0 KB";if(n<=102)return"<0.1 KB";if(n<1048576&&Math.round(n/1024)<1024)return(n/1024).toFixed(n<10240?1:0)+" KB";
+ let g=n>=1073741824,u=g?1073741824:1048576,w=Math.floor(n/u),h=Math.floor(((n%u)*100+u/2)/u);if(h===100){w++;h=0}if(!g&&w>=1024){g=true;w=1;h=0}
  return w+(h?"."+String(h).padStart(2,"0").replace(/0+$/,""):"")+(g?" GB":" MB")};
 // A long file name cut in the middle, keeping its start and extension.
 const middle=(s,n)=>{if(s.length<=n)return s;const dot=s.lastIndexOf("."),tail=Math.min(dot>0?s.length-dot+6:8,Math.floor(n/2));return s.slice(0,n-tail-1)+"\u2026"+s.slice(-tail)};

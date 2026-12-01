@@ -856,10 +856,14 @@ void PageComposer::saved(Error error,const QJsonObject& answer){
   if(current.contains("draft")){
    auto theirs=current.value("draft").toObject();
    if(draft_.value("title").toString()!=base_.value("title").toString()&&theirs.value("title").toString()!=draft_.value("title").toString()){theirs["title"]=draft_.value("title");kept=true;}
-   QHash<QString,QString> before,mine;for(const auto& v:base_.value("rows").toArray())before.insert(v.toObject().value("historyId").toString(),v.toObject().value("caption").toString());
-   for(const auto& v:draft_.value("rows").toArray()){const auto o=v.toObject();const auto id=o.value("historyId").toString();if(o.value("caption").toString()!=before.value(id))mine.insert(id,o.value("caption").toString());}
-   auto rows=theirs.value("rows").toArray();
-   for(int i=0;i<rows.size();++i){auto o=rows.at(i).toObject();const auto id=o.value("historyId").toString();if(mine.contains(id)&&o.value("caption").toString()!=mine.value(id)){o["caption"]=mine.value(id);rows[i]=o;kept=true;}}
+   // A row is the same row by its History item, or for an item kept from an earlier page (no History item of its
+   // own) by that page, its bytes and name; a repeat of the same item counts as the next one.
+   const auto keys=[](const QJsonArray& list){QStringList out;QHash<QString,int> seen;for(const auto& v:list){const auto o=v.toObject();const auto id=o.value("historyId").toString();
+    const auto key=(id.isEmpty()?QStringLiteral("page:%1:%2:%3").arg(o.value("pageSource").toString(),o.value("sha256").toString(),o.value("name").toString()):id)+QStringLiteral("#%1").arg(seen[id.isEmpty()?o.value("pageSource").toString()+o.value("sha256").toString()+o.value("name").toString():id]++);out<<key;}return out;};
+   QHash<QString,QString> before,mine;{const auto list=base_.value("rows").toArray();const auto k=keys(list);for(int i=0;i<list.size();++i)before.insert(k[i],list.at(i).toObject().value("caption").toString());}
+   {const auto list=draft_.value("rows").toArray();const auto k=keys(list);for(int i=0;i<list.size();++i){const auto caption=list.at(i).toObject().value("caption").toString();if(caption!=before.value(k[i]))mine.insert(k[i],caption);}}
+   auto rows=theirs.value("rows").toArray();const auto theirKeys=keys(rows);
+   for(int i=0;i<rows.size();++i){auto o=rows.at(i).toObject();const auto& id=theirKeys[i];if(mine.contains(id)&&o.value("caption").toString()!=mine.value(id)){o["caption"]=mine.value(id);rows[i]=o;kept=true;}}
    theirs["rows"]=rows;current["draft"]=theirs;
    // What the resident holds is the draft before the person's edits; the edits go back to it at once.
    apply(current);if(kept){base_=error.details.value("current").toObject().value("draft").toObject();save();}
