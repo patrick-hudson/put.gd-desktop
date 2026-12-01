@@ -326,10 +326,14 @@ void PageService::share(const QJsonObject& params,JsonReply reply) {
 }
 void PageService::admit(const QJsonObject& params,JsonReply reply) {
  const bool fromDraft=params.value("fromDraft").toBool();
- QJsonArray rows;QString title=params.value("title").toString();QString profileId=params.value("profileId").toString();QJsonValue choice=QJsonValue::Null;
+ QJsonArray rows;QJsonObject draftAtAdmission;QString title=params.value("title").toString();QString profileId=params.value("profileId").toString();QJsonValue choice=QJsonValue::Null;
  if(params.contains("encrypt"))choice=params.value("encrypt").toObject().value("enabled").toBool();
  if(fromDraft){
-  rows=draft_.value("rows").toArray();
+  // The window names the revision it showed: a draft changed since then (by an agent or History) is not shared,
+  // so a page never holds content the person didn't look at.
+  if(params.contains("revision")&&params.value("revision").toInteger()!=revision_){answerDraft({},[reply](Error e,QJsonObject current){if(e){reply(e,{});return;}reply({"page_draft_conflict","The page draft changed since it was read. Check it, then share again.",{{"revision",current.value("revision")},{"current",current}}},{});});return;}
+  // The draft as it was checked: the share and its stored draft are this copy, not one read again later.
+  draftAtAdmission=draft_;rows=draftAtAdmission.value("rows").toArray();
   if(rows.isEmpty()){reply({"page_draft_empty","The page draft has no items. Add items from History first.",{}},{});return;}
   if(!params.contains("title"))title=draft_.value("title").toString();
   if(profileId.isEmpty())profileId=draft_.value("profileId").toString();
@@ -353,7 +357,7 @@ void PageService::admit(const QJsonObject& params,JsonReply reply) {
    found->append(source);
   }
   return QJsonObject{};
- },[this,fromDraft,title,profileId,choice,passphrase,sensitive,startRevision,cleanupAtStart,found,reply](Error e,QJsonObject) mutable {
+ },[this,fromDraft,draftAtAdmission,title,profileId,choice,passphrase,sensitive,startRevision,cleanupAtStart,found,reply](Error e,QJsonObject) mutable {
   const bool cleaning=cleanupAtStart||operations_.manualCleanupRunning();
   const Error busy{"cleanup_busy","Temporary files are being cleared. Wait a moment, then select Share again.",{}};
   if(e){reply(cleaning&&e.code=="page_item_unavailable"?busy:e,{});return;}
@@ -396,7 +400,7 @@ void PageService::admit(const QJsonObject& params,JsonReply reply) {
   OperationService::PageAdmission admission;
   admission.sources=sources;admission.manifest=manifest;admission.title=title;admission.profileId=profileId;admission.contentBytes=content;
   admission.encrypt={{"enabled",encrypt}};admission.passphrase=passphrase;admission.sensitiveMode=sensitive;admission.composer=fromDraft;
-  if(fromDraft)admission.draft=draft_;
+  if(fromDraft)admission.draft=draftAtAdmission;
   else{
    // Kept with the page, so Edit page can open what was shared.
    QJsonArray kept;for(const auto& s:sources)kept.append(QJsonObject{{"historyId",s.historyId},{"caption",s.caption},{"name",s.name},{"type",s.type},{"bytes",double(s.bytes)},{"sha256",s.sha256}});

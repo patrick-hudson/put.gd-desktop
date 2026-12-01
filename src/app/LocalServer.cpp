@@ -235,9 +235,11 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(!pages_){reply({"page_unavailable","This resident can't share pages.",{}},{});return;}
   const auto oneLine=[](const QString& text){return !text.contains('\n')&&!text.contains('\r');};
   if(method=="page.share") {
-   bool valid=fields(p,{},{"items","fromDraft","title","profileId","encrypt","sensitiveText"})&&(p.contains("items")!=p.contains("fromDraft"))
+   bool valid=fields(p,{},{"items","fromDraft","revision","title","profileId","encrypt","sensitiveText"})&&(p.contains("items")!=p.contains("fromDraft"))
     &&(!p.contains("fromDraft")||p["fromDraft"]==true)&&(!p.contains("title")||(p["title"].isString()&&p["title"].toString().size()<=PageService::maximumTitle&&oneLine(p["title"].toString())))
-    &&(!p.contains("profileId")||string(p,"profileId",64))&&(!p.contains("sensitiveText")||p["sensitiveText"]=="prompt"||p["sensitiveText"]=="report");
+    &&(!p.contains("profileId")||string(p,"profileId",64))&&(!p.contains("sensitiveText")||p["sensitiveText"]=="prompt"||p["sensitiveText"]=="report")
+    // #2179: the draft revision the window showed, only with fromDraft: a whole number.
+    &&(!p.contains("revision")||(p.contains("fromDraft")&&p["revision"].isDouble()&&p["revision"].toDouble()>=0&&p["revision"].toDouble()==double(p["revision"].toInteger())));
    if(valid&&p.contains("items")){const auto items=p["items"].toArray();valid=p["items"].isArray()&&!items.isEmpty()&&items.size()<=PageService::maximumItems;
     for(const auto& value:items){const auto item=value.toObject();valid=valid&&value.isObject()&&fields(item,{"historyId"},{"caption"})&&string(item,"historyId",128)&&(!item.contains("caption")||(item["caption"].isString()&&item["caption"].toString().size()<=PageService::maximumCaption));}}
    const auto encrypt=p["encrypt"].toObject();
@@ -586,10 +588,12 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  }
  // Drives the open History page: filters, selection and the compact details view.
  if(method=="ui.history") {
-  static const QStringList actions{"inspect","clearFilters","retryLoading","copyDeletionDetails","select","clearSelection","openDetails","closeDetails","toggleDetails","nextPage","previousPage","goToPage","setFilter","removeFilter","showCategory","setView","copySelectedLinks","copySelectedMarkdown","finishShareLink","deleteSelected","cancelConfirmation","expandPreview","closePreview","retryPreview","showSavedCopy","copySavedPath","dismissSavedCopy","cancelAll","confirmCancelAll","keepUploading","removeFromHistoryOnly","openErrorLog","dismissNotice","unlockDeletionCredentials","dragPayload"};const auto action=p["action"].toString();
+  static const QStringList actions{"inspect","clearFilters","retryLoading","copyDeletionDetails","select","clearSelection","openDetails","closeDetails","toggleDetails","nextPage","previousPage","goToPage","setFilter","removeFilter","showCategory","setView","copySelectedLinks","copySelectedMarkdown","finishShareLink","deleteSelected","cancelConfirmation","expandPreview","closePreview","retryPreview","showSavedCopy","copySavedPath","dismissSavedCopy","cancelAll","confirmCancelAll","keepUploading","removeFromHistoryOnly","openErrorLog","dismissNotice","unlockDeletionCredentials","dragPayload",
+   // #2179: Share as one page (or Add to page draft) with the selection, Edit page / Edit as new page, Page draft (N), Show all N items.
+   "sharePage","editPage","openPageDraft","showAllPageItems"};const auto action=p["action"].toString();
   static const QStringList filterKeys{"from","to","mime","profileId","uploadStatus","localStatus","remoteStatus","exactRemoteStatus","includeCanceled"};
   // Each parameter belongs to exactly the actions that take it.
-  if(!fields(p,{"action"},{"scope","ids","page","key","value","category","view","pressed"})||(p.contains("pressed")&&(action!="dragPayload"||!string(p,"pressed",138)))||!actions.contains(action)||(p.contains("scope")&&(action!="clearFilters"||!QStringList{"filters","all"}.contains(p["scope"].toString())))
+  if(!fields(p,{"action"},{"scope","ids","page","key","value","category","view","pressed","id"})||(p.contains("pressed")&&(action!="dragPayload"||!string(p,"pressed",138)))||(action=="editPage")!=p.contains("id")||(p.contains("id")&&!string(p,"id",138))||!actions.contains(action)||(p.contains("scope")&&(action!="clearFilters"||!QStringList{"filters","all"}.contains(p["scope"].toString())))
      ||(action=="select")!=p.contains("ids")||(p.contains("ids")&&(!p["ids"].isArray()||p["ids"].toArray().isEmpty()||p["ids"].toArray().size()>1000))
      ||(action=="goToPage")!=p.contains("page")||(p.contains("page")&&(!p["page"].isDouble()||std::floor(p["page"].toDouble())!=p["page"].toDouble()||p["page"].toDouble()<1||p["page"].toDouble()>INT_MAX))
      ||(action=="setFilter"||action=="removeFilter")!=p.contains("key")||(p.contains("key")&&!filterKeys.contains(p["key"].toString()))

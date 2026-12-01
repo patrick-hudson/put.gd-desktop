@@ -314,8 +314,10 @@ QJsonObject HistoryService::pageAddable(const QJsonObject& record,const Operatio
  const auto* item=itemOf(op,record.value("id").toString());
  const auto local=item?item->local:LocalCopy::fromJson(record.value("local").toObject());
  const auto retained=item?item->artifact.path:QString();
- if(retained.isEmpty()&&local.path.isEmpty())return no(QStringLiteral("This entry has no file."));
  const auto bytes=qint64(record.value("bytes").toDouble(-1));
+ // "No file" only for a record that never had one: a stored or uploaded file whose copy is gone was cleaned up.
+ const bool hadFile=bytes>0||!record.value("sha256").toString().isEmpty()||(item&&(item->artifact.bytes>0||!item->artifact.sha256.isEmpty()))||QStringList{"uploaded","failed","unknown"}.contains(record.value("uploadStatus").toString());
+ if(retained.isEmpty()&&local.path.isEmpty()&&!hadFile)return no(QStringLiteral("This entry has no file."));
  if(presentAt(retained,bytes))return {{"ok",true}};
  if(local.status=="saved"){if(presentAt(local.path,bytes))return {{"ok",true}};return no(QStringLiteral("The local copy moved or changed, so it can't go on a page."));}
  return no(QStringLiteral("put.gd's copy was cleaned up. Turn on Keep a local copy to share older items on a page."));

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IfXj6nSvcpMEC0mDzk8blHIxnybe9Qx6MMf4LQ9PVKg='; style-src 'sha256-0pVa0bEyeQhnBE3nhGNdHJ+Fruis1hkPxFCpZxjjzas='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-375/BoXEZAq9DRiQoav2YEzHhVFnN+WGlsC9vraSL8E='; style-src 'sha256-lRaF2+C5e2OS8dKHajREvZDXPDaHe/ovIYPnYaoj6cU='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -21,7 +21,7 @@ h1{font-size:16px;margin:0;font-weight:600;overflow-wrap:anywhere}
 #size{color:var(--dim);font-size:13px}
 #status{color:var(--dim);margin:24px 0}
 #status.bad{color:var(--bad)}
-form{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+form{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0;max-width:480px}
 input{flex:1 1 220px;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--fg);font:inherit}
 button,a.button{padding:8px 14px;border:1px solid var(--accent);border-radius:6px;background:transparent;color:var(--accent);font:inherit;cursor:pointer;text-decoration:none}
 #view{display:flex;justify-content:center}
@@ -36,17 +36,18 @@ noscript h2{font-size:15px;margin:24px 0 4px}
 figure{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"num cap dl" "body body body";gap:8px 10px;align-items:baseline}
 .num{grid-area:num;font-weight:600;color:var(--accent)}
 figcaption{grid-area:cap;white-space:pre-wrap;overflow-wrap:anywhere}
-a.dl{grid-area:dl;justify-self:end;color:var(--dim);font-size:13px;overflow-wrap:anywhere;text-underline-offset:2px}
+a.dl{grid-area:dl;justify-self:end;color:var(--dim);font-size:13px;overflow-wrap:anywhere;text-underline-offset:2px;display:inline-flex;align-items:center;min-height:32px}
 a.dl:hover{color:var(--accent)}
 .body{grid-area:body;min-width:0}
-@media (max-width:519.98px){figure{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"num cap" "body body" "dl dl"}a.dl{justify-self:start}}
+@media (max-width:519.98px){figure{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"num cap" "body body" "dl dl"}a.dl{justify-self:start}figure.zoomable a.dl{justify-self:end;margin-top:-40px;position:relative}}
 .scroll{display:flex;justify-content:center}
-.pic img{display:block;max-width:100%;max-height:80vh;height:auto}
+.pic img{display:block;max-width:100%;max-height:80vh;height:auto;outline:1px solid var(--line);outline-offset:-1px}
 .pic img:not([src]){display:none}
-button.zoom{display:block;border:0;border-radius:0;padding:0;margin:0;background:none;color:inherit;font:inherit;max-width:100%}
+button.zoom{display:block;border:0;border-radius:0;padding:0;margin:0;background:none;color:inherit;font:inherit;max-width:100%;text-align:left}
+.actual button.zoom{max-width:none;flex:0 0 auto}
 .actual .scroll{overflow-x:auto;justify-content:flex-start}
 .actual .pic img,.actual.pic img{max-width:none;max-height:none}
-.zoomnote{display:block;color:var(--dim);font-size:12px;margin-top:4px}
+.zoomnote{display:inline-flex;align-items:center;min-height:32px;color:var(--dim);font-size:12px;text-decoration:underline;text-underline-offset:2px}
 @media (hover:hover) and (pointer:fine){button.zoom{cursor:zoom-in}.actual button.zoom{cursor:zoom-out}}
 .body video,.body audio{display:block;max-width:100%;max-height:80vh}
 .body pre{max-height:60vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:6px;font:13px/1.5 ui-monospace,monospace}
@@ -84,7 +85,8 @@ const say=(text,bad)=>{const s=$("status");s.textContent=text;s.className=bad?"b
 const fail=e=>say(e&&e.user?e.message:"This link is incomplete or damaged.",true);
 const err=m=>{const e=new Error(m);e.user=true;return e};
 const be32=(b,o)=>((b[o]<<24)>>>0)+(b[o+1]<<16)+(b[o+2]<<8)+b[o+3];
-const units=n=>{const u=["bytes","KB","MB","GB"];let i=0;while(n>=1024&&i<3){n/=1024;i++}return (i?n.toFixed(1):n)+" "+u[i]};
+// KB, MB and GB at 1024, as the app shows sizes; never a byte count.
+const units=n=>{if(n<103)return n>0?"<0.1 KB":"0 KB";const u=["KB","MB","GB"];let i=0;n/=1024;while(n>=1023.95&&i<2){n/=1024;i++}return n.toFixed(1)+" "+u[i]};
 const cat=(a,b)=>{const c=new Uint8Array(a.length+b.length);c.set(a);c.set(b,a.length);return c};
 const pos=(i,last)=>{const p=new Uint8Array(5);new DataView(p.buffer).setUint32(0,i);p[4]=last?1:0;return p};
 const hkdf=async(ikm,salt,info)=>new Uint8Array(await S.deriveBits({name:"HKDF",hash:"SHA-256",salt,info:te.encode(info)},await S.importKey("raw",ikm,"HKDF",false,["deriveBits"]),256));
@@ -238,11 +240,12 @@ function fit(r){
  const img=r.img;if(!img.naturalWidth||!img.isConnected)return;
  const big=img.naturalWidth>r.scroll.clientWidth||img.naturalHeight>innerHeight*0.8;
  if(big&&!r.zoom){
+  // The visible label is inside the button: one control, clickable on the picture and on its words.
   const b=el("button","zoom"),l=el("span","zoomnote");b.type="button";
-  const label=()=>{const t=r.body.classList.contains("actual")?"Fit image":"View actual size";b.setAttribute("aria-label",t);l.textContent=t};
+  const label=()=>{const t=r.body.classList.contains("actual")?"Fit image":"View actual size";b.setAttribute("aria-label",t+", item "+r.n);l.textContent=t};
   b.onclick=()=>{r.body.classList.toggle("actual");label()};
-  img.replaceWith(b);b.append(img);r.scroll.after(l);r.zoom=b;r.label=l;label();
- }else if(!big&&r.zoom){r.body.classList.remove("actual");r.zoom.replaceWith(img);r.label.remove();r.zoom=r.label=null}
+  img.replaceWith(b);b.append(img,l);r.fig.classList.add("zoomable");r.zoom=b;r.label=l;label();
+ }else if(!big&&r.zoom){r.body.classList.remove("actual");r.label.remove();r.zoom.replaceWith(img);r.fig.classList.remove("zoomable");r.zoom=r.label=null}
 }
 let refit=0;
 addEventListener("resize",()=>{cancelAnimationFrame(refit);refit=requestAnimationFrame(()=>pics.forEach(fit))});
@@ -271,7 +274,7 @@ async function item(all,parts,at,it,i){
  }
  fig.append(download("dl","Download "+it.name));
  if(kind==="img"){
-  const img=new Image(),scroll=el("div","scroll"),r={img,body,scroll,zoom:null,label:null};
+  const img=new Image(),scroll=el("div","scroll"),r={img,body,scroll,fig,n:i+1,zoom:null,label:null};
   img.alt=it.caption?"":it.name;body.classList.add("pic");scroll.append(img);body.append(scroll);pics.push(r);
   img.onload=()=>fit(r);
   img.onerror=()=>{body.textContent="";note(body,"This browser can't show this image. Select Download to save it.")};

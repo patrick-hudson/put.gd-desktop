@@ -106,9 +106,9 @@ protected:
  void enterEvent(QEnterEvent*)override{hot_=true;update();}
  void leaveEvent(QEvent*)override{hot_=false;update();}
  void mousePressEvent(QMouseEvent* e)override{if(e->button()==Qt::LeftButton)press_=e->position().toPoint();}
- void mouseMoveEvent(QMouseEvent* e)override{if((e->buttons()&Qt::LeftButton)&&(e->position().toPoint()-press_).manhattanLength()>=QApplication::startDragDistance()&&started){press_={-1000,-1000};started();}}
+ void mouseMoveEvent(QMouseEvent* e)override{if(isEnabled()&&(e->buttons()&Qt::LeftButton)&&(e->position().toPoint()-press_).manhattanLength()>=QApplication::startDragDistance()&&started){press_={-1000,-1000};started();}}
  void paintEvent(QPaintEvent*)override{
-  QPainter p(this);p.setRenderHint(QPainter::Antialiasing);p.setPen(Qt::NoPen);p.setBrush(hot_?Theme::current().text:Theme::current().textMuted);
+  QPainter p(this);p.setRenderHint(QPainter::Antialiasing);p.setPen(Qt::NoPen);p.setBrush(!isEnabled()?Theme::current().textDisabled:hot_?Theme::current().text:Theme::current().textMuted);
   const qreal r=Ui::scaled(2)/1.25,gap=Ui::scaled(5);const QPointF c=QRectF(rect()).center();
   for(int col=-1;col<=1;col+=2)for(int row=-1;row<=1;++row)p.drawEllipse(QPointF(c.x()+col*gap/2,c.y()+row*gap),r,r);
  }
@@ -140,9 +140,11 @@ class BlockingLine final:public QWidget {
 public:
  BlockingLine(const PageComposer::Line& line,QWidget* parent):QWidget(parent){
   setObjectName("pageBlockingLine");grid_=new QGridLayout(this);grid_->setContentsMargins(0,0,0,0);grid_->setHorizontalSpacing(space(Space::s));grid_->setVerticalSpacing(space(Space::xs));
-  glyph_=new QLabel(this);const int side=Ui::scaled(16);glyph_->setPixmap(Ui::icon("alert",Theme::current().danger).pixmap(side,side));glyph_->setFixedSize(side,Ui::scaled(20));glyph_->setAlignment(Qt::AlignCenter);
+  glyph_=new QLabel(this);const int side=Ui::scaled(16);glyph_->setPixmap(Ui::icon("alert",Theme::current().danger).pixmap(side,side));glyph_->setAlignment(Qt::AlignCenter);
   text_=Ui::label(line.text,line.error?"danger":"secondary",this);text_->setObjectName("pageBlockingText");text_->setTextFormat(Qt::PlainText);text_->setWordWrap(true);text_->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Preferred);
   if(!line.error)glyph_->setPixmap(Ui::icon("info",Theme::current().textSecondary).pixmap(side,side));
+  // The glyph sits on the text's first line, however many lines the text wraps to.
+  text_->ensurePolished();glyph_->setFixedSize(side,std::max(side,text_->fontMetrics().lineSpacing()));
   if(!line.actionLabel.isEmpty()){button_=new QPushButton(line.actionLabel,this);button_->setObjectName("pageBlockingAction");button_->setProperty("pageAction",line.action);button_->setAutoDefault(false);button_->setSizePolicy(QSizePolicy::Maximum,QSizePolicy::Fixed);}
   place(false);
  }
@@ -152,7 +154,7 @@ protected:
 private:
  void place(bool stack){
   stacked_=stack;for(auto* w:{static_cast<QWidget*>(glyph_),static_cast<QWidget*>(text_),static_cast<QWidget*>(button_)})if(w)grid_->removeWidget(w);
-  grid_->addWidget(glyph_,0,0,Qt::AlignTop);grid_->addWidget(text_,0,1,Qt::AlignVCenter);
+  grid_->addWidget(glyph_,0,0,Qt::AlignTop);grid_->addWidget(text_,0,1,Qt::AlignTop);
   if(button_){if(stack)grid_->addWidget(button_,1,1,Qt::AlignLeft);else grid_->addWidget(button_,0,2,Qt::AlignVCenter);}
   grid_->setColumnStretch(1,1);
  }
@@ -202,9 +204,12 @@ public:
   index_=index;available_=resolved.value("available").toBool(true);video_=resolved.value("isVideo").toBool()||draft.value("type").toString().startsWith("video/");
   type_=draft.value("type").toString();
   const auto name=resolved.value("uploadedName").toString(draft.value("name").toString());name_->setText(name);name_->setToolTip(name);
-  number_->setText(QString::number(index+1));size_->setText(available_?sizeText(draft.value("bytes").toInteger()):QStringLiteral("—"));
+  number_->setText(QString::number(index+1));size_->setText(sizeText(draft.value("bytes").toInteger()));Ui::role(size_,available_?"secondary":"muted");
   const auto text=draft.value("caption").toString();if(caption_->toPlainText()!=text){syncing_=true;caption_->setPlainText(text);syncing_=false;}
-  caption_->setReadOnly(!available_);caption_->setAccessibleName(QStringLiteral("Caption for item %1, %2").arg(index+1).arg(name));
+  caption_->setReadOnly(!available_);
+  // A caption that can't change reads as text, not as a field: no frame, muted, still selectable.
+  caption_->setFrameShape(available_?QFrame::StyledPanel:QFrame::NoFrame);{auto palette=caption_->palette();palette.setColor(QPalette::Text,available_?Theme::current().text:Theme::current().textMuted);palette.setColor(QPalette::Base,available_?Theme::current().surfaceRaised:QColor(Qt::transparent));caption_->setPalette(palette);}
+  caption_->setTextInteractionFlags(available_?Qt::TextEditorInteraction:Qt::TextSelectableByMouse|Qt::TextSelectableByKeyboard);caption_->setAccessibleName(QStringLiteral("Caption for item %1, %2").arg(index+1).arg(name));
   noCopy_->setVisible(!available_);
   QString why;const auto reason=resolved.value("reason").toString();
   if(!available_){
@@ -213,7 +218,7 @@ public:
    else why=QStringLiteral("put.gd keeps uploaded files for %1 days unless Keep a local copy is on, and can't download them back.").arg(composer_->session_.document().value("retention").toObject().value("failedArtifactDays").toInt(7));
   }
   setToolTip(why);noCopy_->setToolTip(why);noCopy_->setAccessibleDescription(why);
-  up_->setVisible(available_);down_->setVisible(available_);handle_->setVisible(available_);
+  up_->setVisible(available_);down_->setVisible(available_);handle_->setVisible(available_);handle_->setEnabled(count>1);
   up_->setEnabled(available_&&index>0);down_->setEnabled(available_&&index+1<count);
   up_->setAccessibleName("Move up: "+name);down_->setAccessibleName("Move down: "+name);remove_->setAccessibleName("Remove "+name);handle_->setAccessibleName("Drag "+name);
   updateCount();paintThumbnail();fitCaption();
@@ -223,7 +228,8 @@ protected:
  void paintEvent(QPaintEvent*)override{
   QPainter p(this);p.setRenderHint(QPainter::Antialiasing);const auto& t=Theme::current();
   // A row just added carries a faint accent wash for a moment; nothing changes on hover, so rows never move.
-  if(marked_){auto wash=t.accent;wash.setAlphaF(0.12);Ui::paintRoundedBox(&p,QRectF(rect()).adjusted(Ui::scaled(2),1,-Ui::scaled(2),-1),wash,{},Ui::Metric::radius);}
+  if(marked_){auto wash=t.accent;wash.setAlphaF(0.10);const QRectF box=QRectF(rect()).adjusted(space(Space::m),space(Space::xs),-space(Space::m),-space(Space::xs));Ui::paintRoundedBox(&p,box,wash,{},Ui::Metric::radius);
+   p.fillRect(QRectF(box.left(),box.top()+space(Space::xs),std::max(2,Ui::scaled(2)),box.height()-2*space(Space::xs)),t.accent);}
   p.setPen(t.border);p.drawLine(QPointF(space(Space::m),height()-0.5),QPointF(width()-space(Space::m),height()-0.5));
  }
  void contextMenuEvent(QContextMenuEvent* e)override{
@@ -261,9 +267,12 @@ private:
    // No copy: hatching instead of a picture, so the row reads as empty at a glance.
    p.save();p.setClipPath(Ui::roundedClip(&p,box,Ui::Metric::smallRadius));p.setPen(QPen(t.border,Ui::scaled(2)));for(int x=-side;x<side;x+=Ui::scaled(8))p.drawLine(QPointF(x,side),QPointF(x+side,0));p.restore();
   }else if(!thumbnail_.isNull()){
-   const auto scaled=thumbnail_.scaled(QSize(side,side)*dpr,Qt::KeepAspectRatioByExpanding,Qt::SmoothTransformation);const QRectF source((scaled.width()-side*dpr)/2,(scaled.height()-side*dpr)/2,side*dpr,side*dpr);
-   p.save();p.setClipPath(Ui::roundedClip(&p,box,Ui::Metric::smallRadius));p.drawImage(box,scaled,source);p.restore();
-   if(video_){const int g=Ui::scaled(20);Ui::icon("play",Theme::onMedia()).paint(&p,QRect((side-g)/2,(side-g)/2,g,g));}
+   // The whole picture, fitted and centred: a crop could hide what the item shows.
+   const auto scaled=thumbnail_.scaled(QSize(side,side)*dpr,Qt::KeepAspectRatio,Qt::SmoothTransformation);const QSizeF shown(scaled.width()/dpr,scaled.height()/dpr);
+   const QRectF target((side-shown.width())/2,(side-shown.height())/2,shown.width(),shown.height());
+   p.save();p.setClipPath(Ui::roundedClip(&p,box,Ui::Metric::smallRadius));p.drawImage(target,scaled);p.restore();
+   if(video_){const qreal disc=Ui::scaled(26);const QRectF circle((side-disc)/2,(side-disc)/2,disc,disc);p.setPen(Qt::NoPen);p.setBrush(QColor(0,0,0,128));p.drawEllipse(circle);
+    const int g=Ui::scaled(14);Ui::icon("play",Theme::onMedia()).paint(&p,QRect(int(circle.center().x()-g/2.0+Ui::scaled(1)),int(circle.center().y()-g/2.0),g,g));}
   }else{
    const int g=Ui::scaled(24);Ui::icon(video_?"video":type_.startsWith("image/")?"image":"file").paint(&p,QRect((side-g)/2,(side-g)/2,g,g));
   }
@@ -273,11 +282,13 @@ private:
  PageComposer* composer_;int index_=0;bool available_=true,video_=false,marked_=false,syncing_=false;QString type_;QImage thumbnail_;
  QLabel *number_,*thumb_,*size_,*count_,*noCopy_;Ui::ElidedLabel* name_;QPlainTextEdit* caption_;MutedButton *up_,*down_,*remove_;DragHandle* handle_;
 };
+// The drop place: a 2 px accent line.
+class DropLine final:public QWidget {public:using QWidget::QWidget;protected:void paintEvent(QPaintEvent*)override{QPainter(this).fillRect(rect(),Theme::current().accent);}};
 // The rows' container: it takes a dragged row, shows the drop place as a 2 px accent line and scrolls near its edges.
 class RowList final:public QWidget {
 public:
  RowList(PageComposer* composer,QWidget* parent):QWidget(parent),composer_(composer){
-  setObjectName("pageRows");setAcceptDrops(true);line_=new QWidget(this);line_->setObjectName("pageDropLine");line_->setAttribute(Qt::WA_TransparentForMouseEvents);line_->hide();
+  setObjectName("pageRows");setAcceptDrops(true);line_=new DropLine(this);line_->setObjectName("pageDropLine");line_->setAttribute(Qt::WA_TransparentForMouseEvents);line_->hide();
   scroll_.setInterval(30);QObject::connect(&scroll_,&QTimer::timeout,this,[this]{if(auto* bar=composer_->scroll_->verticalScrollBar())bar->setValue(bar->value()+step_);});
  }
 protected:
@@ -286,7 +297,7 @@ protected:
   if(!e->mimeData()->hasFormat(rowMime))return;e->acceptProposedAction();const int y=e->position().toPoint().y();target_=dropIndex(y);
   const auto& rows=composer_->rowWidgets_;const int at=target_<rows.size()?rows[target_]->y():(rows.isEmpty()?0:rows.last()->geometry().bottom()+1);
   const int thick=std::max(2,Ui::scaled(2));line_->setGeometry(space(Space::m),std::max(0,at-thick/2),width()-2*space(Space::m),thick);
-  line_->setStyleSheet(Ui::schemeScoped([](Theme::Scheme){return QStringLiteral("background:%1;").arg(Theme::current().accent.name());}));line_->show();line_->raise();
+  line_->show();line_->raise();
   // Near the visible edges the list scrolls while the drag waits there.
   const auto inView=composer_->scroll_->viewport()->mapFrom(this,QPoint(0,y));const int edge=Ui::scaled(32),h=composer_->scroll_->viewport()->height();
   step_=inView.y()<edge?-Ui::scaled(12):inView.y()>h-edge?Ui::scaled(12):0;if(step_)scroll_.start();else scroll_.stop();
@@ -318,14 +329,14 @@ PageComposer::PageComposer(UiSession& session,QWidget* parent):QWidget(parent,Qt
  stack_=new QStackedWidget(this);stack_->setObjectName("pageItems");
  scroll_=new QScrollArea(stack_);scroll_->setObjectName("pageItemsScroll");scroll_->setWidgetResizable(true);scroll_->setFrameShape(QFrame::NoFrame);Ui::transparentView(scroll_);scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
  list_=new page::RowList(this,scroll_);rowsLayout_=new QVBoxLayout(list_);rowsLayout_->setContentsMargins(space(Space::xs),0,space(Space::xs),0);rowsLayout_->setSpacing(0);rowsLayout_->addStretch(1);scroll_->setWidget(list_);list_->setAutoFillBackground(false);
- empty_=new QWidget(stack_);empty_->setObjectName("pageEmpty");{auto* box=new QVBoxLayout(empty_);box->addStretch(1);auto* text=Ui::label("No items yet. Select items in History and choose Share as one page.","secondary",empty_);text->setObjectName("pageEmptyText");text->setWordWrap(true);text->setAlignment(Qt::AlignCenter);box->addWidget(text);
+ empty_=new QWidget(stack_);empty_->setObjectName("pageEmpty");{auto* box=new QVBoxLayout(empty_);box->addStretch(1);auto* text=Ui::label("No items yet. Select items in History, then select Share as one page.","secondary",empty_);text->setObjectName("pageEmptyText");text->setWordWrap(true);text->setAlignment(Qt::AlignCenter);box->addWidget(text);
   auto* open=new QPushButton("Open History",empty_);open->setObjectName("pageOpenHistory");open->setAutoDefault(false);connect(open,&QPushButton::clicked,this,&PageComposer::historyRequested);box->addWidget(open,0,Qt::AlignHCenter);box->addStretch(2);}
  stack_->addWidget(scroll_);stack_->addWidget(empty_);root->addWidget(stack_,1);
  blockingBox_=new QWidget(this);blockingBox_->setObjectName("pageBlocking");blockingLayout_=new QVBoxLayout(blockingBox_);blockingLayout_->setContentsMargins(space(Space::l),space(Space::s),space(Space::l),space(Space::s));blockingLayout_->setSpacing(space(Space::s));blockingBox_->hide();root->addWidget(blockingBox_);
  auto* surface=new Ui::Surface("surface",Qt::TopEdge,this);surface->setObjectName("pageBand");root->addWidget(surface);
  auto* surfaceBox=new QVBoxLayout(surface);surfaceBox->setContentsMargins(space(Space::l),space(Space::m),space(Space::l),space(Space::m));surfaceBox->setSpacing(space(Space::s));
  band_=new QWidget(surface);bandLayout_=new QVBoxLayout(band_);bandLayout_->setContentsMargins(0,0,0,0);bandLayout_->setSpacing(space(Space::s));firstRow_=new QHBoxLayout;secondRow_=new QHBoxLayout;for(auto* r:{firstRow_,secondRow_}){r->setSpacing(space(Space::s));bandLayout_->addLayout(r);}
- discard_=new QPushButton("Discard draft",band_);discard_->setObjectName("pageDiscard");Ui::role(discard_,"quiet");discard_->setAutoDefault(false);
+ discard_=new QPushButton("Discard draft",band_);discard_->setObjectName("pageDiscard");Ui::role(discard_,"quiet");discard_->setProperty("uiFlush",true);discard_->setAutoDefault(false);
  toLabel_=Ui::label("To","secondary",band_);toLabel_->setObjectName("pageToLabel");
  to_=new page::DestinationBox(band_);to_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);to_->setObjectName("pageDestination");to_->setAccessibleName("Share to");toLabel_->setBuddy(to_);
  encrypt_=new QPushButton("Encrypt",band_);encrypt_->setObjectName("pageEncrypt");encrypt_->setCheckable(true);encrypt_->setIcon(Ui::icon("lock"));encrypt_->setProperty("uiIconBase",QSize(20,20));encrypt_->setIconSize(QSize(Ui::scaled(20),Ui::scaled(20)));Ui::role(encrypt_,"quiet");encrypt_->setAutoDefault(false);
@@ -344,28 +355,32 @@ PageComposer::PageComposer(UiSession& session,QWidget* parent):QWidget(parent,Qt
  connect(share_,&QPushButton::clicked,this,[this]{share();});
  for(const auto& keys:{QKeySequence(Qt::CTRL|Qt::Key_Return),QKeySequence(Qt::CTRL|Qt::Key_Enter)}){auto* shortcut=new QShortcut(keys,this);shortcut->setContext(Qt::WindowShortcut);connect(shortcut,&QShortcut::activated,this,[this]{if(share_->isEnabled())share();});}
  connect(&session_,&UiSession::pageDraftChanged,this,[this]{
-  if(!loaded_)return;if(session_.pageDraft().value("revision").toString()==revision_)return;
+  if(!loaded_)return;if(session_.pageDraft().value("revision").toInteger(-1)==revision_)return;
   if(saving_||dirty_||saveDelay_->isActive()){reloadPending_=true;return;}load();
  });
  // The destination's check and the passphrase follow live: a passed Test or an unlock enables Share without reopening.
  for(auto signal:{&UiSession::destinationStatusChanged,&UiSession::credentialsChanged})connect(&session_,signal,this,[this]{if(loaded_&&isVisible())load();});
  connect(&session_,&UiSession::accepted,this,[this]{if(loaded_&&isVisible())load();});
- resize(Ui::scaled(760),Ui::scaled(640));setMinimumSize(Ui::scaled(460),Ui::scaled(420));
+ resize(Ui::scaled(760),Ui::scaled(640));setMinimumWidth(Ui::scaled(460));stack_->setMinimumHeight(Ui::scaled(120));
  placeBand();updateLines();updateBand();
 }
 PageComposer::~PageComposer()=default;
 void PageComposer::load(){
  if(!live_)return;
+ // Until the fresh draft arrives, Share waits: rows may have lost their copies while the window was closed.
+ refreshing_=true;updateBand();
  session_.request("page.draft",{{"action","get"}},this,[this](Error error,QJsonObject answer){
-  if(error){setStatus(error.message,true);return;}
-  if(saving_||dirty_||saveDelay_->isActive()){reloadPending_=true;return;}apply(answer);
+  refreshing_=false;
+  if(error){setStatus(error.message,true);updateBand();return;}
+  if(saving_||dirty_||saveDelay_->isActive()){reloadPending_=true;updateBand();return;}apply(answer);
  });
 }
 void PageComposer::apply(const QJsonObject& answer){
- revision_=answer.value("revision").toVariant().toString();draft_=answer.value("draft").toObject();rows_=answer.value("rows").toArray();
+ revision_=answer.value("revision").toInteger(-1);draft_=answer.value("draft").toObject();rows_=answer.value("rows").toArray();
  destinations_=answer.value("destinations").toArray();defaultProfile_=answer.value("defaultProfileId").toString();loaded_=true;reloadPending_=false;
  if(title_->text()!=draft_.value("title").toString()){const QSignalBlocker block(title_);title_->setText(draft_.value("title").toString());}
  syncRows();updateLines();updateBand();
+ if(isVisible()&&!fitted_)QTimer::singleShot(0,this,[this]{fitHeightOnce();});
 }
 void PageComposer::showAdded(const QJsonObject& answer){
  const int added=answer.value("added").toInt();apply(answer);const int count=int(rowWidgets_.size());
@@ -404,14 +419,22 @@ void PageComposer::renumber(){
   else if(const auto it=thumbs_.constFind(path);it!=thumbs_.constEnd())rowWidgets_[i]->setThumbnail(*it);
   else if(!thumbLoading_.contains(path)){
    thumbLoading_.insert(path);auto image=std::make_shared<QImage>();const int side=Ui::scaled(64)*2;
-   session_.background([path,image,side](Error&){QFileInfo file(path);if(!file.isFile()||file.size()>8*1024*1024)return QJsonObject{};QImageReader reader(path);preparePreviewReader(reader,path);const auto s=reader.size();if(!s.isValid()||qint64(s.width())*s.height()>16000000)return QJsonObject{};reader.setScaledSize(s.scaled(side,side,Qt::KeepAspectRatioByExpanding));*image=reader.read();return QJsonObject{};},
+   session_.background([path,image,side](Error&){QFileInfo file(path);if(!file.isFile()||file.size()>8*1024*1024)return QJsonObject{};QImageReader reader(path);preparePreviewReader(reader,path);const auto s=reader.size();if(!s.isValid()||qint64(s.width())*s.height()>16000000)return QJsonObject{};reader.setScaledSize(s.scaled(side,side,Qt::KeepAspectRatio));*image=reader.read();return QJsonObject{};},
     this,[this,path,image](Error,QJsonObject){thumbLoading_.remove(path);thumbs_.insert(path,*image);const auto list=rows_;for(int r=0;r<rowWidgets_.size()&&r<list.size();++r)if(list.at(r).toObject().value("previewPath").toString()==path)rowWidgets_[r]->setThumbnail(*image);});
   }
  }
- // Tab goes title, then each row's caption, Move up, Move down and Remove, then the band.
- QWidget* previous=title_;
- for(auto* row:rowWidgets_)for(QWidget* w:{static_cast<QWidget*>(row->caption()),static_cast<QWidget*>(row->moveUp()),static_cast<QWidget*>(row->moveDown()),static_cast<QWidget*>(row->remove())}){setTabOrder(previous,w);previous=w;}
- for(QWidget* w:{static_cast<QWidget*>(discard_),static_cast<QWidget*>(to_),static_cast<QWidget*>(encrypt_),static_cast<QWidget*>(share_)}){setTabOrder(previous,w);previous=w;}
+ rebuildTabOrder();
+}
+void PageComposer::rebuildTabOrder(){
+ // Title; Open History when empty, else each row's caption, Move up, Move down and Remove; the blocking
+ // reasons' actions; the band in its visual order (it wraps); then the notes' actions.
+ QList<QWidget*> order{title_};
+ if(rowWidgets_.isEmpty()){if(auto* open=empty_->findChild<QPushButton*>("pageOpenHistory"))order<<open;}
+ else for(auto* row:rowWidgets_)order<<row->caption()<<row->moveUp()<<row->moveDown()<<row->remove();
+ for(auto* button:blockingBox_->findChildren<QPushButton*>("pageBlockingAction"))if(!button->property("deleting").toBool())order<<button;
+ if(bandWrapped_)order<<to_<<encrypt_<<discard_<<share_;else order<<discard_<<to_<<encrypt_<<share_;
+ for(auto* button:notesBox_->findChildren<QPushButton*>("pageNoteAction"))if(!button->property("deleting").toBool())order<<button;
+ for(int i=1;i<order.size();++i)setTabOrder(order[i-1],order[i]);
 }
 void PageComposer::moveRow(int from,int to,bool keepFocus){
  auto rows=draft_.value("rows").toArray();if(from<0||from>=rows.size()||to<0||to>=rows.size()||from==to)return;
@@ -492,6 +515,13 @@ qint64 PageComposer::localBundleBytes(const QString& title,const QJsonArray& dra
 }
 qint64 PageComposer::manifestBytes()const{return encrypt::encodePageManifest(manifest(draft_.value("title").toString(),draft_.value("rows").toArray(),rows_)).size();}
 qint64 PageComposer::contentBytes()const{qint64 sum=0;for(const auto& v:draft_.value("rows").toArray())sum+=v.toObject().value("bytes").toInteger();return sum;}
+QJsonArray PageComposer::countedRows(QJsonArray* resolved)const{
+ // The rows the page would hold: a row with no copy left can't, so its size is not in the total.
+ QJsonArray rows,kept;const auto all=draft_.value("rows").toArray();
+ for(int i=0;i<all.size();++i)if(rows_.at(i).toObject().value("available").toBool(true)){rows.append(all.at(i));kept.append(rows_.at(i));}
+ if(resolved)*resolved=kept;return rows;
+}
+qint64 PageComposer::totalBytes()const{QJsonArray resolved;const auto rows=countedRows(&resolved);return localBundleBytes(draft_.value("title").toString(),rows,resolved);}
 void PageComposer::updateLines(){
  blocking_.clear();notes_.clear();
  const auto rows=draft_.value("rows").toArray();const auto chosen=chosenProfile();const auto dest=destination(chosen);const auto name=destinationName(dest);
@@ -508,25 +538,33 @@ void PageComposer::updateLines(){
     else if(encrypt.value("mode").toString()=="passphrase"&&!encrypt.value("passphraseLoaded").toBool())blocking_<<Line{"The Encrypted links passphrase isn't loaded. Unlock it in Destinations.","passphrase","Open Destinations"};
    }
   }
-  // Over the limit: how far over, and the items that push it over, largest first.
-  const qint64 total=localBundleBytes(draft_.value("title").toString(),rows,rows_);
+  // Over the limit: how far over, then the one smallest item that clears it, else the largest few that do.
+  QJsonArray counted;const auto keep=countedRows(&counted);const qint64 total=localBundleBytes(draft_.value("title").toString(),keep,counted);
   const qint64 textOnly=dest.value("textOnlyLimitBytes").toInteger();const qint64 limit=textOnly>0?std::min(limitBytes,bundleWithin(draft_.value("title").toString(),textOnly,encryptOn())):limitBytes;
-  if(!rows.isEmpty()&&total>limit){
-   QList<std::pair<qint64,QString>> sized;for(int i=0;i<rows.size();++i){const auto r=rows.at(i).toObject();sized<<std::pair{r.value("bytes").toInteger(),rows_.at(i).toObject().value("uploadedName").toString(r.value("name").toString())};}
-   std::stable_sort(sized.begin(),sized.end(),[](const auto& a,const auto& b){return a.first>b.first;});
-   QStringList culprits;qint64 removed=0;for(const auto& [bytes,itemName]:sized){if(total-removed<=limit)break;culprits<<itemName;removed+=bytes;}
+  if(!keep.isEmpty()&&total>limit){
+   const qint64 excess=total-limit;
+   struct Sized{qint64 bytes;QString name;bool recording;};QList<Sized> sized;
+   for(int i=0;i<keep.size();++i){const auto r=keep.at(i).toObject();sized<<Sized{r.value("bytes").toInteger(),counted.at(i).toObject().value("uploadedName").toString(r.value("name").toString()),r.value("type").toString().startsWith("video/")||counted.at(i).toObject().value("isVideo").toBool()};}
+   std::stable_sort(sized.begin(),sized.end(),[](const auto& a,const auto& b){return a.bytes<b.bytes;});
+   QList<Sized> named;for(const auto& item:sized)if(item.bytes>=excess){named<<item;break;}
+   if(named.isEmpty()){qint64 removed=0;for(auto it=sized.crbegin();it!=sized.crend()&&removed<excess;++it){named<<*it;removed+=it->bytes;}}
+   QStringList list;bool recording=false;for(const auto& item:named){list<<item.name;recording|=item.recording;}
    const auto limitText=limit==limitBytes?QStringLiteral("the 64 MB limit"):QStringLiteral("this uploader's %1 limit").arg(sizeText(limit));
-   blocking_<<Line{QStringLiteral("This page holds %1, %2 over %3. Remove %4, or share %5 on %6 own.").arg(sizeText(total),sizeText(total-limit),limitText,names(culprits),culprits.size()==1?"it":"them",culprits.size()==1?"its":"their")};
+   blocking_<<Line{QStringLiteral("This page holds %1, %2 over %3. Remove at least %2. Removing %4 is enough%5.").arg(sizeText(total),sizeText(excess),limitText,names(list),recording?QStringLiteral(", or share the recording on its own"):QString())};
   }
   int missing=0;for(const auto& v:rows_)if(!v.toObject().value("available").toBool(true))++missing;
   if(missing==1)blocking_<<Line{"1 item has no copy left.","removeUnavailable","Remove it"};else if(missing>1)blocking_<<Line{QStringLiteral("%1 items have no copy left.").arg(missing),"removeUnavailable","Remove those"};
   if(!rows.isEmpty()&&manifestBytes()>manifestLimit)blocking_<<Line{"The captions and names are too long for one page. Shorten some captions."};
-  // Notes: sharing facts first, one per fact, only while true.
+  // Notes: sharing facts first, one per fact, only while true. What the link opens to comes first, always.
+  if(!chosen.isEmpty()){
+   const bool passphrase=dest.value("encrypt").toObject().value("mode").toString()=="passphrase";
+   notes_<<Line{!encryptOn()?QStringLiteral("Anyone with the link can open this page."):passphrase?QStringLiteral("Encrypted. It also needs the passphrase."):QStringLiteral("Encrypted. Only someone with the full link can open it."),{},{},false,false};
+  }
+  int sensitive=0;for(const auto& v:rows_){const auto o=v.toObject();if(o.value("encryptedSource").toBool()||o.value("protonSource").toBool())++sensitive;}
+  if(sensitive>0&&!encryptOn()){Line line{sensitive==1&&rows.size()==1?QStringLiteral("This item was uploaded encrypted or to Proton Drive. This page isn't encrypted."):QStringLiteral("%1 of these items %2 uploaded encrypted or to Proton Drive. This page isn't encrypted.").arg(sensitive).arg(sensitive==1?"was":"were"),{},{},false,false};line.body=true;notes_<<line;}
   const auto fallback=[&]{for(const auto& v:destinations_){const auto o=v.toObject();if(o.value("profileId").toString()==defaultProfile_)return o;}return QJsonObject{};}();
   if(draft_.value("profileId").toString().isEmpty()&&!fallback.isEmpty()&&!fallback.value("pageUnavailable").toString().isEmpty()&&!chosen.isEmpty())
    notes_<<Line{QStringLiteral("%1 can't show a page, so this page goes to %2.").arg(destinationName(fallback),name),{},{},false,false};
-  int sensitive=0;for(const auto& v:rows_){const auto o=v.toObject();if(o.value("encryptedSource").toBool()||o.value("protonSource").toBool())++sensitive;}
-  if(sensitive>0&&!encryptOn())notes_<<Line{sensitive==1&&rows.size()==1?QStringLiteral("This item was uploaded encrypted or to Proton Drive. This page isn't encrypted."):QStringLiteral("%1 of these items %2 uploaded encrypted or to Proton Drive. This page isn't encrypted.").arg(sensitive).arg(sensitive==1?"was":"were"),{},{},false,false};
   if(dest.value("provider").toString()=="custom-http"&&!dest.value("deletionUrl").toBool())notes_<<Line{"This uploader has no deletion URL, so put.gd can't delete the page later.",{},{},false,false};
   if(draft_.value("editKind").toString()=="editAsNew")notes_<<Line{"Sharing makes a new link. The earlier page stays until you delete it.",{},{},false,false};
  }
@@ -535,17 +573,32 @@ void PageComposer::updateLines(){
  if(!saveError_.isEmpty())blocking_<<Line{QStringLiteral("Couldn't save the draft. %1").arg(saveError_),"retrySave","Try again"};
  if(!status_.isEmpty()){if(statusError_)blocking_<<Line{status_,{},{},true,false};else notes_<<Line{status_,{},{},false,false};}
  // Rebuild the two areas.
- while(auto* item=blockingLayout_->takeAt(0)){if(auto* w=item->widget())w->deleteLater();delete item;}
+ while(auto* item=blockingLayout_->takeAt(0)){if(auto* w=item->widget()){for(auto* b:w->findChildren<QPushButton*>())b->setProperty("deleting",true);w->deleteLater();}delete item;}
+ // One Open Destinations per destination: a later reason for the same one shows only its text.
+ bool destinationsOffered=false;
+ for(auto& line:blocking_){if(line.action=="test"||line.action=="passphrase"||line.action=="destinations"){if(destinationsOffered){line.action.clear();line.actionLabel.clear();}else destinationsOffered=true;}}
  for(const auto& line:std::as_const(blocking_)){auto* widget=new page::BlockingLine(line,blockingBox_);blockingLayout_->addWidget(widget);if(auto* button=widget->button())connect(button,&QPushButton::clicked,this,[this,action=line.action]{lineAction(action);});}
  blockingBox_->setVisible(!blocking_.isEmpty());
- while(auto* item=notesLayout_->takeAt(0)){if(auto* w=item->widget())w->deleteLater();delete item;}
+ while(auto* item=notesLayout_->takeAt(0)){if(auto* w=item->widget()){for(auto* b:w->findChildren<QPushButton*>())b->setProperty("deleting",true);w->deleteLater();}delete item;}
  for(const auto& line:std::as_const(notes_)){
   auto* row=new QWidget(notesBox_);row->setObjectName("pageNote");auto* h=new QHBoxLayout(row);h->setContentsMargins(0,0,0,0);h->setSpacing(space(Space::s));
-  auto* text=Ui::label(line.text,"secondary",row);text->setObjectName("pageNoteText");text->setTextFormat(Qt::PlainText);text->setWordWrap(true);h->addWidget(text,1);
-  if(!line.actionLabel.isEmpty()){auto* button=new QPushButton(line.actionLabel,row);button->setObjectName("pageNoteAction");Ui::role(button,"quiet");button->setProperty("uiDensity","compact");button->setAutoDefault(false);connect(button,&QPushButton::clicked,this,[this,action=line.action]{lineAction(action);});h->addWidget(button,0,Qt::AlignTop);}
+  auto* text=Ui::label(line.text,line.body?"body":"secondary",row);text->setObjectName("pageNoteText");text->setTextFormat(Qt::PlainText);text->setWordWrap(true);h->addWidget(text,line.actionLabel.isEmpty()?1:0);
+  // An action reads as one: a text action right after its note (Replace the earlier 4).
+  if(!line.actionLabel.isEmpty()){auto* button=new QPushButton(line.actionLabel,row);button->setObjectName("pageNoteAction");Ui::role(button,"textAction");button->setProperty("uiFlush",true);button->setAutoDefault(false);connect(button,&QPushButton::clicked,this,[this,action=line.action]{lineAction(action);});h->addWidget(button,0,Qt::AlignTop);h->addStretch(1);}
   notesLayout_->addWidget(row);
  }
- notesScroll_->setVisible(!notes_.isEmpty());fitNotes();
+ notesScroll_->setVisible(!notes_.isEmpty());fitNotes();rebuildTabOrder();
+ QTimer::singleShot(0,this,[this]{fitNotes();ensureFits();});
+}
+void PageComposer::ensureFits(){
+ // The reasons above the band, the band and the notes under it are always whole: the item list gives way
+ // first (it scrolls), and the window grows when even that isn't enough. A cut-off warning is one nobody sees.
+ const int w=width();if(w<=0)return;
+ const auto heightOf=[w](QWidget* widget){if(!widget||widget->isHidden())return 0;return widget->hasHeightForWidth()?widget->heightForWidth(w):widget->sizeHint().height();};
+ const int top=layout()->itemAt(0)&&layout()->itemAt(0)->layout()?layout()->itemAt(0)->layout()->totalHeightForWidth(w):0;
+ const int need=top+stack_->minimumHeight()+heightOf(blockingBox_)+heightOf(band_->parentWidget());
+ if(minimumHeight()!=need)setMinimumHeight(need);
+ if(height()<need)resize(width(),need);
 }
 void PageComposer::fitNotes(){
  if(notes_.isEmpty())return;notesBox_->layout()->activate();const int width=std::max(1,notesScroll_->viewport()->width());
@@ -559,8 +612,8 @@ void PageComposer::lineAction(const QString& action){
  else if(action=="removeUnavailable")removeUnavailable(true);else if(action=="retrySave")save();else if(action=="replaceEarlier")replaceEarlier(true);
 }
 QString PageComposer::shareBlocker()const{
- if(!loaded_)return QStringLiteral("Loading the draft.");
- if(draft_.value("rows").toArray().isEmpty())return QStringLiteral("No items yet. Select items in History and choose Share as one page.");
+ if(!loaded_||refreshing_)return QStringLiteral("Loading the draft.");
+ if(draft_.value("rows").toArray().isEmpty())return QStringLiteral("No items yet. Select items in History, then select Share as one page.");
  for(const auto& line:blocking_)if(line.blocks)return line.text;
  if(sharing_)return QStringLiteral("Sharing…");
  return {};
@@ -578,11 +631,13 @@ void PageComposer::updateBand(){
  const auto dest=destination(chosenProfile());const auto encrypt=dest.value("encrypt").toObject();
  encrypt_->setVisible(!dest.isEmpty());encrypt_->setText(encrypt.value("mode").toString()=="passphrase"?"Encrypt (passphrase)":"Encrypt");
  {const QSignalBlocker block(encrypt_);encrypt_->setChecked(encryptOn());}
+ // On reads at a glance: the padlock closed in the accent; off is the open padlock, flat.
+ encrypt_->setIcon(encryptOn()?Ui::icon("lock",Theme::current().accent):Ui::icon("lock-open"));
  const auto reason=encrypt.value("reason").toString();
  encrypt_->setToolTip(canEncrypt()?QStringLiteral("Encrypt this page. Only someone with the full link can open it"):reason);
  encrypt_->setAccessibleDescription(QString(encryptOn()?"On":"Off")+(canEncrypt()||reason.isEmpty()?QString():". "+reason));
- const qint64 total=localBundleBytes(draft_.value("title").toString(),rows,rows_);
- total_->setText(rows.isEmpty()?QString():items(int(rows.size()))+" · "+sizeText(total));total_->setToolTip(rows.isEmpty()?QString():QStringLiteral("Upload size: %1 (pages store content as text)").arg(sizeText(uploadBytes(draft_.value("title").toString(),total,encryptOn()))));
+ const qint64 total=totalBytes();int counted=0;for(const auto& v:rows_)if(v.toObject().value("available").toBool(true))++counted;
+ total_->setText(counted==0?QString():items(counted)+" · "+sizeText(total));total_->setToolTip(rows.isEmpty()?QString():QStringLiteral("Upload size: %1 (pages store content as text)").arg(sizeText(uploadBytes(draft_.value("title").toString(),total,encryptOn()))));
  const auto blocker=shareBlocker();share_->setEnabled(blocker.isEmpty());share_->setToolTip(blocker.isEmpty()?QStringLiteral("Share page (Ctrl+Enter)"):blocker);share_->setAccessibleDescription(blocker);
  placeBand();
 }
@@ -597,10 +652,21 @@ void PageComposer::placeBand(){
  for(auto* row:{firstRow_,secondRow_})while(auto* item=row->takeAt(0)){if(!item->widget())delete item;else delete item;}
  if(!wrap){firstRow_->addWidget(discard_);firstRow_->addSpacing(space(Space::m));firstRow_->addWidget(toLabel_);firstRow_->addWidget(to_);firstRow_->addWidget(encrypt_);firstRow_->addStretch(1);firstRow_->addWidget(total_);firstRow_->addWidget(share_);}
  else{firstRow_->addWidget(toLabel_);firstRow_->addWidget(to_,1);firstRow_->addWidget(encrypt_);firstRow_->addStretch(0);secondRow_->addWidget(discard_);secondRow_->addStretch(1);secondRow_->addWidget(total_);secondRow_->addWidget(share_);}
+ rebuildTabOrder();
 }
-void PageComposer::resizeEvent(QResizeEvent* e){QWidget::resizeEvent(e);QTimer::singleShot(0,this,[this]{placeBand();fitNotes();});}
-void PageComposer::showEvent(QShowEvent* e){QWidget::showEvent(e);if(!loaded_)load();QTimer::singleShot(0,this,[this]{placeBand();fitNotes();});}
-void PageComposer::changeEvent(QEvent* e){if(e->type()==QEvent::ActivationChange&&!isActiveWindow()&&saveDelay_->isActive()){saveDelay_->stop();save();}QWidget::changeEvent(e);}
+void PageComposer::resizeEvent(QResizeEvent* e){QWidget::resizeEvent(e);QTimer::singleShot(0,this,[this]{placeBand();fitNotes();ensureFits();});}
+void PageComposer::showEvent(QShowEvent* e){QWidget::showEvent(e);
+ // Opened or shown again: read the draft fresh. What it showed before it closed may be out of date (an item
+ // forgotten, its copy cleaned up, another writer's change).
+ if(!saving_&&!dirty_&&!saveDelay_->isActive())load();QTimer::singleShot(0,this,[this]{placeBand();fitNotes();fitHeightOnce();});}
+void PageComposer::fitHeightOnce(){
+ // The first time it opens on a short draft, the window is only as tall as the draft needs (never under its minimum).
+ if(fitted_||!loaded_)return;fitted_=true;if(rowWidgets_.isEmpty())return;
+ list_->layout()->activate();layout()->activate();
+ const int other=height()-scroll_->viewport()->height();const int wanted=other+list_->sizeHint().height()+space(Space::l);
+ if(wanted<height())resize(width(),std::max(minimumHeight(),wanted));
+}
+void PageComposer::changeEvent(QEvent* e){if(e->type()==QEvent::ActivationChange&&!isActiveWindow()&&saveDelay_->isActive()){saveDelay_->stop();save();}if(e->type()==QEvent::PaletteChange&&share_)updateBand();QWidget::changeEvent(e);}
 void PageComposer::hideEvent(QHideEvent* e){if(saveDelay_->isActive()){saveDelay_->stop();save();}QWidget::hideEvent(e);}
 void PageComposer::keyPressEvent(QKeyEvent* e){
  // Esc closes the window and keeps the draft, as the close button does.
@@ -637,27 +703,29 @@ void PageComposer::save(){
  if(!loaded_)return;
  if(saving_){dirty_=true;return;}
  saving_=true;dirty_=false;
- QJsonObject params{{"action","set"},{"draft",draft_},{"revision",revision_}};
+ QJsonObject params{{"action","set"},{"draft",draft_},{"revision",double(revision_)}};
  session_.request("page.draft",params,this,[this](Error error,QJsonObject answer){saved(error,answer);});
 }
 void PageComposer::saved(Error error,const QJsonObject& answer){
  saving_=false;
  if(error.code=="page_draft_conflict"){
   // Someone else (an agent, History) changed the draft first: show theirs.
-  const auto current=error.details.value("current").toObject();dirty_=false;
+  const auto current=error.details.value("current").toObject();dirty_=false;saveDelay_->stop();
   if(current.contains("draft"))apply(current);else load();
-  setStatus("The draft changed outside this window. This window shows the latest.");
+  setStatus(QStringLiteral("The draft changed. Check it, then select Share again."),true);
  }else if(error){saveError_=error.message;dirty_=true;updateLines();updateBand();}
  else{
-  revision_=answer.value("revision").toVariant().toString();saveError_.clear();
+  revision_=answer.value("revision").toInteger(-1);saveError_.clear();
   if(dirty_||saveDelay_->isActive()){if(dirty_)save();return;}
   rows_=answer.value("rows").toArray();destinations_=answer.value("destinations").toArray();defaultProfile_=answer.value("defaultProfileId").toString(defaultProfile_);
   const auto draft=answer.value("draft").toObject();if(draft.value("rows").toArray().size()==draft_.value("rows").toArray().size())draft_=draft;
   renumber();updateLines();updateBand();
-  if(reloadPending_&&session_.pageDraft().value("revision").toString()!=revision_)load();reloadPending_=false;
+  if(reloadPending_&&session_.pageDraft().value("revision").toInteger(-1)!=revision_)load();reloadPending_=false;
  }
  // Waiting work (Share, an agent's command) hears a failed save at once; otherwise once every edit is saved.
- if(error||(!saving_&&!dirty_&&!saveDelay_->isActive())){auto waiting=std::exchange(afterSave_,{});for(auto& callback:waiting)callback(error.code=="page_draft_conflict"?Error{}:error);}
+ // A conflict fails it too: what the window showed was never saved, so Share must not go ahead with the
+ // resident's draft (#2179 council: content the user never reviewed).
+ if(error||(!saving_&&!dirty_&&!saveDelay_->isActive())){auto waiting=std::exchange(afterSave_,{});for(auto& callback:waiting)callback(error);}
 }
 void PageComposer::flush(std::function<void(Error)> done){
  if(saveDelay_->isActive()){saveDelay_->stop();save();}
@@ -665,14 +733,23 @@ void PageComposer::flush(std::function<void(Error)> done){
  // Edits a failed save left behind are sent again first.
  afterSave_.append(std::move(done));if(!saving_)save();
 }
-void PageComposer::discard(bool askFirst,std::function<void(bool)> done){
+void PageComposer::discard(bool askFirst,std::function<void(Error)> done){
  // Asks only when there is typed work to lose; an untyped draft discards at once.
- if(askFirst&&typed()&&!ask("Discard draft — put.gd","Discard this draft?\nIts title and captions are lost.","Discard")){if(done)done(false);return;}
+ if(askFirst&&typed()&&!ask("Discard draft — put.gd","Discard this draft?\nIts title and captions are lost.","Discard")){if(done)done({"cancelled","Discard was cancelled.",{}});return;}
+ // Edits not yet sent are being thrown away anyway; a save already on its way is waited for, so the discard
+ // names the revision that save made and doesn't conflict with the window's own change.
  saveDelay_->stop();dirty_=false;
- session_.request("page.draft",{{"action","discard"}},this,[this,done](Error error,QJsonObject answer){
-  if(error){setStatus(error.message,true);if(done)done(false);return;}
-  revision_=answer.value("revision").toVariant().toString();draft_=QJsonObject{{"title",""},{"profileId",""},{"encrypt",QJsonValue::Null},{"rows",QJsonArray{}},{"fromPage",""},{"editKind",""}};rows_={};
-  {const QSignalBlocker block(title_);title_->clear();}marked_.clear();earlier_=0;clearAddStatus();syncRows();updateLines();updateBand();load();if(done)done(true);
+ // A conflict on that save already shows the resident's newer draft: it isn't discarded unseen.
+ if(saving_){afterSave_.append([this,done](Error error){if(error.code=="page_draft_conflict"){if(done)done(error);return;}discard(false,done);});return;}
+ QJsonObject params{{"action","discard"}};
+ // The revision the window shows, once it has read one: a draft changed since (an agent added items) is not
+ // thrown away unseen.
+ if(revision_>=0)params["revision"]=double(revision_);
+ session_.request("page.draft",params,this,[this,done](Error error,QJsonObject answer){
+  if(error.code=="page_draft_conflict"){const auto current=error.details.value("current").toObject();if(current.contains("draft"))apply(current);else load();setStatus(QStringLiteral("The draft changed. Check it, then discard it again."),true);if(done)done(error);return;}
+  if(error){setStatus(error.message,true);if(done)done(error);return;}
+  revision_=answer.value("revision").toInteger(-1);draft_=QJsonObject{{"title",""},{"profileId",""},{"encrypt",QJsonValue::Null},{"rows",QJsonArray{}},{"fromPage",""},{"editKind",""}};rows_={};
+  {const QSignalBlocker block(title_);title_->clear();}marked_.clear();earlier_=0;clearAddStatus();syncRows();updateLines();updateBand();load();if(done)done({});
  });
 }
 void PageComposer::share(std::function<void(Error,QJsonObject)> reply){
@@ -681,9 +758,16 @@ void PageComposer::share(std::function<void(Error,QJsonObject)> reply){
  flush([this,reply](Error error){
   if(error){sharing_=false;updateLines();updateBand();if(reply)reply(error,state());return;}
   // The resident takes the saved draft; the destination and Encrypt go as the window shows them.
-  QJsonObject params{{"fromDraft",true},{"profileId",chosenProfile()},{"encrypt",QJsonObject{{"enabled",encryptOn()}}},{"sensitiveText","prompt"}};
+  // The revision this window shows: the resident refuses the share when its draft changed since (an agent or
+  // History edited it), so the page is always the draft the user looked at.
+  QJsonObject params{{"fromDraft",true},{"revision",double(revision_)},{"profileId",chosenProfile()},{"encrypt",QJsonObject{{"enabled",encryptOn()}}},{"sensitiveText","prompt"}};
   session_.request("page.share",params,this,[this,reply](Error error,QJsonObject answer){
    sharing_=false;
+   if(error.code=="page_draft_conflict"){
+    // The draft changed after this window last saved it: show the resident's draft and share nothing.
+    const auto current=error.details.value("current").toObject();if(current.contains("draft"))apply(current);else load();
+    setStatus(QStringLiteral("The draft changed. Check it, then select Share again."),true);if(reply)reply(error,state());return;
+   }
    if(error){
     // Refused at admission: the composer stays open with everything in it.
     const auto text=error.code=="cleanup_busy"?QStringLiteral("Temporary files are being cleared. Wait a moment, then select Share again."):error.message;
@@ -709,7 +793,7 @@ void PageComposer::editPage(const QString& historyId,std::function<void(Error)> 
     const bool shared=asNew.value_or(record.value("uploadStatus").toString()=="uploaded");
     const auto profile=record.value("profileId").toString(record.value("operation").toObject().value("destination").toObject().value("profileId").toString());
     QJsonObject draft{{"title",page.value("title").toString()},{"profileId",profile},{"encrypt",page.value("encrypted").toBool()},{"rows",rows},{"fromPage",historyId},{"editKind",shared?"editAsNew":"edit"}};
-    session_.request("page.draft",{{"action","set"},{"draft",draft},{"revision",revision_}},this,[this,done](Error error,QJsonObject answer){
+    session_.request("page.draft",{{"action","set"},{"draft",draft},{"revision",double(revision_)}},this,[this,done](Error error,QJsonObject answer){
      if(error.code=="page_draft_conflict"){const auto current=error.details.value("current").toObject();if(current.contains("draft"))apply(current);setStatus("Share or discard this draft first, then select Edit as new page again.");if(done)done({});return;}
      if(error){setStatus(error.message,true);if(done)done(error);return;}
      marked_.clear();earlier_=0;clearAddStatus();apply(answer);if(done)done({});
@@ -749,9 +833,9 @@ QJsonObject PageComposer::encryptState()const{
 QJsonObject PageComposer::state()const{
  const auto line=[](const Line& l){QJsonObject o{{"text",l.text}};if(!l.actionLabel.isEmpty()){o["action"]=l.action;o["actionLabel"]=l.actionLabel;}return o;};
  QJsonArray blocking,notes;for(const auto& l:blocking_)blocking.append(line(l));for(const auto& l:notes_)notes.append(line(l));
- const auto rows=draft_.value("rows").toArray();const qint64 total=localBundleBytes(draft_.value("title").toString(),rows,rows_);
+ const auto rows=draft_.value("rows").toArray();const qint64 total=totalBytes();
  const auto blocker=shareBlocker();
- QJsonObject out{{"open",isVisible()},{"loaded",loaded_},{"revision",revision_},{"title",draft_.value("title").toString()},{"rows",rowsState()},{"destination",destinationState()},{"encrypt",encryptState()},
+ QJsonObject out{{"open",isVisible()},{"loaded",loaded_},{"revision",double(revision_)},{"title",draft_.value("title").toString()},{"rows",rowsState()},{"destination",destinationState()},{"encrypt",encryptState()},
   {"blocking",blocking},{"notes",notes},{"total",QJsonObject{{"items",rows.size()},{"contentBytes",total},{"text",total_->text()},{"uploadBytes",uploadBytes(draft_.value("title").toString(),total,encryptOn())}}},
   {"shareEnabled",share_->isEnabled()},{"discard",QJsonObject{{"label",discard_->text()},{"enabled",discard_->isEnabled()},{"asks",typed()}}},{"fromPage",draft_.value("fromPage").toString()},{"editKind",draft_.value("editKind").toString()},{"bandWrapped",bandWrapped_}};
  if(!blocker.isEmpty())out["shareReason"]=blocker;
@@ -772,7 +856,14 @@ void PageComposer::command(const QJsonObject& params,std::function<void(Error,QJ
  // Answers once local edits reached the resident, with the window's state.
  auto answer=[this,reply](QJsonObject extra={}){flush([this,reply,extra](Error error){auto out=state();for(auto it=extra.begin();it!=extra.end();++it)out[it.key()]=it.value();reply(error,out);});};
  auto question=[this,reply](const QString& text,const QString& button){reply({},QJsonObject{{"confirm",QJsonObject{{"text",text},{"action",button}}},{"state",state()}});};
- if(action=="open"||action=="inspect"){if(!loaded_){session_.request("page.draft",{{"action","get"}},this,[this,reply](Error error,QJsonObject a){if(!error)apply(a);reply(error,state());});return;}reply({},state());return;}
+ // open and inspect answer from a fresh page.draft get, after the window's own edits reach the resident.
+ if(action=="open"||action=="inspect"){
+  if(!live_){reply({},state());return;}
+  flush([this,reply](Error flushed){if(flushed){reply(flushed,state());return;}
+   refreshing_=true;updateBand();
+   session_.request("page.draft",{{"action","get"}},this,[this,reply](Error error,QJsonObject a){refreshing_=false;if(!error&&!saving_&&!dirty_&&!saveDelay_->isActive())apply(a);else updateBand();reply(error,state());});});
+  return;
+ }
  if(action=="close"){close();reply({},state());return;}
  if(action=="editPage"){if(!params.value("id").isString()||params.value("id").toString().isEmpty()||(params.contains("asNew")&&!params.value("asNew").isBool())){reply(invalid,{});return;}
   const std::optional<bool> asNew=params.contains("asNew")?std::optional<bool>(params.value("asNew").toBool()):std::nullopt;editPage(params.value("id").toString(),[this,reply](Error error){reply(error,state());},asNew);return;}
@@ -795,7 +886,7 @@ void PageComposer::command(const QJsonObject& params,std::function<void(Error,QJ
  if(action=="destination"){const auto id=params.value("profileId").toString();if(!params.value("profileId").isString()||destination(id).isEmpty()){reply({"page_unavailable","That destination can't show pages, or isn't saved.",{}},state());return;}setDestination(id,true);answer();return;}
  if(action=="encrypt"){if(!params.value("on").isBool()){reply(invalid,{});return;}const bool on=params.value("on").toBool();
   if(on&&!canEncrypt()){reply({"control_unavailable",destination(chosenProfile()).value("encrypt").toObject().value("reason").toString("This destination can't encrypt pages."),{}},state());return;}setEncrypt(on,true);answer();return;}
- if(action=="discard"){if(!confirmed&&typed()){question("Discard this draft? Its title and captions are lost.","Discard");return;}discard(false,[this,reply](bool){reply({},state());});return;}
+ if(action=="discard"){if(!confirmed&&typed()){question("Discard this draft? Its title and captions are lost.","Discard");return;}discard(false,[this,reply](Error error){reply(error,state());});return;}
  if(action=="share"){share(reply);return;}
  reply(invalid,{});
 }
