@@ -434,9 +434,9 @@ def _pixel_menu(ctx, labels, glyphs):
             # then scroll back to the first view, the one whose rows are clicked.
             centre = ((box[0] + box[2]) // 2, (box[1] + box[3]) // 2)
             # m74's VNC input is slow: the card can rest between wheel clicks still queued, so a
-            # settled view may be only part of the way down (v26.1201.7650, 18 rows). Scroll and
-            # read again until every row was read or the view stops moving.
-            last = image
+            # settled view may be only part of the way down (v26.1201.7650, 18 rows). Scroll again
+            # while rows are unread; only the last view counts, with the first one, so a row cut
+            # at the bottom of a part-way view is never read as text of its own.
             for attempt in range(3):
                 still = ((lambda current: _same(image, current, box)) if attempt == 0
                          else (lambda current: showing(current) is not None))
@@ -447,18 +447,16 @@ def _pixel_menu(ctx, labels, glyphs):
                 # Dismissal compares with the view now drawn, should this read fail.
                 opened.update(image=scrolled)
                 _menu_frame(ctx, 'tray-menu-scrolled')
-                view = _read_menu(ctx, scrolled, box, labels=labels)
+                rest = _read_menu(ctx, scrolled, box, labels=labels)
                 # Omarchy's card cuts the row at its top edge once scrolled; that row was read whole
-                # in an earlier view, which overlaps this one.
-                cut = tray_pixels.clipped_top(labels, view, box, first + rest)
-                view = [l for l in view if l is not cut]
-                ctx.note('tray_menu_scrolled=' + json.dumps(dict(lines=[l['text'] for l in view],
+                # in the first view, which overlaps this one.
+                cut = tray_pixels.clipped_top(labels, rest, box, first)
+                rest = [l for l in rest if l is not cut]
+                ctx.note('tray_menu_scrolled=' + json.dumps(dict(lines=[l['text'] for l in rest],
                                                                  cut_by_edge=cut['text'] if cut else None), ensure_ascii=False))
-                rest += view
                 read = tray_pixels.align(labels, first + rest)
-                if None not in read or _same(last, scrolled, box):
+                if None not in read:
                     break
-                last = scrolled
             # Back to the top, then click from a fresh read of that view: rows are clicked only where
             # they are drawn now.
             for _ in range(2):
