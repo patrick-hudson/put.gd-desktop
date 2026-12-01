@@ -319,7 +319,7 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
  connect(&session_,&UiSession::accepted,this,[this,updateDestination]{updateDestination();updateSaveStatus();});
  const auto currentGaps=[this]{QString gaps;auto actions=Settings::presentationOrder();actions<<Settings::textActionName()<<Settings::imageCopyActionName();for(const auto& action:std::as_const(actions))gaps+=unavailableSource(session_.diagnostics(),action)+'\n';
   // A hotkey the desktop now confirms differently changes the rows' shortcut column and the tooltips too.
-  for(const auto& action:Settings::shortcutOrder())gaps+=commandtext::boundHotkeys(session_.diagnostics()["shortcuts"].toObject()["bindings"].toObject()[action].toObject()).join(' ')+'\n';return gaps;};
+  {const auto document=session_.document();for(const auto& action:Settings::shortcutOrder())gaps+=shownHotkey(session_.diagnostics(),action,Settings::effectiveAction(document,action)["shortcut"].toString())+'\n';}return gaps;};
  // Seeded now: the first snapshot is not a change, and rebuilding an open popup for it re-lays out its labels (#1303).
  sourceGaps_=currentGaps();
  connect(&session_,&UiSession::statusChanged,this,[this,updateDestination,currentGaps]{
