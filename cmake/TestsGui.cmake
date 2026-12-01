@@ -69,8 +69,8 @@
   add_test(NAME gui_dialogs COMMAND test_gui_dialogs)
   # A real desktop's width (1366 px): QMessageBox sizes itself against half the screen.
   set_tests_properties(gui_dialogs PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/offscreen-one-monitor.json" TIMEOUT 60)
-  # Its wide heading is measured at the default text size, whatever the shell running ctest sets.
-  set_tests_properties(gui_dialogs PROPERTIES ENVIRONMENT_MODIFICATION "PUTGD_TEXT_SCALE=unset:")
+  # Its wide heading is measured at text scale 1, whatever the shell or the system font says.
+  set_tests_properties(gui_dialogs PROPERTIES ENVIRONMENT_MODIFICATION "PUTGD_TEXT_SCALE=set:1")
   # Contrast ratios in both schemes. Labelled `nightly`: CI's pull request test
   # step excludes the label, so it runs on pushes to nightly only.
   add_executable(test_gui_theme tests/gui/test_theme.cpp)
