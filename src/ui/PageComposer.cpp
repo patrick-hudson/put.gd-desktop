@@ -485,6 +485,16 @@ QJsonObject PageComposer::keepLocalEdits(QJsonObject theirs,bool& kept,QStringLi
 }
 void PageComposer::showAdded(const QJsonObject& answer){
  const int added=answer.value("added").toInt();
+ // #2179 Sol D2: an answer older than what the window already holds (a newer save got there first) never rolls the
+ // window back; the window reads the draft again instead.
+ if(answer.value("revision").toInteger(-1)<revision_){if(saving_||dirty_||saveDelay_->isActive())reloadPending_=true;else load();return;}
+ // #2179 Sol D1: work waiting on the window's save (a Share) was for the draft the person saw. The add moved the
+ // draft on with rows they haven't looked at, so that work is refused as a conflict, never sent with the new rows.
+ if(!afterSave_.isEmpty()&&(added>0||answer.value("revision").toInteger(-1)>revision_)){
+  setStatus(QStringLiteral("The draft changed. Check it, then select Share again."),true);
+  auto waiting=std::exchange(afterSave_,{});const Error changed{"page_draft_conflict","The page draft changed while it was being shared. Check it, then share again.",{}};
+  for(auto& callback:waiting)callback(changed);
+ }
  // A caption or title still waiting on its save isn't lost to History's add: it goes back on the rows, and is saved
  // on the draft the add made (#2179 P13).
  if(saving_||dirty_||saveDelay_->isActive()){
@@ -937,8 +947,12 @@ void PageComposer::saved(Error error,const QJsonObject& answer){
  }else if(error){saveError_=error.message;dirty_=true;updateLines();updateBand();}
  else{
   // A save answered after a newer change (History's add) already moved the draft on keeps that newer revision.
+  // Anything still waiting on this save was for the older draft: it is refused as a conflict, never released onto
+  // the newer one (#2179 Sol D1).
   if(answer.value("revision").toInteger(-1)<revision_){saveError_.clear();if(dirty_)save();else updateBand();
-   if(error||(!saving_&&!dirty_&&!saveDelay_->isActive())){auto waiting=std::exchange(afterSave_,{});for(auto& callback:waiting)callback(error);}return;}
+   auto waiting=std::exchange(afterSave_,{});const Error changed{"page_draft_conflict","The page draft changed while it was being saved. Check it, then try again.",{}};
+   if(!waiting.isEmpty())setStatus(QStringLiteral("The draft changed. Check it, then select Share again."),true);
+   for(auto& callback:waiting)callback(changed);return;}
   revision_=answer.value("revision").toInteger(-1);saveError_.clear();base_=sending_;
   if(dirty_||saveDelay_->isActive()){if(dirty_)save();return;}
   rows_=answer.value("rows").toArray();destinations_=answer.value("destinations").toArray();defaultProfile_=answer.value("defaultProfileId").toString(defaultProfile_);

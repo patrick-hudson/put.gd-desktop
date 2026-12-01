@@ -741,11 +741,29 @@ void OperationService::runCheck(Job job) {
   if(shared->payload.kind=="png"){*outcome=make({categories,prompt,true,{},cover}).runEncoded(shared->payload.bytes,destination,outputBytes,session);return QJsonObject{};}
   // Each image with its place in the selection: a file chosen twice is answered, and covered, once per place (#1898).
   QStringList images;QList<int> places;
-  for(int place=0;place<shared->payload.files.size();++place)if(checkableImage(shared->payload.files[place])){images.append(shared->payload.files[place]);places.append(place);}
+  // #2179: a page's check never opens the editor; each item is named by its place on the page. Every item is first
+  // copied privately and its size and SHA-256 compared with what the page recorded; what is classified, checked and
+  // covered is only that verified copy, never the file it came from, which may change at any time.
+  const bool page=!shared->pageLabels.isEmpty();
+  QStringList snapshots;const auto removeSnapshots=qScopeGuard([&snapshots]{for(const auto& path:std::as_const(snapshots))QFile::remove(path);});
+  if(page){
+   const auto entries=shared->op.items.first().page.value("items").toArray();
+   for(int place=0;place<shared->payload.files.size();++place){
+    const auto entry=entries.at(place).toObject();const auto bytes=qint64(entry.value("bytes").toDouble());
+    const auto staged=QStringLiteral("%1/source-%2").arg(coveredRoot).arg(place);
+    QString sha;
+    if(QDir().mkpath(coveredRoot)&&QFile::setPermissions(coveredRoot,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner)&&QFileInfo(shared->payload.files[place]).size()==bytes&&copySlice(shared->payload.files[place],0,bytes,staged)){
+     snapshots.append(staged);QFile copy(staged);if(copy.open(QIODevice::ReadOnly))sha=helperfiles::digest(copy,copy.size());}
+    if(sha.isEmpty()||sha!=entry.value("sha256").toString()){
+     outcome->error={"page_item_changed",QStringLiteral("Item %1 (%2) changed after you selected Share, so the upload didn't start. Select Edit page to fix it.").arg(place+1).arg(entry.value("name").toString()),{{"index",place}}};
+     return QJsonObject{};
+    }
+    if(checkableImage(staged)){images.append(staged);places.append(place);}
+   }
+  }
+  else for(int place=0;place<shared->payload.files.size();++place)if(checkableImage(shared->payload.files[place])){images.append(shared->payload.files[place]);places.append(place);}
   if(images.isEmpty()){outcome->check="clean";return QJsonObject{};}
   // The editor edits one image: Open in editor is offered only for a selection of one; Redact and upload for every file.
-  // #2179: a page's check never opens the editor; each item is named by its place on the page.
-  const bool page=!shared->pageLabels.isEmpty();
   const bool single=!page&&shared->payload.files.size()==1&&images.size()==1;
   for(qsizetype index=0;index<images.size();++index){
    if(session->cancelled()){outcome->error={"cancelled","Capture cancelled",{}};break;}
@@ -757,24 +775,7 @@ void OperationService::runCheck(Job job) {
    const auto identity=fileIdentity(images[index]);
    {const auto known=shared->checkedFiles.constFind(images[index]);
     shared->checkedFiles.insert(images[index],known!=shared->checkedFiles.cend()&&*known!=identity?QStringLiteral("-"):identity);}
-   // #2179: a page's item is checked from a private copy whose size and SHA-256 are what the page recorded, so the
-   // check (and a cover made from it) never sees other bytes than the page will hold.
-   QString checked=images[index];
-   const auto staged=QStringLiteral("%1/source-%2").arg(coveredRoot).arg(page?places[index]:-1);
-   const auto removeStaged=qScopeGuard([&]{if(page)QFile::remove(staged);});
-   if(page){
-    const auto entry=shared->op.items.first().page.value("items").toArray().at(places[index]).toObject();
-    const auto bytes=qint64(entry.value("bytes").toDouble());
-    QString sha;
-    if(QDir().mkpath(coveredRoot)&&QFile::setPermissions(coveredRoot,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner)&&QFileInfo(images[index]).size()==bytes&&copySlice(images[index],0,bytes,staged)){
-     QFile copy(staged);if(copy.open(QIODevice::ReadOnly))sha=helperfiles::digest(copy,copy.size());}
-    if(sha.isEmpty()||sha!=entry.value("sha256").toString()){
-     outcome->error={"page_item_changed",QStringLiteral("Item %1 (%2) changed after you selected Share, so the upload didn't start. Select Edit page to fix it.").arg(places[index]+1).arg(entry.value("name").toString()),{{"index",places[index]}}};
-     break;
-    }
-    checked=staged;
-   }
-   *outcome=make(check).runFile(checked,inputBytes,destination,outputBytes,session);
+   *outcome=make(check).runFile(images[index],inputBytes,destination,outputBytes,session);
    // #1820: a file covered automatically uploads as its covered PNG, staged privately in its place; the selection goes on.
    if(!outcome->png.isEmpty()&&!outcome->covered.isEmpty()){
     const auto folder=QStringLiteral("%1/%2").arg(coveredRoot).arg(index);
@@ -859,6 +860,9 @@ void OperationService::checkFinished(const QString& id,std::shared_ptr<Job> shar
  // Covered copies of selected files that will not upload now.
  const auto dropCovered=[&job]{discardCovered(job.replacedFiles);job.replacedFiles.clear();};
  const auto cancelled=job.cancelled->load()||outcome->error.code=="cancelled";
+ // #2179 Sol P12: a page cancelled once the check covered some of its items keeps those covers: they are adopted
+ // (journaled with the page) and its draft comes back with them, so a cancel never undoes a redaction.
+ if(cancelled&&op.action==pageAction&&!job.replacedFiles.isEmpty()){job.payload={};adoptPageCovers(std::move(job),true);next();return;}
  if(cancelled){dropCovered();job.payload={};op.cancelled=true;returnPageDraft(op);op.advance(OperationState::Cancelled);finish(op);next();return;}
  if(!outcome->png.isEmpty()){
   // Open in editor: only the editor's sanitized PNG goes on, as for Edit & upload.
@@ -900,6 +904,12 @@ void OperationService::checkFinished(const QString& id,std::shared_ptr<Job> shar
   next();return;
  }
  if(outcome->error){
+  // #2179 Sol P12: a page whose check failed after covering some items keeps those covers on its row and draft.
+  if(op.action==pageAction&&!job.replacedFiles.isEmpty()){
+   job.payload={};
+   const auto failure=outcome->error.code=="page_item_changed"?outcome->error:Error{"sensitive_check_failed",QStringLiteral("Couldn't check for sensitive text, so the upload didn't start. %1").arg(outcome->error.message),{{"cause",outcome->error.code}}};
+   adoptPageCovers(std::move(job),false,failure);next();return;
+  }
   dropCovered();
   // The helper could not check (it is missing, failed or gave no answer in time): nothing is uploaded.
   // With Keep a local copy on, the capture is still kept, as Cancel keeps it.
@@ -934,6 +944,8 @@ void OperationService::checkFinished(const QString& id,std::shared_ptr<Job> shar
   }
   enqueue(std::move(job));next();return;
  }
+ // #2179 Sol P12: Cancel at a later item keeps the covers the check made for earlier ones.
+ if(op.action==pageAction&&!job.replacedFiles.isEmpty()){job.payload={};adoptPageCovers(std::move(job),true);next();return;}
  dropCovered();
  // Cancel, or an agent's decision that never came: nothing is uploaded; the local copy follows Keep a local copy.
  // #2179: never for a page, whose own settings keep no local copy.
@@ -1860,25 +1872,26 @@ void OperationService::returnPageDraft(Operation& op) {
  draft["rows"]=rows;
  if(pageDraftReturn_(draft))page["draftReturned"]=true;
 }
-void OperationService::adoptPageCovers(Job job) {
+void OperationService::adoptPageCovers(Job job,bool cancel,Error failure) {
  // Each covered copy moves from the throw-away covered/ folder into the page's own folder, where it stays the
  // item's only source for Retry and Edit page: a rebuild never falls back to the original.
+ const bool build=!cancel&&!failure;
  const auto folder=root_+"/artifacts/"+job.op.id;const auto limit=pageLimit_;const auto database=databasePath();
  auto shared=std::make_shared<Job>(std::move(job));
- background([shared,folder,limit,database,this](Error& e){
+ background([shared,folder,limit,database,build,this](Error& e){
   auto& op=shared->op;auto& item=op.items.first();
   auto items=item.page.value("items").toArray();auto manifest=item.page.value("manifest").toObject();auto entries=manifest.value("items").toArray();
-  // Each substitution is in the journal before the next one is made, and the page is marked checked only after the
-  // last: a failure or a quit partway leaves every covered item pointing at its covered copy, never its original.
   HistoryStore store(database);
   const auto checkpoint=[&]{manifest["items"]=entries;item.page["manifest"]=manifest;item.page["items"]=items;return store.saveOperation(op,&providers_);};
   if(!shared->replacedFiles.isEmpty()){
    if(!QDir().mkpath(folder)||!QFile::setPermissions(folder,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner)){e={"page_build_failed","Couldn't keep the redacted copy for the page. Check free disk space and try again.",{}};return QJsonObject{};}
+   // Every substitution is journaled in one write, naming the place each covered copy is about to take, before any
+   // copy moves: a failure or a quit after it leaves each covered item with its copy or with none (no copy left),
+   // never one that points at its original.
+   QList<std::pair<QString,QString>> moves;
    for(auto it=shared->replacedFiles.cbegin();it!=shared->replacedFiles.cend();++it){
     const int place=it.key().toInt();if(place<0||place>=items.size()){e={"page_build_failed","Couldn't keep the redacted copy for the page.",{}};return QJsonObject{};}
-    const auto id=uuid();const auto target=folder+"/"+id;
-    // The substitution is journaled first, naming the place the covered copy is about to take: a crash before the
-    // move leaves a covered item without its copy (no copy left), never one that points at the original.
+    const auto target=folder+"/"+uuid();
     QFile file(it.value());if(!file.open(QIODevice::ReadOnly)){e={"page_build_failed","Couldn't read the redacted copy for the page.",{}};return QJsonObject{};}
     const auto sha=helperfiles::digest(file,file.size(),[]{return false;});const auto bytes=file.size();file.close();
     auto entry=items[place].toObject();entry["covered"]=true;entry["path"]=target;entry["sha256"]=sha;entry["bytes"]=double(bytes);entry["type"]=QStringLiteral("image/png");
@@ -1886,25 +1899,31 @@ void OperationService::adoptPageCovers(Job job) {
     auto name=entry.value("name").toString();if(!name.endsWith(".png",Qt::CaseInsensitive)){const QFileInfo named(name);name=(named.completeBaseName().isEmpty()?name:named.completeBaseName())+".png";}
     entry["name"]=name;items[place]=entry;
     auto shown=entries[place].toObject();shown["size"]=double(bytes);shown["type"]=QStringLiteral("image/png");shown["name"]=name;entries[place]=shown;
-    if(auto error=checkpoint()){e=error;return QJsonObject{};}
-    if(!QFile::rename(it.value(),target)){e={"page_build_failed","Couldn't keep the redacted copy for the page. Check free disk space and try again.",{}};return QJsonObject{};}
-    QFile::setPermissions(target,QFile::ReadOwner|QFile::WriteOwner);
+    moves.append({it.value(),target});
+   }
+   const auto content=pageBundleBytes(QJsonObject{{"v",1},{"title",manifest.value("title")},{"items",entries}});item.page["contentBytes"]=double(content);item.artifact.bytes=content;
+   if(auto error=checkpoint()){e=error;return QJsonObject{};}
+   for(const auto& [from,to]:std::as_const(moves)){
+    if(!QFile::rename(from,to)){e={"page_build_failed","Couldn't keep the redacted copy for the page. Check free disk space and try again.",{}};return QJsonObject{};}
+    QFile::setPermissions(to,QFile::ReadOwner|QFile::WriteOwner);
    }
    QDir().rmdir(QFileInfo(QFileInfo(shared->replacedFiles.cbegin().value()).absolutePath()).absolutePath());
    shared->replacedFiles.clear();
-   manifest["items"]=entries;item.page["manifest"]=manifest;item.page["items"]=items;
-   const auto content=pageBundleBytes(manifest);item.page["contentBytes"]=double(content);item.artifact.bytes=content;
    // Covering can make an item larger; the 64 MB limit is counted again.
-   if(content>limit){e={"page_too_large",QStringLiteral("The redacted items made this page %1, over the %2 limit, so nothing was shared. Select Edit page to remove an item.").arg(ArtifactStore::sizeText(content),ArtifactStore::sizeText(limit)),{{"contentBytes",double(content)},{"limitBytes",double(limit)}}};return QJsonObject{};}
+   if(build&&content>limit){e={"page_too_large",QStringLiteral("The redacted items made this page %1, over the %2 limit, so nothing was shared. Select Edit page to remove an item.").arg(ArtifactStore::sizeText(content),ArtifactStore::sizeText(limit)),{{"contentBytes",double(content)},{"limitBytes",double(limit)}}};return QJsonObject{};}
   }
-  item.page["checked"]=true;
-  if(auto error=checkpoint()){item.page.remove("checked");e=error;}
+  // Checked only when the check finished for every item: a cancelled or failed check never lets Retry build.
+  if(build){item.page["checked"]=true;if(auto error=checkpoint()){item.page.remove("checked");e=error;}}
   return QJsonObject{};
- },[this,shared](Error e,QJsonObject){
+ },[this,shared,cancel,failure](Error e,QJsonObject){
   auto job=std::move(*shared);discardCovered(job.replacedFiles);job.replacedFiles.clear();job.payload={};
   if(stopping_)return;
-  if(e){job.op.error=e;if(!job.op.items.isEmpty()){job.op.items.first().uploadStatus="failed";job.op.items.first().error=e;}job.op.advance(OperationState::Failed);finish(job.op);return;}
-  if(!job.op.items.isEmpty())job.op.items.first().page["checked"]=true;
+  // Covers that couldn't be adopted are not on record: no draft goes back, since it could only name the originals.
+  // The page stays on its History row, failed, saying why.
+  if(e&&!job.op.items.isEmpty())job.op.items.first().page["composer"]=false;
+  if(cancel&&!e){job.op.cancelled=true;job.op.advance(OperationState::Cancelled);finish(job.op);return;}
+  if(failure||e){job.op.error=e?e:failure;if(!job.op.items.isEmpty()){job.op.items.first().uploadStatus="failed";job.op.items.first().error=job.op.error;}
+   if(!e)returnPageDraft(job.op);job.op.advance(OperationState::Failed);finish(job.op);return;}
   job.op.advance(OperationState::Stored);enqueue(std::move(job));
  });
 }
@@ -2149,10 +2168,20 @@ Operation OperationService::run(Job job) {
  // local copy of their item; `op` changes only under itemsMutex, and every save
  // writes the whole operation from there, so a checkpoint never mixes item states.
  std::mutex itemsMutex;std::atomic_bool persisted=true;
- std::function<Error(const OperationItem&,int)> persist=[&](const OperationItem& item,int index)->Error {
-  std::lock_guard lock(itemsMutex);op.items[index]=item;HistoryStore durable(databasePath());return refused(durable.checkpointOperation(op,{item.artifact.id},&providers_));
+ // #2179 Sol P14: a page's unconfirmed SFTP partial files go into the same checkpoint as the attempt that left them,
+ // and every write keeps the ones already recorded (a worker's copy of the item may predate them).
+ const auto place=[&op](const OperationItem& item,int index){
+  const auto earlier=op.items[index].page.value("partials").toArray();op.items[index]=item;
+  if(!item.isPage())return;
+  auto partials=op.items[index].page.value("partials").toArray();
+  for(const auto& path:earlier)if(!partials.contains(path))partials.append(path);
+  if(item.error.details.value("cleanup").toString()==QLatin1String("unconfirmed"))if(const auto path=item.error.details.value("path").toString();!path.isEmpty()&&!partials.contains(QJsonValue(path)))partials.append(path);
+  if(!partials.isEmpty())op.items[index].page["partials"]=partials;
  };
- auto show=[&](const OperationItem& item,int index){std::lock_guard lock(itemsMutex);op.items[index]=item;observe(op.publicJson());};
+ std::function<Error(const OperationItem&,int)> persist=[&](const OperationItem& item,int index)->Error {
+  std::lock_guard lock(itemsMutex);place(item,index);HistoryStore durable(databasePath());return refused(durable.checkpointOperation(op,{item.artifact.id},&providers_));
+ };
+ auto show=[&](const OperationItem& item,int index){std::lock_guard lock(itemsMutex);place(item,index);observe(op.publicJson());};
  auto commit=[&](const OperationItem& item,int index)->bool {
   if(auto e=persist(item,index)){std::lock_guard lock(itemsMutex);op.error=e;op.advance(OperationState::Failed);persisted=false;return false;}
   int count=0;{std::lock_guard lock(itemsMutex);observe(op.publicJson());count=int(op.items.size());}
@@ -3026,10 +3055,10 @@ QJsonObject OperationService::cleanArtifacts(const CleanupPass& pass,Error& e) {
    // #2179: a pin taken after this pass started (a page draft, a page job) still counts: it is read here, under the
    // lock pinSources takes, so a source is either pinned before its folder goes or seen gone after.
    if(cleanupVisitForTesting_)cleanupVisitForTesting_(name);
-   if(pinnedSources().contains(name))continue;
+   if(cleanupMustKeep(name))continue;
    // The abort talks to the destination, so it runs outside the pin lock; the removal checks the pins again under it.
    abandonUploads(store,op,outcome);visited.insert(name);
-   {std::unique_lock pinned(pinsMutex_);if(pins_.contains(name))continue;
+   {std::unique_lock pinned(pinsMutex_);if(pinsPending_>0||pins_.contains(name))continue;
    if(auto error=artifacts.remove(name)) {e=error;break;}}++removed;
    logging::info(logOperation(),expired?"Expired artifacts removed":"Artifacts removed",{{"operationId",op.id},{"trigger",trigger},{"state",op.stateName()},{"items",op.items.size()},{"ageDays",age},{"failedArtifactDays",pass.failedArtifactDays}});
   }

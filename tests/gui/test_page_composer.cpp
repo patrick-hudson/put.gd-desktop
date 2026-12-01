@@ -28,6 +28,8 @@ public:
  QList<std::pair<QString,QJsonObject>> calls;
  QJsonObject pageInspect,historyDetail;
  QList<QJsonObject> shared; // the drafts page.share took
+ // With holdSets, each page.draft set is decided at once but its answer waits in `held` until the test sends it.
+ bool holdSets=false;QList<std::function<void()>> held;
  // Another writer (an agent, History) changes the draft behind the window's back.
  void changeElsewhere(const QString& caption){auto rows=draft.value("rows").toArray();auto row=rows[0].toObject();row["caption"]=caption;rows[0]=row;draft["rows"]=rows;++revision;}
  QJsonObject answer()const{
@@ -37,6 +39,7 @@ public:
  QStringList methods()const{QStringList out;for(const auto& c:calls)out<<c.first+(c.second.contains("action")?":"+c.second.value("action").toString():QString());return out;}
  RequestId request(const QString& method,const QJsonObject& params,QObject* receiver,Reply reply)override{
   calls.append({method,params});QPointer<QObject> guard(receiver);
+  if(holdSets&&method=="page.draft"&&params.value("action")=="set"){Error error;const auto out=handle(method,params,error);held.append([guard,reply,error,out]{if(guard)reply(error,out);});return ++next_;}
   QTimer::singleShot(0,this,[this,method,params,guard,reply]{if(!guard)return;Error error;const auto out=handle(method,params,error);reply(error,out);});
   return ++next_;
  }
@@ -202,6 +205,30 @@ private slots:
   // Once the window shows the resident's draft, Share sends exactly that.
   out=h.command({{"action","share"}});QCOMPARE(out.value("operationId").toString(),QString("page-operation"));
   QCOMPARE(h.resident.shared.size(),1);QCOMPARE(h.resident.shared.first().value("rows").toArray().first().toObject().value("caption").toString(),QString("Newer"));
+ }
+ // #2179 Sol D1: a Share waits for a save; History's add moves the draft on (rows the person hasn't looked at) and the
+ // window shows it; then the save's answer arrives, naming the older revision. The Share is refused as a conflict and
+ // no page.share goes out for the newer revision.
+ void aShareWaitingOnASaveNeverSharesADraftAddedMeanwhile(){
+  Harness h;QVERIFY(h.open());PUTGD_TRY_COMPARE(h.captions().size(),3);
+  h.resident.items.insert("d.png",item("d.png"));
+  h.resident.holdSets=true;
+  auto* caption=h.captions()[0];caption->setFocus();QTest::keyClicks(caption,"Mine");
+  Error shareError;bool shareDone=false;
+  h.composer.command({{"action","share"}},[&](Error e,QJsonObject){shareError=e;shareDone=true;});
+  PUTGD_TRY_COMPARE(int(h.resident.held.size()),1);QVERIFY(!shareDone);
+  // History adds an item: the resident's draft moves on, and the window adopts it while the Share still waits.
+  auto rows=h.resident.draft.value("rows").toArray();rows.append(QJsonObject{{"historyId","d.png"},{"caption",""},{"name","d.png"},{"type","image/png"},{"bytes",1000},{"sha256",QString(64,'0')}});
+  h.resident.draft["rows"]=rows;++h.resident.revision;auto added=h.resident.answer();added["added"]=1;added["leftOut"]=QJsonArray{};
+  h.composer.showAdded(added);
+  // Now the older save's answer.
+  const auto stale=h.resident.held.takeFirst();h.resident.holdSets=false;stale();
+  PUTGD_TRY_VERIFY(shareDone);
+  QCOMPARE(shareError.code,QString("page_draft_conflict"));
+  QVERIFY(!h.resident.methods().contains("page.share"));QVERIFY(h.resident.shared.isEmpty());
+  // The person's caption is not lost, and the older answer never rolls the window back from the draft History made.
+  PUTGD_TRY_COMPARE(h.captions()[0]->toPlainText(),QString("Mine"));
+  QVERIFY(h.shownOrder().contains("d.png"));PUTGD_TRY_COMPARE(h.composer.state().value("revision").toInteger(),qint64(h.resident.revision));
  }
  // A destination the person chose for the draft that can no longer show pages (or is gone) stays chosen and
  // blocks Share; the page never goes to another bucket on its own (council round 2: a wrong-bucket share is silent).
