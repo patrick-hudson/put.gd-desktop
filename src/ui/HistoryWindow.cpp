@@ -143,7 +143,8 @@ void setHistoryOutcome(QLabel* label,const QJsonObject& group){
 // A video's poster carries a play glyph and its length, so a still is never
 // mistaken for a screenshot (#112).
 bool video(const QJsonObject& record){return record["category"]=="videos"||record["mime"].toString().startsWith("video/");}
-QString missingLocalCopyHint(const QJsonObject& data){
+// forPage leaves out the download sentence: the page reason that follows it says what was lost and why.
+QString missingLocalCopyHint(const QJsonObject& data,bool forPage=false){
  const auto remote=data["remoteStatus"].toString();const auto kind=video(data)?QString("recording"):data["mime"].toString().startsWith("image/")?QString("image"):QString("file");
  QString text="No local copy is available. ";
  if(remote=="removed"||remote=="already_missing")text+="The uploaded "+kind+(remote=="removed"?" was deleted from its destination.":" is missing from its destination.")+" Check for another copy or a destination backup.";
@@ -151,14 +152,14 @@ QString missingLocalCopyHint(const QJsonObject& data){
  else if(remote=="changed"||remote=="superseded"||data["superseded"].toBool())text+="The file at the destination has changed. Check its version history or backups for the original "+kind+".";
  else if(remote=="pending"||remote=="deleting")text+="Deletion is "+QString(remote=="pending"?"pending":"in progress")+" at its destination. Check there or in backups for a copy.";
  else if(remote=="unknown")text+="Remote status is unknown. Check its destination or backups for a copy.";
- else if(data["uploadStatus"]=="uploaded")text+="You may still be able to download the uploaded "+kind+" from its destination.";
+ else if(data["uploadStatus"]=="uploaded"){if(!forPage)text+="You may still be able to download the uploaded "+kind+" from its destination.";}
  else if(data["uploadStatus"]=="unknown")text+="Upload status is unknown. Check its destination for a copy.";
  else text+="No successful upload is recorded. Check the original source or another saved copy.";
  const auto remoteOutcome=HistoryModel::remoteStateText(data),shareOutcome=HistoryModel::remoteStateText(QJsonObject{{"shareStatus",data["shareStatus"]},{"linkFinishable",data["linkFinishable"]}});auto outcome=HistoryModel::statusText(data);
  if(HistoryModel::failed(data)||(!remoteOutcome.isEmpty()&&remoteOutcome==shareOutcome)||(remoteOutcome.isEmpty()&&data["uploadStatus"]=="uploaded"&&outcome!="Uploaded")){
   outcome.remove(" · Saved previously · Local file unavailable");outcome.remove(" · Saved locally");text=outcome+". "+text;
  }
- return text;
+ return text.trimmed();
 }
 void paintVideoBadge(QPainter& p,const QRect& picture,const QString& length){
  p.save();p.setRenderHint(QPainter::Antialiasing);p.setPen(Qt::NoPen);p.setBrush(Theme::mediaScrim());
@@ -413,7 +414,7 @@ int galleryTextHeight(){return QFontMetrics(historyTitleFont()).height()+space(S
 // The picture spends only the space left after the caption and status lines.
 int galleryPicture(int cardWidth,int cardHeight){return qMax(1,qMin((cardWidth-2)*10/16,cardHeight-1-2*space(Space::m)-galleryTextHeight()));}
 }
-void HistoryWindow::metadataDocument(QTextDocument& document,const QModelIndex& index,int width,bool createdColumn,bool bounded,bool compact,bool separated,int failureFacts){
+void HistoryWindow::metadataDocument(QTextDocument& document,const QModelIndex& index,int width,bool createdColumn,bool bounded,bool compact,bool separated,int failureFacts,bool gallery){
  document.setDocumentMargin(0);document.setDefaultFont(Ui::font(Ui::Type::technical));QTextOption option;option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);document.setDefaultTextOption(option);
  const auto record=index.data(HistoryModel::RecordRole).toJsonObject();const auto& t=Theme::current();auto text=HistoryModel::failed(record)?HistoryModel::statusText(record):index.data(HistoryModel::SubtitleRole).toString();
  Q_UNUSED(createdColumn);
@@ -428,6 +429,9 @@ void HistoryWindow::metadataDocument(QTextDocument& document,const QModelIndex& 
   // Which parts may give way: 0 kind, 1 size, 2 file count, 3 destination; the rest are state words.
   QList<std::pair<int,QString>> shown;bool seenDestination=false;
   for(int i=0;i<parts.size();++i){int role=4;if(stored&&i==0&&parts[i]==kind)role=0;else if(stored&&i<=2&&parts[i]==size)role=1;else if(stored&&(parts[i].endsWith(" files")||parts[i].endsWith(" items")||parts[i]=="1 item")&&parts[i].section(' ',0,0).toInt()>0)role=2;else if(stored&&!seenDestination&&parts[i]==destination){role=3;seenDestination=true;}shown.append({role,parts[i]});}
+  // #2179: every page card in the gallery reads items · size · state, titled or untitled; its glyph says page.
+  if(gallery&&HistoryModel::isPage(record)){shown.erase(std::remove_if(shown.begin(),shown.end(),[](const auto& part){return part.first==0||part.first==3;}),shown.end());
+   const int items=HistoryModel::pageItemCount(record);if(items>0&&std::none_of(shown.begin(),shown.end(),[](const auto& part){return part.first==2;}))shown.prepend({2,items==1?QStringLiteral("1 item"):QString("%1 items").arg(items)});}
   const auto html=[&](const QList<std::pair<int,QString>>& line){QStringList spans;for(const auto& [role,part]:line)spans.append(metadataSpan(part,metadataColor(record,part,t.textMuted),role==4&&outcomePart(record,part)));return spans.join(metadataSpan(" · ",t.textMuted));};
   const auto measure=[&](const QList<std::pair<int,QString>>& line){QTextDocument probe;probe.setDocumentMargin(0);probe.setDefaultFont(document.defaultFont());probe.setHtml(html(line));return probe.idealWidth();};
   const auto without=[&](int role){auto line=shown;line.erase(std::remove_if(line.begin(),line.end(),[role](const auto& part){return part.first==role;}),line.end());return line;};
@@ -656,7 +660,7 @@ public:
   if(failed)caption.title={title.elidedText(name,titleElision(name),width)};
   else{QTextLayout layout(name,titleFont);QTextOption option;option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);layout.setTextOption(option);layout.beginLayout();auto line=layout.createLine();line.setLineWidth(width);const int end=line.textStart()+line.textLength();layout.endLayout();
    const auto rest=name.mid(end).trimmed();caption.title=rest.isEmpty()?QStringList{name}:QStringList{name.left(end).trimmed(),title.elidedText(rest,titleElision(name),width)};}
-  if(!failed){caption.detail=std::make_shared<QTextDocument>();HistoryWindow::metadataDocument(*caption.detail,i,qMax(20,width-time-space(Space::s)),false,true);caption.height=2*title.height()+space(Space::xs)+meta;return caption;}
+  if(!failed){caption.detail=std::make_shared<QTextDocument>();HistoryWindow::metadataDocument(*caption.detail,i,qMax(20,width-time-space(Space::s)),false,true,false,false,0,true);caption.height=2*title.height()+space(Space::xs)+meta;return caption;}
   const auto body=Ui::font(Ui::Type::body);const QFontMetrics bodyMetrics(body);const auto& t=Theme::current();auto line=i.data(HistoryModel::SubtitleRole).toString();if(line.isEmpty())line=HistoryModel::statusText(i.data(HistoryModel::RecordRole).toJsonObject());const auto label=line.section(" · ",0,0);
   const auto lay=[&](const QString& text,bool room=true){
    auto layout=std::make_shared<QTextLayout>(text,body);QTextOption option;option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);layout->setTextOption(option);
@@ -667,8 +671,10 @@ public:
    return layout;};
   // The time takes only spare room on the last line; it never displaces the failure text.
   caption.failure=lay(line);
-  // #2179: a failed page's tile says "Page not shared"; its Edit page on the picture is the next step.
-  if(HistoryModel::isPage(i.data(HistoryModel::RecordRole).toJsonObject()))caption.failure=lay(label);
+  // #2179: a failed page's tile gives its short cause, the first clause of its message, or "Details in ⋯" when
+  // that takes more than two lines; Edit page or Retry upload on the picture is the next step.
+  if(HistoryModel::isPage(i.data(HistoryModel::RecordRole).toJsonObject())){auto cause=line.size()>label.size()+3?line.mid(label.size()+3).section(". ",0,0).section(", so ",0,0).trimmed():QString{};while(!cause.isEmpty()&&QStringLiteral(".!?…").contains(cause.back()))cause.chop(1);
+   caption.failure=lay(cause.isEmpty()?label:label+" · "+cause);if(caption.failure->lineCount()>2)caption.failure=lay(label+" · Details in ⋯");}
   else if(caption.failure->lineCount()>2){auto fallback=lay(label+" · Details in ⋯");if(fallback->lineCount()<=2)caption.failure=fallback;}
   {auto bare=lay(caption.failure->text(),false);if(bare->lineCount()<caption.failure->lineCount()||(caption.failure->lineCount()>2&&bare->lineCount()<=2)){caption.failure=bare;caption.time=false;}}
   caption.height=title.height()+space(Space::xs)+qMax(2,caption.failure->lineCount())*bodyMetrics.height();return caption;
@@ -1241,8 +1247,9 @@ void HistoryWindow::updateInspectorLayout(){if(!split_)return;updateFooterLayout
  // its preview and buttons. Below that the inspector opens over the list.
  const int selected=table_->selectionModel()->selectedRows().size();const bool single=selected==1,gallery=grid_->isChecked();
  int inspectorWidth=qMax(Ui::scaled(380),qMax(copy_->minimumWidth(),copy_->sizeHint().width())+open_->sizeHint().width()+editAgain_->sizeHint().width()+findChild<QToolButton*>("historyInspectorMore")->sizeHint().width()+3*space(Space::s)+2*space(Space::l));
- // #2179: a page's row holds Open, QR code, Edit as new page and ⋯; the pane is wide enough for their labels.
- if(HistoryModel::isPage(currentDetail_)&&!editAsNew_->isHidden()){const auto labeled=[](QPushButton* button){QStyleOptionButton option;option.initFrom(button);option.text=button->property("historyLabel").isValid()?button->property("historyLabel").toString():button->text();option.icon=button->icon();option.iconSize=button->iconSize();return button->style()->sizeFromContents(QStyle::CT_PushButton,&option,QSize(),button).width();};
+ // #2179: a page's row holds Open, QR code, Edit as new page and ⋯. The pane is always wide enough for their
+ // labels, so selecting a page never widens it.
+ {const auto labeled=[](QPushButton* button){QStyleOptionButton option;option.initFrom(button);option.text=button->property("historyLabel").isValid()?button->property("historyLabel").toString():button->text();option.icon=button->icon();option.iconSize=button->iconSize();return button->style()->sizeFromContents(QStyle::CT_PushButton,&option,QSize(),button).width();};
   inspectorWidth=qMax(inspectorWidth,labeled(open_)+labeled(showQr_)+labeled(editAsNew_)+findChild<QToolButton*>("historyInspectorMore")->sizeHint().width()+3*space(Space::xs)+2*space(Space::l)+2);}compact_=split_->width()<Ui::scaled(420)+inspectorWidth;if((!compact_&&!detailsFromGallery_)||(!selected&&!restoringSelection_))detailsOpen_=false;
  const bool details=compact_&&detailsOpen_,back=detailsOpen_&&compact_;detailsClose_->setVisible(true);split_->setOrientation(Qt::Horizontal);
  inspectorScroll_->setMinimumWidth(compact_||details?0:inspectorWidth);inspectorScroll_->setMaximumWidth(compact_||details?QWIDGETSIZE_MAX:inspectorWidth);inspectorScroll_->setMaximumHeight(QWIDGETSIZE_MAX);
@@ -1304,8 +1311,8 @@ void HistoryWindow::updateFooterLayout(){
  filtersToggle_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);count_->setMinimumWidth(0);
  const auto tight=[&]{return available<180+controlWidth()+int(controls.size())*gap+findChild<QWidget*>("historyHeadingGroup")->minimumSizeHint().width()+space(Space::l);};
  // Page draft (N) shrinks to its glyph and count before Filter loses its word.
- // Its glyph shows at every width: "Page draft (4)", then "Draft (4)", then the count alone.
- {const int rows=session_.pageDraftRows();pageDraft_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);pageDraft_->setText(QString("Page draft (%1)").arg(rows));if(draft&&tight())pageDraft_->setText(QString("Draft (%1)").arg(rows));if(draft&&tight())pageDraft_->setText(QString::number(rows));}
+ // Its glyph shows at every width: "Page draft (4)", then the count alone.
+ {const int rows=session_.pageDraftRows();pageDraft_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);pageDraft_->setText(QString("Page draft (%1)").arg(rows));if(draft&&tight())pageDraft_->setText(QString::number(rows));}
  if(tight())filtersToggle_->setToolButtonStyle(Qt::ToolButtonIconOnly);
  const int required=180+controlWidth()+int(controls.size())*gap;
  const bool details=compact_&&detailsOpen_,selecting=selectionHeader()&&!details,wrap=!selecting&&required>available;auto* heading=findChild<QWidget*>("historyHeadingGroup");
@@ -1584,7 +1591,7 @@ void HistoryWindow::loadSelectedItem(){
  // Copy text and Show QR code stay in view when they cannot apply, disabled with the reason.
  {const auto noText=copyTextUnavailable(data),noQr=qrUnavailable(data);const bool image=data["mime"].toString().startsWith("image/");const bool uploaded=data["uploadStatus"]=="uploaded";
   g->copyText_->setVisible(image);g->copyText_->setEnabled(noText.isEmpty()&&!g->textPoll_->isActive());g->copyText_->setToolTip(noText.isEmpty()?"Copy text from this image":noText);
-  g->showQr_->setVisible(uploaded);g->showQr_->setEnabled(noQr.isEmpty());g->showQr_->setToolTip(noQr.isEmpty()?"Show the link as a QR code":noQr);}auto observed=data;observed["operation"]=g->model_->record(g->table_->currentIndex().row())["operation"];{const auto hint=missingLocalCopyHint(observed);g->capabilityHint_->setProperty("baseText",hint);g->capabilityHint_->setText(hint);}g->outcome_->setVisible(localAvailable);g->capabilityHint_->setVisible(!localAvailable);g->changeLocalCopies_->setVisible(!localAvailable);g->link_->setVisible(data["linkAvailable"].toBool());g->link_->parentWidget()->setVisible(g->copy_->isEnabled()||data["linkAvailable"].toBool());
+  g->showQr_->setVisible(uploaded);g->showQr_->setEnabled(noQr.isEmpty());g->showQr_->setToolTip(noQr.isEmpty()?"Show the link as a QR code":noQr);}auto observed=data;observed["operation"]=g->model_->record(g->table_->currentIndex().row())["operation"];{const auto hint=missingLocalCopyHint(observed);g->capabilityHint_->setProperty("baseText",hint);g->capabilityHint_->setProperty("pageBaseText",missingLocalCopyHint(observed,true));g->capabilityHint_->setText(hint);}g->outcome_->setVisible(localAvailable);g->capabilityHint_->setVisible(!localAvailable);g->changeLocalCopies_->setVisible(!localAvailable);g->link_->setVisible(data["linkAvailable"].toBool());g->link_->parentWidget()->setVisible(g->copy_->isEnabled()||data["linkAvailable"].toBool());
   // #2179: a page has no image actions and no local copy; it lists its items and starts a new page from them.
   if(HistoryModel::isPage(data)){
    for(auto* b:{g->copyImage_,g->saveAs_,g->editAgain_,g->copyText_}){b->setEnabled(false);b->hide();}g->capabilityHint_->hide();g->changeLocalCopies_->hide();g->outcome_->show();g->previewStatus_->hide();
@@ -1935,7 +1942,7 @@ void HistoryWindow::changeSharing(const QString& action){
    const auto restore=[g]{g->revoke_->setEnabled(!g->sharingAccepting_&&!g->sharingTimer_->isActive()&&g->currentDetail_.value("linkAvailable").toBool());};
    if(e){g->notify(e);restore();return;}
    if(g->selectedRecord().value("id")!=historyId){restore();return;}
-   const auto pages=pagesLine({data.value("onPages").toArray()},1);
+   const auto pages=pagesLine({data.value("onPages").toArray()},1).join(" ");
    if(!Ui::confirm(g,"Revoke share link — put.gd",QString("Revoke the share link for “%1” in %2?\nThe link stops working. The file itself stays in %2, and existing member access isn't changed.").arg(file["name"].toString(),g->destinationLabel(file))+(pages.isEmpty()?QString():"\n"+pages),"Revoke link",true)){restore();return;}
    g->startSharing("revoke",historyId);
   });
@@ -2036,12 +2043,16 @@ QDialog* HistoryWindow::deletionConfirmation(QWidget* parent,const QJsonObject& 
  // A page in this deletion gets its own sentence after the pages that keep their copies, since its own
  // deletion can fail; this goes right after what the deletion does, before the provider's mechanics.
  {QStringList lines;QList<QJsonArray> onPages;int items=0;bool alsoItems=false;
-  for(const auto& value:targets){const auto target=value.toObject();if(pageTargets.contains(target.value("historyId").toString()))continue;++items;const auto on=target.value("onPages").toArray();onPages.append(on);for(const auto& page:on){const auto o=page.toObject();if(pageTargets.contains(o.value("historyId").toString())){alsoItems=true;if(pageNames.isEmpty()||pageNames.first().isEmpty())pageNames=QStringList{o.value("title").toString().trimmed()};}}}
+  QStringList itemNames;
+  for(const auto& value:targets){const auto target=value.toObject();if(pageTargets.contains(target.value("historyId").toString()))continue;++items;const auto on=target.value("onPages").toArray();onPages.append(on);itemNames.append(names.value(target.value("historyId").toString()));for(const auto& page:on){const auto o=page.toObject();if(pageTargets.contains(o.value("historyId").toString())){alsoItems=true;if(pageNames.isEmpty()||pageNames.first().isEmpty())pageNames=QStringList{o.value("title").toString().trimmed()};}}}
   // Name the page being deleted: "this page" is ambiguous when an item's other pages are named next.
   const auto onDeleted=pageCount==1&&!pageNames.value(0).isEmpty()?"on “"+pageNames.value(0)+"”":pageCount==1?QStringLiteral("on that page"):QStringLiteral("on those pages");
   if(pageCount)lines<<(alsoItems?"Items "+onDeleted+" that you didn't select keep their own History entries and uploads.":pageCount==1?QStringLiteral("The items on it keep their own History entries and uploads."):QStringLiteral("The items on these pages keep their own History entries and uploads."));
-  if(const auto line=pagesLine(onPages,items,pageTargets);!line.isEmpty())lines<<line;
-  if(!lines.isEmpty()){auto* note=new QLabel(lines.join("\n"),dialog);note->setObjectName("deleteConfirmationPages");note->setTextFormat(Qt::PlainText);note->setWordWrap(true);box->insertWidget(box->indexOf(text)+1,note);}}
+  lines+=pagesLine(onPages,items,pageTargets,targets.size()>1?itemNames:QStringList{});
+  // One label per paragraph, closer to each other than to the rest of the dialog.
+  if(!lines.isEmpty()){auto* note=new QWidget(dialog);note->setObjectName("deleteConfirmationPages");auto* paragraphs=new QVBoxLayout(note);paragraphs->setContentsMargins(0,0,0,0);paragraphs->setSpacing(space(Space::s));
+   for(const auto& line:std::as_const(lines)){auto* label=new QLabel(line,note);label->setObjectName("deleteConfirmationPagesLine");label->setTextFormat(Qt::PlainText);label->setWordWrap(true);paragraphs->addWidget(label);}
+   note->setAccessibleName(lines.join(" "));box->insertWidget(box->indexOf(text)+1,note);}}
  // Every exact target, scrollable so a large selection keeps the dialog bounded.
  auto* list=new QWidget;auto* rows=new QVBoxLayout(list);rows->setContentsMargins(0,space(Space::m),0,space(Space::m));rows->setSpacing(space(Space::m));rows->setAlignment(Qt::AlignTop);
  for(int index=0;index<targets.size();++index){
@@ -2362,7 +2373,7 @@ void HistoryWindow::updatePageActions(){
  bool leftOut=false;for(const auto& file:record.value("records").toArray())leftOut|=pageLeftOut_.contains(file.toObject().value("id").toString());
  const bool reason=single&&!action.reason.isEmpty()&&!HistoryModel::isPage(record)&&(session_.pageDraftExists()||leftOut);
  const auto base=capabilityHint_->property("baseText").toString();const bool fold=reason&&!capabilityHint_->isHidden()&&!base.isEmpty();
- if(!base.isEmpty())capabilityHint_->setText(fold?base+' '+action.reason:base);
+ if(!base.isEmpty())capabilityHint_->setText(fold?capabilityHint_->property("pageBaseText").toString()+' '+action.reason:base);
  pageReasonShown_=reason?action.reason:QString();pageReason_->setText(reason&&!fold?action.reason:QString());pageReason_->setVisible(reason&&!fold);
 }
 void HistoryWindow::updatePageDraft(){
@@ -2415,36 +2426,41 @@ QJsonObject HistoryWindow::pageShareState()const{
   {"inspector",QJsonObject{{"isPage",HistoryModel::isPage(currentDetail_)},{"items",items},{"showAllVisible",!showAllPageItems_->isHidden()},{"unavailableReason",pageReasonShown_},
    {"editAsNew",QJsonObject{{"visible",!editAsNew_->isHidden()},{"enabled",editAsNew_->isEnabled()},{"tooltip",editAsNew_->toolTip()}}},{"recovery",retry_->isHidden()?QString():retry_->text()}}}};
 }
-// The line a deletion or a revoke adds for its items that are also on live pages: one item names its page and
-// what can be done about it; several name up to three pages. A page in the same deletion is still named.
-QString HistoryWindow::pagesLine(const QList<QJsonArray>& onPages,int items,const QSet<QString>& alsoDeleting){
- // Pages outside this deletion keep their copies; a page in it is named on its own, since its own
- // deletion can still fail and leave its copy where it is.
- QList<QJsonObject> pages,deleting;QSet<QString> seen;int itemsOn=0;
- for(const auto& list:onPages){bool onKept=false;for(const auto& value:list){const auto page=value.toObject();const auto id=page.value("historyId").toString();const bool gone=alsoDeleting.contains(id);onKept|=!gone;if(seen.contains(id))continue;seen.insert(id);(gone?deleting:pages).append(page);}if(onKept)++itemsOn;}
+// The paragraphs a deletion or a revoke adds for its items that are also on live pages: one item names its page
+// and what can be done about it; several name up to three pages. A page in the same deletion gets a paragraph of
+// its own, after the pages that keep their copies, saying what stays visible if its own deletion fails.
+QStringList HistoryWindow::pagesLine(const QList<QJsonArray>& onPages,int items,const QSet<QString>& alsoDeleting,const QStringList& itemNames){
+ QList<QJsonObject> pages,deleting;QSet<QString> seen;int itemsOn=0,itemsOnDeleting=0;QString onlyItem;
+ for(int index=0;index<onPages.size();++index){bool onKept=false,onGone=false;for(const auto& value:onPages[index]){const auto page=value.toObject();const auto id=page.value("historyId").toString();const bool gone=alsoDeleting.contains(id);onKept|=!gone;onGone|=gone;if(seen.contains(id))continue;seen.insert(id);(gone?deleting:pages).append(page);}if(onKept){++itemsOn;onlyItem=itemNames.value(index).trimmed();}if(onGone)++itemsOnDeleting;}
  if(pages.isEmpty()&&deleting.isEmpty())return {};
  const auto titled=[](const QJsonObject& page){return !page.value("title").toString().trimmed().isEmpty();};
  const auto name=[&](const QJsonObject& page){const int count=page.value("itemCount").toInt();return titled(page)?"“"+page.value("title").toString().trimmed()+"”":count==1?QStringLiteral("an untitled page (1 item)"):QString("an untitled page (%1 items)").arg(count);};
- const auto join=[](const QStringList& names){return names.size()<2?names.value(0):names.mid(0,names.size()-1).join(", ")+" and "+names.last();};
- QString gone;
- if(!deleting.isEmpty()){QStringList names;for(const auto& page:deleting.mid(0,3))names.append(name(page));
-  const auto who=deleting.size()>3?QString("%1 pages, including %2,").arg(deleting.size()).arg(join(names)):join(names);
-  gone=deleting.size()==1?who+" is in this deletion too. If deleting it fails, it keeps its own copy.":who+" are in this deletion too. If deleting one fails, that page keeps its own copy.";
-  gone[0]=gone[0].toUpper();}
- if(pages.isEmpty())return gone;
- const auto withGone=[&](QString line){return gone.isEmpty()?line:line+" "+gone;};
- QStringList named;for(const auto& page:pages.mid(0,3))named.append(name(page));
- const auto onThese=pages.size()>3?QString("%1 pages, including %2").arg(pages.size()).arg(join(named)):pages.size()==1?(titled(pages.first())?"the page "+named.first():named.first()):"pages ("+join(named)+")";
- if(items<=1&&pages.size()==1){
-  const auto page=pages.first();const auto destination=page.value("destination").toString(page.value("destinationLabel").toString());
-  const bool second=!page.value("note").toString().isEmpty()||page.value("note").toBool()||page.value("secondCopy").toBool();
-  auto line="It's also on "+onThese+", which keeps its own copy"+(second?QStringLiteral(" and may have a second copy put.gd can't delete."):QStringLiteral("."));
-  if(page.value("state").toString()=="unknown")line+=" That page's upload status is unknown. "+(destination.isEmpty()?QStringLiteral("Check its destination."):"Check "+destination+".");
-  else if(!page.value("deletable").toBool())line+=" put.gd can't delete that page from "+(destination.isEmpty()?QStringLiteral("its destination."):destination+".");
-  else line+=QStringLiteral(" Delete that page to take it down.");
-  return withGone(line);
+ const auto join=[](const QStringList& names,const QString& last){return names.size()<2?names.value(0):names.mid(0,names.size()-1).join(", ")+" "+last+" "+names.last();};
+ QStringList lines;
+ if(!pages.isEmpty()){
+  QStringList named;for(const auto& page:pages.mid(0,3))named.append(name(page));
+  const auto onThese=pages.size()>3?QString("%1 pages, including %2").arg(pages.size()).arg(join(named,"and")):pages.size()==1?(titled(pages.first())?"the page "+named.first():named.first()):"pages ("+join(named,"and")+")";
+  // A batch names its one item on those pages; a single item or a revoke says "It".
+  const auto subject=itemsOn==1&&!onlyItem.isEmpty()?onlyItem+" is":items<=1?QStringLiteral("It's"):QString{};
+  if(items<=1&&pages.size()==1){
+   const auto page=pages.first();const auto destination=page.value("destination").toString(page.value("destinationLabel").toString());
+   const bool second=!page.value("note").toString().isEmpty()||page.value("note").toBool()||page.value("secondCopy").toBool();
+   auto line=subject+" also on "+onThese+", which keeps its own copy"+(second?QStringLiteral(" and may have a second copy put.gd can't delete."):QStringLiteral("."));
+   if(page.value("state").toString()=="unknown")line+=" That page's upload status is unknown. "+(destination.isEmpty()?QStringLiteral("Check its destination."):"Check "+destination+".");
+   else if(!page.value("deletable").toBool())line+=" put.gd can't delete that page from "+(destination.isEmpty()?QStringLiteral("its destination."):destination+".");
+   else line+=QStringLiteral(" Delete that page to take it down.");
+   lines<<line;
+  }
+  else if(items<=1)lines<<subject+" also on "+onThese+", which keep their own copies. Delete those pages to take them down.";
+  else lines<<(subject.isEmpty()?QString("%1 of the selected files %2").arg(itemsOn).arg(itemsOn==1?"is":"are"):subject)+" also on "+onThese+(pages.size()==1?QStringLiteral(", which keeps its own copy."):QStringLiteral(", which keep their own copies."));
  }
- if(items<=1)return withGone("It's also on "+onThese+", which keep their own copies. Delete those pages to take them down.");
- return withGone((itemsOn==1?QStringLiteral("1 of these is"):QString("%1 of these are").arg(itemsOn))+" also on "+onThese+(pages.size()==1?QStringLiteral(", which keeps its own copy."):QStringLiteral(", which keep their own copies.")));
+ // A page in this deletion can still fail to delete, and then it keeps showing the selected items on it.
+ if(!deleting.isEmpty()&&itemsOnDeleting>0){
+  QStringList names;for(const auto& page:deleting.mid(0,3))names.append(name(page));
+  const auto which=deleting.size()>3?QString("one of the %1 pages in this deletion, including %2,").arg(deleting.size()).arg(join(names,"and")):join(names,"or");
+  const auto stay=itemsOnDeleting==1?QStringLiteral("the selected item stays visible on it."):QStringLiteral("the selected items stay visible on it.");
+  lines<<"If "+which+" can't be deleted, "+(deleting.size()==1?stay:itemsOnDeleting==1?QStringLiteral("the selected item stays visible there."):QStringLiteral("the selected items on it stay visible there."));
+ }
+ return lines;
 }
 }

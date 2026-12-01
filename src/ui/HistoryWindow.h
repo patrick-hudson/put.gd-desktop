@@ -24,7 +24,8 @@ public:HistoryWindow(UiSession&,QWidget* parent=nullptr);void refresh();QJsonObj
  static QRect failureTextArea(const QSize& row,bool gallery,bool dayHeading);
  // Row metadata, shared by the delegate and document-format regression tests.
  // failureFacts: a compact failure's first detail facts, shown between its label and time.
- static void metadataDocument(QTextDocument&,const QModelIndex&,int width,bool createdColumn,bool bounded=false,bool compact=false,bool separated=false,int failureFacts=0);
+ // gallery: a gallery card's detail line, which gives a page items · size · state.
+ static void metadataDocument(QTextDocument&,const QModelIndex&,int width,bool createdColumn,bool bounded=false,bool compact=false,bool separated=false,int failureFacts=0,bool gallery=false);
  // ui.history: drive the open page as its controls do. Actions: inspect,
  // retryLoading, copyDeletionDetails, clearFilters (scope "filters" or "all"), select (ids), clearSelection,
  // openDetails, closeDetails, expandPreview, closePreview, showSavedCopy and
@@ -52,9 +53,10 @@ public:HistoryWindow(UiSession&,QWidget* parent=nullptr);void refresh();QJsonObj
  // #2179: pages holds the targets that are pages (Delete page, and what happens to their items); a target that
  // is on live pages (its onPages) gains a line naming them.
  static QDialog* deletionConfirmation(QWidget* parent,const QJsonObject& preparation,const QHash<QString,QString>& names,const QJsonArray& profiles,int skipped=0,const QSet<QString>& pages={});
- // #2179: the line a deletion or a revoke adds for items that are also on live pages (onPages, as delete.prepare
- // and history.detail give them): empty when none is. items counts the targets, alsoDeleting the pages in the same deletion.
- static QString pagesLine(const QList<QJsonArray>& onPages,int items,const QSet<QString>& alsoDeleting={});
+ // #2179: the paragraphs a deletion or a revoke adds for items that are also on live pages (onPages, as delete.prepare
+ // and history.detail give them): empty when none is. items counts the targets, alsoDeleting the pages in the same
+ // deletion; itemNames, parallel to onPages, lets a batch name its one item on a page.
+ static QStringList pagesLine(const QList<QJsonArray>& onPages,int items,const QSet<QString>& alsoDeleting={},const QStringList& itemNames={});
 // The active operations History last read (operation.recent); activityChanged follows them.
  QJsonArray activeOperations()const;
 signals:void viewStateChanged();void activityChanged();

@@ -124,7 +124,14 @@ private slots:
   const QJsonObject receipt{{"destination",QJsonObject{{"providerId","s3"},{"profileId","archive"},{"settings",QJsonObject{{"bucket","captures"}}}}},{"objectReference",QJsonObject{{"key","step.png"}}}};
   const QJsonArray onPages{QJsonObject{{"historyId","page-1"},{"title","Reset a destination"},{"itemCount",3},{"deletable",true},{"state","uploaded"}}};
   std::unique_ptr<QDialog> dialog(HistoryWindow::deletionConfirmation(&parent,{{"targets",QJsonArray{QJsonObject{{"historyId","item-1"},{"receipt",receipt},{"onPages",onPages}}}}},{{"item-1","step.png"}},{}));
-  auto* line=dialog->findChild<QLabel*>("deleteConfirmationPages");QVERIFY(line);QVERIFY2(line->text().contains("Reset a destination"),qPrintable(line->text()));QVERIFY2(line->text().contains("which keeps its own copy"),qPrintable(line->text()));
+  auto* line=dialog->findChild<QLabel*>("deleteConfirmationPagesLine");QVERIFY(line);QVERIFY2(line->text().contains("Reset a destination"),qPrintable(line->text()));QVERIFY2(line->text().contains("which keeps its own copy"),qPrintable(line->text()));
+  // A batch with the page itself names the one item also on another page, and says what stays visible if the page's deletion fails.
+  const QJsonObject untitled{{"historyId","page-2"},{"title",""},{"itemCount",3},{"deletable",true},{"state","uploaded"}};
+  const QJsonArray batch{QJsonObject{{"historyId","page-1"},{"receipt",receipt}},QJsonObject{{"historyId","item-1"},{"receipt",receipt},{"onPages",onPages}},QJsonObject{{"historyId","item-2"},{"receipt",receipt},{"onPages",QJsonArray{onPages.first(),untitled}}}};
+  std::unique_ptr<QDialog> both(HistoryWindow::deletionConfirmation(&parent,{{"targets",batch}},{{"page-1","Reset a destination"},{"item-1","step.png"},{"item-2","forget-menu.png"}},{},0,{"page-1"}));
+  QStringList lines;for(auto* label:both->findChildren<QLabel*>("deleteConfirmationPagesLine"))lines.append(label->text());
+  QVERIFY2(lines.contains("forget-menu.png is also on an untitled page (3 items), which keeps its own copy."),qPrintable(lines.join('|')));
+  QVERIFY2(lines.contains("If “Reset a destination” can't be deleted, the selected items stay visible on it."),qPrintable(lines.join('|')));
  }
  // A link whose object was removed is never offered for copying.
  // An uploaded file whose link was not confirmed is finished by one click: the link-only

@@ -174,12 +174,14 @@ private slots:
  // and says to check it. Sharing it anyway would publish content the person never looked at (council round 1).
  void shareNeverSendsADraftTheWindowDidntShow(){
   Harness h;QVERIFY(h.open());PUTGD_TRY_COMPARE(h.captions().size(),3);
-  // A typed caption waits for its save while someone else changes the draft.
+  // A typed caption waits for its save while someone else changes the draft. The typed caption survives the
+  // conflict and reaches the resident (council round 3: typed work lost without a word), but nothing is shared.
   auto* caption=h.captions()[0];caption->setFocus();QTest::keyClicks(caption,"Mine");h.resident.changeElsewhere("Theirs");
   auto out=h.command({{"action","share"}});QCOMPARE(out.value("error").toString(),QString("page_draft_conflict"));
   QVERIFY(h.resident.shared.isEmpty());QVERIFY(h.composer.isVisible());
-  PUTGD_TRY_COMPARE(h.captions()[0]->toPlainText(),QString("Theirs"));
-  QCOMPARE(h.composer.state().value("blocking").toArray().last().toObject().value("text").toString(),QString("The draft changed. Check it, then select Share again."));
+  PUTGD_TRY_COMPARE(h.resident.draft.value("rows").toArray().first().toObject().value("caption").toString(),QString("Mine"));
+  QCOMPARE(h.captions()[0]->toPlainText(),QString("Mine"));
+  QCOMPARE(h.composer.state().value("blocking").toArray().last().toObject().value("text").toString(),QString("The draft changed. Your edits are kept. Check it, then select Share again."));
   // A change the window hasn't read yet, with nothing typed: the share is refused too.
   h.resident.changeElsewhere("Newer");out=h.command({{"action","share"}});QCOMPARE(out.value("error").toString(),QString("page_draft_conflict"));QVERIFY(h.resident.shared.isEmpty());
   PUTGD_TRY_COMPARE(h.captions()[0]->toPlainText(),QString("Newer"));

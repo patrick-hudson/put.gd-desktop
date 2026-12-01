@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-bscSzg4YSE/lNS3KZRC07hFkLJFdqPMvy7HKiJ/sd54='; style-src 'sha256-juJqnqQ75Y+U+87799XgXNQnNXedsABnWd3nr9GhAc4='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-6HLpCVlLwq7a1Kxui2vcDh00G1P1GA+4vGQgfhaCpf8='; style-src 'sha256-ZImVOOP8yY1MRSAtHhgmlbc2dqkaBaSwxwv+ghF3EQo='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -23,6 +23,8 @@ h1{font-size:16px;margin:0;font-weight:600;overflow-wrap:anywhere}
 #status.bad{color:var(--bad)}
 form{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0;max-width:480px}
 input{flex:1 1 220px;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--fg);font:inherit}
+/* One focus ring on the field: its own border turns accent, with no outline around it. */
+input:focus-visible{outline:none;border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 button,a.button{padding:8px 14px;border:1px solid var(--accent);border-radius:6px;background:transparent;color:var(--accent);font:inherit;cursor:pointer;text-decoration:none}
 #view{display:flex;justify-content:center}
 #view img{max-width:100%;max-height:80vh;cursor:zoom-in;image-rendering:auto}
@@ -48,8 +50,8 @@ figure.zoomable{grid-template-areas:"num cap dl" "body body body" "zl zl zl"}
 .scroll{display:flex;justify-content:center}
 .pic img{display:block;max-width:100%;max-height:80vh;height:auto;outline:1px solid var(--line);outline-offset:-1px}
 .pic img:not([src]){display:none}
-button.zoom{display:block;border:0;border-radius:0;padding:0;margin:0;background:none;color:inherit;font:inherit;max-width:100%;cursor:zoom-in}
-.actual button.zoom{max-width:none;flex:0 0 auto;cursor:zoom-out}
+.zoomable .pic img{cursor:zoom-in}
+.zoomable .actual img{cursor:zoom-out;flex:0 0 auto}
 button.zl{grid-area:zl;justify-self:start;border:0;padding:0;background:none;color:var(--dim);font-size:13px;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 button.zl:hover{color:var(--accent)}
 .actual .scroll{overflow-x:auto;justify-content:flex-start}
@@ -91,7 +93,13 @@ const fail=e=>say(e&&e.user?e.message:"This link is incomplete or damaged.",true
 const err=m=>{const e=new Error(m);e.user=true;return e};
 const be32=(b,o)=>((b[o]<<24)>>>0)+(b[o+1]<<16)+(b[o+2]<<8)+b[o+3];
 // KB, MB and GB at 1024, as the app shows sizes; never a byte count.
-const units=n=>{if(n<103)return n>0?"<0.1 KB":"0 KB";const u=["KB","MB","GB"];let i=0;n/=1024;while(n>=1023.95&&i<2){n/=1024;i++}return n.toFixed(1)+" "+u[i]};
+// Sizes as the app shows them: KB below 1 MB (one decimal below 10 KB), then MB or GB to two decimals at most.
+// Rounding that reaches the next unit carries into it: just under 1 MB reads 1 MB, not 1024 KB.
+const units=n=>{if(n<=0)return"0 KB";if(n<=102)return"<0.1 KB";if(n<1048576&&Math.round(n/1024)<1024)return(n/1024).toFixed(n<10240?1:0)+" KB";
+ let g=n>=1073741824,u=g?1073741824:1048576,w=Math.floor(n/u),h=Math.floor(((n%u)*100+u/2)/u);if(h===100){w++;h=0}if(!g&&w>=1024){g=true;w=1;h=0}
+ return w+(h?"."+String(h).padStart(2,"0").replace(/0+$/,""):"")+(g?" GB":" MB")};
+// A long file name cut in the middle, keeping its start and extension.
+const middle=(s,n)=>{if(s.length<=n)return s;const dot=s.lastIndexOf("."),tail=Math.min(dot>0?s.length-dot+6:8,Math.floor(n/2));return s.slice(0,n-tail-1)+"\u2026"+s.slice(-tail)};
 const cat=(a,b)=>{const c=new Uint8Array(a.length+b.length);c.set(a);c.set(b,a.length);return c};
 const pos=(i,last)=>{const p=new Uint8Array(5);new DataView(p.buffer).setUint32(0,i);p[4]=last?1:0;return p};
 const hkdf=async(ikm,salt,info)=>new Uint8Array(await S.deriveBits({name:"HKDF",hash:"SHA-256",salt,info:te.encode(info)},await S.importKey("raw",ikm,"HKDF",false,["deriveBits"]),256));
@@ -239,19 +247,18 @@ function unreadable(body,parts,at,size,name){
   finally{b.disabled=false}};
 }
 const pics=[];
-// An image larger than the column (or 80% of the screen's height) sits in a button that switches
-// fit and actual size; one that fits is a plain image. Checked again when the column changes.
+// An image larger than the column (or 80% of the screen's height) switches between fit and actual size: the
+// picture itself on a click, and the words under it for keyboards and screen readers. The image stays an image
+// with its own alt text. One that fits is a plain image. Checked again when the column changes.
 function fit(r){
  const img=r.img;if(!img.naturalWidth||!img.isConnected)return;
  const big=img.naturalWidth>r.scroll.clientWidth||img.naturalHeight>innerHeight*0.8;
  if(big&&!r.zoom){
-  // The picture switches fit and actual size on a click; the words under it are the one control keyboards and
-  // screen readers use, on one row with Download on a phone.
-  const b=el("button","zoom"),l=el("button","zl");b.type=l.type="button";b.tabIndex=-1;b.setAttribute("aria-hidden","true");
+  const l=el("button","zl");l.type="button";
   const label=()=>{const t=r.body.classList.contains("actual")?"Fit image":"View actual size";l.textContent=t;l.setAttribute("aria-label",t+", item "+r.n)};
-  const toggle=()=>{r.body.classList.toggle("actual");label()};b.onclick=toggle;l.onclick=toggle;
-  img.replaceWith(b);b.append(img);r.fig.append(l);r.fig.classList.add("zoomable");r.zoom=b;r.label=l;label();
- }else if(!big&&r.zoom){r.body.classList.remove("actual");r.label.remove();r.zoom.replaceWith(img);r.fig.classList.remove("zoomable");r.zoom=r.label=null}
+  const toggle=()=>{r.body.classList.toggle("actual");label()};img.onclick=toggle;l.onclick=toggle;
+  r.fig.append(l);r.fig.classList.add("zoomable");r.zoom=true;r.label=l;label();
+ }else if(!big&&r.zoom){r.body.classList.remove("actual");r.label.remove();img.onclick=null;r.fig.classList.remove("zoomable");r.zoom=false;r.label=null}
 }
 let refit=0;
 addEventListener("resize",()=>{cancelAnimationFrame(refit);refit=requestAnimationFrame(()=>pics.forEach(fit))});
@@ -272,13 +279,14 @@ async function item(all,parts,at,it,i){
  if(!await readable(blob))return unreadable(body,parts,at,size,name);
  let url="",woke=false,wake=()=>{};
  const link=()=>url||(url=URL.createObjectURL(blob));
- const download=(cls,text,label)=>{const a=el("a",cls,text);a.href=link();a.download=name;a.title=text;if(label)a.setAttribute("aria-label",label);
+ const download=(cls,text,label)=>{const a=el("a",cls,text);a.href=link();a.download=name;a.title=label||text;if(label)a.setAttribute("aria-label",label);
   const now=()=>li.wake();a.addEventListener("focus",now);a.addEventListener("pointerdown",now);a.addEventListener("click",now);return a};
  li.wake=()=>{if(woke)return;woke=true;if(near)near.unobserve(li);wake()};
  if(kind==="file"){
   const card=el("div","card");card.append(el("span","cardname",it.name),el("span","cardsize",units(size)),download("button","Download","Download "+it.name));body.append(card);return;
  }
- fig.append(download("dl","Download "+it.name));
+ // A long name keeps its extension: cut in the middle, in full in the tooltip and accessible name.
+ fig.append(download("dl","Download "+middle(it.name,28),"Download "+it.name));
  if(kind==="img"){
   const img=new Image(),scroll=el("div","scroll"),r={img,body,scroll,fig,n:i+1,zoom:null,label:null};
   img.alt=it.caption?"":it.name;body.classList.add("pic");scroll.append(img);body.append(scroll);pics.push(r);
