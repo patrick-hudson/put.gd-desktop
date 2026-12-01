@@ -76,9 +76,9 @@ bool draggable(const QJsonObject& row){for(const auto& value:files(row)){const a
 Payload build(const QList<QJsonObject>& rows,const std::function<bool(const QString&)>& fileExists){
  Payload payload;if(rows.isEmpty()){payload.reason="no_rows";return payload;}
  const auto exists=fileExists?fileExists:defaultExists;
- struct Offer {QString id,name,mime,path;QUrl link;};
+ struct Offer {QString id,name,mime,category,path;QUrl link;};
  QList<Offer> offers;int total=0;
- for(const auto& row:rows)for(const auto& value:files(row)){const auto file=value.toObject();++total;Offer offer{file["id"].toString(),file["name"].toString(),file["mime"].toString(),localPath(file),liveLink(file)};if(!offer.path.isEmpty()&&!exists(offer.path))offer.path.clear();offers.append(offer);}
+ for(const auto& row:rows)for(const auto& value:files(row)){const auto file=value.toObject();++total;Offer offer{file["id"].toString(),file["name"].toString(),file["mime"].toString(),file["category"].toString(),localPath(file),liveLink(file)};if(!offer.path.isEmpty()&&!exists(offer.path))offer.path.clear();offers.append(offer);}
  // The pressed row's first file that offers anything decides the kind.
  const int pressedFiles=int(files(rows.first()).size());
  for(int i=0;i<pressedFiles&&payload.kind==Payload::Kind::None;++i){if(!offers[i].path.isEmpty())payload.kind=Payload::Kind::Files;else if(offers[i].link.isValid())payload.kind=Payload::Kind::Links;}
@@ -89,8 +89,10 @@ Payload build(const QList<QJsonObject>& rows,const std::function<bool(const QStr
   // A file goes as its link only when it has no local copy: a links drag leaves local copies out.
   if(asFiles?offer.path.isEmpty():(!offer.link.isValid()||!offer.path.isEmpty()))continue;
   const auto url=asFiles?QUrl::fromLocalFile(offer.path):offer.link;if(payload.urls.contains(url))continue;
+  if(payload.urls.isEmpty())payload.category=offer.category;
   payload.urls.append(url);payload.names.append(offer.name);payload.ids.append(offer.id);only=offer;
  }
+ payload.pressedThumbnail=!offers.isEmpty()&&payload.ids.contains(offers.first().id);
  payload.leftOut=total-int(payload.urls.size());
  if(asFiles&&payload.urls.size()==1&&only.mime.startsWith("image/")){payload.imageMime=only.mime;payload.imagePath=only.path;}
  return payload;
@@ -125,31 +127,46 @@ QJsonObject describe(const Payload& payload,bool portal){
  return {{"kind",payload.kind==Payload::Kind::Files?"files":payload.kind==Payload::Kind::Links?"links":"none"},{"reason",payload.reason},{"formats",formatList},{"urls",urls},
   {"names",QJsonArray::fromStringList(payload.names)},{"ids",QJsonArray::fromStringList(payload.ids)},{"leftOut",payload.leftOut},{"actions",QJsonArray{"copy"}},{"portal",portal}};
 }
+QPoint pixmapHotSpot(){return QPoint(Ui::scaled(4),Ui::scaled(4));}
 QPixmap pixmap(const Payload& payload,const QImage& thumbnail,qreal dpr){
  const auto& t=Theme::current();const int count=int(payload.urls.size());
- const int pad=Ui::scaled(8),badge=Ui::scaled(22);
+ const int pad=Ui::space(Ui::Space::s),badge=Ui::scaled(22),radius=Ui::Metric::radius;
+ // A clear margin at the top left holds the pointer (pixmapHotSpot), so it covers neither glyph nor
+ // name, and the badge's room is always kept, so the pointer sits the same way with or without one.
+ const int lead=Ui::scaled(14),over=badge/2;
  QSizeF body;QImage picture;
- if(!thumbnail.isNull()&&payload.kind==Payload::Kind::Files){const int edge=Ui::scaled(128);picture=thumbnail.scaled(QSize(edge,edge)*dpr,Qt::KeepAspectRatio,Qt::SmoothTransformation);body=QSizeF(picture.size())/dpr;}
- const QFont font=Ui::font(Ui::Type::body);const QFontMetrics metrics(font);const int iconSize=Ui::scaled(16),cardHeight=Ui::scaled(36),textWidth=Ui::scaled(200);
- const QString name=count>1?QString("%1 %2").arg(count).arg(payload.kind==Payload::Kind::Links?"links":"files"):payload.names.value(0);
- if(picture.isNull())body=QSizeF(pad*2+iconSize+Ui::scaled(8)+qMin(textWidth,metrics.horizontalAdvance(name)),cardHeight);
- // Room for the badge over the top-right corner.
- const int over=count>1?badge/2:0;const QSize size(qCeil(body.width())+over+2,qCeil(body.height())+over+2);
+ if(!thumbnail.isNull()&&payload.kind==Payload::Kind::Files&&payload.pressedThumbnail){
+  // At most 128 logical pixels whatever the text size, and never a sliver: a tall scrolling
+  // capture or a thin strip is cropped around its centre to at least 48.
+  const int edge=qRound(128*dpr),least=qRound(48*dpr);
+  QSize size=thumbnail.size().scaled(edge,edge,Qt::KeepAspectRatio);size=QSize(qBound(least,size.width(),edge),qBound(least,size.height(),edge));
+  const auto filled=thumbnail.scaled(size,Qt::KeepAspectRatioByExpanding,Qt::SmoothTransformation);
+  picture=filled.copy(QRect(QPoint((filled.width()-size.width())/2,(filled.height()-size.height())/2),size));body=QSizeF(picture.size())/dpr;
+ }
+ const QFont font=Ui::font(Ui::Type::body);const QFontMetrics metrics(font);const int iconSize=Ui::scaled(16),cardHeight=qMax(Ui::scaled(36),metrics.height()+2*pad),textWidth=Ui::scaled(240);
+ // The card names the pressed item; the badge alone carries the count. A link shows itself, without
+ // its scheme, query or fragment (an encrypted link's key never shows).
+ const bool links=payload.kind==Payload::Kind::Links;const auto first=payload.urls.value(0);
+ const QString name=links?first.toDisplayString(QUrl::RemoveScheme|QUrl::RemoveUserInfo|QUrl::RemoveQuery|QUrl::RemoveFragment).mid(2):payload.names.value(0);
+ if(picture.isNull())body=QSizeF(pad*2+iconSize+pad+qMin(textWidth,metrics.horizontalAdvance(name)),cardHeight);
+ const QSize size(lead+qCeil(body.width())+over+2,lead+qCeil(body.height())+over+2);
  QPixmap result(size*dpr);result.setDevicePixelRatio(dpr);result.fill(Qt::transparent);
  QPainter p(&result);p.setRenderHint(QPainter::Antialiasing);p.setRenderHint(QPainter::SmoothPixmapTransform);
- const QRectF box(1,1+over,body.width(),body.height());
- if(!picture.isNull()){p.save();p.setClipPath(Ui::roundedClip(&p,box,8));p.drawImage(box,picture);p.restore();Ui::paintRoundedBox(&p,box,{},t.borderStrong,8);}
+ const QRectF box(lead,lead+over,body.width(),body.height());
+ if(!picture.isNull()){p.save();p.setClipPath(Ui::roundedClip(&p,box,radius));p.setOpacity(0.85);p.drawImage(box,picture);p.restore();Ui::paintRoundedBox(&p,box,{},t.borderStrong,radius);}
  else{
-  Ui::paintRoundedBox(&p,box,t.surfaceRaised,t.borderStrong,8);
-  const auto glyph=payload.kind==Payload::Kind::Links?"open-external":payload.imageMime.isEmpty()?"save":"image";
+  Ui::paintRoundedBox(&p,box,t.surfaceRaised,t.borderStrong,radius);
+  // The glyph History's rows use for the same file (a link pairs with Copy link's).
+  const auto& category=payload.category;
+  const auto glyph=links?"copy":category=="images"?"images":category=="videos"?"record":category=="text"?"clipboard":"document";
   const QRectF icon(box.left()+pad,box.center().y()-iconSize/2.0,iconSize,iconSize);Ui::icon(glyph).paint(&p,icon.toRect());
-  p.setFont(font);p.setPen(t.text);const qreal left=icon.right()+Ui::scaled(8);const QRectF text(left,box.top(),box.right()-pad-left,box.height());
-  p.drawText(text,Qt::AlignLeft|Qt::AlignVCenter,metrics.elidedText(name,Qt::ElideMiddle,int(text.width())));
+  const qreal left=icon.right()+pad;
+  Ui::paintText(p,QRectF(left,box.top(),box.right()-pad-left,box.height()),name,t.text,font,Qt::AlignLeft|Qt::AlignVCenter,!links&&QFileInfo(name).suffix().isEmpty()?Qt::ElideRight:Qt::ElideMiddle);
  }
  if(count>1){
   const QString number=count>99?QString("99+"):QString::number(count);const QFont strong=Ui::font(Ui::Type::metadata,true);const int width=qMax(badge,QFontMetrics(strong).horizontalAdvance(number)+Ui::scaled(10));
-  const QRectF pill(box.right()-width+over,box.top()-over,width,badge);Ui::paintRoundedBox(&p,pill,t.accent,{},badge/2.0);
-  p.setFont(strong);p.setPen(t.onAccent);p.drawText(pill,Qt::AlignCenter,number);
+  const QRectF pill(box.right()-width+over,box.top()-over,width,badge);Ui::paintRoundedBox(&p,pill,t.accent,t.borderStrong,badge/2.0);
+  Ui::paintText(p,pill,number,t.onAccent,strong,Qt::AlignCenter,Qt::ElideNone);
  }
  return result;
 }

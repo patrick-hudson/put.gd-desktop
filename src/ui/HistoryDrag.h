@@ -9,6 +9,7 @@
 #include <QList>
 #include <QMimeData>
 #include <QPixmap>
+#include <QPoint>
 #include <QStringList>
 #include <QUrl>
 #include <functional>
@@ -27,6 +28,9 @@ struct Payload {
  // Files of the dragged rows that offer neither a local copy nor a live link, or
  // only the other kind than the pressed row's.
  int leftOut=0;
+ // The first file's History category (images, videos, text, other), for its card glyph, and
+ // whether the pressed row's own first file goes, so its thumbnail shows what the drop delivers.
+ QString category;bool pressedThumbnail=false;
  // Why there is nothing to drag, for agents: "no_rows", "nothing_to_drag".
  QString reason;
  bool empty()const{return kind==Kind::None;}
@@ -47,4 +51,6 @@ QJsonObject describe(const Payload&,bool portal);
 // The picture under the pointer: the row's thumbnail, or a card with the file's
 // name; a count badge when more than one file goes.
 QPixmap pixmap(const Payload&,const QImage& thumbnail,qreal devicePixelRatio);
+// Where the pointer sits on that picture: in its clear top-left margin, off the glyph and name.
+QPoint pixmapHotSpot();
 }
