@@ -19,16 +19,16 @@ COMPONENT = {'ui/Dialog.cpp', 'ui/Dialog.h'}
 # Stock dialogs that only the component may use.
 STOCK = re.compile(r'\b(QInputDialog|QColorDialog|QErrorMessage|QProgressDialog|QFontDialog)\b')
 # A QMessageBox built anywhere else: new, on the stack, a subclass, or a static helper.
-MESSAGE_BOX = re.compile(r'new\s+QMessageBox\b|\bQMessageBox\s+\w+\s*[({;]|public\s+QMessageBox\b|make_(?:unique|shared)<QMessageBox>'
+MESSAGE_BOX = re.compile(r'new\s+QMessageBox\b|\bQMessageBox\s+\w+\s*[({;]|public\s+QMessageBox\b|make_(?:unique|shared)\s*<\s*QMessageBox\s*>'
                          r'|QMessageBox::(?:warning|information|critical|question|about|aboutQt)\s*\(')
 # A dialog built by hand: framed with Ui::frameDialog in the same .h/.cpp pair, or opted out.
-HAND_BUILT = re.compile(r'new\s+QDialog\s*\(|public\s+QDialog\b|(?<![:\w])QDialog\s+\w+\s*[({;]|make_(?:unique|shared)<QDialog>')
+HAND_BUILT = re.compile(r'new\s+QDialog\s*\(|public\s+QDialog\b|(?<![:\w])QDialog\s+\w+\s*[({;]|make_(?:unique|shared)\s*<\s*QDialog\s*>')
 FRAMED = re.compile(r'\bframeDialog\s*\(')
 OPT_OUT = 'dialog-frame:'
 FILE_CHOOSER = {'ui/FileDialog.cpp', 'ui/FileDialog.h'}
 # A file chooser built outside FileDialog: new, on the stack, a subclass, or a static helper.
 FILE_DIALOG = re.compile(r'new\s+QFileDialog\b|(?<![:\w])QFileDialog\s+\w+\s*[({;]|public\s+QFileDialog\b'
-                         r'|make_(?:unique|shared)<QFileDialog>|QFileDialog::get\w+\s*\(')
+                         r'|make_(?:unique|shared)\s*<\s*QFileDialog\s*>|QFileDialog::get\w+\s*\(')
 
 
 def code(line):
@@ -57,7 +57,7 @@ def check(src):
         if path.suffix not in {'.cpp', '.h', '.hpp'} or not path.is_file():
             continue
         relative = path.relative_to(src).as_posix()
-        if relative in COMPONENT or relative in FILE_CHOOSER:
+        if relative in FILE_CHOOSER:
             continue
         name = path.relative_to(src.parent).as_posix()
         stem = path.with_suffix('').relative_to(src).as_posix()
@@ -72,7 +72,10 @@ def check(src):
         def lines(pattern):
             return {bisect.bisect_right(starts, match.start()): match for match in pattern.finditer(text)}
 
-        stock, message_box, file_dialog = lines(STOCK), lines(MESSAGE_BOX), lines(FILE_DIALOG)
+        # The component builds the stock dialogs; only the file chooser check applies to it.
+        component = relative in COMPONENT
+        stock, message_box, file_dialog = ({}, {}, lines(FILE_DIALOG)) if component else (
+            lines(STOCK), lines(MESSAGE_BOX), lines(FILE_DIALOG))
         for number in sorted(set(stock) | set(message_box) | set(file_dialog)):
             if number in stock:
                 problems.append((name, number, f'{stock[number].group(1)} is a stock dialog; use Ui::askText or '
@@ -82,7 +85,7 @@ def check(src):
                                                 'Ui::showHelp (src/ui/Dialog.h)'))
             else:
                 problems.append((name, number, 'a QFileDialog outside FileDialog; use FileDialog (src/ui/FileDialog.h)'))
-        for match in HAND_BUILT.finditer(text):
+        for match in ([] if component else HAND_BUILT.finditer(text)):
             number = bisect.bisect_right(starts, match.start())
             # Every construction counts, so a second dialog can't hide behind a framed one.
             if OPT_OUT not in raw[number - 1] and (number < 2 or OPT_OUT not in raw[number - 2]):
@@ -162,9 +165,10 @@ class Detection(unittest.TestCase):
         src = self.tree(**{'ui/A.cpp': 'auto* d=new\n    QDialog(this);\n',
                            'ui/B.cpp': 'auto* b=new\n    QMessageBox(QMessageBox::Warning,"t","x");\n',
                            'ui/C.h': 'class C final:\n public\n QDialog {\n',
-                           'ui/D.cpp': '// dialog-frame: a viewer\nauto* d=new\n    QDialog(this);\n'})
+                           'ui/D.cpp': '// dialog-frame: a viewer\nauto* d=new\n    QDialog(this);\n',
+                           'ui/E.cpp': 'auto d=std::make_unique<\n    QDialog>(this);\n'})
         self.assertEqual(sorted((name, line) for name, line, _ in check(src)),
-                         [('src/ui/A.cpp', 1), ('src/ui/B.cpp', 1), ('src/ui/C.h', 2)])
+                         [('src/ui/A.cpp', 1), ('src/ui/B.cpp', 1), ('src/ui/C.h', 2), ('src/ui/E.cpp', 1)])
 
     def test_a_file_chooser_outside_file_dialog_is_found(self):
         src = self.tree(**{'ui/A.cpp': 'auto* d=new QFileDialog(this);\n'
@@ -175,6 +179,9 @@ class Detection(unittest.TestCase):
                                        'auto o=QFileDialog::DontUseNativeDialog;\n'
                                        'QPointer<QFileDialog> fallback_;\n'})
         self.assertEqual([line for _, line, _ in check(src)], [1, 2, 3, 4])
+        # Only FileDialog builds one; the dialog component doesn't either.
+        self.assertEqual(check(self.tree(**{'ui/Dialog.cpp': 'QFileDialog chooser(this);\n'})),
+                         [('src/ui/Dialog.cpp', 1, 'a QFileDialog outside FileDialog; use FileDialog (src/ui/FileDialog.h)')])
 
 
 if __name__ == '__main__':
