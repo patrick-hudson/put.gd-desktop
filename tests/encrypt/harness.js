@@ -12,15 +12,15 @@
   const n=c.pattern,o=new Uint8Array(n);for(let i=0;i<n;i++)o[i]=(i*31+7)%251;return o};
  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
  const frame=document.getElementById("frame");
- async function load(url){
+ async function load(url,until,tries=1200){
   // Only the page asked for counts: on a slow machine the previous page can still be in the frame.
   const want=new URL(url,location.href).pathname;
   frame.src="about:blank";
   for(let i=0;i<100;i++){await sleep(20);const d=frame.contentDocument;if(d&&d.URL==="about:blank")break}
   frame.src=url;
-  for(let i=0;i<1200;i++){await sleep(100);const d=frame.contentDocument;if(!d||d.URL==="about:blank"||new URL(d.URL).pathname!==want||d.readyState==="loading")continue;
+  for(let i=0;i<tries;i++){await sleep(100);const d=frame.contentDocument;if(!d||d.URL==="about:blank"||new URL(d.URL).pathname!==want||d.readyState==="loading")continue;
    const st=d.documentElement.dataset.state,ask=d.getElementById("ask");
-   if(st||(ask&&!ask.hidden))return d}
+   if(until?until(d):st||(ask&&!ask.hidden))return d}
   return frame.contentDocument;
  }
  async function waitState(d){for(let i=0;i<1200;i++){if(d.documentElement.dataset.state)return d.documentElement.dataset.state;const a=d.getElementById("ask");if(a&&!a.hidden)return "ask";await sleep(100)}return "timeout"}
@@ -81,6 +81,11 @@
    const url="/pageform/"+v.id+".html#"+(v.encrypt?frag(unhex(v.link)):"v1.ignored");
    // The first screen loads even when the observer never calls back (a reader that renders the
    // page once); every other item loads as it comes near, below.
+   // A one-shot reader at its worst: no observer callback and no blob read ever settles. The first screen's
+   // images still have their sources, so nothing on the way to them waits.
+   {const o=await load("/pageform-stalled/"+v.id+".html#"+(v.encrypt?frag(unhex(v.link)):""),x=>x.querySelector("#items>li"),100);await sleep(300);
+    const imgs=o?[...o.querySelectorAll("#items>li img")]:[];
+    note(v.id,form+": first screen gets its sources with every blob read stalled",imgs.length>0&&imgs.every(x=>(x.getAttribute("src")||"").startsWith("blob:")),imgs.length+" "+imgs.map(x=>!!x.getAttribute("src")).join())}
    {const n=await load("/pageform-noobserver/"+v.id+".html#"+(v.encrypt?frag(unhex(v.link)):""));const ns=await waitState(n);
     const first=n.querySelector("#items>li img"),text=n.querySelector("#items>li pre");await settle(first);
     for(let j=0;j<50&&text&&text.textContent==="";j++)await sleep(100);
