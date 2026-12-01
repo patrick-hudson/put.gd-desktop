@@ -7,7 +7,10 @@ vector with WebCrypto and checks the bytes equal the C++ containers in
 tests/fixtures/encrypt/vectors.json, then opens each encrypted page as a recipient would:
 inline and split forms, passphrase, wrong key, missing key, changed data, a missing
 data file, and a file too large for the browser to read back (saved through the save picker,
-or a plain message without one). The server records every request; a page that asks for anything but itself
+or a plain message without one). Pages (#2179) open in both forms, encrypted and plain: every
+item in order with its caption as text, an item without a caption with its number only, and an
+item the browser can't read back leaving the others shown. A plain form that isn't a page opens
+nothing. The server records every request; a page that asks for anything but itself
 and, in the split form, its one ./NAME.bin fails the run (the CSP check). Needs only
 the Python standard library and the browsers.
 
@@ -47,6 +50,36 @@ window.showSaveFilePicker=async o=>{const parts=[];window.savedName=o&&o.suggest
   close:async()=>{let n=0;for(const x of parts)n+=x.length;const all=new Uint8Array(n);n=0;for(const x of parts){all.set(x,n);n+=x.length}window.saved=all}})}};
 </script>"""
 NO_PICKER = LARGE.replace(b"window.showSaveFilePicker=async", b"window.showSaveFilePicker=undefined;window.unusedPicker=async")
+# Test only: one page item (the one of UNREADABLE bytes) can't be read back; the rest can.
+UNREADABLE = 3001
+ONE_ITEM = (b"""<script>
+(()=>{const slice=Blob.prototype.slice,read=Blob.prototype.arrayBuffer;
+Blob.prototype.slice=function(...a){const r=slice.apply(this,a);if(this.size===%d||this.bad)r.bad=true;return r};
+Blob.prototype.arrayBuffer=function(){return this.bad?Promise.reject(new DOMException("unreadable","NotReadableError")):read.call(this)}})();
+</script>""" % UNREADABLE) + LARGE.replace(b"Blob.prototype.arrayBuffer=function(){return Promise.reject(new DOMException(\"unreadable\",\"NotReadableError\"))};\n", b"")
+ONE_ITEM_NO_PICKER = ONE_ITEM.replace(b"window.showSaveFilePicker=async", b"window.showSaveFilePicker=undefined;window.unusedPicker=async")
+PAGES = {v["id"]: v for v in VECTORS.get("pages", [])}
+
+
+def plain_element(stream: bytes) -> bytes:
+    return b'<script id="putgd-sealed" type="application/octet-stream" data-form="plain">' + base64.b64encode(stream) + b"</script>"
+
+
+def page_html(element: bytes, before: bytes = b"") -> bytes:
+    prefix, suffix = VIEWER.split(MARKER)
+    if before:
+        prefix = prefix.replace(b"<head>\n", b"<head>\n" + before + b"\n", 1)
+    return prefix + element + suffix
+
+
+def page_form(vid: str, before: bytes = b"") -> bytes | None:
+    v = PAGES.get(vid)
+    if not v:
+        return None
+    if v["encrypt"]:
+        element = b'<script id="putgd-sealed" type="application/octet-stream" data-form="inline">' + v["container"].encode() + b"</script>"
+        return page_html(element, before)
+    return page_html(plain_element(base64.b64decode(v["stream"])), before)
 
 
 def page(container: bytes | None, split: bool = False, vid: str = "", before: bytes = b"") -> bytes:
@@ -97,6 +130,17 @@ def handler(run: Run):
             match = re.fullmatch(r"/(large|large-nosave)/(\w+)\.bin", path)
             if match and match.group(2) in run.containers:
                 return self.send(200, run.containers[match.group(2)], "application/octet-stream")
+            match = re.fullmatch(r"/(pageform|pageform-one|pageform-one-nosave)/(\w+)\.html", path)
+            if match and match.group(2) in PAGES:
+                before = {"pageform": b"", "pageform-one": ONE_ITEM, "pageform-one-nosave": ONE_ITEM_NO_PICKER}[match.group(1)]
+                return self.send(200, page_form(match.group(2), before), "text/html")
+            match = re.fullmatch(r"/plainfile/(\w+)\.html", path)
+            if match and match.group(1) in run.containers:
+                # A single file in the plain form: the viewer shows only pages there.
+                v = next(x for x in VECTORS["vectors"] if x["id"] == match.group(1))
+                body = {"text": lambda c: c["text"].encode()}["text"](v["content"])
+                meta = json.dumps({"name": v["name"], "size": len(body), "type": v["type"]}, separators=(",", ":")).encode()
+                return self.send(200, page_html(plain_element(len(meta).to_bytes(4, "big") + meta + body)), "text/html")
             match = re.fullmatch(r"/(page|split|tampered|split-missing)/(\w+)\.html", path)
             if match and match.group(2) in run.containers:
                 form, vid = match.groups()
@@ -142,7 +186,8 @@ def browser_command(name: str, url: str, profile: str) -> list[str] | None:
 
 
 ALLOWED = re.compile(r"^/(harness\.html|harness\.js|reference_encrypt\.js|vectors\.json|result|container/\w+|"
-                     r"(page|split|tampered|split-missing|large|large-nosave)/\w+\.html|(split|split-missing|large|large-nosave)/\w+\.bin)$")
+                     r"(page|split|tampered|split-missing|large|large-nosave|pageform|pageform-one|pageform-one-nosave|plainfile)/\w+\.html|"
+                     r"(split|split-missing|large|large-nosave)/\w+\.bin)$")
 
 
 def run_browser(name: str, timeout: float) -> list[str]:

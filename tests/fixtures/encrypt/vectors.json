@@ -1,5 +1,94 @@
 {
-    "about": "Encrypted link format v1 test vectors (#2079). tests/unit/test_encrypt.cpp checks C++ encrypts each to containerSha256 and opens it; tests/encrypt/browser_vectors.py checks Firefox and Chromium do the same. Pattern bytes: (i*31+7) % 251. Large containers are kept by hash only. The plaintexts and the PGDSEAL1 containers are v1 format data and keep the feature's original name.",
+    "about": "Encrypted link format v1 test vectors (#2079). tests/unit/test_encrypt.cpp checks C++ encrypts each to containerSha256 and opens it; tests/encrypt/browser_vectors.py checks Firefox and Chromium do the same. Pattern bytes: (i*31+7) % 251. Large containers are kept by hash only. The plaintexts and the PGDSEAL1 containers are v1 format data and keep the feature's original name. pages (#2179) are bundles of their items (src/encrypt/PageBundle.h): the encrypted one opens with its link key, the plain one is the viewer's plain form's stream (meta and bundle); both are checked here and in browser_vectors.py.",
+    "pages": [
+        {
+            "bundleSha256": "7322e522b912e8b07b7c8acb1fadcfcc5ed15c13ba5b225b8fc9d5b8ec663b72",
+            "container": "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",
+            "containerSha256": "135d22fa0e05a891885a01a1436e567bd4666dd2ed232fa5ed0136e705411204",
+            "encrypt": true,
+            "id": "page",
+            "items": [
+                {
+                    "caption": "Open Settings → Destinations.",
+                    "content": {
+                        "hex": "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201a0f3a1a50000000049454e44ae426082"
+                    },
+                    "name": "settings.png",
+                    "type": "image/png"
+                },
+                {
+                    "caption": "",
+                    "content": {
+                        "text": "step two: nothing to caption\n"
+                    },
+                    "name": "notes.txt",
+                    "type": "text/plain"
+                },
+                {
+                    "caption": "<img src=x onerror=\"parent.pwned=1\"> stays text",
+                    "content": {
+                        "text": "<!doctype html><p>only downloads</p><script>parent.pwned=2</script>"
+                    },
+                    "name": "page.html",
+                    "type": "text/html"
+                },
+                {
+                    "caption": "Then select Forget.\nThe destination's files stay.",
+                    "content": {
+                        "pattern": 3001
+                    },
+                    "name": "pattern.bin",
+                    "type": "application/octet-stream"
+                }
+            ],
+            "link": "74ba77e3fe920edfbafcf6590b78468e66f3f57d09d18057ad76d9a0dee2dcf6",
+            "noncePrefix": "1b70e8bcc8205f",
+            "salt": "8b5e55634d5a22789b75133e0eff1c2b44914cf138cb1170be953dcd4ead92f0",
+            "title": "Reset a destination"
+        },
+        {
+            "bundleSha256": "f69d7ffe7ae33784b59ab6567bd2fcd812df4b4def26f1b0f7630e63a57470e4",
+            "encrypt": false,
+            "id": "plainpage",
+            "items": [
+                {
+                    "caption": "Open Settings → Destinations.",
+                    "content": {
+                        "hex": "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201a0f3a1a50000000049454e44ae426082"
+                    },
+                    "name": "settings.png",
+                    "type": "image/png"
+                },
+                {
+                    "caption": "",
+                    "content": {
+                        "text": "step two: nothing to caption\n"
+                    },
+                    "name": "notes.txt",
+                    "type": "text/plain"
+                },
+                {
+                    "caption": "<img src=x onerror=\"parent.pwned=1\"> stays text",
+                    "content": {
+                        "text": "<!doctype html><p>only downloads</p><script>parent.pwned=2</script>"
+                    },
+                    "name": "page.html",
+                    "type": "text/html"
+                },
+                {
+                    "caption": "Then select Forget.\nThe destination's files stay.",
+                    "content": {
+                        "pattern": 3001
+                    },
+                    "name": "pattern.bin",
+                    "type": "application/octet-stream"
+                }
+            ],
+            "stream": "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",
+            "streamSha256": "d2a61c44400f7de841099314fccf6f95c75965faefd5b017ebf8164e80d6eba8",
+            "title": ""
+        }
+    ],
     "schemaVersion": 1,
     "vectors": [
         {

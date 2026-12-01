@@ -1,15 +1,27 @@
 #include "EncryptPage.h"
+#include "CompiledViewers.h"
 #include <QCryptographicHash>
+#include <iterator>
 namespace putgd::encrypt {
 // Written by tools/encrypt/pin_viewer.py; a change to viewer.html changes it deliberately.
-const char viewerSha256[]="3f271e733ddbb3ab7921d52a7dc8256a8eb6fdbb7a61409371a4961ef6f3d042";
-extern const unsigned char encryptViewerBytes[];
-extern const unsigned long long encryptViewerSize;
+const char viewerSha256[]="26dcca067a38dc444016c5146ea4718850fb0f2fb683dc95bc8994fee0122700";
+// Written by tools/encrypt/pin_viewer.py: every viewer released before the current one, oldest
+// first, each kept as src/encrypt/viewers/<sha256>.html. Never remove one: links already shared
+// carry it.
+const char* const earlierViewerSha256[]={
+ // earlier-viewers-begin
+ "3f271e733ddbb3ab7921d52a7dc8256a8eb6fdbb7a61409371a4961ef6f3d042",
+ // earlier-viewers-end
+ nullptr};
+const int earlierViewerCount=int(std::size(earlierViewerSha256))-1;
 namespace {
 // v1 format identifiers; they keep the feature's original name so existing vectors and links stay valid. The data element's id, putgd-sealed, is one of them.
 const QByteArray marker=QByteArrayLiteral("<!--putgd-sealed-->");
 const QByteArray inlineCsp=QByteArrayLiteral("connect-src 'none'");
 const QByteArray splitCsp=QByteArrayLiteral("connect-src 'self'");
+const QByteArray splitOpen=QByteArrayLiteral("<script id=\"putgd-sealed\" type=\"application/octet-stream\" data-form=\"split\" data-bin=\"");
+const QByteArray inlineOpen=QByteArrayLiteral("<script id=\"putgd-sealed\" type=\"application/octet-stream\" data-form=\"inline\">");
+const QByteArray plainOpen=QByteArrayLiteral("<script id=\"putgd-sealed\" type=\"application/octet-stream\" data-form=\"plain\">");
 Error changed() {return {"encrypt_page_changed","This page isn't put.gd's encrypted-link viewer, or it was changed.",{}};}
 bool base64Text(const QByteArray& text) {
  if(text.size()%4)return false;
@@ -19,17 +31,31 @@ bool base64Text(const QByteArray& text) {
   return false;}
  return true;
 }
+QByteArray sha(const QByteArray& bytes) {return QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex();}
+// A viewer as pages are checked against it: whole, with one marker and the inline CSP once.
+bool wellFormed(const QByteArray& page) {return page.count(marker)==1&&page.count(inlineCsp)==1&&!page.contains(splitCsp);}
 }
 QByteArray viewer() {return QByteArray(reinterpret_cast<const char*>(encryptViewerBytes),qsizetype(encryptViewerSize));}
 bool viewerIntact() {
  const auto page=viewer();
- return QCryptographicHash::hash(page,QCryptographicHash::Sha256).toHex()==QByteArray(viewerSha256)&&page.count(marker)==1&&page.count(inlineCsp)==1&&!page.contains(splitCsp);
+ return sha(page)==QByteArray(viewerSha256)&&wellFormed(page);
 }
-QByteArray pagePrefix(bool split) {
+QByteArray earlierViewer(const QByteArray& pin) {
+ bool listed=false;for(int i=0;i<earlierViewerCount;++i)if(pin==earlierViewerSha256[i])listed=true;
+ if(!listed)return {};
+ for(const auto* compiled=encryptEarlierViewers;compiled->sha256;++compiled) {
+  if(pin!=compiled->sha256)continue;
+  const QByteArray page(reinterpret_cast<const char*>(compiled->bytes),qsizetype(compiled->size));
+  return sha(page)==pin&&wellFormed(page)?page:QByteArray();
+ }
+ return {};
+}
+QByteArray pagePrefix(PageForm form) {
  auto head=viewer();head.truncate(head.indexOf(marker));
- if(split)head.replace(inlineCsp,splitCsp);
+ if(form==PageForm::Split)head.replace(inlineCsp,splitCsp);
  return head;
 }
+QByteArray pagePrefix(bool split) {return pagePrefix(split?PageForm::Split:PageForm::Inline);}
 QByteArray pageSuffix() {const auto page=viewer();return page.mid(page.indexOf(marker)+marker.size());}
 QByteArray probePage() {
  static const QByteArray container=QByteArrayLiteral("UEdEU0VBTDEBAAAAABAAAAAAAAADa1R8loijOZDLopPqh3yF/iPaaYootZrv7DwsRokmQu+87nchyoEAAAAAAJnbfqrab+ZMLDuTno2a6/GmFds8T4HIhSKB9qlyVw85lZVDKp4CAkBDDzKkU2rir3YgnrQKW6hWxG0DrGZ9Z2AaKJtAHQgAFzvzWsFAoelvXhrP7xA5LHkYoGnN5FskiRVPGe20yQB8oR92ecQiaVO+dEDa9ZBpptDdmrKuPd7g1PzqfA==");
@@ -42,31 +68,44 @@ bool validBinName(const QString& name) {
  for(const QChar c:stem)if(!((c>='A'&&c<='Z')||(c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='_'||c=='-'))return false;
  return true;
 }
-QByteArray dataOpen(bool split,const QString& bin) {
- return split?"<script id=\"putgd-sealed\" type=\"application/octet-stream\" data-form=\"split\" data-bin=\""+bin.toLatin1()+"\">"
-             :QByteArrayLiteral("<script id=\"putgd-sealed\" type=\"application/octet-stream\" data-form=\"inline\">");
+QByteArray dataOpen(PageForm form,const QString& bin) {
+ switch(form) {
+  case PageForm::Split:return splitOpen+bin.toLatin1()+"\">";
+  case PageForm::Plain:return plainOpen;
+  case PageForm::Inline:break;
+ }
+ return inlineOpen;
 }
+QByteArray dataOpen(bool split,const QString& bin) {return dataOpen(split?PageForm::Split:PageForm::Inline,bin);}
 Error parsePage(const QByteArray& page,ParsedPage& parsed) {
- if(!viewerIntact())return changed();
- const auto suffix=pageSuffix();
- for(const bool split:{false,true}) {
-  const auto prefix=pagePrefix(split);
-  if(!page.startsWith(prefix)||!page.endsWith(suffix)||page.size()<prefix.size()+suffix.size())continue;
-  const auto element=page.mid(prefix.size(),page.size()-prefix.size()-suffix.size());
-  if(!element.endsWith(dataClose()))return changed();
-  if(split) {
-   static const QByteArray open="<script id=\"putgd-sealed\" type=\"application/octet-stream\" data-form=\"split\" data-bin=\"";
+ // The current viewer first, then each earlier one; only the current one has the plain form.
+ struct Candidate {QByteArray sha,bytes;bool current;};
+ QList<Candidate> candidates;
+ if(viewerIntact())candidates.append({QByteArray(viewerSha256),viewer(),true});
+ for(int i=0;i<earlierViewerCount;++i){const QByteArray pin(earlierViewerSha256[i]);const auto bytes=earlierViewer(pin);if(!bytes.isEmpty())candidates.append({pin,bytes,false});}
+ for(const auto& candidate:candidates) {
+  const auto at=candidate.bytes.indexOf(marker);
+  const auto head=candidate.bytes.left(at),suffix=candidate.bytes.mid(at+marker.size());
+  if(!page.endsWith(suffix))continue;
+  for(const bool split:{false,true}) {
+   auto prefix=head;if(split)prefix.replace(inlineCsp,splitCsp);
+   if(!page.startsWith(prefix)||page.size()<prefix.size()+suffix.size())continue;
+   const auto element=page.mid(prefix.size(),page.size()-prefix.size()-suffix.size());
+   if(!element.endsWith(dataClose()))return changed();
+   if(split) {
+    if(!element.startsWith(splitOpen))return changed();
+    const auto rest=element.mid(splitOpen.size());const auto end=rest.indexOf("\">");if(end<0)return changed();
+    const auto bin=QString::fromLatin1(rest.left(end));
+    if(!validBinName(bin)||rest.mid(end+2)!=dataClose())return changed();
+    parsed={PageForm::Split,true,bin,{},candidate.sha};return {};
+   }
+   const bool plain=candidate.current&&element.startsWith(plainOpen);
+   const auto& open=plain?plainOpen:inlineOpen;
    if(!element.startsWith(open))return changed();
-   const auto rest=element.mid(open.size());const auto end=rest.indexOf("\">");if(end<0)return changed();
-   const auto bin=QString::fromLatin1(rest.left(end));
-   if(!validBinName(bin)||rest.mid(end+2)!=dataClose())return changed();
-   parsed={true,bin,{}};return {};
+   const auto body=element.mid(open.size(),element.size()-open.size()-dataClose().size());
+   if(!base64Text(body))return changed();
+   parsed={plain?PageForm::Plain:PageForm::Inline,false,{},body,candidate.sha};return {};
   }
-  const auto open=dataOpen(false);
-  if(!element.startsWith(open))return changed();
-  const auto body=element.mid(open.size(),element.size()-open.size()-dataClose().size());
-  if(!base64Text(body))return changed();
-  parsed={false,{},body};return {};
  }
  return changed();
 }

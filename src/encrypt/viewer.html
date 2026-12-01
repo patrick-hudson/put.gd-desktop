@@ -2,18 +2,20 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-qNk/HjHNMW1hLAX/ue2mRebpPOGKUHAeWljNJxfnaz8='; style-src 'sha256-MYtx15lOvZWkh7YAlUVEHZ+x3tveNgkDhh6EC+CTOdM='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-iYMfHB8EeQarxnhAQuLBDK1hvyyc0vJnnA43sFgpF2M='; style-src 'sha256-0pVa0bEyeQhnBE3nhGNdHJ+Fruis1hkPxFCpZxjjzas='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
-<title>Encrypted link</title>
+<title>put.gd</title>
 <style>
 :root{color-scheme:dark light;--bg:#1d1e20;--fg:#e8e6e1;--dim:#a19f99;--line:#3a3b3e;--accent:#e0b44a;--bad:#ff8a7a}
 @media (prefers-color-scheme:light){:root{--bg:#f6f5f2;--fg:#222326;--dim:#5f5e5a;--line:#d6d4cf;--accent:#8a6410;--bad:#b3261e}}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
 main{max-width:1200px;margin:0 auto;padding:16px}
+body.page main{max-width:960px}
+@media (max-width:600px){main{padding:16px 12px}}
 header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:16px}
 h1{font-size:16px;margin:0;font-weight:600;overflow-wrap:anywhere}
 #size{color:var(--dim);font-size:13px}
@@ -28,25 +30,56 @@ button,a.button{padding:8px 14px;border:1px solid var(--accent);border-radius:6p
 #view.actual img{max-width:none;max-height:none;cursor:zoom-out}
 #view video,#view audio{max-width:100%;max-height:80vh}
 #view pre{width:100%;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font:13px/1.5 ui-monospace,monospace}
+noscript h2{font-size:15px;margin:24px 0 4px}
+#items{list-style:none;margin:0;padding:0}
+#items>li{margin:0 0 32px}
+figure{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"num cap dl" "body body body";gap:8px 10px;align-items:baseline}
+.num{grid-area:num;font-weight:600;color:var(--accent)}
+figcaption{grid-area:cap;white-space:pre-wrap;overflow-wrap:anywhere}
+a.dl{grid-area:dl;justify-self:end;color:var(--dim);font-size:13px;overflow-wrap:anywhere;text-underline-offset:2px}
+a.dl:hover{color:var(--accent)}
+.body{grid-area:body;min-width:0}
+@media (max-width:519.98px){figure{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"num cap" "body body" "dl dl"}a.dl{justify-self:start}}
+.scroll{display:flex;justify-content:center}
+.pic img{display:block;max-width:100%;max-height:80vh;height:auto}
+.pic img:not([src]){display:none}
+button.zoom{display:block;border:0;border-radius:0;padding:0;margin:0;background:none;color:inherit;font:inherit;max-width:100%}
+.actual .scroll{overflow-x:auto;justify-content:flex-start}
+.actual .pic img,.actual.pic img{max-width:none;max-height:none}
+.zoomnote{display:block;color:var(--dim);font-size:12px;margin-top:4px}
+@media (hover:hover) and (pointer:fine){button.zoom{cursor:zoom-in}.actual button.zoom{cursor:zoom-out}}
+.body video,.body audio{display:block;max-width:100%;max-height:80vh}
+.body pre{max-height:60vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:6px;font:13px/1.5 ui-monospace,monospace}
+.card{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;border:1px solid var(--line);border-radius:6px;padding:12px}
+.card .cardname{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
+.card .cardsize,.note{color:var(--dim)}
+.note{margin:0 0 8px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 footer{color:var(--dim);font-size:12px;margin-top:24px}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <main>
-<header><h1 id="name">Encrypted link</h1><span id="size"></span><a id="save" class="button" hidden>Download</a><button id="savefile" type="button" hidden>Save to file</button></header>
-<p id="status">Opening…</p>
+<header><h1 id="name">put.gd</h1><span id="size"></span><a id="save" class="button" hidden>Download</a><button id="savefile" type="button" hidden>Save to file</button></header>
+<noscript><h2>This page needs JavaScript</h2><p>Turn on JavaScript for this page, then reload it.</p></noscript>
+<p id="status">This page didn't load completely. Ask the sender for the link again.</p>
 <form id="ask" hidden><input id="pass" type="password" autocomplete="off" aria-label="Passphrase" placeholder="Passphrase"><button>Open</button></form>
 <div id="view"></div>
-<footer>Encrypted with put.gd. The file was decrypted in this browser.</footer>
+<ol id="items" role="list" hidden></ol>
+<footer id="foot"></footer>
 </main>
 <!--putgd-sealed-->
 <script>
 "use strict";
+document.getElementById("status").textContent="Opening…";
 (()=>{
 const $=id=>document.getElementById(id),te=new TextEncoder(),S=crypto.subtle,HB=96,TAG=16;
 // The format's limits: a page holds at most 64 MiB of file, a data file at most 2 GiB.
 const INLINE_MAX=67120000,SPLIT_MAX=2147525000,FILE_MAX=2147483648;
+// A page (#2179): a bundle of items, encrypted or in the plain form. Its whole bundle fits 64 MiB.
+const PAGE="application/vnd.putgd.page",PAGE_MAX=67108864,MANIFEST_MAX=262144;
+const foot=t=>{$("foot").textContent=t};
 const say=(text,bad)=>{const s=$("status");s.textContent=text;s.className=bad?"bad":"";s.hidden=false};
 const fail=e=>say(e&&e.user?e.message:"This link is incomplete or damaged.",true);
 const err=m=>{const e=new Error(m);e.user=true;return e};
@@ -98,15 +131,20 @@ function decryptor(hd,key){
    index++;
    if(!meta){buf=cat(buf,plain);if(metaLen<0&&buf.length>=4){metaLen=be32(buf,0);if(metaLen>4096)throw 0}
     if(metaLen<0||buf.length<4+metaLen){if(last)throw 0;return}
-    meta=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(buf.subarray(4,4+metaLen)));
-    if(typeof meta.name!=="string"||typeof meta.type!=="string"||!Number.isInteger(meta.size)||meta.size<0||meta.size>FILE_MAX)throw 0;
+    meta=readMeta(buf.subarray(4,4+metaLen));
     plain=buf.subarray(4+metaLen);buf=null;show(meta)}
    if(plain.length){parts.push(plain);got+=plain.length}
    if(last&&got!==meta.size)throw 0;
   }};
 }
+function readMeta(b){
+ const meta=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(b));
+ if(typeof meta.name!=="string"||typeof meta.type!=="string"||!Number.isInteger(meta.size)||meta.size<0||meta.size>FILE_MAX)throw 0;
+ return meta;
+}
+// A page's header size waits for its manifest.
 function show(meta){
- $("name").textContent=meta.name||"Encrypted file";$("size").textContent=units(meta.size);document.title=meta.name||"Encrypted link";
+ $("name").textContent=meta.name||"put.gd";$("size").textContent=meta.type===PAGE?"":units(meta.size);document.title=meta.name||"put.gd";
 }
 const IMG=["image/png","image/jpeg","image/gif","image/webp","image/avif","image/bmp","image/svg+xml"];
 const VID=["video/mp4","video/webm","video/ogg","video/quicktime"],AUD=["audio/mpeg","audio/ogg","audio/wav","audio/webm","audio/mp4","audio/flac"];
@@ -127,6 +165,7 @@ function large(d,name){
 }
 async function render(d){
  const meta=d.meta,type=String(meta.type).toLowerCase().split(";")[0].trim();
+ if(meta.type===PAGE)return page(d);
  const shown=IMG.includes(type)||VID.includes(type)||AUD.includes(type);
  const name=(meta.name||"encrypted-file").replace(/[\/\\\u0000-\u001f\u007f]/g,"_").slice(0,200)||"encrypted-file";
  // Anything that isn't shown downloads as plain bytes: HTML and the like never render as a page.
@@ -141,6 +180,133 @@ async function render(d){
  else say("Select Download to save this file.");
  document.documentElement.dataset.state="open";
 }
+const damaged=()=>err("This page is damaged.");
+const has=(o,k)=>!!o&&typeof o==="object"&&!Array.isArray(o)&&Object.keys(o).length===k.length&&k.every(x=>Object.prototype.hasOwnProperty.call(o,x));
+// `n` bytes at `at` of the decrypted parts, copied (only the manifest is read this way).
+function take(parts,at,n){
+ const out=new Uint8Array(n);let o=0,pos=0;
+ for(const p of parts){if(o>=n)break;const end=pos+p.length;if(end>at+o){const s=at+o-pos,c=Math.min(p.length-s,n-o);out.set(p.subarray(s,s+c),o);o+=c}pos=end}
+ if(o<n)throw damaged();return out;
+}
+// The parts covering one item's bytes, as views: no second copy.
+function range(parts,at,n){
+ const out=[];let pos=0;
+ for(const p of parts){const end=pos+p.length;if(end>at&&pos<at+n){const s=Math.max(0,at-pos),e=Math.min(p.length,at+n-pos);out.push(p.subarray(s,e))}pos=end}
+ return out;
+}
+// The manifest's rules; any break, or sizes that don't fill the bundle exactly, opens nothing.
+function manifest(m,room){
+ if(!has(m,["v","title","items"])||m.v!==1||typeof m.title!=="string"||m.title.length>120||/[\u0000-\u001f\u007f]/.test(m.title)
+  ||!Array.isArray(m.items)||m.items.length<1||m.items.length>50)throw damaged();
+ let sum=0;
+ for(const it of m.items){
+  if(!has(it,["name","type","size","caption"])||typeof it.name!=="string"||!it.name.length||it.name.length>200||/[\/\\\u0000-\u001f\u007f]/.test(it.name)
+   ||typeof it.type!=="string"||it.type.length>255||!Number.isInteger(it.size)||it.size<0||it.size>PAGE_MAX
+   ||typeof it.caption!=="string"||it.caption.length>1000)throw damaged();
+  sum+=it.size}
+ if(sum!==room)throw damaged();
+ return m;
+}
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
+const note=(body,text)=>body.prepend(el("p","note",text));
+// Each item's own Save to file, writing its byte range straight into the file the person picks.
+function unreadable(body,parts,at,size,name){
+ if(typeof window.showSaveFilePicker!=="function")return note(body,"This browser can't show this item. Open the link in Firefox, or use putgd-cli open.");
+ const b=el("button","savefile","Save to file");b.type="button";body.append(b);
+ note(body,"This browser can't show this item. Select Save to file to save it.");const msg=body.firstChild;
+ b.onclick=async()=>{let w=null;if(b.disabled)return;b.disabled=true;
+  try{const h=await window.showSaveFilePicker({suggestedName:name});w=await h.createWritable();
+   msg.textContent="Saving…";for(const p of range(parts,at,size))await w.write(p);await w.close();msg.textContent="Saved."}
+  catch(e){if(w)try{await w.abort()}catch(x){}
+   if(!w&&e&&e.name==="AbortError")return;msg.textContent="Couldn't save this item. Select Save to file to try again."}
+  finally{b.disabled=false}};
+}
+const pics=[];
+// An image larger than the column (or 80% of the screen's height) sits in a button that switches
+// fit and actual size; one that fits is a plain image. Checked again when the column changes.
+function fit(r){
+ const img=r.img;if(!img.naturalWidth||!img.isConnected)return;
+ const big=img.naturalWidth>r.scroll.clientWidth||img.naturalHeight>innerHeight*0.8;
+ if(big&&!r.zoom){
+  const b=el("button","zoom"),l=el("span","zoomnote");b.type="button";
+  const label=()=>{const t=r.body.classList.contains("actual")?"Fit image":"View actual size";b.setAttribute("aria-label",t);l.textContent=t};
+  b.onclick=()=>{r.body.classList.toggle("actual");label()};
+  img.replaceWith(b);b.append(img);r.scroll.after(l);r.zoom=b;r.label=l;label();
+ }else if(!big&&r.zoom){r.body.classList.remove("actual");r.zoom.replaceWith(img);r.label.remove();r.zoom=r.label=null}
+}
+let refit=0;
+addEventListener("resize",()=>{cancelAnimationFrame(refit);refit=requestAnimationFrame(()=>pics.forEach(fit))});
+// Images, media and text get their bytes as they come near the screen, or at once when their
+// Download is focused or selected.
+const near=typeof IntersectionObserver==="function"?new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){near.unobserve(e.target);e.target.wake()}},{rootMargin:"800px 0px"}):null;
+async function item(all,parts,at,it,i){
+ const type=it.type.toLowerCase().split(";")[0].trim(),size=it.size;
+ const kind=IMG.includes(type)?"img":VID.includes(type)?"video":AUD.includes(type)?"audio":type==="text/plain"&&size<=4194304?"text":"file";
+ const name=it.name.replace(/[\/\\\u0000-\u001f\u007f]/g,"_").slice(0,200)||"file";
+ // Anything that isn't shown downloads as plain bytes: HTML and the like never render as a page.
+ const blob=all.slice(at,at+size,kind==="img"||kind==="video"||kind==="audio"?type:"application/octet-stream");
+ const li=el("li"),fig=el("figure"),body=el("div","body");
+ fig.append(el("span","num",(i+1)+"."));
+ if(it.caption)fig.append(el("figcaption","",it.caption));
+ fig.append(body);li.append(fig);$("items").append(li);
+ if(!await readable(blob))return unreadable(body,parts,at,size,name);
+ let url="",woke=false,wake=()=>{};
+ const link=()=>url||(url=URL.createObjectURL(blob));
+ const download=(cls,text,label)=>{const a=el("a",cls,text);a.href=link();a.download=name;if(label)a.setAttribute("aria-label",label);
+  const now=()=>li.wake();a.addEventListener("focus",now);a.addEventListener("pointerdown",now);a.addEventListener("click",now);return a};
+ li.wake=()=>{if(woke)return;woke=true;if(near)near.unobserve(li);wake()};
+ if(kind==="file"){
+  const card=el("div","card");card.append(el("span","cardname",it.name),el("span","cardsize",units(size)),download("button","Download","Download "+it.name));body.append(card);return;
+ }
+ fig.append(download("dl","Download "+it.name));
+ if(kind==="img"){
+  const img=new Image(),scroll=el("div","scroll"),r={img,body,scroll,zoom:null,label:null};
+  img.alt=it.caption?"":it.name;body.classList.add("pic");scroll.append(img);body.append(scroll);pics.push(r);
+  img.onload=()=>fit(r);
+  img.onerror=()=>{body.textContent="";note(body,"This browser can't show this image. Select Download to save it.")};
+  wake=()=>{img.src=link()};
+ }else if(kind==="video"||kind==="audio"){
+  const m=el(kind);m.controls=true;m.preload="metadata";body.append(m);
+  m.onerror=()=>{body.textContent="";note(body,"This browser can't play this item. Select Download to save it.")};
+  wake=()=>{m.src=link()};
+ }else{
+  const pre=el("pre");pre.tabIndex=0;body.append(pre);
+  wake=()=>{blob.text().then(t=>{pre.textContent=t},()=>note(body,"This browser can't show this item. Select Download to save it."))};
+ }
+ if(near)near.observe(li);else li.wake();
+}
+async function page(d){
+ const total=d.meta.size;if(total<4||total>PAGE_MAX)throw damaged();
+ const ml=be32(take(d.parts,0,4),0);if(ml>MANIFEST_MAX||4+ml>total)throw damaged();
+ let m;try{m=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(take(d.parts,4,ml)))}catch(e){throw damaged()}
+ manifest(m,total-4-ml);
+ const title=m.title||"put.gd page";
+ $("name").textContent=title;document.title=title;
+ $("size").textContent=m.items.length+(m.items.length===1?" item · ":" items · ")+units(total);
+ document.body.classList.add("page");$("items").hidden=false;
+ const all=new Blob(d.parts);let at=4+ml;const shown=[];
+ m.items.forEach((it,i)=>{shown.push(item(all,d.parts,at,it,i));at+=it.size});
+ await Promise.all(shown);
+ $("status").hidden=true;document.documentElement.dataset.state="open";
+}
+// Base64 text of a data element, decoded in slices.
+function decode(t,min,max){
+ const n=Math.floor(t.length/4)*3-(t.endsWith("==")?2:t.endsWith("=")?1:0);
+ if(t.length%4||n<min||n>max)throw 0;
+ const out=new Uint8Array(n);let o=0;
+ for(let i=0;i<t.length;i+=4194304){const b=atob(t.slice(i,i+4194304));for(let j=0;j<b.length;j++)out[o++]=b.charCodeAt(j)}
+ return out;
+}
+// The plain form: a page that isn't encrypted. Only a page: a single plain file never opens here.
+async function plain(e){
+ foot("Shared with put.gd.");
+ const data=decode(e.textContent,8,INLINE_MAX);e.remove();
+ const ml=be32(data,0);if(ml>4096||4+ml>data.length)throw 0;
+ const meta=readMeta(data.subarray(4,4+ml));
+ if(meta.type!==PAGE||data.length-4-ml!==meta.size)throw 0;
+ show(meta);
+ await render({meta,parts:[data.subarray(4+ml)]});
+}
 async function inline(el){
  const t=el.textContent,n=Math.floor(t.length/4)*3-(t.endsWith("==")?2:t.endsWith("=")?1:0);
  if(t.length%4||n<HB+TAG+1||n>INLINE_MAX)throw 0;
@@ -150,6 +316,9 @@ async function inline(el){
 }
 async function run(){
  const el=$("putgd-sealed");if(!el)throw err("This isn't an encrypted link.");
+ if(el.dataset.form==="plain")return plain(el);
+ if(el.dataset.form!=="inline"&&el.dataset.form!=="split")throw 0;
+ foot("Encrypted with put.gd.");
  // Browsers decrypt only on secure pages (https, or this computer).
  if(!S)throw err("This browser decrypts only on secure pages. Ask for an https link.");
  const k=linkKey(),split=el.dataset.form==="split";
@@ -179,6 +348,7 @@ async function run(){
     const body=data.length-HB,chunks=Math.ceil(body/full);if(body-(chunks-1)*full<TAG+1)throw 0;
     for(let i=0;i<chunks;i++){const s=HB+i*full;await d.chunk(data.subarray(s,Math.min(s+full,data.length)),i===chunks-1)}
     data=null}
+   foot("Encrypted with put.gd. Decrypted in this browser.");
    await render(d);return;
   }catch(e){if(e&&e.user&&hd.pass&&e.message.startsWith("That passphrase")){note=e.message;continue}throw e}
  }
