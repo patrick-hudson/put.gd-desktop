@@ -312,7 +312,7 @@ private slots:
   owner.terminate();QVERIFY(owner.waitForFinished(5000));
   QVERIFY2(waitFor([&]{return paste()==link;},3000),"the keeper did not take over the selection its owner left");
   QVERIFY(proxy.hidden()>0); // labwc did announce the empty selection; the keeper never heard it.
-  takeClipboard("copied after keeping");QVERIFY(kept.waitForFinished(5000));
+  takeClipboard("copied after keeping");QVERIFY(waitFor([&]{return kept.state()==QProcess::NotRunning;},5000));
  }
  void nothingIsKeptWhenAnotherAppOwnsTheClipboard(){
   if(wlCopy_.isEmpty()||wlPaste_.isEmpty())QSKIP("wl-clipboard is not installed");
