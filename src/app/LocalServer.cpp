@@ -235,9 +235,11 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(!pages_){reply({"page_unavailable","This resident can't share pages.",{}},{});return;}
   const auto oneLine=[](const QString& text){return !text.contains('\n')&&!text.contains('\r');};
   if(method=="page.share") {
-   bool valid=fields(p,{},{"items","fromDraft","title","profileId","encrypt","sensitiveText"})&&(p.contains("items")!=p.contains("fromDraft"))
+   bool valid=fields(p,{},{"items","fromDraft","revision","title","profileId","encrypt","sensitiveText"})&&(p.contains("items")!=p.contains("fromDraft"))
     &&(!p.contains("fromDraft")||p["fromDraft"]==true)&&(!p.contains("title")||(p["title"].isString()&&p["title"].toString().size()<=PageService::maximumTitle&&oneLine(p["title"].toString())))
-    &&(!p.contains("profileId")||string(p,"profileId",64))&&(!p.contains("sensitiveText")||p["sensitiveText"]=="prompt"||p["sensitiveText"]=="report");
+    &&(!p.contains("profileId")||string(p,"profileId",64))&&(!p.contains("sensitiveText")||p["sensitiveText"]=="prompt"||p["sensitiveText"]=="report")
+    // #2179: the draft revision the window showed, only with fromDraft: a whole number.
+    &&(!p.contains("revision")||(p.contains("fromDraft")&&p["revision"].isDouble()&&p["revision"].toDouble()>=0&&p["revision"].toDouble()==double(p["revision"].toInteger())));
    if(valid&&p.contains("items")){const auto items=p["items"].toArray();valid=p["items"].isArray()&&!items.isEmpty()&&items.size()<=PageService::maximumItems;
     for(const auto& value:items){const auto item=value.toObject();valid=valid&&value.isObject()&&fields(item,{"historyId"},{"caption"})&&string(item,"historyId",128)&&(!item.contains("caption")||(item["caption"].isString()&&item["caption"].toString().size()<=PageService::maximumCaption));}}
    const auto encrypt=p["encrypt"].toObject();

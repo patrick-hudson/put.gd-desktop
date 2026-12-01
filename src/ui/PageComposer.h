@@ -105,7 +105,8 @@ private:
  QList<page::RowWidget*> rowWidgets_;
  QTimer* saveDelay_=nullptr;
  // The draft as last known plus local edits, its revision, and the resident's resolved rows and destinations.
- QJsonObject draft_;QJsonArray rows_,destinations_;QString revision_,defaultProfile_;bool loaded_=false,saving_=false,dirty_=false,reloadPending_=false;
+ // revision_ is the resident's draft revision this window shows, a whole number (-1 until read).
+ QJsonObject draft_;QJsonArray rows_,destinations_;qint64 revision_=-1;QString defaultProfile_;bool loaded_=false,saving_=false,dirty_=false,reloadPending_=false;
  // After an add: the new rows (marked for a moment), the count before, and the add's lines until the next change.
  QSet<int> marked_;int earlier_=0;QList<Line> addLines_;QTimer* markTimer_=nullptr;
  // A refusal or outcome in the status area ("Nothing was shared.", an admission error), until the next change.

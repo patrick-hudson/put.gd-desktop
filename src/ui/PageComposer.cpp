@@ -344,7 +344,7 @@ PageComposer::PageComposer(UiSession& session,QWidget* parent):QWidget(parent,Qt
  connect(share_,&QPushButton::clicked,this,[this]{share();});
  for(const auto& keys:{QKeySequence(Qt::CTRL|Qt::Key_Return),QKeySequence(Qt::CTRL|Qt::Key_Enter)}){auto* shortcut=new QShortcut(keys,this);shortcut->setContext(Qt::WindowShortcut);connect(shortcut,&QShortcut::activated,this,[this]{if(share_->isEnabled())share();});}
  connect(&session_,&UiSession::pageDraftChanged,this,[this]{
-  if(!loaded_)return;if(session_.pageDraft().value("revision").toString()==revision_)return;
+  if(!loaded_)return;if(session_.pageDraft().value("revision").toInteger(-1)==revision_)return;
   if(saving_||dirty_||saveDelay_->isActive()){reloadPending_=true;return;}load();
  });
  // The destination's check and the passphrase follow live: a passed Test or an unlock enables Share without reopening.
@@ -362,7 +362,7 @@ void PageComposer::load(){
  });
 }
 void PageComposer::apply(const QJsonObject& answer){
- revision_=answer.value("revision").toVariant().toString();draft_=answer.value("draft").toObject();rows_=answer.value("rows").toArray();
+ revision_=answer.value("revision").toInteger(-1);draft_=answer.value("draft").toObject();rows_=answer.value("rows").toArray();
  destinations_=answer.value("destinations").toArray();defaultProfile_=answer.value("defaultProfileId").toString();loaded_=true;reloadPending_=false;
  if(title_->text()!=draft_.value("title").toString()){const QSignalBlocker block(title_);title_->setText(draft_.value("title").toString());}
  syncRows();updateLines();updateBand();
@@ -637,27 +637,29 @@ void PageComposer::save(){
  if(!loaded_)return;
  if(saving_){dirty_=true;return;}
  saving_=true;dirty_=false;
- QJsonObject params{{"action","set"},{"draft",draft_},{"revision",revision_}};
+ QJsonObject params{{"action","set"},{"draft",draft_},{"revision",double(revision_)}};
  session_.request("page.draft",params,this,[this](Error error,QJsonObject answer){saved(error,answer);});
 }
 void PageComposer::saved(Error error,const QJsonObject& answer){
  saving_=false;
  if(error.code=="page_draft_conflict"){
   // Someone else (an agent, History) changed the draft first: show theirs.
-  const auto current=error.details.value("current").toObject();dirty_=false;
+  const auto current=error.details.value("current").toObject();dirty_=false;saveDelay_->stop();
   if(current.contains("draft"))apply(current);else load();
-  setStatus("The draft changed outside this window. This window shows the latest.");
+  setStatus(QStringLiteral("The draft changed. Check it, then select Share again."),true);
  }else if(error){saveError_=error.message;dirty_=true;updateLines();updateBand();}
  else{
-  revision_=answer.value("revision").toVariant().toString();saveError_.clear();
+  revision_=answer.value("revision").toInteger(-1);saveError_.clear();
   if(dirty_||saveDelay_->isActive()){if(dirty_)save();return;}
   rows_=answer.value("rows").toArray();destinations_=answer.value("destinations").toArray();defaultProfile_=answer.value("defaultProfileId").toString(defaultProfile_);
   const auto draft=answer.value("draft").toObject();if(draft.value("rows").toArray().size()==draft_.value("rows").toArray().size())draft_=draft;
   renumber();updateLines();updateBand();
-  if(reloadPending_&&session_.pageDraft().value("revision").toString()!=revision_)load();reloadPending_=false;
+  if(reloadPending_&&session_.pageDraft().value("revision").toInteger(-1)!=revision_)load();reloadPending_=false;
  }
  // Waiting work (Share, an agent's command) hears a failed save at once; otherwise once every edit is saved.
- if(error||(!saving_&&!dirty_&&!saveDelay_->isActive())){auto waiting=std::exchange(afterSave_,{});for(auto& callback:waiting)callback(error.code=="page_draft_conflict"?Error{}:error);}
+ // A conflict fails it too: what the window showed was never saved, so Share must not go ahead with the
+ // resident's draft (#2179 council: content the user never reviewed).
+ if(error||(!saving_&&!dirty_&&!saveDelay_->isActive())){auto waiting=std::exchange(afterSave_,{});for(auto& callback:waiting)callback(error);}
 }
 void PageComposer::flush(std::function<void(Error)> done){
  if(saveDelay_->isActive()){saveDelay_->stop();save();}
@@ -671,7 +673,7 @@ void PageComposer::discard(bool askFirst,std::function<void(bool)> done){
  saveDelay_->stop();dirty_=false;
  session_.request("page.draft",{{"action","discard"}},this,[this,done](Error error,QJsonObject answer){
   if(error){setStatus(error.message,true);if(done)done(false);return;}
-  revision_=answer.value("revision").toVariant().toString();draft_=QJsonObject{{"title",""},{"profileId",""},{"encrypt",QJsonValue::Null},{"rows",QJsonArray{}},{"fromPage",""},{"editKind",""}};rows_={};
+  revision_=answer.value("revision").toInteger(-1);draft_=QJsonObject{{"title",""},{"profileId",""},{"encrypt",QJsonValue::Null},{"rows",QJsonArray{}},{"fromPage",""},{"editKind",""}};rows_={};
   {const QSignalBlocker block(title_);title_->clear();}marked_.clear();earlier_=0;clearAddStatus();syncRows();updateLines();updateBand();load();if(done)done(true);
  });
 }
@@ -681,9 +683,16 @@ void PageComposer::share(std::function<void(Error,QJsonObject)> reply){
  flush([this,reply](Error error){
   if(error){sharing_=false;updateLines();updateBand();if(reply)reply(error,state());return;}
   // The resident takes the saved draft; the destination and Encrypt go as the window shows them.
-  QJsonObject params{{"fromDraft",true},{"profileId",chosenProfile()},{"encrypt",QJsonObject{{"enabled",encryptOn()}}},{"sensitiveText","prompt"}};
+  // The revision this window shows: the resident refuses the share when its draft changed since (an agent or
+  // History edited it), so the page is always the draft the user looked at.
+  QJsonObject params{{"fromDraft",true},{"revision",double(revision_)},{"profileId",chosenProfile()},{"encrypt",QJsonObject{{"enabled",encryptOn()}}},{"sensitiveText","prompt"}};
   session_.request("page.share",params,this,[this,reply](Error error,QJsonObject answer){
    sharing_=false;
+   if(error.code=="page_draft_conflict"){
+    // The draft changed after this window last saved it: show the resident's draft and share nothing.
+    const auto current=error.details.value("current").toObject();if(current.contains("draft"))apply(current);else load();
+    setStatus(QStringLiteral("The draft changed. Check it, then select Share again."),true);if(reply)reply(error,state());return;
+   }
    if(error){
     // Refused at admission: the composer stays open with everything in it.
     const auto text=error.code=="cleanup_busy"?QStringLiteral("Temporary files are being cleared. Wait a moment, then select Share again."):error.message;
@@ -709,7 +718,7 @@ void PageComposer::editPage(const QString& historyId,std::function<void(Error)> 
     const bool shared=asNew.value_or(record.value("uploadStatus").toString()=="uploaded");
     const auto profile=record.value("profileId").toString(record.value("operation").toObject().value("destination").toObject().value("profileId").toString());
     QJsonObject draft{{"title",page.value("title").toString()},{"profileId",profile},{"encrypt",page.value("encrypted").toBool()},{"rows",rows},{"fromPage",historyId},{"editKind",shared?"editAsNew":"edit"}};
-    session_.request("page.draft",{{"action","set"},{"draft",draft},{"revision",revision_}},this,[this,done](Error error,QJsonObject answer){
+    session_.request("page.draft",{{"action","set"},{"draft",draft},{"revision",double(revision_)}},this,[this,done](Error error,QJsonObject answer){
      if(error.code=="page_draft_conflict"){const auto current=error.details.value("current").toObject();if(current.contains("draft"))apply(current);setStatus("Share or discard this draft first, then select Edit as new page again.");if(done)done({});return;}
      if(error){setStatus(error.message,true);if(done)done(error);return;}
      marked_.clear();earlier_=0;clearAddStatus();apply(answer);if(done)done({});
@@ -751,7 +760,7 @@ QJsonObject PageComposer::state()const{
  QJsonArray blocking,notes;for(const auto& l:blocking_)blocking.append(line(l));for(const auto& l:notes_)notes.append(line(l));
  const auto rows=draft_.value("rows").toArray();const qint64 total=localBundleBytes(draft_.value("title").toString(),rows,rows_);
  const auto blocker=shareBlocker();
- QJsonObject out{{"open",isVisible()},{"loaded",loaded_},{"revision",revision_},{"title",draft_.value("title").toString()},{"rows",rowsState()},{"destination",destinationState()},{"encrypt",encryptState()},
+ QJsonObject out{{"open",isVisible()},{"loaded",loaded_},{"revision",double(revision_)},{"title",draft_.value("title").toString()},{"rows",rowsState()},{"destination",destinationState()},{"encrypt",encryptState()},
   {"blocking",blocking},{"notes",notes},{"total",QJsonObject{{"items",rows.size()},{"contentBytes",total},{"text",total_->text()},{"uploadBytes",uploadBytes(draft_.value("title").toString(),total,encryptOn())}}},
   {"shareEnabled",share_->isEnabled()},{"discard",QJsonObject{{"label",discard_->text()},{"enabled",discard_->isEnabled()},{"asks",typed()}}},{"fromPage",draft_.value("fromPage").toString()},{"editKind",draft_.value("editKind").toString()},{"bandWrapped",bandWrapped_}};
  if(!blocker.isEmpty())out["shareReason"]=blocker;

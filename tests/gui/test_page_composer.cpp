@@ -27,9 +27,12 @@ public:
  QHash<QString,QJsonObject> items; // historyId → resolved row (available, uploadedName, encryptedSource…) plus name/type/bytes
  QList<std::pair<QString,QJsonObject>> calls;
  QJsonObject pageInspect,historyDetail;
+ QList<QJsonObject> shared; // the drafts page.share took
+ // Another writer (an agent, History) changes the draft behind the window's back.
+ void changeElsewhere(const QString& caption){auto rows=draft.value("rows").toArray();auto row=rows[0].toObject();row["caption"]=caption;rows[0]=row;draft["rows"]=rows;++revision;}
  QJsonObject answer()const{
   QJsonArray resolved;for(const auto& v:draft.value("rows").toArray()){auto r=items.value(v.toObject().value("historyId").toString());r.remove("name");r.remove("type");r.remove("bytes");if(!r.contains("available"))r["available"]=true;resolved.append(r);}
-  return {{"revision",QString::number(revision)},{"draft",draft},{"rows",resolved},{"destinations",destinations},{"defaultProfileId",defaultProfile}};
+  return {{"revision",double(revision)},{"draft",draft},{"rows",resolved},{"destinations",destinations},{"defaultProfileId",defaultProfile}};
  }
  QStringList methods()const{QStringList out;for(const auto& c:calls)out<<c.first+(c.second.contains("action")?":"+c.second.value("action").toString():QString());return out;}
  RequestId request(const QString& method,const QJsonObject& params,QObject* receiver,Reply reply)override{
@@ -43,15 +46,16 @@ private:
   if(method=="page.draft"){
    const auto action=p.value("action").toString();
    if(action=="get")return answer();
-   if(action=="discard"){draft=QJsonObject{{"title",""},{"profileId",""},{"encrypt",QJsonValue::Null},{"rows",QJsonArray{}},{"fromPage",""},{"editKind",""}};++revision;return {{"revision",QString::number(revision)}};}
-   if(action=="set"){if(p.value("revision").toString()!=QString::number(revision)){error={"page_draft_conflict","The draft changed.",{{"current",answer()}}};return {};}draft=p.value("draft").toObject();++revision;return answer();}
+   if(action=="discard"){draft=QJsonObject{{"title",""},{"profileId",""},{"encrypt",QJsonValue::Null},{"rows",QJsonArray{}},{"fromPage",""},{"editKind",""}};++revision;return {{"revision",double(revision)}};}
+   if(action=="set"){if(!p.value("revision").isDouble()||p.value("revision").toInteger()!=revision){error={"page_draft_conflict","The draft changed.",{{"current",answer()}}};return {};}draft=p.value("draft").toObject();++revision;return answer();}
   }
   if(method=="page.addToDraft"){
    auto rows=draft.value("rows").toArray();int added=0;
    for(const auto& id:p.value("historyIds").toArray()){const auto item=items.value(id.toString());rows.append(QJsonObject{{"historyId",id.toString()},{"caption",""},{"name",item.value("name").toString()},{"type",item.value("type").toString()},{"bytes",item.value("bytes").toInteger()},{"sha256",QString(64,'0')}});++added;}
    draft["rows"]=rows;++revision;auto out=answer();out["added"]=added;out["leftOut"]=QJsonArray{};return out;
   }
-  if(method=="page.share")return {{"operationId","page-operation"}};
+  // As the resident: a share names the revision the window showed, and a changed draft is refused.
+  if(method=="page.share"){if(!p.value("revision").isDouble()||p.value("revision").toInteger()!=revision){error={"page_draft_conflict","The draft changed.",{{"current",answer()}}};return {};}shared.append(draft);return {{"operationId","page-operation"}};}
   if(method=="page.inspect")return pageInspect;
   if(method=="history.detail")return historyDetail;
   error={"unknown_method","Not part of this test.",{}};return {};
@@ -164,6 +168,24 @@ private slots:
   {Harness h;h.resident.draft["title"]="Reset a destination";QVERIFY(h.open());auto* discard=h.composer.findChild<QPushButton*>("pageDiscard");PUTGD_TRY_COMPARE(discard->text(),QString("Discard draft…"));
    bool asked=false;answerQuestion({},&asked);discard->click();QVERIFY(asked);PUTGD_VERIFY_STEADY(!h.resident.methods().contains("page.draft:discard"),100);QCOMPARE(h.resident.draft.value("title").toString(),QString("Reset a destination"));
    answerQuestion("Discard");discard->click();PUTGD_TRY_VERIFY(h.resident.methods().contains("page.draft:discard"));}
+ }
+ // Share sends only the draft the window shows. When another writer changed the draft first (a conflict on the
+ // window's own save, or a change it hadn't read yet), nothing is shared: the window shows the resident's draft
+ // and says to check it. Sharing it anyway would publish content the person never looked at (council round 1).
+ void shareNeverSendsADraftTheWindowDidntShow(){
+  Harness h;QVERIFY(h.open());PUTGD_TRY_COMPARE(h.captions().size(),3);
+  // A typed caption waits for its save while someone else changes the draft.
+  auto* caption=h.captions()[0];caption->setFocus();QTest::keyClicks(caption,"Mine");h.resident.changeElsewhere("Theirs");
+  auto out=h.command({{"action","share"}});QCOMPARE(out.value("error").toString(),QString("page_draft_conflict"));
+  QVERIFY(h.resident.shared.isEmpty());QVERIFY(h.composer.isVisible());
+  PUTGD_TRY_COMPARE(h.captions()[0]->toPlainText(),QString("Theirs"));
+  QCOMPARE(h.composer.state().value("blocking").toArray().last().toObject().value("text").toString(),QString("The draft changed. Check it, then select Share again."));
+  // A change the window hasn't read yet, with nothing typed: the share is refused too.
+  h.resident.changeElsewhere("Newer");out=h.command({{"action","share"}});QCOMPARE(out.value("error").toString(),QString("page_draft_conflict"));QVERIFY(h.resident.shared.isEmpty());
+  PUTGD_TRY_COMPARE(h.captions()[0]->toPlainText(),QString("Newer"));
+  // Once the window shows the resident's draft, Share sends exactly that.
+  out=h.command({{"action","share"}});QCOMPARE(out.value("operationId").toString(),QString("page-operation"));
+  QCOMPARE(h.resident.shared.size(),1);QCOMPARE(h.resident.shared.first().value("rows").toArray().first().toObject().value("caption").toString(),QString("Newer"));
  }
  // ui.page: every action the window offers, as an agent drives it; questions are answered, then acted on with confirm.
  void uiPageDrivesEveryAction(){

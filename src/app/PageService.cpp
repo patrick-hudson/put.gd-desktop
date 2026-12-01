@@ -329,6 +329,9 @@ void PageService::admit(const QJsonObject& params,JsonReply reply) {
  QJsonArray rows;QString title=params.value("title").toString();QString profileId=params.value("profileId").toString();QJsonValue choice=QJsonValue::Null;
  if(params.contains("encrypt"))choice=params.value("encrypt").toObject().value("enabled").toBool();
  if(fromDraft){
+  // The window names the revision it showed: a draft changed since then (by an agent or History) is not shared,
+  // so a page never holds content the person didn't look at.
+  if(params.contains("revision")&&params.value("revision").toInteger()!=revision_){answerDraft({},[reply](Error e,QJsonObject current){if(e){reply(e,{});return;}reply({"page_draft_conflict","The page draft changed since it was read. Check it, then share again.",{{"revision",current.value("revision")},{"current",current}}},{});});return;}
   rows=draft_.value("rows").toArray();
   if(rows.isEmpty()){reply({"page_draft_empty","The page draft has no items. Add items from History first.",{}},{});return;}
   if(!params.contains("title"))title=draft_.value("title").toString();
