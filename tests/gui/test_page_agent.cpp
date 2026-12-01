@@ -62,6 +62,10 @@ private slots:
   for(const auto& params:QList<QJsonObject>{{{"action","sharePage"}},{{"action","openPageDraft"}},{{"action","showAllPageItems"}},{{"action","editPage"},{"id","missing-page"}}})
    QVERIFY2(call("ui.history",params).first.code!="invalid_request",qPrintable(params.value("action").toString()));
   PUTGD_TRY_COMPARE(saved().value("rows").toArray().size(),3);
+  // An item forgotten while the window is closed: reopened, its first answer already says so and Share is off.
+  QCOMPARE(ui({{"action","close"}}).first.code,QString());QCOMPARE(call("history.forget",{{"ids",QJsonArray{ids.first()}}}).first.code,QString());
+  std::tie(e,r)=ui({{"action","open"}});QCOMPARE(e.code,QString());QVERIFY(!r.value("shareEnabled").toBool());
+  bool gone=false;for(const auto& row:r.value("rows").toArray())gone|=row.toObject().value("historyId").toString()==ids.first()&&!row.toObject().value("available").toBool();QVERIFY(gone);
  }
 };
 QTEST_MAIN(PageAgent)

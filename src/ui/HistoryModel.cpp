@@ -142,6 +142,8 @@ QString HistoryModel::encryptedLabel(const QJsonObject& r){
 }
 QString HistoryModel::failureLabel(const QJsonObject& r){
  if(localSaveFailed(r)&&r["uploadStatus"]!="failed")return "Local save failed";
+ // #2179: a page that failed before it was built was never shared at all.
+ if(isPage(r)&&r.value("uploadStatus").toString()=="failed"&&!page(r).value("built").toBool())return "Page not shared";
  if(!storedNothing(r)||r["operation"].toObject().isEmpty())return "Upload failed";
  const auto action=r["operation"].toObject()["action"].toString();
  return action=="edit"?"Edit failed":action=="text"?"Text recognition failed":action=="clipboard"||action=="files"?"Upload failed":"Capture failed";
@@ -249,7 +251,8 @@ QString HistoryModel::statusText(const QJsonObject& r){
  if(r["uploadStatus"]=="local_only")return localSaveFailed(r)?QString("Local save failed"):op["copyStatus"]=="copied"?QString("Saved locally · Copied to clipboard"):op["copyStatus"]=="suppressed"?QString("Saved locally · Not copied (clipboard changed)"):QString("Saved locally");
  if(localSaveFailed(r)&&r["uploadStatus"]!="failed")return "Local save failed";
  if(r["uploadStatus"]=="failed"||r["uploadStatus"]=="unknown"||state=="failed"||state=="partial"){
-  message.replace(" Try again.","").replace(" Try again","");message=message.trimmed();while(!message.isEmpty()&&QStringLiteral(".!?…").contains(message.back()))message.chop(1);
+  // A page's error names its item and the next step in full sentences, so it keeps its final period.
+  message.replace(" Try again.","").replace(" Try again","");message=message.trimmed();if(!isPage(r))while(!message.isEmpty()&&QStringLiteral(".!?…").contains(message.back()))message.chop(1);
   // #2179: a failed page whose draft was shared again says so in place of its old error.
   if(isPage(r)&&page(r).value("sharedAgain").toBool())message=QStringLiteral("Shared again as a new page");
   auto text=failureLabel(r);if(!message.isEmpty()&&message!=text)text+=" · "+message;if(r["local"].toObject()["status"]=="saved")text+=localCopyUnavailable(r)?" · Saved previously · Local file unavailable":" · Saved locally";return text;
@@ -290,8 +293,10 @@ QVariant HistoryModel::data(const QModelIndex& i,int role)const{
   if(facts_.at(i.row()).failed){auto text=statusText(r);const auto label=failureLabel(r);if(label=="Upload failed"&&!where.isEmpty()&&where!="This device"&&text.startsWith(label))text.replace(0,label.size(),"Upload to "+where+" failed");return text;}
   if(files.isEmpty())return statusText(r);
   QStringList parts{friendlyAction(isPage(r)?QStringLiteral("page"):op["action"].toString(r["category"].toString())),fileSize(r["bytes"].toInteger())};if(files.size()>1)parts.append(QString("%1 files").arg(files.size()));
-  // #2179: a page counts its items where a batch counts its files.
-  if(isPage(r)){const int items=pageItemCount(r);if(items>0)parts.append(items==1?QStringLiteral("1 item"):QStringLiteral("%1 items").arg(items));}if(!where.isEmpty())parts.append(where);
+  // #2179: a page counts its items before its size, as everywhere else; an untitled page's name already says
+  // "Page · N items", so its line starts at the size.
+  if(isPage(r)){const int items=pageItemCount(r);const bool untitled=page(r).value("manifest").toObject().value("title").toString().trimmed().isEmpty()&&r.value("name").toString().startsWith(QStringLiteral("Page · "));
+   if(untitled)parts.removeFirst();else if(items>0)parts.insert(1,items==1?QStringLiteral("1 item"):QStringLiteral("%1 items").arg(items));}if(!where.isEmpty())parts.append(where);
   if(active(r)||op["state"]=="cancelled"||(r["uploadStatus"]=="local_only"&&localCopyUnavailable(r))){parts.append(statusText(r));return parts.join(" · ");}
   if(op["action"]=="scroll"&&!op["note"].toString().isEmpty())parts.append(op["note"].toString());
   const auto remote=remoteStateText(r);if(!remote.isEmpty())parts.append(remote);

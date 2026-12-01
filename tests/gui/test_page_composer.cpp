@@ -135,7 +135,7 @@ private slots:
   PUTGD_TRY_COMPARE(h.composer.state().value("shareReason").toString(),QString("1 item has no copy left."));
   h.resident.items["a.png"]=item("a.png",70LL*1024*1024);auto rows=h.resident.draft.value("rows").toArray();auto row=rows[0].toObject();row["bytes"]=70LL*1024*1024;rows[0]=row;h.resident.draft["rows"]=rows;h.composer.load();
   PUTGD_TRY_VERIFY(h.composer.state().value("shareReason").toString().startsWith("This page holds 70"));
-  QVERIFY(h.composer.state().value("shareReason").toString().contains("Remove a.png, or share it on its own."));
+  QVERIFY(h.composer.state().value("shareReason").toString().contains("Removing a.png is enough."));
   QVERIFY(!share->isEnabled());
  }
  // Encrypt: on for items uploaded encrypted or to Proton Drive, the user's choice sticks and is sent with Share, and
@@ -146,7 +146,7 @@ private slots:
   PUTGD_TRY_VERIFY(encrypt->isChecked());QVERIFY(!h.composer.state().value("encrypt").toObject().value("userChoice").toBool());
   // Turned off by the user: kept in the draft, so adding items or reopening doesn't turn it back on.
   encrypt->click();PUTGD_TRY_COMPARE(h.resident.draft.value("encrypt"),QJsonValue(false));
-  QVERIFY(h.composer.state().value("notes").toArray().first().toObject().value("text").toString().endsWith("This page isn't encrypted."));
+  {bool said=false;for(const auto& note:h.composer.state().value("notes").toArray())said|=note.toObject().value("text").toString().endsWith("This page isn't encrypted.");QVERIFY(said);}
   h.composer.load();PUTGD_VERIFY_STEADY(!encrypt->isChecked(),100);
   // On again, then the destination can no longer encrypt: Share is disabled with the reason, Encrypt stays on, and
   // Share sends nothing.

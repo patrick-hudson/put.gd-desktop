@@ -43,7 +43,8 @@ public:
  bool previewsLoading() const {return !thumbLoading_.isEmpty();}
  // The status lines as the window shows them, for the catalog and tests.
  // A blocking reason (error, and it disables Share unless blocks is false) or a note, with its action.
- struct Line {QString text,action,actionLabel;bool error=true,blocks=true;};
+ // body: a note in body text rather than muted (a privacy fact the person should not miss).
+ struct Line {QString text,action,actionLabel;bool error=true,blocks=true,body=false;};
  QList<Line> blockingLines() const {return blocking_;}
  QList<Line> noteLines() const {return notes_;}
  // The whole bundle's bytes for these rows and captions (4 + manifest + items), as the resident counts it.
@@ -75,6 +76,7 @@ private:
  void discard(bool ask,std::function<void(bool)> done={});void share(std::function<void(Error,QJsonObject)> reply={});
  void replaceEarlier(bool ask,std::function<void(bool)> done={});void removeUnavailable(bool ask,std::function<void(bool)> done={});
  // Rebuilds or updates the row widgets from draft_ and rows_, keeping focus on the same row.
+ void rebuildTabOrder();void fitHeightOnce();void ensureFits();bool fitted_=false;
  void syncRows();void renumber();void updateBand();void updateLines();void placeBand();void scrollToRow(int row);
  bool typed() const;bool captioned(const QList<int>& rows) const;
  QJsonObject destination(const QString& profileId) const;QString chosenProfile() const;
@@ -92,6 +94,8 @@ private:
  static encrypt::PageManifest manifest(const QString& title,const QJsonArray& draftRows,const QJsonArray& resolved);
  static qint64 localBundleBytes(const QString& title,const QJsonArray& draftRows,const QJsonArray& resolved);
  qint64 manifestBytes() const;qint64 contentBytes() const;
+ // The rows the page holds (a row with no copy left can't) and their resolved rows; the total they add up to.
+ QJsonArray countedRows(QJsonArray* resolved) const;qint64 totalBytes() const;
  void clearAddStatus();
  // A question the window asks before acting (Discard draft…, Remove on a captioned row): true when accepted.
  bool ask(const QString& title,const QString& text,const QString& action);
@@ -117,6 +121,8 @@ private:
  QHash<QString,QImage> thumbs_;QSet<QString> thumbLoading_;
  QList<Line> blocking_,notes_;
  bool sharing_=false,live_=true;
+ // A page.draft get is on its way (the window opened, or an agent asked): Share waits for it.
+ bool refreshing_=false;
  QList<std::function<void(Error)>> afterSave_;
 };
 }

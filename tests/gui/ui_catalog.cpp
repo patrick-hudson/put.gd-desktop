@@ -395,7 +395,7 @@ private:
 };
 QImage iconSpecimen(){
  const auto& theme=Theme::current();const auto& tints=Theme::trayTints(Theme::scheme()==Theme::Scheme::Light);
- const QStringList names{"region","window","desktop","record","alert","clipboard","copy","save","history","destinations","settings","preferences","info","shortcuts","images","bucket","proton","add","upload","download","failed-uploads","edit","stop","select","cut","redact","blur","crop","capture-style","copy-text","copy-image","qr-code","lock","page-stack","annotate-arrow","rectangle","highlight","chevron-down","text","undo","redo","refresh","zoom-fit","zoom-actual","back","forward","up","down","folder-new","view-list","view-detail","play","pause","trim-in","trim-out","trim-reset","mask-in","mask-out","remove","file","video"};
+ const QStringList names{"region","window","desktop","record","alert","clipboard","copy","save","history","destinations","settings","preferences","info","shortcuts","images","bucket","proton","add","upload","download","failed-uploads","edit","stop","select","cut","redact","blur","crop","capture-style","copy-text","copy-image","qr-code","lock","lock-open","page-stack","annotate-arrow","rectangle","highlight","chevron-down","text","undo","redo","refresh","zoom-fit","zoom-actual","back","forward","up","down","folder-new","view-list","view-detail","play","pause","trim-in","trim-out","trim-reset","mask-in","mask-out","remove","file","video"};
  const int rows=(names.size()+7)/8,identityY=64+rows*94;
  QImage image(1280,identityY+340,QImage::Format_RGB32);image.fill(theme.bg);QPainter p(&image);p.setPen(theme.text);p.setFont(Ui::font(Ui::Type::body));
  p.drawText(24,28,"Outline family · 40 px reference + actual 16 px and 20 px (text-scaled) · production renderer");
@@ -1106,7 +1106,7 @@ int main(int argc,char** argv){
    auto json=item.toJson();json["page"]=QJsonObject{{"manifest",QJsonObject{{"v",1},{"title",name.startsWith("Page · ")?QString():name},{"items",items}}},{"items",sources},{"encrypted",encrypted},{"contentBytes",double(content)},{"pageBytes",double(content*4/3)},{"built",false}};
    op.items.append(OperationItem::fromJson(json));return op;};
   {HistoryStore ledger(pageOperations.databasePath());
-   for(const auto& op:{pageOperation("synthetic-page-reset","Reset a destination",120,resetItems,true,true,data.filePath("synthetic-preview-4.png")),pageOperation("synthetic-page-untitled","Page · 3 items",900,manifestItems(3),false,true,{}),pageOperation("synthetic-page-failed","Onboarding steps",1800,manifestItems(4),false,false,data.filePath("synthetic-preview-6.png"))})if(ledger.saveOperation(op))return 2;
+   for(const auto& op:{pageOperation("synthetic-page-reset","Reset a destination",120,resetItems,true,true,data.filePath("synthetic-preview-4.png")),pageOperation("synthetic-page-untitled","Page · 3 items",900,manifestItems(3),false,true,{}),pageOperation("synthetic-page-failed","Onboarding steps",1800,[&]{auto items=manifestItems(4);items[2]=QJsonObject{{"name","clip.webm"},{"type","video/webm"},{"size",1048576},{"caption","Then select Forget."}};return items;}(),false,false,data.filePath("synthetic-preview-6.png"))})if(ledger.saveOperation(op))return 2;
    for(const auto& [id,name,mime,category,age,path]:QList<std::tuple<QString,QString,QString,QString,int,QString>>{{"synthetic-page-pdf","release-checklist.pdf","application/pdf","other",2700,QString()},{"synthetic-page-notes","notes.txt","text/plain","text",3300,notesPath}}){
     Operation op;op.id=id;op.action="files";op.created=now.addSecs(-age).toString(Qt::ISODateWithMs);op.restore(OperationState::Completed);op.settings=pageSettings.snapshot();op.destination=bucket;
     OperationItem item;item.artifact.id=id+"-file";item.artifact.name=name;item.artifact.mime=mime;item.artifact.category=category;item.artifact.bytes=path.isEmpty()?212992:QFileInfo(path).size();item.local.status=path.isEmpty()?"disabled":"saved";item.local.path=path;item.uploadStatus="uploaded";item.remoteStatus="present";
@@ -1155,6 +1155,11 @@ int main(int argc,char** argv){
     OperationItem item;item.artifact.id=op.id+"-file";item.artifact.name=QString("Screenshot %1 — %2.png").arg(created.toString("yyyy-MM-dd HH.mm.ss"),QStringList{"Region","Window","Desktop","Clipboard"}[serial%4]);item.artifact.mime="image/png";item.artifact.category="images";item.artifact.bytes=35840+serial*97;item.artifact.previewPath=data.filePath(QString("synthetic-preview-%1.png").arg(serial%8));item.local.status="disabled";
     item.uploadStatus="uploaded";item.remoteStatus="present";item.shareStatus="shared";item.receipt.destination=op.destination;item.receipt.publicationId=op.id;item.receipt.objectReference=QJsonObject{{"fileUid",op.id}};item.receipt.directUrl="https://captures.example.invalid/"+op.id;
     if(serial==2||serial==30){op.restore(OperationState::Partial);item.uploadStatus="failed";item.remoteStatus="not_requested";item.shareStatus="not_requested";item.receipt={};item.error={"synthetic_network","Connection interrupted. Try again.",{}};}
+    // #2179: pages sit among the screenshots, one History entry each: an encrypted titled page and an untitled one.
+    if(serial==1||serial==3){const bool titled=serial==1;QJsonArray items;qint64 content=4;for(int i=0;i<(titled?7:3);++i){items.append(QJsonObject{{"name",QString("step-%1.png").arg(i+1)},{"type","image/png"},{"size",40960+i*1024},{"caption",titled&&i==0?QStringLiteral("Open Settings → Destinations."):QString()}});content+=40960+i*1024;}
+     op.action="page";item.artifact.name=titled?QStringLiteral("Reset a destination"):QStringLiteral("Page · 3 items");item.artifact.mime=HistoryModel::pageMime;item.artifact.category="other";item.artifact.bytes=content;if(!titled)item.artifact.previewPath.clear();
+     if(titled)item.encrypt={{"status","encrypted"},{"key",QString("v1.")+"synthetic-catalog"+"-key"},{"page",QJsonObject{{"id",op.id+"-page"},{"name","Q7mz2PaX0bLk.html"},{"mime","text/html"},{"bytes",double(content*4/3)}}}};
+     item.page=QJsonObject{{"manifest",QJsonObject{{"v",1},{"title",titled?QStringLiteral("Reset a destination"):QString()},{"items",items}}},{"encrypted",titled},{"contentBytes",double(content)},{"pageBytes",double(content*4/3)},{"built",false}};}
     op.items.append(item);if(ledger.saveOperation(op))return 2;}}
   HistoryService pagesHistory(pagesOperations);UiSessionFixture pagesFixture(pagesSettings,pagesOperations,pagesHistory);MainWindow pages(pagesFixture.session);pages.resize(1440,960);pages.show();pages.navigate("history");
   auto* rows=pages.findChild<QListView*>("historyList");auto* model=qobject_cast<HistoryModel*>(rows->model());if(!waitUntil([&]{return !model->busy()&&model->total()==68;}))return 2;
@@ -1523,6 +1528,11 @@ int main(int argc,char** argv){
    {auto added=pagecatalog::answer("Release notes",{guide[0],guide[1],guide[2],{"menu.png","image/png",64000,{},preview(6)},{"result.png","image/png",88000,{},preview(7)}},{pagecatalog::destination("synthetic-uploader","Team uploader","custom-http","passed","off",false)},"synthetic-uploader",false);
     added["added"]=3;added["leftOut"]=QJsonArray{QJsonObject{{"historyId","synthetic-page"},{"name","Reset a destination"},{"reason","page"}}};
     if(!grabComposer("page-composer-custom-uploader",added,[&](PageComposer& c){c.showAdded(added);}))return 2;}
+   // At the default size: one blocking reason (a custom uploader whose check failed over plain http) and two notes,
+   // all whole above and under the band; the item list gives way first.
+   {auto uploader=pagecatalog::destination("synthetic-zipline","Zipline","custom-http","failed","off",false);
+    uploader["check"]=QJsonObject{{"state","failed"},{"reason","The link address isn't https. On plain http anyone on the network path could replace the page."}};
+    if(!grabComposer("page-composer-check-failed",pagecatalog::answer("Release notes",{guide[0],guide[1],guide[2]},{uploader},"synthetic-zipline",false)))return 2;}
   }
  }
  // The custom frame under real input: the driver moves, maximizes, restores,
