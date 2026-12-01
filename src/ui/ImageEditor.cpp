@@ -149,7 +149,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
  SensitiveFindings findings;std::unique_ptr<SensitivePrompt> prompt;
  // #2183: a scrolling capture over the admission: the Too large to edit panel instead of a refusal, offering it
  // without editing. Upload ends with too_large_upload (the resident uploads the original), Discard with edit_cancelled.
- bool offerTooLarge=false;std::unique_ptr<TooLargePrompt> tooLarge;
+ bool offerTooLarge=false,tooLargeChecks=false;std::unique_ptr<TooLargePrompt> tooLarge;
  // #2134: Not sensitive. The check's Quick redact run and its covered image, frozen when the check finished
  // (or when Open in editor opened it), so later edits don't change what a report says the check did.
  editor::falseAlarm::Run checkRun;QImage checkedCovered;bool checkEditing=false;
@@ -248,16 +248,16 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
  std::function<bool(const QString&)> decide;std::function<void(bool)> handOffCovered;
  // #2183: Save a copy… of a capture too large to edit: the staged bytes as they are, never decoded here.
  const auto saveOriginal=[&](const QString& path)->QString{
-  if(!files.intact()||!files.checkInput())return QStringLiteral("the capture changed in private staging");
-  if(QFileInfo(QFileInfo(path).absolutePath()).canonicalFilePath()==QFileInfo(files.directory()).canonicalFilePath())return QStringLiteral("choose a folder outside put.gd's private staging");
-  if(!files.input.seek(0))return QStringLiteral("the capture couldn't be read");
+  if(!files.intact()||!files.checkInput())return QStringLiteral("put.gd's temporary copy of the capture changed.");
+  if(QFileInfo(QFileInfo(path).absolutePath()).canonicalFilePath()==QFileInfo(files.directory()).canonicalFilePath())return QStringLiteral("Choose a folder outside put.gd's temporary folder.");
+  if(!files.input.seek(0))return QStringLiteral("The capture couldn't be read.");
   QSaveFile target(path);
   if(!target.open(QIODevice::WriteOnly))return target.errorString();
   QByteArray chunk;qint64 copied=0;
   while(!(chunk=files.input.read(1024*1024)).isEmpty()){if(target.write(chunk)!=chunk.size()){target.cancelWriting();return target.errorString();}copied+=chunk.size();}
   // A read that stopped early is never a saved copy.
-  if(copied!=files.input.size()){target.cancelWriting();return QStringLiteral("the capture couldn't be read");}
-  if(!files.checkInput()){target.cancelWriting();return QStringLiteral("the capture changed in private staging");}
+  if(copied!=files.input.size()){target.cancelWriting();return QStringLiteral("The capture couldn't be read.");}
+  if(!files.checkInput()){target.cancelWriting();return QStringLiteral("put.gd's temporary copy of the capture changed.");}
   if(!target.commit())return target.errorString();
   return {};
  };
@@ -644,8 +644,9 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
     checkMode=true;checkPrompt=check["prompt"].toBool();checkRedact=check["redact"].toBool();checkFile=check["file"].toString();
    }
    // #2183: a capture over the admission shows the Too large to edit panel instead of refusing; never with a check.
-   if(object.contains("tooLarge")&&(object["tooLarge"]!=QJsonValue(true)||checkMode)){fail();return;}
-   offerTooLarge=object.contains("tooLarge");
+   // {sensitiveCheck}: whether Check captures for sensitive text is on, so the panel can say this one isn't checked.
+   if(object.contains("tooLarge")&&(!object["tooLarge"].isObject()||object["tooLarge"].toObject().size()!=1||!object["tooLarge"].toObject()["sensitiveCheck"].isBool()||checkMode)){fail();return;}
+   offerTooLarge=object.contains("tooLarge");tooLargeChecks=object["tooLarge"].toObject()["sensitiveCheck"].toBool();
    if((object.contains("links")&&!object["links"].isBool())||object.size()!=11+(offerTooLarge?1:0)+(object.contains("links")?1:0)+(object.contains("encrypt")?1:0)+(object.contains("submissionError")?1:0)+(object.contains("redactTerms")?1:0)+(object.contains("redactPatterns")?1:0)+(object.contains("allCores")?1:0)+(checkMode?1:0)+(hasStyle?1:0)||(scheme!="dark"&&scheme!="light")||nonce.isEmpty()||id.isNull()||id.toString(QUuid::WithoutBraces)!=nonce||!validEnvelope(object,nonce)||object["build"].toObject()!=build
       ||limits.size()!=2||!number(limits["imagePixels"],maxPixels)||maxPixels<1||maxPixels>1000000000LL||!number(limits["outputBytes"],outputBytes)||outputBytes<1||outputBytes>maximumBytes
       ||!object["destination"].isString()||destination.isEmpty()||destination.size()>200||!object["input"].isObject()||!object["output"].isObject()
@@ -714,7 +715,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    if(pixels>maxPixels&&offerTooLarge){
     deadline.stop();
     TooLargePrompt::Model model;model.width=size.width();model.height=size.height();model.limitPixels=maxPixels;model.destination=destination;
-    model.uploads=destination.startsWith(QLatin1String("Upload to "))||destination.startsWith(QLatin1String("Private upload to "));
+    model.uploads=destination.startsWith(QLatin1String("Upload to "))||destination.startsWith(QLatin1String("Private upload to "));model.sensitiveCheck=tooLargeChecks;
     tooLarge=std::make_unique<TooLargePrompt>(std::move(model));
     QObject::connect(tooLarge.get(),&TooLargePrompt::chosen,&app,[&](const QString& choice){refuse(choice=="upload"?QStringLiteral("too_large_upload"):QStringLiteral("edit_cancelled"));});
     QObject::connect(tooLarge.get(),&TooLargePrompt::saveRequested,&app,[&](const QString& path){

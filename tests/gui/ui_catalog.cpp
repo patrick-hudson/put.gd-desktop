@@ -1239,7 +1239,7 @@ int main(int argc,char** argv){
    TooLargePrompt window(std::move(model));window.show();putgd::test::settle(300);if(then)then(window);putgd::test::settle(150);app.processEvents();
    const auto image=steadyGrab(window);if(!image.save(catalogShard().path(output,name+".png"))||!writeInventory(output,name,window))return false;
    captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});window.hide();return true;};
-  TooLargePrompt::Model large;large.width=1600;large.height=22400;large.limitPixels=24000000;large.destination="Upload to Project archive · Shared link";
+  TooLargePrompt::Model large;large.width=1600;large.height=22400;large.limitPixels=24000000;large.destination="Upload to Project archive · Shared link";large.sensitiveCheck=true;
   if(!shoot("70g-too-large-to-edit",large,{}))return 2;
   if(!shoot("70h-too-large-to-edit-saved",large,[](TooLargePrompt& window){window.showSaved("/home/user/Pictures/put.gd-scroll-2026-11-30-14-02-11.png");}))return 2;
   TooLargePrompt::Model local=large;local.destination="Save to the local archive";local.uploads=false;

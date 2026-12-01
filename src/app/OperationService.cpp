@@ -1160,7 +1160,7 @@ void OperationService::startEditing(Operation op,std::shared_ptr<std::atomic_boo
     const bool png=imageFormatHint(header)=="png",jpeg=header.startsWith(QByteArray::fromHex("ffd8ff"));
     const auto frames=header.indexOf("acTL"),data=header.indexOf("IDAT");
     if((!png&&!jpeg)||(png&&frames>=0&&(data<0||frames<data))){edited->error={"edit_source_unsupported","The editor opens static PNG or JPEG files",{}};return QJsonObject{};}
-    *edited=EditorJob(staging).withRecentColors(recentColors).withAppearance(appearance).withTextLanguages(textLanguages).withAllCores(allCores).withRedactList(redactTerms,redactPatterns).withSubmissionError(submissionError).withLinks(links).withEncrypt(encryptStart).withStyle(style,styleStart,styleLimit).withTooLarge(scrolled).runFile(file,maximum,destination,outputBytes,session);
+    *edited=EditorJob(staging).withRecentColors(recentColors).withAppearance(appearance).withTextLanguages(textLanguages).withAllCores(allCores).withRedactList(redactTerms,redactPatterns).withSubmissionError(submissionError).withLinks(links).withEncrypt(encryptStart).withStyle(style,styleStart,styleLimit).withTooLarge(scrolled,op.settings.sensitiveTextCheck&&!op.settings.sensitiveTextCategories.isEmpty()).runFile(file,maximum,destination,outputBytes,session);
     if(edited->error.code=="source_unsupported")edited->error={"edit_source_unsupported","The editor opens static PNG or JPEG files",{}};
     // #2183: Upload without editing hands back the staged original: the same PNG the panel was shown for.
     if(edited->check=="upload_original"){
@@ -1178,7 +1178,7 @@ void OperationService::startEditing(Operation op,std::shared_ptr<std::atomic_boo
    if(edited->error){op.error=edited->error;op.advance(OperationState::Failed);finish(op);return;}
    // #2183: the History row says why this capture went without the editor.
    // The capture's own note (a height cap, lost track) stays; this one follows it.
-   if(edited->check=="upload_original"){const auto note=QStringLiteral("Too large to edit (%1 × %2 px), so it was sent without editing.").arg(QLocale(QLocale::English).toString(edited->width),QLocale(QLocale::English).toString(edited->height));op.note=op.note.isEmpty()?note:op.note+" "+note;}
+   if(edited->check=="upload_original"){const auto note=(routeOf(op).destination=="upload"&&!op.destination.profileId.isEmpty()?QStringLiteral("Too large to edit (%1 × %2 px), so it was sent without editing."):QStringLiteral("Too large to edit (%1 × %2 px), so it was kept without editing.")).arg(QLocale(QLocale::English).toString(edited->width),QLocale(QLocale::English).toString(edited->height));op.note=op.note.isEmpty()?note:op.note+" "+note;}
    ClipboardPayload finalized;finalized.kind="png";finalized.bytes=std::move(edited->png);finalized.mime="image/png";
    op.advance(OperationState::Acquiring);op.phase="queued";
    // The editor is gone, but the sanitized bytes are not an artifact yet.

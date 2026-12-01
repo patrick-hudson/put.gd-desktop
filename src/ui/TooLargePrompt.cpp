@@ -32,19 +32,20 @@ namespace {
 double megapixelValue(qint64 pixels){return std::ceil(double(pixels)/100000.0)/10.0;}
 QString megapixels(qint64 pixels){return QLocale(QLocale::English).toString(megapixelValue(pixels),'f',1);}
 }
-QString TooLargePrompt::summary(int width,int height,qint64 limitPixels,bool uploads){
+QString TooLargePrompt::summary(int width,int height,qint64 limitPixels,bool warnUnchecked){
  const QLocale english(QLocale::English);
  const auto limit=english.toString(double(limitPixels)/1000000.0,'g',3);
  auto text=QStringLiteral("This capture is %1 × %2 px (%3 megapixels), over the editor's %4-megapixel limit.")
   .arg(english.toString(width),english.toString(height),megapixels(qint64(width)*height),limit);
- // What matters most before an upload sits with the facts, not in the dim line (council, #2190).
- if(uploads)text+=QStringLiteral(" Uploading sends it unedited. put.gd can't check an image this large for sensitive text.");
+ // With Check captures for sensitive text on and an upload route, what matters most before the upload sits
+ // with the facts (council, #2190); with the check off there is nothing to warn about.
+ if(warnUnchecked)text+=QStringLiteral(" put.gd can't check an image this large for sensitive text.");
  return text;
 }
 QString TooLargePrompt::hint(int width,qint64 limitPixels){
  // The next step, in numbers: how tall a capture of this width the editor takes.
  const auto fits=width>0?limitPixels/width:0;
- return QStringLiteral("To edit, capture a shorter part of the page. At this width the editor takes up to %1 px of height.").arg(QLocale(QLocale::English).toString(fits));
+ return QStringLiteral("To edit, capture a shorter part of the page. At this width, the limit is %1 px tall.").arg(QLocale(QLocale::English).toString(fits));
 }
 TooLargePrompt::TooLargePrompt(Model model,QWidget* parent)
  :QWidget(parent,Qt::Window|Qt::FramelessWindowHint),model_(std::move(model)){
@@ -58,9 +59,11 @@ TooLargePrompt::TooLargePrompt(Model model,QWidget* parent)
  const int inner=room_-box->contentsMargins().left()-box->contentsMargins().right();
  auto* heading=new QHBoxLayout;heading->setSpacing(space(Space::s));
  auto* glyph=new QLabel(this);glyph->setObjectName("tooLargeGlyph");const int glyphSize=Ui::scaled(24);
- glyph->setPixmap(Ui::icon("alert",Theme::current().warning).pixmap(glyphSize,glyphSize));glyph->setFixedSize(glyphSize,glyphSize);heading->addWidget(glyph,0,Qt::AlignTop);
+ // Drawn again when the scheme changes while the panel is open.
+ const auto paintGlyph=[glyph,glyphSize]{glyph->setPixmap(Ui::icon("alert",Theme::current().warning).pixmap(glyphSize,glyphSize));};
+ paintGlyph();connect(&Theme::Notifier::instance(),&Theme::Notifier::changed,glyph,paintGlyph);glyph->setFixedSize(glyphSize,glyphSize);heading->addWidget(glyph,0,Qt::AlignTop);
  auto* title=Ui::label(QStringLiteral("Too large to edit"),"sectionTitle",this);title->setObjectName("tooLargeTitle");title->setWordWrap(true);heading->addWidget(title,1);box->addLayout(heading);
- auto* text=Ui::label(summary(model_.width,model_.height,model_.limitPixels,model_.uploads),"body",this);text->setTextFormat(Qt::PlainText);text->setObjectName("tooLargeSummary");text->setWordWrap(true);box->addWidget(text);
+ auto* text=Ui::label(summary(model_.width,model_.height,model_.limitPixels,model_.uploads&&model_.sensitiveCheck),"body",this);text->setTextFormat(Qt::PlainText);text->setObjectName("tooLargeSummary");text->setWordWrap(true);box->addWidget(text);
  // The hint, and in its place once Save a copy… has something to say, the saved copy's name or why it
  // couldn't be saved. They share one area, so the fixed-size panel never resizes (GNOME and Plasma kept it at
  // its first height and clipped the text above, #2190) and no empty line waits for a status.
@@ -68,12 +71,12 @@ TooLargePrompt::TooLargePrompt(Model model,QWidget* parent)
  hint_->setObjectName("tooLargeHint");hint_->setTextFormat(Qt::PlainText);hint_->setWordWrap(true);hint_->setAlignment(Qt::AlignLeft|Qt::AlignTop);
  // One line, shortened to fit (a name in the middle, a failure at its end, opened in full from the keyboard
  // or a click), so a long status never needs more than the hint's room.
- line_=new Ui::ElidedLabel(this);Ui::role(line_,"secondary");line_->setObjectName("tooLargeSaveLine");line_->setTextFormat(Qt::PlainText);line_->setElideMode(Qt::ElideMiddle);line_->setAlignment(Qt::AlignLeft|Qt::AlignTop);
+ line_=new Ui::ElidedLabel(this);Ui::role(line_,"secondary");line_->setObjectName("tooLargeSaveLine");line_->setTextFormat(Qt::PlainText);line_->setElideMode(Qt::ElideMiddle);line_->setAlignment(Qt::AlignLeft|Qt::AlignVCenter);
  auto* area=new QWidget(this);status_=new QStackedLayout(area);status_->setContentsMargins(0,0,0,0);status_->addWidget(hint_);status_->addWidget(line_);box->addWidget(area);
  if(!model_.destination.isEmpty()){auto* where=Ui::label(QString(),"meta",this);where->ensurePolished();where->setText(where->fontMetrics().elidedText(model_.destination,Qt::ElideMiddle,inner));where->setToolTip(model_.destination);where->setAccessibleName(model_.destination);where->setTextFormat(Qt::PlainText);where->setObjectName("tooLargeDestination");where->setWordWrap(true);box->addWidget(where);}
  cancel_=new QPushButton(QStringLiteral("Discard"),this);cancel_->setObjectName("tooLargeDiscard");cancel_->setToolTip(QStringLiteral("Discard the capture"));
  save_=new QPushButton(Ui::icon("save"),QStringLiteral("Save a copy…"),this);save_->setObjectName("tooLargeSaveCopy");save_->setToolTip(QStringLiteral("Save the capture to a file without editing"));
- upload_=new QPushButton(Ui::icon(model_.uploads?"upload":"history"),model_.uploads?QStringLiteral("Upload without editing"):QStringLiteral("Keep without editing"),this);upload_->setObjectName("tooLargeUpload");
+ upload_=new QPushButton(Ui::icon(model_.uploads?"upload":"history"),model_.uploads?QStringLiteral("Upload without editing"):QStringLiteral("Keep in archive"),this);upload_->setObjectName("tooLargeUpload");
  upload_->setToolTip(model_.uploads?QStringLiteral("Upload the capture as it is"):QStringLiteral("Keep the capture in the local archive as it is"));
  // Never the default (council, #2190): Enter on its own must not publish an unedited page the person meant
  // to redact. Upload stays one click and asks nothing more; Keep, which stays local, keeps the primary look.
@@ -85,8 +88,9 @@ TooLargePrompt::TooLargePrompt(Model model,QWidget* parent)
  connect(chooser_,&FileDialog::stateChanged,this,&TooLargePrompt::refresh);
  {
   // Discard on the left, Save a copy… and the primary on the right; a narrow screen at large text stacks them.
-  const int width=cancel_->sizeHint().width()+save_->sizeHint().width()+upload_->sizeHint().width()+2*space(Space::s);
-  if(width<=inner){auto* row=new QHBoxLayout;row->setSpacing(space(Space::s));row->addWidget(cancel_);row->addStretch();row->addWidget(save_);row->addWidget(upload_);box->addLayout(row);}
+  // Discard stays apart from the two that keep the capture even when the row is tight.
+  const int width=cancel_->sizeHint().width()+save_->sizeHint().width()+upload_->sizeHint().width()+2*space(Space::s)+space(Space::l);
+  if(width<=inner){auto* row=new QHBoxLayout;row->setSpacing(space(Space::s));row->addWidget(cancel_);row->addSpacing(space(Space::l));row->addStretch();row->addWidget(save_);row->addWidget(upload_);box->addLayout(row);}
   else for(auto* button:{cancel_,save_,upload_}){auto* row=new QHBoxLayout;row->addStretch();row->addWidget(button);box->addLayout(row);}
  }
  fit();
@@ -111,6 +115,10 @@ void TooLargePrompt::refresh(){
  const bool failed=!saveError_.isEmpty();
  line_->setElideMode(failed?Qt::ElideRight:Qt::ElideMiddle);line_->setRevealable(failed);if(failed){line_->setRevealText(text);line_->setRevealTitle(QStringLiteral("Save a copy failed"));}
  line_->setText(text);line_->setToolTip(!saved_.isEmpty()&&!failed&&!saving_?saved_:text);Ui::role(line_,role);line_->setAccessibleName(text);
+ if(failed)line_->setAccessibleDescription(QStringLiteral("Save a copy failed. Press Enter to show the full text."));
+ // Buttons enabled again (a chooser closed, a save ended) take the keyboard back: Close after a saved copy,
+ // the failure line after a failed one, Save a copy… otherwise. Disabling them had dropped the focus.
+ if(isVisible()&&save_->isEnabled()&&(!focusWidget()||!focusWidget()->isEnabled()))(failed?static_cast<QWidget*>(line_):!saved_.isEmpty()?cancel_:save_)->setFocus(Qt::OtherFocusReason);
  status_->setCurrentWidget(text.isEmpty()?hint_:line_);
 }
 bool TooLargePrompt::openSaveDialog(){

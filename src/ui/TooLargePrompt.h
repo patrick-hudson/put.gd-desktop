@@ -25,6 +25,7 @@ public:
   qint64 limitPixels=0;
   QString destination; // "Upload to S3 · Shared link", or the local archive's summary
   bool uploads=true;   // the route uploads; otherwise the first choice keeps the local copy
+  bool sensitiveCheck=false; // Check captures for sensitive text is on: the panel says this image can't be checked
  };
  explicit TooLargePrompt(Model,QWidget* parent=nullptr);
  // {phase: "too_large", width, height, megapixels, limitMegapixels, destination, uploadLabel,
@@ -42,7 +43,7 @@ public:
  void showSaveFailed(const QString& reason);
  bool saving() const {return saving_;}
  // The words the person reads (tests and inspect).
- static QString summary(int width,int height,qint64 limitPixels,bool uploads);
+ static QString summary(int width,int height,qint64 limitPixels,bool warnUnchecked);
  static QString hint(int width,qint64 limitPixels);
 signals:
  void chosen(const QString& choice);

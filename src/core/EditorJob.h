@@ -134,7 +134,8 @@ public:
  // #2183: a capture over the admission opens the helper's Too large to edit panel instead of failing with
  // input_excessive. Its Upload without editing ends the job with check "upload_original", the staged original
  // in png and its size. Discard is cancelled; Save a copy… stays in the helper.
- EditorJob& withTooLarge(bool offer){tooLarge_=offer;return *this;}
+ // `sensitiveCheck`: Check captures for sensitive text is on, so the panel says this image can't be checked.
+ EditorJob& withTooLarge(bool offer,bool sensitiveCheck=false){tooLarge_=offer;tooLargeChecks_=sensitiveCheck;return *this;}
  // #1893: the Settings capture style for the Style tool, and whether the document starts with it
  // on: a new capture while Capture style is on, or a file asked for with captureStyle (Edit again of an -original).
  // `maxPixels`: the largest styled image the configured image limits allow (the editor also keeps to its own admission).
@@ -161,7 +162,7 @@ private:
  std::optional<bool> links_;
  QJsonObject encrypt_;
  std::optional<Check> check_;
- bool tooLarge_=false;
+ bool tooLarge_=false,tooLargeChecks_=false;
  int startupTimeoutMs_,finalizeTimeoutMs_,commandTimeoutMs_;
 };
 }
