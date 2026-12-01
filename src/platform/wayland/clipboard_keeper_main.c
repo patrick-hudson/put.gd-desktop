@@ -57,6 +57,8 @@ static int transferCount;
 static struct wl_seat* seat;
 static struct ext_data_control_manager_v1* manager;
 static struct ext_data_control_device_v1* device;
+// While a new device catches up: the selection the old one last reported.
+static struct offer* retired;
 static uint32_t wlrName, wlrVersion;
 static struct offer* current;
 static enum state state=connecting;
@@ -110,7 +112,7 @@ static void dropOffer(struct offer* offer)
 // Decides what the current selection means while the keeper holds nothing.
 static void evaluate(void)
 {
- if(state==connecting||state==keeping)return;
+ if(state==connecting||state==keeping||finished)return;
  if(!current){
   // Started after the resident left, or the resident has just released it.
   if(state!=waitingForManager){state=waitingForManager;deadline=nowMs()+graceMs;}
@@ -138,8 +140,14 @@ static void dataOffer(void* data,struct ext_data_control_device_v1* d,struct ext
 
 static void selection(void* data,struct ext_data_control_device_v1* d,struct ext_data_control_offer_v1* proxy)
 {
- (void)data;(void)d;
+ (void)data;
  struct offer* next=proxy?ext_data_control_offer_v1_get_user_data(proxy):NULL;
+ if(d!=device){
+  // The device being replaced only says whether another app copied meanwhile.
+  if(next&&!next->ours)finished=true;
+  if(next!=retired)dropOffer(next);
+  return;
+ }
  if(next!=current)dropOffer(current);
  current=next;
  selectionSeen=true;
@@ -156,7 +164,7 @@ static void primarySelection(void* data,struct ext_data_control_device_v1* d,str
 {
  (void)data;(void)d;
  struct offer* offer=proxy?ext_data_control_offer_v1_get_user_data(proxy):NULL;
- if(offer!=current)dropOffer(offer);
+ if(offer!=current&&offer!=retired)dropOffer(offer);
 }
 static const struct ext_data_control_device_v1_listener deviceListener={dataOffer,selection,deviceFinished,primarySelection};
 
@@ -184,19 +192,19 @@ static const struct ext_data_control_source_v1_listener sourceListener={sourceSe
 // with no selection event means an empty selection.
 static bool watchSelection(struct wl_display* display)
 {
- if(device){
-  // First everything the compositor has already told the old device: a copy
-  // by another app that is still unread must not be lost with it.
-  if(wl_display_roundtrip(display)<0)return false;
-  if(state!=ownerPresent||finished)return true;
-  ext_data_control_device_v1_destroy(device);
-  dropOffer(current);
-  current=NULL;
- }
+ struct ext_data_control_device_v1* old=device;
+ retired=current;
+ current=NULL;
  selectionSeen=false;
  device=ext_data_control_manager_v1_get_data_device(manager,seat);
  ext_data_control_device_v1_add_listener(device,&deviceListener,NULL);
- if(wl_display_roundtrip(display)<0)return false;
+ // The old device stays until the new one has caught up, so every change the
+ // compositor reports in between reaches one of them.
+ const bool synced=wl_display_roundtrip(display)>=0;
+ if(old)ext_data_control_device_v1_destroy(old);
+ dropOffer(retired);
+ retired=NULL;
+ if(!synced)return false;
  if(!selectionSeen)evaluate();
  return true;
 }
