@@ -1,0 +1,174 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Share as one page wireframes</title>
+<style>
+:root{--bg:#1d1e20;--panel:#26272a;--field:#1a1b1d;--fg:#e8e6e1;--dim:#a19f99;--line:#3a3b3e;--accent:#e0b44a;--bad:#ff8a7a;--sel:#3b3523}
+*{box-sizing:border-box}
+body{margin:0;background:#111214;color:var(--fg);font:13px/1.4 "Inter","Noto Sans",system-ui,sans-serif;padding:24px;width:1600px}
+h1{font-size:18px;margin:0 0 4px}
+h2{font-size:14px;margin:28px 0 8px;color:var(--accent);font-weight:600}
+.note{color:var(--dim);font-size:12px;max-width:1500px}
+.row{display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap}
+.win{background:var(--bg);border:1px solid var(--line);border-radius:10px;overflow:hidden;box-shadow:0 8px 30px #0008}
+.tb{height:32px;display:flex;align-items:center;justify-content:center;border-bottom:1px solid var(--line);color:var(--dim);font-size:12px;position:relative}
+.tb:after{content:"✕";position:absolute;right:12px;color:var(--dim)}
+.btn{display:inline-block;padding:5px 12px;border:1px solid var(--line);border-radius:6px;color:var(--fg);background:var(--panel)}
+.btn.primary{background:var(--accent);color:#1d1e20;border-color:var(--accent);font-weight:600}
+.btn.dis{opacity:.45}
+.ib{display:inline-flex;width:24px;height:24px;border-radius:5px;align-items:center;justify-content:center;color:var(--dim);font-size:13px}
+.field{background:var(--field);border:1px solid var(--line);border-radius:6px;padding:6px 9px;color:var(--fg)}
+.ph{color:#6f6d68}
+.thumb{width:64px;height:44px;border-radius:5px;background:linear-gradient(135deg,#4a5568,#2d3748);flex:none;position:relative}
+.thumb.v{background:linear-gradient(135deg,#5b4a68,#2f2740)}
+.thumb.v:after{content:"▶";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff9;font-size:14px}
+.thumb.gone{background:repeating-linear-gradient(45deg,#2a2b2e,#2a2b2e 6px,#232427 6px,#232427 12px)}
+.num{width:22px;color:var(--dim);text-align:right;flex:none;font-variant-numeric:tabular-nums;padding-top:12px}
+.item{display:flex;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line);align-items:flex-start}
+.item.focus{outline:2px solid var(--accent);outline-offset:-2px}
+.meta{flex:1;min-width:0}
+.meta .n{display:flex;justify-content:space-between;color:var(--fg)}
+.meta .n span{color:var(--dim)}
+.meta .field{margin-top:6px;min-height:30px}
+.tools{display:flex;gap:2px;padding-top:8px}
+.bad{color:var(--bad)}
+.band{display:flex;gap:12px;align-items:center;padding:12px;border-top:1px solid var(--line);background:var(--panel)}
+.toggle{display:inline-flex;align-items:center;gap:6px}
+.sw{width:30px;height:16px;border-radius:8px;background:var(--line);position:relative}
+.sw:after{content:"";position:absolute;width:12px;height:12px;border-radius:6px;background:#cfccc5;top:2px;left:2px}
+.sw.on{background:var(--accent)}.sw.on:after{left:16px;background:#1d1e20}
+.status{padding:6px 12px 10px;color:var(--dim);font-size:12px;background:var(--panel)}
+.label{position:absolute;background:var(--accent);color:#111;font-weight:700;font-size:11px;border-radius:10px;padding:1px 7px}
+/* history */
+.hist{display:flex;width:760px;height:430px}
+.side{width:150px;border-right:1px solid var(--line);padding:10px;color:var(--dim)}
+.side div{padding:4px 6px;border-radius:5px}
+.side .on{background:var(--panel);color:var(--fg)}
+.list{flex:1;position:relative}
+.hrow{display:flex;gap:10px;align-items:center;padding:7px 12px;border-bottom:1px solid #2c2d30}
+.hrow.s{background:var(--sel)}
+.hrow .thumb{width:46px;height:32px}
+.strip{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--panel)}
+.menu{position:absolute;background:#2b2c2f;border:1px solid var(--line);border-radius:8px;padding:5px 0;width:230px;box-shadow:0 8px 24px #000a}
+.menu div{padding:5px 14px}
+.menu .h{color:var(--dim);font-size:11px}
+.menu .hl{background:var(--accent);color:#1d1e20}
+.menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.badge{position:absolute;right:-4px;bottom:-4px;width:16px;height:16px;border-radius:4px;background:#2b2c2f;border:1px solid var(--line);font-size:9px;display:flex;align-items:center;justify-content:center;color:var(--accent)}
+/* viewer */
+.vbg{--vbg:#1d1e20}
+.viewer{background:#1d1e20;color:#e8e6e1;font:15px/1.45 system-ui,sans-serif}
+.viewer header{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid #3a3b3e;padding-bottom:10px;margin-bottom:18px}
+.viewer h3{margin:0;font-size:16px}
+.vdim{color:#a19f99;font-size:13px}
+.step{margin-bottom:26px}
+.step .cap{display:flex;gap:10px;align-items:baseline;margin-bottom:8px}
+.step .sn{color:#e0b44a;font-weight:600;font-variant-numeric:tabular-nums}
+.step .dl{margin-left:auto;font-size:12px;color:#e0b44a;border:1px solid #e0b44a;border-radius:6px;padding:2px 8px;white-space:nowrap}
+.shot{background:linear-gradient(135deg,#3d4656,#272d38);border-radius:4px;display:flex;align-items:center;justify-content:center;color:#ffffff55;font-size:12px}
+.filecard{border:1px solid #3a3b3e;border-radius:6px;padding:10px 12px;display:flex;justify-content:space-between}
+.phone{width:340px;border:10px solid #000;border-radius:34px;overflow:hidden;background:#1d1e20}
+.phone .bar{height:26px;background:#000;color:#aaa;font-size:10px;display:flex;align-items:center;justify-content:center}
+.light .viewer{background:#f6f5f2;color:#222326}
+.caption{color:var(--dim);font-size:12px;margin-top:6px;max-width:740px}
+.tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:10px;border:1px solid var(--line);color:var(--dim);margin-left:6px}
+</style></head><body>
+<h1>Share as one page: wireframes (#2179)</h1>
+<div class="note">Draft for design review. App chrome uses the app theme tokens (dark shown); the recipient page uses viewer.html's own tokens and follows the browser's light/dark. Wireframes, not renders: spacing and type approximate putgd::Ui.</div>
+
+<h2>A. History: start from a selection</h2>
+<div class="row">
+<div>
+<div class="win hist"><div class="side"><div class="on">All files</div><div>Images</div><div>Videos</div><div>Other files</div><div>Failed uploads</div></div>
+<div class="list">
+<div class="strip"><b>3 selected</b><span class="btn">Copy links</span><span class="btn primary">Share as one page</span><span style="margin-left:auto" class="ib">✕</span></div>
+<div class="hrow s"><div class="thumb"></div><div style="flex:1">settings-destinations.png<div class="vdim">Today 10:41 · S3 · 178 KB</div></div></div>
+<div class="hrow s"><div class="thumb"></div><div style="flex:1">forget-menu.png<div class="vdim">Today 10:42 · S3 · 88 KB</div></div></div>
+<div class="hrow s"><div class="thumb v"></div><div style="flex:1">confirm.webm<div class="vdim">Today 10:44 · S3 · 3.9 MB</div></div></div>
+<div class="hrow"><div class="thumb"></div><div style="flex:1">bug-report.png<div class="vdim">Yesterday · B2 · 412 KB</div></div></div>
+<div class="hrow"><div class="thumb gone"></div><div style="flex:1">old-dashboard.png<div class="vdim">Nov 12 · S3 · Local file unavailable</div></div></div>
+<div class="menu" style="left:290px;top:150px"><div class="h">3 selected</div><div>Copy links</div><div class="hl">Share as one page</div><div>Delete 3 from destination…</div><hr><div>Clear selection</div><div>Copy details</div></div>
+</div></div>
+<div class="caption">Selection strip and the batch ("N selected") menu gain <b>Share as one page</b>. While the composer is open the same action reads <b>Add to page</b> (the only mode, named in the label).</div>
+</div>
+</div>
+
+<h2>B. Composer: "Share as one page — put.gd" (sovereign window)</h2>
+<div class="row">
+<div>
+<div class="win" style="width:620px"><div class="tb">Share as one page — put.gd</div>
+<div style="padding:12px"><div class="field"><span class="ph">Title (optional)</span> </div></div>
+<div class="item"><div class="num">1</div><div class="thumb"></div><div class="meta"><div class="n">settings-destinations.png <span>178 KB</span></div><div class="field">Open Settings → Destinations.</div></div><div class="tools"><span class="ib">⠿</span><span class="ib">↑</span><span class="ib">↓</span><span class="ib">✕</span></div></div>
+<div class="item focus"><div class="num">2</div><div class="thumb"></div><div class="meta"><div class="n">forget-menu.png <span>88 KB</span></div><div class="field"><span class="ph">Caption (optional)</span></div></div><div class="tools"><span class="ib">⠿</span><span class="ib">↑</span><span class="ib">↓</span><span class="ib">✕</span></div></div>
+<div class="item"><div class="num">3</div><div class="thumb v"></div><div class="meta"><div class="n">confirm.webm <span>3.9 MB</span></div><div class="field">Select Forget, then confirm.<br>The destination's files stay.</div></div><div class="tools"><span class="ib">⠿</span><span class="ib">↑</span><span class="ib">↓</span><span class="ib">✕</span></div></div>
+<div class="band"><span class="vdim">To</span><span class="field" style="padding:4px 9px">Team bucket (S3) ▾</span><span class="toggle"><span class="sw on"></span>Encrypt</span><span class="vdim" style="margin-left:auto">3 items · 4.2 MB</span><span class="btn primary">Share</span></div>
+</div>
+<div class="caption">Rows: number, History thumbnail, name and size, caption (grows to 3 lines). Drag handle, Move up, Move down, Remove; Alt+Up/Down on the focused row. Destination list holds only destinations that take pages. Encrypt follows the editor's toggle rules. Share = default button (Ctrl+Enter); it closes the window, the page uploads as an ordinary operation.</div>
+</div>
+
+<div>
+<div class="win" style="width:560px"><div class="tb">Share as one page — put.gd</div>
+<div style="padding:12px"><div class="field">Reset a destination</div></div>
+<div class="item"><div class="num">1</div><div class="thumb"></div><div class="meta"><div class="n">settings-destinations.png <span>178 KB</span></div><div class="field">Open Settings → Destinations.</div></div><div class="tools"><span class="ib">⠿</span><span class="ib">↑</span><span class="ib">↓</span><span class="ib">✕</span></div></div>
+<div class="item"><div class="num">2</div><div class="thumb gone"></div><div class="meta"><div class="n">old-dashboard.png <span>—</span></div><div class="bad" style="margin-top:8px">No copy left on this computer. Remove it to share the rest.</div></div><div class="tools"><span class="ib">⠿</span><span class="ib">↑</span><span class="ib">↓</span><span class="ib" style="color:var(--fg)">✕</span></div></div>
+<div class="band"><span class="vdim">To</span><span class="field" style="padding:4px 9px">Team bucket (S3) ▾</span><span class="toggle"><span class="sw"></span>Encrypt</span><span class="vdim" style="margin-left:auto">2 items</span><span class="btn primary dis">Share</span></div>
+<div class="status">1 of these items was shared as an encrypted link. This page isn't encrypted.</div>
+</div>
+<div class="caption">Problem states. A row whose bytes are gone (artifact cleanup after 7 days, local copy moved) carries the only error colour; Share is disabled with the reason as tooltip until it's removed. At most one status line under the band, only when true.</div>
+
+<div class="win" style="width:560px;margin-top:16px"><div class="tb">Share as one page — put.gd</div>
+<div class="item"><div class="num">1</div><div class="thumb"></div><div class="meta"><div class="n">settings-destinations.png <span>178 KB</span></div><div class="field"><span class="ph">Caption (optional)</span></div></div><div class="tools"><span class="ib">⠿</span><span class="ib">↑</span><span class="ib">↓</span><span class="ib">✕</span></div></div>
+<div class="band"><span class="vdim">To</span><span class="vdim">—</span><span class="vdim" style="margin-left:auto">1 item · 178 KB</span><span class="btn primary dis">Share</span></div>
+<div class="status">None of your destinations can show a page. Pages need an S3, R2, B2, WebDAV or SFTP destination with links, or a custom uploader, that passed Test upload and link. <span class="btn" style="margin-left:6px">Open Destinations</span></div>
+</div>
+<div class="caption">No destination takes pages (e.g. only Proton Drive or Nextcloud set up).</div>
+</div>
+</div>
+
+<h2>C. History: a shared page</h2>
+<div class="row">
+<div class="win" style="width:900px;height:330px;display:flex">
+<div style="flex:1;border-right:1px solid var(--line)">
+<div class="hrow s"><div class="thumb" style="position:relative"><div class="badge">▤</div></div><div style="flex:1">Reset a destination <span class="vdim">🔒</span><div class="vdim">Today 10:50 · Page · 3 items · S3 · 5.7 MB</div></div></div>
+<div class="hrow"><div class="thumb v"></div><div style="flex:1">confirm.webm<div class="vdim">Today 10:44 · S3 · 3.9 MB</div></div></div>
+<div class="hrow"><div class="thumb"></div><div style="flex:1">forget-menu.png<div class="vdim">Today 10:42 · S3 · 88 KB</div></div></div>
+</div>
+<div style="width:380px;padding:14px">
+<div style="font-weight:600">Reset a destination</div><div class="vdim">Encrypted page · 3 items · Team bucket (S3)</div>
+<div style="margin:10px 0;display:flex;gap:6px;flex-wrap:wrap"><span class="btn">Copy link</span><span class="btn">Open in browser</span><span class="btn">Edit page</span><span class="ib">⋯</span></div>
+<div class="vdim" style="margin-top:8px">1 · settings-destinations.png<br><span style="color:var(--fg)">Open Settings → Destinations.</span></div>
+<div class="vdim" style="margin-top:8px">2 · forget-menu.png</div>
+<div class="vdim" style="margin-top:8px">3 · confirm.webm<br><span style="color:var(--fg)">Select Forget, then confirm. The destination's files stay.</span></div>
+</div></div>
+<div class="caption" style="width:560px">One History entry per page: first item's thumbnail with a new IconArt <code>page-stack</code> badge, the title (or "Page · 3 items"), lock glyph when encrypted. Details list the items with captions and offer what any upload offers plus <b>Edit page</b> (makes a new page; pages never change in place). ⋯ holds Show QR code, Forget key…, Delete from destination…</div>
+</div>
+
+<h2>D. Delete confirmations (existing dialog, one added line each)</h2>
+<div class="row">
+<div class="win" style="width:520px"><div class="tb">Delete from destination — put.gd</div><div style="padding:16px">Delete "Reset a destination" from Team bucket (S3)?<p class="vdim">Deletes this page. The items on it keep their own History entries and uploads.</p><div style="text-align:right"><span class="btn">Cancel</span> <span class="btn" style="border-color:var(--bad);color:var(--bad)">Delete</span></div></div></div>
+<div class="win" style="width:520px"><div class="tb">Delete from destination — put.gd</div><div style="padding:16px">Delete "forget-menu.png" from Team bucket (S3)?<p class="vdim">It's also on the page "Reset a destination", which keeps its own copy. Delete that page too to take it down.</p><div style="text-align:right"><span class="btn">Cancel</span> <span class="btn" style="border-color:var(--bad);color:var(--bad)">Delete</span></div></div></div>
+</div>
+
+<h2>E. Recipient: desktop (plain page, dark) and phone (encrypted, light)</h2>
+<div class="row">
+<div class="win" style="width:900px"><div class="tb">files.example.com/Q7mz2PaX0bLk.html</div>
+<div class="viewer" style="padding:16px 0"><div style="max-width:760px;margin:0 auto;padding:0 16px">
+<header><h3>Reset a destination</h3><span class="vdim">3 items · 5.7 MB</span></header>
+<div class="step"><div class="cap"><span class="sn">1</span><span>Open Settings → Destinations.</span><span class="dl">Download</span></div><div class="shot" style="height:230px">settings-destinations.png (fit to column, click: actual size)</div></div>
+<div class="step"><div class="cap"><span class="sn">2</span><span class="vdim">forget-menu.png</span><span class="dl">Download</span></div><div class="shot" style="height:120px">forget-menu.png</div></div>
+<div class="step"><div class="cap"><span class="sn">3</span><span>Select Forget, then confirm.<br>The destination's files stay.</span><span class="dl">Download</span></div><div class="shot" style="height:150px;background:linear-gradient(135deg,#4e3f5c,#2a2234)">▶ video player (browser controls, no autoplay)</div></div>
+</div></div></div>
+<div class="light">
+<div class="phone"><div class="bar">files.example.com</div>
+<div class="viewer" style="padding:12px">
+<header style="display:block"><h3>Encrypted link</h3><span class="vdim">Decrypting needs the passphrase</span></header>
+<div style="display:flex;gap:8px"><div class="field" style="flex:1;background:#fff;border-color:#d6d4cf;color:#555">••••••••</div><span class="dl" style="border:1px solid #8a6410;color:#8a6410;border-radius:6px;padding:6px 10px">Open</span></div>
+</div></div>
+<div class="phone" style="margin-top:14px"><div class="bar">files.example.com</div>
+<div class="viewer" style="padding:12px">
+<header style="display:block"><h3>Reset a destination</h3><span class="vdim">3 items · 5.7 MB</span></header>
+<div class="step"><div class="cap"><span class="sn" style="color:#8a6410">1</span><span>Open Settings → Destinations.</span></div><div class="shot" style="height:150px">image, full width</div><div style="text-align:right;margin-top:6px"><span class="dl" style="color:#8a6410;border-color:#8a6410">Download</span></div></div>
+<div class="step"><div class="cap"><span class="sn" style="color:#8a6410">2</span><span class="vdim">forget-menu.png</span></div><div class="shot" style="height:90px"></div></div>
+</div></div>
+</div>
+<div class="caption" style="width:560px">Same pinned viewer.html for both. Step number and caption sit above each item so a guide reads instruction then picture; an item without a caption shows its file name dimmed. Captions are text only. Desktop column ≤ 960 px; phone full width with 12 px gutters, Download moves under the item. Items decode as they near the screen.</div>
+</div>
+</body></html>
