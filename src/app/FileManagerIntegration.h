@@ -78,9 +78,10 @@ public:
  static Error setEncryptedEntryHidden(const QString& dataRoot,bool hidden,const QString& why,bool* changed=nullptr);
  // The /bin/sh -c script that restarts a restartable file manager, its name as $1; empty for any other name.
  static QString restartScript(const QString& name);
- // The existing system directories whose put.gd files (menu files, plugins) make
- // per-user ones duplicates; a DEB or RPM installed beside the AppImage lands there.
- static QStringList systemDirectories(const FileManagerContext&);
+ // #2138 L1: the folders a running resident watches to apply again when a package is installed,
+ // upgraded or removed: each system folder a pass reads, or while it is missing, the nearest
+ // folder above it that exists, up to its data or library root.
+ static QStringList watchedDirectories(const FileManagerContext&);
  static QString launcherPath(const FileManagerContext&);
  static QString cosmicPath(const FileManagerContext&);
 };

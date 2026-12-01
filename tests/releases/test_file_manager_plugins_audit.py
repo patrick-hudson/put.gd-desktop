@@ -34,7 +34,8 @@ class FileManagerPluginAuditTests(unittest.TestCase):
     def write(self, relative):
         path = self.root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("x")
+        # A plugin's item names, as the built modules carry them (#2119).
+        path.write_bytes(b"PutgdMenu::Upload\0PutgdMenu::UploadEncrypted\0")
 
     def run_tool(self, argv, **options):
         if argv[0] == "readelf":
@@ -109,6 +110,16 @@ class FileManagerPluginAuditTests(unittest.TestCase):
     def test_rpm_provides_no_plugin(self):
         with self.assertRaisesRegex(ValueError, "provides its file-manager plugins"):
             self.audit(metadata={"requires": [], "provides": ["putgd = 1", "libputgd-nautilus.so()(64bit)"]})
+
+    def test_files_and_caja_plugins_name_their_encrypted_item(self):
+        # #2138: an AppImage beside the package reads that name to tell the plugin offers it.
+        for name in ("nautilus", "caja"):
+            directory, filename = audit.PLUGINS[name]
+            path = self.root / f"usr/lib/x86_64-linux-gnu/{directory}/{filename}"
+            path.write_bytes(b"PutgdMenu::Upload\0")
+            with self.subTest(name), self.assertRaisesRegex(ValueError, f"{name} plugin lacks the PutgdMenu::UploadEncrypted"):
+                self.audit()
+            self.write(f"usr/lib/x86_64-linux-gnu/{directory}/{filename}")
 
     def test_caja_needs_its_extension_description(self):
         (self.root / "usr/share/caja/extensions/libputgd-caja.caja-extension").unlink()
