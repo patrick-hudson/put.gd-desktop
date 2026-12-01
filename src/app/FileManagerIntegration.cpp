@@ -936,10 +936,12 @@ FileManagerResult FileManagerIntegration::apply(const FileManagerContext& c) {
   if(outside&&managedFile(path)) {
    const auto before=identity(path);bool read=false;const auto current=readSmall(path,&read);
    const auto place=placeOf(c,path);const auto spelled=previous.files+next.files+otherRecord;
-   if(read&&current!=bytes&&place.valid()&&contained(place.root,place.relative)
-      &&!generated(c,path,current,place.format,place.kind,launcherPath(c),spelled,previous.hashes.value(path))
-      &&!generated(c,path,current,place.format,place.kind,c.systemLauncher,spelled)
-      &&edited.move(path,place,before,current).isEmpty()) {fail(ioError("Cannot move a changed file manager entry aside",path));return;}
+   if(read&&current!=bytes&&!generated(c,path,current,place.format,place.kind,launcherPath(c),spelled,previous.hashes.value(path))
+      &&!generated(c,path,current,place.format,place.kind,c.systemLauncher,spelled)) {
+    // One that can't be moved aside safely (a linked folder on the way) is left as it is.
+    if(!place.valid()||!contained(place.root,place.relative)) {result.skipped<<path;return;}
+    if(edited.move(path,place,before,current).isEmpty()) {fail(ioError("Cannot move a changed file manager entry aside",path));return;}
+   }
   }
   switch(commit(path,bytes,mode,outside)) {
   case Write::Written:result.written<<path;next.files<<path;if(outside)next.hashes.insert(path,bytesHash(bytes));break;

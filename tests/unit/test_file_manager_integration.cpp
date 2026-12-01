@@ -728,6 +728,17 @@ private slots:
   c.replacedStamp="earlier";result=FileManagerIntegration::apply(c);
   QVERIFY(!result.error);QVERIFY(result.written.contains(kio));
   QVERIFY(!QFileInfo::exists(QDir(c.stateRoot).filePath("file-manager-replaced/earlier")));
+  // Behind a linked folder it can't be moved aside safely, so it is left as it is, not rewritten.
+  Fixture g;auto& d=g.context;d.installation="appimage";
+  const auto elsewhere=g.path("my actions");QVERIFY(QDir().mkpath(elsewhere));QVERIFY(QDir().mkpath(QDir(d.dataHome).filePath("nemo")));
+  QVERIFY(QFile::link(elsewhere,QDir(d.dataHome).filePath("nemo/actions")));
+  QVERIFY(!FileManagerIntegration::apply(d).error);
+  const auto linked=g.menu("nemo/actions/putgd-upload-encrypted.nemo_action");
+  const auto mine=readAll(linked)+"# mine\n";write(linked,mine);
+  result=FileManagerIntegration::apply(d);
+  QVERIFY2(!result.error,qPrintable(result.error.message));
+  QCOMPARE(readAll(linked),mine);QVERIFY(result.skipped.contains(linked));
+  QVERIFY(!QFileInfo::exists(QDir(d.stateRoot).filePath("file-manager-replaced")));
  }
  // #2138 L1: a package installed while a resident runs, into folders that didn't exist at its
  // start, and then removed: the watch says so each time, once per burst, with no restart.
