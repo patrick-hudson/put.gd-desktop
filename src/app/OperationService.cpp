@@ -1877,9 +1877,9 @@ void OperationService::adoptPageCovers(Job job) {
    for(auto it=shared->replacedFiles.cbegin();it!=shared->replacedFiles.cend();++it){
     const int place=it.key().toInt();if(place<0||place>=items.size()){e={"page_build_failed","Couldn't keep the redacted copy for the page.",{}};return QJsonObject{};}
     const auto id=uuid();const auto target=folder+"/"+id;
-    if(!QFile::rename(it.value(),target)){e={"page_build_failed","Couldn't keep the redacted copy for the page. Check free disk space and try again.",{}};return QJsonObject{};}
-    QFile::setPermissions(target,QFile::ReadOwner|QFile::WriteOwner);
-    QFile file(target);if(!file.open(QIODevice::ReadOnly)){e={"page_build_failed","Couldn't read the redacted copy for the page.",{}};return QJsonObject{};}
+    // The substitution is journaled first, naming the place the covered copy is about to take: a crash before the
+    // move leaves a covered item without its copy (no copy left), never one that points at the original.
+    QFile file(it.value());if(!file.open(QIODevice::ReadOnly)){e={"page_build_failed","Couldn't read the redacted copy for the page.",{}};return QJsonObject{};}
     const auto sha=helperfiles::digest(file,file.size(),[]{return false;});const auto bytes=file.size();file.close();
     auto entry=items[place].toObject();entry["covered"]=true;entry["path"]=target;entry["sha256"]=sha;entry["bytes"]=double(bytes);entry["type"]=QStringLiteral("image/png");
     // A covered copy is a PNG: its name says so.
@@ -1887,6 +1887,8 @@ void OperationService::adoptPageCovers(Job job) {
     entry["name"]=name;items[place]=entry;
     auto shown=entries[place].toObject();shown["size"]=double(bytes);shown["type"]=QStringLiteral("image/png");shown["name"]=name;entries[place]=shown;
     if(auto error=checkpoint()){e=error;return QJsonObject{};}
+    if(!QFile::rename(it.value(),target)){e={"page_build_failed","Couldn't keep the redacted copy for the page. Check free disk space and try again.",{}};return QJsonObject{};}
+    QFile::setPermissions(target,QFile::ReadOwner|QFile::WriteOwner);
    }
    QDir().rmdir(QFileInfo(QFileInfo(shared->replacedFiles.cbegin().value()).absolutePath()).absolutePath());
    shared->replacedFiles.clear();
@@ -3024,8 +3026,10 @@ QJsonObject OperationService::cleanArtifacts(const CleanupPass& pass,Error& e) {
    // #2179: a pin taken after this pass started (a page draft, a page job) still counts: it is read here, under the
    // lock pinSources takes, so a source is either pinned before its folder goes or seen gone after.
    if(cleanupVisitForTesting_)cleanupVisitForTesting_(name);
-   {std::unique_lock pinned(pinsMutex_);if(pins_.contains(name))continue;
+   if(pinnedSources().contains(name))continue;
+   // The abort talks to the destination, so it runs outside the pin lock; the removal checks the pins again under it.
    abandonUploads(store,op,outcome);visited.insert(name);
+   {std::unique_lock pinned(pinsMutex_);if(pins_.contains(name))continue;
    if(auto error=artifacts.remove(name)) {e=error;break;}}++removed;
    logging::info(logOperation(),expired?"Expired artifacts removed":"Artifacts removed",{{"operationId",op.id},{"trigger",trigger},{"state",op.stateName()},{"items",op.items.size()},{"ageDays",age},{"failedArtifactDays",pass.failedArtifactDays}});
   }

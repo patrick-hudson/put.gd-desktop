@@ -1782,7 +1782,7 @@ void HistoryWindow::showRowMenu(const QModelIndex& i,const QPoint& point,bool ov
  // new one with Edit as new page.
  const bool page=HistoryModel::isPage(row),sharedAgain=page&&HistoryModel::page(row).value("sharedAgain").toBool();
  if(remaining("Edit page")&&!HistoryModel::pageRecovery(row).isEmpty())menu.addAction(Ui::icon("page-stack"),"Edit page",this,[this,id=row.value("id").toString()]{editPage(id);});
- if(remaining("Retry upload")&&HistoryModel::retryUpload(row)&&!sharedAgain)menu.addAction("Retry upload",this,[this]{operationAction("operation.retry");});
+ if(remaining("Retry upload")&&(HistoryModel::retryUpload(row)||HistoryModel::pageRecovery(row)=="Retry upload")&&!sharedAgain)menu.addAction("Retry upload",this,[this]{operationAction("operation.retry");});
  if(HistoryModel::pageEditableAsNew(row)){auto* again=menu.addAction(Ui::icon("page-stack"),"Edit as new page",this,[this,id=row.value("id").toString()]{editPage(id);});if(HistoryModel::page(row).value("missingCopies").toBool())again->setToolTip("Some items have no copy left.");menu.setToolTipsVisible(true);}
  if(const auto finish=HistoryModel::finishShareLabel(row);!finish.isEmpty()&&remaining(finish))menu.addAction(finish,this,[this]{finishShareLink();});
  if(remaining("Retry local save")&&HistoryModel::retryLocalSave(row))menu.addAction("Retry local save",this,[this]{operationAction("operation.retryLocalSave");});

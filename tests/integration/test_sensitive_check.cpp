@@ -636,7 +636,7 @@ private slots:
   const auto id=shared.result["operationId"].toString();
   HistoryStore journal(f.operations->databasePath());
   QJsonObject entry;
-  QVERIFY(putgd::test::waitFor([&]{entry=journal.operation(id).items.first().page.value("items").toArray().first().toObject();return entry.value("covered").toBool();},60000));
+  QVERIFY(putgd::test::waitFor([&]{entry=journal.operation(id).items.first().page.value("items").toArray().first().toObject();return entry.value("covered").toBool()&&journal.operation(id).items.first().page.value("checked").toBool();},60000));
   // In the journal before anything is built: the covered copy, its own bytes.
   QVERIFY(journal.operation(id).items.first().page.value("checked").toBool());
   QVERIFY(QFileInfo::exists(entry.value("path").toString()));QVERIFY(blackShare(QImage(entry.value("path").toString()),digits(0))>0.7);

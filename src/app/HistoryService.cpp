@@ -338,7 +338,10 @@ QJsonArray HistoryService::livePages(const HistoryStore& store,const ProviderReg
    const bool gone=QStringList{"removed","already_missing"}.contains(record.value("remoteStatus").toString());
    if(gone&&!secondCopy&&!partials)continue;
    QString state;
+   // Partial files left by earlier attempts stay "partial" whatever a later attempt did: deleting the known copy
+   // doesn't remove them (deletable still says whether that known copy can go).
    if(gone)state=secondCopy?QStringLiteral("unknown"):QStringLiteral("partial");
+   else if(partials)state=QStringLiteral("partial");
    else if(status=="uploaded"||status=="unknown")state=status;
    else if(partials||sftpCleanupUnconfirmed(record,operations.find(record.value("operationId").toString())))state=QStringLiteral("partial");
    else continue;

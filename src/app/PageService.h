@@ -54,7 +54,7 @@ private:
  qint64 revision_=0,pinGeneration_=0;
  QStringList draftPins_;
  std::function<void(const QString&)> activate_;
- // A page.share from the draft is being admitted: a second one waits its turn (#2179 P15).
+ // A page.share from the draft is being admitted: a second one is refused (operation_busy) until it is answered (#2179 P15).
  bool sharingDraft_=false;
 };
 }
