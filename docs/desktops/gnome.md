@@ -384,13 +384,14 @@ Copy image from region (#2178) adds the `copyimage` action to the extension's ho
 (extension **version 26**). It prepares a native region selection as `text` does, and the adapter
 keeps its prepared hotkey tickets by action. Its picture goes to the clipboard through the
 extension (`St.Clipboard`), which the Shell owns, so it stays pasteable after the action ends. A
-session that still has version 25 loaded reports `helper_outdated` for `capture.copyimage` and its
-hotkey until the next login, as it does for every extension update.
+session that still has version 25 loaded reports `helper_outdated` for `capture.copyimage`, and for its
+hotkey when one is assigned (an unassigned one reads `disabled`), until the next login, as for every
+extension update.
 
 ## Copy text
 
 Copy text ([design](../design/text-recognition.md)) adds the `text` action to the extension's hotkey
-list (extension **version 23**; the packages now carry version 25). The extension prepares a native region selection
+list (extension **version 23**; the packages now carry version 26). The extension prepares a native region selection
 for `text` as it does for `edit`, and the adapter keeps the prepared hotkey tickets for it by action.
 A text capture never changes the rectangle that **Repeat last region** remembers.
 

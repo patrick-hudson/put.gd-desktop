@@ -38,14 +38,14 @@ read. A pointer that is over no output (a gap in the layout) is refused with
 
 `delaySeconds` is an option of the existing actions, not a new set of actions.
 `action.invoke` accepts `0` (immediate), `3`, `5` or `10` for `region`, `window`,
-`monitor`, `desktop`, `repeat` and `edit`, and refuses anything else with
+`monitor`, `desktop`, `repeat`, `edit`, `text` and `copyimage`, and refuses anything else with
 `invalid_request` before an operation exists. An `edit` is delayed as the capture it
 starts with is: its `source` must be `region` (the default), `window` or `desktop`.
 An edit of the clipboard or a file reads no screen, so a delay on one is refused.
 
 - **The tray and the main window** read `preferences.captureDelaySeconds` for the
   actions `Settings::delayableAction()` names: region, repeat, window, monitor,
-  desktop, edit and text. The tray's **Capture delay** submenu and the main
+  desktop, edit, text and copyimage. The tray's **Capture delay** submenu and the main
   window's **Capture delay** control in the status band (on every page, Settings →
   Capture included) set it, as one radio group: None, 3, 5 or 10 seconds. Both
   name the current choice ("Capture delay: 3 seconds"); the window's control takes
@@ -68,14 +68,16 @@ An edit of the clipboard or a file reads no screen, so a delay on one is refused
   and never read the preference.
 
 The operation is accepted and journalled first, so its ID is returned at once and
-`operation.cancel` (MCP `cancel_operation`) works for the whole delay.
+`operation.cancel` (MCP `cancel_operation`) works for the whole delay. Copy image from
+region is the exception: it is kept in memory only and never journalled, and its ID and
+`operation.cancel` work the same way.
 
 ### Order
 
 | Capture | Order |
 | --- | --- |
-| Region and Capture region & edit, live selection | The area is chosen first, then the countdown runs, then the area is captured |
-| Region, screenshot first | The countdown runs first, then every monitor is frozen, then the area is chosen on the frozen frame |
+| Region, Capture region & edit, Copy text and Copy image from region, live selection | The area is chosen first, then the countdown runs, then the area is captured |
+| Region, Copy text and Copy image from region, screenshot first | The countdown runs first, then every monitor is frozen, then the area is chosen on the frozen frame |
 | Window | The countdown runs, then the window that is active at that moment is frozen and captured |
 | Monitor | The countdown runs, then the monitor under the pointer at that moment is captured |
 | Desktop, Repeat last region | The countdown runs, then the capture |
