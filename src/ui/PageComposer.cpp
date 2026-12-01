@@ -133,7 +133,9 @@ public:
  // The list is wide enough for its longer entries ("Team bucket (S3) (not checked)").
  void showPopup()override{int wide=0;for(int i=0;i<count();++i){setItemText(i,itemData(i,ListRole).toString());wide=std::max(wide,fontMetrics().horizontalAdvance(itemData(i,ListRole).toString()));}
   view()->setMinimumWidth(wide+Ui::scaled(40));QComboBox::showPopup();}
- void hidePopup()override{QComboBox::hidePopup();for(int i=0;i<count();++i)setItemText(i,itemData(i,NameRole).toString());}
+ void hidePopup()override{QComboBox::hidePopup();for(int i=0;i<count();++i)setItemText(i,itemData(i,NameRole).toString());if(closed)closed();}
+ // Runs when the list closes: changes that arrived while it was open are shown then.
+ std::function<void()> closed;
  // Its natural width fits the longest name; it can shrink to about ten characters.
  QSize sizeHint()const override{return forText(widest());}
  QSize minimumSizeHint()const override{return forText(std::min(widest(),fontMetrics().horizontalAdvance(QLatin1Char('x'))*10));}
@@ -417,7 +419,7 @@ PageComposer::PageComposer(UiSession& session,QWidget* parent):QWidget(parent,Qt
  // As wide as its longer label, so the band doesn't shift when a title or caption adds the "…".
  discard_->ensurePolished();discard_->setText("Discard draft…");discard_->setMinimumWidth(discard_->sizeHint().width());discard_->setText("Discard draft");
  toLabel_=Ui::label("To","secondary",band_);toLabel_->setObjectName("pageToLabel");
- to_=new page::DestinationBox(band_);to_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);to_->setObjectName("pageDestination");to_->setAccessibleName("Share to");toLabel_->setBuddy(to_);
+ to_=new page::DestinationBox(band_);to_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);to_->setObjectName("pageDestination");to_->closed=[this]{QTimer::singleShot(0,this,[this]{updateBand();});};to_->setAccessibleName("Share to");toLabel_->setBuddy(to_);
  encrypt_=new QPushButton("Encrypt",band_);encrypt_->setObjectName("pageEncrypt");encrypt_->setCheckable(true);encrypt_->setIcon(Ui::icon("lock"));encrypt_->setProperty("uiIconBase",QSize(20,20));encrypt_->setIconSize(QSize(Ui::scaled(20),Ui::scaled(20)));Ui::role(encrypt_,"quiet");encrypt_->setAutoDefault(false);encrypt_->setProperty("uiAccentWhenOn",true);
  total_=Ui::label({},"secondary",band_);total_->setObjectName("pageTotal");
  share_=new QPushButton("Share",band_);share_->setObjectName("pageShare");Ui::role(share_,"primary");share_->setAutoDefault(false);share_->setDefault(false);
@@ -783,6 +785,7 @@ void PageComposer::updateBand(){
   for(const auto& v:destinations_){const auto o=v.toObject();if(!o.value("pageUnavailable").toString().isEmpty())continue;const auto n=destinationName(o);const auto state=o.value("check").toObject().value("state").toString();
    choices.append({o.value("profileId").toString(),n,state=="passed"?n:state=="failed"?n+" (check failed)":n+" (not checked)"});}}
  QString toKey;for(const auto& c:choices)toKey+=c[0]+QChar(0x1f)+c[1]+QChar(0x1f)+c[2]+QChar(0x1e);
+ // A change while the list is open waits for it to close (closed runs updateBand again).
  if(!to_->view()->isVisible()){const QSignalBlocker block(to_);
   if(toKey!=toShown_){toShown_=toKey;to_->clear();for(const auto& c:choices){to_->addItem(c[1],c[0]);const int i=to_->count()-1;to_->setItemData(i,c[1],page::DestinationBox::NameRole);to_->setItemData(i,c[2],page::DestinationBox::ListRole);to_->setItemData(i,c[2],Qt::ToolTipRole);}}
   if(const int at=to_->findData(chosenProfile());at!=to_->currentIndex())to_->setCurrentIndex(at);}

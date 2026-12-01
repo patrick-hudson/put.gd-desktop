@@ -106,8 +106,9 @@ QJsonArray HistoryModel::pageItems(const QJsonObject& r){
 int HistoryModel::pageItemCount(const QJsonObject& r){const auto items=pageItems(r);if(!items.isEmpty())return int(items.size());return page(r).value("itemCount").toInt();}
 QString HistoryModel::pageRecovery(const QJsonObject& r){
  if(!isPage(r)||page(r).value("sharedAgain").toBool()||active(r)||settlingRow(r))return {};
- // A cancelled page is edited again, like one that failed before its upload: Edit as new page is for a shared one.
- const auto op=r["operation"].toObject();if(op["state"]=="cancelled"||op["cancelled"].toBool()||r["uploadStatus"]=="cancelled")return QStringLiteral("Edit page");
+ // A cancelled page that never uploaded is edited again, like one that failed before its upload. A page whose
+ // upload finished before the cancel is a shared page: Edit as new page, not this.
+ const auto op=r["operation"].toObject();if(r["uploadStatus"]!="uploaded"&&(op["state"]=="cancelled"||op["cancelled"].toBool()||r["uploadStatus"]=="cancelled"))return QStringLiteral("Edit page");
  if(!retryUpload(r))return {};
  return page(r).value("built").toBool()?QStringLiteral("Retry upload"):QStringLiteral("Edit page");
 }
