@@ -219,12 +219,17 @@ def safe_redact_text(command: Any) -> bool:
 PAGE_TIMEOUT = 150
 
 
+def utf16_length(value: str) -> int:
+    """The resident counts text in UTF-16 units (QString::size()), so an emoji counts as two."""
+    return len(value.encode('utf-16-le', 'surrogatepass')) // 2
+
+
 def page_title(value: Any) -> bool:
-    return isinstance(value, str) and len(value) <= PAGE_TITLE_LENGTH and not any(c in REDACT_BREAKS for c in value)
+    return isinstance(value, str) and utf16_length(value) <= PAGE_TITLE_LENGTH and not any(c in REDACT_BREAKS for c in value)
 
 
 def page_caption(value: Any) -> bool:
-    return isinstance(value, str) and len(value) <= PAGE_CAPTION_LENGTH
+    return isinstance(value, str) and utf16_length(value) <= PAGE_CAPTION_LENGTH
 
 
 def page_index(value: Any) -> bool:

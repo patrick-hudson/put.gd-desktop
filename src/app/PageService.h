@@ -25,8 +25,9 @@ public:
  QJsonObject snapshot() const {return {{"revision",double(revision_)},{"rows",draft_.value("rows").toArray().size()},{"typed",typed()}};}
  // The UI view a returned draft opens ("page:returned").
  void setUiActivation(std::function<void(const QString&)> activate) {activate_=std::move(activate);}
- // Tests: runs on the worker that looks up a draft's pins, before it does, so a test can hold it there.
- void setRepinGateForTesting(std::function<void()> gate) {repinGateForTesting_=std::move(gate);}
+ // Tests: runs on the worker that looks up a draft's pins, before it does, so a test can hold it there, or fail the
+ // lookup by setting the error.
+ void setRepinGateForTesting(std::function<void(Error&)> gate) {repinGateForTesting_=std::move(gate);}
  // The draft's shape, as page.draft set takes it; invalid_request when it is wrong.
  static Error validateDraft(const QJsonObject&);
  // The name an item goes on a page under: the one it was uploaded under, else the one its upload would get now.
@@ -46,7 +47,8 @@ private:
  // that couldn't be saved changes nothing and `done` gets the error.
  // `done` also gets the revision this change committed: a newer one by the time it runs means another writer won.
  void replace(const QJsonObject& draft,std::function<void(Error,qint64 committed)> done={});
- // Pins the draft's source operations, then releases the earlier pins, then calls `done`.
+ // Pins the draft's source operations, then releases the earlier pins, then calls `done`. When the lookup fails the
+ // earlier pins stay, and cleanup is held off until a later lookup succeeds.
  void repin(std::function<void()> done={});
  void answerDraft(QJsonObject extra,JsonReply);
  void admit(const QJsonObject& params,JsonReply);
@@ -60,6 +62,8 @@ private:
  bool sharingDraft_=false;
  // The draft read at startup holds cleanup off until its pins are taken.
  bool startupPinning_=false;
- std::function<void()> repinGateForTesting_;
+ // The last pin lookup failed: cleanup is held off (one beginPinning) until a later lookup succeeds.
+ bool pinsUnknown_=false;
+ std::function<void(Error&)> repinGateForTesting_;
 };
 }

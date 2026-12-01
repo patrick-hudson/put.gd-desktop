@@ -47,14 +47,15 @@ QString pageTitle(QString title) {
 }
 QString pageMetaName(const QString& title) {return title.isEmpty()?QStringLiteral("put.gd page"):title;}
 Error checkPageManifest(const PageManifest& manifest) {
- if(manifest.title.size()>maximumPageTitle)return damaged("title");
+ // A lone surrogate has no UTF-8 form: the page would show a replacement character instead of the text.
+ if(manifest.title.size()>maximumPageTitle||!manifest.title.isValidUtf16())return damaged("title");
  for(const QChar c:manifest.title)if(control(c))return damaged("title");
  if(manifest.items.isEmpty()||manifest.items.size()>maximumPageItems)return damaged("items");
  for(const auto& item:manifest.items) {
-  if(item.name.isEmpty()||pageItemName(item.name)!=item.name)return damaged("name");
-  if(item.type.size()>maximumPageItemType)return damaged("type");
+  if(item.name.isEmpty()||pageItemName(item.name)!=item.name||!item.name.isValidUtf16())return damaged("name");
+  if(item.type.size()>maximumPageItemType||!item.type.isValidUtf16())return damaged("type");
   if(item.size<0||item.size>pageLimit)return damaged("size");
-  if(item.caption.size()>maximumPageCaption)return damaged("caption");
+  if(item.caption.size()>maximumPageCaption||!item.caption.isValidUtf16())return damaged("caption");
  }
  return {};
 }

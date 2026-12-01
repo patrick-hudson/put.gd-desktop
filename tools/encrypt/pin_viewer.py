@@ -53,7 +53,8 @@ def pinned(page: str) -> str:
     # The CSP's own hashes are base64 and may hold "//": only that one validated policy tag is left
     # out of the scan, never other text that looks like a hash.
     # A line break, not nothing, in its place: the text on either side must not join into "//host".
-    scanned = CSP.sub("\n", page, count=1)
+    # A JavaScript-escaped slash ("https:\/\/host") is read as the slash it stands for.
+    scanned = CSP.sub("\n", page, count=1).replace("\\/", "/")
     if page.count("<!--putgd-sealed-->") != 1 or re.search(OUTSIDE, scanned):
         raise SystemExit("viewer.html needs one <!--putgd-sealed--> marker and no outside address")
     page, scripts = re.subn(r"script-src 'sha256-[^']*'", f"script-src 'sha256-{csp_hash(script.group(1))}'", page)
@@ -138,6 +139,11 @@ def main() -> int:
         pins.append(old)
     if digest in pins:
         raise SystemExit("this viewer is already an earlier pin: change viewer.html")
+    # Every listed pin, the previous one included, must still have its released viewer byte for byte.
+    files = archived()
+    for pin in pins:
+        if pin not in files or hashlib.sha256(files[pin]).hexdigest() != pin:
+            raise SystemExit(f"earlier viewer {pin} is listed but src/encrypt/viewers/{pin}.html is missing or changed: restore it")
     entries = "".join(f' "{pin}",\n' for pin in pins)
     source = LIST.sub(lambda m: m.group(1) + entries + m.group(3), source, count=1)
     source = source.replace(f'viewerSha256[]="{old}"', f'viewerSha256[]="{digest}"', 1)

@@ -2,6 +2,8 @@
 #include "fixtures/Waits.h"
 #include "app/PageService.h"
 #include "core/HistoryStore.h"
+#include "encrypt/EncryptPage.h"
+#include "encrypt/PageBundle.h"
 #include "secrets/CredentialStore.h"
 #include "storage/dav/DavProvider.h"
 #include "storage/dav/DavCommon.h"
@@ -11,6 +13,7 @@
 #include <QImage>
 #include <QRegularExpression>
 #include <QScopeGuard>
+#include <QtEndian>
 #include <QTemporaryDir>
 #include <thread>
 using namespace putgd;using namespace putgd::test;
@@ -104,6 +107,15 @@ private slots:
   QCOMPARE(f.provider->count(),before+1);
   QVERIFY2(QRegularExpression("^[A-Za-z0-9]{12}\\.html$").match(item.candidate).hasMatch(),qPrintable(item.candidate));
   QCOMPARE(f.provider->file(item.candidate),read(item.uploadArtifact().path));
+  // What went up shows the title, both items in the order chosen, and the caption: read back from the uploaded page
+  // (viewer, plain data: u32 meta length, meta, bundle), as a recipient's browser reads it.
+  {encrypt::ParsedPage parsed;QVERIFY(!encrypt::parsePage(f.provider->file(item.candidate),parsed));QCOMPARE(int(parsed.form),int(encrypt::PageForm::Plain));
+   const auto plain=QByteArray::fromBase64(parsed.base64);QVERIFY(plain.size()>4);const auto meta=qFromBigEndian<quint32>(plain.constData());
+   QBuffer bundle;bundle.setData(plain.mid(4+meta));QVERIFY(bundle.open(QIODevice::ReadOnly));encrypt::PageManifest shown;QVERIFY(!encrypt::readPageBundleHead(bundle,bundle.size(),shown));
+   QCOMPARE(shown.title,QString("Reset a destination"));QCOMPARE(shown.items.size(),2);
+   QCOMPARE(shown.items[0].name,PageService::pageName(f.detail(first),f.settings->snapshot()));QCOMPARE(shown.items[0].caption,QString("Open Settings."));
+   QCOMPARE(shown.items[1].name,PageService::pageName(f.detail(second),f.settings->snapshot()));QCOMPARE(shown.items[1].caption,QString());
+   QVERIFY(shown.items[0].name!=shown.items[1].name);}
   const auto record=f.detail(item.artifact.id);
   QCOMPARE(record.value("mime").toString(),QString("application/vnd.putgd.page"));QCOMPARE(record.value("name").toString(),QString("Reset a destination"));
   QVERIFY(!record.value("encrypted").toBool());QVERIFY(!record.contains("encrypt"));QVERIFY(!record.value("page").toObject().value("encrypted").toBool());
@@ -180,7 +192,7 @@ private slots:
   // The draft's pin lookup waits until this cleanup pass is over, so the pass meets a draft whose pins aren't taken.
   // The worker owns its share of the flag: a failed check that leaves the test early never leaves it reading freed memory.
   const auto released=std::make_shared<std::atomic_bool>(false);
-  f.pages->setRepinGateForTesting([released]{for(int i=0;i<2000&&!released->load();++i)std::this_thread::sleep_for(std::chrono::milliseconds(10));});
+  f.pages->setRepinGateForTesting([released](Error&){for(int i=0;i<2000&&!released->load();++i)std::this_thread::sleep_for(std::chrono::milliseconds(10));});
   auto release=qScopeGuard([&]{released->store(true);f.pages->setRepinGateForTesting({});});
   f.operations->setCleanupVisitForTesting([&](const QString& name){
    if(name!=sourceOperation||changed.exchange(true))return;
@@ -194,6 +206,30 @@ private slots:
   PUTGD_TRY_VERIFY(answered);QVERIFY2(!saved,qPrintable(saved.message));
   QVERIFY(f.operations->pinnedSources().contains(sourceOperation));
   f.operations->setCleanupVisitForTesting({});
+ }
+ // #2179 cubic: a draft change whose pin lookup fails (History couldn't be read) never releases the pins the saved
+ // draft still needs: cleanup removes nothing until a later lookup pins its sources again. Otherwise cleanup deletes
+ // the only copy of an item the draft holds.
+ void aFailedPinLookupKeepsTheDraftsSources() {
+  Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto first=f.upload("one.png",png('a')),other=f.upload("two.png",png('b'));
+  const auto path=f.artifactPath(first),otherPath=f.artifactPath(other);QVERIFY(QFileInfo::exists(path));QVERIFY(QFileInfo::exists(otherPath));
+  const auto sourceOperation=f.detail(first).value("operationId").toString();
+  const auto set=[&](const QJsonObject& draft){const auto revision=f.call([&](JsonReply r){f.pages->draft("get",{},r);}).value("revision").toDouble();
+   return f.call([&](JsonReply r){f.pages->draft("set",{{"draft",draft},{"revision",revision}},r);});};
+  const QJsonArray rows{QJsonObject{{"historyId",first}}};
+  QVERIFY(!set({{"rows",rows}}).contains("error"));QVERIFY(f.operations->pinnedSources().contains(sourceOperation));
+  f.pages->setRepinGateForTesting([](Error& e){e={"history_io","Synthetic read failure",{}};});
+  auto ungate=qScopeGuard([&]{f.pages->setRepinGateForTesting({});});
+  QVERIFY(!set({{"title","Still here"},{"rows",rows}}).contains("error"));
+  QVERIFY(f.operations->pinnedSources().contains(sourceOperation));
+  QVERIFY(!f.call([&](JsonReply r){f.operations->cleanup(r);}).contains("error"));
+  QVERIFY(QFileInfo::exists(path));
+  // A lookup that succeeds again pins the draft's sources and lets cleanup run: the item the draft doesn't hold goes.
+  f.pages->setRepinGateForTesting({});
+  QVERIFY(!set({{"rows",rows}}).contains("error"));QVERIFY(f.operations->pinnedSources().contains(sourceOperation));
+  QVERIFY(!f.call([&](JsonReply r){f.operations->cleanup(r);}).contains("error"));
+  QVERIFY(QFileInfo::exists(path));QVERIFY(!QFileInfo::exists(otherPath));
  }
  // A draft change is answered with what it committed: when another writer's change lands before its answer, the
  // answer is a conflict, never the other writer's draft under this caller's name (which a window would then share).
@@ -240,7 +276,9 @@ private slots:
   // The covered copy is gone, but the page's own bundle still holds the redacted bytes: the row has them, and the
   // new page takes exactly those bytes into its own folder, never the original's.
   QVERIFY(QFile::remove(coveredPath));
-  QVERIFY(setDraft().value("available").toBool());
+  // The original has a preview; a row the page holds redacted never shows it (a redaction undone on screen).
+  QVERIFY(QFileInfo::exists(f.detail(original).value("previewPath").toString()));
+  {const auto kept=setDraft();QVERIFY(kept.value("available").toBool());QVERIFY(!kept.contains("previewPath"));}
   {
    const auto [error,id]=f.share({{"fromDraft",true}});QVERIFY2(!error,qPrintable(error.message));
    const auto shared=f.wait(id);const auto entry=shared.items.first().page.value("items").toArray().first().toObject();
@@ -251,7 +289,7 @@ private slots:
   // With the bundle gone too, the row has no copy, though the unredacted original is still there, and Share refuses it.
   QVERIFY(QFile::remove(bundlePath));
   const auto row=setDraft();
-  QVERIFY(!row.value("available").toBool());QCOMPARE(row.value("reason").toString(),QString("covered_gone"));
+  QVERIFY(!row.value("available").toBool());QCOMPARE(row.value("reason").toString(),QString("covered_gone"));QVERIFY(!row.contains("previewPath"));
   const auto before=f.provider->count();
   const auto [error,id]=f.share({{"fromDraft",true}});
   QCOMPARE(error.code,QString("page_item_unavailable"));QVERIFY(id.isEmpty());QCOMPARE(f.provider->count(),before);

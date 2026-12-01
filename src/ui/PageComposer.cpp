@@ -456,13 +456,18 @@ void PageComposer::load(){
  if(!live_)return;
  // Until the fresh draft arrives, Share waits: rows may have lost their copies while the window was closed.
  refreshing_=true;updateBand();loadingDelay_->start();
- session_.request("page.draft",{{"action","get"}},this,[this](Error error,QJsonObject answer){
+ // Opening the window can ask twice (the activation, then the show), and Edit page's own answer may land first: a
+ // read that is no longer the latest never rolls the window back (#2179 cubic).
+ session_.request("page.draft",{{"action","get"}},this,[this,read=++loads_](Error error,QJsonObject answer){
+  if(read!=loads_)return;
   refreshing_=false;loadingDelay_->stop();loading_->stop();
   if(error){setStatus(error.message,true);updateBand();return;}
   if(saving_||dirty_||saveDelay_->isActive()){reloadPending_=true;updateBand();return;}apply(answer);
  });
 }
 void PageComposer::apply(const QJsonObject& answer){
+ // A fresh draft from the resident: an earlier read still on its way is out of date.
+ ++loads_;refreshing_=false;loadingDelay_->stop();loading_->stop();
  revision_=answer.value("revision").toInteger(-1);draft_=answer.value("draft").toObject();base_=draft_;rows_=answer.value("rows").toArray();
  destinations_=answer.value("destinations").toArray();defaultProfile_=answer.value("defaultProfileId").toString();loaded_=true;reloadPending_=false;
  if(title_->text()!=draft_.value("title").toString()){const QSignalBlocker block(title_);title_->setText(draft_.value("title").toString());}

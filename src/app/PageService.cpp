@@ -140,10 +140,12 @@ PageService::PageService(OperationService& operations,QObject* parent):QObject(p
   // A draft comes back only into an empty composer: a newer draft with items or a typed title keeps its place, and
   // the page's History row keeps the returned one behind Edit page.
   if(!empty()||draft.value("rows").toArray().isEmpty())return false;
-  // Only a draft that was saved comes back; otherwise it stays on the page's History row (Edit page).
-  bool saved=!persist(draft,revision_+1);
-  if(!saved)return false;
-  replace(draft);
+  // Only a draft that was saved comes back; otherwise it stays on the page's History row (Edit page). Saved once:
+  // what is on disk and what the resident holds are the same draft (#2179 cubic).
+  operations_.beginPinning();
+  if(persist(draft,revision_+1)){operations_.endPinning();return false;}
+  draft_=draft;++revision_;emit draftChanged(revision_);
+  repin([this]{operations_.endPinning();});
   if(activate_)activate_(QStringLiteral("page:returned"));
   return true;
  },[this]{return empty();});
@@ -200,20 +202,29 @@ void PageService::repin(std::function<void()> done) {
  const auto generation=++pinGeneration_;
  if(!operations_.ready()){if(done)done();return;}
  const auto rows=draft_.value("rows").toArray();
- if(rows.isEmpty()){operations_.unpinSources(draftPins_);draftPins_.clear();if(done)done();return;}
+ if(rows.isEmpty()){operations_.unpinSources(draftPins_);draftPins_.clear();if(std::exchange(pinsUnknown_,false))operations_.endPinning();if(done)done();return;}
  // The new set is pinned before the old one is released, so rows kept across a change stay pinned throughout.
  const auto database=operations_.databasePath();
- operations_.background([database,rows,gate=repinGateForTesting_](Error&){
-  if(gate)gate();
+ operations_.background([database,rows,gate=repinGateForTesting_](Error& e){
+  if(gate){gate(e);if(e)return QJsonObject{};}
   HistoryStore store(database);QJsonArray ids;
   for(const auto& value:rows){const auto row=value.toObject();
-   for(const auto& key:{"historyId","pageSource"}){const auto id=row.value(key).toString();if(id.isEmpty())continue;Error ignored;const auto operation=store.detail(id,&ignored).value("operationId").toString();if(!operation.isEmpty()&&!ids.contains(operation))ids.append(operation);}}
+   for(const auto& key:{"historyId","pageSource"}){const auto id=row.value(key).toString();if(id.isEmpty())continue;
+    // An item no longer in History holds nothing; any other failed read leaves the draft's sources unknown.
+    Error lookup;const auto operation=store.detail(id,&lookup).value("operationId").toString();if(lookup&&lookup.code!="history_not_found"){e=lookup;return QJsonObject{};}
+    if(!operation.isEmpty()&&!ids.contains(operation))ids.append(operation);}}
   return QJsonObject{{"operations",ids}};
- },[this,generation,done](Error,QJsonObject result){
+ },[this,generation,done](Error error,QJsonObject result){
   // A newer change pins its own set; this one only answers.
-  if(generation==pinGeneration_){
+  if(generation==pinGeneration_&&error){
+   // The draft's sources couldn't be read: its earlier pins stay, and cleanup removes nothing until a later change
+   // pins them, so it never deletes what the saved draft still holds (#2179 cubic).
+   logging::warning(logOperation(),"Page draft sources not pinned",{{"error",logging::errorFields(error)}});
+   if(!std::exchange(pinsUnknown_,true))operations_.beginPinning();
+  }else if(generation==pinGeneration_){
    QStringList pins;for(const auto& id:result.value("operations").toArray())pins.append(id.toString());
    operations_.pinSources(pins);operations_.unpinSources(draftPins_);draftPins_=pins;
+   if(std::exchange(pinsUnknown_,false))operations_.endPinning();
   }
   if(done)done();
  });

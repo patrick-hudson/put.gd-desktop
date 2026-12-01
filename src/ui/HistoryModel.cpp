@@ -114,7 +114,7 @@ QString HistoryModel::pageRecovery(const QJsonObject& r){
  if(!retryUpload(r))return {};
  return page(r).value("built").toBool()?QStringLiteral("Retry upload"):QStringLiteral("Edit page");
 }
-bool HistoryModel::pageEditableAsNew(const QJsonObject& r){return isPage(r)&&r["uploadStatus"]=="uploaded"&&!page(r).value("sharedAgain").toBool()&&!active(r);}
+bool HistoryModel::pageEditableAsNew(const QJsonObject& r){return isPage(r)&&r["uploadStatus"]=="uploaded"&&!page(r).value("sharedAgain").toBool()&&!active(r)&&!settlingRow(r);}
 bool HistoryModel::untitledPage(const QJsonObject& r){return isPage(r)&&page(r).value("manifest").toObject().value("title").toString().trimmed().isEmpty()&&r.value("name").toString().startsWith(QStringLiteral("Page · "));}
 QString HistoryModel::pageUnaddable(const QJsonObject& file){
  if(file.value("pageAddable").isObject()){const auto addable=file.value("pageAddable").toObject();if(addable.value("ok").toBool())return {};const auto reason=addable.value("reason").toString();return reason.isEmpty()?QStringLiteral("This item can't go on a page."):reason;}

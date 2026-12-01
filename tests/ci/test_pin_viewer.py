@@ -28,7 +28,8 @@ class PinViewerRefusals(unittest.TestCase):
         self.assertEqual(pin_viewer.pinned(VIEWER), VIEWER)
 
     def test_addresses_in_the_script_are_refused(self):
-        for added in ("const x='//evilhost/a';", "const x='sha256-//evilhost/a';", "const x='https://evilhost/a';"):
+        for added in ("const x='//evilhost/a';", "const x='sha256-//evilhost/a';", "const x='https://evilhost/a';",
+                      "const x='https:\\/\\/evilhost/a';", "const x='\\/\\/evilhost/a';"):
             with self.subTest(added=added):
                 self.assertTrue(refused(VIEWER.replace('"use strict";', '"use strict";' + added, 1)))
 

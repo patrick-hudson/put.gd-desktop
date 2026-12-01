@@ -71,10 +71,11 @@ public:
  static QJsonArray pageItems(const QJsonObject& record);
  static int pageItemCount(const QJsonObject& record);
  // A failed or cancelled page's recovery: "Edit page" when it has no built page to send (it failed before its
- // upload, or cleanup took the built file) or its upload was cancelled, "Retry upload" when it does; empty when
- // it isn't such a page or was shared again.
+ // upload, or cleanup took the built file) or its upload was cancelled before it completed, "Retry upload" when it
+ // does; empty when its upload completed before the cancel (a shared page: Edit as new page), when it isn't such
+ // a page, or when it was shared again.
  static QString pageRecovery(const QJsonObject& record);
- // Edit as new page: only a page whose upload is done, not shared again and not running.
+ // Edit as new page: only a page whose upload is done, not shared again and not running or settling.
  static bool pageEditableAsNew(const QJsonObject& record);
  // An untitled page, whose name already says "Page · N items".
  static bool untitledPage(const QJsonObject& record);

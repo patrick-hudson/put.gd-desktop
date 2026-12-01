@@ -139,6 +139,8 @@ private:
  bool sharing_=false,live_=true,focusOnOpen_=true;
  // A page.draft get is on its way (the window opened, or an agent asked): Share waits for it.
  bool refreshing_=false;
+ // Each draft read's number: only the latest one applies, and none that a newer answer (a save, an add) overtook.
+ quint64 loads_=0;
  Ui::ActivityStrip* loading_=nullptr;QTimer* loadingDelay_=nullptr;
  QList<std::function<void(Error)>> afterSave_;
  // The rows the over-limit line suggests removing (draft indexes), for its Remove action.
