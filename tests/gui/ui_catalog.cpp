@@ -658,6 +658,9 @@ int main(int argc,char** argv){
   const auto popup=[&](QMenu* menu,QWidget* anchor,const QString& name){if(!menu||!anchor)return false;menu->popup(anchor->mapToGlobal(anchor->rect().bottomLeft()));putgd::test::settle(100);const auto image=steadyGrab(*menu);const auto rows=catalogMenuRows(*menu);QSaveFile controls(catalogShard().path(output,name+".controls.json"));if(!rows||!image.save(catalogShard().path(output,name+".png"))||!controls.open(QIODevice::WriteOnly)||controls.write(QJsonDocument(QJsonObject{{"width",menu->width()},{"height",menu->height()},{"class","QMenu"},{"controls",*rows},{"keys",QJsonArray{}}}).toJson())<=0||!controls.commit())return false;captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});menu->close();return true;};
   QToolButton* region=nullptr;for(auto* button:window.findChildren<QToolButton*>("captureActionButton"))if(button->property("captureAction")=="region")region=button;
   if(!popup(window.findChild<QMenu*>("captureRegionMenu"),region,"84-capture-region-menu"))return 2;
+  // #2183: Capture region & edit's ▾: Edit scrolling region, then the existing-image sources.
+  {QToolButton* edit=nullptr;for(auto* button:window.findChildren<QToolButton*>("captureActionButton"))if(button->property("captureAction")=="edit")edit=button;
+   if(!popup(window.findChild<QMenu*>("editSourceMenu"),edit,"84b-capture-edit-menu"))return 2;}
   const auto delay=[&](int seconds){auto doc=settings.document();auto prefs=doc["preferences"].toObject();prefs["captureDelaySeconds"]=seconds;doc["preferences"]=prefs;if(!settings.save(doc,settings.revision()))return false;auto* control=window.findChild<QToolButton*>("captureDelayControl");return control&&waitUntil([&]{return control->text()==commandtext::delayTitle(seconds);});};
   const auto before=window.size();window.resize(1440,880);
   if(!delay(5)||!save("85-command-band-delay-set"))return 2;
