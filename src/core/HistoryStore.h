@@ -106,6 +106,7 @@ private:
  // data folder (#56) reads them under the folder it is in now.
  void relocate(Operation&) const;
  QJsonObject relocate(QJsonObject record) const;
+ QJsonObject relocatePage(QJsonObject page,const QString& operationId) const;
  QString root_;
  QString connection_;
  QSqlDatabase db_;

@@ -1,5 +1,6 @@
 #include "Operation.h"
 #include "Log.h"
+#include <QFileInfo>
 #include <utility>
 namespace putgd {
 namespace {
@@ -35,8 +36,21 @@ bool Operation::advance(OperationState to) {
 bool OperationItem::linkAvailable() const {return uploadStatus=="uploaded"&&!receipt.directUrl.isEmpty()&&(!encrypted()||!encrypt.value("key").toString().isEmpty())&&!QStringList{"pending","unknown","revoked","private","failed","changed"}.contains(shareStatus)&&!QStringList{"removed","already_missing","changed","hidden_version_retained"}.contains(remoteStatus);}
 bool OperationItem::shareableRemote(const QString& remote) {return remote.isEmpty()||remote=="present"||remote=="not_requested";}
 bool OperationItem::linkFinishable() const {return uploadStatus=="uploaded"&&shareIntent=="create"&&(shareStatus=="unknown"||shareStatus=="private")&&receipt.directUrl.isEmpty()&&shareableRemote(remoteStatus);}
+QJsonObject OperationItem::publicPage(QJsonObject page) {
+ // #2179: the built file and covered copies are private files; what is said of them is whether they are there.
+ if(page.contains("file")){const auto file=page.take("file").toObject();page["built"]=page.value("built").toBool()&&!file.value("path").toString().isEmpty()&&QFileInfo(file.value("path").toString()).size()==qint64(file.value("bytes").toDouble(-1));}
+ else page["built"]=false;
+ auto items=page.value("items").toArray();for(qsizetype i=0;i<items.size();++i){auto item=items[i].toObject();item.remove("path");items[i]=item;}page["items"]=items;
+ page.remove("draft");
+ return page;
+}
 namespace {Error errorFrom(const QJsonObject& o) {return {o["code"].toString(),o["message"].toString(),o["details"].toObject()};}}
-Artifact OperationItem::uploadArtifact() const {return encrypted()?Artifact::fromJson(encrypt.value("page").toObject()):artifact;}
+Artifact OperationItem::uploadArtifact() const {
+ if(encrypted())return Artifact::fromJson(encrypt.value("page").toObject());
+ // #2179: a plain page uploads its built file too; a page not built yet has nothing to send.
+ if(isPage())return Artifact::fromJson(page.value("file").toObject());
+ return artifact;
+}
 QString OperationItem::link() const {
  if(!linkAvailable())return {};
  return encrypted()?receipt.directUrl+"#"+encrypt.value("key").toString():receipt.directUrl;
@@ -46,8 +60,8 @@ QString OperationItem::recordLink(const QJsonObject& record) {
  if(url.isEmpty()||encrypt.value("status")!=QLatin1String("encrypted"))return url;
  const auto key=encrypt.value("key").toString();return key.isEmpty()?QString():url+"#"+key;
 }
-QJsonObject OperationItem::toJson() const {auto out=QJsonObject{{"artifact",artifact.toJson()},{"uploadStatus",uploadStatus},{"candidate",candidate},{"condition",condition},{"concurrencyToken",concurrencyToken},{"publicationId",publicationId},{"objectReference",objectReference},{"receipt",receipt.toJson()},{"local",local.toJson()},{"remoteStatus",remoteStatus},{"shareStatus",shareStatus},{"shareIntent",shareIntent},{"shareIntentOptions",shareIntentOptions},{"error",error.toJson()},{"phase",phase},{"uploadProgress",uploadProgress?QJsonValue(uploadProgress->toJson()):QJsonValue(QJsonValue::Null)},{"uploadJournal",uploadJournal}};if(!encrypt.isEmpty())out["encrypt"]=encrypt;return out;}
-OperationItem OperationItem::fromJson(const QJsonObject& o) {OperationItem i; i.artifact=Artifact::fromJson(o["artifact"].toObject());i.uploadStatus=o["uploadStatus"].toString();i.candidate=o["candidate"].toString();i.condition=o["condition"].toString();i.concurrencyToken=o["concurrencyToken"].toString();i.publicationId=o["publicationId"].toString();i.objectReference=o["objectReference"].toObject();i.receipt=StorageReceipt::fromJson(o["receipt"].toObject());i.local=LocalCopy::fromJson(o["local"].toObject());i.remoteStatus=o["remoteStatus"].toString();i.shareStatus=o["shareStatus"].toString("not_requested");i.shareIntent=o["shareIntent"].toString();i.shareIntentOptions=o["shareIntentOptions"].toObject();i.error=errorFrom(o["error"].toObject());i.phase=o["phase"].toString(i.uploadStatus);i.uploadProgress=UploadProgress::fromJson(o["uploadProgress"].toObject());i.uploadJournal=o["uploadJournal"].toObject();i.encrypt=o["encrypt"].toObject();return i;}
+QJsonObject OperationItem::toJson() const {auto out=QJsonObject{{"artifact",artifact.toJson()},{"uploadStatus",uploadStatus},{"candidate",candidate},{"condition",condition},{"concurrencyToken",concurrencyToken},{"publicationId",publicationId},{"objectReference",objectReference},{"receipt",receipt.toJson()},{"local",local.toJson()},{"remoteStatus",remoteStatus},{"shareStatus",shareStatus},{"shareIntent",shareIntent},{"shareIntentOptions",shareIntentOptions},{"error",error.toJson()},{"phase",phase},{"uploadProgress",uploadProgress?QJsonValue(uploadProgress->toJson()):QJsonValue(QJsonValue::Null)},{"uploadJournal",uploadJournal}};if(!encrypt.isEmpty())out["encrypt"]=encrypt;if(!page.isEmpty())out["page"]=page;return out;}
+OperationItem OperationItem::fromJson(const QJsonObject& o) {OperationItem i; i.artifact=Artifact::fromJson(o["artifact"].toObject());i.uploadStatus=o["uploadStatus"].toString();i.candidate=o["candidate"].toString();i.condition=o["condition"].toString();i.concurrencyToken=o["concurrencyToken"].toString();i.publicationId=o["publicationId"].toString();i.objectReference=o["objectReference"].toObject();i.receipt=StorageReceipt::fromJson(o["receipt"].toObject());i.local=LocalCopy::fromJson(o["local"].toObject());i.remoteStatus=o["remoteStatus"].toString();i.shareStatus=o["shareStatus"].toString("not_requested");i.shareIntent=o["shareIntent"].toString();i.shareIntentOptions=o["shareIntentOptions"].toObject();i.error=errorFrom(o["error"].toObject());i.phase=o["phase"].toString(i.uploadStatus);i.uploadProgress=UploadProgress::fromJson(o["uploadProgress"].toObject());i.uploadJournal=o["uploadJournal"].toObject();i.encrypt=o["encrypt"].toObject();i.page=o["page"].toObject();return i;}
 UploadRequest OperationItem::uploadRequest(const Destination& d,std::optional<int> timeout) const {return {d,uploadArtifact(),candidate,publicationId,condition,objectReference,concurrencyToken,{},{},timeout,uploadJournal};}
 QJsonObject Operation::toJson() const {QJsonArray array; for(const auto& i:items) array.append(i.toJson()); QJsonObject out{{"note",note},{"id",id},{"action",action},{"state",stateName()},{"phase",phase},{"settingsRevision",settingsRevision},{"settings",settings.document},{"destination",destination.toJson()},{"requestTimeoutMs",requestTimeoutMs?QJsonValue(*requestTimeoutMs):QJsonValue(QJsonValue::Null)},{"created",created},{"items",array},{"invocation",QString::number(invocation)},{"clipboardRevision",QString::number(clipboardRevision)},{"copyStatus",copyStatus},{"cancelled",cancelled},{"error",error.toJson()}};if(!sensitive.isEmpty())out["sensitive"]=sensitive;if(!style.isEmpty())out["style"]=style;if(!encrypt.isEmpty())out["encrypt"]=encrypt;if(!copy.isEmpty())out["copy"]=copy;return out;}
 QJsonObject Operation::publicJson() const {
@@ -64,6 +78,7 @@ QJsonObject Operation::publicJson() const {
   if(item.contains("encrypt")){auto encrypt=item["encrypt"].toObject();auto page=encrypt["page"].toObject();page.remove("path");encrypt["page"]=page;
    if(encrypt.contains("data")){auto data=encrypt["data"].toObject();auto file=data["artifact"].toObject();file.remove("path");data["artifact"]=file;data.remove("uploadJournal");encrypt["data"]=data;}
    item["encrypt"]=encrypt;}
+  if(item.contains("page"))item["page"]=OperationItem::publicPage(item["page"].toObject());
   array[index]=item;
  }
  result["items"]=array;

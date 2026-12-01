@@ -37,6 +37,8 @@ QJsonObject ProviderCapabilities::toJson() const {
  if(!removeUnavailable.isEmpty())value["removeUnavailable"]=removeUnavailable;
  // #2079: whether this destination type can take an encrypted page (its Test check still decides), and the two-file form.
  value["encryptedLinks"]=encryptUnavailable.isEmpty();value["encryptSplit"]=encryptSplit;if(!encryptUnavailable.isEmpty())value["encryptUnavailable"]=encryptUnavailable;
+ // #2179: whether this destination type can show a put.gd page.
+ value["pages"]=pageUnavailable.isEmpty();if(!pageUnavailable.isEmpty())value["pageUnavailable"]=pageUnavailable;
  return value;
 }
 void ProviderRegistry::add(const QString& id,std::shared_ptr<StorageProvider> p) {providers_.insert(id,std::move(p));}

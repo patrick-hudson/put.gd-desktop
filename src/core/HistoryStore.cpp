@@ -151,12 +151,23 @@ void HistoryStore::relocate(Operation& op) const {
    if(item.encrypt.contains("page"))item.encrypt["page"]=move(item.encrypt.value("page").toObject());
    if(item.encrypt.contains("data")){auto data=item.encrypt.value("data").toObject();data["artifact"]=move(data.value("artifact").toObject());item.encrypt["data"]=data;}
   }
+  // #2179: a page's built file and its covered copies sit in its operation's folder too.
+  if(item.isPage())item.page=relocatePage(item.page,op.id);
  }
+}
+QJsonObject HistoryStore::relocatePage(QJsonObject page,const QString& operationId) const {
+ const auto move=[&](QJsonObject file,const QString& idKey){const auto path=file.value("path").toString();const auto id=idKey.isEmpty()?QFileInfo(path).fileName():file.value(idKey).toString();
+  if(!path.isEmpty()&&!id.isEmpty())file["path"]=relocated(path,artifactPath(root_,operationId,id),"/artifacts/"+operationId+"/"+id);return file;};
+ if(page.contains("file"))page["file"]=move(page.value("file").toObject(),QStringLiteral("id"));
+ auto items=page.value("items").toArray();for(qsizetype i=0;i<items.size();++i)if(items[i].toObject().contains("path"))items[i]=move(items[i].toObject(),{});page["items"]=items;
+ return page;
 }
 QJsonObject HistoryStore::relocate(QJsonObject record) const {
  // Read through value(): operator[] would add the key to records that lack it.
  const auto item=record.value("id").toString(),preview=record.value("previewPath").toString();
  if(!preview.isEmpty())record["previewPath"]=relocated(preview,previewPath(root_,item),"/previews/"+item+".png");
+ // #2179: a page record's private files are read here, where the journal's folder is known, then left out.
+ if(record.contains("page"))record["page"]=OperationItem::publicPage(relocatePage(record.value("page").toObject(),record.value("operationId").toString()));
  return record;
 }
 Error HistoryStore::saveOperation(const Operation& op,const ProviderRegistry* providers) {

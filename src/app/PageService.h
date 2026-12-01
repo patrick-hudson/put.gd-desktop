@@ -1,0 +1,50 @@
+#pragma once
+#include "OperationService.h"
+#include <QObject>
+namespace putgd {
+// Share as one page (#2179): the page draft, page.share, page.inspect and page.addToDraft.
+//
+// There is one draft. The resident is its only writer (the composer window and agents change it through these
+// methods); it is kept in the data folder as page-draft.json with a revision that grows on every change. Each
+// distinct source operation of the draft is pinned in OperationService, so artifact cleanup can't take its bytes,
+// from the moment a row is added until it is removed, the draft is discarded or it is shared.
+class PageService final:public QObject {
+ Q_OBJECT
+public:
+ explicit PageService(OperationService&,QObject* parent=nullptr);
+ // Most items a page holds, and most History IDs one page.addToDraft takes.
+ static constexpr int maximumItems=50,maximumAdd=500,maximumTitle=120,maximumCaption=1000,maximumName=200;
+ static constexpr qint64 maximumManifest=262144;
+ // page.share, its params already checked for shape by LocalServer.
+ void share(const QJsonObject& params,JsonReply);
+ void inspect(const QString& historyId,JsonReply);
+ // page.draft get, set (with the revision it was based on) and discard.
+ void draft(const QString& action,const QJsonObject& params,JsonReply);
+ void addToDraft(const QStringList& historyIds,JsonReply);
+ // What ui.snapshot carries: {revision, rows}.
+ QJsonObject snapshot() const {return {{"revision",double(revision_)},{"rows",draft_.value("rows").toArray().size()}};}
+ // The UI view a returned draft opens ("page:returned").
+ void setUiActivation(std::function<void(const QString&)> activate) {activate_=std::move(activate);}
+ // The draft's shape, as page.draft set takes it; invalid_request when it is wrong.
+ static Error validateDraft(const QJsonObject&);
+ // The name an item goes on a page under: the one it was uploaded under, else the one its upload would get now.
+ static QString pageName(const QJsonObject& record,const Settings&);
+signals:
+ // The draft changed (page.draftChanged): ui.snapshot's pageDraft.revision tells the window.
+ void draftChanged(qint64 revision);
+private:
+ void load();
+ Error persist();
+ // Replaces the draft (revision + 1), saves it, pins its sources and says so.
+ void replace(const QJsonObject& draft);
+ void repin();
+ void answerDraft(QJsonObject extra,JsonReply);
+ void admit(const QJsonObject& params,JsonReply);
+ OperationService& operations_;
+ QString path_;
+ QJsonObject draft_;
+ qint64 revision_=0,pinGeneration_=0;
+ QStringList draftPins_;
+ std::function<void(const QString&)> activate_;
+};
+}

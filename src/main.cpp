@@ -369,6 +369,8 @@ int main(int argc,char* argv[]) {
 #endif
  putgd::HistoryService history(operations);
  putgd::LocalServer server(settings,operations,history);
+ // Share as one page (#2179): the page draft and page.* methods.
+ putgd::PageService pages(operations);server.setPageService(&pages);
  // The error log (#1753): what failed, kept for Settings → Error log. Fed by operation
  // results, deletions, sharing changes, setup jobs, session methods and the tray.
  putgd::ErrorLog errorLog(operations);server.setErrorLog(&errorLog);
@@ -771,6 +773,9 @@ int main(int argc,char* argv[]) {
  QObject::connect(&destinationStatus,&putgd::DestinationStatus::changed,&ui,&putgd::UiProcessController::invalidate);
  QObject::connect(&updates,&putgd::UpdateService::changed,&ui,&putgd::UiProcessController::invalidate);
  QObject::connect(&errorLog,&putgd::ErrorLog::changed,&ui,&putgd::UiProcessController::invalidate);
+ QObject::connect(&pages,&putgd::PageService::draftChanged,&ui,[&ui](qint64){ui.invalidate();});
+ // A composer page whose check was cancelled or failed: its draft is back, and the composer says nothing was shared.
+ pages.setUiActivation([&ui](const QString& view){ui.activate(view,{});});
  tray.setErrorLog(&errorLog);
  QObject::connect(&updates,&putgd::UpdateService::changed,&tray,[&]{tray.setUpdateStatus(updates.status());});
  QObject::connect(&updates,&putgd::UpdateService::updateAvailable,&tray,&putgd::TrayController::notifyUpdate);

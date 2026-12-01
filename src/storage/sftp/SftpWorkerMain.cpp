@@ -599,6 +599,8 @@ private:
                 else if (e.code == QLatin1String("artifact_changed")) e.message = "The file changed while uploading. " + what;
             } else {
                 e.details["path"] = path;
+                // #2179: History counts a page whose cleanup wasn't confirmed as still live.
+                e.details["cleanup"] = QStringLiteral("unconfirmed");
                 if (e.code == QLatin1String("cancelled")) e.message = "Cancelled, and put.gd couldn't confirm whether the partial file " + path + " was removed. Check the server.";
                 else if (e.code == QLatin1String("artifact_changed")) e.message = "The file changed while uploading, and put.gd couldn't confirm whether the partial file " + path + " was removed. Check the server.";
                 else e.message += " Couldn't confirm whether the partial file " + path + " was removed. Check the server.";

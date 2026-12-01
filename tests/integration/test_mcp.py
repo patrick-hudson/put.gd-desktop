@@ -103,6 +103,23 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             ('drive_settings_page', {'action': 'inspect', 'page': 'Save & share'}),
             ('drive_settings_page', {'action': 'select', 'page': 'Output'}),
             ('list_errors', {'kind': 'everything'}),
+            # #2179: a page is 1-50 History items; a passphrase never travels through the helper; a composer
+            # action takes only its own fields (a confirm on share, a remove without its row); a draft holds no secret.
+            ('share_page', {'items': []}),
+            ('share_page', {'items': [{'history_id': 'h'}] * 51}),
+            ('share_page', {'items': [{'history_id': 'h', 'path': '/etc/passwd'}]}),
+            ('share_page', {'items': [{'history_id': 'h', 'caption': 'x' * 1001}]}),
+            ('share_page', {'items': [{'history_id': 'h'}], 'title': 'one\ntwo'}),
+            ('share_page', {'items': [{'history_id': 'h'}], 'encrypt': True, 'passphrase': 'synthetic'}),
+            ('inspect_page', {'id': ''}),
+            ('drive_page_composer', {'action': 'publish'}),
+            ('drive_page_composer', {'action': 'share', 'confirm': True}),
+            ('drive_page_composer', {'action': 'remove', 'confirm': True}),
+            ('drive_page_composer', {'action': 'move', 'from_index': 0, 'to_index': -1}),
+            ('drive_page_composer', {'action': 'editPage', 'id': 'h', 'index': 0}),
+            ('page_draft', {'action': 'set', 'draft': {'title': 'T'}}),
+            ('page_draft', {'action': 'set', 'draft': {'encrypt': {'passphrase': 'synthetic'}}, 'revision': 1}),
+            ('page_draft', {'action': 'add', 'history_ids': ['h'] * 501}),
         ]:
             result = await server.call_tool(name, args)
             envelope = result.structured_content or json.loads(result.content[0].text)
@@ -329,6 +346,18 @@ class ProductionCliTests(unittest.IsolatedAsyncioTestCase):
                     ('drive_error_log', {'action': 'confirmRemove'}, 'ui.errorLog', {'action': 'confirmRemove'}),
                     ('drive_settings_page', {'action': 'show', 'page': 'Output'}, 'ui.settingsPage', {'action': 'show', 'page': 'Output'}),
                     ('drive_settings_page', {'action': 'inspect'}, 'ui.settingsPage', {'action': 'inspect'}),
+                    # #2179: each caption stays on its own item, encrypt reaches the page, and the composer's row
+                    # indexes and confirm reach the window under their wire names.
+                    ('share_page', {'items': [{'history_id': 'h1', 'caption': 'a: b\nc'}, {'history_id': 'h2'}], 'title': 'T', 'profile_id': 's3-1', 'encrypt': True},
+                     'page.share', {'items': [{'historyId': 'h1', 'caption': 'a: b\nc'}, {'historyId': 'h2'}], 'title': 'T', 'profileId': 's3-1',
+                                    'encrypt': {'enabled': True}, 'sensitiveText': 'report'}),
+                    ('inspect_page', {'id': 'synthetic-page'}, 'page.inspect', {'id': 'synthetic-page'}),
+                    ('drive_page_composer', {'action': 'move', 'from_index': 2, 'to_index': 0}, 'ui.page', {'action': 'move', 'from': 2, 'to': 0}),
+                    ('drive_page_composer', {'action': 'remove', 'index': 1, 'confirm': True}, 'ui.page', {'action': 'remove', 'index': 1, 'confirm': True}),
+                    ('drive_page_composer', {'action': 'editPage', 'id': 'synthetic-page', 'as_new': True}, 'ui.page', {'action': 'editPage', 'id': 'synthetic-page', 'asNew': True}),
+                    ('page_draft', {'action': 'add', 'history_ids': ['h1', 'h2']}, 'page.addToDraft', {'historyIds': ['h1', 'h2']}),
+                    ('page_draft', {'action': 'set', 'draft': {'title': 'T', 'encrypt': None, 'rows': [{'historyId': 'h1', 'caption': 'c'}]}, 'revision': 3},
+                     'page.draft', {'action': 'set', 'draft': {'title': 'T', 'encrypt': None, 'rows': [{'historyId': 'h1', 'caption': 'c'}]}, 'revision': 3}),
                 ]:
                     await call(name, args)
                     self.assertEqual(self.calls[-1]['method'], method)
@@ -341,6 +370,23 @@ class ProductionCliTests(unittest.IsolatedAsyncioTestCase):
         Path(self.socket).unlink(missing_ok=True)
         unavailable = await CliAdapter(self.cli, self.socket).call('capabilities', {})
         self.assertEqual(unavailable['error']['code'], 'session_unavailable')
+
+    async def test_page_share_command_line(self):
+        # #2179: putgd-cli page share splits each item at its first ':' only, so a caption with a colon
+        # stays on its own item, and --encrypt carries the passphrase file's one line: a wrong split would
+        # publish captions on the wrong items, a dropped encrypt a plain page.
+        with tempfile.TemporaryDirectory() as directory:
+            passphrase = Path(directory) / 'passphrase'
+            passphrase.write_text('synthetic passphrase\n', encoding='utf-8')
+            process = await asyncio.create_subprocess_exec(
+                self.cli, 'page', 'share', '--socket', self.socket, 'h1:Step 2: open it', 'h2', 'h3:',
+                '--title', 'T', '--profile', 's3-1', '--encrypt', '--passphrase-file', str(passphrase),
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+            stdout, _ = await process.communicate()
+        self.assertEqual(process.returncode, 0, stdout)
+        self.assertEqual([(call['method'], call['params']) for call in self.calls], [('page.share', {
+            'items': [{'historyId': 'h1', 'caption': 'Step 2: open it'}, {'historyId': 'h2'}, {'historyId': 'h3'}],
+            'title': 'T', 'profileId': 's3-1', 'encrypt': {'enabled': True, 'passphrase': 'synthetic passphrase'}, 'sensitiveText': 'report'})])
 
 
 class CustomUploaderResidentTests(unittest.IsolatedAsyncioTestCase):

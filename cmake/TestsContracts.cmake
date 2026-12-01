@@ -17,7 +17,7 @@
     # The 10,000-row contract instruments SQLite and Qt as well as the app.
     set_tests_properties(history_contract PROPERTIES TIMEOUT 300)
   endif()
-  foreach(contract storage_contract cli config_reload storage_locations)
+  foreach(contract storage_contract cli config_reload storage_locations page_history)
     add_executable(test_${contract} tests/integration/test_${contract}.cpp)
     target_link_libraries(test_${contract} PRIVATE putgd_app Qt6::Test)
     target_include_directories(test_${contract} PRIVATE tests)
@@ -33,6 +33,14 @@
   add_dependencies(test_encrypted_uploads putgd-cli)
   add_test(NAME encrypted_uploads_integration COMMAND test_encrypted_uploads)
   set_tests_properties(encrypted_uploads_integration PROPERTIES TIMEOUT 180)
+  # Share as one page (#2179) through the resident's pipeline and the real putgd-cli page job.
+  add_executable(test_pages tests/integration/test_pages.cpp)
+  target_link_libraries(test_pages PRIVATE putgd_app putgd_dav putgd_proton Qt6::Test)
+  target_include_directories(test_pages PRIVATE tests)
+  target_compile_definitions(test_pages PRIVATE PUTGD_CLI_PATH="$<TARGET_FILE:putgd-cli>")
+  add_dependencies(test_pages putgd-cli)
+  add_test(NAME pages_integration COMMAND test_pages)
+  set_tests_properties(pages_integration PROPERTIES TIMEOUT 180)
   add_dependencies(test_cli putgd-cli putgd)
   # Moves an earlier putgd/putgd profile, interrupted at every rename, and
   # starts the real resident on upgraded and retained layouts (#56).

@@ -5,6 +5,7 @@
 #include "DiagnosticsBundle.h"
 #include "SetupService.h"
 #include "UpdateService.h"
+#include "PageService.h"
 #include <QPointer>
 #include <QSet>
 namespace putgd {
@@ -26,6 +27,8 @@ public:
  // method answers is recorded there, its entry's ID in details.errorLogId.
  void setErrorLog(ErrorLog* log) {errorLog_=log;}
  void setUpdateService(UpdateService* updates) {updates_=updates;}
+ // Share as one page (#2179): page.* methods and ui.snapshot's pageDraft.
+ void setPageService(PageService* pages) {pages_=pages;}
  void setUiDiagnostics(std::function<QJsonObject()> callback) {uiDiagnostics_=std::move(callback);}
  void setUiQuit(std::function<void()> callback) {uiQuit_=std::move(callback);}
  void setUiViewState(std::function<QJsonObject()> callback) {uiViewState_=std::move(callback);}
@@ -65,6 +68,7 @@ private:
  QPointer<DestinationStatus> destinationStatus_;
  QPointer<DiagnosticsBundles> bundles_;
  QPointer<UpdateService> updates_;
+ QPointer<PageService> pages_;
  QPointer<ErrorLog> errorLog_;
  const QString residentEpoch_;
  const QString personToken_;

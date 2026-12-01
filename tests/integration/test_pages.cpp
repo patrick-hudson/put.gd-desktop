@@ -1,0 +1,196 @@
+#include "fixtures/U2Fixtures.h"
+#include "fixtures/Waits.h"
+#include "app/PageService.h"
+#include "core/HistoryStore.h"
+#include "secrets/CredentialStore.h"
+#include "storage/dav/DavProvider.h"
+#include "storage/dav/DavCommon.h"
+#include "storage/proton/ProtonProvider.h"
+#include <QBuffer>
+#include <QDirIterator>
+#include <QImage>
+#include <QRegularExpression>
+#include <QTemporaryDir>
+using namespace putgd;using namespace putgd::test;
+// Share as one page (#2179) through the resident's real pipeline and the real putgd-cli page job. Each test guards
+// a failure that would be silent and costly: a page sent with an item the user didn't see, a redaction undone, a
+// page that can't open shared anyway, sources cleaned away under a draft, a plain page recorded as encrypted.
+namespace {
+// A destination that keeps what it was sent, by name.
+class KeepingProvider final:public StorageProvider {
+public:
+ OpaqueProvider storage;mutable QMutex mutex;QHash<QString,QByteArray> files;QString pageUnavailable;int failNext=0;
+ ProviderCapabilities capabilities(const Destination& d) const override {auto c=storage.capabilities(d);c.encryptUnavailable.clear();c.encryptSplit=false;c.pageUnavailable=pageUnavailable;return c;}
+ QString serializationKey(const Destination& d,const QJsonObject& o,const QString& n) const override {return storage.serializationKey(d,o,n);}
+ Error validateSettings(const QJsonObject& s) const override {return storage.validateSettings(s);}
+ void checkName(const Destination& d,const QString& n,std::function<void(NameCheck)> cb,std::shared_ptr<std::atomic_bool> c={}) override {storage.checkName(d,n,cb,c);}
+ void upload(const UploadRequest& r,std::function<void(UploadResult)> cb) override {
+  {QMutexLocker lock(&mutex);if(failNext>0){--failNext;cb({"failed",{},{"fixture_failed","Synthetic failure",{}}});return;}}
+  QFile file(r.artifact.path);QByteArray bytes;if(file.open(QIODevice::ReadOnly))bytes=file.readAll();
+  storage.upload(r,[this,r,bytes,cb](UploadResult result){if(result.status=="uploaded"){QMutexLocker lock(&mutex);files.insert(r.candidate,bytes);result.receipt.directUrl="https://files.example.invalid/f/"+r.candidate;}cb(result);});
+ }
+ void stat(const StorageReceipt& r,std::function<void(StatResult)> cb) override {storage.stat(r,cb);}
+ void reconcile(const UploadRequest& r,std::function<void(StatResult)> cb) override {storage.reconcile(r,cb);}
+ void remove(const DeleteRequest& r,DurableCheckpoint d,std::function<void(DeleteResult)> cb) override {storage.remove(r,d,cb);}
+ QByteArray file(const QString& name) const {QMutexLocker lock(&mutex);return files.value(name);}
+ int count() const {QMutexLocker lock(&mutex);return int(files.size());}
+};
+// A small real PNG; each fill gives other bytes of the same size.
+QByteArray png(char fill) {QImage image(16,16,QImage::Format_RGB32);image.fill(QColor(uchar(fill),uchar(fill)/2,uchar(fill)/3));QByteArray out;QBuffer buffer(&out);buffer.open(QIODevice::WriteOnly);image.save(&buffer,"PNG");return out;}
+QByteArray read(const QString& path) {QFile file(path);return file.open(QIODevice::ReadOnly)?file.readAll():QByteArray();}
+void write(const QString& path,const QByteArray& bytes) {QFile file(path);if(file.open(QIODevice::WriteOnly|QIODevice::Truncate))file.write(bytes);}
+// The same size, other bytes: what a size check alone can't see.
+void change(const QString& path) {auto bytes=read(path);if(!bytes.isEmpty())bytes[bytes.size()/2]=char(bytes[bytes.size()/2]^0x5a);write(path,bytes);}
+struct Fixture {
+ QTemporaryDir dir;ProviderRegistry registry;std::shared_ptr<KeepingProvider> provider=std::make_shared<KeepingProvider>();
+ std::unique_ptr<SettingsService> settings;Source source;std::unique_ptr<OperationService> operations;std::unique_ptr<PageService> pages;
+ explicit Fixture(bool keepLocal=false) {
+  registry.add("opaque",provider);
+  settings=std::make_unique<SettingsService>(dir.filePath("config.json"),[this](auto id,auto value){return registry.validate(id,value);});
+  auto doc=configuration(dir.path());auto archive=doc["archive"].toObject();archive["keepUploads"]=keepLocal;doc["archive"]=archive;
+  if(!settings->save(doc,{}))qFatal("settings");
+  operations=std::make_unique<OperationService>(dir.filePath("data"),*settings,registry,source);
+  operations->setEncryptHelperForTesting(QStringLiteral(PUTGD_CLI_PATH));
+  operations->setEncryptHooks([](const QString&,const QJsonObject&){return QJsonObject{{"state","passed"}};},[](const QString&,const QJsonObject&){return QString();});
+  pages=std::make_unique<PageService>(*operations);
+ }
+ Operation wait(const QString& id) {
+  HistoryStore journal(operations->databasePath());
+  (void)waitFor([&]{return !journal.operation(id).active()&&operations->diagnostics()["activeOperations"].toInt()==0;},120000);
+  return journal.operation(id);
+ }
+ // One uploaded file; answers its History ID.
+ QString upload(const QString& name,const QByteArray& bytes) {
+  const auto path=fixture(dir.path(),name,bytes);QString id;
+  operations->uploadFiles({path},"test",{},[&](Error e,QJsonObject r){id=e?"error:"+e.code:r["operationId"].toString();},"report",{});
+  if(!waitFor([&]{return !id.isEmpty();},10000)||id.startsWith("error:"))return {};
+  const auto op=wait(id);return op.items.isEmpty()?QString():op.items.first().artifact.id;
+ }
+ std::pair<Error,QString> share(const QJsonObject& params) {
+  Error error;QString id;bool done=false;
+  pages->share(params,[&](Error e,QJsonObject r){error=e;id=r.value("operationId").toString();done=true;});
+  (void)waitFor([&]{return done;},20000);return {error,id};
+ }
+ QJsonObject call(const std::function<void(JsonReply)>& method) {QJsonObject out;bool done=false;method([&](Error e,QJsonObject r){out=e?QJsonObject{{"error",e.code}}:r;done=true;});(void)waitFor([&]{return done;},20000);return out;}
+ QJsonObject detail(const QString& id) {HistoryStore journal(operations->databasePath());return journal.detail(id);}
+ QString artifactPath(const QString& historyId) {
+  HistoryStore journal(operations->databasePath());const auto op=journal.operation(journal.detail(historyId).value("operationId").toString());
+  for(const auto& item:op.items)if(item.artifact.id==historyId)return item.artifact.path;return {};
+ }
+};
+}
+class PagesTest:public QObject {
+ Q_OBJECT
+private slots:
+ void initTestCase() {QVERIFY(QFileInfo(QStringLiteral(PUTGD_CLI_PATH)).isExecutable());}
+ // A plain page is one ordinary upload under a random .html name, never recorded as encrypted, and Keep a local
+ // copy never archives it (its items have their own local copies).
+ void plainPageUploadsOnceUnderARandomNameAndIsNeverArchived() {
+  Fixture f(true);PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto first=f.upload("one.png",png('a')),second=f.upload("two.png",png('b'));QVERIFY(!first.isEmpty()&&!second.isEmpty());
+  QStringList archived;for(QDirIterator it(f.dir.filePath("archive"),QDir::Files,QDirIterator::Subdirectories);it.hasNext();)archived.append(it.next());
+  const auto before=f.provider->count();
+  const auto [error,id]=f.share({{"items",QJsonArray{QJsonObject{{"historyId",first},{"caption","Open Settings."}},QJsonObject{{"historyId",second}}}},{"title","Reset a destination"},{"encrypt",QJsonObject{{"enabled",false}}}});
+  QVERIFY2(!error,qPrintable(error.message));
+  const auto op=f.wait(id);QCOMPARE(op.stateName(),QString("completed"));QCOMPARE(op.action,QString("page"));QCOMPARE(op.items.size(),1);
+  const auto item=op.items.first();
+  QCOMPARE(f.provider->count(),before+1);
+  QVERIFY2(QRegularExpression("^[A-Za-z0-9]{12}\\.html$").match(item.candidate).hasMatch(),qPrintable(item.candidate));
+  QCOMPARE(f.provider->file(item.candidate),read(item.uploadArtifact().path));
+  const auto record=f.detail(item.artifact.id);
+  QCOMPARE(record.value("mime").toString(),QString("application/vnd.putgd.page"));QCOMPARE(record.value("name").toString(),QString("Reset a destination"));
+  QVERIFY(!record.value("encrypted").toBool());QVERIFY(!record.contains("encrypt"));QVERIFY(!record.value("page").toObject().value("encrypted").toBool());
+  QVERIFY(!record.value("page").toObject().contains("file"));
+  QVERIFY(item.local.status!="saved");
+  QStringList after;for(QDirIterator it(f.dir.filePath("archive"),QDir::Files,QDirIterator::Subdirectories);it.hasNext();)after.append(it.next());
+  QCOMPARE(after,archived);
+ }
+ // An item that changed after Share (same size, other bytes) uploads nothing, and the failure names it.
+ void itemChangedAfterShareUploadsNothing() {
+  Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto first=f.upload("one.png",png('a')),second=f.upload("clip.png",png('b'));
+  change(f.artifactPath(second));
+  const auto before=f.provider->count();
+  const auto [error,id]=f.share({{"items",QJsonArray{QJsonObject{{"historyId",first}},QJsonObject{{"historyId",second}}}}});QVERIFY2(!error,qPrintable(error.message));
+  const auto op=f.wait(id);
+  QCOMPARE(op.stateName(),QString("failed"));QCOMPARE(op.error.code,QString("page_item_changed"));
+  QVERIFY2(op.error.message.contains("Item 2 (clip.png)"),qPrintable(op.error.message));
+  QCOMPARE(f.provider->count(),before);
+ }
+ // Retry sends the page that was built, byte for byte, and never builds it again: a source changed since
+ // can't change a page that failed to upload.
+ void retrySendsTheSamePageBytes() {
+  Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto first=f.upload("one.png",png('a'));const auto before=f.provider->count();
+  f.provider->failNext=1;
+  const auto [error,id]=f.share({{"items",QJsonArray{QJsonObject{{"historyId",first},{"caption","Step one."}}}}});QVERIFY2(!error,qPrintable(error.message));
+  auto op=f.wait(id);QCOMPARE(op.items.first().uploadStatus,QString("failed"));
+  const auto built=op.items.first().uploadArtifact();const auto bytes=read(built.path);QVERIFY(!bytes.isEmpty());
+  change(f.artifactPath(first));
+  Error retried;bool done=false;f.operations->retry(id,[&](Error e,QJsonObject){retried=e;done=true;});PUTGD_TRY_VERIFY(done);QVERIFY2(!retried,qPrintable(retried.message));
+  op=f.wait(id);QCOMPARE(op.items.first().uploadStatus,QString("uploaded"));
+  QCOMPARE(op.items.first().uploadArtifact().id,built.id);QCOMPARE(f.provider->file(op.items.first().candidate),bytes);QCOMPARE(f.provider->count(),before+1);
+ }
+ // Cleanup can't take a draft's sources, and a pin is not a hold: Retry and Forget key on the source still work.
+ void cleanupKeepsTheDraftsSources() {
+  Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto first=f.upload("one.png",png('a'));const auto path=f.artifactPath(first);QVERIFY(QFileInfo::exists(path));
+  const auto sourceOperation=f.detail(first).value("operationId").toString();
+  auto added=f.call([&](JsonReply r){f.pages->addToDraft({first},r);});QCOMPARE(added.value("added").toInt(),1);
+  PUTGD_TRY_VERIFY(f.operations->pinnedSources().contains(sourceOperation));
+  QVERIFY(!f.call([&](JsonReply r){f.operations->cleanup(r);}).contains("error"));
+  QVERIFY(QFileInfo::exists(path));
+  QVERIFY(f.operations->holdOperation(sourceOperation));f.operations->releaseOperation(sourceOperation);
+  QCOMPARE(f.call([&](JsonReply r){f.operations->retry(sourceOperation,r);}).value("error").toString(),QString());
+  (void)f.wait(sourceOperation);
+  QVERIFY(!f.call([&](JsonReply r){f.pages->draft("discard",{},r);}).contains("error"));
+  PUTGD_TRY_VERIFY(!f.operations->pinnedSources().contains(sourceOperation));
+  QVERIFY(!f.call([&](JsonReply r){f.operations->cleanup(r);}).contains("error"));
+  QVERIFY(!QFileInfo::exists(path));
+ }
+ // Edit as new page of a page that held an item redacted uses only that covered copy. When the copy is gone the
+ // row has no copy, even though the unredacted original is still there, and Share refuses it.
+ void editAsNewPageNeverBringsBackTheOriginal() {
+  Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto original=f.upload("secret.png",png('s'));QVERIFY(QFileInfo::exists(f.artifactPath(original)));
+  const auto sourceOperation=f.detail(original).value("operationId").toString();
+  // A page that holds the item covered: its copy sits in the page operation's own folder.
+  Operation page;page.id=QUuid::createUuid().toString(QUuid::WithoutBraces);page.action="page";page.settings=f.settings->snapshot();page.created=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+  const auto folder=f.dir.filePath("data/artifacts/"+page.id);QVERIFY(QDir().mkpath(folder));
+  const auto covered=png('#');const auto coveredPath=folder+"/"+QUuid::createUuid().toString(QUuid::WithoutBraces);write(coveredPath,covered);
+  const auto coveredSha=QString::fromLatin1(QCryptographicHash::hash(covered,QCryptographicHash::Sha256).toHex());
+  OperationItem item;item.artifact.id=QUuid::createUuid().toString(QUuid::WithoutBraces);item.artifact.name="Page · 1 item";item.artifact.mime="application/vnd.putgd.page";item.artifact.category="other";item.uploadStatus="failed";
+  item.page={{"manifest",QJsonObject{{"v",1},{"title",""},{"items",QJsonArray{QJsonObject{{"name","secret.png"},{"type","image/png"},{"size",double(covered.size())},{"caption",""}}}}}},
+   {"items",QJsonArray{QJsonObject{{"historyId",original},{"operationId",sourceOperation},{"sha256",coveredSha},{"bytes",double(covered.size())},{"name","secret.png"},{"type","image/png"},{"covered",true},{"path",coveredPath}}}},{"encrypted",false},{"contentBytes",0.0}};
+  page.items={item};page.restore(OperationState::Failed);
+  {HistoryStore journal(f.operations->databasePath());QVERIFY(!journal.saveOperation(page));}
+  const QJsonObject draft{{"title",""},{"rows",QJsonArray{QJsonObject{{"historyId",original},{"caption",""},{"name","secret.png"},{"type","image/png"},{"bytes",double(covered.size())},{"sha256",coveredSha},{"pageSource",item.artifact.id}}}},{"fromPage",item.artifact.id},{"editKind","editAsNew"}};
+  const auto revision=f.call([&](JsonReply r){f.pages->draft("get",{},r);}).value("revision").toDouble();
+  auto answer=f.call([&](JsonReply r){f.pages->draft("set",{{"draft",draft},{"revision",revision}},r);});
+  QVERIFY(answer.value("rows").toArray().first().toObject().value("available").toBool());
+  QVERIFY(QFile::remove(coveredPath));
+  answer=f.call([&](JsonReply r){f.pages->draft("get",{},r);});
+  const auto row=answer.value("rows").toArray().first().toObject();
+  QVERIFY(!row.value("available").toBool());QCOMPARE(row.value("reason").toString(),QString("covered_gone"));
+  const auto before=f.provider->count();
+  const auto [error,id]=f.share({{"fromDraft",true}});
+  QCOMPARE(error.code,QString("page_item_unavailable"));QVERIFY(id.isEmpty());QCOMPARE(f.provider->count(),before);
+ }
+ // A destination type whose links can't open a page refuses before anything is built or sent.
+ void pagesRefuseWhereTheyCantOpen() {
+  // The real providers say so.
+  Destination nextcloud{"nextcloud","n",{},{},{}},proton{"proton-drive","p",{},{},{}};CredentialStore credentials;
+  QVERIFY(!DavProvider(credentials,dav::nextcloudId).capabilities(nextcloud).pageUnavailable.isEmpty());
+  QVERIFY(!ProtonProvider().capabilities(proton).pageUnavailable.isEmpty());
+  Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto first=f.upload("one.png",png('a'));const auto before=f.provider->count();
+  for(const auto& reason:{DavProvider(credentials,dav::nextcloudId).capabilities(nextcloud).pageUnavailable,ProtonProvider().capabilities(proton).pageUnavailable}){
+   f.provider->pageUnavailable=reason;
+   const auto [error,id]=f.share({{"items",QJsonArray{QJsonObject{{"historyId",first}}}}});
+   QCOMPARE(error.code,QString("page_unavailable"));QCOMPARE(error.message,reason);QVERIFY(id.isEmpty());
+  }
+  QCOMPARE(f.provider->count(),before);
+ }
+};
+QTEST_GUILESS_MAIN(PagesTest)
+#include "test_pages.moc"

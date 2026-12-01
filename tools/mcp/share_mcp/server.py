@@ -124,6 +124,18 @@ ERROR_ACTIONS = {'unlock_credentials', 'retry', 'save_diagnostics', 'remove_from
 ERROR_STEPS = ERROR_ACTIONS | {'open_destination', 'show_in_history'}
 SETTINGS_PAGES = {'General', 'Capture', 'Output', 'Text', 'Shortcuts', 'Advanced', 'Errors'}
 ERROR_LOG_ACTIONS = {'inspect', 'refresh', 'select', 'step', 'setFilter', 'clear', 'confirmClear', 'cancelClear', 'confirmRemove', 'cancelRemove', 'nextPage', 'previousPage'}
+# Share as one page (#2179): a page holds 1-50 items; a caption is up to 1000 characters (line breaks allowed),
+# a title one line of up to 120. The resident's count is authoritative; these refuse only what it surely would.
+PAGE_ITEMS_MAX, PAGE_CAPTION_LENGTH, PAGE_TITLE_LENGTH, PAGE_ADD_MAX = 50, 1000, 120, 500
+# The composer window's controls (ui.page): each action with the fields it requires and the ones it may take.
+PAGE_COMPOSER_FIELDS = {
+    'open': (set(), set()), 'inspect': (set(), set()), 'share': (set(), set()), 'close': (set(), set()),
+    'add': ({'history_ids'}, set()), 'move': ({'from_index', 'to_index'}, set()),
+    'remove': ({'index'}, {'confirm'}), 'removeUnavailable': (set(), {'confirm'}), 'replaceEarlier': (set(), {'confirm'}),
+    'discard': (set(), {'confirm'}), 'caption': ({'index', 'text'}, set()), 'title': ({'text'}, set()),
+    'destination': ({'profile_id'}, set()), 'encrypt': ({'on'}, set()), 'editPage': ({'id'}, {'as_new'})}
+PAGE_DRAFT_KEYS = {'title', 'profileId', 'encrypt', 'rows', 'fromPage', 'editKind'}
+PAGE_DRAFT_ROW_KEYS = {'historyId', 'caption', 'name', 'type', 'bytes', 'sha256', 'pageSource'}
 
 
 def safe_recording_target(target: Any) -> bool:
@@ -199,6 +211,38 @@ def safe_redact_text(command: Any) -> bool:
             ('terms' not in command or safe_redact_list(command['terms'], REDACT_TERMS_MAX, safe_redact_term)) and
             ('patterns' not in command or safe_redact_list(command['patterns'], REDACT_PATTERNS_MAX, safe_redact_pattern)) and
             ('terms' not in command and 'patterns' not in command or 'list' in categories))
+
+
+def page_title(value: Any) -> bool:
+    return isinstance(value, str) and len(value) <= PAGE_TITLE_LENGTH and not any(c in REDACT_BREAKS for c in value)
+
+
+def page_caption(value: Any) -> bool:
+    return isinstance(value, str) and len(value) <= PAGE_CAPTION_LENGTH
+
+
+def page_index(value: Any) -> bool:
+    return type(value) is int and 0 <= value <= 2147483647
+
+
+def page_history_ids(values: Any, most: int) -> bool:
+    return isinstance(values, list) and 1 <= len(values) <= most and all(identifier(value, 128) for value in values)
+
+
+def safe_page_draft(draft: Any) -> bool:
+    # The draft goes to the resident in the shape page.draft get answers it: plain JSON, never a passphrase.
+    if not isinstance(draft, dict) or not set(draft) <= PAGE_DRAFT_KEYS or not safe_patch(draft):
+        return False
+    if 'title' in draft and not page_title(draft['title']) or draft.get('encrypt') is not None and type(draft['encrypt']) is not bool:
+        return False
+    if any(key in draft and not isinstance(draft[key], str) for key in ('profileId', 'fromPage', 'editKind')):
+        return False
+    if 'editKind' in draft and draft['editKind'] not in {'', 'edit', 'editAsNew'}:
+        return False
+    rows = draft.get('rows', [])
+    return (isinstance(rows, list) and len(rows) <= PAGE_ITEMS_MAX and
+            all(isinstance(row, dict) and set(row) <= PAGE_DRAFT_ROW_KEYS and identifier(row.get('historyId'), 128) and
+                ('caption' not in row or page_caption(row['caption'])) for row in rows))
 
 
 def safe_commands(commands: Any) -> bool:
@@ -298,6 +342,7 @@ def create_server(adapter: CliAdapter) -> MCPServer:
         'Scrolling capture: prepare_scroll_capture (driver user waits for the user to scroll, putgd turns the page itself), then control_scroll_capture select/start, auto_scroll on/off, stop (Done, keeps the PNG) or cancel (discards it). Moving the mouse pauses auto-scroll and the capture follows the user (paused, pausedBy pointer). get_scroll_capture shows activity, driver, placed and skipped, and at the end endReason and truncated: end_of_content means put.gd scrolled to the end and skipped no frame; done is a capture the user or agent finished, whole as far as it was scrolled; lost_track and height_cap are partial; top_not_reached starts partway down. '
         'Screen recording: prepare_recording, control_recording start/pause/resume/stop, then review with edit_recording/preview_recording, or work the review window itself with drive_recording_review; only upload_recording or retryExport after a failed Upload publishes. '
         'save_recording_copy and upload_recording return once the export starts; poll get_recording until state leaves exporting. '
+        'Share as one page: share_page with History IDs and captions, or build the saved draft with page_draft or drive_page_composer; follow the operationId with get_operation. '
         'Supply only non-secret configuration and credential references.'))
     read = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False)
     effect = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=True)
@@ -992,6 +1037,78 @@ def create_server(adapter: CliAdapter) -> MCPServer:
         if profile_id is not None:
             params['profileId'] = profile_id
         return await adapter.call('ui.encryptedLinks', params)
+
+    @server.tool(annotations=effect)
+    async def share_page(items: list[dict[str, str]], title: str | None = None, profile_id: str | None = None, encrypt: bool | None = None) -> Json:
+        """Share History items as one page (#2179): one link to a single page that shows every item in the order given, each with its caption, under the page's title. items is 1-50 {history_id, caption?}: history_id is a History ID from list_history (a file put.gd uploaded or saved that is still in History); caption is up to 1000 characters and may hold line breaks. title is one line of up to 120 characters. Goes to profile_id, else the capture destination. encrypt true or false overrides the destination's Encrypted links setting, as upload_files does: an encrypted page's link carries its key after #; a passphrase is never passed here, only the destination's own from the keychain. With the sensitive text check on, every PNG and JPEG item is checked, uploaded before or not, and what it finds waits in sensitive_text_found for decide_upload, as upload_files does. The composer's saved draft is never used or changed (share it with drive_page_composer share). Returns operationId at once; poll get_operation until it finishes. The page becomes its own History item; read it back with inspect_page. Refused before anything is built or sent: page_item_unavailable (details.index, 0-based: that item's file is gone, its local copy moved or changed, or it left History), page_item_ineligible (details.index, and details.reason says why a page can't hold that item), page_unavailable (the destination can never show a page, Proton Drive for one; the message says why), page_check_required (the destination hasn't passed Test upload and link's page check; drive_encrypted_links test runs it), page_too_large (details.contentBytes and details.limitBytes; details.over lists {index, name, bytes} of the items that push the page over the destination's limit), cleanup_busy (cleanup is removing a source file right now; ask again), any encrypt_* refusal (encrypt_check_required, encrypt_unavailable) and the usual destination and admission errors (destination_required among them)."""
+        if (not isinstance(items, list) or not 1 <= len(items) <= PAGE_ITEMS_MAX or
+                any(not isinstance(item, dict) or not set(item) <= {'history_id', 'caption'} or not identifier(item.get('history_id'), 128) or
+                    ('caption' in item and not page_caption(item['caption'])) for item in items)):
+            return invalid()
+        if title is not None and not page_title(title) or profile_id is not None and not identifier(profile_id, 64) or encrypt is not None and type(encrypt) is not bool:
+            return invalid()
+        params: Json = {'items': [{'historyId': item['history_id'], **({'caption': item['caption']} if 'caption' in item else {})} for item in items]}
+        if title is not None:
+            params['title'] = title
+        if profile_id is not None:
+            params['profileId'] = profile_id
+        if encrypt is not None:
+            params['encrypt'] = {'enabled': encrypt}
+        # As upload_files: what a sensitive text check finds waits for decide_upload, never a prompt.
+        params['sensitiveText'] = 'report'
+        return await adapter.call('page.share', params)
+
+    @server.tool(annotations=read)
+    async def inspect_page(id: str) -> Json:
+        """Read a shared page (#2179) by its History ID, from put.gd's own record (nothing is downloaded): title, items in page order ({historyId while the item is still in History, name, type, size, sha256, caption}), encrypted, contentBytes (the items' bytes together) and pageBytes (the page as uploaded). history_not_found for an unknown ID; a History item that isn't a page is refused."""
+        return await adapter.call('page.inspect', {'id': id}) if identifier(id, 128) else invalid()
+
+    # Destructive: remove, removeUnavailable and discard with confirm true change the saved draft; share publishes.
+    @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=True))
+    async def drive_page_composer(action: str, history_ids: list[str] | None = None, from_index: int | None = None, to_index: int | None = None,
+                                  index: int | None = None, text: str | None = None, profile_id: str | None = None, on: bool | None = None,
+                                  confirm: bool | None = None, id: str | None = None, as_new: bool | None = None) -> Json:
+        """Drive the Share as one page window (#2179) as a user does, and read its state. Each action takes only its own fields; omit the others. Rows are 0-based. open opens the window on the saved draft (empty when there is none); inspect reads it; add (history_ids, 1-500) adds those History items as Add items does, oldest first, leaving out what a page can't hold; move (from_index, to_index) moves a row; remove (index) removes a row; removeUnavailable removes every row whose file is gone (Remove those); replaceEarlier presses Replace the earlier N, offered after an add, which removes the rows that were there before it; remove, removeUnavailable, replaceEarlier and discard act at once unless the window would ask first (a row they remove has a caption, or a discarded draft has a title or captions): then they answer that question and change nothing, and act when called again with confirm true; caption (index, text: up to 1000 characters, line breaks allowed, empty clears it) and title (text: one line of up to 120 characters) type into the window; destination (profile_id) picks the destination; encrypt (on) sets the Encrypt toggle; discard empties the draft; share presses Share, which publishes the page and answers its operationId (follow it with get_operation); close closes the window and keeps the draft; editPage (id: a page's History ID) opens the window on that page's items, as Edit page does for a page that failed before it was shared, or with as_new true as Edit as new page does for a shared one (sharing it makes a new link; the earlier page stays). Every answer carries the window's state: rows with each one's problem (cleaned_up, local_moved, local_changed, history_removed, covered_gone), the destination with its check state, the Encrypt toggle's shown, available and checked, the status lines, and shareEnabled with the reason Share is disabled. Refusals: control_unavailable (the control isn't shown or usable), ui_view_closed (the window isn't open: open it first), and for share, share_page's own refusals."""
+        if action not in PAGE_COMPOSER_FIELDS:
+            return invalid()
+        required, optional = PAGE_COMPOSER_FIELDS[action]
+        given = {name for name, item in (('history_ids', history_ids), ('from_index', from_index), ('to_index', to_index), ('index', index), ('text', text),
+                                         ('profile_id', profile_id), ('on', on), ('confirm', confirm), ('id', id), ('as_new', as_new)) if item is not None}
+        if not required <= given or not given <= required | optional:
+            return invalid()
+        if (history_ids is not None and not page_history_ids(history_ids, PAGE_ADD_MAX) or
+                any(item is not None and not page_index(item) for item in (from_index, to_index, index)) or
+                text is not None and not (page_title(text) if action == 'title' else page_caption(text)) or
+                profile_id is not None and not identifier(profile_id, 64) or id is not None and not identifier(id, 128) or
+                any(item is not None and type(item) is not bool for item in (on, confirm, as_new))):
+            return invalid()
+        params: Json = {'action': action}
+        for key, item in (('historyIds', history_ids), ('from', from_index), ('to', to_index), ('index', index), ('text', text), ('profileId', profile_id),
+                          ('on', on), ('confirm', confirm), ('id', id), ('asNew', as_new)):
+            if item is not None:
+                params[key] = item
+        return await adapter.call('ui.page', params)
+
+    @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=False))
+    async def page_draft(action: str, draft: Json | None = None, revision: int | str | None = None, history_ids: list[str] | None = None) -> Json:
+        """Read or change the saved Share as one page draft (#2179) without the window; the window shows the same draft. get answers {revision, draft, rows, destinations, defaultProfileId}: draft is {title, profileId, encrypt (null: the destination's setting; or true or false), rows [{historyId, caption, name, type, bytes, sha256, pageSource?}], fromPage, editKind ("", edit or editAsNew)}; rows (parallel to draft.rows) says whether each item is available, with reason cleaned_up, local_moved, local_changed, history_removed or covered_gone when it isn't; destinations lists every saved destination with pageUnavailable (why it can never show a page), check {state passed, failed, untested or changed} and encrypt {available, mode, passphraseLoaded}. set (draft, revision: the revision get answered) replaces the draft and answers as get; page_draft_conflict, with the current draft, when it changed since that revision. discard (optional revision) empties the draft and answers {revision}. add (history_ids, 1-500) appends those History items oldest first, as the window's Add items does, and answers as get plus added, leftOut [{historyId, name, reason}] (items a page can't hold) and overLimit (items past the 50th). Share the draft with drive_page_composer share."""
+        if action not in {'get', 'set', 'discard', 'add'}:
+            return invalid()
+        if ((action == 'set') != (draft is not None) or (action == 'add') != (history_ids is not None) or
+                (action == 'set' and revision is None) or (action in {'get', 'add'} and revision is not None)):
+            return invalid()
+        if draft is not None and not safe_page_draft(draft) or history_ids is not None and not page_history_ids(history_ids, PAGE_ADD_MAX):
+            return invalid()
+        if revision is not None and not (type(revision) is int and revision >= 0 or identifier(revision, 128)):
+            return invalid()
+        if action == 'add':
+            return await adapter.call('page.addToDraft', {'historyIds': history_ids})
+        params: Json = {'action': action}
+        if draft is not None:
+            params['draft'] = draft
+        if revision is not None:
+            params['revision'] = revision
+        return await adapter.call('page.draft', params)
 
     @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=False))
     async def forget_history_key(id: str) -> Json:
