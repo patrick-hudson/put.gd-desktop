@@ -414,7 +414,9 @@ An item's `encrypt` record:
   available) and `encrypted`. Private paths and the data file's upload journal are left out of
   `history.detail` and `operation.inspect`.
 - Encrypted items show a lock glyph in both the list and the gallery. **Copy link**, **Copy
-  links**, **Open in browser** and **Show QR code** include the key.
+  links**, **Copy as Markdown**, **Open in browser** and **Show QR code** include the key. In the
+  Markdown and HTML link formats (#2180) an encrypted link is named `Encrypted file`, never by
+  the file's name, and never gets the image form: it opens the decrypting page.
 - **Forget key** (`history.forgetKey`) removes the key from the History record and from its
   operation's journal in one transaction (`HistoryStore::forgetEncryptKey`), so put.gd can't open
   the file or show its link again. Copy link, Open in browser and Show QR code stop being

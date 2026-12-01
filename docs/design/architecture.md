@@ -219,6 +219,18 @@ that file's link counts as ready (#478). The operation's `copy` record holds how
 many links it was to copy, how many the clipboard commits held, and whether they
 were encrypted; the notice counts from it.
 
+Each link is written in the operation's `preferences.linkFormat` snapshot (#2180)
+by one formatter, `src/core/LinkFormat.cpp`, from the durable item read at dispatch:
+the bare link, Markdown or HTML. The image form needs a browser-drawn image type and
+a destination whose link serves the file's bytes; encrypted links, share pages,
+videos and other files get the named-link form, and an encrypted link is named
+`Encrypted file`. File names are escaped and flattened to one line, a Markdown
+destination with spaces or parentheses goes in `<…>`, and an `&` that starts a
+character reference is escaped, so the rendered link is the recorded one. The
+operation's `copy` record keeps a non-default `format`, which the notice names, also
+for Copy result. History's Copy link stays the bare link; Copy as Markdown and the
+session methods' `format` choose per copy.
+
 `list` groups overlapping operations with the same saved mode, explicit-copy
 epoch and expected clipboard revision. It copies available links in invocation
 and item order after every member settles. Durable receipts are refreshed before
