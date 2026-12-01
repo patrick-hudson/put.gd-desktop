@@ -148,29 +148,44 @@ private slots:
   QVERIFY(!f.call([&](JsonReply r){f.operations->cleanup(r);}).contains("error"));
   QVERIFY(!QFileInfo::exists(path));
  }
- // Edit as new page of a page that held an item redacted uses only that covered copy. When the copy is gone the
- // row has no copy, even though the unredacted original is still there, and Share refuses it.
+ // Edit as new page of a page that held an item redacted takes that item from the page's own bundle or covered copy,
+ // never from the unredacted original, even when only the original is left (then the row has no copy).
  void editAsNewPageNeverBringsBackTheOriginal() {
   Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());
   const auto original=f.upload("secret.png",png('s'));QVERIFY(QFileInfo::exists(f.artifactPath(original)));
   const auto sourceOperation=f.detail(original).value("operationId").toString();
-  // A page that holds the item covered: its copy sits in the page operation's own folder.
+  // A built page that holds the item covered: its retained bundle and its covered copy sit in its own folder.
   Operation page;page.id=QUuid::createUuid().toString(QUuid::WithoutBraces);page.action="page";page.settings=f.settings->snapshot();page.created=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
   const auto folder=f.dir.filePath("data/artifacts/"+page.id);QVERIFY(QDir().mkpath(folder));
   const auto covered=png('#');const auto coveredPath=folder+"/"+QUuid::createUuid().toString(QUuid::WithoutBraces);write(coveredPath,covered);
   const auto coveredSha=QString::fromLatin1(QCryptographicHash::hash(covered,QCryptographicHash::Sha256).toHex());
+  const QJsonObject manifest{{"v",1},{"title",""},{"items",QJsonArray{QJsonObject{{"name","secret.png"},{"type","image/png"},{"size",double(covered.size())},{"caption",""}}}}};
+  const auto manifestBytes=OperationService::pageManifestBytes(manifest);
+  QByteArray bundle(4,'\0');for(int i=0;i<4;++i)bundle[i]=char((manifestBytes.size()>>(24-8*i))&0xff);bundle+=manifestBytes+covered;
+  const auto bundlePath=folder+"/"+QUuid::createUuid().toString(QUuid::WithoutBraces);write(bundlePath,bundle);
   OperationItem item;item.artifact.id=QUuid::createUuid().toString(QUuid::WithoutBraces);item.artifact.name="Page · 1 item";item.artifact.mime="application/vnd.putgd.page";item.artifact.category="other";item.uploadStatus="failed";
-  item.page={{"manifest",QJsonObject{{"v",1},{"title",""},{"items",QJsonArray{QJsonObject{{"name","secret.png"},{"type","image/png"},{"size",double(covered.size())},{"caption",""}}}}}},
-   {"items",QJsonArray{QJsonObject{{"historyId",original},{"operationId",sourceOperation},{"sha256",coveredSha},{"bytes",double(covered.size())},{"name","secret.png"},{"type","image/png"},{"covered",true},{"path",coveredPath}}}},{"encrypted",false},{"contentBytes",0.0}};
+  item.artifact.path=bundlePath;item.artifact.bytes=bundle.size();
+  item.page={{"manifest",manifest},{"file",QJsonObject{{"id","built"},{"path",folder+"/built"},{"bytes",1.0}}},{"built",true},
+   {"items",QJsonArray{QJsonObject{{"historyId",original},{"operationId",sourceOperation},{"sha256",coveredSha},{"bytes",double(covered.size())},{"name","secret.png"},{"type","image/png"},{"covered",true},{"path",coveredPath}}}},{"encrypted",false},{"contentBytes",double(bundle.size())}};
   page.items={item};page.restore(OperationState::Failed);
   {HistoryStore journal(f.operations->databasePath());QVERIFY(!journal.saveOperation(page));}
   const QJsonObject draft{{"title",""},{"rows",QJsonArray{QJsonObject{{"historyId",original},{"caption",""},{"name","secret.png"},{"type","image/png"},{"bytes",double(covered.size())},{"sha256",coveredSha},{"pageSource",item.artifact.id}}}},{"fromPage",item.artifact.id},{"editKind","editAsNew"}};
-  const auto revision=f.call([&](JsonReply r){f.pages->draft("get",{},r);}).value("revision").toDouble();
-  auto answer=f.call([&](JsonReply r){f.pages->draft("set",{{"draft",draft},{"revision",revision}},r);});
-  QVERIFY(answer.value("rows").toArray().first().toObject().value("available").toBool());
+  const auto setDraft=[&]{const auto revision=f.call([&](JsonReply r){f.pages->draft("get",{},r);}).value("revision").toDouble();
+   return f.call([&](JsonReply r){f.pages->draft("set",{{"draft",draft},{"revision",revision}},r);}).value("rows").toArray().first().toObject();};
+  // The covered copy is gone, but the page's own bundle still holds the redacted bytes: the row has them, and the
+  // new page takes exactly those bytes into its own folder, never the original's.
   QVERIFY(QFile::remove(coveredPath));
-  answer=f.call([&](JsonReply r){f.pages->draft("get",{},r);});
-  const auto row=answer.value("rows").toArray().first().toObject();
+  QVERIFY(setDraft().value("available").toBool());
+  {
+   const auto [error,id]=f.share({{"fromDraft",true}});QVERIFY2(!error,qPrintable(error.message));
+   const auto shared=f.wait(id);const auto entry=shared.items.first().page.value("items").toArray().first().toObject();
+   QVERIFY(entry.value("covered").toBool());QCOMPARE(entry.value("sha256").toString(),coveredSha);
+   QVERIFY(entry.value("path").toString().startsWith(f.dir.filePath("data/artifacts/"+id)));
+   QCOMPARE(read(entry.value("path").toString()),covered);
+  }
+  // With the bundle gone too, the row has no copy, though the unredacted original is still there, and Share refuses it.
+  QVERIFY(QFile::remove(bundlePath));
+  const auto row=setDraft();
   QVERIFY(!row.value("available").toBool());QCOMPARE(row.value("reason").toString(),QString("covered_gone"));
   const auto before=f.provider->count();
   const auto [error,id]=f.share({{"fromDraft",true}});

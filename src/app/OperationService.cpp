@@ -1733,6 +1733,8 @@ void OperationService::sharePage(PageAdmission admission,JsonReply reply) {
   const auto& source=admission.sources[index];
   QJsonObject entry{{"historyId",source.historyId},{"operationId",source.operationId},{"sha256",source.sha256},{"bytes",double(source.bytes)},{"name",source.name},{"type",source.type},{"caption",source.caption}};
   if(!source.coveredPath.isEmpty()){entry["covered"]=true;entry["path"]=source.coveredPath;}
+  // A slice of another page's bundle becomes this page's own kept copy below; a redacted one stays marked so.
+  if(source.offset>=0){entry["slice"]=QJsonObject{{"path",source.path},{"offset",double(source.offset)}};if(source.covered)entry["covered"]=true;}
   if(!source.pageSource.isEmpty())entry["pageSource"]=source.pageSource;
   items.append(entry);paths.append(source.path);
   labels.append(QStringLiteral("Item %1 of %2: %3").arg(index+1).arg(count).arg(source.name));
@@ -1746,14 +1748,34 @@ void OperationService::sharePage(PageAdmission admission,JsonReply reply) {
  // Edit page of a page that failed before it was shared: that page's row now says it was shared again.
  const auto earlier=admission.draft.value("editKind").toString()=="edit"?admission.draft.value("fromPage").toString():QString();
  const auto database=databasePath();const auto passphrase=admission.passphrase;const bool composer=admission.composer;
- background([database,op,earlier](Error& e){
-  HistoryStore store(database);e=store.saveOperation(op);if(e)return QJsonObject{};
-  QJsonObject out{{"operation",op.publicJson()}};
+ const auto folder=root_+"/artifacts/"+op.id;
+ background([database,op,earlier,paths,folder](Error& e) mutable {
+  // Slices of another page's bundle are copied into this page's own folder first, and each copy's SHA-256 must be
+  // what that page held: the page job then reads them like any kept copy, and Retry keeps using them.
+  auto items=op.items.first().page.value("items").toArray();QStringList made;
+  const auto undo=[&made]{for(const auto& path:std::as_const(made))QFile::remove(path);};
+  for(qsizetype index=0;index<items.size();++index){
+   auto entry=items[index].toObject();const auto slice=entry.take("slice").toObject();if(slice.isEmpty())continue;
+   const auto bytes=qint64(entry.value("bytes").toDouble());const auto target=folder+"/"+uuid();
+   const bool copied=QDir().mkpath(folder)&&QFile::setPermissions(folder,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner)&&copySlice(slice.value("path").toString(),qint64(slice.value("offset").toDouble()),bytes,target);
+   if(copied)made.append(target);
+   QString sha;if(copied){QFile file(target);if(file.open(QIODevice::ReadOnly))sha=helperfiles::digest(file,file.size());}
+   if(!copied||sha!=entry.value("sha256").toString()){
+    undo();e={"page_item_unavailable",QStringLiteral("Item %1 (%2) has no copy left: the page's copy of it couldn't be read.").arg(index+1).arg(entry.value("name").toString()),{{"index",int(index)},{"reason","cleaned_up"}}};
+    return QJsonObject{};
+   }
+   entry["path"]=target;entry["kept"]=true;items[index]=entry;paths[index]=target;
+  }
+  op.items.first().page["items"]=items;
+  HistoryStore store(database);e=store.saveOperation(op);if(e){undo();return QJsonObject{};}
+  QJsonObject out{{"operation",op.publicJson()},{"internal",op.toJson()},{"paths",QJsonArray::fromStringList(paths)}};
   if(!earlier.isEmpty()){Error ignored;const auto record=store.detail(earlier,&ignored);const auto id=record.value("operationId").toString();
    if(!id.isEmpty()){out["earlier"]=id;}}
   return out;
  },[this,op,flag,paths,labels,reply,passphrase,composer](Error e,QJsonObject result) mutable {
   if(e){abandonUploadCopies(op.id);releaseActive(op.id);reply(e,{});return;}
+  // The saved operation, with any slices copied into its folder.
+  {const auto saved=Operation::fromJson(result.value("internal").toObject());op.items=saved.items;paths.clear();for(const auto& path:result.value("paths").toArray())paths.append(path.toString());}
   if(const auto earlier=result.value("earlier").toString();!earlier.isEmpty())markSharedAgain(earlier);
   observe(op.publicJson());reply({},{{"operationId",op.id},{"operation",result.value("operation").toObject()}});emit changed(op.id);emit observationsChanged();
   logging::info(logOperation(),"Operation accepted",{{"operationId",op.id},{"action",op.action},{"output","upload"},{"provider",op.destination.providerId},{"profileId",op.destination.profileId},{"items",paths.size()},{"encrypt",op.encrypt}});
@@ -1765,6 +1787,16 @@ void OperationService::sharePage(PageAdmission admission,JsonReply reply) {
   // No check runs (the setting is off): the page may build. A page whose check never finished never builds on Retry.
   job.payload={};job.op.items.first().page["checked"]=true;job.op.advance(OperationState::Stored);enqueue(std::move(job));
  });
+}
+bool OperationService::copySlice(const QString& from,qint64 offset,qint64 bytes,const QString& to) {
+ QFile input(from),output(to);
+ if(offset<0||!input.open(QIODevice::ReadOnly)||input.size()<offset+bytes||!input.seek(offset))return false;
+ if(!output.open(QIODevice::WriteOnly|QIODevice::NewOnly)||!output.setPermissions(QFile::ReadOwner|QFile::WriteOwner)){QFile::remove(to);return false;}
+ // In bounded chunks: the resident never holds an item whole.
+ QByteArray chunk;qint64 left=bytes;
+ while(left>0){chunk=input.read(std::min<qint64>(left,1<<20));if(chunk.isEmpty()||output.write(chunk)!=chunk.size()){output.close();QFile::remove(to);return false;}left-=chunk.size();}
+ if(!output.flush()){output.close();QFile::remove(to);return false;}
+ return true;
 }
 void OperationService::markSharedAgain(const QString& id) {
  if(active_.contains(id))return;
@@ -1857,7 +1889,8 @@ bool OperationService::buildPage(Operation& op,const Job& job,const ProviderCapa
  for(qsizetype index=0;index<sources.size();++index){
   const auto source=sources[index].toObject();const auto bytes=qint64(source.value("bytes").toDouble());const auto sha=source.value("sha256").toString();
   QString path;
-  if(source.value("covered").toBool())path=source.value("path").toString();
+  // A copy the page keeps in its own folder (covered, or a slice of the page it was made from) is the only source.
+  if(source.value("covered").toBool()||source.value("kept").toBool())path=source.value("path").toString();
   else{
    Error ignored;const auto origin=store.operation(source.value("operationId").toString(),&ignored);
    for(const auto& candidate:origin.items)if(candidate.artifact.id==source.value("historyId").toString()){

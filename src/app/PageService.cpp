@@ -39,16 +39,29 @@ public:
    if(!pageOperation.isEmpty()){
     out.operations.append(pageOperation);
     const auto& op=operation(pageOperation);
-    for(const auto& item:op.items)for(const auto& value:item.page.value("items").toArray()){
-     const auto entry=value.toObject();
-     if((!id.isEmpty()&&entry.value("historyId").toString()!=id)||entry.value("sha256").toString()!=expected)continue;
-     if(!entry.value("covered").toBool())break;
-     const auto path=entry.value("path").toString();const auto bytes=qint64(entry.value("bytes").toDouble());
-     if(path.isEmpty()||QFileInfo(path).size()!=bytes){out.reason="covered_gone";return out;}
-     source.path=path;source.coveredPath=path;source.bytes=bytes;source.operationId=pageOperation;
-     if(source.name.isEmpty())source.name=entry.value("name").toString();if(source.type.isEmpty())source.type=entry.value("type").toString();
-     source.video=source.type.startsWith("video/");
-     return out;
+    for(const auto& item:op.items){
+     const auto entries=item.page.value("items").toArray();const auto shown=item.page.value("manifest").toObject().value("items").toArray();
+     for(qsizetype k=0;k<entries.size();++k){
+      const auto entry=entries[k].toObject();
+      if((!id.isEmpty()&&entry.value("historyId").toString()!=id)||entry.value("sha256").toString()!=expected)continue;
+      const auto bytes=qint64(entry.value("bytes").toDouble());
+      const auto found=[&](const QString& path,qint64 offset){
+       // Either way the new page copies these bytes into its own folder (a whole kept file is a slice at 0).
+       source.path=path;source.offset=offset<0?0:offset;source.bytes=bytes;source.operationId=pageOperation;
+       source.covered=entry.value("covered").toBool();
+       if(source.name.isEmpty())source.name=entry.value("name").toString();if(source.type.isEmpty())source.type=entry.value("type").toString();
+       source.video=source.type.startsWith("video/");
+      };
+      // 1. The page's own retained bundle, sliced by the manifest's sizes: no key and no decryption, and it holds
+      //    exactly what the page showed (a redacted item's covered bytes).
+      if(const auto slice=bundleSlice(item,shown,k);slice>=0){found(item.artifact.path,slice);return out;}
+      // 2. The copy the page kept in its own folder (a covered item's redacted copy).
+      if(const auto path=entry.value("path").toString();!path.isEmpty()&&QFileInfo(path).size()==bytes){found(path,-1);return out;}
+      // A redacted item has no other source: its original never comes back in its place.
+      if(entry.value("covered").toBool()){out.reason="covered_gone";return out;}
+      // 3. The item's own sources, below, only when they are still the bytes the page held.
+      break;
+     }
     }
    }
   }
@@ -77,6 +90,17 @@ public:
   out.reason="cleaned_up";return out;
  }
 private:
+ // Where item k's bytes start in a page's retained bundle (4 + manifest + the items before it), or -1 when the
+ // bundle is gone or doesn't add up to its manifest. Reads 4 bytes; the SHA-256 is checked when the slice is copied.
+ static qint64 bundleSlice(const OperationItem& item,const QJsonArray& shown,qsizetype k) {
+  if(item.page.value("file").toObject().isEmpty()||item.artifact.path.isEmpty()||k>=shown.size())return -1;
+  QFile bundle(item.artifact.path);if(!bundle.open(QIODevice::ReadOnly)||bundle.size()!=item.artifact.bytes)return -1;
+  const auto head=bundle.read(4);if(head.size()!=4)return -1;
+  const qint64 manifest=(qint64(uchar(head[0]))<<24)|(qint64(uchar(head[1]))<<16)|(qint64(uchar(head[2]))<<8)|qint64(uchar(head[3]));
+  qint64 offset=4+manifest,total=4+manifest;
+  for(qsizetype j=0;j<shown.size();++j){const auto size=qint64(shown[j].toObject().value("size").toDouble());if(j<k)offset+=size;total+=size;}
+  return total==bundle.size()?offset:-1;
+ }
  HistoryStore store_;QSet<QString> active_;Settings settings_;QHash<QString,Operation> operations_;
 };
 QString unavailableMessage(int index,const QString& name,const QString& reason) {
@@ -94,13 +118,13 @@ QString ineligibleMessage(int index,const QString& name,const QString& reason) {
  return item+QStringLiteral(" has no file.");
 }
 QJsonObject sourceJson(const OperationService::PageSource& s) {
- QJsonObject out{{"historyId",s.historyId},{"operationId",s.operationId},{"path",s.path},{"sha256",s.sha256},{"name",s.name},{"type",s.type},{"caption",s.caption},{"bytes",double(s.bytes)},{"video",s.video}};
+ QJsonObject out{{"historyId",s.historyId},{"operationId",s.operationId},{"path",s.path},{"sha256",s.sha256},{"name",s.name},{"type",s.type},{"caption",s.caption},{"bytes",double(s.bytes)},{"video",s.video},{"covered",s.covered},{"offset",double(s.offset)}};
  if(!s.pageSource.isEmpty())out["pageSource"]=s.pageSource;if(!s.coveredPath.isEmpty())out["coveredPath"]=s.coveredPath;
  return out;
 }
 OperationService::PageSource sourceFrom(const QJsonObject& o) {
  OperationService::PageSource s;s.historyId=o.value("historyId").toString();s.operationId=o.value("operationId").toString();s.path=o.value("path").toString();s.sha256=o.value("sha256").toString();
- s.name=o.value("name").toString();s.type=o.value("type").toString();s.caption=o.value("caption").toString();s.bytes=qint64(o.value("bytes").toDouble());s.video=o.value("video").toBool();
+ s.name=o.value("name").toString();s.type=o.value("type").toString();s.caption=o.value("caption").toString();s.bytes=qint64(o.value("bytes").toDouble());s.offset=qint64(o.value("offset").toDouble(-1));s.video=o.value("video").toBool();s.covered=o.value("covered").toBool();
  s.pageSource=o.value("pageSource").toString();s.coveredPath=o.value("coveredPath").toString();return s;
 }
 }
