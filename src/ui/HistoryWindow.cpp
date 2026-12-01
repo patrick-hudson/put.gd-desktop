@@ -2030,13 +2030,16 @@ QDialog* HistoryWindow::deletionConfirmation(QWidget* parent,const QJsonObject& 
  }if(!effects.isEmpty()){auto* effect=new QLabel(effects.join("\n"),dialog);effect->setObjectName("deleteConfirmationEffect");effect->setTextFormat(Qt::PlainText);effect->setWordWrap(true);Ui::role(effect,"secondary");box->addWidget(effect);}
  // #2179: deleting a page leaves its items alone, and an item on a live page stays on that page.
  QSet<QString> pageTargets;int pageCount=0;
- for(const auto& value:targets){const auto target=value.toObject();const auto id=target.value("historyId").toString();if(pages.contains(id)||target.value("mime").toString()==QLatin1String(HistoryModel::pageMime)||target.value("page").isObject()){pageTargets.insert(id);++pageCount;}}
+ QStringList pageNames;
+ for(const auto& value:targets){const auto target=value.toObject();const auto id=target.value("historyId").toString();if(pages.contains(id)||target.value("mime").toString()==QLatin1String(HistoryModel::pageMime)||target.value("page").isObject()){pageTargets.insert(id);++pageCount;pageNames.append(target.value("name").toString().trimmed());}}
  if(pageCount&&targets.size()>1&&removed.isEmpty()&&!proton)heading->setText(QString("Delete %1 items from their destinations?").arg(targets.size()));
- // A page in this deletion is still named among an item's pages, "(also being deleted)", since its own
+ // A page in this deletion gets its own sentence after the pages that keep their copies, since its own
  // deletion can fail; this goes right after what the deletion does, before the provider's mechanics.
  {QStringList lines;QList<QJsonArray> onPages;int items=0;bool alsoItems=false;
   for(const auto& value:targets){const auto target=value.toObject();if(pageTargets.contains(target.value("historyId").toString()))continue;++items;const auto on=target.value("onPages").toArray();onPages.append(on);for(const auto& page:on)alsoItems|=pageTargets.contains(page.toObject().value("historyId").toString());}
-  if(pageCount)lines<<(alsoItems?(pageCount==1?QStringLiteral("Items on this page that aren't in this deletion keep their own History entries and uploads."):QStringLiteral("Items on these pages that aren't in this deletion keep their own History entries and uploads.")):pageCount==1?QStringLiteral("The items on it keep their own History entries and uploads."):QStringLiteral("The items on these pages keep their own History entries and uploads."));
+  // Name the page being deleted: "this page" is ambiguous when an item's other pages are named next.
+  const auto onDeleted=pageCount==1&&!pageNames.value(0).isEmpty()?"on “"+pageNames.value(0)+"”":QStringLiteral("on the pages in this deletion");
+  if(pageCount)lines<<(alsoItems?"Items "+onDeleted+" that aren't in this deletion keep their own History entries and uploads.":pageCount==1?QStringLiteral("The items on it keep their own History entries and uploads."):QStringLiteral("The items on these pages keep their own History entries and uploads."));
   if(const auto line=pagesLine(onPages,items,pageTargets);!line.isEmpty())lines<<line;
   if(!lines.isEmpty()){auto* note=new QLabel(lines.join("\n"),dialog);note->setObjectName("deleteConfirmationPages");note->setTextFormat(Qt::PlainText);note->setWordWrap(true);box->insertWidget(box->indexOf(text)+1,note);}}
  // Every exact target, scrollable so a large selection keeps the dialog bounded.
@@ -2415,12 +2418,21 @@ QJsonObject HistoryWindow::pageShareState()const{
 // The line a deletion or a revoke adds for its items that are also on live pages: one item names its page and
 // what can be done about it; several name up to three pages. A page in the same deletion is still named.
 QString HistoryWindow::pagesLine(const QList<QJsonArray>& onPages,int items,const QSet<QString>& alsoDeleting){
- QList<QJsonObject> pages;QSet<QString> seen;int itemsOn=0;
- for(const auto& list:onPages){if(!list.isEmpty())++itemsOn;for(const auto& value:list){const auto page=value.toObject();const auto id=page.value("historyId").toString();if(seen.contains(id))continue;seen.insert(id);pages.append(page);}}
- if(pages.isEmpty())return {};
+ // Pages outside this deletion keep their copies; a page in it is named on its own, since its own
+ // deletion can still fail and leave its copy where it is.
+ QList<QJsonObject> pages,deleting;QSet<QString> seen;int itemsOn=0;
+ for(const auto& list:onPages){bool onKept=false;for(const auto& value:list){const auto page=value.toObject();const auto id=page.value("historyId").toString();const bool gone=alsoDeleting.contains(id);onKept|=!gone;if(seen.contains(id))continue;seen.insert(id);(gone?deleting:pages).append(page);}if(onKept)++itemsOn;}
+ if(pages.isEmpty()&&deleting.isEmpty())return {};
  const auto titled=[](const QJsonObject& page){return !page.value("title").toString().trimmed().isEmpty();};
- const auto name=[&](const QJsonObject& page){const int count=page.value("itemCount").toInt();auto text=titled(page)?"“"+page.value("title").toString().trimmed()+"”":count==1?QStringLiteral("an untitled page (1 item)"):QString("an untitled page (%1 items)").arg(count);if(alsoDeleting.contains(page.value("historyId").toString()))text+=QStringLiteral(" (also being deleted)");return text;};
+ const auto name=[&](const QJsonObject& page){const int count=page.value("itemCount").toInt();return titled(page)?"“"+page.value("title").toString().trimmed()+"”":count==1?QStringLiteral("an untitled page (1 item)"):QString("an untitled page (%1 items)").arg(count);};
  const auto join=[](const QStringList& names){return names.size()<2?names.value(0):names.mid(0,names.size()-1).join(", ")+" and "+names.last();};
+ QString gone;
+ if(!deleting.isEmpty()){QStringList names;for(const auto& page:deleting.mid(0,3))names.append(name(page));
+  const auto who=deleting.size()>3?QString("%1 pages, including %2,").arg(deleting.size()).arg(join(names)):join(names);
+  gone=deleting.size()==1?who+" is in this deletion too. If deleting it fails, it keeps its own copy.":who+" are in this deletion too. If deleting one fails, that page keeps its own copy.";
+  gone[0]=gone[0].toUpper();}
+ if(pages.isEmpty())return gone;
+ const auto withGone=[&](QString line){return gone.isEmpty()?line:line+" "+gone;};
  QStringList named;for(const auto& page:pages.mid(0,3))named.append(name(page));
  const auto onThese=pages.size()>3?QString("%1 pages, including %2").arg(pages.size()).arg(join(named)):pages.size()==1?(titled(pages.first())?"the page "+named.first():named.first()):"pages ("+join(named)+")";
  if(items<=1&&pages.size()==1){
@@ -2430,9 +2442,9 @@ QString HistoryWindow::pagesLine(const QList<QJsonArray>& onPages,int items,cons
   if(page.value("state").toString()=="unknown")line+=" That page's upload status is unknown. "+(destination.isEmpty()?QStringLiteral("Check its destination."):"Check "+destination+".");
   else if(!page.value("deletable").toBool())line+=" put.gd can't delete that page from "+(destination.isEmpty()?QStringLiteral("its destination."):destination+".");
   else line+=QStringLiteral(" Delete that page to take it down.");
-  return line;
+  return withGone(line);
  }
- if(items<=1)return "It's also on "+onThese+", which keep their own copies. Delete those pages to take them down.";
- return (itemsOn==1?QStringLiteral("1 of these is"):QString("%1 of these are").arg(itemsOn))+" also on "+onThese+(pages.size()==1?QStringLiteral(", which keeps its own copy."):QStringLiteral(", which keep their own copies."));
+ if(items<=1)return withGone("It's also on "+onThese+", which keep their own copies. Delete those pages to take them down.");
+ return withGone((itemsOn==1?QStringLiteral("1 of these is"):QString("%1 of these are").arg(itemsOn))+" also on "+onThese+(pages.size()==1?QStringLiteral(", which keeps its own copy."):QStringLiteral(", which keep their own copies.")));
 }
 }
