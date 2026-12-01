@@ -19,6 +19,7 @@
 #include "app/FalseAlarmReports.h"
 #include "app/LoginStartup.h"
 #include "app/FileManagerIntegration.h"
+#include "app/FileManagerWatch.h"
 #include "app/ResidentSession.h"
 #include "app/UiProcessController.h"
 #include "app/UploadClient.h"
@@ -48,7 +49,6 @@
 #include "app/LocalIpc.h"
 #include <QUuid>
 #include <QTimer>
-#include <QFileSystemWatcher>
 #include <atomic>
 #include <fcntl.h>
 #include <unistd.h>
@@ -823,15 +823,12 @@ int main(int argc,char* argv[]) {
    });
  };
  configureFileManagers();
- // A DEB or RPM installed while the AppImage runs adds system entries; the
- // AppImage's per-user copies then become duplicates, so apply again.
- QFileSystemWatcher fileManagerSystem;QTimer fileManagerSystemChanged;fileManagerSystemChanged.setSingleShot(true);fileManagerSystemChanged.setInterval(2000);
- if(putgd::host::installationClass()=="appimage"){
-  const auto directories=putgd::FileManagerIntegration::systemDirectories({});
-  if(!directories.isEmpty())fileManagerSystem.addPaths(directories);
-  QObject::connect(&fileManagerSystem,&QFileSystemWatcher::directoryChanged,&fileManagerSystemChanged,qOverload<>(&QTimer::start));
-  QObject::connect(&fileManagerSystemChanged,&QTimer::timeout,&app,configureFileManagers);
- }
+ // #2138 L1: a DEB or RPM installed, upgraded or removed, or a system folder created (DING, COSMIC
+ // Files, a file manager's menu folder), while either installation's resident runs: apply again,
+ // so the AppImage's per-user copies stop or start duplicating the package's entries, and the
+ // package writes what a newly installed desktop needs, without a restart.
+ putgd::FileManagerWatch fileManagerSystem({});
+ QObject::connect(&fileManagerSystem,&putgd::FileManagerWatch::changed,&app,configureFileManagers);
  QObject::connect(&settings,&putgd::SettingsService::accepted,&app,[&,menu=std::make_shared<bool>(settings.snapshot().fileManagerMenu)]{const bool enabled=settings.snapshot().fileManagerMenu;if(std::exchange(*menu,enabled)!=enabled)configureFileManagers();});
  QObject::connect(&updates,&putgd::UpdateService::imageReplaced,&app,configureFileManagers);
  // #2136: the marker that hides Upload encrypted with put.gd follows the destination Upload with

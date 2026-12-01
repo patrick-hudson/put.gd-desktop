@@ -410,22 +410,53 @@ bool onPath(const FileManagerContext& c,const QString& name) {
  }
  return false;
 }
-// put.gd's system plugin for a file manager: its module, a regular file (not a link), where the
-// file manager loads modules (#2119: the same test decides skipping and replacing scripts).
-bool systemPlugin(const FileManagerContext& c,const QString& relative) {
- const auto roots=c.libraryDirs.isEmpty()?QStringList{"/usr/lib64","/usr/lib/x86_64-linux-gnu","/usr/lib/aarch64-linux-gnu","/usr/lib"}:c.libraryDirs;
+QStringList libraryDirectories(const FileManagerContext& c) {
+ return c.libraryDirs.isEmpty()?QStringList{"/usr/lib64","/usr/lib/x86_64-linux-gnu","/usr/lib/aarch64-linux-gnu","/usr/lib"}:c.libraryDirs;
+}
+// Whether put.gd's system plugin for a file manager offers an entry: its module, a regular file
+// (not a link) owned with its folder by the system owner, where the file manager loads modules
+// (#2119: the same test decides skipping and replacing scripts, one entry at a time). Every
+// plugin offers Upload with put.gd; only one built since #2119 offers Upload encrypted with
+// put.gd, and it names that item PutgdMenu::UploadEncrypted (menu-provider.c). An older
+// package's plugin beside a current AppImage leaves the encrypted entry to the AppImage (#2138 L3).
+QString systemPluginPath(const FileManagerContext& c,const QString& relative,bool encrypted) {
  const auto module=relative.startsWith("caja/")?QStringLiteral("libputgd-caja.so"):relative.startsWith("peony")?QStringLiteral("libputgd-peony.so"):QStringLiteral("libputgd-nautilus.so");
- for(const auto& root:roots) {
-  const QFileInfo file(QDir(QDir(root).filePath(relative)).filePath(module));
-  if(file.isFile()&&!file.isSymLink())return true;
+ for(const auto& root:libraryDirectories(c)) {
+  const QFileInfo folder(QDir(root).filePath(relative));
+  const QFileInfo file(QDir(folder.filePath()).filePath(module));
+  if(!file.isFile()||file.isSymLink()||file.ownerId()!=c.systemOwner||folder.ownerId()!=c.systemOwner)continue;
+  if(!encrypted)return file.filePath();
+  bool read=false;const auto bytes=readSmall(file.filePath(),&read);
+  if(read&&bytes.contains(QByteArrayLiteral("PutgdMenu::UploadEncrypted")))return file.filePath();
  }
- return false;
+ return {};
+}
+// #2138: Files and Caja load their plugins only when they start, and Files keeps running. While one
+// of this user's running instances hasn't loaded the module now on disk (it maps none, or the
+// replaced file, "(deleted)"), it offers nothing from it, so a Scripts entry stays until a later pass.
+bool loadedWhereRunning(const FileManagerContext& c,const QString& relative,const QString& module) {
+ const auto process=relative.startsWith("caja/")?QByteArrayLiteral("caja"):QByteArrayLiteral("nautilus");
+ const QDir proc(c.procRoot.isEmpty()?QStringLiteral("/proc"):c.procRoot);
+ for(const auto& pid:proc.entryList(QDir::Dirs|QDir::NoDotAndDotDot)) {
+  if(pid.isEmpty()||!pid.front().isDigit()||QFileInfo(proc.filePath(pid)).ownerId()!=::getuid())continue;
+  if(readSmall(proc.filePath(pid+"/comm")).trimmed()!=process)continue;
+  // The kernel names a mapped file by its resolved path.
+  const auto named=' '+QFile::encodeName(module),resolved=' '+QFile::encodeName(QFileInfo(module).canonicalFilePath());
+  bool loaded=false;
+  for(const auto& line:readSmall(proc.filePath(pid+"/maps")).split('\n'))if(line.endsWith(named)||line.endsWith(resolved)) {loaded=true;break;}
+  if(!loaded)return false;
+ }
+ return true;
+}
+// Whether put.gd's system plugin for a file manager offers an entry, in the running file manager too.
+bool systemPlugin(const FileManagerContext& c,const QString& relative,bool encrypted) {
+ const auto module=systemPluginPath(c,relative,encrypted);
+ return !module.isEmpty()&&loadedWhereRunning(c,relative,module);
 }
 // #2136: the package's KF6 KIO plugin, qt6/plugins/kf6/kfileitemaction/putgd.so in a library
 // root. Like the other counterparts: a regular file, no link, owned with its root by the system owner.
 bool systemKioPlugin(const FileManagerContext& c) {
- const auto roots=c.libraryDirs.isEmpty()?QStringList{"/usr/lib64","/usr/lib/x86_64-linux-gnu","/usr/lib/aarch64-linux-gnu","/usr/lib"}:c.libraryDirs;
- for(const auto& root:roots) {
+ for(const auto& root:libraryDirectories(c)) {
   const QFileInfo file(QDir(root).filePath(QStringLiteral("qt6/plugins/kf6/kfileitemaction/putgd.so")));
   if(file.isFile()&&!file.isSymLink()&&file.ownerId()==c.systemOwner&&QFileInfo(root).ownerId()==c.systemOwner)return true;
  }
@@ -717,9 +748,10 @@ void moveAsideAppImageCopies(const FileManagerContext& c,FileManagerResult& resu
  QStringList dingScripts;
  if(dingInstalled(c))for(const auto& script:dingScriptPaths(c))dingScripts<<canonicalPath(script);
  for(const auto& name:{scriptName,encryptedScriptName}) {
-  if(systemPlugin(c,"nautilus/extensions-4")&&!dingScripts.contains(canonicalPath(QDir(c.dataHome).filePath("nautilus/scripts/"+name))))
+  const bool encrypted=name==encryptedScriptName;
+  if(systemPlugin(c,"nautilus/extensions-4",encrypted)&&!dingScripts.contains(canonicalPath(QDir(c.dataHome).filePath("nautilus/scripts/"+name))))
    candidates.append({c.dataHome,QStringLiteral("data"),"nautilus/scripts/"+name,nullptr,QStringLiteral("nautilus")});
-  if(systemPlugin(c,"caja/extensions-2.0"))candidates.append({c.configHome,QStringLiteral("config"),"caja/scripts/"+name,nullptr,QStringLiteral("caja")});
+  if(systemPlugin(c,"caja/extensions-2.0",encrypted))candidates.append({c.configHome,QStringLiteral("config"),"caja/scripts/"+name,nullptr,QStringLiteral("caja")});
  }
  Mover mover(c,"Moved aside an AppImage file manager entry that the installed package replaces");
  QStringList moved;
@@ -835,13 +867,27 @@ QByteArray FileManagerIntegration::packagedMenu(const QString& relative) {
  for(const auto& format:menuFormats)if(relative==QString::fromLatin1(format.directory)+'/'+QString::fromLatin1(format.name))return QByteArray(format.source);
  return {};
 }
-QStringList FileManagerIntegration::systemDirectories(const FileManagerContext& c) {
+QStringList FileManagerIntegration::watchedDirectories(const FileManagerContext& c) {
+ // What a pass reads from the system: the package's menu folders, DING and COSMIC Files' entries,
+ // and the plugin folders. Missing ones are watched through the nearest folder that exists,
+ // never above their data or library root, so a new folder is noticed as it appears.
+ QList<std::pair<QString,QString>> wanted; // root, relative
+ for(const auto& root:dataDirectories(c)) {
+  for(const auto& format:menuFormats)wanted.append({root,QString::fromLatin1(format.directory)});
+  wanted.append({root,QStringLiteral("gnome-shell/extensions/ding@rastersoft.com")});
+  wanted.append({root,QStringLiteral("applications")});
+ }
+ for(const auto& root:libraryDirectories(c))
+  for(const auto* relative:{"nautilus/extensions-4","caja/extensions-2.0","qt6/plugins/kf6/kfileitemaction"})wanted.append({root,QString::fromLatin1(relative)});
  QStringList directories;
- for(const auto& root:dataDirectories(c))for(const auto& format:menuFormats)directories<<QDir(root).filePath(QString::fromLatin1(format.directory));
- const auto roots=c.libraryDirs.isEmpty()?QStringList{"/usr/lib64","/usr/lib/x86_64-linux-gnu","/usr/lib/aarch64-linux-gnu","/usr/lib"}:c.libraryDirs;
- for(const auto& root:roots)for(const auto* relative:{"nautilus/extensions-4","caja/extensions-2.0"})directories<<QDir(root).filePath(QString::fromLatin1(relative));
+ for(const auto& [root,relative]:wanted) {
+  auto folder=QDir::cleanPath(QDir(root).filePath(relative));
+  // A root that doesn't exist yet is watched through the nearest folder above it that does.
+  const auto top=QFileInfo(root).isDir()?QDir::cleanPath(root):QStringLiteral("/");
+  while(!QFileInfo(folder).isDir()&&folder.size()>top.size())folder=QFileInfo(folder).path();
+  directories<<folder;
+ }
  directories.removeDuplicates();
- directories.removeIf([](const QString& directory){return !QFileInfo(directory).isDir();});
  return directories;
 }
 QString FileManagerIntegration::restartScript(const QString& name) {
@@ -881,9 +927,24 @@ FileManagerResult FileManagerIntegration::apply(const FileManagerContext& c) {
  const auto systemRecord=appImage&&QFileInfo(c.systemLauncher).isExecutable()?readRecord(recordPath(c,"system")):Record{};
  Record next;
  const auto fail=[&](const Error& error){if(!result.error)result.error=error;};
+ Mover edited(c,"Moved aside a changed file manager entry before put.gd rewrote it");
+ // The spellings put.gd has used for these paths: either record's, and this pass's own.
+ const auto otherRecord=readRecord(recordPath(c,appImage?QStringLiteral("system"):QStringLiteral("appimage"))).files;
  const auto keep=[&](const QString& path,const QByteArray& bytes,QFile::Permissions mode) {
   // In its own folder put.gd owns every file; elsewhere only the marked ones.
   const bool outside=!QDir::cleanPath(path).startsWith(QDir::cleanPath(own)+'/');
+  // #2138: a marked entry someone changed since put.gd wrote it is moved aside, never overwritten:
+  // a pass now also runs whenever a package changes.
+  if(outside&&managedFile(path)) {
+   const auto before=identity(path);bool read=false;const auto current=readSmall(path,&read);
+   const auto place=placeOf(c,path);const auto spelled=previous.files+next.files+otherRecord;
+   if(read&&current!=bytes&&!generated(c,path,current,place.format,place.kind,launcherPath(c),spelled,previous.hashes.value(path))
+      &&!generated(c,path,current,place.format,place.kind,c.systemLauncher,spelled)) {
+    // One that can't be moved aside safely (a linked folder on the way) is left as it is.
+    if(!place.valid()||!contained(place.root,place.relative)) {result.skipped<<path;return;}
+    if(edited.move(path,place,before,current).isEmpty()) {fail(ioError("Cannot move a changed file manager entry aside",path));return;}
+   }
+  }
   switch(commit(path,bytes,mode,outside)) {
   case Write::Written:result.written<<path;next.files<<path;if(outside)next.hashes.insert(path,bytesHash(bytes));break;
   case Write::Unchanged:next.files<<path;if(outside)next.hashes.insert(path,bytesHash(bytes));break;
@@ -971,7 +1032,7 @@ FileManagerResult FileManagerIntegration::apply(const FileManagerContext& c) {
   // Nautilus Scripts where put.gd's Nautilus plugin is missing; DING reads
   // only $HOME/.local/share/nautilus/scripts, also beside a system plugin.
   QStringList scripts;
-  if(!systemPlugin(c,"nautilus/extensions-4"))for(const auto& name:{scriptName,encryptedScriptName})scripts<<QDir(c.dataHome).filePath("nautilus/scripts/"+name);
+  for(const auto& name:{scriptName,encryptedScriptName})if(!systemPlugin(c,"nautilus/extensions-4",name==encryptedScriptName))scripts<<QDir(c.dataHome).filePath("nautilus/scripts/"+name);
   if(ding)scripts<<dingScriptPaths(c);
   scripts.removeDuplicates();
   for(const auto& script:std::as_const(scripts)) {
@@ -980,7 +1041,7 @@ FileManagerResult FileManagerIntegration::apply(const FileManagerContext& c) {
   }
   for(const auto& name:{scriptName,encryptedScriptName}) {
    const auto caja=QDir(c.configHome).filePath("caja/scripts/"+name);
-   if(systemPlugin(c,"caja/extensions-2.0"))result.skipped<<caja;
+   if(systemPlugin(c,"caja/extensions-2.0",name==encryptedScriptName))result.skipped<<caja;
    else keep(caja,scriptText(launcher,caja,"caja",icon,encryptedScript(caja)),programMode);
   }
   // One COSMIC entry: the system install's, when it has one.
