@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-HP3HYqOi97odfraeFbutShY31nt0ORHjAe0mRqm00/Q='; style-src 'sha256-juJqnqQ75Y+U+87799XgXNQnNXedsABnWd3nr9GhAc4='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-bscSzg4YSE/lNS3KZRC07hFkLJFdqPMvy7HKiJ/sd54='; style-src 'sha256-juJqnqQ75Y+U+87799XgXNQnNXedsABnWd3nr9GhAc4='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -364,12 +364,13 @@ async function run(){
  let key,note="";
  for(;;){const pass=hd.pass?await ask(note):"";
   try{key=await fileKey(hd,k,pass);const d=decryptor(hd,key),full=hd.chunk+TAG;
-   say("Decrypting…");
+   say("Decrypting…");let shown=-1;
    if(split){
     for(;;){await pull(full+1);
      if(pending.length>full){await d.chunk(pending.slice(0,full),false);pending=pending.slice(full)}
      else{if(pending.length<TAG+1)throw 0;await d.chunk(pending,true);break}
-     if(total)say("Decrypting… "+Math.min(99,Math.floor(read*100/total))+"%")}
+     // Progress changes the status (a live region) in steps of 10%, not once per chunk.
+     if(total){const pct=Math.min(99,Math.floor(read*10/total)*10);if(pct!==shown){shown=pct;say("Decrypting… "+pct+"%")}}}
    }else{
     const body=data.length-HB,chunks=Math.ceil(body/full);if(body-(chunks-1)*full<TAG+1)throw 0;
     for(let i=0;i<chunks;i++){const s=HB+i*full;await d.chunk(data.subarray(s,Math.min(s+full,data.length)),i===chunks-1)}
