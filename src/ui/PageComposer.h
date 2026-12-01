@@ -46,7 +46,8 @@ public:
  // A blocking reason (error, and it disables Share unless blocks is false) or a note, with its action.
  // body: a note in body text rather than muted (a privacy fact the person should not miss).
  // warning: a fact the person should weigh before sharing (items uploaded encrypted), with a warning glyph; it never blocks.
- struct Line {QString text,action,actionLabel;bool error=true,blocks=true,body=false,warning=false;};
+ // actionName: the action's full name (its tooltip and accessible name) when actionLabel is shortened.
+ struct Line {QString text,action,actionLabel;bool error=true,blocks=true,body=false,warning=false;QString actionName;};
  QList<Line> blockingLines() const {return blocking_;}
  QList<Line> noteLines() const {return notes_;}
  // The whole bundle's bytes for these rows and captions (4 + manifest + items), as the resident counts it.
@@ -72,7 +73,8 @@ private:
  friend class page::RowWidget;friend class page::RowList;
  // Local edits, kept in draft_ and sent to the resident one at a time.
  void edited(bool immediate=true);void save();void saved(Error,const QJsonObject&);
- void moveRow(int from,int to,bool keepFocus=true);void removeRows(QList<int> rows,bool ask,std::function<void(bool)> done={});
+ // false when it can't move: out of range, or a row with no copy left (it can only be removed).
+ bool moveRow(int from,int to,bool keepFocus=true);void removeRows(QList<int> rows,bool ask,std::function<void(bool)> done={});
  void setCaption(int row,const QString& text);void setTitle(const QString& text);
  void setDestination(const QString& profileId,bool user);void setEncrypt(bool on,bool user);
  void discard(bool ask,std::function<void(Error)> done={});void share(std::function<void(Error,QJsonObject)> reply={});
@@ -114,6 +116,9 @@ private:
  QTimer* saveDelay_=nullptr;
  // The draft as last known plus local edits, its revision, and the resident's resolved rows and destinations.
  // revision_ is the resident's draft revision this window shows, a whole number (-1 until read).
+ // base_: the draft as the resident last confirmed it; sending_: the draft a save is carrying. Edits since base_ are
+ // the person's own, and survive a conflict.
+ QJsonObject base_,sending_;
  QJsonObject draft_;QJsonArray rows_,destinations_;qint64 revision_=-1;QString defaultProfile_;bool loaded_=false,saving_=false,dirty_=false,reloadPending_=false;
  // After an add: the new rows (marked for a moment), the count before, and the add's lines until the next change.
  QSet<int> marked_;int earlier_=0;QList<Line> addLines_;QTimer* markTimer_=nullptr;
@@ -124,7 +129,7 @@ private:
  // Previews by path, loaded off the UI thread once.
  QHash<QString,QImage> thumbs_;QSet<QString> thumbLoading_;
  QList<Line> blocking_,notes_;
- bool sharing_=false,live_=true;
+ bool sharing_=false,live_=true,focusOnOpen_=true;
  // A page.draft get is on its way (the window opened, or an agent asked): Share waits for it.
  bool refreshing_=false;
  Ui::ActivityStrip* loading_=nullptr;QTimer* loadingDelay_=nullptr;

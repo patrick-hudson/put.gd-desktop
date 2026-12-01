@@ -42,7 +42,9 @@ SensitivePrompt::SensitivePrompt(Model model,QWidget* parent)
  const bool any=model_.findings.any(),complete=model_.findings.complete;
  // Nothing found (a check that couldn't finish) leaves nothing to cover in one step.
  model_.redactAllowed=model_.redactAllowed&&any;
- setWindowTitle(complete?QStringLiteral("Sensitive text found — put.gd"):QStringLiteral("Check before uploading — put.gd"));
+ // #2179: a page's item is checked before sharing, not uploading.
+ const bool sharing=!model_.page.isEmpty();
+ setWindowTitle(complete?QStringLiteral("Sensitive text found — put.gd"):sharing?QStringLiteral("Check before sharing — put.gd"):QStringLiteral("Check before uploading — put.gd"));
  Ui::styleWindow(*this);
  auto* box=new QVBoxLayout(this);box->setContentsMargins(space(Space::xl),space(Space::xl),space(Space::xl),space(Space::l));box->setSpacing(space(Space::m));
  // #1898: the panel never outgrows 90% of the screen with the pointer: the preview, the minimum width and the
@@ -53,7 +55,7 @@ SensitivePrompt::SensitivePrompt(Model model,QWidget* parent)
  auto* heading=new QHBoxLayout;heading->setSpacing(space(Space::s));
  auto* glyph=new QLabel(this);glyph->setObjectName("sensitiveGlyph");const int glyphSize=Ui::scaled(24);
  glyph->setPixmap(Ui::icon("alert",Theme::current().warning).pixmap(glyphSize,glyphSize));glyph->setFixedSize(glyphSize,glyphSize);heading->addWidget(glyph,0,Qt::AlignTop);
- auto* title=Ui::label(complete?QStringLiteral("Sensitive text found"):QStringLiteral("Couldn't finish checking this capture"),"sectionTitle",this);
+ auto* title=Ui::label(complete?QStringLiteral("Sensitive text found"):sharing?QStringLiteral("Couldn't finish checking this item before sharing"):QStringLiteral("Couldn't finish checking this capture"),"sectionTitle",this);
  title->setObjectName("sensitiveTitle");title->setWordWrap(true);heading->addWidget(title,1);box->addLayout(heading);
  QString body;
  const auto subject=model_.file.isEmpty()?QStringLiteral("This capture"):QStringLiteral("This image");
@@ -86,7 +88,7 @@ SensitivePrompt::SensitivePrompt(Model model,QWidget* parent)
   // #2134: a quiet way to say the check was wrong. It saves a report for diagnostics and leaves the choices as they are.
   auto* line=new QHBoxLayout;line->setSpacing(space(Space::s));line->addWidget(caution,1);
   falseAlarm_=new QPushButton(QStringLiteral("Not sensitive"),this);falseAlarm_->setObjectName("sensitiveFalseAlarm");Ui::role(falseAlarm_,"quiet");falseAlarm_->setAutoDefault(false);
-  falseAlarm_->setToolTip(page?QStringLiteral("Save a report for diagnostics that this isn't sensitive. Sharing still waits for your choice."):QStringLiteral("Save a report for diagnostics that this isn't sensitive. The upload still waits for your choice."));falseAlarm_->setAccessibleDescription(falseAlarm_->toolTip());
+  falseAlarm_->setToolTip(page?QStringLiteral("Save a report for diagnostics that this item isn't sensitive. It changes nothing on the page. Sharing still waits for your choice."):QStringLiteral("Save a report for diagnostics that this isn't sensitive. The upload still waits for your choice."));falseAlarm_->setAccessibleDescription(falseAlarm_->toolTip());
   connect(falseAlarm_,&QPushButton::clicked,this,[this]{if(!decided_&&falseAlarmState_!="saving"&&falseAlarmState_!="saved")emit falseAlarmRequested();});
   line->addWidget(falseAlarm_,0,Qt::AlignVCenter);box->addLayout(line);
   falseAlarmLine_=Ui::label(QString(),"secondary",this);falseAlarmLine_->setObjectName("sensitiveFalseAlarmLine");falseAlarmLine_->setTextFormat(Qt::PlainText);falseAlarmLine_->setWordWrap(true);falseAlarmLine_->hide();box->addWidget(falseAlarmLine_);

@@ -1141,7 +1141,7 @@ int main(int argc,char** argv){
    const QJsonObject first{{"historyId","synthetic-step-1"},{"receipt",receipt("screenshots/settings-destinations.png")},{"onPages",QJsonArray{reset}}},second{{"historyId","synthetic-step-2"},{"receipt",receipt("screenshots/forget-menu.png")},{"onPages",QJsonArray{reset,untitled}}};
    for(const auto& [name,targets]:QList<std::pair<QString,QJsonArray>>{{"history-page-delete-confirmation",QJsonArray{pageTarget}},{"history-page-item-delete-confirmation",QJsonArray{first}},{"history-page-delete-batch",QJsonArray{pageTarget,first,second}}}){
     QPointer<QDialog> confirmation=HistoryWindow::deletionConfirmation(&view,{{"targets",targets},{"acknowledgement",QString(64,'0')}},names,config["profiles"].toArray(),0,pages);confirmation->show();putgd::test::settle(150);app.processEvents();
-    if(!confirmation->findChild<QLabel*>("deleteConfirmationPages")||!saveDialog(output,name,*confirmation,captures))return 2;delete confirmation.data();}}
+    if(!confirmation->findChild<QLabel*>("deleteConfirmationPagesLine")||!saveDialog(output,name,*confirmation,captures))return 2;delete confirmation.data();}}
  }
  }
  // A larger history for the states that need several pages and days: the pager,
