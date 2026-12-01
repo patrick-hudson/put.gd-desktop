@@ -1639,10 +1639,12 @@ void HistoryWindow::showRowMenu(const QModelIndex& i,const QPoint& point,bool ov
  if(remaining("Retry upload")&&HistoryModel::retryUpload(row))menu.addAction("Retry upload",this,[this]{operationAction("operation.retry");});
  if(const auto finish=HistoryModel::finishShareLabel(row);!finish.isEmpty()&&remaining(finish))menu.addAction(finish,this,[this]{finishShareLink();});
  if(remaining("Retry local save")&&HistoryModel::retryLocalSave(row))menu.addAction("Retry local save",this,[this]{operationAction("operation.retryLocalSave");});
- // A batch's links are its result; one file's link is the stored link.
- if(remaining("Copy link")&&(row["linkAvailable"].toBool()||row["linkRefreshable"].toBool()))menu.addAction(Ui::icon("copy"),files.size()>1?"Copy links":"Copy link",this,[this,row,files]{if(files.size()>1&&!row["operationId"].toString().isEmpty()){copySelectedLinks();return;}copyHistoryLink(files.first().toObject());});
+ // A batch's links are its result, offered when any of its files has one (as the selection's Copy links does);
+ // one file's link is the stored link.
+ const bool hasLink=row["linkAvailable"].toBool()||row["linkRefreshable"].toBool()||(files.size()>1&&!row["operationId"].toString().isEmpty()&&std::any_of(files.cbegin(),files.cend(),[](const QJsonValue& v){return v.toObject()["linkAvailable"].toBool()||v.toObject()["linkRefreshable"].toBool();}));
+ if(remaining("Copy link")&&hasLink)menu.addAction(Ui::icon("copy"),files.size()>1?"Copy links":"Copy link",this,[this,row,files]{if(files.size()>1&&!row["operationId"].toString().isEmpty()){copySelectedLinks();return;}copyHistoryLink(files.first().toObject());});
  // #2180: the same link(s) written as Markdown: a picture for an image a browser shows, otherwise a named link.
- if(row["linkAvailable"].toBool()||row["linkRefreshable"].toBool())menu.addAction(Ui::icon("copy"),"Copy as Markdown",this,[this,row,files]{if(files.size()>1&&!row["operationId"].toString().isEmpty()){copySelectedLinks("markdown");return;}copyHistoryLink(files.first().toObject(),"markdown");});
+ if(hasLink)menu.addAction(Ui::icon("copy"),"Copy as Markdown",this,[this,row,files]{if(files.size()>1&&!row["operationId"].toString().isEmpty()){copySelectedLinks("markdown");return;}copyHistoryLink(files.first().toObject(),"markdown");});
  // #1871: an SFTP upload without a Link address has no link; where it went on the server instead.
  if(files.size()==1&&!row["linkAvailable"].toBool()&&files.first().toObject()["uploadStatus"]=="uploaded"){const auto receipt=files.first().toObject()["receipt"].toObject();const auto place=receipt["objectReference"].toObject()["location"].toString();if(receipt["destination"].toObject()["providerId"]=="sftp"&&!place.isEmpty())menu.addAction(Ui::icon("copy"),"Copy path",this,[this,place]{QGuiApplication::clipboard()->setText(place);notify({},"Path copied: "+place);});}
  if(remaining("Copy result")&&HistoryModel::copyLocalResult(row))menu.addAction("Copy result",this,[this]{operationAction("operation.copy");});

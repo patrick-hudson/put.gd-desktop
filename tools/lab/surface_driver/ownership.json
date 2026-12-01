@@ -38,6 +38,7 @@
   "capture.browse": "settings",
   "capture.category-folders": "settings",
   "capture.default-destination": "settings",
+  "capture.link-format": "settings",
   "capture.default-sharing": "settings",
   "capture.exceptions": "settings",
   "capture.help-toggles": "settings",
