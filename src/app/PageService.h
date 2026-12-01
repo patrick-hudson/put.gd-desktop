@@ -48,7 +48,9 @@ private:
  // `done` also gets the revision this change committed: a newer one by the time it runs means another writer won.
  void replace(const QJsonObject& draft,std::function<void(Error,qint64 committed)> done={});
  // Pins the draft's source operations, then releases the earlier pins, then calls `done`. When the lookup fails the
- // earlier pins stay, cleanup is held off, and the lookup is retried with backoff until one succeeds.
+ // earlier pins stay and cleanup is held off entirely (it removes no source at all, pinned or not) until a lookup,
+ // retried with backoff, succeeds. `done` still runs then: the change is acknowledged once cleanup can't take any of
+ // its sources, so the draft keeps working while History can't be read.
  void repin(std::function<void()> done={});
  void answerDraft(QJsonObject extra,JsonReply);
  void admit(const QJsonObject& params,JsonReply);

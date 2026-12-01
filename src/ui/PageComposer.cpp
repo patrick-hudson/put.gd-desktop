@@ -463,18 +463,24 @@ void PageComposer::load(){
  });
 }
 void PageComposer::readDraft(std::function<void(Error,const QJsonObject&,bool current)> then){
- // Every page.draft get goes through here. Opening the window can ask twice (the activation, then the show), and a
- // save, an add or Edit page's own answer may land first: a read that is no longer the latest, or names an older
- // revision than the window holds, never rolls the window back (#2179 cubic, Sol S2).
- session_.request("page.draft",{{"action","get"}},this,[this,read=++loads_,then=std::move(then)](Error error,QJsonObject answer){
-  const bool latest=read==loads_;
-  if(latest){refreshing_=false;loadingDelay_->stop();loading_->stop();}
-  then(error,answer,latest&&(error||answer.value("revision").toInteger(-1)>=revision_));
+ // Every page.draft get goes through here, one at a time. A request while one is on its way waits for a read started
+ // after it (it may have been asked because the draft changed), so requests never restart each other (#2179 Sol S6).
+ if(reading_){readAfter_.append(std::move(then));return;}
+ startRead({std::move(then)});
+}
+void PageComposer::startRead(QList<std::function<void(Error,const QJsonObject&,bool)>> waiting){
+ reading_=true;
+ session_.request("page.draft",{{"action","get"}},this,[this,waiting=std::move(waiting)](Error error,QJsonObject answer){
+  reading_=false;
+  if(auto next=std::exchange(readAfter_,{});!next.isEmpty())startRead(std::move(next));
+  else{refreshing_=false;loadingDelay_->stop();loading_->stop();}
+  // The revision decides: an answer older than the draft the window holds (a save, an add or Edit page answered
+  // meanwhile) never rolls it back; one as new or newer is shown, whatever else was asked since (#2179 Sol S2, S7).
+  const bool current=error||answer.value("revision").toInteger(-1)>=revision_;
+  for(const auto& then:waiting)then(error,answer,current);
  });
 }
 void PageComposer::apply(const QJsonObject& answer){
- // A fresh draft from the resident: an earlier read still on its way is out of date.
- ++loads_;refreshing_=false;loadingDelay_->stop();loading_->stop();
  revision_=answer.value("revision").toInteger(-1);draft_=answer.value("draft").toObject();base_=draft_;rows_=answer.value("rows").toArray();
  destinations_=answer.value("destinations").toArray();defaultProfile_=answer.value("defaultProfileId").toString();loaded_=true;reloadPending_=false;
  if(title_->text()!=draft_.value("title").toString()){const QSignalBlocker block(title_);title_->setText(draft_.value("title").toString());}

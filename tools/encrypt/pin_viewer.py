@@ -46,11 +46,13 @@ ESCAPE = re.compile(r"\\(?:x([0-9A-Fa-f]{2})|u([0-9A-Fa-f]{4})|u\{([0-9A-Fa-f]+)
 
 
 def unescaped(text: str) -> str:
-    """The text with every JavaScript character escape read as the character it stands for, and \\/ as /."""
+    """The text to scan: every JavaScript character escape read as the character it stands for, \\/ as /, then every
+    other backslash as /, as browsers read one in an address ("https:\\\\evil" opens https://evil). Only scanned,
+    never written."""
     def character(match: re.Match) -> str:
         point = int(next(group for group in match.groups() if group), 16)
         return chr(point) if point <= 0x10FFFF else match.group(0)
-    return ESCAPE.sub(character, text).replace("\\/", "/")
+    return ESCAPE.sub(character, text).replace("\\/", "/").replace("\\", "/")
 
 
 def pinned(page: str) -> str:
@@ -65,7 +67,8 @@ def pinned(page: str) -> str:
     # The CSP's own hashes are base64 and may hold "//": only that one validated policy tag is left
     # out of the scan, never other text that looks like a hash.
     # A line break, not nothing, in its place: the text on either side must not join into "//host".
-    # JavaScript escapes ("https:\/\/host", "\u{00002f}", "\x3a") are read as the characters they stand for.
+    # JavaScript escapes ("https:\/\/host", "\u{00002f}", "\x3a") are read as the characters they stand for, and
+    # backslashes as slashes ("https:\\\\host", "\u005c"), in this copy only.
     scanned = unescaped(CSP.sub("\n", page, count=1))
     if page.count("<!--putgd-sealed-->") != 1 or re.search(OUTSIDE, scanned):
         raise SystemExit("viewer.html needs one <!--putgd-sealed--> marker and no outside address")

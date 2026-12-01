@@ -250,6 +250,20 @@ private slots:
   QCOMPARE(h.composer.state().value("rows").toArray().first().toObject().value("caption").toString(),QString("Mine"));
   QCOMPARE(h.captions()[0]->toPlainText(),QString("Mine"));
  }
+ // #2179 Sol S6: two Edit page requests overlap before the window has read the draft. Both finish and the window
+ // loads; neither request's read restarts the other's for ever (a composer that never loads is silent).
+ void overlappingEditPageRequestsStillLoad(){
+  Harness h({});
+  h.resident.pageInspect={{"title","Old page"},{"items",QJsonArray{QJsonObject{{"historyId","a.png"},{"name","a.png"},{"type","image/png"},{"size",1000},{"sha256",QString(64,'1')},{"caption","Kept"}}}}};
+  h.resident.historyDetail={{"uploadStatus","uploaded"},{"profileId","team"}};
+  int finished=0;
+  h.composer.editPage("page-1",[&](Error){++finished;},true);h.composer.editPage("page-1",[&](Error){++finished;},true);
+  PUTGD_TRY_COMPARE(finished,2);
+  QVERIFY(h.composer.state().value("loaded").toBool());
+  PUTGD_TRY_COMPARE(h.resident.draft.value("fromPage").toString(),QString("page-1"));
+  QCOMPARE(h.composer.state().value("rows").toArray().size(),1);
+  QVERIFY(h.resident.methods().count("page.draft:get")<=3);
+ }
  // A destination the person chose for the draft that can no longer show pages (or is gone) stays chosen and
  // blocks Share; the page never goes to another bucket on its own (council round 2: a wrong-bucket share is silent).
  void aChosenDestinationNeverSilentlySwitches(){

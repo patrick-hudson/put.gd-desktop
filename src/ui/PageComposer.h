@@ -139,11 +139,11 @@ private:
  bool sharing_=false,live_=true,focusOnOpen_=true;
  // A page.draft get is on its way (the window opened, or an agent asked): Share waits for it.
  bool refreshing_=false;
- // Each draft read's number: only the latest one applies, and none that a newer answer (a save, an add) overtook.
- quint64 loads_=0;
- // page.draft get; `then` is told whether the answer may be shown: it is the latest read, and its revision isn't
- // older than the one the window holds (an error is current when it is the latest).
+ // page.draft get, one at a time; `then` is told whether the answer may be shown: its revision isn't older than
+ // the one the window holds (an error is always current). Requests made while a read is on its way share the next.
  void readDraft(std::function<void(Error,const QJsonObject&,bool current)> then);
+ void startRead(QList<std::function<void(Error,const QJsonObject&,bool)>> waiting);
+ bool reading_=false;QList<std::function<void(Error,const QJsonObject&,bool)>> readAfter_;
  Ui::ActivityStrip* loading_=nullptr;QTimer* loadingDelay_=nullptr;
  QList<std::function<void(Error)>> afterSave_;
  // The rows the over-limit line suggests removing (draft indexes), for its Remove action.

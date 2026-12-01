@@ -31,7 +31,8 @@ class PinViewerRefusals(unittest.TestCase):
         for added in ("const x='//evilhost/a';", "const x='sha256-//evilhost/a';", "const x='https://evilhost/a';",
                       "const x='https:\\/\\/evilhost/a';", "const x='\\/\\/evilhost/a';",
                       "const x='https:\\u{00002f}\\u{00002F}evilhost/a';", "const x='https:\\u{2f}/evilhost/a';",
-                      "const x='https\\u003a\\x2f\\x2fevilhost/a';", "const x='https\\u{3a}\\u002f\\u002fevilhost/a';"):
+                      "const x='https\\u003a\\x2f\\x2fevilhost/a';", "const x='https\\u{3a}\\u002f\\u002fevilhost/a';",
+                      "const x='https:\\\\evilhost/a';", "const x='https:\\u005c\\u005cevilhost/a';"):
             with self.subTest(added=added):
                 self.assertTrue(refused(VIEWER.replace('"use strict";', '"use strict";' + added, 1)))
 
