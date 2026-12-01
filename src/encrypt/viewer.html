@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-FEhKzd8wvgLFrYHXw73Lz0S/Tu7zxzSeCHq5MNyLQ0Y='; style-src 'sha256-Ez1mXbEqMGUv47Dub0s9HOtAMQGUazHxRIjKyVssHYk='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-M13GTzvjhVBF0atSAni6Een/wuUbpWsyPfi35J+rjH8='; style-src 'sha256-Ez1mXbEqMGUv47Dub0s9HOtAMQGUazHxRIjKyVssHYk='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -99,6 +99,7 @@ const foot=t=>{$("foot").textContent=t};
 const say=(text,bad)=>{const s=$("status");s.textContent=text;s.className=bad?"bad":"";s.hidden=false};
 const fail=e=>say(e&&e.user?e.message:"This link is incomplete or damaged.",true);
 const err=m=>{const e=new Error(m);e.user=true;return e};
+const PNG=[137,80,78,71,13,10,26,10];
 const be32=(b,o)=>((b[o]<<24)>>>0)+(b[o+1]<<16)+(b[o+2]<<8)+b[o+3];
 // KB, MB and GB at 1024, as the app shows sizes; never a byte count.
 // Sizes as the app shows them: KB below 1 MB (one decimal below 10 KB), then MB or GB to two decimals at most.
@@ -295,11 +296,11 @@ function item(all,parts,at,it,i){
  fig.append(el("span","num",(i+1)+"."));
  if(it.caption)fig.append(el("figcaption","",it.caption));
  fig.append(body);li.append(fig);$("items").append(li);
- let url="",woke=false,wake=()=>{},media=null;
+ let url="",woke=false,wake=()=>{},media=null,retracted=false;
  const link=()=>url||(url=URL.createObjectURL(blob));
  // One the browser can't read back (checked below) comes off the page and gets Save to file instead.
- const retract=()=>{woke=true;if(near)near.unobserve(li);
-  if(media){media.onload=media.onerror=null;media.removeAttribute("src")}
+ const retract=()=>{retracted=woke=true;wake=()=>{};if(near)near.unobserve(li);
+  if(media){media.onload=media.onerror=null;media.removeAttribute("src");if(media instanceof HTMLMediaElement)media.load()}
   if(url){URL.revokeObjectURL(url);url=""}
   for(const x of [...fig.children])if(x!==body&&!x.matches(".num,figcaption"))x.remove();
   const d=dls.findIndex(x=>x.fig===fig);if(d>=0)dls.splice(d,1);
@@ -319,9 +320,10 @@ function item(all,parts,at,it,i){
   const img=new Image(),scroll=el("div","scroll"),r={img,body,scroll,fig,n:i+1,zoom:null,label:null};
   img.alt=it.caption?"":it.name;body.classList.add("pic");scroll.append(img);body.append(scroll);pics.push(r);
   // A PNG says its size in its header: the image's box is reserved before it loads, read from the bytes already
-  // here (no blob read, so nothing waits).
-  if(type==="image/png"&&size>=24){const h=take(parts,at+12,12),d=new DataView(h.buffer);
-   if(String.fromCharCode(h[0],h[1],h[2],h[3])==="IHDR"&&d.getUint32(4)&&d.getUint32(8)){img.width=d.getUint32(4);img.height=d.getUint32(8)}}
+  // here (no blob read, so nothing waits). Only a real header counts: the signature, then a 13-byte IHDR chunk
+  // with a width and height of 1 to 2^31-1.
+  if(type==="image/png"&&size>=33){const h=take(parts,at,24),w=be32(h,16),hh=be32(h,20);
+   if(PNG.every((b,j)=>h[j]===b)&&be32(h,8)===13&&be32(h,12)===0x49484452&&w>=1&&w<=0x7fffffff&&hh>=1&&hh<=0x7fffffff){img.width=w;img.height=hh}}
   media=img;
   img.onload=()=>fit(r);
   img.onerror=()=>{body.textContent="";note(body,"This browser can't show this image. Select Download to save it.")};
@@ -332,7 +334,8 @@ function item(all,parts,at,it,i){
   wake=()=>{m.src=link()};
  }else{
   const pre=el("pre");pre.tabIndex=0;pre.setAttribute("role","region");pre.setAttribute("aria-label",it.name);body.append(pre);
-  wake=()=>{blob.text().then(t=>{pre.textContent=t},()=>note(body,"This browser can't show this item. Select Download to save it."))};
+  // A read that ends after the item was retracted (it failed its read-back check) leaves Save to file alone.
+  wake=()=>{blob.text().then(t=>{if(!retracted)pre.textContent=t},()=>{if(!retracted)note(body,"This browser can't show this item. Select Download to save it.")})};
  }
  // What is already near the screen gets its bytes now, not on the observer's first callback: a
  // plain page is built with no pause, and a reader that renders it once (a one-shot screenshot)
