@@ -130,10 +130,28 @@ The command band renders at 1,320 px (`80-command-band-1320`), at the default
 1,440 px (`80a-command-band-1440`) and at 1,060 × 680 (`81-command-band-1060`);
 `command-band-measurements.json` gives each state's one-row and two-row widths,
 whether it wrapped, its buttons and the History rows left whole. A second run of
-the catalog with `PUTGD_TEXT_SCALE=1.5` and `PUTGD_CATALOG_BAR_ONLY=1` writes the
-enlarged-text pair to `large-text/` (the text scale is read once per process).
+the catalog with `PUTGD_TEXT_SCALE=1.5` and `PUTGD_CATALOG_BAR_ONLY=1` writes its
+enlarged-text states to `large-text/`, since the text scale is read once per process:
+the command band pair (`82-command-band-large-text`,
+`83-command-band-large-text-narrow`), the sensitive text prompt
+(`70e-sensitive-prompt-large-text`), the Capture, Save & share and Text pages at
+the default and the minimum window size (`settings-capture-large-text`,
+`settings-save-share-large-text`, `settings-text-redaction-large-text`, each also
+with `-compact`), the sensitive text kinds and the no-output warning at the minimum
+(`settings-sensitive-kinds-large-text-compact`,
+`settings-no-output-large-text-compact`), and
+`01a-history-preview-focus-large-text`. The default window is compact at
+enlarged text, so History details open over the list.
 `84-capture-region-menu`, `85-command-band-delay-set` and `86-capture-delay-menu`
 show the Capture region ▾ menu and the status band's capture delay set and open.
+
+The History preview-focus states (`01a-history-preview-focus`,
+`10a-history-compact-preview-focus` and the enlarged-text one) reach the preview
+from the keyboard, as a user does. Once the window is active, focus starts on
+the details' Back to list button when it shows (details open over the list) and
+on Close otherwise. From Back, Tab moves on to Close, then exactly one Tab from
+Close must land on the preview. Focusing the preview directly in code, instead
+of testing that Tab, would hide a broken Tab order.
 
 ## Reviewing a UI change
 
