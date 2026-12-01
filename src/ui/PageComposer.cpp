@@ -739,7 +739,8 @@ void PageComposer::discard(bool askFirst,std::function<void(Error)> done){
  // Edits not yet sent are being thrown away anyway; a save already on its way is waited for, so the discard
  // names the revision that save made and doesn't conflict with the window's own change.
  saveDelay_->stop();dirty_=false;
- if(saving_){afterSave_.append([this,done](Error){discard(false,done);});return;}
+ // A conflict on that save already shows the resident's newer draft: it isn't discarded unseen.
+ if(saving_){afterSave_.append([this,done](Error error){if(error.code=="page_draft_conflict"){if(done)done(error);return;}discard(false,done);});return;}
  QJsonObject params{{"action","discard"}};
  // The revision the window shows, once it has read one: a draft changed since (an agent added items) is not
  // thrown away unseen.
