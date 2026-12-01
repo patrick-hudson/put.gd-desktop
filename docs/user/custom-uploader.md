@@ -362,8 +362,12 @@ Confirming it journals the intent, then sends one GET of the recorded deletion U
 - A lost reply leaves the deletion unknown; **Retry** asks the server again and finds
   the file gone. A redirect that put.gd does not follow is unknown too, since the server
   received the request. The one exception is the confirmation form's reply: when that
-  POST answers with a redirect, the link served the whole file just before, and the same
-  address answers a whole 404 or 410 just after, the file is removed. XBackBone answers
+  POST answers with a redirect, the link answered a whole 200 just before, and the same
+  final address answers a whole 404 or 410 just after, the file is removed. That 200 isn't
+  compared with the file: XBackBone's link is a page about the file, not the file. What shows
+  the deletion is the same address going from 200 to 404 across put.gd's request. A link that
+  redirected somewhere else first, such as a login page, has another final address and shows
+  nothing. XBackBone answers
   its confirmation form with a redirect both when it deletes the file and when it refuses
   to, and only the link tells the two apart (#2100). A deletion URL that names a stored value follows no redirect
   to another host, since the server could have written the value into the address it

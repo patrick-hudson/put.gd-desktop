@@ -50,7 +50,11 @@ replies when it starts: `recording.prepare` with `state: preparing`, and
 `recording.saveCopy` and `recording.upload` with `state: exporting`; poll
 `recording.inspect` (see [recording.md](../design/recording/session-contract.md#exports)). A missed wait is
 `transport_failed`; the resident may still finish the request, so inspect before
-retrying.
+retrying. Once any of the request reached the resident, `transport_failed`,
+`response_too_large` and `invalid_response` carry `details.outcomeUnknown: true`, as
+the other session clients' errors do. A reply missing any part of the envelope
+(`schemaVersion`, `requestId`, `ok`, `result`, and `error` with `code`, `message` and
+`details`) is `invalid_response`, never a success.
 
 Examples:
 
