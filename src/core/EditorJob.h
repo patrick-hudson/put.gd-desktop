@@ -127,7 +127,9 @@ public:
  // of a selection ("File 2 of 3: notes.png"). `cover` (#1820), a subset of
  // categories, is covered without asking: with nothing else found the helper
  // hands off the covered PNG, and Upload anyway keeps those covers.
- struct Check {QStringList categories;bool prompt=true,redact=true;QString file;QStringList cover={};};
+ // redact: Open in editor is offered (one file only). page (#2179): a page's check, "composer" when Cancel returns the
+ // draft to the composer, "row" when it stays on the page's History row; empty for every other check.
+ struct Check {QStringList categories;bool prompt=true,redact=true;QString file;QStringList cover={};QString page={};};
  EditorJob& withCheck(Check check){check_=std::move(check);return *this;}
  // #1893: the Settings capture style for the Style tool, and whether the document starts with it
  // on: a new capture while Capture style is on, or a file asked for with captureStyle (Edit again of an -original).

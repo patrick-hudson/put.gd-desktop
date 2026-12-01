@@ -35,6 +35,9 @@ struct ProviderCapabilities {
  // per-file presigned or authorized links can't give.
  QString encryptUnavailable=QStringLiteral("This destination type doesn't support encrypted links.");
  bool encryptSplit=false;
+ // Share as one page (#2179): why this destination type can never show a put.gd page, in one sentence; empty
+ // when it can (the destination's Test check still decides). Separate from encryptUnavailable, which is about encryption.
+ QString pageUnavailable=QStringLiteral("This destination type can't show put.gd pages.");
  // Whether a recorded object can be deleted without risking another object.
  bool safeRemoval() const {return remove&&!deletionEffect.isEmpty()&&(referenceDelete||(stat&&(conditionalDelete||versionAddressing)));}
  QJsonObject toJson() const;

@@ -42,6 +42,7 @@ ProviderCapabilities DavProvider::capabilities(const Destination&) const {
     // Nextcloud's share page serves an uploaded .html file as a download, never as a page.
     caps.encryptUnavailable = id_ == dav::nextcloudId ? QStringLiteral("Nextcloud share links download HTML files instead of opening them, so an encrypted page can't open there.") : QString();
     caps.encryptSplit = id_ != dav::nextcloudId;
+    caps.pageUnavailable = id_ == dav::nextcloudId ? QStringLiteral("Nextcloud share links download HTML files instead of opening them, so a page can't open there.") : QString();
     caps.maximumNameBytes = dav::maximumNameBytes;
     caps.deletionEffect = id_ == dav::nextcloudId
         ? QStringLiteral("Deletes the uploaded file only if it is unchanged since upload. Its share link stops working, and Nextcloud moves the file to the trash bin until emptied.")
