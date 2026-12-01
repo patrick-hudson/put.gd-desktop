@@ -207,11 +207,12 @@ QImage symbol(const QString& name,const QColor& color,int scale,const QColor& se
   corners.moveTo(16,3);corners.lineTo(21,3);corners.lineTo(21,8);corners.moveTo(16,21);corners.lineTo(21,21);corners.lineTo(21,16);p.drawPath(corners);
   p.drawLine(QPointF(8,8),QPointF(16,8));p.drawLine(QPointF(12,8),QPointF(12,17));
  } else if(name=="copy-image") {
-  // Copy image from region (#2178): a small picture, a hill and a sun, inside the region's selection corners.
+  // Copy image from region (#2178): a picture, one peak and a sun, inside the region's selection
+  // corners. Few parts, with clear space between them, so it reads at 16 px (council on #2185).
   QPainterPath corners;corners.moveTo(8,3);corners.lineTo(3,3);corners.lineTo(3,8);corners.moveTo(3,16);corners.lineTo(3,21);corners.lineTo(8,21);
   corners.moveTo(16,3);corners.lineTo(21,3);corners.lineTo(21,8);corners.moveTo(16,21);corners.lineTo(21,21);corners.lineTo(21,16);p.drawPath(corners);
-  QPainterPath sun;sun.addEllipse(QPointF(10,9.5),1.6,1.6);wash(sun);p.drawPath(sun);
-  QPainterPath hill;hill.moveTo(7,16.5);hill.lineTo(11,13);hill.lineTo(13.5,15);hill.lineTo(15.5,12);hill.lineTo(17.5,14.5);p.drawPath(hill);
+  QPainterPath peak;peak.moveTo(7,17);peak.lineTo(13,10.5);peak.lineTo(17,17);peak.closeSubpath();wash(peak);p.drawPath(peak);
+  fill(color);p.drawEllipse(QPointF(8.6,8.6),1.5,1.5);
  } else if(name=="qr-code") {
   // Show QR code (#1428): three finder squares and a few modules.
   rounded(3,3,7,7,1.5);rounded(14,3,7,7,1.5);rounded(3,14,7,7,1.5);

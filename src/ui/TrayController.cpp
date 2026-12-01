@@ -386,8 +386,8 @@ TrayController::TrayController(OperationService& operations,
    return;
   }
   if(record["state"]!="completed"||!notify)return;
-  if(record["copyStatus"]=="copied")notifyMessage("image_copied","Copy image",QStringLiteral("Image copied to the clipboard (%1 × %2 px). Nothing was saved or uploaded.").arg(record["width"].toInt()).arg(record["height"].toInt()),false);
-  else if(record["copyStatus"]=="suppressed")notifyMessage("image_copy_suppressed","Copy image","The clipboard changed before the image was copied, so it was left as it is.",false);
+  if(record["copyStatus"]=="copied")notifyMessage("image_copied","Copy image",QStringLiteral("Image copied to the clipboard (%1 × %2 px)").arg(record["width"].toInt()).arg(record["height"].toInt()),false);
+  else if(record["copyStatus"]=="suppressed")notifyMessage("image_copy_suppressed","Copy image","Image not copied because your clipboard changed",false);
  });
  connect(&operations_,&OperationService::storageActivityChanged,this,&TrayController::refreshActivity);
  // Not every tray host asks before it shows the menu (Cinnamon's does not), so the
