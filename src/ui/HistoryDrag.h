@@ -23,8 +23,6 @@ struct Payload {
  enum class Kind {None,Files,Links};
  Kind kind=Kind::None;
  QList<QUrl> urls;QStringList names,ids;
- // Set for a drag of exactly one image file: its own MIME type, read from the file on drop.
- QString imageMime,imagePath;
  // Files of the dragged rows that offer neither a local copy nor a live link, or
  // only the other kind than the pressed row's.
  int leftOut=0;
@@ -47,7 +45,7 @@ bool draggable(const QJsonObject& row);
 bool portalAvailable();
 // The formats in the order the drag offers them.
 QStringList formats(const Payload&,bool portal);
-// The drag's data. Image bytes and the portal key are made only when a drop target asks.
+// The drag's data. The portal key is made only when a drop target asks for it.
 QMimeData* mimeData(const Payload&,bool portal);
 // What the drag carries, for ui.history dragPayload.
 QJsonObject describe(const Payload&,bool portal);

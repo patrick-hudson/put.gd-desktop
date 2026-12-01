@@ -196,13 +196,14 @@ private slots:
   auto drag=[&](const QStringList& ids,const QString& current,QJsonObject& result){window.command({{"action","select"},{"ids",QJsonArray::fromStringList(ids)}},[](Error,QJsonObject){});
    result={};bool done=false;fixture.client.request("ui.history",{{"action","dragPayload"},{"pressed",current}},&window,[&](Error e,QJsonObject r){QVERIFY2(!e,qPrintable(e.message));result=r["drag"].toObject();done=true;});PUTGD_TRY_VERIFY(done);};
   fixture.server.setUiCommand([&](const QString&,const QJsonObject& p,JsonReply reply){window.command(p,std::move(reply));});
-  // A saved local copy goes as the file, the URI list first and the image's own bytes last; never Move.
+  // A saved local copy goes as the file, the URI list first, then the portal key; never Move.
   QJsonObject files,links,mixed,none;drag({"local"},"local",files);QVERIFY(!QTest::currentTestFailed());const auto fileUri=QUrl::fromLocalFile(localFile).toEncoded();
   QCOMPARE(files["kind"].toString(),QString("files"));QCOMPARE(files["actions"].toArray(),QJsonArray{"copy"});
-  const auto formats=files["formats"].toArray();QCOMPARE(formats.first().toObject()["mime"].toString(),QString("text/uri-list"));QCOMPARE(formats.first().toObject()["text"].toString(),QString::fromUtf8(fileUri+"\r\n"));QCOMPARE(formats.last().toObject()["mime"].toString(),QString("image/png"));
+  const auto formats=files["formats"].toArray();QCOMPARE(formats.first().toObject()["mime"].toString(),QString("text/uri-list"));QCOMPARE(formats.first().toObject()["text"].toString(),QString::fromUtf8(fileUri+"\r\n"));QCOMPARE(formats.size(),2);
   QVERIFY(!QJsonDocument(files).toJson().contains("example.invalid"));
   {const auto payload=historydrag::build({model->record(0)});std::unique_ptr<QMimeData> data(historydrag::mimeData(payload,true));
-   QCOMPARE(data->formats(),QStringList({"text/uri-list","application/vnd.portal.filetransfer","image/png"}));QCOMPARE(data->urls(),QList<QUrl>{QUrl::fromLocalFile(localFile)});QFile file(localFile);QVERIFY(file.open(QIODevice::ReadOnly));QCOMPARE(data->data("image/png"),file.readAll());}
+   // No image bytes: Nautilus would save them re-encoded as "Dropped Image.png" instead of the file.
+   QCOMPARE(data->formats(),QStringList({"text/uri-list","application/vnd.portal.filetransfer"}));QCOMPARE(data->urls(),QList<QUrl>{QUrl::fromLocalFile(localFile)});QVERIFY(!data->hasImage());}
   // No local copy: the live link, as a URI and as text.
   drag({"remote"},"remote",links);QCOMPARE(links["kind"].toString(),QString("links"));
   QCOMPARE(links["formats"].toArray(),QJsonArray({QJsonObject{{"mime","text/uri-list"},{"text","https://example.invalid/remote.png\r\n"}},QJsonObject{{"mime","text/plain"},{"text","https://example.invalid/remote.png"}}}));
@@ -212,7 +213,7 @@ private slots:
   drag({"local","remote"},"remote",mixed);QCOMPARE(mixed["urls"].toArray(),QJsonArray{"https://example.invalid/remote.png"});QCOMPARE(mixed["leftOut"].toInt(),1);QCOMPARE(mixed["leftOutReasons"].toObject()["localCopy"].toInt(),1);
   // A deleted local copy and no link: nothing to drag, and the row is not draggable.
   QVERIFY(!model->flags(model->index(2)).testFlag(Qt::ItemIsDragEnabled));
-  drag({"gone"},"gone",none);QCOMPARE(none["kind"].toString(),QString("none"));QCOMPARE(none["reason"].toString(),QString("nothing_to_drag"));
+  drag({"gone"},"gone",none);QCOMPARE(none["kind"].toString(),QString("none"));QCOMPARE(none["reason"].toString(),QString("nothing_to_drag"));QCOMPARE(none["leftOutReasons"].toObject()["localCopy"].toInt()+none["leftOutReasons"].toObject()["linkOnly"].toInt()+none["leftOutReasons"].toObject()["nothing"].toInt(),none["leftOut"].toInt());QCOMPARE(none["leftOutReasons"].toObject()["nothing"].toInt(),1);
  }
  void offlineSearchUsesOriginalReceiptsAndRemovedLinksAreDisabled() {
   QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));ProviderRegistry registry;Source source;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());

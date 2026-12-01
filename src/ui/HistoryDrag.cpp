@@ -11,6 +11,7 @@
 #include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QFontMetrics>
 #include <QFontMetricsF>
 #include <QJsonArray>
@@ -66,7 +67,6 @@ protected:
   if(mime==uriList)return uriListBytes(payload_.urls);
   if(mime==plainText)return plainBytes(payload_.urls);
   if(mime==portalTransfer){if(!portalAsked_){portalAsked_=true;key_=portalKey(payload_.urls);}return key_;}
-  if(mime==payload_.imageMime){QFile file(payload_.imagePath);return file.open(QIODevice::ReadOnly)?file.readAll():QByteArray{};}
   return {};
  }
 private:
@@ -83,19 +83,17 @@ Payload build(const QList<QJsonObject>& rows,const std::function<bool(const QStr
  // The pressed row's first file that offers anything decides the kind.
  const int pressedFiles=int(files(rows.first()).size());
  for(int i=0;i<pressedFiles&&payload.kind==Payload::Kind::None;++i){if(!offers[i].path.isEmpty())payload.kind=Payload::Kind::Files;else if(offers[i].link.isValid())payload.kind=Payload::Kind::Links;}
- if(payload.kind==Payload::Kind::None){payload.reason="nothing_to_drag";payload.leftOut=total;return payload;}
+ if(payload.kind==Payload::Kind::None){payload.reason="nothing_to_drag";for(const auto& offer:std::as_const(offers))++(!offer.path.isEmpty()?payload.leftOutLocalCopy:offer.link.isValid()?payload.leftOutLinkOnly:payload.leftOutNothing);payload.leftOut=total;return payload;}
  const bool asFiles=payload.kind==Payload::Kind::Files;
- Offer only;
  for(const auto& offer:std::as_const(offers)){
   // A file goes as its link only when it has no local copy: a links drag leaves local copies out.
   if(asFiles?offer.path.isEmpty():(!offer.link.isValid()||!offer.path.isEmpty())){++(!offer.path.isEmpty()?payload.leftOutLocalCopy:offer.link.isValid()?payload.leftOutLinkOnly:payload.leftOutNothing);continue;}
   const auto url=asFiles?QUrl::fromLocalFile(offer.path):offer.link;if(payload.urls.contains(url))continue;
   if(payload.urls.isEmpty())payload.category=offer.category;
-  payload.urls.append(url);payload.names.append(offer.name);payload.ids.append(offer.id);only=offer;
+  payload.urls.append(url);payload.names.append(offer.name);payload.ids.append(offer.id);
  }
  payload.pressedThumbnail=!offers.isEmpty()&&payload.ids.contains(offers.first().id);
  payload.leftOut=payload.leftOutLocalCopy+payload.leftOutLinkOnly+payload.leftOutNothing;
- if(asFiles&&payload.urls.size()==1&&only.mime.startsWith("image/")){payload.imageMime=only.mime;payload.imagePath=only.path;}
  return payload;
 }
 bool portalAvailable(){
@@ -108,10 +106,10 @@ bool portalAvailable(){
 QStringList formats(const Payload& payload,bool portal){
  if(payload.kind==Payload::Kind::Links)return {uriList,plainText};
  if(payload.kind!=Payload::Kind::Files)return {};
- // Chromium, Electron and X11 targets read text/uri-list and take the first
- // format they know, so it leads; the image's bytes come last, for targets that
- // take only pictures.
- QStringList list{uriList};if(portal)list.append(portalTransfer);if(!payload.imageMime.isEmpty())list.append(payload.imageMime);return list;
+ // Chromium, Electron and X11 targets read text/uri-list and take the first format they
+ // know, so it leads. No image bytes: Nautilus takes an image over a file list and saves
+ // it re-encoded as "Dropped Image.png", not the original file under its own name.
+ QStringList list{uriList};if(portal)list.append(portalTransfer);return list;
 }
 QMimeData* mimeData(const Payload& payload,bool portal){return new DragData(payload,portal);}
 QJsonObject describe(const Payload& payload,bool portal){
@@ -121,7 +119,6 @@ QJsonObject describe(const Payload& payload,bool portal){
   if(mime==uriList)entry["text"]=QString::fromUtf8(uriListBytes(payload.urls));
   else if(mime==plainText)entry["text"]=QString::fromUtf8(plainBytes(payload.urls));
   else if(mime==portalTransfer)entry["onDrop"]=true;  // the key is made only when a target asks
-  else{entry["onDrop"]=true;entry["bytes"]=double(QFileInfo(payload.imagePath).size());}
   formatList.append(entry);
  }
  QJsonArray urls;for(const auto& url:payload.urls)urls.append(url.toString(QUrl::FullyEncoded));
@@ -131,22 +128,24 @@ QJsonObject describe(const Payload& payload,bool portal){
 QPoint pixmapHotSpot(){return QPoint(Ui::scaled(4),Ui::scaled(4));}
 QString leftOutNotice(const Payload& p){
  if(!p.leftOut)return {};
- // Short sentences (docs/design/voice.md): how many, then each reason, then what to do.
+ // Short sentences (docs/design/voice.md): how many and from which drag, then each reason. No advice:
+ // a file inside a grouped row comes back with the same row, so "drag it on its own" may not be true.
  const int reasons=(p.leftOutLocalCopy>0)+(p.leftOutLinkOnly>0)+(p.leftOutNothing>0);const bool one=p.leftOut==1;
  const auto subject=[&](int n){return reasons==1?QString(one?"It has":"They have"):QString("%1 %2").arg(n).arg(n==1?"has":"have");};
- QStringList sentences{one?QString("Left out 1 selected file."):QString("Left out %1 selected files.").arg(p.leftOut)};
+ const auto drag=p.kind==Payload::Kind::Links?QString("the link drag"):QString("the file drag");
+ QStringList sentences{one?QString("Left out 1 selected file from %1.").arg(drag):QString("Left out %1 selected files from %2.").arg(p.leftOut).arg(drag)};
  if(p.leftOutLocalCopy)sentences.append(subject(p.leftOutLocalCopy)+" a local copy.");
  if(p.leftOutLinkOnly)sentences.append(subject(p.leftOutLinkOnly)+" only a link.");
  if(p.leftOutNothing)sentences.append(subject(p.leftOutNothing)+" no local copy or live link.");
- if(p.leftOutLocalCopy||p.leftOutLinkOnly)sentences.append(reasons>1?QString("Drag each kind on its own."):one?QString("Drag it on its own."):QString("Drag them on their own."));
  return sentences.join(' ');
 }
 QPixmap pixmap(const Payload& payload,const QImage& thumbnail,qreal dpr){
  const auto& t=Theme::current();const int count=int(payload.urls.size());
  const int pad=Ui::space(Ui::Space::s),badge=Ui::scaled(22),radius=Ui::Metric::radius;
  // A clear margin at the top left holds the pointer (pixmapHotSpot), so it covers neither glyph nor
+ // name (XCURSOR_SIZE is in device pixels on X11, logical on Wayland compositors),
  // name, and the badge's room is always kept, so the pointer sits the same way with or without one.
- const int lead=qMax(Ui::scaled(14),qRound(qEnvironmentVariableIntValue("XCURSOR_SIZE")/dpr*2/3)),over=badge/2;
+ const int lead=qMax(Ui::scaled(14),qRound(qEnvironmentVariableIntValue("XCURSOR_SIZE")/(QGuiApplication::platformName()==QLatin1String("xcb")?qMax<qreal>(1.0,dpr):1.0)*2/3)),over=badge/2;
  QSizeF body;QImage picture;
  if(!thumbnail.isNull()&&payload.kind==Payload::Kind::Files&&payload.pressedThumbnail){
   // At most 128 logical pixels whatever the text size, and never a sliver: a tall scrolling
