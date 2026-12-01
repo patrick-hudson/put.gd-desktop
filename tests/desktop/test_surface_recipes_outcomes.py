@@ -1,6 +1,7 @@
 """Fault-injection checks for Tier 1's independent result oracles."""
 from contextlib import contextmanager, nullcontext
 import io
+import re
 from pathlib import Path
 import sys
 import unittest
@@ -538,3 +539,22 @@ class BarHandlePlacement(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TrayLayout(unittest.TestCase):
+    """A new tray row must reach Tier 1's oracle in the same PR, not fail the next nightly (#2185, #2190)."""
+
+    def native_idle_rows(self):
+        # The idle rows test_native_tray.cpp reads back from NativeTray's dbusmenu, separators left out.
+        source = (Path(__file__).resolve().parents[1] / 'integration' / 'test_native_tray.cpp').read_text()
+        anchor = source.index('// The agreed idle rows (#1532)')
+        start = source.index('QStringList{', anchor) + len('QStringList{')
+        return re.findall(r'"((?:[^"\\]|\\.)*)"', source[start:source.index('}', start)])
+
+    def test_oracle_lists_every_idle_tray_row_in_order(self):
+        native = self.native_idle_rows()
+        self.assertGreater(len(native), 10, 'the idle row list in test_native_tray.cpp was not found')
+        # A row whose value changes ("Capture delay: none", "Capture output: mixed") is matched by its prefix.
+        oracle = [row[:-1].rstrip(': ') if row.endswith('*') else row for row in outcomes.TRAY_LAYOUT]
+        shown = [next((n for n in native if n == want or n.startswith(want + ':')), want) for want in oracle]
+        self.assertEqual(shown, native, 'outcomes.TRAY_LAYOUT must list the tray rows NativeTray shows, in order')
