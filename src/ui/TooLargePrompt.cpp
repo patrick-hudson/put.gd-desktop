@@ -69,7 +69,8 @@ TooLargePrompt::TooLargePrompt(Model model,QWidget* parent)
  // never resizes (GNOME kept the fixed-size panel at its first height and clipped the text above, #2190).
  // A long line is shortened in the middle; its tooltip has all of it.
  line_=new Ui::ElidedLabel(this);Ui::role(line_,"secondary");line_->setObjectName("tooLargeSaveLine");line_->setTextFormat(Qt::PlainText);line_->setElideMode(Qt::ElideMiddle);
- line_->ensurePolished();line_->setMinimumHeight(line_->fontMetrics().height());footer->addWidget(line_);
+ // Room for a revealable failure too (ElidedLabel::setRevealable sets its own minimum): the larger of the two, always.
+ line_->ensurePolished();lineRoom_=std::max(line_->fontMetrics().height(),32);line_->setMinimumHeight(lineRoom_);footer->addWidget(line_);
  cancel_=new QPushButton(QStringLiteral("Discard"),this);cancel_->setObjectName("tooLargeDiscard");cancel_->setToolTip(QStringLiteral("Discard the capture"));
  save_=new QPushButton(Ui::icon("save"),QStringLiteral("Save a copy…"),this);save_->setObjectName("tooLargeSaveCopy");save_->setToolTip(QStringLiteral("Save the capture to a file without editing"));
  upload_=new QPushButton(Ui::icon(model_.uploads?"upload":"history"),model_.uploads?QStringLiteral("Upload without editing"):QStringLiteral("Keep without editing"),this);upload_->setObjectName("tooLargeUpload");
@@ -108,7 +109,7 @@ void TooLargePrompt::refresh(){
  else if(!saved_.isEmpty()){text=QStringLiteral("Saved ")+QFileInfo(saved_).fileName();role="success";}
  // A failure can be opened in full from the keyboard; a saved copy's tooltip names its whole path.
  const bool failed=!saveError_.isEmpty();
- line_->setElideMode(failed?Qt::ElideRight:Qt::ElideMiddle);line_->setRevealable(failed);if(failed){line_->setRevealText(text);line_->setRevealTitle(QStringLiteral("Save a copy failed"));}
+ line_->setElideMode(failed?Qt::ElideRight:Qt::ElideMiddle);line_->setRevealable(failed);line_->setMinimumHeight(lineRoom_);if(failed){line_->setRevealText(text);line_->setRevealTitle(QStringLiteral("Save a copy failed"));}
  line_->setText(text);line_->setToolTip(!saved_.isEmpty()&&!failed&&!saving_?saved_:text);Ui::role(line_,role);line_->setAccessibleName(text);
 }
 bool TooLargePrompt::openSaveDialog(){

@@ -56,7 +56,7 @@ private:
  void fit();
  void refresh();
  bool chooseCopy(const QString& suggested);
- Model model_;bool decided_=false,saving_=false;int room_=0;
+ Model model_;bool decided_=false,saving_=false;int room_=0,lineRoom_=0;
  QString saved_,saveError_;
  FileDialog* chooser_=nullptr;
  QPushButton *upload_=nullptr,*save_=nullptr,*cancel_=nullptr;
