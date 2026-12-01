@@ -551,17 +551,32 @@ class HostInventory(unittest.TestCase):
             items, _ = inventory(Path('/nonexistent'), run)
             self.assertEqual(items[0].get('published', False), expected, installed)
             self.assertEqual(items[0]['key'], 'package:deb:' + installed)
+        # A failed install at the repository's version (unpacked, half-configured, reinst-required)
+        # is left, never put back.
+        for status in ('iU', 'iF', 'iH', 'iiR'):
+            def run(argv):
+                if argv[0] == 'apt-cache':
+                    return (0, show.format('26.1201.7650~nightly') if argv[1] == 'show' else madison)
+                return {'pgrep': (1, ''), 'flatpak': (0, ''), 'rpm': (1, ''),
+                        'dpkg-query': (0, status + ' 26.1201.7650~nightly')}[argv[0]]
+            items, _ = inventory(Path('/nonexistent'), run)
+            self.assertNotIn('published', items[0], status)
 
     def test_an_rpm_is_published_only_at_dnfs_newest_available_version(self):
-        offered = ['26.1130.7495~nightly-1.fc44\n']
+        offered, epoch = ['26.1130.7495~nightly-1.fc44\n'], ['0']
         def run(argv):
             if argv[0] == 'dnf':
                 self.assertIn('-C', argv)  # local metadata only
                 return (0, offered[0])
-            return {'pgrep': (1, ''), 'flatpak': (0, ''), 'rpm': (0, '26.1130.7495~nightly-1.fc44'),
-                    'dpkg-query': (1, '')}[argv[0]]
+            if argv[0] == 'rpm':
+                return (0, epoch[0] if '%{EPOCHNUM}' in argv else '26.1130.7495~nightly-1.fc44')
+            return {'pgrep': (1, ''), 'flatpak': (0, ''), 'dpkg-query': (1, '')}[argv[0]]
         self.assertTrue(inventory(Path('/nonexistent'), run)[0][0]['published'])
-        offered[0] = '26.1201.7650~nightly-1.fc44\n'
+        epoch[0] = '1'  # a local rebuild with another epoch is not the repository's package
+        self.assertNotIn('published', inventory(Path('/nonexistent'), run)[0][0])
+        offered[0] = '1:26.1130.7495~nightly-1.fc44\n'
+        self.assertTrue(inventory(Path('/nonexistent'), run)[0][0]['published'])
+        epoch[0], offered[0] = '0', '26.1201.7650~nightly-1.fc44\n'
         self.assertNotIn('published', inventory(Path('/nonexistent'), run)[0][0])
 
     def test_a_missing_or_hung_package_manager_never_marks_a_package_published(self):
@@ -1037,7 +1052,7 @@ class RemoteProtocol(unittest.TestCase):
                     code = lock.main(['release', 'm74', '--session', 's', '--verified-clean', '--pins', pins,
                                       *extra], run=run)
                 self.assertEqual(code, 1)
-                line = ('NOT RELEASED: m74 is still locked to your session (exit 1): '
+                line = ('NOT RELEASED: m74 (exit 1): '
                         'Not released: 1 item(s) appeared on m74 since you acquired it')
                 self.assertEqual(err.getvalue(), line + '\n')
                 if not extra:

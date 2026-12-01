@@ -474,12 +474,16 @@ def collect_inventory(home, run=execute, own=None, environment=process_environme
     code, output = run(['rpm', '-q', '--qf', '%{VERSION}-%{RELEASE}', 'putgd'])
     if code == 0:
         add('package', 'putgd', 'package:rpm:' + output.strip(), 'rpm putgd ' + output.strip())
-        published_package(items[-1], 'rpm', output.strip(), run)
+        code, epoch = run(['rpm', '-q', '--qf', '%{EPOCHNUM}', 'putgd'])  # dnf's EVR names a non-zero epoch
+        if code == 0 and epoch.strip().isdigit():
+            published_package(items[-1], 'rpm', ('' if epoch.strip() == '0' else epoch.strip() + ':')
+                              + output.strip(), run)
     code, output = run(['dpkg-query', '-W', '-f', '${db:Status-Abbrev} ${Version}', 'putgd'])
     status, _, version = output.partition(' ')
     if code == 0 and status[1:2] not in ('', 'n', 'c'):
         add('package', 'putgd', 'package:deb:' + version.strip(), 'deb putgd ' + version.strip())
-        published_package(items[-1], 'deb', version.strip(), run)
+        if status == 'ii':  # fully installed with no error flag; never a half-installed or unpacked one
+            published_package(items[-1], 'deb', version.strip(), run)
     if len(items) == packages:
         notes.append('no putgd package installed' + (f' (config files of deb {version.strip()} only)'
                                                       if code == 0 and status[1:2] == 'c' else ''))
@@ -1015,7 +1019,7 @@ def describe(reply):
 
 def refused_line(reply):
     """A refused release's last line, so `release ... | tail -1` still shows that the lock is held (#2252)."""
-    return f'NOT RELEASED: {reply["host"]} is still locked to your session (exit 1): {reply["message"]}'
+    return f'NOT RELEASED: {reply["host"]} (exit 1): {reply["message"]}'
 
 
 def explain_tray_host(reply):
