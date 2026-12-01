@@ -1,7 +1,8 @@
 # History and Settings views, login startup, file uploads, local IPC, and the Qt Network links.
 if(BUILD_TESTING)
   set(PUTGD_SETTINGS_GUI_AREAS general capture destinations credentials advanced)
-  set(putgd_history_views history_view)
+  # #2179: page_agent drives the composer and History's page actions through the real resident.
+  set(putgd_history_views history_view page_agent)
   foreach(area IN LISTS PUTGD_SETTINGS_GUI_AREAS)
     list(APPEND putgd_history_views settings_${area})
   endforeach()
