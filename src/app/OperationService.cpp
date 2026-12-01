@@ -35,6 +35,8 @@
 #include <QScopeGuard>
 #include <QTimer>
 #include <QUuid>
+#include <QLocale>
+#include <QtEndian>
 #include <chrono>
 #include <thread>
 #include <vector>
@@ -373,6 +375,8 @@ void OperationService::invoke(const QString& action,JsonReply reply,const QJsonO
  const auto sensitiveMode=sensitiveValue.toString(QStringLiteral("report"));
  // Screen recording is its own session: the tray opens or raises it, a global
  // shortcut toggles it (prepare, start, stop) so the keyboard can end a recording.
+ // Edit scrolling region (#2183): its own hotkey and menu entry, the same capture as edit with source scroll.
+ if(action==Settings::scrollEditActionName()){if(!options.isEmpty()){reply({"invalid_request","Edit scrolling region takes no parameters",{}},{});return;}if(!scroll_->active())scrollSensitiveMode_=sensitiveMode;scroll_->invoke(true,reply);return;}
  if(action=="scroll"||(action=="edit"&&options["source"]=="scroll")){if((action=="scroll"&&!options.isEmpty())||(action=="edit"&&options.size()!=1)){reply({"invalid_request","Invalid scroll action parameters",{}},{});return;}if(!scroll_->active())scrollSensitiveMode_=sensitiveMode; /* a running capture keeps the mode it started with */scroll_->invoke(action=="edit",reply);return;}
  if(scroll_->active()){reply({"scroll_active","A scrolling capture is already running. Stop or cancel it first.",{{"operationId",scroll_->activeId()}}},{});return;}
  if(action==Settings::recordingActionName()) {
@@ -1115,6 +1119,8 @@ void OperationService::startEditing(Operation op,std::shared_ptr<std::atomic_boo
  auto image=std::make_shared<QImage>(payload.kind=="image"?std::move(payload.image):QImage());
  const auto file=payload.kind=="files"?payload.files.first():QString();payload={};
  auto edited=std::make_shared<EditorResult>();
+ // #2183: a scrolling capture is offered without editing when it is over the editor's admission.
+ const bool scrolled=scrollEditorReleases_.contains(op.id);
  // Copy image: the editor's checked PNG goes to the clipboard through the
  // native adapter as an explicit copy. It is not an artifact, a history item
  // or an upload input, and nothing of it is kept here after delivery.
@@ -1150,8 +1156,16 @@ void OperationService::startEditing(Operation op,std::shared_ptr<std::atomic_boo
     const bool png=imageFormatHint(header)=="png",jpeg=header.startsWith(QByteArray::fromHex("ffd8ff"));
     const auto frames=header.indexOf("acTL"),data=header.indexOf("IDAT");
     if((!png&&!jpeg)||(png&&frames>=0&&(data<0||frames<data))){edited->error={"edit_source_unsupported","The editor opens static PNG or JPEG files",{}};return QJsonObject{};}
-    *edited=EditorJob(staging).withRecentColors(recentColors).withAppearance(appearance).withTextLanguages(textLanguages).withAllCores(allCores).withRedactList(redactTerms,redactPatterns).withSubmissionError(submissionError).withLinks(links).withEncrypt(encryptStart).withStyle(style,styleStart,styleLimit).runFile(file,maximum,destination,outputBytes,session);
+    *edited=EditorJob(staging).withRecentColors(recentColors).withAppearance(appearance).withTextLanguages(textLanguages).withAllCores(allCores).withRedactList(redactTerms,redactPatterns).withSubmissionError(submissionError).withLinks(links).withEncrypt(encryptStart).withStyle(style,styleStart,styleLimit).withTooLarge(scrolled).runFile(file,maximum,destination,outputBytes,session);
     if(edited->error.code=="source_unsupported")edited->error={"edit_source_unsupported","The editor opens static PNG or JPEG files",{}};
+    // #2183: Upload without editing: the capture as it was staged, read here before the scrolling capture releases it.
+    if(edited->check=="upload_original"){
+     QFile original(file);QByteArray bytes;
+     if(original.open(QIODevice::ReadOnly)&&original.size()<=maximum)bytes=original.read(maximum+1);
+     // The file ScrollCaptureService admitted: the same PNG header and size the panel was shown for.
+     if(bytes.size()<33||bytes.size()>maximum||!bytes.startsWith(QByteArray::fromHex("89504e470d0a1a0a0000000d49484452"))||qFromBigEndian<quint32>(bytes.constData()+16)!=quint32(edited->width)||qFromBigEndian<quint32>(bytes.constData()+20)!=quint32(edited->height)){*edited={};edited->error={"scroll_output_invalid","The scrolling capture couldn't be read for upload. Try again.",{}};}
+     else edited->png=std::move(bytes);
+    }
     return QJsonObject{};
    }
    *edited=EditorJob(staging).withRecentColors(recentColors).withAppearance(appearance).withTextLanguages(textLanguages).withAllCores(allCores).withRedactList(redactTerms,redactPatterns).withSubmissionError(submissionError).withLinks(links).withEncrypt(encryptStart).withStyle(style,styleStart,styleLimit).run(*image,destination,outputBytes,session);
@@ -1161,6 +1175,8 @@ void OperationService::startEditing(Operation op,std::shared_ptr<std::atomic_boo
    if(edited->recentColors)rememberEditorColors(*edited->recentColors);
    if(flag->load()||edited->error.code=="cancelled"){op.cancelled=true;op.advance(OperationState::Cancelled);op.error=flag->load()?Error{}:edited->error;finish(op);return;}
    if(edited->error){op.error=edited->error;op.advance(OperationState::Failed);finish(op);return;}
+   // #2183: the History row says why this capture went without the editor.
+   if(edited->check=="upload_original")op.note=QStringLiteral("Too large to edit (%1 × %2 px), so it was sent without editing.").arg(QLocale(QLocale::English).toString(edited->width),QLocale(QLocale::English).toString(edited->height));
    ClipboardPayload finalized;finalized.kind="png";finalized.bytes=std::move(edited->png);finalized.mime="image/png";
    op.advance(OperationState::Acquiring);op.phase="queued";
    // The editor is gone, but the sanitized bytes are not an artifact yet.

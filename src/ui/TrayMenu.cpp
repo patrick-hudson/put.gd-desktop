@@ -69,6 +69,8 @@ constexpr Row rows[] {
  /*49*/ {Kind::Separator, "", "", 0, "traySeparatorQuit"},
  // #2079: Capture region with Encrypt on for this upload, shown under Capture region when its destination can encrypt.
  /*50*/ {Kind::Command, "region-encrypted", "Capture region (encrypted)", 0, "trayRegionEncrypted"},
+ // #2183: Edit scrolling region, under Capture region & edit.
+ /*51*/ {Kind::Command, "scrolledit", "", 0, "scrolledit"},
 };
 constexpr int total = sizeof(rows) / sizeof(rows[0]);
 // Output detail rows in order: the first six, then 38, 40 and 45.
@@ -94,7 +96,8 @@ QList<int> children(int id) {
    if (command.group != group) { result.append(group == 0 ? 6 : 10); group = command.group; }
    for (int child = 1; child <= total; ++child) if (row(child).parent == 0 && row(child).kind == Kind::Command && QLatin1String(row(child).action) == command.action) result.append(child);
    if (command.action == "region") result.append(50);
-   if (command.action == "edit") result.append(13);
+   // Edit image ▸ closes the editing commands: after Capture region & edit and Edit scrolling region.
+   if (command.action == "scrolledit") result.append(13);
   }
   result.append({47, 33, 23, 48, 8, 7, 17, 49, 12});
   return result;

@@ -1,0 +1,154 @@
+#include "TooLargePrompt.h"
+#include "FileDialog.h"
+#include "Ui.h"
+#include "Theme.h"
+#include <QCloseEvent>
+#include <QCursor>
+#include <QDateTime>
+#include <QDir>
+#include <QFileInfo>
+#include <QGuiApplication>
+#include <QHBoxLayout>
+#include <QJsonArray>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QLocale>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPushButton>
+#include <QScreen>
+#include <QStandardPaths>
+#include <QVBoxLayout>
+#include <QWindow>
+#include <algorithm>
+#include <cmath>
+
+namespace putgd {
+using Ui::Space;using Ui::space;
+namespace {
+// Megapixels to one decimal, rounded down, so a capture just over the limit never reads as the limit itself.
+QString megapixels(qint64 pixels){return QLocale(QLocale::English).toString(std::floor(double(pixels)/100000.0)/10.0,'f',1);}
+}
+QString TooLargePrompt::summary(int width,int height,qint64 limitPixels){
+ const QLocale english(QLocale::English);
+ const auto limit=QLocale(QLocale::English).toString(double(limitPixels)/1000000.0,'g',3);
+ return QStringLiteral("This capture is %1 × %2 px (%3 megapixels). The editor opens images up to %4 megapixels, so it can't open this one. Nothing has been uploaded.")
+  .arg(english.toString(width),english.toString(height),megapixels(qint64(width)*height),limit);
+}
+TooLargePrompt::TooLargePrompt(Model model,QWidget* parent)
+ :QWidget(parent,Qt::Window|Qt::FramelessWindowHint),model_(std::move(model)){
+ setObjectName("tooLargePrompt");setAttribute(Qt::WA_TranslucentBackground);
+ setWindowTitle(QStringLiteral("Too large to edit — put.gd"));
+ Ui::styleWindow(*this);
+ chooser_=new FileDialog(this);
+ auto* box=new QVBoxLayout(this);box->setContentsMargins(space(Space::xl),space(Space::xl),space(Space::xl),space(Space::l));box->setSpacing(space(Space::m));
+ const auto* screen=QGuiApplication::screenAt(QCursor::pos());if(!screen)screen=QGuiApplication::primaryScreen();
+ room_=screen?screen->availableGeometry().width()*9/10:Ui::scaled(1200);
+ const int inner=room_-box->contentsMargins().left()-box->contentsMargins().right();
+ auto* heading=new QHBoxLayout;heading->setSpacing(space(Space::s));
+ auto* glyph=new QLabel(this);glyph->setObjectName("tooLargeGlyph");const int glyphSize=Ui::scaled(24);
+ glyph->setPixmap(Ui::icon("alert",Theme::current().warning).pixmap(glyphSize,glyphSize));glyph->setFixedSize(glyphSize,glyphSize);heading->addWidget(glyph,0,Qt::AlignTop);
+ auto* title=Ui::label(QStringLiteral("Too large to edit"),"sectionTitle",this);title->setObjectName("tooLargeTitle");title->setWordWrap(true);heading->addWidget(title,1);box->addLayout(heading);
+ auto* text=Ui::label(summary(model_.width,model_.height,model_.limitPixels),"body",this);text->setTextFormat(Qt::PlainText);text->setObjectName("tooLargeSummary");text->setWordWrap(true);box->addWidget(text);
+ auto* hint=Ui::label(model_.uploads?QStringLiteral("You can upload it or save a copy without editing. To edit, capture a shorter part of the page."):QStringLiteral("You can keep it or save a copy without editing. To edit, capture a shorter part of the page."),"secondary",this);
+ hint->setObjectName("tooLargeHint");hint->setTextFormat(Qt::PlainText);hint->setWordWrap(true);box->addWidget(hint);
+ if(!model_.destination.isEmpty()){auto* where=Ui::label(QString(),"meta",this);where->ensurePolished();where->setText(where->fontMetrics().elidedText(model_.destination,Qt::ElideMiddle,inner));where->setTextFormat(Qt::PlainText);where->setObjectName("tooLargeDestination");where->setWordWrap(true);box->addWidget(where);}
+ // The saved copy's name, or why it couldn't be saved.
+ line_=Ui::label(QString(),"secondary",this);line_->setObjectName("tooLargeSaveLine");line_->setTextFormat(Qt::PlainText);line_->setWordWrap(true);line_->hide();box->addWidget(line_);
+ cancel_=new QPushButton(QStringLiteral("Discard"),this);cancel_->setObjectName("tooLargeDiscard");cancel_->setToolTip(QStringLiteral("Discard the capture"));
+ save_=new QPushButton(Ui::icon("save"),QStringLiteral("Save a copy…"),this);save_->setObjectName("tooLargeSaveCopy");save_->setToolTip(QStringLiteral("Save the capture to a file without editing"));
+ upload_=new QPushButton(Ui::icon(model_.uploads?"upload":"save"),model_.uploads?QStringLiteral("Upload without editing"):QStringLiteral("Keep without editing"),this);upload_->setObjectName("tooLargeUpload");
+ upload_->setToolTip(model_.uploads?QStringLiteral("Upload the capture as it is"):QStringLiteral("Keep the capture in the local archive as it is"));
+ Ui::role(upload_,"primary");upload_->setDefault(true);
+ for(auto* button:{cancel_,save_,upload_})button->setAccessibleDescription(button->toolTip());
+ connect(upload_,&QPushButton::clicked,this,[this]{choose("upload");});
+ connect(cancel_,&QPushButton::clicked,this,[this]{choose("cancel");});
+ connect(save_,&QPushButton::clicked,this,[this]{openSaveDialog();});
+ connect(chooser_,&FileDialog::stateChanged,this,&TooLargePrompt::refresh);
+ {
+  // Discard on the left, Save a copy… and the primary on the right; a narrow screen at large text stacks them.
+  const int width=cancel_->sizeHint().width()+save_->sizeHint().width()+upload_->sizeHint().width()+2*space(Space::s);
+  if(width<=inner){auto* row=new QHBoxLayout;row->setSpacing(space(Space::s));row->addWidget(cancel_);row->addStretch();row->addWidget(save_);row->addWidget(upload_);box->addLayout(row);}
+  else for(auto* button:{cancel_,save_,upload_}){auto* row=new QHBoxLayout;row->addStretch();row->addWidget(button);box->addLayout(row);}
+ }
+ fit();
+}
+void TooLargePrompt::fit(){
+ // A fixed size, so tiling compositors float the panel; wrapped text takes the height it needs.
+ const int least=std::min(Ui::scaled(460),room_);
+ setMinimumSize(least,0);setMaximumSize(QWIDGETSIZE_MAX,QWIDGETSIZE_MAX);
+ adjustSize();const int width=std::min(std::max(sizeHint().width(),least),room_);
+ setFixedSize(width,hasHeightForWidth()?heightForWidth(width):sizeHint().height());
+}
+void TooLargePrompt::refresh(){
+ const bool open=chooser_->isOpen();
+ for(auto* button:{upload_,save_,cancel_})button->setEnabled(!decided_&&!saving_&&!open);
+ cancel_->setText(saved_.isEmpty()?QStringLiteral("Discard"):QStringLiteral("Close"));
+ cancel_->setToolTip(saved_.isEmpty()?QStringLiteral("Discard the capture"):QStringLiteral("Close. The saved copy stays; nothing is uploaded"));cancel_->setAccessibleDescription(cancel_->toolTip());
+ QString text;const char* role="secondary";
+ if(saving_)text=QStringLiteral("Saving a copy…");
+ else if(!saveError_.isEmpty()){text=QStringLiteral("Couldn't save the copy: ")+saveError_;role="danger";}
+ else if(!saved_.isEmpty()){text=QStringLiteral("Saved ")+QFileInfo(saved_).fileName();role="success";}
+ line_->setText(text);Ui::role(line_,role);line_->setAccessibleName(text);
+ const bool grow=line_->isHidden()!=text.isEmpty();line_->setVisible(!text.isEmpty());
+ if(grow){const int width=this->width();setMinimumSize(0,0);setMaximumSize(QWIDGETSIZE_MAX,QWIDGETSIZE_MAX);setFixedSize(width,hasHeightForWidth()?heightForWidth(width):sizeHint().height());}
+}
+bool TooLargePrompt::openSaveDialog(){
+ if(decided_||saving_||chooser_->isOpen())return false;
+ auto folder=QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);if(folder.isEmpty())folder=QDir::homePath();
+ const auto name=QStringLiteral("put.gd-scroll-")+QDateTime::currentDateTime().toString("yyyy-MM-dd-HH-mm-ss")+QStringLiteral(".png");
+ const bool opened=chooser_->open({FileDialog::Mode::Save,QStringLiteral("Save a copy — put.gd"),folder,name,{{QStringLiteral("PNG image"),{QStringLiteral("*.png")}}}},[this](const FileDialog::Result& result){
+  if(decided_||saving_)return;
+  if(result.failed()){showSaveFailed(result.error);return;}
+  if(!result.chosen())return;
+  auto path=result.path;if(!path.endsWith(QStringLiteral(".png"),Qt::CaseInsensitive))path+=QStringLiteral(".png");
+  emit saveRequested(path);
+ });
+ refresh();return opened;
+}
+void TooLargePrompt::showSaving(){saving_=true;saveError_.clear();refresh();}
+void TooLargePrompt::showSaved(const QString& path){saving_=false;saveError_.clear();saved_=path;refresh();}
+void TooLargePrompt::showSaveFailed(const QString& reason){saving_=false;saveError_=reason;refresh();}
+bool TooLargePrompt::choose(const QString& choice){
+ if(decided_||saving_||(choice!="upload"&&choice!="cancel"))return false;
+ if(chooser_->isOpen())chooser_->cancel();
+ decided_=true;refresh();emit chosen(choice);return true;
+}
+QJsonObject TooLargePrompt::state() const {
+ QJsonObject out{{"phase","too_large"},{"width",model_.width},{"height",model_.height},{"megapixels",std::floor(double(qint64(model_.width)*model_.height)/100000.0)/10.0},
+  {"limitMegapixels",double(model_.limitPixels)/1000000.0},{"destination",model_.destination},{"uploadLabel",upload_->text()},{"shown",isVisible()},
+  {"choices",decided_?QJsonArray{}:QJsonArray{"upload","saveCopy","cancel"}},{"saving",saving_},{"fileDialog",chooser_->state()}};
+ if(!saved_.isEmpty())out["saved"]=saved_;
+ if(!saveError_.isEmpty())out["saveError"]=saveError_;
+ return out;
+}
+void TooLargePrompt::paintEvent(QPaintEvent*){
+ const auto& tokens=Theme::current();QPainter painter(this);painter.setRenderHint(QPainter::Antialiasing);
+ const QRectF card=rect();const qreal radius=Ui::scaled(12);
+ Ui::paintRoundedBox(&painter,card,tokens.surfaceRaised,{},radius);
+ painter.save();painter.setClipPath(Ui::roundedClip(&painter,card,radius));painter.fillRect(QRectF(card.left(),card.top(),card.width(),Ui::scaled(4)),tokens.accent);painter.restore();
+ Ui::paintRoundedBox(&painter,card,{},tokens.borderStrong,radius);
+}
+void TooLargePrompt::mousePressEvent(QMouseEvent* event){
+ if(event->button()==Qt::LeftButton&&windowHandle()&&windowHandle()->startSystemMove()){event->accept();return;}
+ QWidget::mousePressEvent(event);
+}
+void TooLargePrompt::showEvent(QShowEvent* event){
+ QWidget::showEvent(event);
+ if(auto* screen=QGuiApplication::screenAt(QCursor::pos())){const auto area=screen->availableGeometry();move(area.center()-QPoint(width()/2,height()/2));}
+ upload_->setFocus(Qt::ActiveWindowFocusReason);
+}
+void TooLargePrompt::closeEvent(QCloseEvent* event){
+ // A copy still being written finishes first; the panel stays.
+ if(saving_){event->ignore();return;}
+ if(!decided_)choose("cancel");event->accept();
+}
+void TooLargePrompt::keyPressEvent(QKeyEvent* event){
+ if(event->key()==Qt::Key_Escape){choose("cancel");return;}
+ if(event->key()==Qt::Key_Return||event->key()==Qt::Key_Enter){
+  auto* button=qobject_cast<QPushButton*>(focusWidget());if(!button)button=upload_;
+  if(button&&button->isEnabled())button->click();return;
+ }
+ QWidget::keyPressEvent(event);
+}
+}

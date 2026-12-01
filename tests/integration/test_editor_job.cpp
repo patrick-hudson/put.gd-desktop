@@ -121,6 +121,41 @@ private slots:
   QCOMPARE(ask(*session,"inspect").error.code,QString("editor_finalizing"));
  }
 
+ // #2183: a scrolling capture over the 24 MP admission is offered without editing instead of refused:
+ // the panel says so (inspect), Save a copy writes the capture byte for byte, editing commands are
+ // refused, and Upload without editing hands the original back by its size. Discard is a cancel.
+ void tooLargeScrollCaptureIsOfferedWithoutEditing(){
+  QTemporaryDir root;const auto staging=root.filePath("editing");const auto input=root.filePath("scroll.png");
+  {QImage tall(1000,24001,QImage::Format_RGB32);tall.fill(QColor("#336699"));QVERIFY(tall.save(input,"PNG"));}
+  QFile file(input);QVERIFY(file.open(QIODevice::ReadOnly));const auto original=file.readAll();file.close();
+  for(const bool upload:{true,false}){
+   auto session=std::make_shared<EditorSession>();EditorResult result;
+   std::thread worker([&]{result=EditorJob(staging,PUTGD_PRODUCT_UI_PATH).withTooLarge(true).runFile(input,256*1024*1024,"Upload to synthetic destination",64*1024*1024,session);});
+   auto joined=qScopeGuard([&]{session->cancel();if(worker.joinable())worker.join();});
+   QVERIFY(waitPhase(*session,"editing"));
+   auto state=ask(*session,"inspect");QVERIFY2(!state.error,qPrintable(state.error.code));
+   QCOMPARE(state.result["phase"].toString(),QString("too_large"));QCOMPARE(state.result["width"].toInt(),1000);QCOMPARE(state.result["height"].toInt(),24001);
+   QCOMPARE(state.result["megapixels"].toDouble(),24.0);QCOMPARE(state.result["choices"].toArray(),QJsonArray({"upload","saveCopy","cancel"}));
+   QCOMPARE(ask(*session,"apply",{{"commands",QJsonArray{QJsonObject{{"op","undo"}}}}}).error.code,QString("editor_too_large"));
+   if(upload){
+    const auto copy=root.filePath("copy.png");
+    auto saved=ask(*session,"saveCopy",{{"path",copy}});QVERIFY2(!saved.error,qPrintable(saved.error.message));
+    QFile written(copy);QVERIFY(written.open(QIODevice::ReadOnly));QCOMPARE(written.readAll(),original);
+    QCOMPARE(ask(*session,"inspect").result["saved"].toString(),copy);
+    QCOMPARE(ask(*session,"saveCopy",{{"path",copy}}).error.code,QString("file_exists"));
+    QVERIFY(!ask(*session,"submit").error);
+   }else QVERIFY(!ask(*session,"cancel").error);
+   if(worker.joinable())worker.join();
+   if(upload){QVERIFY2(!result.error,qPrintable(result.error.code));QCOMPARE(result.check,QString("upload_original"));QCOMPARE(QSize(result.width,result.height),QSize(1000,24001));QVERIFY(result.png.isEmpty());}
+   else QCOMPARE(result.error.code,QString("cancelled"));
+   QCOMPARE(filesUnder(staging),0);
+  }
+  // Without the offer (an image file someone chose) the editor still refuses it.
+  auto session=std::make_shared<EditorSession>();
+  const auto refused=EditorJob(staging,PUTGD_PRODUCT_UI_PATH).runFile(input,256*1024*1024,"Upload to synthetic destination",64*1024*1024,session);
+  QCOMPARE(refused.error.code,QString("edit_input_too_large"));
+ }
+
  // #1893: a new capture's editor starts with the saved capture style, and Upload hands off the styled image:
  // the checkpoint's size is the styled canvas, which the resident checks against the PNG.
  void aStyledEditUploadsTheStyledImage(){

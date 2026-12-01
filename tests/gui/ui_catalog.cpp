@@ -26,6 +26,7 @@
 #include "ui/EditorWindow.h"
 #include "ui/QrCodeWindow.h"
 #include "ui/SensitivePrompt.h"
+#include "ui/TooLargePrompt.h"
 #include "core/QrImage.h"
 #include "editor/EditorCommands.h"
 #include "app/DiagnosticsBundle.h"
@@ -1227,6 +1228,19 @@ int main(int argc,char** argv){
   // #1820: card numbers on Redact automatically, email on Warn: the card is covered already, the prompt asks about the email.
   SensitivePrompt::Model mixed;mixed.findings.found={{"email",1}};mixed.covered={{"card",1}};mixed.preview=capture;mixed.destination=found.destination;mixed.falseAlarmAllowed=true;
   if(!prompt("70d-sensitive-prompt-mixed",mixed))return 2;
+ }
+ {
+  // #2183: Edit scrolling region's capture over the editor's 24 MP admission: why, and the capture
+  // offered without editing; after Save a copy…, the saved line and Close; on a local-only route, Keep.
+  const auto shoot=[&](const QString& name,TooLargePrompt::Model model,const std::function<void(TooLargePrompt&)>& then){
+   TooLargePrompt window(std::move(model));window.show();putgd::test::settle(300);if(then)then(window);putgd::test::settle(150);app.processEvents();
+   const auto image=steadyGrab(window);if(!image.save(catalogShard().path(output,name+".png"))||!writeInventory(output,name,window))return false;
+   captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});window.hide();return true;};
+  TooLargePrompt::Model large;large.width=1600;large.height=22400;large.limitPixels=24000000;large.destination="Upload to Project archive · Shared link";
+  if(!shoot("70g-too-large-to-edit",large,{}))return 2;
+  if(!shoot("70h-too-large-to-edit-saved",large,[](TooLargePrompt& window){window.showSaved("/home/user/Pictures/put.gd-scroll-2026-11-30-14-02-11.png");}))return 2;
+  TooLargePrompt::Model local=large;local.destination="Save to the local archive";local.uploads=false;
+  if(!shoot("70i-too-large-to-edit-local",local,{}))return 2;
  }
  {
   // Dark app content must keep a visible image boundary in either scheme.

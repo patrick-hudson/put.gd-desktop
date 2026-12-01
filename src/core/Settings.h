@@ -173,6 +173,9 @@ struct Settings {
     // Copy text (#1428): route-free. It has a hotkey and no destination, archive,
     // naming or publication, so it is in no output list and never output_required.
     static QString textActionName();
+    // Edit scrolling region (#2183): a hotkey only, on the edit route. It starts a
+    // scrolling capture that opens in the editor (`edit` with source `scroll`).
+    static QString scrollEditActionName();
     // Shortcut rows and tray entries: every actionTable() entry, in its order.
     static QStringList shortcutOrder();
     // One row per command the tray, the window's action bar, Settings → Hotkeys
