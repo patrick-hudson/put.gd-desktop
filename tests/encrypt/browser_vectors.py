@@ -57,6 +57,10 @@ ONE_ITEM = (b"""<script>
 Blob.prototype.slice=function(...a){const r=slice.apply(this,a);if(this.size===%d||this.bad)r.bad=true;return r};
 Blob.prototype.arrayBuffer=function(){return this.bad?Promise.reject(new DOMException("unreadable","NotReadableError")):read.call(this)}})();
 </script>""" % UNREADABLE) + LARGE.replace(b"Blob.prototype.arrayBuffer=function(){return Promise.reject(new DOMException(\"unreadable\",\"NotReadableError\"))};\n", b"")
+# The same with the page's one image as the item that can't be read back (its media is taken down too).
+IMAGE_BYTES = {len(bytes.fromhex(it["content"]["hex"])) for v in VECTORS.get("pages", []) for it in v["items"] if it["type"] == "image/png"}
+assert len(IMAGE_BYTES) == 1, "the page vectors share one image"
+ONE_IMAGE = ONE_ITEM.replace(b"this.size===%d" % UNREADABLE, b"this.size===%d" % next(iter(IMAGE_BYTES)), 1)
 ONE_ITEM_NO_PICKER = ONE_ITEM.replace(b"window.showSaveFilePicker=async", b"window.showSaveFilePicker=undefined;window.unusedPicker=async")
 # Test only: an IntersectionObserver that never calls back, as a reader that renders a page once
 # never gets the callback. What is on the first screen must load without it.
@@ -161,11 +165,11 @@ def handler(run: Run):
             match = re.fullmatch(r"/(large|large-nosave)/(\w+)\.bin", path)
             if match and match.group(2) in run.containers:
                 return self.send(200, run.containers[match.group(2)], "application/octet-stream")
-            match = re.fullmatch(r"/(pageform|pageform-one|pageform-one-nosave|pageform-noobserver|pageform-stalled|pageform-textlate)/(\w+)\.html", path)
+            match = re.fullmatch(r"/(pageform|pageform-one|pageform-one-nosave|pageform-noobserver|pageform-stalled|pageform-textlate|pageform-oneimage)/(\w+)\.html", path)
             if match and match.group(2) in PAGES:
                 before = {"pageform": b"", "pageform-one": ONE_ITEM, "pageform-one-nosave": ONE_ITEM_NO_PICKER,
                           "pageform-noobserver": NO_OBSERVER, "pageform-stalled": STALLED,
-                          "pageform-textlate": TEXT_LATE}[match.group(1)]
+                          "pageform-textlate": TEXT_LATE, "pageform-oneimage": ONE_IMAGE}[match.group(1)]
                 return self.send(200, page_form(match.group(2), before), "text/html")
             match = re.fullmatch(r"/pagespaced/(\w+)\.html", path)
             if match and match.group(1) in PAGES and not PAGES[match.group(1)]["encrypt"]:
@@ -222,7 +226,7 @@ def browser_command(name: str, url: str, profile: str) -> list[str] | None:
 
 
 ALLOWED = re.compile(r"^/(harness\.html|harness\.js|reference_encrypt\.js|vectors\.json|result|container/\w+|"
-                     r"(page|split|tampered|split-missing|large|large-nosave|pageform|pageform-one|pageform-one-nosave|pageform-noobserver|pageform-stalled|pageform-textlate|pagespaced|plainfile)/\w+\.html|"
+                     r"(page|split|tampered|split-missing|large|large-nosave|pageform|pageform-one|pageform-one-nosave|pageform-noobserver|pageform-stalled|pageform-textlate|pageform-oneimage|pagespaced|plainfile)/\w+\.html|"
                      r"(split|split-missing|large|large-nosave)/\w+\.bin)$")
 
 

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-T7uthwWRTYI9k58A6+DxUCTf/wQ15VZgAObhr0aob2g='; style-src 'sha256-Ez1mXbEqMGUv47Dub0s9HOtAMQGUazHxRIjKyVssHYk='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-M13GTzvjhVBF0atSAni6Een/wuUbpWsyPfi35J+rjH8='; style-src 'sha256-Ez1mXbEqMGUv47Dub0s9HOtAMQGUazHxRIjKyVssHYk='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -300,7 +300,7 @@ function item(all,parts,at,it,i){
  const link=()=>url||(url=URL.createObjectURL(blob));
  // One the browser can't read back (checked below) comes off the page and gets Save to file instead.
  const retract=()=>{retracted=woke=true;wake=()=>{};if(near)near.unobserve(li);
-  if(media){media.onload=media.onerror=null;media.removeAttribute("src");media.load()}
+  if(media){media.onload=media.onerror=null;media.removeAttribute("src");if(media instanceof HTMLMediaElement)media.load()}
   if(url){URL.revokeObjectURL(url);url=""}
   for(const x of [...fig.children])if(x!==body&&!x.matches(".num,figcaption"))x.remove();
   const d=dls.findIndex(x=>x.fig===fig);if(d>=0)dls.splice(d,1);

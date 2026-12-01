@@ -121,6 +121,11 @@
    note(v.id,form+": the other items still show",img&&img.naturalWidth>0&&blocks.filter(b=>b.querySelector("a[download]")).length===v.items.length-1);
    if(sf){sf.click();const w=frame.contentWindow;for(let i=0;i<100&&!w.saved;i++)await sleep(100);
     note(v.id,form+": Save to file writes that item",w.saved&&await sha(w.saved)===await sha(files[k])&&w.savedName===v.items[k].name,w.savedName)}
+   // The image the browser can't read back: its picture comes off and Save to file takes its place; the page opens.
+   {const g=v.items.findIndex(it=>it.type==="image/png");
+    const x=await load("/pageform-oneimage/"+v.id+".html#"+(v.encrypt?frag(unhex(v.link)):""));const xs=await waitState(x);
+    const gb=x.querySelectorAll("#items>li")[g];
+    note(v.id,form+": unreadable image offers Save to file",xs==="open"&&gb&&gb.querySelector("button.savefile")&&!gb.querySelector("img,a[download]"),xs+" "+(gb&&gb.textContent))}
    // A first-screen text item that fails read-back while its text is still being read: only Save to file
    // stays, with no late "Select Download" note from the read that fails after.
    {const t=v.items.findIndex(it=>it.type==="text/plain");
