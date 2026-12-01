@@ -17,8 +17,9 @@ int sendSessionRequest(const QString& socketPath,const QString& id,const QString
  qint64 sent=0;QObject::connect(&socket,&QLocalSocket::bytesWritten,&socket,[&sent](qint64 count){sent+=count;});
  const auto unknown=[&](const QString& code,const QString& message){return fail(id,code,message,sent>0?QJsonObject{{"outcomeUnknown",true}}:QJsonObject{});};
  socket.write(SessionProtocol::encodeRequest(id,path,method,params));
- if(!socket.waitForBytesWritten(3000))return unknown("transport_failed","Couldn't send the request to put.gd.");
- while(socket.bytesToWrite()>0)if(!socket.waitForBytesWritten(3000))return unknown("transport_failed","Couldn't send the request to put.gd.");
+ // One 3 s budget for the whole request, however many writes it takes.
+ const QDeadlineTimer sendDeadline(3000);
+ while(socket.bytesToWrite()>0)if(!socket.waitForBytesWritten(int(sendDeadline.remainingTime())))return unknown("transport_failed","Couldn't send the request to put.gd.");
  QDeadlineTimer deadline(LocalServer::replyDeadlineMs(method));
  QByteArray reply;while(!reply.contains('\n')) {if(!socket.waitForReadyRead(int(deadline.remainingTime())))return unknown("transport_failed","put.gd didn't return a complete response.");reply+=socket.readAll();if(reply.size()>SessionProtocol::maximumResponse)return unknown("response_too_large","Response from put.gd exceeds 16 MB.");}
  // The whole envelope, as every other session client checks it: an ok without
