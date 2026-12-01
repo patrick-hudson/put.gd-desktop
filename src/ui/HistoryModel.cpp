@@ -1,4 +1,5 @@
 #include "HistoryModel.h"
+#include "HistoryDrag.h"
 #include "core/ByteSize.h"
 #include "core/Operation.h"
 #include "PreviewReader.h"
@@ -86,7 +87,7 @@ QString HistoryModel::destination(int row)const{
  return r["local"].toObject()["status"]=="saved"?QStringLiteral("This device"):QString{};
 }
 HistoryModel::RowFacts HistoryModel::rowFacts(const QJsonObject& r){
- RowFacts facts;facts.active=active(r);facts.failed=failed(r);
+ RowFacts facts;facts.active=active(r);facts.failed=failed(r);facts.draggable=historydrag::draggable(r);
  if(facts.active)return facts;
  if(r["remoteStatus"]=="failed"&&!r["deleteOperationId"].toString().isEmpty())facts.primary="Retry deletion";else if(copyLocalResult(r))facts.primary="Copy result";else if(retryUpload(r))facts.primary="Retry upload";else if(finishShareLink(r))facts.primary=finishShareLabel(r);else if(retryLocalSave(r))facts.primary="Retry local save";else if(r["linkAvailable"].toBool()||r["linkRefreshable"].toBool())facts.primary="Copy link";
  return facts;
@@ -95,6 +96,7 @@ QString HistoryModel::fileSize(qint64 bytes){return ByteSize::fileSummary(bytes)
 QString HistoryModel::duration(qint64 ms){if(ms<=0)return {};const qint64 s=(ms+999)/1000;return s>=3600?QString("%1:%2:%3").arg(s/3600).arg(s/60%60,2,10,QChar('0')).arg(s%60,2,10,QChar('0')):QString("%1:%2").arg(s/60).arg(s%60,2,10,QChar('0'));}
 HistoryModel::HistoryModel(UiSession& history,QObject* parent):QAbstractListModel(parent),history_(history){}
 int HistoryModel::rowCount(const QModelIndex& parent)const{return parent.isValid()?0:rows_.size();}
+Qt::ItemFlags HistoryModel::flags(const QModelIndex& i)const{auto flags=QAbstractListModel::flags(i);if(i.isValid()&&i.row()<facts_.size()&&facts_.at(i.row()).draggable)flags|=Qt::ItemIsDragEnabled;return flags;}
 QJsonObject HistoryModel::record(int row)const{return row>=0&&row<rows_.size()?rows_.at(row):QJsonObject{};}
 QJsonArray HistoryModel::activeOperations()const{QJsonArray result;for(const auto& v:operations_)if(Operation::activeState(v.toObject()["state"].toString()))result.append(v);return result;}
 int HistoryModel::operationProgress(const QJsonObject& operation){return aggregateProgress(operation).percent();}
@@ -308,6 +310,8 @@ void HistoryModel::rebuild(){
  const bool destinations=keep?scanDestinations():false;
  const qint64 minute=QDateTime::currentSecsSinceEpoch()/60;const bool timesMoved=std::exchange(timesMinute_,minute)!=minute;
  if(keep&&destinations==multipleDestinations_&&(!dayLabelsFor_.isValid()||dayLabelsFor_==QDate::currentDate())){
+  // A row whose record is unchanged can still have become draggable (its local copy came back, #2182).
+  facts_=facts;
   for(int row:changed)emit dataChanged(index(row),index(row),{RecordRole,SubtitleRole,ThumbnailRole,ProgressRole,OutputRole,Qt::ToolTipRole,Qt::AccessibleTextRole});
   // Nothing else repaints the rows that didn't change, so their ages would stop.
   if(timesMoved&&!rows_.isEmpty())emit dataChanged(index(0),index(rows_.size()-1),{CreatedRole});
