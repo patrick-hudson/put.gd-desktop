@@ -3422,19 +3422,25 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
  for(const auto& word:candidates){const auto text=normalized(word.text);plain.append(text);numbers.append(digitView(text));hex.append(hexView(text));}
  // #2085: the phone rule's own digit view, which keeps an ID's letter prefix (digitView). A bare group
  // of up to four digits before the word on its line ("555", "(555)", "+1"), not a column apart, is a phone's.
- QList<QString> phoneDigits;
- static const QRegularExpression split(QStringLiteral("^[^\\w+]*[SB][0-9OlIi]{1,3}$"));
- {static const QRegularExpression group(QStringLiteral("^[(+]?\\d{1,4}\\)?$"));
+ QList<QString> phoneDigits;QList<bool> splitTail(plain.size(),false);
+ {static const QRegularExpression group(QStringLiteral("^[(+]?\\d{1,4}\\)?$")),split(QStringLiteral("^[^\\w+]*[SB][0-9OlIi]{1,3}$")),
+   tail(QStringLiteral("^\\d{1,3}-\\d{2,4}[,;]?$"));
   // A short S or B word that recognition split off an ID (B6 73-4266, no wider apart than a word space)
-  // reads on into the next word, unless a word that names a phone comes right before it (Tel B6 73-4266).
+  // reads on into the next word when that word is the ID's tail: one hyphen and fewer than seven digits,
+  // so no phone of its own (B6 555-0143 and Suite B6 555-201-3344 keep their phones). A word that names a
+  // phone right before it, in the same column, keeps it a phone (Tel B6 73-4266).
   for(qsizetype i=0;i<plain.size();++i){
+   const bool sameRun=i>0&&candidates.at(i-1).line==candidates.at(i).line&&!columnGap(plain,candidates,int(i));
+   const bool afterGroup=sameRun&&group.match(plain.at(i-1)).hasMatch();
    QString next;
-   const bool labelled=i>0&&candidates.at(i-1).line==candidates.at(i).line&&namesPhone(QString(plain.at(i-1)).remove(QRegularExpression(QStringLiteral("[:.=#]+$"))));
-   if(!labelled&&i+1<plain.size()&&candidates.at(i+1).line==candidates.at(i).line&&split.match(plain.at(i)).hasMatch()){
+   if(!(sameRun&&namesPhone(plain.at(i-1)))&&i+1<plain.size()&&candidates.at(i+1).line==candidates.at(i).line&&split.match(plain.at(i)).hasMatch()
+      &&tail.match(numbers.at(i+1)).hasMatch()&&digits(numbers.at(i+1))<7){
     const auto& a=candidates.at(i).rect;const auto& b=candidates.at(i+1).rect;
-    if(b.left()>=a.left()&&b.left()-a.right()<=1.5*double(a.width())/qMax<qsizetype>(1,plain.at(i).size()))next=plain.at(i+1);
+    if(b.left()>=a.left()&&b.left()-a.right()<=1.5*double(a.width())/qMax<qsizetype>(1,plain.at(i).size()))next=numbers.at(i+1);
    }
-   phoneDigits.append(digitView(plain.at(i),true,i>0&&candidates.at(i-1).line==candidates.at(i).line&&!columnGap(plain,candidates,int(i))&&group.match(plain.at(i-1)).hasMatch(),next));
+   phoneDigits.append(digitView(plain.at(i),true,afterGroup,next));
+   // The tail is set aside only when reading on is what kept the letter (BI5 555-0143 keeps its phone).
+   if(!next.isEmpty()&&phoneDigits.last()!=digitView(plain.at(i),true,afterGroup))splitTail[i+1]=true;
   }}
  const auto email=emailView(plain,candidates);
  const QList<QString>* views[4]={&plain,&numbers,&hex,&email};
@@ -3516,7 +3522,7 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
       static const QRegularExpression prefix(QStringLiteral("^[^\\w+]*[A-Za-z][A-Za-z0-9]+-$"));
       const auto& left=plain.at(a);const auto& ra=candidates.at(a).rect;const auto& rb=candidates.at(b).rect;
       const double glyph=double(ra.width())/qMax<qsizetype>(1,left.size());
-      if(candidates.at(a).line==candidates.at(b).line&&rb.left()>=ra.left()&&rb.left()-ra.right()<=1.5*glyph&&((prefix.match(left).hasMatch()&&!namesPhone(left.chopped(1)))||(split.match(left).hasMatch()&&phoneDigits.at(a)!=numbers.at(a)))){
+      if(candidates.at(a).line==candidates.at(b).line&&rb.left()>=ra.left()&&rb.left()-ra.right()<=1.5*glyph&&((prefix.match(left).hasMatch()&&!namesPhone(left.chopped(1)))||(b==a+1&&splitTail.at(b)))){
        // Only the tail itself: a phone after it is matched as usual (SO- 202673556 555-201-3344).
        // The tail's own digits, not the rest of its word: a phone in the next CSV cell is matched too
        // (SO- 202673556,555-201-3344).

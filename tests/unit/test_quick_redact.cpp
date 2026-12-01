@@ -315,6 +315,8 @@ private slots:
   // (#2076's sweep) are no phone numbers; a phone beside them still is.
   QTest::newRow("letter-prefixed order IDs and SKUs are no phone")<<"SO-202690544 | S0-202624602 | SO0-202670695 | (SO-202618505 | 13_|SO-202657843 | B673-4266 | Bi57-3100 | S0- 202673556, | SO- 202641643"<<QStringList{"phone"}<<QStringList{};
   QTest::newRow("a SKU that recognition split after its first digit is no phone")<<"CUST-242153 B6 73-4266 6"<<QStringList{"phone"}<<QStringList{};
+  QTest::newRow("a phone after a short S or B word is a phone")<<"Office B1 555-201-3344 | Suite B6 555-0143 | Tel: BI5 555-0143 | SO2 555 0143 | Unit S4 202-555-0143"<<QStringList{"phone"}
+   <<QStringList{"phone: B1 555-201-3344","phone: B6 555-0143","phone: 555-0143","phone: 555 0143","phone: S4 202-555-0143"};
   QTest::newRow("a labelled phone with a misread first digit is a phone")<<"Tel: B6 73-4266 | Phone B6 73-4266"<<QStringList{"phone"}<<QStringList{"phone: B6 73-4266","phone: B6 73-4266"};
   QTest::newRow("comma-joined CSV cells are no phone")<<"SO-202624602,2026-11-09,2026-11-10 | S0-202690544, | B673-4266,6,268.09,1869.96, | CUST-436452,A496-2133,8,126.97,8734.18"<<QStringList{"phone"}<<QStringList{};
   QTest::newRow("spreadsheet amounts side by side are no phone")<<"446.41 16406.68 | 889 2601.65 | 2 507.49 4251.24"<<QStringList{"phone"}<<QStringList{};
