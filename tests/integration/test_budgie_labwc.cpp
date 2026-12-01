@@ -3,7 +3,14 @@
 #include "platform/wayland/CaptureConnection.h"
 #include <wayland-client.h>
 #include <sys/socket.h>
+#include <sys/un.h>
+#include <fcntl.h>
+#include <poll.h>
 #include <unistd.h>
+#include <atomic>
+#include <cstring>
+#include <thread>
+#include <vector>
 // The Budgie adapter's lock-screen refusal (#1385) and the shared Wayland
 // capture's visibility witness against a real headless labwc (#1275):
 // WLR_BACKENDS=headless WLR_RENDERER=pixman, two outputs, and a real
@@ -15,9 +22,12 @@
 #include "platform/wayland/WaylandOutputs.h"
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QProcess>
+#include <QSet>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QTemporaryFile>
 #include <QtTest>
 #include "fixtures/Waits.h"
 
@@ -30,6 +40,105 @@ struct BudgieCaptureTestAccess {
 using namespace putgd;
 namespace {
 template<typename T> bool waitFor(T condition,int ms=10000){return putgd::test::waitFor(std::move(condition),ms);}
+// One client's connection to labwc, passed through unchanged except that its
+// data-control devices never hear that the selection became empty. Hyprland
+// 0.56 sends no such event when the owner of the selection quits, and
+// putgd-clipboard-keeper must not depend on it.
+class SilentClearProxy {
+ QString upstream_,path_;int listen_=-1,wake_[2]{-1,-1};std::thread thread_;
+ std::atomic_int selections_{0},hidden_{0};
+ // Request-side bookkeeping, on the proxy's thread only.
+ quint32 registry_=0;QSet<quint32> managers_,devices_;
+ static quint32 word(const QByteArray& message,int at){quint32 value=0;std::memcpy(&value,message.constData()+at,sizeof value);return value;}
+ void noteRequest(quint32 id,quint32 opcode,const QByteArray& message){
+  if(id==1&&opcode==1&&message.size()>=12)registry_=word(message,8); // wl_display.get_registry
+  else if(id==registry_&&opcode==0&&message.size()>=16){ // wl_registry.bind(name, interface, version, id)
+   const auto length=int(word(message,12));const int padded=(length+3)&~3;if(message.size()<16+padded+8)return;
+   const auto interface=QByteArray(message.constData()+16,std::max(0,length-1));
+   if(interface=="ext_data_control_manager_v1"||interface=="zwlr_data_control_manager_v1")managers_.insert(word(message,16+padded+4));
+  }
+  else if(managers_.contains(id)&&opcode==1&&message.size()>=12)devices_.insert(word(message,8)); // get_data_device
+  else if(devices_.contains(id)&&opcode==1)devices_.remove(id); // destroy
+ }
+ bool keepEvent(quint32 id,quint32 opcode,const QByteArray& message){
+  if(!devices_.contains(id)||opcode!=1||message.size()!=12)return true; // only selection(offer)
+  if(word(message,8)==0){++hidden_;return false;}
+  ++selections_;return true;
+ }
+ static bool sendAll(int fd,const QByteArray& data,std::vector<int>& fds){
+  qsizetype sent=0;
+  while(sent<data.size()){
+   iovec io{const_cast<char*>(data.constData()+sent),size_t(data.size()-sent)};msghdr m{};m.msg_iov=&io;m.msg_iovlen=1;
+   std::vector<char> control;
+   if(!fds.empty()){control.assign(CMSG_SPACE(sizeof(int)*fds.size()),0);m.msg_control=control.data();m.msg_controllen=control.size();
+    auto* header=CMSG_FIRSTHDR(&m);header->cmsg_level=SOL_SOCKET;header->cmsg_type=SCM_RIGHTS;header->cmsg_len=CMSG_LEN(sizeof(int)*fds.size());std::memcpy(CMSG_DATA(header),fds.data(),sizeof(int)*fds.size());}
+   const auto written=::sendmsg(fd,&m,MSG_NOSIGNAL);
+   if(written<0&&errno==EINTR)continue;
+   if(written<=0)return false;
+   for(const int passed:fds)::close(passed);
+   fds.clear();sent+=written;
+  }
+  return true;
+ }
+ // Reads what is there, then forwards each whole message that is kept, with any descriptors.
+ bool pump(int from,int to,QByteArray& buffer,std::vector<int>& fds,bool events){
+  char data[4096];alignas(cmsghdr) char control[CMSG_SPACE(sizeof(int)*28)];
+  iovec io{data,sizeof data};msghdr m{};m.msg_iov=&io;m.msg_iovlen=1;m.msg_control=control;m.msg_controllen=sizeof control;
+  const auto got=::recvmsg(from,&m,MSG_CMSG_CLOEXEC);
+  if(got<=0)return false;
+  for(auto* header=CMSG_FIRSTHDR(&m);header;header=CMSG_NXTHDR(&m,header))if(header->cmsg_level==SOL_SOCKET&&header->cmsg_type==SCM_RIGHTS){
+   const auto count=(header->cmsg_len-CMSG_LEN(0))/sizeof(int);const auto* passed=reinterpret_cast<const int*>(CMSG_DATA(header));fds.insert(fds.end(),passed,passed+count);}
+  buffer.append(data,got);
+  QByteArray out;
+  while(buffer.size()>=8){
+   const auto id=word(buffer,0),header=word(buffer,4);const int size=int(header>>16);
+   if(size<8)return false;
+   if(buffer.size()<size)break;
+   const auto message=buffer.left(size);buffer.remove(0,size);
+   if(events?keepEvent(id,header&0xffff,message):(noteRequest(id,header&0xffff,message),true))out+=message;
+  }
+  return out.isEmpty()||sendAll(to,out,fds);
+ }
+ void run(){
+  pollfd waiting[2]{{listen_,POLLIN,0},{wake_[0],POLLIN,0}};
+  if(::poll(waiting,2,-1)<=0||!(waiting[0].revents&POLLIN))return;
+  const int client=::accept4(listen_,nullptr,nullptr,SOCK_CLOEXEC);
+  const int server=::socket(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC,0);
+  sockaddr_un address{};address.sun_family=AF_UNIX;const auto path=upstream_.toLocal8Bit();std::memcpy(address.sun_path,path.constData(),size_t(path.size()));
+  if(client>=0&&server>=0&&::connect(server,reinterpret_cast<sockaddr*>(&address),sizeof address)==0){
+   QByteArray requests,events;std::vector<int> requestFds,eventFds;
+   for(;;){
+    pollfd ready[3]{{client,POLLIN,0},{server,POLLIN,0},{wake_[0],POLLIN,0}};
+    if(::poll(ready,3,-1)<0){if(errno==EINTR)continue;break;}
+    if(ready[2].revents)break;
+    if(ready[0].revents&&!pump(client,server,requests,requestFds,false))break;
+    if(ready[1].revents&&!pump(server,client,events,eventFds,true))break;
+   }
+   for(const int fd:requestFds)::close(fd);
+   for(const int fd:eventFds)::close(fd);
+  }
+  if(client>=0)::close(client);
+  if(server>=0)::close(server);
+ }
+public:
+ SilentClearProxy(QString upstream,QString path):upstream_(std::move(upstream)),path_(std::move(path)){}
+ ~SilentClearProxy(){
+  if(thread_.joinable()){const char byte=0;(void)!::write(wake_[1],&byte,1);thread_.join();}
+  for(const int fd:{listen_,wake_[0],wake_[1]})if(fd>=0)::close(fd);
+  if(!path_.isEmpty())QFile::remove(path_);
+ }
+ bool start(){
+  sockaddr_un address{};address.sun_family=AF_UNIX;const auto path=path_.toLocal8Bit();
+  if(path.size()>=qsizetype(sizeof address.sun_path)||upstream_.toLocal8Bit().size()>=qsizetype(sizeof address.sun_path))return false;
+  std::memcpy(address.sun_path,path.constData(),size_t(path.size()));
+  listen_=::socket(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC,0);
+  if(listen_<0||::bind(listen_,reinterpret_cast<sockaddr*>(&address),sizeof address)<0||::listen(listen_,1)<0||::pipe2(wake_,O_CLOEXEC)<0)return false;
+  thread_=std::thread([this]{run();});return true;
+ }
+ // Selections with an offer the client was told of, and the empty ones it wasn't.
+ int selections()const{return selections_.load();}
+ int hidden()const{return hidden_.load();}
+};
 }
 class BudgieLabwcTest:public QObject {
  Q_OBJECT
@@ -174,6 +283,36 @@ private slots:
   QVERIFY(waitFor([&]{return done;},5000));
   QCOMPARE(result.error.code,QString("session_locked"));
   QVERIFY(result.payload.image.isNull());
+ }
+ // putgd-clipboard-keeper starts while the resident still owns the selection. On
+ // Hyprland nothing then tells it that the resident has gone: it has to ask, or
+ // the link copied before Quit is lost.
+ void keeperTakesOverWhenNoEventSaysTheOwnerLeft(){
+  if(wlCopy_.isEmpty()||wlPaste_.isEmpty())QSKIP("wl-clipboard is not installed");
+  const auto keeper=QCoreApplication::applicationDirPath()+"/putgd-clipboard-keeper";
+  if(!QFileInfo(keeper).isExecutable())QSKIP("putgd-clipboard-keeper is not built");
+  SilentClearProxy proxy(runtime_.filePath(qEnvironmentVariable("WAYLAND_DISPLAY")),runtime_.filePath("wayland-silent"));QVERIFY(proxy.start());
+  const QByteArray token="application/x-putgd-result-silentclear",link="https://put.gd/x/kept";
+  // The resident's copy carries its token type; the owner quits later.
+  QProcess owner;owner.start(wlCopy_,{"--foreground","--type",QString::fromLatin1(token),"owned"});
+  auto stopOwner=qScopeGuard([&]{if(owner.state()!=QProcess::NotRunning){owner.kill();owner.waitForFinished(3000);}});
+  QVERIFY(waitFor([&]{return paste({"--list-types"}).contains(token);},5000));
+  // ClipboardKeeperFormat.h: magic, count, then name (with its NUL), zero, size, name, data.
+  QTemporaryFile payload;QVERIFY(payload.open());QByteArray bytes("PUTGDCK1",8);
+  const QList<QPair<QByteArray,QByteArray>> entries{{token,{}},{"text/plain;charset=utf-8",link},{"text/plain",link}};
+  const quint32 count=quint32(entries.size());bytes.append(reinterpret_cast<const char*>(&count),sizeof count);
+  for(const auto& [name,data]:entries){const quint32 sizes[2]{quint32(name.size()+1),0};const quint64 dataBytes=quint64(data.size());
+   bytes.append(reinterpret_cast<const char*>(sizes),sizeof sizes).append(reinterpret_cast<const char*>(&dataBytes),sizeof dataBytes).append(name).append('\0').append(data);}
+  QCOMPARE(payload.write(bytes),bytes.size());payload.close();
+  QProcess kept;auto environment=QProcessEnvironment::systemEnvironment();environment.insert("WAYLAND_DISPLAY","wayland-silent");
+  kept.setProcessEnvironment(environment);kept.setStandardInputFile(payload.fileName());kept.start(keeper,{});QVERIFY(kept.waitForStarted(5000));
+  auto stopKeeper=qScopeGuard([&]{if(kept.state()!=QProcess::NotRunning){kept.kill();kept.waitForFinished(3000);}});
+  // The keeper has been told of the owner's selection, so it waits for the owner to leave.
+  QVERIFY(waitFor([&]{return proxy.selections()>0;},5000));
+  owner.terminate();QVERIFY(owner.waitForFinished(5000));
+  QVERIFY2(waitFor([&]{return paste()==link;},3000),"the keeper did not take over the selection its owner left");
+  QVERIFY(proxy.hidden()>0); // labwc did announce the empty selection; the keeper never heard it.
+  takeClipboard("copied after keeping");QVERIFY(waitFor([&]{return kept.state()==QProcess::NotRunning;},5000));
  }
  void nothingIsKeptWhenAnotherAppOwnsTheClipboard(){
   if(wlCopy_.isEmpty()||wlPaste_.isEmpty())QSKIP("wl-clipboard is not installed");

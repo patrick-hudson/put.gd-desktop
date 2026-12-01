@@ -514,6 +514,7 @@ void CustomUploaderPanel::openImport() {
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setWindowTitle("Import a ShareX custom uploader — put.gd");
     dialog->setModal(true);
+    Ui::frameDialog(dialog);
     dialog->setMinimumWidth(Ui::scaled(520));
     auto* root = new QVBoxLayout(dialog);
     root->setContentsMargins(space(Space::xl), space(Space::xl), space(Space::xl), space(Space::l));

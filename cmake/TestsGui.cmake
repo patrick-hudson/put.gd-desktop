@@ -68,6 +68,15 @@
   target_link_libraries(test_gui_application PRIVATE putgd_ui_application putgd_app Qt6::Test)
   add_test(NAME gui_application COMMAND test_gui_application)
   set_tests_properties(gui_application PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+  # put.gd's dialogs keep the safe choice on Enter and Escape and draw as put.gd's panel.
+  add_executable(test_gui_dialogs tests/gui/test_dialogs.cpp)
+  target_include_directories(test_gui_dialogs PRIVATE tests src)
+  target_link_libraries(test_gui_dialogs PRIVATE putgd_ui Qt6::Test)
+  add_test(NAME gui_dialogs COMMAND test_gui_dialogs)
+  # A real desktop's width (1366 px): QMessageBox sizes itself against half the screen.
+  set_tests_properties(gui_dialogs PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/offscreen-one-monitor.json" TIMEOUT 60)
+  # Its wide heading is measured at text scale 1, whatever the shell or the system font says.
+  set_tests_properties(gui_dialogs PROPERTIES ENVIRONMENT_MODIFICATION "PUTGD_TEXT_SCALE=set:1")
   # Contrast ratios in both schemes. Labelled `nightly`: CI's pull request test
   # step excludes the label, so it runs on pushes to nightly only.
   add_executable(test_gui_theme tests/gui/test_theme.cpp)

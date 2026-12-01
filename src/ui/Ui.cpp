@@ -23,7 +23,6 @@
 #include <QLineEdit>
 #include <QMainWindow>
 #include <QMenu>
-#include <QMessageBox>
 #include <QMouseEvent>
 #include <QContextMenuEvent>
 #include <QPainter>
@@ -834,8 +833,13 @@ int Style::styleHint(StyleHint hint, const QStyleOption* option, const QWidget* 
     case SH_DialogButtonBox_ButtonsHaveIcons: return 0;
     case SH_ScrollBar_Transient: return 0;
     case SH_Widget_Animation_Duration: return 110;
+    // put.gd dialogs show no permanent mnemonic underlines (the colour picker's labels); the shortcuts still work.
+    case SH_UnderlineShortcut:
+        if (widget && widget->window() && widget->window()->property("uiDialog").toBool()) return 0;
+        return QProxyStyle::styleHint(hint, option, widget, data);
     case SH_DialogButtonLayout:
-        if (widget && widget->window()->objectName() == "confirmAction") return QDialogButtonBox::GnomeLayout;
+        // put.gd dialogs (Dialog.h) put the safe choice first and the named action last, on the right.
+        if (widget && widget->window()->property("uiDialog").toBool()) return QDialogButtonBox::GnomeLayout;
         return QProxyStyle::styleHint(hint, option, widget, data);
     default: return QProxyStyle::styleHint(hint, option, widget, data);
     }
@@ -1150,6 +1154,14 @@ void Style::drawPrimitive(PrimitiveElement element, const QStyleOption* option, 
             if (widget->objectName() == "historySummary") return;
             field(p, option->rect, option, widget, widget->hasFocus());
             return;
+        }
+        // The colour picker's wells and preview: a hairline edge, so white shows on a white card.
+        if (widget && (QByteArray(widget->metaObject()->className()).endsWith("QWellArray") || QByteArray(widget->metaObject()->className()).endsWith("QColorShowLabel"))) {
+            p->save();
+            p->setPen(QPen(c.borderStrong, 1));
+            p->setBrush(Qt::NoBrush);
+            p->drawRect(QRectF(option->rect).adjusted(0.5, 0.5, -0.5, -0.5));
+            p->restore();
         }
         return;
     }
@@ -2259,104 +2271,6 @@ void NavigationDelegate::paint(QPainter* p, const QStyleOptionViewItem& option, 
     }
 }
 
-namespace {
-class Confirmation final : public QMessageBox {
-public:
-    using QMessageBox::QMessageBox;
-protected:
-    void showEvent(QShowEvent* event) override {
-        QMessageBox::showEvent(event);
-        auto* grid = qobject_cast<QGridLayout*>(layout());
-        auto* title = findChild<QLabel*>("qt_msgbox_label");
-        auto* body = findChild<QLabel*>("qt_msgbox_informativelabel");
-        auto* buttons = findChild<QDialogButtonBox*>();
-        if (!grid || !title || !buttons) return;
-        while (auto* item = grid->takeAt(0)) delete item;
-        for (int row = 0; row < grid->rowCount(); ++row) { grid->setRowMinimumHeight(row, 0); grid->setRowStretch(row, 0); }
-        grid->setSpacing(0);
-        grid->setContentsMargins(space(Space::xl), space(Space::l) + space(Space::xs), space(Space::xl), space(Space::l));
-        for (int column = 0; column < grid->columnCount(); ++column) { grid->setColumnMinimumWidth(column, 0); grid->setColumnStretch(column, 0); }
-        title->setAlignment(Qt::AlignLeft | Qt::AlignTop);
-        grid->addWidget(title, 0, 0);
-        if (body) {
-            body->setContentsMargins(0, 0, 0, 0);
-            body->setAlignment(Qt::AlignLeft | Qt::AlignTop);
-            grid->setRowMinimumHeight(1, space(Space::m));
-            grid->addWidget(body, 2, 0);
-        }
-        grid->setRowMinimumHeight(3, space(Space::l));
-        grid->addWidget(buttons, 4, 0);
-        const auto margins = grid->contentsMargins();
-        const int available = screen()->availableGeometry().width() - 2 * space(Space::xl) - margins.left() - margins.right();
-        title->ensurePolished();
-        const int naturalTitle = title->fontMetrics().size(Qt::TextExpandTabs, title->text()).width();
-        const int natural = std::max(naturalTitle,
-            body ? body->fontMetrics().size(Qt::TextExpandTabs, body->text()).width() : 0);
-        const int contentWidth = std::max(1, std::min({scaled(420), available, natural}));
-        int titleWidth = contentWidth;
-        if (naturalTitle > contentWidth) {
-            const auto linesAt = [&](int width) {
-                QTextLayout text(title->text(), title->font());
-                QTextOption option; option.setWrapMode(QTextOption::WordWrap); text.setTextOption(option);
-                text.beginLayout();
-                int lines = 0;
-                for (auto line = text.createLine(); line.isValid(); line = text.createLine()) { line.setLineWidth(width); ++lines; }
-                text.endLayout();
-                return lines;
-            };
-            const int lines = linesAt(contentWidth);
-            int low = 1, high = contentWidth;
-            // Balance the title without changing its text or the shared column.
-            while (low < high) {
-                const int middle = (low + high) / 2;
-                if (linesAt(middle) <= lines) high = middle;
-                else low = middle + 1;
-            }
-            titleWidth = low;
-        }
-        title->setContentsMargins(0, 0, contentWidth - titleWidth, 0);
-        title->setFixedWidth(contentWidth);
-        if (body) body->setFixedWidth(contentWidth);
-        grid->activate();
-        adjustSize();
-    }
-};
-}
-QMessageBox* confirm(QWidget* parent, const QString& title, const QString& text, const QString& action, const QString& safe, bool destructive) {
-    const int split = text.indexOf('\n');
-    auto* box = new Confirmation(QMessageBox::NoIcon, title, split < 0 ? text : text.left(split), QMessageBox::Yes | QMessageBox::Cancel, parent);
-    box->setObjectName(QStringLiteral("confirmAction"));
-    box->setProperty("confirmationText", text);
-    // QMessageBox constructed its button box before it had our component name.
-    if (auto* buttons = box->findChild<QDialogButtonBox*>()) {
-        QEvent change(QEvent::StyleChange);
-        QCoreApplication::sendEvent(buttons, &change);
-    }
-    box->setTextFormat(Qt::PlainText);
-    if (split >= 0) box->setInformativeText(text.mid(split + 1).trimmed());
-    if (auto* question = box->findChild<QLabel*>("qt_msgbox_label")) Ui::role(question, "strong");
-    if (auto* consequence = box->findChild<QLabel*>("qt_msgbox_informativelabel")) Ui::role(consequence, "secondary");
-    if (auto* grid = qobject_cast<QGridLayout*>(box->layout())) grid->setVerticalSpacing(4);
-    auto* yes = box->button(QMessageBox::Yes);
-    yes->setObjectName("confirmDiscard");
-    yes->setText(action);
-    yes->setAccessibleName(action);
-    yes->setProperty("visualRole", destructive ? "danger" : "primary");
-    auto* keep = box->button(QMessageBox::Cancel);
-    keep->setText(safe);
-    keep->setAccessibleName(safe);
-    box->setDefaultButton(QMessageBox::Cancel);
-    box->setEscapeButton(QMessageBox::Cancel);
-    box->setWindowModality(Qt::WindowModal);
-    keep->setFocus();
-    return box;
-}
-
-bool confirm(QWidget* parent, const QString& title, const QString& text, const QString& action, bool destructive) {
-    std::unique_ptr<QMessageBox> box(confirm(parent, title, text, action, QStringLiteral("Cancel"), destructive));
-    return box->exec() == QMessageBox::Yes;
-}
-
 void alignForms(QWidget* page, const QList<QFormLayout*>& sharedForms) {
     const auto forms = page->findChildren<QFormLayout*>();
     for (auto* form : forms) {
@@ -3148,9 +3062,6 @@ QToolButton* helpButton(const QString& title,const QString& description,QWidget*
   }
   note->setVisible(open);button->setAccessibleDescription(open?"Explanation shown. "+description:description);
  });return button;
-}
-void showHelp(const QString& title,const QString& description,QWidget* parent){
- auto* dialog=new QMessageBox(QMessageBox::NoIcon,QStringLiteral("Help — put.gd"),title,QMessageBox::Close,parent);dialog->setObjectName("settingHelpDialog");dialog->setAttribute(Qt::WA_DeleteOnClose);dialog->setTextFormat(Qt::PlainText);dialog->setInformativeText(description);dialog->open();
 }
 QWidget* settingLabel(const QString& title,const QString& description,QWidget* control,QWidget* parent){
  if(!qobject_cast<QLabel*>(control))control->setMinimumHeight(qMax(control->minimumHeight(),Ui::scaled(Ui::Metric::control)));

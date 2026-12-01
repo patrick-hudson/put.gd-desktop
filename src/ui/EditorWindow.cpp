@@ -22,7 +22,6 @@
 #include "core/Settings.h"
 #include <QButtonGroup>
 #include <QCloseEvent>
-#include <QColorDialog>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFontComboBox>
@@ -534,8 +533,7 @@ void EditorWindow::pickCustomColor(){
  const auto* shape=doc_.find(canvas_->selected());
  const bool highlight=canvas_->tool()==Tool::Highlight||(shape&&shape->kind==editor::Shape::Kind::Highlight);
  // The dialog's own custom-color grid shows the same recent picks.
- for(int i=0;i<QColorDialog::customCount();++i)QColorDialog::setCustomColor(i,i<recentColors_.size()?QColor(recentColors_[i]):QColor(Qt::white));
- const auto color=QColorDialog::getColor(highlight?highlightColor_:annotationColor_,this,"Custom color — put.gd");
+ const auto color=Ui::chooseColor(highlight?highlightColor_:annotationColor_,this,"Custom color — put.gd",recentColors_);
  if(!color.isValid())return;
  // Palette colors are already one click away; only custom colors are remembered.
  bool palette=false;for(auto* swatch:std::as_const(swatches_))palette=palette||swatch->property("swatchColor").value<QColor>()==color;

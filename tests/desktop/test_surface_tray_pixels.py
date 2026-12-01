@@ -202,6 +202,23 @@ class TheOpenMenu(unittest.TestCase):
                                                           'Capture scrolling region', 'Edit image')]
         self.assertEqual([m and m['text'] for m in tp.align(scroll, seen)],
                          ['Capture scrolling region', 'Capture region & edit', None, 'Edit image'])
+        # Omarchy cuts the long row to its card's width, and tesseract reads "regio…" as "regio." (v26.1201.7650):
+        # one row each, the cut one read as Capture scrolling region & edit.
+        cut = [dict(text=t, rect=[0, 0, 1, 1]) for t in ('Capture scrolling region', 'Capture region & edit',
+                                                         'Capture scrolling regio.', 'Edit image >')]
+        self.assertEqual(tp.repeated_labels(scroll, cut), [])
+        self.assertEqual(tp.unknown_lines(scroll, cut), [])
+        self.assertEqual([m and m['text'] for m in tp.align(scroll, cut)], [l['text'] for l in cut])
+        self.assertEqual(tp.repeated_labels(scroll, cut + [dict(cut[0])]), ['Capture scrolling region'])
+        self.assertTrue(tp.repeated_labels(scroll, cut + [dict(cut[2])]))  # two cut lines are one row too many
+        # A whole row OCR ends with a stray period stays that row, not the longer one it starts.
+        stray = [dict(l) for l in seen]
+        stray[2] = dict(text='Capture scrolling region.', rect=[0, 0, 1, 1])
+        self.assertEqual([m and m['text'] for m in tp.align(scroll, stray)],
+                         ['Capture scrolling region', 'Capture region & edit', None, 'Edit image'])
+        self.assertEqual(tp.repeated_labels(scroll, stray), ['Capture scrolling region'])
+        self.assertLess(tp.label_score('Capture region', 'Capture.'), .85)  # too short to stand for a row
+        self.assertLess(tp.label_score('Copy image from region', 'Copy image.'), .85)  # a cut keeps most of the label
 
     def test_a_mark_read_from_the_menu_corner_does_not_move_the_row_box(self):
         # Budgie, 2026-11-21: the menu's corner read as '‘' (15x43 px) on the first line moved the
