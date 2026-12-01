@@ -756,10 +756,18 @@ to those exact runtime bytes, not to the ICU source package or a system `genrb`.
 No new upstream patch or ICU ABI substitution is needed for this disposition.
 The ICU acceptance expires on 2027-01-21 and does not cover other CVEs.
 
+The same evidence file records the SQLite 3.54.1 that Qt 6.12.1 embeds (#1210).
+CVE-2026-119586 matches it by version alone: the bug is in the `.recover` command
+of the `sqlite3` command-line shell, which is not part of the `sqlite3.c`
+amalgamation Qt compiles, and the AppImage ships no `sqlite3` executable. Its
+acceptance is bound to the qtbase commit and the exact `libqsqlite.so`, and
+expires on 2027-03-01. Its evidence is the published `v26.1130.7495-nightly`
+AppImage and its SBOM, not the #1249 package described below.
+
 The evidence package is the development-identity AppImage of pull request
 #1249 (CI run 42393675852), not a published nightly or stable draft. Each
 later package must satisfy the fingerprint guards of the acceptances still in
-`policy.json` (ICU, HarfBuzz, SQLite), and the exact stable draft still requires its current scan and other
+`policy.json` (ICU and SQLite), and the exact stable draft still requires its current scan and other
 release acceptance. The [remaining-findings assessment](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-24-release-blockers-511-416-419/README.md)
 checks the exact source behind libtiff CVE-2026-4775 and GStreamer CVE-2025-3887.
 Qt's pinned libtiff already contains all four upstream overflow corrections.

@@ -19,6 +19,15 @@
       "expires": "2027-01-21",
       "issue": 511,
       "evidence": "packaging/sbom/dispositions/511.json"
+    },
+    {
+      "id": "CVE-2026-119586",
+      "component": "sqlite",
+      "scope": "appimage-sqlite-3.54.1",
+      "reason": "Affected code is not built or shipped: the .recover command of SQLite's command-line shell (src/shell.c.in) and its recover extension (ext/recover/sqlite3recover.c). Qt 6.12.1's driver compiles only the sqlite3.c amalgamation, which contains neither, and the AppImage ships no sqlite3 executable; verified against the Qt source and the exact libqsqlite.so.",
+      "expires": "2027-03-01",
+      "issue": 1210,
+      "evidence": "packaging/sbom/dispositions/511.json"
     }
   ],
   "scopes": {
@@ -29,6 +38,16 @@
       "properties": {
         "putgd:commit": "680f521746a3bd6a86f25f25ee50a62d88b489cf",
         "putgd:filesSha256": "21a40d23f96b21706481da95efd2205f6a93216d052f1afc83b640d2decfefd3",
+        "putgd:toolsAbsent": "true"
+      }
+    },
+    "appimage-sqlite-3.54.1": {
+      "package": "appimage",
+      "component": "sqlite",
+      "version": "3.54.1",
+      "properties": {
+        "putgd:commit": "5af1a37e31a869cd6eb8a73d82e2c71a450e6634",
+        "putgd:filesSha256": "0b18cdf1ef375141a175b0d32cdaca18188340bcf7b488a0766782456febd971",
         "putgd:toolsAbsent": "true"
       }
     }

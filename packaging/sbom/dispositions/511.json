@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "issue": "https://github.com/patrick-hudson/put.gd-desktop/issues/511",
   "reviewDate": "2026-10-23",
-  "scope": "Only the audited AppImage ICU build. Does not waive other CVEs, native/system dependencies or release/desktop acceptance. The HarfBuzz (#1055) and SQLite (#1210) dispositions below were retired when Qt 6.12.1 shipped the fixed versions (#2168); they stay as the audit record.",
+  "scope": "Only the audited AppImage ICU build and Qt 6.12.1's embedded SQLite driver. Does not waive other CVEs, native/system dependencies or release/desktop acceptance. The HarfBuzz (#1055) and SQLite 3.53.4 (#1210, under sqlite.previous) dispositions below were retired when Qt 6.12.1 shipped the fixed versions (#2168); they stay as the audit record.",
   "package": {
     "ciRun": 42393675852,
     "ciArtifact": 13582763892,
@@ -33,6 +33,16 @@
       "properties": {
         "putgd:commit": "680f521746a3bd6a86f25f25ee50a62d88b489cf",
         "putgd:filesSha256": "21a40d23f96b21706481da95efd2205f6a93216d052f1afc83b640d2decfefd3",
+        "putgd:toolsAbsent": "true"
+      }
+    },
+    "appimage-sqlite-3.54.1": {
+      "package": "appimage",
+      "component": "sqlite",
+      "version": "3.54.1",
+      "properties": {
+        "putgd:commit": "5af1a37e31a869cd6eb8a73d82e2c71a450e6634",
+        "putgd:filesSha256": "0b18cdf1ef375141a175b0d32cdaca18188340bcf7b488a0766782456febd971",
         "putgd:toolsAbsent": "true"
       }
     }
@@ -390,24 +400,22 @@
   },
   "sqlite": {
     "issue": "https://github.com/patrick-hudson/put.gd-desktop/issues/1210",
-    "reviewDate": "2026-11-05",
+    "reviewDate": "2026-11-30",
     "ids": [
-      "CVE-2026-119373",
-      "CVE-2026-119374",
-      "CVE-2026-119379"
+      "CVE-2026-119586"
     ],
     "severity": "High",
-    "reportedFixVersions": [
-      "3.54.0"
-    ],
-    "qt": "6.12.0",
-    "version": "3.53.4",
-    "assessment": "CVE-2026-119379 is in the session extension, which is not built: Qt 6.12.0's driver does not define SQLITE_ENABLE_SESSION. CVE-2026-119373 and CVE-2026-119374 are in FTS5, which is built (SQLITE_ENABLE_FTS5) but not reached: put.gd has no FTS tables, virtual tables, ATTACH or load_extension, and its one QSQLITE connection site (HistoryStore) opens only history.sqlite in put.gd's own owner-only data folder. Triggering them takes a crafted database in that place, which means an attacker already running as the user.",
-    "decision": "Scoped disposition accepted by Patrick for the first stable, not an update: no Qt release carries SQLite 3.54 (v6.12.0 ships 3.53.4; the 6.12 branch has 3.54.1), and replacing the official driver would change its source, notices and SBOM just before release. Revisit when a Qt release ships SQLite >= 3.54.0. Unlike the HarfBuzz disposition, the FTS5 code does ship.",
+    "reportedFixVersions": [],
+    "qt": "6.12.1",
+    "version": "3.54.1",
+    "assessment": "CVE-2026-119586 is in the sqlite3 command-line shell: its .recover command copies dot-commands stored in a crafted database's sqlite_schema.sql values into its output verbatim (src/shell.c.in, ext/recover/sqlite3recover.c), and they run when that output is piped back into sqlite3. Neither file is part of the sqlite3.c amalgamation that Qt's driver compiles: Qt 6.12.1's src/3rdparty/sqlite holds only sqlite3.c and sqlite3.h, and that sqlite3.c has no sqlite3_recover code. The exact libqsqlite.so has no recover or shell symbols or strings and does not enable SQLITE_ENABLE_DBPAGE_VTAB, and the AppImage ships no sqlite3 executable. Grype matches it by CPE on the version alone (NVD range <= 3.54.1, no fix version), so it is reported today and would block a stable scan once a fix version is published.",
+    "decision": "Scoped acceptance added before a fix version appears, so a stable cut is not blocked by code the AppImage does not contain. It is bound to Qt 6.12.1's qtbase commit and the exact libqsqlite.so bytes; any Qt or driver change voids it. Revisit when Qt ships a newer SQLite.",
     "qtSource": {
       "repository": "https://github.com/qt/qtbase.git",
-      "commit": "025bdad181de241e81bf853c8a2d7bf3d19261a9",
+      "commit": "5af1a37e31a869cd6eb8a73d82e2c71a450e6634",
       "cmakeLists": "src/plugins/sqldrivers/sqlite/CMakeLists.txt",
+      "sqlite3cSha256": "0c657666d819f261cc4007526ad57e1669de9949df7a8ea847aa284a2bf0ee52",
+      "sourceId": "2026-10-16 14:45:20 555e07ef33f69a0957d24d8e555b702464a131d6f1607f4c3c1e4551e8e6ca76",
       "defines": [
         "SQLITE_ENABLE_COLUMN_METADATA",
         "SQLITE_ENABLE_FTS3",
@@ -417,14 +425,13 @@
         "SQLITE_ENABLE_GEOPOLY",
         "SQLITE_ENABLE_JSON1",
         "SQLITE_ENABLE_MATH_FUNCTIONS",
-        "SQLITE_ENABLE_RTREE",
-        "SQLITE_OMIT_COMPLETE"
+        "SQLITE_ENABLE_RTREE"
       ]
     },
     "binary": {
       "path": "usr/plugins/sqldrivers/libqsqlite.so",
-      "sha256": "5390e456cfec8e2981d9603100b98b917815945cb461fa1944002e6d5695b09b",
-      "bytes": 1630392,
+      "sha256": "ea086cf35d1b46ef14d5abc586a879017ae0945462da21dad706707a317adbae",
+      "bytes": 1646776,
       "compileOptions": [
         "ENABLE_COLUMN_METADATA",
         "ENABLE_FTS3",
@@ -433,24 +440,84 @@
         "ENABLE_FTS5",
         "ENABLE_GEOPOLY",
         "ENABLE_MATH_FUNCTIONS",
-        "ENABLE_RTREE",
-        "OMIT_COMPLETE"
+        "ENABLE_RTREE"
       ],
-      "source": "v26.1104.3892-nightly AppImage"
+      "source": "v26.1130.7495-nightly AppImage (sha256 cb4edc9a4854ef044979143d5ca3ef565a5ec755a4d55669eb2132b686ca3336)"
     },
-    "retired": {
-      "date": "2026-11-30",
-      "pullRequest": 2168,
-      "qt": "6.12.1",
-      "version": "3.54.1",
-      "reason": "Qt 6.12.1 bundles SQLite 3.54.1, at or above the reported fix version 3.54.0, so the AppImage no longer ships the affected version and the three exceptions are removed from policy.json."
+    "scan": {
+      "host": "Debian 13 physical builder 192.168.68.69 (SSH only)",
+      "sbom": "putgd-26.1130.7495-nightly-appimage.cdx.json",
+      "sbomSha256": "73befacc0f715d212d908b394928c1612a806820b8b211bd683f7550f539643e",
+      "grype": "0.122.1",
+      "database": "vulnerability-db_v6.1.10_2026-11-30T00:25:42Z_1796020194.tar.zst (built 2026-11-30T06:29:54Z)",
+      "result": "Stable-policy dry run (--released, --release-tag v26.1130.7495): 164 findings, 0 flagged. With the pre-PR policy CVE-2026-119586 (sqlite 3.54.1, no fix version) is reported; with this policy it is accepted until 2027-03-01. The other Critical/High findings are ICU CVE-2025-5222 (accepted) and GStreamer CVE-2025-3887 (not-fixed). No HarfBuzz, FFmpeg or other Qt-embedded finding remains at any severity.",
+      "policySha256": "9f2bdbdb2d5f4906ca2136383b3b97751bd322890ae2b8ccfd47fe35d66af1e6",
+      "vulnerabilityReportSha256": "4081e94412e705d40ddfd3b4907bcb87dff735ac1ebe868715050d0f35d1a61d"
+    },
+    "previous": {
+      "issue": "https://github.com/patrick-hudson/put.gd-desktop/issues/1210",
+      "reviewDate": "2026-11-05",
+      "ids": [
+        "CVE-2026-119373",
+        "CVE-2026-119374",
+        "CVE-2026-119379"
+      ],
+      "severity": "High",
+      "reportedFixVersions": [
+        "3.54.0"
+      ],
+      "qt": "6.12.0",
+      "version": "3.53.4",
+      "assessment": "CVE-2026-119379 is in the session extension, which is not built: Qt 6.12.0's driver does not define SQLITE_ENABLE_SESSION. CVE-2026-119373 and CVE-2026-119374 are in FTS5, which is built (SQLITE_ENABLE_FTS5) but not reached: put.gd has no FTS tables, virtual tables, ATTACH or load_extension, and its one QSQLITE connection site (HistoryStore) opens only history.sqlite in put.gd's own owner-only data folder. Triggering them takes a crafted database in that place, which means an attacker already running as the user.",
+      "decision": "Scoped disposition accepted by Patrick for the first stable, not an update: no Qt release carries SQLite 3.54 (v6.12.0 ships 3.53.4; the 6.12 branch has 3.54.1), and replacing the official driver would change its source, notices and SBOM just before release. Revisit when a Qt release ships SQLite >= 3.54.0. Unlike the HarfBuzz disposition, the FTS5 code does ship.",
+      "qtSource": {
+        "repository": "https://github.com/qt/qtbase.git",
+        "commit": "025bdad181de241e81bf853c8a2d7bf3d19261a9",
+        "cmakeLists": "src/plugins/sqldrivers/sqlite/CMakeLists.txt",
+        "defines": [
+          "SQLITE_ENABLE_COLUMN_METADATA",
+          "SQLITE_ENABLE_FTS3",
+          "SQLITE_ENABLE_FTS3_PARENTHESIS",
+          "SQLITE_ENABLE_FTS4",
+          "SQLITE_ENABLE_FTS5",
+          "SQLITE_ENABLE_GEOPOLY",
+          "SQLITE_ENABLE_JSON1",
+          "SQLITE_ENABLE_MATH_FUNCTIONS",
+          "SQLITE_ENABLE_RTREE",
+          "SQLITE_OMIT_COMPLETE"
+        ]
+      },
+      "binary": {
+        "path": "usr/plugins/sqldrivers/libqsqlite.so",
+        "sha256": "5390e456cfec8e2981d9603100b98b917815945cb461fa1944002e6d5695b09b",
+        "bytes": 1630392,
+        "compileOptions": [
+          "ENABLE_COLUMN_METADATA",
+          "ENABLE_FTS3",
+          "ENABLE_FTS3_PARENTHESIS",
+          "ENABLE_FTS4",
+          "ENABLE_FTS5",
+          "ENABLE_GEOPOLY",
+          "ENABLE_MATH_FUNCTIONS",
+          "ENABLE_RTREE",
+          "OMIT_COMPLETE"
+        ],
+        "source": "v26.1104.3892-nightly AppImage"
+      },
+      "retired": {
+        "date": "2026-11-30",
+        "pullRequest": 2168,
+        "qt": "6.12.1",
+        "version": "3.54.1",
+        "reason": "Qt 6.12.1 bundles SQLite 3.54.1, at or above the reported fix version 3.54.0, so the AppImage no longer ships the affected version and the three exceptions are removed from policy.json."
+      }
     }
   },
   "stillReported": [
-    "gstreamer1.0-plugins-bad and libgstreamer-plugins-bad1.0-0 CVE-2025-3887",
-    "sqlite CVE-2026-119586 (no fix version)"
+    "gstreamer1.0-plugins-bad and libgstreamer-plugins-bad1.0-0 CVE-2025-3887"
   ],
   "validation": {
+    "record": "Historical: the 2026-11-07 dry run of the #1249 package (Qt 6.12.0, SQLite 3.53.4) and the policy of that date. The SQLite 3.54.1 scan of the current policy is under sqlite.scan.",
     "state": "passed",
     "host": "Debian 13 physical builder 192.168.68.69 (SSH only)",
     "class": "Exact development-package vulnerability-policy dry run; no stable publication or graphical acceptance",
