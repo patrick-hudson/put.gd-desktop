@@ -17,7 +17,7 @@
     # The 10,000-row contract instruments SQLite and Qt as well as the app.
     set_tests_properties(history_contract PROPERTIES TIMEOUT 300)
   endif()
-  foreach(contract storage_contract cli config_reload storage_locations)
+  foreach(contract storage_contract cli config_reload storage_locations page_history)
     add_executable(test_${contract} tests/integration/test_${contract}.cpp)
     target_link_libraries(test_${contract} PRIVATE putgd_app Qt6::Test)
     target_include_directories(test_${contract} PRIVATE tests)

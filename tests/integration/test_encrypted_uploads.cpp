@@ -418,7 +418,7 @@ private slots:
   const QJsonObject profile{{"provider","opaque"},{"settings",QJsonObject{{"workspace","w"}}},{"credentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}}};
   const auto result=runEncryptCheck(provider,encryptCheckDestination("test",profile,"revision-7"),dir.filePath("encrypt-check"),QStringLiteral(PUTGD_CLI_PATH),{});
   QCOMPARE(result["state"].toString(),state);
-  if(state=="failed")QCOMPARE(result["reason"].toString(),QString("The destination changed the test page's bytes, so an encrypted page can't be checked."));
+  if(state=="failed")QCOMPARE(result["reason"].toString(),QString("The destination changed the test page's bytes, so a put.gd page can't open there."));
  }
  // A Test whose destination changed while it ran checks nothing for encrypted links: untested.
  void encryptCheckSkipsAConnectionChangedDuringTheTest() {
