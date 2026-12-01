@@ -329,14 +329,21 @@ QJsonArray HistoryService::livePages(const HistoryStore& store,const ProviderReg
   const auto found=store.list(query);if(found.error){e=found.error;return {};}
   for(const auto& value:found.records) {
    const auto record=value.toObject();const auto status=record.value("uploadStatus").toString();
-   if(!record.contains("page")||QStringList{"removed","already_missing"}.contains(record.value("remoteStatus").toString()))continue;
-   QString state;
-   if(status=="uploaded"||status=="unknown")state=status;
-   else if(sftpCleanupUnconfirmed(record,operations.find(record.value("operationId").toString())))state=QStringLiteral("partial");
-   else continue;
+   if(!record.contains("page"))continue;
    const auto page=record.value("page").toObject();const auto manifest=page.value("manifest").toObject();
+   // What may still be at the destination besides the copy put.gd knows: a custom uploader's first copy after a
+   // Retry, or an SFTP partial file whose cleanup wasn't confirmed by any later attempt. Deleting the known copy
+   // doesn't take these away, so the page stays named, but not as something put.gd can delete.
+   const bool secondCopy=page.value("secondCopy").toBool(),partials=!page.value("partials").toArray().isEmpty();
+   const bool gone=QStringList{"removed","already_missing"}.contains(record.value("remoteStatus").toString());
+   if(gone&&!secondCopy&&!partials)continue;
+   QString state;
+   if(gone)state=secondCopy?QStringLiteral("unknown"):QStringLiteral("partial");
+   else if(status=="uploaded"||status=="unknown")state=status;
+   else if(partials||sftpCleanupUnconfirmed(record,operations.find(record.value("operationId").toString())))state=QStringLiteral("partial");
+   else continue;
    bool deletable=false;
-   if(status=="uploaded"&&!destinationGone(record,profiles)) {
+   if(!gone&&status=="uploaded"&&!destinationGone(record,profiles)) {
     const auto receipt=StorageReceipt::fromJson(record.value("receipt").toObject());
     if(const auto provider=providers.find(receipt.destination.providerId);provider&&!receipt.validate())deletable=provider->receiptCapabilities(receipt).safeRemoval();
    }

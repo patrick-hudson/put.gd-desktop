@@ -215,6 +215,10 @@ def safe_redact_text(command: Any) -> bool:
             ('terms' not in command and 'patterns' not in command or 'list' in categories))
 
 
+# page.share, page.draft and page.addToDraft: the resident's 120 s (pageShareReplyMs) and the CLI's margin.
+PAGE_TIMEOUT = 150
+
+
 def page_title(value: Any) -> bool:
     return isinstance(value, str) and len(value) <= PAGE_TITLE_LENGTH and not any(c in REDACT_BREAKS for c in value)
 
@@ -1066,7 +1070,8 @@ def create_server(adapter: CliAdapter) -> MCPServer:
             params['encrypt'] = {'enabled': encrypt}
         # As upload_files: what a sensitive text check finds waits for decide_upload, never a prompt.
         params['sensitiveText'] = 'report'
-        return await adapter.call('page.share', params)
+        # The resident gives page.share 120 s (it may wait for cleanup and checks every item first).
+        return await adapter.call('page.share', params, timeout=PAGE_TIMEOUT)
 
     @server.tool(annotations=read)
     async def inspect_page(id: str) -> Json:
@@ -1112,13 +1117,13 @@ def create_server(adapter: CliAdapter) -> MCPServer:
         if revision is not None and not (type(revision) is int and revision >= 0):
             return invalid()
         if action == 'add':
-            return await adapter.call('page.addToDraft', {'historyIds': history_ids})
+            return await adapter.call('page.addToDraft', {'historyIds': history_ids}, timeout=PAGE_TIMEOUT)
         params: Json = {'action': action}
         if draft is not None:
             params['draft'] = draft
         if revision is not None:
             params['revision'] = revision
-        return await adapter.call('page.draft', params)
+        return await adapter.call('page.draft', params, timeout=PAGE_TIMEOUT)
 
     @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=False))
     async def forget_history_key(id: str) -> Json:

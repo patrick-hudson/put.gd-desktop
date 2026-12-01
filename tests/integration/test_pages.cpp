@@ -142,7 +142,8 @@ private slots:
   const auto first=f.upload("one.png",png('a'));const auto path=f.artifactPath(first);QVERIFY(QFileInfo::exists(path));
   const auto sourceOperation=f.detail(first).value("operationId").toString();
   auto added=f.call([&](JsonReply r){f.pages->addToDraft({first},r);});QCOMPARE(added.value("added").toInt(),1);
-  PUTGD_TRY_VERIFY(f.operations->pinnedSources().contains(sourceOperation));
+  // Pinned by the time the add is answered: a cleanup that starts right after can't take it.
+  QVERIFY(f.operations->pinnedSources().contains(sourceOperation));
   QVERIFY(!f.call([&](JsonReply r){f.operations->cleanup(r);}).contains("error"));
   QVERIFY(QFileInfo::exists(path));
   QVERIFY(f.operations->holdOperation(sourceOperation));f.operations->releaseOperation(sourceOperation);
@@ -152,6 +153,24 @@ private slots:
   PUTGD_TRY_VERIFY(!f.operations->pinnedSources().contains(sourceOperation));
   QVERIFY(!f.call([&](JsonReply r){f.operations->cleanup(r);}).contains("error"));
   QVERIFY(!QFileInfo::exists(path));
+ }
+ // A draft change is answered with what it committed: when another writer's change lands before its answer, the
+ // answer is a conflict, never the other writer's draft under this caller's name (which a window would then share).
+ void aDraftAnswerIsTheDraftItCommitted() {
+  Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto first=f.upload("one.png",png('a'));
+  const auto revision=f.call([&](JsonReply r){f.pages->draft("get",{},r);}).value("revision").toDouble();
+  const QJsonObject mine{{"title","Mine"},{"rows",QJsonArray{QJsonObject{{"historyId",first},{"caption","reviewed"}}}}};
+  const QJsonObject theirs{{"title","Theirs"},{"rows",QJsonArray{QJsonObject{{"historyId",first},{"caption","not reviewed"}}}}};
+  Error mineError,theirsError;QJsonObject mineAnswer;bool mineDone=false,theirsDone=false;
+  // Both before either is answered: the second is based on the revision the first committed.
+  f.pages->draft("set",{{"draft",mine},{"revision",revision}},[&](Error e,QJsonObject r){mineError=e;mineAnswer=r;mineDone=true;});
+  f.pages->draft("set",{{"draft",theirs},{"revision",revision+1}},[&](Error e,QJsonObject){theirsError=e;theirsDone=true;});
+  PUTGD_TRY_VERIFY(mineDone&&theirsDone);
+  QVERIFY2(!theirsError,qPrintable(theirsError.message));
+  QCOMPARE(mineError.code,QString("page_draft_conflict"));
+  QCOMPARE(mineError.details.value("current").toObject().value("draft").toObject().value("title").toString(),QString("Theirs"));
+  QVERIFY(mineAnswer.isEmpty());
  }
  // Edit as new page of a page that held an item redacted takes that item from the page's own bundle or covered copy,
  // never from the unredacted original, even when only the original is left (then the row has no copy).

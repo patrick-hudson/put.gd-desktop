@@ -109,6 +109,8 @@ QString HistoryModel::pageRecovery(const QJsonObject& r){
  // A cancelled page that never uploaded is edited again, like one that failed before its upload. A page whose
  // upload finished before the cancel is a shared page: Edit as new page, not this.
  const auto op=r["operation"].toObject();if(r["uploadStatus"]!="uploaded"&&(op["state"]=="cancelled"||op["cancelled"].toBool()||r["uploadStatus"]=="cancelled"))return QStringLiteral("Edit page");
+ // Interrupted before its upload (put.gd quit): a built page goes up as it is; one that never built is edited again.
+ if(r["uploadStatus"]!="uploaded"&&r["uploadStatus"]!="unknown"&&op["state"]=="interrupted")return page(r).value("built").toBool()?QStringLiteral("Retry upload"):QStringLiteral("Edit page");
  if(!retryUpload(r))return {};
  return page(r).value("built").toBool()?QStringLiteral("Retry upload"):QStringLiteral("Edit page");
 }

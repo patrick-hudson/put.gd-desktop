@@ -148,7 +148,7 @@ public:
  // not a hold: Retry, Delete and Forget key on a pinned operation go on working. Session thread only.
  void pinSources(const QStringList& operationIds);
  void unpinSources(const QStringList& operationIds);
- QStringList pinnedSources() const {return pins_.keys();}
+ QStringList pinnedSources() const {std::lock_guard lock(pinsMutex_);return pins_.keys();}
  QStringList activeOperationIds() const {return active_.keys();}
  // A manual Clear temporary files is running: a page's Share is refused with cleanup_busy.
  bool manualCleanupRunning() const {return cleanupInProgress_&&!automaticCleanup_;}
@@ -582,7 +582,8 @@ private:
  QHash<QString,QString> checkPassphrases_;
  FalseAlarmReports* falseAlarms_=nullptr;
  // #2179: pages.
- QHash<QString,int> pins_;
+ // Guarded by pinsMutex_: cleanup's worker reads it live while it removes a folder (#2179 P6).
+ QHash<QString,int> pins_;mutable std::mutex pinsMutex_;
  QHash<QString,QStringList> pagePins_; // a page operation's pins, released when its job ends
  std::function<bool(const QJsonObject&)> pageDraftReturn_;std::function<bool()> pageDraftEmpty_;
  qint64 pageLimit_=67108864LL; // encrypt::pageLimit

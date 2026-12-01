@@ -180,12 +180,12 @@ Error PageService::persist(const QJsonObject& draft,qint64 revision) const {
  }
  return {};
 }
-void PageService::replace(const QJsonObject& draft,std::function<void(Error)> done) {
+void PageService::replace(const QJsonObject& draft,std::function<void(Error,qint64)> done) {
  // Saved first: a draft that isn't on disk would come back as the old one after a restart.
- if(auto error=persist(draft,revision_+1)){if(done)done(error);return;}
+ if(auto error=persist(draft,revision_+1)){if(done)done(error,revision_);return;}
  draft_=draft;++revision_;emit draftChanged(revision_);
  // The change is acknowledged once its sources are pinned, so cleanup can't take them in between.
- repin([done]{if(done)done({});});
+ repin([done,committed=revision_]{if(done)done({},committed);});
 }
 void PageService::repin(std::function<void()> done) {
  const auto generation=++pinGeneration_;
@@ -242,7 +242,8 @@ void PageService::answerDraft(QJsonObject extra,JsonReply reply) {
    const auto row=value.toObject();const auto found=sources.resolve(row);const auto& record=found.record;
    QJsonObject out{{"available",found.reason.isEmpty()},{"uploadedName",found.source.name.isEmpty()?row.value("name").toString():found.source.name}};
    if(!found.reason.isEmpty())out["reason"]=found.reason;
-   if(const auto preview=record.value("previewPath").toString();!preview.isEmpty()&&QFileInfo::exists(preview))out["previewPath"]=preview;
+   // A row the page holds redacted never shows the original's preview: the window draws a placeholder.
+   if(const auto preview=record.value("previewPath").toString();!found.source.covered&&!preview.isEmpty()&&QFileInfo::exists(preview))out["previewPath"]=preview;
    out["encryptedSource"]=record.value("encrypted").toBool();
    out["protonSource"]=record.value("receipt").toObject().value("destination").toObject().value("providerId").toString()=="proton-drive";
    out["isVideo"]=(found.source.type.isEmpty()?row.value("type").toString():found.source.type).startsWith("video/");
@@ -261,8 +262,14 @@ void PageService::draft(const QString& action,const QJsonObject& params,JsonRepl
  // A change based on an older draft is refused with the current draft's whole answer, so the window can rebase on it.
  // Discard checks it too when it names one, so a stale window never clears a draft it hasn't seen.
  if((action=="set"||params.contains("revision"))&&qint64(params.value("revision").toDouble())!=revision_){answerDraft({},[reply](Error e,QJsonObject current){if(e){reply(e,{});return;}reply({"page_draft_conflict","The page draft changed since it was read. Read it again, then make the change.",{{"revision",current.value("revision")},{"current",current}}},{});});return;}
- if(action=="discard"){replace({},[this,reply](Error e){if(e){reply(e,{});return;}reply({},{{"revision",double(revision_)}});});return;}
- replace(draft,[this,reply](Error e){if(e){reply(e,{});return;}answerDraft({},reply);});
+ if(action=="discard"){replace({},[this,reply](Error e,qint64 committed){if(e){reply(e,{});return;}
+  // Answered with exactly what this change committed; one that another writer replaced meanwhile is a conflict.
+  if(committed!=revision_){answerDraft({},[reply](Error e,QJsonObject current){if(e){reply(e,{});return;}reply({"page_draft_conflict","The page draft changed since it was read. Read it again, then make the change.",{{"revision",current.value("revision")},{"current",current}}},{});});return;}
+  reply({},{{"revision",double(committed)}});});return;}
+ replace(draft,[this,reply](Error e,qint64 committed){if(e){reply(e,{});return;}
+  // Answered with exactly what this change committed; one that another writer replaced meanwhile is a conflict.
+  if(committed!=revision_){answerDraft({},[reply](Error e,QJsonObject current){if(e){reply(e,{});return;}reply({"page_draft_conflict","The page draft changed since it was read. Read it again, then make the change.",{{"revision",current.value("revision")},{"current",current}}},{});});return;}
+  answerDraft({},reply);});
 }
 void PageService::addToDraft(const QStringList& ids,JsonReply reply) {
  if(!operations_.ready()){reply(operations_.notReadyError(),{});return;}
@@ -296,7 +303,9 @@ void PageService::addToDraft(const QStringList& ids,JsonReply reply) {
   }
   const QJsonObject extra{{"added",added},{"leftOut",result.value("leftOut").toArray()},{"overLimit",overLimit}};
   if(!added){answerDraft(extra,reply);return;}
-  draft["rows"]=rows;replace(draft,[this,extra,reply](Error e){if(e){reply(e,{});return;}answerDraft(extra,reply);});
+  draft["rows"]=rows;replace(draft,[this,extra,reply](Error e,qint64 committed){if(e){reply(e,{});return;}
+   if(committed!=revision_){answerDraft({},[reply](Error e,QJsonObject current){if(e){reply(e,{});return;}reply({"page_draft_conflict","The page draft changed while the items were added. Check it, then add them again.",{{"revision",current.value("revision")},{"current",current}}},{});});return;}
+   answerDraft(extra,reply);});
  });
 }
 void PageService::inspect(const QString& id,JsonReply reply) {
@@ -316,6 +325,8 @@ void PageService::inspect(const QString& id,JsonReply reply) {
   }
   QJsonObject out{{"title",manifest.value("title").toString()},{"items",items},{"encrypted",page.value("encrypted").toBool()},{"contentBytes",page.value("contentBytes")}};
   out["pageBytes"]=page.contains("pageBytes")?page.value("pageBytes"):QJsonValue(QJsonValue::Null);
+  // The Encrypt choice the page was shared with, built or not: Edit page opens with it.
+  out["encryptRequested"]=page.value("encryptRequested").toBool(page.value("encrypted").toBool());
   return out;
  },std::move(reply));
 }
@@ -324,8 +335,13 @@ void PageService::share(const QJsonObject& params,JsonReply reply) {
  // A page that starts while automatic cleanup runs stops it and waits, as Retry does.
  operations_.afterAutomaticCleanup([guarded=QPointer<PageService>(this),params,reply]{if(guarded)guarded->admit(params,reply);else reply({"cancelled","put.gd is shutting down.",{}},{});});
 }
-void PageService::admit(const QJsonObject& params,JsonReply reply) {
+void PageService::admit(const QJsonObject& params,JsonReply given) {
  const bool fromDraft=params.value("fromDraft").toBool();
+ // One share of the draft at a time: two at once (an agent's and the window's) would both pass admission on the same
+ // revision and make two pages. The reservation ends with the answer, whichever it is.
+ if(fromDraft&&sharingDraft_){given({"operation_busy","This page draft is already being shared. Wait a moment, then check it.",{}},{});return;}
+ if(fromDraft)sharingDraft_=true;
+ JsonReply reply=fromDraft?JsonReply([this,given](Error e,QJsonObject r){sharingDraft_=false;given(e,r);}):given;
  QJsonArray rows;QJsonObject draftAtAdmission;QString title=params.value("title").toString();QString profileId=params.value("profileId").toString();QJsonValue choice=QJsonValue::Null;
  if(params.contains("encrypt"))choice=params.value("encrypt").toObject().value("enabled").toBool();
  if(fromDraft){
@@ -379,8 +395,6 @@ void PageService::admit(const QJsonObject& params,JsonReply reply) {
   const auto manifestBytes=OperationService::pageManifestBytes(manifest).size();
   const auto content=OperationService::pageBundleBytes(manifest);const auto limit=operations_.pageLimit();
   if(manifestBytes>encrypt::maximumManifestBytes){reply({"page_too_large","The captions and names are too long for one page. Shorten some captions.",{{"manifestBytes",double(manifestBytes)},{"limitBytes",double(encrypt::maximumManifestBytes)},{"contentBytes",double(content)}}},{});return;}
-  // Every other rule of the format (names, types, captions), as the viewer will check them.
-  if(auto error=OperationService::checkPageManifest(manifest)){reply(error,{});return;}
   if(content>limit){
    // The items that push it over: the largest first, until what is left fits.
    QList<int> order;for(int i=0;i<sources.size();++i)order.append(i);
@@ -390,6 +404,9 @@ void PageService::admit(const QJsonObject& params,JsonReply reply) {
    reply({"page_too_large",QStringLiteral("This page holds %1, %2 over the %3 limit. Remove an item, or share it on its own.").arg(ArtifactStore::sizeText(content),ArtifactStore::sizeText(content-limit),ArtifactStore::sizeText(limit)),
     {{"contentBytes",double(content)},{"limitBytes",double(limit)},{"over",over}}},{});return;
   }
+  // Every other rule of the format (names, types, captions), as the viewer will check them, after the size, so an item
+  // too large for any page is named as too large.
+  if(auto error=OperationService::checkPageManifest(manifest)){reply(error,{});return;}
   if(cleaning){reply(busy,{});return;}
   const auto encryptState=destination.value("encrypt").toObject();
   const bool encrypt=choice.isBool()?choice.toBool():encryptState.value("mode").toString()!="off";
@@ -409,7 +426,7 @@ void PageService::admit(const QJsonObject& params,JsonReply reply) {
   operations_.pinSources(pins);admission.pins=pins;
   operations_.sharePage(std::move(admission),[this,fromDraft,startRevision,reply](Error error,QJsonObject result){
    // Accepted: the draft moves into the page operation and is cleared here, unless it changed meanwhile.
-   if(!error&&fromDraft&&revision_==startRevision)replace({},[](Error e){if(e)logging::warning(logOperation(),"Shared page draft not cleared",{{"error",logging::errorFields(e)}});});
+   if(!error&&fromDraft&&revision_==startRevision)replace({},[](Error e,qint64){if(e)logging::warning(logOperation(),"Shared page draft not cleared",{{"error",logging::errorFields(e)}});});
    if(error){reply(error,{});return;}
    reply({},{{"operationId",result.value("operationId")}});
   });

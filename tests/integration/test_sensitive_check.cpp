@@ -8,6 +8,8 @@
 #include "core/QrImage.h"
 #include "core/TextJob.h"
 #include "app/FalseAlarmReports.h"
+#include "app/PageService.h"
+#include <QBuffer>
 #include <QDirIterator>
 #include <QUuid>
 #include <QElapsedTimer>
@@ -123,6 +125,26 @@ QString fixtureTextIn(Fixture& f,const QString& id,const QJsonObject& operation)
 // #1820: the check object with each kind set; kinds not named are off.
 QJsonObject kinds(const QJsonObject& chosen){QJsonObject all{{"email","off"},{"phone","off"},{"ip","off"},{"card","off"},{"key","off"},{"name","off"},{"list","off"}};for(auto it=chosen.begin();it!=chosen.end();++it)all[it.key()]=it.value();return {{"enabled",true},{"kinds",all}};}
 const auto everyKind=kinds({{"email","redact"},{"phone","redact"},{"ip","redact"},{"card","redact"},{"key","redact"},{"name","redact"},{"list","redact"}});
+// #2179: a Share as one page fixture over the same resident: uploads made with the check off, then the check turned on
+// (every kind on Redact) for the page, which pages must pass like any upload.
+struct PageFixture:Fixture {
+ std::unique_ptr<PageService> pages;
+ explicit PageFixture(QImage image):Fixture(std::move(image),false){
+  provider->pageable=true;operations->setEncryptHooks([](const QString&,const QJsonObject&){return QJsonObject{{"state","passed"}};},[](const QString&,const QJsonObject&){return QString();});
+  pages=std::make_unique<PageService>(*operations);
+ }
+ // One file uploaded as it is; answers its History ID.
+ QString upload(const QString& path){
+  const auto started=call([&](JsonReply r){operations->uploadFiles({path},{},{},r,"report");});if(started.error)return {};
+  const auto id=started.result["operationId"].toString();
+  if(!putgd::test::waitFor([&]{return !Operation::activeState(inspect(id)["state"].toString())&&operations->diagnostics()["activeOperations"].toInt()==0;},40000))return {};
+  return inspect(id)["items"].toArray().first().toObject()["artifact"].toObject()["id"].toString();
+ }
+ void checkEverything(){auto doc=settings->document();auto preferences=doc["preferences"].toObject();preferences["sensitiveTextCheck"]=everyKind;doc["preferences"]=preferences;QVERIFY(settings->save(doc,settings->revision()));}
+ QString artifactPath(const QString& historyId){HistoryStore journal(operations->databasePath());const auto op=journal.operation(journal.detail(historyId).value("operationId").toString());for(const auto& item:op.items)if(item.artifact.id==historyId)return item.artifact.path;return {};}
+ Call share(const QJsonObject& params){return call([&](JsonReply r){pages->share(params,r);});}
+};
+QByteArray pngBytes(const QImage& image){QByteArray out;QBuffer buffer(&out);buffer.open(QIODevice::WriteOnly);image.save(&buffer,"PNG");return out;}
 // How much of a band of the uploaded or saved image is black: a cover fills the digits' band, text alone does not.
 double blackShare(const QImage& image,const QRect& band){
  int black=0;const auto rgb=image.convertToFormat(QImage::Format_RGB32);
@@ -576,6 +598,55 @@ private slots:
   QVERIFY(!f.inspect(id)["sensitive"].toObject()["complete"].toBool());
  }
  // #1820: a file-manager selection covers each file on its own and uploads the covered copies in their places.
+ // #2179: a page item whose bytes changed after Share (same size) is never checked, covered and shared in its new
+ // form: the check reads only a copy with the size and SHA-256 the page recorded, so the page fails as changed.
+ void aPageItemChangedBeforeItsCheckIsNotCovered(){
+  PageFixture f(page({"nothing"}));PUTGD_TRY_VERIFY(f.operations->ready());
+  auto first=pngBytes(page(card)),second=pngBytes(page(key));const auto size=std::max(first.size(),second.size());
+  // The same size: PNG ignores what follows its end, so each is padded.
+  first.append(QByteArray(size-first.size(),'\0'));second.append(QByteArray(size-second.size(),'\0'));
+  const auto path=f.dir.filePath("receipt.png");{QFile file(path);QVERIFY(file.open(QIODevice::WriteOnly));file.write(first);}
+  const auto item=f.upload(path);QVERIFY(!item.isEmpty());const auto uploads=f.provider->uploads.load();
+  const auto artifact=f.artifactPath(item);const auto mode=QFile::permissions(artifact);
+  QFile::setPermissions(artifact,mode|QFile::WriteOwner);{QFile file(artifact);QVERIFY(file.open(QIODevice::WriteOnly|QIODevice::Truncate));file.write(second);}QFile::setPermissions(artifact,mode);
+  f.checkEverything();
+  const auto shared=f.share({{"items",QJsonArray{QJsonObject{{"historyId",item}}}},{"sensitiveText","report"}});QVERIFY2(!shared.error,qPrintable(shared.error.message));
+  const auto id=shared.result["operationId"].toString();
+  PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["state"].toString(),QString("failed"),60000);
+  QCOMPARE(f.inspect(id)["error"].toObject()["code"].toString(),QString("page_item_changed"));
+  QCOMPARE(f.provider->uploads.load(),uploads);
+  HistoryStore journal(f.operations->databasePath());QVERIFY(!journal.operation(id).items.first().page.value("items").toArray().first().toObject().value("covered").toBool());
+ }
+ // #2179: once the check covered a page item, the journal holds the covered copy before the page builds, and a cancel
+ // before the build gives the composer back a draft whose row is that covered copy, never the original.
+ void aCoveredPageItemStaysCoveredUntilItsDraftReturns(){
+  PageFixture f(page({"nothing"}));PUTGD_TRY_VERIFY(f.operations->ready());
+  auto doc=f.settings->document();auto limits=doc["limits"].toObject();limits["concurrentUploads"]=1;doc["limits"]=limits;QVERIFY(f.settings->save(doc,f.settings->revision()));
+  const auto path=f.dir.filePath("receipt.png");QVERIFY(page(card).save(path,"PNG"));
+  const auto item=f.upload(path);QVERIFY(!item.isEmpty());
+  QVERIFY(!call([&](JsonReply r){f.pages->addToDraft({item},r);}).error);
+  // Another upload holds the one upload slot, so the page waits to build once its check is done.
+  f.provider->dispatcher=this;f.provider->deferUploads=true;
+  auto release=qScopeGuard([&]{f.provider->deferUploads=false;(void)putgd::test::waitFor([&]{while(!f.provider->completions.isEmpty())f.provider->completions.takeFirst()();return f.operations->diagnostics()["activeOperations"].toInt()==0;},30000);});
+  const auto other=f.dir.filePath("other.png");QVERIFY(page({"nothing"}).save(other,"PNG"));
+  QVERIFY(!call([&](JsonReply r){f.operations->uploadFiles({other},{},{},r,"report");}).error);
+  PUTGD_TRY_COMPARE_WITH_TIMEOUT(int(f.provider->completions.size()),1,20000);
+  f.checkEverything();
+  const auto shared=f.share({{"fromDraft",true},{"sensitiveText","report"}});QVERIFY2(!shared.error,qPrintable(shared.error.message));
+  const auto id=shared.result["operationId"].toString();
+  HistoryStore journal(f.operations->databasePath());
+  QJsonObject entry;
+  QVERIFY(putgd::test::waitFor([&]{entry=journal.operation(id).items.first().page.value("items").toArray().first().toObject();return entry.value("covered").toBool();},60000));
+  // In the journal before anything is built: the covered copy, its own bytes.
+  QVERIFY(journal.operation(id).items.first().page.value("checked").toBool());
+  QVERIFY(QFileInfo::exists(entry.value("path").toString()));QVERIFY(blackShare(QImage(entry.value("path").toString()),digits(0))>0.7);
+  QVERIFY(!call([&](JsonReply r){f.operations->cancel(id,r);}).error);
+  PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["state"].toString(),QString("cancelled"),20000);
+  const auto draft=call([&](JsonReply r){f.pages->draft("get",{},r);}).result;
+  const auto row=draft["draft"].toObject()["rows"].toArray().first().toObject();
+  QCOMPARE(row.value("sha256").toString(),entry.value("sha256").toString());QCOMPARE(row.value("pageSource").toString(),journal.operation(id).items.first().artifact.id);
+  QVERIFY(draft["rows"].toArray().first().toObject().value("available").toBool());
+ }
  void aSelectionUploadsEachFileCovered(){
   Fixture f(page({"nothing"}),true,false,everyKind);PUTGD_TRY_VERIFY(f.operations->ready());
   const auto first=f.dir.filePath("receipt.png"),second=f.dir.filePath("notes.jpg");QVERIFY(page(card).save(first,"PNG"));QVERIFY(page(card).save(second,"JPG",95));
