@@ -578,6 +578,12 @@ class HostInventory(unittest.TestCase):
         self.assertTrue(inventory(Path('/nonexistent'), run)[0][0]['published'])
         epoch[0], offered[0] = '0', '26.1201.7650~nightly-1.fc44\n'
         self.assertNotIn('published', inventory(Path('/nonexistent'), run)[0][0])
+        def hung_epoch(argv):
+            if argv[0] == 'rpm' and '%{EPOCHNUM}' in argv:
+                raise lock.LockError('Cleanup check timed out: ' + ' '.join(argv))
+            return run(argv)
+        offered[0] = '26.1130.7495~nightly-1.fc44\n'
+        self.assertNotIn('published', inventory(Path('/nonexistent'), hung_epoch)[0][0])
 
     def test_a_missing_or_hung_package_manager_never_marks_a_package_published(self):
         def hung(argv):

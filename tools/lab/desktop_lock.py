@@ -474,7 +474,10 @@ def collect_inventory(home, run=execute, own=None, environment=process_environme
     code, output = run(['rpm', '-q', '--qf', '%{VERSION}-%{RELEASE}', 'putgd'])
     if code == 0:
         add('package', 'putgd', 'package:rpm:' + output.strip(), 'rpm putgd ' + output.strip())
-        code, epoch = run(['rpm', '-q', '--qf', '%{EPOCHNUM}', 'putgd'])  # dnf's EVR names a non-zero epoch
+        try:  # dnf's EVR names a non-zero epoch
+            code, epoch = run(['rpm', '-q', '--qf', '%{EPOCHNUM}', 'putgd'])
+        except LockError:  # a hung rpm: unknown, so the package stays an ordinary item
+            code, epoch = None, ''
         if code == 0 and epoch.strip().isdigit():
             published_package(items[-1], 'rpm', ('' if epoch.strip() == '0' else epoch.strip() + ':')
                               + output.strip(), run)
