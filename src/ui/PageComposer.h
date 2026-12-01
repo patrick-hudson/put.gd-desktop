@@ -26,8 +26,9 @@ public:
  ~PageComposer() override;
  // Reads the draft (page.draft get) and shows it.
  void load();
- // Shows a page.draft answer (get, set or addToDraft): {revision, draft, rows, destinations, defaultProfileId}.
- void apply(const QJsonObject& answer);
+ // Shows a page.draft answer (get, set or addToDraft): {revision, draft, rows, destinations, defaultProfileId},
+ // through adopt() like every other answer.
+ void apply(const QJsonObject& answer){adopt(answer);}
  // History added items (page.addToDraft's answer): shows it, marks and scrolls to the new rows and says what was
  // added and left out until the next change.
  void showAdded(const QJsonObject& answer);
@@ -73,11 +74,30 @@ protected:
 private:
  friend class page::RowWidget;friend class page::RowList;
  // Local edits, kept in draft_ and sent to the resident one at a time.
- void edited(bool immediate=true);void save();void saved(Error,const QJsonObject&);
- // The title and captions this person changed since the resident last confirmed the draft, put back on `theirs` (the
- // rows that are still there); `kept` says whether any was.
- // lost, when given, names the rows whose typed caption had nowhere to go (the other writer removed them).
- QJsonObject keepLocalEdits(QJsonObject theirs,bool& kept,QStringList* lost=nullptr) const;
+ void edited(bool immediate=true);void save();void saved(quint64 save,Error,const QJsonObject&);
+ // #2179 round 5: the person's unsaved changes, everything draft_ holds that base_ (the draft the resident last
+ // confirmed) doesn't: the title, each caption, the order, removals, the destination and Encrypt. Rows are known by
+ // rowKeys(). They ride on every draft the window adopts, and leave only once saved or when their row is gone.
+ struct Overlay {
+  bool title=false,order=false,profile=false,encrypt=false;QString titleText,profileId;QJsonValue encryptChoice;
+  QHash<QString,QString> captions;QSet<QString> removed;QStringList keys;
+  bool empty()const{return !title&&!order&&!profile&&!encrypt&&captions.isEmpty()&&removed.isEmpty();}
+ };
+ Overlay overlay() const;bool pendingEdits() const{return !overlay().empty();}
+ // `theirs` with the overlay on it; lost names the rows whose typed caption had nowhere to go (the row is gone).
+ QJsonObject withOverlay(QJsonObject theirs,const Overlay&,QStringList* lost) const;
+ static QStringList rowKeys(const QJsonArray& rows);
+ // The one way an answer that carries a draft reaches the window (reads, Edit page, adds, saves, conflicts, discard).
+ // An older revision than the window holds is ignored. The same revision, from a read, brings only what isn't the
+ // draft (destination checks, which items have copies): reads go one at a time, so a read of the revision the window
+ // holds is the newest word on those, while a save's or an add's answer of that revision may have been decided before
+ // it. A newer revision becomes the base, with the overlay re-applied and saved on it.
+ struct Adopted {bool draft=false,kept=false;QStringList lost;};
+ Adopted adopt(const QJsonObject& answer,bool read=false);
+ // "The draft changed." plus what happened to the person's edits, for a conflict.
+ QString changedText(const Adopted&,const QString& then) const;
+ // While Share admission or Discard is outstanding the draft's controls are read-only (#2179 Sol S13).
+ bool locked() const{return sharing_||discarding_;}void updateLocks();
  // false when it can't move: out of range, or a row with no copy left (it can only be removed).
  bool moveRow(int from,int to,bool keepFocus=true);void removeRows(QList<int> rows,bool ask,std::function<void(bool)> done={});
  void setCaption(int row,const QString& text);void setTitle(const QString& text);
@@ -123,10 +143,12 @@ private:
  QTimer* saveDelay_=nullptr;
  // The draft as last known plus local edits, its revision, and the resident's resolved rows and destinations.
  // revision_ is the resident's draft revision this window shows, a whole number (-1 until read).
- // base_: the draft as the resident last confirmed it; sending_: the draft a save is carrying. Edits since base_ are
- // the person's own, and survive a conflict.
- QJsonObject base_,sending_;
- QJsonObject draft_;QJsonArray rows_,destinations_;qint64 revision_=-1;QString defaultProfile_;bool loaded_=false,saving_=false,dirty_=false,reloadPending_=false;
+ // base_: the draft as the resident last confirmed it. What draft_ holds beyond it is the person's own (overlay()),
+ // and survives every answer.
+ QJsonObject base_;
+ QJsonObject draft_;QJsonArray rows_,destinations_;qint64 revision_=-1;QString defaultProfile_;bool loaded_=false,saving_=false,dirty_=false,discarding_=false;
+ // The save on its way (0 when none): an answer for any other is a repeat or out of date, and only its draft counts.
+ quint64 saveCount_=0,inFlightSave_=0;
  // After an add: the new rows (marked for a moment), the count before, and the add's lines until the next change.
  QSet<int> marked_;int earlier_=0;QList<Line> addLines_;QTimer* markTimer_=nullptr;
  // A refusal or outcome in the status area ("Nothing was shared.", an admission error), until the next change.
@@ -143,8 +165,6 @@ private:
  // the one the window holds (an error is always current). Requests made while a read is on its way share the next.
  void readDraft(std::function<void(Error,const QJsonObject&,bool current)> then);
  void startRead(QList<std::function<void(Error,const QJsonObject&,bool)>> waiting);
- // Shows a current read: the first one keeps a title typed before it (and saves it); later ones wait for unsaved edits.
- void showRead(const QJsonObject& answer);
  bool reading_=false;QList<std::function<void(Error,const QJsonObject&,bool)>> readAfter_;
  Ui::ActivityStrip* loading_=nullptr;QTimer* loadingDelay_=nullptr;
  QList<std::function<void(Error)>> afterSave_;

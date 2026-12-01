@@ -60,6 +60,12 @@
   target_link_libraries(test_page_composer PRIVATE putgd_ui Qt6::Test)
   add_test(NAME gui_page_composer COMMAND test_page_composer)
   set_tests_properties(gui_page_composer PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+  # Randomized interleavings of edits, answers, Share and Discard: typed text never lost, pages only where shown.
+  add_executable(test_page_composer_interleavings tests/gui/test_page_composer_interleavings.cpp)
+  target_include_directories(test_page_composer_interleavings PRIVATE tests src)
+  target_link_libraries(test_page_composer_interleavings PRIVATE putgd_ui Qt6::Test)
+  add_test(NAME gui_page_composer_interleavings COMMAND test_page_composer_interleavings)
+  set_tests_properties(gui_page_composer_interleavings PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
   add_executable(test_editor_window tests/gui/test_editor_window.cpp)
   target_link_libraries(test_editor_window PRIVATE putgd_editor_window Qt6::Test)
   add_test(NAME gui_editor_window COMMAND test_editor_window)

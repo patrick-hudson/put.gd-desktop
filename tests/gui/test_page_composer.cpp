@@ -34,6 +34,8 @@ public:
  // With holdGets, each page.draft get reads the draft at once (as the resident answers in order) but its answer
  // waits in `held` too.
  bool holdGets=false;
+ // Answers held by "method" or "method:action": decided at once, or when released for those also in decideLater.
+ QSet<QString> hold,decideLater;
  // Another writer (an agent, History) changes the draft behind the window's back.
  void changeElsewhere(const QString& caption){auto rows=draft.value("rows").toArray();auto row=rows[0].toObject();row["caption"]=caption;rows[0]=row;draft["rows"]=rows;++revision;}
  QJsonObject answer()const{
@@ -43,6 +45,10 @@ public:
  QStringList methods()const{QStringList out;for(const auto& c:calls)out<<c.first+(c.second.contains("action")?":"+c.second.value("action").toString():QString());return out;}
  RequestId request(const QString& method,const QJsonObject& params,QObject* receiver,Reply reply)override{
   calls.append({method,params});QPointer<QObject> guard(receiver);
+  const auto key=method+(params.contains("action")?":"+params.value("action").toString():QString());
+  if(hold.contains(key)||hold.contains(method)){
+   if(decideLater.contains(key)||decideLater.contains(method)){held.append([this,guard,reply,method,params]{if(!guard)return;Error error;const auto out=handle(method,params,error);reply(error,out);});return ++next_;}
+   Error error;const auto out=handle(method,params,error);held.append([guard,reply,error,out]{if(guard)reply(error,out);});return ++next_;}
   if(holdGets&&method=="page.draft"&&params.value("action")=="get"){const auto out=answer();held.append([guard,reply,out]{if(guard)reply({},out);});return ++next_;}
   if(holdSets&&method=="page.draft"&&params.value("action")=="set"){Error error;const auto out=handle(method,params,error);held.append([guard,reply,error,out]{if(guard)reply(error,out);});return ++next_;}
   QTimer::singleShot(0,this,[this,method,params,guard,reply]{if(!guard)return;Error error;const auto out=handle(method,params,error);reply(error,out);});
@@ -139,9 +145,9 @@ private slots:
   h.session.applySnapshot({{"destinationStatus",QJsonObject{{"team",QJsonObject{{"state","passed"}}}}}});
   PUTGD_TRY_VERIFY(share->isEnabled());QCOMPARE(share->toolTip(),QString("Share page (Ctrl+Enter)"));
   // A row with no copy and a page over 64 MB each disable it again, with their own reasons.
-  h.resident.items["a.png"]=item("a.png",1000,false);h.resident.draft["title"]="t";h.composer.load();
+  h.resident.items["a.png"]=item("a.png",1000,false);h.resident.draft["title"]="t";++h.resident.revision;h.composer.load();
   PUTGD_TRY_COMPARE(h.composer.state().value("shareReason").toString(),QString("1 item has no copy left."));
-  h.resident.items["a.png"]=item("a.png",70LL*1024*1024);auto rows=h.resident.draft.value("rows").toArray();auto row=rows[0].toObject();row["bytes"]=70LL*1024*1024;rows[0]=row;h.resident.draft["rows"]=rows;h.composer.load();
+  h.resident.items["a.png"]=item("a.png",70LL*1024*1024);auto rows=h.resident.draft.value("rows").toArray();auto row=rows[0].toObject();row["bytes"]=70LL*1024*1024;rows[0]=row;h.resident.draft["rows"]=rows;++h.resident.revision;h.composer.load();
   // One item over the limit by itself is named and never suggested for removal: that would empty the page (council
   // round 5).
   PUTGD_TRY_COMPARE(h.composer.state().value("shareReason").toString(),QStringLiteral("a.png (70\u00a0MB) is over the 64 MB page limit, so it can't go on a page. Share it on its own."));
@@ -293,6 +299,82 @@ private slots:
   PUTGD_TRY_VERIFY(h.composer.state().value("loaded").toBool());
   PUTGD_TRY_COMPARE(h.resident.draft.value("title").toString(),QString("Early"));
   QCOMPARE(title->text(),QString("Early"));QCOMPARE(h.composer.state().value("rows").toArray().size(),3);
+ }
+ // #2179 Sol S11: Edit page reads the page while the person types a title into the empty draft. The title is their
+ // edit: it rides on the page's draft and is saved, never replaced by the page's own title.
+ void aTitleTypedWhileEditPageReadsThePageIsKept(){
+  Harness h({});
+  h.resident.pageInspect={{"title","Old page"},{"items",QJsonArray{QJsonObject{{"historyId","a.png"},{"name","a.png"},{"type","image/png"},{"size",1000},{"sha256",QString(64,'1')},{"caption","Kept"}}}}};
+  h.resident.historyDetail={{"uploadStatus","uploaded"},{"profileId","team"}};
+  QVERIFY(h.open());
+  h.resident.hold={"page.inspect"};int finished=0;
+  h.composer.editPage("page-1",[&](Error){++finished;},true);PUTGD_TRY_COMPARE(int(h.resident.held.size()),1);
+  auto* title=h.composer.findChild<QLineEdit*>("pageTitle");QVERIFY(title);title->setFocus();QTest::keyClicks(title,"Mine");
+  h.resident.hold.clear();h.resident.held.takeFirst()();
+  PUTGD_TRY_COMPARE(finished,1);
+  PUTGD_TRY_COMPARE(h.resident.draft.value("title").toString(),QString("Mine"));
+  QCOMPARE(title->text(),QString("Mine"));QCOMPARE(h.resident.draft.value("fromPage").toString(),QString("page-1"));
+ }
+ // #2179 Sol S13: while Share admission is outstanding nothing in the draft can be edited, by the person or an agent;
+ // when the resident refuses it as a conflict, editing comes back and the caption typed before Share survives.
+ void editingIsLockedWhileAShareIsAdmitted(){
+  Harness h;QVERIFY(h.open());PUTGD_TRY_COMPARE(h.captions().size(),3);
+  auto* caption=h.captions()[1];caption->setFocus();QTest::keyClicks(caption,"Mine");
+  h.resident.hold={"page.share"};h.resident.decideLater={"page.share"};
+  Error shareError;bool shareDone=false;
+  h.composer.command({{"action","share"}},[&](Error e,QJsonObject){shareError=e;shareDone=true;});
+  PUTGD_TRY_COMPARE(int(h.resident.held.size()),1);
+  for(auto* c:h.captions())QVERIFY(c->isReadOnly());
+  QVERIFY(h.composer.findChild<QLineEdit*>("pageTitle")->isReadOnly());
+  QTest::keyClicks(h.captions()[2],"Late");QCOMPARE(h.captions()[2]->toPlainText(),QString());
+  QCOMPARE(h.command({{"action","caption"},{"index",2},{"text","Late"}}).value("error").toString(),QString("control_unavailable"));
+  // Another writer changes the draft before the share is decided: a conflict.
+  h.resident.changeElsewhere("Theirs");h.resident.hold.clear();h.resident.decideLater.clear();h.resident.held.takeFirst()();
+  PUTGD_TRY_VERIFY(shareDone);QCOMPARE(shareError.code,QString("page_draft_conflict"));QVERIFY(h.resident.shared.isEmpty());
+  QCOMPARE(h.captions()[1]->toPlainText(),QString("Mine"));QVERIFY(!h.captions()[1]->isReadOnly());
+  QCOMPARE(h.resident.draft.value("rows").toArray().at(1).toObject().value("caption").toString(),QString("Mine"));
+ }
+ // #2179 Sol S16: the capture default changes while Share waits on a save. The page goes to the destination the
+ // person saw, or not at all; never to the new default.
+ void aShareNeverGoesToADefaultThatChangedWhileItWaited(){
+  Harness h;auto other=destination("other","passed");other["label"]="Other bucket";h.resident.destinations.append(other);
+  QVERIFY(h.open());QCOMPARE(h.composer.state().value("destination").toObject().value("profileId").toString(),QString("team"));
+  h.resident.defaultProfile="other";
+  auto* caption=h.captions()[0];caption->setFocus();QTest::keyClicks(caption,"Mine");
+  h.command({{"action","share"}});
+  for(const auto& call:h.resident.calls)if(call.first=="page.share")QCOMPARE(call.second.value("profileId").toString(),QString("team"));
+ }
+ // #2179 Sol S12, S14: the person reorders and picks another destination while History's add is on its way; the add's
+ // answer, older than the draft those edits saved, arrives last. Neither edit is lost and nothing rolls back.
+ void editsMadeDuringAnAddSurviveIt(){
+  Harness h;auto other=destination("other","passed");other["label"]="Other bucket";h.resident.destinations.append(other);h.resident.items.insert("d.png",item("d.png"));
+  QVERIFY(h.open());PUTGD_TRY_COMPARE(h.captions().size(),3);
+  h.resident.hold={"page.addToDraft"};
+  h.composer.command({{"action","add"},{"historyIds",QJsonArray{"d.png"}}},[](Error,QJsonObject){});
+  PUTGD_TRY_COMPARE(int(h.resident.held.size()),1);
+  bool moved=false,picked=false;
+  h.composer.command({{"action","move"},{"from",2},{"to",0}},[&](Error,QJsonObject){moved=true;});PUTGD_TRY_VERIFY(moved);
+  h.composer.command({{"action","destination"},{"profileId","other"}},[&](Error,QJsonObject){picked=true;});PUTGD_TRY_VERIFY(picked);
+  h.resident.hold.clear();h.resident.held.takeFirst()();
+  PUTGD_TRY_COMPARE(h.order(),QStringList({"c.png","a.png","b.png","d.png"}));
+  PUTGD_TRY_COMPARE(h.shownOrder(),QStringList({"c.png","a.png","b.png","d.png"}));
+  QCOMPARE(h.composer.state().value("destination").toObject().value("profileId").toString(),QString("other"));
+  QCOMPARE(h.resident.draft.value("profileId").toString(),QString("other"));
+ }
+ // #2179 Sol S15: a read for a destination change answers while the window's own save is on its way; once the save
+ // answers, the window shows the destination as it now is.
+ void aDestinationReadDuringASaveIsShown(){
+  Harness h;QVERIFY(h.open());PUTGD_TRY_COMPARE(h.captions().size(),3);
+  h.resident.holdSets=true;
+  auto* caption=h.captions()[0];caption->setFocus();QTest::keyClicks(caption,"Mine");
+  PUTGD_TRY_COMPARE(int(h.resident.held.size()),1);
+  const int reads=int(h.resident.methods().count("page.draft:get"));
+  h.resident.destinations={destination("team","failed")};
+  h.session.applySnapshot(QJsonObject{{"pageDraft",QJsonObject{{"revision",double(h.resident.revision)},{"rows",3},{"typed",true}}}});
+  PUTGD_TRY_VERIFY(int(h.resident.methods().count("page.draft:get"))>reads);
+  QCoreApplication::processEvents();
+  h.resident.holdSets=false;h.resident.held.takeFirst()();
+  PUTGD_TRY_COMPARE(h.composer.state().value("destination").toObject().value("check").toObject().value("state").toString(),QString("failed"));
  }
  // A destination the person chose for the draft that can no longer show pages (or is gone) stays chosen and
  // blocks Share; the page never goes to another bucket on its own (council round 2: a wrong-bucket share is silent).
