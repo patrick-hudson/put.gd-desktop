@@ -211,8 +211,9 @@ QImage symbol(const QString& name,const QColor& color,int scale,const QColor& se
   // corners. Few parts, with clear space between them, so it reads at 16 px (council on #2185).
   QPainterPath corners;corners.moveTo(8,3);corners.lineTo(3,3);corners.lineTo(3,8);corners.moveTo(3,16);corners.lineTo(3,21);corners.lineTo(8,21);
   corners.moveTo(16,3);corners.lineTo(21,3);corners.lineTo(21,8);corners.moveTo(16,21);corners.lineTo(21,21);corners.lineTo(21,16);p.drawPath(corners);
-  QPainterPath peak;peak.moveTo(7,17);peak.lineTo(13,10.5);peak.lineTo(17,17);peak.closeSubpath();wash(peak);p.drawPath(peak);
-  fill(color);p.drawEllipse(QPointF(8.6,8.6),1.5,1.5);
+  // The peak stands on a ground line, as in `images`, so it never reads as a warning triangle.
+  QPainterPath peak;peak.moveTo(9.5,16.5);peak.lineTo(13.75,11);peak.lineTo(17.5,16.5);peak.closeSubpath();wash(peak);p.drawPath(peak);p.drawLine(QPointF(6.5,16.5),QPointF(17.5,16.5));
+  fill(color);p.drawEllipse(QPointF(8.8,9.6),1.4,1.4);
  } else if(name=="qr-code") {
   // Show QR code (#1428): three finder squares and a few modules.
   rounded(3,3,7,7,1.5);rounded(14,3,7,7,1.5);rounded(3,14,7,7,1.5);

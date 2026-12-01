@@ -183,7 +183,7 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
  firstRow_=new QHBoxLayout;firstRow_->setContentsMargins(0,0,0,0);firstRow_->setSpacing(space(Space::s));secondRow_=new QHBoxLayout;secondRow_->setContentsMargins(0,0,0,0);secondRow_->setSpacing(space(Space::s));
  divider_=Ui::rule(band_,Qt::Vertical);divider_->setObjectName("commandBandDivider");divider_->setFixedHeight(Ui::scaled(20));
  bandBox_->addLayout(firstRow_);bandBox_->addWidget(divider_,0,Qt::AlignVCenter);bandBox_->addLayout(secondRow_,1);
- const QHash<QString,QString> explanations{{"region","Drag to select a screen region (Esc to cancel). Open its menu for Repeat last region or Copy image from region."},{"window","Capture the active app window, including its frame where supported."},{"monitor","Capture the monitor the pointer is on, at its native size."},{"desktop","Capture all enabled monitors, including desktop panels."},{"clipboard","Upload copied local files, an image, or plain text, in that order. Text URLs are uploaded as text."},{"edit","Select a screen region to redact, blur, crop, or annotate before uploading. Open its menu, or drop a PNG or JPEG here, to edit an existing image."},{"scroll","Select a scrollable area. Auto-scroll stops at the bottom. Select Done to finish manually."},{"record","Select a screen region to record. Stopping opens the review window before uploading."},{"text","Select a screen region and copy the text in it."},{"copyimage","Copy a selected region's image to the clipboard only. Nothing is saved, uploaded or added to History. The sensitive text check doesn't run."}};
+ const QHash<QString,QString> explanations{{"region","Drag to select a screen region (Esc to cancel). Open its menu for Repeat last region or Copy image from region."},{"window","Capture the active app window, including its frame where supported."},{"monitor","Capture the monitor the pointer is on, at its native size."},{"desktop","Capture all enabled monitors, including desktop panels."},{"clipboard","Upload copied local files, an image, or plain text, in that order. Text URLs are uploaded as text."},{"edit","Select a screen region to redact, blur, crop, or annotate before uploading. Open its menu, or drop a PNG or JPEG here, to edit an existing image."},{"scroll","Select a scrollable area. Auto-scroll stops at the bottom. Select Done to finish manually."},{"record","Select a screen region to record. Stopping opens the review window before uploading."},{"text","Select a screen region and copy the text in it."},{"copyimage","Copy a selected region's image to the clipboard only\nNot added to History. The sensitive text check doesn't run."}};
  explanations_=explanations;
  const auto actionHelp=[&]{QStringList help;for(const auto& command:Settings::actionTable())if(!command.barLabel.isEmpty())help<<command.label+": "+explanations.value(command.action);help<<Settings::actionLabel(Settings::imageCopyActionName())+" (in Capture region's menu): "+explanations.value(Settings::imageCopyActionName());help<<QStringList{"• Each button saves finished Settings edits, then starts its action.","• Screen captures hide this window. Clipboard uploads keep it open.","• Store or clear unfinished credentials before a screen capture.","• Capture delay in the status bar applies to every capture except scrolling capture and recording.","• Settings → Save & share sets the destination and Keep a local copy. With neither on, capture actions are unavailable, except Copy text and Copy image from region, which only use the clipboard.","• Shared uploads copy a link. Private uploads create none.","• Select the output summary in the status bar to see where each action goes. Results and recovery steps are in History."}.join("\n");return help.join("\n\n");}();
  int group=0;
@@ -410,11 +410,13 @@ void MainWindow::refreshCommands(){
  const auto document=session_.document();const auto summary=commandtext::outputSummary(document);const auto defaults=document["captureDefaults"].toObject();
  const int delay=document["preferences"].toObject()["captureDelaySeconds"].toInt();
  QString phase;if(history_)for(const auto& value:history_->activeOperations())if(const auto text=commandtext::recordingPhase(value.toObject());!text.isEmpty())phase=text;
- // Copy image from region in Capture region's menu (#2178): its hotkey and, when the desktop can't select a region, why.
+ // Capture region's ▾ rows show their hotkeys in the menu's shortcut column (text after a tab; no
+ // key handler is registered). Copy image from region (#2178) also says when the desktop can't select a region.
+ for(const auto& [name,action]:{std::pair{"repeatLastRegion",Settings::repeatActionName()},std::pair{"copyRegionImage",Settings::imageCopyActionName()}})
+  if(auto* row=findChild<QAction*>(QString::fromLatin1(name))){const auto key=QKeySequence(Settings::effectiveAction(document,action)["shortcut"].toString()).toString(QKeySequence::NativeText);row->setText(Settings::actionLabel(action)+(key.isEmpty()?QString{}:"\t"+key));}
  if(auto* copyImage=findChild<QAction*>("copyRegionImage")){
-  const auto action=Settings::imageCopyActionName();const auto key=QKeySequence(Settings::effectiveAction(document,action)["shortcut"].toString()).toString(QKeySequence::NativeText);
-  const auto source=unavailableSource(session_.diagnostics(),action);copyImage->setEnabled(source.isEmpty());
-  QStringList tip{explanations_.value(action)};if(!key.isEmpty())tip.prepend(copyImage->text()+" · "+key);if(!source.isEmpty())tip<<source;if(delay>0)tip<<commandtext::delayTooltip(delay);copyImage->setToolTip(tip.join('\n'));
+  const auto action=Settings::imageCopyActionName();const auto source=unavailableSource(session_.diagnostics(),action);copyImage->setEnabled(source.isEmpty());
+  QStringList tip{explanations_.value(action)};if(!source.isEmpty())tip<<source;if(delay>0)tip<<commandtext::delayTooltip(delay);copyImage->setToolTip(tip.join('\n'));
  }
  for(auto* button:std::as_const(actionButtons_)){
   const auto action=button->property("captureAction").toString();const bool routed=Settings::presentationOrder().contains(action);
@@ -434,6 +436,7 @@ void MainWindow::refreshCommands(){
   // Copy text has no output line: its tooltip says what it does instead. Record screen says what it does above its output line.
   if(!routed)tip<<explanations_.value(action);else{if(action==Settings::recordingActionName())tip<<explanations_.value(action);tip<<summary.detail.value(action);}
   if(!output.isEmpty())tip<<output;if(!source.isEmpty())tip<<source;
+  if(action=="region"&&!output.isEmpty()&&source.isEmpty())tip<<"Copy image from region, in its menu, still works.";
   if(delay>0&&Settings::delayableAction(action))tip<<commandtext::delayTooltip(delay);
   if(action==Settings::recordingActionName()&&!phase.isEmpty())tip<<phase;
   button->setToolTip(tip.join('\n'));
