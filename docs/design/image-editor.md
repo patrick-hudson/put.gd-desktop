@@ -222,11 +222,15 @@ instead of the editor (#2183). It never decodes the image.
 Agents drive the panel with the editor's methods:
 
 - `editor.inspect` answers `phase: too_large` with `width`, `height`, `megapixels`
-  (rounded up), `limitMegapixels`, `destination`, `uploadLabel`, `choices`, `saving`,
-  `saved`, `saveError` and `fileDialog`.
-- `editor.submit` uploads (or keeps) without editing.
+  (rounded up to one decimal), `limitMegapixels`, `destination`, `uploadLabel`, `shown`,
+  `choices` (empty while a copy saves or once decided), `saving` and `fileDialog`. It adds
+  `saved` (the path) after a saved copy and `saveError` after a failed one.
+- `editor.submit` uploads (or keeps) without editing and answers `submitted: true,
+  withoutEditing: true`.
 - `editor.saveCopy {path, overwrite?}` writes the capture as captured. It has an 80 s reply
   deadline, because the file is copied whole.
+- While a copy saves, `editor.submit`, `editor.saveCopy`, `editor.fileDialog` and
+  `editor.cancel` answer `editor_busy`.
 - `editor.fileDialog` and `editor.raise` work as in the editor.
 - `editor.cancel` discards.
 - Any other editor command answers `editor_too_large`.

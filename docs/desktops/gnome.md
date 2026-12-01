@@ -392,7 +392,7 @@ extension update.
 
 Capture scrolling region & edit (#2183) adds the `scrolledit` action to the extension's hotkey list
 (extension **version 27**). Like `scroll`, its key press is only relayed: the scrolling capture
-selects its own region. A session that still has version 25 or 26 loaded reports `helper_outdated`
+selects its own region. A session that still has an extension older than version 27 loaded reports `helper_outdated`
 for its hotkey when one is assigned (an unassigned one reads `disabled`), until the next login.
 
 ## Copy text

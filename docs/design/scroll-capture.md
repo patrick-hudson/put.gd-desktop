@@ -466,8 +466,8 @@ helper exit until the resident has admitted them.
 
 - **Height cap.** The image never exceeds the cap, which is the smallest of
   `preferences.scrollCaptureMaxHeight` (2,000 to 60,000, default 30,000),
-  `limits.imagePixels / width` and `limits.imageBytes / (4 × width)`, for the editor route
-  too (#2183): its image is never cut to the editor's 24 MP. The helper
+  `limits.imagePixels / width` and `limits.imageBytes / (4 × width)`. The editor route has
+  the same cap (#2183), so its image is never cut to the editor's 24 MP. The helper
   reports the height it applied as `appliedMaxHeight`.
 - **Idle bound.** A capture with no frame placed with movement and no command for 10
   minutes ends by itself. Where a placed frame ever moved (the user's scrolling or
