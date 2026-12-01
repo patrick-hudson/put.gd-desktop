@@ -52,7 +52,8 @@ def pinned(page: str) -> str:
     # plainly, protocol-relative (//host) or hidden in character references or escapes.
     # The CSP's own hashes are base64 and may hold "//": only that one validated policy tag is left
     # out of the scan, never other text that looks like a hash.
-    scanned = CSP.sub("", page, count=1)
+    # A line break, not nothing, in its place: the text on either side must not join into "//host".
+    scanned = CSP.sub("\n", page, count=1)
     if page.count("<!--putgd-sealed-->") != 1 or re.search(OUTSIDE, scanned):
         raise SystemExit("viewer.html needs one <!--putgd-sealed--> marker and no outside address")
     page, scripts = re.subn(r"script-src 'sha256-[^']*'", f"script-src 'sha256-{csp_hash(script.group(1))}'", page)

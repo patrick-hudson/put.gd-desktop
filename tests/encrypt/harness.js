@@ -121,6 +121,13 @@
    note(v.id,form+": the other items still show",img&&img.naturalWidth>0&&blocks.filter(b=>b.querySelector("a[download]")).length===v.items.length-1);
    if(sf){sf.click();const w=frame.contentWindow;for(let i=0;i<100&&!w.saved;i++)await sleep(100);
     note(v.id,form+": Save to file writes that item",w.saved&&await sha(w.saved)===await sha(files[k])&&w.savedName===v.items[k].name,w.savedName)}
+   // A first-screen text item that fails read-back while its text is still being read: only Save to file
+   // stays, with no late "Select Download" note from the read that fails after.
+   {const t=v.items.findIndex(it=>it.type==="text/plain");
+    const x=await load("/pageform-textlate/"+v.id+".html#"+(v.encrypt?frag(unhex(v.link)):""));const xs=await waitState(x);await sleep(800);
+    const tb=x.querySelectorAll("#items>li")[t];
+    note(v.id,form+": text item retracted mid-read keeps only Save to file",xs==="open"&&tb&&tb.querySelector("button.savefile")&&!tb.querySelector("pre")
+     &&tb.querySelectorAll(".note").length===1&&!tb.textContent.includes("Select Download"),xs+" "+(tb&&tb.textContent))}
    d=await load("/pageform-one-nosave/"+v.id+".html#"+(v.encrypt?frag(unhex(v.link)):""));st=await waitState(d);
    const nb=d.querySelectorAll("#items>li")[k];
    note(v.id,form+": unreadable item without a save picker",st==="open"&&nb&&!nb.querySelector("button")&&nb.textContent.includes("This browser can't show this item. Open the link in Firefox, or use putgd-cli open."),nb&&nb.textContent);
