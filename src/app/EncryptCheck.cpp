@@ -50,9 +50,9 @@ QJsonObject runEncryptCheck(StorageProvider& provider,const Destination& destina
   return removed.status=="removed"||removed.status=="missing"?QStringLiteral("removed"):QStringLiteral("failed");
  };
  if(url.isEmpty()){const auto left=cleanup();return failed(QStringLiteral("This destination gives no link for an upload."),left);}
- // On plain http anyone on the network path can swap the page and read the key, so the link
- // recipients open must be https from its first request (or on this computer).
- {const QUrl link(url);if(link.scheme()!="https"&&!QStringList{"localhost","127.0.0.1","::1"}.contains(link.host())){const auto left=cleanup();return failed(QStringLiteral("The link address isn't https. On plain http anyone on the network path could replace the page and read the key."),left);}}
+ // On plain http anyone on the network path can swap a put.gd page, plain or encrypted (and read an
+ // encrypted page's key), so the link recipients open must be https from its first request (or on this computer).
+ {const QUrl link(url);if(link.scheme()!="https"&&!QStringList{"localhost","127.0.0.1","::1"}.contains(link.host())){const auto left=cleanup();return failed(QStringLiteral("The link address isn't https. On plain http anyone on the network path could replace the page."),left);}}
  // Cancelled after the upload: the test page still goes, and nothing more is fetched.
  if(cancelled->load()){const auto left=cleanup();return QJsonObject{{"state","cancelled"},{"cleanup",left}};}
  // The link goes over standard input: a presigned link's signature never reaches a command line.
@@ -70,10 +70,10 @@ QJsonObject runEncryptCheck(StorageProvider& provider,const Destination& destina
  QString reason;
  if(!answer["ok"].toBool())reason=QStringLiteral("Couldn't open the test page's link.");
  else if(!got["network"].toString().isEmpty()||got["httpStatus"].toInt()!=200)reason=got["httpStatus"].toInt()?QStringLiteral("The test page's link answered HTTP %1.").arg(got["httpStatus"].toInt()):QStringLiteral("Couldn't open the test page's link.");
- else if(got["contentType"].toString()!="text/html")reason=QStringLiteral("The destination serves .html files as %1, so browsers won't open an encrypted page.").arg(got["contentType"].toString().isEmpty()?QStringLiteral("no type"):got["contentType"].toString());
+ else if(got["contentType"].toString()!="text/html")reason=QStringLiteral("The destination serves .html files as %1, so browsers won't open a put.gd page.").arg(got["contentType"].toString().isEmpty()?QStringLiteral("no type"):got["contentType"].toString());
  else if(got["attachment"].toBool())reason=QStringLiteral("The destination makes browsers download .html files instead of opening them.");
- else if(got["finalScheme"]!="https"&&!QStringList{"localhost","127.0.0.1","::1"}.contains(got["finalHost"].toString()))reason=QStringLiteral("The link address isn't https, and browsers decrypt encrypted pages only on https pages.");
- else if(got["tooLarge"].toBool()||qint64(got["bytes"].toDouble(-1))!=artifact.bytes||got["sha256"].toString()!=artifact.sha256)reason=QStringLiteral("The destination changed the test page's bytes, so an encrypted page can't be checked.");
+ else if(got["finalScheme"]!="https"&&!QStringList{"localhost","127.0.0.1","::1"}.contains(got["finalHost"].toString()))reason=QStringLiteral("The link ends on a plain http address. On plain http anyone on the network path could replace the page.");
+ else if(got["tooLarge"].toBool()||qint64(got["bytes"].toDouble(-1))!=artifact.bytes||got["sha256"].toString()!=artifact.sha256)reason=QStringLiteral("The destination changed the test page's bytes, so a put.gd page can't open there.");
  const auto left=cleanup();
  logging::info(logSettings(),"Encrypted-link check",{{"provider",destination.providerId},{"profileId",destination.profileId},{"passed",reason.isEmpty()},{"httpStatus",got["httpStatus"]},{"contentType",got["contentType"]},{"cleanup",left}});
  if(!reason.isEmpty())return failed(reason,left);

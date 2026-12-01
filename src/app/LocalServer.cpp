@@ -87,6 +87,8 @@ int LocalServer::replyDeadlineMs(const QString& method) {
  if(method=="errors.act")return 300000;
  // Checking a large folder over GVfs or KIOFuse stats every file before the reply.
  if(method=="upload.files")return uploadFilesReplyMs;
+ // #2179: a share waits for automatic cleanup to stop and checks every item's copy before it answers.
+ if(method=="page.share"||method=="page.addToDraft"||method=="page.draft")return pageShareReplyMs;
  if(method=="settings.importUploader")return uploaderImportReplyMs;
  if(method=="operation.reportFalseAlarm")return falseAlarmReplyMs;
  // Setup runs gsettings and waits for the Shell, each with its own bound.
@@ -224,6 +226,68 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   }
   if(!uiCommand_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
   uiCommand_("encryptedLinks",p,std::move(reply));return;
+ }
+ // Share as one page (#2179). Every field is checked here; unknown fields are refused.
+ if(method=="page.share"||method=="page.inspect"||method=="page.draft"||method=="page.addToDraft") {
+  if(!pages_){reply({"page_unavailable","This resident can't share pages.",{}},{});return;}
+  const auto oneLine=[](const QString& text){return !text.contains('\n')&&!text.contains('\r');};
+  if(method=="page.share") {
+   bool valid=fields(p,{},{"items","fromDraft","title","profileId","encrypt","sensitiveText"})&&(p.contains("items")!=p.contains("fromDraft"))
+    &&(!p.contains("fromDraft")||p["fromDraft"]==true)&&(!p.contains("title")||(p["title"].isString()&&p["title"].toString().size()<=PageService::maximumTitle&&oneLine(p["title"].toString())))
+    &&(!p.contains("profileId")||string(p,"profileId",64))&&(!p.contains("sensitiveText")||p["sensitiveText"]=="prompt"||p["sensitiveText"]=="report");
+   if(valid&&p.contains("items")){const auto items=p["items"].toArray();valid=p["items"].isArray()&&!items.isEmpty()&&items.size()<=PageService::maximumItems;
+    for(const auto& value:items){const auto item=value.toObject();valid=valid&&value.isObject()&&fields(item,{"historyId"},{"caption"})&&string(item,"historyId",128)&&(!item.contains("caption")||(item["caption"].isString()&&item["caption"].toString().size()<=PageService::maximumCaption));}}
+   const auto encrypt=p["encrypt"].toObject();
+   if(valid&&p.contains("encrypt"))valid=p["encrypt"].isObject()&&fields(encrypt,{"enabled"},{"passphrase"})&&encrypt["enabled"].isBool()
+    &&(!encrypt.contains("passphrase")||(encrypt["enabled"].toBool()&&string(encrypt,"passphrase",1024)&&encrypt["passphrase"].toString().normalized(QString::NormalizationForm_C).toUtf8().size()<=1024&&oneLine(encrypt["passphrase"].toString())));
+   if(!valid){reply(invalid(),{});return;}
+   pages_->share(p,std::move(reply));return;
+  }
+  if(method=="page.inspect"){if(!fields(p,{"id"})||!string(p,"id",128)){reply(invalid(),{});return;}pages_->inspect(p["id"].toString(),std::move(reply));return;}
+  if(method=="page.draft"){
+   const auto action=p["action"].toString();
+   // A revision is a whole number; discard may name the one it was based on, set must.
+   const auto revision=p["revision"];const bool whole=revision.isDouble()&&revision.toDouble()>=0&&revision.toDouble()==double(revision.toInteger());
+   const bool valid=p["action"].isString()&&(action=="set"?fields(p,{"action","draft","revision"})&&p["draft"].isObject()&&whole
+    :action=="discard"?fields(p,{"action"},{"revision"})&&(!p.contains("revision")||whole):action=="get"&&fields(p,{"action"}));
+   if(!valid){reply(invalid(),{});return;}
+   pages_->draft(action,p,std::move(reply));return;
+  }
+  if(!fields(p,{"historyIds"})||!p["historyIds"].isArray()||p["historyIds"].toArray().isEmpty()||p["historyIds"].toArray().size()>PageService::maximumAdd){reply(invalid(),{});return;}
+  QStringList ids;for(const auto& id:p["historyIds"].toArray()){if(!id.isString()||id.toString().isEmpty()||id.toString().size()>128){reply(invalid(),{});return;}ids.append(id.toString());}
+  pages_->addToDraft(ids,std::move(reply));return;
+ }
+ // The composer window as a user drives it; the window answers with its state. open and editPage open it first.
+ if(method=="ui.page") {
+  static const QHash<QString,QStringList> required{{"add",{"historyIds"}},{"move",{"from","to"}},{"caption",{"index","text"}},{"title",{"text"}},{"destination",{"profileId"}},{"encrypt",{"on"}},{"editPage",{"id"}},{"remove",{"index"}}};
+  static const QHash<QString,QStringList> optional{{"remove",{"confirm"}},{"removeUnavailable",{"confirm"}},{"replaceEarlier",{"confirm"}},{"discard",{"confirm"}},{"editPage",{"asNew"}}};
+  static const QStringList actions{"open","inspect","add","move","remove","removeUnavailable","replaceEarlier","caption","title","destination","encrypt","discard","share","close","editPage"};
+  const auto action=p["action"].toString();
+  auto rest=p;rest.remove("action");
+  const auto index=[&p](const QString& key){const auto v=p[key];return v.isDouble()&&v.toDouble()==double(v.toInteger())&&v.toInteger()>=0&&v.toInteger()<PageService::maximumItems;};
+  bool valid=p["action"].isString()&&actions.contains(action)&&fields(rest,required.value(action),optional.value(action));
+  if(valid&&p.contains("confirm"))valid=p["confirm"].isBool();
+  if(valid&&p.contains("asNew"))valid=p["asNew"].isBool();
+  if(valid&&p.contains("on"))valid=p["on"].isBool();
+  if(valid&&p.contains("index"))valid=index("index");
+  if(valid&&action=="move")valid=index("from")&&index("to");
+  if(valid&&action=="caption")valid=p["text"].isString()&&p["text"].toString().size()<=PageService::maximumCaption;
+  if(valid&&action=="title")valid=p["text"].isString()&&p["text"].toString().size()<=PageService::maximumTitle&&!p["text"].toString().contains('\n')&&!p["text"].toString().contains('\r');
+  if(valid&&action=="destination")valid=string(p,"profileId",64);
+  if(valid&&action=="editPage")valid=string(p,"id",128);
+  if(valid&&action=="add"){const auto ids=p["historyIds"].toArray();valid=p["historyIds"].isArray()&&!ids.isEmpty()&&ids.size()<=PageService::maximumAdd;for(const auto& id:ids)valid=valid&&id.isString()&&!id.toString().isEmpty()&&id.toString().size()<=128;}
+  if(!valid){reply(invalid(),{});return;}
+  if(!uiCommand_||!uiActivation_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
+  if(action=="open"||action=="editPage"){
+   const auto view=action=="open"?QStringLiteral("page"):QStringLiteral("page:edit:")+p["id"].toString();
+   QPointer<LocalServer> guarded(this);
+   uiActivation_(view,[guarded,p,reply=std::move(reply)](Error error) mutable {
+    if(error||!guarded||!guarded->uiCommand_){reply(error?error:Error{"ui_unavailable","This resident has no graphical interface",{}},{});return;}
+    guarded->uiCommand_("page",p,std::move(reply));
+   });
+   return;
+  }
+  uiCommand_("page",p,std::move(reply));return;
  }
  if(method=="ui.davDestination") {
   static const QHash<QString,QStringList> allowed{{"inspect",{"profileId"}},{"set",{"field","value","profileId"}},{"add",{"label","provider"}},{"appPassword",{"value","profileId"}},
@@ -663,6 +727,8 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(destinationStatus_)snapshot["destinationStatus"]=destinationStatus_->publicJson();
   // The error log's counts and revision (#1753): an open Error log page reloads when it changes.
   if(errorLog_)snapshot["errorLog"]=errorLog_->summary();
+  // #2179: the page draft's revision and row count: History's Page draft (N) and an open composer follow it.
+  if(pages_)snapshot["pageDraft"]=pages_->snapshot();
   reply({},snapshot);
  }
  else if(method=="ui.viewState"){if(uiViewState_)reply({},uiViewState_());else reply({"ui_unavailable","This resident has no interface view state",{}},{});}
@@ -720,7 +786,7 @@ void LocalServer::noteOutcome(const QString& method,const QJsonObject& p,Error& 
   {"history.unlockLinkCredentials","credentials"},{"history.unlockCredentials","credentials"},{"setup.unlockCredentials","credentials"},{"setup.storeCredentials","credentials"},{"setup.storeSharePassword","credentials"},{"setup.storeEncryptPassphrase","credentials"},{"setup.unlockEncryptPassphrase","credentials"},
   {"setup.testDestination","destination_test"},{"setup.connectAccount","destination_setup"},{"setup.createFolder","destination_setup"},{"setup.signOut","destination_setup"},{"setup.trustHostKey","destination_setup"},
   {"delete.prepare","deletion"},{"delete.confirm","deletion"},{"delete.retry","deletion"},{"delete.cancel","deletion"},
-  {"operation.retry","upload"},{"operation.retryLocalSave","local_save"},{"operation.cancel","upload"},{"operation.encrypt","upload"},{"upload.files","upload"},
+  {"operation.retry","upload"},{"page.share","upload"},{"operation.retryLocalSave","local_save"},{"operation.cancel","upload"},{"operation.encrypt","upload"},{"upload.files","upload"},
   {"recording.start","recording"},{"recording.stop","recording"},{"recording.upload","recording"},{"recording.saveCopy","recording"},
   {"diagnostics.bundle","diagnostics"},{"operation.reportFalseAlarm","diagnostics"},{"settings.save","settings_save"},{"settings.patch","settings_save"},{"settings.reorderProfiles","settings_save"},{"settings.importUploader","settings_save"},
   {"history.clear","history"},{"history.forget","history"},{"cache.clear","history"},{"action.invoke",""}};
@@ -736,7 +802,7 @@ void LocalServer::noteOutcome(const QString& method,const QJsonObject& p,Error& 
  if(method=="history.forget")key=error.details.value("historyId").toString(p["ids"].toArray().size()==1?p["ids"].toArray().first().toString():QString());
  else if(method=="action.invoke")key=p["action"].toString();
  else if(method=="text.recognize")key=p["historyId"].toString(p["source"].toString());
- else if(method=="upload.files")key=p["profileId"].toString();
+ else if(method=="upload.files"||method=="page.share")key=p["profileId"].toString();
  // A settings save carries the whole document, so a later save that works says nothing about the
  // field an earlier one refused: those entries are never resolved here, only kept per field.
  const bool settings=method.startsWith("settings.");
@@ -748,7 +814,7 @@ void LocalServer::noteOutcome(const QString& method,const QJsonObject& p,Error& 
  if(method=="text.recognize"){context.historyId=p["historyId"].toString();context.itemId=context.historyId;}
  if(method.startsWith("operation.")||method.startsWith("recording.")){context.operationId=key;}
  if(method=="delete.retry"||method=="delete.cancel")context.deletionId=key;
- if(method.startsWith("setup.")||method=="upload.files")context.profileId=method.startsWith("setup.")?key:p["profileId"].toString();
+ if(method.startsWith("setup.")||method=="upload.files"||method=="page.share")context.profileId=method.startsWith("setup.")?key:p["profileId"].toString();
  if(method=="history.unlockCredentials"||method=="history.unlockLinkCredentials")context.profileId=error.details.value("profileId").toString();
  if(const auto id=errorLog_->record(kind,error,context);!id.isEmpty())error.details["errorLogId"]=id;
 }

@@ -49,6 +49,19 @@ public:
  // every running deletion, and of a Copy Link renewal, is killed, so it sends nothing more. What it had sent is
  // recorded unknown with its journaled intent; work that sent nothing is left as it was.
  void stopDeletions();
+ // Share as one page (#2179). Whether a History record's file can go on a page now: {ok} or {ok:false, reason},
+ // the reason in the user's words. Cheap: at most two stats, no hashing. `op` is the record's operation (its
+ // private paths), null when it has none; `activeOperationIds` are OperationService::activeOperationIds(), read
+ // on the session thread. Any thread.
+ static QJsonObject pageAddable(const QJsonObject& record,const Operation* op,const QSet<QString>& activeOperationIds);
+ // The live pages in History, newest first: a page whose bytes may still be at its destination (uploaded,
+ // unknown, or an SFTP failure whose cleanup the server didn't confirm, and not removed or already missing).
+ // Each is {historyId, title (the manifest's, empty when none), itemCount, deletable, state: uploaded|unknown|partial,
+ // profileId, destinationLabel (the current destination's label, else the profile ID), note?: "secondCopy",
+ // holds: [the History IDs on it]}. One read of the page records. Worker threads (a HistoryStore of its own).
+ static QJsonArray livePages(const HistoryStore&,const ProviderRegistry&,const QJsonArray& profiles,Error&);
+ // The onPages answer for one History ID: the live pages that hold it, without `holds`.
+ static QJsonArray onPages(const QJsonArray& livePages,const QString& historyId);
 signals:
  void changed();
  // A deletion or sharing change ended; its terminal journal document (#1753).

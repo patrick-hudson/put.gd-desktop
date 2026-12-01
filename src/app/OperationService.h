@@ -112,6 +112,45 @@ public:
  // Refuses upload.files with a retryable error (initializing) while it answers one,
  // e.g. while the startup read of saved credentials is still running.
  void setUploadGate(std::function<Error()> gate) {uploadGate_=std::move(gate);}
+ // Share as one page (#2179): a page is an operation of this action with exactly one item (OperationItem::page).
+ static constexpr const char* pageAction="page";
+ static constexpr const char* pageMime="application/vnd.putgd.page";
+ // The manifest's exact bytes (compact, keys in the format's order) and the bundle's size for it.
+ static QByteArray pageManifestBytes(const QJsonObject& manifest);
+ static qint64 pageBundleBytes(const QJsonObject& manifest);
+ // The format's manifest rules (page_damaged with details.rule when one breaks).
+ static Error checkPageManifest(const QJsonObject& manifest);
+ // One item's bytes as admission resolved them: the retained artifact, a local copy of equal size, or a page's
+ // covered copy. The page job checks size and SHA-256 again while it reads.
+ // offset >= 0: the bytes are a slice of another page's retained bundle or kept copy at `path`; sharePage copies them into the new
+ // page's own folder (and checks their SHA-256) before anything else uses them.
+ struct PageSource {QString historyId,operationId,path,sha256,name,type,caption,pageSource,coveredPath;qint64 bytes=0,offset=-1;bool video=false,covered=false;};
+ // What PageService admitted: the sources in order, the manifest, the destination and encryption, and the
+ // draft it came from (empty for page.share with items). `composer`: the draft returns to the composer if the
+ // sensitive text check is cancelled or fails.
+ struct PageAdmission {QList<PageSource> sources;QJsonObject manifest,draft,encrypt;QString title,profileId,sensitiveMode,passphrase;qint64 contentBytes=0;bool composer=false;QStringList pins;};
+ // Creates the page's operation and starts it (sensitive text check, then the build in run()). The pins in the
+ // admission pass to the operation and are released when its job ends. Answers {operationId} once it is durable.
+ void sharePage(PageAdmission,JsonReply);
+ // Whether Cancel or a failed check returns a composer page's draft (PageService answers): true when it did.
+ void setPageDraftReturn(std::function<bool(const QJsonObject& draft)> hook,std::function<bool()> draftEmpty) {pageDraftReturn_=std::move(hook);pageDraftEmpty_=std::move(draftEmpty);}
+ // Counted pins (#2179): artifact cleanup skips these operations' folders, next to the active ones. A pin is
+ // not a hold: Retry, Delete and Forget key on a pinned operation go on working. Session thread only.
+ void pinSources(const QStringList& operationIds);
+ void unpinSources(const QStringList& operationIds);
+ QStringList pinnedSources() const {return pins_.keys();}
+ QStringList activeOperationIds() const {return active_.keys();}
+ // A manual Clear temporary files is running: a page's Share is refused with cleanup_busy.
+ bool manualCleanupRunning() const {return cleanupInProgress_&&!automaticCleanup_;}
+ // An automatic cleanup pass is stopped, and `next` runs when it has ended (at once when none runs).
+ void afterAutomaticCleanup(std::function<void()> next);
+ // The destination answer of page.draft get: every saved destination with what a page there needs.
+ QJsonArray pageDestinations() const;
+ // The capture default destination (empty when there is none).
+ QString defaultProfileId() const;
+ // Tests: the page limit (64 MiB of content).
+ void setPageLimitForTesting(qint64 bytes) {pageLimit_=bytes;}
+ qint64 pageLimit() const {return pageLimit_;}
  // Encrypted links (#2079): the destination's Test check ({state, reason}, DestinationStatus) and
  // its Encrypted links passphrase from the credential cache (empty when not loaded). Both may be
  // called from upload workers. Unset: no destination counts as checked.
@@ -352,7 +391,9 @@ private:
   // #1893: the style applied to the payload ({applied, pictureMissing?}), recorded once it is stored.
   QJsonObject style={};
   // #2079: a passphrase this upload's request carried (putgd-cli upload --passphrase-file); memory only.
-  QString encryptPassphrase={};};
+  QString encryptPassphrase={};
+  // #2179: a page's check: each item's label ("Item 2 of 5: name") by its place, and the prompt's page mode.
+  QStringList pageLabels={};QString pageMode={};};
  // #1893: whether a job's capture goes on its capture style, and doing it (on the worker).
  static bool needsStyle(const Job&);
  // #1893: edits of a new capture (region, window, desktop, scrolling): their editor starts styled.
@@ -521,6 +562,23 @@ private:
  // A request's passphrase while its sensitive text check runs; enqueue() takes it. Memory only.
  QHash<QString,QString> checkPassphrases_;
  FalseAlarmReports* falseAlarms_=nullptr;
+ // #2179: pages.
+ QHash<QString,int> pins_;
+ QHash<QString,QStringList> pagePins_; // a page operation's pins, released when its job ends
+ std::function<bool(const QJsonObject&)> pageDraftReturn_;std::function<bool()> pageDraftEmpty_;
+ qint64 pageLimit_=67108864LL; // encrypt::pageLimit
+ // Builds the page of a page operation that has none (or none left) before naming; false when its journal write failed.
+ // Stops the run (returns false) when the page couldn't be built or its journal write failed; the operation is then failed.
+ bool buildPage(Operation& op,const Job& job,const ProviderCapabilities&,const std::function<bool(const OperationItem&)>& saveItem);
+ // Cancel or a failed check of a page shared from the composer: its draft goes back there when PageService takes it.
+ void returnPageDraft(Operation& op);
+ // After a page's check: covered copies move into the page's folder and are recorded; then the page queues to build.
+ void adoptPageCovers(Job job);
+ void releasePagePins(const QString& id);
+ // Edit page of a failed page was shared again as a new page: that page's row says so.
+ void markSharedAgain(const QString& id);
+ // Copies `bytes` at `offset` of a page's retained bundle into a new private file (Edit as new page).
+ static bool copySlice(const QString& from,qint64 offset,qint64 bytes,const QString& to);
  // #2134: saves one report the check's helper handed over, then answers it.
  void saveFalseAlarm(const QString& id,EditorSession::Report,QJsonObject resident,std::function<void(Error,QJsonObject)> done);
  // Encrypts the items of an upload that are to be encrypted and not yet (#2079). False when the
@@ -529,7 +587,8 @@ private:
  bool encryptWanted(const Operation& op) const;
  // The one rule every send obeys, without exceptions: an upload that is to be encrypted sends an
  // item only once it is encrypted.
- static bool sendable(const OperationItem& item,bool encryptWanted) {return !encryptWanted||item.encrypted();}
+ // #2179: a page sends only its built file; a page not built is never sent.
+ static bool sendable(const OperationItem& item,bool encryptWanted) {if(item.isPage()&&item.page.value("file").toObject().isEmpty())return false;return !encryptWanted||item.encrypted();}
  bool encryptItems(Operation& op,const ProviderCapabilities&,const QString& publicationMode,const QString& requestPassphrase,const std::shared_ptr<std::atomic_bool>& cancelled,const std::function<bool(const OperationItem&)>& saveItem);
  Error startupError_;
  // Recovers the journal on a worker; a failure (a full disk, an I/O error, a database another tool holds, or a lock that cannot be taken: QLockFile

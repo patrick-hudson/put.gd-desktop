@@ -207,6 +207,7 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
   QJsonObject check{{"categories",QJsonArray::fromStringList(check_->categories)},{"prompt",check_->prompt},{"redact",check_->redact}};
   if(!check_->file.isEmpty())check["file"]=check_->file.left(300);
   if(!check_->cover.isEmpty())check["cover"]=QJsonArray::fromStringList(check_->cover);
+  if(!check_->page.isEmpty())check["page"]=check_->page;
   request["check"]=check;session->setPhase("checking");
  }
  QProcess process;process.setProcessChannelMode(QProcess::SeparateChannels);process.setReadChannel(QProcess::StandardOutput);

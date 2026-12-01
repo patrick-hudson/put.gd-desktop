@@ -64,17 +64,8 @@ Fetched fetch(const QUrl& url,qint64 limit,QIODevice& sink) {
  if(writeFailed)out.network="write_failed";
  reply->deleteLater();return out;
 }
-QString readPassphrase(const QString& path,Error& error) {
- if(path.isEmpty())return {};
- QFile file(path);if(!file.open(QIODevice::ReadOnly)){error={"encrypt_passphrase_file","Couldn't read the passphrase file.",{}};return {};}
- // The whole file is the passphrase and one optional line ending: nothing beyond it is ignored.
- // Decomposed text can be up to 4 bytes per normalized byte; the limit is on the normalized form.
- const auto raw=file.read(4*encrypt::maximumPassphraseBytes+3);const bool more=!file.atEnd();
- auto text=QString::fromUtf8(raw);
- if(text.endsWith('\n'))text.chop(1);if(text.endsWith('\r'))text.chop(1);
- if(more||text.isEmpty()||text.contains('\n')||text.contains('\r')||text.normalized(QString::NormalizationForm_C).toUtf8().size()>encrypt::maximumPassphraseBytes){error={"encrypt_passphrase_file","The passphrase file must hold one line of at most 1 KB.",{}};return {};}
- return text;
-}
+// The one passphrase-file reader putgd-cli has (SessionRequest.cpp), shared with page share.
+QString readPassphrase(const QString& path,Error& error) {return readPassphraseFile(path,error);}
 QString safeName(QString name) {
  name=QFileInfo(name).fileName();
  for(auto& c:name)if(c.unicode()<0x20||c=='/'||c=='\\'||c.unicode()==0x7f)c='_';

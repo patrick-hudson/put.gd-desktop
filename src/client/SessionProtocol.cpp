@@ -22,6 +22,7 @@ int deadlineMs(const QString& method) {
     if (method == "history.preview") return historyPreviewReplyMs + transportMarginMilliseconds;
     if (method == "desktop.setup.recheck") return desktopSetupRecheckReplyMs + transportMarginMilliseconds;
     if (method == "upload.files") return uploadFilesReplyMs + transportMarginMilliseconds;
+    if (method == "page.share" || method == "page.addToDraft" || method == "page.draft") return pageShareReplyMs + transportMarginMilliseconds;
     if (method == "settings.importUploader") return uploaderImportReplyMs + transportMarginMilliseconds;
     if (method == "operation.reportFalseAlarm") return falseAlarmReplyMs + transportMarginMilliseconds;
     // Unlocking can wait on a keyring prompt; an error log step may be that unlock (#1753).
