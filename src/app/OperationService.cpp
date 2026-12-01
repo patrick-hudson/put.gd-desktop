@@ -2417,6 +2417,9 @@ void OperationService::settled(const QString& id) {
 }
 void OperationService::finish(Operation op,JsonReply reply) {
  emit uploadSettled(op);
+ // #2179: a composer page cancelled before it was built (its check queued or running, or waiting to build) gets its
+ // draft back like Cancel at its check; returnPageDraft does it once.
+ if(op.action==pageAction&&op.cancelled&&!op.items.isEmpty()&&op.items.first().page.value("file").toObject().isEmpty())returnPageDraft(op);
  // #2179: the page job has ended: cleanup may take its sources again.
  releasePagePins(op.id);
  sensitiveModes_.remove(op.id);

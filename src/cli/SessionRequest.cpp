@@ -1,4 +1,5 @@
 #include "SessionRequest.h"
+#include <QStringDecoder>
 #include "app/LocalServer.h"
 #include "encrypt/EncryptCrypto.h"
 #include <QDeadlineTimer>
@@ -26,7 +27,9 @@ QString readPassphraseFile(const QString& path,Error& error) {
  // The whole file is the passphrase and one optional line ending: nothing beyond it is ignored.
  // Decomposed text can be up to 4 bytes per normalized byte; the limit is on the normalized form.
  const auto raw=file.read(4*encrypt::maximumPassphraseBytes+3);const bool more=!file.atEnd();
- auto text=QString::fromUtf8(raw);
+ // Bytes that aren't UTF-8 would silently become U+FFFD, a different and weaker passphrase than the file holds.
+ QStringDecoder utf8(QStringDecoder::Utf8);auto text=QString(utf8(raw));
+ if(utf8.hasError()){error={"encrypt_passphrase_file","The passphrase file isn't UTF-8 text.",{}};return {};}
  if(text.endsWith('\n'))text.chop(1);
  if(text.endsWith('\r'))text.chop(1);
  if(more||text.isEmpty()||text.contains('\n')||text.contains('\r')||text.normalized(QString::NormalizationForm_C).toUtf8().size()>encrypt::maximumPassphraseBytes){error={"encrypt_passphrase_file","The passphrase file must hold one line of at most 1 KB.",{}};return {};}

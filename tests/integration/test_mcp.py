@@ -120,6 +120,8 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             ('page_draft', {'action': 'set', 'draft': {'title': 'T'}}),
             ('page_draft', {'action': 'set', 'draft': {'encrypt': {'passphrase': 'synthetic'}}, 'revision': 1}),
             ('page_draft', {'action': 'add', 'history_ids': ['h'] * 501}),
+            ('page_draft', {'action': 'set', 'draft': {'title': 'T'}, 'revision': '3'}),
+            ('drive_page_composer', {'action': 'move', 'from_index': 0, 'to_index': 50}),
         ]:
             result = await server.call_tool(name, args)
             envelope = result.structured_content or json.loads(result.content[0].text)

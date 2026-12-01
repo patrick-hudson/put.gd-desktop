@@ -39,12 +39,13 @@ public:
    Error ignored;const auto page=store_.detail(pageId,&ignored);const auto pageOperation=page.value("operationId").toString();
    if(!pageOperation.isEmpty()){
     out.operations.append(pageOperation);
-    const auto& op=operation(pageOperation);
+    const auto& op=operation(pageOperation);bool matched=false;
     for(const auto& item:op.items){
      const auto entries=item.page.value("items").toArray();const auto shown=item.page.value("manifest").toObject().value("items").toArray();
      for(qsizetype k=0;k<entries.size();++k){
       const auto entry=entries[k].toObject();
       if((!id.isEmpty()&&entry.value("historyId").toString()!=id)||entry.value("sha256").toString()!=expected)continue;
+      matched=true;
       const auto bytes=qint64(entry.value("bytes").toDouble());
       const auto found=[&](const QString& path,qint64 offset){
        // Either way the new page copies these bytes into its own folder (a whole kept file is a slice at 0).
@@ -64,6 +65,10 @@ public:
       break;
      }
     }
+    // A row that names this page's item with other bytes (or none) than the page held: when the page held that item
+    // redacted, there is no copy, whatever the row says. Its original never stands in for it.
+    if(!matched&&!id.isEmpty())for(const auto& item:op.items)for(const auto& value:item.page.value("items").toArray())
+     if(value.toObject().value("historyId").toString()==id&&value.toObject().value("covered").toBool()){out.reason="covered_gone";return out;}
    }
   }
   if(missing){out.reason="history_removed";return out;}
@@ -135,6 +140,9 @@ PageService::PageService(OperationService& operations,QObject* parent):QObject(p
   // A draft comes back only into an empty composer: a newer draft with items keeps its place, and the page's
   // History row keeps the returned one behind Edit page.
   if(!draft_.value("rows").toArray().isEmpty()||draft.value("rows").toArray().isEmpty())return false;
+  // Only a draft that was saved comes back; otherwise it stays on the page's History row (Edit page).
+  bool saved=!persist(draft,revision_+1);
+  if(!saved)return false;
   replace(draft);
   if(activate_)activate_(QStringLiteral("page:returned"));
   return true;
@@ -164,33 +172,40 @@ void PageService::load() {
  if(!draft.isEmpty()&&!validateDraft(draft))draft_=draft;
  else if(!draft.isEmpty())logging::warning(logOperation(),"Page draft not read",{{"path",path_}});
 }
-Error PageService::persist() {
+Error PageService::persist(const QJsonObject& draft,qint64 revision) const {
  QSaveFile file(path_);
- if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(QFile::ReadOwner|QFile::WriteOwner)||file.write(QJsonDocument(QJsonObject{{"revision",double(revision_)},{"draft",draft_}}).toJson(QJsonDocument::Compact))<0||!file.commit()){
+ if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(QFile::ReadOwner|QFile::WriteOwner)||file.write(QJsonDocument(QJsonObject{{"revision",double(revision)},{"draft",draft}}).toJson(QJsonDocument::Compact))<0||!file.commit()){
   logging::warning(logOperation(),"Page draft not saved",{{"path",path_}});
   return {"history_io","Couldn't save the page draft. Check free disk space and try again.",{}};
  }
  return {};
 }
-void PageService::replace(const QJsonObject& draft) {
- draft_=draft;++revision_;persist();repin();emit draftChanged(revision_);
+void PageService::replace(const QJsonObject& draft,std::function<void(Error)> done) {
+ // Saved first: a draft that isn't on disk would come back as the old one after a restart.
+ if(auto error=persist(draft,revision_+1)){if(done)done(error);return;}
+ draft_=draft;++revision_;emit draftChanged(revision_);
+ // The change is acknowledged once its sources are pinned, so cleanup can't take them in between.
+ repin([done]{if(done)done({});});
 }
-void PageService::repin() {
+void PageService::repin(std::function<void()> done) {
  const auto generation=++pinGeneration_;
- if(!operations_.ready())return;
+ if(!operations_.ready()){if(done)done();return;}
  const auto rows=draft_.value("rows").toArray();
- if(rows.isEmpty()){operations_.unpinSources(draftPins_);draftPins_.clear();return;}
- // Pinned at once by what the rows already name, so nothing is left unpinned while the rest is looked up.
+ if(rows.isEmpty()){operations_.unpinSources(draftPins_);draftPins_.clear();if(done)done();return;}
+ // The new set is pinned before the old one is released, so rows kept across a change stay pinned throughout.
  const auto database=operations_.databasePath();
  operations_.background([database,rows](Error&){
   HistoryStore store(database);QJsonArray ids;
   for(const auto& value:rows){const auto row=value.toObject();
    for(const auto& key:{"historyId","pageSource"}){const auto id=row.value(key).toString();if(id.isEmpty())continue;Error ignored;const auto operation=store.detail(id,&ignored).value("operationId").toString();if(!operation.isEmpty()&&!ids.contains(operation))ids.append(operation);}}
   return QJsonObject{{"operations",ids}};
- },[this,generation](Error,QJsonObject result){
-  if(generation!=pinGeneration_)return;
-  QStringList pins;for(const auto& id:result.value("operations").toArray())pins.append(id.toString());
-  operations_.pinSources(pins);operations_.unpinSources(draftPins_);draftPins_=pins;
+ },[this,generation,done](Error,QJsonObject result){
+  // A newer change pins its own set; this one only answers.
+  if(generation==pinGeneration_){
+   QStringList pins;for(const auto& id:result.value("operations").toArray())pins.append(id.toString());
+   operations_.pinSources(pins);operations_.unpinSources(draftPins_);draftPins_=pins;
+  }
+  if(done)done();
  });
 }
 Error PageService::validateDraft(const QJsonObject& draft) {
@@ -241,12 +256,13 @@ void PageService::answerDraft(QJsonObject extra,JsonReply reply) {
 }
 void PageService::draft(const QString& action,const QJsonObject& params,JsonReply reply) {
  if(action=="get"){answerDraft({},std::move(reply));return;}
- if(action=="discard"){replace({});reply({},{{"revision",double(revision_)}});return;}
  const auto draft=params.value("draft").toObject();
- if(auto error=validateDraft(draft)){reply(error,{});return;}
+ if(action=="set")if(auto error=validateDraft(draft)){reply(error,{});return;}
  // A change based on an older draft is refused with the current draft's whole answer, so the window can rebase on it.
- if(qint64(params.value("revision").toDouble())!=revision_){answerDraft({},[reply](Error e,QJsonObject current){if(e){reply(e,{});return;}reply({"page_draft_conflict","The page draft changed since it was read. Read it again, then make the change.",{{"revision",current.value("revision")},{"current",current}}},{});});return;}
- replace(draft);answerDraft({},std::move(reply));
+ // Discard checks it too when it names one, so a stale window never clears a draft it hasn't seen.
+ if((action=="set"||params.contains("revision"))&&qint64(params.value("revision").toDouble())!=revision_){answerDraft({},[reply](Error e,QJsonObject current){if(e){reply(e,{});return;}reply({"page_draft_conflict","The page draft changed since it was read. Read it again, then make the change.",{{"revision",current.value("revision")},{"current",current}}},{});});return;}
+ if(action=="discard"){replace({},[this,reply](Error e){if(e){reply(e,{});return;}reply({},{{"revision",double(revision_)}});});return;}
+ replace(draft,[this,reply](Error e){if(e){reply(e,{});return;}answerDraft({},reply);});
 }
 void PageService::addToDraft(const QStringList& ids,JsonReply reply) {
  if(!operations_.ready()){reply(operations_.notReadyError(),{});return;}
@@ -278,8 +294,9 @@ void PageService::addToDraft(const QStringList& ids,JsonReply reply) {
    if(rows.size()>=maximumItems){const auto row=value.toObject();overLimit.append(QJsonObject{{"historyId",row.value("historyId")},{"name",row.value("name")}});continue;}
    rows.append(value);++added;
   }
-  if(added){draft["rows"]=rows;replace(draft);}
-  answerDraft({{"added",added},{"leftOut",result.value("leftOut").toArray()},{"overLimit",overLimit}},reply);
+  const QJsonObject extra{{"added",added},{"leftOut",result.value("leftOut").toArray()},{"overLimit",overLimit}};
+  if(!added){answerDraft(extra,reply);return;}
+  draft["rows"]=rows;replace(draft,[this,extra,reply](Error e){if(e){reply(e,{});return;}answerDraft(extra,reply);});
  });
 }
 void PageService::inspect(const QString& id,JsonReply reply) {
@@ -357,7 +374,7 @@ void PageService::admit(const QJsonObject& params,JsonReply reply) {
   const QJsonObject manifest{{"v",1},{"title",title},{"items",shown}};
   const auto manifestBytes=OperationService::pageManifestBytes(manifest).size();
   const auto content=OperationService::pageBundleBytes(manifest);const auto limit=operations_.pageLimit();
-  if(manifestBytes>maximumManifest){reply({"page_too_large","The captions and names are too long for one page. Shorten some captions.",{{"manifestBytes",double(manifestBytes)},{"limitBytes",double(maximumManifest)},{"contentBytes",double(content)}}},{});return;}
+  if(manifestBytes>encrypt::maximumManifestBytes){reply({"page_too_large","The captions and names are too long for one page. Shorten some captions.",{{"manifestBytes",double(manifestBytes)},{"limitBytes",double(encrypt::maximumManifestBytes)},{"contentBytes",double(content)}}},{});return;}
   // Every other rule of the format (names, types, captions), as the viewer will check them.
   if(auto error=OperationService::checkPageManifest(manifest)){reply(error,{});return;}
   if(content>limit){
@@ -388,7 +405,7 @@ void PageService::admit(const QJsonObject& params,JsonReply reply) {
   operations_.pinSources(pins);admission.pins=pins;
   operations_.sharePage(std::move(admission),[this,fromDraft,startRevision,reply](Error error,QJsonObject result){
    // Accepted: the draft moves into the page operation and is cleared here, unless it changed meanwhile.
-   if(!error&&fromDraft&&revision_==startRevision)replace({});
+   if(!error&&fromDraft&&revision_==startRevision)replace({},[](Error e){if(e)logging::warning(logOperation(),"Shared page draft not cleared",{{"error",logging::errorFields(e)}});});
    if(error){reply(error,{});return;}
    reply({},{{"operationId",result.value("operationId")}});
   });

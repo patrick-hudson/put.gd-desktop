@@ -14,7 +14,6 @@ public:
  explicit PageService(OperationService&,QObject* parent=nullptr);
  // Most items a page holds, and most History IDs one page.addToDraft takes.
  static constexpr int maximumItems=50,maximumAdd=500,maximumTitle=120,maximumCaption=1000,maximumName=200;
- static constexpr qint64 maximumManifest=262144;
  // page.share, its params already checked for shape by LocalServer.
  void share(const QJsonObject& params,JsonReply);
  void inspect(const QString& historyId,JsonReply);
@@ -34,10 +33,13 @@ signals:
  void draftChanged(qint64 revision);
 private:
  void load();
- Error persist();
- // Replaces the draft (revision + 1), saves it, pins its sources and says so.
- void replace(const QJsonObject& draft);
- void repin();
+ // Writes this draft and revision to the data folder (atomically); history_io when it couldn't.
+ Error persist(const QJsonObject& draft,qint64 revision) const;
+ // Replaces the draft (revision + 1) once it is saved, pins its sources, says so, and then calls `done`; a draft
+ // that couldn't be saved changes nothing and `done` gets the error.
+ void replace(const QJsonObject& draft,std::function<void(Error)> done={});
+ // Pins the draft's source operations, then releases the earlier pins, then calls `done`.
+ void repin(std::function<void()> done={});
  void answerDraft(QJsonObject extra,JsonReply);
  void admit(const QJsonObject& params,JsonReply);
  OperationService& operations_;

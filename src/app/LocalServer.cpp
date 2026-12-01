@@ -87,6 +87,8 @@ int LocalServer::replyDeadlineMs(const QString& method) {
  if(method=="errors.act")return 300000;
  // Checking a large folder over GVfs or KIOFuse stats every file before the reply.
  if(method=="upload.files")return uploadFilesReplyMs;
+ // #2179: a share waits for automatic cleanup to stop and checks every item's copy before it answers.
+ if(method=="page.share"||method=="page.addToDraft"||method=="page.draft")return pageShareReplyMs;
  if(method=="settings.importUploader")return uploaderImportReplyMs;
  if(method=="operation.reportFalseAlarm")return falseAlarmReplyMs;
  // Setup runs gsettings and waits for the Shell, each with its own bound.
@@ -244,7 +246,10 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(method=="page.inspect"){if(!fields(p,{"id"})||!string(p,"id",128)){reply(invalid(),{});return;}pages_->inspect(p["id"].toString(),std::move(reply));return;}
   if(method=="page.draft"){
    const auto action=p["action"].toString();
-   const bool valid=p["action"].isString()&&(action=="set"?fields(p,{"action","draft","revision"})&&p["draft"].isObject()&&p["revision"].isDouble():(action=="get"||action=="discard")&&fields(p,{"action"}));
+   // A revision is a whole number; discard may name the one it was based on, set must.
+   const auto revision=p["revision"];const bool whole=revision.isDouble()&&revision.toDouble()>=0&&revision.toDouble()==double(revision.toInteger());
+   const bool valid=p["action"].isString()&&(action=="set"?fields(p,{"action","draft","revision"})&&p["draft"].isObject()&&whole
+    :action=="discard"?fields(p,{"action"},{"revision"})&&(!p.contains("revision")||whole):action=="get"&&fields(p,{"action"}));
    if(!valid){reply(invalid(),{});return;}
    pages_->draft(action,p,std::move(reply));return;
   }
@@ -267,7 +272,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(valid&&p.contains("index"))valid=index("index");
   if(valid&&action=="move")valid=index("from")&&index("to");
   if(valid&&action=="caption")valid=p["text"].isString()&&p["text"].toString().size()<=PageService::maximumCaption;
-  if(valid&&action=="title")valid=p["text"].isString()&&p["text"].toString().size()<=PageService::maximumTitle&&!p["text"].toString().contains('\n');
+  if(valid&&action=="title")valid=p["text"].isString()&&p["text"].toString().size()<=PageService::maximumTitle&&!p["text"].toString().contains('\n')&&!p["text"].toString().contains('\r');
   if(valid&&action=="destination")valid=string(p,"profileId",64);
   if(valid&&action=="editPage")valid=string(p,"id",128);
   if(valid&&action=="add"){const auto ids=p["historyIds"].toArray();valid=p["historyIds"].isArray()&&!ids.isEmpty()&&ids.size()<=PageService::maximumAdd;for(const auto& id:ids)valid=valid&&id.isString()&&!id.toString().isEmpty()&&id.toString().size()<=128;}
@@ -797,7 +802,7 @@ void LocalServer::noteOutcome(const QString& method,const QJsonObject& p,Error& 
  if(method=="history.forget")key=error.details.value("historyId").toString(p["ids"].toArray().size()==1?p["ids"].toArray().first().toString():QString());
  else if(method=="action.invoke")key=p["action"].toString();
  else if(method=="text.recognize")key=p["historyId"].toString(p["source"].toString());
- else if(method=="upload.files")key=p["profileId"].toString();
+ else if(method=="upload.files"||method=="page.share")key=p["profileId"].toString();
  // A settings save carries the whole document, so a later save that works says nothing about the
  // field an earlier one refused: those entries are never resolved here, only kept per field.
  const bool settings=method.startsWith("settings.");
@@ -809,7 +814,7 @@ void LocalServer::noteOutcome(const QString& method,const QJsonObject& p,Error& 
  if(method=="text.recognize"){context.historyId=p["historyId"].toString();context.itemId=context.historyId;}
  if(method.startsWith("operation.")||method.startsWith("recording.")){context.operationId=key;}
  if(method=="delete.retry"||method=="delete.cancel")context.deletionId=key;
- if(method.startsWith("setup.")||method=="upload.files")context.profileId=method.startsWith("setup.")?key:p["profileId"].toString();
+ if(method.startsWith("setup.")||method=="upload.files"||method=="page.share")context.profileId=method.startsWith("setup.")?key:p["profileId"].toString();
  if(method=="history.unlockCredentials"||method=="history.unlockLinkCredentials")context.profileId=error.details.value("profileId").toString();
  if(const auto id=errorLog_->record(kind,error,context);!id.isEmpty())error.details["errorLogId"]=id;
 }

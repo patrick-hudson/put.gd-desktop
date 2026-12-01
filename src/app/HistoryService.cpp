@@ -56,7 +56,8 @@ QJsonObject pageDetail(const QJsonObject& record,const Operation* op,OperationCa
   const auto sources=item?item->page.value("items").toArray():page.value("items").toArray();
   for(const auto& value:sources) {
    const auto source=value.toObject();
-   if(source.value("covered").toBool()&&!source.value("path").toString().isEmpty()&&QFileInfo(source.value("path").toString()).isFile())continue;
+   // A kept copy counts only at the size the page recorded (the build checks its SHA-256).
+   if((source.value("covered").toBool()||source.value("kept").toBool())&&!source.value("path").toString().isEmpty()&&QFileInfo(source.value("path").toString()).isFile()&&QFileInfo(source.value("path").toString()).size()==qint64(source.value("bytes").toDouble()))continue;
    Error e;const auto own=operations.store().detail(source.value("historyId").toString(),&e);
    if(!e&&own.value("sha256").toString()==source.value("sha256").toString()&&!own.value("sha256").toString().isEmpty()
       &&HistoryService::pageAddable(own,operations.find(own.value("operationId").toString()),active).value("ok").toBool())continue;

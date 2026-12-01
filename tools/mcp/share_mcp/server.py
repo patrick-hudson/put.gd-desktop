@@ -222,11 +222,18 @@ def page_caption(value: Any) -> bool:
 
 
 def page_index(value: Any) -> bool:
-    return type(value) is int and 0 <= value <= 2147483647
+    return type(value) is int and 0 <= value < PAGE_ITEMS_MAX
 
 
 def page_history_ids(values: Any, most: int) -> bool:
     return isinstance(values, list) and 1 <= len(values) <= most and all(identifier(value, 128) for value in values)
+
+
+def page_row_source(row: dict) -> bool:
+    # A row names its History item, or (an item page.inspect couldn't name) only the page it came from and its SHA-256.
+    if identifier(row.get('historyId'), 128):
+        return True
+    return row.get('historyId') == '' and identifier(row.get('pageSource'), 128) and identifier(row.get('sha256'), 128)
 
 
 def safe_page_draft(draft: Any) -> bool:
@@ -241,7 +248,7 @@ def safe_page_draft(draft: Any) -> bool:
         return False
     rows = draft.get('rows', [])
     return (isinstance(rows, list) and len(rows) <= PAGE_ITEMS_MAX and
-            all(isinstance(row, dict) and set(row) <= PAGE_DRAFT_ROW_KEYS and identifier(row.get('historyId'), 128) and
+            all(isinstance(row, dict) and set(row) <= PAGE_DRAFT_ROW_KEYS and page_row_source(row) and
                 ('caption' not in row or page_caption(row['caption'])) for row in rows))
 
 
@@ -1090,7 +1097,7 @@ def create_server(adapter: CliAdapter) -> MCPServer:
         return await adapter.call('ui.page', params)
 
     @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=False))
-    async def page_draft(action: str, draft: Json | None = None, revision: int | str | None = None, history_ids: list[str] | None = None) -> Json:
+    async def page_draft(action: str, draft: Json | None = None, revision: int | None = None, history_ids: list[str] | None = None) -> Json:
         """Read or change the saved Share as one page draft (#2179) without the window; the window shows the same draft. get answers {revision, draft, rows, destinations, defaultProfileId}: draft is {title, profileId, encrypt (null: the destination's setting; or true or false), rows [{historyId, caption, name, type, bytes, sha256, pageSource?}], fromPage, editKind ("", edit or editAsNew)}; rows (parallel to draft.rows) says whether each item is available, with reason cleaned_up, local_moved, local_changed, history_removed or covered_gone when it isn't; destinations lists every saved destination with pageUnavailable (why it can never show a page), check {state passed, failed, untested or changed} and encrypt {available, mode, passphraseLoaded}. set (draft, revision: the revision get answered) replaces the draft and answers as get; page_draft_conflict, with the current draft, when it changed since that revision. discard (optional revision) empties the draft and answers {revision}. add (history_ids, 1-500) appends those History items oldest first, as the window's Add items does, and answers as get plus added, leftOut [{historyId, name, reason}] (items a page can't hold) and overLimit (items past the 50th). Share the draft with drive_page_composer share."""
         if action not in {'get', 'set', 'discard', 'add'}:
             return invalid()
@@ -1099,7 +1106,7 @@ def create_server(adapter: CliAdapter) -> MCPServer:
             return invalid()
         if draft is not None and not safe_page_draft(draft) or history_ids is not None and not page_history_ids(history_ids, PAGE_ADD_MAX):
             return invalid()
-        if revision is not None and not (type(revision) is int and revision >= 0 or identifier(revision, 128)):
+        if revision is not None and not (type(revision) is int and revision >= 0):
             return invalid()
         if action == 'add':
             return await adapter.call('page.addToDraft', {'historyIds': history_ids})
