@@ -260,7 +260,7 @@ generation `1`. UiControl's known frame types gained `editing`, `finalizing`,
    checks.
 2. `ready` with the matching build, then `activate`. The helper decodes with an
    allocation limit and shows the window, then sends `editing`. A scrolling capture over
-   the admission is the exception: the helper reads only its size, shows the
+   the admission is the exception. The helper reads only its size, shows the
    [Too large to edit](#too-large-to-edit) panel without decoding it, and sends `tooLarge`
    with the width and height.
 3. Agent commands: `command` (requestId, command, params) → `commandResult`
@@ -275,10 +275,9 @@ generation `1`. UiControl's known frame types gained `editing`, `finalizing`,
 5. `checkpointAccepted`; the helper exits 0 within 5 s.
 
 Startup is limited to 20 s and finalization to 120 s; editing itself has no
-deadline. Each agent command must answer within 8 s, except a Save a copy on the Too large
-to edit panel, which has 65 s (the reply to `editor.saveCopy` waits up to 80 s), and at most
-16 may wait;
-a command past its deadline answers `editor_timeout`, and the helper's late
+deadline. Each agent command must answer within 8 s, and at most 16 may wait. A Save a
+copy on the Too large to edit panel has 65 s, and the reply to `editor.saveCopy` waits up
+to 80 s. A command past its deadline answers `editor_timeout`, and the helper's late
 answer to it (a large Save a copy or Copy image still finishing) is dropped
 rather than ending the edit.
 The resident accepts the handoff only after the helper ends cleanly (a normal zero exit, or
