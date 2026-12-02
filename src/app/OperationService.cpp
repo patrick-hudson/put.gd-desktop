@@ -1985,7 +1985,8 @@ bool OperationService::buildPage(Operation& op,const Job& job,const ProviderCapa
     else if(candidate.local.status=="saved"&&QFileInfo(candidate.local.path).size()==bytes)path=candidate.local.path;
    }
   }
-  if(path.isEmpty()||!QFileInfo(path).isFile())
+  // A kept or covered copy counts only at the size the page recorded, as History's detail counts it.
+  if(path.isEmpty()||!QFileInfo(path).isFile()||QFileInfo(path).size()!=bytes)
    return fail({"page_item_unavailable",QStringLiteral("Item %1 (%2) has no copy left on this computer, so the upload didn't start. Select Edit page to fix it.").arg(index+1).arg(source.value("name").toString()),{{"index",int(index)}}});
   inputs.append({path,bytes,sha});
  }

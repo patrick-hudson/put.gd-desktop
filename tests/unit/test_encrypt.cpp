@@ -15,6 +15,7 @@
 #include <QDir>
 #include <QTemporaryDir>
 #include <QEventLoop>
+#include <QTimer>
 #include <QTest>
 #include <memory>
 using namespace putgd;
@@ -96,7 +97,12 @@ QJsonObject openWithCli(const QString& cli,const QString& url,const QStringList&
  QProcess process;process.setWorkingDirectory(directory);process.start(cli,QStringList{"open",url}+extra);
  if(!process.waitForStarted())return {};
  QEventLoop loop;QObject::connect(&process,&QProcess::finished,&loop,&QEventLoop::quit);
+ // A hung CLI fails this check in a minute instead of holding the whole suite, and what it wrote before it hung
+ // never counts as its answer.
+ bool timedOut=false;
+ QTimer::singleShot(60000,&loop,[&]{timedOut=true;process.kill();loop.quit();});
  if(process.state()!=QProcess::NotRunning)loop.exec();
+ if(timedOut)return {};
  return QJsonDocument::fromJson(process.readAllStandardOutput()).object();
 }
 }

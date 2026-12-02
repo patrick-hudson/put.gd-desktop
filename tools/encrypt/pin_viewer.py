@@ -41,6 +41,20 @@ CSP = re.compile(r'<meta http-equiv="Content-Security-Policy" content="default-s
 OUTSIDE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:\s*//|(?<![:\\/])//(?=[A-Za-z0-9\[%])|&#|&(?:colon|sol|NewLine|Tab);|\\(?:x2f|u002f|u\{2f\})", re.I)
 
 
+# JavaScript escapes that stand for one character: \xHH, \uHHHH and \u{H…} (any number of leading zeros).
+ESCAPE = re.compile(r"\\(?:x([0-9A-Fa-f]{2})|u([0-9A-Fa-f]{4})|u\{([0-9A-Fa-f]+)\})")
+
+
+def unescaped(text: str) -> str:
+    """The text to scan: every JavaScript character escape read as the character it stands for, \\/ as /, then every
+    other backslash as /, as browsers read one in an address ("https:\\\\evil" opens https://evil). Only scanned,
+    never written."""
+    def character(match: re.Match) -> str:
+        point = int(next(group for group in match.groups() if group), 16)
+        return chr(point) if point <= 0x10FFFF else match.group(0)
+    return ESCAPE.sub(character, text).replace("\\/", "/").replace("\\", "/")
+
+
 def pinned(page: str) -> str:
     script = re.search(r"<script>(.*?)</script>", page, re.S)
     style = re.search(r"<style>(.*?)</style>", page, re.S)
@@ -53,7 +67,9 @@ def pinned(page: str) -> str:
     # The CSP's own hashes are base64 and may hold "//": only that one validated policy tag is left
     # out of the scan, never other text that looks like a hash.
     # A line break, not nothing, in its place: the text on either side must not join into "//host".
-    scanned = CSP.sub("\n", page, count=1)
+    # JavaScript escapes ("https:\/\/host", "\u{00002f}", "\x3a") are read as the characters they stand for, and
+    # backslashes as slashes ("https:\\\\host", "\u005c"), in this copy only.
+    scanned = unescaped(CSP.sub("\n", page, count=1))
     if page.count("<!--putgd-sealed-->") != 1 or re.search(OUTSIDE, scanned):
         raise SystemExit("viewer.html needs one <!--putgd-sealed--> marker and no outside address")
     page, scripts = re.subn(r"script-src 'sha256-[^']*'", f"script-src 'sha256-{csp_hash(script.group(1))}'", page)
@@ -138,6 +154,11 @@ def main() -> int:
         pins.append(old)
     if digest in pins:
         raise SystemExit("this viewer is already an earlier pin: change viewer.html")
+    # Every listed pin, the previous one included, must still have its released viewer byte for byte.
+    files = archived()
+    for pin in pins:
+        if pin not in files or hashlib.sha256(files[pin]).hexdigest() != pin:
+            raise SystemExit(f"earlier viewer {pin} is listed but src/encrypt/viewers/{pin}.html is missing or changed: restore it")
     entries = "".join(f' "{pin}",\n' for pin in pins)
     source = LIST.sub(lambda m: m.group(1) + entries + m.group(3), source, count=1)
     source = source.replace(f'viewerSha256[]="{old}"', f'viewerSha256[]="{digest}"', 1)

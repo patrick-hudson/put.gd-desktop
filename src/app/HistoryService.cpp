@@ -340,13 +340,17 @@ QJsonArray HistoryService::livePages(const HistoryStore& store,const ProviderReg
    QString state;
    // Partial files left by earlier attempts stay "partial" whatever a later attempt did: deleting the known copy
    // doesn't remove them (deletable still says whether that known copy can go).
-   if(gone)state=secondCopy?QStringLiteral("unknown"):QStringLiteral("partial");
+   if(gone)state=partials||!secondCopy?QStringLiteral("partial"):QStringLiteral("unknown");
    else if(partials)state=QStringLiteral("partial");
    else if(status=="uploaded"||status=="unknown")state=status;
    else if(partials||sftpCleanupUnconfirmed(record,operations.find(record.value("operationId").toString())))state=QStringLiteral("partial");
    else continue;
    bool deletable=false;
-   if(!gone&&status=="uploaded"&&!destinationGone(record,profiles)) {
+   // A page whose deletion is already running, didn't finish, or saved its progress for Retry deletion isn't offered
+   // for another: prepare() refuses it. The same rule as HistoryModel::remoteDeletable.
+   const auto remote=record.value("remoteStatus").toString();
+   if(!gone&&status=="uploaded"&&!destinationGone(record,profiles)&&!QStringList{"pending","deleting","unknown","changed","hidden_version_retained"}.contains(remote)
+      &&!record.value("deleteProgress").toObject().contains("phase")) {
     const auto receipt=StorageReceipt::fromJson(record.value("receipt").toObject());
     if(const auto provider=providers.find(receipt.destination.providerId);provider&&!receipt.validate())deletable=provider->receiptCapabilities(receipt).safeRemoval();
    }
