@@ -114,14 +114,15 @@ ErrorLogPage::ErrorLogPage(UiSession& session,QWidget* parent):QWidget(parent),s
  table_->header()->setSectionResizeMode(MessageColumn,QHeaderView::Stretch);table_->setMinimumHeight(Ui::scaled(160));
  // When the table is too narrow for every column, Item, then Destination, then Action give way so the
  // message keeps room to be read; the selected entry's details below still show all of them.
- class ColumnFit final:public QObject{public:explicit ColumnFit(QTreeWidget* table):QObject(table),table_(table){table->viewport()->installEventFilter(this);table->installEventFilter(this);}
+ class ColumnFit final:public QObject{public:explicit ColumnFit(QTreeWidget* table):QObject(table),table_(table){table->viewport()->installEventFilter(this);table->installEventFilter(this);connect(table->header(),&QHeaderView::sectionResized,this,[this]{fit();});}
  protected:bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::Resize||event->type()==QEvent::Show||event->type()==QEvent::FontChange)fit();return false;}
  private:
-  void fit(){const QList<std::pair<int,int>> widths{{TimeColumn,128},{ActionColumn,136},{ItemColumn,200},{DestinationColumn,150},{StatusColumn,88}};const auto width=[&](int column){for(const auto& [c,w]:widths)if(c==column)return Ui::scaled(w);return 0;};
+  // A column's width is the one it has, or had before it was hidden: a person may have resized it.
+  void fit(){if(fitting_)return;fitting_=true;const QList<std::pair<int,int>> widths{{TimeColumn,128},{ActionColumn,136},{ItemColumn,200},{DestinationColumn,150},{StatusColumn,88}};const auto width=[&](int column){if(!table_->header()->isSectionHidden(column))known_[column]=table_->header()->sectionSize(column);if(known_.contains(column))return known_.value(column);for(const auto& [c,w]:widths)if(c==column)return Ui::scaled(w);return 0;};
    int needed=Ui::scaled(240);for(const auto& [column,ignored]:widths)needed+=width(column);QList<int> hidden;
    for(int column:{int(ItemColumn),int(DestinationColumn),int(ActionColumn)}){if(needed<=table_->viewport()->width())break;hidden.append(column);needed-=width(column);}
-   for(int column:{int(ItemColumn),int(DestinationColumn),int(ActionColumn)})if(table_->header()->isSectionHidden(column)!=hidden.contains(column))table_->header()->setSectionHidden(column,hidden.contains(column));}
-  QTreeWidget* table_;};
+   for(int column:{int(ItemColumn),int(DestinationColumn),int(ActionColumn)})if(table_->header()->isSectionHidden(column)!=hidden.contains(column))table_->header()->setSectionHidden(column,hidden.contains(column));fitting_=false;}
+  QTreeWidget* table_;QHash<int,int> known_;bool fitting_=false;};
  new ColumnFit(table_);
  listBox->addWidget(table_,1);
  empty_=new QLabel("No errors.",listPane);empty_->setObjectName("errorLogEmpty");empty_->setWordWrap(true);empty_->setAlignment(Qt::AlignCenter);Ui::role(empty_,"muted");empty_->hide();listBox->addWidget(empty_);
@@ -139,6 +140,16 @@ ErrorLogPage::ErrorLogPage(UiSession& session,QWidget* parent):QWidget(parent),s
  steps_=new QHBoxLayout;steps_->setSpacing(space(Space::s));detailBox->addLayout(steps_);
  for(const auto& step:stepOrder()){auto* button=new QPushButton(details_);button->setObjectName("errorLogStep_"+step);button->setProperty("step",step);button->hide();steps_->addWidget(button);connect(button,&QPushButton::clicked,this,[this,step]{runStep(step);});}
  steps_->addStretch(1);
+ // The next steps stay in one row while they fit and go under each other, in the same order, when the
+ // pane is narrower (the minimum window, enlarged text): nothing is cut off (#responsive).
+ class StepFit final:public QObject{public:StepFit(QWidget* pane,QBoxLayout* row):QObject(pane),pane_(pane),row_(row){pane->installEventFilter(this);if(pane->parentWidget())pane->parentWidget()->installEventFilter(this);for(int i=0;i<row->count();++i)if(auto* w=row->itemAt(i)->widget()){w->installEventFilter(this);row->setAlignment(w,Qt::AlignLeft);}}
+ protected:bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::Resize||event->type()==QEvent::ShowToParent||event->type()==QEvent::HideToParent||event->type()==QEvent::FontChange)fit();return false;}
+ private:
+  void fit(){int needed=0,shown=0;for(int i=0;i<row_->count();++i)if(auto* w=row_->itemAt(i)->widget();w&&!w->isHidden()){needed+=w->sizeHint().width()+(shown++?row_->spacing():0);}
+   // Measure the room the scroll area shows, not the pane, which grows to what it holds.
+   const auto margins=pane_->layout()?pane_->layout()->contentsMargins():QMargins();const int room=(pane_->parentWidget()?pane_->parentWidget()->width():pane_->width())-margins.left()-margins.right();const auto direction=needed>room?QBoxLayout::TopToBottom:QBoxLayout::LeftToRight;if(row_->direction()!=direction)row_->setDirection(direction);}
+  QWidget* pane_;QBoxLayout* row_;};
+ new StepFit(details_,steps_);
  auto* feedbackRow=new QHBoxLayout;feedbackRow->setSpacing(space(Space::s));
  feedback_=new QLabel(details_);feedback_->setObjectName("errorLogFeedback");feedback_->setWordWrap(true);feedback_->setTextFormat(Qt::PlainText);feedback_->hide();feedbackRow->addWidget(feedback_,1);
  revealPackage_=new QPushButton("Show in folder",details_);revealPackage_->setObjectName("errorLogShowPackage");Ui::role(revealPackage_,"textAction");revealPackage_->hide();feedbackRow->addWidget(revealPackage_);detailBox->addLayout(feedbackRow);

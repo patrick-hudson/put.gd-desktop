@@ -664,7 +664,9 @@ int main(int argc,char** argv){
    for(auto* widget:window.findChildren<QWidget*>())if(widget->isVisible()&&(widget->objectName().endsWith("PreferenceColumn")||widget->objectName()=="historyList"||widget->objectName()=="historyInspectorScroll")){QJsonObject column{{"name",widget->objectName()},{"x",widget->mapTo(&window,QPoint()).x()},{"width",widget->width()}};
     for(auto* flow:widget->findChildren<QWidget*>())if(auto* cards=dynamic_cast<Ui::CardColumns*>(flow->layout());cards&&flow->isVisible())column[flow->objectName()]=cards->columns();
     int stacked=0;for(auto* row:widget->findChildren<QWidget*>())if(row->isVisible()&&row->property("stacked").toBool()&&row->property("preferenceRow").toBool())++stacked;column["stackedRows"]=stacked;columns.append(column);}
-   report.append(QJsonObject{{"state",state},{"textScale",Ui::textScale()},{"window",QJsonArray{window.width(),window.height()}},{"columns",columns},{"wrapped",wrapped}});};
+   // Anything visible that ends past the side of the scroll area it sits in is cut off.
+   QJsonArray overflow;for(auto* widget:window.findChildren<QWidget*>()){if(!widget->isVisible()||widget->isWindow())continue;QWidget* viewport=nullptr;for(auto* up=widget->parentWidget();up&&!viewport;up=up->parentWidget())if(auto* area=qobject_cast<QAbstractScrollArea*>(up->parentWidget());area&&area->viewport()==up)viewport=up;if(!viewport)continue;const int right=widget->mapTo(viewport,QPoint(widget->width(),0)).x();if(right>viewport->width()+1)overflow.append(QJsonObject{{"name",widget->objectName()},{"class",widget->metaObject()->className()},{"right",right},{"viewport",viewport->width()}});}
+   report.append(QJsonObject{{"state",state},{"textScale",Ui::textScale()},{"window",QJsonArray{window.width(),window.height()}},{"columns",columns},{"wrapped",wrapped},{"overflow",overflow}});};
   const auto shoot=[&](const QString& name){if(!save(name))return false;measure(name);return true;};
   auto* tabs=window.findChild<QTabWidget*>("settingsTabs");
   for(const auto& [suffix,size]:sizes){
@@ -678,6 +680,10 @@ int main(int argc,char** argv){
    window.navigate("settings");if(!tabs)tabs=window.findChild<QTabWidget*>("settingsTabs");if(!tabs)return false;
    for(const auto& [key,name]:QList<std::pair<QString,QString>>{{"General","general"},{"Capture","capture"},{"Output","save-share"},{"Text","text"},{"Shortcuts","hotkeys"},{"Advanced","advanced"},{"Errors","errors"}}){if(key=="Errors"){for(int i=0;i<tabs->count();++i)if(tabs->tabText(i)==key)tabs->setCurrentIndex(i);}else if(!settingsPage(tabs,key))return false;putgd::test::settle(60);if(!shoot(prefix+"settings-"+name+"-"+suffix))return false;}
   }
+  // An Error log entry with its next steps, after the states above (they show nothing selected).
+  {window.navigate("settings");for(int i=0;i<tabs->count();++i)if(tabs->tabText(i)=="Errors")tabs->setCurrentIndex(i);auto* table=window.findChild<QTreeWidget*>("errorLogTable");if(!table||!waitUntil([&]{return table->topLevelItemCount()>=2;}))return false;table->setCurrentItem(table->topLevelItem(1));
+   if(!waitUntil([&]{return window.findChild<QWidget*>("errorLogDetails")->isVisible();}))return false;
+   for(const auto& [suffix,size]:sizes){window.resize(size);putgd::test::settle(100);if(!shoot(prefix+"settings-errors-details-"+suffix))return false;}}
   // The longer S3 form, last, so the Proton states above keep their loaded account.
   window.navigate("destinations");if(auto* destinations=window.findChild<QListWidget*>("destinationList");destinations&&destinations->count()>1)destinations->setCurrentRow(1);else return false;
   for(const auto& [suffix,size]:sizes){window.resize(size);putgd::test::settle(100);if(!shoot(prefix+"destinations-s3-"+suffix))return false;}
