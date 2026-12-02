@@ -1022,7 +1022,8 @@ void PageComposer::saved(quint64 count,Error error,const QJsonObject& answer){
 }
 void PageComposer::flush(std::function<void(Error)> done){
  if(saveDelay_->isActive()){saveDelay_->stop();save();}
- if(!saving_&&!pendingEdits()){done({});return;}
+ // While a Discard is outstanding nothing is sent: only a save already on its way is waited for.
+ if(!saving_&&(discarding_||!pendingEdits())){done({});return;}
  // Edits a failed save left behind are sent again first.
  afterSave_.append(std::move(done));if(!saving_)save();
 }
@@ -1040,6 +1041,9 @@ void PageComposer::discard(bool askFirst,std::function<void(Error)> done){
  // with the window's own change. A conflict on that save already shows the resident's newer draft: it isn't
  // discarded unseen.
  if(saving_){afterSave_.append([this,done,unlock](Error error){if(error.code=="page_draft_conflict"){unlock(true);if(done)done(error);return;}discarding_=false;discard(false,done);});return;}
+ // Work waiting for edits the stopped timer would have saved (an agent's command) is answered now: those edits are
+ // being discarded, and nothing else would ever answer it.
+ {auto waiting=std::exchange(afterSave_,{});for(auto& callback:waiting)callback({});}
  QJsonObject params{{"action","discard"}};
  // The revision the window shows, once it has read one: a draft changed since (an agent added items) is not
  // thrown away unseen.

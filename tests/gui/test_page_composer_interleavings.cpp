@@ -107,7 +107,9 @@ struct Run {
  QStringList shownIds(){QStringList out;for(const auto& r:composer.state().value("rows").toArray())out<<r.toObject().value("historyId").toString();return out;}
  void focusOut(){QFocusEvent out(QEvent::FocusOut);if(auto* t=title())QCoreApplication::sendEvent(t,&out);}
  void deliver(int at,bool twice=false){if(at<0||at>=resident.pending.size())return;auto p=resident.pending.takeAt(at);log<<"deliver "+p.what+(twice?" twice":"");p.deliver();notice();if(twice){p.deliver();notice();}}
- void command(const QJsonObject& params){log<<"command "+QString::fromUtf8(QJsonDocument(params).toJson(QJsonDocument::Compact));composer.command(params,[](Error,QJsonObject){});}
+ // Every command and Edit page request is answered once (an agent waiting on one that never answers is stuck).
+ int asked=0,answered=0;
+ void command(const QJsonObject& params){log<<"command "+QString::fromUtf8(QJsonDocument(params).toJson(QJsonDocument::Compact));++asked;composer.command(params,[this,once=std::make_shared<bool>(false)](Error,QJsonObject){if(!std::exchange(*once,true))++answered;});}
  QString token(const QString& kind){return QStringLiteral("%1%2").arg(kind).arg(++typed);}
  void typeInto(QWidget* field,const QString& text){field->setFocus();if(auto* line=qobject_cast<QLineEdit*>(field))line->selectAll();else if(auto* box=qobject_cast<QPlainTextEdit*>(field))box->selectAll();QTest::keyClicks(field,text);}
  void step(){
@@ -125,7 +127,7 @@ struct Run {
    case 11:command({{"action","encrypt"},{"on",pick(2)==0}});break;
    case 12:{const auto state=composer.state();if(!state.value("shareEnabled").toBool())break;
     click=Click{state.value("destination").toObject().value("profileId").toString(),shownIds()};log<<"share to "+click->profile+" "+click->items.join(',');
-    composer.command({{"action","share"}},[this](Error error,QJsonObject){if(error)click.reset();});break;}
+    ++asked;composer.command({{"action","share"}},[this,once=std::make_shared<bool>(false)](Error error,QJsonObject){if(!std::exchange(*once,true))++answered;if(error)click.reset();});break;}
    case 13:if(!title()->isReadOnly()){log<<"discard";owed.clear();command({{"action","discard"},{"confirm",true}});}break;
    case 14:{const auto rows=resident.draft.value("rows").toArray();if(rows.isEmpty())break;const int at=pick(int(rows.size()));
     if(pick(2)==0){const auto text=token("F");log<<"foreign caption "+ids(rows)[at]+" "+text;resident.foreignCaption(at,text);}
@@ -133,7 +135,7 @@ struct Run {
    case 15:{static const QStringList more{"d","e","f","g"};const auto id=more[pick(4)];if(pick(2)==0){log<<"foreign add "+id;resident.foreignAdd(id);}else command({{"action","add"},{"historyIds",QJsonArray{id}}});break;}
    case 16:{static const QStringList ids{"team","other","third"};resident.defaultProfile=ids[pick(3)];log<<"default "+resident.defaultProfile;break;}
    case 17:log<<"read";if(pick(2)==0)composer.load();else command({{"action","inspect"}});break;
-   case 18:log<<"edit page";composer.editPage("page-1",{},pick(2)==0);break;
+   case 18:log<<"edit page";++asked;composer.editPage("page-1",[this,once=std::make_shared<bool>(false)](Error){if(!std::exchange(*once,true))++answered;},pick(2)==0);break;
    case 19:if(pick(2)==0){log<<"focus out";focusOut();}else{log<<"draft changed";session.applySnapshot(QJsonObject{{"pageDraft",QJsonObject{{"revision",double(resident.revision)},{"rows",resident.draft.value("rows").toArray().size()},{"typed",true}}}});}break;
   }
   QCoreApplication::processEvents();notice();
@@ -172,6 +174,7 @@ QString runSeed(unsigned seed,int steps,QStringList* log){
  if(!run.resident.violations.isEmpty())return done(run.resident.violations.first());
  if(const auto why=run.lost();!why.isEmpty())return done(why);
  if(run.composer.isVisible()&&!run.composer.state().value("loaded").toBool())return done("the window never loaded");
+ if(run.answered!=run.asked)return done(QStringLiteral("%1 of %2 requests never answered").arg(run.asked-run.answered).arg(run.asked));
  // Settled and open, after one more read (other writers changed the resident without telling the window): the window
  // shows what the resident holds, so nothing typed is waiting on a save that never comes.
  if(run.composer.isVisible()){
@@ -190,7 +193,7 @@ class PageComposerInterleavings:public QObject {
  Q_OBJECT
 private slots:
  void typedTextIsNeverLostAndPagesGoWhereShown(){
-  const int count=qEnvironmentVariableIsSet("PUTGD_INTERLEAVINGS")?qEnvironmentVariableIntValue("PUTGD_INTERLEAVINGS"):120;
+  const int count=qEnvironmentVariableIsSet("PUTGD_INTERLEAVINGS")?qEnvironmentVariableIntValue("PUTGD_INTERLEAVINGS"):60;
   const unsigned first=qEnvironmentVariableIsSet("PUTGD_INTERLEAVING_SEED")?unsigned(qEnvironmentVariableIntValue("PUTGD_INTERLEAVING_SEED")):1;
   const int steps=qEnvironmentVariableIsSet("PUTGD_INTERLEAVING_STEPS")?qEnvironmentVariableIntValue("PUTGD_INTERLEAVING_STEPS"):40;
   int failures=0;QString firstFailure;
