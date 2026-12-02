@@ -387,8 +387,9 @@ private slots:
   QCOMPARE(now[1].toObject().value("caption").toString(),QString());
  }
  // #2179 round 9: nothing in the draft's file grows with the number of changes (round 8 kept every rowId that ever left
- // the draft). 10,000 sets, each giving the row a new rowId: only digits grow (the revision's, the counter's and the
- // rowId's), where a record of every rowId gone would add about 100 KB.
+ // the draft). Sets that each give the row a new rowId: only digits grow (the revision's, the counter's and the rowId's),
+ // where a record of every rowId gone would add about 8 bytes a set. Pull requests run 1,000; the nightly entry
+ // (pages_draft_file_nightly) runs PUTGD_DRAFT_SETS=10000.
  void theDraftFileStaysSmall() {
   Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());
   const auto first=f.upload("one.png",png('a'));
@@ -398,15 +399,16 @@ private slots:
   QVERIFY(!f.call([&](JsonReply r){f.pages->draft("set",{{"draft",draft},{"revision",double(revision++)}},r);}).contains("error"));
   const auto before=QFileInfo(path).size();QVERIFY(before>0);
   // In batches, each set based on the revision the one before it commits (a set's answer may then be a conflict).
+  const int sets=qEnvironmentVariableIsSet("PUTGD_DRAFT_SETS")?qEnvironmentVariableIntValue("PUTGD_DRAFT_SETS"):1000;QVERIFY(sets>=100);
   int answered=0;QStringList failures;
-  for(int batch=0;batch<100;++batch){
+  for(int batch=0;batch<sets/100;++batch){
    const int target=answered+100;
    for(int i=0;i<100;++i)f.pages->draft("set",{{"draft",draft},{"revision",double(revision++)}},[&](Error e,QJsonObject){++answered;if(e&&e.code!="page_draft_conflict")failures<<e.code;});
    PUTGD_TRY_VERIFY_WITH_TIMEOUT(answered==target,60000);
   }
   QVERIFY2(failures.isEmpty(),qPrintable(failures.join(',')));
   const auto answer=f.call([&](JsonReply r){f.pages->draft("get",{},r);});QCOMPARE(qint64(answer.value("revision").toDouble()),revision);
-  QVERIFY2(QFileInfo(path).size()<=before+16,qPrintable(QStringLiteral("%1 bytes after 10,000 sets, %2 before").arg(QFileInfo(path).size()).arg(before)));
+  QVERIFY2(QFileInfo(path).size()<=before+16,qPrintable(QStringLiteral("%1 bytes after %2 sets, %3 before").arg(QFileInfo(path).size()).arg(sets).arg(before)));
  }
  // #2179 Sol S33, S36 (round 9): a share is admitted only if the draft is still the one it checked (compare-and-swap at
  // admission), and nothing holds the draft meanwhile. While the share's item lookup is held, a set, an add and a discard

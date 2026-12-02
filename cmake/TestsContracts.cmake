@@ -41,6 +41,9 @@
   add_dependencies(test_pages putgd-cli)
   add_test(NAME pages_integration COMMAND test_pages)
   set_tests_properties(pages_integration PROPERTIES TIMEOUT 180)
+  # The draft file's size after 10,000 sets (pull requests run 1,000 in pages_integration).
+  add_test(NAME pages_draft_file_nightly COMMAND test_pages theDraftFileStaysSmall)
+  set_tests_properties(pages_draft_file_nightly PROPERTIES ENVIRONMENT "PUTGD_DRAFT_SETS=10000" TIMEOUT 600 LABELS nightly)
   add_dependencies(test_cli putgd-cli putgd)
   # Moves an earlier putgd/putgd profile, interrupted at every rename, and
   # starts the real resident on upgraded and retained layouts (#56).
