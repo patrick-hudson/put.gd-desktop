@@ -344,6 +344,8 @@ QJsonArray HistoryService::livePages(const HistoryStore& store,const ProviderReg
    else if(partials)state=QStringLiteral("partial");
    else if(status=="uploaded"||status=="unknown")state=status;
    else if(partials||sftpCleanupUnconfirmed(record,operations.find(record.value("operationId").toString())))state=QStringLiteral("partial");
+   // A Retry still uploading after a first copy that may be online (secondCopy): that copy stays named, not deletable.
+   else if(secondCopy)state=QStringLiteral("unknown");
    else continue;
    bool deletable=false;
    // A page whose deletion is already running, didn't finish, or saved its progress for Retry deletion isn't offered
@@ -367,8 +369,9 @@ QJsonArray HistoryService::livePages(const HistoryStore& store,const ProviderReg
    if(page.value("secondCopy").toBool())live["note"]=QStringLiteral("secondCopy");
    pages.append(live);
   }
-  query.offset+=found.records.size();
-  if(found.records.isEmpty()||query.offset>=found.total)break;
+  // Paged by keyset, not OFFSET: a record another request removes meanwhile never shifts a later page out of the scan.
+  if(found.records.size()<query.limit)break;
+  const auto last=found.records.last().toObject();query.afterCreated=last.value("created").toString();query.afterId=last.value("id").toString();
  }
  return pages;
 }
@@ -408,7 +411,9 @@ QJsonObject HistoryService::prepare(const QStringList& ids,const QJsonArray& pro
   // credentials when the deletion runs (runDelete); the receipt stays as recorded.
   QJsonObject target{{"historyId",id}};
   // #2179: a page's confirmation reads Delete page.
-  if(data.value("mime").toString()==QLatin1String(OperationService::pageMime))target["page"]=true;
+  if(data.value("mime").toString()==QLatin1String(OperationService::pageMime)){target["page"]=true;
+   // What may be at the destination besides the copy put.gd knows: deleting the page doesn't take it down.
+   const auto held=data.value("page").toObject();if(held.value("secondCopy").toBool())target["secondCopy"]=true;if(!held.value("partials").toArray().isEmpty())target["partialCopy"]=true;}
   if(current["id"].toString()!=receipt.destination.profileId)target["currentProfileId"]=current["id"];
   auto caps=provider->receiptCapabilities(receipt);if(!caps.safeRemoval()) {e={"unsupported_capability",caps.removeUnavailable.isEmpty()?QStringLiteral("This destination can't safely delete this file."):caps.removeUnavailable,{{"historyId",id}}};return {};}
   target["receipt"]=receipt.toJson();target["effect"]=caps.deletionEffect;

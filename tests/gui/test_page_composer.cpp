@@ -5,6 +5,7 @@
 #include <QFocusEvent>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPlainTextEdit>
@@ -518,6 +519,72 @@ private slots:
  }
  // #2179 Sol S37 (round 9): before the window has read the draft, an agent's edit is refused with a reason (it could only
  // reach the window, and be answered as done without being saved); once the draft is read, the same command is saved.
+ // #2179 CodeRabbit: Replace the earlier N removes the rows that were there before the add, by rowId. After another
+ // writer removes one of them, it removes only the one left, never a row the add brought.
+ void replaceEarlierRemovesOnlyTheEarlierRows(){
+  Harness h({"a.png","b.png"});h.resident.items.insert("c.png",item("c.png"));QVERIFY(h.open());
+  QVERIFY(!h.command({{"action","add"},{"historyIds",QJsonArray{"c.png"}}}).contains("error"));
+  QCOMPARE(h.composer.state().value("earlier").toInt(),2);
+  auto rows=h.resident.draft.value("rows").toArray();rows.removeAt(0);h.resident.draft["rows"]=rows;++h.resident.revision;
+  QVERIFY(!h.command({{"action","inspect"}}).contains("error"));
+  QCOMPARE(h.shownOrder(),QStringList({"b.png","c.png"}));QCOMPARE(h.composer.state().value("earlier").toInt(),1);
+  QVERIFY(!h.command({{"action","replaceEarlier"},{"confirm",true}}).contains("error"));
+  PUTGD_TRY_COMPARE(h.order(),QStringList{"c.png"});
+ }
+ // #2179 Sol CR-06: Replace the earlier N takes the rows from the add's own answer, not from the order shown. The
+ // window read [a, b, c] (a draft-changed notice) before the add's answer arrived, and the person moved c up (its save
+ // not yet answered): Replace still removes only a and b.
+ void replaceEarlierFollowsTheAddNotTheShownOrder(){
+  Harness h({"a.png","b.png"});h.resident.items.insert("c.png",item("c.png"));QVERIFY(h.open());
+  h.resident.hold={"page.addToDraft"};bool added=false;
+  h.composer.command({{"action","add"},{"historyIds",QJsonArray{"c.png"}}},[&](Error,QJsonObject){added=true;});
+  PUTGD_TRY_COMPARE(int(h.resident.held.size()),1);
+  h.composer.load();PUTGD_TRY_COMPARE(h.shownOrder(),QStringList({"a.png","b.png","c.png"}));
+  const auto upOf=[&](const QString& name){for(auto* b:h.composer.findChildren<QToolButton*>("pageRowMoveUp"))if(b->accessibleName().contains(name))return b;return static_cast<QToolButton*>(nullptr);};
+  // The move's save is still unanswered when the add's answer arrives.
+  h.resident.holdSets=true;QVERIFY(upOf("c.png"));upOf("c.png")->click();QCOMPARE(h.shownOrder(),QStringList({"a.png","c.png","b.png"}));PUTGD_TRY_COMPARE(int(h.resident.held.size()),2);
+  h.resident.hold.clear();h.resident.held.takeFirst()();PUTGD_TRY_VERIFY(added);
+  QCOMPARE(h.composer.state().value("earlier").toInt(),2);
+  h.resident.holdSets=false;while(!h.resident.held.isEmpty())h.resident.held.takeFirst()();
+  QVERIFY(!h.command({{"action","replaceEarlier"},{"confirm",true}}).contains("error"));
+  PUTGD_TRY_COMPARE(h.order(),QStringList{"c.png"});
+ }
+ // #2179 Sol CR-04: a row whose covered copy couldn't be saved stays in the window, unavailable, saying why and what
+ // to do on the row itself.
+ void aCoverThatCouldntBeSavedSaysSo(){
+  Harness h({"a.png","b.png"});auto lost=item("b.png",1000,false);lost["reason"]="covered_lost";h.resident.items.insert("b.png",lost);QVERIFY(h.open());
+  const auto rows=h.composer.state().value("rows").toArray();QCOMPARE(rows.size(),2);
+  QStringList texts;QLabel* said=nullptr;for(auto* label:h.composer.findChildren<QLabel*>("pageRowNoCopy")){texts<<label->text();if(label->text().contains("covered copy of b.png couldn't be saved"))said=label;}
+  QVERIFY2(said,qPrintable(texts.join('|')));QVERIFY(!said->isHidden());QVERIFY2(said->text().contains("Remove it, or add the item again"),qPrintable(said->text()));
+ }
+ // #2179 CodeRabbit: the Remove question runs its own event loop. A newer draft that arrives while it is open (another
+ // writer put a row first) is kept: the confirmed row is found again by rowId, and nothing else is removed or lost.
+ void aRowAddedWhileRemoveAsksIsKept(){
+  Harness h;h.resident.items.insert("d.png",item("d.png"));
+  {auto rows=h.resident.draft.value("rows").toArray();auto b=rows[1].toObject();b["caption"]="Mine";rows[1]=b;h.resident.draft["rows"]=rows;}
+  QVERIFY(h.open());PUTGD_TRY_COMPARE(h.captions().size(),3);
+  auto buttons=h.composer.findChildren<QToolButton*>("pageRowRemove");std::sort(buttons.begin(),buttons.end(),[](auto* a,auto* b){return a->mapTo(a->window(),QPoint()).y()<b->mapTo(b->window(),QPoint()).y();});
+  QCOMPARE(buttons.size(),3);
+  int step=0;auto* timer=new QTimer(&h.composer);timer->setInterval(20);
+  QObject::connect(timer,&QTimer::timeout,&h.composer,[&]{
+   auto* box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());if(!box)return;
+   if(step==0){step=1;auto rows=h.resident.draft.value("rows").toArray();rows.insert(0,QJsonObject{{"historyId","d.png"},{"caption",""},{"name","d.png"},{"type","image/png"},{"bytes",1000},{"sha256",QString(64,'0')}});
+    h.resident.draft["rows"]=rows;++h.resident.revision;h.composer.load();return;}
+   if(step==1&&h.shownOrder().value(0)=="d.png"){step=2;timer->stop();for(auto* b:box->buttons())if(b->text()=="Remove"){b->click();break;}}
+  });
+  timer->start();buttons[1]->click();
+  QCOMPARE(step,2);
+  PUTGD_TRY_COMPARE(h.order(),QStringList({"d.png","a.png","c.png"}));
+  QCOMPARE(h.shownOrder(),QStringList({"d.png","a.png","c.png"}));
+ }
+ // #2179 CodeRabbit: Share names the destination as the window showed it (its fingerprint), so the resident can refuse
+ // a destination changed before admission.
+ void shareNamesTheDestinationItShowed(){
+  Harness h({"a.png"});auto team=destination("team","passed");team["fingerprint"]="shown-fingerprint";h.resident.destinations={team};QVERIFY(h.open());
+  QVERIFY(!h.command({{"action","share"}}).contains("error"));
+  QJsonObject sent;for(const auto& c:h.resident.calls)if(c.first=="page.share")sent=c.second;
+  QCOMPARE(sent.value("destinationFingerprint").toString(),QString("shown-fingerprint"));
+ }
  void anAgentEditBeforeTheFirstReadIsRefused(){
   Harness h;h.resident.holdGets=true;h.composer.show();PUTGD_TRY_COMPARE(int(h.resident.held.size()),1);
   const auto early=h.command({{"action","title"},{"text","Agent"}});

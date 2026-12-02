@@ -346,6 +346,7 @@ void historyWhere(const HistoryQuery& query,QString& where,QVariantList& values)
  else if(query.remoteStatus=="needs_attention")where+=" AND remote_status NOT IN ('present','not_requested','removed','already_missing')";
  else filter("remote_status",query.remoteStatus);
  if(!query.from.isEmpty()) {where+=" AND created>=?";values.append(query.from);}if(!query.to.isEmpty()) {where+=" AND created<=?";values.append(query.to);}
+ if(!query.afterId.isEmpty()) {where+=" AND (created<? OR (created=? AND id>?))";values<<query.afterCreated<<query.afterCreated<<query.afterId;}
  if(!query.search.isEmpty()) {where+=" AND name LIKE ? ESCAPE '\\'";auto escaped=query.search;escaped.replace("\\","\\\\");escaped.replace("%","\\%");escaped.replace("_","\\_");values.append("%"+escaped+"%");}
 }
 }

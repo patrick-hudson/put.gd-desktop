@@ -1913,6 +1913,9 @@ void HistoryWindow::updateSummary(){
  // #2179: what may be at the destination besides the copy put.gd knows, which deleting the page doesn't remove.
  if(page){const auto held=HistoryModel::page(data);
   if(held.value("secondCopy").toBool())row("Second copy","An earlier attempt may have left a second copy that put.gd can't find or delete.");
+  // #2179 Sol CR-04: an item the check covered whose covered copy couldn't be saved has no copy on this page.
+  QStringList lost;for(const auto& value:held.value("items").toArray())if(value.toObject().value("sha256").toString()==QLatin1String("covered-copy-lost"))lost<<"“"+value.toObject().value("name").toString()+"”";
+  if(!lost.isEmpty())row("Covered copy",QStringLiteral("The covered copy of %1 couldn't be saved, so it can't go on a page. Edit page shows it as unavailable: remove it, or add the item again to cover it again.").arg(lost.join(", ")));
   QStringList partials;for(const auto& value:held.value("partials").toArray())partials<<value.toString();
   if(!partials.isEmpty())row("Partial copies",(partials.size()==1?QStringLiteral("An earlier attempt may have left part of the page at "):QStringLiteral("Earlier attempts may have left part of the page at "))+partials.join(", ")+QStringLiteral(". Deleting the page doesn't remove it."));}
  if(data["name"].toString()!=title_->text()&&QFileInfo(data["name"].toString()).completeBaseName()!=title_->text())row("File",data["name"].toString());
@@ -2149,6 +2152,16 @@ QDialog* HistoryWindow::deletionConfirmation(QWidget* parent,const QJsonObject& 
   const auto onDeleted=pageCount==1&&!pageNames.value(0).isEmpty()?"on “"+pageNames.value(0)+"”":pageCount==1?QStringLiteral("on that page"):QStringLiteral("on those pages");
   if(pageCount)lines<<(alsoItems?"Items "+onDeleted+" that you didn't select keep their own History entries and uploads.":pageCount==1?QStringLiteral("The items on it keep their own History entries and uploads."):QStringLiteral("The items on these pages keep their own History entries and uploads."));
   lines+=pagesLine(onPages,items,pageTargets,targets.size()>1?itemNames:QStringList{});
+  // #2179: a selected page that may have a second or partial copy keeps it even when its deletion succeeds.
+  {QStringList left;bool seconds=false,partials=false;
+   for(const auto& value:targets){const auto target=value.toObject();const auto id=target.value("historyId").toString();if(!pageTargets.contains(id))continue;
+    const bool second=target.value("secondCopy").toBool(),partial=target.value("partialCopy").toBool();if(!second&&!partial)continue;
+    seconds|=second;partials|=partial;const auto title=names.value(id).trimmed();left<<(title.isEmpty()?QStringLiteral("An untitled page"):"“"+title+"”");}
+   if(!left.isEmpty()){
+    const auto which=left.size()==1?left.first():QString("%1 of the selected pages").arg(left.size());
+    const auto what=left.size()==1?(seconds&&partials?QStringLiteral("a second copy and a partial copy"):seconds?QStringLiteral("a second copy"):QStringLiteral("a partial copy"))
+                                   :(seconds&&partials?QStringLiteral("second or partial copies"):seconds?QStringLiteral("second copies"):QStringLiteral("partial copies"));
+    lines<<which+" may have "+what+" put.gd can't delete, which deleting "+(left.size()==1?QStringLiteral("it"):QStringLiteral("them"))+" doesn't take down.";}}
   // One label per paragraph, closer to each other than to the rest of the dialog.
   if(!lines.isEmpty()){auto* note=new QWidget(dialog);note->setObjectName("deleteConfirmationPages");auto* paragraphs=new QVBoxLayout(note);paragraphs->setContentsMargins(0,0,0,0);paragraphs->setSpacing(space(Space::s));
    for(const auto& line:std::as_const(lines)){auto* label=new QLabel(line,note);label->setObjectName("deleteConfirmationPagesLine");label->setTextFormat(Qt::PlainText);label->setWordWrap(true);paragraphs->addWidget(label);}

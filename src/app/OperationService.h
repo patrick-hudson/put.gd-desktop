@@ -162,7 +162,9 @@ public:
  bool manualCleanupRunning() const {return cleanupInProgress_&&!automaticCleanup_;}
  // An automatic cleanup pass is stopped, and `next` runs when it has ended (at once when none runs).
  void afterAutomaticCleanup(std::function<void()> next);
- // The destination answer of page.draft get: every saved destination with what a page there needs.
+ // The destination answer of page.draft get: every saved destination with what a page there needs, and its
+ // fingerprint: a hash of where it uploads (its connection, as destinationcheck::fingerprint has it, and Encrypted links). The window sends back the
+ // one it showed with Share, and admission refuses a destination changed since (#2179).
  QJsonArray pageDestinations() const;
  // The capture default destination (empty when there is none).
  QString defaultProfileId() const;
@@ -282,6 +284,8 @@ public:
  void setCleanupVisitForTesting(std::function<void(const QString& operationId)> visit) {cleanupVisitForTesting_=std::move(visit);}
  // Tests: adopting a page's covered copies fails right after their items are journaled as covered.
  void setAdoptFailureForTesting(bool fail) {adoptFailureForTesting_=fail;}
+ // Tests: saving a covered copy the check made (its staging write) fails.
+ void setStageFailureForTesting(bool fail) {stageFailureForTesting_=fail;}
  void shutdown();
  QJsonObject capabilities() const;
  QJsonObject diagnostics() const;
@@ -406,6 +410,9 @@ private:
   // originalPath: a covered capture's original, written as a private PNG at once so no raster waits in memory;
   // empty when none was kept, "-" when writing it failed.
   QString originalPath={};QHash<QString,QString> replacedFiles={};QJsonObject covered={};
+  // #2179 Sol CR-04: places of a page the check covered whose covered copy couldn't be saved. Recorded apart from the
+  // staging write, so the item is journaled as covered with no copy, never left as its original.
+  QSet<QString> coverLost={};
   QHash<QString,QString> originalIdentities={};QList<std::tuple<int,QString,QString>> originalFiles={};
   // #1893: the PNG came from an editor (Redact and upload), which drew its own style or none.
   bool fromEditor=false;
@@ -597,7 +604,7 @@ private:
  // Guarded by pinsMutex_: cleanup's worker reads it live while it removes a folder (#2179 P6).
  QHash<QString,int> pins_;mutable std::mutex pinsMutex_;int pinsPending_=0;
  std::function<void(const QString&)> cleanupVisitForTesting_;
- std::atomic_bool adoptFailureForTesting_{false};
+ std::atomic_bool adoptFailureForTesting_{false},stageFailureForTesting_{false};
  QHash<QString,QStringList> pagePins_; // a page operation's pins, released when its job ends
  std::function<bool(const QJsonObject&)> pageDraftReturn_;std::function<bool()> pageDraftEmpty_;
  qint64 pageLimit_=67108864LL; // encrypt::pageLimit

@@ -61,7 +61,8 @@ public:
       // 2. The copy the page kept in its own folder (a covered item's redacted copy).
       if(const auto path=entry.value("path").toString();!path.isEmpty()&&QFileInfo(path).size()==bytes){found(path,-1);return out;}
       // A redacted item has no other source: its original never comes back in its place.
-      if(entry.value("covered").toBool()){out.reason="covered_gone";return out;}
+      // A covered copy that was never saved (Sol CR-04) says so; one that was saved and is gone, that.
+      if(entry.value("covered").toBool()){out.reason=entry.value("sha256").toString()==QLatin1String(OperationService::coveredCopyLost)?QStringLiteral("covered_lost"):QStringLiteral("covered_gone");return out;}
       // 3. The item's own sources, below, only when they are still the bytes the page held.
       break;
      }
@@ -116,6 +117,7 @@ QString unavailableMessage(int index,const QString& name,const QString& reason) 
  if(reason=="local_moved")return item+QStringLiteral(" has no copy left: its local copy moved.");
  if(reason=="local_changed")return item+QStringLiteral(" has no copy left: its local copy changed.");
  if(reason=="covered_gone")return item+QStringLiteral(" has no copy left: the redacted copy the page held is gone.");
+ if(reason=="covered_lost")return item+QStringLiteral(" has no copy left: its covered copy couldn't be saved, so it can't go on a page. Remove it, or add the item again to cover it again.");
  return item+QStringLiteral(" is no longer in History.");
 }
 QString ineligibleMessage(int index,const QString& name,const QString& reason) {
@@ -295,7 +297,8 @@ void PageService::answerDraft(QJsonObject extra,JsonReply reply) {
    QJsonObject out{{"available",found.reason.isEmpty()},{"uploadedName",found.source.name.isEmpty()?row.value("name").toString():found.source.name}};
    if(!found.reason.isEmpty())out["reason"]=found.reason;
    // A row the page holds redacted never shows the original's preview: the window draws a placeholder.
-   if(const auto preview=record.value("previewPath").toString();!found.source.covered&&found.reason!="covered_gone"&&!preview.isEmpty()&&QFileInfo::exists(preview))out["previewPath"]=preview;
+   // Never for a covered item with no copy, gone (covered_gone) or never saved (covered_lost): the preview is the original's.
+   if(const auto preview=record.value("previewPath").toString();!found.source.covered&&found.reason!="covered_gone"&&found.reason!="covered_lost"&&!preview.isEmpty()&&QFileInfo::exists(preview))out["previewPath"]=preview;
    out["encryptedSource"]=record.value("encrypted").toBool();
    out["protonSource"]=record.value("receipt").toObject().value("destination").toObject().value("providerId").toString()=="proton-drive";
    out["isVideo"]=(found.source.type.isEmpty()?row.value("type").toString():found.source.type).startsWith("video/");
@@ -445,7 +448,7 @@ void PageService::admit(const QJsonObject& params,JsonReply given) {
    found->append(source);
   }
   return QJsonObject{};
- },[this,fromDraft,draftAtAdmission,title,profileId,choice,passphrase,sensitive,startRevision,cleanupAtStart,found,reply](Error e,QJsonObject) mutable {
+ },[this,fromDraft,draftAtAdmission,title,profileId,choice,passphrase,sensitive,startRevision,cleanupAtStart,found,reply,shownFingerprint=params.value("destinationFingerprint").toString()](Error e,QJsonObject) mutable {
   // Compare-and-swap (Sol S33, S36): the draft must still be the snapshot checked, at its revision and with the same
   // rows (rowId and source) in the same order; otherwise nothing is admitted. From here to sharePage everything runs
   // on this thread, where every draft write commits, so the draft can't move in between; it is checked again there.
@@ -456,6 +459,10 @@ void PageService::admit(const QJsonObject& params,JsonReply given) {
   if(profileId.isEmpty()){reply({"destination_required","Choose a destination for the page, or add one in Settings → Destinations.",{}},{});return;}
   QJsonObject destination;for(const auto& value:operations_.pageDestinations())if(value.toObject().value("profileId").toString()==profileId)destination=value.toObject();
   if(destination.isEmpty()){reply({"profile_not_found","No destination has this ID",{{"profileId",profileId}}},{});return;}
+  // A destination changed since the window showed it is a changed draft, before anything about the changed one (its
+  // check gone stale, say) is said (Sol CR-08). Checked again with the draft below, at admission.
+  const auto destinationMoved=[&]{return !shownFingerprint.isEmpty()&&destination.value("fingerprint").toString()!=shownFingerprint;};
+  if(fromDraft&&destinationMoved()){conflict(reply);return;}
   if(destination.contains("pageUnavailable")){reply({"page_unavailable",destination.value("pageUnavailable").toString(),{{"profileId",profileId}}},{});return;}
   const auto label=destination.value("label").toString();const auto check=destination.value("check").toObject();
   if(check.value("state").toString()!="passed"){
@@ -499,7 +506,9 @@ void PageService::admit(const QJsonObject& params,JsonReply given) {
    QJsonArray kept;for(const auto& s:sources)kept.append(QJsonObject{{"historyId",s.historyId},{"caption",s.caption},{"name",s.name},{"type",s.type},{"bytes",double(s.bytes)},{"sha256",s.sha256}});
    admission.draft={{"title",title},{"profileId",profileId},{"encrypt",encrypt},{"rows",kept},{"fromPage",""},{"editKind",""}};
   }
-  if(fromDraft&&moved(draftAtAdmission,startRevision)){conflict(reply);return;}
+  // The same check names the destination too: one changed since the window showed it (another bucket, say) is not
+  // where the person meant the page to go. sharePage reads that same profile below, on this thread.
+  if(fromDraft&&(moved(draftAtAdmission,startRevision)||destinationMoved())){conflict(reply);return;}
   operations_.pinSources(pins);admission.pins=pins;
   operations_.sharePage(std::move(admission),[this,fromDraft,startRevision,reply](Error error,QJsonObject result){
    // Accepted: the draft moves into the page operation and is cleared here, unless it changed meanwhile.
