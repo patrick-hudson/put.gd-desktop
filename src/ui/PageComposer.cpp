@@ -563,9 +563,21 @@ QString PageComposer::changedText(const Adopted& adopted,const QString& then)con
 }
 void PageComposer::showAdded(const QJsonObject& answer){
  const int added=answer.value("added").toInt();
+ // What the add left out, and what didn't fit, is said whatever draft the answer carries (#2280 Sol): History hands
+ // these notices to the window, so nothing else tells the person their selection went in only in part.
+ QList<Line> notices;
+ QStringList out;for(const auto& value:answer.value("leftOut").toArray()){const auto o=value.toObject();out<<QStringLiteral("%1 (%2)").arg(o.value("name").toString(),leftOutReason(o.value("reason").toString()));}
+ if(!out.isEmpty())notices<<Line{QStringLiteral("%1 left out: %2.").arg(out.size()).arg(out.join(", ")),{},{},false,false};
+ QStringList over;for(const auto& value:answer.value("overLimit").toArray())over<<(value.isObject()?value.toObject().value("name").toString():value.toString());
+ if(!over.isEmpty())notices<<Line{QStringLiteral("Pages hold 50 items. %1 %2 added: %3.").arg(over.size()).arg(over.size()==1?"wasn't":"weren't").arg(names(over)),{},{},false,false};
  // #2179 Sol D2, S12: an answer older than what the window already holds (a newer save got there first) never rolls
- // the window back; the window reads the draft again instead.
- if(answer.value("revision").toInteger(-1)<revision_){load();return;}
+ // the window back; the window reads the draft again instead. Its notices still show; its rows aren't marked, and it
+ // offers no Replace, because the draft shown isn't the one it made.
+ if(answer.value("revision").toInteger(-1)<revision_){
+  addLines_.clear();marked_.clear();for(auto* row:rowWidgets_)row->setMarked(false);markTimer_->stop();earlier_.clear();
+  if(added>0)addLines_<<Line{QStringLiteral("Added %1.").arg(items(added)),{},{},false,false};
+  addLines_<<notices;load();updateLines();updateBand();return;
+ }
  // The person's unsaved edits (#2179 P13, Sol S14) ride on the draft the add made. A Share waiting on a save
  // compares what it showed with the result, so the new rows are never shared unseen (#2179 Sol D1).
  adopt(answer);
@@ -583,10 +595,7 @@ void PageComposer::showAdded(const QJsonObject& answer){
   const auto shown=draft_.value("rows").toArray();
   for(int i=0;i<count&&i<int(shown.size());++i)if(fresh.contains(rowIdOf(shown.at(i).toObject(),i))){if(first<0)first=i;marked_.insert(i);rowWidgets_[i]->setMarked(true);}if(live_)markTimer_->start();
  }
- QStringList out;for(const auto& value:answer.value("leftOut").toArray()){const auto o=value.toObject();out<<QStringLiteral("%1 (%2)").arg(o.value("name").toString(),leftOutReason(o.value("reason").toString()));}
- if(!out.isEmpty())addLines_<<Line{QStringLiteral("%1 left out: %2.").arg(out.size()).arg(out.join(", ")),{},{},false,false};
- QStringList over;for(const auto& value:answer.value("overLimit").toArray())over<<(value.isObject()?value.toObject().value("name").toString():value.toString());
- if(!over.isEmpty())addLines_<<Line{QStringLiteral("Pages hold 50 items. %1 %2 added: %3.").arg(over.size()).arg(over.size()==1?"wasn't":"weren't").arg(names(over)),{},{},false,false};
+ addLines_<<notices;
  updateLines();updateBand();
  if(added>0&&first>=0)QTimer::singleShot(0,this,[this,first]{scrollToRow(first);});
 }
@@ -1102,7 +1111,10 @@ void PageComposer::discard(bool askFirst,std::function<void(Error)> done){
     unlock(true);setStatus(QStringLiteral("The draft changed. Check it, then discard it again."),true);if(done)done(error);return;}
    if(error){unlock(true);setStatus(error.message,true);if(done)done(error);return;}
    // Discarded: the person's edits go with it, and the window shows the empty draft, through adopt() like any answer.
-   edits_={};marked_.clear();earlier_.clear();clearAddStatus();unlock(false);
+   // When another writer changed the draft after the discard (the window shows that newer draft), only the edits go:
+   // the newer draft's notices stay (#2280 Sol).
+   const bool current=answer.value("revision").toInteger(-1)>=revision_;
+   edits_={};if(current){marked_.clear();earlier_.clear();clearAddStatus();}unlock(false);
    adopt(QJsonObject{{"revision",answer.value("revision")},{"draft",QJsonObject{{"title",""},{"profileId",""},{"encrypt",QJsonValue::Null},{"rows",QJsonArray{}},{"fromPage",""},{"editKind",""}}},{"rows",QJsonArray{}}});
    reshow();load();if(done)done({});
   });
@@ -1207,7 +1219,11 @@ void PageComposer::editPage(const QString& historyId,std::function<void(Error)> 
      if(*once){if(!error)adopt(answer);return;}
      if(error.code=="page_draft_conflict"){const auto current=error.details.value("current").toObject();if(current.contains("draft"))adopt(current);busy(shared);return;}
      if(error){setStatus(error.message,true);done(error);return;}
-     marked_.clear();earlier_.clear();clearAddStatus();adopt(answer);done({});
+     // The page's draft was saved. An answer older than the draft shown (another writer changed it since) changes
+     // nothing here: the window already shows the newer draft, and that draft's notices (a caption that couldn't be
+     // kept) stay (#2280 Sol).
+     if(answer.value("revision").toInteger(-1)>=revision_){marked_.clear();earlier_.clear();clearAddStatus();adopt(answer);}
+     done({});
     });
    });
   });

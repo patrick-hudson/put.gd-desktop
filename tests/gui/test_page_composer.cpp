@@ -36,9 +36,6 @@ public:
  // With holdGets, each page.draft get reads the draft at once (as the resident answers in order) but its answer
  // waits in `held` too.
  bool holdGets=false;
- // The next page.addToDraft is refused as a conflict after another writer's change (as when one lands while the
- // resident pins the added items).
- bool conflictNextAdd=false;
  // The next reads fail (the resident's journal couldn't be read).
  int failGets=0;
  // Answers held by "method" or "method:action": decided at once, or when released for those also in decideLater.
@@ -75,7 +72,6 @@ private:
    if(action=="set"){if(!at(p,revision)){error={"page_draft_conflict","The draft changed.",{{"current",answer()}}};return {};}draft=p.value("draft").toObject();++revision;return answer();}
   }
   if(method=="page.addToDraft"){
-   if(std::exchange(conflictNextAdd,false)){changeElsewhere("Theirs");error={"page_draft_conflict","The draft changed.",{{"current",answer()}}};return {};}
    auto rows=draft.value("rows").toArray();int added=0;
    for(const auto& id:p.value("historyIds").toArray()){const auto item=items.value(id.toString());rows.append(QJsonObject{{"historyId",id.toString()},{"caption",""},{"name",item.value("name").toString()},{"type",item.value("type").toString()},{"bytes",item.value("bytes").toInteger()},{"sha256",QString(64,'0')}});++added;}
    draft["rows"]=rows;++revision;auto out=answer();out["added"]=added;out["leftOut"]=QJsonArray{};return out;
@@ -470,12 +466,50 @@ private slots:
   PUTGD_TRY_VERIFY(discarded);
   QCOMPARE(title->text(),QString());QCOMPARE(h.composer.state().value("title").toString(),QString());QCOMPARE(h.composer.state().value("rows").toArray().size(),0);
  }
- // #2179 Sol S23: an add refused as a conflict brings the other writer's draft, and the window shows it.
- void anAddConflictShowsTheDraftItBrings(){
-  Harness h;h.resident.items.insert("d.png",item("d.png"));QVERIFY(h.open());PUTGD_TRY_COMPARE(h.captions().size(),3);
-  h.resident.conflictNextAdd=true;
-  QCOMPARE(h.command({{"action","add"},{"historyIds",QJsonArray{"d.png"}}}).value("error").toString(),QString("page_draft_conflict"));
-  QCOMPARE(h.captions()[0]->toPlainText(),QString("Theirs"));QCOMPARE(h.composer.state().value("revision").toInteger(),qint64(h.resident.revision));
+ // #2280 Sol: an add answered after another writer moved the draft on (#2279: a saved add answers with its own,
+ // older revision) never rolls the window back, and still says what it left out and what didn't fit. History hands
+ // these notices to the window; otherwise the person never hears that their selection went in only in part.
+ void aSupersededAddStillSaysWhatItLeftOut(){
+  Harness h;QVERIFY(h.open());PUTGD_TRY_COMPARE(h.captions().size(),3);
+  auto older=h.resident.answer();older["added"]=1;
+  older["leftOut"]=QJsonArray{QJsonObject{{"historyId","x"},{"name","gone.png"},{"reason","no_file"}}};
+  older["overLimit"]=QJsonArray{QJsonObject{{"historyId","y"},{"name","late.png"}}};
+  h.resident.changeElsewhere("Theirs");h.composer.load();
+  PUTGD_TRY_COMPARE(h.composer.state().value("revision").toInteger(),qint64(h.resident.revision));
+  h.composer.showAdded(older);
+  QStringList notes;for(const auto& line:h.composer.state().value("notes").toArray())notes<<line.toObject().value("text").toString();
+  QVERIFY2(notes.join('\n').contains("gone.png"),qPrintable(notes.join(" | ")));
+  QVERIFY2(notes.join('\n').contains("late.png"),qPrintable(notes.join(" | ")));
+  QCOMPARE(h.composer.state().value("revision").toInteger(),qint64(h.resident.revision));
+  PUTGD_TRY_COMPARE(h.captions()[0]->toPlainText(),QString("Theirs"));
+ }
+ // #2280 Sol: Edit page's save succeeds, then another writer removes the row the person was captioning (the window
+ // names the caption it couldn't keep), and only then does the older Edit page answer arrive. The warning stays:
+ // otherwise typed text is lost without a word.
+ void aStaleEditPageAnswerKeepsALostCaptionWarning(){
+  Harness h({});
+  h.resident.pageInspect={{"title","Old page"},{"items",QJsonArray{
+   QJsonObject{{"historyId","a.png"},{"name","a.png"},{"type","image/png"},{"size",1000},{"sha256",QString(64,'1')},{"caption",""}},
+   QJsonObject{{"historyId","b.png"},{"name","b.png"},{"type","image/png"},{"size",1000},{"sha256",QString(64,'2')},{"caption",""}}}}};
+  h.resident.historyDetail={{"uploadStatus","uploaded"},{"profileId","team"}};
+  h.resident.items.insert("a.png",item("a.png"));h.resident.items.insert("b.png",item("b.png"));
+  QVERIFY(h.open());
+  // Edit page's set is decided at once; its answer waits.
+  h.resident.holdSets=true;int finished=0;
+  h.composer.editPage("page-1",[&](Error){++finished;},true);PUTGD_TRY_COMPARE(int(h.resident.held.size()),1);
+  h.resident.holdSets=false;
+  // The person's caption isn't saved yet when another writer removes its row.
+  h.resident.hold={"page.draft:set"};h.resident.decideLater={"page.draft:set"};
+  h.composer.load();PUTGD_TRY_COMPARE(h.captions().size(),2);
+  auto* caption=h.captions()[0];caption->setFocus();QTest::keyClicks(caption,"Step one");
+  auto rows=h.resident.draft.value("rows").toArray();rows.removeAt(0);h.resident.draft["rows"]=rows;++h.resident.revision;
+  h.composer.load();
+  const auto warned=[&]{for(const auto& line:h.composer.state().value("blocking").toArray())if(line.toObject().value("text").toString().contains("couldn't be kept"))return true;return false;};
+  PUTGD_TRY_VERIFY(warned());
+  h.resident.held.takeFirst()();PUTGD_TRY_COMPARE(finished,1);
+  // A read of the same draft redraws the window's lines: the warning is still there.
+  const auto gets=h.resident.methods().count("page.draft:get");h.composer.load();PUTGD_TRY_VERIFY(h.resident.methods().count("page.draft:get")>gets);
+  PUTGD_COMPARE_STEADY(warned(),true,300);QCOMPARE(h.composer.state().value("revision").toInteger(),qint64(h.resident.revision));
  }
  // #2179 Sol S26: History adds an item while the Discard question is open; the person confirms. The discard names the
  // revision shown when the question opened, so the resident refuses it and nothing is discarded unseen.

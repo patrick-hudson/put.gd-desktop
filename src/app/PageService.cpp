@@ -214,16 +214,23 @@ Error PageService::persist(const QJsonObject& draft,qint64 revision) const {
  }
  return {};
 }
-void PageService::replace(const QJsonObject& given,std::function<void(Error,qint64)> done) {
+void PageService::replace(const QJsonObject& given,std::function<void(Error,qint64,const QJsonObject&)> done) {
  // Only the rows the draft holds now keep their rowIds; every other row (Edit page's too) gets a new one.
  const auto draft=withRowIds(given,rowIdsOf(draft_));
  // From before the draft is written until its pins are taken, cleanup removes nothing (#2179 Sol P6).
  operations_.beginPinning();
  // Saved first: a draft that isn't on disk would come back as the old one after a restart.
- if(auto error=persist(draft,revision_+1)){operations_.endPinning();if(done)done(error,revision_);return;}
+ if(auto error=persist(draft,revision_+1)){operations_.endPinning();if(done)done(error,revision_,draft_);return;}
  draft_=draft;++revision_;emit draftChanged(revision_);
- // The change is acknowledged once its sources are pinned, so cleanup can't take them in between.
- repin([this,done,committed=revision_]{operations_.endPinning();if(done)done({},committed);});
+ // The change is acknowledged once its sources are pinned, so cleanup can't take them in between. The hold ends there,
+ // before the answer is built: that answer reads files (a dead mount can stall it), and cleanup of everything else must
+ // never wait on it (#2280 Sol). The answer needs no hold of its own:
+ //  - a row the draft still holds is pinned: by this change, or, when a later change superseded these pins (a newer
+ //    repin generation), by that change, whose own hold runs from before its write until its pins are taken;
+ //  - a row a later change removed (a discard before these pins were taken, #2280 cubic) is no longer the draft's, so
+ //    cleanup may take it, and the answer says what is true when it is read: that row's copy is gone. The answer still
+ //    names this change's revision and rows; the later change reaches the caller as a newer revision.
+ repin([this,done,committed=revision_,saved=draft_]{operations_.endPinning();if(done)done({},committed,saved);});
 }
 void PageService::repin(std::function<void()> done) {
  const auto generation=++pinGeneration_;
@@ -284,13 +291,14 @@ Error PageService::validateDraft(const QJsonObject& draft) {
  }
  return {};
 }
-void PageService::answerDraft(QJsonObject extra,JsonReply reply) {
+void PageService::answerDraft(QJsonObject extra,JsonReply reply) {answerDraft(std::move(extra),std::move(reply),draft_,revision_);}
+void PageService::answerDraft(QJsonObject extra,JsonReply reply,const QJsonObject& draft,qint64 revision) {
  if(!operations_.ready()){reply(operations_.notReadyError(),{});return;}
- const auto rows=draft_.value("rows").toArray();const auto database=operations_.databasePath();
+ const auto rows=draft.value("rows").toArray();const auto database=operations_.databasePath();
  const auto activeIds=operations_.activeOperationIds();const auto active=QSet<QString>(activeIds.cbegin(),activeIds.cend());const auto settings=operations_.settingsSnapshot();
- const auto revision=revision_;const auto draft=draft_;
  extra["destinations"]=operations_.pageDestinations();extra["defaultProfileId"]=operations_.defaultProfileId();
- operations_.background([database,rows,active,settings](Error&){
+ operations_.background([database,rows,active,settings,gate=answerGateForTesting_](Error&){
+  if(gate)gate();
   Sources sources(database,active,settings);QJsonArray resolved;
   for(const auto& value:rows){
    const auto row=value.toObject();const auto found=sources.resolve(row);const auto& record=found.record;
@@ -329,14 +337,11 @@ void PageService::draft(const QString& action,const QJsonObject& params,JsonRepl
  // the old behaviour (discard without one empties whatever the draft is).
  const auto expected=params.contains("expectRevision")?params.value("expectRevision"):params.value("revision");
  if((action=="set"||params.contains("revision")||params.contains("expectRevision"))&&qint64(expected.toDouble())!=revision_){answerDraft({},[reply](Error e,QJsonObject current){if(e){reply(e,{});return;}reply({"page_draft_conflict","The page draft changed since it was read. Read it again, then make the change.",{{"revision",current.value("revision")},{"current",current}}},{});});return;}
- if(action=="discard"){replace({},[this,reply](Error e,qint64 committed){if(e){reply(e,{});return;}
-  // Answered with exactly what this change committed; one that another writer replaced meanwhile is a conflict.
-  if(committed!=revision_){answerDraft({},[reply](Error e,QJsonObject current){if(e){reply(e,{});return;}reply({"page_draft_conflict","The page draft changed since it was read. Read it again, then make the change.",{{"revision",current.value("revision")},{"current",current}}},{});});return;}
-  reply({},{{"revision",double(committed)}});});return;}
- replace(draft,[this,reply](Error e,qint64 committed){if(e){reply(e,{});return;}
-  // Answered with exactly what this change committed; one that another writer replaced meanwhile is a conflict.
-  if(committed!=revision_){answerDraft({},[reply](Error e,QJsonObject current){if(e){reply(e,{});return;}reply({"page_draft_conflict","The page draft changed since it was read. Read it again, then make the change.",{{"revision",current.value("revision")},{"current",current}}},{});});return;}
-  answerDraft({},reply);});
+ // A change that was saved is answered as done, with the revision and draft it committed (#2279). Another writer's
+ // change that lands before its pins are taken comes after it, built on it, and reaches the caller as a draft-change
+ // notice; it is never this change's answer, and never turns it into a conflict that a retry would repeat.
+ if(action=="discard"){replace({},[reply](Error e,qint64 committed,const QJsonObject&){if(e){reply(e,{});return;}reply({},{{"revision",double(committed)}});});return;}
+ replace(draft,[this,reply](Error e,qint64 committed,const QJsonObject& saved){if(e){reply(e,{});return;}answerDraft({},reply,saved,committed);});
 }
 void PageService::addToDraft(const QStringList& ids,JsonReply reply) {
  if(!operations_.ready()){reply(operations_.notReadyError(),{});return;}
@@ -370,9 +375,9 @@ void PageService::addToDraft(const QStringList& ids,JsonReply reply) {
   }
   const QJsonObject extra{{"added",added},{"leftOut",result.value("leftOut").toArray()},{"overLimit",overLimit}};
   if(!added){answerDraft(extra,reply);return;}
-  draft["rows"]=rows;replace(draft,[this,extra,reply](Error e,qint64 committed){if(e){reply(e,{});return;}
-   if(committed!=revision_){answerDraft({},[reply](Error e,QJsonObject current){if(e){reply(e,{});return;}reply({"page_draft_conflict","The page draft changed while the items were added. Check it, then add them again.",{{"revision",current.value("revision")},{"current",current}}},{});});return;}
-   answerDraft(extra,reply);});
+  // The rows are on the draft once it is saved: the add answers with that draft, never a conflict a retry would
+  // repeat, so no item goes in twice (#2279).
+  draft["rows"]=rows;replace(draft,[this,extra,reply](Error e,qint64 committed,const QJsonObject& saved){if(e){reply(e,{});return;}answerDraft(extra,reply,saved,committed);});
  });
 }
 void PageService::inspect(const QString& id,JsonReply reply) {
@@ -513,7 +518,7 @@ void PageService::admit(const QJsonObject& params,JsonReply given) {
   operations_.sharePage(std::move(admission),[this,fromDraft,startRevision,reply](Error error,QJsonObject result){
    // Accepted: the draft moves into the page operation and is cleared here, unless it changed meanwhile.
    bool cleared=false;
-   if(!error&&fromDraft&&revision_==startRevision){replace({},[](Error e,qint64){if(e)logging::warning(logOperation(),"Shared page draft not cleared",{{"error",logging::errorFields(e)}});});cleared=revision_!=startRevision;}
+   if(!error&&fromDraft&&revision_==startRevision){replace({},[](Error e,qint64,const QJsonObject&){if(e)logging::warning(logOperation(),"Shared page draft not cleared",{{"error",logging::errorFields(e)}});});cleared=revision_!=startRevision;}
    if(error){reply(error,{});return;}
    // The window adopts the emptied draft by its revision, like any other answer (#2179 round 6).
    QJsonObject answer{{"operationId",result.value("operationId")}};if(cleared)answer["draftRevision"]=double(revision_);

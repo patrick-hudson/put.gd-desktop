@@ -542,8 +542,8 @@ private slots:
   // The draft is what the changes made of it (discarded), not cleared by the share.
   QVERIFY(get().value("draft").toObject().value("rows").toArray().isEmpty());
  }
-  // A draft change is answered with what it committed: when another writer's change lands before its answer, the
- // answer is a conflict, never the other writer's draft under this caller's name (which a window would then share).
+  // A draft change is answered with what it committed, never with the other writer's draft under this caller's name
+ // (which a window would then share), and never as a conflict once it was saved (#2279).
  void aDraftAnswerIsTheDraftItCommitted() {
   Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());
   const auto first=f.upload("one.png",png('a'));
@@ -555,10 +555,62 @@ private slots:
   f.pages->draft("set",{{"draft",mine},{"revision",revision}},[&](Error e,QJsonObject r){mineError=e;mineAnswer=r;mineDone=true;});
   f.pages->draft("set",{{"draft",theirs},{"revision",revision+1}},[&](Error e,QJsonObject){theirsError=e;theirsDone=true;});
   PUTGD_TRY_VERIFY(mineDone&&theirsDone);
-  QVERIFY2(!theirsError,qPrintable(theirsError.message));
-  QCOMPARE(mineError.code,QString("page_draft_conflict"));
-  QCOMPARE(mineError.details.value("current").toObject().value("draft").toObject().value("title").toString(),QString("Theirs"));
-  QVERIFY(mineAnswer.isEmpty());
+  QVERIFY2(!theirsError,qPrintable(theirsError.message));QVERIFY2(!mineError,qPrintable(mineError.message));
+  QCOMPARE(mineAnswer.value("revision").toDouble(),revision+1);
+  QCOMPARE(mineAnswer.value("draft").toObject().value("title").toString(),QString("Mine"));
+ }
+ // #2279: an add is committed once its draft is saved. When another writer moves the draft between that save and the
+ // add's pins, the add still answers success with its own revision and the draft it made. A caller that retries on a
+ // conflict, as callers were told to, never puts an item on the draft twice: there is no conflict to retry.
+ void aCommittedAddAnswersItsOwnDraft() {
+  Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto first=f.upload("one.png",png('a')),second=f.upload("two.png",png('b'));
+  const auto firstOperation=f.detail(first).value("operationId").toString(),secondOperation=f.detail(second).value("operationId").toString();
+  const auto start=f.call([&](JsonReply r){f.pages->draft("get",{},r);}).value("revision").toDouble();
+  // Only the first pin lookup (the first add's, after its draft is saved) waits; the other writer's goes through.
+  const auto entries=std::make_shared<std::atomic_int>(0);const auto released=std::make_shared<std::atomic_bool>(false);
+  f.pages->setRepinGateForTesting([entries,released](Error&){if(entries->fetch_add(1)>0)return;for(int i=0;i<2000&&!released->load();++i)std::this_thread::sleep_for(std::chrono::milliseconds(10));});
+  auto ungate=qScopeGuard([&]{released->store(true);f.pages->setRepinGateForTesting({});});
+  // The caller retries the add on page_draft_conflict, as the old answer asked.
+  int attempts=0;bool done=false;Error mineError;QJsonObject mineAnswer;
+  std::function<void()> add=[&]{++attempts;f.pages->addToDraft({first},[&](Error e,QJsonObject r){if(e.code=="page_draft_conflict"&&attempts<2){add();return;}mineError=e;mineAnswer=r;done=true;});};
+  add();
+  PUTGD_TRY_VERIFY(entries->load()==1);QVERIFY(!done);
+  // Saved before it is answered: the other writer's add goes on top of it.
+  auto theirs=f.call([&](JsonReply r){f.pages->addToDraft({second},r);});
+  QCOMPARE(theirs.value("added").toInt(),1);QCOMPARE(theirs.value("revision").toDouble(),start+2);
+  released->store(true);PUTGD_TRY_VERIFY(done);
+  QVERIFY2(!mineError,qPrintable(mineError.message));QCOMPARE(attempts,1);
+  QCOMPARE(mineAnswer.value("added").toInt(),1);QCOMPARE(mineAnswer.value("revision").toDouble(),start+1);
+  const auto mineRows=mineAnswer.value("draft").toObject().value("rows").toArray();
+  QCOMPARE(mineRows.size(),1);QCOMPARE(mineRows.first().toObject().value("historyId").toString(),first);
+  QCOMPARE(mineAnswer.value("rows").toArray().size(),1);
+  // The draft holds each item exactly once, and both sources stay pinned.
+  const auto now=f.call([&](JsonReply r){f.pages->draft("get",{},r);});QCOMPARE(now.value("revision").toDouble(),start+2);
+  QStringList held;for(const auto& row:now.value("draft").toObject().value("rows").toArray())held<<row.toObject().value("historyId").toString();
+  QCOMPARE(held,(QStringList{first,second}));
+  QVERIFY(f.operations->pinnedSources().contains(firstOperation));QVERIFY(f.operations->pinnedSources().contains(secondOperation));
+ }
+ // #2280 Sol: cleanup is held only until a change's pins are taken, never while its answer is built. That answer reads
+ // files and can stall (a dead mount); cleanup of every other operation goes on meanwhile, and the added item's source,
+ // pinned before the hold ended, survives it. Otherwise one stalled answer stops cleanup of everything, indefinitely.
+ void aStalledAnswerNeverHoldsCleanup() {
+  Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto first=f.upload("one.png",png('a')),other=f.upload("two.png",png('b'));
+  const auto path=f.artifactPath(first),otherPath=f.artifactPath(other);QVERIFY(QFileInfo::exists(path));QVERIFY(QFileInfo::exists(otherPath));
+  const auto firstOperation=f.detail(first).value("operationId").toString();
+  const auto entries=std::make_shared<std::atomic_int>(0);const auto released=std::make_shared<std::atomic_bool>(false);
+  f.pages->setAnswerGateForTesting([entries,released]{if(entries->fetch_add(1)>0)return;for(int i=0;i<2000&&!released->load();++i)std::this_thread::sleep_for(std::chrono::milliseconds(10));});
+  auto ungate=qScopeGuard([&]{released->store(true);f.pages->setAnswerGateForTesting({});});
+  bool done=false;Error error;QJsonObject answer;
+  f.pages->addToDraft({first},[&](Error e,QJsonObject r){error=e;answer=r;done=true;});
+  PUTGD_TRY_VERIFY(entries->load()==1);QVERIFY(!done);
+  QVERIFY(f.operations->pinnedSources().contains(firstOperation));
+  QVERIFY(!f.call([&](JsonReply r){f.operations->cleanup(r);}).contains("error"));
+  QVERIFY(!QFileInfo::exists(otherPath));QVERIFY(QFileInfo::exists(path));
+  released->store(true);PUTGD_TRY_VERIFY(done);
+  QVERIFY2(!error,qPrintable(error.message));QCOMPARE(answer.value("added").toInt(),1);
+  QVERIFY(answer.value("rows").toArray().first().toObject().value("available").toBool());
  }
  // Edit as new page of a page that held an item redacted takes that item from the page's own bundle or covered copy,
  // never from the unredacted original, even when only the original is left (then the row has no copy).

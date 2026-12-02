@@ -30,6 +30,8 @@ public:
  // Tests: runs on the worker that looks up a draft's pins, before it does, so a test can hold it there, or fail the
  // lookup by setting the error.
  void setRepinGateForTesting(std::function<void(Error&)> gate) {repinGateForTesting_=std::move(gate);}
+ // Runs on the worker that reads a draft answer's rows, before it reads them (a test stalls it there, as a dead mount would).
+ void setAnswerGateForTesting(std::function<void()> gate) {answerGateForTesting_=std::move(gate);}
  // Tests: runs on the worker that looks up a share's items, before it does, so a test can hold it there (a stalled lookup).
  void setAdmissionGateForTesting(std::function<void()> gate) {admissionGateForTesting_=std::move(gate);}
  // The draft's shape, as page.draft set takes it; invalid_request when it is wrong.
@@ -59,14 +61,18 @@ private:
  Error persist(const QJsonObject& draft,qint64 revision) const;
  // Replaces the draft (revision + 1) once it is saved, pins its sources, says so, and then calls `done`; a draft
  // that couldn't be saved changes nothing and `done` gets the error.
- // `done` also gets the revision this change committed: a newer one by the time it runs means another writer won.
- void replace(const QJsonObject& draft,std::function<void(Error,qint64 committed)> done={});
+ // `done` also gets the revision and draft this change committed, as they were when it was saved: another writer's
+ // change that lands before the pins are taken never replaces them (#2279).
+ void replace(const QJsonObject& draft,std::function<void(Error,qint64 committed,const QJsonObject& saved)> done={});
  // Pins the draft's source operations, then releases the earlier pins, then calls `done`. When the lookup fails the
  // earlier pins stay and cleanup is held off entirely (it removes no source at all, pinned or not) until a lookup,
  // retried with backoff, succeeds. `done` still runs then: the change is acknowledged once cleanup can't take any of
  // its sources, so the draft keeps working while History can't be read.
  void repin(std::function<void()> done={});
+ // Answers the current draft, as get does.
  void answerDraft(QJsonObject extra,JsonReply);
+ // Answers exactly this draft at this revision: a change's own committed draft, whatever the draft is by then.
+ void answerDraft(QJsonObject extra,JsonReply,const QJsonObject& draft,qint64 revision);
  void admit(const QJsonObject& params,JsonReply);
  // page_draft_conflict with the current draft's whole answer, for a share of a draft that moved on.
  void conflict(JsonReply);
@@ -91,5 +97,6 @@ private:
  // The next retry of a failed pin lookup: 0.5 s, doubling to at most a minute, back to 0.5 s once one succeeds.
  int repinRetryMs_=500;
  std::function<void(Error&)> repinGateForTesting_;
+ std::function<void()> answerGateForTesting_;
 };
 }
