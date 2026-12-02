@@ -20,6 +20,9 @@
 #include <QJsonDocument>
 #include <QLineEdit>
 #include <QPlainTextEdit>
+#include <QTimer>
+#include <QPushButton>
+#include <QMessageBox>
 #include <QPointer>
 #include <QTest>
 #include <algorithm>
@@ -32,9 +35,10 @@ QJsonObject destination(const QString& id){
  return {{"profileId",id},{"label",id+" bucket"},{"provider","s3"},{"check",QJsonObject{{"state","passed"}}},{"encrypt",QJsonObject{{"available",true},{"mode","off"},{"passphraseLoaded",true}}},{"deletionUrl",true}};
 }
 QJsonObject emptyDraft(){return {{"title",""},{"profileId",""},{"encrypt",QJsonValue::Null},{"rows",QJsonArray{}},{"fromPage",""},{"editKind",""}};}
-// The row's handle in this test: its name, which the resident makes unique per row (so the window's rows and the
-// resident's compare even on a composer that predates rowIds; the resident's rowIds stay out of the comparison).
-QString key(const QJsonObject& row){return row.value("name").toString();}
+// The row's handle in this test: the resident's rowId (#2179 Sol S31). File names repeat, as they do in History.
+QString key(const QJsonObject& row){return row.value("rowId").toString();}
+// A row's resolved name carries its rowId ("a.png#r5"), so a fact shown on the wrong row is seen (Sol S27).
+QString plainName(const QString& shown){return shown.section('#',0,0);}
 QStringList keys(const QJsonArray& rows){QStringList out;for(const auto& v:rows)out<<key(v.toObject());return out;}
 // The resident: one draft and its revision, decided when each request arrives (as the resident handles them in turn);
 // the answers wait in `pending` until the run delivers them, in any order, some again later.
@@ -43,7 +47,7 @@ public:
  Resident():SessionClient(QString()){}
  QJsonObject draft=emptyDraft();qint64 revision=1;QJsonArray destinations{destination("team"),destination("other"),destination("third")};QString defaultProfile="team";
  int made=0;
- QJsonObject row(const QString& id,char sha='0'){++made;return {{"rowId",QStringLiteral("r%1").arg(made)},{"historyId",id},{"caption",""},{"name",QStringLiteral("%1-%2.png").arg(id).arg(made)},{"type","image/png"},{"bytes",1000},{"sha256",QString(64,sha)}};}
+ QJsonObject row(const QString& id,char sha='0'){++made;return {{"rowId",QStringLiteral("r%1").arg(made)},{"historyId",id},{"caption",""},{"name",id+".png"},{"type","image/png"},{"bytes",1000},{"sha256",QString(64,sha)}};}
  struct Pending {QString what;std::function<void()> deliver;};
  QList<Pending> pending;QList<QJsonObject> sharedPages;
  // The revision the last other writer's change made (a change the window didn't make).
@@ -62,21 +66,44 @@ public:
  }
  void abandon(RequestId)override{}
  QJsonObject answer()const{
-  QJsonArray resolved;for(const auto& v:draft.value("rows").toArray())resolved.append(QJsonObject{{"available",true},{"uploadedName",v.toObject().value("name").toString()}});
+  QJsonArray resolved;for(const auto& v:draft.value("rows").toArray())resolved.append(QJsonObject{{"available",true},{"uploadedName",v.toObject().value("name").toString()+"#"+v.toObject().value("rowId").toString()}});
   return {{"revision",double(revision)},{"draft",draft},{"rows",resolved},{"destinations",destinations},{"defaultProfileId",defaultProfile}};
  }
- // As the resident: a row keeps its rowId; one without, or repeating an earlier row's, gets a new one.
- void stamp(){auto rows=draft.value("rows").toArray();QSet<QString> used;for(qsizetype i=0;i<rows.size();++i){auto r=rows[i].toObject();const auto id=r.value("rowId").toString();if(!id.isEmpty()&&!used.contains(id)){used.insert(id);continue;}r["rowId"]=QStringLiteral("r%1").arg(++made);used.insert(r["rowId"].toString());rows[i]=r;}draft["rows"]=rows;}
+ static QString source(const QJsonObject& r){return r.value("historyId").toString()+"|"+r.value("sha256").toString();}
+ // As the resident (Sol S25): a row keeps its rowId only when the draft now holds that rowId on the same source; any
+ // other (a rowId the draft doesn't hold, a removed row's, one moved to another source, a repeat) gets a new one.
+ QJsonObject stamped(QJsonObject next)const{
+  QHash<QString,QString> held;for(const auto& v:draft.value("rows").toArray())held.insert(v.toObject().value("rowId").toString(),source(v.toObject()));
+  auto rows=next.value("rows").toArray();QSet<QString> used;
+  for(qsizetype i=0;i<rows.size();++i){auto r=rows[i].toObject();const auto id=r.value("rowId").toString();
+   if(!id.isEmpty()&&!used.contains(id)&&held.contains(id)&&held.value(id)==source(r)){used.insert(id);continue;}
+   r["rowId"]=QStringLiteral("r%1").arg(++const_cast<Resident*>(this)->made);used.insert(r["rowId"].toString());rows[i]=r;}
+  next["rows"]=rows;return next;}
+ // An agent's set that reuses or swaps rowIds: two rows trade them, or a row is sent under a removed row's rowId.
+ QStringList removedIds;
+ bool agentSet(){auto rows=draft.value("rows").toArray();if(rows.isEmpty())return false;
+  const auto before=draft;
+  if(rows.size()>1&&pick(2)==0){const int a=pick(int(rows.size())),b=(a+1)%int(rows.size());auto ra=rows[a].toObject(),rb=rows[b].toObject();const auto id=ra.value("rowId");ra["rowId"]=rb.value("rowId");rb["rowId"]=id;rows[a]=ra;rows[b]=rb;}
+  else if(!removedIds.isEmpty()){auto r=rows[0].toObject();r["rowId"]=removedIds[pick(int(removedIds.size()))];rows[0]=r;}
+  else return false;
+  auto next=draft;next["rows"]=rows;draft=stamped(next);lastForeign=++revision;
+  // Rows whose rowId went away are gone, as far as the window's edits of them go; a rowId that stayed on another row of
+  // the same source now has that row's caption (another writer's change of it).
+  QHash<QString,QString> now;for(const auto& v:draft.value("rows").toArray())now.insert(key(v.toObject()),v.toObject().value("caption").toString());
+  for(const auto& v:before.value("rows").toArray()){const auto id=key(v.toObject());
+   if(!now.contains(id)){removedIds<<id;if(foreignChanged)foreignChanged(id,true);}
+   else if(now.value(id)!=v.toObject().value("caption").toString()&&foreignChanged)foreignChanged(id,false);}
+  return true;}
  // Other writers (an agent, History), straight on the resident's draft.
  void foreignCaption(int at,const QString& text){auto rows=draft.value("rows").toArray();if(at>=rows.size())return;auto r=rows[at].toObject();r["caption"]=text;rows[at]=r;draft["rows"]=rows;lastForeign=++revision;if(foreignChanged)foreignChanged(key(r),false);}
- void foreignRemove(int at){auto rows=draft.value("rows").toArray();if(at>=rows.size())return;const auto gone=rows.takeAt(at).toObject();draft["rows"]=rows;lastForeign=++revision;if(foreignChanged)foreignChanged(key(gone),true);}
+ void foreignRemove(int at){auto rows=draft.value("rows").toArray();if(at>=rows.size())return;const auto gone=rows.takeAt(at).toObject();removedIds<<key(gone);draft["rows"]=rows;lastForeign=++revision;if(foreignChanged)foreignChanged(key(gone),true);}
  void foreignTitle(const QString& text){draft["title"]=text;lastForeign=++revision;if(foreignChanged)foreignChanged("title",false);}
  // Repeats of one History item are allowed, and a covered copy has other bytes.
  void foreignAdd(const QString& id,char sha){auto rows=draft.value("rows").toArray();rows.append(row(id,sha));draft["rows"]=rows;lastForeign=++revision;}
  // A page that didn't share gives its draft back (Cancel at the sensitive text check), with an item newly covered.
  // As the resident: only into an empty draft (no rows, no title).
  bool returnDraft(){if(sharedPages.isEmpty()||!draft.value("rows").toArray().isEmpty()||!draft.value("title").toString().trimmed().isEmpty())return false;auto back=sharedPages.last();back.remove("sharedTo");auto rows=back.value("rows").toArray();if(rows.isEmpty())return false;
-  auto r=rows[0].toObject();r["sha256"]=QString(64,'c');rows[0]=r;back["rows"]=rows;draft=back;lastForeign=++revision;if(foreignChanged)foreignChanged("title",false);return true;}
+  auto r=rows[0].toObject();r["sha256"]=QString(64,'c');rows[0]=r;back["rows"]=rows;draft=stamped(back);lastForeign=++revision;if(foreignChanged)foreignChanged("title",false);return true;}
 private:
  QJsonObject conflict(Error& error){error={"page_draft_conflict","The draft changed.",{{"current",answer()}}};return {};}
  static qint64 expected(const QJsonObject& p){return (p.contains("expectRevision")?p.value("expectRevision"):p.value("revision")).toInteger(-2);}
@@ -87,8 +114,13 @@ private:
   if(method=="page.draft"){
    const auto action=p.value("action").toString();
    if(action=="get")return answer();
-   if(action=="set"){if(p.value("revision").toInteger(-2)!=revision)return conflict(error);draft=p.value("draft").toObject();stamp();++revision;if(saved)saved(draft);if(raced(error))return {};return answer();}
+   if(action=="set"){if(p.value("revision").toInteger(-2)!=revision)return conflict(error);
+    const auto before=draft;draft=stamped(p.value("draft").toObject());++revision;
+    QSet<QString> now;for(const auto& v:draft.value("rows").toArray())now.insert(key(v.toObject()));for(const auto& v:before.value("rows").toArray())if(!now.contains(key(v.toObject())))removedIds<<key(v.toObject());
+    if(saved)saved(draft);if(raced(error))return {};return answer();}
    if(action=="discard"){
+    // The window always names the revision the person confirmed (Sol S30).
+    if(!p.contains("revision")&&!p.contains("expectRevision"))violations<<QStringLiteral("discard sent without a revision");
     if((p.contains("revision")||p.contains("expectRevision"))&&expected(p)!=revision)return conflict(error);
     if(discardCheck)if(const auto why=discardCheck(p);!why.isEmpty())violations<<why;
     draft=emptyDraft();++revision;if(discarded)discarded();return {{"revision",double(revision)}};}
@@ -98,6 +130,7 @@ private:
    draft["rows"]=rows;++revision;if(raced(error))return {};auto out=answer();out["added"]=added;out["leftOut"]=QJsonArray{};return out;
   }
   if(method=="page.share"){
+   if(!p.contains("revision")&&!p.contains("expectRevision"))violations<<QStringLiteral("share sent without a revision");
    if((p.contains("revision")||p.contains("expectRevision"))&&expected(p)!=revision)return conflict(error);
    // Refused at admission now and then, as a missing copy, a destination check, the size or cleanup would.
    static const QStringList refusals{"page_item_unavailable","page_check_required","page_too_large","cleanup_busy"};
@@ -184,11 +217,11 @@ struct Run {
  void step(){
   // A window closed by a page it shared is opened again, as the person would.
   if(!composer.isVisible()){log<<"open";composer.show();}
-  switch(pick(24)){
+  switch(pick(26)){
    case 0:case 1:case 2:case 3:case 4:deliver(pick(int(resident.pending.size())));break;
    case 5:{auto* t=title();if(!t||t->isReadOnly())break;const auto text=value("title");typeInto(t,text);log<<"type title "+text;if(t->text()==text)give("title",text);break;}
    case 6:case 7:{const auto list=captions();const auto rows=shownRows();if(list.isEmpty()||list.size()!=rows.size())break;const int at=pick(int(list.size()));if(list[at]->isReadOnly())break;
-    const auto field=key(rows[at].toObject());const auto text=value(field);typeInto(list[at],text);log<<"type caption "+field+" "+text;if(list[at]->toPlainText()==text)give(field,text,rows[at].toObject().value("name").toString());break;}
+    const auto field=key(rows[at].toObject());const auto text=value(field);typeInto(list[at],text);log<<"type caption "+field+" "+text;if(list[at]->toPlainText()==text)give(field,text,plainName(rows[at].toObject().value("name").toString()));break;}
    case 8:{const auto rows=shownRows();if(rows.isEmpty())break;
     // Owed before the command runs (its save may commit at once); taken back when the window refused it.
     // A command refused at once (the window is locked), or one giving the value the field already shows, is no edit.
@@ -199,7 +232,7 @@ struct Run {
      if(*refused||!shown()){if(had)owed[field]=before;else owed.remove(field);}};
     if(pick(2)==0){const auto text=value("title");attempt("title",text,{},{{"action","title"},{"text",text}},[&]{return composer.state().value("title").toString()==text;});}
     else{const int at=pick(int(rows.size()));const auto field=key(rows[at].toObject());const auto text=value(field);
-     attempt(field,text,rows[at].toObject().value("name").toString(),{{"action","caption"},{"index",at},{"text",text}},[&]{const auto now=shownRows();return at<now.size()&&now[at].toObject().value("caption").toString()==text&&key(now[at].toObject())==field;});}break;}
+     attempt(field,text,plainName(rows[at].toObject().value("name").toString()),{{"action","caption"},{"index",at},{"text",text}},[&]{const auto now=shownRows();return at<now.size()&&now[at].toObject().value("caption").toString()==text&&key(now[at].toObject())==field;});}break;}
    case 9:{const int n=int(shownRows().size());if(n>1)command({{"action","move"},{"from",pick(n)},{"to",pick(n)}});break;}
    case 10:{const auto rows=shownRows();if(rows.isEmpty()||title()->isReadOnly())break;const int at=pick(int(rows.size()));owed.remove(key(rows[at].toObject()));mustBeNamed.remove(key(rows[at].toObject()));command({{"action","remove"},{"index",at},{"confirm",true}});break;}
    case 11:{static const QStringList ids{"team","other","third"};if(pick(2)==0)command({{"action","destination"},{"profileId",ids[pick(3)]}});else command({{"action","encrypt"},{"on",pick(2)==0}});break;}
@@ -217,13 +250,17 @@ struct Run {
    case 19:if(pick(2)==0){log<<"focus out";focusOut();}else{log<<"draft changed";session.applySnapshot(QJsonObject{{"pageDraft",QJsonObject{{"revision",double(resident.revision)},{"rows",resident.draft.value("rows").toArray().size()},{"typed",true}}}});}break;
    case 20:{const auto text=QStringLiteral("FT%1").arg(++typed);log<<"foreign title "+text;resident.foreignTitle(text);break;}
    case 21:if(resident.returnDraft()){log<<"returned draft";composer.showReturned();}break;
+   case 22:if(resident.agentSet())log<<"agent set swapping rowIds";break;
+   case 23:discardWithQuestion();break;
    default:deliver(pick(int(resident.pending.size())));break;
   }
   QCoreApplication::processEvents();notice();
  }
- // Mid-run: an unsaved value is still in the window, in its field.
+ // Mid-run: every row's facts are its own (Sol S27), and an unsaved value is still in the window, in its field.
  QString lost(){
   const auto state=composer.state();
+  for(const auto& v:state.value("rows").toArray()){const auto r=v.toObject();const auto name=r.value("name").toString();
+   if(name.contains('#')&&name.section('#',1)!=r.value("rowId").toString())return QStringLiteral("row %1 shows the facts of row %2").arg(r.value("rowId").toString(),name.section('#',1));}
   for(auto it=owed.cbegin();it!=owed.cend();++it){
    if(it->saved)continue;
    if(it.key()=="title"){if(state.value("title").toString()!=it->value)return QStringLiteral("typed title %1 is gone from the window, never saved").arg(it->value);continue;}
@@ -246,6 +283,24 @@ struct Run {
   return {};
  }
  // Everything answered, every edit saved: the run settles, or it is stuck.
+ // Discard from the window's button: with typed text it asks, and while the question is open answers and other writers'
+ // changes still arrive (its nested event loop), before the person confirms or cancels (Sol S26).
+ void discardWithQuestion(){
+  auto* button=composer.findChild<QPushButton*>("pageDiscard");if(!button||!button->isEnabled()||!button->isVisible())return;
+  const auto shown=composer.state().value("revision").toInteger();const bool confirm=pick(4)!=0;
+  log<<QStringLiteral("discard button (%1)").arg(confirm?"confirm":"cancel");
+  auto* timer=new QTimer(&composer);timer->setInterval(0);auto tries=std::make_shared<int>(0);
+  QObject::connect(timer,&QTimer::timeout,&composer,[this,timer,tries,confirm]{
+   auto* box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+   if(!box){if(++*tries>50){timer->stop();timer->deleteLater();}return;}
+   timer->stop();timer->deleteLater();
+   for(int i=pick(4);i>0;--i){if(pick(2)==0)deliver(pick(int(resident.pending.size())));else{static const QStringList more{"a","b","d"};log<<"  foreign add while asked";resident.foreignAdd(more[pick(3)],'0');}}
+   for(auto* b:box->buttons())if(b->text()==(confirm?QStringLiteral("Discard"):QStringLiteral("Cancel"))){b->click();break;}
+  });
+  timer->start();discardClick=Click{shown,{},{}};++asked;
+  // The window's own discard answers nothing to the test: count it answered when the click returns.
+  button->click();++answered;
+ }
  bool settle(){
   for(int round=0;round<600;++round){
    focusOut();QCoreApplication::processEvents();notice();
@@ -258,7 +313,8 @@ struct Run {
 QString runSeed(unsigned seed,int steps,QStringList* log){
  Run run(seed);run.composer.show();
  const auto done=[&](const QString& why){if(log)*log=run.log;return why;};
- if(!run.settle())return done("never settled at start");
+ // Half the runs start before the window's first read has answered (Sol S30).
+ if(run.pick(2)==0&&!run.settle())return done("never settled at start");
  for(int i=0;i<steps;++i){
   run.step();
   if(!run.resident.violations.isEmpty())return done(run.resident.violations.first());
@@ -286,8 +342,10 @@ QString runSeed(unsigned seed,int steps,QStringList* log){
 // Every seed that ever failed, against this round's code or an earlier one: each stays in the list. 12, 64 and 78 found
 // round 5's lost title during Discard, a page shared to an unseen destination and an unsaved discard conflict; 18, 33,
 // 61, 172, 277, 610, 8802 and 232220 failed while round 6 was built (Share unlocked by a returned draft, a lost-caption
-// notice overwritten, Edit page replacing a saved title); 121, 451, 764, 1753 and 5574 are Sol S20, S18 and S17 on the composer before round 6.
-const QList<unsigned> regressions{12,64,78,18,33,61,121,172,277,451,610,764,1753,5574,8802,232220};
+// notice overwritten, Edit page replacing a saved title); 121, 451, 764, 1753 and 5574 are Sol S20, S18 and S17 on the
+// composer before round 6; 70, 146 (S26), 79 (S30) and 216 (S27) on the composer before round 7, and 157 and 234 failed
+// while round 7 was built.
+const QList<unsigned> regressions{12,64,78,18,33,61,121,172,277,451,610,764,1753,5574,8802,232220,70,79,146,157,216,234};
 }
 class PageComposerInterleavings:public QObject {
  Q_OBJECT

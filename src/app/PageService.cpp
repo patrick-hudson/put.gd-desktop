@@ -8,7 +8,6 @@
 #include <QJsonDocument>
 #include <QPointer>
 #include <QSaveFile>
-#include <QUuid>
 #include <QTimer>
 #include <algorithm>
 namespace putgd {
@@ -19,6 +18,7 @@ bool fields(const QJsonObject& object,const QStringList& required,const QStringL
  return true;
 }
 Error invalid() {return {"invalid_request","Invalid request fields or parameter types",{}};}
+Error draftBusy() {return {"page_draft_busy","The page draft is being shared. Wait a moment, then try again.",{}};}
 // One row's source, found without hashing: the page job checks every size and SHA-256 while it reads.
 struct Resolved {OperationService::PageSource source;QString reason;bool ineligible=false;QJsonObject record;QStringList operations;};
 class Sources {
@@ -144,7 +144,7 @@ PageService::PageService(OperationService& operations,QObject* parent):QObject(p
   if(!empty()||draft.value("rows").toArray().isEmpty())return false;
   // Only a draft that was saved comes back; otherwise it stays on the page's History row (Edit page). Saved once:
   // what is on disk and what the resident holds are the same draft (#2179 cubic).
-  operations_.beginPinning();const auto stamped=withRowIds(draft);
+  operations_.beginPinning();const auto stamped=withRowIds(draft,rowIdsOf(draft_));
   if(persist(stamped,revision_+1)){operations_.endPinning();return false;}
   draft_=stamped;++revision_;emit draftChanged(revision_);
   repin([this]{operations_.endPinning();});
@@ -162,12 +162,16 @@ PageService::PageService(OperationService& operations,QObject* parent):QObject(p
  connect(&operations_,&OperationService::initialized,this,pinStartup);
  if(operations_.ready())pinStartup();
 }
-QJsonObject PageService::withRowIds(QJsonObject draft,bool* assigned) {
+QString PageService::rowSource(const QJsonObject& row) {return row.value("historyId").toString()+QLatin1Char('|')+row.value("sha256").toString();}
+QHash<QString,QString> PageService::rowIdsOf(const QJsonObject& draft) {
+ QHash<QString,QString> out;for(const auto& v:draft.value("rows").toArray()){const auto row=v.toObject();const auto id=row.value("rowId").toString();if(!id.isEmpty())out.insert(id,rowSource(row));}return out;
+}
+QJsonObject PageService::withRowIds(QJsonObject draft,const QHash<QString,QString>& allowed,bool* assigned) {
  auto rows=draft.value("rows").toArray();QSet<QString> used;bool any=false;
  for(qsizetype i=0;i<rows.size();++i){
   auto row=rows[i].toObject();const auto id=row.value("rowId").toString();
-  if(!id.isEmpty()&&id.size()<=64&&!used.contains(id)){used.insert(id);continue;}
-  QString made;do made=QStringLiteral("r")+QUuid::createUuid().toString(QUuid::Id128).left(16);while(used.contains(made));
+  if(!id.isEmpty()&&!used.contains(id)&&allowed.contains(id)&&allowed.value(id)==rowSource(row)){used.insert(id);continue;}
+  QString made;do made=QStringLiteral("r%1").arg(nextRowId_++);while(used.contains(made));
   row["rowId"]=made;used.insert(made);rows[i]=row;any=true;
  }
  if(any)draft["rows"]=rows;if(assigned)*assigned=any;return draft;
@@ -190,20 +194,26 @@ void PageService::load() {
  const auto saved=QJsonDocument::fromJson(file.read(4*1024*1024)).object();
  revision_=qint64(saved.value("revision").toDouble());
  const auto draft=saved.value("draft").toObject();
+ // The counter never goes back below a number it gave out (a draft saved before it was kept: past every rN in it).
+ nextRowId_=std::max<qint64>(1,qint64(saved.value("nextRowId").toDouble()));
+ for(const auto& v:draft.value("rows").toArray()){const auto id=v.toObject().value("rowId").toString();bool ok=false;const auto n=id.mid(1).toLongLong(&ok);if(id.startsWith('r')&&ok&&n>=nextRowId_)nextRowId_=n+1;}
  // A draft saved before rows had rowIds gets them now, and keeps them (saved again).
- if(!draft.isEmpty()&&!validateDraft(draft)){bool assigned=false;draft_=withRowIds(draft,&assigned);if(assigned&&persist(draft_,revision_))logging::warning(logOperation(),"Page draft row IDs not saved",{{"path",path_}});}
+ if(!draft.isEmpty()&&!validateDraft(draft)){bool assigned=false;draft_=withRowIds(draft,rowIdsOf(draft),&assigned);if(assigned&&persist(draft_,revision_))logging::warning(logOperation(),"Page draft row IDs not saved",{{"path",path_}});}
  else if(!draft.isEmpty())logging::warning(logOperation(),"Page draft not read",{{"path",path_}});
 }
 Error PageService::persist(const QJsonObject& draft,qint64 revision) const {
  QSaveFile file(path_);
- if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(QFile::ReadOwner|QFile::WriteOwner)||file.write(QJsonDocument(QJsonObject{{"revision",double(revision)},{"draft",draft}}).toJson(QJsonDocument::Compact))<0||!file.commit()){
+ if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(QFile::ReadOwner|QFile::WriteOwner)||file.write(QJsonDocument(QJsonObject{{"revision",double(revision)},{"draft",draft},{"nextRowId",double(nextRowId_)}}).toJson(QJsonDocument::Compact))<0||!file.commit()){
   logging::warning(logOperation(),"Page draft not saved",{{"path",path_}});
   return {"history_io","Couldn't save the page draft. Check free disk space and try again.",{}};
  }
  return {};
 }
 void PageService::replace(const QJsonObject& given,std::function<void(Error,qint64)> done) {
- const auto draft=withRowIds(given);
+ // The rows the draft holds keep their rowIds; Edit page of a page keeps the ones that page's draft had.
+ auto allowed=rowIdsOf(draft_);
+ if(given.value("editKind").toString()=="edit"){const auto page=inspected_.value(given.value("fromPage").toString());for(auto it=page.cbegin();it!=page.cend();++it)if(!allowed.contains(it.key()))allowed.insert(it.key(),*it);}
+ const auto draft=withRowIds(given,allowed);
  // From before the draft is written until its pins are taken, cleanup removes nothing (#2179 Sol P6).
  operations_.beginPinning();
  // Saved first: a draft that isn't on disk would come back as the old one after a restart.
@@ -298,6 +308,9 @@ void PageService::answerDraft(QJsonObject extra,JsonReply reply) {
 }
 void PageService::draft(const QString& action,const QJsonObject& params,JsonReply reply) {
  if(action=="get"){answerDraft({},std::move(reply));return;}
+ // From the share's revision check until it is admitted or refused, the draft holds still: a change is refused, and the
+ // caller tries again once the share settled (Sol S29).
+ if(sharingDraft_){reply(draftBusy(),{});return;}
  const auto draft=params.value("draft").toObject();
  if(action=="set")if(auto error=validateDraft(draft)){reply(error,{});return;}
  // A change based on an older draft is refused with the current draft's whole answer, so the window can rebase on it.
@@ -317,6 +330,7 @@ void PageService::draft(const QString& action,const QJsonObject& params,JsonRepl
 }
 void PageService::addToDraft(const QStringList& ids,JsonReply reply) {
  if(!operations_.ready()){reply(operations_.notReadyError(),{});return;}
+ if(sharingDraft_){reply(draftBusy(),{});return;}
  const auto database=operations_.databasePath();const auto settings=operations_.settingsSnapshot();
  const auto activeIds=operations_.activeOperationIds();const auto active=QSet<QString>(activeIds.cbegin(),activeIds.cend());
  operations_.background([database,ids,active,settings](Error&){
@@ -340,6 +354,8 @@ void PageService::addToDraft(const QStringList& ids,JsonReply reply) {
   return QJsonObject{{"rows",rows},{"leftOut",leftOut}};
  },[this,reply](Error e,QJsonObject result){
   if(e){reply(e,{});return;}
+  // A share that began while the items were looked up holds the draft (Sol S29).
+  if(sharingDraft_){reply(draftBusy(),{});return;}
   auto draft=draft_;auto rows=draft.value("rows").toArray();QJsonArray overLimit;int added=0;
   for(const auto& value:result.value("rows").toArray()){
    if(rows.size()>=maximumItems){const auto row=value.toObject();overLimit.append(QJsonObject{{"historyId",row.value("historyId")},{"name",row.value("name")}});continue;}
@@ -360,11 +376,15 @@ void PageService::inspect(const QString& id,JsonReply reply) {
   if(record.value("mime").toString()!=QLatin1String(OperationService::pageMime)){e={"history_not_page","This History entry isn't a page.",{{"historyId",id}}};return QJsonObject{};}
   const auto page=record.value("page").toObject();const auto manifest=page.value("manifest").toObject();
   const auto shown=manifest.value("items").toArray();const auto sources=page.value("items").toArray();
+  // The draft the page was admitted from is private to its operation (History's record doesn't carry it).
+  QJsonObject admitted;{Error ignored;const auto op=store.operation(record.value("operationId").toString(),&ignored);for(const auto& item:op.items)if(item.artifact.id==id)admitted=item.page.value("draft").toObject();}
   QJsonArray items;
   for(qsizetype i=0;i<shown.size();++i){
    const auto entry=shown[i].toObject();const auto source=sources.at(i).toObject();
    QJsonObject item{{"name",entry.value("name")},{"type",entry.value("type")},{"size",entry.value("size")},{"sha256",source.value("sha256")},{"caption",entry.value("caption")}};
    if(const auto history=source.value("historyId").toString();!history.isEmpty())item["historyId"]=history;
+   // The rowId the row had in the draft this page was shared from: Edit page keeps it (Sol S28).
+   if(const auto row=admitted.value("rows").toArray().at(i).toObject();!row.value("rowId").toString().isEmpty()&&row.value("historyId").toString()==source.value("historyId").toString())item["rowId"]=row.value("rowId");
    items.append(item);
   }
   QJsonObject out{{"title",manifest.value("title").toString()},{"items",items},{"encrypted",page.value("encrypted").toBool()},{"contentBytes",page.value("contentBytes")}};
@@ -372,7 +392,12 @@ void PageService::inspect(const QString& id,JsonReply reply) {
   // The Encrypt choice the page was shared with, built or not: Edit page opens with it.
   out["encryptRequested"]=page.value("encryptRequested").toBool(page.value("encrypted").toBool());
   return out;
- },std::move(reply));
+ },[this,id,reply](Error e,QJsonObject out){
+  // Remembered for Edit page's set: those rowIds, on the same sources, are this page's rows coming back.
+  if(!e){QHash<QString,QString> ids;for(const auto& v:out.value("items").toArray()){const auto item=v.toObject();if(item.contains("rowId"))ids.insert(item.value("rowId").toString(),rowSource(item));}
+   if(inspected_.size()>64)inspected_.clear();inspected_.insert(id,ids);}
+  reply(e,out);
+ });
 }
 void PageService::share(const QJsonObject& params,JsonReply reply) {
  if(!operations_.ready()){reply(operations_.notReadyError(),{});return;}

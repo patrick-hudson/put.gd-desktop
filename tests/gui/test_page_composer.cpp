@@ -474,6 +474,51 @@ private slots:
   QCOMPARE(h.command({{"action","add"},{"historyIds",QJsonArray{"d.png"}}}).value("error").toString(),QString("page_draft_conflict"));
   QCOMPARE(h.captions()[0]->toPlainText(),QString("Theirs"));QCOMPARE(h.composer.state().value("revision").toInteger(),qint64(h.resident.revision));
  }
+ // #2179 Sol S26: History adds an item while the Discard question is open; the person confirms. The discard names the
+ // revision shown when the question opened, so the resident refuses it and nothing is discarded unseen.
+ void aDiscardConfirmedAfterAnAddDiscardsNothing(){
+  Harness h;h.resident.draft["title"]="Kept";h.resident.items.insert("d.png",item("d.png"));QVERIFY(h.open());PUTGD_TRY_COMPARE(h.captions().size(),3);
+  auto* timer=new QTimer(&h.composer);timer->setInterval(20);bool added=false;
+  QObject::connect(timer,&QTimer::timeout,&h.composer,[&]{
+   auto* box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());if(!box)return;timer->stop();
+   auto rows=h.resident.draft.value("rows").toArray();rows.append(QJsonObject{{"historyId","d.png"},{"caption",""},{"name","d.png"},{"type","image/png"},{"bytes",1000},{"sha256",QString(64,'0')}});
+   h.resident.draft["rows"]=rows;++h.resident.revision;auto answer=h.resident.answer();answer["added"]=1;answer["leftOut"]=QJsonArray{};h.composer.showAdded(answer);added=true;
+   for(auto* b:box->buttons())if(b->text()=="Discard"){b->click();break;}});
+  timer->start();h.composer.findChild<QPushButton*>("pageDiscard")->click();
+  QVERIFY(added);QCoreApplication::processEvents();PUTGD_TRY_VERIFY(!h.composer.state().value("blocking").toArray().isEmpty());
+  QCOMPARE(h.resident.draft.value("rows").toArray().size(),4);QCOMPARE(h.resident.draft.value("title").toString(),QString("Kept"));
+ }
+ // #2179 Sol S27: a held save of a move answers after a read of the order another writer restored. Every row's facts
+ // (its name here) stay with its own row, whatever order the window ends in.
+ void rowFactsStayWithTheirRows(){
+  Harness h;QVERIFY(h.open());PUTGD_TRY_COMPARE(h.captions().size(),3);
+  h.resident.holdSets=true;bool moved=false;
+  h.composer.command({{"action","move"},{"from",2},{"to",0}},[&](Error,QJsonObject){moved=true;});
+  PUTGD_TRY_COMPARE(int(h.resident.held.size()),1);
+  auto rows=h.resident.draft.value("rows").toArray();const auto last=rows.takeAt(0);rows.append(last);h.resident.draft["rows"]=rows;++h.resident.revision;
+  h.resident.holdSets=false;const int reads=int(h.resident.methods().count("page.draft:get"));h.composer.load();
+  PUTGD_TRY_VERIFY(int(h.resident.methods().count("page.draft:get"))>reads);QCoreApplication::processEvents();
+  h.resident.held.takeFirst()();PUTGD_TRY_VERIFY(moved);QCoreApplication::processEvents();
+  for(const auto& v:h.composer.state().value("rows").toArray()){const auto row=v.toObject();QCOMPARE(row.value("name").toString(),row.value("historyId").toString());}
+ }
+ // #2179 Sol S28: Edit page brings the page's rows back with their rowIds.
+ void editPageKeepsRowIds(){
+  Harness h({});
+  h.resident.pageInspect={{"title","Old page"},{"items",QJsonArray{QJsonObject{{"rowId","p-r7"},{"historyId","a.png"},{"name","a.png"},{"type","image/png"},{"size",1000},{"sha256",QString(64,'1')},{"caption","Kept"}}}}};
+  h.resident.historyDetail={{"uploadStatus","failed"},{"profileId","team"}};
+  QVERIFY(h.open());
+  QCOMPARE(h.command({{"action","editPage"},{"id","page-1"},{"asNew",false}}).value("editKind").toString(),QString("edit"));
+  QCOMPARE(h.resident.draft.value("rows").toArray().first().toObject().value("rowId").toString(),QString("p-r7"));
+ }
+ // #2179 Sol S30: before the window has read the draft, an agent's Discard is refused with a reason and nothing is sent:
+ // a discard always names the revision the person saw.
+ void aDiscardBeforeTheDraftLoadsIsRefused(){
+  Harness h;h.resident.holdGets=true;h.composer.show();PUTGD_TRY_COMPARE(int(h.resident.held.size()),1);
+  const auto out=h.command({{"action","discard"},{"confirm",true}});
+  QCOMPARE(out.value("error").toString(),QString("control_unavailable"));
+  QVERIFY(!h.resident.methods().contains("page.draft:discard"));QCOMPARE(h.resident.draft.value("rows").toArray().size(),3);
+  h.resident.holdGets=false;h.resident.held.takeFirst()();
+ }
  // A destination the person chose for the draft that can no longer show pages (or is gone) stays chosen and
  // blocks Share; the page never goes to another bucket on its own (council round 2: a wrong-bucket share is silent).
  void aChosenDestinationNeverSilentlySwitches(){

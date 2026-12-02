@@ -86,6 +86,9 @@ private:
   bool empty()const{return !title&&!profile&&!encrypt&&!order&&captions.isEmpty()&&removed.isEmpty();}
  };
  Edits edits_,sent_;quint64 editCount_=0;
+ // Each row's resolved facts (name, preview, copy, privacy) by rowId, from the newest answer; rows_ is only ever these,
+ // in the order the window shows, made again whenever that order changes (Sol S27).
+ QHash<QString,QJsonObject> facts_;void alignFacts();
  bool pendingEdits() const{return !edits_.empty();}
  // `theirs` with the edits on it; lost names the rows whose typed caption had nowhere to go (the row is gone).
  QJsonObject withEdits(QJsonObject theirs,QStringList* lost) const;

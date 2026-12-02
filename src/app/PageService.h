@@ -30,10 +30,16 @@ public:
  void setRepinGateForTesting(std::function<void(Error&)> gate) {repinGateForTesting_=std::move(gate);}
  // The draft's shape, as page.draft set takes it; invalid_request when it is wrong.
  static Error validateDraft(const QJsonObject&);
- // #2179 round 6: every row of the draft has a rowId, the resident's own name for it (opaque, unique within the draft,
- // never made twice). A row keeps the one it carries; a row without one, or with one an earlier row of the draft
- // already has, gets a new one. The window keys rows, captions, order and removals by it.
- static QJsonObject withRowIds(QJsonObject draft,bool* assigned=nullptr);
+ // #2179 rounds 6-7: every row of the draft has a rowId, the resident's own name for it: unique within the draft and
+ // never given out twice (a counter kept with the draft, across restarts). A row keeps the rowId it carries only when
+ // `allowed` names that rowId for the same source (History item and SHA-256): a rowId the draft doesn't hold, one a
+ // removed row had, or one now on another source gets a new one (Sol S25). The window keys rows, captions, order and
+ // removals by it.
+ QJsonObject withRowIds(QJsonObject draft,const QHash<QString,QString>& allowed,bool* assigned=nullptr);
+ // A row's source, for withRowIds: its History item and SHA-256.
+ static QString rowSource(const QJsonObject& row);
+ // The rowIds a draft's rows hold, by source.
+ static QHash<QString,QString> rowIdsOf(const QJsonObject& draft);
  // The name an item goes on a page under: the one it was uploaded under, else the one its upload would get now.
  static QString pageName(const QJsonObject& record,const Settings&);
 signals:
@@ -66,6 +72,11 @@ private:
  std::function<void(const QString&)> activate_;
  // A page.share from the draft is being admitted: a second one is refused (operation_busy) until it is answered (#2179 P15).
  bool sharingDraft_=false;
+ // The next rowId's number, saved with the draft.
+ qint64 nextRowId_=1;
+ // The rowIds each page's admitted draft had, by source, as page.inspect answered them: Edit page of that page keeps
+ // them (Sol S28). Edit as new page makes a new draft, with new rowIds.
+ QHash<QString,QHash<QString,QString>> inspected_;
  // The draft read at startup holds cleanup off until its pins are taken.
  bool startupPinning_=false;
  // The last pin lookup failed: cleanup is held off (one beginPinning) until a later lookup succeeds.
