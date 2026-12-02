@@ -157,7 +157,8 @@ forms are accepted only with the current viewer.
 
 `tools/encrypt/pin_viewer.py` rewrites the two CSP hashes and `viewerSha256` after an edit, keeps
 the previous viewer under `src/encrypt/viewers/` and adds its pin to the earlier pins (`--replace`
-drops it instead), and prints the new hash for this document; `--check` changes nothing and fails
+drops it instead, only for a viewer that was never released: dropping a released pin would
+stop `putgd-cli open` from accepting links already shared with it), and prints the new hash for this document; `--check` changes nothing and fails
 when a hash is out of date. The unit test `encrypt_format_contract` checks the compiled-in viewer against the pin,
 and the encryption helper refuses to encrypt with a viewer that doesn't match
 (`encrypt_viewer_changed`). A change to the viewer is therefore always a deliberate, reviewed

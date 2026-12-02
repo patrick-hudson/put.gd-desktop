@@ -703,7 +703,7 @@ try again.
 
 **`putgd-cli open` on a page.** The page is fetched and checked against a pinned viewer first; only an
 encrypted page needs its key (and `--passphrase-file`). A page opens into a new folder: `-o PATH`, else
-the page's title (cleaned) in the current folder. The folder must not exist (`encrypt_output_exists`).
+the page's title (cleaned of path separators and control characters, and cut to 250 UTF-8 bytes) in the current folder. The folder must not exist (`encrypt_output_exists`).
 put.gd creates it owner-only and writes each item as `NN-name` and `page.json`
 (`{title, items:[{name, type, size, caption, file}]}`), each file owner-only; a failed write removes
 what it wrote. The result is `{path, page: true, title, items, bytes, form, encrypted, viewerSha256}`,

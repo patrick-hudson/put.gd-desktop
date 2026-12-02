@@ -32,13 +32,16 @@ uploads that page as **one ordinary upload item**. It never links to the items' 
 form ([forms and limits](encrypted-links.md#forms-and-limits)). Pages never use the two-file form
 (page plus `NAME.bin`), plain or encrypted.
 
-Together they mean a page is one object at the destination, whatever the destination:
+Together they mean a page that uploads is one object at the destination, whatever the destination.
+The only exceptions are the ones a single upload already has there, and put.gd tracks them: a failed
+SFTP upload whose cleanup the server didn't confirm may leave part of the page, and a custom uploader's
+Retry after an unknown outcome may leave a second copy ([where it works](#where-it-works)).
 
 - **One item can't fail at the destination**, because items are never sent on their own. An item
   fails only on this computer, while the page is built, and then **nothing is sent**
   ([when something fails](#when-something-fails)).
-- **The page upload has the outcomes of one file upload on that destination**, no more and no fewer.
-  There is no data file that could stay behind when the page didn't go.
+- **The page upload has the outcomes of one file upload on that destination.** There is no data
+  file that could stay behind when the page didn't go.
 - **Deleting the page** is the existing **Delete from destination** of one upload, with that
   provider's own effects and limits ([deleting](#deleting)).
 - **Changes to the original items don't change a shared page.** Deleting an item, its link expiring,
@@ -169,8 +172,8 @@ What the viewer does for pages:
 The resident never reads the items' bytes into its own memory ([memory strategy](memory-strategy.md)).
 The `putgd-cli --encrypt-job` child takes a page request: the manifest, each item's path with its
 exact size and SHA-256, `encrypt` true or false, the output folder and the passphrase when there is
-one. It reads up to 512 KiB of request and, once parsed, refuses a request that isn't a page over
-64 KiB. It streams the items into **two outputs**:
+one. It reads up to 512 KiB of request; once parsed, a request that isn't a page keeps its earlier
+64 KiB limit. The bundle itself is limited to 64 MiB. It streams the items into **two outputs**:
 
 - the **bundle**, plaintext, which becomes the page operation's own private artifact, as an encrypted
   item keeps its own file as its artifact; and
