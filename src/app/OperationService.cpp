@@ -723,7 +723,7 @@ void OperationService::runCheck(Job job) {
  const auto captureStyle=op.settings.captureStyle;const auto styleLimit=std::min(op.settings.limits.imagePixels,op.settings.limits.imageBytes/4);
  const auto coveredRoot=root_+"/covered/"+id;
  // #2079: Open in editor offers the Encrypt toggle beside Upload, as Capture region & edit does.
- const auto encryptStart=encryptToggle(op);
+ const auto encryptStart=encryptToggle(op);const bool failStage=stageFailureForTesting_.load();
  session->setEncryptHandler([owner=QPointer<OperationService>(this),id](bool on){
   QMetaObject::invokeMethod(QCoreApplication::instance(),[owner,id,on]{if(owner&&!owner->stopping_)owner->recordEncrypt(id,on);},Qt::QueuedConnection);
  });
@@ -786,8 +786,9 @@ void OperationService::runCheck(Job job) {
     while(base.toUtf8().size()>200){base.chop(1);if(!base.isEmpty()&&base.back().isHighSurrogate())base.chop(1);}
     const auto name=base+QStringLiteral(".png");
     QFile staged(folder+"/"+name);
-    if(!QDir().mkpath(folder)||!QFile::setPermissions(coveredRoot,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner)||!staged.open(QIODevice::WriteOnly|QIODevice::NewOnly)||staged.write(outcome->png)!=outcome->png.size()||!staged.flush()){
+    if(failStage||!QDir().mkpath(folder)||!QFile::setPermissions(coveredRoot,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner)||!staged.open(QIODevice::WriteOnly|QIODevice::NewOnly)||staged.write(outcome->png)!=outcome->png.size()||!staged.flush()){
      staged.close();QFile::remove(staged.fileName());
+     if(page)shared->coverLost.insert(QString::number(places[index]));
      outcome->png.clear();outcome->error={"image_job_io","Couldn't save the redacted image for upload. Check free disk space and try again.",{}};break;
     }
     staged.close();
@@ -907,7 +908,7 @@ void OperationService::checkFinished(const QString& id,std::shared_ptr<Job> shar
  }
  if(outcome->error){
   // #2179 Sol P12: a page whose check failed after covering some items keeps those covers on its row and draft.
-  if(op.action==pageAction&&!job.replacedFiles.isEmpty()){
+  if(op.action==pageAction&&(!job.replacedFiles.isEmpty()||!job.coverLost.isEmpty())){
    job.payload={};
    const auto failure=outcome->error.code=="page_item_changed"?outcome->error:Error{"sensitive_check_failed",QStringLiteral("Couldn't check for sensitive text, so the upload didn't start. %1").arg(outcome->error.message),{{"cause",outcome->error.code}}};
    adoptPageCovers(std::move(job),false,failure);next();return;
@@ -1889,17 +1890,19 @@ void OperationService::adoptPageCovers(Job job,bool cancel,Error failure) {
   auto items=item.page.value("items").toArray();auto manifest=item.page.value("manifest").toObject();auto entries=manifest.value("items").toArray();
   HistoryStore store(database);
   const auto checkpoint=[&]{manifest["items"]=entries;item.page["manifest"]=manifest;item.page["items"]=items;return store.saveOperation(op,&providers_);};
-  if(!shared->replacedFiles.isEmpty()){
+  if(!shared->replacedFiles.isEmpty()||!shared->coverLost.isEmpty()){
    // #2179 Sol P4: first, before anything here can fail, every item the check covered is journaled as covered with
    // no copy yet: a failure or a quit from here on leaves it with no copy (Edit page shows it missing), never
-   // pointing at its original.
-   for(auto it=shared->replacedFiles.cbegin();it!=shared->replacedFiles.cend();++it){
-    const int place=it.key().toInt();if(place<0||place>=items.size())continue;
+   // pointing at its original. An item whose covered copy couldn't be saved (CR-04) stays that way.
+   for(const auto& key:shared->replacedFiles.keys()+QStringList(shared->coverLost.cbegin(),shared->coverLost.cend())){
+    const int place=key.toInt();if(place<0||place>=items.size())continue;
     // The marker in place of a SHA-256 keeps the row identifiable (a row with no History ID needs one): it
     // matches no bytes, so the row reads "no copy left" and never resolves to the original.
     auto entry=items[place].toObject();entry["covered"]=true;entry["path"]=QString();entry["sha256"]=QString::fromLatin1(coveredCopyLost);items[place]=entry;
    }
    if(auto error=checkpoint()){e=error;return QJsonObject{};}
+  }
+  if(!shared->replacedFiles.isEmpty()){
    if(adoptFailureForTesting_){e={"page_build_failed","Synthetic failure while keeping the redacted copy.",{}};return QJsonObject{};}
    if(!QDir().mkpath(folder)||!QFile::setPermissions(folder,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner)){e={"page_build_failed","Couldn't keep the redacted copy for the page. Check free disk space and try again.",{}};return QJsonObject{};}
    // Every substitution is journaled in one write, naming the place each covered copy is about to take, before any

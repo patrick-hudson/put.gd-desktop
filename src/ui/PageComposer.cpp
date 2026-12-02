@@ -78,7 +78,7 @@ qint64 bundleWithin(const QString& title,qint64 upload,bool encrypted){
 QString leftOutReason(const QString& reason){
  if(reason=="page")return QStringLiteral("a page");if(reason=="running"||reason=="uploading")return QStringLiteral("still uploading");
  if(reason=="no_file")return QStringLiteral("no file");if(reason=="cleaned_up")return QStringLiteral("no copy left");
- if(reason=="local_moved"||reason=="local_changed")return QStringLiteral("local copy moved or changed");if(reason=="history_removed")return QStringLiteral("removed from History");if(reason=="covered_gone")return QStringLiteral("redacted copy gone");
+ if(reason=="local_moved"||reason=="local_changed")return QStringLiteral("local copy moved or changed");if(reason=="history_removed")return QStringLiteral("removed from History");if(reason=="covered_gone")return QStringLiteral("redacted copy gone");if(reason=="covered_lost")return QStringLiteral("covered copy not saved");
  auto text=reason;if(text.endsWith('.'))text.chop(1);if(!text.isEmpty())text[0]=text[0].toLower();return text;
 }
 }
@@ -278,6 +278,8 @@ public:
    if(reason=="local_moved"){why=QStringLiteral("The local copy moved, so it can't go on a page.");}
    else if(reason=="local_changed"){why=QStringLiteral("The local copy changed since it was captured, so it can't go on a page.");}
    else if(reason=="covered_gone"){why=QStringLiteral("The redacted copy made for this page was cleaned up, and put.gd never uses the original instead.");}
+   // #2179 Sol CR-04: said on the row itself, not only in its tooltip.
+   else if(reason=="covered_lost"){noCopy_->setText(QStringLiteral("The covered copy of %1 couldn't be saved, so it can't go on a page. Remove it, or add the item again to cover it again.").arg(name));why=noCopy_->text();}
    else{why=QStringLiteral("put.gd keeps uploaded files for %1 days unless Keep a local copy is on, and can't download them back.").arg(composer_->session_.document().value("retention").toObject().value("failedArtifactDays").toInt(7));}
   }
   caption_->setVisible(available_||!text.trimmed().isEmpty());
@@ -568,19 +570,24 @@ void PageComposer::showAdded(const QJsonObject& answer){
  // compares what it showed with the result, so the new rows are never shared unseen (#2179 Sol D1).
  adopt(answer);
  const int count=int(rowWidgets_.size());
- // The earlier rows by rowId, so another writer's change since can't make Replace take the wrong ones (#2179).
- const int first=std::max(0,count-added);earlier_.clear();{const auto rows=draft_.value("rows").toArray();for(int i=0;i<first&&i<rows.size();++i)earlier_<<rowIdOf(rows.at(i).toObject(),i);}
- addLines_.clear();marked_.clear();
+ // The earlier rows and the added ones by rowId, from the add's own draft (the added rows are its last ones), never
+ // from the order shown, which local edits may have changed: Replace takes only the rows that were there before
+ // (#2179 CodeRabbit, Sol CR-06).
+ earlier_.clear();QStringList fresh;
+ {const auto rows=answer.value("draft").toObject().value("rows").toArray();const int before=std::max(0,int(rows.size())-added);
+  for(int i=0;i<int(rows.size());++i)(i<before?earlier_:fresh)<<rowIdOf(rows.at(i).toObject(),i);}
+ int first=-1;addLines_.clear();marked_.clear();
  if(added>0){
   Line line{QStringLiteral("Added %1 (%2 total).").arg(items(added)).arg(count)};if(!earlier_.isEmpty()){line.action="replaceEarlier";line.actionLabel=QStringLiteral("Replace the earlier %1").arg(earlier_.size());}line.error=false;line.blocks=false;addLines_<<line;
-  for(int i=first;i<count;++i){marked_.insert(i);rowWidgets_[i]->setMarked(true);}if(live_)markTimer_->start();
+  const auto shown=draft_.value("rows").toArray();
+  for(int i=0;i<count&&i<int(shown.size());++i)if(fresh.contains(rowIdOf(shown.at(i).toObject(),i))){if(first<0)first=i;marked_.insert(i);rowWidgets_[i]->setMarked(true);}if(live_)markTimer_->start();
  }
  QStringList out;for(const auto& value:answer.value("leftOut").toArray()){const auto o=value.toObject();out<<QStringLiteral("%1 (%2)").arg(o.value("name").toString(),leftOutReason(o.value("reason").toString()));}
  if(!out.isEmpty())addLines_<<Line{QStringLiteral("%1 left out: %2.").arg(out.size()).arg(out.join(", ")),{},{},false,false};
  QStringList over;for(const auto& value:answer.value("overLimit").toArray())over<<(value.isObject()?value.toObject().value("name").toString():value.toString());
  if(!over.isEmpty())addLines_<<Line{QStringLiteral("Pages hold 50 items. %1 %2 added: %3.").arg(over.size()).arg(over.size()==1?"wasn't":"weren't").arg(names(over)),{},{},false,false};
  updateLines();updateBand();
- if(added>0)QTimer::singleShot(0,this,[this,first]{scrollToRow(first);});
+ if(added>0&&first>=0)QTimer::singleShot(0,this,[this,first]{scrollToRow(first);});
 }
 void PageComposer::showReturned(){status_=QStringLiteral("Nothing was shared.");statusError_=false;load();updateLines();updateBand();}
 void PageComposer::setStatus(const QString& text,bool error){status_=text;statusError_=error;updateLines();updateBand();}

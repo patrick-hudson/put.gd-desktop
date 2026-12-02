@@ -5,6 +5,7 @@
 #include <QFocusEvent>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPlainTextEdit>
@@ -529,6 +530,32 @@ private slots:
   QCOMPARE(h.shownOrder(),QStringList({"b.png","c.png"}));QCOMPARE(h.composer.state().value("earlier").toInt(),1);
   QVERIFY(!h.command({{"action","replaceEarlier"},{"confirm",true}}).contains("error"));
   PUTGD_TRY_COMPARE(h.order(),QStringList{"c.png"});
+ }
+ // #2179 Sol CR-06: Replace the earlier N takes the rows from the add's own answer, not from the order shown. The
+ // window read [a, b, c] (a draft-changed notice) before the add's answer arrived, and the person moved c up (its save
+ // not yet answered): Replace still removes only a and b.
+ void replaceEarlierFollowsTheAddNotTheShownOrder(){
+  Harness h({"a.png","b.png"});h.resident.items.insert("c.png",item("c.png"));QVERIFY(h.open());
+  h.resident.hold={"page.addToDraft"};bool added=false;
+  h.composer.command({{"action","add"},{"historyIds",QJsonArray{"c.png"}}},[&](Error,QJsonObject){added=true;});
+  PUTGD_TRY_COMPARE(int(h.resident.held.size()),1);
+  h.composer.load();PUTGD_TRY_COMPARE(h.shownOrder(),QStringList({"a.png","b.png","c.png"}));
+  const auto upOf=[&](const QString& name){for(auto* b:h.composer.findChildren<QToolButton*>("pageRowMoveUp"))if(b->accessibleName().contains(name))return b;return static_cast<QToolButton*>(nullptr);};
+  // The move's save is still unanswered when the add's answer arrives.
+  h.resident.holdSets=true;QVERIFY(upOf("c.png"));upOf("c.png")->click();QCOMPARE(h.shownOrder(),QStringList({"a.png","c.png","b.png"}));PUTGD_TRY_COMPARE(int(h.resident.held.size()),2);
+  h.resident.hold.clear();h.resident.held.takeFirst()();PUTGD_TRY_VERIFY(added);
+  QCOMPARE(h.composer.state().value("earlier").toInt(),2);
+  h.resident.holdSets=false;while(!h.resident.held.isEmpty())h.resident.held.takeFirst()();
+  QVERIFY(!h.command({{"action","replaceEarlier"},{"confirm",true}}).contains("error"));
+  PUTGD_TRY_COMPARE(h.order(),QStringList{"c.png"});
+ }
+ // #2179 Sol CR-04: a row whose covered copy couldn't be saved stays in the window, unavailable, saying why and what
+ // to do on the row itself.
+ void aCoverThatCouldntBeSavedSaysSo(){
+  Harness h({"a.png","b.png"});auto lost=item("b.png",1000,false);lost["reason"]="covered_lost";h.resident.items.insert("b.png",lost);QVERIFY(h.open());
+  const auto rows=h.composer.state().value("rows").toArray();QCOMPARE(rows.size(),2);
+  QStringList texts;QLabel* said=nullptr;for(auto* label:h.composer.findChildren<QLabel*>("pageRowNoCopy")){texts<<label->text();if(label->text().contains("covered copy of b.png couldn't be saved"))said=label;}
+  QVERIFY2(said,qPrintable(texts.join('|')));QVERIFY(!said->isHidden());QVERIFY2(said->text().contains("Remove it, or add the item again"),qPrintable(said->text()));
  }
  // #2179 CodeRabbit: the Remove question runs its own event loop. A newer draft that arrives while it is open (another
  // writer put a row first) is kept: the confirmed row is found again by rowId, and nothing else is removed or lost.

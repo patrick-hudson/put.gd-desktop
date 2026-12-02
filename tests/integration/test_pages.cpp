@@ -441,6 +441,21 @@ private slots:
   f.pages->setAdmissionGateForTesting({});
   const auto [error,id]=f.share({{"fromDraft",true},{"expectRevision",get().value("revision").toDouble()},{"profileId","test"},{"destinationFingerprint",fingerprintOf()}});
   QVERIFY2(!error,qPrintable(error.message));QCOMPARE(f.wait(id).stateName(),QString("completed"));
+  // An edit that also leaves the destination's check stale (the new workspace isn't tested yet) is still a changed
+  // destination, never page_check_required (Sol CR-08).
+  f.operations->setEncryptHooks([](const QString&,const QJsonObject& profile){return QJsonObject{{"state",profile.value("settings").toObject().value("workspace")=="another-workspace"?"passed":"changed"}};},[](const QString&,const QJsonObject&){return QString();});
+  QVERIFY(!f.call([&](JsonReply r){f.pages->draft("set",{{"draft",QJsonObject{{"rows",QJsonArray{QJsonObject{{"historyId",first}}}}}},{"revision",get().value("revision").toDouble()}},r);}).contains("error"));
+  const auto seen=fingerprintOf();const auto held=std::make_shared<std::atomic_bool>(false);const auto freed=std::make_shared<std::atomic_bool>(false);
+  f.pages->setAdmissionGateForTesting([held,freed]{held->store(true);for(int i=0;i<2000&&!freed->load();++i)std::this_thread::sleep_for(std::chrono::milliseconds(10));});
+  auto unheld=qScopeGuard([&]{freed->store(true);f.pages->setAdmissionGateForTesting({});});
+  const auto count=f.provider->count();done=false;shareError={};
+  f.pages->share({{"fromDraft",true},{"expectRevision",get().value("revision").toDouble()},{"profileId","test"},{"destinationFingerprint",seen}},[&](Error e,QJsonObject){shareError=e;done=true;});
+  PUTGD_TRY_VERIFY(held->load());
+  {auto doc=f.settings->document();auto profiles=doc.value("profiles").toArray();auto profile=profiles[0].toObject();profile["settings"]=QJsonObject{{"workspace","untested-workspace"}};profiles[0]=profile;doc["profiles"]=profiles;
+   QVERIFY(f.settings->save(doc,f.settings->revision()));}
+  freed->store(true);
+  PUTGD_TRY_VERIFY(done);QCOMPARE(shareError.code,QString("page_draft_conflict"));
+  PUTGD_COMPARE_STEADY(f.provider->count(),count,300);
  }
  void aDraftChangedDuringAdmissionIsNeverShared() {
   Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());

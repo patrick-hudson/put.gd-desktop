@@ -1913,6 +1913,9 @@ void HistoryWindow::updateSummary(){
  // #2179: what may be at the destination besides the copy put.gd knows, which deleting the page doesn't remove.
  if(page){const auto held=HistoryModel::page(data);
   if(held.value("secondCopy").toBool())row("Second copy","An earlier attempt may have left a second copy that put.gd can't find or delete.");
+  // #2179 Sol CR-04: an item the check covered whose covered copy couldn't be saved has no copy on this page.
+  QStringList lost;for(const auto& value:held.value("items").toArray())if(value.toObject().value("sha256").toString()==QLatin1String("covered-copy-lost"))lost<<"“"+value.toObject().value("name").toString()+"”";
+  if(!lost.isEmpty())row("Covered copy",QStringLiteral("The covered copy of %1 couldn't be saved, so it can't go on a page. Edit page shows it as unavailable: remove it, or add the item again to cover it again.").arg(lost.join(", ")));
   QStringList partials;for(const auto& value:held.value("partials").toArray())partials<<value.toString();
   if(!partials.isEmpty())row("Partial copies",(partials.size()==1?QStringLiteral("An earlier attempt may have left part of the page at "):QStringLiteral("Earlier attempts may have left part of the page at "))+partials.join(", ")+QStringLiteral(". Deleting the page doesn't remove it."));}
  if(data["name"].toString()!=title_->text()&&QFileInfo(data["name"].toString()).completeBaseName()!=title_->text())row("File",data["name"].toString());
