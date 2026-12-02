@@ -266,10 +266,10 @@ def one_shot(name: str, base: str, profile: str) -> list[str]:
 NETWORK_CRASH = b"Network service crashed or was terminated"
 
 
-def browser_output(log) -> bytes:
-    log.flush()
-    log.seek(0)
-    return log.read()
+def browser_output(path: str) -> bytes:
+    # Its own descriptor: the browser writes through one that shares the writer's file offset.
+    with open(path, "rb") as log:
+        return log.read()
 
 
 def attempt_browser(name: str, timeout: float, attempt: int) -> tuple[Run, list[str], bool]:
@@ -286,20 +286,22 @@ def attempt_browser(name: str, timeout: float, attempt: int) -> tuple[Run, list[
         if not command:
             server.shutdown()
             return run, [f"{name}: not installed"], False
-        log = open(os.path.join(profile, "browser.log"), "w+b")
+        path = os.path.join(profile, "browser.log")
+        log = open(path, "wb")
         process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT)
         try:
             deadline = time.monotonic() + timeout
-            while not run.done.wait(0.2):
-                if not run.requests and NETWORK_CRASH in browser_output(log):
+            while not run.done.wait(max(0.0, min(0.2, deadline - time.monotonic()))):
+                # The log first: a request that comes in while it is read then still counts.
+                crash = NETWORK_CRASH in browser_output(path)
+                if crash and not run.requests:
                     crashed = True
                     break
                 if time.monotonic() >= deadline:
-                    crash = " after its network service crashed" if NETWORK_CRASH in browser_output(log) else ""
-                    problems.append(f"{name}: no result within {timeout:.0f} s{crash}")
+                    problems.append(f"{name}: no result within {timeout:.0f} s" + (" after its network service crashed" if crash else ""))
                     break
             if not run.done.is_set():
-                print(f"{name} output (last lines):", *browser_output(log).decode(errors="replace").splitlines()[-20:], sep="\n  ")
+                print(f"{name} output (last lines):", *browser_output(path).decode(errors="replace").splitlines()[-20:], sep="\n  ")
                 print(f"{name} requests: {run.requests[-10:]}")
             if name == "chromium" and not crashed:
                 problems += one_shot(name, url.rsplit("/", 1)[0], profile)
