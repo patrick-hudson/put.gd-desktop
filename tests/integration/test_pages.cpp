@@ -305,10 +305,17 @@ private slots:
   // An agent swaps the two rows' sources under their rowIds: both get new ones.
   QVERIFY(!set({QJsonObject{{"rowId",ab[0]},{"historyId",second}},QJsonObject{{"rowId",ab[1]},{"historyId",first}}}).contains("error"));
   const auto cd=ids(get());QCOMPARE(cd.size(),2);for(const auto& id:cd){QVERIFY2(!seen.contains(id),qPrintable(id));seen.insert(id);}
+  // The same History item with other bytes (its covered copy, say) under a row's rowId: a new one.
+  const auto sha=[](char c){return QString(64,c);};
+  QVERIFY(!set({QJsonObject{{"rowId",cd[0]},{"historyId",second},{"sha256",sha('1')}},QJsonObject{{"rowId",cd[1]},{"historyId",first}}}).contains("error"));
+  const auto bytes=ids(get());QVERIFY2(!seen.contains(bytes[0]),qPrintable(bytes[0]));QCOMPARE(bytes[1],cd[1]);seen.insert(bytes[0]);
+  QVERIFY(!set({QJsonObject{{"rowId",bytes[0]},{"historyId",second},{"sha256",sha('2')}},QJsonObject{{"rowId",cd[1]},{"historyId",first}}}).contains("error"));
+  const auto again=ids(get());QVERIFY2(!seen.contains(again[0]),qPrintable(again[0]));seen.insert(again[0]);
+  const QStringList cd2{again[0],cd[1]};
   // A row removed, then a row sent under its rowId: a new one.
-  QVERIFY(!set({QJsonObject{{"rowId",cd[0]},{"historyId",second}}}).contains("error"));QCOMPARE(ids(get()),QStringList{cd[0]});
-  QVERIFY(!set({QJsonObject{{"rowId",cd[0]},{"historyId",second}},QJsonObject{{"rowId",cd[1]},{"historyId",first}}}).contains("error"));
-  const auto back=ids(get());QCOMPARE(back[0],cd[0]);QVERIFY(!seen.contains(back[1]));seen.insert(back[1]);
+  QVERIFY(!set({QJsonObject{{"rowId",cd2[0]},{"historyId",second},{"sha256",sha('2')}}}).contains("error"));QCOMPARE(ids(get()),QStringList{cd2[0]});
+  QVERIFY(!set({QJsonObject{{"rowId",cd2[0]},{"historyId",second},{"sha256",sha('2')}},QJsonObject{{"rowId",cd2[1]},{"historyId",first}}}).contains("error"));
+  const auto back=ids(get());QCOMPARE(back[0],cd2[0]);QVERIFY(!seen.contains(back[1]));seen.insert(back[1]);
   // After a restart, a new row's rowId is still one never given out.
   f.pages.reset();f.pages=std::make_unique<PageService>(*f.operations);
   auto rows=get().value("draft").toObject().value("rows").toArray();rows.append(QJsonObject{{"historyId",first}});

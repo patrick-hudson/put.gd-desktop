@@ -36,7 +36,7 @@ public:
  // removed row had, or one now on another source gets a new one (Sol S25). The window keys rows, captions, order and
  // removals by it.
  QJsonObject withRowIds(QJsonObject draft,const QHash<QString,QString>& allowed,bool* assigned=nullptr);
- // A row's source, for withRowIds: its History item and SHA-256.
+ // A row's source, for withRowIds: its History item (or, for a row kept from an earlier page, that page) and SHA-256.
  static QString rowSource(const QJsonObject& row);
  // The rowIds a draft's rows hold, by source.
  static QHash<QString,QString> rowIdsOf(const QJsonObject& draft);

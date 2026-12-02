@@ -61,8 +61,9 @@
   add_test(NAME gui_page_composer COMMAND test_page_composer)
   set_tests_properties(gui_page_composer PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
   # Randomized interleavings of edits, answers, Share and Discard: typed text never lost, pages only where shown.
-  # Pull requests run every seed that ever failed, nothing random; the sweep (label nightly, which pull-request
-  # CI leaves out) runs on pushes and builders: 10,000 seeds take about six minutes on aurora-amd.
+  # Pull requests run every seed that ever failed, nothing random. The sweep test (label nightly, which pull-request
+  # CI leaves out) runs 2,000 seeds on pushes; builders run 10,000 by hand (PUTGD_INTERLEAVINGS), about seven minutes
+  # on aurora-amd.
   add_executable(test_page_composer_interleavings tests/gui/test_page_composer_interleavings.cpp)
   target_include_directories(test_page_composer_interleavings PRIVATE tests src)
   target_link_libraries(test_page_composer_interleavings PRIVATE putgd_ui Qt6::Test)

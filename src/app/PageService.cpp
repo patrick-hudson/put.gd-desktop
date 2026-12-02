@@ -162,7 +162,11 @@ PageService::PageService(OperationService& operations,QObject* parent):QObject(p
  connect(&operations_,&OperationService::initialized,this,pinStartup);
  if(operations_.ready())pinStartup();
 }
-QString PageService::rowSource(const QJsonObject& row) {return row.value("historyId").toString()+QLatin1Char('|')+row.value("sha256").toString();}
+QString PageService::rowSource(const QJsonObject& row) {
+ // A row kept from an earlier page without a History item of its own is that page's copy: the page names it.
+ const auto history=row.value("historyId").toString();
+ return (history.isEmpty()?QStringLiteral("page:")+row.value("pageSource").toString():history)+QLatin1Char('|')+row.value("sha256").toString();
+}
 QHash<QString,QString> PageService::rowIdsOf(const QJsonObject& draft) {
  QHash<QString,QString> out;for(const auto& v:draft.value("rows").toArray()){const auto row=v.toObject();const auto id=row.value("rowId").toString();if(!id.isEmpty())out.insert(id,rowSource(row));}return out;
 }
@@ -384,7 +388,10 @@ void PageService::inspect(const QString& id,JsonReply reply) {
    QJsonObject item{{"name",entry.value("name")},{"type",entry.value("type")},{"size",entry.value("size")},{"sha256",source.value("sha256")},{"caption",entry.value("caption")}};
    if(const auto history=source.value("historyId").toString();!history.isEmpty())item["historyId"]=history;
    // The rowId the row had in the draft this page was shared from: Edit page keeps it (Sol S28).
-   if(const auto row=admitted.value("rows").toArray().at(i).toObject();!row.value("rowId").toString().isEmpty()&&row.value("historyId").toString()==source.value("historyId").toString())item["rowId"]=row.value("rowId");
+   // Only for the same source: a covered copy the page holds instead of the original (or other bytes than the draft
+   // named) is another row, so it gets a new rowId.
+   if(const auto row=admitted.value("rows").toArray().at(i).toObject();!row.value("rowId").toString().isEmpty()&&row.value("historyId").toString()==source.value("historyId").toString()
+      &&!source.value("covered").toBool()&&(row.value("sha256").toString().isEmpty()||row.value("sha256").toString()==source.value("sha256").toString()))item["rowId"]=row.value("rowId");
    items.append(item);
   }
   QJsonObject out{{"title",manifest.value("title").toString()},{"items",items},{"encrypted",page.value("encrypted").toBool()},{"contentBytes",page.value("contentBytes")}};
