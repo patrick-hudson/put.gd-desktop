@@ -31,6 +31,12 @@ void UiSession::refreshSnapshotAfter(std::function<void(Error)> callback){
  if(!snapshotActive_){refreshSnapshot(std::move(callback));return;}
  nextSnapshotCallbacks_.append(std::move(callback));snapshotPending_=true;
 }
+void UiSession::whenCurrent(std::function<void()> work){
+ if(!snapshotActive_&&!snapshotPending_){work();return;}
+ auto run=[work=std::move(work)](Error){work();};
+ // A snapshot asked for but not sent yet (one is in flight, or a save is) is the next one requested.
+ if(snapshotPending_)nextSnapshotCallbacks_.append(std::move(run));else snapshotCallbacks_.append(std::move(run));
+}
 void UiSession::invalidate(){++generation_;refreshSnapshot();}
 void UiSession::saveAsync(const QJsonObject& document,const QString& expected,std::function<void(Result)> callback){
  ++mutations_;++generation_;

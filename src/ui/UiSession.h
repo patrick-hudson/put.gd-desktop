@@ -16,6 +16,9 @@ public:
  // The same, but the callback waits for a snapshot requested after this call, never one already
  // in flight, which may predate a change the caller needs to see (#2103).
  void refreshSnapshotAfter(std::function<void(Error)> callback);
+ // Runs work now when this copy is current, otherwise once the snapshot already asked for (the
+ // resident announced a change made elsewhere) has been read, or has failed (#2131).
+ void whenCurrent(std::function<void()> work);
  void applySnapshot(const QJsonObject&);
  void invalidate();
  const QJsonObject& document()const{return document_;}

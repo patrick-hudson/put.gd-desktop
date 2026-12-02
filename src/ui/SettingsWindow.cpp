@@ -4531,6 +4531,11 @@ void SettingsWindow::loadEncryptPanel(bool edited){
 }
 // ui.encryptedLinks (#2079): inspect the Encrypted links card, change its mode or unlock its passphrase.
 void SettingsWindow::encryptedLinksCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply){
+ // #2131: another client's change the resident has announced is read first. Driven from the stale
+ // copy, a mode change would be saved against the old revision and refused as a conflict.
+ settings_.whenCurrent([g=QPointer<SettingsWindow>(this),params,reply=std::move(reply)]{if(!g){reply({"ui_view_closed","Open Destinations before driving it.",{}},{});return;}g->driveEncryptedLinks(params,reply);});
+}
+void SettingsWindow::driveEncryptedLinks(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply){
  if(!destinationPage_||!destinationPage_->isVisible()){reply({"ui_view_closed","Open Destinations before driving it.",{}},{});return;}
  if(QApplication::activeModalWidget()){reply({"control_unavailable","That control isn't shown or can't be used for this destination right now.",{}},{});return;}
  const auto requested=params["profileId"].toString();

@@ -80,7 +80,8 @@ public:
  // ui.davDestination (#1872): the Nextcloud and WebDAV forms, edited and signed in as a user does.
  void davCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
  // ui.encryptedLinks (#2079): the selected destination's Encrypted links card, as a user drives it. A mode
- // change answers once the file has it, or with settings_not_saved once it can't be (#2103).
+ // change answers once the file has it, or with settings_not_saved once it can't be (#2103). It acts
+ // once the window has read a change the resident already announced (#2131).
  void encryptedLinksCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
  // ui.sftpDestination (#1871): the SFTP form, edited, pasted into, tested and trusted as a user does.
  void sftpCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
@@ -116,6 +117,7 @@ protected:
  bool eventFilter(QObject*,QEvent*)override;
  void showEvent(QShowEvent*)override;
 private:
+ void driveEncryptedLinks(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
  template<class T>T findControl(const QString& name)const{auto value=findChild<T>(name);return value?value:destinationPage_->findChild<T>(name);}
  static qint64 displayUnit(const QString&);
  bool chooseOutputFolder(QLineEdit* field);void outputFolderChosen(QLineEdit* field,const FileDialog::Result&);
