@@ -11,8 +11,8 @@
 //     the draft since.
 //  3. A draft discarded that the person didn't see: no other writer changed it since Discard was confirmed.
 // The run settles at the end: every request answered, and the window shows exactly what the resident holds.
-// PR CI runs every seed that ever failed plus a few random ones (printed); PUTGD_INTERLEAVINGS=<count> (with
-// PUTGD_INTERLEAVING_SEED=<first> and PUTGD_INTERLEAVING_STEPS=<steps>) runs a sweep; a failure prints its steps.
+// PR CI runs every seed that ever failed. PUTGD_INTERLEAVINGS=<count> (with PUTGD_INTERLEAVING_SEED=<first> and
+// PUTGD_INTERLEAVING_STEPS=<steps>) runs a sweep, which is where the random depth is; a failure prints its steps.
 #include <QApplication>
 #include <QElapsedTimer>
 #include <QFocusEvent>
@@ -299,10 +299,8 @@ private slots:
    for(unsigned s=first;s<first+unsigned(qEnvironmentVariableIntValue("PUTGD_INTERLEAVINGS"));++s)seeds<<s;
    if(qEnvironmentVariableIsSet("PUTGD_INTERLEAVING_STEPS"))steps=qEnvironmentVariableIntValue("PUTGD_INTERLEAVING_STEPS");
   }else{
-   // The regression list, then a few seeds that differ each run (printed, so a failure can be run again).
-   seeds=regressions;std::random_device device;QStringList fresh;
-   for(int i=0;i<3;++i){const unsigned s=100000u+device()%900000u;seeds<<s;fresh<<QString::number(s);}
-   qInfo("random seeds this run: %s",qPrintable(fresh.join(' ')));
+   // Pull requests: the regression list only. Random seeds run in the sweep (gui_page_composer_interleavings_sweep).
+   seeds=regressions;
   }
   int failures=0;QString firstFailure;QElapsedTimer clock;clock.start();
   for(const unsigned seed:seeds){
