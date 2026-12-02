@@ -159,9 +159,10 @@ private slots:
     auto* title=boxOf(name);auto* buttons=boxOf(makeDefault);if(!title||!buttons)return where+"the name's or the actions' row is not in the header";
     const bool wrap=title->sizeHint().width()+grid->horizontalSpacing()+buttons->sizeHint().width()>header->width();
     if(header->property("actionsWrapped").toBool()!=wrap)return where+QString("the actions are %1 in a %2 px header").arg(wrap?"beside the name":"under the name").arg(header->width());
-    // Wrapped, the actions start under the name; on one row they sit beside it.
-    const auto first=makeDefault->isHidden()?actions:makeDefault;const int top=first->mapTo(header,QPoint()).y();
-    if(wrap?first->mapTo(header,QPoint()).x()!=0||top<name->height():top>=name->height())return where+QString("the actions start at %1,%2, not %3").arg(first->mapTo(header,QPoint()).x()).arg(top).arg(wrap?"under the name":"beside it");
+    // Wrapped, the actions start under the name; on one row they sit beside it. Measured from the name, not
+    // the header's top: while the page settles the header can be taller for a pass, with its rows lower.
+    const auto first=makeDefault->isHidden()?actions:makeDefault;const int top=first->mapTo(header,QPoint()).y(),nameTop=name->mapTo(header,QPoint()).y(),nameBottom=nameTop+name->height();
+    if(wrap?first->mapTo(header,QPoint()).x()!=0||top<nameBottom:top>=nameBottom||top+first->height()<=nameTop)return where+QString("the actions start at %1,%2, the name at %3, not %4").arg(first->mapTo(header,QPoint()).x()).arg(top).arg(nameTop).arg(wrap?"under the name":"beside it");
     return {};};
    PUTGD_COMPARE_STEADY(problem(),QString(),150);
    // A wide window keeps one row.
