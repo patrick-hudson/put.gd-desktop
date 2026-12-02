@@ -562,15 +562,21 @@ def edit_upload(ctx):
         ctx.expect(edited_pixels(Image.open(io.BytesIO(data)), original), 'solid redaction and annotations occupy the drawn image coordinates')
 
 
-def _file_manager_window(ctx, scope, manager):
-    """The desktop's own file manager, in the private family, on one synthetic file.
+def _file_manager_window(ctx, scope, manager, count=1):
+    """The desktop's own file manager, in the private family, on `count` synthetic files.
 
     A running one must go first, as the notice's restart does: a plugin loads
     only at start, and it would run the entry outside the private family.
+    Returns the first file's name and the SHA-256 of every file, by name.
     """
     label = 'fm-' + scope.token[:8]
-    name, data = label + '.txt', ('putgd file manager upload ' + scope.token + '\n').encode()
-    scope.write(scope.root + '/' + label + '/' + name, data)
+    digests = {}
+    for index in range(count):
+        name = label + ('.txt' if count == 1 else '-' + str(index + 1) + '.txt')
+        data = ('putgd file manager upload ' + scope.token + ' ' + str(index + 1) + '\n').encode()
+        scope.write(scope.root + '/' + label + '/' + name, data)
+        digests[name] = hashlib.sha256(data).hexdigest()
+    name = sorted(digests)[0]
     if manager.get('quit'):
         ctx.shell(shlex.join(manager['quit']))  # Fails when none is running; the wait decides.
         running = 'pgrep -u "$(id -u)" -x ' + shlex.quote(manager['process'])
@@ -585,7 +591,7 @@ def _file_manager_window(ctx, scope, manager):
     # Some icon views export no file bounds; their list views do.
     if manager.get('view_keys'):
         ctx.keys(*manager['view_keys'])
-    return role, name, hashlib.sha256(data).hexdigest(), window
+    return role, name, digests, window
 
 
 def _show_banners(ctx, scope):
@@ -616,7 +622,7 @@ def _node_point(ctx, role, node):
     return box, tuple(round((value - box.get(origin, 0)) * scale) for value, origin in zip(point, ('screen_x', 'screen_y')))
 
 
-def _right_click_file(ctx, role, name, manager):
+def _right_click_file(ctx, role, name, manager, select_all=False):
     # Nautilus adds the file type to the cell's name.
     query = {'owned': True, 'name': glob.escape(name) + '*', 'visible': True, 'showing': True, **manager.get('accessible', {})}
     def files():
@@ -626,6 +632,11 @@ def _right_click_file(ctx, role, name, manager):
     node = min(nodes, key=lambda n: n['rect'][2] * n['rect'][3])
     box, point = _node_point(ctx, role, node)
     ctx.focus(role, raise_window=False)
+    if select_all:
+        # The file is listed, so the view is ready: select every file in the folder.
+        ctx.keys('Ctrl+A')
+        ctx.frame('file-manager-selection')
+        return box, point
     ctx.click_at(*point, button='right', head=box.get('head', 0))
     return box, point
 
@@ -739,25 +750,76 @@ def file_manager_upload(ctx):
         _clipboard_reader(scope)
         if manager.get('show_banners'):
             _show_banners(ctx, scope)
-        role, name, digest, window = _file_manager_window(ctx, scope, manager)
+        # #2287: several selected files, as a person uploads them: every one uploads and has its own History row.
+        role, name, digests, window = _file_manager_window(ctx, scope, manager, FILE_MANAGER_FILES)
         ctx.frame('file-manager-open')
         before = {o['id'] for o in ctx.call('operation.recent')['operations']}
+        # Select all, then right-click one of them: every file manager keeps the selection for its menu.
+        _right_click_file(ctx, role, name, manager, select_all=True)
         clicked = _right_click_file(ctx, role, name, manager)
         _click_menu_entry(ctx, scope, role, manager, clicked)
         oid = history._new_operation(ctx, before, 'files')['id']
         notice = tray._notice(ctx, 'Upload complete')
         tray._drawn_notice(ctx, notice)
         ctx.frame('upload-banner')
-        detail, uploaded = _complete(scope, service, oid, None)
-        ctx.expect(uploaded == digest, 'uploaded object SHA-256 equals the right-clicked file')
-        _auto_copy(ctx, scope, detail)
+        details = _complete_files(scope, service, oid, digests)
+        _auto_copy_batch(ctx, scope, details)
         ctx.expect(len([n for n in ctx.notifications() if n.get('summary') == 'Upload complete']) == 1, 'one upload banner')
-        ctx.expect(detail['name'] == name, 'History row names the right-clicked file')
         # GNOME keeps a window opened from elsewhere behind the focused one, so the
-        # file manager goes first: the frame must show the row, not cover it.
+        # file manager goes first: the frame must show the rows, not cover them.
         scope.stop(window)
-        _history(ctx, detail)
+        _history_rows(ctx, details)
         _frame(ctx, 'file-manager-history-row')
+
+
+FILE_MANAGER_FILES = 3
+
+
+def _complete_files(scope, service, oid, digests):
+    """One operation of every selected file: each uploaded, each its own durable record, each the exact bytes."""
+    ctx = scope.ctx
+    ctx.note('operationId=' + oid)
+    def terminal():
+        op = ctx.call('operation.inspect', {'id': oid})
+        return op if op['state'] in ('completed', 'failed', 'partial', 'cancelled') else None
+    op = ctx.wait(terminal, 'publication settled', timeout=120)
+    _frame(ctx, 'publication-result')
+    ctx.expect(op['state'] == 'completed', 'publication completed: ' + op['state'])
+    ctx.expect(len(op['items']) == len(digests), str(len(digests)) + ' selected files make ' + str(len(digests)) + ' uploads')
+    def stored():
+        rows = [r for r in ctx.call('history.list', {'limit': 100})['records'] if r.get('operationId') == oid]
+        return rows if len(rows) == len(digests) else None
+    records = ctx.wait(stored, str(len(digests)) + ' durable result records')
+    details, uploaded = [], {}
+    for record in records:
+        detail = ctx.call('history.detail', {'id': record['id']})
+        ctx.note('historyId=' + detail['id'] + ' name=' + detail['name'])
+        ctx.expect(detail['uploadStatus'] == 'uploaded' and detail['local']['status'] == 'saved',
+                   'remote and local writes confirmed for ' + detail['name'])
+        uploaded[detail['name']] = _object(scope, service, detail)
+        details.append(detail)
+    ctx.expect(uploaded == digests, 'every uploaded object SHA-256 equals its right-clicked file, by name')
+    return details
+
+
+def _auto_copy_batch(ctx, scope, details):
+    links = [d['receipt']['directUrl'] for d in details]
+    def copied():
+        text = (_clipboard_bytes(scope, 'text/plain') or b'').decode('utf-8', 'replace')
+        lines = [line for line in text.splitlines() if line]
+        return lines if lines and set(lines) <= set(links) and len(lines) in (1, len(links)) else None
+    lines = ctx.wait(copied, 'auto-copy desktop clipboard holds this upload\'s links without a copy click')
+    ctx.note('auto_copy_links=' + str(len(lines)) + ' of ' + str(len(links)) + '; independent desktop clipboard reader; no copy click')
+
+
+def _history_rows(ctx, details):
+    """History lists each uploaded file as its own row (#2287): selecting the files selects as many rows."""
+    ctx.view('ui.show', {'view': 'history'})
+    ids = sorted(d['id'] for d in details)
+    state = ctx.view('ui.history', {'action': 'select', 'ids': ids})
+    ctx.expect(sorted(state['selectedIds']) == ids, 'History contains and selects every uploaded file')
+    rows = (state.get('selectionSummary') or {}).get('items', 1)
+    ctx.expect(rows == len(ids), str(len(ids)) + ' uploaded files are ' + str(len(ids)) + ' History rows, not ' + str(rows))
 
 
 def _history(ctx, detail):

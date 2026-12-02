@@ -192,6 +192,31 @@ private slots:
   for(int row=0;row<2;++row){const auto record=qobject_cast<HistoryModel*>(list->model())->record(row);QVERIFY(HistoryModel::failed(record));QVERIFY(HistoryModel::retryUpload(record));QVERIFY(HistoryModel::statusText(record).startsWith("Upload failed"));}
   auto* categories=window.findChild<QListWidget*>("historyCategories");PUTGD_TRY_COMPARE(categories->item(5)->data(Ui::NavigationDelegate::TrailingRole).toString(),QString("2"));
  }
+ // #2287: four images from one file-manager upload are four History rows, each with its own file. Retry upload
+ // re-runs the whole upload, so a file's row says how many uploads it starts and names the others.
+ void eachFileOfAnUploadHasItsOwnRow() {
+  QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));ProviderRegistry registry;Source source;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  const QStringList statuses{"uploaded","failed","failed","unknown"};
+  {HistoryStore ledger(operations.databasePath());
+   Operation batch;batch.id="operation-batch";batch.action="files";batch.created="2026-12-02T22:59:24.000Z";batch.restore(OperationState::Partial);batch.settings=settings.snapshot();
+   for(int i=0;i<statuses.size();++i){OperationItem item;item.artifact.id=QString("file-%1").arg(i);item.artifact.name=QString("photo-%1.png").arg(i);item.artifact.mime="image/png";item.artifact.category="images";item.artifact.bytes=1000+i;item.uploadStatus=statuses[i];batch.items.append(item);}
+   QVERIFY(!ledger.saveOperation(batch));
+   Operation single;single.id="operation-single";single.action="files";single.created="2026-12-02T22:00:00.000Z";single.restore(OperationState::Failed);single.settings=settings.snapshot();
+   OperationItem item;item.artifact.id="file-single";item.artifact.name="single.png";item.artifact.mime="image/png";item.artifact.category="images";item.uploadStatus="failed";single.items.append(item);QVERIFY(!ledger.saveOperation(single));}
+  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);HistoryWindow window(fixture.session);window.show();
+  auto* list=window.findChild<QListView*>("historyList");auto* model=qobject_cast<HistoryModel*>(list->model());PUTGD_TRY_COMPARE(model->rowCount(),5);
+  QStringList names;QHash<QString,QJsonObject> rows;
+  for(int row=0;row<model->rowCount();++row){const auto r=model->record(row);QCOMPARE(r["records"].toArray().size(),1);QCOMPARE(r["records"].toArray().first().toObject()["id"],r["id"]);names.append(r["name"].toString());rows.insert(r["id"].toString(),r);}
+  names.sort();QCOMPARE(names,(QStringList{"photo-0.png","photo-1.png","photo-2.png","photo-3.png","single.png"}));
+  // The uploaded file offers its link, never a Retry; a failed one offers the Retry of all three that didn't upload.
+  QVERIFY(!HistoryModel::retryUpload(rows["file-0"]));QVERIFY(HistoryModel::retryScope(rows["file-0"]).isEmpty());
+  for(const auto& id:{QString("file-1"),QString("file-2"),QString("file-3")}){
+   QCOMPARE(HistoryModel::retryUploadLabel(rows[id]),QString("Retry 3 uploads"));QVERIFY(HistoryModel::isRetryUploadLabel(HistoryModel::retryUploadLabel(rows[id])));
+   QCOMPARE(HistoryModel::retryScope(rows[id]),QString("Retry sends all 3 files from this upload that didn't upload: photo-1.png, photo-2.png, photo-3.png."));}
+  for(int row=0;row<model->rowCount();++row)if(model->record(row)["id"]=="file-1")QCOMPARE(model->index(row).data(HistoryModel::PrimaryActionRole).toString(),QString("Retry 3 uploads"));
+  // A file uploaded on its own keeps the plain label and needs no note.
+  QCOMPARE(HistoryModel::retryUploadLabel(rows["file-single"]),QString("Retry upload"));QVERIFY(HistoryModel::retryScope(rows["file-single"]).isEmpty());
+ }
  // A file name with no break opportunity wraps inside the details pane rather than
  // widening it past the window, where its close button and Copy link were cut off.
  void unbrokenFileNameStaysInsideTheDetailsPane() {

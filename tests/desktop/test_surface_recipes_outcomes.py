@@ -211,40 +211,84 @@ class FileManagerUpload(unittest.TestCase):
         rect = popups[0]['rect']
         self.assertTrue(rect[0] <= x < rect[0] + rect[2] and rect[1] <= y < rect[1] + rect[3])
 
-    def upload_case(self, *, notices=1, uploaded='digest', name='fm.txt'):
+    def upload_case(self, *, notices=1):
         ctx = self.context()
         ctx.profile.update(file_manager={'process': 'nemo'}, guest='cinnamon-x11')
         ctx.call = Mock(return_value=dict(operations=[]))
         ctx.notifications = Mock(return_value=[dict(summary='Upload complete')] * notices)
-        detail = dict(id='row', name=name, receipt=dict(directUrl='http://127.0.0.1:1/fm.txt'))
+        details = [dict(id='row-' + str(i), name='fm-' + str(i) + '.txt') for i in range(3)]
         scope = Mock()
         @contextmanager
         def lane(ctx):
             yield scope, object()
         with patch.object(outcomes, '_lane', lane), patch.object(outcomes, '_clipboard_reader'), \
-             patch.object(outcomes, '_file_manager_window', return_value=('role', 'fm.txt', 'digest', 'window')), \
-             patch.object(outcomes, '_right_click_file'), patch.object(outcomes, '_click_menu_entry'), \
+             patch.object(outcomes, '_file_manager_window', return_value=('role', 'fm-1.txt', {}, 'window')), \
+             patch.object(outcomes, '_right_click_file') as right_click, patch.object(outcomes, '_click_menu_entry'), \
              patch.object(outcomes.history, '_new_operation', return_value=dict(id='operation')), \
              patch.object(outcomes.tray, '_notice', return_value=dict(summary='Upload complete')), \
              patch.object(outcomes.tray, '_drawn_notice'), \
-             patch.object(outcomes, '_complete', return_value=(detail, uploaded)), \
-             patch.object(outcomes, '_auto_copy'), patch.object(outcomes, '_history') as history, \
+             patch.object(outcomes, '_complete_files', return_value=details), \
+             patch.object(outcomes, '_auto_copy_batch'), patch.object(outcomes, '_history_rows') as history, \
              patch.object(outcomes, '_frame'):
             order = Mock()
             order.attach_mock(scope.stop, 'stop')
             order.attach_mock(history, 'history')
             outcomes.file_manager_upload(ctx)
-        # Closed first, so the History frame shows the row.
-        self.assertEqual(order.mock_calls, [call.stop('window'), call.history(ctx, detail)])
+        # Every file is selected before the right-click that opens the menu.
+        self.assertEqual(right_click.call_args_list[0].kwargs, dict(select_all=True))
+        # Closed first, so the History frame shows the rows.
+        self.assertEqual(order.mock_calls, [call.stop('window'), call.history(ctx, details)])
 
     def test_upload_oracles(self):
         self.upload_case()
-        with self.assertRaisesRegex(RecipeFailed, 'SHA-256'):
-            self.upload_case(uploaded='other')
         with self.assertRaisesRegex(RecipeFailed, 'one upload banner'):
             self.upload_case(notices=2)
-        with self.assertRaisesRegex(RecipeFailed, 'names the right-clicked file'):
-            self.upload_case(name='other.txt')
+
+    def files_case(self, *, items=3, records=3, digests=None):
+        ctx = self.context()
+        ctx.wait = lambda predicate, what, **kwargs: predicate() or (_ for _ in ()).throw(RecipeFailed(what))
+        rows = [dict(id='row-' + str(i), operationId='op', name='fm-' + str(i) + '.txt') for i in range(records)]
+        def call_(method, params=None):
+            if method == 'operation.inspect':
+                return dict(state='completed', items=[{}] * items)
+            if method == 'history.list':
+                return dict(records=rows)
+            row = next(r for r in rows if r['id'] == params['id'])
+            return dict(row, uploadStatus='uploaded', local=dict(status='saved'))
+        ctx.call = call_
+        wanted = {'fm-' + str(i) + '.txt': 'sha-' + str(i) for i in range(3)}
+        with patch.object(outcomes, '_frame'), \
+             patch.object(outcomes, '_object', side_effect=lambda scope, service, d: (digests or wanted)[d['name']]):
+            return outcomes._complete_files(SimpleNamespace(ctx=ctx), object(), 'op', wanted)
+
+    def test_every_selected_file_uploads_once_with_its_own_bytes(self):
+        self.assertEqual(len(self.files_case()), 3)
+        with self.assertRaisesRegex(RecipeFailed, 'make 3 uploads'):
+            self.files_case(items=1)
+        with self.assertRaisesRegex(RecipeFailed, '3 durable result records'):
+            self.files_case(records=1)
+        swapped = {'fm-0.txt': 'sha-1', 'fm-1.txt': 'sha-0', 'fm-2.txt': 'sha-2'}
+        with self.assertRaisesRegex(RecipeFailed, 'by name'):
+            self.files_case(digests=swapped)
+
+    def test_each_uploaded_file_is_its_own_history_row(self):
+        ctx = self.context()
+        details = [dict(id='b'), dict(id='a'), dict(id='c')]
+        ctx.view = Mock(side_effect=[{}, dict(selectedIds=['a', 'b', 'c'], selectionSummary=dict(items=3, files=3))])
+        outcomes._history_rows(ctx, details)
+        self.assertEqual(ctx.view.call_args.args[1], dict(action='select', ids=['a', 'b', 'c']))
+        # One grouped row selected for all three files (#2287) has no selection summary.
+        ctx.view = Mock(side_effect=[{}, dict(selectedIds=['a', 'b', 'c'], selectionSummary={})])
+        with self.assertRaisesRegex(RecipeFailed, '3 History rows, not 1'):
+            outcomes._history_rows(ctx, details)
+
+    def test_select_all_selects_before_the_right_click(self):
+        ctx = self.context()
+        ctx.accessible = Mock(return_value=[dict(rect=[448, 193, 256, 20], role='table cell')])
+        ctx.keys = Mock()
+        outcomes._right_click_file(ctx, 'role', 'fm.txt', {'process': 'nemo'}, select_all=True)
+        ctx.keys.assert_called_once_with('Ctrl+A')
+        ctx.click_at.assert_not_called()
 
     def test_a_desktop_without_a_file_manager_is_blocked_not_green(self):
         ctx = self.context()
@@ -263,6 +307,11 @@ class FileManagerUpload(unittest.TestCase):
         self.assertEqual(ctx.shell.call_count, 3)
         scope.launch.assert_called_once_with(['nemo', '/synthetic/fm-aaaaaaaa'], name='file-manager')
         self.assertEqual(name, 'fm-aaaaaaaa.txt')
+        with patch.object(outcomes.history, '_wait_window'):
+            role, name, digests, _ = outcomes._file_manager_window(ctx, scope, dict(process='nemo', command=['nemo']), 3)
+        self.assertEqual(name, 'fm-aaaaaaaa-1.txt')
+        self.assertEqual(sorted(digests), ['fm-aaaaaaaa-1.txt', 'fm-aaaaaaaa-2.txt', 'fm-aaaaaaaa-3.txt'])
+        self.assertEqual(len(set(digests.values())), 3)
         self.assertEqual(ctx.profile['windows'][role]['title'], 'fm\\-aaaaaaaa')
         ctx.keys.assert_called_once_with('Ctrl+2')
 

@@ -9,6 +9,7 @@
 #include <QImageReader>
 #include <QJsonDocument>
 #include <QLocale>
+#include <QRegularExpression>
 #include <QPointer>
 #include <algorithm>
 #include <utility>
@@ -40,6 +41,11 @@ bool localSaveFailed(const QJsonObject& r){
  return false;
 }
 bool active(const QJsonObject& r){return Operation::activeState(r["operation"].toObject()["state"].toString());}
+// #2287: each stored file has its own row. While its batch still runs, a file's row follows its own item (`item`):
+// a file that finished, failed or was cancelled stops showing as active, and progress is its own.
+bool itemDone(const QString& s){return s=="uploaded"||s=="skipped"||s=="conflict"||s=="local_only"||s=="failed"||s=="unknown"||s=="cancelled";}
+bool rowActive(const QJsonObject& r){if(!active(r))return false;const auto item=r.value("item").toObject();return item.isEmpty()||!itemDone(item.value("uploadStatus").toString());}
+QJsonObject shownOperation(const QJsonObject& r){auto op=r.value("operation").toObject();if(r.value("item").isObject())op["items"]=QJsonArray{r.value("item")};return op;}
 // The row's operation has finished but still holds its slot: Retry and Finish share link wait until it clears (#1578).
 // The resident marks the History rows themselves, so a row older than the recent list is covered too.
 bool settlingRow(const QJsonObject& r){if(r["settling"].toBool()||r["operation"].toObject()["settling"].toBool())return true;for(const auto& v:r["records"].toArray())if(v.toObject()["settling"].toBool())return true;return false;}
@@ -87,13 +93,13 @@ QString HistoryModel::destination(int row)const{
  return r["local"].toObject()["status"]=="saved"?QStringLiteral("This device"):QString{};
 }
 HistoryModel::RowFacts HistoryModel::rowFacts(const QJsonObject& r){
- RowFacts facts;facts.active=active(r);facts.failed=failed(r);facts.draggable=historydrag::draggable(r);
+ RowFacts facts;facts.active=rowActive(r);facts.failed=failed(r);facts.draggable=historydrag::draggable(r);
  if(facts.active)return facts;
  if(r["remoteStatus"]=="failed"&&!r["deleteOperationId"].toString().isEmpty())facts.primary="Retry deletion";
  // #2179: a failed or cancelled page offers Edit page or Retry upload; one shared again as a new page offers neither.
  else if(isPage(r)&&page(r).value("sharedAgain").toBool()){return facts;}
  else if(!pageRecovery(r).isEmpty()){facts.primary=pageRecovery(r);return facts;}
- else if(copyLocalResult(r))facts.primary="Copy result";else if(retryUpload(r))facts.primary="Retry upload";else if(finishShareLink(r))facts.primary=finishShareLabel(r);else if(retryLocalSave(r))facts.primary="Retry local save";else if(r["linkAvailable"].toBool()||r["linkRefreshable"].toBool())facts.primary="Copy link";
+ else if(copyLocalResult(r))facts.primary="Copy result";else if(retryUpload(r))facts.primary=retryUploadLabel(r);else if(finishShareLink(r))facts.primary=finishShareLabel(r);else if(retryLocalSave(r))facts.primary="Retry local save";else if(r["linkAvailable"].toBool()||r["linkRefreshable"].toBool())facts.primary="Copy link";
  return facts;
 }
 QString HistoryModel::fileSize(qint64 bytes){return ByteSize::fileSummary(bytes);}
@@ -162,7 +168,9 @@ bool HistoryModel::retryUpload(const QJsonObject& r){return !settlingRow(r)&&(r[
 namespace {
 bool terminalUpload(const QString& s){return s=="uploaded"||s=="skipped"||s=="conflict"||s=="local_only";}
 // The operation's own items when History has them (a filter or page can hide some files), else the row's files.
-QJsonArray operationFiles(const QJsonObject& r){auto items=r["operation"].toObject()["items"].toArray();if(!items.isEmpty())return items;auto files=r["records"].toArray();if(files.isEmpty())files.append(r);return files;}
+// #2287: a row holds one file, so the resident's `batch` lists the other files of its operation when the recent
+// operations don't include it.
+QJsonArray operationFiles(const QJsonObject& r){auto items=r["operation"].toObject()["items"].toArray();if(!items.isEmpty())return items;items=r["batch"].toObject()["items"].toArray();if(!items.isEmpty())return items;auto files=r["records"].toArray();if(files.isEmpty())files.append(r);return files;}
 QJsonArray rowFiles(const QJsonObject& r){auto files=r["records"].toArray();if(files.isEmpty())files.append(r);return files;}
 }
 // The resident refuses the link-only retry when any file of the operation still needs
@@ -179,8 +187,28 @@ QString HistoryModel::finishShareLabel(const QJsonObject& r){
  // Count every link the retry may make: in share mode it also makes an uploaded file's
  // missing or failed link, so err towards the plural.
  int links=0;for(const auto& v:operationFiles(r)){const auto f=v.toObject();const auto share=f["shareStatus"].toString();
-  if(f["uploadStatus"]=="uploaded"&&f["receipt"].toObject()["directUrl"].toString().isEmpty()&&(f["linkFinishable"].toBool()||(f["shareIntent"]=="create"&&QStringList{"unknown","private","failed"}.contains(share))||share=="not_requested"))++links;}
+  if(f["uploadStatus"]=="uploaded"&&f["receipt"].toObject()["directUrl"].toString().isEmpty()&&!f["linked"].toBool()&&(f["linkFinishable"].toBool()||(f["shareIntent"]=="create"&&QStringList{"unknown","private","failed"}.contains(share))||share=="not_requested"))++links;}
  return links>1?QStringLiteral("Finish share links"):QStringLiteral("Finish share link");
+}
+namespace {
+QString itemName(const QJsonObject& f){const auto artifact=f.value("artifact").toObject();return artifact.isEmpty()?f.value("name").toString():artifact.value("name").toString();}
+QString itemId(const QJsonObject& f){const auto artifact=f.value("artifact").toObject();return artifact.isEmpty()?f.value("id").toString():artifact.value("id").toString();}
+// The files a Retry upload sends: every file of the operation that didn't upload (OperationService::retry).
+QList<QJsonObject> retriedFiles(const QJsonObject& r){QList<QJsonObject> files;for(const auto& v:operationFiles(r))if(!terminalUpload(v.toObject()["uploadStatus"].toString()))files.append(v.toObject());return files;}
+}
+QString HistoryModel::retryUploadLabel(const QJsonObject& r){
+ const auto files=retriedFiles(r).size();return files>1?QStringLiteral("Retry %1 uploads").arg(files):QStringLiteral("Retry upload");
+}
+bool HistoryModel::isRetryUploadLabel(const QString& label){
+ static const QRegularExpression batch(QStringLiteral("^Retry [0-9]+ uploads$"));return label==QLatin1String("Retry upload")||batch.match(label).hasMatch();
+}
+QString HistoryModel::retryScope(const QJsonObject& r){
+ if(!retryUpload(r))return {};
+ const auto files=retriedFiles(r);const auto id=r.value("id").toString();
+ if(files.isEmpty()||(files.size()==1&&itemId(files.first())==id))return {};
+ QStringList names;for(const auto& f:files)names.append(itemName(f));
+ return files.size()==1?QStringLiteral("Retry upload sends %1 from the same upload.").arg(names.first())
+  :QStringLiteral("Retry sends all %1 files from this upload that didn't upload: %2.").arg(files.size()).arg(names.join(QStringLiteral(", ")));
 }
 // Any failed local copy can be saved again from the retained artifact,
 // including one whose upload succeeded.
@@ -212,12 +240,12 @@ QString HistoryModel::remoteStateText(const QJsonObject& r){
 }
 bool HistoryModel::localCopyUnavailable(const QJsonObject& r){return (r["local"].toObject()["status"]=="saved"||r["uploadStatus"]=="local_only")&&!QFileInfo(r["local"].toObject()["path"].toString()).isFile();}
 QString HistoryModel::statusText(const QJsonObject& r){
- const auto op=r["operation"].toObject();if(!op["note"].toString().isEmpty()){
+ const auto op=shownOperation(r);if(!op["note"].toString().isEmpty()){
   auto plain=r;auto operation=op;operation.remove("note");plain["operation"]=operation;
-  if(active(r)||op["state"]=="cancelled"||op["cancelled"].toBool()||r["uploadStatus"]=="cancelled"||r["uploadStatus"]=="failed"||op["state"]=="failed"||op["state"]=="partial"||localSaveFailed(r))return statusText(plain)+" · "+op["note"].toString();
+  if(rowActive(r)||op["state"]=="cancelled"||op["cancelled"].toBool()||r["uploadStatus"]=="cancelled"||r["uploadStatus"]=="failed"||op["state"]=="failed"||op["state"]=="partial"||localSaveFailed(r))return statusText(plain)+" · "+op["note"].toString();
   return op["note"].toString();
  }const auto state=op["state"].toString();const auto phase=op["phase"].toString();
- if(active(r)){
+ if(rowActive(r)){
   if(op["action"]=="record"){
    if(phase=="preparing")return "Setting up recording…";
    if(phase=="ready")return "Ready to record";
@@ -282,7 +310,7 @@ QVariant HistoryModel::data(const QModelIndex& i,int role)const{
  const QString encrypted=r["encrypted"].toBool()?encryptedLabel(r)+". ":QString();
  const QString pageKind=isPage(r)?(pageItemCount(r)==1?QStringLiteral("put.gd page, 1 item. "):QStringLiteral("put.gd page, %1 items. ").arg(pageItemCount(r))):QString();
  if(role==Qt::AccessibleTextRole)return r["name"].toString()+". "+pageKind+encrypted+statusText(r);
- if(role==Qt::ToolTipRole)return Ui::tooltipText(r["name"].toString()+"\n"+encrypted+statusText(r));
+ if(role==Qt::ToolTipRole){const auto scope=retryScope(r);return Ui::tooltipText(r["name"].toString()+"\n"+encrypted+statusText(r)+(scope.isEmpty()?QString():"\n"+scope));}
  if(role==DayRole){if(!daySections())return QString{};const auto current=section(i.row());return i.row()==0||current!=section(i.row()-1)?current:QString{};}
  if(role==SectionRole)return daySections()?section(i.row()):QString{};
  if(role==DayCountRole){if(!daySections()||facts_.at(i.row()).active)return QString{};const auto date=createdAt_.at(i.row()).date();return dayCounts_.contains(date)?itemCount(dayCounts_.value(date)):QString{};}
@@ -290,7 +318,7 @@ QVariant HistoryModel::data(const QModelIndex& i,int role)const{
  if(role==ActiveRole)return facts_.at(i.row()).active;
  if(role==FailedRole)return facts_.at(i.row()).failed;
  if(role==PrimaryActionRole)return facts_.at(i.row()).primary;
- if(role==ProgressRole)return aggregateProgress(op).percent();
+ if(role==ProgressRole)return aggregateProgress(shownOperation(r)).percent();
  if(role==CreatedRole)return timeColumn(createdAt_.at(i.row()),!daySections());
  if(role==OutputRole)return destination(i.row());
  // The detail line: kind · size · destination · state. A failure names where
@@ -305,7 +333,7 @@ QVariant HistoryModel::data(const QModelIndex& i,int role)const{
   // "Page · N items", so its line starts at the size.
   if(isPage(r)){const int items=pageItemCount(r);
    if(untitledPage(r))parts.removeFirst();else if(items>0)parts.insert(1,items==1?QStringLiteral("1 item"):QStringLiteral("%1 items").arg(items));}if(!where.isEmpty())parts.append(where);
-  if(active(r)||op["state"]=="cancelled"||(r["uploadStatus"]=="local_only"&&localCopyUnavailable(r))){parts.append(statusText(r));return parts.join(" · ");}
+  if(rowActive(r)||op["state"]=="cancelled"||(r["uploadStatus"]=="local_only"&&localCopyUnavailable(r))){parts.append(statusText(r));return parts.join(" · ");}
   if(op["action"]=="scroll"&&!op["note"].toString().isEmpty())parts.append(op["note"].toString());
   const auto remote=remoteStateText(r);if(!remote.isEmpty())parts.append(remote);
   else if(op["copyStatus"]=="copied")parts.append(r["uploadStatus"]=="local_only"?"Copied to clipboard":"Shared link");else if(op["copyStatus"]=="failed")parts.append(r["uploadStatus"]=="local_only"?"Couldn't copy result":"Couldn't copy link");else if(op["copyStatus"]=="suppressed")parts.append(r["uploadStatus"]=="local_only"?"Result not copied":"Link not copied");
@@ -334,10 +362,20 @@ void HistoryModel::refresh(){
  });
 }
 void HistoryModel::rebuild(){
- QList<QJsonObject> groups;QHash<QString,int> grouped;
- for(const auto& v:std::as_const(records_)){const auto r=v.toObject();const auto key=r["operationId"].toString(r["id"].toString());if(grouped.contains(key)){auto& group=groups[grouped[key]];auto children=group["records"].toArray();children.append(r);group["records"]=children;group["bytes"]=double(group["bytes"].toInteger()+r["bytes"].toInteger());if(r["uploadStatus"]=="failed")group["error"]=r["error"],group["uploadStatus"]="failed";else if(r["uploadStatus"]=="unknown"&&group["uploadStatus"]!="failed")group["error"]=r["error"],group["uploadStatus"]="unknown";}else{auto group=r;group["records"]=QJsonArray{r};grouped[key]=groups.size();groups.append(group);}}
+ // #2287: one row per stored file. Several files from one upload (a file manager selection, copied files on the
+ // clipboard) are several rows, as the user chose several files; a page of History is then a page of rows too.
+ // Only an operation with no stored file yet (still copying or checking, or failed before storing one) has a row
+ // of its own, from the recent operations.
+ QList<QJsonObject> groups;QHash<QString,QList<int>> byOperation;
+ for(const auto& v:std::as_const(records_)){const auto r=v.toObject();auto row=r;row["records"]=QJsonArray{r};const auto operation=r["operationId"].toString();if(!operation.isEmpty())byOperation[operation].append(groups.size());groups.append(row);}
  const bool specific=!query_.category.isEmpty()||!query_.mime.isEmpty()||!query_.profileId.isEmpty()||!query_.localStatus.isEmpty()||!query_.remoteStatus.isEmpty()||!query_.from.isEmpty()||!query_.to.isEmpty();
- for(const auto& v:operations_){const auto op=v.toObject();const auto id=op["id"].toString();if(grouped.contains(id)){groups[grouped[id]]["operation"]=op;continue;}
+ for(const auto& v:operations_){const auto op=v.toObject();const auto id=op["id"].toString();
+  if(byOperation.contains(id)){
+   // A file of a batch also carries its own item, which its row shows while the batch runs.
+   const auto items=op["items"].toArray();
+   for(int index:byOperation.value(id)){auto& row=groups[index];row["operation"]=op;if(items.size()<2)continue;const auto file=row["id"].toString();
+    for(const auto& item:items)if(item.toObject()["artifact"].toObject()["id"].toString()==file){row["item"]=item;break;}}
+   continue;}
   // A cleared history stays clear. Only a live or no-file failed/cancelled capture
   // needs an activity-only row; completed captures come from the durable ledger.
   const bool uploading=query_.uploadStatus=="uploading"&&Operation::activeState(op["state"].toString())&&op["phase"]=="uploading";
@@ -347,14 +385,14 @@ void HistoryModel::rebuild(){
   if(!query_.search.isEmpty()&&!group["name"].toString().contains(query_.search,Qt::CaseInsensitive))continue;
   groups.append(group);
  }
- std::stable_sort(groups.begin(),groups.end(),[](const auto& a,const auto& b){if(active(a)!=active(b))return active(a);return a["created"].toString()>b["created"].toString();});
+ std::stable_sort(groups.begin(),groups.end(),[](const auto& a,const auto& b){if(rowActive(a)!=rowActive(b))return rowActive(a);return a["created"].toString()>b["created"].toString();});
  QList<QJsonObject> rows;QList<QDateTime> createdAt;QList<RowFacts> facts;
  for(auto group:std::as_const(groups)){const auto op=group["operation"].toObject();const bool cancelled=op["state"]=="cancelled"||op["cancelled"].toBool()||group["uploadStatus"]=="cancelled";if(cancelled&&!showCancelled_)continue;rows.append(group);createdAt.append(created(group));facts.append(rowFacts(group));}
  // A live operation republishes up to four times a second, usually without
  // moving anything a row is laid out from. Update such rows where they are: a
  // reset repaints every visible tile and drops a press, for one row's facts.
  QList<int> changed;bool keep=rows.size()==rows_.size();
- for(int row=0;keep&&row<rows.size();++row)if(rows[row]!=rows_[row]){const auto key=[](const QJsonObject& r){return r["operationId"].toString(r["id"].toString());};keep=key(rows[row])==key(rows_[row])&&rows[row]["name"]==rows_[row]["name"]&&createdAt[row]==createdAt_[row]&&facts[row]==facts_[row];changed.append(row);}
+ for(int row=0;keep&&row<rows.size();++row)if(rows[row]!=rows_[row]){const auto key=[](const QJsonObject& r){return r["id"].toString();};keep=key(rows[row])==key(rows_[row])&&rows[row]["name"]==rows_[row]["name"]&&createdAt[row]==createdAt_[row]&&facts[row]==facts_[row];changed.append(row);}
  if(keep)for(int row:changed){const auto before=data(index(row),SubtitleRole);rows_[row]=rows[row];keep=keep&&before==data(index(row),SubtitleRole);}
  const bool destinations=keep?scanDestinations():false;
  const qint64 minute=QDateTime::currentSecsSinceEpoch()/60;const bool timesMoved=std::exchange(timesMinute_,minute)!=minute;
