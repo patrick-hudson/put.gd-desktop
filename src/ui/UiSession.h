@@ -17,8 +17,8 @@ public:
  // in flight, which may predate a change the caller needs to see (#2103).
  void refreshSnapshotAfter(std::function<void(Error)> callback);
  // Runs work now when this copy is current, otherwise once the snapshot already asked for (the
- // resident announced a change made elsewhere) has been read, or has failed (#2131).
- void whenCurrent(std::function<void()> work);
+ // resident announced a change made elsewhere) has been read; it gets the error if that failed (#2131).
+ void whenCurrent(std::function<void(Error)> work);
  void applySnapshot(const QJsonObject&);
  void invalidate();
  const QJsonObject& document()const{return document_;}

@@ -4543,9 +4543,11 @@ void SettingsWindow::encryptedLinksCommand(const QJsonObject& params,std::functi
  QElapsedTimer started;started.start();auto pending=std::make_shared<std::function<void(Error,QJsonObject)>>([reply=std::move(reply),started](Error e,QJsonObject state){if(started.elapsed()<9500)reply(e,state);});
  const Error unread{"settings_not_saved",QStringLiteral("Encrypted links wasn't changed: Settings hasn't read a change made elsewhere yet. Try again."),{}};
  QTimer::singleShot(8000,this,[pending,unread]{if(auto late=std::exchange(*pending,{}))late(unread,{});});
- settings_.whenCurrent([g=QPointer<SettingsWindow>(this),command,pending,started,unread]{
+ settings_.whenCurrent([g=QPointer<SettingsWindow>(this),command,pending,started,unread](Error error){
   auto reply=std::exchange(*pending,{});if(!reply)return;
   if(started.elapsed()>=8000){reply(unread,{});return;}
+  // The change couldn't be read: nothing is driven from the stale copy.
+  if(error){reply({"settings_not_saved","Encrypted links wasn't changed: Settings couldn't read a change made elsewhere: "+error.message,{}},{});return;}
   if(!g){reply({"ui_view_closed","Open Destinations before driving it.",{}},{});return;}
   g->driveEncryptedLinks(command,std::move(reply),int(8000-started.elapsed()));
  });
