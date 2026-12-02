@@ -144,7 +144,7 @@ Purely visual changes are not compared at any stage.
 
 ## If a regression shows up
 
-Find the row in either round that covers it. To bring a test back, take it from
+Find the row that covers it, in either round or under "Flaky checks removed later". To bring a test back, take it from
 the pull request that removed it, with `git revert` for a whole batch or by
 copying the one function. Most second-round removals are functions or rows in
 files that still exist; copy those from the pull request's parent commit. Fix any flakiness before it returns, and keep it only if it meets
