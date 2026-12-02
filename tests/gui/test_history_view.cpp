@@ -235,6 +235,15 @@ private slots:
   QVERIFY(!HistoryModel::failed(row("c","partial","failed",ended)));QVERIFY(!HistoryModel::retryUpload(row("c","partial","failed",ended)));
   QCOMPARE(HistoryModel::statusText(row("c","partial","failed",ended)),QString("Uploaded"));
   QVERIFY(HistoryModel::failed(row("a","partial","failed",ended)));QVERIFY(HistoryModel::retryUpload(row("a","partial","failed",ended)));
+  // A transfer still preparing or finalizing is running work, with Cancel; settled phases equal the status.
+  const QJsonArray preparing{file("a","uploading","preparing"),file("c","uploaded","uploaded")};
+  QCOMPARE(HistoryModel::statusText(row("a","running","uploading",preparing)),QString("Uploading · 50%"));
+  // A file cancelled on its own goes again with its partly failed batch's Retry; an uploaded file whose link failed
+  // is partial, so it can Save diagnostics, but it is not sent again.
+  const QJsonArray mixed{file("a","failed","failed"),file("d","cancelled","cancelled"),file("c","uploaded","uploaded")};
+  QVERIFY(HistoryModel::retryUpload(row("d","partial","failed",mixed)));QCOMPARE(HistoryModel::retryUploadLabel(row("d","partial","failed",mixed)),QString("Retry 2 uploads"));
+  auto linkFailed=file("c","uploaded","uploaded");linkFailed["shareStatus"]="failed";const QJsonArray shared{file("a","uploaded","uploaded"),linkFailed};
+  QVERIFY(HistoryModel::failed(row("c","partial","partial",shared)));QVERIFY(!HistoryModel::failed(row("a","partial","partial",shared)));
   // Without the operation, the resident's bounded batch summary counts what a Retry would send.
   QJsonArray first;for(int i=0;i<10;++i)first.append(QJsonObject{{"id",QString("f%1").arg(i)},{"name",QString("f%1.png").arg(i)}});
   QJsonObject lone{{"id","f0"},{"operationId","op"},{"uploadStatus","failed"},{"batch",QJsonObject{{"files",10000},{"retry",9000},{"retryFiles",first},{"links",0},{"localResults",0}}}};lone["records"]=QJsonArray{lone};

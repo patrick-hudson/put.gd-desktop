@@ -44,22 +44,26 @@ bool active(const QJsonObject& r){return Operation::activeState(r["operation"].t
 // #2287: each stored file has its own row. A file of a batch (`item`, its own operation item) shows its operation as
 // that one file lived it: while its work goes on, its own phase once the batch is uploading; once it settled, its own
 // outcome, whatever its siblings did. Retry, Finish share link and Cancel still act on the real operation (`active`).
+// A settled item's phase is its upload status (OperationService); any other phase is work still running for it.
 QJsonObject shownOperation(const QJsonObject& r){
  auto op=r.value("operation").toObject();const auto item=r.value("item").toObject();if(item.isEmpty())return op;
  op["items"]=QJsonArray{item};
- const auto status=item.value("uploadStatus").toString(),phase=item.value("phase").toString();
- static const QStringList working{"stored","queued","preflight","uploading","reconciling","sharing","saving_local","encrypting"};
+ const auto status=item.value("uploadStatus").toString(),phase=item.value("phase").toString(status);
  static const QStringList settled{"uploaded","skipped","conflict","local_only","failed","unknown","cancelled"};
- if(Operation::activeState(op.value("state").toString())&&(working.contains(phase)||(phase.isEmpty()&&!settled.contains(status)))){
+ const bool batchRunning=Operation::activeState(op.value("state").toString());
+ if(batchRunning&&(!settled.contains(status)||phase!=status)){
   // Before the batch uploads (copying, checking, a prompt) the batch's phase is every file's.
   static const QStringList uploadStage{"queued","preflight","uploading","reconciling","sharing","saving_local","encrypting"};
-  if(uploadStage.contains(op.value("phase").toString())&&!phase.isEmpty())op["phase"]=phase=="stored"?QStringLiteral("queued"):phase=="reconciling"||phase=="encrypting"?QStringLiteral("uploading"):phase;
+  static const QHash<QString,QString> shown{{"stored","queued"},{"queued","queued"},{"preflight","preflight"},{"preparing","uploading"},{"uploading","uploading"},{"finalizing","uploading"},{"reconciling","uploading"},{"encrypting","uploading"},{"sharing","sharing"},{"saving_local","saving_local"}};
+  if(uploadStage.contains(op.value("phase").toString())&&shown.contains(phase))op["phase"]=shown.value(phase);
   return op;
  }
- if(!Operation::activeState(op.value("state").toString())&&!settled.contains(status))return op;
- op["state"]=status=="cancelled"?QStringLiteral("cancelled"):status=="failed"||status=="unknown"?QStringLiteral("failed"):QStringLiteral("completed");
+ if(!batchRunning&&!settled.contains(status))return op;
+ // An uploaded file whose wanted link failed is partial, as a single upload's would be (Save diagnostics, Retry).
+ const bool linkFailed=status=="uploaded"&&item.value("shareStatus").toString()=="failed"&&!batchRunning&&QStringList{"failed","partial"}.contains(op.value("state").toString());
+ op["state"]=linkFailed?QStringLiteral("partial"):status=="cancelled"?QStringLiteral("cancelled"):status=="failed"||status=="unknown"?QStringLiteral("failed"):QStringLiteral("completed");
  op["cancelled"]=status=="cancelled";op["phase"]=status;
- if(item.value("error").isObject()&&!item.value("error").toObject().isEmpty())op["error"]=item.value("error");else op.remove("error");
+ if(item.value("error").isObject()&&!item.value("error").toObject().isEmpty())op["error"]=item.value("error");else if(!linkFailed)op.remove("error");
  return op;
 }
 bool rowActive(const QJsonObject& r){return Operation::activeState(shownOperation(r).value("state").toString());}
@@ -181,7 +185,10 @@ QString HistoryModel::failureLabel(const QJsonObject& r){
 }
 bool HistoryModel::failed(const QJsonObject& r){if(r["uploadStatus"]=="local_only")return localSaveFailed(r);const auto state=shownOperation(r).value("state");return localSaveFailed(r)||r["uploadStatus"]=="failed"||r["uploadStatus"]=="unknown"||state=="failed"||state=="partial";}
 // An unknown outcome is retried like a failure, also after a crash left its operation interrupted: operation.retry accepts any non-active state (OperationService::retry).
-bool HistoryModel::retryUpload(const QJsonObject& r){const auto state=shownOperation(r).value("state");return !settlingRow(r)&&(r["uploadStatus"]=="failed"||r["uploadStatus"]=="unknown"||state=="failed"||state=="partial")&&!active(r)&&r["uploadStatus"]!="local_only"&&r["uploadStatus"]!="uploaded"&&!r["operationId"].toString().isEmpty()&&!storedNothing(r);}
+bool HistoryModel::retryUpload(const QJsonObject& r){const auto state=shownOperation(r).value("state");
+ // #2287: a file cancelled on its own while its batch ran is sent again by the batch's Retry (OperationService::retry).
+ const bool cancelledInBatch=r.value("item").isObject()&&r["uploadStatus"]=="cancelled"&&QStringList{"failed","partial"}.contains(r["operation"].toObject()["state"].toString());
+ return !settlingRow(r)&&(r["uploadStatus"]=="failed"||r["uploadStatus"]=="unknown"||state=="failed"||state=="partial"||cancelledInBatch)&&!active(r)&&r["uploadStatus"]!="local_only"&&r["uploadStatus"]!="uploaded"&&!r["operationId"].toString().isEmpty()&&!storedNothing(r);}
 namespace {
 bool terminalUpload(const QString& s){return s=="uploaded"||s=="skipped"||s=="conflict"||s=="local_only";}
 // The operation's own items when History has them (a filter or page can hide some files), else the row's files.
