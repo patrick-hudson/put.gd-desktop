@@ -132,7 +132,8 @@ records, per state, the Settings and Destinations content column (its width,
 how many columns its sections and the Hotkeys groups use, and its stacked rows),
 the visible History list and details pane, and every visible word-wrapping
 label without a line break of its own that wraps, with its one-line width, and
-every visible widget that ends past the side of the scroll area it sits in. The
+each visible widget that ends more than a pixel past the right edge of the
+nearest scroll area's viewport it sits in. The
 Error log has no content column to record; `settings-errors-details-*` shows a
 selected entry's details and next steps at each size. The rules
 these show are in [the visual language](visual-language.md#responsive-layout).

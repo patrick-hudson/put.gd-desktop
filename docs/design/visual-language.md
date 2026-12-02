@@ -264,7 +264,8 @@ command band and the status band don't change with them.
   captions that sit in it (checkbox rows and hotkeys don't): the caption part is
   at most 220 px, and the column adds the widest help button and the gap. At
   enlarged text the caption part grows with the text, up to `scaled(220)`, only
-  while the narrowest shown row still leaves 400 scaled px for its value. When
+  while the narrowest shown row is at least 400 scaled px wider than that
+  caption part (the help button and gap come out of that allowance). When
   one such row in a card can't fit its caption and value side by side, the
   card's rows stack, caption above value, together.
 - **Ordinary choices keep sensible widths.** On Settings pages a dropdown of
