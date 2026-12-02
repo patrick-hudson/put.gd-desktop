@@ -223,7 +223,9 @@ void PageService::replace(const QJsonObject& given,std::function<void(Error,qint
  if(auto error=persist(draft,revision_+1)){operations_.endPinning();if(done)done(error,revision_,draft_);return;}
  draft_=draft;++revision_;emit draftChanged(revision_);
  // The change is acknowledged once its sources are pinned, so cleanup can't take them in between.
- repin([this,done,committed=revision_,saved=draft_]{operations_.endPinning();if(done)done({},committed,saved);});
+ // `done` runs before the hold ends, so a caller that answers with the committed draft can keep cleanup off until that
+ // answer is read (answerCommitted): a later change that makes these pins stale never lets cleanup take its rows first.
+ repin([this,done,committed=revision_,saved=draft_]{if(done)done({},committed,saved);operations_.endPinning();});
 }
 void PageService::repin(std::function<void()> done) {
  const auto generation=++pinGeneration_;
@@ -310,6 +312,12 @@ void PageService::answerDraft(QJsonObject extra,JsonReply reply,const QJsonObjec
   extra["revision"]=double(revision);extra["draft"]=draft;extra["rows"]=result.value("rows").toArray();reply({},extra);
  });
 }
+void PageService::answerCommitted(QJsonObject extra,JsonReply reply,const QJsonObject& draft,qint64 revision) {
+ // Cleanup stays off until the committed draft's rows are read: its answer never shows its own rows as cleaned up
+ // because another writer's change came first (#2280 cubic).
+ operations_.beginPinning();
+ answerDraft(std::move(extra),[this,reply](Error e,QJsonObject answer){operations_.endPinning();reply(e,answer);},draft,revision);
+}
 void PageService::conflict(JsonReply reply) {
  answerDraft({},[reply](Error e,QJsonObject current){if(e){reply(e,{});return;}reply({"page_draft_conflict","The page draft changed since it was read. Check it, then share again.",{{"revision",current.value("revision")},{"current",current}}},{});});
 }
@@ -333,7 +341,7 @@ void PageService::draft(const QString& action,const QJsonObject& params,JsonRepl
  // change that lands before its pins are taken comes after it, built on it, and reaches the caller as a draft-change
  // notice; it is never this change's answer, and never turns it into a conflict that a retry would repeat.
  if(action=="discard"){replace({},[reply](Error e,qint64 committed,const QJsonObject&){if(e){reply(e,{});return;}reply({},{{"revision",double(committed)}});});return;}
- replace(draft,[this,reply](Error e,qint64 committed,const QJsonObject& saved){if(e){reply(e,{});return;}answerDraft({},reply,saved,committed);});
+ replace(draft,[this,reply](Error e,qint64 committed,const QJsonObject& saved){if(e){reply(e,{});return;}answerCommitted({},reply,saved,committed);});
 }
 void PageService::addToDraft(const QStringList& ids,JsonReply reply) {
  if(!operations_.ready()){reply(operations_.notReadyError(),{});return;}
@@ -369,7 +377,7 @@ void PageService::addToDraft(const QStringList& ids,JsonReply reply) {
   if(!added){answerDraft(extra,reply);return;}
   // The rows are on the draft once it is saved: the add answers with that draft, never a conflict a retry would
   // repeat, so no item goes in twice (#2279).
-  draft["rows"]=rows;replace(draft,[this,extra,reply](Error e,qint64 committed,const QJsonObject& saved){if(e){reply(e,{});return;}answerDraft(extra,reply,saved,committed);});
+  draft["rows"]=rows;replace(draft,[this,extra,reply](Error e,qint64 committed,const QJsonObject& saved){if(e){reply(e,{});return;}answerCommitted(extra,reply,saved,committed);});
  });
 }
 void PageService::inspect(const QString& id,JsonReply reply) {

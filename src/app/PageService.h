@@ -71,6 +71,8 @@ private:
  void answerDraft(QJsonObject extra,JsonReply);
  // Answers exactly this draft at this revision: a change's own committed draft, whatever the draft is by then.
  void answerDraft(QJsonObject extra,JsonReply,const QJsonObject& draft,qint64 revision);
+ // answerDraft of a change's committed draft, with cleanup held off until it is answered. Called from replace's `done`.
+ void answerCommitted(QJsonObject extra,JsonReply,const QJsonObject& draft,qint64 revision);
  void admit(const QJsonObject& params,JsonReply);
  // page_draft_conflict with the current draft's whole answer, for a share of a draft that moved on.
  void conflict(JsonReply);
