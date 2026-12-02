@@ -129,7 +129,7 @@ struct Run {
    case 13:if(!title()->isReadOnly()){log<<"discard";owed.clear();command({{"action","discard"},{"confirm",true}});}break;
    case 14:{const auto rows=resident.draft.value("rows").toArray();if(rows.isEmpty())break;const int at=pick(int(rows.size()));
     if(pick(2)==0){const auto text=token("F");log<<"foreign caption "+ids(rows)[at]+" "+text;resident.foreignCaption(at,text);}
-    else{log<<"foreign remove "+ids(rows)[at];owed.remove(ids(rows)[at]);resident.foreignRemove(at);}break;}
+    else{log<<"foreign remove "+ids(rows)[at];resident.foreignRemove(at);}break;}
    case 15:{static const QStringList more{"d","e","f","g"};const auto id=more[pick(4)];if(pick(2)==0){log<<"foreign add "+id;resident.foreignAdd(id);}else command({{"action","add"},{"historyIds",QJsonArray{id}}});break;}
    case 16:{static const QStringList ids{"team","other","third"};resident.defaultProfile=ids[pick(3)];log<<"default "+resident.defaultProfile;break;}
    case 17:log<<"read";if(pick(2)==0)composer.load();else command({{"action","inspect"}});break;

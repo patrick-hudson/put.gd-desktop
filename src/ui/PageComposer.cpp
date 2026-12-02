@@ -543,7 +543,7 @@ PageComposer::Adopted PageComposer::adopt(const QJsonObject& answer,bool read){
  // A caption whose row another writer removed is named, whatever brought the news (a conflict says more).
  if(!out.lost.isEmpty())setStatus(changedText(out,QStringLiteral("Check it, then select Share again.")),true);
  // The person's unsaved edits now ride on this draft: they are saved on it.
- if(live_&&pendingEdits()){if(saving_)dirty_=true;else if(!saveDelay_->isActive())save();}
+ if(live_&&pendingEdits()&&!discarding_){if(saving_)dirty_=true;else if(!saveDelay_->isActive())save();}
  return out;
 }
 QString PageComposer::changedText(const Adopted& adopted,const QString& then)const{
@@ -989,7 +989,8 @@ void PageComposer::edited(bool immediate){
  if(immediate){saveDelay_->stop();save();}else saveDelay_->start();
 }
 void PageComposer::save(){
- if(!loaded_)return;
+ // Text the person asked to discard is never sent while the discard is outstanding (it is saved if the discard fails).
+ if(!loaded_||discarding_)return;
  if(saving_){dirty_=true;return;}
  dirty_=false;
  // Nothing the resident doesn't have: nothing to send.
@@ -1017,7 +1018,7 @@ void PageComposer::saved(quint64 count,Error error,const QJsonObject& answer){
  // Waiting work (Share, an agent's command) hears a failed save at once; otherwise once every edit is saved.
  // A conflict fails it too: what the window showed was never saved, so Share must not go ahead with the
  // resident's draft (#2179 council: content the user never reviewed).
- if(error||(!saving_&&!saveDelay_->isActive()&&!pendingEdits())){auto waiting=std::exchange(afterSave_,{});for(auto& callback:waiting)callback(error);}
+ if(error||(!saving_&&!saveDelay_->isActive()&&(!pendingEdits()||discarding_))){auto waiting=std::exchange(afterSave_,{});for(auto& callback:waiting)callback(error);}
 }
 void PageComposer::flush(std::function<void(Error)> done){
  if(saveDelay_->isActive()){saveDelay_->stop();save();}
@@ -1033,25 +1034,25 @@ void PageComposer::discard(bool askFirst,std::function<void(Error)> done){
  if(askFirst&&typed()&&!ask("Discard draft — put.gd","Discard this draft?\nIts title and captions are lost.","Discard")){if(done)done({"cancelled","Discard was cancelled.",{}});return;}
  // Until the discard is answered the draft can't change under it (#2179 Sol S13).
  saveDelay_->stop();dirty_=false;discarding_=true;updateLocks();
- const auto unlock=[this]{discarding_=false;updateLocks();};
+ // Unlocked again; when nothing was discarded, the person's edits kept meanwhile are saved now.
+ const auto unlock=[this](bool keepEdits){discarding_=false;updateLocks();if(keepEdits&&!saving_&&!saveDelay_->isActive()&&pendingEdits())save();};
  // A save already on its way is waited for, so the discard names the revision that save made and doesn't conflict
  // with the window's own change. A conflict on that save already shows the resident's newer draft: it isn't
  // discarded unseen.
- if(saving_){afterSave_.append([this,done,unlock](Error error){unlock();if(error.code=="page_draft_conflict"){if(done)done(error);return;}discard(false,done);});return;}
+ if(saving_){afterSave_.append([this,done,unlock](Error error){if(error.code=="page_draft_conflict"){unlock(true);if(done)done(error);return;}discarding_=false;discard(false,done);});return;}
  QJsonObject params{{"action","discard"}};
  // The revision the window shows, once it has read one: a draft changed since (an agent added items) is not
  // thrown away unseen.
  if(revision_>=0)params["revision"]=double(revision_);
  session_.request("page.draft",params,this,[this,done,unlock,answered=std::make_shared<bool>(false)](Error error,QJsonObject answer){
   if(std::exchange(*answered,true))return;
-  unlock();
   if(error.code=="page_draft_conflict"){
-   // Nothing was discarded: the newer draft shows with this person's edits still on it.
+   // Nothing was discarded: the newer draft shows with this person's edits still on it, and they are saved.
    const auto current=error.details.value("current").toObject();if(current.contains("draft"))adopt(current);else load();
-   setStatus(QStringLiteral("The draft changed. Check it, then discard it again."),true);if(done)done(error);return;}
-  if(error){setStatus(error.message,true);if(done)done(error);return;}
+   unlock(true);setStatus(QStringLiteral("The draft changed. Check it, then discard it again."),true);if(done)done(error);return;}
+  if(error){unlock(true);setStatus(error.message,true);if(done)done(error);return;}
   // Discarded: the person's edits go with it, and the window shows the empty draft.
-  draft_=base_;marked_.clear();earlier_=0;clearAddStatus();
+  draft_=base_;marked_.clear();earlier_=0;clearAddStatus();unlock(false);
   adopt(QJsonObject{{"revision",answer.value("revision")},{"draft",QJsonObject{{"title",""},{"profileId",""},{"encrypt",QJsonValue::Null},{"rows",QJsonArray{}},{"fromPage",""},{"editKind",""}}},{"rows",QJsonArray{}}});
   load();if(done)done({});
  });
@@ -1107,6 +1108,8 @@ void PageComposer::editPage(const QString& historyId,std::function<void(Error)> 
  // Each request answers once, whatever repeats its replies carry.
  auto once=std::make_shared<bool>(false);
  const std::function<void(Error)> done=[callback,once](Error error){if(!std::exchange(*once,true)&&callback)callback(error);};
+ // Nothing replaces the draft while Share or Discard is outstanding.
+ if(locked()){const Error busyNow{"control_unavailable",sharing_?QStringLiteral("The page is being shared. Wait for it to finish."):QStringLiteral("The draft is being discarded. Wait for it to finish."),{}};setStatus(busyNow.message);done(busyNow);return;}
  const auto rows=draft_.value("rows").toArray();
  // The refusal names the action the page's row has: Edit as new page for a shared page, Edit page for one that wasn't.
  const auto busy=[this,done](bool shared){setStatus(QStringLiteral("Share or discard this draft first, then select %1 again.").arg(shared?"Edit as new page":"Edit page"));done({});};
@@ -1206,7 +1209,7 @@ void PageComposer::command(const QJsonObject& params,std::function<void(Error,QJ
  }
  if(action=="close"){close();reply({},state());return;}
  // While Share or Discard is outstanding the draft can't be edited, by agents either (#2179 Sol S13).
- if(locked()&&QStringList{"move","remove","removeUnavailable","replaceEarlier","caption","title","destination","encrypt","discard","share"}.contains(action)){
+ if(locked()&&QStringList{"add","editPage","move","remove","removeUnavailable","replaceEarlier","caption","title","destination","encrypt","discard","share"}.contains(action)){
   reply({"control_unavailable",sharing_?QStringLiteral("The page is being shared. Wait for it to finish."):QStringLiteral("The draft is being discarded. Wait for it to finish."),{}},state());return;}
  if(action=="editPage"){if(!params.value("id").isString()||params.value("id").toString().isEmpty()||(params.contains("asNew")&&!params.value("asNew").isBool())){reply(invalid,{});return;}
   const std::optional<bool> asNew=params.contains("asNew")?std::optional<bool>(params.value("asNew").toBool()):std::nullopt;editPage(params.value("id").toString(),[this,reply](Error error){reply(error,state());},asNew);return;}

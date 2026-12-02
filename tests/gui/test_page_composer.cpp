@@ -341,8 +341,10 @@ private slots:
   QVERIFY(h.open());QCOMPARE(h.composer.state().value("destination").toObject().value("profileId").toString(),QString("team"));
   h.resident.defaultProfile="other";
   auto* caption=h.captions()[0];caption->setFocus();QTest::keyClicks(caption,"Mine");
-  h.command({{"action","share"}});
-  for(const auto& call:h.resident.calls)if(call.first=="page.share")QCOMPARE(call.second.value("profileId").toString(),QString("team"));
+  // The save Share waits on brings the new default: the window now shows another destination, so the Share stops.
+  const auto out=h.command({{"action","share"}});QVERIFY(!out.contains("timedOut"));
+  QCOMPARE(out.value("error").toString(),QString("page_draft_conflict"));
+  for(const auto& call:h.resident.calls)QVERIFY(call.first!="page.share");
  }
  // #2179 Sol S12, S14: the person reorders and picks another destination while History's add is on its way; the add's
  // answer, older than the draft those edits saved, arrives last. Neither edit is lost and nothing rolls back.
