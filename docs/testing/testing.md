@@ -196,7 +196,8 @@ faults: secrets kept out of the config, saved view state and credential hints;
 destination edits and routes kept apart when destinations are reordered or
 removed; opening Settings never rewriting the config; and a diagnostics package
 uploading only when asked. Shared fixtures live in `tests/gui/SettingsGuiFixture.h`.
-Run them with:
+A seventh entry, `gui_settings_responsive_large_text`, reruns `gui_settings_general`'s
+responsive layout check at 1.5x text. Run all seven with:
 
 ```sh
 ctest --preset dev -R '^gui_settings_'
