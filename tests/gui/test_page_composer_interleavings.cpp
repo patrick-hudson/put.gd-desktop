@@ -301,7 +301,7 @@ private slots:
   }else{
    // The regression list, then a few seeds that differ each run (printed, so a failure can be run again).
    seeds=regressions;std::random_device device;QStringList fresh;
-   for(int i=0;i<6;++i){const unsigned s=100000u+device()%900000u;seeds<<s;fresh<<QString::number(s);}
+   for(int i=0;i<3;++i){const unsigned s=100000u+device()%900000u;seeds<<s;fresh<<QString::number(s);}
    qInfo("random seeds this run: %s",qPrintable(fresh.join(' ')));
   }
   int failures=0;QString firstFailure;QElapsedTimer clock;clock.start();

@@ -258,9 +258,11 @@ class ProductionCliTests(unittest.IsolatedAsyncioTestCase):
         self.calls.append(request)
         method = request['method']
         result = {'operationId': 'synthetic-operation', 'method': method, 'params': request['params']}
-        # #2179 round 6: the saved draft is at revision 7; a share or discard expecting another is refused.
-        expected = request['params'].get('expectRevision')
-        if method in {'page.share', 'page.draft'} and expected is not None and expected != 7:
+        # #2179 round 6: the saved draft is at revision 7; a share or discard expecting another (by either name) is refused.
+        params = request['params']
+        expected = params.get('expectRevision', params.get('revision'))
+        checked = method == 'page.share' or (method == 'page.draft' and params.get('action') == 'discard')
+        if checked and expected is not None and expected != 7:
             reply = {'schemaVersion': 1, 'requestId': request['requestId'], 'ok': False, 'result': {},
                      'error': {'code': 'page_draft_conflict', 'message': 'The page draft changed since it was read.', 'details': {'revision': 8}}}
             writer.write(json.dumps(reply).encode() + b'\n')
@@ -420,7 +422,8 @@ class ProductionCliTests(unittest.IsolatedAsyncioTestCase):
                 moved = (await session.call_tool('share_page', {'expect_revision': 6})).structured_content
                 self.assertFalse(moved['ok'], moved)
                 self.assertEqual(moved['error']['code'], 'page_draft_conflict', moved)
-        for params, code in (({'fromDraft': True}, None), ({'fromDraft': True, 'expectRevision': 7}, None), ({'fromDraft': True, 'expectRevision': 6}, 'page_draft_conflict')):
+        for params, code in (({'fromDraft': True}, None), ({'fromDraft': True, 'expectRevision': 7}, None), ({'fromDraft': True, 'expectRevision': 6}, 'page_draft_conflict'),
+                             ({'fromDraft': True, 'revision': 6}, 'page_draft_conflict')):
             process = await asyncio.create_subprocess_exec(
                 self.cli, '--socket', self.socket, '--params-stdin', 'page.share',
                 stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)

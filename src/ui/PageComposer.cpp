@@ -1045,7 +1045,9 @@ void PageComposer::discard(bool askFirst,std::function<void(Error)> done){
  // Asks only when there is typed work to lose; an untyped draft discards at once.
  if(askFirst&&typed()&&!ask("Discard draft — put.gd","Discard this draft?\nIts title and captions are lost.","Discard")){if(done)done({"cancelled","Discard was cancelled.",{}});return;}
  // Until the discard is answered the draft can't change under it (#2179 Sol S13).
- saveDelay_->stop();dirty_=false;discarding_=true;discardExpect_=revision_;updateLocks();
+ saveDelay_->stop();dirty_=false;discarding_=true;
+ // A window that hasn't read the draft yet names no revision (the resident then empties whatever is there, as before).
+ if(revision_>=0)discardExpect_=revision_;else discardExpect_.reset();updateLocks();
  // Work waiting for edits to be saved (an agent's command, an add about to go out) is refused now: those edits are
  // being discarded, and it must not go on while the discard is outstanding.
  {auto waiting=std::exchange(afterSave_,{});const Error refused{"control_unavailable","The draft is being discarded.",{}};for(auto& callback:waiting)callback(refused);}
@@ -1055,7 +1057,8 @@ void PageComposer::discard(bool askFirst,std::function<void(Error)> done){
  // The resident empties the draft only at the revision the person confirmed (or this window's own save of it made):
  // a draft another writer moved on is never discarded unseen (#2179 Sol S20).
  const auto send=[this,done,unlock]{
-  session_.request("page.draft",{{"action","discard"},{"expectRevision",double(*discardExpect_)}},this,[this,done,unlock,answered=std::make_shared<bool>(false)](Error error,QJsonObject answer){
+  QJsonObject params{{"action","discard"}};if(discardExpect_)params["expectRevision"]=double(*discardExpect_);
+  session_.request("page.draft",params,this,[this,done,unlock,answered=std::make_shared<bool>(false)](Error error,QJsonObject answer){
    if(std::exchange(*answered,true))return;
    if(error.code=="page_draft_conflict"){
     // Nothing was discarded: the newer draft shows with this person's edits still on it, and they are saved.
@@ -1072,7 +1075,7 @@ void PageComposer::discard(bool askFirst,std::function<void(Error)> done){
  // what the person confirmed meanwhile (another writer), they are asked again.
  if(saving_){afterSave_.append([this,done,unlock,send,moved](Error error){
    if(error.code=="page_draft_conflict"){unlock(true);if(done)done(error);return;}
-   if(revision_!=*discardExpect_){unlock(true);setStatus(QStringLiteral("The draft changed. Check it, then discard it again."),true);if(done)done(moved);return;}
+   if(discardExpect_&&revision_!=*discardExpect_){unlock(true);setStatus(QStringLiteral("The draft changed. Check it, then discard it again."),true);if(done)done(moved);return;}
    send();});return;}
  send();
 }

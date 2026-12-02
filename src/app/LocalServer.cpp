@@ -241,7 +241,9 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
     &&(!p.contains("profileId")||string(p,"profileId",64))&&(!p.contains("sensitiveText")||p["sensitiveText"]=="prompt"||p["sensitiveText"]=="report")
     // #2179: the draft revision the window showed (expectRevision, or its older name revision), only with fromDraft:
     // a whole number.
-    &&(!p.contains("revision")||(p.contains("fromDraft")&&whole("revision")))&&(!p.contains("expectRevision")||(p.contains("fromDraft")&&whole("expectRevision")));
+    &&(!p.contains("revision")||(p.contains("fromDraft")&&whole("revision")))&&(!p.contains("expectRevision")||(p.contains("fromDraft")&&whole("expectRevision")))
+    // One name or the other, never both (two values would leave one unchecked).
+    &&!(p.contains("revision")&&p.contains("expectRevision"));
    if(valid&&p.contains("items")){const auto items=p["items"].toArray();valid=p["items"].isArray()&&!items.isEmpty()&&items.size()<=PageService::maximumItems;
     for(const auto& value:items){const auto item=value.toObject();valid=valid&&value.isObject()&&fields(item,{"historyId"},{"caption"})&&string(item,"historyId",128)&&(!item.contains("caption")||(item["caption"].isString()&&item["caption"].toString().size()<=PageService::maximumCaption));}}
    const auto encrypt=p["encrypt"].toObject();
@@ -258,6 +260,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
    const auto wholeAt=[&](const char* key){const auto v=p[key];return v.isDouble()&&v.toDouble()>=0&&v.toDouble()==double(v.toInteger());};
    const bool valid=p["action"].isString()&&(action=="set"?fields(p,{"action","draft","revision"})&&p["draft"].isObject()&&wholeAt("revision")
     :action=="discard"?fields(p,{"action"},{"revision","expectRevision"})&&(!p.contains("revision")||wholeAt("revision"))&&(!p.contains("expectRevision")||wholeAt("expectRevision"))
+     &&!(p.contains("revision")&&p.contains("expectRevision"))
     :action=="get"&&fields(p,{"action"}));
    if(!valid){reply(invalid(),{});return;}
    pages_->draft(action,p,std::move(reply));return;
