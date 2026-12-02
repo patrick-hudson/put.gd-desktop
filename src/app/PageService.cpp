@@ -7,6 +7,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QPointer>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QTimer>
 #include <algorithm>
@@ -83,7 +84,8 @@ public:
   // A row that came from a page must still be the bytes the page held (a redacted item's original never is).
   if(!expected.isEmpty()&&expected!=sha){out.reason="covered_gone";return out;}
   source.operationId=operationId;source.sha256=sha;source.bytes=bytes;source.type=record.value("mime").toString();
-  if(source.name.isEmpty())source.name=PageService::pageName(record,settings_);
+  // A row added before #2288 may carry the stored name with put.gd's UUID suffix: it shows the item's own name too.
+  if(source.name.isEmpty()||source.name==record.value("candidate").toString())source.name=PageService::pageName(record,settings_);
   source.video=source.type.startsWith("video/");
   const auto& op=operation(operationId);
   for(const auto& item:op.items){
@@ -182,15 +184,21 @@ QJsonObject PageService::withRowIds(QJsonObject draft,const QHash<QString,QStrin
  if(any)draft["rows"]=rows;if(assigned)*assigned=any;return draft;
 }
 QString PageService::pageName(const QJsonObject& record,const Settings& settings) {
+ Artifact artifact;artifact.id=record.value("id").toString();artifact.name=record.value("name").toString();artifact.mime=record.value("mime").toString();
+ artifact.category=record.value("category").toString();artifact.bytes=qint64(record.value("bytes").toDouble());artifact.namingPrepared=record.value("namingPrepared").toBool();
+ // The name its upload would get now under File names.
+ const auto own=[&]{const auto fresh=UploadNaming::candidate(artifact,settings.namingMode,false,255,settings.randomName);return fresh.isEmpty()?artifact.name:fresh;};
  QString name;
  // An encrypted upload went out under a random .html name: the item's own name is the one a page shows.
- if(!record.value("encrypted").toBool()&&record.value("uploadStatus").toString()=="uploaded")name=record.value("candidate").toString();
- if(name.isEmpty()){
-  Artifact artifact;artifact.id=record.value("id").toString();artifact.name=record.value("name").toString();artifact.mime=record.value("mime").toString();
-  artifact.category=record.value("category").toString();artifact.bytes=qint64(record.value("bytes").toDouble());artifact.namingPrepared=record.value("namingPrepared").toBool();
-  name=UploadNaming::candidate(artifact,settings.namingMode,false,255,settings.randomName);
-  if(name.isEmpty())name=artifact.name;
+ if(!record.value("encrypted").toBool()&&record.value("uploadStatus").toString()=="uploaded"){
+  name=record.value("candidate").toString();
+  // #2288: an upload whose name was already taken at the destination went out as NAME-<UUID>.EXT. The page holds its
+  // own copy, so it shows NAME.EXT, as History does, when that is the name File names gives the item: never the UUID
+  // put.gd added only to step around the taken name, and never a name File names wouldn't give (Random names stays random).
+  static const QRegularExpression taken(QStringLiteral("^(.+)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\\.[^.]*)?$"));
+  if(const auto match=taken.match(name);match.hasMatch())if(const auto base=match.captured(1)+match.captured(2);base==own())name=base;
  }
+ if(name.isEmpty())name=own();
  name=encrypt::pageItemName(name);
  return name.isEmpty()?QStringLiteral("item"):name;
 }

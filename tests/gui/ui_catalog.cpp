@@ -533,6 +533,14 @@ QJsonObject answer(const QString& title,const QList<Item>& items,const QJsonArra
   if(!item.preview.isEmpty())r["previewPath"]=item.preview;if(!item.reason.isEmpty())r["reason"]=item.reason;resolved.append(r);}
  return QJsonObject{{"revision","synthetic-1"},{"draft",QJsonObject{{"title",title},{"profileId",profile},{"encrypt",encrypt},{"rows",rows},{"fromPage",""},{"editKind",""}}},{"rows",resolved},{"destinations",destinations},{"defaultProfileId",defaultProfile}};
 }
+// #2288: N numbered captures, one with a long name and every third captioned, for the window's opening size.
+QList<Item> numbered(int n,const std::function<QString(int)>& preview){
+ QList<Item> out;for(int i=0;i<n;++i)out.append({i==2?QStringLiteral("settings-destinations-encrypted-links-card.png"):QStringLiteral("capture-%1.png").arg(i+1,2,10,QLatin1Char('0')),"image/png",180000+i*7000,i%3==0?QStringLiteral("Step %1.").arg(i+1):QString(),preview(i%8)});
+ return out;
+}
+// The free area of a 1080p screen under a 40 px panel: the catalog's composers size themselves in it, since the
+// offscreen screen is 800×600.
+constexpr QSize screenRoom{1920,1040};
 }
 int main(int argc,char** argv){
  if(argc>=2&&qstrcmp(argv[1],"--merge")==0){
@@ -806,10 +814,15 @@ int main(int argc,char** argv){
   {auto uploader=pagecatalog::destination("synthetic-zipline","Zipline","custom-http","failed","off",false);
    uploader["check"]=QJsonObject{{"state","failed"},{"reason","The link address isn't https. On plain http anyone on the network path could replace the page."}};
    if(!grabComposer("page-composer-check-failed",pagecatalog::answer("Release notes",{guide[0],guide[1],guide[2]},{uploader},"synthetic-zipline",false)))return false;}
+  // #2288: the size it opens at on a 1080p screen, at that width and at its narrowest: one item is no taller than it
+  // needs, six show whole, twenty take 85% of the screen's height and the list scrolls.
+  for(const int n:{1,6,20}){const auto answer=pagecatalog::answer("Release notes",pagecatalog::numbered(n,preview),{team},"synthetic-team",false);
+   if(!grabComposer(QStringLiteral("page-composer-items-%1").arg(n),answer))return false;
+   if(!grabComposer(QStringLiteral("page-composer-items-%1-narrow").arg(n),answer,{},[](PageComposer& c){c.resize(c.minimumWidth(),c.height());}))return false;}
   return true;
  };
  const auto composerGate=[&]{return composerStates([&](const QString& name,const QJsonObject& answer,const ComposerStep& prepare,const ComposerStep& shown){
-  PageComposer composer(fixture.session);composer.setLive(false);composer.apply(answer);if(prepare)prepare(composer);composer.show();
+  PageComposer composer(fixture.session);composer.setLive(false);composer.setScreenRoom(pagecatalog::screenRoom);composer.apply(answer);if(prepare)prepare(composer);composer.show();
   if(!waitUntil([&]{return !composer.previewsLoading();}))return false;putgd::test::settle(200);app.processEvents();
   // As the capture does: the theme-switched state is checked after its switch.
   if(shown){shown(composer);putgd::test::settle(200);app.processEvents();}
@@ -886,10 +899,20 @@ int main(int argc,char** argv){
    const auto preview=data.filePath("synthetic-preview-0.png");
    auto answer=pagecatalog::answer("Reset a destination",{{"settings-destinations.png","image/png",182311,"Open Settings → Destinations.",preview},{"forget-menu.png","image/png",90112,{},data.filePath("synthetic-preview-1.png")}},
     {pagecatalog::destination("synthetic-team","Team bucket","s3","untested","passphrase")},"synthetic-team",true);
-   PageComposer composer(fixture.session);composer.setLive(false);composer.apply(answer);composer.resize(Ui::scaled(420),Ui::scaled(560));composer.show();
+   PageComposer composer(fixture.session);composer.setLive(false);composer.setScreenRoom(pagecatalog::screenRoom);composer.apply(answer);composer.show();composer.resize(Ui::scaled(420),Ui::scaled(560));
    if(!waitUntil([&]{return !composer.previewsLoading();}))return 2;putgd::test::settle(300);app.processEvents();
    const auto image=steadyGrab(composer);if(!image.save(catalogShard().path(output,"page-composer-large-text.png")))return 2;
    captures.append(QJsonObject{{"file","page-composer-large-text.png"},{"width",image.width()},{"height",image.height()}});composer.hide();
+  }
+  // #2288: the size the composer opens at on a 1080p screen at enlarged text, for 1, 6 and 20 items, at that width and
+  // at its narrowest.
+  for(const int n:{1,6,20})for(const bool narrow:{false,true}){
+   const auto answer=pagecatalog::answer("Release notes",pagecatalog::numbered(n,[&](int i){return data.filePath(QString("synthetic-preview-%1.png").arg(i));}),{pagecatalog::destination("synthetic-team","Team bucket","s3","passed")},"synthetic-team",false);
+   PageComposer composer(fixture.session);composer.setLive(false);composer.setScreenRoom(pagecatalog::screenRoom);composer.apply(answer);composer.show();if(narrow)composer.resize(composer.minimumWidth(),composer.height());
+   if(!waitUntil([&]{return !composer.previewsLoading();}))return 2;putgd::test::settle(300);app.processEvents();
+   const auto name=QStringLiteral("page-composer-items-%1%2-large-text.png").arg(n).arg(narrow?"-narrow":"");
+   const auto image=steadyGrab(composer);if(!image.save(catalogShard().path(output,name)))return 2;
+   captures.append(QJsonObject{{"file",name},{"width",image.width()},{"height",image.height()}});composer.hide();
   }
   // #2151: the three pages split from Capture at enlarged text, at the default and the minimum window
   // size: rail names wrap rather than elide, the kinds show with the check on, and the no-output
@@ -1682,7 +1705,7 @@ int main(int argc,char** argv){
   // #2179 Share as one page: the composer over fixed draft answers (composerStates, above).
   {
    const auto grabComposer=[&](const QString& name,const QJsonObject& answer,const std::function<void(PageComposer&)>& prepare={},const std::function<void(PageComposer&)>& shown={}){
-    PageComposer composer(fixture.session);composer.setLive(false);composer.apply(answer);if(prepare)prepare(composer);composer.show();
+    PageComposer composer(fixture.session);composer.setLive(false);composer.setScreenRoom(pagecatalog::screenRoom);composer.apply(answer);if(prepare)prepare(composer);composer.show();
     if(!waitUntil([&]{return !composer.previewsLoading();}))return false;putgd::test::settle(200);app.processEvents();
     if(shown){shown(composer);putgd::test::settle(200);app.processEvents();}
     const auto image=steadyGrab(composer);if(!image.save(catalogShard().path(output,name+".png"))||!native.step(composer,name)||!writeInventory(output,name,composer))return false;

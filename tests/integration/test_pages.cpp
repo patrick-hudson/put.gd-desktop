@@ -97,6 +97,36 @@ class PagesTest:public QObject {
  Q_OBJECT
 private slots:
  void initTestCase() {QVERIFY(QFileInfo(QStringLiteral(PUTGD_CLI_PATH)).isExecutable());}
+ // #2288: a plain upload whose name was already taken at the destination went out with put.gd's UUID suffix; the
+ // page (and the composer) name the item as History does. A name File names wouldn't give stays as uploaded.
+ void pageNameDropsTheSuffixOfATakenName() {
+  Settings settings;settings.namingMode="original";
+  const QJsonObject record{{"id","x"},{"name","image-100.jpg"},{"mime","image/jpeg"},{"category","images"},{"bytes",420000},{"namingPrepared",true},{"uploadStatus","uploaded"},{"candidate","image-100-d7725f94-45a9-443d-9f57-5a653d5f90d7.jpg"}};
+  QCOMPARE(PageService::pageName(record,settings),QString("image-100.jpg"));
+  auto renamed=record;renamed["candidate"]="Q7mz2PaX0bLk.jpg";QCOMPARE(PageService::pageName(renamed,settings),QString("Q7mz2PaX0bLk.jpg"));
+  // Random names: the item's own name is never what its upload would be called, so the uploaded name stays.
+  auto random=record;random["namingPrepared"]=false;settings.namingMode="generated";
+  QCOMPARE(PageService::pageName(random,settings),QString("image-100-d7725f94-45a9-443d-9f57-5a653d5f90d7.jpg"));
+ }
+ // #2288: the same name uploaded twice: the second went out as one-<UUID>.png. The draft row and the page show it as
+ // one.png, as History does; the object it was stored as stays where its link points.
+ void aTakenNamesSuffixNeverReachesThePage() {
+  Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto first=f.upload("one.png",png('a')),second=f.upload("one.png",png('c'));QVERIFY(!first.isEmpty()&&!second.isEmpty());
+  const auto stored=f.detail(second).value("candidate").toString();
+  QVERIFY2(QRegularExpression("^one-[0-9a-f-]{36}\\.png$").match(stored).hasMatch(),qPrintable(stored));
+  const auto row=f.call([&](JsonReply r){f.pages->addToDraft(QStringList{second},r);});
+  QCOMPARE(row.value("draft").toObject().value("rows").toArray().first().toObject().value("name").toString(),QString("one.png"));
+  QCOMPARE(row.value("rows").toArray().first().toObject().value("uploadedName").toString(),QString("one.png"));
+  const auto [error,id]=f.share({{"items",QJsonArray{QJsonObject{{"historyId",second}}}},{"encrypt",QJsonObject{{"enabled",false}}}});QVERIFY2(!error,qPrintable(error.message));
+  const auto op=f.wait(id);QCOMPARE(op.stateName(),QString("completed"));const auto page=op.items.first();
+  encrypt::ParsedPage parsed;QVERIFY(!encrypt::parsePage(f.provider->file(page.candidate),parsed));
+  const auto plain=QByteArray::fromBase64(parsed.base64);const auto meta=qFromBigEndian<quint32>(plain.constData());
+  QBuffer bundle;bundle.setData(plain.mid(4+meta));QVERIFY(bundle.open(QIODevice::ReadOnly));encrypt::PageManifest shown;QVERIFY(!encrypt::readPageBundleHead(bundle,bundle.size(),shown));
+  // The page shows and downloads it as one.png; the item's own upload is untouched under its stored name and link.
+  QCOMPARE(shown.items.first().name,QString("one.png"));
+  QCOMPARE(f.provider->file(stored),png('c'));QCOMPARE(f.detail(second).value("candidate").toString(),stored);
+ }
  // A plain page is one ordinary upload under a random .html name, never recorded as encrypted, and Keep a local
  // copy never archives it (its items have their own local copies).
  void plainPageUploadsOnceUnderARandomNameAndIsNeverArchived() {
