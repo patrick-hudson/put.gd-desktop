@@ -388,8 +388,8 @@ set` must name the revision it read; `discard` and a share of the draft may name
 do, a draft that moved on is refused with `page_draft_conflict`, whose `details.current` is the whole
 current draft answer, so the caller can rebase on it without another read. `page.addToDraft` takes no
 revision: it appends to whatever the draft is. A change that was saved (a `set`, a `discard` or an
-add) answers with the revision and draft it committed, even when another writer changed the draft
-before it was answered. That writer's change is a newer revision and reaches callers as a draft
+add) answers with the revision it committed, and a `set` or an add also with the draft it made, even
+when another writer changed the draft before it was answered. That writer's change is a newer revision and reaches callers as a draft
 change, never as a conflict on the earlier one, so a caller never repeats a change that was already
 made.
 
