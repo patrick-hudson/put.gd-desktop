@@ -527,7 +527,11 @@ void PageComposer::alignFacts(){
  QJsonArray aligned;const auto rows=draft_.value("rows").toArray();for(int i=0;i<rows.size();++i)aligned.append(facts_.value(rowIdOf(rows.at(i).toObject(),i)));rows_=aligned;
 }
 void PageComposer::reshow(QStringList* lost){
+ // Marked rows follow their rowIds into the draft shown next, so a newer draft that removed or reordered rows never
+ // moves an add's highlighting onto other rows (#2286 cubic).
+ QStringList markedIds;{const auto before=draft_.value("rows").toArray();for(int i:std::as_const(marked_))if(i<before.size())markedIds<<rowIdOf(before.at(i).toObject(),i);}
  draft_=withEdits(base_,lost);forgetGoneRows();alignFacts();
+ {marked_.clear();const auto now=draft_.value("rows").toArray();for(int i=0;i<int(now.size());++i)if(markedIds.contains(rowIdOf(now.at(i).toObject(),i)))marked_.insert(i);}
  if(title_->text()!=draft_.value("title").toString()){const QSignalBlocker block(title_);title_->setText(draft_.value("title").toString());}
  syncRows();updateLines();updateBand();
 }
