@@ -294,9 +294,9 @@ command band and the status band don't change with them.
   answer all run down the left column, then the right. Only placing the
   sections chooses the split, and it is chosen again only when the column count
   changes, a section is shown or hidden, or rows stack or unstack as a resize
-  settles. A disclosure inside a section opening or closing, or the window
-  widening within two columns, keeps the split: nothing moves to the other
-  column. The right column takes any odd
+  settles. A disclosure inside a section opening or closing keeps the split, and
+  so does the window widening within two columns unless its rows stack or
+  unstack: nothing moves to the other column under the pointer. The right column takes any odd
   pixel, so it ends at the content's edge. The page
   heading and its introduction span both columns.
 - **Hotkeys splits sooner and stays narrower.** Its rows sit in one card per
@@ -346,8 +346,8 @@ History list, wide:  [list .....................................]  [details: 30%
 ```
 
 The breakpoints were measured, not estimated, on catalog renders: a one-off run
-of the `widths` part at 1530 px (1.0x text) and 2200 px (1.5x text) windows, just
-past each switch, showed every Settings card keeping its rows inline in two
+of the `widths` part at 1530 px (1.0x text, just past the switch) and 2200 px
+(1.5x text) windows showed every Settings card keeping its rows inline in two
 columns, and the regular renders show the same at 1920 px with 1.5x text. The catalog's `widths` part renders every page at
 the minimum, default and two wide sizes at both text sizes
 ([UI catalog](ui-catalog.md#window-widths)), and `responsiveLayoutFollowsTheWindow`
