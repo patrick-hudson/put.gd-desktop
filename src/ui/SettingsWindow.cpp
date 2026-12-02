@@ -4535,11 +4535,20 @@ void SettingsWindow::encryptedLinksCommand(const QJsonObject& params,std::functi
  // #2131: another client's change the resident has announced is read first. Driven from the stale
  // copy, a mode change would be saved against the old revision and refused as a conflict.
  // The destination shown now is the one meant, even if reading the change selects another.
- auto command=params;if(command["profileId"].toString().isEmpty()&&profileIndex_>=0)command["profileId"]=profileId_->text();
- // The whole command, the wait included, answers within the resident's 10 s deadline (UiProcessController).
+ auto command=params;
+ if(command["profileId"].toString().isEmpty()&&destinationPage_&&destinationPage_->isVisible()){if(profileIndex_<0){reply({"profile_not_found","Select a destination first.",{}},{});return;}command["profileId"]=profileId_->text();}
+ // The whole command, the wait included, answers within the resident's 10 s deadline
+ // (UiProcessController): an answer after it would fail the window as ui_protocol, so a later one is
+ // dropped and the resident answers with its own timeout.
  QElapsedTimer started;started.start();auto pending=std::make_shared<std::function<void(Error,QJsonObject)>>(std::move(reply));
- QTimer::singleShot(8000,this,[pending]{if(auto late=std::exchange(*pending,{}))late({"settings_not_saved",QStringLiteral("Encrypted links wasn't changed: Settings hasn't read a change made elsewhere yet. Try again."),{}},{});});
- settings_.whenCurrent([g=QPointer<SettingsWindow>(this),command,pending,started]{auto reply=std::exchange(*pending,{});if(!reply)return;if(!g){reply({"ui_view_closed","Open Destinations before driving it.",{}},{});return;}g->driveEncryptedLinks(command,std::move(reply),int(qMax<qint64>(0,8000-started.elapsed())));});
+ const Error unread{"settings_not_saved",QStringLiteral("Encrypted links wasn't changed: Settings hasn't read a change made elsewhere yet. Try again."),{}};
+ QTimer::singleShot(8000,this,[pending,unread]{if(auto late=std::exchange(*pending,{}))late(unread,{});});
+ settings_.whenCurrent([g=QPointer<SettingsWindow>(this),command,pending,started,unread]{
+  auto reply=std::exchange(*pending,{});if(!reply)return;
+  if(started.elapsed()>=8000){reply(unread,{});return;}
+  if(!g){reply({"ui_view_closed","Open Destinations before driving it.",{}},{});return;}
+  g->driveEncryptedLinks(command,[reply,started](Error e,QJsonObject state){if(started.elapsed()<9500)reply(e,state);},int(8000-started.elapsed()));
+ });
 }
 void SettingsWindow::driveEncryptedLinks(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply,int budgetMs){
  if(!destinationPage_||!destinationPage_->isVisible()){reply({"ui_view_closed","Open Destinations before driving it.",{}},{});return;}
