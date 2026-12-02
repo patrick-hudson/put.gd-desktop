@@ -2,6 +2,7 @@
 // wrong order, a page meant to be encrypted shared plain, typed captions lost, Share offered when it can't work, and
 // agents unable to drive what a person can. The resident's own page rules (bytes, pins, building) are tested with it.
 #include <QApplication>
+#include <QFocusEvent>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLineEdit>
@@ -34,12 +35,19 @@ public:
  // With holdGets, each page.draft get reads the draft at once (as the resident answers in order) but its answer
  // waits in `held` too.
  bool holdGets=false;
+ // The next page.addToDraft is refused as a conflict after another writer's change (as when one lands while the
+ // resident pins the added items).
+ bool conflictNextAdd=false;
  // Answers held by "method" or "method:action": decided at once, or when released for those also in decideLater.
  QSet<QString> hold,decideLater;
  // Another writer (an agent, History) changes the draft behind the window's back.
  void changeElsewhere(const QString& caption){auto rows=draft.value("rows").toArray();auto row=rows[0].toObject();row["caption"]=caption;rows[0]=row;draft["rows"]=rows;++revision;}
- QJsonObject answer()const{
-  QJsonArray resolved;for(const auto& v:draft.value("rows").toArray()){auto r=items.value(v.toObject().value("historyId").toString());r.remove("name");r.remove("type");r.remove("bytes");if(!r.contains("available"))r["available"]=true;resolved.append(r);}
+ // As the resident (#2179 round 6): every row has a rowId of its own, kept through every change.
+ int rowIds=0;
+ void stamp(){auto rows=draft.value("rows").toArray();QSet<QString> used;for(qsizetype i=0;i<rows.size();++i){auto r=rows[i].toObject();const auto id=r.value("rowId").toString();if(!id.isEmpty()&&!used.contains(id)){used.insert(id);continue;}r["rowId"]=QStringLiteral("r%1").arg(++rowIds);used.insert(r["rowId"].toString());rows[i]=r;}draft["rows"]=rows;}
+ static bool at(const QJsonObject& p,int revision){const auto v=p.contains("expectRevision")?p.value("expectRevision"):p.value("revision");return v.isDouble()&&v.toInteger()==revision;}
+ QJsonObject answer(){
+  stamp();QJsonArray resolved;for(const auto& v:draft.value("rows").toArray()){auto r=items.value(v.toObject().value("historyId").toString());r.remove("name");r.remove("type");r.remove("bytes");if(!r.contains("available"))r["available"]=true;resolved.append(r);}
   return {{"revision",double(revision)},{"draft",draft},{"rows",resolved},{"destinations",destinations},{"defaultProfileId",defaultProfile}};
  }
  QStringList methods()const{QStringList out;for(const auto& c:calls)out<<c.first+(c.second.contains("action")?":"+c.second.value("action").toString():QString());return out;}
@@ -60,16 +68,19 @@ private:
   if(method=="page.draft"){
    const auto action=p.value("action").toString();
    if(action=="get")return answer();
-   if(action=="discard"){if(p.contains("revision")&&(!p.value("revision").isDouble()||p.value("revision").toInteger()!=revision)){error={"page_draft_conflict","The draft changed.",{{"current",answer()}}};return {};}draft=QJsonObject{{"title",""},{"profileId",""},{"encrypt",QJsonValue::Null},{"rows",QJsonArray{}},{"fromPage",""},{"editKind",""}};++revision;return {{"revision",double(revision)}};}
-   if(action=="set"){if(!p.value("revision").isDouble()||p.value("revision").toInteger()!=revision){error={"page_draft_conflict","The draft changed.",{{"current",answer()}}};return {};}draft=p.value("draft").toObject();++revision;return answer();}
+   if(action=="discard"){if((p.contains("revision")||p.contains("expectRevision"))&&!at(p,revision)){error={"page_draft_conflict","The draft changed.",{{"current",answer()}}};return {};}draft=QJsonObject{{"title",""},{"profileId",""},{"encrypt",QJsonValue::Null},{"rows",QJsonArray{}},{"fromPage",""},{"editKind",""}};++revision;return {{"revision",double(revision)}};}
+   if(action=="set"){if(!at(p,revision)){error={"page_draft_conflict","The draft changed.",{{"current",answer()}}};return {};}draft=p.value("draft").toObject();++revision;return answer();}
   }
   if(method=="page.addToDraft"){
+   if(std::exchange(conflictNextAdd,false)){changeElsewhere("Theirs");error={"page_draft_conflict","The draft changed.",{{"current",answer()}}};return {};}
    auto rows=draft.value("rows").toArray();int added=0;
    for(const auto& id:p.value("historyIds").toArray()){const auto item=items.value(id.toString());rows.append(QJsonObject{{"historyId",id.toString()},{"caption",""},{"name",item.value("name").toString()},{"type",item.value("type").toString()},{"bytes",item.value("bytes").toInteger()},{"sha256",QString(64,'0')}});++added;}
    draft["rows"]=rows;++revision;auto out=answer();out["added"]=added;out["leftOut"]=QJsonArray{};return out;
   }
   // As the resident: a share names the revision the window showed, and a changed draft is refused.
-  if(method=="page.share"){if(!p.value("revision").isDouble()||p.value("revision").toInteger()!=revision){error={"page_draft_conflict","The draft changed.",{{"current",answer()}}};return {};}shared.append(draft);return {{"operationId","page-operation"}};}
+  if(method=="page.share"){if(!at(p,revision)){error={"page_draft_conflict","The draft changed.",{{"current",answer()}}};return {};}shared.append(draft);
+   // As the resident: the shared draft is emptied, and the answer says at which revision.
+   draft=QJsonObject{{"title",""},{"profileId",""},{"encrypt",QJsonValue::Null},{"rows",QJsonArray{}},{"fromPage",""},{"editKind",""}};++revision;return {{"operationId","page-operation"},{"draftRevision",double(revision)}};}
   if(method=="page.inspect")return pageInspect;
   if(method=="history.detail")return historyDetail;
   error={"unknown_method","Not part of this test.",{}};return {};
@@ -256,6 +267,8 @@ private slots:
   QCOMPARE(h.composer.state().value("revision").toInteger(),qint64(before+1));
   QCOMPARE(h.composer.state().value("rows").toArray().first().toObject().value("caption").toString(),QString("Mine"));
   QCOMPARE(h.captions()[0]->toPlainText(),QString("Mine"));
+  // #2179 Sol S21: the older read's answer still ends the wait: Share is offered again.
+  PUTGD_TRY_VERIFY(h.composer.state().value("shareEnabled").toBool());
  }
  // #2179 Sol S6: two Edit page requests overlap before the window has read the draft. Both finish and the window
  // loads; neither request's read restarts the other's for ever (a composer that never loads is silent).
@@ -377,6 +390,89 @@ private slots:
   QCoreApplication::processEvents();
   h.resident.holdSets=false;h.resident.held.takeFirst()();
   PUTGD_TRY_COMPARE(h.composer.state().value("destination").toObject().value("check").toObject().value("state").toString(),QString("failed"));
+ }
+ // #2179 Sol S17: the person types a new title, its save goes out, and they change it back before the save answers.
+ // Changing back is an edit too: the save's answer never puts the abandoned title back, and the reverted one is saved.
+ void anEditBackToAnEarlierValueIsKept(){
+  Harness h;h.resident.draft["title"]="A";QVERIFY(h.open());PUTGD_TRY_COMPARE(h.captions().size(),3);
+  auto* title=h.composer.findChild<QLineEdit*>("pageTitle");QVERIFY(title);QCOMPARE(title->text(),QString("A"));
+  h.resident.holdSets=true;title->setFocus();title->end(false);QTest::keyClicks(title,"B");
+  PUTGD_TRY_COMPARE(int(h.resident.held.size()),1);QCOMPARE(h.resident.draft.value("title").toString(),QString("AB"));
+  QTest::keyClick(title,Qt::Key_Backspace);QCOMPARE(title->text(),QString("A"));
+  h.resident.holdSets=false;h.resident.held.takeFirst()();
+  QCOMPARE(title->text(),QString("A"));
+  PUTGD_TRY_COMPARE(h.resident.draft.value("title").toString(),QString("A"));QCOMPARE(title->text(),QString("A"));
+ }
+ // #2179 Sol S18: two rows of the same History item (an original and a covered copy) are two rows. Moving one past the
+ // other is a change, and it is saved.
+ void twoRowsOfOneItemReorder(){
+  Harness h({"a.png"});
+  auto rows=h.resident.draft.value("rows").toArray();auto covered=rows[0].toObject();covered["sha256"]=QString(64,'2');rows.append(covered);h.resident.draft["rows"]=rows;
+  QVERIFY(h.open());PUTGD_TRY_COMPARE(h.captions().size(),2);
+  const auto ids=[&]{QStringList out;for(const auto& r:h.resident.draft.value("rows").toArray())out<<r.toObject().value("sha256").toString().left(1);return out;};
+  QCOMPARE(ids(),QStringList({"0","2"}));
+  bool moved=false;h.composer.command({{"action","move"},{"from",1},{"to",0}},[&](Error,QJsonObject){moved=true;});PUTGD_TRY_VERIFY(moved);
+  PUTGD_TRY_COMPARE(ids(),QStringList({"2","0"}));
+ }
+ // #2179 Sol S19: while Share waits on its save, another writer replaces an item with other bytes under the same
+ // History ID, and the window reads that draft before the save answers. The page isn't shared: the person never saw it.
+ void aShareNeverTakesADraftChangedWhileItWaited(){
+  Harness h;QVERIFY(h.open());PUTGD_TRY_COMPARE(h.captions().size(),3);
+  h.resident.holdSets=true;auto* caption=h.captions()[0];caption->setFocus();QTest::keyClicks(caption,"Mine");
+  Error shareError;bool shareDone=false;
+  h.composer.command({{"action","share"}},[&](Error e,QJsonObject){shareError=e;shareDone=true;});
+  PUTGD_TRY_COMPARE(int(h.resident.held.size()),1);
+  auto rows=h.resident.draft.value("rows").toArray();auto row=rows[1].toObject();row["sha256"]=QString(64,'9');row.remove("rowId");rows[1]=row;h.resident.draft["rows"]=rows;++h.resident.revision;
+  h.resident.holdSets=false;const int reads=int(h.resident.methods().count("page.draft:get"));h.composer.load();
+  PUTGD_TRY_VERIFY(int(h.resident.methods().count("page.draft:get"))>reads);QCoreApplication::processEvents();
+  h.resident.held.takeFirst()();
+  PUTGD_TRY_VERIFY(shareDone);QCOMPARE(shareError.code,QString("page_draft_conflict"));
+  QVERIFY(!h.resident.methods().contains("page.share"));QVERIFY(h.resident.shared.isEmpty());
+ }
+ // #2179 Sol S20: Discard waits on a save; another writer adds an item and the window reads it; then the save answers.
+ // The newer draft is never discarded unseen: the person is asked again.
+ void aDiscardNeverEmptiesADraftChangedWhileItWaited(){
+  Harness h;h.resident.items.insert("d.png",item("d.png"));QVERIFY(h.open());PUTGD_TRY_COMPARE(h.captions().size(),3);
+  h.resident.holdSets=true;auto* caption=h.captions()[0];caption->setFocus();QTest::keyClicks(caption,"Mine");
+  QFocusEvent out(QEvent::FocusOut);QCoreApplication::sendEvent(caption,&out);PUTGD_TRY_COMPARE(int(h.resident.held.size()),1);
+  Error discardError;bool discardDone=false;
+  h.composer.command({{"action","discard"},{"confirm",true}},[&](Error e,QJsonObject){discardError=e;discardDone=true;});
+  auto rows=h.resident.draft.value("rows").toArray();rows.append(QJsonObject{{"historyId","d.png"},{"caption",""},{"name","d.png"},{"type","image/png"},{"bytes",1000},{"sha256",QString(64,'0')}});h.resident.draft["rows"]=rows;++h.resident.revision;
+  h.resident.holdSets=false;const int reads=int(h.resident.methods().count("page.draft:get"));h.composer.load();
+  PUTGD_TRY_VERIFY(int(h.resident.methods().count("page.draft:get"))>reads);QCoreApplication::processEvents();
+  h.resident.held.takeFirst()();
+  PUTGD_TRY_VERIFY(discardDone);QCOMPARE(discardError.code,QString("page_draft_conflict"));
+  QVERIFY(!h.resident.methods().contains("page.draft:discard"));QCOMPARE(h.resident.draft.value("rows").toArray().size(),4);
+ }
+ // #2179 Sol S22: a repeated answer of an older read never puts back destination facts a newer read brought.
+ void aRepeatedOlderReadNeverRestoresOlderFacts(){
+  Harness h;QVERIFY(h.open());PUTGD_TRY_COMPARE(h.captions().size(),3);
+  h.resident.holdGets=true;h.composer.load();PUTGD_TRY_COMPARE(int(h.resident.held.size()),1);h.resident.holdGets=false;
+  const auto older=h.resident.held.takeFirst();older();
+  h.resident.destinations={destination("team","failed")};h.composer.load();
+  PUTGD_TRY_COMPARE(h.composer.state().value("destination").toObject().value("check").toObject().value("state").toString(),QString("failed"));
+  older();QCoreApplication::processEvents();
+  QCOMPARE(h.composer.state().value("destination").toObject().value("check").toObject().value("state").toString(),QString("failed"));
+ }
+ // #2179 Sol S23: a Discard answered after a read already showed the emptied draft still clears what the window shows
+ // (the title typed before Discard included).
+ void aDiscardClearsTheWindowEvenAfterARead(){
+  Harness h;QVERIFY(h.open());PUTGD_TRY_COMPARE(h.captions().size(),3);
+  auto* title=h.composer.findChild<QLineEdit*>("pageTitle");title->setFocus();QTest::keyClicks(title,"Gone");
+  h.resident.hold={"page.draft:discard"};bool discarded=false;
+  h.composer.command({{"action","discard"},{"confirm",true}},[&](Error,QJsonObject){discarded=true;});
+  PUTGD_TRY_COMPARE(int(h.resident.held.size()),1);
+  h.composer.load();PUTGD_TRY_COMPARE(h.composer.state().value("revision").toInteger(),qint64(h.resident.revision));
+  h.resident.hold.clear();h.resident.held.takeFirst()();
+  PUTGD_TRY_VERIFY(discarded);
+  QCOMPARE(title->text(),QString());QCOMPARE(h.composer.state().value("title").toString(),QString());QCOMPARE(h.composer.state().value("rows").toArray().size(),0);
+ }
+ // #2179 Sol S23: an add refused as a conflict brings the other writer's draft, and the window shows it.
+ void anAddConflictShowsTheDraftItBrings(){
+  Harness h;h.resident.items.insert("d.png",item("d.png"));QVERIFY(h.open());PUTGD_TRY_COMPARE(h.captions().size(),3);
+  h.resident.conflictNextAdd=true;
+  QCOMPARE(h.command({{"action","add"},{"historyIds",QJsonArray{"d.png"}}}).value("error").toString(),QString("page_draft_conflict"));
+  QCOMPARE(h.captions()[0]->toPlainText(),QString("Theirs"));QCOMPARE(h.composer.state().value("revision").toInteger(),qint64(h.resident.revision));
  }
  // A destination the person chose for the draft that can no longer show pages (or is gone) stays chosen and
  // blocks Share; the page never goes to another bucket on its own (council round 2: a wrong-bucket share is silent).

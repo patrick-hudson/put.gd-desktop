@@ -30,6 +30,10 @@ public:
  void setRepinGateForTesting(std::function<void(Error&)> gate) {repinGateForTesting_=std::move(gate);}
  // The draft's shape, as page.draft set takes it; invalid_request when it is wrong.
  static Error validateDraft(const QJsonObject&);
+ // #2179 round 6: every row of the draft has a rowId, the resident's own name for it (opaque, unique within the draft,
+ // never made twice). A row keeps the one it carries; a row without one, or with one an earlier row of the draft
+ // already has, gets a new one. The window keys rows, captions, order and removals by it.
+ static QJsonObject withRowIds(QJsonObject draft,bool* assigned=nullptr);
  // The name an item goes on a page under: the one it was uploaded under, else the one its upload would get now.
  static QString pageName(const QJsonObject& record,const Settings&);
 signals:

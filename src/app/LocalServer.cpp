@@ -235,11 +235,13 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(!pages_){reply({"page_unavailable","This resident can't share pages.",{}},{});return;}
   const auto oneLine=[](const QString& text){return !text.contains('\n')&&!text.contains('\r');};
   if(method=="page.share") {
-   bool valid=fields(p,{},{"items","fromDraft","revision","title","profileId","encrypt","sensitiveText"})&&(p.contains("items")!=p.contains("fromDraft"))
+   const auto whole=[&](const char* key){return p[key].isDouble()&&p[key].toDouble()>=0&&p[key].toDouble()==double(p[key].toInteger());};
+   bool valid=fields(p,{},{"items","fromDraft","revision","expectRevision","title","profileId","encrypt","sensitiveText"})&&(p.contains("items")!=p.contains("fromDraft"))
     &&(!p.contains("fromDraft")||p["fromDraft"]==true)&&(!p.contains("title")||(p["title"].isString()&&p["title"].toString().size()<=PageService::maximumTitle&&oneLine(p["title"].toString())))
     &&(!p.contains("profileId")||string(p,"profileId",64))&&(!p.contains("sensitiveText")||p["sensitiveText"]=="prompt"||p["sensitiveText"]=="report")
-    // #2179: the draft revision the window showed, only with fromDraft: a whole number.
-    &&(!p.contains("revision")||(p.contains("fromDraft")&&p["revision"].isDouble()&&p["revision"].toDouble()>=0&&p["revision"].toDouble()==double(p["revision"].toInteger())));
+    // #2179: the draft revision the window showed (expectRevision, or its older name revision), only with fromDraft:
+    // a whole number.
+    &&(!p.contains("revision")||(p.contains("fromDraft")&&whole("revision")))&&(!p.contains("expectRevision")||(p.contains("fromDraft")&&whole("expectRevision")));
    if(valid&&p.contains("items")){const auto items=p["items"].toArray();valid=p["items"].isArray()&&!items.isEmpty()&&items.size()<=PageService::maximumItems;
     for(const auto& value:items){const auto item=value.toObject();valid=valid&&value.isObject()&&fields(item,{"historyId"},{"caption"})&&string(item,"historyId",128)&&(!item.contains("caption")||(item["caption"].isString()&&item["caption"].toString().size()<=PageService::maximumCaption));}}
    const auto encrypt=p["encrypt"].toObject();
@@ -251,10 +253,12 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(method=="page.inspect"){if(!fields(p,{"id"})||!string(p,"id",128)){reply(invalid(),{});return;}pages_->inspect(p["id"].toString(),std::move(reply));return;}
   if(method=="page.draft"){
    const auto action=p["action"].toString();
-   // A revision is a whole number; discard may name the one it was based on, set must.
-   const auto revision=p["revision"];const bool whole=revision.isDouble()&&revision.toDouble()>=0&&revision.toDouble()==double(revision.toInteger());
-   const bool valid=p["action"].isString()&&(action=="set"?fields(p,{"action","draft","revision"})&&p["draft"].isObject()&&whole
-    :action=="discard"?fields(p,{"action"},{"revision"})&&(!p.contains("revision")||whole):action=="get"&&fields(p,{"action"}));
+   // A revision is a whole number; discard may name the one it was based on (expectRevision, or its older name
+   // revision), set must.
+   const auto wholeAt=[&](const char* key){const auto v=p[key];return v.isDouble()&&v.toDouble()>=0&&v.toDouble()==double(v.toInteger());};
+   const bool valid=p["action"].isString()&&(action=="set"?fields(p,{"action","draft","revision"})&&p["draft"].isObject()&&wholeAt("revision")
+    :action=="discard"?fields(p,{"action"},{"revision","expectRevision"})&&(!p.contains("revision")||wholeAt("revision"))&&(!p.contains("expectRevision")||wholeAt("expectRevision"))
+    :action=="get"&&fields(p,{"action"}));
    if(!valid){reply(invalid(),{});return;}
    pages_->draft(action,p,std::move(reply));return;
   }

@@ -459,98 +459,98 @@ void PageComposer::load(){
  if(!live_)return;
  // Until the fresh draft arrives, Share waits: rows may have lost their copies while the window was closed.
  refreshing_=true;updateBand();loadingDelay_->start();
- readDraft([this](Error error,const QJsonObject& answer,bool current){
-  if(error&&current){setStatus(error.message,true);updateBand();return;}
-  if(!error)adopt(answer,true);else updateBand();
+ readDraft([this](Error error,const QJsonObject& answer,quint64 read){
+  if(error){setStatus(error.message,true);updateBand();return;}
+  adopt(answer,read);
  });
 }
-void PageComposer::readDraft(std::function<void(Error,const QJsonObject&,bool current)> then){
+void PageComposer::readDraft(std::function<void(Error,const QJsonObject&,quint64 read)> then){
  // Every page.draft get goes through here, one at a time. A request while one is on its way waits for a read started
  // after it (it may have been asked because the draft changed), so requests never restart each other (#2179 Sol S6).
  if(reading_){readAfter_.append(std::move(then));return;}
  startRead({std::move(then)});
 }
-void PageComposer::startRead(QList<std::function<void(Error,const QJsonObject&,bool)>> waiting){
- reading_=true;
- session_.request("page.draft",{{"action","get"}},this,[this,waiting=std::move(waiting),answered=std::make_shared<bool>(false)](Error error,QJsonObject answer){
-  // A repeated answer to the same read only counts as a draft (adopt() ignores what it already has).
-  if(std::exchange(*answered,true)){if(!error)adopt(answer,true);return;}
+void PageComposer::startRead(QList<std::function<void(Error,const QJsonObject&,quint64)>> waiting){
+ reading_=true;const auto read=++readCount_;
+ session_.request("page.draft",{{"action","get"}},this,[this,read,waiting=std::move(waiting),answered=std::make_shared<bool>(false)](Error error,QJsonObject answer){
+  // A repeated answer to the same read only counts as a draft (adopt() ignores what it already has, facts included).
+  if(std::exchange(*answered,true)){if(!error)adopt(answer,read);return;}
   reading_=false;
   if(auto next=std::exchange(readAfter_,{});!next.isEmpty())startRead(std::move(next));
-  else{refreshing_=false;loadingDelay_->stop();loading_->stop();}
-  // The revision decides: an answer older than the draft the window holds (a save, an add or Edit page answered
-  // meanwhile) never rolls it back; one as new or newer is shown, whatever else was asked since (#2179 Sol S2, S7).
-  const bool current=error||answer.value("revision").toInteger(-1)>=revision_;
-  for(const auto& then:waiting)then(error,answer,current);
+  // Share waits no longer, even when this answer brings nothing new (#2179 Sol S21).
+  else{refreshing_=false;loadingDelay_->stop();loading_->stop();updateBand();}
+  for(const auto& then:waiting)then(error,answer,read);
  });
 }
-QStringList PageComposer::rowKeys(const QJsonArray& list){
- // A row is the same row by its History item, or for an item kept from an earlier page (no History item of its own)
- // by that page, its bytes and name; a repeat of the same item counts as the next one.
- QStringList out;QHash<QString,int> seen;
- for(const auto& v:list){const auto o=v.toObject();const auto id=o.value("historyId").toString();
-  const auto base=id.isEmpty()?QStringLiteral("page:%1:%2:%3").arg(o.value("pageSource").toString(),o.value("sha256").toString(),o.value("name").toString()):id;
-  out<<base+QStringLiteral("#%1").arg(seen[base]++);}
- return out;
+QString PageComposer::rowIdOf(const QJsonObject& row,int index){
+ // The resident's own name for the row; a draft from a resident before rowIds falls back to its place.
+ const auto id=row.value("rowId").toString();return id.isEmpty()?QStringLiteral("@%1").arg(index):id;
 }
-PageComposer::Overlay PageComposer::overlay()const{
- Overlay o;
- const auto choice=[](const QJsonValue& v){return v.isBool()?QJsonValue(v.toBool()):QJsonValue(QJsonValue::Null);};
- if(draft_.value("title").toString()!=base_.value("title").toString()){o.title=true;o.titleText=draft_.value("title").toString();}
- if(draft_.value("profileId").toString()!=base_.value("profileId").toString()){o.profile=true;o.profileId=draft_.value("profileId").toString();}
- if(choice(draft_.value("encrypt"))!=choice(base_.value("encrypt"))){o.encrypt=true;o.encryptChoice=choice(draft_.value("encrypt"));}
- const auto mine=draft_.value("rows").toArray(),theirs=base_.value("rows").toArray();const auto mk=rowKeys(mine),tk=rowKeys(theirs);
- QHash<QString,QString> before;for(int i=0;i<theirs.size();++i)before.insert(tk[i],theirs.at(i).toObject().value("caption").toString());
- QStringList shown;
- for(int i=0;i<mine.size();++i){if(!before.contains(mk[i]))continue;shown<<mk[i];const auto caption=mine.at(i).toObject().value("caption").toString();if(caption!=before.value(mk[i]))o.captions.insert(mk[i],caption);}
- QStringList kept;for(const auto& key:tk){if(mk.contains(key))kept<<key;else o.removed.insert(key);}
- if(shown!=kept){o.order=true;o.keys=shown;}
- return o;
-}
-QJsonObject PageComposer::withOverlay(QJsonObject theirs,const Overlay& o,QStringList* lost)const{
- if(o.title)theirs["title"]=o.titleText;if(o.profile)theirs["profileId"]=o.profileId;if(o.encrypt)theirs["encrypt"]=o.encryptChoice;
+QStringList PageComposer::rowKeys(const QJsonArray& list){QStringList out;for(int i=0;i<list.size();++i)out<<rowIdOf(list.at(i).toObject(),i);return out;}
+QJsonObject PageComposer::withEdits(QJsonObject theirs,QStringList* lost)const{
+ const auto& e=edits_;
+ if(e.title)theirs["title"]=e.titleText;if(e.profile)theirs["profileId"]=e.profileId;if(e.encrypt)theirs["encrypt"]=e.encryptChoice;
  const auto rows=theirs.value("rows").toArray();const auto keys=rowKeys(rows);
  QJsonArray out;QStringList outKeys;
- for(int i=0;i<rows.size();++i){if(o.removed.contains(keys[i]))continue;auto row=rows.at(i).toObject();if(const auto it=o.captions.constFind(keys[i]);it!=o.captions.constEnd())row["caption"]=*it;out.append(row);outKeys<<keys[i];}
+ for(int i=0;i<rows.size();++i){if(e.removed.contains(keys[i]))continue;auto row=rows.at(i).toObject();if(const auto it=e.captions.constFind(keys[i]);it!=e.captions.constEnd())row["caption"]=it->second;out.append(row);outKeys<<keys[i];}
  // The person's order for the rows they saw; rows they haven't seen (an add) follow, in the resident's order.
- if(o.order){QJsonArray ordered;QSet<QString> used;for(const auto& key:o.keys)if(const int at=int(outKeys.indexOf(key));at>=0){ordered.append(out.at(at));used.insert(key);}
+ if(e.order){QJsonArray ordered;QSet<QString> used;for(const auto& key:e.orderIds)if(const int at=int(outKeys.indexOf(key));at>=0){ordered.append(out.at(at));used.insert(key);}
   for(int i=0;i<out.size();++i)if(!used.contains(outKeys[i]))ordered.append(out.at(i));out=ordered;}
  // A caption typed on a row that is gone has nowhere to go: it is named, never claimed as kept.
  if(lost){const auto mine=draft_.value("rows").toArray();const auto mk=rowKeys(mine);
-  for(int i=0;i<mine.size();++i)if(o.captions.contains(mk[i])&&!keys.contains(mk[i])&&!o.captions.value(mk[i]).trimmed().isEmpty())*lost<<mine.at(i).toObject().value("name").toString();}
+  for(auto it=e.captions.cbegin();it!=e.captions.cend();++it)if(!keys.contains(it.key())&&!e.removed.contains(it.key())&&!it->second.trimmed().isEmpty()){
+   const int at=int(mk.indexOf(it.key()));*lost<<(at>=0?mine.at(at).toObject().value("name").toString():it.key());}}
  theirs["rows"]=out;return theirs;
 }
-PageComposer::Adopted PageComposer::adopt(const QJsonObject& answer,bool read){
+void PageComposer::forgetGoneRows(){
+ // Edits of rows the base no longer holds: a caption was named lost, a removal is done.
+ const auto keys=rowKeys(base_.value("rows").toArray());
+ for(auto it=edits_.captions.begin();it!=edits_.captions.end();)it=keys.contains(it.key())?std::next(it):edits_.captions.erase(it);
+ for(auto it=edits_.removed.begin();it!=edits_.removed.end();)it=keys.contains(it.key())?std::next(it):edits_.removed.erase(it);
+}
+void PageComposer::acknowledge(const Edits& sent){
+ // A field is clean once a save carrying its latest generation is answered (#2179 Sol S17): an edit made after the
+ // save went out, even back to an earlier value, stays.
+ auto& e=edits_;
+ if(e.title&&e.title<=sent.title)e.title=0;if(e.profile&&e.profile<=sent.profile)e.profile=0;if(e.encrypt&&e.encrypt<=sent.encrypt)e.encrypt=0;if(e.order&&e.order<=sent.order)e.order=0;
+ for(auto it=e.captions.begin();it!=e.captions.end();){const auto was=sent.captions.constFind(it.key());it=was!=sent.captions.cend()&&it->first<=was->first?e.captions.erase(it):std::next(it);}
+ for(auto it=e.removed.begin();it!=e.removed.end();){const auto was=sent.removed.constFind(it.key());it=was!=sent.removed.cend()&&*it<=*was?e.removed.erase(it):std::next(it);}
+}
+void PageComposer::reshow(QStringList* lost){
+ draft_=withEdits(base_,lost);forgetGoneRows();
+ if(title_->text()!=draft_.value("title").toString()){const QSignalBlocker block(title_);title_->setText(draft_.value("title").toString());}
+ syncRows();updateLines();updateBand();
+}
+PageComposer::Adopted PageComposer::adopt(const QJsonObject& answer,quint64 read){
  Adopted out;
  const auto revision=answer.value("revision").toInteger(-1);
  // Never back to an older draft (#2179 Sol S2, S12).
  if(revision<revision_)return out;
- // Each row's resolved facts (copies, previews), by row, onto the rows the window shows.
+ // Each row's resolved facts (copies, previews), by rowId, onto the rows the window shows.
  const auto resolve=[&]{if(!answer.contains("rows"))return;const auto theirs=answer.value("draft").toObject().value("rows").toArray();const auto tk=rowKeys(theirs);const auto resolved=answer.value("rows").toArray();
   QHash<QString,QJsonValue> byKey;for(int i=0;i<tk.size()&&i<resolved.size();++i)byKey.insert(tk[i],resolved.at(i));
   QJsonArray aligned;for(const auto& key:rowKeys(draft_.value("rows").toArray()))aligned.append(byKey.value(key,QJsonObject{}));rows_=aligned;};
- const auto facts=[&]{if(answer.contains("destinations"))destinations_=answer.value("destinations").toArray();if(answer.contains("defaultProfileId"))defaultProfile_=answer.value("defaultProfileId").toString();};
- // The same draft: from a read, only what isn't the draft is new (#2179 Sol S15).
- if(loaded_&&revision==revision_){if(read){facts();resolve();renumber();updateLines();updateBand();}return out;}
+ const auto facts=[&]{if(answer.contains("destinations"))destinations_=answer.value("destinations").toArray();if(answer.contains("defaultProfileId"))defaultProfile_=answer.value("defaultProfileId").toString();if(read)factsRead_=std::max(factsRead_,read);};
+ // The same draft: from a newer read, only what isn't the draft is new; a repeated or older read's facts never replace
+ // newer ones (#2179 Sol S15, S22).
+ if(loaded_&&revision==revision_){if(read>factsRead_){facts();resolve();renumber();updateLines();updateBand();}return out;}
  facts();
- const auto mine=overlay();
- base_=answer.value("draft").toObject();revision_=revision;draft_=withOverlay(base_,mine,&out.lost);
- out.draft=true;out.kept=!mine.empty()&&out.lost.isEmpty();
- resolve();loaded_=true;
- if(title_->text()!=draft_.value("title").toString()){const QSignalBlocker block(title_);title_->setText(draft_.value("title").toString());}
- syncRows();updateLines();updateBand();
+ const bool had=pendingEdits();
+ base_=answer.value("draft").toObject();revision_=revision;loaded_=true;
+ reshow(&out.lost);resolve();renumber();updateLines();updateBand();
+ out.draft=true;out.kept=had&&out.lost.isEmpty();
  if(isVisible()&&!fitted_)QTimer::singleShot(0,this,[this]{fitHeightOnce();});
- // A caption whose row another writer removed is named, whatever brought the news (a conflict says more).
- if(!out.lost.isEmpty())setStatus(changedText(out,QStringLiteral("Check it, then select Share again.")),true);
+ // A caption whose row another writer removed is named, whatever brought the news, in a line of its own.
+ for(const auto& name:std::as_const(out.lost))if(!lostCaptions_.contains(name))lostCaptions_<<name;
+ if(!out.lost.isEmpty()){updateLines();updateBand();}
  // The person's unsaved edits now ride on this draft: they are saved on it.
  if(live_&&pendingEdits()&&!discarding_){if(saving_)dirty_=true;else if(!saveDelay_->isActive())save();}
  return out;
 }
 QString PageComposer::changedText(const Adopted& adopted,const QString& then)const{
  // "Your edits are kept" only when every one of them was put back.
- const auto& lost=adopted.lost;
- const auto notKept=lost.isEmpty()?QString():lost.size()==1?QStringLiteral(" The caption for %1 couldn't be kept; that item was removed.").arg(lost.first()):QStringLiteral(" The captions for %1 couldn't be kept; those items were removed.").arg(names(lost));
- return QStringLiteral("The draft changed.")+(adopted.kept?QStringLiteral(" Your edits are kept."):notKept)+" "+then;
+ // A caption that couldn't be kept is named in its own line (lostCaptions_).
+ return QStringLiteral("The draft changed.")+(adopted.kept&&adopted.lost.isEmpty()?QStringLiteral(" Your edits are kept."):QString())+" "+then;
 }
 void PageComposer::showAdded(const QJsonObject& answer){
  const int added=answer.value("added").toInt();
@@ -573,9 +573,9 @@ void PageComposer::showAdded(const QJsonObject& answer){
  updateLines();updateBand();
  if(added>0)QTimer::singleShot(0,this,[this,first=earlier_]{scrollToRow(first);});
 }
-void PageComposer::showReturned(){status_=QStringLiteral("Nothing was shared.");statusError_=false;sharing_=false;updateLocks();load();updateLines();updateBand();}
+void PageComposer::showReturned(){status_=QStringLiteral("Nothing was shared.");statusError_=false;load();updateLines();updateBand();}
 void PageComposer::setStatus(const QString& text,bool error){status_=text;statusError_=error;updateLines();updateBand();}
-void PageComposer::clearAddStatus(){addLines_.clear();status_.clear();}
+void PageComposer::clearAddStatus(){addLines_.clear();status_.clear();lostCaptions_.clear();}
 void PageComposer::scrollToRow(int row){if(row>=0&&row<rowWidgets_.size()){list_->layout()->activate();scroll_->ensureWidgetVisible(rowWidgets_[row],0,Ui::scaled(24));}}
 void PageComposer::syncRows(){
  const auto rows=draft_.value("rows").toArray();
@@ -634,6 +634,7 @@ bool PageComposer::moveRow(int from,int to,bool keepFocus){
  if(keepFocus&&onArrow&&!before->isEnabled()){auto* other=before==widget->moveUp()?widget->moveDown():widget->moveUp();(other->isEnabled()?static_cast<QWidget*>(other):static_cast<QWidget*>(widget->caption()))->setFocus(Qt::TabFocusReason);}
  else if(keepFocus){auto* f=QApplication::focusWidget();if(!f||!widget->isAncestorOf(f)||!f->isEnabled()){auto* target=widget->moveUp()->isEnabled()?static_cast<QWidget*>(widget->moveUp()):widget->moveDown()->isEnabled()?static_cast<QWidget*>(widget->moveDown()):static_cast<QWidget*>(widget->caption());if(f&&widget->isAncestorOf(f))target->setFocus(Qt::TabFocusReason);}}
  QTimer::singleShot(0,this,[this,widget]{if(rowWidgets_.contains(widget))scroll_->ensureWidgetVisible(widget,0,Ui::scaled(8));});
+ edits_.order=++editCount_;edits_.orderIds=rowKeys(draft_.value("rows").toArray());
  edited();return true;
 }
 bool PageComposer::captioned(const QList<int>& rows)const{const auto list=draft_.value("rows").toArray();for(int r:rows)if(r>=0&&r<list.size()&&!list.at(r).toObject().value("caption").toString().trimmed().isEmpty())return true;return false;}
@@ -645,6 +646,7 @@ void PageComposer::removeRows(QList<int> rows,bool askFirst,std::function<void(b
  std::sort(rows.begin(),rows.end());rows.erase(std::unique(rows.begin(),rows.end()),rows.end());
  if(rows.isEmpty()){if(done)done(false);return;}
  if(askFirst&&captioned(rows)&&!ask(rows.size()==1?"Remove item — put.gd":"Remove items — put.gd",rows.size()==1?"Remove this item?\nIts caption is lost.":QStringLiteral("Remove %1 items?\nTheir captions are lost.").arg(rows.size()),"Remove")){if(done)done(false);return;}
+ for(int r:std::as_const(rows))edits_.removed.insert(rowIdOf(list.at(r).toObject(),r),++editCount_);
  for(int i=int(rows.size())-1;i>=0;--i){const int r=rows[i];list.removeAt(r);if(r<rows_.size())rows_.removeAt(r);auto* widget=rowWidgets_.takeAt(r);rowsLayout_->removeWidget(widget);widget->deleteLater();}
  draft_["rows"]=list;marked_.clear();earlier_=0;renumber();stack_->setCurrentWidget(list.isEmpty()?empty_:static_cast<QWidget*>(scroll_));keeps_->setVisible(!list.isEmpty());
  // The last row gone: focus goes to the empty draft's one way forward, not nowhere.
@@ -656,13 +658,14 @@ void PageComposer::replaceEarlier(bool askFirst,std::function<void(bool)> done){
 void PageComposer::setCaption(int row,const QString& text){
  if(locked())return;
  auto rows=draft_.value("rows").toArray();if(row<0||row>=rows.size())return;auto o=rows.at(row).toObject();if(o.value("caption").toString()==text)return;
- o["caption"]=text.left(captionLimit);rows[row]=o;draft_["rows"]=rows;edited(false);
+ o["caption"]=text.left(captionLimit);rows[row]=o;draft_["rows"]=rows;
+ edits_.captions.insert(rowIdOf(o,row),{++editCount_,o.value("caption").toString()});edited(false);
 }
-void PageComposer::setTitle(const QString& text){if(locked())return;auto title=text;title.replace(QRegularExpression("[\\r\\n]+")," ");title=title.left(titleLimit);if(draft_.value("title").toString()==title)return;draft_["title"]=title;edited(false);}
+void PageComposer::setTitle(const QString& text){if(locked())return;auto title=text;title.replace(QRegularExpression("[\\r\\n]+")," ");title=title.left(titleLimit);if(draft_.value("title").toString()==title)return;draft_["title"]=title;edits_.title=++editCount_;edits_.titleText=title;edited(false);}
 void PageComposer::setDestination(const QString& profileId,bool user){
  if(locked()){updateBand();return;}
  if(profileId==chosenProfile()&&!draft_.value("profileId").toString().isEmpty())return;
- if(destination(profileId).isEmpty())return;Q_UNUSED(user);draft_["profileId"]=profileId;edited();
+ if(destination(profileId).isEmpty())return;Q_UNUSED(user);draft_["profileId"]=profileId;edits_.profile=++editCount_;edits_.profileId=profileId;edited();
 }
 bool PageComposer::canEncrypt()const{
  const auto dest=destination(chosenProfile());if(dest.isEmpty())return false;
@@ -673,7 +676,7 @@ bool PageComposer::canEncrypt()const{
 void PageComposer::setEncrypt(bool on,bool user){
  if(locked()){updateBand();return;}
  if(on&&!canEncrypt()){const auto reason=destination(chosenProfile()).value("encrypt").toObject().value("reason").toString();updateBand();if(!reason.isEmpty())setStatus(reason,false);return;}
- Q_UNUSED(user);if(draft_.value("encrypt").isBool()&&draft_.value("encrypt").toBool()==on){updateBand();return;}draft_["encrypt"]=on;edited();
+ Q_UNUSED(user);if(draft_.value("encrypt").isBool()&&draft_.value("encrypt").toBool()==on){updateBand();return;}draft_["encrypt"]=on;edits_.encrypt=++editCount_;edits_.encryptChoice=on;edited();
 }
 bool PageComposer::encryptDefault()const{
  const auto dest=destination(chosenProfile());if(dest.isEmpty())return false;const auto mode=dest.value("encrypt").toObject().value("mode").toString();
@@ -820,6 +823,7 @@ void PageComposer::updateLines(){
  notes_<<addLines_;
  // A draft the resident didn't take blocks Share: sharing now would share its older copy, not what this window shows.
  if(!saveError_.isEmpty())blocking_<<Line{QStringLiteral("Couldn't save the draft. %1").arg(saveError_),"retrySave","Try again"};
+ if(!lostCaptions_.isEmpty())blocking_<<Line{lostCaptions_.size()==1?QStringLiteral("The caption for %1 couldn't be kept; that item was removed.").arg(lostCaptions_.first()):QStringLiteral("The captions for %1 couldn't be kept; those items were removed.").arg(names(lostCaptions_)),{},{},true,false};
  if(!status_.isEmpty()){if(statusError_)blocking_<<Line{status_,{},{},true,false};else notes_<<Line{status_,{},{},false,false};}
  // Rebuild the two areas, only when what they say changed: a background save or re-read that changes nothing leaves
  // the widgets (and focus on a reason's button) as they are.
@@ -995,7 +999,7 @@ void PageComposer::save(){
  dirty_=false;
  // Nothing the resident doesn't have: nothing to send.
  if(!pendingEdits()){if(!saveError_.isEmpty()){saveError_.clear();updateLines();updateBand();}return;}
- saving_=true;const auto count=++saveCount_;inFlightSave_=count;
+ saving_=true;const auto count=++saveCount_;inFlightSave_=count;sent_=edits_;sentRevision_=revision_;
  QJsonObject params{{"action","set"},{"draft",draft_},{"revision",double(revision_)}};
  session_.request("page.draft",params,this,[this,count](Error error,QJsonObject answer){saved(count,error,answer);});
 }
@@ -1011,7 +1015,13 @@ void PageComposer::saved(quint64 count,Error error,const QJsonObject& answer){
   if(!saving_&&pendingEdits()&&!saveDelay_->isActive())save();
  }else if(error){saveError_=error.message;dirty_=true;updateLines();updateBand();}
  else{
-  saveError_.clear();adopt(answer);
+  saveError_.clear();
+  // This window's own save moves a pending Share's or Discard's expected revision on from the one it was sent at;
+  // another writer's change never does.
+  const auto committed=answer.value("revision").toInteger(-1);
+  for(auto* expect:{&shareExpect_,&discardExpect_})if(*expect&&**expect==sentRevision_&&committed>sentRevision_)*expect=committed;
+  acknowledge(sent_);
+  if(!adopt(answer).draft)reshow();
   // Edits made while this save was on its way go next.
   if(!saving_&&!saveDelay_->isActive()&&(dirty_||pendingEdits()))save();else{updateLines();updateBand();}
  }
@@ -1035,44 +1045,49 @@ void PageComposer::discard(bool askFirst,std::function<void(Error)> done){
  // Asks only when there is typed work to lose; an untyped draft discards at once.
  if(askFirst&&typed()&&!ask("Discard draft — put.gd","Discard this draft?\nIts title and captions are lost.","Discard")){if(done)done({"cancelled","Discard was cancelled.",{}});return;}
  // Until the discard is answered the draft can't change under it (#2179 Sol S13).
- saveDelay_->stop();dirty_=false;discarding_=true;updateLocks();
+ saveDelay_->stop();dirty_=false;discarding_=true;discardExpect_=revision_;updateLocks();
  // Work waiting for edits to be saved (an agent's command, an add about to go out) is refused now: those edits are
  // being discarded, and it must not go on while the discard is outstanding.
  {auto waiting=std::exchange(afterSave_,{});const Error refused{"control_unavailable","The draft is being discarded.",{}};for(auto& callback:waiting)callback(refused);}
  // Unlocked again; when nothing was discarded, the person's edits kept meanwhile are saved now.
- const auto unlock=[this](bool keepEdits){discarding_=false;updateLocks();if(keepEdits&&!saving_&&!saveDelay_->isActive()&&pendingEdits())save();};
- // A save already on its way is waited for, so the discard names the revision that save made and doesn't conflict
- // with the window's own change. A conflict on that save already shows the resident's newer draft: it isn't
- // discarded unseen.
- if(saving_){afterSave_.append([this,done,unlock](Error error){if(error.code=="page_draft_conflict"){unlock(true);if(done)done(error);return;}discarding_=false;discard(false,done);});return;}
- QJsonObject params{{"action","discard"}};
- // The revision the window shows, once it has read one: a draft changed since (an agent added items) is not
- // thrown away unseen.
- if(revision_>=0)params["revision"]=double(revision_);
- session_.request("page.draft",params,this,[this,done,unlock,answered=std::make_shared<bool>(false)](Error error,QJsonObject answer){
-  if(std::exchange(*answered,true))return;
-  if(error.code=="page_draft_conflict"){
-   // Nothing was discarded: the newer draft shows with this person's edits still on it, and they are saved.
-   const auto current=error.details.value("current").toObject();if(current.contains("draft"))adopt(current);else load();
-   unlock(true);setStatus(QStringLiteral("The draft changed. Check it, then discard it again."),true);if(done)done(error);return;}
-  if(error){unlock(true);setStatus(error.message,true);if(done)done(error);return;}
-  // Discarded: the person's edits go with it, and the window shows the empty draft.
-  draft_=base_;marked_.clear();earlier_=0;clearAddStatus();unlock(false);
-  adopt(QJsonObject{{"revision",answer.value("revision")},{"draft",QJsonObject{{"title",""},{"profileId",""},{"encrypt",QJsonValue::Null},{"rows",QJsonArray{}},{"fromPage",""},{"editKind",""}}},{"rows",QJsonArray{}}});
-  load();if(done)done({});
- });
+ const auto unlock=[this](bool keepEdits){discarding_=false;discardExpect_.reset();updateLocks();if(keepEdits&&!saving_&&!saveDelay_->isActive()&&pendingEdits())save();};
+ const Error moved{"page_draft_conflict","The page draft changed since it was confirmed. Check it, then discard it again.",{}};
+ // The resident empties the draft only at the revision the person confirmed (or this window's own save of it made):
+ // a draft another writer moved on is never discarded unseen (#2179 Sol S20).
+ const auto send=[this,done,unlock]{
+  session_.request("page.draft",{{"action","discard"},{"expectRevision",double(*discardExpect_)}},this,[this,done,unlock,answered=std::make_shared<bool>(false)](Error error,QJsonObject answer){
+   if(std::exchange(*answered,true))return;
+   if(error.code=="page_draft_conflict"){
+    // Nothing was discarded: the newer draft shows with this person's edits still on it, and they are saved.
+    const auto current=error.details.value("current").toObject();if(current.contains("draft"))adopt(current);else load();
+    unlock(true);setStatus(QStringLiteral("The draft changed. Check it, then discard it again."),true);if(done)done(error);return;}
+   if(error){unlock(true);setStatus(error.message,true);if(done)done(error);return;}
+   // Discarded: the person's edits go with it, and the window shows the empty draft, through adopt() like any answer.
+   edits_={};marked_.clear();earlier_=0;clearAddStatus();unlock(false);
+   adopt(QJsonObject{{"revision",answer.value("revision")},{"draft",QJsonObject{{"title",""},{"profileId",""},{"encrypt",QJsonValue::Null},{"rows",QJsonArray{}},{"fromPage",""},{"editKind",""}}},{"rows",QJsonArray{}}});
+   reshow();load();if(done)done({});
+  });
+ };
+ // A save already on its way is waited for, so the discard names the revision that save made. If the draft moved past
+ // what the person confirmed meanwhile (another writer), they are asked again.
+ if(saving_){afterSave_.append([this,done,unlock,send,moved](Error error){
+   if(error.code=="page_draft_conflict"){unlock(true);if(done)done(error);return;}
+   if(revision_!=*discardExpect_){unlock(true);setStatus(QStringLiteral("The draft changed. Check it, then discard it again."),true);if(done)done(moved);return;}
+   send();});return;}
+ send();
 }
 void PageComposer::share(std::function<void(Error,QJsonObject)> reply){
  const auto blocker=shareBlocker();if(!blocker.isEmpty()){if(reply)reply({"control_unavailable",blocker,{}},state());return;}
- // What the person saw when they selected Share: where it goes, Encrypt, and which items in which order. The page goes
- // there, as shown, or not at all; never to a destination worked out again later (#2179 Sol S16).
+ // What the person saw when they selected Share: the revision, where it goes, Encrypt, and which rows in which order.
+ // The page goes there, as shown, or not at all; never to a destination worked out again later (#2179 Sol S16, S19).
  const auto profile=chosenProfile();const bool encrypt=encryptOn();const auto items=rowKeys(draft_.value("rows").toArray());
- sharing_=true;status_.clear();updateLines();updateLocks();
- const auto unlock=[this]{sharing_=false;updateLocks();};
+ sharing_=true;shareExpect_=revision_;status_.clear();updateLines();updateLocks();
+ const auto unlock=[this]{sharing_=false;shareExpect_.reset();updateLocks();};
  flush([this,reply,profile,encrypt,items,unlock](Error error){
   if(error){unlock();if(reply)reply(error,state());return;}
   // The saves may have brought another writer's change: anything the person would see differently stops the Share.
   QStringList changed;
+  if(revision_!=*shareExpect_)changed<<QStringLiteral("content");
   if(chosenProfile()!=profile)changed<<QStringLiteral("destination");
   if(encryptOn()!=encrypt)changed<<QStringLiteral("Encrypt choice");
   if(rowKeys(draft_.value("rows").toArray())!=items)changed<<QStringLiteral("items");
@@ -1081,10 +1096,10 @@ void PageComposer::share(std::function<void(Error,QJsonObject)> reply){
    setStatus(QStringLiteral("The draft's %1 changed before it was shared. Check it, then select Share again.").arg(what),true);
    if(reply)reply({"page_draft_conflict","The page draft changed while it was being shared. Check it, then share again.",{{"changed",QJsonArray::fromStringList(changed)}}},state());return;
   }
-  // The resident takes the saved draft; the destination and Encrypt go as the person saw them. The revision this
-  // window shows: the resident refuses the share when its draft changed since (an agent or History edited it).
-  QJsonObject params{{"fromDraft",true},{"revision",double(revision_)},{"profileId",profile},{"encrypt",QJsonObject{{"enabled",encrypt}}},{"sensitiveText","prompt"}};
-  session_.request("page.share",params,this,[this,reply,unlock,sentAt=revision_,answered=std::make_shared<bool>(false)](Error error,QJsonObject answer){
+  // The resident takes the saved draft only at the revision the person saw (or this window's own save of it made);
+  // the destination and Encrypt go as the person saw them.
+  QJsonObject params{{"fromDraft",true},{"expectRevision",double(*shareExpect_)},{"profileId",profile},{"encrypt",QJsonObject{{"enabled",encrypt}}},{"sensitiveText","prompt"}};
+  session_.request("page.share",params,this,[this,reply,unlock,answered=std::make_shared<bool>(false)](Error error,QJsonObject answer){
    if(std::exchange(*answered,true))return;
    unlock();
    if(error.code=="page_draft_conflict"){
@@ -1100,11 +1115,11 @@ void PageComposer::share(std::function<void(Error,QJsonObject)> reply){
     setStatus(error.code.isEmpty()||error.code=="cleanup_busy"?text:QStringLiteral("%1 · %2").arg(error.code,text),true);if(reply)reply(error,state());return;
    }
    const auto operation=answer.value("operationId").toString();emit shared(operation);
-   // The resident cleared the shared draft: so does the window, so it never opens again on rows that are gone. A newer
-   // draft the window already took (another writer's, after the share) stays.
-   if(revision_==sentAt){
-    base_=draft_=QJsonObject{{"title",""},{"profileId",""},{"encrypt",QJsonValue::Null},{"rows",QJsonArray{}},{"fromPage",""},{"editKind",""}};rows_={};
-    {const QSignalBlocker block(title_);title_->clear();}marked_.clear();earlier_=0;syncRows();updateLines();updateBand();}
+   // The resident emptied the shared draft (draftRevision): the window adopts that like any answer, so it never opens
+   // again on rows that are gone, and a newer draft another writer made since stays (#2179 Sol S23).
+   edits_={};marked_.clear();earlier_=0;
+   if(answer.contains("draftRevision"))adopt(QJsonObject{{"revision",answer.value("draftRevision")},{"draft",QJsonObject{{"title",""},{"profileId",""},{"encrypt",QJsonValue::Null},{"rows",QJsonArray{}},{"fromPage",""},{"editKind",""}}},{"rows",QJsonArray{}}});
+   reshow();
    status_.clear();if(reply)reply({},QJsonObject{{"operationId",operation},{"state",state()}});close();
   });
  });
@@ -1118,7 +1133,9 @@ void PageComposer::editPage(const QString& historyId,std::function<void(Error)> 
  const auto rows=draft_.value("rows").toArray();
  // The refusal names the action the page's row has: Edit as new page for a shared page, Edit page for one that wasn't.
  const auto busy=[this,done](bool shared){setStatus(QStringLiteral("Share or discard this draft first, then select %1 again.").arg(shared?"Edit as new page":"Edit page"));done({});};
- const bool otherDraft=(!rows.isEmpty()||typed())&&draft_.value("fromPage").toString()!=historyId;
+ // Any draft with items or typed text is another draft, even one made from this page whose items were removed: Edit
+ // page never replaces typed work (the case of this page's own draft, items and all, opens it as it is, below).
+ const bool otherDraft=!rows.isEmpty()||typed();
  // The page replaces the draft only if it is still the revision this request saw: another Edit page (or a saved
  // edit) that landed meanwhile makes it a conflict, never silently replaced (#2179 Sol S10).
  auto go=[this,historyId,done,asNew,busy,otherDraft,seen=revision_,once]{
@@ -1153,8 +1170,8 @@ void PageComposer::editPage(const QString& historyId,std::function<void(Error)> 
  if(!loaded_){
   // An earlier read may have loaded the window meanwhile and the person may be typing: their edits ride on whatever
   // is adopted (#2179 Sol S9).
-  readDraft([this,historyId,done,asNew](Error error,const QJsonObject& answer,bool){if(error){setStatus(error.message,true);done(error);return;}
-   adopt(answer,true);editPage(historyId,done,asNew);});return;
+  readDraft([this,historyId,done,asNew](Error error,const QJsonObject& answer,quint64 read){if(error){setStatus(error.message,true);done(error);return;}
+   adopt(answer,read);editPage(historyId,done,asNew);});return;
  }
  if(!rows.isEmpty()&&draft_.value("fromPage").toString()==historyId){done({});return;}
  go();
@@ -1162,7 +1179,7 @@ void PageComposer::editPage(const QString& historyId,std::function<void(Error)> 
 QJsonArray PageComposer::rowsState()const{
  QJsonArray out;const auto rows=draft_.value("rows").toArray();
  for(int i=0;i<rows.size();++i){const auto r=rows.at(i).toObject();const auto resolved=rows_.at(i).toObject();const bool available=resolved.value("available").toBool(true);
-  QJsonObject row{{"index",i},{"number",i+1},{"historyId",r.value("historyId").toString()},{"name",resolved.value("uploadedName").toString(r.value("name").toString())},{"bytes",r.value("bytes").toInteger()},{"caption",r.value("caption").toString()},{"available",available},{"captionReadOnly",!available},{"marked",marked_.contains(i)}};
+  QJsonObject row{{"index",i},{"number",i+1},{"rowId",rowIdOf(r,i)},{"historyId",r.value("historyId").toString()},{"name",resolved.value("uploadedName").toString(r.value("name").toString())},{"bytes",r.value("bytes").toInteger()},{"caption",r.value("caption").toString()},{"available",available},{"captionReadOnly",!available},{"marked",marked_.contains(i)}};
   if(!available){row["problem"]=i<rowWidgets_.size()?rowWidgets_[i]->problem():QStringLiteral("No copy left on this computer.");row["reason"]=resolved.value("reason").toString();if(i<rowWidgets_.size())row["why"]=rowWidgets_[i]->toolTip();}
   if(i<rowWidgets_.size()){row["moveUpEnabled"]=rowWidgets_[i]->moveUp()->isEnabled();row["moveDownEnabled"]=rowWidgets_[i]->moveDown()->isEnabled();}
   out.append(row);}
@@ -1209,7 +1226,7 @@ void PageComposer::command(const QJsonObject& params,std::function<void(Error,QJ
   if(!live_){reply({},state());return;}
   flush([this,reply](Error flushed){if(flushed){reply(flushed,state());return;}
    refreshing_=true;updateBand();
-   readDraft([this,reply](Error error,const QJsonObject& a,bool){if(!error)adopt(a,true);else updateBand();reply(error,state());});});
+   readDraft([this,reply](Error error,const QJsonObject& a,quint64 read){if(!error)adopt(a,read);else updateBand();reply(error,state());});});
   return;
  }
  if(action=="close"){close();reply({},state());return;}
@@ -1220,7 +1237,9 @@ void PageComposer::command(const QJsonObject& params,std::function<void(Error,QJ
   const std::optional<bool> asNew=params.contains("asNew")?std::optional<bool>(params.value("asNew").toBool()):std::nullopt;editPage(params.value("id").toString(),[this,reply](Error error){reply(error,state());},asNew);return;}
  if(action=="add"){
   const auto ids=params.value("historyIds").toArray();if(ids.isEmpty()||ids.size()>500){reply(invalid,{});return;}for(const auto& id:ids)if(!id.isString()){reply(invalid,{});return;}
-  flush([this,ids,reply](Error flushed){if(flushed){reply(flushed,state());return;}session_.request("page.addToDraft",{{"historyIds",ids}},this,[this,reply](Error error,QJsonObject a){if(error){reply(error,state());return;}showAdded(a);auto out=state();for(const auto* key:{"added","leftOut","overLimit"})if(a.contains(key))out[key]=a.value(key);reply({},out);});});return;
+  flush([this,ids,reply](Error flushed){if(flushed){reply(flushed,state());return;}session_.request("page.addToDraft",{{"historyIds",ids}},this,[this,reply,answered=std::make_shared<bool>(false)](Error error,QJsonObject a){if(std::exchange(*answered,true)){if(!error)adopt(a);return;}
+   // A conflict (another writer moved the draft while the items were added) brings that draft: it is shown (#2179 Sol S23).
+   if(error){if(error.code=="page_draft_conflict"&&error.details.value("current").toObject().contains("draft"))adopt(error.details.value("current").toObject());reply(error,state());return;}showAdded(a);auto out=state();for(const auto* key:{"added","leftOut","overLimit"})if(a.contains(key))out[key]=a.value(key);reply({},out);});});return;
  }
  if(action=="move"){int from=0,to=0;if(!index("from",from)||!index("to",to)){reply(invalid,{});return;}if(!moveRow(from,to,false)&&from!=to){reply({"control_unavailable",QStringLiteral("This item can't move: it has no copy left, or that place isn't on the page."),{}},state());return;}answer();return;}
  if(action=="remove"){int at=0;if(!index("index",at)){reply(invalid,{});return;}if(!confirmed&&captioned({at})){question("Remove this item? Its caption is lost.","Remove");return;}removeRows({at},false);answer();return;}

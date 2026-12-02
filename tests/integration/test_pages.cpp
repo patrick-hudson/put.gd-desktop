@@ -235,6 +235,62 @@ private slots:
   QVERIFY(!f.call([&](JsonReply r){f.operations->cleanup(r);}).contains("error"));
   QVERIFY(QFileInfo::exists(path));QVERIFY(QFileInfo::exists(addedPath));QVERIFY(!QFileInfo::exists(otherPath));
  }
+ // #2179 round 6: Share and Discard of the draft name the revision the person saw (expectRevision). When another
+ // writer moved the draft on, both are refused and nothing is shared or emptied; a caller that names none keeps the old
+ // behaviour. Otherwise a page holds, or a discard throws away, content nobody looked at.
+ void shareAndDiscardOfAMovedDraftAreRefused() {
+  Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto first=f.upload("one.png",png('a'));
+  const auto get=[&]{return f.call([&](JsonReply r){f.pages->draft("get",{},r);});};
+  const auto seen=get().value("revision").toDouble();
+  QVERIFY(!f.call([&](JsonReply r){f.pages->draft("set",{{"draft",QJsonObject{{"title","Seen"},{"rows",QJsonArray{QJsonObject{{"historyId",first}}}}}},{"revision",seen}},r);}).contains("error"));
+  const auto saw=get().value("revision").toDouble();
+  // Another writer moves it on.
+  QVERIFY(!f.call([&](JsonReply r){f.pages->draft("set",{{"draft",QJsonObject{{"title","Theirs"},{"rows",QJsonArray{QJsonObject{{"historyId",first}}}}}},{"revision",saw}},r);}).contains("error"));
+  const auto before=f.provider->count();
+  const auto [error,id]=f.share({{"fromDraft",true},{"expectRevision",saw}});
+  QCOMPARE(error.code,QString("page_draft_conflict"));QVERIFY(id.isEmpty());QCOMPARE(f.provider->count(),before);
+  QCOMPARE(f.call([&](JsonReply r){f.pages->draft("discard",{{"expectRevision",saw}},r);}).value("error").toString(),QString("page_draft_conflict"));
+  QCOMPARE(get().value("draft").toObject().value("title").toString(),QString("Theirs"));
+  // At the revision it now is, Discard empties it; and one that names no revision still empties whatever is there.
+  const auto now=get().value("revision").toDouble();
+  QVERIFY(!f.call([&](JsonReply r){f.pages->draft("discard",{{"expectRevision",now}},r);}).contains("error"));
+  QVERIFY(get().value("draft").toObject().value("rows").toArray().isEmpty());
+  QVERIFY(!f.call([&](JsonReply r){f.pages->draft("set",{{"draft",QJsonObject{{"title","Again"}}},{"revision",get().value("revision").toDouble()}},r);}).contains("error"));
+  QVERIFY(!f.call([&](JsonReply r){f.pages->draft("discard",{},r);}).contains("error"));
+  QCOMPARE(get().value("draft").toObject().value("title").toString(),QString());
+ }
+ // #2179 round 6: every row of the draft has a rowId of the resident's own, kept through a set, a reorder and a restart
+ // (an old draft on disk gets them once, and keeps them); two rows of one History item have two. Otherwise the window
+ // puts a caption on, or moves, the wrong row.
+ void rowIdsAreTheResidentsAndStay() {
+  Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto first=f.upload("one.png",png('a')),second=f.upload("two.png",png('b'));
+  const auto get=[&]{return f.call([&](JsonReply r){f.pages->draft("get",{},r);});};
+  const auto ids=[](const QJsonObject& answer){QStringList out;for(const auto& r:answer.value("draft").toObject().value("rows").toArray())out<<r.toObject().value("rowId").toString();return out;};
+  QVERIFY(!f.call([&](JsonReply r){f.pages->draft("set",{{"draft",QJsonObject{{"rows",QJsonArray{QJsonObject{{"historyId",first}},QJsonObject{{"historyId",second}},QJsonObject{{"historyId",first}}}}}},{"revision",get().value("revision").toDouble()}},r);}).contains("error"));
+  auto answer=get();const auto made=ids(answer);
+  QCOMPARE(made.size(),3);for(const auto& id:made)QVERIFY(!id.isEmpty());QCOMPARE(QSet<QString>(made.cbegin(),made.cend()).size(),3);
+  // Reordered by the window, which sends the rows back with their rowIds: each keeps its own.
+  auto rows=answer.value("draft").toObject().value("rows").toArray();const auto last=rows.takeAt(2);rows.insert(0,last);
+  QVERIFY(!f.call([&](JsonReply r){f.pages->draft("set",{{"draft",QJsonObject{{"rows",rows}}},{"revision",answer.value("revision").toDouble()}},r);}).contains("error"));
+  QCOMPARE(ids(get()),QStringList({made[2],made[0],made[1]}));
+  // A row sent with a rowId another row of the draft already has gets a new one.
+  rows=get().value("draft").toObject().value("rows").toArray();auto copy=rows[0].toObject();rows.append(copy);
+  QVERIFY(!f.call([&](JsonReply r){f.pages->draft("set",{{"draft",QJsonObject{{"rows",rows}}},{"revision",get().value("revision").toDouble()}},r);}).contains("error"));
+  const auto four=ids(get());QCOMPARE(four.mid(0,3),QStringList({made[2],made[0],made[1]}));QVERIFY(!made.contains(four[3])&&!four[3].isEmpty());
+  // After a restart, the same rowIds.
+  f.pages.reset();f.pages=std::make_unique<PageService>(*f.operations);
+  QCOMPARE(ids(get()),four);
+  // A draft saved before rows had rowIds gets them when read, and keeps them across the next restart.
+  f.pages.reset();
+  {const auto path=QFileInfo(f.operations->databasePath()).absolutePath()+"/page-draft.json";QFile file(path);QVERIFY(file.open(QIODevice::ReadOnly));auto saved=QJsonDocument::fromJson(file.readAll()).object();file.close();
+   auto draft=saved.value("draft").toObject();auto plain=draft.value("rows").toArray();for(qsizetype i=0;i<plain.size();++i){auto r=plain[i].toObject();r.remove("rowId");plain[i]=r;}draft["rows"]=plain;saved["draft"]=draft;
+   QVERIFY(file.open(QIODevice::WriteOnly|QIODevice::Truncate));file.write(QJsonDocument(saved).toJson());}
+  f.pages=std::make_unique<PageService>(*f.operations);const auto stamped=ids(get());
+  QCOMPARE(stamped.size(),4);for(const auto& id:stamped)QVERIFY(!id.isEmpty());
+  f.pages.reset();f.pages=std::make_unique<PageService>(*f.operations);QCOMPARE(ids(get()),stamped);
+ }
  // A draft change is answered with what it committed: when another writer's change lands before its answer, the
  // answer is a conflict, never the other writer's draft under this caller's name (which a window would then share).
  void aDraftAnswerIsTheDraftItCommitted() {
