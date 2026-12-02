@@ -73,8 +73,8 @@ Records at the default level:
   refused it), `Sharing finished`, and
   `Operation finished` (state, duration since acceptance, bytes, per-status item counts
   and every item error), and `Automatic copy not attempted` (warning: a link was
-  available but the per-link copy ordering never queued it; `behavior`, `links`, `held`
-  and `cursor`, see #478).
+  available but no automatic copy of it was ever queued; `operationId`, `action`,
+  `behavior` and `links`, see #478).
 - **Clipboard** (`putgd.clipboard`, #473): one record per copy of an operation's
   result. `Automatic copy finished` follows an upload or local save that copies its
   result on its own; `Copy finished` follows an explicit copy (Activity's **Copy
