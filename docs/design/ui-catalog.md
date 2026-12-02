@@ -33,7 +33,7 @@ it wrote and any `skippedCaptures`.
 ## The render-only test
 
 With `-DPUTGD_UI_CATALOG_RENDER=ON` (the Ubuntu 26.04 CI leg only), CTest
-registers five shard tests, `ui_catalog_render_1` to `_5`, and `ui_catalog_render`,
+registers six shard tests, `ui_catalog_render_1` to `_6`, and `ui_catalog_render`,
 which needs them (a CTest fixture). Each runs `tools/ci/check_catalog_render.py`,
 which renders offscreen and keeps the catalog's own checks (stepper sizes,
 review footers, state waits, no source reads). A nonzero renderer exit,
@@ -45,7 +45,7 @@ The shards render in parallel, each into `build/dev/ui-catalog/shards/N`, and
 `build/dev/ui-catalog/dark`: the same files and the same `manifest.json`, byte
 for byte, as one unsharded run, apart from `catalog-check.json`. The merge
 moves the shards' files rather than copying them, so running it again needs the
-shards again; CTest reruns all five with it, as the fixture requires. The surface map and secret-control gate check
+shards again; CTest reruns all six with it, as the fixture requires. The surface map and secret-control gate check
 that directory afterwards. CI uploads it as `ui-catalog` with missing files
 treated as an error; the nightly desktop checker downloads the exact-build
 artifact for live gate admission. `catalog-check.json` records render status
@@ -56,9 +56,10 @@ and timing; the merged report records each shard's time.
 `PUTGD_CATALOG_PARTS` names the parts a run keeps, in catalog order: `main-1`,
 `main-2` and `main-3` (the main window's states), `pages` (the 68-item History),
 `editor`, `review` (recording review, control bars, overlays and the Proton
-recovery window), `about` and `large-text`. `cmake/TestsGui.cmake` lists the
-shards: `main-1`, `main-2`, `main-3`, `pages,editor` and
-`review,about,large-text`. Without the variable, one run renders everything.
+recovery window), `about`, `widths` and `large-text`. `cmake/TestsGui.cmake`
+lists the shards: `main-1`, `main-2`, `main-3`, `pages,editor`,
+`review,large-text` and `about,widths`. Without the variable, one run renders
+everything.
 
 - Every shard builds the same session and main window first.
 - A shard keeping any main part runs all three, since each starts from the
@@ -86,7 +87,7 @@ sharded and unsharded and compare the two folders, leaving out
 On k72 (2026-11-29) one unsharded run took 229 s, and the five shards 70,
 71, 74, 54 and 35 s side by side, using about 1.4 cores together. They stay out of
 the `cpu` pool. A failed shard leaves `ui_catalog_render` unrun, and
-`tools/ci/ctest_retry.py` reruns it with the shard's retry.
+`tools/ci/ctest_retry.py` reruns it with the shard's retry. The `about,widths` shard added on 2026-12-01 took about 85 s on k72.
 
 ### Reproducible renders
 
@@ -117,6 +118,28 @@ with a `· continued` day), `history-filter-chips` and `history-filter-chips-mor
 shows the `In progress` section; `47-history-filtering` the blank count while a
 query loads and `43-history-no-matches` the `0 of N items` note.
 
+## Window widths
+
+The `widths` part renders every main-window page at four window sizes, 1060 × 680
+(the minimum), 1440 × 880 (the default), 1920 × 1080 and 2560 × 1440: History's
+list, gallery and gallery with details, Destinations (Proton Drive, and the
+longer S3 form as `destinations-s3-*`), and each Settings page
+(`settings-hotkeys-1920` and the like). It runs the catalog twice more as child
+processes, like `large-text`, so the images come from a fresh window whichever
+shard runs them: once at the default text size into `widths/` and once at 150%
+text into `widths-large-text/`. Each folder's `responsive-measurements.json`
+records, per state, the Settings and Destinations content column (its width,
+how many columns its sections and the Hotkeys groups use, and its stacked rows),
+the visible History list and details pane, and every visible word-wrapping
+label without a line break of its own that wraps, with its one-line width, and
+each visible widget that ends more than a pixel past the right edge of the
+nearest scroll area's viewport it sits in. Any such widget fails the run
+(#2258). That is the one kind of cut-off the sweep checks: a widget's right edge
+past the viewport it scrolls in. The
+Error log has no content column to record; `settings-errors-details-*` shows a
+selected entry's details and next steps at each size. The rules
+these show are in [the visual language](visual-language.md#responsive-layout).
+
 ## Tray and command band
 
 `tray-native-layout.txt` is the native (dbusmenu) tray menu as text, from the
@@ -130,10 +153,28 @@ The command band renders at 1,320 px (`80-command-band-1320`), at the default
 1,440 px (`80a-command-band-1440`) and at 1,060 × 680 (`81-command-band-1060`);
 `command-band-measurements.json` gives each state's one-row and two-row widths,
 whether it wrapped, its buttons and the History rows left whole. A second run of
-the catalog with `PUTGD_TEXT_SCALE=1.5` and `PUTGD_CATALOG_BAR_ONLY=1` writes the
-enlarged-text pair to `large-text/` (the text scale is read once per process).
+the catalog with `PUTGD_TEXT_SCALE=1.5` and `PUTGD_CATALOG_BAR_ONLY=1` writes its
+enlarged-text states to `large-text/`, since the text scale is read once per process:
+the command band pair (`82-command-band-large-text`,
+`83-command-band-large-text-narrow`), the sensitive text prompt
+(`70e-sensitive-prompt-large-text`), the Capture, Save & share and Text pages at
+the default and the minimum window size (`settings-capture-large-text`,
+`settings-save-share-large-text`, `settings-text-redaction-large-text`, each also
+with `-compact`), the sensitive text kinds and the no-output warning at the minimum
+(`settings-sensitive-kinds-large-text-compact`,
+`settings-no-output-large-text-compact`), and
+`01a-history-preview-focus-large-text`. The default window is compact at
+enlarged text, so History details open over the list.
 `84-capture-region-menu`, `85-command-band-delay-set` and `86-capture-delay-menu`
 show the Capture region ▾ menu and the status band's capture delay set and open.
+
+The History preview-focus states (`01a-history-preview-focus`,
+`10a-history-compact-preview-focus` and the enlarged-text one) reach the preview
+from the keyboard, as a user does. Once the window is active, focus starts on
+the details' Back to list button when it shows (details open over the list) and
+on Close otherwise. From Back, Tab moves on to Close, then exactly one Tab from
+Close must land on the preview. Focusing the preview directly in code, instead
+of testing that Tab, would hide a broken Tab order.
 
 ## Reviewing a UI change
 

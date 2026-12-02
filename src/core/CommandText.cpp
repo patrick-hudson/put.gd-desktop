@@ -1,6 +1,7 @@
 #include "CommandText.h"
 #include "Settings.h"
 #include <QJsonArray>
+#include <QKeySequence>
 
 namespace putgd::commandtext {
 namespace {
@@ -85,5 +86,32 @@ QString recordingPhase(const QJsonObject& operation) {
  if (phase == "exporting") return "Saving a copy of the recording";
  if (phase == "encoding") return "Encoding the recording";
  return "Recording";
+}
+
+QString hotkeyText(const QString& portable) {
+ const auto sequence = QKeySequence::fromString(portable, QKeySequence::PortableText);
+ const auto text = sequence.toString(QKeySequence::NativeText);
+ return sequence.isEmpty() || text.isEmpty() ? portable : text;
+}
+QString boundHotkey(const QJsonObject& status, const QString& action, const QString& configured) {
+ const auto entry = status["bindings"].toObject()[action].toObject();
+ if (configured.isEmpty() || !status["available"].toBool() || !entry["bound"].toBool() || entry["requested"].toString() != configured ||
+     !entry["error"].toString().isEmpty() || !entry["error"].toObject().isEmpty()) return {};
+ return boundHotkeys(entry).value(0);
+}
+QStringList boundHotkeys(const QJsonObject& entry) {
+ const auto requested = entry["requested"].toString();
+ const auto chord = [](const QString& text) { return QKeySequence::fromString(text, QKeySequence::PortableText); };
+ const auto asked = chord(requested), effective = chord(entry["effective"].toString());
+ QStringList reported;
+ if (entry["actual"].isString()) reported << entry["actual"].toString();
+ else for (const auto& value : entry["actual"].toArray()) reported << value.toString();
+ QStringList keys;
+ for (const auto& text : std::as_const(reported)) {
+  if (text.isEmpty()) continue;
+  const auto key = chord(text);
+  keys << (!requested.isEmpty() && !key.isEmpty() && (key == asked || (!effective.isEmpty() && key == effective)) ? requested : text);
+ }
+ return keys;
 }
 }

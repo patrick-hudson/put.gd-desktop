@@ -188,9 +188,10 @@ compositor certification.
 
 ### Settings GUI area suites
 
-The Settings GUI tests run as five CTest entries: `gui_settings_general`,
-`gui_settings_capture`, `gui_settings_destinations`, `gui_settings_credentials`
-and `gui_settings_advanced`. They keep only the guards against silent, costly
+The Settings GUI area suites run as six CTest entries: `gui_settings_general`,
+`gui_settings_capture`, `gui_settings_destinations`, `gui_settings_destination_drafts`,
+`gui_settings_credentials` and `gui_settings_advanced`. The destination edits are split
+in two so neither nears its 120 s budget on a 4-core runner (#2265). They keep only the guards against silent, costly
 faults: secrets kept out of the config, saved view state and credential hints;
 destination edits and routes kept apart when destinations are reordered or
 removed; opening Settings never rewriting the config; and a diagnostics package
@@ -222,7 +223,7 @@ The custom HTTP uploader (#1361) is tested in four layers:
   a deletion that is redirected to another host, and cuts its reply short. Imports run
   one at a time and never take another destination's keychain entry.
 - `customUploaderImportKeepsItsTokenOutOfSettingsAndCheckpoints` in
-  `gui_settings_destinations` drives the form: import, masked rows, store, and the
+  `gui_settings_destination_drafts` drives the form: import, masked rows, store, and the
   token's absence from `config.json` and every checkpoint.
   `CustomUploaderResidentTests` in `tests/integration/test_mcp.py`
   does the same through the MCP helper against a real private resident

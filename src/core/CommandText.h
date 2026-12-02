@@ -50,4 +50,22 @@ QString hotkeysImmediate();
 // A recording operation's phase in words ("Recording paused"); empty for any
 // operation that is not an active recording session.
 QString recordingPhase(const QJsonObject& operation);
+
+// A hotkey as every put.gd surface shows it (tray hints, menu shortcut
+// columns, tooltips, the Hotkeys page, the scrolling capture bar): the
+// configured portable text ("Ctrl+Shift+1") in the desktop's native key
+// names. Shift with a digit or symbol stays Shift and the unshifted key, the
+// form the recorder stores (#504), never the shifted symbol ("Ctrl+!").
+// Text that is not a key sequence comes back unchanged.
+QString hotkeyText(const QString& portable);
+// The keys the desktop reports for one action (a shortcut status entry:
+// requested, effective, actual), as portable text in its order. A chord equal
+// to what put.gd asked for, or to the desktop's own form of it ("effective":
+// KDE registers Ctrl+Shift+1 as Ctrl+!), reads as the requested key; any other
+// chord (the user rebound it in the desktop) is kept as reported.
+QStringList boundHotkeys(const QJsonObject& entry);
+// The key that runs this action now, as portable text: the first of boundHotkeys
+// when the desktop's shortcut status (its "available" and "bindings") confirms a
+// binding for the configured key without an error; empty when it confirms none.
+QString boundHotkey(const QJsonObject& status, const QString& action, const QString& configured);
 }

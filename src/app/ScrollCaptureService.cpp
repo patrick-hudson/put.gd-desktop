@@ -1,11 +1,11 @@
 #include "ScrollCaptureService.h"
 #include "core/EditorJob.h"
+#include "core/CommandText.h"
 #include <QDir>
 #include <QFileInfo>
 #include <QLocale>
 #include <QFile>
 #include <QJsonArray>
-#include <QKeySequence>
 #include <QPointer>
 #include <QTimer>
 #include <QCryptographicHash>
@@ -74,7 +74,10 @@ void ScrollCaptureService::prepareProbed(QJsonObject p,bool edit,bool autoStart,
  if(!p.contains("driver"))p["driver"]=settings.scrollCaptureAutoScroll?"putgd":"user";
  view_["driver"]=p["driver"];view_["paused"]=false;
  // An edit's own key (#2183) is Capture scrolling region & edit's.
- {const auto key=QKeySequence::fromString(settings.actions.value(edit?Settings::scrollEditActionName():QStringLiteral("scroll")).shortcut,QKeySequence::PortableText).toString(QKeySequence::NativeText);if(!key.isEmpty())p["finishKey"]=key;}
+ // The key the desktop confirms for it (commandtext::boundHotkey), else the configured one.
+ {const auto action=edit?Settings::scrollEditActionName():QStringLiteral("scroll");const auto configured=settings.actions.value(action).shortcut;
+  const auto bound=host_.shortcuts?commandtext::boundHotkey(host_.shortcuts(),action,configured):QString{};
+  const auto key=commandtext::hotkeyText(bound.isEmpty()?configured:bound);if(!key.isEmpty())p["finishKey"]=key;}
  // #2183: the editor route captures the whole page too. A result over the editor's admission opens the
  // editor's Too large to edit panel instead, which offers it without editing; it is never cut to fit.
  p["maxPixels"]=double(std::min<qint64>(settings.limits.imagePixels,settings.limits.imageBytes/4));

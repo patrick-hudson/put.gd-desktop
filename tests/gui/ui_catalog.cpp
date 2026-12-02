@@ -9,6 +9,7 @@
 #include "ui/TrayController.h"
 #include "ui/TrayMenu.h"
 #include "core/CommandText.h"
+#include <QAccessible>
 #include <QProcess>
 #include <QFileDialog>
 #include "fixtures/TrayCatalog.h"
@@ -141,7 +142,7 @@ bool checkSteppers(QWidget& window){
 // the fixed folder, so a state showing it belongs to that shard.
 class CatalogShard {
 public:
- static const QStringList& order(){static const QStringList parts{"main-1","main-2","main-3","pages","editor","review","about","large-text"};return parts;}
+ static const QStringList& order(){static const QStringList parts{"main-1","main-2","main-3","pages","editor","review","about","widths","large-text"};return parts;}
  bool load(){
   const auto value=qEnvironmentVariable("PUTGD_CATALOG_PARTS");if(value.isEmpty())return true;
   active_=true;kept_=value.split(',');
@@ -513,6 +514,10 @@ bool captureTrayMenus(const QString& output,QJsonArray& captures){
  return shot(*menu,"00-tray-menu-proton-busy");
 }
 }
+// #2258/#2259: anything visible that ends past the side of the scroll area it sits in is cut off.
+QJsonArray overflowing(QWidget& root){
+ QJsonArray overflow;for(auto* widget:root.findChildren<QWidget*>()){if(!widget->isVisible()||widget->isWindow())continue;QWidget* viewport=nullptr;for(auto* up=widget->parentWidget();up&&!viewport;up=up->parentWidget())if(auto* area=qobject_cast<QAbstractScrollArea*>(up->parentWidget());area&&area->viewport()==up)viewport=up;if(!viewport)continue;const int right=widget->mapTo(viewport,QPoint(widget->width(),0)).x();if(right>viewport->width()+1)overflow.append(QJsonObject{{"name",widget->objectName()},{"class",widget->metaObject()->className()},{"right",right},{"viewport",viewport->width()}});}
+ return overflow;}
 // #2179 Share as one page: fixed page.draft answers for the composer's catalog states. Names, sizes and captions are
 // synthetic; previews are the catalog's own synthetic captures.
 namespace pagecatalog {
@@ -631,7 +636,23 @@ int main(int argc,char** argv){
   // A shard that does not keep this state (CatalogShard) skips its waits and
   // capture but makes the changes a capture makes: focus, scroll pose, busy phase.
   // A shard decides in the capture's scroll pose, since that can bring a path into view.
-  if(prepare&&catalogShard().active())prepare();const bool keep=catalogShard().claim(name);if(keep){putgd::test::settle(450);app.processEvents();}if(name=="01a-history-preview-focus"||name=="10a-history-compact-preview-focus"){window.activateWindow();auto* focusedPreview=window.findChild<QLabel*>("historyPreview");if(QGuiApplication::platformName()=="offscreen"&&!focusedPreview->isVisible()){if(keep)skippedCaptures.append(catalogShard().tagged(QJsonObject{{"state",name},{"reason","inspector_hidden"}}));return true;}focusedPreview->setFocus(Qt::TabFocusReason);app.processEvents();if(!focusedPreview->hasFocus())return false;}if(name=="01-history-list"||name=="10-history-compact"){auto* selectedPreview=window.findChild<QLabel*>("historyPreview");if(!selectedPreview||!waitUntil([&]{return !selectedPreview->pixmap().isNull();}))return false;}
+  if(prepare&&catalogShard().active())prepare();const bool keep=catalogShard().claim(name);if(keep){putgd::test::settle(450);app.processEvents();}if(name.startsWith("01a-history-preview-focus")||name=="10a-history-compact-preview-focus"){window.activateWindow();auto* focusedPreview=window.findChild<QLabel*>("historyPreview");if(QGuiApplication::platformName()=="offscreen"&&!focusedPreview->isVisible()){if(keep)skippedCaptures.append(catalogShard().tagged(QJsonObject{{"state",name},{"reason","inspector_hidden"}}));return true;}
+   // #2240: reach the preview as a keyboard user does, by Tab from the details' back or close button,
+   // once the window is active. Focus set while it is inactive lands wherever activation leaves it.
+   if(!waitUntil([&]{return window.isActiveWindow();}))return false;auto* closer=window.findChild<QWidget*>("historyDetailsBack");if(!closer||!closer->isVisible())closer=window.findChild<QWidget*>("historyDetailsClose");
+   if(!closer)return false;closer->setFocus(Qt::OtherFocusReason);if(!waitUntil([&]{return closer->hasFocus();}))return false;
+   // From Back, Tab on to Close; from Close the preview must be the next stop.
+   auto* close=window.findChild<QWidget*>("historyDetailsClose");for(int step=0;step<6&&!close->hasFocus();++step){QTest::keyClick(QApplication::focusWidget(),Qt::Key_Tab);app.processEvents();}
+   if(!close->hasFocus())return false;QTest::keyClick(close,Qt::Key_Tab);app.processEvents();
+   if(!focusedPreview->hasFocus())return false;
+   // #2248: one lap of Tab from the preview back to it: every stop is a control a user can see and
+   // a screen reader can name, so no Tab lands on an invisible, unnamed scroll area.
+   for(int step=0;step<100;++step){QTest::keyClick(QApplication::focusWidget(),Qt::Key_Tab);app.processEvents();auto* stop=QApplication::focusWidget();if(!stop)return false;if(stop==focusedPreview)break;
+    // On screen: its rectangle clipped by every ancestor (visibleRegion leaves out children, so a list
+    // whose viewport covers it would count as hidden).
+    QRect shown=stop->rect();for(auto* w=stop;w&&!w->isWindow();w=w->parentWidget()){shown=QRect(w->mapToParent(shown.topLeft()),shown.size()).intersected(w->parentWidget()->rect());}
+    auto* accessible=QAccessible::queryAccessibleInterface(stop);if(!stop->isVisible()||shown.isEmpty()||!accessible||accessible->text(QAccessible::Name).trimmed().isEmpty()){qCritical("%s: Tab stops on %s (%s), which shows nothing or has no name",qPrintable(name),qPrintable(stop->objectName()),stop->metaObject()->className());return false;}}
+   if(!focusedPreview->hasFocus())return false;}if(name=="01-history-list"||name=="10-history-compact"){auto* selectedPreview=window.findChild<QLabel*>("historyPreview");if(!selectedPreview||!waitUntil([&]{return !selectedPreview->pixmap().isNull();}))return false;}
   if(!keep){if(prepare)prepare();freezeBusy(window);captures.append(QJsonObject{{"file",name+".png"}});return true;}
   // The selected preview's arrival relayouts the inspector; steadyGrab waits for the list's thumbnails.
   putgd::test::settle(100);app.processEvents();
@@ -652,8 +673,205 @@ int main(int argc,char** argv){
   window.resize(before);putgd::test::settle(100);
   QSaveFile file(catalogShard().path(output,report));return file.open(QIODevice::WriteOnly)&&file.write(QJsonDocument(sizes).toJson())>0&&file.commit();
  };
+ // The window sizes the width sweep renders and the page overflow gate checks.
+ const QList<QSize> sweepSizes{{1060,680},{1440,880},{1920,1080},{2560,1440}};
+ // #2259's rule on one surface: at each of SIZES, nothing visible ends past the side of its scroll area.
+ const auto overflowGate=[&](QWidget& root,const QString& state,const QList<QSize>& sizes){
+  const auto before=root.size();bool whole=true;
+  for(const auto& size:sizes){root.resize(size);putgd::test::settle(150);app.processEvents();
+   for(const auto& value:overflowing(root)){const auto o=value.toObject();whole=false;qCritical("%s at %dx%d, text x%.2f: %s ends at %d past its %d px viewport",qPrintable(state),root.width(),root.height(),Ui::textScale(),qPrintable(o["name"].toString()+":"+o["class"].toString()),o["right"].toInt(),o["viewport"].toInt());}}
+  root.resize(before);putgd::test::settle(150);app.processEvents();return whole;};
+ // #2179 Share as one page: History states
+ // Pages in Other files, each one History entry: an encrypted shared page with seven captioned items, an untitled
+ // plain page without a preview, a page that failed before it was built (Edit page), a file with no copy left
+ // (Share as one page disabled with the resident's reason) and a text item that can go on a page. Its own
+ // history, so the main one keeps its rows. The deletion confirmations carry delete.prepare's onPages.
+ // Run once per data folder name (DataDir wants an empty one). CAPTURE saves the images; GATE checks each state
+ // against #2259's overflow rule at the width sweep's sizes (the gate runs at both text sizes, from the large-text part).
+ const auto pageHistoryStates=[&](const QString& dirName,bool capture,bool gate)->bool{
+  DataDir pageData(dirName);if(!pageData.isValid())return false;SettingsService pageSettings(pageData.filePath("synthetic-config.json"),[](const QString&,const QJsonObject&){return Error{};});if(!pageSettings.save(config,{}))return false;
+  // An S3 destination that can delete exactly what it stored, so a shared page's inspector offers Delete from destination….
+  struct PageCatalogS3 final:StorageProvider {
+   ProviderCapabilities capabilities(const Destination&)const override{ProviderCapabilities c;c.conditionalCreate=true;c.conditionalReplace=true;c.conditionalDelete=true;c.stat=true;c.remove=true;c.urls=true;c.deletionEffect="Deletes exactly this object. Other objects in the bucket remain.";return c;}
+   QString serializationKey(const Destination&,const QJsonObject&,const QString& name)const override{return name;}
+   Error validateSettings(const QJsonObject&)const override{return {};}
+   void checkName(const Destination&,const QString& name,std::function<void(NameCheck)> done,std::shared_ptr<std::atomic_bool> = {})override{done({"absent",{{"syntheticName",name}},{},{}});}
+   void upload(const UploadRequest&,std::function<void(UploadResult)> done)override{done({"failed",{},{"synthetic_only","Catalog destinations take no uploads",{}}});}
+   void stat(const StorageReceipt&,std::function<void(StatResult)> done)override{done({"unknown",{},{}});}
+   void reconcile(const UploadRequest&,std::function<void(StatResult)> done)override{done({"unknown",{},{}});}
+   void remove(const DeleteRequest&,DurableCheckpoint,std::function<void(DeleteResult)> done)override{done({"failed",{},{"synthetic_only","No remote objects exist",{}}});}
+  };
+  ProviderRegistry pageRegistry;pageRegistry.add("s3",std::make_shared<PageCatalogS3>());Source pageSource;OperationService pageOperations(pageData.filePath("data"),pageSettings,pageRegistry,pageSource);installCatalogText(pageOperations);if(!waitUntil([&]{return pageOperations.ready();}))return false;
+  const auto archive=config["profiles"].toArray().last().toObject();const Destination bucket{"s3","synthetic-archive","synthetic-revision",archive["settings"].toObject(),archive["credentials"].toObject()};
+  const auto notesPath=pageData.filePath("notes.txt");{QFile notes(notesPath);if(!notes.open(QIODevice::WriteOnly)||notes.write("Reset steps\n")<=0)return false;}
+  const QJsonArray resetItems{QJsonObject{{"name","settings-destinations.png"},{"type","image/png"},{"size",182311},{"caption","Open Settings → Destinations."}},QJsonObject{{"name","forget-menu.png"},{"type","image/png"},{"size",90112},{"caption",""}},
+   QJsonObject{{"name","confirm.webm"},{"type","video/webm"},{"size",4120331},{"caption","Select Forget, then confirm.\nThe destination's files stay. Shared links stop working at once, and an encrypted link's key goes with them."}},
+   QJsonObject{{"name","destinations-empty.png"},{"type","image/png"},{"size",64512},{"caption","The list is empty."}},QJsonObject{{"name","add-destination.png"},{"type","image/png"},{"size",71680},{"caption","Select Add destination to set it up again."}},
+   QJsonObject{{"name","test-upload.png"},{"type","image/png"},{"size",58368},{"caption",""}},QJsonObject{{"name","done.png"},{"type","image/png"},{"size",40960},{"caption","Done."}}};
+  const auto manifestItems=[](int count){QJsonArray items;for(int i=0;i<count;++i)items.append(QJsonObject{{"name",QString("step-%1.png").arg(i+1)},{"type","image/png"},{"size",40960+i*1024},{"caption",""}});return items;};
+  const auto pageOperation=[&](const QString& id,const QString& name,int age,const QJsonArray& items,bool encrypted,bool uploaded,const QString& preview){
+   Operation op;op.id=id;op.action="page";op.created=now.addSecs(-age).toString(Qt::ISODateWithMs);op.restore(uploaded?OperationState::Completed:OperationState::Failed);op.settings=pageSettings.snapshot();op.destination=bucket;op.copyStatus=uploaded?"copied":"not_requested";
+   qint64 content=4;QJsonArray sources;for(int i=0;i<items.size();++i){content+=items[i].toObject().value("size").toInteger();sources.append(QJsonObject{{"historyId",QString("%1-source-%2").arg(id).arg(i)},{"operationId",QString("%1-source-op-%2").arg(id).arg(i)},{"sha256",QString(64,'b')},{"bytes",items[i].toObject().value("size")}});}
+   OperationItem item;item.artifact.id=id+"-file";item.artifact.name=name;item.artifact.mime=HistoryModel::pageMime;item.artifact.category="other";item.artifact.bytes=content;item.artifact.previewPath=preview;item.local.status="disabled";
+   item.uploadStatus=uploaded?"uploaded":"failed";item.remoteStatus=uploaded?"present":"not_requested";
+   if(uploaded){item.receipt.destination=bucket;item.receipt.publicationId=id;item.receipt.objectReference={{"schemaVersion",1},{"key","Q7mz2PaX0bLk.html"},{"versionId",""},{"sha256",QString(64,'a')},{"bytes",double(content*4/3)}};item.receipt.directUrl="https://files.example.com/Q7mz2PaX0bLk.html";}
+   else item.error={"page_item_changed","Item 3 (clip.webm) changed after you selected Share, so the upload didn't start. Select Edit page to fix it.",{{"index",2}}};
+   if(encrypted)item.encrypt={{"status","encrypted"},{"key",QString("v1.")+"synthetic-catalog"+"-key"},{"page",QJsonObject{{"id",id+"-page"},{"name","Q7mz2PaX0bLk.html"},{"mime","text/html"},{"bytes",double(content*4/3)}}}};
+   auto json=item.toJson();json["page"]=QJsonObject{{"manifest",QJsonObject{{"v",1},{"title",name.startsWith("Page · ")?QString():name},{"items",items}}},{"items",sources},{"encrypted",encrypted},{"contentBytes",double(content)},{"pageBytes",double(content*4/3)},{"built",false}};
+   op.items.append(OperationItem::fromJson(json));return op;};
+  {HistoryStore ledger(pageOperations.databasePath());
+   for(const auto& op:{pageOperation("synthetic-page-reset","Reset a destination",120,resetItems,true,true,data.filePath("synthetic-preview-4.png")),pageOperation("synthetic-page-untitled","Page · 3 items",900,manifestItems(3),false,true,{}),pageOperation("synthetic-page-failed","Onboarding steps",1800,[&]{auto items=manifestItems(4);items[2]=QJsonObject{{"name","clip.webm"},{"type","video/webm"},{"size",1048576},{"caption","Then select Forget."}};return items;}(),false,false,data.filePath("synthetic-preview-6.png"))})if(ledger.saveOperation(op))return false;
+   for(const auto& [id,name,mime,category,age,path]:QList<std::tuple<QString,QString,QString,QString,int,QString>>{{"synthetic-page-pdf","release-checklist.pdf","application/pdf","other",2700,QString()},{"synthetic-page-notes","notes.txt","text/plain","text",3300,notesPath}}){
+    Operation op;op.id=id;op.action="files";op.created=now.addSecs(-age).toString(Qt::ISODateWithMs);op.restore(OperationState::Completed);op.settings=pageSettings.snapshot();op.destination=bucket;
+    OperationItem item;item.artifact.id=id+"-file";item.artifact.name=name;item.artifact.mime=mime;item.artifact.category=category;item.artifact.bytes=path.isEmpty()?212992:QFileInfo(path).size();item.local.status=path.isEmpty()?"disabled":"saved";item.local.path=path;item.uploadStatus="uploaded";item.remoteStatus="present";
+    item.receipt.destination=bucket;item.receipt.publicationId=id;item.receipt.objectReference={{"schemaVersion",1},{"key",name},{"versionId",""},{"sha256",QString(64,'c')},{"bytes",double(item.artifact.bytes)}};item.receipt.directUrl="https://files.example.com/"+name;op.items.append(item);if(ledger.saveOperation(op))return false;}}
+  HistoryService pageHistory(pageOperations);UiSessionFixture pageFixture(pageSettings,pageOperations,pageHistory);MainWindow view(pageFixture.session);view.resize(1440,960);view.show();view.navigate("history");
+  auto* model=qobject_cast<HistoryModel*>(view.findChild<QListView*>("historyList")->model());auto* page=view.history();
+  auto drive=[&](const QJsonObject& params){bool done=false;page->command(params,[&](Error e,QJsonObject){if(e)qWarning()<<"catalog ui.history"<<params<<e.code;done=true;});waitUntil([&]{return done;});putgd::test::settle(200);return waitUntil([&]{return !model->busy();});};
+  auto grab=[&](const QString& name){putgd::test::settle(450);app.processEvents();const auto image=steadyGrab(view);if(!image.save(catalogShard().path(output,name+".png"))||!writeInventory(output,name,view))return false;captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});return true;};
+  // Each state is captured, checked against the overflow rule at the width sweep's window sizes, or both.
+  auto shoot=[&](const QString& name){return (!capture||grab(name))&&(!gate||overflowGate(view,name,sweepSizes));};
+  auto pageState=[&]{return page->historyState()["pageShare"].toObject();};
+  drive({{"action","showCategory"},{"category","text+other"}});if(!waitUntil([&]{return !model->busy()&&model->rowCount()==5;})){qCritical("#2179 page history did not load");return false;}
+  // The resident must keep and give back a page's manifest (OperationItem.page); without it these states mean nothing.
+  {bool recognised=false;for(int row=0;row<model->rowCount();++row){const auto record=model->record(row);if(record["id"]=="synthetic-page-reset-file")recognised=HistoryModel::isPage(record)&&HistoryModel::pageItemCount(record)==7;}if(!recognised){qCritical("#2179 the seeded page record wasn't recognised: the resident dropped its page");return false;}}
+  drive({{"action","select"},{"ids",QJsonArray{"synthetic-page-reset-file"}}});drive({{"action","closeDetails"}});if(!shoot("history-page-row"))return false;
+  drive({{"action","openDetails"}});if(!waitUntil([&]{const auto inspector=pageState()["inspector"].toObject();return inspector["isPage"].toBool()&&inspector["items"].toArray().size()==7&&inspector["showAllVisible"].toBool();})){qCritical("#2179 the page inspector didn't list the page's items");return false;}
+  // A shared S3 page with delete capabilities offers Delete from destination….
+  if(!waitUntil([&]{auto* remove=view.findChild<QPushButton*>("deleteHistoryRemote");return remove&&remove->isVisible();})){qCritical("#2179 the shared page's inspector didn't offer Delete from destination…");return false;}
+  if(!shoot("history-page-inspector"))return false;
+  drive({{"action","select"},{"ids",QJsonArray{"synthetic-page-failed-file"}}});if(!waitUntil([&]{return pageState()["inspector"].toObject()["recovery"].toString()=="Edit page";})||!shoot("history-page-failed"))return false;
+  // A page draft of four rows, as ui.snapshot reports it: Page draft (4) in the header, Add to page draft, and
+  // an item's reason it can't go on a page.
+  {QJsonObject snapshot;pageFixture.server.dispatch({{"schemaVersion",1},{"requestId","page-draft"},{"session",pageFixture.server.socketPath()},{"method","ui.snapshot"},{"params",QJsonObject{}}},[&](Error error,QJsonObject data){if(!error)snapshot=data;});if(!waitUntil([&]{return !snapshot.isEmpty();}))return false;
+   snapshot["pageDraft"]=QJsonObject{{"revision",7},{"rows",4}};pageFixture.session.applySnapshot(snapshot);}
+  drive({{"action","select"},{"ids",QJsonArray{"synthetic-page-pdf-file"}}});if(!waitUntil([&]{return !pageState()["inspector"].toObject()["unavailableReason"].toString().isEmpty();})){qCritical("#2179 no pageAddable reason for an item with no copy left");return false;}if(!shoot("history-page-unavailable"))return false;
+  drive({{"action","clearSelection"}});if(!waitUntil([&]{return pageState()["draftButton"].toObject()["visible"].toBool();})||!shoot("history-page-draft-header"))return false;
+  drive({{"action","select"},{"ids",QJsonArray{"synthetic-page-notes-file","synthetic-page-untitled-file"}}});drive({{"action","closeDetails"}});if(!waitUntil([&]{const auto action=pageState()["action"].toObject();return action["label"]=="Add to page draft"&&action["enabled"].toBool();})||!shoot("history-page-add-to-draft"))return false;
+  drive({{"action","clearSelection"}});view.resize(1060,680);drive({{"action","inspect"}});if(!shoot("history-page-draft-narrow"))return false;view.resize(1440,960);
+  // The gallery: the badge sits at the picture's lower right, opposite the recovery action.
+  drive({{"action","setView"},{"view","gallery"}});if(!shoot("history-page-gallery"))return false;drive({{"action","setView"},{"view","list"}});
+  if(!capture)return true;
+  // Deleting a page, one item on a page, and a batch of a page with two of its items (one also on an untitled page).
+  {const auto receipt=[&](const QString& key){StorageReceipt r;r.destination=bucket;r.publicationId=key;r.objectReference={{"schemaVersion",1},{"key",key},{"versionId",""},{"sha256",QString(64,'a')},{"bytes",36000}};return r.toJson();};
+   const QJsonObject reset{{"historyId","synthetic-page-reset-file"},{"title","Reset a destination"},{"itemCount",7},{"deletable",true},{"state","uploaded"}},untitled{{"historyId","synthetic-page-untitled-file"},{"title",""},{"itemCount",3},{"deletable",true},{"state","uploaded"}};
+   const QHash<QString,QString> names{{"synthetic-page-reset-file","Reset a destination"},{"synthetic-step-1","settings-destinations.png"},{"synthetic-step-2","forget-menu.png"}};const QSet<QString> pages{"synthetic-page-reset-file"};
+   const QJsonObject pageTarget{{"historyId","synthetic-page-reset-file"},{"receipt",receipt("Q7mz2PaX0bLk.html")}};
+   const QJsonObject first{{"historyId","synthetic-step-1"},{"receipt",receipt("screenshots/settings-destinations.png")},{"onPages",QJsonArray{reset}}},second{{"historyId","synthetic-step-2"},{"receipt",receipt("screenshots/forget-menu.png")},{"onPages",QJsonArray{reset,untitled}}};
+   // One item on two pages: one put.gd can delete and one whose upload status is unknown.
+   auto unsure=untitled;unsure["state"]="unknown";unsure["deletable"]=false;unsure["destinationLabel"]="Project archive";
+   const QJsonObject onTwo{{"historyId","synthetic-step-2"},{"receipt",receipt("screenshots/forget-menu.png")},{"onPages",QJsonArray{reset,unsure}}};
+   for(const auto& [name,targets]:QList<std::pair<QString,QJsonArray>>{{"history-page-delete-confirmation",QJsonArray{pageTarget}},{"history-page-item-delete-confirmation",QJsonArray{first}},{"history-page-item-delete-two-pages",QJsonArray{onTwo}},{"history-page-delete-batch",QJsonArray{pageTarget,first,second}}}){
+    QPointer<QDialog> confirmation=HistoryWindow::deletionConfirmation(&view,{{"targets",targets},{"acknowledgement",QString(64,'0')}},names,config["profiles"].toArray(),0,pages);confirmation->show();putgd::test::settle(150);app.processEvents();
+    if(!confirmation->findChild<QLabel*>("deleteConfirmationPagesLine")||!saveDialog(output,name,*confirmation,captures))return false;delete confirmation.data();}}
+  return true;
+ };
+ // #2179 Share as one page: the composer's states over fixed draft answers (it doesn't follow the resident here).
+ // VISIT gets each state's name, answer, a step before the window shows and one after; the About part captures
+ // them, and the page overflow gate checks them at both text sizes.
+ using ComposerStep=std::function<void(PageComposer&)>;
+ const auto composerStates=[&](const std::function<bool(const QString&,const QJsonObject&,const ComposerStep&,const ComposerStep&)>& visit)->bool{
+  const auto grabComposer=[&](const QString& name,const QJsonObject& answer,const ComposerStep& prepare={},const ComposerStep& shown={}){return visit(name,answer,prepare,shown);};
+  using pagecatalog::Item;const auto preview=[&](int i){return data.filePath(QString("synthetic-preview-%1.png").arg(i));};
+  const auto team=pagecatalog::destination("synthetic-team","Team bucket","s3","passed");
+  const auto proton=pagecatalog::unavailable("synthetic-proton","Proton Drive","proton-drive","Proton Drive share links open in Proton's own viewer, which can't show a put.gd page.");
+  const QList<Item> guide{{"settings-destinations.png","image/png",182311,"Open Settings → Destinations.",preview(0)},{"forget-menu.png","image/png",90112,{},preview(1)},
+   {"confirm.webm","video/webm",4120331,"Select Forget, then confirm.\nThe destination's files stay.",preview(2)}};
+  // Three captioned items, Encrypt on, the second row's caption focused.
+  if(!grabComposer("page-composer",pagecatalog::answer("Reset a destination",guide,{team,proton},"synthetic-team",true),[](PageComposer& c){if(const auto captions=c.findChildren<QPlainTextEdit*>("pageRowCaption");captions.size()>1)QTimer::singleShot(0,captions[1],[field=captions[1]]{field->setFocus(Qt::TabFocusReason);});}))return false;
+  // The same window after a live switch to the other theme: rows, previews, glyphs and the padlock follow.
+  {const auto scheme=Theme::scheme();const auto other=scheme==Theme::Scheme::Dark?Theme::Scheme::Light:Theme::Scheme::Dark;
+   QList<Item> switched=guide;switched[2].encryptedSource=true;
+   const bool ok=grabComposer("page-composer-theme-switched",pagecatalog::answer("Reset a destination",switched,{team,proton},"synthetic-team",false),{},[&](PageComposer&){Theme::setScheme(other);});
+   Theme::setScheme(scheme);if(!ok)return false;}
+  // A row with no copy left (read-only caption, only Remove), and an item uploaded encrypted on a plain page.
+  QList<Item> problems{guide[0],{"old-dashboard.png","image/png",412000,"The dashboard before the reset.",{},false,"cleaned_up"}};problems[0].encryptedSource=true;
+  if(!grabComposer("page-composer-problems",pagecatalog::answer("Reset a destination",problems,{team,proton},"synthetic-team",false)))return false;
+  // The default destination can show pages but hasn't passed its check: it stays chosen and Share waits.
+  if(!grabComposer("page-composer-untested",pagecatalog::answer({},{guide[0]},{pagecatalog::destination("synthetic-team","Team bucket","s3","untested","on"),proton},"synthetic-team")))return false;
+  // Over 64 MB: how far over, and the item that pushes it over.
+  const QList<Item> large{{"clip.webm","video/webm",52LL*1024*1024,"The whole reset, start to finish.",preview(3)},{"capture-1.png","image/png",12LL*1024*1024,{},preview(4)},{"capture-2.png","image/png",7LL*1024*1024+200*1024,{},preview(5)}};
+  if(!grabComposer("page-composer-over-limit",pagecatalog::answer("Reset a destination",large,{team},"synthetic-team",false)))return false;
+  if(!grabComposer("page-composer-empty",pagecatalog::answer({},{},{team,proton},"synthetic-team")))return false;
+  // Proton Drive is the default and can't show pages, so the page goes to the first one that can; an item from
+  // Proton Drive on a page that isn't encrypted is said under the band.
+  QList<Item> fromProton{guide[0],guide[1]};fromProton[1].protonSource=true;
+  if(!grabComposer("page-composer-encrypted-note",pagecatalog::answer("Reset a destination",fromProton,{proton,team},"synthetic-proton",false)))return false;
+  // A custom uploader without a deletion URL, right after History added three items to two.
+  {auto added=pagecatalog::answer("Release notes",{guide[0],guide[1],guide[2],{"menu.png","image/png",64000,{},preview(6)},{"result.png","image/png",88000,{},preview(7)}},{pagecatalog::destination("synthetic-uploader","Team uploader","custom-http","passed","off",false)},"synthetic-uploader",false);
+   added["added"]=3;added["leftOut"]=QJsonArray{QJsonObject{{"historyId","synthetic-page"},{"name","Reset a destination"},{"reason","page"}}};
+   if(!grabComposer("page-composer-custom-uploader",added,[&](PageComposer& c){c.showAdded(added);}))return false;}
+  // At the default size: one blocking reason (a custom uploader whose check failed over plain http) and two notes,
+  // all whole above and under the band; the item list gives way first.
+  {auto uploader=pagecatalog::destination("synthetic-zipline","Zipline","custom-http","failed","off",false);
+   uploader["check"]=QJsonObject{{"state","failed"},{"reason","The link address isn't https. On plain http anyone on the network path could replace the page."}};
+   if(!grabComposer("page-composer-check-failed",pagecatalog::answer("Release notes",{guide[0],guide[1],guide[2]},{uploader},"synthetic-zipline",false)))return false;}
+  return true;
+ };
+ const auto composerGate=[&]{return composerStates([&](const QString& name,const QJsonObject& answer,const ComposerStep& prepare,const ComposerStep& shown){
+  PageComposer composer(fixture.session);composer.setLive(false);composer.apply(answer);if(prepare)prepare(composer);composer.show();
+  if(!waitUntil([&]{return !composer.previewsLoading();}))return false;putgd::test::settle(200);app.processEvents();
+  // As the capture does: the theme-switched state is checked after its switch.
+  if(shown){shown(composer);putgd::test::settle(200);app.processEvents();}
+  // Its own size, the narrow window the enlarged-text capture uses, and the sweep's two smaller window sizes.
+  const bool whole=overflowGate(composer,name,{composer.size(),QSize(Ui::scaled(420),Ui::scaled(560)),sweepSizes[0],sweepSizes[1]});composer.hide();return whole;});};
+ // Every page surface against #2259's rule: the large-text part runs it at the default text size and its
+ // enlarged-text child again, so neither the main shards nor the width sweep's shard grow.
+ const auto pageSurfacesGate=[&]{return pageHistoryStates("pgx",false,true)&&composerGate();};
+ // Responsive layout (visual-language.md): every main-window page at the minimum, default and two
+ // wide window sizes, with what each page measured: its content columns and any label that wraps.
+ // Runs in its own process (PUTGD_CATALOG_WIDTHS_ONLY, from the widths part below), once per text size.
+ const auto responsiveSweep=[&](const QString& prefix)->bool{
+  QJsonArray report;bool clipped=false;const auto before=window.size();
+  QList<std::pair<QString,QSize>> sizes;for(const auto& size:sweepSizes)sizes.append({QString::number(size.width()),size});
+  const auto measure=[&](const QString& state){
+   QJsonArray wrapped,columns;
+   for(auto* label:window.findChildren<QLabel*>()){if(!label->isVisible()||!label->wordWrap()||label->text().isEmpty()||label->visibleRegion().isEmpty())continue;const auto metrics=label->fontMetrics();const int advance=metrics.horizontalAdvance(label->buddy()?QString(label->text()).replace("&&","&"):label->text());if(advance<=label->width()||label->text().contains('\n'))continue;wrapped.append(QJsonObject{{"name",label->objectName()},{"text",label->text().left(80)},{"width",label->width()},{"advance",advance}});}
+   for(auto* widget:window.findChildren<QWidget*>())if(widget->isVisible()&&(widget->objectName().endsWith("PreferenceColumn")||widget->objectName()=="historyList"||widget->objectName()=="historyInspectorScroll")){QJsonObject column{{"name",widget->objectName()},{"x",widget->mapTo(&window,QPoint()).x()},{"width",widget->width()}};
+    for(auto* flow:widget->findChildren<QWidget*>())if(auto* cards=dynamic_cast<Ui::CardColumns*>(flow->layout());cards&&flow->isVisible())column[flow->objectName()]=cards->columns();
+    int stacked=0;for(auto* row:widget->findChildren<QWidget*>())if(row->isVisible()&&row->property("stacked").toBool()&&row->property("preferenceRow").toBool())++stacked;column["stackedRows"]=stacked;columns.append(column);}
+   // Anything visible that ends past the side of the scroll area it sits in is cut off.
+   const auto overflow=overflowing(window);
+   report.append(QJsonObject{{"state",state},{"textScale",Ui::textScale()},{"window",QJsonArray{window.width(),window.height()}},{"columns",columns},{"wrapped",wrapped},{"overflow",overflow}});
+   // #2258: nothing on a main-window page may be cut off at any of these sizes.
+   for(const auto& value:overflow){const auto o=value.toObject();qCritical("%s: %s ends at %d past its %d px viewport",qPrintable(state),qPrintable(o["name"].toString()+":"+o["class"].toString()),o["right"].toInt(),o["viewport"].toInt());clipped=true;}};
+  const auto shoot=[&](const QString& name){if(!save(name))return false;measure(name);return true;};
+  auto* tabs=window.findChild<QTabWidget*>("settingsTabs");
+  for(const auto& [suffix,size]:sizes){
+   window.resize(size);putgd::test::settle(100);
+   window.navigate("history");window.history()->command({{"action","setView"},{"view","list"}},[](Error,QJsonObject){});list->selectionModel()->select(list->model()->index(0,0),QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);list->setCurrentIndex(list->model()->index(0,0));window.history()->command({{"action","openDetails"}},[](Error,QJsonObject){});
+   if(!shoot(prefix+"history-list-"+suffix))return false;
+   window.history()->command({{"action","setView"},{"view","gallery"}},[](Error,QJsonObject){});if(!shoot(prefix+"history-gallery-"+suffix))return false;
+   window.history()->command({{"action","openDetails"}},[](Error,QJsonObject){});if(!shoot(prefix+"history-gallery-details-"+suffix))return false;
+   window.history()->command({{"action","setView"},{"view","list"}},[](Error,QJsonObject){});window.history()->command({{"action","openDetails"}},[](Error,QJsonObject){});
+   window.navigate("destinations");if(!shoot(prefix+"destinations-"+suffix))return false;
+   window.navigate("settings");if(!tabs)tabs=window.findChild<QTabWidget*>("settingsTabs");if(!tabs)return false;
+   for(const auto& [key,name]:QList<std::pair<QString,QString>>{{"General","general"},{"Capture","capture"},{"Output","save-share"},{"Text","text"},{"Shortcuts","hotkeys"},{"Advanced","advanced"},{"Errors","errors"}}){if(key=="Errors"){for(int i=0;i<tabs->count();++i)if(tabs->tabText(i)==key)tabs->setCurrentIndex(i);}else if(!settingsPage(tabs,key))return false;putgd::test::settle(60);if(!shoot(prefix+"settings-"+name+"-"+suffix))return false;}
+  }
+  // An Error log entry with its next steps, after the states above (they show nothing selected).
+  {window.navigate("settings");for(int i=0;i<tabs->count();++i)if(tabs->tabText(i)=="Errors")tabs->setCurrentIndex(i);auto* table=window.findChild<QTreeWidget*>("errorLogTable");if(!table||!waitUntil([&]{return table->topLevelItemCount()>=2;}))return false;table->setCurrentItem(table->topLevelItem(1));
+   if(!waitUntil([&]{return window.findChild<QWidget*>("errorLogDetails")->isVisible();}))return false;
+   for(const auto& [suffix,size]:sizes){window.resize(size);putgd::test::settle(100);if(!shoot(prefix+"settings-errors-details-"+suffix))return false;}}
+  // The longer S3 form, last, so the Proton states above keep their loaded account.
+  window.navigate("destinations");if(auto* destinations=window.findChild<QListWidget*>("destinationList");destinations&&destinations->count()>1)destinations->setCurrentRow(1);else return false;
+  for(const auto& [suffix,size]:sizes){window.resize(size);putgd::test::settle(100);if(!shoot(prefix+"destinations-s3-"+suffix))return false;}
+  window.resize(before);window.navigate("history");putgd::test::settle(100);
+  QSaveFile file(catalogShard().path(output,prefix+"responsive-measurements.json"));return file.open(QIODevice::WriteOnly)&&file.write(QJsonDocument(report).toJson())>0&&file.commit()&&!clipped;
+ };
+ if(qEnvironmentVariableIsSet("PUTGD_CATALOG_WIDTHS_ONLY")){
+  {auto* preview=window.findChild<QLabel*>("historyPreview");if(!preview||!waitUntil([&]{return !preview->pixmap().isNull();}))return 2;}
+  window.navigate("destinations");auto* destinations=window.findChild<QListWidget*>("destinationList");if(!destinations)return 2;destinations->setCurrentRow(0);if(!waitUntil([&]{return bool(loadFolders);}))return 2;std::exchange(loadFolders,{})({},{{"accountRootUid","synthetic-root"},{"accountEmail","designer@example.invalid"},{"folders",QJsonArray{QJsonObject{{"uid","synthetic-folder"},{"name","put.gd"}}}}});putgd::test::settle(200);
+  if(!responsiveSweep({}))return 2;
+  QSaveFile file(catalogShard().path(output,"widths-captures.json"));if(!file.open(QIODevice::WriteOnly)||file.write(QJsonDocument(captures).toJson())<=0||!file.commit())return 2;
+  return source.reads==0?0:2;
+ }
  if(qEnvironmentVariableIsSet("PUTGD_CATALOG_BAR_ONLY")){
   if(!commandBand({{"82-command-band-large-text",{1440,880}},{"83-command-band-large-text-narrow",{1060,680}}},"command-band-measurements-large-text.json"))return 2;
+  // #2240: at enlarged text the default window is compact, so details open over the list;
+  // Tab from their back button must reach the preview.
+  {window.navigate("history");auto* preview=window.findChild<QLabel*>("historyPreview");if(!preview||!waitUntil([&]{return !preview->pixmap().isNull();}))return 2;
+   window.history()->command({{"action","openDetails"}},[](Error,QJsonObject){});if(!waitUntil([&]{return preview->isVisible();})||!save("01a-history-preview-focus-large-text"))return 2;
+   window.history()->command({{"action","closeDetails"}},[](Error,QJsonObject){});}
   {
    // #1898: the sensitive text prompt's four choices at enlarged text: one row where the screen has room, else two.
    QImage capture(960,540,QImage::Format_RGB32);capture.fill(QColor("#1e1e1e"));
@@ -683,6 +901,8 @@ int main(int argc,char** argv){
    scroll=settingsPage(tabs,"Output");auto* destination=window.findChild<QComboBox*>("defaultCaptureDestination");auto* keep=window.findChild<QCheckBox*>("keepUploadCopies");if(!scroll||!destination||!keep)return 2;destination->setCurrentIndex(destination->findData(QString{}));keep->setChecked(false);
    if(!waitUntil([&]{return window.findChild<QWidget*>("captureOutputBlock")->isVisible();}))return 2;putgd::test::settle(80);scroll->verticalScrollBar()->setValue(0);if(!save("settings-no-output-large-text-compact"))return 2;
    keep->setChecked(true);window.resize(before);}
+  // #2179: the page surfaces pass #2259's overflow rule at enlarged text too.
+  if(!pageSurfacesGate())return 2;
   QSaveFile file(catalogShard().path(output,"large-text-captures.json"));if(!file.open(QIODevice::WriteOnly)||file.write(QJsonDocument(captures).toJson())<=0||!file.commit())return 2;
   return source.reads==0?0:2;
  }
@@ -791,7 +1011,9 @@ int main(int argc,char** argv){
  {auto* scroll=qobject_cast<QScrollArea*>(tabs->currentWidget());auto* retention=window.findChild<QLineEdit*>("historyRetentionDays");putgd::test::settle(100);scroll->ensureWidgetVisible(retention,0,100);if(!save("settings-forever-retention"))return 2;scroll->verticalScrollBar()->setValue(0);auto* limit=window.findChild<QLineEdit*>("maxFileBytes");const auto before=limit->text();limit->setText("3");if(!save("settings-numeric-limit-unit"))return 2;limit->setText(before);}
  settingsPage(tabs,"Shortcuts");if(!save("06-settings-shortcuts"))return 2;settingsPage(tabs,"General");if(!save("07-settings-general"))return 2;
  // #2151: the three pages split from Capture, each from its title.
- settingsPage(tabs,"Output");if(!save("08b-settings-save-share"))return 2;settingsPage(tabs,"Text");if(!save("08c-settings-text-redaction"))return 2;
+ // #2240: the local copies folder shows the catalog data folder; at enlarged text it reaches the page's
+ // view only once the page has laid out, so wait for it before a shard claims the state.
+ settingsPage(tabs,"Output");{auto* folder=window.findChild<QWidget*>("archiveRoot");if(!folder||!waitUntil([&]{return !folder->visibleRegion().isEmpty();}))return 2;}if(!save("08b-settings-save-share"))return 2;settingsPage(tabs,"Text");if(!save("08c-settings-text-redaction"))return 2;
  settingsPage(tabs,"Capture");if(!save("08-settings-capture"))return 2;{auto* scroll=qobject_cast<QScrollArea*>(tabs->currentWidget());scroll->ensureWidgetVisible(window.findChild<QWidget*>("scrollCaptureMaxHeight"),0,24);if(!save("settings-scroll-capture"))return 2;scroll->verticalScrollBar()->setValue(0);}
  // #2151: Custom file-name pattern, a right-chevron row under the naming rows on Save & share:
  // closed with its keyboard focus ring, then open.
@@ -864,7 +1086,7 @@ int main(int argc,char** argv){
  putgd::test::settle(40);if(!save("settings-recording-no-microphone"))return 2;
  scroll->verticalScrollBar()->setValue(0);}
  window.navigate("destinations");destinations->setCurrentRow(1);window.findChild<QLineEdit*>("credentialAccessKey")->setText("EXAM-synthetic-preview-access");window.findChild<QLineEdit*>("credentialSecretKey")->setText("synthetic-preview-secret");window.findChild<QPushButton*>("storeCredentials")->click();if(!waitUntil([&]{return window.findChild<QLabel*>("storedCredentialHint")->text().contains("EXAM");}))return 2;auto* destinationScroll=window.findChild<QScrollArea*>("destinationScroll");destinationScroll->verticalScrollBar()->setValue(destinationScroll->verticalScrollBar()->maximum());if(!save("09-stored-credential-hint"))return 2;
- window.resize(1060,680);window.navigate("history");if(!save("10-history-compact")||window.width()!=1060||window.height()!=680)return 2;{window.history()->command({{"action","openDetails"}},[](Error,QJsonObject){});window.activateWindow();putgd::test::settle(30);auto* focusedPreview=window.findChild<QLabel*>("historyPreview");focusedPreview->setFocus(Qt::TabFocusReason);if(!waitUntil([&]{return focusedPreview->hasFocus();}))return 2;if(!save("10a-history-compact-preview-focus"))return 2;window.history()->command({{"action","closeDetails"}},[](Error,QJsonObject){});// A closed pane in the wide list is a standing choice; the next states show it.
+ window.resize(1060,680);window.navigate("history");if(!save("10-history-compact")||window.width()!=1060||window.height()!=680)return 2;{window.history()->command({{"action","openDetails"}},[](Error,QJsonObject){});auto* focusedPreview=window.findChild<QLabel*>("historyPreview");if(!waitUntil([&]{return focusedPreview->isVisible();})||!save("10a-history-compact-preview-focus"))return 2;window.history()->command({{"action","closeDetails"}},[](Error,QJsonObject){});// A closed pane in the wide list is a standing choice; the next states show it.
   if(!window.history()->historyState()["detailsWanted"].toBool())window.history()->command({{"action","toggleDetails"}},[](Error,QJsonObject){});}window.findChild<QToolButton*>("historyManagementExpanded")->setChecked(true);if(!save("46-history-maintenance-compact"))return 2;{auto* menu=window.findChild<QMenu*>("historyManagementMenu");if(!menu||!menu->isVisible())return 2;const auto image=steadyGrab(*menu);if(!image.save(catalogShard().path(output,"57-history-management-menu.png")))return 2;captures.append(QJsonObject{{"file","57-history-management-menu.png"},{"width",image.width()},{"height",image.height()}});}window.findChild<QToolButton*>("historyManagementExpanded")->setChecked(false);
  // Actual SettingsWindow actions build these dialogs; no copied dialog text.
  window.navigate("destinations");destinations->setCurrentRow(1);
@@ -1035,7 +1257,11 @@ int main(int argc,char** argv){
  // Settings review: replacement storage, setup admission and deep-link focus.
  window.navigate("destinations");destinations->setCurrentRow(1);{auto* mode=window.findChild<QComboBox*>("credentialMode");mode->setCurrentIndex(mode->findData("keychain"));if(!waitUntil([&]{return settings.document()["profiles"].toArray()[1].toObject()["credentials"].toObject()["mode"]=="keychain";}))return 2;reveal(destinationScroll,window.findChild<QWidget*>("credentialActions"),40);if(!save("60-credential-storage-replacement"))return 2;
   fixture.client.replyDelayMs["settings.save"]=2500;auto* name=window.findChild<QLineEdit*>("destinationLabel");const auto original=name->text();name->setText("Project archive pending save");window.settings()->flushAutosave();reveal(destinationScroll,window.findChild<QWidget*>("credentialStoreReason"),16);if(!save("61-credential-store-pending"))return 2;if(!waitUntil([&]{return window.findChild<QPushButton*>("storeCredentials")->isEnabled();}))return 2;fixture.client.replyDelayMs.remove("settings.save");name->setText(original);mode->setCurrentIndex(mode->findData("session"));if(!waitUntil([&]{return window.findChild<QPushButton*>("storeCredentials")->isEnabled();}))return 2;}
- window.findChild<QToolButton*>("advancedSettings")->setChecked(true);reveal(destinationScroll,window.findChild<QWidget*>("s3LowSpeedBytesPerSecondControl"),40);if(!save("62-destination-connection-expanded"))return 2;{auto* storage=window.findChild<QToolButton*>("s3StorageClassHelp");auto* timeout=window.findChild<QToolButton*>("s3RequestTimeoutMsControlHelp");if(!storage||!timeout)return 2;storage->setChecked(true);timeout->setChecked(true);putgd::test::settle(40);reveal(destinationScroll,window.findChild<QWidget*>("s3RequestTimeoutMsControlHelpText"),40);destinationScroll->ensureWidgetVisible(window.findChild<QWidget*>("s3StorageClass"),0,40);for(const auto* name:{"s3StorageClass","s3StorageClassHelpText","s3RequestTimeoutMsControlHelpText"})if(window.findChild<QWidget*>(name)->visibleRegion().isEmpty())return 2;if(!save("62b-destination-connection-help"))return 2;storage->setChecked(false);timeout->setChecked(false);}destinationScroll->ensureWidgetVisible(window.findChild<QWidget*>("s3EndpointValue"),0,40);if(!save("settings-endpoint-advanced"))return 2;window.findChild<QToolButton*>("advancedSettings")->setChecked(false);
+ window.findChild<QToolButton*>("advancedSettings")->setChecked(true);reveal(destinationScroll,window.findChild<QWidget*>("s3LowSpeedBytesPerSecondControl"),40);if(!save("62-destination-connection-expanded"))return 2;{auto* storage=window.findChild<QToolButton*>("s3StorageClassHelp");auto* timeout=window.findChild<QToolButton*>("s3RequestTimeoutMsControlHelp");if(!storage||!timeout)return 2;storage->setChecked(true);timeout->setChecked(true);putgd::test::settle(40);
+  // #2240: at enlarged text the storage class and both open help texts are taller than the default
+  // window's page, so grow the window for this capture until all three fit.
+  const auto before=window.size();{int top=1<<30,bottom=0;for(const auto* name:{"s3StorageClass","s3StorageClassHelpText","s3RequestTimeoutMsControlHelpText"}){auto* w=window.findChild<QWidget*>(name);if(!w)return 2;const int y=w->mapTo(destinationScroll->widget(),QPoint()).y();top=qMin(top,y);bottom=qMax(bottom,y+w->height());}const int extra=bottom-top+80-destinationScroll->viewport()->height();if(extra>0)window.resize(before.width(),before.height()+extra);}
+  reveal(destinationScroll,window.findChild<QWidget*>("s3RequestTimeoutMsControlHelpText"),40);destinationScroll->ensureWidgetVisible(window.findChild<QWidget*>("s3StorageClass"),0,40);for(const auto* name:{"s3StorageClass","s3StorageClassHelpText","s3RequestTimeoutMsControlHelpText"})if(window.findChild<QWidget*>(name)->visibleRegion().isEmpty())return 2;if(!save("62b-destination-connection-help"))return 2;window.resize(before);storage->setChecked(false);timeout->setChecked(false);}destinationScroll->ensureWidgetVisible(window.findChild<QWidget*>("s3EndpointValue"),0,40);if(!save("settings-endpoint-advanced"))return 2;window.findChild<QToolButton*>("advancedSettings")->setChecked(false);
  window.activateWindow();window.showLocalCopySettings();if(!waitUntil([&]{return window.findChild<QCheckBox*>("keepUploadCopies")->hasFocus();})||!save("63-local-copies-focus"))return 2;
  // A conflict: the file changes under an unsaved draft (a typed, unstored key);
  // Reload from file… sits beside the message on both pages.
@@ -1089,85 +1315,8 @@ int main(int argc,char** argv){
  // Work in progress sorts first, under its own heading above the days.
  window.history()->command({{"action","clearSelection"}},[](Error,QJsonObject){});list->scrollToTop();if(!save("history-in-progress"))return 2;
  window.history()->command({{"action","cancelAll"}},[](Error,QJsonObject){});{auto* dialog=window.history()->findChild<QDialog*>("historyCancelAllConfirmation");if(!dialog||!dialog->isVisible())return 2;putgd::test::settle(100);if(!saveDialog(output,"history-cancel-all-confirmation",*dialog,captures))return 2;}window.history()->command({{"action","keepUploading"}},[](Error,QJsonObject){});
- // #2179 Share as one page: History states
- // Pages in Other files, each one History entry: an encrypted shared page with seven captioned items, an untitled
- // plain page without a preview, a page that failed before it was built (Edit page), a file with no copy left
- // (Share as one page disabled with the resident's reason) and a text item that can go on a page. Its own
- // history, so the main one keeps its rows. The deletion confirmations carry delete.prepare's onPages.
- {
-  DataDir pageData("pgw");if(!pageData.isValid())return 2;SettingsService pageSettings(pageData.filePath("synthetic-config.json"),[](const QString&,const QJsonObject&){return Error{};});if(!pageSettings.save(config,{}))return 2;
-  // An S3 destination that can delete exactly what it stored, so a shared page's inspector offers Delete from destination….
-  struct PageCatalogS3 final:StorageProvider {
-   ProviderCapabilities capabilities(const Destination&)const override{ProviderCapabilities c;c.conditionalCreate=true;c.conditionalReplace=true;c.conditionalDelete=true;c.stat=true;c.remove=true;c.urls=true;c.deletionEffect="Deletes exactly this object. Other objects in the bucket remain.";return c;}
-   QString serializationKey(const Destination&,const QJsonObject&,const QString& name)const override{return name;}
-   Error validateSettings(const QJsonObject&)const override{return {};}
-   void checkName(const Destination&,const QString& name,std::function<void(NameCheck)> done,std::shared_ptr<std::atomic_bool> = {})override{done({"absent",{{"syntheticName",name}},{},{}});}
-   void upload(const UploadRequest&,std::function<void(UploadResult)> done)override{done({"failed",{},{"synthetic_only","Catalog destinations take no uploads",{}}});}
-   void stat(const StorageReceipt&,std::function<void(StatResult)> done)override{done({"unknown",{},{}});}
-   void reconcile(const UploadRequest&,std::function<void(StatResult)> done)override{done({"unknown",{},{}});}
-   void remove(const DeleteRequest&,DurableCheckpoint,std::function<void(DeleteResult)> done)override{done({"failed",{},{"synthetic_only","No remote objects exist",{}}});}
-  };
-  ProviderRegistry pageRegistry;pageRegistry.add("s3",std::make_shared<PageCatalogS3>());Source pageSource;OperationService pageOperations(pageData.filePath("data"),pageSettings,pageRegistry,pageSource);installCatalogText(pageOperations);if(!waitUntil([&]{return pageOperations.ready();}))return 2;
-  const auto archive=config["profiles"].toArray().last().toObject();const Destination bucket{"s3","synthetic-archive","synthetic-revision",archive["settings"].toObject(),archive["credentials"].toObject()};
-  const auto notesPath=pageData.filePath("notes.txt");{QFile notes(notesPath);if(!notes.open(QIODevice::WriteOnly)||notes.write("Reset steps\n")<=0)return 2;}
-  const QJsonArray resetItems{QJsonObject{{"name","settings-destinations.png"},{"type","image/png"},{"size",182311},{"caption","Open Settings → Destinations."}},QJsonObject{{"name","forget-menu.png"},{"type","image/png"},{"size",90112},{"caption",""}},
-   QJsonObject{{"name","confirm.webm"},{"type","video/webm"},{"size",4120331},{"caption","Select Forget, then confirm.\nThe destination's files stay. Shared links stop working at once, and an encrypted link's key goes with them."}},
-   QJsonObject{{"name","destinations-empty.png"},{"type","image/png"},{"size",64512},{"caption","The list is empty."}},QJsonObject{{"name","add-destination.png"},{"type","image/png"},{"size",71680},{"caption","Select Add destination to set it up again."}},
-   QJsonObject{{"name","test-upload.png"},{"type","image/png"},{"size",58368},{"caption",""}},QJsonObject{{"name","done.png"},{"type","image/png"},{"size",40960},{"caption","Done."}}};
-  const auto manifestItems=[](int count){QJsonArray items;for(int i=0;i<count;++i)items.append(QJsonObject{{"name",QString("step-%1.png").arg(i+1)},{"type","image/png"},{"size",40960+i*1024},{"caption",""}});return items;};
-  const auto pageOperation=[&](const QString& id,const QString& name,int age,const QJsonArray& items,bool encrypted,bool uploaded,const QString& preview){
-   Operation op;op.id=id;op.action="page";op.created=now.addSecs(-age).toString(Qt::ISODateWithMs);op.restore(uploaded?OperationState::Completed:OperationState::Failed);op.settings=pageSettings.snapshot();op.destination=bucket;op.copyStatus=uploaded?"copied":"not_requested";
-   qint64 content=4;QJsonArray sources;for(int i=0;i<items.size();++i){content+=items[i].toObject().value("size").toInteger();sources.append(QJsonObject{{"historyId",QString("%1-source-%2").arg(id).arg(i)},{"operationId",QString("%1-source-op-%2").arg(id).arg(i)},{"sha256",QString(64,'b')},{"bytes",items[i].toObject().value("size")}});}
-   OperationItem item;item.artifact.id=id+"-file";item.artifact.name=name;item.artifact.mime=HistoryModel::pageMime;item.artifact.category="other";item.artifact.bytes=content;item.artifact.previewPath=preview;item.local.status="disabled";
-   item.uploadStatus=uploaded?"uploaded":"failed";item.remoteStatus=uploaded?"present":"not_requested";
-   if(uploaded){item.receipt.destination=bucket;item.receipt.publicationId=id;item.receipt.objectReference={{"schemaVersion",1},{"key","Q7mz2PaX0bLk.html"},{"versionId",""},{"sha256",QString(64,'a')},{"bytes",double(content*4/3)}};item.receipt.directUrl="https://files.example.com/Q7mz2PaX0bLk.html";}
-   else item.error={"page_item_changed","Item 3 (clip.webm) changed after you selected Share, so the upload didn't start. Select Edit page to fix it.",{{"index",2}}};
-   if(encrypted)item.encrypt={{"status","encrypted"},{"key",QString("v1.")+"synthetic-catalog"+"-key"},{"page",QJsonObject{{"id",id+"-page"},{"name","Q7mz2PaX0bLk.html"},{"mime","text/html"},{"bytes",double(content*4/3)}}}};
-   auto json=item.toJson();json["page"]=QJsonObject{{"manifest",QJsonObject{{"v",1},{"title",name.startsWith("Page · ")?QString():name},{"items",items}}},{"items",sources},{"encrypted",encrypted},{"contentBytes",double(content)},{"pageBytes",double(content*4/3)},{"built",false}};
-   op.items.append(OperationItem::fromJson(json));return op;};
-  {HistoryStore ledger(pageOperations.databasePath());
-   for(const auto& op:{pageOperation("synthetic-page-reset","Reset a destination",120,resetItems,true,true,data.filePath("synthetic-preview-4.png")),pageOperation("synthetic-page-untitled","Page · 3 items",900,manifestItems(3),false,true,{}),pageOperation("synthetic-page-failed","Onboarding steps",1800,[&]{auto items=manifestItems(4);items[2]=QJsonObject{{"name","clip.webm"},{"type","video/webm"},{"size",1048576},{"caption","Then select Forget."}};return items;}(),false,false,data.filePath("synthetic-preview-6.png"))})if(ledger.saveOperation(op))return 2;
-   for(const auto& [id,name,mime,category,age,path]:QList<std::tuple<QString,QString,QString,QString,int,QString>>{{"synthetic-page-pdf","release-checklist.pdf","application/pdf","other",2700,QString()},{"synthetic-page-notes","notes.txt","text/plain","text",3300,notesPath}}){
-    Operation op;op.id=id;op.action="files";op.created=now.addSecs(-age).toString(Qt::ISODateWithMs);op.restore(OperationState::Completed);op.settings=pageSettings.snapshot();op.destination=bucket;
-    OperationItem item;item.artifact.id=id+"-file";item.artifact.name=name;item.artifact.mime=mime;item.artifact.category=category;item.artifact.bytes=path.isEmpty()?212992:QFileInfo(path).size();item.local.status=path.isEmpty()?"disabled":"saved";item.local.path=path;item.uploadStatus="uploaded";item.remoteStatus="present";
-    item.receipt.destination=bucket;item.receipt.publicationId=id;item.receipt.objectReference={{"schemaVersion",1},{"key",name},{"versionId",""},{"sha256",QString(64,'c')},{"bytes",double(item.artifact.bytes)}};item.receipt.directUrl="https://files.example.com/"+name;op.items.append(item);if(ledger.saveOperation(op))return 2;}}
-  HistoryService pageHistory(pageOperations);UiSessionFixture pageFixture(pageSettings,pageOperations,pageHistory);MainWindow view(pageFixture.session);view.resize(1440,960);view.show();view.navigate("history");
-  auto* model=qobject_cast<HistoryModel*>(view.findChild<QListView*>("historyList")->model());auto* page=view.history();
-  auto drive=[&](const QJsonObject& params){bool done=false;page->command(params,[&](Error e,QJsonObject){if(e)qWarning()<<"catalog ui.history"<<params<<e.code;done=true;});waitUntil([&]{return done;});putgd::test::settle(200);return waitUntil([&]{return !model->busy();});};
-  auto shoot=[&](const QString& name){putgd::test::settle(450);app.processEvents();const auto image=steadyGrab(view);if(!image.save(catalogShard().path(output,name+".png"))||!writeInventory(output,name,view))return false;captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});return true;};
-  auto pageState=[&]{return page->historyState()["pageShare"].toObject();};
-  drive({{"action","showCategory"},{"category","text+other"}});if(!waitUntil([&]{return !model->busy()&&model->rowCount()==5;})){qCritical("#2179 page history did not load");return 2;}
-  // The resident must keep and give back a page's manifest (OperationItem.page); without it these states mean nothing.
-  {bool recognised=false;for(int row=0;row<model->rowCount();++row){const auto record=model->record(row);if(record["id"]=="synthetic-page-reset-file")recognised=HistoryModel::isPage(record)&&HistoryModel::pageItemCount(record)==7;}if(!recognised){qCritical("#2179 the seeded page record wasn't recognised: the resident dropped its page");return 2;}}
-  drive({{"action","select"},{"ids",QJsonArray{"synthetic-page-reset-file"}}});drive({{"action","closeDetails"}});if(!shoot("history-page-row"))return 2;
-  drive({{"action","openDetails"}});if(!waitUntil([&]{const auto inspector=pageState()["inspector"].toObject();return inspector["isPage"].toBool()&&inspector["items"].toArray().size()==7&&inspector["showAllVisible"].toBool();})){qCritical("#2179 the page inspector didn't list the page's items");return 2;}
-  // A shared S3 page with delete capabilities offers Delete from destination….
-  if(!waitUntil([&]{auto* remove=view.findChild<QPushButton*>("deleteHistoryRemote");return remove&&remove->isVisible();})){qCritical("#2179 the shared page's inspector didn't offer Delete from destination…");return 2;}
-  if(!shoot("history-page-inspector"))return 2;
-  drive({{"action","select"},{"ids",QJsonArray{"synthetic-page-failed-file"}}});if(!waitUntil([&]{return pageState()["inspector"].toObject()["recovery"].toString()=="Edit page";})||!shoot("history-page-failed"))return 2;
-  // A page draft of four rows, as ui.snapshot reports it: Page draft (4) in the header, Add to page draft, and
-  // an item's reason it can't go on a page.
-  {QJsonObject snapshot;pageFixture.server.dispatch({{"schemaVersion",1},{"requestId","page-draft"},{"session",pageFixture.server.socketPath()},{"method","ui.snapshot"},{"params",QJsonObject{}}},[&](Error error,QJsonObject data){if(!error)snapshot=data;});if(!waitUntil([&]{return !snapshot.isEmpty();}))return 2;
-   snapshot["pageDraft"]=QJsonObject{{"revision",7},{"rows",4}};pageFixture.session.applySnapshot(snapshot);}
-  drive({{"action","select"},{"ids",QJsonArray{"synthetic-page-pdf-file"}}});if(!waitUntil([&]{return !pageState()["inspector"].toObject()["unavailableReason"].toString().isEmpty();})){qCritical("#2179 no pageAddable reason for an item with no copy left");return 2;}if(!shoot("history-page-unavailable"))return 2;
-  drive({{"action","clearSelection"}});if(!waitUntil([&]{return pageState()["draftButton"].toObject()["visible"].toBool();})||!shoot("history-page-draft-header"))return 2;
-  drive({{"action","select"},{"ids",QJsonArray{"synthetic-page-notes-file","synthetic-page-untitled-file"}}});drive({{"action","closeDetails"}});if(!waitUntil([&]{const auto action=pageState()["action"].toObject();return action["label"]=="Add to page draft"&&action["enabled"].toBool();})||!shoot("history-page-add-to-draft"))return 2;
-  drive({{"action","clearSelection"}});view.resize(1060,680);drive({{"action","inspect"}});if(!shoot("history-page-draft-narrow"))return 2;view.resize(1440,960);
-  // The gallery: the badge sits at the picture's lower right, opposite the recovery action.
-  drive({{"action","setView"},{"view","gallery"}});if(!shoot("history-page-gallery"))return 2;drive({{"action","setView"},{"view","list"}});
-  // Deleting a page, one item on a page, and a batch of a page with two of its items (one also on an untitled page).
-  {const auto receipt=[&](const QString& key){StorageReceipt r;r.destination=bucket;r.publicationId=key;r.objectReference={{"schemaVersion",1},{"key",key},{"versionId",""},{"sha256",QString(64,'a')},{"bytes",36000}};return r.toJson();};
-   const QJsonObject reset{{"historyId","synthetic-page-reset-file"},{"title","Reset a destination"},{"itemCount",7},{"deletable",true},{"state","uploaded"}},untitled{{"historyId","synthetic-page-untitled-file"},{"title",""},{"itemCount",3},{"deletable",true},{"state","uploaded"}};
-   const QHash<QString,QString> names{{"synthetic-page-reset-file","Reset a destination"},{"synthetic-step-1","settings-destinations.png"},{"synthetic-step-2","forget-menu.png"}};const QSet<QString> pages{"synthetic-page-reset-file"};
-   const QJsonObject pageTarget{{"historyId","synthetic-page-reset-file"},{"receipt",receipt("Q7mz2PaX0bLk.html")}};
-   const QJsonObject first{{"historyId","synthetic-step-1"},{"receipt",receipt("screenshots/settings-destinations.png")},{"onPages",QJsonArray{reset}}},second{{"historyId","synthetic-step-2"},{"receipt",receipt("screenshots/forget-menu.png")},{"onPages",QJsonArray{reset,untitled}}};
-   // One item on two pages: one put.gd can delete and one whose upload status is unknown.
-   auto unsure=untitled;unsure["state"]="unknown";unsure["deletable"]=false;unsure["destinationLabel"]="Project archive";
-   const QJsonObject onTwo{{"historyId","synthetic-step-2"},{"receipt",receipt("screenshots/forget-menu.png")},{"onPages",QJsonArray{reset,unsure}}};
-   for(const auto& [name,targets]:QList<std::pair<QString,QJsonArray>>{{"history-page-delete-confirmation",QJsonArray{pageTarget}},{"history-page-item-delete-confirmation",QJsonArray{first}},{"history-page-item-delete-two-pages",QJsonArray{onTwo}},{"history-page-delete-batch",QJsonArray{pageTarget,first,second}}}){
-    QPointer<QDialog> confirmation=HistoryWindow::deletionConfirmation(&view,{{"targets",targets},{"acknowledgement",QString(64,'0')}},names,config["profiles"].toArray(),0,pages);confirmation->show();putgd::test::settle(150);app.processEvents();
-    if(!confirmation->findChild<QLabel*>("deleteConfirmationPagesLine")||!saveDialog(output,name,*confirmation,captures))return 2;delete confirmation.data();}}
- }
+ // #2179 Share as one page: History states (pageHistoryStates, above).
+ if(!pageHistoryStates("pgw",true,false))return 2;
  }
  // A larger history for the states that need several pages and days: the pager,
  // day sections with a pinned and a continued heading, the selection bar in the
@@ -1530,56 +1679,38 @@ int main(int argc,char** argv){
   AboutWindow about(fixture.session.build(),&window);Ui::styleWindow(about);about.show();
   auto grabAbout=[&](const QString& name){app.processEvents();const auto image=steadyGrab(about);if(!image.save(catalogShard().path(output,name+".png"))||!native.step(about,name)||!writeInventory(output,name,about))return false;captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});return true;};
   if(!grabAbout("about"))return 2;auto* details=about.findChild<QToolButton*>("buildDetails");if(!details)return 2;details->click();if(!grabAbout("about-build-details"))return 2;about.findChild<QPushButton*>("copyBuildDetails")->click();if(!grabAbout("about-build-details-copied"))return 2;about.close();
-  // #2179 Share as one page: the composer over fixed draft answers (it doesn't follow the resident here).
+  // #2179 Share as one page: the composer over fixed draft answers (composerStates, above).
   {
-   using pagecatalog::Item;const auto preview=[&](int i){return data.filePath(QString("synthetic-preview-%1.png").arg(i));};
-   const auto team=pagecatalog::destination("synthetic-team","Team bucket","s3","passed");
-   const auto proton=pagecatalog::unavailable("synthetic-proton","Proton Drive","proton-drive","Proton Drive share links open in Proton's own viewer, which can't show a put.gd page.");
-   const QList<Item> guide{{"settings-destinations.png","image/png",182311,"Open Settings → Destinations.",preview(0)},{"forget-menu.png","image/png",90112,{},preview(1)},
-    {"confirm.webm","video/webm",4120331,"Select Forget, then confirm.\nThe destination's files stay.",preview(2)}};
    const auto grabComposer=[&](const QString& name,const QJsonObject& answer,const std::function<void(PageComposer&)>& prepare={},const std::function<void(PageComposer&)>& shown={}){
     PageComposer composer(fixture.session);composer.setLive(false);composer.apply(answer);if(prepare)prepare(composer);composer.show();
     if(!waitUntil([&]{return !composer.previewsLoading();}))return false;putgd::test::settle(200);app.processEvents();
     if(shown){shown(composer);putgd::test::settle(200);app.processEvents();}
     const auto image=steadyGrab(composer);if(!image.save(catalogShard().path(output,name+".png"))||!native.step(composer,name)||!writeInventory(output,name,composer))return false;
     captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});composer.hide();return true;};
-   // Three captioned items, Encrypt on, the second row's caption focused.
-   if(!grabComposer("page-composer",pagecatalog::answer("Reset a destination",guide,{team,proton},"synthetic-team",true),[](PageComposer& c){if(const auto captions=c.findChildren<QPlainTextEdit*>("pageRowCaption");captions.size()>1)QTimer::singleShot(0,captions[1],[field=captions[1]]{field->setFocus(Qt::TabFocusReason);});}))return 2;
-   // The same window after a live switch to the other theme: rows, previews, glyphs and the padlock follow.
-   {const auto scheme=Theme::scheme();const auto other=scheme==Theme::Scheme::Dark?Theme::Scheme::Light:Theme::Scheme::Dark;
-    QList<Item> switched=guide;switched[2].encryptedSource=true;
-    const bool ok=grabComposer("page-composer-theme-switched",pagecatalog::answer("Reset a destination",switched,{team,proton},"synthetic-team",false),{},[&](PageComposer&){Theme::setScheme(other);});
-    Theme::setScheme(scheme);if(!ok)return 2;}
-   // A row with no copy left (read-only caption, only Remove), and an item uploaded encrypted on a plain page.
-   QList<Item> problems{guide[0],{"old-dashboard.png","image/png",412000,"The dashboard before the reset.",{},false,"cleaned_up"}};problems[0].encryptedSource=true;
-   if(!grabComposer("page-composer-problems",pagecatalog::answer("Reset a destination",problems,{team,proton},"synthetic-team",false)))return 2;
-   // The default destination can show pages but hasn't passed its check: it stays chosen and Share waits.
-   if(!grabComposer("page-composer-untested",pagecatalog::answer({},{guide[0]},{pagecatalog::destination("synthetic-team","Team bucket","s3","untested","on"),proton},"synthetic-team")))return 2;
-   // Over 64 MB: how far over, and the item that pushes it over.
-   const QList<Item> large{{"clip.webm","video/webm",52LL*1024*1024,"The whole reset, start to finish.",preview(3)},{"capture-1.png","image/png",12LL*1024*1024,{},preview(4)},{"capture-2.png","image/png",7LL*1024*1024+200*1024,{},preview(5)}};
-   if(!grabComposer("page-composer-over-limit",pagecatalog::answer("Reset a destination",large,{team},"synthetic-team",false)))return 2;
-   if(!grabComposer("page-composer-empty",pagecatalog::answer({},{},{team,proton},"synthetic-team")))return 2;
-   // Proton Drive is the default and can't show pages, so the page goes to the first one that can; an item from
-   // Proton Drive on a page that isn't encrypted is said under the band.
-   QList<Item> fromProton{guide[0],guide[1]};fromProton[1].protonSource=true;
-   if(!grabComposer("page-composer-encrypted-note",pagecatalog::answer("Reset a destination",fromProton,{proton,team},"synthetic-proton",false)))return 2;
-   // A custom uploader without a deletion URL, right after History added three items to two.
-   {auto added=pagecatalog::answer("Release notes",{guide[0],guide[1],guide[2],{"menu.png","image/png",64000,{},preview(6)},{"result.png","image/png",88000,{},preview(7)}},{pagecatalog::destination("synthetic-uploader","Team uploader","custom-http","passed","off",false)},"synthetic-uploader",false);
-    added["added"]=3;added["leftOut"]=QJsonArray{QJsonObject{{"historyId","synthetic-page"},{"name","Reset a destination"},{"reason","page"}}};
-    if(!grabComposer("page-composer-custom-uploader",added,[&](PageComposer& c){c.showAdded(added);}))return 2;}
-   // At the default size: one blocking reason (a custom uploader whose check failed over plain http) and two notes,
-   // all whole above and under the band; the item list gives way first.
-   {auto uploader=pagecatalog::destination("synthetic-zipline","Zipline","custom-http","failed","off",false);
-    uploader["check"]=QJsonObject{{"state","failed"},{"reason","The link address isn't https. On plain http anyone on the network path could replace the page."}};
-    if(!grabComposer("page-composer-check-failed",pagecatalog::answer("Release notes",{guide[0],guide[1],guide[2]},{uploader},"synthetic-zipline",false)))return 2;}
+   if(!composerStates(grabComposer))return 2;
   }
  }
  // The custom frame under real input: the driver moves, maximizes, restores,
  // resizes and finally closes the main window.
  window.resize(1060,680);window.showNormal();if(!native.chrome(window,"90-chrome"))return 2;
+ // Every main-window page at four window widths, at the default and at enlarged text: two more
+ // runs of this catalog, each from a fresh window, so the images don't depend on the shard.
+ if(QGuiApplication::platformName()=="offscreen"&&!recordOnly&&!editorOnly&&catalogShard().enter("widths",captures)){
+  for(const auto& [scale,folder]:{std::pair{QString("1"),QString("widths")},std::pair{QString("1.5"),QString("widths-large-text")}}){
+   auto environment=QProcessEnvironment::systemEnvironment();environment.insert("PUTGD_TEXT_SCALE",scale);environment.insert("PUTGD_CATALOG_WIDTHS_ONLY","1");environment.remove("PUTGD_CATALOG_PARTS");
+   if(const auto root=environment.value("PUTGD_CATALOG_DATA_DIR");!root.isEmpty())environment.insert("PUTGD_CATALOG_DATA_DIR",QDir(root).filePath(folder));
+   QProcess child;child.setProcessEnvironment(environment);child.setProcessChannelMode(QProcess::ForwardedChannels);const auto dir=catalogShard().path(output,folder);child.start(QCoreApplication::applicationFilePath(),{dir});
+   // Both runs and the About captures share the shard's 300 s budget (about 100 s on k72, 2026-12-02).
+   if(!child.waitForFinished(120000)||child.exitStatus()!=QProcess::NormalExit||child.exitCode()!=0){qCritical("The %s window-width render failed",qPrintable(folder));return 2;}
+   QFile listed(QDir(dir).filePath("widths-captures.json"));if(!listed.open(QIODevice::ReadOnly))return 2;for(const auto& value:QJsonDocument::fromJson(listed.readAll()).array()){// Images only, as for large-text.
+    auto capture=value.toObject();capture.remove("controls");capture["file"]=folder+"/"+capture["file"].toString();captures.append(capture);}
+  }
+ }
  // The command band at enlarged text: a second run of this catalog, since the
  // text scale is read once per process (Ui::textScale).
  if(QGuiApplication::platformName()=="offscreen"&&!recordOnly&&!editorOnly&&catalogShard().enter("large-text",captures)){
+  // #2179: the page surfaces against #2259's overflow rule at this text size; the child below checks them enlarged.
+  if(!pageSurfacesGate())return 2;
   auto environment=QProcessEnvironment::systemEnvironment();environment.insert("PUTGD_TEXT_SCALE","1.5");environment.insert("PUTGD_CATALOG_BAR_ONLY","1");environment.remove("PUTGD_CATALOG_PARTS");
   if(const auto root=environment.value("PUTGD_CATALOG_DATA_DIR");!root.isEmpty())environment.insert("PUTGD_CATALOG_DATA_DIR",QDir(root).filePath("large-text"));
   QProcess child;child.setProcessEnvironment(environment);child.setProcessChannelMode(QProcess::ForwardedChannels);const auto large=catalogShard().path(output,"large-text");child.start(QCoreApplication::applicationFilePath(),{large});
