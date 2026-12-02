@@ -262,9 +262,14 @@ class ProductionCliTests(unittest.IsolatedAsyncioTestCase):
         params = request['params']
         expected = params.get('expectRevision', params.get('revision'))
         checked = method == 'page.share' or (method == 'page.draft' and params.get('action') == 'discard')
-        if checked and expected is not None and expected != 7:
-            reply = {'schemaVersion': 1, 'requestId': request['requestId'], 'ok': False, 'result': {},
-                     'error': {'code': 'page_draft_conflict', 'message': 'The page draft changed since it was read.', 'details': {'revision': 8}}}
+        # As the resident: both names at once is invalid, a revision other than 7 a conflict.
+        refusal = None
+        if checked and 'revision' in params and 'expectRevision' in params:
+            refusal = {'code': 'invalid_request', 'message': 'Invalid request.', 'details': {}}
+        elif checked and expected is not None and expected != 7:
+            refusal = {'code': 'page_draft_conflict', 'message': 'The page draft changed since it was read.', 'details': {'revision': 8}}
+        if refusal is not None:
+            reply = {'schemaVersion': 1, 'requestId': request['requestId'], 'ok': False, 'result': {}, 'error': refusal}
             writer.write(json.dumps(reply).encode() + b'\n')
             await writer.drain()
             writer.close()
@@ -423,7 +428,8 @@ class ProductionCliTests(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(moved['ok'], moved)
                 self.assertEqual(moved['error']['code'], 'page_draft_conflict', moved)
         for params, code in (({'fromDraft': True}, None), ({'fromDraft': True, 'expectRevision': 7}, None), ({'fromDraft': True, 'expectRevision': 6}, 'page_draft_conflict'),
-                             ({'fromDraft': True, 'revision': 6}, 'page_draft_conflict')):
+                             ({'fromDraft': True, 'revision': 6}, 'page_draft_conflict'),
+                             ({'fromDraft': True, 'expectRevision': 7, 'revision': 6}, 'invalid_request')):
             process = await asyncio.create_subprocess_exec(
                 self.cli, '--socket', self.socket, '--params-stdin', 'page.share',
                 stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
