@@ -135,9 +135,10 @@ private:
   return {{"operationId",QStringLiteral("page-%1").arg(sharedPages.size())},{"draftRevision",double(revision)}};
  }
  QJsonObject conflict(Error& error){error={"page_draft_conflict","The draft changed.",{{"current",answer()}}};return {};}
- // Another writer's change landing right after this one committed (as while the resident pins sources): a conflict.
- bool raced(Error& error){if(!pick||pick(8)!=0)return false;const auto rows=draft.value("rows").toArray();
-  if(rows.isEmpty())foreignTitle(QStringLiteral("R%1").arg(revision));else foreignCaption(pick(int(rows.size())),QStringLiteral("R%1").arg(revision));conflict(error);return true;}
+ // Another writer's change landing right after this one committed (as while the resident pins sources). The change
+ // still answers with what it committed, its own older revision (#2279), never a conflict.
+ void raced(){if(!pick||pick(8)!=0)return;const auto rows=draft.value("rows").toArray();
+  if(rows.isEmpty())foreignTitle(QStringLiteral("R%1").arg(revision));else foreignCaption(pick(int(rows.size())),QStringLiteral("R%1").arg(revision));}
 public:
  static qint64 expected(const QJsonObject& p){return (p.contains("expectRevision")?p.value("expectRevision"):p.value("revision")).toInteger(-2);}
 private:
@@ -148,17 +149,17 @@ private:
    if(action=="set"){if(p.value("revision").toInteger(-2)!=revision)return conflict(error);
     const auto before=draft;draft=stamped(p.value("draft").toObject());++revision;
     QSet<QString> now;for(const auto& v:draft.value("rows").toArray())now.insert(key(v.toObject()));for(const auto& v:before.value("rows").toArray())if(!now.contains(key(v.toObject())))removedIds<<key(v.toObject());
-    if(saved)saved(draft);if(raced(error))return {};return answer();}
+    if(saved)saved(draft);const auto mine=answer();raced();return mine;}
    if(action=="discard"){
     // The window always names the revision the person confirmed (Sol S30).
     if(!p.contains("revision")&&!p.contains("expectRevision"))violations<<QStringLiteral("discard sent without a revision");
     if((p.contains("revision")||p.contains("expectRevision"))&&expected(p)!=revision)return conflict(error);
     if(discardCheck)if(const auto why=discardCheck(p);!why.isEmpty())violations<<why;
-    draft=emptyDraft();++revision;if(discarded)discarded();return {{"revision",double(revision)}};}
+    draft=emptyDraft();++revision;if(discarded)discarded();const auto mine=revision;raced();return {{"revision",double(mine)}};}
   }
   if(method=="page.addToDraft"){
    auto rows=draft.value("rows").toArray();int added=0;for(const auto& id:p.value("historyIds").toArray()){rows.append(row(id.toString()));++added;}
-   draft["rows"]=rows;++revision;if(raced(error))return {};auto out=answer();out["added"]=added;out["leftOut"]=QJsonArray{};return out;
+   draft["rows"]=rows;++revision;auto out=answer();out["added"]=added;out["leftOut"]=QJsonArray{};raced();return out;
   }
   if(method=="page.share"){
    if(!p.contains("revision")&&!p.contains("expectRevision"))violations<<QStringLiteral("share sent without a revision");

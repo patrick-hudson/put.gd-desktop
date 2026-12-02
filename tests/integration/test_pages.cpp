@@ -591,6 +591,27 @@ private slots:
   QCOMPARE(held,(QStringList{first,second}));
   QVERIFY(f.operations->pinnedSources().contains(firstOperation));QVERIFY(f.operations->pinnedSources().contains(secondOperation));
  }
+ // #2280 Sol: cleanup is held only until a change's pins are taken, never while its answer is built. That answer reads
+ // files and can stall (a dead mount); cleanup of every other operation goes on meanwhile, and the added item's source,
+ // pinned before the hold ended, survives it. Otherwise one stalled answer stops cleanup of everything, indefinitely.
+ void aStalledAnswerNeverHoldsCleanup() {
+  Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto first=f.upload("one.png",png('a')),other=f.upload("two.png",png('b'));
+  const auto path=f.artifactPath(first),otherPath=f.artifactPath(other);QVERIFY(QFileInfo::exists(path));QVERIFY(QFileInfo::exists(otherPath));
+  const auto firstOperation=f.detail(first).value("operationId").toString();
+  const auto entries=std::make_shared<std::atomic_int>(0);const auto released=std::make_shared<std::atomic_bool>(false);
+  f.pages->setAnswerGateForTesting([entries,released]{if(entries->fetch_add(1)>0)return;for(int i=0;i<2000&&!released->load();++i)std::this_thread::sleep_for(std::chrono::milliseconds(10));});
+  auto ungate=qScopeGuard([&]{released->store(true);f.pages->setAnswerGateForTesting({});});
+  bool done=false;Error error;QJsonObject answer;
+  f.pages->addToDraft({first},[&](Error e,QJsonObject r){error=e;answer=r;done=true;});
+  PUTGD_TRY_VERIFY(entries->load()==1);QVERIFY(!done);
+  QVERIFY(f.operations->pinnedSources().contains(firstOperation));
+  QVERIFY(!f.call([&](JsonReply r){f.operations->cleanup(r);}).contains("error"));
+  QVERIFY(!QFileInfo::exists(otherPath));QVERIFY(QFileInfo::exists(path));
+  released->store(true);PUTGD_TRY_VERIFY(done);
+  QVERIFY2(!error,qPrintable(error.message));QCOMPARE(answer.value("added").toInt(),1);
+  QVERIFY(answer.value("rows").toArray().first().toObject().value("available").toBool());
+ }
  // Edit as new page of a page that held an item redacted takes that item from the page's own bundle or covered copy,
  // never from the unredacted original, even when only the original is left (then the row has no copy).
  void editAsNewPageNeverBringsBackTheOriginal() {

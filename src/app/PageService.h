@@ -30,6 +30,8 @@ public:
  // Tests: runs on the worker that looks up a draft's pins, before it does, so a test can hold it there, or fail the
  // lookup by setting the error.
  void setRepinGateForTesting(std::function<void(Error&)> gate) {repinGateForTesting_=std::move(gate);}
+ // Runs on the worker that reads a draft answer's rows, before it reads them (a test stalls it there, as a dead mount would).
+ void setAnswerGateForTesting(std::function<void()> gate) {answerGateForTesting_=std::move(gate);}
  // Tests: runs on the worker that looks up a share's items, before it does, so a test can hold it there (a stalled lookup).
  void setAdmissionGateForTesting(std::function<void()> gate) {admissionGateForTesting_=std::move(gate);}
  // The draft's shape, as page.draft set takes it; invalid_request when it is wrong.
@@ -71,8 +73,6 @@ private:
  void answerDraft(QJsonObject extra,JsonReply);
  // Answers exactly this draft at this revision: a change's own committed draft, whatever the draft is by then.
  void answerDraft(QJsonObject extra,JsonReply,const QJsonObject& draft,qint64 revision);
- // answerDraft of a change's committed draft, with cleanup held off until it is answered. Called from replace's `done`.
- void answerCommitted(QJsonObject extra,JsonReply,const QJsonObject& draft,qint64 revision);
  void admit(const QJsonObject& params,JsonReply);
  // page_draft_conflict with the current draft's whole answer, for a share of a draft that moved on.
  void conflict(JsonReply);
@@ -97,5 +97,6 @@ private:
  // The next retry of a failed pin lookup: 0.5 s, doubling to at most a minute, back to 0.5 s once one succeeds.
  int repinRetryMs_=500;
  std::function<void(Error&)> repinGateForTesting_;
+ std::function<void()> answerGateForTesting_;
 };
 }
