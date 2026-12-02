@@ -123,8 +123,9 @@ ErrorLogPage::ErrorLogPage(UiSession& session,QWidget* parent):QWidget(parent),s
    for(int column:{int(ItemColumn),int(DestinationColumn),int(ActionColumn)}){if(needed<=table_->viewport()->width())break;hidden.append(column);needed-=width(column);}
    for(int column:{int(ItemColumn),int(DestinationColumn),int(ActionColumn)})if(table_->header()->isSectionHidden(column)!=hidden.contains(column))table_->header()->setSectionHidden(column,hidden.contains(column));
    // Still too wide with all three gone: Time or Status was widened by hand; they go back to their widths.
-   if(needed>table_->viewport()->width())for(int column:{int(TimeColumn),int(StatusColumn)})for(const auto& [c,w]:widths)if(c==column&&table_->header()->sectionSize(column)>Ui::scaled(w)){table_->header()->resizeSection(column,Ui::scaled(w));known_[column]=Ui::scaled(w);}
-   fitting_=false;}
+   bool reset=false;if(needed>table_->viewport()->width())for(int column:{int(TimeColumn),int(StatusColumn)})for(const auto& [c,w]:widths)if(c==column&&table_->header()->sectionSize(column)>Ui::scaled(w)){table_->header()->resizeSection(column,Ui::scaled(w));known_[column]=Ui::scaled(w);reset=true;}
+   // With their widths back, a column hidden above may fit again: fit once more (no further reset can follow).
+   fitting_=false;if(reset)fit();}
   QTreeWidget* table_;QHash<int,int> known_;bool fitting_=false;};
  new ColumnFit(table_);
  listBox->addWidget(table_,1);
