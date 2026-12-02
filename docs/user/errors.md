@@ -356,8 +356,8 @@ composer (and `page.draft get`'s `rows[].reason`) can then read:
 
 | Reason | What the row says, and what to do |
 |---|---|
-| `covered_lost` | "The covered copy of menu.png couldn't be saved, so it can't go on a page. Remove it, or add the item again to cover it again." Covering worked, but saving the covered picture failed (usually a full disk) |
-| `covered_gone` | "The redacted copy made for this page was cleaned up, and put.gd never uses the original instead." Remove it, or add the item again from History so the check covers it again |
+| `covered_lost` | "The covered copy of menu.png couldn't be saved, so it can't go on a page. Remove it, or add the item again to cover it again." Covering worked, but saving the covered picture failed (usually a full disk). Free some disk space, then remove it or add the item again and select **Redact and continue** when the check offers it |
+| `covered_gone` | "The redacted copy made for this page was cleaned up, and put.gd never uses the original instead." Remove it, or add the item again from History and select **Redact and continue** when the check offers it; **Continue without redacting** would put the original on the page |
 
 ### The page window and History, from agents
 
