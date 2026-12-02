@@ -2149,6 +2149,16 @@ QDialog* HistoryWindow::deletionConfirmation(QWidget* parent,const QJsonObject& 
   const auto onDeleted=pageCount==1&&!pageNames.value(0).isEmpty()?"on “"+pageNames.value(0)+"”":pageCount==1?QStringLiteral("on that page"):QStringLiteral("on those pages");
   if(pageCount)lines<<(alsoItems?"Items "+onDeleted+" that you didn't select keep their own History entries and uploads.":pageCount==1?QStringLiteral("The items on it keep their own History entries and uploads."):QStringLiteral("The items on these pages keep their own History entries and uploads."));
   lines+=pagesLine(onPages,items,pageTargets,targets.size()>1?itemNames:QStringList{});
+  // #2179: a selected page that may have a second or partial copy keeps it even when its deletion succeeds.
+  {QStringList left;bool seconds=false,partials=false;
+   for(const auto& value:targets){const auto target=value.toObject();const auto id=target.value("historyId").toString();if(!pageTargets.contains(id))continue;
+    const bool second=target.value("secondCopy").toBool(),partial=target.value("partialCopy").toBool();if(!second&&!partial)continue;
+    seconds|=second;partials|=partial;const auto title=names.value(id).trimmed();left<<(title.isEmpty()?QStringLiteral("An untitled page"):"“"+title+"”");}
+   if(!left.isEmpty()){
+    const auto which=left.size()==1?left.first():QString("%1 of the selected pages").arg(left.size());
+    const auto what=left.size()==1?(seconds&&partials?QStringLiteral("a second copy and a partial copy"):seconds?QStringLiteral("a second copy"):QStringLiteral("a partial copy"))
+                                   :(seconds&&partials?QStringLiteral("second or partial copies"):seconds?QStringLiteral("second copies"):QStringLiteral("partial copies"));
+    lines<<which+" may have "+what+" put.gd can't delete, which deleting "+(left.size()==1?QStringLiteral("it"):QStringLiteral("them"))+" doesn't take down.";}}
   // One label per paragraph, closer to each other than to the rest of the dialog.
   if(!lines.isEmpty()){auto* note=new QWidget(dialog);note->setObjectName("deleteConfirmationPages");auto* paragraphs=new QVBoxLayout(note);paragraphs->setContentsMargins(0,0,0,0);paragraphs->setSpacing(space(Space::s));
    for(const auto& line:std::as_const(lines)){auto* label=new QLabel(line,note);label->setObjectName("deleteConfirmationPagesLine");label->setTextFormat(Qt::PlainText);label->setWordWrap(true);paragraphs->addWidget(label);}
@@ -2594,17 +2604,6 @@ QStringList HistoryWindow::pagesLine(const QList<QJsonArray>& onPages,int items,
   const auto which=deleting.size()>3?QString("one of the %1 pages in this deletion, including %2,").arg(deleting.size()).arg(join(names,"and")):join(names,"or");
   const auto stay=itemsOnDeleting==1?QStringLiteral("the selected item stays visible on it."):QStringLiteral("the selected items stay visible on it.");
   lines<<"If "+which+" can't be deleted, "+(deleting.size()==1?stay:itemsOnDeleting==1?QStringLiteral("the selected item stays visible there."):QStringLiteral("the selected items on it stay visible there."));
-  // #2179: a second or partial copy of a page in this deletion stays even when the deletion succeeds.
-  QList<QJsonObject> left;bool seconds=false,partials=false;
-  for(const auto& page:std::as_const(deleting)){const bool second=!page.value("note").toString().isEmpty()||page.value("note").toBool()||page.value("secondCopy").toBool();const bool partial=page.value("state").toString()=="partial";
-   if(second||partial){left.append(page);seconds|=second;partials|=partial;}}
-  if(!left.isEmpty()){
-   QStringList leftNames;for(const auto& page:left.mid(0,3))leftNames.append(name(page));
-   auto which=left.size()>3?QString("%1 pages in this deletion, including %2,").arg(left.size()).arg(join(leftNames,"and")):join(leftNames,"and");which[0]=which[0].toUpper();
-   const auto what=left.size()==1?(seconds&&partials?QStringLiteral("a second copy and a partial copy"):seconds?QStringLiteral("a second copy"):QStringLiteral("a partial copy"))
-                                  :(seconds&&partials?QStringLiteral("second or partial copies"):seconds?QStringLiteral("second copies"):QStringLiteral("partial copies"));
-   lines<<which+" may have "+what+" put.gd can't delete, which deleting "+(left.size()==1?QStringLiteral("it"):QStringLiteral("them"))+" doesn't take down.";
-  }
  }
  return lines;
 }

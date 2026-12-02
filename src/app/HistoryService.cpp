@@ -411,7 +411,9 @@ QJsonObject HistoryService::prepare(const QStringList& ids,const QJsonArray& pro
   // credentials when the deletion runs (runDelete); the receipt stays as recorded.
   QJsonObject target{{"historyId",id}};
   // #2179: a page's confirmation reads Delete page.
-  if(data.value("mime").toString()==QLatin1String(OperationService::pageMime))target["page"]=true;
+  if(data.value("mime").toString()==QLatin1String(OperationService::pageMime)){target["page"]=true;
+   // What may be at the destination besides the copy put.gd knows: deleting the page doesn't take it down.
+   const auto held=data.value("page").toObject();if(held.value("secondCopy").toBool())target["secondCopy"]=true;if(!held.value("partials").toArray().isEmpty())target["partialCopy"]=true;}
   if(current["id"].toString()!=receipt.destination.profileId)target["currentProfileId"]=current["id"];
   auto caps=provider->receiptCapabilities(receipt);if(!caps.safeRemoval()) {e={"unsupported_capability",caps.removeUnavailable.isEmpty()?QStringLiteral("This destination can't safely delete this file."):caps.removeUnavailable,{{"historyId",id}}};return {};}
   target["receipt"]=receipt.toJson();target["effect"]=caps.deletionEffect;

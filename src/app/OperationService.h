@@ -163,7 +163,7 @@ public:
  // An automatic cleanup pass is stopped, and `next` runs when it has ended (at once when none runs).
  void afterAutomaticCleanup(std::function<void()> next);
  // The destination answer of page.draft get: every saved destination with what a page there needs, and its
- // fingerprint: a hash of where it uploads (provider, settings, credentials, Encrypted links). The window sends back the
+ // fingerprint: a hash of where it uploads (its connection, as destinationcheck::fingerprint has it, and Encrypted links). The window sends back the
  // one it showed with Share, and admission refuses a destination changed since (#2179).
  QJsonArray pageDestinations() const;
  // The capture default destination (empty when there is none).

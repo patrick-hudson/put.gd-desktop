@@ -104,7 +104,7 @@ private slots:
   int exits=0;connect(&controller,&UiProcessController::helperPidChanged,this,[&](qint64 pid){if(!pid)++exits;});
   bool shown=false;controller.activate("settings",[&](Error e){QVERIFY(!e);shown=true;});PUTGD_TRY_VERIFY(shown);
   Error error;bool done=false;controller.command("moveDestination",{{"direction","up"}},[&](Error e,QJsonObject){error=e;done=true;});
-  PUTGD_TRY_VERIFY(done);QCOMPARE(error.code,QString("ui_command_timeout"));
+  PUTGD_TRY_VERIFY(done);QCOMPARE(error.code,QString("ui_command_timeout"));QVERIFY(error.details.value("outcomeUnknown").toBool());
   // The late result arrives at 600 ms.
   PUTGD_COMPARE_STEADY(exits,0,1200);
   done=false;controller.command("moveDestination",{{"direction","down"}},[&](Error e,QJsonObject){error=e;done=true;});PUTGD_TRY_VERIFY(done);QVERIFY2(!error,qPrintable(error.code));

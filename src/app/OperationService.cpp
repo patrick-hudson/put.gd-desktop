@@ -2,6 +2,7 @@
 #include "HistoryService.h"
 #include "StorageLocations.h"
 #include "DestinationTestJournal.h"
+#include "core/DestinationCheck.h"
 #include "core/LinkFormat.h"
 #include "core/CommandText.h"
 #include "core/ImagePages.h"
@@ -1732,7 +1733,9 @@ QJsonArray OperationService::pageDestinations() const {
   const auto provider=providers_.find(providerId);
   const auto caps=provider?provider->capabilities(destination):ProviderCapabilities{};
   QJsonObject entry{{"profileId",id},{"label",profile.value("label").toString(id)},{"provider",providerId}};
-  {const QJsonObject where{{"provider",providerId},{"settings",profile.value("settings")},{"credentials",profile.value("credentials")},{"encrypt",profile.value("encrypt")}};
+  // Where it uploads: the connection the destination check fingerprints (timeouts and link preferences left out) and
+  // Encrypted links.
+  {const QJsonObject where{{"connection",destinationcheck::fingerprint(profile)},{"encrypt",profile.value("encrypt")}};
    entry["fingerprint"]=QString::fromLatin1(QCryptographicHash::hash(QJsonDocument(where).toJson(QJsonDocument::Compact),QCryptographicHash::Sha256).toHex().left(32));}
   if(!provider)entry["pageUnavailable"]=QStringLiteral("This destination is unavailable.");
   else if(!caps.pageUnavailable.isEmpty())entry["pageUnavailable"]=caps.pageUnavailable;

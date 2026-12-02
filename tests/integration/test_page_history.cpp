@@ -51,9 +51,15 @@ private slots:
   onPages=pagesOf(preview.value("targets").toArray().first().toObject());QCOMPARE(onPages.size(),1);
   QCOMPARE(onPages.first().toObject().value("historyId").toString(),QString("page-history-id-2"));QVERIFY(!onPages.first().toObject().value("deletable").toBool());
   QCOMPARE(onPages.first().toObject().value("note").toString(),QString("secondCopy"));
+  // A page selected for deletion says the same about itself: its confirmation names the copy deleting it leaves.
+  pageOp.id="page-operation-3";pageOp.items.first().artifact.id="page-history-id-3";pageOp.items.first().uploadStatus="uploaded";pageOp.items.first().receipt=uploaded("page-3");
+  QVERIFY(!store.saveOperation(pageOp));preview={};
+  history.prepareDelete({"page-history-id-3"},[&](Error e,QJsonObject r){QVERIFY2(!e,qPrintable(e.message));preview=r;});PUTGD_TRY_VERIFY(!preview.isEmpty());
+  QVERIFY(preview.value("targets").toArray().first().toObject().value("secondCopy").toBool());
  }
- // #2179 CodeRabbit: History is scanned in batches by keyset, so a record another request removes between two batches
- // never shifts a later record (a page holding the item) out of the scan, as OFFSET did.
+ // #2179 CodeRabbit: the keyset cursor HistoryService::livePages pages with (200 records a batch): a record another
+ // request removes between two batches never shifts a later record (a page holding the item) out of the scan, as
+ // OFFSET did. Tested on the store with batches of 2, since livePages has no point to remove a record mid-scan.
  void aScanBatchNeverSkipsARecordAfterARemoval() {
   QTemporaryDir d;HistoryStore store(d.filePath("history.sqlite"));
   for(int i=0;i<3;++i){Operation op;op.id=QString("op-%1").arg(i);op.action="clipboard";op.created=QString("2026-11-30T00:0%1:00.000Z").arg(3-i);
