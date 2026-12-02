@@ -168,6 +168,8 @@ private:
  // Captions that had nowhere to go (another writer removed their rows): named in their own line until the next edit, so
  // no other status replaces it unseen.
  QStringList lostCaptions_;
+ // The first read failed and is being tried again (every readRetryMs_, doubling to 8 s).
+ bool readRetrying_=false;int readRetryMs_=500;
  // Why the last page.draft set failed; it blocks Share until a save succeeds.
  QString saveError_;
  // Previews by path, loaded off the UI thread once.

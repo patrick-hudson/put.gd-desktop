@@ -443,12 +443,13 @@ PageComposer::PageComposer(UiSession& session,QWidget* parent):QWidget(parent,Qt
  connect(share_,&QPushButton::clicked,this,[this]{share();});
  for(const auto& keys:{QKeySequence(Qt::CTRL|Qt::Key_Return),QKeySequence(Qt::CTRL|Qt::Key_Enter)}){auto* shortcut=new QShortcut(keys,this);shortcut->setContext(Qt::WindowShortcut);connect(shortcut,&QShortcut::activated,this,[this]{if(share_->isEnabled())share();});}
  connect(&session_,&UiSession::pageDraftChanged,this,[this]{
-  // Read at once: the person's unsaved edits ride on whatever it brings.
-  if(!loaded_)return;if(session_.pageDraft().value("revision").toInteger(-1)==revision_)return;load();
+  // Read at once: the person's unsaved edits ride on whatever it brings. A window that hasn't read the draft yet (its
+  // first read failed) reads it now (#2179 Sol S34).
+  if(!loaded_){if(isVisible())load();return;}if(session_.pageDraft().value("revision").toInteger(-1)==revision_)return;load();
  });
  // The destination's check and the passphrase follow live: a passed Test or an unlock enables Share without reopening.
- for(auto signal:{&UiSession::destinationStatusChanged,&UiSession::credentialsChanged})connect(&session_,signal,this,[this]{if(loaded_&&isVisible())load();});
- connect(&session_,&UiSession::accepted,this,[this]{if(loaded_&&isVisible())load();});
+ for(auto signal:{&UiSession::destinationStatusChanged,&UiSession::credentialsChanged})connect(&session_,signal,this,[this]{if(isVisible())load();});
+ connect(&session_,&UiSession::accepted,this,[this]{if(isVisible())load();});
  // A live theme switch: rows, previews, glyphs and the Encrypt padlock follow without reopening the window.
  connect(&Theme::Notifier::instance(),&Theme::Notifier::changed,this,[this]{for(auto* row:rowWidgets_)row->retheme();linesShown_.clear();toShown_.clear();updateLines();updateBand();});
  resize(Ui::scaled(760),Ui::scaled(640));setMinimumWidth(Ui::scaled(460));stack_->setMinimumHeight(Ui::scaled(120));
@@ -460,8 +461,12 @@ void PageComposer::load(){
  // Until the fresh draft arrives, Share waits: rows may have lost their copies while the window was closed.
  refreshing_=true;updateBand();loadingDelay_->start();
  readDraft([this](Error error,const QJsonObject& answer,quint64 read){
+  // The first read failing leaves nothing to show: it is tried again while the window is open, sooner at first, then
+  // at most every 8 seconds, with a quiet line saying so (#2179 Sol S34).
+  if(error&&!loaded_){readRetrying_=true;updateLines();updateBand();
+   QTimer::singleShot(readRetryMs_,this,[this]{if(!loaded_&&isVisible())load();});readRetryMs_=std::min(readRetryMs_*2,8000);return;}
   if(error){setStatus(error.message,true);updateBand();return;}
-  adopt(answer,read);
+  readRetrying_=false;readRetryMs_=500;adopt(answer,read);
  });
 }
 void PageComposer::readDraft(std::function<void(Error,const QJsonObject&,quint64 read)> then){
@@ -825,6 +830,7 @@ void PageComposer::updateLines(){
  notes_<<addLines_;
  // A draft the resident didn't take blocks Share: sharing now would share its older copy, not what this window shows.
  if(!saveError_.isEmpty())blocking_<<Line{QStringLiteral("Couldn't save the draft. %1").arg(saveError_),"retrySave","Try again"};
+ if(readRetrying_&&!loaded_)notes_<<Line{QStringLiteral("Couldn't read the page draft. Retrying…"),{},{},false,false};
  if(!lostCaptions_.isEmpty())blocking_<<Line{lostCaptions_.size()==1?QStringLiteral("The caption for %1 couldn't be kept; that item was removed.").arg(lostCaptions_.first()):QStringLiteral("The captions for %1 couldn't be kept; those items were removed.").arg(names(lostCaptions_)),{},{},true,false};
  if(!status_.isEmpty()){if(statusError_)blocking_<<Line{status_,{},{},true,false};else notes_<<Line{status_,{},{},false,false};}
  // Rebuild the two areas, only when what they say changed: a background save or re-read that changes nothing leaves
@@ -1035,6 +1041,8 @@ void PageComposer::saved(quint64 count,Error error,const QJsonObject& answer){
  if(error||(!saving_&&!saveDelay_->isActive()&&(!pendingEdits()||discarding_))){auto waiting=std::exchange(afterSave_,{});for(auto& callback:waiting)callback(error);}
 }
 void PageComposer::flush(std::function<void(Error)> done){
+ // Before the first read nothing can be saved: the edits stay and are saved on the draft that read brings.
+ if(!loaded_){done({});return;}
  if(saveDelay_->isActive()){saveDelay_->stop();save();}
  // While a Discard is outstanding nothing is sent, and work that would follow the flush (an add) doesn't go on.
  if(discarding_){done({"control_unavailable","The draft is being discarded. Wait for it to finish.",{}});return;}

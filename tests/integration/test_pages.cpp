@@ -361,6 +361,53 @@ private slots:
   QCOMPARE(f.wait(shared).items.first().page.value("manifest").toObject().value("title").toString(),QString("Held"));
   QVERIFY(get().value("draft").toObject().value("rows").toArray().isEmpty());
  }
+ // #2179 Sol S32: a rowId that left the draft is retired for good. Edit page brings a page's rowIds back once; a row then
+ // removed and sent again under its old rowId (and the same source) gets a new one, so a caption still waiting for the
+ // old rowId never lands on it.
+ void aRemovedRowIdNeverComesBack() {
+  Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto first=f.upload("one.png",png('a')),second=f.upload("two.png",png('b'));
+  const auto get=[&]{return f.call([&](JsonReply r){f.pages->draft("get",{},r);});};
+  const auto ids=[&]{QStringList out;for(const auto& r:get().value("draft").toObject().value("rows").toArray())out<<r.toObject().value("rowId").toString();return out;};
+  QVERIFY(!f.call([&](JsonReply r){f.pages->draft("set",{{"draft",QJsonObject{{"rows",QJsonArray{QJsonObject{{"historyId",first}},QJsonObject{{"historyId",second}}}}}},{"revision",get().value("revision").toDouble()}},r);}).contains("error"));
+  const auto shared=ids();
+  const auto [error,id]=f.share({{"fromDraft",true}});QVERIFY2(!error,qPrintable(error.message));
+  const auto page=f.wait(id).items.first().artifact.id;
+  QJsonArray rows;for(const auto& v:f.call([&](JsonReply r){f.pages->inspect(page,r);}).value("items").toArray()){const auto item=v.toObject();
+   rows.append(QJsonObject{{"rowId",item.value("rowId")},{"historyId",item.value("historyId")},{"caption",item.value("caption")},{"name",item.value("name")},{"type",item.value("type")},{"bytes",item.value("size")},{"sha256",item.value("sha256")},{"pageSource",page}});}
+  const auto set=[&](const QJsonArray& list){return f.call([&](JsonReply r){f.pages->draft("set",{{"draft",QJsonObject{{"rows",list},{"fromPage",page},{"editKind","edit"}}},{"revision",get().value("revision").toDouble()}},r);});};
+  QVERIFY(!set(rows).contains("error"));QCOMPARE(ids(),shared);
+  // The second row removed, then sent again under its rowId and source (as a stale Edit page set would).
+  QVERIFY(!set(QJsonArray{rows[0]}).contains("error"));QCOMPARE(ids(),QStringList{shared[0]});
+  QVERIFY(!set(rows).contains("error"));
+  const auto again=ids();QCOMPARE(again[0],shared[0]);QVERIFY2(again[1]!=shared[1],qPrintable(again[1]));
+  // Retired across a restart too.
+  QVERIFY(!set(QJsonArray{rows[0]}).contains("error"));
+  f.pages.reset();f.pages=std::make_unique<PageService>(*f.operations);
+  QVERIFY(!set(rows).contains("error"));const auto later=ids();QVERIFY(later[1]!=shared[1]&&later[1]!=again[1]);
+ }
+ // #2179 Sol S33: a share whose item lookup stalls (a source on a dead mount) is given up at the deadline: the caller
+ // hears page_share_timeout, the draft takes changes again, and the lookup's late result admits nothing.
+ void aStalledShareAdmissionLetsTheDraftGo() {
+  Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto first=f.upload("one.png",png('a'));
+  const auto get=[&]{return f.call([&](JsonReply r){f.pages->draft("get",{},r);});};
+  QVERIFY(!f.call([&](JsonReply r){f.pages->draft("set",{{"draft",QJsonObject{{"title","Stalled"},{"rows",QJsonArray{QJsonObject{{"historyId",first}}}}}},{"revision",get().value("revision").toDouble()}},r);}).contains("error"));
+  const auto released=std::make_shared<std::atomic_bool>(false),returned=std::make_shared<std::atomic_bool>(false);
+  f.pages->setAdmissionForTesting(300,[released,returned]{for(int i=0;i<2000&&!released->load();++i)std::this_thread::sleep_for(std::chrono::milliseconds(10));returned->store(true);});
+  auto ungate=qScopeGuard([&]{released->store(true);f.pages->setAdmissionForTesting(0,{});});
+  const auto before=f.provider->count();
+  Error shareError;bool done=false;QString operation;
+  f.pages->share({{"fromDraft",true},{"expectRevision",get().value("revision").toDouble()}},[&](Error e,QJsonObject r){shareError=e;operation=r.value("operationId").toString();done=true;});
+  PUTGD_TRY_VERIFY(done);QCOMPARE(shareError.code,QString("page_share_timeout"));QVERIFY(operation.isEmpty());
+  // The draft is free again.
+  QVERIFY(!f.call([&](JsonReply r){f.pages->draft("set",{{"draft",QJsonObject{{"title","Changed"},{"rows",QJsonArray{QJsonObject{{"historyId",first}}}}}},{"revision",get().value("revision").toDouble()}},r);}).contains("error"));
+  // The stalled lookup finishes late: nothing is admitted, the draft stays as changed.
+  released->store(true);PUTGD_TRY_VERIFY(returned->load());
+  PUTGD_COMPARE_STEADY(f.provider->count(),before,300);
+  QCOMPARE(get().value("draft").toObject().value("title").toString(),QString("Changed"));
+  QVERIFY(!f.call([&](JsonReply r){f.pages->draft("discard",{{"expectRevision",get().value("revision").toDouble()}},r);}).contains("error"));
+ }
  // A draft change is answered with what it committed: when another writer's change lands before its answer, the
  // answer is a conflict, never the other writer's draft under this caller's name (which a window would then share).
  void aDraftAnswerIsTheDraftItCommitted() {

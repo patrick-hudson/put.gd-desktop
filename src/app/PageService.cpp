@@ -1,5 +1,6 @@
 #include "PageService.h"
 #include "core/Log.h"
+#include "client/SessionProtocol.h"
 #include "core/UploadNaming.h"
 #include "encrypt/PageBundle.h"
 #include <QDir>
@@ -174,7 +175,7 @@ QJsonObject PageService::withRowIds(QJsonObject draft,const QHash<QString,QStrin
  auto rows=draft.value("rows").toArray();QSet<QString> used;bool any=false;
  for(qsizetype i=0;i<rows.size();++i){
   auto row=rows[i].toObject();const auto id=row.value("rowId").toString();
-  if(!id.isEmpty()&&!used.contains(id)&&allowed.contains(id)&&allowed.value(id)==rowSource(row)){used.insert(id);continue;}
+  if(!id.isEmpty()&&!used.contains(id)&&!retired_.contains(id)&&allowed.contains(id)&&allowed.value(id)==rowSource(row)){used.insert(id);continue;}
   QString made;do made=QStringLiteral("r%1").arg(nextRowId_++);while(used.contains(made));
   row["rowId"]=made;used.insert(made);rows[i]=row;any=true;
  }
@@ -200,6 +201,7 @@ void PageService::load() {
  const auto draft=saved.value("draft").toObject();
  // The counter never goes back below a number it gave out (a draft saved before it was kept: past every rN in it).
  nextRowId_=std::max<qint64>(1,qint64(saved.value("nextRowId").toDouble()));
+ for(const auto& id:saved.value("retiredRowIds").toArray())retired_<<id.toString();
  for(const auto& v:draft.value("rows").toArray()){const auto id=v.toObject().value("rowId").toString();bool ok=false;const auto n=id.mid(1).toLongLong(&ok);if(id.startsWith('r')&&ok&&n>=nextRowId_)nextRowId_=n+1;}
  // A draft saved before rows had rowIds gets them now, and keeps them (saved again).
  if(!draft.isEmpty()&&!validateDraft(draft)){bool assigned=false;draft_=withRowIds(draft,rowIdsOf(draft),&assigned);if(assigned&&persist(draft_,revision_))logging::warning(logOperation(),"Page draft row IDs not saved",{{"path",path_}});}
@@ -207,21 +209,25 @@ void PageService::load() {
 }
 Error PageService::persist(const QJsonObject& draft,qint64 revision) const {
  QSaveFile file(path_);
- if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(QFile::ReadOwner|QFile::WriteOwner)||file.write(QJsonDocument(QJsonObject{{"revision",double(revision)},{"draft",draft},{"nextRowId",double(nextRowId_)}}).toJson(QJsonDocument::Compact))<0||!file.commit()){
+ if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(QFile::ReadOwner|QFile::WriteOwner)||file.write(QJsonDocument(QJsonObject{{"revision",double(revision)},{"draft",draft},{"nextRowId",double(nextRowId_)},{"retiredRowIds",QJsonArray::fromStringList(retired_)}}).toJson(QJsonDocument::Compact))<0||!file.commit()){
   logging::warning(logOperation(),"Page draft not saved",{{"path",path_}});
   return {"history_io","Couldn't save the page draft. Check free disk space and try again.",{}};
  }
  return {};
 }
-void PageService::replace(const QJsonObject& given,std::function<void(Error,qint64)> done) {
+void PageService::replace(const QJsonObject& given,std::function<void(Error,qint64)> done,bool retire) {
  // The rows the draft holds keep their rowIds; Edit page of a page keeps the ones that page's draft had.
  auto allowed=rowIdsOf(draft_);
  if(given.value("editKind").toString()=="edit"){const auto page=inspected_.value(given.value("fromPage").toString());for(auto it=page.cbegin();it!=page.cend();++it)if(!allowed.contains(it.key()))allowed.insert(it.key(),*it);}
  const auto draft=withRowIds(given,allowed);
+ // Rows this change takes out retire their rowIds (written with the draft below); on a failed save nothing changes.
+ const auto before=retired_;
+ if(retire){const auto kept=rowIdsOf(draft);for(const auto& id:rowIdsOf(draft_).keys())if(!kept.contains(id)&&!retired_.contains(id))retired_<<id;
+  while(retired_.size()>10000)retired_.removeFirst();}
  // From before the draft is written until its pins are taken, cleanup removes nothing (#2179 Sol P6).
  operations_.beginPinning();
  // Saved first: a draft that isn't on disk would come back as the old one after a restart.
- if(auto error=persist(draft,revision_+1)){operations_.endPinning();if(done)done(error,revision_);return;}
+ if(auto error=persist(draft,revision_+1)){retired_=before;operations_.endPinning();if(done)done(error,revision_);return;}
  draft_=draft;++revision_;emit draftChanged(revision_);
  // The change is acknowledged once its sources are pinned, so cleanup can't take them in between.
  repin([this,done,committed=revision_]{operations_.endPinning();if(done)done({},committed);});
@@ -417,7 +423,13 @@ void PageService::admit(const QJsonObject& params,JsonReply given) {
  // revision and make two pages. The reservation ends with the answer, whichever it is.
  if(fromDraft&&sharingDraft_){given({"operation_busy","This page draft is already being shared. Wait a moment, then check it.",{}},{});return;}
  if(fromDraft)sharingDraft_=true;
- JsonReply reply=fromDraft?JsonReply([this,given](Error e,QJsonObject r){sharingDraft_=false;given(e,r);}):given;
+ // Answered once. A lookup of the items that stalls (a source on a dead mount) is abandoned at the deadline: the draft
+ // is free again, the caller hears why, and the late result admits nothing (Sol S33).
+ struct Admission {bool settled=false,abandoned=false,looked=false;};auto state=std::make_shared<Admission>();
+ JsonReply reply([this,given,fromDraft,state](Error e,QJsonObject r){if(std::exchange(state->settled,true))return;if(fromDraft)sharingDraft_=false;given(e,r);});
+ QTimer::singleShot(admissionDeadlineMs_>0?admissionDeadlineMs_:pageShareReplyMs-5000,this,[state,reply]{
+  if(state->settled||state->looked)return;state->abandoned=true;
+  reply({"page_share_timeout","Checking the page's items took too long, so nothing was shared. A drive holding one of them may be disconnected. Try again.",{}},{});});
  QJsonArray rows;QJsonObject draftAtAdmission;QString title=params.value("title").toString();QString profileId=params.value("profileId").toString();QJsonValue choice=QJsonValue::Null;
  if(params.contains("encrypt"))choice=params.value("encrypt").toObject().value("enabled").toBool();
  if(fromDraft){
@@ -440,7 +452,8 @@ void PageService::admit(const QJsonObject& params,JsonReply given) {
  const auto database=operations_.databasePath();const auto settings=operations_.settingsSnapshot();
  const auto activeIds=operations_.activeOperationIds();const auto active=QSet<QString>(activeIds.cbegin(),activeIds.cend());
  auto found=std::make_shared<QJsonArray>();
- operations_.background([database,rows,active,settings,found](Error& e){
+ operations_.background([database,rows,active,settings,found,gate=admissionGateForTesting_](Error& e){
+  if(gate)gate();
   Sources sources(database,active,settings);
   for(int index=0;index<rows.size();++index){
    const auto row=rows[index].toObject();const auto resolved=sources.resolve(row);
@@ -451,7 +464,9 @@ void PageService::admit(const QJsonObject& params,JsonReply given) {
    found->append(source);
   }
   return QJsonObject{};
- },[this,fromDraft,draftAtAdmission,title,profileId,choice,passphrase,sensitive,startRevision,cleanupAtStart,found,reply](Error e,QJsonObject) mutable {
+ },[this,fromDraft,draftAtAdmission,title,profileId,choice,passphrase,sensitive,startRevision,cleanupAtStart,found,reply,state](Error e,QJsonObject) mutable {
+  // A lookup the deadline already gave up on admits nothing.
+  if(state->abandoned)return;state->looked=true;
   const bool cleaning=cleanupAtStart||operations_.manualCleanupRunning();
   const Error busy{"cleanup_busy","Temporary files are being cleared. Wait a moment, then select Share again.",{}};
   if(e){reply(cleaning&&e.code=="page_item_unavailable"?busy:e,{});return;}
@@ -505,7 +520,7 @@ void PageService::admit(const QJsonObject& params,JsonReply given) {
   operations_.sharePage(std::move(admission),[this,fromDraft,startRevision,reply](Error error,QJsonObject result){
    // Accepted: the draft moves into the page operation and is cleared here, unless it changed meanwhile.
    bool cleared=false;
-   if(!error&&fromDraft&&revision_==startRevision){replace({},[](Error e,qint64){if(e)logging::warning(logOperation(),"Shared page draft not cleared",{{"error",logging::errorFields(e)}});});cleared=revision_!=startRevision;}
+   if(!error&&fromDraft&&revision_==startRevision){replace({},[](Error e,qint64){if(e)logging::warning(logOperation(),"Shared page draft not cleared",{{"error",logging::errorFields(e)}});},false);cleared=revision_!=startRevision;}
    if(error){reply(error,{});return;}
    // The window adopts the emptied draft by its revision, like any other answer (#2179 round 6).
    QJsonObject answer{{"operationId",result.value("operationId")}};if(cleared)answer["draftRevision"]=double(revision_);

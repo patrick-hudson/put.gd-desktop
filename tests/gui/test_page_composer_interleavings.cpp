@@ -341,13 +341,14 @@ QString runSeed(unsigned seed,int steps,QStringList* log){
  if(mine!=theirs)return done(QStringLiteral("settled showing %1, resident holds %2").arg(mine.join(','),theirs.join(',')));
  return {};
 }
-// Every seed that ever failed, against this round's code or an earlier one: each stays in the list. 12, 64 and 78 found
-// round 5's lost title during Discard, a page shared to an unseen destination and an unsaved discard conflict; 18, 33,
-// 61, 172, 277, 610, 8802 and 232220 failed while round 6 was built (Share unlocked by a returned draft, a lost-caption
-// notice overwritten, Edit page replacing a saved title); 121, 451, 764, 1753 and 5574 are Sol S20, S18 and S17 on the
-// composer before round 6; 70, 146 (S26), 79 (S30) and 216 (S27) on the composer before round 7, and 157 and 234 failed
-// while round 7 was built; 8255 left an agent's command unanswered (a save with nothing left to send).
-const QList<unsigned> regressions{12,64,78,18,33,61,121,172,277,451,610,764,1753,5574,8802,232220,70,79,146,157,216,234,8255};
+// Pull requests run the seeds that each first caught a distinct bug: 12 (a title typed while Discard was outstanding
+// lost), 64 (a page shared to a destination the window no longer showed), 78 (a discard conflict leaving edits unsaved),
+// 1753 (an edit back to an earlier value lost, Sol S17), 451 (two rows of one item confused, S18), 121 (a newer draft
+// discarded unseen, S20), 216 (a row showing another row's facts, S27) and 8255 (an agent's command never answered).
+const QList<unsigned> regressions{12,64,78,1753,451,121,216,8255};
+// Every other seed that ever failed runs in the sweep, with its range: 18, 33, 61, 172, 277, 610, 8802 and 232220 while
+// round 6 was built, 764, 5574 (S18, S17), 70, 146 (S26), 79 (S30), 157 and 234.
+const QList<unsigned> sweepRegressions{18,33,61,172,277,610,8802,232220,764,5574,70,146,79,157,234};
 }
 class PageComposerInterleavings:public QObject {
  Q_OBJECT
@@ -356,7 +357,7 @@ private slots:
   QList<unsigned> seeds;int steps=40;
   if(qEnvironmentVariableIsSet("PUTGD_INTERLEAVINGS")){
    const unsigned first=qEnvironmentVariableIsSet("PUTGD_INTERLEAVING_SEED")?unsigned(qEnvironmentVariableIntValue("PUTGD_INTERLEAVING_SEED")):1;
-   for(unsigned s=first;s<first+unsigned(qEnvironmentVariableIntValue("PUTGD_INTERLEAVINGS"));++s)seeds<<s;
+   seeds=regressions+sweepRegressions;for(unsigned s=first;s<first+unsigned(qEnvironmentVariableIntValue("PUTGD_INTERLEAVINGS"));++s)seeds<<s;
    if(qEnvironmentVariableIsSet("PUTGD_INTERLEAVING_STEPS"))steps=qEnvironmentVariableIntValue("PUTGD_INTERLEAVING_STEPS");
   }else{
    // Pull requests: the regression list only. Random seeds run in the sweep (gui_page_composer_interleavings_sweep).

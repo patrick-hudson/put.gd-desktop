@@ -28,6 +28,8 @@ public:
  // Tests: runs on the worker that looks up a draft's pins, before it does, so a test can hold it there, or fail the
  // lookup by setting the error.
  void setRepinGateForTesting(std::function<void(Error&)> gate) {repinGateForTesting_=std::move(gate);}
+ // Tests: the deadline of a share admission's item lookup, and a gate run on its worker first (a stalled lookup).
+ void setAdmissionForTesting(int deadlineMs,std::function<void()> gate) {admissionDeadlineMs_=deadlineMs;admissionGateForTesting_=std::move(gate);}
  // The draft's shape, as page.draft set takes it; invalid_request when it is wrong.
  static Error validateDraft(const QJsonObject&);
  // #2179 rounds 6-7: every row of the draft has a rowId, the resident's own name for it: unique within the draft and
@@ -56,7 +58,9 @@ private:
  // Replaces the draft (revision + 1) once it is saved, pins its sources, says so, and then calls `done`; a draft
  // that couldn't be saved changes nothing and `done` gets the error.
  // `done` also gets the revision this change committed: a newer one by the time it runs means another writer won.
- void replace(const QJsonObject& draft,std::function<void(Error,qint64 committed)> done={});
+ // retire: the rowIds of rows the change takes out of the draft are retired for good (Sol S32); a share clearing the
+ // draft doesn't retire them (they go with the page, and Edit page of it brings them back).
+ void replace(const QJsonObject& draft,std::function<void(Error,qint64 committed)> done={},bool retire=true);
  // Pins the draft's source operations, then releases the earlier pins, then calls `done`. When the lookup fails the
  // earlier pins stay and cleanup is held off entirely (it removes no source at all, pinned or not) until a lookup,
  // retried with backoff, succeeds. `done` still runs then: the change is acknowledged once cleanup can't take any of
@@ -74,6 +78,10 @@ private:
  bool sharingDraft_=false;
  // The next rowId's number, saved with the draft.
  qint64 nextRowId_=1;
+ // rowIds that left the draft (a row removed, the draft discarded): never accepted again, from anywhere (Sol S32).
+ // Saved with the draft; the oldest go first past 10,000.
+ QStringList retired_;
+ int admissionDeadlineMs_=0;std::function<void()> admissionGateForTesting_;
  // The rowIds each page's admitted draft had, by source, as page.inspect answered them: Edit page of that page keeps
  // them (Sol S28). Edit as new page makes a new draft, with new rowIds.
  QHash<QString,QHash<QString,QString>> inspected_;

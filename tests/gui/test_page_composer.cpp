@@ -38,6 +38,8 @@ public:
  // The next page.addToDraft is refused as a conflict after another writer's change (as when one lands while the
  // resident pins the added items).
  bool conflictNextAdd=false;
+ // The next reads fail (the resident's journal couldn't be read).
+ int failGets=0;
  // Answers held by "method" or "method:action": decided at once, or when released for those also in decideLater.
  QSet<QString> hold,decideLater;
  // Another writer (an agent, History) changes the draft behind the window's back.
@@ -67,7 +69,7 @@ private:
  QJsonObject handle(const QString& method,const QJsonObject& p,Error& error){
   if(method=="page.draft"){
    const auto action=p.value("action").toString();
-   if(action=="get")return answer();
+   if(action=="get"){if(failGets>0){--failGets;error={"history_io","Couldn't read the page draft.",{}};return {};}return answer();}
    if(action=="discard"){if((p.contains("revision")||p.contains("expectRevision"))&&!at(p,revision)){error={"page_draft_conflict","The draft changed.",{{"current",answer()}}};return {};}draft=QJsonObject{{"title",""},{"profileId",""},{"encrypt",QJsonValue::Null},{"rows",QJsonArray{}},{"fromPage",""},{"editKind",""}};++revision;return {{"revision",double(revision)}};}
    if(action=="set"){if(!at(p,revision)){error={"page_draft_conflict","The draft changed.",{{"current",answer()}}};return {};}draft=p.value("draft").toObject();++revision;return answer();}
   }
@@ -518,6 +520,18 @@ private slots:
   QCOMPARE(out.value("error").toString(),QString("control_unavailable"));
   QVERIFY(!h.resident.methods().contains("page.draft:discard"));QCOMPARE(h.resident.draft.value("rows").toArray().size(),3);
   h.resident.holdGets=false;h.resident.held.takeFirst()();
+ }
+ // #2179 Sol S34: the window's first read fails once. It reads again by itself (saying so meanwhile) and loads without
+ // being reopened; a title typed before that is kept and saved on the draft the read brings.
+ void aFailedFirstReadIsTriedAgain(){
+  Harness h;h.resident.failGets=1;h.composer.show();
+  PUTGD_TRY_VERIFY(h.resident.methods().contains("page.draft:get"));QCoreApplication::processEvents();
+  bool said=false;for(const auto& v:h.composer.state().value("notes").toArray())said|=v.toObject().value("text").toString().startsWith("Couldn't read the page draft");
+  QVERIFY(said);QVERIFY(!h.composer.state().value("loaded").toBool());
+  auto* title=h.composer.findChild<QLineEdit*>("pageTitle");title->setFocus();QTest::keyClicks(title,"Early");
+  PUTGD_TRY_VERIFY(h.composer.state().value("loaded").toBool());
+  PUTGD_TRY_COMPARE(h.resident.draft.value("title").toString(),QString("Early"));QCOMPARE(title->text(),QString("Early"));
+  QCOMPARE(h.composer.state().value("rows").toArray().size(),3);
  }
  // A destination the person chose for the draft that can no longer show pages (or is gone) stays chosen and
  // blocks Share; the page never goes to another bucket on its own (council round 2: a wrong-bucket share is silent).
