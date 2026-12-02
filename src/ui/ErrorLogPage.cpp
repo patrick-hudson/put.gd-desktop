@@ -72,7 +72,7 @@ ErrorLogPage::ErrorLogPage(UiSession& session,QWidget* parent):QWidget(parent),s
  auto* outer=new QVBoxLayout(this);outer->setContentsMargins(0,0,0,0);outer->setSpacing(0);
  // A short window scrolls the page, as other Settings pages do, rather than squeezing the table
  // under its pager (#responsive).
- auto* page=new QScrollArea(this);page->setObjectName("errorLogScroll");page->setWidgetResizable(true);page->setFrameShape(QFrame::NoFrame);page->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);outer->addWidget(page,1);
+ auto* page=new QScrollArea(this);page->setObjectName("errorLogScroll");page->setWidgetResizable(true);page->setFrameShape(QFrame::NoFrame);page->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);page->setFocusPolicy(Qt::NoFocus);outer->addWidget(page,1);
  auto* body=new Ui::Surface("preferencePage",{},this);body->setObjectName("errorLogBody");page->setWidget(body);
  // A table uses the width it has, up to where a two-column Settings page ends, not the window's edge.
  class Bound final:public QObject{public:explicit Bound(QWidget* body):QObject(body),body_(body){body->installEventFilter(this);}
