@@ -434,9 +434,9 @@ An item's `encrypt` record:
   isn't an encrypted link, and `history_busy` while its upload runs, a Retry included, or another
   History change of it is being written (`OperationService::holdOperation`): "This upload is
   running, or History is already changing it. Wait a moment, then select Forget key again."
-- History's row menu offers **Forget key…** for a single-file row. For a row with several
-  files it offers **Forget key for NAME…**, for the file chosen in the details pane (the
-  first until another is chosen), once that file is encrypted and its key isn't forgotten. An
+- History's row menu offers **Forget key…** on a file's row, once that file is encrypted and
+  its key isn't forgotten. Every stored file has its own row, also a file uploaded with
+  others in one selection (#2287), so the action always names exactly that file. An
   encrypted row says **Encrypted** or "Encrypted, key forgotten" in its tooltip, its
   accessible text and a failed row's description.
 - A forgotten key stays forgotten whatever copy of the operation a writer saves later, such as
