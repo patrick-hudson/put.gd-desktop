@@ -18,6 +18,9 @@ if(BUILD_TESTING)
   # The save-queue model test (saveQueueEndsWithLastIntentPerDestination) alone takes about 15 s,
   # which leaves this suite near 60 s on CI.
   set_tests_properties(gui_settings_destinations PROPERTIES TIMEOUT 120)
+  # The responsive layout holds at enlarged text too (visual-language.md, Responsive layout).
+  add_test(NAME gui_settings_responsive_large_text COMMAND test_gui_settings_general responsiveLayoutFollowsTheWindow)
+  set_tests_properties(gui_settings_responsive_large_text PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;PUTGD_TEXT_SCALE=1.5" TIMEOUT 60)
 endif()
 
 if(BUILD_TESTING)

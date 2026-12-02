@@ -70,7 +70,18 @@ QString ErrorLogPage::stepLabel(const QString& step,const QString& kind) {
 ErrorLogPage::ErrorLogPage(UiSession& session,QWidget* parent):QWidget(parent),session_(session) {
  setObjectName("errorLogPage");
  auto* outer=new QVBoxLayout(this);outer->setContentsMargins(0,0,0,0);outer->setSpacing(0);
- auto* body=new Ui::Surface("preferencePage",{},this);body->setObjectName("errorLogBody");outer->addWidget(body,1);
+ // A short window scrolls the page, as other Settings pages do, rather than squeezing the table
+ // under its pager (#responsive).
+ auto* page=new QScrollArea(this);page->setObjectName("errorLogScroll");page->setWidgetResizable(true);page->setFrameShape(QFrame::NoFrame);page->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);page->setFocusPolicy(Qt::NoFocus);outer->addWidget(page,1);
+ // It takes no Tab stop of its own (as History's, #2248), so Tab into a control it holds brings that
+ // control into view; a click doesn't scroll.
+ connect(qApp,&QApplication::focusChanged,page,[page](QWidget*,QWidget* now){if(now&&QGuiApplication::mouseButtons()==Qt::NoButton&&page->widget()&&page->widget()->isAncestorOf(now))page->ensureWidgetVisible(now);});
+ auto* body=new Ui::Surface("preferencePage",{},this);body->setObjectName("errorLogBody");page->setWidget(body);
+ // A table uses the width it has, up to where a two-column Settings page ends, not the window's edge.
+ class Bound final:public QObject{public:explicit Bound(QWidget* body):QObject(body),body_(body){body->installEventFilter(this);}
+ protected:bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::Resize||event->type()==QEvent::Show){auto* box=body_->layout();if(!box)return false;auto margins=box->contentsMargins();const int right=qMax(space(Space::xxl),body_->width()-space(Space::xxl)-(2*Ui::scaled(Ui::Metric::twoColumnMaximum)+Ui::columnGap()));if(margins.right()!=right){margins.setRight(right);box->setContentsMargins(margins);}}return false;}
+ private:QWidget* body_;};
+ new Bound(body);
  auto* box=new QVBoxLayout(body);box->setContentsMargins(space(Space::xxl),qMin(Ui::pageHeaderTop(),space(Space::l)),space(Space::xxl),space(Space::xl));box->setSpacing(space(Space::l));
  // The same header as the other Settings pages: title and one line of what it is for.
  auto* heading=new QLabel("Error log",body);heading->setObjectName("settingsPageHeadingErrors");Ui::role(heading,"title");heading->setMinimumHeight(Ui::scaled(Ui::Metric::control));heading->setAlignment(Qt::AlignLeft|Qt::AlignVCenter);
@@ -85,8 +96,8 @@ ErrorLogPage::ErrorLogPage(UiSession& session,QWidget* parent):QWidget(parent),s
  auto* filters=new QHBoxLayout;filters->setSpacing(space(Space::s));
  kind_=Ui::choiceBox(body);kind_->setObjectName("errorLogKind");kind_->setAccessibleName("Kind of action");kind_->addItem("All actions",QString{});
  for(const auto& kind:QStringList{"upload","capture","recording","local_save","copy","deletion","share_link","destination_test","destination_setup","credentials","settings_save","text_recognition","diagnostics","history","desktop_setup","other"})kind_->addItem(kindLabel(kind),kind);
- kind_->setMinimumHeight(Ui::scaled(Ui::Metric::control));filters->addWidget(kind_);
- search_=new QLineEdit(body);search_->setObjectName("errorLogSearch");search_->setPlaceholderText("Search messages, files, and destinations");search_->setAccessibleName("Search the error log");search_->setClearButtonEnabled(true);search_->setMinimumHeight(Ui::scaled(Ui::Metric::control));filters->addWidget(search_,1);
+ kind_->setMinimumHeight(Ui::scaled(Ui::Metric::control));kind_->setSizeAdjustPolicy(QComboBox::AdjustToContents);kind_->setSizePolicy(QSizePolicy::Maximum,QSizePolicy::Fixed);filters->addWidget(kind_);
+ search_=new QLineEdit(body);search_->setObjectName("errorLogSearch");search_->setPlaceholderText("Search messages, files, and destinations");search_->setAccessibleName("Search the error log");search_->setClearButtonEnabled(true);search_->setProperty("uiFullWidth",true);search_->setMinimumHeight(Ui::scaled(Ui::Metric::control));filters->addWidget(search_,1);
  openOnly_=new QCheckBox("Open problems only",body);openOnly_->setObjectName("errorLogOpenOnly");filters->addWidget(openOnly_);
  box->addLayout(filters);
  searchDelay_=new QTimer(this);searchDelay_->setSingleShot(true);searchDelay_->setInterval(250);
@@ -104,6 +115,22 @@ ErrorLogPage::ErrorLogPage(UiSession& session,QWidget* parent):QWidget(parent),s
  // Fixed widths that fit their usual text ("Yesterday 23:59", "Destination test"); the message takes the rest.
  for(const auto& [column,width]:QList<std::pair<int,int>>{{TimeColumn,128},{ActionColumn,136},{ItemColumn,200},{DestinationColumn,150},{StatusColumn,88}}){table_->header()->setSectionResizeMode(column,QHeaderView::Interactive);table_->setColumnWidth(column,Ui::scaled(width));}
  table_->header()->setSectionResizeMode(MessageColumn,QHeaderView::Stretch);table_->setMinimumHeight(Ui::scaled(160));
+ // When the table is too narrow for every column, Item, then Destination, then Action give way so the
+ // message keeps room to be read; the selected entry's details below still show all of them.
+ class ColumnFit final:public QObject{public:explicit ColumnFit(QTreeWidget* table):QObject(table),table_(table){table->viewport()->installEventFilter(this);table->installEventFilter(this);connect(table->header(),&QHeaderView::sectionResized,this,[this]{fit();});}
+ protected:bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::Resize||event->type()==QEvent::Show||event->type()==QEvent::FontChange)fit();return false;}
+ private:
+  // A column's width is the one it has, or had before it was hidden: a person may have resized it.
+  void fit(){if(fitting_)return;fitting_=true;const QList<std::pair<int,int>> widths{{TimeColumn,128},{ActionColumn,136},{ItemColumn,200},{DestinationColumn,150},{StatusColumn,88}};const auto width=[&](int column){if(!table_->header()->isSectionHidden(column))known_[column]=table_->header()->sectionSize(column);if(known_.contains(column))return known_.value(column);for(const auto& [c,w]:widths)if(c==column)return Ui::scaled(w);return 0;};
+   int needed=Ui::scaled(240);for(const auto& [column,ignored]:widths)needed+=width(column);QList<int> hidden;
+   for(int column:{int(ItemColumn),int(DestinationColumn),int(ActionColumn)}){if(needed<=table_->viewport()->width())break;hidden.append(column);needed-=width(column);}
+   for(int column:{int(ItemColumn),int(DestinationColumn),int(ActionColumn)})if(table_->header()->isSectionHidden(column)!=hidden.contains(column))table_->header()->setSectionHidden(column,hidden.contains(column));
+   // Still too wide with all three gone: Time or Status was widened by hand; they go back to their widths.
+   bool reset=false;if(needed>table_->viewport()->width())for(int column:{int(TimeColumn),int(StatusColumn)})for(const auto& [c,w]:widths)if(c==column&&table_->header()->sectionSize(column)>Ui::scaled(w)){table_->header()->resizeSection(column,Ui::scaled(w));known_[column]=Ui::scaled(w);reset=true;}
+   // With their widths back, a column hidden above may fit again: fit once more (no further reset can follow).
+   fitting_=false;if(reset)fit();}
+  QTreeWidget* table_;QHash<int,int> known_;bool fitting_=false;};
+ new ColumnFit(table_);
  listBox->addWidget(table_,1);
  empty_=new QLabel("No errors.",listPane);empty_->setObjectName("errorLogEmpty");empty_->setWordWrap(true);empty_->setAlignment(Qt::AlignCenter);Ui::role(empty_,"muted");empty_->hide();listBox->addWidget(empty_);
  auto* pager=new QHBoxLayout;pager->setSpacing(space(Space::s));pageText_=new QLabel(listPane);pageText_->setObjectName("errorLogPageText");Ui::role(pageText_,"meta");pager->addWidget(pageText_,1);
@@ -120,6 +147,16 @@ ErrorLogPage::ErrorLogPage(UiSession& session,QWidget* parent):QWidget(parent),s
  steps_=new QHBoxLayout;steps_->setSpacing(space(Space::s));detailBox->addLayout(steps_);
  for(const auto& step:stepOrder()){auto* button=new QPushButton(details_);button->setObjectName("errorLogStep_"+step);button->setProperty("step",step);button->hide();steps_->addWidget(button);connect(button,&QPushButton::clicked,this,[this,step]{runStep(step);});}
  steps_->addStretch(1);
+ // The next steps stay in one row while they fit and go under each other, in the same order, when the
+ // pane is narrower (the minimum window, enlarged text): nothing is cut off (#responsive).
+ class StepFit final:public QObject{public:StepFit(QWidget* pane,QBoxLayout* row):QObject(pane),pane_(pane),row_(row){pane->installEventFilter(this);if(pane->parentWidget())pane->parentWidget()->installEventFilter(this);for(int i=0;i<row->count();++i)if(auto* w=row->itemAt(i)->widget()){w->installEventFilter(this);row->setAlignment(w,Qt::AlignLeft);}}
+ protected:bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::Resize||event->type()==QEvent::ShowToParent||event->type()==QEvent::HideToParent||event->type()==QEvent::FontChange)fit();return false;}
+ private:
+  void fit(){int needed=0,shown=0;for(int i=0;i<row_->count();++i)if(auto* w=row_->itemAt(i)->widget();w&&!w->isHidden()){needed+=w->sizeHint().width()+(shown++?row_->spacing():0);}
+   // Measure the room the scroll area shows, not the pane, which grows to what it holds.
+   const auto margins=pane_->layout()?pane_->layout()->contentsMargins():QMargins();const int room=(pane_->parentWidget()?pane_->parentWidget()->width():pane_->width())-margins.left()-margins.right();const auto direction=needed>room?QBoxLayout::TopToBottom:QBoxLayout::LeftToRight;if(row_->direction()!=direction)row_->setDirection(direction);}
+  QWidget* pane_;QBoxLayout* row_;};
+ new StepFit(details_,steps_);
  auto* feedbackRow=new QHBoxLayout;feedbackRow->setSpacing(space(Space::s));
  feedback_=new QLabel(details_);feedback_->setObjectName("errorLogFeedback");feedback_->setWordWrap(true);feedback_->setTextFormat(Qt::PlainText);feedback_->hide();feedbackRow->addWidget(feedback_,1);
  revealPackage_=new QPushButton("Show in folder",details_);revealPackage_->setObjectName("errorLogShowPackage");Ui::role(revealPackage_,"textAction");revealPackage_->hide();feedbackRow->addWidget(revealPackage_);detailBox->addLayout(feedbackRow);
@@ -130,6 +167,12 @@ ErrorLogPage::ErrorLogPage(UiSession& session,QWidget* parent):QWidget(parent),s
  connect(technicalToggle_,&QToolButton::toggled,this,[this,copyEntry](bool on){technical_->setVisible(on);copyEntry->setVisible(on);});
  connect(copyEntry,&QPushButton::clicked,this,[this]{QApplication::clipboard()->setText(technical_->toPlainText());feedback("Details copied.",false);});
  detailBox->addStretch(1);details_->hide();
+ // The details pane takes its share of the height only while it shows an entry; until then the
+ // table has the page (#responsive).
+ class FollowDetails final:public QObject{public:FollowDetails(QWidget* details,QWidget* pane):QObject(details),pane_(pane){details->installEventFilter(this);pane->setVisible(!details->isHidden());}
+ protected:bool eventFilter(QObject* watched,QEvent* event)override{if(event->type()==QEvent::ShowToParent||event->type()==QEvent::HideToParent)pane_->setVisible(!static_cast<QWidget*>(watched)->isHidden());return false;}
+ private:QWidget* pane_;};
+ new FollowDetails(details_,scroll);
  unlockPoll_=new QTimer(this);unlockPoll_->setInterval(500);
  connect(unlockPoll_,&QTimer::timeout,this,[this]{
   if(unlockPending_)return;unlockPending_=true;
