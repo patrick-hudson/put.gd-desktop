@@ -208,8 +208,10 @@ struct Run {
  }
  // Every command and Edit page request is answered once (an agent waiting on one that never answers is stuck).
  int asked=0,answered=0;
- void command(const QJsonObject& params,std::function<void(Error)> then={}){log<<"command "+QString::fromUtf8(QJsonDocument(params).toJson(QJsonDocument::Compact));++asked;
-  composer.command(params,[this,then,once=std::make_shared<bool>(false)](Error e,QJsonObject){if(!std::exchange(*once,true)){++answered;if(then)then(e);}});}
+ // The requests still waiting for their answer, by what they were.
+ QStringList waiting;
+ void command(const QJsonObject& params,std::function<void(Error)> then={}){const auto what=QString::fromUtf8(QJsonDocument(params).toJson(QJsonDocument::Compact));log<<"command "+what;++asked;waiting<<what;
+  composer.command(params,[this,then,what,once=std::make_shared<bool>(false)](Error e,QJsonObject){if(!std::exchange(*once,true)){++answered;waiting.removeOne(what);if(then)then(e);}});}
  // A value for a field: a new one, or (typing back) one it had before.
  QString value(const QString& field){auto& before=history[field];if(!before.isEmpty()&&pick(3)==0)return before[pick(int(before.size()))];const auto text=QStringLiteral("%1%2").arg(field=="title"?"T":"C").arg(++typed);before<<text;return text;}
  void give(const QString& field,const QString& text,const QString& name={}){owed[field]=Owed{text,false,name};}
@@ -246,7 +248,7 @@ struct Run {
    case 15:{static const QStringList more{"a","b","d","e"};const auto id=more[pick(4)];if(pick(2)==0){const char sha=pick(2)?'0':'3';log<<"foreign add "+id;resident.foreignAdd(id,sha);}else command({{"action","add"},{"historyIds",QJsonArray{id}}});break;}
    case 16:{static const QStringList ids{"team","other","third"};resident.defaultProfile=ids[pick(3)];log<<"default "+resident.defaultProfile;break;}
    case 17:log<<"read";if(pick(2)==0)composer.load();else command({{"action","inspect"}});break;
-   case 18:log<<"edit page";++asked;composer.editPage("page-1",[this,once=std::make_shared<bool>(false)](Error){if(!std::exchange(*once,true))++answered;},pick(2)==0);break;
+   case 18:log<<"edit page";++asked;waiting<<"edit page";composer.editPage("page-1",[this,once=std::make_shared<bool>(false)](Error){if(!std::exchange(*once,true)){++answered;waiting.removeOne("edit page");}},pick(2)==0);break;
    case 19:if(pick(2)==0){log<<"focus out";focusOut();}else{log<<"draft changed";session.applySnapshot(QJsonObject{{"pageDraft",QJsonObject{{"revision",double(resident.revision)},{"rows",resident.draft.value("rows").toArray().size()},{"typed",true}}}});}break;
    case 20:{const auto text=QStringLiteral("FT%1").arg(++typed);log<<"foreign title "+text;resident.foreignTitle(text);break;}
    case 21:if(resident.returnDraft()){log<<"returned draft";composer.showReturned();}break;
@@ -325,7 +327,7 @@ QString runSeed(unsigned seed,int steps,QStringList* log){
  if(!run.settle())return done("never settled");
  if(!run.resident.violations.isEmpty())return done(run.resident.violations.first());
  if(run.composer.isVisible()&&!run.composer.state().value("loaded").toBool())return done("the window never loaded");
- if(run.answered!=run.asked)return done(QStringLiteral("%1 of %2 requests never answered").arg(run.asked-run.answered).arg(run.asked));
+ if(run.answered!=run.asked)return done(QStringLiteral("%1 of %2 requests never answered: %3").arg(run.asked-run.answered).arg(run.asked).arg(run.waiting.join(" | ")));
  // After one more read (other writers changed the resident without telling the window): the resident holds every owed
  // value, and an open window shows exactly what the resident holds.
  if(!run.composer.isVisible())run.composer.show();
@@ -344,8 +346,8 @@ QString runSeed(unsigned seed,int steps,QStringList* log){
 // 61, 172, 277, 610, 8802 and 232220 failed while round 6 was built (Share unlocked by a returned draft, a lost-caption
 // notice overwritten, Edit page replacing a saved title); 121, 451, 764, 1753 and 5574 are Sol S20, S18 and S17 on the
 // composer before round 6; 70, 146 (S26), 79 (S30) and 216 (S27) on the composer before round 7, and 157 and 234 failed
-// while round 7 was built.
-const QList<unsigned> regressions{12,64,78,18,33,61,121,172,277,451,610,764,1753,5574,8802,232220,70,79,146,157,216,234};
+// while round 7 was built; 8255 left an agent's command unanswered (a save with nothing left to send).
+const QList<unsigned> regressions{12,64,78,18,33,61,121,172,277,451,610,764,1753,5574,8802,232220,70,79,146,157,216,234,8255};
 }
 class PageComposerInterleavings:public QObject {
  Q_OBJECT

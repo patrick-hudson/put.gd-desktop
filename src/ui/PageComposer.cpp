@@ -999,8 +999,10 @@ void PageComposer::save(){
  if(!loaded_||discarding_)return;
  if(saving_){dirty_=true;return;}
  dirty_=false;
- // Nothing the resident doesn't have: nothing to send.
- if(!pendingEdits()){if(!saveError_.isEmpty()){saveError_.clear();updateLines();updateBand();}return;}
+ // Nothing the resident doesn't have: nothing to send. Work waiting for edits that went away meanwhile (their row was
+ // removed by another writer) is answered now; nothing else would answer it.
+ if(!pendingEdits()){if(!saveError_.isEmpty()){saveError_.clear();updateLines();updateBand();}
+  if(!saveDelay_->isActive()){auto waiting=std::exchange(afterSave_,{});for(auto& callback:waiting)callback({});}return;}
  saving_=true;const auto count=++saveCount_;inFlightSave_=count;sent_=edits_;sentRevision_=revision_;
  QJsonObject params{{"action","set"},{"draft",draft_},{"revision",double(revision_)}};
  session_.request("page.draft",params,this,[this,count](Error error,QJsonObject answer){saved(count,error,answer);});
