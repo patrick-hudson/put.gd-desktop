@@ -294,9 +294,13 @@ link, turn off **Encrypt** and upload it again.
 
 These come from [Share as one page](../design/share-as-one-page.md): several History items shared
 as one page behind one link ([user guide](user-guide.md#share-several-items-as-one-page)). A page is
-built on this computer before anything is sent, so every failure below except the upload's own
-leaves nothing at the destination. A failed page keeps its draft: **Edit page** on its History row
-opens it again, and **Retry upload** sends the page it already built. `details.index` is 0-based;
+built on this computer before anything is sent, so a refusal or a build failure sends nothing new.
+It doesn't prove the destination is empty: an earlier attempt of the same page, or an upload whose
+outcome was unknown, may still have left a copy there. A failed page keeps its draft: **Edit page** on
+its History row opens it again. **Retry upload** sends the page it already built (the same bytes, but
+the link is the destination's, so an expiring link or a custom uploader's address can differ, and a
+custom uploader may keep a second copy), or builds a page that was never built when its sensitive text
+check had finished. `details.index` is 0-based;
 the messages count items from 1.
 
 ### Sharing a page
@@ -312,10 +316,13 @@ the refusal shows above **Share**.
 | `page_unavailable` | `profileId` | The destination type can never show a page, and the message says why: "Nextcloud share links download HTML files instead of opening them, so a page can't open there.", "Proton Drive share links open in Proton's own viewer, which can't show a put.gd page.", "Pages need a Link address for this destination." (SFTP), or "This destination type can't show put.gd pages." Choose another destination. From `ui.page destination`: "That destination can't show pages, or isn't saved." |
 | `page_check_required` | `profileId`, `state` | The destination hasn't passed **Test upload and link**'s page check: "Team bucket needs a passed Test upload and link before it can show a page.", or when the check failed, "Team bucket can't show a page: " and the check's reason (see `encrypt_check_required` above for the reasons). Select **Test upload and link** for it in **Settings → Destinations**. A **Retry upload** that meets it says "Team bucket needs a passed Test upload and link before it can show a page. Select Test upload and link in Settings → Destinations, then select Retry upload." |
 | `page_too_large` | `contentBytes`, `limitBytes`, `over` | "This page holds 71.2 MB, 7.2 MB over the 64 MB limit. Remove an item, or share it on its own." A page holds at most 64 MB, counting its items, captions and the list of names and captions put.gd adds, so a single 64 MB file doesn't fit. `details.over` lists `{index, name, bytes}` of the items that push it over, largest first. Remove items, or share a large one on its own. With `manifestBytes` instead of `over`: "The captions and names are too long for one page. Shorten some captions." (the page's list of names and captions is over 256 KB) |
-| `page_draft_conflict` | `revision`, `current` | "The page draft changed since it was read. Check it, then share again." The draft changed after the window or agent read it (another window, History or an agent added, removed or reordered items), or its destination's settings changed. Nothing was shared. `details.current` is the whole current draft, as `page.draft get` answers it. Look at the draft, then select **Share** again. The window says what changed: "The draft's destination changed before it was shared. Check it, then select Share again." |
+| `page_draft_conflict` | `revision`, `current` | "The page draft changed since it was read. Check it, then share again." From `page.draft set` and `discard`: "The page draft changed since it was read. Read it again, then make the change." From `page.addToDraft`: "The page draft changed while the items were added. Check it, then add them again." The draft changed after the window or agent read it (another window, History or an agent added, removed or reordered items), or its destination's settings changed. Nothing was shared. `details.current` is the whole current draft, as `page.draft get` answers it. Look at the draft, then select **Share** again. The window says what changed: "The draft's destination changed before it was shared. Check it, then select Share again." |
+| `page_item_unavailable` (earlier page's copy) | `index`, `reason` (`cleaned_up`) | "Item 3 (clip.webm) has no copy left: the page's copy of it couldn't be read." A row from **Edit as new page** or **Edit page** whose copy in the earlier page's file couldn't be copied, or isn't the bytes that page held. It is refused while the share is accepted, before the new page is saved, so there is no failed History row: the window stays open. Remove the item, or add it again from History |
 | `page_draft_empty` | none | "The page draft has no items. Add items from History first." |
 | `operation_busy` (page draft) | none | "This page draft is already being shared. Wait a moment, then check it." Two shares of the same draft were sent at once; only the first goes ahead. Read the draft and History before you share again |
 | `cleanup_busy` | none | "Temporary files are being cleared. Wait a moment, then select Share again." A manual **Clear temporary files** is running. An automatic cleanup is stopped instead, and the share waits for it |
+| `page_unavailable` (resident) | none | "This resident can't share pages." The running put.gd has no page service, such as a resident started without one in a test. Restart put.gd |
+| `history_io` (page draft) | none | "Couldn't save the page draft. Check free disk space and try again." A change to the draft (set, add or discard) that couldn't be written; the draft is as it was before. A shared draft that couldn't be emptied stays as it is, without this error. Free some disk space, then try again; the window offers **Try again** |
 | `destination_required` | none | "Choose a destination for the page, or add one in Settings → Destinations." |
 | `encrypt_unavailable` (page) | `profileId` | The destination's reason it can't encrypt, then "Turn off Encrypt to share the page." |
 | `encrypt_passphrase_locked` (page) | `profileId` | "The Encrypted links passphrase isn't loaded. Unlock it in Destinations." Select **Open Destinations to unlock** in the composer |
@@ -330,10 +337,10 @@ shared** and offers **Edit page**.
 | Code | `details` | Message and user action |
 |---|---|---|
 | `page_item_changed` | `index` | "Item 3 (clip.webm) changed after you selected Share, so the upload didn't start. Select Edit page to fix it." An item's file isn't the same bytes as when you shared it. This also comes from the sensitive text check, which compares each item before it checks it. Select **Edit page**, then remove the item or add it again |
-| `page_item_unavailable` (building) | `index` | "Item 3 (clip.webm) has no copy left on this computer, so the upload didn't start. Select Edit page to fix it.", or "Item 3 (clip.webm) has no copy left: the page's copy of it couldn't be read." (an **Edit as new page** row whose earlier page's copy is gone or changed). Select **Edit page** and remove it |
+| `page_item_unavailable` (building) | `index` | "Item 3 (clip.webm) has no copy left on this computer, so the upload didn't start. Select Edit page to fix it." Select **Edit page** and remove it |
 | `page_too_large` (after redacting) | `contentBytes`, `limitBytes` | "The redacted items made this page 66.1 MB, over the 64 MB limit, so nothing was shared. Select Edit page to remove an item." A covered picture can be larger than the original |
 | `page_build_failed` | none | "Couldn't write the page. Check free disk space and try again.", "Couldn't keep the redacted copy for the page. Check free disk space and try again." or "Couldn't read the redacted copy for the page." Free some disk space. For "Couldn't write the page", select **Retry upload** or **Edit page**. For the redacted-copy messages, select **Edit page**: the item the check covered now has no copy (`covered_lost` below), so remove it or add it again from History and select **Redact and continue** when the check asks. **Retry upload** answers `page_not_checked` there |
-| `page_cleaned_up` | none | "The page file was cleaned up. Select Edit page to build it again." **Retry upload** sends the page it built, and cleanup removed it. **Edit page** builds it again from its items |
+| `page_cleaned_up` | none | "The page file was cleaned up. Select Edit page to build it again." **Retry upload** sends the page it built, and cleanup removed it from this computer. **Edit page** builds it again from its items. This says nothing about the destination: an earlier attempt whose outcome was unknown may have left the page there |
 | `page_not_checked` | `operationId` | "This page wasn't checked for sensitive text, so it can't be retried. Select Edit page to share it again." The sensitive text check didn't finish for every item, so **Retry upload** can't build it |
 | `encrypt_passphrase_missing` (page) | none | "This page's passphrase came with its request and isn't kept, so it can't be built again. Select Edit page to share it again." |
 | `encrypt_passphrase_locked` (page) | none | "The Encrypted links passphrase isn't loaded. Unlock it in Destinations, then select Retry upload." |
@@ -357,9 +364,10 @@ composer (and `page.draft get`'s `rows[].reason`) can then read:
 | Code | When |
 |---|---|
 | `control_unavailable` | A `ui.page` action the window can't take now: "The page is being shared. Wait for it to finish.", "The draft is being discarded. Wait for it to finish.", "The page draft hasn't been read yet. Wait a moment, then try again.", "This item can't move: it has no copy left, or that place isn't on the page.", or Share's own reason when it is disabled |
-| `ui_command_timeout` | `details.outcomeUnknown: true`. "The window did not answer in time. Check it before retrying." The window didn't answer within its 10-second deadline, so the command may still have happened, and a **Share** may still go ahead. Read `page.draft get` and History before you try again |
+| `ui_command_timeout` | `details.outcomeUnknown: true`. "The window did not answer in time. Check it before retrying." The window didn't answer within its 10-second deadline, so the command may still have happened, and a **Share** may still go ahead. Nothing proves it didn't: a page may have been admitted and may be uploading. Read `page.draft get` and History before you try again |
 | `ui_show_timeout` | `ui.page open` or `editPage` couldn't show the window in time. Nothing was done |
 | `history_not_page` | `page.inspect` of an item that isn't a page: "This History entry isn't a page." |
+| `history_busy` (page draft) | `ui.history sharePage` while an earlier add is still running: "Wait for the items to be added to the page draft." |
 | `history_page_unavailable` | `ui.history sharePage` with nothing addable selected; the message is the reason History shows, such as "None of the selected items can go on a page." |
 | `history_action_unavailable` | `ui.history` page actions that aren't offered: "There is no page draft.", "Select a page with more than five items first.", "This page was shared again as a new page." |
 

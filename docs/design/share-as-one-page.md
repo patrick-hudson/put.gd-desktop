@@ -299,9 +299,9 @@ draft is never lost on any of these paths. The failure codes and their messages 
 | --- | --- | --- |
 | **Composing**: a row has no copy, the page is over 64 MB, the destination's check hasn't passed or failed, the passphrase is locked | **Share** is disabled. The reason shows above the band and is also Share's tooltip and accessible description. The composer follows the destination's check and the passphrase live | Remove the row, test or pick a destination, unlock the passphrase. Nothing was sent |
 | **Share refused at admission** | The composer stays open with everything in it and the refusal in its status area (`code · message`, or the plain sentence for `cleanup_busy`) | Fix it, then select Share again |
-| **Sensitive text check**, when the setting is on | Every PNG and JPEG item is checked, uploaded before or not: a page is a new disclosure. Each item is first copied privately and compared with the size and SHA-256 the page recorded; only that verified copy is checked and covered (a mismatch is `page_item_changed`). The panel's page mode is titled "Sensitive text found — put.gd", names "Item 2 of 5: NAME", and offers **Redact and continue**, **Continue without redacting** (or **Continue with automatic redactions only**) and **Cancel**, never **Open in editor**. Its note: "Your choice applies to this item. Cancel shares nothing. Your page draft stays." | **Cancel**, or a check that fails, ends the page `cancelled` or `failed` before anything is built. A page shared from the composer comes back into an empty draft, and the composer reopens raised with "Nothing was shared."; if the draft has items or typed text by then, the draft stays on the page's History row behind **Edit page**, and the note says so. A `page.share` from the CLI or MCP never touches the composer's draft |
-| **Building**: an item changed or vanished after Share, covering pushed it past 64 MB, the helper failed | The page fails before anything is sent, named by position: "Item 3 (clip.webm) changed after you selected Share, so the upload didn't start. Select Edit page to fix it." History labels it **Page not shared** | The row's recovery button is **Edit page**. **Retry upload** stays in the menu and builds again from the same sources |
-| **Uploading** | An ordinary failed upload of one item | **Retry upload** sends the same page bytes. Once cleanup retired the built page, Retry fails with `page_cleaned_up` and the recovery is **Edit page** |
+| **Sensitive text check**, when the setting is on | Every PNG and JPEG item is checked, uploaded before or not: a page is a new disclosure. Each item is first copied privately and compared with the size and SHA-256 the page recorded; only that verified copy is checked and covered (a mismatch is `page_item_changed`). The panel's page mode is titled "Sensitive text found — put.gd", names "Item 2 of 5: NAME", and offers **Redact and continue**, **Continue without redacting** (or **Continue with automatic redactions only**) and **Cancel**, never **Open in editor**. Its note: "Your choice applies to this item. Cancel shares nothing. Your page draft stays." | **Cancel**, or a check that fails, ends the page `cancelled` or `failed` before anything is built. A page shared from the composer comes back into an empty draft, and the composer reopens raised with "Nothing was shared."; if the draft has items or typed text by then, the draft stays on the page's History row behind **Edit page**, and the note says so. A `page.share` with `items` (`putgd-cli page share`, MCP `share_page` with items) never touches the composer's draft |
+| **Building**: an item changed or vanished after Share, covering pushed it past 64 MB, the helper failed | The page fails before anything is sent, named by position: "Item 3 (clip.webm) changed after you selected Share, so the upload didn't start. Select Edit page to fix it." History labels it **Page not shared** | The row's recovery button is **Edit page**. **Retry upload** stays in the menu and, when the page's sensitive text check finished, builds it again from the same sources (otherwise it answers `page_not_checked`) |
+| **Uploading** | An ordinary failed upload of one item | **Retry upload** sends the same page bytes; the link is the destination's, so an expiring link or a custom uploader's server-chosen address can differ, and a custom uploader's unknown first attempt may have left a second copy. Once cleanup retired the built page, Retry fails with `page_cleaned_up` and the recovery is **Edit page**; that says nothing about the destination, where an earlier attempt's page may still be |
 | **Unknown**: put.gd quit or the reply was lost mid-upload | An ordinary unknown upload | As that destination's row says |
 
 A page whose sensitive check never finished for every item isn't marked checked, so its Retry is
@@ -383,31 +383,39 @@ and try again."). The draft holds no file bytes and no passphrase:
 `encrypt` is `null` until the user chooses, then true or false. `editKind` is empty, `edit` or
 `editAsNew`.
 
-**Revision.** Every change raises the draft's `revision` by one, and it never goes back. Every change
-an outside caller makes names the revision it read, and a draft that moved on is refused with
-`page_draft_conflict`, whose `details.current` is the whole current draft answer, so the caller can
-rebase on it without another read.
+**Revision.** Every change raises the draft's `revision` by one, and it never goes back. `page.draft
+set` must name the revision it read; `discard` and a share of the draft may name one, and when they
+do, a draft that moved on is refused with `page_draft_conflict`, whose `details.current` is the whole
+current draft answer, so the caller can rebase on it without another read. `page.addToDraft` takes no
+revision: it appends to whatever the draft is, and is refused only when another writer replaced the
+draft while its items were looked up.
 
 **Row identity.** Every row carries a `rowId`, the resident's own name for it, taken from a counter
 kept with the draft (`r1`, `r2`, …) that never gives a number out twice, across restarts too. A row
 keeps the `rowId` it carries only when the current draft holds that `rowId` for the same source (its
 History ID, or for a row with no History ID its page, and its SHA-256). Any other `rowId` (a removed
 row's, an earlier page's, one now on another source) is replaced by a new one. **Edit page** and
-**Edit as new page** therefore always get fresh IDs. The window keys rows, captions, order and removals
+**Edit as new page** rebuild the draft with rows that carry no `rowId`, so they get fresh IDs. The one
+exception is opening the same page again while the draft already holds its rows (`fromPage` is that
+page): the draft is left as it is, rows and IDs included. The window keys rows, captions, order and removals
 by `rowId`.
 
-**Sharing the draft is a compare-and-swap.** A share of the draft names the revision it saw
-(`expectRevision`) and the fingerprint of the destination it showed (`destinationFingerprint`). The
-fingerprint is a hash of where the destination uploads: its connection as the destination check
-fingerprints it, and its Encrypted links setting. While the items are looked up the draft is never
-held: set, add and discard go on. Then, on the resident's thread where every draft write commits,
-admission checks that the draft is still exactly what was checked (the same revision, the same rows
-by `rowId` and source, in the same order) and that the destination's fingerprint is unchanged, and
-admits the page from an **immutable snapshot** of those rows, title, destination and Encrypt choice.
-Anything else is `page_draft_conflict` and nothing is admitted. Only one share of a revision runs at a
+**Sharing the draft is a compare-and-swap.** A share of the draft (`fromDraft: true`) may name the
+revision it saw (`expectRevision`) and the fingerprint of the destination it showed
+(`destinationFingerprint`); both are optional. The composer sends both; MCP's `share_page` sends only
+`expectRevision`; a raw `page.share` may send neither. The fingerprint is a hash of where the
+destination uploads: its connection as the destination check fingerprints it, and its Encrypted links
+setting. A named revision must be the current one when the share starts. While the items are looked up
+the draft is never held: set, add and discard go on. Then, on the resident's thread where every draft
+write commits, admission checks that the draft is still exactly what it was when the share started
+(the same revision, the same rows by `rowId` and source, in the same order) and, when a fingerprint was
+named, that the destination's is unchanged, and admits the page from an **immutable snapshot** of those
+rows, title, destination and Encrypt choice. `title`, `profileId` and `encrypt` given with the share
+override the draft's own. Anything else is `page_draft_conflict` and nothing is admitted. Only one share of a revision runs at a
 time; a second is `operation_busy`. **Discard** names the revision it confirmed the same way. A shared
-draft is emptied once the page is admitted, unless it changed meanwhile, and the answer's
-`draftRevision` lets the window adopt the empty draft by its revision.
+draft is emptied once the page is admitted, unless it changed meanwhile or the emptied draft couldn't
+be saved; the answer carries `draftRevision` only when it was emptied, which lets the window adopt the
+empty draft by its revision.
 
 The draft comes back into the composer only when the composer's draft is empty (no rows and no typed
 title or caption): after a sensitive-check Cancel, the page's draft returns there and the window
@@ -440,7 +448,8 @@ The window holds no draft of its own beyond edits on their way to the resident:
   finish." or "The draft is being discarded. Wait for it to finish.").
 - **Nothing before the first read.** Until the window has read the draft, agent edits that would only
   change the window's state are refused ("The page draft hasn't been read yet. Wait a moment, then try
-  again."). Share and Discard wait for it too.
+  again."). `add` and `editPage` go to the resident themselves and work then. Share and Discard wait
+  for the read too.
 - **Share checks what the person saw.** Share flushes the edits, then refuses with
   `page_draft_conflict` when the saves brought another writer's change to the content, destination,
   Encrypt choice or items: "The draft's destination changed before it was shared. Check it, then
@@ -454,10 +463,10 @@ The window holds no draft of its own beyond edits on their way to the resident:
 - While a draft exists (rows, or a typed title or caption), the action reads **Add to page draft**
   ("Adds to your page draft. Discard the draft in its window to start a new page."), and History's
   header shows **Page draft (N)**, which opens the composer.
-- An item that can't go on a page shows the action disabled with its `pageAddable` reason as tooltip
-  and accessible description, and, while a draft exists or after an add left it out, the reason as a
-  quiet line in the inspector. With nothing addable selected: "None of the selected items can go on a
-  page."
+- The action is disabled only when nothing selected can go on a page, with the `pageAddable` reason as
+  its tooltip and accessible description ("None of the selected items can go on a page." when the
+  reasons differ). A single item's details show its reason as a quiet line under its actions only while
+  a draft exists or after an add left it out.
 - Items go in **capture order, oldest first**, files within a row in their own order. The same item
   can be added twice (a before and after). At most 500 History IDs go in one add.
 - Rows that can't go on a page are left out and named: "2 left out: Reset a destination (a page),
@@ -548,9 +557,10 @@ the composer with the page's title, items, captions, destination and Encrypt cho
 page's own manifest (`page.inspect`), so no row goes missing. Each row's bytes come from the page's
 retained bundle, sliced by the manifest's sizes (no key or decryption needed), else from a copy the
 page kept in its own folder, else from the item's own sources **only when** they match the SHA-256 the
-page recorded. A redacted item never comes back as its original. With another draft holding items or
-typed text, both refuse with "Share or discard this draft first, then select Edit as new page again."
-(or Edit page). Pages are never changed in place. History's **Edit as new page** says "Some items have
+page recorded. A redacted item never comes back as its original. When the draft already holds this page's
+rows, both open it as it is. With another draft holding items or typed text, both change nothing and
+the status says "Share or discard this draft first, then select Edit as new page again." (or Edit
+page). Pages are never changed in place. History's **Edit as new page** says "Some items have
 no copy left." in its tooltip when put.gd already knows (`page.missingCopies`). Once a failed page's
 draft is shared again, its row loses its recovery button and says "Shared again as a new page".
 

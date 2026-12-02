@@ -596,10 +596,10 @@ stop and checks every item first.
 
 | Method | Parameters | Answer |
 | --- | --- | --- |
-| `page.share` | `items` (1–50 `{historyId, caption?}`, in page order) **or** `fromDraft: true`; optional `title` (one line, at most 120 characters), `profileId` (default: the capture destination), `encrypt` `{enabled, passphrase?}` (a passphrase only with `enabled: true`, one line of at most 1 KB) and `sensitiveText` (`prompt` or `report`; default `report` with `items`, `prompt` with `fromDraft`). With `fromDraft` only: `expectRevision` (the draft revision read; the older name `revision` is accepted, never both) and `destinationFingerprint` (the `fingerprint` of the destination shown) | `{operationId}`; with `fromDraft`, also `draftRevision` once the shared draft was emptied. Refused before anything is built: `page_item_unavailable` and `page_item_ineligible` (`details.index`, `reason`, `historyId`), `destination_required`, `profile_not_found`, `page_unavailable`, `page_check_required`, `page_too_large` (`contentBytes`, `limitBytes`, `over`, or `manifestBytes` for captions too long), `cleanup_busy`, `encrypt_unavailable`, `encrypt_passphrase_locked`, and with `fromDraft` `page_draft_empty`, `page_draft_conflict` and `operation_busy` |
+| `page.share` | `items` (1–50 `{historyId, caption?}`, in page order) **or** `fromDraft: true`; optional `title` (one line, at most 120 characters), `profileId` (default: the capture destination), `encrypt` `{enabled, passphrase?}` (a passphrase only with `enabled: true`, one line of at most 1 KB) and `sensitiveText` (`prompt` or `report`; default `report` with `items`, `prompt` with `fromDraft`). With `fromDraft` only, both optional: `expectRevision` (the draft revision read; the older name `revision` is accepted, never both) and `destinationFingerprint` (the `fingerprint` of the destination shown). With `fromDraft`, `title`, `profileId` and `encrypt` override the draft's own | `{operationId}`; with `fromDraft`, also `draftRevision` when the shared draft was emptied (it isn't when the draft changed meanwhile or the emptied draft couldn't be saved). Refused before anything is built: `page_item_unavailable` and `page_item_ineligible` (`details.index`, `reason`, `historyId`), `destination_required`, `profile_not_found`, `page_unavailable`, `page_check_required`, `page_too_large` (`contentBytes`, `limitBytes`, `over`, or `manifestBytes` for captions too long), `cleanup_busy`, `encrypt_unavailable`, `encrypt_passphrase_locked`, and with `fromDraft` `page_draft_empty`, `page_draft_conflict` and `operation_busy` |
 | `page.inspect` | `id`: a page's history ID | `{title, items:[{historyId?, name, type, size, sha256, caption}], encrypted, encryptRequested, contentBytes, pageBytes}` from put.gd's own record (nothing is downloaded); `pageBytes` is null before the page was built. `history_not_page` for an item that isn't a page |
 | `page.draft` | `action`: `get`; `set` with `draft` and `revision` (the revision read); `discard`, optionally with `expectRevision` (or `revision`) | `get` and `set`: `{revision, draft, rows, destinations, defaultProfileId}`. `discard`: `{revision}`. A `set` or `discard` that names a revision the draft moved past is `page_draft_conflict`; a `discard` without one empties whatever the draft is |
-| `page.addToDraft` | `historyIds` (1–500) | As `get`, plus `added`, `leftOut` (`[{historyId, name, reason}]`: `page`, `running`, `no_file`, `cleaned_up`, `local_moved`, `local_changed`, `history_removed`, `covered_gone`) and `overLimit` (`[{historyId, name}]` past the 50th item). Items go oldest first, a row's files in their own order |
+| `page.addToDraft` | `historyIds` (1–500); no revision: it appends to the current draft | As `get`, plus `added`, `leftOut` (`[{historyId, name, reason}]`: `page`, `running`, `no_file`, `cleaned_up`, `local_moved`, `local_changed`, `history_removed`, `covered_gone`) and `overLimit` (`[{historyId, name}]` past the 50th item). Items go oldest first, a row's files in their own order. `page_draft_conflict` ("The page draft changed while the items were added. Check it, then add them again.") only when another writer replaced the draft while the items were looked up |
 | `ui.page` | `action` and that action's fields (below) | The window's state |
 
 All fields are checked strictly: an unknown field, a wrong type or an out-of-range value is
@@ -617,7 +617,9 @@ All fields are checked strictly: an unknown field, a wrong type or an out-of-ran
 - Each row's `rowId` is put.gd's own name for it. Keep it when you `set` the draft. A row keeps its
   `rowId` only while the draft holds that ID for the same item (History ID and SHA-256); any other
   `rowId`, or none, gets a new one. IDs come from a counter and are never given out twice. Rows from
-  Edit page have `pageSource` (the page's history ID) and always get new IDs.
+  Edit page have `pageSource` (the page's history ID) and get new IDs when Edit page rebuilds the
+  draft. Opening the same page again while the draft already holds its rows (`fromPage` is that page)
+  leaves the draft, rows and IDs, as it is.
 - `fromPage` and `editKind` (`""`, `edit` or `editAsNew`) say the draft came from a page.
 - `rows` in the answer is parallel to `draft.rows`: `{available, reason?, uploadedName, previewPath?,
   encryptedSource, protonSource, isVideo}`, with `reason` `cleaned_up`, `local_moved`,
@@ -631,9 +633,13 @@ All fields are checked strictly: an unknown field, a wrong type or an out-of-ran
 **Revisions and refusals.** Every change raises `revision` by one; it never goes back. `page.draft
 set` must name the revision it read, and a draft that moved on is refused with `page_draft_conflict`.
 Its `details.current` is the whole current `get` answer, so read the draft from it, apply your change
-again and `set` with its revision. A share of the draft is a compare-and-swap at admission: the draft
-must still be exactly the revision named, with the same rows (`rowId` and item) in the same order, and
-the destination's `fingerprint` must still be the one named. The items are looked up without holding
+again and `set` with its revision. `discard` and a share of the draft check a revision only when they
+name one; `page.addToDraft` takes none. A share of the draft is a compare-and-swap at admission: a named
+`expectRevision` must be the current revision when the share starts, the draft must still be exactly
+what it was then, with the same rows (`rowId` and item) in the same order, and a named
+`destinationFingerprint` must still match the destination. The composer names both; MCP's `share_page`
+names only the revision; a raw request may name neither, and then only the check against the draft as
+it was when the share started applies. The items are looked up without holding
 the draft, so other changes go on meanwhile, and the page is admitted from an immutable copy of the
 draft as it was checked. Any difference is `page_draft_conflict` and nothing is shared. A second share
 of the same revision while the first is checked is `operation_busy`. `ui.snapshot` carries `pageDraft`
@@ -668,7 +674,7 @@ delete. `pageAddable` is `{ok: true}` or `{ok: false, reason}` with the sentence
 | `discard` | optional `confirm` | Discard draft |
 | `share` | | Share: answers `{operationId, state}` |
 | `close` | | Closes the window; the draft stays |
-| `editPage` | `id` (a page's history ID), optional `asNew` | Edit page, or with `asNew: true` Edit as new page; without `asNew` the page's own state decides |
+| `editPage` | `id` (a page's history ID), optional `asNew` | Edit page, or with `asNew: true` Edit as new page; without `asNew` the page's own state decides. When the draft already holds that page's rows it answers without an error and changes nothing. With any other rows or typed text it also answers without an error and changes nothing, and the state's status says "Share or discard this draft first, then select Edit page again." (or Edit as new page) |
 
 `remove`, `removeUnavailable`, `replaceEarlier` and `discard` act at once unless the window would ask
 first (a row they remove has a caption, or the draft has a title or captions). Then they answer
@@ -681,8 +687,9 @@ and `why`. `blocking` and `notes` are the lines the window shows (`text`, and `a
 when one has a button). `encrypt` is `{shown, available, checked, label, userChoice, reason?}`.
 
 Refusals: `control_unavailable` while a Share or Discard is outstanding ("The page is being shared.
-Wait for it to finish."), for edits before the window has read the draft ("The page draft hasn't been
-read yet. Wait a moment, then try again."), and for Share while it is disabled (with its reason);
+Wait for it to finish."), for the window-local edits (`move`, `remove`, `removeUnavailable`, `replaceEarlier`, `caption`,
+`title`, `destination` and `encrypt`) before the window has read the draft ("The page draft hasn't been
+read yet. Wait a moment, then try again."; `add` and `editPage` go to the resident and work then), and for Share while it is disabled (with its reason);
 `page_draft_conflict` when the draft changed under a Share (`details.changed` names `content`,
 `destination`, `Encrypt choice` or `items`); `ui_view_closed` when the window isn't open; and
 `ui_unavailable` without a graphical interface. `open` and `editPage` answer `ui_show_timeout` when
