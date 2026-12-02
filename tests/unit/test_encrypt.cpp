@@ -257,7 +257,7 @@ private slots:
     field="container";digestField="containerSha256";
    }else {
     // The plain form's stream: the meta record, then the bundle.
-    formBytes=encrypt::encodeMeta(meta)+v.bundle;QCOMPARE(meta.name,QString("put.gd page"));
+    formBytes=encrypt::encodeMeta(meta)+v.bundle;QCOMPARE(meta.name,QString("put.gd album"));
     field="stream";digestField="streamSha256";
    }
    const auto form=json.value("encrypt").toBool()?encrypt::PageForm::Inline:encrypt::PageForm::Plain;
@@ -292,7 +292,7 @@ private slots:
   QCOMPARE(encrypt::pageBundleBytes(100,{encrypt::pageLimit-104,1}),encrypt::pageLimit+1);
  }
  // Links already shared carry an earlier viewer: each one released stays compiled in and its
- // pages still parse, in the forms it had. Only the current viewer has the plain form.
+ // pages still parse, in the forms it had. Only viewers that show pages have the plain form.
  void earlierViewersStillParse() {
   QVERIFY(encrypt::earlierViewerCount>=1);
   const auto container=encrypted(named("hello"));
@@ -306,8 +306,13 @@ private slots:
    QCOMPARE(parsed.viewerSha256,pin);QVERIFY(parsed.form==encrypt::PageForm::Inline);QCOMPARE(QByteArray::fromBase64(parsed.base64),container);
    auto split=prefix;split.replace("connect-src 'none'","connect-src 'self'");
    QVERIFY(!encrypt::parsePage(split+encrypt::dataOpen(true,"k3Xq9vTa2mPw.bin")+encrypt::dataClose()+suffix,parsed));QVERIFY(parsed.split);QCOMPARE(parsed.viewerSha256,pin);
-   QCOMPARE(encrypt::parsePage(prefix+encrypt::dataOpen(encrypt::PageForm::Plain)+container.toBase64()+encrypt::dataClose()+suffix,parsed).code,QString("encrypt_page_changed"));
+   // The plain form only with a viewer that shows pages: a page shared before a newer viewer still opens.
+   const auto plain=prefix+encrypt::dataOpen(encrypt::PageForm::Plain)+container.toBase64()+encrypt::dataClose()+suffix;
+   if(encrypt::viewerShowsPages(pin)){QVERIFY(!encrypt::parsePage(plain,parsed));QVERIFY(parsed.form==encrypt::PageForm::Plain);QCOMPARE(parsed.viewerSha256,pin);}
+   else QCOMPARE(encrypt::parsePage(plain,parsed).code,QString("encrypt_page_changed"));
   }
+  QVERIFY(!encrypt::viewerShowsPages(encrypt::earlierViewerSha256[0]));QVERIFY(encrypt::viewerShowsPages(encrypt::viewerSha256));
+  QVERIFY(!encrypt::viewerShowsPages(QByteArray(64,'0')));
   encrypt::ParsedPage parsed;QVERIFY(!encrypt::parsePage(encrypt::probePage(),parsed));QCOMPARE(parsed.viewerSha256,QByteArray(encrypt::viewerSha256));
  }
  // The page job through the real helper and EncryptJob: both forms write the bundle and a page
@@ -334,7 +339,7 @@ private slots:
    }else {
     // A plain page is never recorded as encrypted: no key, and the plain form.
     QVERIFY(result.key.isEmpty());QVERIFY(parsed.form==encrypt::PageForm::Plain);
-    QCOMPARE(stream,encrypt::encodeMeta({"put.gd page",QString::fromLatin1(encrypt::pageType),bundle.size()})+bundle);
+    QCOMPARE(stream,encrypt::encodeMeta({"put.gd album",QString::fromLatin1(encrypt::pageType),bundle.size()})+bundle);
    }
   }
   // Item 2 changed after Share: refused with its index, and nothing is left in the folder.
@@ -388,6 +393,24 @@ private slots:
    const auto items=page.value("items").toArray();QCOMPARE(items.size(),v.manifest.items.size());
    for(qsizetype i=0;i<items.size();++i)QCOMPARE(items.at(i).toObject().value("caption").toString(),v.manifest.items[i].caption);
    QCOMPARE(out.entryList(QDir::Files).size(),v.manifest.items.size()+1);
+  }
+  // A page shared with an earlier viewer that shows pages still opens as a page, plain or encrypted.
+  for(int e=0;e<encrypt::earlierViewerCount;++e) {
+   const QByteArray pin(encrypt::earlierViewerSha256[e]);if(!encrypt::viewerShowsPages(pin))continue;
+   const auto old=encrypt::earlierViewer(pin);const auto at=old.indexOf("<!--putgd-sealed-->");
+   for(const auto& id:{QStringLiteral("page"),QStringLiteral("plainpage")}) {
+    const auto v=namedPage(id);const auto json=v.json;const bool encrypting=json.value("encrypt").toBool();
+    const auto form=encrypting?encrypt::PageForm::Inline:encrypt::PageForm::Plain;
+    const auto data=QByteArray::fromBase64(json.value(encrypting?"container":"stream").toString().toLatin1());
+    OnePageServer server(old.left(at)+encrypt::dataOpen(form)+data.toBase64()+encrypt::dataClose()+old.mid(at+19));
+    const auto fragment=encrypting?encrypt::fragment(QByteArray::fromHex(json.value("link").toString().toLatin1())):QString();
+    const auto target=id+"-"+QString::fromLatin1(pin.left(8));
+    const auto answer=openWithCli(cli,server.url(fragment),{"-o",target},dir.path());
+    QVERIFY2(answer.value("ok").toBool(),QJsonDocument(answer).toJson().constData());
+    const auto result=answer.value("result").toObject();
+    QVERIFY(result.value("page").toBool());QCOMPARE(result.value("viewerSha256").toString(),QString::fromLatin1(pin));
+    QCOMPARE(QDir(dir.filePath(target)).entryList(QDir::Files).size(),v.manifest.items.size()+1);
+   }
   }
  }
  // The resident's helper: putgd-cli --encrypt-job writes a page (and a data file) and answers the key.

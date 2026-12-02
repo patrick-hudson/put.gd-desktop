@@ -7,7 +7,7 @@
 #include <cmath>
 namespace putgd::encrypt {
 namespace {
-Error damaged(const QString& rule) {return {"page_damaged","This page is damaged.",{{"rule",rule}}};}
+Error damaged(const QString& rule) {return {"page_damaged","This album is damaged.",{{"rule",rule}}};}
 bool control(QChar c) {return c.unicode()<0x20||c.unicode()==0x7f;}
 // A JSON string: quotes, backslashes and control characters escaped, everything else as UTF-8.
 void appendString(QByteArray& out,const QString& text) {
@@ -45,7 +45,7 @@ QString pageTitle(QString title) {
  if(title.size()>maximumPageTitle){title.truncate(maximumPageTitle);if(title.back().isHighSurrogate())title.chop(1);}
  return title;
 }
-QString pageMetaName(const QString& title) {return title.isEmpty()?QStringLiteral("put.gd page"):title;}
+QString pageMetaName(const QString& title) {return title.isEmpty()?QStringLiteral("put.gd album"):title;}
 Error checkPageManifest(const PageManifest& manifest) {
  // A lone surrogate has no UTF-8 form: the page would show a replacement character instead of the text.
  if(manifest.title.size()>maximumPageTitle||!manifest.title.isValidUtf16())return damaged("title");

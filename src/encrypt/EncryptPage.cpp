@@ -14,6 +14,9 @@ const char* const earlierViewerSha256[]={
  // earlier-viewers-end
  nullptr};
 const int earlierViewerCount=int(std::size(earlierViewerSha256))-1;
+// The earlier viewers released before pages (#2179): they show single files only. Never add a viewer
+// that shows pages here.
+const char* const pagelessViewerSha256[]={"3f271e733ddbb3ab7921d52a7dc8256a8eb6fdbb7a61409371a4961ef6f3d042"};
 namespace {
 // v1 format identifiers; they keep the feature's original name so existing vectors and links stay valid. The data element's id, putgd-sealed, is one of them.
 const QByteArray marker=QByteArrayLiteral("<!--putgd-sealed-->");
@@ -39,6 +42,13 @@ QByteArray viewer() {return QByteArray(reinterpret_cast<const char*>(encryptView
 bool viewerIntact() {
  const auto page=viewer();
  return sha(page)==QByteArray(viewerSha256)&&wellFormed(page);
+}
+bool viewerShowsPages(const QByteArray& pin) {
+ if(pin==QByteArray(viewerSha256))return true;
+ bool listed=false;for(int i=0;i<earlierViewerCount;++i)if(pin==earlierViewerSha256[i])listed=true;
+ if(!listed)return false;
+ for(const char* pageless:pagelessViewerSha256)if(pin==pageless)return false;
+ return true;
 }
 QByteArray earlierViewer(const QByteArray& pin) {
  bool listed=false;for(int i=0;i<earlierViewerCount;++i)if(pin==earlierViewerSha256[i])listed=true;
@@ -78,11 +88,11 @@ QByteArray dataOpen(PageForm form,const QString& bin) {
 }
 QByteArray dataOpen(bool split,const QString& bin) {return dataOpen(split?PageForm::Split:PageForm::Inline,bin);}
 Error parsePage(const QByteArray& page,ParsedPage& parsed) {
- // The current viewer first, then each earlier one; only the current one has the plain form.
- struct Candidate {QByteArray sha,bytes;bool current;};
+ // The current viewer first, then each earlier one; only viewers that show pages have the plain form.
+ struct Candidate {QByteArray sha,bytes;bool pages;};
  QList<Candidate> candidates;
  if(viewerIntact())candidates.append({QByteArray(viewerSha256),viewer(),true});
- for(int i=0;i<earlierViewerCount;++i){const QByteArray pin(earlierViewerSha256[i]);const auto bytes=earlierViewer(pin);if(!bytes.isEmpty())candidates.append({pin,bytes,false});}
+ for(int i=0;i<earlierViewerCount;++i){const QByteArray pin(earlierViewerSha256[i]);const auto bytes=earlierViewer(pin);if(!bytes.isEmpty())candidates.append({pin,bytes,viewerShowsPages(pin)});}
  for(const auto& candidate:candidates) {
   const auto at=candidate.bytes.indexOf(marker);
   const auto head=candidate.bytes.left(at),suffix=candidate.bytes.mid(at+marker.size());
@@ -99,7 +109,7 @@ Error parsePage(const QByteArray& page,ParsedPage& parsed) {
     if(!validBinName(bin)||rest.mid(end+2)!=dataClose())return changed();
     parsed={PageForm::Split,true,bin,{},candidate.sha};return {};
    }
-   const bool plain=candidate.current&&element.startsWith(plainOpen);
+   const bool plain=candidate.pages&&element.startsWith(plainOpen);
    const auto& open=plain?plainOpen:inlineOpen;
    if(!element.startsWith(open))return changed();
    const auto body=element.mid(open.size(),element.size()-open.size()-dataClose().size());
