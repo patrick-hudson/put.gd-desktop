@@ -1499,7 +1499,8 @@ int main(int argc,char** argv){
    auto environment=QProcessEnvironment::systemEnvironment();environment.insert("PUTGD_TEXT_SCALE",scale);environment.insert("PUTGD_CATALOG_WIDTHS_ONLY","1");environment.remove("PUTGD_CATALOG_PARTS");
    if(const auto root=environment.value("PUTGD_CATALOG_DATA_DIR");!root.isEmpty())environment.insert("PUTGD_CATALOG_DATA_DIR",QDir(root).filePath(folder));
    QProcess child;child.setProcessEnvironment(environment);child.setProcessChannelMode(QProcess::ForwardedChannels);const auto dir=catalogShard().path(output,folder);child.start(QCoreApplication::applicationFilePath(),{dir});
-   if(!child.waitForFinished(300000)||child.exitStatus()!=QProcess::NormalExit||child.exitCode()!=0){qCritical("The %s window-width render failed",qPrintable(folder));return 2;}
+   // Both runs and the About captures share the shard's 300 s budget (about 100 s on k72, 2026-12-02).
+   if(!child.waitForFinished(120000)||child.exitStatus()!=QProcess::NormalExit||child.exitCode()!=0){qCritical("The %s window-width render failed",qPrintable(folder));return 2;}
    QFile listed(QDir(dir).filePath("widths-captures.json"));if(!listed.open(QIODevice::ReadOnly))return 2;for(const auto& value:QJsonDocument::fromJson(listed.readAll()).array()){// Images only, as for large-text.
     auto capture=value.toObject();capture.remove("controls");capture["file"]=folder+"/"+capture["file"].toString();captures.append(capture);}
   }

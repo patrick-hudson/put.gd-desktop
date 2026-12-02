@@ -23,7 +23,8 @@
     # #2162: the render runs as parallel shards, each keeping some of the
     # catalog's parts (CatalogShard in tests/gui/ui_catalog.cpp), and
     # ui_catalog_render joins them into the one complete render. Parts in
-    # catalog order; balanced from per-capture times on k72 (2026-11-29).
+    # catalog order; balanced from per-capture times on k72 (2026-11-29). about,widths (the
+    # window-width renders, two child runs) took 102 s there on 2026-12-02.
     set(putgd_catalog_shards "main-1" "main-2" "main-3" "pages,editor" "review,large-text" "about,widths")
     set(putgd_catalog_shard_dirs)
     set(putgd_catalog_shard 0)
