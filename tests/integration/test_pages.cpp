@@ -15,6 +15,7 @@
 #include <QScopeGuard>
 #include <QtEndian>
 #include <QTemporaryDir>
+#include <algorithm>
 #include <thread>
 using namespace putgd;using namespace putgd::test;
 // Share as one page (#2179) through the resident's real pipeline and the real putgd-cli page job. Each test guards
@@ -388,8 +389,8 @@ private slots:
  }
  // #2179 round 9: nothing in the draft's file grows with the number of changes (round 8 kept every rowId that ever left
  // the draft). Sets that each give the row a new rowId: only digits grow (the revision's, the counter's and the rowId's),
- // where a record of every rowId gone would add about 8 bytes a set. Pull requests run 1,000; the nightly entry
- // (pages_draft_file_nightly) runs PUTGD_DRAFT_SETS=10000.
+ // where a record of every rowId gone would add about 6 bytes a set. Pull requests run 20 sets, enough for such a record
+ // to pass the limit; the nightly entries run PUTGD_DRAFT_SETS=1000 and 10000.
  void theDraftFileStaysSmall() {
   Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());
   const auto first=f.upload("one.png",png('a'));
@@ -399,11 +400,11 @@ private slots:
   QVERIFY(!f.call([&](JsonReply r){f.pages->draft("set",{{"draft",draft},{"revision",double(revision++)}},r);}).contains("error"));
   const auto before=QFileInfo(path).size();QVERIFY(before>0);
   // In batches, each set based on the revision the one before it commits (a set's answer may then be a conflict).
-  const int sets=qEnvironmentVariableIsSet("PUTGD_DRAFT_SETS")?qEnvironmentVariableIntValue("PUTGD_DRAFT_SETS"):1000;QVERIFY(sets>=100);
+  const int sets=qEnvironmentVariableIsSet("PUTGD_DRAFT_SETS")?qEnvironmentVariableIntValue("PUTGD_DRAFT_SETS"):20;QVERIFY(sets>=1);
   int answered=0;QStringList failures;
-  for(int batch=0;batch<sets/100;++batch){
-   const int target=answered+100;
-   for(int i=0;i<100;++i)f.pages->draft("set",{{"draft",draft},{"revision",double(revision++)}},[&](Error e,QJsonObject){++answered;if(e&&e.code!="page_draft_conflict")failures<<e.code;});
+  for(int sent=0;sent<sets;sent+=100){
+   const int count=std::min(100,sets-sent),target=answered+count;
+   for(int i=0;i<count;++i)f.pages->draft("set",{{"draft",draft},{"revision",double(revision++)}},[&](Error e,QJsonObject){++answered;if(e&&e.code!="page_draft_conflict")failures<<e.code;});
    PUTGD_TRY_VERIFY_WITH_TIMEOUT(answered==target,60000);
   }
   QVERIFY2(failures.isEmpty(),qPrintable(failures.join(',')));
