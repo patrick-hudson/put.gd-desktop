@@ -147,11 +147,24 @@ private slots:
    window.resize(size.expandedTo(window.minimumSize()));window.navigate("destinations");auto* list=window.findChild<QListWidget*>("destinationList");QVERIFY(list&&list->count()>row);list->setCurrentRow(row);
    auto* name=window.findChild<QLineEdit*>("destinationLabel");auto* header=window.findChild<QWidget*>("destinationHeader");auto* actions=window.findChild<QWidget*>("destinationActions");auto* makeDefault=window.findChild<QWidget*>("makeDefaultDestination");auto* state=window.findChild<QLabel*>("destinationProviderState");QVERIFY(name&&header&&actions&&makeDefault&&state);
    const auto inHeader=[&](QWidget* w){return w->isHidden()||header->rect().contains(QRect(w->mapTo(header,QPoint()),w->size()));};
-   const auto whole=[&]{if(!name->isVisible()||name->width()<name->sizeHint().width()||!inHeader(actions)||!inHeader(makeDefault)||!inHeader(state)||(!state->isHidden()&&state->width()<state->sizeHint().width()))return false;
-    // Wrapped, the actions start under the name; on one row they sit beside it.
-    const auto first=makeDefault->isHidden()?actions:makeDefault;const int top=first->mapTo(header,QPoint()).y();
-    return header->property("actionsWrapped").toBool()?first->mapTo(header,QPoint()).x()==0&&top>=name->height():top<name->height();};
-   PUTGD_VERIFY_STEADY(whole(),150);
+   auto* grid=qobject_cast<QGridLayout*>(header->layout());QVERIFY(grid);
+   const auto boxOf=[&](QWidget* w)->QLayout*{for(int i=0;i<grid->count();++i)if(auto* box=grid->itemAt(i)->layout();box&&box->indexOf(w)>=0)return box;return nullptr;};
+   const auto problem=[&]()->QString{
+    const auto where=QString("row %1 at %2: ").arg(row).arg(size.width());
+    if(!name->isVisible()||name->width()<name->sizeHint().width())return where+QString("the name is %1 px of %2").arg(name->width()).arg(name->sizeHint().width());
+    if(!inHeader(actions)||!inHeader(makeDefault)||!inHeader(state))return where+"an action or the state reaches past the header";
+    if(!state->isHidden()&&state->width()<state->sizeHint().width())return where+QString("the state is %1 px of %2").arg(state->width()).arg(state->sizeHint().width());
+    // The arrangement is the one this width calls for. The header re-fits on a later pass, so straight
+    // after a resize it still shows the previous width's arrangement, whole but stale (#2266).
+    auto* title=boxOf(name);auto* buttons=boxOf(makeDefault);if(!title||!buttons)return where+"the name's or the actions' row is not in the header";
+    const bool wrap=title->sizeHint().width()+grid->horizontalSpacing()+buttons->sizeHint().width()>header->width();
+    if(header->property("actionsWrapped").toBool()!=wrap)return where+QString("the actions are %1 in a %2 px header").arg(wrap?"beside the name":"under the name").arg(header->width());
+    // Wrapped, the actions start under the name; on one row they sit beside it. Measured from the name, not
+    // the header's top: while the page settles the header can be taller for a pass, with its rows lower.
+    const auto first=makeDefault->isHidden()?actions:makeDefault;const int top=first->mapTo(header,QPoint()).y(),nameTop=name->mapTo(header,QPoint()).y(),nameBottom=nameTop+name->height();
+    if(wrap?first->mapTo(header,QPoint()).x()!=0||top<nameBottom:top>=nameBottom||top+first->height()<=nameTop)return where+QString("the actions start at %1,%2, the name at %3, not %4").arg(first->mapTo(header,QPoint()).x()).arg(top).arg(nameTop).arg(wrap?"under the name":"beside it");
+    return {};};
+   PUTGD_COMPARE_STEADY(problem(),QString(),150);
    // A wide window keeps one row.
    if(size.width()>=1920)QVERIFY(!header->property("actionsWrapped").toBool());
   }
