@@ -17,17 +17,12 @@ struct OperationService::UploadCopy {
  quint64 epoch=0,revision=0;
  QMap<int,QString> links;
  QSet<QString> seen;
- // each_link batches copy in source order: a ready link waits in `held` until
- // every earlier file has settled (uploaded, failed, skipped or cancelled).
- QMap<int,QString> held;QSet<int> settled;int cursor=0;
  std::shared_ptr<std::atomic_bool> cancellation;
  std::shared_ptr<UploadCopyGroup> group;
  int pending=0;
  bool finished=false,waitingForGroup=false,recorded=false,copied=false,suppressed=false;
- // #2127: one request with several files (a folder uploaded file by file, a multi-file
- // selection) copies its links once, as one ordered list, when it finishes.
- bool joined=false;
- // What the successful clipboard commits held, for the notice (#2127).
+ // What the successful clipboard commits held, for the notice (#2127). With each_link, one link per
+ // commit, so several mean the clipboard was written once per link and holds the last (#2289).
  int copiedLinks=0;bool copiedEncrypted=true;
  // Why the automatic copy was refused, for the log record (copyGuard).
  QJsonObject suppression;
@@ -104,28 +99,14 @@ void OperationService::interruptUploadCopy(const QString& id) {
   currentCopy_->retryUnsent=true;source_.invalidateCopyEligibility();
  }
 }
-void OperationService::uploadLinkReady(const QString& id,const QString& item,int index,const QString& url,int count) {
+void OperationService::uploadLinkReady(const QString& id,const QString& item,int index,const QString& url) {
  const auto state=uploadCopies_.value(id);
  if(!state||state->seen.contains(item)||url.isEmpty())return;
  state->seen.insert(item);state->links.insert(index,url);
  if(state->group)return;
- if(count>1){state->joined=true;return;}
- // The cursor has passed this file already: nothing earlier can still be
- // waiting on it, so its link is copied now rather than held forever (#478).
- if(index<state->cursor){queueLinkCopy(state,item,index);return;}
- state->held.insert(index,item);flushUploadLinks(state);
-}
-void OperationService::uploadItemSettled(const QString& id,int index) {
- const auto state=uploadCopies_.value(id);
- if(!state||state->group)return;
- state->settled.insert(index);flushUploadLinks(state);
-}
-void OperationService::flushUploadLinks(const std::shared_ptr<UploadCopy>& state) {
- for(;;) {
-  if(state->held.contains(state->cursor)) {const auto item=state->held.take(state->cursor);queueLinkCopy(state,item,state->cursor);++state->cursor;}
-  else if(state->settled.contains(state->cursor))++state->cursor;
-  else break;
- }
+ // #2289: each_link copies every file's link as that file finishes, one link per copy, whatever
+ // else the operation holds: the setting is the user's, and a list is what "list" is for.
+ queueLinkCopy(state,item,index);
 }
 void OperationService::queueLinkCopy(const std::shared_ptr<UploadCopy>& state,const QString& item,int index) {
  ++state->pending;
@@ -166,22 +147,14 @@ void OperationService::finishUploadCopies(Operation op,JsonReply reply) {
  const auto state=uploadCopies_.value(op.id);
  if(!state)return;
  refreshUploadLinks(*state,op);state->reply=std::move(reply);
- // Every file has settled now; release any link still waiting for an earlier one.
- for(int index=0;index<op.items.size();++index)state->settled.insert(index);
  // Final receipts also cover reconciliation/retry paths which made no new PUT.
  for(int index=0;index<op.items.size();++index) {
   const auto& item=op.items[index];
-  if(item.linkAvailable())uploadLinkReady(op.id,item.artifact.id,index,item.link(),int(op.items.size()));
- }
- // #2127: several files of one request are this operation's own list, whatever
- // uploadClipboardBehavior says; separate captures keep each_link.
- if(!state->group&&(state->joined||op.items.size()>1)) {
-  auto group=std::make_shared<UploadCopyGroup>();group->epoch=state->epoch;group->revision=state->revision;group->pending=1;
-  group->members.insert(op.invocation,state);state->group=group;state->waitingForGroup=true;
+  if(item.linkAvailable())uploadLinkReady(op.id,item.artifact.id,index,item.link());
  }
  state->finished=true;
  if(state->group){--state->group->pending;settleUploadGroup(state->group);}
- else {flushUploadLinks(state);recordUploadCopy(state);}
+ else recordUploadCopy(state);
 }
 void OperationService::settleUploadGroup(const std::shared_ptr<UploadCopyGroup>& group) {
  if(group->pending!=0)return;
@@ -249,10 +222,12 @@ void OperationService::recordUploadCopy(const std::shared_ptr<UploadCopy>& state
   // ever queued. That is a defect, reported as such rather than as a quiet
   // "nothing to copy" (#478).
   state->error={"copy_not_attempted","A link was created, but it wasn't copied automatically. Copy it from History.",{}};op.copyStatus="failed";
-  logging::warning(logOperation(),"Automatic copy not attempted",{{"operationId",op.id},{"action",op.action},{"behavior",op.settings.uploadClipboardBehavior},{"links",state->links.size()},{"held",state->held.size()},{"cursor",state->cursor}});
+  logging::warning(logOperation(),"Automatic copy not attempted",{{"operationId",op.id},{"action",op.action},{"behavior",op.settings.uploadClipboardBehavior},{"links",state->links.size()}});
  }
  if(state->error)op.error=state->error;
  op.copy={{"links",int(state->links.size())},{"copied",state->copiedLinks},{"encrypted",state->copiedLinks>0&&state->copiedEncrypted}};
+ // #2289: several links copied one at a time (each_link) rather than as one list: the clipboard holds the last.
+ if(!state->group&&state->copiedLinks>1)op.copy["separately"]=true;
  // #2180: the notice says a Markdown or HTML copy is one.
  if(op.settings.linkFormat!="link")op.copy["format"]=op.settings.linkFormat;
  {

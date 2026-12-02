@@ -152,11 +152,10 @@ private slots:
   source.payload.kind="files";for(int i=0;i<2;++i)source.payload.files.append(fixture(d.path(),QString("cancel-%1.txt").arg(i),"synthetic batch"));
   OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());HistoryStore journal(operations.databasePath());
   auto drain=qScopeGuard([&]{provider->deferUploads=false;for(auto complete:provider->completions)complete();provider->completions.clear();if(source.pending)source.acknowledge();});QString id;
-  // #2127: a batch's links are copied once, as one list, after its last file: nothing is copied before that.
-  operations.invoke("clipboard",[&](Error e,QJsonObject r){QVERIFY(!e);id=r["operationId"].toString();});PUTGD_TRY_COMPARE(provider->completions.size(),1);provider->completions.takeFirst()();PUTGD_TRY_COMPARE(provider->completions.size(),1);QCOMPARE(source.copies,0);
-  provider->completions.takeFirst()();PUTGD_TRY_COMPARE(source.copies,1);QVERIFY(source.pending);
-  operations.cancel(id,[](Error,QJsonObject){});if(source.pending)source.acknowledge();PUTGD_TRY_COMPARE(operations.diagnostics()["activeOperations"].toInt(),0);
-  QCOMPARE(source.current,QString("synthetic initial clipboard"));QCOMPARE(source.revision,quint64(0));QCOMPARE(journal.operation(id).copyStatus,QString("no_result"));QVERIFY(journal.operation(id).items.first().linkAvailable());
+  // #2289: with each_link a batch's first link is copied as soon as its file finishes, before the second has.
+  operations.invoke("clipboard",[&](Error e,QJsonObject r){QVERIFY(!e);id=r["operationId"].toString();});PUTGD_TRY_COMPARE(provider->completions.size(),1);provider->completions.takeFirst()();PUTGD_TRY_COMPARE(source.copies,1);QVERIFY(source.pending);PUTGD_TRY_COMPARE(provider->completions.size(),1);
+  operations.cancel(id,[](Error e,QJsonObject){QVERIFY(!e);});if(source.pending)source.acknowledge();provider->completions.takeFirst()();PUTGD_TRY_COMPARE(operations.diagnostics()["activeOperations"].toInt(),0);
+  QCOMPARE(source.current,QString("synthetic initial clipboard"));QCOMPARE(source.revision,quint64(0));QCOMPARE(journal.operation(id).stateName(),QString("cancelled"));QCOMPARE(journal.operation(id).copyStatus,QString("no_result"));QVERIFY(journal.operation(id).items.first().linkAvailable());
  }
  void cancelledListMemberIsRemovedFromAnUnsentNativeCommit() {
   QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();provider->dispatcher=this;provider->deferUploads=true;registry.add("opaque",provider);
@@ -489,17 +488,35 @@ private slots:
   QCOMPARE(manual["trigger"].toString(),QString("manual"));QVERIFY(!QFile::exists(preview));
   PUTGD_TRY_VERIFY(ops.activeObservations().isEmpty());ops.shutdown();provider->beforeAbandon={};
  }
- // #2127: one request with several files copies their links once, as one list in file order, even with
- // each_link (a folder uploaded file by file, several files chosen in one menu action).
- void oneRequestsLinksAreCopiedOnceAsAList() {
-  QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();provider->dispatcher=this;registry.add("opaque",provider);
-  SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});QVERIFY(settings.save(configuration(d.path()),{}));
-  Source source;source.payload.kind="files";for(int i=0;i<3;++i)source.payload.files.append(fixture(d.path(),QString("list-%1.txt").arg(i),QByteArray("synthetic list ")+QByteArray::number(i)));
+ // One request with several files (a file manager selection, a folder uploaded file by file) follows the
+ // user's setting (#2289): each_link copies every file's link on its own as that file finishes, one link
+ // per copy and never a joined list, so the clipboard ends with the last to finish; "list" copies one list
+ // in file order once the last file is done (#2127).
+ void oneRequestsLinksFollowTheClipboardSetting_data() {QTest::addColumn<QString>("mode");QTest::newRow("each-link")<<QString("each_link");QTest::newRow("list")<<QString("list");}
+ void oneRequestsLinksFollowTheClipboardSetting() {
+  QFETCH(QString,mode);QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();provider->dispatcher=this;provider->deferUploads=true;provider->concurrency=4;registry.add("opaque",provider);
+  SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});auto doc=configuration(d.path());auto prefs=doc["preferences"].toObject();prefs["uploadClipboardBehavior"]=mode;doc["preferences"]=prefs;
+  auto limits=doc["limits"].toObject();limits["concurrentUploads"]=4;doc["limits"]=limits;QVERIFY(settings.save(doc,{}));
+  Source source;source.payload.kind="files";for(int i=0;i<4;++i)source.payload.files.append(fixture(d.path(),QString("list-%1.txt").arg(i),QByteArray("synthetic list ")+QByteArray::number(i)));
   OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());HistoryStore journal(operations.databasePath());
+  auto drain=qScopeGuard([&]{provider->deferUploads=false;for(auto complete:provider->completions)complete();provider->completions.clear();});
   QString id;operations.invoke("clipboard",[&](Error e,QJsonObject r){QVERIFY(!e);id=r["operationId"].toString();});
+  // All four transfer at once; they finish in the reverse of the order they started.
+  PUTGD_TRY_COMPARE(provider->completions.size(),4);
+  for(int done=0;done<4;++done) {
+   const auto request=provider->requests.takeLast();provider->completions.takeLast()();
+   if(mode=="list"){if(done<3)PUTGD_COMPARE_STEADY(source.copies,0,100);continue;}
+   // each_link: this file's own link, alone, as soon as it finished.
+   PUTGD_TRY_COMPARE(source.copiedTexts.size(),done+1);
+   QVERIFY2(!source.copiedTexts.last().contains('\n')&&source.copiedTexts.last().contains("file="+request.publicationId+"#"),qPrintable(source.copiedTexts.last()));
+  }
   PUTGD_TRY_COMPARE(journal.operation(id).copyStatus,QString("copied"));
-  const auto op=journal.operation(id);QCOMPARE(op.items.size(),3);QStringList links;for(const auto& item:op.items)links.append(item.link());
-  QCOMPARE(source.copies,1);QCOMPARE(source.copied.text,links.join('\n'));
+  const auto op=journal.operation(id);QCOMPARE(op.items.size(),4);QStringList links;for(const auto& item:op.items)links.append(item.link());
+  QCOMPARE(op.copy["links"].toInt(),4);QCOMPARE(op.copy["copied"].toInt(),4);
+  if(mode=="list"){QCOMPARE(source.copiedTexts,QStringList{links.join('\n')});QVERIFY(!op.copy.contains("separately"));return;}
+  // Every file's link once; the clipboard ends with the file that finished last.
+  auto copied=source.copiedTexts;copied.sort();auto expected=links;expected.sort();QCOMPARE(copied,expected);
+  QCOMPARE(source.copied.text,source.copiedTexts.last());QVERIFY(op.copy["separately"].toBool());
  }
  // #2180: a pasted link must render as what it is. Image syntax only where a browser draws the
  // linked bytes; a file name can never end the link text, start markup or split the line.
@@ -537,7 +554,7 @@ private slots:
   QCOMPARE(text("https://e.example/a&amp;b.png?x=1&y=2","x",true,"markdown"),QString("![x](https://e.example/a\\&amp;b.png?x=1&y=2)"));
  }
  // #2180: automatic copies, Copy result and History's copies all write the chosen format: a single
- // upload's own copy and the one-list copy (the list path both list mode and a multi-file request use).
+ // upload's own copy, each_link's copy of every file in a batch (#2289), and list mode's one-list copy.
  void copiedLinksFollowTheLinkFormat() {
   QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();provider->dispatcher=this;registry.add("opaque",provider);
   SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});auto doc=configuration(d.path());auto prefs=doc["preferences"].toObject();prefs["linkFormat"]="markdown";doc["preferences"]=prefs;QVERIFY(settings.save(doc,{}));
@@ -549,10 +566,15 @@ private slots:
   const auto one=journal.operation(single).items.first();QVERIFY(!one.artifact.name.contains(QRegularExpression("[\\\\`*_\\[\\]<>&!|~#]")));
   QCOMPARE(source.copied.text,markdown(one));
   source.payload.kind="files";source.payload.bytes.clear();for(int i=0;i<3;++i)source.payload.files.append(fixture(d.path(),QString("format-%1.txt").arg(i),QByteArray("synthetic format ")+QByteArray::number(i)));
-  QString batch;operations.invoke("clipboard",[&](Error e,QJsonObject r){QVERIFY(!e);batch=r["operationId"].toString();});
+  source.copiedTexts.clear();QString batch;operations.invoke("clipboard",[&](Error e,QJsonObject r){QVERIFY(!e);batch=r["operationId"].toString();});
   PUTGD_TRY_COMPARE(journal.operation(batch).copyStatus,QString("copied"));
   const auto op=journal.operation(batch);QCOMPARE(op.items.size(),3);QStringList lines;for(const auto& item:op.items)lines.append(markdown(item));
-  QCOMPARE(source.copied.text,lines.join('\n'));
+  {auto copied=source.copiedTexts;copied.sort();auto expected=lines;expected.sort();QCOMPARE(copied,expected);}
+  // With "list", the same kind of batch is one Markdown list in file order.
+  {auto listed=settings.document();auto prefs=listed["preferences"].toObject();prefs["uploadClipboardBehavior"]="list";listed["preferences"]=prefs;QVERIFY(settings.save(listed,settings.revision()));}
+  source.copiedTexts.clear();QString joined;operations.invoke("clipboard",[&](Error e,QJsonObject r){QVERIFY(!e);joined=r["operationId"].toString();});
+  PUTGD_TRY_COMPARE(journal.operation(joined).copyStatus,QString("copied"));
+  {const auto list=journal.operation(joined);QCOMPARE(list.items.size(),3);QStringList expected;for(const auto& item:list.items)expected.append(markdown(item));QCOMPARE(source.copiedTexts,QStringList{expected.join('\n')});}
   // Copy result writes the upload's own format again.
   PUTGD_TRY_COMPARE(operations.diagnostics()["activeOperations"].toInt(),0);
   source.copied={};bool replied=false;operations.copyResult(single,[&](Error e,QJsonObject){QVERIFY(!e);replied=true;});PUTGD_TRY_VERIFY(replied);QCOMPARE(source.copied.text,markdown(one));
