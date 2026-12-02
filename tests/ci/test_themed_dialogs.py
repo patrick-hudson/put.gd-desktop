@@ -182,8 +182,10 @@ class Detection(unittest.TestCase):
                                        'QFileDialog chooser2 = QFileDialog(this);\n'
                                        'QFileDialog(this).exec();\n'
                                        'auto* f=qobject_cast<QFileDialog*>(w);\n'
-                                       'const auto g=QFileDialog::\n    getSaveFileName(this);\n'})
-        self.assertEqual([line for _, line, _ in check(src)], [1, 2, 3, 4, 8, 9, 11])
+                                       'const auto g=QFileDialog::\n    getSaveFileName(this);\n'
+                                       'auto u=std::make_unique<QFileDialog>(this);\n'
+                                       'auto s=std::make_shared<QFileDialog>(this);\n'})
+        self.assertEqual([line for _, line, _ in check(src)], [1, 2, 3, 4, 8, 9, 11, 13, 14])
         # Only FileDialog builds one; the dialog component doesn't either.
         self.assertEqual(check(self.tree(**{'ui/Dialog.cpp': 'QFileDialog chooser(this);\n'})),
                          [('src/ui/Dialog.cpp', 1, 'a QFileDialog outside FileDialog; use FileDialog (src/ui/FileDialog.h)')])

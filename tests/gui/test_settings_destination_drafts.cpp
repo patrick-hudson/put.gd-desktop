@@ -233,8 +233,6 @@ private slots:
   PUTGD_VERIFY_STEADY(!second.findChild<QPushButton*>("retryDestinationAutosave")->isVisible()&&!second.settings()->saveViewState()["dirty"].toBool(),500);
   QCOMPARE(profileIds(service.document()),before);
  }
- // #1704: an older checkpoint has no base, and the file has changed since: Retry saving says the
- // changes can't be merged and writes nothing; the draft stays visible.
  // #1732 (Sol S3): a restored draft without an Updates object retries its own edit only: daily
  // checks turned off by another client stay off.
  void restoredDraftKeepsUpdatesChangedElsewhere(){
@@ -300,6 +298,8 @@ private slots:
   PUTGD_TRY_VERIFY(second.settings()->flushAutosave()&&!second.settings()->actionSaveError());
   QVERIFY(!second.settings()->saveViewState()["dirty"].toBool());
  }
+ // #1704: an older checkpoint has no base, and the file has changed since: Retry saving says the
+ // changes can't be merged and writes nothing; the draft stays visible.
  void legacyCheckpointIsNotMergedIntoAChangedFile(){
   QTemporaryDir dir;CredentialStore secrets;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(Settings::developmentTemplate(),{}));
   UiSessionFixture fixture(service,secrets);fixture.client.failOnce.insert("settings.save",Error{"synthetic_transport","Synthetic transport failure",{}});
