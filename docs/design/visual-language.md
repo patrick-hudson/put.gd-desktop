@@ -251,6 +251,97 @@ Qt's normal event delivery:
 - **Image editor:** the toolbar values don't change, and the canvas neither zooms
   nor pans.
 
+### Responsive layout
+
+The main window is a sovereign surface: when it is made wider, its pages use the
+room instead of keeping one fixed column with empty space beside it. The same
+rules hold at every text size, and the window's minimum size, the header, the
+command band and the status band don't change with them.
+
+- **Captions keep one line while their row has room.** A setting's caption
+  (`Ui::settingLabel`) asks for its whole line and wraps only when its row is
+  narrower. Settings shares one label column across its pages, measured from the
+  captions that sit in it (checkbox rows and hotkeys don't), up to 220 px; at enlarged
+  text it grows with the text, up to `scaled(220)`, only while the narrowest
+  shown row still leaves 400 scaled px for its value.
+- **Ordinary choices keep sensible widths.** On Settings pages a dropdown of
+  fixed options is as wide as its longest option, at least `scaled(320)`
+  (through `Ui::alignChoices`' `formWidth`), and starts at the label column;
+  hints under it, paths, free text and editable dropdowns (such as Keep history
+  for, which takes a typed number of days) take the row. A field or Reset that
+  appears beside a dropdown widens it again. Destinations keeps its full-width
+  fields.
+- **Content follows the window.** Settings and Destinations content takes the
+  page's width less its margins, up to one readable column of `scaled(880)`
+  (`Ui::contentWidth`, `Ui::ColumnRule`).
+- **Two columns where two full columns fit.** When the content room holds two
+  columns of at least 600 px and the gap between them, a Settings page that
+  shows two sections or more lays them out in two columns of at most
+  `scaled(760)` each (`Ui::splitsInto2`, `Ui::CardColumns`). At the default
+  text size that is a window about 1,530 px wide. The 600 px follows the text
+  size only up to 1.25x, so at 150% text a 1920 px window still splits into two
+  columns of about 760 px; both are measured to keep every row inline. A page
+  also stays in one column when one of its sections can't shrink to a column's
+  width (`Ui::CardColumns::splitsAt`), so nothing overflows a column. The
+  first sections go in the left column and the rest in the right, split where
+  the two heights come closest, so reading order, Tab order and the agent's
+  answer all run down the left column, then the right. Only placing the
+  sections chooses the split, and it is chosen again only when the column count
+  or the shown sections change, or when rows stack or unstack as a resize
+  settles: a section opening or closing, or the window widening within two
+  columns, never moves one to the other column. The right column takes any odd
+  pixel, so it ends at the content's edge. The page
+  heading and its introduction span both columns.
+- **Hotkeys splits sooner and stays narrower.** Its rows sit in one card per
+  action group (the tray's separators, the command band's divider), How hotkeys
+  work closing the last. A hotkey row is a short caption and a compact key, so
+  Hotkeys uses `Ui::keyRows`: two columns from 400 px each (the default window
+  already shows them), at most 560 px each, and one column of at most 640 px,
+  so no caption sits far from its key. `ui.settings inspect` still answers one
+  Hotkeys entry with every row.
+- **Destinations stays one column.** Its forms and credentials widen with the
+  window up to the readable column; it keeps one column at every width, so its
+  right edge doesn't line up with a two-column Settings page.
+- **History's details pane takes its share in the list.** Beside the list it
+  takes 30% of the page, never less than it needs for its buttons (about
+  380 px) and never more than `scaled(560)`; its preview may grow to three
+  quarters of its width in height while the file's facts below still fit, and
+  never drops below the 260 px it had. In the
+  gallery the pane has no preview and keeps its narrow width, so the gallery
+  keeps its columns of tiles. The width at which details open over the list
+  instead is unchanged.
+- **Error log fits the minimum window.** When its table is too narrow for every
+  column, Item, then Destination, then Action give way so the message keeps
+  room (the selected entry's details still show them all). The details pane
+  takes height only once an entry is selected, and a window too short for the
+  table scrolls the page instead of squeezing the table under its pager. The
+  table uses the page's width up to where a two-column Settings page ends, and
+  its kind filter is as wide as its options.
+
+`ui.settings inspect` reports the current page's `columns` and `contentWidth`.
+
+```
+1060 (minimum)            1440 (default)                  1920 and wider
++----+--------------+     +----+------------------+       +----+-----------------+-----------------+
+|rail| Heading      |     |rail| Heading          |       |rail| Heading                           |
+|    | [section   ] |     |    | [section (880) ] |       |    | [section A    ] | [section C    ] |
+|    | [section   ] |     |    | [section       ] |       |    | [section B    ] | [section D    ] |
++----+--------------+     +----+------------------+       +----+-----------------+-----------------+
+Hotkeys, from 1440:  [Screenshots]  |  [Editing and recording] [Nothing kept as a picture + How hotkeys work]
+History list, wide:  [list .....................................]  [details: 30%, up to 560, larger preview]
+```
+
+The breakpoints were measured on catalog renders, not estimated: in a 1530 px
+window at 1.0x and a 1920 px window at 1.5x text every Settings card keeps its
+rows inline in two columns. The catalog's `widths` part renders every page at
+the minimum, default and two wide sizes at both text sizes
+([UI catalog](ui-catalog.md#window-widths)), and `responsiveLayoutFollowsTheWindow`
+in `tests/gui/test_settings_general.cpp` checks these rules at four window sizes,
+at 1.0x and (as `gui_settings_responsive_large_text`) 1.5x text: content width,
+column count, no clipping, captions on one line where their row has room and at
+the card's edge, whole dropdown text, reading and Tab order across the columns,
+and a split that holds while a section opens and across a resize.
+
 ## Navigation and window behavior
 
 The main header has the application menu and name on the left, one centered

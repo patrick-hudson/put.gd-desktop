@@ -33,7 +33,7 @@ it wrote and any `skippedCaptures`.
 ## The render-only test
 
 With `-DPUTGD_UI_CATALOG_RENDER=ON` (the Ubuntu 26.04 CI leg only), CTest
-registers five shard tests, `ui_catalog_render_1` to `_5`, and `ui_catalog_render`,
+registers six shard tests, `ui_catalog_render_1` to `_6`, and `ui_catalog_render`,
 which needs them (a CTest fixture). Each runs `tools/ci/check_catalog_render.py`,
 which renders offscreen and keeps the catalog's own checks (stepper sizes,
 review footers, state waits, no source reads). A nonzero renderer exit,
@@ -56,9 +56,10 @@ and timing; the merged report records each shard's time.
 `PUTGD_CATALOG_PARTS` names the parts a run keeps, in catalog order: `main-1`,
 `main-2` and `main-3` (the main window's states), `pages` (the 68-item History),
 `editor`, `review` (recording review, control bars, overlays and the Proton
-recovery window), `about` and `large-text`. `cmake/TestsGui.cmake` lists the
-shards: `main-1`, `main-2`, `main-3`, `pages,editor` and
-`review,about,large-text`. Without the variable, one run renders everything.
+recovery window), `about`, `widths` and `large-text`. `cmake/TestsGui.cmake`
+lists the shards: `main-1`, `main-2`, `main-3`, `pages,editor`,
+`review,large-text` and `about,widths`. Without the variable, one run renders
+everything.
 
 - Every shard builds the same session and main window first.
 - A shard keeping any main part runs all three, since each starts from the
@@ -86,7 +87,7 @@ sharded and unsharded and compare the two folders, leaving out
 On k72 (2026-11-29) one unsharded run took 229 s, and the five shards 70,
 71, 74, 54 and 35 s side by side, using about 1.4 cores together. They stay out of
 the `cpu` pool. A failed shard leaves `ui_catalog_render` unrun, and
-`tools/ci/ctest_retry.py` reruns it with the shard's retry.
+`tools/ci/ctest_retry.py` reruns it with the shard's retry. The `about,widths` shard added on 2026-12-01 took about 85 s on k72.
 
 ### Reproducible renders
 
@@ -116,6 +117,20 @@ with a `· continued` day), `history-filter-chips` and `history-filter-chips-mor
 `history-gallery-days` (gallery captions and day sections). `history-in-progress`
 shows the `In progress` section; `47-history-filtering` the blank count while a
 query loads and `43-history-no-matches` the `0 of N items` note.
+
+## Window widths
+
+The `widths` part renders every main-window page at four window sizes, 1060 × 680
+(the minimum), 1440 × 880 (the default), 1920 × 1080 and 2560 × 1440: History's
+list, gallery and gallery with details, Destinations (Proton Drive, and the
+longer S3 form as `destinations-s3-*`), and each Settings page
+(`settings-hotkeys-1920` and the like). It runs the catalog twice more as child
+processes, like `large-text`, so the images come from a fresh window whichever
+shard runs them: once at the default text size into `widths/` and once at 150%
+text into `widths-large-text/`. Each folder's `responsive-measurements.json`
+records, per state, the content column's width, how many columns each page used,
+its stacked rows, and every label that wraps with its one-line width. The rules
+these show are in [the visual language](visual-language.md#responsive-layout).
 
 ## Tray and command band
 
