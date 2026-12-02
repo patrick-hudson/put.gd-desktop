@@ -574,7 +574,8 @@ void PageComposer::showAdded(const QJsonObject& answer){
  // from the order shown, which local edits may have changed: Replace takes only the rows that were there before
  // (#2179 CodeRabbit, Sol CR-06).
  earlier_.clear();QStringList fresh;
- {const auto rows=answer.value("draft").toObject().value("rows").toArray();const int before=std::max(0,int(rows.size())-added);
+ // Only when the add added something: otherwise every row would count as earlier, and Replace would empty the draft.
+ if(added>0){const auto rows=answer.value("draft").toObject().value("rows").toArray();const int before=std::max(0,int(rows.size())-added);
   for(int i=0;i<int(rows.size());++i)(i<before?earlier_:fresh)<<rowIdOf(rows.at(i).toObject(),i);}
  int first=-1;addLines_.clear();marked_.clear();
  if(added>0){

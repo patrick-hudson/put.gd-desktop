@@ -865,7 +865,7 @@ void OperationService::checkFinished(const QString& id,std::shared_ptr<Job> shar
  const auto cancelled=job.cancelled->load()||outcome->error.code=="cancelled";
  // #2179 Sol P12: a page cancelled once the check covered some of its items keeps those covers: they are adopted
  // (journaled with the page) and its draft comes back with them, so a cancel never undoes a redaction.
- if(cancelled&&op.action==pageAction&&!job.replacedFiles.isEmpty()){job.payload={};adoptPageCovers(std::move(job),true);next();return;}
+ if(cancelled&&op.action==pageAction&&(!job.replacedFiles.isEmpty()||!job.coverLost.isEmpty())){job.payload={};adoptPageCovers(std::move(job),true);next();return;}
  if(cancelled){dropCovered();job.payload={};op.cancelled=true;returnPageDraft(op);op.advance(OperationState::Cancelled);finish(op);next();return;}
  if(!outcome->png.isEmpty()){
   // Open in editor: only the editor's sanitized PNG goes on, as for Edit & upload.
@@ -910,7 +910,8 @@ void OperationService::checkFinished(const QString& id,std::shared_ptr<Job> shar
   // #2179 Sol P12: a page whose check failed after covering some items keeps those covers on its row and draft.
   if(op.action==pageAction&&(!job.replacedFiles.isEmpty()||!job.coverLost.isEmpty())){
    job.payload={};
-   const auto failure=outcome->error.code=="page_item_changed"?outcome->error:Error{"sensitive_check_failed",QStringLiteral("Couldn't check for sensitive text, so the upload didn't start. %1").arg(outcome->error.message),{{"cause",outcome->error.code}}};
+   // A changed item, or a covered copy that couldn't be saved (image_job_io: free disk space), says so itself.
+   const auto failure=QStringList{"page_item_changed","image_job_io"}.contains(outcome->error.code)?outcome->error:Error{"sensitive_check_failed",QStringLiteral("Couldn't check for sensitive text, so the upload didn't start. %1").arg(outcome->error.message),{{"cause",outcome->error.code}}};
    adoptPageCovers(std::move(job),false,failure);next();return;
   }
   dropCovered();
@@ -948,7 +949,7 @@ void OperationService::checkFinished(const QString& id,std::shared_ptr<Job> shar
   enqueue(std::move(job));next();return;
  }
  // #2179 Sol P12: Cancel at a later item keeps the covers the check made for earlier ones.
- if(op.action==pageAction&&!job.replacedFiles.isEmpty()){job.payload={};adoptPageCovers(std::move(job),true);next();return;}
+ if(op.action==pageAction&&(!job.replacedFiles.isEmpty()||!job.coverLost.isEmpty())){job.payload={};adoptPageCovers(std::move(job),true);next();return;}
  dropCovered();
  // Cancel, or an agent's decision that never came: nothing is uploaded; the local copy follows Keep a local copy.
  // #2179: never for a page, whose own settings keep no local copy.
