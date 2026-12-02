@@ -43,6 +43,27 @@ private slots:
   QVERIFY(!store.updateRemote(page.artifact.id,"removed"));preview={};
   history.prepareDelete({item.artifact.id},[&](Error e,QJsonObject r){QVERIFY2(!e,qPrintable(e.message));preview=r;});PUTGD_TRY_VERIFY(!preview.isEmpty());
   QVERIFY(pagesOf(preview.value("targets").toArray().first().toObject()).isEmpty());
+  // #2179 CodeRabbit: a Retry of the page still uploading after a first copy that may be online (secondCopy) keeps the
+  // page named, as not deletable: the first copy can still show the item.
+  pageOp.id="page-operation-2";pageOp.items.first().artifact.id="page-history-id-2";pageOp.items.first().uploadStatus="uploading";pageOp.items.first().remoteStatus="not_requested";
+  pageOp.items.first().page["secondCopy"]=true;QVERIFY(!store.saveOperation(pageOp));preview={};
+  history.prepareDelete({item.artifact.id},[&](Error e,QJsonObject r){QVERIFY2(!e,qPrintable(e.message));preview=r;});PUTGD_TRY_VERIFY(!preview.isEmpty());
+  onPages=pagesOf(preview.value("targets").toArray().first().toObject());QCOMPARE(onPages.size(),1);
+  QCOMPARE(onPages.first().toObject().value("historyId").toString(),QString("page-history-id-2"));QVERIFY(!onPages.first().toObject().value("deletable").toBool());
+  QCOMPARE(onPages.first().toObject().value("note").toString(),QString("secondCopy"));
+ }
+ // #2179 CodeRabbit: History is scanned in batches by keyset, so a record another request removes between two batches
+ // never shifts a later record (a page holding the item) out of the scan, as OFFSET did.
+ void aScanBatchNeverSkipsARecordAfterARemoval() {
+  QTemporaryDir d;HistoryStore store(d.filePath("history.sqlite"));
+  for(int i=0;i<3;++i){Operation op;op.id=QString("op-%1").arg(i);op.action="clipboard";op.created=QString("2026-11-30T00:0%1:00.000Z").arg(3-i);
+   OperationItem item;item.artifact.id=QString("item-%1").arg(i);item.artifact.name="step.png";item.artifact.mime="image/png";item.artifact.category="images";item.artifact.bytes=5;item.artifact.sha256=QString(64,'a');
+   item.uploadStatus="failed";op.items.append(item);QVERIFY(!store.saveOperation(op));}
+  HistoryQuery query;query.limit=2;const auto first=store.list(query);QVERIFY(!first.error);QCOMPARE(first.records.size(),2);
+  // The first record goes away between the batches.
+  QVERIFY(!store.forget({"item-0"},{}));
+  const auto last=first.records.last().toObject();query.afterCreated=last.value("created").toString();query.afterId=last.value("id").toString();
+  const auto next=store.list(query);QVERIFY(!next.error);QCOMPARE(next.records.size(),1);QCOMPARE(next.records.first().toObject().value("id").toString(),QString("item-2"));
  }
 };
 QTEST_GUILESS_MAIN(PageHistory)

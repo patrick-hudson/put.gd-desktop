@@ -236,9 +236,11 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   const auto oneLine=[](const QString& text){return !text.contains('\n')&&!text.contains('\r');};
   if(method=="page.share") {
    const auto whole=[&](const char* key){return p[key].isDouble()&&p[key].toDouble()>=0&&p[key].toDouble()==double(p[key].toInteger());};
-   bool valid=fields(p,{},{"items","fromDraft","revision","expectRevision","title","profileId","encrypt","sensitiveText"})&&(p.contains("items")!=p.contains("fromDraft"))
+   bool valid=fields(p,{},{"items","fromDraft","revision","expectRevision","destinationFingerprint","title","profileId","encrypt","sensitiveText"})&&(p.contains("items")!=p.contains("fromDraft"))
     &&(!p.contains("fromDraft")||p["fromDraft"]==true)&&(!p.contains("title")||(p["title"].isString()&&p["title"].toString().size()<=PageService::maximumTitle&&oneLine(p["title"].toString())))
-    &&(!p.contains("profileId")||string(p,"profileId",64))&&(!p.contains("sensitiveText")||p["sensitiveText"]=="prompt"||p["sensitiveText"]=="report")
+    &&(!p.contains("profileId")||string(p,"profileId",64))
+    // #2179: the fingerprint of the destination the window showed, only with fromDraft.
+    &&(!p.contains("destinationFingerprint")||(p.contains("fromDraft")&&string(p,"destinationFingerprint",64)))&&(!p.contains("sensitiveText")||p["sensitiveText"]=="prompt"||p["sensitiveText"]=="report")
     // #2179: the draft revision the window showed (expectRevision, or its older name revision), only with fromDraft:
     // a whole number.
     &&(!p.contains("revision")||(p.contains("fromDraft")&&whole("revision")))&&(!p.contains("expectRevision")||(p.contains("fromDraft")&&whole("expectRevision")))

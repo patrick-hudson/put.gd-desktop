@@ -133,6 +133,14 @@ private slots:
   QStringList lines;for(auto* label:both->findChildren<QLabel*>("deleteConfirmationPagesLine"))lines.append(label->text());
   QVERIFY2(lines.contains("forget-menu.png is also on an untitled page (3 items), which keeps its own copy. Delete that page to take it down."),qPrintable(lines.join('|')));
   QVERIFY2(lines.contains("If “Reset a destination” can't be deleted, the selected items stay visible on it."),qPrintable(lines.join('|')));
+  // #2179 CodeRabbit: a page in the deletion with a second copy (or a partial one) keeps it even when the deletion
+  // succeeds, and the confirmation says so, beside the failure line.
+  auto twice=onPages.first().toObject();twice["note"]="secondCopy";
+  const auto deleted=HistoryWindow::pagesLine({QJsonArray{twice}},1,{"page-1"});
+  QVERIFY2(deleted.contains("If “Reset a destination” can't be deleted, the selected item stays visible on it."),qPrintable(deleted.join('|')));
+  QVERIFY2(deleted.contains("“Reset a destination” may have a second copy put.gd can't delete, which deleting it doesn't take down."),qPrintable(deleted.join('|')));
+  auto partial=onPages.first().toObject();partial["state"]="partial";
+  QVERIFY2(HistoryWindow::pagesLine({QJsonArray{partial}},1,{"page-1"}).contains("“Reset a destination” may have a partial copy put.gd can't delete, which deleting it doesn't take down."),"partial");
   // On several pages, the item asks to delete only the pages put.gd can delete, and names what to do about the rest.
   auto unsure=untitled;unsure["state"]="unknown";unsure["deletable"]=false;unsure["destinationLabel"]="Archive";auto kept=onPages.first().toObject();kept["historyId"]="page-3";kept["title"]="Onboarding";kept["deletable"]=false;kept["destinationLabel"]="Proton Drive";
   std::unique_ptr<QDialog> several(HistoryWindow::deletionConfirmation(&parent,{{"targets",QJsonArray{QJsonObject{{"historyId","item-1"},{"receipt",receipt},{"onPages",QJsonArray{onPages.first(),unsure,kept}}}}}},{{"item-1","step.png"}},{}));

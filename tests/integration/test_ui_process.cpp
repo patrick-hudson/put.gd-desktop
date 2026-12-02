@@ -96,6 +96,21 @@ private slots:
   QCOMPARE(result["command"].toString(),QString("moveDestination"));QCOMPARE(result["params"].toObject(),QJsonObject({{"direction","up"}}));QCOMPARE(launches,1);
   bool stopped=false;controller.shutdown([&]{stopped=true;});PUTGD_TRY_VERIFY(stopped);
  }
+ // #2179 CodeRabbit: a window answering after the command deadline (a Share waiting on page.share) keeps running. The
+ // caller already heard ui_command_timeout; the late result is dropped, never taken as a protocol error that stops the
+ // window and everything open in it.
+ void aLateCommandResultKeepsTheWindow(){
+  qputenv("PUTGD_TEST_UI_MODE","command-late");UiProcessController controller("/unused/test.sock","epoch",helper(),valid);controller.setCommandDeadlineForTesting(200);
+  int exits=0;connect(&controller,&UiProcessController::helperPidChanged,this,[&](qint64 pid){if(!pid)++exits;});
+  bool shown=false;controller.activate("settings",[&](Error e){QVERIFY(!e);shown=true;});PUTGD_TRY_VERIFY(shown);
+  Error error;bool done=false;controller.command("moveDestination",{{"direction","up"}},[&](Error e,QJsonObject){error=e;done=true;});
+  PUTGD_TRY_VERIFY(done);QCOMPARE(error.code,QString("ui_command_timeout"));
+  // The late result arrives at 600 ms.
+  PUTGD_COMPARE_STEADY(exits,0,1200);
+  done=false;controller.command("moveDestination",{{"direction","down"}},[&](Error e,QJsonObject){error=e;done=true;});PUTGD_TRY_VERIFY(done);QVERIFY2(!error,qPrintable(error.code));
+  QCOMPARE(exits,0);
+  bool stopped=false;controller.shutdown([&]{stopped=true;});PUTGD_TRY_VERIFY(stopped);
+ }
  void helperExitFailsOutstandingCommands(){
   qputenv("PUTGD_TEST_UI_MODE","command-crash");UiProcessController controller("/unused/test.sock","epoch",helper(),valid);
   bool shown=false;controller.activate("settings",[&](Error){shown=true;});PUTGD_TRY_VERIFY(shown);

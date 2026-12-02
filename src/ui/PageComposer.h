@@ -162,7 +162,8 @@ private:
  // The save on its way (0 when none): an answer for any other is a repeat or out of date, and only its draft counts.
  quint64 saveCount_=0,inFlightSave_=0;
  // After an add: the new rows (marked for a moment), the count before, and the add's lines until the next change.
- QSet<int> marked_;int earlier_=0;QList<Line> addLines_;QTimer* markTimer_=nullptr;
+ // The rows that were in the draft before the last add (by rowId): what Replace the earlier N removes.
+ QSet<int> marked_;QStringList earlier_;QList<int> earlierRows()const;QList<Line> addLines_;QTimer* markTimer_=nullptr;
  // A refusal or outcome in the status area ("Nothing was shared.", an admission error), until the next change.
  QString status_;bool statusError_=false;
  // Captions that had nowhere to go (another writer removed their rows): named in their own line until the next edit, so

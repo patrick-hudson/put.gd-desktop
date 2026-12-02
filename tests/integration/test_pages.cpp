@@ -415,6 +415,33 @@ private slots:
  // admission), and nothing holds the draft meanwhile. While the share's item lookup is held, a set, an add and a discard
  // are each answered at once; when the lookup finishes, nothing is shared and the caller hears page_draft_conflict. A
  // second Share of the revision being shared is refused (P15).
+ // #2179 CodeRabbit: Share names the destination as the window showed it (its fingerprint). One changed before admission
+ // (another workspace or bucket) is refused like a changed draft, never sent there; unchanged, the share goes ahead.
+ void aShareToAChangedDestinationIsRefused() {
+  Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto first=f.upload("one.png",png('a'));
+  const auto get=[&]{return f.call([&](JsonReply r){f.pages->draft("get",{},r);});};
+  QVERIFY(!f.call([&](JsonReply r){f.pages->draft("set",{{"draft",QJsonObject{{"rows",QJsonArray{QJsonObject{{"historyId",first}}}}}},{"revision",get().value("revision").toDouble()}},r);}).contains("error"));
+  const auto fingerprintOf=[&]{for(const auto& v:get().value("destinations").toArray())if(v.toObject().value("profileId")=="test")return v.toObject().value("fingerprint").toString();return QString();};
+  const auto shown=fingerprintOf();QVERIFY(!shown.isEmpty());
+  const auto entered=std::make_shared<std::atomic_bool>(false);const auto released=std::make_shared<std::atomic_bool>(false);
+  f.pages->setAdmissionGateForTesting([entered,released]{entered->store(true);for(int i=0;i<2000&&!released->load();++i)std::this_thread::sleep_for(std::chrono::milliseconds(10));});
+  auto ungate=qScopeGuard([&]{released->store(true);f.pages->setAdmissionGateForTesting({});});
+  const auto before=f.provider->count();
+  Error shareError;QString operation;bool done=false;
+  f.pages->share({{"fromDraft",true},{"expectRevision",get().value("revision").toDouble()},{"profileId","test"},{"destinationFingerprint",shown}},[&](Error e,QJsonObject r){shareError=e;operation=r.value("operationId").toString();done=true;});
+  PUTGD_TRY_VERIFY(entered->load());
+  // The destination is edited while the items are checked.
+  {auto doc=f.settings->document();auto profiles=doc.value("profiles").toArray();auto profile=profiles[0].toObject();profile["settings"]=QJsonObject{{"workspace","another-workspace"}};profiles[0]=profile;doc["profiles"]=profiles;
+   QVERIFY(f.settings->save(doc,f.settings->revision()));}
+  QVERIFY(fingerprintOf()!=shown);
+  released->store(true);
+  PUTGD_TRY_VERIFY(done);QCOMPARE(shareError.code,QString("page_draft_conflict"));QVERIFY(operation.isEmpty());
+  PUTGD_COMPARE_STEADY(f.provider->count(),before,300);QCOMPARE(f.operations->diagnostics()["activeOperations"].toInt(),0);
+  f.pages->setAdmissionGateForTesting({});
+  const auto [error,id]=f.share({{"fromDraft",true},{"expectRevision",get().value("revision").toDouble()},{"profileId","test"},{"destinationFingerprint",fingerprintOf()}});
+  QVERIFY2(!error,qPrintable(error.message));QCOMPARE(f.wait(id).stateName(),QString("completed"));
+ }
  void aDraftChangedDuringAdmissionIsNeverShared() {
   Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());
   const auto first=f.upload("one.png",png('a')),second=f.upload("two.png",png('b'));

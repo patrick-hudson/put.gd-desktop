@@ -445,7 +445,7 @@ void PageService::admit(const QJsonObject& params,JsonReply given) {
    found->append(source);
   }
   return QJsonObject{};
- },[this,fromDraft,draftAtAdmission,title,profileId,choice,passphrase,sensitive,startRevision,cleanupAtStart,found,reply](Error e,QJsonObject) mutable {
+ },[this,fromDraft,draftAtAdmission,title,profileId,choice,passphrase,sensitive,startRevision,cleanupAtStart,found,reply,shownFingerprint=params.value("destinationFingerprint").toString()](Error e,QJsonObject) mutable {
   // Compare-and-swap (Sol S33, S36): the draft must still be the snapshot checked, at its revision and with the same
   // rows (rowId and source) in the same order; otherwise nothing is admitted. From here to sharePage everything runs
   // on this thread, where every draft write commits, so the draft can't move in between; it is checked again there.
@@ -499,7 +499,9 @@ void PageService::admit(const QJsonObject& params,JsonReply given) {
    QJsonArray kept;for(const auto& s:sources)kept.append(QJsonObject{{"historyId",s.historyId},{"caption",s.caption},{"name",s.name},{"type",s.type},{"bytes",double(s.bytes)},{"sha256",s.sha256}});
    admission.draft={{"title",title},{"profileId",profileId},{"encrypt",encrypt},{"rows",kept},{"fromPage",""},{"editKind",""}};
   }
-  if(fromDraft&&moved(draftAtAdmission,startRevision)){conflict(reply);return;}
+  // The same check names the destination too: one changed since the window showed it (another bucket, say) is not
+  // where the person meant the page to go. sharePage reads that same profile below, on this thread.
+  if(fromDraft&&(moved(draftAtAdmission,startRevision)||(!shownFingerprint.isEmpty()&&destination.value("fingerprint").toString()!=shownFingerprint))){conflict(reply);return;}
   operations_.pinSources(pins);admission.pins=pins;
   operations_.sharePage(std::move(admission),[this,fromDraft,startRevision,reply](Error error,QJsonObject result){
    // Accepted: the draft moves into the page operation and is cleared here, unless it changed meanwhile.

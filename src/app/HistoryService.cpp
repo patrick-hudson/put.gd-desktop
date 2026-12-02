@@ -344,6 +344,8 @@ QJsonArray HistoryService::livePages(const HistoryStore& store,const ProviderReg
    else if(partials)state=QStringLiteral("partial");
    else if(status=="uploaded"||status=="unknown")state=status;
    else if(partials||sftpCleanupUnconfirmed(record,operations.find(record.value("operationId").toString())))state=QStringLiteral("partial");
+   // A Retry still uploading after a first copy that may be online (secondCopy): that copy stays named, not deletable.
+   else if(secondCopy)state=QStringLiteral("unknown");
    else continue;
    bool deletable=false;
    // A page whose deletion is already running, didn't finish, or saved its progress for Retry deletion isn't offered
@@ -367,8 +369,9 @@ QJsonArray HistoryService::livePages(const HistoryStore& store,const ProviderReg
    if(page.value("secondCopy").toBool())live["note"]=QStringLiteral("secondCopy");
    pages.append(live);
   }
-  query.offset+=found.records.size();
-  if(found.records.isEmpty()||query.offset>=found.total)break;
+  // Paged by keyset, not OFFSET: a record another request removes meanwhile never shifts a later page out of the scan.
+  if(found.records.size()<query.limit)break;
+  const auto last=found.records.last().toObject();query.afterCreated=last.value("created").toString();query.afterId=last.value("id").toString();
  }
  return pages;
 }

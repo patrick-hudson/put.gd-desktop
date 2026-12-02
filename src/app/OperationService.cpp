@@ -1732,6 +1732,8 @@ QJsonArray OperationService::pageDestinations() const {
   const auto provider=providers_.find(providerId);
   const auto caps=provider?provider->capabilities(destination):ProviderCapabilities{};
   QJsonObject entry{{"profileId",id},{"label",profile.value("label").toString(id)},{"provider",providerId}};
+  {const QJsonObject where{{"provider",providerId},{"settings",profile.value("settings")},{"credentials",profile.value("credentials")},{"encrypt",profile.value("encrypt")}};
+   entry["fingerprint"]=QString::fromLatin1(QCryptographicHash::hash(QJsonDocument(where).toJson(QJsonDocument::Compact),QCryptographicHash::Sha256).toHex().left(32));}
   if(!provider)entry["pageUnavailable"]=QStringLiteral("This destination is unavailable.");
   else if(!caps.pageUnavailable.isEmpty())entry["pageUnavailable"]=caps.pageUnavailable;
   QJsonObject check;QString passphrase;const auto mode=profile.value("encrypt").toObject().value("mode").toString(QStringLiteral("off"));

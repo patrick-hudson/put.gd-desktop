@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QTimer>
 #include <cstdio>
+#include <utility>
 #include <fcntl.h>
 #include <unistd.h>
 using namespace putgd;
@@ -41,6 +42,9 @@ int main(int argc,char**argv){
   else if(type=="invalidated"){if(mode=="cancel")QTimer::singleShot(50,&app,[&,seq]{control.send("observed",{{"replyTo",seq}});});else control.send("observed",{{"replyTo",seq}});}
   else if(type=="command"){
    if(mode=="command-crash"){app.exit(77);return;}
+   // The first command answers after 600 ms (past a short test deadline), later ones at once.
+   static bool late=mode=="command-late";
+   if(std::exchange(late,false)){QTimer::singleShot(600,&app,[&control,seq,payload]{control.send("commandResult",{{"replyTo",seq},{"error",QJsonObject{{"code",""},{"message",""},{"details",QJsonObject{}}}},{"result",QJsonObject{{"command",payload["command"]},{"params",payload["params"]}}}});});return;}
    control.send("commandResult",{{"replyTo",seq},{"error",QJsonObject{{"code",""},{"message",""},{"details",QJsonObject{}}}},{"result",QJsonObject{{"command",payload["command"]},{"params",payload["params"]}}}});
   }
   else if(type=="shutdown")app.quit();

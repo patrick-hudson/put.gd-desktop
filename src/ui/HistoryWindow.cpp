@@ -2594,6 +2594,17 @@ QStringList HistoryWindow::pagesLine(const QList<QJsonArray>& onPages,int items,
   const auto which=deleting.size()>3?QString("one of the %1 pages in this deletion, including %2,").arg(deleting.size()).arg(join(names,"and")):join(names,"or");
   const auto stay=itemsOnDeleting==1?QStringLiteral("the selected item stays visible on it."):QStringLiteral("the selected items stay visible on it.");
   lines<<"If "+which+" can't be deleted, "+(deleting.size()==1?stay:itemsOnDeleting==1?QStringLiteral("the selected item stays visible there."):QStringLiteral("the selected items on it stay visible there."));
+  // #2179: a second or partial copy of a page in this deletion stays even when the deletion succeeds.
+  QList<QJsonObject> left;bool seconds=false,partials=false;
+  for(const auto& page:std::as_const(deleting)){const bool second=!page.value("note").toString().isEmpty()||page.value("note").toBool()||page.value("secondCopy").toBool();const bool partial=page.value("state").toString()=="partial";
+   if(second||partial){left.append(page);seconds|=second;partials|=partial;}}
+  if(!left.isEmpty()){
+   QStringList leftNames;for(const auto& page:left.mid(0,3))leftNames.append(name(page));
+   auto which=left.size()>3?QString("%1 pages in this deletion, including %2,").arg(left.size()).arg(join(leftNames,"and")):join(leftNames,"and");which[0]=which[0].toUpper();
+   const auto what=left.size()==1?(seconds&&partials?QStringLiteral("a second copy and a partial copy"):seconds?QStringLiteral("a second copy"):QStringLiteral("a partial copy"))
+                                  :(seconds&&partials?QStringLiteral("second or partial copies"):seconds?QStringLiteral("second copies"):QStringLiteral("partial copies"));
+   lines<<which+" may have "+what+" put.gd can't delete, which deleting "+(left.size()==1?QStringLiteral("it"):QStringLiteral("them"))+" doesn't take down.";
+  }
  }
  return lines;
 }
