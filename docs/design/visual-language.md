@@ -319,14 +319,18 @@ command band and the status band don't change with them.
   instead is unchanged.
 - **Error log fits the minimum window.** When its table is too narrow for every
   column, Item, then Destination, then Action give way so the message keeps
-  room (the selected entry's details still show them all). The details pane
+  room (the selected entry's details still show them all), and a selected
+  entry's next steps go under each other, in order, when they don't fit side by
+  side. Resizing a column by hand counts: the columns give way by the widths they
+  have. The details pane
   takes height only once an entry is selected, and a window too short for the
   table scrolls the page instead of squeezing the table under its pager. The
   table uses the page's width up to where a two-column Settings page ends, and
   its kind filter is as wide as its options.
 
-`ui.settings inspect` reports a form page's `columns` and `contentWidth` (the
-Error log page, which isn't a form, answers `1` and `0`).
+`ui.settings inspect` reports `columns` and `contentWidth` for the form page on
+screen; for another page, or the Error log, which isn't a form, it leaves them
+out rather than give a stale width.
 
 ```
 1060 (minimum)            1440 (default)                  1920 and wider
