@@ -501,10 +501,11 @@ private slots:
   OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());HistoryStore journal(operations.databasePath());
   auto drain=qScopeGuard([&]{provider->deferUploads=false;for(auto complete:provider->completions)complete();provider->completions.clear();});
   QString id;operations.invoke("clipboard",[&](Error e,QJsonObject r){QVERIFY(!e);id=r["operationId"].toString();});
-  // All four transfer at once; they finish in the reverse of the order they started.
+  // All four transfer at once; they finish last file first, whatever order they started in.
   PUTGD_TRY_COMPARE(provider->completions.size(),4);
   for(int done=0;done<4;++done) {
-   const auto request=provider->requests.takeLast();provider->completions.takeLast()();
+   int next=0;for(int i=1;i<provider->requests.size();++i)if(provider->requests[i].artifact.name>provider->requests[next].artifact.name)next=i;
+   const auto request=provider->requests.takeAt(next);provider->completions.takeAt(next)();
    if(mode=="list"){if(done<3)PUTGD_COMPARE_STEADY(source.copies,0,100);continue;}
    // each_link: this file's own link, alone, as soon as it finished.
    PUTGD_TRY_COMPARE(source.copiedTexts.size(),done+1);
@@ -514,9 +515,9 @@ private slots:
   const auto op=journal.operation(id);QCOMPARE(op.items.size(),4);QStringList links;for(const auto& item:op.items)links.append(item.link());
   QCOMPARE(op.copy["links"].toInt(),4);QCOMPARE(op.copy["copied"].toInt(),4);
   if(mode=="list"){QCOMPARE(source.copiedTexts,QStringList{links.join('\n')});QVERIFY(!op.copy.contains("separately"));return;}
-  // Every file's link once; the clipboard ends with the file that finished last.
-  auto copied=source.copiedTexts;copied.sort();auto expected=links;expected.sort();QCOMPARE(copied,expected);
-  QCOMPARE(source.copied.text,source.copiedTexts.last());QVERIFY(op.copy["separately"].toBool());
+  // Every file's link once, in finish order; the clipboard ends with the file that finished last, the first.
+  QStringList finishOrder;for(auto it=links.crbegin();it!=links.crend();++it)finishOrder.append(*it);
+  QCOMPARE(source.copiedTexts,finishOrder);QCOMPARE(source.copied.text,links.first());QVERIFY(op.copy["separately"].toBool());
  }
  // #2180: a pasted link must render as what it is. Image syntax only where a browser draws the
  // linked bytes; a file name can never end the link text, start markup or split the line.

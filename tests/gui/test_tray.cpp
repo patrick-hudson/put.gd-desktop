@@ -176,6 +176,14 @@ private slots:
   QCOMPARE(TrayController::completionMessage(operation,false),QString("4 files uploaded. 4 links copied as Markdown one at a time."));
   {auto info=copy(4,1,false);info["separately"]=true;operation["copy"]=info;}
   QCOMPARE(TrayController::completionMessage(operation,false),QString("4 files uploaded. Link copied to clipboard."));
+  // Some copied, then a clipboard change or a failed copy stopped the rest: say how many, and where the rest are.
+  operation["copyStatus"]="partial";{auto info=copy(4,2,false);info["separately"]=true;operation["copy"]=info;}
+  QCOMPARE(TrayController::completionMessage(operation,false),QString("4 files uploaded. 2 of 4 links copied to clipboard one at a time. Copy the rest from History."));
+  operation["copy"]=copy(4,1,false);
+  QCOMPARE(TrayController::completionMessage(operation,false),QString("4 files uploaded. 1 of 4 links copied to clipboard. Copy the rest from History."));
+  {auto info=copy(4,2,false);info["separately"]=true;info["format"]="markdown";operation["copy"]=info;}
+  QCOMPARE(TrayController::completionMessage(operation,false),QString("4 files uploaded. 2 of 4 links copied as Markdown one at a time. Use Copy as Markdown in History for the rest."));
+  operation["copyStatus"]="copied";
   operation["items"]=QJsonArray{item("https://a#v1.k",true),item("https://b#v1.k",true)};
   // Several links that weren't copied are spoken of in the plural.
   operation["copyStatus"]="suppressed";operation["copy"]=copy(2,0,false);
