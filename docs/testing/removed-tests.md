@@ -120,6 +120,12 @@ Qt Wayland's display teardown, so a cancelled or finished countdown was
 reported as `delay_unavailable` at its deadline. #1423 fixed the helper and
 removed the test; see [capture monitor, delay and repeat](../design/capture-delay.md#the-countdown).
 
+## Flaky checks removed later
+
+| Pull request | What went | What no longer gets caught |
+| --- | --- | --- |
+| [#2270](https://github.com/patrick-hudson/put.gd-desktop/pull/2270) | In `scroll_capture_x11`'s `theUserScrollsAndNothingIsInjected`, the two checks that judged why a "you scroll" capture fell from 60 to 30 frames a second: whichever thread fell behind (the loop, or the source's grab or copy thread) had to spend at least a tenth of the fallback windows waiting for a CPU, and the loop's own CPU and wait times had to account for the frames it missed (#1535). | A fallback on an idle host, or frames counted as missed that weren't, can now pass. The checks also failed correct fallbacks when the display server, not put.gd's helper, was kept from a CPU: on d69, with Xvfb stopped 80 ms of every 100, they failed 10 of 10 runs. On builds without sanitizers, the test still fails when the thread that fell behind was measured needing more CPU a frame than its budget (one frame interval, two for the loop on an unoptimized build). It still checks the exact image, no skipped frames and no injected input. |
+
 ## Removed with the code they tested
 
 | Pull request | What went | What no longer gets caught |
@@ -138,7 +144,7 @@ Purely visual changes are not compared at any stage.
 
 ## If a regression shows up
 
-Find the row in either round that covers it. To bring a test back, take it from
+Find the row that covers it, in either round or under "Flaky checks removed later". To bring a test back, take it from
 the pull request that removed it, with `git revert` for a whole batch or by
 copying the one function. Most second-round removals are functions or rows in
 files that still exist; copy those from the pull request's parent commit. Fix any flakiness before it returns, and keep it only if it meets

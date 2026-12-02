@@ -16,7 +16,9 @@ public:
  std::optional<quint64> copiedRevision;
  quint64 clipboardRevision() const override {return revision;}
  std::optional<quint64> lastCopyRevision() const override {return copiedRevision;}
- QJsonObject capabilities() const override {return {{"region",true},{"clipboardImport",QJsonArray{"files","image","text"}},{"clipboardResult",QJsonArray{"files","image","text"}}};}
+ // The desktop's hotkey report (capabilities()["shortcuts"]); left out while empty.
+ QJsonObject shortcuts;
+ QJsonObject capabilities() const override {QJsonObject c{{"region",true},{"clipboardImport",QJsonArray{"files","image","text"}},{"clipboardResult",QJsonArray{"files","image","text"}}};if(!shortcuts.isEmpty())c["shortcuts"]=shortcuts;return c;}
  // The region selection mode each acquisition saw (#629), in order.
  QList<bool> screenshotFirst;
  void acquire(const QString&,const ResourceLimits&,std::function<void(PayloadResult)> cb) override {++reads;screenshotFirst.append(regionScreenshotFirst_);if(defer)acquisitions.append(cb);else cb({payload,{}});}

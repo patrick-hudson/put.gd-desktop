@@ -322,11 +322,14 @@ def repeated_labels(labels, view, *, threshold=.85):
             if len(best) == 1:
                 counts[best[0]] = counts.get(best[0], 0) + 1
             else:
-                shared.append(best)
+                shared.append((normal(line['text']), best))
     # A cut line that starts several labels alike ("Capture scrolling regio…") is whichever of them
-    # has the fewest lines yet, so it is no second row of one, but two such lines still are.
-    for best in shared:
-        label = min(best, key=lambda label: counts.get(label, 0))
+    # has the fewest lines yet, so it is no second row of one. A line that reads the same as an
+    # earlier cut line is that line's row again, so two such lines are still a repeat.
+    resolved = {}
+    for text, best in shared:
+        label = resolved.get(text) or min(best, key=lambda label: counts.get(label, 0))
+        resolved[text] = label
         counts[label] = counts.get(label, 0) + 1
     return [label for label in labels if counts.get(label, 0) > 1]
 

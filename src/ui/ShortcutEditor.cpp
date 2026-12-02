@@ -2,6 +2,7 @@
 #include "ShortcutKeyboard.h"
 #include "PreferenceRows.h"
 #include "Ui.h"
+#include "core/CommandText.h"
 #include "core/Settings.h"
 #include <QApplication>
 #include <QFormLayout>
@@ -29,13 +30,19 @@ QString actualBinding(const QJsonValue& actual) {
  for(const auto& value:actual.toArray())if(!value.toString().isEmpty())bindings.append(value.toString());
  return bindings.join(" / ");
 }
+// The desktop's binding in words, as the tray and menus write it: the configured key
+// where the desktop holds what was asked (Ctrl+Shift+1, not KDE's Ctrl+!).
+QString shownBinding(const QJsonObject& entry) {
+ QStringList keys;for(const auto& key:commandtext::boundHotkeys(entry))keys<<commandtext::hotkeyText(key);
+ return keys.join(" / ");
+}
 // shown is false where the page-level status already says it (nothing reported
 // yet, shortcuts unavailable on this desktop) or the field does (Disabled).
 struct BindingPresentation { QString text;const char* tone;bool shown=true; };
 BindingPresentation bindingPresentation(const QJsonObject& status,const QJsonObject& entry) {
  const auto state=entry["state"].toString();
  const auto error=entry["error"].isObject()?entry["error"].toObject()["code"].toString():entry["error"].toString();
- const auto actual=actualBinding(entry["actual"]);
+ const auto actual=shownBinding(entry);
  if(state=="recording")return {"Paused  ·  Recording a hotkey.","muted"};
  if(error=="disabled"||(state=="unbound"&&entry["requested"].toString().isEmpty()))
   return {"Disabled  ·  No hotkey is assigned.","muted",false};
@@ -70,15 +77,18 @@ ShortcutEditor::ShortcutEditor(QWidget* parent):QWidget(parent) {
  refresh_=new QPushButton("Check hotkeys again",this);refresh_->setObjectName("refreshShortcutSupport");Ui::role(refresh_,"textAction");refresh_->setToolTip("Recheck registered desktop hotkeys");statusRow->addWidget(refresh_,0,Qt::AlignVCenter);
  connect(refresh_,&QPushButton::clicked,this,[this]{if(refreshAction_)refreshAction_();});
  recordingStatus_=new QLabel(this);recordingStatus_->setObjectName("shortcutRecordingStatus");recordingStatus_->setAccessibleName("Hotkey recording status");recordingStatus_->setWordWrap(true);Ui::role(recordingStatus_,"status");layout->addWidget(recordingStatus_);recordingStatus_->hide();
- auto* card=new Ui::Surface("surface");card->setProperty("preferenceCard",true);card->setObjectName("shortcutPreferenceCard");auto* cardBox=new QVBoxLayout(card);cardBox->setContentsMargins(0,0,0,0);cardBox->setSpacing(0);auto* form=new QFormLayout;Ui::styleForm(form);form->setHorizontalSpacing(0);form->setVerticalSpacing(0);cardBox->addLayout(form);layout->addWidget(card);
+ // One card per action group (the tray's separators, the bar's divider); How hotkeys work ends the last.
+ // They share one column, or flow into two on a wide window: the groups in their reading order.
+ auto* groups=new QWidget(this);groups->setObjectName("shortcutGroups");auto* flow=new Ui::CardColumns(groups);flow->setRule(Ui::keyRows);flow->setSpacing(space(Space::m));layout->addWidget(groups);
+ QFormLayout* form=nullptr;int cards=0;
+ const auto newCard=[&]{auto* card=new Ui::Surface("surface");card->setProperty("preferenceCard",true);card->setObjectName(cards++?QString("shortcutPreferenceCard%1").arg(cards):QString("shortcutPreferenceCard"));auto* cardBox=new QVBoxLayout(card);cardBox->setContentsMargins(0,0,0,0);cardBox->setSpacing(0);form=new QFormLayout;Ui::styleForm(form);form->setHorizontalSpacing(0);form->setVerticalSpacing(0);cardBox->addLayout(form);flow->addWidget(card);};
  // The command names and groups the main window and tray use (Settings::actionTable).
  QHash<QString,QString> labels;for(const auto& command:Settings::actionTable())labels.insert(command.action,command.label);
- auto* helpToggle=new QToolButton(this);helpToggle->setObjectName("shortcutHelpToggle");helpToggle->setText("How hotkeys work");Ui::disclosure(helpToggle);helpToggle->setProperty("uiFlush",true);auto* help=new QLabel("Click a hotkey field, press one key with optional modifiers, then release all keys. Escape cancels; × turns the hotkey off. Changes save automatically. Your desktop confirms each binding and reports conflicts below.",this);help->setObjectName("shortcutHelp");help->setWordWrap(true);Ui::role(help,"muted");help->hide();connect(helpToggle,&QToolButton::toggled,this,[help](bool open){help->setVisible(open);});
  const auto defaultActions=Settings::defaults()["actions"].toObject();
  int group=0;
  for(const auto& action:Settings::shortcutOrder()) {
   // A gap at each group boundary, as the tray's separators and the bar's divider.
-  if(Settings::actionGroup(action)!=group){group=Settings::actionGroup(action);auto* gap=new QWidget(card);gap->setObjectName("shortcutGroupGap");gap->setFixedHeight(space(Space::m));gap->setFocusPolicy(Qt::NoFocus);form->addRow(gap);}
+  if(!form||Settings::actionGroup(action)!=group){group=Settings::actionGroup(action);newCard();}
   auto* field=new QWidget(this);auto* fieldLayout=new QVBoxLayout(field);fieldLayout->setContentsMargins(0,0,0,0);fieldLayout->setSpacing(space(Space::s));
   auto* row=new QHBoxLayout;fieldLayout->addLayout(row);
   auto* input=new QLineEdit(field);input->setObjectName("shortcut"+title(action));input->setAccessibleName(action+" hotkey");input->setReadOnly(true);input->setFrame(false);input->setPlaceholderText("Not set");input->setAccessibleDescription("Select this field, press a key combination, then release all keys. Press Esc to cancel.");editors_[action]=input;
@@ -92,6 +102,8 @@ ShortcutEditor::ShortcutEditor(QWidget* parent):QWidget(parent) {
   auto* wrapper=new QWidget;wrapper->setProperty("preferenceRow",true);wrapper->setProperty("preferenceResponsive",true);field->setProperty("preferenceChoiceValue",true);field->setProperty("preferenceShortcutValue",true);auto* rowBox=new QVBoxLayout(wrapper);rowBox->setContentsMargins(space(Space::l),space(Space::s),space(Space::l),space(Space::s));auto* line=new QHBoxLayout;line->setContentsMargins(0,0,0,0);rowBox->addLayout(line);line->setSpacing(space(Space::l));auto* caption=Ui::settingLabel(label,{},input,this);caption->setMaximumHeight(QWIDGETSIZE_MAX);for(auto* text:caption->findChildren<QLabel*>())text->setWordWrap(true);wrapper->setProperty("preferenceLabel",QVariant::fromValue(static_cast<QObject*>(caption)));line->addWidget(caption,1,Qt::AlignTop);line->addWidget(field,0,Qt::AlignTop);form->addRow(wrapper);input->setAccessibleDescription(input->accessibleDescription()+" Default: "+(defaultShortcut.isEmpty()?QString("unassigned"):defaultShortcut)+".");
   input->setAccessibleName(labels.value(action)+" hotkey");
  }
+ // Created after the rows, so Tab reaches it after every hotkey (it ends the last card).
+ auto* helpToggle=new QToolButton(this);helpToggle->setObjectName("shortcutHelpToggle");helpToggle->setText("How hotkeys work");Ui::disclosure(helpToggle);helpToggle->setProperty("uiFlush",true);auto* help=new QLabel("Click a hotkey field, press one key with optional modifiers, then release all keys. Escape cancels; × turns the hotkey off. Changes save automatically. Your desktop confirms each binding and reports conflicts below.",this);help->setObjectName("shortcutHelp");help->setWordWrap(true);Ui::role(help,"muted");help->hide();connect(helpToggle,&QToolButton::toggled,this,[help](bool open){help->setVisible(open);});
  helpToggle->setProperty("preferenceDisclosure",true);helpToggle->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Preferred);helpToggle->setMinimumHeight(Ui::scaled(Ui::Metric::control)+2*space(Space::s));form->addRow(helpToggle);help->setContentsMargins(space(Space::l),space(Space::m),space(Space::l),space(Space::m));form->addRow(help);
  auto* toggle=new QToolButton(this);toggle->setObjectName("shortcutDetailsToggle");toggle->setAccessibleName("Show exact desktop hotkey diagnostics");toggle->setText("Advanced binding details");Ui::disclosure(toggle);toggle->setProperty("uiFlush",true);layout->addWidget(toggle);
  details_=new QPlainTextEdit(this);details_->setObjectName("shortcutDetails");details_->setAccessibleName("Exact desktop hotkey diagnostics JSON");details_->setReadOnly(true);details_->setMinimumHeight(Ui::scaled(120));details_->setMaximumHeight(Ui::scaled(220));layout->addWidget(details_);details_->hide();
@@ -186,13 +198,13 @@ bool ShortcutEditor::eventFilter(QObject* object,QEvent* event){
   const auto pressed=keyboard_?keyboard_->chord(*key):key->keyCombination();
   if(!chord_.isEmpty()&&chord_[0].key()!=pressed.key()){finishRecording("Press one key with optional modifiers.");return true;}
   chord_=QKeySequence(pressed);
-  setRecordingStatus(chord_.toString(QKeySequence::NativeText)+" — release all keys to keep it. Escape cancels.");
+  setRecordingStatus(commandtext::hotkeyText(chord_.toString(QKeySequence::PortableText))+" — release all keys to keep it. Escape cancels.");
  }else{
   pressed_.remove(identity);
   const auto heldModifiers=key->modifiers()&(Qt::ControlModifier|Qt::ShiftModifier|Qt::AltModifier|Qt::MetaModifier)&~Qt::KeyboardModifiers(modifier);
   if(!chord_.isEmpty()&&pressed_.isEmpty()&&heldModifiers==Qt::NoModifier){
    const auto text=chord_.toString(QKeySequence::PortableText);
-   input->setText(text);finishRecording(text+" recorded. Changes save automatically.");
+   input->setText(text);finishRecording(commandtext::hotkeyText(text)+" recorded. Changes save automatically.");
   }
  }
  return true;

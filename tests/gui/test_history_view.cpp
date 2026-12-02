@@ -1,6 +1,7 @@
 // History actions that remove or cancel something: each reaches exactly the
 // confirmed targets. Layout, copy and view states are left to acceptance and
 // the rendered catalog, except a layout that puts a control out of reach.
+#include <QSplitter>
 #include <QDateTime>
 #include <QJsonDocument>
 #include <QFile>
@@ -201,6 +202,25 @@ private slots:
   // The title wrapped onto more than one line and got the height to show all of them.
   QVERIFY(title->heightForWidth(title->width())>QFontMetrics(title->font()).height());
   QVERIFY(title->height()>=title->heightForWidth(title->width()));
+ }
+ // Responsive layout: the details pane takes a share of a wide window. Made narrower again, the pane
+ // goes back to its width at the window's right edge and the list gets the rest (m74, 2026-12-02: the
+ // splitter kept the wide slot, leaving an empty strip beside the pane and eliding the list).
+ void detailsPaneFollowsTheWindowBothWays() {
+  QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));ProviderRegistry registry;Source source;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  {HistoryStore ledger(operations.databasePath());Operation op;op.id="shot";op.created="2026-11-19T00:00:00.000Z";op.restore(OperationState::Completed);op.settings=settings.snapshot();OperationItem item;item.artifact.id="shot-item";item.artifact.name="Screenshot.png";item.artifact.mime="image/png";item.artifact.category="images";item.uploadStatus="uploaded";op.items.append(item);QVERIFY(!ledger.saveOperation(op));}
+  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);// Narrow enough for the pane's own width, wide enough that details stay beside the list at this text size.
+  const QSize narrowSize(Ui::scaled(1060),Ui::scaled(680));HistoryWindow window(fixture.session);window.resize(narrowSize);window.show();
+  auto* list=window.findChild<QListView*>("historyList");PUTGD_TRY_COMPARE(list->model()->rowCount(),1);selectRow(list,0);
+  auto* pane=window.findChild<QScrollArea*>("historyInspectorScroll");auto* split=window.findChild<QSplitter*>("historySplitter");QVERIFY(pane&&split);PUTGD_TRY_VERIFY(pane->isVisible());
+  const int narrow=pane->width();
+  const auto atEdge=[&]{return pane->isVisible()&&pane->x()+pane->width()==split->width();};
+  PUTGD_TRY_VERIFY(atEdge());
+  window.resize(Ui::scaled(2400),Ui::scaled(1000));PUTGD_TRY_VERIFY(pane->width()>narrow&&atEdge());
+  window.resize(narrowSize);PUTGD_TRY_COMPARE(pane->width(),narrow);PUTGD_VERIFY_STEADY(atEdge(),150);
+  // #2258: the details fit the pane's viewport. Offscreen the pane's scroll bar doesn't show here; the
+  // catalog's width sweep fails on the case where it does (history-list-1060).
+  PUTGD_VERIFY_STEADY(pane->widget()->width()<=pane->viewport()->width(),150);
  }
  // #2182: a History row drags out as its saved local file, or as its live link when it
  // has no local copy; a row with neither starts no drag. A wrong kind or format order
