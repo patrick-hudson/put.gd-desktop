@@ -292,11 +292,12 @@ private slots:
         // however long the helper took to start (CodeRabbit on #1528).
         QVERIFY(putgd::test::waitFor([&] { return capture.has("progress") || capture.ended(); }, 20000));
         // To the page's end, 60 rows of 40 lines in a 600-line window, a step
-        // at a time, each once the image holds what is on screen: a person
-        // looks at the page as they scroll, and scrolls back when the bar says
-        // the capture lost it. A page that ran on by a clock left a helper
-        // kept from a CPU a whole screen behind; the capture said lost, rightly,
-        // and that page never came back (#1535).
+        // at a time, each once the image holds what is on screen, as a person
+        // watching the page scrolls. A page that ran on by a clock left a
+        // helper kept from a CPU a whole screen behind: the capture said lost,
+        // rightly, and a person would have scrolled back, but that page never
+        // did (#1535). This loop only steps forward and fails if the image
+        // does not catch up.
         const int end = 60 * ruler::rowHeight - page.height();
         for (int position = 0; position < end && !capture.ended();) {
             position = std::min(position + 74, end);
