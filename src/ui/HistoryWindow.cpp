@@ -1200,7 +1200,10 @@ void HistoryWindow::updateInspectorLayout(){if(!split_)return;updateFooterLayout
  // The gallery's pane shows no preview, so there the share would only cost a column of tiles.
  const int paneWidth=compact_||gallery?inspectorWidth:qBound(inspectorWidth,split_->width()*Ui::Metric::historyDetailsShare/100,qMax(inspectorWidth,Ui::scaled(Ui::Metric::historyDetailsMaximum)));if((!compact_&&!detailsFromGallery_)||(!selected&&!restoringSelection_))detailsOpen_=false;
  const bool details=compact_&&detailsOpen_,back=detailsOpen_&&compact_;detailsClose_->setVisible(true);split_->setOrientation(Qt::Horizontal);
- inspectorScroll_->setMinimumWidth(compact_||details?0:paneWidth);inspectorScroll_->setMaximumWidth(compact_||details?QWIDGETSIZE_MAX:paneWidth);inspectorScroll_->setMaximumHeight(QWIDGETSIZE_MAX);
+ inspectorScroll_->setMinimumWidth(compact_||details?0:paneWidth);inspectorScroll_->setMaximumWidth(compact_||details?QWIDGETSIZE_MAX:paneWidth);
+ // The pane's width now follows the window, so give the splitter its new share: otherwise a window
+ // made narrower keeps the wider slot, leaving a strip beside the pane and squeezing the list.
+ if(!compact_&&!details&&!inspectorScroll_->isHidden()){const auto sizes=split_->sizes();const int at=split_->indexOf(inspectorScroll_);if(at>=0&&at<sizes.size()&&sizes[at]!=paneWidth){int other=0;for(int i=0;i<sizes.size();++i)if(i!=at)other+=sizes[i];auto updated=sizes;updated[at]=paneWidth;for(int i=0;i<updated.size();++i)if(i!=at)updated[i]=qMax(0,other+sizes[at]-paneWidth);split_->setSizes(updated);}}inspectorScroll_->setMaximumHeight(QWIDGETSIZE_MAX);
  // Spend the viewport left after the measured title, outcome and actions on the image.
  auto* inspect=singleInspector_->layout();const int textWidth=qMax(1,(compact_?split_->width():paneWidth)-2*space(Space::l));int facts=2*space(Space::l),below=0;bool past=false;
  for(int i=0;i<inspect->count();++i){auto* item=inspect->itemAt(i);if(item->widget()==preview_||item->isEmpty())continue;const int height=(item->hasHeightForWidth()?item->heightForWidth(textWidth):item->sizeHint().height())+space(Space::s);(past?below:facts)+=height;if(item->layout()==actions_)past=true;}
