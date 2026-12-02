@@ -503,14 +503,29 @@ private slots:
   h.resident.held.takeFirst()();PUTGD_TRY_VERIFY(moved);QCoreApplication::processEvents();
   for(const auto& v:h.composer.state().value("rows").toArray()){const auto row=v.toObject();QCOMPARE(row.value("name").toString(),row.value("historyId").toString());}
  }
- // #2179 Sol S28: Edit page brings the page's rows back with their rowIds.
- void editPageKeepsRowIds(){
+ // #2179 Sol S35 (round 9): Edit page sends the page's rows without rowIds, even when page.inspect names some (an older
+ // resident did): the resident gives them new ones, and the window keys the rows by the draft that set answers.
+ void editPageSendsNoRowIds(){
   Harness h({});
   h.resident.pageInspect={{"title","Old page"},{"items",QJsonArray{QJsonObject{{"rowId","p-r7"},{"historyId","a.png"},{"name","a.png"},{"type","image/png"},{"size",1000},{"sha256",QString(64,'1')},{"caption","Kept"}}}}};
   h.resident.historyDetail={{"uploadStatus","failed"},{"profileId","team"}};
   QVERIFY(h.open());
   QCOMPARE(h.command({{"action","editPage"},{"id","page-1"},{"asNew",false}}).value("editKind").toString(),QString("edit"));
-  QCOMPARE(h.resident.draft.value("rows").toArray().first().toObject().value("rowId").toString(),QString("p-r7"));
+  QJsonObject sent;for(const auto& c:h.resident.calls)if(c.first=="page.draft"&&c.second.value("action")=="set")sent=c.second;
+  QCOMPARE(sent.value("draft").toObject().value("rows").toArray().size(),1);QVERIFY(!sent.value("draft").toObject().value("rows").toArray().first().toObject().contains("rowId"));
+  const auto rowId=h.resident.draft.value("rows").toArray().first().toObject().value("rowId").toString();QVERIFY(!rowId.isEmpty()&&rowId!="p-r7");
+  QCOMPARE(h.composer.state().value("rows").toArray().first().toObject().value("rowId").toString(),rowId);
+ }
+ // #2179 Sol S37 (round 9): before the window has read the draft, an agent's edit is refused with a reason (it could only
+ // reach the window, and be answered as done without being saved); once the draft is read, the same command is saved.
+ void anAgentEditBeforeTheFirstReadIsRefused(){
+  Harness h;h.resident.holdGets=true;h.composer.show();PUTGD_TRY_COMPARE(int(h.resident.held.size()),1);
+  const auto early=h.command({{"action","title"},{"text","Agent"}});
+  QCOMPARE(early.value("error").toString(),QString("control_unavailable"));QCOMPARE(h.composer.state().value("title").toString(),QString());
+  h.resident.holdGets=false;h.resident.held.takeFirst()();
+  PUTGD_TRY_VERIFY(h.composer.state().value("loaded").toBool());
+  QVERIFY(!h.command({{"action","title"},{"text","Agent"}}).contains("error"));
+  PUTGD_TRY_COMPARE(h.resident.draft.value("title").toString(),QString("Agent"));
  }
  // #2179 Sol S30: before the window has read the draft, an agent's Discard is refused with a reason and nothing is sent:
  // a discard always names the revision the person saw.

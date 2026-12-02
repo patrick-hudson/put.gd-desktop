@@ -1041,7 +1041,8 @@ void PageComposer::saved(quint64 count,Error error,const QJsonObject& answer){
  if(error||(!saving_&&!saveDelay_->isActive()&&(!pendingEdits()||discarding_))){auto waiting=std::exchange(afterSave_,{});for(auto& callback:waiting)callback(error);}
 }
 void PageComposer::flush(std::function<void(Error)> done){
- // Before the first read nothing can be saved: the edits stay and are saved on the draft that read brings.
+ // Before the first read nothing can be saved: the edits stay and are saved on the draft that read brings. If the
+ // window closes before any read succeeds, the resident was unreachable the whole time, so nothing could have been saved.
  if(!loaded_){done({});return;}
  if(saveDelay_->isActive()){saveDelay_->stop();save();}
  // While a Discard is outstanding nothing is sent, and work that would follow the flush (an add) doesn't go on.
@@ -1171,11 +1172,11 @@ void PageComposer::editPage(const QString& historyId,std::function<void(Error)> 
     if(!draft_.value("rows").toArray().isEmpty()){busy(shared);return;}
     // Rebuilt from the page's own manifest, so no row goes missing; the resident resolves each row's bytes from the
     // page's bundle, else from the item's sources only when they match what the page holds.
-    // Edit page brings the page's own rows back, rowIds and all (#2179 Sol S28); Edit as new page is a new draft, so its
-    // rows get new rowIds from the resident.
+    // The rows carry no rowIds: the resident gives each one a new rowId (Sol S35), and the window keys them by the
+    // draft this set answers.
     QJsonArray rows;for(const auto& value:page.value("items").toArray()){const auto item=value.toObject();
      QJsonObject row{{"historyId",item.value("historyId").toString()},{"caption",item.value("caption").toString()},{"name",item.value("name").toString()},{"type",item.value("type").toString()},{"bytes",item.value("size").toInteger()},{"sha256",item.value("sha256").toString()},{"pageSource",historyId}};
-     if(!shared&&!item.value("rowId").toString().isEmpty())row["rowId"]=item.value("rowId");rows.append(row);}
+     rows.append(row);}
     // Edit as new page for a shared page, Edit page for one that failed before it was shared; an agent may say which.
     const auto profile=record.value("profileId").toString(record.value("operation").toObject().value("destination").toObject().value("profileId").toString());
     QJsonObject draft{{"title",page.value("title").toString()},{"profileId",profile},{"encrypt",page.value("encryptRequested").toBool(page.value("encrypted").toBool())},{"rows",rows},{"fromPage",historyId},{"editKind",shared?"editAsNew":"edit"}};
@@ -1254,6 +1255,11 @@ void PageComposer::command(const QJsonObject& params,std::function<void(Error,QJ
  // While Share or Discard is outstanding the draft can't be edited, by agents either (#2179 Sol S13).
  if(locked()&&QStringList{"add","editPage","move","remove","removeUnavailable","replaceEarlier","caption","title","destination","encrypt","discard","share"}.contains(action)){
   reply({"control_unavailable",sharing_?QStringLiteral("The page is being shared. Wait for it to finish."):QStringLiteral("The draft is being discarded. Wait for it to finish."),{}},state());return;}
+ // Before the window has read the draft, an agent's edit would only reach the window's own state, and could be
+ // answered as done without having been saved: it is refused, as Share and Discard are (Sol S37). add and editPage
+ // go to the resident themselves and adopt the draft it answers.
+ if(!loaded_&&QStringList{"move","remove","removeUnavailable","replaceEarlier","caption","title","destination","encrypt"}.contains(action)){
+  reply({"control_unavailable",QStringLiteral("The page draft hasn't been read yet. Wait a moment, then try again."),{}},state());return;}
  if(action=="editPage"){if(!params.value("id").isString()||params.value("id").toString().isEmpty()||(params.contains("asNew")&&!params.value("asNew").isBool())){reply(invalid,{});return;}
   const std::optional<bool> asNew=params.contains("asNew")?std::optional<bool>(params.value("asNew").toBool()):std::nullopt;editPage(params.value("id").toString(),[this,reply](Error error){reply(error,state());},asNew);return;}
  if(action=="add"){

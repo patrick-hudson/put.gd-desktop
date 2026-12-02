@@ -6,9 +6,11 @@
 //  1. Typed text lost: the latest value the person or an agent gave a field (the title, or one row's caption by its
 //     rowId) is what the resident ends with, unless another writer changed that field after it was saved, or its row was
 //     removed (then, if it was never saved, the window named it).
-//  2. A page shared somewhere or with content the person didn't see: every page.share the resident takes names the
-//     destination the window showed when Share was selected, holds its rows in that order, and no other writer changed
-//     the draft since.
+//  2. A page shared somewhere or with content the person didn't see: every page the resident shares is the snapshot it
+//     admitted, and that snapshot is what the window showed when Share was selected: the destination, Encrypt, the
+//     title, the rows in that order and each row's caption, with no other writer's change since. In the sweep, some
+//     shares are admitted only after their item lookup, as the resident's compare-and-swap does (#2179 round 9): a
+//     draft changed meanwhile (by another writer) shares nothing.
 //  3. A draft discarded that the person didn't see: no other writer changed it since Discard was confirmed.
 // The run settles at the end: every request answered, and the window shows exactly what the resident holds.
 // PR CI runs every seed that ever failed. PUTGD_INTERLEAVINGS=<count> (with PUTGD_INTERLEAVING_SEED=<first> and
@@ -34,6 +36,9 @@ namespace {
 QJsonObject destination(const QString& id){
  return {{"profileId",id},{"label",id+" bucket"},{"provider","s3"},{"check",QJsonObject{{"state","passed"}}},{"encrypt",QJsonObject{{"available",true},{"mode","off"},{"passphraseLoaded",true}}},{"deletionUrl",true}};
 }
+// Across the run's seeds, for its summary: pages shared, and shares admitted late that were shared or refused (the
+// compare-and-swap found the draft changed).
+struct Tally {int shared=0,lateShared=0,lateRefused=0;} tally;
 QJsonObject emptyDraft(){return {{"title",""},{"profileId",""},{"encrypt",QJsonValue::Null},{"rows",QJsonArray{}},{"fromPage",""},{"editKind",""}};}
 // The row's handle in this test: the resident's rowId (#2179 Sol S31). File names repeat, as they do in History.
 QString key(const QJsonObject& row){return row.value("rowId").toString();}
@@ -59,8 +64,22 @@ public:
  QStringList violations;int requests=0;
  // Random choices the resident makes (a conflict after a commit, a refused share), from the run's generator.
  std::function<int(int)> pick;
+ // Sweep runs: whether this share, its revision checked on arrival, is admitted only when its answer is delivered, after
+ // whatever happened to the draft in between (#2179 round 9). Its own generator, so the listed seeds replay as before.
+ std::function<bool()> lateAdmission;
  RequestId request(const QString& method,const QJsonObject& params,QObject* receiver,Reply reply)override{
-  ++requests;QPointer<QObject> guard(receiver);Error error;const auto out=handle(method,params,error);
+  ++requests;QPointer<QObject> guard(receiver);
+  if(method=="page.share"&&lateAdmission&&expected(params)==revision&&lateAdmission()){
+   // The compare-and-swap at admission: still this revision with these rows, or nothing is shared. Decided once; an
+   // answer delivered again is the same answer.
+   auto decided=std::make_shared<std::optional<std::pair<Error,QJsonObject>>>();
+   pending.append({"page.share (admitted later)",[this,guard,reply,params,decided,at=revision,rows=keys(draft.value("rows").toArray())]{
+    if(!*decided){Error e;const bool moved=revision!=at||keys(draft.value("rows").toArray())!=rows;const auto out=moved?conflict(e):admit(params,e);
+     if(moved)++tally.lateRefused;else if(!e)++tally.lateShared;*decided=std::make_pair(e,out);}
+    if(guard)reply((*decided)->first,(*decided)->second);}});
+   return RequestId(requests);
+  }
+  Error error;const auto out=handle(method,params,error);
   pending.append({method+(params.contains("action")?":"+params.value("action").toString():QString()),[guard,reply,error,out]{if(guard)reply(error,out);}});
   return RequestId(requests);
  }
@@ -102,14 +121,26 @@ public:
  void foreignAdd(const QString& id,char sha){auto rows=draft.value("rows").toArray();rows.append(row(id,sha));draft["rows"]=rows;lastForeign=++revision;}
  // A page that didn't share gives its draft back (Cancel at the sensitive text check), with an item newly covered.
  // As the resident: only into an empty draft (no rows, no title).
- bool returnDraft(){if(sharedPages.isEmpty()||!draft.value("rows").toArray().isEmpty()||!draft.value("title").toString().trimmed().isEmpty())return false;auto back=sharedPages.last();back.remove("sharedTo");auto rows=back.value("rows").toArray();if(rows.isEmpty())return false;
+ bool returnDraft(){if(sharedPages.isEmpty()||!draft.value("rows").toArray().isEmpty()||!draft.value("title").toString().trimmed().isEmpty())return false;auto back=sharedPages.last();back.remove("sharedTo");back.remove("sharedEncrypt");auto rows=back.value("rows").toArray();if(rows.isEmpty())return false;
   auto r=rows[0].toObject();r["sha256"]=QString(64,'c');rows[0]=r;back["rows"]=rows;draft=stamped(back);lastForeign=++revision;if(foreignChanged)foreignChanged("title",false);return true;}
 private:
+ // A share admitted: the page is the draft as it is now, an immutable snapshot (#2179 round 9).
+ QJsonObject admit(const QJsonObject& p,Error& error){
+  // Refused at admission now and then, as a missing copy, a destination check, the size or cleanup would.
+  static const QStringList refusals{"page_item_unavailable","page_check_required","page_too_large","cleanup_busy"};
+  if(pick&&pick(5)==0){error={refusals[pick(int(refusals.size()))],"Refused at admission.",{}};return {};}
+  auto page=draft;page["sharedTo"]=p.value("profileId");page["sharedEncrypt"]=p.value("encrypt").toObject().value("enabled");
+  if(shareCheck)if(const auto why=shareCheck(page);!why.isEmpty())violations<<why;
+  sharedPages<<page;++tally.shared;draft=emptyDraft();++revision;
+  return {{"operationId",QStringLiteral("page-%1").arg(sharedPages.size())},{"draftRevision",double(revision)}};
+ }
  QJsonObject conflict(Error& error){error={"page_draft_conflict","The draft changed.",{{"current",answer()}}};return {};}
- static qint64 expected(const QJsonObject& p){return (p.contains("expectRevision")?p.value("expectRevision"):p.value("revision")).toInteger(-2);}
  // Another writer's change landing right after this one committed (as while the resident pins sources): a conflict.
  bool raced(Error& error){if(!pick||pick(8)!=0)return false;const auto rows=draft.value("rows").toArray();
   if(rows.isEmpty())foreignTitle(QStringLiteral("R%1").arg(revision));else foreignCaption(pick(int(rows.size())),QStringLiteral("R%1").arg(revision));conflict(error);return true;}
+public:
+ static qint64 expected(const QJsonObject& p){return (p.contains("expectRevision")?p.value("expectRevision"):p.value("revision")).toInteger(-2);}
+private:
  QJsonObject handle(const QString& method,const QJsonObject& p,Error& error){
   if(method=="page.draft"){
    const auto action=p.value("action").toString();
@@ -132,12 +163,7 @@ private:
   if(method=="page.share"){
    if(!p.contains("revision")&&!p.contains("expectRevision"))violations<<QStringLiteral("share sent without a revision");
    if((p.contains("revision")||p.contains("expectRevision"))&&expected(p)!=revision)return conflict(error);
-   // Refused at admission now and then, as a missing copy, a destination check, the size or cleanup would.
-   static const QStringList refusals{"page_item_unavailable","page_check_required","page_too_large","cleanup_busy"};
-   if(pick&&pick(5)==0){error={refusals[pick(int(refusals.size()))],"Refused at admission.",{}};return {};}
-   if(shareCheck)if(const auto why=shareCheck(p);!why.isEmpty())violations<<why;
-   auto page=draft;page["sharedTo"]=p.value("profileId");sharedPages<<page;draft=emptyDraft();++revision;
-   return {{"operationId",QStringLiteral("page-%1").arg(sharedPages.size())},{"draftRevision",double(revision)}};
+   return admit(p,error);
   }
   if(method=="history.detail")return {{"uploadStatus","uploaded"},{"profileId","third"}};
   if(method=="page.inspect")return {{"title","Old page"},{"items",QJsonArray{QJsonObject{{"historyId","p1"},{"name","p1.png"},{"type","image/png"},{"size",1000},{"sha256",QString(64,'0')},{"caption","Kept"}}}}};
@@ -157,9 +183,12 @@ struct Run {
  QStringList named;
  void notice(){for(const auto& line:composer.state().value("blocking").toArray()){const auto text=line.toObject().value("text").toString();if(text.contains("couldn't be kept")&&!named.contains(text))named<<text;}}
  // What the window showed when Share or Discard was last selected, while it is outstanding.
- struct Click {qint64 revision=0;QString profile;QStringList rows;};std::optional<Click> shareClick,discardClick;
- explicit Run(unsigned seed):random(seed){
+ // For Share also the title, each row's caption (by rowId, in order) and Encrypt it showed.
+ struct Click {qint64 revision=0;QString profile;QStringList rows;QString title;QStringList captions;bool encrypt=false;};std::optional<Click> shareClick,discardClick;
+ std::mt19937 late;
+ Run(unsigned seed,bool lateAdmissions):random(seed),late(seed*2654435761u+97u){
   resident.pick=[this](int n){return pick(n);};
+  if(lateAdmissions)resident.lateAdmission=[this]{return std::uniform_int_distribution<int>(0,1)(late)==0;};
   // An original, a covered copy of the same item, and another item.
   resident.draft["rows"]=QJsonArray{resident.row("a"),resident.row("a",'2'),resident.row("b")};
   resident.saved=[this](const QJsonObject& draft){
@@ -172,12 +201,16 @@ struct Run {
    if(it->saved){owed.erase(it);return;}
    if(removed){mustBeNamed.insert(field,*it);owed.erase(it);}
   };
-  resident.shareCheck=[this](const QJsonObject& p){
+  resident.shareCheck=[this](const QJsonObject& page){
    if(!shareClick)return QStringLiteral("page.share with no Share selected");
    const auto c=*shareClick;shareClick.reset();
    if(resident.lastForeign>c.revision)return QStringLiteral("shared revision %1, another writer changed it after the window showed %2").arg(resident.revision).arg(c.revision);
-   if(p.value("profileId").toString()!=c.profile)return QStringLiteral("shared to %1, the window showed %2").arg(p.value("profileId").toString(),c.profile);
-   if(keys(resident.draft.value("rows").toArray())!=c.rows)return QStringLiteral("shared rows %1, the window showed %2").arg(keys(resident.draft.value("rows").toArray()).join(','),c.rows.join(','));
+   if(page.value("sharedTo").toString()!=c.profile)return QStringLiteral("shared to %1, the window showed %2").arg(page.value("sharedTo").toString(),c.profile);
+   if(page.value("sharedEncrypt").toBool()!=c.encrypt)return QStringLiteral("shared with Encrypt %1, the window showed %2").arg(page.value("sharedEncrypt").toBool()).arg(c.encrypt);
+   if(keys(page.value("rows").toArray())!=c.rows)return QStringLiteral("shared rows %1, the window showed %2").arg(keys(page.value("rows").toArray()).join(','),c.rows.join(','));
+   if(page.value("title").toString()!=c.title)return QStringLiteral("shared title %1, the window showed %2").arg(page.value("title").toString(),c.title);
+   QStringList captions;for(const auto& v:page.value("rows").toArray())captions<<v.toObject().value("caption").toString();
+   if(captions!=c.captions)return QStringLiteral("shared captions %1, the window showed %2").arg(captions.join('|'),c.captions.join('|'));
    // Everything still owed is on the page.
    for(auto it=owed.cbegin();it!=owed.cend();++it){bool there=false;
     if(it.key()=="title")there=resident.draft.value("title").toString()==it->value;
@@ -239,7 +272,8 @@ struct Run {
    case 10:{const auto rows=shownRows();if(rows.isEmpty()||title()->isReadOnly())break;const int at=pick(int(rows.size()));owed.remove(key(rows[at].toObject()));mustBeNamed.remove(key(rows[at].toObject()));command({{"action","remove"},{"index",at},{"confirm",true}});break;}
    case 11:{static const QStringList ids{"team","other","third"};if(pick(2)==0)command({{"action","destination"},{"profileId",ids[pick(3)]}});else command({{"action","encrypt"},{"on",pick(2)==0}});break;}
    case 12:{const auto state=composer.state();if(!state.value("shareEnabled").toBool())break;
-    shareClick=Click{state.value("revision").toInteger(),state.value("destination").toObject().value("profileId").toString(),keys(state.value("rows").toArray())};log<<"share to "+shareClick->profile+" "+shareClick->rows.join(',');
+    QStringList captions;for(const auto& v:state.value("rows").toArray())captions<<v.toObject().value("caption").toString();
+    shareClick=Click{state.value("revision").toInteger(),state.value("destination").toObject().value("profileId").toString(),keys(state.value("rows").toArray()),state.value("title").toString(),captions,state.value("encrypt").toObject().value("checked").toBool()};log<<"share to "+shareClick->profile+" "+shareClick->rows.join(',');
     command({{"action","share"}},[this](Error e){if(e)shareClick.reset();});break;}
    case 13:if(!title()->isReadOnly()){discardClick=Click{composer.state().value("revision").toInteger(),{},{}};log<<"discard";command({{"action","discard"},{"confirm",true}},[this](Error e){if(e)discardClick.reset();});}break;
    case 14:{const auto rows=resident.draft.value("rows").toArray();if(rows.isEmpty())break;const int at=pick(int(rows.size()));
@@ -312,8 +346,8 @@ struct Run {
   return false;
  }
 };
-QString runSeed(unsigned seed,int steps,QStringList* log){
- Run run(seed);run.composer.show();
+QString runSeed(unsigned seed,int steps,QStringList* log,bool lateAdmissions){
+ Run run(seed,lateAdmissions);run.composer.show();
  const auto done=[&](const QString& why){if(log)*log=run.log;return why;};
  // Half the runs start before the window's first read has answered (Sol S30).
  if(run.pick(2)==0&&!run.settle())return done("never settled at start");
@@ -354,23 +388,25 @@ class PageComposerInterleavings:public QObject {
  Q_OBJECT
 private slots:
  void typedTextIsNeverLostAndPagesGoWhereShown(){
-  QList<unsigned> seeds;int steps=40;
+  // The listed seeds replay as they first failed; the sweep's own seeds also admit some shares late.
+  QList<unsigned> seeds;int steps=40,listed=0;
   if(qEnvironmentVariableIsSet("PUTGD_INTERLEAVINGS")){
    const unsigned first=qEnvironmentVariableIsSet("PUTGD_INTERLEAVING_SEED")?unsigned(qEnvironmentVariableIntValue("PUTGD_INTERLEAVING_SEED")):1;
-   seeds=regressions+sweepRegressions;for(unsigned s=first;s<first+unsigned(qEnvironmentVariableIntValue("PUTGD_INTERLEAVINGS"));++s)seeds<<s;
+   seeds=regressions+sweepRegressions;listed=int(seeds.size());for(unsigned s=first;s<first+unsigned(qEnvironmentVariableIntValue("PUTGD_INTERLEAVINGS"));++s)seeds<<s;
    if(qEnvironmentVariableIsSet("PUTGD_INTERLEAVING_STEPS"))steps=qEnvironmentVariableIntValue("PUTGD_INTERLEAVING_STEPS");
   }else{
    // Pull requests: the regression list only. Random seeds run in the sweep (gui_page_composer_interleavings_sweep).
-   seeds=regressions;
+   seeds=regressions;listed=int(seeds.size());
   }
   int failures=0;QString firstFailure;QElapsedTimer clock;clock.start();
-  for(const unsigned seed:seeds){
-   QStringList log;const auto why=runSeed(seed,steps,&log);
+  for(qsizetype at=0;at<seeds.size();++at){const unsigned seed=seeds[at];
+   QStringList log;const auto why=runSeed(seed,steps,&log,at>=listed);
    if(why.isEmpty())continue;
    if(++failures==1){firstFailure=QStringLiteral("seed %1: %2").arg(seed).arg(why);qWarning("seed %u steps:\n  %s",seed,qPrintable(log.join("\n  ")));}
    qWarning("interleaving seed %u failed: %s",seed,qPrintable(why));
   }
-  qInfo("interleavings: %lld seeds x %d steps, %d failed, %lld ms",qint64(seeds.size()),steps,failures,clock.elapsed());
+  qInfo("interleavings: %lld seeds x %d steps, %d failed, %lld ms; %d pages shared, %d of them admitted late, %d late shares refused (the draft changed)",
+        qint64(seeds.size()),steps,failures,clock.elapsed(),tally.shared,tally.lateShared,tally.lateRefused);
   QVERIFY2(failures==0,qPrintable(firstFailure));
  }
 };

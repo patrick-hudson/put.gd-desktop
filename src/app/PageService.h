@@ -1,7 +1,7 @@
 #pragma once
 #include "OperationService.h"
 #include <QObject>
-#include <QElapsedTimer>
+#include <QSet>
 #include <memory>
 namespace putgd {
 // Share as one page (#2179): the page draft, page.share, page.inspect and page.addToDraft.
@@ -30,15 +30,15 @@ public:
  // Tests: runs on the worker that looks up a draft's pins, before it does, so a test can hold it there, or fail the
  // lookup by setting the error.
  void setRepinGateForTesting(std::function<void(Error&)> gate) {repinGateForTesting_=std::move(gate);}
- // Tests: the deadline of a share admission's item lookup, and a gate run on its worker first (a stalled lookup).
- void setAdmissionForTesting(int deadlineMs,std::function<void()> gate) {admissionDeadlineMs_=deadlineMs;admissionGateForTesting_=std::move(gate);}
+ // Tests: runs on the worker that looks up a share's items, before it does, so a test can hold it there (a stalled lookup).
+ void setAdmissionGateForTesting(std::function<void()> gate) {admissionGateForTesting_=std::move(gate);}
  // The draft's shape, as page.draft set takes it; invalid_request when it is wrong.
  static Error validateDraft(const QJsonObject&);
- // #2179 rounds 6-7: every row of the draft has a rowId, the resident's own name for it: unique within the draft and
- // never given out twice (a counter kept with the draft, across restarts). A row keeps the rowId it carries only when
- // `allowed` names that rowId for the same source (History item and SHA-256): a rowId the draft doesn't hold, one a
- // removed row had, or one now on another source gets a new one (Sol S25). The window keys rows, captions, order and
- // removals by it.
+ // #2179: every row of the draft has a rowId, the resident's own name for it. rowIds come only from a counter kept
+ // with the draft (across restarts), so none is ever given out twice. A row keeps the rowId it carries only when
+ // `allowed` (the rowIds the draft holds right now) names it for the same source (History item and SHA-256); any
+ // other rowId (one a removed row had, one from an earlier page, one now on another source) is replaced by a new one
+ // (Sol S25, S32, S35). The window keys rows, captions, order and removals by it.
  QJsonObject withRowIds(QJsonObject draft,const QHash<QString,QString>& allowed,bool* assigned=nullptr);
  // A row's source, for withRowIds: its History item (or, for a row kept from an earlier page, that page) and SHA-256.
  static QString rowSource(const QJsonObject& row);
@@ -60,34 +60,30 @@ private:
  // Replaces the draft (revision + 1) once it is saved, pins its sources, says so, and then calls `done`; a draft
  // that couldn't be saved changes nothing and `done` gets the error.
  // `done` also gets the revision this change committed: a newer one by the time it runs means another writer won.
- // retire: the rowIds of rows the change takes out of the draft are retired for good (Sol S32); a share clearing the
- // draft doesn't retire them (they go with the page, and Edit page of it brings them back).
- void replace(const QJsonObject& draft,std::function<void(Error,qint64 committed)> done={},bool retire=true);
+ void replace(const QJsonObject& draft,std::function<void(Error,qint64 committed)> done={});
  // Pins the draft's source operations, then releases the earlier pins, then calls `done`. When the lookup fails the
  // earlier pins stay and cleanup is held off entirely (it removes no source at all, pinned or not) until a lookup,
  // retried with backoff, succeeds. `done` still runs then: the change is acknowledged once cleanup can't take any of
  // its sources, so the draft keeps working while History can't be read.
  void repin(std::function<void()> done={});
  void answerDraft(QJsonObject extra,JsonReply);
- // `started`: when page.share arrived, so the deadline counts the wait for automatic cleanup too.
- void admit(const QJsonObject& params,JsonReply,std::shared_ptr<QElapsedTimer> started);
+ void admit(const QJsonObject& params,JsonReply);
+ // page_draft_conflict with the current draft's whole answer, for a share of a draft that moved on.
+ void conflict(JsonReply);
+ // The draft is no longer `snapshot` at `revision`: another revision, or other rows (rowId and source) or order.
+ bool moved(const QJsonObject& snapshot,qint64 revision) const;
  OperationService& operations_;
  QString path_;
  QJsonObject draft_;
  qint64 revision_=0,pinGeneration_=0;
  QStringList draftPins_;
  std::function<void(const QString&)> activate_;
- // A page.share from the draft is being admitted: a second one is refused (operation_busy) until it is answered (#2179 P15).
- bool sharingDraft_=false;
+ // Revisions of the draft a page.share is resolving or admitting: a second Share of the same revision is refused
+ // (operation_busy) until the first is answered (#2179 P15). It never holds set, add or discard (Sol S29, S33, S36).
+ QSet<qint64> sharing_;
  // The next rowId's number, saved with the draft.
  qint64 nextRowId_=1;
- // rowIds that left the draft (a row removed, the draft discarded): never accepted again, from anywhere (Sol S32).
- // Saved with the draft, all of them (a rowId is a few bytes).
- QStringList retired_;
- int admissionDeadlineMs_=0;std::function<void()> admissionGateForTesting_;
- // The rowIds each page's admitted draft had, by source, as page.inspect answered them: Edit page of that page keeps
- // them (Sol S28). Edit as new page makes a new draft, with new rowIds.
- QHash<QString,QHash<QString,QString>> inspected_;
+ std::function<void()> admissionGateForTesting_;
  // The draft read at startup holds cleanup off until its pins are taken.
  bool startupPinning_=false;
  // The last pin lookup failed: cleanup is held off (one beginPinning) until a later lookup succeeds.
