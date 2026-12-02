@@ -297,7 +297,8 @@ void PageService::answerDraft(QJsonObject extra,JsonReply reply) {
    QJsonObject out{{"available",found.reason.isEmpty()},{"uploadedName",found.source.name.isEmpty()?row.value("name").toString():found.source.name}};
    if(!found.reason.isEmpty())out["reason"]=found.reason;
    // A row the page holds redacted never shows the original's preview: the window draws a placeholder.
-   if(const auto preview=record.value("previewPath").toString();!found.source.covered&&found.reason!="covered_gone"&&!preview.isEmpty()&&QFileInfo::exists(preview))out["previewPath"]=preview;
+   // Never for a covered item with no copy, gone (covered_gone) or never saved (covered_lost): the preview is the original's.
+   if(const auto preview=record.value("previewPath").toString();!found.source.covered&&found.reason!="covered_gone"&&found.reason!="covered_lost"&&!preview.isEmpty()&&QFileInfo::exists(preview))out["previewPath"]=preview;
    out["encryptedSource"]=record.value("encrypted").toBool();
    out["protonSource"]=record.value("receipt").toObject().value("destination").toObject().value("providerId").toString()=="proton-drive";
    out["isVideo"]=(found.source.type.isEmpty()?row.value("type").toString():found.source.type).startsWith("video/");

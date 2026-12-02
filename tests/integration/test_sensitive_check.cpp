@@ -719,8 +719,13 @@ private slots:
   PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["state"].toString(),QString("failed"),60000);
   QCOMPARE(f.provider->uploads.load(),uploads);f.operations->setStageFailureForTesting(false);
   PUTGD_TRY_VERIFY(!call([&](JsonReply r){f.pages->draft("get",{},r);}).result["draft"].toObject()["rows"].toArray().isEmpty());
-  const auto row=call([&](JsonReply r){f.pages->draft("get",{},r);}).result["rows"].toArray().first().toObject();
+  const auto answer=call([&](JsonReply r){f.pages->draft("get",{},r);}).result;const auto row=answer["rows"].toArray().first().toObject();
   QVERIFY(!row.value("available").toBool());QCOMPARE(row.value("reason").toString(),QString("covered_lost"));
+  // Nothing in the answer leads to the original: no preview, and neither its file nor its preview's path.
+  QVERIFY(!row.contains("previewPath"));
+  {const auto text=QString::fromUtf8(QJsonDocument(answer).toJson(QJsonDocument::Compact));HistoryStore journal(f.operations->databasePath());
+   const auto preview=journal.detail(item).value("previewPath").toString();QVERIFY(!preview.isEmpty());
+   for(const auto& original:{f.artifactPath(item),preview,path})if(!original.isEmpty())QVERIFY2(!text.contains(original),qPrintable(original));}
   // The check turned off, then Share again: refused, naming why; nothing goes up.
   auto off=kinds({});off["enabled"]=false;f.check(off);
   const auto again=f.share({{"fromDraft",true}});
