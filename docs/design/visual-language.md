@@ -293,14 +293,15 @@ command band and the status band don't change with them.
   the two heights come closest, so reading order, Tab order and the agent's
   answer all run down the left column, then the right. Only placing the
   sections chooses the split, and it is chosen again only when the column count
-  or the shown sections change, or when rows stack or unstack as a resize
-  settles: a section opening or closing, or the window widening within two
-  columns, never moves one to the other column. The right column takes any odd
+  changes, a section is shown or hidden, or rows stack or unstack as a resize
+  settles. A disclosure inside a section opening or closing, or the window
+  widening within two columns, keeps the split: nothing moves to the other
+  column. The right column takes any odd
   pixel, so it ends at the content's edge. The page
   heading and its introduction span both columns.
 - **Hotkeys splits sooner and stays narrower.** Its rows sit in one card per
-  action group (the tray's separators, the command band's divider), How hotkeys
-  work closing the last. A hotkey row is a short caption and a compact key, so
+  action group (the tray's separators, the command band's divider), and How
+  hotkeys work closes the last card. A hotkey row is a short caption and a compact key, so
   Hotkeys uses `Ui::keyRows`: two columns from 400 px each (following the text
   size up to 1.25x, like the 600 px above; the default window already shows
   them), at most `scaled(560)` each, and one column of at most `scaled(640)`,
@@ -344,9 +345,10 @@ Hotkeys, from 1440:  [Screenshots]  |  [Editing and recording] [Nothing kept as 
 History list, wide:  [list .....................................]  [details: 30%, up to 560, larger preview]
 ```
 
-The breakpoints were measured on catalog renders, not estimated: in a 1530 px
-window at 1.0x and a 1920 px window at 1.5x text every Settings card keeps its
-rows inline in two columns. The catalog's `widths` part renders every page at
+The breakpoints were measured, not estimated, on catalog renders: a one-off run
+of the `widths` part at 1530 px (1.0x text) and 2200 px (1.5x text) windows, just
+past each switch, showed every Settings card keeping its rows inline in two
+columns, and the regular renders show the same at 1920 px with 1.5x text. The catalog's `widths` part renders every page at
 the minimum, default and two wide sizes at both text sizes
 ([UI catalog](ui-catalog.md#window-widths)), and `responsiveLayoutFollowsTheWindow`
 in `tests/gui/test_settings_general.cpp` checks these rules at four window sizes,
