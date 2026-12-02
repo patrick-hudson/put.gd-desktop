@@ -1022,8 +1022,9 @@ void PageComposer::saved(quint64 count,Error error,const QJsonObject& answer){
 }
 void PageComposer::flush(std::function<void(Error)> done){
  if(saveDelay_->isActive()){saveDelay_->stop();save();}
- // While a Discard is outstanding nothing is sent: only a save already on its way is waited for.
- if(!saving_&&(discarding_||!pendingEdits())){done({});return;}
+ // While a Discard is outstanding nothing is sent, and work that would follow the flush (an add) doesn't go on.
+ if(discarding_){done({"control_unavailable","The draft is being discarded. Wait for it to finish.",{}});return;}
+ if(!saving_&&!pendingEdits()){done({});return;}
  // Edits a failed save left behind are sent again first.
  afterSave_.append(std::move(done));if(!saving_)save();
 }
@@ -1035,15 +1036,15 @@ void PageComposer::discard(bool askFirst,std::function<void(Error)> done){
  if(askFirst&&typed()&&!ask("Discard draft — put.gd","Discard this draft?\nIts title and captions are lost.","Discard")){if(done)done({"cancelled","Discard was cancelled.",{}});return;}
  // Until the discard is answered the draft can't change under it (#2179 Sol S13).
  saveDelay_->stop();dirty_=false;discarding_=true;updateLocks();
+ // Work waiting for edits to be saved (an agent's command, an add about to go out) is refused now: those edits are
+ // being discarded, and it must not go on while the discard is outstanding.
+ {auto waiting=std::exchange(afterSave_,{});const Error refused{"control_unavailable","The draft is being discarded.",{}};for(auto& callback:waiting)callback(refused);}
  // Unlocked again; when nothing was discarded, the person's edits kept meanwhile are saved now.
  const auto unlock=[this](bool keepEdits){discarding_=false;updateLocks();if(keepEdits&&!saving_&&!saveDelay_->isActive()&&pendingEdits())save();};
  // A save already on its way is waited for, so the discard names the revision that save made and doesn't conflict
  // with the window's own change. A conflict on that save already shows the resident's newer draft: it isn't
  // discarded unseen.
  if(saving_){afterSave_.append([this,done,unlock](Error error){if(error.code=="page_draft_conflict"){unlock(true);if(done)done(error);return;}discarding_=false;discard(false,done);});return;}
- // Work waiting for edits the stopped timer would have saved (an agent's command) is answered now: those edits are
- // being discarded, and nothing else would ever answer it.
- {auto waiting=std::exchange(afterSave_,{});for(auto& callback:waiting)callback({});}
  QJsonObject params{{"action","discard"}};
  // The revision the window shows, once it has read one: a draft changed since (an agent added items) is not
  // thrown away unseen.
