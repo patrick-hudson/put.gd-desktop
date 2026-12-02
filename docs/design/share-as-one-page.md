@@ -464,9 +464,9 @@ The window holds no draft of its own beyond edits on their way to the resident:
 - While a draft exists (rows, or a typed title or caption), the action reads **Add to page draft**
   ("Adds to your page draft. Discard the draft in its window to start a new page."), and History's
   header shows **Page draft (N)**, which opens the composer.
-- The action is disabled only when nothing selected can go on a page, with the `pageAddable` reason as
-  its tooltip and accessible description ("None of the selected items can go on a page." when the
-  reasons differ). A single item's details show its reason as a quiet line under its actions only while
+- The action is disabled while an earlier add is still running, and when nothing selected can go on a
+  page, then with the `pageAddable` reason as its tooltip and accessible description ("None of the
+  selected items can go on a page." when the reasons differ). A single item's details show its reason as a quiet line under its actions only while
   a draft exists or after an add left it out.
 - Items go in **capture order, oldest first**, files within a row in their own order. The same item
   can be added twice (a before and after). At most 500 History IDs go in one add.
