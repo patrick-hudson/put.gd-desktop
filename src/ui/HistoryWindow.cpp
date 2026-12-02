@@ -964,6 +964,28 @@ private:
  int lastScroll_=0;bool pinnedShown_=false;
 };
 }
+// Keeps a control reached from the keyboard in its scroll area's view while it holds the focus: a
+// move or size change of it, or of a box between it and the scrolled widget, scrolls it back in (#2261).
+namespace {
+class FocusFollower final:public QObject{
+public:
+ using QObject::QObject;
+ void follow(QScrollArea* scroll,QWidget* focused){
+  scroll_=scroll;focused_=focused;for(auto* w=focused;w&&w!=scroll->widget();w=w->parentWidget()){w->installEventFilter(this);path_.append(w);}
+  // The scroll range grows after the boxes inside are laid out, so a move past the old end is followed then.
+  range_=connect(scroll->verticalScrollBar(),&QScrollBar::rangeChanged,this,[this]{keepInView();});
+  // Scrolling away by hand (wheel, drag, page or arrow; never ensureWidgetVisible's setValue) ends it
+  // until the next keyboard move, so a later relayout never pulls the view back.
+  for(auto* bar:{scroll->verticalScrollBar(),scroll->horizontalScrollBar()})actions_.append(connect(bar,&QAbstractSlider::actionTriggered,this,[this]{clear();}));
+ }
+ void clear(){for(const auto& w:std::as_const(path_))if(w)w->removeEventFilter(this);path_.clear();disconnect(range_);for(const auto& c:std::as_const(actions_))disconnect(c);actions_.clear();scroll_.clear();focused_.clear();}
+protected:
+ bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::Move||event->type()==QEvent::Resize)keepInView();return false;}
+private:
+ void keepInView(){if(scroll_&&focused_&&focused_->hasFocus()&&scroll_->widget()&&scroll_->widget()->isAncestorOf(focused_))scroll_->ensureWidgetVisible(focused_);}
+ QPointer<QScrollArea> scroll_;QPointer<QWidget> focused_;QList<QPointer<QWidget>> path_;QMetaObject::Connection range_;QList<QMetaObject::Connection> actions_;
+};
+}
 HistoryWindow::HistoryWindow(UiSession& session,QWidget* parent):RetainedWindow(parent),session_(session){
  chooser_=new FileDialog(this);
  setObjectName("historyPage");setWindowTitle("History — put.gd");resize(1080,760);auto* page=new QHBoxLayout(this);page->setContentsMargins(0,0,0,0);page->setSpacing(0);
@@ -1180,7 +1202,13 @@ HistoryWindow::HistoryWindow(UiSession& session,QWidget* parent):RetainedWindow(
  connect(table_->verticalScrollBar(),&QScrollBar::valueChanged,this,[this]{if(grid_->isChecked()&&detailsOpen_)updateInspectorLayout();});split_->installEventFilter(this);status_->installEventFilter(this);savedCopy_->installEventFilter(this);setGridMode(false);refresh();
  // The scroll areas take no focus (#2248), so Tab from outside one into a control it holds would leave
  // that control scrolled out of sight: bring it into view on every focus move but a click.
- connect(qApp,&QApplication::focusChanged,this,[this](QWidget*,QWidget* now){if(!now||QGuiApplication::mouseButtons()!=Qt::NoButton)return;for(auto* scroll:{inspectorScroll_,findChild<QScrollArea*>("historyNavigationScroll")})if(scroll&&scroll->widget()&&scroll->widget()->isAncestorOf(now))scroll->ensureWidgetVisible(now);});
+ // #2261: it stays in sight while it keeps the focus and the pane is laid out again under it (the
+ // details settle after opening): its moves and size changes, and those of the boxes holding it, follow it.
+ auto* follower=new FocusFollower(this);
+ connect(qApp,&QApplication::focusChanged,this,[this,follower](QWidget*,QWidget* now){
+  follower->clear();if(!now||QGuiApplication::mouseButtons()!=Qt::NoButton)return;
+  for(auto* scroll:{inspectorScroll_,findChild<QScrollArea*>("historyNavigationScroll")})if(scroll&&scroll->widget()&&scroll->widget()->isAncestorOf(now)){scroll->ensureWidgetVisible(now);follower->follow(scroll,now);}
+ });
 }
 void HistoryWindow::applyFilters(){searchTimer_->stop();{const QSignalBlocker block(categories_);const bool failed=findChild<QLineEdit*>("historyFilteruploadStatus")->text()=="failed";if(categories_->currentRow()==5)findChild<QLineEdit*>("historyFilteruploadStatus")->setText("failed");else if(categories_->currentRow()==0&&failed)categories_->setCurrentRow(5);}auto q=model_->query();q.offset=0;if(auto* item=categories_->currentItem())q.category=categories_->currentRow()==5?QString{}:item->data(Qt::UserRole).toString();q.search=findChild<QLineEdit*>("historySearch")->text();q.from=findChild<QLineEdit*>("historyFilterfrom")->text();q.to=findChild<QLineEdit*>("historyFilterto")->text();q.mime=findChild<QLineEdit*>("historyFiltermime")->text();q.profileId=findChild<QLineEdit*>("historyFilterprofileId")->text();q.uploadStatus=findChild<QLineEdit*>("historyFilteruploadStatus")->text();q.localStatus=findChild<QLineEdit*>("historyFilterlocalStatus")->text();q.remoteStatus=findChild<QLineEdit*>("historyFilterremoteStatus")->text();updateHeading();model_->setQuery(q);updateFilterSummary();emit viewStateChanged();}
 // The heading names what the list shows: the category, and failed uploads
