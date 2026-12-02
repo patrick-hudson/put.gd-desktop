@@ -574,7 +574,7 @@ void PageComposer::showAdded(const QJsonObject& answer){
  // the window back; the window reads the draft again instead. Its notices still show; its rows aren't marked, and it
  // offers no Replace, because the draft shown isn't the one it made.
  if(answer.value("revision").toInteger(-1)<revision_){
-  addLines_.clear();marked_.clear();earlier_.clear();
+  addLines_.clear();marked_.clear();for(auto* row:rowWidgets_)row->setMarked(false);markTimer_->stop();earlier_.clear();
   if(added>0)addLines_<<Line{QStringLiteral("Added %1.").arg(items(added)),{},{},false,false};
   addLines_<<notices;load();updateLines();updateBand();return;
  }
