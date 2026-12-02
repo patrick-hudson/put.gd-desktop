@@ -73,6 +73,9 @@ ErrorLogPage::ErrorLogPage(UiSession& session,QWidget* parent):QWidget(parent),s
  // A short window scrolls the page, as other Settings pages do, rather than squeezing the table
  // under its pager (#responsive).
  auto* page=new QScrollArea(this);page->setObjectName("errorLogScroll");page->setWidgetResizable(true);page->setFrameShape(QFrame::NoFrame);page->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);page->setFocusPolicy(Qt::NoFocus);outer->addWidget(page,1);
+ // It takes no Tab stop of its own (as History's, #2248), so Tab into a control it holds brings that
+ // control into view; a click doesn't scroll.
+ connect(qApp,&QApplication::focusChanged,page,[page](QWidget*,QWidget* now){if(now&&QGuiApplication::mouseButtons()==Qt::NoButton&&page->widget()&&page->widget()->isAncestorOf(now))page->ensureWidgetVisible(now);});
  auto* body=new Ui::Surface("preferencePage",{},this);body->setObjectName("errorLogBody");page->setWidget(body);
  // A table uses the width it has, up to where a two-column Settings page ends, not the window's edge.
  class Bound final:public QObject{public:explicit Bound(QWidget* body):QObject(body),body_(body){body->installEventFilter(this);}
