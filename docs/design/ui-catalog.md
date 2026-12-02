@@ -121,6 +121,21 @@ with a `· continued` day), `history-filter-chips` and `history-filter-chips-mor
 shows the `In progress` section; `47-history-filtering` the blank count while a
 query loads and `43-history-no-matches` the `0 of N items` note.
 
+## Share as one page states
+
+The [Share as one page](share-as-one-page.md) window renders from fixed draft answers, not a live
+resident: `page-composer` (three captioned items with a title, To and Encrypt), `page-composer-empty`,
+`page-composer-untested` and `page-composer-check-failed` (the destination's reasons and Open
+Destinations), `page-composer-over-limit`, `page-composer-problems` (rows with no copy left),
+`page-composer-encrypted-note` (items uploaded encrypted on a plain page),
+`page-composer-custom-uploader` (no deletion URL) and `page-composer-theme-switched`. History's page
+states are `history-page-row`, `history-page-gallery` (the `page-stack` badge), `history-page-inspector`
+(the items with their captions), `history-page-failed`, `history-page-unavailable` (an item that can't
+go on a page), `history-page-add-to-draft`, `history-page-draft-header` and `history-page-draft-narrow`
+(Page draft (N)), and the deletion confirmations `history-page-delete-confirmation`,
+`history-page-delete-batch`, `history-page-item-delete-confirmation` and
+`history-page-item-delete-two-pages`.
+
 ## Window widths
 
 The `widths` part renders every main-window page at four window sizes, 1060 × 680
