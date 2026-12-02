@@ -974,13 +974,16 @@ public:
   scroll_=scroll;focused_=focused;for(auto* w=focused;w&&w!=scroll->widget();w=w->parentWidget()){w->installEventFilter(this);path_.append(w);}
   // The scroll range grows after the boxes inside are laid out, so a move past the old end is followed then.
   range_=connect(scroll->verticalScrollBar(),&QScrollBar::rangeChanged,this,[this]{keepInView();});
+  // Scrolling away by hand (wheel, drag, page or arrow; never ensureWidgetVisible's setValue) ends it
+  // until the next keyboard move, so a later relayout never pulls the view back.
+  for(auto* bar:{scroll->verticalScrollBar(),scroll->horizontalScrollBar()})actions_.append(connect(bar,&QAbstractSlider::actionTriggered,this,[this]{clear();}));
  }
- void clear(){for(const auto& w:std::as_const(path_))if(w)w->removeEventFilter(this);path_.clear();disconnect(range_);scroll_.clear();focused_.clear();}
+ void clear(){for(const auto& w:std::as_const(path_))if(w)w->removeEventFilter(this);path_.clear();disconnect(range_);for(const auto& c:std::as_const(actions_))disconnect(c);actions_.clear();scroll_.clear();focused_.clear();}
 protected:
  bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::Move||event->type()==QEvent::Resize)keepInView();return false;}
 private:
  void keepInView(){if(scroll_&&focused_&&focused_->hasFocus()&&scroll_->widget()&&scroll_->widget()->isAncestorOf(focused_))scroll_->ensureWidgetVisible(focused_);}
- QPointer<QScrollArea> scroll_;QPointer<QWidget> focused_;QList<QPointer<QWidget>> path_;QMetaObject::Connection range_;
+ QPointer<QScrollArea> scroll_;QPointer<QWidget> focused_;QList<QPointer<QWidget>> path_;QMetaObject::Connection range_;QList<QMetaObject::Connection> actions_;
 };
 }
 HistoryWindow::HistoryWindow(UiSession& session,QWidget* parent):RetainedWindow(parent),session_(session){
