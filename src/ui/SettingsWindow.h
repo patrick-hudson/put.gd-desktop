@@ -117,7 +117,7 @@ protected:
  bool eventFilter(QObject*,QEvent*)override;
  void showEvent(QShowEvent*)override;
 private:
- void driveEncryptedLinks(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
+ void driveEncryptedLinks(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply,int budgetMs);
  template<class T>T findControl(const QString& name)const{auto value=findChild<T>(name);return value?value:destinationPage_->findChild<T>(name);}
  static qint64 displayUnit(const QString&);
  bool chooseOutputFolder(QLineEdit* field);void outputFolderChosen(QLineEdit* field,const FileDialog::Result&);
