@@ -1207,7 +1207,8 @@ void HistoryWindow::updateInspectorLayout(){if(!split_)return;updateFooterLayout
  // Spend the viewport left after the measured title, outcome and actions on the image.
  auto* inspect=singleInspector_->layout();// The details' own scroll bar takes part of the pane when it shows: size the text and preview for the
  // room left beside it, so nothing is cut off (#2258).
- const int scrollBar=inspectorScroll_->style()->pixelMetric(QStyle::PM_ScrollBarExtent,nullptr,inspectorScroll_->verticalScrollBar());
+ // (an overlay scroll bar that floats over the content takes no room).
+ const int scrollBar=inspectorScroll_->style()->styleHint(QStyle::SH_ScrollBar_Transient,nullptr,inspectorScroll_->verticalScrollBar())?0:inspectorScroll_->style()->pixelMetric(QStyle::PM_ScrollBarExtent,nullptr,inspectorScroll_->verticalScrollBar());
  const int textWidth=qMax(1,(compact_?split_->width():paneWidth)-scrollBar-2*space(Space::l));int facts=2*space(Space::l),below=0;bool past=false;
  for(int i=0;i<inspect->count();++i){auto* item=inspect->itemAt(i);if(item->widget()==preview_||item->isEmpty())continue;const int height=(item->hasHeightForWidth()?item->heightForWidth(textWidth):item->sizeHint().height())+space(Space::s);(past?below:facts)+=height;if(item->layout()==actions_)past=true;}
  const int viewport=inspectorScroll_->isVisible()?inspectorScroll_->viewport()->height():split_->height(),previewHeight=qBound(48,viewport-facts,180);

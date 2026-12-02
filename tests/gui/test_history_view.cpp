@@ -197,7 +197,8 @@ private slots:
   PUTGD_TRY_VERIFY(atEdge());
   window.resize(Ui::scaled(2400),Ui::scaled(1000));PUTGD_TRY_VERIFY(pane->width()>narrow&&atEdge());
   window.resize(narrowSize);PUTGD_TRY_COMPARE(pane->width(),narrow);PUTGD_VERIFY_STEADY(atEdge(),150);
-  // #2258: with its scroll bar showing, the details still fit the pane's viewport: nothing is cut off.
+  // #2258: the details fit the pane's viewport. Offscreen the pane's scroll bar doesn't show here; the
+  // catalog's width sweep fails on the case where it does (history-list-1060).
   PUTGD_VERIFY_STEADY(pane->widget()->width()<=pane->viewport()->width(),150);
  }
  // #2182: a History row drags out as its saved local file, or as its live link when it

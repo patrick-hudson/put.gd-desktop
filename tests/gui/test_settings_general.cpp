@@ -145,9 +145,9 @@ private slots:
   // Both the default destination and another one, whose header also shows Make default….
   for(const int row:{0,1})for(const auto& size:{QSize(1060,680),QSize(1440,880),QSize(1920,1080)}){
    window.resize(size.expandedTo(window.minimumSize()));window.navigate("destinations");auto* list=window.findChild<QListWidget*>("destinationList");QVERIFY(list&&list->count()>row);list->setCurrentRow(row);
-   auto* name=window.findChild<QLineEdit*>("destinationLabel");auto* header=window.findChild<QWidget*>("destinationHeader");auto* actions=window.findChild<QWidget*>("destinationActions");auto* makeDefault=window.findChild<QWidget*>("makeDefaultDestination");QVERIFY(name&&header&&actions&&makeDefault);
+   auto* name=window.findChild<QLineEdit*>("destinationLabel");auto* header=window.findChild<QWidget*>("destinationHeader");auto* actions=window.findChild<QWidget*>("destinationActions");auto* makeDefault=window.findChild<QWidget*>("makeDefaultDestination");auto* state=window.findChild<QLabel*>("destinationProviderState");QVERIFY(name&&header&&actions&&makeDefault&&state);
    const auto inHeader=[&](QWidget* w){return w->isHidden()||header->rect().contains(QRect(w->mapTo(header,QPoint()),w->size()));};
-   const auto whole=[&]{if(!name->isVisible()||name->width()<name->sizeHint().width()||!inHeader(actions)||!inHeader(makeDefault))return false;
+   const auto whole=[&]{if(!name->isVisible()||name->width()<name->sizeHint().width()||!inHeader(actions)||!inHeader(makeDefault)||!inHeader(state)||(!state->isHidden()&&state->width()<state->sizeHint().width()))return false;
     // Wrapped, the actions start under the name; on one row they sit beside it.
     const auto first=makeDefault->isHidden()?actions:makeDefault;const int top=first->mapTo(header,QPoint()).y();
     return header->property("actionsWrapped").toBool()?first->mapTo(header,QPoint()).x()==0&&top>=name->height():top<name->height();};
