@@ -52,7 +52,7 @@ QJsonObject batchOf(const Operation* op) {
   if(status=="uploaded"&&item.receipt.directUrl.isEmpty()&&(item.linkFinishable()||(item.shareIntent=="create"&&QStringList{"unknown","private","failed"}.contains(item.shareStatus))||item.shareStatus=="not_requested"))++links;
   if(status=="local_only"&&item.local.status=="saved")++localResults;
  }
- return {{"files",int(op->items.size())},{"retry",retry},{"retryFiles",retryFiles},{"links",links},{"localResults",localResults}};
+ return {{"files",int(op->items.size())},{"state",op->stateName()},{"retry",retry},{"retryFiles",retryFiles},{"links",links},{"localResults",localResults}};
 }
 const OperationItem* itemOf(const Operation* op,const QString& historyId) {
  if(op)for(const auto& item:op->items)if(item.artifact.id==historyId)return &item;
