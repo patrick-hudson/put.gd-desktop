@@ -258,26 +258,52 @@ def one_shot(name: str, base: str, profile: str) -> list[str]:
     return problems
 
 
-def run_browser(name: str, timeout: float) -> list[str]:
+# Chromium's out-of-process network service can crash as the browser starts (#2283: twice on
+# CI on 2026-12-02, about 25 ms after launch). Headless Chromium restarts the service but drops
+# the first navigation, so the harness is never asked for. That crash is the browser's, before
+# any of the viewer ran: it is detected by this line and no request yet, and the browser is
+# started once more with a new profile. A second one fails the run by name.
+NETWORK_CRASH = b"Network service crashed or was terminated"
+
+
+def browser_output(path: str) -> bytes:
+    # Its own descriptor: the browser writes through one that shares the writer's file offset.
+    with open(path, "rb") as log:
+        return log.read()
+
+
+def attempt_browser(name: str, timeout: float, attempt: int) -> tuple[Run, list[str], bool]:
+    """One start of the browser on the harness: the run, its problems so far, and whether the
+    browser's network service crashed before the harness was asked for."""
     run = Run()
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler(run))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_address[1]}/harness.html"
     problems = []
-    with tempfile.TemporaryDirectory(prefix="putgd-encrypt-") as profile:
+    crashed = False
+    with tempfile.TemporaryDirectory(prefix=f"putgd-encrypt-{attempt}-") as profile:
         command = browser_command(name, url, profile)
         if not command:
             server.shutdown()
-            return [f"{name}: not installed"]
-        log = open(os.path.join(profile, "browser.log"), "w+b")
+            return run, [f"{name}: not installed"], False
+        path = os.path.join(profile, "browser.log")
+        log = open(path, "wb")
         process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT)
         try:
-            if not run.done.wait(timeout):
-                problems.append(f"{name}: no result within {timeout:.0f} s")
-                log.flush(); log.seek(0)
-                print(f"{name} output (last lines):", *log.read().decode(errors="replace").splitlines()[-20:], sep="\n  ")
+            deadline = time.monotonic() + timeout
+            while not run.done.wait(max(0.0, min(0.2, deadline - time.monotonic()))):
+                # The log first: a request that comes in while it is read then still counts.
+                crash = NETWORK_CRASH in browser_output(path)
+                if crash and not run.requests:
+                    crashed = True
+                    break
+                if time.monotonic() >= deadline:
+                    problems.append(f"{name}: no result within {timeout:.0f} s" + (" after its network service crashed" if crash else ""))
+                    break
+            if not run.done.is_set():
+                print(f"{name} output (last lines):", *browser_output(path).decode(errors="replace").splitlines()[-20:], sep="\n  ")
                 print(f"{name} requests: {run.requests[-10:]}")
-            if name == "chromium":
+            if name == "chromium" and not crashed:
                 problems += one_shot(name, url.rsplit("/", 1)[0], profile)
         finally:
             process.terminate()
@@ -288,6 +314,22 @@ def run_browser(name: str, timeout: float) -> list[str]:
                 process.wait()
             server.shutdown()
             log.close()
+    return run, problems, crashed
+
+
+def run_browser(name: str, timeout: float) -> list[str]:
+    for attempt in (1, 2):
+        run, problems, crashed = attempt_browser(name, timeout, attempt)
+        if not crashed:
+            break
+        if attempt == 1:
+            print(f"{name}: its network service crashed before it loaded the harness; starting it once more with a new profile (#2283)")
+        else:
+            problems.append(f"{name}: its network service crashed before it loaded the harness, twice")
+    else:
+        return problems
+    if any(problem.endswith("not installed") for problem in problems):
+        return problems
     result = run.result or {"results": [], "userAgent": "?"}
     print(f"{name}: {result['userAgent']}")
     for entry in result["results"]:
