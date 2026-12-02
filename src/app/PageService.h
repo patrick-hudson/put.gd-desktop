@@ -1,6 +1,8 @@
 #pragma once
 #include "OperationService.h"
 #include <QObject>
+#include <QElapsedTimer>
+#include <memory>
 namespace putgd {
 // Share as one page (#2179): the page draft, page.share, page.inspect and page.addToDraft.
 //
@@ -67,7 +69,8 @@ private:
  // its sources, so the draft keeps working while History can't be read.
  void repin(std::function<void()> done={});
  void answerDraft(QJsonObject extra,JsonReply);
- void admit(const QJsonObject& params,JsonReply);
+ // `started`: when page.share arrived, so the deadline counts the wait for automatic cleanup too.
+ void admit(const QJsonObject& params,JsonReply,std::shared_ptr<QElapsedTimer> started);
  OperationService& operations_;
  QString path_;
  QJsonObject draft_;
@@ -79,7 +82,7 @@ private:
  // The next rowId's number, saved with the draft.
  qint64 nextRowId_=1;
  // rowIds that left the draft (a row removed, the draft discarded): never accepted again, from anywhere (Sol S32).
- // Saved with the draft; the oldest go first past 10,000.
+ // Saved with the draft, all of them (a rowId is a few bytes).
  QStringList retired_;
  int admissionDeadlineMs_=0;std::function<void()> admissionGateForTesting_;
  // The rowIds each page's admitted draft had, by source, as page.inspect answered them: Edit page of that page keeps

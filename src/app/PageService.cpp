@@ -223,7 +223,7 @@ void PageService::replace(const QJsonObject& given,std::function<void(Error,qint
  // Rows this change takes out retire their rowIds (written with the draft below); on a failed save nothing changes.
  const auto before=retired_;
  if(retire){const auto kept=rowIdsOf(draft);for(const auto& id:rowIdsOf(draft_).keys())if(!kept.contains(id)&&!retired_.contains(id))retired_<<id;
-  while(retired_.size()>10000)retired_.removeFirst();}
+}
  // From before the draft is written until its pins are taken, cleanup removes nothing (#2179 Sol P6).
  operations_.beginPinning();
  // Saved first: a draft that isn't on disk would come back as the old one after a restart.
@@ -415,9 +415,10 @@ void PageService::inspect(const QString& id,JsonReply reply) {
 void PageService::share(const QJsonObject& params,JsonReply reply) {
  if(!operations_.ready()){reply(operations_.notReadyError(),{});return;}
  // A page that starts while automatic cleanup runs stops it and waits, as Retry does.
- operations_.afterAutomaticCleanup([guarded=QPointer<PageService>(this),params,reply]{if(guarded)guarded->admit(params,reply);else reply({"cancelled","put.gd is shutting down.",{}},{});});
+ auto started=std::make_shared<QElapsedTimer>();started->start();
+ operations_.afterAutomaticCleanup([guarded=QPointer<PageService>(this),params,reply,started]{if(guarded)guarded->admit(params,reply,started);else reply({"cancelled","put.gd is shutting down.",{}},{});});
 }
-void PageService::admit(const QJsonObject& params,JsonReply given) {
+void PageService::admit(const QJsonObject& params,JsonReply given,std::shared_ptr<QElapsedTimer> started) {
  const bool fromDraft=params.value("fromDraft").toBool();
  // One share of the draft at a time: two at once (an agent's and the window's) would both pass admission on the same
  // revision and make two pages. The reservation ends with the answer, whichever it is.
@@ -427,9 +428,6 @@ void PageService::admit(const QJsonObject& params,JsonReply given) {
  // is free again, the caller hears why, and the late result admits nothing (Sol S33).
  struct Admission {bool settled=false,abandoned=false,looked=false;};auto state=std::make_shared<Admission>();
  JsonReply reply([this,given,fromDraft,state](Error e,QJsonObject r){if(std::exchange(state->settled,true))return;if(fromDraft)sharingDraft_=false;given(e,r);});
- QTimer::singleShot(admissionDeadlineMs_>0?admissionDeadlineMs_:pageShareReplyMs-5000,this,[state,reply]{
-  if(state->settled||state->looked)return;state->abandoned=true;
-  reply({"page_share_timeout","Checking the page's items took too long, so nothing was shared. A drive holding one of them may be disconnected. Try again.",{}},{});});
  QJsonArray rows;QJsonObject draftAtAdmission;QString title=params.value("title").toString();QString profileId=params.value("profileId").toString();QJsonValue choice=QJsonValue::Null;
  if(params.contains("encrypt"))choice=params.value("encrypt").toObject().value("enabled").toBool();
  if(fromDraft){
@@ -452,6 +450,12 @@ void PageService::admit(const QJsonObject& params,JsonReply given) {
  const auto database=operations_.databasePath();const auto settings=operations_.settingsSnapshot();
  const auto activeIds=operations_.activeOperationIds();const auto active=QSet<QString>(activeIds.cbegin(),activeIds.cend());
  auto found=std::make_shared<QJsonArray>();
+ // The deadline runs over the item lookup only (a stale revision or an empty draft has already answered), and counts
+ // from when the request arrived, so the caller hears page_share_timeout before its own request deadline.
+ {const qint64 budget=admissionDeadlineMs_>0?admissionDeadlineMs_:pageShareReplyMs-5000;const auto left=std::max<qint64>(0,budget-(started?started->elapsed():0));
+  QTimer::singleShot(int(left),this,[state,reply]{
+   if(state->settled||state->looked)return;state->abandoned=true;
+   reply({"page_share_timeout","Checking the page's items took too long, so nothing was shared. A drive holding one of them may be disconnected. Try again.",{}},{});});}
  operations_.background([database,rows,active,settings,found,gate=admissionGateForTesting_](Error& e){
   if(gate)gate();
   Sources sources(database,active,settings);
