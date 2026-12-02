@@ -84,10 +84,11 @@ needs (`tests/fixtures/Waits.h`). Before adding a state, render the catalog
 sharded and unsharded and compare the two folders, leaving out
 `catalog-check.json`, which holds timings.
 
-On k72 (2026-11-29) one unsharded run took 229 s, and the first five shards 70,
-71, 74, 54 and 35 s side by side, using about 1.4 cores together. The sixth,
-`about,widths` (the window-width renders, two child runs), was added on 2026-12-01
-and took 102 s on k72 on 2026-12-02, as `cmake/TestsGui.cmake` records. The shards
+On k72 (2026-11-29) one unsharded run took 229 s, and the original five shards
+(the fifth then `review,about,large-text`) 70, 71, 74, 54 and 35 s side by side,
+using about 1.4 cores together. On 2026-12-01 a sixth shard took the window-width
+renders and `about` moved into it; that `about,widths` shard took 102 s on k72 on
+2026-12-02, as `cmake/TestsGui.cmake` records. The shards
 stay out of the `cpu` pool. A failed shard leaves `ui_catalog_render` unrun, and
 `tools/ci/ctest_retry.py` reruns it with the shard's retry.
 
