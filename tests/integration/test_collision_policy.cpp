@@ -361,6 +361,12 @@ private slots:
     void quitKillsTheHelperOfAHeldDeletion() {
         S3Fixture f;
         f.reset();
+        // Only Quit ends the held DELETE. With the fixture's 2 s request timeout and 1 s low-speed
+        // limit, a busy runner that took over a second from the DELETE's arrival to Quit had the
+        // helper time the DELETE out first and journal object_unknown, so the deletion no longer
+        // kept its intent (#1642). Neither timeout can now expire while the server holds it.
+        f.destination.settings["requestTimeoutMs"] = 600000;
+        f.destination.settings["lowSpeedTimeSeconds"] = 600;
         ProviderRegistry registry;
         registry.add("s3", std::make_shared<S3Provider>(f.credentials));
         SettingsService settings(f.directory.filePath("config.json"), [&](auto id, auto value) { return registry.validate(id, value); });
