@@ -217,6 +217,29 @@ private slots:
   // A file uploaded on its own keeps the plain label and needs no note.
   QCOMPARE(HistoryModel::retryUploadLabel(rows["file-single"]),QString("Retry upload"));QVERIFY(HistoryModel::retryScope(rows["file-single"]).isEmpty());
  }
+ // #2287: a file of a batch shows what happened to it, not to its batch: one waiting while another uploads, one done
+ // while the rest run, and an uploaded one of a partly failed batch is uploaded, not failed.
+ void aBatchFileShowsItsOwnState(){
+  auto file=[](const QString& id,const QString& status,const QString& phase){QJsonObject progress;if(status=="uploading")progress={{"phase","uploading"},{"bytesTransferred",50},{"bytesTotal",100}};
+   return QJsonObject{{"artifact",QJsonObject{{"id",id},{"name",id+".png"}}},{"uploadStatus",status},{"phase",phase},{"uploadProgress",progress}};};
+  const QJsonArray items{file("a","uploading","uploading"),file("b","pending","queued"),file("c","uploaded","uploaded"),file("d","cancelled","cancelled")};
+  auto row=[&](const QString& id,const QString& state,const QString& phase,const QJsonArray& all){QJsonObject item;for(const auto& v:all)if(v.toObject()["artifact"].toObject()["id"]==id)item=v.toObject();
+   return QJsonObject{{"id",id},{"operationId","op"},{"name",id+".png"},{"uploadStatus",item["uploadStatus"]},{"operation",QJsonObject{{"id","op"},{"action","files"},{"state",state},{"phase",phase},{"items",all}}},{"item",item}};};
+  QCOMPARE(HistoryModel::statusText(row("a","running","uploading",items)),QString("Uploading · 50%"));
+  QCOMPARE(HistoryModel::statusText(row("b","running","uploading",items)),QString("Waiting to upload…"));
+  QCOMPARE(HistoryModel::statusText(row("c","running","uploading",items)),QString("Uploaded"));
+  QCOMPARE(HistoryModel::statusText(row("d","running","uploading",items)),QString("Cancelled"));
+  QVERIFY(!HistoryModel::failed(row("c","running","uploading",items)));
+  // The batch ended partly failed: the uploaded file is uploaded and offers no Retry; the failed one is failed.
+  const QJsonArray ended{file("a","failed","failed"),file("c","uploaded","uploaded")};
+  QVERIFY(!HistoryModel::failed(row("c","partial","failed",ended)));QVERIFY(!HistoryModel::retryUpload(row("c","partial","failed",ended)));
+  QCOMPARE(HistoryModel::statusText(row("c","partial","failed",ended)),QString("Uploaded"));
+  QVERIFY(HistoryModel::failed(row("a","partial","failed",ended)));QVERIFY(HistoryModel::retryUpload(row("a","partial","failed",ended)));
+  // Without the operation, the resident's bounded batch summary counts what a Retry would send.
+  QJsonArray first;for(int i=0;i<10;++i)first.append(QJsonObject{{"id",QString("f%1").arg(i)},{"name",QString("f%1.png").arg(i)}});
+  QJsonObject lone{{"id","f0"},{"operationId","op"},{"uploadStatus","failed"},{"batch",QJsonObject{{"files",10000},{"retry",9000},{"retryFiles",first},{"links",0},{"localResults",0}}}};lone["records"]=QJsonArray{lone};
+  QCOMPARE(HistoryModel::retryUploadLabel(lone),QString("Retry 9000 uploads"));QVERIFY(HistoryModel::retryScope(lone).endsWith("f9.png, 8990 more."));
+ }
  // A file name with no break opportunity wraps inside the details pane rather than
  // widening it past the window, where its close button and Copy link were cut off.
  void unbrokenFileNameStaysInsideTheDetailsPane() {

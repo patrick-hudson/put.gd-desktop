@@ -122,7 +122,7 @@ QString pageShortCause(const QJsonObject& record){
  if(code==QLatin1String("page_too_large"))return QStringLiteral("Over the page limit");
  return {};
 }
-QString failureDescription(const QModelIndex& index){const auto record=index.data(HistoryModel::RecordRole).toJsonObject();QStringList parts{record["name"].toString(index.data().toString()),HistoryModel::encryptedLabel(record),HistoryModel::failureLabel(record),index.data(HistoryModel::CreatedRole).toString(),failureDetail(record)};parts.removeAll({});return parts.join(". ");}
+QString failureDescription(const QModelIndex& index){const auto record=index.data(HistoryModel::RecordRole).toJsonObject();QStringList parts{record["name"].toString(index.data().toString()),HistoryModel::encryptedLabel(record),HistoryModel::failureLabel(record),index.data(HistoryModel::CreatedRole).toString(),failureDetail(record),HistoryModel::retryScope(record)};parts.removeAll({});return parts.join(". ");}
 // Beside the actions the detail keeps one line; on a line of its own its facts wrap
 // whole, and only a fact wider than the row elides.
 void compactFailureDetail(QTextDocument& document,const QModelIndex& index,int width,int skip=0,bool wrap=false){
@@ -590,7 +590,7 @@ public:
   const bool visible=i.isValid()&&inlineActions(i)&&view_->viewport()->rect().intersects(bounds)&&bounds.top()>=(covered?covered():0)&&(grid()||view_->selectionModel()->isSelected(i))&&(grid()||view_->selectionModel()->selectedRows().size()<=1||row.contains(view_->viewport()->mapFromGlobal(QCursor::pos())));
   actionIndex_=i;set(more_,"uiOnMedia",grid());set(primary_,"uiOnMedia",grid()&&i.isValid()&&compactIcon(i));set(details_,"uiOnMedia",false);more_->setVisible(visible);const bool showDetails=visible&&detailsShown(i)&&view_->selectionModel()->selectedRows().size()==1;const bool showPrimary=visible&&primaryShown(i);
   set(primary_,"visualRole",QString((grid()&&!recovery(i))||(!grid()&&compactIcon(i))?"quiet":"secondary"));primary_->setVisible(showPrimary);
-  if(showPrimary){const auto label=i.data(HistoryModel::PrimaryActionRole).toString();primary_->setEnabled(true);const bool icon=iconPrimary(row,i);const QString glyph=label=="Copy link"||icon?"copy":"";if(primary_->property("historyGlyph").toString()!=glyph||primary_->icon().isNull()!=glyph.isEmpty()){primary_->setIcon(glyph.isEmpty()?QIcon{}:Ui::icon(glyph));primary_->setProperty("historyGlyph",glyph);}primary_->setIconSize(QSize(Ui::scaled(16),Ui::scaled(16)));primary_->setToolButtonStyle(icon?Qt::ToolButtonIconOnly:label=="Copy link"?Qt::ToolButtonTextBesideIcon:Qt::ToolButtonTextOnly);primary_->setText(label);primary_->setToolTip(icon?label:QString());primary_->setAccessibleName(label);primary_->setAccessibleDescription(label+" for "+i.data().toString());primary_->setGeometry(primaryRect(row,i));}
+  if(showPrimary){const auto label=i.data(HistoryModel::PrimaryActionRole).toString();primary_->setEnabled(true);const bool icon=iconPrimary(row,i);const QString glyph=label=="Copy link"||icon?"copy":"";if(primary_->property("historyGlyph").toString()!=glyph||primary_->icon().isNull()!=glyph.isEmpty()){primary_->setIcon(glyph.isEmpty()?QIcon{}:Ui::icon(glyph));primary_->setProperty("historyGlyph",glyph);}primary_->setIconSize(QSize(Ui::scaled(16),Ui::scaled(16)));primary_->setToolButtonStyle(icon?Qt::ToolButtonIconOnly:label=="Copy link"?Qt::ToolButtonTextBesideIcon:Qt::ToolButtonTextOnly);primary_->setText(label);primary_->setToolTip(icon?label:QString());primary_->setAccessibleName(label);{const auto scope=HistoryModel::isRetryUploadLabel(label)?HistoryModel::retryScope(i.data(HistoryModel::RecordRole).toJsonObject()):QString();primary_->setAccessibleDescription(label+" for "+i.data().toString()+(scope.isEmpty()?QString():". "+scope));if(!scope.isEmpty())primary_->setToolTip(Ui::tooltipText(scope));}primary_->setGeometry(primaryRect(row,i));}
   details_->setVisible(showDetails);details_->setText(grid()?"Details":QString{});details_->setToolButtonStyle(grid()?Qt::ToolButtonTextOnly:Qt::ToolButtonIconOnly);if(showDetails){details_->setGeometry(detailsRect(row,i));}
   if(!visible)return;const auto name="More actions for "+i.data(HistoryModel::RecordRole).toJsonObject()["name"].toString();more_->setAccessibleName(name);more_->setToolTip(name);more_->setGeometry(bounds);raiseActions();
  }
@@ -770,7 +770,7 @@ public:
  bool compactRow(const QRect& r,const QModelIndex& i)const{return !grid()&&rowBody(r,false,heading(i)).width()<Ui::scaled(480);}
  bool compactRows()const{return !grid()&&rowBody(QRect(0,0,qMax(160,view_->viewport()->width()-2*view_->spacing()),rowContentHeight()),false,0).width()<Ui::scaled(480);}
  // Compact copy actions are icons (name in the tooltip); recovery stays labelled.
- bool compactIcon(const QModelIndex& i)const{const auto action=i.data(HistoryModel::PrimaryActionRole).toString();return !i.data(HistoryModel::FailedRole).toBool()&&(action=="Copy link"||action=="Copy result");}
+ bool compactIcon(const QModelIndex& i)const{const auto action=i.data(HistoryModel::PrimaryActionRole).toString();return !i.data(HistoryModel::FailedRole).toBool()&&(action=="Copy link"||HistoryModel::isCopyResultLabel(action));}
  bool iconPrimary(const QRect& r,const QModelIndex& i)const{Q_UNUSED(r);return compactIcon(i);}
  // Independent of hover and selection, so nothing reflows on interaction.
  int compactActionWidth(const QModelIndex& i)const{
@@ -1758,7 +1758,7 @@ void HistoryWindow::copyHistoryLink(const QJsonObject& record,const QString& for
   if(needsUnlock)g->openSelectedDetails();else if(!e)g->loadSelectedItem();
  });
 }
-void HistoryWindow::primaryAction(const QModelIndex& i){if(model_->busy())return;table_->selectionModel()->select(i,QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);table_->setCurrentIndex(i);const auto action=i.data(HistoryModel::PrimaryActionRole).toString();if(action=="Cancel upload")operationAction("operation.cancel");else if(HistoryModel::isRetryUploadLabel(action))operationAction("operation.retry");else if(action.startsWith("Finish share link"))finishShareLink();else if(action=="Retry local save")operationAction("operation.retryLocalSave");else if(action=="Edit page")editPage(model_->record(i.row()).value("id").toString());else if(action=="Retry deletion"){const auto id=model_->record(i.row())["deleteOperationId"].toString();session_.request("delete.retry",{{"id",id}},this,[g=QPointer<HistoryWindow>(this),id](Error e,QJsonObject){if(!g)return;g->notify(e,"Deletion retry requested.");if(!e){g->deletionId_=id;g->deletionAnnounce_=true;g->deletionTimer_->start();}g->refresh();});}else if(action=="Copy result")operationAction("operation.copy");else if(action=="Copy link"){const auto group=model_->record(i.row());if(group["records"].toArray().size()>1&&!group["operation"].toObject().isEmpty())copySelectedLinks();else {const auto files=group["records"].toArray();if(files.isEmpty())return;copyHistoryLink(files.first().toObject());}}}
+void HistoryWindow::primaryAction(const QModelIndex& i){if(model_->busy())return;table_->selectionModel()->select(i,QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);table_->setCurrentIndex(i);const auto action=i.data(HistoryModel::PrimaryActionRole).toString();if(action=="Cancel upload")operationAction("operation.cancel");else if(HistoryModel::isRetryUploadLabel(action))operationAction("operation.retry");else if(action.startsWith("Finish share link"))finishShareLink();else if(action=="Retry local save")operationAction("operation.retryLocalSave");else if(action=="Edit page")editPage(model_->record(i.row()).value("id").toString());else if(action=="Retry deletion"){const auto id=model_->record(i.row())["deleteOperationId"].toString();session_.request("delete.retry",{{"id",id}},this,[g=QPointer<HistoryWindow>(this),id](Error e,QJsonObject){if(!g)return;g->notify(e,"Deletion retry requested.");if(!e){g->deletionId_=id;g->deletionAnnounce_=true;g->deletionTimer_->start();}g->refresh();});}else if(HistoryModel::isCopyResultLabel(action))operationAction("operation.copy");else if(action=="Copy link"){const auto group=model_->record(i.row());if(group["records"].toArray().size()>1&&!group["operation"].toObject().isEmpty())copySelectedLinks();else {const auto files=group["records"].toArray();if(files.isEmpty())return;copyHistoryLink(files.first().toObject());}}}
 bool HistoryWindow::editable(const QJsonObject& record){
  const auto local=record["local"].toObject();
  // A batch row holds several files; its inspector picks one to edit.
@@ -1873,7 +1873,7 @@ void HistoryWindow::showRowMenu(const QModelIndex& i,const QPoint& point,bool ov
  if(hasLink)menu.addAction(files.size()>1?"Copy links as Markdown":"Copy as Markdown",this,[this,row,files]{if(files.size()>1&&!row["operationId"].toString().isEmpty()){copySelectedLinks("markdown");return;}copyHistoryLink(files.first().toObject(),"markdown");});
  // #1871: an SFTP upload without a Link address has no link; where it went on the server instead.
  if(files.size()==1&&!row["linkAvailable"].toBool()&&files.first().toObject()["uploadStatus"]=="uploaded"){const auto receipt=files.first().toObject()["receipt"].toObject();const auto place=receipt["objectReference"].toObject()["location"].toString();if(receipt["destination"].toObject()["providerId"]=="sftp"&&!place.isEmpty())menu.addAction(Ui::icon("copy"),"Copy path",this,[this,place]{QGuiApplication::clipboard()->setText(place);notify({},"Path copied: "+place);});}
- if(remaining("Copy result")&&HistoryModel::copyLocalResult(row))menu.addAction("Copy result",this,[this]{operationAction("operation.copy");});
+ if(const auto copy=HistoryModel::copyResultLabel(row);remaining(copy)&&HistoryModel::copyLocalResult(row))menu.addAction(copy,this,[this]{operationAction("operation.copy");});
  // #2079: Forget key leaves the file at the destination and no way to open it.
  // In a batch it is the file chosen in the inspector (the first until another is chosen), named.
  if(const auto keyFile=files.size()==1?files.first().toObject():selectedRecord();remaining("Forget key")&&keyFile["encrypted"].toBool()&&!keyFile["encrypt"].toObject()["keyForgotten"].toBool()&&!i.data(HistoryModel::ActiveRole).toBool())
@@ -2392,10 +2392,12 @@ void HistoryWindow::saveDiagnostics(const QString& operationId,std::function<voi
  });
 }
 void HistoryWindow::saveDiagnosticsFor(const QString& id,std::function<void(Error,QJsonObject)> reply){
- for(int row=0;row<model_->rowCount();++row){
-  const auto group=model_->record(row);bool match=group["operationId"]==id;
-  for(const auto& v:group["records"].toArray())match|=v.toObject()["id"]==id;
-  if(!match)continue;
+ // #2287: an operation's files are rows of their own; by its ID, a failed one of them is the row to package from.
+ int found=-1;
+ for(int row=0;row<model_->rowCount()&&found<0;++row){const auto group=model_->record(row);for(const auto& v:group["records"].toArray())if(v.toObject()["id"]==id)found=row;}
+ for(int row=0;row<model_->rowCount()&&found<0;++row)if(model_->record(row)["operationId"]==id&&diagnosticsAvailable(row))found=row;
+ for(int row=0;row<model_->rowCount()&&found<0;++row)if(model_->record(row)["operationId"]==id)found=row;
+ if(found>=0){const int row=found;const auto group=model_->record(row);
   table_->selectionModel()->select(model_->index(row),QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);table_->setCurrentIndex(model_->index(row));
   if(!diagnosticsAvailable(row)){reply({"diagnostics_row_not_failed","Save diagnostics is offered for failed, partial and interrupted uploads only.",{{"operationId",group["operationId"]}}},{});return;}
   saveDiagnostics(group["operationId"].toString(),std::move(reply));return;

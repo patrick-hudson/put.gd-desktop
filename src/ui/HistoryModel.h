@@ -91,6 +91,8 @@ public:
  // many uploads it starts: "Retry upload", or "Retry 3 uploads" when other files of the same upload go again too,
  // which retryScope names; empty when only this file goes.
  static QString retryUploadLabel(const QJsonObject&);static bool isRetryUploadLabel(const QString&);static QString retryScope(const QJsonObject&);
+ // The same for Copy result, which copies every saved local result of the operation: "Copy 3 results".
+ static QString copyResultLabel(const QJsonObject&);static bool isCopyResultLabel(const QString&);
  // #1496: a row whose files are all uploaded and some of whose wanted links were not
  // confirmed or not made. Its label is "Finish share link", or "Finish share links"
  // when the link-only retry may make more than one; empty when it does not apply.
