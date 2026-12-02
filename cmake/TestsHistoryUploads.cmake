@@ -1,6 +1,6 @@
 # History and Settings views, login startup, file uploads, local IPC, and the Qt Network links.
 if(BUILD_TESTING)
-  set(PUTGD_SETTINGS_GUI_AREAS general capture destinations credentials advanced)
+  set(PUTGD_SETTINGS_GUI_AREAS general capture destinations destination_drafts credentials advanced)
   set(putgd_history_views history_view)
   foreach(area IN LISTS PUTGD_SETTINGS_GUI_AREAS)
     list(APPEND putgd_history_views settings_${area})
@@ -15,9 +15,9 @@ if(BUILD_TESTING)
     add_test(NAME gui_${view} COMMAND test_gui_${view})
     set_tests_properties(gui_${view} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
   endforeach()
-  # The save-queue model test (saveQueueEndsWithLastIntentPerDestination) alone takes about 15 s,
-  # which leaves this suite near 60 s on CI.
-  set_tests_properties(gui_settings_destinations PROPERTIES TIMEOUT 120)
+  # The destination edits are two binaries of about 46 s each on a 4-core builder (#2265: one ran up to
+  # its 120 s budget under load). The save-queue model test alone takes about 16 s.
+  set_tests_properties(gui_settings_destinations gui_settings_destination_drafts PROPERTIES TIMEOUT 120)
   # The responsive layout holds at enlarged text too (visual-language.md, Responsive layout).
   add_test(NAME gui_settings_responsive_large_text COMMAND test_gui_settings_general responsiveLayoutFollowsTheWindow)
   set_tests_properties(gui_settings_responsive_large_text PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;PUTGD_TEXT_SCALE=1.5" TIMEOUT 60)
