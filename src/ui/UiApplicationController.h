@@ -9,7 +9,7 @@
 #include <memory>
 class QWidget;class QMessageBox;
 namespace putgd {
-class MainWindow;class AboutWindow;
+class MainWindow;class AboutWindow;class PageComposer;
 class UiApplicationController final:public QObject {
  Q_OBJECT
 public:
@@ -36,6 +36,8 @@ private:
  void followAppearance();
  std::unique_ptr<MainWindow> main_;
  std::unique_ptr<AboutWindow> about_;
+ // #2179 Share as one page: the composer, made on first use and kept while the interface runs.
+ std::unique_ptr<PageComposer> page_;PageComposer* composer();void showComposer();
  struct RecordingRequest {bool active;std::function<void(Error)> reply;};
  QHash<QString,RecordingRequest> recordingRequests_;
  QTimer recordingDeadline_;

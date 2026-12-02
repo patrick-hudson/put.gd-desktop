@@ -7,6 +7,9 @@ namespace putgd {
 struct HistoryQuery {
  int limit=50,offset=0;
  QString search,category,mime,profileId,uploadStatus,localStatus,remoteStatus,from,to;
+ // Keyset cursor: only records after this one (its created and id) in list order. A scan that pages with it
+ // can't skip a record when another request removes one it already passed, as OFFSET can.
+ QString afterCreated,afterId;
 };
 struct HistoryPage { QJsonArray records; qint64 total=0; Error error; QJsonObject toJson() const; };
 // The error log (#1753): user-facing errors, newest first. resolved -1 is either.
@@ -106,6 +109,7 @@ private:
  // data folder (#56) reads them under the folder it is in now.
  void relocate(Operation&) const;
  QJsonObject relocate(QJsonObject record) const;
+ QJsonObject relocatePage(QJsonObject page,const QString& operationId) const;
  QString root_;
  QString connection_;
  QSqlDatabase db_;

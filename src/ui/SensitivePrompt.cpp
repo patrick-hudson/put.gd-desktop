@@ -42,7 +42,9 @@ SensitivePrompt::SensitivePrompt(Model model,QWidget* parent)
  const bool any=model_.findings.any(),complete=model_.findings.complete;
  // Nothing found (a check that couldn't finish) leaves nothing to cover in one step.
  model_.redactAllowed=model_.redactAllowed&&any;
- setWindowTitle(complete?QStringLiteral("Sensitive text found — put.gd"):QStringLiteral("Check before uploading — put.gd"));
+ // #2179: a page's item is checked before sharing, not uploading.
+ const bool sharing=!model_.page.isEmpty();
+ setWindowTitle(complete?QStringLiteral("Sensitive text found — put.gd"):sharing?QStringLiteral("Check before sharing — put.gd"):QStringLiteral("Check before uploading — put.gd"));
  Ui::styleWindow(*this);
  auto* box=new QVBoxLayout(this);box->setContentsMargins(space(Space::xl),space(Space::xl),space(Space::xl),space(Space::l));box->setSpacing(space(Space::m));
  // #1898: the panel never outgrows 90% of the screen with the pointer: the preview, the minimum width and the
@@ -53,7 +55,7 @@ SensitivePrompt::SensitivePrompt(Model model,QWidget* parent)
  auto* heading=new QHBoxLayout;heading->setSpacing(space(Space::s));
  auto* glyph=new QLabel(this);glyph->setObjectName("sensitiveGlyph");const int glyphSize=Ui::scaled(24);
  glyph->setPixmap(Ui::icon("alert",Theme::current().warning).pixmap(glyphSize,glyphSize));glyph->setFixedSize(glyphSize,glyphSize);heading->addWidget(glyph,0,Qt::AlignTop);
- auto* title=Ui::label(complete?QStringLiteral("Sensitive text found"):QStringLiteral("Couldn't finish checking this capture"),"sectionTitle",this);
+ auto* title=Ui::label(complete?QStringLiteral("Sensitive text found"):sharing?QStringLiteral("Couldn't finish checking this item before sharing"):QStringLiteral("Couldn't finish checking this capture"),"sectionTitle",this);
  title->setObjectName("sensitiveTitle");title->setWordWrap(true);heading->addWidget(title,1);box->addLayout(heading);
  QString body;
  const auto subject=model_.file.isEmpty()?QStringLiteral("This capture"):QStringLiteral("This image");
@@ -62,23 +64,31 @@ SensitivePrompt::SensitivePrompt(Model model,QWidget* parent)
  const auto covers=describeSensitive(withCodes(model_.covered,model_.codes));
  if(!covers.isEmpty())body=(body.isEmpty()?QString():body+" ")+QStringLiteral("put.gd already covered %1.").arg(covers);
  if(!complete)body=(body.isEmpty()?QString():body+" ")+sensitiveReasonText(model_.findings.reason);
- body+=model_.file.isEmpty()?QStringLiteral(" It hasn't been uploaded."):QStringLiteral(" Nothing has been uploaded yet.");
+ // #2179: a page is shared, not uploaded, as the person sees it.
+ body+=!model_.page.isEmpty()?QStringLiteral(" This page hasn't been shared yet."):model_.file.isEmpty()?QStringLiteral(" It hasn't been uploaded."):QStringLiteral(" Nothing has been uploaded yet.");
  auto* text=Ui::label(body.trimmed(),"body",this);text->setTextFormat(Qt::PlainText);text->setObjectName("sensitiveSummary");text->setWordWrap(true);box->addWidget(text);
  // A file-manager selection is answered as a whole: the editor edits one image.
  // A name with no spaces doesn't wrap: it is shortened in the middle to the panel's width.
- if(!model_.file.isEmpty()){auto* file=Ui::label(QString(),"meta",this);file->ensurePolished();file->setText(file->fontMetrics().elidedText(model_.file,Qt::ElideMiddle,inner)+(model_.redactAllowed?QStringLiteral(" · Redact and upload or Upload anyway accepts this file and checks the rest. Cancel uploads none of the selected files."):QStringLiteral(" · Upload anyway accepts this file and checks the rest. Cancel uploads none of the selected files.")));file->setTextFormat(Qt::PlainText);file->setObjectName("sensitiveFile");file->setWordWrap(true);box->addWidget(file);}
+ // #2179: a page's items are answered one by one ("Item 2 of 5: name"); Cancel shares nothing and the draft stays.
+ const bool page=!model_.page.isEmpty();
+ if(!model_.file.isEmpty()){auto* file=Ui::label(QString(),"meta",this);file->ensurePolished();
+  const auto rest=page?QString()
+   :(model_.redactAllowed?QStringLiteral(" · Redact and upload or Upload anyway accepts this file and checks the rest. Cancel uploads none of the selected files."):QStringLiteral(" · Upload anyway accepts this file and checks the rest. Cancel uploads none of the selected files."));
+  file->setText(file->fontMetrics().elidedText(model_.file,Qt::ElideMiddle,inner)+rest);file->setTextFormat(Qt::PlainText);file->setObjectName("sensitiveFile");file->setWordWrap(true);box->addWidget(file);}
+ if(page){auto* note=Ui::label(model_.page=="row"?QStringLiteral("Your choice applies to this item. Cancel shares nothing. The draft stays on this page's History row behind Edit page."):QStringLiteral("Your choice applies to this item. Cancel shares nothing. Your page draft stays."),"meta",this);
+  note->setTextFormat(Qt::PlainText);note->setObjectName("sensitivePageNote");note->setWordWrap(true);box->addWidget(note);}
  if(!model_.preview.isNull()){
   // The capture as Redact and upload sends it (and Open in editor starts it), scaled down; no text is shown apart from the pixels.
   auto* preview=new QLabel(this);preview->setObjectName("sensitivePreview");preview->setAlignment(Qt::AlignCenter);
   const auto dpr=devicePixelRatioF();auto pixmap=QPixmap::fromImage(model_.preview.scaled(QSize(std::min(Ui::scaled(480),inner),Ui::scaled(300))*dpr,Qt::KeepAspectRatio,Qt::SmoothTransformation));pixmap.setDevicePixelRatio(dpr);
   preview->setPixmap(pixmap);preview->setAccessibleName(any?QStringLiteral("The capture with the suggested redactions"):QStringLiteral("The capture"));box->addWidget(preview,1);
  }
- auto* caution=Ui::label(QStringLiteral("Check the image before uploading. Detection can miss text."),"secondary",this);caution->setObjectName("sensitiveCaution");caution->setWordWrap(true);
+ auto* caution=Ui::label(page?QStringLiteral("Check the image before sharing. Detection can miss text."):QStringLiteral("Check the image before uploading. Detection can miss text."),"secondary",this);caution->setObjectName("sensitiveCaution");caution->setWordWrap(true);
  if(model_.falseAlarmAllowed){
   // #2134: a quiet way to say the check was wrong. It saves a report for diagnostics and leaves the choices as they are.
   auto* line=new QHBoxLayout;line->setSpacing(space(Space::s));line->addWidget(caution,1);
   falseAlarm_=new QPushButton(QStringLiteral("Not sensitive"),this);falseAlarm_->setObjectName("sensitiveFalseAlarm");Ui::role(falseAlarm_,"quiet");falseAlarm_->setAutoDefault(false);
-  falseAlarm_->setToolTip(QStringLiteral("Save a report for diagnostics that this isn't sensitive. The upload still waits for your choice."));falseAlarm_->setAccessibleDescription(falseAlarm_->toolTip());
+  falseAlarm_->setToolTip(page?QStringLiteral("Save a report for diagnostics that this item isn't sensitive. It changes nothing on the page. Sharing still waits for your choice."):QStringLiteral("Save a report for diagnostics that this isn't sensitive. The upload still waits for your choice."));falseAlarm_->setAccessibleDescription(falseAlarm_->toolTip());
   connect(falseAlarm_,&QPushButton::clicked,this,[this]{if(!decided_&&falseAlarmState_!="saving"&&falseAlarmState_!="saved")emit falseAlarmRequested();});
   line->addWidget(falseAlarm_,0,Qt::AlignVCenter);box->addLayout(line);
   falseAlarmLine_=Ui::label(QString(),"secondary",this);falseAlarmLine_->setObjectName("sensitiveFalseAlarmLine");falseAlarmLine_->setTextFormat(Qt::PlainText);falseAlarmLine_->setWordWrap(true);falseAlarmLine_->hide();box->addWidget(falseAlarmLine_);
@@ -87,16 +97,18 @@ SensitivePrompt::SensitivePrompt(Model model,QWidget* parent)
  // #1898: four choices. Cancel and Open in editor on the left, Upload anyway and the primary Redact and upload on
  // the right: one row where it fits the screen, else the right pair on a row of its own under the left pair, else
  // one button a row.
- cancel_=new QPushButton(QStringLiteral("Cancel"),this);cancel_->setObjectName("sensitiveCancel");cancel_->setToolTip(QStringLiteral("Cancel upload. Saves locally if Keep a local copy is on."));
- if(model_.editAllowed){
+ cancel_=new QPushButton(QStringLiteral("Cancel"),this);cancel_->setObjectName("sensitiveCancel");cancel_->setToolTip(page?(model_.page=="row"?QStringLiteral("Cancel sharing this page. The draft stays on its History row."):QStringLiteral("Cancel sharing this page. Your draft stays.")):QStringLiteral("Cancel upload. Saves locally if Keep a local copy is on."));
+ if(model_.editAllowed&&!page){
   edit_=new QPushButton(Ui::icon("edit"),QStringLiteral("Open in editor"),this);edit_->setObjectName("sensitiveEdit");
   edit_->setToolTip(QStringLiteral("Edit suggested redactions before uploading"));
   connect(edit_,&QPushButton::clicked,this,[this]{choose("edit");});
  }
- upload_=new QPushButton(Ui::icon("upload"),QStringLiteral("Upload anyway"),this);upload_->setObjectName("sensitiveUpload");upload_->setToolTip(covers.isEmpty()?QStringLiteral("Upload capture without new redactions"):QStringLiteral("Upload with only automatic redactions applied"));
+ // A page's item isn't uploaded on its own: the choice is about this item, and the page goes on to the next.
+ upload_=new QPushButton(page?QIcon():Ui::icon("upload"),page?(covers.isEmpty()?QStringLiteral("Continue without redacting"):QStringLiteral("Continue with automatic redactions only")):QStringLiteral("Upload anyway"),this);upload_->setObjectName("sensitiveUpload");
+ upload_->setToolTip(page?(covers.isEmpty()?QStringLiteral("Keep this item as it is and go on"):QStringLiteral("Keep only the automatic redactions in this item and go on")):covers.isEmpty()?QStringLiteral("Upload capture without new redactions"):QStringLiteral("Upload with only automatic redactions applied"));
  if(model_.redactAllowed){
-  redact_=new QPushButton(Ui::icon("redact"),QStringLiteral("Redact and upload"),this);redact_->setObjectName("sensitiveRedact");
-  redact_->setToolTip(QStringLiteral("Apply suggested redactions and upload now"));Ui::role(redact_,"primary");redact_->setDefault(true);
+  redact_=new QPushButton(Ui::icon("redact"),page?QStringLiteral("Redact and continue"):QStringLiteral("Redact and upload"),this);redact_->setObjectName("sensitiveRedact");
+  redact_->setToolTip(page?QStringLiteral("Cover the suggested text in this item and go on"):QStringLiteral("Apply suggested redactions and upload now"));Ui::role(redact_,"primary");redact_->setDefault(true);
   connect(redact_,&QPushButton::clicked,this,[this]{choose("redact_upload");});
  }
  connect(upload_,&QPushButton::clicked,this,[this]{choose("upload");});
@@ -105,13 +117,16 @@ SensitivePrompt::SensitivePrompt(Model model,QWidget* parent)
   const auto row=[](std::initializer_list<QPushButton*> left,std::initializer_list<QPushButton*> right){
    auto* layout=new QHBoxLayout;layout->setSpacing(space(Space::s));
    for(auto* button:left)if(button)layout->addWidget(button);
+   // Cancel stays clearly apart from the actions that go forward, even when the row is just wide enough.
+   if(std::any_of(left.begin(),left.end(),[](auto* b){return b;})&&std::any_of(right.begin(),right.end(),[](auto* b){return b;}))layout->addSpacing(space(Space::xl));
    layout->addStretch();
    for(auto* button:right)if(button)layout->addWidget(button);
    return layout;
   };
   // Width of a row of these buttons with the spacing between them; the stretch needs none.
   const auto width=[](std::initializer_list<QPushButton*> buttons){int sum=0,count=0;for(auto* button:buttons)if(button){sum+=button->sizeHint().width();++count;}return sum+std::max(0,count-1)*space(Space::s);};
-  if(width({cancel_,edit_,upload_,redact_})<=inner){rows_=1;box->addLayout(row({cancel_,edit_},{upload_,redact_}));}
+  // One row also holds Cancel's extra gap and the two layout gaps around it and the stretch.
+  if(width({cancel_,edit_,upload_,redact_})+space(Space::xl)+2*space(Space::s)<=inner){rows_=1;box->addLayout(row({cancel_,edit_},{upload_,redact_}));}
   else if(std::max(width({cancel_,edit_}),width({upload_,redact_}))<=inner){rows_=2;box->addLayout(row({cancel_,edit_},{}));box->addLayout(row({},{upload_,redact_}));}
   // Not even a pair fits (a narrow screen at large text): one button a row, the primary last.
   else{rows_=0;for(auto* button:{cancel_,edit_,upload_,redact_})if(button){++rows_;box->addLayout(row({},{button}));}}
@@ -163,7 +178,7 @@ void SensitivePrompt::showEvent(QShowEvent* event){
 QJsonObject SensitivePrompt::state() const {
  const auto choices=QJsonArray::fromStringList(this->choices());
  auto out=model_.findings.json();out["shown"]=isVisible();
- {QJsonObject covers;for(const auto& [category,count]:model_.covered)if(count>0)covers[category]=count;if(!covers.isEmpty())out["covered"]=covers;}out["choices"]=choices;out["buttonRows"]=rows_;if(!model_.file.isEmpty())out["file"]=model_.file;out["falseAlarm"]=falseAlarmState();return out;
+ {QJsonObject covers;for(const auto& [category,count]:model_.covered)if(count>0)covers[category]=count;if(!covers.isEmpty())out["covered"]=covers;}out["choices"]=choices;out["buttonRows"]=rows_;if(!model_.file.isEmpty())out["file"]=model_.file;if(!model_.page.isEmpty())out["page"]=model_.page;out["falseAlarm"]=falseAlarmState();return out;
 }
 QStringList SensitivePrompt::choices() const {
  QStringList out;if(redact_)out<<QStringLiteral("redact_upload");if(edit_)out<<QStringLiteral("edit");

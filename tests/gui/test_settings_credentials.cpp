@@ -89,11 +89,11 @@ private slots:
  // once the check passes.
  void encryptedLinksSayWhatOnNeeds_data(){
   QTest::addColumn<QJsonObject>("status");QTest::addColumn<QString>("mode");QTest::addColumn<QString>("says");QTest::addColumn<bool>("available");
-  QTest::newRow("untested")<<QJsonObject{{"state","untested"},{"encrypt",QJsonObject{{"state","untested"}}}}<<"off"<<"Needs one passed Test upload and link first. The test checks that this destination opens encrypted pages in a browser over https."<<false;
-  QTest::newRow("tested before the check existed")<<QJsonObject{{"state","passed"},{"source","test"},{"encrypt",QJsonObject{{"state","untested"}}}}<<"off"<<"Needs one more Test upload and link. Uploads work here, but the test hasn't checked that encrypted pages open in a browser over https."<<false;
+  QTest::newRow("untested")<<QJsonObject{{"state","untested"},{"encrypt",QJsonObject{{"state","untested"}}}}<<"off"<<"Needs one passed Test upload and link first. The test checks that this destination opens put.gd pages in a browser over https."<<false;
+  QTest::newRow("tested before the check existed")<<QJsonObject{{"state","passed"},{"source","test"},{"encrypt",QJsonObject{{"state","untested"}}}}<<"off"<<"Needs one more Test upload and link. Uploads work here, but the test hasn't checked that put.gd pages open in a browser over https."<<false;
   QTest::newRow("failed")<<QJsonObject{{"state","passed"},{"encrypt",QJsonObject{{"state","failed"},{"reason","The destination serves .html files as application/octet-stream, so browsers won't open an encrypted page."}}}}<<"off"<<"The destination serves .html files as application/octet-stream, so browsers won't open an encrypted page. Fix that, then select Test upload and link again."<<false;
-  QTest::newRow("changed since the test, encrypting by default")<<QJsonObject{{"state","untested"},{"encrypt",QJsonObject{{"state","changed"}}}}<<"on"<<"Needs Test upload and link again. The destination changed after its last encrypted-page check. Encrypted uploads here fail until it passes."<<false;
-  QTest::newRow("passed")<<QJsonObject{{"state","passed"},{"encrypt",QJsonObject{{"state","passed"}}}}<<"off"<<"Test upload and link showed this destination opens encrypted pages."<<true;
+  QTest::newRow("changed since the test, encrypting by default")<<QJsonObject{{"state","untested"},{"encrypt",QJsonObject{{"state","changed"}}}}<<"on"<<"Needs Test upload and link again. The destination changed after its last put.gd page check. Encrypted uploads here fail until it passes."<<false;
+  QTest::newRow("passed")<<QJsonObject{{"state","passed"},{"encrypt",QJsonObject{{"state","passed"}}}}<<"off"<<"Test upload and link showed this destination opens put.gd pages in a browser over https."<<true;
  }
  void encryptedLinksSayWhatOnNeeds(){
   QFETCH(QJsonObject,status);QFETCH(QString,mode);QFETCH(QString,says);QFETCH(bool,available);
@@ -120,7 +120,7 @@ private slots:
   test->click();QCOMPARE(asked.size(),1);
   QVERIFY(panel.drive({{"action","test"}},&refusal));QCOMPARE(asked.size(),2);
   // While it runs, the card says so and can't start a second one.
-  panel.setTesting(true,false);QCOMPARE(state->text(),QString("Testing upload, link and encrypted page…"));QVERIFY(!test->isEnabled());
+  panel.setTesting(true,false);QCOMPARE(state->text(),QString("Testing upload, link and put.gd page…"));QVERIFY(!test->isEnabled());
   QVERIFY(!panel.drive({{"action","test"}},&refusal));QCOMPARE(refusal,QString("Test upload and link is already running."));
   test->click();QCOMPARE(asked.size(),2);
   // A pass reaches the card as a status refresh: On is offered in place and the test goes.

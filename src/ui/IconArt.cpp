@@ -342,19 +342,28 @@ QImage symbol(const QString& name,const QColor& color,int scale,const QColor& se
  } else if(name=="open-external") {
   QPainterPath box;box.moveTo(11,5);box.lineTo(5,5);box.lineTo(5,21);box.lineTo(21,21);box.lineTo(21,13);p.drawPath(box);
   p.drawLine(11,13,21,3);p.drawLine(14,3,21,3);p.drawLine(21,3,21,10);
- } else if(name=="back"||name=="forward"||name=="up") {
-  // The fallback file dialog's toolbar (#259): one arrow, turned.
+ } else if(name=="back"||name=="forward"||name=="up"||name=="down") {
+  // The fallback file dialog's toolbar (#259): one arrow, turned; down moves a page's item (#2179).
   if(name=="forward"){p.translate(24,0);p.scale(-1,1);}
-  if(name=="up"){p.translate(12,12);p.rotate(90);p.translate(-12,-12);}
+  if(name=="up"||name=="down"){p.translate(12,12);p.rotate(name=="up"?90:-90);p.translate(-12,-12);}
   line(color);p.drawLine(QPointF(7,12),QPointF(20,12));
   line(color);QPainterPath head;head.moveTo(11,5);head.lineTo(4,12);head.lineTo(11,19);p.drawPath(head);
  } else if(name=="folder-new"||name=="save") {
   p.drawPath(folder());p.drawLine(12,10,12,17);
   if(name=="save"){p.drawLine(8,13,12,17);p.drawLine(12,17,16,13);}else p.drawLine(8,13,16,13);
+ } else if(name=="lock-open") {
+  // An unencrypted page (#2179): the padlock with its shackle lifted and swung open, its body unwashed.
+  QPainterPath shackle;shackle.moveTo(16,11);shackle.lineTo(16,7);shackle.cubicTo(16,2.5,8,2.5,8,7);shackle.lineTo(8,8);p.drawPath(shackle);
+  p.drawPath(Ui::roundedPath(QRectF(5,11,14,10),2));p.drawLine(QPointF(12,15),QPointF(12,17.5));
  } else if(name=="lock") {
   // Encrypted links (#2079): a padlock, the body filled at secondary weight.
   QPainterPath shackle;shackle.moveTo(8,11);shackle.lineTo(8,8);shackle.cubicTo(8,3.5,16,3.5,16,8);shackle.lineTo(16,11);p.drawPath(shackle);
   QPainterPath body;body.addPath(Ui::roundedPath(QRectF(5,11,14,10),2));wash(body);p.drawPath(body);p.drawLine(QPointF(12,15),QPointF(12,17.5));
+ } else if(name=="page-stack") {
+  // Share as one page (#2179): a page in front of the sheets behind it, washed like a selected tile.
+  QPainterPath front;front.addPath(Ui::roundedPath(QRectF(3.9,8.9,12.2,12.2),2));wash(front);p.drawPath(front);
+  QPainterPath back;back.moveTo(7.5,5.5);back.lineTo(17,5.5);back.quadTo(19,5.5,19,7.5);back.lineTo(19,17.5);p.drawPath(back);
+  QPainterPath far;far.moveTo(11,2.5);far.lineTo(20,2.5);far.quadTo(22,2.5,22,4.5);far.lineTo(22,13.5);p.drawPath(far);
  } else if(name=="eye") {
   QPainterPath eye;eye.moveTo(2,12);eye.cubicTo(7,4,17,4,22,12);eye.cubicTo(17,20,7,20,2,12);eye.closeSubpath();p.drawPath(eye);p.drawEllipse(QPointF(12,12),3,3);
  } else if(name=="view-list") {

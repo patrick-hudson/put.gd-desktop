@@ -19,6 +19,8 @@ void UiSession::applySnapshot(const QJsonObject& data){const auto previous=revis
  if(data.contains("destinationStatus")&&data["destinationStatus"].toObject()!=destinationStatus_){destinationStatus_=data["destinationStatus"].toObject();emit destinationStatusChanged();}
  // The error log's revision and counts (#1753): an open Error log page reloads when they change.
  if(data.contains("errorLog")&&data["errorLog"].toObject()!=errorLog_){errorLog_=data["errorLog"].toObject();emit errorLogChanged();}
+ // #2179: the page draft's revision and row count; the composer re-reads the draft and History's Page draft (N) follows.
+ if(data.contains("pageDraft")&&data["pageDraft"].toObject()!=pageDraft_){pageDraft_=data["pageDraft"].toObject();emit pageDraftChanged();}
 }
 void UiSession::refreshSnapshot(std::function<void(Error)> callback){
  if(callback)snapshotCallbacks_.append(std::move(callback));

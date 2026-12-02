@@ -7,7 +7,10 @@ vector with WebCrypto and checks the bytes equal the C++ containers in
 tests/fixtures/encrypt/vectors.json, then opens each encrypted page as a recipient would:
 inline and split forms, passphrase, wrong key, missing key, changed data, a missing
 data file, and a file too large for the browser to read back (saved through the save picker,
-or a plain message without one). The server records every request; a page that asks for anything but itself
+or a plain message without one). Pages (#2179) open in both forms, encrypted and plain: every
+item in order with its caption as text, an item without a caption with its number only, and an
+item the browser can't read back leaving the others shown. A plain form that isn't a page opens
+nothing. The server records every request; a page that asks for anything but itself
 and, in the split form, its one ./NAME.bin fails the run (the CSP check). Needs only
 the Python standard library and the browsers.
 
@@ -47,6 +50,71 @@ window.showSaveFilePicker=async o=>{const parts=[];window.savedName=o&&o.suggest
   close:async()=>{let n=0;for(const x of parts)n+=x.length;const all=new Uint8Array(n);n=0;for(const x of parts){all.set(x,n);n+=x.length}window.saved=all}})}};
 </script>"""
 NO_PICKER = LARGE.replace(b"window.showSaveFilePicker=async", b"window.showSaveFilePicker=undefined;window.unusedPicker=async")
+# Test only: one page item (the one of UNREADABLE bytes) can't be read back; the rest can.
+UNREADABLE = 3001
+ONE_ITEM = (b"""<script>
+(()=>{const slice=Blob.prototype.slice,read=Blob.prototype.arrayBuffer;
+Blob.prototype.slice=function(...a){const r=slice.apply(this,a);if(this.size===%d||this.bad)r.bad=true;return r};
+Blob.prototype.arrayBuffer=function(){return this.bad?Promise.reject(new DOMException("unreadable","NotReadableError")):read.call(this)}})();
+</script>""" % UNREADABLE) + LARGE.replace(b"Blob.prototype.arrayBuffer=function(){return Promise.reject(new DOMException(\"unreadable\",\"NotReadableError\"))};\n", b"")
+# The same with the page's one image as the item that can't be read back (its media is taken down too).
+IMAGE_BYTES = {len(bytes.fromhex(it["content"]["hex"])) for v in VECTORS.get("pages", []) for it in v["items"] if it["type"] == "image/png"}
+assert len(IMAGE_BYTES) == 1, "the page vectors share one image"
+ONE_IMAGE = ONE_ITEM.replace(b"this.size===%d" % UNREADABLE, b"this.size===%d" % next(iter(IMAGE_BYTES)), 1)
+ONE_ITEM_NO_PICKER = ONE_ITEM.replace(b"window.showSaveFilePicker=async", b"window.showSaveFilePicker=undefined;window.unusedPicker=async")
+# Test only: an IntersectionObserver that never calls back, as a reader that renders a page once
+# never gets the callback. What is on the first screen must load without it.
+NO_OBSERVER = b"""<script>
+window.IntersectionObserver=function(){this.observe=()=>{};this.unobserve=()=>{}};
+</script>"""
+# Test only: a one-shot reader at its worst. No observer callback and no blob read ever settles, so
+# anything on the way to a first-screen item's source that waits for one shows up as a missing source.
+STALLED = NO_OBSERVER + b"""<script>
+Blob.prototype.arrayBuffer=function(){return new Promise(()=>{})};Blob.prototype.text=function(){return new Promise(()=>{})};
+</script>"""
+PAGES = {v["id"]: v for v in VECTORS.get("pages", [])}
+# Test only: the first-screen text item fails its read-back check, and its text read fails only after
+# that, so the late failure must not add its own note above Save to file.
+TEXT_BYTES = {len(it["content"]["text"].encode()) for v in PAGES.values() for it in v["items"] if it["type"] == "text/plain"}
+assert len(TEXT_BYTES) == 1, "the page vectors share one text item"
+TEXT_LATE = (b"""<script>
+(()=>{const n=%d,slice=Blob.prototype.slice,read=Blob.prototype.arrayBuffer,text=Blob.prototype.text;
+Blob.prototype.slice=function(...a){const r=slice.apply(this,a);if(this.size===n||this.bad)r.bad=true;return r};
+Blob.prototype.arrayBuffer=function(){return this.bad?Promise.reject(new DOMException("unreadable","NotReadableError")):read.call(this)};
+Blob.prototype.text=function(){return this.size===n||this.bad?new Promise((_,no)=>setTimeout(()=>no(new DOMException("unreadable","NotReadableError")),400)):text.call(this)}})();
+</script>""" % TEXT_BYTES.pop()) + LARGE.replace(b"Blob.prototype.arrayBuffer=function(){return Promise.reject(new DOMException(\"unreadable\",\"NotReadableError\"))};\n", b"")
+
+
+def plain_element(stream: bytes) -> bytes:
+    return b'<script id="putgd-sealed" type="application/octet-stream" data-form="plain">' + base64.b64encode(stream) + b"</script>"
+
+
+def page_html(element: bytes, before: bytes = b"") -> bytes:
+    prefix, suffix = VIEWER.split(MARKER)
+    if before:
+        prefix = prefix.replace(b"<head>\n", b"<head>\n" + before + b"\n", 1)
+    return prefix + element + suffix
+
+
+def spaced(stream: bytes) -> bytes:
+    """The plain page's stream with one space added to its manifest: valid JSON, not put.gd's bytes."""
+    ml = int.from_bytes(stream[:4], "big")
+    meta, bundle = json.loads(stream[4:4 + ml]), stream[4 + ml:]
+    mlen = int.from_bytes(bundle[:4], "big")
+    manifest = bundle[4:4 + mlen].replace(b'"v":1,', b'"v": 1,', 1)
+    bundle = len(manifest).to_bytes(4, "big") + manifest + bundle[4 + mlen:]
+    meta = json.dumps({"name": meta["name"], "size": len(bundle), "type": meta["type"]}, separators=(",", ":"), ensure_ascii=False).encode()
+    return len(meta).to_bytes(4, "big") + meta + bundle
+
+
+def page_form(vid: str, before: bytes = b"") -> bytes | None:
+    v = PAGES.get(vid)
+    if not v:
+        return None
+    if v["encrypt"]:
+        element = b'<script id="putgd-sealed" type="application/octet-stream" data-form="inline">' + v["container"].encode() + b"</script>"
+        return page_html(element, before)
+    return page_html(plain_element(base64.b64decode(v["stream"])), before)
 
 
 def page(container: bytes | None, split: bool = False, vid: str = "", before: bytes = b"") -> bytes:
@@ -97,6 +165,22 @@ def handler(run: Run):
             match = re.fullmatch(r"/(large|large-nosave)/(\w+)\.bin", path)
             if match and match.group(2) in run.containers:
                 return self.send(200, run.containers[match.group(2)], "application/octet-stream")
+            match = re.fullmatch(r"/(pageform|pageform-one|pageform-one-nosave|pageform-noobserver|pageform-stalled|pageform-textlate|pageform-oneimage)/(\w+)\.html", path)
+            if match and match.group(2) in PAGES:
+                before = {"pageform": b"", "pageform-one": ONE_ITEM, "pageform-one-nosave": ONE_ITEM_NO_PICKER,
+                          "pageform-noobserver": NO_OBSERVER, "pageform-stalled": STALLED,
+                          "pageform-textlate": TEXT_LATE, "pageform-oneimage": ONE_IMAGE}[match.group(1)]
+                return self.send(200, page_form(match.group(2), before), "text/html")
+            match = re.fullmatch(r"/pagespaced/(\w+)\.html", path)
+            if match and match.group(1) in PAGES and not PAGES[match.group(1)]["encrypt"]:
+                return self.send(200, page_html(plain_element(spaced(base64.b64decode(PAGES[match.group(1)]["stream"])))), "text/html")
+            match = re.fullmatch(r"/plainfile/(\w+)\.html", path)
+            if match and match.group(1) in run.containers:
+                # A single file in the plain form: the viewer shows only pages there.
+                v = next(x for x in VECTORS["vectors"] if x["id"] == match.group(1))
+                body = {"text": lambda c: c["text"].encode()}["text"](v["content"])
+                meta = json.dumps({"name": v["name"], "size": len(body), "type": v["type"]}, separators=(",", ":")).encode()
+                return self.send(200, page_html(plain_element(len(meta).to_bytes(4, "big") + meta + body)), "text/html")
             match = re.fullmatch(r"/(page|split|tampered|split-missing)/(\w+)\.html", path)
             if match and match.group(2) in run.containers:
                 form, vid = match.groups()
@@ -142,7 +226,36 @@ def browser_command(name: str, url: str, profile: str) -> list[str] | None:
 
 
 ALLOWED = re.compile(r"^/(harness\.html|harness\.js|reference_encrypt\.js|vectors\.json|result|container/\w+|"
-                     r"(page|split|tampered|split-missing|large|large-nosave)/\w+\.html|(split|split-missing|large|large-nosave)/\w+\.bin)$")
+                     r"(page|split|tampered|split-missing|large|large-nosave|pageform|pageform-one|pageform-one-nosave|pageform-noobserver|pageform-stalled|pageform-textlate|pageform-oneimage|pagespaced|plainfile)/\w+\.html|"
+                     r"(split|split-missing|large|large-nosave)/\w+\.bin)$")
+
+
+def one_shot(name: str, base: str, profile: str) -> list[str]:
+    """Renders each page vector once, as a one-shot headless capture does (Chromium's --dump-dom
+    under virtual time), and checks that every image on its first screen got its blob source, which
+    the viewer sets as it builds the page. Plain pages only: a plain page is built inside the page's
+    own script, before its load event, so this is exact; an encrypted page renders after WebCrypto,
+    whose timing a single render can't fix, and the harness's stalled check covers both forms. A page that waits for a later rendering step shows empty
+    items to such a reader (#2179: the plain form did). Text comes from an asynchronous read, so its
+    arrival in one render is timing; the harness's observer-free check covers it."""
+    problems = []
+    for vid, v in PAGES.items():
+        if v["encrypt"]:
+            continue
+        fragment = "#v1." + base64.urlsafe_b64encode(bytes.fromhex(v["link"])).decode().rstrip("=") if v["encrypt"] else ""
+        command = browser_command(name, f"{base}/pageform/{vid}.html{fragment}", os.path.join(profile, "one-shot-" + vid))
+        command[-1:-1] = ["--dump-dom", "--virtual-time-budget=10000", "--window-size=1280,1400"]
+        try:
+            dom = subprocess.run(command, capture_output=True, timeout=90).stdout.decode(errors="replace")
+        except subprocess.TimeoutExpired:
+            problems.append(f"{name}: one-shot {vid}: no DOM within 90 s")
+            continue
+        images = re.findall(r"<img\b[^>]*>", dom)
+        if not images or not all('src="blob:' in tag for tag in images):
+            problems.append(f"{name}: one-shot {vid}: first-screen items didn't load ({len(images)} images: {[('src=' in t) for t in images]})")
+        else:
+            print(f"  ok   {vid}: one-shot render loads the first screen")
+    return problems
 
 
 def run_browser(name: str, timeout: float) -> list[str]:
@@ -164,6 +277,8 @@ def run_browser(name: str, timeout: float) -> list[str]:
                 log.flush(); log.seek(0)
                 print(f"{name} output (last lines):", *log.read().decode(errors="replace").splitlines()[-20:], sep="\n  ")
                 print(f"{name} requests: {run.requests[-10:]}")
+            if name == "chromium":
+                problems += one_shot(name, url.rsplit("/", 1)[0], profile)
         finally:
             process.terminate()
             try:

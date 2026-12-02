@@ -92,8 +92,12 @@ struct Cipher {
   return ok;
  }
 };
-// The meta record exactly as the viewer accepts it: an object with string name and type and a
-// whole size from 0 to the encrypting limit.
+bool readExactly(QIODevice& input,char* into,qint64 size) {
+ qint64 done=0;
+ while(done<size){const auto got=input.read(into+done,size-done);if(got<=0){if(got==0&&input.waitForReadyRead(30000))continue;return false;}done+=got;}
+ return true;
+}
+}
 bool parseMeta(const QByteArray& json,Meta& meta) {
  QJsonParseError error;const auto document=QJsonDocument::fromJson(json,&error);
  if(error.error!=QJsonParseError::NoError||!document.isObject())return false;
@@ -101,12 +105,6 @@ bool parseMeta(const QByteArray& json,Meta& meta) {
  if(!object.value("name").isString()||!object.value("type").isString()||!size.isDouble())return false;
  const double value=size.toDouble();if(value<0||value>double(encryptLimit)||value!=std::floor(value))return false;
  meta={object.value("name").toString(),object.value("type").toString(),qint64(value)};return true;
-}
-bool readExactly(QIODevice& input,char* into,qint64 size) {
- qint64 done=0;
- while(done<size){const auto got=input.read(into+done,size-done);if(got<=0){if(got==0&&input.waitForReadyRead(30000))continue;return false;}done+=got;}
- return true;
-}
 }
 QString fragment(const QByteArray& key) {return "v1."+QString::fromLatin1(key.toBase64(QByteArray::Base64UrlEncoding|QByteArray::OmitTrailingEquals));}
 QByteArray keyFromFragment(QString text) {

@@ -24,10 +24,11 @@
     target_link_libraries(test_minisign PRIVATE putgd_minisign OpenSSL::Crypto Qt6::Test)
     add_test(NAME update_minisign_verify COMMAND test_minisign WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
     add_test(NAME update_appimage_install_child COMMAND test_update_install)
-    # Encrypted links (#2079): the format's vectors, tampering and the pinned viewer.
+    # Encrypted links (#2079) and pages (#2179): the format's vectors, tampering, the pinned viewers,
+    # the page job and putgd-cli open.
     add_executable(test_encrypt tests/unit/test_encrypt.cpp)
     add_dependencies(test_encrypt putgd-cli)
-    target_link_libraries(test_encrypt PRIVATE putgd_encrypt OpenSSL::Crypto Qt6::Test)
+    target_link_libraries(test_encrypt PRIVATE putgd_encrypt putgd_core OpenSSL::Crypto Qt6::Network Qt6::Test)
     add_test(NAME encrypt_format_contract COMMAND test_encrypt WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
     set_tests_properties(encrypt_format_contract PROPERTIES ENVIRONMENT "PUTGD_TEST_CLI=$<TARGET_FILE:putgd-cli>")
   endif()

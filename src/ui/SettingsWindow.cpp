@@ -3212,12 +3212,12 @@ void SettingsWindow::showCaptureSettings(const QStringList& affectedActions){
  captureExceptions_->setChecked(overriding);
  revealAndFocus(target);
 }
-bool SettingsWindow::showEncryptedLinks(const QString& profileId){
+bool SettingsWindow::showEncryptedLinks(const QString& profileId,const QString& focus){
  if(profileId.isEmpty()||profileIndex_<0||profileId_->text()!=profileId)return false;
  // #2145: a destination that can never encrypt has no card: its page opens as Destinations opens it.
  if(encryptPanel_&&!encryptPanel_->shown()){revealEncryptFor_.clear();return true;}
  // Kept until the card is on screen: a fresh window shows its page, and lays it out, only later.
- revealEncryptFor_=profileId;revealEncryptedLinks();return true;
+ revealEncryptFor_=profileId;revealEncryptFocus_=focus;revealEncryptedLinks();return true;
 }
 void SettingsWindow::revealEncryptedLinks(){
  if(revealEncryptFor_.isEmpty())return;
@@ -3227,11 +3227,15 @@ void SettingsWindow::revealEncryptedLinks(){
   if(revealEncryptFor_.isEmpty()||!section||!encryptPanel_||profileId_->text()!=revealEncryptFor_){if(profileId_->text()!=revealEncryptFor_)revealEncryptFor_.clear();return;}
   if(!encryptPanel_->shown()){revealEncryptFor_.clear();return;}
   if(!section->isVisible())return;
-  auto* test=findControl<QPushButton*>("encryptedLinksTest");
-  QWidget* target=test&&test->isVisible()&&test->isEnabled()?static_cast<QWidget*>(test):encryptPanel_->control();
+  // #2179: focused on what the reason needs: Test upload and link, else Unlock passphrase, else the
+  // passphrase field; a locked passphrase (focus "passphrase") skips Test.
+  const auto usable=[](QWidget* w){return w&&w->isVisible()&&w->isEnabled();};
+  auto* test=findControl<QPushButton*>("encryptedLinksTest");auto* unlock=findControl<QPushButton*>("encryptedLinksUnlockPassphrase");auto* field=findControl<QLineEdit*>("encryptedLinksPassphrase");
+  QWidget* target=encryptPanel_->control();
+  if(revealEncryptFocus_!="passphrase"&&usable(test))target=test;else if(usable(unlock))target=unlock;else if(usable(field))target=field;else if(usable(test))target=test;
   for(auto* parent=section->parentWidget();parent;parent=parent->parentWidget())if(auto* scroll=qobject_cast<QScrollArea*>(parent)){if(auto* layout=scroll->widget()->layout())layout->activate();scroll->ensureWidgetVisible(section,24,24);scroll->ensureWidgetVisible(target,24,24);break;}
   target->setFocus(Qt::TabFocusReason);target->setAttribute(Qt::WA_KeyboardFocusChange);target->window()->setAttribute(Qt::WA_KeyboardFocusChange);target->update();
-  revealEncryptFor_.clear();
+  revealEncryptFor_.clear();revealEncryptFocus_.clear();
  });
 }
 void SettingsWindow::showUpdates(){

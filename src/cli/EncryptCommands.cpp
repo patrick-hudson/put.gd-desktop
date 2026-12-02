@@ -5,6 +5,7 @@
 #include "core/CaBundle.h"
 #include "encrypt/EncryptCrypto.h"
 #include "encrypt/EncryptPage.h"
+#include "encrypt/PageBundle.h"
 #include <QBuffer>
 #include <QCommandLineParser>
 #include <QCoreApplication>
@@ -13,6 +14,8 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
+#include <QHostAddress>
+#include <QJsonDocument>
 #include <QJsonArray>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -20,6 +23,7 @@
 #include <QTemporaryFile>
 #include <QUrl>
 #include <QUuid>
+#include <QtEndian>
 #include <cstring>
 namespace putgd::cli {
 namespace {
@@ -60,46 +64,100 @@ Fetched fetch(const QUrl& url,qint64 limit,QIODevice& sink) {
  if(writeFailed)out.network="write_failed";
  reply->deleteLater();return out;
 }
-QString readPassphrase(const QString& path,Error& error) {
- if(path.isEmpty())return {};
- QFile file(path);if(!file.open(QIODevice::ReadOnly)){error={"encrypt_passphrase_file","Couldn't read the passphrase file.",{}};return {};}
- // The whole file is the passphrase and one optional line ending: nothing beyond it is ignored.
- // Decomposed text can be up to 4 bytes per normalized byte; the limit is on the normalized form.
- const auto raw=file.read(4*encrypt::maximumPassphraseBytes+3);const bool more=!file.atEnd();
- auto text=QString::fromUtf8(raw);
- if(text.endsWith('\n'))text.chop(1);if(text.endsWith('\r'))text.chop(1);
- if(more||text.isEmpty()||text.contains('\n')||text.contains('\r')||text.normalized(QString::NormalizationForm_C).toUtf8().size()>encrypt::maximumPassphraseBytes){error={"encrypt_passphrase_file","The passphrase file must hold one line of at most 1 KB.",{}};return {};}
- return text;
-}
+// The one passphrase-file reader putgd-cli has (SessionRequest.cpp), shared with page share.
+QString readPassphrase(const QString& path,Error& error) {return readPassphraseFile(path,error);}
 QString safeName(QString name) {
  name=QFileInfo(name).fileName();
  for(auto& c:name)if(c.unicode()<0x20||c=='/'||c=='\\'||c.unicode()==0x7f)c='_';
  if(name.isEmpty()||name=="."||name=="..")name="encrypted-file";
  return name.left(200);
 }
+// A file name that fits the filesystem's 255 bytes, keeping its extension when it can.
+QString fitName(QString name) {
+ constexpr qsizetype limit=250;
+ if(name.toUtf8().size()<=limit)return name;
+ const auto dot=name.lastIndexOf('.');
+ const auto extension=dot>0&&name.size()-dot<=16?name.mid(dot):QString();
+ auto stem=name.left(name.size()-extension.size());
+ while(!stem.isEmpty()&&(stem+extension).toUtf8().size()>limit){stem.chop(1);if(!stem.isEmpty()&&stem.back().isHighSurrogate())stem.chop(1);}
+ return stem+extension;
+}
+// Plain pages need https: on plain http anyone on the network path could replace the page. This
+// computer is the exception, as for the Test check.
+bool secure(const QUrl& url) {
+ if(url.scheme()=="https")return true;
+ const auto host=url.host();
+ return url.scheme()=="http"&&(host.compare("localhost",Qt::CaseInsensitive)==0||QHostAddress(host).isLoopback());
+}
+Error pageDamaged() {return {"page_damaged","This page is damaged.",{}};}
+// A page (#2179): the folder `target` (made here, so it didn't exist) with each item as NN-name
+// and page.json holding the title and captions. `bundle` is at the bundle's first byte.
+int writePage(QIODevice& bundle,qint64 bytes,const QString& target,const QJsonObject& about) {
+ encrypt::PageManifest manifest;
+ if(auto e=encrypt::readPageBundleHead(bundle,bytes,manifest))return finish(pageDamaged());
+ if(QFileInfo::exists(target)||QFileInfo(target).isSymLink())return finish({"encrypt_output_exists","Something with that name is already there. Choose a new folder with -o.",{{"path",target}}});
+ // The folder and every file in it are owner-only from the moment they exist: the items are plaintext.
+ constexpr auto owner=QFile::ReadOwner|QFile::WriteOwner;
+ if(!QDir().mkdir(target,owner|QFile::ExeOwner))return finish({"encrypt_write_failed","Couldn't create the folder for the page.",{{"path",target}}});
+ QStringList written;
+ const auto undo=[&]{for(const auto& file:written)QFile::remove(file);QDir().rmdir(target);};
+ QJsonArray items;QByteArray buffer;
+ for(qsizetype i=0;i<manifest.items.size();++i) {
+  const auto& item=manifest.items[i];
+  const auto name=fitName(QStringLiteral("%1-%2").arg(i+1,2,10,QChar('0')).arg(encrypt::pageItemName(item.name)));
+  QFile out(QDir(target).filePath(name));
+  if(!out.open(QIODevice::WriteOnly|QIODevice::NewOnly,owner)){undo();return finish({"encrypt_write_failed","Couldn't save an item of the page.",{{"path",out.fileName()}}});}
+  written.append(out.fileName());
+  for(qint64 left=item.size;left>0;) {
+   buffer=bundle.read(qMin<qint64>(left,4*1024*1024));
+   if(buffer.isEmpty()){undo();return finish(pageDamaged());}
+   if(out.write(buffer)!=buffer.size()){undo();return finish({"encrypt_write_failed","Couldn't save an item of the page.",{{"path",out.fileName()}}});}
+   left-=buffer.size();
+  }
+  if(!out.flush()){undo();return finish({"encrypt_write_failed","Couldn't save an item of the page.",{{"path",out.fileName()}}});}
+  items.append(QJsonObject{{"name",item.name},{"type",item.type},{"size",double(item.size)},{"caption",item.caption},{"file",name}});
+ }
+ QFile json(QDir(target).filePath("page.json"));
+ const auto text=QJsonDocument(QJsonObject{{"title",manifest.title},{"items",items}}).toJson(QJsonDocument::Indented);
+ if(!json.open(QIODevice::WriteOnly|QIODevice::NewOnly,owner)){undo();return finish({"encrypt_write_failed","Couldn't save page.json.",{{"path",json.fileName()}}});}
+ written.append(json.fileName());
+ if(json.write(text)!=text.size()||!json.flush()){undo();return finish({"encrypt_write_failed","Couldn't save page.json.",{{"path",json.fileName()}}});}
+ auto result=about;result["path"]=target;result["page"]=true;result["title"]=manifest.title;result["items"]=items;result["bytes"]=double(bytes);
+ return finish({},result);
+}
 int open(const QStringList& args) {
- QCommandLineParser parser;parser.addOption({{"o","output"},"Where to write the opened file","file"});parser.addOption({"passphrase-file","A file holding the link's passphrase","file"});
- parser.addPositionalArgument("url","The encrypted link, including everything after #, or - to read it from standard input");
- if(!parser.parse(args)||parser.positionalArguments().size()!=1)return finish({"invalid_request","Usage: putgd-cli open URL|- [-o FILE] [--passphrase-file FILE]",{}});
+ QCommandLineParser parser;parser.addOption({{"o","output"},"Where to write the opened file, or the new folder for a page","path"});parser.addOption({"passphrase-file","A file holding the link's passphrase","file"});
+ parser.addPositionalArgument("url","The link, including everything after #, or - to read it from standard input");
+ if(!parser.parse(args)||parser.positionalArguments().size()!=1)return finish({"invalid_request","Usage: putgd-cli open URL|- [-o PATH] [--passphrase-file FILE] (a page opens into the new folder PATH: one file per item and page.json)",{}});
  // "-" reads the link from standard input, so its key stays out of the command line and shell history.
  QString text=parser.positionalArguments()[0];
  if(text=="-"){QFile in;if(!in.open(stdin,QIODevice::ReadOnly))return finish({"invalid_request","Couldn't read the link.",{}});text=QString::fromUtf8(in.readLine(16384)).trimmed();}
  const QUrl url(text,QUrl::StrictMode);
- if(!url.isValid()||(url.scheme()!="https"&&url.scheme()!="http"))return finish({"invalid_request","The encrypted link must be an http or https address.",{}});
- const auto key=encrypt::keyFromFragment(url.fragment(QUrl::FullyEncoded));
- if(key.isEmpty())return finish({"encrypt_key_missing","This link is missing its key. Use the full link, including everything after #.",{}});
- Error error;const auto passphrase=readPassphrase(parser.value("passphrase-file"),error);if(error)return finish(error);
+ if(!url.isValid()||(url.scheme()!="https"&&url.scheme()!="http"))return finish({"invalid_request","The link must be an http or https address.",{}});
  useHostCaBundle();
+ // The page is fetched and checked first: only an encrypted form needs a key or a passphrase.
  QBuffer page;page.open(QIODevice::ReadWrite);
  const auto got=fetch(url,maximumPageBytes,page);
  if(got.tooLarge)return finish({"encrypt_page_changed","This page is larger than any encrypted-link page.",{}});
- if(!got.network.isEmpty()||got.status!=200)return finish({"encrypt_download_failed","Couldn't download the encrypted link.",{{"httpStatus",got.status},{"network",got.network},{"url",shown(url)}}});
+ if(!got.network.isEmpty()||got.status!=200)return finish({"encrypt_download_failed","Couldn't download the link.",{{"httpStatus",got.status},{"network",got.network},{"url",shown(url)}}});
  encrypt::ParsedPage parsed;if(auto e=encrypt::parsePage(page.data(),parsed))return finish(e);
  page.close();
- // The container, in a private temporary file.
+ const bool plainForm=parsed.form==encrypt::PageForm::Plain;
+ const auto finalUrl=got.finalUrl.isValid()&&!got.finalUrl.isEmpty()?got.finalUrl:url;
+ // A redirect from https to plain http never gets here: the fetch refuses it (NoLessSafeRedirectPolicy)
+ // and that is encrypt_download_failed. What is checked here is a page asked for over http.
+ if(plainForm&&(!secure(url)||!secure(finalUrl)))
+  return finish({"page_insecure_link","This page came over plain http, where anyone on the network path could replace it. Ask for an https link.",{{"url",shown(finalUrl)}}});
+ QByteArray key;QString passphrase;
+ if(!plainForm) {
+  key=encrypt::keyFromFragment(url.fragment(QUrl::FullyEncoded));
+  if(key.isEmpty())return finish({"encrypt_key_missing","This link is missing its key. Use the full link, including everything after #.",{}});
+  Error error;passphrase=readPassphrase(parser.value("passphrase-file"),error);if(error)return finish(error);
+ }
+ // The container, or the plain form's stream, in a private temporary file.
  QTemporaryFile container(QDir::tempPath()+"/putgd-encrypted-XXXXXX");if(!container.open())return finish({"encrypt_write_failed","Couldn't create a temporary file.",{}});
  if(parsed.split) {
-  const auto binUrl=got.finalUrl.isValid()&&!got.finalUrl.isEmpty()?got.finalUrl.resolved(QUrl("./"+parsed.bin)):url.resolved(QUrl("./"+parsed.bin));
+  const auto binUrl=finalUrl.resolved(QUrl("./"+parsed.bin));
   const auto data=fetch(binUrl,encrypt::containerBytes(encrypt::encryptLimit+encrypt::maximumMetaBytes+4)+1,container);
   if(data.tooLarge)return finish({"encrypt_damaged","This link is incomplete or damaged.",{}});
   if(!data.network.isEmpty()||data.status!=200)return finish({"encrypt_download_failed","Couldn't download the encrypted file beside the page.",{{"httpStatus",data.status},{"network",data.network}}});
@@ -107,21 +165,36 @@ int open(const QStringList& args) {
   constexpr qsizetype step=4*1024*1024;
   for(qsizetype at=0;at<parsed.base64.size();at+=step) {
    const auto decoded=QByteArray::fromBase64Encoding(parsed.base64.mid(at,step),QByteArray::AbortOnBase64DecodingErrors);
-   if(!decoded||container.write(decoded.decoded)!=decoded.decoded.size())return finish({"encrypt_damaged","This link is incomplete or damaged.",{}});
+   if(!decoded||container.write(decoded.decoded)!=decoded.decoded.size())return finish(plainForm?pageDamaged():Error{"encrypt_damaged","This link is incomplete or damaged.",{}});
   }
   parsed.base64.clear();
  }
  if(!container.flush()||!container.seek(0))return finish({"encrypt_write_failed","Couldn't read the temporary file.",{}});
+ const QJsonObject about{{"form",plainForm?"plain":parsed.split?"split":"inline"},{"encrypted",!plainForm},{"viewerSha256",QString::fromLatin1(parsed.viewerSha256)}};
+ const auto pageTarget=[&](const encrypt::Meta& meta){return QDir::current().absoluteFilePath(parser.isSet("output")?parser.value("output"):fitName(safeName(meta.name)));};
+ if(plainForm) {
+  // u32 BE meta length || meta || bundle, and only ever a page.
+  const auto word=container.read(4);if(word.size()!=4)return finish(pageDamaged());
+  const qint64 length=qFromBigEndian<quint32>(word.constData());
+  encrypt::Meta meta;
+  if(length>encrypt::maximumMetaBytes||!encrypt::parseMeta(container.read(length),meta)||meta.type!=QLatin1String(encrypt::pageType)||meta.size!=container.size()-4-length)return finish(pageDamaged());
+  return writePage(container,meta.size,pageTarget(meta),about);
+ }
  QTemporaryFile plain(QDir::tempPath()+"/putgd-opened-XXXXXX");if(!plain.open())return finish({"encrypt_write_failed","Couldn't create a temporary file.",{}});
  encrypt::Meta meta;
  if(auto e=encrypt::open(container,container.size(),key,passphrase,[&plain](const char* d,qint64 n){return plain.write(d,n)==n;},&meta))return finish(e);
  if(!plain.flush())return finish({"encrypt_write_failed","Couldn't write the opened file.",{}});
+ // A page in an encrypted form; only the current viewer shows pages, so with an earlier one it's a file.
+ if(meta.type==QLatin1String(encrypt::pageType)&&parsed.viewerSha256==QByteArray(encrypt::viewerSha256)) {
+  if(!plain.seek(0))return finish({"encrypt_write_failed","Couldn't read the temporary file.",{}});
+  return writePage(plain,meta.size,pageTarget(meta),about);
+ }
  const auto target=QDir::current().absoluteFilePath(parser.isSet("output")?parser.value("output"):safeName(meta.name));
  if(QFileInfo::exists(target))return finish({"encrypt_output_exists","A file with that name is already there. Choose another with -o.",{{"path",target}}});
  plain.setAutoRemove(false);plain.close();
  if(!QFile::rename(plain.fileName(),target)){QFile::remove(plain.fileName());return finish({"encrypt_write_failed","Couldn't save the opened file.",{{"path",target}}});}
  QFile::setPermissions(target,QFile::ReadOwner|QFile::WriteOwner);
- return finish({},{{"path",target},{"name",meta.name},{"type",meta.type},{"bytes",double(meta.size)},{"form",parsed.split?"split":"inline"},{"viewerSha256",QString::fromLatin1(encrypt::viewerSha256)}});
+ return finish({},{{"path",target},{"name",meta.name},{"type",meta.type},{"bytes",double(meta.size)},{"form",parsed.split?"split":"inline"},{"viewerSha256",QString::fromLatin1(parsed.viewerSha256)}});
 }
 int probe(const QStringList& args) {
  if(args.size()!=2)return finish({"invalid_request","Usage: putgd-cli --encrypt-probe URL (or - to read it from standard input)",{}});

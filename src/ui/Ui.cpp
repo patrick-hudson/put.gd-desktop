@@ -182,6 +182,9 @@ Look buttonLook(const QString& roleName, const QStyleOption* option, bool flat, 
     } else if (roleName == "info" || roleName == "quiet" || flat) {
         look.fill = down || on ? c.selected : hover ? mix(c.surface, c.surfaceRaised, 0.8) : QColor(Qt::transparent);
         look.text = enabled ? (on ? c.text : c.textSecondary) : c.textDisabled;
+        // uiAccentWhenOn: a toggle whose on state must read from the button itself (a page's Encrypt) carries an
+        // accent tint and outline while on, unlike the plain selected fill.
+        if (on && enabled && widget && widget->property("uiAccentWhenOn").toBool()) { look.fill = mix(c.selected, c.accent, down ? 0.30 : hover ? 0.26 : 0.20); look.stroke = mix(c.borderStrong, c.accent, 0.70); }
         if (widget && widget->property("uiOnMedia").toBool()) {
             look.fill = down || on || hover ? QColor(255, 255, 255, down ? 20 : 12) : QColor(Qt::transparent);
             look.text = Theme::onMedia();

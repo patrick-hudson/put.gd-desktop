@@ -28,13 +28,29 @@ struct OperationItem {
  //           condition, concurrencyToken, publicationId, uploadJournal, error}
  // Retry uploads these same files, so a link already shared keeps working.
  QJsonObject encrypt;
+ // Share as one page (#2179): set only on a page operation's one item. Its artifact is the page's plaintext
+ // bundle; the built page (viewer and data element) is `file`, which uploads under `candidate`.
+ //  manifest  the page's manifest {v, title, items:[{name, type, size, caption}]}
+ //  items     each item's source, in order: {historyId, operationId, sha256, bytes, name, type, caption,
+ //            covered?, path? (a covered copy's private file in this operation's folder), pageSource?}
+ //  encrypted whether the page was built encrypted (never true for a plain page)
+ //  contentBytes  the bundle's bytes (4 + manifest + items); pageBytes the built page's, once built
+ //  file      the built page's private artifact (also encrypt.page when encrypted)
+ //  draft     the composer draft it was shared from, for Edit page
+ //  built     set once a build finished: a Retry sends that file and never builds again
+ //  draftReturned, sharedAgain, secondCopy: what History says about it
+ QJsonObject page;
+ bool isPage() const {return !page.isEmpty();}
  bool encrypted() const {return encrypt.value("status")==QLatin1String("encrypted");}
- // What uploads under `candidate`: the encrypted page, or the file itself.
+ // What uploads under `candidate`: the encrypted page, a page's built file, or the file itself.
  Artifact uploadArtifact() const;
  // The link to copy: the destination's link, with the key after # when encrypted.
  QString link() const;
  // The same for a History record's data (its receipt and encrypt).
  static QString recordLink(const QJsonObject& record);
+ // #2179: a page's public form: private paths and the draft left out, `file` replaced by `built` (the built page
+ // is still on disk, so a Retry sends it). Read the private paths before calling this.
+ static QJsonObject publicPage(QJsonObject page);
  QJsonObject toJson() const;
  static OperationItem fromJson(const QJsonObject&);
  UploadRequest uploadRequest(const Destination&,std::optional<int> requestTimeoutMs={}) const;

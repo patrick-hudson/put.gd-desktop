@@ -24,9 +24,9 @@ UiProcessController::UiProcessController(QString socket,QString epoch,QString he
  connect(&activationDeadline_,&QTimer::timeout,this,[this]{fail(unavailable("ui_show_timeout"),"activation");});
  connect(&stopDeadline_,&QTimer::timeout,this,[this]{if(process_)killHelper("ui_stop_timeout",{{"deadline","stop"},{"deadlineMs",stopDeadline_.interval()}});else completeShutdown();});
  commandDeadline_.setSingleShot(true);commandDeadline_.setInterval(10000);
- connect(&commandDeadline_,&QTimer::timeout,this,[this]{failCommands({"ui_command_timeout","The window did not answer in time. Check it before retrying.",{{"outcomeUnknown",true}}});});
+ connect(&commandDeadline_,&QTimer::timeout,this,[this]{for(auto it=commands_.cbegin();it!=commands_.cend();++it)expiredCommands_.insert(it.key());failCommands({"ui_command_timeout","The window did not answer in time. Check it before retrying.",{{"outcomeUnknown",true}}});});
  // A helper that exits cannot answer the commands it was sent.
- connect(this,&UiProcessController::helperPidChanged,this,[this](qint64 pid){if(!pid)failCommands({"ui_view_closed","The window closed before answering.",{{"outcomeUnknown",true}}});});
+ connect(this,&UiProcessController::helperPidChanged,this,[this](qint64 pid){if(!pid)expiredCommands_.clear();if(!pid)failCommands({"ui_view_closed","The window closed before answering.",{{"outcomeUnknown",true}}});});
 }
 UiProcessController::~UiProcessController(){
  restoreShortcuts();
@@ -36,7 +36,7 @@ UiProcessController::~UiProcessController(){
 void UiProcessController::activate(const QString& view,Reply reply,const QString& activationToken){
  if(stopping_){if(reply)reply(unavailable("ui_stopping"));return;}
  // Internal tray recovery carries the specific error to its settings control.
- if(!view.startsWith("historyCancelAll:")&&view!="historyFailed"&&!view.startsWith("actionRecovery:")&&!view.startsWith("errors:")&&!view.startsWith("encryptedLinks:")&&!QStringList{"settings","updates","history","activity","destinations","about","editFile","captureSettings","errors"}.contains(view)){
+ if(!view.startsWith("historyCancelAll:")&&view!="historyFailed"&&!view.startsWith("actionRecovery:")&&!view.startsWith("errors:")&&!view.startsWith("encryptedLinks:")&&!view.startsWith("page:edit:")&&view!="page"&&view!="page:returned"&&!QStringList{"settings","updates","history","activity","destinations","about","editFile","captureSettings","errors"}.contains(view)){
   if(reply)reply(unavailable("ui_view"));
   return;
  }
@@ -160,6 +160,7 @@ void UiProcessController::receive(const QString& type,const QString& sequence,co
  }
  if(type=="commandResult"){
   auto it=commands_.find(payload["replyTo"].toString());
+  if(it==commands_.end()&&(phase_==Phase::Ready||phase_==Phase::Closing)&&expiredCommands_.remove(payload["replyTo"].toString()))return;
   if((phase_!=Phase::Ready&&phase_!=Phase::Closing)||it==commands_.end()||payload.size()!=3||!payload["error"].isObject()||!payload["result"].isObject()){fail(unavailable("ui_protocol"));return;}
   auto reply=std::move(it.value());commands_.erase(it);if(commands_.isEmpty())commandDeadline_.stop();
   const auto value=payload["error"].toObject();const Error error{value["code"].toString(),value["message"].toString(),value["details"].toObject()};

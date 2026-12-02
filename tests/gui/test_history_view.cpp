@@ -4,6 +4,7 @@
 #include <QSplitter>
 #include <QDateTime>
 #include <QJsonDocument>
+#include <QFile>
 #include <QMimeData>
 #include <memory>
 #include <QApplication>
@@ -116,6 +117,35 @@ private slots:
   names["0"]="Synthetic.png";targets.append(QJsonObject{{"historyId","0"},{"effect","Deletes exactly this object version. Older versions and other objects in the bucket remain."},{"receipt",QJsonObject{{"destination",QJsonObject{{"providerId","proton-drive"},{"settings",QJsonObject{{"folderName","put.gd"}}}}},{"objectReference",QJsonObject{{"key","stale-s3-key"},{"versionId","stale-s3-version"},{"nodeUid","synthetic-node"}}}}}});
   std::unique_ptr<QDialog> dialog(HistoryWindow::deletionConfirmation(&parent,{{"targets",targets}},names,{}));dialog->show();QCoreApplication::processEvents();QVERIFY(!dialog->findChild<QPushButton*>("confirmActionButton"));
   QSignalSpy accepted(dialog.get(),&QDialog::accepted);dialog->findChild<QPushButton*>("confirmCancel")->click();QVERIFY(!dialog->isVisible());QCOMPARE(accepted.count(),0);
+ }
+ // #2179: deleting an item that is also on a live page says the page keeps its copy. Without the line the
+ // user takes the item for gone from the web while the page still shows it.
+ void deletionOfAnItemOnALivePageNamesThePage(){
+  QWidget parent;parent.resize(1060,680);parent.show();
+  const QJsonObject receipt{{"destination",QJsonObject{{"providerId","s3"},{"profileId","archive"},{"settings",QJsonObject{{"bucket","captures"}}}}},{"objectReference",QJsonObject{{"key","step.png"}}}};
+  const QJsonArray onPages{QJsonObject{{"historyId","page-1"},{"title","Reset a destination"},{"itemCount",3},{"deletable",true},{"state","uploaded"}}};
+  std::unique_ptr<QDialog> dialog(HistoryWindow::deletionConfirmation(&parent,{{"targets",QJsonArray{QJsonObject{{"historyId","item-1"},{"receipt",receipt},{"onPages",onPages}}}}},{{"item-1","step.png"}},{}));
+  auto* line=dialog->findChild<QLabel*>("deleteConfirmationPagesLine");QVERIFY(line);QVERIFY2(line->text().contains("Reset a destination"),qPrintable(line->text()));QVERIFY2(line->text().contains("which keeps its own copy"),qPrintable(line->text()));
+  // A batch with the page itself names the one item also on another page, and says what stays visible if the page's deletion fails.
+  const QJsonObject untitled{{"historyId","page-2"},{"title",""},{"itemCount",3},{"deletable",true},{"state","uploaded"}};
+  const QJsonArray batch{QJsonObject{{"historyId","page-1"},{"receipt",receipt}},QJsonObject{{"historyId","item-1"},{"receipt",receipt},{"onPages",onPages}},QJsonObject{{"historyId","item-2"},{"receipt",receipt},{"onPages",QJsonArray{onPages.first(),untitled}}}};
+  std::unique_ptr<QDialog> both(HistoryWindow::deletionConfirmation(&parent,{{"targets",batch}},{{"page-1","Reset a destination"},{"item-1","step.png"},{"item-2","forget-menu.png"}},{},0,{"page-1"}));
+  QStringList lines;for(auto* label:both->findChildren<QLabel*>("deleteConfirmationPagesLine"))lines.append(label->text());
+  QVERIFY2(lines.contains("forget-menu.png is also on an untitled page (3 items), which keeps its own copy. Delete that page to take it down."),qPrintable(lines.join('|')));
+  QVERIFY2(lines.contains("If “Reset a destination” can't be deleted, the selected items stay visible on it."),qPrintable(lines.join('|')));
+  // #2179 CodeRabbit: a selected page with a second copy (or a partial one) keeps it even when its deletion succeeds,
+  // and the confirmation says so: selected on its own, or with an item on it.
+  const auto leftover=[&](const QJsonArray& targets,const QHash<QString,QString>& titles){std::unique_ptr<QDialog> d(HistoryWindow::deletionConfirmation(&parent,{{"targets",targets}},titles,{},0,{"page-1"}));
+   QStringList out;for(auto* label:d->findChildren<QLabel*>("deleteConfirmationPagesLine"))out.append(label->text());return out;};
+  const auto alone=leftover({QJsonObject{{"historyId","page-1"},{"receipt",receipt},{"page",true},{"secondCopy",true}}},{{"page-1","Reset a destination"}});
+  QVERIFY2(alone.contains("“Reset a destination” may have a second copy put.gd can't delete, which deleting it doesn't take down."),qPrintable(alone.join('|')));
+  const auto withItem=leftover({QJsonObject{{"historyId","page-1"},{"receipt",receipt},{"page",true},{"partialCopy",true}},QJsonObject{{"historyId","item-1"},{"receipt",receipt},{"onPages",onPages}}},{{"page-1","Reset a destination"},{"item-1","step.png"}});
+  QVERIFY2(withItem.contains("If “Reset a destination” can't be deleted, the selected item stays visible on it."),qPrintable(withItem.join('|')));
+  QVERIFY2(withItem.contains("“Reset a destination” may have a partial copy put.gd can't delete, which deleting it doesn't take down."),qPrintable(withItem.join('|')));
+  // On several pages, the item asks to delete only the pages put.gd can delete, and names what to do about the rest.
+  auto unsure=untitled;unsure["state"]="unknown";unsure["deletable"]=false;unsure["destinationLabel"]="Archive";auto kept=onPages.first().toObject();kept["historyId"]="page-3";kept["title"]="Onboarding";kept["deletable"]=false;kept["destinationLabel"]="Proton Drive";
+  std::unique_ptr<QDialog> several(HistoryWindow::deletionConfirmation(&parent,{{"targets",QJsonArray{QJsonObject{{"historyId","item-1"},{"receipt",receipt},{"onPages",QJsonArray{onPages.first(),unsure,kept}}}}}},{{"item-1","step.png"}},{}));
+  QCOMPARE(several->findChild<QLabel*>("deleteConfirmationPagesLine")->text(),QString("It's also on pages (“Reset a destination”, an untitled page (3 items) and “Onboarding”), which keep their own copies. Delete “Reset a destination” to remove it from that page. put.gd can't delete “Onboarding” from Proton Drive. The upload status of the untitled page (3 items) is unknown. Check Archive."));
  }
  // A link whose object was removed is never offered for copying.
  // An uploaded file whose link was not confirmed is finished by one click: the link-only
@@ -234,6 +264,40 @@ private slots:
   // A deleted local copy and no link: nothing to drag, and the row is not draggable.
   QVERIFY(!model->flags(model->index(2)).testFlag(Qt::ItemIsDragEnabled));
   drag({"gone"},"gone",none);QCOMPARE(none["kind"].toString(),QString("none"));QCOMPARE(none["reason"].toString(),QString("nothing_to_drag"));QCOMPARE(none["leftOutReasons"].toObject()["localCopy"].toInt()+none["leftOutReasons"].toObject()["linkOnly"].toInt()+none["leftOutReasons"].toObject()["nothing"].toInt(),none["leftOut"].toInt());QCOMPARE(none["leftOutReasons"].toObject()["nothing"].toInt(),1);
+ }
+ // #2179: a page row drags its link only, an encrypted page's key included, never a file, even when its
+ // record names a file on disk: a dropped page file would hand over the bundle instead of the shared page.
+ // The page goes through the store as an encrypted page operation, so the keyed link is the one History builds.
+ void dragOutOfAPageCarriesOnlyItsLink() {
+  QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));ProviderRegistry registry;Source source;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  const auto bundle=d.filePath("bundle");{QFile f(bundle);QVERIFY(f.open(QIODevice::WriteOnly));f.write("x");}
+  const auto key=QString("v1.")+"synthetic"+"-page-key";const QString url("https://example.invalid/Q7mz2PaX0bLk.html");
+  {HistoryStore ledger(operations.databasePath());Operation op;op.id="op-page";op.action="page";op.created="2026-11-29T03:00:00.000Z";op.restore(OperationState::Completed);op.settings=settings.snapshot();
+   OperationItem item;item.artifact.id="page-1";item.artifact.name="Reset a destination";item.artifact.mime="application/vnd.putgd.page";item.artifact.category="other";item.artifact.bytes=1;
+   item.uploadStatus="uploaded";item.local.status="saved";item.local.path=bundle;item.receipt.directUrl=url;
+   item.page=QJsonObject{{"manifest",QJsonObject{{"v",1},{"title","Reset a destination"},{"items",QJsonArray{QJsonObject{{"name","a.png"},{"type","image/png"},{"size",1},{"caption",""}}}}}},{"encrypted",true},{"contentBytes",1}};
+   item.encrypt=QJsonObject{{"status","encrypted"},{"key",key}};op.items.append(item);QVERIFY(!ledger.saveOperation(op));}
+  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);HistoryModel model(fixture.session);model.setQuery({});PUTGD_TRY_COMPARE(model.rowCount(),1);
+  const auto record=model.record(0);const auto link=url+"#"+key;QCOMPARE(record["records"].toArray().first().toObject()["link"].toString(),link);
+  const auto payload=historydrag::build({record});QCOMPARE(payload.kind,historydrag::Payload::Kind::Links);QCOMPARE(payload.urls,QList<QUrl>{QUrl(link)});
+  std::unique_ptr<QMimeData> data(historydrag::mimeData(payload,true));
+  QCOMPARE(data->formats(),QStringList({"text/uri-list","text/plain"}));QCOMPARE(data->text(),link);QCOMPARE(data->urls(),QList<QUrl>{QUrl(link)});
+  QVERIFY(!data->data("text/uri-list").contains("file:"));
+  // Beside a file row with a local copy, the page never becomes a file: a files drag leaves it out.
+  const QJsonObject file{{"id","shot"},{"name","shot.png"},{"mime","image/png"},{"category","images"},{"local",QJsonObject{{"status","saved"},{"path",bundle}}}};
+  const auto mixed=historydrag::build({file,record});QCOMPARE(mixed.kind,historydrag::Payload::Kind::Files);QCOMPARE(mixed.urls,QList<QUrl>{QUrl::fromLocalFile(bundle)});QCOMPARE(mixed.leftOutLinkOnly,1);
+ }
+ // #2179: a page whose upload was cancelled offers Edit page, never Edit as new page, which is for a page that was
+ // shared. Without it the cancelled page offers no way back, and its items must be found and added again by hand.
+ void cancelledPageOffersEditPage() {
+  QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));ProviderRegistry registry;Source source;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  {HistoryStore ledger(operations.databasePath());Operation op;op.id="op-page";op.action="page";op.created="2026-11-29T03:00:00.000Z";op.restore(OperationState::Cancelled);op.cancelled=true;op.settings=settings.snapshot();
+   OperationItem item;item.artifact.id="page-1";item.artifact.name="Reset a destination";item.artifact.mime=HistoryModel::pageMime;item.artifact.category="other";item.artifact.bytes=1;item.local.status="disabled";item.uploadStatus="cancelled";item.phase="cancelled";
+   item.page=QJsonObject{{"manifest",QJsonObject{{"v",1},{"title","Reset a destination"},{"items",QJsonArray{QJsonObject{{"name","a.png"},{"type","image/png"},{"size",1},{"caption",""}}}}}},{"contentBytes",1},{"built",true}};
+   op.items.append(item);QVERIFY(!ledger.saveOperation(op));}
+  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);HistoryModel model(fixture.session);model.setShowCancelled(true);model.setQuery({});PUTGD_TRY_COMPARE(model.rowCount(),1);
+  const auto row=model.record(0);QVERIFY(HistoryModel::isPage(row));
+  QCOMPARE(model.index(0).data(HistoryModel::PrimaryActionRole).toString(),QString("Edit page"));QCOMPARE(HistoryModel::pageRecovery(row),QString("Edit page"));QVERIFY(!HistoryModel::pageEditableAsNew(row));
  }
  void offlineSearchUsesOriginalReceiptsAndRemovedLinksAreDisabled() {
   QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));ProviderRegistry registry;Source source;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());

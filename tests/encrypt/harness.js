@@ -12,15 +12,15 @@
   const n=c.pattern,o=new Uint8Array(n);for(let i=0;i<n;i++)o[i]=(i*31+7)%251;return o};
  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
  const frame=document.getElementById("frame");
- async function load(url){
+ async function load(url,until,tries=1200){
   // Only the page asked for counts: on a slow machine the previous page can still be in the frame.
   const want=new URL(url,location.href).pathname;
   frame.src="about:blank";
   for(let i=0;i<100;i++){await sleep(20);const d=frame.contentDocument;if(d&&d.URL==="about:blank")break}
   frame.src=url;
-  for(let i=0;i<1200;i++){await sleep(100);const d=frame.contentDocument;if(!d||d.URL==="about:blank"||new URL(d.URL).pathname!==want||d.readyState==="loading")continue;
+  for(let i=0;i<tries;i++){await sleep(100);const d=frame.contentDocument;if(!d||d.URL==="about:blank"||new URL(d.URL).pathname!==want||d.readyState==="loading")continue;
    const st=d.documentElement.dataset.state,ask=d.getElementById("ask");
-   if(st||(ask&&!ask.hidden))return d}
+   if(until?until(d):st||(ask&&!ask.hidden))return d}
   return frame.contentDocument;
  }
  async function waitState(d){for(let i=0;i<1200;i++){if(d.documentElement.dataset.state)return d.documentElement.dataset.state;const a=d.getElementById("ask");if(a&&!a.hidden)return "ask";await sleep(100)}return "timeout"}
@@ -73,6 +73,76 @@
   note("multi","too large without a save picker",st==="open"&&d.getElementById("savefile").hidden&&d.getElementById("save").hidden
    &&status(d)==="This file is too large for this browser. Open the link in Firefox, or use putgd-cli open.",st+" "+status(d));
   d=await load("/split-missing/multi.html#"+frag(unhex(doc.vectors.find(v=>v.id==="multi").link)));await waitState(d);note("multi","split without its data",status(d)==="The encrypted file isn't at this address any more.",status(d));
+  // Pages (#2179), encrypted and plain: every item in order, captions as text, the number alone
+  // without a caption, Download for each, and nothing rendered as HTML.
+  const settle=async img=>{for(let i=0;i<50&&img&&!(img.complete&&img.naturalWidth);i++)await sleep(100)};
+  for(const v of doc.pages||[]){
+   const files=v.items.map(it=>content(it.content)),form=v.encrypt?"encrypted":"plain";
+   const url="/pageform/"+v.id+".html#"+(v.encrypt?frag(unhex(v.link)):"v1.ignored");
+   // The first screen loads even when the observer never calls back (a reader that renders the
+   // page once); every other item loads as it comes near, below.
+   // A one-shot reader at its worst: no observer callback and no blob read ever settles. The first screen's
+   // images still have their sources, so nothing on the way to them waits.
+   {const o=await load("/pageform-stalled/"+v.id+".html#"+(v.encrypt?frag(unhex(v.link)):""),x=>x.querySelector("#items>li"),100);await sleep(300);
+    const imgs=o?[...o.querySelectorAll("#items>li img")]:[];
+    note(v.id,form+": first screen gets its sources with every blob read stalled",imgs.length>0&&imgs.every(x=>(x.getAttribute("src")||"").startsWith("blob:")),imgs.length+" "+imgs.map(x=>!!x.getAttribute("src")).join())}
+   {const n=await load("/pageform-noobserver/"+v.id+".html#"+(v.encrypt?frag(unhex(v.link)):""));const ns=await waitState(n);
+    const first=n.querySelector("#items>li img"),text=n.querySelector("#items>li pre");await settle(first);
+    for(let j=0;j<50&&text&&text.textContent==="";j++)await sleep(100);
+    note(v.id,form+": first screen loads without the observer",ns==="open"&&first&&first.naturalWidth>0&&text&&text.textContent.length>0,ns+" "+(first&&first.naturalWidth));}
+   let d=await load(url),st=await waitState(d);note(v.id,form+" page opens",st==="open",st+" "+status(d));
+   if(st!=="open")continue;
+   const li=[...d.querySelectorAll("#items>li")];
+   note(v.id,form+": every item, in order",li.length===v.items.length,li.length);
+   note(v.id,form+": title",d.getElementById("name").textContent===(v.title||"put.gd page")&&d.title===(v.title||"put.gd page"),d.getElementById("name").textContent);
+   note(v.id,form+": item count in the header",d.getElementById("size").textContent.startsWith(v.items.length+" items · "),d.getElementById("size").textContent);
+   note(v.id,form+": footer",d.getElementById("foot").textContent===(v.encrypt?"Encrypted with put.gd. Decrypted in this browser.":"Shared with put.gd."),d.getElementById("foot").textContent);
+   for(let i=0;i<li.length&&i<v.items.length;i++){
+    const it=v.items[i],fig=li[i].querySelector("figure"),cap=fig.querySelector("figcaption");
+    li[i].scrollIntoView();
+    if(it.caption)note(v.id,form+": item "+(i+1)+" caption is text",cap&&cap.textContent===it.caption&&cap.childElementCount===0,cap&&cap.innerHTML);
+    else note(v.id,form+": item "+(i+1)+" shows its number only",!cap&&fig.querySelector(".num").textContent===(i+1)+"."&&!fig.textContent.replace("Download "+it.name,"").includes(it.name),fig.textContent);
+    const a=fig.querySelector("a[download]");
+    const got=a&&await (await fetch(a.href)).arrayBuffer();
+    note(v.id,form+": item "+(i+1)+" downloads as itself",a&&a.download===it.name&&await sha(got)===await sha(files[i]),a&&a.download);
+    const type=it.type;
+    if(type.startsWith("image/")){const img=fig.querySelector("img");await settle(img);note(v.id,form+": item "+(i+1)+" image shown",img&&img.naturalWidth>0&&img.alt==="",img&&img.naturalWidth)}
+    if(type==="text/plain"){const pre=fig.querySelector("pre");for(let j=0;j<50&&pre&&pre.textContent==="";j++)await sleep(100);
+     note(v.id,form+": item "+(i+1)+" text shown",pre&&pre.textContent===new TextDecoder().decode(files[i]))}
+    if(type==="text/html"||type==="application/octet-stream")note(v.id,form+": item "+(i+1)+" only downloads",fig.querySelector(".card")&&!fig.querySelector("iframe,img,pre,video")&&fig.querySelectorAll("a[download]").length===1);
+   }
+   await sleep(300);note(v.id,form+": no caption or item ran",frame.contentWindow.pwned===undefined&&window.pwned===undefined,frame.contentWindow.pwned);
+   // One item the browser can't read back: it offers Save to file (or says what to use), the others still show.
+   const k=v.items.findIndex(it=>content(it.content).length===3001);
+   d=await load("/pageform-one/"+v.id+".html#"+(v.encrypt?frag(unhex(v.link)):""));st=await waitState(d);
+   const blocks=[...d.querySelectorAll("#items>li")],bad=blocks[k],sf=bad&&bad.querySelector("button.savefile");
+   note(v.id,form+": unreadable item offers Save to file",st==="open"&&sf&&!bad.querySelector("a[download]")&&bad.textContent.includes("This browser can't show this item. Select Save to file to save it."),st+" "+(bad&&bad.textContent));
+   const img=blocks[0]&&blocks[0].querySelector("img");if(blocks[0])blocks[0].scrollIntoView();await settle(img);
+   note(v.id,form+": the other items still show",img&&img.naturalWidth>0&&blocks.filter(b=>b.querySelector("a[download]")).length===v.items.length-1);
+   if(sf){sf.click();const w=frame.contentWindow;for(let i=0;i<100&&!w.saved;i++)await sleep(100);
+    note(v.id,form+": Save to file writes that item",w.saved&&await sha(w.saved)===await sha(files[k])&&w.savedName===v.items[k].name,w.savedName)}
+   // The image the browser can't read back: its picture comes off and Save to file takes its place; the page opens.
+   {const g=v.items.findIndex(it=>it.type==="image/png");
+    const x=await load("/pageform-oneimage/"+v.id+".html#"+(v.encrypt?frag(unhex(v.link)):""));const xs=await waitState(x);
+    const gb=x.querySelectorAll("#items>li")[g];
+    note(v.id,form+": unreadable image offers Save to file",xs==="open"&&gb&&gb.querySelector("button.savefile")&&!gb.querySelector("img,a[download]"),xs+" "+(gb&&gb.textContent))}
+   // A first-screen text item that fails read-back while its text is still being read: only Save to file
+   // stays, with no late "Select Download" note from the read that fails after.
+   {const t=v.items.findIndex(it=>it.type==="text/plain");
+    const x=await load("/pageform-textlate/"+v.id+".html#"+(v.encrypt?frag(unhex(v.link)):""));const xs=await waitState(x);await sleep(800);
+    const tb=x.querySelectorAll("#items>li")[t];
+    note(v.id,form+": text item retracted mid-read keeps only Save to file",xs==="open"&&tb&&tb.querySelector("button.savefile")&&!tb.querySelector("pre")
+     &&tb.querySelectorAll(".note").length===1&&!tb.textContent.includes("Select Download"),xs+" "+(tb&&tb.textContent))}
+   d=await load("/pageform-one-nosave/"+v.id+".html#"+(v.encrypt?frag(unhex(v.link)):""));st=await waitState(d);
+   const nb=d.querySelectorAll("#items>li")[k];
+   note(v.id,form+": unreadable item without a save picker",st==="open"&&nb&&!nb.querySelector("button")&&nb.textContent.includes("This browser can't show this item. Open the link in Firefox, or use putgd-cli open."),nb&&nb.textContent);
+  }
+  // A manifest that isn't put.gd's exact bytes opens nothing, as putgd-cli open refuses it.
+  d=await load("/pagespaced/plainpage.html");st=await waitState(d);
+  note("plainpage","manifest not in put.gd's byte form",st==="failed"&&status(d)==="This page is damaged."&&!d.querySelector("#items>li"),st+" "+status(d));
+  // The plain form shows only pages: a single file in it opens nothing.
+  d=await load("/plainfile/hello.html");st=await waitState(d);
+  note("hello","plain form that isn't a page",st==="failed"&&status(d)==="This link is incomplete or damaged."&&!d.getElementById("save").href,st+" "+status(d));
  }catch(e){note("harness","ran",false,e&&e.stack||e)}
  await fetch("/result",{method:"POST",body:JSON.stringify({userAgent:navigator.userAgent,results})});
 })();

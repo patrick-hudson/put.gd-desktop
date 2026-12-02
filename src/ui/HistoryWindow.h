@@ -5,7 +5,8 @@
 #include <memory>
 #include <functional>
 #include <QPointer>
-class QTextDocument;class QGridLayout;class QCheckBox;class QDialog;class QMessageBox;class QSplitter;class QListWidget;class QVBoxLayout;class QScrollArea;class QStackedWidget;class QResizeEvent;class QListView;class QLabel;class QPushButton;class QPlainTextEdit;class QTimer;class QLineEdit;class QComboBox;class QProgressBar;class QToolButton;
+#include <QSet>
+class QTextDocument;class QGridLayout;class QCheckBox;class QDialog;class QMessageBox;class QSplitter;class QListWidget;class QVBoxLayout;class QScrollArea;class QStackedWidget;class QResizeEvent;class QListView;class QLabel;class QPushButton;class QPlainTextEdit;class QTimer;class QAction;class QLineEdit;class QComboBox;class QProgressBar;class QToolButton;
 namespace putgd {
 class FileDialog;class QrCodeWindow;namespace Ui { class ElidedLabel;class Banner; }
 class HistoryWindow final:public RetainedWindow {
@@ -23,7 +24,8 @@ public:HistoryWindow(UiSession&,QWidget* parent=nullptr);void refresh();QJsonObj
  static QRect failureTextArea(const QSize& row,bool gallery,bool dayHeading);
  // Row metadata, shared by the delegate and document-format regression tests.
  // failureFacts: a compact failure's first detail facts, shown between its label and time.
- static void metadataDocument(QTextDocument&,const QModelIndex&,int width,bool createdColumn,bool bounded=false,bool compact=false,bool separated=false,int failureFacts=0);
+ // gallery: a gallery card's detail line, which gives a page items · size · state.
+ static void metadataDocument(QTextDocument&,const QModelIndex&,int width,bool createdColumn,bool bounded=false,bool compact=false,bool separated=false,int failureFacts=0,bool gallery=false);
  // ui.history: drive the open page as its controls do. Actions: inspect,
  // retryLoading, copyDeletionDetails, clearFilters (scope "filters" or "all"), select (ids), clearSelection,
  // openDetails, closeDetails, expandPreview, closePreview, showSavedCopy and
@@ -48,7 +50,13 @@ public:HistoryWindow(UiSession&,QWidget* parent=nullptr);void refresh();QJsonObj
  // were not sent because they have no deletable remote target.
  // The deletion dialog's third outcome (#1759): Remove from History only, for files whose destination was removed.
  static constexpr int forgetResult=2;
- static QDialog* deletionConfirmation(QWidget* parent,const QJsonObject& preparation,const QHash<QString,QString>& names,const QJsonArray& profiles,int skipped=0);
+ // #2179: pages holds the targets that are pages (Delete page, and what happens to their items); a target that
+ // is on live pages (its onPages) gains a line naming them.
+ static QDialog* deletionConfirmation(QWidget* parent,const QJsonObject& preparation,const QHash<QString,QString>& names,const QJsonArray& profiles,int skipped=0,const QSet<QString>& pages={});
+ // #2179: the paragraphs a deletion or a revoke adds for items that are also on live pages (onPages, as delete.prepare
+ // and history.detail give them): empty when none is. items counts the targets, alsoDeleting the pages in the same
+ // deletion; itemNames, parallel to onPages, lets a batch name its one item on a page.
+ static QStringList pagesLine(const QList<QJsonArray>& onPages,int items,const QSet<QString>& alsoDeleting={},const QStringList& itemNames={});
  // Forget key…'s confirmation (#2079): Forget key (historyForgetKeyConfirm) is its Yes, Cancel the default.
  static QMessageBox* forgetKeyConfirmation(QWidget* parent);
 // The active operations History last read (operation.recent); activityChanged follows them.
@@ -61,6 +69,14 @@ signals:void viewStateChanged();void activityChanged();
  void captureSettingsRequested();void localCopySettingsRequested();
  // Edit & upload from another source: "clipboard", or "file" with a path.
  void editRequested(const QString& source,const QString& path,bool captureStyle=false);void chooseImageRequested();
+ // #2179 Share as one page. History asked the resident (page.addToDraft) and some items went in: the
+ // composer opens or raises, scrolls to and marks the new rows and shows the add's status (the answer).
+ void pageDraftAdded(const QJsonObject& answer);
+ // Page draft (N) in the header: open or raise the composer.
+ void pageDraftRequested();
+ // Edit page (a page that failed before it was shared) or Edit as new page (a shared one): the
+ // composer loads that page's manifest into the draft, or shows why it can't.
+ void pageEditRequested(const QString& historyId);
 protected:bool eventFilter(QObject*,QEvent*) override;void hideEvent(QHideEvent*) override;void showEvent(QShowEvent*) override;void resizeEvent(QResizeEvent*) override;
 private:
  // History's error notice (#1753): an error shows briefly with Open error log, then clears;
@@ -83,7 +99,7 @@ private:
  // once the selection has settled, one request at a time.
  void requestPreview();bool previewMissing(const QJsonObject& detail)const;
  void updateSummary();void updateInspectorLayout();void setGridMode(bool);void applyFilters();void showRowMenu(const QModelIndex&,const QPoint&,bool overflow=false,bool collective=false);void primaryAction(const QModelIndex&);void operationAction(const QString&,const QJsonObject& extra={});bool finishShareLink();QStringList finishableIds()const;void copyHistoryLink(const QJsonObject& record,const QString& format=QStringLiteral("link"));void updateActivity();void updateActivityLayout();void exportLocal(bool);void editAgain(const QJsonObject& record);static bool editable(const QJsonObject& record);void saveDiagnostics(const QString& operationId,std::function<void(Error,QJsonObject)> done={});bool diagnosticsAvailable(int row)const;
- void changeSharing(const QString&);void pollSharing();void selectionChanged();void loadSelectedItem();void prepareDelete();void prepareDelete(const QStringList& ids,int skipped);void pollDeletion();QStringList selectedIds()const;QJsonObject selectedRecord()const;QString destinationLabel(const QJsonObject&)const;
+ void changeSharing(const QString&);void startSharing(const QString& action,const QString& historyId);void pollSharing();void selectionChanged();void loadSelectedItem();void prepareDelete();void prepareDelete(const QStringList& ids,int skipped);void pollDeletion();QStringList selectedIds()const;QJsonObject selectedRecord()const;QString destinationLabel(const QJsonObject&)const;
  // #2182: the rows a drag from the History list carries, the pressed row (the current
  // one when pressed is -1) first, and the drag itself.
  QList<QJsonObject> dragRows(int pressed=-1)const;void dragOut(const QModelIndex& pressed);QString dragNotice_;
@@ -123,6 +139,15 @@ private:
  struct FilterEntry {QString key,label,value;};QList<FilterEntry> filterEntries()const;void setFilter(const QString& key,const QString& value);
  // Whether the selection bar replaces the header's heading and tools (P7).
  bool selectionHeader()const;
+ // #2179 Share as one page: the selection's action (Share as one page, or Add to page draft while a draft
+ // exists), the header's Page draft (N), a page's inspector (its items, Edit as new page) and its recovery.
+ struct PageAction {QString label,tooltip,reason;bool enabled=false,visible=false;};
+ PageAction pageAction()const;void sharePage(std::function<void(Error,QJsonObject)> done={});void updatePageDraft();void updatePageActions();
+ void showPageItems(const QJsonObject& detail);void editPage(const QString& historyId);QJsonObject pageShareState()const;
+ QPushButton *sharePage_=nullptr,*editAsNew_=nullptr,*showAllPageItems_=nullptr;QToolButton* pageDraft_=nullptr;QLabel* pageReason_=nullptr;QWidget* pageItems_=nullptr;
+ QAction *inspectorPage_=nullptr,*forgetKey_=nullptr;QJsonArray pageItemsShown_;bool pageAdding_=false,revokeReading_=false,pageItemsExpanded_=false;QString pageItemsFor_;
+ // The items the last add left out: their reason shows in the inspector, as it does while a draft exists.
+ QSet<QString> pageLeftOut_;QString pageReasonShown_;
  // Runs once the selected file's detail arrives (true) or fails (false).
  std::function<void(bool)> afterDetail_;std::function<void()> fitFilters_;
 };

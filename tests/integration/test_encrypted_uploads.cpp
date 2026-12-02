@@ -418,7 +418,7 @@ private slots:
   const QJsonObject profile{{"provider","opaque"},{"settings",QJsonObject{{"workspace","w"}}},{"credentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}}};
   const auto result=runEncryptCheck(provider,encryptCheckDestination("test",profile,"revision-7"),dir.filePath("encrypt-check"),QStringLiteral(PUTGD_CLI_PATH),{});
   QCOMPARE(result["state"].toString(),state);
-  if(state=="failed")QCOMPARE(result["reason"].toString(),QString("The destination changed the test page's bytes, so an encrypted page can't be checked."));
+  if(state=="failed")QCOMPARE(result["reason"].toString(),QString("The destination changed the test page's bytes, so a put.gd page can't open there."));
  }
  // A Test whose destination changed while it ran checks nothing for encrypted links: untested.
  void encryptCheckSkipsAConnectionChangedDuringTheTest() {
@@ -487,7 +487,9 @@ private slots:
   QCOMPARE(op.stateName(),QString("completed"));QVERIFY(item.encrypted());QCOMPARE(item.encrypt["form"].toString(),QString("split"));
   const auto data=item.encrypt["data"].toObject();QCOMPARE(data["uploadStatus"].toString(),QString("uploaded"));
   QVERIFY(QRegularExpression("^[A-Za-z0-9]{12}\\.bin$").match(data["candidate"].toString()).hasMatch());
-  QCOMPARE(f.provider->count(),2);QVERIFY(f.provider->file(item.candidate).size()<20000);
+  QCOMPARE(f.provider->count(),2);
+  // The page is the viewer and its data element only; the bytes are in the data file.
+  QVERIFY(f.provider->file(item.candidate).size()<encrypt::viewer().size()+1024);
   QByteArray plain;encrypt::Meta meta;const auto e=open(*f.provider,item.link(),{},plain,meta);QVERIFY2(!e,qPrintable(e.message));QCOMPARE(plain,bytes);
  }
  // An encrypted request that encrypting can't take is never sent unencrypted: it fails before anything

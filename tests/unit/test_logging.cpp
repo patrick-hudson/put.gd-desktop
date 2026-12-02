@@ -383,6 +383,12 @@ private slots:
   ErrorLog::Entry refused;refused.subject="operation.retry:"+id;refused.operationId=id;refused.details={{"method","operation.retry"}};
   errors.record("upload",{"retry_would_upload","Upload the remaining files first",{}},refused);
   page={};PUTGD_TRY_VERIFY_WITH_TIMEOUT((poll(),codes().contains("upload:retry_would_upload")),10000);
+  // #2179: a page draft conflict answers with the current draft (title, captions); the log keeps only the conflict.
+  // A caller that copies the answer into its own context (the draft under "current") is kept out the same way.
+  ErrorLog::Entry conflict;conflict.subject="page.share:test";conflict.details={{"method","page.share"},{"current",QJsonObject{{"draft",QJsonObject{{"title","synthetic-private-context"}}}}}};
+  errors.record("upload",{"page_draft_conflict","The page draft changed since it was read.",{{"revision",3},{"current",QJsonObject{{"draft",QJsonObject{{"title","synthetic-private-caption"},{"rows",QJsonArray{QJsonObject{{"caption","synthetic-private-caption"}}}}}}}}}},conflict);
+  page={};PUTGD_TRY_VERIFY_WITH_TIMEOUT((poll(),codes().contains("upload:page_draft_conflict")),10000);
+  QVERIFY(!QJsonDocument(page).toJson().contains("synthetic-private-caption"));QVERIFY(!QJsonDocument(page).toJson().contains("synthetic-private-context"));
   for(const auto& value:page["entries"].toArray())if(value.toObject()["code"]=="retry_would_upload")QVERIFY(!value.toObject()["nextSteps"].toArray().contains(QJsonValue("retry")));for(const auto& value:page["entries"].toArray())if(value.toObject()["code"]=="synthetic_failure")QVERIFY(value.toObject()["message"].toString().startsWith("Authorization"));
   {HistoryStore store(operations.databasePath());QVERIFY(!store.saveError({{"id","bound-1"},{"time","2026-01-01T00:00:00.000Z"},{"kind","other"}},1,{}));QCOMPARE(store.errorSummary()["total"].toInt(),1);}
   // Diagnostics report the log without reading it.

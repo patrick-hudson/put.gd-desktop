@@ -57,6 +57,9 @@ qint64 containerBytes(qint64 plaintextBytes,qint64 chunkSize=chunkBytes);
 // Meta's encoding, the plaintext stream's first bytes.
 QByteArray encodeMeta(const Meta&);
 using Sink=std::function<bool(const char*,qint64)>;
+// Reads a meta record's JSON exactly as the viewer accepts it: an object with string name and
+// type and a whole size from 0 to encryptLimit.
+bool parseMeta(const QByteArray& json,Meta& meta);
 // Encrypts `input` (exactly meta.size bytes are read) into sink. A passphrase, when not
 // empty, is a second factor beside the key: one line of at most 1024 bytes once NFC
 // normalized. Version 1 always writes 600,000 iterations; `iterations` is ignored.

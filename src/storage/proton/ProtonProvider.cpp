@@ -264,6 +264,7 @@ ProviderCapabilities ProtonProvider::capabilities(const Destination&) const {
  // so none is declared.
  caps.maximumObjectBytes=0;
  caps.encryptUnavailable="Proton Drive already encrypts files end to end.";
+ caps.pageUnavailable="Proton Drive share links open in Proton's own viewer, which can't show a put.gd page.";
  caps.deletionEffect="Remote file deletion isn't available for Proton Drive because Proton doesn't support atomic revision-guarded deletes. Revoke share links separately.";return caps;
 }
 QString ProtonProvider::defaultPublicationMode(const Destination& destination) const {return destination.settings["shareByDefault"].toBool(true)?"share":"private";}
