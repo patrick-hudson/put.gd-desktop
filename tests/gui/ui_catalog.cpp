@@ -808,9 +808,11 @@ int main(int argc,char** argv){
    if(!grabComposer("page-composer-check-failed",pagecatalog::answer("Release notes",{guide[0],guide[1],guide[2]},{uploader},"synthetic-zipline",false)))return false;}
   return true;
  };
- const auto composerGate=[&]{return composerStates([&](const QString& name,const QJsonObject& answer,const ComposerStep& prepare,const ComposerStep&){
+ const auto composerGate=[&]{return composerStates([&](const QString& name,const QJsonObject& answer,const ComposerStep& prepare,const ComposerStep& shown){
   PageComposer composer(fixture.session);composer.setLive(false);composer.apply(answer);if(prepare)prepare(composer);composer.show();
   if(!waitUntil([&]{return !composer.previewsLoading();}))return false;putgd::test::settle(200);app.processEvents();
+  // As the capture does: the theme-switched state is checked after its switch.
+  if(shown){shown(composer);putgd::test::settle(200);app.processEvents();}
   // Its own size, the narrow window the enlarged-text capture uses, and the sweep's two smaller window sizes.
   const bool whole=overflowGate(composer,name,{composer.size(),QSize(Ui::scaled(420),Ui::scaled(560)),sweepSizes[0],sweepSizes[1]});composer.hide();return whole;});};
  // Every page surface against #2259's rule: the large-text part runs it at the default text size and its
