@@ -44,15 +44,18 @@ bool active(const QJsonObject& r){return Operation::activeState(r["operation"].t
 // #2287: each stored file has its own row. A file of a batch (`item`, its own operation item) shows its operation as
 // that one file lived it: while its work goes on, its own phase once the batch is uploading; once it settled, its own
 // outcome, whatever its siblings did. Retry, Finish share link and Cancel still act on the real operation (`active`).
-// A file is still being worked on while its upload status is unsettled, or while it is being reconciled or getting
-// its link; an item's phase alone can be stale (a skipped file left in preflight, an uploaded one left at "shared").
+// A file is still being worked on while its upload status is unsettled, while it is being reconciled or getting its
+// link, or, failed or unknown, while a Retry takes it through preflight, a slot and its transfer again (it keeps that
+// status until it settles anew). An item's phase alone can be stale: a skipped file left in preflight, an uploaded one
+// left at "shared" are settled. A first-run failure left in preflight reads as running until its batch ends.
 QJsonObject shownOperation(const QJsonObject& r){
  auto op=r.value("operation").toObject();const auto item=r.value("item").toObject();if(item.isEmpty())return op;
  op["items"]=QJsonArray{item};
  const auto status=item.value("uploadStatus").toString(),phase=item.value("phase").toString(status);
  static const QStringList settled{"uploaded","skipped","conflict","local_only","failed","unknown","cancelled"};
  const bool batchRunning=Operation::activeState(op.value("state").toString());
- if(batchRunning&&(!settled.contains(status)||phase=="sharing"||phase=="reconciling")){
+ static const QStringList retrying{"stored","queued","preflight","preparing","uploading","finalizing"};
+ if(batchRunning&&(!settled.contains(status)||phase=="sharing"||phase=="reconciling"||((status=="failed"||status=="unknown")&&retrying.contains(phase)))){
   // Before the batch uploads (copying, checking, a prompt) the batch's phase is every file's.
   static const QStringList uploadStage{"queued","preflight","preparing","uploading","finalizing","reconciling","sharing","saving_local","encrypting"};
   static const QHash<QString,QString> shown{{"stored","queued"},{"queued","queued"},{"preflight","preflight"},{"preparing","uploading"},{"uploading","uploading"},{"finalizing","uploading"},{"reconciling","uploading"},{"encrypting","uploading"},{"sharing","sharing"},{"saving_local","saving_local"}};

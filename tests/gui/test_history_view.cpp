@@ -246,12 +246,15 @@ private slots:
   QVERIFY(HistoryModel::failed(row("c","partial","partial",shared)));QVERIFY(!HistoryModel::failed(row("a","partial","partial",shared)));
   // OperationService leaves settled phases stale (an uploaded file at "shared", a failed one at "preflight") and sets the
   // batch's own phase to the furthest file phase ("preparing", "finalizing"): only real work keeps a file running.
-  auto shared2=file("c","uploaded","shared");auto stuck=file("e","failed","preflight");
+  auto shared2=file("c","uploaded","shared");auto stuck=file("e","skipped","preflight");
   const QJsonArray running{file("a","uploading","preparing"),shared2,stuck};
   QCOMPARE(HistoryModel::statusText(row("c","running","preparing",running)),QString("Uploaded"));
-  QVERIFY(HistoryModel::statusText(row("e","running","preparing",running)).startsWith("Upload failed"));
+  QVERIFY(!HistoryModel::statusText(row("e","running","preparing",running)).contains("Checking"));
   QCOMPARE(HistoryModel::statusText(row("a","running","preparing",running)),QString("Uploading · 50%"));
   auto sharing=file("c","uploaded","sharing");QCOMPARE(HistoryModel::statusText(row("c","running","sharing",QJsonArray{sharing,file("a","uploading","uploading")})),QString("Creating share link…"));
+  // A Retry keeps a failed or unknown file's status while it goes through preflight and waits for a slot: still running.
+  QCOMPARE(HistoryModel::statusText(row("e","running","preflight",QJsonArray{file("e","failed","preflight"),file("f","unknown","queued")})),QString("Checking destination…"));
+  QCOMPARE(HistoryModel::statusText(row("f","running","preflight",QJsonArray{file("e","failed","preflight"),file("f","unknown","queued")})),QString("Waiting to upload…"));
   // An unknown link is partial too, as OperationService judges it.
   auto unknownLink=file("c","uploaded","uploaded");unknownLink["shareStatus"]="unknown";
   QVERIFY(HistoryModel::failed(row("c","partial","partial",QJsonArray{file("a","uploaded","uploaded"),unknownLink})));
