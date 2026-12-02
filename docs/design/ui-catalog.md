@@ -45,7 +45,7 @@ The shards render in parallel, each into `build/dev/ui-catalog/shards/N`, and
 `build/dev/ui-catalog/dark`: the same files and the same `manifest.json`, byte
 for byte, as one unsharded run, apart from `catalog-check.json`. The merge
 moves the shards' files rather than copying them, so running it again needs the
-shards again; CTest reruns all five with it, as the fixture requires. The surface map and secret-control gate check
+shards again; CTest reruns all six with it, as the fixture requires. The surface map and secret-control gate check
 that directory afterwards. CI uploads it as `ui-catalog` with missing files
 treated as an error; the nightly desktop checker downloads the exact-build
 artifact for live gate admission. `catalog-check.json` records render status
@@ -128,8 +128,11 @@ longer S3 form as `destinations-s3-*`), and each Settings page
 processes, like `large-text`, so the images come from a fresh window whichever
 shard runs them: once at the default text size into `widths/` and once at 150%
 text into `widths-large-text/`. Each folder's `responsive-measurements.json`
-records, per state, the content column's width, how many columns each page used,
-its stacked rows, and every label that wraps with its one-line width. The rules
+records, per state, the Settings and Destinations content column (its width,
+how many columns its sections and the Hotkeys groups use, and its stacked rows),
+the visible History list and details pane, and every visible word-wrapping
+label without a line break of its own that wraps, with its one-line width. The
+Error log has no content column to record. The rules
 these show are in [the visual language](visual-language.md#responsive-layout).
 
 ## Tray and command band

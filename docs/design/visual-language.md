@@ -261,12 +261,17 @@ command band and the status band don't change with them.
 - **Captions keep one line while their row has room.** A setting's caption
   (`Ui::settingLabel`) asks for its whole line and wraps only when its row is
   narrower. Settings shares one label column across its pages, measured from the
-  captions that sit in it (checkbox rows and hotkeys don't), up to 220 px; at enlarged
-  text it grows with the text, up to `scaled(220)`, only while the narrowest
-  shown row still leaves 400 scaled px for its value.
+  captions that sit in it (checkbox rows and hotkeys don't): the caption part is
+  at most 220 px, and the column adds the widest help button and the gap. At
+  enlarged text the caption part grows with the text, up to `scaled(220)`, only
+  while the narrowest shown row still leaves 400 scaled px for its value. When
+  one such row in a card can't fit its caption and value side by side, the
+  card's rows stack, caption above value, together.
 - **Ordinary choices keep sensible widths.** On Settings pages a dropdown of
-  fixed options is as wide as its longest option, at least `scaled(320)`
-  (through `Ui::alignChoices`' `formWidth`), and starts at the label column;
+  fixed options prefers the width of its longest option plus its padding and
+  chevron, and at least `scaled(320)` (through `Ui::alignChoices`'
+  `formWidth`); it may shrink below that in a narrow row. It starts at the
+  label column;
   hints under it, paths, free text and editable dropdowns (such as Keep history
   for, which takes a typed number of days) take the row. A field or Reset that
   appears beside a dropdown widens it again. Destinations keeps its full-width
@@ -295,20 +300,22 @@ command band and the status band don't change with them.
 - **Hotkeys splits sooner and stays narrower.** Its rows sit in one card per
   action group (the tray's separators, the command band's divider), How hotkeys
   work closing the last. A hotkey row is a short caption and a compact key, so
-  Hotkeys uses `Ui::keyRows`: two columns from 400 px each (the default window
-  already shows them), at most 560 px each, and one column of at most 640 px,
+  Hotkeys uses `Ui::keyRows`: two columns from 400 px each (following the text
+  size up to 1.25x, like the 600 px above; the default window already shows
+  them), at most `scaled(560)` each, and one column of at most `scaled(640)`,
   so no caption sits far from its key. `ui.settings inspect` still answers one
   Hotkeys entry with every row.
 - **Destinations stays one column.** Its forms and credentials widen with the
   window up to the readable column; it keeps one column at every width, so its
   right edge doesn't line up with a two-column Settings page.
 - **History's details pane takes its share in the list.** Beside the list it
-  takes 30% of the page, never less than it needs for its buttons (about
-  380 px) and never more than `scaled(560)`; its preview may grow to three
-  quarters of its width in height while the file's facts below still fit, and
-  never drops below the 260 px it had. In the
-  gallery the pane has no preview and keeps its narrow width, so the gallery
-  keeps its columns of tiles. The width at which details open over the list
+  takes 30% of the page, at least what its buttons need (380 px or more) and
+  at most `scaled(560)` unless the buttons need more; the cap on its preview's
+  height may grow to three quarters of the pane's width while the file's facts
+  below still fit, and is never below the 260 px it was (the picture itself can
+  be shorter, by its aspect ratio or the room left). In the gallery the pane
+  keeps its narrow width, so the gallery keeps its columns of tiles; there it
+  leaves out the preview while the selected tile is in view. The width at which details open over the list
   instead is unchanged.
 - **Error log fits the minimum window.** When its table is too narrow for every
   column, Item, then Destination, then Action give way so the message keeps
@@ -318,7 +325,8 @@ command band and the status band don't change with them.
   table uses the page's width up to where a two-column Settings page ends, and
   its kind filter is as wide as its options.
 
-`ui.settings inspect` reports the current page's `columns` and `contentWidth`.
+`ui.settings inspect` reports a form page's `columns` and `contentWidth` (the
+Error log page, which isn't a form, answers `1` and `0`).
 
 ```
 1060 (minimum)            1440 (default)                  1920 and wider
