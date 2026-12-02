@@ -120,6 +120,12 @@ Qt Wayland's display teardown, so a cancelled or finished countdown was
 reported as `delay_unavailable` at its deadline. #1423 fixed the helper and
 removed the test; see [capture monitor, delay and repeat](../design/capture-delay.md#the-countdown).
 
+## Flaky checks removed later
+
+| Pull request | What went | What no longer gets caught |
+| --- | --- | --- |
+| [#2270](https://github.com/patrick-hudson/put.gd-desktop/pull/2270) | In `scroll_capture_x11`'s `theUserScrollsAndNothingIsInjected`, the two checks that judged why a "you scroll" capture fell from 60 to 30 frames a second: the source's grab or copy thread must have waited for a CPU for a tenth of the time, and the loop's own CPU and wait times must account for the frames it missed (#1535). | A fallback on an idle host, or frames counted as missed that weren't, now passes. The checks failed on a correct fallback whenever the display server, not put.gd's helper, was kept from a CPU (Xvfb stopped 80 ms of every 100 failed them 10 of 10). The test still fails when a thread needs more CPU a frame than 60 frames a second allows, and still checks the exact image, no skipped frames and no injected input. |
+
 ## Removed with the code they tested
 
 | Pull request | What went | What no longer gets caught |
