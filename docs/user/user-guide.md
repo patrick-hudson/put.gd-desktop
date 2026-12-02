@@ -448,6 +448,61 @@ There is no "burn after reading" and no view count: a plain bucket can't enforce
 
 **Known limits.** If put.gd stops during **Test upload and link**, a test page of about 10 KB may stay at the destination. On some WebDAV servers a `.bin` file over 256 MB stays when you delete its page (see **In History** above). put.gd clears the keys and passphrases it works with from memory where it can, but it can't promise that every copy is wiped.
 
+## Share several items as one page
+
+**Share as one page** puts several History items on one web page behind one link: pictures, recordings and other files, in the order you choose, each with an optional caption, under an optional title. It suits a step guide ("1. Open Settings", "2. Choose Destinations") or a set of screenshots you want someone to see together. The recipient opens the link in any browser. There is no put.gd server and no account.
+
+The page keeps its own copy of every item. It doesn't link to the items' earlier uploads, so deleting an item, its link expiring or forgetting its key later doesn't change a page you already shared. Items don't need to have been uploaded: a capture you only saved locally can go on a page too.
+
+**Make a page.** Select the items in History and choose **Share as one page** in the selection's actions, the row's menu or the details' **⋯** menu. The **Share as one page** window opens with the items oldest first. In it:
+
+- Type a **Title** if you want one (one line, up to 120 characters), and a **Caption** under any item (up to 1,000 characters, line breaks kept). Captions show as plain text, never as formatting.
+- Reorder items with **Move up** and **Move down**, Alt+Up and Alt+Down (also while typing a caption), the drag handle, or **Move to top** and **Move to bottom** in the item's right-click menu. **Remove** takes an item off the page.
+- **To** chooses the destination, and **Encrypt** whether the page is an [encrypted link](#encrypted-links).
+- The total beside **Share** says how many items the page holds and their size. The uploaded page is about a third larger, because it stores the items as text; its tooltip gives that size.
+- Select **Share**, or press Ctrl+Enter. Enter in the title never shares.
+
+The page then uploads like any upload, and its link is copied as your settings say: the notification reads "Page link copied", or "Encrypted page link copied" for an encrypted page. It appears in History under **Other files** as one entry with its title (or "Page · 5 items"), the first picture as its preview and a small page badge. Its details list the items with their captions, with **Show all N items** for a longer page, and offer **Copy link**, **Open**, **QR code** and **Edit as new page**. Dragging a page out of History drags its link, never a file.
+
+**The page draft.** There is one page draft. It is kept until you share or discard it: closing the window, pressing Esc or restarting put.gd keeps it. While a draft exists, History's action reads **Add to page draft**, and History's header shows **Page draft (4)**, which opens the window. After you add items, the window marks the new ones for a moment and says "Added 3 items (7 total).", with **Replace the earlier 4** when you meant to start over with the new ones. The same item can go on a page twice, for a before and after. **Discard draft** empties the draft; it asks first only when the title or a caption has text you typed. Changes you make in the window are saved as you go. If something else changes the draft at the same moment, such as an agent, the window shows the newer draft with your edits still on it, and asks you to check it before you share.
+
+**Edit a page.** A shared page never changes. **Edit as new page** opens its items, captions, title, destination and Encrypt choice in the window, and **Share** then makes a new page with a new link. The earlier page stays until you delete it, and the window says so. A page that failed before it was shared offers **Edit page** instead, which opens the same page to fix and share. Both use the copies the page itself kept, so an item covered for sensitive text stays covered. If the draft already holds that same page, they just open it as it is. If it holds anything else (other items or typed text), the window changes nothing and says to share or discard that draft first.
+
+**Where it works.** A page needs a destination whose links open a web page in a browser over https: S3, Cloudflare R2, Backblaze B2, WebDAV, SFTP with a **Link address**, or a custom uploader. Like encrypted links, it needs one passed **Test upload and link** on that destination first. The test checks that the destination opens put.gd pages in a browser over https, for plain pages too, because on plain http anyone on the network path could replace the page. Until it passes, the window says "Run Test upload and link for Team bucket. It must pass before you can share a page." with **Open Destinations to test**. A page can't go to:
+
+- **Nextcloud**: its share links download HTML files instead of opening them.
+- **Proton Drive**: its share links open in Proton's own viewer, which can't show a put.gd page.
+- **SFTP without a Link address**: a page needs a link.
+
+Such destinations aren't in the **To** list. When your capture destination is one of them, the window picks the first destination that can show a page and says so. A custom uploader that has no deletion URL can show a page, but put.gd can't delete it later, and the window says so before you share. Some custom uploaders take smaller pages, and the window counts their limit.
+
+**Plain or encrypted.** A plain page is like any upload: anyone with the link, or anyone who can read the bucket, can see its items, captions and file names. With **Encrypt** on, the page is an [encrypted link](#encrypted-links): the key is the part of the link after `#`, and **Encrypt (passphrase)** also asks the recipient for the passphrase. The window says which it is: "Anyone with the link can open this page." or "Encrypted. Only someone with the full link can open it." When Encrypt is off and some items were uploaded encrypted or to Proton Drive, it warns that this page would show them to anyone with the link.
+
+**Size.** A page holds up to 50 items and 64 MB, counting the items, their captions and the list of names and captions put.gd adds, so a single 64 MB file doesn't fit. Over that, **Share** is off and the window says how to fit, for example "This page holds 71.2 MB. Pages hold up to 64 MB. Removing clip.webm (12 MB) is enough.", with a button that removes it. A recording that is too large for a page can still be shared on its own.
+
+**Items that can't go on a page.** put.gd needs a copy of the file on this computer to build the page, and never downloads one back from its destination. It keeps its own copy of an uploaded file for 7 days by default, and a copy in your folders only with **Keep a local copy** on. In History, when nothing you selected can go on a page, **Share as one page** (or **Add to page draft**) is turned off, with the reason in its tooltip. While a page draft exists, or after an add left the item out, its details also show the reason under its actions. The reasons are:
+
+- "put.gd's copy was cleaned up, so this can't go on a page. Turn on Keep a local copy to keep future uploads."
+- "The local copy moved or changed, so it can't go on a page."
+- "Pages can't go on a page."
+- "This upload is still running."
+- "This entry has no file." (such as a failed capture)
+
+When you add a mix, put.gd adds what it can and names the rest: "2 left out: …". An item that loses its copy while it waits in the draft reads "No copy left", and its tooltip says why. **Remove it** (or **Remove those**) takes such items off.
+
+**Sensitive text.** With **Check captures for sensitive text before uploading** on ([above](#check-captures-for-sensitive-text-before-uploading)), put.gd checks every PNG and JPEG picture on the page when you select **Share**, even ones it checked before, because a page is a new way to share them. For each item it finds text in, the panel names the item ("Item 2 of 5: menu.png") and offers **Redact and continue** when it can cover what it found, **Continue without redacting** (or **Continue with automatic redactions only** when some text was covered automatically) and **Cancel**. **Cancel** shares nothing, and your draft stays. From then on the page uses only the covered copy of a redacted item, also for **Retry upload**, **Edit page** and **Edit as new page**, so the original never comes back. Two notes can appear on such an item later:
+
+- "The covered copy of menu.png couldn't be saved, so it can't go on a page. Remove it, or add the item again to cover it again." Saving the covered picture failed, usually because the disk was full. When you add it again, select **Redact and continue** when the check asks.
+- "The redacted copy made for this page was cleaned up, and put.gd never uses the original instead." Remove it, or add the item again from History and select **Redact and continue** when the check asks.
+
+**When sharing fails.** put.gd builds the page on this computer before it sends anything, so an item that changed or lost its copy after you selected **Share** fails the page with nothing sent: "Item 3 (clip.webm) changed after you selected Share, so the upload didn't start. Select Edit page to fix it." History labels it **Page not shared**, and **Edit page** opens it again. A page that failed while uploading offers **Retry upload**, which sends the same page again. The page's content is the same, but the link comes from the destination: an expiring link or a custom uploader's address can change, and a custom uploader may keep a copy from the first attempt that put.gd can't delete. If the page file was cleaned up from this computer in the meantime, **Retry upload** can't send it, and **Edit page** builds it again. Every code is in [failure codes](errors.md#share-as-one-page).
+
+**Deleting.** **Delete from destination** on a page deletes the page, and its confirmation reads **Delete page**. The items on it keep their own History entries and uploads. Deleting an item's own upload, or revoking its link, doesn't take it off a page: the confirmation names the pages that still hold a copy, such as "It's also on the page “Reset a destination”, which keeps its own copy. Delete that page to take it down.", and says when put.gd can't delete one or doesn't know whether it uploaded. Removing an item from History changes nothing on any page. put.gd knows only the pages still in its History.
+
+**What the recipient sees.** The page shows its title, "N items · size", and the items one under another, each with its number and its caption above it. Pictures fit the window, and a large one switches to actual size with **View actual size**. Videos and audio play in the browser's player, plain text up to 4 MB shows as text, and larger text and other files show a card. Every item has its own **Download**. On a phone the page fills the screen, with Download under each item. If the page didn't arrive whole, it says "This page didn't load completely. Ask the sender for the link again."
+
+**Opening a page from a terminal.** `putgd-cli open 'LINK' -o FOLDER` saves a page into a new folder: each item as `01-name`, `02-name` and so on, and `page.json` with the title and captions. put.gd never writes into a folder that already exists. It refuses a plain page that came over plain `http` (except from this computer, such as `localhost`), because someone on the network path could have replaced it.
+
 ## Settings and autosave
 
 Settings has seven pages, listed down its left side:

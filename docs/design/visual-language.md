@@ -532,9 +532,12 @@ scheme), the name in Medium weight, and one detail line in the order kind · siz
 and goes rather than shrink below its first word, then the size and file count
 go, and last the kind by the destination's rule, so no stub such as `Re…` is
 left. A failure line is body size and names where the upload was going (`Upload to
-Proton Drive failed · Connection interrupted`); it wraps rather than elides.
-Right of the text come the row's labelled recovery action (Retry upload, Finish
-share link, Retry local save, Retry deletion), a right-aligned time column (relative for the last
+Proton Drive failed · Connection interrupted`); it wraps rather than elides. A
+[page](share-as-one-page.md#history) that was never built reads `Page not shared`, and
+its row shows only the cause: the next step ("Select Edit page…") stays in the
+inspector's full message, beside the button that takes it.
+Right of the text come the row's labelled recovery action (Retry upload, Edit page,
+Finish share link, Retry local save, Retry deletion), a right-aligned time column (relative for the last
 hour, else the locale's short time; full timestamp in its tooltip) measured from
 the widest text it can show, and a slot reserved for copy and more. A row with a
 recovery action keeps more visible; hover never moves anything. The keyboard-
@@ -543,14 +546,23 @@ body the time moves into the detail line and the actions collapse to one menu.
 
 The gallery tile caption is the same three lines everywhere: the name on up to
 two lines, then the detail line with the time at its right. A failed tile gives
-one line to the name and two to the failure, ending with `Details in ⋯` when the
-text cannot fit; a row of tiles grows together only when neither fits. Copy link
+one line to the name and two to the failure, its last line leaving room for the
+time. A failure that fits one line whole keeps it, and the time takes the second
+line. One that needs more than two lines becomes `Upload failed · Details in ⋯`,
+and the time gives up its room whenever that saves the failure a line. A failed page's
+tile gives its cause, the first clause of its message, whole across the two lines;
+when that doesn't fit, a short cause (`Item 3 changed`, `Item 3 has no copy left`,
+`Over the page limit`), else the cause cut at a word with an ellipsis, and
+`Details in ⋯` only when less than two words of it fit. The tooltip and accessible
+text always keep the whole message. A row of tiles grows together only when no
+form fits. Copy link
 and more sit on the picture's top-right corner over a scrim, a recovery action on
 its lower-left; day sections start new rows of tiles under the same headings.
 
 The pager is one row under the list, a hairline above, grouped at the right 24 px
-inside the list's edge: `Page 2 of 5 · items 51–100 of 236`, Previous and Next
-(Alt+Left and Alt+Right). It is absent on a single page, blank and disabled while
+inside the list's edge: `Items 51–100 of 236`, Previous and Next (Alt+Left and
+Alt+Right). It never says `Page 2 of 5`, which would read like a shared
+[page](share-as-one-page.md). It is absent on a single page, blank and disabled while
 a page loads, and a deletion that empties the last page steps back to it.
 
 The details pane always has a title row with the file name (or `3 selected
@@ -561,9 +573,12 @@ choice lives in the view state: it survives closing and reopening the window
 while put.gd runs and starts as shown after put.gd restarts. The gallery and the compact window open it on request over the current
 selection. With the pane closed and two or more rows selected, the selection bar
 replaces the header's heading and tools: `3 selected` at the page size, a note
-with size and upload states (and an active search), Copy N links, Delete from
-destination…, more and Clear selection, then the view switch and details toggle;
-in a narrow header Delete folds into more first and Copy links last.
+with size and upload states (and an active search), Copy N links, Share as one
+page (Add to page draft while a draft exists), Delete from destination…, more and
+Clear selection, then the view switch and details toggle; in a narrow header
+Delete folds into more first, then Share as one page, and Copy links last. While a
+page draft exists the header shows `Page draft (4)` with the `page-stack` glyph; in a
+narrow header it keeps the glyph and the count before Filter loses its word.
 
 Active filters are 36 px chips under the header, aligned with the heading, at
 most two lines: each opens its filter's own editor and has its own remove

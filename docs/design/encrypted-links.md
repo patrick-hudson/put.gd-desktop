@@ -141,17 +141,25 @@ The object at the destination has a random name and says nothing about the file.
 
 ## The viewer page
 
-`src/encrypt/viewer.html` is the one viewer. It is about 12 KB, with one inline script and one
-inline style and nothing loaded from anywhere else. Its exact bytes are compiled into put.gd
-(`cmake/Encrypt.cmake`) and pinned by SHA-256 in `viewerSha256` (`src/encrypt/EncryptPage.cpp`):
+`src/encrypt/viewer.html` is the viewer put.gd writes. It is about 30 KB, with one inline script
+and one inline style and nothing loaded from anywhere else. It also shows
+[pages](share-as-one-page.md#the-page-format), plain or encrypted. Its exact bytes are compiled into
+put.gd (`cmake/Encrypt.cmake`) and pinned by SHA-256 in `viewerSha256` (`src/encrypt/EncryptPage.cpp`):
 
 ```
-3f271e733ddbb3ab7921d52a7dc8256a8eb6fdbb7a61409371a4961ef6f3d042
+46f1817328c4adfe9eaf34d91bc8044ea792aaec95c6d548cdea96fe566c0634
 ```
 
-`tools/encrypt/pin_viewer.py` rewrites the two CSP hashes and `viewerSha256` after an edit and
-prints the new hash for this document; `--check` changes nothing and fails when a hash is out
-of date. The unit test `encrypt_format_contract` checks the compiled-in viewer against the pin,
+Links already shared carry the viewer they were made with, so every earlier viewer is kept as
+`src/encrypt/viewers/<sha256>.html`, compiled in with its pin, and `putgd-cli open` accepts a page
+that matches any of them. The first viewer, `3f271e73…`, is the only earlier one. Plain and page
+forms are accepted only with the current viewer.
+
+`tools/encrypt/pin_viewer.py` rewrites the two CSP hashes and `viewerSha256` after an edit, keeps
+the previous viewer under `src/encrypt/viewers/` and adds its pin to the earlier pins (`--replace`
+drops it instead, only for a viewer that was never released: dropping a released pin would
+stop `putgd-cli open` from accepting links already shared with it), and prints the new hash for this document; `--check` changes nothing and fails
+when a hash is out of date. The unit test `encrypt_format_contract` checks the compiled-in viewer against the pin,
 and the encryption helper refuses to encrypt with a viewer that doesn't match
 (`encrypt_viewer_changed`). A change to the viewer is therefore always a deliberate, reviewed
 change to this hash. The CSP allows no fetch except, in the two-file form, the page's own
@@ -166,6 +174,7 @@ element, and nothing else changed:
 | --- | --- |
 | One page | `<script id="putgd-sealed" type="application/octet-stream" data-form="inline">` + base64 of the container + `</script>` |
 | Page and data file | `<script id="putgd-sealed" type="application/octet-stream" data-form="split" data-bin="NAME.bin"></script>`, and the CSP's `connect-src 'none'` becomes `connect-src 'self'` |
+| Plain page | `data-form="plain"` with base64 of the unencrypted stream; only for a [put.gd page](share-as-one-page.md#the-plain-page), never for a single file |
 
 `NAME` is 1 to 128 characters of `A–Z`, `a–z`, `0–9`, `_` and `-`.
 
@@ -492,7 +501,9 @@ failed check never fails the Test; it only decides whether encrypted uploads may
    destination serves a page.
 3. The destination's link for the uploaded page must be https, except a loopback address
    (`localhost`, `127.0.0.1`, `::1`). On plain http anyone on the network path could replace
-   the page and read the key, and browsers don't offer WebCrypto there. Any other link fails
+   the page, plain or encrypted, and read an encrypted page's key, and browsers don't offer
+   WebCrypto there. The reason reads "The link address isn't https. On plain http anyone on the
+   network path could replace the page." Any other link fails
    the check, and the test page is cleaned up as in step 6 without being fetched.
 4. `putgd-cli --encrypt-probe -` fetches the link as a visitor would: the link on standard input
    (a presigned signature never reaches a command line), no cookies, no cache, at most three
@@ -617,14 +628,16 @@ reachable.
 
 - **Settings.** Under the choice, the **Encrypted links** card says what **On** needs and why,
   and shows its own **Test upload and link**, which starts the destination's own test as the
-  header button does. While it runs the card says "Testing upload, link and encrypted page…".
+  header button does. While it runs the card says "Testing upload, link and put.gd page…".
+  The check proves put.gd pages, plain or encrypted ([Share as one page](share-as-one-page.md)
+  needs it too), so the card speaks of pages.
   When the check passes, the card's status refresh offers **On** in place and the button goes.
   The words depend on the check: never run ("Needs one passed Test upload and link first. The
-  test checks that this destination opens encrypted pages in a browser over https."), never run
+  test checks that this destination opens put.gd pages in a browser over https."), never run
   on a destination whose uploads already passed, such as one set up before the check existed
   ("Needs one more Test upload and link. Uploads work here, but the test hasn't checked that
-  encrypted pages open in a browser over https."), changed ("Needs Test upload and link again.
-  The destination changed after its last encrypted-page check."), and failed (the check's
+  put.gd pages open in a browser over https."), changed ("Needs Test upload and link again.
+  The destination changed after its last put.gd page check."), and failed (the check's
   reason, then "Fix that, then select Test upload and link again."). With **On** saved and the
   check no longer passing, the card adds "Encrypted uploads here fail until it passes."
   `ui.encryptedLinks` answers the card's words as `reason` and drives its button with `test`.
