@@ -142,11 +142,18 @@ private slots:
   }
   // #2258: the destination's name stays whole in its header at every size; when the name, its state
   // and the actions don't fit one row, the actions go under the name.
-  for(const auto& size:{QSize(1060,680),QSize(1440,880),QSize(1920,1080)}){
-   window.resize(size.expandedTo(window.minimumSize()));window.navigate("destinations");auto* list=window.findChild<QListWidget*>("destinationList");QVERIFY(list);list->setCurrentRow(0);
-   auto* name=window.findChild<QLineEdit*>("destinationLabel");auto* header=window.findChild<QWidget*>("destinationHeader");auto* actions=window.findChild<QWidget*>("destinationActions");QVERIFY(name&&header&&actions);
-   const auto whole=[&]{return name->isVisible()&&name->width()>=name->sizeHint().width()&&header->rect().contains(QRect(actions->mapTo(header,QPoint()),actions->size()));};
+  // Both the default destination and another one, whose header also shows Make default….
+  for(const int row:{0,1})for(const auto& size:{QSize(1060,680),QSize(1440,880),QSize(1920,1080)}){
+   window.resize(size.expandedTo(window.minimumSize()));window.navigate("destinations");auto* list=window.findChild<QListWidget*>("destinationList");QVERIFY(list&&list->count()>row);list->setCurrentRow(row);
+   auto* name=window.findChild<QLineEdit*>("destinationLabel");auto* header=window.findChild<QWidget*>("destinationHeader");auto* actions=window.findChild<QWidget*>("destinationActions");auto* makeDefault=window.findChild<QWidget*>("makeDefaultDestination");QVERIFY(name&&header&&actions&&makeDefault);
+   const auto inHeader=[&](QWidget* w){return w->isHidden()||header->rect().contains(QRect(w->mapTo(header,QPoint()),w->size()));};
+   const auto whole=[&]{if(!name->isVisible()||name->width()<name->sizeHint().width()||!inHeader(actions)||!inHeader(makeDefault))return false;
+    // Wrapped, the actions start under the name; on one row they sit beside it.
+    const auto first=makeDefault->isHidden()?actions:makeDefault;const int top=first->mapTo(header,QPoint()).y();
+    return header->property("actionsWrapped").toBool()?first->mapTo(header,QPoint()).x()==0&&top>=name->height():top<name->height();};
    PUTGD_VERIFY_STEADY(whole(),150);
+   // A wide window keeps one row.
+   if(size.width()>=1920)QVERIFY(!header->property("actionsWrapped").toBool());
   }
   window.navigate("settings");
   // Opening a section's disclosure at a fixed width never moves a section to the other column, and

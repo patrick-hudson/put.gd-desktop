@@ -1408,9 +1408,10 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  // The name stays readable (#2258): when the name, its state and the actions don't fit one row, the
  // actions go under the name, left-aligned, and the description under them (visual-language.md).
  class HeaderFit final:public QObject{public:HeaderFit(QWidget* header,QGridLayout* grid,QBoxLayout* title,QBoxLayout* actions,QWidget* description):QObject(header),header_(header),grid_(grid),title_(title),actions_(actions),description_(description){header->installEventFilter(this);for(auto* box:{title,actions})for(int i=0;i<box->count();++i)if(auto* w=box->itemAt(i)->widget())w->installEventFilter(this);}
- protected:bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::Resize||event->type()==QEvent::Show||event->type()==QEvent::ShowToParent||event->type()==QEvent::HideToParent||event->type()==QEvent::FontChange)QTimer::singleShot(0,this,[this]{fit();});return false;}
+ protected:bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::Resize||event->type()==QEvent::Show||event->type()==QEvent::ShowToParent||event->type()==QEvent::HideToParent||event->type()==QEvent::FontChange||event->type()==QEvent::LayoutRequest)QTimer::singleShot(0,this,[this]{fit();});return false;}
  private:
-  int needed(QBoxLayout* box)const{int width=0,shown=0;for(int i=0;i<box->count();++i)if(auto* w=box->itemAt(i)->widget();w&&!w->isHidden()){width+=w->sizeHint().width()+(shown++?box->spacing():0);}return width;}
+  // The rows' own size hints: they skip hidden widgets and respect fixed sizes (the ⋯ button's is not its hint).
+  static int needed(QBoxLayout* box){return box->sizeHint().width();}
   void fit(){const bool wrap=needed(title_)+grid_->horizontalSpacing()+needed(actions_)>header_->width();if(wrap==wrapped_)return;wrapped_=wrap;
    grid_->removeItem(title_);grid_->removeItem(actions_);grid_->removeWidget(description_);
    // Wrapped, the name's row spans both columns: an empty second column would still take its spacing.
