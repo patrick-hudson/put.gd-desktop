@@ -483,6 +483,26 @@ private slots:
   QCOMPARE(h.composer.state().value("revision").toInteger(),qint64(h.resident.revision));
   PUTGD_TRY_COMPARE(h.captions()[0]->toPlainText(),QString("Theirs"));
  }
+ // #2285: two adds overlap and the newer answers first, leaving an item out. The older add's answer, with its own
+ // left-out item, comes last. Both notices show, and the newer add's rows stay marked: otherwise the person loses word
+ // of what the newer add left out and which rows it added.
+ void anOlderAddKeepsTheNewerAddsNotices(){
+  Harness h;h.resident.items.insert("d.png",item("d.png"));h.resident.items.insert("e.png",item("e.png"));
+  QVERIFY(h.open());PUTGD_TRY_COMPARE(h.captions().size(),3);
+  const auto row=[](const QString& id){return QJsonObject{{"historyId",id},{"caption",""},{"name",id},{"type","image/png"},{"bytes",1000},{"sha256",QString(64,'0')}};};
+  const auto addRow=[&](const QString& id,const QString& left){auto rows=h.resident.draft.value("rows").toArray();rows.append(row(id));h.resident.draft["rows"]=rows;++h.resident.revision;
+   auto out=h.resident.answer();out["added"]=1;out["leftOut"]=QJsonArray{QJsonObject{{"historyId",left},{"name",left},{"reason","no_file"}}};return out;};
+  const auto older=addRow("d.png","older-left.png"),newer=addRow("e.png","newer-left.png");
+  h.composer.showAdded(newer);
+  QVERIFY(h.composer.state().value("rows").toArray().at(4).toObject().value("marked").toBool());
+  h.composer.showAdded(older);
+  const auto state=h.composer.state();
+  QStringList notes;for(const auto& line:state.value("notes").toArray())notes<<line.toObject().value("text").toString();
+  QVERIFY2(notes.join('\n').contains("newer-left.png"),qPrintable(notes.join(" | ")));
+  QVERIFY2(notes.join('\n').contains("older-left.png"),qPrintable(notes.join(" | ")));
+  QVERIFY(state.value("rows").toArray().at(4).toObject().value("marked").toBool());
+  QCOMPARE(state.value("revision").toInteger(),qint64(h.resident.revision));
+ }
  // #2280 Sol: Edit page's save succeeds, then another writer removes the row the person was captioning (the window
  // names the caption it couldn't keep), and only then does the older Edit page answer arrive. The warning stays:
  // otherwise typed text is lost without a word.

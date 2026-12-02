@@ -527,7 +527,11 @@ void PageComposer::alignFacts(){
  QJsonArray aligned;const auto rows=draft_.value("rows").toArray();for(int i=0;i<rows.size();++i)aligned.append(facts_.value(rowIdOf(rows.at(i).toObject(),i)));rows_=aligned;
 }
 void PageComposer::reshow(QStringList* lost){
+ // Marked rows follow their rowIds into the draft shown next, so a newer draft that removed or reordered rows never
+ // moves an add's highlighting onto other rows (#2286 cubic).
+ QStringList markedIds;{const auto before=draft_.value("rows").toArray();for(int i:std::as_const(marked_))if(i<before.size())markedIds<<rowIdOf(before.at(i).toObject(),i);}
  draft_=withEdits(base_,lost);forgetGoneRows();alignFacts();
+ {marked_.clear();const auto now=draft_.value("rows").toArray();for(int i=0;i<int(now.size());++i)if(markedIds.contains(rowIdOf(now.at(i).toObject(),i)))marked_.insert(i);}
  if(title_->text()!=draft_.value("title").toString()){const QSignalBlocker block(title_);title_->setText(draft_.value("title").toString());}
  syncRows();updateLines();updateBand();
 }
@@ -572,9 +576,10 @@ void PageComposer::showAdded(const QJsonObject& answer){
  if(!over.isEmpty())notices<<Line{QStringLiteral("Pages hold 50 items. %1 %2 added: %3.").arg(over.size()).arg(over.size()==1?"wasn't":"weren't").arg(names(over)),{},{},false,false};
  // #2179 Sol D2, S12: an answer older than what the window already holds (a newer save got there first) never rolls
  // the window back; the window reads the draft again instead. Its notices still show; its rows aren't marked, and it
- // offers no Replace, because the draft shown isn't the one it made.
+ // offers no Replace, because the draft shown isn't the one it made. They go next to the notices already shown, never
+ // in their place (#2285): those may be a newer add's, with its rows marked and its Replace, and an older answer
+ // takes none of that away.
  if(answer.value("revision").toInteger(-1)<revision_){
-  addLines_.clear();marked_.clear();for(auto* row:rowWidgets_)row->setMarked(false);markTimer_->stop();earlier_.clear();
   if(added>0)addLines_<<Line{QStringLiteral("Added %1.").arg(items(added)),{},{},false,false};
   addLines_<<notices;load();updateLines();updateBand();return;
  }
