@@ -656,7 +656,7 @@ int main(int argc,char** argv){
  // wide window sizes, with what each page measured: its content columns and any label that wraps.
  // Runs in its own process (PUTGD_CATALOG_WIDTHS_ONLY, from the widths part below), once per text size.
  const auto responsiveSweep=[&](const QString& prefix)->bool{
-  QJsonArray report;const auto before=window.size();
+  QJsonArray report;bool clipped=false;const auto before=window.size();
   const QList<std::pair<QString,QSize>> sizes{{"1060",QSize(1060,680)},{"1440",QSize(1440,880)},{"1920",QSize(1920,1080)},{"2560",QSize(2560,1440)}};
   const auto measure=[&](const QString& state){
    QJsonArray wrapped,columns;
@@ -666,7 +666,9 @@ int main(int argc,char** argv){
     int stacked=0;for(auto* row:widget->findChildren<QWidget*>())if(row->isVisible()&&row->property("stacked").toBool()&&row->property("preferenceRow").toBool())++stacked;column["stackedRows"]=stacked;columns.append(column);}
    // Anything visible that ends past the side of the scroll area it sits in is cut off.
    QJsonArray overflow;for(auto* widget:window.findChildren<QWidget*>()){if(!widget->isVisible()||widget->isWindow())continue;QWidget* viewport=nullptr;for(auto* up=widget->parentWidget();up&&!viewport;up=up->parentWidget())if(auto* area=qobject_cast<QAbstractScrollArea*>(up->parentWidget());area&&area->viewport()==up)viewport=up;if(!viewport)continue;const int right=widget->mapTo(viewport,QPoint(widget->width(),0)).x();if(right>viewport->width()+1)overflow.append(QJsonObject{{"name",widget->objectName()},{"class",widget->metaObject()->className()},{"right",right},{"viewport",viewport->width()}});}
-   report.append(QJsonObject{{"state",state},{"textScale",Ui::textScale()},{"window",QJsonArray{window.width(),window.height()}},{"columns",columns},{"wrapped",wrapped},{"overflow",overflow}});};
+   report.append(QJsonObject{{"state",state},{"textScale",Ui::textScale()},{"window",QJsonArray{window.width(),window.height()}},{"columns",columns},{"wrapped",wrapped},{"overflow",overflow}});
+   // #2258: nothing on a main-window page may be cut off at any of these sizes.
+   for(const auto& value:overflow){const auto o=value.toObject();qCritical("%s: %s ends at %d past its %d px viewport",qPrintable(state),qPrintable(o["name"].toString()+":"+o["class"].toString()),o["right"].toInt(),o["viewport"].toInt());clipped=true;}};
   const auto shoot=[&](const QString& name){if(!save(name))return false;measure(name);return true;};
   auto* tabs=window.findChild<QTabWidget*>("settingsTabs");
   for(const auto& [suffix,size]:sizes){
@@ -688,7 +690,7 @@ int main(int argc,char** argv){
   window.navigate("destinations");if(auto* destinations=window.findChild<QListWidget*>("destinationList");destinations&&destinations->count()>1)destinations->setCurrentRow(1);else return false;
   for(const auto& [suffix,size]:sizes){window.resize(size);putgd::test::settle(100);if(!shoot(prefix+"destinations-s3-"+suffix))return false;}
   window.resize(before);window.navigate("history");putgd::test::settle(100);
-  QSaveFile file(catalogShard().path(output,prefix+"responsive-measurements.json"));return file.open(QIODevice::WriteOnly)&&file.write(QJsonDocument(report).toJson())>0&&file.commit();
+  QSaveFile file(catalogShard().path(output,prefix+"responsive-measurements.json"));return file.open(QIODevice::WriteOnly)&&file.write(QJsonDocument(report).toJson())>0&&file.commit()&&!clipped;
  };
  if(qEnvironmentVariableIsSet("PUTGD_CATALOG_WIDTHS_ONLY")){
   {auto* preview=window.findChild<QLabel*>("historyPreview");if(!preview||!waitUntil([&]{return !preview->pixmap().isNull();}))return 2;}
