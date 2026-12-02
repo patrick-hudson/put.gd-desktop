@@ -4483,9 +4483,9 @@ void SettingsWindow::settingsPageCommand(const QJsonObject& params,std::function
  // Hotkeys is one entry with no section heading, read across its group cards in order: its rows, each hotkey with its binding status.
  if(key=="Shortcuts"&&shortcuts_)if(auto* groups=shortcuts_->findChild<QWidget*>("shortcutGroups");groups&&groups->layout()){QJsonArray rows;for(int c=0;c<groups->layout()->count();++c)if(auto* card=groups->layout()->itemAt(c)->widget();card&&card->layout())for(int i=0;i<card->layout()->count();++i)if(auto* form=qobject_cast<QFormLayout*>(card->layout()->itemAt(i)->layout()))readForm(form,{},rows);cards.append(QJsonObject{{"title",pageName(key)},{"rows",rows}});}
  // The responsive layout this page has at the window's current width (visual-language.md).
- // Only the shown form page has a placed layout to report; another page's geometry would be stale.
+ // Only a form page on screen has a placed layout to report; another page's geometry would be stale.
  QJsonObject answer{{"page",key},{"name",pageName(key)},{"current",key==currentPage()},{"pages",pages},{"cards",cards}};
- if(scroll&&key==currentPage()){int columns=1,contentWidth=0;for(auto* widget:scroll->widget()->findChildren<QWidget*>()){if(widget->objectName().endsWith("PreferenceColumn"))contentWidth=widget->width();auto* flow=dynamic_cast<Ui::CardColumns*>(widget->layout());if(flow&&(widget->objectName()=="shortcutGroups"||widget->objectName().endsWith("PreferenceSections")))columns=qMax(columns,flow->columns());}answer["columns"]=columns;answer["contentWidth"]=contentWidth;}
+ if(scroll&&key==currentPage()&&scroll->isVisible()){int columns=1,contentWidth=0;for(auto* widget:scroll->widget()->findChildren<QWidget*>()){if(widget->objectName().endsWith("PreferenceColumn"))contentWidth=widget->width();auto* flow=dynamic_cast<Ui::CardColumns*>(widget->layout());if(flow&&(widget->objectName()=="shortcutGroups"||widget->objectName().endsWith("PreferenceSections")))columns=qMax(columns,flow->columns());}answer["columns"]=columns;answer["contentWidth"]=contentWidth;}
  reply({},answer);
 }
 void SettingsWindow::errorLogCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply){
