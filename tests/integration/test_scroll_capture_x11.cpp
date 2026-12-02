@@ -20,6 +20,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QUuid>
+#include <algorithm>
 #include <memory>
 #include <xcb/xcb.h>
 #include <xcb/xinput.h>
@@ -63,8 +64,8 @@ struct Fixture {
         process.start(PUTGD_SCROLL_FIXTURE, arguments);
         return putgd::test::waitFor([&] { seen += process.readAllStandardOutput(); return seen.contains("ready "); }, 10000);
     }
-    // A fixture started with --self-scroll=PX,MS,-1 begins scrolling now.
-    void go() { process.write("go\n"); }
+    // A fixture started with --step=PX scrolls PX further down.
+    void step() { process.write("step\n"); }
     // The page has settled at this scroll position.
     bool reached(int position) { seen += process.readAllStandardOutput(); return seen.contains(QByteArray("position ") + QByteArray::number(position) + "\n"); }
     ~Fixture() { process.kill(); process.waitForFinished(3000); }
@@ -281,7 +282,7 @@ private slots:
         QVERIFY(raw.open());
         const QPoint home(900, 700);
         Fixture fixture;
-        QVERIFY(fixture.start({"--rows=60", "--self-scroll=37,60,-1"}));
+        QVERIFY(fixture.start({"--rows=60", "--step=74"}));
         raw.warp(home);
         Capture capture;
         capture.prepare({{"rect", rectJson(page)}, {"maxHeight", 30000}, {"autoStart", true}, {"driver", "user"}});
@@ -290,10 +291,21 @@ private slots:
         // The page starts to move only once the capture has its first frame,
         // however long the helper took to start (CodeRabbit on #1528).
         QVERIFY(putgd::test::waitFor([&] { return capture.has("progress") || capture.ended(); }, 20000));
-        fixture.go();
-        // To the page's end: 60 rows of 40 lines in a 600-line window.
-        QVERIFY(putgd::test::waitFor([&] { return fixture.reached(60 * ruler::rowHeight - page.height()) || capture.ended(); }, 30000));
-        QVERIFY(putgd::test::waitFor([&] { return capture.last("progress")["height"].toInt() >= 60 * ruler::rowHeight || capture.ended(); }, 5000));
+        // To the page's end, 60 rows of 40 lines in a 600-line window, a step
+        // at a time, each once the image holds what is on screen, as a person
+        // watching the page scrolls. A page that ran on by a clock left a
+        // helper kept from a CPU a whole screen behind: the capture said lost,
+        // rightly, and a person would have scrolled back, but that page never
+        // did (#1535). This loop only steps forward and fails if the image
+        // does not catch up.
+        const int end = 60 * ruler::rowHeight - page.height();
+        for (int position = 0; position < end && !capture.ended();) {
+            position = std::min(position + 74, end);
+            fixture.step();
+            QVERIFY(putgd::test::waitFor([&] { return fixture.reached(position); }, 10000));
+            QVERIFY2(putgd::test::waitFor([&] { return capture.last("progress")["height"].toInt() >= position + page.height() || capture.ended(); }, 10000),
+                     endOf(capture.last("progress")).constData());
+        }
         QCOMPARE(capture.last("progress")["driver"].toString(), QString("user"));
         const auto done = capture.control("stop");
         QVERIFY2(!done.error, qPrintable(done.error.message));
