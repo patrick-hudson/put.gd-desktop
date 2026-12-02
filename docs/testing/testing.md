@@ -188,7 +188,7 @@ compositor certification.
 
 ### Settings GUI area suites
 
-The Settings GUI tests run as six CTest entries: `gui_settings_general`,
+The Settings GUI area suites run as six CTest entries: `gui_settings_general`,
 `gui_settings_capture`, `gui_settings_destinations`, `gui_settings_destination_drafts`,
 `gui_settings_credentials` and `gui_settings_advanced`. The destination edits are split
 in two so neither nears its 120 s budget on a 4-core runner (#2265). They keep only the guards against silent, costly
