@@ -442,17 +442,24 @@ private slots:
   }
   reply = call("/Menu", "com.canonical.dbusmenu", "GetLayout", {0, -1, QStringList{}});
   QCOMPARE(reply.signature(), QString("u(ia{sv}av)")); QCOMPARE(reply.arguments().at(0).toUInt(), uint(1));
-  auto layout = qdbus_cast<WireLayout>(reply.arguments().at(1)); QCOMPARE(layout.id, 0); QCOMPARE(layout.children.size(), 31);
+  auto layout = qdbus_cast<WireLayout>(reply.arguments().at(1)); QCOMPARE(layout.id, 0); QCOMPARE(layout.children.size(), 36);
   // The live block leads and stays hidden while nothing happens.
   for(int i=0;i<6;++i){const auto item=qdbus_cast<WireLayout>(layout.children[i].variant());QCOMPARE(item.id,QList<int>({42,43,19,20,22,21})[i]);QVERIFY(!item.props["visible"].toBool());}
   layout.children.erase(layout.children.begin(),layout.children.begin()+6);
   QCOMPARE(layout.props["children-display"].toString(), QString("submenu"));
-  // The agreed order (2026-11-14), each group closed by a separator; "-" is a separator.
-  const QStringList order{"Capture region","Capture region (encrypted)","Repeat last region","Capture window","Capture monitor","Capture desktop","Capture scrolling region","-","Capture region & edit","Capture scrolling region & edit","Edit image","Record screen","-","Copy text from region","Copy image from region","Upload clipboard","-","Capture delay: none","Capture output","-","Open put.gd","Settings","Update available","-","Quit put.gd"};
-  const QList<int> ids{1,50,32,2,31,3,39,6,5,52,13,16,10,41,51,4,47,33,23,48,8,7,17,49,12};
+  // The agreed order (council 2026-12-02), each group closed by a separator; "-" is a separator. IDs 1-52 keep
+  // their meaning; the Upload/Make group's separator and rows are new from 53.
+  const QStringList order{"Capture region","Capture region (encrypted)","Repeat last region","Capture window","Capture monitor","Capture desktop","Capture scrolling region","-","Capture region & edit","Capture scrolling region & edit","Edit image","Record screen","-","Copy text from region","Copy image from region","-","Upload clipboard","Upload files…","Upload encrypted files…","Make an album","Make an album from images…","-","Capture delay: none","Capture output","-","Open put.gd","Settings","Update available","-","Quit put.gd"};
+  const QList<int> ids{1,50,32,2,31,3,39,6,5,52,13,16,10,41,51,53,4,54,55,56,57,47,33,23,48,8,7,17,49,12};
   QCOMPARE(layout.children.size(),order.size());
   for (int i = 0; i < order.size(); ++i) {const auto item=qdbus_cast<WireLayout>(layout.children.at(i).variant());QCOMPARE(item.id,ids[i]);if(order[i]=="-")QCOMPARE(item.props["type"].toString(),QString("separator"));else QCOMPARE(item.props["label"].toString(),order[i]);}
-  QVERIFY(!qdbus_cast<WireLayout>(layout.children.at(22).variant()).props["visible"].toBool());
+  QVERIFY(!qdbus_cast<WireLayout>(layout.children.at(27).variant()).props["visible"].toBool());
+  // Upload encrypted files… (55) shows only where the file manager's encrypted entry does.
+  QVERIFY(!qdbus_cast<WireLayout>(layout.children.at(18).variant()).props["visible"].toBool());
+  {traymenu::State state;state.encryptedUpload=true;tray.setMenu(state);QVERIFY(qdbus_cast<QDBusVariant>(call("/Menu","com.canonical.dbusmenu","GetProperty",{55,QString("visible")}).arguments().first()).variant().toBool());
+   // The Make an album row (56) names the unfinished album while one exists.
+   state.albumItems=4;tray.setMenu(state);QCOMPARE(qdbus_cast<QDBusVariant>(call("/Menu","com.canonical.dbusmenu","GetProperty",{56,QString("label")}).arguments().first()).variant().toString(),QString("Continue unfinished album (4 items)"));
+   tray.setMenu({});}
   // #2079: Capture region (encrypted), command 50, shows only once its destination passed the encrypted-link check.
   const auto encryptedRow=[](const WireLayout& menu){for(const auto& child:menu.children){const auto item=qdbus_cast<WireLayout>(child.variant());if(item.id==50)return item;}return WireLayout{};};
   QCOMPARE(encryptedRow(layout).id,50);QVERIFY(!encryptedRow(layout).props["visible"].toBool());
@@ -463,7 +470,7 @@ private slots:
    QCOMPARE(click(50).type(),QDBusMessage::ReplyMessage);PUTGD_TRY_COMPARE(encryptedActions.size(),1);QCOMPARE(encryptedActions.first().first().toString(),QString("region-encrypted"));
    tray.setMenu({});}
   // The capture delay is a radio group one level down, None chosen until told otherwise.
-  const auto delay = qdbus_cast<WireLayout>(layout.children.at(17).variant());
+  const auto delay = qdbus_cast<WireLayout>(layout.children.at(22).variant());
   QCOMPARE(delay.id, 33); QCOMPARE(delay.props["children-display"].toString(), QString("submenu")); QCOMPARE(delay.children.size(), 5);
   for (int i = 0; i < 4; ++i) {
    const auto choice = qdbus_cast<WireLayout>(delay.children.at(i).variant());
@@ -493,11 +500,13 @@ private slots:
  }
  void everyActionAndActivationUsesFixedIds() {
   NativeTray tray; PUTGD_TRY_VERIFY(tray.available()); QSignalSpy actions(&tray, &NativeTray::actionActivated);
-  const QList<int> ids{1,2,3,4,5,7,8,12,14,15,31,32,39,41,51,52};
-  const QStringList expected{"region","window","desktop","clipboard","edit","settings","history","quit","edit-clipboard","edit-file","monitor","repeat","scroll","text","copyimage","scrolledit"};
+  const QList<int> ids{1,2,3,4,5,7,8,12,14,15,31,32,39,41,51,52,54,56,57};
+  const QStringList expected{"region","window","desktop","clipboard","edit","settings","history","quit","edit-clipboard","edit-file","monitor","repeat","scroll","text","copyimage","scrolledit","upload-files","album","album-images"};
   for (int i = 0; i < ids.size(); ++i) { QCOMPARE(click(ids[i]).type(), QDBusMessage::ReplyMessage); PUTGD_TRY_COMPARE(actions.size(), i+1); QCOMPARE(actions.at(i).at(0).toString(), expected[i]); }
   // Separators and the submenu header dispatch nothing.
-  QCOMPARE(click(6).type(), QDBusMessage::ReplyMessage); QCOMPARE(click(10).type(), QDBusMessage::ReplyMessage); QCOMPARE(click(13).type(), QDBusMessage::ReplyMessage);
+  QCOMPARE(click(6).type(), QDBusMessage::ReplyMessage); QCOMPARE(click(10).type(), QDBusMessage::ReplyMessage); QCOMPARE(click(13).type(), QDBusMessage::ReplyMessage); QCOMPARE(click(53).type(), QDBusMessage::ReplyMessage);
+  // Upload encrypted files… while hidden (no destination can encrypt) starts nothing.
+  QCOMPARE(click(55).type(), QDBusMessage::ReplyMessage);
   QCOMPARE(click(1, "hovered").type(), QDBusMessage::ReplyMessage); QCOMPARE(click(99).type(), QDBusMessage::ErrorMessage);
   // Retired rows keep their IDs rather than shifting the others: 9 was "Recent
   // activity", 11 "About put.gd" and 18 "Destinations".
@@ -529,7 +538,7 @@ private slots:
   // the same rows; tests/desktop/test_surface_recipes_outcomes.py compares the two.
   QCOMPARE(shown, (QStringList{"Capture region", "Repeat last region", "Capture window", "Capture monitor", "Capture desktop",
    "Capture scrolling region", "Capture region & edit", "Capture scrolling region & edit", "Edit image", "Record screen", "Copy text from region", "Copy image from region", "Upload clipboard",
-   "Capture delay: none", "Capture output", "Open put.gd", "Settings", "Quit put.gd"}));
+   "Upload files…", "Make an album", "Make an album from images…", "Capture delay: none", "Capture output", "Open put.gd", "Settings", "Quit put.gd"}));
   // Cinnamon's xapp-sn-watcher asks with AboutToShowGroup, other hosts with AboutToShow; a submenu counts nothing.
   const auto group = [&](const QList<int>& ids) { return call("/Menu", "com.canonical.dbusmenu", "AboutToShowGroup", {QVariant::fromValue(ids)}); };
   QCOMPARE(group({0}).type(), QDBusMessage::ReplyMessage); QCOMPARE(group({13}).type(), QDBusMessage::ReplyMessage);
@@ -851,6 +860,28 @@ private slots:
   QCOMPARE(views.at(0), QStringList({"settings", "kwin-42"}));
   QCOMPARE(click(8).type(), QDBusMessage::ReplyMessage); PUTGD_TRY_COMPARE(views.size(), 2);
   QCOMPARE(views.at(1), QStringList({"history", ""}));
+ }
+ // Council 2026-12-02: each new row opens its own view; a wrong one would start another action on a live desktop.
+ // Make an album opens the composer on the unfinished album and Make an album from images… its picker, neither
+ // needing a destination; Upload files… opens its picker only where the file manager's route can take files.
+ void uploadAndAlbumRowsOpenTheirViews() {
+  QTemporaryDir directory; QVERIFY(directory.isValid()); ProviderRegistry providers; providers.add("opaque", std::make_shared<OpaqueProvider>());
+  SettingsService settings(directory.filePath("config.json"), [&](auto id, auto value) { return providers.validate(id, value); }); QVERIFY(settings.save(configuration(directory.path(), true), {}));
+  Source source; OperationService operations(directory.filePath("data"), settings, providers, source); PUTGD_TRY_VERIFY(operations.ready());
+  QStringList views; TrayController controller(operations, [&](const QString& view) { views.append(view); }, [] {});
+  auto* native = controller.findChild<NativeTray*>(); QVERIFY(native); PUTGD_TRY_VERIFY(native->available());
+  for (int id : {56, 57, 54}) QCOMPARE(click(id).type(), QDBusMessage::ReplyMessage);
+  PUTGD_TRY_COMPARE(views, QStringList({"page", "albumImages"})); PUTGD_VERIFY_STEADY(views.size() == 2, 100);
+  {const auto saved = settings.save(configuration(directory.path()), settings.revision()); QVERIFY2(saved, qPrintable(saved.error.code + ": " + saved.error.message));}
+  QCOMPARE(click(54).type(), QDBusMessage::ReplyMessage); PUTGD_TRY_COMPARE(views.size(), 3); QCOMPARE(views.last(), QString("uploadFiles"));
+  // While an album is unfinished the row says so, the tray state counts it, and the row still opens the composer.
+  const auto row = [&](int id) { for (const auto& value : native->menuActivity()["rows"].toArray()) if (value.toObject()["id"].toInt() == id) return value.toObject(); return QJsonObject{}; };
+  QCOMPARE(row(56)["label"].toString(), QString("Make an album"));
+  controller.setPageDraft({{"revision", 3}, {"rows", 4}, {"typed", false}});
+  PUTGD_TRY_COMPARE(row(56)["label"].toString(), QString("Continue unfinished album (4 items)"));
+  QCOMPARE(controller.trayMenuState()["album"].toObject()["items"].toInt(), 4);
+  controller.setPageDraft({{"revision", 4}, {"rows", 1}, {"typed", true}});PUTGD_TRY_COMPARE(row(56)["label"].toString(), QString("Continue unfinished album (1 item)"));
+  QCOMPARE(click(56).type(), QDBusMessage::ReplyMessage); PUTGD_TRY_COMPARE(views.size(), 4); QCOMPARE(views.last(), QString("page"));
  }
  void coreControllerDelegatesViewsAndPreservesCopyPendingAndNotificationSetting() {
   QTemporaryDir directory; QVERIFY(directory.isValid()); ProviderRegistry providers;

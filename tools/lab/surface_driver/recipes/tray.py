@@ -124,6 +124,8 @@ CONTROLS = {
     'trayCancelUpload': 'Cancel upload', 'edit-sources': 'Edit image', 'trayEditClipboard': 'Edit clipboard image',
     'trayEditFile': 'Edit an image file…', 'history': 'Open put.gd', 'preferences': 'Settings',
     'trayQuit': 'Quit put.gd', 'trayRegionEncrypted': 'Capture region (encrypted)',
+    'trayUploadFiles': 'Upload files…', 'trayUploadEncryptedFiles': 'Upload encrypted files…',
+    'trayAlbum': 'Make an album', 'trayAlbumImages': 'Make an album from images…',
 }
 
 

@@ -774,6 +774,8 @@ int main(int argc,char* argv[]) {
  QObject::connect(&updates,&putgd::UpdateService::changed,&ui,&putgd::UiProcessController::invalidate);
  QObject::connect(&errorLog,&putgd::ErrorLog::changed,&ui,&putgd::UiProcessController::invalidate);
  QObject::connect(&pages,&putgd::PageService::draftChanged,&ui,[&ui](qint64){ui.invalidate();});
+ // The tray's Make an album row counts the unfinished album (council 2026-12-02).
+ QObject::connect(&pages,&putgd::PageService::draftChanged,&tray,[&tray,&pages](qint64){tray.setPageDraft(pages.snapshot());});tray.setPageDraft(pages.snapshot());
  // A composer page whose check was cancelled or failed: its draft is back, and the composer says nothing was shared.
  pages.setUiActivation([&ui](const QString& view){ui.activate(view,{});});
  tray.setErrorLog(&errorLog);

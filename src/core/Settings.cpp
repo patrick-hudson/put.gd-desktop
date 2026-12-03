@@ -83,14 +83,19 @@ const QList<Settings::Command>& Settings::actionTable() {
         {"record", "Record screen", "Record screen", 1, true},
         {"text", "Copy text from region", "Copy text", 2, false},
         {"copyimage", "Copy image from region", {}, 2, false},
-        {"clipboard", "Upload clipboard", "Upload clipboard", 2, true},
+        {"clipboard", "Upload clipboard", "Upload clipboard", 3, true},
+        // Council 2026-12-02: entries no hotkey starts. Upload files… sits in Upload clipboard's ▾, Make an
+        // album is the bar's last button; both and Make an album from images… are tray rows.
+        {"upload-files", "Upload files…", {}, 3, false, false},
+        {"album", "Make an album", "Make an album", 3, false, false},
+        {"album-images", "Make an album from images…", {}, 3, false, false},
     };
     return table;
 }
 QString Settings::actionLabel(const QString& action) { for (const auto& c : actionTable()) if (c.action == action) return c.label; return {}; }
 int Settings::actionGroup(const QString& action) { for (const auto& c : actionTable()) if (c.action == action) return c.group; return -1; }
 QStringList Settings::presentationOrder() { QStringList order; for (const auto& c : actionTable()) if (c.routed) order << c.action; return order; }
-QStringList Settings::shortcutOrder() { QStringList order; for (const auto& c : actionTable()) order << c.action; return order; }
+QStringList Settings::shortcutOrder() { QStringList order; for (const auto& c : actionTable()) if (c.hotkey) order << c.action; return order; }
 QList<int> Settings::captureDelayChoices() { return {0, 3, 5, 10}; }
 bool Settings::delayableAction(const QString& action) { return QStringList{"region", "window", "monitor", "desktop", "repeat", "edit", "text", "copyimage"}.contains(action); }
 bool Settings::delayableEditSource(const QString& source) { return QStringList{"region", "window", "desktop"}.contains(source); }

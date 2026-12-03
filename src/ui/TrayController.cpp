@@ -599,6 +599,9 @@ QJsonObject TrayController::trayTint()const {
 QJsonObject TrayController::trayMenuState()const {
  auto state=native_?native_->menuActivity():QJsonObject{{"native",false}};
  state["settle"]=menuSettle_.state();
+ // The unfinished album the Make an album row and the bar's badge count (council 2026-12-02), and the row's text.
+ {traymenu::State album;album.albumItems=pageDraft_.value("rows").toInt();album.albumTyped=pageDraft_.value("typed").toBool();const auto label=traymenu::unfinishedAlbum(album);
+  state["album"]=QJsonObject{{"items",album.albumItems},{"typed",album.albumTyped},{"label",label.isEmpty()?Settings::actionLabel("album"):label}};}
  return state;
 }
 QJsonObject TrayController::trayIconState()const {
@@ -634,7 +637,11 @@ void TrayController::refreshMenu() {
  state.delay=settings.captureDelaySeconds;state.hotkeysDelay=settings.captureDelayShortcuts;state.update=updateLabel_;
  // #2118: the row also shows when the destination encrypts by default but its check no longer passes;
  // selecting it then opens that destination's Encrypted links card instead of capturing.
- {const auto encrypt=operations_.encryptStateFor("region");state.encryptedRegion=encrypt["available"].toBool()||(encrypt["checkRequired"].toBool()&&encrypt["setting"].toString("off")!="off");}
+ state.encryptedRegion=operations_.encryptedRegionEntry()["shown"].toBool();
+ // Council 2026-12-02: Upload encrypted files… shows where the file manager's encrypted entry does, and the
+ // Make an album row counts the unfinished album.
+ state.encryptedUpload=operations_.encryptedEntryState()["shown"].toBool();
+ state.albumItems=pageDraft_.value("rows").toInt();state.albumTyped=pageDraft_.value("typed").toBool();
 #ifdef Q_OS_LINUX
  if(native_){native_->setMenu(state);return;}
 #endif
@@ -810,6 +817,17 @@ void TrayController::runCommand(const QString& action) {
   else invokeAction("region", false, {{"encrypt", true}});
  }
  else if (action == "edit-file") showView("editFile");
+ // Council 2026-12-02: the picker for Upload files…, decided as ui.show decides it (OperationService::uploadFilesView):
+ // an encrypted upload whose destination's check hasn't passed opens its Encrypted links card instead, and a route
+ // that can't take the files says why; nothing uploads unencrypted.
+ else if (action == "upload-files" || action == "upload-files-encrypted") {
+  Error refusal;const auto view = operations_.uploadFilesView(action == "upload-files-encrypted", refusal);
+  if (!view.isEmpty()) showView(view);
+  else if (refusal) notifyFailure(refusal);
+ }
+ // The album composer on the current draft, and the image picker that adds to it.
+ else if (action == "album") showView("page");
+ else if (action == "album-images") showView("albumImages");
  else if (action == "capture-settings") showView("captureSettings");
  else if (action == "settings") showSettings();
  else if (action == "history") showHistory();
@@ -818,6 +836,10 @@ void TrayController::runCommand(const QString& action) {
  // Lands on Settings → General → Updates with its action focused, not the first settings page.
  else if (action == "update") showView("updates");
  else if (action == "quit") { const auto quit = quit_; quit(); }
+}
+void TrayController::setPageDraft(const QJsonObject& snapshot) {
+ if(snapshot==pageDraft_)return;
+ pageDraft_=snapshot;refreshMenu();
 }
 void TrayController::showView(const QString& view) {
  const auto open = openView_;

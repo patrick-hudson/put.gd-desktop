@@ -1284,6 +1284,20 @@ void Style::drawButtonLabel(const QStyleOption* option, const QString& rawText, 
             p->drawPixmap(badge.topLeft(), Ui::icon("alert", t().warning).pixmap(badge.size(), dpr(widget)));
             p->restore();
         }
+        // Make an album's unfinished album (council 2026-12-02): an accent count, or "•", over the glyph's
+        // top-right corner, clear of the label, so the button's width never changes.
+        if (const auto count = widget ? widget->property("countBadge").toString() : QString(); !count.isEmpty()) {
+            p->save();
+            p->setRenderHint(QPainter::Antialiasing);
+            const QFont small = font(Type::caption, true);
+            const qreal height = scaled(16), width = std::max(height, QFontMetricsF(small).horizontalAdvance(count) + scaled(8));
+            const QRectF pill(target.right() + scaled(4) - width, target.top() - scaled(6), width, height);
+            paintRoundedBox(p, pill, t().accent, t().surface, height / 2.0, 1);
+            p->setFont(small);
+            p->setPen(t().onAccent);
+            p->drawText(pill, Qt::AlignCenter, count);
+            p->restore();
+        }
     }
     x = textX;
     if (!shown.isEmpty()) {

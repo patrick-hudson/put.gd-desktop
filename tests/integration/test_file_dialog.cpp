@@ -10,6 +10,7 @@
 #include <QDBusMetaType>
 #include <QDBusObjectPath>
 #include <QFileDialog>
+#include <QJsonArray>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
@@ -54,6 +55,7 @@ public:
  uint versionValue=4;
  Answer answer=Answer::Choose;
  QString uri;
+ QStringList uris; // several chosen files (OpenMany); else uri alone
  int delayMs=20; // how long the chooser stays open before its Response
  QString method,parent,title,handle;
  QVariantMap options;
@@ -77,7 +79,7 @@ private:
   if(answer==Answer::NoReply){setDelayedReply(true);return {};}
   if(answer==Answer::Error){sendErrorReply("org.freedesktop.portal.Error.Failed","The backend could not open a chooser");return {};}
   const auto code=answer==Answer::Choose?0u:answer==Answer::Cancel?1u:2u;
-  if(answer!=Answer::Wait)QTimer::singleShot(answer==Answer::Fail?20:delayMs,this,[this,code]{respond(code,code==0?QVariantMap{{"uris",QStringList{uri}}}:QVariantMap{});});
+  if(answer!=Answer::Wait)QTimer::singleShot(answer==Answer::Fail?20:delayMs,this,[this,code]{respond(code,code==0?QVariantMap{{"uris",uris.isEmpty()?QStringList{uri}:uris}}:QVariantMap{});});
   return QDBusObjectPath(handle);
  }
  QDBusConnection peer_;
@@ -116,7 +118,7 @@ private slots:
   FileDialog::setPortalCallTimeoutMs(400);
  }
  void cleanupTestCase(){delete window_;unregisterPortal();}
- void init(){qunsetenv("PUTGD_FILE_DIALOG");chooser_->answer=FakeChooser::Answer::Choose;chooser_->versionValue=4;chooser_->calls=0;chooser_->delayMs=20;chooser_->uri.clear();FileDialog::setPortalFailureWindowMs(250);registerPortal();}
+ void init(){qunsetenv("PUTGD_FILE_DIALOG");chooser_->answer=FakeChooser::Answer::Choose;chooser_->versionValue=4;chooser_->calls=0;chooser_->delayMs=20;chooser_->uri.clear();chooser_->uris.clear();FileDialog::setPortalFailureWindowMs(250);registerPortal();}
  void cleanup(){for(auto* widget:QApplication::topLevelWidgets())if(auto* dialog=qobject_cast<QFileDialog*>(widget))dialog->reject();QApplication::processEvents();}
 
  void saveAsksThePortalAndReturnsTheLocalPath(){
@@ -151,6 +153,33 @@ private slots:
   chooser_->uri="file:///tmp/folder";
   QCOMPARE(run(dialog,{FileDialog::Mode::Folder,"Choose output folder","/tmp",{},{}}).value_or("none"),QString("/tmp/folder"));
   QCOMPARE(chooser_->method,QString("OpenFile"));QVERIFY(chooser_->options["directory"].toBool());
+ }
+ // Council 2026-12-02: OpenMany (Upload files…, Make an album from images…) returns every chosen file; one
+ // dropped on the way would be left out of an upload or album without a word. Cancel returns none, and a choice
+ // with a location put.gd can't read fails whole.
+ void openManyReturnsEveryChosenPath(){
+  chooser_->uris={"file:///tmp/a.png","file:///tmp/b%20c.jpg","file:///tmp/d.webp"};
+  FileDialog dialog(window_);const FileDialog::Options many{FileDialog::Mode::OpenMany,"Upload files — put.gd",{},{},{}};
+  QCOMPARE(run(dialog,many).value_or("none"),QString("/tmp/a.png"));
+  QCOMPARE(chooser_->method,QString("OpenFile"));QVERIFY(chooser_->options["multiple"].toBool());
+  QVERIFY(last_.chosen());QCOMPARE(last_.paths,(QStringList{"/tmp/a.png","/tmp/b c.jpg","/tmp/d.webp"}));
+  QCOMPARE(dialog.state()["last"].toObject()["paths"].toArray().size(),3);
+  chooser_->uris={"file:///tmp/a.png","https://example.invalid/b.png"};
+  (void)run(dialog,many);QVERIFY(last_.failed());QVERIFY(last_.paths.isEmpty());
+  chooser_->uris.clear();chooser_->answer=FakeChooser::Answer::Cancel;
+  (void)run(dialog,many);QCOMPARE(last_.status,FileDialog::Result::Status::Cancelled);QVERIFY(last_.paths.isEmpty());
+  // Open still asks for one file.
+  chooser_->answer=FakeChooser::Answer::Choose;chooser_->uri="file:///tmp/one.png";(void)run(dialog,{FileDialog::Mode::Open,"Edit",{},{},{}});
+  QVERIFY(!chooser_->options.contains("multiple"));QCOMPARE(last_.paths,QStringList{"/tmp/one.png"});
+  // The fallback dialog selects existing files, all of them.
+  qputenv("PUTGD_FILE_DIALOG","fallback");QTemporaryDir folder;QVERIFY(folder.isValid());
+  for(const auto* name:{"one.png","two.jpg"}){QFile file(folder.filePath(name));QVERIFY(file.open(QIODevice::WriteOnly));file.write("x");}
+  QStringList chosen{"unset"};QVERIFY(dialog.open({FileDialog::Mode::OpenMany,"Make an album from images — put.gd",folder.path(),{},{}},[&](const FileDialog::Result& r){chosen=r.paths;}));
+  auto* fallback=waitForFallback(dialog);QVERIFY(fallback);QCOMPARE(fallback->fileMode(),QFileDialog::ExistingFiles);
+  auto* field=fallback->findChild<QLineEdit*>("fileNameEdit");QVERIFY(field);field->setText("\"one.png\" \"two.jpg\"");QMetaObject::invokeMethod(fallback,"accept");
+  PUTGD_TRY_COMPARE(chosen.size(),2);QVERIFY(chosen.contains(folder.filePath("one.png")));QVERIFY(chosen.contains(folder.filePath("two.jpg")));
+  chosen={"unset"};QVERIFY(dialog.open({FileDialog::Mode::OpenMany,"Make an album from images — put.gd",folder.path(),{},{}},[&](const FileDialog::Result& r){chosen=r.paths;}));
+  fallback=waitForFallback(dialog);QVERIFY(fallback);fallback->reject();PUTGD_TRY_VERIFY(chosen.isEmpty());
  }
  void cancelInThePortalIsACancel(){
   chooser_->answer=FakeChooser::Answer::Cancel;

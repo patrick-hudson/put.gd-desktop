@@ -10,6 +10,7 @@
 #include "WindowActivation.h"
 #include <QApplication>
 #include <QJsonDocument>
+#include <QJsonArray>
 #include <QCloseEvent>
 #include <QMessageBox>
 #include <QWindow>
@@ -78,9 +79,28 @@ PageComposer* UiApplicationController::composer(){
  });
  return page_.get();
 }
+// album core (worker A) replaces this stub
+void UiApplicationController::addAlbumImages(const QStringList& paths){ Q_UNUSED(paths); }
+void UiApplicationController::chooseAlbumImages(){
+ if(exiting_||quitting_||closing_)return;
+ // The picker needs put.gd's window to exist; view() makes it (hidden) and comes back here.
+ if(!main_){view("albumImages");return;}
+ main_->chooseAlbumImages(page_&&page_->isVisible()?static_cast<QWidget*>(page_.get()):nullptr);
+}
+void UiApplicationController::uploadFiles(const QStringList& paths,bool encrypt){
+ if(exiting_||quitting_||closing_||paths.isEmpty())return;
+ // A person chose these files, so a sensitive text finding asks them (#1804).
+ QJsonObject params{{"paths",QJsonArray::fromStringList(paths)},{"sensitiveText","prompt"}};if(encrypt)params["encrypt"]=QJsonObject{{"enabled",true}};
+ session_.request("upload.files",params,this,[this](Error error,QJsonObject){if(error&&!exiting_)uploadRefused(error);});
+}
+void UiApplicationController::uploadRefused(const Error& error){
+ // #2118/#2119: the destination's Encrypted links card says why and offers Test upload and link; nothing uploaded.
+ if(error.code=="encrypt_check_required"){const auto id=error.details.value("profileId").toString();if(auto* window=id.isEmpty()?nullptr:view("encryptedLinks:"+id)){openViews_.insert(window);window->show();window->raise();window->activateWindow();return;}}
+ notify(error);
+}
 void UiApplicationController::showComposer(){auto* page=composer();openViews_.insert(page);page->show();page->raise();page->activateWindow();}
 QWidget* UiApplicationController::view(const QString& name){
- if(name.startsWith("historyCancelAll:")||name=="historyFailed"||name.startsWith("actionRecovery:")||name.startsWith("errors:")||name.startsWith("encryptedLinks:")||QStringList{"settings","updates","history","activity","destinations","editFile","captureSettings","errors"}.contains(name)){
+ if(name.startsWith("historyCancelAll:")||name=="historyFailed"||name.startsWith("actionRecovery:")||name.startsWith("errors:")||name.startsWith("encryptedLinks:")||QStringList{"settings","updates","history","activity","destinations","editFile","captureSettings","errors","uploadFiles","uploadFiles:encrypted","albumImages"}.contains(name)){
   if(!main_){
    main_=std::make_unique<MainWindow>(session_);
    connect(main_.get(),&MainWindow::settingsCreated,this,[this](SettingsWindow* settings){
@@ -101,8 +121,18 @@ QWidget* UiApplicationController::view(const QString& name){
    // ui.viewState carries the appearance in use (#60).
    dirtyCheckpoint_=true;checkpointDelay_.start();
    connect(main_.get(),&MainWindow::quitRequested,this,&UiApplicationController::requestQuit);
-   connect(main_.get(),&MainWindow::actionRequested,this,&UiApplicationController::requestAction);
+   connect(main_.get(),&MainWindow::actionRequested,this,[this](const QString& action){requestAction(action);});
    connect(main_.get(),&MainWindow::editRequested,this,&UiApplicationController::requestEdit);
+   // Council 2026-12-02: Capture region (encrypted), Upload files…, Make an album from images… and dropped images.
+   connect(main_.get(),&MainWindow::encryptedActionRequested,this,[this](const QString& action){requestAction(action,{{"encrypt",true}});});
+   // The resident decides what Upload files… opens (OperationService::uploadFilesView), as for the tray and agents;
+   // a check that must pass first has opened its card already.
+   connect(main_.get(),&MainWindow::uploadFilesRequested,this,[this](bool encrypt){
+    QJsonObject params{{"view","uploadFiles"}};if(encrypt)params["encrypt"]=true;
+    session_.request("ui.show",params,this,[this](Error error,QJsonObject){if(error&&!exiting_&&error.code!="encrypt_check_required")notify(error);});});
+   connect(main_.get(),&MainWindow::filesChosenForUpload,this,&UiApplicationController::uploadFiles);
+   connect(main_.get(),&MainWindow::albumImagesRequested,this,&UiApplicationController::chooseAlbumImages);
+   connect(main_.get(),&MainWindow::albumImagesChosen,this,&UiApplicationController::addAlbumImages);
    connect(main_.get(),&MainWindow::aboutRequested,this,[this]{if(auto* about=view("about")){openViews_.insert(about);about->show();about->raise();about->activateWindow();}});
    // #2179: History's Share as one page / Add to page draft, Page draft (N), Edit page and Edit as new page.
    // #2288: the composer takes the added rows before it shows, so it opens at their size.
@@ -122,6 +152,9 @@ QWidget* UiApplicationController::view(const QString& name){
   }
   // The tray's "Edit image > From a file" shows the main window, then its picker.
   if(name=="editFile"){QTimer::singleShot(0,main_.get(),[main=QPointer<MainWindow>(main_.get())]{if(main)main->chooseImageToEdit();});return main_.get();}
+  // Council 2026-12-02: Upload files… (the resident checked its route first) and Make an album from images…, as editFile.
+  if(name.startsWith("uploadFiles")){QTimer::singleShot(0,main_.get(),[main=QPointer<MainWindow>(main_.get()),encrypt=name.endsWith(":encrypted")]{if(main)main->chooseFilesToUpload(encrypt);});return main_.get();}
+  if(name=="albumImages"){QTimer::singleShot(0,this,[this]{chooseAlbumImages();});return main_.get();}
   // Scrolled once the window is shown and laid out, as editFile opens its picker.
   if(name=="captureSettings"){main_->navigate("settings");QTimer::singleShot(0,main_.get(),[main=QPointer<MainWindow>(main_.get())]{if(main)main->showCaptureSettings();});return main_.get();}
   if(name=="updates"){main_->navigate("settings");QTimer::singleShot(0,main_.get(),[main=QPointer<MainWindow>(main_.get())]{if(main)main->settings()->showUpdates();});return main_.get();}
@@ -225,6 +258,16 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
    if(closing_||!page_||!page_->isVisible()){answer({"ui_view_closed","Open Share as one page before driving it.",{}},{});return;}
    page_->command(params,answer);return;
   }
+  // Make an album from images… also opens from the composer, with put.gd's window closed.
+  else if(name=="fileDialog"&&params["dialog"]=="albumImages"&&!closing_&&((main_&&main_->isVisible())||(page_&&page_->isVisible()))){
+   const auto action=params["action"].toString();
+   // No picker has opened while put.gd's window was never made; open makes it (hidden) and opens the picker next.
+   if(!main_){if(action=="open")chooseAlbumImages();answer({},{{"dialog","albumImages"},{"open",action=="open"},{"mode","openMany"},{"last",QJsonValue::Null}});return;}
+   auto& chooser=main_->albumImagesDialog();
+   if(action=="open"&&chooser.isOpen()){answer({"file_dialog_open","Make an album from images is already open.",{}},chooser.state());return;}
+   if(action=="open")chooseAlbumImages();else if(action=="cancel")chooser.cancel();
+   auto state=chooser.state();state["dialog"]="albumImages";answer({},state);return;
+  }
   else if(!main_||!main_->isVisible()||closing_)error={"ui_view_closed",name=="historySaveDiagnostics"||name=="history"||name=="historyQr"?"Open History before driving it.":name=="fileDialog"?"Open put.gd's window (History or Settings) before driving it.":"Open Settings before driving it.",{}};
   // #259: the open, save and folder choosers, as their buttons open them.
   else if(name=="fileDialog"){
@@ -235,6 +278,13 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
     if(action=="open"&&chooser.isOpen()){withDialog({"file_dialog_open","Edit an image file is already open.",{}},{});return;}
     if(action=="open")main_->chooseImageToEdit();else if(action=="cancel")chooser.cancel();
     withDialog({},chooser.state());return;
+   }
+   // Council 2026-12-02: Upload files…; ui.show uploadFiles encrypt opens the encrypted one after its check.
+   if(dialog=="uploadFiles"){
+    auto& chooser=main_->uploadFilesDialog();
+    if(action=="open"&&chooser.isOpen()){withDialog({"file_dialog_open","Upload files is already open.",{}},chooser.state());return;}
+    if(action=="open")main_->chooseFilesToUpload(false);else if(action=="cancel")chooser.cancel();
+    auto state=chooser.state();state["encrypt"]=main_->uploadFilesEncrypted();withDialog({},state);return;
    }
    if(dialog=="historySaveAs"){main_->history()->saveAsDialogCommand(action,params["id"].toString(),withDialog);return;}
    if(action=="open"&&dialog=="outputFolder")main_->navigate("settings");
@@ -326,9 +376,9 @@ void UiApplicationController::clearPendingAction(bool restore){
  actionDelay_.stop();captureDelay_.stop();pendingAction_.clear();pendingOptions_={};const auto windows=std::exchange(actionWindows_,{});
  if(restore)for(auto window:windows)if(window){openViews_.insert(window);window->show();window->raise();window->activateWindow();}
 }
-void UiApplicationController::requestAction(const QString& action){
+void UiApplicationController::requestAction(const QString& action,const QJsonObject& options){
  if(exiting_||quitting_||closing_||!pendingAction_.isEmpty()||!Settings::invocableActionNames().contains(action))return;
- pendingAction_=action;pendingOptions_={};prepareAction();
+ pendingAction_=action;pendingOptions_=options;prepareAction();
 }
 void UiApplicationController::requestEdit(const QString& source,const QString& path,bool captureStyle){
  if(exiting_||quitting_||closing_||!pendingAction_.isEmpty()||(source!="clipboard"&&source!="file"))return;

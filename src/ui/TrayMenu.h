@@ -25,6 +25,9 @@ struct State {
  QHash<QString, QString> shortcuts;     // action -> the desktop's bound key (portable text)
  bool encryptedRegion = false;             // #2079: Capture region's destination can encrypt (its check passed),
                                            // or (#2118) encrypts by default and its check needs Test upload and link
+ bool encryptedUpload = false;             // the file manager's encrypted entry shows (OperationService::encryptedEntryState)
+ int albumItems = 0;                       // the unfinished album's (page draft's) items
+ bool albumTyped = false;                  // it holds typed text (a title or a caption)
  bool operator==(const State&) const = default;
 };
 enum class Kind { Command, Separator, Submenu, Info, Choice };
@@ -51,6 +54,9 @@ struct Shown {
  QString shortcut;                      // the bound key, for rows that start an action
 };
 Shown shown(int id, const State&);
+// "Continue unfinished album (4 items)" while the album draft has items, "Continue
+// unfinished album" with typed text only; empty for no draft (the row reads Make an album).
+QString unfinishedAlbum(const State&);
 // Whether a click on the row does something in this state.
 bool dispatches(int id, const State&);
 // The menu as plain text, one row per line, submenus indented: what a tray host
