@@ -191,8 +191,11 @@ Saving a link password (`storeSharePassword`) and reading one to make a link do
 the same (#2314): a read or save that fails answers `session_unread` from the
 first helper and `keychain_unavailable` only from the one told `sessionRetry`. A
 save refused in such a session still leaves an entry, with bytes the service
-decrypted under the wrong key; a save to a reference whose entry holds no JSON at
-all replaces it, and one holding anything readable is still `reference_in_use`.
+decrypted under the wrong key, and nothing tells that leftover from an entry
+someone else made. So no entry is ever replaced: a first helper that finds the
+reference holding anything else answers `reference_in_use`, and the helper told
+`sessionRetry` saves under a new `putgd/proton/link/<uuid>` reference and returns
+it, which Settings stores. The leftover entry stays, holding nothing readable.
 
 Upload accepts only `condition:"absent"`, plus `candidate`, `publicationId`,
 and `artifact:{path,name,mime,bytes,sha256}`. It hashes and streams the same open
