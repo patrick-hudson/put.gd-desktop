@@ -201,8 +201,7 @@ public:
  // not that click dispatches anything; an old one belonged to an earlier click.
  void provideActivationToken(const QString& token);
  QString takeActivationToken();
- // A change made while answering AboutToShow goes out as ItemsPropertiesUpdated only: the reply's
- // true already asks the host to re-read the layout (setMenu).
+ // A change made while answering AboutToShow goes out as ItemsPropertiesUpdated only (setMenu).
  void aboutToShow(){answeringAboutToShow_=true;emit q_->menuAboutToShow();answeringAboutToShow_=false;}
  void menuShowing(){emit q_->menuShown(false);}
  void setActivity(const QColor& color,const QString& description,int percent,int recording,const QString& title,IconArt::TrayGlyph glyph,bool done);
@@ -828,7 +827,8 @@ void NativeTrayPrivate::setMenu(const traymenu::State& state) {
  // when the menu opens; a LayoutUpdated then starts a second layout read that cancels the first one's
  // property read, after the first has already marked the changes made while the menu was closed as
  // read. The menu then shows those rows as they were before (a hidden Upload encrypted files…, a
- // stale Capture output). The true reply makes every AboutToShow host re-read the layout anyway.
+ // stale Capture output). The layout itself never changes (rows only change properties), the
+ // property signal still goes out, and the true reply lets a host that reads it re-read the layout.
  if(answeringAboutToShow_)return;
  auto signal=QDBusMessage::createSignal("/Menu",menuInterface,"LayoutUpdated");signal.setArguments({menuRevision_,0});bus_.send(signal);
 }
