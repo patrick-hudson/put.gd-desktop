@@ -255,8 +255,15 @@ private slots:
   // A Retry keeps a failed or unknown file's status while it goes through preflight and waits for a slot: still running.
   QCOMPARE(HistoryModel::statusText(row("e","running","preflight",QJsonArray{file("e","failed","preflight"),file("f","unknown","queued")})),QString("Checking destination…"));
   QCOMPARE(HistoryModel::statusText(row("f","running","preflight",QJsonArray{file("e","failed","preflight"),file("f","unknown","queued")})),QString("Waiting to upload…"));
-  // A Retry waiting for its slot changes only the operation's phase: its failed file waits with it.
-  QCOMPARE(HistoryModel::statusText(row("e","running","queued",QJsonArray{file("e","failed","failed"),file("c","uploaded","uploaded")})),QString("Waiting to upload…"));
+  // A Retry waiting for its slot changes only the operation's phase: its failed file waits with it, and can be cancelled.
+  const auto queued=row("e","running","queued",QJsonArray{file("e","failed","failed"),file("c","uploaded","uploaded")});
+  QCOMPARE(HistoryModel::statusText(queued),QString("Waiting to upload…"));QVERIFY(HistoryModel::cancellable(queued));
+  QVERIFY(!HistoryModel::cancellable(row("c","running","queued",QJsonArray{file("e","failed","failed"),file("c","uploaded","uploaded")})));
+  // Cancel on a file of a batch stops only that file, and every place it shows says so; a single upload keeps its labels.
+  QCOMPARE(HistoryModel::cancelLabel(queued,true),QString("Cancel this file"));QCOMPARE(HistoryModel::cancelLabel(queued,false),QString("Cancel this file"));
+  const QJsonObject single{{"id","s"},{"operationId","one"},{"operation",QJsonObject{{"id","one"},{"state","running"},{"phase","uploading"}}}};
+  QCOMPARE(HistoryModel::cancelLabel(single,true),QString("Cancel operation"));QCOMPARE(HistoryModel::cancelLabel(single,false),QString("Cancel this upload"));
+  QCOMPARE(HistoryModel::cancelFeedback(true),QString("Cancelling this file; the other files go on"));QCOMPARE(HistoryModel::cancelFeedback(false),QString("Cancellation requested"));
   // An unknown link is partial too, as OperationService judges it.
   auto unknownLink=file("c","uploaded","uploaded");unknownLink["shareStatus"]="unknown";
   QVERIFY(HistoryModel::failed(row("c","partial","partial",QJsonArray{file("a","uploaded","uploaded"),unknownLink})));

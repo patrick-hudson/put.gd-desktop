@@ -258,6 +258,9 @@ QString HistoryModel::copyResultLabel(const QJsonObject& r){
  else for(const auto& v:items){const auto f=v.toObject();if(f["uploadStatus"]=="local_only"&&f["local"].toObject()["status"]=="saved")++results;}
  return results>1?QStringLiteral("Copy %1 results").arg(results):QStringLiteral("Copy result");
 }
+bool HistoryModel::cancellable(const QJsonObject& r){return rowActive(r);}
+QString HistoryModel::cancelLabel(const QJsonObject& r,bool menu){return r.value("item").isObject()?QStringLiteral("Cancel this file"):menu?QStringLiteral("Cancel operation"):QStringLiteral("Cancel this upload");}
+QString HistoryModel::cancelFeedback(bool oneFile){return oneFile?QStringLiteral("Cancelling this file; the other files go on"):QStringLiteral("Cancellation requested");}
 bool HistoryModel::isCopyResultLabel(const QString& label){
  static const QRegularExpression batch(QStringLiteral("^Copy [0-9]+ results$"));return label==QLatin1String("Copy result")||batch.match(label).hasMatch();
 }

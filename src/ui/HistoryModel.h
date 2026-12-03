@@ -93,6 +93,10 @@ public:
  static QString retryUploadLabel(const QJsonObject&);static bool isRetryUploadLabel(const QString&);static QString retryScope(const QJsonObject&);
  // The same for Copy result, which copies every saved local result of the operation: "Copy 3 results".
  static QString copyResultLabel(const QJsonObject&);static bool isCopyResultLabel(const QString&);
+ // #2287: whether the row is running work it can cancel, and what its Cancel says: on a file of a batch it stops only
+ // that file (operation.cancel itemId), so it says so ("Cancel this file"); the row menu, else, says "Cancel operation"
+ // and the details pane "Cancel this upload". The feedback after a file's Cancel says the other files go on.
+ static bool cancellable(const QJsonObject&);static QString cancelLabel(const QJsonObject&,bool menu);static QString cancelFeedback(bool oneFile);
  // #1496: a row whose files are all uploaded and some of whose wanted links were not
  // confirmed or not made. Its label is "Finish share link", or "Finish share links"
  // when the link-only retry may make more than one; empty when it does not apply.
