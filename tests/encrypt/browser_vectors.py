@@ -250,7 +250,8 @@ def one_shot(name: str, base: str, profile: str) -> list[str]:
         except subprocess.TimeoutExpired:
             problems.append(f"{name}: one-shot {vid}: no DOM within 90 s")
             continue
-        images = re.findall(r"<img\b[^>]*>", dom)
+        # The items' images; the zoom viewer's own image (#lb-img) gets a source only when it opens.
+        images = [tag for tag in re.findall(r"<img\b[^>]*>", dom) if 'id="lb-img"' not in tag]
         if not images or not all('src="blob:' in tag for tag in images):
             problems.append(f"{name}: one-shot {vid}: first-screen items didn't load ({len(images)} images: {[('src=' in t) for t in images]})")
         else:
