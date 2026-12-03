@@ -471,28 +471,29 @@ bool writeTrayLayouts(const QString& output){
  {auto s=idle;s.albumTyped=true;states.append({"unfinished album, typed title only",s});}
  {auto s=idle;s.recording="Recording";s.upload="Uploading 2 files…";s.uploads=2;s.attention=true;s.attentionLabel="Failed uploads (1)";s.update="Update available: 26.1231.1";s.delay=3;s.output=mixedSummary.tray;s.outputRows=mixedSummary.rows;s.encryptedRegion=true;s.encryptedUpload=true;s.albumItems=1;states.append({"everything at once",s});}
  QString text;for(const auto& [name,state]:states)text+="## "+name+"\n\n"+traymenu::text(state)+"\n";
- // Omarchy's tray card (quickshell) is at most 420 px wide and cuts a row that doesn't fit. Each row's label, and its
- // shortcut column, measured with the app font against the card less its padding: a cut row ends in "…" and is listed
- // under cut, so a row that would lose its meaning there shows up here. Catalog output only, never a failing check.
+ // Omarchy's tray card (quickshell), measured on the 2026-12-03 acceptance frame: 229 px wide (420 px is its height cap), a
+ // monospace font, 24 glyphs to a row ("Upload encrypted files…" fits; a longer row shows 23 characters and "…", as
+ // "Continue unfinished alb…" did), and no shortcut column (hotkey hints draw only on KDE). Each row's label against
+ // that: a cut row ends in "…" and is listed under cut, so a row that would lose its meaning there shows up here.
+ // Catalog output only, never a failing check.
  const auto card=[](const traymenu::State& state){
-  constexpr int width=420,padding=16,shortcutGap=24;const QFontMetrics metrics(QApplication::font());const int room=width-2*padding;
+  constexpr int columns=24;
   QStringList lines,cut;
   std::function<void(int,int)> walk=[&](int id,int depth){
    for(const int child:traymenu::children(id)){
     const auto s=traymenu::shown(child,state);if(!s.visible)continue;
     if(traymenu::kind(child)==traymenu::Kind::Separator){lines<<QString(depth*4,' ')+"────";continue;}
-    const auto key=s.shortcut.isEmpty()?QString():commandtext::hotkeyText(s.shortcut);
-    auto label=(s.toggle==1?QStringLiteral("● "):s.toggle==0?QStringLiteral("○ "):QString())+s.label+(traymenu::kind(child)==traymenu::Kind::Submenu?QStringLiteral("  ▸"):QString());
-    const int labelRoom=room-(key.isEmpty()?0:shortcutGap+metrics.horizontalAdvance(key));const int need=metrics.horizontalAdvance(label);
-    if(need>labelRoom){cut<<s.label;label=metrics.elidedText(label,Qt::ElideRight,labelRoom);}
-    lines<<QString(depth*4,' ')+label+(key.isEmpty()?QString():"    "+key)+QStringLiteral("    %1/%2 px").arg(need).arg(labelRoom);
+    auto label=(s.toggle==1?QStringLiteral("● "):s.toggle==0?QStringLiteral("○ "):QString())+s.label;const int need=int(label.size());
+    if(need>columns){cut<<s.label;label=label.left(columns-1)+QStringLiteral("…");}
+    if(traymenu::kind(child)==traymenu::Kind::Submenu)label+=QStringLiteral("  ▸");
+    lines<<QString(depth*4,' ')+label+QStringLiteral("    %1/%2 chars").arg(need).arg(columns);
     if(traymenu::kind(child)==traymenu::Kind::Submenu)walk(child,depth+1);
    }
   };
   walk(0,0);
   return lines.join('\n')+"\n\ncut: "+(cut.isEmpty()?QStringLiteral("none"):cut.join(QStringLiteral(", ")))+"\n";
  };
- for(const auto& [name,state]:states)if(name=="idle"||name.startsWith("unfinished album"))text+="## Omarchy 420 px card: "+name+"\n\n"+card(state)+"\n";
+ for(const auto& [name,state]:states)if(name=="idle"||name.startsWith("unfinished album"))text+="## Omarchy tray card (24 glyphs): "+name+"\n\n"+card(state)+"\n";
  QSaveFile file(catalogShard().path(output,"tray-native-layout.txt"));
  return file.open(QIODevice::WriteOnly)&&file.write(text.toUtf8())>0&&file.commit();
 }

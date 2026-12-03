@@ -78,7 +78,7 @@ constexpr Row rows[] {
  /*54*/ {Kind::Command, "upload-files", "", 0, "trayUploadFiles"},
  // Shown where the file manager's encrypted entry is (OperationService::encryptedEntryState).
  /*55*/ {Kind::Command, "upload-files-encrypted", "Upload encrypted files…", 0, "trayUploadEncryptedFiles"},
- // Reads "Continue album (N items)" while the album draft has items or typed text.
+ // Reads "Continue album (N)" while the album draft has items or typed text.
  /*56*/ {Kind::Command, "album", "", 0, "trayAlbum"},
  /*57*/ {Kind::Command, "album-images", "", 0, "trayAlbumImages"},
 };
@@ -152,7 +152,8 @@ Shown shown(int id, const State& state) {
 }
 
 QString unfinishedAlbum(const State& state) {
- if (state.albumItems > 0) return QStringLiteral("Continue album (%1 %2)").arg(state.albumItems).arg(state.albumItems == 1 ? "item" : "items");
+ // The count alone: Omarchy's tray card shows about 20 characters of a row, and the count must survive it
+ if (state.albumItems > 0) return QStringLiteral("Continue album (%1)").arg(state.albumItems);
  return state.albumTyped ? QStringLiteral("Continue album") : QString{};
 }
 
