@@ -130,7 +130,7 @@ EncryptJob::PageResult EncryptJob::runPage(const QByteArray& manifest,const QLis
  const auto answer=execute(helperPath_,timeoutMs_,QJsonDocument(request).toJson(QJsonDocument::Compact),cancelled,result.error);
  if(result.error){outputs.discard();return result;}
  if(verifyingForTesting_)verifyingForTesting_();
- const auto bundleName=title.isEmpty()?QStringLiteral("put.gd page"):title;
+ const auto bundleName=title.isEmpty()?QStringLiteral("put.gd album"):title;
  if(!outputs.artifact(bundleId,bundlePath,bundleName,"application/vnd.putgd.page",answer.value("bundle").toObject(),cancelled,result.bundle)
     ||!outputs.artifact(pageId,pagePath,randomName("html"),"text/html",answer.value("page").toObject(),cancelled,result.page)) {
   outputs.discard();result.bundle={};result.page={};

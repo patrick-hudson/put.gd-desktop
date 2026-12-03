@@ -17,7 +17,7 @@
 //          connect-src 'self' so the page can fetch NAME.bin beside it.
 //  plain   <script id="putgd-sealed" type="application/octet-stream" data-form="plain">
 //          BASE64(u32 BE meta length || meta || bundle)</script>: a page (PageBundle.h), not
-//          encrypted. Only the current viewer has this form, and it shows only the page type.
+//          encrypted. Only viewers that show pages have this form, and it shows only the page type.
 // Qt Core only: the resident may build and parse pages without linking libcrypto.
 namespace putgd::encrypt {
 extern const char viewerSha256[];
@@ -29,6 +29,10 @@ enum class PageForm {Inline,Split,Plain};
 QByteArray viewer();
 // Whether the compiled-in current viewer still has the pinned hash.
 bool viewerIntact();
+// Whether the viewer with this pin shows pages (#2179): the current one and every earlier one
+// released after pages were added. Only those have the plain form, and only with them does
+// putgd-cli open read a page bundle as a page.
+bool viewerShowsPages(const QByteArray& sha256);
 // An earlier viewer's compiled-in bytes by its pin; empty when it isn't compiled in or its bytes
 // don't hash to the pin.
 QByteArray earlierViewer(const QByteArray& sha256);

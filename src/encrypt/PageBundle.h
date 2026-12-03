@@ -30,7 +30,7 @@ struct PageManifest {QString title;QList<PageItem> items;};
 // An item's name as a page carries it: `/`, `\` and control characters (U+0000 to U+001F, U+007F)
 // replaced with `_`, cut to 200 characters (never inside a surrogate pair). Empty stays empty.
 QString pageItemName(QString name);
-// The meta record's name for a page: its title, or "put.gd page" without one.
+// The meta record's name for a page: its title, or "put.gd album" without one (the name people see).
 QString pageMetaName(const QString& title);
 // A title as a page carries it: control characters and line breaks become spaces, cut to 120
 // characters (never inside a surrogate pair).
