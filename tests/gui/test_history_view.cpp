@@ -255,6 +255,8 @@ private slots:
   // A Retry keeps a failed or unknown file's status while it goes through preflight and waits for a slot: still running.
   QCOMPARE(HistoryModel::statusText(row("e","running","preflight",QJsonArray{file("e","failed","preflight"),file("f","unknown","queued")})),QString("Checking destination…"));
   QCOMPARE(HistoryModel::statusText(row("f","running","preflight",QJsonArray{file("e","failed","preflight"),file("f","unknown","queued")})),QString("Waiting to upload…"));
+  // A Retry waiting for its slot changes only the operation's phase: its failed file waits with it.
+  QCOMPARE(HistoryModel::statusText(row("e","running","queued",QJsonArray{file("e","failed","failed"),file("c","uploaded","uploaded")})),QString("Waiting to upload…"));
   // An unknown link is partial too, as OperationService judges it.
   auto unknownLink=file("c","uploaded","uploaded");unknownLink["shareStatus"]="unknown";
   QVERIFY(HistoryModel::failed(row("c","partial","partial",QJsonArray{file("a","uploaded","uploaded"),unknownLink})));
