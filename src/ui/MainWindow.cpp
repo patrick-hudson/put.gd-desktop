@@ -517,7 +517,7 @@ void MainWindow::refreshCommands(){
  }
 }
 void MainWindow::updateAvailability(){
- QStringList unavailable,reasons;int routed=0;for(auto* button:actionButtons_){if(button->property("captureAction")==Settings::textActionName())continue;++routed;const auto reason=unavailableOutput(session_.document(),button->property("captureAction").toString());if(reason.isEmpty())continue;unavailable<<button->accessibleName();if(!reasons.contains(reason))reasons<<reason;}
+ QStringList unavailable,reasons;int routed=0;for(auto* button:actionButtons_){if(!Settings::presentationOrder().contains(button->property("captureAction").toString()))continue;++routed;const auto reason=unavailableOutput(session_.document(),button->property("captureAction").toString());if(reason.isEmpty())continue;unavailable<<button->accessibleName();if(!reasons.contains(reason))reasons<<reason;}
  const auto message=unavailable.isEmpty()?QString{}:unavailable.size()==routed?reasons.join(" "):"Choose an output for "+unavailable.join(", ")+".";outputWarningText_->setText(message);outputWarningText_->setAccessibleDescription(message+" Opens Settings → Save & share.");auto* recovery=findChild<QWidget*>("actionRecoveryNotification");// #2151: Save & share shows the same no-output warning under Destination, so the band hides its pill there.
  const bool capture=tabs_&&tabs_->currentIndex()==2&&settings_&&settings_->currentPage()=="Output";// The band's warning and the recovery notice stay unless the page shows every reason inline: only the
  // no-output reason is said under Destination, never a failing action's own output. Read from the
