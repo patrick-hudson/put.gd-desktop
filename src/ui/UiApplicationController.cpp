@@ -94,6 +94,15 @@ void UiApplicationController::uploadFiles(const QStringList& paths,bool encrypt)
  QJsonObject params{{"paths",QJsonArray::fromStringList(paths)},{"sensitiveText","prompt"}};if(encrypt)params["encrypt"]=QJsonObject{{"enabled",true}};
  session_.request("upload.files",params,this,[this](Error error,QJsonObject){if(error&&!exiting_)uploadRefused(error);});
 }
+void UiApplicationController::requestUploadFiles(bool encrypt){
+ if(exiting_||quitting_||closing_||uploadFilesWaiting_)return;
+ // Sol L3: as prepareAction, a pending settings autosave is waited for, and one that can't be saved refuses Upload files….
+ if(main_&&main_->existingSettings()&&!main_->existingSettings()->flushAutosave()){
+  uploadFilesWaiting_=true;QTimer::singleShot(actionDelay_.interval(),this,[this,encrypt]{uploadFilesWaiting_=false;requestUploadFiles(encrypt);});return;}
+ if(main_&&main_->existingSettings())if(const auto error=main_->existingSettings()->actionSaveError();error){notify(error);return;}
+ QJsonObject params{{"view","uploadFiles"}};if(encrypt)params["encrypt"]=true;
+ session_.request("ui.show",params,this,[this](Error error,QJsonObject){if(error&&!exiting_&&error.code!="encrypt_check_required")notify(error);});
+}
 void UiApplicationController::uploadRefused(const Error& error){
  // #2118/#2119: the destination's Encrypted links card says why and offers Test upload and link; nothing uploaded.
  if(error.code=="encrypt_check_required"){const auto id=error.details.value("profileId").toString();if(auto* window=id.isEmpty()?nullptr:view("encryptedLinks:"+id)){openViews_.insert(window);window->show();window->raise();window->activateWindow();return;}}
@@ -134,9 +143,7 @@ QWidget* UiApplicationController::view(const QString& name){
    connect(main_.get(),&MainWindow::encryptedActionRequested,this,[this](const QString& action){requestAction(action,{{"encrypt",true}});});
    // The resident decides what Upload files… opens (OperationService::uploadFilesView), as for the tray and agents;
    // a check that must pass first has opened its card already.
-   connect(main_.get(),&MainWindow::uploadFilesRequested,this,[this](bool encrypt){
-    QJsonObject params{{"view","uploadFiles"}};if(encrypt)params["encrypt"]=true;
-    session_.request("ui.show",params,this,[this](Error error,QJsonObject){if(error&&!exiting_&&error.code!="encrypt_check_required")notify(error);});});
+   connect(main_.get(),&MainWindow::uploadFilesRequested,this,&UiApplicationController::requestUploadFiles);
    connect(main_.get(),&MainWindow::filesChosenForUpload,this,&UiApplicationController::uploadFiles);
    connect(main_.get(),&MainWindow::albumImagesRequested,this,&UiApplicationController::chooseAlbumImages);
    connect(main_.get(),&MainWindow::albumImagesChosen,this,&UiApplicationController::addAlbumImages);

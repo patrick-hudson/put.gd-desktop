@@ -35,6 +35,8 @@ private:
  // Upload files…: the chosen files go to upload.files as the file manager's entry sends them; a refusal shows,
  // and an encrypted upload whose check must pass first opens that destination's Encrypted links card.
  void uploadFiles(const QStringList& paths,bool encrypt);void uploadRefused(const Error&);
+ // Upload files… from put.gd's window: settings saved first, as every action waits for them (prepareAction).
+ void requestUploadFiles(bool encrypt);
  void clearPendingAction(bool restore);void requestAction(const QString&,const QJsonObject& options={});void requestEdit(const QString& source,const QString& path,bool captureStyle=false);void prepareAction();void invokeAction();
  void requestQuit();void requestClose(QWidget*);void submitClose();void checkpoint();void notify(const Error&);void allowClose();
  UiSession& session_;UiControl& control_;QJsonObject saved_;
@@ -55,6 +57,6 @@ private:
  QString checkpointSequence_,closeSequence_,closeCancelSequence_;
  QPointer<QWidget> closing_;
  QSet<QWidget*> openViews_;
- bool dirtyCheckpoint_=false,exiting_=false,quitting_=false,actionDispatching_=false;
+ bool dirtyCheckpoint_=false,exiting_=false,quitting_=false,actionDispatching_=false,uploadFilesWaiting_=false;
 };
 }
