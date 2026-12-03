@@ -141,19 +141,21 @@ The object at the destination has a random name and says nothing about the file.
 
 ## The viewer page
 
-`src/encrypt/viewer.html` is the viewer put.gd writes. It is about 30 KB, with one inline script
+`src/encrypt/viewer.html` is the viewer put.gd writes. It is about 64 KB, with one inline script
 and one inline style and nothing loaded from anywhere else. It also shows
 [pages](share-as-one-page.md#the-page-format), plain or encrypted. Its exact bytes are compiled into
 put.gd (`cmake/Encrypt.cmake`) and pinned by SHA-256 in `viewerSha256` (`src/encrypt/EncryptPage.cpp`):
 
 ```
-46f1817328c4adfe9eaf34d91bc8044ea792aaec95c6d548cdea96fe566c0634
+4ef5fe8820115e3439893c7e1df669b48c1107a1381a2ce79c8ebe87990fa904
 ```
 
 Links already shared carry the viewer they were made with, so every earlier viewer is kept as
 `src/encrypt/viewers/<sha256>.html`, compiled in with its pin, and `putgd-cli open` accepts a page
-that matches any of them. The first viewer, `3f271e73…`, is the only earlier one. Plain and page
-forms are accepted only with the current viewer.
+that matches any of them. The earlier ones are the first viewer, `3f271e73…`, and the first to
+show [albums](share-as-one-page.md), `46f18173…` (nightly 26.1202.7925). The plain form and album
+bundles are accepted only with a viewer that shows albums (`viewerShowsPages`: the current one and
+`46f18173…`); the first viewer shows single files only.
 
 `tools/encrypt/pin_viewer.py` rewrites the two CSP hashes and `viewerSha256` after an edit, keeps
 the previous viewer under `src/encrypt/viewers/` and adds its pin to the earlier pins (`--replace`
@@ -194,8 +196,10 @@ sets `referrer` to `no-referrer` and `robots` to `noindex, nofollow`.
 
 ### After decrypting
 
-- **Images** (PNG, JPEG, GIF, WebP, AVIF, BMP and SVG) show in an `<img>`; a click switches
-  between fit and actual size. SVG shows only as an image, so its scripts never run.
+- **Images** (PNG, JPEG, GIF, WebP, AVIF, BMP and SVG) show in an `<img>` in their own shape; a
+  click opens the [picture viewer](share-as-one-page.md#the-picture-viewer), which zooms, pans and
+  shows actual pixels. A tall capture shows as a full-width preview with **View full length**. SVG
+  shows only as an image, so its scripts never run.
 - **Video** (MP4, WebM, Ogg, QuickTime) and **audio** (MP3, Ogg, WAV, WebM, MP4, FLAC) play in
   the browser's player.
 - **Plain text** up to 4 MB shows as text.
