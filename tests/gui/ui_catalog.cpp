@@ -465,8 +465,35 @@ bool writeTrayLayouts(const QString& output){
  {auto s=idle;s.output=mixedSummary.tray;s.outputRows=mixedSummary.rows;states.append({"mixed outputs, long destination name",s});}
  {auto s=idle;s.delay=5;states.append({"delay set, hotkeys capture at once",s});}
  {auto s=idle;s.delay=5;s.hotkeysDelay=true;states.append({"delay set, hotkeys wait too",s});}
- {auto s=idle;s.recording="Recording";s.upload="Uploading 2 files…";s.uploads=2;s.attention=true;s.attentionLabel="Failed uploads (1)";s.update="Update available: 26.1231.1";s.delay=3;s.output=mixedSummary.tray;s.outputRows=mixedSummary.rows;states.append({"everything at once",s});}
+ // Council 2026-12-02: the conditional rows (encrypted region and upload) and the unfinished album's count.
+ {auto s=idle;s.encryptedRegion=true;s.encryptedUpload=true;states.append({"encrypted entries shown",s});}
+ {auto s=idle;s.albumItems=4;s.albumTyped=true;states.append({"unfinished album, 4 items",s});}
+ {auto s=idle;s.albumTyped=true;states.append({"unfinished album, typed title only",s});}
+ {auto s=idle;s.recording="Recording";s.upload="Uploading 2 files…";s.uploads=2;s.attention=true;s.attentionLabel="Failed uploads (1)";s.update="Update available: 26.1231.1";s.delay=3;s.output=mixedSummary.tray;s.outputRows=mixedSummary.rows;s.encryptedRegion=true;s.encryptedUpload=true;s.albumItems=1;states.append({"everything at once",s});}
  QString text;for(const auto& [name,state]:states)text+="## "+name+"\n\n"+traymenu::text(state)+"\n";
+ // Omarchy's tray card (quickshell), measured on the 2026-12-03 acceptance frame: 229 px wide (420 px is its height cap), a
+ // monospace font, 24 glyphs to a row ("Upload encrypted files…" fits; a longer row shows 23 characters and "…", as
+ // "Continue unfinished alb…" did), and no shortcut column (hotkey hints draw only on KDE). Each row's label against
+ // that: a cut row ends in "…" and is listed under cut, so a row that would lose its meaning there shows up here.
+ // Catalog output only, never a failing check.
+ const auto card=[](const traymenu::State& state){
+  constexpr int columns=24;
+  QStringList lines,cut;
+  std::function<void(int,int)> walk=[&](int id,int depth){
+   for(const int child:traymenu::children(id)){
+    const auto s=traymenu::shown(child,state);if(!s.visible)continue;
+    if(traymenu::kind(child)==traymenu::Kind::Separator){lines<<QString(depth*4,' ')+"────";continue;}
+    auto label=(s.toggle==1?QStringLiteral("● "):s.toggle==0?QStringLiteral("○ "):QString())+s.label;const int need=int(label.size());
+    if(need>columns){cut<<s.label;label=label.left(columns-1)+QStringLiteral("…");}
+    if(traymenu::kind(child)==traymenu::Kind::Submenu)label+=QStringLiteral("  ▸");
+    lines<<QString(depth*4,' ')+label+QStringLiteral("    %1/%2 chars").arg(need).arg(columns);
+    if(traymenu::kind(child)==traymenu::Kind::Submenu)walk(child,depth+1);
+   }
+  };
+  walk(0,0);
+  return lines.join('\n')+"\n\ncut: "+(cut.isEmpty()?QStringLiteral("none"):cut.join(QStringLiteral(", ")))+"\n";
+ };
+ for(const auto& [name,state]:states)if(name=="idle"||name.startsWith("unfinished album"))text+="## Omarchy tray card (24 glyphs): "+name+"\n\n"+card(state)+"\n";
  QSaveFile file(catalogShard().path(output,"tray-native-layout.txt"));
  return file.open(QIODevice::WriteOnly)&&file.write(text.toUtf8())>0&&file.commit();
 }
@@ -525,10 +552,13 @@ QJsonObject destination(const QString& id,const QString& label,const QString& pr
  return QJsonObject{{"profileId",id},{"label",label},{"provider",provider},{"check",QJsonObject{{"state",check}}},{"encrypt",QJsonObject{{"available",check=="passed"},{"mode",mode},{"passphraseLoaded",mode!="passphrase"}}},{"deletionUrl",deletionUrl}};
 }
 QJsonObject unavailable(const QString& id,const QString& label,const QString& provider,const QString& why){auto d=destination(id,label,provider,"untested");d["pageUnavailable"]=why;return d;}
-struct Item {QString name,type;qint64 bytes;QString caption,preview;bool available=true;QString reason;bool encryptedSource=false,protonSource=false;};
+// local: an image added from this computer, whose row names put.gd's own copy (council 2026-12-02).
+struct Item {QString name,type;qint64 bytes;QString caption,preview;bool available=true;QString reason;bool encryptedSource=false,protonSource=false,local=false;};
 QJsonObject answer(const QString& title,const QList<Item>& items,const QJsonArray& destinations,const QString& defaultProfile,const QJsonValue& encrypt=QJsonValue::Null,const QString& profile={}){
  QJsonArray rows,resolved;int n=0;
- for(const auto& item:items){++n;rows.append(QJsonObject{{"historyId",QString("synthetic-page-item-%1").arg(n)},{"caption",item.caption},{"name",item.name},{"type",item.type},{"bytes",item.bytes},{"sha256",QString(64,'0')}});
+ for(const auto& item:items){++n;
+  if(item.local)rows.append(QJsonObject{{"copyId",QString("%1").arg(n,32,10,QLatin1Char('0'))},{"caption",item.caption},{"name",item.name},{"type",item.type},{"bytes",item.bytes},{"sha256",QString(64,'0')}});
+  else rows.append(QJsonObject{{"historyId",QString("synthetic-page-item-%1").arg(n)},{"caption",item.caption},{"name",item.name},{"type",item.type},{"bytes",item.bytes},{"sha256",QString(64,'0')}});
   QJsonObject r{{"available",item.available},{"uploadedName",item.name},{"encryptedSource",item.encryptedSource},{"protonSource",item.protonSource},{"isVideo",item.type.startsWith("video/")}};
   if(!item.preview.isEmpty())r["previewPath"]=item.preview;if(!item.reason.isEmpty())r["reason"]=item.reason;resolved.append(r);}
  return QJsonObject{{"revision","synthetic-1"},{"draft",QJsonObject{{"title",title},{"profileId",profile},{"encrypt",encrypt},{"rows",rows},{"fromPage",""},{"editKind",""}}},{"rows",resolved},{"destinations",destinations},{"defaultProfileId",defaultProfile}};
@@ -623,7 +653,7 @@ int main(int argc,char** argv){
  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);
  // Diagnostics packages save into the catalog's temporary state; the upload
  // destination's check is answered here, so nothing reaches the network.
- DiagnosticsBundles bundles(operations,data.filePath("state"));bundles.setDestinationTest([](const QString&,std::function<void(Error)> done){done({});});fixture.server.setDiagnosticsBundles(&bundles);ErrorLog errorLog(operations);fixture.server.setErrorLog(&errorLog);JsonReply loadFolders;fixture.setup.setProviderSetup([&](const QString& kind,const Destination& destination,const QJsonObject&,JsonReply reply,auto){if(destination.providerId=="sftp"&&kind=="inspectAccount"){const auto key=destination.settings.value("keyFile").toString();reply({},{{"line",key.isEmpty()?QString("Connects to files.example.com:2222 as alice with key id_ed25519 (agent)"):"Connects to files.example.com:2222 as alice with key "+QFileInfo(key).fileName()}});return;}loadFolders=std::move(reply);});QJsonObject catalogUpdate,catalogText;fixture.server.setUiDiagnostics([&]{const QJsonObject available{{"available",true}};return QJsonObject{{"update",catalogUpdate},{"trayAvailable",true},{"capabilities",QJsonObject{{"text",catalogText},{"source",QJsonObject{{"adapter","gnome-wayland"},{"capture",QJsonObject{{"region",available},{"window",available},{"desktop",available}}}}},{"providers",QJsonObject{{"proton-drive",QJsonObject{}}}}}}};});fixture.session.refreshSnapshot();if(!waitUntil([&]{return fixture.session.diagnostics()["capabilities"].toObject()["providers"].toObject().contains("proton-drive");}))return 2;native.cover();MainWindow window(fixture.session);window.resize(1440,960);auto* catalogStatus=new QLabel("Synthetic catalog");Ui::role(catalogStatus,"meta");window.statusBar()->addPermanentWidget(catalogStatus);QObject::connect(&window,&MainWindow::settingsCreated,catalogStatus,[catalogStatus](SettingsWindow* settings){QObject::connect(settings,&SettingsWindow::viewStateChanged,catalogStatus,[catalogStatus,settings]{catalogStatus->setVisible(!settings->changesUnsaved());});});window.show();auto* list=window.findChild<QListView*>("historyList");if(!list||!waitUntil([&]{return list->model()->rowCount()==8;})){qCritical("Synthetic history did not load");return 2;}list->selectionModel()->select(list->model()->index(0,0),QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);list->setCurrentIndex(list->model()->index(0,0));
+ DiagnosticsBundles bundles(operations,data.filePath("state"));bundles.setDestinationTest([](const QString&,std::function<void(Error)> done){done({});});fixture.server.setDiagnosticsBundles(&bundles);ErrorLog errorLog(operations);fixture.server.setErrorLog(&errorLog);JsonReply loadFolders;fixture.setup.setProviderSetup([&](const QString& kind,const Destination& destination,const QJsonObject&,JsonReply reply,auto){if(destination.providerId=="sftp"&&kind=="inspectAccount"){const auto key=destination.settings.value("keyFile").toString();reply({},{{"line",key.isEmpty()?QString("Connects to files.example.com:2222 as alice with key id_ed25519 (agent)"):"Connects to files.example.com:2222 as alice with key "+QFileInfo(key).fileName()}});return;}loadFolders=std::move(reply);});QJsonObject catalogUpdate,catalogText;fixture.server.setUiDiagnostics([&]{const QJsonObject available{{"available",true}};return QJsonObject{{"update",catalogUpdate},{"trayAvailable",true},{"capabilities",QJsonObject{{"text",catalogText},{"source",QJsonObject{{"adapter","gnome-wayland"},{"capture",QJsonObject{{"region",available},{"window",available},{"desktop",available}}}}},{"providers",QJsonObject{{"proton-drive",QJsonObject{}}}},{"encryptedRegion",QJsonObject{{"shown",true},{"checkRequired",false},{"profileId","synthetic-proton"}}},{"uploadFiles",QJsonObject{{"encrypt",true},{"encryptedEntry",QJsonObject{{"shown",true}}}}}}}};});fixture.session.refreshSnapshot();if(!waitUntil([&]{return fixture.session.diagnostics()["capabilities"].toObject()["providers"].toObject().contains("proton-drive");}))return 2;native.cover();MainWindow window(fixture.session);window.resize(1440,960);auto* catalogStatus=new QLabel("Synthetic catalog");Ui::role(catalogStatus,"meta");window.statusBar()->addPermanentWidget(catalogStatus);QObject::connect(&window,&MainWindow::settingsCreated,catalogStatus,[catalogStatus](SettingsWindow* settings){QObject::connect(settings,&SettingsWindow::viewStateChanged,catalogStatus,[catalogStatus,settings]{catalogStatus->setVisible(!settings->changesUnsaved());});});window.show();auto* list=window.findChild<QListView*>("historyList");if(!list||!waitUntil([&]{return list->model()->rowCount()==8;})){qCritical("Synthetic history did not load");return 2;}list->selectionModel()->select(list->model()->index(0,0),QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);list->setCurrentIndex(list->model()->index(0,0));
  // The compact tier is shared API; show it before individual surfaces adopt it.
  {
   Ui::Surface specimen("bg");auto* rows=new QVBoxLayout(&specimen);rows->setContentsMargins(Ui::space(Ui::Space::xl),Ui::space(Ui::Space::xl),Ui::space(Ui::Space::xl),Ui::space(Ui::Space::xl));rows->setSpacing(Ui::space(Ui::Space::l));
@@ -748,15 +778,15 @@ int main(int argc,char** argv){
   // A shared S3 page with delete capabilities offers Delete from destination….
   if(!waitUntil([&]{auto* remove=view.findChild<QPushButton*>("deleteHistoryRemote");return remove&&remove->isVisible();})){qCritical("#2179 the shared page's inspector didn't offer Delete from destination…");return false;}
   if(!shoot("history-page-inspector"))return false;
-  drive({{"action","select"},{"ids",QJsonArray{"synthetic-page-failed-file"}}});if(!waitUntil([&]{return pageState()["inspector"].toObject()["recovery"].toString()=="Edit page";})||!shoot("history-page-failed"))return false;
-  // A page draft of four rows, as ui.snapshot reports it: Page draft (4) in the header, Add to page draft, and
-  // an item's reason it can't go on a page.
+  drive({{"action","select"},{"ids",QJsonArray{"synthetic-page-failed-file"}}});if(!waitUntil([&]{return pageState()["inspector"].toObject()["recovery"].toString()=="Edit album";})||!shoot("history-page-failed"))return false;
+  // An unfinished album of four rows, as ui.snapshot reports it: Add to unfinished album, and an item's reason it
+  // can't go in an album. History has no draft button (council 2026-12-02); the bar and the tray carry the count.
   {QJsonObject snapshot;pageFixture.server.dispatch({{"schemaVersion",1},{"requestId","page-draft"},{"session",pageFixture.server.socketPath()},{"method","ui.snapshot"},{"params",QJsonObject{}}},[&](Error error,QJsonObject data){if(!error)snapshot=data;});if(!waitUntil([&]{return !snapshot.isEmpty();}))return false;
    snapshot["pageDraft"]=QJsonObject{{"revision",7},{"rows",4}};pageFixture.session.applySnapshot(snapshot);}
   drive({{"action","select"},{"ids",QJsonArray{"synthetic-page-pdf-file"}}});if(!waitUntil([&]{return !pageState()["inspector"].toObject()["unavailableReason"].toString().isEmpty();})){qCritical("#2179 no pageAddable reason for an item with no copy left");return false;}if(!shoot("history-page-unavailable"))return false;
-  drive({{"action","clearSelection"}});if(!waitUntil([&]{return pageState()["draftButton"].toObject()["visible"].toBool();})||!shoot("history-page-draft-header"))return false;
-  drive({{"action","select"},{"ids",QJsonArray{"synthetic-page-notes-file","synthetic-page-untitled-file"}}});drive({{"action","closeDetails"}});if(!waitUntil([&]{const auto action=pageState()["action"].toObject();return action["label"]=="Add to page draft"&&action["enabled"].toBool();})||!shoot("history-page-add-to-draft"))return false;
-  drive({{"action","clearSelection"}});view.resize(1060,680);drive({{"action","inspect"}});if(!shoot("history-page-draft-narrow"))return false;view.resize(1440,960);
+  drive({{"action","clearSelection"}});if(!waitUntil([&]{return pageState()["unfinishedAlbumRows"].toInt()==4;}))return false;
+  drive({{"action","select"},{"ids",QJsonArray{"synthetic-page-notes-file","synthetic-page-untitled-file"}}});drive({{"action","closeDetails"}});if(!waitUntil([&]{const auto action=pageState()["action"].toObject();return action["label"]=="Add to unfinished album"&&action["enabled"].toBool();})||!shoot("history-page-add-to-draft"))return false;
+  drive({{"action","clearSelection"}});
   // The gallery: the badge sits at the picture's lower right, opposite the recovery action.
   drive({{"action","setView"},{"view","gallery"}});if(!shoot("history-page-gallery"))return false;drive({{"action","setView"},{"view","list"}});
   if(!capture)return true;
@@ -801,6 +831,15 @@ int main(int argc,char** argv){
   const QList<Item> large{{"clip.webm","video/webm",52LL*1024*1024,"The whole reset, start to finish.",preview(3)},{"capture-1.png","image/png",12LL*1024*1024,{},preview(4)},{"capture-2.png","image/png",7LL*1024*1024+200*1024,{},preview(5)}};
   if(!grabComposer("page-composer-over-limit",pagecatalog::answer("Reset a destination",large,{team},"synthetic-team",false)))return false;
   if(!grabComposer("page-composer-empty",pagecatalog::answer({},{},{team,proton},"synthetic-team")))return false;
+  // Council 2026-12-02: Make an album from images… chose four images and they are being copied (past 400 ms).
+  if(!grabComposer("page-composer-adding",pagecatalog::answer({},{},{team,proton},"synthetic-team"),{},[](PageComposer& c){c.addImages({"/home/synthetic/Pictures/a.png","/home/synthetic/Pictures/b.png","/home/synthetic/Pictures/c.png","/home/synthetic/Pictures/d.png"});}))return false;
+  // An unfinished album from Edit as new album, with images from this computer added to it: the quiet line names the
+  // album it came from, Add images… sits beside it, and the add's left-out files are named.
+  {QList<Item> local{guide[0],{"whiteboard.jpg","image/jpeg",2300000,"The plan on the whiteboard.",preview(6)},{"diagram.png","image/png",410000,{},preview(7)}};local[1].local=true;local[2].local=true;
+   auto unfinished=pagecatalog::answer("Reset a destination, second take",local,{team,proton},"synthetic-team",false,"synthetic-team");
+   auto draft=unfinished["draft"].toObject();draft["editKind"]="editAsNew";draft["fromPage"]="synthetic-page-reset-file";draft["fromTitle"]="Reset a destination";unfinished["draft"]=draft;
+   unfinished["added"]=2;unfinished["leftOut"]=QJsonArray{QJsonObject{{"path","/home/synthetic/Pictures/notes.txt"},{"name","notes.txt"},{"reason","not_image"}},QJsonObject{{"path","/home/synthetic/Pictures/panorama.png"},{"name","panorama.png"},{"reason","over_size_limit"},{"limitBytes",double(64LL*1024*1024)}}};
+   if(!grabComposer("page-composer-unfinished",unfinished,[&](PageComposer& c){c.showAdded(unfinished);}))return false;}
   // Proton Drive is the default and can't show pages, so the page goes to the first one that can; an item from
   // Proton Drive on a page that isn't encrypted is said under the band.
   QList<Item> fromProton{guide[0],guide[1]};fromProton[1].protonSource=true;
@@ -942,6 +981,11 @@ int main(int argc,char** argv){
  }
  if(!save("01-history-list"))return 2;
  if(!commandBand({{"80-command-band-1320",{1320,880}},{"80a-command-band-1440",{1440,880}},{"81-command-band-1060",{1060,680}}},"command-band-measurements.json"))return 2;
+ // Council 2026-12-02 (amendment 2): the unfinished album's badge on Make an album, its count and "•" for typed text only.
+ {const auto before=window.size();window.resize(1440,880);// A whole ui.snapshot with the draft's counts set, so the window keeps everything else the resident reports.
+  const auto draft=[&](int rows,bool typed){QJsonObject snapshot;fixture.server.dispatch({{"schemaVersion",1},{"requestId","album-badge"},{"session",fixture.server.socketPath()},{"method","ui.snapshot"},{"params",QJsonObject{}}},[&](Error error,QJsonObject data){if(!error)snapshot=data;});
+   if(!waitUntil([&]{return !snapshot.isEmpty();}))return false;snapshot["pageDraft"]=QJsonObject{{"revision",double(100+rows*2+typed)},{"rows",rows},{"typed",typed}};fixture.session.applySnapshot(snapshot);putgd::test::settle(60);return true;};
+  if(!draft(4,true)||!save("80b-command-band-album-badge")||!draft(0,true)||!save("80c-command-band-album-typed")||!draft(0,false))return 2;window.resize(before);putgd::test::settle(100);}
  // The split buttons' ▾ menus and the status band's capture delay, set and open.
  if(QGuiApplication::platformName()=="offscreen"){
   const auto popup=[&](QMenu* menu,QWidget* anchor,const QString& name){if(!menu||!anchor)return false;menu->popup(anchor->mapToGlobal(anchor->rect().bottomLeft()));putgd::test::settle(100);const auto image=steadyGrab(*menu);const auto rows=catalogMenuRows(*menu);QSaveFile controls(catalogShard().path(output,name+".controls.json"));if(!rows||!image.save(catalogShard().path(output,name+".png"))||!controls.open(QIODevice::WriteOnly)||controls.write(QJsonDocument(QJsonObject{{"width",menu->width()},{"height",menu->height()},{"class","QMenu"},{"controls",*rows},{"keys",QJsonArray{}}}).toJson())<=0||!controls.commit())return false;captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});menu->close();return true;};
@@ -950,6 +994,10 @@ int main(int argc,char** argv){
   // #2183: Capture region & edit's ▾: Capture scrolling region & edit, then the existing-image sources.
   {QToolButton* edit=nullptr;for(auto* button:window.findChildren<QToolButton*>("captureActionButton"))if(button->property("captureAction")=="edit")edit=button;
    if(!popup(window.findChild<QMenu*>("editSourceMenu"),edit,"84b-capture-edit-menu"))return 2;}
+  // Council 2026-12-02: Copy text's ▾ (Copy image from region), Upload clipboard's (Upload files…, Upload encrypted
+  // files…) and Make an album's (Make an album from images…). The encrypted rows show: the catalog's resident says so.
+  {const auto button=[&](const QString& action){QToolButton* found=nullptr;for(auto* candidate:window.findChildren<QToolButton*>("captureActionButton"))if(candidate->property("captureAction")==action)found=candidate;return found;};
+   if(!popup(window.findChild<QMenu*>("copyTextMenu"),button("text"),"84c-copy-text-menu")||!popup(window.findChild<QMenu*>("uploadClipboardMenu"),button("clipboard"),"84d-upload-clipboard-menu")||!popup(window.findChild<QMenu*>("albumMenu"),button("album"),"84e-album-menu"))return 2;}
   const auto delay=[&](int seconds){auto doc=settings.document();auto prefs=doc["preferences"].toObject();prefs["captureDelaySeconds"]=seconds;doc["preferences"]=prefs;if(!settings.save(doc,settings.revision()))return false;auto* control=window.findChild<QToolButton*>("captureDelayControl");return control&&waitUntil([&]{return control->text()==commandtext::delayTitle(seconds);});};
   const auto before=window.size();window.resize(1440,880);
   if(!delay(5)||!save("85-command-band-delay-set"))return 2;

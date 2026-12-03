@@ -96,6 +96,9 @@ public:
  // The update check's state (#293): a stable update shows a menu entry that
  // opens Settings; nightly updates show only in Settings.
  void setUpdateStatus(const QJsonObject& status);
+ // The album draft as PageService::snapshot() gives it ({revision, rows, typed}): the Make an album row reads
+ // "Continue album (N)" while it has rows or typed text.
+ void setPageDraft(const QJsonObject& snapshot);
  // "put.gd X is available", once per version; main wires UpdateService to it.
  void notifyUpdate(const QJsonObject& result);
  QString updateLabel() const {return updateLabel_;}
@@ -220,5 +223,6 @@ private:
 #endif
  std::unique_ptr<QMenu> menu_;
  QString updateLabel_;
+ QJsonObject pageDraft_; // setPageDraft
 };
 }

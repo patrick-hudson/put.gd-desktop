@@ -73,6 +73,14 @@ constexpr Row rows[] {
  /*51*/ {Kind::Command, "copyimage", "", 0, "copyimage"},
  // 52, Capture scrolling region & edit (#2183): under Capture region & edit.
  /*52*/ {Kind::Command, "scrolledit", "", 0, "scrolledit"},
+ // From 53, the agreed layout (council 2026-12-02): the Upload/Make group after Copy, and its rows.
+ /*53*/ {Kind::Separator, "", "", 0, "traySeparatorUpload"},
+ /*54*/ {Kind::Command, "upload-files", "", 0, "trayUploadFiles"},
+ // Shown where the file manager's encrypted entry is (OperationService::encryptedEntryState).
+ /*55*/ {Kind::Command, "upload-files-encrypted", "Upload encrypted files…", 0, "trayUploadEncryptedFiles"},
+ // Reads "Continue album (N)" while the album draft has items or typed text.
+ /*56*/ {Kind::Command, "album", "", 0, "trayAlbum"},
+ /*57*/ {Kind::Command, "album-images", "", 0, "trayAlbumImages"},
 };
 constexpr int total = sizeof(rows) / sizeof(rows[0]);
 // Output detail rows in order: the first six, then 38, 40 and 45.
@@ -93,11 +101,14 @@ QList<int> children(int id) {
   // Settings::actionTable() order with a separator at each group boundary,
   // the two capture settings, the window and the update, and Quit.
   QList<int> result{42, 43, 19, 20, 22, 21};
+  // The separators that open Edit/Record, Copy and Upload/Make.
+  static const QList<int> boundaries{6, 10, 53};
   int group = 0;
   for (const auto& command : Settings::actionTable()) {
-   if (command.group != group) { result.append(group == 0 ? 6 : 10); group = command.group; }
+   if (command.group != group) { result.append(boundaries.value(command.group - 1)); group = command.group; }
    for (int child = 1; child <= total; ++child) if (row(child).parent == 0 && row(child).kind == Kind::Command && QLatin1String(row(child).action) == command.action) result.append(child);
    if (command.action == "region") result.append(50);
+   if (command.action == "upload-files") result.append(55);
    // Edit image ▸ closes the editing commands: after Capture region & edit and Capture scrolling region & edit.
    if (command.action == "scrolledit") result.append(13);
   }
@@ -115,7 +126,7 @@ Shown shown(int id, const State& state) {
  if (id == 0) return s;
  const auto& r = row(id);
  const auto command = QString::fromLatin1(r.action);
- s.label = Settings::shortcutOrder().contains(command) ? Settings::actionLabel(command) : QString::fromUtf8(r.label);
+ s.label = Settings::actionGroup(command) >= 0 ? Settings::actionLabel(command) : QString::fromUtf8(r.label);
  if (r.kind == Kind::Info) s.enabled = false;
  if (Settings::shortcutOrder().contains(command)) s.shortcut = state.shortcuts.value(command);
  const bool block = !state.recording.isEmpty() || !state.upload.isEmpty() || state.attention;
@@ -131,11 +142,19 @@ Shown shown(int id, const State& state) {
  case 33: s.label = commandtext::delayTitle(state.delay); break;
  case 44: s.label = commandtext::hotkeysImmediate(); s.conditional = true; s.visible = state.delay > 0 && !state.hotkeysDelay; break;
  case 50: s.conditional = true; s.visible = state.encryptedRegion; break;
+ case 55: s.conditional = true; s.visible = state.encryptedUpload; break;
+ case 56: if (const auto shown = unfinishedAlbum(state); !shown.isEmpty()) s.label = shown; break;
  default: break;
  }
  if (r.kind == Kind::Choice) { const int seconds = command.mid(6).toInt(); s.label = commandtext::delayChoice(seconds); s.toggle = seconds == state.delay ? 1 : 0; }
  if (const int index = outputIndex(id); index >= 0) { s.label = state.outputRows.value(index); s.conditional = true; s.visible = index < state.outputRows.size(); }
  return s;
+}
+
+QString unfinishedAlbum(const State& state) {
+ // The count alone: Omarchy's tray card shows about 20 characters of a row, and the count must survive it
+ if (state.albumItems > 0) return QStringLiteral("Continue album (%1)").arg(state.albumItems);
+ return state.albumTyped ? QStringLiteral("Continue album") : QString{};
 }
 
 bool dispatches(int id, const State& state) {

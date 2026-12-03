@@ -26,7 +26,8 @@ namespace putgd {
 class FileDialog final:public QObject {
  Q_OBJECT
 public:
- enum class Mode { Open, Save, Folder };
+ // OpenMany: several existing files at once (portal multiple, QFileDialog::ExistingFiles).
+ enum class Mode { Open, Save, Folder, OpenMany };
  struct Filter { QString label; QStringList patterns; };
  struct Options {
   Mode mode=Mode::Open;
@@ -40,8 +41,9 @@ public:
  struct Result {
   enum class Status { Chosen, Cancelled, Failed };
   Status status=Status::Cancelled;
-  QString path;  // Chosen: the local path
+  QString path;  // Chosen: the local path (OpenMany: the first)
   QString error; // Failed: why, in words for the person
+  QStringList paths; // Chosen: every chosen local path, in the chooser's order (one for the other modes)
   bool chosen()const{return status==Status::Chosen;}
   bool failed()const{return status==Status::Failed;}
  };
@@ -51,11 +53,13 @@ public:
  // Opens the chooser for owner's window, modal like QFileDialog::exec; false
  // (and nothing opens) while one is already open.
  bool open(const Options& options,Done done);
+ // The window the next chooser opens for (it stays this object's QObject parent).
+ void setOwner(QWidget* owner);
  bool isOpen()const{return phase_!=Phase::Idle;}
  // Closes the open chooser as a cancel (the portal's Request.Close).
  void cancel();
  // {open, mode, title, backend portal|fallback, parentWindow, fallbackReason,
- // last {status chosen|cancelled|failed, backend, path, fallbackReason}}, for
+ // last {status chosen|cancelled|failed, backend, path, paths (OpenMany), fallbackReason}}, for
  // the windows' inspect and MCP.
  QJsonObject state()const;
  // The open fallback dialog, if that is what is showing (tests).
@@ -80,7 +84,7 @@ private:
  void requestPortal();
  void abandonPortal();
  void openFallback(const QString& reason);
- void finish(const QString& status,const QString& path,const QString& error={});
+ void finish(const QString& status,const QStringList& paths,const QString& error={});
  void subscribe(const QString& handle);
  void unsubscribe();
  void closeRequest(const QString& handle);

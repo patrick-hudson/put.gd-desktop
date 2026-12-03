@@ -347,7 +347,9 @@ void historyWhere(const HistoryQuery& query,QString& where,QVariantList& values)
  else filter("remote_status",query.remoteStatus);
  if(!query.from.isEmpty()) {where+=" AND created>=?";values.append(query.from);}if(!query.to.isEmpty()) {where+=" AND created<=?";values.append(query.to);}
  if(!query.afterId.isEmpty()) {where+=" AND (created<? OR (created=? AND id>?))";values<<query.afterCreated<<query.afterCreated<<query.afterId;}
- if(!query.search.isEmpty()) {where+=" AND name LIKE ? ESCAPE '\\'";auto escaped=query.search;escaped.replace("\\","\\\\");escaped.replace("%","\\%");escaped.replace("_","\\_");values.append("%"+escaped+"%");}
+ // History shows an untitled album shared before albums were called that ("Page · 3 items") as "Album · 3 items"
+ // (HistoryModel::shownName), so the search matches that shown name too.
+ if(!query.search.isEmpty()) {where+=" AND (name LIKE ? ESCAPE '\\' OR (mime='application/vnd.putgd.page' AND name LIKE 'Page · %' AND COALESCE(trim(json_extract(data,'$.page.manifest.title')),'')='' AND 'Album · '||substr(name,8) LIKE ? ESCAPE '\\'))";auto escaped=query.search;escaped.replace("\\","\\\\");escaped.replace("%","\\%");escaped.replace("_","\\_");values.append("%"+escaped+"%");values.append("%"+escaped+"%");}
 }
 }
 HistoryPage HistoryStore::list(const HistoryQuery& query) const {

@@ -136,7 +136,7 @@ public:
  // covered copy. The page job checks size and SHA-256 again while it reads.
  // offset >= 0: the bytes are a slice of another page's retained bundle or kept copy at `path`; sharePage copies them into the new
  // page's own folder (and checks their SHA-256) before anything else uses them.
- struct PageSource {QString historyId,operationId,path,sha256,name,type,caption,pageSource,coveredPath;qint64 bytes=0,offset=-1;bool video=false,covered=false;};
+ struct PageSource {QString historyId,operationId,path,sha256,name,type,caption,pageSource,coveredPath;qint64 bytes=0,offset=-1;bool video=false,covered=false,copy=false;};
  // What PageService admitted: the sources in order, the manifest, the destination and encryption, and the
  // draft it came from (empty for page.share with items). `composer`: the draft returns to the composer if the
  // sensitive text check is cancelled or fails.
@@ -212,6 +212,16 @@ public:
  // destination, private sharing and several destinations without a capture default show it, and
  // choosing it says what to change.
  QJsonObject encryptedEntryState() const;
+ // Council 2026-12-02: the view Upload files… (encrypt: Upload encrypted files…) opens from the bar, the tray and
+ // ui.show, decided before any picker opens so a choice of files is never wasted: "uploadFiles" or
+ // "uploadFiles:encrypted" for the picker; "encryptedLinks:<profileId>" with the encrypt_check_required refusal when
+ // the destination's check must pass first (#2118/#2119, as the file manager's entry); else the refusal alone (no
+ // destination for the file manager's route, or one that can't encrypt).
+ QString uploadFilesView(bool encrypt,Error& refusal);
+ // #2079/#2118: Capture region (encrypted), in the tray and Capture region's ▾: {shown, checkRequired, profileId}.
+ // It shows where the region route can encrypt, or encrypts by default and its check needs Test upload and link;
+ // with checkRequired, choosing it opens that destination's Encrypted links card instead of capturing.
+ QJsonObject encryptedRegionEntry() const;
  // #2145: why this destination can never make encrypted links (its provider's encryptUnavailable),
  // empty where it can. ui.encryptedLinks show refuses with it while the mode is off, as Settings
  // shows no card there.
@@ -616,8 +626,9 @@ private:
  void releasePagePins(const QString& id);
  // Edit page of a failed page was shared again as a new page: that page's row says so.
  void markSharedAgain(const QString& id);
- // Copies `bytes` at `offset` of a page's retained bundle into a new private file (Edit as new page).
- static bool copySlice(const QString& from,qint64 offset,qint64 bytes,const QString& to);
+ // Copies `bytes` at `offset` of a page's retained bundle into a new private file (Edit as new page). `link`: `from` is
+ // an album's own copy of an image from this computer, which may become the new file's second name instead.
+ static bool copySlice(const QString& from,qint64 offset,qint64 bytes,const QString& to,bool link=false);
  // #2134: saves one report the check's helper handed over, then answers it.
  void saveFalseAlarm(const QString& id,EditorSession::Report,QJsonObject resident,std::function<void(Error,QJsonObject)> done);
  // Encrypts the items of an upload that are to be encrypted and not yet (#2079). False when the

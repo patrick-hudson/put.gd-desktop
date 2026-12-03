@@ -147,9 +147,19 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  }
  if(method=="ui.show") {
   // updates: Settings scrolled to Updates, as the rail's Update available link opens it (#293).
-  if(!fields(p,{"view"})||!QStringList{"settings","updates","history","activity","destinations","about","editFile","errors"}.contains(p["view"].toString())){reply(invalid(),{});return;}
+  // Council 2026-12-02: uploadFiles (encrypt: Upload encrypted files…) and albumImages open their pickers.
+  if(!fields(p,{"view"},{"encrypt"})||!QStringList{"settings","updates","history","activity","destinations","about","editFile","errors","uploadFiles","albumImages"}.contains(p["view"].toString())
+     ||(p.contains("encrypt")&&(p["view"]!="uploadFiles"||!p["encrypt"].isBool()))){reply(invalid(),{});return;}
   if(!uiActivation_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
-  const auto view=p["view"].toString();uiActivation_(view,[reply=std::move(reply),view](Error error){reply(error,{{"shown",view}});});return;
+  auto view=p["view"].toString();
+  // The bar, the tray and agents decide alike (OperationService::uploadFilesView): an encrypted upload whose check
+  // hasn't passed opens that destination's Encrypted links card and answers its refusal; nothing else opens.
+  if(view=="uploadFiles"){
+   Error refusal;view=operations_.uploadFilesView(p["encrypt"].toBool(),refusal);
+   if(view.isEmpty()){reply(refusal,{});return;}
+   if(refusal){uiActivation_(view,[reply=std::move(reply),refusal](Error error){reply(error?error:refusal,{});});return;}
+  }
+  uiActivation_(view,[reply=std::move(reply),view](Error error){reply(error,{{"shown",view.section(':',0,0)}});});return;
  }
  // Drives the open Settings window the way a user does (Move up / Move down).
  if(method=="ui.moveDestination") {
@@ -232,7 +242,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  }
  // Share as one page (#2179). Every field is checked here; unknown fields are refused.
  if(method=="page.share"||method=="page.inspect"||method=="page.draft"||method=="page.addToDraft") {
-  if(!pages_){reply({"page_unavailable","This resident can't share pages.",{}},{});return;}
+  if(!pages_){reply({"page_unavailable","This resident can't share albums.",{}},{});return;}
   const auto oneLine=[](const QString& text){return !text.contains('\n')&&!text.contains('\r');};
   if(method=="page.share") {
    const auto whole=[&](const char* key){return p[key].isDouble()&&p[key].toDouble()>=0&&p[key].toDouble()==double(p[key].toInteger());};
@@ -267,6 +277,13 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
    if(!valid){reply(invalid(),{});return;}
    pages_->draft(action,p,std::move(reply));return;
   }
+  // Exactly one of historyIds (History items) and paths (images on this computer, each an absolute path), with the
+  // same answer.
+  if(fields(p,{"paths"})){
+   if(!p["paths"].isArray()||p["paths"].toArray().isEmpty()||p["paths"].toArray().size()>PageService::maximumPaths){reply(invalid(),{});return;}
+   QStringList paths;for(const auto& path:p["paths"].toArray()){const auto text=path.toString();if(!path.isString()||text.isEmpty()||text.size()>4096||!text.startsWith('/')||text.contains(QChar(0))){reply(invalid(),{});return;}paths.append(text);}
+   pages_->addImages(paths,std::move(reply));return;
+  }
   if(!fields(p,{"historyIds"})||!p["historyIds"].isArray()||p["historyIds"].toArray().isEmpty()||p["historyIds"].toArray().size()>PageService::maximumAdd){reply(invalid(),{});return;}
   QStringList ids;for(const auto& id:p["historyIds"].toArray()){if(!id.isString()||id.toString().isEmpty()||id.toString().size()>128){reply(invalid(),{});return;}ids.append(id.toString());}
   pages_->addToDraft(ids,std::move(reply));return;
@@ -278,6 +295,9 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   static const QStringList actions{"open","inspect","add","move","remove","removeUnavailable","replaceEarlier","caption","title","destination","encrypt","discard","share","close","editPage"};
   const auto action=p["action"].toString();
   auto rest=p;rest.remove("action");
+  // add takes images on this computer (paths) in place of History items.
+  const bool addPaths=action=="add"&&p.contains("paths")&&!p.contains("historyIds");
+  if(addPaths){rest.remove("paths");rest["historyIds"]=QJsonArray{};}
   const auto index=[&p](const QString& key){const auto v=p[key];return v.isDouble()&&v.toDouble()==double(v.toInteger())&&v.toInteger()>=0&&v.toInteger()<PageService::maximumItems;};
   bool valid=p["action"].isString()&&actions.contains(action)&&fields(rest,required.value(action),optional.value(action));
   if(valid&&p.contains("confirm"))valid=p["confirm"].isBool();
@@ -289,7 +309,8 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(valid&&action=="title")valid=p["text"].isString()&&p["text"].toString().size()<=PageService::maximumTitle&&!p["text"].toString().contains('\n')&&!p["text"].toString().contains('\r');
   if(valid&&action=="destination")valid=string(p,"profileId",64);
   if(valid&&action=="editPage")valid=string(p,"id",128);
-  if(valid&&action=="add"){const auto ids=p["historyIds"].toArray();valid=p["historyIds"].isArray()&&!ids.isEmpty()&&ids.size()<=PageService::maximumAdd;for(const auto& id:ids)valid=valid&&id.isString()&&!id.toString().isEmpty()&&id.toString().size()<=128;}
+  if(valid&&action=="add"&&addPaths){const auto paths=p["paths"].toArray();valid=p["paths"].isArray()&&!paths.isEmpty()&&paths.size()<=PageService::maximumPaths;for(const auto& path:paths)valid=valid&&path.isString()&&path.toString().startsWith('/')&&path.toString().size()<=4096&&!path.toString().contains(QChar(0));}
+  else if(valid&&action=="add"){const auto ids=p["historyIds"].toArray();valid=p["historyIds"].isArray()&&!ids.isEmpty()&&ids.size()<=PageService::maximumAdd;for(const auto& id:ids)valid=valid&&id.isString()&&!id.toString().isEmpty()&&id.toString().size()<=128;}
   if(!valid){reply(invalid(),{});return;}
   if(!uiCommand_||!uiActivation_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
   if(action=="open"||action=="editPage"){
@@ -693,7 +714,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  // #259: open, inspect or cancel a file chooser in the open put.gd window, as its
  // button opens it: the desktop's own through the XDG portal, or the fallback.
  if(method=="ui.fileDialog") {
-  static const QStringList dialogs{"editImage","historySaveAs","outputFolder","diagnosticsFolder","sftpKey"};
+  static const QStringList dialogs{"editImage","historySaveAs","outputFolder","diagnosticsFolder","sftpKey","uploadFiles","albumImages"};
   static const QStringList actions{"open","inspect","cancel"};
   static const QStringList folderFields{"root","images","videos","text","other"};
   const auto dialog=p["dialog"].toString();
@@ -701,6 +722,9 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
      ||(p.contains("field")&&(dialog!="outputFolder"||!string(p,"field",16)||!folderFields.contains(p["field"].toString())))
      ||(p.contains("id")&&(dialog!="historySaveAs"||!string(p,"id",128)))){reply(invalid(),{});return;}
   if(!uiCommand_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
+  // Upload files… opens only where its route can take the files, as ui.show uploadFiles; the encrypted picker opens
+  // through ui.show uploadFiles encrypt, which runs the destination's check first.
+  if(dialog=="uploadFiles"&&p["action"]=="open"){Error refusal;if(operations_.uploadFilesView(false,refusal).isEmpty()){reply(refusal,{});return;}}
   uiCommand_("fileDialog",p,std::move(reply));return;
  }
  // Where a package would upload and whether that destination works now.

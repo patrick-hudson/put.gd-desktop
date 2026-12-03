@@ -689,7 +689,10 @@ int main(int argc,char* argv[]) {
  // on, and running ones have their helpers killed (#1602).
  const auto quitApplication=[&]{history.stopDeletions();ui.shutdown([&]{app.quit();});};
  QTimer startupRecovery;startupRecovery.setSingleShot(true);startupRecovery.setTimerType(Qt::PreciseTimer);
- putgd::TrayController tray(operations,[&](const QString& requested,const QString& activationToken){startupRecovery.stop();ui.activate(requested,{},activationToken);},quitApplication);
+ // A window that refuses to open (a picker already open) says why in the tray, as the tray's other refusals do. A helper
+ // that failed already reports through ui.failure below, and one that is stopping is put.gd quitting: neither repeats.
+ putgd::TrayController tray(operations,[&](const QString& requested,const QString& activationToken){startupRecovery.stop();
+  ui.activate(requested,[&](putgd::Error error){const auto state=ui.status().value("state").toString();if(error&&state!="failed"&&state!="stopping")tray.notifyFailure(error);},activationToken);},quitApplication);
  // Native shortcuts use the tray feedback with selection-safe re-entry handling.
  const auto requested=[&tray,&recordingShortcut](const QString& action){if(!recordingShortcut)tray.invokeShortcut(action);};
 #ifdef PUTGD_NATIVE_X11
@@ -774,6 +777,8 @@ int main(int argc,char* argv[]) {
  QObject::connect(&updates,&putgd::UpdateService::changed,&ui,&putgd::UiProcessController::invalidate);
  QObject::connect(&errorLog,&putgd::ErrorLog::changed,&ui,&putgd::UiProcessController::invalidate);
  QObject::connect(&pages,&putgd::PageService::draftChanged,&ui,[&ui](qint64){ui.invalidate();});
+ // The tray's Make an album row counts the unfinished album (council 2026-12-02).
+ QObject::connect(&pages,&putgd::PageService::draftChanged,&tray,[&tray,&pages](qint64){tray.setPageDraft(pages.snapshot());});tray.setPageDraft(pages.snapshot());
  // A composer page whose check was cancelled or failed: its draft is back, and the composer says nothing was shared.
  pages.setUiActivation([&ui](const QString& view){ui.activate(view,{});});
  tray.setErrorLog(&errorLog);

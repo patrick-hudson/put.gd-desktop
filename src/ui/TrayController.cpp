@@ -472,7 +472,7 @@ QString TrayController::completionTitle(const QJsonObject& operation) {
  const bool copiedEncrypted=copyInfo.contains("encrypted")?copyInfo["encrypted"].toBool():encrypted;
  const int copiedLinks=copyInfo.contains("copied")?copyInfo["copied"].toInt():int(items.size());
  // #2179: a page says "page" where an upload says "link"; not copied, it keeps the upload's wording.
- if(!problem&&operation["action"]=="page")return operation["copyStatus"]=="copied"?QString(copiedEncrypted?"Encrypted page link copied":"Page link copied"):QString("Upload complete");
+ if(!problem&&operation["action"]=="page")return operation["copyStatus"]=="copied"?QString(copiedEncrypted?"Encrypted album link copied":"Album link copied"):QString("Upload complete");
  if(!problem)return localOnly?QString("Saved locally"):copiedEncrypted&&operation["copyStatus"]=="copied"?QString(copiedLinks>1?"Encrypted links copied":"Encrypted link copied"):QString("Upload complete");
  if((localFailed&&localOnly)||operation["error"].toObject()["code"]=="archive_failed")return "Local save failed";
  return "Finished with errors";
@@ -496,7 +496,7 @@ QString TrayController::completionMessage(const QJsonObject& operation,bool hasL
  const bool copiedEncrypted=copyInfo.contains("encrypted")?copyInfo["encrypted"].toBool():encrypted;
  const QString oneAtATime=links>1&&copyInfo["separately"].toBool()?QStringLiteral(" one at a time"):QString();
  const bool page=operation["action"]=="page";
- QString copied=copy=="copied"&&page?(copiedEncrypted?QStringLiteral("Encrypted page link copied to clipboard."):QStringLiteral("Page link copied to clipboard."))+(copiedEncrypted&&passphrase?QStringLiteral(" Send the passphrase separately."):QString()):
+ QString copied=copy=="copied"&&page?(copiedEncrypted?QStringLiteral("Encrypted album link copied to clipboard."):QStringLiteral("Album link copied to clipboard."))+(copiedEncrypted&&passphrase?QStringLiteral(" Send the passphrase separately."):QString()):
   copy=="copied"?(localOnly?"Result copied to clipboard.":copiedEncrypted?(links>1?QStringLiteral("%1 encrypted links copied to clipboard%2.").arg(links).arg(oneAtATime):QStringLiteral("Encrypted link copied to clipboard."))+(passphrase?QStringLiteral(" Send the passphrase separately."):QString()):links>1?QStringLiteral("%1 links copied to clipboard%2.").arg(links).arg(oneAtATime):QStringLiteral("Link copied to clipboard.")):copy=="failed"?(localOnly?"Couldn't copy the result.":wanted>1?"Couldn't copy the links.":"Couldn't copy the link."):
   copy=="suppressed"?(localOnly?"Result not copied because your clipboard changed. Copy it from History.":wanted>1?"Links not copied because your clipboard changed. Copy them from History.":"Link not copied because your clipboard changed. Copy it from History."):
   // #2289: each_link copied some of several links, then a clipboard change or a failed copy stopped the rest.
@@ -515,7 +515,7 @@ QString TrayController::completionMessage(const QJsonObject& operation,bool hasL
  const QString originalNote=operation["sensitive"].toObject()["original"].toObject()["status"]=="failed"?QStringLiteral("Couldn't save the unredacted original locally."):QString();
  if(!QStringList{"failed","partial","interrupted"}.contains(state)) {
   if(localOnly)return "Saved locally"+(copy=="copied"?QString(" and copied to clipboard."):copy=="failed"?QString(", but couldn't copy the result."):copy=="suppressed"?QString(", but not copied because your clipboard changed. Copy it from History."):QString("."));
-  QStringList parts{page?QString("Page uploaded."):items.size()>1?QString("%1 files uploaded.").arg(items.size()):QString("Uploaded.")};
+  QStringList parts{page?QString("Album uploaded."):items.size()>1?QString("%1 files uploaded.").arg(items.size()):QString("Uploaded.")};
   // #1820: what the sensitive text check covered on its own, never after a check that couldn't finish.
   if(const auto sensitive=operation["sensitive"].toObject();sensitive["complete"].toBool(false))if(const auto covered=coveredSentence(sensitive["covered"].toObject());!covered.isEmpty())parts.append(covered);
   if(!originalNote.isEmpty())parts.append(originalNote);
@@ -590,7 +590,7 @@ void TrayController::retintMenu() {
  const auto tint=Theme::trayTints(panel_.light()).idle;
  // Menu entry IDs name actions, not glyphs: map each one, so an ID without its
  // own IconArt glyph never falls back to the generic file.
- static const QHash<QString,QString> glyphs{{"region","region"},{"repeat","refresh"},{"edit","edit"},{"edit-sources","edit"},{"window","window"},{"monitor","monitor"},{"desktop","desktop"},{"scroll","scroll"},{"scrolledit","scroll"},{"text","copy-text"},{"copyimage","copy-image"},{"record","record"},{"clipboard","clipboard"},{"preferences","preferences"},{"history","history"},{"update","download"}};
+ static const QHash<QString,QString> glyphs{{"region","region"},{"trayRegionEncrypted","lock"},{"repeat","refresh"},{"edit","edit"},{"edit-sources","edit"},{"window","window"},{"monitor","monitor"},{"desktop","desktop"},{"scroll","scroll"},{"scrolledit","scroll"},{"text","copy-text"},{"copyimage","copy-image"},{"record","record"},{"clipboard","clipboard"},{"preferences","preferences"},{"history","history"},{"update","download"},{"trayUploadFiles","upload"},{"trayUploadEncryptedFiles","lock"},{"trayAlbum","page-stack"},{"trayAlbumImages","images"}};
  for(auto* action:std::as_const(menuRows_))if(const auto glyph=glyphs.value(action->data().toString());!glyph.isEmpty())action->setIcon(Ui::icon(glyph,tint));
 }
 QJsonObject TrayController::trayTint()const {
@@ -599,6 +599,9 @@ QJsonObject TrayController::trayTint()const {
 QJsonObject TrayController::trayMenuState()const {
  auto state=native_?native_->menuActivity():QJsonObject{{"native",false}};
  state["settle"]=menuSettle_.state();
+ // The unfinished album the Make an album row and the bar's badge count (council 2026-12-02), and the row's text.
+ {traymenu::State album;album.albumItems=pageDraft_.value("rows").toInt();album.albumTyped=pageDraft_.value("typed").toBool();const auto label=traymenu::unfinishedAlbum(album);
+  state["album"]=QJsonObject{{"items",album.albumItems},{"typed",album.albumTyped},{"label",label.isEmpty()?Settings::actionLabel("album"):label}};}
  return state;
 }
 QJsonObject TrayController::trayIconState()const {
@@ -634,7 +637,11 @@ void TrayController::refreshMenu() {
  state.delay=settings.captureDelaySeconds;state.hotkeysDelay=settings.captureDelayShortcuts;state.update=updateLabel_;
  // #2118: the row also shows when the destination encrypts by default but its check no longer passes;
  // selecting it then opens that destination's Encrypted links card instead of capturing.
- {const auto encrypt=operations_.encryptStateFor("region");state.encryptedRegion=encrypt["available"].toBool()||(encrypt["checkRequired"].toBool()&&encrypt["setting"].toString("off")!="off");}
+ state.encryptedRegion=operations_.encryptedRegionEntry()["shown"].toBool();
+ // Council 2026-12-02: Upload encrypted files… shows where the file manager's encrypted entry does, and the
+ // Make an album row counts the unfinished album.
+ state.encryptedUpload=operations_.encryptedEntryState()["shown"].toBool();
+ state.albumItems=pageDraft_.value("rows").toInt();state.albumTyped=pageDraft_.value("typed").toBool();
 #ifdef Q_OS_LINUX
  if(native_){native_->setMenu(state);return;}
 #endif
@@ -810,6 +817,17 @@ void TrayController::runCommand(const QString& action) {
   else invokeAction("region", false, {{"encrypt", true}});
  }
  else if (action == "edit-file") showView("editFile");
+ // Council 2026-12-02: the picker for Upload files…, decided as ui.show decides it (OperationService::uploadFilesView):
+ // an encrypted upload whose destination's check hasn't passed opens its Encrypted links card instead, and a route
+ // that can't take the files says why; nothing uploads unencrypted.
+ else if (action == "upload-files" || action == "upload-files-encrypted") {
+  Error refusal;const auto view = operations_.uploadFilesView(action == "upload-files-encrypted", refusal);
+  if (!view.isEmpty()) showView(view);
+  else if (refusal) notifyFailure(refusal);
+ }
+ // The album composer on the current draft, and the image picker that adds to it.
+ else if (action == "album") showView("page");
+ else if (action == "album-images") showView("albumImages");
  else if (action == "capture-settings") showView("captureSettings");
  else if (action == "settings") showSettings();
  else if (action == "history") showHistory();
@@ -818,6 +836,10 @@ void TrayController::runCommand(const QString& action) {
  // Lands on Settings → General → Updates with its action focused, not the first settings page.
  else if (action == "update") showView("updates");
  else if (action == "quit") { const auto quit = quit_; quit(); }
+}
+void TrayController::setPageDraft(const QJsonObject& snapshot) {
+ if(snapshot==pageDraft_)return;
+ pageDraft_=snapshot;refreshMenu();
 }
 void TrayController::showView(const QString& view) {
  const auto open = openView_;

@@ -65,7 +65,7 @@ SensitivePrompt::SensitivePrompt(Model model,QWidget* parent)
  if(!covers.isEmpty())body=(body.isEmpty()?QString():body+" ")+QStringLiteral("put.gd already covered %1.").arg(covers);
  if(!complete)body=(body.isEmpty()?QString():body+" ")+sensitiveReasonText(model_.findings.reason);
  // #2179: a page is shared, not uploaded, as the person sees it.
- body+=!model_.page.isEmpty()?QStringLiteral(" This page hasn't been shared yet."):model_.file.isEmpty()?QStringLiteral(" It hasn't been uploaded."):QStringLiteral(" Nothing has been uploaded yet.");
+ body+=!model_.page.isEmpty()?QStringLiteral(" This album hasn't been shared yet."):model_.file.isEmpty()?QStringLiteral(" It hasn't been uploaded."):QStringLiteral(" Nothing has been uploaded yet.");
  auto* text=Ui::label(body.trimmed(),"body",this);text->setTextFormat(Qt::PlainText);text->setObjectName("sensitiveSummary");text->setWordWrap(true);box->addWidget(text);
  // A file-manager selection is answered as a whole: the editor edits one image.
  // A name with no spaces doesn't wrap: it is shortened in the middle to the panel's width.
@@ -75,7 +75,7 @@ SensitivePrompt::SensitivePrompt(Model model,QWidget* parent)
   const auto rest=page?QString()
    :(model_.redactAllowed?QStringLiteral(" · Redact and upload or Upload anyway accepts this file and checks the rest. Cancel uploads none of the selected files."):QStringLiteral(" · Upload anyway accepts this file and checks the rest. Cancel uploads none of the selected files."));
   file->setText(file->fontMetrics().elidedText(model_.file,Qt::ElideMiddle,inner)+rest);file->setTextFormat(Qt::PlainText);file->setObjectName("sensitiveFile");file->setWordWrap(true);box->addWidget(file);}
- if(page){auto* note=Ui::label(model_.page=="row"?QStringLiteral("Your choice applies to this item. Cancel shares nothing. The draft stays on this page's History row behind Edit page."):QStringLiteral("Your choice applies to this item. Cancel shares nothing. Your page draft stays."),"meta",this);
+ if(page){auto* note=Ui::label(model_.page=="row"?QStringLiteral("Your choice applies to this item. Cancel shares nothing. The album stays on its History row behind Edit album."):QStringLiteral("Your choice applies to this item. Cancel shares nothing. Your unfinished album stays."),"meta",this);
   note->setTextFormat(Qt::PlainText);note->setObjectName("sensitivePageNote");note->setWordWrap(true);box->addWidget(note);}
  if(!model_.preview.isNull()){
   // The capture as Redact and upload sends it (and Open in editor starts it), scaled down; no text is shown apart from the pixels.
@@ -88,7 +88,7 @@ SensitivePrompt::SensitivePrompt(Model model,QWidget* parent)
   // #2134: a quiet way to say the check was wrong. It saves a report for diagnostics and leaves the choices as they are.
   auto* line=new QHBoxLayout;line->setSpacing(space(Space::s));line->addWidget(caution,1);
   falseAlarm_=new QPushButton(QStringLiteral("Not sensitive"),this);falseAlarm_->setObjectName("sensitiveFalseAlarm");Ui::role(falseAlarm_,"quiet");falseAlarm_->setAutoDefault(false);
-  falseAlarm_->setToolTip(page?QStringLiteral("Save a report for diagnostics that this item isn't sensitive. It changes nothing on the page. Sharing still waits for your choice."):QStringLiteral("Save a report for diagnostics that this isn't sensitive. The upload still waits for your choice."));falseAlarm_->setAccessibleDescription(falseAlarm_->toolTip());
+  falseAlarm_->setToolTip(page?QStringLiteral("Save a report for diagnostics that this item isn't sensitive. It changes nothing in the album. Sharing still waits for your choice."):QStringLiteral("Save a report for diagnostics that this isn't sensitive. The upload still waits for your choice."));falseAlarm_->setAccessibleDescription(falseAlarm_->toolTip());
   connect(falseAlarm_,&QPushButton::clicked,this,[this]{if(!decided_&&falseAlarmState_!="saving"&&falseAlarmState_!="saved")emit falseAlarmRequested();});
   line->addWidget(falseAlarm_,0,Qt::AlignVCenter);box->addLayout(line);
   falseAlarmLine_=Ui::label(QString(),"secondary",this);falseAlarmLine_->setObjectName("sensitiveFalseAlarmLine");falseAlarmLine_->setTextFormat(Qt::PlainText);falseAlarmLine_->setWordWrap(true);falseAlarmLine_->hide();box->addWidget(falseAlarmLine_);
@@ -97,7 +97,7 @@ SensitivePrompt::SensitivePrompt(Model model,QWidget* parent)
  // #1898: four choices. Cancel and Open in editor on the left, Upload anyway and the primary Redact and upload on
  // the right: one row where it fits the screen, else the right pair on a row of its own under the left pair, else
  // one button a row.
- cancel_=new QPushButton(QStringLiteral("Cancel"),this);cancel_->setObjectName("sensitiveCancel");cancel_->setToolTip(page?(model_.page=="row"?QStringLiteral("Cancel sharing this page. The draft stays on its History row."):QStringLiteral("Cancel sharing this page. Your draft stays.")):QStringLiteral("Cancel upload. Saves locally if Keep a local copy is on."));
+ cancel_=new QPushButton(QStringLiteral("Cancel"),this);cancel_->setObjectName("sensitiveCancel");cancel_->setToolTip(page?(model_.page=="row"?QStringLiteral("Cancel sharing this album. It stays on its History row."):QStringLiteral("Cancel sharing this album. Your unfinished album stays.")):QStringLiteral("Cancel upload. Saves locally if Keep a local copy is on."));
  if(model_.editAllowed&&!page){
   edit_=new QPushButton(Ui::icon("edit"),QStringLiteral("Open in editor"),this);edit_->setObjectName("sensitiveEdit");
   edit_->setToolTip(QStringLiteral("Edit suggested redactions before uploading"));

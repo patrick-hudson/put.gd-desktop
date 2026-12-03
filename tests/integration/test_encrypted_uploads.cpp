@@ -309,6 +309,30 @@ private slots:
   state=f.operations->encryptedEntryState();
   QCOMPARE(state,(QJsonObject{{"shown",false},{"reason","no_destination"}}));
  }
+ // Council 2026-12-02: Upload encrypted files… (Upload clipboard's ▾, the tray, ui.show uploadFiles encrypt) shows
+ // and opens exactly as the file manager's encrypted entry does. Where the destination's check hasn't passed it
+ // opens that destination's Encrypted links card and no picker, so no file can be chosen into an unencrypted upload;
+ // where encrypting can't work it opens nothing. A route that can take no files opens neither picker.
+ void uploadFilesOpensWhatTheFileManagerEntryWould() {
+  Fixture f({{"mode","on"}});f.checkState="untested";PUTGD_TRY_VERIFY(f.operations->ready());
+  HistoryService history(*f.operations);LocalServer server(*f.settings,*f.operations,history);QVERIFY(server.listen(f.dir.filePath("runtime")));
+  QStringList views;server.setUiActivation([&](const QString& view,std::function<void(Error)> done){views.append(view);done({});});
+  const auto show=[&](const QJsonObject& params){auto answer=std::make_shared<std::pair<bool,Error>>();
+   server.dispatch({{"schemaVersion",1},{"requestId","upload-files"},{"session",server.socketPath()},{"method","ui.show"},{"params",params}},[answer](Error e,QJsonObject){answer->first=true;answer->second=e;});
+   (void)waitFor([&]{return answer->first;});return answer->second;};
+  const QJsonObject encrypted{{"view","uploadFiles"},{"encrypt",true}},plain{{"view","uploadFiles"}};
+  QVERIFY(f.operations->encryptedEntryState()["shown"].toBool());
+  auto e=show(encrypted);QCOMPARE(e.code,QString("encrypt_check_required"));QCOMPARE(views,QStringList{"encryptedLinks:test"});
+  f.checkState="passed";views.clear();QVERIFY(!show(encrypted));QCOMPARE(views,QStringList{"uploadFiles:encrypted"});
+  views.clear();QVERIFY(!show(plain));QCOMPARE(views,QStringList{"uploadFiles"});
+  // Where encrypting can't work the entry hides, and choosing it anyway opens nothing.
+  f.provider->encryptUnavailable="Proton Drive already encrypts files end to end.";QVERIFY(!f.operations->encryptedEntryState()["shown"].toBool());
+  views.clear();QCOMPARE(show(encrypted).code,QString("encrypt_unavailable"));QVERIFY(views.isEmpty());
+  // No destination for the file manager's route: neither picker opens; ui.fileDialog's open is refused alike.
+  QVERIFY(f.settings->save(configuration(f.dir.path(),true),f.settings->revision()));
+  QCOMPARE(show(plain).code,QString("destination_required"));QCOMPARE(show(encrypted).code,QString("destination_required"));QVERIFY(views.isEmpty());
+  QCOMPARE(f.provider->count(),0);QCOMPARE(f.operations->diagnostics()["activeOperations"].toInt(),0);
+ }
  // #2145: where the destination can never encrypt (Proton Drive, Nextcloud, SFTP without a Link
  // address), the editor and recording review get no Encrypt toggle, only its reason for an agent;
  // the tray's encrypted row stays hidden and ui.encryptedLinks show opens nothing. A destination
@@ -425,7 +449,7 @@ private slots:
   const QJsonObject profile{{"provider","opaque"},{"settings",QJsonObject{{"workspace","w"}}},{"credentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}}};
   const auto result=runEncryptCheck(provider,encryptCheckDestination("test",profile,"revision-7"),dir.filePath("encrypt-check"),QStringLiteral(PUTGD_CLI_PATH),{});
   QCOMPARE(result["state"].toString(),state);
-  if(state=="failed")QCOMPARE(result["reason"].toString(),QString("The destination changed the test page's bytes, so a put.gd page can't open there."));
+  if(state=="failed")QCOMPARE(result["reason"].toString(),QString("The destination changed the test page's bytes, so put.gd's encrypted links and albums can't open there."));
  }
  // A Test whose destination changed while it ran checks nothing for encrypted links: untested.
  void encryptCheckSkipsAConnectionChangedDuringTheTest() {

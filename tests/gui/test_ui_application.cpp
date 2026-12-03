@@ -32,6 +32,20 @@ private slots:
   fixture.client.beforeDispatch=[&](const QString& method,const QJsonObject&){if(method!="action.invoke")return;++invoked;mainVisible=window->isVisible();aboutVisible=about->isVisible();savedAtInvocation=settings.document()["archive"].toObject()["root"].toString();fixture.client.failOnce[method]={"fixture_capture_rejected","Synthetic rejection",{}};};
   auto* button=railButton(window,action);QVERIFY(button);button->click();PUTGD_TRY_COMPARE(invoked,1);QCOMPARE(savedAtInvocation,output);QCOMPARE(mainVisible,action=="clipboard");QCOMPARE(aboutVisible,action=="clipboard");
  }
+ // Council 2026-12-02 (amendment 2): Make an album carries the unfinished album's item count, "•" for typed text
+ // only, and nothing for an empty draft. A wrong count hides an album someone left unshared, or invents one.
+ void albumBadgeCountsTheUnfinishedAlbum(){
+  QTemporaryDir dir;SettingsService settings(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(settings.save(Settings::developmentTemplate(),{}));CredentialStore secrets;UiSessionFixture fixture(settings,secrets);
+  MainWindow window(fixture.session);auto* album=railButton(&window,"album");QVERIFY(album);
+  const auto draft=[&](int rows,bool typed){fixture.session.applySnapshot(QJsonObject{{"pageDraft",QJsonObject{{"revision",double(10+rows*2+typed)},{"rows",rows},{"typed",typed}}}});};
+  const auto badge=[&]{return album->property("countBadge").toString();};
+  QCOMPARE(badge(),QString());
+  draft(4,true);QCOMPARE(badge(),QString("4"));QVERIFY2(album->toolTip().contains("Unfinished album: 4 items, not shared yet. Select to continue it."),qPrintable(album->toolTip()));QVERIFY(album->accessibleDescription().contains("4 items"));
+  QCOMPARE(album->accessibleName(),QString("Make an album"));QCOMPARE(album->text(),QString("Make an album"));
+  draft(1,false);QCOMPARE(badge(),QString("1"));QVERIFY(album->toolTip().contains("Unfinished album: 1 item,"));
+  draft(0,true);QCOMPARE(badge(),QString("•"));QVERIFY(album->toolTip().contains("Unfinished album"));
+  draft(0,false);QCOMPARE(badge(),QString());QVERIFY(!album->toolTip().contains("Unfinished"));
+ }
  // A credential typed but not stored yet stays in its window: the screen
  // capture does not start while it could show it.
  void screenRailActionKeepsUnstoredCredentialsInTheirWindow_data(){QTest::addColumn<bool>("cached");QTest::newRow("active-destination")<<false;QTest::newRow("other-destination")<<true;}

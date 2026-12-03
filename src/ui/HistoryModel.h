@@ -77,8 +77,11 @@ public:
  static QString pageRecovery(const QJsonObject& record);
  // Edit as new page: only a page whose upload is done, not shared again and not running or settling.
  static bool pageEditableAsNew(const QJsonObject& record);
- // An untitled page, whose name already says "Page · N items".
+ // An untitled album, whose name already says "Album · N items", or "Page · N items" when it was shared before albums
+ // were called that (council 2026-12-02): both prefixes count, so an older row's name never reads as a title.
  static bool untitledPage(const QJsonObject& record);
+ // The name a row shows: an untitled album's older "Page · N items" reads "Album · N items".
+ static QString shownName(const QJsonObject& record);
  // Why one stored file can't go on a page (the resident's pageAddable reason, word for word); empty when it can.
  static QString pageUnaddable(const QJsonObject& file);
  // The same for a row: empty when any of its files can go on a page, else the first file's reason.

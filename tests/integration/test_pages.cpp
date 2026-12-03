@@ -9,6 +9,7 @@
 #include "storage/dav/DavCommon.h"
 #include "storage/proton/ProtonProvider.h"
 #include <QBuffer>
+#include <QCryptographicHash>
 #include <QDirIterator>
 #include <QImage>
 #include <QRegularExpression>
@@ -691,6 +692,106 @@ private slots:
   QCOMPARE(error.code,QString("page_item_unavailable"));QVERIFY(id.isEmpty());QCOMPARE(f.provider->count(),before);
  }
  // A destination type whose links can't open a page refuses before anything is built or sent.
+ // Council 2026-12-02, albums from images on this computer. Each image is copied and hashed into put.gd's own private
+ // folder; the draft names the copy and its SHA-256, never the file. A copy goes exactly when the saved draft stops
+ // naming it (Remove, a set that drops its row, Discard), and a copy a crash left behind goes at startup. Otherwise an
+ // album could share bytes the user removed, keep their images forever, or lose an image still on the draft.
+ void albumImagesAreCopiedAndTheirCopiesGoWithTheDraft() {
+  Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto sha=[](const QByteArray& bytes){return QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex());};
+  const auto a=fixture(f.dir.path(),"a.png",png('a')),b=fixture(f.dir.path(),"b.png",png('b')),notes=fixture(f.dir.path(),"notes.txt","plain text, not an image");
+  const auto empty=f.dir.filePath("empty.png");write(empty,{});QVERIFY(QFileInfo(empty).isFile());QVERIFY(QDir(f.dir.path()).mkdir("folder"));
+  const QDir copies(f.pages->copiesFolder());const auto files=[&]{return copies.entryList(QDir::Files|QDir::Hidden|QDir::System);};
+  // The same path twice in one add goes in once; what isn't an image is left out by name.
+  auto added=f.call([&](JsonReply r){f.pages->addImages({a,a,b,notes,empty,f.dir.filePath("folder"),f.dir.filePath("missing.png")},r);});
+  QVERIFY2(!added.contains("error"),qPrintable(added.value("error").toString()));QCOMPARE(added.value("added").toInt(),2);
+  QHash<QString,QString> reasons;for(const auto& v:added.value("leftOut").toArray())reasons.insert(v.toObject().value("name").toString(),v.toObject().value("reason").toString());
+  QCOMPARE(reasons,(QHash<QString,QString>{{"notes.txt","not_image"},{"empty.png","empty"},{"folder","folder"},{"missing.png","unreadable"}}));
+  auto draft=added.value("draft").toObject();auto rows=draft.value("rows").toArray();QCOMPARE(rows.size(),2);
+  QVERIFY(!QJsonDocument(draft).toJson().contains(f.dir.path().toUtf8()));
+  for(int i=0;i<2;++i){const auto row=rows[i].toObject();const auto bytes=i?png('b'):png('a');
+   QVERIFY(!row.contains("historyId")&&!row.contains("path"));QCOMPARE(row.value("sha256").toString(),sha(bytes));QCOMPARE(read(copies.filePath(row.value("copyId").toString())),bytes);
+   QCOMPARE(QFile::permissions(copies.filePath(row.value("copyId").toString()))&(QFile::ReadGroup|QFile::ReadOther|QFile::WriteGroup|QFile::WriteOther),QFile::Permissions());}
+  QCOMPARE(files().size(),2);QCOMPARE(QFile::permissions(copies.path())&(QFile::ReadGroup|QFile::ReadOther|QFile::ExeGroup|QFile::ExeOther),QFile::Permissions());
+  // Nothing is uploaded and nothing reaches History before Share.
+  QCOMPARE(f.provider->count(),0);
+  // A later add of the same file is a row of its own, with its own copy.
+  added=f.call([&](JsonReply r){f.pages->addImages({a},r);});rows=added.value("draft").toObject().value("rows").toArray();QCOMPARE(rows.size(),3);QCOMPARE(files().size(),3);
+  // A set that drops a row deletes exactly that row's copy.
+  draft=added.value("draft").toObject();const auto dropped=rows[1].toObject().value("copyId").toString();rows.removeAt(1);draft["rows"]=rows;
+  const auto set=f.call([&](JsonReply r){f.pages->draft("set",{{"draft",draft},{"revision",added.value("revision")}},r);});QVERIFY2(!set.contains("error"),qPrintable(set.value("error").toString()));
+  QCOMPARE(files().size(),2);QVERIFY(!files().contains(dropped));
+  // A copy a crash left behind (made, never in a saved draft) goes when put.gd starts; the saved draft's stay.
+  write(copies.filePath(QString(32,'f')),png('z'));QCOMPARE(files().size(),3);
+  f.pages.reset();f.pages=std::make_unique<PageService>(*f.operations);
+  QCOMPARE(files().size(),2);QVERIFY(!files().contains(QString(32,'f')));
+  QVERIFY(f.call([&](JsonReply r){f.pages->draft("get",{},r);}).value("rows").toArray().first().toObject().value("available").toBool());
+  // Sol C2: a draft file that can't be read whole (cut short, not an object, too big) sweeps nothing at startup; once
+  // it reads again, its copies are still there.
+  {const auto path=QFileInfo(f.operations->databasePath()).absolutePath()+"/page-draft.json";const auto saved=read(path);QVERIFY(!saved.isEmpty());
+   write(copies.filePath(QString(32,'e')),png('y'));
+   for(const auto& damaged:{saved.left(saved.size()/2),QByteArray("[]"),QByteArray("{\"revision\":3,\"draft\":[]}"),saved+QByteArray(4*1024*1024,' ')}){
+    write(path,damaged);f.pages.reset();f.pages=std::make_unique<PageService>(*f.operations);QCOMPARE(files().size(),3);}
+   write(path,saved);f.pages.reset();f.pages=std::make_unique<PageService>(*f.operations);QCOMPARE(files().size(),2);
+   QVERIFY(f.call([&](JsonReply r){f.pages->draft("get",{},r);}).value("rows").toArray().first().toObject().value("available").toBool());}
+  // Discard deletes the rest.
+  QVERIFY(!f.call([&](JsonReply r){f.pages->draft("discard",{},r);}).contains("error"));QVERIFY(files().isEmpty());
+ }
+ // Council 2026-12-02: page.draft set is open to agents. A row may name only a copy put.gd made, at the SHA-256 it
+ // recorded: never a path, a parent folder, another file or a copy it doesn't have. Otherwise an agent could publish
+ // any file the user can read.
+ void aDraftSetCanNeverNameAFile() {
+  Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto a=fixture(f.dir.path(),"a.png",png('a'));const auto secret=fixture(f.dir.path(),"secret.png",png('s'));
+  const auto added=f.call([&](JsonReply r){f.pages->addImages({a},r);});const auto row=added.value("draft").toObject().value("rows").toArray().first().toObject();
+  const auto revision=added.value("revision");
+  const auto setWith=[&](const QJsonObject& changed){return f.call([&](JsonReply r){f.pages->draft("set",{{"draft",QJsonObject{{"rows",QJsonArray{changed}}}},{"revision",revision}},r);});};
+  const auto id=row.value("copyId").toString();
+  for(const auto& named:{secret,QStringLiteral("../../a.png"),QStringLiteral(".."),QStringLiteral("album-copies/")+id,QStringLiteral("/")+id,id+QStringLiteral("/.."),QString(32,'0'),id.toUpper()}){
+   auto changed=row;changed["copyId"]=named;QCOMPARE(setWith(changed).value("error").toString(),QString("invalid_request"));}
+  {auto changed=row;changed["sha256"]=QString(64,'0');QCOMPARE(setWith(changed).value("error").toString(),QString("invalid_request"));}
+  {auto changed=row;changed["path"]=secret;QCOMPARE(setWith(changed).value("error").toString(),QString("invalid_request"));}
+  {auto changed=row;changed["historyId"]="x";QCOMPARE(setWith(changed).value("error").toString(),QString("invalid_request"));}
+  // None of them changed the draft; the row as put.gd answered it is taken, with its own size and type.
+  QCOMPARE(f.call([&](JsonReply r){f.pages->draft("get",{},r);}).value("revision"),revision);
+  {auto changed=row;changed["bytes"]=1;changed["type"]="text/html";const auto set=setWith(changed);QVERIFY2(!set.contains("error"),qPrintable(set.value("error").toString()));
+   const auto saved=set.value("draft").toObject().value("rows").toArray().first().toObject();QCOMPARE(saved.value("bytes").toInteger(),qint64(png('a').size()));QCOMPARE(saved.value("type").toString(),QString("image/png"));}
+ }
+ // Council 2026-12-02: an add counts bytes as it copies them, against the destination's real album limit, with the
+ // album's History rows, copies and manifest counted as Share counts them. A file over the limit is too_large; one
+ // that would push the album over it is over_size_limit; and what the add took, Share takes.
+ void albumImageBytesAreCountedAsShareCountsThem() {
+  Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());f.operations->setPageLimitForTesting(6000);
+  // A PNG's own signature, then bytes to the size wanted: content decides it's an image, the size what fits.
+  const auto image=[&](const QString& name,int size){auto bytes=png(char(name.size()));bytes.append(QByteArray(size-int(bytes.size()),'\x7f'));return fixture(f.dir.path(),name,bytes);};
+  const auto big=image("big.png",6001),one=image("one.png",2500),two=image("two.png",2500),three=image("three.png",2500);
+  const auto added=f.call([&](JsonReply r){f.pages->addImages({big,one,two,three},r);});QCOMPARE(added.value("added").toInt(),2);
+  QHash<QString,QString> reasons;for(const auto& v:added.value("leftOut").toArray()){const auto o=v.toObject();reasons.insert(o.value("name").toString(),o.value("reason").toString());QCOMPARE(o.value("limitBytes").toInteger(),6000);}
+  QCOMPARE(reasons,(QHash<QString,QString>{{"big.png","too_large"},{"three.png","over_size_limit"}}));
+  QCOMPARE(QDir(f.pages->copiesFolder()).entryList(QDir::Files).size(),2);
+  const auto [error,id]=f.share({{"fromDraft",true},{"encrypt",QJsonObject{{"enabled",false}}}});QVERIFY2(!error,qPrintable(error.message));
+  const auto op=f.wait(id);QCOMPARE(op.stateName(),QString("completed"));QVERIFY(qint64(op.items.first().page.value("contentBytes").toDouble())<=6000);
+ }
+ // Council 2026-12-02: a shared album's images move into the album before the draft empties at admission: the draft's
+ // copies go, and the page operation still has every image's bytes, uploaded in the album exactly as added.
+ void aSharedAlbumKeepsItsOwnCopyOfEachImage() {
+  Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto a=fixture(f.dir.path(),"a.png",png('a')),b=fixture(f.dir.path(),"b.png",png('b'));
+  QCOMPARE(f.call([&](JsonReply r){f.pages->addImages({a,b},r);}).value("added").toInt(),2);
+  const auto [error,id]=f.share({{"fromDraft",true},{"encrypt",QJsonObject{{"enabled",false}}}});QVERIFY2(!error,qPrintable(error.message));
+  PUTGD_TRY_VERIFY(QDir(f.pages->copiesFolder()).entryList(QDir::Files).isEmpty());
+  QVERIFY(f.call([&](JsonReply r){f.pages->draft("get",{},r);}).value("draft").toObject().value("rows").toArray().isEmpty());
+  // The files on disk may change or go now: the album never reads them again.
+  QVERIFY(QFile::remove(a)&&QFile::remove(b));
+  const auto op=f.wait(id);QCOMPARE(op.stateName(),QString("completed"));
+  const auto entries=op.items.first().page.value("items").toArray();QCOMPARE(entries.size(),2);
+  for(const auto& v:entries){const auto entry=v.toObject();QVERIFY(entry.value("kept").toBool());QVERIFY(entry.value("path").toString().startsWith(f.dir.filePath("data/artifacts/"+op.id)));QVERIFY(entry.value("historyId").toString().isEmpty());}
+  encrypt::ParsedPage parsed;QVERIFY(!encrypt::parsePage(f.provider->file(op.items.first().candidate),parsed));
+  const auto plain=QByteArray::fromBase64(parsed.base64);const auto meta=qFromBigEndian<quint32>(plain.constData());
+  QBuffer bundle;bundle.setData(plain.mid(4+meta));QVERIFY(bundle.open(QIODevice::ReadOnly));encrypt::PageManifest shown;QVERIFY(!encrypt::readPageBundleHead(bundle,bundle.size(),shown));
+  QCOMPARE(shown.items.size(),2);QCOMPARE(bundle.read(shown.items[0].size),png('a'));QCOMPARE(bundle.read(shown.items[1].size),png('b'));
+  QCOMPARE(shown.items[0].name,QString("a.png"));QCOMPARE(op.items.first().artifact.name,QString("Album · 2 items"));
+ }
  void pagesRefuseWhereTheyCantOpen() {
   // The real providers say so.
   Destination nextcloud{"nextcloud","n",{},{},{}},proton{"proton-drive","p",{},{},{}};CredentialStore credentials;

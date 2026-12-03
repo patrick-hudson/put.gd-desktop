@@ -36,7 +36,7 @@ UiProcessController::~UiProcessController(){
 void UiProcessController::activate(const QString& view,Reply reply,const QString& activationToken){
  if(stopping_){if(reply)reply(unavailable("ui_stopping"));return;}
  // Internal tray recovery carries the specific error to its settings control.
- if(!view.startsWith("historyCancelAll:")&&view!="historyFailed"&&!view.startsWith("actionRecovery:")&&!view.startsWith("errors:")&&!view.startsWith("encryptedLinks:")&&!view.startsWith("page:edit:")&&view!="page"&&view!="page:returned"&&!QStringList{"settings","updates","history","activity","destinations","about","editFile","captureSettings","errors"}.contains(view)){
+ if(!view.startsWith("historyCancelAll:")&&view!="historyFailed"&&!view.startsWith("actionRecovery:")&&!view.startsWith("errors:")&&!view.startsWith("encryptedLinks:")&&!view.startsWith("page:edit:")&&view!="page"&&view!="page:returned"&&!QStringList{"settings","updates","history","activity","destinations","about","editFile","captureSettings","errors","uploadFiles","uploadFiles:encrypted","albumImages"}.contains(view)){
   if(reply)reply(unavailable("ui_view"));
   return;
  }
@@ -154,7 +154,9 @@ void UiProcessController::receive(const QString& type,const QString& sequence,co
    pending_[payload["view"].toString()].append(std::move(replies));return;
   }
   if(activations_.isEmpty()&&pending_.isEmpty())activationDeadline_.stop();
-  const auto error=type=="shown"?Error{}:unavailable();
+  // A picker that is already open refuses its activation by name (Sol L4); any other refusal is the window unavailable.
+  const auto refused=payload["error"].toObject();
+  const auto error=type=="shown"?Error{}:refused.value("code").toString()=="file_dialog_open"?Error{"file_dialog_open",refused.value("message").toString(),{}}:unavailable();
   for(auto& reply:replies)if(reply)reply(error);
   return;
  }
