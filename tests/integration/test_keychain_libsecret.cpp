@@ -4,7 +4,6 @@
 #include <utility>
 #include <QDBusArgument>
 #include <QDBusConnection>
-#include <QDBusContext>
 #include <QDBusMessage>
 #include <QDBusMetaType>
 #include <QDBusObjectPath>
@@ -37,13 +36,15 @@ const QDBusArgument& operator>>(const QDBusArgument& in, SecretValue& secret) {
     in.endStructure();
     return in;
 }
+template <typename T> T argument(const QVariant& value) {
+    return value.canConvert<QDBusArgument>() ? qdbus_cast<T>(value.value<QDBusArgument>()) : value.value<T>();
+}
 // The Secret Service behind QtKeychain's libsecret backend, on the test's own bus. It takes
 // only plain sessions (libsecret falls back to plain when a service refuses DH) and treats
 // its first session like oo7-daemon treats a session whose DH shared secret starts with a
 // zero byte (#2305): that session can't hand a secret over, and its stores are refused.
-class SecretServiceFixture : public QObject, protected QDBusContext {
-    Q_OBJECT
-    Q_CLASSINFO("D-Bus Interface", "org.freedesktop.Secret.Service")
+// Each call is decoded by hand: Qt 6.4's slot export doesn't match these signatures.
+class SecretServiceFixture : public QDBusVirtualObject {
 public:
     // "refused": the first session is broken; "healthy": no session is.
     QString storeMode = "refused";
@@ -53,84 +54,67 @@ public:
     struct Item { StringMap attributes; QByteArray value; };
     QMap<QString, Item> items;
     int next = 0;
-    bool broken(const QDBusObjectPath& session) const { return storeMode != "healthy" && session.path() == brokenSession; }
-public slots:
-    QDBusVariant OpenSession(const QString& algorithm, const QDBusVariant&, QDBusObjectPath& result) {
-        if (algorithm != "plain") {
-            sendErrorReply("org.freedesktop.DBus.Error.NotSupported", "plain sessions only");
-            return {};
-        }
-        result = QDBusObjectPath("/org/freedesktop/secrets/session/s" + QString::number(sessions.size()));
-        sessions.append(result.path());
-        if (brokenSession.isEmpty()) brokenSession = result.path();
-        return QDBusVariant(QString());
-    }
-    QList<QDBusObjectPath> SearchItems(const StringMap& attributes, QList<QDBusObjectPath>& locked) {
-        locked.clear();
-        ++searches;
-        QList<QDBusObjectPath> found;
-        for (auto it = items.cbegin(); it != items.cend(); ++it) {
-            bool match = true;
-            for (auto a = attributes.cbegin(); a != attributes.cend(); ++a) match = match && it->attributes.value(a.key()) == a.value();
-            if (match) found.append(QDBusObjectPath(it.key()));
-        }
-        return found;
-    }
-    SecretMap GetSecrets(const QList<QDBusObjectPath>& paths, const QDBusObjectPath& session) {
-        SecretMap secrets;
-        if (broken(session)) {
-            // What libsecret is left with when it can't decrypt: no secret.
-            ++lookupsOnBroken;
-            return secrets;
-        }
-        for (const auto& path : paths)
-            if (items.contains(path.path())) secrets.insert(path, {session, {}, items[path.path()].value, "text/plain"});
-        return secrets;
-    }
-};
-class CollectionFixture : public QObject, protected QDBusContext {
-    Q_OBJECT
-    Q_CLASSINFO("D-Bus Interface", "org.freedesktop.Secret.Collection")
-public:
-    SecretServiceFixture* service = nullptr;
     // Runs while a store is in flight, before the item is kept.
     std::function<void()> duringStore;
-public slots:
-    QDBusObjectPath CreateItem(const QVariantMap& properties, const SecretValue& secret, bool replace, QDBusObjectPath& prompt) {
-        prompt = QDBusObjectPath("/");
-        if (service->broken(secret.session)) {
-            ++service->storesOnBroken;
-            sendErrorReply("org.freedesktop.DBus.Error.Failed", "synthetic decryption failure");
-            return {};
-        }
-        if (duringStore) std::exchange(duringStore, {})();
-        StringMap attributes;
-        properties.value("org.freedesktop.Secret.Item.Attributes").value<QDBusArgument>() >> attributes;
-        QString path;
-        for (auto it = service->items.cbegin(); it != service->items.cend() && path.isEmpty(); ++it)
-            if (replace && it->attributes == attributes) path = it.key();
-        if (path.isEmpty()) path = "/org/freedesktop/secrets/collection/fixture/i" + QString::number(service->next++);
-        service->items[path] = {attributes, secret.value};
-        return QDBusObjectPath(path);
-    }
-};
-// The stored items: a clear deletes each one it finds through org.freedesktop.Secret.Item.Delete.
-class ItemsFixture : public QDBusVirtualObject {
-public:
-    SecretServiceFixture* service = nullptr;
+    bool broken(const QDBusObjectPath& session) const { return storeMode != "healthy" && session.path() == brokenSession; }
     QString introspect(const QString&) const override { return {}; }
     bool handleMessage(const QDBusMessage& message, const QDBusConnection& connection) override {
-        if (message.interface() != "org.freedesktop.Secret.Item" || message.member() != "Delete" || !service->items.remove(message.path()))
-            return false;
-        connection.send(message.createReply(QVariant::fromValue(QDBusObjectPath("/"))));
-        return true;
+        const auto call = message.interface() + "." + message.member();
+        const auto args = message.arguments();
+        const auto reply = [&](const QVariantList& values) { connection.send(message.createReply(values)); return true; };
+        const auto refuse = [&](const QString& name, const QString& text) { connection.send(message.createErrorReply(name, text)); return true; };
+        if (call == "org.freedesktop.DBus.Properties.GetAll") return reply({QVariant::fromValue(QVariantMap())});
+        if (call == "org.freedesktop.Secret.Service.OpenSession") {
+            if (args.value(0).toString() != "plain") return refuse("org.freedesktop.DBus.Error.NotSupported", "plain sessions only");
+            const QDBusObjectPath session("/org/freedesktop/secrets/session/s" + QString::number(sessions.size()));
+            sessions.append(session.path());
+            if (brokenSession.isEmpty()) brokenSession = session.path();
+            return reply({QVariant::fromValue(QDBusVariant(QString())), QVariant::fromValue(session)});
+        }
+        if (call == "org.freedesktop.Secret.Service.SearchItems") {
+            ++searches;
+            const auto attributes = argument<StringMap>(args.value(0));
+            QList<QDBusObjectPath> found;
+            for (auto it = items.cbegin(); it != items.cend(); ++it) {
+                bool match = true;
+                for (auto a = attributes.cbegin(); a != attributes.cend(); ++a) match = match && it->attributes.value(a.key()) == a.value();
+                if (match) found.append(QDBusObjectPath(it.key()));
+            }
+            return reply({QVariant::fromValue(found), QVariant::fromValue(QList<QDBusObjectPath>())});
+        }
+        if (call == "org.freedesktop.Secret.Service.GetSecrets") {
+            const auto session = argument<QDBusObjectPath>(args.value(1));
+            SecretMap secrets;
+            // What libsecret is left with when it can't decrypt: no secret.
+            if (broken(session)) ++lookupsOnBroken;
+            else
+                for (const auto& path : argument<QList<QDBusObjectPath>>(args.value(0)))
+                    if (items.contains(path.path())) secrets.insert(path, {session, {}, items[path.path()].value, "text/plain"});
+            return reply({QVariant::fromValue(secrets)});
+        }
+        if (call == "org.freedesktop.Secret.Collection.CreateItem") {
+            const auto secret = argument<SecretValue>(args.value(1));
+            if (broken(secret.session)) {
+                ++storesOnBroken;
+                return refuse("org.freedesktop.DBus.Error.Failed", "synthetic decryption failure");
+            }
+            if (duringStore) std::exchange(duringStore, {})();
+            const auto attributes = argument<StringMap>(argument<QVariantMap>(args.value(0)).value("org.freedesktop.Secret.Item.Attributes"));
+            QString path;
+            for (auto it = items.cbegin(); it != items.cend() && path.isEmpty(); ++it)
+                if (args.value(2).toBool() && it->attributes == attributes) path = it.key();
+            if (path.isEmpty()) path = "/org/freedesktop/secrets/collection/fixture/i" + QString::number(next++);
+            items[path] = {attributes, secret.value};
+            return reply({QVariant::fromValue(QDBusObjectPath(path)), QVariant::fromValue(QDBusObjectPath("/"))});
+        }
+        // A clear deletes each item it finds.
+        if (call == "org.freedesktop.Secret.Item.Delete" && items.remove(message.path())) return reply({QVariant::fromValue(QDBusObjectPath("/"))});
+        return false;
     }
 };
 class KeychainLibsecretTest : public QObject {
     Q_OBJECT
     SecretServiceFixture service;
-    CollectionFixture collection;
-    ItemsFixture items;
     QTemporaryDir directory;
     const QJsonObject reference{{"mode", "keychain"}, {"reference", "synthetic-reference"}};
     // Starts a case as a new resident would: libsecret opens its next session, the broken one.
@@ -159,13 +143,9 @@ private slots:
         qDBusRegisterMetaType<SecretValue>();
         qDBusRegisterMetaType<SecretMap>();
         qDBusRegisterMetaType<StringMap>();
-        collection.service = &service;
-        items.service = &service;
         auto bus = QDBusConnection::sessionBus();
-        QVERIFY(bus.registerObject("/org/freedesktop/secrets", &service, QDBusConnection::ExportAllSlots));
-        // libsecret stores to the default alias's own path.
-        QVERIFY(bus.registerObject("/org/freedesktop/secrets/aliases/default", &collection, QDBusConnection::ExportAllSlots));
-        QVERIFY(bus.registerVirtualObject("/org/freedesktop/secrets/collection/fixture", &items, QDBusConnection::SubPath));
+        // The service, the default alias (libsecret stores to its path) and every item.
+        QVERIFY(bus.registerVirtualObject("/org/freedesktop/secrets", &service, QDBusConnection::SubPath));
         QVERIFY(bus.registerService("org.freedesktop.secrets"));
     }
     // A read the broken session answers with nothing is read again on a new session (#2305).
@@ -233,7 +213,7 @@ private slots:
         CredentialStore store;
         bool saved = false, erased = false;
         Error saveError, eraseError;
-        collection.duringStore = [&] { store.erase("profile", reference, [&](auto result) { eraseError = result; erased = true; }); };
+        service.duringStore = [&] { store.erase("profile", reference, [&](auto result) { eraseError = result; erased = true; }); };
         store.save("profile", reference, {"synthetic-key", "synthetic-secret", {}}, [&](auto result) { saveError = result; saved = true; });
         PUTGD_TRY_VERIFY(saved && erased);
         QCOMPARE(saveError.code, QString("credential_setup_required"));
