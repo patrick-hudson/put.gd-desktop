@@ -613,6 +613,26 @@ private slots:
   tray.setUpdateLabel({}); PUTGD_TRY_COMPARE(observer.updates, 2); QCOMPARE(entry().second.props["visible"].toBool(), false);
   PUTGD_TRY_COMPARE(observer.itemUpdates, 2); QCOMPARE(observer.items.at(0).second["visible"].toBool(), false);
  }
+ void changeFoundByAboutToShowSendsOnlyItsProperties() {
+  // GNOME's AppIndicator host calls GetLayout, then AboutToShow, as the menu opens. A LayoutUpdated sent
+  // while answering cancels that first layout read's property read, and the host then keeps showing the
+  // rows changed while the menu was closed as they were (Upload encrypted files… hidden). The reply's
+  // true asks for the layout instead; changes made outside AboutToShow still send both signals.
+  NativeTray tray; PUTGD_TRY_VERIFY(tray.available()); LayoutSignalPeer observer;
+  QVERIFY(client.connect(watcher.registrations.last(), "/Menu", "com.canonical.dbusmenu", "LayoutUpdated", &observer, SLOT(layoutUpdated(uint,int))));
+  QVERIFY(client.connect(watcher.registrations.last(), "/Menu", "com.canonical.dbusmenu", "ItemsPropertiesUpdated", "a(ia{sv})a(ias)", &observer, SLOT(itemsUpdated(QDBusMessage))));
+  traymenu::State shown; shown.encryptedUpload = true;
+  const auto connection = connect(&tray, &NativeTray::menuAboutToShow, &tray, [&] { tray.setMenu(shown); });
+  QCOMPARE(call("/Menu", "com.canonical.dbusmenu", "AboutToShow", {0}).arguments().at(0).toBool(), true);
+  PUTGD_TRY_COMPARE(observer.itemUpdates, 1);
+  QCOMPARE(observer.items.size(), 1); QCOMPARE(observer.items.at(0).first, 55); QCOMPARE(observer.items.at(0).second["visible"].toBool(), true);
+  PUTGD_COMPARE_STEADY(observer.updates, 0, 100);
+  // Nothing new on the next show: no signal, and false.
+  QCOMPARE(call("/Menu", "com.canonical.dbusmenu", "AboutToShow", {0}).arguments().at(0).toBool(), false);
+  disconnect(connection);
+  tray.setMenu({}); PUTGD_TRY_COMPARE(observer.updates, 1); PUTGD_TRY_COMPARE(observer.itemUpdates, 2);
+  QCOMPARE(observer.items.at(0).first, 55); QCOMPARE(observer.items.at(0).second["visible"].toBool(), false);
+ }
  void lateHostAndWatcherRestartDoNotDuplicateRegistration() {
   watcher.hostPresent = false; NativeTray tray;
   PUTGD_TRY_COMPARE(watcher.registrations.size(), 1); PUTGD_TRY_VERIFY(tray.availabilityKnown()); QVERIFY(!tray.available());

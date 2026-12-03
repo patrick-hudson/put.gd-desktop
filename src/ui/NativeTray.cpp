@@ -201,7 +201,8 @@ public:
  // not that click dispatches anything; an old one belonged to an earlier click.
  void provideActivationToken(const QString& token);
  QString takeActivationToken();
- void aboutToShow(){emit q_->menuAboutToShow();}
+ // A change made while answering AboutToShow goes out as ItemsPropertiesUpdated only (setMenu).
+ void aboutToShow(){answeringAboutToShow_=true;emit q_->menuAboutToShow();answeringAboutToShow_=false;}
  void menuShowing(){emit q_->menuShown(false);}
  void setActivity(const QColor& color,const QString& description,int percent,int recording,const QString& title,IconArt::TrayGlyph glyph,bool done);
  void notify(const QString& title, const QString& message, bool warning, const QUrl& link, const QList<NotificationAction>& actions);
@@ -258,6 +259,7 @@ private:
  void closedCheck(bool deadline=false);
  traymenu::State menuState_;
  uint menuRevision_ = 1;
+ bool answeringAboutToShow_ = false;
  QString activationToken_;
  QElapsedTimer activationTokenAge_;
  void closeNotification(uint id);
@@ -821,6 +823,13 @@ void NativeTrayPrivate::setMenu(const traymenu::State& state) {
   if(!gone.isEmpty())removed.append({id,gone});
  }
  auto properties=QDBusMessage::createSignal("/Menu",menuInterface,"ItemsPropertiesUpdated");properties.setArguments({QVariant::fromValue(changed),QVariant::fromValue(removed)});bus_.send(properties);
+ // Not while answering AboutToShow. GNOME's AppIndicator host calls GetLayout and then AboutToShow
+ // when the menu opens; a LayoutUpdated then starts a second layout read that cancels the first one's
+ // property read, after the first has already marked the changes made while the menu was closed as
+ // read. The menu then shows those rows as they were before (a hidden Upload encrypted files…, a
+ // stale Capture output). The layout itself never changes (rows only change properties), the
+ // property signal still goes out, and the true reply lets a host that reads it re-read the layout.
+ if(answeringAboutToShow_)return;
  auto signal=QDBusMessage::createSignal("/Menu",menuInterface,"LayoutUpdated");signal.setArguments({menuRevision_,0});bus_.send(signal);
 }
 void NativeTrayPrivate::setUpdateLabel(const QString& label) {
