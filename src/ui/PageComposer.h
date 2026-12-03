@@ -13,7 +13,7 @@
 #include <optional>
 class QLabel;class QLineEdit;class QPushButton;class QScrollArea;class QStackedWidget;class QVBoxLayout;class QHBoxLayout;class QBoxLayout;class QTimer;class QComboBox;
 namespace putgd {
-namespace Ui { class ActivityStrip; }
+namespace Ui { class ActivityStrip;class WindowHeader; }
 namespace page { class RowWidget;class RowList;class BlockingLine;class NoteLine;class DestinationBox; }
 // #2179 Share as one page: the composer, a sovereign window ("Share as one page — put.gd") over the one
 // page draft the resident keeps. The window holds no draft of its own beyond edits on their way to the
@@ -42,6 +42,13 @@ public:
  QJsonObject state() const;
  // Follows the resident live (the default). The UI catalog shows fixed answers, so it turns this off.
  void setLive(bool live){live_=live;}
+ // #2288: the size the window opens at in a screen area of `room`: as tall as its rows need, up to heightShare of the
+ // room (History's default 880 px of a 1080p screen's free 1,040), and as wide as its content, up to widthShare.
+ QSize openingSize(const QSize& room);
+ static constexpr double heightShare=0.85,widthShare=0.9;
+ // The screen area the window sizes itself in: the screen's free area unless set (the UI catalog and tests set a
+ // 1080p screen's, since the offscreen screen is 800×600).
+ void setScreenRoom(const QSize& room){room_=room;}
  bool previewsLoading() const {return !thumbLoading_.isEmpty();}
  // The status lines as the window shows them, for the catalog and tests.
  // A blocking reason (error, and it disables Share unless blocks is false) or a note, with its action.
@@ -118,7 +125,14 @@ private:
  void discard(bool ask,std::function<void(Error)> done={});void share(std::function<void(Error,QJsonObject)> reply={});
  void replaceEarlier(bool ask,std::function<void(bool)> done={});void removeUnavailable(bool ask,std::function<void(bool)> done={});
  // Rebuilds or updates the row widgets from draft_ and rows_, keeping focus on the same row.
- void rebuildTabOrder();void fitHeightOnce();void ensureFits();bool fitted_=false;
+ void rebuildTabOrder();void ensureFits();
+ // #2288: sizes the window to its content (fitToContent), until the person sizes it themselves (sizeChosen_): on open,
+ // and again, only ever taller, when rows are added while it is open. fitted_ is the size it last gave itself;
+ // a different one (beyond a compositor's rounding) is the person's.
+ void fitToContent(bool shrink);bool personSized() const;QSize screenRoom() const;
+ QSize fitted_,room_;int fittedRows_=-1;bool sizeChosen_=false,fitOnRead_=false;
+ // The band's width in one row, To at its shortest.
+ int bandOneRow() const;
  void syncRows();void renumber();void updateBand();void updateLines();void placeBand();void scrollToRow(int row);
  bool typed() const;bool captioned(const QList<int>& rows) const;
  QJsonObject destination(const QString& profileId) const;QString chosenProfile() const;
@@ -146,6 +160,7 @@ private:
  // A question the window asks before acting (Discard draft…, Remove on a captioned row): true when accepted.
  bool ask(const QString& title,const QString& text,const QString& action);
  UiSession& session_;
+ Ui::WindowHeader* header_=nullptr;QVBoxLayout* top_=nullptr;
  QLineEdit* title_=nullptr;QLabel* keeps_=nullptr;
  QStackedWidget* stack_=nullptr;QScrollArea* scroll_=nullptr;page::RowList* list_=nullptr;QVBoxLayout* rowsLayout_=nullptr;QWidget* empty_=nullptr;
  QWidget* blockingBox_=nullptr;QVBoxLayout* blockingLayout_=nullptr;

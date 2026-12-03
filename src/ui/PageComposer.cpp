@@ -13,6 +13,8 @@
 #include <QContextMenuEvent>
 #include <QDrag>
 #include <QFileInfo>
+#include <QGuiApplication>
+#include <QScreen>
 #include <QHBoxLayout>
 #include <QImageReader>
 #include <QJsonDocument>
@@ -407,7 +409,12 @@ PageComposer::PageComposer(UiSession& session,QWidget* parent):QWidget(parent,Qt
  setObjectName("pageComposer");setWindowTitle("Share as one page — put.gd");setAttribute(Qt::WA_DeleteOnClose,false);
  Ui::styleWindow(*this);
  auto* root=new QVBoxLayout(this);root->setContentsMargins(0,0,0,0);root->setSpacing(0);
- auto* top=new QVBoxLayout;top->setContentsMargins(space(Space::l),space(Space::l),space(Space::l),space(Space::s));top->setSpacing(space(Space::s));
+ // #2288: put.gd's own window frame and header, as History, the editor and Review have, so the window reads as the
+ // app's rather than the desktop's. Compact, as Review's: the rows need the height. Where the desktop draws the frame
+ // (PUTGD_SYSTEM_DECORATIONS=1) its title bar names the window and the header stays hidden.
+ header_=Ui::WindowHeader::install(this,root,nullptr,Ui::WindowHeader::Density::Compact);header_->setAccessibleName("Share as one page");
+ if(auto* name=header_->findChild<Ui::ElidedLabel*>("brandName"))name->setText(QStringLiteral("Share as one page"));
+ auto* top=top_=new QVBoxLayout;top->setContentsMargins(space(Space::l),space(Space::l),space(Space::l),space(Space::s));top->setSpacing(space(Space::s));
  title_=new QLineEdit(this);title_->setObjectName("pageTitle");title_->setPlaceholderText("Title (optional)");title_->setAccessibleName("Page title");title_->setMaxLength(titleLimit);
  top->addWidget(title_);keeps_=Ui::label("The page keeps its own copies of these items.","secondary",this);keeps_->setObjectName("pageKeepsCopies");top->addWidget(keeps_);root->addLayout(top);
  // A draft that takes a moment to read says so instead of showing stale rows.
@@ -552,7 +559,8 @@ PageComposer::Adopted PageComposer::adopt(const QJsonObject& answer,quint64 read
  base_=answer.value("draft").toObject();revision_=revision;loaded_=true;
  reshow(&out.lost);resolve();renumber();updateLines();updateBand();
  out.draft=true;out.kept=had&&out.lost.isEmpty();
- if(isVisible()&&!fitted_)QTimer::singleShot(0,this,[this]{fitHeightOnce();});
+ // #2288: sized to the rows once laid out: exactly on the first read after it opened, else only taller, when rows were added.
+ if(isVisible())QTimer::singleShot(0,this,[this]{fitToContent(std::exchange(fitOnRead_,false));});
  // A caption whose row another writer removed is named, whatever brought the news, in a line of its own.
  for(const auto& name:std::as_const(out.lost))if(!lostCaptions_.contains(name))lostCaptions_<<name;
  if(!out.lost.isEmpty()){updateLines();updateBand();}
@@ -635,6 +643,8 @@ void PageComposer::renumber(){
     this,[this,path,image](Error,QJsonObject){thumbLoading_.remove(path);thumbs_.insert(path,*image);const auto list=rows_;for(int r=0;r<rowWidgets_.size()&&r<list.size();++r)if(list.at(r).toObject().value("previewPath").toString()==path)rowWidgets_[r]->setThumbnail(*image);});
   }
  }
+ // Rows that went count as gone for the next fit: items added after a removal widen and grow it again (Sol S3).
+ fittedRows_=std::min(fittedRows_,int(rowWidgets_.size()));
  rebuildTabOrder();
 }
 void PageComposer::rebuildTabOrder(){
@@ -647,6 +657,8 @@ void PageComposer::rebuildTabOrder(){
  if(bandWrapped_)order<<to_<<encrypt_<<discard_<<share_;else order<<discard_<<to_<<encrypt_<<share_;
  for(auto* button:notesBox_->findChildren<QPushButton*>("pageNoteAction"))if(!button->property("deleting").toBool())order<<button;
  for(int i=1;i<order.size();++i)setTabOrder(order[i-1],order[i]);
+ // The window's own controls come last, as in put.gd's other windows (Sol S5).
+ header_->chromeAfter(order.last());
 }
 bool PageComposer::moveRow(int from,int to,bool keepFocus){
  if(locked())return false;
@@ -909,10 +921,18 @@ void PageComposer::ensureFits(){
  // first (it scrolls), and the window grows when even that isn't enough. A cut-off warning is one nobody sees.
  const int w=width();if(w<=0)return;
  const auto heightOf=[w](QWidget* widget){if(!widget||widget->isHidden())return 0;return widget->hasHeightForWidth()?widget->heightForWidth(w):widget->sizeHint().height();};
- const int top=layout()->itemAt(0)&&layout()->itemAt(0)->layout()?layout()->itemAt(0)->layout()->totalHeightForWidth(w):0;
- const int need=top+stack_->minimumHeight()+heightOf(blockingBox_)+heightOf(band_->parentWidget());
+ const int need=heightOf(header_)+top_->totalHeightForWidth(w)+stack_->minimumHeight()+heightOf(blockingBox_)+heightOf(band_->parentWidget());
+ // A size the window gave itself stays its own when it grows here, the minimum included (setting it can resize the
+ // window); the person's stays theirs. Whose it is is read before either changes it (Sol S1).
+ const bool own=!personSized();
  if(minimumHeight()!=need)setMinimumHeight(need);
  if(height()<need)resize(width(),need);
+ // Maximized or full screen is a state, not a size: restored, the window has its own size again (Sol S6).
+ if(own&&fitted_.isValid()&&!isMaximized()&&!isFullScreen())fitted_=size();
+ // #2288: while its size is still its own, a line that arrives after it was sized (an add's notes) makes the window
+ // taller rather than the list scroll, up to its share of the screen. It never shrinks here.
+ if(isVisible()&&fitted_.isValid()&&!personSized()&&!isMaximized()&&!isFullScreen())
+  if(const int wanted=openingSize(screenRoom()).height();wanted>height()){resize(width(),wanted);fitted_=size();}
 }
 void PageComposer::fitNotes(){
  if(notes_.isEmpty())return;notesBox_->layout()->activate();const int width=std::max(1,notesScroll_->viewport()->width());
@@ -974,13 +994,17 @@ void PageComposer::updateBand(){
  const auto blocker=shareBlocker();share_->setEnabled(blocker.isEmpty());share_->setToolTip(blocker.isEmpty()?QStringLiteral("Share page (Ctrl+Enter)"):blocker);share_->setAccessibleDescription(blocker);
  placeBand();
 }
+int PageComposer::bandOneRow()const{
+ const int gap=space(Space::s);const auto w=[](QWidget* x){return x->isVisible()||!x->isHidden()?std::max(x->sizeHint().width(),x->minimumWidth()):0;};
+ return w(discard_)+w(toLabel_)+to_->minimumSizeHint().width()+w(encrypt_)+w(total_)+w(share_)+6*gap+space(Space::l);
+}
 void PageComposer::placeBand(){
  // One row when it fits with To at about ten characters; else To and Encrypt, then Discard, the total and Share.
- const int gap=space(Space::s);const auto w=[](QWidget* x){return x->isVisible()||!x->isHidden()?std::max(x->sizeHint().width(),x->minimumWidth()):0;};
- const int one=w(discard_)+w(toLabel_)+to_->minimumSizeHint().width()+w(encrypt_)+w(total_)+w(share_)+6*gap+space(Space::l);
+ const int one=bandOneRow();
  // To never grows past its longest name; it shrinks first.
  to_->setMaximumWidth(to_->sizeHint().width());to_->updateGeometry();
- const bool wrap=band_->width()>0&&band_->width()<one;
+ // Never before it is laid out: a band not yet given its width would wrap, and the window's minimum height with it.
+ const bool wrap=band_->isVisible()&&band_->width()>0&&band_->width()<one;
  if(wrap==bandWrapped_&&firstRow_->count()>0)return;bandWrapped_=wrap;
  for(auto* row:{firstRow_,secondRow_})while(auto* item=row->takeAt(0)){if(!item->widget())delete item;else delete item;}
  if(!wrap){firstRow_->addWidget(discard_);firstRow_->addSpacing(space(Space::xl));firstRow_->addWidget(toLabel_);firstRow_->addWidget(to_);firstRow_->addWidget(encrypt_);firstRow_->addStretch(1);firstRow_->addWidget(total_);firstRow_->addWidget(share_);}
@@ -988,19 +1012,69 @@ void PageComposer::placeBand(){
  rebuildTabOrder();
 }
 void PageComposer::resizeEvent(QResizeEvent* e){QWidget::resizeEvent(e);QTimer::singleShot(0,this,[this]{placeBand();fitNotes();ensureFits();});}
-void PageComposer::showEvent(QShowEvent* e){QWidget::showEvent(e);
+void PageComposer::showEvent(QShowEvent* e){
+ // #2288: sized to the draft it shows before it maps, so the desktop places it at that size. A draft not read yet is
+ // sized when its first read arrives. Restored from minimized (a spontaneous show) it keeps its size.
+ if(!e->spontaneous()){if(loaded_)fitToContent(true);fitOnRead_=!loaded_;}
+ QWidget::showEvent(e);
  // Opened or shown again: read the draft fresh. What it showed before it closed may be out of date (an item
  // forgotten, its copy cleaned up, another writer's change).
- load();QTimer::singleShot(0,this,[this]{placeBand();fitNotes();fitHeightOnce();});}
-void PageComposer::fitHeightOnce(){
- // The first time it opens on a short draft, the window is only as tall as the draft needs (never under its minimum).
- if(fitted_||!loaded_)return;fitted_=true;if(rowWidgets_.isEmpty())return;
- list_->layout()->activate();layout()->activate();
- const int other=height()-scroll_->viewport()->height();const int wanted=other+list_->sizeHint().height()+space(Space::l);
- if(wanted<height())resize(width(),std::max(minimumHeight(),wanted));
+ load();QTimer::singleShot(0,this,[this]{placeBand();fitNotes();ensureFits();});}
+QSize PageComposer::screenRoom()const{
+ if(room_.isValid())return room_;
+ const auto* display=screen()?screen():QGuiApplication::primaryScreen();return display?display->availableGeometry().size():QSize(1920,1040);
+}
+QSize PageComposer::openingSize(const QSize& room){
+ // The notes as they read now: an add's notes may have arrived since they were last measured.
+ ensurePolished();fitNotes();list_->layout()->activate();layout()->activate();
+ // Width: the widest row (its name whole) and the band in one row, To at its longest name; at least the minimum, at
+ // most widthShare of the room.
+ int rows=0;for(auto* row:std::as_const(rowWidgets_))rows=std::max(rows,row->sizeHint().width());
+ const auto shown=[](QWidget* w){return w->isHidden()?0:w->sizeHint().width();};
+ const int gap=space(Space::s);
+ const int band=shown(discard_)+space(Space::xl)+shown(toLabel_)+(to_->isHidden()?0:to_->sizeHint().width())+shown(encrypt_)+shown(total_)+shown(share_)+6*gap+space(Space::l);
+ const int content=std::max(rows+2*space(Space::xs)+style()->pixelMetric(QStyle::PM_ScrollBarExtent,nullptr,scroll_),band+2*space(Space::l));
+ const int widest=std::max(minimumWidth(),int(room.width()*widthShare));
+ const int width=std::clamp(content,std::min(minimumWidth(),widest),widest);
+ // Height: everything but the list at that width, then the rows (or the empty state) whole; at most heightShare of the
+ // room, where the list scrolls; never under the minimum the reasons and the band need.
+ const auto heightOf=[width](QLayoutItem* item){if(!item||item->isEmpty())return 0;return item->hasHeightForWidth()?item->heightForWidth(width):item->sizeHint().height();};
+ // The band at that width, not as it is laid out now: it may be wrapped at the window's current width.
+ auto* surface=band_->parentWidget();int line=0;for(auto* w:{static_cast<QWidget*>(discard_),static_cast<QWidget*>(toLabel_),static_cast<QWidget*>(to_),static_cast<QWidget*>(encrypt_),static_cast<QWidget*>(total_),static_cast<QWidget*>(share_)})if(!w->isHidden())line=std::max(line,w->sizeHint().height());
+ const bool wrap=width-2*space(Space::l)<bandOneRow();
+ const auto margins=surface->layout()->contentsMargins();
+ const int bandHeight=margins.top()+margins.bottom()+(wrap?2*line+space(Space::s):line)+(notesScroll_->isHidden()?0:space(Space::s)+notesScroll_->height());
+ int other=bandHeight;for(int i=0;i<layout()->count();++i)if(auto* item=layout()->itemAt(i);item->widget()!=stack_&&item->widget()!=surface)other+=heightOf(item);
+ const int items=stack_->currentWidget()==empty_?empty_->sizeHint().height():rowsLayout_->sizeHint().height();
+ const int tallest=std::max(minimumHeight(),int(room.height()*heightShare));
+ return {width,std::clamp(other+std::max(items,stack_->minimumHeight()),std::min(minimumHeight(),tallest),tallest)};
+}
+bool PageComposer::personSized()const{
+ // A compositor may round a size it was asked for by a pixel or two; anything more is the person's resize. Maximized
+ // or full screen is a state, not a size.
+ if(sizeChosen_)return true;if(!fitted_.isValid()||isMaximized()||isFullScreen())return false;
+ return std::abs(width()-fitted_.width())>2||std::abs(height()-fitted_.height())>2;
+}
+void PageComposer::fitToContent(bool shrink){
+ if(personSized()){sizeChosen_=true;return;}if(isMaximized()||isFullScreen())return;
+ // While open it only grows, and only for added rows: typing a caption or removing a row never moves the band.
+ if(!shrink&&fittedRows_>=0&&rowWidgets_.size()<=fittedRows_)return;
+ auto wanted=openingSize(screenRoom());if(!shrink)wanted=wanted.expandedTo(size());
+ fittedRows_=int(rowWidgets_.size());
+ if(wanted!=size())resize(wanted);fitted_=wanted;
+ // Lines that wrap are measured again once laid out at that width, and an opening size is corrected once to them.
+ if(shrink&&isVisible())QTimer::singleShot(0,this,[this]{
+  if(personSized()||isMaximized()||isFullScreen())return;
+  if(const auto exact=openingSize(screenRoom());exact.height()<height()){resize(width(),exact.height());fitted_=size();}});
+ // On X11 a window that grew past the bottom of the screen moves up into it (Wayland places windows itself).
+ if(isVisible()&&QGuiApplication::platformName()==QLatin1String("xcb"))if(const auto* display=screen()){
+  const auto area=display->availableGeometry();const auto frame=frameGeometry();
+  if(frame.bottom()>area.bottom())move(x(),std::max(area.top(),y()-(frame.bottom()-area.bottom())));}
 }
 void PageComposer::changeEvent(QEvent* e){if(e->type()==QEvent::ActivationChange&&!isActiveWindow()&&saveDelay_->isActive()){saveDelay_->stop();save();}if(e->type()==QEvent::PaletteChange&&share_)updateBand();QWidget::changeEvent(e);}
-void PageComposer::hideEvent(QHideEvent* e){if(saveDelay_->isActive()){saveDelay_->stop();save();}focusOnOpen_=true;QWidget::hideEvent(e);}
+void PageComposer::hideEvent(QHideEvent* e){if(saveDelay_->isActive()){saveDelay_->stop();save();}focusOnOpen_=true;
+ // A size the person gave it stays for the next time it opens.
+ if(personSized())sizeChosen_=true;QWidget::hideEvent(e);}
 void PageComposer::keyPressEvent(QKeyEvent* e){
  // Esc closes the window and keeps the draft, as the close button does.
  if(e->key()==Qt::Key_Escape&&e->modifiers()==Qt::NoModifier){close();return;}
@@ -1269,6 +1343,8 @@ QJsonObject PageComposer::state()const{
  QJsonObject out{{"open",isVisible()},{"loaded",loaded_},{"revision",double(revision_)},{"title",draft_.value("title").toString()},{"rows",rowsState()},{"destination",destinationState()},{"encrypt",encryptState()},
   {"blocking",blocking},{"notes",notes},{"total",QJsonObject{{"items",rows.size()},{"contentBytes",total},{"text",total_->text()},{"uploadBytes",uploadBytes(draft_.value("title").toString(),total,encryptOn())}}},
   {"shareEnabled",share_->isEnabled()},{"discard",QJsonObject{{"label",discard_->text()},{"enabled",discard_->isEnabled()},{"asks",typed()}}},{"fromPage",draft_.value("fromPage").toString()},{"editKind",draft_.value("editKind").toString()},{"bandWrapped",bandWrapped_}};
+ // #2288: the window's size, whether the person chose it, and whether the item list scrolls at it.
+ out["window"]=QJsonObject{{"width",width()},{"height",height()},{"sizeChosen",personSized()},{"listScrolls",stack_->currentWidget()==scroll_&&scroll_->verticalScrollBar()->maximum()>0}};
  if(!blocker.isEmpty())out["shareReason"]=blocker;
  if(const auto earlier=earlierRows();!earlier.isEmpty())out["earlier"]=int(earlier.size());
  return out;
