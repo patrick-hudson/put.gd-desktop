@@ -653,7 +653,7 @@ void PageService::addImages(const QStringList& given,JsonReply reply) {
  // The merge below still decides what the draft takes.
  const auto rowsNow=draft_.value("rows").toArray();const int room=std::max(0,maximumItems-int(rowsNow.size()));
  const qint64 budget=limit-draftBundleBytes(draft_.value("title").toString(),rowsNow);
- operations_.background([paths,ids,limit,root,room,budget](Error&){
+ operations_.background([paths,ids,limit,root,room,budget,rowsNow,title=draft_.value("title").toString()](Error&){
   QJsonArray rows,leftOut,full;qint64 copied=0;
   const auto left=[&](const QString& path,const QString& reason){QJsonObject out{{"path",path},{"name",QFileInfo(path).fileName()},{"reason",reason}};if(reason=="too_large"||reason=="over_size_limit")out["limitBytes"]=double(limit);leftOut.append(out);};
   const bool folder=QDir().mkpath(root)&&QFile::setPermissions(root,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);
@@ -682,7 +682,12 @@ void PageService::addImages(const QStringList& given,JsonReply reply) {
    if(failed.isEmpty()&&(!output.flush()||::fsync(output.handle())!=0))failed=QStringLiteral("not_saved");
    output.close();
    if(!failed.isEmpty()){QFile::remove(target);left(path,failed);continue;}
-   copied+=bytes;rows.append(QJsonObject{{"copyId",ids[i]},{"sha256",QString::fromLatin1(hash.result().toHex())},{"bytes",double(bytes)},{"name",name},{"type",type},{"caption",""},{"path",path}});
+   QJsonObject row{{"copyId",ids[i]},{"sha256",QString::fromLatin1(hash.result().toHex())},{"bytes",double(bytes)},{"name",name},{"type",type},{"caption",""}};
+   // Charged as the merge counts it, its manifest entry included (Sol R2-1), so one the merge would refuse doesn't use
+   // up room a smaller one after it fits in.
+   {auto with=rowsNow;for(const auto& kept:rows){auto r=kept.toObject();r.remove("path");with.append(r);}with.append(row);
+    if(draftBundleBytes(title,with)>limit){QFile::remove(target);left(path,QStringLiteral("over_size_limit"));continue;}}
+   copied+=bytes;row["path"]=path;rows.append(row);
   }
   return QJsonObject{{"rows",rows},{"leftOut",leftOut},{"overLimit",full}};
  },[this,ids,reply,limit](Error e,QJsonObject result){
