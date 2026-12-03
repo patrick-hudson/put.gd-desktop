@@ -1,6 +1,7 @@
 #include <algorithm>
 #include "MainWindow.h"
 #include <QDir>
+#include <QMessageBox>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QClipboard>
