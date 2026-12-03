@@ -386,10 +386,11 @@ public:
   scroll_.setInterval(30);QObject::connect(&scroll_,&QTimer::timeout,this,[this]{if(auto* bar=composer_->scroll_->verticalScrollBar())bar->setValue(bar->value()+step_);});
  }
 protected:
- // Files from elsewhere (a file manager) are the window's to take: they pass through to it.
- void dragEnterEvent(QDragEnterEvent* e)override{if(e->mimeData()->hasFormat(rowMime)){e->acceptProposedAction();}else e->ignore();}
+ // Files from elsewhere (a file manager) are the window's to take: Qt doesn't pass an ignored drag on to a parent, so
+ // the list hands them to the window's own file-drop handling.
+ void dragEnterEvent(QDragEnterEvent* e)override{if(e->mimeData()->hasFormat(rowMime)){e->acceptProposedAction();}else composer_->dragEnterEvent(e);}
  void dragMoveEvent(QDragMoveEvent* e)override{
-  if(!e->mimeData()->hasFormat(rowMime)){e->ignore();return;}e->acceptProposedAction();const int y=e->position().toPoint().y();target_=dropIndex(y);
+  if(!e->mimeData()->hasFormat(rowMime)){composer_->dragMoveEvent(e);return;}e->acceptProposedAction();const int y=e->position().toPoint().y();target_=dropIndex(y);
   const auto& rows=composer_->rowWidgets_;const int at=target_<rows.size()?rows[target_]->y():(rows.isEmpty()?0:rows.last()->geometry().bottom()+1);
   const int thick=std::max(2,Ui::scaled(2));line_->setGeometry(space(Space::m),std::max(0,at-thick/2),width()-2*space(Space::m),thick);
   line_->show();line_->raise();
@@ -399,7 +400,7 @@ protected:
  }
  void dragLeaveEvent(QDragLeaveEvent*)override{line_->hide();scroll_.stop();}
  void dropEvent(QDropEvent* e)override{
-  line_->hide();scroll_.stop();if(!e->mimeData()->hasFormat(rowMime)){e->ignore();return;}
+  line_->hide();scroll_.stop();if(!e->mimeData()->hasFormat(rowMime)){composer_->dropEvent(e);return;}
   const int from=e->mimeData()->data(rowMime).toInt();int to=dropIndex(e->position().toPoint().y());if(to>from)--to;
   e->acceptProposedAction();if(to!=from)composer_->moveRow(from,to);
  }
@@ -1143,7 +1144,9 @@ void PageComposer::addImages(const QStringList& paths,std::function<void(Error,Q
   session_.request("page.addToDraft",{{"paths",list}},this,[this,reply,finish,answered=std::make_shared<bool>(false)](Error error,QJsonObject a){
    if(std::exchange(*answered,true)){if(!error)adopt(a);return;}
    finish();
-   if(error){setStatus(error.message,true);if(reply)reply(error,state());return;}
+   // A draft changed meanwhile: the conflict carries the current one, which the window shows before it says why (as
+   // History's add does).
+   if(error){if(error.code=="page_draft_conflict"&&error.details.value("current").toObject().contains("draft"))adopt(error.details.value("current").toObject());setStatus(error.message,true);if(reply)reply(error,state());return;}
    showAdded(a);
    auto out=state();for(const auto* key:{"added","leftOut","overLimit"})if(a.contains(key))out[key]=a.value(key);if(reply)reply({},out);
   });
