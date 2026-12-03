@@ -72,7 +72,7 @@ The encrypted container format stays **version 1, unchanged**
 ([format version 1](encrypted-links.md#format-version-1)). A page is a "file" of the type
 `application/vnd.putgd.page` that the viewer knows how to show (`src/encrypt/PageBundle.h`):
 
-- The plaintext metadata is `{"name":"<title, or 'put.gd page'>","size":N,"type":"application/vnd.putgd.page"}`.
+- The plaintext metadata is `{"name":"<title, or 'put.gd album'>","size":N,"type":"application/vnd.putgd.page"}`.
 - The file's bytes are a **bundle**: a u32 big-endian length, a manifest JSON of at most 256 KiB,
   then each item's bytes one after another, in order, with nothing between them.
 
@@ -97,7 +97,7 @@ The keys are exactly these, in this order, in the compact encoding `encodePageMa
 manifest has one byte form. The whole bundle (4 + manifest + items) must fit `pageLimit`
 (64 MiB, the one-page form's limit), and the composer counts it exactly that way, the manifest
 included. A bundle whose sizes don't add up, or whose manifest breaks any rule, opens nothing:
-`page_damaged` (`details.rule` names the rule) in put.gd, and "This page is damaged." in the viewer.
+`page_damaged` (`details.rule` names the rule) in put.gd, and "This album is damaged." in put.gd and the viewer.
 AES-GCM chunks already refuse any change, cut or reordering of an encrypted page.
 
 ### The plain page
@@ -130,19 +130,20 @@ page.", "The destination serves .html files as text/plain, so browsers won't ope
 
 ### The viewer, and links already shared
 
-`viewer.html` changed for pages, so its pin changed (`46f18173…`, see
+`viewer.html` changed for pages (`46f18173…`), and again for the album redesign (#2298, `e50c62a8…`; see
 [the viewer page](encrypted-links.md#the-viewer-page)). Pages already shared carry their own copy of
-the old viewer and keep opening in browsers. `putgd-cli open` verifies a page against a pinned viewer
+the viewer they were made with and keep opening in browsers. `putgd-cli open` verifies a page against a pinned viewer
 byte for byte, so it keeps accepting the old one: `tools/encrypt/pin_viewer.py` keeps each earlier
 viewer as `src/encrypt/viewers/<sha256>.html` and appends its pin to the earlier pins,
 `cmake/Encrypt.cmake` compiles every one of them in, and `parsePage` tries each with that viewer's
-own prefix, suffix and CSP. The plain form and pages are accepted only with the current viewer; a page
-inside an encrypted container from an earlier viewer opens as an ordinary file.
+own prefix, suffix and CSP. The plain form and pages are accepted only with a viewer that shows pages
+(`viewerShowsPages`: the current one and every earlier one released since pages, so `46f18173…` too); a
+page inside an encrypted container from the first viewer, `3f271e73…`, opens as an ordinary file.
 
 What the viewer does for pages:
 
 - The static `<title>` and heading read "put.gd"; the script sets them to the page title, or
-  "put.gd page" without one. A `<noscript>` says "This page needs JavaScript". The static status
+  "put.gd album" without one. It never shows the metadata's own name before the manifest is read. A `<noscript>` says "This page needs JavaScript". The static status
   line reads "This page didn't load completely. Ask the sender for the link again." until the script
   replaces it, so a page cut short (its script comes after the data) says so. The footer reads
   "Shared with put.gd." for plain pages, and "Encrypted with put.gd." then "Encrypted with put.gd.
@@ -343,28 +344,86 @@ the pages still in its History.
 ## The recipient
 
 One link. A plain page opens at once; an encrypted page decrypts first, asking for the passphrase when
-there is one, exactly as today.
+there is one, exactly as today. The recipient sees an **album**. The viewer's labels and messages are in
+one `WORDS` table at the top of its script, so a rename is one line. The static fallbacks in the
+HTML (the `<noscript>` text, the first status line and the "put.gd" title and heading) and the size
+units (KB, MB, GB) stay outside it.
 
-- **Header:** the title, or "put.gd page", and "N items · size" (content size).
-- **Items, one after another in one column**, an ordered list of figures, each with its number and its
-  caption **above** the item, so a step guide reads instruction then picture. An image's `alt` is empty
-  when it has a caption and its file name when not. An item without a caption shows only its number.
-  - Images fit the column width and at most 80 % of the screen height. A larger one switches between
-    fit and actual size, with a visible "View actual size" / "Fit image" label under it; actual size
-    scrolls sideways inside that item only.
+- **Header:** the title, or "put.gd album", and "N items · size" (content size), over a rule.
+- **Items, one after another in one column**, an ordered list of figures. Each step's number sits in
+  a left rail in the accent colour, about one and a half times the caption's size, on the caption's
+  first line, so numbers, captions and pictures share one left edge; on phones the number sits
+  before the caption. The caption is **above** the item, so a step guide reads instruction then
+  picture. An image's `alt` is empty when it has a caption and its file name when not. An item
+  without a caption shows only its number.
+  - **Pictures keep their shape.** Each fits the column and at most 78 % of the screen height in its
+    natural aspect ratio. A PNG reserves that box from its header before its bytes arrive and keeps it
+    until it has decoded, so a long album doesn't jump while it loads.
+  - **A tall capture** (at least 2.6 times taller than wide and over 1600 pixels) shows at full column
+    width, cropped to a preview window of at most 600 px, with **View full length**.
   - Videos and audio get the browser's player, with no autoplay.
   - Text up to 4 MB shows as text in a box that scrolls.
   - Anything else is a file card with its name, size and its own **Download**.
-- **Download** for each shown item: a quiet link named "Download NAME", beside the number on wide
-  screens and under the item on phones.
-- **Desktop:** a column at most 960 px wide, centered. **Phone:** full width with 12 px gutters.
+- **One row under each shown item** holds a quiet "Download NAME" on the right; a long name is cut
+  in the middle and keeps its extension. A picture larger than its frame also gets **Zoom in** (or
+  **View full length** for a tall capture) on the left. A small picture has no button: the picture
+  itself is the control, reached with Tab and opened with a click, Enter or Space.
+- **Desktop:** a column at most 1000 px wide, centered. **Phone:** full width with 12 px gutters.
 - Each item is its own Blob sliced from the decrypted parts (no second 64 MB copy), with its own
   read-back check. An item a browser can't read back gets its own **Save to file**, writing that item's
   byte range, or "This browser can't show this item. Open the link in Firefox, or use putgd-cli open."
-  The other items still show. Images and media get their blob URL as they come near the screen, or at
-  once when their Download is focused or selected.
+  The other items still show. Pictures and media start loading as they come near the screen, or at
+  once when their Download is focused or selected; once the first screen has loaded, the rest start
+  one at a time in idle time.
+- **Light and dark** follow the browser's colour scheme, in put.gd's own colours (neutral greys with
+  the gold accent). Fonts are the system's: the page's CSP allows no web fonts.
 
-![A shared page at desktop width: title, numbered steps, captions and Download](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/08674cce5e909e37ca713a4f1f779de6a5d55714/records/2026-12-01-share-as-one-page-2217/pictures/06-recipient-desktop.png)
+### The picture viewer
+
+Every picture opens a full-window viewer: a click on the picture, its **Zoom in** (**View full length**
+for a tall capture), or Enter or Space on
+a small picture that has no button. It has three bands: **Item N of M** (the album's own numbering)
+with **Previous item** and **Next item** (hidden when the album has one picture), Download and Close;
+the picture; and the caption with − / % / + / **Fit** / **Fit width** (for tall captures, and for portrait pictures more than 1.4 times taller than wide when
+filling the width enlarges them at least 20% beyond Fit) /
+**1:1**.
+
+- **1:1** is one image pixel per physical screen pixel, so a 2x capture isn't shown at twice its
+  size. **Fit** shows the whole picture: on a high-DPI screen it stops at 1:1 when the picture at
+  1:1 already fills the window's width or height, and otherwise can enlarge a small picture up to
+  one image pixel per CSS pixel (200% of physical pixels on a 2x screen). **Fit width** fills the
+  window's width, up to one image pixel per CSS pixel. The percentage is of physical pixels.
+- **A tall capture opens in Fit width at the place clicked** in its preview. Switching between Fit,
+  Fit width and 1:1, and resizing the window, keep the centre of what's in view.
+- **Mouse and trackpad:** Ctrl+wheel and pinch zoom at the pointer, as in put.gd's image editor. A
+  wheel pans along whichever axis the picture overflows: vertical scrolling moves it up and down,
+  horizontal scrolling (or Shift+wheel, when it overflows only sideways) moves it left and right.
+  Drag pans; double-click zooms to a readable size at that point.
+- **Touch:** pinch zooms about the fingers, drag pans and double-tap zooms. While the picture
+  doesn't overflow the window, a sideways swipe steps to the next or previous picture and a
+  downward swipe closes the viewer. A cancelled gesture never steps or closes.
+- **Keyboard:** Esc closes. Left and Right pan while the picture overflows sideways and step to the
+  previous or next picture otherwise; Up, Down, PageUp, PageDown, Home and End move through a picture
+  that overflows vertically. + and − zoom, 1 goes to 1:1, and 0 fits (on a tall capture it switches
+  between Fit width and Fit). Keys with Ctrl, ⌘ or Alt stay the
+  browser's. Tab stays inside the viewer, and on close the page scrolls to the item last viewed and
+  focus returns to its trigger.
+- Stepping visits pictures only and stops at the first and last (an album is an ordered guide). The
+  viewer never touches the address: the `#` fragment is the key.
+- Reduced motion turns the open, close and zoom transitions off.
+
+**Printing** gives the step guide: every item with its number and caption, no controls and no
+viewer. When the browser starts to print, the page fills every text item not yet read and starts
+loading every picture not yet loaded; the idle loading usually has them all by then. A number stays
+with its picture, and a tall capture prints at column width across pages. With the browser's
+"Headers and footers" option on, the printout shows the page's address, key included
+([known limits](encrypted-links.md#known-limits)).
+
+![A shared album at desktop width: title, step numbers in the left rail, captions, Zoom in and Download](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/a48cad781dc01bdaeee0f2abb022765896188b67/records/2026-12-03-album-page-2298/chromium-1440-after-top.png)
+
+![The picture viewer zoomed into a tall capture: Item 3 of 6, Previous and Next, the caption and Fit, Fit width and 1:1](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/a48cad781dc01bdaeee0f2abb022765896188b67/records/2026-12-03-album-page-2298/chromium-1440-after-zoom.png)
+
+The pictures are from the [#2298 live acceptance record](https://github.com/patrick-hudson/put.gd-evidence/blob/a48cad781dc01bdaeee0f2abb022765896188b67/records/2026-12-03-album-page-2298/README.md), an S3 album opened in Chromium.
 
 ## The draft
 
@@ -646,7 +705,8 @@ The suites keep only tests whose failure would be silent and costly:
 
 - `encrypt_format_contract`: page vectors (encrypted and plain) build to fixed bytes and open; bad
   sizes, a too-large manifest, a plain form whose type isn't a page and an over-64 MB bundle are
-  refused; every earlier viewer pin still parses.
+  refused; every earlier viewer pin still parses, and with `putgd-cli open` a plain or encrypted album
+  made with an earlier viewer that shows albums still opens as an album.
 - `tests/encrypt/browser_vectors.py`: both page forms open in headless Firefox and Chromium, every item
   renders in order with its caption as text, an item that fails read-back leaves the others shown, and
   the page fetches nothing but itself.
