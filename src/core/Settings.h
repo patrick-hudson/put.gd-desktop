@@ -182,20 +182,23 @@ struct Settings {
     // The tray, the Capture region & edit ▾ menu and that hotkey start a scrolling capture
     // that opens in the editor (`edit` with source `scroll`).
     static QString scrollEditActionName();
-    // Shortcut rows and tray entries: every actionTable() entry, in its order.
+    // Shortcut rows: every actionTable() entry a hotkey can start, in its order.
     static QStringList shortcutOrder();
     // One row per command the tray, the window's action bar, Settings → Hotkeys
     // and the output lists show: its action ID, full name, the bar's label
     // (empty when the bar has no button for it) and its group. The order is the
-    // order every surface uses: the screenshots (region, repeat, window, monitor,
-    // desktop, scroll), then editing and recording (edit, record), then the
-    // ones that keep no picture (text, copyimage, clipboard). Each surface filters
-    // and places from this table; none keeps its own list.
-    struct Command { QString action, label, barLabel; int group = 0; bool routed = true; };
+    // order every surface uses, in four groups (council 2026-12-02): Capture (region,
+    // repeat, window, monitor, desktop, scroll), Edit/Record (edit, scrolledit,
+    // record), Copy (text, copyimage) and Upload/Make (clipboard, upload-files,
+    // album, album-images). The last three start no action and have no hotkey
+    // (hotkey false): they are tray rows and bar entries only, never in
+    // shortcutOrder(), invocableActionNames() or action.invoke. Each surface
+    // filters and places from this table; none keeps its own list.
+    struct Command { QString action, label, barLabel; int group = 0; bool routed = true; bool hotkey = true; };
     static const QList<Command>& actionTable();
     // The full name of an action ID ("Capture region"), empty for an unknown one.
     static QString actionLabel(const QString& action);
-    // The group an action belongs to (0, 1 or 2); -1 for an unknown one.
+    // The group an action belongs to (0 to 3); -1 for an unknown one.
     static int actionGroup(const QString& action);
     // Delays a capture can start after, in seconds; 0 is immediate.
     static QList<int> captureDelayChoices();

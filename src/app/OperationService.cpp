@@ -1576,6 +1576,19 @@ QJsonObject OperationService::encryptedEntryState() const {
  if(!unavailable.isEmpty()){out["reason"]="encrypt_unavailable";out["message"]=unavailable;}
  return out;
 }
+QString OperationService::uploadFilesView(bool encrypt,Error& refusal) const {
+ refusal={};
+ // The file manager's route (Upload with put.gd): without a destination it can take, nothing opens.
+ if(const auto route=FileUploads::resolve(settings_.snapshot());route.error){refusal=route.error;return {};}
+ if(!encrypt)return QStringLiteral("uploadFiles");
+ refusal=encryptRefusal(QString::fromLatin1(fileManagerAction));
+ if(refusal.code=="encrypt_check_required"&&!refusal.details.value("profileId").toString().isEmpty())return "encryptedLinks:"+refusal.details.value("profileId").toString();
+ return refusal?QString{}:QStringLiteral("uploadFiles:encrypted");
+}
+QJsonObject OperationService::encryptedRegionEntry() const {
+ const auto encrypt=encryptStateFor("region");const bool check=encrypt["checkRequired"].toBool();
+ return {{"shown",encrypt["available"].toBool()||(check&&encrypt["setting"].toString("off")!="off")},{"checkRequired",check},{"profileId",encrypt["profileId"].toString()}};
+}
 QString OperationService::encryptUnavailableFor(const QString& profileId) const {
  const auto snapshot=settings_.snapshot();if(!snapshot.profiles.contains(profileId))return {};
  const auto profile=snapshot.profiles.value(profileId);const auto providerId=profile["provider"].toString();
@@ -2904,7 +2917,7 @@ QJsonObject OperationService::capabilities() const {
  auto sourceCapabilities=source_.capabilities();sourceCapabilities["scroll"]=scroll_->capabilities();
  // #2119: the file manager's client asks this when an encrypted upload.files is refused as malformed.
  // #2136: encryptedEntry says whether file managers show Upload encrypted with put.gd now.
- return {{"source",sourceCapabilities},{"providers",providers_.capabilities()},{"uploadFiles",QJsonObject{{"encrypt",true},{"encryptedEntry",encryptedEntryState()}}},
+ return {{"source",sourceCapabilities},{"providers",providers_.capabilities()},{"uploadFiles",QJsonObject{{"encrypt",true},{"encryptedEntry",encryptedEntryState()}}},{"encryptedRegion",encryptedRegionEntry()},
   {"editor",QJsonObject{{"available",editor},{"admissionPixels",double(EditorJob::admissionPixels)},{"open",!editingId_.isEmpty()},
    {"sources",QJsonArray{"region","window","desktop","clipboard","file","scroll"}},{"fileFormats",QJsonArray{"png","jpeg"}},{"output","png"},
    {"shapes",QJsonArray{"redact","blur","arrow","rectangle","text","highlight","step","pen","ellipse","line"}},{"blurStyles",QJsonArray{"blur","pixelate"}},

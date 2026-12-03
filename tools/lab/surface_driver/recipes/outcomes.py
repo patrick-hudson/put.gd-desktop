@@ -1095,8 +1095,8 @@ def window_recording(ctx):
 TRAY_LAYOUT = ('Capture region', 'Repeat last region', 'Capture window', 'Capture monitor', 'Capture desktop',
                'Capture scrolling region', 'Capture region & edit', 'Capture scrolling region & edit',
                'Edit image', 'Record screen', 'Copy text from region', 'Copy image from region',
-               'Upload clipboard', 'Capture delay: *', 'Capture output: *', 'Open put.gd', 'Settings',
-               'Quit put.gd')
+               'Upload clipboard', 'Upload files…', 'Make an album', 'Make an album from images…',
+               'Capture delay: *', 'Capture output: *', 'Open put.gd', 'Settings', 'Quit put.gd')
 
 
 def _box(node):

@@ -147,9 +147,19 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  }
  if(method=="ui.show") {
   // updates: Settings scrolled to Updates, as the rail's Update available link opens it (#293).
-  if(!fields(p,{"view"})||!QStringList{"settings","updates","history","activity","destinations","about","editFile","errors"}.contains(p["view"].toString())){reply(invalid(),{});return;}
+  // Council 2026-12-02: uploadFiles (encrypt: Upload encrypted files…) and albumImages open their pickers.
+  if(!fields(p,{"view"},{"encrypt"})||!QStringList{"settings","updates","history","activity","destinations","about","editFile","errors","uploadFiles","albumImages"}.contains(p["view"].toString())
+     ||(p.contains("encrypt")&&(p["view"]!="uploadFiles"||!p["encrypt"].isBool()))){reply(invalid(),{});return;}
   if(!uiActivation_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
-  const auto view=p["view"].toString();uiActivation_(view,[reply=std::move(reply),view](Error error){reply(error,{{"shown",view}});});return;
+  auto view=p["view"].toString();
+  // The bar, the tray and agents decide alike (OperationService::uploadFilesView): an encrypted upload whose check
+  // hasn't passed opens that destination's Encrypted links card and answers its refusal; nothing else opens.
+  if(view=="uploadFiles"){
+   Error refusal;view=operations_.uploadFilesView(p["encrypt"].toBool(),refusal);
+   if(view.isEmpty()){reply(refusal,{});return;}
+   if(refusal){uiActivation_(view,[reply=std::move(reply),refusal](Error error){reply(error?error:refusal,{});});return;}
+  }
+  uiActivation_(view,[reply=std::move(reply),view](Error error){reply(error,{{"shown",view.section(':',0,0)}});});return;
  }
  // Drives the open Settings window the way a user does (Move up / Move down).
  if(method=="ui.moveDestination") {
@@ -693,7 +703,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  // #259: open, inspect or cancel a file chooser in the open put.gd window, as its
  // button opens it: the desktop's own through the XDG portal, or the fallback.
  if(method=="ui.fileDialog") {
-  static const QStringList dialogs{"editImage","historySaveAs","outputFolder","diagnosticsFolder","sftpKey"};
+  static const QStringList dialogs{"editImage","historySaveAs","outputFolder","diagnosticsFolder","sftpKey","uploadFiles","albumImages"};
   static const QStringList actions{"open","inspect","cancel"};
   static const QStringList folderFields{"root","images","videos","text","other"};
   const auto dialog=p["dialog"].toString();
@@ -701,6 +711,9 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
      ||(p.contains("field")&&(dialog!="outputFolder"||!string(p,"field",16)||!folderFields.contains(p["field"].toString())))
      ||(p.contains("id")&&(dialog!="historySaveAs"||!string(p,"id",128)))){reply(invalid(),{});return;}
   if(!uiCommand_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
+  // Upload files… opens only where its route can take the files, as ui.show uploadFiles; the encrypted picker opens
+  // through ui.show uploadFiles encrypt, which runs the destination's check first.
+  if(dialog=="uploadFiles"&&p["action"]=="open"){Error refusal;if(operations_.uploadFilesView(false,refusal).isEmpty()){reply(refusal,{});return;}}
   uiCommand_("fileDialog",p,std::move(reply));return;
  }
  // Where a package would upload and whether that destination works now.
