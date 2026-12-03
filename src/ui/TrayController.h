@@ -97,7 +97,7 @@ public:
  // opens Settings; nightly updates show only in Settings.
  void setUpdateStatus(const QJsonObject& status);
  // The album draft as PageService::snapshot() gives it ({revision, rows, typed}): the Make an album row reads
- // "Continue unfinished album (N items)" while it has rows or typed text.
+ // "Continue album (N items)" while it has rows or typed text.
  void setPageDraft(const QJsonObject& snapshot);
  // "put.gd X is available", once per version; main wires UpdateService to it.
  void notifyUpdate(const QJsonObject& result);

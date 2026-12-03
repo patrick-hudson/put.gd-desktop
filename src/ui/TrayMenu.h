@@ -54,8 +54,8 @@ struct Shown {
  QString shortcut;                      // the bound key, for rows that start an action
 };
 Shown shown(int id, const State&);
-// "Continue unfinished album (4 items)" while the album draft has items, "Continue
-// unfinished album" with typed text only; empty for no draft (the row reads Make an album).
+// "Continue album (4 items)" while the album draft has items, "Continue album"
+// with typed text only; empty for no draft (the row reads Make an album).
 QString unfinishedAlbum(const State&);
 // Whether a click on the row does something in this state.
 bool dispatches(int id, const State&);

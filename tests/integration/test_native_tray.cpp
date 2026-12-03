@@ -458,7 +458,7 @@ private slots:
   QVERIFY(!qdbus_cast<WireLayout>(layout.children.at(18).variant()).props["visible"].toBool());
   {traymenu::State state;state.encryptedUpload=true;tray.setMenu(state);QVERIFY(qdbus_cast<QDBusVariant>(call("/Menu","com.canonical.dbusmenu","GetProperty",{55,QString("visible")}).arguments().first()).variant().toBool());
    // The Make an album row (56) names the unfinished album while one exists.
-   state.albumItems=4;tray.setMenu(state);QCOMPARE(qdbus_cast<QDBusVariant>(call("/Menu","com.canonical.dbusmenu","GetProperty",{56,QString("label")}).arguments().first()).variant().toString(),QString("Continue unfinished album (4 items)"));
+   state.albumItems=4;tray.setMenu(state);QCOMPARE(qdbus_cast<QDBusVariant>(call("/Menu","com.canonical.dbusmenu","GetProperty",{56,QString("label")}).arguments().first()).variant().toString(),QString("Continue album (4 items)"));
    tray.setMenu({});}
   // #2079: Capture region (encrypted), command 50, shows only once its destination passed the encrypted-link check.
   const auto encryptedRow=[](const WireLayout& menu){for(const auto& child:menu.children){const auto item=qdbus_cast<WireLayout>(child.variant());if(item.id==50)return item;}return WireLayout{};};
@@ -878,9 +878,9 @@ private slots:
   const auto row = [&](int id) { for (const auto& value : native->menuActivity()["rows"].toArray()) if (value.toObject()["id"].toInt() == id) return value.toObject(); return QJsonObject{}; };
   QCOMPARE(row(56)["label"].toString(), QString("Make an album"));
   controller.setPageDraft({{"revision", 3}, {"rows", 4}, {"typed", false}});
-  PUTGD_TRY_COMPARE(row(56)["label"].toString(), QString("Continue unfinished album (4 items)"));
+  PUTGD_TRY_COMPARE(row(56)["label"].toString(), QString("Continue album (4 items)"));
   QCOMPARE(controller.trayMenuState()["album"].toObject()["items"].toInt(), 4);
-  controller.setPageDraft({{"revision", 4}, {"rows", 1}, {"typed", true}});PUTGD_TRY_COMPARE(row(56)["label"].toString(), QString("Continue unfinished album (1 item)"));
+  controller.setPageDraft({{"revision", 4}, {"rows", 1}, {"typed", true}});PUTGD_TRY_COMPARE(row(56)["label"].toString(), QString("Continue album (1 item)"));
   QCOMPARE(click(56).type(), QDBusMessage::ReplyMessage); PUTGD_TRY_COMPARE(views.size(), 4); QCOMPARE(views.last(), QString("page"));
  }
  void coreControllerDelegatesViewsAndPreservesCopyPendingAndNotificationSetting() {
