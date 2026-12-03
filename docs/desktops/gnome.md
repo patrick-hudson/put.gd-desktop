@@ -72,9 +72,18 @@ exception that stays `login_required`, because the files are already in place an
 loaded extension proves it is enabled.
 
 The resident rechecks at start, when the Shell's bus owner changes, and on
-`desktop.setup.recheck`. It reads the session's `XDG_CONFIG_HOME` and `XDG_DATA_HOME`
-from the systemd user manager so a resident with a private environment (the lab
-harness) cannot read one dconf database and write another.
+`desktop.setup.recheck`. Every `gsettings` call runs with the `HOME`, `XDG_CONFIG_HOME`,
+`XDG_DATA_HOME`, `XDG_RUNTIME_DIR`, `XDG_DATA_DIRS`, `XDG_CONFIG_DIRS` and `DCONF_PROFILE` of
+the running dconf-service (unset where it has none). put.gd starts `ca.desrt.dconf` on the
+session bus and takes its unique owner's PID and UID (the same user's only). It then reads
+`/proc/<pid>/environ` and checks the owner didn't change meanwhile. dconf-service writes the
+settings, so a resident with a private environment (the lab harness) reads the same database
+it writes. If any step fails, put.gd doesn't write `enabled-extensions`: setup still reads
+the list and reports what it finds, and only a step that would change the list stops with
+`settings_unavailable` (#2307). Where the Shell finds extension files (the AppImage's user
+copy, a system copy) follows the session's `HOME`, `XDG_DATA_HOME` and `XDG_DATA_DIRS` from
+the systemd user manager's `Environment` property on the session bus, or the resident's
+own values when the manager doesn't answer.
 
 Check `gnome-extensions info putgd@put.gd` and retain the loaded
 path/version in the acceptance receipt.

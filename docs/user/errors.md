@@ -199,7 +199,7 @@ helper). Capture errors use the code in the second column.
 | `foreign_user_copy` | `gnome_foreign_extension` | A copy put.gd didn't install is in your user extensions folder (by default `~/.local/share/gnome-shell/extensions/putgd@put.gd`). Remove it, start put.gd again, then log out and back in once, or turn that copy on yourself in the Extensions app |
 | `unsupported_shell` | `gnome_shell_unsupported` | This GNOME Shell isn't 50; use a supported session |
 | `settings_locked` | `gnome_settings_locked` | Your administrator has locked GNOME's extension list |
-| `settings_unavailable` | `gnome_settings_unavailable` | `gsettings` is missing or failed; the message gives the reason |
+| `settings_unavailable` | `gnome_settings_unavailable` | `gsettings` is missing or failed, or put.gd couldn't check which settings database GNOME uses (it reads that from the running `dconf-service`), so it changed nothing. The message gives the reason. Start put.gd from your GNOME session |
 | `install_failed` | `gnome_extension_install_failed` | A directory or file under `~/.local/share/gnome-shell/` isn't writable or can't be removed (`putgd --remove-gnome-extension` can also return this code). The message names it. Logging out won't help until that's fixed; then start put.gd again |
 | `not_installed` | `gnome_extension_missing` | Reinstall the put.gd package |
 | `extension_blocked` | `gnome_extension_blocked` | Per-user extensions are off on this system; use the DEB or RPM |
