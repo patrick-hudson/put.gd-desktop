@@ -2,8 +2,49 @@
 
 The installed [display wall](http://127.0.0.1:8765/) discovers local QEMU processes.
 Remote QEMU processes need an explicit SSH forward and a `name`/`port` entry.
-The existing renderer supports this; remote discovery/tunnel creation is manual.
+Tier 1 guests get both automatically from the [wall registrar](#tier-1-guests-the-wall-registrar).
+Any other remote guest is registered by hand, as below.
 Use the pinned hosts in [remote builders](remote-builders.md).
+
+## Tier 1 guests: the wall registrar
+
+`tools/lab/wall_registrar.py` runs on the workstation as the user service
+`putgd-wall-registrar.service`. Builders can't SSH to the workstation, so the registrar
+polls them. Every 30 seconds it makes one pinned BatchMode `ssh` to each of the five builders.
+That ssh lists the running QEMU processes whose run directory is a Tier 1 controller run
+(`~/nd/work/lab-runs/n<8 hex>`), with each guest's profile and its `-vnc` ports. For each guest head the
+registrar keeps:
+
+- a tunnel unit `putgd-vm-t1-<host>-<remote port>`, the same `systemd-run` ssh forward as the
+  manual steps below, from the first free workstation port from 5980 (it skips 5970, 5972,
+  5974, 5976 and 5979, ports in the wall file, and ports something already listens on);
+- a view-only entry `{"name": "Tier1 <Desktop> <host>", "port": …, "type": "vm", "hostIp": …}`
+  in the wall's `remote-displays.json`, written atomically under `flock remote-displays.json.lock`.
+
+A guest shows on the wall within about 30 seconds of QEMU starting. The tile belongs to the
+builder's VNC port, not to the run: when the next row on that builder (Ubuntu GNOME, then
+Budgie on d69; Cinnamon, then Omarchy on m74) boots on the same port, the tile keeps its
+workstation port and takes the new name. A tile that is missing from two polls in a row
+is retired: its unit is stopped and only its entry is removed. A guest that has gone and a
+builder that didn't answer both count as a miss.
+The registrar records the entries and units it created in
+`~/.local/state/putgd-wall-registrar/state.json` and changes nothing else. Hand-made entries,
+the physical tiles and other sessions' tunnels are left alone, even if they have the same name.
+Guests outside Tier 1 runs are not registered; register them by hand.
+
+It runs from a stable copy, not from a worktree:
+
+```sh
+python3 tools/lab/wall_registrar.py install   # copies itself to ~/.local/lib/putgd-wall-registrar/,
+                                              # writes ~/.config/systemd/user/putgd-wall-registrar.service,
+                                              # enables and restarts it
+journalctl --user -u putgd-wall-registrar -f  # added / renamed / missed / retired lines
+python3 tools/lab/wall_registrar.py once --host k72   # one reconcile by hand (refused while the service runs)
+```
+
+Run `install` again from an up-to-date checkout after a change to the registrar merges. The
+wall file and the builder `known_hosts` pins are read from `/home/patrick/work/put.gd`, the path
+the wall service uses.
 
 1. Inspect the VM's run metadata and actual process on its builder. Confirm VNC
    listens on remote loopback. `--vnc-display 20` means TCP `5920`; use the actual
