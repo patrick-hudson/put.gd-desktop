@@ -19,16 +19,13 @@
     "bunOfflineSourceReplayVerified": true,
     "openpgpPreferredJsExactRebuildVerified": true,
     "openpgpModifiedCompiledRoundtripVerified": true,
-    "nativeBunRelinkVerified": false,
+    "nativeBunRelinkVerified": true,
     "argon2WasmRebuildVerified": true,
-    "finalPackageAcceptanceVerified": false,
-    "nativeCompiledHelperSourceSelectionVerified": false,
+    "finalPackageAcceptanceVerified": true,
+    "nativeCompiledHelperSourceSelectionVerified": true,
     "argon2ModifiedCompiledCryptoVerified": true
   },
-  "openGates": [
-    "Fresh Bun 1.4.5 native modification/relink verification for this helper (6ad0fbc08dcf); the retained receipt describes helper 7fc568ce70ee",
-    "Fresh final-helper desktop functional/resource and actual package acceptance (P6) for this helper (6ad0fbc08dcf), including a link password saved on Kubuntu KDE (#2314); the retained receipt describes helper 7fc568ce70ee"
-  ],
+  "openGates": [],
   "artifacts": [
     {
       "filename": "putgd-proton-build-controls.tar.gz",
@@ -178,7 +175,7 @@
     "preferredRustSourceClaimed": false
   },
   "nativeRelinkProof": {
-    "helperSha256": "7fc568ce70eeb6bbebe7e1fe676419b258e6b5f371b6daa538b6e300abef9fd0",
+    "helperSha256": "6ad0fbc08dcf81f374826adeffd028dbde9ef3bd33edbcee584fd756614dad4b",
     "sourcePins": {
       "sdk": "8a44654aece1609f0f7218be51c205103945abd8",
       "crypto": "68b93b7d2cadd043cd08203710af382706ed1458",
@@ -188,17 +185,17 @@
       "tinycc": "05f0fafaa3be31e31d7b4b5c17dc60f62c991171",
       "argon2id": "6fc76bcf69fbe07b5ec532a7912772d28f1ea43a"
     },
-    "receipt": "tools/proton/native_relink/evidence/native-proof-7fc568ce.json",
-    "receiptSha256": "01a65eb1c0abc23963014761c39038b82597429052445419fa487062ccf2492a",
-    "nativeBunSha256": "dbf1faf448652063ef714b9f51e45e9a9bd00f6a4e00de8256ddd887c7d5f70e",
-    "proofHelperSha256": "a63adee8483d61321eb95664d706e6e081b4f113ce8a671916f33750d18e8cdb",
+    "receipt": "tools/proton/native_relink/evidence/native-proof-6ad0fbc0.json",
+    "receiptSha256": "8a5bca748dea7144d1f11f8db84834e71de31628278ed3cc1c8405e9c29612dd",
+    "nativeBunSha256": "9c5916e6169e063e2193f33d94d87175b2ff4c27528ea9e862023e37bfed3e4f",
+    "proofHelperSha256": "ce88762210a98a3947101b4b089e5c3552fd14d012c992e8f45a2e9a267099f3",
     "scope": "Fresh Aurora Toolbx source build of Bun 1.4.5 with Bun Rust, JavaScriptCore and TinyCC markers from the published packet, and current-overlay helper relink. Native byte identity is not claimed. Retained archive verified by full readback."
   },
   "desktopResourceAcceptance": {
-    "helperSha256": "7fc568ce70eeb6bbebe7e1fe676419b258e6b5f371b6daa538b6e300abef9fd0",
+    "helperSha256": "6ad0fbc08dcf81f374826adeffd028dbde9ef3bd33edbcee584fd756614dad4b",
     "status": "passed",
-    "receipt": "tools/proton/native_relink/evidence/desktop-resource-7fc568ce.json",
-    "receiptSha256": "8117d6a525ac2310d2c72241d44639b2a9c7f1e6ca7f5ea8d3d8b69e30fecde6",
+    "receipt": "tools/proton/native_relink/evidence/desktop-resource-6ad0fbc0.json",
+    "receiptSha256": "00db1f631bc386222ce8e43f961bb99d35e679f37afb86b964764b481b1ca1b9",
     "historicalProofTransferred": false,
     "sourcePins": {
       "sdk": "8a44654aece1609f0f7218be51c205103945abd8",
@@ -209,6 +206,6 @@
       "tinycc": "05f0fafaa3be31e31d7b4b5c17dc60f62c991171",
       "argon2id": "6fc76bcf69fbe07b5ec532a7912772d28f1ea43a"
     },
-    "scope": "Current-helper published scheduled nightly v26.1125.7045-nightly packages: installed-package functional, region-helper lifetime, normal UI exit plus 180-second-settle and two quiet >=300-second windows on each physical Cinnamon/GNOME/KDE desktop; seven installer Proton audits."
+    "scope": "Current-helper nightly push-CI packages of 44769f6ef (CI run 47200470504, not a published nightly): installed-package functional including a link password saved in each desktop keychain (#2314), region-helper lifetime, normal UI exit plus 180-second-settle and two quiet >=300-second windows on each physical Cinnamon/GNOME/KDE desktop; seven installer Proton audits."
   }
 }

@@ -2,23 +2,62 @@
   "schemaVersion": 1,
   "host": "aurora-amd",
   "environment": "putgd-build Toolbx",
-  "archive": "/var/home/patrick/archives/proton-native-relink-1399/native-proof-evidence-complete.tar.gz",
-  "bytes": 4024626661,
-  "sha256": "a53943e961911f2959c74d5a486820c55a3f87ccdc84a37b15de6ff3bcd372a4",
-  "restoreIndex": "/var/home/patrick/archives/proton-native-relink-1399/restore-index.json",
-  "restoreIndexSha256": "6e03973fe7a1254f038c31aca80de4cc411045ad5007b97e3e4bc91a8bed536f",
-  "verifiedArchiveMemberCount": 118,
+  "policy": "Only the archive behind the current native relink receipt (SOURCES.json nativeRelinkProof) is kept on the builder (#1504). Superseded archives are deleted; their committed receipts stay.",
+  "archive": "/var/home/patrick/archives/proton-native-relink-2317/native-proof-6ad0fbc0-complete.tar.gz",
+  "bytes": 3764119753,
+  "sha256": "11eb2b2222b53afdf9d5b957c534cabcd6cbe72e6edebb150b6abf69c1677526",
+  "restoreIndex": "/var/home/patrick/archives/proton-native-relink-2317/restore-index.json",
+  "restoreIndexSha256": "28ed8be4cf4b9dec7ddb216c62d2c13371fc2492263eeae3a3c9a231404dfdfd",
+  "memberCount": 83,
   "verifiedReadback": true,
   "executablesRetained": true,
   "sourcePacketsRetained": true,
-  "recordedUtc": "2026-11-13T21:05:21.601217+00:00",
-  "containerCleanup": {
-    "containersOrImagesCreated": false,
-    "sharedToolbxPreserved": true,
-    "proofSymlinkNotYetRemoved": false,
-    "proofSymlinkRemoved": true,
-    "completedUtc": "2026-11-13T21:07:40.348216+00:00"
-  },
+  "selfContained": true,
+  "receipt": "tools/proton/native_relink/evidence/native-proof-6ad0fbc0.json",
+  "helperSha256": "6ad0fbc08dcf81f374826adeffd028dbde9ef3bd33edbcee584fd756614dad4b",
+  "nativeBunSha256": "9c5916e6169e063e2193f33d94d87175b2ff4c27528ea9e862023e37bfed3e4f",
+  "recordedUtc": "2026-12-03T21:36:40.110285+00:00",
+  "notRetained": [
+    {
+      "directory": "/var/home/patrick/archives/proton-native-relink-1399",
+      "receipts": [
+        "tools/proton/native_relink/evidence/native-proof-1399.json",
+        "tools/proton/native_relink/evidence/native-proof-34dda9fa.json"
+      ],
+      "archives": [
+        {
+          "archive": "/var/home/patrick/archives/proton-native-relink-1399/native-proof-evidence-complete.tar.gz",
+          "sha256": "a53943e961911f2959c74d5a486820c55a3f87ccdc84a37b15de6ff3bcd372a4",
+          "bytes": 4024626661,
+          "restoreIndexSha256": "6e03973fe7a1254f038c31aca80de4cc411045ad5007b97e3e4bc91a8bed536f"
+        },
+        {
+          "archive": "/var/home/patrick/archives/proton-native-relink-1399/native-proof-34dda9fa-complete.tar.gz",
+          "sha256": "ce61c06ef1f12dc398eef6a722890c006a4bae38ba758df256590af9f8a780cf",
+          "bytes": 875332209,
+          "restoreIndexSha256": "1da1da6177dfe8c7903a6ca27247185e0094c4b7008222c8a6ae712c5d6a012e"
+        }
+      ],
+      "retained": false,
+      "statement": "Raw proof files for helpers 1399/34dda9fa were deleted from aurora-amd after the 6ad0fbc0 archive superseded them (#1504, #2317). Their committed receipts stay unchanged."
+    },
+    {
+      "directory": "/var/home/patrick/archives/proton-native-relink-2024",
+      "receipts": [
+        "tools/proton/native_relink/evidence/native-proof-7fc568ce.json"
+      ],
+      "archives": [
+        {
+          "archive": "/var/home/patrick/archives/proton-native-relink-2024/native-proof-7fc568ce-complete.tar.gz",
+          "sha256": "8e3d7b4b6dfa812b416599c81a6ea08be609bf5cc01ac4add2049295b52adece",
+          "bytes": 3764119749,
+          "restoreIndexSha256": "28af5cc935459ecb7b818f5882f949869c0ff5cf93afefaec19939c59b953a5a"
+        }
+      ],
+      "retained": false,
+      "statement": "Raw proof files for helper 7fc568ce were deleted from aurora-amd after the 6ad0fbc0 archive superseded them (#1504, #2317). The committed receipt stays unchanged."
+    }
+  ],
   "historicalLoss": {
     "archive": "/home/patrick/work/b1071/native-proof-evidence-complete.tar.gz",
     "sha256": "e573bacaee51fa1e0b88cbe501fcb8ce6ebb9e40d66bf4d57bf6820a4720f1dc",
@@ -38,31 +77,5 @@
     "proofDate": "2026-10-31",
     "statement": "The 2026-10-31 archive was deleted in the 2026-11-07 builder cleanup and was not recoverable. Historical committed receipts were not altered."
   },
-  "additionalProofArchives": [
-    {
-      "archive": "/var/home/patrick/archives/proton-native-relink-1399/native-proof-34dda9fa-complete.tar.gz",
-      "sha256": "ce61c06ef1f12dc398eef6a722890c006a4bae38ba758df256590af9f8a780cf",
-      "bytes": 875332209,
-      "restoreIndex": "/var/home/patrick/archives/proton-native-relink-1399/restore-index-34dda9fa.json",
-      "restoreIndexSha256": "1da1da6177dfe8c7903a6ca27247185e0094c4b7008222c8a6ae712c5d6a012e",
-      "verifiedReadback": true,
-      "memberCount": 7434,
-      "priorArchiveRequiredForNativeSourcesAndToolchain": "/var/home/patrick/archives/proton-native-relink-1399/native-proof-evidence-complete.tar.gz",
-      "nativeBunSha256": "b50486d187598c38a1fd6b379d82a5a671fc5d65dc2e44a9b06f667a9f3b54d2",
-      "priorArchiveSha256": "a53943e961911f2959c74d5a486820c55a3f87ccdc84a37b15de6ff3bcd372a4"
-    },
-    {
-      "archive": "/var/home/patrick/archives/proton-native-relink-2024/native-proof-7fc568ce-complete.tar.gz",
-      "sha256": "8e3d7b4b6dfa812b416599c81a6ea08be609bf5cc01ac4add2049295b52adece",
-      "bytes": 3764119749,
-      "restoreIndex": "/var/home/patrick/archives/proton-native-relink-2024/restore-index.json",
-      "restoreIndexSha256": "28af5cc935459ecb7b818f5882f949869c0ff5cf93afefaec19939c59b953a5a",
-      "verifiedReadback": true,
-      "memberCount": 80,
-      "helperSha256": "7fc568ce70eeb6bbebe7e1fe676419b258e6b5f371b6daa538b6e300abef9fd0",
-      "nativeBunSha256": "dbf1faf448652063ef714b9f51e45e9a9bd00f6a4e00de8256ddd887c7d5f70e",
-      "selfContained": true
-    }
-  ],
-  "updatedUtc": "2026-11-25T04:31:45.566433+00:00"
+  "updatedUtc": "2026-12-03T21:36:40.110285+00:00"
 }
