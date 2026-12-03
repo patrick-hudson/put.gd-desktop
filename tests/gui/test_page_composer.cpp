@@ -221,7 +221,7 @@ private slots:
   QVERIFY(h.resident.shared.isEmpty());QVERIFY(h.composer.isVisible());
   PUTGD_TRY_COMPARE(h.resident.draft.value("rows").toArray().first().toObject().value("caption").toString(),QString("Mine"));
   QCOMPARE(h.captions()[0]->toPlainText(),QString("Mine"));
-  QCOMPARE(h.composer.state().value("blocking").toArray().last().toObject().value("text").toString(),QString("The draft changed. Your edits are kept. Check it, then select Share again."));
+  QCOMPARE(h.composer.state().value("blocking").toArray().last().toObject().value("text").toString(),QString("The album changed. Your edits are kept. Check it, then select Share again."));
   // A change the window hasn't read yet, with nothing typed: the share is refused too.
   h.resident.changeElsewhere("Newer");out=h.command({{"action","share"}});QCOMPARE(out.value("error").toString(),QString("page_draft_conflict"));QVERIFY(h.resident.shared.isEmpty());
   PUTGD_TRY_COMPARE(h.captions()[0]->toPlainText(),QString("Newer"));
@@ -683,7 +683,7 @@ private slots:
   QCOMPARE(h.command({{"action","share"}}).value("error").toString(),QString("control_unavailable"));QVERIFY(h.resident.shared.isEmpty());
   // Gone from Settings altogether: still not switched.
   h.resident.destinations={other};h.composer.load();
-  PUTGD_TRY_VERIFY(h.composer.state().value("shareReason").toString().startsWith("The destination this draft was going to is gone."));
+  PUTGD_TRY_VERIFY(h.composer.state().value("shareReason").toString().startsWith("The destination this album was going to is gone."));
   QCOMPARE(h.composer.state().value("destination").toObject().value("profileId").toString(),QString("team"));QVERIFY(h.resident.shared.isEmpty());
  }
  // ui.page: every action the window offers, as an agent drives it; questions are answered, then acted on with confirm.
