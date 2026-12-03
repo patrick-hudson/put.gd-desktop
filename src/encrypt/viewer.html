@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ZA8G/vCFi3636vSQCLZuzSElHIbt4Ym4jUd62Ec/lBo='; style-src 'sha256-LtKsdOZyf6C8cUbPUfdzktuE8FvIqrkqQueFHq/j/BE='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-g0oqb4lEUZrW4oxXfwiNLNY5s77QNZJOMaVodDfPpYY='; style-src 'sha256-bm+KCnjrMis3b+b4ICxCJmN/5zhikUuGZhZLtFOnG0g='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -26,6 +26,12 @@ body.page h1{font-size:clamp(1.5rem,1.25rem + 1vw,2rem);line-height:1.18;letter-
 #size:empty{display:none}
 #status{color:var(--dim);margin:20px 0}
 #status.bad,body.asking #status.bad{color:var(--bad)}
+/* Shown only when the whole page arrived and its script never ran (no script ran to add .js); a page that is
+   still downloading hasn't reached it yet, and without JavaScript the noscript text says why instead. */
+#late{max-width:1000px;margin:0 auto;padding:0 24px 64px;color:var(--bad)}
+html:not(.js) main{padding-bottom:0}
+html:not(.js) footer,.js #late{display:none}
+@media (scripting:none){#late{display:none}}
 body.asking #status{margin:0 0 14px;color:var(--fg)}
 form#ask{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:20px;margin:0;display:flex;flex-wrap:wrap;gap:10px}
 .pass-wrap{flex:1 1 220px;min-width:0;display:flex;background:var(--well);border:1px solid var(--ctrl);border-radius:6px;overflow:hidden}
@@ -188,7 +194,7 @@ body.page footer{padding-left:calc(var(--rail) + var(--gap))}
  <div class="head-actions"><a id="save" class="button primary" hidden></a><button id="savefile" class="primary" type="button" hidden></button></div>
 </header>
 <noscript><h2>This page needs JavaScript</h2><p>Turn on JavaScript for this page, then reload it.</p></noscript>
-<p id="status" aria-live="polite">This page didn't load completely. Ask the sender for the link again.</p>
+<p id="status" aria-live="polite"></p>
 <form id="ask" hidden>
  <div class="pass-wrap"><input id="pass" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off"><button id="pass-vis" class="pass-vis" type="button" aria-pressed="false"></button></div>
  <button id="ask-go" class="primary"></button>
@@ -233,13 +239,12 @@ body.page footer{padding-left:calc(var(--rail) + var(--gap))}
  <svg data-ic="zoom" class="ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.2"/><path d="M13 13l3.5 3.5M9 6.8v4.4M6.8 9h4.4"/></svg>
  <svg data-ic="doc" class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 2.5h6l3.5 3.5v11.5h-9.5z"/><path d="M11.5 2.5V6H15"/></svg>
 </template>
-<!--putgd-sealed-->
 <script>
 "use strict";
 (()=>{
 // User-facing strings; untitled replaces pageMetaName ("put.gd page").
 const WORDS={
- app:"put.gd",untitled:"put.gd album",itemCount:n=>n+(n===1?" item · ":" items · "),damaged:"This album is damaged.",
+ app:"put.gd",untitled:"put.gd album",cutShort:"This page didn't load completely. Ask the sender for the link again.",itemCount:n=>n+(n===1?" item · ":" items · "),damaged:"This album is damaged.",
  footPlain:"Shared with put.gd.",footEnc:"Encrypted with put.gd.",footDec:"Encrypted with put.gd. Decrypted in this browser.",
  opening:"Opening…",downloading:"Downloading…",decrypting:"Decrypting…",decryptPct:p=>"Decrypting… "+p+"%",
  checkingPass:"Checking the passphrase…",enterPass:"Enter the passphrase from the sender.",badPass:"That passphrase doesn't open this link.",
@@ -704,6 +709,53 @@ function take(parts,at,n){
  for(const p of parts){if(o>=n)break;const end=pos+p.length;if(end>at+o){const s=at+o-pos,c=Math.min(p.length-s,n-o);out.set(p.subarray(s,s+c),o);o+=c}pos=end}
  if(o<n)throw damaged();return out;
 }
+// [width, height] as the browser will show an image, from its header, or null when the header doesn't say it plainly.
+// Only a real header counts, with a width and height of 1 to 2^31-1: PNG's signature then a 13-byte IHDR chunk; GIF's
+// screen size; WebP's VP8, VP8L or VP8X size (none with EXIF); a JPEG's frame header before its scan, turned for EXIF
+// orientations 5 to 8 as browsers show them, and none when its EXIF can't be read. `peek(o,n)` is n bytes at o, or null.
+const ascii=(b,o,n)=>String.fromCharCode(...b.subarray(o,o+n));
+function imageSize(type,peek){
+ const ok=(w,h)=>w>=1&&w<=0x7fffffff&&h>=1&&h<=0x7fffffff?[w,h]:null,le16=(b,o)=>b[o]|(b[o+1]<<8),be16=(b,o)=>(b[o]<<8)|b[o+1];
+ if(type==="image/png"){const h=peek(0,24);return h&&PNG.every((b,j)=>h[j]===b)&&be32(h,8)===13&&be32(h,12)===0x49484452?ok(be32(h,16),be32(h,20)):null}
+ if(type==="image/gif"){const h=peek(0,10);return h&&/^GIF8[79]a$/.test(ascii(h,0,6))?ok(le16(h,6),le16(h,8)):null}
+ if(type==="image/webp"){
+  const h=peek(0,30);if(!h||ascii(h,0,4)!=="RIFF"||ascii(h,8,4)!=="WEBP")return null;
+  const c=ascii(h,12,4);
+  if(c==="VP8 ")return h[23]===0x9d&&h[24]===0x01&&h[25]===0x2a?ok(le16(h,26)&0x3fff,le16(h,28)&0x3fff):null;
+  if(c==="VP8L")return h[20]===0x2f?ok(1+(h[21]|((h[22]&0x3f)<<8)),1+((h[22]>>6)|(h[23]<<2)|((h[24]&0x0f)<<10))):null;
+  if(c==="VP8X")return h[20]&8?null:ok(1+(h[24]|(h[25]<<8)|(h[26]<<16)),1+(h[27]|(h[28]<<8)|(h[29]<<16)));
+  return null;
+ }
+ if(type!=="image/jpeg")return null;
+ const soi=peek(0,2);if(!soi||soi[0]!==0xff||soi[1]!==0xd8)return null;
+ // Every segment up to the scan is read: an EXIF orientation can follow the frame header.
+ let o=2,turn=false,wh=null;
+ for(let k=0;k<256;k++){
+  const m=peek(o,4);if(!m||m[0]!==0xff)return null;
+  const t=m[1];if(t===0xff){o++;continue}
+  // The scan: the size is known by now, or never. Another marker without a length: no size.
+  if(t===0xda)return wh&&(turn?ok(wh[1],wh[0]):ok(wh[0],wh[1]));
+  if(t===0x01||(t>=0xd0&&t<=0xd9))return null;
+  const len=be16(m,2);if(len<2)return null;
+  if(t===0xe1){const x=peek(o+4,len-2);if(!x)return null;const r=exifTurn(x);if(r===null)return null;turn=turn||r}
+  else if(t>=0xc0&&t<=0xcf&&t!==0xc4&&t!==0xc8&&t!==0xcc){const f=peek(o+5,4);if(!f)return null;wh=[be16(f,2),be16(f,0)]}
+  o+=2+len;
+ }
+ return null;
+}
+// Whether a JPEG's APP1 segment turns the picture a quarter (EXIF orientation 5 to 8): false for no orientation or
+// another APP1 (XMP), null for EXIF that can't be read.
+function exifTurn(x){
+ if(x.length<6||ascii(x,0,6)!=="Exif\0\0")return false;
+ const t=x.subarray(6);if(t.length<8)return null;
+ const le=t[0]===0x49&&t[1]===0x49;if(!le&&!(t[0]===0x4d&&t[1]===0x4d))return null;
+ const u16=o=>le?t[o]|(t[o+1]<<8):(t[o]<<8)|t[o+1],u32=o=>le?t[o]+(t[o+1]<<8)+(t[o+2]<<16)+t[o+3]*16777216:be32(t,o);
+ if(u16(2)!==42)return null;
+ const ifd=u32(4);if(ifd+2>t.length)return null;
+ const n=u16(ifd);if(ifd+2+n*12>t.length)return null;
+ for(let i=0;i<n;i++){const e=ifd+2+i*12;if(u16(e)===0x0112){const v=u16(e+8);return v>=1&&v<=8?v>=5:null}}
+ return false;
+}
 // The parts covering one item's bytes, as views: no second copy.
 function range(parts,at,n){
  const out=[];let pos=0;
@@ -845,15 +897,14 @@ function item(all,parts,at,it,i){
   const img=new Image(),scroll=el("div","scroll");
   const r={img,body,scroll,fig,bar,dl:dl.a,n:i+1,name:it.name,dlName:name,caption:it.caption,link,wake:()=>li.wake(),label:null,failed:false};
   picRec=r;img.alt=it.caption?"":it.name;body.classList.add("pic");scroll.append(img);body.append(scroll);pics.push(r);
-  // A PNG says its size in its header: the image's box is reserved before it loads, read from the bytes already
-  // here (no blob read, so nothing waits). Only a real header counts: the signature, then a 13-byte IHDR chunk
-  // with a width and height of 1 to 2^31-1.
-  if(type==="image/png"&&size>=33){const h=take(parts,at,24),w=be32(h,16),hh=be32(h,20);
-   if(PNG.every((b,j)=>h[j]===b)&&be32(h,8)===13&&be32(h,12)===0x49484452&&w>=1&&w<=0x7fffffff&&hh>=1&&hh<=0x7fffffff){
-    img.width=w;img.height=hh;img.classList.add("pending");
-    body.style.setProperty("--w",w+"px");body.style.setProperty("--ar",w+"/"+hh);body.style.setProperty("--arn",String(w/hh));
-    if(isTall(w,hh)){body.classList.add("tall");fig.classList.add("tall-fig")}
-   }}
+  // An image's size from its header: its box is reserved before it loads, as a plain placeholder at that size, read
+  // from the bytes already here (no blob read, so nothing waits).
+  const wh=imageSize(type,(o,n)=>o>=0&&o+n<=size?take(parts,at+o,n):null);
+  if(wh){const[w,hh]=wh;
+   img.width=w;img.height=hh;img.classList.add("pending");
+   body.style.setProperty("--w",w+"px");body.style.setProperty("--ar",w+"/"+hh);body.style.setProperty("--arn",String(w/hh));
+   if(isTall(w,hh)){body.classList.add("tall");fig.classList.add("tall-fig")}
+  }
   media=img;img.onload=()=>{img.classList.remove("pending");fit(r)};
   img.onerror=()=>{img.classList.remove("pending");r.failed=true;removePic(r,dl.a);if(r.label){r.label.remove();r.label=null}fig.classList.remove("zoomable","tall-fig");body.className="body";body.textContent="";note(body,WORDS.cantShowImg)};
   wake=()=>{img.src=link()};
@@ -961,8 +1012,15 @@ async function run(){
   }catch(e){if(e&&e.user&&hd.pass&&e.message===WORDS.badPass){note=e.message;continue}throw e}
  }
 }
-run().catch(e=>{fail(e);document.documentElement.dataset.state="failed"});
+// The script comes before the page's data, so it runs while the data downloads: the page says it's opening, never
+// that it failed. Only a script that got this far hides the static failure text after the data (#late).
+document.documentElement.classList.add("js");
+// The data is read once the whole page is in. A page cut short ends before what follows the data (#late) and says so.
+const start=()=>($("late")?run():Promise.reject(err(WORDS.cutShort))).catch(e=>{fail(e);document.documentElement.dataset.state="failed"});
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});else start();
 })();
 </script>
+<!--putgd-sealed-->
+<p id="late">This page didn't load completely. Ask the sender for the link again.</p>
 </body>
 </html>

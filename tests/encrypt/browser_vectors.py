@@ -10,7 +10,8 @@ data file, and a file too large for the browser to read back (saved through the 
 or a plain message without one). Pages (#2179) open in both forms, encrypted and plain: every
 item in order with its caption as text, an item without a caption with its number only, and an
 item the browser can't read back leaving the others shown. A plain form that isn't a page opens
-nothing. The server records every request; a page that asks for anything but itself
+nothing. A page on a slow link says it's opening while its data downloads, never that it
+didn't load; a page cut short, or whose script never runs, says it didn't load completely. The server records every request; a page that asks for anything but itself
 and, in the split form, its one ./NAME.bin fails the run (the CSP check). Needs only
 the Python standard library and the browsers.
 
@@ -135,6 +136,8 @@ class Run:
         self.requests = []
         self.result = None
         self.done = threading.Event()
+        # The slow page's second half waits for the harness to say it has looked at the page mid-download.
+        self.release = threading.Event()
 
 
 def handler(run: Run):
@@ -171,6 +174,32 @@ def handler(run: Run):
                           "pageform-noobserver": NO_OBSERVER, "pageform-stalled": STALLED,
                           "pageform-textlate": TEXT_LATE, "pageform-oneimage": ONE_IMAGE}[match.group(1)]
                 return self.send(200, page_form(match.group(2), before), "text/html")
+            match = re.fullmatch(r"/(pageslow|pagecut|pagenoscript)/(\w+)\.html", path)
+            if match and match.group(2) in PAGES:
+                form, vid = match.groups()
+                body = page_form(vid)
+                if form == "pagenoscript":
+                    # A script the page's CSP doesn't allow: it never runs, as when a page's script is blocked or broken.
+                    blocked = re.sub(rb"script-src 'sha256-[^']*'", b"script-src 'sha256-" + base64.b64encode(bytes(32)) + b"='", body, count=1)
+                    return self.send(200, blocked, "text/html")
+                start = body.index(b'<script id="putgd-sealed"')
+                middle = (start + body.index(b"</script>", start)) // 2
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html")
+                self.send_header("Cache-Control", "no-store")
+                if form == "pageslow":
+                    # Half the data, then a pause, as a large page on a slow link: the script has run, the data hasn't all arrived.
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body[:middle])
+                    self.wfile.flush()
+                    run.release.wait(30)
+                    self.wfile.write(body[middle:])
+                    return
+                # Cut short in the middle of the data: the connection ends there, with no length to say so.
+                self.end_headers()
+                self.wfile.write(body[:middle])
+                return
             match = re.fullmatch(r"/pagespaced/(\w+)\.html", path)
             if match and match.group(1) in PAGES and not PAGES[match.group(1)]["encrypt"]:
                 return self.send(200, page_html(plain_element(spaced(base64.b64decode(PAGES[match.group(1)]["stream"])))), "text/html")
@@ -202,6 +231,9 @@ def handler(run: Run):
             if match:
                 run.containers[match.group(1)] = base64.b64decode(body)
                 return self.send(204)
+            if path == "/release":
+                run.release.set()
+                return self.send(204)
             if path == "/result":
                 run.result = json.loads(body)
                 self.send(204)
@@ -225,8 +257,8 @@ def browser_command(name: str, url: str, profile: str) -> list[str] | None:
     return None
 
 
-ALLOWED = re.compile(r"^/(harness\.html|harness\.js|reference_encrypt\.js|vectors\.json|result|container/\w+|"
-                     r"(page|split|tampered|split-missing|large|large-nosave|pageform|pageform-one|pageform-one-nosave|pageform-noobserver|pageform-stalled|pageform-textlate|pageform-oneimage|pagespaced|plainfile)/\w+\.html|"
+ALLOWED = re.compile(r"^/(harness\.html|harness\.js|reference_encrypt\.js|vectors\.json|result|release|container/\w+|"
+                     r"(pageslow|pagecut|pagenoscript|page|split|tampered|split-missing|large|large-nosave|pageform|pageform-one|pageform-one-nosave|pageform-noobserver|pageform-stalled|pageform-textlate|pageform-oneimage|pagespaced|plainfile)/\w+\.html|"
                      r"(split|split-missing|large|large-nosave)/\w+\.bin)$")
 
 
