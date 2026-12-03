@@ -39,6 +39,21 @@ public:
 private:
  const HistoryStore& store_;std::map<QString,std::optional<Operation>> operations_;
 };
+// #2287: History shows each stored file as its own row. A file of a batch says, in brief and bounded whatever the
+// batch's size, what its operation's Retry upload, Finish share link and Copy result would act on (OperationService
+// retry and performCopy): how many files a Retry sends and the first ten of them, how many links a Finish makes, how
+// many saved local results a copy holds.
+QJsonObject batchOf(const Operation* op) {
+ if(!op||op->items.size()<2)return {};
+ int retry=0,links=0,localResults=0;QJsonArray retryFiles;
+ for(const auto& item:op->items){
+  const auto status=item.uploadStatus;const bool terminal=status=="uploaded"||status=="skipped"||status=="conflict"||status=="local_only";
+  if(!terminal){++retry;if(retryFiles.size()<10)retryFiles.append(QJsonObject{{"id",item.artifact.id},{"name",item.artifact.name}});}
+  if(status=="uploaded"&&item.receipt.directUrl.isEmpty()&&(item.linkFinishable()||(item.shareIntent=="create"&&QStringList{"unknown","private","failed"}.contains(item.shareStatus))||item.shareStatus=="not_requested"))++links;
+  if(status=="local_only"&&item.local.status=="saved")++localResults;
+ }
+ return {{"files",int(op->items.size())},{"state",op->stateName()},{"retry",retry},{"retryFiles",retryFiles},{"links",links},{"localResults",localResults}};
+}
 const OperationItem* itemOf(const Operation* op,const QString& historyId) {
  if(op)for(const auto& item:op->items)if(item.artifact.id==historyId)return &item;
  return nullptr;
@@ -103,7 +118,8 @@ void HistoryService::list(const HistoryQuery& query,JsonReply reply) {
  const auto keys=operations_.activeOperationIds();const QSet<QString> active(keys.begin(),keys.end());
  operations_.background([path,query,profiles,active](Error& e) {HistoryStore store(path);auto page=store.list(query);e=page.error;auto result=page.toJson();auto records=result["records"].toArray();OperationCache operations(store);
   for(qsizetype i=0;i<records.size();++i){auto record=records[i].toObject();if(record.contains("shareProgress"))record["shareProgress"]=publicProgress(record["shareProgress"].toObject());markRemovedDestinations(record,profiles);
-   record["pageAddable"]=pageAddable(record,operations.find(record.value("operationId").toString()),active);records[i]=record;}
+   const auto* op=operations.find(record.value("operationId").toString());
+   record["pageAddable"]=pageAddable(record,op,active);if(const auto batch=batchOf(op);!batch.isEmpty())record["batch"]=batch;records[i]=record;}
   result["records"]=records;return result;},std::move(reply));
 }
 void HistoryService::counts(const HistoryQuery& query,const QList<std::pair<QString,QString>>& days,JsonReply reply) {if(!operations_.ready()){reply(operations_.notReadyError(),{});return;}const auto path=operations_.databasePath();operations_.background([path,query,days](Error& e) {HistoryStore store(path);return store.counts(query,days,&e);},std::move(reply));}
