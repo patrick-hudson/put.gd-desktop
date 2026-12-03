@@ -202,16 +202,18 @@ the bootstrap evidence does not establish VM or release-matrix acceptance.
 
 Patrick signed in independently on this builder. Its existing lab session uses
 reference `putgd/proton/lab-aurora-amd` and the native KWallet Secret Service
-collection `putgd lab`. Use its installed host adapter:
+collection `putgd lab`. `putgd-proton-lab` runs the keep-alive copy of `proton_lab.py`:
 
 ```sh
 ~/.local/bin/putgd-proton-lab status
 ~/.local/bin/putgd-proton-lab check --session ID --owner NAME
 ```
 
-The adapter in `~/.local/libexec/putgd-proton/aurora_lab.py` selects canonical
-profile and broker paths under `/var/home/patrick/putgd-lab/` and adds the native
-KDE session variables for GUI work. Its registry is
+`proton_lab.py` resolves the home folder itself, so it uses the canonical
+`/var/home/patrick/putgd-lab/` paths and keeps the KDE session variables. The
+`aurora_lab.py` adapter that did this, with its October copy of the lab tools, was
+retired on 2026-12-03 ([#2313](https://github.com/patrick-hudson/put.gd-desktop/issues/2313)),
+and Tier 1 runs the checkout's `proton_lab.py` here as on the other builders. Its registry is
 `~/putgd-lab/locks/proton-registry.json`. The weekly
 `putgd-proton-keepalive.timer` is enabled. Take `aurora-amd`'s Proton lock for
 session use and its desktop lock for GUI work, using the same commands as the
@@ -1386,7 +1388,19 @@ evidence is in [the 2026-10-23 lab sessions](https://github.com/patrick-hudson/p
 | d69 | `putgd/proton/lab-d69` | gnome-keyring `putgd lab` | extracted debian13 .deb (#518) | Cinnamon, GNOME and KDE goldens |
 | k72 | `putgd/proton/lab-k72` | KWallet `putgdlab` | extracted ubuntu26.04 .deb (#518) | Cinnamon and GNOME goldens (VT-x enabled 2026-10-30, [#659](https://github.com/patrick-hudson/put.gd-desktop/issues/659)) |
 | m74 | `putgd/proton/lab-m74` | gnome-keyring `putgd lab` | extracted AppImage | Cinnamon and GNOME goldens |
-| aurora-amd | `putgd/proton/lab-aurora-amd` | KWallet `putgd lab` | installed native source build; use `putgd-proton-lab` | Cinnamon and GNOME goldens |
+| aurora-amd | `putgd/proton/lab-aurora-amd` | KWallet `putgd lab` | extracted fedora45 .rpm; use `putgd-proton-lab` | Cinnamon and GNOME goldens |
+
+The Proton session check runs this lab app, not the build under test; a lend only
+moves the session to a guest, which tests its own installed build. On
+2026-12-03 every builder's lab app moved to 26.1203.8061-nightly; the October builds
+before it had no keychain retry and lost about one check in fifty to KDE's secret
+service ([#2313](https://github.com/patrick-hudson/put.gd-desktop/issues/2313)).
+`proton_lab.py` refuses a lab app older than 26.1113, the first nightly with that
+retry, and `check` adds a `warning` to its reply when the lab app is more than 14
+days old. Refresh one with `install-app` under the builder's Proton lock, then run
+`check`. The weekly keep-alive runs a copy of the lab tools in
+`~/.local/libexec/putgd-proton/`; run `install-keepalive` from a current checkout to
+refresh it (done on all five builders on 2026-12-03).
 
 Each builder's registry (`~/putgd-lab/locks/proton-registry.json`) lists the goldens it
 lends to under `guests`, with each one's path, SHA-256, bootstrap key and host-key
@@ -1419,7 +1433,7 @@ lend proof on 2026-10-29 and 2026-10-30 ([evidence](https://github.com/patrick-h
     `known_hosts-gnome` (GNOME golden on port 22220). The workstation keeps a
     copy of the pins and public key under `work/lab-bootstrap-<host>/`; the
     private key is the workstation's `work/lab-bootstrap/identity`.
-  - On aurora-amd, run `proton_lab.py` through its adapter, and give `lab.py` the
+  - On aurora-amd, `proton_lab.py` runs directly; give `lab.py` the
     canonical `/var/home/patrick/...` paths. Guarded overlay cleanup refuses
     the `/home` alias as a symlink component.
   - The Mint and Cinnamon golden takes the ubuntu24.04 .deb; the GNOME and KDE goldens

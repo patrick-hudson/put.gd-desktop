@@ -333,8 +333,8 @@ The `proton_lab.py` commands below take it themselves when it is free, and reuse
 when the same session already holds it.
 
 Aurora was added on 2026-10-29 with an independent sign-in. On that Atomic host,
-use `~/.local/bin/putgd-proton-lab` for the commands below: its installed adapter
-uses canonical `/var/home/patrick/putgd-lab/` paths and the prepared native app.
+`proton_lab.py` works as on the other builders (it resolves `/home` to `/var/home`);
+`~/.local/bin/putgd-proton-lab` runs the keep-alive copy of it.
 The [Aurora builder guide](../lab/remote-builders.md#aurora-amd-fedora-45-builder)
 records the build, keyring and keep-alive setup. Its host has QEMU and `dpkg`
 for guests, so it lends its session to VMs like the other builders.
@@ -351,7 +351,7 @@ after VT-x was enabled in its firmware
 | Lab profile | `~/putgd-lab/proton/` with its own `config/`, `data/` and `state/` (`XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`); destination `proton-lab` |
 | Keychain entry | service `ch.proton.drive/putgd`, name `putgd/proton/lab-<host>`, in the builder's default Secret Service collection |
 | Registry | `~/putgd-lab/locks/proton-registry.json`, next to the lock: host, reference, app, keyring, last check and its outcome, nothing secret |
-| App | on f44, d69, k72 and m74: nightly 26.1023.1058 extracted into `~/putgd-lab/proton/app/` (AppImage on f44/m74, debian13 or ubuntu26.04 .deb on d69/k72, until [#518](https://github.com/patrick-hudson/put.gd-desktop/issues/518) is fixed); on aurora-amd: the installed native source build recorded in its registry |
+| App | nightly 26.1203.8061 (since 2026-12-03) extracted into `~/putgd-lab/proton/app/`: AppImage on f44/m74, debian13 or ubuntu26.04 .deb on d69/k72 (until [#518](https://github.com/patrick-hudson/put.gd-desktop/issues/518) is fixed), fedora45 .rpm on aurora-amd. `proton_lab.py` won't start one older than 26.1113 |
 | Bridge | `~/putgd-lab/proton/bridge/` holds the host relay and Bun 1.4.2 broker. `guest-bridge/` holds the relay built against Qt 6.4.2 on m74, for guests, and the same broker: one build, byte-identical on every builder (relay `12b70c49…`, broker `31a76c8d…`). The registry's `guests` entry records both hashes. |
 | Keep-alive | `~/.config/systemd/user/putgd-proton-keepalive.{service,timer}`, running a copy of the lab tools in `~/.local/libexec/putgd-proton/` |
 
@@ -371,7 +371,7 @@ The default collection is a **blank-password lab keyring**: gnome-keyring
   its collection was created through that interface and passes the synthetic
   check. The legacy bootstrap's compatibility fix is tracked in
   [#647](https://github.com/patrick-hudson/put.gd-desktop/issues/647); preserve the
-  existing collection and use the installed Aurora adapter.
+  existing collection.
 
 ### Commands
 
@@ -386,7 +386,7 @@ and `check`.
 | `lend RUN --session ID --owner NAME --purpose TEXT -- COMMAND` | lends the session to one disposable VM run on this builder for COMMAND (see below) |
 | `recover RECEIPTS --session ID --owner NAME` | finishes an interrupted lend from its receipts folder; the VM must be running |
 | `open` / `close --session ID` | under the desktop lock, shows the lab profile's Settings on the desktop (for a sign-in) and quits it |
-| `install-app FILE`, `seed HOST` | extracts an AppImage or .deb into the profile; creates the profile and its destination |
+| `install-app FILE`, `seed HOST` | extracts an AppImage, .deb or .rpm into the profile (26.1113 or newer); creates the profile and its destination |
 | `lab-keyring`, `keychain`, `install-keepalive`, `keepalive` | the keyring and keep-alive set-up above |
 | `register-guests --bootstrap-key KEY --golden PROFILE GOLDEN KNOWN_HOSTS ...` | records in the registry's `guests` entry what `lend` can boot: the guest bridge's hashes, and the bootstrap key path and each golden's path, SHA-256 and host-key pins |
 
