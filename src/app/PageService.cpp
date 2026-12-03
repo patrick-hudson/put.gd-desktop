@@ -43,7 +43,7 @@ public:
    source.name=row.value("name").toString();source.type=row.value("type").toString();source.video=false;
    const auto path=copies_.isEmpty()||!PageService::copyId(copy)?QString():copies_+QLatin1Char('/')+copy;const QFileInfo file(path);
    if(path.isEmpty()||!file.isFile()||file.size()!=source.bytes){out.reason=QStringLiteral("copy_gone");return out;}
-   source.path=path;source.offset=0;return out;
+   source.path=path;source.offset=0;source.copy=true;return out;
   }
   Error missing;if(id.isEmpty())missing={"history_not_found","History record not found",{}};else out.record=store_.detail(id,&missing);
   auto& source=out.source;source.historyId=id;source.caption=row.value("caption").toString();
@@ -150,13 +150,13 @@ QString ineligibleMessage(int index,const QString& name,const QString& reason) {
  return item+QStringLiteral(" has no file.");
 }
 QJsonObject sourceJson(const OperationService::PageSource& s) {
- QJsonObject out{{"historyId",s.historyId},{"operationId",s.operationId},{"path",s.path},{"sha256",s.sha256},{"name",s.name},{"type",s.type},{"caption",s.caption},{"bytes",double(s.bytes)},{"video",s.video},{"covered",s.covered},{"offset",double(s.offset)}};
+ QJsonObject out{{"historyId",s.historyId},{"operationId",s.operationId},{"path",s.path},{"sha256",s.sha256},{"name",s.name},{"type",s.type},{"caption",s.caption},{"bytes",double(s.bytes)},{"video",s.video},{"covered",s.covered},{"offset",double(s.offset)},{"copy",s.copy}};
  if(!s.pageSource.isEmpty())out["pageSource"]=s.pageSource;if(!s.coveredPath.isEmpty())out["coveredPath"]=s.coveredPath;
  return out;
 }
 OperationService::PageSource sourceFrom(const QJsonObject& o) {
  OperationService::PageSource s;s.historyId=o.value("historyId").toString();s.operationId=o.value("operationId").toString();s.path=o.value("path").toString();s.sha256=o.value("sha256").toString();
- s.name=o.value("name").toString();s.type=o.value("type").toString();s.caption=o.value("caption").toString();s.bytes=qint64(o.value("bytes").toDouble());s.offset=qint64(o.value("offset").toDouble(-1));s.video=o.value("video").toBool();s.covered=o.value("covered").toBool();
+ s.name=o.value("name").toString();s.type=o.value("type").toString();s.caption=o.value("caption").toString();s.bytes=qint64(o.value("bytes").toDouble());s.offset=qint64(o.value("offset").toDouble(-1));s.video=o.value("video").toBool();s.covered=o.value("covered").toBool();s.copy=o.value("copy").toBool();
  s.pageSource=o.value("pageSource").toString();s.coveredPath=o.value("coveredPath").toString();return s;
 }
 }

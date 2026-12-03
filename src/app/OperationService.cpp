@@ -1802,7 +1802,7 @@ void OperationService::sharePage(PageAdmission admission,JsonReply reply) {
   QJsonObject entry{{"historyId",source.historyId},{"operationId",source.operationId},{"sha256",source.sha256},{"bytes",double(source.bytes)},{"name",source.name},{"type",source.type},{"caption",source.caption}};
   if(!source.coveredPath.isEmpty()){entry["covered"]=true;entry["path"]=source.coveredPath;}
   // A slice of another page's bundle becomes this page's own kept copy below; a redacted one stays marked so.
-  if(source.offset>=0){entry["slice"]=QJsonObject{{"path",source.path},{"offset",double(source.offset)}};if(source.covered)entry["covered"]=true;}
+  if(source.offset>=0){entry["slice"]=QJsonObject{{"path",source.path},{"offset",double(source.offset)},{"link",source.copy}};if(source.covered)entry["covered"]=true;}
   if(!source.pageSource.isEmpty())entry["pageSource"]=source.pageSource;
   items.append(entry);paths.append(source.path);
   labels.append(QStringLiteral("Item %1 of %2: %3").arg(index+1).arg(count).arg(source.name));
@@ -1827,7 +1827,7 @@ void OperationService::sharePage(PageAdmission admission,JsonReply reply) {
   for(qsizetype index=0;index<items.size();++index){
    auto entry=items[index].toObject();const auto slice=entry.take("slice").toObject();if(slice.isEmpty())continue;
    const auto bytes=qint64(entry.value("bytes").toDouble());const auto target=folder+"/"+uuid();
-   const bool copied=QDir().mkpath(folder)&&QFile::setPermissions(folder,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner)&&copySlice(slice.value("path").toString(),qint64(slice.value("offset").toDouble()),bytes,target);
+   const bool copied=QDir().mkpath(folder)&&QFile::setPermissions(folder,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner)&&copySlice(slice.value("path").toString(),qint64(slice.value("offset").toDouble()),bytes,target,slice.value("link").toBool());
    if(copied)made.append(target);
    QString sha;if(copied){QFile file(target);if(file.open(QIODevice::ReadOnly))sha=helperfiles::digest(file,file.size());}
    if(!copied||sha!=entry.value("sha256").toString()){
@@ -1858,12 +1858,13 @@ void OperationService::sharePage(PageAdmission admission,JsonReply reply) {
   job.payload={};job.op.items.first().page["checked"]=true;job.op.advance(OperationState::Stored);enqueue(std::move(job));
  });
 }
-bool OperationService::copySlice(const QString& from,qint64 offset,qint64 bytes,const QString& to) {
+bool OperationService::copySlice(const QString& from,qint64 offset,qint64 bytes,const QString& to,bool link) {
  QFile input(from),output(to);
  if(offset<0||!input.open(QIODevice::ReadOnly)||input.size()<offset+bytes||!input.seek(offset))return false;
- // A whole file in put.gd's own folders (an album's copy of an image from this computer): a second name for the same
- // bytes, so a 64 MB album isn't copied twice. Its SHA-256 is checked as a copy's is.
- if(offset==0&&input.size()==bytes&&::link(QFile::encodeName(from).constData(),QFile::encodeName(to).constData())==0){QFile::setPermissions(to,QFile::ReadOwner|QFile::WriteOwner);return true;}
+ // Only an album's own copy of an image from this computer, whole: a second name for the same bytes, so a 64 MB album
+ // isn't copied twice. Its SHA-256 is checked as a copy's is. Any other file (a History item, another page's bundle) is
+ // never linked: the new file must be independent of it, and its permissions stay the owner's.
+ if(link&&offset==0&&input.size()==bytes&&::link(QFile::encodeName(from).constData(),QFile::encodeName(to).constData())==0){QFile::setPermissions(to,QFile::ReadOwner|QFile::WriteOwner);return true;}
  if(!output.open(QIODevice::WriteOnly|QIODevice::NewOnly)||!output.setPermissions(QFile::ReadOwner|QFile::WriteOwner)){QFile::remove(to);return false;}
  // In bounded chunks: the resident never holds an item whole.
  QByteArray chunk;qint64 left=bytes;

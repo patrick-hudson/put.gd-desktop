@@ -20,6 +20,7 @@
 #include <QFileInfo>
 #include <QFont>
 #include <QPainter>
+#include <sys/stat.h>
 using namespace putgd;using namespace putgd::test;
 
 namespace {
@@ -617,6 +618,27 @@ private slots:
   QCOMPARE(f.inspect(id)["error"].toObject()["code"].toString(),QString("page_item_changed"));
   QCOMPARE(f.provider->uploads.load(),uploads);
   HistoryStore journal(f.operations->databasePath());QVERIFY(!journal.operation(id).items.first().page.value("items").toArray().first().toObject().value("covered").toBool());
+ }
+ // Sol C1 (PR #2300): the check's snapshot of a page item is a file of its own. A History item's file (a kept upload, or
+ // the user's own archived file) is never given a second name: a link would change that file's permissions, and the
+ // snapshot the check reads would change with it.
+ void aPageItemsSnapshotIsItsOwnFile(){
+  PageFixture f(page({"nothing"}));PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto path=f.dir.filePath("notes.png");QVERIFY(page(key).save(path,"PNG"));
+  const auto item=f.upload(path);QVERIFY(!item.isEmpty());
+  const auto artifact=f.artifactPath(item);const auto mode=QFile::permissions(artifact);
+  struct stat original{};QCOMPARE(::stat(QFile::encodeName(artifact).constData(),&original),0);
+  f.check(kinds({{"key","warn"}}));
+  const auto shared=f.share({{"items",QJsonArray{QJsonObject{{"historyId",item}}}},{"sensitiveText","report"}});QVERIFY2(!shared.error,qPrintable(shared.error.message));
+  const auto id=shared.result["operationId"].toString();
+  QVERIFY(putgd::test::waitFor([&]{return f.inspect(id)["sensitive"].toObject()["prompt"].toInt()>=1;},40000));
+  // At the prompt the check holds its snapshot: another inode, and the item's file is as it was.
+  struct stat snapshot{},now{};QCOMPARE(::stat(QFile::encodeName(f.dir.filePath("data/covered/"+id+"/source-0")).constData(),&snapshot),0);
+  QCOMPARE(::stat(QFile::encodeName(artifact).constData(),&now),0);
+  QVERIFY(snapshot.st_ino!=original.st_ino);QCOMPARE(now.st_nlink,original.st_nlink);QCOMPARE(QFile::permissions(artifact),mode);
+  QVERIFY(!call([&](JsonReply r){f.operations->decideSensitive(id,"cancel",r);}).error);
+  PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["state"].toString(),QString("cancelled"),40000);
+  QCOMPARE(QFile::permissions(artifact),mode);
  }
  // #2179: once the check covered a page item, the journal holds the covered copy before the page builds, and a cancel
  // before the build gives the composer back a draft whose row is that covered copy, never the original.
