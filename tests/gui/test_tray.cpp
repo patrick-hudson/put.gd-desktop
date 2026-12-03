@@ -149,7 +149,8 @@ private slots:
   const QJsonObject operation{{"state","partial"},{"copyStatus","no_result"},{"items",items}};
   QCOMPARE(TrayController::completionMessage(operation,false),expected);
  }
- // #2127: one request's several links are copied as one list; the notice says how many.
+ // #2127: one request's several links copied as one list ("list"); the notice says how many. #2289: with
+ // each_link they were copied one at a time, so the clipboard holds the last, and the notice says that.
  void severalLinksCopiedSayHowMany() {
   const auto item=[](const QString& url,bool encrypted){QJsonObject value{{"uploadStatus","uploaded"},{"shareStatus","shared"},{"receipt",QJsonObject{{"directUrl",url}}}};if(encrypted)value["encrypt"]=QJsonObject{{"status","encrypted"}};return value;};
   const auto copy=[](int links,int copied,bool encrypted){return QJsonObject{{"links",links},{"copied",copied},{"encrypted",encrypted}};};
@@ -164,6 +165,29 @@ private slots:
   operation["copy"]=copy(2,1,true);
   QCOMPARE(TrayController::completionTitle(operation),QString("Encrypted link copied"));
   QCOMPARE(TrayController::completionMessage(operation,false),QString("2 files uploaded. Encrypted link copied to clipboard."));
+  // #2289: each_link copied every link on its own; a single link copied that way reads as before.
+  {auto info=copy(2,2,true);info["separately"]=true;operation["copy"]=info;}
+  QCOMPARE(TrayController::completionTitle(operation),QString("Encrypted links copied"));
+  QCOMPARE(TrayController::completionMessage(operation,false),QString("2 files uploaded. 2 encrypted links copied to clipboard one at a time. The clipboard holds the last one."));
+  operation["items"]=QJsonArray{item("https://a",false),item("https://b",false),item("https://c",false),item("https://d",false)};
+  {auto info=copy(4,4,false);info["separately"]=true;operation["copy"]=info;}
+  QCOMPARE(TrayController::completionMessage(operation,false),QString("4 files uploaded. 4 links copied to clipboard one at a time. The clipboard holds the last one."));
+  {auto info=copy(4,4,false);info["separately"]=true;info["format"]="markdown";operation["copy"]=info;}
+  QCOMPARE(TrayController::completionMessage(operation,false),QString("4 files uploaded. 4 links copied as Markdown one at a time. The clipboard holds the last one."));
+  {auto info=copy(4,1,false);info["separately"]=true;operation["copy"]=info;}
+  QCOMPARE(TrayController::completionMessage(operation,false),QString("4 files uploaded. Link copied to clipboard."));
+  // Some copied, then a clipboard change or a failed copy stopped the rest: say how many, and where the rest are.
+  operation["copyStatus"]="partial";{auto info=copy(4,2,false);info["separately"]=true;operation["copy"]=info;}
+  QCOMPARE(TrayController::completionMessage(operation,false),QString("4 files uploaded. 2 of 4 links copied to clipboard one at a time. Copy the rest from History."));
+  operation["copy"]=copy(4,1,false);
+  QCOMPARE(TrayController::completionMessage(operation,false),QString("4 files uploaded. 1 of 4 links copied to clipboard. Copy the rest from History."));
+  {auto info=copy(4,2,false);info["separately"]=true;info["format"]="markdown";operation["copy"]=info;}
+  QCOMPARE(TrayController::completionMessage(operation,false),QString("4 files uploaded. 2 of 4 links copied as Markdown one at a time. Use Copy as Markdown in History for the rest."));
+  // History has no HTML copy, so the rest come back as plain links.
+  {auto info=copy(4,2,false);info["separately"]=true;info["format"]="html";operation["copy"]=info;}
+  QCOMPARE(TrayController::completionMessage(operation,false),QString("4 files uploaded. 2 of 4 links copied as HTML one at a time. Copy the rest from History as plain links."));
+  operation["copyStatus"]="copied";
+  operation["items"]=QJsonArray{item("https://a#v1.k",true),item("https://b#v1.k",true)};
   // Several links that weren't copied are spoken of in the plural.
   operation["copyStatus"]="suppressed";operation["copy"]=copy(2,0,false);
   QVERIFY2(TrayController::completionMessage(operation,false).contains("Links not copied because your clipboard changed. Copy them from History."),qPrintable(TrayController::completionMessage(operation,false)));

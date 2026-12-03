@@ -488,19 +488,29 @@ QString TrayController::completionMessage(const QJsonObject& operation,bool hasL
  // the link still is.
  bool encrypted=!items.isEmpty(),passphrase=false;
  for(const auto& value:items){const auto encrypt=value.toObject()["encrypt"].toObject();encrypted&=encrypt["status"]=="encrypted";passphrase|=encrypt["passphrase"].toBool();}
- // #2127: one request's several links are copied once, as one list. The notice counts the links the
- // clipboard commit actually held (a removed or failed one isn't among them), and what was to be copied.
+ // The notice counts the links the clipboard commits actually held (a removed or failed one isn't among
+ // them), and what was to be copied. With "list" (#2127) several links went once, as one list; with
+ // each_link (#2289) each went on its own as its file finished, so the clipboard holds the last.
  const auto copyInfo=operation["copy"].toObject();
  const int links=copyInfo.contains("copied")?copyInfo["copied"].toInt():1,wanted=copyInfo.contains("links")?copyInfo["links"].toInt():1;
  const bool copiedEncrypted=copyInfo.contains("encrypted")?copyInfo["encrypted"].toBool():encrypted;
+ const QString oneAtATime=links>1&&copyInfo["separately"].toBool()?QStringLiteral(" one at a time"):QString();
  const bool page=operation["action"]=="page";
  QString copied=copy=="copied"&&page?(copiedEncrypted?QStringLiteral("Encrypted page link copied to clipboard."):QStringLiteral("Page link copied to clipboard."))+(copiedEncrypted&&passphrase?QStringLiteral(" Send the passphrase separately."):QString()):
-  copy=="copied"?(localOnly?"Result copied to clipboard.":copiedEncrypted?(links>1?QStringLiteral("%1 encrypted links copied to clipboard.").arg(links):QStringLiteral("Encrypted link copied to clipboard."))+(passphrase?QStringLiteral(" Send the passphrase separately."):QString()):links>1?QStringLiteral("%1 links copied to clipboard.").arg(links):QStringLiteral("Link copied to clipboard.")):copy=="failed"?(localOnly?"Couldn't copy the result.":wanted>1?"Couldn't copy the links.":"Couldn't copy the link."):
-  copy=="suppressed"?(localOnly?"Result not copied because your clipboard changed. Copy it from History.":wanted>1?"Links not copied because your clipboard changed. Copy them from History.":"Link not copied because your clipboard changed. Copy it from History."):QString{};
+  copy=="copied"?(localOnly?"Result copied to clipboard.":copiedEncrypted?(links>1?QStringLiteral("%1 encrypted links copied to clipboard%2.").arg(links).arg(oneAtATime):QStringLiteral("Encrypted link copied to clipboard."))+(passphrase?QStringLiteral(" Send the passphrase separately."):QString()):links>1?QStringLiteral("%1 links copied to clipboard%2.").arg(links).arg(oneAtATime):QStringLiteral("Link copied to clipboard.")):copy=="failed"?(localOnly?"Couldn't copy the result.":wanted>1?"Couldn't copy the links.":"Couldn't copy the link."):
+  copy=="suppressed"?(localOnly?"Result not copied because your clipboard changed. Copy it from History.":wanted>1?"Links not copied because your clipboard changed. Copy them from History.":"Link not copied because your clipboard changed. Copy it from History."):
+  // #2289: each_link copied some of several links, then a clipboard change or a failed copy stopped the rest.
+  copy=="partial"&&!localOnly&&!page&&links>0&&wanted>links?QStringLiteral("%1 of %2 %3 copied to clipboard%4. Copy the rest from History.").arg(links).arg(wanted).arg(copiedEncrypted?QStringLiteral("encrypted links"):QStringLiteral("links"),oneAtATime)+(copiedEncrypted&&passphrase?QStringLiteral(" Send the passphrase separately."):QString()):QString{};
  // #2180: a Markdown or HTML copy says so, since the clipboard doesn't hold a bare link.
- if(const auto format=copyInfo["format"].toString();copy=="copied"&&!localOnly&&(format=="markdown"||format=="html"))copied.replace(QStringLiteral("copied to clipboard."),format=="html"?QStringLiteral("copied as HTML."):QStringLiteral("copied as Markdown."));
+ if(const auto format=copyInfo["format"].toString();(copy=="copied"||copy=="partial")&&!localOnly&&(format=="markdown"||format=="html")){copied.replace(QStringLiteral("copied to clipboard"),format=="html"?QStringLiteral("copied as HTML"):QStringLiteral("copied as Markdown"));
+  // History's Copy link is the bare link, so the rest of a Markdown copy names the action that gives it back.
+  if(format=="markdown")copied.replace(QStringLiteral("Copy the rest from History."),QStringLiteral("Use Copy as Markdown in History for the rest."));
+  // History has no HTML copy: its Copy link gives the bare link.
+  else copied.replace(QStringLiteral("Copy the rest from History."),QStringLiteral("Copy the rest from History as plain links."));}
  // History's Copy link is the bare link, so a Markdown copy that didn't land names the action that gives it back.
  else if(copy=="suppressed"&&!localOnly&&format=="markdown")copied.replace(QRegularExpression(QStringLiteral("Copy (it|them) from History\\.$")),QStringLiteral("Use Copy as Markdown in History."));
+ // #2289: links copied one at a time each replaced the one before, so a paste gives only the last.
+ if(copy=="copied"&&!oneAtATime.isEmpty())copied.replace(QStringLiteral("one at a time."),QStringLiteral("one at a time. The clipboard holds the last one."));
  // #1820: a covered upload whose original, before covering, couldn't be kept locally says so, whatever the upload's outcome.
  const QString originalNote=operation["sensitive"].toObject()["original"].toObject()["status"]=="failed"?QStringLiteral("Couldn't save the unredacted original locally."):QString();
  if(!QStringList{"failed","partial","interrupted"}.contains(state)) {
