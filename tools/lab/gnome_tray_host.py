@@ -10,6 +10,7 @@ unless a test asks for the no-tray path on purpose.
 TRAY_HOST_PACKAGE = 'gnome-shell-extension-appindicator'
 TRAY_HOST_EXTENSION = 'appindicatorsupport@rgcjonas.gmail.com'
 TRAY_HOST_ENABLE = f'gnome-extensions enable {TRAY_HOST_EXTENSION}'
+PUTGD_EXTENSION = 'putgd@put.gd'
 
 
 def probe_source(enable=False, wait=0):
@@ -37,8 +38,16 @@ while True:
  ready=registered and enabled and state=='ACTIVE'
  if ready or time.monotonic()>=deadline:break
  time.sleep(.25)
+# put.gd's own extension: the version GNOME Shell runs and the version installed on disk differ
+# after a package upgrade until the user logs out and in (#2317).
+ext=subprocess.run(['gnome-extensions','info',{PUTGD_EXTENSION!r}],capture_output=True,text=True,env=plain)
+ext={{k:v for k,v in (line.strip().partition(': ')[::2] for line in ext.stdout.splitlines() if ': ' in line)}} if ext.returncode==0 else {{}}
+disk=None
+try:disk=str(json.load(open(os.path.join(ext['Path'],'metadata.json'))).get('version'))
+except (KeyError,OSError,ValueError):pass
+putgd=dict(loaded=ext.get('Version'),installed=disk,state=ext.get('State'),path=ext.get('Path')) if ext else None
 print(json.dumps(dict(extension=uuid,shell=shell,installed=installed,enabled=enabled,state=state,hostRegistered=registered,
- info=[line.strip() for line in info.stdout.splitlines() if line.strip()])))
+ info=[line.strip() for line in info.stdout.splitlines() if line.strip()],putgd=putgd)))
 raise SystemExit(0 if ready else 1)
 ''')
 
@@ -66,3 +75,15 @@ def missing(report):
                 f'unlock the screen; if that is not it, {RELOGIN}')
     return ('no StatusNotifierWatcher has a registered host on the session bus',
             f'gnome-extensions disable and enable {TRAY_HOST_EXTENSION}; if that does not help, {RELOGIN}')
+
+
+def stale_putgd_extension(report):
+    """A note when GNOME Shell runs another putgd@put.gd version than the one installed, else None.
+    A package upgrade replaces the files but Shell keeps the loaded code until the user logs out
+    and in; until then region capture answers helper_outdated (#2317)."""
+    extension = (report or {}).get('putgd') or {}
+    loaded, installed = extension.get('loaded'), extension.get('installed')
+    if not loaded or not installed or loaded == installed:
+        return None
+    return (f'{PUTGD_EXTENSION} {loaded} is loaded but {installed} is installed: log out and back in '
+            '(sudo -n systemctl restart gdm while holding this lock) before testing captures')

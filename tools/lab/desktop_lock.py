@@ -1013,6 +1013,9 @@ def describe(reply):
     tray = reply.get('trayHost')
     if tray and tray.get('ready'):
         lines.append(f'  tray host: {tray.get("extension")} {tray.get("state")}, StatusNotifierWatcher host registered')
+        stale = tray_host_module().stale_putgd_extension(tray)
+        if stale:
+            lines.append('  note: ' + stale)
     if action == 'release' and reply['ok']:
         lines.append('  Tell the next session in the queue and your coordinator')
     if action == 'release' and not reply['ok'] and not reply.get('unreachable'):

@@ -519,6 +519,11 @@ class HostInventory(unittest.TestCase):
         child.stdout.close()
         child.wait(10)
         try:
+            adopter = lock.process_parent(grandchild)
+            if adopter and adopter != '1' and Path(f'/proc/{adopter}/comm').read_text().strip() == 'conmon':
+                # In a Toolbx/podman exec session conmon is the child subreaper and adopts the orphan.
+                # desktop_lock runs its inventory on the host over SSH, where orphans reach init or systemd.
+                self.skipTest('orphan adopted by conmon (podman exec subreaper), not init or systemd')
             self.assertTrue(lock.process_orphaned(grandchild))
         finally:
             os.kill(grandchild, 15)
@@ -1117,6 +1122,14 @@ class GnomeTrayHost(LockTest):
         self.desktop.release('other', verified_clean=True)
         desktop.acquire('holder', 'local_a', 'GNOME tray row', 30)
         self.assertEqual(calls, ['probe'])
+
+    def test_a_stale_putgd_extension_after_an_upgrade_says_log_out_and_back_in(self):
+        ready = dict(self.NOT_ENABLED, ready=True, enabled=True, state='ACTIVE', hostRegistered=True)
+        lines = lambda putgd: lock.describe(dict(ok=True, host='f44', action='acquire', trayHost=dict(ready, putgd=putgd)))
+        stale = '\n'.join(lines({'loaded': '25', 'installed': '27', 'state': 'ACTIVE'}))
+        self.assertIn('note: putgd@put.gd 25 is loaded but 27 is installed: log out and back in', stale)
+        for current in ({'loaded': '27', 'installed': '27'}, {'loaded': '27', 'installed': None}, None):
+            self.assertNotIn('log out and back in', '\n'.join(lines(current)))
 
     def test_a_missing_shell_is_not_reported_as_a_missing_extension(self):
         problem, fix = lock.tray_host_module().missing({'shell': False, 'installed': False})
