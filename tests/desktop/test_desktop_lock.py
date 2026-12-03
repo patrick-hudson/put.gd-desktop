@@ -519,6 +519,11 @@ class HostInventory(unittest.TestCase):
         child.stdout.close()
         child.wait(10)
         try:
+            adopter = lock.process_parent(grandchild)
+            if adopter and adopter != '1' and Path(f'/proc/{adopter}/comm').read_text().strip() == 'conmon':
+                # In a Toolbx/podman exec session conmon is the child subreaper and adopts the orphan.
+                # desktop_lock runs its inventory on the host over SSH, where orphans reach init or systemd.
+                self.skipTest('orphan adopted by conmon (podman exec subreaper), not init or systemd')
             self.assertTrue(lock.process_orphaned(grandchild))
         finally:
             os.kill(grandchild, 15)
@@ -1118,6 +1123,50 @@ class GnomeTrayHost(LockTest):
         desktop.acquire('holder', 'local_a', 'GNOME tray row', 30)
         self.assertEqual(calls, ['probe'])
 
+    def test_a_stale_putgd_extension_after_an_upgrade_says_log_out_and_back_in(self):
+        ready = dict(self.NOT_ENABLED, ready=True, enabled=True, state='ACTIVE', hostRegistered=True)
+        lines = lambda putgd: lock.describe(dict(ok=True, host='f44', action='acquire', trayHost=dict(ready, putgd=putgd)))
+        stale = '\n'.join(lines({'loaded': '25', 'installed': '27', 'state': 'ACTIVE'}))
+        self.assertIn('note: putgd@put.gd 25 is loaded but 27 is installed: log out and back in', stale)
+        for current in ({'loaded': '27', 'installed': '27'}, {'loaded': '27', 'installed': None}, None):
+            self.assertNotIn('log out and back in', '\n'.join(lines(current)))
+
+    def run_probe(self, metadata):
+        """The real probe source against a stand-in session bus and gnome-extensions, with METADATA
+        (bytes, or None for no file) as the installed putgd@put.gd metadata.json."""
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'dbus.py').write_text(
+                'class DBusException(Exception): pass\n'
+                'class _Props:\n    def Get(self, *a): return True\n'
+                'class SessionBus:\n    def get_object(self, *a): return None\n'
+                '    def name_has_owner(self, *a): return True\n'
+                'def Interface(*a): return _Props()\n')
+            extension = root / 'putgd@put.gd'
+            extension.mkdir()
+            if metadata is not None:
+                (extension / 'metadata.json').write_bytes(metadata)
+            tool = root / 'bin' / 'gnome-extensions'
+            tool.parent.mkdir()
+            tool.write_text('#!/bin/sh\n'
+                            'case "$2" in putgd@put.gd) printf "putgd@put.gd\\n  Version: 25\\n  State: ACTIVE\\n'
+                            f'  Path: {extension}\\n";; *) printf "  Enabled: Yes\\n  State: ACTIVE\\n";; esac\n')
+            tool.chmod(0o755)
+            environment = dict(os.environ, PYTHONPATH=str(root), PATH=f'{tool.parent}:{os.environ["PATH"]}')
+            with mock.patch.dict(os.environ, environment):
+                return lock.probe_tray_host(lock.tray_host_module().probe_source())
+
+    def test_the_probe_reads_both_extension_versions_and_a_bad_metadata_file_never_spoils_the_tray(self):
+        report = self.run_probe(b'{"uuid": "putgd@put.gd", "version": 27}')
+        self.assertTrue(report['ready'], report)
+        self.assertEqual((report['putgd']['loaded'], report['putgd']['installed']), ('25', '27'))
+        self.assertIn('25 is loaded but 27 is installed', lock.tray_host_module().stale_putgd_extension(report))
+        for metadata in (b'{"uuid": "putgd@put.gd"}', b'{"version": null}', b'[27]', b'not json', None):
+            report = self.run_probe(metadata)
+            self.assertTrue(report['ready'], (metadata, report))
+            self.assertIsNone(report['putgd']['installed'], metadata)
+            self.assertIsNone(lock.tray_host_module().stale_putgd_extension(report), metadata)
+
     def test_a_missing_shell_is_not_reported_as_a_missing_extension(self):
         problem, fix = lock.tray_host_module().missing({'shell': False, 'installed': False})
         self.assertIn('GNOME Shell is not running', problem)
@@ -1157,6 +1206,31 @@ class GnomeTrayHost(LockTest):
         self.assertNotIn('STAND_IN_PROBE', sent[0])
         self.assertEqual(self.desktop.status()['lock']['purpose'], 'row [no tray host: no-tray prompt fallback]')
 
+    def test_a_release_warns_when_gnome_runs_an_older_putgd_extension_and_still_releases(self):
+        self.assertEqual(self.acquire_through_main('--no-tray-host', 'reinstall putgd')[0], 0)
+        real = lock.tray_host_module()
+        stale = types.SimpleNamespace(probe_source=lambda: STALE_EXTENSION_PROBE, missing=real.missing,
+                                      stale_putgd_extension=real.stale_putgd_extension)
+        sent, output = [], io.StringIO()
+
+        def run(command, input, **kwargs):
+            sent.append(input)
+            return lock.subprocess.run([sys.executable, '-'], input=input, **kwargs)
+
+        with tempfile.TemporaryDirectory() as pins:
+            (Path(pins) / 'f44').mkdir()
+            (Path(pins) / 'f44' / 'known_hosts').write_text('')
+            with mock.patch.object(lock, 'tray_host_module', lambda: stale), \
+                    mock.patch.object(lock, 'remote_script',
+                                      lambda payload: real_script(dict(payload, directory=str(self.directory)))), \
+                    mock.patch('sys.stdout', output):
+                code = lock.main(['release', 'f44', '--session', 'local_a', '--verified-clean', '--pins', pins],
+                                 run=run)
+        self.assertEqual(code, 0)  # warn only, even with the tray probe itself failing
+        self.assertIn('STALE_EXTENSION_PROBE', sent[0])
+        self.assertEqual(self.desktop.status()['state'], 'free')
+        self.assertIn('note: putgd@put.gd 25 is loaded but 27 is installed: log out and back in', output.getvalue())
+
     def test_other_desktops_are_not_probed_and_reject_the_flag(self):
         code, sent = self.acquire_through_main(host='k72')
         self.assertEqual(code, 0)
@@ -1174,6 +1248,11 @@ class GnomeTrayHost(LockTest):
 # Prints what the real probe printed on f44 before the fix: installed, not enabled.
 STAND_IN_PROBE = ("import json;STAND_IN_PROBE=1;print(json.dumps(dict(extension='appindicatorsupport@rgcjonas.gmail.com',"
                   "installed=True,enabled=False,state='INACTIVE',hostRegistered=False)));raise SystemExit(1)")
+# f44 right after an RPM upgrade: Shell still runs extension 25 while 27 is installed; the tray is down too.
+STALE_EXTENSION_PROBE = ("import json;STALE_EXTENSION_PROBE=1;print(json.dumps(dict(extension='appindicatorsupport@rgcjonas.gmail.com',"
+                         "installed=True,enabled=False,state='INACTIVE',hostRegistered=False,"
+                         "putgd=dict(loaded='25',installed='27',state='ACTIVE'))));raise SystemExit(1)")
+
 real_script = lock.remote_script
 
 
