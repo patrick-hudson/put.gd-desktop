@@ -217,7 +217,7 @@ public:
  // "uploadFiles:encrypted" for the picker; "encryptedLinks:<profileId>" with the encrypt_check_required refusal when
  // the destination's check must pass first (#2118/#2119, as the file manager's entry); else the refusal alone (no
  // destination for the file manager's route, or one that can't encrypt).
- QString uploadFilesView(bool encrypt,Error& refusal) const;
+ QString uploadFilesView(bool encrypt,Error& refusal);
  // #2079/#2118: Capture region (encrypted), in the tray and Capture region's ▾: {shown, checkRequired, profileId}.
  // It shows where the region route can encrypt, or encrypts by default and its check needs Test upload and link;
  // with checkRequired, choosing it opens that destination's Encrypted links card instead of capturing.

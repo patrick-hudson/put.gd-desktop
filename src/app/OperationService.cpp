@@ -1576,10 +1576,11 @@ QJsonObject OperationService::encryptedEntryState() const {
  if(!unavailable.isEmpty()){out["reason"]="encrypt_unavailable";out["message"]=unavailable;}
  return out;
 }
-QString OperationService::uploadFilesView(bool encrypt,Error& refusal) const {
+QString OperationService::uploadFilesView(bool encrypt,Error& refusal) {
  refusal={};
- // The file manager's route (Upload with put.gd): without a destination it can take, nothing opens.
- if(const auto route=FileUploads::resolve(settings_.snapshot());route.error){refusal=route.error;return {};}
+ // The file manager's route (Upload with put.gd): without a destination it can take, nothing opens, and with none set
+ // up (or no default) Destinations opens, as for Upload with put.gd (Sol L5).
+ if(const auto route=FileUploads::resolve(settings_.snapshot());route.error){refusal=route.error;if(refusal.code=="destination_required")emit destinationRequired();return {};}
  if(!encrypt)return QStringLiteral("uploadFiles");
  refusal=encryptRefusal(QString::fromLatin1(fileManagerAction));
  if(refusal.code=="encrypt_check_required"&&!refusal.details.value("profileId").toString().isEmpty())return "encryptedLinks:"+refusal.details.value("profileId").toString();
