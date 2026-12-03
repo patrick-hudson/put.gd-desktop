@@ -144,7 +144,7 @@ private:
  struct PageAction {QString label,tooltip,reason;bool enabled=false,visible=false;};
  PageAction pageAction()const;void sharePage(std::function<void(Error,QJsonObject)> done={});void updatePageDraft();void updatePageActions();
  void showPageItems(const QJsonObject& detail);void editPage(const QString& historyId);QJsonObject pageShareState()const;
- QPushButton *sharePage_=nullptr,*editAsNew_=nullptr,*showAllPageItems_=nullptr;QToolButton* pageDraft_=nullptr;QLabel* pageReason_=nullptr;QWidget* pageItems_=nullptr;
+ QPushButton *sharePage_=nullptr,*editAsNew_=nullptr,*showAllPageItems_=nullptr;QLabel* pageReason_=nullptr;QWidget* pageItems_=nullptr;
  QAction *inspectorPage_=nullptr,*forgetKey_=nullptr;QJsonArray pageItemsShown_;bool pageAdding_=false,revokeReading_=false,pageItemsExpanded_=false;QString pageItemsFor_;
  // The items the last add left out: their reason shows in the inspector, as it does while a draft exists.
  QSet<QString> pageLeftOut_;QString pageReasonShown_;

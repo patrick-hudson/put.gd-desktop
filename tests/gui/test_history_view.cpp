@@ -383,7 +383,16 @@ private slots:
    op.items.append(item);QVERIFY(!ledger.saveOperation(op));}
   HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);HistoryModel model(fixture.session);model.setShowCancelled(true);model.setQuery({});PUTGD_TRY_COMPARE(model.rowCount(),1);
   const auto row=model.record(0);QVERIFY(HistoryModel::isPage(row));
-  QCOMPARE(model.index(0).data(HistoryModel::PrimaryActionRole).toString(),QString("Edit page"));QCOMPARE(HistoryModel::pageRecovery(row),QString("Edit page"));QVERIFY(!HistoryModel::pageEditableAsNew(row));
+  QCOMPARE(model.index(0).data(HistoryModel::PrimaryActionRole).toString(),QString("Edit album"));QCOMPARE(HistoryModel::pageRecovery(row),QString("Edit album"));QVERIFY(!HistoryModel::pageEditableAsNew(row));
+ }
+ // Council 2026-12-02: an untitled album is named by its item count. Albums shared before the rename say "Page · N
+ // items": both prefixes are untitled, so an old row never reads as a title the user typed, and shows as an album.
+ void untitledAlbumsKeepTheirNameUnderBothPrefixes() {
+  const auto record=[](const QString& name,const QString& title){return QJsonObject{{"name",name},{"mime","application/vnd.putgd.page"},{"page",QJsonObject{{"manifest",QJsonObject{{"title",title},{"items",QJsonArray{}}}}}}};};
+  QVERIFY(HistoryModel::untitledPage(record("Page · 3 items","")));QVERIFY(HistoryModel::untitledPage(record("Album · 3 items","")));
+  QCOMPARE(HistoryModel::shownName(record("Page · 3 items","")),QString("Album · 3 items"));
+  // A title the user typed stays as typed, whatever it says.
+  QVERIFY(!HistoryModel::untitledPage(record("Page · 3 items","Page · 3 items")));QCOMPARE(HistoryModel::shownName(record("Page · 3 items","Page · 3 items")),QString("Page · 3 items"));
  }
  void offlineSearchUsesOriginalReceiptsAndRemovedLinksAreDisabled() {
   QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));ProviderRegistry registry;Source source;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());

@@ -147,18 +147,19 @@ QString HistoryModel::pageRecovery(const QJsonObject& r){
  if(!isPage(r)||page(r).value("sharedAgain").toBool()||active(r)||settlingRow(r))return {};
  // A cancelled page that never uploaded is edited again, like one that failed before its upload. A page whose
  // upload finished before the cancel is a shared page: Edit as new page, not this.
- const auto op=r["operation"].toObject();if(r["uploadStatus"]!="uploaded"&&(op["state"]=="cancelled"||op["cancelled"].toBool()||r["uploadStatus"]=="cancelled"))return QStringLiteral("Edit page");
+ const auto op=r["operation"].toObject();if(r["uploadStatus"]!="uploaded"&&(op["state"]=="cancelled"||op["cancelled"].toBool()||r["uploadStatus"]=="cancelled"))return QStringLiteral("Edit album");
  // Interrupted before its upload (put.gd quit): a built page goes up as it is; one that never built is edited again.
- if(r["uploadStatus"]!="uploaded"&&r["uploadStatus"]!="unknown"&&op["state"]=="interrupted")return page(r).value("built").toBool()?QStringLiteral("Retry upload"):QStringLiteral("Edit page");
+ if(r["uploadStatus"]!="uploaded"&&r["uploadStatus"]!="unknown"&&op["state"]=="interrupted")return page(r).value("built").toBool()?QStringLiteral("Retry upload"):QStringLiteral("Edit album");
  if(!retryUpload(r))return {};
- return page(r).value("built").toBool()?QStringLiteral("Retry upload"):QStringLiteral("Edit page");
+ return page(r).value("built").toBool()?QStringLiteral("Retry upload"):QStringLiteral("Edit album");
 }
 bool HistoryModel::pageEditableAsNew(const QJsonObject& r){return isPage(r)&&r["uploadStatus"]=="uploaded"&&!page(r).value("sharedAgain").toBool()&&!active(r)&&!settlingRow(r);}
-bool HistoryModel::untitledPage(const QJsonObject& r){return isPage(r)&&page(r).value("manifest").toObject().value("title").toString().trimmed().isEmpty()&&r.value("name").toString().startsWith(QStringLiteral("Page · "));}
+QString HistoryModel::shownName(const QJsonObject& r){auto name=r.value("name").toString();if(untitledPage(r)&&name.startsWith(QStringLiteral("Page · ")))name.replace(0,7,QStringLiteral("Album · "));return name;}
+bool HistoryModel::untitledPage(const QJsonObject& r){return isPage(r)&&page(r).value("manifest").toObject().value("title").toString().trimmed().isEmpty()&&(r.value("name").toString().startsWith(QStringLiteral("Page · "))||r.value("name").toString().startsWith(QStringLiteral("Album · ")));}
 QString HistoryModel::pageUnaddable(const QJsonObject& file){
  if(file.value("pageAddable").isObject()){const auto addable=file.value("pageAddable").toObject();if(addable.value("ok").toBool())return {};const auto reason=addable.value("reason").toString();return reason.isEmpty()?QStringLiteral("This item can't go on a page."):reason;}
  // A resident that doesn't say: pages and work still running are never addable; the resident decides the rest.
- if(isPage(file))return QStringLiteral("Pages can't go on a page.");
+ if(isPage(file))return QStringLiteral("Albums can't go in an album.");
  if(file.value("uploadStatus")=="uploading"||file.value("uploadStatus")=="pending")return QStringLiteral("This upload is still running.");
  return {};
 }
@@ -181,7 +182,7 @@ bool HistoryModel::scanDestinations()const{
  for(const auto& row:rows_){auto files=row["records"].toArray();if(files.isEmpty())files.append(row);for(const auto& value:std::as_const(files)){const auto file=value.toObject(),destination=file["receipt"].toObject()["destination"].toObject();auto id=file["profileId"].toString();if(id.isEmpty())id=destination["profileId"].toString();if(id.isEmpty())id=row["operation"].toObject()["destination"].toObject()["profileId"].toString();id=file["uploadStatus"]=="local_only"?QString("local:"):!id.isEmpty()?"profile:"+id:"receipt:"+QString::fromUtf8(QJsonDocument(destination).toJson(QJsonDocument::Compact));destinations.insert(id);if(destinations.size()>1)return true;}}
  return false;
 }
-QString HistoryModel::friendlyAction(const QString& action){if(action=="page")return "Page";if(action=="region")return "Region";if(action=="window")return "Window";if(action=="desktop")return "Full desktop";if(action=="monitor")return "Monitor";if(action=="clipboard")return "Clipboard";if(action=="files")return "File manager";if(action=="edit")return "Region & edit";if(action=="scroll")return "Scrolling region";if(action=="record")return "Recording";if(action=="images"||action=="image")return "Image";if(action=="text")return "Text";if(action=="videos"||action=="video")return "Video";return "File";}
+QString HistoryModel::friendlyAction(const QString& action){if(action=="page")return "Album";if(action=="region")return "Region";if(action=="window")return "Window";if(action=="desktop")return "Full desktop";if(action=="monitor")return "Monitor";if(action=="clipboard")return "Clipboard";if(action=="files")return "File manager";if(action=="edit")return "Region & edit";if(action=="scroll")return "Scrolling region";if(action=="record")return "Recording";if(action=="images"||action=="image")return "Image";if(action=="text")return "Text";if(action=="videos"||action=="video")return "Video";return "File";}
 bool HistoryModel::storedNothing(const QJsonObject& r){return r["records"].toArray().isEmpty()&&r["operation"].toObject()["items"].toArray().isEmpty();}
 QString HistoryModel::encryptedLabel(const QJsonObject& r){
  if(!r["encrypted"].toBool())return {};
@@ -190,7 +191,7 @@ QString HistoryModel::encryptedLabel(const QJsonObject& r){
 QString HistoryModel::failureLabel(const QJsonObject& r){
  if(localSaveFailed(r)&&r["uploadStatus"]!="failed")return "Local save failed";
  // #2179: a page that failed before it was built was never shared at all.
- if(isPage(r)&&r.value("uploadStatus").toString()=="failed"&&!page(r).value("built").toBool())return "Page not shared";
+ if(isPage(r)&&r.value("uploadStatus").toString()=="failed"&&!page(r).value("built").toBool())return "Album not shared";
  if(!storedNothing(r)||r["operation"].toObject().isEmpty())return "Upload failed";
  const auto action=r["operation"].toObject()["action"].toString();
  return action=="edit"?"Edit failed":action=="text"?"Text recognition failed":action=="clipboard"||action=="files"?"Upload failed":"Capture failed";
@@ -333,8 +334,8 @@ QString HistoryModel::statusText(const QJsonObject& r){
   if(phase=="preflight")return "Checking destination…";
   if(phase=="saving_local")return "Saving locally…";
   // #2179: a page builds (and encrypts) before its upload.
-  if(phase=="building_page")return "Building page…";
-  if(phase=="encrypting_page")return "Encrypting page…";
+  if(phase=="building_page")return "Building album…";
+  if(phase=="encrypting_page")return "Encrypting album…";
   if(phase=="checking")return "Checking for sensitive text…";
   if(phase=="sensitive_text_found")return "Review before uploading";
   return "Preparing capture…";
@@ -348,7 +349,7 @@ QString HistoryModel::statusText(const QJsonObject& r){
   // A page's error names its item and the next step in full sentences, so it keeps its final period.
   message.replace(" Try again.","").replace(" Try again","");message=message.trimmed();if(!isPage(r))while(!message.isEmpty()&&QStringLiteral(".!?…").contains(message.back()))message.chop(1);
   // #2179: a failed page whose draft was shared again says so in place of its old error.
-  if(isPage(r)&&page(r).value("sharedAgain").toBool())message=QStringLiteral("Shared again as a new page");
+  if(isPage(r)&&page(r).value("sharedAgain").toBool())message=QStringLiteral("Shared again as a new album");
   auto text=failureLabel(r);if(!message.isEmpty()&&message!=text)text+=" · "+message;if(r["local"].toObject()["status"]=="saved")text+=localCopyUnavailable(r)?" · Saved previously · Local file unavailable":" · Saved locally";return text;
  }
  if(state=="cancelled"||op["cancelled"].toBool()||r["uploadStatus"]=="cancelled")return "Cancelled";
@@ -366,7 +367,7 @@ QVariant HistoryModel::data(const QModelIndex& i,int role)const{
  if(role==Qt::DisplayRole){const auto name=r["name"].toString();return r["mime"].toString().startsWith("image/")?QFileInfo(name).completeBaseName():name;}
  // #2079: an encrypted link says so, as its lock glyph shows.
  const QString encrypted=r["encrypted"].toBool()?encryptedLabel(r)+". ":QString();
- const QString pageKind=isPage(r)?(pageItemCount(r)==1?QStringLiteral("put.gd page, 1 item. "):QStringLiteral("put.gd page, %1 items. ").arg(pageItemCount(r))):QString();
+ const QString pageKind=isPage(r)?(pageItemCount(r)==1?QStringLiteral("put.gd album, 1 item. "):QStringLiteral("put.gd album, %1 items. ").arg(pageItemCount(r))):QString();
  if(role==Qt::AccessibleTextRole)return r["name"].toString()+". "+pageKind+encrypted+statusText(r);
  if(role==Qt::ToolTipRole){const auto scope=retryScope(r);return Ui::tooltipText(r["name"].toString()+"\n"+encrypted+statusText(r)+(scope.isEmpty()?QString():"\n"+scope));}
  if(role==DayRole){if(!daySections())return QString{};const auto current=section(i.row());return i.row()==0||current!=section(i.row()-1)?current:QString{};}
@@ -425,7 +426,8 @@ void HistoryModel::rebuild(){
  // Only an operation with no stored file yet (still copying or checking, or failed before storing one) has a row
  // of its own, from the recent operations.
  QList<QJsonObject> groups;QHash<QString,QList<int>> byOperation;
- for(const auto& v:std::as_const(records_)){const auto r=v.toObject();auto row=r;row["records"]=QJsonArray{r};const auto operation=r["operationId"].toString();if(!operation.isEmpty())byOperation[operation].append(groups.size());groups.append(row);}
+ // An untitled album recorded before albums were called that ("Page · 3 items") shows as "Album · 3 items".
+ for(const auto& v:std::as_const(records_)){auto r=v.toObject();r["name"]=shownName(r);auto row=r;row["records"]=QJsonArray{r};const auto operation=r["operationId"].toString();if(!operation.isEmpty())byOperation[operation].append(groups.size());groups.append(row);}
  const bool specific=!query_.category.isEmpty()||!query_.mime.isEmpty()||!query_.profileId.isEmpty()||!query_.localStatus.isEmpty()||!query_.remoteStatus.isEmpty()||!query_.from.isEmpty()||!query_.to.isEmpty();
  for(const auto& v:operations_){const auto op=v.toObject();const auto id=op["id"].toString();
   if(byOperation.contains(id)){
