@@ -143,7 +143,8 @@ can't open there."
 
 ### The viewer, and links already shared
 
-`viewer.html` changed for pages (`46f18173…`), and again for the album redesign (#2298, `e50c62a8…`; see
+`viewer.html` changed for pages (`46f18173…`), again for the album redesign (#2298, `e50c62a8…`), and again so a slow download no longer shows
+the failure text (`c93c6a1d…`; see
 [the viewer page](encrypted-links.md#the-viewer-page)). Pages already shared carry their own copy of
 the viewer they were made with and keep opening in browsers. `putgd-cli open` verifies a page against a pinned viewer
 byte for byte, so it keeps accepting the old one: `tools/encrypt/pin_viewer.py` keeps each earlier
@@ -156,9 +157,14 @@ page inside an encrypted container from the first viewer, `3f271e73…`, opens a
 What the viewer does for pages:
 
 - The static `<title>` and heading read "put.gd"; the script sets them to the page title, or
-  "put.gd album" without one. It never shows the metadata's own name before the manifest is read. A `<noscript>` says "This page needs JavaScript". The static status
-  line reads "This page didn't load completely. Ask the sender for the link again." until the script
-  replaces it, so a page cut short (its script comes after the data) says so. The footer reads
+  "put.gd album" without one. It never shows the metadata's own name before the manifest is read. A `<noscript>` says "This page needs JavaScript". The script comes
+  before the data, so while a large page downloads it runs and the status line reads "Opening…",
+  never a failure. It reads the data once the whole page has arrived (`DOMContentLoaded`). A page
+  cut short ends before the paragraph that follows the data, and the script then says "This page
+  didn't load completely. Ask the sender for the link again." That paragraph holds the same text
+  and shows only when the whole page arrived and the script didn't finish setting up (the script hides it then, and without
+  JavaScript the `<noscript>` text explains instead), so the failure text can't show during a
+  normal load, however slow. The footer reads
   "Shared with put.gd." for plain pages, and "Encrypted with put.gd." then "Encrypted with put.gd.
   Decrypted in this browser." for encrypted ones.
 - The header shows "N items · size" (content size) once the manifest is read.
@@ -454,7 +460,7 @@ the pages still in its History.
 One link. A plain page opens at once; an encrypted page decrypts first, asking for the passphrase when
 there is one, exactly as today. The recipient sees an **album**. The viewer's labels and messages are in
 one `WORDS` table at the top of its script, so a rename is one line. The static fallbacks in the
-HTML (the `<noscript>` text, the first status line and the "put.gd" title and heading) and the size
+HTML (the `<noscript>` text, the failure paragraph after the data and the "put.gd" title and heading) and the size
 units (KB, MB, GB) stay outside it.
 
 - **Header:** the title, or "put.gd album", and "N items · size" (content size), over a rule.
@@ -465,8 +471,10 @@ units (KB, MB, GB) stay outside it.
   picture. An image's `alt` is empty when it has a caption and its file name when not. An item
   without a caption shows only its number.
   - **Pictures keep their shape.** Each fits the column and at most 78 % of the screen height in its
-    natural aspect ratio. A PNG reserves that box from its header before its bytes arrive and keeps it
-    until it has decoded, so a long album doesn't jump while it loads.
+    natural aspect ratio. A PNG, JPEG, GIF or WebP reserves that box, as a plain placeholder, when its header gives
+    its size: from before the browser loads the picture until it has decoded, so a long album doesn't jump while it
+    loads. A JPEG with EXIF orientation 5 to 8 reserves the turned box, as browsers show it; a JPEG
+    whose EXIF can't be read, and a WebP with EXIF, reserve nothing.
   - **A tall capture** (at least 2.6 times taller than wide and over 1600 pixels) shows at full column
     width, cropped to a preview window of at most 600 px, with **View full length**.
   - Videos and audio get the browser's player, with no autoplay.

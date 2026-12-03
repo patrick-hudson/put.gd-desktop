@@ -147,15 +147,16 @@ and one inline style and nothing loaded from anywhere else. It also shows
 put.gd (`cmake/Encrypt.cmake`) and pinned by SHA-256 in `viewerSha256` (`src/encrypt/EncryptPage.cpp`):
 
 ```
-e50c62a89664fe9a71f4784a5340d4810826d5bf8faaa83666d3a3e67e430db6
+c93c6a1d630d664fadb63e53c2c1339ef51b4d013634b289b871b7b8ad6a1aa6
 ```
 
 Links already shared carry the viewer they were made with, so every earlier viewer is kept as
 `src/encrypt/viewers/<sha256>.html`, compiled in with its pin, and `putgd-cli open` accepts a page
 that matches any of them. The earlier ones are the first viewer, `3f271e73…`, and the first to
-show [albums](share-as-one-page.md), `46f18173…` (nightly 26.1202.7925). The plain form and album
-bundles are accepted only with a viewer that shows albums (`viewerShowsPages`: the current one and
-`46f18173…`); the first viewer shows single files only.
+show [albums](share-as-one-page.md), `46f18173…` (nightly 26.1202.7925), and the album
+redesign's, `e50c62a8…` (nightly 26.1203.8038). The plain form and album
+bundles are accepted only with a viewer that shows albums (`viewerShowsPages`: the current one,
+`46f18173…` and `e50c62a8…`); the first viewer shows single files only.
 
 `tools/encrypt/pin_viewer.py` rewrites the two CSP hashes and `viewerSha256` after an edit, keeps
 the previous viewer under `src/encrypt/viewers/` and adds its pin to the earlier pins (`--replace`
