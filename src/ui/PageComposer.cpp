@@ -991,6 +991,8 @@ QString PageComposer::shareBlocker()const{
  for(const auto& line:blocking_)if(line.blocks)return line.text;
  if(sharing_)return QStringLiteral("Sharing…");
  if(discarding_)return QStringLiteral("Discarding…");
+ // Sol U1: an add of images still copying would land after the Share (or a Discard) and bring the album back.
+ if(adding_>0)return QStringLiteral("Adding images…");
  return {};
 }
 void PageComposer::updateBand(){
@@ -998,7 +1000,7 @@ void PageComposer::updateBand(){
  // The empty list's hint follows the draft: a typed title makes it a draft that History adds to.
  if(auto* hint=empty_->findChild<QLabel*>("pageEmptyText"))hint->setText(emptyHint());
  updateUnfinished();
- discard_->setText(typed()?"Discard album…":"Discard album");discard_->setEnabled(loaded_&&!locked()&&(!rows.isEmpty()||!draft_.value("title").toString().isEmpty()));
+ discard_->setText(typed()?"Discard album…":"Discard album");discard_->setEnabled(loaded_&&!locked()&&adding_==0&&(!rows.isEmpty()||!draft_.value("title").toString().isEmpty()));
  to_->setEnabled(!locked());encrypt_->setEnabled(!locked());
  discard_->setToolTip(typed()?QStringLiteral("Discard this album. Asks first because it has a title or captions"):QStringLiteral("Discard this album"));
  // To: every destination whose type can show pages; the list names one whose check hasn't passed.
@@ -1134,7 +1136,7 @@ void PageComposer::addImages(const QStringList& paths,std::function<void(Error,Q
  if(!live_){adding_=1;addingCount_=int(paths.size());addingShown_=true;updateLines();updateBand();if(reply)reply({},state());return;}
  // "Adding N images…" once the copies take longer than 400 ms; then the add's own lines, as History's adds have.
  ++adding_;addingCount_=int(paths.size());if(!addingDelay_->isActive()&&!addingShown_)addingDelay_->start();
- const auto finish=[this]{if(--adding_<=0){adding_=0;addingShown_=false;addingDelay_->stop();}};
+ const auto finish=[this]{if(--adding_<=0){adding_=0;addingShown_=false;addingDelay_->stop();}updateBand();};
  QJsonArray list;for(const auto& path:paths)list.append(path);
  flush([this,list,reply,finish](Error flushed){
   if(flushed){finish();updateLines();updateBand();if(reply)reply(flushed,state());return;}
@@ -1462,6 +1464,8 @@ void PageComposer::command(const QJsonObject& params,std::function<void(Error,QJ
  // While Share or Discard is outstanding the draft can't be edited, by agents either (#2179 Sol S13).
  if(locked()&&QStringList{"add","editPage","move","remove","removeUnavailable","replaceEarlier","caption","title","destination","encrypt","discard","share"}.contains(action)){
   reply({"control_unavailable",sharing_?QStringLiteral("The album is being shared. Wait for it to finish."):QStringLiteral("The album is being discarded. Wait for it to finish."),{}},state());return;}
+ // Sol U1: nor are Share and Discard while images are still being added.
+ if(adding_>0&&(action=="share"||action=="discard")){reply({"operation_busy",QStringLiteral("Images are still being added to the album. Wait for them, then try again."),{}},state());return;}
  // Before the window has read the draft, an agent's edit would only reach the window's own state, and could be
  // answered as done without having been saved: it is refused, as Share and Discard are (Sol S37). add and editPage
  // go to the resident themselves and adopt the draft it answers.
