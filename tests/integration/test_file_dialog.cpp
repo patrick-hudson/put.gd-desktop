@@ -79,7 +79,7 @@ private:
   if(answer==Answer::NoReply){setDelayedReply(true);return {};}
   if(answer==Answer::Error){sendErrorReply("org.freedesktop.portal.Error.Failed","The backend could not open a chooser");return {};}
   const auto code=answer==Answer::Choose?0u:answer==Answer::Cancel?1u:2u;
-  if(answer!=Answer::Wait)QTimer::singleShot(answer==Answer::Fail?20:delayMs,this,[this,code]{respond(code,code==0?QVariantMap{{"uris",uris.isEmpty()?QStringList{uri}:uris}}:QVariantMap{});});
+  if(answer!=Answer::Wait)QTimer::singleShot(answer==Answer::Fail?20:delayMs,this,[this,code,dialogOptions]{respond(code,code==0?QVariantMap{{"uris",dialogOptions.value("multiple").toBool()&&!uris.isEmpty()?uris:QStringList{uri}}}:QVariantMap{});});
   return QDBusObjectPath(handle);
  }
  QDBusConnection peer_;
