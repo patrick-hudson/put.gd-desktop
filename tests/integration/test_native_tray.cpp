@@ -865,14 +865,14 @@ private slots:
  // Make an album opens the composer on the unfinished album and Make an album from images… its picker, neither
  // needing a destination; Upload files… opens its picker only where the file manager's route can take files.
  void uploadAndAlbumRowsOpenTheirViews() {
-  QTemporaryDir directory; QVERIFY(directory.isValid()); ProviderRegistry providers;
-  SettingsService settings(directory.filePath("config.json")); QVERIFY(settings.save(configuration(directory.path(), true), {}));
+  QTemporaryDir directory; QVERIFY(directory.isValid()); ProviderRegistry providers; providers.add("opaque", std::make_shared<OpaqueProvider>());
+  SettingsService settings(directory.filePath("config.json"), [&](auto id, auto value) { return providers.validate(id, value); }); QVERIFY(settings.save(configuration(directory.path(), true), {}));
   Source source; OperationService operations(directory.filePath("data"), settings, providers, source); PUTGD_TRY_VERIFY(operations.ready());
   QStringList views; TrayController controller(operations, [&](const QString& view) { views.append(view); }, [] {});
   auto* native = controller.findChild<NativeTray*>(); QVERIFY(native); PUTGD_TRY_VERIFY(native->available());
   for (int id : {56, 57, 54}) QCOMPARE(click(id).type(), QDBusMessage::ReplyMessage);
   PUTGD_TRY_COMPARE(views, QStringList({"page", "albumImages"})); PUTGD_VERIFY_STEADY(views.size() == 2, 100);
-  QVERIFY(settings.save(configuration(directory.path()), settings.revision()));
+  {const auto saved = settings.save(configuration(directory.path()), settings.revision()); QVERIFY2(saved, qPrintable(saved.error.code + ": " + saved.error.message));}
   QCOMPARE(click(54).type(), QDBusMessage::ReplyMessage); PUTGD_TRY_COMPARE(views.size(), 3); QCOMPARE(views.last(), QString("uploadFiles"));
   // While an album is unfinished the row says so, the tray state counts it, and the row still opens the composer.
   const auto row = [&](int id) { for (const auto& value : native->menuActivity()["rows"].toArray()) if (value.toObject()["id"].toInt() == id) return value.toObject(); return QJsonObject{}; };

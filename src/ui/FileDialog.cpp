@@ -106,6 +106,7 @@ FileDialog::~FileDialog(){
  block(false);
 }
 QFileDialog* FileDialog::fallbackDialog()const{return fallback_.data();}
+void FileDialog::setOwner(QWidget* owner){if(!isOpen())owner_=owner;}
 void FileDialog::setPortalCallTimeoutMs(int milliseconds){portalCallTimeoutMs=qMax(1,milliseconds);}
 void FileDialog::setPortalFailureWindowMs(int milliseconds){portalFailureWindowMs=qMax(0,milliseconds);}
 QString FileDialog::parentWindow(const QWidget* owner){

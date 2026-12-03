@@ -54,7 +54,7 @@ public:
  // (and nothing opens) while one is already open.
  bool open(const Options& options,Done done);
  // The window the next chooser opens for (it stays this object's QObject parent).
- void setOwner(QWidget* owner){if(!isOpen())owner_=owner;}
+ void setOwner(QWidget* owner);
  bool isOpen()const{return phase_!=Phase::Idle;}
  // Closes the open chooser as a cancel (the portal's Request.Close).
  void cancel();
