@@ -1057,10 +1057,11 @@ COMMAND_LABELS = {'region': 'Capture region', 'window': 'Capture window', 'deskt
 
 def _command_control(action):
     # A command with a ▾ menu (Capture region, Capture region & edit, Upload
-    # clipboard since #2300) is a split QToolButton, which Qt exports over
-    # AT-SPI as a menu rather than a push button. Any command can gain a menu,
-    # so no role is assumed: the unique native name, owned PID, enabled state
-    # and live bounds inside History's window still bind the input.
+    # clipboard since #2300) is a split QToolButton. Qt 6.10 exports it over
+    # AT-SPI as "push button menu" (seen on Plasma Wayland), older Qt as
+    # "menu", never as a push button. Any command can gain a menu, so no role
+    # is assumed: the unique native name, owned PID, enabled state and live
+    # bounds inside History's window still bind the input.
     return {'name': 'Capture region*edit' if action == 'edit' else COMMAND_LABELS[action]}
 
 

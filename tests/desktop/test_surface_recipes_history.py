@@ -582,12 +582,13 @@ class HistoryRecipeTests(unittest.TestCase):
         self.assertIn(('call', 'operation.cancel', {'id': 'new'}), ctx.events)
 
     def test_command_controls_match_split_buttons_exported_as_menus(self):
-        # Qt exports a QToolButton with a ▾ menu as role "menu". Since #2300
-        # Upload clipboard has one, and asking for a push button found nothing.
+        # Qt 6.10 exports a QToolButton with a ▾ menu as "push button menu"
+        # (Plasma Wayland, 2026-12-03), older Qt as "menu". Since #2300 Upload
+        # clipboard has one, and asking for a push button found nothing.
         from tools.lab.surface_driver.probe import matches
         for action, label in history.COMMAND_LABELS.items():
             query = history._command_control(action)
-            for role in ('push button', 'menu'):
+            for role in ('push button', 'push button menu', 'menu'):
                 self.assertTrue(matches({'name': label, 'role': role}, query), (action, role))
             self.assertFalse(matches({'name': 'Upload files…', 'role': 'menu item'}, query), action)
 
