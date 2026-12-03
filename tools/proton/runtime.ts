@@ -366,6 +366,15 @@ export function sessionUnread(found: boolean, told: boolean): boolean { return !
 // The same for a link password that could not be read or saved (#2314): the first process says
 // `session_unread`, changing nothing, and the one started after it reports what it meets.
 export function keychainFailure(told: boolean): string { return told ? 'keychain_unavailable' : 'session_unread'; }
+// What a link password's keychain entry holds before it is saved. A save refused in such a session
+// still leaves an entry, with bytes the service decrypted under the wrong key (#2314: 5 of 5 refused
+// saves on k72): no JSON at all, so it is taken over. An entry holding anything readable is not ours.
+export function sharePasswordEntry(stored: string | null | undefined, serialized: string): 'free' | 'same' | 'taken' {
+    if (stored === null || stored === undefined) return 'free';
+    if (stored === serialized) return 'same';
+    try { JSON.parse(stored); } catch { return 'free'; }
+    return 'taken';
+}
 // This process was started after one that found no session, and has been told so.
 let believesItsKeychain = false;
 async function opened(request: JsonObject) {
@@ -412,14 +421,15 @@ async function run(request: JsonObject): Promise<JsonObject> {
             if (options.reference === request.destination.credentials.reference) throw new ProtocolError('reference_in_use');
             const serialized = JSON.stringify({ schemaVersion: 1, kind: 'share-password', value: options.password });
             const stored = await keychain(() => Bun.secrets.get({ service: SECRET_SERVICE, name: options.reference }));
-            if (stored !== null && stored !== undefined && stored !== serialized) throw new ProtocolError('reference_in_use');
-            if (stored === null || stored === undefined)
+            const entry = sharePasswordEntry(stored, serialized);
+            if (entry === 'taken') throw new ProtocolError('reference_in_use');
+            if (entry === 'free')
                 await keychain(() => Bun.secrets.set({ service: SECRET_SERVICE, name: options.reference, value: serialized }));
             options.password = undefined;
             return { reference: options.reference };
         } catch (error) {
             if (error instanceof ProtocolError) throw error;
-            // A save the service refused stored nothing; a fresh helper finds the same entry or none.
+            // Nothing usable was stored: a fresh helper finds no entry, or the unreadable one below.
             throw new ProtocolError(keychainFailure(believesItsKeychain));
         } finally { options.password = undefined; }
     }
