@@ -710,9 +710,10 @@ has a passphrase and the page size, and the Test check's HTTP status, content ty
   link make their own copies, so put.gd can't promise that memory is wiped.
 - **A printout can show the key.** With the browser's "Headers and footers" print option on, the
   printout carries the page's full address, the key after `#` included. The page can't remove it:
-  Chromium takes the address for the header before the page's own print handler runs. The printout
-  already shows the decrypted content, and a link with a passphrase still needs the passphrase. Turn off
-  headers and footers in the print dialog before printing an encrypted page.
+  Chromium takes the address for the header before the page's own print handler runs. Whoever has
+  the printout can then open the link while it stays at the destination, including videos and files
+  the printout can't show; a link with a passphrase still needs the passphrase. Turn off headers and
+  footers in the print dialog before printing an encrypted page.
 
 ## Testing
 
