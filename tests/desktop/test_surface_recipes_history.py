@@ -581,6 +581,16 @@ class HistoryRecipeTests(unittest.TestCase):
                 history._exercise_command(ctx, 'desktop', lambda action: None)
         self.assertIn(('call', 'operation.cancel', {'id': 'new'}), ctx.events)
 
+    def test_command_controls_match_split_buttons_exported_as_menus(self):
+        # Qt exports a QToolButton with a ▾ menu as role "menu". Since #2300
+        # Upload clipboard has one, and asking for a push button found nothing.
+        from tools.lab.surface_driver.probe import matches
+        for action, label in history.COMMAND_LABELS.items():
+            query = history._command_control(action)
+            for role in ('push button', 'menu'):
+                self.assertTrue(matches({'name': label, 'role': role}, query), (action, role))
+            self.assertFalse(matches({'name': 'Upload files…', 'role': 'menu item'}, query), action)
+
     def test_failed_envelope_is_never_treated_as_result(self):
         with self.assertRaisesRegex(AssertionError, 'fixture_missing'):
             history._result({'ok': False, 'error': {'code': 'fixture_missing'}, 'result': {}})
