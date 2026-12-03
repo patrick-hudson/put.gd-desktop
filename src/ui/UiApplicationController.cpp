@@ -114,6 +114,12 @@ void UiApplicationController::showComposer(){auto* page=composer();openViews_.in
 void UiApplicationController::addAlbumImages(const QStringList& paths){
  if(paths.isEmpty()||exiting_||quitting_)return;
  composer()->addImages(paths);showComposer();
+ // After the picker or a drop the desktop may give focus back to put.gd's window (the picker's parent) only after this,
+ // or refuse an activation that comes without input of its own (KWin), leaving the composer behind History. One that
+ // isn't active shortly after is mapped again on Wayland, which desktops focus, as the editor's prompt does on labwc.
+ whenActivated(page_.get(),400,[page=QPointer<QWidget>(page_.get())](bool active){
+  if(active||!page||!page->isVisible()||!QGuiApplication::platformName().startsWith(QLatin1String("wayland")))return;
+  const QPointer<QWidget> focused=page->focusWidget();page->hide();page->show();page->raise();page->activateWindow();if(focused)focused->setFocus(Qt::ActiveWindowFocusReason);});
 }
 QWidget* UiApplicationController::view(const QString& name){
  if(name.startsWith("historyCancelAll:")||name=="historyFailed"||name.startsWith("actionRecovery:")||name.startsWith("errors:")||name.startsWith("encryptedLinks:")||QStringList{"settings","updates","history","activity","destinations","editFile","captureSettings","errors","uploadFiles","uploadFiles:encrypted","albumImages"}.contains(name)){
