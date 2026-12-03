@@ -88,7 +88,7 @@ The encrypted container format stays **version 1, unchanged**
 | `v` | `1` |
 | `title` | 0 to 120 UTF-16 units, no control characters. put.gd turns control characters and line breaks into spaces before it builds |
 | `items` | 1 to 50 entries, in display order |
-| `name` | The name the item was uploaded under. For an item never uploaded, or one uploaded encrypted (whose upload had a random name), the name its upload would get now under **File names**, so **Random names** stays random. 1 to 200 UTF-16 units, with `/`, `\` and control characters replaced with `_` |
+| `name` | The name the page shows and its Download saves under. For an uploaded item: the name it was uploaded under, except that a name put.gd made unique because it was already taken at the destination (`NAME-<UUID>.EXT`) is shown as `NAME.EXT` when that is exactly the name **File names** gives the item now, which is the item's own name History shows (#2288). Under **Random names** the stored name stays; History continues to show the item's own name. Either way the item's stored object and its link don't change. For an item never uploaded, or one uploaded encrypted (whose upload had a random name), the name its upload would get now under **File names**, so **Random names** stays random. 1 to 200 UTF-16 units, with `/`, `\` and control characters replaced with `_` |
 | `type` | The item's MIME type as History records it, at most 255 units |
 | `size` | Bytes; the sizes add up to the bundle length after the manifest exactly |
 | `caption` | 0 to 1,000 UTF-16 units, plain text; line breaks kept, shown as text, never as HTML or Markdown |
@@ -427,9 +427,28 @@ reopens. Otherwise it stays on the page's History row behind **Edit page**.
 ## The composer
 
 **Share as one page** is a sovereign window, `Share as one page — put.gd` (`src/ui/PageComposer.cpp`).
+Like History, the editor and Review, it draws put.gd's own frame, with a compact header that reads
+"Share as one page" (#2288); where the desktop draws the frame (`PUTGD_SYSTEM_DECORATIONS=1`) its
+title bar names the window instead.
 Under the title a quiet line says "The page keeps its own copies of these items." Closing the window,
 Esc or a restart never loses the draft, and a row whose History record goes keeps its name and
 caption.
+
+**Size (#2288).** The window opens as tall as its items need and as wide as its content (the widest
+row with its name whole, the band in one row), normally up to 85% of the screen's free height
+(History's 880 px of a 1080p screen's 1,040) and 90% of its width; its minimum size wins over both.
+On a 1080p screen at the default text size, one item with an ordinary name and caption opens a small
+window, six show without scrolling, and twenty fill the 85% with a scrolling list.
+History's **Share as one page** and **Add to page draft** give the window its rows before it shows,
+so the desktop places it at that size. **Edit page** shows it when its request answers (the page's rows
+in the draft, or a refusal) or after 300 ms, whichever comes first (late rows size it when they arrive); while a screen capture has
+put.gd's windows hidden, it waits and comes back with them if the capture doesn't go ahead.
+Once that first sizing has settled (the first read of the draft, and one second measurement of lines
+that wrap), the window only grows while it's open: when items are added, or a note arrives after it
+was sized. Typing a caption or removing a row never moves the band. A size the person sets by
+dragging an edge stays the next time the window opens; maximizing or full screen is a state, not a
+chosen size: restored, the window keeps sizing itself, unless the person had already set a size. `ui.page` state reports it as `window`
+(`width`, `height`, `sizeChosen`, `listScrolls`).
 
 ### How it stays in step with the resident
 
