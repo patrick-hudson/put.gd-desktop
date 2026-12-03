@@ -173,8 +173,8 @@ QWidget* UiApplicationController::view(const QString& name){
   // The tray's "Edit image > From a file" shows the main window, then its picker.
   if(name=="editFile"){QTimer::singleShot(0,main_.get(),[main=QPointer<MainWindow>(main_.get())]{if(main)main->chooseImageToEdit();});return main_.get();}
   // Council 2026-12-02: Upload files… (the resident checked its route first) and Make an album from images…, as editFile.
-  if(name.startsWith("uploadFiles")){QTimer::singleShot(0,main_.get(),[main=QPointer<MainWindow>(main_.get()),encrypt=name.endsWith(":encrypted")]{if(main)main->chooseFilesToUpload(encrypt);});return main_.get();}
-  if(name=="albumImages"){QTimer::singleShot(0,this,[this]{chooseAlbumImages();});return main_.get();}
+  if(name.startsWith("uploadFiles")){uploadPickerPending_=true;QTimer::singleShot(0,main_.get(),[this,main=QPointer<MainWindow>(main_.get()),encrypt=name.endsWith(":encrypted")]{uploadPickerPending_=false;if(main)main->chooseFilesToUpload(encrypt);});return main_.get();}
+  if(name=="albumImages"){albumPickerPending_=true;QTimer::singleShot(0,this,[this]{albumPickerPending_=false;chooseAlbumImages();});return main_.get();}
   // Scrolled once the window is shown and laid out, as editFile opens its picker.
   if(name=="captureSettings"){main_->navigate("settings");QTimer::singleShot(0,main_.get(),[main=QPointer<MainWindow>(main_.get())]{if(main)main->showCaptureSettings();});return main_.get();}
   if(name=="updates"){main_->navigate("settings");QTimer::singleShot(0,main_.get(),[main=QPointer<MainWindow>(main_.get())]{if(main)main->settings()->showUpdates();});return main_.get();}
@@ -261,7 +261,7 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
   const auto name=payload["view"].toString();
   // Sol L4: Upload files… and Make an album from images… open their picker; while it is already open the activation is
   // refused, never acknowledged for a picker that won't open (or one opened for the other kind of upload).
-  if(main_&&!closing_&&pendingAction_.isEmpty()&&((name.startsWith("uploadFiles")&&main_->uploadFilesDialog().isOpen())||(name=="albumImages"&&main_->albumImagesDialog().isOpen()))){
+  if(main_&&!closing_&&pendingAction_.isEmpty()&&((name.startsWith("uploadFiles")&&(uploadPickerPending_||main_->uploadFilesDialog().isOpen()))||(name=="albumImages"&&(albumPickerPending_||main_->albumImagesDialog().isOpen())))){
    control_.send("activationFailed",{{"replyTo",sequence},{"view",name},{"error",QJsonObject{{"code","file_dialog_open"},{"message","A file chooser is already open."}}}});return;}
   auto* window=closing_||!pendingAction_.isEmpty()?nullptr:view(name);
   if(!window){control_.send("activationFailed",{{"replyTo",sequence},{"view",name}});return;}

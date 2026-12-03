@@ -1245,6 +1245,8 @@ void PageComposer::discard(bool askFirst,std::function<void(Error)> done){
  const auto seen=revision_;
  // Asks only when there is typed work to lose; an untyped draft discards at once.
  if(askFirst&&typed()&&!ask("Discard album — put.gd","Discard this album?\nIts title and captions are lost.","Discard")){if(done)done({"cancelled","Discard was cancelled.",{}});return;}
+ // Sol U1: an add that started while the question was open would land after the discard and bring the album back.
+ if(adding_>0){if(done)done({"operation_busy",QStringLiteral("Images are still being added to the album. Wait for them, then try again."),{}});return;}
  // Until the discard is answered the draft can't change under it (#2179 Sol S13).
  saveDelay_->stop();dirty_=false;discarding_=true;discardExpect_=seen;updateLocks();
  // Work waiting for edits to be saved (an agent's command, an add about to go out) is refused now: those edits are

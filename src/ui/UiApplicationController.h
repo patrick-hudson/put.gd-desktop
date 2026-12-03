@@ -58,5 +58,8 @@ private:
  QPointer<QWidget> closing_;
  QSet<QWidget*> openViews_;
  bool dirtyCheckpoint_=false,exiting_=false,quitting_=false,actionDispatching_=false,uploadFilesWaiting_=false;
+ // Sol L4: a picker an acknowledged activation will open (it opens on the next turn of the event loop); a second
+ // activation for that picker is refused until then, as one already open is.
+ bool uploadPickerPending_=false,albumPickerPending_=false;
 };
 }

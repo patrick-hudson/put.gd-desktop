@@ -648,8 +648,9 @@ void PageService::addImages(const QStringList& given,JsonReply reply) {
  // Each file's copy ID is issued here, before its copy is made: a sweep never takes a copy an add is still making.
  QStringList ids;for(int i=0;i<paths.size();++i){ids.append(QUuid::createUuid().toString(QUuid::Id128));pendingCopies_.insert(ids.last());}
  const auto limit=operations_.pageLimit();const auto root=copiesRoot_;
- // What the draft has room for as this add starts (Sol C3): once this add has copied that many images, or more bytes
- // than are left, the rest aren't copied at all. The merge below still decides what the draft takes.
+ // What the draft has room for as this add starts (Sol C3): once this add has copied that many images the rest aren't
+ // copied at all, and an image that doesn't fit in the bytes left stops copying as soon as it is past them.
+ // The merge below still decides what the draft takes.
  const auto rowsNow=draft_.value("rows").toArray();const int room=std::max(0,maximumItems-int(rowsNow.size()));
  const qint64 budget=limit-draftBundleBytes(draft_.value("title").toString(),rowsNow);
  operations_.background([paths,ids,limit,root,room,budget](Error&){
@@ -665,14 +666,15 @@ void PageService::addImages(const QStringList& given,JsonReply reply) {
    const auto type=imageType(head);if(type.isEmpty()){left(path,QStringLiteral("not_image"));continue;}
    auto name=encrypt::pageItemName(info.fileName());if(name.isEmpty())name=QStringLiteral("image");
    if(rows.size()>=room){full.append(QJsonObject{{"path",path},{"name",name}});continue;}
-   if(copied>budget){left(path,QStringLiteral("over_size_limit"));continue;}
    // Written before any draft names it, owner-only, and counted and hashed while it is read: the reported size
    // never decides.
    const auto target=root+QLatin1Char('/')+ids[i];QFile output(target);
    if(!folder||!output.open(QIODevice::WriteOnly|QIODevice::NewOnly)||!output.setPermissions(QFile::ReadOwner|QFile::WriteOwner)){QFile::remove(target);left(path,QStringLiteral("not_saved"));continue;}
    QCryptographicHash hash(QCryptographicHash::Sha256);qint64 bytes=0;QString failed;
    for(auto chunk=head;!chunk.isEmpty();chunk=input.read(1<<20)){
-    bytes+=chunk.size();if(bytes>limit){failed=QStringLiteral("too_large");break;}
+    // One that would go past what the album has left stops here and isn't counted (Sol R2-1): a smaller one after it
+    // can still fit.
+    bytes+=chunk.size();if(bytes>limit){failed=QStringLiteral("too_large");break;}if(copied+bytes>budget){failed=QStringLiteral("over_size_limit");break;}
     hash.addData(chunk);if(output.write(chunk)!=chunk.size()){failed=QStringLiteral("not_saved");break;}
    }
    if(failed.isEmpty()&&input.error()!=QFileDevice::NoError)failed=QStringLiteral("unreadable");
