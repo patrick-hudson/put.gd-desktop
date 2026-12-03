@@ -47,6 +47,17 @@ Both jobs explicitly disable insecure fallback. Locked, unavailable or denied st
 return stable setup errors; backend diagnostic strings and secret data are excluded.
 QtKeychain may display the OS unlock prompt during that setup call, including the
 startup read.
+About 1 libsecret session in 256 can't exchange secrets with the Secret Service: when the
+session's Diffie-Hellman shared secret starts with a zero byte, oo7-daemon up to 0.7.3 built
+with OpenSSL (fixed upstream in oo7 commit 9427bc7) and libsecret 0.21.7 built with GnuTLS
+(fixed in libsecret 0.21.8) derive a different key from the other end. libsecret keeps one
+session for its whole process, so in such a resident every read answers "not found" and every
+store is refused (#2305). So a read that answers "not found" is made once more, and a store
+that fails with QtKeychain's `OtherError` (not access denied) is made once more unless a
+sign-out erased the entry since the save began. Before either repeat, put.gd drops libsecret's
+shared service (`secret_service_disconnect`, only when libsecret is already loaded), so the
+repeat runs on a new session. With KWallet the repeats still happen but nothing is reset. The
+resident's log records each repeat, and for a repeated read whether it succeeded.
 `setSession`/session-mode `save` retain credentials only in process memory. Restart
 requires explicit entry again. `forget` revokes future cache access. Already-sent
 requests drain using their original client/credential generation.
@@ -225,3 +236,8 @@ The locked/denied/success fixture uses the installed QtKeychain library against 
 isolated KWallet DBus protocol peer, following the
 [official backend protocol implementation](https://github.com/frankosterfeld/qtkeychain/blob/0.14.2/keychain_unix.cpp).
 It is a secret-store protocol proof, not a desktop unlock/prompt acceptance claim.
+`keychain_libsecret_integration` runs QtKeychain's libsecret backend against an isolated
+Secret Service. It doesn't reproduce the key mismatch: it opens plain sessions and makes the
+first one hand over no secret and refuse stores, so reads and stores pass only through the new
+session above. It also checks that an entry that really is missing is read exactly once more,
+and that a sign-out during a store, refused or not, leaves nothing in the cache or the keychain.
