@@ -121,10 +121,15 @@ with a `· continued` day), `history-filter-chips` and `history-filter-chips-mor
 shows the `In progress` section; `47-history-filtering` the blank count while a
 query loads and `43-history-no-matches` the `0 of N items` note.
 
-## Share as one page states
+## Album states
 
-The [Share as one page](share-as-one-page.md) window renders from fixed draft answers, not a live
-resident: `page-composer` (three captioned items with a title, To and Encrypt), `page-composer-empty`,
+The [album](share-as-one-page.md) window renders from fixed draft answers, not a live
+resident: `page-composer` (three captioned items with a title, To and Encrypt), `page-composer-empty`
+(the empty state's text with **Add images…** and **Open History**), `page-composer-adding` ("Adding 4
+images…" while an add of images from this computer is under way), `page-composer-unfinished` (an
+unfinished album from Edit as new album with two images from this computer: the quiet line "Unfinished
+album · not shared yet · from Reset a destination", **Add images…** in the header and an add's
+left-out files, one `not_image` and one `over_size_limit`),
 `page-composer-untested` and `page-composer-check-failed` (the destination's reasons and Open
 Destinations), `page-composer-over-limit`, `page-composer-problems` (rows with no copy left),
 `page-composer-encrypted-note` (items uploaded encrypted on a plain page),
@@ -132,11 +137,10 @@ Destinations), `page-composer-over-limit`, `page-composer-problems` (rows with n
 itself in a 1080p screen's free area (1920 × 1040), since the offscreen screen is 800 × 600:
 `page-composer-items-1`, `-6` and `-20` show the size it opens at for that many items, each also
 `-narrow` (its minimum width), and again at text ×1.5 (`page-composer-items-N[-narrow]-large-text`)
-(#2288). History's page
+(#2288). History's album
 states are `history-page-row`, `history-page-gallery` (the `page-stack` badge), `history-page-inspector`
 (the items with their captions), `history-page-failed`, `history-page-unavailable` (an item that can't
-go on a page), `history-page-add-to-draft`, `history-page-draft-header` and `history-page-draft-narrow`
-(Page draft (N)), and the deletion confirmations `history-page-delete-confirmation`,
+go in an album), `history-page-add-to-draft` (Add to unfinished album), and the deletion confirmations `history-page-delete-confirmation`,
 `history-page-delete-batch`, `history-page-item-delete-confirmation` and
 `history-page-item-delete-two-pages`.
 
@@ -165,20 +169,30 @@ these show are in [the visual language](visual-language.md#responsive-layout).
 ## Tray and command band
 
 `tray-native-layout.txt` is the native (dbusmenu) tray menu as text, from the
-table both trays read (`src/ui/TrayMenu.cpp`), in ten states: idle, uploading,
+table both trays read (`src/ui/TrayMenu.cpp`), in thirteen states: idle, uploading,
 several uploads, failure, recording, update, mixed outputs with a long
-destination name, a delay set (hotkeys at once, and hotkeys waiting) and
-everything at once. Hidden rows are left out, `[…]` marks a disabled row and
+destination name, a delay set (hotkeys at once, and hotkeys waiting), the
+encrypted entries shown (Capture region (encrypted) and Upload encrypted files…),
+an unfinished album of 4 items ("Continue unfinished album (4 items)"), one with a
+typed title only ("Continue unfinished album"), and everything at once (with both
+encrypted entries and a 1-item album). Idle has 21 rows in 7 groups. Hidden rows are left out, `[…]` marks a disabled row and
 `#n` its native menu ID. The `00-tray-*` captures are the Qt fallback menu.
 
 The command band renders at 1,320 px (`80-command-band-1320`), at the default
-1,440 px (`80a-command-band-1440`) and at 1,060 × 680 (`81-command-band-1060`);
-`command-band-measurements.json` gives each state's one-row and two-row widths,
-whether it wrapped, its buttons and the History rows left whole. A second run of
+1,440 px (`80a-command-band-1440`, two rows) and at 1,060 × 680 (`81-command-band-1060`),
+and at 1,440 px with the unfinished album's badge (`80b-command-band-album-badge`, 4
+items, and `80c-command-band-album-typed`, "•" for a typed title only, both set
+through a whole `ui.snapshot`). `command-band-measurements.json` gives each state's
+window and minimum size, the band's size, whether it wrapped, its buttons, the
+History rows left whole, and `widths`: `oneRow` (the width one row needs),
+`widestGroup` (the widest group with the band's margins, which sets the minimum),
+`rows` (how many rows the band takes) and `groups` (each group's width). Before
+#2300 `widths` held `oneRow`, `twoRows`, `firstRow` and `secondRow`. A second run of
 the catalog with `PUTGD_TEXT_SCALE=1.5` and `PUTGD_CATALOG_BAR_ONLY=1` writes its
 enlarged-text states to `large-text/`, since the text scale is read once per process:
-the command band pair (`82-command-band-large-text`,
-`83-command-band-large-text-narrow`), the sensitive text prompt
+the command band pair at 1,440 and 1,060 px (`82-command-band-large-text`,
+`83-command-band-large-text-narrow`, measured in `command-band-measurements-large-text.json`;
+whole groups wrap to three rows at 1,060 px), the sensitive text prompt
 (`70e-sensitive-prompt-large-text`), the Capture, Save & share and Text pages at
 the default and the minimum window size (`settings-capture-large-text`,
 `settings-save-share-large-text`, `settings-text-redaction-large-text`, each also
@@ -187,8 +201,11 @@ with `-compact`), the sensitive text kinds and the no-output warning at the mini
 `settings-no-output-large-text-compact`), and
 `01a-history-preview-focus-large-text`. The default window is compact at
 enlarged text, so History details open over the list.
-`84-capture-region-menu`, `85-command-band-delay-set` and `86-capture-delay-menu`
-show the Capture region ▾ menu and the status band's capture delay set and open.
+Every ▾ menu renders open: `84-capture-region-menu` (Capture region),
+`84b-capture-edit-menu` (Capture region & edit), `84c-copy-text-menu` (Copy text),
+`84d-upload-clipboard-menu` (Upload clipboard) and `84e-album-menu` (Make an album).
+`85-command-band-delay-set` and `86-capture-delay-menu` show the status band's
+capture delay set and open.
 
 The History preview-focus states (`01a-history-preview-focus`,
 `10a-history-compact-preview-focus` and the enlarged-text one) reach the preview

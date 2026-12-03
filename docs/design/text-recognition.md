@@ -2356,9 +2356,9 @@ stays available from version 22.
 
 | Surface | Control |
 | --- | --- |
-| Command band | **Copy text**, at the far end of the band's second group, before Upload clipboard; its label never shortens. The glyph `copy-text` is a letter T inside selection corners. Its tooltip says "Select a screen region and copy the text in it". It shows no output line, and its unavailable badge follows `text.sources.region` |
-| Tray, both implementations | **Copy text from region**, in the last command group before Upload clipboard. Native menu ID 41, with no output row |
-| Settings, Hotkeys | A row **Copy text from region** in the last group, before Upload clipboard |
+| Command band | **Copy text**, the band's Copy group on its own, between Record screen and Upload clipboard (council 2026-12-02), a split button whose ▾ holds **Copy image from region**; its label never shortens. The glyph `copy-text` is a letter T inside selection corners. Its tooltip says "Select a screen region and copy the text in it". It shows no output line, and its unavailable badge follows `text.sources.region` |
+| Tray, both implementations | **Copy text from region**, first in the Copy group with Copy image from region, before the Upload/Make group's separator. Native menu ID 41, with no output row |
+| Settings, Hotkeys | A row **Copy text from region** in the Copy group, before Copy image from region |
 | Settings, Text & redaction | Text recognition: Language, Second language and Third language |
 | Capture output summaries | Never list it |
 | History | **Copy text** beside Edit, **QR code** beside Open and **Show QR code** in the item's menu |

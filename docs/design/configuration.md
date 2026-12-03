@@ -11,7 +11,7 @@ absolute paths, hotkey syntax, and cross-profile references.
 | Folder | Linux |
 | --- | --- |
 | Configuration: `config.json` and its `config.json.lock` | `$XDG_CONFIG_HOME/putgd`, normally `~/.config/putgd` |
-| Data: `history.sqlite`, `artifacts/`, `previews/`, `destination-tests/`, `destination-status.json`, `page-draft.json` (the [page draft](share-as-one-page.md#the-draft)), editor and recording staging, `resident.lock` | `$XDG_DATA_HOME/putgd`, normally `~/.local/share/putgd` |
+| Data: `history.sqlite`, `artifacts/`, `previews/`, `destination-tests/`, `destination-status.json`, `page-draft.json` (the [page draft](share-as-one-page.md#the-draft), the unfinished album), `album-copies/` (its [copies of images from this computer](share-as-one-page.md#images-from-this-computer)), editor and recording staging, `resident.lock` | `$XDG_DATA_HOME/putgd`, normally `~/.local/share/putgd` |
 
 These are Qt's `GenericConfigLocation` and `GenericDataLocation` plus `putgd`, so they
 do not depend on Qt's organization or application name. The screen-recording helper

@@ -1,15 +1,26 @@
-# Share as one page
+# Albums (Share as one page)
 
-Status: **shipped** (#2179, built in #2217, merged into nightly on 2026-12-02). This document
-describes what the code does. The design reviews and the build's review rounds are on the issue and
-on #2217, #2255, #2263, #2272 and #2276.
+Status: **shipped** (#2179, built in #2217, merged into nightly on 2026-12-02). Albums from images
+on this computer, the album naming, the unfinished album and the launchers on the action bar and
+tray came with #2300, from the council of 2026-12-02. This document describes what the code does.
+The design reviews and the build's review rounds are on the issue and on #2217, #2255, #2263, #2272,
+#2276 and #2300.
 
-Share as one page turns several History items into **one link**. The user picks the items, puts them
-in order, adds a caption to any of them and an optional title, and put.gd uploads one page that shows
-them all, in that order, with their captions. The link is plain or encrypted, like any other upload.
-The page is put.gd's own recipient viewer ([encrypted links](encrypted-links.md#the-viewer-page)), so
-there is still no put.gd server and no account. A titled, captioned page is also a step guide
-("1. Open Settings", "2. Choose Destinations", …).
+An album turns several History items, or images on this computer, into **one link**. The user picks
+the items, puts them in order, adds a caption to any of them and an optional title, and put.gd uploads
+one page that shows them all, in that order, with their captions. The link is plain or encrypted, like
+any other upload. The page is put.gd's own recipient viewer
+([encrypted links](encrypted-links.md#the-viewer-page)), so there is still no put.gd server and no
+account. A titled, captioned album is also a step guide ("1. Open Settings", "2. Choose
+Destinations", …).
+
+**Naming.** People see the feature as an **album** everywhere: the action bar, the tray, History, the
+**Album** window, notifications, resident messages and the CLI and MCP help prose. The draft is the
+**unfinished album**; the word "draft" doesn't appear in the interface. Session methods, error codes,
+field names, MCP tools, `putgd-cli page`, `application/vnd.putgd.page`, object names and this file's
+name keep "page". "Page" stays in the interface only where it means a web page: the viewer's own
+lines, the destination check's own test page and scrolling capture. In this document **page** means the built viewer
+page (the one object at the destination) and the API's name for the feature.
 
 ```
 https://files.example.com/Q7mz2PaX0bLk.html#v1.Rk2c8w…   encrypted page
@@ -17,11 +28,11 @@ https://files.example.com/Q7mz2PaX0bLk.html              plain page
 └── always exactly one object at the destination ──┘
 ```
 
-![The Share as one page window with three captioned items, a title, the destination and Encrypt](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/08674cce5e909e37ca713a4f1f779de6a5d55714/records/2026-12-01-share-as-one-page-2217/pictures/02-composer.png)
+![The album window (then called Share as one page) with three captioned items, a title, the destination and Encrypt](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/08674cce5e909e37ca713a4f1f779de6a5d55714/records/2026-12-01-share-as-one-page-2217/pictures/02-composer.png)
 
 The pictures in this document are from the
 [#2217 pictures record](https://github.com/patrick-hudson/put.gd-evidence/blob/08674cce5e909e37ca713a4f1f779de6a5d55714/records/2026-12-01-share-as-one-page-2217/README.md),
-taken on m74 (Cinnamon, X11) with the PR's package.
+taken on m74 (Cinnamon, X11) with the PR's package, before the feature was called an album.
 
 ## The two decisions
 
@@ -46,7 +57,8 @@ Retry after an unknown outcome may leave a second copy ([where it works](#where-
   provider's own effects and limits ([deleting](#deleting)).
 - **Changes to the original items don't change a shared page.** Deleting an item, its link expiring,
   its destination being removed or its key being forgotten leaves the page as shared.
-- **Items don't need to have been uploaded.** A local-only capture can go on a page.
+- **Items don't need to have been uploaded.** A local-only capture can go in an album, and so can an
+  image from this computer that put.gd never captured ([images from this computer](#images-from-this-computer)).
 
 What this costs:
 
@@ -121,12 +133,13 @@ digits), except on a custom uploader, whose server names what it stores.
 
 **Plain pages need https too.** The destination's Test check refuses a link that isn't https
 (loopback excepted) for plain pages as well: on plain http anyone on the network path could replace
-the page with another one, which the recipient would take as the sender's. The check's reasons say
-"put.gd page" so they read right for both ([the Test check](encrypted-links.md#the-test-check)):
-"The link address isn't https. On plain http anyone on the network path could replace the page.",
-"The link ends on a plain http address. On plain http anyone on the network path could replace the
-page.", "The destination serves .html files as text/plain, so browsers won't open a put.gd page." and
-"The destination changed the test page's bytes, so a put.gd page can't open there."
+the page with another one, which the recipient would take as the sender's. The check's reasons name
+both encrypted links and albums ([the Test check](encrypted-links.md#the-test-check)): "The link
+address isn't https. On plain http anyone on the network path could replace the page.", "The link
+ends on a plain http address. On plain http anyone on the network path could replace the page.", "The
+destination serves .html files as text/plain, so browsers won't open put.gd's encrypted links or
+albums." and "The destination changed the test page's bytes, so put.gd's encrypted links and albums
+can't open there."
 
 ### The viewer, and links already shared
 
@@ -189,13 +202,13 @@ only; a plain job makes none) and each output's size and SHA-256. Everything in
 
 The page is built in `OperationService::run` before naming, and only when the item has no built page
 yet, so Retry sends the built page and never builds again. While it builds, the operation's phase is
-`building_page` or `encrypting_page`, and History says "Building page…" or "Encrypting page…". A page's
+`building_page` or `encrypting_page`, and History says "Building album…" or "Encrypting album…". A page's
 item records `page`: the manifest, each item's embedded size and SHA-256 with its source History ID,
 operation or covered copy, `encrypted`, `contentBytes` and, once built, `pageBytes`. A plain page is
 never recorded as encrypted. The private paths (bundle, built page, covered copies) are left out of
 `publicJson` and `publicRecord`. The History record of a page is one item of the type
-`application/vnd.putgd.page`, category `other`, named by its title or "Page · N items", with the
-content size as its size.
+`application/vnd.putgd.page`, category `other`, named by its title or "Album · N items" ("Page · N items" before #2300; History shows those as
+"Album · N items" too), with the content size as its size.
 
 A page's own upload is never copied to the local archive, and none of the archive paths runs for a
 page. Its items already have their own local copies when that setting is on. A page's operation uses
@@ -203,23 +216,25 @@ the `rename` collision rule whatever **When a name exists** says, because its na
 
 ### Where the bytes come from
 
-Each item is a History file record. Its bytes come from, in order:
+Each item is a History file record, or an image from this computer that the album holds as its own
+copy ([images from this computer](#images-from-this-computer)). A History item's bytes come from, in
+order:
 
 1. the retained artifact under `artifacts/<operationId>/`, at the record's size and SHA-256; else
 2. the local copy (`local.path` with `status` `saved`) when its size equals the record's size; the page
    job checks its SHA-256 while it reads.
 
-Whether an item can go on a page at all is answered cheaply, by size only and without hashing, as
+Whether a History item can go in an album at all is answered cheaply, by size only and without hashing, as
 `pageAddable` `{ok, reason?}` on every `history.list` and `history.detail` record
 (`HistoryService::pageAddable`). The reasons are exact, and History shows them:
 
 | Reason | When |
 | --- | --- |
-| "Pages can't go on a page." | The record is a page |
+| "Albums can't go in an album." | The record is a page |
 | "This upload is still running." | Its operation is active or uploading |
 | "This entry has no file." | It never had a file, such as a failed capture |
-| "The local copy moved or changed, so it can't go on a page." | Only a local copy is left, at another size or missing |
-| "put.gd's copy was cleaned up, so this can't go on a page. Turn on Keep a local copy to keep future uploads." | Neither copy is left |
+| "The local copy moved or changed, so it can't go in an album." | Only a local copy is left, at another size or missing |
+| "put.gd's copy was cleaned up, so this can't go in an album. Turn on Keep a local copy to keep future uploads." | Neither copy is left |
 
 This is the design's main limit: put.gd keeps an uploaded file's original only until artifact cleanup
 retires it, `retention.failedArtifactDays` after the capture (7 days by default) or at **Clear
@@ -242,8 +257,8 @@ refused at admission with `cleanup_busy`.
 When the sensitive text check covers an item ([when something fails](#when-something-fails)), the
 covered PNG is kept in the page operation's own folder, recorded with its size and SHA-256 as that
 item's only source, and named `.png`. The 64 MB limit is counted again, and a page that covering made
-too large fails with `page_too_large` ("The redacted items made this page 66.1 MB, over the 64 MB limit,
-so nothing was shared. Select Edit page to remove an item."). Retry, Edit page and Edit as new page use
+too large fails with `page_too_large` ("The redacted items made this album 66.1 MB, over the 64 MB limit,
+so nothing was shared. Select Edit album to remove an item."). Retry, Edit album and Edit as new album use
 only that covered copy for that item. They never fall back to the original, so a redaction can't be
 undone by a rebuild:
 
@@ -252,19 +267,94 @@ undone by a rebuild:
   original.
 - A covered copy that couldn't be saved at all is journaled with a marker in place of its SHA-256 that
   matches no bytes. Its row reads `covered_lost`: "The covered copy of NAME couldn't be saved, so it
-  can't go on a page. Remove it, or add the item again to cover it again."
+  can't go in an album. Remove it, or add the item again to cover it again."
 - A covered copy that was saved and later cleaned up reads `covered_gone`: "The redacted copy made for
-  this page was cleaned up, and put.gd never uses the original instead."
+  this album was cleaned up, and put.gd never uses the original instead."
 - A row with either reason never shows the original's preview; the composer draws a placeholder.
+
+### Images from this computer
+
+**Make an album from images…** (in the action bar's Make an album ▾ and in the tray), the composer's
+**Add images…**, files dropped on the composer or on the bar's **Make an album**,
+`page.addToDraft {paths}` and `ui.page add {paths}` add files from this computer. They need no History
+row and upload nothing before Share, so an album is still one link and one History row. There is no
+file-manager entry for it: dropping files from a file manager does the same.
+
+**Images only, by content.** The resident reads each file's first 4 KiB and accepts the types the
+viewer shows inline (`LinkFormat.cpp`, `viewer.html`): PNG, JPEG, GIF, WebP, AVIF (an ISO media file
+with an `avif` or `avis` brand), BMP (with a known DIB header size) and SVG (by the shared MIME
+database). A file's name never decides. Everything else is left out by name with a reason: `not_image`,
+`folder`, `unreadable`, `empty` or `not_saved` (the copy couldn't be written)
+([errors](../user/errors.md#adding-to-an-album)). One add takes 1–500 absolute paths of at most 4,096
+characters, with no NUL. The same file twice in one add, compared by its canonical path, goes in once.
+A later add of the same file makes another row, as History items do, and **Replace the earlier K**
+undoes an accidental second add.
+
+**Copies owned by the draft.** No path is ever kept:
+
+- Each accepted file is copied on a worker thread into `album-copies/` in put.gd's data folder (the
+  folder owner-only, each file `0600`), under a **copy ID** the resident issued before the copy started:
+  32 lower-case hex digits. Its bytes are counted and hashed with SHA-256 while they are read, then
+  flushed and synced to disk before any draft names them. The size a file system reports never decides.
+- The draft row holds the copy ID and its SHA-256: `{rowId, copyId, sha256, caption, name, type, bytes}`,
+  with no `historyId` (or an empty one) and no `pageSource`. `name` is the file's name cleaned as the
+  bundle cleans item names (`image` when nothing is left), and `type` is the detected type.
+- `validateDraft` takes a copy row only in that shape. A copy ID is exactly 32 lower-case hex digits,
+  so a separator, `..` or an absolute name is never one. `page.draft set` then checks `knownCopies`:
+  every copy row must name a copy this resident made, or read back with its saved draft, at the
+  SHA-256 it recorded, and the row's `bytes` and `type` are taken from put.gd's own record, never the
+  caller's. Anything else is `invalid_request` ("An album row names an image copy put.gd doesn't have.
+  Add the image again.", with `details.index`). An agent's `set` can't point a row at any other file.
+- Lookups (`page.draft get`, and admission) resolve a copy ID only inside `album-copies/`, and only
+  while the file there has the recorded size. Otherwise the row is unavailable with reason `copy_gone`:
+  "put.gd's copy of this image is gone. Add the image again." An available copy row previews from its
+  own copy.
+- A copy row's source, for row identity, is `copy:<copyId>|<sha256>`.
+
+**Sweeping.** After every saved draft change (an add, Remove, Discard, a `set` that drops rows, a
+returned draft) and once at startup after the saved draft is read, the resident deletes every file in
+`album-copies/` that the saved draft doesn't name. It keeps copies an add is still making (their IDs are
+held from before the copy starts until the add's draft is saved, or isn't) and copies a share is still
+reading. A `page-draft.json` that exists but can't be read keeps every copy until a draft is saved again.
+Copies a crash left behind (made, but never in a saved draft) go at the next startup. A copy that an
+add made but then left out (`over_size_limit`, or past the 50 items) goes with that add's sweep.
+
+**The byte bound.** Add and Share always agree:
+
+- `overLimit` is only for the 50-item count ("Albums hold 50 items. 3 weren't added: …"). It never
+  carries a byte limit.
+- A single file larger than `operations_.pageLimit()` (64 MB, or a custom uploader's smaller limit)
+  stops copying once the count passes the limit and is left out as `too_large` with `limitBytes`.
+- Each copy is checked again as it merges into the draft as it is then: when the draft's bundle with it
+  (its History rows and copies, title, captions and manifest, counted with `pageBundleBytes` as
+  `page.share` counts it) would pass the limit, it is left out as `over_size_limit` with `limitBytes`,
+  the destination's real limit.
+
+**Ownership passes at admission.** A share of the draft holds every copy it reads (counted, so two
+shares can hold the same copy) until `sharePage` answers. There each copy row enters the page job as a
+kept copy in the page operation's own folder, the way a slice of an earlier page's bundle does: a whole
+file is hard-linked (a second name for the same bytes, so a 64 MB album isn't copied twice), else
+copied, and its SHA-256 is checked against the row's before the operation is saved. Only after that is
+the draft emptied and the hold released, so the sweep then removes only the draft's name for each copy.
+The shared album keeps its bytes when the source files and the draft's copies are gone. Retry, Edit
+album and Edit as new album use the page's kept copy like any other kept copy, and the sensitive text
+check's covered copy replaces it as it does any item.
+
+<a id="returned-drafts"></a>**Returned drafts.** When a cancelled or failed sensitive text check returns
+a shared draft (`returnPageDraft`), every row whose item the page holds as a kept or covered copy names
+the page's copy: an empty `historyId`, `pageSource` set to the page's History ID, and the size, SHA-256,
+name and type the page recorded. A copy row loses its `copyId` there, so a returned draft never points at
+a draft copy the sweep has removed.
 
 ## Where it works
 
 A page needs a destination whose links open an HTML page in a browser over https. The Test check
 already proves exactly that and runs on every passed **Test upload and link**, whatever the
 Encrypted links mode is. So a page, plain or encrypted, needs a passed check, and there is no new
-setting and no new check. The Encrypted links card speaks of put.gd pages: "Test upload and link
-showed this destination opens put.gd pages in a browser over https.", "Needs one passed Test upload
-and link first. The test checks that this destination opens put.gd pages in a browser over https."
+setting and no new check. The Encrypted links card speaks of encrypted links and albums: "Test upload and link
+showed this destination opens put.gd's encrypted links and albums in a browser over https.", "Needs
+one passed Test upload and link first. The test checks that this destination opens put.gd's encrypted
+links and albums in a browser over https."
 A passed check can't promise that a larger page uploads, so a provider's refusal of a large page is
 reported as that provider's upload error.
 
@@ -280,11 +370,11 @@ never show a page, empty when it can. `capabilities` reports it per provider as 
 | **WebDAV** | Yes, when the server serves `.html` as `text/html` over https | as above | Existing WebDAV delete, which needs a strong ETag; without one History shows no Delete, only the reason |
 | **SFTP with a Link address** | Yes, when the web server serves `.html` as `text/html` over https | One file written in place. A failed upload whose cleanup the server didn't confirm may leave part of the page at its path; the worker marks the error `details.cleanup` `unconfirmed`, and the page counts as live (`partial`) for its items' warnings | Existing SFTP delete |
 | **Custom uploader (HTTP)** | Yes, after a passed check. An uploader that sends the file as text takes pages up to its 16 MB request limit, and the composer counts that limit (`textOnlyLimitBytes`) | One request. An unknown outcome stays unknown, and a Retry may leave a second copy put.gd can't find or delete; the page records `secondCopy` and keeps counting as live | Only through a deletion URL the upload returned. The composer says before sharing when the uploader has none |
-| **Nextcloud** | **No.** "Nextcloud share links download HTML files instead of opening them, so a page can't open there." | — | — |
-| **SFTP without a Link address** | **No.** "Pages need a Link address for this destination." | — | — |
-| **Proton Drive** | **No.** "Proton Drive share links open in Proton's own viewer, which can't show a put.gd page." | — | — |
+| **Nextcloud** | **No.** "Nextcloud share links download HTML files instead of opening them, so an album can't open there." | — | — |
+| **SFTP without a Link address** | **No.** "Albums need a Link address for this destination." | — | — |
+| **Proton Drive** | **No.** "Proton Drive share links open in Proton's own viewer, which can't show a put.gd album." | — | — |
 
-A destination type that says nothing says "This destination type can't show put.gd pages." Retry sends
+A destination type that says nothing says "This destination type can't show put.gd albums." Retry sends
 the same page bytes, and an encrypted page keeps its key. A destination type that can never show a
 page doesn't appear in the composer's **To** list. One that can but whose check hasn't passed does
 appear, with what it needs.
@@ -294,21 +384,21 @@ appear, with what it needs.
 No confirmation dialogs for the upload, no "uploading…" notice and no undo
 ([interface wording](voice.md#rules)), so failure has to be honest and recoverable on its own. The
 draft is never lost on any of these paths. The failure codes and their messages are in
-[failure codes](../user/errors.md#share-as-one-page).
+[failure codes](../user/errors.md#albums).
 
 | Where | What happens | Recovery |
 | --- | --- | --- |
 | **Composing**: a row has no copy, the page is over 64 MB, the destination's check hasn't passed or failed, the passphrase is locked | **Share** is disabled. The reason shows above the band and is also Share's tooltip and accessible description. The composer follows the destination's check and the passphrase live | Remove the row, test or pick a destination, unlock the passphrase. Nothing was sent |
 | **Share refused at admission** | The composer stays open with everything in it and the refusal in its status area (`code · message`, or the plain sentence for `cleanup_busy`) | Fix it, then select Share again |
-| **Sensitive text check**, when the setting is on | Every PNG and JPEG item is checked, uploaded before or not: a page is a new disclosure. Each item is first copied privately and compared with the size and SHA-256 the page recorded; only that verified copy is checked and covered (a mismatch is `page_item_changed`). The panel's page mode is titled "Sensitive text found — put.gd", names "Item 2 of 5: NAME", and offers **Redact and continue**, **Continue without redacting** (or **Continue with automatic redactions only**) and **Cancel**, never **Open in editor**. Its note: "Your choice applies to this item. Cancel shares nothing. Your page draft stays." | **Cancel**, or a check that fails, ends the page `cancelled` or `failed` before anything is built. A page shared from the composer comes back into an empty draft, and the composer reopens raised with "Nothing was shared."; if the draft has items or typed text by then, the draft stays on the page's History row behind **Edit page**, and the note says so. A `page.share` with `items` (`putgd-cli page share`, MCP `share_page` with items) never touches the composer's draft |
-| **Building**: an item changed or vanished after Share, covering pushed it past 64 MB, the helper failed | The page fails before anything is sent, named by position: "Item 3 (clip.webm) changed after you selected Share, so the upload didn't start. Select Edit page to fix it." History labels it **Page not shared** | The row's recovery button is **Edit page**. **Retry upload** stays in the menu and, when the page's sensitive text check finished, builds it again from the same sources (otherwise it answers `page_not_checked`) |
-| **Uploading** | An ordinary failed upload of one item | **Retry upload** sends the same page bytes; the link is the destination's, so an expiring link or a custom uploader's server-chosen address can differ, and a custom uploader's unknown first attempt may have left a second copy. Once cleanup retired the built page, Retry fails with `page_cleaned_up` and the recovery is **Edit page**; that says nothing about the destination, where an earlier attempt's page may still be |
+| **Sensitive text check**, when the setting is on | Every PNG and JPEG item is checked, uploaded before or not: a page is a new disclosure. Each item is first copied privately and compared with the size and SHA-256 the page recorded; only that verified copy is checked and covered (a mismatch is `page_item_changed`). The panel's page mode is titled "Sensitive text found — put.gd", names "Item 2 of 5: NAME", and offers **Redact and continue**, **Continue without redacting** (or **Continue with automatic redactions only**) and **Cancel**, never **Open in editor**. Its note: "Your choice applies to this item. Cancel shares nothing. Your unfinished album stays." ("…The album stays on its History row behind Edit album." when it won't come back to the composer) | **Cancel**, or a check that fails, ends the page `cancelled` or `failed` before anything is built. A page shared from the composer comes back into an empty draft, and the composer reopens raised with "Nothing was shared."; if the draft has items or typed text by then, the draft stays on the page's History row behind **Edit album**, and the note says so. [Returned drafts](#returned-drafts) never point at a swept copy. A `page.share` with `items` (`putgd-cli page share`, MCP `share_page` with items) never touches the composer's draft |
+| **Building**: an item changed or vanished after Share, covering pushed it past 64 MB, the helper failed | The page fails before anything is sent, named by position: "Item 3 (clip.webm) changed after you selected Share, so the upload didn't start. Select Edit album to fix it." History labels it **Album not shared** | The row's recovery button is **Edit album**. **Retry upload** stays in the menu and, when the page's sensitive text check finished, builds it again from the same sources (otherwise it answers `page_not_checked`) |
+| **Uploading** | An ordinary failed upload of one item | **Retry upload** sends the same page bytes; the link is the destination's, so an expiring link or a custom uploader's server-chosen address can differ, and a custom uploader's unknown first attempt may have left a second copy. Once cleanup retired the built page, Retry fails with `page_cleaned_up` and the recovery is **Edit album**; that says nothing about the destination, where an earlier attempt's page may still be |
 | **Unknown**: put.gd quit or the reply was lost mid-upload | An ordinary unknown upload | As that destination's row says |
 
 A page whose sensitive check never finished for every item isn't marked checked, so its Retry is
-refused with `page_not_checked` and only Edit page shares it. A page whose passphrase came only with its
+refused with `page_not_checked` and only Edit album shares it. A page whose passphrase came only with its
 request can't be built again (`encrypt_passphrase_missing`). Cancel while the page builds ends it
-`cancelled` with "Sharing was cancelled before the page was uploaded. Select Edit page to share it."
+`cancelled` with "Sharing was cancelled before the album was uploaded. Select Edit album to share it."
 
 A partial page is never uploaded. The page has every item it was given or the upload doesn't start.
 put.gd never drops a missing item on its own, because a step guide missing step 3 is wrong in a way
@@ -327,8 +417,8 @@ Retry deletion, and its receipt can be deleted safely), its destination's label,
 
 | Action | Effect | What put.gd says |
 | --- | --- | --- |
-| **Delete from destination** on a page | Deletes the page, one object, with that provider's existing effects. The items' own History entries, files and uploads are untouched | The provider's confirmation, its button reading **Delete page** (**Delete N items** in a batch), plus "The items on it keep their own History entries and uploads." In a batch that also deletes some of its items: "Items … that you didn't select keep their own History entries and uploads." |
-| **Delete from destination** or **Revoke link…** on items that are on live pages | Deletes or revokes those items' own uploads only | One paragraph naming up to three pages (a titled page by its title, an untitled one as "an untitled page (3 items)") and what can be done about each: "It's also on the page “Reset a destination”, which keeps its own copy. Delete that page to take it down."; for a page put.gd can't delete, "put.gd can't delete that page from Team uploader."; for an unknown one, "That page's upload status is unknown. Check Team bucket."; for a second or partial copy, "…and may have a second copy put.gd can't delete. Delete that page to take down the copy put.gd knows about." A page in the same deletion gets its own sentence: "If “Reset a destination” can't be deleted, the selected item stays visible on it." |
+| **Delete from destination** on a page | Deletes the page, one object, with that provider's existing effects. The items' own History entries, files and uploads are untouched | The provider's confirmation, its button reading **Delete album** (**Delete N items** in a batch), plus "The items in it keep their own History entries and uploads." In a batch that also deletes some of its items: "Items … that you didn't select keep their own History entries and uploads." |
+| **Delete from destination** or **Revoke link…** on items that are on live pages | Deletes or revokes those items' own uploads only | One paragraph naming up to three albums (a titled album by its title, an untitled one as "an untitled album (3 items)") and what can be done about each: "It's also in the album “Reset a destination”, which keeps its own copy. Delete that album to take it down."; for an album put.gd can't delete, "put.gd can't delete that album from Team uploader."; for an unknown one, "That album's upload status is unknown. Check Team bucket."; for a second or partial copy, "…and may have a second copy put.gd can't delete. Delete that album to take down the copy put.gd knows about." A page in the same deletion gets its own sentence: "If “Reset a destination” can't be deleted, the selected item stays visible on it." |
 | Removing an item from History (Clear history records, Remove from History only) | Nothing changes on any page | Nothing new |
 | **Forget key** on an encrypted page | As for any encrypted link | As today |
 
@@ -427,20 +517,23 @@ The pictures are from the [#2298 live acceptance record](https://github.com/patr
 
 ## The draft
 
-There is **one draft**. The resident's `PageService` is its only writer: the composer window, History
+There is **one draft**, which people see as the **unfinished album**. The resident's `PageService` is its only writer: the composer window, History
 and agents change it through session methods. It is saved as `page-draft.json` in put.gd's data
 folder, owner-only and written atomically, as `{revision, draft, nextRowId}`. A change that couldn't be
-saved changes nothing and answers `history_io` ("Couldn't save the page draft. Check free disk space
-and try again."). The draft holds no file bytes and no passphrase:
+saved changes nothing and answers `history_io` ("Couldn't save the unfinished album. Check free disk space
+and try again."). The draft holds no file bytes, no file paths and no passphrase:
 
 ```json
 {"title":"", "profileId":"", "encrypt":null,
- "rows":[{"rowId":"r7","historyId":"…","caption":"","name":"…","type":"…","bytes":123,"sha256":"…","pageSource":"<page History ID, for a row from Edit page>"}],
- "fromPage":"", "editKind":""}
+ "rows":[{"rowId":"r7","historyId":"…","caption":"","name":"…","type":"…","bytes":123,"sha256":"…","pageSource":"<page History ID, for a row from Edit album>"},
+         {"rowId":"r8","copyId":"<32 hex digits>","sha256":"…","caption":"","name":"whiteboard.jpg","type":"image/jpeg","bytes":2300000}],
+ "fromPage":"", "editKind":"", "fromTitle":""}
 ```
 
 `encrypt` is `null` until the user chooses, then true or false. `editKind` is empty, `edit` or
-`editAsNew`.
+`editAsNew`. `fromTitle` (at most 120 characters) is the title, or else the History name, of the album
+an Edit as new album came from; the composer's quiet line names it. A row with `copyId` is an image from
+this computer ([images from this computer](#images-from-this-computer)).
 
 **Revision.** Every change raises the draft's `revision` by one, and it never goes back. `page.draft
 set` must name the revision it read; `discard` and a share of the draft may name one, and when they
@@ -455,9 +548,9 @@ made.
 **Row identity.** Every row carries a `rowId`, the resident's own name for it, taken from a counter
 kept with the draft (`r1`, `r2`, …) that never gives a number out twice, across restarts too. A row
 keeps the `rowId` it carries only when the current draft holds that `rowId` for the same source (its
-History ID, or for a row with no History ID its page, and its SHA-256). Any other `rowId` (a removed
-row's, an earlier page's, one now on another source) is replaced by a new one. **Edit page** and
-**Edit as new page** rebuild the draft with rows that carry no `rowId`, so they get fresh IDs. The one
+History ID, for a row with no History ID its page, or for an image from this computer its copy ID, and
+its SHA-256). Any other `rowId` (a removed row's, an earlier page's, one now on another source) is
+replaced by a new one. **Edit album** and **Edit as new album** rebuild the draft with rows that carry no `rowId`, so they get fresh IDs. The one
 exception is opening the same page again while the draft already holds its rows (`fromPage` is that
 page): the draft is left as it is, rows and IDs included. The window keys rows, captions, order and removals
 by `rowId`.
@@ -481,25 +574,29 @@ empty draft by its revision.
 
 The draft comes back into the composer only when the composer's draft is empty (no rows and no typed
 title or caption): after a sensitive-check Cancel, the page's draft returns there and the window
-reopens. Otherwise it stays on the page's History row behind **Edit page**.
+reopens. Otherwise it stays on the page's History row behind **Edit album**. Its rows follow
+[returned drafts](#returned-drafts).
 
 ## The composer
 
-**Share as one page** is a sovereign window, `Share as one page — put.gd` (`src/ui/PageComposer.cpp`).
-Like History, the editor and Review, it draws put.gd's own frame, with a compact header that reads
-"Share as one page" (#2288); where the desktop draws the frame (`PUTGD_SYSTEM_DECORATIONS=1`) its
-title bar names the window instead.
-Under the title a quiet line says "The page keeps its own copies of these items." Closing the window,
-Esc or a restart never loses the draft, and a row whose History record goes keeps its name and
-caption.
+The **Album** window is a sovereign window, `Album — put.gd` (`src/ui/PageComposer.cpp`). Like
+History, the editor and Review, it draws put.gd's own frame, with a compact header that reads "Album"
+(#2288); where the desktop draws the frame (`PUTGD_SYSTEM_DECORATIONS=1`) its title bar names the
+window instead. Under the title a quiet line says "The album keeps its own copies of these items." While
+the album isn't shared, one more quiet line says "Unfinished album · not shared yet", with
+" · from Reset a destination" (the draft's `fromTitle`) after **Edit as new album**; **Add images…**
+sits at its right once the album has items. Closing the window, Esc or a restart never loses the draft,
+and a row whose History record goes keeps its name and caption. Closing the window leaves the
+[badge](#getting-there) as the reminder; there are no other notices or dialogs about an unfinished
+album.
 
 **Size (#2288).** The window opens as tall as its items need and as wide as its content (the widest
 row with its name whole, the band in one row), normally up to 85% of the screen's free height
 (History's 880 px of a 1080p screen's 1,040) and 90% of its width; its minimum size wins over both.
 On a 1080p screen at the default text size, one item with an ordinary name and caption opens a small
 window, six show without scrolling, and twenty fill the 85% with a scrolling list.
-History's **Share as one page** and **Add to page draft** give the window its rows before it shows,
-so the desktop places it at that size. **Edit page** shows it when its request answers (the page's rows
+History's **Make an album** and **Add to unfinished album** give the window its rows before it shows,
+so the desktop places it at that size. **Edit album** shows it when its request answers (the page's rows
 in the draft, or a refusal) or after 300 ms, whichever comes first (late rows size it when they arrive); while a screen capture has
 put.gd's windows hidden, it waits and comes back with them if the capture doesn't go ahead.
 Once that first sizing has settled (the first read of the draft, and one second measurement of lines
@@ -513,7 +610,7 @@ chosen size: restored, the window keeps sizing itself, unless the person had alr
 
 The window holds no draft of its own beyond edits on their way to the resident:
 
-- **One entry point.** Every answer that carries a draft (reads, Edit page, adds, saves, conflicts,
+- **One entry point.** Every answer that carries a draft (reads, Edit album, adds, saves, conflicts,
   Share and Discard) reaches the window through one function, `adopt()`.
 - **The revision never goes back.** An answer older than the revision the window shows is ignored.
   Reads go one at a time and are numbered, so a repeated or older read never puts older facts (which
@@ -525,139 +622,189 @@ The window holds no draft of its own beyond edits on their way to the resident:
   newer draft arrives, the edits are laid over it and saved again. A typed caption whose row another
   writer removed is named: "The caption for NAME couldn't be kept; that item was removed."
 - **Locked while Share or Discard is outstanding.** The draft's controls are read-only, and every
-  `ui.page` edit is refused with `control_unavailable` ("The page is being shared. Wait for it to
-  finish." or "The draft is being discarded. Wait for it to finish.").
+  `ui.page` edit is refused with `control_unavailable` ("The album is being shared. Wait for it to
+  finish." or "The album is being discarded. Wait for it to finish."). **Add images…** and drops
+  are off too.
 - **Nothing before the first read.** Until the window has read the draft, agent edits that would only
-  change the window's state are refused ("The page draft hasn't been read yet. Wait a moment, then try
+  change the window's state are refused ("The album hasn't been read yet. Wait a moment, then try
   again."). `add` and `editPage` go to the resident themselves and work then. Share and Discard wait
   for the read too.
 - **Share checks what the person saw.** Share flushes the edits, then refuses with
   `page_draft_conflict` when the saves brought another writer's change to the content, destination,
-  Encrypt choice or items: "The draft's destination changed before it was shared. Check it, then
+  Encrypt choice or items: "The album's destination changed before it was shared. Check it, then
   select Share again."
 
 ### Getting there
 
-- Select rows in History. **Share as one page** joins the selection bar, the batch menu, a single
-  row's menu and the inspector's ⋯. Its tooltip is "Put the selected items on one page with one link",
-  or "Start a page with this item" for one.
-- While a draft exists (rows, or a typed title or caption), the action reads **Add to page draft**
-  ("Adds to your page draft. Discard the draft in its window to start a new page."), and History's
-  header shows **Page draft (N)**, which opens the composer.
-- The action is disabled while an earlier add is still running, and when nothing selected can go on a
-  page, then with the `pageAddable` reason as its tooltip and accessible description ("None of the
-  selected items can go on a page." when the reasons differ). A single item's details show its reason as a quiet line under its actions only while
-  a draft exists or after an add left it out.
-- Items go in **capture order, oldest first**, files within a row in their own order. The same item
-  can be added twice (a before and after). At most 500 History IDs go in one add.
-- Rows that can't go on a page are left out and named: "2 left out: Reset a destination (a page),
-  clip.webm (still uploading)." Past 50 items: "Pages hold 50 items. 3 weren't added: …". When nothing
-  is added, the composer doesn't open and History's status says "Nothing to add." with the reasons.
+Every way in opens the one composer on the one draft:
+
+- **The action bar's Make an album** (the last button of the Upload/Make group, `page-stack` glyph)
+  opens the composer on the current draft, its empty state when there is none. It needs no destination
+  and no capture output. Its ▾ holds **Make an album from images…**, and image files dropped on the
+  button go into the draft (any local file is accepted for the drop; the resident leaves out what isn't
+  an image).
+- **The tray** has **Make an album** (native ID 56) and **Make an album from images…** (57)
+  ([visual language](visual-language.md#words-and-actions)).
+- **The image picker** (**Make an album from images…** from the bar, the tray, `ui.show albumImages`
+  or `ui.fileDialog albumImages`) is a multi-select `FileDialog` (`OpenMany`: the portal with
+  `multiple: true`, else `QFileDialog::ExistingFiles`) titled "Make an album from images — put.gd",
+  starting in Pictures (the home folder when there is none) with an Images filter. Over the composer it
+  opens for the composer's window. Cancel changes nothing. The chosen paths go to
+  `page.addToDraft {paths}`, and the composer opens or is raised at once.
+- **The composer itself**: **Add images…** in the empty state beside **Open History**, and as a quiet
+  control in the header line once it has items; files dropped anywhere on the window.
+- **History**: select rows. **Make an album** joins the selection bar, the batch menu, a single row's
+  menu and the inspector's ⋯. Its tooltip is "Put the selected items in one album with one link", or
+  "Start an album with this item" for one. While a draft exists (rows, or a typed title or caption),
+  the action reads **Add to unfinished album** ("Adds to your unfinished album. Discard it in its window
+  to start a new album."). History has no button of its own for the draft: its former **Page draft (N)**
+  header button is gone, because the bar's **Make an album** sits above every tab and opens the same
+  draft.
+
+**The unfinished album shows on its launchers.** While the draft has rows or typed text:
+
+- The bar's **Make an album** keeps its label, so its width doesn't change, and carries an accent
+  count badge over its glyph's top-right corner: the row count, or "•" for a draft with only typed
+  text. Its tooltip and accessible description say "Unfinished album: 4 items, not shared yet. Select
+  to continue it." ("Unfinished album: no items yet, not shared yet. Select to continue it." for typed
+  text only); its accessible name stays "Make an album".
+- The tray's row 56 reads **Continue unfinished album (4 items)** ("1 item" for one), or **Continue
+  unfinished album** for typed text only, and **Make an album** otherwise. **Make an album from
+  images…** keeps its label and adds to the draft; the composer says so with "Added 3 items (7 total)."
+  and **Replace the earlier 4**.
+- Both follow `pageDraft` in `ui.snapshot` and the resident's draft changes; `diagnostics.trayMenu`
+  reports the row as `album` `{items, typed, label}`.
+
+Throwing the draft away stays in the composer (**Discard album**). The bar and the tray have no discard
+entry.
+
+**Adding.**
+
+- The action is disabled while an earlier add is still running, and when nothing selected can go in an
+  album, then with the `pageAddable` reason as its tooltip and accessible description ("None of the
+  selected items can go in an album." when the reasons differ). A single item's details show its reason
+  as a quiet line under its actions only while a draft exists or after an add left it out.
+- History items go in **capture order, oldest first**, files within a row in their own order. The same
+  item can be added twice (a before and after). At most 500 History IDs or 500 paths go in one add.
+- What can't go in is left out and named: "2 left out: Reset a destination (an album), clip.webm (still
+  uploading)." or "2 left out: notes.txt (not an image), panorama.png (over the 64 MB album limit)."
+  Past 50 items: "Albums hold 50 items. 3 weren't added: …". When nothing from History is added, the
+  composer doesn't open and History's status says "Nothing to add." with the reasons.
+- Images from this computer take a moment to copy: once an add of paths has taken more than 400 ms, the
+  composer says "Adding 4 images…" until it answers.
 - After an add, the new rows are marked for a moment and the status says "Added 3 items (7 total)."
   with **Replace the earlier 4**, which removes the rows that were there before the add.
 
-![History: three selected items with Share as one page in the selection's actions](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/08674cce5e909e37ca713a4f1f779de6a5d55714/records/2026-12-01-share-as-one-page-2217/pictures/01-after-history-selection.png)
+![History: three selected items with Share as one page (now Make an album) in the selection's actions](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/08674cce5e909e37ca713a4f1f779de6a5d55714/records/2026-12-01-share-as-one-page-2217/pictures/01-after-history-selection.png)
 
 ### The window, top to bottom
 
-1. **Title** field, placeholder "Title (optional)", accessible name "Page title", at most 120
-   characters.
+1. **Title** field, placeholder "Title (optional)", accessible name "Album title", at most 120
+   characters. Under it the quiet lines and **Add images…** ([the composer](#the-composer)).
 2. **Item list**: each row has its step number, a 64 px thumbnail (the History preview of the file
    that will be used), the file name and size, and a caption field (placeholder "Caption (optional)",
    accessible name "Caption for item 2, NAME", growing to three lines then scrolling; a count appears
    past 850 characters). In fixed slots: **Move up** and **Move down** (Alt+Up and Alt+Down, also from
    inside the caption; focus stays on the moved row), the drag handle ("Drag to reorder") and
-   **Remove**. The row's context menu adds **Move to top** and **Move to bottom**. The wheel over a
+   **Remove** ("Remove from album"). The row's context menu adds **Move to top** and **Move to bottom**. The wheel over a
    caption scrolls the list unless the caption is focused and has more to scroll.
    A row with no copy keeps its caption, read-only, reads "No copy left", and its tooltip says why:
    "put.gd keeps uploaded files for 7 days unless Keep a local copy is on, and can't download them
-   back." (the days are `retention.failedArtifactDays`), "The local copy moved, so it can't go on a
-   page.", "The local copy changed since it was captured, so it can't go on a page.", or the covered
-   reasons [above](#covered-items). Only **Remove** works on it.
-   An empty list says "No items yet. Select items in History, then select Share as one page." (or
-   "…then select Add to page draft." once the draft has a title) with **Open History**.
+   back." (the days are `retention.failedArtifactDays`), "The local copy moved, so it can't go in an
+   album.", "The local copy changed since it was captured, so it can't go in an album.", "put.gd's copy
+   of this image is gone. Add the image again." (`copy_gone`), or the covered reasons
+   [above](#covered-items). Only **Remove** works on it.
+   An empty list says "No items yet. Add images, or select items in History and choose Make an
+   album." (or "…choose Add to unfinished album." once the draft has a title) with **Add images…**
+   (focused when the window opens empty) and **Open History**.
 3. **Blocking reasons** sit right above the band. Each says what stops Share, and one **Open
    Destinations** serves every reason about the destination ("Open Destinations to test", "Open
    Destinations to unlock").
-4. **Bottom band**: **Discard draft** (it reads **Discard draft…** when it will ask), **To** (a
-   `Ui::choiceBox()` of every destination whose type can show pages; in its list one whose check hasn't
+4. **Bottom band**: **Discard album** (it reads **Discard album…** when it will ask), **To** (a
+   `Ui::choiceBox()` of every destination whose type can show albums; in its list one whose check hasn't
    passed reads "Team bucket (S3) (not checked)" or "(check failed)"), the **Encrypt** toggle (reading
    **Encrypt (passphrase)** on a passphrase destination), the content total ("5 items · 12.4 MB", its
-   tooltip "Upload size: 16.6 MB (pages store content as text)"), and **Share** (tooltip "Share page
-   (Ctrl+Enter)"). Share is never the default button, so Enter in the title never shares. On narrow
+   tooltip "Upload size: 16.6 MB (albums store content as text)"), and **Share album** (tooltip "Share album
+   (Ctrl+Enter)"), called **Share** below. Share is never the default button, so Enter in the title never shares. On narrow
    windows the band wraps into two rows.
 5. **Notes** under the band, one line per fact, only while true.
 
 | Line | When | Share |
 | --- | --- | --- |
-| "Run Test upload and link for Team bucket (S3). It must pass before you can share a page." | The destination's check is untested or changed | Disabled |
-| "Team bucket (S3) can't show a page. " + the check's reason | The check failed | Disabled |
+| "Run Test upload and link for Team bucket (S3). It must pass before you can share an album." | The destination's check is untested or changed | Disabled |
+| "Team bucket (S3) can't show an album. " + the check's reason | The check failed | Disabled |
 | "The Encrypted links passphrase isn't loaded. Unlock it in Destinations." | Encrypt is on and the passphrase is locked | Disabled |
-| The toggle's reason | Encrypt is on and the destination can't encrypt pages any more | Disabled |
-| "This page holds 71.2 MB. Pages hold up to 64 MB. Removing clip.webm (12 MB) is enough." (plus " Or share the recording on its own." when an item is a recording) + **Remove clip.webm** | Over the limit: the one smallest item whose removal fits, preferring one without a caption, else the largest few, each checked against the whole bundle without it | Disabled |
-| "clip.webm (80 MB) is over the 64 MB page limit, so it can't go on a page. Share it on its own." | An item over the limit by itself; Remove is offered only when the rest fits | Disabled |
-| "This uploader takes pages up to 12 MB." in place of "Pages hold up to 64 MB." | A custom uploader that sends files as text | Disabled |
+| The toggle's reason | Encrypt is on and the destination can't encrypt albums any more | Disabled |
+| "This album holds 71.2 MB. Albums hold up to 64 MB. Removing clip.webm (12 MB) is enough." (plus " Or share the recording on its own." when an item is a recording) + **Remove clip.webm** | Over the limit: the one smallest item whose removal fits, preferring one without a caption, else the largest few, each checked against the whole bundle without it | Disabled |
+| "clip.webm (80 MB) is over the 64 MB album limit, so it can't go in an album. Share it on its own." | An item over the limit by itself; Remove is offered only when the rest fits | Disabled |
+| "This uploader takes albums up to 12 MB." in place of "Albums hold up to 64 MB." | A custom uploader that sends files as text | Disabled |
 | "1 item has no copy left." + **Remove it** / "5 items have no copy left." + **Remove those** | Any row with no copy | Disabled |
-| "The captions and names are too long for one page. Shorten some captions." | The manifest is over 256 KiB | Disabled |
-| "None of your destinations can show a page. Pages need an S3, Cloudflare R2, Backblaze B2, WebDAV or custom uploader destination, or SFTP with a Link address." | No destination type can | Disabled |
-| "The destination this draft was going to is gone. Choose another destination." / "Team bucket can't show a page any more. Choose another destination." | The draft's own destination was removed or can't take pages now; put.gd never switches it | Disabled |
-| "Couldn't save the draft. …" + **Try again** | The last save failed | Disabled |
-| "Anyone with the link can open this page." / "Encrypted. Only someone with the full link can open it." / "Encrypted. It also needs the passphrase." | Always, first | — |
-| "This page isn't encrypted. Anyone with the link can open it. 2 items were uploaded encrypted (a.png and b.png)." (or "to Proton Drive"), with the warning glyph | Encrypt is off and an item's own upload was encrypted or went to Proton Drive | — |
-| "Proton Drive can't show a page, so this page goes to Team bucket (S3)." | The default destination can never take pages, so the first that can is chosen | — |
-| "This uploader has no deletion URL, so put.gd can't delete the page later." | Custom uploader without one | — |
-| "Sharing makes a new link. The earlier page stays until you delete it." | The draft came from **Edit as new page** | — |
-| "Added 3 items (7 total)." + **Replace the earlier 4** / "2 left out: …" / "Pages hold 50 items. …" | After an add, until the next change | — |
+| "The captions and names are too long for one album. Shorten some captions." | The manifest is over 256 KiB | Disabled |
+| "None of your destinations can show an album. Albums need an S3, Cloudflare R2, Backblaze B2, WebDAV or custom uploader destination, or SFTP with a Link address." | No destination type can | Disabled |
+| "The destination this album was going to is gone. Choose another destination." / "Team bucket can't show an album any more. Choose another destination." | The draft's own destination was removed or can't take albums now; put.gd never switches it | Disabled |
+| "Couldn't save the album. …" + **Try again** | The last save failed | Disabled |
+| "Anyone with the link can open this album." / "Encrypted. Only someone with the full link can open it." / "Encrypted. It also needs the passphrase." | Always, first | — |
+| "This album isn't encrypted. Anyone with the link can open it. 2 items were uploaded encrypted (a.png and b.png)." (or "to Proton Drive"), with the warning glyph | Encrypt is off and an item's own upload was encrypted or went to Proton Drive | — |
+| "Proton Drive can't show an album, so this album goes to Team bucket (S3)." | The default destination can never take albums, so the first that can is chosen | — |
+| "This uploader has no deletion URL, so put.gd can't delete the album later." | Custom uploader without one | — |
+| "Sharing makes a new link. The earlier album stays until you delete it." | The draft came from **Edit as new album** | — |
+| "Adding 4 images…" | An add of images from this computer has taken more than 400 ms and hasn't answered | — |
+| "Added 3 items (7 total)." + **Replace the earlier 4** / "2 left out: …" / "Albums hold 50 items. …" | After an add, until the next change | — |
 
 **Open Destinations** opens Settings at that destination's **Encrypted links** card, focused on
-**Test upload and link** or the passphrase; with no destination that can show a page it opens
+**Test upload and link** or the passphrase; with no destination that can show an album it opens
 Settings → Destinations. The composer follows the check and the passphrase live.
 
 **Destination and Encrypt defaults.** **To** starts on the draft's own destination when it has one,
-else on the capture default when its type can show pages, even when its check hasn't passed (Share
+else on the capture default when its type can show albums, even when its check hasn't passed (Share
 then waits; put.gd never switches to another bucket on its own). Only when the default can never show
-a page does it start on the first destination that can. **Encrypt** starts at the draft's own choice
+an album does it start on the first destination that can. **Encrypt** starts at the draft's own choice
 when the user made one, else at the destination's mode, or on when an item was uploaded encrypted or
-to Proton Drive and the destination can encrypt. **Edit as new page** of an encrypted page starts with
+to Proton Drive and the destination can encrypt. **Edit as new album** of an encrypted album starts with
 Encrypt on. A choice that can't be honoured disables Share with the toggle's reason; it is never
 quietly weakened.
 
 **Share** is accepted by the resident first; only then does the composer close. The page is then an
 ordinary operation: the tray shows it, the link goes to the clipboard as configured, and the finished
-notification says "Page link copied" or "Encrypted page link copied" ("Page link copied to
+notification says "Album link copied" or "Encrypted album link copied" ("Album link copied to
 clipboard.", plus "Send the passphrase separately." with a passphrase), or "Upload complete" when the
 link wasn't copied.
 
-**Discard draft…** asks only when the title or a caption has text ("Discard this draft? Its title and
+**Discard album…** asks only when the title or a caption has text ("Discard this album? Its title and
 captions are lost." **Discard** / **Cancel**). **Remove** on a captioned row, **Remove those** and
 **Replace the earlier 4** ask the same way ("Remove this item? Its caption is lost."). Esc closes the
-window and keeps the draft.
+window and keeps the draft. The bar and the tray have no discard entry.
 
-**Edit page** (a page that failed before it was shared) and **Edit as new page** (a shared page) open
-the composer with the page's title, items, captions, destination and Encrypt choice, rebuilt from the
+**Edit album** (an album that failed before it was shared) and **Edit as new album** (a shared album)
+open the composer, as the unfinished album, with the page's title, items, captions, destination and Encrypt choice, rebuilt from the
 page's own manifest (`page.inspect`), so no row goes missing. Each row's bytes come from the page's
 retained bundle, sliced by the manifest's sizes (no key or decryption needed), else from a copy the
 page kept in its own folder, else from the item's own sources **only when** they match the SHA-256 the
 page recorded. A redacted item never comes back as its original. When the draft already holds this page's
 rows, both open it as it is. With another draft holding items or typed text, both change nothing and
-the status says "Share or discard this draft first, then select Edit as new page again." (or Edit
-page). Pages are never changed in place. History's **Edit as new page** says "Some items have
-no copy left." in its tooltip when put.gd already knows (`page.missingCopies`). Once a failed page's
-draft is shared again, its row loses its recovery button and says "Shared again as a new page".
+the status says "Share or discard the unfinished album first, then select Edit as new album again."
+(or Edit album). Albums are never changed in place. History's tooltips say what each does: **Edit
+album** "Opens this album as an unfinished album to change and share. Nothing is shared until you
+select Share.", and **Edit as new album** "Opens a copy of this album to change and share as a new
+link. The shared album stays as it is.", after "Some items have no copy left." when put.gd already
+knows (`page.missingCopies`). Once a failed album's draft is shared again, its row loses its recovery
+button and says "Shared again as a new album".
 
 ## History
 
-- A page is one History entry in **Other files**: the first image item's preview with a `page-stack`
-  badge, or the type glyph; its title or "Page · 5 items" as its name; the lock glyph when encrypted;
+- An album is one History entry in **Other files**: the first image item's preview with a `page-stack`
+  badge, or the type glyph; its title or "Album · 5 items" as its name (an untitled record named
+  "Page · 5 items" before #2300 shows as "Album · 5 items"; `HistoryModel::untitledPage` takes both
+  prefixes, and a typed title is never renamed); "put.gd album" or "Encrypted put.gd album" as its type; the lock glyph when encrypted;
   and its content size.
-- Details reuse the inspector: the link bar, then **Open**, **QR code**, **Edit as new page** and ⋯
+- Details reuse the inspector: the link bar, then **Open**, **QR code**, **Edit as new album** and ⋯
   (**Forget key…** when encrypted), then the first five items in order with their captions clamped to
-  two lines and **Show all N items**, then the summary ("Stored at the destination: 5.7 MB (pages store
-  content as text)"), and **Delete from destination…**. Image actions and the local-copy hint aren't
+  two lines and **Show all N items**, then the summary ("Stored at the destination: 5.7 MB (albums store
+  content as text)"); the items list's accessible name is "Items in this album", and **Delete from destination…**. Image actions and the local-copy hint aren't
   shown for a page.
-- A failed page's row is labelled **Page not shared** when it was never built, and the inspector names
+- A failed album's row is labelled **Album not shared** when it was never built, and the inspector names
   its failure code after the headline. A narrow gallery tile gives a short cause ("Item 3 changed",
-  "Item 3 has no copy left", "Over the page limit"). Its recovery button is **Edit page** when it
+  "Item 3 has no copy left", "Over the album limit"). Its recovery button is **Edit album** when it
   failed before its upload started or its built file was cleaned up, and **Retry upload** when its
   built page failed to upload and is still there.
 - **A page row drags its link, never a file**: `text/uri-list` and `text/plain` carrying the full link,
@@ -670,30 +817,38 @@ draft is shared again, its row loses its recovery button and says "Shared again 
 ## Agents: session methods, CLI and MCP
 
 One validated command model serves the window, the session methods, `putgd-cli` and the MCP helper.
-The method contracts are in the [CLI reference](../automation/cli.md#share-as-one-page) and the tools in
-the [MCP helper](../automation/mcp.md#share-as-one-page); this is the summary.
+The method contracts are in the [CLI reference](../automation/cli.md#albums) and the tools in
+the [MCP helper](../automation/mcp.md#albums); this is the summary.
 
 | Session method | What it does |
 | --- | --- |
 | `page.share` | Shares `items` (1–50 `{historyId, caption?}`) or the saved draft (`fromDraft: true` with `expectRevision` and `destinationFingerprint`), with optional `title`, `profileId`, `encrypt` `{enabled, passphrase?}` and `sensitiveText`. Answers `{operationId}` or refuses before anything is built |
 | `page.inspect` | A page's title, items, `encrypted`, `encryptRequested`, `contentBytes` and `pageBytes`, from put.gd's own record |
 | `page.draft` | `get`, `set` (with the `revision` it read) or `discard` (optionally with the revision it confirmed) |
-| `page.addToDraft` | Appends History items oldest first; answers the draft plus `added`, `leftOut` and `overLimit` |
-| `ui.page` | Drives the composer as a person does and answers its state |
-| `ui.history` | Adds `sharePage`, `editPage`, `openPageDraft` and `showAllPageItems` |
+| `page.addToDraft` | Exactly one of `historyIds` (History items, appended oldest first) and `paths` (images on this computer, copied as [above](#images-from-this-computer)); answers the draft plus `added`, `leftOut` and `overLimit` |
+| `ui.page` | Drives the composer as a person does and answers its state; `add` takes `historyIds` or `paths` |
+| `ui.history` | Adds `sharePage`, `editPage`, `openPageDraft` (opens the composer; History has no button for it now) and `showAllPageItems` |
+| `ui.show` | `albumImages` opens the image picker (making put.gd's window, hidden, when it isn't open) |
+| `ui.fileDialog` | `albumImages`: open, inspect or cancel the image picker; its state carries every chosen path in `last.paths` |
 
-`ui.snapshot` carries `pageDraft` `{revision, rows, typed}`, which History's **Page draft (N)** and
-an open composer follow. A `ui.page` command the window doesn't answer within its 10-second deadline
+`ui.snapshot` carries `pageDraft` `{revision, rows, typed}`, which the bar's **Make an album** badge, the
+tray's row and an open composer follow; `diagnostics.trayMenu.album` gives the tray row's `{items, typed,
+label}`. The composer's state adds `unfinished` (its quiet line, empty when hidden), `addImages`
+`{shown, where: empty | header}` and `adding`. A `ui.page` command the window doesn't answer within its 10-second deadline
 ends `ui_command_timeout` with `details.outcomeUnknown: true`: the draft may have changed, and a
 share may still go ahead, so the caller checks `page.draft get` and History before trying again.
-`putgd-cli page share` and `putgd-cli page inspect` wrap the first two; MCP has `share_page`,
-`inspect_page`, `page_draft` and `drive_page_composer`.
+`putgd-cli page share` and `putgd-cli page inspect` wrap the first two, and
+`putgd-cli page.addToDraft '{"paths":[…]}'` reaches the paths form through the raw method form. MCP has
+`share_page`, `inspect_page`, `page_draft` and `drive_page_composer` (both take `paths` for `add`), and
+`drive_file_dialog` drives the picker.
 
 ## Out of scope
 
 - Pages over 64 MB of content, and the two-file form for pages.
 - Changing a shared page in place, or adding to it later.
 - Pages that link to items' existing uploads; downloading items back from destinations.
+- A file-manager entry for albums ("Make an album with put.gd"); dropping files from the file manager
+  on **Make an album** or the composer does the same.
 - Download all as a zip.
 - Click-recorded step guides (KDE and Budgie give no press position).
 - Pages on Nextcloud, Proton Drive and SFTP without a Link address, and pages over plain http.
@@ -718,5 +873,16 @@ The suites keep only tests whose failure would be silent and costly:
   changed, is refused.
 - GUI: the draft's sync rules under concurrent writers, Share's disabled reasons, and a dragged page row
   carrying only its link.
+- Images from this computer (#2300), each guarding a silent, costly failure: copies are private and
+  hashed, no path is stored, and Remove, `set` and Discard delete exactly the unused copies while
+  startup removes only orphans (`pages_integration` `albumImagesAreCopiedAndTheirCopiesGoWithTheDraft`);
+  a `set` can never name a file (`aDraftSetCanNeverNameAFile`); `too_large` and `over_size_limit` use
+  the real limit and Share accepts what Add accepted (`albumImageBytesAreCountedAsShareCountsThem`); a
+  shared album's bytes are exact after the source files are deleted
+  (`aSharedAlbumKeepsItsOwnCopyOfEachImage`); a cancelled check returns rows on the kept copies
+  (`sensitive_check_integration` `aCancelledAlbumOfLocalImagesComesBackOnItsKeptCopies`); old untitled
+  rows never read as a typed title (`gui_history_view` `untitledAlbumsKeepTheirNameUnderBothPrefixes`);
+  the badge counts the draft (`gui_application` `albumBadgeCountsTheUnfinishedAlbum`); the multi-select
+  chooser drops no file (`file_dialog` `openManyReturnsEveryChosenPath`).
 - Live: one page per destination type that can show pages, opened in browsers and deleted, recorded on
   #2217.
