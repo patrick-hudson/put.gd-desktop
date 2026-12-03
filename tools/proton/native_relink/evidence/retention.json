@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "host": "aurora-amd",
   "environment": "putgd-build Toolbx",
-  "policy": "Only the archive behind the current native relink receipt (SOURCES.json nativeRelinkProof) is kept on the builder (#1504). Superseded archives are deleted; their committed receipts stay.",
+  "policy": "Only the archive behind the current native relink receipt (SOURCES.json nativeRelinkProof) is kept on the builder (#1504). Superseded archives are retired and deleted from the builder; their committed receipts stay.",
   "archive": "/var/home/patrick/archives/proton-native-relink-2317/native-proof-6ad0fbc0-complete.tar.gz",
   "bytes": 3764119753,
   "sha256": "11eb2b2222b53afdf9d5b957c534cabcd6cbe72e6edebb150b6abf69c1677526",
@@ -39,7 +39,8 @@
         }
       ],
       "retained": false,
-      "statement": "Raw proof files for helpers 1399/34dda9fa were deleted from aurora-amd after the 6ad0fbc0 archive superseded them (#1504, #2317). Their committed receipts stay unchanged."
+      "statement": "Superseded by the 6ad0fbc0 archive (#1504, #2317). The raw proof files for helpers 1399/34dda9fa are retired and are not kept; the committed receipts stay unchanged.",
+      "deletion": "scheduled: deleted from aurora-amd by exact path after #2322 merges, files first, then the emptied directories"
     },
     {
       "directory": "/var/home/patrick/archives/proton-native-relink-2024",
@@ -55,7 +56,8 @@
         }
       ],
       "retained": false,
-      "statement": "Raw proof files for helper 7fc568ce were deleted from aurora-amd after the 6ad0fbc0 archive superseded them (#1504, #2317). The committed receipt stays unchanged."
+      "statement": "Superseded by the 6ad0fbc0 archive (#1504, #2317). The raw proof files for helper 7fc568ce are retired and are not kept; the committed receipt stays unchanged.",
+      "deletion": "scheduled: deleted from aurora-amd by exact path after #2322 merges, files first, then the emptied directories"
     }
   ],
   "historicalLoss": {

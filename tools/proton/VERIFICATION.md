@@ -14,8 +14,9 @@ ran those markers and TinyCC code. It passed 79 helper tests (610 assertions),
 12 compiled stdio cases, 3 session cases, the full stdout regression and the
 modified Argon/OpenPGP fixture. The production helper is unchanged, and native
 byte identity is not claimed. The receipt is
-native_relink/evidence/native-proof-6ad0fbc0.json. Its archive is now the only
-native proof archive kept on aurora (#1504, native_relink/evidence/retention.json).
+native_relink/evidence/native-proof-6ad0fbc0.json. Its archive is kept on aurora;
+the superseded ones are retired and deleted after this change merges (#1504,
+native_relink/evidence/retention.json).
 
 **Desktop/resource and package acceptance (P6).** The packages are the push-CI
 packages of nightly `44769f6ef` (the #2318 merge), from CI run 47200470504. They

@@ -112,13 +112,13 @@ and `--revision`, alongside the three markers. The helper relinked from the
 current overlay calls both native markers and compiles and runs TinyCC code. The
 run passed 79 helper tests (610 assertions), 12 compiled stdio cases, 3 session
 cases, the 1,048,337-byte stdout drain and the modified Argon/OpenPGP fixture.
-See [the receipt](evidence/native-proof-6ad0fbc0.json). Its archive is the only
-native proof archive kept on aurora (#1504); see [retention.json](evidence/retention.json).
+See [the receipt](evidence/native-proof-6ad0fbc0.json). Its archive is kept on
+aurora, and the superseded ones are retired (#1504); see [retention.json](evidence/retention.json).
 
 ## Bun 1.4.5 run for helper 7fc568ce (#2024)
 
-This run's raw proof archive was deleted after the 6ad0fbc0 run superseded it;
-its committed receipt stays.
+This run's raw proof archive is retired: it is deleted from aurora once the
+6ad0fbc0 receipt is bound (#1504). Its committed receipt stays.
 
 On 2026-11-25 the recipe ran on aurora-amd in the `putgd-build` Toolbx, the same
 environment as the #1399 run, instead of the Docker image. Fedora's clang/lld
