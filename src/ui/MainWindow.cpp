@@ -181,7 +181,7 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
  auto* chrome=new Ui::Surface("surface",Qt::BottomEdge,center);chrome->setObjectName("mainChrome");auto* chromeBox=new QVBoxLayout(chrome);chromeBox->setContentsMargins(0,0,0,0);chromeBox->setSpacing(0);layout->addWidget(chrome);
  auto* header=Ui::WindowHeader::install(this,chromeBox,menu);header->setProperty("uiChromePlane",true);
  tabs_=new Ui::Segmented(header);tabs_->setObjectName("mainNavigation");tabs_->setAccessibleName("Main navigation");for(const auto* label:{"History","Destinations","Settings"})tabs_->addTab(label);header->setCentre(tabs_);
- // The command band (council 2026-12-02): twelve buttons in the tray's four groups, Capture │ Edit/Record │ Copy │
+ // The command band (council 2026-12-02): ten action buttons in the tray's four groups, Capture │ Edit/Record │ Copy │
  // Upload/Make (Settings::actionTable), one label set at every width. One row when it fits; else whole groups wrap
  // onto as many rows as they need (fitBand). No label shortens, hides or folds into a menu.
  band_=new QWidget(chrome);band_->setObjectName("commandBand");band_->setAccessibleName("Capture and upload actions");band_->installEventFilter(this);
