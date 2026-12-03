@@ -7,6 +7,7 @@
 #include <QApplication>
 #include <QStandardPaths>
 #include "FileDialog.h"
+#include "Dialog.h"
 #include <QMenu>
 #include <QActionGroup>
 #include <QWidgetAction>
@@ -562,12 +563,18 @@ bool MainWindow::chooseAlbumImages(QWidget* owner){
  auto folder=QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);if(folder.isEmpty())folder=QDir::homePath();
  // The image types the album viewer draws; the resident checks each file's content and leaves out the rest by name.
  return albumChooser_->open({FileDialog::Mode::OpenMany,"Make an album from images — put.gd",folder,{},{{"Images",{"*.png","*.jpg","*.jpeg","*.gif","*.webp","*.avif","*.bmp","*.svg"}},{"All files",{"*"}}}},[this,owner=QPointer<QWidget>(owner)](const FileDialog::Result& result){
+  // Sol L6: opened for the album window, its failure shows there, where the person is; put.gd's window may be hidden.
+  if(owner&&owner!=this&&result.failed()){
+   auto* notice=Ui::notice(owner,"Error — put.gd",chooserFailureText(result.error),Ui::DialogTone::Error);notice->setObjectName("errorNotice");notice->setWindowModality(Qt::NonModal);notice->show();return;}
   chooserFinished(result,[this,owner]{chooseAlbumImages(owner);});
   if(result.chosen())emit albumImagesChosen(result.paths);});
 }
+QString MainWindow::chooserFailureText(const QString& error){
+ return "Couldn't open the file chooser"+(error.isEmpty()?QString("."):": "+error.left(1).toLower()+error.mid(1)+(error.endsWith('.')?"":"."));
+}
 void MainWindow::chooserFinished(const FileDialog::Result& result,std::function<void()> retry){
  retryChooser_=result.failed()?std::move(retry):std::function<void()>{};chooserFailure_->setVisible(result.failed());
- if(result.failed())Ui::feedback(chooserError_,"Couldn't open the file chooser"+(result.error.isEmpty()?QString("."):": "+result.error.left(1).toLower()+result.error.mid(1)+(result.error.endsWith('.')?"":".")),true);
+ if(result.failed())Ui::feedback(chooserError_,chooserFailureText(result.error),true);
 }
 QStringList MainWindow::droppedFiles(const QMimeData* data){
  if(!data)return {};QStringList paths;

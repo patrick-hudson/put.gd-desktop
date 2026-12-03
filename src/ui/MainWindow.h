@@ -58,6 +58,7 @@ private:
  QHash<QString,QString> explanations_; // each action button's description
  // A picker's end: a failure shows under the command band with Try again (retry); a cancel or a choice hides it.
  void chooserFinished(const FileDialog::Result&,std::function<void()> retry);
+ static QString chooserFailureText(const QString& error);
  void updateOutputSummary();void fitBand();void updateSaveStatus();void updateAvailability();void updateDelay();void refreshCommands();
  UiSession& session_;QToolButton* editButton_=nullptr;SettingsWindow* settings_=nullptr;HistoryWindow* history_=nullptr;QTabBar* tabs_;QStackedWidget* pages_;QToolButton* destination_=nullptr;QLabel *saveStatus_=nullptr,*version_=nullptr;QPushButton* versionLink_;QPushButton* updateLink_=nullptr;FileDialog* chooser_=nullptr;QLabel* explanation_=nullptr;QWidget* outputGroup_=nullptr;
  // Edit an image file… whose chooser failed: its reason and Try again, under the command band.
