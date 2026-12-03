@@ -585,22 +585,23 @@ bool MainWindow::eventFilter(QObject* watched,QEvent* event){
  if((watched==this||watched==band_)&&event->type()==QEvent::Resize)fitBand();
  // Refit after Qt finishes the layout/font event, never inside its geometry update.
  if(watched->objectName()=="statusContent"&&(event->type()==QEvent::Resize||event->type()==QEvent::LayoutRequest||event->type()==QEvent::FontChange||event->type()==QEvent::StyleChange)&&!statusFitPending_){statusFitPending_=true;QTimer::singleShot(0,this,[this]{updateSaveStatus();statusFitPending_=false;});}
- // Make an album: dropped files go to the unfinished album; the resident leaves out what isn't an image.
+ // Make an album: dropped files go to the unfinished album; the resident leaves out what isn't an image. Every drop
+ // here is a copy, never a move: the file manager must never delete what was dropped (Sol L2).
  if(watched==albumButton_&&albumButton_){
   const auto mark=[this](bool on){albumButton_->setProperty("dropTarget",on);albumButton_->style()->unpolish(albumButton_);albumButton_->style()->polish(albumButton_);};
   switch(event->type()){
-  case QEvent::DragEnter:case QEvent::DragMove:{auto* drag=static_cast<QDragMoveEvent*>(event);const bool files=!droppedFiles(drag->mimeData()).isEmpty();if(files)drag->acceptProposedAction();else drag->ignore();if(event->type()==QEvent::DragEnter)mark(files);return true;}
+  case QEvent::DragEnter:case QEvent::DragMove:{auto* drag=static_cast<QDragMoveEvent*>(event);const bool files=drag->possibleActions().testFlag(Qt::CopyAction)&&!droppedFiles(drag->mimeData()).isEmpty();if(files){drag->setDropAction(Qt::CopyAction);drag->accept();}else drag->ignore();if(event->type()==QEvent::DragEnter)mark(files);return true;}
   case QEvent::DragLeave:mark(false);return true;
-  case QEvent::Drop:{auto* drop=static_cast<QDropEvent*>(event);mark(false);const auto paths=droppedFiles(drop->mimeData());if(paths.isEmpty()){drop->ignore();return true;}drop->acceptProposedAction();emit albumImagesChosen(paths);return true;}
+  case QEvent::Drop:{auto* drop=static_cast<QDropEvent*>(event);mark(false);const auto paths=droppedFiles(drop->mimeData());if(paths.isEmpty()||!drop->possibleActions().testFlag(Qt::CopyAction)){drop->ignore();return true;}drop->setDropAction(Qt::CopyAction);drop->accept();emit albumImagesChosen(paths);return true;}
   default:return QMainWindow::eventFilter(watched,event);
   }
  }
  if(watched!=editButton_)return QMainWindow::eventFilter(watched,event);
  auto highlight=[this](bool on){editButton_->setProperty("dropTarget",on);editButton_->style()->unpolish(editButton_);editButton_->style()->polish(editButton_);};
  switch(event->type()){
- case QEvent::DragEnter:case QEvent::DragMove:{auto* drag=static_cast<QDragMoveEvent*>(event);const bool image=!droppedImage(drag->mimeData()).isEmpty();if(image)drag->acceptProposedAction();else drag->ignore();if(event->type()==QEvent::DragEnter)highlight(image);return true;}
+ case QEvent::DragEnter:case QEvent::DragMove:{auto* drag=static_cast<QDragMoveEvent*>(event);const bool image=drag->possibleActions().testFlag(Qt::CopyAction)&&!droppedImage(drag->mimeData()).isEmpty();if(image){drag->setDropAction(Qt::CopyAction);drag->accept();}else drag->ignore();if(event->type()==QEvent::DragEnter)highlight(image);return true;}
  case QEvent::DragLeave:highlight(false);return true;
- case QEvent::Drop:{auto* drop=static_cast<QDropEvent*>(event);highlight(false);const auto path=droppedImage(drop->mimeData());if(path.isEmpty()){drop->ignore();return true;}drop->acceptProposedAction();emit editRequested("file",path);return true;}
+ case QEvent::Drop:{auto* drop=static_cast<QDropEvent*>(event);highlight(false);const auto path=droppedImage(drop->mimeData());if(path.isEmpty()||!drop->possibleActions().testFlag(Qt::CopyAction)){drop->ignore();return true;}drop->setDropAction(Qt::CopyAction);drop->accept();emit editRequested("file",path);return true;}
  default:return QMainWindow::eventFilter(watched,event);
  }
 }

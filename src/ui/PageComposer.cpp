@@ -1120,10 +1120,10 @@ QStringList droppedFiles(const QMimeData* mime){
  return out;
 }
 }
-void PageComposer::dragEnterEvent(QDragEnterEvent* e){if(!locked()&&!droppedFiles(e->mimeData()).isEmpty()){e->setDropAction(Qt::CopyAction);e->accept();}else e->ignore();}
-void PageComposer::dragMoveEvent(QDragMoveEvent* e){if(!locked()&&!droppedFiles(e->mimeData()).isEmpty()){e->setDropAction(Qt::CopyAction);e->accept();}else e->ignore();}
+void PageComposer::dragEnterEvent(QDragEnterEvent* e){if(!locked()&&e->possibleActions().testFlag(Qt::CopyAction)&&!droppedFiles(e->mimeData()).isEmpty()){e->setDropAction(Qt::CopyAction);e->accept();}else e->ignore();}
+void PageComposer::dragMoveEvent(QDragMoveEvent* e){if(!locked()&&e->possibleActions().testFlag(Qt::CopyAction)&&!droppedFiles(e->mimeData()).isEmpty()){e->setDropAction(Qt::CopyAction);e->accept();}else e->ignore();}
 void PageComposer::dropEvent(QDropEvent* e){
- const auto files=droppedFiles(e->mimeData());if(locked()||files.isEmpty()){e->ignore();return;}
+ const auto files=droppedFiles(e->mimeData());if(locked()||files.isEmpty()||!e->possibleActions().testFlag(Qt::CopyAction)){e->ignore();return;}
  e->setDropAction(Qt::CopyAction);e->accept();emit imagesDropped(files);
 }
 void PageComposer::addImages(const QStringList& paths,std::function<void(Error,QJsonObject)> reply){
