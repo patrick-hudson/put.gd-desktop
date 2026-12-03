@@ -515,7 +515,7 @@ QString TrayController::completionMessage(const QJsonObject& operation,bool hasL
  const QString originalNote=operation["sensitive"].toObject()["original"].toObject()["status"]=="failed"?QStringLiteral("Couldn't save the unredacted original locally."):QString();
  if(!QStringList{"failed","partial","interrupted"}.contains(state)) {
   if(localOnly)return "Saved locally"+(copy=="copied"?QString(" and copied to clipboard."):copy=="failed"?QString(", but couldn't copy the result."):copy=="suppressed"?QString(", but not copied because your clipboard changed. Copy it from History."):QString("."));
-  QStringList parts{page?QString("Page uploaded."):items.size()>1?QString("%1 files uploaded.").arg(items.size()):QString("Uploaded.")};
+  QStringList parts{page?QString("Album uploaded."):items.size()>1?QString("%1 files uploaded.").arg(items.size()):QString("Uploaded.")};
   // #1820: what the sensitive text check covered on its own, never after a check that couldn't finish.
   if(const auto sensitive=operation["sensitive"].toObject();sensitive["complete"].toBool(false))if(const auto covered=coveredSentence(sensitive["covered"].toObject());!covered.isEmpty())parts.append(covered);
   if(!originalNote.isEmpty())parts.append(originalNote);
