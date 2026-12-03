@@ -187,6 +187,12 @@ having changed nothing, unless its request says `sessionRetry:true`. The
 application then asks once more through a new helper with `sessionRetry:true`,
 which believes what it finds: an account that really is not connected answers
 `authentication_required` as before, one helper start later.
+Saving a link password (`storeSharePassword`) and reading one to make a link do
+the same (#2314): a read or save that fails answers `session_unread` from the
+first helper and `keychain_unavailable` only from the one told `sessionRetry`. A
+save refused in such a session still leaves an entry, with bytes the service
+decrypted under the wrong key; a save to a reference whose entry holds no JSON at
+all replaces it, and one holding anything readable is still `reference_in_use`.
 
 Upload accepts only `condition:"absent"`, plus `candidate`, `publicationId`,
 and `artifact:{path,name,mime,bytes,sha256}`. It hashes and streams the same open
