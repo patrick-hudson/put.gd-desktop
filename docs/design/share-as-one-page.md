@@ -331,12 +331,14 @@ albums up to 12 MB." An add never checks it.
 - `overLimit` is only for the 50-item count ("Albums hold 50 items. 3 weren't added: …"). It never
   carries a byte limit. Once an add has copied as many images as the draft had free rows when it
   started, the rest go to `overLimit` without being copied; this is the only thing that stops an add's
-  copying for every file after it.
-- A single file larger than the limit stops copying once its count passes it and is left out as
-  `too_large`.
-- The bytes the draft has left when the add starts are its budget. An image whose bytes would pass what
-  is left stops copying there, is left out as `over_size_limit` and isn't counted; a smaller image after
-  it can still go in. Each image is charged as the merge will count it, its manifest entry included, so
+  copying for every file after it. If another change fills the draft while the add is copying, the
+  merge below can still put an image it already copied in `overLimit`, and that unused copy is swept.
+- The bytes the draft has left when the add starts are its budget. Each image's copying stops at
+  whichever it passes first, counted in 1 MiB reads: the bytes left (`over_size_limit`) or the 64 MB
+  limit on its own (`too_large`). The budget is always a little under 64 MB, so `too_large` appears only
+  when the album has about 64 MB left (in practice an empty album) and the image passes both in the same
+  read; otherwise an image over 64 MB is `over_size_limit` too, so `over_size_limit` doesn't mean the
+  image would fit on its own. Either way it isn't counted, and a smaller image after it can still go in. Each image is charged as the merge will count it, its manifest entry included, so
   one the merge would refuse never uses up room.
 - Each copy is checked again as it merges into the draft as it is then: when the draft's bundle with it
   (its History rows and copies, title, captions and manifest, counted with `pageBundleBytes` as
