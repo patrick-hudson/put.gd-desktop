@@ -74,4 +74,10 @@
   target_link_libraries(test_keychain_backend PRIVATE putgd_s3 Qt6::Test Qt6::DBus)
   add_test(NAME keychain_backend_integration COMMAND dbus-run-session -- $<TARGET_FILE:test_keychain_backend>)
   set_tests_properties(keychain_backend_integration PROPERTIES TIMEOUT 30)
+  # QtKeychain's libsecret backend against a Secret Service whose first session can't decrypt (#2305).
+  add_executable(test_keychain_libsecret tests/integration/test_keychain_libsecret.cpp)
+  target_include_directories(test_keychain_libsecret PRIVATE tests)
+  target_link_libraries(test_keychain_libsecret PRIVATE putgd_s3 Qt6::Test Qt6::DBus ${CMAKE_DL_LIBS})
+  add_test(NAME keychain_libsecret_integration COMMAND dbus-run-session -- $<TARGET_FILE:test_keychain_libsecret>)
+  set_tests_properties(keychain_libsecret_integration PROPERTIES TIMEOUT 30)
   endif()

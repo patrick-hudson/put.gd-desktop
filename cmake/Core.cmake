@@ -69,4 +69,4 @@ find_package(ZLIB REQUIRED)
 target_link_libraries(putgd_core PRIVATE ZLIB::ZLIB)
 
 add_library(putgd_credentials STATIC src/secrets/CredentialStore.cpp)
-target_link_libraries(putgd_credentials PUBLIC putgd_core PRIVATE qt6keychain)
+target_link_libraries(putgd_credentials PUBLIC putgd_core PRIVATE qt6keychain ${CMAKE_DL_LIBS})
