@@ -17,6 +17,12 @@ public:
  ~UiApplicationController() override;
  // The notice an error the window can't show in place opens (not yet shown; it deletes itself when closed).
  static QMessageBox* errorNotice(QWidget* parent,const Error&);
+ // Council 2026-12-02, albums from images on this computer: adds them to the unfinished album (page.addToDraft
+ // {paths}) and opens or raises the composer, which says "Adding N images…" while that takes longer than 400 ms,
+ // then what went in and what was left out.
+ void addAlbumImages(const QStringList& paths);
+ // The multi-select image picker ("Make an album from images — put.gd"); its paths go to addAlbumImages.
+ void chooseAlbumImages();
 signals:
  void exitRequested();
 protected:
