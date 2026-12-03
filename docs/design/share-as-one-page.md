@@ -88,7 +88,7 @@ The encrypted container format stays **version 1, unchanged**
 | `v` | `1` |
 | `title` | 0 to 120 UTF-16 units, no control characters. put.gd turns control characters and line breaks into spaces before it builds |
 | `items` | 1 to 50 entries, in display order |
-| `name` | The name the item was uploaded under, the one History shows. When that name was already taken at the destination, put.gd stored the item as `NAME-<UUID>.EXT`; the page names it `NAME.EXT` when that is the name **File names** gives it, and keeps the stored name otherwise (#2288). The item's stored object and its link don't change, and the page's Download saves under this name. For an item never uploaded, or one uploaded encrypted (whose upload had a random name), the name its upload would get now under **File names**, so **Random names** stays random. 1 to 200 UTF-16 units, with `/`, `\` and control characters replaced with `_` |
+| `name` | The name the item was uploaded under. One exception (#2288): when that name was already taken at the destination, put.gd stored the item as `NAME-<UUID>.EXT`, and the page names it `NAME.EXT` when that is exactly the name **File names** gives the item now (usually the item's own name, which History shows). Under **Random names** the stored name stays. The item's stored object and its link don't change, and the page's Download saves under this name. For an item never uploaded, or one uploaded encrypted (whose upload had a random name), the name its upload would get now under **File names**, so **Random names** stays random. 1 to 200 UTF-16 units, with `/`, `\` and control characters replaced with `_` |
 | `type` | The item's MIME type as History records it, at most 255 units |
 | `size` | Bytes; the sizes add up to the bundle length after the manifest exactly |
 | `caption` | 0 to 1,000 UTF-16 units, plain text; line breaks kept, shown as text, never as HTML or Markdown |
@@ -434,15 +434,20 @@ Under the title a quiet line says "The page keeps its own copies of these items.
 Esc or a restart never loses the draft, and a row whose History record goes keeps its name and
 caption.
 
-**Size (#2288).** The window opens as tall as its items need, up to 85% of the screen's free height
-(History's 880 px of a 1080p screen's 1,040), and as wide as its content (the widest row with its
-name whole, the band in one row), up to 90% of the screen's width. On a 1080p screen one item opens a
-small window, six show without scrolling, and twenty fill the 85% with a scrolling list. History's
-**Share as one page**, **Add to page draft** and **Edit page** give the window its rows before it
-shows, so the desktop places it at that size (Edit page shows it within 300 ms whatever the answer).
-While it's open the window only grows: when items are added, or a note arrives after it was sized.
-Typing a caption or removing a row never moves the band. A size the person sets, by dragging an edge
-or maximizing, stays the next time the window opens. `ui.page` state reports it as `window`
+**Size (#2288).** The window opens as tall as its items need and as wide as its content (the widest
+row with its name whole, the band in one row), normally up to 85% of the screen's free height
+(History's 880 px of a 1080p screen's 1,040) and 90% of its width; its minimum size wins over both.
+On a 1080p screen at the default text size, one item with an ordinary name and caption opens a small
+window, six show without scrolling, and twenty fill the 85% with a scrolling list.
+History's **Share as one page** and **Add to page draft** give the window its rows before it shows,
+so the desktop places it at that size. **Edit page** shows it once the page's rows are in the draft,
+or after 300 ms if they aren't yet (then it sizes itself when they arrive); while a screen capture has
+put.gd's windows hidden, it waits and comes back with them if the capture doesn't go ahead.
+Once that first sizing has settled (the first read of the draft, and one second measurement of lines
+that wrap), the window only grows while it's open: when items are added, or a note arrives after it
+was sized. Typing a caption or removing a row never moves the band. A size the person sets by
+dragging an edge stays the next time the window opens; maximizing or full screen is a state, not a
+chosen size, and restored, the window sizes itself again. `ui.page` state reports it as `window`
 (`width`, `height`, `sizeChosen`, `listScrolls`).
 
 ### How it stays in step with the resident
