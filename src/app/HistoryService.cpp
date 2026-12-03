@@ -324,7 +324,7 @@ bool sftpCleanupUnconfirmed(const QJsonObject& record,const Operation* op) {
 }
 QJsonObject HistoryService::pageAddable(const QJsonObject& record,const Operation* op,const QSet<QString>& active) {
  const auto no=[](const QString& reason){return QJsonObject{{"ok",false},{"reason",reason}};};
- if(record.value("mime").toString()==QLatin1String(OperationService::pageMime)||record.contains("page"))return no(QStringLiteral("Pages can't go on a page."));
+ if(record.value("mime").toString()==QLatin1String(OperationService::pageMime)||record.contains("page"))return no(QStringLiteral("Albums can't go in an album."));
  if(active.contains(record.value("operationId").toString())||record.value("uploadStatus").toString()=="uploading")return no(QStringLiteral("This upload is still running."));
  // put.gd's retained copy, then the local copy; no hashing here (the page job checks the SHA-256 while it reads).
  const auto* item=itemOf(op,record.value("id").toString());
@@ -335,8 +335,8 @@ QJsonObject HistoryService::pageAddable(const QJsonObject& record,const Operatio
  const bool hadFile=bytes>0||!record.value("sha256").toString().isEmpty()||(item&&(item->artifact.bytes>0||!item->artifact.sha256.isEmpty()))||QStringList{"uploaded","failed","unknown"}.contains(record.value("uploadStatus").toString());
  if(retained.isEmpty()&&local.path.isEmpty()&&!hadFile)return no(QStringLiteral("This entry has no file."));
  if(presentAt(retained,bytes))return {{"ok",true}};
- if(local.status=="saved"){if(presentAt(local.path,bytes))return {{"ok",true}};return no(QStringLiteral("The local copy moved or changed, so it can't go on a page."));}
- return no(QStringLiteral("put.gd's copy was cleaned up, so this can't go on a page. Turn on Keep a local copy to keep future uploads."));
+ if(local.status=="saved"){if(presentAt(local.path,bytes))return {{"ok",true}};return no(QStringLiteral("The local copy moved or changed, so it can't go in an album."));}
+ return no(QStringLiteral("put.gd's copy was cleaned up, so this can't go in an album. Turn on Keep a local copy to keep future uploads."));
 }
 QJsonArray HistoryService::livePages(const HistoryStore& store,const ProviderRegistry& providers,const QJsonArray& profiles,Error& e) {
  QJsonArray pages;OperationCache operations(store);

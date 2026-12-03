@@ -26,12 +26,12 @@ namespace {
 constexpr auto pageUsage="Usage: putgd-cli page share ID[:CAPTION]... [--title T] [--profile ID] [--encrypt [--passphrase-file FILE]], or putgd-cli page inspect ID";
 int runPageCommand(int argc,char** argv) {
  QCoreApplication app(argc,argv);QCoreApplication::setOrganizationName("putgd");QCoreApplication::setApplicationName("putgd-cli");QCoreApplication::setApplicationVersion(putgd::buildVersion());
- QCommandLineParser parser;parser.setApplicationDescription("Share History items as one page, or read a shared page");parser.addHelpOption();
- parser.addOption({"title","page share: the page's title (one line, at most 120 characters)","text"});parser.addOption({"profile","page share: the destination (default: the capture destination)","id"});
- parser.addOption({"encrypt","page share: encrypt the page"});parser.addOption({"passphrase-file","page share --encrypt: a file holding the passphrase","file"});
+ QCommandLineParser parser;parser.setApplicationDescription("Share History items as one album, or read a shared album");parser.addHelpOption();
+ parser.addOption({"title","page share: the album's title (one line, at most 120 characters)","text"});parser.addOption({"profile","page share: the destination (default: the capture destination)","id"});
+ parser.addOption({"encrypt","page share: encrypt the album"});parser.addOption({"passphrase-file","page share --encrypt: a file holding the passphrase","file"});
  parser.addOption({"socket","Session socket path","path"});parser.addOption({"request-id","Correlation ID","id"});
  parser.addPositionalArgument("page","This command","page");parser.addPositionalArgument("command","share or inspect","share|inspect");
- parser.addPositionalArgument("items","share: History IDs in page order, each with an optional :CAPTION (split at the first ':'); inspect: one page's History ID","ID[:CAPTION]...");
+ parser.addPositionalArgument("items","share: History IDs in album order, each with an optional :CAPTION (split at the first ':'); inspect: one album's History ID","ID[:CAPTION]...");
  const auto id=QUuid::createUuid().toString(QUuid::WithoutBraces);
  if(!parser.parse(app.arguments()))return putgd::cli::fail(id,"invalid_request",pageUsage);
  if(parser.isSet("help"))parser.showHelp(0);

@@ -96,16 +96,17 @@ void EncryptedLinksPanel::refresh() {
  const auto& reason=typeReason_;
  const bool passed=available();
  // #2118: what On needs and why, beside the choice, in plain words; the button below does it.
- // #2179: the check proves put.gd pages, plain or encrypted, so the lines speak of pages.
+ // #2179: the check proves put.gd's viewer pages, plain or encrypted, which encrypted links and albums both open in,
+ // so the lines speak of both (council 2026-12-02).
  QString text;
  if(!reason.isEmpty()){text=reason;if(mode()!="off")text+=QStringLiteral(" Until then, encrypted uploads here fail. Choose Off to upload without encryption.");}
- else if(passed)text=QStringLiteral("Test upload and link showed this destination opens put.gd pages in a browser over https.");
- else if(testing_)text=QStringLiteral("Testing upload, link and put.gd page…");
+ else if(passed)text=QStringLiteral("Test upload and link showed this destination opens put.gd's encrypted links and albums in a browser over https.");
+ else if(testing_)text=QStringLiteral("Testing upload, link and how put.gd's links open…");
  else {
-  if(checkState_=="failed"||checkState_=="unsupported")text=(checkReason_.isEmpty()?QStringLiteral("This destination didn't pass the put.gd page check."):checkReason_)+QStringLiteral(" Fix that, then select Test upload and link again.");
-  else if(checkState_=="changed")text=QStringLiteral("Needs Test upload and link again. The destination changed after its last put.gd page check.");
-  else if(connectionPassed_)text=QStringLiteral("Needs one more Test upload and link. Uploads work here, but the test hasn't checked that put.gd pages open in a browser over https.");
-  else text=QStringLiteral("Needs one passed Test upload and link first. The test checks that this destination opens put.gd pages in a browser over https.");
+  if(checkState_=="failed"||checkState_=="unsupported")text=(checkReason_.isEmpty()?QStringLiteral("This destination didn't pass the check for encrypted links and albums."):checkReason_)+QStringLiteral(" Fix that, then select Test upload and link again.");
+  else if(checkState_=="changed")text=QStringLiteral("Needs Test upload and link again. The destination changed after its last check for encrypted links and albums.");
+  else if(connectionPassed_)text=QStringLiteral("Needs one more Test upload and link. Uploads work here, but the test hasn't checked that put.gd's encrypted links and albums open in a browser over https.");
+  else text=QStringLiteral("Needs one passed Test upload and link first. The test checks that this destination opens put.gd's encrypted links and albums in a browser over https.");
   if(mode()!="off")text+=QStringLiteral(" Encrypted uploads here fail until it passes.");
  }
  state_->setText(text);
@@ -146,7 +147,7 @@ bool EncryptedLinksPanel::drive(const QJsonObject& command,QString* refusal) {
  }
  // #2118: the card's Test upload and link, as a click on it.
  if(action=="test"){
-  if(!testOffered()){*refusal=available()?QStringLiteral("Test upload and link already passed the put.gd page check here."):state_->text();return false;}
+  if(!testOffered()){*refusal=available()?QStringLiteral("Test upload and link already passed the check for encrypted links and albums here."):state_->text();return false;}
   if(testing_){*refusal=QStringLiteral("Test upload and link is already running.");return false;}
   if(!testStartable_){*refusal=QStringLiteral("Wait for destination setup to finish.");return false;}
   test_->click();return true;
