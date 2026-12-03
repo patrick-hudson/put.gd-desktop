@@ -211,11 +211,29 @@ def holding(lock, session, owner, purpose, minutes=LOCK_MINUTES, heartbeat=True,
 
 # The lab profile's app ----------------------------------------------------------------------
 
+# The first nightly whose Proton helper asks the keychain again after a refused read and has the
+# app start one fresh helper after an empty one (#1419). Older helpers lose about one check in
+# fifty to KDE's secret service, which fails ~1 new process in 100 (#1418, #2313).
+OLDEST_APP = (26, 1113)
+
+
+def require_current_app(version):
+    """Refuse a lab app built before OLDEST_APP; the check and lends must not fail for its age."""
+    base = str((version or {}).get('baseVersion', ''))
+    parts = base.split('.')
+    built = tuple(int(part) for part in parts[:2]) if len(parts) >= 2 and all(p.isdigit() for p in parts[:2]) else None
+    if built is None or built < OLDEST_APP:
+        raise LabFailure(f'The lab app is put.gd {base or "of unknown version"}, older than '
+                         f'{OLDEST_APP[0]}.{OLDEST_APP[1]}: its Proton helper fails now and then on '
+                         'a keychain fault it has no retry for (#2313). Run install-app with a current nightly')
+
+
 def app_root(registry):
     app = (registry or {}).get('app') or {}
     root = Path(app.get('root', ''))
     if not app.get('root') or not (root / launcher_name(root)).is_file():
         raise LabFailure('No extracted put.gd AppImage or package; run install-app first')
+    require_current_app(app.get('version'))
     return root
 
 
@@ -386,13 +404,14 @@ def desktop_environment():
 # Commands -----------------------------------------------------------------------------------
 
 def install_app(layout, package):
-    """Extract a put.gd AppImage (no FUSE) or nightly .deb (no apt, no system package) into the lab profile.
-    The .deb serves builders whose host libsecret needs a newer GLib than the AppImage bundles: there the
-    AppImage's Proton helper cannot load the keychain (Debian 13, Ubuntu 26.04)."""
+    """Extract a put.gd AppImage (no FUSE) or nightly .deb or .rpm (no system package) into the lab profile.
+    The .deb and .rpm serve builders whose host libsecret needs a newer GLib than the AppImage bundles: there
+    the AppImage's Proton helper cannot load the keychain (Debian 13, Ubuntu 26.04, Aurora's Fedora 45)."""
     source = Path(package).resolve()
-    kind = 'appimage' if source.name.endswith('.AppImage') else 'deb' if source.name.endswith('.deb') else None
+    kind = next((kind for kind, suffix in (('appimage', '.AppImage'), ('deb', '.deb'), ('rpm', '.rpm'))
+                 if source.name.endswith(suffix)), None)
     if kind is None or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._+~-]*', source.name) or not source.is_file():
-        raise LabFailure('Pass an existing .AppImage or .deb file')
+        raise LabFailure('Pass an existing .AppImage, .deb or .rpm file')
     layout.prepare()
     layout.private_directory(layout.apps)
     digest = lab.hash_file(source)
@@ -406,13 +425,21 @@ def install_app(layout, package):
             copy.chmod(0o700)
             subprocess.run([str(copy), '--appimage-extract'], cwd=staging, check=True, stdout=subprocess.DEVNULL)
             copy.unlink()
-        else:
+        elif kind == 'deb':
             subprocess.run(['dpkg-deb', '-x', str(source), str(staging / 'root')], check=True)
+        else:
+            (staging / 'root').mkdir()
+            with subprocess.Popen(['rpm2cpio', str(source)], stdout=subprocess.PIPE) as archive:
+                subprocess.run(['cpio', '-idm', '--quiet', '--no-absolute-filenames'], cwd=staging / 'root',
+                               stdin=archive.stdout, check=True)
+            if archive.returncode:
+                raise LabFailure(f'rpm2cpio could not read {source.name}')
         if target.exists():
             raise LabFailure(f'{target} exists without an extracted launcher; inspect it')
         staging.rename(target)
     version = json.loads(subprocess.run([str(root / launcher_name(root)), '--version-json'], capture_output=True,
                                         text=True, check=True).stdout)
+    require_current_app(version)
     registry = read_registry(layout) or {'schema': 1}
     registry['app'] = {'kind': kind, 'package': source.name, 'sha256': digest, 'root': str(root),
                        'version': version, 'installed': now_text()}

@@ -880,6 +880,26 @@ def standin_process(path, **kwargs):
     return process
 
 
+class LabAppAge(unittest.TestCase):
+    """The check and lends refuse a lab app whose helper has no keychain retry (#2313)."""
+
+    def registry(self, base_version):
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root)
+        (self.root / 'AppRun').touch()
+        return {'app': {'root': str(self.root), 'version': {'baseVersion': base_version}}}
+
+    def test_an_app_from_before_the_keychain_retry_is_refused_with_the_remedy(self):
+        for old in ('26.1023.1058', '26.1112.9999', '', 'dev'):
+            with self.subTest(old=old), self.assertRaisesRegex(proton.LabFailure, 'Run install-app'):
+                proton.app_root(self.registry(old))
+
+    def test_an_app_with_the_keychain_retry_is_used(self):
+        for current in ('26.1113.4757', '26.1203.8061', '27.101.1'):
+            with self.subTest(current=current):
+                self.assertEqual(proton.app_root(self.registry(current)), self.root)
+
+
 class QuitResidents(unittest.TestCase):
     def test_collection_waits_for_provider_processes_but_not_a_clipboard_keeper(self):
         """A resident or provider helper delays collection; a keeper does not."""
