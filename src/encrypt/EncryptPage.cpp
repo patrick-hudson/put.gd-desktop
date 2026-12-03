@@ -4,7 +4,7 @@
 #include <iterator>
 namespace putgd::encrypt {
 // Written by tools/encrypt/pin_viewer.py; a change to viewer.html changes it deliberately.
-const char viewerSha256[]="e50c62a89664fe9a71f4784a5340d4810826d5bf8faaa83666d3a3e67e430db6";
+const char viewerSha256[]="e656c3c868c7b9629fbc24ae0d3303f44c694d99d006e995a4ccfae657773652";
 // Written by tools/encrypt/pin_viewer.py: every viewer released before the current one, oldest
 // first, each kept as src/encrypt/viewers/<sha256>.html. Never remove one: links already shared
 // carry it.
@@ -12,6 +12,7 @@ const char* const earlierViewerSha256[]={
  // earlier-viewers-begin
  "3f271e733ddbb3ab7921d52a7dc8256a8eb6fdbb7a61409371a4961ef6f3d042",
  "46f1817328c4adfe9eaf34d91bc8044ea792aaec95c6d548cdea96fe566c0634",
+ "e50c62a89664fe9a71f4784a5340d4810826d5bf8faaa83666d3a3e67e430db6",
  // earlier-viewers-end
  nullptr};
 const int earlierViewerCount=int(std::size(earlierViewerSha256))-1;

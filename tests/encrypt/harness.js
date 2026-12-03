@@ -143,6 +143,22 @@
   // The plain form shows only pages: a single file in it opens nothing.
   d=await load("/plainfile/hello.html");st=await waitState(d);
   note("hello","plain form that isn't a page",st==="failed"&&status(d)==="This link is incomplete or damaged."&&!d.getElementById("save").href,st+" "+status(d));
+  // A large page on a slow link: while its data downloads it says it's opening, never that it didn't load,
+  // and it opens once the rest arrives. A page cut short, or whose script never runs, says it didn't load completely.
+  const cut="This page didn't load completely. Ask the sender for the link again.";
+  {frame.src="about:blank";for(let i=0;i<100;i++){await sleep(20);const x=frame.contentDocument;if(x&&x.URL==="about:blank")break}
+   frame.src="/pageslow/plainpage.html";let s=null;
+   for(let i=0;i<200&&!s;i++){await sleep(100);const x=frame.contentDocument;if(x&&x.URL!=="about:blank"&&new URL(x.URL).pathname==="/pageslow/plainpage.html"&&x.getElementById("status")&&status(x))s=x}
+   await sleep(500);
+   const shown=s?s.body.innerText:"";
+   note("plainpage","slow link: says it's opening while the data downloads",s&&s.readyState==="loading"&&status(s)==="Opening\u2026"&&!shown.includes("didn't load"),s&&s.readyState+" "+JSON.stringify(shown));
+   await fetch("/release",{method:"POST"});const ss=s?await waitState(s):"none";
+   note("plainpage","slow link: opens once the data is in",ss==="open"&&!s.body.innerText.includes("didn't load"),ss+" "+(s&&status(s)))}
+  d=await load("/pagecut/plainpage.html");st=await waitState(d);
+  note("plainpage","cut short: says it didn't load completely",st==="failed"&&status(d)===cut&&d.getElementById("status").className==="bad"&&!d.querySelector("#items>li"),st+" "+status(d));
+  d=await load("/pagenoscript/plainpage.html",x=>x.readyState==="complete",100);await sleep(300);
+  {const late=d.getElementById("late");
+   note("plainpage","script never ran: says it didn't load completely",!d.documentElement.dataset.state&&late&&late.getClientRects().length>0&&late.textContent===cut&&status(d)==="",d.body.innerText)}
  }catch(e){note("harness","ran",false,e&&e.stack||e)}
  await fetch("/result",{method:"POST",body:JSON.stringify({userAgent:navigator.userAgent,results})});
 })();

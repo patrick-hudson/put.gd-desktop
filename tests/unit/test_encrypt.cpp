@@ -314,6 +314,8 @@ private slots:
   QVERIFY(!encrypt::viewerShowsPages(encrypt::earlierViewerSha256[0]));QVERIFY(encrypt::viewerShowsPages(encrypt::viewerSha256));
   // The first viewer to show pages, released in nightly 26.1202.7925.
   QVERIFY(encrypt::viewerShowsPages("46f1817328c4adfe9eaf34d91bc8044ea792aaec95c6d548cdea96fe566c0634"));
+  // The album redesign's viewer (#2298), released in nightly 26.1203.8038.
+  QVERIFY(encrypt::viewerShowsPages("e50c62a89664fe9a71f4784a5340d4810826d5bf8faaa83666d3a3e67e430db6"));
   QVERIFY(!encrypt::viewerShowsPages(QByteArray(64,'0')));
   encrypt::ParsedPage parsed;QVERIFY(!encrypt::parsePage(encrypt::probePage(),parsed));QCOMPARE(parsed.viewerSha256,QByteArray(encrypt::viewerSha256));
  }
