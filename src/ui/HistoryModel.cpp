@@ -48,6 +48,17 @@ bool active(const QJsonObject& r){return Operation::activeState(r["operation"].t
 // link, or, failed or unknown, while a Retry takes it through preflight, a slot and its transfer again (it keeps that
 // status until it settles anew). An item's phase alone can be stale: a skipped file left in preflight, an uploaded one
 // left at "shared" are settled. A first-run failure left in preflight reads as running until its batch ends.
+// #2296: whether a file's phase is work going on now. OperationService sets "queued" right before a file waits for an
+// upload slot, whatever its status (pending, unknown or cancelled files are sent again), and "sharing" while it makes
+// its link; both are live. "reconciling" is left behind when the outcome settles, so it is live only while the status
+// is unsettled or unknown (a Retry reconciling an unknown upload). Any other working phase is live only while unsettled.
+bool liveWork(const QString& status,const QString& phase){
+ static const QStringList settled{"uploaded","skipped","conflict","local_only","failed","unknown","cancelled"};
+ static const QStringList working{"stored","preflight","preparing","uploading","finalizing","saving_local","encrypting"};
+ if(phase=="queued"||phase=="sharing")return true;
+ if(phase=="reconciling")return !settled.contains(status)||status=="unknown";
+ return !settled.contains(status)&&working.contains(phase);
+}
 QJsonObject shownOperation(const QJsonObject& r){
  auto op=r.value("operation").toObject();const auto item=r.value("item").toObject();if(item.isEmpty())return op;
  op["items"]=QJsonArray{item};
@@ -59,15 +70,11 @@ QJsonObject shownOperation(const QJsonObject& r){
  // still at its settled phase: its failed and unknown files wait with it. A file's own wait for an upload slot marks
  // that file "queued" (OperationService skips failed files there), so a failed file then stays settled.
  bool retryQueued=(status=="failed"||status=="unknown")&&op.value("phase").toString()=="queued";
- static const QStringList working{"stored","queued","preflight","preparing","uploading","finalizing","reconciling","sharing","saving_local","encrypting"};
- // #2296: a sibling counts as working only if its own work is live, judged as this file's is: a settled sibling's phase
- // can be stale (a skipped file left in preflight) unless it is reconciling or getting its link.
+ // #2296: only a sibling's live work counts, never a phase a settled sibling kept (a skipped file left in preflight).
  if(retryQueued)for(const auto& value:r.value("operation").toObject().value("items").toArray()){
-  const auto sibling=value.toObject();const auto siblingPhase=sibling.value("phase").toString();
-  const bool live=!settled.contains(sibling.value("uploadStatus").toString())||siblingPhase=="sharing"||siblingPhase=="reconciling";
-  if(live&&working.contains(siblingPhase))retryQueued=false;
+  const auto sibling=value.toObject();if(liveWork(sibling.value("uploadStatus").toString(),sibling.value("phase").toString()))retryQueued=false;
  }
- if(batchRunning&&(!settled.contains(status)||phase=="sharing"||phase=="reconciling"||retryQueued||((status=="failed"||status=="unknown")&&retrying.contains(phase)))){
+ if(batchRunning&&(!settled.contains(status)||liveWork(status,phase)||retryQueued||((status=="failed"||status=="unknown")&&retrying.contains(phase)))){
   // Before the batch uploads (copying, checking, a prompt) the batch's phase is every file's.
   static const QStringList uploadStage{"queued","preflight","preparing","uploading","finalizing","reconciling","sharing","saving_local","encrypting"};
   static const QHash<QString,QString> shown{{"stored","queued"},{"queued","queued"},{"preflight","preflight"},{"preparing","uploading"},{"uploading","uploading"},{"finalizing","uploading"},{"reconciling","uploading"},{"encrypting","uploading"},{"sharing","sharing"},{"saving_local","saving_local"}};
