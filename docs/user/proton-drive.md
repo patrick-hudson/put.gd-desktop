@@ -333,8 +333,8 @@ The `proton_lab.py` commands below take it themselves when it is free, and reuse
 when the same session already holds it.
 
 Aurora was added on 2026-10-29 with an independent sign-in. On that Atomic host,
-use `~/.local/bin/putgd-proton-lab` for the commands below: its installed adapter
-uses canonical `/var/home/patrick/putgd-lab/` paths and the prepared native app.
+`proton_lab.py` works as on the other builders (it resolves `/home` to `/var/home`);
+`~/.local/bin/putgd-proton-lab` runs the keep-alive copy of it.
 The [Aurora builder guide](../lab/remote-builders.md#aurora-amd-fedora-45-builder)
 records the build, keyring and keep-alive setup. Its host has QEMU and `dpkg`
 for guests, so it lends its session to VMs like the other builders.
@@ -371,7 +371,7 @@ The default collection is a **blank-password lab keyring**: gnome-keyring
   its collection was created through that interface and passes the synthetic
   check. The legacy bootstrap's compatibility fix is tracked in
   [#647](https://github.com/patrick-hudson/put.gd-desktop/issues/647); preserve the
-  existing collection and use the installed Aurora adapter.
+  existing collection.
 
 ### Commands
 
