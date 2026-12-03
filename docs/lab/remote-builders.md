@@ -1390,7 +1390,8 @@ evidence is in [the 2026-10-23 lab sessions](https://github.com/patrick-hudson/p
 | m74 | `putgd/proton/lab-m74` | gnome-keyring `putgd lab` | extracted AppImage | Cinnamon and GNOME goldens |
 | aurora-amd | `putgd/proton/lab-aurora-amd` | KWallet `putgd lab` | extracted fedora45 .rpm; use `putgd-proton-lab` | Cinnamon and GNOME goldens |
 
-The Proton session check and lends run this lab app, not the build under test. On
+The Proton session check runs this lab app, not the build under test; a lend only
+moves the session to a guest, which tests its own installed build. On
 2026-12-03 every builder's lab app moved to 26.1203.8061-nightly; the October builds
 before it had no keychain retry and lost about one check in fifty to KDE's secret
 service ([#2313](https://github.com/patrick-hudson/put.gd-desktop/issues/2313)).
