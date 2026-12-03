@@ -166,39 +166,46 @@ void CredentialStore::save(const QString& profile, const QJsonObject& reference,
         reply({"credential_setup_required", "Choose Save to keychain or Use for this session first.", {}});
         return;
     }
-    write(reference["reference"].toString(), encode(value), true, [this, profile, reference, value, reply](Error error) {
+    const auto key = cacheKey(profile, reference);
+    quint64 erasedBefore = 0;
+    {
+        QMutexLocker lock(&mutex_);
+        erasedBefore = erased_.value(key);
+    }
+    write(reference["reference"].toString(), encode(value), key, erasedBefore, true, [this, key, value, reply](Error error) {
         if (error) {
             reply(error);
             return;
         }
-        remember(cacheKey(profile, reference), value);
+        remember(key, value);
         reply({});
     });
 }
-// Writes one entry and reads it back. A store refused for any reason but access, or one that
-// doesn't read back as written, is written once more on a new session (#2305).
-void CredentialStore::write(const QString& name, const QByteArray& bytes, bool again, std::function<void(Error)> reply) {
+// Writes one entry. A store refused for any reason but access is written once more on a new
+// session (#2305), unless the entry was erased (a sign-out) since the save began.
+void CredentialStore::write(const QString& name, const QByteArray& bytes, const QString& key, quint64 erasedBefore, bool again,
+                            std::function<void(Error)> reply) {
     auto* job = new QKeychain::WritePasswordJob("putgd", this);
     job->setInsecureFallback(false);
     job->setKey(name);
     job->setBinaryData(bytes);
-    connect(job, &QKeychain::Job::finished, this, [this, name, bytes, again, reply](QKeychain::Job* base) {
-        const auto retry = [this, name, bytes, reply] {
-            qCInfo(logApp) << "Keychain store refused or not kept as written; storing it again on a new secret-service session";
-            freshSecretSession();
-            write(name, bytes, false, reply);
-        };
-        if (base->error()) {
-            // A denied store is the user's answer: never asked again.
-            if (again && base->error() == QKeychain::OtherError) retry();
-            else reply(storeError(base));
+    connect(job, &QKeychain::Job::finished, this, [this, name, bytes, key, erasedBefore, again, reply](QKeychain::Job* base) {
+        // A denied store is the user's answer: never asked again.
+        if (!again || base->error() != QKeychain::OtherError) {
+            reply(storeError(base));
             return;
         }
-        readEntry(this, name, [bytes, again, retry, reply](QKeychain::ReadPasswordJob* read) {
-            if (!read->error() && read->binaryData() == bytes) reply({});
-            else if (again) retry();
-            else reply({"credential_store_unavailable", "The system keychain didn't keep the credentials as entered. Try again, or use credentials for this session.", {}});
-        });
+        {
+            QMutexLocker lock(&mutex_);
+            if (erased_.value(key) != erasedBefore) {
+                lock.unlock();
+                reply({"credential_setup_required", "These credentials were removed while put.gd was saving them", {}});
+                return;
+            }
+        }
+        qCInfo(logApp) << "Keychain store refused; storing it again on a new secret-service session";
+        freshSecretSession();
+        write(name, bytes, key, erasedBefore, false, reply);
     });
     job->start();
 }

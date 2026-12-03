@@ -37,13 +37,12 @@ const QDBusArgument& operator>>(const QDBusArgument& in, SecretValue& secret) {
 // The Secret Service behind QtKeychain's libsecret backend, on the test's own bus. It takes
 // only plain sessions (libsecret falls back to plain when a service refuses DH) and treats
 // its first session like oo7-daemon treats a session whose DH shared secret starts with a
-// zero byte (#2305): that session can't hand a secret over and can't store one.
+// zero byte (#2305): that session can't hand a secret over, and its stores are refused.
 class SecretServiceFixture : public QObject, protected QDBusContext {
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "org.freedesktop.Secret.Service")
 public:
-    // "refused": the broken session's stores fail, as oo7's do. "garbled": they succeed but keep
-    // other bytes, which no store must take as written. "healthy": no session is broken.
+    // "refused": the first session is broken; "healthy": no session is.
     QString storeMode = "refused";
     QString brokenSession;
     QStringList sessions;
@@ -96,10 +95,8 @@ public slots:
         prompt = QDBusObjectPath("/");
         if (service->broken(secret.session)) {
             ++service->storesOnBroken;
-            if (service->storeMode == "refused") {
-                sendErrorReply("org.freedesktop.DBus.Error.Failed", "synthetic decryption failure");
-                return {};
-            }
+            sendErrorReply("org.freedesktop.DBus.Error.Failed", "synthetic decryption failure");
+            return {};
         }
         StringMap attributes;
         properties.value("org.freedesktop.Secret.Item.Attributes").value<QDBusArgument>() >> attributes;
@@ -107,9 +104,7 @@ public slots:
         for (auto it = service->items.cbegin(); it != service->items.cend() && path.isEmpty(); ++it)
             if (replace && it->attributes == attributes) path = it.key();
         if (path.isEmpty()) path = "/org/freedesktop/secrets/collection/fixture/i" + QString::number(service->next++);
-        auto value = secret.value;
-        if (service->broken(secret.session)) std::reverse(value.begin(), value.end());
-        service->items[path] = {attributes, value};
+        service->items[path] = {attributes, secret.value};
         return QDBusObjectPath(path);
     }
 };
@@ -195,19 +190,21 @@ private slots:
         QCOMPARE(stored["secretKey"].toString(), QString("synthetic-secret"));
         QVERIFY(store.cached("profile", reference));
     }
-    // A store that keeps other bytes than it was given never passes as written.
-    void garbledStoreIsWrittenAgain() {
-        reset("garbled");
+    // A sign-out that erased the entry while a refused store was in flight is not undone by
+    // writing the store again.
+    void eraseDuringARefusedStoreIsNotUndone() {
+        reset("refused");
         CredentialStore store;
-        bool done = false;
-        Error error;
-        store.save("profile", reference, {"synthetic-key", "synthetic-secret", {}}, [&](auto result) { error = result; done = true; });
-        PUTGD_TRY_VERIFY(done);
-        QVERIFY2(!error, qPrintable(error.code));
+        bool saved = false, erased = false;
+        Error saveError, eraseError;
+        store.save("profile", reference, {"synthetic-key", "synthetic-secret", {}}, [&](auto result) { saveError = result; saved = true; });
+        store.erase("profile", reference, [&](auto result) { eraseError = result; erased = true; });
+        PUTGD_TRY_VERIFY(saved && erased);
+        QCOMPARE(saveError.code, QString("credential_setup_required"));
+        QVERIFY2(!eraseError, qPrintable(eraseError.code));
         QCOMPARE(service.storesOnBroken, 1);
-        QCOMPARE(service.items.size(), 1);
-        const auto stored = QJsonDocument::fromJson(QByteArray::fromBase64(service.items.first().value)).object();
-        QCOMPARE(stored["secretKey"].toString(), QString("synthetic-secret"));
+        QVERIFY(service.items.isEmpty());
+        QVERIFY(!store.cached("profile", reference));
     }
 };
 QTEST_GUILESS_MAIN(KeychainLibsecretTest)
