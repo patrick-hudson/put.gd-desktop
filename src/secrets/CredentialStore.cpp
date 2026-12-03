@@ -172,12 +172,22 @@ void CredentialStore::save(const QString& profile, const QJsonObject& reference,
         QMutexLocker lock(&mutex_);
         erasedBefore = erased_.value(key);
     }
-    write(reference["reference"].toString(), encode(value), key, erasedBefore, true, [this, key, value, reply](Error error) {
+    write(reference["reference"].toString(), encode(value), key, erasedBefore, true, [this, key, value, erasedBefore, reply](Error error) mutable {
         if (error) {
             reply(error);
             return;
         }
-        remember(key, value);
+        {
+            // Erased (a sign-out) while this store was in flight: what it stored is not kept.
+            QMutexLocker lock(&mutex_);
+            if (erased_.value(key) != erasedBefore) {
+                lock.unlock();
+                reply({"credential_setup_required", "These credentials were removed while put.gd was saving them", {}});
+                return;
+            }
+            value.generation = ++generation_;
+            cache_.insert(key, std::move(value));
+        }
         reply({});
     });
 }

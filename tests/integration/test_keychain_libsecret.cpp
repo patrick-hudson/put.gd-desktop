@@ -1,11 +1,14 @@
 #include "secrets/CredentialStore.h"
 #include <QTest>
+#include <functional>
+#include <utility>
 #include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusContext>
 #include <QDBusMessage>
 #include <QDBusMetaType>
 #include <QDBusObjectPath>
+#include <QDBusVirtualObject>
 #include <QJsonDocument>
 #include <QTemporaryDir>
 #include "fixtures/Waits.h"
@@ -90,6 +93,8 @@ class CollectionFixture : public QObject, protected QDBusContext {
     Q_CLASSINFO("D-Bus Interface", "org.freedesktop.Secret.Collection")
 public:
     SecretServiceFixture* service = nullptr;
+    // Runs while a store is in flight, before the item is kept.
+    std::function<void()> duringStore;
 public slots:
     QDBusObjectPath CreateItem(const QVariantMap& properties, const SecretValue& secret, bool replace, QDBusObjectPath& prompt) {
         prompt = QDBusObjectPath("/");
@@ -98,6 +103,7 @@ public slots:
             sendErrorReply("org.freedesktop.DBus.Error.Failed", "synthetic decryption failure");
             return {};
         }
+        if (duringStore) std::exchange(duringStore, {})();
         StringMap attributes;
         properties.value("org.freedesktop.Secret.Item.Attributes").value<QDBusArgument>() >> attributes;
         QString path;
@@ -108,10 +114,23 @@ public slots:
         return QDBusObjectPath(path);
     }
 };
+// The stored items: a clear deletes each one it finds through org.freedesktop.Secret.Item.Delete.
+class ItemsFixture : public QDBusVirtualObject {
+public:
+    SecretServiceFixture* service = nullptr;
+    QString introspect(const QString&) const override { return {}; }
+    bool handleMessage(const QDBusMessage& message, const QDBusConnection& connection) override {
+        if (message.interface() != "org.freedesktop.Secret.Item" || message.member() != "Delete" || !service->items.remove(message.path()))
+            return false;
+        connection.send(message.createReply(QVariant::fromValue(QDBusObjectPath("/"))));
+        return true;
+    }
+};
 class KeychainLibsecretTest : public QObject {
     Q_OBJECT
     SecretServiceFixture service;
     CollectionFixture collection;
+    ItemsFixture items;
     QTemporaryDir directory;
     const QJsonObject reference{{"mode", "keychain"}, {"reference", "synthetic-reference"}};
     // Starts a case as a new resident would: libsecret opens its next session, the broken one.
@@ -141,10 +160,12 @@ private slots:
         qDBusRegisterMetaType<SecretMap>();
         qDBusRegisterMetaType<StringMap>();
         collection.service = &service;
+        items.service = &service;
         auto bus = QDBusConnection::sessionBus();
         QVERIFY(bus.registerObject("/org/freedesktop/secrets", &service, QDBusConnection::ExportAllSlots));
         // libsecret stores to the default alias's own path.
         QVERIFY(bus.registerObject("/org/freedesktop/secrets/aliases/default", &collection, QDBusConnection::ExportAllSlots));
+        QVERIFY(bus.registerVirtualObject("/org/freedesktop/secrets/collection/fixture", &items, QDBusConnection::SubPath));
         QVERIFY(bus.registerService("org.freedesktop.secrets"));
     }
     // A read the broken session answers with nothing is read again on a new session (#2305).
@@ -203,6 +224,20 @@ private slots:
         QCOMPARE(saveError.code, QString("credential_setup_required"));
         QVERIFY2(!eraseError, qPrintable(eraseError.code));
         QCOMPARE(service.storesOnBroken, 1);
+        QVERIFY(service.items.isEmpty());
+        QVERIFY(!store.cached("profile", reference));
+    }
+    // A sign-out while a store is in flight leaves nothing in the cache or the keychain.
+    void eraseDuringAStoreIsNotUndone() {
+        reset("healthy");
+        CredentialStore store;
+        bool saved = false, erased = false;
+        Error saveError, eraseError;
+        collection.duringStore = [&] { store.erase("profile", reference, [&](auto result) { eraseError = result; erased = true; }); };
+        store.save("profile", reference, {"synthetic-key", "synthetic-secret", {}}, [&](auto result) { saveError = result; saved = true; });
+        PUTGD_TRY_VERIFY(saved && erased);
+        QCOMPARE(saveError.code, QString("credential_setup_required"));
+        QVERIFY2(!eraseError, qPrintable(eraseError.code));
         QVERIFY(service.items.isEmpty());
         QVERIFY(!store.cached("profile", reference));
     }
