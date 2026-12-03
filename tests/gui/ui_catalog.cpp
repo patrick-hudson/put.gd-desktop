@@ -529,10 +529,13 @@ QJsonObject destination(const QString& id,const QString& label,const QString& pr
  return QJsonObject{{"profileId",id},{"label",label},{"provider",provider},{"check",QJsonObject{{"state",check}}},{"encrypt",QJsonObject{{"available",check=="passed"},{"mode",mode},{"passphraseLoaded",mode!="passphrase"}}},{"deletionUrl",deletionUrl}};
 }
 QJsonObject unavailable(const QString& id,const QString& label,const QString& provider,const QString& why){auto d=destination(id,label,provider,"untested");d["pageUnavailable"]=why;return d;}
-struct Item {QString name,type;qint64 bytes;QString caption,preview;bool available=true;QString reason;bool encryptedSource=false,protonSource=false;};
+// local: an image added from this computer, whose row names put.gd's own copy (council 2026-12-02).
+struct Item {QString name,type;qint64 bytes;QString caption,preview;bool available=true;QString reason;bool encryptedSource=false,protonSource=false,local=false;};
 QJsonObject answer(const QString& title,const QList<Item>& items,const QJsonArray& destinations,const QString& defaultProfile,const QJsonValue& encrypt=QJsonValue::Null,const QString& profile={}){
  QJsonArray rows,resolved;int n=0;
- for(const auto& item:items){++n;rows.append(QJsonObject{{"historyId",QString("synthetic-page-item-%1").arg(n)},{"caption",item.caption},{"name",item.name},{"type",item.type},{"bytes",item.bytes},{"sha256",QString(64,'0')}});
+ for(const auto& item:items){++n;
+  if(item.local)rows.append(QJsonObject{{"copyId",QString("%1").arg(n,32,10,QLatin1Char('0'))},{"caption",item.caption},{"name",item.name},{"type",item.type},{"bytes",item.bytes},{"sha256",QString(64,'0')}});
+  else rows.append(QJsonObject{{"historyId",QString("synthetic-page-item-%1").arg(n)},{"caption",item.caption},{"name",item.name},{"type",item.type},{"bytes",item.bytes},{"sha256",QString(64,'0')}});
   QJsonObject r{{"available",item.available},{"uploadedName",item.name},{"encryptedSource",item.encryptedSource},{"protonSource",item.protonSource},{"isVideo",item.type.startsWith("video/")}};
   if(!item.preview.isEmpty())r["previewPath"]=item.preview;if(!item.reason.isEmpty())r["reason"]=item.reason;resolved.append(r);}
  return QJsonObject{{"revision","synthetic-1"},{"draft",QJsonObject{{"title",title},{"profileId",profile},{"encrypt",encrypt},{"rows",rows},{"fromPage",""},{"editKind",""}}},{"rows",resolved},{"destinations",destinations},{"defaultProfileId",defaultProfile}};
@@ -752,15 +755,15 @@ int main(int argc,char** argv){
   // A shared S3 page with delete capabilities offers Delete from destination….
   if(!waitUntil([&]{auto* remove=view.findChild<QPushButton*>("deleteHistoryRemote");return remove&&remove->isVisible();})){qCritical("#2179 the shared page's inspector didn't offer Delete from destination…");return false;}
   if(!shoot("history-page-inspector"))return false;
-  drive({{"action","select"},{"ids",QJsonArray{"synthetic-page-failed-file"}}});if(!waitUntil([&]{return pageState()["inspector"].toObject()["recovery"].toString()=="Edit page";})||!shoot("history-page-failed"))return false;
-  // A page draft of four rows, as ui.snapshot reports it: Page draft (4) in the header, Add to page draft, and
-  // an item's reason it can't go on a page.
+  drive({{"action","select"},{"ids",QJsonArray{"synthetic-page-failed-file"}}});if(!waitUntil([&]{return pageState()["inspector"].toObject()["recovery"].toString()=="Edit album";})||!shoot("history-page-failed"))return false;
+  // An unfinished album of four rows, as ui.snapshot reports it: Add to unfinished album, and an item's reason it
+  // can't go in an album. History has no draft button (council 2026-12-02); the bar and the tray carry the count.
   {QJsonObject snapshot;pageFixture.server.dispatch({{"schemaVersion",1},{"requestId","page-draft"},{"session",pageFixture.server.socketPath()},{"method","ui.snapshot"},{"params",QJsonObject{}}},[&](Error error,QJsonObject data){if(!error)snapshot=data;});if(!waitUntil([&]{return !snapshot.isEmpty();}))return false;
    snapshot["pageDraft"]=QJsonObject{{"revision",7},{"rows",4}};pageFixture.session.applySnapshot(snapshot);}
   drive({{"action","select"},{"ids",QJsonArray{"synthetic-page-pdf-file"}}});if(!waitUntil([&]{return !pageState()["inspector"].toObject()["unavailableReason"].toString().isEmpty();})){qCritical("#2179 no pageAddable reason for an item with no copy left");return false;}if(!shoot("history-page-unavailable"))return false;
-  drive({{"action","clearSelection"}});if(!waitUntil([&]{return pageState()["draftButton"].toObject()["visible"].toBool();})||!shoot("history-page-draft-header"))return false;
-  drive({{"action","select"},{"ids",QJsonArray{"synthetic-page-notes-file","synthetic-page-untitled-file"}}});drive({{"action","closeDetails"}});if(!waitUntil([&]{const auto action=pageState()["action"].toObject();return action["label"]=="Add to page draft"&&action["enabled"].toBool();})||!shoot("history-page-add-to-draft"))return false;
-  drive({{"action","clearSelection"}});view.resize(1060,680);drive({{"action","inspect"}});if(!shoot("history-page-draft-narrow"))return false;view.resize(1440,960);
+  drive({{"action","clearSelection"}});if(!waitUntil([&]{return pageState()["unfinishedAlbumRows"].toInt()==4;}))return false;
+  drive({{"action","select"},{"ids",QJsonArray{"synthetic-page-notes-file","synthetic-page-untitled-file"}}});drive({{"action","closeDetails"}});if(!waitUntil([&]{const auto action=pageState()["action"].toObject();return action["label"]=="Add to unfinished album"&&action["enabled"].toBool();})||!shoot("history-page-add-to-draft"))return false;
+  drive({{"action","clearSelection"}});
   // The gallery: the badge sits at the picture's lower right, opposite the recovery action.
   drive({{"action","setView"},{"view","gallery"}});if(!shoot("history-page-gallery"))return false;drive({{"action","setView"},{"view","list"}});
   if(!capture)return true;
@@ -805,6 +808,15 @@ int main(int argc,char** argv){
   const QList<Item> large{{"clip.webm","video/webm",52LL*1024*1024,"The whole reset, start to finish.",preview(3)},{"capture-1.png","image/png",12LL*1024*1024,{},preview(4)},{"capture-2.png","image/png",7LL*1024*1024+200*1024,{},preview(5)}};
   if(!grabComposer("page-composer-over-limit",pagecatalog::answer("Reset a destination",large,{team},"synthetic-team",false)))return false;
   if(!grabComposer("page-composer-empty",pagecatalog::answer({},{},{team,proton},"synthetic-team")))return false;
+  // Council 2026-12-02: Make an album from images… chose four images and they are being copied (past 400 ms).
+  if(!grabComposer("page-composer-adding",pagecatalog::answer({},{},{team,proton},"synthetic-team"),{},[](PageComposer& c){c.addImages({"/home/synthetic/Pictures/a.png","/home/synthetic/Pictures/b.png","/home/synthetic/Pictures/c.png","/home/synthetic/Pictures/d.png"});}))return false;
+  // An unfinished album from Edit as new album, with images from this computer added to it: the quiet line names the
+  // album it came from, Add images… sits beside it, and the add's left-out files are named.
+  {QList<Item> local{guide[0],{"whiteboard.jpg","image/jpeg",2300000,"The plan on the whiteboard.",preview(6)},{"diagram.png","image/png",410000,{},preview(7)}};local[1].local=true;local[2].local=true;
+   auto unfinished=pagecatalog::answer("Reset a destination, second take",local,{team,proton},"synthetic-team",false,"synthetic-team");
+   auto draft=unfinished["draft"].toObject();draft["editKind"]="editAsNew";draft["fromPage"]="synthetic-page-reset-file";draft["fromTitle"]="Reset a destination";unfinished["draft"]=draft;
+   unfinished["added"]=2;unfinished["leftOut"]=QJsonArray{QJsonObject{{"path","/home/synthetic/Pictures/notes.txt"},{"name","notes.txt"},{"reason","not_image"}},QJsonObject{{"path","/home/synthetic/Pictures/panorama.png"},{"name","panorama.png"},{"reason","over_size_limit"},{"limitBytes",double(64LL*1024*1024)}}};
+   if(!grabComposer("page-composer-unfinished",unfinished,[&](PageComposer& c){c.showAdded(unfinished);}))return false;}
   // Proton Drive is the default and can't show pages, so the page goes to the first one that can; an item from
   // Proton Drive on a page that isn't encrypted is said under the band.
   QList<Item> fromProton{guide[0],guide[1]};fromProton[1].protonSource=true;

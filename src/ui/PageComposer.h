@@ -11,12 +11,12 @@
 #include <QImage>
 #include <functional>
 #include <optional>
-class QLabel;class QLineEdit;class QPushButton;class QScrollArea;class QStackedWidget;class QVBoxLayout;class QHBoxLayout;class QBoxLayout;class QTimer;class QComboBox;
+class QLabel;class QLineEdit;class QDragEnterEvent;class QDragMoveEvent;class QDropEvent;class QPushButton;class QScrollArea;class QStackedWidget;class QVBoxLayout;class QHBoxLayout;class QBoxLayout;class QTimer;class QComboBox;
 namespace putgd {
 namespace Ui { class ActivityStrip;class WindowHeader; }
 namespace page { class RowWidget;class RowList;class BlockingLine;class NoteLine;class DestinationBox; }
-// #2179 Share as one page: the composer, a sovereign window ("Share as one page — put.gd") over the one
-// page draft the resident keeps. The window holds no draft of its own beyond edits on their way to the
+// #2179 Share as one page, called an album wherever people see it (council 2026-12-02): the composer, a sovereign
+// window ("Album — put.gd") over the one page draft (the unfinished album) the resident keeps. The window holds no draft of its own beyond edits on their way to the
 // resident: every change goes to page.draft set, and every page.draftChanged, destination check or
 // passphrase change re-reads page.draft get, so agents, History and this window always agree.
 class PageComposer final:public QWidget {
@@ -37,6 +37,10 @@ public:
  void editPage(const QString& historyId,std::function<void(Error)> done={},std::optional<bool> asNew={});
  // The draft came back from a page that didn't share (Cancel at the sensitive text check).
  void showReturned();
+ // Council 2026-12-02: images from this computer go into the album (page.addToDraft {paths}): "Adding N images…" while
+ // the copies take longer than 400 ms, then the add's lines as History's adds have. `reply` gets the window's state
+ // with the add's added, leftOut and overLimit.
+ void addImages(const QStringList& paths,std::function<void(Error,QJsonObject)> reply={});
  // ui.page: drives the window as its controls do and answers its state (see state()).
  void command(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
  QJsonObject state() const;
@@ -71,8 +75,15 @@ signals:
  void destinationsRequested(const QString& profileId,const QString& focus);
  // The resident accepted Share: the window closes, the page is an ordinary operation.
  void shared(const QString& operationId);
+ // Add images… (the empty state's, or the header's once the album has items): the controller opens the picker.
+ void addImagesRequested();
+ // Files dropped on the window: the controller adds them (addImages) as it does the picker's.
+ void imagesDropped(const QStringList& paths);
 protected:
  void keyPressEvent(QKeyEvent*) override;
+ void dragEnterEvent(QDragEnterEvent*) override;
+ void dragMoveEvent(QDragMoveEvent*) override;
+ void dropEvent(QDropEvent*) override;
  void resizeEvent(QResizeEvent*) override;
  void showEvent(QShowEvent*) override;
  void hideEvent(QHideEvent*) override;
@@ -162,6 +173,10 @@ private:
  UiSession& session_;
  Ui::WindowHeader* header_=nullptr;QVBoxLayout* top_=nullptr;
  QLineEdit* title_=nullptr;QLabel* keeps_=nullptr;
+ // "Unfinished album · not shared yet" and the header's Add images… (council 2026-12-02).
+ QLabel* unfinished_=nullptr;QPushButton* addImages_=nullptr;void updateUnfinished();
+ // Adds of images on their way (adding_), the last one's count, and whether "Adding N images…" shows yet.
+ int adding_=0,addingCount_=0;bool addingShown_=false;QTimer* addingDelay_=nullptr;
  QStackedWidget* stack_=nullptr;QScrollArea* scroll_=nullptr;page::RowList* list_=nullptr;QVBoxLayout* rowsLayout_=nullptr;QWidget* empty_=nullptr;
  QWidget* blockingBox_=nullptr;QVBoxLayout* blockingLayout_=nullptr;
  QWidget* band_=nullptr;QBoxLayout* bandLayout_=nullptr;QHBoxLayout *firstRow_=nullptr,*secondRow_=nullptr;bool bandWrapped_=false;

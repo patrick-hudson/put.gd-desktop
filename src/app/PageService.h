@@ -4,7 +4,8 @@
 #include <QSet>
 #include <memory>
 namespace putgd {
-// Share as one page (#2179): the page draft, page.share, page.inspect and page.addToDraft.
+// Share as one page (#2179), called an album wherever people see it (council 2026-12-02): the draft (the unfinished
+// album), page.share, page.inspect and page.addToDraft.
 //
 // There is one draft. The resident is its only writer (the composer window and agents change it through these
 // methods); it is kept in the data folder as page-draft.json with a revision that grows on every change. Each
@@ -22,6 +23,18 @@ public:
  // page.draft get, set (with the revision it was based on) and discard.
  void draft(const QString& action,const QJsonObject& params,JsonReply);
  void addToDraft(const QStringList& historyIds,JsonReply);
+ // Albums from local images (council 2026-12-02): page.addToDraft {paths}. Each image is copied and hashed into the
+ // draft's own private folder (copiesFolder()); its row holds the copy's ID and SHA-256, never a path. Images only, by
+ // content (imageType); folders, unreadable, empty and other files, and bytes past the album limit, are left out by name.
+ void addImages(const QStringList& paths,JsonReply);
+ static constexpr int maximumPaths=500;
+ // The draft's copies: one file per copy ID, owner-only, in put.gd's data folder. A copy goes once the saved draft no
+ // longer names it and no add or share is using it (sweepCopies()).
+ QString copiesFolder() const {return copiesRoot_;}
+ // The image type of a file's first bytes (at least 64), one of the types the viewer shows inline; empty when it isn't one.
+ static QString imageType(const QByteArray& head);
+ // A copy ID as the resident issues it: 32 lower-case hex digits.
+ static bool copyId(const QString&);
  // What ui.snapshot carries: {revision, rows, typed}. typed: the draft holds typed work (a title, or a caption), so
  // it counts as a draft even without rows.
  QJsonObject snapshot() const {return {{"revision",double(revision_)},{"rows",draft_.value("rows").toArray().size()},{"typed",typed()}};}
@@ -34,7 +47,8 @@ public:
  void setAnswerGateForTesting(std::function<void()> gate) {answerGateForTesting_=std::move(gate);}
  // Tests: runs on the worker that looks up a share's items, before it does, so a test can hold it there (a stalled lookup).
  void setAdmissionGateForTesting(std::function<void()> gate) {admissionGateForTesting_=std::move(gate);}
- // The draft's shape, as page.draft set takes it; invalid_request when it is wrong.
+ // The draft's shape, as page.draft set takes it; invalid_request when it is wrong. A copy row names only a copy ID and
+ // its SHA-256; whether put.gd made that copy is checked by page.draft set itself (knownCopies).
  static Error validateDraft(const QJsonObject&);
  // #2179: every row of the draft has a rowId, the resident's own name for it. rowIds come only from a counter kept
  // with the draft (across restarts), so none is ever given out twice. A row keeps the rowId it carries only when
@@ -78,6 +92,25 @@ private:
  void conflict(JsonReply);
  // The draft is no longer `snapshot` at `revision`: another revision, or other rows (rowId and source) or order.
  bool moved(const QJsonObject& snapshot,qint64 revision) const;
+ // The draft's copies (council 2026-12-02). copies_: every copy this resident made or read back with the saved draft, by
+ // copy ID, with its SHA-256, size and type; page.draft set takes a copy row only when it names one of these with its own
+ // SHA-256, and takes its size and type from here. pendingCopies_: copies an add is making, not yet in a saved draft.
+ // heldCopies_: copies a share of the draft is reading until its page holds its own (counted).
+ struct Copy {QString sha256,type;qint64 bytes=0;};
+ QHash<QString,Copy> copies_;QSet<QString> pendingCopies_;QHash<QString,int> heldCopies_;
+ QString copiesRoot_;
+ // The saved draft was read (or there was none): until then no copy is swept, so a draft that couldn't be read once
+ // never loses its copies.
+ bool draftRead_=true;
+ static QStringList copyIdsOf(const QJsonArray& rows);
+ // Every copy row of a draft an agent or the window sets names a copy put.gd made, with its SHA-256; its size and type
+ // are put.gd's own.
+ Error knownCopies(QJsonObject& draft) const;
+ // Deletes every copy file the saved draft doesn't name and no add or share is using. After every saved change, and at
+ // startup once the draft is read.
+ void sweepCopies();
+ void holdCopies(const QStringList& ids){for(const auto& id:ids)++heldCopies_[id];}
+ void releaseCopies(const QStringList& ids){for(const auto& id:ids){auto it=heldCopies_.find(id);if(it!=heldCopies_.end()&&--*it<=0)heldCopies_.erase(it);}sweepCopies();}
  OperationService& operations_;
  QString path_;
  QJsonObject draft_;

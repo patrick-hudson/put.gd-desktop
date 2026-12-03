@@ -70,6 +70,9 @@ PageComposer* UiApplicationController::composer(){
  if(page_)return page_.get();
  page_=std::make_unique<PageComposer>(session_);page_->installEventFilter(this);
  connect(page_.get(),&PageComposer::historyRequested,this,[this]{if(auto* window=view("history")){openViews_.insert(window);window->show();window->raise();window->activateWindow();}});
+ // Council 2026-12-02: the composer's Add images… opens the picker; files dropped on it go in as the picker's do.
+ connect(page_.get(),&PageComposer::addImagesRequested,this,&UiApplicationController::chooseAlbumImages);
+ connect(page_.get(),&PageComposer::imagesDropped,this,&UiApplicationController::addAlbumImages);
  // Open Destinations: that destination's Encrypted links card, focused on what the reason needs; with no
  // destination that can show a page, Settings → Destinations.
  connect(page_.get(),&PageComposer::destinationsRequested,this,[this](const QString& profileId,const QString& focus){
@@ -79,8 +82,6 @@ PageComposer* UiApplicationController::composer(){
  });
  return page_.get();
 }
-// album core (worker A) replaces this stub
-void UiApplicationController::addAlbumImages(const QStringList& paths){ Q_UNUSED(paths); }
 void UiApplicationController::chooseAlbumImages(){
  if(exiting_||quitting_||closing_)return;
  // The picker needs put.gd's window to exist; view() makes it (hidden) and comes back here.
@@ -99,6 +100,12 @@ void UiApplicationController::uploadRefused(const Error& error){
  notify(error);
 }
 void UiApplicationController::showComposer(){auto* page=composer();openViews_.insert(page);page->show();page->raise();page->activateWindow();}
+// Council 2026-12-02: images from this computer go into the unfinished album; the composer opens or is raised at once
+// and says what is happening.
+void UiApplicationController::addAlbumImages(const QStringList& paths){
+ if(paths.isEmpty()||exiting_||quitting_)return;
+ composer()->addImages(paths);showComposer();
+}
 QWidget* UiApplicationController::view(const QString& name){
  if(name.startsWith("historyCancelAll:")||name=="historyFailed"||name.startsWith("actionRecovery:")||name.startsWith("errors:")||name.startsWith("encryptedLinks:")||QStringList{"settings","updates","history","activity","destinations","editFile","captureSettings","errors","uploadFiles","uploadFiles:encrypted","albumImages"}.contains(name)){
   if(!main_){

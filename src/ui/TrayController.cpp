@@ -472,7 +472,7 @@ QString TrayController::completionTitle(const QJsonObject& operation) {
  const bool copiedEncrypted=copyInfo.contains("encrypted")?copyInfo["encrypted"].toBool():encrypted;
  const int copiedLinks=copyInfo.contains("copied")?copyInfo["copied"].toInt():int(items.size());
  // #2179: a page says "page" where an upload says "link"; not copied, it keeps the upload's wording.
- if(!problem&&operation["action"]=="page")return operation["copyStatus"]=="copied"?QString(copiedEncrypted?"Encrypted page link copied":"Page link copied"):QString("Upload complete");
+ if(!problem&&operation["action"]=="page")return operation["copyStatus"]=="copied"?QString(copiedEncrypted?"Encrypted album link copied":"Album link copied"):QString("Upload complete");
  if(!problem)return localOnly?QString("Saved locally"):copiedEncrypted&&operation["copyStatus"]=="copied"?QString(copiedLinks>1?"Encrypted links copied":"Encrypted link copied"):QString("Upload complete");
  if((localFailed&&localOnly)||operation["error"].toObject()["code"]=="archive_failed")return "Local save failed";
  return "Finished with errors";
@@ -496,7 +496,7 @@ QString TrayController::completionMessage(const QJsonObject& operation,bool hasL
  const bool copiedEncrypted=copyInfo.contains("encrypted")?copyInfo["encrypted"].toBool():encrypted;
  const QString oneAtATime=links>1&&copyInfo["separately"].toBool()?QStringLiteral(" one at a time"):QString();
  const bool page=operation["action"]=="page";
- QString copied=copy=="copied"&&page?(copiedEncrypted?QStringLiteral("Encrypted page link copied to clipboard."):QStringLiteral("Page link copied to clipboard."))+(copiedEncrypted&&passphrase?QStringLiteral(" Send the passphrase separately."):QString()):
+ QString copied=copy=="copied"&&page?(copiedEncrypted?QStringLiteral("Encrypted album link copied to clipboard."):QStringLiteral("Album link copied to clipboard."))+(copiedEncrypted&&passphrase?QStringLiteral(" Send the passphrase separately."):QString()):
   copy=="copied"?(localOnly?"Result copied to clipboard.":copiedEncrypted?(links>1?QStringLiteral("%1 encrypted links copied to clipboard%2.").arg(links).arg(oneAtATime):QStringLiteral("Encrypted link copied to clipboard."))+(passphrase?QStringLiteral(" Send the passphrase separately."):QString()):links>1?QStringLiteral("%1 links copied to clipboard%2.").arg(links).arg(oneAtATime):QStringLiteral("Link copied to clipboard.")):copy=="failed"?(localOnly?"Couldn't copy the result.":wanted>1?"Couldn't copy the links.":"Couldn't copy the link."):
   copy=="suppressed"?(localOnly?"Result not copied because your clipboard changed. Copy it from History.":wanted>1?"Links not copied because your clipboard changed. Copy them from History.":"Link not copied because your clipboard changed. Copy it from History."):
   // #2289: each_link copied some of several links, then a clipboard change or a failed copy stopped the rest.

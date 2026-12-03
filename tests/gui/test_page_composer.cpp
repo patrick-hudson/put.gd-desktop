@@ -149,20 +149,20 @@ private slots:
  void shareDisabledReasonsAndLiveEnabling(){
   Harness h({"a.png"},"untested");QVERIFY(h.open());
   auto* share=h.composer.findChild<QPushButton*>("pageShare");QVERIFY(share);
-  const auto reason=QString("Run Test upload and link for Team bucket (S3). It must pass before you can share a page.");
+  const auto reason=QString("Run Test upload and link for Team bucket (S3). It must pass before you can share an album.");
   PUTGD_TRY_VERIFY(!share->isEnabled());QCOMPARE(share->toolTip(),reason);QCOMPARE(share->accessibleDescription(),reason);
   QCOMPARE(h.composer.state().value("shareReason").toString(),reason);
   // A passed Test reaches the window as a destination status change; it reads the draft again.
   h.resident.destinations={destination("team","passed")};
   h.session.applySnapshot({{"destinationStatus",QJsonObject{{"team",QJsonObject{{"state","passed"}}}}}});
-  PUTGD_TRY_VERIFY(share->isEnabled());QCOMPARE(share->toolTip(),QString("Share page (Ctrl+Enter)"));
+  PUTGD_TRY_VERIFY(share->isEnabled());QCOMPARE(share->toolTip(),QString("Share album (Ctrl+Enter)"));
   // A row with no copy and a page over 64 MB each disable it again, with their own reasons.
   h.resident.items["a.png"]=item("a.png",1000,false);h.resident.draft["title"]="t";++h.resident.revision;h.composer.load();
   PUTGD_TRY_COMPARE(h.composer.state().value("shareReason").toString(),QString("1 item has no copy left."));
   h.resident.items["a.png"]=item("a.png",70LL*1024*1024);auto rows=h.resident.draft.value("rows").toArray();auto row=rows[0].toObject();row["bytes"]=70LL*1024*1024;rows[0]=row;h.resident.draft["rows"]=rows;++h.resident.revision;h.composer.load();
   // One item over the limit by itself is named and never suggested for removal: that would empty the page (council
   // round 5).
-  PUTGD_TRY_COMPARE(h.composer.state().value("shareReason").toString(),QStringLiteral("a.png (70\u00a0MB) is over the 64 MB page limit, so it can't go on a page. Share it on its own."));
+  PUTGD_TRY_COMPARE(h.composer.state().value("shareReason").toString(),QStringLiteral("a.png (70\u00a0MB) is over the 64 MB album limit, so it can't go in an album. Share it on its own."));
   QVERIFY(!h.composer.state().value("blocking").toArray().first().toObject().contains("actionLabel"));
   QVERIFY(!share->isEnabled());
  }
@@ -174,7 +174,7 @@ private slots:
   PUTGD_TRY_VERIFY(encrypt->isChecked());QVERIFY(!h.composer.state().value("encrypt").toObject().value("userChoice").toBool());
   // Turned off by the user: kept in the draft, so adding items or reopening doesn't turn it back on.
   encrypt->click();PUTGD_TRY_COMPARE(h.resident.draft.value("encrypt"),QJsonValue(false));
-  {bool said=false;for(const auto& note:h.composer.state().value("notes").toArray())said|=note.toObject().value("text").toString().contains("This page isn't encrypted.");QVERIFY(said);}
+  {bool said=false;for(const auto& note:h.composer.state().value("notes").toArray())said|=note.toObject().value("text").toString().contains("This album isn't encrypted.");QVERIFY(said);}
   h.composer.load();PUTGD_VERIFY_STEADY(!encrypt->isChecked(),100);
   // On again, then the destination can no longer encrypt: Share is disabled with the reason, Encrypt stays on, and
   // Share sends nothing.
@@ -191,9 +191,9 @@ private slots:
  }
  // Discard draft asks only when there's typed work (a title or a caption) and keeps it on Cancel.
  void discardAsksOnlyWithTypedText(){
-  {Harness h;QVERIFY(h.open());auto* discard=h.composer.findChild<QPushButton*>("pageDiscard");PUTGD_TRY_VERIFY(discard->isEnabled());QCOMPARE(discard->text(),QString("Discard draft"));
+  {Harness h;QVERIFY(h.open());auto* discard=h.composer.findChild<QPushButton*>("pageDiscard");PUTGD_TRY_VERIFY(discard->isEnabled());QCOMPARE(discard->text(),QString("Discard album"));
    discard->click();PUTGD_TRY_VERIFY(h.resident.methods().contains("page.draft:discard"));}
-  {Harness h;h.resident.draft["title"]="Reset a destination";QVERIFY(h.open());auto* discard=h.composer.findChild<QPushButton*>("pageDiscard");PUTGD_TRY_COMPARE(discard->text(),QString("Discard draft…"));
+  {Harness h;h.resident.draft["title"]="Reset a destination";QVERIFY(h.open());auto* discard=h.composer.findChild<QPushButton*>("pageDiscard");PUTGD_TRY_COMPARE(discard->text(),QString("Discard album…"));
    bool asked=false;answerQuestion({},&asked);discard->click();QVERIFY(asked);PUTGD_VERIFY_STEADY(!h.resident.methods().contains("page.draft:discard"),100);QCOMPARE(h.resident.draft.value("title").toString(),QString("Reset a destination"));
    answerQuestion("Discard");discard->click();PUTGD_TRY_VERIFY(h.resident.methods().contains("page.draft:discard"));}
  }
@@ -221,7 +221,7 @@ private slots:
   QVERIFY(h.resident.shared.isEmpty());QVERIFY(h.composer.isVisible());
   PUTGD_TRY_COMPARE(h.resident.draft.value("rows").toArray().first().toObject().value("caption").toString(),QString("Mine"));
   QCOMPARE(h.captions()[0]->toPlainText(),QString("Mine"));
-  QCOMPARE(h.composer.state().value("blocking").toArray().last().toObject().value("text").toString(),QString("The draft changed. Your edits are kept. Check it, then select Share again."));
+  QCOMPARE(h.composer.state().value("blocking").toArray().last().toObject().value("text").toString(),QString("The album changed. Your edits are kept. Check it, then select Share again."));
   // A change the window hasn't read yet, with nothing typed: the share is refused too.
   h.resident.changeElsewhere("Newer");out=h.command({{"action","share"}});QCOMPARE(out.value("error").toString(),QString("page_draft_conflict"));QVERIFY(h.resident.shared.isEmpty());
   PUTGD_TRY_COMPARE(h.captions()[0]->toPlainText(),QString("Newer"));
@@ -664,7 +664,7 @@ private slots:
  void aFailedFirstReadIsTriedAgain(){
   Harness h;h.resident.failGets=1;h.composer.show();
   PUTGD_TRY_VERIFY(h.resident.methods().contains("page.draft:get"));QCoreApplication::processEvents();
-  bool said=false;for(const auto& v:h.composer.state().value("notes").toArray())said|=v.toObject().value("text").toString().startsWith("Couldn't read the page draft");
+  bool said=false;for(const auto& v:h.composer.state().value("notes").toArray())said|=v.toObject().value("text").toString().startsWith("Couldn't read the album");
   QVERIFY(said);QVERIFY(!h.composer.state().value("loaded").toBool());
   auto* title=h.composer.findChild<QLineEdit*>("pageTitle");title->setFocus();QTest::keyClicks(title,"Early");
   PUTGD_TRY_VERIFY(h.composer.state().value("loaded").toBool());
@@ -679,11 +679,11 @@ private slots:
   auto broken=destination("team","passed");broken["pageUnavailable"]="This destination type can't show put.gd pages.";
   h.resident.destinations={broken,other};h.resident.defaultProfile="other";QVERIFY(h.open());
   const auto state=h.composer.state();QCOMPARE(state.value("destination").toObject().value("profileId").toString(),QString("team"));
-  QVERIFY(!state.value("shareEnabled").toBool());QVERIFY(state.value("shareReason").toString().contains("can't show a page any more"));
+  QVERIFY(!state.value("shareEnabled").toBool());QVERIFY(state.value("shareReason").toString().contains("can't show an album any more"));
   QCOMPARE(h.command({{"action","share"}}).value("error").toString(),QString("control_unavailable"));QVERIFY(h.resident.shared.isEmpty());
   // Gone from Settings altogether: still not switched.
   h.resident.destinations={other};h.composer.load();
-  PUTGD_TRY_VERIFY(h.composer.state().value("shareReason").toString().startsWith("The destination this draft was going to is gone."));
+  PUTGD_TRY_VERIFY(h.composer.state().value("shareReason").toString().startsWith("The destination this album was going to is gone."));
   QCOMPARE(h.composer.state().value("destination").toObject().value("profileId").toString(),QString("team"));QVERIFY(h.resident.shared.isEmpty());
  }
  // ui.page: every action the window offers, as an agent drives it; questions are answered, then acted on with confirm.

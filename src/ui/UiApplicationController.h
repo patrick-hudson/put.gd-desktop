@@ -17,13 +17,12 @@ public:
  ~UiApplicationController() override;
  // The notice an error the window can't show in place opens (not yet shown; it deletes itself when closed).
  static QMessageBox* errorNotice(QWidget* parent,const Error&);
- // Council 2026-12-02, launchers (worker L): Make an album from images… opens the multi-select image picker
- // (for the composer when it shows, else put.gd's window) and passes the chosen paths to addAlbumImages. A cancel
- // changes nothing. The bar's ▾, the tray row, ui.show albumImages and the composer's Add images… run it.
- void chooseAlbumImages();
- // album core (worker A) replaces this stub
- // Adds local images to the unfinished album (page.addToDraft {paths}) and opens or raises the composer.
+ // Council 2026-12-02, albums from images on this computer: adds them to the unfinished album (page.addToDraft
+ // {paths}) and opens or raises the composer, which says "Adding N images…" while that takes longer than 400 ms,
+ // then what went in and what was left out.
  void addAlbumImages(const QStringList& paths);
+ // The multi-select image picker ("Make an album from images — put.gd"); its paths go to addAlbumImages.
+ void chooseAlbumImages();
 signals:
  void exitRequested();
 protected:

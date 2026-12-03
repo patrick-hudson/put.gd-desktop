@@ -129,6 +129,13 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             ('page_draft', {'action': 'add', 'history_ids': ['h'] * 501}),
             ('page_draft', {'action': 'set', 'draft': {'title': 'T'}, 'revision': '3'}),
             ('drive_page_composer', {'action': 'move', 'from_index': 0, 'to_index': 50}),
+            # Council 2026-12-02: images on this computer are absolute paths, one source per add; a copy row names a copy.
+            ('page_draft', {'action': 'add', 'history_ids': ['h'], 'paths': ['/a.png']}),
+            ('page_draft', {'action': 'add', 'paths': ['a.png']}),
+            ('page_draft', {'action': 'get', 'paths': ['/a.png']}),
+            ('drive_page_composer', {'action': 'add'}),
+            ('drive_page_composer', {'action': 'add', 'history_ids': ['h'], 'paths': ['/a.png']}),
+            ('page_draft', {'action': 'set', 'draft': {'rows': [{'copyId': 'c' * 32, 'sha256': 'a' * 64, 'pageSource': 'p'}]}, 'revision': 1}),
         ]:
             result = await server.call_tool(name, args)
             envelope = result.structured_content or json.loads(result.content[0].text)
@@ -391,6 +398,8 @@ class ProductionCliTests(unittest.IsolatedAsyncioTestCase):
                     ('drive_page_composer', {'action': 'remove', 'index': 1, 'confirm': True}, 'ui.page', {'action': 'remove', 'index': 1, 'confirm': True}),
                     ('drive_page_composer', {'action': 'editPage', 'id': 'synthetic-page', 'as_new': True}, 'ui.page', {'action': 'editPage', 'id': 'synthetic-page', 'asNew': True}),
                     ('page_draft', {'action': 'add', 'history_ids': ['h1', 'h2']}, 'page.addToDraft', {'historyIds': ['h1', 'h2']}),
+                    ('page_draft', {'action': 'add', 'paths': ['/home/synthetic/a.png']}, 'page.addToDraft', {'paths': ['/home/synthetic/a.png']}),
+                    ('drive_page_composer', {'action': 'add', 'paths': ['/home/synthetic/a.png']}, 'ui.page', {'action': 'add', 'paths': ['/home/synthetic/a.png']}),
                     ('page_draft', {'action': 'set', 'draft': {'title': 'T', 'encrypt': None, 'rows': [{'historyId': 'h1', 'caption': 'c'}]}, 'revision': 3},
                      'page.draft', {'action': 'set', 'draft': {'title': 'T', 'encrypt': None, 'rows': [{'historyId': 'h1', 'caption': 'c'}]}, 'revision': 3}),
                 ]:
