@@ -4,6 +4,8 @@
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDBusConnection>
+#include <QDBusConnectionInterface>
+#include <QDBusReply>
 #include <QDBusArgument>
 #include <QDBusMessage>
 #include <QDBusVariant>
@@ -16,10 +18,12 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QThread>
-#include <QHash>
 #include <QUuid>
 #include <QVariantMap>
 #include <algorithm>
+#include <pwd.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <utility>
 
 namespace putgd::gnome {
@@ -187,28 +191,111 @@ SetupStatus settingsUnavailable(const ProcessResult& result){
 SetupStatus installFailed(const QString& reason){
  return status("install_failed","gnome_extension_install_failed",QStringLiteral("put.gd could not install its GNOME extension: %1.").arg(reason));
 }
-ProcessResult runGet(const SetupInputs& in,const QString& key){return in.gsettings({"get",settingsSchema,key});}
-int shellMajor(const QString& version){return version.split('.').value(0).toInt();}
-// Copies XDG_CONFIG_HOME and XDG_DATA_HOME from the systemd user session. Without
-// systemd (no `systemctl --user`) the resident's own values stay.
-void applySessionXdg(QProcessEnvironment& environment){
- const auto program=host::findProgram("systemctl",environment);
- if(program.isEmpty())return;
- QProcess process;process.setProcessEnvironment(environment);process.setProgram(program);
- process.setArguments({"--user","show-environment"});process.setStandardInputFile(QProcess::nullDevice());
- process.start();
- if(!process.waitForFinished(3000)||process.exitStatus()!=QProcess::NormalExit||process.exitCode()!=0){process.kill();process.waitForFinished(500);return;}
- QHash<QString,QString> session;
- for(const auto& line:QString::fromUtf8(process.readAllStandardOutput()).split('\n')){
-  const auto separator=line.indexOf('=');
-  if(separator>0)session.insert(line.left(separator),line.mid(separator+1));
- }
- for(const auto* name:{"XDG_CONFIG_HOME","XDG_DATA_HOME"}){
-  const QString key=QString::fromLatin1(name);
-  if(session.contains(key))environment.insert(key,session.value(key));
-  else environment.remove(key);
- }
+ProcessResult runGet(const SetupInputs& in,const QString& key){return in.gsettings(in.settingsEnvironment,{"get",settingsSchema,key});}
+// dconf reads its user database itself (from HOME or XDG_CONFIG_HOME, or through
+// XDG_RUNTIME_DIR for a service-backed one, with the profile from DCONF_PROFILE or
+// the XDG dirs) but writes through dconf-service. A gsettings child whose values
+// differ reads one database and writes the session's, and a list built from that
+// read turns off the user's other extensions (#2307). So the list is written only
+// from a read made with dconf-service's own values.
+std::optional<SetupStatus> unconfirmedSettings(const SetupInputs& in){
+ if(in.settingsConfirmed)return std::nullopt;
+ return status("settings_unavailable","gnome_settings_unavailable",
+  QStringLiteral("put.gd didn't change GNOME's extension list because it couldn't check which settings database GNOME uses. Start put.gd from your GNOME session."));
 }
+int shellMajor(const QString& version){return version.split('.').value(0).toInt();}
+constexpr const char* settingsVariables[]={"HOME","XDG_CONFIG_HOME","XDG_DATA_HOME","XDG_RUNTIME_DIR","XDG_DATA_DIRS","XDG_CONFIG_DIRS","DCONF_PROFILE"};
+constexpr auto dconfService="ca.desrt.dconf";
+QProcessEnvironment parseEnviron(const QByteArray& bytes){
+ QProcessEnvironment environment;
+ for(const auto& entry:bytes.split('\0')){
+  const auto separator=entry.indexOf('=');
+  if(separator>0)environment.insert(QString::fromLocal8Bit(entry.left(separator)),QString::fromLocal8Bit(entry.mid(separator+1)));
+ }
+ return environment;
+}
+// The session bus and /proc behind dconfServiceEnvironment.
+DconfServiceLookup sessionBusLookup(){
+ DconfServiceLookup lookup;
+ lookup.owner=[]{
+  auto bus=QDBusConnection::sessionBus();
+  auto* daemon=bus.interface();
+  if(!bus.isConnected()||!daemon)return QString();
+  // Any call starts it: the bus activates ca.desrt.dconf on demand.
+  const auto ping=bus.call(QDBusMessage::createMethodCall(dconfService,"/ca/desrt/dconf","org.freedesktop.DBus.Peer","Ping"),QDBus::Block,5000);
+  if(ping.type()!=QDBusMessage::ReplyMessage)return QString();
+  const QDBusReply<QString> owner=daemon->serviceOwner(dconfService);
+  return owner.isValid()?owner.value():QString();
+ };
+ const auto number=[](QDBusReply<uint> (QDBusConnectionInterface::*query)(const QString&)const){
+  return [query](const QString& name)->std::optional<uint>{
+   auto* daemon=QDBusConnection::sessionBus().interface();
+   if(!daemon)return std::nullopt;
+   const auto reply=(daemon->*query)(name);
+   return reply.isValid()?std::optional<uint>(reply.value()):std::nullopt;
+  };
+ };
+ lookup.pid=number(&QDBusConnectionInterface::servicePid);
+ lookup.uid=number(&QDBusConnectionInterface::serviceUid);
+ lookup.environ=[](uint pid)->std::optional<QByteArray>{
+  const auto proc=QStringLiteral("/proc/%1").arg(pid);
+  struct stat info{};
+  if(::stat(QFile::encodeName(proc).constData(),&info)!=0||info.st_uid!=::getuid())return std::nullopt;
+  QFile file(proc+QStringLiteral("/environ"));
+  if(!file.open(QIODevice::ReadOnly))return std::nullopt;
+  return file.readAll();
+ };
+ return lookup;
+}
+// HOME, XDG_DATA_HOME and XDG_DATA_DIRS from the systemd user manager, which starts
+// the Shell: where it looks for extension files. Asked over the session bus, because
+// `systemctl --user` finds the manager through XDG_RUNTIME_DIR. Empty when it didn't answer.
+std::optional<QProcessEnvironment> systemdManagerEnvironment(){
+ auto call=QDBusMessage::createMethodCall("org.freedesktop.systemd1","/org/freedesktop/systemd1",propertiesInterface,"Get");
+ call.setArguments({QStringLiteral("org.freedesktop.systemd1.Manager"),QStringLiteral("Environment")});
+ const auto reply=QDBusConnection::sessionBus().call(call,QDBus::Block,3000);
+ if(reply.type()!=QDBusMessage::ReplyMessage||reply.arguments().isEmpty())return std::nullopt;
+ return parseEnviron(reply.arguments().first().value<QDBusVariant>().variant().toStringList().join(QChar(0)).toLocal8Bit());
+}
+// The named variables as `from` has them, unset where it has none; `base` unchanged without `from`.
+template<std::size_t N>
+QProcessEnvironment withValues(QProcessEnvironment base,const std::optional<QProcessEnvironment>& from,const char* const (&names)[N]){
+ if(from)for(const auto* name:names){
+  const auto key=QString::fromLatin1(name);
+  if(from->contains(key))base.insert(key,from->value(key));
+  else base.remove(key);
+ }
+ return base;
+}
+constexpr const char* fileVariables[]={"HOME","XDG_DATA_HOME","XDG_DATA_DIRS"};
+ProcessResult runGsettings(const QProcessEnvironment& environment,const QStringList& arguments){
+ ProcessResult result;
+ const auto program=host::findProgram("gsettings",environment);
+ if(program.isEmpty())return result;
+ QProcess process;process.setProcessEnvironment(environment);process.setProgram(program);process.setArguments(arguments);
+ process.setStandardInputFile(QProcess::nullDevice());
+ process.start();
+ if(!process.waitForStarted(5000))return result;
+ result.started=true;
+ if(!process.waitForFinished(10000)){process.kill();process.waitForFinished(1000);result.exitCode=-1;result.standardError=QStringLiteral("gsettings timed out");return result;}
+ result.exitCode=process.exitStatus()==QProcess::NormalExit?process.exitCode():-1;
+ result.standardOutput=QString::fromUtf8(process.readAllStandardOutput());
+ result.standardError=QString::fromUtf8(process.readAllStandardError());
+ return result;
+}
+}
+
+std::optional<QProcessEnvironment> dconfServiceEnvironment(const DconfServiceLookup& lookup){
+ const auto owner=lookup.owner();
+ if(owner.isEmpty())return std::nullopt;
+ const auto pid=lookup.pid(owner);
+ const auto uid=lookup.uid(owner);
+ if(!pid||!uid||*pid==0||*uid!=::getuid())return std::nullopt;
+ const auto bytes=lookup.environ(*pid);
+ if(!bytes||bytes->isEmpty())return std::nullopt;
+ // A restart between the lookups would pair one service's name with another's process.
+ if(lookup.owner()!=owner)return std::nullopt;
+ return parseEnviron(*bytes);
 }
 
 std::optional<QStringList> parseStringList(const QString& raw){
@@ -329,10 +416,11 @@ SetupStatus runExtensionSetup(const SetupInputs& in){
  if(!enabled->contains(extensionUuid)){
   const auto appended=appendToStringList(enabledReply.standardOutput,extensionUuid);
   if(!appended)return settingsUnavailable({true,0,{},QStringLiteral("unexpected reply")});
-  const auto writable=in.gsettings({"writable",settingsSchema,"enabled-extensions"});
+  const auto writable=in.gsettings(in.settingsEnvironment,{"writable",settingsSchema,"enabled-extensions"});
   if(writable.started&&writable.exitCode==0&&writable.standardOutput.trimmed()=="false")
    return status("settings_locked","gnome_settings_locked",QStringLiteral("GNOME's extension list is locked on this system, so put.gd can't turn its extension on."),details);
-  const auto write=in.gsettings({"set",settingsSchema,"enabled-extensions",*appended});
+  if(auto refused=unconfirmedSettings(in)){refused->details=details;return *refused;}
+  const auto write=in.gsettings(in.settingsEnvironment,{"set",settingsSchema,"enabled-extensions",*appended});
   if(!write.started||write.exitCode!=0)return settingsUnavailable(write);
   enabledChanged=true;
  }
@@ -372,6 +460,8 @@ SetupStatus removeOwnedUserCopy(const SetupInputs& in){
  int systemVersion=0;
  if(!hasSystemCopy(in.dataDirs,&systemVersion)){
   // The setting goes first, so a failure here leaves a working install, not a stale entry.
+  // An unconfirmed read can't say put.gd's entry is absent either, so nothing is removed.
+  if(auto refused=unconfirmedSettings(in))return *refused;
   const auto enabledReply=runGet(in,"enabled-extensions");
   if(!enabledReply.started||enabledReply.exitCode!=0)return settingsUnavailable(enabledReply);
   const auto enabled=parseStringList(enabledReply.standardOutput);
@@ -379,7 +469,7 @@ SetupStatus removeOwnedUserCopy(const SetupInputs& in){
   if(enabled->contains(extensionUuid)){
    QStringList quoted;
    for(const auto& entry:*enabled)if(entry!=extensionUuid)quoted.append(QStringLiteral("'%1'").arg(QString(entry).replace('\\',QStringLiteral("\\\\")).replace('\'',QStringLiteral("\\'"))));
-   const auto write=in.gsettings({"set",settingsSchema,"enabled-extensions","["+quoted.join(", ")+"]"});
+   const auto write=in.gsettings(in.settingsEnvironment,{"set",settingsSchema,"enabled-extensions","["+quoted.join(", ")+"]"});
    if(!write.started||write.exitCode!=0)return settingsUnavailable(write);
   }
  }
@@ -413,37 +503,31 @@ bool ownedCopyMarkerExists(const SetupInputs& in){
  return QFileInfo::exists(QDir(in.dataHome).filePath(QStringLiteral("gnome-shell/extensions/%1/%2").arg(extensionUuid,copyMarkerName)));
 }
 
-SetupInputs defaultSetupInputs(){
+SetupInputs setupInputs(const QProcessEnvironment& resident,const std::optional<QProcessEnvironment>& session,const std::optional<QProcessEnvironment>& writer){
  SetupInputs inputs;
- auto environment=host::environment();
- const auto home=environment.value("HOME");
- // GNOME's own dconf reader and writer run with the login session's environment.
- // A resident started with a private XDG_CONFIG_HOME/XDG_DATA_HOME (the lab harness)
- // must still see the session's values, or `gsettings get` would read a different
- // database than the `gsettings set` it follows and could drop real entries.
- applySessionXdg(environment);
- inputs.dataHome=environment.contains("XDG_DATA_HOME")?environment.value("XDG_DATA_HOME"):QDir(home).filePath(".local/share");
- inputs.dataDirs=environment.value("XDG_DATA_DIRS","/usr/local/share:/usr/share").split(':',Qt::SkipEmptyParts);
+ inputs.settingsConfirmed=writer.has_value();
+ inputs.settingsEnvironment=withValues(resident,writer,settingsVariables);
+ // Where the Shell finds extension files: the session's values, or the resident's own.
+ const auto files=withValues(resident,session,fileVariables);
+ // Without HOME, GLib uses the password database's home.
+ QString home=files.value("HOME");
+ if(home.isEmpty())if(const auto* entry=::getpwuid(::getuid()))home=QString::fromLocal8Bit(entry->pw_dir);
+ inputs.dataHome=files.contains("XDG_DATA_HOME")?files.value("XDG_DATA_HOME"):QDir(home).filePath(".local/share");
+ inputs.dataDirs=files.value("XDG_DATA_DIRS","/usr/local/share:/usr/share").split(':',Qt::SkipEmptyParts);
  inputs.packagedVersion=gnome::extensionVersion;
+ inputs.gsettings=runGsettings;
+ return inputs;
+}
+
+SetupInputs defaultSetupInputs(){
+ // A resident started with private XDG directories or HOME (the lab harness) must
+ // still read the database dconf-service writes, or `gsettings get` would read a
+ // different one than the `gsettings set` it follows and could drop real entries.
+ auto inputs=setupInputs(host::environment(),systemdManagerEnvironment(),dconfServiceEnvironment(sessionBusLookup()));
  // Only inside an AppImage is the extension next to this binary.
  const auto current=QProcessEnvironment::systemEnvironment();
  if(host::insideAppDir(current,QCoreApplication::applicationFilePath()))
   inputs.bundledDir=QDir(current.value("APPDIR")).filePath(QStringLiteral("usr/share/gnome-shell/extensions/")+extensionUuid);
- inputs.gsettings=[environment](const QStringList& arguments){
-  ProcessResult result;
-  const auto program=host::findProgram("gsettings",environment);
-  if(program.isEmpty())return result;
-  QProcess process;process.setProcessEnvironment(environment);process.setProgram(program);process.setArguments(arguments);
-  process.setStandardInputFile(QProcess::nullDevice());
-  process.start();
-  if(!process.waitForStarted(5000))return result;
-  result.started=true;
-  if(!process.waitForFinished(10000)){process.kill();process.waitForFinished(1000);result.exitCode=-1;result.standardError=QStringLiteral("gsettings timed out");return result;}
-  result.exitCode=process.exitStatus()==QProcess::NormalExit?process.exitCode():-1;
-  result.standardOutput=QString::fromUtf8(process.readAllStandardOutput());
-  result.standardError=QString::fromUtf8(process.readAllStandardError());
-  return result;
- };
  inputs.shell=[]{
   ShellFacts facts;
   auto bus=QDBusConnection::sessionBus();
