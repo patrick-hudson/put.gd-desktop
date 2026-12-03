@@ -502,13 +502,15 @@ describe list columns. Capture output in the sidebar describes saved routing for
 future captures. It is not a destination filter or an active-transfer indicator.
 
 Retain list and gallery views, search, filters, paging, multi-selection,
-multi-file inspection, cancelled-item visibility, progress, cancellation,
-diagnostics and maintenance.
+cancelled-item visibility, progress, cancellation, diagnostics and maintenance.
+Every stored file has its own row, also when several files were uploaded in one
+selection (#2287); only work that has stored no file yet shows as one row for its
+whole operation.
 
 The page heading is the category at the 22 px page size (20 px in a narrow
 header) with a muted count note beside it: `236 items`, or `12 of 168 items`
 while a search or filter narrows the category. The note counts stored files,
-never grouped rows or live activity without a file; it is blank while a query
+never live activity without a file; it is blank while a query
 loads and falls back to `12 matching items` when the category total is unknown.
 The sidebar shows each category's unfiltered total; Failed uploads uses the error
 colour and hides a zero. Failed uploads lists and counts uploads that failed and
@@ -529,8 +531,8 @@ the date as well.
 A wide row reads, left to right: the thumbnail (with a hairline ring in the dark
 scheme), the name in Medium weight, and one detail line in the order kind · size
 · destination · state. State words are never cut; the destination elides first
-and goes rather than shrink below its first word, then the size and file count
-go, and last the kind by the destination's rule, so no stub such as `Re…` is
+and goes rather than shrink below its first word, then the size
+goes, and last the kind by the destination's rule, so no stub such as `Re…` is
 left. A failure line is body size and names where the upload was going (`Upload to
 Proton Drive failed · Connection interrupted`); it wraps rather than elides. A
 [page](share-as-one-page.md#history) that was never built reads `Page not shared`, and
