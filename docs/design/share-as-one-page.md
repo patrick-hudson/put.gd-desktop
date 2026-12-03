@@ -440,14 +440,14 @@ row with its name whole, the band in one row), normally up to 85% of the screen'
 On a 1080p screen at the default text size, one item with an ordinary name and caption opens a small
 window, six show without scrolling, and twenty fill the 85% with a scrolling list.
 History's **Share as one page** and **Add to page draft** give the window its rows before it shows,
-so the desktop places it at that size. **Edit page** shows it once the page's rows are in the draft,
-or after 300 ms if they aren't yet (then it sizes itself when they arrive); while a screen capture has
+so the desktop places it at that size. **Edit page** shows it when its request answers (the page's rows
+in the draft, or a refusal) or after 300 ms, whichever comes first (late rows size it when they arrive); while a screen capture has
 put.gd's windows hidden, it waits and comes back with them if the capture doesn't go ahead.
 Once that first sizing has settled (the first read of the draft, and one second measurement of lines
 that wrap), the window only grows while it's open: when items are added, or a note arrives after it
 was sized. Typing a caption or removing a row never moves the band. A size the person sets by
 dragging an edge stays the next time the window opens; maximizing or full screen is a state, not a
-chosen size, and restored, the window sizes itself again. `ui.page` state reports it as `window`
+chosen size: restored, the window keeps sizing itself, unless the person had already set a size. `ui.page` state reports it as `window`
 (`width`, `height`, `sizeChosen`, `listScrolls`).
 
 ### How it stays in step with the resident
