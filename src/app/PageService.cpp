@@ -233,7 +233,12 @@ void PageService::load() {
  QFile file(path_);
  // A draft that is there but can't be read keeps its copies: nothing is swept until a draft is saved again.
  if(!file.open(QIODevice::ReadOnly)){draftRead_=!file.exists();return;}
- const auto saved=QJsonDocument::fromJson(file.read(4*1024*1024)).object();
+ // So is one that isn't a whole JSON object with a draft object in it (cut short, damaged, too big to read): read as an
+ // empty draft, it would sweep every copy the real one names (Sol C2).
+ constexpr qint64 most=4*1024*1024;const auto bytes=file.read(most+1);QJsonParseError parsed{};const auto document=QJsonDocument::fromJson(bytes,&parsed);
+ if(bytes.size()>most||parsed.error!=QJsonParseError::NoError||!document.isObject()||!document.object().value("draft").isObject()){
+  logging::warning(logOperation(),"Page draft not read",{{"path",path_}});draftRead_=false;return;}
+ const auto saved=document.object();
  revision_=qint64(saved.value("revision").toDouble());
  const auto draft=saved.value("draft").toObject();
  // The counter never goes back below a number it gave out (a draft saved before it was kept: past every rN in it).

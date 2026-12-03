@@ -726,6 +726,14 @@ private slots:
   f.pages.reset();f.pages=std::make_unique<PageService>(*f.operations);
   QCOMPARE(files().size(),2);QVERIFY(!files().contains(QString(32,'f')));
   QVERIFY(f.call([&](JsonReply r){f.pages->draft("get",{},r);}).value("rows").toArray().first().toObject().value("available").toBool());
+  // Sol C2: a draft file that can't be read whole (cut short, not an object, too big) sweeps nothing at startup; once
+  // it reads again, its copies are still there.
+  {const auto path=QFileInfo(f.operations->databasePath()).absolutePath()+"/page-draft.json";const auto saved=read(path);QVERIFY(!saved.isEmpty());
+   write(copies.filePath(QString(32,'e')),png('y'));
+   for(const auto& damaged:{saved.left(saved.size()/2),QByteArray("[]"),QByteArray("{\"revision\":3,\"draft\":[]}"),saved+QByteArray(4*1024*1024,' ')}){
+    write(path,damaged);f.pages.reset();f.pages=std::make_unique<PageService>(*f.operations);QCOMPARE(files().size(),3);}
+   write(path,saved);f.pages.reset();f.pages=std::make_unique<PageService>(*f.operations);QCOMPARE(files().size(),2);
+   QVERIFY(f.call([&](JsonReply r){f.pages->draft("get",{},r);}).value("rows").toArray().first().toObject().value("available").toBool());}
   // Discard deletes the rest.
   QVERIFY(!f.call([&](JsonReply r){f.pages->draft("discard",{},r);}).contains("error"));QVERIFY(files().isEmpty());
  }
