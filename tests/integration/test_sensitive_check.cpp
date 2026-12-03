@@ -672,6 +672,28 @@ private slots:
   QCOMPARE(rows.at(0).toObject().value("pageSource").toString(),op.items.first().artifact.id);
   QVERIFY(rows.at(1).toObject().value("pageSource").toString().isEmpty());
  }
+ // Council 2026-12-02: images added from this computer move into the album at admission, before the draft empties
+ // and its copies go. A Cancel at the check gives back a draft whose rows name the album's kept copies (the covered
+ // one for the item it redacted), never a draft copy that is gone or a file on disk.
+ void aCancelledAlbumOfLocalImagesComesBackOnItsKeptCopies(){
+  PageFixture f(page({"nothing"}));PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto receipt=f.dir.filePath("receipt.png"),notes=f.dir.filePath("notes.png");QVERIFY(page(card).save(receipt,"PNG"));QVERIFY(page(key).save(notes,"PNG"));
+  const auto added=call([&](JsonReply r){f.pages->addImages({receipt,notes},r);});QVERIFY(!added.error);QCOMPARE(added.result["added"].toInt(),2);
+  f.check(kinds({{"card","redact"},{"key","warn"}}));
+  const auto shared=f.share({{"fromDraft",true},{"sensitiveText","report"}});QVERIFY2(!shared.error,qPrintable(shared.error.message));
+  const auto id=shared.result["operationId"].toString();
+  QVERIFY(putgd::test::waitFor([&]{return f.inspect(id)["sensitive"].toObject()["prompt"].toInt()>=1;},40000));
+  // Admitted: the draft is empty, its copies are gone, and the files on disk are never read again.
+  QVERIFY(QDir(f.pages->copiesFolder()).entryList(QDir::Files).isEmpty());QVERIFY(QFile::remove(receipt)&&QFile::remove(notes));
+  QVERIFY(!call([&](JsonReply r){f.operations->decideSensitive(id,"cancel",r);}).error);
+  PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["state"].toString(),QString("cancelled"),40000);
+  HistoryStore journal(f.operations->databasePath());const auto op=journal.operation(id);const auto entries=op.items.first().page.value("items").toArray();
+  QVERIFY(entries.at(0).toObject().value("covered").toBool());QVERIFY(entries.at(1).toObject().value("kept").toBool());
+  PUTGD_TRY_VERIFY(!call([&](JsonReply r){f.pages->draft("get",{},r);}).result["draft"].toObject()["rows"].toArray().isEmpty());
+  const auto got=call([&](JsonReply r){f.pages->draft("get",{},r);}).result;const auto rows=got["draft"].toObject()["rows"].toArray();QCOMPARE(rows.size(),2);
+  for(int i=0;i<2;++i){const auto row=rows.at(i).toObject();QVERIFY(!row.contains("copyId"));QCOMPARE(row.value("pageSource").toString(),op.items.first().artifact.id);
+   QCOMPARE(row.value("sha256").toString(),entries.at(i).toObject().value("sha256").toString());QVERIFY(got["rows"].toArray().at(i).toObject().value("available").toBool());}
+ }
  // #2179 Sol P4: keeping a covered copy fails after the check covered the item (here right after the first journal
  // write; in life a full disk or an unreadable copy). The page's record never names the original for that item, so
  // Edit page finds no copy instead of bringing the unredacted original back.

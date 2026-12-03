@@ -232,7 +232,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  }
  // Share as one page (#2179). Every field is checked here; unknown fields are refused.
  if(method=="page.share"||method=="page.inspect"||method=="page.draft"||method=="page.addToDraft") {
-  if(!pages_){reply({"page_unavailable","This resident can't share pages.",{}},{});return;}
+  if(!pages_){reply({"page_unavailable","This resident can't share albums.",{}},{});return;}
   const auto oneLine=[](const QString& text){return !text.contains('\n')&&!text.contains('\r');};
   if(method=="page.share") {
    const auto whole=[&](const char* key){return p[key].isDouble()&&p[key].toDouble()>=0&&p[key].toDouble()==double(p[key].toInteger());};
@@ -267,6 +267,13 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
    if(!valid){reply(invalid(),{});return;}
    pages_->draft(action,p,std::move(reply));return;
   }
+  // Exactly one of historyIds (History items) and paths (images on this computer, each an absolute path), with the
+  // same answer.
+  if(fields(p,{"paths"})){
+   if(!p["paths"].isArray()||p["paths"].toArray().isEmpty()||p["paths"].toArray().size()>PageService::maximumPaths){reply(invalid(),{});return;}
+   QStringList paths;for(const auto& path:p["paths"].toArray()){const auto text=path.toString();if(!path.isString()||text.isEmpty()||text.size()>4096||!text.startsWith('/')||text.contains(QChar(0))){reply(invalid(),{});return;}paths.append(text);}
+   pages_->addImages(paths,std::move(reply));return;
+  }
   if(!fields(p,{"historyIds"})||!p["historyIds"].isArray()||p["historyIds"].toArray().isEmpty()||p["historyIds"].toArray().size()>PageService::maximumAdd){reply(invalid(),{});return;}
   QStringList ids;for(const auto& id:p["historyIds"].toArray()){if(!id.isString()||id.toString().isEmpty()||id.toString().size()>128){reply(invalid(),{});return;}ids.append(id.toString());}
   pages_->addToDraft(ids,std::move(reply));return;
@@ -278,6 +285,9 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   static const QStringList actions{"open","inspect","add","move","remove","removeUnavailable","replaceEarlier","caption","title","destination","encrypt","discard","share","close","editPage"};
   const auto action=p["action"].toString();
   auto rest=p;rest.remove("action");
+  // add takes images on this computer (paths) in place of History items.
+  const bool addPaths=action=="add"&&p.contains("paths")&&!p.contains("historyIds");
+  if(addPaths){rest.remove("paths");rest["historyIds"]=QJsonArray{};}
   const auto index=[&p](const QString& key){const auto v=p[key];return v.isDouble()&&v.toDouble()==double(v.toInteger())&&v.toInteger()>=0&&v.toInteger()<PageService::maximumItems;};
   bool valid=p["action"].isString()&&actions.contains(action)&&fields(rest,required.value(action),optional.value(action));
   if(valid&&p.contains("confirm"))valid=p["confirm"].isBool();
@@ -289,7 +299,8 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(valid&&action=="title")valid=p["text"].isString()&&p["text"].toString().size()<=PageService::maximumTitle&&!p["text"].toString().contains('\n')&&!p["text"].toString().contains('\r');
   if(valid&&action=="destination")valid=string(p,"profileId",64);
   if(valid&&action=="editPage")valid=string(p,"id",128);
-  if(valid&&action=="add"){const auto ids=p["historyIds"].toArray();valid=p["historyIds"].isArray()&&!ids.isEmpty()&&ids.size()<=PageService::maximumAdd;for(const auto& id:ids)valid=valid&&id.isString()&&!id.toString().isEmpty()&&id.toString().size()<=128;}
+  if(valid&&action=="add"&&addPaths){const auto paths=p["paths"].toArray();valid=p["paths"].isArray()&&!paths.isEmpty()&&paths.size()<=PageService::maximumPaths;for(const auto& path:paths)valid=valid&&path.isString()&&path.toString().startsWith('/')&&path.toString().size()<=4096&&!path.toString().contains(QChar(0));}
+  else if(valid&&action=="add"){const auto ids=p["historyIds"].toArray();valid=p["historyIds"].isArray()&&!ids.isEmpty()&&ids.size()<=PageService::maximumAdd;for(const auto& id:ids)valid=valid&&id.isString()&&!id.toString().isEmpty()&&id.toString().size()<=128;}
   if(!valid){reply(invalid(),{});return;}
   if(!uiCommand_||!uiActivation_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
   if(action=="open"||action=="editPage"){
