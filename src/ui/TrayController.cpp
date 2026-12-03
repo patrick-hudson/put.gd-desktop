@@ -504,9 +504,13 @@ QString TrayController::completionMessage(const QJsonObject& operation,bool hasL
  // #2180: a Markdown or HTML copy says so, since the clipboard doesn't hold a bare link.
  if(const auto format=copyInfo["format"].toString();(copy=="copied"||copy=="partial")&&!localOnly&&(format=="markdown"||format=="html")){copied.replace(QStringLiteral("copied to clipboard"),format=="html"?QStringLiteral("copied as HTML"):QStringLiteral("copied as Markdown"));
   // History's Copy link is the bare link, so the rest of a Markdown copy names the action that gives it back.
-  if(format=="markdown")copied.replace(QStringLiteral("Copy the rest from History."),QStringLiteral("Use Copy as Markdown in History for the rest."));}
+  if(format=="markdown")copied.replace(QStringLiteral("Copy the rest from History."),QStringLiteral("Use Copy as Markdown in History for the rest."));
+  // History has no HTML copy: its Copy link gives the bare link.
+  else copied.replace(QStringLiteral("Copy the rest from History."),QStringLiteral("Copy the rest from History as plain links."));}
  // History's Copy link is the bare link, so a Markdown copy that didn't land names the action that gives it back.
  else if(copy=="suppressed"&&!localOnly&&format=="markdown")copied.replace(QRegularExpression(QStringLiteral("Copy (it|them) from History\\.$")),QStringLiteral("Use Copy as Markdown in History."));
+ // #2289: links copied one at a time each replaced the one before, so a paste gives only the last.
+ if(copy=="copied"&&!oneAtATime.isEmpty())copied.replace(QStringLiteral("one at a time."),QStringLiteral("one at a time. The clipboard holds the last one."));
  // #1820: a covered upload whose original, before covering, couldn't be kept locally says so, whatever the upload's outcome.
  const QString originalNote=operation["sensitive"].toObject()["original"].toObject()["status"]=="failed"?QStringLiteral("Couldn't save the unredacted original locally."):QString();
  if(!QStringList{"failed","partial","interrupted"}.contains(state)) {

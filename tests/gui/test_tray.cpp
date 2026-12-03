@@ -168,12 +168,12 @@ private slots:
   // #2289: each_link copied every link on its own; a single link copied that way reads as before.
   {auto info=copy(2,2,true);info["separately"]=true;operation["copy"]=info;}
   QCOMPARE(TrayController::completionTitle(operation),QString("Encrypted links copied"));
-  QCOMPARE(TrayController::completionMessage(operation,false),QString("2 files uploaded. 2 encrypted links copied to clipboard one at a time."));
+  QCOMPARE(TrayController::completionMessage(operation,false),QString("2 files uploaded. 2 encrypted links copied to clipboard one at a time. The clipboard holds the last one."));
   operation["items"]=QJsonArray{item("https://a",false),item("https://b",false),item("https://c",false),item("https://d",false)};
   {auto info=copy(4,4,false);info["separately"]=true;operation["copy"]=info;}
-  QCOMPARE(TrayController::completionMessage(operation,false),QString("4 files uploaded. 4 links copied to clipboard one at a time."));
+  QCOMPARE(TrayController::completionMessage(operation,false),QString("4 files uploaded. 4 links copied to clipboard one at a time. The clipboard holds the last one."));
   {auto info=copy(4,4,false);info["separately"]=true;info["format"]="markdown";operation["copy"]=info;}
-  QCOMPARE(TrayController::completionMessage(operation,false),QString("4 files uploaded. 4 links copied as Markdown one at a time."));
+  QCOMPARE(TrayController::completionMessage(operation,false),QString("4 files uploaded. 4 links copied as Markdown one at a time. The clipboard holds the last one."));
   {auto info=copy(4,1,false);info["separately"]=true;operation["copy"]=info;}
   QCOMPARE(TrayController::completionMessage(operation,false),QString("4 files uploaded. Link copied to clipboard."));
   // Some copied, then a clipboard change or a failed copy stopped the rest: say how many, and where the rest are.
@@ -183,6 +183,9 @@ private slots:
   QCOMPARE(TrayController::completionMessage(operation,false),QString("4 files uploaded. 1 of 4 links copied to clipboard. Copy the rest from History."));
   {auto info=copy(4,2,false);info["separately"]=true;info["format"]="markdown";operation["copy"]=info;}
   QCOMPARE(TrayController::completionMessage(operation,false),QString("4 files uploaded. 2 of 4 links copied as Markdown one at a time. Use Copy as Markdown in History for the rest."));
+  // History has no HTML copy, so the rest come back as plain links.
+  {auto info=copy(4,2,false);info["separately"]=true;info["format"]="html";operation["copy"]=info;}
+  QCOMPARE(TrayController::completionMessage(operation,false),QString("4 files uploaded. 2 of 4 links copied as HTML one at a time. Copy the rest from History as plain links."));
   operation["copyStatus"]="copied";
   operation["items"]=QJsonArray{item("https://a#v1.k",true),item("https://b#v1.k",true)};
   // Several links that weren't copied are spoken of in the plural.
