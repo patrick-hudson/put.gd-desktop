@@ -97,6 +97,9 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             ('drive_sftp_destination', {'action': 'set', 'field': 'keyFile', 'value': None}),
             ('drive_sftp_destination', {'action': 'set', 'field': 'keyFile', 'value': '/k' * 2049}),
             ('drive_file_dialog', {'dialog': 'sftpKey', 'action': 'open', 'field': 'root'}),
+            # Sol U4: encrypt opens only the upload picker, and only as open.
+            ('drive_file_dialog', {'dialog': 'albumImages', 'action': 'open', 'encrypt': True}),
+            ('drive_file_dialog', {'dialog': 'uploadFiles', 'action': 'inspect', 'encrypt': True}),
             # #1753: an error log step the resident does not take, an empty clear, a filter outside setFilter.
             ('act_on_error', {'id': 'synthetic-error', 'action': 'open_destination'}),
             ('clear_errors', {'ids': []}),
@@ -400,6 +403,8 @@ class ProductionCliTests(unittest.IsolatedAsyncioTestCase):
                     ('page_draft', {'action': 'add', 'history_ids': ['h1', 'h2']}, 'page.addToDraft', {'historyIds': ['h1', 'h2']}),
                     ('page_draft', {'action': 'add', 'paths': ['/home/synthetic/a.png']}, 'page.addToDraft', {'paths': ['/home/synthetic/a.png']}),
                     ('drive_page_composer', {'action': 'add', 'paths': ['/home/synthetic/a.png']}, 'ui.page', {'action': 'add', 'paths': ['/home/synthetic/a.png']}),
+                    # Sol U4: Upload encrypted files… opens through the resident's checked route, never the plain picker.
+                    ('drive_file_dialog', {'dialog': 'uploadFiles', 'action': 'open', 'encrypt': True}, 'ui.show', {'view': 'uploadFiles', 'encrypt': True}),
                     ('page_draft', {'action': 'set', 'draft': {'title': 'T', 'encrypt': None, 'rows': [{'historyId': 'h1', 'caption': 'c'}]}, 'revision': 3},
                      'page.draft', {'action': 'set', 'draft': {'title': 'T', 'encrypt': None, 'rows': [{'historyId': 'h1', 'caption': 'c'}]}, 'revision': 3}),
                 ]:
