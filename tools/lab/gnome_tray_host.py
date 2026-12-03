@@ -40,12 +40,20 @@ while True:
  time.sleep(.25)
 # put.gd's own extension: the version GNOME Shell runs and the version installed on disk differ
 # after a package upgrade until the user logs out and in (#2317).
-ext=subprocess.run(['gnome-extensions','info',{PUTGD_EXTENSION!r}],capture_output=True,text=True,env=plain)
-ext={{k:v for k,v in (line.strip().partition(': ')[::2] for line in ext.stdout.splitlines() if ': ' in line)}} if ext.returncode==0 else {{}}
-disk=None
-try:disk=str(json.load(open(os.path.join(ext['Path'],'metadata.json'))).get('version'))
-except (KeyError,OSError,ValueError):pass
-putgd=dict(loaded=ext.get('Version'),installed=disk,state=ext.get('State'),path=ext.get('Path')) if ext else None
+# Best effort: nothing here may change the tray result above.
+putgd=None
+try:
+ ext=subprocess.run(['gnome-extensions','info',{PUTGD_EXTENSION!r}],capture_output=True,text=True,env=plain,timeout=3)
+ ext={{k:v for k,v in (line.strip().partition(': ')[::2] for line in ext.stdout.splitlines() if ': ' in line)}} if ext.returncode==0 else {{}}
+ if ext:
+  disk=None
+  try:
+   with open(os.path.join(ext['Path'],'metadata.json')) as stream:meta=json.load(stream)
+   version=meta.get('version') if isinstance(meta,dict) else None
+   disk=None if version is None else str(version)
+  except (KeyError,OSError,ValueError):pass
+  putgd=dict(loaded=ext.get('Version') or None,installed=disk,state=ext.get('State'),path=ext.get('Path'))
+except Exception:putgd=None
 print(json.dumps(dict(extension=uuid,shell=shell,installed=installed,enabled=enabled,state=state,hostRegistered=registered,
  info=[line.strip() for line in info.stdout.splitlines() if line.strip()],putgd=putgd)))
 raise SystemExit(0 if ready else 1)

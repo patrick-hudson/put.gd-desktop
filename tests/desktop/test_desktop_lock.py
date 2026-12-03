@@ -1131,6 +1131,42 @@ class GnomeTrayHost(LockTest):
         for current in ({'loaded': '27', 'installed': '27'}, {'loaded': '27', 'installed': None}, None):
             self.assertNotIn('log out and back in', '\n'.join(lines(current)))
 
+    def run_probe(self, metadata):
+        """The real probe source against a stand-in session bus and gnome-extensions, with METADATA
+        (bytes, or None for no file) as the installed putgd@put.gd metadata.json."""
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'dbus.py').write_text(
+                'class DBusException(Exception): pass\n'
+                'class _Props:\n    def Get(self, *a): return True\n'
+                'class SessionBus:\n    def get_object(self, *a): return None\n'
+                '    def name_has_owner(self, *a): return True\n'
+                'def Interface(*a): return _Props()\n')
+            extension = root / 'putgd@put.gd'
+            extension.mkdir()
+            if metadata is not None:
+                (extension / 'metadata.json').write_bytes(metadata)
+            tool = root / 'bin' / 'gnome-extensions'
+            tool.parent.mkdir()
+            tool.write_text('#!/bin/sh\n'
+                            'case "$2" in putgd@put.gd) printf "putgd@put.gd\\n  Version: 25\\n  State: ACTIVE\\n'
+                            f'  Path: {extension}\\n";; *) printf "  Enabled: Yes\\n  State: ACTIVE\\n";; esac\n')
+            tool.chmod(0o755)
+            environment = dict(os.environ, PYTHONPATH=str(root), PATH=f'{tool.parent}:{os.environ["PATH"]}')
+            with mock.patch.dict(os.environ, environment):
+                return lock.probe_tray_host(lock.tray_host_module().probe_source())
+
+    def test_the_probe_reads_both_extension_versions_and_a_bad_metadata_file_never_spoils_the_tray(self):
+        report = self.run_probe(b'{"uuid": "putgd@put.gd", "version": 27}')
+        self.assertTrue(report['ready'], report)
+        self.assertEqual((report['putgd']['loaded'], report['putgd']['installed']), ('25', '27'))
+        self.assertIn('25 is loaded but 27 is installed', lock.tray_host_module().stale_putgd_extension(report))
+        for metadata in (b'{"uuid": "putgd@put.gd"}', b'{"version": null}', b'[27]', b'not json', None):
+            report = self.run_probe(metadata)
+            self.assertTrue(report['ready'], (metadata, report))
+            self.assertIsNone(report['putgd']['installed'], metadata)
+            self.assertIsNone(lock.tray_host_module().stale_putgd_extension(report), metadata)
+
     def test_a_missing_shell_is_not_reported_as_a_missing_extension(self):
         problem, fix = lock.tray_host_module().missing({'shell': False, 'installed': False})
         self.assertIn('GNOME Shell is not running', problem)

@@ -1149,7 +1149,10 @@ def run_command(args, command, parser, run=subprocess.run, popen=subprocess.Pope
                 process.wait()
                 return 1
     if args.release:
-        released = lock_call('release', verified_clean=True)
+        release = {}
+        if args.resource == 'desktop' and args.host in GNOME_HOSTS:  # the same warn-only note as `release`
+            release['extension_probe'] = tray_host_module().probe_source()
+        released = lock_call('release', verified_clean=True, **release)
         if code == 0 and not released['ok']:
             return 3 if released.get('unreachable') else 1
     return code
