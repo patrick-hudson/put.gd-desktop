@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { MemberRole, NodeType, RevisionState, NodeWithSameNameExistsValidationError, RateLimitedError, ServerError, ValidationError, type NodeEntity } from '@protontech/drive-sdk';
-import { checkName, createFolder, destinationFolder, readDestination, inspectAccount, keychainFailure, sessionUnread, sharePasswordEntry, stat, upload, share, serviceFailure, transferHost, REREAD_PAUSES_MS } from './runtime';
+import { checkName, createFolder, destinationFolder, readDestination, inspectAccount, keychainFailure, sessionUnread, sharePasswordTarget, stat, upload, share, serviceFailure, transferHost, REREAD_PAUSES_MS } from './runtime';
 import { ProtocolError, makeReceipt, type JsonObject } from './protocol';
 import { LINK_AHEAD_MS, LinkAhead, LinkOpenPGP, SLOW_ANSWER_MS, SharedAccountReads, fastestConnectionFetch, keepUserDataAcrossRefresh, keychain, linkPasswordAhead, linkPreparation, saveToKeychain } from './account';
 import { initSharingModule } from '@protontech/drive-sdk/internal/sharing';
@@ -383,14 +383,19 @@ test('a link password the keychain answers with nothing hands the share to a fre
         expect(read).toHaveBeenCalledTimes(1); expect(stub.mutations()).toBe(0);
     } finally { read.mockRestore(); }
 });
-test('a link password entry left unreadable by a refused save is taken over; a readable one never is (#2314)', () => {
+test('a link password never replaces an entry: a helper told sessionRetry saves anything else elsewhere (#2314)', () => {
     const serialized = JSON.stringify({ schemaVersion: 1, kind: 'share-password', value: 'synthetic' });
-    expect(sharePasswordEntry(null, serialized)).toBe('free');
-    expect(sharePasswordEntry(undefined, serialized)).toBe('free');
-    expect(sharePasswordEntry(serialized, serialized)).toBe('same');
-    expect(sharePasswordEntry('\u0007\ufffd\u0012garbled', serialized)).toBe('free');
-    expect(sharePasswordEntry(JSON.stringify({ schemaVersion: 1, kind: 'share-password', value: 'other' }), serialized)).toBe('taken');
-    expect(sharePasswordEntry(JSON.stringify({ session: 'synthetic' }), serialized)).toBe('taken');
+    const other = JSON.stringify({ schemaVersion: 1, kind: 'share-password', value: 'other' });
+    for (const told of [false, true]) {
+        expect(sharePasswordTarget(null, serialized, told)).toBe('save');
+        expect(sharePasswordTarget(undefined, serialized, told)).toBe('save');
+        expect(sharePasswordTarget(serialized, serialized, told)).toBe('same');
+    }
+    // What a first helper finds is somebody's; what a retried one finds may be the first one's leftover.
+    for (const stored of [other, '\u0007\ufffd\u0012garbled']) {
+        expect(sharePasswordTarget(stored, serialized, false)).toBe('taken');
+        expect(sharePasswordTarget(stored, serialized, true)).toBe('elsewhere');
+    }
 });
 test('sharing preserves protection options and expired inspection never creates a replacement link', async () => {
     const stub = sharingContext();
