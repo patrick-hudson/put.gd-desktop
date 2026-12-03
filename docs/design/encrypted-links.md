@@ -404,7 +404,9 @@ Encryption sits in the shared pipeline between the immutable artifact and naming
 
 When every file of an upload is encrypted and its link is copied, the notification's title is
 `Encrypted link copied` (`Encrypted links copied` for several) and its body is `Encrypted link copied
-to clipboard.` (`Encrypted links copied to clipboard.` for several), followed by `Send the passphrase separately.` when a passphrase is set.
+to clipboard.` (for several, the number: `3 encrypted links copied to clipboard.` when they were
+copied as one list, `3 encrypted links copied to clipboard one at a time. The clipboard holds the last one.` when each was
+copied as its file finished), followed by `Send the passphrase separately.` when a passphrase is set.
 
 An item's `encrypt` record:
 

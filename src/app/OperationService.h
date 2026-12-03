@@ -507,13 +507,10 @@ private:
  // The editor's Copy text (#1428): recognized text or a code's content, as an explicit copy.
  void copyEditedText(const QString& id,QString text,std::function<void(Error)> done);
  void abandonUploadCopies(const QString&);
- // A batch item finished its upload stage, with or without a link (each_link ordering).
- void uploadItemSettled(const QString&,int);
- void flushUploadLinks(const std::shared_ptr<UploadCopy>&);
  void queueLinkCopy(const std::shared_ptr<UploadCopy>&,const QString& item,int index);
  bool detachCompletedUploadCopies(const QString&,JsonReply&);
- // count: the operation's files; with several, their links are copied once, as one list (#2127).
- void uploadLinkReady(const QString&,const QString&,int,const QString&,int count);
+ // A file's link is ready: with each_link it is copied now, in finish order (#2289); a list waits for its group.
+ void uploadLinkReady(const QString&,const QString&,int,const QString&);
  void finishUploadCopies(Operation,JsonReply);
  void settleUploadGroup(const std::shared_ptr<UploadCopyGroup>&);
  void recordUploadCopy(const std::shared_ptr<UploadCopy>&);

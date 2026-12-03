@@ -128,7 +128,11 @@ resident: `page-composer` (three captioned items with a title, To and Encrypt), 
 `page-composer-untested` and `page-composer-check-failed` (the destination's reasons and Open
 Destinations), `page-composer-over-limit`, `page-composer-problems` (rows with no copy left),
 `page-composer-encrypted-note` (items uploaded encrypted on a plain page),
-`page-composer-custom-uploader` (no deletion URL) and `page-composer-theme-switched`. History's page
+`page-composer-custom-uploader` (no deletion URL) and `page-composer-theme-switched`. Each composer sizes
+itself in a 1080p screen's free area (1920 × 1040), since the offscreen screen is 800 × 600:
+`page-composer-items-1`, `-6` and `-20` show the size it opens at for that many items, each also
+`-narrow` (its minimum width), and again at text ×1.5 (`page-composer-items-N[-narrow]-large-text`)
+(#2288). History's page
 states are `history-page-row`, `history-page-gallery` (the `page-stack` badge), `history-page-inspector`
 (the items with their captions), `history-page-failed`, `history-page-unavailable` (an item that can't
 go on a page), `history-page-add-to-draft`, `history-page-draft-header` and `history-page-draft-narrow`

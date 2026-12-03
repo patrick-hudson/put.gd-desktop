@@ -10,6 +10,8 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QSignalSpy>
 #include <QTest>
 #include <QTimer>
@@ -722,6 +724,34 @@ private slots:
   // Share, then the window closes.
   out=h.command({{"action","share"}});QCOMPARE(out.value("operationId").toString(),QString("page-operation"));PUTGD_TRY_VERIFY(!h.composer.isVisible());
   QVERIFY(h.open());QCOMPARE(h.command({{"action","close"}}).value("open").toBool(),false);
+ }
+ // #2288: on a 1080p screen the window opens as tall as its rows need (six show whole, one isn't a big empty window),
+ // twenty take 85% of the height and scroll, rows added while it's open make it taller, and a size the person gave it
+ // stays the next time it opens.
+ void opensAtItsRowsSizeAndKeepsAChosenSize(){
+  const QSize room(1920,1040);const int tallest=int(room.height()*PageComposer::heightShare);
+  const auto names=[](int n){QStringList out;for(int i=0;i<n;++i)out<<QStringLiteral("capture-%1.png").arg(i+1);return out;};
+  const auto scrolls=[](PageComposer& c){return c.findChild<QScrollArea*>("pageItemsScroll")->verticalScrollBar()->maximum()>0;};
+  int one=0;
+  {Harness h(names(1));h.composer.setScreenRoom(room);QVERIFY(h.open());PUTGD_TRY_COMPARE(h.captions().size(),1);
+   PUTGD_VERIFY_STEADY(!scrolls(h.composer),100);one=h.composer.height();
+   // History adds five more while it's open: it grows to show them, still without scrolling.
+   for(const auto& n:names(6).mid(1))h.resident.items.insert(n,item(n));
+   QVERIFY(h.command({{"action","add"},{"historyIds",QJsonArray::fromStringList(names(6).mid(1))}}).value("error").isUndefined());
+   PUTGD_TRY_VERIFY(h.composer.height()>one);PUTGD_TRY_VERIFY(!scrolls(h.composer));
+   // Maximized and restored, its size is still its own: more rows still make it taller (Sol S6).
+   const int six=h.composer.height();h.composer.showMaximized();PUTGD_TRY_VERIFY(h.composer.isMaximized());PUTGD_VERIFY_STEADY(h.composer.isMaximized(),150);
+   h.composer.showNormal();PUTGD_TRY_VERIFY(!h.composer.isMaximized());PUTGD_TRY_COMPARE(h.composer.height(),six);
+   for(const auto& n:names(8).mid(6))h.resident.items.insert(n,item(n));
+   QVERIFY(h.command({{"action","add"},{"historyIds",QJsonArray::fromStringList(names(8).mid(6))}}).value("error").isUndefined());
+   PUTGD_TRY_VERIFY(h.composer.height()>six);QVERIFY(!h.composer.state().value("window").toObject().value("sizeChosen").toBool());}
+  {Harness h(names(6));h.composer.setScreenRoom(room);QVERIFY(h.open());PUTGD_TRY_COMPARE(h.captions().size(),6);
+   PUTGD_VERIFY_STEADY(!scrolls(h.composer),100);QVERIFY(h.composer.height()>one);QVERIFY(h.composer.height()<=tallest);
+   // The person sizes it; closed and opened again it keeps that size.
+   h.composer.resize(h.composer.width()+120,h.composer.height()-60);const auto chosen=h.composer.size();
+   h.composer.close();QVERIFY(h.open());PUTGD_COMPARE_STEADY(h.composer.size(),chosen,100);}
+  {Harness h(names(20));h.composer.setScreenRoom(room);QVERIFY(h.open());PUTGD_TRY_COMPARE(h.captions().size(),20);
+   PUTGD_TRY_COMPARE(h.composer.height(),tallest);QVERIFY(scrolls(h.composer));}
  }
 };
 QTEST_MAIN(PageComposerGui)

@@ -13,6 +13,8 @@
 #include <QCloseEvent>
 #include <QMessageBox>
 #include <QWindow>
+#include <QTimer>
+#include <memory>
 #include <utility>
 namespace putgd {
 UiApplicationController::UiApplicationController(UiSession& session,UiControl& control,QJsonObject state,QObject* parent)
@@ -103,9 +105,20 @@ QWidget* UiApplicationController::view(const QString& name){
    connect(main_.get(),&MainWindow::editRequested,this,&UiApplicationController::requestEdit);
    connect(main_.get(),&MainWindow::aboutRequested,this,[this]{if(auto* about=view("about")){openViews_.insert(about);about->show();about->raise();about->activateWindow();}});
    // #2179: History's Share as one page / Add to page draft, Page draft (N), Edit page and Edit as new page.
-   connect(main_.get(),&MainWindow::pageDraftAdded,this,[this](const QJsonObject& answer){showComposer();page_->showAdded(answer);});
+   // #2288: the composer takes the added rows before it shows, so it opens at their size.
+   connect(main_.get(),&MainWindow::pageDraftAdded,this,[this](const QJsonObject& answer){composer()->showAdded(answer);showComposer();});
    connect(main_.get(),&MainWindow::pageDraftRequested,this,[this]{showComposer();});
-   connect(main_.get(),&MainWindow::pageEditRequested,this,[this](const QString& id){showComposer();page_->editPage(id);});
+   // #2288: a closed composer shows once the page's rows are in the draft, so it opens at their size, and within 300 ms
+   // whatever the answer (a press answers within 400 ms). An open one is raised at once.
+   connect(main_.get(),&MainWindow::pageEditRequested,this,[this](const QString& id){
+    auto* page=composer();if(page->isVisible()){showComposer();page->editPage(id);return;}
+    // Never while the interface is closing (Sol S4). While a screen capture has the windows hidden, the composer waits
+    // with them: a capture that doesn't go ahead shows it as it shows them (cubic). Before they are hidden, and for
+    // actions that hide nothing, it shows at once; a capture that hides windows later hides it too (Sol S7).
+    const auto show=[this,shown=std::make_shared<bool>(false)]{if(std::exchange(*shown,true)||exiting_||quitting_||closing_)return;
+     if(!actionWindows_.isEmpty()){if(!actionWindows_.contains(page_.get()))actionWindows_.append(page_.get());return;}showComposer();};
+    QTimer::singleShot(300,this,show);page->editPage(id,[show](Error){show();});
+   });
   }
   // The tray's "Edit image > From a file" shows the main window, then its picker.
   if(name=="editFile"){QTimer::singleShot(0,main_.get(),[main=QPointer<MainWindow>(main_.get())]{if(main)main->chooseImageToEdit();});return main_.get();}

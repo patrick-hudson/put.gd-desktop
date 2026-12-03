@@ -2049,7 +2049,7 @@ Operation OperationService::run(Job job) {
   if(item.linkAvailable()) {
    int index=0;while(index<op.items.size()&&op.items[index].artifact.id!=item.artifact.id)++index;
    QPointer<OperationService> owner(this);
-   QMetaObject::invokeMethod(this,[owner,id=op.id,itemId=item.artifact.id,index,url=item.link(),count=int(op.items.size())]{if(owner&&!owner->stopping_)owner->uploadLinkReady(id,itemId,index,url,count);},Qt::QueuedConnection);
+   QMetaObject::invokeMethod(this,[owner,id=op.id,itemId=item.artifact.id,index,url=item.link()]{if(owner&&!owner->stopping_)owner->uploadLinkReady(id,itemId,index,url);},Qt::QueuedConnection);
   }
   return true;
  };
@@ -2206,19 +2206,13 @@ Operation OperationService::run(Job job) {
  auto show=[&](const OperationItem& item,int index){std::lock_guard lock(itemsMutex);place(item,index);observe(op.publicJson());};
  auto commit=[&](const OperationItem& item,int index)->bool {
   if(auto e=persist(item,index)){std::lock_guard lock(itemsMutex);op.error=e;op.advance(OperationState::Failed);persisted=false;return false;}
-  int count=0;{std::lock_guard lock(itemsMutex);observe(op.publicJson());count=int(op.items.size());}
+  {std::lock_guard lock(itemsMutex);observe(op.publicJson());}
   if(item.linkAvailable()) {
    QPointer<OperationService> owner(this);
-   QMetaObject::invokeMethod(this,[owner,id=op.id,itemId=item.artifact.id,index,url=item.link(),count]{if(owner&&!owner->stopping_)owner->uploadLinkReady(id,itemId,index,url,count);},Qt::QueuedConnection);
+   QMetaObject::invokeMethod(this,[owner,id=op.id,itemId=item.artifact.id,index,url=item.link()]{if(owner&&!owner->stopping_)owner->uploadLinkReady(id,itemId,index,url);},Qt::QueuedConnection);
   }
   return true;
  };
- auto settled=[&](int index){QPointer<OperationService> owner(this);QMetaObject::invokeMethod(this,[owner,id=op.id,index]{if(owner&&!owner->stopping_)owner->uploadItemSettled(id,index);},Qt::QueuedConnection);};
- // A sharing provider (Proton Drive) makes the link in the sharing step below,
- // after the transfer. Such a file settles there, so each_link ordering waits
- // for its link instead of passing it and stranding the link (#478).
- auto linkFollows=[&](const OperationItem& item){return capabilities.sharing&&item.uploadStatus=="uploaded"&&item.receipt.directUrl.isEmpty();};
- auto settleTransfer=[&](int index){OperationItem item;{std::lock_guard lock(itemsMutex);item=op.items[index];}if(!linkFollows(item))settled(index);};
  // #2079: a split encrypted item's data file goes first, under its own random name and
  // conditional create, with the same unknown-outcome rules: it is reconciled before it is
  // ever sent again. Its record lives in item.encrypt.data. False when the item settled here.
@@ -2411,7 +2405,7 @@ Operation OperationService::run(Job job) {
  std::vector<std::thread> workers;
  for(int index=0;index<op.items.size()&&persisted;++index) {
   OperationItem item;{std::lock_guard lock(itemsMutex);item=op.items[index];}
-  if(terminalUpload(item.uploadStatus)||item.uploadStatus=="failed"||!sendable(item,encrypting)) {settleTransfer(index);continue;}
+  if(terminalUpload(item.uploadStatus)||item.uploadStatus=="failed"||!sendable(item,encrypting))continue;
   if(job.cancelled->load()) {op.cancelled=true;break;}
   const auto cancel=itemCancellation(op.id,item.artifact.id);
   // Waiting for a slot: the operation reads as queued until one of its files transfers.
@@ -2421,10 +2415,10 @@ Operation OperationService::run(Job job) {
   if(!admitted) {
    if(job.cancelled->load()) {op.cancelled=true;break;}
    // An unknown item cancelled before its retry began is still unknown, with its own error.
-   if(item.uploadStatus!="unknown"){item.uploadStatus="cancelled";item.error={"cancelled","Upload cancelled before it started. Select Retry upload to try again.",{}};}item.phase="cancelled";commit(item,index);settled(index);continue;
+   if(item.uploadStatus!="unknown"){item.uploadStatus="cancelled";item.error={"cancelled","Upload cancelled before it started. Select Retry upload to try again.",{}};}item.phase="cancelled";commit(item,index);continue;
   }
-  if(!parallel) {transfer(index,cancel);uploadSlots_.release(op.id);settleTransfer(index);continue;}
-  workers.emplace_back([&,index,cancel]{transfer(index,cancel);uploadSlots_.release(op.id);settleTransfer(index);});
+  if(!parallel) {transfer(index,cancel);uploadSlots_.release(op.id);continue;}
+  workers.emplace_back([&,index,cancel]{transfer(index,cancel);uploadSlots_.release(op.id);});
  }
  for(auto& worker:workers)worker.join();
  forgetItemCancellations(op.id);
@@ -2433,10 +2427,6 @@ Operation OperationService::run(Job job) {
  // failure leaves an uploaded file and resumes only the link step on explicit retry.
  for(int index=0;index<op.items.size();++index) {
   auto& item=op.items[index];
-  // A file whose link this step makes settles when the step ends for it,
-  // whichever way: its link, if any, has been offered by then (#478).
-  const bool deferredSettle=linkFollows(item);
-  const auto settleShared=qScopeGuard([&]{if(deferredSettle)settled(index);});
   if(item.uploadStatus!="uploaded"||job.cancelled->load())continue;
   if(!capabilities.sharing)continue;
   auto lock=objectLock(item.receipt.destination,item.receipt.objectReference,{});std::unique_lock guard(*lock);
