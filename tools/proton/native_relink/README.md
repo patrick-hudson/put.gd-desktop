@@ -99,7 +99,26 @@ source markers. Its exact source commit is the pinned Bun 1.4.4 commit; this
 proof does not substitute that marked native executable for the production Bun.
 
 
+## Bun 1.4.5 run for helper 6ad0fbc0 (#2317)
+
+On 2026-12-03 the run below was repeated for helper `6ad0fbc0` (#2314's link
+password fix) in the same Toolbx, with the same toolchain and steps. The transport
+was downloaded again from the release's public URLs, and both parts, the
+combined archive and all six packets matched `../notices/SOURCES.json`. Bun built
+from source in about 12 minutes, with four C/C++ jobs and two Rust jobs and no
+resume. The compilers, the source packets and the marker patch match the
+7fc568ce run byte for byte. The source-built Bun reports the same `--version`
+and `--revision`, alongside the three markers. The helper relinked from the
+current overlay calls both native markers and compiles and runs TinyCC code. The
+run passed 79 helper tests (610 assertions), 12 compiled stdio cases, 3 session
+cases, the 1,048,337-byte stdout drain and the modified Argon/OpenPGP fixture.
+See [the receipt](evidence/native-proof-6ad0fbc0.json). Its archive is kept on
+aurora, and the superseded ones are retired (#1504); see [retention.json](evidence/retention.json).
+
 ## Bun 1.4.5 run for helper 7fc568ce (#2024)
+
+This run's raw proof archive is retired: it is deleted from aurora once the
+6ad0fbc0 receipt is bound (#1504). Its committed receipt stays.
 
 On 2026-11-25 the recipe ran on aurora-amd in the `putgd-build` Toolbx, the same
 environment as the #1399 run, instead of the Docker image. Fedora's clang/lld
@@ -117,8 +136,7 @@ byte-identical to the Bun 1.4.4 one. The helper compiled from the current overla
 with `--compile-executable-path` calls both native markers and compiles and runs
 TinyCC code. The run passed 77 helper tests, 12 compiled stdio cases, 3 session
 cases, the 1,048,337-byte stdout drain and the modified Argon/OpenPGP fixture.
-See [the receipt](evidence/native-proof-7fc568ce.json). Its archive is kept on
-aurora and listed in [retention.json](evidence/retention.json).
+See [the receipt](evidence/native-proof-7fc568ce.json).
 
 Helper proof commands default to a 300-second deadline each, configurable with
 `PUTGD_PROTON_PROOF_TIMEOUT_SECONDS`. A timeout fails with the command stage and
@@ -141,9 +159,9 @@ which verifies the final runner and the complete large-output pipe regression.
 
 ## Historical desktop/resource acceptance (helper 9fd4d72f)
 
-This section and its receipt describe an earlier helper, not the Bun 1.4.5 helper
-`7fc568ce`. The current desktop/resource and package acceptance (P6) for `7fc568ce`
-is [desktop-resource-7fc568ce.json](evidence/desktop-resource-7fc568ce.json) (#2025),
+This section and its receipt describe an earlier helper, not the current helper
+`6ad0fbc0`. The current desktop/resource and package acceptance (P6) for `6ad0fbc0`
+is [desktop-resource-6ad0fbc0.json](evidence/desktop-resource-6ad0fbc0.json) (#2317),
 bound in `../notices/SOURCES.json`.
 
 The [receipt](evidence/desktop-resource-current.json) records live Proton

@@ -1,3 +1,53 @@
+# Helper 6ad0fbc0: native relink and P6 (#2317)
+
+#2314's link password fix changed the helper to
+`6ad0fbc08dcf81f374826adeffd028dbde9ef3bd33edbcee584fd756614dad4b`, which
+reopened the native relink and P6 gates. Both ran again on 2026-12-03, and
+notices/SOURCES.json has no open gate.
+
+**Native relink.** On aurora-amd's `putgd-build` Toolbx, the transport was
+downloaded again from the release's public URLs and verified. Bun 1.4.5 then
+built from source with the JavaScriptCore, TinyCC and Bun Rust marker patches,
+using the same compilers, source packets and marker patch as the 7fc568ce run.
+The helper relinked from the current overlay with `--compile-executable-path`
+ran those markers and TinyCC code. It passed 79 helper tests (610 assertions),
+12 compiled stdio cases, 3 session cases, the full stdout regression and the
+modified Argon/OpenPGP fixture. The production helper is unchanged, and native
+byte identity is not claimed. The receipt is
+native_relink/evidence/native-proof-6ad0fbc0.json. Its archive is kept on aurora;
+the superseded ones are retired and deleted after this change merges (#1504,
+native_relink/evidence/retention.json).
+
+**Desktop/resource and package acceptance (P6).** The packages are the push-CI
+packages of nightly `44769f6ef` (the #2318 merge), from CI run 47200470504. They
+are not a published nightly: their build identity is `26.1203.8079-nightly`, and
+no release carries that tag. They were installed on the physical Cinnamon X11
+(m74), GNOME Wayland (f44, with the AppIndicator tray active) and Plasma Wayland
+(k72) desktops. The method is #2025's, with one new case, `link-password`. It
+saves a random synthetic link password in the desktop keychain through
+`setup.storeSharePassword`, the session method Settings uses, then makes a
+link with it. That covers #2314's Kubuntu KDE save.
+
+| Host | Functional | Idle window 1 / 2 (resident RSS, CPU of one core) | Active |
+| --- | --- | --- | --- |
+| m74 | 27/27 | 11.7 MiB, 0.003% / 12.7 MiB, 0.003% | 4/4 |
+| f44 | 23/23 | 13.1 MiB, 0.003% / 13.1 MiB, 0.000% | 4/4 |
+| k72 | 27/27 | 11.6 MiB, 0.010% / 11.6 MiB, 0.007% | 4/4 |
+
+Each host checked the installed helper was `6ad0fbc0…` before it started. It
+then passed a normal UI exit, a 180-second settle and two quiet idle windows of
+at least 300 seconds (no swap, no helper, host load below 1). On f44 the first
+attempt failed only its two region cases, with `helper_outdated`. The RPM
+upgrade moved `putgd@put.gd` from version 25 to 27, and GNOME Shell keeps
+running the loaded version until the user logs out and in. After a re-login
+the whole run passed. `audit_assets.py --proton-ci` at `44769f6ef` passes for
+all seven CI installers. The receipt is
+native_relink/evidence/desktop-resource-6ad0fbc0.json, with
+native_relink/evidence/installers-6ad0fbc0.json and the evidence record
+`2026-12-03-proton-helper-6ad0fbc0`.
+
+The records below are historical and do not establish current acceptance.
+
 # Bun 1.4.5 (#2005)
 
 The helper is compiled with official Bun 1.4.5 (commit
@@ -744,5 +794,5 @@ provisioning with the 12 stdio and 3 session cases.
 
 The rebuilt helper is
 `6ad0fbc08dcf81f374826adeffd028dbde9ef3bd33edbcee584fd756614dad4b`.
-`SOURCES.json` binds it and its overlay sources; the native relink proof and
-the desktop/resource acceptance are open gates for it again.
+`SOURCES.json` binds it and its overlay sources. Its native relink proof and
+desktop/resource acceptance (#2317) are at the top of this file.
