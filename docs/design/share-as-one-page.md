@@ -344,8 +344,10 @@ the pages still in its History.
 ## The recipient
 
 One link. A plain page opens at once; an encrypted page decrypts first, asking for the passphrase when
-there is one, exactly as today. The recipient sees an **album**; every word the page shows is in one
-`WORDS` table at the top of the viewer's script, so a rename is one line.
+there is one, exactly as today. The recipient sees an **album**. Every word the script shows is in
+one `WORDS` table at the top of the viewer's script, so a rename is one line; only the static
+fallbacks in the HTML (the `<noscript>` text, the first status line and the "put.gd" title and
+heading) stay outside it.
 
 - **Header:** the title, or "put.gd album", and "N items · size" (content size), over a rule.
 - **Items, one after another in one column**, an ordered list of figures. Each step's number sits in
@@ -362,14 +364,16 @@ there is one, exactly as today. The recipient sees an **album**; every word the 
   - Videos and audio get the browser's player, with no autoplay.
   - Text up to 4 MB shows as text in a box that scrolls.
   - Anything else is a file card with its name, size and its own **Download**.
-- **One row under each shown item** holds **Zoom in** (or **View full length**) on the left and a
-  quiet "Download NAME" on the right; a long name is cut in the middle and keeps its extension.
+- **One row under each shown item** holds a quiet "Download NAME" on the right; a long name is cut
+  in the middle and keeps its extension. A picture larger than its frame also gets **Zoom in** (or
+  **View full length** for a tall capture) on the left. A small picture has no button: the picture
+  itself is the control, reached with Tab and opened with a click, Enter or Space.
 - **Desktop:** a column at most 1000 px wide, centered. **Phone:** full width with 12 px gutters.
 - Each item is its own Blob sliced from the decrypted parts (no second 64 MB copy), with its own
   read-back check. An item a browser can't read back gets its own **Save to file**, writing that item's
   byte range, or "This browser can't show this item. Open the link in Firefox, or use putgd-cli open."
-  The other items still show. Images and media get their blob URL as they come near the screen, or at
-  once when their Download is focused or selected; once the first screen has loaded, the rest load
+  The other items still show. Pictures and media start loading as they come near the screen, or at
+  once when their Download is focused or selected; once the first screen has loaded, the rest start
   one at a time in idle time.
 - **Light and dark** follow the browser's colour scheme, in put.gd's own colours (neutral greys with
   the gold accent). Fonts are the system's: the page's CSP allows no web fonts.
@@ -378,22 +382,28 @@ there is one, exactly as today. The recipient sees an **album**; every word the 
 
 Every picture opens a full-window viewer: a click on the picture, its **Zoom in**, or Enter or Space on
 a small picture that has no button. It has three bands: **Item N of M** (the album's own numbering)
-with **Previous item** and **Next item**, Download and Close; the picture; and the caption with
-− / % / + / **Fit** / **Fit width** / **1:1**.
+with **Previous item** and **Next item** (hidden when the album has one picture), Download and Close;
+the picture; and the caption with − / % / + / **Fit** / **Fit width** (for tall captures only) /
+**1:1**.
 
-- **Fit** shows the whole picture; **Fit width** fills the window's width (at most one screen pixel
-  per image pixel); **1:1** is actual pixels on this screen, so a 2x capture isn't shown at twice its
-  size. Fit never opens above 1:1. The percentage is of actual pixels.
+- **1:1** is one image pixel per physical screen pixel, so a 2x capture isn't shown at twice its
+  size. **Fit** shows the whole picture: on a high-DPI screen it stops at 1:1 when the picture at
+  1:1 already fills the window's width or height, and otherwise can enlarge a small picture up to
+  one image pixel per CSS pixel (200% of physical pixels on a 2x screen). **Fit width** fills the
+  window's width, up to one image pixel per CSS pixel. The percentage is of physical pixels.
 - **A tall capture opens in Fit width at the place clicked** in its preview. Switching between Fit,
   Fit width and 1:1, and resizing the window, keep the centre of what's in view.
-- **Mouse and trackpad:** Ctrl+wheel and pinch zoom at the pointer; a plain wheel pans whichever way
-  the picture overflows (as in put.gd's image editor); drag pans; double-click zooms to a readable
-  size at that point.
-- **Touch:** pinch zooms about the fingers, drag pans, double-tap zooms, a sideways swipe at Fit steps
-  to the next or previous picture, and a downward swipe closes. A cancelled gesture never steps or
-  closes.
-- **Keyboard:** Esc closes; the arrows step at Fit and pan when zoomed; + − 0 1 zoom, fit and go to
-  1:1; PageUp, PageDown, Home and End move through a tall capture. Keys with Ctrl, ⌘ or Alt stay the
+- **Mouse and trackpad:** Ctrl+wheel and pinch zoom at the pointer, as in put.gd's image editor. A
+  wheel pans along whichever axis the picture overflows: vertical scrolling moves it up and down,
+  horizontal scrolling (or Shift+wheel, when it overflows only sideways) moves it left and right.
+  Drag pans; double-click zooms to a readable size at that point.
+- **Touch:** pinch zooms about the fingers, drag pans and double-tap zooms. While the picture
+  doesn't overflow the window, a sideways swipe steps to the next or previous picture and a
+  downward swipe closes the viewer. A cancelled gesture never steps or closes.
+- **Keyboard:** Esc closes. Left and Right pan while the picture overflows sideways and step to the
+  previous or next picture otherwise; Up, Down, PageUp, PageDown, Home and End move through a picture
+  that overflows vertically. + and − zoom, 1 goes to 1:1, and 0 fits (on a tall capture it switches
+  between Fit width and Fit). Keys with Ctrl, ⌘ or Alt stay the
   browser's. Tab stays inside the viewer, and on close the page scrolls to the item last viewed and
   focus returns to its trigger.
 - Stepping visits pictures only and stops at the first and last (an album is an ordered guide). The
@@ -401,8 +411,11 @@ with **Previous item** and **Next item**, Download and Close; the picture; and t
 - Reduced motion turns the open, close and zoom transitions off.
 
 **Printing** gives the step guide: every item with its number and caption, no controls and no
-viewer. Pictures not yet loaded are loaded, and text items read, before the browser prints; a number
-stays with its picture, and a tall capture prints at column width across pages.
+viewer. When the browser starts to print, the page fills every text item not yet read and starts
+loading every picture not yet loaded; the idle loading usually has them all by then. A number stays
+with its picture, and a tall capture prints at column width across pages. With the browser's
+"Headers and footers" option on, the printout shows the page's address, key included
+([known limits](encrypted-links.md#known-limits)).
 
 ![A shared album at desktop width: title, step numbers in the left rail, captions, Zoom in and Download](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/a48cad781dc01bdaeee0f2abb022765896188b67/records/2026-12-03-album-page-2298/chromium-1440-after-top.png)
 
