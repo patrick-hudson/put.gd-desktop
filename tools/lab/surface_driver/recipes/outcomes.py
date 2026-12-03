@@ -1097,6 +1097,41 @@ TRAY_LAYOUT = ('Capture region', 'Repeat last region', 'Capture window', 'Captur
                'Edit image', 'Record screen', 'Copy text from region', 'Copy image from region',
                'Upload clipboard', 'Upload files…', 'Make an album', 'Make an album from images…',
                'Capture delay: *', 'Capture output: *', 'Open put.gd', 'Settings', 'Quit put.gd')
+# The tray's two conditional rows (council 2026-12-02, #2300) and the row each follows. Each has its own
+# condition by design: Upload encrypted files… shows wherever the file manager's encrypted entry does,
+# that is wherever the destination can make encrypted links (OperationService::encryptedEntryState, so
+# also before the check passed, when it opens the Encrypted links card); Capture region (encrypted)
+# captures at once, so it shows only once the check passed or the destination encrypts by default
+# (OperationService::encryptedRegionEntry).
+TRAY_CONDITIONAL = (('Capture region (encrypted)', 'Capture region'), ('Upload encrypted files…', 'Upload files…'))
+
+
+def tray_layout(encrypted_region=False, encrypted_upload=False):
+    """TRAY_LAYOUT with the conditional rows put.gd must show in this state, each in its agreed place."""
+    shown = {'Capture region (encrypted)': encrypted_region, 'Upload encrypted files…': encrypted_upload}
+    rows = []
+    for row in TRAY_LAYOUT:
+        rows.append(row)
+        rows += [extra for extra, after in TRAY_CONDITIONAL if after == row and shown[extra]]
+    return tuple(rows)
+
+
+def _lane_tray_layout(ctx):
+    """The rows the tray must show on the lane's one loopback S3 destination, Encrypted links off.
+
+    S3 can always make encrypted links, so the file manager's encrypted entry shows there, and with it
+    Upload encrypted files…. The lane never runs the encrypted-page check, so Capture region
+    (encrypted) stays hidden. The resident must report the same, as the action bar reads it there.
+    """
+    capabilities = ctx.call('capabilities')
+    entry = capabilities.get('uploadFiles', {}).get('encryptedEntry', {})
+    region = capabilities.get('encryptedRegion', {})
+    ctx.note('tray_encrypted_entries=' + json.dumps(dict(uploadFiles=entry, region=region), sort_keys=True))
+    ctx.expect(entry.get('shown') is True, 'the file manager\'s encrypted entry shows for the lane\'s S3 destination, '
+               'which can make encrypted links: ' + json.dumps(entry, sort_keys=True))
+    ctx.expect(region.get('shown') is False, 'Capture region (encrypted) is hidden while the lane\'s destination '
+               'has not passed its encrypted-page check and Encrypted links is off: ' + json.dumps(region, sort_keys=True))
+    return tray_layout(encrypted_upload=True)
 
 
 def _box(node):
@@ -1144,9 +1179,10 @@ def tray_menu(ctx):
 
 
 def _tray_menu_by_accessibility(ctx):
+    layout = _lane_tray_layout(ctx)
     tray._menu(ctx)
     rows = []
-    for name in TRAY_LAYOUT:
+    for name in layout:
         found = ctx.wait(lambda: tray._nodes(ctx, name, 'menu item'), 'tray menu row: ' + name, timeout=5)
         ctx.expect(len(found) == 1, 'tray menu shows one row: ' + name)
         rows.append(found[0])
@@ -1177,16 +1213,17 @@ def _tray_menu_by_pixels(ctx):
     drawn popup must read as them in order; the click lands on the drawn Capture region row, and
     put.gd must record that row as the one the host reported clicked.
     """
+    layout = _lane_tray_layout(ctx)
     glyphs, item = tray._published_glyphs(ctx)
     with tray._tray_shown(ctx, item):
-        opened = tray._pixel_menu(ctx, TRAY_LAYOUT, glyphs)
+        opened = tray._pixel_menu(ctx, layout, glyphs)
         pressed = False
         try:
             labels = [r.get('label', '') for r in opened['rows']]
             ctx.note('tray_rows=' + json.dumps(labels, ensure_ascii=False))
-            ctx.expect(len(labels) == len(TRAY_LAYOUT) and all(_agreed(a, b) for a, b in zip(labels, TRAY_LAYOUT)),
+            ctx.expect(len(labels) == len(layout) and all(_agreed(a, b) for a, b in zip(labels, layout)),
                        'put.gd served its tray host the agreed rows, in order, and no other: ' + ', '.join(labels))
-            unread = [label for label in TRAY_LAYOUT if not opened['read'].get(label)]
+            unread = [label for label in layout if not opened['read'].get(label)]
             if unread:
                 ctx.blocked('the drawn tray menu could not be read for: ' + ', '.join(unread), 670)
             earlier = tray._menu_activity(ctx).get('clicked', [])
