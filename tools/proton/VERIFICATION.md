@@ -704,3 +704,45 @@ native relink proof and the desktop/resource acceptance remain open gates for it
 
 Not shown here: the fix against a real early read, which was not seen in these
 runs. The test drives each early shape through the SDK double.
+
+## A link password the keychain fails to save on KDE (#2314, 2026-12-03)
+
+Found while chasing a Tier 1 session-check failure on k72 (#2313). The account
+session already hands over to a fresh helper when a new process's keychain
+exchange goes wrong (#1418, above). Saving a link password and reading one for
+a new link did not: they reported `keychain_unavailable` at once.
+
+On k72 (Kubuntu 26.04, `ksecretd`, libsecret 0.21.7), with the desktop lock and
+synthetic entries only, each save went to a new reference as Settings makes them,
+each in a new helper process. Like the application, a `session_unread` answer
+was asked once more by a new helper with `sessionRetry:true`. Afterwards one
+long-lived process read every entry back.
+
+| Helper | Saves | Failed | Entries afterwards |
+| --- | --- | --- | --- |
+| nightly 26.1203.8061 | 1500 | 5 `keychain_unavailable` | 1495 correct; each failed save left an entry with wrong bytes |
+| first version: hand over only | 1500 | 9 `reference_in_use` after `session_unread` | not checked |
+| second version: replace a non-JSON entry | 1500 | 1 (both helpers failed) | 1499 correct |
+| this fix: save elsewhere, never replace | 1500 | 0 | 1492 correct where asked; 8 handed over, each saved correctly under a new reference, the asked one keeping its leftover |
+
+- A refused save is not empty: in all 5 the service stored bytes decrypted
+  under the wrong session key. So the second helper finds an entry that isn't
+  the password. Nothing tells that leftover from an entry someone else made (a
+  reference comes from the caller), so no entry is replaced. The helper told
+  `sessionRetry` saves under a new reference and returns it; a first helper
+  still answers `reference_in_use`.
+- No save that reported success stored wrong bytes (all checked in each run).
+- The second version's one double failure was a second unlucky process: the
+  same request saved that reference 5 times out of 5 afterwards.
+- An earlier count with the nightly helper re-saving one existing entry: 17 of
+  1500 failed.
+
+`runtime.test.ts` adds two tests: a link password read as nothing hands the
+share to a fresh helper with no change made, and where a save goes for each
+entry found, first helper or told `sessionRetry`. 79 helper tests pass in
+provisioning with the 12 stdio and 3 session cases.
+
+The rebuilt helper is
+`6ad0fbc08dcf81f374826adeffd028dbde9ef3bd33edbcee584fd756614dad4b`.
+`SOURCES.json` binds it and its overlay sources; the native relink proof and
+the desktop/resource acceptance are open gates for it again.

@@ -1,6 +1,6 @@
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { MemberRole, NodeType, NodeWithSameNameExistsValidationError, RateLimitedError, ServerError, ValidationError, type NodeEntity, type ProtonDriveClient } from '@protontech/drive-sdk';
 import { APP_VERSION, SDK_VERSION, SECRET_SERVICE, initialize, keychain, openAccount, openClient, privateDataDirectory } from './account';
@@ -313,7 +313,8 @@ export async function share(ctx: Context, request: JsonObject) {
                 throw new ProtocolError('keychain_unavailable');
             customPassword = stored.value;
         }
-        catch { throw new ProtocolError('keychain_unavailable'); }
+        // Nothing has changed yet: a process the secret service answers with nothing hands over to a fresh one.
+        catch { throw new ProtocolError(keychainFailure(believesItsKeychain)); }
         if (!customPassword) throw new ProtocolError('keychain_unavailable');
     }
     let modulusUnused = () => {};
@@ -362,6 +363,19 @@ let session: { reference: string; account: Awaited<ReturnType<typeof openAccount
 // is told so (`sessionRetry`) and believes what it finds. A read the service kept refusing is
 // treated the same way.
 export function sessionUnread(found: boolean, told: boolean): boolean { return !found && !told; }
+// The same for a link password that could not be read or saved (#2314): the first process says
+// `session_unread`, changing nothing, and the one started after it reports what it meets.
+export function keychainFailure(told: boolean): string { return told ? 'keychain_unavailable' : 'session_unread'; }
+// Where a link password is saved (#2314). A save refused in a broken session still leaves an entry,
+// with bytes the service decrypted under the wrong key (5 of 5 refused saves on k72), so the helper
+// told `sessionRetry` finds the requested entry holding something else. Nothing tells that leftover
+// from an entry someone else made, and no entry is ever replaced: that helper saves under a new
+// reference, which it returns. A first helper finding something else says `reference_in_use`.
+export function sharePasswordTarget(stored: string | null | undefined, serialized: string, told: boolean): 'save' | 'same' | 'taken' | 'elsewhere' {
+    if (stored === null || stored === undefined) return 'save';
+    if (stored === serialized) return 'same';
+    return told ? 'elsewhere' : 'taken';
+}
 // This process was started after one that found no session, and has been told so.
 let believesItsKeychain = false;
 async function opened(request: JsonObject) {
@@ -401,20 +415,29 @@ async function* requestLines(): AsyncGenerator<Buffer> {
 async function run(request: JsonObject): Promise<JsonObject> {
     if (request.method === 'remove') throw new ProtocolError('unsupported_safe_removal');
     if (request.method === 'storeSharePassword') {
+        believesItsKeychain ||= request.sessionRetry === true;
         await privateDataDirectory();
         const options = request.options;
         try {
             if (options.reference === request.destination.credentials.reference) throw new ProtocolError('reference_in_use');
             const serialized = JSON.stringify({ schemaVersion: 1, kind: 'share-password', value: options.password });
-            const stored = await keychain(() => Bun.secrets.get({ service: SECRET_SERVICE, name: options.reference }));
-            if (stored !== null && stored !== undefined && stored !== serialized) throw new ProtocolError('reference_in_use');
-            if (stored === null || stored === undefined)
-                await keychain(() => Bun.secrets.set({ service: SECRET_SERVICE, name: options.reference, value: serialized }));
+            const read = (name: string) => keychain(() => Bun.secrets.get({ service: SECRET_SERVICE, name }));
+            let reference: string = options.reference;
+            let target = sharePasswordTarget(await read(reference), serialized, believesItsKeychain);
+            if (target === 'elsewhere') {
+                // The same form as Settings' references (QUuid::Id128).
+                reference = 'putgd/proton/link/' + randomUUID().replaceAll('-', '');
+                target = sharePasswordTarget(await read(reference), serialized, false);
+            }
+            if (target === 'taken') throw new ProtocolError('reference_in_use');
+            if (target === 'save')
+                await keychain(() => Bun.secrets.set({ service: SECRET_SERVICE, name: reference, value: serialized }));
             options.password = undefined;
-            return { reference: options.reference };
+            return { reference };
         } catch (error) {
             if (error instanceof ProtocolError) throw error;
-            throw new ProtocolError('keychain_unavailable');
+            // Nothing usable was stored: a fresh helper saves it (see sharePasswordTarget).
+            throw new ProtocolError(keychainFailure(believesItsKeychain));
         } finally { options.password = undefined; }
     }
     if (request.method === 'warm' && !sessions) throw new ProtocolError('unsupported_request');

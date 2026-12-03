@@ -4,7 +4,7 @@
   "distributionReady": true,
   "published": true,
   "distributionRequirement": "Retain public availability of this current corresponding-source transport and deliver the current application source and catalog beside installers. Earlier SDK/Crypto/Bun transports remain historical.",
-  "helperSha256": "7fc568ce70eeb6bbebe7e1fe676419b258e6b5f371b6daa538b6e300abef9fd0",
+  "helperSha256": "6ad0fbc08dcf81f374826adeffd028dbde9ef3bd33edbcee584fd756614dad4b",
   "sourcePins": {
     "sdk": "8a44654aece1609f0f7218be51c205103945abd8",
     "crypto": "68b93b7d2cadd043cd08203710af382706ed1458",
@@ -19,13 +19,16 @@
     "bunOfflineSourceReplayVerified": true,
     "openpgpPreferredJsExactRebuildVerified": true,
     "openpgpModifiedCompiledRoundtripVerified": true,
-    "nativeBunRelinkVerified": true,
+    "nativeBunRelinkVerified": false,
     "argon2WasmRebuildVerified": true,
-    "finalPackageAcceptanceVerified": true,
-    "nativeCompiledHelperSourceSelectionVerified": true,
+    "finalPackageAcceptanceVerified": false,
+    "nativeCompiledHelperSourceSelectionVerified": false,
     "argon2ModifiedCompiledCryptoVerified": true
   },
-  "openGates": [],
+  "openGates": [
+    "Fresh Bun 1.4.5 native modification/relink verification for this helper (6ad0fbc08dcf); the retained receipt describes helper 7fc568ce70ee",
+    "Fresh final-helper desktop functional/resource and actual package acceptance (P6) for this helper (6ad0fbc08dcf), including a link password saved on Kubuntu KDE (#2314); the retained receipt describes helper 7fc568ce70ee"
+  ],
   "artifacts": [
     {
       "filename": "putgd-proton-build-controls.tar.gz",
@@ -110,12 +113,12 @@
       {
         "source": "tools/proton/runtime.ts",
         "destination": "build-source/runtime.ts",
-        "sha256": "07322de445d7073ae3b3bfdba8f07bec13a8c4ce9863afa95f3b53cbd15d0207"
+        "sha256": "9043956179f53cb0fbeea3ae631f55b34c1a0d2ae9327e78898f033c76394fa1"
       },
       {
         "source": "tools/proton/runtime.test.ts",
         "destination": "build-source/runtime.test.ts",
-        "sha256": "6b01e0e34d7550395cdbbb13ef9de3765d437e339bd88ea0b1f0dcf7a5854487"
+        "sha256": "edb0edcd23f29df0c5e893b7de2014b21608b0c193608f9a3ab31c871c04d24b"
       },
       {
         "source": "tools/proton/protocol.ts",
