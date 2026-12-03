@@ -391,13 +391,16 @@ bool PageService::moved(const QJsonObject& snapshot,qint64 revision) const {
 void PageService::draft(const QString& action,const QJsonObject& params,JsonReply reply) {
  if(action=="get"){answerDraft({},std::move(reply));return;}
  auto draft=params.value("draft").toObject();
- if(action=="set"){if(auto error=validateDraft(draft)){reply(error,{});return;}if(auto error=knownCopies(draft)){reply(error,{});return;}}
+ if(action=="set")if(auto error=validateDraft(draft)){reply(error,{});return;}
  // A change based on an older draft is refused with the current draft's whole answer, so the window can rebase on it.
  // Discard checks it too when it names one, so a stale window never clears a draft it hasn't seen.
  // expectRevision is the same check under its documented name (#2179 round 6); a caller that sends neither keeps
  // the old behaviour (discard without one empties whatever the draft is).
  const auto expected=params.contains("expectRevision")?params.value("expectRevision"):params.value("revision");
  if((action=="set"||params.contains("revision")||params.contains("expectRevision"))&&qint64(expected.toDouble())!=revision_){answerDraft({},[reply](Error e,QJsonObject current){if(e){reply(e,{});return;}reply({"page_draft_conflict","The unfinished album changed since it was read. Read it again, then make the change.",{{"revision",current.value("revision")},{"current",current}}},{});});return;}
+ // The copies a set names are checked against the draft it is based on, once that is the current one: a stale set is a
+ // conflict, never an unknown copy (Sol U2).
+ if(action=="set")if(auto error=knownCopies(draft)){reply(error,{});return;}
  // A change that was saved is answered as done, with the revision and draft it committed (#2279). Another writer's
  // change that lands before its pins are taken comes after it, built on it, and reaches the caller as a draft-change
  // notice; it is never this change's answer, and never turns it into a conflict that a retry would repeat.
