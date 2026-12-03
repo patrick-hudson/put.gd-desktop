@@ -94,7 +94,7 @@
    if(st!=="open")continue;
    const li=[...d.querySelectorAll("#items>li")];
    note(v.id,form+": every item, in order",li.length===v.items.length,li.length);
-   note(v.id,form+": title",d.getElementById("name").textContent===(v.title||"put.gd page")&&d.title===(v.title||"put.gd page"),d.getElementById("name").textContent);
+   note(v.id,form+": title",d.getElementById("name").textContent===(v.title||"put.gd album")&&d.title===(v.title||"put.gd album"),d.getElementById("name").textContent);
    note(v.id,form+": item count in the header",d.getElementById("size").textContent.startsWith(v.items.length+" items · "),d.getElementById("size").textContent);
    note(v.id,form+": footer",d.getElementById("foot").textContent===(v.encrypt?"Encrypted with put.gd. Decrypted in this browser.":"Shared with put.gd."),d.getElementById("foot").textContent);
    for(let i=0;i<li.length&&i<v.items.length;i++){
@@ -139,7 +139,7 @@
   }
   // A manifest that isn't put.gd's exact bytes opens nothing, as putgd-cli open refuses it.
   d=await load("/pagespaced/plainpage.html");st=await waitState(d);
-  note("plainpage","manifest not in put.gd's byte form",st==="failed"&&status(d)==="This page is damaged."&&!d.querySelector("#items>li"),st+" "+status(d));
+  note("plainpage","manifest not in put.gd's byte form",st==="failed"&&status(d)==="This album is damaged."&&!d.querySelector("#items>li"),st+" "+status(d));
   // The plain form shows only pages: a single file in it opens nothing.
   d=await load("/plainfile/hello.html");st=await waitState(d);
   note("hello","plain form that isn't a page",st==="failed"&&status(d)==="This link is incomplete or damaged."&&!d.getElementById("save").href,st+" "+status(d));

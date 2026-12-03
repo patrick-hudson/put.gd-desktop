@@ -376,4 +376,4 @@ composer (and `page.draft get`'s `rows[].reason`) can then read:
 | Code | `details` | Message and user action |
 |---|---|---|
 | `page_insecure_link` | `url` | "This page came over plain http, where anyone on the network path could replace it. Ask for an https link." A plain page asked for over `http`, other than on this computer, or one that ended on a plain `http` address after redirects from this computer. A redirect from `https` to `http` is refused earlier, as `encrypt_download_failed`. Nothing was written |
-| `page_damaged` | `rule` where known | "This page is damaged." The page's list of items doesn't match its contents. Nothing was written. Ask the sender for the link again |
+| `page_damaged` | `rule` where known | "This album is damaged." The album's list of items doesn't match its contents. Nothing was written. Ask the sender for the link again |

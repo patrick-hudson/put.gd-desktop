@@ -262,6 +262,14 @@ private slots:
   // Mid-run, a sibling waiting for an upload slot makes the operation "queued" too: a file that already failed stays settled.
   const auto slotWait=row("e","running","queued",QJsonArray{file("e","failed","failed"),file("g","pending","queued")});
   QVERIFY(!HistoryModel::cancellable(slotWait));QVERIFY(HistoryModel::statusText(slotWait).startsWith("Upload failed"));
+  // #2296: a skipped sibling left at a stale "preflight" is settled: the failed file still waits with its queued Retry.
+  const auto staleSibling=row("e","running","queued",QJsonArray{file("e","failed","failed"),file("k","skipped","preflight")});
+  QVERIFY(HistoryModel::cancellable(staleSibling));QCOMPARE(HistoryModel::statusText(staleSibling),QString("Waiting to upload…"));
+  // A skipped sibling left at "reconciling" after a name collision is settled too.
+  QVERIFY(HistoryModel::cancellable(row("e","running","queued",QJsonArray{file("e","failed","failed"),file("k","skipped","reconciling")})));
+  // An unknown or cancelled sibling waiting for an upload slot is live work: the file that already failed stays settled.
+  for(const auto& waiting:{QString("unknown"),QString("cancelled")})
+   QVERIFY(!HistoryModel::cancellable(row("e","running","queued",QJsonArray{file("e","failed","failed"),file("w",waiting,"queued")})));
   // Cancel on a file of a batch stops only that file, and every place it shows says so; a single upload keeps its labels.
   QCOMPARE(HistoryModel::cancelLabel(queued,true),QString("Cancel this file"));QCOMPARE(HistoryModel::cancelLabel(queued,false),QString("Cancel this file"));
   const QJsonObject single{{"id","s"},{"operationId","one"},{"operation",QJsonObject{{"id","one"},{"state","running"},{"phase","uploading"}}}};

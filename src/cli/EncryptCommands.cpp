@@ -89,7 +89,7 @@ bool secure(const QUrl& url) {
  const auto host=url.host();
  return url.scheme()=="http"&&(host.compare("localhost",Qt::CaseInsensitive)==0||QHostAddress(host).isLoopback());
 }
-Error pageDamaged() {return {"page_damaged","This page is damaged.",{}};}
+Error pageDamaged() {return {"page_damaged","This album is damaged.",{}};}
 // A page (#2179): the folder `target` (made here, so it didn't exist) with each item as NN-name
 // and page.json holding the title and captions. `bundle` is at the bundle's first byte.
 int writePage(QIODevice& bundle,qint64 bytes,const QString& target,const QJsonObject& about) {
@@ -184,8 +184,8 @@ int open(const QStringList& args) {
  encrypt::Meta meta;
  if(auto e=encrypt::open(container,container.size(),key,passphrase,[&plain](const char* d,qint64 n){return plain.write(d,n)==n;},&meta))return finish(e);
  if(!plain.flush())return finish({"encrypt_write_failed","Couldn't write the opened file.",{}});
- // A page in an encrypted form; only the current viewer shows pages, so with an earlier one it's a file.
- if(meta.type==QLatin1String(encrypt::pageType)&&parsed.viewerSha256==QByteArray(encrypt::viewerSha256)) {
+ // A page in an encrypted form; a viewer from before pages doesn't show them, so with one it's a file.
+ if(meta.type==QLatin1String(encrypt::pageType)&&encrypt::viewerShowsPages(parsed.viewerSha256)) {
   if(!plain.seek(0))return finish({"encrypt_write_failed","Couldn't read the temporary file.",{}});
   return writePage(plain,meta.size,pageTarget(meta),about);
  }
