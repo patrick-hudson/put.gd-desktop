@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ploqfq3LfhLIgTWAer9Qa1I6CrVQ16FBUGAUK8UVkgg='; style-src 'sha256-bm+KCnjrMis3b+b4ICxCJmN/5zhikUuGZhZLtFOnG0g='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-g0oqb4lEUZrW4oxXfwiNLNY5s77QNZJOMaVodDfPpYY='; style-src 'sha256-bm+KCnjrMis3b+b4ICxCJmN/5zhikUuGZhZLtFOnG0g='; img-src blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -242,9 +242,6 @@ body.page footer{padding-left:calc(var(--rail) + var(--gap))}
 <script>
 "use strict";
 (()=>{
-// The script comes before the page's data, so it runs while the data downloads: the page says it's opening, never
-// that it failed, and the static failure text after the data (#late) stays hidden.
-document.documentElement.classList.add("js");
 // User-facing strings; untitled replaces pageMetaName ("put.gd page").
 const WORDS={
  app:"put.gd",untitled:"put.gd album",cutShort:"This page didn't load completely. Ask the sender for the link again.",itemCount:n=>n+(n===1?" item · ":" items · "),damaged:"This album is damaged.",
@@ -731,15 +728,17 @@ function imageSize(type,peek){
  }
  if(type!=="image/jpeg")return null;
  const soi=peek(0,2);if(!soi||soi[0]!==0xff||soi[1]!==0xd8)return null;
- let o=2,turn=false;
+ // Every segment up to the scan is read: an EXIF orientation can follow the frame header.
+ let o=2,turn=false,wh=null;
  for(let k=0;k<256;k++){
   const m=peek(o,4);if(!m||m[0]!==0xff)return null;
   const t=m[1];if(t===0xff){o++;continue}
-  // A marker without a length (a scan or the end) before the frame header: no size.
-  if(t===0x01||(t>=0xd0&&t<=0xda))return null;
+  // The scan: the size is known by now, or never. Another marker without a length: no size.
+  if(t===0xda)return wh&&(turn?ok(wh[1],wh[0]):ok(wh[0],wh[1]));
+  if(t===0x01||(t>=0xd0&&t<=0xd9))return null;
   const len=be16(m,2);if(len<2)return null;
   if(t===0xe1){const x=peek(o+4,len-2);if(!x)return null;const r=exifTurn(x);if(r===null)return null;turn=turn||r}
-  else if(t>=0xc0&&t<=0xcf&&t!==0xc4&&t!==0xc8&&t!==0xcc){const f=peek(o+5,4);if(!f)return null;return turn?ok(be16(f,0),be16(f,2)):ok(be16(f,2),be16(f,0))}
+  else if(t>=0xc0&&t<=0xcf&&t!==0xc4&&t!==0xc8&&t!==0xcc){const f=peek(o+5,4);if(!f)return null;wh=[be16(f,2),be16(f,0)]}
   o+=2+len;
  }
  return null;
@@ -1013,6 +1012,9 @@ async function run(){
   }catch(e){if(e&&e.user&&hd.pass&&e.message===WORDS.badPass){note=e.message;continue}throw e}
  }
 }
+// The script comes before the page's data, so it runs while the data downloads: the page says it's opening, never
+// that it failed. Only a script that got this far hides the static failure text after the data (#late).
+document.documentElement.classList.add("js");
 // The data is read once the whole page is in. A page cut short ends before what follows the data (#late) and says so.
 const start=()=>($("late")?run():Promise.reject(err(WORDS.cutShort))).catch(e=>{fail(e);document.documentElement.dataset.state="failed"});
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});else start();
