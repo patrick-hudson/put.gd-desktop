@@ -196,7 +196,8 @@ QString PageService::pageName(const QJsonObject& record,const Settings& settings
   // own copy, so it shows NAME.EXT, as History does, when that is the name File names gives the item: never the UUID
   // put.gd added only to step around the taken name, and never a name File names wouldn't give (Random names stays random).
   static const QRegularExpression taken(QStringLiteral("^(.+)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\\.[^.]*)?$"));
-  if(const auto match=taken.match(name);match.hasMatch())if(const auto base=match.captured(1)+match.captured(2);base==own())name=base;
+  // Under Random names the stored name stays as it is (Sol S2).
+  if(const auto match=taken.match(name);match.hasMatch()&&settings.namingMode!=QLatin1String("generated"))if(const auto base=match.captured(1)+match.captured(2);base==own())name=base;
  }
  if(name.isEmpty())name=own();
  name=encrypt::pageItemName(name);

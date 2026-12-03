@@ -105,8 +105,11 @@ private slots:
   QCOMPARE(PageService::pageName(record,settings),QString("image-100.jpg"));
   auto renamed=record;renamed["candidate"]="Q7mz2PaX0bLk.jpg";QCOMPARE(PageService::pageName(renamed,settings),QString("Q7mz2PaX0bLk.jpg"));
   // Random names: the item's own name is never what its upload would be called, so the uploaded name stays.
-  auto random=record;random["namingPrepared"]=false;settings.namingMode="generated";
-  QCOMPARE(PageService::pageName(random,settings),QString("image-100-d7725f94-45a9-443d-9f57-5a653d5f90d7.jpg"));
+  settings.namingMode="generated";
+  for(const bool prepared:{false,true}){auto random=record;random["namingPrepared"]=prepared;
+   // A prepared item under Random names carries its random name; a taken one still keeps the stored name (Sol S2).
+   if(prepared){random["name"]="3f2a9c1e-7b44-4c0e-9d1a-5e6f7a8b9c0d.jpg";random["candidate"]="3f2a9c1e-7b44-4c0e-9d1a-5e6f7a8b9c0d-d7725f94-45a9-443d-9f57-5a653d5f90d7.jpg";}
+   QCOMPARE(PageService::pageName(random,settings),random.value("candidate").toString());}
  }
  // #2288: the same name uploaded twice: the second went out as one-<UUID>.png. The draft row and the page show it as
  // one.png, as History does; the object it was stored as stays where its link points.

@@ -112,7 +112,8 @@ QWidget* UiApplicationController::view(const QString& name){
    // whatever the answer (a press answers within 400 ms). An open one is raised at once.
    connect(main_.get(),&MainWindow::pageEditRequested,this,[this](const QString& id){
     auto* page=composer();if(page->isVisible()){showComposer();page->editPage(id);return;}
-    const auto show=[this,shown=std::make_shared<bool>(false)]{if(!std::exchange(*shown,true))showComposer();};
+    // Never while the interface is closing or a capture has hidden its windows (Sol S4).
+    const auto show=[this,shown=std::make_shared<bool>(false)]{if(std::exchange(*shown,true)||exiting_||quitting_||closing_||!pendingAction_.isEmpty())return;showComposer();};
     QTimer::singleShot(300,this,show);page->editPage(id,[show](Error){show();});
    });
   }

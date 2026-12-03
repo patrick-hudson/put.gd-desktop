@@ -643,6 +643,8 @@ void PageComposer::renumber(){
     this,[this,path,image](Error,QJsonObject){thumbLoading_.remove(path);thumbs_.insert(path,*image);const auto list=rows_;for(int r=0;r<rowWidgets_.size()&&r<list.size();++r)if(list.at(r).toObject().value("previewPath").toString()==path)rowWidgets_[r]->setThumbnail(*image);});
   }
  }
+ // Rows that went count as gone for the next fit: items added after a removal widen and grow it again (Sol S3).
+ fittedRows_=std::min(fittedRows_,int(rowWidgets_.size()));
  rebuildTabOrder();
 }
 void PageComposer::rebuildTabOrder(){
@@ -655,6 +657,8 @@ void PageComposer::rebuildTabOrder(){
  if(bandWrapped_)order<<to_<<encrypt_<<discard_<<share_;else order<<discard_<<to_<<encrypt_<<share_;
  for(auto* button:notesBox_->findChildren<QPushButton*>("pageNoteAction"))if(!button->property("deleting").toBool())order<<button;
  for(int i=1;i<order.size();++i)setTabOrder(order[i-1],order[i]);
+ // The window's own controls come last, as in put.gd's other windows (Sol S5).
+ header_->chromeAfter(order.last());
 }
 bool PageComposer::moveRow(int from,int to,bool keepFocus){
  if(locked())return false;
@@ -918,9 +922,12 @@ void PageComposer::ensureFits(){
  const int w=width();if(w<=0)return;
  const auto heightOf=[w](QWidget* widget){if(!widget||widget->isHidden())return 0;return widget->hasHeightForWidth()?widget->heightForWidth(w):widget->sizeHint().height();};
  const int need=heightOf(header_)+top_->totalHeightForWidth(w)+stack_->minimumHeight()+heightOf(blockingBox_)+heightOf(band_->parentWidget());
+ // A size the window gave itself stays its own when it grows here, the minimum included (setting it can resize the
+ // window); the person's stays theirs. Whose it is is read before either changes it (Sol S1).
+ const bool own=!personSized();
  if(minimumHeight()!=need)setMinimumHeight(need);
- // A size the window gave itself stays its own when it grows here; the person's stays theirs.
- if(height()<need){const bool own=!personSized();resize(width(),need);if(own)fitted_=size();}
+ if(height()<need)resize(width(),need);
+ if(own&&fitted_.isValid())fitted_=size();
  // #2288: while its size is still its own, a line that arrives after it was sized (an add's notes) makes the window
  // taller rather than the list scroll, up to its share of the screen. It never shrinks here.
  if(isVisible()&&fitted_.isValid()&&!personSized()&&!isMaximized()&&!isFullScreen())
