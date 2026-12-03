@@ -313,7 +313,8 @@ export async function share(ctx: Context, request: JsonObject) {
                 throw new ProtocolError('keychain_unavailable');
             customPassword = stored.value;
         }
-        catch { throw new ProtocolError('keychain_unavailable'); }
+        // Nothing has changed yet: a process the secret service answers with nothing hands over to a fresh one.
+        catch { throw new ProtocolError(keychainFailure(believesItsKeychain)); }
         if (!customPassword) throw new ProtocolError('keychain_unavailable');
     }
     let modulusUnused = () => {};
@@ -362,6 +363,9 @@ let session: { reference: string; account: Awaited<ReturnType<typeof openAccount
 // is told so (`sessionRetry`) and believes what it finds. A read the service kept refusing is
 // treated the same way.
 export function sessionUnread(found: boolean, told: boolean): boolean { return !found && !told; }
+// The same for a link password that could not be read or saved (#2314): the first process says
+// `session_unread`, changing nothing, and the one started after it reports what it meets.
+export function keychainFailure(told: boolean): string { return told ? 'keychain_unavailable' : 'session_unread'; }
 // This process was started after one that found no session, and has been told so.
 let believesItsKeychain = false;
 async function opened(request: JsonObject) {
@@ -401,6 +405,7 @@ async function* requestLines(): AsyncGenerator<Buffer> {
 async function run(request: JsonObject): Promise<JsonObject> {
     if (request.method === 'remove') throw new ProtocolError('unsupported_safe_removal');
     if (request.method === 'storeSharePassword') {
+        believesItsKeychain ||= request.sessionRetry === true;
         await privateDataDirectory();
         const options = request.options;
         try {
@@ -414,7 +419,8 @@ async function run(request: JsonObject): Promise<JsonObject> {
             return { reference: options.reference };
         } catch (error) {
             if (error instanceof ProtocolError) throw error;
-            throw new ProtocolError('keychain_unavailable');
+            // A save the service refused stored nothing; a fresh helper finds the same entry or none.
+            throw new ProtocolError(keychainFailure(believesItsKeychain));
         } finally { options.password = undefined; }
     }
     if (request.method === 'warm' && !sessions) throw new ProtocolError('unsupported_request');

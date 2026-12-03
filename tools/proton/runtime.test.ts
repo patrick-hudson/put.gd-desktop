@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, spyOn, test } from 'bun:test';
 import http2 from 'node:http2';
 import zlib from 'node:zlib';
 import type { AddressInfo } from 'node:net';
@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { MemberRole, NodeType, RevisionState, NodeWithSameNameExistsValidationError, RateLimitedError, ServerError, ValidationError, type NodeEntity } from '@protontech/drive-sdk';
-import { checkName, createFolder, destinationFolder, readDestination, inspectAccount, sessionUnread, stat, upload, share, serviceFailure, transferHost, REREAD_PAUSES_MS } from './runtime';
+import { checkName, createFolder, destinationFolder, readDestination, inspectAccount, keychainFailure, sessionUnread, stat, upload, share, serviceFailure, transferHost, REREAD_PAUSES_MS } from './runtime';
 import { ProtocolError, makeReceipt, type JsonObject } from './protocol';
 import { LINK_AHEAD_MS, LinkAhead, LinkOpenPGP, SLOW_ANSWER_MS, SharedAccountReads, fastestConnectionFetch, keepUserDataAcrossRefresh, keychain, linkPasswordAhead, linkPreparation, saveToKeychain } from './account';
 import { initSharingModule } from '@protontech/drive-sdk/internal/sharing';
@@ -369,6 +369,19 @@ test('sharing failures and denied postchecks retain unknown outcomes without exp
     const result = await share(denied.ctx, denied.request);
     expect(denied.mutations()).toBe(1); expect(result.status).toBe('unknown');
     expect(result.error.code).toBe('permission_denied'); expect(result.receipt.directUrl).toBe('');
+});
+test('a link password the keychain answers with nothing hands the share to a fresh helper, changing nothing (#2314)', async () => {
+    // On KDE a new process's keychain session can answer nothing for its whole life (#1418).
+    expect(keychainFailure(false)).toBe('session_unread');
+    expect(keychainFailure(true)).toBe('keychain_unavailable');
+    const read = spyOn(Bun.secrets, 'get').mockResolvedValue(null);
+    try {
+        const stub = sharingContext(); stub.request.options.passwordReference = 'putgd/proton/link/synthetic';
+        let failure: unknown;
+        try { await share(stub.ctx, stub.request); } catch (error) { failure = error; }
+        expect((failure as ProtocolError).code).toBe('session_unread');
+        expect(read).toHaveBeenCalledTimes(1); expect(stub.mutations()).toBe(0);
+    } finally { read.mockRestore(); }
 });
 test('sharing preserves protection options and expired inspection never creates a replacement link', async () => {
     const stub = sharingContext();
