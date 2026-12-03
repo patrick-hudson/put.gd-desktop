@@ -130,7 +130,7 @@ page.", "The destination serves .html files as text/plain, so browsers won't ope
 
 ### The viewer, and links already shared
 
-`viewer.html` changed for pages (`46f18173…`), and again for the album redesign (#2298, `4ef5fe88…`; see
+`viewer.html` changed for pages (`46f18173…`), and again for the album redesign (#2298, `e50c62a8…`; see
 [the viewer page](encrypted-links.md#the-viewer-page)). Pages already shared carry their own copy of
 the viewer they were made with and keep opening in browsers. `putgd-cli open` verifies a page against a pinned viewer
 byte for byte, so it keeps accepting the old one: `tools/encrypt/pin_viewer.py` keeps each earlier

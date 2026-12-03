@@ -147,7 +147,7 @@ and one inline style and nothing loaded from anywhere else. It also shows
 put.gd (`cmake/Encrypt.cmake`) and pinned by SHA-256 in `viewerSha256` (`src/encrypt/EncryptPage.cpp`):
 
 ```
-4ef5fe8820115e3439893c7e1df669b48c1107a1381a2ce79c8ebe87990fa904
+e50c62a89664fe9a71f4784a5340d4810826d5bf8faaa83666d3a3e67e430db6
 ```
 
 Links already shared carry the viewer they were made with, so every earlier viewer is kept as
@@ -708,6 +708,10 @@ has a passphrase and the page size, and the Test check's HTTP status, content ty
 - **Memory wiping is best effort.** put.gd wipes the key, the passphrase bytes, the derived keys
   and the decrypted buffers that OpenSSL works on. Qt strings that held the passphrase or the
   link make their own copies, so put.gd can't promise that memory is wiped.
+- **A printout can show the key.** With the browser's "Headers and footers" print option on, the
+  printout carries the page's full address, the key after `#` included. The page can't remove it:
+  Chromium takes the address for the header before the page's own print handler runs. The printout
+  already shows the decrypted content, and a link with a passphrase still needs the passphrase.
 
 ## Testing
 
