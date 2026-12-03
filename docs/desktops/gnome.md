@@ -78,7 +78,8 @@ the running dconf-service (unset where it has none). put.gd starts `ca.desrt.dco
 session bus and takes its unique owner's PID and UID (the same user's only). It then reads
 `/proc/<pid>/environ` and checks the owner didn't change meanwhile. dconf-service writes the
 settings, so a resident with a private environment (the lab harness) reads the same database
-it writes. If any step fails, put.gd writes nothing to `enabled-extensions` and reports
+it writes. If any step fails, put.gd doesn't write `enabled-extensions`: setup still reads
+the list and reports what it finds, and only a step that would change the list stops with
 `settings_unavailable` (#2307). Where the Shell finds extension files (the AppImage's user
 copy, a system copy) follows the session's `HOME`, `XDG_DATA_HOME` and `XDG_DATA_DIRS` from
 the systemd user manager's `Environment` property on the session bus, or the resident's
