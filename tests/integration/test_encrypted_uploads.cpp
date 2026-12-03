@@ -165,11 +165,15 @@ private slots:
   QVERIFY(!op.publicJson()["items"].toArray()[0].toObject()["encrypt"].toObject()["page"].toObject().contains("path"));
  }
  // The upload's own choice beats the destination's, both ways.
- // #2127: one upload's encrypted links are copied once, in file order, keys intact, whatever order the
- // files finish in. A file that failed adds no link, and the recorded count is what the clipboard held.
- void oneUploadsLinksAreCopiedOnceInFileOrder() {
-  Fixture f({{"mode","on"}});PUTGD_TRY_VERIFY(f.operations->ready());
-  auto doc=f.settings->document();auto limits=doc["limits"].toObject();limits["concurrentUploads"]=3;doc["limits"]=limits;QVERIFY(f.settings->save(doc,f.settings->revision()));
+ // One upload's encrypted links keep their keys on either clipboard setting. With "list" they are copied
+ // once, in file order, whatever order the files finish in (#2127); with each_link each is copied on its own
+ // as its file finishes (#2289). A file that failed adds no link, and the recorded count is what the
+ // clipboard commits held.
+ void oneUploadsEncryptedLinksFollowTheClipboardSetting_data() {QTest::addColumn<QString>("mode");QTest::newRow("each-link")<<QString("each_link");QTest::newRow("list")<<QString("list");}
+ void oneUploadsEncryptedLinksFollowTheClipboardSetting() {
+  QFETCH(QString,mode);Fixture f({{"mode","on"}});PUTGD_TRY_VERIFY(f.operations->ready());
+  auto doc=f.settings->document();auto limits=doc["limits"].toObject();limits["concurrentUploads"]=3;doc["limits"]=limits;
+  auto prefs=doc["preferences"].toObject();prefs["uploadClipboardBehavior"]=mode;doc["preferences"]=prefs;QVERIFY(f.settings->save(doc,f.settings->revision()));
   f.provider->concurrency=3;f.provider->storage.dispatcher=this;f.provider->storage.deferUploads=true;f.provider->failNext=1;
   // A failed check below still lets every held transfer finish, so the fixture tears down.
   // Completions queued meanwhile are drained inside the wait, so none is left blocked.
@@ -184,8 +188,11 @@ private slots:
   const auto op=journal.operation(id);QStringList links;int failed=0;
   for(const auto& item:op.items){if(item.uploadStatus=="failed"){++failed;QVERIFY(item.link().isEmpty()||!item.linkAvailable());continue;}QVERIFY(item.encrypted());QVERIFY(item.link().contains("#v1."));links.append(item.link());}
   QCOMPARE(failed,1);QCOMPARE(links.size(),3);
-  QCOMPARE(f.source.copiedTexts.size(),1);QCOMPARE(f.source.copiedTexts.first(),links.join('\n'));
   QCOMPARE(op.copy["copied"].toInt(),3);QCOMPARE(op.copy["links"].toInt(),3);QVERIFY(op.copy["encrypted"].toBool());
+  if(mode=="list"){QCOMPARE(f.source.copiedTexts,QStringList{links.join('\n')});QVERIFY(!op.copy.contains("separately"));return;}
+  // each_link: three copies, each one whole link with its key, never a list.
+  QCOMPARE(f.source.copiedTexts.size(),3);for(const auto& text:f.source.copiedTexts)QVERIFY2(!text.contains('\n')&&links.contains(text),qPrintable(text));
+  auto copied=f.source.copiedTexts;copied.sort();links.sort();QCOMPARE(copied,links);QVERIFY(op.copy["separately"].toBool());
  }
  void perUploadChoiceOverridesTheDestination() {
   Fixture off({});PUTGD_TRY_VERIFY(off.operations->ready());
