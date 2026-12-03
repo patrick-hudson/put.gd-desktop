@@ -1386,7 +1386,14 @@ evidence is in [the 2026-10-23 lab sessions](https://github.com/patrick-hudson/p
 | d69 | `putgd/proton/lab-d69` | gnome-keyring `putgd lab` | extracted debian13 .deb (#518) | Cinnamon, GNOME and KDE goldens |
 | k72 | `putgd/proton/lab-k72` | KWallet `putgdlab` | extracted ubuntu26.04 .deb (#518) | Cinnamon and GNOME goldens (VT-x enabled 2026-10-30, [#659](https://github.com/patrick-hudson/put.gd-desktop/issues/659)) |
 | m74 | `putgd/proton/lab-m74` | gnome-keyring `putgd lab` | extracted AppImage | Cinnamon and GNOME goldens |
-| aurora-amd | `putgd/proton/lab-aurora-amd` | KWallet `putgd lab` | installed native source build; use `putgd-proton-lab` | Cinnamon and GNOME goldens |
+| aurora-amd | `putgd/proton/lab-aurora-amd` | KWallet `putgd lab` | extracted fedora45 .rpm; use `putgd-proton-lab` | Cinnamon and GNOME goldens |
+
+The Proton session check and lends run this lab app, not the build under test. On
+2026-12-03 every builder's lab app moved to 26.1203.8061-nightly; the October builds
+before it had no keychain retry and lost about one check in fifty to KDE's secret
+service ([#2313](https://github.com/patrick-hudson/put.gd-desktop/issues/2313)).
+`proton_lab.py` refuses a lab app older than 26.1113, the first nightly with that
+retry. Refresh one with `install-app` under the builder's Proton lock, then run `check`.
 
 Each builder's registry (`~/putgd-lab/locks/proton-registry.json`) lists the goldens it
 lends to under `guests`, with each one's path, SHA-256, bootstrap key and host-key
