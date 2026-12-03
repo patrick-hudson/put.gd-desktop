@@ -70,6 +70,24 @@ class GitHubProtocol(unittest.TestCase):
         with self.assertRaises(ValueError):
             github_api.GitHub('../other/repo')
 
+    def test_reads_retry_transient_failures_but_writes_and_missing_assets_run_once(self):
+        def failure(stderr):
+            return subprocess.CalledProcessError(1, ['gh'], stderr=stderr)
+        waits = []
+        api = github_api.GitHub(REPO, sleep=waits.append, clock=lambda: 0)
+        with patch.object(subprocess, 'check_output', side_effect=[failure(b'unexpected end of JSON input'),
+                          failure(b'gh: Bad Gateway (HTTP 502)'), b'catalog']) as command, patch('builtins.print'):
+            self.assertEqual(api.asset_bytes(815786433), b'catalog')
+        self.assertEqual((command.call_count, waits), (3, [5, 15]))
+        for call, error in (('asset', failure(b'gh: Not Found (HTTP 404)')), ('write', failure('unexpected EOF'))):
+            with self.subTest(call), patch.object(subprocess, 'check_output', side_effect=[error, b'{}']) as command, \
+                    patch('builtins.print'), self.assertRaises(subprocess.CalledProcessError):
+                if call == 'asset':
+                    api.asset_bytes(1)
+                else:
+                    api.json('releases/1', method='DELETE')
+            self.assertEqual(command.call_count, 1)
+
     def test_tag_lookup_is_exact_and_rejects_unexpected_refs(self):
         api = API()
         api.tags = {'v0.1.1-rc.1': SHA, 'v0.1.10': 'b' * 40}
