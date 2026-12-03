@@ -404,7 +404,11 @@ with **Previous item** and **Next item**, Download and Close; the picture; and t
 viewer. Pictures not yet loaded are loaded, and text items read, before the browser prints; a number
 stays with its picture, and a tall capture prints at column width across pages.
 
-![A shared page at desktop width: title, numbered steps, captions and Download](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/08674cce5e909e37ca713a4f1f779de6a5d55714/records/2026-12-01-share-as-one-page-2217/pictures/06-recipient-desktop.png)
+![A shared album at desktop width: title, step numbers in the left rail, captions, Zoom in and Download](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/a48cad781dc01bdaeee0f2abb022765896188b67/records/2026-12-03-album-page-2298/chromium-1440-after-top.png)
+
+![The picture viewer zoomed into a tall capture: Item 3 of 6, Previous and Next, the caption and Fit, Fit width and 1:1](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/a48cad781dc01bdaeee0f2abb022765896188b67/records/2026-12-03-album-page-2298/chromium-1440-after-zoom.png)
+
+The pictures are from the [#2298 live acceptance record](https://github.com/patrick-hudson/put.gd-evidence/blob/a48cad781dc01bdaeee0f2abb022765896188b67/records/2026-12-03-album-page-2298/README.md), an S3 album opened in Chromium.
 
 ## The draft
 
