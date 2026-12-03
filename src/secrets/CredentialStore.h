@@ -37,6 +37,7 @@ protected:
     void rememberRead(const QString& profileId, const QJsonObject& reference, Credentials value) { remember(cacheKey(profileId, reference), std::move(value)); }
 private:
     static QString cacheKey(const QString&, const QJsonObject&);
+    void write(const QString& name, const QByteArray& bytes, bool again, std::function<void(Error)> reply);
     void remember(const QString&, Credentials);
     mutable QMutex mutex_;
     QHash<QString, Credentials> cache_;

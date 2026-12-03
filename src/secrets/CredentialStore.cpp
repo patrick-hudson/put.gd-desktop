@@ -2,8 +2,41 @@
 #include <qt6keychain/keychain.h>
 #include <QJsonDocument>
 #include <QMutexLocker>
+#if defined(Q_OS_LINUX)
+#include <dlfcn.h>
+#endif
 namespace putgd {
 namespace {
+// oo7-daemon up to at least 0.7.3, built with OpenSSL as Fedora builds it, derives a session's AES key
+// from the DH shared secret wrongly when that secret starts with a zero byte, about 1 session in 256
+// (fixed upstream in oo7 commit 9427bc7). libsecret keeps one session for its whole process, so in
+// such a resident every read comes back as "not found" and every store is refused. Dropping
+// libsecret's shared service makes its next call open a new session with a new key (#2305). Only a
+// libsecret that is already loaded (QtKeychain's libsecret backend) is touched; with KWallet it does nothing.
+void freshSecretSession() {
+#if defined(Q_OS_LINUX)
+    void* library = dlopen("libsecret-1.so.0", RTLD_LAZY | RTLD_NOLOAD);
+    if (!library) return;
+    if (auto* disconnect = reinterpret_cast<void (*)()>(dlsym(library, "secret_service_disconnect"))) disconnect();
+    dlclose(library);
+#endif
+}
+// Reads one entry. One the store says is missing is read once more on a new session: a session
+// that can't decrypt answers "not found" too (#2305).
+void readEntry(QObject* parent, const QString& name, std::function<void(QKeychain::ReadPasswordJob*)> done, bool again = true) {
+    auto* job = new QKeychain::ReadPasswordJob("putgd", parent);
+    job->setInsecureFallback(false);
+    job->setKey(name);
+    QObject::connect(job, &QKeychain::Job::finished, parent, [parent, name, done = std::move(done), again](QKeychain::Job* base) {
+        if (again && base->error() == QKeychain::EntryNotFound) {
+            freshSecretSession();
+            readEntry(parent, name, done, false);
+            return;
+        }
+        done(static_cast<QKeychain::ReadPasswordJob*>(base));
+    });
+    job->start();
+}
 Error storeError(QKeychain::Job* job) {
     if (!job->error()) return {};
     // Backend error strings can contain service details; expose stable categories only.
@@ -93,11 +126,7 @@ void CredentialStore::unlock(const QString& profile, const QJsonObject& referenc
         QMutexLocker lock(&mutex_);
         erasedBefore = erased_.value(key);
     }
-    auto* job = new QKeychain::ReadPasswordJob("putgd", this);
-    job->setInsecureFallback(false);
-    job->setKey(reference["reference"].toString());
-    connect(job, &QKeychain::Job::finished, this, [this, profile, reference, reply, key, erasedBefore](QKeychain::Job* base) {
-        auto* read = static_cast<QKeychain::ReadPasswordJob*>(base);
+    readEntry(this, reference["reference"].toString(), [this, reply, key, erasedBefore](QKeychain::ReadPasswordJob* read) {
         if (auto error = storeError(read)) {
             reply(error);
             return;
@@ -119,7 +148,6 @@ void CredentialStore::unlock(const QString& profile, const QJsonObject& referenc
         remember(key, std::move(value));
         reply({});
     });
-    job->start();
 }
 void CredentialStore::save(const QString& profile, const QJsonObject& reference, Credentials value, std::function<void(Error)> reply) {
     if (auto error = validCredentials(value)) {
@@ -135,17 +163,38 @@ void CredentialStore::save(const QString& profile, const QJsonObject& reference,
         reply({"credential_setup_required", "Choose Save to keychain or Use for this session first.", {}});
         return;
     }
-    auto* job = new QKeychain::WritePasswordJob("putgd", this);
-    job->setInsecureFallback(false);
-    job->setKey(reference["reference"].toString());
-    job->setBinaryData(encode(value));
-    connect(job, &QKeychain::Job::finished, this, [this, profile, reference, value, reply](QKeychain::Job* base) {
-        if (auto error = storeError(base)) {
+    write(reference["reference"].toString(), encode(value), true, [this, profile, reference, value, reply](Error error) {
+        if (error) {
             reply(error);
             return;
         }
         remember(cacheKey(profile, reference), value);
         reply({});
+    });
+}
+// Writes one entry and reads it back. A store refused for any reason but access, or one that
+// doesn't read back as written, is written once more on a new session (#2305).
+void CredentialStore::write(const QString& name, const QByteArray& bytes, bool again, std::function<void(Error)> reply) {
+    auto* job = new QKeychain::WritePasswordJob("putgd", this);
+    job->setInsecureFallback(false);
+    job->setKey(name);
+    job->setBinaryData(bytes);
+    connect(job, &QKeychain::Job::finished, this, [this, name, bytes, again, reply](QKeychain::Job* base) {
+        const auto retry = [this, name, bytes, reply] {
+            freshSecretSession();
+            write(name, bytes, false, reply);
+        };
+        if (base->error()) {
+            // A denied store is the user's answer: never asked again.
+            if (again && base->error() == QKeychain::OtherError) retry();
+            else reply(storeError(base));
+            return;
+        }
+        readEntry(this, name, [bytes, again, retry, reply](QKeychain::ReadPasswordJob* read) {
+            if (!read->error() && read->binaryData() == bytes) reply({});
+            else if (again) retry();
+            else reply({"credential_store_unavailable", "The system keychain didn't keep the credentials as entered. Try again, or use credentials for this session.", {}});
+        });
     });
     job->start();
 }
