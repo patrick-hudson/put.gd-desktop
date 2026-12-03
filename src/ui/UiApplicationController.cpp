@@ -253,6 +253,10 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
  }
  if(type=="activate"){
   const auto name=payload["view"].toString();
+  // Sol L4: Upload files… and Make an album from images… open their picker; while it is already open the activation is
+  // refused, never acknowledged for a picker that won't open (or one opened for the other kind of upload).
+  if(main_&&!closing_&&pendingAction_.isEmpty()&&((name.startsWith("uploadFiles")&&main_->uploadFilesDialog().isOpen())||(name=="albumImages"&&main_->albumImagesDialog().isOpen()))){
+   control_.send("activationFailed",{{"replyTo",sequence},{"view",name},{"error",QJsonObject{{"code","file_dialog_open"},{"message","A file chooser is already open."}}}});return;}
   auto* window=closing_||!pendingAction_.isEmpty()?nullptr:view(name);
   if(!window){control_.send("activationFailed",{{"replyTo",sequence},{"view",name}});return;}
   openViews_.insert(window);
