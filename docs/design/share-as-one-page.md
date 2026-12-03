@@ -344,10 +344,10 @@ the pages still in its History.
 ## The recipient
 
 One link. A plain page opens at once; an encrypted page decrypts first, asking for the passphrase when
-there is one, exactly as today. The recipient sees an **album**. Every word the script shows is in
-one `WORDS` table at the top of the viewer's script, so a rename is one line; only the static
-fallbacks in the HTML (the `<noscript>` text, the first status line and the "put.gd" title and
-heading) stay outside it.
+there is one, exactly as today. The recipient sees an **album**. The viewer's labels and messages are in
+one `WORDS` table at the top of its script, so a rename is one line. The static fallbacks in the
+HTML (the `<noscript>` text, the first status line and the "put.gd" title and heading) and the size
+units (KB, MB, GB) stay outside it.
 
 - **Header:** the title, or "put.gd album", and "N items · size" (content size), over a rule.
 - **Items, one after another in one column**, an ordered list of figures. Each step's number sits in
@@ -383,7 +383,8 @@ heading) stay outside it.
 Every picture opens a full-window viewer: a click on the picture, its **Zoom in**, or Enter or Space on
 a small picture that has no button. It has three bands: **Item N of M** (the album's own numbering)
 with **Previous item** and **Next item** (hidden when the album has one picture), Download and Close;
-the picture; and the caption with − / % / + / **Fit** / **Fit width** (for tall captures only) /
+the picture; and the caption with − / % / + / **Fit** / **Fit width** (for tall captures, and for portrait pictures more than 1.4 times taller than wide when
+filling the width enlarges them at least 20% beyond Fit) /
 **1:1**.
 
 - **1:1** is one image pixel per physical screen pixel, so a 2x capture isn't shown at twice its
