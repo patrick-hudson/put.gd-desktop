@@ -1370,7 +1370,7 @@ void PageComposer::editPage(const QString& historyId,std::function<void(Error)> 
     const auto profile=record.value("profileId").toString(record.value("operation").toObject().value("destination").toObject().value("profileId").toString());
     QJsonObject draft{{"title",page.value("title").toString()},{"profileId",profile},{"encrypt",page.value("encryptRequested").toBool(page.value("encrypted").toBool())},{"rows",rows},{"fromPage",historyId},{"editKind",shared?"editAsNew":"edit"}};
     // The album it came from, for the quiet line ("… · from Reset a destination"): its title, or its name in History.
-    draft["fromTitle"]=(page.value("title").toString().trimmed().isEmpty()?record.value("name").toString():page.value("title").toString()).left(titleLimit);
+    draft["fromTitle"]=(page.value("title").toString().trimmed().isEmpty()?HistoryModel::shownName(record):page.value("title").toString()).left(titleLimit);
     session_.request("page.draft",{{"action","set"},{"draft",draft},{"revision",double(seen)}},this,[this,done,busy,shared,once](Error error,QJsonObject answer){
      if(*once){if(!error)adopt(answer);return;}
      if(error.code=="page_draft_conflict"){const auto current=error.details.value("current").toObject();if(current.contains("draft"))adopt(current);busy(shared);return;}
