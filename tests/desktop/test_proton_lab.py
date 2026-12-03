@@ -718,6 +718,17 @@ class Checks(LendTest):
         self.assertEqual(resident.patches, [{'accountRootUid': 'synthetic-root'}])
         self.assertEqual(self.lock().status()['state'], 'free')
 
+    def test_a_passing_check_of_an_old_app_carries_the_warning_in_its_json_only(self):
+        registry = proton.read_registry(self.layout)
+        registry['app'] = {'version': {'version': '26.1001.1-nightly', 'baseVersion': '26.1001.1'}}  # 22 days before the clock
+        proton.write_registry(self.layout, registry)
+        with mock.patch('sys.stderr') as stderr:
+            outcome, _ = self.check({'inspectAccount': {'state': 'completed', 'result': {}}})
+        self.assertTrue(outcome['passed'])
+        self.assertIn('install-app FILE', outcome['warning'])
+        self.assertEqual(proton.read_registry(self.layout)['lastCheck']['warning'], outcome['warning'])
+        stderr.write.assert_not_called()
+
     def test_a_lost_session_is_reported_with_the_sign_in_again_action(self):
         failed = {'inspectAccount': {'state': 'failed', 'error': {'code': 'authentication_required'}}}
         with self.assertRaises(proton.SessionFailure) as raised:
@@ -878,6 +889,42 @@ def standin_process(path, **kwargs):
         process.wait()
         raise AssertionError('stand-in process did not start as ' + str(path))
     return process
+
+
+class LabAppAge(unittest.TestCase):
+    """A lab app whose helper has no keychain retry is never started; an old one is named (#2313)."""
+
+    def resident(self, base_version):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        (root / 'AppRun').touch()
+        registry = {'app': {'root': str(root), 'version': {'baseVersion': base_version}}}
+        return proton.Resident(proton.Layout(root / 'lab', root / 'locks'), registry, {}, root)
+
+    def test_an_app_from_before_the_keychain_retry_is_not_started_and_the_refresh_is_named(self):
+        for old in ('26.1023.1058', '26.1112.9999', '', 'dev'):
+            resident = self.resident(old)
+            with self.subTest(old=old), mock.patch.object(proton.subprocess, 'Popen') as popen, \
+                    self.assertRaisesRegex(proton.LabFailure, 'install-app FILE'):
+                resident.start('headless')
+            popen.assert_not_called()
+
+    def test_an_old_app_can_still_be_reached_to_quit_it(self):
+        resident = self.resident('26.1023.1058')
+        with mock.patch.object(resident, 'cli') as cli:
+            self.assertEqual(resident.quit([]), [])
+        cli.assert_called_once_with('ui.quit', timeout=15)
+
+    def test_an_app_with_the_keychain_retry_is_accepted(self):
+        for current in ('26.1113.4757', '26.1203.8061', '27.101.1'):
+            with self.subTest(current=current):
+                proton.require_current_app({'baseVersion': current})
+
+    def test_an_app_more_than_two_weeks_old_is_warned_about(self):
+        today = datetime.date(2026, 12, 3)
+        self.assertIsNone(proton.stale_app_warning({'baseVersion': '26.1119.1'}, today))
+        self.assertIn('15 days', proton.stale_app_warning({'baseVersion': '26.1118.1'}, today))
+        self.assertIsNone(proton.stale_app_warning({'baseVersion': 'dev'}, today))
 
 
 class QuitResidents(unittest.TestCase):
