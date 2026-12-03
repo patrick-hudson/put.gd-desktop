@@ -312,6 +312,8 @@ private slots:
    else QCOMPARE(encrypt::parsePage(plain,parsed).code,QString("encrypt_page_changed"));
   }
   QVERIFY(!encrypt::viewerShowsPages(encrypt::earlierViewerSha256[0]));QVERIFY(encrypt::viewerShowsPages(encrypt::viewerSha256));
+  // The first viewer to show pages, released in nightly 26.1202.7925.
+  QVERIFY(encrypt::viewerShowsPages("46f1817328c4adfe9eaf34d91bc8044ea792aaec95c6d548cdea96fe566c0634"));
   QVERIFY(!encrypt::viewerShowsPages(QByteArray(64,'0')));
   encrypt::ParsedPage parsed;QVERIFY(!encrypt::parsePage(encrypt::probePage(),parsed));QCOMPARE(parsed.viewerSha256,QByteArray(encrypt::viewerSha256));
  }
