@@ -35,6 +35,7 @@
 #include <QScrollArea>
 #include <QStackedWidget>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QToolButton>
 #include <QTabWidget>
 #include <QStatusBar>
@@ -156,12 +157,12 @@ protected:
 };
 }
 MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),session_(session){
- chooser_=new FileDialog(this);
+ chooser_=new FileDialog(this);uploadChooser_=new FileDialog(this);albumChooser_=new FileDialog(this);
  setObjectName("putgdMainWindow");setWindowTitle("put.gd");setWindowIcon(Ui::icon("brand"));
- // 1,440 px holds the command band in one row at the default text size (it
- // needs 1,413 px); narrower, it wraps (fitBand).
+ // At the 1,440 px default the command band takes two rows (Capture, then the other three groups); it
+ // needs about 1,660 px for one (fitBand).
  resize(1440,880);setMinimumSize(1060,680);
- const QHash<QString,QString> glyphs{{"region","region"},{"window","window"},{"monitor","monitor"},{"desktop","desktop"},{"clipboard","clipboard"},{"edit","edit"},{"scroll","scroll"},{"record","record"},{"text","copy-text"}};
+ const QHash<QString,QString> glyphs{{"region","region"},{"window","window"},{"monitor","monitor"},{"desktop","desktop"},{"clipboard","clipboard"},{"edit","edit"},{"scroll","scroll"},{"record","record"},{"text","copy-text"},{"album","page-stack"}};
  // The application menu holds only what the window does not already show:
  // help, updates, About and Quit. Capture commands live in the command band
  // and the pages in the header's navigation, once each.
@@ -178,35 +179,34 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
  auto* chrome=new Ui::Surface("surface",Qt::BottomEdge,center);chrome->setObjectName("mainChrome");auto* chromeBox=new QVBoxLayout(chrome);chromeBox->setContentsMargins(0,0,0,0);chromeBox->setSpacing(0);layout->addWidget(chrome);
  auto* header=Ui::WindowHeader::install(this,chromeBox,menu);header->setProperty("uiChromePlane",true);
  tabs_=new Ui::Segmented(header);tabs_->setObjectName("mainNavigation");tabs_->setAccessibleName("Main navigation");for(const auto* label:{"History","Destinations","Settings"})tabs_->addTab(label);header->setCentre(tabs_);
- // The command band: one label set at every width (council 2026-11-14). The
- // screenshots, led by Capture region, then a divider, editing and recording,
- // and at the far end the two that keep no picture. One row when it fits; else
- // the second group wraps under the first with the same labels in the same order.
+ // The command band (council 2026-12-02): twelve buttons in the tray's four groups, Capture │ Edit/Record │ Copy │
+ // Upload/Make (Settings::actionTable), one label set at every width. One row when it fits; else whole groups wrap
+ // onto as many rows as they need (fitBand). No label shortens, hides or folds into a menu.
  band_=new QWidget(chrome);band_->setObjectName("commandBand");band_->setAccessibleName("Capture and upload actions");band_->installEventFilter(this);
- bandBox_=new QBoxLayout(QBoxLayout::LeftToRight,band_);bandBox_->setContentsMargins(space(Space::m),space(Space::s),space(Space::m),space(Space::s));bandBox_->setSpacing(space(Space::s));chromeBox->addWidget(band_);
- firstRow_=new QHBoxLayout;firstRow_->setContentsMargins(0,0,0,0);firstRow_->setSpacing(space(Space::s));secondRow_=new QHBoxLayout;secondRow_->setContentsMargins(0,0,0,0);secondRow_->setSpacing(space(Space::s));
- divider_=Ui::rule(band_,Qt::Vertical);divider_->setObjectName("commandBandDivider");divider_->setFixedHeight(Ui::scaled(20));
- bandBox_->addLayout(firstRow_);bandBox_->addWidget(divider_,0,Qt::AlignVCenter);bandBox_->addLayout(secondRow_,1);
- const QHash<QString,QString> explanations{{"region","Drag to select a screen region (Esc to cancel). Open its menu for Repeat last region or Copy image from region."},{"window","Capture the active app window, including its frame where supported."},{"monitor","Capture the monitor the pointer is on, at its native size."},{"desktop","Capture all enabled monitors, including desktop panels."},{"clipboard","Upload copied local files, an image, or plain text, in that order. Text URLs are uploaded as text."},{"edit","Select a screen region to redact, blur, crop, or annotate before uploading. Open its menu for Capture scrolling region & edit, or to edit an existing image; a PNG or JPEG dropped here opens too."},{"scroll","Select a scrollable area. Auto-scroll stops at the bottom. Select Done to finish manually."},{"record","Select a screen region to record. Stopping opens the review window before uploading."},{"text","Select a screen region and copy the text in it."},{"copyimage","Copy a selected region's image to the clipboard only\nNot added to History. The sensitive text check doesn't run."}};
+ bandBox_=new QVBoxLayout(band_);bandBox_->setContentsMargins(space(Space::m),space(Space::s),space(Space::m),space(Space::s));bandBox_->setSpacing(space(Space::s));chromeBox->addWidget(band_);
+ for(int group=0;group<4;++group){auto* box=new QWidget(band_);box->setObjectName(QStringLiteral("commandBandGroup%1").arg(group));auto* row=new QHBoxLayout(box);row->setContentsMargins(0,0,0,0);row->setSpacing(space(Space::s));bandGroups_<<box;}
+ for(int i=0;i<3;++i){auto* rule=Ui::rule(band_,Qt::Vertical);rule->setObjectName("commandBandDivider");rule->setFixedHeight(Ui::scaled(20));bandDividers_<<rule;}
+ // One row layout per group at most; fitBand fills them.
+ for(int i=0;i<4;++i){auto* row=new QHBoxLayout;row->setContentsMargins(0,0,0,0);row->setSpacing(space(Space::s));bandBox_->addLayout(row);bandRows_<<row;}
+ const QHash<QString,QString> explanations{{"region","Drag to select a screen region (Esc to cancel). Open its menu for Repeat last region."},{"window","Capture the active app window, including its frame where supported."},{"monitor","Capture the monitor the pointer is on, at its native size."},{"desktop","Capture all enabled monitors, including desktop panels."},{"clipboard","Upload copied local files, an image, or plain text, in that order. Text URLs are uploaded as text. Open its menu to upload files from this computer."},{"edit","Select a screen region to redact, blur, crop, or annotate before uploading. Open its menu for Capture scrolling region & edit, or to edit an existing image; a PNG or JPEG dropped here opens too."},{"scroll","Select a scrollable area. Auto-scroll stops at the bottom. Select Done to finish manually."},{"record","Select a screen region to record. Stopping opens the review window before uploading."},{"text","Select a screen region and copy the text in it. Open its menu for Copy image from region."},{"copyimage","Copy a selected region's image to the clipboard only\nNot added to History. The sensitive text check doesn't run."},{"album","Put images into one album with one link. Open its menu to add images from this computer; images dropped here are added too. Nothing is shared until you select Share."},{"upload-files","Choose files on this computer to upload. Choosing them starts the upload."}};
  explanations_=explanations;
- const auto actionHelp=[&]{QStringList help;for(const auto& command:Settings::actionTable())if(!command.barLabel.isEmpty())help<<command.label+": "+explanations.value(command.action);help<<Settings::actionLabel(Settings::imageCopyActionName())+" (in Capture region's menu): "+QString(explanations.value(Settings::imageCopyActionName())).replace('\n',QStringLiteral(". "));help<<QStringList{"• Each button saves finished Settings edits, then starts its action.","• Screen captures hide this window. Clipboard uploads keep it open.","• Store or clear unfinished credentials before a screen capture.","• Capture delay in the status bar applies to every capture except scrolling capture and recording.","• Settings → Save & share sets the destination and Keep a local copy. With neither on, capture actions are unavailable, except Copy text and Copy image from region, which only use the clipboard.","• Shared uploads copy a link. Private uploads create none.","• Select the output summary in the status bar to see where each action goes. Results and recovery steps are in History."}.join("\n");return help.join("\n\n");}();
- int group=0;
+ const auto actionHelp=[&]{QStringList help;for(const auto& command:Settings::actionTable())if(!command.barLabel.isEmpty())help<<command.label+": "+explanations.value(command.action);help<<Settings::actionLabel(Settings::imageCopyActionName())+" (in Copy text's menu): "+QString(explanations.value(Settings::imageCopyActionName())).replace('\n',QStringLiteral(". "));help<<Settings::actionLabel("upload-files")+" (in Upload clipboard's menu): "+explanations.value("upload-files");help<<QStringList{"• Each button saves finished Settings edits, then starts its action.","• Screen captures hide this window. Clipboard uploads keep it open.","• Store or clear unfinished credentials before a screen capture.","• Capture delay in the status bar applies to every capture except scrolling capture and recording.","• Settings → Save & share sets the destination and Keep a local copy. With neither on, capture actions are unavailable, except Copy text and Copy image from region, which only use the clipboard.","• Shared uploads copy a link. Private uploads create none.","• Select the output summary in the status bar to see where each action goes. Results and recovery steps are in History."}.join("\n");return help.join("\n\n");}();
  for(const auto& command:Settings::actionTable()){
   if(command.barLabel.isEmpty())continue;const auto action=command.action;
-  // The far end of the second group: Copy text and Upload clipboard keep no picture.
-  if(command.group==2&&group!=2)secondRow_->addStretch(1);group=command.group;
-  auto* button=new CommandButton(band_);button->setText(QString(command.barLabel).replace('&',QStringLiteral("&&")));button->setFocusPolicy(Qt::StrongFocus);button->setIconSize(QSize(Ui::scaled(Ui::Metric::icon),Ui::scaled(Ui::Metric::icon)));button->setIcon(Ui::icon(glyphs.value(action)));button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);Ui::role(button,action=="region"?"lead":"quiet");button->setObjectName("captureActionButton");button->setProperty("captureAction",action);button->setProperty("glyph",glyphs.value(action));
+  auto* button=new CommandButton(bandGroups_.value(command.group));button->setText(QString(command.barLabel).replace('&',QStringLiteral("&&")));button->setFocusPolicy(Qt::StrongFocus);button->setIconSize(QSize(Ui::scaled(Ui::Metric::icon),Ui::scaled(Ui::Metric::icon)));button->setIcon(Ui::icon(glyphs.value(action)));button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);Ui::role(button,action=="region"?"lead":"quiet");button->setObjectName("captureActionButton");button->setProperty("captureAction",action);button->setProperty("glyph",glyphs.value(action));
   // The scope labels (Window, Monitor…) read as the full action to a screen reader.
   button->setAccessibleName(command.label);
   if(action=="region"){
-   // The lead's ▾: Repeat last region, on the region route (#1363).
+   // The lead's ▾: Repeat last region, on the region route (#1363), and Capture region (encrypted) where the
+   // tray shows it (#2079/#2118, OperationService::encryptedRegionEntry).
    auto* options=new QMenu(this);options->setObjectName("captureRegionMenu");
    auto* repeat=options->addAction(Ui::icon("refresh"),Settings::actionLabel(Settings::repeatActionName()));repeat->setObjectName("repeatLastRegion");connect(repeat,&QAction::triggered,this,[this]{const auto reason=unavailableOutput(session_.document(),"region");if(reason.isEmpty())emit actionRequested(Settings::repeatActionName());else showActionFailure("region",{"output_required",reason,{}});});
-   // Copy image from region (#2178): the picture to the clipboard and nowhere else, so no output is
-   // needed. A separator keeps it apart from Repeat, which uses the Capture region output.
-   options->addSeparator();
-   auto* copyImage=options->addAction(Ui::icon("copy-image"),Settings::actionLabel(Settings::imageCopyActionName()));copyImage->setObjectName("copyRegionImage");copyImage->setToolTip(explanations.value(Settings::imageCopyActionName()));connect(copyImage,&QAction::triggered,this,[this]{emit actionRequested(Settings::imageCopyActionName());});
-   options->setToolTipsVisible(true);
+   auto* encrypted=options->addAction(Ui::icon("lock"),"Capture region (encrypted)");encrypted->setObjectName("captureRegionEncrypted");encrypted->setVisible(false);
+   connect(encrypted,&QAction::triggered,this,[this]{
+    // Until the destination passed its encrypted-page check, its Encrypted links card opens instead; nothing is captured.
+    const auto entry=session_.diagnostics()["capabilities"].toObject()["encryptedRegion"].toObject();const auto profileId=entry["profileId"].toString();
+    if(entry["checkRequired"].toBool()&&!profileId.isEmpty()){showDestination(profileId);settings_->showEncryptedLinks(profileId);return;}
+    const auto reason=unavailableOutput(session_.document(),"region");if(reason.isEmpty())emit encryptedActionRequested("region");else showActionFailure("region",{"output_required",reason,{}});});
    button->setMenu(options);button->setPopupMode(QToolButton::MenuButtonPopup);
   }
   if(action=="edit"){
@@ -224,10 +224,33 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
    connect(sources->addAction(Ui::icon("images"),"Edit an image file…"),&QAction::triggered,this,&MainWindow::chooseImageToEdit);
    button->setMenu(sources);button->setPopupMode(QToolButton::MenuButtonPopup);
   }
-  connect(button,&QToolButton::clicked,this,[this,action]{const auto reason=action==Settings::textActionName()?QString{}:unavailableOutput(session_.document(),action);if(reason.isEmpty())emit actionRequested(action);else showActionFailure(action,{"output_required",reason,{}});});
-  (command.group==0?firstRow_:secondRow_)->addWidget(button);actionButtons_<<button;
+  if(action==Settings::textActionName()){
+   // Copy image from region (#2178): the picture to the clipboard and nowhere else, so no output is needed.
+   auto* copies=new QMenu(this);copies->setObjectName("copyTextMenu");copies->setToolTipsVisible(true);
+   auto* copyImage=copies->addAction(Ui::icon("copy-image"),Settings::actionLabel(Settings::imageCopyActionName()));copyImage->setObjectName("copyRegionImage");copyImage->setToolTip(explanations.value(Settings::imageCopyActionName()));connect(copyImage,&QAction::triggered,this,[this]{emit actionRequested(Settings::imageCopyActionName());});
+   button->setMenu(copies);button->setPopupMode(QToolButton::MenuButtonPopup);
+  }
+  if(action=="clipboard"){
+   // Upload files…: the file manager's Upload with put.gd from the window. It goes where that entry does, so its
+   // menu stays usable without a capture output; the encrypted one shows where the file manager's does.
+   auto* uploads=new QMenu(this);uploads->setObjectName("uploadClipboardMenu");uploads->setToolTipsVisible(true);
+   auto* files=uploads->addAction(Ui::icon("upload"),Settings::actionLabel("upload-files"));files->setObjectName("uploadFiles");files->setToolTip(explanations.value("upload-files"));connect(files,&QAction::triggered,this,[this]{emit uploadFilesRequested(false);});
+   auto* encrypted=uploads->addAction(Ui::icon("lock"),"Upload encrypted files…");encrypted->setObjectName("uploadEncryptedFiles");encrypted->setVisible(false);connect(encrypted,&QAction::triggered,this,[this]{emit uploadFilesRequested(true);});
+   button->setMenu(uploads);button->setPopupMode(QToolButton::MenuButtonPopup);
+  }
+  if(action=="album"){
+   // Make an album opens the composer on the unfinished album; its menu and dropped files add images to it.
+   // Neither needs a destination: nothing uploads before Share.
+   albumButton_=button;button->setAcceptDrops(true);button->installEventFilter(this);
+   auto* album=new QMenu(this);album->setObjectName("albumMenu");
+   auto* images=album->addAction(Ui::icon("images"),Settings::actionLabel("album-images"));images->setObjectName("albumFromImages");connect(images,&QAction::triggered,this,&MainWindow::albumImagesRequested);
+   button->setMenu(album);button->setPopupMode(QToolButton::MenuButtonPopup);
+   connect(button,&QToolButton::clicked,this,&MainWindow::pageDraftRequested);
+  }
+  else connect(button,&QToolButton::clicked,this,[this,action]{const auto reason=action==Settings::textActionName()?QString{}:unavailableOutput(session_.document(),action);if(reason.isEmpty())emit actionRequested(action);else showActionFailure(action,{"output_required",reason,{}});});
+  bandGroups_.value(command.group)->layout()->addWidget(button);actionButtons_<<button;
  }
- firstRowEnd_=new QSpacerItem(0,0,QSizePolicy::Fixed,QSizePolicy::Minimum);firstRow_->addItem(firstRowEnd_);
+ connect(&session_,&UiSession::pageDraftChanged,this,&MainWindow::refreshCommands);
  connect(&session_,&UiSession::accepted,this,&MainWindow::refreshCommands);
  connect(helpAction,&QAction::triggered,this,[this,actionHelp]{Ui::showHelp("How capture actions work",actionHelp,this);});
  outputWarning_=new Ui::Surface("surface",Qt::BottomEdge,center);outputWarning_->setObjectName("commandOutputWarning");auto* warningRow=new QHBoxLayout(outputWarning_);warningRow->setContentsMargins(space(Space::l),space(Space::s),space(Space::m),space(Space::s));warningRow->setSpacing(space(Space::m));outputWarningText_=new QLabel(outputWarning_);outputWarningText_->setObjectName("commandOutputWarningText");outputWarningText_->setTextFormat(Qt::PlainText);outputWarningText_->setWordWrap(true);outputWarningText_->installEventFilter(this);Ui::role(outputWarningText_,"body");auto* warningGlyph=new QLabel(outputWarning_);warningGlyph->setObjectName("commandOutputWarningGlyph");auto refreshGlyph=[warningGlyph]{const int size=Ui::scaled(18);warningGlyph->setFixedSize(size,size);warningGlyph->setPixmap(Ui::icon("alert",Theme::current().warning).pixmap(size,size));};connect(&Theme::Notifier::instance(),&Theme::Notifier::changed,warningGlyph,refreshGlyph);refreshGlyph();warningRow->addSpacing(warningGlyph->width()+space(Space::m));warningRow->addWidget(outputWarningText_,1,Qt::AlignVCenter);auto* chooseOutput=new QPushButton("Change output",outputWarning_);chooseOutput->setObjectName("chooseCommandOutput");chooseOutput->setToolTip("Open Settings → Save & share to change the output");warningRow->addWidget(chooseOutput);connect(chooseOutput,&QPushButton::clicked,this,[this]{navigate("settings");QStringList affected;for(const auto& action:Settings::presentationOrder())if(!unavailableOutput(session_.document(),action).isEmpty())affected<<action;settings_->showCaptureSettings(affected);});layout->addWidget(outputWarning_);connect(&session_,&UiSession::accepted,this,&MainWindow::updateAvailability);updateAvailability();
@@ -235,7 +258,7 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
  // that holds the action, with Try again. A cancel shows nothing.
  chooserFailure_=new Ui::Surface("surface",Qt::BottomEdge,center);chooserFailure_->setObjectName("editImageChooserFailure");{auto* row=new QHBoxLayout(chooserFailure_);row->setContentsMargins(space(Space::l),space(Space::s),space(Space::m),space(Space::s));row->setSpacing(space(Space::m));
   chooserError_=new QLabel(chooserFailure_);chooserError_->setObjectName("editImageChooserError");chooserError_->setTextFormat(Qt::PlainText);chooserError_->setWordWrap(true);row->addWidget(chooserError_,1);
-  auto* retry=new QPushButton("Try again",chooserFailure_);retry->setObjectName("retryEditImageChooser");row->addWidget(retry);connect(retry,&QPushButton::clicked,this,[this]{chooseImageToEdit();});
+  auto* retry=new QPushButton("Try again",chooserFailure_);retry->setObjectName("retryEditImageChooser");row->addWidget(retry);connect(retry,&QPushButton::clicked,this,[this]{if(retryChooser_)retryChooser_();else chooseImageToEdit();});
   auto* dismiss=Ui::toolButton({},{},"quiet",chooserFailure_);dismiss->setObjectName("dismissEditImageChooserFailure");dismiss->setIcon(Ui::chromeIcon("close"));dismiss->setAccessibleName("Dismiss");dismiss->setToolTip("Dismiss");row->addWidget(dismiss);connect(dismiss,&QToolButton::clicked,chooserFailure_,&QWidget::hide);}
  layout->addWidget(chooserFailure_);chooserFailure_->hide();
  pages_=new QStackedWidget;pages_->setObjectName("mainPages");layout->addWidget(pages_,1);history_=new HistoryWindow(session_,pages_);pages_->addWidget(history_);
@@ -320,7 +343,9 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
  connect(&session_,&UiSession::accepted,this,[this,updateDestination]{updateDestination();updateSaveStatus();});
  const auto currentGaps=[this]{QString gaps;auto actions=Settings::presentationOrder();actions<<Settings::textActionName()<<Settings::imageCopyActionName();for(const auto& action:std::as_const(actions))gaps+=unavailableSource(session_.diagnostics(),action)+'\n';
   // A hotkey the desktop now confirms differently changes the rows' shortcut column and the tooltips too.
-  {const auto document=session_.document();for(const auto& action:Settings::shortcutOrder())gaps+=shownHotkey(session_.diagnostics(),action,Settings::effectiveAction(document,action)["shortcut"].toString())+'\n';}return gaps;};
+  {const auto document=session_.document();for(const auto& action:Settings::shortcutOrder())gaps+=shownHotkey(session_.diagnostics(),action,Settings::effectiveAction(document,action)["shortcut"].toString())+'\n';}
+  // So do the encrypted ▾ entries, which show where the resident says the tray's do.
+  {const auto capabilities=session_.diagnostics()["capabilities"].toObject();gaps+=QString::fromUtf8(QJsonDocument(QJsonObject{{"region",capabilities["encryptedRegion"]},{"files",capabilities["uploadFiles"].toObject()["encryptedEntry"].toObject()["shown"]}}).toJson(QJsonDocument::Compact));}return gaps;};
  // Seeded now: the first snapshot is not a change, and rebuilding an open popup for it re-lays out its labels (#1303).
  sourceGaps_=currentGaps();
  connect(&session_,&UiSession::statusChanged,this,[this,updateDestination,currentGaps]{
@@ -380,26 +405,47 @@ void MainWindow::updateSaveStatus(){
  // The explanation goes first: it never shows while the version had to give way.
  explanation_->setVisible(tabs_->currentIndex()>0&&!unsaved&&(versionRoom||link.version.isEmpty())&&needed+(versionRoom?versionWidth+gap:0)+width(explanation_)+gap<=available);
 }
-// One label set at every width: one row when it fits, else the second group
-// under the first, in the same reading order. The window is never narrower
-// than the wider row, so no label shortens, hides or folds.
+// One label set at every width: one row when it fits, else whole groups wrap
+// onto as many rows as they need, in the same reading order. The window is
+// never narrower than the widest group, so no label shortens, hides or folds.
+QList<int> MainWindow::bandPlan(const QList<int>& groups,int divider,int available){
+ // Filled from the last group back, so the fewest rows hold whole groups and the first row keeps the lead's
+ // group on its own when two rows are needed (Capture, then Edit/Record, Copy and Upload/Make).
+ QList<int> starts;int width=0;
+ for(int group=groups.size()-1;group>=0;--group){
+  const int next=width?width+divider+groups[group]:groups[group];
+  if(width&&next>available){starts.prepend(group+1);width=groups[group];}else width=next;
+ }
+ starts.prepend(0);return starts;
+}
 void MainWindow::fitBand(){
  if(!band_||fittingBand_)return;fittingBand_=true;
  // A short window keeps one 4 px inset around the measured navigation track.
  if(auto* header=findChild<Ui::WindowHeader*>("windowHeader"))header->setFixedHeight(height()<Ui::scaled(720)?qMax(Ui::scaled(48),tabs_->sizeHint().height()+2*space(Space::xs)):Ui::scaled(Ui::Metric::header));
  for(auto* button:std::as_const(actionButtons_))button->setMinimumWidth(button->sizeHint().width());
- firstRow_->invalidate();secondRow_->invalidate();
- const auto margins=bandBox_->contentsMargins();const int gap=bandBox_->spacing(),edges=margins.left()+margins.right();
- const int first=firstRow_->sizeHint().width(),second=secondRow_->sizeHint().width();
- const int oneRow=edges+first+gap+divider_->sizeHint().width()+gap+second,twoRows=edges+qMax(first,second);
- setMinimumWidth(qMax(1060,twoRows));
- const bool wrap=oneRow>qMax(band_->width(),width());
- if(wrap!=bandWrapped_||!band_->property("bandWidths").isValid()){
-  bandWrapped_=wrap;bandBox_->setDirection(wrap?QBoxLayout::TopToBottom:QBoxLayout::LeftToRight);divider_->setVisible(!wrap);
-  firstRowEnd_->changeSize(0,0,wrap?QSizePolicy::Expanding:QSizePolicy::Fixed,QSizePolicy::Minimum);firstRow_->invalidate();
+ const auto margins=bandBox_->contentsMargins();const int gap=space(Space::s),edges=margins.left()+margins.right();
+ // A divider between two groups on one row, with a gap on each side of it.
+ const int divider=gap+bandDividers_.first()->sizeHint().width()+gap;
+ QList<int> groups;int widest=0,sum=0;for(auto* group:std::as_const(bandGroups_)){group->layout()->invalidate();const int w=group->sizeHint().width();groups<<w;widest=qMax(widest,w);sum+=w;}
+ const int oneRow=edges+sum+int(groups.size()-1)*divider;
+ setMinimumWidth(qMax(1060,widest+edges));
+ const auto starts=bandPlan(groups,divider,qMax(band_->width(),width())-edges);
+ if(starts!=bandStarts_){
+  bandStarts_=starts;
+  for(auto* row:std::as_const(bandRows_))while(auto* item=row->takeAt(0))delete item;
+  for(auto* rule:std::as_const(bandDividers_))rule->hide();
+  for(int row=0;row<starts.size();++row){
+   const int end=row+1<starts.size()?starts[row+1]:int(bandGroups_.size());
+   for(int group=starts[row];group<end;++group){
+    if(group>starts[row]){auto* rule=bandDividers_[group-1];bandRows_[row]->addWidget(rule,0,Qt::AlignVCenter);rule->show();}
+    bandRows_[row]->addWidget(bandGroups_[group]);
+   }
+   bandRows_[row]->addStretch(1);
+  }
  }
- // What the catalog reports (command-band-measurements.json).
- band_->setProperty("bandWidths",QVariantMap{{"oneRow",oneRow},{"twoRows",twoRows},{"firstRow",first},{"secondRow",second}});band_->setProperty("wrapped",wrap);
+ // What the catalog reports (command-band-measurements.json): the one-row width, the widest group and the rows.
+ QVariantList measured;for(const int w:std::as_const(groups))measured<<w;
+ band_->setProperty("bandWidths",QVariantMap{{"oneRow",oneRow},{"widestGroup",widest+edges},{"rows",int(starts.size())},{"groups",measured}});band_->setProperty("wrapped",starts.size()>1);band_->setProperty("bandRows",int(starts.size()));
  bandBox_->invalidate();fittingBand_=false;
 }
 void MainWindow::updateDelay(){
@@ -434,8 +480,19 @@ void MainWindow::refreshCommands(){
  if(auto* scrollEdit=findChild<QAction*>("editScrollingRegion")){
   const auto source=unavailableSource(session_.diagnostics(),"scroll");scrollEdit->setEnabled(source.isEmpty());scrollEdit->setToolTip(source);
  }
+ // The encrypted entries show where the tray's do: Capture region (encrypted) (#2079/#2118) and the file manager's
+ // Upload encrypted with put.gd (#2136), as the resident reports them.
+ {const auto capabilities=session_.diagnostics()["capabilities"].toObject();
+  if(auto* row=findChild<QAction*>("captureRegionEncrypted"))row->setVisible(capabilities["encryptedRegion"].toObject()["shown"].toBool());
+  if(auto* row=findChild<QAction*>("uploadEncryptedFiles"))row->setVisible(capabilities["uploadFiles"].toObject()["encryptedEntry"].toObject()["shown"].toBool());}
+ // The unfinished album (amendment 2): its count, or "•" for typed text only, on Make an album; the label stays.
+ const int albumItems=session_.pageDraftRows();const bool unfinished=session_.pageDraftExists();
+ const auto albumState=unfinished?(albumItems>0?QStringLiteral("Unfinished album: %1 %2, not shared yet. Select to continue it.").arg(albumItems).arg(albumItems==1?"item":"items"):QStringLiteral("Unfinished album: no items yet, not shared yet. Select to continue it.")):QString{};
+ if(albumButton_){const auto badge=!unfinished?QString{}:albumItems>0?QString::number(albumItems):QStringLiteral("•");if(albumButton_->property("countBadge").toString()!=badge){albumButton_->setProperty("countBadge",badge);albumButton_->update();}}
  for(auto* button:std::as_const(actionButtons_)){
   const auto action=button->property("captureAction").toString();const bool routed=Settings::presentationOrder().contains(action);
+  // Make an album has no hotkey, output or capture: its tooltip and description say what it does, or that an album is unfinished.
+  if(action=="album"){const auto text=albumState.isEmpty()?explanations_.value(action):albumState;button->setAccessibleDescription(text);button->setToolTip(button->accessibleName()+"\n"+text);continue;}
   const auto route=Settings::effectiveAction(document,action);const auto key=commandtext::hotkeyText(shownHotkey(session_.diagnostics(),action,route["shortcut"].toString()));
   const auto output=routed?unavailableOutput(document,action):QString{};const auto source=unavailableSource(session_.diagnostics(),action);
   const bool ownOutput=route["destination"]!=defaults["destination"]||route["profileId"]!=defaults["profileId"]||route["publicationMode"]!=defaults["publicationMode"];
@@ -443,7 +500,7 @@ void MainWindow::refreshCommands(){
   if(action=="region")Ui::role(button,"lead");button->setIcon(Ui::icon(button->property("glyph").toString()));
   // Both gaps, as the tooltip lists them, so a screen reader hears why this action can't run.
   QStringList gapList;if(!output.isEmpty())gapList<<output;if(!source.isEmpty())gapList<<source;const auto gaps=gapList.join(' ');
-  auto description=gaps.isEmpty()?explanations_.value(action):(action=="edit"?"Region capture unavailable: "+gaps+" Existing images can still be edited.":action=="region"&&unavailableSource(session_.diagnostics(),Settings::imageCopyActionName()).isEmpty()?"Unavailable: "+gaps+" Copy image from region still works from this button's menu.":"Unavailable: "+gaps);
+  auto description=gaps.isEmpty()?explanations_.value(action):(action=="edit"?"Region capture unavailable: "+gaps+" Existing images can still be edited.":action==Settings::textActionName()&&unavailableSource(session_.diagnostics(),Settings::imageCopyActionName()).isEmpty()?"Unavailable: "+gaps+" Copy image from region still works from this button's menu.":action=="clipboard"?"Unavailable: "+gaps+" Upload files… in this button's menu goes where the file manager's Upload with put.gd goes.":"Unavailable: "+gaps);
   if(routed)description+="\nOutput: "+summary.output.value(action);
   // The label stays "Record screen" during a recording; the phase is said here.
   if(action==Settings::recordingActionName()&&!phase.isEmpty())description+="\n"+phase;
@@ -453,7 +510,7 @@ void MainWindow::refreshCommands(){
   if(!routed)tip<<explanations_.value(action);else{if(action==Settings::recordingActionName())tip<<explanations_.value(action);tip<<summary.detail.value(action);}
   if(!output.isEmpty())tip<<output;if(!source.isEmpty())tip<<source;
   // Only when Copy image itself can run: the desktop can still refuse it (an older GNOME extension).
-  if(action=="region"&&!output.isEmpty()&&unavailableSource(session_.diagnostics(),Settings::imageCopyActionName()).isEmpty())tip<<"Copy image from region still works from this button's menu.";
+  if(action==Settings::textActionName()&&!source.isEmpty()&&unavailableSource(session_.diagnostics(),Settings::imageCopyActionName()).isEmpty())tip<<"Copy image from region still works from this button's menu.";
   if(delay>0&&Settings::delayableAction(action))tip<<commandtext::delayTooltip(delay);
   if(action==Settings::recordingActionName()&&!phase.isEmpty())tip<<phase;
   button->setToolTip(tip.join('\n'));
@@ -490,9 +547,32 @@ bool MainWindow::chooseImageToEdit(){
  return chooser_->open({FileDialog::Mode::Open,"Edit an image file — put.gd",folder,{},{{"Images",{"*.png","*.jpg","*.jpeg"}}}},[this](const FileDialog::Result& result){imageChooserFinished(result);});
 }
 void MainWindow::imageChooserFinished(const FileDialog::Result& result){
- chooserFailure_->setVisible(result.failed());
- if(result.failed())Ui::feedback(chooserError_,"Couldn't open the file chooser"+(result.error.isEmpty()?QString("."):": "+result.error.left(1).toLower()+result.error.mid(1)+(result.error.endsWith('.')?"":".")),true);
+ chooserFinished(result,[this]{chooseImageToEdit();});
  if(result.chosen())emit editRequested("file",result.path);
+}
+bool MainWindow::chooseFilesToUpload(bool encrypt){
+ if(uploadChooser_->isOpen())return false;uploadEncrypted_=encrypt;
+ return uploadChooser_->open({FileDialog::Mode::OpenMany,encrypt?"Upload encrypted files — put.gd":"Upload files — put.gd",{},{},{}},[this,encrypt](const FileDialog::Result& result){
+  chooserFinished(result,[this,encrypt]{chooseFilesToUpload(encrypt);});
+  // Choosing the files is the consent: they upload at once, with no notice or confirmation.
+  if(result.chosen())emit filesChosenForUpload(result.paths,encrypt);});
+}
+bool MainWindow::chooseAlbumImages(QWidget* owner){
+ if(albumChooser_->isOpen())return false;albumChooser_->setOwner(owner?owner:this);
+ auto folder=QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);if(folder.isEmpty())folder=QDir::homePath();
+ // The image types the album viewer draws; the resident checks each file's content and leaves out the rest by name.
+ return albumChooser_->open({FileDialog::Mode::OpenMany,"Make an album from images — put.gd",folder,{},{{"Images",{"*.png","*.jpg","*.jpeg","*.gif","*.webp","*.avif","*.bmp","*.svg"}},{"All files",{"*"}}}},[this,owner=QPointer<QWidget>(owner)](const FileDialog::Result& result){
+  chooserFinished(result,[this,owner]{chooseAlbumImages(owner);});
+  if(result.chosen())emit albumImagesChosen(result.paths);});
+}
+void MainWindow::chooserFinished(const FileDialog::Result& result,std::function<void()> retry){
+ retryChooser_=result.failed()?std::move(retry):std::function<void()>{};chooserFailure_->setVisible(result.failed());
+ if(result.failed())Ui::feedback(chooserError_,"Couldn't open the file chooser"+(result.error.isEmpty()?QString("."):": "+result.error.left(1).toLower()+result.error.mid(1)+(result.error.endsWith('.')?"":".")),true);
+}
+QStringList MainWindow::droppedFiles(const QMimeData* data){
+ if(!data)return {};QStringList paths;
+ for(const auto& url:data->urls())if(url.isLocalFile()){const QFileInfo file(url.toLocalFile());if(file.exists())paths.append(file.absoluteFilePath());}
+ return paths;
 }
 QString MainWindow::droppedImage(const QMimeData* data){
  if(!data||data->urls().size()!=1||!data->urls().first().isLocalFile())return {};
@@ -505,6 +585,16 @@ bool MainWindow::eventFilter(QObject* watched,QEvent* event){
  if((watched==this||watched==band_)&&event->type()==QEvent::Resize)fitBand();
  // Refit after Qt finishes the layout/font event, never inside its geometry update.
  if(watched->objectName()=="statusContent"&&(event->type()==QEvent::Resize||event->type()==QEvent::LayoutRequest||event->type()==QEvent::FontChange||event->type()==QEvent::StyleChange)&&!statusFitPending_){statusFitPending_=true;QTimer::singleShot(0,this,[this]{updateSaveStatus();statusFitPending_=false;});}
+ // Make an album: dropped files go to the unfinished album; the resident leaves out what isn't an image.
+ if(watched==albumButton_&&albumButton_){
+  const auto mark=[this](bool on){albumButton_->setProperty("dropTarget",on);albumButton_->style()->unpolish(albumButton_);albumButton_->style()->polish(albumButton_);};
+  switch(event->type()){
+  case QEvent::DragEnter:case QEvent::DragMove:{auto* drag=static_cast<QDragMoveEvent*>(event);const bool files=!droppedFiles(drag->mimeData()).isEmpty();if(files)drag->acceptProposedAction();else drag->ignore();if(event->type()==QEvent::DragEnter)mark(files);return true;}
+  case QEvent::DragLeave:mark(false);return true;
+  case QEvent::Drop:{auto* drop=static_cast<QDropEvent*>(event);mark(false);const auto paths=droppedFiles(drop->mimeData());if(paths.isEmpty()){drop->ignore();return true;}drop->acceptProposedAction();emit albumImagesChosen(paths);return true;}
+  default:return QMainWindow::eventFilter(watched,event);
+  }
+ }
  if(watched!=editButton_)return QMainWindow::eventFilter(watched,event);
  auto highlight=[this](bool on){editButton_->setProperty("dropTarget",on);editButton_->style()->unpolish(editButton_);editButton_->style()->polish(editButton_);};
  switch(event->type()){
