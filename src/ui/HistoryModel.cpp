@@ -157,7 +157,7 @@ bool HistoryModel::pageEditableAsNew(const QJsonObject& r){return isPage(r)&&r["
 QString HistoryModel::shownName(const QJsonObject& r){auto name=r.value("name").toString();if(untitledPage(r)&&name.startsWith(QStringLiteral("Page · ")))name.replace(0,7,QStringLiteral("Album · "));return name;}
 bool HistoryModel::untitledPage(const QJsonObject& r){return isPage(r)&&page(r).value("manifest").toObject().value("title").toString().trimmed().isEmpty()&&(r.value("name").toString().startsWith(QStringLiteral("Page · "))||r.value("name").toString().startsWith(QStringLiteral("Album · ")));}
 QString HistoryModel::pageUnaddable(const QJsonObject& file){
- if(file.value("pageAddable").isObject()){const auto addable=file.value("pageAddable").toObject();if(addable.value("ok").toBool())return {};const auto reason=addable.value("reason").toString();return reason.isEmpty()?QStringLiteral("This item can't go on a page."):reason;}
+ if(file.value("pageAddable").isObject()){const auto addable=file.value("pageAddable").toObject();if(addable.value("ok").toBool())return {};const auto reason=addable.value("reason").toString();return reason.isEmpty()?QStringLiteral("This item can't go in an album."):reason;}
  // A resident that doesn't say: pages and work still running are never addable; the resident decides the rest.
  if(isPage(file))return QStringLiteral("Albums can't go in an album.");
  if(file.value("uploadStatus")=="uploading"||file.value("uploadStatus")=="pending")return QStringLiteral("This upload is still running.");

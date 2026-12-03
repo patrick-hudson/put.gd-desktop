@@ -273,7 +273,7 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
   else if(!QStringList{"moveDestination","diagnostics","historySaveDiagnostics","history","historyQr","fileDialog","customUploader","r2Destination","davDestination","sftpDestination","protonDestination","errorLog","encryptedLinks","settingsPage","page"}.contains(name))error={"ui_command_unknown","This window does not support that command.",{}};
   // #2179: ui.page drives the composer; the resident opens it first for open and editPage.
   else if(name=="page"){
-   if(closing_||!page_||!page_->isVisible()){answer({"ui_view_closed","Open Share as one page before driving it.",{}},{});return;}
+   if(closing_||!page_||!page_->isVisible()){answer({"ui_view_closed","Open the album before driving it.",{}},{});return;}
    page_->command(params,answer);return;
   }
   // Make an album from images… also opens from the composer, with put.gd's window closed.
