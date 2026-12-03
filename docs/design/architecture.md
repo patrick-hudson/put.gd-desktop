@@ -208,16 +208,19 @@ to short-lived `putgd-cli` children, keeping TLS out of the idle resident.
 
 Upload copying follows issue #32. `preferences.uploadClipboardBehavior` defaults
 to `each_link`, including legacy configurations. A confirmed link becomes eligible
-after its durable item checkpoint. With `each_link`, each operation's links are
-copied as they become ready, except that one operation with several files (a
-folder uploaded file by file, several files chosen in one action) copies its links
-once, in file order, when it finishes (#2127). That uses a group of one, like
-`list`'s, so links are re-read at dispatch. With `list`, such an operation is
-simply one member of the group below and can share its list with other
-overlapping uploads. A separate sharing step, as on Proton, must settle before
-that file's link counts as ready (#478). The operation's `copy` record holds how
-many links it was to copy, how many the clipboard commits held, and whether they
-were encrypted; the notice counts from it.
+after its durable item checkpoint. With `each_link`, every link is copied on its
+own as it becomes ready, in the order the files finish, also when one operation has
+several files (a folder uploaded file by file, several files chosen in one action):
+the clipboard ends with the last link to finish, and a clipboard manager can keep
+each one (#2289, which replaced #2127's one-list copy for such an operation). Each copy
+re-reads its item at dispatch. With `list`, an operation is one member of the group
+below and its links share one list, in file order, with other overlapping uploads
+(#2127). A separate sharing step, as on Proton, makes the link after the transfer;
+the link counts as ready only then (#478). The operation's `copy` record holds how
+many links it was to copy, how many the clipboard commits held, whether they were
+encrypted, and `separately` when several were copied one at a time; the notice
+counts from it. When a later copy is refused or fails after earlier ones landed
+(`copyStatus` `partial`), the notice says how many of the links were copied.
 
 Each link is written in the operation's `preferences.linkFormat` snapshot (#2180)
 by one formatter, `src/core/LinkFormat.cpp`, from the durable item read at dispatch:

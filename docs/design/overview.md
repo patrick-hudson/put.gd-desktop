@@ -64,7 +64,7 @@ path for finalized content. Its owners are:
 | Commit immutable bytes | `ArtifactStore` writes private, hash-verified spools and a recoverable batch manifest. Every batch item is retained before publication begins. |
 | Save locally and publish | `LocalArchive` makes atomic user-owned copies; naming and upload scheduling stay in `OperationService`. `StorageProvider` performs publication and returns an opaque receipt. Local-save and upload outcomes are independent. |
 | Commit history | `HistoryStore` commits the operation and item ledger transactionally in SQLite. `HistoryService` queries, copies, manages links and prepares exact remote deletion effects. |
-| Copy the result | `OperationService` serializes clipboard commits through the native adapter. Confirmed links copy after durable checkpoints, with batch ordering and user clipboard revisions respected. |
+| Copy the result | `OperationService` serializes clipboard commits through the native adapter. Confirmed links copy after durable checkpoints, respecting user clipboard revisions: with `each_link` each link is copied as it becomes ready, and with `list` an operation's links, with those of overlapping uploads, are copied as one list in file order. |
 
 Clipboard input prefers local file URLs, then image MIME, then text; a text URL
 is uploaded as text, never fetched. File-manager selections use the same engine,
