@@ -144,7 +144,7 @@ can't open there."
 ### The viewer, and links already shared
 
 `viewer.html` changed for pages (`46f18173…`), again for the album redesign (#2298, `e50c62a8…`), and again so a slow download no longer shows
-the failure text (`e656c3c8…`; see
+the failure text (`c93c6a1d…`; see
 [the viewer page](encrypted-links.md#the-viewer-page)). Pages already shared carry their own copy of
 the viewer they were made with and keep opening in browsers. `putgd-cli open` verifies a page against a pinned viewer
 byte for byte, so it keeps accepting the old one: `tools/encrypt/pin_viewer.py` keeps each earlier

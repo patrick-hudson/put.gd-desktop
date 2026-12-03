@@ -147,7 +147,7 @@ and one inline style and nothing loaded from anywhere else. It also shows
 put.gd (`cmake/Encrypt.cmake`) and pinned by SHA-256 in `viewerSha256` (`src/encrypt/EncryptPage.cpp`):
 
 ```
-e656c3c868c7b9629fbc24ae0d3303f44c694d99d006e995a4ccfae657773652
+c93c6a1d630d664fadb63e53c2c1339ef51b4d013634b289b871b7b8ad6a1aa6
 ```
 
 Links already shared carry the viewer they were made with, so every earlier viewer is kept as
