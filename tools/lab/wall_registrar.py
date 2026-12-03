@@ -199,26 +199,42 @@ def merge_entries(current, owned_before, owned_now):
     return kept + owned_now
 
 
+class wall_lock:
+    """The wall file's lock, which hand edits and other sessions take too."""
+    def __init__(self, path):
+        self.path = Path(str(path) + '.lock')
+
+    def __enter__(self):
+        self.file = open(self.path, 'a')
+        fcntl.flock(self.file, fcntl.LOCK_EX)
+
+    def __exit__(self, *_):
+        self.file.close()
+
+
 def write_remotes(path, owned_before, owned_now):
-    with open(str(path)+'.lock', 'a') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        current = json.loads(path.read_text())
-        if not isinstance(current, list):
-            raise ValueError(f'{path} is not a JSON array')
-        merged = merge_entries(current, owned_before, owned_now)
-        if merged == current:
-            return False
-        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix='.remote-displays.', suffix='.tmp')
-        try:
-            with os.fdopen(fd, 'w') as out:
-                json.dump(merged, out, indent=2)
-                out.write('\n')
-            os.chmod(tmp, path.stat().st_mode & 0o777)
-            os.replace(tmp, path)
-        except BaseException:
-            Path(tmp).unlink(missing_ok=True)
-            raise
-        return True
+    with wall_lock(path):
+        return write_remotes_locked(path, owned_before, owned_now)
+
+
+def write_remotes_locked(path, owned_before, owned_now):
+    current = json.loads(path.read_text())
+    if not isinstance(current, list):
+        raise ValueError(f'{path} is not a JSON array')
+    merged = merge_entries(current, owned_before, owned_now)
+    if merged == current:
+        return False
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix='.remote-displays.', suffix='.tmp')
+    try:
+        with os.fdopen(fd, 'w') as out:
+            json.dump(merged, out, indent=2)
+            out.write('\n')
+        os.chmod(tmp, path.stat().st_mode & 0o777)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+    return True
 
 
 def port_free(port):
@@ -262,12 +278,16 @@ def ensure_tunnel(slot):
         'failed: ' + result.stderr.strip()[-200:])
 
 
-def stop_tunnel(slot):
-    if not slot['unit'].startswith(UNIT_PREFIX):
-        raise ValueError('refusing to stop a unit this registrar does not own: ' + slot['unit'])
-    systemctl('stop', slot['unit'] + '.service')
-    systemctl('reset-failed', slot['unit'] + '.service')
-    log(slot['host'], 'tunnel', slot['unit'], 'stopped')
+def stop_unit(unit):
+    """Stop one of the registrar's own tunnel units; True once it is no longer running."""
+    if not unit.startswith(UNIT_PREFIX):
+        raise ValueError('refusing to stop a unit this registrar does not own: ' + unit)
+    systemctl('stop', unit + '.service')
+    systemctl('reset-failed', unit + '.service')
+    stopped = systemctl('is-active', unit + '.service').stdout.strip() not in (
+        'active', 'activating', 'deactivating', 'reloading')
+    log('tunnel', unit, 'stopped' if stopped else 'still running; retrying next poll')
+    return stopped
 
 
 def load_state():
@@ -287,27 +307,23 @@ def save_state(state):
 def poll_once(hosts):
     with ThreadPoolExecutor(len(hosts)) as pool:
         observations = dict(zip(hosts, pool.map(probe, hosts)))
-    before = load_state()
-    after, actions = reconcile(before, observations, port_free)
-    for verb, slot in actions:
-        if verb == 'stop':
-            stop_tunnel(slot)
-    for slot in after['slots'].values():
-        ensure_tunnel(slot)
-    # Persist ownership before touching the wall file, so a crash never orphans an entry.
-    save_state(dict(after, owned=entries(after), ownedBefore=before.get('owned', [])))
-    if write_remotes(REMOTES, before.get('owned', []), entries(after)):
-        log('wall entries now', [e['name'] + ' ' + str(e['port']) for e in entries(after)])
-    save_state(dict(after, owned=entries(after)))
-
-
-def recover_interrupted():
-    """A crash between the two state saves left entries from both sets: drop the older ones."""
-    state = load_state()
-    if 'ownedBefore' in state:
-        write_remotes(REMOTES, state['ownedBefore'] + state.get('owned', []), state.get('owned', []))
-        state.pop('ownedBefore')
-        save_state(state)
+    # Allocate ports and publish under the wall file's lock, so no other writer takes a port in between.
+    with wall_lock(REMOTES):
+        before = load_state()
+        after, actions = reconcile(before, observations, port_free)
+        now = entries(after)
+        # Entries an earlier, unfinished write may have left on the wall stay ours until a write succeeds.
+        written = before.get('owned', []) + before.get('pending', [])
+        retiring = sorted(set(before.get('retiring', []) + [slot['unit'] for verb, slot in actions if verb == 'stop']))
+        # Record ownership before starting units or writing the wall, so a crash orphans nothing.
+        save_state(dict(after, owned=now, pending=written, retiring=retiring))
+        retiring = [unit for unit in retiring if not stop_unit(unit)]
+        for slot in after['slots'].values():
+            ensure_tunnel(slot)
+        save_state(dict(after, owned=now, pending=written, retiring=retiring))
+        if write_remotes_locked(REMOTES, written + now, now):
+            log('wall entries now', [e['name'] + ' ' + str(e['port']) for e in now])
+        save_state(dict(after, owned=now, retiring=retiring))
 
 
 def install():
@@ -329,10 +345,11 @@ RestartSec=10
 [Install]
 WantedBy=default.target
 ''')
-    systemctl('daemon-reload')
-    print(systemctl('enable', '--now', UNIT_FILE.name).stderr.strip())
-    print(systemctl('restart', UNIT_FILE.name).stderr.strip())
-    print(f'installed {target}; unit {UNIT_FILE}')
+    for args in (('daemon-reload',), ('enable', UNIT_FILE.name), ('restart', UNIT_FILE.name)):
+        result = systemctl(*args)
+        if result.returncode:
+            sys.exit(f'systemctl --user {" ".join(args)} failed: {result.stderr.strip()}')
+    print(f'installed {target}; unit {UNIT_FILE} enabled and restarted')
 
 
 def main(argv=None):
@@ -348,7 +365,6 @@ def main(argv=None):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             sys.exit('another wall registrar is running')
-        recover_interrupted()
         hosts = args.host or sorted(HOSTS)
         while True:
             started = time.monotonic()

@@ -108,7 +108,54 @@ class WallFile(unittest.TestCase):
 
     def test_a_unit_it_did_not_create_is_never_stopped(self):
         with self.assertRaises(ValueError):
-            wr.stop_tunnel({'unit': 'putgd-vm-fedora-run1', 'host': 'f44'})
+            wr.stop_unit('putgd-vm-fedora-run1')
+
+
+class Poll(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.dir = Path(scratch.name)
+        (self.dir/'remote-displays.json').write_text(json.dumps(PHYSICAL))
+        self.guests = {'d69': [guest('n0123abcd', 'gnome-wayland')]}
+        self.stopped = []
+        for name, value in (('REMOTES', self.dir/'remote-displays.json'), ('STATE', self.dir/'state.json'),
+                            ('probe', lambda host: self.guests.get(host, [])), ('ensure_tunnel', lambda slot: None),
+                            ('port_free', lambda port: True), ('stop_unit', self.stop_unit)):
+            patcher = patch.object(wr, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.stop_works = True
+
+    def stop_unit(self, unit):
+        self.stopped.append(unit)
+        return self.stop_works
+
+    def names(self):
+        return [e['name'] for e in json.loads(wr.REMOTES.read_text())[len(PHYSICAL):]]
+
+    def test_a_failed_wall_write_is_finished_by_the_next_poll(self):
+        wr.poll_once(['d69'])
+        self.guests = {'d69': [guest('n9999ffff', 'fedora45-budgie')]}
+        with patch.object(wr, 'write_remotes_locked', side_effect=OSError('disk full')):
+            with self.assertRaises(OSError):
+                wr.poll_once(['d69'])
+        wr.poll_once(['d69'])
+        self.assertEqual(self.names(), ['Tier1 Budgie d69'])
+        self.assertNotIn('pending', json.loads(wr.STATE.read_text()))
+
+    def test_a_unit_that_did_not_stop_stays_owned_and_is_stopped_again(self):
+        wr.poll_once(['d69'])
+        self.guests = {'d69': []}
+        self.stop_works = False
+        wr.poll_once(['d69'])
+        wr.poll_once(['d69'])
+        self.assertEqual(self.names(), [])
+        self.assertEqual(json.loads(wr.STATE.read_text())['retiring'], ['putgd-vm-t1-d69-5946'])
+        self.stop_works = True
+        wr.poll_once(['d69'])
+        self.assertEqual(self.stopped, ['putgd-vm-t1-d69-5946'] * 2)
+        self.assertEqual(json.loads(wr.STATE.read_text())['retiring'], [])
 
 
 if __name__ == '__main__':
