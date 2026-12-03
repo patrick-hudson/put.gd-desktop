@@ -38,7 +38,8 @@ The helper handles the request asynchronously:
   handle returned by an old portal is followed.
 - `0` returns the `file://` URI as a local path; in the open-many mode every URI, in the chooser's
   order (`Result::paths`). One URI that isn't a local file fails the whole answer ("A chosen location
-  is not a local file."), so no chosen file is ever dropped quietly.
+  is not a local file." when several came back, "The chosen location is not a local file." for one),
+  so no chosen file is ever dropped quietly.
 - `1` is a cancel.
 - `2` ("ended in some other way") is a cancel when it arrives 250 ms or more
   after the portal accepted the request. xdg-desktop-portal-gtk (Cinnamon) and
