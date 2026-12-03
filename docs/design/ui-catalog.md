@@ -173,9 +173,13 @@ table both trays read (`src/ui/TrayMenu.cpp`), in thirteen states: idle, uploadi
 several uploads, failure, recording, update, mixed outputs with a long
 destination name, a delay set (hotkeys at once, and hotkeys waiting), the
 encrypted entries shown (Capture region (encrypted) and Upload encrypted files…),
-an unfinished album of 4 items ("Continue unfinished album (4 items)"), one with a
-typed title only ("Continue unfinished album"), and everything at once (with both
-encrypted entries and a 1-item album). Idle has 21 rows in 7 groups. Hidden rows are left out, `[…]` marks a disabled row and
+an unfinished album of 4 items ("Continue album (4)"), one with a
+typed title only ("Continue album"), and everything at once (with both
+encrypted entries and a 1-item album). Idle has 21 rows in 7 groups. The file ends with the
+same menu as Omarchy's tray card shows it (its quickshell card: a monospace font, 24 glyphs to a row
+and no shortcut column) for idle and the two unfinished-album states: each row with its length out of
+24, a longer row cut to 23 characters and "…", and a `cut:` list naming every cut row (`none` when
+nothing is cut). It is catalog output for review, never a failing check. Hidden rows are left out, `[…]` marks a disabled row and
 `#n` its native menu ID. The `00-tray-*` captures are the Qt fallback menu.
 
 The command band renders at 1,320 px (`80-command-band-1320`), at the default

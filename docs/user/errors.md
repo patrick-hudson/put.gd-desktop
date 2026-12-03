@@ -319,6 +319,7 @@ the refusal shows above **Share**.
 | `page_draft_conflict` | `revision`, `current` | "The unfinished album changed since it was read. Check it, then share again." From `page.draft set` and `discard`: "The unfinished album changed since it was read. Read it again, then make the change." The unfinished album (the draft) changed after the window or agent read it (another window, History or an agent added, removed or reordered items), or its destination's settings changed. Nothing was shared. `details.current` is the whole current draft, as `page.draft get` answers it. Look at the draft, then select **Share** again. The window says what changed: "The album's destination changed before it was shared. Check it, then select Share again." |
 | `page_item_unavailable` (earlier album's copy) | `index`, `reason` (`cleaned_up`) | "Item 3 (clip.webm) has no copy left: the album's copy of it couldn't be read." A row from **Edit as new album** or **Edit album** whose copy in the earlier album's file couldn't be copied, or isn't the bytes that album held. `page.share` refuses it before the share is accepted and before the new album is saved, so there is no failed History row: the window stays open. Remove the item, or add it again from History |
 | `page_draft_empty` | none | "The album has no items. Add images, or items from History, first." |
+| `operation_busy` (album, adding) | none | From `ui.page` `share` or `discard` while images from this computer are still being copied in: "Images are still being added to the album. Wait for them, then try again." The window keeps Share album and Discard album off meanwhile |
 | `operation_busy` (album) | none | "This album is already being shared. Wait a moment, then check it." Two shares of the same draft were sent at once; only the first goes ahead. Read the draft and History before you share again |
 | `cleanup_busy` | none | "Temporary files are being cleared. Wait a moment, then select Share again." A manual **Clear temporary files** is running. An automatic cleanup is stopped instead, and the share waits for it |
 | `page_unavailable` (resident) | none | "This resident can't share albums." The running put.gd has no page service, such as a resident started without one in a test. Restart put.gd |
@@ -381,8 +382,8 @@ each with its `name`, its `historyId` or `path`, and a `reason`; the window name
 | `running`, `no_file`, `cleaned_up`, `local_moved`, `local_changed`, `history_removed`, `covered_gone`, `covered_lost` | still uploading, no file, no copy left, local copy moved or changed, removed from History, redacted copy gone, covered copy not saved | A History item that can't go in an album now (see `page_item_unavailable` and `page_item_ineligible` above) |
 
 `overLimit` is only for the count: the items past the album's 50 that weren't added, said as "Albums
-hold 50 items. 3 weren't added: …". It never carries a size limit. When nothing is added, the album is
-unchanged.
+hold 50 items. 3 weren't added: …". It never carries a size limit. Images from this computer past the album's free places, or past the
+bytes it has left, aren't copied at all. When nothing is added, the album is unchanged.
 
 | Code | `details` | Message and user action |
 |---|---|---|
@@ -392,10 +393,11 @@ unchanged.
 
 | Code | `details` | Message and user action |
 |---|---|---|
-| `destination_required` and the file manager's other route errors | as for **Upload with put.gd** | `ui.show uploadFiles` and the bar's or tray's **Upload files…** check the route the file manager's entry uses before any chooser opens, and refuse with that route's error. Nothing opens and nothing uploads. Choose a capture destination in Settings |
+| `destination_required` and the file manager's other route errors | as for **Upload with put.gd** | `ui.show uploadFiles` and the bar's or tray's **Upload files…** check the route the file manager's entry uses before any chooser opens, and refuse with that route's error. No chooser opens and nothing uploads. With no destination (`destination_required`), Settings opens on Destinations, as for **Upload with put.gd**. Choose a capture destination there |
+| The settings save error | as the save reported it | **Upload files…** from put.gd's window waits for a pending settings save first, as every action does; a save that fails refuses it with that error, and no chooser opens. Fix or retry the setting, then choose **Upload files…** again |
 | `encrypt_check_required` | `profileId` | **Upload encrypted files…** while the destination still needs **Test upload and link**: the destination's **Encrypted links** card opens in place of the chooser, as for the file manager's encrypted entry (see `encrypt_check_required` above). Nothing uploads unencrypted |
 | `encrypt_unavailable`, `encrypt_needs_link` | `profileId` | **Upload encrypted files…** chosen where the destination can't make encrypted links, or where **Sharing** is **Private upload**: the file manager's encrypted entry's reasons. Nothing opens |
-| `file_dialog_open` | the chooser's state | `ui.fileDialog open` while that chooser is already open: "Upload files is already open." or "Make an album from images is already open." Finish or cancel it first |
+| `file_dialog_open` | the chooser's state | `ui.fileDialog open` while that chooser is already open: "Upload files is already open." or "Make an album from images is already open." `ui.show uploadFiles` or `albumImages` (and the bar's or tray's entries) while that picker is open: "A file chooser is already open." Finish or cancel it first |
 
 ### The album window and History, from agents
 

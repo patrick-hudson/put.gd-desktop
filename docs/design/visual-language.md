@@ -379,7 +379,9 @@ one label set at every width, with a divider between groups that share a row:
 The scope labels' accessible names are the full action names. **The ▾ rule:** a
 command that is a tray row of its own but not a button sits in its group's split
 button, never in another group's, and a ▾ entry is a Qt menu entry that may carry an
-IconArt glyph (the tray, a dbusmenu, shows none). The ▾ menus are:
+IconArt glyph. The native tray (dbusmenu) shows no glyphs; the Qt fallback tray shows
+the new rows' glyphs too (`upload`, `lock`, `page-stack`, `images`), and its Capture
+region (encrypted) shows `lock`. The ▾ menus are:
 
 | Button | Primary click | ▾ menu |
 | --- | --- | --- |
@@ -413,8 +415,8 @@ type in `onAccent` on `accent`, drawn by `Style::drawButtonLabel` from the butto
 typed text only. It is painted over the button, clear of the label, so the
 button's width never changes. The accessible name stays "Make an album"; the
 tooltip and accessible description say "Unfinished album: 4 items, not shared yet.
-Select to continue it." The tray says the same in text: "Continue unfinished album
-(4 items)".
+Select to continue it." The tray says it in its own short text, "Continue album (4)", which keeps the
+count inside the 24 characters Omarchy's tray card shows of a row.
 
 The status band holds **Capture output: …** (hidden on Settings → Save & share, where
 the page shows it) and **Capture delay: …**, which shows on every page, never

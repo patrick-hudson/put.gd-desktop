@@ -251,8 +251,8 @@ which not every host sends), `clicked` (the last eight rows a host reported clic
 `{id, name, label}`) and `rows` (the top-level rows served now, in order, separators left out,
 each `{id, name, label, visible, enabled, submenu}`); `{"native": false}` for the Qt fallback
 tray. Both carry `album`, the unfinished album the **Make an album** row counts (council 2026-12-02):
-`{items, typed, label}`, where `label` is the row's text ("Continue unfinished album (4 items)",
-"Continue unfinished album" for a typed title only, else "Make an album"). Both also carry `settle`, the last wait of a screen-reading row chosen in the menu (#2081),
+`{items, typed, label}`, where `label` is the row's text ("Continue album (4)",
+"Continue album" for a typed title only, else "Make an album"). Both also carry `settle`, the last wait of a screen-reading row chosen in the menu (#2081),
 empty until the first such row: `{command, awaitedClose, closeWaitMs, fadeMs, fadeSource,
 waitMs}`, plus `rebasedOnClose` when a late close restarted the fade. `waitMs` is the wait put.gd
 scheduled from the click, not a measured start time. Such a row first waits for the host's close

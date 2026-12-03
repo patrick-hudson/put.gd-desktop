@@ -21,8 +21,9 @@ hides](#when-the-encrypted-entry-hides), #2136).
 `upload.files` on this route, as one History row per file, with no confirmation. **Upload encrypted
 files…** beside it shows exactly where this encrypted entry shows
 (`OperationService::encryptedEntryState()`) and is refused or redirected the same way
-(`OperationService::uploadFilesView`): no destination the route can take means nothing opens, and a
-required check opens the destination's **Encrypted links** card instead of the chooser. The bar, the
+(`OperationService::uploadFilesView`): no destination the route can take means no chooser opens, and
+with none set up Settings opens on Destinations, as for this entry; a required check opens the
+destination's **Encrypted links** card instead of the chooser. The bar, the
 tray and the file managers can never disagree. Folders aren't offered there; the chooser picks files.
 
 The design, its council review and the decisions behind it are in

@@ -300,7 +300,8 @@ undoes an accidental second add.
   with no `historyId` (or an empty one) and no `pageSource`. `name` is the file's name cleaned as the
   bundle cleans item names (`image` when nothing is left), and `type` is the detected type.
 - `validateDraft` takes a copy row only in that shape. A copy ID is exactly 32 lower-case hex digits,
-  so a separator, `..` or an absolute name is never one. `page.draft set` then checks `knownCopies`:
+  so a separator, `..` or an absolute name is never one. `page.draft set` checks the revision first, so a stale `set` is `page_draft_conflict`, never an
+  unknown copy, and then checks `knownCopies`:
   every copy row must name a copy this resident made, or read back with its saved draft, at the
   SHA-256 it recorded, and the row's `bytes` and `type` are taken from put.gd's own record, never the
   caller's. Anything else is `invalid_request` ("An album row names an image copy put.gd doesn't have.
@@ -315,7 +316,8 @@ undoes an accidental second add.
 returned draft) and once at startup after the saved draft is read, the resident deletes every file in
 `album-copies/` that the saved draft doesn't name. It keeps copies an add is still making (their IDs are
 held from before the copy starts until the add's draft is saved, or isn't) and copies a share is still
-reading. A `page-draft.json` that exists but can't be read keeps every copy until a draft is saved again.
+reading. A `page-draft.json` that exists but can't be read, or that is malformed, cut short, not a JSON object
+with a `draft` object, or over 4 MB, counts as unread: nothing is swept until a draft is saved again.
 Copies a crash left behind (made, but never in a saved draft) go at the next startup. A copy that an
 add made but then left out (`over_size_limit`, or past the 50 items) goes with that add's sweep.
 
@@ -325,6 +327,9 @@ add made but then left out (`over_size_limit`, or past the 50 items) goes with t
   carries a byte limit.
 - A single file larger than `operations_.pageLimit()` (64 MB, or a custom uploader's smaller limit)
   stops copying once the count passes the limit and is left out as `too_large` with `limitBytes`.
+- An add stops copying once the draft is full as the add starts: after as many images as the draft has
+  free rows, the rest go to `overLimit` without being copied, and once the images copied so far pass the
+  bytes the draft has left, the rest are `over_size_limit` without being copied.
 - Each copy is checked again as it merges into the draft as it is then: when the draft's bundle with it
   (its History rows and copies, title, captions and manifest, counted with `pageBundleBytes` as
   `page.share` counts it) would pass the limit, it is left out as `over_size_limit` with `limitBytes`,
@@ -332,9 +337,12 @@ add made but then left out (`over_size_limit`, or past the 50 items) goes with t
 
 **Ownership passes at admission.** A share of the draft holds every copy it reads (counted, so two
 shares can hold the same copy) until `sharePage` answers. There each copy row enters the page job as a
-kept copy in the page operation's own folder, the way a slice of an earlier page's bundle does: a whole
-file is hard-linked (a second name for the same bytes, so a 64 MB album isn't copied twice), else
-copied, and its SHA-256 is checked against the row's before the operation is saved. Only after that is
+kept copy in the page operation's own folder, the way a slice of an earlier page's bundle does. Only
+put.gd's own album copy, whole, is hard-linked (a second name for the same bytes, so a 64 MB album
+isn't copied twice); a failed link falls back to a copy. Every other source, a History item, an
+earlier page's bundle or the sensitive text check's snapshot of an item, is copied byte for byte, so
+the new file never shares an inode or permissions with it. Its SHA-256 is checked against the row's
+before the operation is saved. Only after that is
 the draft emptied and the hold released, so the sweep then removes only the draft's name for each copy.
 The shared album keeps its bytes when the source files and the draft's copies are gone. Retry, Edit
 album and Edit as new album use the page's kept copy like any other kept copy, and the sensitive text
@@ -642,14 +650,16 @@ Every way in opens the one composer on the one draft:
   opens the composer on the current draft, its empty state when there is none. It needs no destination
   and no capture output. Its ▾ holds **Make an album from images…**, and image files dropped on the
   button go into the draft (any local file is accepted for the drop; the resident leaves out what isn't
-  an image).
+  an image). A drop is taken only as a copy, here, on the composer and on Capture region & edit, so a
+  file manager never deletes what was dropped.
 - **The tray** has **Make an album** (native ID 56) and **Make an album from images…** (57)
   ([visual language](visual-language.md#words-and-actions)).
 - **The image picker** (**Make an album from images…** from the bar, the tray, `ui.show albumImages`
   or `ui.fileDialog albumImages`) is a multi-select `FileDialog` (`OpenMany`: the portal with
   `multiple: true`, else `QFileDialog::ExistingFiles`) titled "Make an album from images — put.gd",
   starting in Pictures (the home folder when there is none) with an Images filter. Over the composer it
-  opens for the composer's window. Cancel changes nothing. The chosen paths go to
+  opens for the composer's window, and a chooser that fails to open says so there ("Couldn't open the
+  file chooser…"), not under put.gd's possibly hidden main window. Cancel changes nothing. The chosen paths go to
   `page.addToDraft {paths}`, and the composer opens or is raised at once.
 - **The composer itself**: **Add images…** in the empty state beside **Open History**, and as a quiet
   control in the header line once it has items; files dropped anywhere on the window.
@@ -668,8 +678,9 @@ Every way in opens the one composer on the one draft:
   text. Its tooltip and accessible description say "Unfinished album: 4 items, not shared yet. Select
   to continue it." ("Unfinished album: no items yet, not shared yet. Select to continue it." for typed
   text only); its accessible name stays "Make an album".
-- The tray's row 56 reads **Continue unfinished album (4 items)** ("1 item" for one), or **Continue
-  unfinished album** for typed text only, and **Make an album** otherwise. **Make an album from
+- The tray's row 56 reads **Continue album (4)**, or **Continue album** for typed text only, and
+  **Make an album** otherwise. The count comes right after two short words because Omarchy's tray card
+  shows only 24 characters of a row: "Continue unfinished album (4 items)" lost its count there. **Make an album from
   images…** keeps its label and adds to the draft; the composer says so with "Added 3 items (7 total)."
   and **Replace the earlier 4**.
 - Both follow `pageDraft` in `ui.snapshot` and the resident's draft changes; `diagnostics.trayMenu`
@@ -691,7 +702,13 @@ entry.
   Past 50 items: "Albums hold 50 items. 3 weren't added: …". When nothing from History is added, the
   composer doesn't open and History's status says "Nothing to add." with the reasons.
 - Images from this computer take a moment to copy: once an add of paths has taken more than 400 ms, the
-  composer says "Adding 4 images…" until it answers.
+  composer says "Adding 4 images…" until it answers. Until then **Share album** (its reason "Adding
+  images…") and **Discard album** are off, so a late add can't bring back an album that was just shared
+  or discarded; `ui.page` `share` and `discard` answer `operation_busy` ("Images are still being added
+  to the album. Wait for them, then try again.").
+- On Wayland, a composer that isn't the active window 400 ms after an add (the picker or a drop may hand
+  focus back to put.gd's main window late, and KWin refuses an activation that comes without input) is
+  mapped again so the desktop brings it to the front.
 - After an add, the new rows are marked for a moment and the status says "Added 3 items (7 total)."
   with **Replace the earlier 4**, which removes the rows that were there before the add.
 
