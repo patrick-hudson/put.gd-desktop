@@ -1,4 +1,5 @@
 #include "CredentialStore.h"
+#include "core/Log.h"
 #include <qt6keychain/keychain.h>
 #include <QJsonDocument>
 #include <QMutexLocker>
@@ -29,10 +30,12 @@ void readEntry(QObject* parent, const QString& name, std::function<void(QKeychai
     job->setKey(name);
     QObject::connect(job, &QKeychain::Job::finished, parent, [parent, name, done = std::move(done), again](QKeychain::Job* base) {
         if (again && base->error() == QKeychain::EntryNotFound) {
+            qCInfo(logApp) << "Keychain entry read as missing; reading it again on a new secret-service session";
             freshSecretSession();
             readEntry(parent, name, done, false);
             return;
         }
+        if (!again) qCInfo(logApp) << "Keychain read on a new secret-service session" << (base->error() ? "still failed" : "succeeded");
         done(static_cast<QKeychain::ReadPasswordJob*>(base));
     });
     job->start();
@@ -181,6 +184,7 @@ void CredentialStore::write(const QString& name, const QByteArray& bytes, bool a
     job->setBinaryData(bytes);
     connect(job, &QKeychain::Job::finished, this, [this, name, bytes, again, reply](QKeychain::Job* base) {
         const auto retry = [this, name, bytes, reply] {
+            qCInfo(logApp) << "Keychain store refused or not kept as written; storing it again on a new secret-service session";
             freshSecretSession();
             write(name, bytes, false, reply);
         };
