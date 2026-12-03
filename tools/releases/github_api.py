@@ -35,7 +35,7 @@ def _transient(error):
     """True unless gh reported an HTTP status that retrying cannot change."""
     if isinstance(error, subprocess.TimeoutExpired):
         return True
-    statuses = re.findall(r'\(HTTP (\d{3})\)', _text(error.stderr))
+    statuses = re.findall(r'\bHTTP (\d{3})\b', _text(error.stderr))
     if not statuses:
         return True
     code = int(statuses[-1])
