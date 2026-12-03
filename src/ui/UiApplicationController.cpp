@@ -112,10 +112,11 @@ QWidget* UiApplicationController::view(const QString& name){
    // whatever the answer (a press answers within 400 ms). An open one is raised at once.
    connect(main_.get(),&MainWindow::pageEditRequested,this,[this](const QString& id){
     auto* page=composer();if(page->isVisible()){showComposer();page->editPage(id);return;}
-    // Never while the interface is closing (Sol S4). While a capture holds the windows, the composer waits with them:
-    // a capture that doesn't go ahead shows it as it shows them (cubic).
+    // Never while the interface is closing (Sol S4). While a screen capture has the windows hidden, the composer waits
+    // with them: a capture that doesn't go ahead shows it as it shows them (cubic). Before they are hidden, and for
+    // actions that hide nothing, it shows at once; a capture that hides windows later hides it too (Sol S7).
     const auto show=[this,shown=std::make_shared<bool>(false)]{if(std::exchange(*shown,true)||exiting_||quitting_||closing_)return;
-     if(!pendingAction_.isEmpty()){if(!actionWindows_.contains(page_.get()))actionWindows_.append(page_.get());return;}showComposer();};
+     if(!actionWindows_.isEmpty()){if(!actionWindows_.contains(page_.get()))actionWindows_.append(page_.get());return;}showComposer();};
     QTimer::singleShot(300,this,show);page->editPage(id,[show](Error){show();});
    });
   }
