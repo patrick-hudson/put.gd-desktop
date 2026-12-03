@@ -109,7 +109,7 @@ stand-in), and KDE's on Plasma, in neither case styled.
 
 The dialogs are driven the way their buttons open them. Each answer carries the
 chooser's state:
-- `open`, `mode` (`open`, `save` or `folder`), `title`;
+- `open`, `mode` (`open`, `openMany`, `save` or `folder`), `title`;
 - `backend`: `portal` or `fallback`;
 - `parentWindow` while the portal's chooser is open;
 - `fallbackReason`: `disabled`, `no_session_bus`, `portal_version`,

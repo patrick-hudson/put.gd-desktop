@@ -287,8 +287,9 @@ database). A file's name never decides. Everything else is left out by name with
 `folder`, `unreadable`, `empty` or `not_saved` (the copy couldn't be written)
 ([errors](../user/errors.md#adding-to-an-album)). One add takes 1–500 absolute paths of at most 4,096
 characters, with no NUL. The same file twice in one add, compared by its canonical path, goes in once.
-A later add of the same file makes another row, as History items do, and **Replace the earlier K**
-undoes an accidental second add.
+A later add of the same file makes another row, as History items do. **Replace the earlier K** keeps
+the rows the latest add brought and removes the K rows that were there before it (their copies are
+then swept); it doesn't undo an add. An accidental add is undone by removing the rows it added.
 
 **Copies owned by the draft.** No path is ever kept:
 
@@ -321,19 +322,26 @@ with a `draft` object, or over 4 MB, counts as unread: nothing is swept until a 
 Copies a crash left behind (made, but never in a saved draft) go at the next startup. A copy that an
 add made but then left out (`over_size_limit`, or past the 50 items) goes with that add's sweep.
 
-**The byte bound.** Add and Share always agree:
+**The byte bound.** The resident's add counts against the general album limit,
+`operations_.pageLimit()` (64 MB), whatever the destination; `limitBytes` in `leftOut` is that limit.
+A custom uploader that sends files as text takes smaller albums (`textOnlyLimitBytes`), and only the
+album window applies that limit, when sharing: it disables **Share album** with "This uploader takes
+albums up to 12 MB." An add never checks it.
 
 - `overLimit` is only for the 50-item count ("Albums hold 50 items. 3 weren't added: …"). It never
-  carries a byte limit.
-- A single file larger than `operations_.pageLimit()` (64 MB, or a custom uploader's smaller limit)
-  stops copying once the count passes the limit and is left out as `too_large` with `limitBytes`.
-- An add stops copying once the draft is full as the add starts: after as many images as the draft has
-  free rows, the rest go to `overLimit` without being copied, and once the images copied so far pass the
-  bytes the draft has left, the rest are `over_size_limit` without being copied.
+  carries a byte limit. Once an add has copied as many images as the draft had free rows when it
+  started, the rest go to `overLimit` without being copied; this is the only thing that stops an add's
+  copying for every file after it.
+- A single file larger than the limit stops copying once its count passes it and is left out as
+  `too_large`.
+- The bytes the draft has left when the add starts are its budget. An image whose bytes would pass what
+  is left stops copying there, is left out as `over_size_limit` and isn't counted; a smaller image after
+  it can still go in. Each image is charged as the merge will count it, its manifest entry included, so
+  one the merge would refuse never uses up room.
 - Each copy is checked again as it merges into the draft as it is then: when the draft's bundle with it
   (its History rows and copies, title, captions and manifest, counted with `pageBundleBytes` as
-  `page.share` counts it) would pass the limit, it is left out as `over_size_limit` with `limitBytes`,
-  the destination's real limit.
+  `page.share` counts it) would pass the limit, it is left out as `over_size_limit`. So an add and a
+  share to an ordinary destination always agree.
 
 **Ownership passes at admission.** A share of the draft holds every copy it reads (counted, so two
 shares can hold the same copy) until `sharePage` answers. There each copy row enters the page job as a
@@ -894,7 +902,7 @@ The suites keep only tests whose failure would be silent and costly:
   hashed, no path is stored, and Remove, `set` and Discard delete exactly the unused copies while
   startup removes only orphans (`pages_integration` `albumImagesAreCopiedAndTheirCopiesGoWithTheDraft`);
   a `set` can never name a file (`aDraftSetCanNeverNameAFile`); `too_large` and `over_size_limit` use
-  the real limit and Share accepts what Add accepted (`albumImageBytesAreCountedAsShareCountsThem`); a
+  the general album limit and Share accepts what Add accepted (`albumImageBytesAreCountedAsShareCountsThem`); a
   shared album's bytes are exact after the source files are deleted
   (`aSharedAlbumKeepsItsOwnCopyOfEachImage`); a cancelled check returns rows on the kept copies
   (`sensitive_check_integration` `aCancelledAlbumOfLocalImagesComesBackOnItsKeptCopies`); old untitled

@@ -366,7 +366,7 @@ height it is given and scrolls when its rows don't fit, and a name too wide for
 the shared rail width wraps rather than eliding (Settings' seven pages, #2151). The command band
 keeps capture and upload actions available across pages.
 
-The command band (council 2026-12-02) has twelve buttons in the tray's four groups,
+The command band (council 2026-12-02) has ten action buttons in the tray's four groups,
 one label set at every width, with a divider between groups that share a row:
 
 ```

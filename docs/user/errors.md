@@ -376,14 +376,14 @@ each with its `name`, its `historyId` or `path`, and a `reason`; the window name
 | `unreadable` | can't be read | The file is missing, isn't a regular file, or reading it failed |
 | `empty` | empty | The file has no bytes |
 | `not_saved` | couldn't be copied | put.gd couldn't write its own copy, usually because the disk is full |
-| `too_large` | too large for an album | One file larger than the album limit on its own. `limitBytes` is the destination's limit |
-| `over_size_limit` | over the 64 MB album limit | The file fits on its own, but adding it would push the whole album (History items and images together, counted as **Share** counts them) over the limit. `limitBytes` is the destination's real limit, so a smaller custom uploader names its own |
+| `too_large` | too large for an album | One file larger than the 64 MB album limit on its own. `limitBytes` is that limit |
+| `over_size_limit` | over the 64 MB album limit | The file fits on its own, but adding it would push the whole album (History items and images together, counted as **Share** counts them) over the 64 MB limit. `limitBytes` is that general limit: adding never checks a destination's own smaller one. A custom uploader that takes smaller albums is checked by the album window when you share ("This uploader takes albums up to 12 MB."). One file that doesn't fit doesn't stop the rest: a smaller one after it can still go in |
 | `page` | an album | A History item that is itself an album |
 | `running`, `no_file`, `cleaned_up`, `local_moved`, `local_changed`, `history_removed`, `covered_gone`, `covered_lost` | still uploading, no file, no copy left, local copy moved or changed, removed from History, redacted copy gone, covered copy not saved | A History item that can't go in an album now (see `page_item_unavailable` and `page_item_ineligible` above) |
 
 `overLimit` is only for the count: the items past the album's 50 that weren't added, said as "Albums
-hold 50 items. 3 weren't added: …". It never carries a size limit. Images from this computer past the album's free places, or past the
-bytes it has left, aren't copied at all. When nothing is added, the album is unchanged.
+hold 50 items. 3 weren't added: …". It never carries a size limit. Images from this computer past the album's free places aren't copied at
+all. When nothing is added, the album is unchanged.
 
 | Code | `details` | Message and user action |
 |---|---|---|

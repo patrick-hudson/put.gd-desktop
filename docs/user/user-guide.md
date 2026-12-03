@@ -486,7 +486,7 @@ You can also drop image files from your file manager on the **Make an album** bu
 - Only images go in: PNG, JPEG, GIF, WebP, AVIF, BMP and SVG, told apart by what is in the file, not by its name. Anything else, a folder, and a file that is empty or can't be read is left out and named: "2 left out: notes.txt (not an image), Holiday (a folder)."
 - An image too large for an album on its own, or one that would push the album past its size limit, is left out the same way: "panorama.png (over the 64 MB album limit)".
 - put.gd uses its own copy, so changing, moving or deleting the original file afterwards doesn't change the album. If put.gd's copy is lost, the item reads "No copy left", with "put.gd's copy of this image is gone. Add the image again."
-- The same file chosen twice in one go goes in once. Adding it again later adds another item, as for History items; **Replace the earlier N** undoes an add you didn't mean.
+- The same file chosen twice in one go goes in once. Adding it again later adds another item, as for History items. To undo an add you didn't mean, remove the items it added. (**Replace the earlier N** does the opposite: it keeps what you just added and removes everything that was there before.)
 - put.gd deletes its copy of an image when you remove the image, discard the album, or once the shared album has its own copy.
 
 ### The unfinished album
