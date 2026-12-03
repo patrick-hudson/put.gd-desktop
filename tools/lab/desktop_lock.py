@@ -879,6 +879,8 @@ def remote(payload):
         elif action == 'release':
             reply = desktop.release(payload['session'], payload.get('verified_clean', False),
                                     payload.get('not_mine', ()), payload.get('removed_ok'))
+            if payload.get('extension_probe'):  # warn only: a stale put.gd extension never blocks a release
+                reply = dict(reply, putgdExtension=probe_tray_host(payload['extension_probe']).get('putgd'))
         elif action == 'break':
             reply = desktop.break_lock(payload['session'], payload['reason'])
         elif action == 'held':
@@ -1013,9 +1015,10 @@ def describe(reply):
     tray = reply.get('trayHost')
     if tray and tray.get('ready'):
         lines.append(f'  tray host: {tray.get("extension")} {tray.get("state")}, StatusNotifierWatcher host registered')
-        stale = tray_host_module().stale_putgd_extension(tray)
-        if stale:
-            lines.append('  note: ' + stale)
+    extension = reply.get('putgdExtension') or (tray or {}).get('putgd')
+    stale = tray_host_module().stale_putgd_extension({'putgd': extension}) if extension and reply['ok'] else None
+    if stale:
+        lines.append('  note: ' + stale)
     if action == 'release' and reply['ok']:
         lines.append('  Tell the next session in the queue and your coordinator')
     if action == 'release' and not reply['ok'] and not reply.get('unreachable'):
@@ -1081,7 +1084,8 @@ def held_command(args, run):
 
 
 def add_tray_host(payload, args, parser):
-    """An acquire of a GNOME desktop carries the tray host probe, or records why it is skipped."""
+    """An acquire of a GNOME desktop carries the tray host probe, or records why it is skipped.
+    A release carries it too, only to warn when GNOME runs an older put.gd extension than installed."""
     if payload['action'] == 'acquire' and args.resource == 'desktop' and args.host in GNOME_HOSTS:
         if args.no_tray_host is None:
             payload['tray_probe'] = tray_host_module().probe_source()
@@ -1089,6 +1093,8 @@ def add_tray_host(payload, args, parser):
             parser.error('--no-tray-host needs a reason')
         else:
             payload['purpose'] = f'{args.purpose} [no tray host: {args.no_tray_host.strip()}]'
+    elif payload['action'] == 'release' and args.resource == 'desktop' and args.host in GNOME_HOSTS:
+        payload['extension_probe'] = tray_host_module().probe_source()  # the loaded put.gd extension version
     elif getattr(args, 'no_tray_host', None) is not None:
         parser.error('--no-tray-host applies only to the desktop of a GNOME host: ' + ', '.join(sorted(GNOME_HOSTS)))
 

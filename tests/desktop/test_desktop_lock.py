@@ -1170,6 +1170,31 @@ class GnomeTrayHost(LockTest):
         self.assertNotIn('STAND_IN_PROBE', sent[0])
         self.assertEqual(self.desktop.status()['lock']['purpose'], 'row [no tray host: no-tray prompt fallback]')
 
+    def test_a_release_warns_when_gnome_runs_an_older_putgd_extension_and_still_releases(self):
+        self.assertEqual(self.acquire_through_main('--no-tray-host', 'reinstall putgd')[0], 0)
+        real = lock.tray_host_module()
+        stale = types.SimpleNamespace(probe_source=lambda: STALE_EXTENSION_PROBE, missing=real.missing,
+                                      stale_putgd_extension=real.stale_putgd_extension)
+        sent, output = [], io.StringIO()
+
+        def run(command, input, **kwargs):
+            sent.append(input)
+            return lock.subprocess.run([sys.executable, '-'], input=input, **kwargs)
+
+        with tempfile.TemporaryDirectory() as pins:
+            (Path(pins) / 'f44').mkdir()
+            (Path(pins) / 'f44' / 'known_hosts').write_text('')
+            with mock.patch.object(lock, 'tray_host_module', lambda: stale), \
+                    mock.patch.object(lock, 'remote_script',
+                                      lambda payload: real_script(dict(payload, directory=str(self.directory)))), \
+                    mock.patch('sys.stdout', output):
+                code = lock.main(['release', 'f44', '--session', 'local_a', '--verified-clean', '--pins', pins],
+                                 run=run)
+        self.assertEqual(code, 0)  # warn only, even with the tray probe itself failing
+        self.assertIn('STALE_EXTENSION_PROBE', sent[0])
+        self.assertEqual(self.desktop.status()['state'], 'free')
+        self.assertIn('note: putgd@put.gd 25 is loaded but 27 is installed: log out and back in', output.getvalue())
+
     def test_other_desktops_are_not_probed_and_reject_the_flag(self):
         code, sent = self.acquire_through_main(host='k72')
         self.assertEqual(code, 0)
@@ -1187,6 +1212,11 @@ class GnomeTrayHost(LockTest):
 # Prints what the real probe printed on f44 before the fix: installed, not enabled.
 STAND_IN_PROBE = ("import json;STAND_IN_PROBE=1;print(json.dumps(dict(extension='appindicatorsupport@rgcjonas.gmail.com',"
                   "installed=True,enabled=False,state='INACTIVE',hostRegistered=False)));raise SystemExit(1)")
+# f44 right after an RPM upgrade: Shell still runs extension 25 while 27 is installed; the tray is down too.
+STALE_EXTENSION_PROBE = ("import json;STALE_EXTENSION_PROBE=1;print(json.dumps(dict(extension='appindicatorsupport@rgcjonas.gmail.com',"
+                         "installed=True,enabled=False,state='INACTIVE',hostRegistered=False,"
+                         "putgd=dict(loaded='25',installed='27',state='ACTIVE'))));raise SystemExit(1)")
+
 real_script = lock.remote_script
 
 
