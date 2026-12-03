@@ -645,9 +645,13 @@ void PageService::addImages(const QStringList& given,JsonReply reply) {
  // Each file's copy ID is issued here, before its copy is made: a sweep never takes a copy an add is still making.
  QStringList ids;for(int i=0;i<paths.size();++i){ids.append(QUuid::createUuid().toString(QUuid::Id128));pendingCopies_.insert(ids.last());}
  const auto limit=operations_.pageLimit();const auto root=copiesRoot_;
- operations_.background([paths,ids,limit,root](Error&){
-  QJsonArray rows,leftOut;
-  const auto left=[&](const QString& path,const QString& reason){QJsonObject out{{"path",path},{"name",QFileInfo(path).fileName()},{"reason",reason}};if(reason=="too_large")out["limitBytes"]=double(limit);leftOut.append(out);};
+ // What the draft has room for as this add starts (Sol C3): once this add has copied that many images, or more bytes
+ // than are left, the rest aren't copied at all. The merge below still decides what the draft takes.
+ const auto rowsNow=draft_.value("rows").toArray();const int room=std::max(0,maximumItems-int(rowsNow.size()));
+ const qint64 budget=limit-draftBundleBytes(draft_.value("title").toString(),rowsNow);
+ operations_.background([paths,ids,limit,root,room,budget](Error&){
+  QJsonArray rows,leftOut,full;qint64 copied=0;
+  const auto left=[&](const QString& path,const QString& reason){QJsonObject out{{"path",path},{"name",QFileInfo(path).fileName()},{"reason",reason}};if(reason=="too_large"||reason=="over_size_limit")out["limitBytes"]=double(limit);leftOut.append(out);};
   const bool folder=QDir().mkpath(root)&&QFile::setPermissions(root,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);
   for(int i=0;i<paths.size();++i){
    const auto& path=paths[i];const QFileInfo info(path);
@@ -656,6 +660,9 @@ void PageService::addImages(const QStringList& given,JsonReply reply) {
    auto head=input.read(4096);
    if(head.isEmpty()){left(path,input.error()==QFileDevice::NoError?QStringLiteral("empty"):QStringLiteral("unreadable"));continue;}
    const auto type=imageType(head);if(type.isEmpty()){left(path,QStringLiteral("not_image"));continue;}
+   auto name=encrypt::pageItemName(info.fileName());if(name.isEmpty())name=QStringLiteral("image");
+   if(rows.size()>=room){full.append(QJsonObject{{"path",path},{"name",name}});continue;}
+   if(copied>budget){left(path,QStringLiteral("over_size_limit"));continue;}
    // Written before any draft names it, owner-only, and counted and hashed while it is read: the reported size
    // never decides.
    const auto target=root+QLatin1Char('/')+ids[i];QFile output(target);
@@ -670,10 +677,9 @@ void PageService::addImages(const QStringList& given,JsonReply reply) {
    if(failed.isEmpty()&&(!output.flush()||::fsync(output.handle())!=0))failed=QStringLiteral("not_saved");
    output.close();
    if(!failed.isEmpty()){QFile::remove(target);left(path,failed);continue;}
-   auto name=encrypt::pageItemName(info.fileName());if(name.isEmpty())name=QStringLiteral("image");
-   rows.append(QJsonObject{{"copyId",ids[i]},{"sha256",QString::fromLatin1(hash.result().toHex())},{"bytes",double(bytes)},{"name",name},{"type",type},{"caption",""},{"path",path}});
+   copied+=bytes;rows.append(QJsonObject{{"copyId",ids[i]},{"sha256",QString::fromLatin1(hash.result().toHex())},{"bytes",double(bytes)},{"name",name},{"type",type},{"caption",""},{"path",path}});
   }
-  return QJsonObject{{"rows",rows},{"leftOut",leftOut}};
+  return QJsonObject{{"rows",rows},{"leftOut",leftOut},{"overLimit",full}};
  },[this,ids,reply,limit](Error e,QJsonObject result){
   // Copies that go into the draft are known from here; the rest are swept once no add is making them.
   const auto done=[this,ids]{for(const auto& id:ids)pendingCopies_.remove(id);sweepCopies();};
@@ -690,6 +696,7 @@ void PageService::addImages(const QStringList& given,JsonReply reply) {
    copies_.insert(row.value("copyId").toString(),{row.value("sha256").toString(),row.value("type").toString(),qint64(row.value("bytes").toDouble())});
    rows=with;++added;
   }
+  for(const auto& value:result.value("overLimit").toArray())overLimit.append(value);
   const QJsonObject extra{{"added",added},{"leftOut",leftOut},{"overLimit",overLimit}};
   if(!added){done();answerDraft(extra,reply);return;}
   // The copies are pending until the draft naming them is saved (or isn't): the sweep after it keeps them only then.
