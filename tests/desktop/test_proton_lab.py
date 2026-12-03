@@ -881,23 +881,39 @@ def standin_process(path, **kwargs):
 
 
 class LabAppAge(unittest.TestCase):
-    """The check and lends refuse a lab app whose helper has no keychain retry (#2313)."""
+    """A lab app whose helper has no keychain retry is never started; an old one is named (#2313)."""
 
-    def registry(self, base_version):
-        self.root = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.root)
-        (self.root / 'AppRun').touch()
-        return {'app': {'root': str(self.root), 'version': {'baseVersion': base_version}}}
+    def resident(self, base_version):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        (root / 'AppRun').touch()
+        registry = {'app': {'root': str(root), 'version': {'baseVersion': base_version}}}
+        return proton.Resident(proton.Layout(root / 'lab', root / 'locks'), registry, {}, root)
 
-    def test_an_app_from_before_the_keychain_retry_is_refused_with_the_remedy(self):
+    def test_an_app_from_before_the_keychain_retry_is_not_started_and_the_refresh_is_named(self):
         for old in ('26.1023.1058', '26.1112.9999', '', 'dev'):
-            with self.subTest(old=old), self.assertRaisesRegex(proton.LabFailure, 'Run install-app'):
-                proton.app_root(self.registry(old))
+            resident = self.resident(old)
+            with self.subTest(old=old), mock.patch.object(proton.subprocess, 'Popen') as popen, \
+                    self.assertRaisesRegex(proton.LabFailure, 'install-app FILE'):
+                resident.start('headless')
+            popen.assert_not_called()
 
-    def test_an_app_with_the_keychain_retry_is_used(self):
+    def test_an_old_app_can_still_be_reached_to_quit_it(self):
+        resident = self.resident('26.1023.1058')
+        with mock.patch.object(resident, 'cli') as cli:
+            self.assertEqual(resident.quit([]), [])
+        cli.assert_called_once_with('ui.quit', timeout=15)
+
+    def test_an_app_with_the_keychain_retry_is_accepted(self):
         for current in ('26.1113.4757', '26.1203.8061', '27.101.1'):
             with self.subTest(current=current):
-                self.assertEqual(proton.app_root(self.registry(current)), self.root)
+                proton.require_current_app({'baseVersion': current})
+
+    def test_an_app_more_than_two_weeks_old_is_warned_about(self):
+        today = datetime.date(2026, 12, 3)
+        self.assertIsNone(proton.stale_app_warning({'baseVersion': '26.1119.1'}, today))
+        self.assertIn('15 days', proton.stale_app_warning({'baseVersion': '26.1118.1'}, today))
+        self.assertIsNone(proton.stale_app_warning({'baseVersion': 'dev'}, today))
 
 
 class QuitResidents(unittest.TestCase):

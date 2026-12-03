@@ -13,7 +13,7 @@ VM borrowing the session through `lend`. The rules are in docs/user/proton-drive
 ("Lab sessions") and docs/lab/remote-builders.md.
 
   proton_lab.py status
-  proton_lab.py install-app APPIMAGE|DEB
+  proton_lab.py install-app APPIMAGE|DEB|RPM
   proton_lab.py seed HOST
   proton_lab.py lab-keyring                 # gnome-keyring: blank 'putgd lab' keyring as the default
   proton_lab.py keychain                    # synthetic write/read/delete in the default keyring
@@ -60,14 +60,17 @@ bridge = _load('putgd_live_credentials', 'provision_live_credentials.py')
 keyrings = _load('putgd_lab_keyring', 'lab_keyring.py')
 lab = bridge.lab
 
-ROOT = Path.home() / 'putgd-lab/proton'
-LOCKS = Path.home() / 'putgd-lab/locks'
+# Resolved: on Fedora Atomic (Aurora) /home is a symlink to /var/home, which lab.py refuses as a
+# path component.
+ROOT = Path.home().resolve() / 'putgd-lab/proton'
+LOCKS = Path.home().resolve() / 'putgd-lab/locks'
 REGISTRY = 'proton-registry.json'
 PROFILE_ID = 'proton-lab'
 SESSION_PROCESSES = ('gnome-shell', 'plasmashell', 'cinnamon')
 SESSION_VARIABLES = ('DISPLAY', 'XAUTHORITY', 'DBUS_SESSION_BUS_ADDRESS', 'XDG_SESSION_TYPE',
                      'XDG_CURRENT_DESKTOP', 'WAYLAND_DISPLAY', 'XDG_CONFIG_DIRS', 'XDG_DATA_DIRS',
-                     'XDG_RUNTIME_DIR', 'XDG_SESSION_DESKTOP', 'DESKTOP_SESSION')
+                     'XDG_RUNTIME_DIR', 'XDG_SESSION_DESKTOP', 'DESKTOP_SESSION', 'KDE_SESSION_VERSION',
+                     'KDE_FULL_SESSION')
 BROKERS = ('putgd-lab-secret-bridge', 'putgd-lab-proton-secrets')
 LOCK_MINUTES = 30
 HEARTBEAT_SECONDS = 300
@@ -215,17 +218,41 @@ def holding(lock, session, owner, purpose, minutes=LOCK_MINUTES, heartbeat=True,
 # app start one fresh helper after an empty one (#1419). Older helpers lose about one check in
 # fifty to KDE's secret service, which fails ~1 new process in 100 (#1418, #2313).
 OLDEST_APP = (26, 1113)
+# A lab app this many days older than today still works but has missed product fixes: the check says so.
+STALE_APP_DAYS = 14
+REFRESH_APP = ('take the Proton lock (desktop_lock.py acquire HOST --resource proton), download the current '
+               "nightly's package for this builder (ubuntu26.04 .deb on k72, debian13 .deb on d69, AppImage on "
+               'f44 and m74, fedora45 .rpm on aurora-amd), run proton_lab.py install-app FILE, then proton_lab.py check')
+
+
+def app_built(version):
+    """The (YY, MDD) a lab app was built on, from its CalVer baseVersion, or None."""
+    parts = str((version or {}).get('baseVersion', '')).split('.')
+    return (int(parts[0]), int(parts[1])) if len(parts) >= 2 and parts[0].isdigit() and parts[1].isdigit() else None
 
 
 def require_current_app(version):
-    """Refuse a lab app built before OLDEST_APP; the check and lends must not fail for its age."""
-    base = str((version or {}).get('baseVersion', ''))
-    parts = base.split('.')
-    built = tuple(int(part) for part in parts[:2]) if len(parts) >= 2 and all(p.isdigit() for p in parts[:2]) else None
+    """Refuse to start a lab app built before OLDEST_APP: its check would fail for its age, not the session's."""
+    built = app_built(version)
     if built is None or built < OLDEST_APP:
-        raise LabFailure(f'The lab app is put.gd {base or "of unknown version"}, older than '
-                         f'{OLDEST_APP[0]}.{OLDEST_APP[1]}: its Proton helper fails now and then on '
-                         'a keychain fault it has no retry for (#2313). Run install-app with a current nightly')
+        base = (version or {}).get('baseVersion') or 'of unknown version'
+        raise LabFailure(f'The lab app is put.gd {base}, older than {OLDEST_APP[0]}.{OLDEST_APP[1]}: its Proton '
+                         'helper fails now and then on a keychain fault it has no retry for (#2313). To refresh '
+                         'it, ' + REFRESH_APP)
+
+
+def stale_app_warning(version, today):
+    """A warning when the lab app is more than STALE_APP_DAYS older than today, else None."""
+    built = app_built(version)
+    try:
+        day = datetime.date(2000 + built[0], built[1] // 100, built[1] % 100)
+    except (TypeError, ValueError):
+        return None
+    age = (today - day).days
+    if age <= STALE_APP_DAYS:
+        return None
+    return (f'The lab app is put.gd {version["baseVersion"]}, {age} days old; it may lack product fixes the '
+            'nightly has. To refresh it, ' + REFRESH_APP)
 
 
 def app_root(registry):
@@ -233,7 +260,6 @@ def app_root(registry):
     root = Path(app.get('root', ''))
     if not app.get('root') or not (root / launcher_name(root)).is_file():
         raise LabFailure('No extracted put.gd AppImage or package; run install-app first')
-    require_current_app(app.get('version'))
     return root
 
 
@@ -278,6 +304,7 @@ class Resident:
 
     def __init__(self, layout, registry, environment, runtime):
         self.layout, self.root = layout, app_root(registry)
+        self.version = ((registry or {}).get('app') or {}).get('version')
         self.environment, self.runtime = environment, runtime
 
     def cli(self, method, params=None, timeout=120):
@@ -308,6 +335,7 @@ class Resident:
             time.sleep(1)
 
     def start(self, log_name):
+        require_current_app(self.version)
         log = self.layout.logs / f'{log_name}-{now_text().replace(":", "-")}.log'
         with open(log, 'x') as stream:
             subprocess.Popen([str(self.root / launcher_name(self.root)), '--background'], env=self.environment, stdin=subprocess.DEVNULL,
@@ -558,6 +586,10 @@ def check(layout, session, owner, new_folder=False, clock=desktop_lock.now_utc, 
     if lab_app_processes(layout):
         raise LabFailure('The lab profile is open on the desktop; close it (close) before a check')
     outcome = {'at': now_text(), 'by': owner, 'app': (registry.get('app') or {}).get('version', {}).get('version')}
+    warning = stale_app_warning((registry.get('app') or {}).get('version'), clock().date())
+    if warning:
+        outcome['warning'] = warning
+        print('warning: ' + warning, file=sys.stderr)
     account = {}
     try:
         with holding(proton_lock(layout, host, clock), session, owner, purpose, heartbeat=heartbeat):
@@ -1083,7 +1115,8 @@ def main(argv=None):
     commands.add_parser('keychain', help='prove the default keyring takes a synthetic entry without a prompt')
     commands.add_parser('lab-keyring', help="make a blank-password lab keyring (gnome-keyring) or wallet (KWallet) "
                                             'the default')
-    installing = commands.add_parser('install-app', help='extract a put.gd AppImage or .deb into the lab profile')
+    installing = commands.add_parser('install-app', help='extract a put.gd AppImage, .deb or .rpm (26.1113 or newer) '
+                                                         'into the lab profile')
     installing.add_argument('package')
     seeding = commands.add_parser('seed', help='create the lab profile and its Proton Drive destination')
     seeding.add_argument('host', choices=sorted(desktop_lock.HOSTS))
