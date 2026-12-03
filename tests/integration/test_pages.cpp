@@ -124,7 +124,7 @@ private slots:
   const auto [error,id]=f.share({{"items",QJsonArray{QJsonObject{{"historyId",second}}}},{"encrypt",QJsonObject{{"enabled",false}}}});QVERIFY2(!error,qPrintable(error.message));
   const auto op=f.wait(id);QCOMPARE(op.stateName(),QString("completed"));const auto page=op.items.first();
   encrypt::ParsedPage parsed;QVERIFY(!encrypt::parsePage(f.provider->file(page.candidate),parsed));
-  const auto plain=QByteArray::fromBase64(parsed.base64);const auto meta=qFromBigEndian<quint32>(plain.constData());
+  const auto plain=QByteArray::fromBase64(parsed.base64);QVERIFY(plain.size()>4);const auto meta=qFromBigEndian<quint32>(plain.constData());
   QBuffer bundle;bundle.setData(plain.mid(4+meta));QVERIFY(bundle.open(QIODevice::ReadOnly));encrypt::PageManifest shown;QVERIFY(!encrypt::readPageBundleHead(bundle,bundle.size(),shown));
   // The page shows and downloads it as one.png; the item's own upload is untouched under its stored name and link.
   QCOMPARE(shown.items.first().name,QString("one.png"));

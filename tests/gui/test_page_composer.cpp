@@ -738,7 +738,13 @@ private slots:
    // History adds five more while it's open: it grows to show them, still without scrolling.
    for(const auto& n:names(6).mid(1))h.resident.items.insert(n,item(n));
    QVERIFY(h.command({{"action","add"},{"historyIds",QJsonArray::fromStringList(names(6).mid(1))}}).value("error").isUndefined());
-   PUTGD_TRY_VERIFY(h.composer.height()>one);PUTGD_TRY_VERIFY(!scrolls(h.composer));}
+   PUTGD_TRY_VERIFY(h.composer.height()>one);PUTGD_TRY_VERIFY(!scrolls(h.composer));
+   // Maximized and restored, its size is still its own: more rows still make it taller (Sol S6).
+   const int six=h.composer.height();h.composer.showMaximized();PUTGD_TRY_VERIFY(h.composer.isMaximized());PUTGD_VERIFY_STEADY(h.composer.isMaximized(),150);
+   h.composer.showNormal();PUTGD_TRY_VERIFY(!h.composer.isMaximized());PUTGD_TRY_COMPARE(h.composer.height(),six);
+   for(const auto& n:names(8).mid(6))h.resident.items.insert(n,item(n));
+   QVERIFY(h.command({{"action","add"},{"historyIds",QJsonArray::fromStringList(names(8).mid(6))}}).value("error").isUndefined());
+   PUTGD_TRY_VERIFY(h.composer.height()>six);QVERIFY(!h.composer.state().value("window").toObject().value("sizeChosen").toBool());}
   {Harness h(names(6));h.composer.setScreenRoom(room);QVERIFY(h.open());PUTGD_TRY_COMPARE(h.captions().size(),6);
    PUTGD_VERIFY_STEADY(!scrolls(h.composer),100);QVERIFY(h.composer.height()>one);QVERIFY(h.composer.height()<=tallest);
    // The person sizes it; closed and opened again it keeps that size.

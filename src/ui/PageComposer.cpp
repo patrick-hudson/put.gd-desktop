@@ -927,7 +927,8 @@ void PageComposer::ensureFits(){
  const bool own=!personSized();
  if(minimumHeight()!=need)setMinimumHeight(need);
  if(height()<need)resize(width(),need);
- if(own&&fitted_.isValid())fitted_=size();
+ // Maximized or full screen is a state, not a size: restored, the window has its own size again (Sol S6).
+ if(own&&fitted_.isValid()&&!isMaximized()&&!isFullScreen())fitted_=size();
  // #2288: while its size is still its own, a line that arrives after it was sized (an add's notes) makes the window
  // taller rather than the list scroll, up to its share of the screen. It never shrinks here.
  if(isVisible()&&fitted_.isValid()&&!personSized()&&!isMaximized()&&!isFullScreen())
