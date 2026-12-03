@@ -8,6 +8,9 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QMimeData>
+#include <QDropEvent>
+#include <QUrl>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
@@ -136,6 +139,23 @@ private slots:
  }
  // Hovering a row's tools changes only their colour: rows that moved under the pointer would put Remove where Move
  // down was.
+ // An image file dropped on a caption or the title is added to the album, never pasted as its local path, which would
+ // then be shared with the album (Sol R6-1).
+ void filesDroppedOnTextFieldsAreAddedNotTyped(){
+  Harness h;QVERIFY(h.open());PUTGD_TRY_COMPARE(h.captions().size(),3);
+  QSignalSpy dropped(&h.composer,&PageComposer::imagesDropped);
+  auto* caption=h.captions()[0];auto* title=h.composer.findChild<QLineEdit*>("pageTitle");QVERIFY(title);
+  const QString path=QStringLiteral("/home/someone/Pictures/private-name.png");
+  for(QWidget* target:{static_cast<QWidget*>(caption->viewport()),static_cast<QWidget*>(title)}){
+   QMimeData mime;mime.setUrls({QUrl::fromLocalFile(path)});const QPoint at(5,5);
+   QDragEnterEvent enter(at,Qt::CopyAction|Qt::MoveAction,&mime,Qt::LeftButton,Qt::NoModifier);QApplication::sendEvent(target,&enter);
+   QVERIFY(enter.isAccepted());QCOMPARE(enter.dropAction(),Qt::CopyAction);
+   QDropEvent drop(at,Qt::CopyAction|Qt::MoveAction,&mime,Qt::LeftButton,Qt::NoModifier);QApplication::sendEvent(target,&drop);
+   QVERIFY(drop.isAccepted());
+  }
+  QCOMPARE(dropped.size(),2);QCOMPARE(dropped.at(0).at(0).toStringList(),QStringList{path});
+  QVERIFY(!caption->toPlainText().contains("private-name"));QVERIFY(!title->text().contains("private-name"));
+ }
  void rowsDoNotMoveOnHover(){
   Harness h;QVERIFY(h.open());PUTGD_TRY_COMPARE(h.captions().size(),3);putgd::test::settle(50);
   const auto rows=h.composer.findChildren<QWidget*>("pageRow");QList<QRect> before;for(auto* r:rows)before<<r->geometry();

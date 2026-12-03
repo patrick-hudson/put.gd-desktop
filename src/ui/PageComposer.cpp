@@ -425,7 +425,7 @@ PageComposer::PageComposer(UiSession& session,QWidget* parent):QWidget(parent,Qt
  header_=Ui::WindowHeader::install(this,root,nullptr,Ui::WindowHeader::Density::Compact);header_->setAccessibleName("Album");
  if(auto* name=header_->findChild<Ui::ElidedLabel*>("brandName"))name->setText(QStringLiteral("Album"));
  auto* top=top_=new QVBoxLayout;top->setContentsMargins(space(Space::l),space(Space::l),space(Space::l),space(Space::s));top->setSpacing(space(Space::s));
- title_=new QLineEdit(this);title_->setObjectName("pageTitle");title_->setPlaceholderText("Title (optional)");title_->setAccessibleName("Album title");title_->setMaxLength(titleLimit);
+ title_=new QLineEdit(this);title_->setObjectName("pageTitle");title_->setPlaceholderText("Title (optional)");title_->setAccessibleName("Album title");title_->setMaxLength(titleLimit);title_->installEventFilter(this);
  top->addWidget(title_);
  // Council 2026-12-02: one quiet line says what this is while it isn't shared ("Unfinished album · not shared yet"),
  // with Add images… beside it once the album has items (the empty state offers it in the list's place).
@@ -1162,6 +1162,17 @@ bool PageComposer::eventFilter(QObject* watched,QEvent* event){
  // Typed text reaches the resident as soon as focus leaves the field, so History or an agent changing the draft
  // meanwhile doesn't race a caption still waiting for its save.
  if(event->type()==QEvent::FocusOut&&saveDelay_->isActive()){saveDelay_->stop();save();}
+ // Files dropped on a caption or the title are images to add, never text: a text field would otherwise paste each
+ // file's local path, which would then be shared with the album (Sol R6-1). Text dragged between fields stays text.
+ if(event->type()==QEvent::DragEnter||event->type()==QEvent::DragMove||event->type()==QEvent::Drop){
+  const auto* mime=static_cast<QDropEvent*>(event)->mimeData();
+  if(!droppedFiles(mime).isEmpty()){
+   if(event->type()==QEvent::DragEnter)dragEnterEvent(static_cast<QDragEnterEvent*>(event));
+   else if(event->type()==QEvent::DragMove)dragMoveEvent(static_cast<QDragMoveEvent*>(event));
+   else dropEvent(static_cast<QDropEvent*>(event));
+   return true;
+  }
+ }
  RowWidget* row=nullptr;for(auto* w=qobject_cast<QWidget*>(watched);w&&!row;w=w->parentWidget())row=dynamic_cast<RowWidget*>(w);
  if(!row)return QWidget::eventFilter(watched,event);
  if(event->type()==QEvent::KeyPress){
