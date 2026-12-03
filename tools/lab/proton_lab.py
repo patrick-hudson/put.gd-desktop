@@ -587,9 +587,8 @@ def check(layout, session, owner, new_folder=False, clock=desktop_lock.now_utc, 
         raise LabFailure('The lab profile is open on the desktop; close it (close) before a check')
     outcome = {'at': now_text(), 'by': owner, 'app': (registry.get('app') or {}).get('version', {}).get('version')}
     warning = stale_app_warning((registry.get('app') or {}).get('version'), clock().date())
-    if warning:
+    if warning:  # in the reply and the registry only: Tier 1 keeps stdout and stderr in one JSON file
         outcome['warning'] = warning
-        print('warning: ' + warning, file=sys.stderr)
     account = {}
     try:
         with holding(proton_lock(layout, host, clock), session, owner, purpose, heartbeat=heartbeat):

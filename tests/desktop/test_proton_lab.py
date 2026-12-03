@@ -718,6 +718,17 @@ class Checks(LendTest):
         self.assertEqual(resident.patches, [{'accountRootUid': 'synthetic-root'}])
         self.assertEqual(self.lock().status()['state'], 'free')
 
+    def test_a_passing_check_of_an_old_app_carries_the_warning_in_its_json_only(self):
+        registry = proton.read_registry(self.layout)
+        registry['app'] = {'version': {'version': '26.1001.1-nightly', 'baseVersion': '26.1001.1'}}  # 22 days before the clock
+        proton.write_registry(self.layout, registry)
+        with mock.patch('sys.stderr') as stderr:
+            outcome, _ = self.check({'inspectAccount': {'state': 'completed', 'result': {}}})
+        self.assertTrue(outcome['passed'])
+        self.assertIn('install-app FILE', outcome['warning'])
+        self.assertEqual(proton.read_registry(self.layout)['lastCheck']['warning'], outcome['warning'])
+        stderr.write.assert_not_called()
+
     def test_a_lost_session_is_reported_with_the_sign_in_again_action(self):
         failed = {'inspectAccount': {'state': 'failed', 'error': {'code': 'authentication_required'}}}
         with self.assertRaises(proton.SessionFailure) as raised:
