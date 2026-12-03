@@ -16,6 +16,16 @@ uploads](#encrypted-uploads), #2119). Where the destination can't encrypt at
 all, file managers that can hide it do ([When the encrypted entry
 hides](#when-the-encrypted-entry-hides), #2136).
 
+**Upload files…** in the command band's Upload clipboard ▾ and in the tray (council 2026-12-02,
+#2300) is the same upload from put.gd's own window: a multi-select chooser whose files go to
+`upload.files` on this route, as one History row per file, with no confirmation. **Upload encrypted
+files…** beside it shows exactly where this encrypted entry shows
+(`OperationService::encryptedEntryState()`) and is refused or redirected the same way
+(`OperationService::uploadFilesView`): no destination the route can take means no chooser opens, and
+with none set up Settings opens on Destinations, as for this entry; a required check opens the
+destination's **Encrypted links** card instead of the chooser. The bar, the
+tray and the file managers can never disagree. Folders aren't offered there; the chooser picks files.
+
 The design, its council review and the decisions behind it are in
 [GitHub issue #1105](https://github.com/patrick-hudson/put.gd-desktop/issues/1105).
 

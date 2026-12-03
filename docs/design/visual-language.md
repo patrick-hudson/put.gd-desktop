@@ -101,8 +101,8 @@ are normally 20 px, with 32–36 px pointer targets. The normal control radius i
 track, and swatches and small details use 4 px. A split button gives its arrow a
 separate 32 px target; combo-box and menu chevrons use a 26 px zone.
 
-The main header starts at 56 px, the command band at about 60 px including
-padding, and the status band at 40 px. These are component baselines, not reasons
+The main header starts at 56 px, the command band at about 60 px a row including
+padding (two rows at the default window size), and the status band at 40 px. These are component baselines, not reasons
 to break a supported small-screen or large-text layout. History uses 76 px base
 rows with 96 × 60 thumbnails and 28 px row actions, expanding for complete
 failure text when needed. Reserve space for row actions before laying out text.
@@ -300,7 +300,7 @@ command band and the status band don't change with them.
   pixel, so it ends at the content's edge. The page
   heading and its introduction span both columns.
 - **Hotkeys splits sooner and stays narrower.** Its rows sit in one card per
-  action group (the tray's separators, the command band's divider), and How
+  action group (the tray's separators, the command band's groups), and How
   hotkeys work closes the last card. A hotkey row is a short caption and a compact key, so
   Hotkeys uses `Ui::keyRows`: two columns from 400 px each (following the text
   size up to 1.25x, like the 600 px above; the default window already shows
@@ -366,18 +366,57 @@ height it is given and scrolls when its rows don't fit, and a name too wide for
 the shared rail width wraps rather than eliding (Settings' seven pages, #2151). The command band
 keeps capture and upload actions available across pages.
 
-The command band has one label set at every width: **Capture region** (the
-lead, a split button whose ▾ holds Repeat last region and Copy image from region),
-**Window**, **Monitor**, **Desktop**, **Scrolling region**, a divider, **Capture region & edit** (a split
-button with the editor's other sources) and **Record screen**, then at the far
-end **Copy text** and **Upload clipboard**. The scope labels' accessible names
-are the full action names. The band takes one row when it fits; otherwise the
-second group wraps under the first in the same order. Nothing shortens, turns
-icon-only or folds into a menu, and the window's minimum width follows the wider
-row. The default window (1,440 px) holds one row at the default text size; at
-enlarged text the band keeps wrapping in reading order. A right-click on a split
+The command band (council 2026-12-02) has ten action buttons in the tray's four groups,
+one label set at every width, with a divider between groups that share a row:
+
+```
+[Capture region |▾]  Window  Monitor  Desktop  Scrolling region
+│ [Capture region & edit |▾]  Record screen
+│ [Copy text |▾]
+│ [Upload clipboard |▾]  [Make an album |▾]
+```
+
+The scope labels' accessible names are the full action names. **The ▾ rule:** a
+command that is a tray row of its own but not a button sits in its group's split
+button, never in another group's, and a ▾ entry is a Qt menu entry that may carry an
+IconArt glyph. The native tray (dbusmenu) shows no glyphs; the Qt fallback tray shows
+the new rows' glyphs too (`upload`, `lock`, `page-stack`, `images`), and its Capture
+region (encrypted) shows `lock`. The ▾ menus are:
+
+| Button | Primary click | ▾ menu |
+| --- | --- | --- |
+| Capture region (lead) | Capture region | Repeat last region; Capture region (encrypted) with the `lock` glyph where the tray shows it (`encryptedRegion` in `capabilities`), opening the destination's Encrypted links card while its check is required |
+| Capture region & edit | Capture region & edit | Capture scrolling region & edit, a separator, Edit clipboard image, Edit an image file… |
+| Copy text | Copy text from region | Copy image from region (`copy-image`) |
+| Upload clipboard | Upload clipboard | Upload files… (`upload`); Upload encrypted files… (`lock`) under the file manager's encrypted-entry condition (`OperationService::encryptedEntryState()`) |
+| Make an album | Opens the album composer on the current draft | Make an album from images… (`images`) |
+
+A ▾ entry with a bound hotkey shows it in the shortcut column; a button's tooltip
+keeps its hotkey line. Upload clipboard's ▾ stays usable without a capture output,
+as Capture region & edit's does, and **Make an album** needs no destination or
+output: nothing uploads before Share. Files dropped on Make an album go into the
+album; a PNG or JPEG dropped on Capture region & edit still opens the editor.
+
+**Wrapping.** The band takes one row when it fits (about 1,680 px at the default
+text size, 2,290 px at 1.5× text). Otherwise `fitBand()` puts **whole groups** on as
+many rows as they need, filling from the last group back, so the fewest rows hold
+them and, on two rows, the Capture group has the first row alone. At the 1,440 px
+default the band takes two rows: Capture, then Edit/Record, Copy and Upload/Make.
+At 1.5× text a group can take a row of its own (three rows at 1,060 px). Nothing
+shortens, elides, turns icon-only or folds into a "More" menu. The window's
+minimum width is `qMax(1060, widest group + margins)`. A right-click on a split
 button opens its ▾ menu, and Alt+Down, F4, the Menu key or Shift+F10 open it from
 the keyboard; no other button has a context menu.
+
+**The album badge.** While an unfinished album has rows or typed text, **Make an
+album** carries an accent count pill over its glyph's top-right corner (bold caption
+type in `onAccent` on `accent`, drawn by `Style::drawButtonLabel` from the button's
+`countBadge` property): the row count, or "•" for
+typed text only. It is painted over the button, clear of the label, so the
+button's width never changes. The accessible name stays "Make an album"; the
+tooltip and accessible description say "Unfinished album: 4 items, not shared yet.
+Select to continue it." The tray says it in its own short text, "Continue album (4)", which keeps the
+count inside the 24 characters Omarchy's tray card shows of a row.
 
 The status band holds **Capture output: …** (hidden on Settings → Save & share, where
 the page shows it) and **Capture delay: …**, which shows on every page, never
@@ -452,25 +491,35 @@ How each kind of string is worded is in [interface wording](voice.md).
 Use the same action names in the tray, menus, help, accessible names and hotkey
 settings. One table, `Settings::actionTable()`, holds them with their order and
 group; every surface filters and places from it. The command band shows a
-shorter scope label beside the lead for four of them.
+shorter scope label beside the lead for four of them. The four groups are the
+tray's (council 2026-12-02), and each starts with a shared verb.
 
 | Group | Action ID | Visible action | Command band label |
 | --- | --- | --- | --- |
-| Screenshots | `region` | Capture region | Capture region |
+| Capture | `region` | Capture region | Capture region |
 | | `repeat` | Repeat last region | in Capture region's ▾ |
 | | `window` | Capture window | Window |
 | | `monitor` | Capture monitor | Monitor |
 | | `desktop` | Capture desktop | Desktop |
 | | `scroll` | Capture scrolling region | Scrolling region |
-| Editing and recording | `edit` | Capture region & edit | Capture region & edit |
+| Edit/Record | `edit` | Capture region & edit | Capture region & edit |
 | | `scrolledit` | Capture scrolling region & edit | none: the first entry in Capture region & edit's ▾ menu |
 | | `record` | Record screen | Record screen |
-| Nothing kept as a picture | `text` | Copy text from region | Copy text |
-| | `copyimage` | Copy image from region | none: an entry in Capture region's ▾ menu |
-| | `clipboard` | Upload clipboard | Upload clipboard |
+| Copy | `text` | Copy text from region | Copy text |
+| | `copyimage` | Copy image from region | none: the entry in Copy text's ▾ menu |
+| Upload/Make | `clipboard` | Upload clipboard | Upload clipboard |
+| | `upload-files` | Upload files… | none: the first entry in Upload clipboard's ▾ menu |
+| | `album` | Make an album | Make an album |
+| | `album-images` | Make an album from images… | none: the entry in Make an album's ▾ menu |
 
-The tray separates the groups with separators, the command band with its divider
-and far end, and Settings → Hotkeys with a gap. Output lists leave out `repeat`
+`upload-files`, `album` and `album-images` start no capture and have no hotkey
+(`hotkey` false in the table): they are tray rows and bar entries only, never in
+`shortcutOrder()`, Settings → Hotkeys, `action.invoke` or output lists. Upload
+encrypted files… and Capture region (encrypted) are conditional entries of the
+same groups, not table actions.
+
+The tray separates the groups with separators, the command band with its dividers
+or rows, and Settings → Hotkeys with a gap. Output lists leave out `repeat`
 (it follows Capture region), `scrolledit` (it follows Capture region & edit),
 `text` and `copyimage` (neither has an output: the result goes only to the
 clipboard). The words of the
@@ -534,11 +583,11 @@ scheme), the name in Medium weight, and one detail line in the order kind · siz
 and goes rather than shrink below its first word, then the size
 goes, and last the kind by the destination's rule, so no stub such as `Re…` is
 left. A failure line is body size and names where the upload was going (`Upload to
-Proton Drive failed · Connection interrupted`); it wraps rather than elides. A
-[page](share-as-one-page.md#history) that was never built reads `Page not shared`, and
-its row shows only the cause: the next step ("Select Edit page…") stays in the
+Proton Drive failed · Connection interrupted`); it wraps rather than elides. An
+[album](share-as-one-page.md#history) that was never built reads `Album not shared`, and
+its row shows only the cause: the next step ("Select Edit album…") stays in the
 inspector's full message, beside the button that takes it.
-Right of the text come the row's labelled recovery action (Retry upload, Edit page,
+Right of the text come the row's labelled recovery action (Retry upload, Edit album,
 Finish share link, Retry local save, Retry deletion), a right-aligned time column (relative for the last
 hour, else the locale's short time; full timestamp in its tooltip) measured from
 the widest text it can show, and a slot reserved for copy and more. A row with a
@@ -551,10 +600,10 @@ two lines, then the detail line with the time at its right. A failed tile gives
 one line to the name and two to the failure, its last line leaving room for the
 time. A failure that fits one line whole keeps it, and the time takes the second
 line. One that needs more than two lines becomes `Upload failed · Details in ⋯`,
-and the time gives up its room whenever that saves the failure a line. A failed page's
+and the time gives up its room whenever that saves the failure a line. A failed album's
 tile gives its cause, the first clause of its message, whole across the two lines;
 when that doesn't fit, a short cause (`Item 3 changed`, `Item 3 has no copy left`,
-`Over the page limit`), else the cause cut at a word with an ellipsis, and
+`Over the album limit`), else the cause cut at a word with an ellipsis, and
 `Details in ⋯` only when less than two words of it fit. The tooltip and accessible
 text always keep the whole message. A row of tiles grows together only when no
 form fits. Copy link
@@ -575,12 +624,12 @@ choice lives in the view state: it survives closing and reopening the window
 while put.gd runs and starts as shown after put.gd restarts. The gallery and the compact window open it on request over the current
 selection. With the pane closed and two or more rows selected, the selection bar
 replaces the header's heading and tools: `3 selected` at the page size, a note
-with size and upload states (and an active search), Copy N links, Share as one
-page (Add to page draft while a draft exists), Delete from destination…, more and
+with size and upload states (and an active search), Copy N links, Make an album
+(Add to unfinished album while one exists), Delete from destination…, more and
 Clear selection, then the view switch and details toggle; in a narrow header
-Delete folds into more first, then Share as one page, and Copy links last. While a
-page draft exists the header shows `Page draft (4)` with the `page-stack` glyph; in a
-narrow header it keeps the glyph and the count before Filter loses its word.
+Delete folds into more first, then Make an album, and Copy links last. History's
+header has no draft button: the command band's **Make an album**, with its badge,
+is the one way back to an unfinished album from every page.
 
 Active filters are 36 px chips under the header, aligned with the heading, at
 most two lines: each opens its filter's own editor and has its own remove

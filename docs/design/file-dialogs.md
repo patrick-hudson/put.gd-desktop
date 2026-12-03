@@ -10,13 +10,16 @@ library). `putgd-ui` and `putgd-record` both link it; the resident does not.
 | Edit image → **Save a copy…** (Ctrl+S, `putgd-ui --edit-image`) | save | Pictures | `put.gd-edit-<time>.png`; PNG image |
 | History → **Save as…** | save | the chooser's choice | the file's name |
 | **Edit an image file…** | open | Pictures | Images (`*.png *.jpg *.jpeg`) |
+| **Upload files…** / **Upload encrypted files…** (command band, tray) | open many | the chooser's choice | — |
+| **Make an album from images…** (command band, tray, the album window's **Add images…**) | open many | Pictures (home when there is none) | Images (`*.png *.jpg *.jpeg *.gif *.webp *.avif *.bmp *.svg`), All files |
 | Settings → Save & share → Local copies **Browse…** | folder | the field's folder | — |
 | Create diagnostics package → **Choose folder…** | folder | the package folder | — |
 
 ## The desktop's chooser through the XDG portal
 
 On Linux the helper asks `org.freedesktop.portal.FileChooser` on the session
-bus. It calls `OpenFile`, with `directory` for folders, or `SaveFile`, passing:
+bus. It calls `OpenFile`, with `directory` for folders and `multiple` for the open-many mode
+(`FileDialog::Mode::OpenMany`), or `SaveFile`, passing:
 - the window title;
 - `handle_token`, `modal`;
 - `current_folder`, as NUL-terminated bytes;
@@ -33,7 +36,10 @@ The helper handles the request asynchronously:
 - It subscribes to the request's `Response` signal at the handle derived from
   its token before it calls, so an early answer is not missed. A different
   handle returned by an old portal is followed.
-- `0` returns the `file://` URI as a local path.
+- `0` returns the `file://` URI as a local path; in the open-many mode every URI, in the chooser's
+  order (`Result::paths`). One URI that isn't a local file fails the whole answer ("A chosen location
+  is not a local file." when several came back, "The chosen location is not a local file." for one),
+  so no chosen file is ever dropped quietly.
 - `1` is a cancel.
 - `2` ("ended in some other way") is a cancel when it arrives 250 ms or more
   after the portal accepted the request. xdg-desktop-portal-gtk (Cinnamon) and
@@ -82,6 +88,8 @@ Qt's widget `QFileDialog` opens instead when:
   any code other than 0, 1 and 2;
 - the portal exits while its chooser is open.
 
+In the open-many mode the fallback uses `QFileDialog::ExistingFiles` and returns every chosen file.
+
 The dialog is styled from the Theme tokens in both schemes:
 - palette, labels, the list and detail views, header, path and name fields;
 - combo boxes, buttons, scroll bars and menus;
@@ -102,7 +110,7 @@ stand-in), and KDE's on Plasma, in neither case styled.
 
 The dialogs are driven the way their buttons open them. Each answer carries the
 chooser's state:
-- `open`, `mode` (`open`, `save` or `folder`), `title`;
+- `open`, `mode` (`open`, `openMany`, `save` or `folder`), `title`;
 - `backend`: `portal` or `fallback`;
 - `parentWindow` while the portal's chooser is open;
 - `fallbackReason`: `disabled`, `no_session_bus`, `portal_version`,
@@ -118,7 +126,7 @@ The methods that save to a given path without a dialog remain:
 | --- | --- | --- |
 | `recording.review {id, action: saveCopyDialog \| closeFileDialog}`; `inspect` reports `fileDialog` | `drive_recording_review` | Review's Save copy…; other review actions wait while it is open |
 | `editor.fileDialog {id, action: open \| inspect \| cancel}` | `editor_file_dialog` | the editor's Save a copy… |
-| `ui.fileDialog {dialog, action: open \| inspect \| cancel, field?, id?}` | `drive_file_dialog` | `editImage`; `historySaveAs`, for the selected file or the row with history or operation `id`; `outputFolder`, with `field` `root`, `images`, `videos`, `text` or `other`; `diagnosticsFolder` (open the package dialog first); `sftpKey`, SSH key's **Choose…** (show an SFTP destination in Destinations first) |
+| `ui.fileDialog {dialog, action: open \| inspect \| cancel, field?, id?}` | `drive_file_dialog` | `editImage`; `historySaveAs`, for the selected file or the row with history or operation `id`; `outputFolder`, with `field` `root`, `images`, `videos`, `text` or `other`; `diagnosticsFolder` (open the package dialog first); `sftpKey`, SSH key's **Choose…** (show an SFTP destination in Destinations first); `uploadFiles`, Upload files… (its state adds `encrypt`; `open` is refused with the upload route's error before anything opens, and the encrypted chooser opens only through `ui.show uploadFiles` with `encrypt`, which `drive_file_dialog` sends for `encrypt: true`); `albumImages`, Make an album from images… (it also works with only the album window open). The open-many choosers report every chosen path in `last.paths` |
 
 Each step also logs a `putgd.filedialog` line naming the backend and, for the
 fallback, the reason. Each portal `Response` is logged with its code and how long
@@ -135,7 +143,8 @@ applied.
   - cancel, the modal stand-in, and `Request.Close` on cancel and on destruction;
   - a late `Response` 2 in open, save and folder modes as a cancel with no fallback;
   - every fallback trigger, including an immediate `Response` 2 and an error reply;
-  - the fallback's contrast and surfaces in Dark and Light, and a scheme switch while open.
+  - the fallback's contrast and surfaces in Dark and Light, and a scheme switch while open;
+  - the open-many mode returning every chosen path (`openManyReturnsEveryChosenPath`).
 - **`file_dialog_x11_parent`** checks the `x11:<xid>` handle under Xvfb.
 - The session methods and MCP tools above have no automated test; desktop acceptance drives them.
 

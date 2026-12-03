@@ -75,7 +75,7 @@ artifact limits come from the accepted configuration.
 
 [Encrypted links](encrypted-links.md) are inside this pipeline. Between the immutable artifact and naming, a file to be encrypted is encrypted by a short-lived `putgd-cli --encrypt-job` child into a self-decrypting page. A file over 64 MB and up to 2 GB also gets a data file beside the page, where the destination's links can serve the two. A file put.gd can't encrypt here fails before anything is sent: over 2 GB (`encrypt_too_large`), or over 64 MB where this destination's links can't serve a page and a data file (`encrypt_split_unavailable`). A data file whose random name is taken fails with `encrypt_name_taken`, either when its name check finds it before anything is sent, or when the destination refuses its upload as a name collision, which can happen after the data file was sent. Either way the file is never uploaded unencrypted. The page uploads under a random name, except where the server names what it stores (custom uploaders), and the copied link carries the key after `#`.
 
-[Share as one page](share-as-one-page.md) uses the same helper and viewer. A page is one operation with one item: the helper builds a bundle of the chosen History items with their captions into one viewer page, plain or encrypted, of at most 64 MB of content, and the pipeline uploads it as one file. A page never links to its items' earlier uploads, and an item that changed or has no copy left fails the page before anything is sent.
+[Albums](share-as-one-page.md) (the API's "page") use the same helper and viewer. An album is one operation with one item: the helper builds a bundle of the chosen History items and images from this computer (held as the draft's own copies) with their captions into one viewer page, plain or encrypted, of at most 64 MB of content, and the pipeline uploads it as one file. A page never links to its items' earlier uploads, and an item that changed or has no copy left fails the page before anything is sent.
 
 The [image editor](image-editor.md) keeps its source private and submits only a sanitized PNG. [Recording](recording.md) keeps its working clip private through
 Stop, trim, masks, preview and Save a copy; only Upload admits an export to the
@@ -256,7 +256,7 @@ and earlier results establish their stated scope; hardware gates use the require
 | [Remote displays](../lab/remote-vm-displays.md) | Loopback VNC tunnels and display-wall exposure. |
 | [S3](../user/s3.md) | SDK transport, compatible services and safe object operations. |
 | [Encrypted links](encrypted-links.md) | End-to-end encrypted uploads in a self-decrypting page, the threat table, the format and the per-destination rules. |
-| [Share as one page](share-as-one-page.md) | Several History items as one captioned page behind one link: the bundle, the draft, the composer and the agent contract. |
+| [Albums (Share as one page)](share-as-one-page.md) | Several History items or images from this computer as one captioned album behind one link: the bundle, the draft-owned copies, the unfinished album, the composer and the agent contract. |
 | [Scrolling capture](scroll-capture.md) | A region scrolled with injected wheel events and stitched into one tall image: frames, injectors, control loop, proof rules and limits. |
 | [Text recognition](text-recognition.md) | Copy text, the editor's text tools, QR codes, the `putgd-ocr` helper, untrusted content and the agent contract. |
 | [Storage providers](storage-providers.md) | Provider-neutral capabilities, receipts and checkpoints. |

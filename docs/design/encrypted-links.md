@@ -634,17 +634,19 @@ reachable.
 
 - **Settings.** Under the choice, the **Encrypted links** card says what **On** needs and why,
   and shows its own **Test upload and link**, which starts the destination's own test as the
-  header button does. While it runs the card says "Testing upload, link and put.gd page…".
-  The check proves put.gd pages, plain or encrypted ([Share as one page](share-as-one-page.md)
-  needs it too), so the card speaks of pages.
+  header button does. While it runs the card says "Testing upload, link and how put.gd's links
+  open…". The check proves put.gd's viewer pages, plain or encrypted, which encrypted links and
+  [albums](share-as-one-page.md) both open in, so the card speaks of both.
   When the check passes, the card's status refresh offers **On** in place and the button goes.
   The words depend on the check: never run ("Needs one passed Test upload and link first. The
-  test checks that this destination opens put.gd pages in a browser over https."), never run
+  test checks that this destination opens put.gd's encrypted links and albums in a browser over
+  https."), never run
   on a destination whose uploads already passed, such as one set up before the check existed
   ("Needs one more Test upload and link. Uploads work here, but the test hasn't checked that
-  put.gd pages open in a browser over https."), changed ("Needs Test upload and link again.
-  The destination changed after its last put.gd page check."), and failed (the check's
-  reason, then "Fix that, then select Test upload and link again."). With **On** saved and the
+  put.gd's encrypted links and albums open in a browser over https."), changed ("Needs Test upload
+  and link again. The destination changed after its last check for encrypted links and albums."),
+  and failed (the check's reason, or "This destination didn't pass the check for encrypted links and
+  albums.", then "Fix that, then select Test upload and link again."). With **On** saved and the
   check no longer passing, the card adds "Encrypted uploads here fail until it passes."
   `ui.encryptedLinks` answers the card's words as `reason` and drives its button with `test`.
 - **Per upload.** `OperationService::encryptOptions` words the reason for the editor, recording
