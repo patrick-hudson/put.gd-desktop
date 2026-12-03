@@ -56,14 +56,16 @@ class GitHub:
         for attempt in range(1, ATTEMPTS + 1):
             try:
                 return attempt_once()
-            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as failure:
+                error = failure
                 detail = _text(error.stderr).strip()
                 if detail:
                     print(detail, file=sys.stderr, flush=True)
                 if not _transient(error) or attempt == ATTEMPTS or self._clock() >= give_up:
                     raise
                 reason = 'timed out' if isinstance(error, subprocess.TimeoutExpired) else f'exit {error.returncode}'
-            except json.JSONDecodeError:
+            except json.JSONDecodeError as failure:
+                error = failure
                 if attempt == ATTEMPTS or self._clock() >= give_up:
                     raise
                 reason = 'unreadable JSON'
@@ -71,6 +73,8 @@ class GitHub:
             print(f'gh api {what} attempt {attempt}/{ATTEMPTS} failed ({reason}); retrying in {delay} s',
                   file=sys.stderr, flush=True)
             self._sleep(delay)
+            if self._clock() >= give_up:
+                raise error
         raise AssertionError('unreachable')
 
     def json(self, path, *, paginate=False, method=None, data=None):
@@ -81,13 +85,12 @@ class GitHub:
             command += ['--method', method]
         if data is not None:
             command += ['--input', '-']
-
-        def once():
-            return json.loads(subprocess.check_output(command, text=True, stderr=subprocess.PIPE,
-                              input=json.dumps(data) if data is not None else None, timeout=60) or 'null')
         if method or data is not None:
-            return once()
-        return self._read(once, path)
+            return json.loads(subprocess.check_output(command, text=True, input=json.dumps(data) if data is not None
+                              else None, timeout=60) or 'null')
+        # Every read returns a JSON document; an empty body is a failed response, so it is retried.
+        return self._read(lambda: json.loads(subprocess.check_output(command, text=True, stderr=subprocess.PIPE,
+                                                                     timeout=60)), path)
 
     def asset_bytes(self, asset_id):
         if type(asset_id) is not int or asset_id <= 0:
