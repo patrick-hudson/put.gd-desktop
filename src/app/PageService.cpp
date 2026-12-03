@@ -666,8 +666,11 @@ void PageService::addImages(const QStringList& given,JsonReply reply) {
    const auto type=imageType(head);if(type.isEmpty()){left(path,QStringLiteral("not_image"));continue;}
    auto name=encrypt::pageItemName(info.fileName());if(name.isEmpty())name=QStringLiteral("image");
    if(rows.size()>=room){full.append(QJsonObject{{"path",path},{"name",name}});continue;}
+   // One whose reported size is already past the limit, or past what the album has left, isn't copied at all.
+   if(info.size()>limit){left(path,QStringLiteral("too_large"));continue;}
+   if(copied+info.size()>budget){left(path,QStringLiteral("over_size_limit"));continue;}
    // Written before any draft names it, owner-only, and counted and hashed while it is read: the reported size
-   // never decides.
+   // only refuses one early, never admits one.
    const auto target=root+QLatin1Char('/')+ids[i];QFile output(target);
    if(!folder||!output.open(QIODevice::WriteOnly|QIODevice::NewOnly)||!output.setPermissions(QFile::ReadOwner|QFile::WriteOwner)){QFile::remove(target);left(path,QStringLiteral("not_saved"));continue;}
    QCryptographicHash hash(QCryptographicHash::Sha256);qint64 bytes=0;QString failed;
