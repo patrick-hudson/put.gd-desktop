@@ -17,16 +17,25 @@ class GnomeExtensionSetupTest final:public QObject {
   QHash<QString,QString> settings;
   QStringList writes;
   ShellFacts shell;
+  bool confirmed=true;
+  QList<QProcessEnvironment> environments;
   ProcessResult lockedReply;
   bool locked=false;
   SetupInputs inputs(const QString& bundled={},int packaged=19){
    SetupInputs value;
+   value.settingsConfirmed=confirmed;
+   return attach(value,bundled,packaged);
+  }
+  // Fake files, Shell and gsettings around inputs built elsewhere; every gsettings
+  // call's environment is kept.
+  SetupInputs attach(SetupInputs value,const QString& bundled={},int packaged=19){
    value.dataHome=root.filePath("home/.local/share");
    value.dataDirs={root.filePath("system")};
    value.bundledDir=bundled;
    value.packagedVersion=packaged;
    value.shell=[this]{return shell;};
-   value.gsettings=[this](const QStringList& args)->ProcessResult{
+   value.gsettings=[this](const QProcessEnvironment& environment,const QStringList& args)->ProcessResult{
+    environments.append(environment);
     if(args.value(0)=="get")return {true,0,settings.value(args.value(2))+"\n",{}};
     if(args.value(0)=="writable")return {true,0,locked?"false\n":"true\n",{}};
     if(args.value(0)=="set"){writes.append(args.value(2)+"="+args.value(3));settings.insert(args.value(2),args.value(3));return {true,0,{},{}};}
@@ -74,6 +83,87 @@ private slots:
   Fixture f;system(f);f.settings["enabled-extensions"]="['ding@rastersoft.com', 'user-theme@gnome.org', 'weird\\'id@x']";
   runExtensionSetup(f.inputs());
   QCOMPARE(f.writes,QStringList{"enabled-extensions=['ding@rastersoft.com', 'user-theme@gnome.org', 'weird\\'id@x', 'putgd@put.gd']"});
+ }
+ // #2307: gsettings with a private HOME, XDG_CONFIG_HOME or XDG_RUNTIME_DIR reads
+ // another dconf database but writes the session's. Writing that list back turned
+ // AppIndicator off. Every gsettings call runs with dconf-service's own values.
+ void gsettingsRunsWithDconfServiceValues(){
+  QProcessEnvironment resident;
+  for(const auto* name:{"HOME","XDG_CONFIG_HOME","XDG_DATA_HOME","XDG_RUNTIME_DIR","XDG_DATA_DIRS","XDG_CONFIG_DIRS","DCONF_PROFILE"})
+   resident.insert(QString::fromLatin1(name),QStringLiteral("/private/%1").arg(QString::fromLatin1(name)));
+  resident.insert("PATH","/usr/bin");resident.insert("LANG","C.UTF-8");
+  QProcessEnvironment service;
+  service.insert("HOME","/home/user");service.insert("XDG_RUNTIME_DIR","/run/user/1000");service.insert("XDG_DATA_DIRS","/usr/local/share:/usr/share");
+  service.insert("PATH","/elsewhere");
+  const auto built=setupInputs(resident,std::nullopt,service);
+  QVERIFY(built.settingsConfirmed);
+  Fixture f;system(f);f.settings["enabled-extensions"]="['background-logo@fedorahosted.org']";
+  runExtensionSetup(f.attach(built));
+  QCOMPARE(f.writes,QStringList{"enabled-extensions=['background-logo@fedorahosted.org', 'putgd@put.gd']"});
+  QVERIFY(!f.environments.isEmpty());
+  for(const auto& used:f.environments){
+   QCOMPARE(used.value("HOME"),QString("/home/user"));QCOMPARE(used.value("XDG_RUNTIME_DIR"),QString("/run/user/1000"));
+   QCOMPARE(used.value("XDG_DATA_DIRS"),QString("/usr/local/share:/usr/share"));
+   for(const auto* unset:{"XDG_CONFIG_HOME","XDG_DATA_HOME","XDG_CONFIG_DIRS","DCONF_PROFILE"})QVERIFY2(!used.contains(QString::fromLatin1(unset)),unset);
+   // Only those values change: the rest is still the resident's.
+   QCOMPARE(used.value("PATH"),QString("/usr/bin"));QCOMPARE(used.value("LANG"),QString("C.UTF-8"));
+  }
+ }
+ // Extension files go where the Shell looks (the systemd manager's values, else the
+ // resident's); dconf-service's values only pick the settings database.
+ void extensionFilesFollowTheSessionNotDconfService(){
+  QProcessEnvironment resident;resident.insert("HOME","/private/home");resident.insert("XDG_DATA_DIRS","/private/share");
+  QProcessEnvironment session;session.insert("HOME","/home/user");session.insert("XDG_DATA_DIRS","/session/share");
+  QProcessEnvironment service;service.insert("HOME","/home/user");service.insert("XDG_DATA_HOME","/dconf/data");service.insert("XDG_DATA_DIRS","/dconf/share");
+  auto built=setupInputs(resident,session,service);
+  QCOMPARE(built.dataHome,QString("/home/user/.local/share"));QCOMPARE(built.dataDirs,QStringList{"/session/share"});
+  QCOMPARE(built.settingsEnvironment.value("XDG_DATA_HOME"),QString("/dconf/data"));QCOMPARE(built.settingsEnvironment.value("XDG_DATA_DIRS"),QString("/dconf/share"));
+  built=setupInputs(resident,std::nullopt,service);
+  QCOMPARE(built.dataHome,QString("/private/home/.local/share"));QCOMPARE(built.dataDirs,QStringList{"/private/share"});
+ }
+ // A restart between the lookups would pair one service's name with another's process.
+ void dconfServiceOwnerMustNotChange(){
+  QStringList owners{":1.5",":1.5"};
+  DconfServiceLookup lookup;
+  lookup.owner=[&owners]{return owners.isEmpty()?QString():owners.takeFirst();};
+  lookup.pid=[](const QString& name)->std::optional<uint>{return name==":1.5"?std::optional<uint>(41):std::nullopt;};
+  lookup.uid=[](const QString&)->std::optional<uint>{return uint(::getuid());};
+  lookup.environ=[](uint pid)->std::optional<QByteArray>{return pid==41?std::optional<QByteArray>(QByteArray("HOME=/home/user\0XDG_RUNTIME_DIR=/run/user/1000\0",47)):std::nullopt;};
+  const auto found=dconfServiceEnvironment(lookup);
+  QVERIFY(found);QCOMPARE(found->value("HOME"),QString("/home/user"));QCOMPARE(found->value("XDG_RUNTIME_DIR"),QString("/run/user/1000"));
+  owners={":1.5",":1.9"};
+  const auto changed=dconfServiceEnvironment(lookup);
+  QVERIFY(!changed);
+  Fixture f;system(f);f.settings["enabled-extensions"]="['background-logo@fedorahosted.org']";
+  QCOMPARE(runExtensionSetup(f.attach(setupInputs({},std::nullopt,changed))).state,QString("settings_unavailable"));QVERIFY(f.writes.isEmpty());
+  owners={":1.5",":1.5"};lookup.uid=[](const QString&)->std::optional<uint>{return uint(::getuid())+1;};
+  QVERIFY(!dconfServiceEnvironment(lookup));
+ }
+ void noWriteWithoutDconfServiceValues(){
+  QProcessEnvironment resident;resident.insert("HOME","/private/home");resident.insert("XDG_CONFIG_HOME","/private/config");
+  const auto built=setupInputs(resident,std::nullopt,std::nullopt);
+  QVERIFY(!built.settingsConfirmed);QCOMPARE(built.settingsEnvironment,resident);
+  Fixture f;system(f);f.settings["enabled-extensions"]="['background-logo@fedorahosted.org']";
+  const auto s=runExtensionSetup(f.attach(built));
+  QCOMPARE(s.state,QString("settings_unavailable"));QVERIFY(s.message.contains("settings database"));QVERIFY(f.writes.isEmpty());
+  Fixture g;const auto dir=bundle(g);runExtensionSetup(g.inputs(dir));g.writes.clear();
+  g.settings["enabled-extensions"]="['appindicatorsupport@rgcjonas.gmail.com', 'putgd@put.gd']";
+  QCOMPARE(removeOwnedUserCopy(g.attach(built)).state,QString("settings_unavailable"));
+  QVERIFY(g.writes.isEmpty());QVERIFY(QFile::exists(userDir(g)+"/extension.js"));
+  // A read without put.gd's entry may be the private defaults: the copy stays too.
+  g.settings["enabled-extensions"]="@as []";
+  QCOMPARE(removeOwnedUserCopy(g.attach(built)).state,QString("settings_unavailable"));
+  QVERIFY(g.writes.isEmpty());QVERIFY(QFile::exists(userDir(g)+"/extension.js"));
+ }
+ // Entries the Shell doesn't list (not installed, refused) stay in what put.gd writes.
+ void confirmedSettingsKeepEveryOtherEntry(){
+  Fixture f;system(f);f.settings["enabled-extensions"]="['not-installed@example.org', 'appindicatorsupport@rgcjonas.gmail.com']";
+  runExtensionSetup(f.inputs());
+  QCOMPARE(f.writes,QStringList{"enabled-extensions=['not-installed@example.org', 'appindicatorsupport@rgcjonas.gmail.com', 'putgd@put.gd']"});
+  Fixture g;const auto dir=bundle(g);runExtensionSetup(g.inputs(dir));g.writes.clear();
+  g.settings["enabled-extensions"]="['not-installed@example.org', 'putgd@put.gd']";
+  QCOMPARE(removeOwnedUserCopy(g.inputs()).state,QString("ready"));
+  QCOMPARE(g.writes,QStringList{"enabled-extensions=['not-installed@example.org']"});QVERIFY(!QFileInfo::exists(userDir(g)));
  }
  void disabledByUserIsRespected(){
   Fixture f;system(f);f.settings["disabled-extensions"]="['putgd@put.gd']";

@@ -54,7 +54,14 @@ struct SetupInputs {
  QString bundledDir;
  int packagedVersion=0;
  std::function<ShellFacts()> shell;
- std::function<ProcessResult(const QStringList&)> gsettings;
+ // Every `gsettings` call runs with this: the resident's environment with HOME, the
+ // XDG directories and DCONF_PROFILE as the running dconf-service has them (unset
+ // where it has none), so it reads the database dconf-service writes.
+ QProcessEnvironment settingsEnvironment;
+ // False when dconf-service's environment couldn't be read. enabled-extensions is
+ // then never written.
+ bool settingsConfirmed=false;
+ std::function<ProcessResult(const QProcessEnvironment&,const QStringList&)> gsettings;
 };
 
 // Runs in the session (from a worker thread; blocking). Idempotent: repeating it
@@ -66,6 +73,24 @@ SetupStatus removeOwnedUserCopy(const SetupInputs&);
 // What the setup APIs and the notice report: the last run's result combined with
 // what the Shell has loaded. Pure, so every combination is testable without a Shell.
 SetupStatus reportedSetup(const SetupStatus& last,bool helperReady,int loadedVersion,int packagedVersion);
+// Inputs from the resident's environment, the systemd user manager's (empty when it
+// didn't answer) and dconf-service's (empty when it couldn't be read). dataHome and
+// dataDirs, where the Shell finds extension files, follow the manager's HOME,
+// XDG_DATA_HOME and XDG_DATA_DIRS, or the resident's own. dconf-service's values feed
+// only settingsEnvironment.
+SetupInputs setupInputs(const QProcessEnvironment& resident,const std::optional<QProcessEnvironment>& session,const std::optional<QProcessEnvironment>& dconfService);
+// The bus and /proc lookups that find dconf-service's environment, replaceable in tests.
+struct DconfServiceLookup {
+ // The unique name that owns ca.desrt.dconf, starting it first; empty on failure.
+ std::function<QString()> owner;
+ std::function<std::optional<uint>(const QString& uniqueName)> pid;
+ std::function<std::optional<uint>(const QString& uniqueName)> uid;
+ // /proc/<pid>/environ, only when the process is this user's.
+ std::function<std::optional<QByteArray>(uint pid)> environ;
+};
+// dconf-service's environment: its owner's PID and UID (this user's only), then its
+// /proc environment. Empty when any step fails or the owner changed meanwhile.
+std::optional<QProcessEnvironment> dconfServiceEnvironment(const DconfServiceLookup&);
 // The real environment: host paths, the host's gsettings and the session bus.
 // Blocking (it reads the systemd user session's environment), so a worker's job.
 SetupInputs defaultSetupInputs();
