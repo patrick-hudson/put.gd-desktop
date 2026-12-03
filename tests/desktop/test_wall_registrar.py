@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -110,6 +111,12 @@ class WallFile(unittest.TestCase):
         with self.assertRaises(ValueError):
             wr.stop_unit('putgd-vm-fedora-run1')
 
+    def test_a_unit_counts_as_stopped_only_on_a_definite_answer(self):
+        for answer, stopped in (('inactive\n', True), ('failed\n', True), ('', False), ('deactivating\n', False)):
+            reply = unittest.mock.Mock(stdout=answer, returncode=0)
+            with patch.object(wr, 'systemctl', return_value=reply):
+                self.assertIs(wr.stop_unit('putgd-vm-t1-d69-5946'), stopped, answer)
+
 
 class Poll(unittest.TestCase):
     def setUp(self):
@@ -118,9 +125,9 @@ class Poll(unittest.TestCase):
         self.dir = Path(scratch.name)
         (self.dir/'remote-displays.json').write_text(json.dumps(PHYSICAL))
         self.guests = {'d69': [guest('n0123abcd', 'gnome-wayland')]}
-        self.stopped = []
+        self.stopped, self.ensured = [], []
         for name, value in (('REMOTES', self.dir/'remote-displays.json'), ('STATE', self.dir/'state.json'),
-                            ('probe', lambda host: self.guests.get(host, [])), ('ensure_tunnel', lambda slot: None),
+                            ('probe', lambda host: self.guests.get(host, [])), ('ensure_tunnel', self.ensured.append),
                             ('port_free', lambda port: True), ('stop_unit', self.stop_unit)):
             patcher = patch.object(wr, name, value)
             patcher.start()
@@ -156,6 +163,32 @@ class Poll(unittest.TestCase):
         wr.poll_once(['d69'])
         self.assertEqual(self.stopped, ['putgd-vm-t1-d69-5946'] * 2)
         self.assertEqual(json.loads(wr.STATE.read_text())['retiring'], [])
+
+
+    def test_a_guest_returning_while_its_unit_retires_waits_for_the_stop(self):
+        wr.poll_once(['d69'])
+        self.guests, self.stop_works = {'d69': []}, False
+        wr.poll_once(['d69'])
+        wr.poll_once(['d69'])
+        self.guests = {'d69': [guest('n0123abcd', 'gnome-wayland')]}
+        self.ensured.clear()
+        wr.poll_once(['d69'])
+        self.assertEqual(self.ensured, [])
+        self.stop_works = True
+        wr.poll_once(['d69'])
+        self.assertEqual([slot['unit'] for slot in self.ensured], ['putgd-vm-t1-d69-5946'])
+
+    def test_a_port_another_writer_took_is_given_up_and_reallocated(self):
+        wr.poll_once(['d69'])
+        port = json.loads(wr.STATE.read_text())['owned'][0]['port']
+        wall = json.loads(wr.REMOTES.read_text())
+        wall[-1] = {'name': 'Hand VM', 'port': port}
+        wr.REMOTES.write_text(json.dumps(wall))
+        with patch.object(wr, 'port_free', lambda p: p != port):
+            wr.poll_once(['d69'])
+        entries = json.loads(wr.REMOTES.read_text())[len(PHYSICAL):]
+        self.assertEqual([(e['name'], e['port'] == port) for e in entries], [('Hand VM', True), ('Tier1 Ubuntu GNOME d69', False)])
+        self.assertIn('putgd-vm-t1-d69-5946', self.stopped)
 
 
 if __name__ == '__main__':

@@ -284,8 +284,8 @@ def stop_unit(unit):
         raise ValueError('refusing to stop a unit this registrar does not own: ' + unit)
     systemctl('stop', unit + '.service')
     systemctl('reset-failed', unit + '.service')
-    stopped = systemctl('is-active', unit + '.service').stdout.strip() not in (
-        'active', 'activating', 'deactivating', 'reloading')
+    # Only a definite answer counts: a failed query keeps the unit owned and retried.
+    stopped = systemctl('is-active', unit + '.service').stdout.strip() in ('inactive', 'failed')
     log('tunnel', unit, 'stopped' if stopped else 'still running; retrying next poll')
     return stopped
 
@@ -304,22 +304,40 @@ def save_state(state):
     os.replace(tmp, STATE)
 
 
+def release_taken_ports(state, written):
+    """Give up a slot whose workstation port another writer's entry now uses (after a crash
+    between saving the slot and publishing it); the guest gets a fresh port on this poll.
+    Entries an earlier, unfinished write may have left on the wall (`written`) stay ours."""
+    mine = {(e['name'], e['port']) for e in written}
+    try:
+        foreign = {e.get('port') for e in json.loads(REMOTES.read_text())
+                   if isinstance(e, dict) and (e.get('name'), e.get('port')) not in mine}
+    except (OSError, ValueError):
+        return state
+    slots = {k: v for k, v in state.get('slots', {}).items() if v['local'] not in foreign}
+    dropped = [v['unit'] for k, v in state.get('slots', {}).items() if k not in slots]
+    for unit in dropped:
+        log('tunnel', unit, 'port taken by another entry; reallocating')
+    return dict(state, slots=slots, retiring=sorted(set(state.get('retiring', []) + dropped)))
+
+
 def poll_once(hosts):
     with ThreadPoolExecutor(len(hosts)) as pool:
         observations = dict(zip(hosts, pool.map(probe, hosts)))
     # Allocate ports and publish under the wall file's lock, so no other writer takes a port in between.
     with wall_lock(REMOTES):
         before = load_state()
+        written = before.get('owned', []) + before.get('pending', [])
+        before = release_taken_ports(before, written)
         after, actions = reconcile(before, observations, port_free)
         now = entries(after)
-        # Entries an earlier, unfinished write may have left on the wall stay ours until a write succeeds.
-        written = before.get('owned', []) + before.get('pending', [])
         retiring = sorted(set(before.get('retiring', []) + [slot['unit'] for verb, slot in actions if verb == 'stop']))
         # Record ownership before starting units or writing the wall, so a crash orphans nothing.
         save_state(dict(after, owned=now, pending=written, retiring=retiring))
         retiring = [unit for unit in retiring if not stop_unit(unit)]
         for slot in after['slots'].values():
-            ensure_tunnel(slot)
+            if slot['unit'] not in retiring:  # a returning guest waits until its old unit has stopped
+                ensure_tunnel(slot)
         save_state(dict(after, owned=now, pending=written, retiring=retiring))
         if write_remotes_locked(REMOTES, written + now, now):
             log('wall entries now', [e['name'] + ' ' + str(e['port']) for e in now])
