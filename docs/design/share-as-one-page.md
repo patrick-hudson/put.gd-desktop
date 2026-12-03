@@ -380,7 +380,8 @@ units (KB, MB, GB) stay outside it.
 
 ### The picture viewer
 
-Every picture opens a full-window viewer: a click on the picture, its **Zoom in**, or Enter or Space on
+Every picture opens a full-window viewer: a click on the picture, its **Zoom in** (**View full length**
+for a tall capture), or Enter or Space on
 a small picture that has no button. It has three bands: **Item N of M** (the album's own numbering)
 with **Previous item** and **Next item** (hidden when the album has one picture), Download and Close;
 the picture; and the caption with − / % / + / **Fit** / **Fit width** (for tall captures, and for portrait pictures more than 1.4 times taller than wide when
