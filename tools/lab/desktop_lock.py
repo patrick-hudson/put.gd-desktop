@@ -505,8 +505,10 @@ def collect_inventory(home, run=execute, own=None, environment=process_environme
     return items, notes
 
 
-def probe_tray_host(source, timeout=8):
-    """Run the tray host probe (gnome_tray_host.probe_source) on the desktop session bus."""
+def probe_tray_host(source, timeout=8 + 3):
+    """Run the tray host probe (gnome_tray_host.probe_source) on the desktop session bus.
+    8 s for the tray check plus its own 3 s for the best-effort put.gd extension check, so a slow
+    extension check can't turn a slow but successful tray check into a refused acquire."""
     environment = dict(os.environ)
     environment.setdefault('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')
     environment.setdefault('DBUS_SESSION_BUS_ADDRESS', f'unix:path={environment["XDG_RUNTIME_DIR"]}/bus')
