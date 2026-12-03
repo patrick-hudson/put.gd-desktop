@@ -259,6 +259,9 @@ private slots:
   const auto queued=row("e","running","queued",QJsonArray{file("e","failed","failed"),file("c","uploaded","uploaded")});
   QCOMPARE(HistoryModel::statusText(queued),QString("Waiting to upload…"));QVERIFY(HistoryModel::cancellable(queued));
   QVERIFY(!HistoryModel::cancellable(row("c","running","queued",QJsonArray{file("e","failed","failed"),file("c","uploaded","uploaded")})));
+  // Mid-run, a sibling waiting for an upload slot makes the operation "queued" too: a file that already failed stays settled.
+  const auto slotWait=row("e","running","queued",QJsonArray{file("e","failed","failed"),file("g","pending","queued")});
+  QVERIFY(!HistoryModel::cancellable(slotWait));QVERIFY(HistoryModel::statusText(slotWait).startsWith("Upload failed"));
   // Cancel on a file of a batch stops only that file, and every place it shows says so; a single upload keeps its labels.
   QCOMPARE(HistoryModel::cancelLabel(queued,true),QString("Cancel this file"));QCOMPARE(HistoryModel::cancelLabel(queued,false),QString("Cancel this file"));
   const QJsonObject single{{"id","s"},{"operationId","one"},{"operation",QJsonObject{{"id","one"},{"state","running"},{"phase","uploading"}}}};

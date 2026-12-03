@@ -759,7 +759,8 @@ def file_manager_upload(ctx):
         clicked = _right_click_file(ctx, role, name, manager)
         _click_menu_entry(ctx, scope, role, manager, clicked)
         oid = history._new_operation(ctx, before, 'files')['id']
-        notice = tray._notice(ctx, 'Upload complete')
+        # The lane copies each link as it finishes (#2289): the notice says so.
+        notice = tray._notice(ctx, 'Upload complete', str(FILE_MANAGER_FILES) + ' links copied to clipboard one at a time')
         tray._drawn_notice(ctx, notice)
         ctx.frame('upload-banner')
         details = _complete_files(scope, service, oid, digests)
@@ -803,13 +804,13 @@ def _complete_files(scope, service, oid, digests):
 
 
 def _auto_copy_batch(ctx, scope, details):
+    """Copy each link as it finishes (the lane's setting, #2289): the clipboard ends with one of this upload's links, never a joined list."""
     links = [d['receipt']['directUrl'] for d in details]
     def copied():
-        text = (_clipboard_bytes(scope, 'text/plain') or b'').decode('utf-8', 'replace')
-        lines = [line for line in text.splitlines() if line]
-        return lines if lines and set(lines) <= set(links) and len(lines) in (1, len(links)) else None
-    lines = ctx.wait(copied, 'auto-copy desktop clipboard holds this upload\'s links without a copy click')
-    ctx.note('auto_copy_links=' + str(len(lines)) + ' of ' + str(len(links)) + '; independent desktop clipboard reader; no copy click')
+        text = (_clipboard_bytes(scope, 'text/plain') or b'').decode('utf-8', 'replace').strip()
+        return text if text in links else None
+    link = ctx.wait(copied, 'auto-copy desktop clipboard holds exactly one of this upload\'s links, copied on its own, without a copy click')
+    ctx.note('auto_copy_last_link_index=' + str(links.index(link)) + ' of ' + str(len(links)) + '; independent desktop clipboard reader; no copy click')
 
 
 def _history_rows(ctx, details):

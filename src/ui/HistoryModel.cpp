@@ -55,8 +55,12 @@ QJsonObject shownOperation(const QJsonObject& r){
  static const QStringList settled{"uploaded","skipped","conflict","local_only","failed","unknown","cancelled"};
  const bool batchRunning=Operation::activeState(op.value("state").toString());
  static const QStringList retrying{"stored","queued","preflight","preparing","uploading","finalizing"};
- // A Retry queued for a slot moves only the operation's phase to "queued"; its failed and unknown files wait with it.
- const bool retryQueued=(status=="failed"||status=="unknown")&&op.value("phase").toString()=="queued";
+ // A Retry queued to start (or waiting for its destination) moves only the operation's phase to "queued", every file
+ // still at its settled phase: its failed and unknown files wait with it. A file's own wait for an upload slot marks
+ // that file "queued" (OperationService skips failed files there), so a failed file then stays settled.
+ bool retryQueued=(status=="failed"||status=="unknown")&&op.value("phase").toString()=="queued";
+ static const QStringList working{"stored","queued","preflight","preparing","uploading","finalizing","reconciling","sharing","saving_local","encrypting"};
+ if(retryQueued)for(const auto& value:r.value("operation").toObject().value("items").toArray())if(working.contains(value.toObject().value("phase").toString()))retryQueued=false;
  if(batchRunning&&(!settled.contains(status)||phase=="sharing"||phase=="reconciling"||retryQueued||((status=="failed"||status=="unknown")&&retrying.contains(phase)))){
   // Before the batch uploads (copying, checking, a prompt) the batch's phase is every file's.
   static const QStringList uploadStage{"queued","preflight","preparing","uploading","finalizing","reconciling","sharing","saving_local","encrypting"};

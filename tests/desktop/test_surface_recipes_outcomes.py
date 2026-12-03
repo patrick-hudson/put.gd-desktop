@@ -282,6 +282,19 @@ class FileManagerUpload(unittest.TestCase):
         with self.assertRaisesRegex(RecipeFailed, '3 History rows, not 1'):
             outcomes._history_rows(ctx, details)
 
+    def test_each_link_leaves_one_link_of_the_upload_on_the_clipboard(self):
+        ctx = self.context()
+        ctx.wait = lambda predicate, what, **kwargs: predicate() or (_ for _ in ()).throw(RecipeFailed(what))
+        details = [dict(receipt=dict(directUrl='http://127.0.0.1:1/' + n)) for n in 'abc']
+        for text, ok in ((b'http://127.0.0.1:1/b\n', True), (b'http://127.0.0.1:1/a\nhttp://127.0.0.1:1/b\nhttp://127.0.0.1:1/c', False),
+                         (b'http://127.0.0.1:1/x', False)):
+            with patch.object(outcomes, '_clipboard_bytes', return_value=text):
+                if ok:
+                    outcomes._auto_copy_batch(ctx, object(), details)
+                else:
+                    with self.assertRaisesRegex(RecipeFailed, 'exactly one'):
+                        outcomes._auto_copy_batch(ctx, object(), details)
+
     def test_select_all_selects_before_the_right_click(self):
         ctx = self.context()
         ctx.accessible = Mock(return_value=[dict(rect=[448, 193, 256, 20], role='table cell')])
