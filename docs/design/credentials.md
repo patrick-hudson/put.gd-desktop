@@ -54,10 +54,9 @@ with OpenSSL (fixed upstream in oo7 commit 9427bc7) and libsecret 0.21.7 built w
 session for its whole process, so in such a resident every read answers "not found" and every
 store is refused (#2305). So a read that answers "not found" drops libsecret's shared service
 (`secret_service_disconnect`, only when libsecret is already loaded) and reads once more on a
-new session, a store refused for any reason but access is written once more on a new session,
-and every store is read back: one that doesn't read back as written is written once more, and
-then fails with `credential_store_unavailable`. The resident's log records each repeat and
-how it ended. KWallet is unaffected.
+new session, and a store refused for any reason but access is written once more on a new
+session, unless a sign-out erased the entry since the save began. The resident's log records
+each repeat and how it ended. KWallet is unaffected.
 `setSession`/session-mode `save` retain credentials only in process memory. Restart
 requires explicit entry again. `forget` revokes future cache access. Already-sent
 requests drain using their original client/credential generation.
@@ -237,5 +236,5 @@ isolated KWallet DBus protocol peer, following the
 [official backend protocol implementation](https://github.com/frankosterfeld/qtkeychain/blob/0.14.2/keychain_unix.cpp).
 It is a secret-store protocol proof, not a desktop unlock/prompt acceptance claim.
 `keychain_libsecret_integration` runs QtKeychain's libsecret backend against an isolated
-Secret Service whose first session hands over no secret and refuses or garbles stores, and
-passes only through the new session above.
+Secret Service whose first session hands over no secret and refuses stores, and passes only
+through the new session above.
