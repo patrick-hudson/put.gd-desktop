@@ -70,7 +70,7 @@ void X11Shortcuts::bind(const QHash<QString,QString>& bindings){
  const auto control=mask(XK_Control_L,XK_Control_R),shift=mask(XK_Shift_L,XK_Shift_R),alt=mask(XK_Alt_L,XK_Alt_R),meta=mask(XK_Super_L,XK_Super_R);
  locks_=mask(XK_Caps_Lock,XK_Shift_Lock)|mask(XK_Num_Lock,XK_Num_Lock)|mask(XK_Scroll_Lock,XK_Scroll_Lock);
  QList<uint16_t> ignored{0};for(int bit=0;bit<8;++bit)if(locks_&(1<<bit)){auto old=ignored;for(auto value:old)ignored.append(uint16_t(value|(1<<bit)));}
- QStringList actions=bindings.keys();actions.sort();QSet<QString> accepted;
+ QStringList actions=bindings.keys();actions.sort();QHash<QString,QString> accepted;
  for(const auto& action:std::as_const(actions)){const QString text=bindings.value(action);QJsonObject entry{{"requested",text},{"bound",false}};if(text.isEmpty()){entry["error"]="disabled";status_[action]=entry;continue;}
   const auto sequence=QKeySequence::fromString(text,QKeySequence::PortableText);const auto combination=sequence[0];const auto key=symbol(combination.key());uint16_t modifiers=0;const auto qt=combination.keyboardModifiers();
   if(((qt&Qt::ControlModifier)&&!control)||((qt&Qt::ShiftModifier)&&!shift)||((qt&Qt::AltModifier)&&!alt)||((qt&Qt::MetaModifier)&&!meta)){entry["error"]="shortcut_unmapped";status_[action]=entry;continue;}
@@ -79,7 +79,7 @@ void X11Shortcuts::bind(const QHash<QString,QString>& bindings){
   if(qt&Qt::AltModifier)modifiers|=alt;
   if(qt&Qt::MetaModifier)modifiers|=meta;
   if(sequence.count()!=1||!key||qt.testFlag(Qt::KeypadModifier)||qt.testFlag(Qt::GroupSwitchModifier)){entry["error"]="shortcut_unsupported";status_[action]=entry;continue;}
-  auto* codes=xcb_key_symbols_get_keycode(symbols_,key);QList<Grab> attempt,installed;bool conflict=false;QSet<QString> attemptIds;
+  auto* codes=xcb_key_symbols_get_keycode(symbols_,key);QList<Grab> attempt,installed;bool conflict=false;QString conflictAction;QSet<QString> attemptIds;
   bool unsupported=false;
   if(codes)for(auto* code=codes;*code;++code){
    const auto base=xcb_key_symbols_get_keysym(symbols_,*code,0),shifted=xcb_key_symbols_get_keysym(symbols_,*code,1);
@@ -90,7 +90,7 @@ void X11Shortcuts::bind(const QHash<QString,QString>& bindings){
     const auto mask=uint16_t(effective|lock);const QString id=identity(*code,mask);
     if(attemptIds.contains(id))continue;
     attemptIds.insert(id);
-    if(accepted.contains(id)){conflict=true;continue;}
+    if(accepted.contains(id)){conflict=true;if(conflictAction.isEmpty())conflictAction=accepted.value(id);continue;}
     // MappingNotify often leaves the native chord unchanged. Keep that grab
     // installed while querying the map and adding any new combinations.
     if(existing.contains(id)){attempt.append({action,*code,mask});continue;}
@@ -98,7 +98,7 @@ void X11Shortcuts::bind(const QHash<QString,QString>& bindings){
     if(error){conflict=true;free(error);}else{const Grab grab{action,*code,mask};attempt.append(grab);installed.append(grab);}
    }
   }
-  free(codes);if(conflict||attempt.isEmpty()){for(const auto& grab:installed)xcb_ungrab_key(connection_,grab.code,root_,grab.modifiers);entry["error"]=conflict?"shortcut_conflict":unsupported?"shortcut_unsupported":"shortcut_unmapped";}else{next.append(attempt);accepted.unite(attemptIds);entry["bound"]=true;entry["actual"]=sequence.toString(QKeySequence::PortableText);}status_[action]=entry;
+  free(codes);if(conflict||attempt.isEmpty()){for(const auto& grab:installed)xcb_ungrab_key(connection_,grab.code,root_,grab.modifiers);entry["error"]=conflict?"shortcut_conflict":unsupported?"shortcut_unsupported":"shortcut_unmapped";if(conflict&&!conflictAction.isEmpty())entry["conflict"]=QJsonObject{{"action",conflictAction}};}else{next.append(attempt);for(const auto& id:std::as_const(attemptIds))accepted.insert(id,action);entry["bound"]=true;entry["actual"]=sequence.toString(QKeySequence::PortableText);}status_[action]=entry;
  }
  // Remove obsolete grabs only after every new action has been reconciled.
  // Failed actions release their retained combinations here, unless another

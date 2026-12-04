@@ -167,19 +167,22 @@ void GnomeAdapter::helperChanged(){
  ready_=false;invalidateShortcutBindings();helper_={};++revision_;cancelAll("helper_unavailable","The put.gd GNOME Shell extension was disabled or GNOME Shell restarted.");emit capabilitiesChanged();discover();
 }
 void GnomeAdapter::invalidateShortcutBindings(){
- bindings_={};for(const auto& action:Settings::invocableActionNames()){
+ bindings_={};for(const auto& action:Settings::shortcutOrder()){
   const auto text=requested_.value(action);
   bindings_[action]=QJsonObject{{"requested",text},{"bound",false},{"error",text.isEmpty()?"disabled":"helper_unavailable"}};
  }
 }
 void GnomeAdapter::helperAction(const QString& action,const QString& ticket){
- if(!ready_||!Settings::invocableActionNames().contains(action)||ticket.size()!=36)return;
+ if(!ready_||!Settings::shortcutOrder().contains(action)||ticket.size()!=36)return;
  if(recording_){release(ticket);return;}
- // Recording prepares its own region later; the ticket carries no frozen source.
- if(action=="scroll"||action==Settings::scrollEditActionName()||action==Settings::recordingActionName()){emit actionRequested(action);return;}
- hotkeyPrepared_[action].append(ticket);emit actionRequested(action);
- // Rejected actions do not leave unused frozen targets behind.
- if(hotkeyPrepared_[action].removeOne(ticket))release(ticket);
+ // Recording, scroll and UI-opening actions prepare no frozen Shell source; only the key press is relayed.
+ if(action=="scroll"||action==Settings::scrollEditActionName()||action==Settings::recordingActionName()||
+    action==Settings::uploadFilesActionName()||action==Settings::uploadEncryptedActionName()||
+    action==Settings::albumActionName()||action==Settings::albumImagesActionName()){emit actionRequested(action);return;}
+ const QString preparedKey=action==Settings::regionEncryptedActionName()?QStringLiteral("region"):action;
+ hotkeyPrepared_[preparedKey].append(ticket);emit actionRequested(action);
+ // Rejected actions (or encrypted region opening its check card) do not leave unused frozen targets behind.
+ if(hotkeyPrepared_[preparedKey].removeOne(ticket))release(ticket);
 }
 void GnomeAdapter::helperClipboardChanged(qulonglong revision){if(helperRevision_!=revision){helperRevision_=revision;++revision_;}}
 quint64 GnomeAdapter::clipboardRevision()const{
@@ -200,7 +203,9 @@ QJsonObject GnomeAdapter::capabilities()const{
  // Copy text selects a region with the packaged extension only: one loaded before it asks for the login.
  auto text=capture;if(ready_&&outdated()){text["available"]=false;text["error"]=recordingShellError().toJson();}
  QJsonObject delay{{"available",monitor["available"].toBool()},{"seconds",QJsonArray{3,5,10}},{"indicator","shell-actor"}};if(!monitor["available"].toBool())delay["error"]=monitor["error"];
- return {{"adapter","gnome-wayland"},{"helper",QJsonObject{{"available",ready_},{"uuid","putgd@put.gd"},{"protocol",gnome::protocolVersion},{"shellMajor",helper_["shellMajor"]},{"extensionVersion",helper_["extensionVersion"]},{"packagedExtensionVersion",gnome::extensionVersion},{"outdated",outdated()},{"recordingVersion",helper_["recordingVersion"].toInt()},{"captureVersion",helper_["captureVersion"].toInt(1)},{"error",helperError.toJson()},{"setup",currentSetup().toJson()}}},{"capture",QJsonObject{{"region",capture},{"text",text},{"copyimage",text},{"window",window},{"desktop",capture},{"monitor",monitor},{"repeat",repeat}}},{"delay",delay},{"clipboard",clipboard},{"shortcuts",QJsonObject{{"available",ready_},{"bindings",bindings_}}}};
+ QJsonObject shortcuts{{"holder","gnome"},{"available",ready_},{"bindings",bindings_}};
+ if(!ready_&&!helperError.message.isEmpty())shortcuts["error"]=helperError.message;
+ return {{"adapter","gnome-wayland"},{"helper",QJsonObject{{"available",ready_},{"uuid","putgd@put.gd"},{"protocol",gnome::protocolVersion},{"shellMajor",helper_["shellMajor"]},{"extensionVersion",helper_["extensionVersion"]},{"packagedExtensionVersion",gnome::extensionVersion},{"outdated",outdated()},{"recordingVersion",helper_["recordingVersion"].toInt()},{"captureVersion",helper_["captureVersion"].toInt(1)},{"error",helperError.toJson()},{"setup",currentSetup().toJson()}}},{"capture",QJsonObject{{"region",capture},{"text",text},{"copyimage",text},{"window",window},{"desktop",capture},{"monitor",monitor},{"repeat",repeat}}},{"delay",delay},{"clipboard",clipboard},{"shortcuts",shortcuts}};
 }
 SourceAdapter::PreparedAcquisition GnomeAdapter::prepareAcquisition(const QString& requested){
  // Copy text (#1428) selects exactly as a region does, from its own hotkey
@@ -467,12 +472,16 @@ void GnomeAdapter::invalidateCopyEligibility(){++copyGeneration_;if(ready_)call(
 void GnomeAdapter::bindShortcuts(const QHash<QString,QString>& requested){
  requested_=requested;applyShortcutBindings();
 }
+void GnomeAdapter::rebindShortcuts(std::function<void(Error)> reply){
+ if(!ready_){discover();if(reply)reply({"helper_unavailable","The put.gd GNOME extension isn't running.",{}});return;}
+ applyShortcutBindings(std::move(reply));
+}
 void GnomeAdapter::setShortcutRecording(bool active,std::function<void(Error)> reply){
  recording_=active;applyShortcutBindings(std::move(reply));
 }
 void GnomeAdapter::applyShortcutBindings(std::function<void(Error)> reply){
  const auto generation=++bindingGeneration_;QJsonObject entries;bindings_={};
- for(const auto& action:Settings::invocableActionNames()){
+ for(const auto& action:Settings::shortcutOrder()){
   const auto saved=requested_.value(action);const auto text=recording_?QString{}:saved;
   const auto gtk=text.isEmpty()?QString{}:accelerator(text);QJsonObject entry{{"requested",saved},{"bound",false}};
   if(recording_)entry["state"]="recording";
@@ -484,18 +493,20 @@ void GnomeAdapter::applyShortcutBindings(std::function<void(Error)> reply){
   if(generation!=bindingGeneration_){if(reply)reply({"shortcut_recording_interrupted","Hotkey configuration changed. Try recording again.",{}});return;}
   if(!ready_)invalidateShortcutBindings();else if(!error){
    bindings_=result["bindings"].toObject();
-   for(const auto& action:Settings::invocableActionNames()){
+   const int extVersion=helper_["extensionVersion"].toInt();
+   for(const auto& action:Settings::shortcutOrder()){
     auto entry=bindings_[action].toObject();entry["requested"]=requested_.value(action);
-    // An extension loaded before Copy text (#1428, version 23) does not know its key; that is the login step's to fix, not a failed restore.
-    // Copy image (#2178) came with version 26 in the same way, Capture scrolling region & edit (#2183) with 27.
-    const bool textUnknown=(action==Settings::textActionName()&&helper_["extensionVersion"].toInt()<23)||(action==Settings::imageCopyActionName()&&helper_["extensionVersion"].toInt()<26)||(action==Settings::scrollEditActionName()&&helper_["extensionVersion"].toInt()<27);
-    if(recording_){entry["state"]="recording";if(!textUnknown&&(!entry["bound"].isBool()||entry["bound"].toBool()))error={"shortcut_recording_failed","GNOME did not release all of put.gd's hotkeys.",{}};}
-    if(!recording_&&reply&&!textUnknown&&!requested_.value(action).isEmpty()&&!entry["bound"].toBool())error={"shortcut_restore_failed","A saved hotkey could not be restored.",{}};
-    if(action=="scroll"&&helper_["extensionVersion"].toInt()<22&&!recording_){entry["bound"]=false;entry["error"]="helper_outdated";}
-    if(textUnknown&&!recording_){entry["bound"]=false;entry["error"]=requested_.value(action).isEmpty()?"disabled":"helper_outdated";}
+    // An extension loaded before Copy text (#1428, version 23), Copy image (#2178, version 26),
+    // Capture scrolling region & edit (#2183, version 27) or the five extra hotkey actions (version 28)
+    // does not know those keys; that is the login step's to fix, not a failed restore.
+    const bool versionUnknown=(action==Settings::textActionName()&&extVersion<23)||(action==Settings::imageCopyActionName()&&extVersion<26)||(action==Settings::scrollEditActionName()&&extVersion<27)||(Settings::extraShortcutActionNames().contains(action)&&extVersion<28);
+    if(recording_){entry["state"]="recording";if(!versionUnknown&&(!entry["bound"].isBool()||entry["bound"].toBool()))error={"shortcut_recording_failed","GNOME did not release all of put.gd's hotkeys.",{}};}
+    if(!recording_&&reply&&!versionUnknown&&!requested_.value(action).isEmpty()&&!entry["bound"].toBool())error={"shortcut_restore_failed","A saved hotkey could not be restored.",{}};
+    if(action=="scroll"&&extVersion<22&&!recording_){entry["bound"]=false;entry["error"]="helper_outdated";}
+    if(versionUnknown&&!recording_){entry["bound"]=false;entry["error"]=requested_.value(action).isEmpty()?"disabled":"helper_outdated";}
     bindings_[action]=entry;
    }
-  }else for(const auto& action:Settings::invocableActionNames()){auto entry=bindings_[action].toObject();if(!entry.contains("error"))entry["error"]=error.code;bindings_[action]=entry;}
+  }else for(const auto& action:Settings::shortcutOrder()){auto entry=bindings_[action].toObject();if(!entry.contains("error"))entry["error"]=error.code;bindings_[action]=entry;}
   emit capabilitiesChanged();if(reply)reply(error);
  });
 }

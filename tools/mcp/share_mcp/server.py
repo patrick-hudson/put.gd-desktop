@@ -125,6 +125,11 @@ ERROR_KINDS = {'upload', 'capture', 'recording', 'local_save', 'copy', 'deletion
 ERROR_ACTIONS = {'unlock_credentials', 'retry', 'save_diagnostics', 'remove_from_history'}
 ERROR_STEPS = ERROR_ACTIONS | {'open_destination', 'show_in_history'}
 SETTINGS_PAGES = {'General', 'Capture', 'Output', 'Text', 'Shortcuts', 'Advanced', 'Errors'}
+HOTKEY_COMMANDS = {'inspect', 'set', 'clear', 'restore', 'check'}
+HOTKEY_ACTIONS = {
+    'region', 'window', 'monitor', 'desktop', 'scroll', 'repeat', 'edit', 'scrolledit', 'regionencrypted', 'record',
+    'text', 'copyimage', 'clipboard', 'uploadfiles', 'uploadencrypted', 'album', 'albumimages',
+}
 ERROR_LOG_ACTIONS = {'inspect', 'refresh', 'select', 'step', 'setFilter', 'clear', 'confirmClear', 'cancelClear', 'confirmRemove', 'cancelRemove', 'nextPage', 'previousPage'}
 # Share as one page (#2179), called an album wherever people see it: an album holds 1-50 items; a caption is up to
 # 1000 characters (line breaks allowed), a title one line of up to 120. The resident's count is authoritative; these
@@ -1668,6 +1673,23 @@ def create_server(adapter: CliAdapter) -> MCPServer:
         if page is not None:
             params['page'] = page
         return await adapter.call('ui.settingsPage', params)
+
+    @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False))
+    async def drive_hotkeys(action: str, hotkey_action: str | None = None, shortcut: str | None = None) -> Json:
+        """Drive the open Settings → Hotkeys page through its own path (open Settings first: ui.show settings). action: inspect reads every group, row state, key, actual desktop key, previous key, conflict owner, reason codes, binding/command notes, holder line, status line and unavailable banner without changing anything; set (hotkey_action, shortcut in Qt PortableText, e.g. 'Ctrl+Shift+1') validates and assigns a hotkey; clear (hotkey_action) clears a hotkey or withdraws a portal request; restore (hotkey_action) presses a changed/removed row's Restore button; check presses Check again or Ask again."""
+        if action not in HOTKEY_COMMANDS:
+            return invalid()
+        needs_hotkey = action in {'set', 'clear', 'restore'}
+        if needs_hotkey != (hotkey_action is not None) or (hotkey_action is not None and hotkey_action not in HOTKEY_ACTIONS):
+            return invalid()
+        if (action == 'set') != (shortcut is not None) or (shortcut is not None and (not isinstance(shortcut, str) or len(shortcut) > 128)):
+            return invalid()
+        params: Json = {'action': action}
+        if hotkey_action is not None:
+            params['hotkeyAction'] = hotkey_action
+        if shortcut is not None:
+            params['shortcut'] = shortcut
+        return await adapter.call('ui.hotkeys', params)
 
     @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False))
     async def history_save_diagnostics(id: str) -> Json:

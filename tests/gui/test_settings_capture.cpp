@@ -90,7 +90,7 @@ private slots:
   window.findChild<QToolButton*>("customFileNamePatternToggle")->setChecked(true);
   bool template_=false;for(const auto& row:rowsOf(inspect({{"action","inspect"},{"page","Output"}})))template_|=row["control"]=="fileTemplate"&&row["in"]=="customFileNamePattern"&&row["label"]=="Copied & uploaded files";QVERIFY(template_);
   bool status=false;for(const auto& row:rowsOf(text))for(const auto& note:row["notes"].toArray())status|=note.toObject()["name"]=="textRecognitionStatus";QVERIFY(status);
-  bool hotkey=false;for(const auto& row:rowsOf(inspect({{"action","inspect"},{"page","Shortcuts"}})))hotkey|=row["control"]=="shortcutRegion"&&row["kind"]=="text";QVERIFY(hotkey);
+  bool hotkey=false;for(const auto& row:rowsOf(inspect({{"action","inspect"},{"page","Shortcuts"}})))hotkey|=row["control"]=="recordRegionShortcut"&&row["kind"]=="text";QVERIFY(hotkey);
 
   // The view state names the page by key; one saved before the split reads its old index.
   QJsonObject state;PUTGD_TRY_VERIFY((state=settings->saveViewState(),!state.contains("stateError")));QCOMPARE(state["section"].toString(),QString("Output"));
@@ -173,19 +173,93 @@ private slots:
   {const auto saved=service.save(doc,service.revision());QVERIFY2(bool(saved),qPrintable(saved.error.message));}fixture.session.refreshSnapshot();PUTGD_TRY_VERIFY(!block->isVisible()&&warning->isVisible());
  }
  // Global hotkeys are suspended while one is recorded; every way a recording
- // ends or fails gives them back.
+ // ends or fails gives them back, while recorder refusals keep recording active.
  void shortcutRecordingCancellationAndFailuresReleaseSuspension(){
   QList<bool> transitions;std::function<void(Error)> ready;ShortcutEditor editor;
   editor.setRecordingControl([&](bool active,auto reply){transitions.append(active);if(active)ready=reply;else reply({});});
-  editor.setActions(Settings::defaults()["actions"].toObject());editor.show();putgd::test::settle(1);
-  auto* input=editor.editors().value("region");auto* record=editor.findChild<QPushButton*>("recordRegionShortcut");
-  record->click();QTest::keyClick(input,Qt::Key_Escape);QCOMPARE(transitions,QList<bool>({true,false}));ready({});
+  editor.setActions(Settings::defaults()["actions"].toObject());
+  editor.setStatus({{"holder","x11"},{"available",true},{"bindings",QJsonObject{}}});
+  editor.show();putgd::test::settle(1);
+  auto* record=editor.findChild<QPushButton*>("recordRegionShortcut");
+  auto* windowRecord=editor.findChild<QPushButton*>("recordWindowShortcut");
+  QVERIFY(record&&windowRecord);
+  record->click();QTest::keyClick(record,Qt::Key_Escape);QCOMPARE(transitions,QList<bool>({true,false}));ready({});
   record->click();ready({"shortcut_unavailable","Synthetic suspension failure",{}});QCOMPARE(transitions,QList<bool>({true,false,true,false}));
-  record->click();ready({});QTest::keyPress(input,Qt::Key_Control);QTest::mouseClick(record,Qt::LeftButton);QCOMPARE(transitions,QList<bool>({true,false,true,false,true,false}));
-  record->click();ready({});editor.editors().value("window")->setFocus();QCOMPARE(transitions.size(),8);QCOMPARE(transitions.last(),false);
+  record->click();ready({});QTest::keyPress(record,Qt::Key_Control);QTest::mouseClick(record,Qt::LeftButton);QCOMPARE(transitions,QList<bool>({true,false,true,false,true,false}));
+  record->click();ready({});windowRecord->setFocus();QCOMPARE(transitions.size(),8);QCOMPARE(transitions.last(),false);
   record->click();ready({});QEvent deactivate(QEvent::WindowDeactivate);QApplication::sendEvent(&editor,&deactivate);QCOMPARE(transitions.size(),10);QCOMPARE(transitions.last(),false);
-  record->click();ready({});QKeyEvent unsupported(QEvent::KeyPress,Qt::Key_unknown,Qt::NoModifier);QApplication::sendEvent(input,&unsupported);QCOMPARE(transitions.size(),12);QCOMPARE(transitions.last(),false);
-  record->click();ready({});editor.hide();QCOMPARE(transitions.size(),14);QCOMPARE(transitions.last(),false);
+  // Recorder refusals (unsupported key, bare printable key, duplicate) keep recording active and reset "Press keys…".
+  record->click();ready({});
+  QKeyEvent unsupported(QEvent::KeyPress,Qt::Key_unknown,Qt::NoModifier);QApplication::sendEvent(record,&unsupported);
+  QCOMPARE(transitions.size(),11);QCOMPARE(record->text(),QStringLiteral("Press keys\u2026"));
+  QKeyEvent bareA(QEvent::KeyPress,Qt::Key_A,Qt::NoModifier);QApplication::sendEvent(record,&bareA);
+  QCOMPARE(transitions.size(),11);QCOMPARE(record->text(),QStringLiteral("Press keys\u2026"));
+  QVERIFY(editor.inspectState()["rows"].toArray()[0].toObject()["bindingNote"].toString().contains("Add Ctrl, Alt or Meta"));
+  QTest::keyClick(record,Qt::Key_Escape);QCOMPARE(transitions.size(),12);QCOMPARE(transitions.last(),false);
+  // Clicking × while another row is recording cancels recording, clears the clicked row, and focuses its key control.
+  record->click();ready({});
+  auto* clearWindow=editor.findChild<QPushButton*>("clearWindowShortcut");QVERIFY(clearWindow&&clearWindow->isVisible());
+  clearWindow->click();
+  QCOMPARE(transitions.size(),14);QCOMPARE(transitions.last(),false);
+  QVERIFY(editor.editors().value("window")->text().isEmpty());
+  QVERIFY(windowRecord->hasFocus());
+  record->click();ready({});editor.hide();QCOMPARE(transitions.size(),16);QCOMPARE(transitions.last(),false);
+ }
+ // Redesigned Hotkeys: 150 ms prepare flash guard, §6 command-readiness hidden on idle Not set rows,
+ // and ui.hotkeys inspect/set/clear/check/restore agent path.
+ void hotkeysPrepareGuardReadinessAndAgentCommands(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();auto* settings=window.settings();
+  QVERIFY(settings->showPage("Shortcuts"));
+  auto* editor=settings->shortcutEditor();QVERIFY(editor);
+  // §6 command-readiness note is hidden on an idle Not set row, and appears once a key is set or while recording.
+  const QJsonObject syntheticCaps{
+   {"encryptedRegion",QJsonObject{{"shown",false},{"available",false},{"reason","Finish the Encrypted links check in Destinations first."},{"reasonCode","encrypt_check_required"}}},
+   {"uploadFiles",QJsonObject{{"noDestination",false},{"encryptedCheckRequired",true},{"encryptedEntry",QJsonObject{{"shown",true}}}}}
+  };
+  const QJsonObject syntheticStatus{{"holder","kde"},{"available",true},{"bindings",QJsonObject{
+   {"region",QJsonObject{{"requested","Ctrl+Shift+1"},{"actual",QJsonArray{"Ctrl+Shift+1"}},{"bound",true},{"state","bound"}}}
+  }}};
+  fixture.server.setUiDiagnostics([&]{return QJsonObject{{"shortcuts",syntheticStatus},{"capabilities",syntheticCaps}};});
+  fixture.session.refreshSnapshot();
+  PUTGD_TRY_VERIFY(editor->inspectState()["holder"].toString()=="kde");
+  auto rowFor=[&](const QString& action){
+   for(const auto& item:editor->inspectState()["rows"].toArray()){const auto o=item.toObject();if(o["action"].toString()==action)return o;}
+   return QJsonObject{};
+  };
+  QVERIFY(rowFor("regionencrypted")["commandNote"].toString().isEmpty());
+  QVERIFY(rowFor("uploadencrypted")["commandNote"].toString().isEmpty());
+  // Drive via settings->hotkeysCommand (set, inspect, clear, check).
+  const auto drive=[&](const QJsonObject& params,Error* outErr=nullptr){
+   QJsonObject out;Error err;bool done=false;
+   settings->hotkeysCommand(params,[&](Error e,QJsonObject r){err=e;out=r;done=true;});
+   (void)putgd::test::waitFor([&]{return done;},5000);
+   if(outErr)*outErr=done?err:Error{"timeout","hotkeysCommand timed out",{}};return out;
+  };
+  Error err;
+  auto res=drive({{"action","set"},{"hotkeyAction","regionencrypted"},{"shortcut","Ctrl+Shift+E"}},&err);
+  QVERIFY2(!err,qPrintable(err.message));
+  QVERIFY(rowFor("regionencrypted")["commandNote"].toString().contains("Finish the Encrypted links check"));
+  // Bare printable key is rejected by agent set with shortcut_invalid.
+  drive({{"action","set"},{"hotkeyAction","album"},{"shortcut","A"}},&err);
+  QCOMPARE(err.code,QString("shortcut_invalid"));
+  // Clear removes the key and hides the §6 command-readiness note again.
+  drive({{"action","clear"},{"hotkeyAction","regionencrypted"}},&err);
+  QVERIFY2(!err,qPrintable(err.message));
+  QVERIFY(rowFor("regionencrypted")["key"].toString().isEmpty());
+  QVERIFY(rowFor("regionencrypted")["commandNote"].toString().isEmpty());
+  // 150 ms prepare timer suppresses "Preparing…" and "Pausing hotkeys…" on immediate start, shows after 150 ms.
+  std::function<void(Error)> ready;
+  editor->setRecordingControl([&](bool active,std::function<void(Error)> reply){if(active)ready=std::move(reply);else if(reply)reply({});});
+  auto* btn=editor->findChild<QPushButton*>("recordRegionShortcut");QVERIFY(btn);
+  btn->click();
+  QVERIFY(btn->text()!=QStringLiteral("Preparing\u2026"));
+  QVERIFY(!editor->inspectState()["holderText"].toString().contains("Pausing"));
+  QVERIFY(putgd::test::waitFor([&]{return btn->text()==QStringLiteral("Preparing\u2026")&&editor->inspectState()["holderText"].toString().contains("Pausing");},600));
+  if(ready)ready({});
+  QCOMPARE(btn->text(),QStringLiteral("Press keys\u2026"));
+  QVERIFY(editor->inspectState()["holderText"].toString().contains("Hotkeys are paused"));
+  editor->cancelRecording();
  }
 };
 QTEST_MAIN(SettingsGui)

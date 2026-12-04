@@ -95,7 +95,8 @@ QString hotkeyText(const QString& portable) {
 }
 QString boundHotkey(const QJsonObject& status, const QString& action, const QString& configured) {
  const auto entry = status["bindings"].toObject()[action].toObject();
- if (configured.isEmpty() || !status["available"].toBool() || !entry["bound"].toBool() || entry["requested"].toString() != configured ||
+ const bool changed = entry["state"].toString() == QLatin1String("changed");
+ if (!status["available"].toBool() || !entry["bound"].toBool() || (!changed && (configured.isEmpty() || entry["requested"].toString() != configured)) ||
      !entry["error"].toString().isEmpty() || !entry["error"].toObject().isEmpty()) return {};
  return boundHotkeys(entry).value(0);
 }

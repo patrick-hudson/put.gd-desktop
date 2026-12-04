@@ -72,14 +72,31 @@ void BudgieShortcuts::bind(const QHash<QString,QString>& desired){
  if(backend_)backend_->bind(desired);
  emit changed();
 }
+void BudgieShortcuts::rebind(){
+ if(!chosen_){choose();emit changed();return;}
+ if(!backend_){chosen_=false;backendError_.clear();choose();emit changed();return;}
+ backend_->rebind();
+ emit changed();
+}
+void BudgieShortcuts::restoreShortcut(const QString& action,std::function<void(Error)> reply){
+ if(backend_){backend_->restoreShortcut(action,std::move(reply));return;}
+ if(reply)reply({"shortcut_unavailable","Budgie's shortcut backend isn't available.",{}});
+}
+void BudgieShortcuts::clearShortcut(const QString& action,std::function<void(Error)> reply){
+ requested_[action]=QString{};
+ if(backend_){backend_->clearShortcut(action,std::move(reply));return;}
+ if(reply)reply({});
+}
 void BudgieShortcuts::setRecording(bool active,std::function<void(Error)> reply){
  recording_=active;
  if(backend_){backend_->setPaused(active,std::move(reply));return;}
  if(reply)reply({});
 }
 bool BudgieShortcuts::trigger(const QString& action){
- // Only an action put.gd bound fires; the recorder's keys never do.
- if(recording_||!requested_.contains(action)||requested_.value(action).isEmpty())return false;
+ // Only an action put.gd bound (or the user rebound in Budgie) fires; the recorder's keys never do.
+ if(recording_||!requested_.contains(action))return false;
+ const bool active=!requested_.value(action).isEmpty()||(backend_&&backend_->status().value(action).toObject().value("bound").toBool());
+ if(!active)return false;
  emit activated(action);return true;
 }
 void BudgieShortcuts::clear(){if(backend_)backend_->clear();}
@@ -95,9 +112,17 @@ QJsonObject BudgieShortcuts::capabilities()const{
  const bool available=registered_&&backend_&&backend_->available();
  // Until a backend is chosen Settings says it is waiting, not unavailable.
  if(chosen_||!registered_)out["available"]=available;
- if(backend_)out["backend"]=backend_->name();else out["backend"]=chosen_?QStringLiteral("none"):QStringLiteral("pending");
+ if(backend_){
+  out["backend"]=backend_->name();
+  out["holder"]=backend_->name()==QLatin1String("portal-global-shortcuts")?QStringLiteral("portal"):QStringLiteral("budgie");
+  if(backend_->declined())out["declined"]=true;
+ }else{
+  out["backend"]=chosen_?QStringLiteral("none"):QStringLiteral("pending");
+  out["holder"]=chosen_?QStringLiteral("budgie"):QStringLiteral("pending");
+ }
  if(!registered_)out["error"]=serviceError_;
  else if(!backend_&&chosen_)out["error"]=backendError_;
+ else if(backend_&&!backend_->available()&&!backend_->backendError().isEmpty())out["error"]=backend_->backendError();
  if(!registered_)for(auto it=bindings.begin();it!=bindings.end();++it){auto entry=it.value().toObject();entry["bound"]=false;entry["state"]="shortcut_unavailable";entry["error"]=serviceError_;it.value()=entry;}
  out["bindings"]=bindings;
  return out;

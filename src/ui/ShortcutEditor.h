@@ -1,55 +1,150 @@
 #pragma once
-#include <QWidget>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QJsonObject>
 #include <QKeySequence>
-#include <QSet>
 #include <QPointer>
+#include <QSet>
+#include <QTimer>
+#include <QWidget>
 #include "core/Error.h"
 #include <functional>
 #include <memory>
-class QKeyEvent;
-class QLineEdit;
+
 class QLabel;
-class QPlainTextEdit;
+class QLineEdit;
 class QPushButton;
+
 namespace putgd {
+namespace Ui { class Banner; }
 class ShortcutKeyboard;
-class ShortcutEditor final:public QWidget {
+
+class ShortcutEditor final : public QWidget {
 public:
- explicit ShortcutEditor(QWidget* parent=nullptr);
+ explicit ShortcutEditor(QWidget* parent = nullptr);
  ~ShortcutEditor() override;
- using RecordingControl=std::function<void(bool,std::function<void(Error)>)>;
- void setRecordingControl(RecordingControl control){recordingControl_=std::move(control);}
+
+ using RecordingControl = std::function<void(bool, std::function<void(Error)>)>;
+ using RefreshAction = std::function<void(std::function<void(Error, QJsonObject)>)>;
+ using ActionCallback = std::function<void(const QString&, std::function<void(Error, QJsonObject)>)>;
+
+ void setRecordingControl(RecordingControl control) { recordingControl_ = std::move(control); }
+ void setRefreshAction(RefreshAction action) { refreshAction_ = std::move(action); }
+ void setRestoreAction(ActionCallback action) { restoreAction_ = std::move(action); }
+ void setClearBackendAction(ActionCallback action) { clearBackendAction_ = std::move(action); }
+ void setPromptChanged(std::function<void()> action) { promptChanged_ = std::move(action); }
+
  void cancelRecording();
  void setActions(const QJsonObject&);
  QJsonObject actions(const QJsonObject&) const;
  void setStatus(const QJsonObject&);
- // Refresh desktop support beside the page status: asks the desktop again.
- void setRefreshAction(std::function<void()> action){refreshAction_=std::move(action);}
- // Recording changes the placeholder even when the shortcut text stays empty.
- void setPromptChanged(std::function<void()> action){promptChanged_=std::move(action);}
- QLabel* statusLabel() const{return status_;}
- QPushButton* refreshButton() const{return refresh_;}
- const QHash<QString,QLineEdit*>& editors() const{return editors_;}
+ void setCommandReadiness(const QJsonObject& capabilities);
+
+ // Agent interface (ui.hotkeys): drives the page through its own path.
+ QJsonObject inspectState() const;
+ Error setHotkeyFromAgent(const QString& action, const QString& portable);
+ Error clearHotkeyFromAgent(const QString& action);
+ void restoreHotkeyFromAgent(const QString& action, std::function<void(Error)> reply);
+ void checkFromAgent(std::function<void(Error)> reply);
+
+ QLabel* statusLabel() const { return holder_; }
+ QPushButton* refreshButton() const { return statusAction_; }
+ const QHash<QString, QLineEdit*>& editors() const { return editors_; }
+
 protected:
- bool eventFilter(QObject*,QEvent*) override;
+ bool eventFilter(QObject*, QEvent*) override;
+ void resizeEvent(QResizeEvent*) override;
+
 private:
- void setRecordingStatus(const QString& message);
+ struct Row;
+ struct PendingAnnouncement {
+  QString action;
+  QString key;
+  bool clear = false;
+  bool restore = false;
+ };
+ struct RowPresentation {
+  QString state;
+  QString key;
+  QString shownKey;
+  QStringList actual;
+  QString previous;
+  QString owner;
+  QString reason;
+  QString bindingNote;
+  QString bindingTone; // danger, warning, muted, neutral
+  QString restoreLabel;
+  QString commandNote;
+  QString commandReason;
+  bool canClear = false;
+  bool portalWithdraw = false;
+  bool canRestore = false;
+  bool editable = true;
+  bool countsAttention = false;
+  bool attentionCanFire = false;
+  bool attentionDanger = false;
+  bool pendingPast2s = false;
+  bool activePending = false;
+ };
+
  void startRecording(const QString& action);
- void finishRecording(const QString& message);
- QHash<QString,QLineEdit*> editors_;QHash<QString,QLabel*> bindingStates_;QLabel* status_;QPlainTextEdit* details_;
- QHash<QString,QPushButton*> recordButtons_;
- QPushButton* refresh_=nullptr;std::function<void()> refreshAction_;
- std::function<void()> promptChanged_;
- QLabel* recordingStatus_;
+ void finishRecording(bool announceCancel = false, const QString& prepareError = {});
+ void clearRow(const QString& action, bool focusRow = true);
+ void triggerCheck(std::function<void(Error)> done = {});
+ void triggerRestore(const QString& action, std::function<void(Error)> done = {});
+ void refreshAll();
+ void updateWidthsAndStacking();
+ void announce(const QString& message);
+ void updateThemeColors();
+ RowPresentation computeRow(const QString& action) const;
+ QString holderKey() const;
+ QString holderProse() const;
+ bool wholePageUnavailable() const;
+ QString findDuplicateAction(const QString& excludingAction, const QString& portable) const;
+
+ QLabel* holder_ = nullptr;
+ QWidget* statusSlot_ = nullptr;
+ QLabel* statusGlyph_ = nullptr;
+ QLabel* statusText_ = nullptr;
+ QPushButton* statusAction_ = nullptr;
+ Ui::Banner* unavailableBanner_ = nullptr;
+ QLabel* announcer_ = nullptr;
+ QWidget* groups_ = nullptr;
+
+ QHash<QString, Row*> rows_;
+ QHash<QString, QLineEdit*> editors_;
+ QJsonObject status_;
+ QJsonObject capabilities_;
+
  RecordingControl recordingControl_;
+ RefreshAction refreshAction_;
+ ActionCallback restoreAction_;
+ ActionCallback clearBackendAction_;
+ std::function<void()> promptChanged_;
+
  std::unique_ptr<ShortcutKeyboard> keyboard_;
  QString recordingAction_;
+ QString recordingRefusal_;
+ QHash<QString, QString> prepareErrors_;
  QKeySequence chord_;
  QSet<quint64> pressed_;
- quint64 recordingGeneration_=0;
- bool recordingReady_=false,pendingMouseFocusCancel_=false;
+ quint64 recordingGeneration_ = 0;
+ bool recordingReady_ = false;
+ bool recordingPreparingShown_ = false;
+ bool pendingMouseFocusCancel_ = false;
+ int preRecordingHolderHeight_ = 0;
  QPointer<QPushButton> canceledMouseRelease_;
+
+ QTimer prepareTimer_;
+ QTimer pendingTick_;
+ QHash<QString, QElapsedTimer> pendingSince_;
+ QSet<QString> userEditPending_;
+ bool checking_ = false;
+ int preCheckCount_ = 0;
+ bool preCheckUpdateOnly_ = false;
+ bool preCheckDeclined_ = false;
+ bool checkHadFocus_ = false;
+ PendingAnnouncement pendingAnnouncement_;
+ int sharedKeyWidth_ = 0;
 };
 }

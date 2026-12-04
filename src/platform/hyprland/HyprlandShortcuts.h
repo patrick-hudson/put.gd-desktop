@@ -45,6 +45,7 @@ public:
  QString name() const override {return QStringLiteral("hyprland-ipc");}
  bool available() const override;
  void bind(const QHash<QString,QString>& desired) override;
+ void rebind() override;
  QJsonObject status() const override;
  void setPaused(bool paused,std::function<void(Error)> reply) override;
  // Blocking: the event loop no longer runs when the resident quits.

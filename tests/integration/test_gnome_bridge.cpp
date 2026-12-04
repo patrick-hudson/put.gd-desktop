@@ -107,7 +107,7 @@ public slots:
  }
  QString Bind(const QString& encoded){
   ++binds_;lastBindings_=QJsonDocument::fromJson(encoded.toUtf8()).object();QJsonObject bindings;
-  for(auto i=lastBindings_.begin();i!=lastBindings_.end();++i){if(i.key()=="text"&&qEnvironmentVariableIntValue("PUTGD_TEST_EXTENSION_VERSION")>0&&qEnvironmentVariableIntValue("PUTGD_TEST_EXTENSION_VERSION")<23)continue;const auto entry=i.value().toObject();bindings[i.key()]=QJsonObject{{"requested",entry["requested"]},{"bound",!entry["accelerator"].toString().isEmpty()}};}
+  for(auto i=lastBindings_.begin();i!=lastBindings_.end();++i){const int v=qEnvironmentVariableIntValue("PUTGD_TEST_EXTENSION_VERSION");if(i.key()=="text"&&v>0&&v<23)continue;if((i.key()=="regionencrypted"||i.key()=="uploadfiles"||i.key()=="uploadencrypted"||i.key()=="album"||i.key()=="albumimages")&&v>0&&v<28)continue;const auto entry=i.value().toObject();bindings[i.key()]=QJsonObject{{"requested",entry["requested"]},{"bound",!entry["accelerator"].toString().isEmpty()}};}
   return json({{"bindings",bindings}});
  }
  QString BeginCopy(const QString& id,const QString& mime,qulonglong size){copyId_=id;copyMime_=mime;copySize_=size;copyBytes_.clear();return json({});}
@@ -388,7 +388,15 @@ private slots:
   QVERIFY(!source.capabilities()["capture"].toObject()["text"].toObject()["available"].toBool());
   PayloadResult desktop;bool desktopDone=false;source.acquire("desktop",{},[&](PayloadResult value){desktop=std::move(value);desktopDone=true;});PUTGD_TRY_VERIFY(desktopDone);
   QVERIFY2(!desktop.error,qPrintable(desktop.error.code+": "+desktop.error.message));QCOMPARE(desktop.payload.bytes,QByteArray("x"));QCOMPARE(state()["acquires"].toInt(),before+1);
+  // An extension before v28 reports helper_outdated for the five new hotkey actions while binding existing ones.
+  source.bindShortcuts({{"region","Ctrl+Shift+1"},{"regionencrypted","Ctrl+Shift+E"},{"album","Ctrl+Shift+A"}});
+  PUTGD_TRY_COMPARE(source.capabilities()["shortcuts"].toObject()["bindings"].toObject()["region"].toObject()["bound"].toBool(),true);
+  QCOMPARE(source.capabilities()["shortcuts"].toObject()["bindings"].toObject()["regionencrypted"].toObject()["error"].toString(),QString("helper_outdated"));
+  QCOMPARE(source.capabilities()["shortcuts"].toObject()["bindings"].toObject()["album"].toObject()["error"].toString(),QString("helper_outdated"));
   stopFixture();PUTGD_TRY_VERIFY(!helperAvailable(source));QVERIFY(startFixture());PUTGD_TRY_VERIFY(helperAvailable(source));QVERIFY(!source.capabilities()["helper"].toObject()["outdated"].toBool());
+  source.bindShortcuts({{"region","Ctrl+Shift+1"},{"regionencrypted","Ctrl+Shift+E"},{"album","Ctrl+Shift+A"}});
+  PUTGD_TRY_COMPARE(source.capabilities()["shortcuts"].toObject()["bindings"].toObject()["regionencrypted"].toObject()["bound"].toBool(),true);
+  QCOMPARE(source.capabilities()["shortcuts"].toObject()["bindings"].toObject()["album"].toObject()["bound"].toBool(),true);
  }
  void listsWindowsForRecording(){
   GnomeAdapter source;PUTGD_TRY_VERIFY(helperAvailable(source));

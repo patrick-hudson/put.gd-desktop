@@ -1,6 +1,7 @@
 #include "platform/wayland/EventPump.h"
 #include "HyprlandShortcuts.h"
 #include "HyprlandIpc.h"
+#include "core/Settings.h"
 #include "hyprland-global-shortcuts-v1-client-protocol.h"
 #include <QJsonDocument>
 #include <QKeySequence>
@@ -15,7 +16,8 @@ namespace putgd {
 namespace {
 const QString ownPrefix=QStringLiteral("put.gd: ");
 const QHash<QString,QString> labels{{"region","Region capture"},{"window","Window capture"},{"desktop","Desktop capture"},{"monitor","Monitor capture"},{"repeat","Repeat last region"},
- {"edit","Region capture and edit"},{"scroll","Capture scrolling region"},{"scrolledit","Scrolling region capture and edit"},{"text","Copy text from region"},{"copyimage","Copy image from region"},{"record","Record screen"},{"clipboard","Upload clipboard"}};
+ {"edit","Region capture and edit"},{"scroll","Capture scrolling region"},{"scrolledit","Scrolling region capture and edit"},{"text","Copy text from region"},{"copyimage","Copy image from region"},{"record","Record screen"},{"clipboard","Upload clipboard"},
+ {"regionencrypted","Capture region (encrypted)"},{"uploadfiles","Upload files…"},{"uploadencrypted","Upload encrypted files…"},{"album","Make an album"},{"albumimages","Make an album from images…"}};
 // Qt keys whose xkb keysym name is not the character itself.
 const QHash<int,QString> namedKeys{{Qt::Key_Print,"Print"},{Qt::Key_Escape,"Escape"},{Qt::Key_Tab,"Tab"},{Qt::Key_Backspace,"BackSpace"},
  {Qt::Key_Return,"Return"},{Qt::Key_Enter,"KP_Enter"},{Qt::Key_Insert,"Insert"},{Qt::Key_Delete,"Delete"},{Qt::Key_Pause,"Pause"},
@@ -231,7 +233,7 @@ QString HyprlandShortcuts::portable(const Chord& chord){
  const auto joined=parts.join('+');const auto sequence=QKeySequence::fromString(joined,QKeySequence::PortableText);
  return sequence.isEmpty()?joined:sequence.toString(QKeySequence::PortableText);
 }
-QString HyprlandShortcuts::description(const QString& action){return ownPrefix+labels.value(action,action);}
+QString HyprlandShortcuts::description(const QString& action){const auto label=labels.value(action,Settings::actionLabel(action));return ownPrefix+(label.isEmpty()?action:label);}
 bool HyprlandShortcuts::ownDescription(const QString& text){return text.startsWith(ownPrefix);}
 QString HyprlandShortcuts::bindScript(const QString& action,const Chord& chord){
  return QStringLiteral("hl.bind(%1, hl.dsp.global(%2), { description = %3 })")
@@ -316,6 +318,10 @@ void HyprlandShortcuts::bind(const QHash<QString,QString>& desired){
  requested_=desired;
  for(auto it=desired.cbegin();it!=desired.cend();++it)if(!it.value().isEmpty())registry_->ensure(it.key());
  schedule();emit changed();
+}
+void HyprlandShortcuts::rebind(){
+ if(!registry_->connected)registry_->open();
+ schedule(0);emit changed();
 }
 void HyprlandShortcuts::schedule(int delayMs){
  if(applying_){reapply_=true;return;}

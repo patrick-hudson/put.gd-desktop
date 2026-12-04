@@ -26,6 +26,7 @@ public:
  void copy(const CopyPayload&,std::function<void(Error)>) override;
  void setShortcutRecording(bool,std::function<void(Error)>);
  void bindShortcuts(const QHash<QString,QString>&);
+ void rebindShortcuts(std::function<void(Error)> reply={});
  void setUiProcess(qint64) override;
  void invalidateCopyEligibility() override;
  // Delayed capture (#1363): the extension draws the countdown as a Shell actor;

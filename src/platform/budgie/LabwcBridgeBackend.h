@@ -27,7 +27,11 @@ public:
  ~LabwcBridgeBackend() override;
  QString name()const override{return QStringLiteral("labwc-bridge");}
  bool available()const override{return available_;}
+ QString backendError()const override{return lastError_;}
  void bind(const QHash<QString,QString>&) override;
+ void rebind() override;
+ void restoreShortcut(const QString& action,std::function<void(Error)> reply) override;
+ void clearShortcut(const QString& action,std::function<void(Error)> reply) override;
  QJsonObject status()const override;
  void setPaused(bool,std::function<void(Error)>) override;
  void clear() override;
@@ -55,6 +59,8 @@ private:
  QString configDirectory_,rcPath_;QProcessEnvironment environment_;
  bool available_=false,paused_=false,applying_=false,reapply_=false;
  QHash<QString,QString> requested_;QHash<QString,QString> written_;QSet<QString> pending_;
+ QSet<QString> settled_,desktopChanged_,commandEdited_;
+ QHash<QString,QString> lastApplied_,previous_,desktopKey_;
  QHash<QString,QJsonObject> conflicts_;QHash<QString,QString> invalid_;
  QList<Keybind> keybinds_;QString rcError_,lastError_;
  QQueue<Job> jobs_;QProcess* process_=nullptr;

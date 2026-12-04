@@ -128,7 +128,12 @@ Shown shown(int id, const State& state) {
  const auto command = QString::fromLatin1(r.action);
  s.label = Settings::actionGroup(command) >= 0 ? Settings::actionLabel(command) : QString::fromUtf8(r.label);
  if (r.kind == Kind::Info) s.enabled = false;
- if (Settings::shortcutOrder().contains(command)) s.shortcut = state.shortcuts.value(command);
+ const auto shortcutAction = command == QLatin1String("region-encrypted") ? Settings::regionEncryptedActionName()
+  : command == QLatin1String("upload-files") ? Settings::uploadFilesActionName()
+  : command == QLatin1String("upload-files-encrypted") ? Settings::uploadEncryptedActionName()
+  : command == QLatin1String("album-images") ? Settings::albumImagesActionName()
+  : command;
+ if (Settings::shortcutOrder().contains(shortcutAction)) s.shortcut = state.shortcuts.value(shortcutAction);
  const bool block = !state.recording.isEmpty() || !state.upload.isEmpty() || state.attention;
  switch (id) {
  case 42: s.label = state.recording; s.conditional = true; s.visible = !state.recording.isEmpty(); break;

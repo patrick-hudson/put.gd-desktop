@@ -4,6 +4,7 @@
 // stands in for the bridge; no labwc, dconf or Budgie needed.
 #include "platform/budgie/BudgieClicks.h"
 #include "platform/budgie/BudgieShortcuts.h"
+#include "platform/budgie/LabwcBridgeBackend.h"
 #include <QDBusConnection>
 #include <QRegularExpression>
 #include <QXmlStreamReader>
@@ -115,6 +116,38 @@ private slots:
   clicks.unwatchClicks();QCOMPARE(read(),clickRc);
   // A bridge that read the file during the recording writes the binds back afterwards: they go again.
   write(BudgieClicks::withBinds(clickRc));PUTGD_TRY_COMPARE(read(),clickRc);
+ }
+ void desktopChangesAndRestoreInRcXml(){
+  const QString path=dir_.filePath("budgie-desktop/labwc/rc.xml");
+  auto writeRc=[&](const QString& body){QFile file(path);QVERIFY(file.open(QIODevice::WriteOnly|QIODevice::Truncate));file.write(body.toUtf8());};
+  const QString cmd=LabwcBridgeBackend::trigger("region");
+  const QString emptyRc=QStringLiteral("<?xml version=\"1.0\"?>\n<labwc_config>\n<keyboard></keyboard>\n</labwc_config>\n");
+  const QString boundRc=QStringLiteral("<?xml version=\"1.0\"?>\n<labwc_config>\n<keyboard><keybind key=\"C-S-1\" bridge=\"customputgdregion\"><action name=\"Execute\" command=\"%1\"/></keybind></keyboard>\n</labwc_config>\n").arg(cmd);
+  const QString changedRc=QStringLiteral("<?xml version=\"1.0\"?>\n<labwc_config>\n<keyboard><keybind key=\"W-F4\" bridge=\"customputgdregion\"><action name=\"Execute\" command=\"%1\"/></keybind></keyboard>\n</labwc_config>\n").arg(cmd);
+  const QString editedCmdRc=QStringLiteral("<?xml version=\"1.0\"?>\n<labwc_config>\n<keyboard><keybind key=\"C-S-1\" bridge=\"customputgdregion\"><action name=\"Execute\" command=\"notify-send hi\"/></keybind></keyboard>\n</labwc_config>\n");
+  writeRc(emptyRc);
+  LabwcBridgeBackend backend(nullptr,dir_.path());
+  backend.bind({{"region","Ctrl+Shift+1"}});
+  // Bridge reflects the new gsettings entry into rc.xml -> bound.
+  writeRc(boundRc);
+  PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["state"].toString(),QString("bound"));
+  // User edits key in Budgie Control Center -> changed with previous.
+  writeRc(changedRc);
+  PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["state"].toString(),QString("changed"));
+  QCOMPARE(backend.status()["region"].toObject()["previous"].toString(),QString("Ctrl+Shift+1"));
+  // User edits command in Budgie Control Center -> removed with reason=command_changed.
+  writeRc(editedCmdRc);
+  PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["reason"].toString(),QString("command_changed"));
+  QCOMPARE(backend.status()["region"].toObject()["state"].toString(),QString("removed"));
+  // User removes the keybind -> removed.
+  writeRc(emptyRc);
+  PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["state"].toString(),QString("removed"));
+  // Restore rewrites put.gd's entry; when bridge writes boundRc back it becomes bound again.
+  bool restored=false;
+  backend.restoreShortcut("region",[&](Error e){QVERIFY2(!e,qPrintable(e.message));restored=true;});
+  PUTGD_TRY_VERIFY(restored);
+  writeRc(boundRc);
+  PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["state"].toString(),QString("bound"));
  }
 };
 QTEST_GUILESS_MAIN(LabwcBridgeTest)

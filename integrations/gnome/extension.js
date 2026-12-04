@@ -31,8 +31,10 @@ const SOURCES = ['region', 'window', 'desktop', 'clipboard', 'monitor', 'repeat'
 // region selection, as edit's does. copyimage (#2178, extension version 26) is
 // Copy image from region, which selects the same way. scrolledit (#2183,
 // extension version 27) is Capture scrolling region & edit: relayed as scroll is, since
-// the scrolling capture selects its own region.
-const ACTIONS = [...SOURCES, 'edit', 'record', 'scroll', 'text', 'copyimage', 'scrolledit'];
+// the scrolling capture selects its own region. Version 28 adds the five remaining
+// command hotkeys: regionencrypted (prepares a region selection), uploadfiles,
+// uploadencrypted, album and albumimages (relayed to open the picker or composer).
+const ACTIONS = [...SOURCES, 'edit', 'record', 'scroll', 'text', 'copyimage', 'scrolledit', 'regionencrypted', 'uploadfiles', 'uploadencrypted', 'album', 'albumimages'];
 const DELAYS = [3, 5, 10];
 const XML = `<node><interface name="${IFACE}">
 <method name="Hello"><arg type="s" direction="out"/></method>
@@ -1219,14 +1221,14 @@ export default class PutgdExtension extends Extension {
             // holds, and must not show that menu (#924).
             if (!['desktop', 'window', 'monitor', 'repeat'].includes(action))
                 this._closeTrayMenu(sender);
-            // Recording selects its own region later; only the key press is relayed.
-            if (action === 'record' || action === 'scroll' || action === 'scrolledit') {
+            // Recording, scroll and UI-opening commands need no frozen capture target; only the key press is relayed.
+            if (['record', 'scroll', 'scrolledit', 'uploadfiles', 'uploadencrypted', 'album', 'albumimages'].includes(action)) {
                 if (this._enabled)
                     this._dbus.emit_signal('Action', new GLib.Variant('(ss)', [action, id]));
                 return;
             }
             try {
-                await this._prepare(id, ['edit', 'text', 'copyimage'].includes(action) ? 'region' : action, sender);
+                await this._prepare(id, ['edit', 'text', 'copyimage', 'regionencrypted'].includes(action) ? 'region' : action, sender);
             } catch (error) {
                 const request = this._requests.get(id);
                 if (!request)

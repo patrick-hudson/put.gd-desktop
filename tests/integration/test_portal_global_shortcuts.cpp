@@ -29,6 +29,9 @@ const QString root=QStringLiteral("/org/freedesktop/portal/desktop");
 class FakePortal final:public QDBusVirtualObject {
 public:
  std::atomic<int> failCreate{0},failBind{0};std::atomic<int> closeDelayMs{0};
+ std::atomic<uint> bindResponseCode{0};
+ std::atomic<bool> returnUnassigned{false};
+ std::atomic<int> bindCalls{0};
  // Per session: when its Close returned. A previous case's destructor closes its own session asynchronously.
  std::mutex lock;QString lastSession;QHash<QString,qint64> closed;
  QString latest(){std::lock_guard guard(lock);return lastSession;}
@@ -36,6 +39,11 @@ public:
  QElapsedTimer clock;
  QDBusConnection bus{QDBusConnection::connectToBus(QDBusConnection::SessionBus,QStringLiteral("fake-portal"))};
  FakePortal(){clock.start();}
+ void emitShortcutsChanged(const QString& session,const QList<FakeShortcut>& list){
+  auto signal=QDBusMessage::createSignal(root,"org.freedesktop.portal.GlobalShortcuts","ShortcutsChanged");
+  signal.setArguments({QVariant::fromValue(QDBusObjectPath(session)),QVariant::fromValue(list)});
+  bus.send(signal);
+ }
  QString introspect(const QString&)const override{return {};}
  bool handleMessage(const QDBusMessage& message,const QDBusConnection& connection)override{
   const auto member=message.member();
@@ -51,10 +59,14 @@ public:
    respond(path,0,{{"session_handle",session}});return true;
   }
   if(member=="BindShortcuts"){
+   ++bindCalls;
    if(failBind.fetch_sub(1)>0){connection.send(message.createErrorReply("org.freedesktop.DBus.Error.Failed","scripted BindShortcuts failure"));return true;}
    const auto options=qdbus_cast<QVariantMap>(message.arguments().at(3));const auto path=requestPath(options);
    connection.send(message.createReply(QVariant::fromValue(QDBusObjectPath(path))));
-   QList<FakeShortcut> bound{{"region",QVariantMap{{"trigger_description",QStringLiteral("Ctrl+Shift+1")}}}};
+   const uint code=bindResponseCode.load();
+   if(code!=0){respond(path,code,{});return true;}
+   const QString trig=returnUnassigned.load()?QString():QStringLiteral("Ctrl+Shift+1");
+   QList<FakeShortcut> bound{{"region",QVariantMap{{"trigger_description",trig}}}};
    respond(path,0,{{"shortcuts",QVariant::fromValue(bound)}});return true;
   }
   if(member=="Close"){
@@ -85,7 +97,33 @@ private slots:
   QMetaObject::invokeMethod(worker_,[this]{delete worker_;worker_=nullptr;},Qt::BlockingQueuedConnection);
   thread_.quit();thread_.wait();
  }
- void init(){fake_->failCreate=0;fake_->failBind=0;fake_->closeDelayMs=0;}
+ void init(){fake_->failCreate=0;fake_->failBind=0;fake_->closeDelayMs=0;fake_->bindResponseCode=0;fake_->returnUnassigned=false;fake_->bindCalls=0;}
+ void declinedUnassignedChangedAndRebind(){
+  PortalGlobalShortcuts shortcuts;
+  fake_->bindResponseCode=1;
+  shortcuts.bind({{"region","Ctrl+Shift+1"}});
+  QVERIFY(putgd::test::waitFor([&]{return state(shortcuts)=="declined";},5000));
+  QVERIFY(shortcuts.declined());
+  // rebind() retries even when requested_ did not change.
+  fake_->bindResponseCode=0;fake_->returnUnassigned=true;
+  const int beforeRebind=fake_->bindCalls.load();
+  shortcuts.rebind();
+  QVERIFY(putgd::test::waitFor([&]{return state(shortcuts)=="unassigned";},5000));
+  QVERIFY(!shortcuts.declined());
+  QCOMPARE(fake_->bindCalls.load(),beforeRebind+1);
+  // Desktop assigns a key, then changes it via ShortcutsChanged (actual-to-actual -> changed).
+  fake_->returnUnassigned=false;
+  shortcuts.rebind();
+  QVERIFY(putgd::test::waitFor([&]{return state(shortcuts)=="bound";},5000));
+  const auto session=fake_->latest();
+  QMetaObject::invokeMethod(worker_,[this,session]{fake_->emitShortcutsChanged(session,{{"region",QVariantMap{{"trigger_description",QStringLiteral("Meta+F9")}}}});},Qt::BlockingQueuedConnection);
+  QVERIFY(putgd::test::waitFor([&]{return state(shortcuts)=="changed";},5000));
+  QCOMPARE(shortcuts.status()["region"].toObject()["actual"].toArray(),QJsonArray{"Meta+F9"});
+  // bind() with the same map is a no-op while bound, so it does not re-open the portal dialog.
+  const int beforeNoop=fake_->bindCalls.load();
+  shortcuts.bind({{"region","Ctrl+Shift+1"}});
+  PUTGD_COMPARE_STEADY(fake_->bindCalls.load(),beforeNoop,80);
+ }
  void aFailedBindReportsTheErrorAndRebindRetries(){
   fake_->failBind=1;PortalGlobalShortcuts shortcuts;
   shortcuts.bind({{"region","Ctrl+Shift+1"}});

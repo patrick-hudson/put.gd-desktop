@@ -46,6 +46,9 @@ public:
  bool showPage(const QString& key);
  // ui.settingsPage: show a page, or read one's cards and their visible rows as a user sees them.
  void settingsPageCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
+ // ui.hotkeys: inspect rows and page state, or set, clear, restore or check hotkeys through the page's path.
+ void hotkeysCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
+ ShortcutEditor* shortcutEditor() const { return shortcuts_; }
  // General → Updates (#293), scrolled into view.
  void showUpdates();
  // #2118: destination profileId's Encrypted links card, its Test upload and link focused when offered;

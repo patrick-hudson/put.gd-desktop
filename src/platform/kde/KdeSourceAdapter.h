@@ -33,8 +33,12 @@ public:
  void cancelAcquisition() override;
  void copy(const CopyPayload&,std::function<void(Error)>) override;
  void invalidateCopyEligibility() override;
+ void setShortcutStatePath(const QString& path){shortcuts_.setStatePath(path);}
  void setShortcutRecording(bool active,std::function<void(Error)> reply){shortcuts_.setRecording(active,std::move(reply));}
  void bindShortcuts(const QHash<QString,QString>&);
+ void rebindShortcuts(std::function<void(Error)> reply={}){shortcuts_.rebind(std::move(reply));}
+ void restoreShortcut(const QString& action,std::function<void(Error)> reply={}){shortcuts_.restoreShortcut(action,std::move(reply));}
+ void clearShortcut(const QString& action,std::function<void(Error)> reply={}){shortcuts_.clearShortcut(action,std::move(reply));}
  void setUiProcess(qint64 pid) override {uiProcess_=pid>0?pid:0;}
  // Delayed capture (#1363): putgd-region's countdown mode draws the pill on the
  // overlay layer; KWin's screensaver service and logind answer the lock check.

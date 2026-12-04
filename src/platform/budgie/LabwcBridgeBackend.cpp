@@ -1,6 +1,7 @@
 #include "LabwcSession.h"
 #include "LabwcBridgeBackend.h"
 #include "core/HostEnvironment.h"
+#include "core/Settings.h"
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -23,7 +24,7 @@ constexpr qint64 maximumRcBytes=4*1024*1024;
 constexpr int gsettingsTimeoutMs=5000;
 // The bridge starts 10 s after login and rewrites rc.xml within ~120 ms.
 constexpr int patienceMs=30000;
-const QHash<QString,QString> labels{{"region","Region capture"},{"window","Window capture"},{"desktop","Desktop capture"},{"monitor","Monitor capture"},{"repeat","Repeat last region"},{"edit","Region capture and edit"},{"scroll","Capture scrolling region"},{"scrolledit","Scrolling region capture and edit"},{"text","Copy text from region"},{"copyimage","Copy image from region"},{"record","Record screen"},{"clipboard","Upload clipboard"}};
+const QHash<QString,QString> labels{{"region","Region capture"},{"window","Window capture"},{"desktop","Desktop capture"},{"monitor","Monitor capture"},{"repeat","Repeat last region"},{"edit","Region capture and edit"},{"scroll","Capture scrolling region"},{"scrolledit","Scrolling region capture and edit"},{"text","Copy text from region"},{"copyimage","Copy image from region"},{"record","Record screen"},{"clipboard","Upload clipboard"},{"regionencrypted","Capture region (encrypted)"},{"uploadfiles","Upload files…"},{"uploadencrypted","Upload encrypted files…"},{"album","Make an album"},{"albumimages","Make an album from images…"}};
 // Qt key names whose GTK keysym name differs.
 const QHash<int,QString> namedKeys{{Qt::Key_Print,"Print"},{Qt::Key_Escape,"Escape"},{Qt::Key_Tab,"Tab"},{Qt::Key_Backspace,"BackSpace"},
  {Qt::Key_Return,"Return"},{Qt::Key_Enter,"KP_Enter"},{Qt::Key_Insert,"Insert"},{Qt::Key_Delete,"Delete"},{Qt::Key_Pause,"Pause"},
@@ -177,9 +178,33 @@ void LabwcBridgeBackend::next(){
  process_->start();
 }
 void LabwcBridgeBackend::bind(const QHash<QString,QString>& desired){
+ for(auto it=desired.cbegin();it!=desired.cend();++it){
+  if(requested_.contains(it.key())&&requested_.value(it.key())!=it.value()){
+   desktopChanged_.remove(it.key());commandEdited_.remove(it.key());previous_.remove(it.key());desktopKey_.remove(it.key());settled_.remove(it.key());
+  }
+ }
  requested_.clear();for(auto it=desired.cbegin();it!=desired.cend();++it)if(validAction(it.key()))requested_.insert(it.key(),it.value());
  if(paused_){report();return;}
  apply();
+}
+void LabwcBridgeBackend::rebind(){
+ if(paused_){report();return;}
+ apply();
+}
+void LabwcBridgeBackend::restoreShortcut(const QString& action,std::function<void(Error)> reply){
+ if(!validAction(action)||!requested_.contains(action)){if(reply)reply({"invalid_request","Unknown hotkey action.",{}});return;}
+ const auto target=previous_.value(action,requested_.value(action));
+ requested_[action]=target;
+ desktopChanged_.remove(action);commandEdited_.remove(action);desktopKey_.remove(action);settled_.remove(action);
+ if(!paused_)apply();
+ if(reply)reply({});
+}
+void LabwcBridgeBackend::clearShortcut(const QString& action,std::function<void(Error)> reply){
+ if(!validAction(action)||!requested_.contains(action)){if(reply)reply({"invalid_request","Unknown hotkey action.",{}});return;}
+ requested_[action]=QString{};
+ desktopChanged_.remove(action);commandEdited_.remove(action);previous_.remove(action);desktopKey_.remove(action);settled_.remove(action);
+ if(!paused_)apply();
+ if(reply)reply({});
 }
 void LabwcBridgeBackend::apply(){
  // Paused: nothing is written; resuming applies the latest request.
@@ -199,7 +224,18 @@ void LabwcBridgeBackend::apply(){
   auto actions=requested_.keys();std::sort(actions.begin(),actions.end());
   for(const auto& action:std::as_const(actions)){
    const auto requested=requested_.value(action);const auto path=pathFor(action);
-   if(requested.isEmpty()){written_.remove(action);pending_.remove(action);continue;}
+   // Respect keys the user changed or removed in Budgie Control Center: never re-assert over them.
+   if(desktopChanged_.contains(action)){
+    if(!desktopKey_.value(action).isEmpty()){
+     removed.removeAll(path);ours.append(path);
+     const auto gtk=gtkAccelerator(portableFromLabwc(desktopKey_.value(action)));
+     if(!gtk.isEmpty()){const auto entry=entrySchema+':'+path;run({"set",entry,"binding",quoted(gtk)});}
+    }else if(commandEdited_.contains(action)&&current.contains(path)){
+     removed.removeAll(path);ours.append(path);
+    }
+    continue;
+   }
+   if(requested.isEmpty()){written_.remove(action);pending_.remove(action);settled_.remove(action);continue;}
    QString error;const auto gtk=gtkAccelerator(requested,&error);
    if(gtk.isEmpty()){invalid_.insert(action,error);written_.remove(action);pending_.remove(action);continue;}
    // The bridge never checks conflicts; Budgie's own Print keys must survive.
@@ -208,7 +244,8 @@ void LabwcBridgeBackend::apply(){
    if(owner){conflicts_.insert(action,QJsonObject{{"key",owner->key},{"owner",owner->bridge.isEmpty()?QStringLiteral("rc.xml"):owner->bridge},{"command",owner->command.left(200)}});written_.remove(action);pending_.remove(action);continue;}
    removed.removeAll(path);ours.append(path);
    const auto entry=entrySchema+':'+path;
-   run({"set",entry,"name",quoted("put.gd: "+labels.value(action,action))});
+   const auto label=labels.value(action,Settings::actionLabel(action));
+   run({"set",entry,"name",quoted("put.gd: "+(label.isEmpty()?action:label))});
    run({"set",entry,"command",quoted(trigger(action))});
    run({"set",entry,"binding",quoted(gtk)});
    written_.insert(action,labwcKey(gtk));pending_.insert(action);
@@ -241,7 +278,29 @@ void LabwcBridgeBackend::reread(){
  for(auto it=pending_.begin();it!=pending_.end();){
   const auto action=*it;bool found=false;
   for(const auto& keybind:keybinds_)if(keybind.bridge==ownPrefix+action&&keybind.command==trigger(action)&&normalizedLabwcKey(keybind.key)==normalizedLabwcKey(written_.value(action)))found=true;
-  if(found)it=pending_.erase(it);else ++it;
+  if(found){
+   it=pending_.erase(it);settled_.insert(action);lastApplied_[action]=requested_.value(action);
+   desktopChanged_.remove(action);commandEdited_.remove(action);previous_.remove(action);desktopKey_.remove(action);
+  }else ++it;
+ }
+ // Once our own write settled, watch rc.xml for edits made in Budgie Control Center.
+ if(rcError_.isEmpty()&&!paused_&&!applying_){
+  for(auto it=requested_.cbegin();it!=requested_.cend();++it){
+   const auto& action=it.key();
+   if(!settled_.contains(action)||pending_.contains(action)||conflicts_.contains(action)||invalid_.contains(action))continue;
+   std::optional<Keybind> found;
+   for(const auto& keybind:keybinds_)if(keybind.bridge==ownPrefix+action){found=keybind;break;}
+   const auto prev=previous_.contains(action)?previous_.value(action):lastApplied_.value(action,it.value());
+   if(!found||found->key.isEmpty()||found->key==QLatin1String("undefined")){
+    desktopChanged_.insert(action);commandEdited_.remove(action);desktopKey_.remove(action);previous_[action]=prev;
+   }else if(found->command!=trigger(action)){
+    desktopChanged_.insert(action);commandEdited_.insert(action);desktopKey_.remove(action);previous_[action]=prev;
+   }else if(normalizedLabwcKey(found->key)!=normalizedLabwcKey(written_.value(action))){
+    desktopChanged_.insert(action);commandEdited_.remove(action);desktopKey_[action]=found->key;previous_[action]=prev;
+   }else{
+    desktopChanged_.remove(action);commandEdited_.remove(action);desktopKey_.remove(action);previous_.remove(action);
+   }
+  }
  }
  if(pending_.isEmpty()){poll_.stop();patience_.stop();}
  report();
@@ -259,11 +318,15 @@ QJsonObject LabwcBridgeBackend::status()const{
   entry["actual"]=actual;
   if(!available_){entry["state"]="shortcut_unavailable";entry["error"]=lastError_;}
   else if(paused_)entry["state"]="recording";
-  else if(requested.isEmpty())entry["state"]=actual.isEmpty()?"unbound":"pending";
+  else if(requested.isEmpty()&&!desktopChanged_.contains(action))entry["state"]=actual.isEmpty()?"unbound":"pending";
   else if(invalid_.contains(action)){entry["state"]="shortcut_invalid";entry["error"]=invalid_.value(action);}
   else if(conflicts_.contains(action)){entry["state"]="shortcut_conflict";entry["error"]="Budgie already uses this key";entry["conflict"]=conflicts_.value(action);}
-  else if(pending_.contains(action)){entry["state"]="pending";if(!patience_.isActive()&&!applying_)entry["error"]="Budgie's labwc bridge hasn't applied this hotkey yet. It starts 10 seconds after login.";}
-  else if(!actual.isEmpty()&&!commandMatches){entry["state"]="shortcut_conflict";entry["error"]="The Budgie entry no longer runs put.gd";}
+  else if(pending_.contains(action)||(applying_&&!settled_.contains(action))){entry["state"]="pending";if(!patience_.isActive()&&!applying_)entry["error"]="Budgie's labwc bridge hasn't applied this hotkey yet. It starts 10 seconds after login.";}
+  else if(commandEdited_.contains(action)||(!actual.isEmpty()&&!commandMatches)){entry["state"]="removed";entry["reason"]="command_changed";entry["previous"]=previous_.value(action,lastApplied_.value(action,requested));entry["settings"]="Budgie Control Center";entry["actual"]=QJsonArray{};}
+  else if(desktopChanged_.contains(action)){
+   entry["previous"]=previous_.value(action,lastApplied_.value(action,requested));entry["settings"]="Budgie Control Center";
+   if(!actual.isEmpty()){entry["state"]="changed";entry["bound"]=true;}else entry["state"]="removed";
+  }
   else if(!actual.isEmpty()){entry["state"]="bound";entry["bound"]=true;}
   else{entry["state"]="pending";entry["error"]=rcError_.isEmpty()?QStringLiteral("rc.xml has no entry for this hotkey"):rcError_;}
   out[action]=entry;
@@ -277,9 +340,11 @@ void LabwcBridgeBackend::setPaused(bool paused,std::function<void(Error)> reply)
  // labwc runs a bound key's command instead of sending it to the recorder, so
  // the keys come out of rc.xml while recording and go back afterwards.
  auto remaining=std::make_shared<int>(0);auto failure=std::make_shared<Error>();
- const auto keys=written_.keys();
+ QSet<QString> keys;
+ for(auto it=written_.cbegin();it!=written_.cend();++it)keys.insert(it.key());
+ for(auto it=desktopKey_.cbegin();it!=desktopKey_.cend();++it)if(!it.value().isEmpty())keys.insert(it.key());
  if(keys.isEmpty()){report();if(reply)reply({});return;}
- for(const auto& action:keys){
+ for(const auto& action:std::as_const(keys)){
   ++*remaining;
   run({"set",entrySchema+':'+pathFor(action),"binding","''"},[remaining,failure,reply](int code,QString){if(code!=0)*failure={"shortcut_recording_failed","Budgie did not accept pausing put.gd's hotkeys.",{}};if(--*remaining==0&&reply)reply(*failure);});
  }

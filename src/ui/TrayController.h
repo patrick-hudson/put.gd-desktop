@@ -72,7 +72,7 @@ public:
  // Each working stage stays at least this long, so a short pipeline reads as
  // Capturing, Processing, Uploading, Complete instead of skipping a stage.
  static constexpr int stageDwellMs=250,completeMs=1500,failureMs=8000;
- void invokeShortcut(const QString&);
+ void invokeShortcut(const QString&, const QString& activationToken = {});
  // Builds a diagnostics package for one operation (#122); main wires it to
  // DiagnosticsBundles. Failure notifications offer it when it is set.
  void setDiagnosticsSaver(std::function<void(const QString& operationId,JsonReply)> saver) {saveDiagnostics_=std::move(saver);}

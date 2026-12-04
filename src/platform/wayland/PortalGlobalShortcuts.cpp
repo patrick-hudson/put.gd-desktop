@@ -1,4 +1,5 @@
 #include "PortalGlobalShortcuts.h"
+#include "core/Settings.h"
 #include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -15,7 +16,7 @@ namespace {
 const QString portal=QStringLiteral("org.freedesktop.portal.Desktop");
 const QString portalPath=QStringLiteral("/org/freedesktop/portal/desktop");
 const QString interface=QStringLiteral("org.freedesktop.portal.GlobalShortcuts");
-const QHash<QString,QString> descriptions{{"region","Capture region"},{"window","Capture window"},{"desktop","Capture desktop"},{"monitor","Capture monitor"},{"repeat","Repeat last region"},{"edit","Capture region & edit"},{"scroll","Capture scrolling region"},{"scrolledit","Capture scrolling region & edit"},{"text","Copy text from region"},{"copyimage","Copy image from region"},{"record","Record screen"},{"clipboard","Upload clipboard"}};
+QString descriptionFor(const QString& action){const auto label=Settings::actionLabel(action);return label.isEmpty()?action:label;}
 struct Shortcut {QString id;QVariantMap properties;};
 QDBusArgument& operator<<(QDBusArgument& argument,const Shortcut& shortcut){argument.beginStructure();argument<<shortcut.id<<shortcut.properties;argument.endStructure();return argument;}
 const QDBusArgument& operator>>(const QDBusArgument& argument,Shortcut& shortcut){argument.beginStructure();argument>>shortcut.id>>shortcut.properties;argument.endStructure();return argument;}
@@ -58,7 +59,7 @@ PortalGlobalShortcuts::PortalGlobalShortcuts(QObject* parent):ShortcutBackend(pa
  qDBusRegisterMetaType<Shortcut>();qDBusRegisterMetaType<QList<Shortcut>>();
  auto bus=QDBusConnection::sessionBus();
  bus.connect(portal,portalPath,interface,"Activated",this,SLOT(activatedSignal(QDBusObjectPath,QString,qulonglong,QVariantMap)));
- bus.connect(portal,portalPath,interface,"ShortcutsChanged",this,SLOT(shortcutsChanged(QDBusObjectPath,QDBusArgument)));
+ bus.connect(portal,portalPath,interface,"ShortcutsChanged",this,SLOT(shortcutsChanged(QDBusMessage)));
 }
 PortalGlobalShortcuts::~PortalGlobalShortcuts(){close();}
 void PortalGlobalShortcuts::request(const QString& method,const QList<QVariant>& arguments,const QString& handle){
@@ -79,8 +80,8 @@ void PortalGlobalShortcuts::request(const QString& method,const QList<QVariant>&
 void PortalGlobalShortcuts::open(){
  if(!session_.isEmpty()||paused_)return;
  bool any=false;for(const auto& value:std::as_const(requested_))any|=!value.isEmpty();
- if(!any){emit changed();return;}
- stage_="create";bound_=false;triggers_.clear();
+ if(!any){declined_=false;changedByDesktop_.clear();emit changed();return;}
+ stage_="create";bound_=false;declined_=false;triggers_.clear();changedByDesktop_.clear();
  // An unsandboxed caller names its app ID first, or xdg-desktop-portal-hyprland
  // refuses with "An app id is required". Older portals lack the registry; the
  // call is harmless there. putgd.desktop is the installed entry.
@@ -110,31 +111,48 @@ void PortalGlobalShortcuts::response(uint code,const QVariantMap& results){
  if(stage_=="create"){
   if(code!=0){error_="The portal refused a GlobalShortcuts session";available_=false;emit changed();return;}
   session_=results.value("session_handle").toString();stage_="bind";available_=true;error_.clear();
-  QList<Shortcut> shortcuts;for(auto it=requested_.cbegin();it!=requested_.cend();++it)if(!it.value().isEmpty())shortcuts.append({it.key(),QVariantMap{{"description",descriptions.value(it.key(),it.key())},{"preferred_trigger",xdgTrigger(it.value())}}});
+  QList<Shortcut> shortcuts;for(auto it=requested_.cbegin();it!=requested_.cend();++it)if(!it.value().isEmpty())shortcuts.append({it.key(),QVariantMap{{"description",descriptionFor(it.key())},{"preferred_trigger",xdgTrigger(it.value())}}});
   const auto handle=token();
   request("BindShortcuts",{QVariant::fromValue(QDBusObjectPath(session_)),QVariant::fromValue(shortcuts),QString(),QVariantMap{{"handle_token",handle}}},handle);
   return;
  }
  if(stage_=="bind"){
   stage_.clear();
-  if(code!=0){error_=code==1?"The hotkeys were declined in the desktop's dialog":"The portal did not bind the hotkeys";emit changed();return;}
-  bound_=true;error_.clear();
+  if(code!=0){declined_=code==1;error_=code==1?"Hotkeys were declined in your desktop's dialog.":"The portal did not bind the hotkeys.";emit changed();return;}
+  bound_=true;declined_=false;error_.clear();changedByDesktop_.clear();
   for(const auto& shortcut:shortcutsFrom(results.value("shortcuts")))triggers_.insert(shortcut.id,shortcut.properties.value("trigger_description").toString());
   emit changed();
  }
 }
-void PortalGlobalShortcuts::activatedSignal(const QDBusObjectPath& session,const QString& id,qulonglong,const QVariantMap&){
+void PortalGlobalShortcuts::activatedSignal(const QDBusObjectPath& session,const QString& id,qulonglong,const QVariantMap& options){
  if(paused_||session.path()!=session_||!requested_.contains(id))return;
+ lastActivationToken_=options.value("activation_token").toString();
  emit activated(id);
 }
-void PortalGlobalShortcuts::shortcutsChanged(const QDBusObjectPath& session,const QDBusArgument& argument){
- if(session.path()!=session_)return;
- triggers_.clear();argument.beginArray();while(!argument.atEnd()){Shortcut shortcut;argument>>shortcut;triggers_.insert(shortcut.id,shortcut.properties.value("trigger_description").toString());}argument.endArray();
+void PortalGlobalShortcuts::shortcutsChanged(const QDBusMessage& message){
+ const auto args=message.arguments();
+ if(args.size()<2||args.at(0).value<QDBusObjectPath>().path()!=session_)return;
+ const auto before=triggers_;
+ triggers_.clear();
+ for(const auto& shortcut:shortcutsFrom(args.at(1)))triggers_.insert(shortcut.id,shortcut.properties.value("trigger_description").toString());
+ for(auto it=triggers_.cbegin();it!=triggers_.cend();++it){
+  const auto prev=before.value(it.key());
+  if(!prev.isEmpty()&&!it.value().isEmpty()&&prev!=it.value())changedByDesktop_.insert(it.key());
+  else if(it.value().isEmpty())changedByDesktop_.remove(it.key());
+ }
  emit changed();
 }
 void PortalGlobalShortcuts::bind(const QHash<QString,QString>& desired){
  if(desired==requested_&&(bound_||!stage_.isEmpty()))return;
  requested_=desired;close();open();
+}
+void PortalGlobalShortcuts::rebind(){
+ close();open();
+}
+void PortalGlobalShortcuts::clearShortcut(const QString& action,std::function<void(Error)> reply){
+ requested_[action]=QString{};
+ close();open();
+ if(reply)reply({});
 }
 QJsonObject PortalGlobalShortcuts::status()const{
  QJsonObject out;
@@ -146,8 +164,9 @@ QJsonObject PortalGlobalShortcuts::status()const{
   else if(paused_)entry["state"]="recording";
   else if(it.value().isEmpty())entry["state"]="unbound";
   else if(!stage_.isEmpty())entry["state"]="pending";
-  else if(bound_&&triggers_.contains(it.key())&&triggers_.value(it.key()).isEmpty()){entry["state"]="pending";entry["error"]="The desktop registered this hotkey without a key. Assign one in your desktop's shortcut settings.";}
-  else if(bound_&&triggers_.contains(it.key())){entry["state"]="bound";entry["bound"]=true;}
+  else if(declined_){entry["state"]="declined";entry["error"]=error_;}
+  else if(bound_&&triggers_.contains(it.key())&&triggers_.value(it.key()).isEmpty()){entry["state"]="unassigned";entry["managed"]=true;}
+  else if(bound_&&triggers_.contains(it.key())){entry["state"]=changedByDesktop_.contains(it.key())?"changed":"bound";entry["bound"]=true;entry["managed"]=true;}
   else{entry["state"]="shortcut_unavailable";entry["error"]=error_.isEmpty()?QStringLiteral("The portal did not report this hotkey"):error_;}
   out[it.key()]=entry;
  }

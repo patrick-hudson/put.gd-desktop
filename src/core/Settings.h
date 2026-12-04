@@ -158,7 +158,12 @@ struct Settings {
     // The resolved artifact byte limits, null for no limit.
     QJsonObject effectiveArtifactLimits() const;
     static QJsonObject developmentTemplate();
-    static Error validate(const QJsonObject&, const ProfileValidator& = {}, const CredentialValidator& = {});
+    static Error validate(const QJsonObject&, const ProfileValidator& = {}, const CredentialValidator& = {}, bool allowLegacyShortcuts = false);
+    // Single-chord hotkey validation (recorder, Settings::validate and agents): rejects
+    // malformed sequences, reserved keys (Tab, Backtab, Escape), modifier-only keys, and
+    // bare or Shift-only keys other than F1-F24, Print, Pause, Scroll Lock and media keys.
+    static Error validateShortcut(const QString& portable);
+    static bool isBareOrShiftAllowedKey(Qt::Key key);
     static QJsonObject effectiveAction(const QJsonObject&, const QString&);
     static Settings fromValidated(const QJsonObject&);
     // Every output-routed sharing action, including the later optional "edit" action.
@@ -182,7 +187,19 @@ struct Settings {
     // The tray, the Capture region & edit ▾ menu and that hotkey start a scrolling capture
     // that opens in the editor (`edit` with source `scroll`).
     static QString scrollEditActionName();
-    // Shortcut rows: every actionTable() entry a hotkey can start, in its order.
+    // Hotkey-only actions added for the redesigned Settings → Hotkeys page: hyphen-free IDs
+    // so every desktop backend (including Budgie's labwc bridge) accepts them.
+    static QString regionEncryptedActionName();
+    static QString uploadFilesActionName();
+    static QString uploadEncryptedActionName();
+    static QString albumActionName();
+    static QString albumImagesActionName();
+    static QStringList extraShortcutActionNames();
+    // Settings → Hotkeys groups (Option A, 2026-12-03): Screen capture (10), Copy to clipboard (2),
+    // Upload (3), Albums (2). Used by Settings → Hotkeys only; tray and action bar keep actionTable().
+    struct HotkeyGroup { QString title; QStringList actions; };
+    static const QList<HotkeyGroup>& hotkeyGroups();
+    // All 17 hotkey action IDs in Settings → Hotkeys order.
     static QStringList shortcutOrder();
     // One row per command the tray, the window's action bar, Settings → Hotkeys
     // and the output lists show: its action ID, full name, the bar's label

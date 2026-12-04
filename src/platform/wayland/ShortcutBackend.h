@@ -24,6 +24,12 @@ public:
  virtual bool available() const=0;
  // action -> Qt portable text ("Ctrl+Shift+1"); an empty value unbinds.
  virtual void bind(const QHash<QString,QString>& desired)=0;
+ virtual void rebind() {}
+ virtual void restoreShortcut(const QString&,std::function<void(Error)> reply) { if(reply)reply({"unsupported","This desktop does not support restoring hotkeys.",{}}); }
+ virtual void clearShortcut(const QString&,std::function<void(Error)> reply) { if(reply)reply({}); }
+ virtual bool declined() const { return false; }
+ virtual QString backendError() const { return {}; }
+ virtual QString lastActivationToken() const { return {}; }
  virtual QJsonObject status() const=0;
  // While the shortcut recorder listens, the keys must reach its window.
  virtual void setPaused(bool paused,std::function<void(Error)> reply)=0;

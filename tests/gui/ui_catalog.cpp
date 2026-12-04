@@ -16,6 +16,7 @@
 #include "fixtures/CatalogLabels.h"
 #include "fixtures/FakeTextBackend.h"
 #include "ui/SettingsWindow.h"
+#include "ui/ShortcutEditor.h"
 #include "app/ErrorLog.h"
 #include <QTreeWidget>
 #include "platform/HostOpen.h"
@@ -653,7 +654,7 @@ int main(int argc,char** argv){
  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);
  // Diagnostics packages save into the catalog's temporary state; the upload
  // destination's check is answered here, so nothing reaches the network.
- DiagnosticsBundles bundles(operations,data.filePath("state"));bundles.setDestinationTest([](const QString&,std::function<void(Error)> done){done({});});fixture.server.setDiagnosticsBundles(&bundles);ErrorLog errorLog(operations);fixture.server.setErrorLog(&errorLog);JsonReply loadFolders;fixture.setup.setProviderSetup([&](const QString& kind,const Destination& destination,const QJsonObject&,JsonReply reply,auto){if(destination.providerId=="sftp"&&kind=="inspectAccount"){const auto key=destination.settings.value("keyFile").toString();reply({},{{"line",key.isEmpty()?QString("Connects to files.example.com:2222 as alice with key id_ed25519 (agent)"):"Connects to files.example.com:2222 as alice with key "+QFileInfo(key).fileName()}});return;}loadFolders=std::move(reply);});QJsonObject catalogUpdate,catalogText;fixture.server.setUiDiagnostics([&]{const QJsonObject available{{"available",true}};return QJsonObject{{"update",catalogUpdate},{"trayAvailable",true},{"capabilities",QJsonObject{{"text",catalogText},{"source",QJsonObject{{"adapter","gnome-wayland"},{"capture",QJsonObject{{"region",available},{"window",available},{"desktop",available}}}}},{"providers",QJsonObject{{"proton-drive",QJsonObject{}}}},{"encryptedRegion",QJsonObject{{"shown",true},{"checkRequired",false},{"profileId","synthetic-proton"}}},{"uploadFiles",QJsonObject{{"encrypt",true},{"encryptedEntry",QJsonObject{{"shown",true}}}}}}}};});fixture.session.refreshSnapshot();if(!waitUntil([&]{return fixture.session.diagnostics()["capabilities"].toObject()["providers"].toObject().contains("proton-drive");}))return 2;native.cover();MainWindow window(fixture.session);window.resize(1440,960);auto* catalogStatus=new QLabel("Synthetic catalog");Ui::role(catalogStatus,"meta");window.statusBar()->addPermanentWidget(catalogStatus);QObject::connect(&window,&MainWindow::settingsCreated,catalogStatus,[catalogStatus](SettingsWindow* settings){QObject::connect(settings,&SettingsWindow::viewStateChanged,catalogStatus,[catalogStatus,settings]{catalogStatus->setVisible(!settings->changesUnsaved());});});window.show();auto* list=window.findChild<QListView*>("historyList");if(!list||!waitUntil([&]{return list->model()->rowCount()==8;})){qCritical("Synthetic history did not load");return 2;}list->selectionModel()->select(list->model()->index(0,0),QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);list->setCurrentIndex(list->model()->index(0,0));
+ DiagnosticsBundles bundles(operations,data.filePath("state"));bundles.setDestinationTest([](const QString&,std::function<void(Error)> done){done({});});fixture.server.setDiagnosticsBundles(&bundles);ErrorLog errorLog(operations);fixture.server.setErrorLog(&errorLog);JsonReply loadFolders;fixture.setup.setProviderSetup([&](const QString& kind,const Destination& destination,const QJsonObject&,JsonReply reply,auto){if(destination.providerId=="sftp"&&kind=="inspectAccount"){const auto key=destination.settings.value("keyFile").toString();reply({},{{"line",key.isEmpty()?QString("Connects to files.example.com:2222 as alice with key id_ed25519 (agent)"):"Connects to files.example.com:2222 as alice with key "+QFileInfo(key).fileName()}});return;}loadFolders=std::move(reply);});QJsonObject catalogUpdate,catalogText,catalogShortcuts{{"holder","gnome"},{"available",true},{"bindings",QJsonObject{{"region",QJsonObject{{"requested","Ctrl+Shift+1"},{"actual",QJsonArray{"Ctrl+Shift+1"}},{"bound",true},{"state","bound"}}},{"window",QJsonObject{{"requested","Ctrl+Shift+2"},{"actual",QJsonArray{"Ctrl+Shift+2"}},{"bound",true},{"state","bound"}}},{"desktop",QJsonObject{{"requested","Ctrl+Shift+3"},{"actual",QJsonArray{"Ctrl+Shift+3"}},{"bound",true},{"state","bound"}}},{"clipboard",QJsonObject{{"requested","Ctrl+4"},{"actual",QJsonArray{"Ctrl+4"}},{"bound",true},{"state","bound"}}},{"edit",QJsonObject{{"requested","Ctrl+5"},{"actual",QJsonArray{"Ctrl+5"}},{"bound",true},{"state","bound"}}},{"monitor",QJsonObject{{"requested","Ctrl+6"},{"actual",QJsonArray{"Ctrl+6"}},{"bound",true},{"state","bound"}}},{"scroll",QJsonObject{{"requested","Ctrl+7"},{"actual",QJsonArray{"Ctrl+7"}},{"bound",true},{"state","bound"}}}}}};fixture.server.setUiDiagnostics([&]{const QJsonObject available{{"available",true}};return QJsonObject{{"update",catalogUpdate},{"trayAvailable",true},{"shortcuts",catalogShortcuts},{"capabilities",QJsonObject{{"text",catalogText},{"source",QJsonObject{{"adapter","gnome-wayland"},{"capture",QJsonObject{{"region",available},{"window",available},{"desktop",available}}},{"shortcuts",catalogShortcuts}}},{"providers",QJsonObject{{"proton-drive",QJsonObject{}}}},{"encryptedRegion",QJsonObject{{"shown",true},{"checkRequired",false},{"profileId","synthetic-proton"}}},{"uploadFiles",QJsonObject{{"encrypt",true},{"encryptedEntry",QJsonObject{{"shown",true}}}}}}}};});fixture.session.refreshSnapshot();if(!waitUntil([&]{return fixture.session.diagnostics()["capabilities"].toObject()["providers"].toObject().contains("proton-drive");}))return 2;native.cover();MainWindow window(fixture.session);window.resize(1440,960);auto* catalogStatus=new QLabel("Synthetic catalog");Ui::role(catalogStatus,"meta");window.statusBar()->addPermanentWidget(catalogStatus);QObject::connect(&window,&MainWindow::settingsCreated,catalogStatus,[catalogStatus](SettingsWindow* settings){QObject::connect(settings,&SettingsWindow::viewStateChanged,catalogStatus,[catalogStatus,settings]{catalogStatus->setVisible(!settings->changesUnsaved());});});window.show();auto* list=window.findChild<QListView*>("historyList");if(!list||!waitUntil([&]{return list->model()->rowCount()==8;})){qCritical("Synthetic history did not load");return 2;}list->selectionModel()->select(list->model()->index(0,0),QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);list->setCurrentIndex(list->model()->index(0,0));
  // The compact tier is shared API; show it before individual surfaces adopt it.
  {
   Ui::Surface specimen("bg");auto* rows=new QVBoxLayout(&specimen);rows->setContentsMargins(Ui::space(Ui::Space::xl),Ui::space(Ui::Space::xl),Ui::space(Ui::Space::xl),Ui::space(Ui::Space::xl));rows->setSpacing(Ui::space(Ui::Space::l));
@@ -1080,7 +1081,44 @@ int main(int argc,char** argv){
   putgd::test::settle(50);scroll->ensureWidgetVisible(window.findChild<QWidget*>("desktopSupportDetails"),0,20);if(!save("settings-desktop-support-click-limits"))return 2;
   support->setChecked(false);scroll->verticalScrollBar()->setValue(0);}window.findChild<QToolButton*>("resourceLimitsToggle")->setChecked(true);if(!save("settings-resource-limits-expanded"))return 2;{auto* help=window.findChild<QToolButton*>("historyRetentionChoiceHelp");if(!help)return 2;help->setChecked(true);auto* scroll=qobject_cast<QScrollArea*>(tabs->currentWidget());putgd::test::settle(50);scroll->ensureWidgetVisible(window.findChild<QLabel*>("historyRetentionChoiceHelpText"),0,20);if(!save("settings-retention-help"))return 2;help->setChecked(false);scroll->verticalScrollBar()->setValue(0);}window.findChild<QToolButton*>("resourceLimitsToggle")->setChecked(false);
  {auto* scroll=qobject_cast<QScrollArea*>(tabs->currentWidget());auto* retention=window.findChild<QLineEdit*>("historyRetentionDays");putgd::test::settle(100);scroll->ensureWidgetVisible(retention,0,100);if(!save("settings-forever-retention"))return 2;scroll->verticalScrollBar()->setValue(0);auto* limit=window.findChild<QLineEdit*>("maxFileBytes");const auto before=limit->text();limit->setText("3");if(!save("settings-numeric-limit-unit"))return 2;limit->setText(before);}
- settingsPage(tabs,"Shortcuts");if(!save("06-settings-shortcuts"))return 2;settingsPage(tabs,"General");if(!save("07-settings-general"))return 2;
+ settingsPage(tabs,"Shortcuts");if(!save("06-settings-shortcuts"))return 2;
+ // Redesigned Hotkeys states: conflict, System Settings changed + Restore, pending, command readiness,
+ // generic Wayland unavailable banner with locked set/unset keys, and active recording.
+ {auto* editor=window.settings()->shortcutEditor();if(!editor)return 2;
+  const auto savedStatus=catalogShortcuts;
+  const auto savedDoc=settings.document();
+  {auto doc=savedDoc;auto acts=doc["actions"].toObject();
+   auto setKey=[&](const QString& a,const QString& k){auto o=acts[a].toObject();o["shortcut"]=k;acts[a]=o;};
+   setKey("regionencrypted","Ctrl+Shift+E");setKey("scroll","Ctrl+Alt+S");setKey("uploadfiles","Ctrl+Alt+U");
+   doc["actions"]=acts;editor->setActions(acts);}
+  editor->setCommandReadiness(QJsonObject{{"encryptedRegion",QJsonObject{{"shown",false},{"available",false},{"reason","Finish the Encrypted links check in Destinations first."},{"reasonCode","encrypt_check_required"}}},{"uploadFiles",QJsonObject{{"noDestination",false},{"encryptedCheckRequired",true},{"encryptedEntry",QJsonObject{{"shown",true}}}}}});
+  catalogShortcuts=QJsonObject{
+   {"holder","kde"},{"available",true},{"bindings",QJsonObject{
+    {"region",QJsonObject{{"requested","Ctrl+Shift+1"},{"actual",QJsonArray{"Ctrl+Shift+1"}},{"bound",true},{"state","bound"}}},
+    {"window",QJsonObject{{"requested","Ctrl+Shift+2"},{"actual",QJsonArray{}},{"bound",false},{"state","shortcut_conflict"}}},
+    {"monitor",QJsonObject{{"requested","Ctrl+6"},{"actual",QJsonArray{"Ctrl+6"}},{"bound",true},{"state","bound"}}},
+    {"desktop",QJsonObject{{"requested","Ctrl+Shift+3"},{"actual",QJsonArray{"Meta+F3"}},{"bound",true},{"state","changed"},{"previous","Ctrl+Shift+3"},{"settings","System Settings"}}},
+    {"scroll",QJsonObject{{"requested","Ctrl+Alt+S"},{"actual",QJsonArray{}},{"bound",false},{"state","pending"}}},
+    {"edit",QJsonObject{{"requested","Ctrl+5"},{"actual",QJsonArray{"Ctrl+5"}},{"bound",true},{"state","bound"}}},
+    {"clipboard",QJsonObject{{"requested","Ctrl+4"},{"actual",QJsonArray{"Ctrl+4"}},{"bound",true},{"state","bound"}}},
+    {"regionencrypted",QJsonObject{{"requested","Ctrl+Shift+E"},{"actual",QJsonArray{"Ctrl+Shift+E"}},{"bound",true},{"state","bound"}}},
+    {"uploadfiles",QJsonObject{{"requested","Ctrl+Alt+U"},{"actual",QJsonArray{"Ctrl+Alt+U"}},{"bound",true},{"state","bound"}}},
+   }}};
+  editor->setStatus(catalogShortcuts);
+  putgd::test::settle(60);if(!save("06a-settings-shortcuts-states"))return 2;
+  catalogShortcuts=QJsonObject{{"holder","none"},{"available",false},{"bindings",QJsonObject{}}};
+  editor->setStatus(catalogShortcuts);
+  putgd::test::settle(60);if(!save("06b-settings-shortcuts-unavailable"))return 2;
+  catalogShortcuts=savedStatus;
+  editor->setStatus(savedStatus);
+  editor->setActions(savedDoc["actions"].toObject());
+  editor->setCommandReadiness(fixture.session.diagnostics()["capabilities"].toObject());
+  std::function<void(Error)> ready;
+  editor->setRecordingControl([&](bool active,std::function<void(Error)> reply){if(active)ready=std::move(reply);else if(reply)reply({});});
+  if(auto* btn=editor->findChild<QPushButton*>("recordMonitorShortcut")){btn->click();if(ready)ready({});putgd::test::settle(60);if(!save("06c-settings-shortcuts-recording"))return 2;editor->cancelRecording();}
+  editor->setRecordingControl([session=&fixture.session,editor](bool active,std::function<void(Error)> reply){session->setShortcutRecording(active,editor,std::move(reply));});
+  putgd::test::settle(40);}
+ settingsPage(tabs,"General");if(!save("07-settings-general"))return 2;
  // #2151: the three pages split from Capture, each from its title.
  // #2240: the local copies folder shows the catalog data folder; at enlarged text it reaches the page's
  // view only once the page has laid out, so wait for it before a shard claims the state.
