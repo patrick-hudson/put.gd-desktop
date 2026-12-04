@@ -284,14 +284,23 @@ private slots:
   editor->setHotkeyFromAgent("region","Ctrl+Shift+1",[&](Error e,bool){setSameErr=e;setSameDone=true;});
   QVERIFY(setSameDone);QVERIFY(!setSameErr);
   QCOMPARE(restoreCalls,1);QCOMPARE(checkCalls,0);
-  // Stale backend report for previous key stays pending until backend reports the new key (Sol A4).
+  // Stale backend report (even changed/conflict) for previous key stays pending until backend reports the new key (Sol A4).
   bool setNewDone=false;
   editor->setHotkeyFromAgent("region","Ctrl+Alt+9",[&](Error,bool){setNewDone=true;});
   QVERIFY(setNewDone);
   editor->setStatus({{"holder","kde"},{"available",true},{"bindings",QJsonObject{
-   {"region",QJsonObject{{"requested","Ctrl+Shift+1"},{"actual",QJsonArray{"Ctrl+Shift+1"}},{"bound",true},{"state","bound"}}}
+   {"region",QJsonObject{{"requested","Ctrl+Shift+1"},{"actual",QJsonArray{"Meta+F4"}},{"bound",true},{"state","changed"},{"previous","Ctrl+Shift+1"},{"settings","System Settings"}}}
   }}});
   QCOMPARE(rowFor("region")["state"].toString(),QString("pending"));
+  // Portal-managed changed row retains Check again instead of calling unsupported Restore (Sol A3).
+  editor->setStatus({{"holder","portal"},{"available",true},{"bindings",QJsonObject{
+   {"region",QJsonObject{{"requested","Ctrl+Alt+9"},{"actual",QJsonArray{"Meta+F7"}},{"bound",true},{"managed",true},{"state","changed"}}}
+  }}});
+  int portalRestoreBefore=restoreCalls,portalCheckBefore=checkCalls;
+  bool portalDone=false;
+  editor->setHotkeyFromAgent("region","Ctrl+Alt+9",[&](Error,bool){portalDone=true;});
+  QVERIFY(portalDone);
+  QCOMPARE(restoreCalls,portalRestoreBefore);QCOMPARE(checkCalls,portalCheckBefore+1);
   // Backend clear error on empty-config desktop-assigned row surfaces error in row and agent callback (Sol A2).
   editor->setClearBackendAction([&](const QString&,auto cb){cb({"shortcut_unavailable","Desktop refused clear",{}},{});});
   editor->setStatus({{"holder","kde"},{"available",true},{"bindings",QJsonObject{

@@ -51,19 +51,23 @@ public:
  static QString strv(const QStringList&);
 private:
  struct Job {QStringList arguments;std::function<void(int,QString)> done;};
+ struct PendingOp {quint64 gen=0;bool clear=false;std::function<void(Error)> reply;};
  void run(QStringList arguments,std::function<void(int,QString)> done={});
  void next();
  void apply();
  void reconcileRc();
  void reread();
  void report();
- void finishActionReply(const QString& action,const Error& error);
+ quint64 bumpActionGen(const QString& action);
+ void finishActionOp(const QString& action,quint64 gen,const Error& error);
  QString configDirectory_,rcPath_;QProcessEnvironment environment_;
  bool available_=false,paused_=false,applying_=false,reapply_=false;
+ quint64 opGen_=0;
  QHash<QString,QString> requested_;QHash<QString,QString> written_;QSet<QString> pending_;
  QSet<QString> settled_,desktopChanged_,commandEdited_,restoring_;
  QHash<QString,QString> lastApplied_,previous_,desktopKey_,restoreFailedKey_;
- QHash<QString,std::function<void(Error)>> actionReplies_;
+ QHash<QString,quint64> actionGen_,pendingWriteGen_,pendingClearGen_;
+ QHash<QString,PendingOp> pendingOps_;
  QHash<QString,QJsonObject> conflicts_;QHash<QString,QString> invalid_;
  QList<Keybind> keybinds_;QString rcError_,lastError_;
  QQueue<Job> jobs_;QProcess* process_=nullptr;

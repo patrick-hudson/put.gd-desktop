@@ -834,7 +834,8 @@ void ShortcutEditor::setStatus(const QJsonObject& status) {
     announce(QStringLiteral("%1 hotkey cleared").arg(label));
    }
   } else {
-   if (matchesRequested(entry, pendingAnnouncement_.key) && entry["bound"].toBool() && st != QLatin1String("pending") && err.isEmpty()) {
+   if (matchesRequested(entry, pendingAnnouncement_.key) && entry["bound"].toBool() &&
+       st != QLatin1String("pending") && st != QLatin1String("change_failed") && err.isEmpty()) {
     const auto shown = commandtext::boundHotkeys(entry).value(0, pendingAnnouncement_.key);
     const auto display = commandtext::hotkeyText(shown.isEmpty() ? pendingAnnouncement_.key : shown);
     pendingAnnouncement_ = {};
@@ -990,6 +991,39 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
 
  // Recording failed to start on this row: show its error while keeping the old key.
  const QString prepareErr = prepareErrors_.value(action);
+
+ // Stale report for a pending edit: never show an older changed/removed/conflict/refused/bound report as current (Sol A4).
+ const bool staleReport = !entry.isEmpty() && entry.contains("requested") && !matchesRequested(entry, draft) &&
+                          (userEditPending_.contains(action) || !draft.isEmpty());
+ if (staleReport) {
+  const qint64 elapsedMs = pendingSince_.contains(action) ? pendingSince_.value(action).elapsed() : 0;
+  p.shownKey = draft.isEmpty() ? QStringLiteral("Not set") : displayChord(draft);
+  p.canClear = !draft.isEmpty();
+  p.portalWithdraw = !draft.isEmpty() && portal;
+  if (elapsedMs >= 15000) {
+   p.state = QStringLiteral("unconfirmed");
+   p.reason = QStringLiteral("unconfirmed");
+   p.bindingNote = QStringLiteral("Hotkey not confirmed. Select Check again.");
+   p.bindingTone = QStringLiteral("danger");
+   p.countsAttention = true;
+   p.attentionCanFire = false;
+   p.attentionDanger = true;
+  } else {
+   p.state = QStringLiteral("pending");
+   p.activePending = true;
+   if (userEditPending_.contains(action)) {
+    p.bindingNote = QStringLiteral("Waiting for the desktop\u2026");
+    p.bindingTone = QStringLiteral("muted");
+    if (elapsedMs >= 2000) p.pendingPast2s = true;
+   } else if (elapsedMs >= 2000) {
+    p.bindingNote = QStringLiteral("Waiting for the desktop to confirm.");
+    p.bindingTone = QStringLiteral("muted");
+    p.pendingPast2s = true;
+   }
+  }
+  if (!draft.isEmpty() && !cmdNote.isEmpty()) { p.commandNote = cmdNote; p.commandReason = cmdReason; }
+  return p;
+ }
 
  // Desktop-changed or desktop-removed states (KDE System Settings, Budgie Control Center, Portal ShortcutsChanged).
  if (backendState == QLatin1String("changed")) {
@@ -1223,19 +1257,7 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
   return p;
  }
 
- // Healthy bound / managed key (Sol A4: never confirm a stale report whose requested key disagrees with our pending draft).
- const bool staleReport = !draft.isEmpty() && !entry.isEmpty() && entry.contains("requested") && !matchesRequested(entry, draft);
- if (staleReport) {
-  p.state = QStringLiteral("pending");
-  p.activePending = true;
-  if (pendingSince_.contains(action) && pendingSince_[action].elapsed() >= 2000) {
-   p.pendingPast2s = true;
-   p.bindingNote = QStringLiteral("Waiting for the desktop to confirm.");
-   p.bindingTone = QStringLiteral("muted");
-  }
-  if (!cmdNote.isEmpty()) { p.commandNote = cmdNote; p.commandReason = cmdReason; }
-  return p;
- }
+ // Healthy bound / managed key.
  if (entry["bound"].toBool() && errorCode.isEmpty()) {
   if (portal || entry["managed"].toBool()) {
    p.state = QStringLiteral("managed");
@@ -1556,6 +1578,11 @@ void ShortcutEditor::startRecording(const QString& action) {
  if (!rows_.contains(action) || wholePageUnavailable()) return;
  if (!recordingAction_.isEmpty()) finishRecording(false);
 
+ // Preserve whether this row had a restorable desktop override before pausing puts KDE/Budgie in "recording" (Sol A3).
+ const auto pre = computeRow(action);
+ recordingActionNeedsRestore_ = pre.canRestore && !pre.previous.isEmpty();
+ recordingActionRestoreTarget_ = recordingActionNeedsRestore_ ? pre.previous : QString{};
+
  prepareErrors_.remove(action);
  recordingAction_ = action;
  recordingReady_ = false;
@@ -1600,8 +1627,11 @@ void ShortcutEditor::cancelRecording() {
  if (!recordingAction_.isEmpty()) finishRecording(true);
 }
 
-void ShortcutEditor::finishRecording(bool announceCancel, const QString& prepareError) {
- if (recordingAction_.isEmpty()) return;
+void ShortcutEditor::finishRecording(bool announceCancel, const QString& prepareError, std::function<void()> afterResume) {
+ if (recordingAction_.isEmpty()) {
+  if (afterResume) afterResume();
+  return;
+ }
  const QString endedAction = recordingAction_;
  if (pendingMouseFocusCancel_) {
   if (auto* button = qobject_cast<QPushButton*>(QApplication::focusWidget())) {
@@ -1618,6 +1648,8 @@ void ShortcutEditor::finishRecording(bool announceCancel, const QString& prepare
  ++recordingGeneration_;
  recordingReady_ = false;
  recordingPreparingShown_ = false;
+ recordingActionNeedsRestore_ = false;
+ recordingActionRestoreTarget_.clear();
  pendingMouseFocusCancel_ = false;
  recordingAction_.clear();
  recordingRefusal_.clear();
@@ -1636,11 +1668,15 @@ void ShortcutEditor::finishRecording(bool announceCancel, const QString& prepare
  if (recordingControl_) {
   QPointer<ShortcutEditor> guard(this);
   const auto generation = recordingGeneration_;
-  recordingControl_(false, [guard, generation](Error error) {
-   if (guard && generation == guard->recordingGeneration_ && error && error.code != QLatin1String("shortcut_recording_interrupted")) {
+  recordingControl_(false, [guard, generation, afterResume = std::move(afterResume)](Error error) mutable {
+   if (!guard || generation != guard->recordingGeneration_) return;
+   if (error && error.code != QLatin1String("shortcut_recording_interrupted")) {
     guard->announce(QStringLiteral("Couldn't restore hotkeys: ") + endSentence(error.message));
    }
+   if (afterResume) afterResume();
   });
+ } else if (afterResume) {
+  afterResume();
  }
 }
 
@@ -1786,6 +1822,8 @@ void ShortcutEditor::triggerCheck(std::function<void(Error)> done) {
    ++recordingGeneration_;
    recordingReady_ = false;
    recordingPreparingShown_ = false;
+   recordingActionNeedsRestore_ = false;
+   recordingActionRestoreTarget_.clear();
    pendingMouseFocusCancel_ = false;
    recordingAction_.clear();
    recordingRefusal_.clear();
@@ -1807,7 +1845,7 @@ void ShortcutEditor::triggerCheck(std::function<void(Error)> done) {
  run();
 }
 
-void ShortcutEditor::triggerRestore(const QString& action, std::function<void(Error)> done) {
+void ShortcutEditor::triggerRestore(const QString& action, std::function<void(Error)> done, const QString& forcedTarget) {
  auto* r = rows_.value(action);
  if (!r) {
   if (done) done({"invalid_request", "Unknown hotkey action.", {}});
@@ -1815,7 +1853,8 @@ void ShortcutEditor::triggerRestore(const QString& action, std::function<void(Er
  }
  if (!recordingAction_.isEmpty()) cancelRecording();
  const auto p = computeRow(action);
- if (!p.canRestore || p.previous.isEmpty()) {
+ const QString target = !forcedTarget.isEmpty() ? forcedTarget : (p.canRestore ? p.previous : QString{});
+ if (target.isEmpty()) {
   if (done) done({"invalid_request", "This hotkey has no previous key to restore.", {}});
   return;
  }
@@ -1823,7 +1862,6 @@ void ShortcutEditor::triggerRestore(const QString& action, std::function<void(Er
   if (done) done({"unsupported", "This desktop does not support restoring hotkeys.", {}});
   return;
  }
- const QString target = p.previous;
  const quint64 editGen = ++r->editGeneration;
  userEditPending_.insert(action);
  QElapsedTimer t;
@@ -2013,15 +2051,27 @@ bool ShortcutEditor::eventFilter(QObject* object, QEvent* event) {
    t.start();
    pendingSince_.insert(action, t);
    pendingAnnouncement_ = {action, text, false, false};
-   const auto currentState = status_["bindings"].toObject()[action].toObject()["state"].toString();
-   const bool needsExplicitRestore = currentState == QLatin1String("changed") || currentState == QLatin1String("removed") || currentState == QLatin1String("change_failed");
-   finishRecording(false);
-   if (auto* row = rows_.value(action)) {
+   const bool needsExplicitRestore = recordingActionNeedsRestore_;
+   const QString restoreTarget = recordingActionRestoreTarget_;
+   auto* row = rows_.value(action);
+   if (row && row->bridge->text() != text) {
+    finishRecording(false);
     ++row->editGeneration;
-    if (row->bridge->text() != text) row->bridge->setText(text);
-    else if (needsExplicitRestore && restoreAction_) triggerRestore(action); // Re-recording original key on desktop-overridden row restores it (Sol A3).
-    else if (refreshAction_) triggerCheck();
+    row->bridge->setText(text);
     row->keyButton->setFocus(Qt::OtherFocusReason);
+   } else if (row) {
+    ++row->editGeneration;
+    // Wait for recording resume to finish before restoring or rechecking on KDE/Budgie (Sol A3).
+    std::function<void()> followUp;
+    if (needsExplicitRestore && restoreAction_) {
+     followUp = [guard = QPointer<ShortcutEditor>(this), action, restoreTarget]{ if (guard) guard->triggerRestore(action, {}, restoreTarget); };
+    } else if (refreshAction_) {
+     followUp = [guard = QPointer<ShortcutEditor>(this)]{ if (guard) guard->triggerCheck(); };
+    }
+    finishRecording(false, {}, std::move(followUp));
+    row->keyButton->setFocus(Qt::OtherFocusReason);
+   } else {
+    finishRecording(false);
    }
   }
  }
@@ -2121,33 +2171,54 @@ void ShortcutEditor::setHotkeyFromAgent(const QString& action, const QString& po
   if (reply) reply({"shortcut_duplicate", QStringLiteral("%1 already uses %2.").arg(Settings::actionLabel(dup), commandtext::hotkeyText(canonical)), {{"action", dup}}}, false);
   return;
  }
- cancelRecording();
- prepareErrors_.remove(action);
- ++rows_[action]->editGeneration;
- userEditPending_.insert(action);
- QElapsedTimer t;
- t.start();
- pendingSince_.insert(action, t);
- pendingAnnouncement_ = {action, canonical, false, false};
+ const auto preRow = computeRow(action);
+ const bool needsExplicitRestore = (recordingAction_ == action)
+  ? recordingActionNeedsRestore_
+  : (preRow.canRestore && !preRow.previous.isEmpty());
+ const QString restoreTarget = (recordingAction_ == action)
+  ? recordingActionRestoreTarget_
+  : (needsExplicitRestore ? preRow.previous : QString{});
+ const bool wasRecording = !recordingAction_.isEmpty();
  auto* bridge = rows_[action]->bridge;
  if (bridge->text() != canonical) {
+  cancelRecording();
+  prepareErrors_.remove(action);
+  ++rows_[action]->editGeneration;
+  userEditPending_.insert(action);
+  QElapsedTimer t;
+  t.start();
+  pendingSince_.insert(action, t);
+  pendingAnnouncement_ = {action, canonical, false, false};
   bridge->setText(canonical);
   refreshAll();
   if (reply) reply({}, true);
   return;
  }
- const auto currentState = status_["bindings"].toObject()[action].toObject()["state"].toString();
- const bool needsExplicitRestore = currentState == QLatin1String("changed") || currentState == QLatin1String("removed") || currentState == QLatin1String("change_failed");
- refreshAll();
- if (needsExplicitRestore && restoreAction_) {
-  triggerRestore(action, [reply = std::move(reply)](Error err) mutable { if (reply) reply(err, false); });
+ auto finishSameKey = [guard = QPointer<ShortcutEditor>(this), action, canonical, needsExplicitRestore, restoreTarget, reply = std::move(reply)]() mutable {
+  if (!guard || !guard->rows_.contains(action)) { if (reply) reply({"ui_view_closed", "Settings closed while updating the hotkey.", {}}, false); return; }
+  guard->prepareErrors_.remove(action);
+  ++guard->rows_[action]->editGeneration;
+  guard->userEditPending_.insert(action);
+  QElapsedTimer t;
+  t.start();
+  guard->pendingSince_.insert(action, t);
+  guard->pendingAnnouncement_ = {action, canonical, false, false};
+  guard->refreshAll();
+  if (needsExplicitRestore && guard->restoreAction_) {
+   guard->triggerRestore(action, [reply = std::move(reply)](Error err) mutable { if (reply) reply(err, false); }, restoreTarget);
+   return;
+  }
+  if (guard->refreshAction_) {
+   guard->triggerCheck([reply = std::move(reply)](Error err) mutable { if (reply) reply(err, false); });
+   return;
+  }
+  if (reply) reply({}, false);
+ };
+ if (wasRecording) {
+  finishRecording(false, {}, std::move(finishSameKey));
   return;
  }
- if (refreshAction_) {
-  triggerCheck([reply = std::move(reply)](Error err) mutable { if (reply) reply(err, false); });
-  return;
- }
- if (reply) reply({}, false);
+ finishSameKey();
 }
 
 void ShortcutEditor::clearHotkeyFromAgent(const QString& action, std::function<void(Error, bool)> reply) {

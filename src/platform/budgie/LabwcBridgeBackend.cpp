@@ -163,7 +163,15 @@ LabwcBridgeBackend::LabwcBridgeBackend(QObject* parent,QString configDirectory):
  connect(&watcher_,&QFileSystemWatcher::directoryChanged,this,[this]{if(!watcher_.files().contains(rcPath_)&&QFileInfo::exists(rcPath_))watcher_.addPath(rcPath_);reread();});
  connect(&watcher_,&QFileSystemWatcher::fileChanged,this,[this]{if(!watcher_.files().contains(rcPath_)&&QFileInfo::exists(rcPath_))watcher_.addPath(rcPath_);reread();});
  poll_.setInterval(500);connect(&poll_,&QTimer::timeout,this,[this]{reread();});
- patience_.setSingleShot(true);connect(&patience_,&QTimer::timeout,this,[this]{poll_.stop();for(const auto& a:pending_.values())finishActionReply(a,{"shortcut_unavailable","Budgie's labwc bridge hasn't applied this hotkey yet.",{}});report();});
+ patience_.setSingleShot(true);connect(&patience_,&QTimer::timeout,this,[this]{
+  poll_.stop();
+  for(const auto& a:pending_.values())finishActionOp(a,pendingWriteGen_.value(a),{"shortcut_unavailable","Budgie's labwc bridge hasn't applied this hotkey yet.",{}});
+  for(auto it=pendingClearGen_.begin();it!=pendingClearGen_.end();){
+   const auto a=it.key();const auto gen=it.value();it=pendingClearGen_.erase(it);
+   finishActionOp(a,gen,{"shortcut_unavailable","Budgie's labwc bridge hasn't removed this hotkey yet.",{}});
+  }
+  report();
+ });
  reread();
 }
 LabwcBridgeBackend::~LabwcBridgeBackend(){if(process_){process_->disconnect(this);process_->kill();process_->waitForFinished(1000);delete process_;}}
@@ -177,15 +185,32 @@ void LabwcBridgeBackend::next(){
  connect(process_,&QProcess::errorOccurred,this,[this,finish](QProcess::ProcessError error){if(error==QProcess::FailedToStart){lastError_="gsettings could not start";finish(-1);}});
  process_->start();
 }
-void LabwcBridgeBackend::finishActionReply(const QString& action,const Error& error){
- if(auto reply=actionReplies_.take(action))reply(error);
+quint64 LabwcBridgeBackend::bumpActionGen(const QString& action){
+ const quint64 gen=++opGen_;
+ actionGen_[action]=gen;
+ pendingWriteGen_.remove(action);
+ pendingClearGen_.remove(action);
+ if(pendingOps_.contains(action)){
+  auto op=pendingOps_.take(action);
+  if(op.reply)op.reply({"shortcut_recording_interrupted","Replaced by a newer request.",{}});
+ }
+ return gen;
+}
+void LabwcBridgeBackend::finishActionOp(const QString& action,quint64 gen,const Error& error){
+ auto it=pendingOps_.find(action);
+ if(it==pendingOps_.end()||it->gen!=gen)return;
+ auto reply=std::move(it->reply);
+ pendingOps_.erase(it);
+ if(reply)reply(error);
 }
 void LabwcBridgeBackend::bind(const QHash<QString,QString>& desired){
  for(auto it=desired.cbegin();it!=desired.cend();++it){
   if(requested_.contains(it.key())&&requested_.value(it.key())!=it.value()){
+   bumpActionGen(it.key());
    desktopChanged_.remove(it.key());commandEdited_.remove(it.key());previous_.remove(it.key());desktopKey_.remove(it.key());settled_.remove(it.key());restoring_.remove(it.key());restoreFailedKey_.remove(it.key());
   }
  }
+ for(const auto& oldKey:requested_.keys())if(!desired.contains(oldKey))bumpActionGen(oldKey);
  requested_.clear();for(auto it=desired.cbegin();it!=desired.cend();++it)if(validAction(it.key()))requested_.insert(it.key(),it.value());
  if(paused_){report();return;}
  apply();
@@ -202,7 +227,8 @@ void LabwcBridgeBackend::restoreShortcut(const QString& action,std::function<voi
  // Keep desktopKey_/previous_ until apply() confirms there is no conflict, so a conflicting Restore preserves the live desktop entry.
  restoreFailedKey_.remove(action);
  restoring_.insert(action);
- if(reply){finishActionReply(action,{"shortcut_recording_interrupted","Replaced by a newer request.",{}});actionReplies_.insert(action,std::move(reply));}
+ const auto gen=bumpActionGen(action);
+ if(reply)pendingOps_.insert(action,{gen,false,std::move(reply)});
  apply();
 }
 void LabwcBridgeBackend::clearShortcut(const QString& action,std::function<void(Error)> reply){
@@ -210,7 +236,9 @@ void LabwcBridgeBackend::clearShortcut(const QString& action,std::function<void(
  if(paused_){if(reply)reply({"shortcut_recording_interrupted","Stop recording before clearing a hotkey.",{}});return;}
  requested_[action]=QString{};
  desktopChanged_.remove(action);commandEdited_.remove(action);previous_.remove(action);desktopKey_.remove(action);settled_.remove(action);restoring_.remove(action);restoreFailedKey_.remove(action);
- if(reply){finishActionReply(action,{"shortcut_recording_interrupted","Replaced by a newer request.",{}});actionReplies_.insert(action,std::move(reply));}
+ pending_.remove(action);
+ const auto gen=bumpActionGen(action);
+ if(reply)pendingOps_.insert(action,{gen,true,std::move(reply)});
  apply();
 }
 void LabwcBridgeBackend::reconcileRc(){
@@ -218,17 +246,21 @@ void LabwcBridgeBackend::reconcileRc(){
  if(!rcError_.isEmpty()||paused_)return;
  for(auto it=requested_.cbegin();it!=requested_.cend();++it){
   const auto& action=it.key();
-  if(!settled_.contains(action)||pending_.contains(action)||conflicts_.contains(action)||invalid_.contains(action)||restoring_.contains(action))continue;
+  if(pending_.contains(action)||pendingClearGen_.contains(action)||invalid_.contains(action)||restoring_.contains(action))continue;
+  // Reconcile live preserved entries independently of whether the requested key currently conflicts (Sol R2-1).
+  if(!settled_.contains(action)&&!desktopChanged_.contains(action)&&!restoreFailedKey_.contains(action))continue;
   std::optional<Keybind> found;
   for(const auto& keybind:keybinds_)if(keybind.bridge==ownPrefix+action){found=keybind;break;}
   const auto prev=previous_.contains(action)?previous_.value(action):lastApplied_.value(action,it.value());
   if(!found||found->key.isEmpty()||found->key==QLatin1String("undefined")){
-   desktopChanged_.insert(action);commandEdited_.remove(action);desktopKey_.remove(action);previous_[action]=prev;
+   desktopChanged_.insert(action);commandEdited_.remove(action);desktopKey_.remove(action);restoreFailedKey_.remove(action);conflicts_.remove(action);previous_[action]=prev;
   }else if(found->command!=trigger(action)){
-   desktopChanged_.insert(action);commandEdited_.insert(action);desktopKey_.remove(action);previous_[action]=prev;
+   desktopChanged_.insert(action);commandEdited_.insert(action);desktopKey_.remove(action);restoreFailedKey_.remove(action);conflicts_.remove(action);previous_[action]=prev;
   }else if(normalizedLabwcKey(found->key)!=normalizedLabwcKey(written_.value(action))){
+   const bool movedInControlCenter=desktopKey_.contains(action)&&normalizedLabwcKey(found->key)!=normalizedLabwcKey(desktopKey_.value(action));
    desktopChanged_.insert(action);commandEdited_.remove(action);desktopKey_[action]=found->key;previous_[action]=prev;
-  }else{
+   if(movedInControlCenter){restoreFailedKey_.remove(action);conflicts_.remove(action);}
+  }else if(!conflicts_.contains(action)){
    desktopChanged_.remove(action);commandEdited_.remove(action);desktopKey_.remove(action);previous_.remove(action);restoreFailedKey_.remove(action);
   }
  }
@@ -240,7 +272,7 @@ void LabwcBridgeBackend::apply(){
  available_=QFileInfo::exists(rcPath_);
  if(!available_){
   lastError_="Budgie's labwc configuration "+rcPath_+" does not exist";
-  for(const auto& a:actionReplies_.keys())finishActionReply(a,{"shortcut_unavailable",lastError_,{}});
+  for(const auto& a:pendingOps_.keys())finishActionOp(a,pendingOps_.value(a).gen,{"shortcut_unavailable",lastError_,{}});
   restoring_.clear();report();return;
  }
  // Reconcile external rc.xml edits BEFORE entering applying_ and building the write plan (Sol B5).
@@ -250,7 +282,7 @@ void LabwcBridgeBackend::apply(){
  run({"get",schema,"custom-keybindings"},[this](int code,QString out){
   if(code!=0){
    available_=false;applying_=false;
-   for(const auto& a:actionReplies_.keys())finishActionReply(a,{"shortcut_unavailable",lastError_.isEmpty()?QStringLiteral("Budgie's shortcut bridge did not answer."):lastError_,{}});
+   for(const auto& a:pendingOps_.keys())finishActionOp(a,pendingOps_.value(a).gen,{"shortcut_unavailable",lastError_.isEmpty()?QStringLiteral("Budgie's shortcut bridge did not answer."):lastError_,{}});
    restoring_.clear();report();return;
   }
   // A pause acknowledged while this read was queued wins: no key may reach rc.xml while recording.
@@ -259,26 +291,29 @@ void LabwcBridgeBackend::apply(){
   QStringList ours;QStringList removed;
   for(const auto& path:current)if(path.startsWith(basePath+ownPrefix))removed.append(path);
   auto actions=requested_.keys();std::sort(actions.begin(),actions.end());
-  QStringList clearedNow;
+  auto batchError=std::make_shared<bool>(false);
+  auto trackWrite=[batchError](int writeCode,QString){if(writeCode!=0)*batchError=true;};
+  QList<QPair<QString,quint64>> clearedNow;
   for(const auto& action:std::as_const(actions)){
    const auto requested=requested_.value(action);const auto path=pathFor(action);
+   const auto gen=actionGen_.value(action);
    const bool isRestore=restoring_.contains(action);
    // Respect keys the user changed or removed in Budgie Control Center unless explicitly restoring them.
    if(!isRestore&&desktopChanged_.contains(action)){
     if(!desktopKey_.value(action).isEmpty()){
      removed.removeAll(path);ours.append(path);
      const auto gtk=gtkAccelerator(portableFromLabwc(desktopKey_.value(action)));
-     if(!gtk.isEmpty()){const auto entry=entrySchema+':'+path;run({"set",entry,"binding",quoted(gtk)});}
+     if(!gtk.isEmpty()){const auto entry=entrySchema+':'+path;run({"set",entry,"binding",quoted(gtk)},trackWrite);}
     }else if(commandEdited_.contains(action)&&current.contains(path)){
      removed.removeAll(path);ours.append(path);
     }
     continue;
    }
-   if(requested.isEmpty()){written_.remove(action);pending_.remove(action);settled_.remove(action);restoring_.remove(action);clearedNow.append(action);continue;}
+   if(requested.isEmpty()){written_.remove(action);pending_.remove(action);pendingWriteGen_.remove(action);settled_.remove(action);restoring_.remove(action);clearedNow.append({action,gen});continue;}
    QString error;const auto gtk=gtkAccelerator(requested,&error);
    if(gtk.isEmpty()){
-    invalid_.insert(action,error);written_.remove(action);pending_.remove(action);restoring_.remove(action);
-    finishActionReply(action,{"shortcut_invalid",error,{}});continue;
+    invalid_.insert(action,error);written_.remove(action);pending_.remove(action);pendingWriteGen_.remove(action);restoring_.remove(action);
+    finishActionOp(action,gen,{"shortcut_invalid",error,{}});continue;
    }
    // The bridge never checks conflicts; Budgie's own Print keys must survive.
    const auto wanted=normalizedLabwcKey(labwcKey(gtk));
@@ -292,29 +327,39 @@ void LabwcBridgeBackend::apply(){
      removed.removeAll(path);ours.append(path);
      desktopChanged_.insert(action);desktopKey_[action]=liveOwn->key;restoreFailedKey_[action]=owner->key;
     }else{
-     written_.remove(action);pending_.remove(action);
+     written_.remove(action);pending_.remove(action);pendingWriteGen_.remove(action);
     }
     restoring_.remove(action);
-    finishActionReply(action,{"shortcut_conflict","That key is already used by another shortcut.",{}});
+    finishActionOp(action,gen,{"shortcut_conflict","That key is already used by another shortcut.",{}});
     continue;
    }
    desktopChanged_.remove(action);commandEdited_.remove(action);desktopKey_.remove(action);restoreFailedKey_.remove(action);settled_.remove(action);
    removed.removeAll(path);ours.append(path);
    const auto entry=entrySchema+':'+path;
    const auto label=labels.value(action,Settings::actionLabel(action));
-   run({"set",entry,"name",quoted("put.gd: "+(label.isEmpty()?action:label))});
-   run({"set",entry,"command",quoted(trigger(action))});
-   run({"set",entry,"binding",quoted(gtk)});
-   written_.insert(action,labwcKey(gtk));pending_.insert(action);
+   run({"set",entry,"name",quoted("put.gd: "+(label.isEmpty()?action:label))},trackWrite);
+   run({"set",entry,"command",quoted(trigger(action))},trackWrite);
+   run({"set",entry,"binding",quoted(gtk)},trackWrite);
+   written_.insert(action,labwcKey(gtk));pending_.insert(action);pendingWriteGen_[action]=gen;
   }
   // Removal clears binding and command, drops the path, then resets the keys.
-  for(const auto& path:removed){const auto entry=entrySchema+':'+path;run({"set",entry,"binding","''"});run({"set",entry,"command","''"});}
-  run({"set",schema,"custom-keybindings",strv(others+ours)});
-  for(const auto& path:removed)run({"reset-recursively",entrySchema+':'+path});
-  run({"get",schema,"custom-keybindings"},[this,clearedNow](int code,QString){
+  for(const auto& path:removed){const auto entry=entrySchema+':'+path;run({"set",entry,"binding","''"},trackWrite);run({"set",entry,"command","''"},trackWrite);}
+  run({"set",schema,"custom-keybindings",strv(others+ours)},trackWrite);
+  for(const auto& path:removed)run({"reset-recursively",entrySchema+':'+path},trackWrite);
+  run({"get",schema,"custom-keybindings"},[this,clearedNow,batchError](int code,QString out){
    applying_=false;
-   for(const auto& a:clearedNow)finishActionReply(a,code==0?Error{}:Error{"shortcut_unavailable","Budgie did not accept clearing that hotkey.",{}});
-   if(!pending_.isEmpty()||!conflicts_.isEmpty()){poll_.start();patience_.start(patienceMs);}
+   const auto actualPaths=parseStrv(out);
+   // Verify intermediate writes, final custom-keybindings contents, and live rc.xml disappearance before resolving Clear (Sol B2 / R2-2).
+   for(const auto& pair:clearedNow){
+    const auto& a=pair.first;const auto gen=pair.second;
+    if(actionGen_.value(a)!=gen)continue;
+    if(code!=0||*batchError||actualPaths.contains(pathFor(a))){
+     finishActionOp(a,gen,{"shortcut_unavailable","Budgie did not accept clearing that hotkey.",{}});
+    }else{
+     pendingClearGen_[a]=gen;
+    }
+   }
+   if(!pending_.isEmpty()||!pendingClearGen_.isEmpty()||!conflicts_.isEmpty()){poll_.start();patience_.start(patienceMs);}
    reread();if(reapply_)apply();
   });
  });
@@ -337,14 +382,25 @@ void LabwcBridgeBackend::reread(){
   const auto action=*it;bool found=false;
   for(const auto& keybind:keybinds_)if(keybind.bridge==ownPrefix+action&&keybind.command==trigger(action)&&normalizedLabwcKey(keybind.key)==normalizedLabwcKey(written_.value(action)))found=true;
   if(found){
-   it=pending_.erase(it);settled_.insert(action);lastApplied_[action]=requested_.value(action);
-   desktopChanged_.remove(action);commandEdited_.remove(action);previous_.remove(action);desktopKey_.remove(action);restoring_.remove(action);restoreFailedKey_.remove(action);
-   finishActionReply(action,{});
+   it=pending_.erase(it);
+   const auto gen=pendingWriteGen_.take(action);
+   if(gen==actionGen_.value(action)){
+    settled_.insert(action);lastApplied_[action]=requested_.value(action);
+    desktopChanged_.remove(action);commandEdited_.remove(action);previous_.remove(action);desktopKey_.remove(action);restoring_.remove(action);restoreFailedKey_.remove(action);
+    finishActionOp(action,gen,{});
+   }
   }else ++it;
+ }
+ if(rcError_.isEmpty())for(auto it=pendingClearGen_.begin();it!=pendingClearGen_.end();){
+  const auto action=it.key();const auto gen=it.value();
+  if(gen!=actionGen_.value(action)){it=pendingClearGen_.erase(it);continue;}
+  bool stillPresent=false;
+  for(const auto& keybind:keybinds_)if(keybind.bridge==ownPrefix+action&&!keybind.key.isEmpty()&&keybind.key!="undefined")stillPresent=true;
+  if(!stillPresent){it=pendingClearGen_.erase(it);finishActionOp(action,gen,{});}else ++it;
  }
  // Once our own write settled, watch rc.xml for edits made in Budgie Control Center.
  if(!applying_)reconcileRc();
- if(pending_.isEmpty()){poll_.stop();patience_.stop();}
+ if(pending_.isEmpty()&&pendingClearGen_.isEmpty()){poll_.stop();patience_.stop();}
  report();
 }
 void LabwcBridgeBackend::report(){emit changed();}
@@ -366,9 +422,9 @@ QJsonObject LabwcBridgeBackend::status()const{
    entry["state"]="change_failed";entry["bound"]=true;entry["previous"]=previous_.value(action,lastApplied_.value(action,requested));entry["settings"]="Budgie Control Center";
    if(conflicts_.contains(action))entry["conflict"]=conflicts_.value(action);
   }
+  else if(commandEdited_.contains(action)||(!actual.isEmpty()&&!commandMatches)){entry["state"]="removed";entry["reason"]="command_changed";entry["previous"]=previous_.value(action,lastApplied_.value(action,requested));entry["settings"]="Budgie Control Center";entry["actual"]=QJsonArray{};}
   else if(conflicts_.contains(action)){entry["state"]="shortcut_conflict";entry["error"]="Budgie already uses this key";entry["conflict"]=conflicts_.value(action);}
   else if(pending_.contains(action)||(applying_&&!settled_.contains(action))){entry["state"]="pending";if(!patience_.isActive()&&!applying_)entry["error"]="Budgie's labwc bridge hasn't applied this hotkey yet. It starts 10 seconds after login.";}
-  else if(commandEdited_.contains(action)||(!actual.isEmpty()&&!commandMatches)){entry["state"]="removed";entry["reason"]="command_changed";entry["previous"]=previous_.value(action,lastApplied_.value(action,requested));entry["settings"]="Budgie Control Center";entry["actual"]=QJsonArray{};}
   else if(desktopChanged_.contains(action)){
    entry["previous"]=previous_.value(action,lastApplied_.value(action,requested));entry["settings"]="Budgie Control Center";
    if(!actual.isEmpty()){entry["state"]="changed";entry["bound"]=true;}else entry["state"]="removed";

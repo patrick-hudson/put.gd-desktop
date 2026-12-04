@@ -155,6 +155,18 @@ private slots:
   QCOMPARE(restoreErr.code,QString("shortcut_conflict"));
   QCOMPARE(backend.status()["region"].toObject()["state"].toString(),QString("change_failed"));
   QCOMPARE(backend.status()["region"].toObject()["bound"].toBool(),true);
+  // Sol R2-1: while the requested key still conflicts, editing the preserved entry's command & key
+  // must reconcile immediately so a subsequent apply() never rewrites the stale cached binding.
+  const QString conflictEditedCmdRc=QStringLiteral("<?xml version=\"1.0\"?>\n<labwc_config>\n<keyboard>"
+   "<keybind key=\"W-F5\" bridge=\"customputgdregion\"><action name=\"Execute\" command=\"notify-send hi\"/></keybind>"
+   "<keybind key=\"C-S-1\" bridge=\"otherapp\"><action name=\"Execute\" command=\"xterm\"/></keybind>"
+   "</keyboard>\n</labwc_config>\n");
+  writeRc(conflictEditedCmdRc);
+  PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["reason"].toString(),QString("command_changed"));
+  QFile::remove(store_+".log");
+  backend.rebind();
+  PUTGD_TRY_VERIFY(QFile::exists(store_+".log"));
+  {QFile f(store_+".log");const QByteArray log=f.open(QIODevice::ReadOnly)?f.readAll():QByteArray();QVERIFY2(!log.contains("set org.buddiesofbudgie.settings-daemon.plugins.media-keys.custom-keybinding:/org/buddiesofbudgie/settings-daemon/plugins/media-keys/custom-keybindings/customputgdregion/ binding"),log.constData());}
   // Command-edited entry survives a pause/resume cycle without its binding being cleared (Sol B3).
   writeRc(editedCmdRc);
   PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["reason"].toString(),QString("command_changed"));
@@ -166,6 +178,20 @@ private slots:
   QVERIFY2(!pauseLog.contains("customputgdregion"),pauseLog.constData());
   bool resumed=false;backend.setPaused(false,[&](Error){resumed=true;});
   PUTGD_TRY_VERIFY(resumed);
+  // Sol B2 + R2-2: Clear waits for rc.xml disappearance and cannot be settled by an earlier Restore.
+  writeRc(changedRc);
+  PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["state"].toString(),QString("changed"));
+  Error oldRestoreErr;bool oldRestoreDone=false;
+  backend.restoreShortcut("region",[&](Error e){oldRestoreErr=e;oldRestoreDone=true;});
+  Error clearErr;bool clearDone=false;
+  backend.clearShortcut("region",[&](Error e){clearErr=e;clearDone=true;});
+  QVERIFY(oldRestoreDone);QCOMPARE(oldRestoreErr.code,QString("shortcut_recording_interrupted"));
+  // Old Restore's key appearing in rc.xml must not resolve Clear.
+  writeRc(boundRc);
+  PUTGD_COMPARE_STEADY(clearDone,false,100);
+  // Once rc.xml drops the binding, Clear resolves cleanly.
+  writeRc(emptyRc);
+  PUTGD_TRY_VERIFY(clearDone);QVERIFY(!clearErr);
  }
 };
 QTEST_GUILESS_MAIN(LabwcBridgeTest)

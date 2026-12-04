@@ -125,12 +125,14 @@ private slots:
   fake_->omitShortcut=false;fake_->returnUnassigned=false;
   shortcuts.rebind();
   QVERIFY(putgd::test::waitFor([&]{return state(shortcuts)=="bound";},5000));
-  // Healthy session rebind() uses ListShortcuts instead of reopening the consent dialog (Sol B8).
+  // Healthy session rebind() uses ListShortcuts instead of reopening the consent dialog, and coalesces concurrent calls (Sol B8).
   const int bindsBeforeList=fake_->bindCalls.load();
   const int listsBefore=fake_->listCalls.load();
   shortcuts.rebind();
+  shortcuts.rebind();
   QVERIFY(putgd::test::waitFor([&]{return fake_->listCalls.load()==listsBefore+1&&state(shortcuts)=="changed";},5000));
   QCOMPARE(fake_->bindCalls.load(),bindsBeforeList);
+  QCOMPARE(fake_->listCalls.load(),listsBefore+1);
   QCOMPARE(shortcuts.status()["region"].toObject()["actual"].toArray(),QJsonArray{"Meta+F9"});
   // bind() with the same map is a no-op while bound, so it does not re-open the portal dialog.
   const int beforeNoop=fake_->bindCalls.load();

@@ -163,6 +163,8 @@ void PortalGlobalShortcuts::bind(const QHash<QString,QString>& desired){
 }
 void PortalGlobalShortcuts::rebind(){
  if(paused_)return;
+ // Coalesce concurrent healthy ListShortcuts checks instead of tearing down the session (Sol B8).
+ if(stage_=="list"&&!session_.isEmpty()&&!declined_&&error_.isEmpty())return;
  // Refresh a healthy session non-interactively via ListShortcuts so window activation / Check again
  // never reopens the desktop consent dialog; recreate only when declined, failed, closed, or unassigned (Sol B8).
  bool anyUnassigned=false;

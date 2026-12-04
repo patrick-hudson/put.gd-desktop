@@ -55,6 +55,7 @@ public:
  QList<KdeKeySequence> forcedActual;
  bool forceActual = false;
  int forceActualOnce = 0;
+ bool failShortcutKeys = false;
  int setters = 0, componentRequests = 0;
  bool holdComponents = false;
  QList<QDBusMessage> heldComponents;
@@ -67,6 +68,7 @@ public slots:
  void doRegister(const QStringList& id) { registered.append(id); }
  void setInactive(const QStringList& id) { inactive.append(id); active.remove(id.value(1)); }
  QList<putgd::KdeKeySequence> shortcutKeys(const QStringList& id) {
+  if (failShortcutKeys) { sendErrorReply(QDBusError::Failed, "Synthetic shortcutKeys failure"); return {}; }
   return saved.contains(id.value(1)) ? saved.value(id.value(1)) : active.value(id.value(1));
  }
  QList<putgd::KdeKeySequence> setShortcutKeys(const QStringList& id,
@@ -142,7 +144,7 @@ private slots:
   keyboard_.layout = 0; keyboard_.requests = 0; keyboard_.holdNext = false; keyboard_.failQueries = false;
   QVERIFY(keyboard_.held.isEmpty());
   accel_.active.clear(); accel_.saved.clear(); accel_.inactive.clear(); accel_.registered.clear();
-  accel_.forcedActual.clear(); accel_.forceActual = false;
+  accel_.forcedActual.clear(); accel_.forceActual = false; accel_.forceActualOnce = 0; accel_.failShortcutKeys = false;
   accel_.setters = accel_.componentRequests = 0; accel_.holdComponents = false;
   QVERIFY(accel_.heldComponents.isEmpty());
   QVERIFY(peer_.registerService("org.kde.keyboard"));
@@ -419,6 +421,16 @@ private slots:
   accel_.active["region"] = desktopKey; accel_.saved["region"] = desktopKey;
   emit accel_.yourShortcutsChanged({"putgd", "region", "put.gd", "Capture region"}, desktopKey);
   PUTGD_TRY_COMPARE(region(source)["state"].toString(), QString("changed"));
+  // Sol B1: when live shortcutKeys() errors during Restore, fail closed without calling setShortcutKeys.
+  accel_.failShortcutKeys = true;
+  const int settersBeforeErr = accel_.setters;
+  bool errDone = false; Error errCode;
+  source.restoreShortcut("region", [&](Error e) { errCode = e; errDone = true; });
+  PUTGD_TRY_VERIFY(errDone);
+  QCOMPARE(errCode.code, QString("shortcut_unavailable"));
+  QCOMPARE(accel_.setters, settersBeforeErr);
+  QCOMPARE(accel_.active.value("region").first().keys, desktopKey.first().keys);
+  accel_.failShortcutKeys = false;
   // Simulate Plasma 6.6 rejecting the restored key with an empty {0,0,0,0} sequence, then accepting rollback.
   accel_.forceActualOnce = 1;
   accel_.forcedActual = {KdeKeySequence{{0, 0, 0, 0}}};

@@ -3555,7 +3555,7 @@ void SettingsWindow::autosaveFailure(const Error& error){
  const bool reordered=conflict_&&reorderPending_;if(reordered)restoreReorderBaseline();
  auto message=error;if(conflict_)message.message=conflictMessage()+QString(reordered?" The previous destination order is restored.":"");else message.message+=" Select Retry saving when ready. Saving won't retry automatically.";status(message);
  for(auto* button:std::as_const(retryAutosave_))button->setVisible(true);showConflictActions();
- settleDirty();emit viewStateChanged();
+ settleDirty();settleSaveWaiters(error);emit viewStateChanged();
 }
 // #1704: Retry saving sends the kept queue. After a conflict the resident reads the file again
 // first, and saving stays stopped, with the file's own line saying why, unless that file is valid:
@@ -3595,7 +3595,7 @@ void SettingsWindow::retryAfterConflict(){
  // A restored checkpoint's own edits: what its draft holds that the configuration it was based on
  // doesn't. In a running window the queue already holds every edit, and the rest of the file is
  // someone else's.
- if(restoredDraft_&&!replayRestoredDraft()){conflict_=true;showConflictActions();emit viewStateChanged();return;}
+ if(restoredDraft_&&!replayRestoredDraft()){conflict_=true;showConflictActions();settleSaveWaiters(actionSaveError());emit viewStateChanged();return;}
  // A queued value equal to what this window last had accepted changes nothing of the user's, so it
  // never puts back what was changed elsewhere since.
  {QHash<QString,QJsonObject> before;for(const auto& value:baseDocument_["profiles"].toArray())before.insert(value.toObject()["id"].toString(),value.toObject());
@@ -3941,7 +3941,7 @@ void SettingsWindow::configurationChanged(){
   // rollback at the conflict's answer could only take from what the window knew then.
   if(conflict_&&!reorderPending_)showFileOrder();
   conflict_=true;if(reordered)restoreReorderBaseline();
-  if(!shown)status({"config_conflict",conflictMessage()+QString(reordered?" The previous destination order is restored.":""),{}});for(auto* button:std::as_const(retryAutosave_))button->show();showConflictActions();emit viewStateChanged();return;}
+  if(!shown)status({"config_conflict",conflictMessage()+QString(reordered?" The previous destination order is restored.":""),{}});for(auto* button:std::as_const(retryAutosave_))button->show();showConflictActions();settleSaveWaiters(actionSaveError());emit viewStateChanged();return;}
  if(!dirty_&&(baseRevision_!=settings_.revision()||observed_!=settings_.metadata()["observedRevision"].toString()))refresh();
  auto error=settings_.metadata()["validation"].toObject()["error"].toObject();if(error["code"].toString()=="config_missing")status({error["code"].toString(),error["message"].toString(),error["details"].toObject()});
 }
@@ -4562,7 +4562,9 @@ void SettingsWindow::hotkeysCommand(const QJsonObject& params,std::function<void
    auto afterEdit=[g,hotkeyAction,expectedShortcut,reply=std::move(reply)](Error editError,bool needsSave)mutable{
     if(!g){reply({"ui_view_closed","Settings closed while updating the hotkey.",{}},{});return;}
     if(editError){reply(editError,g->shortcuts_->inspectState());return;}
-    if(!needsSave){
+    const QString currentAccepted=g->settings_.document()["actions"].toObject()[hotkeyAction].toObject()["shortcut"].toString();
+    const bool alreadySaved=!needsSave&&currentAccepted==expectedShortcut&&!g->saving_&&g->saveQueue_.isEmpty()&&!g->autosaveBlocked_&&!g->conflict_;
+    if(alreadySaved){
      g->settings_.refreshSnapshotAfter([g,reply=std::move(reply)](Error snapError)mutable{
       if(!g){reply({"ui_view_closed","Settings closed while updating the hotkey.",{}},{});return;}
       reply(snapError,g->shortcuts_->inspectState());

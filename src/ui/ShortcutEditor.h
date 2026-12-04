@@ -90,10 +90,10 @@ private:
  };
 
  void startRecording(const QString& action);
- void finishRecording(bool announceCancel = false, const QString& prepareError = {});
+ void finishRecording(bool announceCancel = false, const QString& prepareError = {}, std::function<void()> afterResume = {});
  void clearRow(const QString& action, bool focusRow = true, std::function<void(Error)> backendDone = {});
  void triggerCheck(std::function<void(Error)> done = {});
- void triggerRestore(const QString& action, std::function<void(Error)> done = {});
+ void triggerRestore(const QString& action, std::function<void(Error)> done = {}, const QString& forcedTarget = {});
  void refreshAll();
  void updateWidthsAndStacking();
  void announce(const QString& message);
@@ -134,6 +134,8 @@ private:
  quint64 recordingGeneration_ = 0;
  bool recordingReady_ = false;
  bool recordingPreparingShown_ = false;
+ bool recordingActionNeedsRestore_ = false;
+ QString recordingActionRestoreTarget_;
  bool pendingMouseFocusCancel_ = false;
  int preRecordingHolderHeight_ = 0;
  QPointer<QPushButton> canceledMouseRelease_;
