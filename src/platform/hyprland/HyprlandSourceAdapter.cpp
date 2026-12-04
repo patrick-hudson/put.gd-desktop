@@ -149,7 +149,7 @@ QJsonObject HyprlandSourceAdapter::capabilities()const{
  auto monitor=desktop;monitor["pointer"]="hyprland-cursorpos";auto repeat=desktop;repeat["remembered"]=lastRegion_.has_value();
  QJsonObject delay{{"available",region["available"].toBool()},{"seconds",QJsonArray{3,5,10}},{"indicator","layer-surface"}};if(!region["available"].toBool())delay["error"]=region["error"];
  region["helper"]=helper;
- QJsonObject shortcuts{{"available",shortcuts_.available()},{"backend",shortcuts_.name()},{"bindings",shortcuts_.status()},{"hyprland",shortcuts_.diagnostics()}};
+ QJsonObject shortcuts{{"holder","hyprland"},{"available",shortcuts_.available()},{"backend",shortcuts_.name()},{"bindings",shortcuts_.status()},{"hyprland",shortcuts_.diagnostics()}};
  if(!shortcuts_.error().isEmpty())shortcuts["error"]=shortcuts_.error();
  return {{"adapter","hyprland-wayland"},{"resident","qt-core"},{"captureHelper",helper},{"outputs",outputs},{"imageCopy",pixels},
   {"capture",QJsonObject{{"region",region},{"text",region},{"copyimage",region},{"window",window},{"desktop",desktop},{"monitor",monitor},{"repeat",repeat}}},{"delay",delay},{"clipboard",clipboard_.status()},

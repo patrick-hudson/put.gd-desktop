@@ -923,6 +923,47 @@ private slots:
         summary = putgd::commandtext::outputSummary(document);
         QCOMPARE(summary.band, QString("Captures have no output")); QCOMPARE(summary.rows, QStringList({"All actions: Nothing is saved or uploaded"}));
     }
+    void extraHotkeyActionsAndBareKeyRules() {
+        QCOMPARE(putgd::Settings::shortcutOrder().size(), 17);
+        QCOMPARE(putgd::Settings::hotkeyGroups().size(), 4);
+        auto doc = putgd::Settings::defaults();
+        for (const auto& extra : putgd::Settings::extraShortcutActionNames()) {
+            QVERIFY(!putgd::Settings::actionLabel(extra).isEmpty());
+            QVERIFY(doc["actions"].toObject().contains(extra));
+            auto copy = doc;
+            auto actions = copy["actions"].toObject();
+            actions[extra] = QJsonObject{{"shortcut", "Ctrl+Alt+K"}};
+            copy["actions"] = actions;
+            QVERIFY2(!putgd::Settings::validate(copy), qPrintable(extra));
+            const auto parsed = putgd::Settings::fromValidated(copy);
+            QCOMPARE(parsed.actions.value(extra).shortcut, QStringLiteral("Ctrl+Alt+K"));
+            // Extra fields on shortcut-only entries are rejected.
+            actions[extra] = QJsonObject{{"shortcut", ""}, {"destination", "local"}};
+            copy["actions"] = actions;
+            QCOMPARE(putgd::Settings::validate(copy).details["path"].toString(), QStringLiteral("/actions/") + extra);
+        }
+        // Bare / Shift-only printable and reserved keys are rejected with shortcut_invalid;
+        // F1-F24, Print, Pause, ScrollLock and modified chords are allowed.
+        for (const auto& rejected : QStringList{"A", "Shift+A", "Space", "Shift+1", "Tab", "Escape"}) {
+            const auto err = putgd::Settings::validateShortcut(rejected);
+            QCOMPARE(err.code, QStringLiteral("shortcut_invalid"));
+            auto copy = doc;
+            auto actions = copy["actions"].toObject();
+            auto region = actions["region"].toObject();
+            region["shortcut"] = rejected;
+            actions["region"] = region;
+            copy["actions"] = actions;
+            QCOMPARE(putgd::Settings::validate(copy).code, QStringLiteral("shortcut_invalid"));
+            // Legacy saved configs keep working on load.
+            if (rejected != "Tab" && rejected != "Escape")
+                QVERIFY2(!putgd::Settings::validate(copy, {}, {}, true), qPrintable(rejected));
+        }
+        for (const auto& allowed : QStringList{"F12", "Shift+F12", "Print", "Shift+Print", "Pause", "ScrollLock", "Ctrl+Shift+1", "Alt+A", "Meta+F3"}) {
+            QVERIFY2(!putgd::Settings::validateShortcut(allowed), qPrintable(allowed));
+        }
+        QVERIFY(!putgd::Settings::isBareOrShiftAllowedKey(Qt::Key_Dead_Grave));
+        QVERIFY(putgd::Settings::isBareOrShiftAllowedKey(Qt::Key_MediaPlay));
+    }
 };
 QTEST_GUILESS_MAIN(SettingsContract)
 #include "test_settings.moc"

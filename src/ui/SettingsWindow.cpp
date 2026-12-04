@@ -129,13 +129,13 @@ private:QBoxLayout* line_;QWidget* buttons_;QHBoxLayout* actions_;
 };
 class CompactPageHeading final:public QObject {
 public:
- CompactPageHeading(QScrollArea* scroll,QWidget* heading,QLabel* description,bool provider=false):QObject(scroll),scroll_(scroll),heading_(heading),description_(description),provider_(provider){scroll->viewport()->installEventFilter(this);apply();}
+ CompactPageHeading(QScrollArea* scroll,QWidget* heading,QLabel* description,bool provider=false,int fixedGap=-1):QObject(scroll),scroll_(scroll),heading_(heading),description_(description),provider_(provider),fixedGap_(fixedGap){scroll->viewport()->installEventFilter(this);apply();}
  void refresh(){apply();}
 protected:
  bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::Resize||event->type()==QEvent::Show)apply();return false;}
 private:
- void apply(){const bool compact=scroll_->viewport()->height()<Ui::scaled(560);auto* body=scroll_->widget();const QMargins insets(space(Space::xxl),qMin(Ui::pageHeaderTop(),space(Space::l)),space(Space::xxl),space(Space::xl));if(body->layout()->contentsMargins()!=insets)body->layout()->setContentsMargins(insets);body->layout()->setSpacing(space(Space::xxl));if(!provider_)for(auto* column:body->findChildren<QWidget*>(Qt::FindDirectChildrenOnly))if(auto* box=qobject_cast<QVBoxLayout*>(column->layout());box&&box->count()>1&&box->itemAt(1)->spacerItem()&&box->itemAt(1)->spacerItem()->sizeHint().height()!=space(compact?Space::l:Space::xl)){box->itemAt(1)->spacerItem()->changeSize(0,space(compact?Space::l:Space::xl),QSizePolicy::Minimum,QSizePolicy::Fixed);box->invalidate();}if(provider_){description_->setVisible(true);description_->setText(description_->property(compact?"compactText":"fullText").toString());}else description_->hide();if(heading_->property("compactHeading").toBool()!=compact){heading_->setProperty("compactHeading",compact);Ui::role(heading_,provider_?"editableTitle":"title");}}
- QScrollArea* scroll_;QWidget* heading_;QLabel* description_;bool provider_;
+ void apply(){const bool compact=scroll_->viewport()->height()<Ui::scaled(560);auto* body=scroll_->widget();const QMargins insets(space(Space::xxl),qMin(Ui::pageHeaderTop(),space(Space::l)),space(Space::xxl),space(Space::xl));if(body->layout()->contentsMargins()!=insets)body->layout()->setContentsMargins(insets);body->layout()->setSpacing(space(Space::xxl));const int gap=fixedGap_>=0?fixedGap_:space(compact?Space::l:Space::xl);if(!provider_)for(auto* column:body->findChildren<QWidget*>(Qt::FindDirectChildrenOnly))if(auto* box=qobject_cast<QVBoxLayout*>(column->layout());box&&box->count()>1&&box->itemAt(1)->spacerItem()&&box->itemAt(1)->spacerItem()->sizeHint().height()!=gap){box->itemAt(1)->spacerItem()->changeSize(0,gap,QSizePolicy::Minimum,QSizePolicy::Fixed);box->invalidate();}if(provider_){description_->setVisible(true);description_->setText(description_->property(compact?"compactText":"fullText").toString());}else description_->hide();if(heading_->property("compactHeading").toBool()!=compact){heading_->setProperty("compactHeading",compact);Ui::role(heading_,provider_?"editableTitle":"title");}}
+ QScrollArea* scroll_;QWidget* heading_;QLabel* description_;bool provider_;int fixedGap_;
 };
 constexpr int protonFolderNameRole=Qt::UserRole+1;
 void addProtonFolder(QComboBox* combo,const QString& uid,const QString& name){
@@ -993,7 +993,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  // Pages keep their keys in object names (settingsPageHeadingShortcuts, settingsPageHeadingOutput)
  // and in the hidden tab bar's text, so "&" never reaches either; only the visible heading and rail name differ.
  QHash<QString,QHBoxLayout*> pageTitles;
- auto scrollPage=[&](const QString& title){auto* body=new Ui::Surface("preferencePage");auto* box=new QVBoxLayout(body);box->setContentsMargins(space(Space::xxl),qMin(Ui::pageHeaderTop(),space(Space::l)),space(Space::xxl),space(Space::xl));box->setSpacing(space(Space::xxl));box->setAlignment(Qt::AlignTop);auto* header=new QWidget(body);header->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Maximum);auto* headerBox=new QVBoxLayout(header);headerBox->setContentsMargins(0,0,0,0);headerBox->setSpacing(space(Space::s));auto* heading=new QLabel(pageName(title),header);Ui::role(heading,"title");heading->setMinimumHeight(Ui::scaled(Ui::Metric::control));heading->setAlignment(Qt::AlignLeft|Qt::AlignVCenter);auto* titleRow=pageTitles[title]=new QHBoxLayout;titleRow->setContentsMargins(0,0,0,0);titleRow->setSpacing(space(Space::l));titleRow->addWidget(heading,1,Qt::AlignVCenter);headerBox->addLayout(titleRow);auto* intro=new QLabel(pageIntros.value(title),header);intro->setWordWrap(true);Ui::role(intro,"muted");headerBox->addWidget(intro);addPreferenceWidget(box,header);auto* scroll=new QScrollArea;scroll->setWidgetResizable(true);scroll->setFrameShape(QFrame::NoFrame);scroll->setWidget(body);heading->setObjectName("settingsPageHeading"+title);intro->setObjectName("settingsPageDescription"+title);new CompactPageHeading(scroll,heading,intro);Ui::responsiveColumns(titleRow,scroll->viewport(),400);tabs_->addTab(scroll,title);return box;};
+ auto scrollPage=[&](const QString& title){auto* body=new Ui::Surface("preferencePage");auto* box=new QVBoxLayout(body);box->setContentsMargins(space(Space::xxl),qMin(Ui::pageHeaderTop(),space(Space::l)),space(Space::xxl),space(Space::xl));box->setSpacing(space(Space::xxl));box->setAlignment(Qt::AlignTop);auto* header=new QWidget(body);header->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Maximum);auto* headerBox=new QVBoxLayout(header);headerBox->setContentsMargins(0,0,0,0);headerBox->setSpacing(space(Space::s));auto* heading=new QLabel(pageName(title),header);Ui::role(heading,"title");heading->setMinimumHeight(Ui::scaled(Ui::Metric::control));heading->setAlignment(Qt::AlignLeft|Qt::AlignVCenter);auto* titleRow=pageTitles[title]=new QHBoxLayout;titleRow->setContentsMargins(0,0,0,0);titleRow->setSpacing(space(Space::l));titleRow->addWidget(heading,1,Qt::AlignVCenter);headerBox->addLayout(titleRow);auto* intro=new QLabel(pageIntros.value(title),header);intro->setWordWrap(true);Ui::role(intro,"muted");headerBox->addWidget(intro);addPreferenceWidget(box,header);auto* scroll=new QScrollArea;scroll->setWidgetResizable(true);scroll->setFrameShape(QFrame::NoFrame);scroll->setWidget(body);heading->setObjectName("settingsPageHeading"+title);intro->setObjectName("settingsPageDescription"+title);new CompactPageHeading(scroll,heading,intro,false,title=="Shortcuts"?space(Space::s):-1);Ui::responsiveColumns(titleRow,scroll->viewport(),400);tabs_->addTab(scroll,title);return box;};
  auto* general=scrollPage("General");auto* capture=scrollPage("Capture");auto* output=scrollPage("Output");auto* textPage=scrollPage("Text");auto* shortcutsPage=scrollPage("Shortcuts");auto* advancedPage=scrollPage("Advanced");
  // #1753: the Error log, a page of its own after Advanced.
  errorLogPage_=new ErrorLogPage(settings_,this);tabs_->addTab(errorLogPage_,"Errors");
@@ -1317,8 +1317,27 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  collision_=choices(this,"collisionPolicy",{"rename","skip","overwrite"});for(int i=0;i<collision_->count();++i)collision_->setItemData(i,collision_->itemText(i));collision_->setItemText(0,"Add a unique suffix");collision_->setItemText(1,"Skip duplicate names");collision_->setItemText(2,"Replace the checked object");setting(namingForm,"When a name exists",collision_,"/naming/collisionPolicy");
  // The rail, the page heading and its intro already name the place: the
 // editor follows under one rule, without a nested "Hotkeys" heading.
- auto* shortcutCard=new QFrame;shortcutCard->setObjectName("shortcutsCard");auto* shortcutBox=new QVBoxLayout(shortcutCard);shortcutBox->setContentsMargins(0,0,0,0);shortcutBox->setSpacing(0);shortcutsPage->addWidget(shortcutCard);shortcuts_=new ShortcutEditor(this);shortcutBox->addWidget(shortcuts_);pageTitles["Shortcuts"]->addWidget(shortcuts_->refreshButton(),0,Qt::AlignTop);qobject_cast<QVBoxLayout*>(pageTitles["Shortcuts"]->parentWidget()->layout())->addWidget(shortcuts_->statusLabel());shortcuts_->findChild<QToolButton*>("shortcutDetailsToggle")->hide();shortcuts_->setRecordingControl([session=&settings_,editor=shortcuts_](bool active,std::function<void(Error)> reply){session->setShortcutRecording(active,editor,std::move(reply));});shortcuts_->setRefreshAction([this]{settings_.refreshSnapshot();});
- for(const auto& action:Settings::shortcutOrder()){auto* edit=shortcuts_->findChild<QLineEdit*>("shortcut"+title(action));bind(edit,"/actions/"+action+"/shortcut");}
+ auto* shortcutCard=new QFrame;shortcutCard->setObjectName("shortcutsCard");auto* shortcutBox=new QVBoxLayout(shortcutCard);shortcutBox->setContentsMargins(0,0,0,0);shortcutBox->setSpacing(0);shortcutsPage->addWidget(shortcutCard);shortcuts_=new ShortcutEditor(this);shortcutBox->addWidget(shortcuts_);
+ shortcuts_->setRecordingControl([session=&settings_,editor=shortcuts_](bool active,std::function<void(Error)> reply){session->setShortcutRecording(active,editor,std::move(reply));});
+ shortcuts_->setRefreshAction([this](std::function<void(Error,QJsonObject)> done){
+  settings_.request("shortcuts.check",{},this,[this,done=std::move(done)](Error error,QJsonObject result)mutable{
+   settings_.refreshSnapshot();
+   if(done)done(error,result["shortcuts"].toObject());
+  });
+ });
+ shortcuts_->setRestoreAction([this](const QString& action,std::function<void(Error,QJsonObject)> done){
+  settings_.request("shortcuts.restore",{{"action",action}},this,[this,done=std::move(done)](Error error,QJsonObject result)mutable{
+   settings_.refreshSnapshot();
+   if(done)done(error,result["shortcuts"].toObject());
+  });
+ });
+ shortcuts_->setClearBackendAction([this](const QString& action,std::function<void(Error,QJsonObject)> done){
+  settings_.request("shortcuts.clear",{{"action",action}},this,[this,done=std::move(done)](Error error,QJsonObject result)mutable{
+   settings_.refreshSnapshot();
+   if(done)done(error,result["shortcuts"].toObject());
+  });
+ });
+ for(const auto& action:Settings::shortcutOrder()){auto* edit=shortcuts_->editors().value(action);bind(edit,"/actions/"+action+"/shortcut");}
  // The reset action stays with the disclosed limits.
  auto* resetAll=new QPushButton("Reset resource and history limits…");resetAll->setObjectName("resetAdvancedDefaults");resetAll->setToolTip("Restore default upload, image, memory, cache, and history limits");
  // One column, like the other pages: two narrow columns crowded labels and values.
@@ -1709,7 +1728,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
   // The page header spans the content; its sections flow into one column, or two on a wide window
   // (Ui::CardColumns), in their reading order. Hotkeys has one section that splits by itself.
   auto* sections=new FormRow;sections->setObjectName(column->objectName().replace("PreferenceColumn","PreferenceSections"));sections->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Minimum);auto* flow=new Ui::CardColumns(sections);flow->setSpacing(space(Space::xxl));
-  while(auto* item=box->takeAt(0)){if(!centered->count()){if(auto* widget=item->widget()){addPreferenceWidget(centered,widget);delete item;centered->addSpacing(space(Space::xl));centered->addWidget(sections);continue;}}
+  while(auto* item=box->takeAt(0)){if(!centered->count()){if(auto* widget=item->widget()){addPreferenceWidget(centered,widget);delete item;centered->addSpacing(box==shortcutsPage?space(Space::s):space(Space::xl));centered->addWidget(sections);continue;}}
    if(auto* widget=item->widget()){flow->addWidget(widget);delete flow->takeAt(flow->count()-1);flow->addItem(new QWidgetItem(widget));delete item;}else if(auto* nested=item->layout()){auto* holder=new QWidget;nested->setParent(nullptr);holder->setLayout(nested);flow->addWidget(holder);}else delete item;}
   column->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Minimum);box->addWidget(column,0,Qt::AlignLeft);if(scroll){scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);// A page splits when it shows two sections or more; Hotkeys splits its groups.
    const bool groups=box==shortcutsPage;auto* splitter=groups?dynamic_cast<Ui::CardColumns*>(shortcuts_->findChild<QWidget*>("shortcutGroups")->layout()):flow;new PreferenceColumnSizer(column,scroll->viewport(),[splitter](int width){return splitter&&splitter->splitsAt(width);},groups?Ui::keyRows:Ui::ColumnRule{},groups?shortcuts_->findChild<QWidget*>("shortcutGroups"):sections);}}
@@ -2081,7 +2100,7 @@ void SettingsWindow::refreshDiagnostics(){
  refreshLoggingStatus();refreshUpdateStatus();const auto data=settings_.diagnostics();const auto source=data["capabilities"].toObject()["source"].toObject();const auto capture=source["capture"].toObject();const auto shortcuts=data.contains("shortcuts")?data["shortcuts"].toObject():source["shortcuts"].toObject();
  const auto availability=[](const QJsonValue& value){const auto state=value.isObject()?value.toObject().value("available"):value;return state.isBool()?QString(state.toBool()?"Available":"Unavailable"):QString("Not reported");};
  const auto set=[this](const QString& key,const QString& value){capabilities_->findChild<QLabel*>("desktopSupport"+title(key))->setText(value);};
- const auto adapter=source["adapter"].toString();const QHash<QString,QString> adapters{{"gnome-wayland","GNOME · Wayland"},{"kde-wayland","KDE Plasma · Wayland"},{"budgie-wayland","Budgie · Wayland"},{"wayland-data-control","Wayland · Limited"},{"x11","X11"},{"x11-core","X11"},{"cinnamon-x11","Cinnamon · X11"},{"cinnamon-core-x11","Cinnamon · X11"},{"portal","Desktop portal"}};set("integration",adapters.value(adapter,adapter.isEmpty()?QString("Not reported"):adapter));for(const auto& action:QStringList{"region","window","desktop"})set(action,availability(capture.contains(action)?capture[action]:source[action]));QString shortcutState=availability(shortcuts);if(shortcuts["available"].toBool())for(const auto& binding:shortcuts["bindings"].toObject())if(binding.toObject()["state"]=="pending"){shortcutState="Waiting for confirmation";break;}set("shortcuts",shortcutState);set("tray",availability(data["trayAvailable"]));shortcuts_->setStatus(shortcuts);
+ const auto adapter=source["adapter"].toString();const QHash<QString,QString> adapters{{"gnome-wayland","GNOME · Wayland"},{"kde-wayland","KDE Plasma · Wayland"},{"budgie-wayland","Budgie · Wayland"},{"wayland-data-control","Wayland · Limited"},{"x11","X11"},{"x11-core","X11"},{"cinnamon-x11","Cinnamon · X11"},{"cinnamon-core-x11","Cinnamon · X11"},{"portal","Desktop portal"}};set("integration",adapters.value(adapter,adapter.isEmpty()?QString("Not reported"):adapter));for(const auto& action:QStringList{"region","window","desktop"})set(action,availability(capture.contains(action)?capture[action]:source[action]));QString shortcutState=availability(shortcuts);if(shortcuts["available"].toBool())for(const auto& binding:shortcuts["bindings"].toObject())if(binding.toObject()["state"]=="pending"){shortcutState="Waiting for confirmation";break;}set("shortcuts",shortcutState);set("tray",availability(data["trayAvailable"]));shortcuts_->setCommandReadiness(data["capabilities"].toObject());shortcuts_->setStatus(shortcuts);
  for(const auto& kind:QStringList{"window","desktop","monitor","delay"}){const auto reason=captureGap(capture.contains(kind)?capture[kind]:source[kind]);auto* label=capabilities_->findChild<QLabel*>("desktopSupport"+title(kind)+"GapLabel");auto* value=capabilities_->findChild<QLabel*>("desktopSupport"+title(kind)+"Gap");value->setText(reason.isEmpty()?QString{}:"Unavailable · "+reason);label->setVisible(!reason.isEmpty());value->setVisible(!reason.isEmpty());}
 }
 
@@ -3346,7 +3365,14 @@ void SettingsWindow::drainSaves(){
  }
  // A switch the resident accepted is done: a later service change elsewhere is never undone from here.
  for(auto it=serviceSwitched_.begin();it!=serviceSwitched_.end();){bool done=true;for(const auto& value:acceptedDocument()["profiles"].toArray())if(value.toObject()["id"]==it.key()&&value.toObject()["provider"]!=it.value())done=false;if(done)it=serviceSwitched_.erase(it);else ++it;}
- settleDirty();updateR2Feedback();if(std::exchange(answered_,false))showUnsavedDestinations();emit viewStateChanged();
+ settleDirty();updateR2Feedback();if(std::exchange(answered_,false))showUnsavedDestinations();
+ if(!saving_&&!autosaveBlocked_&&!conflict_)settleSaveWaiters();
+ emit viewStateChanged();
+}
+void SettingsWindow::settleSaveWaiters(const Error& error){
+ if(saveWaiters_.isEmpty())return;
+ auto waiters=std::exchange(saveWaiters_,{});
+ for(auto& waiter:waiters)if(waiter)waiter(error);
 }
 // What an operation's end, accepted or with nothing to send, settles beyond the accepted document.
 void SettingsWindow::operationSettled(const SaveOperation& op){
@@ -3378,9 +3404,9 @@ void SettingsWindow::saveAnswered(SaveOperation op,const Result& result,const QJ
    // The file this window knows predates the add: the removal is decided once it is read again.
    if(reconciling)settings_.refreshSnapshot([g=QPointer<SettingsWindow>(this)](Error e){if(g&&!e)g->reconciled();});
    if(refused)drainSaves();else autosaveFailure(error);return;}
-  if(refused){saveRefused(std::move(op),error,sent);drainSaves();return;}
+  if(refused){saveRefused(std::move(op),error,sent);settleSaveWaiters(error);drainSaves();return;}
   // Anything else stops the queue with this operation first in it, for Retry saving.
-  requeue(std::move(op));autosaveFailure(error);return;
+  requeue(std::move(op));autosaveFailure(error);settleSaveWaiters(error);return;
  }
  baseRevision_=settings_.revision();baseDocument_=settings_.document();observed_=settings_.metadata()["observedRevision"].toString();
  // A restored checkpoint's base takes what this window saved since, as it was sent, and nothing
@@ -3529,7 +3555,7 @@ void SettingsWindow::autosaveFailure(const Error& error){
  const bool reordered=conflict_&&reorderPending_;if(reordered)restoreReorderBaseline();
  auto message=error;if(conflict_)message.message=conflictMessage()+QString(reordered?" The previous destination order is restored.":"");else message.message+=" Select Retry saving when ready. Saving won't retry automatically.";status(message);
  for(auto* button:std::as_const(retryAutosave_))button->setVisible(true);showConflictActions();
- settleDirty();emit viewStateChanged();
+ settleDirty();settleSaveWaiters(error);emit viewStateChanged();
 }
 // #1704: Retry saving sends the kept queue. After a conflict the resident reads the file again
 // first, and saving stays stopped, with the file's own line saying why, unless that file is valid:
@@ -3569,7 +3595,7 @@ void SettingsWindow::retryAfterConflict(){
  // A restored checkpoint's own edits: what its draft holds that the configuration it was based on
  // doesn't. In a running window the queue already holds every edit, and the rest of the file is
  // someone else's.
- if(restoredDraft_&&!replayRestoredDraft()){conflict_=true;showConflictActions();emit viewStateChanged();return;}
+ if(restoredDraft_&&!replayRestoredDraft()){conflict_=true;showConflictActions();settleSaveWaiters(actionSaveError());emit viewStateChanged();return;}
  // A queued value equal to what this window last had accepted changes nothing of the user's, so it
  // never puts back what was changed elsewhere since.
  {QHash<QString,QJsonObject> before;for(const auto& value:baseDocument_["profiles"].toArray())before.insert(value.toObject()["id"].toString(),value.toObject());
@@ -3915,7 +3941,7 @@ void SettingsWindow::configurationChanged(){
   // rollback at the conflict's answer could only take from what the window knew then.
   if(conflict_&&!reorderPending_)showFileOrder();
   conflict_=true;if(reordered)restoreReorderBaseline();
-  if(!shown)status({"config_conflict",conflictMessage()+QString(reordered?" The previous destination order is restored.":""),{}});for(auto* button:std::as_const(retryAutosave_))button->show();showConflictActions();emit viewStateChanged();return;}
+  if(!shown)status({"config_conflict",conflictMessage()+QString(reordered?" The previous destination order is restored.":""),{}});for(auto* button:std::as_const(retryAutosave_))button->show();showConflictActions();settleSaveWaiters(actionSaveError());emit viewStateChanged();return;}
  if(!dirty_&&(baseRevision_!=settings_.revision()||observed_!=settings_.metadata()["observedRevision"].toString()))refresh();
  auto error=settings_.metadata()["validation"].toObject()["error"].toObject();if(error["code"].toString()=="config_missing")status({error["code"].toString(),error["message"].toString(),error["details"].toObject()});
 }
@@ -4448,6 +4474,7 @@ void SettingsWindow::settingsPageCommand(const QJsonObject& params,std::function
   QWidget* control=nullptr;QString kind;
   for(auto* candidate:row->findChildren<QWidget*>()){if(!candidate->isVisibleTo(scroll))continue;
    if(qobject_cast<QComboBox*>(candidate))kind="choice";else if(qobject_cast<QAbstractSpinBox*>(candidate))kind="number";else if(qobject_cast<QPlainTextEdit*>(candidate))kind="lines";
+   else if(auto* button=qobject_cast<QPushButton*>(candidate);button&&button->objectName().startsWith("record")&&button->objectName().endsWith("Shortcut"))kind="text";
    else if(qobject_cast<QLineEdit*>(candidate)&&!qobject_cast<QComboBox*>(candidate->parentWidget())&&!qobject_cast<QAbstractSpinBox*>(candidate->parentWidget()))kind="text";
    else if(qobject_cast<QCheckBox*>(candidate))kind="check";
    else if(auto* tool=qobject_cast<QToolButton*>(candidate);tool&&tool->property("uiDisclosure").toBool())kind="disclosure";
@@ -4463,6 +4490,7 @@ void SettingsWindow::settingsPageCommand(const QJsonObject& params,std::function
   if(auto* combo=qobject_cast<QComboBox*>(control))shown["value"]=combo->currentText();
   else if(auto* spin=qobject_cast<QAbstractSpinBox*>(control))shown["value"]=spin->text();
   else if(auto* lines=qobject_cast<QPlainTextEdit*>(control))shown["lines"]=int(lines->toPlainText().split('\n',Qt::SkipEmptyParts).size());
+  else if(auto* button=qobject_cast<QPushButton*>(control))shown["value"]=button->text();
   else if(auto* line=qobject_cast<QLineEdit*>(control))shown["value"]=line->text();
   else if(auto* check=qobject_cast<QCheckBox*>(control))shown["checked"]=check->isChecked();
   else if(auto* tool=qobject_cast<QToolButton*>(control);tool&&kind=="disclosure")shown["open"]=tool->isChecked();
@@ -4499,13 +4527,79 @@ void SettingsWindow::settingsPageCommand(const QJsonObject& params,std::function
    if(auto* editor=exception->layout()->itemAt(1)->widget();editor&&editor->isVisibleTo(scroll))if(auto* fields=qobject_cast<QFormLayout*>(editor->layout()))readForm(fields,editor->objectName(),rows);}
   entry["rows"]=rows;cards.append(entry);
  }
- // Hotkeys is one entry with no section heading, read across its group cards in order: its rows, each hotkey with its binding status.
- if(key=="Shortcuts"&&shortcuts_)if(auto* groups=shortcuts_->findChild<QWidget*>("shortcutGroups");groups&&groups->layout()){QJsonArray rows;for(int c=0;c<groups->layout()->count();++c)if(auto* card=groups->layout()->itemAt(c)->widget();card&&card->layout())for(int i=0;i<card->layout()->count();++i)if(auto* form=qobject_cast<QFormLayout*>(card->layout()->itemAt(i)->layout()))readForm(form,{},rows);cards.append(QJsonObject{{"title",pageName(key)},{"rows",rows}});}
  // The responsive layout this page has at the window's current width (visual-language.md).
  // Only a form page on screen has a placed layout to report; another page's geometry would be stale.
  QJsonObject answer{{"page",key},{"name",pageName(key)},{"current",key==currentPage()},{"pages",pages},{"cards",cards}};
  if(scroll&&key==currentPage()&&scroll->isVisible()){int columns=1,contentWidth=0;for(auto* widget:scroll->widget()->findChildren<QWidget*>()){if(widget->objectName().endsWith("PreferenceColumn"))contentWidth=widget->width();auto* flow=dynamic_cast<Ui::CardColumns*>(widget->layout());if(flow&&(widget->objectName()=="shortcutGroups"||widget->objectName().endsWith("PreferenceSections")))columns=qMax(columns,flow->columns());}answer["columns"]=columns;answer["contentWidth"]=contentWidth;}
  reply({},answer);
+}
+void SettingsWindow::hotkeysCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply){
+ if(!shortcuts_){reply({"ui_unavailable","Hotkeys page isn't available.",{}},{});return;}
+ const auto action=params["action"].toString();
+ if(action=="inspect"){reply({},shortcuts_->inspectState());return;}
+ if(action=="check"){
+  shortcuts_->checkFromAgent([g=QPointer<SettingsWindow>(this),reply=std::move(reply)](Error error)mutable{
+   if(!g){reply({"ui_view_closed","Settings closed before checking hotkeys finished.",{}},{});return;}
+   reply(error,g->shortcuts_->inspectState());
+  });
+  return;
+ }
+ const auto hotkeyAction=params["hotkeyAction"].toString();
+ if(action=="restore"){
+  shortcuts_->restoreHotkeyFromAgent(hotkeyAction,[g=QPointer<SettingsWindow>(this),reply=std::move(reply)](Error error)mutable{
+   if(!g){reply({"ui_view_closed","Settings closed before restoring the hotkey finished.",{}},{});return;}
+   reply(error,g->shortcuts_->inspectState());
+  });
+  return;
+ }
+ if(action=="set"||action=="clear"){
+  if(autosaveBlocked_||conflict_){reply(actionSaveError(),shortcuts_->inspectState());return;}
+  const QString expectedShortcut=action=="clear"?QString{}:QKeySequence::fromString(params["shortcut"].toString(),QKeySequence::PortableText).toString(QKeySequence::PortableText);
+  settings_.whenCurrent([g=QPointer<SettingsWindow>(this),action,hotkeyAction,shortcut=params["shortcut"].toString(),expectedShortcut,reply=std::move(reply)](Error error)mutable{
+   if(!g){reply({"ui_view_closed","Open Settings before driving Hotkeys.",{}},{});return;}
+   if(error){reply({"settings_not_saved","Hotkey wasn't changed: Settings couldn't read a change made elsewhere: "+error.message,{}},{});return;}
+   if(g->autosaveBlocked_||g->conflict_){reply(g->actionSaveError(),g->shortcuts_->inspectState());return;}
+   auto afterEdit=[g,hotkeyAction,expectedShortcut,reply=std::move(reply)](Error editError,bool needsSave)mutable{
+    if(!g){reply({"ui_view_closed","Settings closed while updating the hotkey.",{}},{});return;}
+    if(editError){reply(editError,g->shortcuts_->inspectState());return;}
+    const QString hotkeyPath="/actions/"+hotkeyAction+"/shortcut";
+    const auto hotkeySavePending=[&]{
+     const auto accepted=g->acceptedDocument();
+     return g->saving_||std::any_of(g->saveQueue_.cbegin(),g->saveQueue_.cend(),[&](const SaveOperation& op){
+      return !g->waitsForDestination(op,accepted)||op.values.contains(hotkeyPath);
+     });
+    };
+    const QString currentAccepted=g->settings_.document()["actions"].toObject()[hotkeyAction].toObject()["shortcut"].toString();
+    const bool alreadySaved=!needsSave&&currentAccepted==expectedShortcut&&!hotkeySavePending()&&!g->autosaveBlocked_&&!g->conflict_;
+    if(alreadySaved){
+     g->settings_.refreshSnapshotAfter([g,reply=std::move(reply)](Error snapError)mutable{
+      if(!g){reply({"ui_view_closed","Settings closed while updating the hotkey.",{}},{});return;}
+      reply(snapError,g->shortcuts_->inspectState());
+     });
+     return;
+    }
+    auto afterSave=[g,hotkeyAction,expectedShortcut,reply=std::move(reply)](Error saveError)mutable{
+     if(!g){reply({"ui_view_closed","Settings closed while saving the hotkey.",{}},{});return;}
+     if(saveError){reply(saveError,g->shortcuts_->inspectState());return;}
+     if(g->autosaveBlocked_||g->conflict_){reply(g->actionSaveError(),g->shortcuts_->inspectState());return;}
+     const QString accepted=g->settings_.document()["actions"].toObject()[hotkeyAction].toObject()["shortcut"].toString();
+     if(accepted!=expectedShortcut){reply({"settings_not_saved","Hotkey wasn't saved.",{}},g->shortcuts_->inspectState());return;}
+     g->settings_.refreshSnapshotAfter([g,reply=std::move(reply)](Error snapError)mutable{
+      if(!g){reply({"ui_view_closed","Settings closed while saving the hotkey.",{}},{});return;}
+      reply(snapError,g->shortcuts_->inspectState());
+     });
+    };
+    g->flushAutosave();
+    if(g->autosaveBlocked_||g->conflict_){afterSave(g->actionSaveError());return;}
+    if(hotkeySavePending()){g->saveWaiters_.append(std::move(afterSave));return;}
+    afterSave({});
+   };
+   if(action=="set")g->shortcuts_->setHotkeyFromAgent(hotkeyAction,shortcut,std::move(afterEdit));
+   else g->shortcuts_->clearHotkeyFromAgent(hotkeyAction,std::move(afterEdit));
+  });
+  return;
+ }
+ reply({"invalid_request","action is inspect, set, clear, restore or check.",{}},{});
 }
 void SettingsWindow::errorLogCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply){
  if(params["action"]!="inspect")tabs_->setCurrentWidget(errorLogPage_);

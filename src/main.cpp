@@ -316,6 +316,9 @@ int main(int argc,char* argv[]) {
 #endif
  if(!source)source=std::make_unique<putgd::UnavailableSource>();
  const auto dataRoot=locations.dataRoot;
+#ifdef PUTGD_NATIVE_KDE
+ if(kde)kde->setShortcutStatePath(dataRoot+"/shortcut-state.json");
+#endif
  putgd::OperationService operations(dataRoot,settings,providers,*source);
  operations.setLocations(locations.report);
  // The recording helper is probed lazily; a missing binary reports recording_helper_missing.
@@ -707,7 +710,7 @@ int main(int argc,char* argv[]) {
  if(kde)QObject::connect(kde,&putgd::KdeSourceAdapter::actionRequested,&tray,requested);
 #endif
 #ifdef PUTGD_NATIVE_BUDGIE
- if(budgie)QObject::connect(budgie,&putgd::BudgieSourceAdapter::actionRequested,&tray,requested);
+ if(budgie)QObject::connect(budgie,&putgd::BudgieSourceAdapter::actionRequested,&tray,[&tray,&recordingShortcut,budgie](const QString& action){if(!recordingShortcut)tray.invokeShortcut(action,budgie->lastShortcutActivationToken());});
  // Budgie's settings and rc.xml keep nothing of put.gd once it quits.
  if(budgie)QObject::connect(&app,&QCoreApplication::aboutToQuit,budgie,[budgie]{budgie->clearShortcuts();});
 #endif
@@ -753,6 +756,47 @@ int main(int argc,char* argv[]) {
  server.setUiActivation([&](const QString& requested,std::function<void(putgd::Error)> reply){startupRecovery.stop();ui.activate(requested,std::move(reply));});
  server.setUiViewState([&]{return ui.viewState();});
  server.setUiCommand([&](const QString& name,const QJsonObject& params,putgd::JsonReply reply){ui.command(name,params,std::move(reply));});
+ server.setShortcutControl([&](const QString& op,const QString& action,putgd::JsonReply reply){
+  auto done=[reply=std::move(reply),&source](putgd::Error error={})mutable{reply(error,{{"shortcuts",source->capabilities()["shortcuts"]}});};
+  if(op=="check"){
+#ifdef PUTGD_NATIVE_KDE
+   if(kde){kde->rebindShortcuts(std::move(done));return;}
+#endif
+#ifdef PUTGD_NATIVE_GNOME
+   if(gnome){gnome->rebindShortcuts(std::move(done));return;}
+#endif
+#ifdef PUTGD_NATIVE_BUDGIE
+   if(budgie){budgie->rebindShortcuts();done({});return;}
+#endif
+#ifdef PUTGD_NATIVE_HYPRLAND
+   if(hyprland){hyprland->rebindShortcuts();done({});return;}
+#endif
+#ifdef PUTGD_NATIVE_X11
+   if(coreNative){coreNative->bindShortcuts(bindings());done({});return;}
+   if(native){native->bindShortcuts(bindings());done({});return;}
+#endif
+   done({});return;
+  }
+  if(op=="restore"){
+#ifdef PUTGD_NATIVE_KDE
+   if(kde){kde->restoreShortcut(action,std::move(done));return;}
+#endif
+#ifdef PUTGD_NATIVE_BUDGIE
+   if(budgie){budgie->restoreShortcut(action,std::move(done));return;}
+#endif
+   done({"unsupported","This desktop does not support restoring hotkeys.",{}});return;
+  }
+  if(op=="clear"){
+#ifdef PUTGD_NATIVE_KDE
+   if(kde){kde->clearShortcut(action,std::move(done));return;}
+#endif
+#ifdef PUTGD_NATIVE_BUDGIE
+   if(budgie){budgie->clearShortcut(action,std::move(done));return;}
+#endif
+   done({});return;
+  }
+  done({"invalid_request","Unknown shortcut control action.",{}});
+ });
  // Save diagnostics for a failed upload from its notification, into the folder Settings last chose (#122).
  tray.setDiagnosticsSaver([&](const QString& id,putgd::JsonReply reply){putgd::BundleRequest request;request.operationId=id;const auto folder=operations.settingsSnapshot().document["preferences"].toObject()["diagnostics"].toObject()["packageFolder"].toString();if(QFileInfo(folder).isDir())request.output=folder;bundles.create(request,std::move(reply));});
  server.setLinkOpener([](const QUrl& link,std::function<void(const QJsonObject&)> done){putgd::TrayController::openLink(link,"history-link",std::move(done));});

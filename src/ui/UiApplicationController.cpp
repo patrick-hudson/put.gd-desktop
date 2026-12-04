@@ -276,7 +276,7 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
   auto answer=[guard=QPointer<UiApplicationController>(this),sequence](Error error,QJsonObject result){if(guard&&!guard->exiting_)guard->control_.send("commandResult",{{"replyTo",sequence},{"error",error.toJson()},{"result",result}});};
   Error error;QJsonObject result;
   if(payload["version"]!=1)error={"ui_command_unsupported","This window does not support that command version.",{{"version",payload["version"]}}};
-  else if(!QStringList{"moveDestination","diagnostics","historySaveDiagnostics","history","historyQr","fileDialog","customUploader","r2Destination","davDestination","sftpDestination","protonDestination","errorLog","encryptedLinks","settingsPage","page"}.contains(name))error={"ui_command_unknown","This window does not support that command.",{}};
+  else if(!QStringList{"moveDestination","diagnostics","historySaveDiagnostics","history","historyQr","fileDialog","customUploader","r2Destination","davDestination","sftpDestination","protonDestination","errorLog","encryptedLinks","settingsPage","hotkeys","page"}.contains(name))error={"ui_command_unknown","This window does not support that command.",{}};
   // #2179: ui.page drives the composer; the resident opens it first for open and editPage.
   else if(name=="page"){
    if(closing_||!page_||!page_->isVisible()){answer({"ui_view_closed","Open the album before driving it.",{}},{});return;}
@@ -322,6 +322,8 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
   else if(name=="errorLog"){if(params["action"]!="inspect")main_->navigate("settings");main_->settings()->errorLogCommand(params,answer);return;}
   // #2151: a Settings page by key, shown or read as a user sees it; inspect changes nothing on screen.
   else if(name=="settingsPage"){if(params["action"]=="show")main_->navigate("settings");main_->settings()->settingsPageCommand(params,answer);return;}
+  // Settings → Hotkeys: inspect rows and page state, or set, clear, restore or check hotkeys through the page's path.
+  else if(name=="hotkeys"){main_->settings()->hotkeysCommand(params,answer);return;}
   // #1428: history.qr show, after the resident refreshed the link.
   else if(name=="historyQr"){main_->history()->showQrCode(params,answer);return;}
   // #1361: the Custom uploader form in Destinations; its secret values never leave the window.

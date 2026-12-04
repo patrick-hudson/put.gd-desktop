@@ -108,6 +108,10 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             ('drive_settings_page', {'action': 'show'}),
             ('drive_settings_page', {'action': 'inspect', 'page': 'Save & share'}),
             ('drive_settings_page', {'action': 'select', 'page': 'Output'}),
+            ('drive_hotkeys', {'action': 'set', 'hotkey_action': 'album', 'shortcut': ''}),
+            ('drive_hotkeys', {'action': 'set', 'hotkey_action': 'album', 'shortcut': '\U0001f600' * 65}),
+            ('drive_hotkeys', {'action': 'inspect', 'hotkey_action': None}),
+            ('drive_hotkeys', {'action': 'inspect', 'shortcut': None}),
             ('list_errors', {'kind': 'everything'}),
             # #2179: a page is 1-50 History items; a passphrase never travels through the helper; a composer
             # action takes only its own fields (a confirm on share, a remove without its row); a draft holds no secret.
@@ -388,6 +392,11 @@ class ProductionCliTests(unittest.IsolatedAsyncioTestCase):
                     ('drive_error_log', {'action': 'confirmRemove'}, 'ui.errorLog', {'action': 'confirmRemove'}),
                     ('drive_settings_page', {'action': 'show', 'page': 'Output'}, 'ui.settingsPage', {'action': 'show', 'page': 'Output'}),
                     ('drive_settings_page', {'action': 'inspect'}, 'ui.settingsPage', {'action': 'inspect'}),
+                    ('drive_hotkeys', {'action': 'inspect'}, 'ui.hotkeys', {'action': 'inspect'}),
+                    ('drive_hotkeys', {'action': 'set', 'hotkey_action': 'album', 'shortcut': 'Ctrl+Alt+A'}, 'ui.hotkeys', {'action': 'set', 'hotkeyAction': 'album', 'shortcut': 'Ctrl+Alt+A'}),
+                    ('drive_hotkeys', {'action': 'clear', 'hotkey_action': 'album'}, 'ui.hotkeys', {'action': 'clear', 'hotkeyAction': 'album'}),
+                    ('drive_hotkeys', {'action': 'restore', 'hotkey_action': 'desktop'}, 'ui.hotkeys', {'action': 'restore', 'hotkeyAction': 'desktop'}),
+                    ('drive_hotkeys', {'action': 'check'}, 'ui.hotkeys', {'action': 'check'}),
                     # #2179: each caption stays on its own item, encrypt reaches the page, and the composer's row
                     # indexes and confirm reach the window under their wire names.
                     ('share_page', {'items': [{'history_id': 'h1', 'caption': 'a: b\nc'}, {'history_id': 'h2'}], 'title': 'T', 'profile_id': 's3-1', 'encrypt': True},

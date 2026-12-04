@@ -54,6 +54,8 @@ public:
  QList<QStringList> registered;
  QList<KdeKeySequence> forcedActual;
  bool forceActual = false;
+ int forceActualOnce = 0;
+ bool failShortcutKeys = false;
  int setters = 0, componentRequests = 0;
  bool holdComponents = false;
  QList<QDBusMessage> heldComponents;
@@ -65,13 +67,19 @@ public:
 public slots:
  void doRegister(const QStringList& id) { registered.append(id); }
  void setInactive(const QStringList& id) { inactive.append(id); active.remove(id.value(1)); }
+ QList<putgd::KdeKeySequence> shortcutKeys(const QStringList& id) {
+  if (failShortcutKeys) { sendErrorReply(QDBusError::Failed, "Synthetic shortcutKeys failure"); return {}; }
+  return saved.contains(id.value(1)) ? saved.value(id.value(1)) : active.value(id.value(1));
+ }
  QList<putgd::KdeKeySequence> setShortcutKeys(const QStringList& id,
                                            const QList<putgd::KdeKeySequence>& desired,
                                            uint flags) {
   ++setters;
   if (flags != 6) return {};
-  const auto actual = forceActual ? forcedActual : desired;
+  const bool useForced = forceActual || (forceActualOnce > 0 && --forceActualOnce >= 0);
+  const auto actual = useForced ? forcedActual : desired;
   active[id.value(1)] = actual;
+  saved[id.value(1)] = actual;
   return actual;
  }
  QDBusObjectPath getComponent(const QString& component) {
@@ -81,6 +89,8 @@ public slots:
  }
 signals:
  void yourShortcutsChanged(const QStringList& id, const QList<putgd::KdeKeySequence>& keys);
+public:
+ QHash<QString, QList<KdeKeySequence>> saved;
 private:
  QDBusConnection peer_;
 };
@@ -133,8 +143,8 @@ private slots:
  void init() {
   keyboard_.layout = 0; keyboard_.requests = 0; keyboard_.holdNext = false; keyboard_.failQueries = false;
   QVERIFY(keyboard_.held.isEmpty());
-  accel_.active.clear(); accel_.inactive.clear(); accel_.registered.clear();
-  accel_.forcedActual.clear(); accel_.forceActual = false;
+  accel_.active.clear(); accel_.saved.clear(); accel_.inactive.clear(); accel_.registered.clear();
+  accel_.forcedActual.clear(); accel_.forceActual = false; accel_.forceActualOnce = 0; accel_.failShortcutKeys = false;
   accel_.setters = accel_.componentRequests = 0; accel_.holdComponents = false;
   QVERIFY(accel_.heldComponents.isEmpty());
   QVERIFY(peer_.registerService("org.kde.keyboard"));
@@ -181,7 +191,7 @@ private slots:
   QCOMPARE(accel_.active.value("region").size(), 1);
   QCOMPARE(accel_.active.value("region").first().keys,
            keys(int(Qt::ControlModifier) | int(Qt::Key_Exclam)).first().keys);
-  QCOMPARE(accel_.registered.last(), (QStringList{"putgd", "region", "put.gd", "region"}));
+  QCOMPARE(accel_.registered.last(), (QStringList{"putgd", "region", "put.gd", "Capture region"}));
  }
  void digitEditReplacesActiveKeysAndRoutesOnlyMatchingAction() {
   auto map = keymap("us"); QVERIFY(map);
@@ -196,7 +206,7 @@ private slots:
   QCOMPARE(accel_.active.value("region").first().keys,
            keys(int(Qt::ControlModifier) | int(Qt::Key_1)).first().keys);
   QVERIFY(accel_.active.value("region").first().keys != old);
-  QVERIFY(accel_.inactive.contains({"putgd", "region", "put.gd", "region"}));
+  QVERIFY(accel_.inactive.contains({"putgd", "region", "put.gd", "Capture region"}));
   PUTGD_TRY_VERIFY(accel_.componentRequests > 0); QVERIFY(roundTrip());
   QSignalSpy activated(&source, &KdeShortcuts::activated);
   emit component_.globalShortcutPressed("foreign", "region", 1);
@@ -237,12 +247,28 @@ private slots:
   QVERIFY(roundTrip()); QCOMPARE(activated.size(), 0);
   accel_.forceActual = false; source.bind({{"region", "Ctrl+1"}});
   PUTGD_TRY_VERIFY(region(source)["bound"].toBool());
-  emit accel_.yourShortcutsChanged({"putgd", "region", "put.gd", "region"},
+  // Changing the key in System Settings moves to "changed" (not conflict), keeps previous, and still fires.
+  accel_.saved["region"] = keys(int(Qt::AltModifier) | int(Qt::Key_F12));
+  emit accel_.yourShortcutsChanged({"putgd", "region", "put.gd", "Capture region"},
                                  keys(int(Qt::AltModifier) | int(Qt::Key_F12)));
-  PUTGD_TRY_COMPARE(region(source)["state"].toString(), QString("shortcut_conflict"));
-  QVERIFY(!region(source)["bound"].toBool());
+  PUTGD_TRY_COMPARE(region(source)["state"].toString(), QString("changed"));
+  QVERIFY(region(source)["bound"].toBool());
+  QCOMPARE(region(source)["previous"].toString(), QString("Ctrl+1"));
+  QCOMPARE(region(source)["actual"].toArray(), (QJsonArray{"Alt+F12"}));
   emit component_.globalShortcutPressed("putgd", "region", 2);
-  QVERIFY(roundTrip()); QCOMPARE(activated.size(), 0);
+  PUTGD_TRY_COMPARE(activated.size(), 1);
+  // Restore puts back the previous key cleanly.
+  bool restored = false;
+  source.restoreShortcut("region", [&](Error e) { QVERIFY(!e); restored = true; });
+  PUTGD_TRY_VERIFY(restored);
+  QCOMPARE(region(source)["state"].toString(), QString("bound"));
+  QCOMPARE(region(source)["actual"].toArray(), (QJsonArray{"Ctrl+1"}));
+  // Removing the key in System Settings moves to "removed" with previous preserved.
+  accel_.saved["region"] = {};
+  emit accel_.yourShortcutsChanged({"putgd", "region", "put.gd", "Capture region"}, {});
+  PUTGD_TRY_COMPARE(region(source)["state"].toString(), QString("removed"));
+  QVERIFY(!region(source)["bound"].toBool());
+  QCOMPARE(region(source)["previous"].toString(), QString("Ctrl+1"));
  }
  void unavailableMapAndInvalidGroupClearActiveBindings() {
   KdeShortcuts source; source.bind({{"region", "Ctrl+Shift+1"}});
@@ -383,6 +409,48 @@ private slots:
   QCOMPARE(accel_.setters, setters);
   QCOMPARE(accel_.active.value("region").first().keys,
            keys(int(Qt::ControlModifier) | int(Qt::Key_1)).first().keys);
+ }
+ // Sol B1 + B6: Plasma 6.6 returns an empty sequence on conflicting Restore, which must roll back to the
+ // working desktop binding; a config edit arriving while recording clears any prior desktop override on resume.
+ void conflictingRestoreRollsBackAndRecordingEditClearsOverride() {
+  auto map = keymap("us"); QVERIFY(map);
+  KdeShortcuts source; source.setKeyboardMap(map.get()); source.bind({{"region", "Ctrl+1"}});
+  PUTGD_TRY_VERIFY(region(source)["bound"].toBool());
+  // User rebinds in System Settings to Meta+F5.
+  const auto desktopKey = keys(int(Qt::MetaModifier) | int(Qt::Key_F5));
+  accel_.active["region"] = desktopKey; accel_.saved["region"] = desktopKey;
+  emit accel_.yourShortcutsChanged({"putgd", "region", "put.gd", "Capture region"}, desktopKey);
+  PUTGD_TRY_COMPARE(region(source)["state"].toString(), QString("changed"));
+  // Sol B1: when live shortcutKeys() errors during Restore, fail closed without calling setShortcutKeys.
+  accel_.failShortcutKeys = true;
+  const int settersBeforeErr = accel_.setters;
+  bool errDone = false; Error errCode;
+  source.restoreShortcut("region", [&](Error e) { errCode = e; errDone = true; });
+  PUTGD_TRY_VERIFY(errDone);
+  QCOMPARE(errCode.code, QString("shortcut_unavailable"));
+  QCOMPARE(accel_.setters, settersBeforeErr);
+  QCOMPARE(accel_.active.value("region").first().keys, desktopKey.first().keys);
+  QVERIFY(region(source)["bound"].toBool());
+  QCOMPARE(region(source)["actual"].toArray(), (QJsonArray{"Meta+F5"}));
+  accel_.failShortcutKeys = false;
+  // Simulate Plasma 6.6 rejecting the restored key with an empty {0,0,0,0} sequence, then accepting rollback.
+  accel_.forceActualOnce = 1;
+  accel_.forcedActual = {KdeKeySequence{{0, 0, 0, 0}}};
+  bool restoreDone = false; Error restoreErr;
+  source.restoreShortcut("region", [&](Error e) { restoreErr = e; restoreDone = true; });
+  PUTGD_TRY_VERIFY(restoreDone);
+  QCOMPARE(restoreErr.code, QString("shortcut_conflict"));
+  QCOMPARE(region(source)["state"].toString(), QString("change_failed"));
+  QVERIFY(region(source)["bound"].toBool());
+  QCOMPARE(region(source)["actual"].toArray(), (QJsonArray{"Meta+F5"}));
+  // Config edit while recording clears the desktop override so resuming applies the new key (Sol B6).
+  bool paused = false; source.setRecording(true, [&](Error) { paused = true; });
+  PUTGD_TRY_VERIFY(paused);
+  source.bind({{"region", "Ctrl+2"}});
+  bool resumed = false; source.setRecording(false, [&](Error) { resumed = true; });
+  PUTGD_TRY_VERIFY(resumed);
+  PUTGD_TRY_COMPARE(region(source)["state"].toString(), QString("bound"));
+  QCOMPARE(region(source)["actual"].toArray(), (QJsonArray{"Ctrl+2"}));
  }
 };
 

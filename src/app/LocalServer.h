@@ -50,6 +50,8 @@ public:
  void setDiagnosticsNotifications(std::function<void(const QJsonObject&)> saved,std::function<Error(const QString&)> reveal) {diagnosticsSaved_=std::move(saved);revealPackage_=std::move(reveal);}
  // history.openLink: the link a notification opens, by the same host opener (#326).
  void setLinkOpener(std::function<void(const QUrl&,std::function<void(const QJsonObject&)>)> open) {openLink_=std::move(open);}
+ // shortcuts.check, shortcuts.restore, shortcuts.clear: resident-owned backend actions.
+ void setShortcutControl(std::function<void(const QString&,const QString&,JsonReply)> control) {shortcutControl_=std::move(control);}
 private:
  void accept();
  // Records a session method's user-facing error in the error log, or resolves the
@@ -64,6 +66,7 @@ private:
  std::function<void(const QJsonObject&)> diagnosticsSaved_;
  std::function<Error(const QString&)> revealPackage_;
  std::function<void(const QUrl&,std::function<void(const QJsonObject&)>)> openLink_;
+ std::function<void(const QString&,const QString&,JsonReply)> shortcutControl_;
  QPointer<SetupService> setup_;
  QPointer<DestinationStatus> destinationStatus_;
  QPointer<DiagnosticsBundles> bundles_;

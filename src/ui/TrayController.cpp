@@ -845,10 +845,28 @@ void TrayController::showView(const QString& view) {
  const auto open = openView_;
  open(view, activationToken_);
 }
-void TrayController::invokeShortcut(const QString& action) {
+void TrayController::invokeShortcut(const QString& action, const QString& activationToken) {
  // This tray's own open menu holds the keyboard and mouse a selection needs,
  // so close it first. A desktop or window capture keeps it in the picture (#341).
  if (menu_ && menu_->isVisible() && !QStringList{"desktop", "window", "monitor", "repeat"}.contains(action)) menu_->hide();
+ const auto previousToken = std::exchange(activationToken_, activationToken);
+ const auto restoreToken = qScopeGuard([this, previousToken] { activationToken_ = previousToken; });
+ // The five hotkey-only commands dispatch with the tray's exact semantics, never falling back to unencrypted.
+ if (action == Settings::regionEncryptedActionName()) {
+  const auto encrypt = operations_.encryptStateFor("region");
+  if (encrypt["checkRequired"].toBool() && !encrypt["profileId"].toString().isEmpty()) { showView("encryptedLinks:" + encrypt["profileId"].toString()); return; }
+  invokeAction("region", true, {{"encrypt", true}});
+  return;
+ }
+ if (action == Settings::uploadFilesActionName() || action == Settings::uploadEncryptedActionName()) {
+  Error refusal;
+  const auto view = operations_.uploadFilesView(action == Settings::uploadEncryptedActionName(), refusal);
+  if (!view.isEmpty()) showView(view);
+  else if (refusal) notifyFailure(refusal);
+  return;
+ }
+ if (action == Settings::albumActionName()) { showView("page"); return; }
+ if (action == Settings::albumImagesActionName()) { showView("albumImages"); return; }
  // A hotkey starts at once: only a row chosen in the menu waits for the menu to go (runMenuCommand, #2081).
  invokeAction(action, true);
 }

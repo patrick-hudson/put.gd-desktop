@@ -581,6 +581,66 @@
             }
           },
           "description": "Capture scrolling region & edit: a hotkey only. It starts a scrolling capture that opens in the image editor, with the edit action's output. Optional; when absent it has no hotkey."
+        },
+        "regionencrypted": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["shortcut"],
+          "properties": {
+            "shortcut": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          "description": "Capture region (encrypted): a hotkey only. It captures a region with encryption enabled on the region route without falling back to unencrypted upload. Optional; when absent it has no hotkey."
+        },
+        "uploadfiles": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["shortcut"],
+          "properties": {
+            "shortcut": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          "description": "Upload files…: a hotkey only. It opens the file upload picker on the file-upload route. Optional; when absent it has no hotkey."
+        },
+        "uploadencrypted": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["shortcut"],
+          "properties": {
+            "shortcut": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          "description": "Upload encrypted files…: a hotkey only. It opens the encrypted file upload picker without falling back to unencrypted upload. Optional; when absent it has no hotkey."
+        },
+        "album": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["shortcut"],
+          "properties": {
+            "shortcut": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          "description": "Make an album: a hotkey only. It opens the album composer on the current draft. Optional; when absent it has no hotkey."
+        },
+        "albumimages": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["shortcut"],
+          "properties": {
+            "shortcut": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          "description": "Make an album from images…: a hotkey only. It opens the image picker to add images to an album. Optional; when absent it has no hotkey."
         }
       }
     },

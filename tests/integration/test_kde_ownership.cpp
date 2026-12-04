@@ -196,6 +196,7 @@ public:
  int inactiveDelay=0,inactiveCalls=0,setterDelay=0,setterCalls=0;bool failInactive=false,rejectKeys=false;
 public slots:
  void doRegister(const QStringList& id){active.insert(id[1]);}
+ QList<putgd::KdeKeySequence> shortcutKeys(const QStringList& id){return bindings.value(id[1]);}
  QList<putgd::KdeKeySequence> setShortcutKeys(const QStringList& id,const QList<putgd::KdeKeySequence>& keys,uint){
   ++setterCalls;if(rejectKeys){bindings[id[1]]={};active.remove(id[1]);return {};}bindings[id[1]]=keys;active.insert(id[1]);
   if(setterDelay){const auto request=message();const auto bus=connection();setDelayedReply(true);QTimer::singleShot(setterDelay,this,[request,bus,keys]{bus.send(request.createReply(QVariant::fromValue(keys)));});return {};}
@@ -451,7 +452,7 @@ private slots:
   source.setRecording(!restoring,[&](Error error){result=error;++completed;});
   PUTGD_TRY_VERIFY((restoring?shortcuts_.setterCalls:shortcuts_.inactiveCalls)>calls);QCOMPARE(completed,0);
   auto bus=QDBusConnection("putgd-kde-ownership-fixture");QVERIFY(bus.unregisterService("org.kde.kglobalaccel"));PUTGD_TRY_VERIFY(!source.available());
-  shortcuts_.active.clear();shortcuts_.bindings.clear();shortcuts_.inactiveDelay=0;shortcuts_.setterDelay=0;
+  shortcuts_.active.clear();shortcuts_.inactiveDelay=0;shortcuts_.setterDelay=0;
   QVERIFY(bus.registerService("org.kde.kglobalaccel"));PUTGD_TRY_COMPARE(completed,1);QCOMPARE(result.code,QString("shortcut_recording_interrupted"));
   if(!restoring){QVERIFY(shortcuts_.active.isEmpty());QCOMPARE(source.status()["window"].toObject()["state"].toString(),QString("recording"));bool resumed=false;source.setRecording(false,[&](Error error){QVERIFY(!error);resumed=true;});PUTGD_TRY_VERIFY(resumed);}
   PUTGD_TRY_VERIFY(source.status()["window"].toObject()["bound"].toBool());

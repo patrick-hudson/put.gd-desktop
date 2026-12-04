@@ -22,6 +22,7 @@ public:
  QJsonObject capabilities()const override;
  void setShortcutRecording(bool active,std::function<void(Error)> reply){shortcuts_.setPaused(active,std::move(reply));}
  void bindShortcuts(const QHash<QString,QString>& desired){shortcuts_.bind(desired);}
+ void rebindShortcuts(){shortcuts_.rebind();}
  // Delayed capture (#1363): putgd-region's countdown mode draws the pill on the
  // overlay layer; Hyprland's own "locked" request answers the lock check, with
  // logind's hint and the freedesktop screensaver service beside it.

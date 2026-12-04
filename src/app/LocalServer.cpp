@@ -706,6 +706,31 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(!uiCommand_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
   uiCommand_("settingsPage",p,std::move(reply));return;
  }
+ // Settings → Hotkeys: inspect rows and page state, or set, clear, restore or check hotkeys through the page's path.
+ if(method=="ui.hotkeys") {
+  static const QStringList actions{"inspect","set","clear","restore","check"};
+  const auto action=p["action"].toString();
+  const auto hotkeyAction=p["hotkeyAction"].toString();
+  const bool needsHotkey=action=="set"||action=="clear"||action=="restore";
+  if(!fields(p,{"action"},{"hotkeyAction","shortcut"})||!p["action"].isString()||!actions.contains(action)
+     ||(needsHotkey&&(!string(p,"hotkeyAction",32)||!Settings::shortcutOrder().contains(hotkeyAction)))
+     ||(!needsHotkey&&p.contains("hotkeyAction"))
+     ||(action=="set"&&(!p.contains("shortcut")||!p["shortcut"].isString()||p["shortcut"].toString().isEmpty()||p["shortcut"].toString().size()>128))
+     ||(action!="set"&&p.contains("shortcut"))){reply(invalid(),{});return;}
+  if(!uiCommand_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
+  uiCommand_("hotkeys",p,std::move(reply));return;
+ }
+ if(method=="shortcuts.check") {
+  if(!p.isEmpty()){reply(invalid(),{});return;}
+  if(!shortcutControl_){reply({},{{"shortcuts",operations_.shortcutStatus()}});return;}
+  shortcutControl_("check",{},std::move(reply));return;
+ }
+ if(method=="shortcuts.restore"||method=="shortcuts.clear") {
+  const auto action=p["action"].toString();
+  if(!fields(p,{"action"})||!string(p,"action",32)||!Settings::shortcutOrder().contains(action)){reply(invalid(),{});return;}
+  if(!shortcutControl_){reply({"unsupported","This resident has no shortcut backend.",{}},{});return;}
+  shortcutControl_(method=="shortcuts.restore"?QStringLiteral("restore"):QStringLiteral("clear"),action,std::move(reply));return;
+ }
  if(method=="ui.historySaveDiagnostics") {
   if(!fields(p,{"id"})||!string(p,"id",128)){reply(invalid(),{});return;}
   if(!uiCommand_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
@@ -755,7 +780,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(!fields(p,{"expectedRevision"})||!p["expectedRevision"].isString()) {reply(invalid(),{});return;}
   QPointer<LocalServer> guarded(this);settings_.saveAsync(Settings::developmentTemplate(),p["expectedRevision"].toString(),[guarded,reply](Result result) {if(guarded)reply(result.error,guarded->settings_.metadata());});return;
  }
- if(method=="settings.validate") {if(!fields(p,{"document"})||!p["document"].isObject()) {reply(invalid(),{});return;}auto error=Settings::validate(p["document"].toObject(),[this](const auto& id,const auto& s) {return operations_.providers().validate(id,s);},[this](const auto& id,const auto& reference){return operations_.providers().validateCredentials(id,reference);});reply(error,{{"valid",!error}});return;}
+ if(method=="settings.validate") {if(!fields(p,{"document"})||!p["document"].isObject()) {reply(invalid(),{});return;}auto error=settings_.validateDocument(p["document"].toObject());reply(error,{{"valid",!error}});return;}
  // AppImage installs (#293 phase 3): only with confirm: true.
  if(method=="update.install"||method=="update.restart") {
   if(!updates_){reply({"update_check_unavailable","This resident does not check for updates",{}},{});return;}

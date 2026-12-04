@@ -53,7 +53,7 @@ LoadedSettings loadValidated(const QString& path,const ProfileValidator& validat
             error = {"config_invalid", "Configuration must be a valid JSON object.", {{"offset", parseError.offset}}};
         else {
             candidate = json.object();
-            error = Settings::validate(candidate, validator, credentialValidator);
+            error = Settings::validate(candidate, validator, credentialValidator, true);
         }
     }
     loaded.candidate=candidate;loaded.error=error;return loaded;
@@ -62,14 +62,31 @@ LoadedSettings loadValidated(const QString& path,const ProfileValidator& validat
 // provider and settings, so fixing one destination or any other setting never needs every
 // other one fixed first. Any other destination, a copy under a new id included, meets
 // today's rules. `current` is the file as the revision check read it.
+// Already-saved legacy hotkeys (such as a bare letter) keep working while unchanged; any new
+// or changed hotkey must pass Settings::validateShortcut.
 Error currentRules(const QJsonObject& proposed,const QByteArray& current,const ProfileValidator& validator) {
-    QHash<QString,QJsonObject> saved;
-    for(const auto& entry:Settings::normalized(QJsonDocument::fromJson(current).object())["profiles"].toArray())
-        saved.insert(entry.toObject()["id"].toString(),entry.toObject());
-    for(const auto& entry:Settings::normalized(proposed)["profiles"].toArray()) {
-        const auto profile=entry.toObject();const auto kept=saved.value(profile["id"].toString());
-        if(!kept.isEmpty()&&kept["provider"]==profile["provider"]&&kept["settings"]==profile["settings"])continue;
-        if(auto error=validator(profile["provider"].toString(),profile["settings"].toObject())){error.details["profileId"]=profile["id"];error.details["profileLabel"]=profile["label"];return error;}
+    const auto savedDoc = Settings::normalized(QJsonDocument::fromJson(current).object());
+    const auto proposedDoc = Settings::normalized(proposed);
+    if (validator) {
+        QHash<QString,QJsonObject> saved;
+        for(const auto& entry:savedDoc["profiles"].toArray())
+            saved.insert(entry.toObject()["id"].toString(),entry.toObject());
+        for(const auto& entry:proposedDoc["profiles"].toArray()) {
+            const auto profile=entry.toObject();const auto kept=saved.value(profile["id"].toString());
+            if(!kept.isEmpty()&&kept["provider"]==profile["provider"]&&kept["settings"]==profile["settings"])continue;
+            if(auto error=validator(profile["provider"].toString(),profile["settings"].toObject())){error.details["profileId"]=profile["id"];error.details["profileLabel"]=profile["label"];return error;}
+        }
+    }
+    const auto savedActions = savedDoc["actions"].toObject();
+    const auto proposedActions = proposedDoc["actions"].toObject();
+    for (const auto& name : Settings::shortcutOrder()) {
+        const auto next = proposedActions[name].toObject()["shortcut"].toString();
+        const auto kept = savedActions[name].toObject()["shortcut"].toString();
+        if (next.isEmpty() || (!current.isEmpty() && next == kept)) continue;
+        if (auto error = Settings::validateShortcut(next)) {
+            error.details["path"] = QStringLiteral("/actions/") + name + QStringLiteral("/shortcut");
+            return error;
+        }
     }
     return {};
 }
@@ -77,7 +94,7 @@ Error writeCandidate(const QString& path,const ProfileValidator& validator,const
     // What was sent is checked as sent, so 201 repeats of one word are refused like 201 words; only then
     // are Quick redact's saved lists written trimmed and without repeats, whoever sent them (#1618).
     // The rules a saved destination met first; today's rules once the file is locked and read.
-    if (auto error = Settings::validate(proposed, stored ? stored : validator, credentialValidator)) return error;
+    if (auto error = Settings::validate(proposed, stored ? stored : validator, credentialValidator, true)) return error;
     const auto candidate = Settings::withCleanRedactLists(proposed);
     const auto bytes = QJsonDocument(candidate).toJson(QJsonDocument::Indented);
     if (bytes.size() > maximumConfigBytes) return {"config_too_large", ByteSize::labels("Configuration exceeds the 1 MiB limit."), {}};
@@ -99,8 +116,7 @@ Error writeCandidate(const QString& path,const ProfileValidator& validator,const
     const auto actualRevision = exists ? revisionOf(current) : QString{};
     if (actualRevision != expectedRevision)
         return {"config_conflict", "Settings changed elsewhere. Reload them before saving.", {{"observedRevision", actualRevision}}};
-    if (validator)
-        if (auto error = currentRules(proposed, current, validator)) return error;
+    if (auto error = currentRules(proposed, current, validator)) return error;
     QSaveFile output(path);
     output.setDirectWriteFallback(false);
     if (!output.open(QIODevice::WriteOnly) || !output.setPermissions(QFile::ReadOwner | QFile::WriteOwner) ||
@@ -171,6 +187,11 @@ Result SettingsService::save(const QJsonObject& candidate,const QString& expecte
 }
 Result SettingsService::patch(const QJsonObject& patchObject, const QString& expectedRevision) {
     return save(overlay(document(), patchObject), expectedRevision);
+}
+Error SettingsService::validateDocument(const QJsonObject& candidate) const {
+    if (auto error = Settings::validate(candidate, storedValidator_ ? storedValidator_ : validator_, credentialValidator_, true)) return error;
+    const QByteArray current = QJsonDocument(settings_.document).toJson(QJsonDocument::Compact);
+    return currentRules(candidate, current, validator_);
 }
 SettingsService::~SettingsService() {workerThread_.quit();workerThread_.wait();}
 void SettingsService::asyncLoad(const QJsonObject& candidate,const QString& expected,bool write,std::function<void(Result)> callback) {

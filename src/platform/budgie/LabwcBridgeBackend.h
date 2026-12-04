@@ -27,7 +27,11 @@ public:
  ~LabwcBridgeBackend() override;
  QString name()const override{return QStringLiteral("labwc-bridge");}
  bool available()const override{return available_;}
+ QString backendError()const override{return lastError_;}
  void bind(const QHash<QString,QString>&) override;
+ void rebind() override;
+ void restoreShortcut(const QString& action,std::function<void(Error)> reply) override;
+ void clearShortcut(const QString& action,std::function<void(Error)> reply) override;
  QJsonObject status()const override;
  void setPaused(bool,std::function<void(Error)>) override;
  void clear() override;
@@ -35,6 +39,7 @@ public:
  // rc.xml exists. reply(available, reason).
  static void probe(std::function<void(bool,QString)> reply,QString configDirectory={});
  QString rcPath()const{return rcPath_;}
+ bool busy()const{return applying_||reapply_||process_!=nullptr||!jobs_.isEmpty();}
  // Shared with the contract tests.
  static QString gtkAccelerator(const QString& portable,QString* error=nullptr);
  static QString labwcKey(const QString& gtk);
@@ -47,14 +52,23 @@ public:
  static QString strv(const QStringList&);
 private:
  struct Job {QStringList arguments;std::function<void(int,QString)> done;};
+ struct PendingOp {quint64 gen=0;bool clear=false;std::function<void(Error)> reply;};
  void run(QStringList arguments,std::function<void(int,QString)> done={});
  void next();
  void apply();
+ void reconcileRc();
  void reread();
  void report();
+ quint64 bumpActionGen(const QString& action);
+ void finishActionOp(const QString& action,quint64 gen,const Error& error);
  QString configDirectory_,rcPath_;QProcessEnvironment environment_;
  bool available_=false,paused_=false,applying_=false,reapply_=false;
+ quint64 opGen_=0;
  QHash<QString,QString> requested_;QHash<QString,QString> written_;QSet<QString> pending_;
+ QSet<QString> settled_,desktopChanged_,commandEdited_,restoring_,resumedDesktopBatchOk_;
+ QHash<QString,QString> lastApplied_,previous_,desktopKey_,restoreFailedKey_,pausedDesktopKeys_;
+ QHash<QString,quint64> actionGen_,pendingWriteGen_,pendingClearGen_;
+ QHash<QString,PendingOp> pendingOps_;
  QHash<QString,QJsonObject> conflicts_;QHash<QString,QString> invalid_;
  QList<Keybind> keybinds_;QString rcError_,lastError_;
  QQueue<Job> jobs_;QProcess* process_=nullptr;

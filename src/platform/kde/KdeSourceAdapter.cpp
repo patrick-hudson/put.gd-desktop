@@ -44,7 +44,9 @@ QJsonObject KdeSourceAdapter::capabilities()const{
  // The countdown pill is a layer surface of the region helper.
  QJsonObject delay{{"available",region["available"].toBool()},{"seconds",QJsonArray{3,5,10}},{"indicator","layer-surface"}};if(!region["available"].toBool())delay["error"]=region["error"];
  if(core_)region["helper"]=helper;
- return {{"adapter","kde-wayland"},{"resident",core_?"qt-core":"qt-widgets"},{"captureHelper",helper},{"outputs",outputs},{"capture",QJsonObject{{"region",region},{"text",region},{"copyimage",region},{"window",window},{"desktop",desktop},{"monitor",monitor},{"repeat",repeat}}},{"delay",delay},{"clipboard",clipboard_.status()},{"shortcuts",QJsonObject{{"available",shortcuts_.available()},{"bindings",shortcuts_.status()}}}};
+ QJsonObject shortcuts{{"holder","kde"},{"available",shortcuts_.available()},{"bindings",shortcuts_.status()}};
+ if(!shortcuts_.available()&&!shortcuts_.error().isEmpty())shortcuts["error"]=shortcuts_.error();
+ return {{"adapter","kde-wayland"},{"resident",core_?"qt-core":"qt-widgets"},{"captureHelper",helper},{"outputs",outputs},{"capture",QJsonObject{{"region",region},{"text",region},{"copyimage",region},{"window",window},{"desktop",desktop},{"monitor",monitor},{"repeat",repeat}}},{"delay",delay},{"clipboard",clipboard_.status()},{"shortcuts",shortcuts}};
 }
 SourceAdapter::PreparedAcquisition KdeSourceAdapter::prepareAcquisition(const QString& requested){
  // Copy text (#1428) selects exactly as a region does, with the same selector,

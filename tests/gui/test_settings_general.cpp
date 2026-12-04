@@ -175,12 +175,20 @@ private slots:
    const int room=qobject_cast<QScrollArea*>(settings->findChild<QTabWidget*>("settingsTabs")->currentWidget())->viewport()->width()-2*Ui::space(Ui::Space::xxl);
    PUTGD_TRY_COMPARE(flow->columns(),Ui::splitsInto2(room,Ui::keyRows)?2:1);
    const auto columnsNow=[&]{QList<int> out;for(int i=0;i<flow->count();++i)out<<flow->columnOf(flow->itemAt(i));return out;};const auto placed=columnsNow();
-   auto* help=settings->findChild<QToolButton*>("shortcutHelpToggle");QVERIFY(help);help->click();PUTGD_TRY_VERIFY(settings->findChild<QLabel*>("shortcutHelp")->isVisible());PUTGD_COMPARE_STEADY(columnsNow(),placed,200);help->click();
+   QCOMPARE(placed,QList<int>({0,1,1,1}));
    window.activateWindow();PUTGD_TRY_VERIFY(window.isActiveWindow());auto* field=settings->findChild<QWidget*>("recordRegionShortcut");field->setFocus(Qt::TabFocusReason);PUTGD_TRY_VERIFY(field->hasFocus());
    window.resize(window.minimumSize());PUTGD_TRY_COMPARE(flow->columns(),1);window.resize(1920,1080);PUTGD_TRY_COMPARE(columnsNow(),placed);
    QVERIFY(field->hasFocus());}
-  // Hotkeys keep every row, name and agent answer in their groups.
-  const auto hotkeys=inspect("Shortcuts")["cards"].toArray();QCOMPARE(hotkeys.size(),1);QCOMPARE(hotkeys[0].toObject()["rows"].toArray().size(),int(Settings::shortcutOrder().size())+1);
+  // Hotkeys keep all 17 rows across the four named Option A cards.
+  const auto hotkeys=inspect("Shortcuts")["cards"].toArray();QCOMPARE(hotkeys.size(),4);
+  QCOMPARE(hotkeys[0].toObject()["title"].toString(),QString("Screen capture"));
+  QCOMPARE(hotkeys[0].toObject()["rows"].toArray().size(),10);
+  QCOMPARE(hotkeys[1].toObject()["title"].toString(),QString("Copy to clipboard"));
+  QCOMPARE(hotkeys[1].toObject()["rows"].toArray().size(),2);
+  QCOMPARE(hotkeys[2].toObject()["title"].toString(),QString("Upload"));
+  QCOMPARE(hotkeys[2].toObject()["rows"].toArray().size(),3);
+  QCOMPARE(hotkeys[3].toObject()["title"].toString(),QString("Albums"));
+  QCOMPARE(hotkeys[3].toObject()["rows"].toArray().size(),2);
   for(const auto& action:Settings::shortcutOrder())QVERIFY2(settings->findChild<QLineEdit*>("shortcut"+action.left(1).toUpper()+action.mid(1)),qPrintable(action));
  }
 

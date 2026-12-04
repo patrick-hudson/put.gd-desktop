@@ -69,7 +69,25 @@ QString Settings::repeatActionName() { return QStringLiteral("repeat"); }
 QString Settings::textActionName() { return QStringLiteral("text"); }
 QString Settings::imageCopyActionName() { return QStringLiteral("copyimage"); }
 QString Settings::scrollEditActionName() { return QStringLiteral("scrolledit"); }
+QString Settings::regionEncryptedActionName() { return QStringLiteral("regionencrypted"); }
+QString Settings::uploadFilesActionName() { return QStringLiteral("uploadfiles"); }
+QString Settings::uploadEncryptedActionName() { return QStringLiteral("uploadencrypted"); }
+QString Settings::albumActionName() { return QStringLiteral("album"); }
+QString Settings::albumImagesActionName() { return QStringLiteral("albumimages"); }
+QStringList Settings::extraShortcutActionNames() { return {regionEncryptedActionName(), uploadFilesActionName(), uploadEncryptedActionName(), albumActionName(), albumImagesActionName()}; }
 QStringList Settings::invocableActionNames() { return actionNames() << recordingActionName() << repeatActionName() << textActionName() << imageCopyActionName() << scrollEditActionName(); }
+const QList<Settings::HotkeyGroup>& Settings::hotkeyGroups() {
+    static const QList<HotkeyGroup> groups{
+        {QStringLiteral("Screen capture"), {
+            QStringLiteral("region"), QStringLiteral("window"), QStringLiteral("monitor"), QStringLiteral("desktop"),
+            QStringLiteral("scroll"), repeatActionName(), QStringLiteral("edit"), scrollEditActionName(),
+            regionEncryptedActionName(), recordingActionName()}},
+        {QStringLiteral("Copy to clipboard"), {textActionName(), imageCopyActionName()}},
+        {QStringLiteral("Upload"), {QStringLiteral("clipboard"), uploadFilesActionName(), uploadEncryptedActionName()}},
+        {QStringLiteral("Albums"), {albumActionName(), albumImagesActionName()}},
+    };
+    return groups;
+}
 const QList<Settings::Command>& Settings::actionTable() {
     static const QList<Command> table{
         {"region", "Capture region", "Capture region", 0, true},
@@ -84,18 +102,62 @@ const QList<Settings::Command>& Settings::actionTable() {
         {"text", "Copy text from region", "Copy text", 2, false},
         {"copyimage", "Copy image from region", {}, 2, false},
         {"clipboard", "Upload clipboard", "Upload clipboard", 3, true},
-        // Council 2026-12-02: entries no hotkey starts. Upload files… sits in Upload clipboard's ▾, Make an
-        // album is the bar's last button; both and Make an album from images… are tray rows.
+        // Council 2026-12-02: tray rows and bar entries whose hotkey IDs are hyphen-free in hotkeyGroups().
         {"upload-files", "Upload files…", {}, 3, false, false},
         {"album", "Make an album", "Make an album", 3, false, false},
         {"album-images", "Make an album from images…", {}, 3, false, false},
     };
     return table;
 }
-QString Settings::actionLabel(const QString& action) { for (const auto& c : actionTable()) if (c.action == action) return c.label; return {}; }
+QString Settings::actionLabel(const QString& action) {
+    for (const auto& c : actionTable()) if (c.action == action) return c.label;
+    if (action == regionEncryptedActionName()) return QStringLiteral("Capture region (encrypted)");
+    if (action == uploadFilesActionName()) return QStringLiteral("Upload files…");
+    if (action == uploadEncryptedActionName()) return QStringLiteral("Upload encrypted files…");
+    if (action == albumImagesActionName()) return QStringLiteral("Make an album from images…");
+    return {};
+}
 int Settings::actionGroup(const QString& action) { for (const auto& c : actionTable()) if (c.action == action) return c.group; return -1; }
 QStringList Settings::presentationOrder() { QStringList order; for (const auto& c : actionTable()) if (c.routed) order << c.action; return order; }
-QStringList Settings::shortcutOrder() { QStringList order; for (const auto& c : actionTable()) if (c.hotkey) order << c.action; return order; }
+QStringList Settings::shortcutOrder() {
+    QStringList order;
+    for (const auto& group : hotkeyGroups()) order << group.actions;
+    return order;
+}
+bool Settings::isBareOrShiftAllowedKey(Qt::Key key) {
+    if (key >= Qt::Key_F1 && key <= Qt::Key_F24) return true;
+    if (key == Qt::Key_Print || key == Qt::Key_Pause || key == Qt::Key_ScrollLock) return true;
+    if ((key >= Qt::Key_Back && key <= Qt::Key_Refresh) ||
+        (key >= Qt::Key_VolumeDown && key <= Qt::Key_TrebleDown) ||
+        (key >= Qt::Key_MediaPlay && key <= Qt::Key_MediaTogglePlayPause) ||
+        (key >= Qt::Key_HomePage && key <= Qt::Key_OpenUrl) ||
+        (key >= Qt::Key_LaunchMail && key <= Qt::Key_LaunchF) ||
+        key == Qt::Key_AudioRewind || key == Qt::Key_AudioForward ||
+        key == Qt::Key_MicMute) return true;
+    return false;
+}
+Error Settings::validateShortcut(const QString& portable) {
+    if (portable.isEmpty()) return {};
+    const auto sequence = QKeySequence::fromString(portable, QKeySequence::PortableText);
+    if (sequence.count() != 1 || sequence[0].key() == Qt::Key_unknown || sequence[0].key() == 0)
+        return {QStringLiteral("shortcut_invalid"), QStringLiteral("Hotkeys must contain one valid key combination."), {}};
+    const auto combo = sequence[0];
+    const Qt::Key key = combo.key();
+    const auto mods = combo.keyboardModifiers();
+    if (key == Qt::Key_Tab || key == Qt::Key_Backtab || key == Qt::Key_Escape ||
+        key == Qt::Key_Control || key == Qt::Key_Shift || key == Qt::Key_Alt || key == Qt::Key_Meta ||
+        key == Qt::Key_AltGr || key == Qt::Key_Super_L || key == Qt::Key_Super_R ||
+        key == Qt::Key_Hyper_L || key == Qt::Key_Hyper_R)
+        return {QStringLiteral("shortcut_invalid"), QStringLiteral("That key can't be a hotkey."), {}};
+    const bool hasMainMod = mods.testFlag(Qt::ControlModifier) || mods.testFlag(Qt::AltModifier) || mods.testFlag(Qt::MetaModifier);
+    if (!hasMainMod && !isBareOrShiftAllowedKey(key)) {
+        auto keyText = QKeySequence(key).toString(QKeySequence::NativeText);
+        if (keyText.isEmpty()) keyText = QKeySequence(key).toString(QKeySequence::PortableText);
+        if (keyText.isEmpty()) keyText = QStringLiteral("that key");
+        return {QStringLiteral("shortcut_invalid"), QStringLiteral("Add Ctrl, Alt or Meta to %1.").arg(keyText), {}};
+    }
+    return {};
+}
 QList<int> Settings::captureDelayChoices() { return {0, 3, 5, 10}; }
 bool Settings::delayableAction(const QString& action) { return QStringList{"region", "window", "monitor", "desktop", "repeat", "edit", "text", "copyimage"}.contains(action); }
 bool Settings::delayableEditSource(const QString& source) { return QStringList{"region", "window", "desktop"}.contains(source); }
@@ -189,6 +251,13 @@ QJsonObject Settings::normalized(const QJsonObject& original) {
         actions[scrollEditActionName()] = QJsonObject{{"shortcut", QString{}}};
         changed = true;
     }
+    // Hotkey-only entries added in Settings → Hotkeys redesign: unassigned until the user sets one.
+    for (const auto& extra : extraShortcutActionNames()) {
+        if (!actions.contains(extra)) {
+            actions[extra] = QJsonObject{{"shortcut", QString{}}};
+            changed = true;
+        }
+    }
     if (!changed) return doc;
     auto result = doc;
     result["actions"] = actions;
@@ -210,6 +279,8 @@ QJsonObject Settings::defaults() {
     actions[textActionName()] = QJsonObject{{"shortcut", QString{}}};
     actions[imageCopyActionName()] = QJsonObject{{"shortcut", QString{}}};
     actions[scrollEditActionName()] = QJsonObject{{"shortcut", QString{}}};
+    for (const auto& extra : extraShortcutActionNames())
+        actions[extra] = QJsonObject{{"shortcut", QString{}}};
     auto documents = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
     if (documents.isEmpty()) documents = QDir::homePath();
     return {{"schemaVersion", 1}, {"actions", actions}, {"profiles", QJsonArray{}},
@@ -241,7 +312,7 @@ QJsonObject Settings::developmentTemplate() {
     auto actions=document["actions"].toObject();for(const auto& name:actionNames()) {auto action=actions[name].toObject();action["profileId"]="development-s3";actions[name]=action;}document["actions"]=actions;return document;
 }
 
-Error Settings::validate(const QJsonObject& original, const ProfileValidator& validateProfile, const CredentialValidator& validateCredentials) {
+Error Settings::validate(const QJsonObject& original, const ProfileValidator& validateProfile, const CredentialValidator& validateCredentials, bool allowLegacyShortcuts) {
     const auto doc = normalized(original);
     auto root=doc;root.remove("captureDefaults");
     if (!keys(root, {"schemaVersion", "actions", "profiles", "archive", "naming", "limits", "retention", "preferences"}))
@@ -319,14 +390,16 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
     definedActions.remove(textActionName());
     definedActions.remove(imageCopyActionName());
     definedActions.remove(scrollEditActionName());
+    for (const auto& extra : extraShortcutActionNames()) definedActions.remove(extra);
     if (!doc["actions"].isObject() || !keys(definedActions, actionNames()))
-        return invalid("/actions", "Define exactly region, window, desktop, clipboard, and optional edit, monitor, record, repeat, text, copyimage and scrolledit actions.");
+        return invalid("/actions", "Define exactly region, window, desktop, clipboard, and optional edit, monitor, record, repeat, text, copyimage, scrolledit, regionencrypted, uploadfiles, uploadencrypted, album and albumimages actions.");
     auto validatedActions = actionNames();
     if (hasRecord) validatedActions.append(recordingActionName());
     validatedActions.append(repeatActionName());
     validatedActions.append(textActionName());
     validatedActions.append(imageCopyActionName());
     validatedActions.append(scrollEditActionName());
+    validatedActions.append(extraShortcutActionNames());
     for (const auto& name : std::as_const(validatedActions)) {
         // A copy: operator[] on the temporary object would return a reference into it.
         const QJsonValue value = doc["actions"].toObject().value(name);
@@ -342,8 +415,10 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
         // Capture scrolling region & edit is a key only: it always uses the Capture region & edit output.
         if (name == scrollEditActionName() && !(value.isObject() && keys(action, {"shortcut"})))
             return invalid("/actions/" + name, "Capture scrolling region & edit only takes a hotkey. It uses the Capture region & edit output.");
+        if (extraShortcutActionNames().contains(name) && !(value.isObject() && keys(action, {"shortcut"})))
+            return invalid("/actions/" + name, actionLabel(name) + " only takes a hotkey.");
         // A shortcut-only record entry follows the region route.
-        const bool inheritedRecord = (name == recordingActionName() || name == repeatActionName() || name == textActionName() || name == imageCopyActionName() || name == scrollEditActionName()) && value.isObject() && keys(action, {"shortcut"});
+        const bool inheritedRecord = (name == recordingActionName() || name == repeatActionName() || name == textActionName() || name == imageCopyActionName() || name == scrollEditActionName() || extraShortcutActionNames().contains(name)) && value.isObject() && keys(action, {"shortcut"});
         if (inheritedRecord) {
             if (!text(action["shortcut"], 0, 128)) return invalid("/actions/" + name, "Action fields or profile references are invalid.");
         } else if (!value.isObject() || !(keys(action, {"destination", "profileId", "shortcut"}) || keys(action, {"destination", "profileId", "shortcut", "publicationMode"})) ||
@@ -355,9 +430,16 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
         if(action.contains("publicationMode") && !choice(action["publicationMode"],{"default","share","private"}))
             return invalid("/actions/"+name+"/publicationMode","Choose default, share or private publication.");
         if (!action["shortcut"].toString().isEmpty()) {
-            const auto sequence = QKeySequence::fromString(action["shortcut"].toString(), QKeySequence::PortableText);
+            const auto shortcut = action["shortcut"].toString();
+            const auto sequence = QKeySequence::fromString(shortcut, QKeySequence::PortableText);
             if (sequence.count() != 1 || sequence[0].key() == Qt::Key_unknown || sequence[0].key() == 0)
                 return invalid("/actions/" + name + "/shortcut", "Hotkeys must contain one valid key combination.");
+            if (!allowLegacyShortcuts) {
+                if (auto error = validateShortcut(shortcut)) {
+                    error.details["path"] = QStringLiteral("/actions/") + name + QStringLiteral("/shortcut");
+                    return error;
+                }
+            }
         }
     }
     const auto archive = doc["archive"].toObject();
@@ -586,8 +668,8 @@ QString Settings::sensitiveTextKind(const QJsonObject& check, const QString& cat
 QJsonObject Settings::effectiveAction(const QJsonObject& original,const QString& name) {
     const auto doc=normalized(original);
     auto action=doc["actions"].toObject()[name].toObject();
-    if((name==recordingActionName()||name==repeatActionName())&&!action.contains("destination")) {
-        // A shortcut-only record or repeat entry follows the region route with its own key.
+    if((name==recordingActionName()||name==repeatActionName()||name==regionEncryptedActionName())&&!action.contains("destination")) {
+        // A shortcut-only record, repeat or encrypted-region entry follows the region route with its own key.
         auto inherited=effectiveAction(doc,"region");
         inherited["shortcut"]=action["shortcut"];
         return inherited;
@@ -623,6 +705,10 @@ Settings Settings::fromValidated(const QJsonObject& original) {
     settings.actions.insert(imageCopyActionName(), {QString{}, QString{}, doc["actions"].toObject().value(imageCopyActionName()).toObject().value("shortcut").toString(), QStringLiteral("default")});
     const auto scrollEdit = effectiveAction(doc, scrollEditActionName());
     settings.actions.insert(scrollEditActionName(), {scrollEdit["destination"].toString(), scrollEdit["profileId"].toString(), scrollEdit["shortcut"].toString(), scrollEdit["publicationMode"].toString("default")});
+    const auto regionEncrypted = effectiveAction(doc, regionEncryptedActionName());
+    settings.actions.insert(regionEncryptedActionName(), {regionEncrypted["destination"].toString(), regionEncrypted["profileId"].toString(), regionEncrypted["shortcut"].toString(), regionEncrypted["publicationMode"].toString("default")});
+    for (const auto& extra : QStringList{uploadFilesActionName(), uploadEncryptedActionName(), albumActionName(), albumImagesActionName()})
+        settings.actions.insert(extra, {QString{}, QString{}, doc["actions"].toObject().value(extra).toObject().value("shortcut").toString(), QStringLiteral("default")});
     for (const auto& entry : doc["profiles"].toArray()) settings.profiles.insert(entry.toObject()["id"].toString(), entry.toObject());
     const auto archive = doc["archive"].toObject();
     settings.archive.keepUploads = archive["keepUploads"].toBool();
