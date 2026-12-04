@@ -299,14 +299,16 @@ command band and the status band don't change with them.
   unstack: nothing moves to the other column under the pointer. The right column takes any odd
   pixel, so it ends at the content's edge. The page
   heading and its introduction span both columns.
-- **Hotkeys splits sooner and stays narrower.** Its rows sit in one card per
-  action group (the tray's separators, the command band's groups), and How
-  hotkeys work closes the last card. A hotkey row is a short caption and a compact key, so
-  Hotkeys uses `Ui::keyRows`: two columns from 400 px each (following the text
-  size up to 1.25x, like the 600 px above; the default window already shows
-  them), at most `scaled(560)` each, and one column of at most `scaled(640)`,
-  so no caption sits far from its key. `ui.settings inspect` still answers one
-  Hotkeys entry with every row.
+- **Hotkeys splits sooner and stays narrower.** Its 17 rows sit in four named
+  cards (`Screen capture`, `Copy to clipboard`, `Upload`, and `Albums`), with a
+  single-line holder caption and conditional status slot above them rather than
+  a "How hotkeys work" disclosure. A hotkey row is a short caption and a compact
+  keycap button, so Hotkeys uses `Ui::keyRows`: two columns from 400 px each
+  (following the text size up to 1.25x, like the 600 px above; the default window
+  already shows them), at most `scaled(560)` each, and one column of at most
+  `scaled(640)`, so no caption sits far from its key. `ui.settings inspect`
+  still answers one Hotkeys entry with every row, and `ui.hotkeys` inspects and
+  drives the page directly.
 - **Destinations stays one column.** Its forms and credentials widen with the
   window up to the readable column; it keeps one column at every width, so its
   right edge doesn't line up with a two-column Settings page.
@@ -341,7 +343,7 @@ out rather than give a stale width.
 |    | [section   ] |     |    | [section (880) ] |       |    | [section A    ] | [section C    ] |
 |    | [section   ] |     |    | [section       ] |       |    | [section B    ] | [section D    ] |
 +----+--------------+     +----+------------------+       +----+-----------------+-----------------+
-Hotkeys, from 1440:  [Screenshots]  |  [Editing and recording] [Nothing kept as a picture + How hotkeys work]
+Hotkeys, from 1440:  [Screen capture]  |  [Copy to clipboard] [Upload] [Albums]
 History list, wide:  [list .....................................]  [details: 30%, up to 560, larger preview]
 ```
 
@@ -512,14 +514,15 @@ tray's (council 2026-12-02), and each starts with a shared verb.
 | | `album` | Make an album | Make an album |
 | | `album-images` | Make an album from images… | none: the entry in Make an album's ▾ menu |
 
-`upload-files`, `album` and `album-images` start no capture and have no hotkey
-(`hotkey` false in the table): they are tray rows and bar entries only, never in
-`shortcutOrder()`, Settings → Hotkeys, `action.invoke` or output lists. Upload
-encrypted files… and Capture region (encrypted) are conditional entries of the
-same groups, not table actions.
+`regionencrypted`, `uploadfiles`, `uploadencrypted`, `album`, and `albumimages`
+are shortcut-only actions: they appear in `shortcutOrder()`, Settings → Hotkeys,
+the tray's shortcut column, the command band's menus/tooltips, and every global
+shortcut backend, without changing the tray or command-band groupings, output
+lists, or `action.invoke` capture routes.
 
-The tray separates the groups with separators, the command band with its dividers
-or rows, and Settings → Hotkeys with a gap. Output lists leave out `repeat`
+The tray separates its groups with separators, the command band with its dividers
+or rows, and Settings → Hotkeys groups its 17 rows into four named cards
+(`Screen capture`, `Copy to clipboard`, `Upload`, and `Albums`). Output lists leave out `repeat`
 (it follows Capture region), `scrolledit` (it follows Capture region & edit),
 `text` and `copyimage` (neither has an output: the result goes only to the
 clipboard). The words of the
