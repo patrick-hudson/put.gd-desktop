@@ -318,13 +318,19 @@ void LabwcBridgeBackend::apply(){
    if(!isRestore&&desktopChanged_.contains(action)){
     if(!desktopKey_.value(action).isEmpty()){
      removed.removeAll(path);ours.append(path);
-     const auto gtk=gtkAccelerator(portableFromLabwc(desktopKey_.value(action)));
-     if(!gtk.isEmpty()){const auto entry=entrySchema+':'+path;run({"set",entry,"binding",quoted(gtk)},trackWrite);}
+     // Only rewrite a desktop-owned binding when resuming from setPaused(true), using the latest rc.xml key if updated.
+     if(pausedDesktopKeys_.remove(action)){
+      QString liveKey=desktopKey_.value(action);
+      for(const auto& keybind:keybinds_)if(keybind.bridge==ownPrefix+action&&keybind.command==trigger(action)&&!keybind.key.isEmpty()&&keybind.key!="undefined"){liveKey=keybind.key;break;}
+      const auto gtk=gtkAccelerator(portableFromLabwc(liveKey));
+      if(!gtk.isEmpty()){const auto entry=entrySchema+':'+path;run({"set",entry,"binding",quoted(gtk)},trackWrite);}
+     }
     }else if(commandEdited_.contains(action)&&current.contains(path)){
      removed.removeAll(path);ours.append(path);
     }
     continue;
    }
+   pausedDesktopKeys_.remove(action);
    if(requested.isEmpty()){written_.remove(action);pending_.remove(action);pendingWriteGen_.remove(action);settled_.remove(action);restoring_.remove(action);clearedNow.append({action,gen});continue;}
    QString error;const auto gtk=gtkAccelerator(requested,&error);
    if(gtk.isEmpty()){
@@ -336,12 +342,19 @@ void LabwcBridgeBackend::apply(){
    std::optional<Keybind> owner;for(const auto& keybind:keybinds_)if(keybind.bridge!=ownPrefix+action&&normalizedLabwcKey(keybind.key)==wanted){owner=keybind;break;}
    if(owner){
     conflicts_.insert(action,QJsonObject{{"key",owner->key},{"owner",owner->bridge.isEmpty()?QStringLiteral("rc.xml"):owner->bridge},{"command",owner->command.left(200)}});
-    // Preserve an existing working desktop-assigned entry on a conflicting Restore instead of deleting it (Sol B2).
-    std::optional<Keybind> liveOwn;
-    for(const auto& keybind:keybinds_)if(keybind.bridge==ownPrefix+action&&keybind.command==trigger(action)&&!keybind.key.isEmpty()&&keybind.key!="undefined"){liveOwn=keybind;break;}
+    // Preserve an existing desktop-assigned entry (including a command-edited entry) on a conflicting Restore instead of deleting it.
+    std::optional<Keybind> liveOwn,liveAny;
+    for(const auto& keybind:keybinds_)if(keybind.bridge==ownPrefix+action&&!keybind.key.isEmpty()&&keybind.key!="undefined"){
+     liveAny=keybind;
+     if(keybind.command==trigger(action)){liveOwn=keybind;break;}
+    }
     if(isRestore&&liveOwn){
      removed.removeAll(path);ours.append(path);
      desktopChanged_.insert(action);desktopKey_[action]=liveOwn->key;restoreFailedKey_[action]=owner->key;
+    }else if(isRestore&&liveAny&&current.contains(path)){
+     removed.removeAll(path);ours.append(path);
+     desktopChanged_.insert(action);commandEdited_.insert(action);desktopKey_.remove(action);restoreFailedKey_.remove(action);
+     written_.remove(action);pending_.remove(action);pendingWriteGen_.remove(action);
     }else{
      written_.remove(action);pending_.remove(action);pendingWriteGen_.remove(action);
     }
@@ -483,6 +496,7 @@ void LabwcBridgeBackend::setPaused(bool paused,std::function<void(Error)> reply)
  if(keys.isEmpty()){report();if(reply)reply({});return;}
  for(const auto& action:std::as_const(keys)){
   ++*remaining;
+  if(desktopChanged_.contains(action)&&!desktopKey_.value(action).isEmpty())pausedDesktopKeys_.insert(action);
   run({"set",entrySchema+':'+pathFor(action),"binding","''"},[remaining,failure,reply](int code,QString){if(code!=0)*failure={"shortcut_recording_failed","Budgie did not accept pausing put.gd's hotkeys.",{}};if(--*remaining==0&&reply)reply(*failure);});
  }
  report();

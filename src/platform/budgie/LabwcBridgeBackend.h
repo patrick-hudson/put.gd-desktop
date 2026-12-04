@@ -65,7 +65,7 @@ private:
  bool available_=false,paused_=false,applying_=false,reapply_=false;
  quint64 opGen_=0;
  QHash<QString,QString> requested_;QHash<QString,QString> written_;QSet<QString> pending_;
- QSet<QString> settled_,desktopChanged_,commandEdited_,restoring_;
+ QSet<QString> settled_,desktopChanged_,commandEdited_,restoring_,pausedDesktopKeys_;
  QHash<QString,QString> lastApplied_,previous_,desktopKey_,restoreFailedKey_;
  QHash<QString,quint64> actionGen_,pendingWriteGen_,pendingClearGen_;
  QHash<QString,PendingOp> pendingOps_;

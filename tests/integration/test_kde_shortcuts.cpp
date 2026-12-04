@@ -430,6 +430,8 @@ private slots:
   QCOMPARE(errCode.code, QString("shortcut_unavailable"));
   QCOMPARE(accel_.setters, settersBeforeErr);
   QCOMPARE(accel_.active.value("region").first().keys, desktopKey.first().keys);
+  QVERIFY(region(source)["bound"].toBool());
+  QCOMPARE(region(source)["actual"].toArray(), (QJsonArray{"Meta+F5"}));
   accel_.failShortcutKeys = false;
   // Simulate Plasma 6.6 rejecting the restored key with an empty {0,0,0,0} sequence, then accepting rollback.
   accel_.forceActualOnce = 1;

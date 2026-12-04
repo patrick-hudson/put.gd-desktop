@@ -195,17 +195,19 @@ void KdeShortcuts::restoreShortcut(const QString& action,std::function<void(Erro
 void KdeShortcuts::clearShortcut(const QString& action,std::function<void(Error)> reply){
  if(recording_){if(reply)reply({"shortcut_recording_interrupted","Stop recording before clearing a hotkey.",{}});return;}
  if(!requested_.contains(action)){if(reply)reply({"invalid_request","Unknown hotkey action.",{}});return;}
- requested_[action]=QString{};
  if(!available_||!apiReady_||!keymap_||layout_==XKB_LAYOUT_INVALID){if(reply)reply({"shortcut_unavailable","KDE's global shortcut service isn't responding.",{}});return;}
+ requested_[action]=QString{};
  const auto generation=generation_;const auto actionGen=++actionGeneration_[action];
  auto item=status_.value(action).toObject();item["state"]="pending";item["requested"]=QString{};status_[action]=item;emit changed();
  bindOne(action,QString{},generation,actionGen,true,false,std::move(reply));
 }
 void KdeShortcuts::bind(const QHash<QString,QString>& desired,std::function<void(Error)> reply){
- // An explicit change in put.gd clears any desktop override for that action even if it arrives while recording.
+ // An explicit change in put.gd (live or made offline while stopped) clears any desktop override for that action.
  bool stateChanged=false;
  for(auto it=desired.cbegin();it!=desired.cend();++it){
-  if(requested_.contains(it.key())&&requested_.value(it.key())!=it.value()){
+  const bool changedLive=requested_.contains(it.key())&&requested_.value(it.key())!=it.value();
+  const bool changedOffline=!requested_.contains(it.key())&&lastApplied_.contains(it.key())&&lastApplied_.value(it.key())!=it.value();
+  if(changedLive||changedOffline){
    if(desktopChanged_.remove(it.key())|previous_.remove(it.key())|desktopActual_.remove(it.key()))stateChanged=true;
   }
  }
@@ -323,11 +325,17 @@ void KdeShortcuts::bindOne(QString action,QString requested,quint64 generation,q
   if(isRestore&&!desired.isEmpty()){
    // Always obtain and verify live desktop keys before a destructive Restore setter (Sol B1).
    auto* snap=new QDBusPendingCallWatcher(call("shortcutKeys",{actionId(action)}),this);
-   connect(snap,&QDBusPendingCallWatcher::finished,this,[this,snap,action,requested,seq,stale,applyWrite,complete]{
+   connect(snap,&QDBusPendingCallWatcher::finished,this,[this,snap,action,requested,seq,cachedPrior,stale,applyWrite,complete]{
     QDBusPendingReply<QList<KdeKeySequence>> existing=*snap;snap->deleteLater();
     if(stale()){if(complete)complete({"shortcut_recording_interrupted","Hotkey configuration changed.",{}});return;}
     if(existing.isError()){
-     status_[action]=QJsonObject{{"requested",requested},{"effective",seq.toString(QKeySequence::PortableText)},{"layout",int(layout_)},{"actual",QJsonArray{}},{"bound",false},{"state","shortcut_unavailable"},{"error","KDE's global shortcut service isn't responding."}};
+     if(hasActiveKey(cachedPrior)){
+      status_[action]=QJsonObject{{"requested",requested},{"effective",seq.toString(QKeySequence::PortableText)},{"layout",int(layout_)},
+                                  {"actual",actualArray(cachedPrior)},{"bound",true},{"state","changed"},
+                                  {"previous",previous_.value(action,lastApplied_.value(action,requested))},{"settings",QStringLiteral("System Settings")}};
+     }else{
+      status_[action]=QJsonObject{{"requested",requested},{"effective",seq.toString(QKeySequence::PortableText)},{"layout",int(layout_)},{"actual",QJsonArray{}},{"bound",false},{"state","shortcut_unavailable"},{"error","KDE's global shortcut service isn't responding."}};
+     }
      emit changed();if(complete)complete({"shortcut_unavailable","KDE's global shortcut service isn't responding.",{}});return;
     }
     applyWrite(existing.value());

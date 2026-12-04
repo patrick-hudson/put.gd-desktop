@@ -188,7 +188,7 @@ private slots:
   QFile::remove(store_+".log");
   backend.rebind();
   QVERIFY(waitApplyBatchDone());
-  {QFile f(store_+".log");const QByteArray log=f.open(QIODevice::ReadOnly)?f.readAll():QByteArray();QVERIFY2(!log.contains("<Super>F4"),log.constData());QVERIFY2(log.contains("<Super>F5"),log.constData());}
+  {QFile f(store_+".log");const QByteArray log=f.open(QIODevice::ReadOnly)?f.readAll():QByteArray();QVERIFY2(!log.contains("<Super>F4"),log.constData());QVERIFY2(!log.contains("customputgdregion/ binding"),log.constData());}
   // Sol R2-1 (part B): moving a preserved binding directly back to written_ (C-S-1) while otherapp still holds C-S-1
   // keeps shortcut_conflict (never falsely reports bound) and updates desktopKey_ so rebind() never rewrites <Super>F4.
   writeRc(conflictRc);
@@ -233,6 +233,15 @@ private slots:
   backend.rebind();
   QVERIFY(waitApplyBatchDone());
   {QFile f(store_+".log");const QByteArray log=f.open(QIODevice::ReadOnly)?f.readAll():QByteArray();QVERIFY2(!log.contains("set org.buddiesofbudgie.settings-daemon.plugins.media-keys.custom-keybinding:/org/buddiesofbudgie/settings-daemon/plugins/media-keys/custom-keybindings/customputgdregion/ binding"),log.constData());}
+  // Conflicting Restore on a command-edited entry preserves the user's command without clearing/removing it.
+  QFile::remove(store_+".log");
+  restoreDone=false;
+  backend.restoreShortcut("region",[&](Error e){restoreErr=e;restoreDone=true;});
+  PUTGD_TRY_VERIFY(restoreDone);
+  QCOMPARE(restoreErr.code,QString("shortcut_conflict"));
+  QVERIFY(waitApplyBatchDone());
+  {QFile f(store_+".log");const QByteArray log=f.open(QIODevice::ReadOnly)?f.readAll():QByteArray();QVERIFY2(!log.contains("reset-recursively"),log.constData());QVERIFY2(!log.contains("customputgdregion/ command ''"),log.constData());}
+  QCOMPARE(backend.status()["region"].toObject()["bound"].toBool(),false);
   // Command-edited entry survives a pause/resume cycle without its binding being cleared (Sol B3).
   writeRc(editedCmdRc);
   PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["reason"].toString(),QString("command_changed"));

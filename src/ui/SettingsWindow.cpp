@@ -3366,7 +3366,7 @@ void SettingsWindow::drainSaves(){
  // A switch the resident accepted is done: a later service change elsewhere is never undone from here.
  for(auto it=serviceSwitched_.begin();it!=serviceSwitched_.end();){bool done=true;for(const auto& value:acceptedDocument()["profiles"].toArray())if(value.toObject()["id"]==it.key()&&value.toObject()["provider"]!=it.value())done=false;if(done)it=serviceSwitched_.erase(it);else ++it;}
  settleDirty();updateR2Feedback();if(std::exchange(answered_,false))showUnsavedDestinations();
- if(!saving_&&saveQueue_.isEmpty()&&!autosaveBlocked_&&!conflict_)settleSaveWaiters();
+ if(!saving_&&!autosaveBlocked_&&!conflict_)settleSaveWaiters();
  emit viewStateChanged();
 }
 void SettingsWindow::settleSaveWaiters(const Error& error){
@@ -4562,8 +4562,15 @@ void SettingsWindow::hotkeysCommand(const QJsonObject& params,std::function<void
    auto afterEdit=[g,hotkeyAction,expectedShortcut,reply=std::move(reply)](Error editError,bool needsSave)mutable{
     if(!g){reply({"ui_view_closed","Settings closed while updating the hotkey.",{}},{});return;}
     if(editError){reply(editError,g->shortcuts_->inspectState());return;}
+    const QString hotkeyPath="/actions/"+hotkeyAction+"/shortcut";
+    const auto hotkeySavePending=[&]{
+     const auto accepted=g->acceptedDocument();
+     return g->saving_||std::any_of(g->saveQueue_.cbegin(),g->saveQueue_.cend(),[&](const SaveOperation& op){
+      return !g->waitsForDestination(op,accepted)||op.values.contains(hotkeyPath);
+     });
+    };
     const QString currentAccepted=g->settings_.document()["actions"].toObject()[hotkeyAction].toObject()["shortcut"].toString();
-    const bool alreadySaved=!needsSave&&currentAccepted==expectedShortcut&&!g->saving_&&g->saveQueue_.isEmpty()&&!g->autosaveBlocked_&&!g->conflict_;
+    const bool alreadySaved=!needsSave&&currentAccepted==expectedShortcut&&!hotkeySavePending()&&!g->autosaveBlocked_&&!g->conflict_;
     if(alreadySaved){
      g->settings_.refreshSnapshotAfter([g,reply=std::move(reply)](Error snapError)mutable{
       if(!g){reply({"ui_view_closed","Settings closed while updating the hotkey.",{}},{});return;}
@@ -4584,7 +4591,7 @@ void SettingsWindow::hotkeysCommand(const QJsonObject& params,std::function<void
     };
     g->flushAutosave();
     if(g->autosaveBlocked_||g->conflict_){afterSave(g->actionSaveError());return;}
-    if(g->saving_||!g->saveQueue_.isEmpty()){g->saveWaiters_.append(std::move(afterSave));return;}
+    if(hotkeySavePending()){g->saveWaiters_.append(std::move(afterSave));return;}
     afterSave({});
    };
    if(action=="set")g->shortcuts_->setHotkeyFromAgent(hotkeyAction,shortcut,std::move(afterEdit));
