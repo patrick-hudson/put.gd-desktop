@@ -139,6 +139,7 @@ private slots:
   // Bridge reflects the new gsettings entry into rc.xml -> bound.
   writeRc(boundRc);
   PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["state"].toString(),QString("bound"));
+  PUTGD_TRY_VERIFY(!backend.busy());
   // User edits key in Budgie Control Center -> changed with previous.
   writeRc(changedRc);
   PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["state"].toString(),QString("changed"));
@@ -157,6 +158,7 @@ private slots:
    "</keyboard>\n</labwc_config>\n").arg(cmd);
   auto waitApplyBatchDone=[&]{
    return putgd::test::waitFor([&]{
+    if(backend.busy())return false;
     QFile f(store_+".log");
     if(!f.open(QIODevice::ReadOnly))return false;
     const QByteArray log=f.readAll();
@@ -204,7 +206,7 @@ private slots:
    "</keyboard>\n</labwc_config>\n").arg(cmd);
   writeRc(movedToWrittenWhileConflictRc);
   PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["actual"].toArray(),(QJsonArray{"Ctrl+Shift+1"}));
-  QCOMPARE(backend.status()["region"].toObject()["state"].toString(),QString("shortcut_conflict"));
+  PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["state"].toString(),QString("shortcut_conflict"));
   QFile::remove(store_+".log");
   backend.rebind();
   QVERIFY(waitApplyBatchDone());
@@ -242,6 +244,7 @@ private slots:
   QVERIFY2(!pauseLog.contains("customputgdregion"),pauseLog.constData());
   bool resumed=false;backend.setPaused(false,[&](Error){resumed=true;});
   PUTGD_TRY_VERIFY(resumed);
+  PUTGD_TRY_VERIFY(!backend.busy());
   // Sol R2-2: Restore must wait for its write batch to finish even if rc.xml already matches,
   // and must fail if an intermediate gsettings write errors.
   writeRc(changedRc);
@@ -261,6 +264,7 @@ private slots:
   PUTGD_COMPARE_STEADY(heldRestoreDone,false,100);
   QFile::remove(holdFile);
   PUTGD_TRY_VERIFY(heldRestoreDone);QVERIFY(!heldRestoreErr);
+  PUTGD_TRY_VERIFY(!backend.busy());
   // Intermediate write failure fails Restore with shortcut_unavailable even when rc.xml matches.
   writeRc(changedRc);
   PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["state"].toString(),QString("changed"));
@@ -270,6 +274,7 @@ private slots:
   writeRc(boundRc);
   PUTGD_TRY_VERIFY(failRestoreDone);QCOMPARE(failRestoreErr.code,QString("shortcut_unavailable"));
   QFile::remove(failFile);
+  PUTGD_TRY_VERIFY(!backend.busy());
   // Sol B2 + R2-2: Clear issued while a Restore write batch is genuinely in flight interrupts Restore,
   // is not settled by Restore's rc.xml entry, and completes only after rc.xml drops the binding.
   writeRc(changedRc);

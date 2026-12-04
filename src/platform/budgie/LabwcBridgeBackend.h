@@ -39,6 +39,7 @@ public:
  // rc.xml exists. reply(available, reason).
  static void probe(std::function<void(bool,QString)> reply,QString configDirectory={});
  QString rcPath()const{return rcPath_;}
+ bool busy()const{return applying_||reapply_||process_!=nullptr||!jobs_.isEmpty();}
  // Shared with the contract tests.
  static QString gtkAccelerator(const QString& portable,QString* error=nullptr);
  static QString labwcKey(const QString& gtk);
