@@ -473,7 +473,7 @@ void MainWindow::refreshCommands(){
  // Capture region's ▾ rows show their hotkeys in the menu's shortcut column (text after a tab; no
  // key handler is registered). Copy image from region (#2178) also says when the desktop can't select a region.
  // Capture scrolling region & edit (#2183) in Capture region & edit's ▾ likewise, and says when the desktop can't scroll-capture.
- for(const auto& [name,action]:{std::pair{"repeatLastRegion",Settings::repeatActionName()},std::pair{"copyRegionImage",Settings::imageCopyActionName()},std::pair{"editScrollingRegion",Settings::scrollEditActionName()}})
+ for(const auto& [name,action]:{std::pair{"repeatLastRegion",Settings::repeatActionName()},std::pair{"copyRegionImage",Settings::imageCopyActionName()},std::pair{"editScrollingRegion",Settings::scrollEditActionName()},std::pair{"captureRegionEncrypted",Settings::regionEncryptedActionName()},std::pair{"uploadFiles",Settings::uploadFilesActionName()},std::pair{"uploadEncryptedFiles",Settings::uploadEncryptedActionName()},std::pair{"albumFromImages",Settings::albumImagesActionName()}})
   if(auto* row=findChild<QAction*>(QString::fromLatin1(name))){const auto key=commandtext::hotkeyText(shownHotkey(session_.diagnostics(),action,Settings::effectiveAction(document,action)["shortcut"].toString()));row->setText(Settings::actionLabel(action).replace('&',QStringLiteral("&&"))+(key.isEmpty()?QString{}:"\t"+key));}
  if(auto* copyImage=findChild<QAction*>("copyRegionImage")){
   const auto action=Settings::imageCopyActionName();const auto source=unavailableSource(session_.diagnostics(),action);copyImage->setEnabled(source.isEmpty());
@@ -493,8 +493,8 @@ void MainWindow::refreshCommands(){
  if(albumButton_){const auto badge=!unfinished?QString{}:albumItems>0?QString::number(albumItems):QStringLiteral("•");if(albumButton_->property("countBadge").toString()!=badge){albumButton_->setProperty("countBadge",badge);albumButton_->update();}}
  for(auto* button:std::as_const(actionButtons_)){
   const auto action=button->property("captureAction").toString();const bool routed=Settings::presentationOrder().contains(action);
-  // Make an album has no hotkey, output or capture: its tooltip and description say what it does, or that an album is unfinished.
-  if(action=="album"){const auto text=albumState.isEmpty()?explanations_.value(action):albumState;button->setAccessibleDescription(text);button->setToolTip(button->accessibleName()+"\n"+text);continue;}
+  // Make an album has no output or capture: its tooltip and description say what it does (plus any hotkey), or that an album is unfinished.
+  if(action=="album"){const auto key=commandtext::hotkeyText(shownHotkey(session_.diagnostics(),action,Settings::effectiveAction(document,action)["shortcut"].toString()));const auto text=albumState.isEmpty()?explanations_.value(action):albumState;button->setAccessibleDescription(text);button->setToolTip(button->accessibleName()+(key.isEmpty()?QString{}:QString(" · ")+key)+"\n"+text);continue;}
   const auto route=Settings::effectiveAction(document,action);const auto key=commandtext::hotkeyText(shownHotkey(session_.diagnostics(),action,route["shortcut"].toString()));
   const auto output=routed?unavailableOutput(document,action):QString{};const auto source=unavailableSource(session_.diagnostics(),action);
   const bool ownOutput=route["destination"]!=defaults["destination"]||route["profileId"]!=defaults["profileId"]||route["publicationMode"]!=defaults["publicationMode"];

@@ -188,6 +188,11 @@ Result SettingsService::save(const QJsonObject& candidate,const QString& expecte
 Result SettingsService::patch(const QJsonObject& patchObject, const QString& expectedRevision) {
     return save(overlay(document(), patchObject), expectedRevision);
 }
+Error SettingsService::validateDocument(const QJsonObject& candidate) const {
+    if (auto error = Settings::validate(candidate, storedValidator_ ? storedValidator_ : validator_, credentialValidator_, true)) return error;
+    const QByteArray current = QJsonDocument(settings_.document).toJson(QJsonDocument::Compact);
+    return currentRules(candidate, current, validator_);
+}
 SettingsService::~SettingsService() {workerThread_.quit();workerThread_.wait();}
 void SettingsService::asyncLoad(const QJsonObject& candidate,const QString& expected,bool write,std::function<void(Result)> callback) {
     QPointer<SettingsService> guarded(this);const auto path=path_;const auto validator=validator_;const auto stored=storedValidator_;const auto credentialValidator=credentialValidator_;

@@ -1675,19 +1675,22 @@ def create_server(adapter: CliAdapter) -> MCPServer:
         return await adapter.call('ui.settingsPage', params)
 
     @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False))
-    async def drive_hotkeys(action: str, hotkey_action: str | None = None, shortcut: str | None = None) -> Json:
+    async def drive_hotkeys(action: str, hotkey_action: str = OMITTED, shortcut: str = OMITTED) -> Json:
         """Drive the open Settings → Hotkeys page through its own path (open Settings first: ui.show settings). action: inspect reads every group, row state, key, actual desktop key, previous key, conflict owner, reason codes, binding/command notes, holder line, status line and unavailable banner without changing anything; set (hotkey_action, shortcut in Qt PortableText, e.g. 'Ctrl+Shift+1') validates and assigns a hotkey; clear (hotkey_action) clears a hotkey or withdraws a portal request; restore (hotkey_action) presses a changed/removed row's Restore button; check presses Check again or Ask again."""
         if action not in HOTKEY_COMMANDS:
             return invalid()
+        given = {name for name, item in (('hotkey_action', hotkey_action), ('shortcut', shortcut)) if item is not OMITTED}
+        hotkey_action = None if hotkey_action is OMITTED else hotkey_action
+        shortcut = None if shortcut is OMITTED else shortcut
         needs_hotkey = action in {'set', 'clear', 'restore'}
-        if needs_hotkey != (hotkey_action is not None) or (hotkey_action is not None and hotkey_action not in HOTKEY_ACTIONS):
+        if needs_hotkey != ('hotkey_action' in given) or ('hotkey_action' in given and (not isinstance(hotkey_action, str) or hotkey_action not in HOTKEY_ACTIONS)):
             return invalid()
-        if (action == 'set') != (shortcut is not None) or (shortcut is not None and (not isinstance(shortcut, str) or len(shortcut) > 128)):
+        if (action == 'set') != ('shortcut' in given) or ('shortcut' in given and (not isinstance(shortcut, str) or not shortcut or not utf16_within(shortcut, 128))):
             return invalid()
         params: Json = {'action': action}
-        if hotkey_action is not None:
+        if 'hotkey_action' in given:
             params['hotkeyAction'] = hotkey_action
-        if shortcut is not None:
+        if 'shortcut' in given:
             params['shortcut'] = shortcut
         return await adapter.call('ui.hotkeys', params)
 

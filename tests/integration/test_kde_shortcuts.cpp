@@ -54,6 +54,7 @@ public:
  QList<QStringList> registered;
  QList<KdeKeySequence> forcedActual;
  bool forceActual = false;
+ int forceActualOnce = 0;
  int setters = 0, componentRequests = 0;
  bool holdComponents = false;
  QList<QDBusMessage> heldComponents;
@@ -73,7 +74,8 @@ public slots:
                                            uint flags) {
   ++setters;
   if (flags != 6) return {};
-  const auto actual = forceActual ? forcedActual : desired;
+  const bool useForced = forceActual || (forceActualOnce > 0 && --forceActualOnce >= 0);
+  const auto actual = useForced ? forcedActual : desired;
   active[id.value(1)] = actual;
   saved[id.value(1)] = actual;
   return actual;
@@ -405,6 +407,36 @@ private slots:
   QCOMPARE(accel_.setters, setters);
   QCOMPARE(accel_.active.value("region").first().keys,
            keys(int(Qt::ControlModifier) | int(Qt::Key_1)).first().keys);
+ }
+ // Sol B1 + B6: Plasma 6.6 returns an empty sequence on conflicting Restore, which must roll back to the
+ // working desktop binding; a config edit arriving while recording clears any prior desktop override on resume.
+ void conflictingRestoreRollsBackAndRecordingEditClearsOverride() {
+  auto map = keymap("us"); QVERIFY(map);
+  KdeShortcuts source; source.setKeyboardMap(map.get()); source.bind({{"region", "Ctrl+1"}});
+  PUTGD_TRY_VERIFY(region(source)["bound"].toBool());
+  // User rebinds in System Settings to Meta+F5.
+  const auto desktopKey = keys(int(Qt::MetaModifier) | int(Qt::Key_F5));
+  accel_.active["region"] = desktopKey; accel_.saved["region"] = desktopKey;
+  emit accel_.yourShortcutsChanged({"putgd", "region", "put.gd", "Capture region"}, desktopKey);
+  PUTGD_TRY_COMPARE(region(source)["state"].toString(), QString("changed"));
+  // Simulate Plasma 6.6 rejecting the restored key with an empty {0,0,0,0} sequence, then accepting rollback.
+  accel_.forceActualOnce = 1;
+  accel_.forcedActual = {KdeKeySequence{{0, 0, 0, 0}}};
+  bool restoreDone = false; Error restoreErr;
+  source.restoreShortcut("region", [&](Error e) { restoreErr = e; restoreDone = true; });
+  PUTGD_TRY_VERIFY(restoreDone);
+  QCOMPARE(restoreErr.code, QString("shortcut_conflict"));
+  QCOMPARE(region(source)["state"].toString(), QString("change_failed"));
+  QVERIFY(region(source)["bound"].toBool());
+  QCOMPARE(region(source)["actual"].toArray(), (QJsonArray{"Meta+F5"}));
+  // Config edit while recording clears the desktop override so resuming applies the new key (Sol B6).
+  bool paused = false; source.setRecording(true, [&](Error) { paused = true; });
+  PUTGD_TRY_VERIFY(paused);
+  source.bind({{"region", "Ctrl+2"}});
+  bool resumed = false; source.setRecording(false, [&](Error) { resumed = true; });
+  PUTGD_TRY_VERIFY(resumed);
+  PUTGD_TRY_COMPARE(region(source)["state"].toString(), QString("bound"));
+  QCOMPARE(region(source)["actual"].toArray(), (QJsonArray{"Ctrl+2"}));
  }
 };
 

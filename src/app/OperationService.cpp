@@ -2936,8 +2936,18 @@ QJsonObject OperationService::capabilities() const {
  // #2136: encryptedEntry says whether file managers show Upload encrypted with put.gd now.
  auto uploadFilesState=QJsonObject{{"encrypt",true},{"encryptedEntry",encryptedEntryState()}};
  {const auto snapshot=settings_.snapshot();const auto route=FileUploads::resolve(snapshot);
-  if(route.error&&snapshot.profiles.isEmpty())uploadFilesState["noDestination"]=true;
-  if(!route.error){const auto refusal=encryptRefusal(QString::fromLatin1(fileManagerAction));if(refusal.code=="encrypt_check_required")uploadFilesState["encryptedCheckRequired"]=true;}}
+  if(route.error){
+   uploadFilesState["noDestination"]=true;
+   uploadFilesState["unavailableReason"]=route.error.message;
+   uploadFilesState["unavailableCode"]=route.error.code;
+  }else{
+   const auto refusal=encryptRefusal(QString::fromLatin1(fileManagerAction));
+   if(refusal){
+    if(refusal.code=="encrypt_check_required")uploadFilesState["encryptedCheckRequired"]=true;
+    uploadFilesState["encryptedUnavailableReason"]=refusal.message;
+    uploadFilesState["encryptedReasonCode"]=refusal.code;
+   }
+  }}
  return {{"source",sourceCapabilities},{"providers",providers_.capabilities()},{"uploadFiles",uploadFilesState},{"encryptedRegion",encryptedRegionEntry()},
   {"editor",QJsonObject{{"available",editor},{"admissionPixels",double(EditorJob::admissionPixels)},{"open",!editingId_.isEmpty()},
    {"sources",QJsonArray{"region","window","desktop","clipboard","file","scroll"}},{"fileFormats",QJsonArray{"png","jpeg"}},{"output","png"},

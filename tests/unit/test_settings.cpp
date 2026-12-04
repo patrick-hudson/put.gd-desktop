@@ -961,6 +961,8 @@ private slots:
         for (const auto& allowed : QStringList{"F12", "Shift+F12", "Print", "Shift+Print", "Pause", "ScrollLock", "Ctrl+Shift+1", "Alt+A", "Meta+F3"}) {
             QVERIFY2(!putgd::Settings::validateShortcut(allowed), qPrintable(allowed));
         }
+        QVERIFY(!putgd::Settings::isBareOrShiftAllowedKey(Qt::Key_Dead_Grave));
+        QVERIFY(putgd::Settings::isBareOrShiftAllowedKey(Qt::Key_MediaPlay));
     }
 };
 QTEST_GUILESS_MAIN(SettingsContract)

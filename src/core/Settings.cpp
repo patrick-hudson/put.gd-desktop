@@ -127,11 +127,13 @@ QStringList Settings::shortcutOrder() {
 bool Settings::isBareOrShiftAllowedKey(Qt::Key key) {
     if (key >= Qt::Key_F1 && key <= Qt::Key_F24) return true;
     if (key == Qt::Key_Print || key == Qt::Key_Pause || key == Qt::Key_ScrollLock) return true;
-    if ((key >= Qt::Key_Back && key <= Qt::Key_MediaLast) ||
-        key == Qt::Key_MediaPause || key == Qt::Key_MediaTogglePlayPause ||
+    if ((key >= Qt::Key_Back && key <= Qt::Key_Refresh) ||
+        (key >= Qt::Key_VolumeDown && key <= Qt::Key_TrebleDown) ||
+        (key >= Qt::Key_MediaPlay && key <= Qt::Key_MediaTogglePlayPause) ||
+        (key >= Qt::Key_HomePage && key <= Qt::Key_OpenUrl) ||
+        (key >= Qt::Key_LaunchMail && key <= Qt::Key_LaunchF) ||
         key == Qt::Key_AudioRewind || key == Qt::Key_AudioForward ||
-        (key >= Qt::Key_Launch0 && key <= Qt::Key_LaunchF) ||
-        key == Qt::Key_LaunchMedia || key == Qt::Key_MicMute) return true;
+        key == Qt::Key_MicMute) return true;
     return false;
 }
 Error Settings::validateShortcut(const QString& portable) {

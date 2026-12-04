@@ -191,10 +191,22 @@ private slots:
   // Recorder refusals (unsupported key, bare printable key, duplicate) keep recording active and reset "Press keys…".
   record->click();ready({});
   QKeyEvent unsupported(QEvent::KeyPress,Qt::Key_unknown,Qt::NoModifier);QApplication::sendEvent(record,&unsupported);
+  QKeyEvent unsupportedRel(QEvent::KeyRelease,Qt::Key_unknown,Qt::NoModifier);QApplication::sendEvent(record,&unsupportedRel);
   QCOMPARE(transitions.size(),11);QCOMPARE(record->text(),QStringLiteral("Press keys\u2026"));
   QKeyEvent bareA(QEvent::KeyPress,Qt::Key_A,Qt::NoModifier);QApplication::sendEvent(record,&bareA);
+  QKeyEvent bareARel(QEvent::KeyRelease,Qt::Key_A,Qt::NoModifier);QApplication::sendEvent(record,&bareARel);
   QCOMPARE(transitions.size(),11);QCOMPARE(record->text(),QStringLiteral("Press keys\u2026"));
   QVERIFY(editor.inspectState()["rows"].toArray()[0].toObject()["bindingNote"].toString().contains("Add Ctrl, Alt or Meta"));
+  // Overlapping keys (Ctrl+K, L, release L, press M while K is still held) must not commit Ctrl+M until K is released.
+  QKeyEvent ctrlP(QEvent::KeyPress,Qt::Key_Control,Qt::ControlModifier);QApplication::sendEvent(record,&ctrlP);
+  QKeyEvent kP(QEvent::KeyPress,Qt::Key_K,Qt::ControlModifier);QApplication::sendEvent(record,&kP);
+  QKeyEvent lP(QEvent::KeyPress,Qt::Key_L,Qt::ControlModifier);QApplication::sendEvent(record,&lP);
+  QKeyEvent lR(QEvent::KeyRelease,Qt::Key_L,Qt::ControlModifier);QApplication::sendEvent(record,&lR);
+  QKeyEvent mP(QEvent::KeyPress,Qt::Key_M,Qt::ControlModifier);QApplication::sendEvent(record,&mP);
+  QKeyEvent mR(QEvent::KeyRelease,Qt::Key_M,Qt::ControlModifier);QApplication::sendEvent(record,&mR);
+  QKeyEvent kR(QEvent::KeyRelease,Qt::Key_K,Qt::ControlModifier);QApplication::sendEvent(record,&kR);
+  QKeyEvent ctrlR(QEvent::KeyRelease,Qt::Key_Control,Qt::NoModifier);QApplication::sendEvent(record,&ctrlR);
+  QCOMPARE(transitions.size(),11);QVERIFY(editor.editors().value("region")->text()!=QStringLiteral("Ctrl+M"));
   QTest::keyClick(record,Qt::Key_Escape);QCOMPARE(transitions.size(),12);QCOMPARE(transitions.last(),false);
   // Clicking × while another row is recording cancels recording, clears the clicked row, and focuses its key control.
   record->click();ready({});
@@ -260,6 +272,35 @@ private slots:
   QCOMPARE(btn->text(),QStringLiteral("Press keys\u2026"));
   QVERIFY(editor->inspectState()["holderText"].toString().contains("Hotkeys are paused"));
   editor->cancelRecording();
+  // Sol A3 + A4 + A2: re-setting original key on a changed row invokes restoreAction_; stale status stays pending;
+  // backend clear error on an empty-config desktop-assigned row surfaces both in row and to agent.
+  int restoreCalls=0,checkCalls=0;
+  editor->setRestoreAction([&](const QString& act,auto cb){++restoreCalls;cb({},{{"holder","kde"},{"available",true},{"bindings",QJsonObject{{act,QJsonObject{{"requested","Ctrl+Shift+1"},{"actual",QJsonArray{"Ctrl+Shift+1"}},{"bound",true},{"state","bound"}}}}}});});
+  editor->setRefreshAction([&](auto cb){++checkCalls;cb({},{});});
+  editor->setStatus({{"holder","kde"},{"available",true},{"bindings",QJsonObject{
+   {"region",QJsonObject{{"requested","Ctrl+Shift+1"},{"actual",QJsonArray{"Meta+F4"}},{"bound",true},{"state","changed"},{"previous","Ctrl+Shift+1"},{"settings","System Settings"}}}
+  }}});
+  Error setSameErr;bool setSameDone=false;
+  editor->setHotkeyFromAgent("region","Ctrl+Shift+1",[&](Error e,bool){setSameErr=e;setSameDone=true;});
+  QVERIFY(setSameDone);QVERIFY(!setSameErr);
+  QCOMPARE(restoreCalls,1);QCOMPARE(checkCalls,0);
+  // Stale backend report for previous key stays pending until backend reports the new key (Sol A4).
+  bool setNewDone=false;
+  editor->setHotkeyFromAgent("region","Ctrl+Alt+9",[&](Error,bool){setNewDone=true;});
+  QVERIFY(setNewDone);
+  editor->setStatus({{"holder","kde"},{"available",true},{"bindings",QJsonObject{
+   {"region",QJsonObject{{"requested","Ctrl+Shift+1"},{"actual",QJsonArray{"Ctrl+Shift+1"}},{"bound",true},{"state","bound"}}}
+  }}});
+  QCOMPARE(rowFor("region")["state"].toString(),QString("pending"));
+  // Backend clear error on empty-config desktop-assigned row surfaces error in row and agent callback (Sol A2).
+  editor->setClearBackendAction([&](const QString&,auto cb){cb({"shortcut_unavailable","Desktop refused clear",{}},{});});
+  editor->setStatus({{"holder","kde"},{"available",true},{"bindings",QJsonObject{
+   {"album",QJsonObject{{"requested",""},{"actual",QJsonArray{"Meta+F8"}},{"bound",true},{"state","changed"},{"settings","System Settings"}}}
+  }}});
+  Error clearErr;bool clearDone=false;
+  editor->clearHotkeyFromAgent("album",[&](Error e,bool){clearErr=e;clearDone=true;});
+  QVERIFY(clearDone);QCOMPARE(clearErr.code,QString("shortcut_unavailable"));
+  QVERIFY(rowFor("album")["bindingNote"].toString().contains("Couldn't clear hotkey"));
  }
 };
 QTEST_MAIN(SettingsGui)

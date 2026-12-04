@@ -42,8 +42,10 @@ public:
 
  // Agent interface (ui.hotkeys): drives the page through its own path.
  QJsonObject inspectState() const;
- Error setHotkeyFromAgent(const QString& action, const QString& portable);
- Error clearHotkeyFromAgent(const QString& action);
+ // Returns {error, needsSave, backendDone}: when a backend-only restore/clear is triggered without a config change,
+ // reply is invoked once the backend answers; otherwise reply is invoked synchronously after updating the draft bridge.
+ void setHotkeyFromAgent(const QString& action, const QString& portable, std::function<void(Error, bool needsSave)> reply);
+ void clearHotkeyFromAgent(const QString& action, std::function<void(Error, bool needsSave)> reply);
  void restoreHotkeyFromAgent(const QString& action, std::function<void(Error)> reply);
  void checkFromAgent(std::function<void(Error)> reply);
 
@@ -89,7 +91,7 @@ private:
 
  void startRecording(const QString& action);
  void finishRecording(bool announceCancel = false, const QString& prepareError = {});
- void clearRow(const QString& action, bool focusRow = true);
+ void clearRow(const QString& action, bool focusRow = true, std::function<void(Error)> backendDone = {});
  void triggerCheck(std::function<void(Error)> done = {});
  void triggerRestore(const QString& action, std::function<void(Error)> done = {});
  void refreshAll();
@@ -128,6 +130,7 @@ private:
  QHash<QString, QString> prepareErrors_;
  QKeySequence chord_;
  QSet<quint64> pressed_;
+ QSet<quint64> heldNonModifiers_;
  quint64 recordingGeneration_ = 0;
  bool recordingReady_ = false;
  bool recordingPreparingShown_ = false;
@@ -140,6 +143,7 @@ private:
  QHash<QString, QElapsedTimer> pendingSince_;
  QSet<QString> userEditPending_;
  bool checking_ = false;
+ QString checkError_;
  int preCheckCount_ = 0;
  bool preCheckUpdateOnly_ = false;
  bool preCheckDeclined_ = false;

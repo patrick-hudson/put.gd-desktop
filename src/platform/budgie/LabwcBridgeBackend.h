@@ -54,13 +54,16 @@ private:
  void run(QStringList arguments,std::function<void(int,QString)> done={});
  void next();
  void apply();
+ void reconcileRc();
  void reread();
  void report();
+ void finishActionReply(const QString& action,const Error& error);
  QString configDirectory_,rcPath_;QProcessEnvironment environment_;
  bool available_=false,paused_=false,applying_=false,reapply_=false;
  QHash<QString,QString> requested_;QHash<QString,QString> written_;QSet<QString> pending_;
- QSet<QString> settled_,desktopChanged_,commandEdited_;
- QHash<QString,QString> lastApplied_,previous_,desktopKey_;
+ QSet<QString> settled_,desktopChanged_,commandEdited_,restoring_;
+ QHash<QString,QString> lastApplied_,previous_,desktopKey_,restoreFailedKey_;
+ QHash<QString,std::function<void(Error)>> actionReplies_;
  QHash<QString,QJsonObject> conflicts_;QHash<QString,QString> invalid_;
  QList<Keybind> keybinds_;QString rcError_,lastError_;
  QQueue<Job> jobs_;QProcess* process_=nullptr;

@@ -52,6 +52,15 @@ QString boundedPlain(QString text, int maxLen = 48) {
  return text;
 }
 
+bool matchesRequested(const QJsonObject& entry, const QString& expected) {
+ const QString reported = entry["requested"].toString();
+ if (expected.isEmpty()) return reported.isEmpty();
+ if (reported.isEmpty()) return false;
+ const auto a = QKeySequence::fromString(reported, QKeySequence::PortableText);
+ const auto b = QKeySequence::fromString(expected, QKeySequence::PortableText);
+ return !a.isEmpty() ? a == b : reported == expected;
+}
+
 QString formatConflictOwner(const QJsonObject& entry, const QString& holder, QString* ownActionOut = nullptr) {
  const auto conflict = entry["conflict"].toObject();
  if (conflict.isEmpty()) return {};
@@ -377,6 +386,7 @@ public:
  QPushButton* restoreButton() const { return restore_; }
  QLabel* textLabel() const { return text_; }
  QLabel* glyphLabel() const { return glyph_; }
+ QString tone() const { return tone_; }
 
  void setContent(const QString& text, const QString& tone, const QString& restoreLabel) {
   tone_ = tone;
@@ -538,6 +548,7 @@ struct ShortcutEditor::Row {
  BindingNoteWidget* bindingNote = nullptr;
  QLabel* commandNote = nullptr;
  QLineEdit* bridge = nullptr;
+ quint64 editGeneration = 0;
 };
 
 ShortcutEditor::ShortcutEditor(QWidget* parent) : QWidget(parent) {
@@ -551,6 +562,7 @@ ShortcutEditor::ShortcutEditor(QWidget* parent) : QWidget(parent) {
  // Whole-page unavailable banner (replaces holder line and status slot when shortcuts cannot register).
  unavailableBanner_ = new Ui::Banner(Ui::Banner::Tone::Warning, {}, this);
  unavailableBanner_->setObjectName("shortcutUnavailableBanner");
+ unavailableBanner_->actionButton()->setObjectName("refreshShortcutBanner");
  connect(unavailableBanner_->actionButton(), &QPushButton::clicked, this, [this] { triggerCheck(); });
  unavailableBanner_->hide();
  layout->addWidget(unavailableBanner_);
@@ -784,13 +796,16 @@ void ShortcutEditor::setCommandReadiness(const QJsonObject& capabilities) {
 
 void ShortcutEditor::setStatus(const QJsonObject& status) {
  status_ = status;
+ checkError_.clear();
  const auto bindings = status_["bindings"].toObject();
  bool anyPending = false;
  for (const auto& action : Settings::shortcutOrder()) {
   const auto entry = bindings[action].toObject();
   const auto st = entry["state"].toString();
   const auto draft = editors_.value(action) ? editors_.value(action)->text() : QString{};
-  const bool isPending = st == QLatin1String("pending") || (!draft.isEmpty() && entry.isEmpty() && status_.value("available").toBool(false));
+  const bool staleForPendingEdit = userEditPending_.contains(action) && !matchesRequested(entry, draft);
+  const bool isPending = st == QLatin1String("pending") || staleForPendingEdit ||
+                         (!draft.isEmpty() && entry.isEmpty() && status_.value("available").toBool(false));
   if (isPending) {
    anyPending = true;
    if (!pendingSince_.contains(action)) {
@@ -806,7 +821,7 @@ void ShortcutEditor::setStatus(const QJsonObject& status) {
  if (anyPending && !pendingTick_.isActive()) pendingTick_.start();
  else if (!anyPending && pendingTick_.isActive()) pendingTick_.stop();
 
- // Deliver confirmed outcome announcement once when the desktop confirms the user's edit.
+ // Deliver confirmed outcome announcement once when the desktop confirms the user's edit (Sol A4: match requested).
  if (!pendingAnnouncement_.action.isEmpty()) {
   const auto action = pendingAnnouncement_.action;
   const auto entry = bindings[action].toObject();
@@ -814,12 +829,12 @@ void ShortcutEditor::setStatus(const QJsonObject& status) {
   const auto err = entry["error"].isObject() ? entry["error"].toObject()["code"].toString() : entry["error"].toString();
   const auto label = Settings::actionLabel(action);
   if (pendingAnnouncement_.clear) {
-   if (st == QLatin1String("unbound") || err == QLatin1String("disabled") || (!entry["bound"].toBool() && entry["requested"].toString().isEmpty() && st != QLatin1String("pending") && st != QLatin1String("change_failed"))) {
+   if (matchesRequested(entry, {}) && (st == QLatin1String("unbound") || err == QLatin1String("disabled") || (!entry["bound"].toBool() && st != QLatin1String("pending") && st != QLatin1String("change_failed")))) {
     pendingAnnouncement_ = {};
     announce(QStringLiteral("%1 hotkey cleared").arg(label));
    }
   } else {
-   if (entry["bound"].toBool() && st != QLatin1String("pending") && err.isEmpty()) {
+   if (matchesRequested(entry, pendingAnnouncement_.key) && entry["bound"].toBool() && st != QLatin1String("pending") && err.isEmpty()) {
     const auto shown = commandtext::boundHotkeys(entry).value(0, pendingAnnouncement_.key);
     const auto display = commandtext::hotkeyText(shown.isEmpty() ? pendingAnnouncement_.key : shown);
     pendingAnnouncement_ = {};
@@ -909,19 +924,28 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
  } else if (action == Settings::uploadEncryptedActionName()) {
   const auto uf = capabilities_["uploadFiles"].toObject();
   const auto enc = uf["encryptedEntry"].toObject();
-  if (!enc["message"].toString().isEmpty()) {
-   cmdNote = enc["message"].toString();
-   cmdReason = enc["reason"].toString(QStringLiteral("encrypt_unavailable"));
+  if (!uf["unavailableReason"].toString().isEmpty()) {
+   cmdNote = uf["unavailableReason"].toString();
+   cmdReason = uf["unavailableCode"].toString(QStringLiteral("no_destination"));
   } else if (uf["noDestination"].toBool() || enc["reason"].toString() == QLatin1String("no_destination")) {
    cmdNote = QStringLiteral("Needs an upload destination. Add one in Destinations.");
    cmdReason = QStringLiteral("no_destination");
+  } else if (!uf["encryptedUnavailableReason"].toString().isEmpty()) {
+   cmdNote = uf["encryptedUnavailableReason"].toString();
+   cmdReason = uf["encryptedReasonCode"].toString(QStringLiteral("encrypt_unavailable"));
+  } else if (!enc["message"].toString().isEmpty()) {
+   cmdNote = enc["message"].toString();
+   cmdReason = enc["reason"].toString(QStringLiteral("encrypt_unavailable"));
   } else if (uf["encryptedCheckRequired"].toBool()) {
    cmdNote = QStringLiteral("Finish the Encrypted links check in Destinations first.");
    cmdReason = QStringLiteral("encrypt_check_required");
   }
  } else if (action == Settings::uploadFilesActionName()) {
   const auto uf = capabilities_["uploadFiles"].toObject();
-  if (uf["noDestination"].toBool()) {
+  if (!uf["unavailableReason"].toString().isEmpty()) {
+   cmdNote = uf["unavailableReason"].toString();
+   cmdReason = uf["unavailableCode"].toString(QStringLiteral("no_destination"));
+  } else if (uf["noDestination"].toBool()) {
    cmdNote = QStringLiteral("Needs an upload destination. Add one in Destinations.");
    cmdReason = QStringLiteral("no_destination");
   }
@@ -1199,7 +1223,19 @@ ShortcutEditor::RowPresentation ShortcutEditor::computeRow(const QString& action
   return p;
  }
 
- // Healthy bound / managed key (or synthetic catalog state with no desktop report yet).
+ // Healthy bound / managed key (Sol A4: never confirm a stale report whose requested key disagrees with our pending draft).
+ const bool staleReport = !draft.isEmpty() && !entry.isEmpty() && entry.contains("requested") && !matchesRequested(entry, draft);
+ if (staleReport) {
+  p.state = QStringLiteral("pending");
+  p.activePending = true;
+  if (pendingSince_.contains(action) && pendingSince_[action].elapsed() >= 2000) {
+   p.pendingPast2s = true;
+   p.bindingNote = QStringLiteral("Waiting for the desktop to confirm.");
+   p.bindingTone = QStringLiteral("muted");
+  }
+  if (!cmdNote.isEmpty()) { p.commandNote = cmdNote; p.commandReason = cmdReason; }
+  return p;
+ }
  if (entry["bound"].toBool() && errorCode.isEmpty()) {
   if (portal || entry["managed"].toBool()) {
    p.state = QStringLiteral("managed");
@@ -1390,13 +1426,16 @@ void ShortcutEditor::refreshAll() {
    holder_->setText(holderProse());
   }
 
-  // Conditional status slot (priority: checking > portal decline > attention > pending >= 2 s).
+  // Conditional status slot (priority: checking > check error > portal decline > attention > pending >= 2 s).
   auto* statusNote = static_cast<BindingNoteWidget*>(statusSlot_);
   const bool portalDeclined = portal && status_["declined"].toBool();
   const bool wasActionFocused = statusAction_->hasFocus();
   if (checking_) {
    statusAction_->setAccessibleDescription(QStringLiteral("Checking desktop hotkeys"));
    statusNote->setContent(QStringLiteral("Checking\u2026"), QStringLiteral("muted"), QStringLiteral("Checking\u2026"));
+  } else if (!checkError_.isEmpty()) {
+   statusAction_->setAccessibleDescription(QStringLiteral("Recheck registered desktop hotkeys"));
+   statusNote->setContent(checkError_, QStringLiteral("danger"), QStringLiteral("Check again"));
   } else if (portalDeclined) {
    statusAction_->setAccessibleDescription(QStringLiteral("Ask your desktop to confirm put.gd's hotkeys again"));
    statusNote->setContent(QStringLiteral("Hotkeys were declined in your desktop's dialog."), QStringLiteral("warning"), QStringLiteral("Ask again"));
@@ -1524,6 +1563,7 @@ void ShortcutEditor::startRecording(const QString& action) {
  recordingRefusal_.clear();
  chord_ = {};
  pressed_.clear();
+ heldNonModifiers_.clear();
  const auto generation = ++recordingGeneration_;
 
  // Lock holder height so swapping to recording copy never shifts rows vertically (§11).
@@ -1582,6 +1622,7 @@ void ShortcutEditor::finishRecording(bool announceCancel, const QString& prepare
  recordingAction_.clear();
  recordingRefusal_.clear();
  pressed_.clear();
+ heldNonModifiers_.clear();
  chord_ = {};
  keyboard_.reset();
  holder_->setMinimumHeight(0);
@@ -1603,11 +1644,16 @@ void ShortcutEditor::finishRecording(bool announceCancel, const QString& prepare
  }
 }
 
-void ShortcutEditor::clearRow(const QString& action, bool focusRow) {
+void ShortcutEditor::clearRow(const QString& action, bool focusRow, std::function<void(Error)> backendDone) {
  auto* r = rows_.value(action);
- if (!r || wholePageUnavailable()) return;
+ if (!r || wholePageUnavailable()) {
+  if (backendDone) backendDone({"shortcuts_unavailable", "Hotkeys aren't available on this desktop.", {}});
+  return;
+ }
  prepareErrors_.remove(action);
+ ++r->editGeneration;
  const bool wasEmpty = r->bridge->text().isEmpty();
+ const bool hadDesktopKey = computeRow(action).canClear;
  userEditPending_.insert(action);
  QElapsedTimer t;
  t.start();
@@ -1616,15 +1662,41 @@ void ShortcutEditor::clearRow(const QString& action, bool focusRow) {
 
  if (!wasEmpty) {
   r->bridge->clear();
- } else if (clearBackendAction_) {
-  // Desktop-assigned key on a row whose config was already empty: ask resident to clear desktop binding directly.
-  QPointer<ShortcutEditor> guard(this);
-  clearBackendAction_(action, [guard](Error, QJsonObject shortcuts) {
-   if (guard && !shortcuts.isEmpty()) guard->setStatus(shortcuts);
-  });
+  if (focusRow) r->keyButton->setFocus(Qt::OtherFocusReason);
+  refreshAll();
+  if (backendDone) backendDone({});
+  return;
  }
+ if (hadDesktopKey && clearBackendAction_) {
+  // Desktop-assigned key on a row whose config was already empty: ask resident to clear desktop binding directly (Sol A2).
+  if (focusRow) r->keyButton->setFocus(Qt::OtherFocusReason);
+  refreshAll();
+  QPointer<ShortcutEditor> guard(this);
+  clearBackendAction_(action, [guard, action, backendDone = std::move(backendDone)](Error error, QJsonObject shortcuts) mutable {
+   if (!guard) return;
+   if (error) {
+    guard->userEditPending_.remove(action);
+    guard->pendingSince_.remove(action);
+    if (guard->pendingAnnouncement_.action == action) guard->pendingAnnouncement_ = {};
+    guard->prepareErrors_[action] = QStringLiteral("Couldn't clear hotkey: ") + endSentence(error.message);
+    if (!shortcuts.isEmpty()) guard->setStatus(shortcuts);
+    else guard->refreshAll();
+    guard->announce(QStringLiteral("Couldn't clear %1 hotkey: %2").arg(Settings::actionLabel(action), endSentence(error.message)));
+   } else if (!shortcuts.isEmpty()) {
+    guard->setStatus(shortcuts);
+   } else {
+    guard->refreshAll();
+   }
+   if (backendDone) backendDone(error);
+  });
+  return;
+ }
+ userEditPending_.remove(action);
+ pendingSince_.remove(action);
+ if (pendingAnnouncement_.action == action) pendingAnnouncement_ = {};
  if (focusRow) r->keyButton->setFocus(Qt::OtherFocusReason);
  refreshAll();
+ if (backendDone) backendDone(hadDesktopKey ? Error{"shortcuts_unavailable", "Couldn't clear that desktop hotkey right now.", {}} : Error{});
 }
 
 void ShortcutEditor::triggerCheck(std::function<void(Error)> done) {
@@ -1647,6 +1719,7 @@ void ShortcutEditor::triggerCheck(std::function<void(Error)> done) {
   preCheckUpdateOnly_ = count > 0 && !anyCantFire;
   preCheckDeclined_ = holderKey() == QLatin1String("portal") && status_["declined"].toBool();
   checkHadFocus_ = statusAction_->hasFocus() || unavailableBanner_->actionButton()->hasFocus();
+  checkError_.clear();
   checking_ = true;
   refreshAll();
 
@@ -1660,6 +1733,14 @@ void ShortcutEditor::triggerCheck(std::function<void(Error)> done) {
   refreshAction_([guard, done = std::move(done)](Error error, QJsonObject shortcuts) mutable {
    if (!guard) return;
    guard->checking_ = false;
+   if (error) {
+    if (!shortcuts.isEmpty()) guard->setStatus(shortcuts);
+    guard->checkError_ = QStringLiteral("Couldn't check hotkeys: ") + endSentence(error.message);
+    guard->refreshAll();
+    guard->announce(guard->checkError_);
+    if (done) done(error);
+    return;
+   }
    if (!shortcuts.isEmpty()) guard->setStatus(shortcuts);
    else guard->refreshAll();
 
@@ -1709,6 +1790,7 @@ void ShortcutEditor::triggerCheck(std::function<void(Error)> done) {
    recordingAction_.clear();
    recordingRefusal_.clear();
    pressed_.clear();
+   heldNonModifiers_.clear();
    chord_ = {};
    keyboard_.reset();
    holder_->setMinimumHeight(0);
@@ -1742,6 +1824,7 @@ void ShortcutEditor::triggerRestore(const QString& action, std::function<void(Er
   return;
  }
  const QString target = p.previous;
+ const quint64 editGen = ++r->editGeneration;
  userEditPending_.insert(action);
  QElapsedTimer t;
  t.start();
@@ -1749,14 +1832,14 @@ void ShortcutEditor::triggerRestore(const QString& action, std::function<void(Er
  pendingAnnouncement_ = {action, target, false, true};
 
  QPointer<ShortcutEditor> guard(this);
- restoreAction_(action, [guard, action, target, done = std::move(done)](Error error, QJsonObject shortcuts) mutable {
+ restoreAction_(action, [guard, action, target, editGen, done = std::move(done)](Error error, QJsonObject shortcuts) mutable {
   if (!guard) return;
   if (!shortcuts.isEmpty()) guard->setStatus(shortcuts);
   else guard->refreshAll();
   if (error) {
    guard->pendingAnnouncement_ = {};
    guard->announce(endSentence(error.message));
-  } else if (auto* row = guard->rows_.value(action)) {
+  } else if (auto* row = guard->rows_.value(action); row && row->editGeneration == editGen) {
    if (row->bridge->text() != target) row->bridge->setText(target);
    row->keyButton->setFocus(Qt::OtherFocusReason);
   }
@@ -1897,8 +1980,9 @@ bool ShortcutEditor::eventFilter(QObject* object, QEvent* event) {
    refuseInRecorder(QStringLiteral("That key can't be a hotkey. Press another key."));
    return true;
   }
+  heldNonModifiers_.insert(identity);
   const auto pressed = keyboard_ ? keyboard_->chord(*key) : key->keyCombination();
-  if (!chord_.isEmpty() && chord_[0].key() != pressed.key()) {
+  if (heldNonModifiers_.size() > 1 || (!chord_.isEmpty() && chord_[0].key() != pressed.key())) {
    refuseInRecorder(QStringLiteral("Press one key with optional modifiers."));
    return true;
   }
@@ -1919,6 +2003,7 @@ bool ShortcutEditor::eventFilter(QObject* object, QEvent* event) {
   refreshAll();
  } else {
   pressed_.remove(identity);
+  heldNonModifiers_.remove(identity);
   const auto heldModifiers = key->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier | Qt::AltModifier | Qt::MetaModifier) & ~Qt::KeyboardModifiers(modifier);
   if (!chord_.isEmpty() && pressed_.isEmpty() && heldModifiers == Qt::NoModifier) {
    const QString action = recordingAction_;
@@ -1928,10 +2013,14 @@ bool ShortcutEditor::eventFilter(QObject* object, QEvent* event) {
    t.start();
    pendingSince_.insert(action, t);
    pendingAnnouncement_ = {action, text, false, false};
+   const auto currentState = status_["bindings"].toObject()[action].toObject()["state"].toString();
+   const bool needsExplicitRestore = currentState == QLatin1String("changed") || currentState == QLatin1String("removed") || currentState == QLatin1String("change_failed");
    finishRecording(false);
    if (auto* row = rows_.value(action)) {
+    ++row->editGeneration;
     if (row->bridge->text() != text) row->bridge->setText(text);
-    else if (refreshAction_) triggerCheck(); // Re-recording same key on a portal/changed row forces re-apply.
+    else if (needsExplicitRestore && restoreAction_) triggerRestore(action); // Re-recording original key on desktop-overridden row restores it (Sol A3).
+    else if (refreshAction_) triggerCheck();
     row->keyButton->setFocus(Qt::OtherFocusReason);
    }
   }
@@ -1980,16 +2069,16 @@ QJsonObject ShortcutEditor::inspectState() const {
  }
 
  QJsonValue bannerVal(QJsonValue::Null);
- if (unavailableBanner_->isVisible()) {
+ if (!unavailableBanner_->isHidden()) {
   QJsonObject b{{"tone", "warning"}, {"text", unavailableBanner_->textLabel()->text()}};
   if (!unavailableBanner_->actionButton()->isHidden()) b["action"] = unavailableBanner_->actionButton()->text();
   bannerVal = b;
  }
 
  QJsonValue statusVal(QJsonValue::Null);
- if (statusSlot_->isVisible()) {
+ if (!statusSlot_->isHidden()) {
   statusVal = QJsonObject{
-   {"tone", statusText_->property("slotTone").toString()},
+   {"tone", static_cast<BindingNoteWidget*>(statusSlot_)->tone()},
    {"text", statusText_->text()},
    {"action", statusAction_->isHidden() ? QString{} : statusAction_->text()},
    {"checking", checking_},
@@ -2012,7 +2101,7 @@ QJsonObject ShortcutEditor::inspectState() const {
   {"visible", isVisible()},
   {"available", !wholePageUnavailable()},
   {"holder", holderKey()},
-  {"holderText", holder_->isVisible() ? holder_->text() : QString{}},
+  {"holderText", !holder_->isHidden() ? holder_->text() : QString{}},
   {"banner", bannerVal},
   {"status", statusVal},
   {"recording", recordingVal},
@@ -2022,35 +2111,53 @@ QJsonObject ShortcutEditor::inspectState() const {
  };
 }
 
-Error ShortcutEditor::setHotkeyFromAgent(const QString& action, const QString& portable) {
- if (!rows_.contains(action)) return {"invalid_request", "Unknown hotkey action.", {}};
- if (wholePageUnavailable()) return {"shortcuts_unavailable", "Hotkeys aren't available on this desktop.", {}};
- if (portable.isEmpty()) return clearHotkeyFromAgent(action);
- if (auto err = Settings::validateShortcut(portable)) return err;
+void ShortcutEditor::setHotkeyFromAgent(const QString& action, const QString& portable, std::function<void(Error, bool)> reply) {
+ if (!rows_.contains(action)) { if (reply) reply({"invalid_request", "Unknown hotkey action.", {}}, false); return; }
+ if (wholePageUnavailable()) { if (reply) reply({"shortcuts_unavailable", "Hotkeys aren't available on this desktop.", {}}, false); return; }
+ if (portable.isEmpty()) { if (reply) reply({"invalid_request", "Shortcut cannot be empty; use clear to remove a hotkey.", {}}, false); return; }
+ if (auto err = Settings::validateShortcut(portable)) { if (reply) reply(err, false); return; }
  const QString canonical = QKeySequence::fromString(portable, QKeySequence::PortableText).toString(QKeySequence::PortableText);
  if (const auto dup = findDuplicateAction(action, canonical); !dup.isEmpty()) {
-  return {"shortcut_duplicate", QStringLiteral("%1 already uses %2.").arg(Settings::actionLabel(dup), commandtext::hotkeyText(canonical)), {{"action", dup}}};
+  if (reply) reply({"shortcut_duplicate", QStringLiteral("%1 already uses %2.").arg(Settings::actionLabel(dup), commandtext::hotkeyText(canonical)), {{"action", dup}}}, false);
+  return;
  }
  cancelRecording();
  prepareErrors_.remove(action);
+ ++rows_[action]->editGeneration;
  userEditPending_.insert(action);
  QElapsedTimer t;
  t.start();
  pendingSince_.insert(action, t);
  pendingAnnouncement_ = {action, canonical, false, false};
  auto* bridge = rows_[action]->bridge;
- if (bridge->text() != canonical) bridge->setText(canonical);
- else if (refreshAction_) triggerCheck();
+ if (bridge->text() != canonical) {
+  bridge->setText(canonical);
+  refreshAll();
+  if (reply) reply({}, true);
+  return;
+ }
+ const auto currentState = status_["bindings"].toObject()[action].toObject()["state"].toString();
+ const bool needsExplicitRestore = currentState == QLatin1String("changed") || currentState == QLatin1String("removed") || currentState == QLatin1String("change_failed");
  refreshAll();
- return {};
+ if (needsExplicitRestore && restoreAction_) {
+  triggerRestore(action, [reply = std::move(reply)](Error err) mutable { if (reply) reply(err, false); });
+  return;
+ }
+ if (refreshAction_) {
+  triggerCheck([reply = std::move(reply)](Error err) mutable { if (reply) reply(err, false); });
+  return;
+ }
+ if (reply) reply({}, false);
 }
 
-Error ShortcutEditor::clearHotkeyFromAgent(const QString& action) {
- if (!rows_.contains(action)) return {"invalid_request", "Unknown hotkey action.", {}};
- if (wholePageUnavailable()) return {"shortcuts_unavailable", "Hotkeys aren't available on this desktop.", {}};
+void ShortcutEditor::clearHotkeyFromAgent(const QString& action, std::function<void(Error, bool)> reply) {
+ if (!rows_.contains(action)) { if (reply) reply({"invalid_request", "Unknown hotkey action.", {}}, false); return; }
+ if (wholePageUnavailable()) { if (reply) reply({"shortcuts_unavailable", "Hotkeys aren't available on this desktop.", {}}, false); return; }
  cancelRecording();
- clearRow(action, false);
- return {};
+ const bool needsSave = !rows_[action]->bridge->text().isEmpty();
+ clearRow(action, false, [reply = std::move(reply), needsSave](Error err) mutable {
+  if (reply) reply(err, needsSave && !err);
+ });
 }
 
 void ShortcutEditor::restoreHotkeyFromAgent(const QString& action, std::function<void(Error)> reply) {

@@ -142,12 +142,30 @@ private slots:
   // User removes the keybind -> removed.
   writeRc(emptyRc);
   PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["state"].toString(),QString("removed"));
-  // Restore rewrites put.gd's entry; when bridge writes boundRc back it becomes bound again.
-  bool restored=false;
-  backend.restoreShortcut("region",[&](Error e){QVERIFY2(!e,qPrintable(e.message));restored=true;});
-  PUTGD_TRY_VERIFY(restored);
-  writeRc(boundRc);
-  PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["state"].toString(),QString("bound"));
+  // Conflicting Restore preserves the working desktop-assigned entry and reports shortcut_conflict (Sol B2).
+  const QString conflictRc=QStringLiteral("<?xml version=\"1.0\"?>\n<labwc_config>\n<keyboard>"
+   "<keybind key=\"W-F4\" bridge=\"customputgdregion\"><action name=\"Execute\" command=\"%1\"/></keybind>"
+   "<keybind key=\"C-S-1\" bridge=\"otherapp\"><action name=\"Execute\" command=\"xterm\"/></keybind>"
+   "</keyboard>\n</labwc_config>\n").arg(cmd);
+  writeRc(conflictRc);
+  PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["state"].toString(),QString("changed"));
+  Error restoreErr;bool restoreDone=false;
+  backend.restoreShortcut("region",[&](Error e){restoreErr=e;restoreDone=true;});
+  PUTGD_TRY_VERIFY(restoreDone);
+  QCOMPARE(restoreErr.code,QString("shortcut_conflict"));
+  QCOMPARE(backend.status()["region"].toObject()["state"].toString(),QString("change_failed"));
+  QCOMPARE(backend.status()["region"].toObject()["bound"].toBool(),true);
+  // Command-edited entry survives a pause/resume cycle without its binding being cleared (Sol B3).
+  writeRc(editedCmdRc);
+  PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["reason"].toString(),QString("command_changed"));
+  QFile::remove(store_+".log");
+  bool paused=false;backend.setPaused(true,[&](Error){paused=true;});
+  PUTGD_TRY_VERIFY(paused);
+  QFile logFile(store_+".log");
+  const QByteArray pauseLog=logFile.open(QIODevice::ReadOnly)?logFile.readAll():QByteArray();
+  QVERIFY2(!pauseLog.contains("customputgdregion"),pauseLog.constData());
+  bool resumed=false;backend.setPaused(false,[&](Error){resumed=true;});
+  PUTGD_TRY_VERIFY(resumed);
  }
 };
 QTEST_GUILESS_MAIN(LabwcBridgeTest)

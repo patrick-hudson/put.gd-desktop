@@ -25,6 +25,8 @@ public:
     Result reload();
     Result save(const QJsonObject& candidate, const QString& expectedRevision);
     Result patch(const QJsonObject& patchObject, const QString& expectedRevision);
+    // Validates candidate under the same grandfathering rules as save() against the currently accepted document.
+    Error validateDocument(const QJsonObject& candidate) const;
     static QJsonObject defaults() { return Settings::defaults(); }
 signals:
     void accepted(const QString& revision);

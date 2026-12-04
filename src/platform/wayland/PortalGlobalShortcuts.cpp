@@ -74,13 +74,13 @@ void PortalGlobalShortcuts::request(const QString& method,const QList<QVariant>&
   QDBusPendingReply<QDBusObjectPath> result=*watcher;watcher->deleteLater();
   if(generation!=generation_)return;
   // No Response follows a failed call: end the stage so status() shows the error and a re-bind retries.
-  if(result.isError()){error_=method+" failed: "+result.error().message();if(method=="CreateSession")available_=false;stage_.clear();bound_=false;emit changed();}
+  if(result.isError()){if(method=="ListShortcuts"){stage_.clear();emit changed();return;}error_=method+" failed: "+result.error().message();if(method=="CreateSession")available_=false;stage_.clear();bound_=false;emit changed();}
  });
 }
 void PortalGlobalShortcuts::open(){
  if(!session_.isEmpty()||paused_)return;
  bool any=false;for(const auto& value:std::as_const(requested_))any|=!value.isEmpty();
- if(!any){declined_=false;changedByDesktop_.clear();emit changed();return;}
+ if(!any){declined_=false;triggers_.clear();changedByDesktop_.clear();emit changed();return;}
  stage_="create";bound_=false;declined_=false;triggers_.clear();changedByDesktop_.clear();
  // An unsandboxed caller names its app ID first, or xdg-desktop-portal-hyprland
  // refuses with "An app id is required". Older portals lack the registry; the
@@ -120,7 +120,22 @@ void PortalGlobalShortcuts::response(uint code,const QVariantMap& results){
   stage_.clear();
   if(code!=0){declined_=code==1;error_=code==1?"Hotkeys were declined in your desktop's dialog.":"The portal did not bind the hotkeys.";emit changed();return;}
   bound_=true;declined_=false;error_.clear();changedByDesktop_.clear();
+  triggers_.clear();
   for(const auto& shortcut:shortcutsFrom(results.value("shortcuts")))triggers_.insert(shortcut.id,shortcut.properties.value("trigger_description").toString());
+  emit changed();
+  return;
+ }
+ if(stage_=="list"){
+  stage_.clear();
+  if(code!=0){error_="The portal did not report its hotkeys.";emit changed();return;}
+  const auto before=triggers_;
+  triggers_.clear();
+  for(const auto& shortcut:shortcutsFrom(results.value("shortcuts")))triggers_.insert(shortcut.id,shortcut.properties.value("trigger_description").toString());
+  for(auto it=triggers_.cbegin();it!=triggers_.cend();++it){
+   const auto prev=before.value(it.key());
+   if(!prev.isEmpty()&&!it.value().isEmpty()&&prev!=it.value())changedByDesktop_.insert(it.key());
+   else if(it.value().isEmpty())changedByDesktop_.remove(it.key());
+  }
   emit changed();
  }
 }
@@ -147,6 +162,19 @@ void PortalGlobalShortcuts::bind(const QHash<QString,QString>& desired){
  requested_=desired;close();open();
 }
 void PortalGlobalShortcuts::rebind(){
+ if(paused_)return;
+ // Refresh a healthy session non-interactively via ListShortcuts so window activation / Check again
+ // never reopens the desktop consent dialog; recreate only when declined, failed, closed, or unassigned (Sol B8).
+ bool anyUnassigned=false;
+ for(auto it=requested_.cbegin();it!=requested_.cend();++it){
+  if(!it.value().isEmpty()&&triggers_.value(it.key()).isEmpty()){anyUnassigned=true;break;}
+ }
+ if(!session_.isEmpty()&&bound_&&!declined_&&error_.isEmpty()&&stage_.isEmpty()&&!anyUnassigned){
+  stage_="list";
+  const auto handle=token();
+  request("ListShortcuts",{QVariant::fromValue(QDBusObjectPath(session_)),QVariantMap{{"handle_token",handle}}},handle);
+  return;
+ }
  close();open();
 }
 void PortalGlobalShortcuts::clearShortcut(const QString& action,std::function<void(Error)> reply){
@@ -165,8 +193,8 @@ QJsonObject PortalGlobalShortcuts::status()const{
   else if(it.value().isEmpty())entry["state"]="unbound";
   else if(!stage_.isEmpty())entry["state"]="pending";
   else if(declined_){entry["state"]="declined";entry["error"]=error_;}
-  else if(bound_&&triggers_.contains(it.key())&&triggers_.value(it.key()).isEmpty()){entry["state"]="unassigned";entry["managed"]=true;}
-  else if(bound_&&triggers_.contains(it.key())){entry["state"]=changedByDesktop_.contains(it.key())?"changed":"bound";entry["bound"]=true;entry["managed"]=true;}
+  else if(bound_&&(!triggers_.contains(it.key())||triggers_.value(it.key()).isEmpty())){entry["state"]="unassigned";entry["managed"]=true;}
+  else if(bound_){entry["state"]=changedByDesktop_.contains(it.key())?"changed":"bound";entry["bound"]=true;entry["managed"]=true;}
   else{entry["state"]="shortcut_unavailable";entry["error"]=error_.isEmpty()?QStringLiteral("The portal did not report this hotkey"):error_;}
   out[it.key()]=entry;
  }

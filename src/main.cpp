@@ -760,10 +760,10 @@ int main(int argc,char* argv[]) {
   auto done=[reply=std::move(reply),&source](putgd::Error error={})mutable{reply(error,{{"shortcuts",source->capabilities()["shortcuts"]}});};
   if(op=="check"){
 #ifdef PUTGD_NATIVE_KDE
-   if(kde){kde->rebindShortcuts([done=std::move(done)](putgd::Error)mutable{done({});});return;}
+   if(kde){kde->rebindShortcuts(std::move(done));return;}
 #endif
 #ifdef PUTGD_NATIVE_GNOME
-   if(gnome){gnome->rebindShortcuts([done=std::move(done)](putgd::Error)mutable{done({});});return;}
+   if(gnome){gnome->rebindShortcuts(std::move(done));return;}
 #endif
 #ifdef PUTGD_NATIVE_BUDGIE
    if(budgie){budgie->rebindShortcuts();done({});return;}

@@ -108,6 +108,10 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             ('drive_settings_page', {'action': 'show'}),
             ('drive_settings_page', {'action': 'inspect', 'page': 'Save & share'}),
             ('drive_settings_page', {'action': 'select', 'page': 'Output'}),
+            ('drive_hotkeys', {'action': 'set', 'hotkey_action': 'album', 'shortcut': ''}),
+            ('drive_hotkeys', {'action': 'set', 'hotkey_action': 'album', 'shortcut': '\U0001f600' * 65}),
+            ('drive_hotkeys', {'action': 'inspect', 'hotkey_action': None}),
+            ('drive_hotkeys', {'action': 'inspect', 'shortcut': None}),
             ('list_errors', {'kind': 'everything'}),
             # #2179: a page is 1-50 History items; a passphrase never travels through the helper; a composer
             # action takes only its own fields (a confirm on share, a remove without its row); a draft holds no secret.

@@ -31,7 +31,9 @@ public:
  std::atomic<int> failCreate{0},failBind{0};std::atomic<int> closeDelayMs{0};
  std::atomic<uint> bindResponseCode{0};
  std::atomic<bool> returnUnassigned{false};
+ std::atomic<bool> omitShortcut{false};
  std::atomic<int> bindCalls{0};
+ std::atomic<int> listCalls{0};
  // Per session: when its Close returned. A previous case's destructor closes its own session asynchronously.
  std::mutex lock;QString lastSession;QHash<QString,qint64> closed;
  QString latest(){std::lock_guard guard(lock);return lastSession;}
@@ -66,8 +68,16 @@ public:
    const uint code=bindResponseCode.load();
    if(code!=0){respond(path,code,{});return true;}
    const QString trig=returnUnassigned.load()?QString():QStringLiteral("Ctrl+Shift+1");
-   QList<FakeShortcut> bound{{"region",QVariantMap{{"trigger_description",trig}}}};
+   QList<FakeShortcut> bound;
+   if(!omitShortcut.load())bound.append({"region",QVariantMap{{"trigger_description",trig}}});
    respond(path,0,{{"shortcuts",QVariant::fromValue(bound)}});return true;
+  }
+  if(member=="ListShortcuts"){
+   ++listCalls;
+   const auto options=qdbus_cast<QVariantMap>(message.arguments().at(1));const auto path=requestPath(options);
+   connection.send(message.createReply(QVariant::fromValue(QDBusObjectPath(path))));
+   QList<FakeShortcut> listed{{"region",QVariantMap{{"trigger_description",QStringLiteral("Meta+F9")}}}};
+   respond(path,0,{{"shortcuts",QVariant::fromValue(listed)}});return true;
   }
   if(member=="Close"){
    const auto reply=message.createReply();const int delay=closeDelayMs;const auto path=message.path();
@@ -97,27 +107,30 @@ private slots:
   QMetaObject::invokeMethod(worker_,[this]{delete worker_;worker_=nullptr;},Qt::BlockingQueuedConnection);
   thread_.quit();thread_.wait();
  }
- void init(){fake_->failCreate=0;fake_->failBind=0;fake_->closeDelayMs=0;fake_->bindResponseCode=0;fake_->returnUnassigned=false;fake_->bindCalls=0;}
+ void init(){fake_->failCreate=0;fake_->failBind=0;fake_->closeDelayMs=0;fake_->bindResponseCode=0;fake_->returnUnassigned=false;fake_->omitShortcut=false;fake_->bindCalls=0;fake_->listCalls=0;}
  void declinedUnassignedChangedAndRebind(){
   PortalGlobalShortcuts shortcuts;
   fake_->bindResponseCode=1;
   shortcuts.bind({{"region","Ctrl+Shift+1"}});
   QVERIFY(putgd::test::waitFor([&]{return state(shortcuts)=="declined";},5000));
   QVERIFY(shortcuts.declined());
-  // rebind() retries even when requested_ did not change.
-  fake_->bindResponseCode=0;fake_->returnUnassigned=true;
+  // rebind() retries when declined; omitted shortcut in successful reply is unassigned (Sol B7).
+  fake_->bindResponseCode=0;fake_->omitShortcut=true;
   const int beforeRebind=fake_->bindCalls.load();
   shortcuts.rebind();
   QVERIFY(putgd::test::waitFor([&]{return state(shortcuts)=="unassigned";},5000));
   QVERIFY(!shortcuts.declined());
   QCOMPARE(fake_->bindCalls.load(),beforeRebind+1);
   // Desktop assigns a key, then changes it via ShortcutsChanged (actual-to-actual -> changed).
-  fake_->returnUnassigned=false;
+  fake_->omitShortcut=false;fake_->returnUnassigned=false;
   shortcuts.rebind();
   QVERIFY(putgd::test::waitFor([&]{return state(shortcuts)=="bound";},5000));
-  const auto session=fake_->latest();
-  QMetaObject::invokeMethod(worker_,[this,session]{fake_->emitShortcutsChanged(session,{{"region",QVariantMap{{"trigger_description",QStringLiteral("Meta+F9")}}}});},Qt::BlockingQueuedConnection);
-  QVERIFY(putgd::test::waitFor([&]{return state(shortcuts)=="changed";},5000));
+  // Healthy session rebind() uses ListShortcuts instead of reopening the consent dialog (Sol B8).
+  const int bindsBeforeList=fake_->bindCalls.load();
+  const int listsBefore=fake_->listCalls.load();
+  shortcuts.rebind();
+  QVERIFY(putgd::test::waitFor([&]{return fake_->listCalls.load()==listsBefore+1&&state(shortcuts)=="changed";},5000));
+  QCOMPARE(fake_->bindCalls.load(),bindsBeforeList);
   QCOMPARE(shortcuts.status()["region"].toObject()["actual"].toArray(),QJsonArray{"Meta+F9"});
   // bind() with the same map is a no-op while bound, so it does not re-open the portal dialog.
   const int beforeNoop=fake_->bindCalls.load();

@@ -129,13 +129,13 @@ private:QBoxLayout* line_;QWidget* buttons_;QHBoxLayout* actions_;
 };
 class CompactPageHeading final:public QObject {
 public:
- CompactPageHeading(QScrollArea* scroll,QWidget* heading,QLabel* description,bool provider=false):QObject(scroll),scroll_(scroll),heading_(heading),description_(description),provider_(provider){scroll->viewport()->installEventFilter(this);apply();}
+ CompactPageHeading(QScrollArea* scroll,QWidget* heading,QLabel* description,bool provider=false,int fixedGap=-1):QObject(scroll),scroll_(scroll),heading_(heading),description_(description),provider_(provider),fixedGap_(fixedGap){scroll->viewport()->installEventFilter(this);apply();}
  void refresh(){apply();}
 protected:
  bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::Resize||event->type()==QEvent::Show)apply();return false;}
 private:
- void apply(){const bool compact=scroll_->viewport()->height()<Ui::scaled(560);auto* body=scroll_->widget();const QMargins insets(space(Space::xxl),qMin(Ui::pageHeaderTop(),space(Space::l)),space(Space::xxl),space(Space::xl));if(body->layout()->contentsMargins()!=insets)body->layout()->setContentsMargins(insets);body->layout()->setSpacing(space(Space::xxl));if(!provider_)for(auto* column:body->findChildren<QWidget*>(Qt::FindDirectChildrenOnly))if(auto* box=qobject_cast<QVBoxLayout*>(column->layout());box&&box->count()>1&&box->itemAt(1)->spacerItem()&&box->itemAt(1)->spacerItem()->sizeHint().height()!=space(compact?Space::l:Space::xl)){box->itemAt(1)->spacerItem()->changeSize(0,space(compact?Space::l:Space::xl),QSizePolicy::Minimum,QSizePolicy::Fixed);box->invalidate();}if(provider_){description_->setVisible(true);description_->setText(description_->property(compact?"compactText":"fullText").toString());}else description_->hide();if(heading_->property("compactHeading").toBool()!=compact){heading_->setProperty("compactHeading",compact);Ui::role(heading_,provider_?"editableTitle":"title");}}
- QScrollArea* scroll_;QWidget* heading_;QLabel* description_;bool provider_;
+ void apply(){const bool compact=scroll_->viewport()->height()<Ui::scaled(560);auto* body=scroll_->widget();const QMargins insets(space(Space::xxl),qMin(Ui::pageHeaderTop(),space(Space::l)),space(Space::xxl),space(Space::xl));if(body->layout()->contentsMargins()!=insets)body->layout()->setContentsMargins(insets);body->layout()->setSpacing(space(Space::xxl));const int gap=fixedGap_>=0?fixedGap_:space(compact?Space::l:Space::xl);if(!provider_)for(auto* column:body->findChildren<QWidget*>(Qt::FindDirectChildrenOnly))if(auto* box=qobject_cast<QVBoxLayout*>(column->layout());box&&box->count()>1&&box->itemAt(1)->spacerItem()&&box->itemAt(1)->spacerItem()->sizeHint().height()!=gap){box->itemAt(1)->spacerItem()->changeSize(0,gap,QSizePolicy::Minimum,QSizePolicy::Fixed);box->invalidate();}if(provider_){description_->setVisible(true);description_->setText(description_->property(compact?"compactText":"fullText").toString());}else description_->hide();if(heading_->property("compactHeading").toBool()!=compact){heading_->setProperty("compactHeading",compact);Ui::role(heading_,provider_?"editableTitle":"title");}}
+ QScrollArea* scroll_;QWidget* heading_;QLabel* description_;bool provider_;int fixedGap_;
 };
 constexpr int protonFolderNameRole=Qt::UserRole+1;
 void addProtonFolder(QComboBox* combo,const QString& uid,const QString& name){
@@ -993,7 +993,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  // Pages keep their keys in object names (settingsPageHeadingShortcuts, settingsPageHeadingOutput)
  // and in the hidden tab bar's text, so "&" never reaches either; only the visible heading and rail name differ.
  QHash<QString,QHBoxLayout*> pageTitles;
- auto scrollPage=[&](const QString& title){auto* body=new Ui::Surface("preferencePage");auto* box=new QVBoxLayout(body);box->setContentsMargins(space(Space::xxl),qMin(Ui::pageHeaderTop(),space(Space::l)),space(Space::xxl),space(Space::xl));box->setSpacing(space(Space::xxl));box->setAlignment(Qt::AlignTop);auto* header=new QWidget(body);header->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Maximum);auto* headerBox=new QVBoxLayout(header);headerBox->setContentsMargins(0,0,0,0);headerBox->setSpacing(space(Space::s));auto* heading=new QLabel(pageName(title),header);Ui::role(heading,"title");heading->setMinimumHeight(Ui::scaled(Ui::Metric::control));heading->setAlignment(Qt::AlignLeft|Qt::AlignVCenter);auto* titleRow=pageTitles[title]=new QHBoxLayout;titleRow->setContentsMargins(0,0,0,0);titleRow->setSpacing(space(Space::l));titleRow->addWidget(heading,1,Qt::AlignVCenter);headerBox->addLayout(titleRow);auto* intro=new QLabel(pageIntros.value(title),header);intro->setWordWrap(true);Ui::role(intro,"muted");headerBox->addWidget(intro);addPreferenceWidget(box,header);auto* scroll=new QScrollArea;scroll->setWidgetResizable(true);scroll->setFrameShape(QFrame::NoFrame);scroll->setWidget(body);heading->setObjectName("settingsPageHeading"+title);intro->setObjectName("settingsPageDescription"+title);new CompactPageHeading(scroll,heading,intro);Ui::responsiveColumns(titleRow,scroll->viewport(),400);tabs_->addTab(scroll,title);return box;};
+ auto scrollPage=[&](const QString& title){auto* body=new Ui::Surface("preferencePage");auto* box=new QVBoxLayout(body);box->setContentsMargins(space(Space::xxl),qMin(Ui::pageHeaderTop(),space(Space::l)),space(Space::xxl),space(Space::xl));box->setSpacing(space(Space::xxl));box->setAlignment(Qt::AlignTop);auto* header=new QWidget(body);header->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Maximum);auto* headerBox=new QVBoxLayout(header);headerBox->setContentsMargins(0,0,0,0);headerBox->setSpacing(space(Space::s));auto* heading=new QLabel(pageName(title),header);Ui::role(heading,"title");heading->setMinimumHeight(Ui::scaled(Ui::Metric::control));heading->setAlignment(Qt::AlignLeft|Qt::AlignVCenter);auto* titleRow=pageTitles[title]=new QHBoxLayout;titleRow->setContentsMargins(0,0,0,0);titleRow->setSpacing(space(Space::l));titleRow->addWidget(heading,1,Qt::AlignVCenter);headerBox->addLayout(titleRow);auto* intro=new QLabel(pageIntros.value(title),header);intro->setWordWrap(true);Ui::role(intro,"muted");headerBox->addWidget(intro);addPreferenceWidget(box,header);auto* scroll=new QScrollArea;scroll->setWidgetResizable(true);scroll->setFrameShape(QFrame::NoFrame);scroll->setWidget(body);heading->setObjectName("settingsPageHeading"+title);intro->setObjectName("settingsPageDescription"+title);new CompactPageHeading(scroll,heading,intro,false,title=="Shortcuts"?space(Space::s):-1);Ui::responsiveColumns(titleRow,scroll->viewport(),400);tabs_->addTab(scroll,title);return box;};
  auto* general=scrollPage("General");auto* capture=scrollPage("Capture");auto* output=scrollPage("Output");auto* textPage=scrollPage("Text");auto* shortcutsPage=scrollPage("Shortcuts");auto* advancedPage=scrollPage("Advanced");
  // #1753: the Error log, a page of its own after Advanced.
  errorLogPage_=new ErrorLogPage(settings_,this);tabs_->addTab(errorLogPage_,"Errors");
@@ -3365,7 +3365,14 @@ void SettingsWindow::drainSaves(){
  }
  // A switch the resident accepted is done: a later service change elsewhere is never undone from here.
  for(auto it=serviceSwitched_.begin();it!=serviceSwitched_.end();){bool done=true;for(const auto& value:acceptedDocument()["profiles"].toArray())if(value.toObject()["id"]==it.key()&&value.toObject()["provider"]!=it.value())done=false;if(done)it=serviceSwitched_.erase(it);else ++it;}
- settleDirty();updateR2Feedback();if(std::exchange(answered_,false))showUnsavedDestinations();emit viewStateChanged();
+ settleDirty();updateR2Feedback();if(std::exchange(answered_,false))showUnsavedDestinations();
+ if(!saving_&&saveQueue_.isEmpty()&&!autosaveBlocked_&&!conflict_)settleSaveWaiters();
+ emit viewStateChanged();
+}
+void SettingsWindow::settleSaveWaiters(const Error& error){
+ if(saveWaiters_.isEmpty())return;
+ auto waiters=std::exchange(saveWaiters_,{});
+ for(auto& waiter:waiters)if(waiter)waiter(error);
 }
 // What an operation's end, accepted or with nothing to send, settles beyond the accepted document.
 void SettingsWindow::operationSettled(const SaveOperation& op){
@@ -3397,9 +3404,9 @@ void SettingsWindow::saveAnswered(SaveOperation op,const Result& result,const QJ
    // The file this window knows predates the add: the removal is decided once it is read again.
    if(reconciling)settings_.refreshSnapshot([g=QPointer<SettingsWindow>(this)](Error e){if(g&&!e)g->reconciled();});
    if(refused)drainSaves();else autosaveFailure(error);return;}
-  if(refused){saveRefused(std::move(op),error,sent);drainSaves();return;}
+  if(refused){saveRefused(std::move(op),error,sent);settleSaveWaiters(error);drainSaves();return;}
   // Anything else stops the queue with this operation first in it, for Retry saving.
-  requeue(std::move(op));autosaveFailure(error);return;
+  requeue(std::move(op));autosaveFailure(error);settleSaveWaiters(error);return;
  }
  baseRevision_=settings_.revision();baseDocument_=settings_.document();observed_=settings_.metadata()["observedRevision"].toString();
  // A restored checkpoint's base takes what this window saved since, as it was sent, and nothing
@@ -4546,16 +4553,40 @@ void SettingsWindow::hotkeysCommand(const QJsonObject& params,std::function<void
   return;
  }
  if(action=="set"||action=="clear"){
-  settings_.whenCurrent([g=QPointer<SettingsWindow>(this),action,hotkeyAction,shortcut=params["shortcut"].toString(),reply=std::move(reply)](Error error)mutable{
+  if(autosaveBlocked_||conflict_){reply(actionSaveError(),shortcuts_->inspectState());return;}
+  const QString expectedShortcut=action=="clear"?QString{}:QKeySequence::fromString(params["shortcut"].toString(),QKeySequence::PortableText).toString(QKeySequence::PortableText);
+  settings_.whenCurrent([g=QPointer<SettingsWindow>(this),action,hotkeyAction,shortcut=params["shortcut"].toString(),expectedShortcut,reply=std::move(reply)](Error error)mutable{
    if(!g){reply({"ui_view_closed","Open Settings before driving Hotkeys.",{}},{});return;}
    if(error){reply({"settings_not_saved","Hotkey wasn't changed: Settings couldn't read a change made elsewhere: "+error.message,{}},{});return;}
-   const Error editError=action=="set"?g->shortcuts_->setHotkeyFromAgent(hotkeyAction,shortcut):g->shortcuts_->clearHotkeyFromAgent(hotkeyAction);
-   if(editError){reply(editError,g->shortcuts_->inspectState());return;}
-   g->flushAutosave();
-   g->settings_.refreshSnapshotAfter([g,reply=std::move(reply)](Error snapError)mutable{
-    if(!g){reply({"ui_view_closed","Settings closed while saving the hotkey.",{}},{});return;}
-    reply(snapError,g->shortcuts_->inspectState());
-   });
+   if(g->autosaveBlocked_||g->conflict_){reply(g->actionSaveError(),g->shortcuts_->inspectState());return;}
+   auto afterEdit=[g,hotkeyAction,expectedShortcut,reply=std::move(reply)](Error editError,bool needsSave)mutable{
+    if(!g){reply({"ui_view_closed","Settings closed while updating the hotkey.",{}},{});return;}
+    if(editError){reply(editError,g->shortcuts_->inspectState());return;}
+    if(!needsSave){
+     g->settings_.refreshSnapshotAfter([g,reply=std::move(reply)](Error snapError)mutable{
+      if(!g){reply({"ui_view_closed","Settings closed while updating the hotkey.",{}},{});return;}
+      reply(snapError,g->shortcuts_->inspectState());
+     });
+     return;
+    }
+    auto afterSave=[g,hotkeyAction,expectedShortcut,reply=std::move(reply)](Error saveError)mutable{
+     if(!g){reply({"ui_view_closed","Settings closed while saving the hotkey.",{}},{});return;}
+     if(saveError){reply(saveError,g->shortcuts_->inspectState());return;}
+     if(g->autosaveBlocked_||g->conflict_){reply(g->actionSaveError(),g->shortcuts_->inspectState());return;}
+     const QString accepted=g->settings_.document()["actions"].toObject()[hotkeyAction].toObject()["shortcut"].toString();
+     if(accepted!=expectedShortcut){reply({"settings_not_saved","Hotkey wasn't saved.",{}},g->shortcuts_->inspectState());return;}
+     g->settings_.refreshSnapshotAfter([g,reply=std::move(reply)](Error snapError)mutable{
+      if(!g){reply({"ui_view_closed","Settings closed while saving the hotkey.",{}},{});return;}
+      reply(snapError,g->shortcuts_->inspectState());
+     });
+    };
+    g->flushAutosave();
+    if(g->autosaveBlocked_||g->conflict_){afterSave(g->actionSaveError());return;}
+    if(g->saving_||!g->saveQueue_.isEmpty()){g->saveWaiters_.append(std::move(afterSave));return;}
+    afterSave({});
+   };
+   if(action=="set")g->shortcuts_->setHotkeyFromAgent(hotkeyAction,shortcut,std::move(afterEdit));
+   else g->shortcuts_->clearHotkeyFromAgent(hotkeyAction,std::move(afterEdit));
   });
   return;
  }
