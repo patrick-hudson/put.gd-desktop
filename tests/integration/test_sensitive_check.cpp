@@ -39,7 +39,7 @@ Call call(std::function<void(JsonReply)> start){
 }
 struct Fixture {
  QTemporaryDir dir;ProviderRegistry registry;std::shared_ptr<OpaqueProvider> provider=std::make_shared<OpaqueProvider>();
- std::unique_ptr<SettingsService> settings;Source source;std::unique_ptr<OperationService> operations;
+ std::unique_ptr<SettingsService> settings;Source source;std::unique_ptr<FalseAlarmReports> reports;std::unique_ptr<OperationService> operations;
  // `check` replaces the sensitiveTextCheck object; `languages` the recognition languages.
  Fixture(QImage image,bool check=true,bool keepLocal=false,QJsonObject checkObject={},QJsonArray languages={"eng"},QJsonArray terms={},QJsonObject style={}){
   registry.add("opaque",provider);
@@ -50,6 +50,8 @@ struct Fixture {
   source.payload.kind="image";source.payload.image=std::move(image);
   operations=std::make_unique<OperationService>(dir.filePath("data"),*settings,registry,source);
  }
+ // Declared before operations so FalseAlarmReports outlives any background saveFalseAlarm thread during teardown.
+ FalseAlarmReports& enableFalseAlarmReports(){reports=std::make_unique<FalseAlarmReports>(dir.filePath("state/false-alarms"));operations->setFalseAlarmReports(reports.get());return *reports;}
  QJsonObject inspect(const QString& id){return call([&](JsonReply r){operations->inspect(id,r);}).result;}
  // Waits for a phase, and names the error when the operation ended another way.
  bool reaches(const QString& id,const QString& phase,int ms=40000){
@@ -203,7 +205,7 @@ private slots:
  // redact word is counted, never written.
  void notSensitiveSavesAReportAndTheDecisionStillWaits(){
   Fixture f(page(card),true,false,{},{"eng"},{"synthetic-private-term"});PUTGD_TRY_VERIFY(f.operations->ready());
-  FalseAlarmReports reports(f.dir.filePath("state/false-alarms"));f.operations->setFalseAlarmReports(&reports);
+  auto& reports=f.enableFalseAlarmReports();
   const auto id=f.start();
   QVERIFY(f.reaches(id,"sensitive_text_found"));
   const auto saved=call([&](JsonReply r){f.operations->reportFalseAlarm(id,r);});QVERIFY2(!saved.error,qPrintable(saved.error.code+": "+saved.error.message));
@@ -232,33 +234,49 @@ private slots:
   QCOMPARE(call([&](JsonReply r){f.operations->reportFalseAlarm(id,r);}).error.code,QString("false_alarm_unavailable"));
   QCOMPARE(reports.list()["count"].toInt(),1);
  }
- // #2134 F1: Redact and upload right after Not sensitive uploads as chosen: the report either was saved first or
- // is dropped, and the session never fails.
+ // #2134 F1, #1889: Redact and upload right after Not sensitive uploads as chosen: the report either was saved first or
+ // is dropped, and the helper closes cleanly whether report preparation finishes right at exit or is still busy past it.
+ void redactAndUploadRightAfterNotSensitiveStillUploads_data(){
+  QTest::addColumn<int>("delayMs");
+  QTest::newRow("immediate")<<0;
+  QTest::newRow("finishing at exit")<<8;
+  QTest::newRow("busy past exit")<<2000;
+ }
  void redactAndUploadRightAfterNotSensitiveStillUploads(){
+  QFETCH(int,delayMs);
+  if(delayMs>0)qputenv("PUTGD_TEST_FALSE_ALARM_DELAY_MS",QByteArray::number(delayMs));
+  const auto restore=qScopeGuard([delayMs]{if(delayMs>0)qunsetenv("PUTGD_TEST_FALSE_ALARM_DELAY_MS");});
   Fixture f(page(card));PUTGD_TRY_VERIFY(f.operations->ready());
-  FalseAlarmReports reports(f.dir.filePath("state/false-alarms"));f.operations->setFalseAlarmReports(&reports);
+  auto& reports=f.enableFalseAlarmReports();
   const auto id=f.start();
   QVERIFY(f.reaches(id,"sensitive_text_found"));
   Call report;f.operations->reportFalseAlarm(id,[&](Error e,QJsonObject r){report={e,r,true};});
   QVERIFY(!call([&](JsonReply r){f.operations->decideSensitive(id,"redact_upload",r);}).error);
-  PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["state"].toString(),QString("completed"),20000);
+  QVERIFY(putgd::test::waitFor([&]{return !Operation::activeState(f.inspect(id)["state"].toString());},20000));
+  const auto op=f.inspect(id);
+  QVERIFY2(op["state"].toString()=="completed",QJsonDocument(op["error"].toObject()).toJson(QJsonDocument::Compact).constData());
   QCOMPARE(f.provider->uploads.load(),1);
   PUTGD_TRY_VERIFY(report.done);
   QVERIFY2(!report.error||QStringList({"editor_finalizing","editor_closed"}).contains(report.error.code),qPrintable(report.error.code+": "+report.error.message));
-  QCOMPARE(reports.list()["count"].toInt(),report.error?0:1);
+  f.operations->shutdown();
+  const int count=reports.list()["count"].toInt();
+  if(!report.error)QCOMPARE(count,1);
+  else if(report.error.code=="editor_finalizing")QCOMPARE(count,0);
+  else QVERIFY(count==0||count==1);
  }
  // #2134 N5: Cancel while a report is still being prepared closes the capture at once: the report is simply not saved,
  // and the helper's exit never waits for it.
  void cancelWhileAReportIsPreparedClosesCleanly(){
   qputenv("PUTGD_TEST_FALSE_ALARM_DELAY_MS","9000");const auto restore=qScopeGuard([]{qunsetenv("PUTGD_TEST_FALSE_ALARM_DELAY_MS");});
   Fixture f(page(card));PUTGD_TRY_VERIFY(f.operations->ready());
-  FalseAlarmReports reports(f.dir.filePath("state/false-alarms"));f.operations->setFalseAlarmReports(&reports);
+  auto& reports=f.enableFalseAlarmReports();
   const auto id=f.start();
   QVERIFY(f.reaches(id,"sensitive_text_found"));
   Call report;f.operations->reportFalseAlarm(id,[&](Error e,QJsonObject r){report={e,r,true};});
   QElapsedTimer clock;clock.start();
   QVERIFY(!call([&](JsonReply r){f.operations->decideSensitive(id,"cancel",r);}).error);
-  PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["state"].toString(),QString("cancelled"),8000);
+  QVERIFY(putgd::test::waitFor([&]{return !Operation::activeState(f.inspect(id)["state"].toString());},8000));
+  QCOMPARE(f.inspect(id)["state"].toString(),QString("cancelled"));
   QVERIFY2(clock.elapsed()<8000,qPrintable(QString::number(clock.elapsed())));
   {const auto error=f.inspect(id)["error"].toObject();QVERIFY2(error["code"].toString().isEmpty()||error["code"]=="cancelled",QJsonDocument(error).toJson().constData());}
   PUTGD_TRY_VERIFY(report.done);QVERIFY(report.error);QCOMPARE(reports.list()["count"].toInt(),0);
@@ -266,7 +284,7 @@ private slots:
  // #2134: the editor the check opened offers Not sensitive too, with the check's findings and covers, not the edit.
  void notSensitiveInTheEditorTheCheckOpened(){
   Fixture f(page(card));PUTGD_TRY_VERIFY(f.operations->ready());
-  FalseAlarmReports reports(f.dir.filePath("state/false-alarms"));f.operations->setFalseAlarmReports(&reports);
+  (void)f.enableFalseAlarmReports();
   const auto id=f.start();
   QVERIFY(f.reaches(id,"sensitive_text_found"));
   QVERIFY(!call([&](JsonReply r){f.operations->decideSensitive(id,"edit",r);}).error);

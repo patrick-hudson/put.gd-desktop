@@ -32,6 +32,8 @@
 #include <QThread>
 #include <QPointer>
 #include <QUuid>
+#include <atomic>
+#include <cstdio>
 #include <memory>
 #include <algorithm>
 #ifdef Q_OS_UNIX
@@ -157,6 +159,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
  std::function<void(QJsonObject,QString,QString)> falseAlarmReply;
  // F7: the report is encoded, written and hashed off the GUI thread, from the frozen snapshot.
  QPointer<QThread> falseAlarmWorker;
+ std::shared_ptr<std::atomic_bool> falseAlarmCancel;
  QTimer falseAlarmDeadline;falseAlarmDeadline.setSingleShot(true);falseAlarmDeadline.setInterval(60000);
  // An agent's decision waits this long; then the capture is treated as Cancel.
  QTimer decisionDeadline;decisionDeadline.setSingleShot(true);decisionDeadline.setInterval(5*60*1000);
@@ -164,10 +167,11 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
  const auto build=QJsonDocument::fromJson(buildManifestJson()).object();
  // Only startup is time limited; a legitimate edit may stay open indefinitely.
  QTimer deadline;deadline.setSingleShot(true);deadline.start(10000);
- const auto fail=[&]{control.stop();if(window){window->allowClose();window->hide();}app.exit(3);};
+ const auto fail=[&]{if(falseAlarmCancel)falseAlarmCancel->store(true);control.stop();if(window){window->allowClose();window->hide();}app.exit(3);};
  const auto finish=[&](QJsonObject result){
   if(terminal)return;
   terminal=true;
+  if(falseAlarmCancel)falseAlarmCancel->store(true);
   // Custom colors outlive this editor; the resident saves them to settings.
   result["recentColors"]=QJsonArray::fromStringList(window?window->recentColors():recentColors);
   if(control.send("checkpoint",result).isEmpty())fail();
@@ -301,20 +305,26 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
   if(directory<0){falseAlarmFailed("image_job_io",QStringLiteral("The editor's private staging isn't available."));return true;}
   // Tests may slow the preparation down, to cancel the capture while a report is still being prepared (N5).
   const int delayMs=std::clamp(qEnvironmentVariableIntValue("PUTGD_TEST_FALSE_ALARM_DELAY_MS"),0,60000);
-  falseAlarmWorker=QThread::create([prepared,image,input,directory,delayMs]{
+  auto cancel=std::make_shared<std::atomic_bool>(false);falseAlarmCancel=cancel;
+  falseAlarmWorker=QThread::create([prepared,image,input,directory,delayMs,cancel]{
    if(delayMs)QThread::msleep(ulong(delayMs));
+   if(cancel->load()){::close(directory);return;}
    QByteArray coveredPng;{QBuffer buffer(&coveredPng);buffer.open(QIODevice::WriteOnly);QImageWriter writer(&buffer,"png");if(!writer.write(image))coveredPng.clear();}
+   if(cancel->load()){::close(directory);return;}
    if(coveredPng.isEmpty()){prepared->failure=QStringLiteral("The covered image couldn't be encoded.");::close(directory);return;}
    const auto json=QJsonDocument(editor::falseAlarm::build(input)).toJson(QJsonDocument::Compact);
-   prepared->json=writeReportAt(directory,"report.json",json);prepared->covered=prepared->json.isEmpty()?QString():writeReportAt(directory,"report-covered.png",coveredPng);
+   if(cancel->load()){::close(directory);return;}
+   prepared->json=writeReportAt(directory,"report.json",json);prepared->covered=prepared->json.isEmpty()||cancel->load()?QString():writeReportAt(directory,"report-covered.png",coveredPng);
    prepared->jsonBytes=json.size();prepared->coveredBytes=coveredPng.size();
    if(prepared->json.isEmpty()||prepared->covered.isEmpty())prepared->failure=QStringLiteral("Check free disk space and try again.");
    ::close(directory);
   });
-  QObject::connect(falseAlarmWorker.data(),&QThread::finished,&app,[&,prepared,id,from,width=image.width(),height=image.height()]{
+  QObject::connect(falseAlarmWorker.data(),&QThread::finished,&app,[&,prepared,id,from,width=image.width(),height=image.height(),cancel]{
    if(falseAlarmWorker)falseAlarmWorker->deleteLater();
    falseAlarmWorker.clear();
+   if(falseAlarmCancel==cancel)falseAlarmCancel.reset();
    if(terminal||!falseAlarmPending||falseAlarmId!=id){files.discardReport();return;}
+   if(cancel->load()){falseAlarmFailed("editor_finalizing",QStringLiteral("The capture was already decided."));return;}
    if(!prepared->failure.isEmpty()){falseAlarmFailed(prepared->json.isEmpty()&&prepared->covered.isEmpty()&&prepared->jsonBytes==0?"edit_export_failed":"image_job_io",prepared->failure);return;}
    // F1: a decision that finalized meanwhile wins: the report goes only where the check still waits or edits.
    const QString now=deciding?QStringLiteral("prompt"):checkEditing&&!finalizing?QStringLiteral("editor"):QString();
@@ -537,6 +547,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
   if(everything){for(const auto& [category,count]:std::as_const(findings.found))if(count>0)covered.append({category,count});}
   else{QStringList warn;for(const auto& category:std::as_const(checkCategories))if(!checkCover.contains(category))warn<<category;document->removeSuggested(warn);}
   finalizing=true;
+  if(falseAlarmCancel)falseAlarmCancel->store(true);
   auto frame=envelope(nonce);if(everything)frame["redacted"]=true;
   if(control.send("finalizing",frame).isEmpty()){fail();return;}
   QTimer::singleShot(0,&app,[&]{
@@ -812,10 +823,18 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
   fail();
  });
  const auto exitCode=app.exec();control.stop();
- // N5: a report still being prepared never holds the session up: its worker owns its own copies and its own
- // descriptor, and is left to end with the process; a report not handed over is not saved.
- if(falseAlarmWorker){falseAlarmWorker->disconnect();(void)falseAlarmWorker.data();}
+ if(falseAlarmCancel)falseAlarmCancel->store(true);
  tooLarge.reset();prompt.reset();window.reset();document.reset();
+ // N5: a report still being prepared never holds the session up. Give an almost-done worker a moment to finish
+ // and free cleanly; if it is still busy in an uninterruptible step, end the process before QApplication and
+ // C++ statics tear down under it (which would race or leak under sanitizers, #1889).
+ if(falseAlarmWorker){
+  falseAlarmWorker->disconnect();
+  if(falseAlarmWorker->wait(250)){delete falseAlarmWorker.data();falseAlarmWorker.clear();}
+  else{files.discardReport();std::fflush(nullptr);::_exit(exitCode);}
+ }
+ files.discardReport();
+ QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
  return exitCode;
 #endif
 }
