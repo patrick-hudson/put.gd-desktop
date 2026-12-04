@@ -163,8 +163,8 @@ private slots:
   QCOMPARE(restoreErr.code,QString("shortcut_conflict"));
   QCOMPARE(backend.status()["region"].toObject()["state"].toString(),QString("change_failed"));
   QCOMPARE(backend.status()["region"].toObject()["bound"].toBool(),true);
-  // Sol R2-1: moving a preserved binding to a key that equals an older written_ value while a conflict remains
-  // must still update the cached desktop key so a subsequent rebind() never rewrites the stale key.
+  // Sol R2-1 (part A): moving a preserved binding to a new key (W-F5) while the requested key (C-S-1)
+  // still conflicts updates desktopKey_ so rebind() writes the live key (<Super>F5), never stale <Super>F4.
   const QString movedToF5WhileConflictRc=QStringLiteral("<?xml version=\"1.0\"?>\n<labwc_config>\n<keyboard>"
    "<keybind key=\"W-F5\" bridge=\"customputgdregion\"><action name=\"Execute\" command=\"%1\"/></keybind>"
    "<keybind key=\"C-S-1\" bridge=\"otherapp\"><action name=\"Execute\" command=\"xterm\"/></keybind>"
@@ -174,10 +174,27 @@ private slots:
   QCOMPARE(backend.status()["region"].toObject()["actual"].toArray(),(QJsonArray{"Meta+F5"}));
   QFile::remove(store_+".log");
   backend.rebind();
-  PUTGD_TRY_VERIFY(QFile::exists(store_+".log"));
-  PUTGD_TRY_VERIFY([&]{QFile f(store_+".log");return f.open(QIODevice::ReadOnly)&&f.readAll().contains("custom-keybindings"); }());
+  PUTGD_TRY_VERIFY([&]{QFile f(store_+".log");return f.open(QIODevice::ReadOnly)&&f.readAll().contains("set org.buddiesofbudgie.settings-daemon.plugins.media-keys custom-keybindings"); }());
   {QFile f(store_+".log");const QByteArray log=f.open(QIODevice::ReadOnly)?f.readAll():QByteArray();QVERIFY2(!log.contains("<Super>F4"),log.constData());QVERIFY2(log.contains("<Super>F5"),log.constData());}
-  // Sol R2-1: while the requested key still conflicts, editing the preserved entry's command & key
+  // Sol R2-1 (part B): moving a preserved binding directly back to written_ (C-S-1) while a conflict remains
+  // also reconciles out of the stale desktopKey_ (W-F4) so rebind() never rewrites <Super>F4.
+  writeRc(conflictRc);
+  PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["state"].toString(),QString("changed"));
+  restoreDone=false;
+  backend.restoreShortcut("region",[&](Error e){restoreErr=e;restoreDone=true;});
+  PUTGD_TRY_VERIFY(restoreDone);
+  QCOMPARE(restoreErr.code,QString("shortcut_conflict"));
+  const QString movedToWrittenWhileConflictRc=QStringLiteral("<?xml version=\"1.0\"?>\n<labwc_config>\n<keyboard>"
+   "<keybind key=\"C-S-1\" bridge=\"customputgdregion\"><action name=\"Execute\" command=\"%1\"/></keybind>"
+   "<keybind key=\"C-S-1\" bridge=\"otherapp\"><action name=\"Execute\" command=\"xterm\"/></keybind>"
+   "</keyboard>\n</labwc_config>\n").arg(cmd);
+  writeRc(movedToWrittenWhileConflictRc);
+  PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["actual"].toArray(),(QJsonArray{"Ctrl+Shift+1"}));
+  QFile::remove(store_+".log");
+  backend.rebind();
+  PUTGD_TRY_VERIFY([&]{QFile f(store_+".log");return f.open(QIODevice::ReadOnly)&&f.readAll().contains("set org.buddiesofbudgie.settings-daemon.plugins.media-keys custom-keybindings"); }());
+  {QFile f(store_+".log");const QByteArray log=f.open(QIODevice::ReadOnly)?f.readAll():QByteArray();QVERIFY2(!log.contains("<Super>F4"),log.constData());}
+  // Sol R2-1 (part C): while the requested key still conflicts, editing the preserved entry's command & key
   // must reconcile immediately so a subsequent apply() never rewrites the stale cached binding.
   writeRc(conflictRc);
   PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["state"].toString(),QString("changed"));

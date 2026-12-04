@@ -363,7 +363,7 @@ private slots:
   QVERIFY(superDone);QCOMPARE(superErr.code,QString("shortcut_recording_interrupted"));
   QCOMPARE(restoreCalls,beforeRestore);
   QCOMPARE(editor->editors().value("region")->text(),QString("Ctrl+Alt+7"));
-  // 4) Backend resume error aborts Restore and surfaces the error to both row and agent.
+  // 4) Backend resume error aborts Restore, clears pendingAnnouncement_, and surfaces the error to both row and agent.
   setChangedRegion("Ctrl+Alt+7");
   btn->click();if(ready)ready({});
   beforeRestore=restoreCalls;
@@ -374,6 +374,26 @@ private slots:
   QVERIFY(failResumeDone);QCOMPARE(failResumeErr.code,QString("shortcut_recording_failed"));
   QCOMPARE(restoreCalls,beforeRestore);
   QVERIFY(rowFor("region")["bindingNote"].toString().contains("Couldn't restore hotkey"));
+  // A subsequent changed-but-bound status must NOT announce a stale success after resume failure.
+  auto* announcer=editor->findChild<QLabel*>("shortcutAnnouncer");
+  const QString beforeAnn=announcer?announcer->text():QString{};
+  setChangedRegion("Ctrl+Alt+7");
+  if(announcer)QVERIFY2(!announcer->text().contains("hotkey set to"),qPrintable(announcer->text()));
+  (void)beforeAnn;
+  // 5) A second same-key agent request arriving while resume is still in flight waits for resume too (Sol R4).
+  setChangedRegion("Ctrl+Alt+7");
+  btn->click();if(ready)ready({});
+  beforeRestore=restoreCalls;
+  Error firstErr;bool firstDone=false;
+  editor->setHotkeyFromAgent("region","Ctrl+Alt+7",[&](Error e,bool){firstErr=e;firstDone=true;});
+  QVERIFY(!firstDone);QVERIFY(bool(resumeReady));
+  Error secondErr;bool secondDone=false;
+  editor->setHotkeyFromAgent("region","Ctrl+Alt+7",[&](Error e,bool){secondErr=e;secondDone=true;});
+  QVERIFY(!secondDone);QCOMPARE(restoreCalls,beforeRestore);
+  {auto cb=std::move(resumeReady);resumeReady={};cb({});}
+  QVERIFY(firstDone);QCOMPARE(firstErr.code,QString("shortcut_recording_interrupted"));
+  QVERIFY(secondDone);QVERIFY(!secondErr);
+  QCOMPARE(restoreCalls,beforeRestore+1);
   // Restore synchronous recording control before autosave checks.
   editor->setRecordingControl([&](bool,std::function<void(Error)> reply){if(reply)reply({});});
   // Sol A1: autosave failure and external-edit conflict settle ui.hotkeys with the error and never report false success.
@@ -392,9 +412,9 @@ private slots:
    driveSave({{"action","set"},{"hotkeyAction","album"},{"shortcut","Ctrl+Alt+8"}},&saveErr);
    QCOMPARE(saveErr.code,QString("config_save_failed"));
    QVERIFY(saveService.document()["actions"].toObject()["album"].toObject()["shortcut"].toString().isEmpty());
-   // Repeating the same key while autosave is blocked (!needsSave draft match) must still report an error.
+   // Repeating the same key while autosave is blocked (!needsSave draft match) must settle with settings_not_saved.
    driveSave({{"action","set"},{"hotkeyAction","album"},{"shortcut","Ctrl+Alt+8"}},&saveErr);
-   QVERIFY(bool(saveErr));
+   QCOMPARE(saveErr.code,QString("settings_not_saved"));
    // External-edit conflict settles waiting ui.hotkeys with config_conflict.
    QTemporaryDir conflictDir;SettingsService conflictService(conflictDir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(conflictService.save(threeDestinations(),{}));
    CredentialStore conflictSecrets;UiSessionFixture conflictFixture(conflictService,conflictSecrets);MainWindow conflictWindow(conflictFixture.session);conflictWindow.navigate("settings");conflictWindow.show();auto* conflictSettings=conflictWindow.settings();

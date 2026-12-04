@@ -260,7 +260,7 @@ void LabwcBridgeBackend::reconcileRc(){
    const auto foundNorm=normalizedLabwcKey(found->key);
    const auto wantedGtk=it.value().isEmpty()?QString{}:gtkAccelerator(it.value());
    const auto wantedNorm=wantedGtk.isEmpty()?normalizedLabwcKey(written_.value(action)):normalizedLabwcKey(labwcKey(wantedGtk));
-   const bool movedInControlCenter=desktopKey_.contains(action)&&foundNorm!=normalizedLabwcKey(desktopKey_.value(action));
+   const bool movedInControlCenter=foundNorm!=normalizedLabwcKey(desktopKey_.value(action));
    if(movedInControlCenter){restoreFailedKey_.remove(action);conflicts_.remove(action);}
    if(foundNorm!=wantedNorm){
     desktopChanged_.insert(action);commandEdited_.remove(action);desktopKey_[action]=found->key;previous_[action]=prev;

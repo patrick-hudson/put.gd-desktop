@@ -64,6 +64,7 @@ private:
   QString key;
   bool clear = false;
   bool restore = false;
+  quint64 editGeneration = 0;
  };
  struct RowPresentation {
   QString state;
@@ -92,6 +93,7 @@ private:
  void startRecording(const QString& action);
  void finishRecording(bool announceCancel = false, const QString& prepareError = {}, std::function<void(Error)> afterResume = {});
  void settlePendingResumes(const Error& error);
+ void whenResumed(std::function<void(Error)> cb);
  void clearRow(const QString& action, bool focusRow = true, std::function<void(Error)> backendDone = {});
  void triggerCheck(std::function<void(Error)> done = {});
  void triggerRestore(const QString& action, std::function<void(Error)> done = {}, const QString& forcedTarget = {});
@@ -133,7 +135,11 @@ private:
  QSet<quint64> pressed_;
  QSet<quint64> heldNonModifiers_;
  quint64 recordingGeneration_ = 0;
- QHash<quint64, std::function<void(Error)>> pendingResumeCallbacks_;
+ QHash<quint64, QList<std::function<void(Error)>>> pendingResumeCallbacks_;
+ bool resumingRecording_ = false;
+ QString resumingAction_;
+ bool resumingActionNeedsRestore_ = false;
+ QString resumingActionRestoreTarget_;
  bool recordingReady_ = false;
  bool recordingPreparingShown_ = false;
  bool recordingActionNeedsRestore_ = false;
