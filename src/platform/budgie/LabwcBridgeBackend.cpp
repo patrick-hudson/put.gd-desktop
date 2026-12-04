@@ -207,7 +207,7 @@ void LabwcBridgeBackend::bind(const QHash<QString,QString>& desired){
  for(auto it=desired.cbegin();it!=desired.cend();++it){
   if(requested_.contains(it.key())&&requested_.value(it.key())!=it.value()){
    bumpActionGen(it.key());
-   desktopChanged_.remove(it.key());commandEdited_.remove(it.key());previous_.remove(it.key());desktopKey_.remove(it.key());settled_.remove(it.key());restoring_.remove(it.key());restoreFailedKey_.remove(it.key());pausedDesktopKeys_.remove(it.key());
+   desktopChanged_.remove(it.key());commandEdited_.remove(it.key());previous_.remove(it.key());desktopKey_.remove(it.key());settled_.remove(it.key());restoring_.remove(it.key());restoreFailedKey_.remove(it.key());pausedDesktopKeys_.remove(it.key());resumedDesktopBatchOk_.remove(it.key());
   }
  }
  for(const auto& oldKey:requested_.keys())if(!desired.contains(oldKey))bumpActionGen(oldKey);
@@ -225,7 +225,7 @@ void LabwcBridgeBackend::restoreShortcut(const QString& action,std::function<voi
  const auto target=previous_.value(action,requested_.value(action));
  requested_[action]=target;
  // Keep desktopKey_/previous_ until apply() confirms there is no conflict, so a conflicting Restore preserves the live desktop entry.
- restoreFailedKey_.remove(action);pausedDesktopKeys_.remove(action);
+ restoreFailedKey_.remove(action);pausedDesktopKeys_.remove(action);resumedDesktopBatchOk_.remove(action);
  restoring_.insert(action);
  const auto gen=bumpActionGen(action);
  if(reply)pendingOps_.insert(action,{gen,false,std::move(reply)});
@@ -235,7 +235,7 @@ void LabwcBridgeBackend::clearShortcut(const QString& action,std::function<void(
  if(!validAction(action)||!requested_.contains(action)){if(reply)reply({"invalid_request","Unknown hotkey action.",{}});return;}
  if(paused_){if(reply)reply({"shortcut_recording_interrupted","Stop recording before clearing a hotkey.",{}});return;}
  requested_[action]=QString{};
- desktopChanged_.remove(action);commandEdited_.remove(action);previous_.remove(action);desktopKey_.remove(action);settled_.remove(action);restoring_.remove(action);restoreFailedKey_.remove(action);pausedDesktopKeys_.remove(action);
+ desktopChanged_.remove(action);commandEdited_.remove(action);previous_.remove(action);desktopKey_.remove(action);settled_.remove(action);restoring_.remove(action);restoreFailedKey_.remove(action);pausedDesktopKeys_.remove(action);resumedDesktopBatchOk_.remove(action);
  pending_.remove(action);
  const auto gen=bumpActionGen(action);
  if(reply)pendingOps_.insert(action,{gen,true,std::move(reply)});
@@ -320,12 +320,14 @@ void LabwcBridgeBackend::apply(){
     if(pausedDesktopKeys_.contains(action)){
      removed.removeAll(path);ours.append(path);
      // Restore a paused desktop-owned binding using its retained key (or a newer non-empty rc.xml key),
-     // keeping pausedDesktopKeys_ until the write batch confirms success so failed writes can retry.
+     // retaining pausedDesktopKeys_ until both the write batch succeeds AND rc.xml reflects it.
      QString liveKey=pausedDesktopKeys_.value(action);
      for(const auto& keybind:keybinds_)if(keybind.bridge==ownPrefix+action&&keybind.command==trigger(action)&&!keybind.key.isEmpty()&&keybind.key!="undefined"){liveKey=keybind.key;break;}
      desktopKey_[action]=liveKey;
-     const auto gtk=gtkAccelerator(portableFromLabwc(liveKey));
-     if(!gtk.isEmpty()){const auto entry=entrySchema+':'+path;run({"set",entry,"binding",quoted(gtk)},trackWrite);resumedDesktopNow.append(action);}
+     if(!resumedDesktopBatchOk_.contains(action)){
+      const auto gtk=gtkAccelerator(portableFromLabwc(liveKey));
+      if(!gtk.isEmpty()){const auto entry=entrySchema+':'+path;run({"set",entry,"binding",quoted(gtk)},trackWrite);resumedDesktopNow.append(action);}
+     }
     }else if(!desktopKey_.value(action).isEmpty()){
      removed.removeAll(path);ours.append(path);
     }else if(commandEdited_.contains(action)&&current.contains(path)){
@@ -333,7 +335,7 @@ void LabwcBridgeBackend::apply(){
     }
     continue;
    }
-   pausedDesktopKeys_.remove(action);
+   pausedDesktopKeys_.remove(action);resumedDesktopBatchOk_.remove(action);
    if(requested.isEmpty()){written_.remove(action);pending_.remove(action);pendingWriteGen_.remove(action);settled_.remove(action);restoring_.remove(action);clearedNow.append({action,gen});continue;}
    QString error;const auto gtk=gtkAccelerator(requested,&error);
    if(gtk.isEmpty()){
@@ -382,7 +384,7 @@ void LabwcBridgeBackend::apply(){
    applying_=false;
    const auto actualPaths=parseStrv(out);
    if(code==0&&!*batchError){
-    for(const auto& a:resumedDesktopNow)if(actualPaths.contains(pathFor(a)))pausedDesktopKeys_.remove(a);
+    for(const auto& a:resumedDesktopNow)if(actualPaths.contains(pathFor(a)))resumedDesktopBatchOk_.insert(a);
    }
    // Verify intermediate writes and custom-keybindings contents before allowing Restore/Set to settle on rc.xml (Sol R2-2).
    for(const auto& pair:writtenNow){
@@ -447,6 +449,16 @@ void LabwcBridgeBackend::reread(){
   for(const auto& keybind:keybinds_)if(keybind.bridge==ownPrefix+action&&!keybind.key.isEmpty()&&keybind.key!="undefined")stillPresent=true;
   if(!stillPresent){it=pendingClearGen_.erase(it);finishActionOp(action,gen,{});}else ++it;
  }
+ // Clear paused-desktop retention only after the write batch succeeded AND rc.xml reflects the restored binding.
+ if(rcError_.isEmpty()&&!paused_){
+  for(auto it=pausedDesktopKeys_.begin();it!=pausedDesktopKeys_.end();){
+   const auto& action=it.key();
+   if(!resumedDesktopBatchOk_.contains(action)){++it;continue;}
+   bool liveRestored=false;
+   for(const auto& keybind:keybinds_)if(keybind.bridge==ownPrefix+action&&keybind.command==trigger(action)&&!keybind.key.isEmpty()&&keybind.key!="undefined"){liveRestored=true;break;}
+   if(liveRestored){resumedDesktopBatchOk_.remove(action);it=pausedDesktopKeys_.erase(it);}else ++it;
+  }
+ }
  // Once our own write settled, watch rc.xml for edits made in Budgie Control Center.
  if(!applying_)reconcileRc();
  if(pending_.isEmpty()&&pendingClearGen_.isEmpty()){poll_.stop();patience_.stop();}
@@ -502,7 +514,7 @@ void LabwcBridgeBackend::setPaused(bool paused,std::function<void(Error)> reply)
  if(keys.isEmpty()){report();if(reply)reply({});return;}
  for(const auto& action:std::as_const(keys)){
   ++*remaining;
-  if(desktopChanged_.contains(action)&&!desktopKey_.value(action).isEmpty())pausedDesktopKeys_.insert(action,desktopKey_.value(action));
+  if(desktopChanged_.contains(action)&&!desktopKey_.value(action).isEmpty()){pausedDesktopKeys_.insert(action,desktopKey_.value(action));resumedDesktopBatchOk_.remove(action);}
   run({"set",entrySchema+':'+pathFor(action),"binding","''"},[remaining,failure,reply](int code,QString){if(code!=0)*failure={"shortcut_recording_failed","Budgie did not accept pausing put.gd's hotkeys.",{}};if(--*remaining==0&&reply)reply(*failure);});
  }
  report();
@@ -517,6 +529,6 @@ void LabwcBridgeBackend::clear(){
  for(const auto& path:ours){call({"set",entrySchema+':'+path,"binding","''"});call({"set",entrySchema+':'+path,"command","''"});}
  call({"set",schema,"custom-keybindings",strv(others)});
  for(const auto& path:ours)call({"reset-recursively",entrySchema+':'+path});
- written_.clear();pending_.clear();pausedDesktopKeys_.clear();
+ written_.clear();pending_.clear();pausedDesktopKeys_.clear();resumedDesktopBatchOk_.clear();
 }
 }

@@ -280,6 +280,11 @@ private slots:
   backend.rebind();
   QVERIFY(waitApplyBatchDone());
   {QFile f(store_+".log");const QByteArray log=f.open(QIODevice::ReadOnly)?f.readAll():QByteArray();QVERIFY2(log.contains("<Super>F4"),log.constData());}
+  // An extra rebind() before rc.xml reflects the restored binding must NOT remove or drop it.
+  QFile::remove(store_+".log");
+  backend.rebind();
+  QVERIFY(waitApplyBatchDone());
+  {QFile f(store_+".log");const QByteArray log=f.open(QIODevice::ReadOnly)?f.readAll():QByteArray();QVERIFY2(!log.contains("reset-recursively"),log.constData());QVERIFY2(log.contains("customputgdregion"),log.constData());}
   writeRc(changedRc);
   PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["state"].toString(),QString("changed"));
   QCOMPARE(backend.status()["region"].toObject()["actual"].toArray(),(QJsonArray{"Meta+F4"}));
