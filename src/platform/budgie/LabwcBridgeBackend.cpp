@@ -260,11 +260,14 @@ void LabwcBridgeBackend::reconcileRc(){
    const auto foundNorm=normalizedLabwcKey(found->key);
    const auto wantedGtk=it.value().isEmpty()?QString{}:gtkAccelerator(it.value());
    const auto wantedNorm=wantedGtk.isEmpty()?normalizedLabwcKey(written_.value(action)):normalizedLabwcKey(labwcKey(wantedGtk));
-   const bool movedInControlCenter=foundNorm!=normalizedLabwcKey(desktopKey_.value(action));
-   if(movedInControlCenter){restoreFailedKey_.remove(action);conflicts_.remove(action);}
+   bool foundHeldByOther=false;
+   for(const auto& keybind:keybinds_)if(keybind.bridge!=ownPrefix+action&&normalizedLabwcKey(keybind.key)==foundNorm){foundHeldByOther=true;break;}
+   const bool movedInControlCenter=desktopKey_.contains(action)&&foundNorm!=normalizedLabwcKey(desktopKey_.value(action));
+   if(movedInControlCenter)restoreFailedKey_.remove(action);
+   if(!foundHeldByOther&&!restoreFailedKey_.contains(action))conflicts_.remove(action);
    if(foundNorm!=wantedNorm){
     desktopChanged_.insert(action);commandEdited_.remove(action);desktopKey_[action]=found->key;previous_[action]=prev;
-   }else if(!conflicts_.contains(action)){
+   }else if(!conflicts_.contains(action)&&!foundHeldByOther){
     desktopChanged_.remove(action);commandEdited_.remove(action);desktopKey_.remove(action);previous_.remove(action);restoreFailedKey_.remove(action);
    }else{
     desktopChanged_.insert(action);commandEdited_.remove(action);desktopKey_[action]=found->key;previous_[action]=prev;

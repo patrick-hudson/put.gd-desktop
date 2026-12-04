@@ -2113,6 +2113,8 @@ bool ShortcutEditor::eventFilter(QObject* object, QEvent* event) {
    if (row && row->bridge->text() != text) {
     const auto editGen = ++row->editGeneration;
     pendingAnnouncement_ = {action, text, false, false, editGen};
+    recordingActionNeedsRestore_ = false;
+    recordingActionRestoreTarget_.clear();
     finishRecording(false);
     row->bridge->setText(text);
     row->keyButton->setFocus(Qt::OtherFocusReason);
@@ -2255,17 +2257,21 @@ void ShortcutEditor::setHotkeyFromAgent(const QString& action, const QString& po
   return;
  }
  const auto preRow = computeRow(action);
- const bool useRecordingMeta = (recordingAction_ == action);
- const bool useResumingMeta = !useRecordingMeta && resumingRecording_ && resumingAction_ == action;
- const bool needsExplicitRestore = useRecordingMeta
-  ? recordingActionNeedsRestore_
-  : (useResumingMeta ? resumingActionNeedsRestore_ : (preRow.canRestore && !preRow.previous.isEmpty()));
+ const bool useRecordingMeta = (recordingAction_ == action && recordingActionNeedsRestore_ && recordingActionRestoreTarget_ == canonical);
+ const bool useResumingMeta = !useRecordingMeta && resumingRecording_ && resumingAction_ == action && resumingActionNeedsRestore_ && resumingActionRestoreTarget_ == canonical;
+ const bool needsExplicitRestore = useRecordingMeta || useResumingMeta || (preRow.canRestore && !preRow.previous.isEmpty());
  const QString restoreTarget = useRecordingMeta
   ? recordingActionRestoreTarget_
   : (useResumingMeta ? resumingActionRestoreTarget_ : (needsExplicitRestore ? preRow.previous : QString{}));
  const bool wasRecording = !recordingAction_.isEmpty();
  auto* bridge = rows_[action]->bridge;
  if (bridge->text() != canonical) {
+  recordingActionNeedsRestore_ = false;
+  recordingActionRestoreTarget_.clear();
+  if (resumingAction_ == action) {
+   resumingActionNeedsRestore_ = false;
+   resumingActionRestoreTarget_.clear();
+  }
   cancelRecording();
   prepareErrors_.remove(action);
   const auto editGen = ++rows_[action]->editGeneration;

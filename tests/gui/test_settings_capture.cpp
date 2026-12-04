@@ -375,11 +375,10 @@ private slots:
   QCOMPARE(restoreCalls,beforeRestore);
   QVERIFY(rowFor("region")["bindingNote"].toString().contains("Couldn't restore hotkey"));
   // A subsequent changed-but-bound status must NOT announce a stale success after resume failure.
-  auto* announcer=editor->findChild<QLabel*>("shortcutAnnouncer");
-  const QString beforeAnn=announcer?announcer->text():QString{};
+  auto* announcer=editor->findChild<QLabel*>("shortcutLiveAnnouncer");
+  QVERIFY(announcer);
   setChangedRegion("Ctrl+Alt+7");
-  if(announcer)QVERIFY2(!announcer->text().contains("hotkey set to"),qPrintable(announcer->text()));
-  (void)beforeAnn;
+  QVERIFY2(!announcer->accessibleName().contains("hotkey set to"),qPrintable(announcer->accessibleName()));
   // 5) A second same-key agent request arriving while resume is still in flight waits for resume too (Sol R4).
   setChangedRegion("Ctrl+Alt+7");
   btn->click();if(ready)ready({});
@@ -394,6 +393,23 @@ private slots:
   QVERIFY(firstDone);QCOMPARE(firstErr.code,QString("shortcut_recording_interrupted"));
   QVERIFY(secondDone);QVERIFY(!secondErr);
   QCOMPARE(restoreCalls,beforeRestore+1);
+  // 6) Different-key edit ending a recording clears preserved Restore metadata so repeating the new key
+  // during delayed resume does not restore the obsolete old key (Sol R5).
+  setChangedRegion("Ctrl+Alt+7");
+  btn->click();if(ready)ready({});
+  beforeRestore=restoreCalls;
+  int beforeCheck=checkCalls;
+  Error diffKeyErr;bool diffKeyDone=false;
+  editor->setHotkeyFromAgent("region","Ctrl+Alt+6",[&](Error e,bool){diffKeyErr=e;diffKeyDone=true;});
+  QVERIFY(diffKeyDone);QVERIFY(!diffKeyErr);QVERIFY(bool(resumeReady));
+  Error repeatNewErr;bool repeatNewDone=false;
+  editor->setHotkeyFromAgent("region","Ctrl+Alt+6",[&](Error e,bool){repeatNewErr=e;repeatNewDone=true;});
+  QVERIFY(!repeatNewDone);
+  {auto cb=std::move(resumeReady);resumeReady={};cb({});}
+  QVERIFY(repeatNewDone);QVERIFY(!repeatNewErr);
+  QCOMPARE(restoreCalls,beforeRestore);
+  QCOMPARE(checkCalls,beforeCheck+1);
+  QCOMPARE(editor->editors().value("region")->text(),QString("Ctrl+Alt+6"));
   // Restore synchronous recording control before autosave checks.
   editor->setRecordingControl([&](bool,std::function<void(Error)> reply){if(reply)reply({});});
   // Sol A1: autosave failure and external-edit conflict settle ui.hotkeys with the error and never report false success.
