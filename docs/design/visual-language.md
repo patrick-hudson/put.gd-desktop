@@ -306,9 +306,10 @@ command band and the status band don't change with them.
   keycap button, so Hotkeys uses `Ui::keyRows`: two columns from 400 px each
   (following the text size up to 1.25x, like the 600 px above; the default window
   already shows them), at most `scaled(560)` each, and one column of at most
-  `scaled(640)`, so no caption sits far from its key. `ui.settings inspect`
-  still answers one Hotkeys entry with every row, and `ui.hotkeys` inspects and
-  drives the page directly.
+  `scaled(640)`, so no caption sits far from its key. `ui.settingsPage inspect`
+  returns the four named Hotkeys cards (`Screen capture`, `Copy to clipboard`,
+  `Upload`, and `Albums`) with their rows, and `ui.hotkeys` inspects and drives
+  the page directly.
 - **Destinations stays one column.** Its forms and credentials widen with the
   window up to the readable column; it keeps one column at every width, so its
   right edge doesn't line up with a two-column Settings page.
