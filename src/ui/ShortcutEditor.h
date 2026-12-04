@@ -90,7 +90,8 @@ private:
  };
 
  void startRecording(const QString& action);
- void finishRecording(bool announceCancel = false, const QString& prepareError = {}, std::function<void()> afterResume = {});
+ void finishRecording(bool announceCancel = false, const QString& prepareError = {}, std::function<void(Error)> afterResume = {});
+ void settlePendingResumes(const Error& error);
  void clearRow(const QString& action, bool focusRow = true, std::function<void(Error)> backendDone = {});
  void triggerCheck(std::function<void(Error)> done = {});
  void triggerRestore(const QString& action, std::function<void(Error)> done = {}, const QString& forcedTarget = {});
@@ -132,6 +133,7 @@ private:
  QSet<quint64> pressed_;
  QSet<quint64> heldNonModifiers_;
  quint64 recordingGeneration_ = 0;
+ QHash<quint64, std::function<void(Error)>> pendingResumeCallbacks_;
  bool recordingReady_ = false;
  bool recordingPreparingShown_ = false;
  bool recordingActionNeedsRestore_ = false;

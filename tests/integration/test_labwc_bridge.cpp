@@ -9,6 +9,7 @@
 #include <QRegularExpression>
 #include <QXmlStreamReader>
 #include <QFile>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QtTest>
 #include "fixtures/Waits.h"
@@ -51,14 +52,21 @@ QHash<QString,QStringList> ownClickBinds(const QString& rc){
  return reader.hasError()?QHash<QString,QStringList>{}:binds;
 }
 // get SCHEMA KEY / set SCHEMA KEY VALUE / reset-recursively SCHEMA, stored as "SCHEMA KEY<TAB>VALUE" lines.
-const char* fakeGsettings=R"(#!/bin/bash
+const char* fakeGsettings=R"SH(#!/bin/bash
 store="$FAKE_GSETTINGS_STORE"; touch "$store"; echo "$*" >> "$store.log"; sleep "${FAKE_GSETTINGS_DELAY:-0}"
+if [ -f "$store.hold" ] && [ "$1" = set ] && [ "$3" = "$(cat "$store.hold" 2>/dev/null)" ]; then
+ touch "$store.arrived"
+ while [ -f "$store.hold" ]; do sleep 0.02; done
+fi
+if [ -f "$store.fail" ] && [ "$1" = set ] && [ "$3" = "$(cat "$store.fail" 2>/dev/null)" ]; then
+ echo "synthetic gsettings write failure" >&2; exit 1
+fi
 case "$1" in
  get) v=$(grep -F -- "$2 $3	" "$store" | tail -n1 | cut -f2-); if [ -z "$v" ]; then [ "$3" = custom-keybindings ] && echo "@as []" || echo "''"; else echo "$v"; fi ;;
  set) grep -v -F -- "$2 $3	" "$store" > "$store.tmp" || true; printf '%s %s\t%s\n' "$2" "$3" "$4" >> "$store.tmp"; mv "$store.tmp" "$store" ;;
  reset-recursively) grep -v -F -- "$2 " "$store" > "$store.tmp" || true; mv "$store.tmp" "$store" ;;
 esac
-)";
+)SH";
 }
 class LabwcBridgeTest:public QObject {
  Q_OBJECT
@@ -68,7 +76,7 @@ private slots:
   QVERIFY(dir_.isValid());QDir().mkpath(dir_.filePath("budgie-desktop/labwc"));QDir().mkpath(dir_.filePath("bin"));
   QFile script(dir_.filePath("bin/gsettings"));QVERIFY(script.open(QIODevice::WriteOnly|QIODevice::Truncate));script.write(fakeGsettings);script.close();
   QFile::setPermissions(script.fileName(),QFileDevice::ReadOwner|QFileDevice::WriteOwner|QFileDevice::ExeOwner);
-  store_=dir_.filePath("store");QFile::remove(store_);QFile::remove(store_+".log");
+  store_=dir_.filePath("store");QFile::remove(store_);QFile::remove(store_+".log");QFile::remove(store_+".hold");QFile::remove(store_+".arrived");QFile::remove(store_+".fail");
   qputenv("PATH",(dir_.filePath("bin")+':'+qEnvironmentVariable("PATH")).toUtf8());qputenv("FAKE_GSETTINGS_STORE",store_.toUtf8());qputenv("FAKE_GSETTINGS_DELAY","0");
  }
  // Click highlights (#1364): a recording's mouse binds go into rc.xml and exactly they come out again.
@@ -155,8 +163,28 @@ private slots:
   QCOMPARE(restoreErr.code,QString("shortcut_conflict"));
   QCOMPARE(backend.status()["region"].toObject()["state"].toString(),QString("change_failed"));
   QCOMPARE(backend.status()["region"].toObject()["bound"].toBool(),true);
+  // Sol R2-1: moving a preserved binding to a key that equals an older written_ value while a conflict remains
+  // must still update the cached desktop key so a subsequent rebind() never rewrites the stale key.
+  const QString movedToF5WhileConflictRc=QStringLiteral("<?xml version=\"1.0\"?>\n<labwc_config>\n<keyboard>"
+   "<keybind key=\"W-F5\" bridge=\"customputgdregion\"><action name=\"Execute\" command=\"%1\"/></keybind>"
+   "<keybind key=\"C-S-1\" bridge=\"otherapp\"><action name=\"Execute\" command=\"xterm\"/></keybind>"
+   "</keyboard>\n</labwc_config>\n").arg(cmd);
+  writeRc(movedToF5WhileConflictRc);
+  PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["state"].toString(),QString("changed"));
+  QCOMPARE(backend.status()["region"].toObject()["actual"].toArray(),(QJsonArray{"Meta+F5"}));
+  QFile::remove(store_+".log");
+  backend.rebind();
+  PUTGD_TRY_VERIFY(QFile::exists(store_+".log"));
+  PUTGD_TRY_VERIFY([&]{QFile f(store_+".log");return f.open(QIODevice::ReadOnly)&&f.readAll().contains("custom-keybindings"); }());
+  {QFile f(store_+".log");const QByteArray log=f.open(QIODevice::ReadOnly)?f.readAll():QByteArray();QVERIFY2(!log.contains("<Super>F4"),log.constData());QVERIFY2(log.contains("<Super>F5"),log.constData());}
   // Sol R2-1: while the requested key still conflicts, editing the preserved entry's command & key
   // must reconcile immediately so a subsequent apply() never rewrites the stale cached binding.
+  writeRc(conflictRc);
+  PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["state"].toString(),QString("changed"));
+  restoreDone=false;
+  backend.restoreShortcut("region",[&](Error e){restoreErr=e;restoreDone=true;});
+  PUTGD_TRY_VERIFY(restoreDone);
+  QCOMPARE(restoreErr.code,QString("shortcut_conflict"));
   const QString conflictEditedCmdRc=QStringLiteral("<?xml version=\"1.0\"?>\n<labwc_config>\n<keyboard>"
    "<keybind key=\"W-F5\" bridge=\"customputgdregion\"><action name=\"Execute\" command=\"notify-send hi\"/></keybind>"
    "<keybind key=\"C-S-1\" bridge=\"otherapp\"><action name=\"Execute\" command=\"xterm\"/></keybind>"
@@ -178,17 +206,50 @@ private slots:
   QVERIFY2(!pauseLog.contains("customputgdregion"),pauseLog.constData());
   bool resumed=false;backend.setPaused(false,[&](Error){resumed=true;});
   PUTGD_TRY_VERIFY(resumed);
-  // Sol B2 + R2-2: Clear waits for rc.xml disappearance and cannot be settled by an earlier Restore.
+  // Sol R2-2: Restore must wait for its write batch to finish even if rc.xml already matches,
+  // and must fail if an intermediate gsettings write errors.
   writeRc(changedRc);
   PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["state"].toString(),QString("changed"));
+  const QString holdFile=store_+".hold";
+  const QString arrivedFile=store_+".arrived";
+  const QString failFile=store_+".fail";
+  auto writeMarker=[](const QString& p,const QByteArray& body){QFile f(p);QVERIFY(f.open(QIODevice::WriteOnly|QIODevice::Truncate));f.write(body);};
+  auto clearMarkers=qScopeGuard([&]{QFile::remove(holdFile);QFile::remove(arrivedFile);QFile::remove(failFile);});
+  QFile::remove(arrivedFile);
+  writeMarker(holdFile,"binding");
+  Error heldRestoreErr;bool heldRestoreDone=false;
+  backend.restoreShortcut("region",[&](Error e){heldRestoreErr=e;heldRestoreDone=true;});
+  PUTGD_TRY_VERIFY(QFile::exists(arrivedFile));
+  // Matching rc.xml while the write batch is still in flight must NOT resolve Restore early.
+  writeRc(boundRc);
+  PUTGD_COMPARE_STEADY(heldRestoreDone,false,100);
+  QFile::remove(holdFile);
+  PUTGD_TRY_VERIFY(heldRestoreDone);QVERIFY(!heldRestoreErr);
+  // Intermediate write failure fails Restore with shortcut_unavailable even when rc.xml matches.
+  writeRc(changedRc);
+  PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["state"].toString(),QString("changed"));
+  writeMarker(failFile,"command");
+  Error failRestoreErr;bool failRestoreDone=false;
+  backend.restoreShortcut("region",[&](Error e){failRestoreErr=e;failRestoreDone=true;});
+  writeRc(boundRc);
+  PUTGD_TRY_VERIFY(failRestoreDone);QCOMPARE(failRestoreErr.code,QString("shortcut_unavailable"));
+  QFile::remove(failFile);
+  // Sol B2 + R2-2: Clear issued while a Restore write batch is genuinely in flight interrupts Restore,
+  // is not settled by Restore's rc.xml entry, and completes only after rc.xml drops the binding.
+  writeRc(changedRc);
+  PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["state"].toString(),QString("changed"));
+  QFile::remove(arrivedFile);
+  writeMarker(holdFile,"binding");
   Error oldRestoreErr;bool oldRestoreDone=false;
   backend.restoreShortcut("region",[&](Error e){oldRestoreErr=e;oldRestoreDone=true;});
+  PUTGD_TRY_VERIFY(QFile::exists(arrivedFile));
   Error clearErr;bool clearDone=false;
   backend.clearShortcut("region",[&](Error e){clearErr=e;clearDone=true;});
   QVERIFY(oldRestoreDone);QCOMPARE(oldRestoreErr.code,QString("shortcut_recording_interrupted"));
-  // Old Restore's key appearing in rc.xml must not resolve Clear.
+  // Release Restore's held batch and write boundRc: Clear must still wait for rc.xml disappearance.
+  QFile::remove(holdFile);
   writeRc(boundRc);
-  PUTGD_COMPARE_STEADY(clearDone,false,100);
+  PUTGD_COMPARE_STEADY(clearDone,false,150);
   // Once rc.xml drops the binding, Clear resolves cleanly.
   writeRc(emptyRc);
   PUTGD_TRY_VERIFY(clearDone);QVERIFY(!clearErr);

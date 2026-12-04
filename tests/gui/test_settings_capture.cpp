@@ -310,6 +310,101 @@ private slots:
   editor->clearHotkeyFromAgent("album",[&](Error e,bool){clearErr=e;clearDone=true;});
   QVERIFY(clearDone);QCOMPARE(clearErr.code,QString("shortcut_unavailable"));
   QVERIFY(rowFor("album")["bindingNote"].toString().contains("Couldn't clear hotkey"));
+
+  // Sol A3 delayed-resume contract: delayed completion, interruption by a new recording,
+  // superseding edit on the same row, and backend resume failure.
+  std::function<void(Error)> resumeReady;
+  editor->setRecordingControl([&](bool active,std::function<void(Error)> reply){
+   if(active){ready=std::move(reply);}else{resumeReady=std::move(reply);}
+  });
+  auto setChangedRegion=[&](const QString& configured){
+   editor->setStatus({{"holder","kde"},{"available",true},{"bindings",QJsonObject{
+    {"region",QJsonObject{{"requested",configured},{"actual",QJsonArray{"Meta+F4"}},{"bound",true},{"state","changed"},{"previous",configured},{"settings","System Settings"}}}
+   }}});
+  };
+  const QString curKey=editor->editors().value("region")->text();
+  // 1) Delayed resume -> Restore runs only after resume completes.
+  setChangedRegion(curKey);
+  btn->click();if(ready)ready({});
+  int beforeRestore=restoreCalls;
+  Error delayedErr;bool delayedDone=false;
+  editor->setHotkeyFromAgent("region",curKey,[&](Error e,bool){delayedErr=e;delayedDone=true;});
+  QVERIFY(!delayedDone);QCOMPARE(restoreCalls,beforeRestore);
+  QVERIFY(bool(resumeReady));
+  {auto cb=std::move(resumeReady);resumeReady={};cb({});}
+  QVERIFY(delayedDone);QVERIFY(!delayedErr);QCOMPARE(restoreCalls,beforeRestore+1);
+  // 2) Starting another recording before resume finishes settles pending continuation with shortcut_recording_interrupted.
+  setChangedRegion(curKey);
+  btn->click();if(ready)ready({});
+  beforeRestore=restoreCalls;
+  Error interErr;bool interDone=false;
+  editor->setHotkeyFromAgent("region",curKey,[&](Error e,bool){interErr=e;interDone=true;});
+  QVERIFY(!interDone);QVERIFY(bool(resumeReady));
+  auto staleResume=std::move(resumeReady);resumeReady={};
+  auto* albumBtn=editor->findChild<QPushButton*>("recordAlbumShortcut");QVERIFY(albumBtn);
+  albumBtn->click();
+  QVERIFY(interDone);QCOMPARE(interErr.code,QString("shortcut_recording_interrupted"));
+  QCOMPARE(restoreCalls,beforeRestore);
+  staleResume({});
+  QCOMPARE(restoreCalls,beforeRestore);
+  editor->cancelRecording();
+  if(resumeReady){auto cb=std::move(resumeReady);resumeReady={};cb({});}
+  // 3) Superseding edit on the same row while resume is delayed rejects the stale continuation.
+  setChangedRegion(curKey);
+  btn->click();if(ready)ready({});
+  beforeRestore=restoreCalls;
+  Error superErr;bool superDone=false;
+  editor->setHotkeyFromAgent("region",curKey,[&](Error e,bool){superErr=e;superDone=true;});
+  QVERIFY(!superDone);QVERIFY(bool(resumeReady));
+  Error newerErr;bool newerDone=false;
+  editor->setHotkeyFromAgent("region","Ctrl+Alt+7",[&](Error e,bool){newerErr=e;newerDone=true;});
+  QVERIFY(newerDone);QVERIFY(!newerErr);
+  {auto cb=std::move(resumeReady);resumeReady={};cb({});}
+  QVERIFY(superDone);QCOMPARE(superErr.code,QString("shortcut_recording_interrupted"));
+  QCOMPARE(restoreCalls,beforeRestore);
+  QCOMPARE(editor->editors().value("region")->text(),QString("Ctrl+Alt+7"));
+  // 4) Backend resume error aborts Restore and surfaces the error to both row and agent.
+  setChangedRegion("Ctrl+Alt+7");
+  btn->click();if(ready)ready({});
+  beforeRestore=restoreCalls;
+  Error failResumeErr;bool failResumeDone=false;
+  editor->setHotkeyFromAgent("region","Ctrl+Alt+7",[&](Error e,bool){failResumeErr=e;failResumeDone=true;});
+  QVERIFY(!failResumeDone);QVERIFY(bool(resumeReady));
+  {auto cb=std::move(resumeReady);resumeReady={};cb({"shortcut_recording_failed","Backend refused resume",{}});}
+  QVERIFY(failResumeDone);QCOMPARE(failResumeErr.code,QString("shortcut_recording_failed"));
+  QCOMPARE(restoreCalls,beforeRestore);
+  QVERIFY(rowFor("region")["bindingNote"].toString().contains("Couldn't restore hotkey"));
+  // Restore synchronous recording control before autosave checks.
+  editor->setRecordingControl([&](bool,std::function<void(Error)> reply){if(reply)reply({});});
+  // Sol A1: autosave failure and external-edit conflict settle ui.hotkeys with the error and never report false success.
+  {
+   QTemporaryDir saveDir;SettingsService saveService(saveDir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(saveService.save(threeDestinations(),{}));
+   CredentialStore saveSecrets;UiSessionFixture saveFixture(saveService,saveSecrets);MainWindow saveWindow(saveFixture.session);saveWindow.navigate("settings");saveWindow.show();auto* saveSettings=saveWindow.settings();
+   QVERIFY(saveSettings->showPage("Shortcuts"));
+   const auto driveSave=[&](const QJsonObject& params,Error* outErr=nullptr){
+    QJsonObject out;Error e;bool done=false;
+    saveSettings->hotkeysCommand(params,[&](Error errVal,QJsonObject r){e=errVal;out=r;done=true;});
+    (void)putgd::test::waitFor([&]{return done;},5000);
+    if(outErr)*outErr=done?e:Error{"timeout","hotkeysCommand timed out",{}};return out;
+   };
+   Error saveErr;
+   saveFixture.client.failOnce["settings.save"]={"config_save_failed","Synthetic disk write refused",{}};
+   driveSave({{"action","set"},{"hotkeyAction","album"},{"shortcut","Ctrl+Alt+8"}},&saveErr);
+   QCOMPARE(saveErr.code,QString("config_save_failed"));
+   QVERIFY(saveService.document()["actions"].toObject()["album"].toObject()["shortcut"].toString().isEmpty());
+   // Repeating the same key while autosave is blocked (!needsSave draft match) must still report an error.
+   driveSave({{"action","set"},{"hotkeyAction","album"},{"shortcut","Ctrl+Alt+8"}},&saveErr);
+   QVERIFY(bool(saveErr));
+   // External-edit conflict settles waiting ui.hotkeys with config_conflict.
+   QTemporaryDir conflictDir;SettingsService conflictService(conflictDir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(conflictService.save(threeDestinations(),{}));
+   CredentialStore conflictSecrets;UiSessionFixture conflictFixture(conflictService,conflictSecrets);MainWindow conflictWindow(conflictFixture.session);conflictWindow.navigate("settings");conflictWindow.show();auto* conflictSettings=conflictWindow.settings();
+   QVERIFY(conflictSettings->showPage("Shortcuts"));
+   conflictFixture.client.failOnce["settings.save"]={"config_conflict","Configuration changed on disk",{}};
+   Error conflictErr;bool conflictDone=false;
+   conflictSettings->hotkeysCommand({{"action","set"},{"hotkeyAction","album"},{"shortcut","Ctrl+Alt+8"}},[&](Error e,QJsonObject){conflictErr=e;conflictDone=true;});
+   QVERIFY(putgd::test::waitFor([&]{return conflictDone;},5000));
+   QCOMPARE(conflictErr.code,QString("config_conflict"));
+  }
  }
 };
 QTEST_MAIN(SettingsGui)

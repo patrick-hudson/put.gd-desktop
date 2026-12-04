@@ -256,12 +256,19 @@ void LabwcBridgeBackend::reconcileRc(){
    desktopChanged_.insert(action);commandEdited_.remove(action);desktopKey_.remove(action);restoreFailedKey_.remove(action);conflicts_.remove(action);previous_[action]=prev;
   }else if(found->command!=trigger(action)){
    desktopChanged_.insert(action);commandEdited_.insert(action);desktopKey_.remove(action);restoreFailedKey_.remove(action);conflicts_.remove(action);previous_[action]=prev;
-  }else if(normalizedLabwcKey(found->key)!=normalizedLabwcKey(written_.value(action))){
-   const bool movedInControlCenter=desktopKey_.contains(action)&&normalizedLabwcKey(found->key)!=normalizedLabwcKey(desktopKey_.value(action));
-   desktopChanged_.insert(action);commandEdited_.remove(action);desktopKey_[action]=found->key;previous_[action]=prev;
+  }else{
+   const auto foundNorm=normalizedLabwcKey(found->key);
+   const auto wantedGtk=it.value().isEmpty()?QString{}:gtkAccelerator(it.value());
+   const auto wantedNorm=wantedGtk.isEmpty()?normalizedLabwcKey(written_.value(action)):normalizedLabwcKey(labwcKey(wantedGtk));
+   const bool movedInControlCenter=desktopKey_.contains(action)&&foundNorm!=normalizedLabwcKey(desktopKey_.value(action));
    if(movedInControlCenter){restoreFailedKey_.remove(action);conflicts_.remove(action);}
-  }else if(!conflicts_.contains(action)){
-   desktopChanged_.remove(action);commandEdited_.remove(action);desktopKey_.remove(action);previous_.remove(action);restoreFailedKey_.remove(action);
+   if(foundNorm!=wantedNorm){
+    desktopChanged_.insert(action);commandEdited_.remove(action);desktopKey_[action]=found->key;previous_[action]=prev;
+   }else if(!conflicts_.contains(action)){
+    desktopChanged_.remove(action);commandEdited_.remove(action);desktopKey_.remove(action);previous_.remove(action);restoreFailedKey_.remove(action);
+   }else{
+    desktopChanged_.insert(action);commandEdited_.remove(action);desktopKey_[action]=found->key;previous_[action]=prev;
+   }
   }
  }
 }
@@ -293,6 +300,7 @@ void LabwcBridgeBackend::apply(){
   auto actions=requested_.keys();std::sort(actions.begin(),actions.end());
   auto batchError=std::make_shared<bool>(false);
   auto trackWrite=[batchError](int writeCode,QString){if(writeCode!=0)*batchError=true;};
+  QList<QPair<QString,quint64>> writtenNow;
   QList<QPair<QString,quint64>> clearedNow;
   for(const auto& action:std::as_const(actions)){
    const auto requested=requested_.value(action);const auto path=pathFor(action);
@@ -340,20 +348,32 @@ void LabwcBridgeBackend::apply(){
    run({"set",entry,"name",quoted("put.gd: "+(label.isEmpty()?action:label))},trackWrite);
    run({"set",entry,"command",quoted(trigger(action))},trackWrite);
    run({"set",entry,"binding",quoted(gtk)},trackWrite);
-   written_.insert(action,labwcKey(gtk));pending_.insert(action);pendingWriteGen_[action]=gen;
+   written_.insert(action,labwcKey(gtk));pending_.insert(action);pendingWriteGen_.remove(action);writtenNow.append({action,gen});
   }
   // Removal clears binding and command, drops the path, then resets the keys.
   for(const auto& path:removed){const auto entry=entrySchema+':'+path;run({"set",entry,"binding","''"},trackWrite);run({"set",entry,"command","''"},trackWrite);}
   run({"set",schema,"custom-keybindings",strv(others+ours)},trackWrite);
   for(const auto& path:removed)run({"reset-recursively",entrySchema+':'+path},trackWrite);
-  run({"get",schema,"custom-keybindings"},[this,clearedNow,batchError](int code,QString out){
+  run({"get",schema,"custom-keybindings"},[this,writtenNow,clearedNow,batchError](int code,QString out){
    applying_=false;
    const auto actualPaths=parseStrv(out);
+   // Verify intermediate writes and custom-keybindings contents before allowing Restore/Set to settle on rc.xml (Sol R2-2).
+   for(const auto& pair:writtenNow){
+    const auto& a=pair.first;const auto gen=pair.second;
+    if(actionGen_.value(a)!=gen)continue;
+    if(code!=0||*batchError||!actualPaths.contains(pathFor(a))){
+     pending_.remove(a);pendingWriteGen_.remove(a);restoring_.remove(a);settled_.insert(a);
+     finishActionOp(a,gen,{"shortcut_unavailable","Budgie did not accept updating that hotkey.",{}});
+    }else{
+     pendingWriteGen_[a]=gen;
+    }
+   }
    // Verify intermediate writes, final custom-keybindings contents, and live rc.xml disappearance before resolving Clear (Sol B2 / R2-2).
    for(const auto& pair:clearedNow){
     const auto& a=pair.first;const auto gen=pair.second;
     if(actionGen_.value(a)!=gen)continue;
     if(code!=0||*batchError||actualPaths.contains(pathFor(a))){
+     pendingClearGen_.remove(a);
      finishActionOp(a,gen,{"shortcut_unavailable","Budgie did not accept clearing that hotkey.",{}});
     }else{
      pendingClearGen_[a]=gen;
@@ -379,7 +399,9 @@ void LabwcBridgeBackend::reread(){
  // During an apply the freed key is written by the re-apply that apply's last step runs.
  if(freed&&!paused_){if(applying_)reapply_=true;else QTimer::singleShot(0,this,[this]{apply();});}
  for(auto it=pending_.begin();it!=pending_.end();){
-  const auto action=*it;bool found=false;
+  const auto action=*it;
+  if(!pendingWriteGen_.contains(action)){++it;continue;}
+  bool found=false;
   for(const auto& keybind:keybinds_)if(keybind.bridge==ownPrefix+action&&keybind.command==trigger(action)&&normalizedLabwcKey(keybind.key)==normalizedLabwcKey(written_.value(action)))found=true;
   if(found){
    it=pending_.erase(it);

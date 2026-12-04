@@ -761,7 +761,9 @@ ShortcutEditor::ShortcutEditor(QWidget* parent) : QWidget(parent) {
 }
 
 ShortcutEditor::~ShortcutEditor() {
+ settlePendingResumes({"ui_view_closed", "Settings closed while updating the hotkey.", {}});
  cancelRecording();
+ settlePendingResumes({"ui_view_closed", "Settings closed while updating the hotkey.", {}});
  qDeleteAll(rows_);
  rows_.clear();
 }
@@ -771,6 +773,7 @@ void ShortcutEditor::setActions(const QJsonObject& actions) {
  for (auto it = editors_.begin(); it != editors_.end(); ++it) {
   const auto next = actions[it.key()].toObject()["shortcut"].toString();
   if (it.value()->text() != next) {
+   if (auto* r = rows_.value(it.key())) ++r->editGeneration;
    const QSignalBlocker quiet(it.value());
    it.value()->setText(next);
   }
@@ -1574,9 +1577,19 @@ void ShortcutEditor::announce(const QString& message) {
  QAccessible::updateAccessibility(&event);
 }
 
+void ShortcutEditor::settlePendingResumes(const Error& error) {
+ auto callbacks = std::move(pendingResumeCallbacks_);
+ pendingResumeCallbacks_.clear();
+ for (auto it = callbacks.begin(); it != callbacks.end(); ++it) {
+  if (it.value()) it.value()(error);
+ }
+}
+
 void ShortcutEditor::startRecording(const QString& action) {
  if (!rows_.contains(action) || wholePageUnavailable()) return;
  if (!recordingAction_.isEmpty()) finishRecording(false);
+ // Settle any delayed post-resume continuation before starting another recording (Sol A3).
+ settlePendingResumes({"shortcut_recording_interrupted", "Recording started again before hotkeys finished resuming.", {}});
 
  // Preserve whether this row had a restorable desktop override before pausing puts KDE/Budgie in "recording" (Sol A3).
  const auto pre = computeRow(action);
@@ -1627,9 +1640,9 @@ void ShortcutEditor::cancelRecording() {
  if (!recordingAction_.isEmpty()) finishRecording(true);
 }
 
-void ShortcutEditor::finishRecording(bool announceCancel, const QString& prepareError, std::function<void()> afterResume) {
+void ShortcutEditor::finishRecording(bool announceCancel, const QString& prepareError, std::function<void(Error)> afterResume) {
  if (recordingAction_.isEmpty()) {
-  if (afterResume) afterResume();
+  if (afterResume) afterResume({});
   return;
  }
  const QString endedAction = recordingAction_;
@@ -1645,6 +1658,7 @@ void ShortcutEditor::finishRecording(bool announceCancel, const QString& prepare
   }
  }
  prepareTimer_.stop();
+ settlePendingResumes({"shortcut_recording_interrupted", "Recording was interrupted before hotkeys finished resuming.", {}});
  ++recordingGeneration_;
  recordingReady_ = false;
  recordingPreparingShown_ = false;
@@ -1668,15 +1682,25 @@ void ShortcutEditor::finishRecording(bool announceCancel, const QString& prepare
  if (recordingControl_) {
   QPointer<ShortcutEditor> guard(this);
   const auto generation = recordingGeneration_;
-  recordingControl_(false, [guard, generation, afterResume = std::move(afterResume)](Error error) mutable {
-   if (!guard || generation != guard->recordingGeneration_) return;
-   if (error && error.code != QLatin1String("shortcut_recording_interrupted")) {
-    guard->announce(QStringLiteral("Couldn't restore hotkeys: ") + endSentence(error.message));
+  if (afterResume) pendingResumeCallbacks_.insert(generation, std::move(afterResume));
+  recordingControl_(false, [guard, generation](Error error) {
+   if (!guard) return;
+   auto cb = guard->pendingResumeCallbacks_.take(generation);
+   if (generation != guard->recordingGeneration_) {
+    if (cb) cb({"shortcut_recording_interrupted", "Recording was interrupted before hotkeys finished resuming.", {}});
+    return;
    }
-   if (afterResume) afterResume();
+   if (error) {
+    if (error.code != QLatin1String("shortcut_recording_interrupted")) {
+     guard->announce(QStringLiteral("Couldn't restore hotkeys: ") + endSentence(error.message));
+    }
+    if (cb) cb(error);
+    return;
+   }
+   if (cb) cb({});
   });
  } else if (afterResume) {
-  afterResume();
+  afterResume({});
  }
 }
 
@@ -2060,13 +2084,36 @@ bool ShortcutEditor::eventFilter(QObject* object, QEvent* event) {
     row->bridge->setText(text);
     row->keyButton->setFocus(Qt::OtherFocusReason);
    } else if (row) {
-    ++row->editGeneration;
+    const auto editGen = ++row->editGeneration;
     // Wait for recording resume to finish before restoring or rechecking on KDE/Budgie (Sol A3).
-    std::function<void()> followUp;
+    std::function<void(Error)> followUp;
     if (needsExplicitRestore && restoreAction_) {
-     followUp = [guard = QPointer<ShortcutEditor>(this), action, restoreTarget]{ if (guard) guard->triggerRestore(action, {}, restoreTarget); };
+     followUp = [guard = QPointer<ShortcutEditor>(this), action, editGen, restoreTarget](Error resumeErr) {
+      if (!guard || !guard->rows_.contains(action)) return;
+      if (guard->rows_[action]->editGeneration != editGen) return;
+      if (resumeErr) {
+       guard->userEditPending_.remove(action);
+       guard->pendingSince_.remove(action);
+       if (resumeErr.code != QLatin1String("shortcut_recording_interrupted")) {
+        guard->prepareErrors_.insert(action, QStringLiteral("Couldn't restore hotkey: ") + endSentence(resumeErr.message));
+       }
+       guard->refreshAll();
+       return;
+      }
+      guard->triggerRestore(action, {}, restoreTarget);
+     };
     } else if (refreshAction_) {
-     followUp = [guard = QPointer<ShortcutEditor>(this)]{ if (guard) guard->triggerCheck(); };
+     followUp = [guard = QPointer<ShortcutEditor>(this), action, editGen](Error resumeErr) {
+      if (!guard || !guard->rows_.contains(action)) return;
+      if (guard->rows_[action]->editGeneration != editGen) return;
+      if (resumeErr) {
+       guard->userEditPending_.remove(action);
+       guard->pendingSince_.remove(action);
+       guard->refreshAll();
+       return;
+      }
+      guard->triggerCheck();
+     };
     }
     finishRecording(false, {}, std::move(followUp));
     row->keyButton->setFocus(Qt::OtherFocusReason);
@@ -2194,15 +2241,32 @@ void ShortcutEditor::setHotkeyFromAgent(const QString& action, const QString& po
   if (reply) reply({}, true);
   return;
  }
- auto finishSameKey = [guard = QPointer<ShortcutEditor>(this), action, canonical, needsExplicitRestore, restoreTarget, reply = std::move(reply)]() mutable {
-  if (!guard || !guard->rows_.contains(action)) { if (reply) reply({"ui_view_closed", "Settings closed while updating the hotkey.", {}}, false); return; }
-  guard->prepareErrors_.remove(action);
-  ++guard->rows_[action]->editGeneration;
-  guard->userEditPending_.insert(action);
-  QElapsedTimer t;
-  t.start();
-  guard->pendingSince_.insert(action, t);
-  guard->pendingAnnouncement_ = {action, canonical, false, false};
+ prepareErrors_.remove(action);
+ const auto editGen = ++rows_[action]->editGeneration;
+ userEditPending_.insert(action);
+ QElapsedTimer t;
+ t.start();
+ pendingSince_.insert(action, t);
+ pendingAnnouncement_ = {action, canonical, false, false};
+ auto finishSameKey = [guard = QPointer<ShortcutEditor>(this), action, editGen, needsExplicitRestore, restoreTarget, reply = std::move(reply)](Error resumeErr) mutable {
+  if (!guard || !guard->rows_.contains(action)) {
+   if (reply) reply(resumeErr ? resumeErr : Error{"ui_view_closed", "Settings closed while updating the hotkey.", {}}, false);
+   return;
+  }
+  if (guard->rows_[action]->editGeneration != editGen) {
+   if (reply) reply({"shortcut_recording_interrupted", "Another hotkey edit superseded this request.", {}}, false);
+   return;
+  }
+  if (resumeErr) {
+   guard->userEditPending_.remove(action);
+   guard->pendingSince_.remove(action);
+   if (resumeErr.code != QLatin1String("shortcut_recording_interrupted")) {
+    guard->prepareErrors_.insert(action, QStringLiteral("Couldn't restore hotkey: ") + endSentence(resumeErr.message));
+   }
+   guard->refreshAll();
+   if (reply) reply(resumeErr, false);
+   return;
+  }
   guard->refreshAll();
   if (needsExplicitRestore && guard->restoreAction_) {
    guard->triggerRestore(action, [reply = std::move(reply)](Error err) mutable { if (reply) reply(err, false); }, restoreTarget);
@@ -2218,7 +2282,7 @@ void ShortcutEditor::setHotkeyFromAgent(const QString& action, const QString& po
   finishRecording(false, {}, std::move(finishSameKey));
   return;
  }
- finishSameKey();
+ finishSameKey({});
 }
 
 void ShortcutEditor::clearHotkeyFromAgent(const QString& action, std::function<void(Error, bool)> reply) {
