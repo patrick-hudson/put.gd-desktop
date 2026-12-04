@@ -144,6 +144,16 @@ go in an album), `history-page-add-to-draft` (Add to unfinished album), and the 
 `history-page-delete-batch`, `history-page-item-delete-confirmation` and
 `history-page-item-delete-two-pages`.
 
+## Hotkeys states
+
+In addition to `06-settings-shortcuts` (the four named groups in two columns with
+set and unset keycaps), the catalog renders `06a-settings-shortcuts-states`
+(conflicts, desktop-changed keys with Restore, pending/unavailable rows, and the
+status slot), `06b-settings-shortcuts-unavailable` (the whole-page unavailable
+banner on sessions without global shortcuts), and
+`06c-settings-shortcuts-recording` (the active keycap recording state and paused
+holder line).
+
 ## Window widths
 
 The `widths` part renders every main-window page at four window sizes, 1060 × 680
