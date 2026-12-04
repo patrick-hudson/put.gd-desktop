@@ -254,15 +254,37 @@ private slots:
   bool resumed=false;backend.setPaused(false,[&](Error){resumed=true;});
   PUTGD_TRY_VERIFY(resumed);
   PUTGD_TRY_VERIFY(!backend.busy());
-  // Sol R2-2: Restore must wait for its write batch to finish even if rc.xml already matches,
-  // and must fail if an intermediate gsettings write errors.
-  writeRc(changedRc);
-  PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["state"].toString(),QString("changed"));
+  // Desktop-modified binding disappearing from rc.xml during pause is retained across a failed resume write
+  // and restored on the subsequent rebind().
   const QString holdFile=store_+".hold";
   const QString arrivedFile=store_+".arrived";
   const QString failFile=store_+".fail";
   auto writeMarker=[](const QString& p,const QByteArray& body){QFile f(p);QVERIFY(f.open(QIODevice::WriteOnly|QIODevice::Truncate));f.write(body);};
   auto clearMarkers=qScopeGuard([&]{QFile::remove(holdFile);QFile::remove(arrivedFile);QFile::remove(failFile);});
+  writeRc(changedRc);
+  PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["state"].toString(),QString("changed"));
+  paused=false;backend.setPaused(true,[&](Error){paused=true;});
+  PUTGD_TRY_VERIFY(paused);
+  // Bridge reflects the paused binding as absent in rc.xml.
+  writeRc(emptyRc);
+  PUTGD_TRY_VERIFY(!backend.busy());
+  // Inject a failure on the first resume binding write; pausedDesktopKeys_ must be retained for retry.
+  writeMarker(failFile,"binding");
+  QFile::remove(store_+".log");
+  resumed=false;backend.setPaused(false,[&](Error){resumed=true;});
+  PUTGD_TRY_VERIFY(resumed);
+  QVERIFY(waitApplyBatchDone());
+  QFile::remove(failFile);
+  // Subsequent rebind() retries restoring <Super>F4 cleanly.
+  QFile::remove(store_+".log");
+  backend.rebind();
+  QVERIFY(waitApplyBatchDone());
+  {QFile f(store_+".log");const QByteArray log=f.open(QIODevice::ReadOnly)?f.readAll():QByteArray();QVERIFY2(log.contains("<Super>F4"),log.constData());}
+  writeRc(changedRc);
+  PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["state"].toString(),QString("changed"));
+  QCOMPARE(backend.status()["region"].toObject()["actual"].toArray(),(QJsonArray{"Meta+F4"}));
+  // Sol R2-2: Restore must wait for its write batch to finish even if rc.xml already matches,
+  // and must fail if an intermediate gsettings write errors.
   QFile::remove(arrivedFile);
   writeMarker(holdFile,"binding");
   Error heldRestoreErr;bool heldRestoreDone=false;
