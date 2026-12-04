@@ -209,6 +209,8 @@ private slots:
   backend.rebind();
   QVERIFY(waitApplyBatchDone());
   {QFile f(store_+".log");const QByteArray log=f.open(QIODevice::ReadOnly)?f.readAll():QByteArray();QVERIFY2(!log.contains("<Super>F4"),log.constData());}
+  PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["state"].toString(),QString("shortcut_conflict"));
+  QCOMPARE(backend.status()["region"].toObject()["bound"].toBool(),false);
   // Sol R2-1 (part C): while the requested key still conflicts, editing the preserved entry's command & key
   // must reconcile immediately so a subsequent apply() never rewrites the stale cached binding.
   writeRc(conflictRc);
@@ -227,7 +229,7 @@ private slots:
   PUTGD_TRY_COMPARE(backend.status()["region"].toObject()["reason"].toString(),QString("command_changed"));
   QFile::remove(store_+".log");
   backend.rebind();
-  PUTGD_TRY_VERIFY(QFile::exists(store_+".log"));
+  QVERIFY(waitApplyBatchDone());
   {QFile f(store_+".log");const QByteArray log=f.open(QIODevice::ReadOnly)?f.readAll():QByteArray();QVERIFY2(!log.contains("set org.buddiesofbudgie.settings-daemon.plugins.media-keys.custom-keybinding:/org/buddiesofbudgie/settings-daemon/plugins/media-keys/custom-keybindings/customputgdregion/ binding"),log.constData());}
   // Command-edited entry survives a pause/resume cycle without its binding being cleared (Sol B3).
   writeRc(editedCmdRc);
