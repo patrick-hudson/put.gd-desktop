@@ -276,10 +276,11 @@ new version never starts, the backup stays too.
 
 Use `mv`, not `cp`: put.gd recognises its own backup back on the path, forgets the update and
 offers it again in Settings → Updates; nothing installs until you click. Moving also avoids leaving
-the hidden backup copy behind on disk. (After `cp`, put.gd since
-[#2334](https://github.com/patrick-hudson/put.gd-desktop/issues/2334) still clears the wait for a
+the hidden backup copy behind on disk. After `cp`, starting a rollback build from before
+[#2334](https://github.com/patrick-hudson/put.gd-desktop/issues/2334) leaves Settings saying the
+update waits for a restart; when the started build includes #2334, put.gd clears the wait for a
 restart because the file's SHA-256 no longer matches the pending update, while leaving the hidden
-backup file untouched.) Builds from before
+backup file untouched. Builds from before
 [#413](https://github.com/patrick-hudson/put.gd-desktop/pull/413) (26.1022.968-nightly and older)
 don't recognise the backup either way; for them, also delete
 `~/.local/state/putgd/update-install.json` (`$XDG_STATE_HOME/putgd/` if you set it) after the
@@ -378,13 +379,16 @@ Tagged AppImages also update through the usual AppImage tools; untagged builds c
   version beside the old one; `--remove-old` deletes the old file afterwards.
 
 **Mixing in-app and external updates.** Once an in-app update has settled, replacing the same
-AppImage path externally (upgrading or downgrading through Gear Lever, AppImageLauncher or a manual
-copy) clears put.gd's previous in-app install record at the next start
-([#2334](https://github.com/patrick-hudson/put.gd-desktop/issues/2334)). If an external updater
-replaces the image before put.gd restarts into a pending in-app update, put.gd clears the obsolete
-pending record at the next start while leaving any hidden backup file untouched. Settings then
-reflects the running version and later in-app updates work without asking to restart into the older
-update.
+AppImage path externally (upgrading or downgrading through Gear Lever or a manual copy) clears
+put.gd's previous in-app install record when the started build includes
+[#2334](https://github.com/patrick-hudson/put.gd-desktop/issues/2334). (Downgrading to a build
+from before #2334 still runs the older settlement logic and leaves Settings asking for a restart
+until `~/.local/state/putgd/update-install.json` is deleted.) If an external updater replaces the
+image before put.gd restarts into a pending in-app update, starting a different version that
+includes #2334 from that path clears the obsolete pending record when the recorded backup was
+moved back or when the on-disk file's readable SHA-256 differs from the pending install's
+recorded hash, while leaving any hidden backup file untouched. Settings then reflects the running
+version and later in-app updates work without asking to restart into the older update.
 
 **Start at login follows the update.** From an AppImage, launch at login starts the newest put.gd
 AppImage in the same folder as the one you last ran, if it is your own file and carries the same
