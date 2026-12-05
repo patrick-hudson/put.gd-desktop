@@ -456,6 +456,110 @@ printf '%s\\0' "$@" > "$PG_COMMAND"
         self.assertEqual(started, [])
         self.assertEqual(completed.stderr, "")
 
+    def test_gear_lever_rename_preserves_autostart_and_starts_replacement(self):
+        # #2337: Gear Lever's Reload metadata trashes a custom-named image and installs put.gd.appimage.
+        for replacement in (
+            "put.gd.appimage",
+            "put.gd.AppImage",
+            "put.gd_26.1203.8061.appimage",
+            "put.gd_1.appimage",
+            "put.gd.appimage_1.appimage",
+            "put.gd-nightly.appimage",
+            "putgd.AppImage",
+        ):
+            with self.subTest(replacement=replacement):
+                for item in list(self.images.iterdir()):
+                    item.unlink()
+                self.receipt.unlink(missing_ok=True)
+                self.probes.unlink(missing_ok=True)
+                configured = self.images / "putgd-custom-name.AppImage"
+                renamed = self.image(replacement, "26.1203.8061-nightly")
+                self.render(configured)
+                completed, started = self.run_script("--cleanup-if-missing")
+                self.assertEqual((completed.returncode, completed.stdout, completed.stderr, started), (0, "", "", []))
+                self.assertTrue(self.entry.exists())
+                self.assertTrue(self.script.exists())
+                completed = self.assertStarts(configured, renamed)
+                self.assertIn("is missing; starting", completed.stderr)
+
+    def test_gear_lever_scan_ignores_mismatched_dotfiles_and_third_party_appimages(self):
+        # #2337: never execute third-party AppImages or dotfiles; mismatched channel cleans up.
+        configured = self.images / "putgd-custom-name.AppImage"
+        wrong = self.image("put.gd.appimage", "26.1203.8061-nightly", info=STABLE)
+        backup = self.image(".putgd-update-backup-26.1203.8061-nightly.AppImage", "26.1203.8061-nightly")
+        hidden = self.image(".put.gd.appimage", "26.1203.8061-nightly")
+        obsidian = self.image("obsidian.AppImage", "1.7.0")
+        other = self.image("other.appimage", "26.1203.8061-nightly")
+        self.render(configured)
+        completed, started = self.run_script("--cleanup-if-missing")
+        self.assertEqual((completed.returncode, completed.stdout, completed.stderr, started), (0, "", "", []))
+        self.assertFalse(self.entry.exists())
+        self.assertFalse(self.script.exists())
+        probes = self.probes.read_text().splitlines() if self.probes.exists() else []
+        for untouched in (backup, hidden, obsidian, other):
+            self.assertFalse(any(str(untouched) in line for line in probes), probes)
+        self.assertFalse(any(str(wrong) + " --version" in line for line in probes), probes)
+
+    def test_gear_lever_candidate_requires_private_non_symlink_appimage(self):
+        configured = self.images / "putgd-custom-name.AppImage"
+        elsewhere = self.root / "elsewhere"
+        elsewhere.mkdir(mode=0o700)
+        target = self.image("target.appimage", "26.1203.8061-nightly")
+        moved = elsewhere / "put.gd.appimage"
+        target.rename(moved)
+        Path(str(moved) + ".info").write_text(NIGHTLY + "\n")
+        Path(str(moved) + ".version").write_text("26.1203.8061-nightly\n")
+        (self.images / "put.gd.appimage").symlink_to(moved)
+        self.image("put.gd_1.appimage", "26.1203.8061-nightly", mode=0o757)
+        self.image("put.gd_2.appimage", "26.1203.8061-nightly", mode=0o644)
+        self.image("put.gd_3.appimage", "26.1203.8061-nightly", magic=False)
+        self.render(configured)
+        completed, started = self.run_script("--cleanup-if-missing")
+        self.assertEqual((completed.returncode, completed.stdout, completed.stderr, started), (0, "", "", []))
+        self.assertFalse(self.entry.exists())
+        self.assertFalse(self.script.exists())
+        self.assertFalse(self.probes.exists())
+
+    def test_gear_lever_and_versioned_candidates_compare_actual_versions(self):
+        # Missing configured: newer versioned image beats older put.gd.appimage.
+        configured = self.images / "putgd-custom-name.AppImage"
+        gear = self.image("put.gd.appimage", "26.1203.8060-nightly")
+        versioned = self.image("putgd-26.1203.8065-nightly-x86_64.AppImage", "26.1203.8065-nightly")
+        self.assertStarts(configured, versioned)
+
+        # Missing configured: newer put.gd.appimage beats older versioned image.
+        self.receipt.unlink()
+        Path(str(gear) + ".version").write_text("26.1203.8070-nightly\n")
+        self.assertStarts(configured, gear)
+
+        # Missing configured: a versioned sibling updated in place (stale filename) beats older put.gd.appimage.
+        self.receipt.unlink()
+        stale = self.image("putgd-26.1203.8060-nightly-x86_64.AppImage", "26.1203.8080-nightly")
+        self.assertStarts(configured, stale)
+        stale.unlink()
+
+        # Existing configured: older or equal put.gd.appimage does not override it; newer does.
+        self.receipt.unlink()
+        Path(str(gear) + ".version").write_text("26.1203.8060-nightly\n")
+        self.assertStarts(versioned, versioned)
+        self.receipt.unlink()
+        Path(str(gear) + ".version").write_text("26.1203.8065-nightly\n")
+        self.assertStarts(versioned, versioned)
+        self.receipt.unlink()
+        Path(str(gear) + ".version").write_text("26.1203.8070-nightly\n")
+        self.assertStarts(versioned, gear)
+
+        # Unversioned --version output: never overrides existing configured or a versioned sibling,
+        # but still rescues a missing configured image when it is the only matching candidate.
+        self.receipt.unlink()
+        Path(str(gear) + ".version").write_text("\n")
+        self.assertStarts(versioned, versioned)
+        self.receipt.unlink()
+        self.assertStarts(configured, versioned)
+        versioned.unlink()
+        self.receipt.unlink()
+        self.assertStarts(configured, gear)
+
 
 if __name__ == "__main__":
     unittest.main()

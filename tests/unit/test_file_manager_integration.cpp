@@ -56,6 +56,7 @@ struct Fixture {
   receipt=path("receipt");
   for(const auto& directory:{context.home,context.dataHome,context.configHome,context.dataRoot,context.dataDirs[0],context.libraryDirs[0],context.searchPath,context.procRoot})QDir().mkpath(directory);
   write(context.iconSource,"<svg xmlns=\"http://www.w3.org/2000/svg\"/>\n");
+  QDir().mkpath(path("Applications"));QFile::setPermissions(path("Applications"),QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);
   write(context.appImage,elfImage(updateInformation),programMode);
   launcher(context.systemLauncher);
   // A user manager that knows no unit: monitor() and cleanup never reach systemd.
@@ -1068,6 +1069,56 @@ private slots:
   QVERIFY(!QFileInfo::exists(FileManagerIntegration::launcherPath(c)));
   QVERIFY(!QFileInfo::exists(QDir(c.dataRoot).filePath("file-manager/appimage.owned")));
   QCOMPARE(readAll(f.cosmic()),unrelated);QVERIFY(QFileInfo::exists(f.menu("kio/servicemenus/other.desktop")));
+ }
+ // #2337: Gear Lever's Reload metadata trashes a custom-named AppImage and installs put.gd.appimage
+ // (or a numbered/versioned put.gd*.appimage). Cleanup preserves menu entries only for matching put.gd names.
+ void gearLeverRenamedAppImagePreservesFileManagerEntries() {
+  for(const char* name:{"put.gd.appimage","put.gd.AppImage","put.gd_26.1203.8061.appimage","put.gd_1.appimage","put.gd.appimage_1.appimage","put.gd-nightly.appimage","putgd.AppImage"}) {
+   const auto replacement=QString::fromLatin1(name);
+   Fixture f;auto& c=f.context;c.installation="appimage";
+   const auto custom=f.path("Applications/putgd-custom-name.AppImage");
+   QVERIFY(QFile::rename(c.appImage,custom));
+   c.appImage=custom;
+   const SearchPath tools(c.searchPath);
+   QVERIFY(!FileManagerIntegration::apply(c).error);
+   QVERIFY(QFile::remove(c.appImage));
+   write(f.path("Applications/"+replacement),elfImage(updateInformation),programMode);
+   QVERIFY2(!FileManagerIntegration::cleanupIfMissing(c),qPrintable(replacement));
+   QVERIFY2(QFileInfo::exists(f.menu(menuFiles[0])),qPrintable(replacement));
+   QVERIFY2(QFileInfo::exists(FileManagerIntegration::launcherPath(c)),qPrintable(replacement));
+  }
+  // Mismatched update info, dotfiles, symlinks, non-private files and unrelated names still trigger cleanup.
+  Fixture f;auto& c=f.context;c.installation="appimage";
+  const auto custom=f.path("Applications/putgd-custom-name.AppImage");
+  QVERIFY(QFile::rename(c.appImage,custom));
+  c.appImage=custom;
+  const SearchPath tools(c.searchPath);
+  QVERIFY(!FileManagerIntegration::apply(c).error);
+  QVERIFY(QFile::remove(c.appImage));
+  write(f.path("Applications/put.gd.appimage"),elfImage("zsync|https://app.put.gd/dl/stable/appimage.zsync"),programMode);
+  write(f.path("Applications/.putgd-update-backup-26.1203.8061.AppImage"),elfImage(updateInformation),programMode);
+  write(f.path("Applications/.put.gd.appimage"),elfImage(updateInformation),programMode);
+  write(f.path("Applications/other.appimage"),elfImage(updateInformation),programMode);
+  write(f.path("Applications/putgd-latest-x86_64.AppImage"),elfImage(updateInformation),programMode);
+  write(f.path("Applications/put.gd_2.appimage"),elfImage(updateInformation),programMode|QFile::WriteOther);
+  write(f.path("elsewhere.appimage"),elfImage(updateInformation),programMode);
+  QVERIFY(QFile::link(f.path("elsewhere.appimage"),f.path("Applications/put.gd_1.appimage")));
+  const auto error=FileManagerIntegration::cleanupIfMissing(c);
+  QVERIFY2(!error,qPrintable(error.message));
+  for(const auto& relative:allMenuFiles)QVERIFY(!QFileInfo::exists(f.menu(relative)));
+  QVERIFY(!QFileInfo::exists(FileManagerIntegration::launcherPath(c)));
+  QVERIFY(!QFileInfo::exists(QDir(c.dataRoot).filePath("file-manager/appimage.owned")));
+  // A world-writable folder is never searched, matching appimage-login-start.sh.
+  Fixture writableDir;auto& w=writableDir.context;w.installation="appimage";
+  const auto wCustom=writableDir.path("Applications/putgd-custom-name.AppImage");
+  QVERIFY(QFile::rename(w.appImage,wCustom));
+  w.appImage=wCustom;
+  QVERIFY(!FileManagerIntegration::apply(w).error);
+  QVERIFY(QFile::remove(w.appImage));
+  write(writableDir.path("Applications/put.gd.appimage"),elfImage(updateInformation),programMode);
+  QVERIFY(QFile::setPermissions(writableDir.path("Applications"),programMode|QFile::WriteGroup|QFile::WriteOther));
+  QVERIFY(!FileManagerIntegration::cleanupIfMissing(w));
+  QVERIFY(!QFileInfo::exists(writableDir.menu(menuFiles[0])));
  }
  void launcherShellCleanupMatchesTheRecord() {
   // The cleanup service has no put.gd binary: the launcher's own shell copy runs.

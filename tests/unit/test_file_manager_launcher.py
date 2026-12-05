@@ -209,6 +209,44 @@ done
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual((self.root / "fixture-receipt").read_text(), str(newer) + " --upload -- /a b\n")
 
+    @unittest.skipUnless(shutil.which("cc") and shutil.which("sort"), "needs a C compiler for the fixture image")
+    def test_gear_lever_renamed_image_preserves_entries_and_runs_upload(self):
+        # #2337: Gear Lever's Reload metadata trashes putgd-custom-name.AppImage and writes put.gd.appimage.
+        build = self.root / "fixture-build"
+        build.mkdir()
+        (build / "fixture.c").write_text(FIXTURE)
+        subprocess.run(["cc", "-O1", "-o", str(build / "fixture"), str(build / "fixture.c")], check=True)
+        data = bytearray((build / "fixture").read_bytes())
+        data[8:11] = b"AI\x02"
+        renamed = self.images / "put.gd.appimage"
+        renamed.write_bytes(bytes(data))
+        renamed.chmod(0o700)
+        Path(str(renamed) + ".info").write_text(NIGHTLY + "\n")
+        Path(str(renamed) + ".version").write_text("26.1203.8061-nightly\n")
+        third_party = self.images / "obsidian.AppImage"
+        third_party.write_bytes(bytes(data))
+        third_party.chmod(0o700)
+        Path(str(third_party) + ".info").write_text(NIGHTLY + "\n")
+        record = self.own / "appimage.owned"
+        menu = self.root / "menu.desktop"
+        menu.write_text("[Desktop Entry]\nX-putgd-Managed=true\n")
+        digest = hashlib.sha256(menu.read_bytes()).hexdigest()
+        record.write_text("# X-putgd-Managed=true\n# X-putgd-IntegrationId=" + "b" * 64 +
+                          "\nfile " + str(menu) + "\nfile " + str(self.script) +
+                          "\nhash " + digest + " " + str(menu) + "\n")
+        self.render(configured=self.images / "putgd-custom-name.AppImage", info=NIGHTLY)
+        probes = self.root / "probes"
+        completed, _ = self.run_launcher("--cleanup-if-missing", env={"PG_PROBES": str(probes)})
+        self.assertEqual((completed.returncode, completed.stderr), (0, ""))
+        self.assertTrue(menu.exists())
+        self.assertTrue(record.exists())
+        self.assertTrue(self.script.exists())
+        completed, _ = self.run_launcher("--upload", "--", "/a b",
+                                         env={"PG_RECEIPT": str(self.root / "fixture-receipt"), "PG_PROBES": str(probes)})
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual((self.root / "fixture-receipt").read_text(), str(renamed) + " --upload -- /a b\n")
+        self.assertNotIn(str(third_party), probes.read_text())
+
     def manager_socket(self, runtime):
         """A runtime directory where a user manager listens; nothing answers it."""
         (runtime / "systemd").mkdir(parents=True, exist_ok=True)
