@@ -275,8 +275,12 @@ new version never starts, the backup stays too.
    Gear Lever's and AppImageLauncher's records and start at login need nothing else.
 
 Use `mv`, not `cp`: put.gd recognises its own backup back on the path, forgets the update and
-offers it again in Settings → Updates; nothing installs until you click. After a copy, Settings
-keeps saying the update waits for a restart. Builds from before
+offers it again in Settings → Updates; nothing installs until you click. Moving also avoids leaving
+the hidden backup copy behind on disk. After `cp`, starting a rollback build from before
+[#2334](https://github.com/patrick-hudson/put.gd-desktop/issues/2334) leaves Settings saying the
+update waits for a restart; when the started build includes #2334, put.gd clears the wait for a
+restart because the file's SHA-256 no longer matches the pending update, while leaving the hidden
+backup file untouched. Builds from before
 [#413](https://github.com/patrick-hudson/put.gd-desktop/pull/413) (26.1022.968-nightly and older)
 don't recognise the backup either way; for them, also delete
 `~/.local/state/putgd/update-install.json` (`$XDG_STATE_HOME/putgd/` if you set it) after the
@@ -355,7 +359,14 @@ Tagged AppImages also update through the usual AppImage tools; untagged builds c
 ([how it works](../release/release.md#appimage-updates)):
 
 - **Gear Lever** (an independently packaged AppImage manager): **Update** downloads the new image and replaces the file in
-  place.
+  place. Upstream caveats verified on Gear Lever 4.6.2:
+  - Keep Gear Lever's update source on **Default** (the embedded update information) rather than
+    pasting the `.zsync` URL into **Static URL**.
+  - Quit put.gd from the tray before updating inside Gear Lever — especially on Fedora Atomic,
+    Bazzite and Aurora (`/home` → `/var/home`), where Gear Lever 4.6.2 misses the running process
+    and fails with `Text file busy`.
+  - Avoid **Reload metadata** if you saved custom Gear Lever settings or a custom update source for
+    put.gd, as Gear Lever 4.6.2's `reload_metadata()` wipes custom app configuration.
 - **AppImageLauncher**: **Integrate and run** moves the image to `~/Applications` and adds a
   menu entry with **Update this AppImage**. The update is a delta (only the changed parts are
   downloaded). The new version is written beside the old one, which is kept, and while
@@ -366,6 +377,18 @@ Tagged AppImages also update through the usual AppImage tools; untagged builds c
   `/opt/appimagelauncher.AppDir/usr/bin/update ~/Applications/putgd-….AppImage` works.
 - **appimageupdatetool** (command line): `appimageupdatetool putgd-….AppImage` writes the new
   version beside the old one; `--remove-old` deletes the old file afterwards.
+
+**Mixing in-app and external updates.** Once an in-app update has settled, replacing the same
+AppImage path externally (upgrading or downgrading through Gear Lever or a manual copy) clears
+put.gd's previous in-app install record when the started build includes
+[#2334](https://github.com/patrick-hudson/put.gd-desktop/issues/2334). (Downgrading to a build
+from before #2334 still runs the older settlement logic and leaves Settings asking for a restart
+until `~/.local/state/putgd/update-install.json` is deleted.) If an external updater replaces the
+image before put.gd restarts into a pending in-app update, starting a different version that
+includes #2334 from that path clears the obsolete pending record when the recorded backup was
+moved back or when the on-disk file's readable SHA-256 differs from the pending install's
+recorded hash, while leaving any hidden backup file untouched. Settings then reflects the running
+version and later in-app updates work without asking to restart into the older update.
 
 **Start at login follows the update.** From an AppImage, launch at login starts the newest put.gd
 AppImage in the same folder as the one you last ran, if it is your own file and carries the same
