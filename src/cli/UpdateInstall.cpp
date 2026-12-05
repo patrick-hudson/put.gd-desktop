@@ -114,7 +114,9 @@ QJsonObject installUpdate(const update::Build& build,const InstallOptions& optio
  const auto information=switching?update::switchedUpdateInformation(image.updateInformation,build.channel,options.channel):image.updateInformation;
  if(information.isEmpty()){error={"update_install_unavailable","This AppImage doesn't follow put.gd's "+build.channel+" update permalink, so it can't switch channels",{{"updateInformation",image.updateInformation}}};return {};}
  auto state=appimage::readState(options.stateRoot);
- // An install that is waiting for its restart is finished first.
+ // Reconcile an obsolete install record (settled, moved-back backup, or
+ // externally replaced image) before checking whether a restart is still due.
+ appimage::reconcileObsolete(state,image.path,build.version);
  if(appimage::restartRequired(state,image.path,build.version)){
   error={"update_restart_required","An update is already installed. Restart put.gd to finish updating.",{{"installed",state.value("installed").toObject()["version"]}}};return {};
  }

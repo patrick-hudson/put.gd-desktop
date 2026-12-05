@@ -184,6 +184,42 @@ bool restartRequired(const QJsonObject& state,const QString& runningImage,const 
  const auto version=installed["version"].toString();
  return installed["image"].toString()==runningImage&&!version.isEmpty()&&version!=runningVersion;
 }
+bool reconcileObsolete(QJsonObject& state,const QString& runningImage,const QString& runningVersion) {
+ const auto installed=state.value("installed").toObject();
+ const auto installedImage=installed["image"].toString(),installedVersion=installed["version"].toString();
+ if(runningImage.isEmpty()||installedImage.isEmpty()||installedImage!=runningImage||installedVersion.isEmpty()||runningVersion.isEmpty()||installedVersion==runningVersion)return false;
+ const auto backup=state.value("backup").toObject();
+ // The backup moved back onto the path by hand, because the new version
+ // didn't start (#412).
+ bool movedBack=false;
+#ifdef Q_OS_UNIX
+ movedBack=!backup.isEmpty()&&isRecordedFile(runningImage,backup);
+#endif
+ if(movedBack) {
+  // Nothing waits for a restart any more. Files stay.
+  state["restored"]=QJsonObject{{"image",runningImage},{"version",installed["version"]},{"runningVersion",runningVersion}};
+  state["installed"]=QJsonValue();state["backup"]=QJsonValue();
+  return true;
+ }
+ if(isSettled(state)) {
+  // A different version now runs from the same path after an earlier in-app
+  // update settled (for example, updated externally by Gear Lever, #2334).
+  state["installed"]=QJsonValue();state["backup"]=QJsonValue();state["restored"]=QJsonValue();
+  return true;
+ }
+ // Pending restart, but another image is now at this path (external update
+ // before restart, or legacy method:"none" followed by external update):
+ // forget the obsolete record and leave any backup file alone.
+ const auto expectedSha=installed["sha256"].toString();
+ if(!expectedSha.isEmpty()) {
+  const auto actualSha=sha256(runningImage);
+  if(!actualSha.isEmpty()&&actualSha!=expectedSha) {
+   state["installed"]=QJsonValue();state["backup"]=QJsonValue();state["restored"]=QJsonValue();
+   return true;
+  }
+ }
+ return false;
+}
 QJsonObject settle(const QString& stateRoot,const QString& runningImage,const QString& runningVersion) {
  auto state=readState(stateRoot);
  if(state.isEmpty())return state;
@@ -193,7 +229,6 @@ QJsonObject settle(const QString& stateRoot,const QString& runningImage,const QS
  const auto installed=state.value("installed").toObject();const auto backup=state.value("backup").toObject();
  const auto installedImage=installed["image"].toString(),installedVersion=installed["version"].toString();
  const bool sameImage=!runningImage.isEmpty()&&!installedImage.isEmpty()&&installedImage==runningImage;
- const bool settled=isSettled(state);
  if(sameImage&&!installedVersion.isEmpty()&&!runningVersion.isEmpty()) {
   if(installedVersion==runningVersion) {
    if(!backup.isEmpty()) {
@@ -208,38 +243,14 @@ QJsonObject settle(const QString& stateRoot,const QString& runningImage,const QS
     record["backupRemoved"]=remove&&QFile::remove(path);
     record["settled"]=true;
     state["installed"]=record;state["backup"]=QJsonValue();state["restored"]=QJsonValue();changed=true;
-   } else if(!settled) {
+   } else if(!isSettled(state)) {
     // Already in place (method: "none"): no backup to remove, just mark settled.
     auto record=installed;
     record["settled"]=true;
     state["installed"]=record;state["restored"]=QJsonValue();changed=true;
    }
-  } else {
-   // The backup moved back onto the path by hand, because the new version
-   // didn't start (#412).
-   bool movedBack=false;
-#ifdef Q_OS_UNIX
-   movedBack=!backup.isEmpty()&&isRecordedFile(runningImage,backup);
-#endif
-   if(movedBack) {
-    // Nothing waits for a restart any more. Files stay.
-    state["restored"]=QJsonObject{{"image",runningImage},{"version",installed["version"]},{"runningVersion",runningVersion}};
-    state["installed"]=QJsonValue();state["backup"]=QJsonValue();changed=true;
-   } else if(settled) {
-    // A different version now runs from the same path after an earlier in-app
-    // update settled (for example, updated externally by Gear Lever, #2334).
-    state["installed"]=QJsonValue();state["backup"]=QJsonValue();state["restored"]=QJsonValue();changed=true;
-   } else {
-    // Pending restart, but another image is now at this path (external update
-    // before restart): forget the obsolete record and leave any backup file alone.
-    const auto expectedSha=installed["sha256"].toString();
-    if(!expectedSha.isEmpty()) {
-     const auto actualSha=sha256(runningImage);
-     if(!actualSha.isEmpty()&&actualSha!=expectedSha) {
-      state["installed"]=QJsonValue();state["backup"]=QJsonValue();state["restored"]=QJsonValue();changed=true;
-     }
-    }
-   }
+  } else if(reconcileObsolete(state,runningImage,runningVersion)) {
+   changed=true;
   }
  }
  if(changed)writeState(stateRoot,state);

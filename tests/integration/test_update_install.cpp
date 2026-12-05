@@ -205,6 +205,21 @@ private slots:
   error={};const auto nextInstall=installUpdate(buildOf("0.1.1-nightly.802"),options("download"),{},error);
   QVERIFY2(!error,qPrintable(error.message));QCOMPARE(nextInstall["installed"].toBool(),true);QCOMPARE(read(image()),v803);
  }
+ // Standalone --install-update does not require a resident to have run settle()
+ // first: an externally replaced image reconciles an obsolete pending or legacy
+ // method:"none" record before applying the restart guard (Sol S1).
+ void standaloneInstallerReconcilesExternallyReplacedImageWithoutSettle(){
+  const auto canonical=QFileInfo(image()).canonicalFilePath();
+  const auto v802=elfImage("802"+payload_),v803=elfImage("803"+payload_);
+  // Legacy method:"none" record (no backup, no settled key) from an earlier 801 install.
+  QVERIFY(appimage::writeState(state,{{"backup",QJsonValue()},
+   {"installed",QJsonObject{{"image",canonical},{"version","0.1.1-nightly.801"},{"previousVersion","0.1.1-nightly.800"},{"method","none"},{"sha256",hex(next_)}}}}));
+  // External updater replaces the AppImage with 802; invoke installer directly without settle().
+  write(image(),v802,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner|QFile::ReadGroup|QFile::ExeGroup);
+  ReleaseServer server;release(server,"nightly","0.1.1-nightly.803",v803,signer_);
+  Error error;const auto result=installUpdate(buildOf("0.1.1-nightly.802"),options("download"),{},error);
+  QVERIFY2(!error,qPrintable(error.message));QCOMPARE(result["installed"].toBool(),true);QCOMPARE(read(image()),v803);
+ }
  // #1765: a mirror without the image, with a short one or with wrong bytes falls back to GitHub.
  // An earlier install's staging folder that can't be removed keeps its record:
  // the next install refuses instead of forgetting a partly written image.

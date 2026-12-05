@@ -75,6 +75,11 @@ bool writeState(const QString& stateRoot,const QJsonObject& state);
 // for a restart into its version (false once settled, or for another path or
 // already-running version).
 bool restartRequired(const QJsonObject& state,const QString& runningImage,const QString& runningVersion);
+// Clears an obsolete installed/backup record in state when runningVersion
+// differs from installed.version at runningImage and the recorded backup was
+// moved back, the install had already settled (#2334), or the on-disk file's
+// sha256 no longer matches installed.sha256. Leaves files on disk untouched.
+bool reconcileObsolete(QJsonObject& state,const QString& runningImage,const QString& runningVersion);
 // Resident start: removes a staging folder an interrupted install left; once
 // runningVersion runs from the installed path, removes the recorded backup if
 // it is still the file put.gd made and marks the install settled (also when no
