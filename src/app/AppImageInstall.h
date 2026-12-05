@@ -71,11 +71,19 @@ QJsonObject swap(const QString& candidate,const Image& image,const QString& prev
 QString statePath(const QString& stateRoot);
 QJsonObject readState(const QString& stateRoot);
 bool writeState(const QString& stateRoot,const QJsonObject& state);
-// Resident start: removes a staging folder an interrupted install left, and
-// once runningVersion runs from the installed path, the recorded backup if it
-// is still the file put.gd made. When the installed path holds the recorded
-// backup again (the user moved it back), the install is forgotten and
+// Whether state records an installed update at runningImage that still waits
+// for a restart into its version (false once settled, or for another path or
+// already-running version).
+bool restartRequired(const QJsonObject& state,const QString& runningImage,const QString& runningVersion);
+// Resident start: removes a staging folder an interrupted install left; once
+// runningVersion runs from the installed path, removes the recorded backup if
+// it is still the file put.gd made and marks the install settled (also when no
+// backup was made, e.g. method "none"). When the installed path holds the
+// recorded backup again (the user moved it back), the install is forgotten and
 // recorded as restored {image, version, runningVersion}; no file is removed.
+// When a different version runs from the same path after an earlier install
+// settled (#2334), or a pending install's recorded sha256 no longer matches
+// the file on disk, the obsolete record is cleared and any backup file stays.
 // Returns the state after that.
 QJsonObject settle(const QString& stateRoot,const QString& runningImage,const QString& runningVersion);
 // Removes a staging folder put.gd made: a directory, not a link, named

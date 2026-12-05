@@ -148,8 +148,7 @@ QJsonObject UpdateService::switchOffer() const {
  return {{"from",build_.channel},{"to",channel()},{"version",version},{"tag",result_["tag"]},{"older",order&&*order<0}};
 }
 bool UpdateService::restartRequired() const {
- const auto installed=installState_["installed"].toObject();const auto version=installed["version"].toString();
- return !image_.isEmpty()&&installed["image"].toString()==image_&&!version.isEmpty()&&version!=build_.version;
+ return appimage::restartRequired(installState_,image_,build_.version);
 }
 QJsonObject UpdateService::installStatus() const {
  const auto unavailable=installUnavailable();
