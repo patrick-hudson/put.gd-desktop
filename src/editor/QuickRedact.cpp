@@ -838,27 +838,27 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
  const bool dated=inPart(c.date,first,last)>0;
  const auto clockIn=[&](int from,int to){return dated&&inPart(c.clock,from,to)>0;};
  // #2331: guard unprefixed key.run against overlapping photo-noise micro-fragments: six or more short
- // pieces averaging at most 4 characters (max piece <= 8) with at least two adjacent heavy horizontal
- // box overlaps (more than half of the narrower box) and low confidence (mean < 50, or no confidence).
- // Checking adjacent pairs ensures a single oversized OCR box spanning several neighbours can produce
- // at most one overlap and never suppresses a fragmented key; known-prefix detection runs earlier, and
- // regularly spaced faint fragmented keys have no overlaps.
+ // pieces averaging at most 4 characters (max piece <= 8) with at least two vertex-disjoint adjacent
+ // heavy horizontal box overlaps (more than half of the narrower box) and low confidence (mean < 50,
+ // or no confidence). Requiring disjoint adjacent pairs guarantees no single oversized OCR box (first,
+ // interior, or last) can contribute more than one overlap or suppress a fragmented key; known-prefix
+ // detection runs earlier, and regularly spaced faint fragmented keys have no overlaps.
  const auto noisyRun=[&](int fromPiece,int toPiece){
   if(!candidates)return false;
   const int count=toPiece-fromPiece+1;
   if(count<6)return false;
   const int chars=endOf(toPiece)-segment.starts.at(fromPiece);
   if(chars>count*4)return false;
-  int heavyOverlaps=0,maxPiece=0,confSum=0;
+  int heavyOverlaps=0,maxPiece=0,confSum=0,used=fromPiece-1;
   for(int p=fromPiece;p<=toPiece;++p){
    maxPiece=qMax(maxPiece,endOf(p)-segment.starts.at(p));
    confSum+=candidates->at(segment.words.at(p)).confidence;
-   if(p>fromPiece){
+   if(p-1>used){
     const auto& prev=candidates->at(segment.words.at(p-1)).rect;
     const auto& cur=candidates->at(segment.words.at(p)).rect;
     const int overlap=qMin(prev.right(),cur.right())-qMax(prev.left(),cur.left())+1;
     const int minWidth=qMin(prev.width(),cur.width());
-    if(overlap>0&&minWidth>0&&overlap*2>minWidth)++heavyOverlaps;
+    if(overlap>0&&minWidth>0&&overlap*2>minWidth){++heavyOverlaps;used=p;}
    }
   }
   return heavyOverlaps>=2&&maxPiece<=8&&(!hasConfidence||confSum<count*50);

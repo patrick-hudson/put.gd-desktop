@@ -2092,7 +2092,7 @@ private slots:
    {b36.mid(19),QRect(170,100,150,15),28,0},
   };
   QCOMPARE(found(spanningBox,QStringList{"key"}),QStringList{"key: "+b36.left(18)+" "+b36.mid(18,1)+" "+b36.mid(19)});
-  // 6. Fragmented 8-piece key where one oversized OCR box spans two neighbours stays covered (Sol S1 R2).
+  // 6. Fragmented 8-piece key where one oversized OCR box (leading or interior) overlaps neighbours stays covered (Sol S1 R2/R3).
   const auto b32=base64Of("n2331",32);
   QList<RecognizedWord> singleOversized;QStringList parts8;
   for(int i=0;i<8;++i){
@@ -2100,6 +2100,13 @@ private slots:
    singleOversized.append({part,i==0?QRect(0,100,110,14):QRect(36*i,100,32,14),42,0});
   }
   QCOMPARE(found(singleOversized,QStringList{"key"}),QStringList{"key: "+parts8.join(' ')});
+  // Oversized interior box (i=3) overlapping both its predecessor (i=2) and its successor (i=4).
+  QList<RecognizedWord> interiorOversized;
+  for(int i=0;i<8;++i){
+   const QRect box=i==3?QRect(36*2+8,100,108,14):QRect(36*i,100,32,14);
+   interiorOversized.append({parts8.at(i),box,42,0});
+  }
+  QCOMPARE(found(interiorOversized,QStringList{"key"}),QStringList{"key: "+parts8.join(' ')});
   // 7. Known-prefix key whose prefix and body occupy overlapping, low-confidence boxes from different
   // source lines still matches (Sol S2: overlap guard applies to unprefixed key.run only).
   const auto awsPrefix=QString("AK")+"IA",awsBody=QString("IOSFODNN7")+"EXAMPLE";
