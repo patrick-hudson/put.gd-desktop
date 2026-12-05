@@ -33,7 +33,9 @@ foreach(template IN ITEMS FileManagerScript=src/app/file-manager-script.sh FileM
     FileManagerLauncher217621f=src/app/file-manager-legacy/file-manager-launcher-217621f.sh
     FileManagerLauncher4631e27=src/app/file-manager-legacy/file-manager-launcher-4631e27.sh
     # The hash-aware launcher before its removal watch stopped itself once the launcher was gone (#2173).
-    FileManagerLauncherAf0b119=src/app/file-manager-legacy/file-manager-launcher-af0b119.sh)
+    FileManagerLauncherAf0b119=src/app/file-manager-legacy/file-manager-launcher-af0b119.sh
+    # The AppImage discovery block before Gear Lever's canonical put.gd.appimage rename support (#2337).
+    LoginDiscoveryB15f47d=src/app/file-manager-legacy/login-discovery-b15f47d.sh)
   string(REPLACE "=" ";" template "${template}")
   list(GET template 0 template_name)
   list(GET template 1 template_path)

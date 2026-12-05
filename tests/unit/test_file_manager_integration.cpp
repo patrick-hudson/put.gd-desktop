@@ -1069,6 +1069,43 @@ private slots:
   QVERIFY(!QFileInfo::exists(QDir(c.dataRoot).filePath("file-manager/appimage.owned")));
   QCOMPARE(readAll(f.cosmic()),unrelated);QVERIFY(QFileInfo::exists(f.menu("kio/servicemenus/other.desktop")));
  }
+ // #2337: Gear Lever's Reload metadata trashes a custom-named AppImage and installs put.gd.appimage
+ // (or a numbered/versioned put.gd*.appimage). Cleanup preserves menu entries only for matching put.gd names.
+ void gearLeverRenamedAppImagePreservesFileManagerEntries() {
+  for(const char* name:{"put.gd.appimage","put.gd.AppImage","put.gd_26.1203.8061.appimage","put.gd_1.appimage","put.gd.appimage_1.appimage","put.gd-nightly.appimage","putgd.AppImage"}) {
+   const auto replacement=QString::fromLatin1(name);
+   Fixture f;auto& c=f.context;c.installation="appimage";
+   const auto custom=f.path("Applications/putgd-custom-name.AppImage");
+   QVERIFY(QFile::rename(c.appImage,custom));
+   c.appImage=custom;
+   const SearchPath tools(c.searchPath);
+   QVERIFY(!FileManagerIntegration::apply(c).error);
+   QVERIFY(QFile::remove(c.appImage));
+   write(f.path("Applications/"+replacement),elfImage(updateInformation),programMode);
+   QVERIFY2(!FileManagerIntegration::cleanupIfMissing(c),qPrintable(replacement));
+   QVERIFY2(QFileInfo::exists(f.menu(menuFiles[0])),qPrintable(replacement));
+   QVERIFY2(QFileInfo::exists(FileManagerIntegration::launcherPath(c)),qPrintable(replacement));
+  }
+  // Mismatched update info, dotfiles, symlinks and unrelated AppImage names still trigger cleanup.
+  Fixture f;auto& c=f.context;c.installation="appimage";
+  const auto custom=f.path("Applications/putgd-custom-name.AppImage");
+  QVERIFY(QFile::rename(c.appImage,custom));
+  c.appImage=custom;
+  const SearchPath tools(c.searchPath);
+  QVERIFY(!FileManagerIntegration::apply(c).error);
+  QVERIFY(QFile::remove(c.appImage));
+  write(f.path("Applications/put.gd.appimage"),elfImage("zsync|https://app.put.gd/dl/stable/appimage.zsync"),programMode);
+  write(f.path("Applications/.putgd-update-backup-26.1203.8061.AppImage"),elfImage(updateInformation),programMode);
+  write(f.path("Applications/.put.gd.appimage"),elfImage(updateInformation),programMode);
+  write(f.path("Applications/other.appimage"),elfImage(updateInformation),programMode);
+  write(f.path("elsewhere.appimage"),elfImage(updateInformation),programMode);
+  QVERIFY(QFile::link(f.path("elsewhere.appimage"),f.path("Applications/put.gd_1.appimage")));
+  const auto error=FileManagerIntegration::cleanupIfMissing(c);
+  QVERIFY2(!error,qPrintable(error.message));
+  for(const auto& relative:allMenuFiles)QVERIFY(!QFileInfo::exists(f.menu(relative)));
+  QVERIFY(!QFileInfo::exists(FileManagerIntegration::launcherPath(c)));
+  QVERIFY(!QFileInfo::exists(QDir(c.dataRoot).filePath("file-manager/appimage.owned")));
+ }
  void launcherShellCleanupMatchesTheRecord() {
   // The cleanup service has no put.gd binary: the launcher's own shell copy runs.
   Fixture f;auto& c=f.context;c.installation="appimage";f.installCosmic();

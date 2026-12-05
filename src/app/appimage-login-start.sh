@@ -6,11 +6,11 @@
 #
 # Updaters that follow the image's .zsync write the new version under the
 # .zsync's versioned file name, beside the old image (AppImageLauncher), and may
-# remove the old one (appimageupdatetool --remove-old). So start the newest
-# put.gd AppImage in the configured image's folder that embeds the same update
-# information. Gear Lever replaces the configured file in place, which needs
-# nothing extra. Only the user's own files in the user's own folder qualify
-# as newer images.
+# remove the old one (appimageupdatetool --remove-old). Gear Lever replaces the
+# configured file in place on Update and may rename it to put.gd.appimage on
+# Reload metadata (#2337). So start the newest put.gd AppImage in the configured
+# image's folder that embeds the same update information. Only the user's own
+# files in the user's own folder qualify as newer images.
 set -u
 configured=__PUTGD_CONFIGURED__
 update_information=__PUTGD_UPDATE_INFORMATION__
@@ -177,23 +177,34 @@ bounded() {
     fi
 }
 
+valid_version() {
+    case $1 in
+        [0-9]*) ;;
+        *) return 1 ;;
+    esac
+    case $1 in
+        *[!0-9A-Za-z.+-]*) return 1 ;;
+    esac
+}
+
 # The version in putgd-VERSION-x86_64.AppImage, as the .zsync names the image,
 # or in AppImageLauncher's putgd-VERSION-x86_64_<md5>.AppImage.
 name_version() {
     name=${1##*/}
     case $name in
-        putgd-?*-x86_64.AppImage | putgd-?*-x86_64_*.AppImage) ;;
+        putgd-?*-x86_64.AppImage | putgd-?*-x86_64_*.AppImage | \
+        putgd-?*-x86_64.appimage | putgd-?*-x86_64_*.appimage) ;;
         *) return 1 ;;
     esac
     version=${name#putgd-}
     version=${version%%-x86_64*}
-    case $version in
-        [0-9]*) ;;
-        *) return 1 ;;
-    esac
-    case $version in
-        *[!0-9A-Za-z.+-]*) return 1 ;;
-    esac
+    valid_version "$version" || return 1
+    printf '%s\n' "$version"
+}
+
+image_version() {
+    version=$(bounded "$1" --version 2>/dev/null | sed -n '1s/^putgd //p')
+    valid_version "$version" || return 1
     printf '%s\n' "$version"
 }
 
@@ -210,32 +221,58 @@ newer() {
     [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n 1)" = "$1" ]
 }
 
+if [ "$cleanup_only" = true ] && [ -f "$configured" ] && [ -x "$configured" ]; then
+    exit 0
+fi
+
 best=
 best_version=
 directory=${configured%/*}
 if [ -n "$update_information" ] && [ -d "$directory" ] && private "$directory"; then
-    for candidate in "$directory"/putgd-*.AppImage; do
+    for candidate in "$directory"/putgd-*.AppImage "$directory"/putgd-*.appimage; do
         [ "$candidate" != "$configured" ] || continue
         version=$(name_version "$candidate") || continue
         version=$(sortable "$version")
-        if [ -n "$best" ] && ! newer "$version" "$best_version"; then
+        if [ -n "$best" ] && [ -n "$best_version" ] && ! newer "$version" "$best_version"; then
             continue
         fi
         appimage "$candidate" || continue
         [ "$(bounded "$candidate" --appimage-updateinformation 2>/dev/null)" = "$update_information" ] || continue
+        [ "$cleanup_only" != true ] || exit 0
         best=$candidate
         best_version=$version
+    done
+    # Gear Lever installs put.gd under put.gd.appimage (or put.gd_<ver>/<n>.appimage,
+    # put.gd.appimage_<n>.appimage) and trashes the previous name on Reload metadata (#2337).
+    # Only strict put.gd filenames are probed; third-party AppImages and dotfiles are never run.
+    for candidate in "$directory"/put.gd.appimage "$directory"/put.gd.AppImage \
+        "$directory"/put.gd[._-]?*.appimage "$directory"/put.gd[._-]?*.AppImage \
+        "$directory"/putgd.appimage "$directory"/putgd.AppImage; do
+        [ "$candidate" != "$configured" ] || continue
+        appimage "$candidate" || continue
+        [ "$(bounded "$candidate" --appimage-updateinformation 2>/dev/null)" = "$update_information" ] || continue
+        [ "$cleanup_only" != true ] || exit 0
+        version=$(image_version "$candidate") || version=
+        if [ -n "$version" ]; then
+            version=$(sortable "$version")
+            if [ -z "$best" ] || [ -z "$best_version" ] || newer "$version" "$best_version"; then
+                best=$candidate
+                best_version=$version
+            fi
+        elif [ -z "$best" ]; then
+            best=$candidate
+            best_version=
+        fi
     done
 fi
 # The configured image is the one put.gd last ran from; like the autostart entry
 # before #307, it only has to be an executable file.
 if [ -f "$configured" ] && [ -x "$configured" ]; then
-    [ -n "$best" ] || start_target "$configured" "$@"
+    [ -n "$best" ] && [ -n "$best_version" ] || start_target "$configured" "$@"
     # Ask the image which version it is. put.gd's own update (#293) and Gear
     # Lever replace the file in place, so its name can be older than what it
     # holds, or carry no version; the name is only the fallback.
-    version=$(bounded "$configured" --version 2>/dev/null | sed -n '1s/^putgd //p')
-    [ -n "$version" ] || version=$(name_version "$configured") || version=
+    version=$(image_version "$configured") || version=$(name_version "$configured") || version=
     if [ -z "$version" ] || ! newer "$best_version" "$(sortable "$version")"; then
         start_target "$configured" "$@"
     fi

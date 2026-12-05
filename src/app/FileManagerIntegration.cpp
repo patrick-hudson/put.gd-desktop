@@ -788,12 +788,14 @@ void upgradeAppImageLauncher(const FileManagerContext& c,const QStringList& know
   if(!values.contains("ID")&&line.startsWith("integration_id='")&&line.endsWith('\''))values.insert("ID",line.mid(16,line.size()-17));
  }
  const auto discovery=loginDiscovery();
- const auto render=[&](const char* source){return substitute(QString::fromUtf8(source).replace("# __PUTGD_DISCOVERY__",discovery),values).toUtf8();};
+ const auto legacyDiscovery=QString::fromUtf8(putgdLoginDiscoveryB15f47d).trimmed();
+ const auto render=[&](const char* source,const QString& snippet){return substitute(QString::fromUtf8(source).replace("# __PUTGD_DISCOVERY__",snippet),values).toUtf8();};
  if(!values.contains("USER_RUNTIME"))values.insert("USER_RUNTIME",shellQuoted(c.userRuntime.isEmpty()?QStringLiteral("/run/user/%1").arg(::getuid()):c.userRuntime));
- const auto current=render(putgdFileManagerLauncher);
+ const auto current=render(putgdFileManagerLauncher,discovery);
  if(text.toUtf8()!=current) {
-  bool earlier=false;
-  for(const char* legacy:{putgdFileManagerLauncher987483d,putgdFileManagerLauncher2f1bc55,putgdFileManagerLauncher217621f,putgdFileManagerLauncher4631e27,putgdFileManagerLauncherAf0b119})earlier|=render(legacy)==text.toUtf8();
+  bool earlier=render(putgdFileManagerLauncher,legacyDiscovery)==text.toUtf8();
+  for(const char* legacy:{putgdFileManagerLauncher987483d,putgdFileManagerLauncher2f1bc55,putgdFileManagerLauncher217621f,putgdFileManagerLauncher4631e27,putgdFileManagerLauncherAf0b119})
+   earlier|=render(legacy,legacyDiscovery)==text.toUtf8();
   if(!earlier||values.size()<9||discovery.isEmpty()) {logging::info(logApp(),"Left the AppImage's file manager launcher as it is: it isn't one put.gd wrote",{{"path",path}});return;}
   // Its own mode stays (R3-1).
   if(commit(path,current,QFileInfo(path).permissions()&modeBits)==Write::Failed){fail(ioError("Cannot update the AppImage's file manager launcher",path));return;}
@@ -854,7 +856,7 @@ QByteArray FileManagerIntegration::earlierLauncherForTesting(const FileManagerCo
   for(const auto& [name,key]:names)if(!values.contains(key)&&line.startsWith(name+'='))values.insert(key,line.mid(name.size()+1));
   if(!values.contains("ID")&&line.startsWith("integration_id='")&&line.endsWith('\''))values.insert("ID",line.mid(16,line.size()-17));
  }
- return substitute(QString::fromUtf8(putgdFileManagerLauncher4631e27).replace("# __PUTGD_DISCOVERY__",loginDiscovery()),values).toUtf8();
+ return substitute(QString::fromUtf8(putgdFileManagerLauncher4631e27).replace("# __PUTGD_DISCOVERY__",QString::fromUtf8(putgdLoginDiscoveryB15f47d).trimmed()),values).toUtf8();
 }
 QByteArray FileManagerIntegration::earlierMenuForTesting(const FileManagerContext& c,const QString& relative) {
  for(const auto& format:menuFormats)if(format.legacy&&relative==QString::fromLatin1(format.directory)+'/'+QString::fromLatin1(format.name)) {
@@ -1152,9 +1154,14 @@ Error FileManagerIntegration::cleanupIfMissing(const FileManagerContext& c) {
  const auto own=ownDirectory(c),ownedPath=recordPath(c,"appimage");
  const auto record=readRecord(ownedPath);
  if(record.image.isEmpty()||QFileInfo::exists(record.image))return {};
- // An update may have written the next image beside it under a new name.
+ // An update or Gear Lever metadata reload (#2337) may have written the next image beside it under a new name.
  if(!record.updateInformation.isEmpty()) {
-  QDirIterator images(QFileInfo(record.image).path(),{"putgd-*.AppImage"},QDir::Files);
+  QDirIterator images(QFileInfo(record.image).path(),{
+   QStringLiteral("putgd-*.AppImage"),QStringLiteral("putgd-*.appimage"),
+   QStringLiteral("putgd.AppImage"),QStringLiteral("putgd.appimage"),
+   QStringLiteral("put.gd.appimage"),QStringLiteral("put.gd.AppImage"),
+   QStringLiteral("put.gd[._-]?*.appimage"),QStringLiteral("put.gd[._-]?*.AppImage"),
+  },QDir::Files);
   while(images.hasNext()) {
    const auto candidate=images.next();
    if(isAppImage(candidate)&&LoginStartup::appImageUpdateInformation(candidate)==record.updateInformation)return {};
