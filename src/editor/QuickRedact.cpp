@@ -559,7 +559,7 @@ struct Found {int from=0;int to=0;int prefix=-1;int length=0;bool dotted=false;b
 bool prefixHead(const QString& word);
 // skip (#1940): words that are public by what the screen shows around them (publicWords()) end a
 // segment as a word outside the token alphabet does.
-QList<Segment> segments(const QList<int>& line,const QList<QString>& plain,const QList<RecognizedWord>& candidates,bool loose=false,const QSet<int>* skip=nullptr,const QList<int>* sourceLines=nullptr,bool hasConfidence=false) {
+QList<Segment> segments(const QList<int>& line,const QList<QString>& plain,const QList<RecognizedWord>& candidates,bool loose=false,const QSet<int>* skip=nullptr) {
  QList<Segment> out;Segment current;
  const auto close=[&]{if(!current.words.isEmpty())out.append(current);current={};};
  // #2331: cap glyph width against box height so ultra-flat photo/ripple texture strips (e.g. 87x10 px
@@ -568,35 +568,19 @@ QList<Segment> segments(const QList<int>& line,const QList<QString>& plain,const
   const auto& r=candidates.at(w).rect;
   return qMin(double(r.width())/qMax<qsizetype>(1,plain.at(w).size()),1.5*qMax(1,r.height()));
  };
- const auto hasAlnum=[](const QString& text){return std::any_of(text.cbegin(),text.cend(),[](QChar c){return c.isLetterOrNumber();});};
  for(const int index:line){
   if((skip&&skip->contains(index))||!tokenPiece(plain.at(index),loose)){close();continue;}
   if(!current.words.isEmpty()){
    const int previous=current.words.last();
-   const auto& prevRect=candidates.at(previous).rect;
-   const auto& curRect=candidates.at(index).rect;
-   const int gap=curRect.left()-prevRect.right();
-   // #2331: boxes from separate OCR lines that heavily overlap horizontally (more than half of the
-   // narrower box) on low-confidence or micro-fragment pieces are competing photo-noise fragments,
-   // not consecutive pieces of one token. Leave loose structural scans, lone punctuation, and
-   // high-confidence duplicate token reads intact.
-   const int overlap=qMin(prevRect.right(),curRect.right())-qMax(prevRect.left(),curRect.left())+1;
-   const int minWidth=qMin(prevRect.width(),curRect.width());
-   const bool crossLine=!loose&&sourceLines&&sourceLines->at(previous)!=sourceLines->at(index);
-   const bool noisyOverlap=hasAlnum(plain.at(previous))&&hasAlnum(plain.at(index))
-    &&(hasConfidence?qMin(candidates.at(previous).confidence,candidates.at(index).confidence)<40
-                    :qMin(plain.at(previous).size(),plain.at(index).size())<=4);
-   if(crossLine&&noisyOverlap&&overlap>0&&minWidth>0&&overlap*2>minWidth){close();}
-   else{
-    // After a plain label word (letters alone, AWS, Key) three characters already part it from a
-    // value; between token pieces six (Sol on #1901).
-    const auto& left=plain.at(previous);
-    // ...unless it is a key's own prefix, split from its body (AKIA, ghp; Sol on #1901).
-    // A prefix head after a separator in the word counts too (ID:AKIA; #1914).
-    const auto tail=left.mid(qMax(left.lastIndexOf(':'),left.lastIndexOf('='))+1);
-    const bool label=left.size()<=12&&std::all_of(left.cbegin(),left.cend(),[](QChar c){return c.isLetter()||c==':';})&&!prefixHead(left)&&!(tail.size()<left.size()&&prefixHead(tail));
-    if(gap>(label?3:6)*qMax(glyph(previous),glyph(index)))close();
-   }
+   const int gap=candidates.at(index).rect.left()-candidates.at(previous).rect.right();
+   // After a plain label word (letters alone, AWS, Key) three characters already part it from a
+   // value; between token pieces six (Sol on #1901).
+   const auto& left=plain.at(previous);
+   // ...unless it is a key's own prefix, split from its body (AKIA, ghp; Sol on #1901).
+   // A prefix head after a separator in the word counts too (ID:AKIA; #1914).
+   const auto tail=left.mid(qMax(left.lastIndexOf(':'),left.lastIndexOf('='))+1);
+   const bool label=left.size()<=12&&std::all_of(left.cbegin(),left.cend(),[](QChar c){return c.isLetter()||c==':';})&&!prefixHead(left)&&!(tail.size()<left.size()&&prefixHead(tail));
+   if(gap>(label?3:6)*qMax(glyph(previous),glyph(index)))close();
   }
   current.starts.append(int(current.text.size()));current.words.append(index);current.text+=plain.at(index);
  }
@@ -853,31 +837,31 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
  // without it.
  const bool dated=inPart(c.date,first,last)>0;
  const auto clockIn=[&](int from,int to){return dated&&inPart(c.clock,from,to)>0;};
- // #2331: guard unprefixed key.run against overlapping or low-confidence micro-fragment soup
- // hallucinated off photo noise: two or more heavily overlapping boxes inside one low-confidence (or
- // confidence-less) run, or six or more tiny fragments averaging <= 4 chars (max piece <= 8 chars)
- // with mean OCR confidence under 35. The confidence-only gate activates only when the input carries
- // non-zero OCR confidence so synthetic callers that omit confidence are unaffected, and real faint
- // keys keep longer pieces or fewer fragments.
+ // #2331: guard unprefixed key.run against overlapping photo-noise micro-fragments: six or more short
+ // pieces averaging at most 4 characters (max piece <= 8) where at least two pieces heavily overlap an
+ // earlier piece horizontally (more than half of the narrower box) and the run is low-confidence (or
+ // carries no confidence). Known-prefix detection runs earlier and is unaffected, regularly spaced
+ // faint fragmented keys have no overlaps, and 2-4 piece keys whose first OCR box spans inner pieces
+ // stay covered.
  const auto noisyRun=[&](int fromPiece,int toPiece){
   if(!candidates)return false;
   const int count=toPiece-fromPiece+1;
-  int heavyOverlaps=0,maxPiece=0,confSum=0;
+  if(count<6)return false;
+  const int chars=endOf(toPiece)-segment.starts.at(fromPiece);
+  if(chars>count*4)return false;
+  int overlapping=0,maxPiece=0,confSum=0;
   for(int p=fromPiece;p<=toPiece;++p){
    maxPiece=qMax(maxPiece,endOf(p)-segment.starts.at(p));
    confSum+=candidates->at(segment.words.at(p)).confidence;
-   if(p>fromPiece){
-    const auto& a=candidates->at(segment.words.at(p-1)).rect;
-    const auto& b=candidates->at(segment.words.at(p)).rect;
-    const int overlap=qMin(a.right(),b.right())-qMax(a.left(),b.left())+1;
-    const int minWidth=qMin(a.width(),b.width());
-    if(overlap>0&&minWidth>0&&overlap*2>minWidth)++heavyOverlaps;
+   const auto& cur=candidates->at(segment.words.at(p)).rect;
+   for(int q=fromPiece;q<p;++q){
+    const auto& prev=candidates->at(segment.words.at(q)).rect;
+    const int overlap=qMin(prev.right(),cur.right())-qMax(prev.left(),cur.left())+1;
+    const int minWidth=qMin(prev.width(),cur.width());
+    if(overlap>0&&minWidth>0&&overlap*2>minWidth){++overlapping;break;}
    }
   }
-  if(heavyOverlaps>=2&&(!hasConfidence||confSum<count*50))return true;
-  if(!hasConfidence||count<6)return false;
-  const int chars=endOf(toPiece)-segment.starts.at(fromPiece);
-  return chars<=count*4&&maxPiece<=8&&confSum<count*35;
+  return overlapping>=2&&maxPiece<=8&&(!hasConfidence||confSum<count*50);
  };
  int reach=first;
  for(int i=first;i<=last;++i){
@@ -1255,7 +1239,7 @@ bool namesSecret(const QString& word) {
 //    in that label's alphabet and up to its usual length; a
 //    label of no fixed length runs on over the rows below it that hold its alphabet alone. A qualifier
 //    before "ID" or "Key" that is not in the list ("Secret ID:", "Access Key:") makes no label.
-QSet<int> publicWords(const QMap<int,QList<int>>& lines,const QList<QString>& plain,const QList<RecognizedWord>& candidates,const QList<int>* sourceLines=nullptr,bool hasConfidence=false) {
+QSet<int> publicWords(const QMap<int,QList<int>>& lines,const QList<QString>& plain,const QList<RecognizedWord>& candidates) {
  QSet<int> out;
  const auto keys=lines.keys();
  const auto mapped=[](const QString& word){QString m=word;for(auto& c:m){c=hexConfusions().value(c,c);if(c==QChar('@'))c=QChar('0');}return m;};
@@ -1657,7 +1641,7 @@ QSet<int> publicWords(const QMap<int,QList<int>>& lines,const QList<QString>& pl
   int alnum=0;bool digit=false,letter=false;for(const auto c:value)if(c.isLetterOrNumber()){++alnum;digit=digit||c.isDigit();letter=letter||c.isLetter();}
   return alnum>=8&&digit&&letter;
  };
- QHash<int,QList<Segment>> plainSegments;for(const int key:keys)plainSegments.insert(key,segments(lines[key],plain,candidates,false,nullptr,sourceLines,hasConfidence));
+ QHash<int,QList<Segment>> plainSegments;for(const int key:keys)plainSegments.insert(key,segments(lines[key],plain,candidates));
  for(int k=0;k<keys.size();++k){
   const auto& line=lines[keys.at(k)];const auto& rowSegments=plainSegments[keys.at(k)];
   for(const auto& segment:rowSegments){
@@ -2342,14 +2326,14 @@ QList<QList<int>> twoFactorMatches(const QMap<int,QList<int>>& lines,const QList
 }
 // #2134: each match with the rules that found it (KeyMatch::rules), for false-alarm reports.
 struct KeyMatch {QList<int> words;QStringList rules;};
-QList<KeyMatch> keyMatches(const QList<RecognizedWord>& candidates,const QList<QString>& plain,const QList<int>& sourceLines) {
+QList<KeyMatch> keyMatches(const QList<RecognizedWord>& candidates,const QList<QString>& plain) {
  QMap<int,QList<int>> lines;for(int i=0;i<candidates.size();++i)lines[candidates.at(i).line].append(i);
  const auto lineText=[&](const QList<int>& line){QStringList words;for(const int i:line)words.append(plain.at(i));return words.join(' ');};
  static const QRegularExpression begin(QStringLiteral("[-—–~_=.]{2,} ?BEGIN\\b[A-Z0-9 ]*PRIVATE ?KEY")),end(QStringLiteral("[-—–~_=.]{2,} ?END\\b[A-Z0-9 ]*PRIVATE ?KEY"));
  QList<QList<int>> out;QStringList why;
  const auto add=[&](QList<QList<int>> more,const QString& rule){for(auto& words:more){out.append(std::move(words));why.append(rule);}};
  const bool hasConfidence=std::any_of(candidates.cbegin(),candidates.cend(),[](const RecognizedWord& w){return w.confidence>0;});
- const auto shown=publicWords(lines,plain,candidates,&sourceLines,hasConfidence);
+ const auto shown=publicWords(lines,plain,candidates);
  // #1897: what a line gives the wrap checks is the same whichever token above reaches it, so it is
  // worked out once: its segments, whether its first holds a card or an address, and that segment's
  // own matches. Every line still starts its own chain (Sol on #1902), at the cost of these lookups.
@@ -2361,7 +2345,7 @@ QList<KeyMatch> keyMatches(const QList<RecognizedWord>& candidates,const QList<Q
  const auto factsOf=[&](int key)->LineFacts&{
   auto it=facts.find(key);
   if(it==facts.end()){
-   LineFacts f;f.segments=segments(lines[key],plain,candidates,false,&shown,&sourceLines,hasConfidence);
+   LineFacts f;f.segments=segments(lines[key],plain,candidates,false,&shown);
    const auto& line=lines[key];
    // A wrapped remainder ends where an inline comment starts ("…Ui5" "=" "#" "development"): the
    // comment's words neither join the cover nor decide whether the line is a remainder (Sol on #1916).
@@ -2453,11 +2437,11 @@ QList<KeyMatch> keyMatches(const QList<RecognizedWord>& candidates,const QList<Q
     }
     if(closed){k=j;continue;}
    }}
-  for(const auto& segment:segments(line,plain,candidates,true,nullptr,&sourceLines,hasConfidence))add(structuralMatches(segment,plain,candidates),QStringLiteral("structural"));
+  for(const auto& segment:segments(line,plain,candidates,true))add(structuralMatches(segment,plain,candidates),QStringLiteral("structural"));
   // #1941: labelled values beside or below their label, command-line flags and cookies.
   add(labelledMatches(line,k+1<keys.size()?lines[keys.at(k+1)]:QList<int>{},plain,candidates),QStringLiteral("labelled"));
   add(commandMatches(line,plain,candidates),QStringLiteral("command"));
-  const auto lineSegments=segments(line,plain,candidates,false,&shown,&sourceLines,hasConfidence);
+  const auto lineSegments=segments(line,plain,candidates,false,&shown);
   // Whether the row names a digest at all, worked out once; where each word sits on it, for the label
   // beside a run (below).
   std::optional<bool> rowDigest;QHash<int,int> position;
@@ -2954,7 +2938,7 @@ bool luhn(const QString& number) {
  return count>0&&sum%10==0;
 }
 namespace {
-QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringList& chosen,const QList<int>& sourceLines);
+QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringList& chosen);
 // #1618, decision 3: name and list terms. Literal text, never a regex: an
 // entry's parts (split at spaces, - _ . and lower-to-upper changes between its
 // letters and digits; punctuation before the first or after the last stays
@@ -3348,13 +3332,13 @@ Result findRead(const QList<RecognizedWord>& candidates,const QStringList& chose
   if(rows.isEmpty()||std::abs(y-centre)>tolerance){rows.append(QList<int>{i});centre=y;}
   else{rows.last().append(i);centre+=(y-centre)/rows.last().size();}
  }
- QList<RecognizedWord> ordered;QList<int> original,sourceLines;
+ QList<RecognizedWord> ordered;QList<int> original;
  for(int r=0;r<rows.size();++r){
   auto row=rows.at(r);std::stable_sort(row.begin(),row.end(),[&](int a,int b){return candidates.at(a).rect.left()<candidates.at(b).rect.left();});
-  for(const int i:row){auto word=candidates.at(i);sourceLines.append(word.line);word.line=r;ordered.append(word);original.append(i);}
+  for(const int i:row){auto word=candidates.at(i);word.line=r;ordered.append(word);original.append(i);}
  }
  Result result;
- result.matches=findOrdered(ordered,chosen,sourceLines);
+ result.matches=findOrdered(ordered,chosen);
  // #1618: name, then list, after the five kinds; a word belongs to one match.
  const bool name=chosen.contains("name"),list=chosen.contains("list");
  const int patternCount=list?int(sources.patterns.size()):0;
@@ -3484,7 +3468,7 @@ Result find(const QList<RecognizedWord>& candidates,const QStringList& chosen,co
  return merged(one,fresh(back(findRead(subset(replaced),chosen,sources,left,secondProgress,cancel,matcher),replaced,true)));
 }
 namespace {
-QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringList& chosen,const QList<int>& sourceLines) {
+QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringList& chosen) {
  QList<QString> plain,numbers,hex;
  for(const auto& word:candidates){const auto text=normalized(word.text);plain.append(text);numbers.append(digitView(text));hex.append(hexView(text));}
  // #2085: the phone rule's own digit view, which keeps an ID's letter prefix (digitView). A bare group
@@ -3543,7 +3527,7 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
  // Keys and tokens first: the most specific kind, matched line by line.
  // A key match that overlaps an earlier one keeps its other words: dropping it
  // would leave a token bare because a neighbour claimed one of its words.
- if(chosen.contains("key"))for(auto [words,rules]:keyMatches(candidates,plain,sourceLines)){
+ if(chosen.contains("key"))for(auto [words,rules]:keyMatches(candidates,plain)){
   words.erase(std::remove_if(words.begin(),words.end(),[&](int w){return taken.contains(w);}),words.end());
   if(words.isEmpty())continue;
   for(int w:words){taken.insert(w);keyTaken.insert(w);}matches.append({"key",words,"key."+rules.join(QStringLiteral(",key."))});
@@ -3813,12 +3797,7 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
       for(int k=first-1;k>=0&&k>=first-2&&candidates.at(k).line==line;--k)if(label.match(candidates.at(k).text).hasMatch()||namesPhone(candidates.at(k).text))labelled=true;
       // A label stuck to the number's own word (Tel=44, Tel:44).
       {const auto& w=candidates.at(first).text;qsizetype d=0;while(d<w.size()&&!w.at(d).isDigit()&&w.at(d)!='+'&&w.at(d)!='(')++d;if(d>0&&namesPhone(w.left(d)))labelled=true;}
-      if(versioned&&!labelled)continue;
-      // #2332: two bare space-separated counts (2 or 3 digits then 5 digits, e.g. "707 10312" or
-      // "77 10312" on a KPI card) are no phone without "+", parentheses, a hyphen, a trunk "0", or a
-      // phone label.
-      static const QRegularExpression barePair(R"(^[1-9]\d{1,2} \d{5}$)");
-      if(barePair.match(number).hasMatch()&&!labelled)continue;}
+      if(versioned&&!labelled)continue;}
      // Inside an ISBN's own number ("ISBN 978 4 579 64374 5", "ISBN-13: 978-…"): the words after an
      // ISBN word made of digits and hyphens, up to 13 digits.
      {QSet<int> isbnWords;

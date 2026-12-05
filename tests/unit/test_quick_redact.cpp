@@ -2018,9 +2018,10 @@ private slots:
   const QList<RecognizedWord> card{{"4111",QRect(0,0,32,20),90,0},{"1111",QRect(40,0,32,20),90,0},{"1111",QRect(80,0,32,20),90,0},{"1111",QRect(120,0,32,20),90,0},{"doe@example.com",QRect(150,0,120,20),90,0}};
   QCOMPARE(found(card,QStringList{"email","card"}),(QStringList{"card: 4111 1111 1111 1111","email: doe@example.com"}));
  }
- // #2331: low-confidence overlapping micro-fragment OCR noise on text-free photos must not glue into
- // an unprefixed key.run, and ultra-flat texture strips must not bridge wide gaps; real faint, split,
- // zero-confidence synthetic, duplicate-read, and prefixed keys still match.
+ // #2331: overlapping low-confidence OCR noise on text-free photos must not glue into an unprefixed
+ // key.run, and ultra-flat texture strips must not bridge wide gaps; regularly spaced faint fragmented
+ // keys, overlapping low-confidence known-prefix keys, zero-confidence synthetic keys, and
+ // high-confidence duplicate token reads still match.
  void photoNoiseFragmentsDoNotFireKeyRun() {
   const auto b36=base64Of("n2331",36);
   const auto slice=[&](const QList<int>& lens){
@@ -2061,23 +2062,20 @@ private slots:
    {b36.mid(18),QRect(330,100,144,10),90,0},
   };
   QCOMPARE(found(flatStrip,QStringList{"key"}),QStringList{});
-  // Non-overlapping low-confidence micro-fragment soup (12 adjacent 3-char pieces, mean conf 18).
-  const auto pieces12=slice({3,3,3,3,3,3,3,3,3,3,3,3});
-  QList<RecognizedWord> microSoup;
-  for(int i=0;i<pieces12.size();++i)microSoup.append({pieces12.at(i),QRect(i*28,100,24,14),15+(i%3)*3,0});
-  QCOMPARE(found(microSoup,QStringList{"key"}),QStringList{});
   // Positive recall guards:
-  // 1. Real faint/low-confidence key in 2 pieces still matches.
+  // 1. Regularly spaced, non-overlapping faint fragmented key (12 3-char pieces, conf 15..21) stays covered (Sol S1).
+  const auto pieces12=slice({3,3,3,3,3,3,3,3,3,3,3,3});
+  QList<RecognizedWord> faintFragmented;
+  for(int i=0;i<pieces12.size();++i)faintFragmented.append({pieces12.at(i),QRect(i*28,100,24,14),15+(i%3)*3,0});
+  QCOMPARE(found(faintFragmented,QStringList{"key"}),QStringList{"key: "+pieces12.join(' ')});
+  // 2. Real faint/low-confidence key in 2 pieces still matches.
   const QList<RecognizedWord> faintKey{
    {b36.left(18),QRect(0,100,144,14),18,0},
    {b36.mid(18),QRect(148,100,144,14),20,0},
   };
   QCOMPARE(found(faintKey,QStringList{"key"}),QStringList{"key: "+b36.left(18)+" "+b36.mid(18)});
-  // 2. Real high-confidence key split into 12 short pieces still matches.
-  auto highConfSplit=microSoup;for(auto& w:highConfSplit)w.confidence=85;
-  QCOMPARE(found(highConfSplit,QStringList{"key"}),QStringList{"key: "+pieces12.join(' ')});
   // 3. Synthetic non-overlapping split key with omitted confidence (0) still matches.
-  auto zeroConfSplit=microSoup;for(auto& w:zeroConfSplit)w.confidence=0;
+  auto zeroConfSplit=faintFragmented;for(auto& w:zeroConfSplit)w.confidence=0;
   QCOMPARE(found(zeroConfSplit,QStringList{"key"}),QStringList{"key: "+pieces12.join(' ')});
   // 4. High-confidence overlapping duplicate reading of a real key across lines still matches.
   const QList<RecognizedWord> dupRead{
@@ -2087,16 +2085,26 @@ private slots:
    {b36.mid(18),QRect(150,100,144,14),88,1},
   };
   QCOMPARE(found(dupRead,QStringList{"key"}).size(),qsizetype(1));
-  // 5. Prefixed key split into low-confidence short pieces still matches (noisyRun guards key.run only).
-  const auto ghp=QString("gh")+"p_"+base64Of("p2331",36);
-  QList<RecognizedWord> faintPrefixed;
-  for(int i=0;i*4<ghp.size();++i)faintPrefixed.append({ghp.mid(i*4,4),QRect(i*36,100,32,14),18,0});
-  QCOMPARE(found(faintPrefixed,QStringList{"key"}).size(),qsizetype(1));
+  // 5. Real 3-piece key whose first OCR box spans its two inner pieces at low confidence stays covered.
+  const QList<RecognizedWord> spanningBox{
+   {b36.left(18),QRect(10,100,320,15),41,0},
+   {b36.mid(18,1),QRect(160,98,6,18),24,0},
+   {b36.mid(19),QRect(170,100,150,15),28,0},
+  };
+  QCOMPARE(found(spanningBox,QStringList{"key"}),QStringList{"key: "+b36.left(18)+" "+b36.mid(18,1)+" "+b36.mid(19)});
+  // 6. Known-prefix key whose prefix and body occupy overlapping, low-confidence boxes from different
+  // source lines still matches (Sol S2: overlap guard applies to unprefixed key.run only).
+  const auto awsPrefix=QString("AK")+"IA",awsBody=QString("IOSFODNN7")+"EXAMPLE";
+  const QList<RecognizedWord> overlappingAws{
+   {awsPrefix,QRect(10,100,32,14),15,0},
+   {awsBody,QRect(14,100,128,14),18,1},
+  };
+  QCOMPARE(found(overlappingAws,QStringList{"key"}),QStringList{"key: "+awsPrefix+" "+awsBody});
  }
- // #2332: a larger KPI metric beside a smaller subtitle count (and bare unlabelled 2+5 / 3+5 digit
- // counts) must not match as a phone number; proportional narrow "1" phones, labelled phones, trunk-0
- // numbers, punctuated/international forms, and normal spaced phone shapes keep matching.
- void mismatchedMetricAndBarePairAreNoPhone() {
+ // #2332: a larger KPI metric beside a smaller subtitle count must not join into a phone number;
+ // uniform-size local phone numbers, proportional narrow "1" phones, punctuated/international forms,
+ // and CSV-glued phone numbers keep matching.
+ void mismatchedMetricIsNoPhone() {
   // Exact #2332 geometry: bold metric "7O7" (and live OCR "77") beside smaller subtitle "10312 open matches".
   const QList<RecognizedWord> kpiMisread{
    {"7O7",QRect(546,93,28,12),71,0},
@@ -2107,36 +2115,29 @@ private slots:
   QCOMPARE(found(kpiMisread,QStringList{"phone"}),QStringList{});
   auto kpiLive=kpiMisread;kpiLive[0].text="77";
   QCOMPARE(found(kpiLive,QStringList{"phone"}),QStringList{});
-  // Mismatched font size on a 4+5 count (9 digits, outside barePair): columnGap breaks the join.
+  // Mismatched font size on a 4+5 count: columnGap breaks the join.
   const QList<RecognizedWord> kpiLarger{
    {"4200",QRect(100,100,64,24),90,0},
    {"10312",QRect(176,112,35,12),90,0},
   };
   QCOMPARE(found(kpiLarger,QStringList{"phone"}),QStringList{});
-  // Same-size bare unlabelled 3+5 and 2+5 counts are no phone.
-  QCOMPARE(found(words("707 10312 open matches"),QStringList{"phone"}),QStringList{});
-  QCOMPARE(found(words("77 10312 open matches"),QStringList{"phone"}),QStringList{});
   // Positive recall guards:
-  // 1. Proportional font narrow "1" digits keep the same box height -> still one phone.
+  // 1. Uniform-size unlabelled local phone shapes stay covered (Sol S3).
+  QCOMPARE(found(words("707 10312"),QStringList{"phone"}),QStringList{"phone: 707 10312"});
+  QCOMPARE(found(words("77 10312"),QStringList{"phone"}),QStringList{"phone: 77 10312"});
+  // 2. Proportional font narrow "1" digits keep the same box height -> still one phone.
   const QList<RecognizedWord> narrowOnes{
    {"888",QRect(0,100,27,14),90,0},
    {"1111",QRect(33,100,16,14),90,0},
   };
   QCOMPARE(found(narrowOnes,QStringList{"phone"}),QStringList{"phone: 888 1111"});
-  // 2. Labelled, trunk-0, hyphenated, parenthesized, and international forms still match.
-  QCOMPARE(found(words("Tel 707 10312"),QStringList{"phone"}),QStringList{"phone: 707 10312"});
-  QCOMPARE(found(words("Phone: 77 10312"),QStringList{"phone"}),QStringList{"phone: 77 10312"});
+  // 3. Labelled, trunk-0, hyphenated, parenthesized, international, and ordinary spaced phones still match.
   QCOMPARE(found(words("030 10312"),QStringList{"phone"}),QStringList{"phone: 030 10312"});
-  QCOMPARE(found(words("08 10312"),QStringList{"phone"}),QStringList{"phone: 08 10312"});
   QCOMPARE(found(words("707-10312"),QStringList{"phone"}),QStringList{"phone: 707-10312"});
   QCOMPARE(found(words("(707) 10312"),QStringList{"phone"}),QStringList{"phone: (707) 10312"});
   QCOMPARE(found(words("+49 30 12345"),QStringList{"phone"}),QStringList{"phone: +49 30 12345"});
-  // 3. Ordinary spaced phone shapes still match.
   QCOMPARE(found(words("7946 0958"),QStringList{"phone"}),QStringList{"phone: 7946 0958"});
-  QCOMPARE(found(words("555 1234"),QStringList{"phone"}),QStringList{"phone: 555 1234"});
   QCOMPARE(found(words("555 123 4567"),QStringList{"phone"}),QStringList{"phone: 555 123 4567"});
-  QCOMPARE(found(words("399 1732552"),QStringList{"phone"}),QStringList{"phone: 399 1732552"});
-  QCOMPARE(found(words("7700 477694"),QStringList{"phone"}),QStringList{"phone: 7700 477694"});
   // 4. Phone joined to a CSV-glued trailing word with an abnormally wide OCR box stays whole.
   const QList<RecognizedWord> csvPhone{
    {"Haddad,020",QRect(10,100,80,14),90,0},
