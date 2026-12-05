@@ -114,10 +114,11 @@ QJsonObject installUpdate(const update::Build& build,const InstallOptions& optio
  const auto information=switching?update::switchedUpdateInformation(image.updateInformation,build.channel,options.channel):image.updateInformation;
  if(information.isEmpty()){error={"update_install_unavailable","This AppImage doesn't follow put.gd's "+build.channel+" update permalink, so it can't switch channels",{{"updateInformation",image.updateInformation}}};return {};}
  auto state=appimage::readState(options.stateRoot);
- // An install that is waiting for its restart is finished first.
- const auto pending=state.value("installed").toObject();
- if(!state.value("backup").toObject().isEmpty()&&pending["image"]==image.path&&pending["version"]!=build.version){
-  error={"update_restart_required","An update is already installed. Restart put.gd to finish updating.",{{"installed",pending["version"]}}};return {};
+ // Reconcile an obsolete install record (settled, moved-back backup, or
+ // externally replaced image) before checking whether a restart is still due.
+ appimage::reconcileObsolete(state,image.path,build.version);
+ if(appimage::restartRequired(state,image.path,build.version)){
+  error={"update_restart_required","An update is already installed. Restart put.gd to finish updating.",{{"installed",state.value("installed").toObject()["version"]}}};return {};
  }
 
  // The release's own list, over TLS from the release, is the authority.
@@ -152,7 +153,7 @@ QJsonObject installUpdate(const update::Build& build,const InstallOptions& optio
  if(appimage::sha256(image.path)==expected) {
   state["installed"]=QJsonObject{{"image",image.path},{"version",version},{"previousVersion",build.version},{"channel",options.channel},{"previousChannel",build.channel},
    {"sha256",expected},{"method","none"},{"installedAt",QDateTime::currentDateTimeUtc().toString(Qt::ISODate)}};
-  state["backup"]=QJsonValue();
+  state["backup"]=QJsonValue();state["restored"]=QJsonValue();
   if(appimage::removeStaging(state["staging"].toString()))state["staging"]=QJsonValue();
   appimage::writeState(options.stateRoot,state);
   result["installed"]=true;result["method"]="none";progress("done","none",size,size);
@@ -263,7 +264,7 @@ QJsonObject installUpdate(const update::Build& build,const InstallOptions& optio
  const auto backup=appimage::swap(candidate,image,build.version,error);
  if(error){clearStaging();return {};}
  state=appimage::readState(options.stateRoot);
- state["staging"]=QJsonValue();state["backup"]=backup;
+ state["staging"]=QJsonValue();state["backup"]=backup;state["restored"]=QJsonValue();
  state["installed"]=QJsonObject{{"image",image.path},{"version",version},{"previousVersion",build.version},{"channel",options.channel},{"previousChannel",build.channel},
   {"sha256",expected},{"method",result["method"]},{"downloadedBytes",downloaded},{"reusedBytes",reused},
   {"installedAt",QDateTime::currentDateTimeUtc().toString(Qt::ISODate)}};
