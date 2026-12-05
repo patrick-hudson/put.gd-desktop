@@ -231,16 +231,18 @@ directory=${configured%/*}
 if [ -n "$update_information" ] && [ -d "$directory" ] && private "$directory"; then
     for candidate in "$directory"/putgd-*.AppImage "$directory"/putgd-*.appimage; do
         [ "$candidate" != "$configured" ] || continue
-        version=$(name_version "$candidate") || continue
-        version=$(sortable "$version")
-        if [ -n "$best" ] && [ -n "$best_version" ] && ! newer "$version" "$best_version"; then
-            continue
-        fi
+        fallback_version=$(name_version "$candidate") || continue
         appimage "$candidate" || continue
         [ "$(bounded "$candidate" --appimage-updateinformation 2>/dev/null)" = "$update_information" ] || continue
         [ "$cleanup_only" != true ] || exit 0
-        best=$candidate
-        best_version=$version
+        # An in-place update (#293) keeps the older file name, so ask the verified
+        # image for its actual version and fall back to its file name.
+        version=$(image_version "$candidate") || version=$fallback_version
+        version=$(sortable "$version")
+        if [ -z "$best" ] || [ -z "$best_version" ] || newer "$version" "$best_version"; then
+            best=$candidate
+            best_version=$version
+        fi
     done
     # Gear Lever installs put.gd under put.gd.appimage (or put.gd_<ver>/<n>.appimage,
     # put.gd.appimage_<n>.appimage) and trashes the previous name on Reload metadata (#2337).

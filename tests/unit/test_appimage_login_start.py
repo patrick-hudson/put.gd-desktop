@@ -532,6 +532,12 @@ printf '%s\\0' "$@" > "$PG_COMMAND"
         Path(str(gear) + ".version").write_text("26.1203.8070-nightly\n")
         self.assertStarts(configured, gear)
 
+        # Missing configured: a versioned sibling updated in place (stale filename) beats older put.gd.appimage.
+        self.receipt.unlink()
+        stale = self.image("putgd-26.1203.8060-nightly-x86_64.AppImage", "26.1203.8080-nightly")
+        self.assertStarts(configured, stale)
+        stale.unlink()
+
         # Existing configured: older or equal put.gd.appimage does not override it; newer does.
         self.receipt.unlink()
         Path(str(gear) + ".version").write_text("26.1203.8060-nightly\n")
