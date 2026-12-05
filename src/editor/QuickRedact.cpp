@@ -206,7 +206,26 @@ bool columnGap(const QList<QString>& words,const QList<RecognizedWord>& candidat
  // Words of one line stacked rather than side by side (a wrapped row read as one line) are no column.
  if(b.left()<a.left())return false;
  const auto glyph=[&](int w){return double(candidates.at(w).rect.width())/qMax<qsizetype>(1,words.at(w).size());};
- return b.left()-a.right()>2.5*qMax(glyph(i-1),glyph(i));
+ const double ga=glyph(i-1),gb=glyph(i);
+ if(b.left()-a.right()>2.5*qMax(ga,gb))return true;
+ // #2332: two clean numeric words at clearly different font sizes (a KPI headline metric beside a
+ // smaller subtitle count, "707" beside "10,312") are separate fields, not one phone or card number.
+ // Narrow digits like "1" in a proportional font keep the same box height and top edge, so require
+ // the wider-glyph word to also be taller with a real vertical size or top-edge step, keep glyph
+ // aspect plausible (skip merged multi-word OCR boxes wider than 1.25x their height), and leave
+ // words with letters/punctuation or explicit dialling syntax ("+", "(") intact.
+ const auto& wa=words.at(i-1);const auto& wb=words.at(i);
+ const auto numericToken=[](const QString& w){
+  return hasDigit(w)&&std::all_of(w.cbegin(),w.cend(),[](QChar c){return (c>='0'&&c<='9')||c=='-'||c=='.';});
+ };
+ if(numericToken(wa)&&numericToken(wb)&&a.width()>0&&b.width()>0&&qMin(a.height(),b.height())>=6){
+  const auto& big=ga>=gb?a:b;const auto& small=ga>=gb?b:a;
+  const double gBig=qMax(ga,gb),gSmall=qMin(ga,gb);
+  const int topDrop=small.top()-big.top();
+  if(gBig<=1.25*big.height()&&gBig>=1.45*gSmall&&big.height()>small.height()
+     &&(big.height()*100>=small.height()*135||(topDrop>=2&&topDrop*4>=big.height())))return true;
+ }
+ return false;
 }
 Joined join(const QList<QString>& words,const QList<RecognizedWord>& candidates,bool wrapped,const QString& category,const QSet<int>& full,bool splits=true,bool columns=false) {
  Joined joined;
@@ -543,7 +562,12 @@ bool prefixHead(const QString& word);
 QList<Segment> segments(const QList<int>& line,const QList<QString>& plain,const QList<RecognizedWord>& candidates,bool loose=false,const QSet<int>* skip=nullptr) {
  QList<Segment> out;Segment current;
  const auto close=[&]{if(!current.words.isEmpty())out.append(current);current={};};
- const auto glyph=[&](int w){return double(candidates.at(w).rect.width())/qMax<qsizetype>(1,plain.at(w).size());};
+ // #2331: cap glyph width against box height so ultra-flat photo/ripple texture strips (e.g. 87x10 px
+ // read as "eM") cannot inflate the gap threshold and glue distant fragments across hundreds of pixels.
+ const auto glyph=[&](int w){
+  const auto& r=candidates.at(w).rect;
+  return qMin(double(r.width())/qMax<qsizetype>(1,plain.at(w).size()),1.5*qMax(1,r.height()));
+ };
  for(const int index:line){
   if((skip&&skip->contains(index))||!tokenPiece(plain.at(index),loose)){close();continue;}
   if(!current.words.isEmpty()){
@@ -630,7 +654,7 @@ void findHeads(const Segment& segment) {
 }
 // Marks found in one segment: prefixed tokens first, then the longest hex or
 // base64 run of whole pieces, then whatever is left either side of it.
-void segmentMatches(const Segment& segment,int first,int last,QList<Found>& found) {
+void segmentMatches(const Segment& segment,int first,int last,QList<Found>& found,const QList<RecognizedWord>* candidates=nullptr,bool hasConfidence=false) {
  if(first>last)return;
  const auto text=segment.text.mid(segment.starts.at(first),(last+1<segment.starts.size()?segment.starts.at(last+1):segment.text.size())-segment.starts.at(first));
  // A misread character inside a body reads as a letter for the body's sake,
@@ -747,9 +771,9 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
    while(end<last&&segment.starts.at(end+1)-segment.starts.at(start)<prefix.length*3/2)++end;
    end=qMax(end,pieceAt(segment,base+match.capturedEnd()-1));
   }
-  segmentMatches(segment,first,start-1,found);const int at=base+int(match.capturedStart());
+  segmentMatches(segment,first,start-1,found,candidates,hasConfidence);const int at=base+int(match.capturedStart());
   const bool payload=prefix.dotted&&at>0&&(segment.text.at(at-1)=='.'||segment.text.at(at-1)==',');
-  found.append({start,end,at,prefix.length,prefix.dotted,payload,index});segmentMatches(segment,end+1,last,found);return;
+  found.append({start,end,at,prefix.length,prefix.dotted,payload,index});segmentMatches(segment,end+1,last,found,candidates,hasConfidence);return;
  }
  // Runs of up to 256 characters are tried, so a long line costs little on the
  // interface thread; a longer blob passes on a part of it and is marked whole.
@@ -813,6 +837,32 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
  // without it.
  const bool dated=inPart(c.date,first,last)>0;
  const auto clockIn=[&](int from,int to){return dated&&inPart(c.clock,from,to)>0;};
+ // #2331: guard unprefixed key.run against overlapping photo-noise micro-fragments: six or more short
+ // pieces averaging at most 4 characters (max piece <= 8) with at least two vertex-disjoint adjacent
+ // heavy horizontal box overlaps (more than half of the narrower box) and low confidence (mean < 50,
+ // or no confidence). Requiring disjoint adjacent pairs guarantees no single oversized OCR box (first,
+ // interior, or last) can contribute more than one overlap or suppress a fragmented key; known-prefix
+ // detection runs earlier, and regularly spaced faint fragmented keys have no overlaps.
+ const auto noisyRun=[&](int fromPiece,int toPiece){
+  if(!candidates)return false;
+  const int count=toPiece-fromPiece+1;
+  if(count<6)return false;
+  const int chars=endOf(toPiece)-segment.starts.at(fromPiece);
+  if(chars>count*4)return false;
+  int heavyOverlaps=0,maxPiece=0,confSum=0,used=fromPiece-1;
+  for(int p=fromPiece;p<=toPiece;++p){
+   maxPiece=qMax(maxPiece,endOf(p)-segment.starts.at(p));
+   confSum+=candidates->at(segment.words.at(p)).confidence;
+   if(p-1>used){
+    const auto& prev=candidates->at(segment.words.at(p-1)).rect;
+    const auto& cur=candidates->at(segment.words.at(p)).rect;
+    const int overlap=qMin(prev.right(),cur.right())-qMax(prev.left(),cur.left())+1;
+    const int minWidth=qMin(prev.width(),cur.width());
+    if(overlap>0&&minWidth>0&&overlap*2>minWidth){++heavyOverlaps;used=p;}
+   }
+  }
+  return heavyOverlaps>=2&&maxPiece<=8&&(!hasConfidence||confSum<count*50);
+ };
  int reach=first;
  for(int i=first;i<=last;++i){
   reach=qMax(reach,i);
@@ -824,11 +874,11 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
   if(to-from<=bestLength||to-from<24)break;
   if(!possible(from,to))continue;
   const auto run=segment.text.mid(from,to-from);
-  if((hexRun(run)&&!clockIn(i,j))||(base64Run(run)&&!interfaceText)||repeatedRun(run)){bestFirst=i;bestLast=j;bestLength=to-from;break;}
+  if(((hexRun(run)&&!clockIn(i,j))||(base64Run(run)&&!interfaceText)||repeatedRun(run))&&!noisyRun(i,j)){bestFirst=i;bestLast=j;bestLength=to-from;break;}
   }
  }
  if(bestFirst<0)return;
- segmentMatches(segment,first,bestFirst-1,found);found.append({bestFirst,bestLast,-1,0});segmentMatches(segment,bestLast+1,last,found);
+ segmentMatches(segment,first,bestFirst-1,found,candidates,hasConfidence);found.append({bestFirst,bestLast,-1,0});segmentMatches(segment,bestLast+1,last,found,candidates,hasConfidence);
 }
 bool otherMatch(const QList<int>& words,const QList<QString>& plain,const QList<RecognizedWord>& candidates,QSet<int>* cards=nullptr);
 // #1894: a hex or base64 run that is public or no secret by its shape: a subresource integrity digest
@@ -2282,6 +2332,7 @@ QList<KeyMatch> keyMatches(const QList<RecognizedWord>& candidates,const QList<Q
  static const QRegularExpression begin(QStringLiteral("[-—–~_=.]{2,} ?BEGIN\\b[A-Z0-9 ]*PRIVATE ?KEY")),end(QStringLiteral("[-—–~_=.]{2,} ?END\\b[A-Z0-9 ]*PRIVATE ?KEY"));
  QList<QList<int>> out;QStringList why;
  const auto add=[&](QList<QList<int>> more,const QString& rule){for(auto& words:more){out.append(std::move(words));why.append(rule);}};
+ const bool hasConfidence=std::any_of(candidates.cbegin(),candidates.cend(),[](const RecognizedWord& w){return w.confidence>0;});
  const auto shown=publicWords(lines,plain,candidates);
  // #1897: what a line gives the wrap checks is the same whichever token above reaches it, so it is
  // worked out once: its segments, whether its first holds a card or an address, and that segment's
@@ -2290,7 +2341,7 @@ QList<KeyMatch> keyMatches(const QList<RecognizedWord>& candidates,const QList<Q
  QHash<int,LineFacts> facts;
  // The two costly facts are worked out only when a chain asks for them (Sol on #1902).
  const auto otherOf=[&](LineFacts& f){if(!f.otherDone){f.otherDone=true;f.other=!f.segments.isEmpty()&&otherMatch(f.segments.first().words,plain,candidates);}return f.other;};
- const auto ownOf=[&](LineFacts& f)->const QList<Found>&{if(!f.ownDone){f.ownDone=true;if(!f.segments.isEmpty())segmentMatches(f.segments.first(),0,int(f.segments.first().words.size())-1,f.own);}return f.own;};
+ const auto ownOf=[&](LineFacts& f)->const QList<Found>&{if(!f.ownDone){f.ownDone=true;if(!f.segments.isEmpty())segmentMatches(f.segments.first(),0,int(f.segments.first().words.size())-1,f.own,&candidates,hasConfidence);}return f.own;};
  const auto factsOf=[&](int key)->LineFacts&{
   auto it=facts.find(key);
   if(it==facts.end()){
@@ -2399,7 +2450,7 @@ QList<KeyMatch> keyMatches(const QList<RecognizedWord>& candidates,const QList<Q
   const bool sshPublic=std::any_of(line.cbegin(),line.cend(),[&](int w){static const QRegularExpression ssh(QStringLiteral("^[\"'`\u201C\u2018]?(?:ssh-(?:rsa|ed25519|dss)|ecdsa-sha2-|sk-(?:ssh|ecdsa)-)"));return ssh.match(plain.at(w)).hasMatch();});
   for(int s=0;s<lineSegments.size();++s){
    const auto& segment=lineSegments.at(s);
-   QList<Found> found;segmentMatches(segment,0,int(segment.words.size())-1,found);
+   QList<Found> found;segmentMatches(segment,0,int(segment.words.size())-1,found,&candidates,hasConfidence);
    // Where each "data:" starts in the segment and the one place a data: URI from it can end: past its
    // media type, which runs to the first character outside [a-z/+.-] as the publishable pattern reads it
    // caselessly (ASCII letters, and the long s and Kelvin sign that fold to s and k), then ";base64,".
