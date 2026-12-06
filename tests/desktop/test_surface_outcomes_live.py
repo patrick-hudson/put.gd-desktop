@@ -314,7 +314,7 @@ class LiveOutcomes(unittest.TestCase):
                         admit(ctx)
 
     def test_budgie_and_hyprland_live_are_their_own_golden_on_their_builder(self):
-        budgie, omarchy = 'fedora45-budgie', 'omarchy-hyprland-20261108'
+        budgie, omarchy = 'fedora45-budgie', 'omarchy-hyprland-20261206'
         for host, desktop, package, actual, image, reason in (
                 ('d69', 'fedora-budgie-wayland', 'rpm', 'fedora45-budgie', budgie, 'synthetic lock denied'),
                 ('f44', 'fedora-budgie-wayland', 'rpm', 'fedora45-budgie', budgie, 'synthetic lock denied'),
@@ -325,7 +325,8 @@ class LiveOutcomes(unittest.TestCase):
                 ('d69', 'fedora-budgie-wayland', 'appimage', 'fedora45-budgie', budgie, 'requires an approved guest package/profile'),
                 ('d69', 'fedora-budgie-wayland', 'rpm', 'omarchy-hyprland', budgie, "own lab golden"),
                 # The right profile label on another image is still refused.
-                ('d69', 'fedora-budgie-wayland', 'rpm', 'fedora45-budgie', 'fedora44-budgie', "own lab golden")):
+                ('d69', 'fedora-budgie-wayland', 'rpm', 'fedora45-budgie', 'fedora44-budgie', "own lab golden"),
+                ('m74', 'omarchy-hyprland-wayland', 'appimage', 'omarchy-hyprland', 'omarchy-hyprland-20261108', "own lab golden")):
             image, off = image.split('/')[0], image.endswith('/off')
             with self.subTest(host=host, desktop=desktop, package=package, actual=actual, image=image, off=off):
                 report = json.dumps(dict(historyOff=off, reason='' if off else 'a clipboard history watcher still runs'))
@@ -349,7 +350,7 @@ class LiveOutcomes(unittest.TestCase):
             slot.mkdir(parents=True)
             (slot/'session').write_text('synthetic-session\n')
             (slot/'owner.json').write_text(json.dumps({'run': str(run)}))
-            image = Path(home)/'work/put.gd/work/lab-images/omarchy-hyprland-20261108/image.qcow2'
+            image = Path(home)/'work/put.gd/work/lab-images/omarchy-hyprland-20261206/image.qcow2'
             for off, reason in ((False, 'history is not verified off'), (True, 'private app root must be on guest tmpfs')):
                 with self.subTest(off=off):
                     report = json.dumps(dict(historyOff=off, reason='' if off else 'a clipboard history watcher still runs'))
