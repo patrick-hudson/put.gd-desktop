@@ -84,6 +84,7 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
  if(!profiles.contains(profileId)) {reply({"profile_not_found","Save the destination first.",{}},{});return;}
  const auto profile=profiles[profileId];const auto reference=profile["credentials"].toObject();
  if(kind=="createFolder"&&profile["provider"]!="sftp"&&input["name"].toString().size()>255){reply(invalid(),{});return;}
+ if(kind=="signOut"&&profile["provider"]!="google-drive"&&!input.isEmpty()){reply({"invalid_request","Only Google Drive destinations support sign-out options.",{}},{});return;}
  const auto key=activeKey(profileId,kind);
  // Destinations can share one keychain entry: a store (or Clear) reads, merges and writes it
  // whole, so only one at a time per entry, from the read through the write (#1890).
@@ -161,9 +162,51 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
    };
    const auto cached=credentials_.cached(profileId,reference);
    QStringList untyped;for(const auto& name:std::as_const(names))if(!typed.contains(name))untyped.append(name);
+   // Google Drive (#2349): coordinate client-only saves with CredentialStore generations so a
+   // queued save cannot overwrite a freshly rotated OAuth refresh session with an older snapshot.
+   struct GDriveCommit : std::enable_shared_from_this<GDriveCommit> {
+    QPointer<SetupService> service;
+    CredentialStore* store=nullptr;
+    QString profileId;
+    QJsonObject reference;
+    std::function<QStringList(const std::optional<Credentials>&,Credentials&)> merge;
+    std::function<void(Error)> complete;
+    std::shared_ptr<std::atomic_bool> cancelled;
+    void run(std::optional<Credentials> base,int retriesLeft) {
+     if(!service)return;
+     if(cancelled&&cancelled->load()){complete({"cancelled","Cancelled. Credentials weren't changed.",{}});return;}
+     Credentials merged;
+     if(const auto missing=merge(base,merged);!missing.isEmpty()){
+      complete({"credential_incomplete","Enter all required secrets for this destination, or select Unlock saved credentials first.",{{"missing",QJsonArray::fromStringList(missing)}}});
+      return;
+     }
+     if(merged.values.isEmpty()){complete({"credential_invalid","This destination has no secret values to store",{}});return;}
+     if(!base){store->save(profileId,reference,std::move(merged),complete);return;}
+     auto self=shared_from_this();
+     store->updateIfGeneration(profileId,reference,base->generation,std::move(merged),
+      [self=std::move(self),retriesLeft](Error e,quint64){
+       if(!self->service)return;
+       if(!e){self->complete({});return;}
+       if(self->cancelled&&self->cancelled->load()){self->complete({"cancelled","Cancelled. Credentials weren't changed.",{}});return;}
+       if(e.code==QLatin1String("credential_stale")&&!e.details["durableWriteCommitted"].toBool()&&retriesLeft>0){
+        if(const auto latest=self->store->cached(self->profileId,self->reference)){
+         self->run(latest,retriesLeft-1);
+         return;
+        }
+       }
+       self->complete(std::move(e));
+      });
+    }
+   };
+   const auto commitGDrive=[guarded,store=&credentials_,profileId,reference,merge,complete,cancelled=cancellations_.value(id)](std::optional<Credentials> base){
+    auto commit=std::make_shared<GDriveCommit>();
+    commit->service=guarded;commit->store=store;commit->profileId=profileId;commit->reference=reference;
+    commit->merge=merge;commit->complete=complete;commit->cancelled=cancelled;
+    commit->run(std::move(base),3);
+   };
    // Both SFTP secrets (or Google Drive client + session) live in one keychain entry: one stored alone keeps the other.
    if(optionalNamed&&reference["mode"]=="keychain"&&!cached&&!untyped.isEmpty()) {
-    credentials_.unlock(profileId,reference,[guarded,profileId,reference,merge,untyped,complete,storedBefore,gdrive,cancelled=cancellations_.value(id)](Error error){
+    credentials_.unlock(profileId,reference,[guarded,profileId,reference,merge,untyped,complete,storedBefore,gdrive,commitGDrive,cancelled=cancellations_.value(id)](Error error){
      if(!guarded)return;
      // setup.cancel while the entry was being read: nothing is written.
      if(cancelled&&cancelled->load()){complete({"cancelled","Cancelled. Credentials weren't changed.",{}});return;}
@@ -177,11 +220,14 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
        {{"missing",QJsonArray::fromStringList(untyped)}}});
       return;
      }
-     Credentials merged;merge(error?std::nullopt:guarded->credentials_.cached(profileId,reference),merged);
+     const auto loaded=error?std::nullopt:guarded->credentials_.cached(profileId,reference);
+     if(gdrive){commitGDrive(loaded);return;}
+     Credentials merged;merge(loaded,merged);
      guarded->credentials_.save(profileId,reference,std::move(merged),complete);
     });
     return;
    }
+   if(gdrive){commitGDrive(cached);return;}
    if(const auto missing=merge(cached,value);!missing.isEmpty()) {complete({"credential_incomplete","Enter all required secrets for this destination, or select Unlock saved credentials first.",{{"missing",QJsonArray::fromStringList(missing)}}});return;}
    if(value.values.isEmpty()) {complete({"credential_invalid","This destination has no secret values to store",{}});return;}
   }else value={input["accessKey"].toString(),input["secretKey"].toString(),input["sessionToken"].toString()};

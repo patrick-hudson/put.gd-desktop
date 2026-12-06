@@ -44,6 +44,11 @@ class State:
         self.fail_next_perm_list_503 = False
         self.fail_next_perm_delete_404_keep = False
         self.force_list_page_size = 0
+        self.hold_next_refresh = False
+        self.refresh_waiting = False
+        self.refresh_release = threading.Event()
+        self.last_rotated_refresh_token = ""
+        self.files_list_count = 0
         self.root_get_calls = 0
         self.refresh_count = 0
         self.upload_count = 0
@@ -197,6 +202,9 @@ def make_handler(state: State):
                             "abortedUploads": list(state.aborted_uploads),
                             "rootGetCalls": state.root_get_calls,
                             "refreshCount": state.refresh_count,
+                            "refreshWaiting": state.refresh_waiting,
+                            "lastRotatedRefreshToken": state.last_rotated_refresh_token,
+                            "filesListCount": state.files_list_count,
                             "uploadCount": state.upload_count,
                             "permissionCreateCount": state.permission_create_count,
                             "fileIds": list(state.files.keys()),
@@ -259,6 +267,7 @@ def make_handler(state: State):
                 q = qs.get("q", [""])[0]
                 pt = int(qs.get("pageToken", ["0"])[0] or "0")
                 with state.lock:
+                    state.files_list_count += 1
                     matched = parse_drive_query(q, list(state.files.values()))
                     matched.sort(key=lambda item: item["name"])
                     page_sz = state.force_list_page_size if state.force_list_page_size > 0 else len(matched) + 1
@@ -311,12 +320,25 @@ def make_handler(state: State):
             qs = urllib.parse.parse_qs(parsed.query)
             raw = self.read_body()
 
+            if path == "/__admin/releaseRefresh":
+                with state.lock:
+                    state.refresh_release.set()
+                self.send_json(200, {"ok": True})
+                return
+
             # Admin mutations for tests.
             if path == "/__admin/config":
                 cfg = json.loads(raw.decode("utf-8"))
                 with state.lock:
                     if "account" in cfg:
                         state.account.update(cfg["account"])
+                    if "clientSecret" in cfg:
+                        state.client_secret = str(cfg["clientSecret"])
+                    if "holdNextRefresh" in cfg:
+                        state.hold_next_refresh = bool(cfg["holdNextRefresh"])
+                        if state.hold_next_refresh:
+                            state.refresh_release.clear()
+                            state.refresh_waiting = False
                     if "rotateRefreshNext" in cfg:
                         state.rotate_refresh_next = bool(cfg["rotateRefreshNext"])
                     if "failNextAuthOnce" in cfg:
@@ -418,6 +440,16 @@ def make_handler(state: State):
 
                 if grant == "refresh_token":
                     rt = form.get("refresh_token", [""])[0]
+                    should_hold = False
+                    with state.lock:
+                        if state.hold_next_refresh:
+                            state.hold_next_refresh = False
+                            state.refresh_waiting = True
+                            should_hold = True
+                    if should_hold:
+                        state.refresh_release.wait(timeout=15.0)
+                        with state.lock:
+                            state.refresh_waiting = False
                     with state.lock:
                         if state.fail_next_refresh:
                             state.fail_next_refresh = False
@@ -432,6 +464,7 @@ def make_handler(state: State):
                         if state.rotate_refresh_next:
                             state.rotate_refresh_next = False
                             new_rt = "1//refresh-rot-" + uuid.uuid4().hex
+                            state.last_rotated_refresh_token = new_rt
                             state.refresh_tokens[new_rt] = {"account_id": info["account_id"], "active": True}
                             info["active"] = False
                         effective_rt = new_rt or rt

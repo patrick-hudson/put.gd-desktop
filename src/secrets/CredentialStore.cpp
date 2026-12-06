@@ -220,7 +220,8 @@ void CredentialStore::save(const QString& profile, const QJsonObject& reference,
             QMutexLocker lock(&mutex_);
             if (erased_.value(key) != erasedBefore) {
                 lock.unlock();
-                reply({"credential_setup_required", "These credentials were removed while put.gd was saving them", {}});
+                reply({"credential_setup_required", "These credentials were removed while put.gd was saving them",
+                       {{"durableWriteCommitted", false}}});
                 done();
                 return;
             }
@@ -237,8 +238,10 @@ void CredentialStore::save(const QString& profile, const QJsonObject& reference,
                       // Erased (a sign-out) while this store was in flight: what it stored is not kept.
                       QMutexLocker lock(&mutex_);
                       if (erased_.value(key) != erasedBefore) {
+                          const bool eraseQueued = pendingErases_.value(key) > 0;
                           lock.unlock();
-                          reply({"credential_setup_required", "These credentials were removed while put.gd was saving them", {}});
+                          reply({"credential_setup_required", "These credentials were removed while put.gd was saving them",
+                                 {{"durableWriteCommitted", true}, {"eraseQueued", eraseQueued}}});
                           done();
                           return;
                       }
@@ -266,7 +269,8 @@ void CredentialStore::updateIfGeneration(const QString& profile, const QJsonObje
         const auto it = cache_.constFind(key);
         if (it == cache_.cend() || it->generation != expectedGeneration) {
             lock.unlock();
-            reply({"credential_stale", "Credentials changed before the refreshed session could be saved.", {}}, 0);
+            reply({"credential_stale", "Credentials changed before the refreshed session could be saved.",
+                   {{"durableWriteCommitted", false}}}, 0);
             return;
         }
         const quint64 committedGen = ++generation_;
@@ -287,7 +291,8 @@ void CredentialStore::updateIfGeneration(const QString& profile, const QJsonObje
         const auto it = cache_.constFind(key);
         if (it == cache_.cend() || it->generation != expectedGeneration) {
             lock.unlock();
-            reply({"credential_stale", "Credentials changed before the refreshed session could be saved.", {}}, 0);
+            reply({"credential_stale", "Credentials changed before the refreshed session could be saved.",
+                   {{"durableWriteCommitted", false}}}, 0);
             return;
         }
         erasedBefore = erased_.value(key);
@@ -298,7 +303,8 @@ void CredentialStore::updateIfGeneration(const QString& profile, const QJsonObje
             const auto it = cache_.constFind(key);
             if (erased_.value(key) != erasedBefore || it == cache_.cend() || it->generation != expectedGeneration) {
                 lock.unlock();
-                reply({"credential_stale", "Credentials changed before the refreshed session could be saved.", {}}, 0);
+                reply({"credential_stale", "Credentials changed before the refreshed session could be saved.",
+                       {{"durableWriteCommitted", false}}}, 0);
                 done();
                 return;
             }
@@ -316,8 +322,11 @@ void CredentialStore::updateIfGeneration(const QString& profile, const QJsonObje
                       QMutexLocker lock(&mutex_);
                       const auto it = cache_.constFind(key);
                       if (erased_.value(key) != erasedBefore || it == cache_.cend() || it->generation != expectedGeneration) {
+                          const bool eraseQueued = pendingErases_.value(key) > 0;
                           lock.unlock();
-                          reply({"credential_stale", "Credentials changed while put.gd was saving the refreshed session.", {}}, 0);
+                          reply({"credential_stale",
+                                 "The system keychain was updated, but cached credentials changed before the update could be committed.",
+                                 {{"durableWriteCommitted", true}, {"eraseQueued", eraseQueued}}}, 0);
                           done();
                           return;
                       }
@@ -348,14 +357,16 @@ void CredentialStore::write(const QString& name, const QByteArray& bytes, const 
             QMutexLocker lock(&mutex_);
             if (erased_.value(key) != erasedBefore) {
                 lock.unlock();
-                reply({"credential_setup_required", "These credentials were removed while put.gd was saving them", {}});
+                reply({"credential_setup_required", "These credentials were removed while put.gd was saving them",
+                       {{"durableWriteCommitted", false}}});
                 return;
             }
             if (expectedGeneration) {
                 const auto it = cache_.constFind(key);
                 if (it == cache_.cend() || it->generation != *expectedGeneration) {
                     lock.unlock();
-                    reply({"credential_stale", "Credentials changed before the refreshed session could be saved.", {}});
+                    reply({"credential_stale", "Credentials changed before the refreshed session could be saved.",
+                           {{"durableWriteCommitted", false}}});
                     return;
                 }
             }
@@ -377,12 +388,21 @@ void CredentialStore::erase(const QString& profile, const QJsonObject& reference
         reply({});
         return;
     }
+    {
+        QMutexLocker lock(&mutex_);
+        ++pendingErases_[key];
+    }
     const auto name = reference["reference"].toString();
-    enqueueKeychain(key, [this, name, reply = std::move(reply)](std::function<void()> done) mutable {
+    enqueueKeychain(key, [this, key, name, reply = std::move(reply)](std::function<void()> done) mutable {
         auto* job = new QKeychain::DeletePasswordJob("putgd", this);
         job->setInsecureFallback(false);
         job->setKey(name);
-        connect(job, &QKeychain::Job::finished, this, [reply = std::move(reply), done = std::move(done)](QKeychain::Job* base) mutable {
+        connect(job, &QKeychain::Job::finished, this, [this, key, reply = std::move(reply), done = std::move(done)](QKeychain::Job* base) mutable {
+            {
+                QMutexLocker lock(&mutex_);
+                auto it = pendingErases_.find(key);
+                if (it != pendingErases_.end() && --(*it) <= 0) pendingErases_.erase(it);
+            }
             reply(base->error() == QKeychain::EntryNotFound ? Error{} : storeError(base));
             done();
         });

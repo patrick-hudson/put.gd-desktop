@@ -599,6 +599,8 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
    validInput=p["input"].isObject();
    if(validInput&&optionalInput) {
     const auto obj=p["input"].toObject();
+    // Provider-specific sign-out options (localOnly, eraseAll) are further validated against
+    // the saved profile's provider in SetupService::start before any sign-out job starts.
     for(auto it=obj.begin();it!=obj.end();++it)
      if((it.key()!="localOnly"&&it.key()!="eraseAll")||!it.value().isBool()){validInput=false;break;}
    }

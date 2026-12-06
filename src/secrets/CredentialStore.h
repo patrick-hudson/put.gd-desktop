@@ -36,7 +36,11 @@ public:
     // Keychain operations for the same key run serially on CredentialStore's thread and
     // re-check generation before starting, before retrying, and after completion.
     // Replies with the exact committed generation on success, or fails with credential_stale
-    // (committedGeneration = 0) without updating cache if generation changed.
+    // (committedGeneration = 0) without updating cache if generation changed. When a keychain
+    // write was skipped before reaching the secret store, error.details["durableWriteCommitted"]
+    // is false; if the durable keychain write already succeeded before cache commit detected
+    // staleness, error.details["durableWriteCommitted"] is true and error.details["eraseQueued"]
+    // reports whether a queued erase() will remove that written entry next.
     virtual void updateIfGeneration(const QString& profileId, const QJsonObject& reference, quint64 expectedGeneration,
                                     Credentials, std::function<void(Error, quint64 committedGeneration)>);
     // Removes what save stored: the cached values at once, and the secret-store entry
@@ -56,6 +60,8 @@ private:
     QHash<QString, Credentials> cache_;
     // Erasures per cache key: a keychain read that started before one never fills the cache after it.
     QHash<QString, quint64> erased_;
+    // In-flight/queued keychain DeletePasswordJob counts per cache key (under mutex_).
+    QHash<QString, int> pendingErases_;
     quint64 generation_ = 0;
     // Per-key FIFO serialization for asynchronous QKeychain jobs on this object's thread.
     QHash<QString, QQueue<std::function<void(std::function<void()>)>>> keychainQueue_;

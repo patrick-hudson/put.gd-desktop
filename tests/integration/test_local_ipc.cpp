@@ -1,5 +1,7 @@
 #include "fixtures/U2Fixtures.h"
 #include "app/LocalServer.h"
+#include "app/SetupService.h"
+#include "secrets/CredentialStore.h"
 #include <QLocalSocket>
 #include <QElapsedTimer>
 #include <QFileInfo>
@@ -157,6 +159,78 @@ private slots:
   const int fd=::socket(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC,0);QVERIFY(fd>=0);const int result=::bind(fd,reinterpret_cast<sockaddr*>(&address),sizeof(address));::close(fd);QCOMPARE(result,0);
   ProviderRegistry providers;SettingsService settings(d.filePath("config.json"));Source source;OperationService operations(d.filePath("data"),settings,providers,source);HistoryService history(operations);LocalServer server(settings,operations,history);QVERIFY(server.listen(runtime));
   QLocalSocket client;client.connectToServer(server.socketPath());QVERIFY(client.waitForConnected(1000));client.write(request(server.socketPath()));QVERIFY(client.waitForBytesWritten(1000));QVERIFY(QJsonDocument::fromJson(receive(client)).object()["ok"].toBool());
+ }
+ // #2349 Item 1: setup.signOut rejects Google Drive-only options (localOnly, eraseAll) for
+ // non-Drive providers before starting any sign-out job, while preserving no-input sign-out
+ // for non-Drive providers and allowing both options for Google Drive.
+ void signOutRejectsDriveOnlyOptionsForNonDriveProviders() {
+  QTemporaryDir d;
+  ProviderRegistry providers;
+  SettingsService settings(d.filePath("config.json"),[](const QString&,const QJsonObject&){return Error{};});
+  auto doc=Settings::defaults();
+  const QJsonObject sessRef{{"mode","session"},{"reference",QJsonValue::Null}};
+  doc["profiles"]=QJsonArray{
+   QJsonObject{{"id","nc"},{"label","Nextcloud"},{"provider","nextcloud"},{"settings",QJsonObject{}},{"credentials",sessRef}},
+   QJsonObject{{"id","wd"},{"label","WebDAV"},{"provider","webdav"},{"settings",QJsonObject{}},{"credentials",sessRef}},
+   QJsonObject{{"id","pd"},{"label","Proton"},{"provider","proton-drive"},{"settings",QJsonObject{}},{"credentials",sessRef}},
+   QJsonObject{{"id","gd"},{"label","Drive"},{"provider","google-drive"},{"settings",QJsonObject{}},{"credentials",sessRef}}
+  };
+  QVERIFY(!settings.save(doc,{}).error);
+  Source source;
+  OperationService operations(d.filePath("data"),settings,providers,source);
+  HistoryService history(operations);
+  CredentialStore credentials;
+  SetupService setup(settings,credentials,{});
+  QStringList startedProfiles;
+  QList<QJsonObject> startedInputs;
+  setup.setProviderSetup([&](const QString& kind,const Destination& dest,const QJsonObject& input,JsonReply finish,std::function<void(QJsonObject)>){
+   if(kind=="signOut"){startedProfiles.append(dest.profileId);startedInputs.append(input);}
+   finish({},{{"revoked",false}});
+  });
+  LocalServer server(settings,operations,history);
+  server.setSetupService(&setup);
+  QVERIFY(server.listen(d.filePath("runtime")));
+
+  auto callSignOut=[&](const QString& profileId,std::optional<QJsonObject> input) -> QJsonObject {
+   QJsonObject params{{"profileId",profileId},{"expectedRevision",settings.revision()}};
+   if(input)params["input"]=*input;
+   const QByteArray frame=QJsonDocument(QJsonObject{{"schemaVersion",1},{"requestId","so-"+profileId},{"session",server.socketPath()},{"method","setup.signOut"},{"params",params}}).toJson(QJsonDocument::Compact)+'\n';
+   QLocalSocket client;client.connectToServer(server.socketPath());
+   if(!client.waitForConnected(1000))return {};
+   client.write(frame);
+   if(!client.waitForBytesWritten(1000))return {};
+   return QJsonDocument::fromJson(receive(client)).object();
+  };
+
+  // Non-Drive providers must reject localOnly and eraseAll before starting any setup job.
+  for(const QString& pid : {QStringLiteral("nc"),QStringLiteral("wd"),QStringLiteral("pd")}) {
+   const auto rLocalTrue=callSignOut(pid,QJsonObject{{"localOnly",true}});
+   QVERIFY(!rLocalTrue["ok"].toBool());
+   QCOMPARE(rLocalTrue["error"].toObject()["code"].toString(),QString("invalid_request"));
+   const auto rLocalFalse=callSignOut(pid,QJsonObject{{"localOnly",false}});
+   QVERIFY(!rLocalFalse["ok"].toBool());
+   QCOMPARE(rLocalFalse["error"].toObject()["code"].toString(),QString("invalid_request"));
+   const auto rErase=callSignOut(pid,QJsonObject{{"eraseAll",true}});
+   QVERIFY(!rErase["ok"].toBool());
+   QCOMPARE(rErase["error"].toObject()["code"].toString(),QString("invalid_request"));
+  }
+  QVERIFY(startedProfiles.isEmpty());
+
+  // Existing no-input sign-out still works for Nextcloud, WebDAV, and Proton Drive.
+  for(const QString& pid : {QStringLiteral("nc"),QStringLiteral("wd"),QStringLiteral("pd")}) {
+   const auto rOk=callSignOut(pid,std::nullopt);
+   QVERIFY2(rOk["ok"].toBool(),qPrintable(QJsonDocument(rOk).toJson(QJsonDocument::Compact)));
+   QCoreApplication::processEvents();
+  }
+  QCOMPARE(startedProfiles,QStringList({"nc","wd","pd"}));
+
+  // Google Drive still accepts both localOnly and eraseAll options.
+  const auto rGd=callSignOut(QStringLiteral("gd"),QJsonObject{{"localOnly",true},{"eraseAll",false}});
+  QVERIFY2(rGd["ok"].toBool(),qPrintable(QJsonDocument(rGd).toJson(QJsonDocument::Compact)));
+  QCoreApplication::processEvents();
+  QCOMPARE(startedProfiles.last(),QString("gd"));
+  QCOMPARE(startedInputs.last()["localOnly"].toBool(),true);
+  QCOMPARE(startedInputs.last()["eraseAll"].toBool(),false);
  }
 #endif
 };
