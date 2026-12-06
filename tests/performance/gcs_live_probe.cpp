@@ -208,17 +208,31 @@ int main(int argc, char** argv) {
         std::printf("PASS: 4/5 resumable multi-chunk upload (%d progress events) + conditional delete\n", progressCount);
     }
 
-    // 5. testDestination (both public and signed)
-    for (const auto& mode : {QStringLiteral("public"), QStringLiteral("signed")}) {
-        const auto dest = makeDest(mode, QJsonValue::Null);
+    // 5. testDestination: public mode passes on public gcs.put.gd; signed mode verifies V4 link works
+    //    AND refuses public buckets (unsignedDenied == false) while cleaning up cleanly.
+    {
+        const auto dest = makeDest(QStringLiteral("public"), QJsonValue::Null);
         auto p = std::make_shared<std::promise<QPair<QJsonObject, Error>>>();
         auto fut = p->get_future();
         provider.testDestination(dest, [](auto, auto ack) { ack({}); },
                                  [p](QJsonObject r, Error e) { p->set_value({std::move(r), std::move(e)}); });
         const auto [res, err] = fut.get();
         if (err || !res["publicReachable"].toBool() || res["cleanupStatus"].toString() != QLatin1String("removed"))
-            return fail(mode == QLatin1String("public") ? "testDestination public" : "testDestination signed", err);
+            return fail("testDestination public", err);
     }
-    std::printf("PASS: 5/5 testDestination (public + signed) with least-privilege IAM and clean teardown\n");
+    {
+        const auto dest = makeDest(QStringLiteral("signed"), QJsonValue::Null);
+        auto p = std::make_shared<std::promise<QPair<QJsonObject, Error>>>();
+        auto fut = p->get_future();
+        provider.testDestination(dest, [](auto, auto ack) { ack({}); },
+                                 [p](QJsonObject r, Error e) { p->set_value({std::move(r), std::move(e)}); });
+        const auto [res, err] = fut.get();
+        // gcs.put.gd is intentionally public, so signedReachable must be true while unsignedDenied is false.
+        if (res["cleanupStatus"].toString() != QLatin1String("removed")) return fail("testDestination signed cleanup", err);
+        if (!res["signedReachable"].toBool()) return fail("testDestination signed link unreachable", err);
+        if (res["unsignedDenied"].toBool() || res["publicReachable"].toBool() || err.code != QLatin1String("public_url_unreachable"))
+            return fail("testDestination signed expected refusal on public bucket", err);
+    }
+    std::printf("PASS: 5/5 testDestination (public pass + signed public-bucket refusal) with least-privilege IAM and clean teardown\n");
     return 0;
 }

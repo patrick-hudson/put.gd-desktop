@@ -17,6 +17,28 @@ bool serviceUrl(const QJsonValue& value) {
     return url.scheme() == QLatin1String("http") && loopbackHost(url.host());
 }
 
+// Authenticated GCS API requests only ever talk to the official GCS origin (or a literal
+// loopback HTTP test fixture), preventing OAuth access-token exfiltration to arbitrary hosts.
+bool allowedApiUrl(const QJsonValue& value) {
+    if (!value.isString()) return false;
+    const QUrl url(value.toString(), QUrl::StrictMode);
+    if (!url.isValid() || url.host().isEmpty() || !url.userInfo().isEmpty() || url.hasQuery() || url.hasFragment()) return false;
+    const auto path = url.path();
+    if (!path.isEmpty() && path != QLatin1String("/")) return false;
+    if (url.scheme() == QLatin1String("https")) {
+        return url.host().compare(QLatin1String("storage.googleapis.com"), Qt::CaseInsensitive) == 0 &&
+               (url.port() == -1 || url.port() == 443);
+    }
+    return url.scheme() == QLatin1String("http") && loopbackHost(url.host());
+}
+
+bool hasDotSegment(const QString& path) {
+    for (const auto& segment : path.split(QLatin1Char('/'))) {
+        if (segment == QLatin1String(".") || segment == QLatin1String("..")) return true;
+    }
+    return false;
+}
+
 bool integer(const QJsonValue& value, double low, double high) {
     const auto number = value.toDouble(-1);
     return value.isDouble() && number >= low && number <= high && number == double(qint64(number));
@@ -61,6 +83,21 @@ bool isLoopbackUrl(const QString& urlText) {
     return url.isValid() && url.scheme() == QLatin1String("http") && loopbackHost(url.host());
 }
 
+QString canonicalApiUrl(const QJsonObject& settings) {
+    QUrl url(settings["apiUrl"].toString(QStringLiteral("https://storage.googleapis.com")), QUrl::StrictMode);
+    if (!url.isValid()) return QStringLiteral("https://storage.googleapis.com");
+    url.setScheme(url.scheme().toLower());
+    url.setHost(url.host().toLower());
+    if ((url.scheme() == QLatin1String("https") && url.port() == 443) ||
+        (url.scheme() == QLatin1String("http") && url.port() == 80)) {
+        url.setPort(-1);
+    }
+    url.setPath(QString());
+    url.setQuery(QString());
+    url.setFragment(QString());
+    return url.toString(QUrl::FullyEncoded);
+}
+
 bool validBucketName(const QString& name) {
     const auto bytes = name.toUtf8();
     const bool dotted = name.contains(QLatin1Char('.'));
@@ -95,10 +132,9 @@ Error validateSettings(const QJsonObject& s) {
     static const QRegularExpression control(QStringLiteral("[\\x00-\\x1f\\x7f\\\\]"));
     if (!s["objectPrefix"].isString() || prefix.toUtf8().size() > 900 || prefix.startsWith(QLatin1Char('/')) ||
         prefix.contains(control) || prefix.contains(QLatin1String("//")) ||
-        prefix == QLatin1String(".") || prefix == QLatin1String("..") ||
-        prefix.startsWith(QLatin1String(".well-known/acme-challenge/")))
+        hasDotSegment(prefix) || prefix.startsWith(QLatin1String(".well-known/acme-challenge/")))
         return bad(QStringLiteral("Folder in bucket is too long or has unsupported characters."), QStringLiteral("objectPrefix"));
-    if (!serviceUrl(s["apiUrl"])) return bad(QStringLiteral("the API address must be an HTTPS URL."), QStringLiteral("apiUrl"));
+    if (!allowedApiUrl(s["apiUrl"])) return bad(QStringLiteral("the API address must be https://storage.googleapis.com."), QStringLiteral("apiUrl"));
     const auto mode = s["linkMode"].toString();
     if (mode != QLatin1String("public") && mode != QLatin1String("signed"))
         return bad(QStringLiteral("links are public or signed."), QStringLiteral("linkMode"));
@@ -120,7 +156,7 @@ QJsonObject diagnosticSettings(const QJsonObject& settings) {
             {"linkValidityDays", settings["linkValidityDays"]},
             {"publicUrlBaseSet", settings["publicUrlBase"].isString() && !settings["publicUrlBase"].toString().isEmpty()},
             {"storageClass", settings["storageClass"]},
-            {"customApiUrl", settings["apiUrl"].toString() != QLatin1String("https://storage.googleapis.com")},
+            {"customApiUrl", canonicalApiUrl(settings) != QLatin1String("https://storage.googleapis.com")},
             {"connectTimeoutMs", settings["connectTimeoutMs"]},
             {"requestTimeoutMs", settings["requestTimeoutMs"]}};
 }
@@ -134,7 +170,7 @@ QString objectName(const QJsonObject& settings, const QString& candidate) {
 bool validObjectName(const QString& name) {
     const auto bytes = name.toUtf8();
     if (bytes.isEmpty() || bytes.size() > maximumNameBytes) return false;
-    if (name == QLatin1String(".") || name == QLatin1String("..") || name.startsWith(QLatin1String(".well-known/acme-challenge/"))) return false;
+    if (hasDotSegment(name) || name.startsWith(QLatin1String(".well-known/acme-challenge/"))) return false;
     for (const QChar c : name) {
         if (c == QLatin1Char('\r') || c == QLatin1Char('\n') || c == QChar(0)) return false;
     }
@@ -173,9 +209,7 @@ QString publicUrl(const QJsonObject& settings, const QString& name) {
         !settings["publicUrlBase"].toString().isEmpty()) {
         base = settings["publicUrlBase"].toString();
     } else {
-        base = settings["apiUrl"].toString(QStringLiteral("https://storage.googleapis.com"));
-        while (base.endsWith(QLatin1Char('/'))) base.chop(1);
-        base += QLatin1Char('/') + rfc3986Encode(settings["bucket"].toString());
+        base = canonicalApiUrl(settings) + QLatin1Char('/') + rfc3986Encode(settings["bucket"].toString());
     }
     while (base.endsWith(QLatin1Char('/'))) base.chop(1);
     return base + QLatin1Char('/') + encodeObjectPath(name);

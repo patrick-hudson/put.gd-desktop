@@ -102,9 +102,21 @@ private slots:
         QCOMPARE(gcs::validateSettings(s).details["field"].toString(), QString("publicUrlBase"));
         s["publicUrlBase"] = QJsonValue::Null;
 
-        // API URL rejects non-loopback HTTP.
+        // API URL allows only official GCS origin (https://storage.googleapis.com) or loopback HTTP fixture.
         s["apiUrl"] = "http://storage.googleapis.com";
         QCOMPARE(gcs::validateSettings(s).details["field"].toString(), QString("apiUrl"));
+        s["apiUrl"] = "https://evil.example.com";
+        QCOMPARE(gcs::validateSettings(s).details["field"].toString(), QString("apiUrl"));
+        s["apiUrl"] = "https://storage.googleapis.com:8443";
+        QCOMPARE(gcs::validateSettings(s).details["field"].toString(), QString("apiUrl"));
+        s["apiUrl"] = "https://storage.googleapis.com/custom";
+        QCOMPARE(gcs::validateSettings(s).details["field"].toString(), QString("apiUrl"));
+        s["apiUrl"] = "https://storage.googleapis.com/";
+        QVERIFY(!gcs::validateSettings(s));
+        QCOMPARE(gcs::canonicalApiUrl(s), QString("https://storage.googleapis.com"));
+        s["apiUrl"] = "HTTPS://STORAGE.GOOGLEAPIS.COM:443/";
+        QVERIFY(!gcs::validateSettings(s));
+        QCOMPARE(gcs::canonicalApiUrl(s), QString("https://storage.googleapis.com"));
         s["apiUrl"] = "http://127.0.0.1:9999";
         QVERIFY(!gcs::validateSettings(s));
         s["apiUrl"] = "https://storage.googleapis.com";
@@ -118,15 +130,24 @@ private slots:
         QCOMPARE(gcs::validateSettings(s).details["field"].toString(), QString("storageClass"));
         s["storageClass"] = "DEFAULT";
 
-        // Prefix validation.
+        // Prefix validation (including dot segments that browsers normalize).
         s["objectPrefix"] = "/leading";
         QCOMPARE(gcs::validateSettings(s).details["field"].toString(), QString("objectPrefix"));
         s["objectPrefix"] = "a//b";
+        QCOMPARE(gcs::validateSettings(s).details["field"].toString(), QString("objectPrefix"));
+        s["objectPrefix"] = "a/./b";
+        QCOMPARE(gcs::validateSettings(s).details["field"].toString(), QString("objectPrefix"));
+        s["objectPrefix"] = "a/../b";
+        QCOMPARE(gcs::validateSettings(s).details["field"].toString(), QString("objectPrefix"));
+        s["objectPrefix"] = "../escape";
         QCOMPARE(gcs::validateSettings(s).details["field"].toString(), QString("objectPrefix"));
         s["objectPrefix"] = ".well-known/acme-challenge/x";
         QCOMPARE(gcs::validateSettings(s).details["field"].toString(), QString("objectPrefix"));
         s["objectPrefix"] = "captures/2026";
         QVERIFY(!gcs::validateSettings(s));
+        QVERIFY(!gcs::validObjectName("a/../b.png"));
+        QVERIFY(!gcs::validObjectName("a/./b.png"));
+        QVERIFY(gcs::validObjectName("captures/2026/a..b.png"));
 
         // Diagnostic settings never reveal bucket, prefix, or custom domain.
         s["publicUrlBase"] = "https://gcs.put.gd";

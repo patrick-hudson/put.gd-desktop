@@ -25,7 +25,7 @@ import sys
 import tempfile
 import threading
 import time
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 
 def rfc3986_encode(text: str) -> str:
@@ -295,7 +295,7 @@ class Handler(BaseHTTPRequestHandler):
                         "buf": bytearray(),
                         "aborted": False,
                     }
-                    loc = f"http://{self.headers.get('Host')}/upload/resumable/{sid}?upload_id={sid}"
+                    loc = f"http://{self.headers.get('Host')}/upload/storage/v1/b/{quote(bucket, safe='')}/o?uploadType=resumable&upload_id={sid}"
                     self.send_empty(200, {"Location": loc})
                     return
         self.send_json(404, {"error": {"code": 404, "message": "Not Found"}})
@@ -304,13 +304,14 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         body = self.read_body()
         with STATE.lock:
-            m = re.match(r"^/upload/resumable/([^/]+)$", parsed.path)
-            if not m:
+            m = re.match(r"^/upload/storage/v1/b/([^/]+)/o$", parsed.path)
+            q = parse_qs(parsed.query)
+            sid = q.get("upload_id", [None])[0]
+            if not m or not sid:
                 self.send_json(404, {"error": {"code": 404, "message": "Not Found"}})
                 return
             if not self.check_auth():
                 return
-            sid = m.group(1)
             sess = STATE.resumable.get(sid)
             if not sess or sess["aborted"]:
                 self.send_json(404, {"error": {"code": 404, "message": "Session not found", "errors": [{"reason": "notFound"}]}})
@@ -506,11 +507,12 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         self.read_body()
         with STATE.lock:
-            rm = re.match(r"^/upload/resumable/([^/]+)$", parsed.path)
-            if rm:
+            rm = re.match(r"^/upload/storage/v1/b/([^/]+)/o$", parsed.path)
+            rq = parse_qs(parsed.query)
+            sid = rq.get("upload_id", [None])[0]
+            if rm and sid:
                 if not self.check_auth():
                     return
-                sid = rm.group(1)
                 self.record("resumable_abort", {"sid": sid})
                 if self.apply_rule("resumable_abort"):
                     return

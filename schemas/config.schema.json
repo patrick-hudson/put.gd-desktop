@@ -2113,7 +2113,7 @@
           "format": "uri",
           "maxLength": 2048,
           "default": "https://storage.googleapis.com",
-          "description": "GCS JSON API endpoint: HTTPS, or literal-loopback HTTP for local fixtures."
+          "description": "Official GCS JSON API endpoint (https://storage.googleapis.com), or literal-loopback HTTP for local fixtures."
         },
         "bucket": {
           "type": "string",

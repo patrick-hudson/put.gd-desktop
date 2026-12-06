@@ -71,7 +71,7 @@ QJsonObject GcsProvider::diagnosticSettings(const QJsonObject& settings) const {
 }
 
 QString GcsProvider::serializationKey(const Destination& destination, const QJsonObject& object, const QString& candidate) const {
-    return destination.settings["apiUrl"].toString() + QLatin1Char('/') + destination.settings["bucket"].toString() + QLatin1Char('/') +
+    return gcs::canonicalApiUrl(destination.settings) + QLatin1Char('/') + destination.settings["bucket"].toString() + QLatin1Char('/') +
            (object["key"].isString() ? object["key"].toString() : gcs::objectName(destination.settings, candidate));
 }
 
@@ -193,7 +193,7 @@ void GcsProvider::remove(const DeleteRequest& request, DurableCheckpoint checkpo
 }
 
 void GcsProvider::abandonUpload(const Destination& destination, const QJsonObject& journal, std::function<void(Error)> reply) {
-    if (!journal["uploadUri"].isString() || journal["uploadUri"].toString().isEmpty()) { reply({}); return; }
+    if (!journal["uploadId"].isString() || journal["uploadId"].toString().isEmpty()) { reply({}); return; }
     Error e;
     call(QStringLiteral("abandon"), destination, {{"journal", journal}}, e);
     reply(e);

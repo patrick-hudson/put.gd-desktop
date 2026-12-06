@@ -104,8 +104,10 @@ public:
     }
     void rules(const QJsonArray& list) { control(QStringLiteral("/__rules"), {{"rules", list}}, true); }
     QJsonObject state() { return control(QStringLiteral("/__state")); }
-    QJsonObject putForeign(const QString& name, const QString& body = QStringLiteral("foreign")) {
-        return control(QStringLiteral("/__put_foreign"), {{"name", name}, {"body", body}}, true);
+    QJsonObject putForeign(const QString& name, const QString& body = QStringLiteral("foreign"), const QJsonObject& metadata = {}) {
+        QJsonObject req{{"name", name}, {"body", body}};
+        if (!metadata.isEmpty()) req["metadata"] = metadata;
+        return control(QStringLiteral("/__put_foreign"), req, true);
     }
 
     template<class T, class F> T await(F start) {
@@ -293,7 +295,7 @@ private slots:
         const auto uploaded = f.upload(req);
         QCOMPARE(uploaded.status, QString("uploaded"));
         QVERIFY(!checkpoints.isEmpty());
-        QVERIFY(checkpoints.first()["uploadUri"].isString());
+        QVERIFY(checkpoints.first()["uploadId"].isString());
         QVERIFY(checkpoints.last().isEmpty()); // Journal cleared on completion.
         QVERIFY(!updates.isEmpty());
 
@@ -351,20 +353,221 @@ private slots:
         future.get();
 
         QVERIFY2(!err, qPrintable(err.code + ": " + err.message));
-        QCOMPARE(out["bucketListProbe"].toString(), QString("skipped"));
+        QVERIFY(!out.contains("bucketListProbe"));
         QCOMPARE(out["uploadStatus"].toString(), QString("uploaded"));
+        QVERIFY(out["signedReachable"].toBool());
+        QVERIFY(out["unsignedDenied"].toBool());
         QVERIFY(out["publicReachable"].toBool());
         QCOMPARE(out["cleanupStatus"].toString(), QString("removed"));
         QCOMPARE(out["resumable"].toObject()["start"].toString(), QString("ok"));
         QCOMPARE(out["resumable"].toObject()["cancel"].toString(), QString("cancelled"));
-        // Verify V4 signature was scrubbed from recorded receipt and all checkpoints!
-        QVERIFY(!out["receipt"].toObject()["directUrl"].toString().contains("X-Goog-Signature"));
+        // Verify resumable session was durably checkpointed BEFORE cancellation.
+        bool sawResumableStarted = false;
         for (const auto& cp : checkpoints) {
+            if (cp["phase"].toString() == QLatin1String("synthetic_resumable_started") && !cp["uploadId"].toString().isEmpty())
+                sawResumableStarted = true;
             const auto raw = QString::fromUtf8(QJsonDocument(cp).toJson(QJsonDocument::Compact));
             QVERIFY(!raw.contains("X-Goog-Signature"));
         }
+        QVERIFY(sawResumableStarted);
+        // Verify V4 signature was scrubbed from recorded receipt.
+        QVERIFY(!out["receipt"].toObject()["directUrl"].toString().contains("X-Goog-Signature"));
         // Bucket is completely clean after testDestination.
         QCOMPARE(f.state()["objects"].toObject().size(), 0);
+
+        // S4: signed-mode testDestination MUST fail on a publicly readable bucket (unsignedDenied == false).
+        f.reset({{"publicBucket", true}});
+        QJsonObject pubOut;
+        Error pubErr;
+        auto p2 = std::make_shared<std::promise<void>>();
+        auto fut2 = p2->get_future();
+        f.provider.testDestination(
+            f.destination,
+            [](const QJsonObject&, std::function<void(Error)> ack) { ack({}); },
+            [&](QJsonObject result, Error e) { pubOut = std::move(result); pubErr = std::move(e); p2->set_value(); });
+        fut2.get();
+        QCOMPARE(pubErr.code, QString("public_url_unreachable"));
+        QVERIFY(pubOut["signedReachable"].toBool());
+        QVERIFY(!pubOut["unsignedDenied"].toBool());
+        QVERIFY(!pubOut["publicReachable"].toBool());
+        QCOMPARE(pubOut["cleanupStatus"].toString(), QString("removed"));
+        QCOMPARE(f.state()["objects"].toObject().size(), 0);
+    }
+
+    void solReviewRegressions() {
+        // S9: serializationKey canonicalizes trailing slashes and host case.
+        {
+            GcsFixture f;
+            auto d1 = f.destination;
+            auto d2 = f.destination;
+            d1.settings["apiUrl"] = QStringLiteral("https://storage.googleapis.com");
+            d2.settings["apiUrl"] = QStringLiteral("HTTPS://STORAGE.GOOGLEAPIS.COM:443/");
+            QCOMPARE(f.provider.serializationKey(d1, {}, QStringLiteral("shot.png")),
+                     f.provider.serializationKey(d2, {}, QStringLiteral("shot.png")));
+        }
+
+        // S2: HTTP 308 without Range header never advances offset and fails cleanly.
+        {
+            GcsFixture f({256 * kib, 256 * kib});
+            f.reset();
+            auto req = f.request(QStringLiteral("norange.bin"), synthetic(600 * kib));
+            req.checkpoint = [](const QJsonObject&, std::function<void(Error)> ack) { ack({}); };
+            f.rules({QJsonObject{{"call", "resumable_chunk"}, {"times", 6}, {"status", 308}, {"body", ""}}});
+            const auto up = f.upload(req);
+            QCOMPARE(up.status, QString("failed"));
+            QCOMPARE(up.error.code, QString("gcs_protocol"));
+            QCOMPARE(f.state()["objects"].toObject().size(), 0);
+        }
+
+        // S3: HTTP 200 with empty/incomplete metadata on resumable completion stays unknown (never failed) and keeps journal.
+        {
+            GcsFixture f({256 * kib, 256 * kib});
+            f.reset();
+            auto req = f.request(QStringLiteral("empty200.bin"), synthetic(300 * kib));
+            QList<QJsonObject> cps;
+            req.checkpoint = [&](const QJsonObject& cp, std::function<void(Error)> ack) { cps.append(cp); ack({}); };
+            f.rules({QJsonObject{{"call", "resumable_chunk"}, {"times", 1}, {"status", 200}, {"body", "{}"}}});
+            const auto up = f.upload(req);
+            QCOMPARE(up.status, QString("unknown"));
+            QCOMPARE(up.error.code, QString("gcs_upload_unconfirmed"));
+            QVERIFY(!cps.isEmpty() && !cps.last().isEmpty()); // Journal was NOT cleared!
+        }
+
+        // S5: reconcile requires exact publication ID, SHA-256, and size (rejects missing putgd-sha256).
+        {
+            GcsFixture f;
+            f.reset();
+            const QByteArray payload = "reconcile strict payload";
+            auto req = f.request(QStringLiteral("strict.txt"), payload);
+            f.putForeign(QStringLiteral("prefix é/strict.txt"), QString::fromUtf8(payload),
+                         QJsonObject{{"putgd-publication-id", req.publicationId}}); // Missing putgd-sha256!
+            const auto rec = f.reconcile(req);
+            QCOMPARE(rec.status, QString("foreign"));
+        }
+
+        // S7: failed abort of mismatched saved resumable session retains journal and fails cleanly.
+        {
+            GcsFixture f({256 * kib, 256 * kib});
+            f.reset();
+            auto req = f.request(QStringLiteral("mismatch.bin"), synthetic(300 * kib));
+            req.resume = QJsonObject{
+                {"schemaVersion", 1}, {"bucket", "gcs.put.gd"}, {"key", "prefix é/other.bin"},
+                {"uploadId", f.base + QStringLiteral("/upload/storage/v1/b/gcs.put.gd/o?uploadType=resumable&upload_id=stale")},
+                {"artifactId", "other"}, {"sha256", "other"}, {"bytes", 1234}};
+            bool journalCleared = false;
+            req.checkpoint = [&](const QJsonObject& cp, std::function<void(Error)> ack) {
+                if (cp.isEmpty()) journalCleared = true;
+                ack({});
+            };
+            f.rules({QJsonObject{{"call", "resumable_abort"}, {"times", 5}, {"status", 500}}});
+            const auto up = f.upload(req);
+            QCOMPARE(up.status, QString("failed"));
+            QVERIFY(up.error.details["incompleteUpload"].toBool());
+            QVERIFY(!journalCleared);
+        }
+
+        // S8: noncurrent-generation purge on delete retry checkpoints BEFORE destructive DELETE.
+        {
+            GcsFixture f;
+            f.reset({{"versioning", true}});
+            auto req = f.request(QStringLiteral("ver-retry.txt"), "versioned retry");
+            const auto up = f.upload(req);
+            QCOMPARE(up.status, QString("uploaded"));
+            // Replace with a foreign object so our generation becomes noncurrent while live object is foreign,
+            // then delete the foreign live object so live lookup returns missing while our generation stays noncurrent.
+            f.putForeign(QStringLiteral("prefix é/ver-retry.txt"), QStringLiteral("other"));
+            // Remove live foreign object via reset? Simpler: simulate retry with delete_intent while noncurrent exists.
+            // First put our version back as noncurrent by removing the live one via DELETE without generation.
+            {
+                QNetworkAccessManager nam;
+                QNetworkRequest r(QUrl(f.base + QStringLiteral("/storage/v1/b/gcs.put.gd/o/prefix%20%C3%A9%2Fver-retry.txt")));
+                r.setRawHeader("Authorization", "Bearer synthetic-gcs-access-token");
+                auto* rep = nam.deleteResource(r);
+                QEventLoop loop;
+                QObject::connect(rep, &QNetworkReply::finished, &loop, &QEventLoop::quit);
+                loop.exec();
+                rep->deleteLater();
+            }
+            QCOMPARE(f.state()["noncurrent"].toArray().size(), 2);
+            QJsonObject priorProgress{{"schemaVersion", 1}, {"target", up.receipt.toJson()}, {"phase", "delete_intent"}};
+            bool sawPurgeCheckpoint = false;
+            const auto blocked = f.remove(up.receipt, priorProgress, [&](const QJsonObject& cp, std::function<void(Error)> ack) {
+                if (cp["phase"].toString() == QLatin1String("purge_generation_intent")) sawPurgeCheckpoint = true;
+                ack({QStringLiteral("journal_failed"), QStringLiteral("disk full"), {}});
+            });
+            QVERIFY(sawPurgeCheckpoint);
+            QCOMPARE(blocked.status, QString("failed"));
+            QCOMPARE(f.state()["noncurrent"].toArray().size(), 2); // Not purged when checkpoint failed!
+        }
+
+        // S6: OperationService::cleanup discovers GCS resumable journal via uploadId and calls abandonUpload().
+        {
+            GcsFixture f({256 * kib, 256 * kib});
+            f.reset();
+            auto req = f.request(QStringLiteral("orphan.bin"), synthetic(600 * kib));
+            QJsonObject savedJournal;
+            req.checkpoint = [&](const QJsonObject& cp, std::function<void(Error)> ack) {
+                if (!cp.isEmpty()) savedJournal = cp;
+                ack({});
+            };
+            // Fail all chunk uploads so upload fails with an active resumable session kept in journal.
+            f.rules({QJsonObject{{"call", "resumable_chunk"}, {"times", 10}, {"status", 503}}});
+            const auto failed = f.upload(req);
+            QVERIFY(failed.status != QString("uploaded"));
+            QVERIFY(!savedJournal["uploadId"].toString().isEmpty());
+            const auto activeResumables = [&] {
+                int count = 0;
+                const auto map = f.state()["resumable"].toObject();
+                for (auto it = map.begin(); it != map.end(); ++it)
+                    if (!it.value().toObject()["aborted"].toBool()) ++count;
+                return count;
+            };
+            QCOMPARE(activeResumables(), 1);
+
+            // Persist into HistoryStore and run OperationService::cleanup() end-to-end.
+            QTemporaryDir appDir;
+            SettingsService settings(appDir.filePath("config.json"), [&](const QString& prov, const QJsonObject& s) {
+                return prov == gcs::providerId ? gcs::validateSettings(s) : Error{};
+            });
+            auto doc = Settings::defaults();
+            doc["profiles"] = QJsonArray{QJsonObject{{"id", f.destination.profileId}, {"label", "GCS"}, {"provider", "gcs"},
+                                                     {"settings", f.destination.settings}, {"credentials", f.destination.credentialReference}}};
+            QVERIFY(settings.save(doc, {}));
+            ProviderRegistry providers;
+            providers.add(gcs::providerId, std::shared_ptr<StorageProvider>(&f.provider, [](StorageProvider*) {}));
+            test::Source source;
+            OperationService ops(appDir.path(), settings, providers, source);
+            QDir().mkpath(QFileInfo(ops.databasePath()).absolutePath());
+            HistoryStore store(ops.databasePath());
+            QVERIFY2(!store.error(), qPrintable(store.error().code + ": " + store.error().message));
+            Operation op;
+            op.id = QStringLiteral("op-gcs-cleanup");
+            op.action = QStringLiteral("upload");
+            op.advance(OperationState::Failed);
+            op.created = QDateTime::currentDateTimeUtc().addDays(-10).toString(Qt::ISODateWithMs);
+            op.destination = f.destination;
+            OperationItem item;
+            item.artifact = req.artifact;
+            item.artifact.category = QStringLiteral("other");
+            item.candidate = req.candidate;
+            item.publicationId = req.publicationId;
+            item.uploadStatus = QStringLiteral("failed");
+            item.uploadJournal = savedJournal;
+            op.items = {item};
+            const auto saveErr = store.saveOperation(op);
+            QVERIFY2(!saveErr, qPrintable(saveErr.code + ": " + saveErr.message));
+            QCOMPARE(store.journaledOperations(), QStringList{op.id});
+
+            QJsonObject cleanupOut;
+            Error cleanupErr;
+            QEventLoop loop;
+            ops.cleanup([&](Error e, QJsonObject r) { cleanupErr = e; cleanupOut = r; loop.quit(); });
+            loop.exec();
+            QVERIFY2(!cleanupErr, qPrintable(cleanupErr.code + ": " + cleanupErr.message));
+            QCOMPARE(cleanupOut["abortedUploads"].toInt(), 1);
+            QCOMPARE(activeResumables(), 0);
+            QVERIFY(store.journaledOperations().isEmpty());
+        }
     }
 };
 

@@ -177,18 +177,22 @@ std::optional<Hashes> hashFile(const QString& path) {
 }
 
 QString trimmedApiUrl(const QJsonObject& settings) {
-    auto base = settings["apiUrl"].toString(QStringLiteral("https://storage.googleapis.com"));
-    while (base.endsWith(QLatin1Char('/'))) base.chop(1);
-    return base;
+    return canonicalApiUrl(settings);
 }
 
 bool validUploadUri(const QString& uri, const QJsonObject& settings) {
     const QUrl url(uri, QUrl::StrictMode);
     if (!url.isValid() || url.host().isEmpty() || !url.userInfo().isEmpty() || url.hasFragment()) return false;
     const QUrl api(trimmedApiUrl(settings), QUrl::StrictMode);
-    if (url.scheme() == QLatin1String("https")) return url.host().compare(api.host(), Qt::CaseInsensitive) == 0 || url.host().endsWith(QLatin1String(".googleapis.com"), Qt::CaseInsensitive);
+    if (url.scheme() == QLatin1String("https")) {
+        return api.scheme() == QLatin1String("https") &&
+               url.host().compare(QLatin1String("storage.googleapis.com"), Qt::CaseInsensitive) == 0 &&
+               (url.port() == -1 || url.port() == 443) &&
+               url.path().startsWith(QLatin1String("/upload/storage/v1/"));
+    }
     return isLoopbackUrl(api.toString()) && url.scheme() == QLatin1String("http") &&
-           url.host().compare(api.host(), Qt::CaseInsensitive) == 0 && url.port() == api.port();
+           url.host().compare(api.host(), Qt::CaseInsensitive) == 0 && url.port() == api.port() &&
+           url.path().startsWith(QLatin1String("/upload/storage/v1/"));
 }
 
 QString scrubbedUrl(const QString& urlText) {
@@ -274,6 +278,41 @@ public:
             out.detail = out.aborted ? (cancelled.load() ? QStringLiteral("cancelled") : QStringLiteral("deadline"))
                        : timedOut ? QStringLiteral("the transfer timed out")
                                   : QStringLiteral("network error %1").arg(int(reply->error()));
+        }
+        reply->deleteLater();
+        return out;
+    }
+
+    // Fresh unauthenticated client used by Test upload and link so signed/unsigned link checks
+    // never share connections, cookies or auth state with the GCS API client.
+    Response sendAnonymousGet(const QUrl& url, bool followRedirects) {
+        QNetworkAccessManager anon;
+        QNetworkRequest request(url);
+        request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                             followRedirects ? QNetworkRequest::NoLessSafeRedirectPolicy : QNetworkRequest::ManualRedirectPolicy);
+        const int deadline = settings_.value("requestTimeoutMs").toInt(600000);
+        request.setTransferTimeout(qMax(settings_.value("connectTimeoutMs").toInt(10000), 30000));
+        QNetworkReply* reply = anon.get(request);
+        QEventLoop loop;
+        Response out;
+        QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
+        QTimer poll;
+        poll.setInterval(50);
+        QElapsedTimer clock;
+        clock.start();
+        QObject::connect(&poll, &QTimer::timeout, &loop, [&] {
+            if (cancelled.load() || clock.elapsed() > deadline) { out.aborted = true; reply->abort(); }
+        });
+        poll.start();
+        if (!reply->isFinished()) loop.exec();
+        poll.stop();
+        out.status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        out.location = QString::fromUtf8(reply->rawHeader("Location"));
+        out.body = reply->readAll().left(4 * 1024 * 1024);
+        if (out.status == 0) {
+            out.transport = true;
+            out.detail = out.aborted ? (cancelled.load() ? QStringLiteral("cancelled") : QStringLiteral("deadline"))
+                                     : QStringLiteral("network error %1").arg(int(reply->error()));
         }
         reply->deleteLater();
         return out;
@@ -506,7 +545,7 @@ private:
         const auto generation = gcsObj["generation"].toString();
         const auto metageneration = gcsObj["metageneration"].toString();
         const auto returnedName = gcsObj["name"].toString();
-        if (generation.isEmpty() || metageneration.isEmpty() || (!returnedName.isEmpty() && returnedName != key)) {
+        if (generation.isEmpty() || metageneration.isEmpty() || returnedName != key) {
             error = {QStringLiteral("gcs_upload_unconfirmed"),
                      QStringLiteral("Google Cloud Storage accepted the upload without returning a complete object identity. Select Retry upload to check before sending again."),
                      {{"requestStage", QStringLiteral("verify")}}};
@@ -514,9 +553,9 @@ private:
         }
         bool sizeOk = false;
         const qint64 returnedSize = gcsObj["size"].toString().toLongLong(&sizeOk);
-        if (sizeOk && returnedSize != expectedBytes) {
+        if (!sizeOk || returnedSize != expectedBytes) {
             error = {QStringLiteral("gcs_upload_unconfirmed"),
-                     QStringLiteral("Google Cloud Storage reported a different object size than uploaded."),
+                     QStringLiteral("Google Cloud Storage reported a missing or different object size than uploaded."),
                      {{"requestStage", QStringLiteral("verify")}}};
             return std::nullopt;
         }
@@ -594,13 +633,13 @@ private:
     }
 
     bool matchesPublication(const QJsonObject& obj, const QString& publication, const QString& sha256, qint64 bytes) const {
-        if (obj.isEmpty()) return false;
+        if (obj.isEmpty() || publication.isEmpty() || sha256.isEmpty() || bytes < 0) return false;
         const auto meta = obj["metadata"].toObject();
         if (meta["putgd-publication-id"].toString() != publication) return false;
-        if (!sha256.isEmpty() && !meta["putgd-sha256"].toString().isEmpty() && meta["putgd-sha256"].toString() != sha256) return false;
+        if (meta["putgd-sha256"].toString() != sha256) return false;
         bool sizeOk = false;
         const qint64 sz = obj["size"].toString().toLongLong(&sizeOk);
-        return !sizeOk || sz == bytes;
+        return sizeOk && sz == bytes;
     }
 
     Error abortResumableSession(const QString& uploadUri) {
@@ -643,7 +682,7 @@ private:
         }
 
         const bool useResumable = artifact.bytes > policy_.resumableThresholdBytes ||
-                                  !request_["resume"].toObject()["uploadUri"].toString().isEmpty();
+                                  !request_["resume"].toObject()["uploadId"].toString().isEmpty();
         QJsonObject gcsObj;
         bool collision = false;
         if (useResumable) {
@@ -652,7 +691,7 @@ private:
             gcsObj = uploadMultipart(artifact, key, publication, precondition, error, uncertain, collision);
         }
         if (collision) return {{"status", QStringLiteral("collision")}};
-        if (gcsObj.isEmpty()) return {};
+        if (gcsObj.isEmpty()) return uncertain ? QJsonObject{{"status", QStringLiteral("unknown")}} : QJsonObject{};
 
         progress(QStringLiteral("finalizing"), artifact.bytes, artifact.bytes);
         const auto built = buildReceipt(key, gcsObj, publication, artifact.sha256, artifact.bytes, whole->md5Base64, error);
@@ -745,8 +784,30 @@ private:
         QString uploadUri;
         qint64 offset = 0;
 
-        if (journal["uploadUri"].isString() && !journal["uploadUri"].toString().isEmpty()) {
-            const auto savedUri = journal["uploadUri"].toString();
+        const auto confirmCommitted = [&](const Response& resp, const QString& stage) -> QJsonObject {
+            if (!resp.json["generation"].toString().isEmpty() && !resp.json["metageneration"].toString().isEmpty()) {
+                progress(QStringLiteral("uploading"), artifact.bytes, artifact.bytes);
+                checkpoint({});
+                return resp.json;
+            }
+            // Server answered 200/201 without complete object metadata: reconcile live object before
+            // clearing the journal, otherwise keep the outcome unknown so Retry reconciles first.
+            Error lookup;
+            const auto live = fetchLiveObject(key, lookup);
+            if (live && matchesPublication(*live, publication, artifact.sha256, artifact.bytes)) {
+                progress(QStringLiteral("uploading"), artifact.bytes, artifact.bytes);
+                checkpoint({});
+                return *live;
+            }
+            uncertain = true;
+            error = {QStringLiteral("gcs_upload_unconfirmed"),
+                     QStringLiteral("Google Cloud Storage accepted the upload without returning complete object metadata, so the file may already be stored. Select Retry upload to check before sending again."),
+                     {{"requestStage", stage}}};
+            return {};
+        };
+
+        if (journal["uploadId"].isString() && !journal["uploadId"].toString().isEmpty()) {
+            const auto savedUri = journal["uploadId"].toString();
             if (journal["bucket"].toString() == bucket() && journal["key"].toString() == key &&
                 journal["artifactId"].toString() == artifact.id && journal["sha256"].toString() == artifact.sha256 &&
                 qint64(journal["bytes"].toDouble()) == artifact.bytes && validUploadUri(savedUri, settings())) {
@@ -755,13 +816,24 @@ private:
                                                    {{"Content-Length", "0"},
                                                     {"Content-Range", "bytes */" + QByteArray::number(artifact.bytes)}},
                                                    {}, true);
-                if (probe.ok()) {
-                    checkpoint({});
-                    return probe.json;
-                }
+                if (probe.ok()) return confirmCommitted(probe, QStringLiteral("resumable_probe"));
                 if (probe.status == 308) {
                     uploadUri = savedUri;
-                    if (const auto end = parseRangeEnd(probe.range)) offset = qMin(artifact.bytes, *end + 1);
+                    if (const auto end = parseRangeEnd(probe.range)) {
+                        const qint64 confirmed = *end + 1;
+                        if (confirmed < 0 || confirmed > artifact.bytes) {
+                            error = {QStringLiteral("gcs_protocol"),
+                                     QStringLiteral("Google Cloud Storage returned an invalid resumable upload byte range."),
+                                     {{"requestStage", QStringLiteral("resumable_probe")}}};
+                            return {};
+                        }
+                        offset = confirmed;
+                    } else if (!probe.range.trimmed().isEmpty()) {
+                        error = {QStringLiteral("gcs_protocol"),
+                                 QStringLiteral("Google Cloud Storage returned an unreadable resumable upload byte range."),
+                                 {{"requestStage", QStringLiteral("resumable_probe")}}};
+                        return {};
+                    }
                 } else if (probe.status == 412) {
                     checkpoint({});
                     collision = true;
@@ -775,8 +847,16 @@ private:
                     return {};
                 }
             } else {
-                abortResumableSession(savedUri);
-                checkpoint({});
+                // Retain the saved journal and report the cleanup failure until abandonment is confirmed.
+                if (const auto abortErr = abortResumableSession(savedUri)) {
+                    error = abortErr;
+                    error.details["incompleteUpload"] = true;
+                    return {};
+                }
+                if (auto e = checkpoint({})) {
+                    error = e;
+                    return {};
+                }
             }
         }
 
@@ -805,7 +885,7 @@ private:
                 return {};
             }
             uploadUri = init.location;
-            journal = {{"schemaVersion", 1}, {"bucket", bucket()}, {"key", key}, {"uploadUri", uploadUri},
+            journal = {{"schemaVersion", 1}, {"bucket", bucket()}, {"key", key}, {"uploadId", uploadUri},
                        {"artifactId", artifact.id}, {"sha256", artifact.sha256}, {"bytes", double(artifact.bytes)}};
             if (auto e = checkpoint(journal)) {
                 abortResumableSession(uploadUri);
@@ -829,9 +909,11 @@ private:
         };
 
         int consecutiveRetries = 0;
+        int noProgressCount = 0;
         while (offset < artifact.bytes || (artifact.bytes == 0 && offset == 0)) {
             if (cancelled.load()) return failAndAbort(stoppedError(), false);
             const qint64 len = qMin(chunkSize, artifact.bytes - offset);
+            const bool isFinalChunk = (offset + len >= artifact.bytes);
             const QByteArray contentRange = artifact.bytes == 0
                                                 ? QByteArray("bytes */0")
                                                 : "bytes " + QByteArray::number(offset) + "-" +
@@ -848,15 +930,37 @@ private:
                                            {}, false, len > 0 ? &chunk : nullptr,
                                            [&](qint64 sent) { progress(QStringLiteral("uploading"), qMin(offset + sent, artifact.bytes), artifact.bytes); },
                                            true);
-            if (r.ok()) {
-                progress(QStringLiteral("uploading"), artifact.bytes, artifact.bytes);
-                checkpoint({});
-                return r.json;
-            }
+            if (r.ok()) return confirmCommitted(r, QStringLiteral("resumable_chunk"));
             if (r.status == 308) {
                 consecutiveRetries = 0;
-                if (const auto end = parseRangeEnd(r.range)) offset = qMin(artifact.bytes, *end + 1);
-                else offset += len;
+                // Per GCS resumable upload spec, HTTP 308 without a Range header means 0 bytes
+                // have been persisted by the server. Never advance past server-confirmed bytes.
+                qint64 confirmed = 0;
+                if (const auto end = parseRangeEnd(r.range)) {
+                    confirmed = *end + 1;
+                } else if (!r.range.trimmed().isEmpty()) {
+                    return failAndAbort({QStringLiteral("gcs_protocol"),
+                                         QStringLiteral("Google Cloud Storage returned an unreadable byte range during upload."),
+                                         {{"requestStage", QStringLiteral("resumable_chunk")}}}, true);
+                }
+                if (confirmed < 0 || confirmed > offset + len || confirmed > artifact.bytes) {
+                    return failAndAbort({QStringLiteral("gcs_protocol"),
+                                         QStringLiteral("Google Cloud Storage returned an out-of-range byte offset during upload."),
+                                         {{"requestStage", QStringLiteral("resumable_chunk")}}}, true);
+                }
+                if (confirmed <= offset) {
+                    ++noProgressCount;
+                    if (noProgressCount > 3) {
+                        return failAndAbort({QStringLiteral("gcs_protocol"),
+                                             QStringLiteral("Google Cloud Storage stopped confirming uploaded bytes."),
+                                             {{"requestStage", QStringLiteral("resumable_chunk")}}}, true);
+                    }
+                    offset = confirmed;
+                    QThread::msleep(400 * noProgressCount);
+                    continue;
+                }
+                noProgressCount = 0;
+                offset = confirmed;
                 progress(QStringLiteral("uploading"), offset, artifact.bytes);
                 continue;
             }
@@ -868,7 +972,23 @@ private:
                          {{"requestStage", QStringLiteral("resumable_chunk")}, {"httpStatus", 412}}};
                 return {};
             }
-            if (r.aborted && cancelled.load()) return failAndAbort(stoppedError(), false);
+            if (r.aborted && cancelled.load()) {
+                // If all bytes of the final chunk were already handed to the transport, GCS may have
+                // committed the object: check before declaring non-publication, otherwise stay unknown.
+                if (isFinalChunk && chunk.consumed() >= len) {
+                    Error lookup;
+                    const auto live = fetchLiveObject(key, lookup);
+                    if (live && matchesPublication(*live, publication, artifact.sha256, artifact.bytes)) {
+                        progress(QStringLiteral("uploading"), artifact.bytes, artifact.bytes);
+                        checkpoint({});
+                        return *live;
+                    }
+                    uncertain = true;
+                    error = stoppedError();
+                    return {};
+                }
+                return failAndAbort(stoppedError(), false);
+            }
             if (r.transport || r.status == 408 || r.status == 429 || r.status >= 500) {
                 ++consecutiveRetries;
                 if (consecutiveRetries <= 3) {
@@ -877,13 +997,14 @@ private:
                                                        {{"Content-Length", "0"},
                                                         {"Content-Range", "bytes */" + QByteArray::number(artifact.bytes)}},
                                                        {}, true);
-                    if (probe.ok()) {
-                        progress(QStringLiteral("uploading"), artifact.bytes, artifact.bytes);
-                        checkpoint({});
-                        return probe.json;
-                    }
+                    if (probe.ok()) return confirmCommitted(probe, QStringLiteral("resumable_probe"));
                     if (probe.status == 308) {
-                        if (const auto end = parseRangeEnd(probe.range)) offset = qMin(artifact.bytes, *end + 1);
+                        if (const auto end = parseRangeEnd(probe.range)) {
+                            const qint64 confirmed = *end + 1;
+                            if (confirmed >= 0 && confirmed <= artifact.bytes) offset = confirmed;
+                        } else if (probe.range.trimmed().isEmpty()) {
+                            offset = 0;
+                        }
                         continue;
                     }
                     if (probe.status == 412) {
@@ -894,7 +1015,7 @@ private:
                     }
                 }
                 // Check if final chunk actually committed before declaring unknown.
-                if (offset + len >= artifact.bytes) {
+                if (isFinalChunk) {
                     Error lookup;
                     const auto live = fetchLiveObject(key, lookup);
                     if (live && matchesPublication(*live, publication, artifact.sha256, artifact.bytes)) {
@@ -902,7 +1023,7 @@ private:
                         return *live;
                     }
                 }
-                uncertain = (offset + len >= artifact.bytes) || r.transport || r.status >= 500;
+                uncertain = isFinalChunk || r.transport || r.status >= 500;
                 error = Client::failure(r, QStringLiteral("resumable_chunk"));
                 return {}; // Keep journal so explicit Retry can resume or Cleanup can abandon.
             }
@@ -1012,12 +1133,21 @@ private:
 
         const auto status = identity(expected, error);
         if (status == QLatin1String("missing")) {
-            if (phase == QLatin1String("delete_intent")) {
+            if (phase == QLatin1String("delete_intent") || phase == QLatin1String("purge_generation_intent")) {
                 // Verify whether our exact generation is also gone (e.g. versioned bucket).
                 Error verErr;
                 const auto versioned = fetchLiveObject(key, verErr, gen);
                 if (!versioned) { error = verErr; uncertain = true; return {{"status", QStringLiteral("unknown")}, {"progress", progress}}; }
                 if (versioned->isEmpty()) return finish(QStringLiteral("removed"));
+                if (cancelled.load()) { error = stoppedError(); return {{"status", QStringLiteral("failed")}, {"progress", progress}}; }
+                // Durable checkpoint BEFORE sending destructive noncurrent-generation purge.
+                progress["phase"] = QStringLiteral("purge_generation_intent");
+                progress["generation"] = gen;
+                if (auto e = checkpoint(progress)) {
+                    error = e;
+                    progress["phase"] = previousPhase;
+                    return {{"status", QStringLiteral("failed")}, {"progress", progress}};
+                }
                 // Still present as noncurrent version: permanently purge that exact generation.
                 QString q = QStringLiteral("generation=") + rfc3986Encode(gen);
                 if (!metagen.isEmpty()) q += QStringLiteral("&ifMetagenerationMatch=") + rfc3986Encode(metagen);
@@ -1050,7 +1180,7 @@ private:
 
         const auto del = client_.apiCall("DELETE", objectMetadataUrl(key, query), {}, {}, false);
         if (del.ok()) return finish(QStringLiteral("removed"));
-        if (del.status == 404) return finish(phase == QLatin1String("delete_intent") ? QStringLiteral("removed") : QStringLiteral("missing"));
+        if (del.status == 404) return finish(phase == QLatin1String("delete_intent") || phase == QLatin1String("purge_generation_intent") ? QStringLiteral("removed") : QStringLiteral("missing"));
         if (del.status == 412) return {{"status", QStringLiteral("changed")}, {"progress", progress}};
 
         // Ambiguous outcome: check if both live and specific generation are gone.
@@ -1064,7 +1194,7 @@ private:
 
     QJsonObject abandon(Error& error) {
         const auto journal = request_["journal"].toObject();
-        const auto uri = journal["uploadUri"].toString();
+        const auto uri = journal["uploadId"].toString();
         if (uri.isEmpty()) return {};
         if (journal["bucket"].toString() != bucket() || !validUploadUri(uri, settings())) {
             error = {QStringLiteral("gcs_journal_invalid"),
@@ -1077,22 +1207,6 @@ private:
 
     QJsonObject testDestination(Error& error) {
         QJsonObject out{{"linkMode", settings()["linkMode"]}};
-        // Optional object-list probe to fail fast on a nonexistent bucket while remaining compatible
-        // with least-privilege service accounts that lack storage.buckets.get or storage.objects.list.
-        {
-            const QUrl listUrl(trimmedApiUrl(settings()) + QStringLiteral("/storage/v1/b/") +
-                               rfc3986Encode(bucket()) + QStringLiteral("/o?maxResults=1"), QUrl::StrictMode);
-            const auto probe = client_.apiCall("GET", listUrl, {}, {}, true);
-            if (probe.status == 404) {
-                error = Client::failure(probe, QStringLiteral("bucket"));
-                return out;
-            }
-            if (probe.status == 401 || probe.transport || probe.status >= 500) {
-                error = Client::failure(probe, QStringLiteral("bucket"));
-                return out;
-            }
-            out["bucketListProbe"] = probe.ok() ? QStringLiteral("ok") : QStringLiteral("skipped");
-        }
 
         const auto synthetic = QUuid::createUuid().toString(QUuid::WithoutBraces);
         const auto bytes = QByteArray("put.gd connection test " + synthetic.toUtf8() + "\n");
@@ -1150,9 +1264,19 @@ private:
         if (auto e = checkpoint({{"schemaVersion", 1}, {"phase", QStringLiteral("synthetic_uploaded")}, {"receipt", recorded.toJson()}}))
             error = e;
 
-        // Anonymous fetch of the exact link put.gd would copy.
-        const auto fetched = client_.send("GET", QUrl(receipt.directUrl, QUrl::StrictMode), {}, {}, nullptr, {}, false, true);
-        out["publicReachable"] = fetched.status == 200 && fetched.body == bytes;
+        // Fresh unauthenticated GET of the exact link put.gd would copy.
+        const bool signedMode = settings()["linkMode"].toString() == QLatin1String("signed");
+        const auto fetched = client_.sendAnonymousGet(QUrl(receipt.directUrl, QUrl::StrictMode), true);
+        const bool linkReachable = fetched.status == 200 && fetched.body == bytes;
+        bool unsignedDenied = true;
+        if (signedMode) {
+            // In signed (private bucket) mode, unsigned anonymous access must also be denied (401/403).
+            const auto unsignedFetched = client_.sendAnonymousGet(QUrl(recorded.directUrl, QUrl::StrictMode), true);
+            unsignedDenied = unsignedFetched.status == 401 || unsignedFetched.status == 403;
+            out["signedReachable"] = linkReachable;
+            out["unsignedDenied"] = unsignedDenied;
+        }
+        out["publicReachable"] = linkReachable && unsignedDenied;
 
         // Conditional cleanup of the exact test generation.
         request_["receipt"] = recorded.toJson();
@@ -1164,6 +1288,7 @@ private:
         out["cleanupProgress"] = removed["progress"];
 
         // Probe resumable upload initiate + cancel without uploading object data.
+        // Record the created session URI durably before cancelling and preserve it if cancel fails.
         const auto resumableName = objectName(settings(), QStringLiteral("putgd-test-resumable-") + synthetic + QStringLiteral(".txt"));
         QJsonObject resumable;
         Error resumableError;
@@ -1185,12 +1310,25 @@ private:
                                                    QStringLiteral("Google Cloud Storage started the resumable probe without a valid session URI."), {}}
                                            : Client::failure(init, QStringLiteral("resumable_start"));
             } else {
-                const auto abortErr = abortResumableSession(init.location);
-                resumable["cancel"] = abortErr ? QStringLiteral("not_confirmed") : QStringLiteral("cancelled");
-                if (abortErr) resumableError = abortErr;
-                if (auto e = checkpoint({{"schemaVersion", 1}, {"phase", QStringLiteral("synthetic_resumable_finished")},
-                                         {"name", resumableName}, {"cancel", resumable["cancel"]}}); e && !resumableError)
+                const QString sessionUri = init.location;
+                if (auto e = checkpoint({{"schemaVersion", 1}, {"phase", QStringLiteral("synthetic_resumable_started")},
+                                         {"destination", destination_.toJson()}, {"name", resumableName}, {"uploadId", sessionUri}})) {
+                    resumable["uploadId"] = sessionUri;
+                    resumable["cancel"] = QStringLiteral("not_confirmed");
                     resumableError = e;
+                } else {
+                    const auto abortErr = abortResumableSession(sessionUri);
+                    resumable["cancel"] = abortErr ? QStringLiteral("not_confirmed") : QStringLiteral("cancelled");
+                    if (abortErr) {
+                        resumable["uploadId"] = sessionUri;
+                        resumableError = abortErr;
+                    }
+                    QJsonObject finishedCp{{"schemaVersion", 1}, {"phase", QStringLiteral("synthetic_resumable_finished")},
+                                           {"destination", destination_.toJson()}, {"name", resumableName}, {"cancel", resumable["cancel"]}};
+                    if (abortErr) finishedCp["uploadId"] = sessionUri;
+                    if (auto e = checkpoint(finishedCp); e && !resumableError)
+                        resumableError = e;
+                }
             }
         }
         out["resumable"] = resumable;
@@ -1199,8 +1337,10 @@ private:
         else if (error) {}
         else if (!out["publicReachable"].toBool()) {
             error = {QStringLiteral("public_url_unreachable"),
-                     settings()["linkMode"].toString() == QLatin1String("signed")
-                         ? QStringLiteral("Uploads work, but the V4 signed link didn't open. Check that the Service Account key is valid and your system clock is accurate.")
+                     signedMode
+                         ? (linkReachable && !unsignedDenied
+                                ? QStringLiteral("Uploads work and the V4 signed link opened, but unsigned access was also allowed. Make the bucket private in Google Cloud Storage, or switch to Public bucket.")
+                                : QStringLiteral("Uploads work, but expiring link access didn't work as expected. The V4 signed link must open and unsigned access must be denied."))
                          : QStringLiteral("Uploads work, but the public link didn't open. Make the bucket publicly readable (allUsers: Storage Object Viewer), check Link domain, or select Private bucket: links that expire."),
                      {{"httpStatus", fetched.status}}};
         } else if (resumableError) {
@@ -1216,10 +1356,17 @@ int main(int argc, char** argv) {
     return putgd::gcs::stdio.run(argc, argv, "putgd-gcs-worker", putgd::buildManifestJson(), putgd::useHostCaBundle,
         [](QJsonObject& request, putgd::Error& error, bool& uncertain) {
             const auto destination = request["destination"].toObject();
-            const auto apiUrl = destination["settings"].toObject()["apiUrl"].toString();
+            const auto settings = destination["settings"].toObject();
+            const auto apiUrl = settings["apiUrl"].toString();
             const auto creds = request["credentials"].toObject();
             auto json = creds[putgd::gcs::serviceAccountKey()].toString();
             request.remove("credentials");
+            if (auto e = putgd::gcs::validateSettings(settings); e) {
+                json.fill(QChar('\0'));
+                error = std::move(e);
+                request = {};
+                return QJsonObject{};
+            }
             const auto parsed = putgd::gcs::parseServiceAccountJson(json, putgd::gcs::isLoopbackUrl(apiUrl), &error);
             json.fill(QChar('\0'));
             if (!parsed) { request = {}; return QJsonObject{}; }

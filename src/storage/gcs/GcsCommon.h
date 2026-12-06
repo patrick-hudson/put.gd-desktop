@@ -35,6 +35,7 @@ QJsonObject defaults();
 QStringList storageClasses();
 QStringList sharedSettingKeys();
 bool isLoopbackUrl(const QString& urlText);
+QString canonicalApiUrl(const QJsonObject& settings);
 bool validBucketName(const QString& name);
 Error validateSettings(const QJsonObject& settings);
 QJsonObject diagnosticSettings(const QJsonObject& settings);
