@@ -601,55 +601,78 @@ class BarHandlePlacement(unittest.TestCase):
 
 
 class TrayLayout(unittest.TestCase):
-    """A new tray row must reach Tier 1's oracle in the same PR, not fail the next nightly (#2185, #2190)."""
+    """A new tray row must reach Tier 1's oracle in the same PR, not fail the next nightly (#2185, #2190, #2342)."""
 
     def native_idle_rows(self):
-        # The idle rows test_native_tray.cpp reads back from NativeTray's dbusmenu, separators left out.
+        # The idle top-level rows test_native_tray.cpp reads back from NativeTray's dbusmenu, separators left out.
         source = (Path(__file__).resolve().parents[1] / 'integration' / 'test_native_tray.cpp').read_text()
-        anchor = source.index('// The agreed idle rows (#1532)')
+        anchor = source.index('// The agreed idle rows (#1532')
         start = source.index('QStringList{', anchor) + len('QStringList{')
         return re.findall(r'"((?:[^"\\]|\\.)*)"', source[start:source.index('}', start)])
 
     def test_oracle_lists_every_idle_tray_row_in_order(self):
         native = self.native_idle_rows()
-        self.assertGreater(len(native), 10, 'the idle row list in test_native_tray.cpp was not found')
-        # The two rows that show a value ("Capture delay: none"; "Capture output" with no destination,
-        # "Capture output: mixed" on a lab guest) are wildcards in the oracle; every other row is exact.
-        values = {'Capture delay: none': 'Capture delay: *', 'Capture output': 'Capture output: *'}
+        self.assertEqual(len(native), 13, 'the consolidated idle top-level row list in test_native_tray.cpp must have 13 items')
+        # The two rows that show a value ("Capture delay: none"; "Output" with no destination,
+        # "Output: mixed" on a lab guest) are wildcards in the oracle; every other row is exact.
+        values = {'Capture delay: none': 'Capture delay: *', 'Output': 'Output: *'}
         self.assertEqual(list(outcomes.TRAY_LAYOUT), [values.get(row, row) for row in native],
                          'outcomes.TRAY_LAYOUT must list the tray rows NativeTray shows, in order')
 
     def native_order(self):
-        # Every row NativeTray serves, the conditional ones included, in its order (separators left out).
+        # Every top-level row NativeTray serves, separators left out.
         source = (Path(__file__).resolve().parents[1] / 'integration' / 'test_native_tray.cpp').read_text()
         start = source.index('const QStringList order{') + len('const QStringList order{')
         return [row for row in re.findall(r'"((?:[^"\\]|\\.)*)"', source[start:source.index('}', start)]) if row != '-']
 
-    def test_conditional_rows_sit_where_nativetray_serves_them(self):
-        values = {'Capture delay: none': 'Capture delay: *', 'Capture output': 'Capture output: *'}
-        native = [values.get(row, row) for row in self.native_order() if row != 'Update available']
+    def test_conditional_rows_sit_in_their_submenus_and_top_level_stays_13_items(self):
+        values = {'Capture delay: none': 'Capture delay: *', 'Output': 'Output: *'}
+        native = [values.get(row, row) for row in self.native_order()
+                  if row not in ('Update available', 'Show recording')]
         self.assertEqual(list(outcomes.tray_layout(encrypted_region=True, encrypted_upload=True)), native)
         self.assertEqual(outcomes.tray_layout(), outcomes.TRAY_LAYOUT)
+        self.assertEqual(outcomes.tray_submenu_layout('Other captures', encrypted_region=False),
+                         outcomes.TRAY_SUBMENUS['Other captures'])
+        self.assertEqual(outcomes.tray_submenu_layout('Other captures', encrypted_region=True),
+                         outcomes.TRAY_SUBMENUS['Other captures'] + ('Capture region (encrypted)',))
+        self.assertEqual(outcomes.tray_submenu_layout('Files & albums', encrypted_upload=True),
+                         ('Upload files…', 'Upload encrypted files…', 'Make an album', 'Album from images…'))
 
 
 class LaneTrayMenu(unittest.TestCase):
-    """Aurora, v26.1203.8038-nightly: the lane's S3 destination can encrypt, so the tray shows
-    Upload encrypted files… (the file manager's condition) and not Capture region (encrypted)."""
+    """Aurora, v26.1203.8038-nightly / #2342: the lane's S3 destination can encrypt, so the tray
+    shows Upload encrypted files… inside Files & albums and keeps Capture region (encrypted) hidden
+    inside Other captures, while top-level rows remain consolidated at 13 non-separator items."""
 
     LANE = dict(uploadFiles=dict(encrypt=True, encryptedEntry=dict(shown=True, provider='s3', profileId='lane')),
                 encryptedRegion=dict(shown=False, checkRequired=True, profileId='lane'))
 
-    def context(self, capabilities):
+    def served_rows(self, *, encrypted_upload=True, encrypted_region=False):
+        subs = {name: outcomes.tray_submenu_layout(name, encrypted_region=encrypted_region,
+                                                   encrypted_upload=encrypted_upload)
+                for name in outcomes.TRAY_SUBMENUS}
+        rows = []
+        for item in outcomes.TRAY_LAYOUT:
+            label = {'Capture delay: *': 'Capture delay: none', 'Output: *': 'Output: mixed'}.get(item, item)
+            row = dict(label=label, visible=True, submenu=label in subs)
+            if label in subs:
+                row['children'] = [dict(label=c, visible=True) for c in subs[label]]
+            rows.append(row)
+        return rows
+
+    def context(self, capabilities, served=None):
         ctx = ClipboardContext()
-        ctx.call = Mock(side_effect=lambda method, *args, **kwargs: {'capabilities': capabilities}[method])
+        snapshot = dict(diagnostics=dict(trayMenu=dict(rows=served if served is not None else self.served_rows())))
+        ctx.call = Mock(side_effect=lambda method, *args, **kwargs: {'capabilities': capabilities,
+                                                                     'ui.snapshot': snapshot}[method])
         return ctx
 
     def menu_rows(self, layout):
         return [dict(name=name, role='menu item', rect=dict(x=0, y=20 * i, width=200, height=18),
                      ancestors=[dict(role='menu', name='', rect=[0, 0, 200, 600])]) for i, name in enumerate(layout)]
 
-    def run_accessible(self, capabilities, shown):
-        ctx = self.context(capabilities)
+    def run_accessible(self, capabilities, shown, *, served=None):
+        ctx = self.context(capabilities, served=served)
         rows = self.menu_rows(shown)
         ctx.accessible = Mock(return_value=rows)
         profile = dict(menu=dict(role='menu item'), icon=dict(application='putgd'))
@@ -659,18 +682,16 @@ class LaneTrayMenu(unittest.TestCase):
             outcomes._tray_menu_by_accessibility(ctx)
         return ctx
 
-    def test_the_encrypted_upload_row_is_agreed_where_the_file_manager_entry_shows(self):
-        shown = list(outcomes.TRAY_LAYOUT)
-        shown.insert(shown.index('Upload files…') + 1, 'Upload encrypted files…')
-        shown = [{'Capture delay: *': 'Capture delay: none', 'Capture output: *': 'Capture output: mixed'}.get(r, r)
-                 for r in shown]
-        self.run_accessible(self.LANE, shown)
+    def test_the_encrypted_upload_row_is_agreed_inside_files_and_albums_submenu(self):
+        shown = [{'Capture delay: *': 'Capture delay: none', 'Output: *': 'Output: mixed'}.get(r, r)
+                 for r in outcomes.TRAY_LAYOUT]
+        self.run_accessible(self.LANE, shown, served=self.served_rows(encrypted_upload=True))
 
     def test_a_tray_without_the_encrypted_upload_row_fails(self):
-        shown = [{'Capture delay: *': 'Capture delay: none', 'Capture output: *': 'Capture output: mixed'}.get(r, r)
+        shown = [{'Capture delay: *': 'Capture delay: none', 'Output: *': 'Output: mixed'}.get(r, r)
                  for r in outcomes.TRAY_LAYOUT]
         with self.assertRaisesRegex(RecipeFailed, 'Upload encrypted files'):
-            self.run_accessible(self.LANE, shown)
+            self.run_accessible(self.LANE, shown, served=self.served_rows(encrypted_upload=False))
 
     def test_the_lane_state_must_match_the_design(self):
         for change, words in ((dict(uploadFiles=dict(encryptedEntry=dict(shown=False))), 'encrypted entry shows'),
@@ -679,12 +700,11 @@ class LaneTrayMenu(unittest.TestCase):
                 with self.assertRaisesRegex(RecipeFailed, words):
                     outcomes._lane_tray_layout(self.context(dict(self.LANE, **change)))
 
-    def test_pixels_read_the_encrypted_upload_row_as_agreed(self):
+    def test_pixels_read_the_consolidated_layout_and_submenus_as_agreed(self):
         layout = outcomes.tray_layout(encrypted_upload=True)
-        served = [{'Capture delay: *': 'Capture delay: none', 'Capture output: *': 'Capture output: mixed'}.get(r, r)
-                  for r in layout]
-        ctx = self.context(self.LANE)
-        opened = dict(rows=[dict(label=label) for label in served], read={label: True for label in layout})
+        served = self.served_rows(encrypted_upload=True)
+        ctx = self.context(self.LANE, served=served)
+        opened = dict(rows=served, read={label: True for label in layout})
         pixel_menu = Mock(return_value=opened)
         clicked = iter([dict(clicked=[]), dict(clicked=[dict(name='region')])])
         with patch.object(outcomes.tray, '_published_glyphs', return_value=({}, object())), \

@@ -119,13 +119,16 @@ def _point(ctx, node):
 # _local's all-local routes produce (commandtext::outputSummary).
 OUTPUT_ROWS = ('All actions: Local only', 'Capture region & edit · Record screen: Save when you choose')
 CONTROLS = {
-    'trayOutputSummary': 'Capture output: Local only', 'trayChangeOutput': 'Change output…',
+    'trayOutputSummary': 'Output: Local only', 'trayChangeOutput': 'Change output…',
     **LABELS, **{'trayOutputRow%d' % i: row for i, row in enumerate(OUTPUT_ROWS)},
-    'trayCancelUpload': 'Cancel upload', 'edit-sources': 'Edit image', 'trayEditClipboard': 'Edit clipboard image',
-    'trayEditFile': 'Edit an image file…', 'history': 'Open put.gd', 'preferences': 'Settings',
+    'trayCancelUpload': 'Cancel upload', 'other-captures': 'Other captures',
+    'edit-sources': 'Edit image', 'scrolledit': 'Scroll capture & edit',
+    'trayEditClipboard': 'Edit clipboard image', 'trayEditFile': 'Edit an image file…',
+    'copy-sources': 'Copy from region', 'files-and-albums': 'Files & albums',
+    'history': 'Open put.gd', 'preferences': 'Settings',
     'trayQuit': 'Quit put.gd', 'trayRegionEncrypted': 'Capture region (encrypted)',
     'trayUploadFiles': 'Upload files…', 'trayUploadEncryptedFiles': 'Upload encrypted files…',
-    'trayAlbum': 'Make an album', 'trayAlbumImages': 'Make an album from images…',
+    'trayAlbum': 'Make an album', 'trayAlbumImages': 'Album from images…',
 }
 
 
@@ -617,14 +620,14 @@ def _menu(ctx):
 
 
 def _output_title(ctx):
-    """The Capture output submenu's row, whatever output the profile has."""
+    """The Output submenu's row, whatever output the profile has."""
     def find():
-        names = sorted({n['name'] for n in _nodes(ctx, 'Capture output: *', 'menu item')
-                        if n.get('name', '').startswith('Capture output: ')})
+        names = sorted({n['name'] for n in _nodes(ctx, 'Output: *', 'menu item')
+                        if n.get('name', '').startswith('Output: ')})
         if len(names) > 1:
-            ctx.blocked('More than one Capture output row is showing: ' + ', '.join(names), 670)
+            ctx.blocked('More than one Output row is showing: ' + ', '.join(names), 670)
         return names[0] if names else None
-    return ctx.wait(find, 'visible desktop node: Capture output submenu')
+    return ctx.wait(find, 'visible desktop node: Output submenu')
 
 
 def _dismiss_menu(ctx, *, depth=1):
@@ -754,7 +757,8 @@ def context_menu(ctx):
     try:
         _menu(ctx)
         opened = True
-        for name in ('Capture region', 'Repeat last region', 'Capture scrolling region', 'Copy text from region',
+        for name in ('Capture region', 'Other captures', 'Capture region & edit', 'Edit image',
+                     'Copy from region', 'Record screen', 'Upload clipboard', 'Files & albums',
                      'Capture delay: none', 'Open put.gd', 'Settings', 'Quit put.gd'):
             _node(ctx, name, 'menu item')
         # Destinations and About put.gd left the tray (2026-11-14); the window has them.
@@ -877,6 +881,8 @@ def _action_recipe(interaction, action, shortcut=False, menu_open=False):
             if shortcut:
                 ctx.keys(CHORDS[action])
             else:
+                if action in ('window', 'desktop'):
+                    _press(ctx, 'other-captures', 'menu item')
                 _press(ctx, action, 'menu item')
             operation = _new_operation(ctx, previous, action)
             if action in ('region', 'edit', 'record'):
@@ -1190,16 +1196,25 @@ def tooltip(ctx):
 def shortcut_suffix(ctx):
     with _local(ctx, desktop_menu=True):
         _menu(ctx)
+        depth = 1
         try:
-            for action, chord in CHORDS.items():
+            for action in ('region', 'edit', 'record', 'clipboard'):
                 node = _node(ctx, LABELS[action], 'menu item')
                 accelerator = node.get('accelerator')
                 if not accelerator:
                     ctx.blocked('Shell menu exposes no accelerator metadata for ' + action, 670)
-                ctx.expect(accelerator == chord, 'menu accelerator agrees with accepted shortcut: ' + action)
+                ctx.expect(accelerator == CHORDS[action], 'menu accelerator agrees with accepted shortcut: ' + action)
+            _press(ctx, 'other-captures', 'menu item')
+            depth = 2
+            for action in ('window', 'desktop'):
+                node = _node(ctx, LABELS[action], 'menu item')
+                accelerator = node.get('accelerator')
+                if not accelerator:
+                    ctx.blocked('Shell menu exposes no accelerator metadata for ' + action, 670)
+                ctx.expect(accelerator == CHORDS[action], 'menu accelerator agrees with accepted shortcut: ' + action)
             _menu_frame(ctx, 'after')
         finally:
-            _dismiss_menu(ctx)
+            _dismiss_menu(ctx, depth=depth)
 
 
 @recipe('tray.icon-uploading', 'tray.menu-upload-status', desktop_drawn=True)
@@ -1372,7 +1387,7 @@ def update_available(ctx):
     ctx.fixture('tray-update-available')
     _begin(ctx, show_ui=False)
     status = ctx.call('update.status')
-    label = 'Update available: ' + status['result']['latest']
+    label = 'Update: ' + status['result']['latest']
     _menu(ctx)
     _press(ctx, label, 'menu item')
     ctx.wait(lambda: ctx.call('ui.viewState').get('settings', {}).get('section') == 'General', 'Updates page opened')

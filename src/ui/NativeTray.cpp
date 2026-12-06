@@ -107,6 +107,7 @@ constexpr auto notificationPath = "/org/freedesktop/Notifications";
 constexpr int callTimeoutMs = 1500;
 // A dismissal command (notifications::dismissCommand) that has not ended by then is stopped.
 constexpr int dismissTimeoutMs = 900;
+constexpr int maxGroupItems = 128;
 bool knownId(int id) { return traymenu::known(id); }
 bool validNames(const QStringList& names) {
  if (names.size() > 32) return false;
@@ -738,7 +739,7 @@ bool TrayExport::handleMessage(const QDBusMessage& m, const QDBusConnection& bus
  }
  if (member == "GetGroupProperties" && sig == "aias") {
   auto ids = qdbus_cast<QList<int>>(args.at(0)); const auto names = qdbus_cast<QStringList>(args.at(1));
-  if (ids.size() > 64 || !validNames(names)) return error();
+  if (ids.size() > maxGroupItems || !validNames(names)) return error();
   if (ids.isEmpty()) for (int id = 0; id <= traymenu::count(); ++id) ids.append(id);
   NativePropertyList values;
   for (int id : std::as_const(ids)) if (knownId(id)) values.append({id, menuProperties(id, owner_->menuState(), names)});
@@ -762,7 +763,7 @@ bool TrayExport::handleMessage(const QDBusMessage& m, const QDBusConnection& bus
   return reply();
  }
  if (member == "EventGroup" && sig == "a(isvu)") {
-  const auto events = qdbus_cast<NativeEvents>(args.at(0)); if (events.size() > 64) return error();
+  const auto events = qdbus_cast<NativeEvents>(args.at(0)); if (events.size() > maxGroupItems) return error();
   QList<int> missing; bool found = false;
   for (const auto& e : events) {
    if (!knownId(e.id)) missing.append(e.id);
@@ -777,7 +778,7 @@ bool TrayExport::handleMessage(const QDBusMessage& m, const QDBusConnection& bus
   const auto revision=owner_->menuRevision();owner_->aboutToShow();return reply({revision!=owner_->menuRevision()});
  }
  if (member == "AboutToShowGroup" && sig == "ai") {
-  const auto ids = qdbus_cast<QList<int>>(args.at(0)); if (ids.size() > 64) return error();
+  const auto ids = qdbus_cast<QList<int>>(args.at(0)); if (ids.size() > maxGroupItems) return error();
   QList<int> missing; bool found = false;
   for (int id : ids) { if (knownId(id)) found = true; else missing.append(id); }
   if (!ids.isEmpty() && !found) return error();
@@ -797,14 +798,20 @@ void NativeTray::setActivity(const QColor& color,const QString& description,int 
 void NativeTray::setUpdateLabel(const QString& label) {d_->setUpdateLabel(label);}
 void NativeTray::setMenu(const traymenu::State& state) {d_->setMenu(state);}
 QJsonObject NativeTray::menuActivity() const {
- QJsonArray rows;
- for (int id : traymenu::children(0)) {
-  if (traymenu::kind(id) == traymenu::Kind::Separator) continue;
-  const auto shown = traymenu::shown(id, d_->menuState());
-  rows.append(QJsonObject{{"id", id}, {"name", traymenu::name(id)}, {"label", shown.label}, {"visible", shown.visible},
-   {"enabled", shown.enabled}, {"submenu", traymenu::kind(id) == traymenu::Kind::Submenu}});
- }
- return {{"shows", d_->menuShows}, {"opened", d_->menuOpened}, {"closed", d_->menuClosed}, {"clicked", d_->menuClicks}, {"rows", rows}};
+ std::function<QJsonArray(int)> collect = [&](int parentId) {
+  QJsonArray rows;
+  for (int id : traymenu::children(parentId)) {
+   if (traymenu::kind(id) == traymenu::Kind::Separator) continue;
+   const auto shown = traymenu::shown(id, d_->menuState());
+   const bool submenu = traymenu::kind(id) == traymenu::Kind::Submenu;
+   QJsonObject row{{"id", id}, {"name", traymenu::name(id)}, {"label", shown.label}, {"visible", shown.visible},
+    {"enabled", shown.enabled}, {"submenu", submenu}};
+   if (submenu) row.insert("children", collect(id));
+   rows.append(row);
+  }
+  return rows;
+ };
+ return {{"shows", d_->menuShows}, {"opened", d_->menuOpened}, {"closed", d_->menuClosed}, {"clicked", d_->menuClicks}, {"rows", collect(0)}};
 }
 void NativeTrayPrivate::setMenu(const traymenu::State& state) {
  if(state==menuState_)return;

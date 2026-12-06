@@ -9,6 +9,13 @@ const QString nothing = QStringLiteral("Nothing is saved or uploaded");
 const QString unchosen = QStringLiteral("Choose a destination");
 bool uploads(const QJsonObject& route) { return route["destination"] == "upload" && !route["profileId"].toString().isEmpty(); }
 bool editsOrRecords(const QString& action) { return action == "edit" || action == "record"; }
+QString shortOutputMode(const QString& name) {
+ if (name == nothing) return QStringLiteral("none");
+ if (name == unchosen) return QStringLiteral("no destination");
+ if (name.startsWith(QLatin1String("Private upload unavailable"))) return QStringLiteral("unavailable");
+ const auto dot = name.indexOf(QStringLiteral(" · "));
+ return dot >= 0 ? name.left(dot) : name;
+}
 }
 
 bool givesLinks(const QJsonObject& profile) {
@@ -65,11 +72,12 @@ OutputSummary outputSummary(const QJsonObject& document) {
  summary.exceptions = int(keys.size());
  summary.band = summary.mixed ? QStringLiteral("Mixed outputs") : summary.defaultName == "Local only" ? QStringLiteral("Captures save locally")
   : summary.defaultName == nothing ? QStringLiteral("Captures have no output") : "Capture output: " + summary.defaultName;
- summary.tray = "Capture output: " + (summary.mixed ? QStringLiteral("mixed") : summary.defaultName);
+ summary.tray = "Output: " + (summary.mixed ? QStringLiteral("mixed") : shortOutputMode(summary.defaultName));
  return summary;
 }
 
 QString delayTitle(int seconds) { return seconds > 0 ? QStringLiteral("Capture delay: %1 seconds").arg(seconds) : QStringLiteral("Capture delay: none"); }
+QString trayDelayTitle(int seconds) { return seconds > 0 ? QStringLiteral("Capture delay: %1s").arg(seconds) : QStringLiteral("Capture delay: none"); }
 QString delayChoice(int seconds) { return seconds > 0 ? QStringLiteral("%1 seconds").arg(seconds) : QStringLiteral("None"); }
 QString delayTooltip(int seconds) { return QStringLiteral("Waits %1 seconds first").arg(seconds); }
 QString hotkeysImmediate() { return QStringLiteral("Hotkeys capture at once"); }

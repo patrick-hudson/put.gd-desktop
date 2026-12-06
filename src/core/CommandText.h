@@ -16,7 +16,8 @@ struct OutputSummary {
  // The status band's control: "Capture output: <name>", "Mixed outputs",
  // "Captures save locally" or "Captures have no output".
  QString band;
- // The tray row, which names itself: "Capture output: <name>" or "Capture output: mixed".
+ // The tray row, concise enough for narrow tray cards: "Output: <short mode>"
+ // ("Output: Shared link", "Output: Local only", "Output: mixed", "Output: none").
  QString tray;
  // The detail rows in order: "Default: …" (or "All actions: …" when nothing
  // differs), the timing row for the editing and recording actions on the
@@ -39,9 +40,11 @@ QString outputName(const QJsonObject& document, const QJsonObject& route);
 bool givesLinks(const QJsonObject& profile);
 OutputSummary outputSummary(const QJsonObject& document);
 
-// The capture delay (#1363): "Capture delay: none" / "Capture delay: 5 seconds",
-// a choice's label ("None", "5 seconds") and the line a delayed button's tooltip adds.
+// The capture delay (#1363): "Capture delay: none" / "Capture delay: 5 seconds"
+// (concise in the tray menu: "Capture delay: 5s"), a choice's label ("None",
+// "5 seconds") and the line a delayed button's tooltip adds.
 QString delayTitle(int seconds);
+QString trayDelayTitle(int seconds);
 QString delayChoice(int seconds);
 QString delayTooltip(int seconds);
 // The disabled row under the choices while a delay is set and hotkeys skip it.

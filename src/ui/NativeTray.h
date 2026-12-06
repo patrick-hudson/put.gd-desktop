@@ -36,7 +36,8 @@ public:
  // for the root menu, `opened` and `closed` its "opened" and "closed" events (not
  // every host sends them), `clicked` the last eight rows a host reported clicked
  // ({id, name, label}), and `rows` the top-level rows served now, in order,
- // separators left out ({id, name, label, visible, enabled, submenu}).
+ // separators left out ({id, name, label, visible, enabled, submenu}, with
+ // `children` carrying submenu descendants in the same shape).
  QJsonObject menuActivity() const;
  void notify(const QString& title, const QString& message, bool warning = false, const QUrl& link = {},
              const QList<NotificationAction>& actions = {});

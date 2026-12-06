@@ -909,19 +909,25 @@ private slots:
         document["actions"] = actions;
         auto archive = document["archive"].toObject(); archive["keepUploads"] = false; document["archive"] = archive;
         auto summary = putgd::commandtext::outputSummary(document);
-        QVERIFY(!summary.mixed); QCOMPARE(summary.tray, QString("Capture output: Shared link · Archive"));
+        QVERIFY(!summary.mixed); QCOMPARE(summary.tray, QString("Output: Shared link"));
         QCOMPARE(summary.rows, QStringList({"All actions: Shared link · Archive · No local copy", "Capture region & edit · Record screen: Upload when you choose"}));
         // Recording saves locally while editing uploads: separate rows, each true.
         actions["record"] = QJsonObject{{"destination", "local"}, {"profileId", QJsonValue::Null}, {"shortcut", ""}}; actions["window"] = QJsonObject{{"destination", "local"}, {"profileId", QJsonValue::Null}, {"shortcut", ""}};
         archive["keepUploads"] = true; document["archive"] = archive; document["actions"] = actions;
         summary = putgd::commandtext::outputSummary(document);
-        QVERIFY(summary.mixed); QCOMPARE(summary.tray, QString("Capture output: mixed")); QCOMPARE(summary.band, QString("Mixed outputs")); QCOMPARE(summary.exceptions, 2);
+        QVERIFY(summary.mixed); QCOMPARE(summary.tray, QString("Output: mixed")); QCOMPARE(summary.band, QString("Mixed outputs")); QCOMPARE(summary.exceptions, 2);
         QCOMPARE(summary.rows, QStringList({"Default: Shared link · Archive + local copy", "Capture region & edit: Upload when you choose", "Capture window: Saves locally · Local only", "Record screen: Save when you choose · Local only"}));
         // With no output at all nothing is promised.
         document["captureDefaults"] = QJsonObject{{"destination", "local"}, {"profileId", QJsonValue::Null}, {"publicationMode", "default"}};
         archive["keepUploads"] = false; document["archive"] = archive; actions["record"] = QJsonObject{{"shortcut", ""}}; actions["window"] = QJsonObject{{"destination", "default"}, {"shortcut", ""}}; document["actions"] = actions;
         summary = putgd::commandtext::outputSummary(document);
+        QCOMPARE(summary.tray, QString("Output: none"));
         QCOMPARE(summary.band, QString("Captures have no output")); QCOMPARE(summary.rows, QStringList({"All actions: Nothing is saved or uploaded"}));
+        // Local-only output keeps its concise tray label.
+        archive["keepUploads"] = true; document["archive"] = archive;
+        summary = putgd::commandtext::outputSummary(document);
+        QCOMPARE(summary.tray, QString("Output: Local only"));
+        QCOMPARE(summary.band, QString("Captures save locally"));
     }
     void extraHotkeyActionsAndBareKeyRules() {
         QCOMPARE(putgd::Settings::shortcutOrder().size(), 17);

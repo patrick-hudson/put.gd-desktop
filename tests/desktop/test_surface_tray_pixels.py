@@ -154,8 +154,8 @@ class TheOpenMenu(unittest.TestCase):
 
     def test_rows_align_in_order_with_wildcards_shortcuts_and_lookalikes(self):
         tsv = ['level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext']
-        rows = ['Capture region Ctrl+Shift+1', 'Repeat last region', 'Capture region & edit', 'Capture delay: 5 seconds',
-                'Capture output: Local only', 'Quit put.gd']
+        rows = ['Capture region Ctrl+Shift+1', 'Repeat last region', 'Capture region & edit', 'Capture delay: 5s',
+                'Output: Local only', 'Quit put.gd']
         for n, row in enumerate(rows):
             x = 10
             for word in row.split():
@@ -164,7 +164,7 @@ class TheOpenMenu(unittest.TestCase):
         lines = tp.ocr_lines('\n'.join(tsv))
         self.assertEqual([l['text'] for l in lines], rows)
         labels = ['Capture region', 'Repeat last region', 'Capture window', 'Capture region & edit',
-                  'Capture delay: *', 'Capture output: *', 'Quit put.gd']
+                  'Capture delay: *', 'Output: *', 'Quit put.gd']
         matched = tp.align(labels, lines)
         self.assertEqual([m and m['text'] for m in matched],
                          [rows[0], rows[1], None, rows[2], rows[3], rows[4], rows[5]])
