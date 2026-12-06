@@ -1249,6 +1249,7 @@ private slots:
             QStringList erasedRefs;
             bool failNextUpdate = false;
             Error nextUpdateError{QStringLiteral("credential_store_unavailable"), QStringLiteral("keychain locked"), {}};
+            bool failNextSave = false;
             bool holdNextSave = false;
             std::function<void()> resumeHeldSave;
             bool holdNextUpdate = false;
@@ -1278,6 +1279,12 @@ private slots:
             }
             void save(const QString& profileId, const QJsonObject& reference, Credentials value, std::function<void(Error)> reply) override {
                 if (reference["mode"].toString() == QLatin1String("keychain")) {
+                    if (failNextSave) {
+                        failNextSave = false;
+                        reply({QStringLiteral("credential_store_unavailable"), QStringLiteral("save refused"),
+                               {{"durableWriteCommitted", false}}});
+                        return;
+                    }
                     const QString refName = reference["reference"].toString();
                     auto finish = [this, profileId, reference, refName, value = std::move(value), reply = std::move(reply)]() mutable {
                         backing.insert(refName, value);
@@ -1827,6 +1834,12 @@ private slots:
                             true, dest.profileId);
 
             // Thread 1 starts refresh with c1 and blocks at server barrier.
+            std::atomic_int lookupCalls{0};
+            provider.setCurrentReferenceLookup([&](const Destination& d) -> std::optional<GDriveProvider::ResolvedCredential> {
+                lookupCalls.fetch_add(1);
+                return GDriveProvider::ResolvedCredential{d.profileId, kcRef};
+            });
+
             NameCheck peerRes;
             std::atomic_bool peerDone{false};
             std::thread t1([&] {
@@ -1836,10 +1849,10 @@ private slots:
                 });
             });
             PUTGD_TRY_VERIFY(server.adminGet(QStringLiteral("/__admin/state"))["refreshWaiting"].toBool());
+            const int lookupsAfterPeer = lookupCalls.load();
 
             // Thread 2 enters call() while cache STILL has G1 (c1), then blocks waiting for refresh slot!
-            // Meanwhile cache updates to G2 (c2 + expired token) and server switches to requiring newSecret!
-            // Fail t1's refresh so t2 must actually perform its own refresh using c2 from latestCached.
+            // Wait deterministically until t2 has entered call() and read G1 (before replacing cache with G2).
             NameCheck waiterRes;
             std::atomic_bool waiterDone{false};
             std::thread t2([&] {
@@ -1848,7 +1861,11 @@ private slots:
                     waiterDone.store(true);
                 });
             });
-            QThread::msleep(60); // Let t2 read G1 (c1) and block on acquireRefreshSlot.
+            PUTGD_TRY_VERIFY(lookupCalls.load() > lookupsAfterPeer);
+            // Give t2 a brief turn past initial lookup to read G1 and enter acquireRefreshSlot;
+            // verify it has NOT completed yet (still blocked behind t1).
+            QThread::msleep(20);
+            QVERIFY(!waiterDone.load());
 
             // Update cache to G2 with c2 and switch server to require newSecret; fail t1's refresh so t2 refreshes!
             QVERIFY(server.adminPost(QStringLiteral("/__admin/config"),
@@ -1878,10 +1895,13 @@ private slots:
                 provider.checkName(dest, QStringLiteral("item5-m1.txt"), [&](NameCheck) { t3Done.store(true); });
             });
             PUTGD_TRY_VERIFY(server.adminGet(QStringLiteral("/__admin/state"))["refreshWaiting"].toBool());
+            const int lookupsBeforeT4 = lookupCalls.load();
             std::thread t4([&] {
                 provider.checkName(dest, QStringLiteral("item5-m2.txt"), [&](NameCheck n) { t4Res = n; t4Done.store(true); });
             });
-            QThread::msleep(60);
+            PUTGD_TRY_VERIFY(lookupCalls.load() > lookupsBeforeT4);
+            QThread::msleep(20);
+            QVERIFY(!t4Done.load());
             // Replace cache with mismatched oauthClientJson while keeping fresh session (even fast path must refuse!).
             store.putBacked(QStringLiteral("putgd/gdrive/item5"),
                             makeCreds(makeSession(rtPeer, atPeer, QDateTime::currentSecsSinceEpoch() + 3600), cMismatch),
@@ -1890,6 +1910,7 @@ private slots:
             PUTGD_TRY_VERIFY(t3Done.load() && t4Done.load());
             t3.join();
             t4.join();
+            provider.setCurrentReferenceLookup({});
             QCOMPARE(t4Res.error.code, QStringLiteral("credential_setup_required"));
             QCOMPARE(t4Res.error.details["reason"].toString(), QStringLiteral("binding"));
 
@@ -2084,6 +2105,16 @@ private slots:
             QCOMPARE(failedPersist2.error.code, QStringLiteral("credential_store_unavailable"));
             const QString rt3 = server.adminGet(QStringLiteral("/__admin/state"))["lastRotatedRefreshToken"].toString();
             QVERIFY(!rt3.isEmpty() && rt3 != rt2);
+
+            // A pre-write keychain failure during localOnly sign-out must preserve pending RT3 so a retry
+            // can still select RT3 for remote revocation.
+            store.failNextSave = true;
+            Error soFailErr;
+            bool soFailDone = false;
+            provider.setup(QStringLiteral("signOut"), dest, {{"localOnly", true}}, asyncBg,
+                           [&](Error e, QJsonObject) { soFailErr = e; soFailDone = true; }, {}, {});
+            PUTGD_TRY_VERIFY(soFailDone);
+            QCOMPARE(soFailErr.code, QStringLiteral("credential_store_unavailable"));
 
             Error soErr;
             QJsonObject soRes;

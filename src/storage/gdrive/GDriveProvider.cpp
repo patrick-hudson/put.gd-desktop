@@ -1184,8 +1184,8 @@ void GDriveProvider::setup(const QString& kind, const Destination& destination, 
             // Shared-reference sign-out detaches only this profile and preserves the peer's live entry.
             std::shared_ptr<void> signOutScope = initialSharedRef ? std::shared_ptr<void>{} : enterSignOut(key);
 
-            const auto continueAfterSettle = [this, store, key, destination, localOnly, eraseAll, current, sharesGrant, sharesReference, detachReference, revokeRemote, reply, signOutScope](bool settled) {
-                if (!settled || (!signOutScope ? false : hasRefreshInFlight(key))) {
+            const auto continueAfterSettle = [this, store, key, destination, localOnly, eraseAll, current, sharesGrant, sharesReference, detachReference, revokeRemote, reply, signOutScope, initialSharedRef](bool settled) {
+                if (!settled || (!initialSharedRef && hasRefreshInFlight(key))) {
                     reply(stopping_.load()
                               ? Error{QStringLiteral("operation_cancelled"),
                                       QStringLiteral("put.gd is closing, so sign-out didn't finish."), {}}
@@ -1270,15 +1270,26 @@ void GDriveProvider::setup(const QString& kind, const Destination& destination, 
                         completeDetach(std::move(out), false);
                         return;
                     }
-                    clearLiveSession(key);
                     if (!eraseAll && !oauthClientJson.isEmpty()) {
                         // Keep the user's custom OAuth Desktop client JSON so signing back in is one click.
+                        // Clear liveSessions_ immediately, but preserve pendingRotations_ until the client-only
+                        // save commits (or remote revocation already invalidated the grant), so a definite
+                        // pre-write keychain failure on local-only sign-out never discards a pending rotated token.
+                        {
+                            std::lock_guard lock(cacheMutex_);
+                            liveSessions_.remove(key);
+                            if (out["revoked"].toBool()) pendingRotations_.remove(key);
+                        }
                         Credentials kept;
                         kept.values.insert(gdrive::oauthClientKey(), oauthClientJson);
                         store->save(destination.profileId, destination.credentialReference, std::move(kept),
-                                    [reply, out, signOutScope](Error e) { reply(e, e ? QJsonObject{} : out); });
+                                    [this, key, reply, out, signOutScope](Error e) {
+                                        if (!e || e.details["durableWriteCommitted"].toBool()) clearLiveSession(key);
+                                        reply(e, e ? QJsonObject{} : out);
+                                    });
                         return;
                     }
+                    clearLiveSession(key);
                     store->erase(destination.profileId, destination.credentialReference,
                                  [reply, out, signOutScope](Error e) { reply(e, e ? QJsonObject{} : out); });
                 };

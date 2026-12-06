@@ -187,7 +187,7 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
       [self=std::move(self),retriesLeft](Error e,quint64){
        if(!self->service)return;
        if(!e){self->complete({});return;}
-       if(self->cancelled&&self->cancelled->load()){self->complete({"cancelled","Cancelled. Credentials weren't changed.",{}});return;}
+       if(self->cancelled&&self->cancelled->load()&&!e.details["durableWriteCommitted"].toBool()){self->complete({"cancelled","Cancelled. Credentials weren't changed.",{}});return;}
        if(e.code==QLatin1String("credential_stale")&&!e.details["durableWriteCommitted"].toBool()&&retriesLeft>0){
         if(const auto latest=self->store->cached(self->profileId,self->reference)){
          self->run(latest,retriesLeft-1);

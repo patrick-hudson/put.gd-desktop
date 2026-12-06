@@ -286,10 +286,9 @@ int main(int argc,char* argv[]) {
  auto gdriveProfiles=std::make_shared<QJsonArray>();
  auto syncGDriveProfiles=[&settings,gdriveProfilesMutex,gdriveProfiles]{
   QJsonArray next;
-  const auto profiles=settings.snapshot().profiles;
-  for(auto it=profiles.cbegin();it!=profiles.cend();++it)
-   if(it.value()["provider"].toString()==putgd::gdrive::providerId)
-    next.append(it.value());
+  for(const auto& entry:settings.snapshot().document["profiles"].toArray())
+   if(entry.toObject()["provider"].toString()==putgd::gdrive::providerId)
+    next.append(entry.toObject());
   std::lock_guard lock(*gdriveProfilesMutex);
   *gdriveProfiles=std::move(next);
  };
