@@ -492,8 +492,9 @@ The Google Cloud Storage destination ([design](../design/storage-providers.md#go
 [user guide](../user/gcs.md)) runs every GCS API request and local RS256 signing operation in one
 packaged helper executable, `putgd-gcs-worker`. It is installed with every package (DEB, RPM,
 pacman) and in the AppImage, links `Qt6::Core`, `Qt6::Network`, `OpenSSL::Crypto` and the crash
-handler, emits a `.debug` file, and provides the `--version-json` identity checked by the install
-step, `check_source_build.py`, `audit_native.py` and `debug_symbols.py`. Neither `putgd` nor
+handler, produces a split `.debug` file in release debug-split builds (verified by
+`debug_symbols.py` against its GNU build ID), and provides the `--version-json` build identity
+checked by the install step, `check_source_build.py` and `audit_native.py`. Neither `putgd` nor
 `putgd-ui` links `Qt6::Network` or `OpenSSL::Crypto` for GCS, and OpenSSL is already a standard
 runtime library across packages, so the SBOM adds no new third-party dependency.
 

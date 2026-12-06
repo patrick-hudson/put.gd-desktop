@@ -201,7 +201,8 @@ behind the common receipt contract. See [B2](../user/b2.md), [GCS](../user/gcs.m
 
 `SetupService` owns explicit credential storage/unlock and destination/account
 setup. Configuration and journals contain references, never secret inputs.
-S3/B2 use `CredentialStore`; Proton account and share-password storage uses its
+S3, Cloudflare R2, Backblaze B2, Google Cloud Storage, Nextcloud, WebDAV, SFTP and
+custom HTTP uploaders use `CredentialStore`; Proton account and share-password storage uses its
 helper's secret-service namespace. Startup can read saved credentials; uploads
 do not initiate unlock. `UpdateService` delegates checks and AppImage installation
 to short-lived `putgd-cli` children, keeping TLS out of the idle resident.

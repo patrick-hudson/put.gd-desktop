@@ -167,14 +167,18 @@ has nothing stored.
 
 A Google Cloud Storage destination (`gcs`, #2339) stores one named secret, `serviceAccountJson`,
 in `CredentialStore` (keychain default `putgd/gcs/<profile id>`, or session memory).
-`setup.storeCredentials` takes `{"values":{"serviceAccountJson":…}}`, validated against
-`gcs::parseServiceAccountJson` (valid JSON up to 32 KB, `"type": "service_account"`, valid
-`client_email`, valid RSA PEM `private_key`, and an allowed Google HTTPS `token_uri`, with
-loopback HTTP permitted only when `apiUrl` is a literal loopback fixture). `setup.credentialHint`
+`setup.storeCredentials` takes `{"values":{"serviceAccountJson":…}}`, structurally validated
+at setup time by `gcs::parseServiceAccountJson` (valid JSON up to 32 KB,
+`"type": "service_account"`, valid `client_email`, a PEM `private_key` envelope—`PRIVATE KEY`
+or `RSA PRIVATE KEY`—and an allowed Google HTTPS `token_uri`, with loopback HTTP permitted only
+when `apiUrl` is a literal loopback fixture); `putgd-gcs-worker` separately parses the PEM with
+OpenSSL and verifies that it is an RSA key of at least 1024 bits. `setup.credentialHint`
 reports `storedValues` and `missingValues` by name only, never the JSON, `client_email` or
 `private_key`. The Service Account JSON travels to `putgd-gcs-worker` only in its private
-standard-input request, and the worker scrubs its private key, email and OAuth2 Bearer token
-buffers (`fill('\0')` and `OPENSSL_cleanse`) before exiting ([storage providers](storage-providers.md#google-cloud-storage)).
+standard-input request. As best-effort scrubbing (not guaranteed erasure of every copy in
+process memory), the worker overwrites its `QString` key, email and OAuth2 Bearer token buffers
+with `fill('\0')` and calls `OPENSSL_cleanse` on the temporary PEM byte buffer used during
+signing ([storage providers](storage-providers.md#google-cloud-storage)).
 
 What is looked for as a credential in a server's replies and addresses is narrower
 than what is stored: see

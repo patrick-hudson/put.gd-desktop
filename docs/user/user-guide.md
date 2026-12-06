@@ -635,7 +635,7 @@ package availability does not imply acceptance of every derivative's compositor.
 
 The pacman package is built on current Arch against its OpenSSL (OpenSSL 4 today). A system that
 follows Arch with a delay, Omarchy 4.5 with its OpenSSL 3.6 for one, cannot load it: there the native
-package's `putgd-cli` and its S3 and R2 uploads fail with `libcrypto.so.4: cannot open shared object
+package's `putgd-cli` and its S3, R2 and Google Cloud Storage uploads fail with `libcrypto.so.4: cannot open shared object
 file`, until Omarchy ships OpenSSL 4. The install script handles this for new installs:
 
 - On Arch Linux itself (`ID=arch` in `/etc/os-release`, not Omarchy) it installs the pacman package, as
