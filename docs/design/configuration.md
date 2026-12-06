@@ -395,6 +395,23 @@ then apply to those settings. Credentials are a keychain or session reference to
 R2 API token's access key ID and secret. Receipts record the `cloudflare-r2`
 destination. See [Cloudflare R2](../user/r2.md).
 
+`gcs` profiles (#2339) hold exactly `apiUrl` (default `https://storage.googleapis.com`; must be
+the official GCS origin `https://storage.googleapis.com` with default port 443 and empty or `/`
+path, or plain HTTP only to a literal loopback host — `127.0.0.1`, `::1`, or `localhost` — for
+offline local fixtures), `bucket` (GCS naming rules: 3–63 characters, or up to 222 characters for
+dotted domain-verified names with 1–63 character labels; lowercase letters, digits, hyphens,
+underscores and dots; no IPv4 literals, `goog*`, `*google*` or `*g00gle*`), `objectPrefix` (at
+most 900 bytes, no leading `/`, `//`, control characters, `\`, `.` or `..` segments, or
+`.well-known/acme-challenge/`), `linkMode` (`public` or `signed`, default `public`),
+`linkValidityDays` (1–7, default 7), `publicUrlBase` (null, HTTPS, or literal loopback HTTP on
+`127.0.0.1`, `::1` or `localhost` for fixtures; used only in `public` mode — when null, public
+links use `<apiUrl>/<bucket>/<object>`, which is `https://storage.googleapis.com/<bucket>/<object>`
+in production), `storageClass` (`DEFAULT`, `STANDARD`, `NEARLINE`, `COLDLINE` or `ARCHIVE`),
+`connectTimeoutMs` and `requestTimeoutMs` (schema `$defs/gcsSettings`). Credentials are a keychain
+or session reference (keychain default `putgd/gcs/<profile id>`) to one named secret,
+`serviceAccountJson`. Validation performs no network or secret-store IO. See
+[Google Cloud Storage](../user/gcs.md).
+
 `nextcloud` profiles (#1872) hold exactly `server` (the install's base address: http(s), host,
 port and a subfolder install path, no `/index.php`, `/s/…`, `/remote.php/…` or trailing `/`;
 empty until it is entered), `folder` (a path below the user's files without a leading or
