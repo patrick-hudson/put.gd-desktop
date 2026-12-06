@@ -15,17 +15,14 @@ went unseen for five nightlies.
 ## OpenSSL and the Arch package
 
 Omarchy's core and extra repositories come from its own pinned Arch mirror, which lags
-Arch. Arch has had OpenSSL 4 since 2026-10-24; on 2026-11-22 (UTC) a guest from this golden
-still had `openssl 3.6.5-1` and only `libcrypto.so.3` after `omarchy update -y`
-([#1909](https://github.com/patrick-hudson/put.gd-desktop/issues/1909)). That update
-changed only `[omarchy]` packages and pulled three new dependencies from extra (`ada`,
-`nodejs`, `simdjson`). On `stable-mirror.omarchy.org`, `core.db`'s `Last-Modified` header and
-the `lastsync` file both read 2026-10-22. So the golden matches what Omarchy users
-have, and the installer's AppImage fallback is the right result on it: the Arch package
-links `libcrypto.so.4` ([#1525](https://github.com/patrick-hudson/put.gd-desktop/issues/1525)).
-Refresh the golden for the Arch package only once Omarchy's own update brings OpenSSL 4.
-Check that with `pacman -Q openssl` in a guest after `omarchy update -y`, over SSH as `lab`
-in an overlay you will retire. The updater starts with `sudo true`, and the golden allows
+Arch. Arch moved to OpenSSL 4 on 2026-10-24; through 2026-11-22 the `omarchy-hyprland-20261108`
+golden (Omarchy `4.5.0-3`) still carried `openssl 3.6.5-1` and `libcrypto.so.3`
+([#1909](https://github.com/patrick-hudson/put.gd-desktop/issues/1909),
+[#1525](https://github.com/patrick-hudson/put.gd-desktop/issues/1525)). On 2026-12-06,
+upgrading a disposable overlay via `omarchy update -y` brought Omarchy `4.6.0-1` and
+`openssl 4.1.1-1` (`libcrypto.so.4`), which is now baked into `omarchy-hyprland-20261206`.
+To check future mirror updates without modifying a golden, run `omarchy update -y` in a
+disposable overlay you will retire. The updater starts with `sudo true`, and the golden allows
 only `pacman` without a password, so first add a rule in the overlay (the lab password goes
 on stdin; see `sudo -n` under [Guest traps](#guest-traps)):
 
@@ -45,26 +42,30 @@ done
 omarchy update -y
 ```
 
-The golden was built end to end on a temporary EC2 instance on 2026-11-08 (UTC), uploaded
-to S3 from there, and only downloaded to the builders. The instance is terminated.
+The parent `omarchy-hyprland-20261108` golden was built end to end on a temporary EC2 instance
+on 2026-11-08 (UTC), uploaded to S3 from there, and downloaded to the builders. The current
+`omarchy-hyprland-20261206` golden was provisioned on `f44` on 2026-12-06 from a disposable
+overlay of `omarchy-hyprland-20261108`, upgraded via `omarchy update -y`, pre-populated with
+all nightly probe tools (`PACMAN_TOOLS` and `WAYLAND_TOOLS`, without `putgd`), compacted, and
+sealed as a standalone qcow2 while keeping `omarchy-hyprland-20261108` immutable.
 
 ## Golden
 
 | Item | Value |
 | --- | --- |
-| Name | `omarchy-hyprland-20261108` |
-| Source | Omarchy 4.5.0 release ISO `https://iso.omarchy.org/omarchy-4.5.0-x86.iso`, 6,540,910,592 bytes, SHA-256 `5d6288bc57f96f6231719830457582c846a2291985201c36a9a7d1216978b00f`; its `.sig` verified as a good signature from key `40DFB630FF42BCFFB047046CF0134EE680CAC571` (Omarchy &lt;pkgs@omarchy.org&gt;); ISO commit `69f9a702975766a9dd9d5e39101c203c6a963885` |
-| Guest | Omarchy `4.5.0-3`, kernel `7.2.15-1-omarchy`, Hyprland `0.56.2-4` (Lua configuration), xdg-desktop-portal `1.22.1`, xdg-desktop-portal-hyprland `1.4.1`, qt6-base `6.12.0`, layer-shell-qt `6.8.1`, SDDM `0.21.0`, Limine `12.9.4`, gstreamer `1.28.8`, pipewire `1.6.9`, mesa `26.2.5`; btrfs on LUKS2 |
-| Packages | `[omarchy]` from `https://pkgs.omarchy.org/stable/$arch`; core, extra and multilib from Omarchy's pinned Arch mirror `https://stable-mirror.omarchy.org/$repo/os/$arch`. The image has no synced package databases. |
-| Session | SDDM autologin as `lab` into `omarchy.desktop` (Hyprland through uwsm): `Service=sddm-autologin`, `Type=wayland`, seat0. `XDG_CURRENT_DESKTOP=Hyprland`, `WAYLAND_DISPLAY=wayland-1`, `QT_QPA_PLATFORM=wayland;xcb`. Omarchy's desktop shell is one quickshell process (bar, dock, tray, notifications, lock and idle). |
+| Name | `omarchy-hyprland-20261206` (parent: immutable `omarchy-hyprland-20261108`, SHA-256 `bd74b7832c4a43f15a06f5a5b448e670a77d33ae75516b5bc5856773b69f3256`, built from Omarchy 4.5.0 ISO `5d6288bc57f96f6231719830457582c846a2291985201c36a9a7d1216978b00f`) |
+| Guest | Omarchy `4.6.0-1`, `omarchy-settings 4.6.0-1`, kernel `1:7.3.6-11` (`7.3.6-11-omarchy`), Hyprland `0.57.2-12` (Lua configuration), xdg-desktop-portal `1.22.1-2`, xdg-desktop-portal-hyprland `1.5.0-2`, xdg-desktop-portal-gtk `1.15.3-2`, qt6-base `6.12.1-1`, qt6-wayland `6.12.1-1`, layer-shell-qt `6.8.3-2`, greetd `0.10.3-2.1`, Limine `12.11.3-1`, gstreamer `1.28.9-3`, gst-plugins-base-libs `1.28.9-3`, gst-plugins-bad-libs `1.28.9-3`, pipewire `1:1.6.12-1`, mesa `1:26.3.1-3`, openssl `4.1.1-1`, folio `0.8.4-1` (replaces nautilus in Omarchy 4.6), chromium `158.0.8127.107-3`, gnome-keyring `1:51.1-1`; btrfs on LUKS2 |
+| Baked probe tools | All `PACMAN_TOOLS` and `WAYLAND_TOOLS` pre-installed so `prepare_pacman()` moves zero packages: `python-atspi 2.58.2-1`, `python-pyqt6 6.12.1-2` (`python-pyqt6-sip 13.13.1-1`), `python-pillow 13.0.0-1`, `gst-plugin-gtk 1.28.9-3`, `gst-plugins-base 1.28.9-3` (`cdparanoia 10.2-10`), `qtkeychain-qt6 0.18.0-1`, `tesseract 5.5.5-1`, `tesseract-data-eng 2:4.1.0-5`, `wl-clipboard 1:2.3.0-1`, `grim 1.5.0-2`. `putgd` is **not** installed. |
+| Packages | `[omarchy]` from `https://pkgs.omarchy.org/stable/$arch`; core, extra and multilib from Omarchy's pinned Arch mirror `https://stable-mirror.omarchy.org/$repo/os/$arch`. |
+| Session | `greetd` autologin as `lab` (`Service=omarchy-login`, `/etc/greetd/config.toml` `[initial_session]` running `/usr/share/omarchy/default/splash/login-session`, Hyprland through uwsm), `Type=wayland`, `seat0`. `XDG_CURRENT_DESKTOP=Hyprland`, `WAYLAND_DISPLAY=wayland-1`, `QT_QPA_PLATFORM=wayland;xcb`. Omarchy's desktop shell is one quickshell process (bar, dock, tray, notifications, lock and idle). |
 | Login | [Standard remote guest login](remote-golden-images.md#standard-remote-guest-login). The disk passphrase is the same password (LUKS keyslot 0). |
-| Unattended unlock | LUKS keyslot 1 holds a 64-byte `/crypto_keyfile.bin` (pbkdf2, 1,000 iterations). `/etc/mkinitcpio.conf.d/zz-putgd-lab-luks-keyfile.conf` adds it to the initramfs (`FILES+=(/crypto_keyfile.bin)`), and Omarchy's busybox `encrypt` hook uses it without a prompt. The key sits in the unified kernel image on the unencrypted ESP: this disk is not encrypted in any useful sense, which is fine for a lab guest only. |
-| Firmware | UEFI without Secure Boot. Overlays boot from a fresh OVMF variables copy, as `lab.py` makes one, through the installer's fallback `EFI/BOOT/BOOTX64.EFI` (Limine), then the UKI. SSH answers about 16 s after QEMU starts. |
-| Lab settings | Omarchy's Stay Awake on (`~/.local/state/omarchy/indicators/stay-awake`: no idle lock or screensaver); the four first-run intro notifications dismissed (they otherwise return at every login); `/etc/sudoers.d/90-putgd-lab-pacman` lets `lab` run only `/usr/bin/pacman` without a password, as the apt and dnf rules on other goldens do; sshd enabled and ufw allowing SSH (the installer does this when `authorized_keys` is supplied); hostname `omarchy-lab`; America/Chicago. |
+| Unattended unlock | LUKS keyslot 1 holds a 64-byte `/crypto_keyfile.bin` (pbkdf2, 1,000 iterations). `/etc/mkinitcpio.conf.d/zz-putgd-lab-luks-keyfile.conf` adds it to the initramfs (`FILES+=(/crypto_keyfile.bin)`), and Omarchy's busybox `encrypt` hook uses it without a prompt. The updated `7.3.6-11-omarchy` UKI (`/boot/EFI/Linux/omarchy_linux-omarchy.efi`) embeds it via that drop-in. The key sits in the unified kernel image on the unencrypted ESP: this disk is not encrypted in any useful sense, which is fine for a lab guest only. |
+| Firmware | UEFI without Secure Boot. Overlays boot from a fresh OVMF variables copy, as `lab.py` makes one, through the installer's fallback `EFI/BOOT/BOOTX64.EFI` (Limine), then the UKI. |
+| Lab settings | Omarchy's Stay Awake on (`~/.local/state/omarchy/indicators/stay-awake`: no idle lock or screensaver); first-run and Omarchy 4.6 Chrome-offer sticky notifications dismissed (`live.json` empty); `/etc/sudoers.d/90-putgd-lab-pacman` lets `lab` run only `/usr/bin/pacman` without a password, as the apt and dnf rules on other goldens do; sshd enabled and ufw allowing SSH; hostname `omarchy-lab`; America/Chicago. |
 | SSH | Host key `SHA256:QXkymaRZDqZC2DYzEmSJbqiZ1HNfVfRI41Lh/vokXSs`; the golden's `known_hosts` pins `[127.0.0.1]:22440` to `:22443`. Authorized key: only the bootstrap key `putgd-lab-omarchy` (`SHA256:iujcLZEruB3NquogHdTqR4ot4OVpcc+coKpR4z6nqKg`), kept on the workstation and at `~/work/put.gd/work/lab-bootstrap-omarchy/identity` on `f44`, `d69` and `m74`. |
 | Display | Hyprland renders in software with plain `-device virtio-vga` (no virgl and no host GPU), as Omarchy's own CI runs it. It boots at 1280x800; `lab.py layout` sets other sizes. The desktop shows on the wall like any other VM. |
-| Image | Standalone qcow2, 4,923,523,072 bytes, virtual 51,539,607,552 (48 GiB), SHA-256 `bd74b7832c4a43f15a06f5a5b448e670a77d33ae75516b5bc5856773b69f3256`, `qemu-img compare` identical to the provisioned disk, `qemu-img check` clean. The encrypted root barely compresses: the zstd object is 4,869,090,452 bytes. |
-| Copies | S3, `f44`, `d69` and `m74`; see [golden images](remote-golden-images.md#omarchy-hyprland-golden). |
+| Image | Standalone qcow2, 13,763,608,576 bytes, virtual 51,539,607,552 (48 GiB), SHA-256 `3ba13d403f69b6dfa83296fe997da4135d44e9a15bc42b4b3ab1bbbf5051f202`, `qemu-img compare` identical to the provisioned overlay, `qemu-img check` clean. The encrypted root barely compresses: the `zstd --long=27` object is 13,551,892,507 bytes (SHA-256 `ca80c1c890bf59efd9dddce3c9eba0f3c5a15d1e79b1a2e4487a0244d65aeda6`). |
+| Copies | `f44`, `d69` and `m74` (S3 upload staged on `f44`, pending `aws login`); see [golden images](remote-golden-images.md#omarchy-hyprland-golden). |
 
 Use the `omarchy-hyprland` profile in `tools/lab/profiles/` with this golden. It needs
 the lab changes from [#1284](https://github.com/patrick-hudson/put.gd-desktop/pull/1284):
@@ -72,7 +73,7 @@ quickshell as the session process, the Stay Awake idle policy, and Hyprland outp
 `hyprctl`.
 
 ```sh
-g=~/work/put.gd/work/lab-images/omarchy-hyprland-20261108
+g=~/work/put.gd/work/lab-images/omarchy-hyprland-20261206
 r=~/work/put.gd/work/lab-runs/o1     # a new, short run name
 python3 tools/lab/lab.py launch --profile omarchy-hyprland \
   --golden "$g/image.qcow2" --known-hosts "$g/known_hosts" \
@@ -122,15 +123,51 @@ python3 tools/lab/lab.py launch --profile omarchy-hyprland \
   banners from the screen. Its Tray menu cell pins put.gd's tray item, finds the icon by its
   pixels and scrolls the menu card
   ([how](remote-builders.md#what-the-nightly-check-runs)).
-- The nightly guest adds its probe packages (python-atspi, python-pyqt6, python-pillow,
-  gst-plugin-gtk, gst-plugins-base) and `qtkeychain-qt6`, which the lab's credential bridge
-  links, in the disposable overlay. Before installing it refuses a
-  plan that would change an installed package's version; after installing it compares the
-  whole installed inventory and fails the row if any package changed or disappeared.
+- The nightly guest checks its probe packages (`python-atspi`, `python-pyqt6`, `python-pillow`,
+  `gst-plugin-gtk`, `gst-plugins-base`) and `qtkeychain-qt6`, which the lab's credential bridge
+  links, via `prepare_pacman()` in `tools/lab/nightly_desktop_guest.py`. Before installing it
+  refuses a plan that would change an installed package's version; after installing it compares
+  the whole installed inventory and fails the row if any package changed or disappeared.
+  `omarchy-hyprland-20261206` pre-installs all of these packages so `prepare_pacman()` returns
+  `NIGHTLY_PACMAN_OK` with zero packages moved even as the rolling mirror advances.
+- Omarchy `4.6.0-1` replaced Nautilus with `folio` (`0.8.4-1`), and both packages own
+  `/usr/share/dbus-1/services/org.freedesktop.FileManager1.service`, so `nautilus` cannot be
+  installed alongside `folio`. Updating the nightly `Right-click upload` cell for `folio` is
+  tracked separately from this golden refresh.
 
 ## How it was made
 
-The recipe needs no AWS credentials beyond an instance role scoped to the golden's S3 prefix.
+### 2026-12-06 refresh (`omarchy-hyprland-20261206`)
+
+1. Verified `omarchy-hyprland-20261108/image.qcow2` on `f44` against its immutable SHA-256 and
+   booted a disposable overlay (`om261206`) with `tools/lab/lab.py launch`.
+2. Added a temporary `/etc/sudoers.d/99-update` rule and ran `omarchy update -y` in the session
+   environment over `ssh -tt`, upgrading to Omarchy `4.6.0-1`, kernel `1:7.3.6-11`, Hyprland
+   `0.57.2-12`, GStreamer `1.28.9-3`, OpenSSL `4.1.1-1`, `greetd 0.10.3-2.1` and `folio 0.8.4-1`
+   while `limine-mkinitcpio` rebuilt the UKI with `/etc/mkinitcpio.conf.d/zz-putgd-lab-luks-keyfile.conf`.
+3. Installed all nightly `PACMAN_TOOLS` (`python-atspi`, `python-pyqt6`, `python-pillow`,
+   `gst-plugin-gtk`, `gst-plugins-base`, `qtkeychain-qt6`), confirmed `WAYLAND_TOOLS`
+   (`tesseract`, `tesseract-data-eng`, `wl-clipboard`, `grim`) present and `putgd` absent.
+4. Removed the update's pre-upgrade Snapper snapshot (`snapper delete --sync 1` and
+   `limine-snapper-sync`), cleared `/var/cache/pacman/pkg/*`, removed `/etc/sudoers.d/99-update`,
+   and rebooted to verify unattended LUKS unlock and `greetd` autologin.
+5. Dismissed Omarchy 4.6's one-time `Switch to Google Chrome?` sticky notification, cleared
+   transient launch unit `putgd-lab-visible.service`, vacuumed the journal, ran `fstrim -av`,
+   and powered off cleanly.
+6. Sealed the overlay to standalone `omarchy-hyprland-20261206/image.qcow2` with
+   `qemu-img convert`, verified `qemu-img compare` identical and `qemu-img check` clean, set
+   mode `0444`, retired `om261206` via guarded cleanup, and verified a fresh overlay (`om26v1`)
+   with QMP screenshot `golden-boot-verify.png` and `prepare_pacman()` (`NIGHTLY_PACMAN_OK`,
+   0 packages moved).
+7. Replicated to `d69` and `m74` via a single workstation SSH pipe (zero workstation disk
+   writes), verified `sha256sum -c restore-sha256sums.txt` and `qemu-img check` on each host,
+   verified a fresh overlay (`om26m74`) on `m74` before retiring it, updated `d69` and `m74`
+   `~/.config/putgd-nightly/config.json` (with `.before-omarchy-20261206` backups), and staged
+   the `zstd --long=27` archive on `f44` for S3 upload once `aws login` is refreshed.
+
+### 2026-11-08 initial EC2 build (`omarchy-hyprland-20261108`)
+
+The original ISO recipe needs no AWS credentials beyond an instance role scoped to the golden's S3 prefix.
 
 1. Launch an `m7i.2xlarge` Ubuntu 24.04 instance in us-west-2 with
    `NestedVirtualization=enabled`, a 200 GiB gp3 volume, shutdown behaviour `terminate`, a

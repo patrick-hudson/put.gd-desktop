@@ -252,8 +252,37 @@ and each builder's restore checked both hashes and `qemu-img check`. The
 
 ### Omarchy Hyprland golden
 
-Built on EC2 on 2026-11-08 from the Omarchy 4.5.0 ISO; see
-[Omarchy VM golden](omarchy-vm.md) for the facts and recipe.
+Current nightly golden (`omarchy-hyprland-20261206`), provisioned on `f44` on
+2026-12-06 from a disposable overlay of immutable `omarchy-hyprland-20261108`
+upgraded via `omarchy update -y` to Omarchy `4.6.0-1` (Hyprland `0.57.2-12`,
+kernel `7.3.6-11-omarchy`, GStreamer `1.28.9-3`, OpenSSL `4.1.1-1`, greetd
+`0.10.3-2.1`, Folio `0.8.4-1`) with all nightly `PACMAN_TOOLS` and
+`WAYLAND_TOOLS` pre-installed (`putgd` absent); see
+[Omarchy VM golden](omarchy-vm.md) for full details.
+
+| Item | Verified value |
+| --- | --- |
+| Target S3 image key | `linux/omarchy-hyprland-20261206/omarchy-hyprland-20261206.qcow2.zst` (staged on `f44` at `~/work/tmp/omarchy-20261206-s3/`; S3 upload pending refreshed `aws login`) |
+| Target S3 sidecars | Same prefix: `omarchy-hyprland-20261206.manifest.json`, `sidecars/known_hosts`, `sidecars/golden-boot-verify.png` |
+| Image SHA-256 | `3ba13d403f69b6dfa83296fe997da4135d44e9a15bc42b4b3ab1bbbf5051f202` |
+| Compressed SHA-256 | `ca80c1c890bf59efd9dddce3c9eba0f3c5a15d1e79b1a2e4487a0244d65aeda6` (`zstd --long=27`) |
+| Image / compressed / virtual bytes | 13,763,608,576 / 13,551,892,507 / 51,539,607,552 |
+| Sidecar SHA-256s | `omarchy-hyprland-20261206.manifest.json`: `8c38c953277c3029c089a62b7aee71f0a1dc9e731720be25c145188f2e99dd2b`; `known_hosts`: `a11d8d84e78f64a8c4f8757b8ec9328a67a8964c7de837eb01e3d050315ad999`; `golden-boot-verify.png`: `40b30f4033a4aa80d4e45ff7b1cba6f20087d358d3a4c29f7e0980915fa52d73` |
+| Host copies | `f44` (sealed here, 2026-12-06), `d69` and `m74` (streamed via workstation pipe with zero workstation disk writes, verified 2026-12-06; `m74` also holds `copy-receipt.json`): `~/work/put.gd/work/lab-images/omarchy-hyprland-20261206/image.qcow2`, with `known_hosts`, `omarchy-hyprland-20261206.manifest.json`, `golden-boot-verify.png` and `restore-sha256sums.txt` |
+| Bootstrap key | `~/work/put.gd/work/lab-bootstrap-omarchy/identity` on `f44`, `d69` and `m74` |
+
+Each host copy passed `sha256sum -c restore-sha256sums.txt`, `qemu-img info`
+(standalone `qcow2`, 48 GiB virtual size, no backing file) and `qemu-img check`
+(0 errors), and fresh disposable overlays on `f44` and `m74` passed
+`guestPreflight` (`attempt0`, `visible=true`), `prepare_pacman()`
+(`NIGHTLY_PACMAN_OK`, 0 packages moved), `prepare_omarchy_clipboard()`
+(`historyOff=true`) and visual screenshot verification before guarded overlay
+retirement. `d69` and `m74` `~/.config/putgd-nightly/config.json` point to
+`omarchy-hyprland-20261206` (previous configs backed up as
+`config.json.before-omarchy-20261206`).
+
+Previous immutable parent golden (`omarchy-hyprland-20261108`, preserved unchanged
+on `f44`, `d69`, `m74` and S3), built on EC2 on 2026-11-08 from the Omarchy 4.5.0 ISO:
 
 | Item | Verified value |
 | --- | --- |
@@ -263,10 +292,10 @@ Built on EC2 on 2026-11-08 from the Omarchy 4.5.0 ISO; see
 | Compressed SHA-256 | `c56cfe7ddb2fe345663ff2c18f07c8ede9bc692ba6b2354267228dadb1eb2a1b` |
 | Image / compressed / virtual bytes | 4,923,523,072 / 4,869,090,452 / 51,539,607,552 |
 | Storage | Glacier Instant Retrieval, SSE-S3; small sidecars use Standard |
-| Host copies | `f44`, `d69` and `m74` (verified copy, `copy-receipt.json`, 2026-11-20, for the nightly row): `~/work/put.gd/work/lab-images/omarchy-hyprland-20261108/image.qcow2`, with `known_hosts`, the manifest and `restore-sha256sums.txt` |
+| Host copies | `f44`, `d69` and `m74` (verified copy, `copy-receipt.json`, 2026-11-20): `~/work/put.gd/work/lab-images/omarchy-hyprland-20261108/image.qcow2`, with `known_hosts`, the manifest and `restore-sha256sums.txt` |
 | Bootstrap key | `~/work/put.gd/work/lab-bootstrap-omarchy/identity` on `f44`, `d69` and `m74` |
 
-The S3 object passed a download round trip on EC2 (both hashes and `qemu-img compare`),
+The 2026-11-08 S3 object passed a download round trip on EC2 (both hashes and `qemu-img compare`),
 and each builder's restore checked both hashes, the format, backing file and virtual size,
 and `qemu-img check`.
 
