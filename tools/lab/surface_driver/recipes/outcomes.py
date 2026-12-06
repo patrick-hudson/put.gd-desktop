@@ -622,15 +622,59 @@ def _node_point(ctx, role, node):
     return box, tuple(round((value - box.get(origin, 0)) * scale) for value, origin in zip(point, ('screen_x', 'screen_y')))
 
 
-def _right_click_file(ctx, role, name, manager, select_all=False):
-    # Nautilus adds the file type to the cell's name.
-    query = {'owned': True, 'name': glob.escape(name) + '*', 'visible': True, 'showing': True, **manager.get('accessible', {})}
-    def files():
-        return [n for n in ctx.accessible(query) if n.get('rect') and min(n['rect'][2:]) > 0]
-    nodes = ctx.wait(files, 'the file is visible in ' + manager['process'], timeout=30)
-    # A row and its label both name the file; the smallest is on the name itself.
-    node = min(nodes, key=lambda n: n['rect'][2] * n['rect'][3])
-    box, point = _node_point(ctx, role, node)
+def _exact_word(tsv, word):
+    """(x, y) of an exact single-word token in tesseract's TSV, or None."""
+    for row in tsv.splitlines()[1:]:
+        columns = row.split('\t')
+        if len(columns) == 12 and columns[11].strip() == word:
+            left, top, width, height = map(int, columns[6:10])
+            return left + width // 2, top + height // 2
+    return None
+
+
+def _drawn_file(ctx, scope, role, name, manager):
+    """Read a drawn file row on screen when a file manager exports no row names to AT-SPI (Folio)."""
+    Image, _, _ = image_modules()
+    box = ctx.geometry(role)
+    scale = _head_scale(ctx, box)
+    x0, y0 = (round((box[k] - box.get(origin, 0)) * scale) for k, origin in (('x', 'screen_x'), ('y', 'screen_y')))
+    w0, h0 = (round(box[k] * scale) for k in ('width', 'height'))
+    attempts = []
+
+    def read_file():
+        crop = ctx.target.capture_image(box.get('head', 0)).convert('L').crop((x0, y0, x0 + w0, y0 + h0))
+        scaled = crop.resize((w0 * 2, h0 * 2), Image.Resampling.BICUBIC)
+        histogram = scaled.histogram()
+        dark = sum(histogram[:128]) >= sum(histogram[128:])
+        # Selected rows in dark themes sit on a raised dark tint that Otsu merges into a box;
+        # lifting dark backgrounds to white and inverting keeps selected and plain names readable.
+        prepared = scaled.point(lambda v: 255 if v <= 80 else max(0, 255 - int((v - 80) * 255 / 120))) if dark else scaled
+        stream = io.BytesIO()
+        prepared.save(stream, format='PNG')
+        attempts.append(None)
+        path = scope.root + '/file-' + str(len(attempts)) + '.png'
+        scope.write(path, stream.getvalue())
+        read = ctx.shell('tesseract ' + shlex.quote(path) + ' - --psm 6 tsv')
+        if read['returncode']:
+            ctx.blocked('tesseract could not read the drawn file list')
+        return _exact_word(read['stdout'], name)
+
+    line = ctx.wait(read_file, 'the file is visible in ' + manager['process'], timeout=30)
+    return box, (x0 + line[0] // 2, y0 + line[1] // 2)
+
+
+def _right_click_file(ctx, role, name, manager, select_all=False, scope=None):
+    if manager.get('files') == 'drawn':
+        box, point = _drawn_file(ctx, scope, role, name, manager)
+    else:
+        # Nautilus adds the file type to the cell's name.
+        query = {'owned': True, 'name': glob.escape(name) + '*', 'visible': True, 'showing': True, **manager.get('accessible', {})}
+        def files():
+            return [n for n in ctx.accessible(query) if n.get('rect') and min(n['rect'][2:]) > 0]
+        nodes = ctx.wait(files, 'the file is visible in ' + manager['process'], timeout=30)
+        # A row and its label both name the file; the smallest is on the name itself.
+        node = min(nodes, key=lambda n: n['rect'][2] * n['rect'][3])
+        box, point = _node_point(ctx, role, node)
     ctx.focus(role, raise_window=False)
     if select_all:
         # The file is listed, so the view is ready: select every file in the folder.
@@ -755,8 +799,8 @@ def file_manager_upload(ctx):
         ctx.frame('file-manager-open')
         before = {o['id'] for o in ctx.call('operation.recent')['operations']}
         # Select all, then right-click one of them: every file manager keeps the selection for its menu.
-        _right_click_file(ctx, role, name, manager, select_all=True)
-        clicked = _right_click_file(ctx, role, name, manager)
+        _right_click_file(ctx, role, name, manager, select_all=True, scope=scope)
+        clicked = _right_click_file(ctx, role, name, manager, scope=scope)
         _click_menu_entry(ctx, scope, role, manager, clicked)
         oid = history._new_operation(ctx, before, 'files')['id']
         # The lane copies each link as it finishes (#2289): the notice says so.

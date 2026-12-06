@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
 #include <QSignalSpy>
@@ -15,6 +16,7 @@
 #include <QTest>
 #include <QtEndian>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/un.h>
 #include <unistd.h>
 #include <cstring>
@@ -1270,6 +1272,86 @@ private slots:
   const auto json=result.toJson();
   QCOMPARE(json["firstRun"].toBool(),true);QCOMPARE(json["written"].toArray().first().toString(),QString("/a"));
   QCOMPARE(json["restartable"].toArray().first().toString(),QString("caja"));QCOMPARE(json["error"].toObject()["code"].toString(),QString("x"));
+ }
+ void folioPluginWritesValidManifestHelperAndTightDirAndCleansUp() {
+  const mode_t oldMask=::umask(0002);
+  struct RestoreMask {mode_t m;~RestoreMask(){::umask(m);}} restore{oldMask};
+  Fixture f;auto& c=f.context;c.installation="appimage";
+  const auto manifestPath=f.menu("folio/plugins/putgd/manifest.json");
+  const auto uploadPath=f.menu("folio/plugins/putgd/upload");
+  const auto pluginDir=QFileInfo(manifestPath).path();
+  auto result=FileManagerIntegration::apply(c);
+  QVERIFY2(!result.error,qPrintable(result.error.message));
+  QVERIFY(result.written.contains(manifestPath));QVERIFY(result.written.contains(uploadPath));
+  QCOMPARE(mode(manifestPath),dataMode);QCOMPARE(mode(uploadPath),programMode);
+  // Folio rejects a group- or other-writable plugin folder even when the process umask is 0002.
+  struct stat st{};
+  QCOMPARE(::lstat(QFile::encodeName(pluginDir).constData(),&st),0);
+  QCOMPARE(st.st_mode&(S_IWGRP|S_IWOTH),mode_t(0));
+  const auto doc=QJsonDocument::fromJson(readAll(manifestPath));
+  QVERIFY(doc.isObject());
+  QCOMPARE(doc.object().value("folio").toInt(),1);
+  QCOMPARE(doc.object().value("x-putgd-managed").toString(),QString("X-putgd-Managed=true"));
+  const auto actions=doc.object().value("actions").toArray();
+  QCOMPARE(actions.size(),2);
+  QCOMPARE(actions[0].toObject().value("label").toString(),FileManagerIntegration::label());
+  QCOMPARE(actions[0].toObject().value("detach").toBool(),true);
+  QCOMPARE(actions[0].toObject().value("command").toArray(),QJsonArray({"./upload","--upload","--"}));
+  QCOMPARE(actions[1].toObject().value("label").toString(),FileManagerIntegration::encryptedLabel());
+  QCOMPARE(actions[1].toObject().value("detach").toBool(),true);
+  QCOMPARE(actions[1].toObject().value("command").toArray(),QJsonArray({"./upload","--upload","--encrypt","--"}));
+  // Running ./upload forwards every argument verbatim to the AppImage's stable launcher.
+  const auto savedLauncher=readAll(result.launcher);
+  f.launcher(result.launcher);
+  QCOMPARE(f.run(uploadPath,{"--upload","--","/a b/c'd.txt","-leading","${USER}.txt"},pluginDir),0);
+  QCOMPARE(f.received(),QStringList({"--upload","--","/a b/c'd.txt","-leading","${USER}.txt"}));
+  QVERIFY(QFile::remove(f.receipt));
+  QCOMPARE(f.run(uploadPath,{"--upload","--encrypt","--","/x/y.png"},pluginDir),0);
+  QCOMPARE(f.received(),QStringList({"--upload","--encrypt","--","/x/y.png"}));
+  write(result.launcher,savedLauncher,programMode);
+  // Turning off removes both files and prunes the empty folder so it cannot shadow /usr/share/folio/plugins/putgd.
+  c.enabled=false;
+  result=FileManagerIntegration::apply(c);
+  QVERIFY2(!result.error,qPrintable(result.error.message));
+  QVERIFY(!QFileInfo::exists(manifestPath));QVERIFY(!QFileInfo::exists(uploadPath));
+  QVERIFY(!QFileInfo::exists(pluginDir));
+ }
+ void folioSystemPackageSkipsMovesAsideAndPrunesShadowingDir() {
+  Fixture f;auto& c=f.context;c.installation="appimage";
+  const auto manifestPath=f.menu("folio/plugins/putgd/manifest.json");
+  const auto uploadPath=f.menu("folio/plugins/putgd/upload");
+  const auto pluginDir=QFileInfo(manifestPath).path();
+  QVERIFY(!FileManagerIntegration::apply(c).error);
+  QVERIFY(QFileInfo::exists(manifestPath));QVERIFY(QFileInfo::exists(uploadPath));
+  // Packaged manifest in a system data dir: system resident moves both aside and removes the empty folder.
+  const auto packagedManifest=FileManagerIntegration::packagedMenu("folio/plugins/putgd/manifest.json");
+  QVERIFY(!packagedManifest.isEmpty());
+  write(QDir(c.dataDirs[0]).filePath("folio/plugins/putgd/manifest.json"),packagedManifest);
+  QVERIFY(FileManagerIntegration::watchedDirectories(c).contains(QDir(c.dataDirs[0]).filePath("folio/plugins/putgd")));
+  c.installation="system";c.replacedStamp="folio-pkg";
+  auto sysResult=FileManagerIntegration::apply(c);
+  QVERIFY2(!sysResult.error,qPrintable(sysResult.error.message));
+  QVERIFY(sysResult.removed.contains(manifestPath));QVERIFY(sysResult.removed.contains(uploadPath));
+  QVERIFY(!QFileInfo::exists(manifestPath));QVERIFY(!QFileInfo::exists(uploadPath));
+  QVERIFY(!QFileInfo::exists(pluginDir));
+  QVERIFY(QFileInfo::exists(QDir(c.stateRoot).filePath("file-manager-replaced/folio-pkg/data/folio/plugins/putgd/manifest.json")));
+  QVERIFY(QFileInfo::exists(QDir(c.stateRoot).filePath("file-manager-replaced/folio-pkg/data/folio/plugins/putgd/upload")));
+  // AppImage skips Folio while the package's copy is present.
+  c.installation="appimage";
+  auto imgResult=FileManagerIntegration::apply(c);
+  QVERIFY2(!imgResult.error,qPrintable(imgResult.error.message));
+  QVERIFY(imgResult.skipped.contains(manifestPath));QVERIFY(imgResult.skipped.contains(uploadPath));
+  QVERIFY(!QFileInfo::exists(pluginDir));
+  // If the user edited manifest.json, the package leaves both files untouched so the custom plugin stays valid.
+  QVERIFY(QFile::remove(QDir(c.dataDirs[0]).filePath("folio/plugins/putgd/manifest.json")));
+  QVERIFY(!FileManagerIntegration::apply(c).error);
+  const auto edited=readAll(manifestPath)+" ";
+  write(manifestPath,edited);
+  write(QDir(c.dataDirs[0]).filePath("folio/plugins/putgd/manifest.json"),packagedManifest);
+  c.installation="system";c.replacedStamp="folio-edited";
+  sysResult=FileManagerIntegration::apply(c);
+  QVERIFY2(!sysResult.error,qPrintable(sysResult.error.message));
+  QCOMPARE(readAll(manifestPath),edited);QVERIFY(QFileInfo::exists(uploadPath));
  }
 };
 QTEST_GUILESS_MAIN(FileManagerIntegrationTest)

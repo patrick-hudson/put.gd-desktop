@@ -18,7 +18,8 @@ depends=('tesseract-data-eng' 'tesseract' 'zxing-cpp' 'gcc-libs' 'glibc' 'qt6-ba
          'gst-plugins-bad' 'gst-plugins-ugly' 'gst-libav' 'gst-plugin-pipewire'
          'ffmpeg' 'libsecret' 'xdg-utils' 'openssh' 'hicolor-icon-theme')
 optdepends=('gvfs: network locations' 'xdg-desktop-portal: desktop portal services'
-            'nautilus: Files upload menu' 'caja: Caja upload menu'
+            'nautilus: Files upload menu' 'folio: Folio upload menu'
+            'caja: Caja upload menu'
             'nemo: Nemo upload menu' 'dolphin: Dolphin upload menu'
             'thunar: Thunar send-to menu'
             'gst-plugin-va: hardware (VA-API) video encoding for screen recording'

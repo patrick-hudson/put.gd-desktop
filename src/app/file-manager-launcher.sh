@@ -129,7 +129,13 @@ remove_owned() {
 remove_exact() {
     ours "$2" && grep -Fq -- 'X-putgd-Managed=true' "$2" || return 0
     command -v sha256sum >/dev/null 2>&1 || return 0
-    [ "$(sha256sum <"$2" 2>/dev/null | cut -d ' ' -f 1)" = "$1" ] && rm -f -- "$2"
+    if [ "$(sha256sum <"$2" 2>/dev/null | cut -d ' ' -f 1)" = "$1" ]; then
+        rm -f -- "$2"
+        # An empty per-user Folio plugin folder shadows /usr/share/folio/plugins/putgd.
+        case $2 in
+            */folio/plugins/putgd/*) rmdir -- "${2%/*}" 2>/dev/null || : ;;
+        esac
+    fi
     return 0
 }
 

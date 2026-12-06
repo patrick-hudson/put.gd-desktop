@@ -1,0 +1,17 @@
+{
+  "folio": 1,
+  "actions": [
+    {
+      "id": "upload",
+      "label": "Upload with put.gd",
+      "command": ["/usr/bin/putgd-launcher", "--upload", "--"],
+      "detach": true
+    },
+    {
+      "id": "upload-encrypted",
+      "label": "Upload encrypted with put.gd",
+      "command": ["/usr/bin/putgd-launcher", "--upload", "--encrypt", "--"],
+      "detach": true
+    }
+  ]
+}
