@@ -412,6 +412,21 @@ or session reference (keychain default `putgd/gcs/<profile id>`) to one named se
 `serviceAccountJson`. Validation performs no network or secret-store IO. See
 [Google Cloud Storage](../user/gcs.md).
 
+`google-drive` profiles (#2346) hold exactly `apiUrl` (default `https://www.googleapis.com`; must
+be `https://www.googleapis.com` with default port 443 and empty or `/` path, or literal loopback
+HTTP `127.0.0.1` / `::1` / `localhost` for offline tests—empty is invalid), `accountId` (stable
+Google Drive `about.user.permissionId`, empty when signed out), `accountName` (display label shown
+as Signed in as, never used for API requests), `folderId` (`"root"` for My Drive root, a validated
+Drive folder ID, or empty before choosing a folder), `folderName` (display label for the chosen
+folder), `shareByDefault` (boolean, default `true`: create an `anyone`/`reader` share link on
+upload vs. keep private), `connectTimeoutMs` (1,000–120,000 ms, default 10,000) and
+`requestTimeoutMs` (1,000–3,600,000 ms, default 600,000) (schema `$defs/googleDriveSettings`).
+Credentials are a keychain or session reference (keychain default `putgd/gdrive/<profile id>`)
+holding named values `oauthClientJson` (optional user Desktop OAuth client JSON) and
+`oauthSessionJson` (managed exclusively by OAuth2 sign-in and token refresh). `encrypt.mode` must
+stay `off`. Validation performs no network or secret-store IO. See
+[Google Drive](../user/google-drive.md).
+
 `nextcloud` profiles (#1872) hold exactly `server` (the install's base address: http(s), host,
 port and a subfolder install path, no `/index.php`, `/s/…`, `/remote.php/…` or trailing `/`;
 empty until it is entered), `folder` (a path below the user's files without a leading or
@@ -551,6 +566,7 @@ A record counts only while it matches the destination as saved now:
   | `s3` | `endpoint`, `bucket`, `region`, `addressing`, `objectPrefix`, `storageClass`, `aclMode`, `linkMode`, `publicUrlBase` |
   | `backblaze-b2` | `apiUrl`, `bucket`, `objectPrefix`, `linkMode`, `publicUrlBase` |
   | `gcs` | `apiUrl`, `bucket`, `objectPrefix`, `linkMode`, `publicUrlBase`, `storageClass` |
+  | `google-drive` | `apiUrl`, `accountId`, `folderId`, `shareByDefault` |
   | `proton-drive` | `accountRootUid`, `folderUid` |
   | `custom-http` | `requestMethod`, `requestUrl`, `allowInsecureHttp`, `body`, `fileFormName`, `headers`, `parameters`, `arguments`, `secrets`, `data`, `dataSecret`, `responseUrl`, `deletionUrl`, `accepts` |
 
@@ -583,7 +599,7 @@ for the changed settings replaces it, and new credentials outdate it for good. R
 its record.
 
 **Session-only keys.** A destination in `mode: session` whose provider keeps keys (S3,
-Backblaze B2, Cloudflare R2, Google Cloud Storage, Nextcloud, WebDAV, a custom uploader with secret values) has its record and revision in
+Backblaze B2, Cloudflare R2, Google Cloud Storage, Google Drive, Nextcloud, WebDAV, a custom uploader with secret values) has its record and revision in
 memory only; neither is written to the file. Its keys end with the resident, so after
 a restart it is untested. A destination with no keys, such as a custom uploader
 without secret values (saved in `mode: session`), and every keychain destination are
@@ -612,6 +628,8 @@ What updates the record:
   `b2_permission_denied`, `b2_key_restricted`, `b2_bucket_not_found`,
   `gcs_authentication_failed`, `gcs_permission_denied`, `gcs_bucket_not_found`,
   `gcs_key_invalid`,
+  `gdrive_auth_failed`, `gdrive_permission_denied`, `gdrive_folder_unavailable`,
+  `gdrive_folder_required`, `gdrive_client_required`, `gdrive_scope_missing`,
   `proton_credentials_invalid`, `proton_account_changed`, `proton_folder_unavailable`,
   `http_authentication_failed`, and the Proton helper's own `authentication_required`,
   `permission_denied`, `account_changed` and `destination_unavailable`, which only the

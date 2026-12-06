@@ -19,6 +19,7 @@ from passing tests.
 | S3 / explicit credential resolution | `src/storage/s3/`, `src/secrets/` | `tests/integration/`, [credentials](../design/credentials.md), [S3](../user/s3.md) |
 | Backblaze B2 native API | `src/storage/b2/` | `tests/integration/test_b2.cpp`, [B2](../user/b2.md) |
 | Google Cloud Storage JSON API | `src/storage/gcs/`, `src/ui/GcsPanel.*` | `tests/unit/test_gcs_rules.cpp`, `tests/integration/test_gcs.cpp`, `tests/fixtures/gcs_server.py`, [GCS](../user/gcs.md) |
+| Google Drive API v3 & OAuth2 PKCE | `src/storage/gdrive/`, `src/ui/GDrivePanel.*`, `src/ui/SettingsGDrive.cpp` | `tests/unit/test_gdrive_rules.cpp`, `tests/integration/test_gdrive_integration.cpp`, `tests/fixtures/gdrive_server.py`, [Google Drive](../user/google-drive.md) |
 | Custom HTTP uploader and `.sxcu` import | `src/storage/http/`, `src/ui/CustomUploaderPanel.*` | `tests/unit/test_http_uploader.cpp`, `tests/integration/test_http_uploader.cpp`, `tools/lab/http_receivers/`, [custom uploader](../user/custom-uploader.md), [HTTP receivers](../lab/http-receivers.md) |
 | Proton Drive helper adapter | `src/storage/proton/` | `tests/integration/test_proton.cpp`, `tests/integration/test_proton_transport.cpp`, [Proton Drive](../user/proton-drive.md) |
 | Settings/activity/history widgets and login startup | `src/ui/`, `src/app/LoginStartup.*` | `tests/gui/`, `tests/unit/test_login_startup.cpp`, [user guide](../user/user-guide.md) |

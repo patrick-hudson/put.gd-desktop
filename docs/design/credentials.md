@@ -180,6 +180,18 @@ process memory), the worker overwrites its `QString` key, email and OAuth2 Beare
 with `fill('\0')` and calls `OPENSSL_cleanse` on the temporary PEM byte buffer used during
 signing ([storage providers](storage-providers.md#google-cloud-storage)).
 
+A Google Drive destination (`google-drive`, #2346) stores up to two named values in
+`CredentialStore` (keychain default `putgd/gdrive/<profile id>`, or session memory):
+`oauthClientJson` (optional user-provided Google Cloud Console Desktop app `"installed"` JSON,
+validated at setup time by `gdrive::parseOAuthClientJson`; required only when no built-in Desktop
+OAuth client is compiled in) and `oauthSessionJson` (the OAuth2 refresh/access token session bound
+to `(accountId, clientId, apiOrigin)`, written exclusively by OAuth2 sign-in and serialized token
+refresh; direct writes to `oauthSessionJson` through `setup.storeCredentials` are refused).
+`setup.credentialHint` reports stored and missing names only, never client secrets, refresh
+tokens, access tokens, or authorization codes. Secrets travel to `putgd-gdrive-worker` only over
+its private standard-input request and are scrubbed with `OPENSSL_cleanse` before the worker exits
+([storage providers](storage-providers.md#google-drive)).
+
 What is looked for as a credential in a server's replies and addresses is narrower
 than what is stored: see
 [What counts as a credential](../user/custom-uploader.md#what-counts-as-a-credential).

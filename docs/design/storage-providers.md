@@ -6,7 +6,8 @@ No profile is accepted without its registered validator. The production registry
 no test provider. S3 implementation belongs exclusively under `src/storage/s3/`,
 Backblaze B2's under `src/storage/b2/` ([b2.md](../user/b2.md)), Cloudflare R2's under
 `src/storage/s3/` as a provider over the S3 one (`R2Provider`, [r2.md](../user/r2.md)), Google Cloud Storage's under
-`src/storage/gcs/` ([gcs.md](../user/gcs.md), [below](#google-cloud-storage)), the custom HTTP
+`src/storage/gcs/` ([gcs.md](../user/gcs.md), [below](#google-cloud-storage)), Google Drive's under
+`src/storage/gdrive/` ([google-drive.md](../user/google-drive.md), [below](#google-drive)), the custom HTTP
 uploader's under `src/storage/http/` ([custom-uploader.md](../user/custom-uploader.md)), Nextcloud's and
 plain WebDAV's under `src/storage/dav/` ([nextcloud.md](../user/nextcloud.md)), and the SFTP
 destination's under `src/storage/sftp/` ([sftp.md](../user/sftp.md), [below](#sftp)).
@@ -515,3 +516,102 @@ journaling/returning receipts, fetches the link with a fresh unauthenticated cli
 unsigned anonymous access to return 401/403 in signed mode), conditionally deletes the test
 generation, and durably checkpoints `synthetic_resumable_started` (`uploadId`) before cancelling
 the resumable initiate+cancel probe.
+
+## Google Drive
+
+The `google-drive` provider (#2346) talks to the Google Drive API v3 and Google OAuth2 endpoints
+from a dedicated helper process, `putgd-gdrive-worker`. The resident links only the pure settings
+rules (`putgd_gdrive_rules`) and the provider (`putgd_gdrive`); `putgd-gdrive-worker` is the only
+Google Drive product binary linking `Qt6::Network` and `OpenSSL::Crypto`.
+
+**Authentication, OAuth2 PKCE and secrets.** Credentials live under two named values in
+`CredentialStore` (keychain default `putgd/gdrive/<profile id>`, or session memory):
+`oauthClientJson` (optional user-supplied Desktop app `"installed"` JSON; required when no
+built-in OAuth client is compiled via `PUTGD_GDRIVE_OAUTH_CLIENT_ID` /
+`PUTGD_GDRIVE_OAUTH_CLIENT_SECRET`) and `oauthSessionJson` (managed exclusively by sign-in and
+token refresh; direct injection via `setup.storeCredentials` is refused). `connectAccount` starts
+a hardened RFC 8252 loopback HTTP listener on `127.0.0.1:0` (`/callback`), generates a 32-byte
+OpenSSL `RAND_bytes` PKCE verifier (`S256`) and `state`, opens Google's OAuth2 consent page for
+the non-sensitive `https://www.googleapis.com/auth/drive.file` scope only, keeps the listener alive
+on stray probes or invalid `state` (with bounded request count, header size and timeout, rejecting
+duplicate parameters and mismatched `Host` headers), rejects any nonempty returned `scope` string
+missing `drive.file`, exchanges the code using the exact redirect URI, and fetches `about.user`
+(`displayName`, `emailAddress`, `permissionId`) to bind the session to `(accountId, clientId,
+apiOrigin)`. All token refreshes—both preemptive expiry refreshes and reactive retries after a
+worker receives HTTP 401 (`authExpired`)—are centralized and serialized per credential identity
+inside `GDriveProvider`. The provider refuses to refresh if sign-out removed `oauthSessionJson`,
+preserves the existing refresh token when Google omits a replacement, and runs a reactive 401 retry
+only when the worker returned an error with `authExpired` set, no durable checkpoint fired in that
+attempt, and `DriveClient::mutationStarted` remained false (so read-only requests, `createFolder`,
+multipart `POST`, and resumable session init/probe 401s can refresh and retry once, while
+checkpointed or post-`mutationStarted` steps such as resumable chunk uploads, share mutations,
+deletes, and destination-test steps after `synthetic_upload_intent` are never replayed; if reactive
+refresh fails after a 401 on a resumable upload probe, the unfinished upload stays `unknown`).
+Session-mode updates and rotated keychain refresh tokens persist through
+`CredentialStore::updateIfGeneration`, which serializes keychain jobs per credential key on
+`CredentialStore`'s thread, checks the cached generation and erasure counter before starting,
+before retrying (returning `credential_setup_required` if erased before a retry or
+`credential_stale` if the generation changed), and after completion, and returns the exact committed
+generation; `GDriveProvider` confirms that exact committed generation and session are still current
+in `CredentialStore` before adopting them. Because Google's `/revoke` revokes the entire
+`(accountId, clientId)` grant across all destinations using it, `signOut` skips remote revocation
+when another saved Google Drive destination shares that pair, or conservatively when another saved
+destination has the same `accountId` and its credentials are not loaded or cannot be parsed (and
+when reconnecting the same account). `SetupService` holds the shared keychain-entry slot across
+`signOut` and `connectAccount` through completion so two destinations sharing one keychain
+reference serialize sign-out and detachment. When another saved destination shares the exact same
+local keychain credential reference, `signOut` preserves that shared keychain entry for the peer
+destination and detaches the signing-out destination onto its own unshared credential reference
+(preserving any custom `oauthClientJson` without a session unless `eraseAll: true`) while clearing
+its bound account and folder settings; `GDriveProvider` also checks the saved profile's current
+credential reference so historical operations or History receipts carrying the old shared reference
+cannot authenticate through the peer's preserved keychain entry after detachment or removal. Ordinary sign-out retains
+any custom `oauthClientJson`; destination removal passes `eraseAll: true` to clear it as well
+(unless shared). The worker scrubs client secrets and tokens with `OPENSSL_cleanse` before exiting.
+`diagnosticSettings` reports only non-secret flags (`accountSet`, `folderSet`, `isRootFolder`,
+`shareByDefault`, `customApiUrl`, `builtInOAuthClient`) and timeouts—never `accountName`,
+`folderId`, `folderName`, client JSON, or tokens.
+
+**Transfers, folders, sharing and deletion.** Authenticated API requests accept only
+`https://www.googleapis.com` (or a literal loopback HTTP fixture for offline tests), with
+`ManualRedirectPolicy` on credential-bearing requests. Selecting `"root"` (**My Drive (root)**)
+skips `GET /drive/v3/files/root` (which returns HTTP 404 under `drive.file`) and uploads with
+`parents: ["root"]`; subfolders are checked with `files.get` and rejected if trashed or missing.
+Shared Drives are excluded. Before private uploads (`UploadRequest::privateUpload`, or
+`shareByDefault: false` when unset) into a non-root folder, the worker lists that folder's
+permissions and refuses the upload with `gdrive_folder_shared` if any `anyone` or `domain`
+permission applies, or propagates the permission-listing error (such as `gdrive_share_failed` or a
+transport/auth error) if permissions cannot be verified. `checkName` paginates
+`files.list` via `nextPageToken` and returns a stable proposed `objectReference` (`name`,
+`folderId`, `accountId`) on `absent` matching `serializationKey`. Uploads up to 5 MiB use
+`uploadType=multipart` (treating HTTP 5xx after bytes are transmitted as `unknown` so retries
+reconcile); uploads over 5 MiB use `uploadType=resumable` in 256 KiB-aligned chunks with durable
+`uploadId` checkpointing, `308 Resume Incomplete` offset validation, `Content-Range: bytes */<total>`
+recovery probing (preserving the saved session URI on transient or auth probe errors and replacing it
+only on HTTP 404/410), and `DELETE` abort on cancellation. Files carry
+`appProperties.putgd_publication_id` and `appProperties.putgd_sha256`; `reconcile` exhausts
+`nextPageToken` (treating truncated listings or multiple matches as `unknown`), and `buildReceipt`
+validates returned `id`, `name`, `size`, `version`, `trashed`, `appProperties`, and `md5Checksum`,
+recording `headRevisionId` (fallback `md5Checksum` or `version`) as `concurrencyToken`.
+`liveFileMatchesReceipt` verifies `id`, `!trashed`, `appProperties.putgd_publication_id`, exact
+`size`, `md5Checksum`, and `headRevisionId` (ignoring `version` increments caused by Drive
+permission mutations). Public sharing runs through the two-step sharing pipeline
+(`POST /drive/v3/files/<id>/permissions` with `role: "reader"`, `type: "anyone"`, recording
+`permissionId` and `webViewLink`; `inspect` and `revoke` act on the recorded permission ID, with
+one recovery exception where `inspect` after an interrupted `create_intent` may adopt a single
+existing `anyone`/`reader` permission when no other public permission exists; neither reports
+`private` while any `anyone` permission remains active or while permission listing is incomplete,
+and `revoke` retains the recorded `permissionId` until post-delete permission listing confirms its
+absence).
+`remove` checkpoints `delete_intent` (`schemaVersion: 1`) durably, verifies
+`liveFileMatchesReceipt` (refusing with `changed` if modified externally), and sends
+`DELETE /drive/v3/files/<id>`, which permanently deletes the file bypassing trash. Google Drive has
+no atomic conditional delete, so a file modified in the race window between `GET` and `DELETE` can
+still be deleted (disclosed in `deletionEffect`, following SFTP's precedent). Under `drive.file`,
+HTTP 404 cannot distinguish deletion from lost access to an existing file, so `stat` and `remove`
+preserve `unknown` on 404 rather than claiming absence or removal. `testDestination` verifies
+folder access (and private-folder safety when `shareByDefault` is false), synthetic upload,
+optional share creation/verification/anonymous link reachability/checkpointed revocation when
+`shareByDefault` is on, checkpointed conditional cleanup with terminal `done` checkpoint compatible
+with `DestinationTestTrail`, and checkpointed resumable initiate+cancel probing, stripping
+upload-session query parameters and tokens before journaling.
