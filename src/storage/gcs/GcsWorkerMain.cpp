@@ -211,6 +211,21 @@ std::optional<qint64> parseRangeEnd(const QString& rangeHeader) {
     return ok && end >= 0 ? std::optional<qint64>(end) : std::nullopt;
 }
 
+enum class RangeParseStatus { Empty, Valid, Malformed, OutOfRange };
+
+RangeParseStatus parseConfirmedOffset(const QString& rangeHeader, qint64 maxConfirmed, qint64& outOffset) {
+    if (rangeHeader.trimmed().isEmpty()) {
+        outOffset = 0;
+        return RangeParseStatus::Empty;
+    }
+    const auto end = parseRangeEnd(rangeHeader);
+    if (!end) return RangeParseStatus::Malformed;
+    // Validate against maxConfirmed before incrementing so *end + 1 can never overflow signed qint64.
+    if (*end < 0 || *end >= maxConfirmed) return RangeParseStatus::OutOfRange;
+    outOffset = *end + 1;
+    return RangeParseStatus::Valid;
+}
+
 class Client {
 public:
     Client(QJsonObject settings, ServiceAccount account)
@@ -713,6 +728,7 @@ private:
         const QUrl url = uploadEndpointUrl(QStringLiteral("uploadType=multipart&") + precondition);
 
         for (int attempt = 0; attempt < 3; ++attempt) {
+            error = {};
             if (attempt) QThread::msleep(400 * attempt);
             if (cancelled.load()) { error = stoppedError(); return {}; }
             if (auto e = client_.ensureToken(); e) { error = e; return {}; }
@@ -835,21 +851,21 @@ private:
                 if (probe.ok()) return confirmCommitted(probe, QStringLiteral("resumable_probe"));
                 if (probe.status == 308) {
                     uploadUri = savedUri;
-                    if (const auto end = parseRangeEnd(probe.range)) {
-                        const qint64 confirmed = *end + 1;
-                        if (confirmed < 0 || confirmed > artifact.bytes) {
-                            error = {QStringLiteral("gcs_protocol"),
-                                     QStringLiteral("Google Cloud Storage returned an invalid resumable upload byte range."),
-                                     {{"requestStage", QStringLiteral("resumable_probe")}}};
-                            return {};
-                        }
-                        offset = confirmed;
-                    } else if (!probe.range.trimmed().isEmpty()) {
+                    qint64 confirmed = 0;
+                    const auto rangeStatus = parseConfirmedOffset(probe.range, artifact.bytes, confirmed);
+                    if (rangeStatus == RangeParseStatus::Malformed) {
                         error = {QStringLiteral("gcs_protocol"),
                                  QStringLiteral("Google Cloud Storage returned an unreadable resumable upload byte range."),
                                  {{"requestStage", QStringLiteral("resumable_probe")}}};
                         return {};
                     }
+                    if (rangeStatus == RangeParseStatus::OutOfRange) {
+                        error = {QStringLiteral("gcs_protocol"),
+                                 QStringLiteral("Google Cloud Storage returned an invalid resumable upload byte range."),
+                                 {{"requestStage", QStringLiteral("resumable_probe")}}};
+                        return {};
+                    }
+                    offset = confirmed;
                 } else if (probe.status == 412) {
                     checkpoint({});
                     collision = true;
@@ -952,14 +968,13 @@ private:
                 // Per GCS resumable upload spec, HTTP 308 without a Range header means 0 bytes
                 // have been persisted by the server. Never advance past server-confirmed bytes.
                 qint64 confirmed = 0;
-                if (const auto end = parseRangeEnd(r.range)) {
-                    confirmed = *end + 1;
-                } else if (!r.range.trimmed().isEmpty()) {
+                const auto rangeStatus = parseConfirmedOffset(r.range, qMin(offset + len, artifact.bytes), confirmed);
+                if (rangeStatus == RangeParseStatus::Malformed) {
                     return failAndAbort({QStringLiteral("gcs_protocol"),
                                          QStringLiteral("Google Cloud Storage returned an unreadable byte range during upload."),
                                          {{"requestStage", QStringLiteral("resumable_chunk")}}}, true);
                 }
-                if (confirmed < 0 || confirmed > offset + len || confirmed > artifact.bytes) {
+                if (rangeStatus == RangeParseStatus::OutOfRange) {
                     return failAndAbort({QStringLiteral("gcs_protocol"),
                                          QStringLiteral("Google Cloud Storage returned an out-of-range byte offset during upload."),
                                          {{"requestStage", QStringLiteral("resumable_chunk")}}}, true);
@@ -1016,14 +1031,13 @@ private:
                     if (probe.ok()) return confirmCommitted(probe, QStringLiteral("resumable_probe"));
                     if (probe.status == 308) {
                         qint64 confirmed = 0;
-                        if (const auto end = parseRangeEnd(probe.range)) {
-                            confirmed = *end + 1;
-                        } else if (!probe.range.trimmed().isEmpty()) {
+                        const auto rangeStatus = parseConfirmedOffset(probe.range, qMin(offset + len, artifact.bytes), confirmed);
+                        if (rangeStatus == RangeParseStatus::Malformed) {
                             return failAndAbort({QStringLiteral("gcs_protocol"),
                                                  QStringLiteral("Google Cloud Storage returned an unreadable byte range while recovering the upload."),
                                                  {{"requestStage", QStringLiteral("resumable_probe")}}}, true);
                         }
-                        if (confirmed < 0 || confirmed > offset + len || confirmed > artifact.bytes) {
+                        if (rangeStatus == RangeParseStatus::OutOfRange) {
                             return failAndAbort({QStringLiteral("gcs_protocol"),
                                                  QStringLiteral("Google Cloud Storage returned an out-of-range byte offset while recovering the upload."),
                                                  {{"requestStage", QStringLiteral("resumable_probe")}}}, true);
@@ -1252,6 +1266,11 @@ private:
         artifact.bytes = bytes.size();
         artifact.sha256 = QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
 
+        if (cancelled.load()) {
+            error = stoppedError();
+            return out;
+        }
+
         request_["candidate"] = artifact.name;
         const auto checked = checkName(error);
         if (error || checked["status"].toString() != QLatin1String("absent")) {
@@ -1290,26 +1309,38 @@ private:
 
         // Fresh unauthenticated GET of the exact link put.gd would copy.
         const bool signedMode = settings()["linkMode"].toString() == QLatin1String("signed");
-        const auto fetched = client_.sendAnonymousGet(QUrl(receipt.directUrl, QUrl::StrictMode), true);
-        const bool linkReachable = fetched.status == 200 && fetched.body == bytes;
+        int linkStatus = 0;
+        bool linkReachable = false;
         bool unsignedDenied = true;
-        if (signedMode) {
-            // In signed (private bucket) mode, unsigned anonymous access must also be denied (401/403).
-            const auto unsignedFetched = client_.sendAnonymousGet(QUrl(recorded.directUrl, QUrl::StrictMode), true);
-            unsignedDenied = unsignedFetched.status == 401 || unsignedFetched.status == 403;
-            out["signedReachable"] = linkReachable;
-            out["unsignedDenied"] = unsignedDenied;
+        if (!cancelled.load()) {
+            const auto fetched = client_.sendAnonymousGet(QUrl(receipt.directUrl, QUrl::StrictMode), true);
+            linkStatus = fetched.status;
+            linkReachable = fetched.status == 200 && fetched.body == bytes;
+            if (signedMode && !cancelled.load()) {
+                // In signed (private bucket) mode, unsigned anonymous access must also be denied (401/403).
+                const auto unsignedFetched = client_.sendAnonymousGet(QUrl(recorded.directUrl, QUrl::StrictMode), true);
+                unsignedDenied = unsignedFetched.status == 401 || unsignedFetched.status == 403;
+                out["signedReachable"] = linkReachable;
+                out["unsignedDenied"] = unsignedDenied;
+            }
         }
-        out["publicReachable"] = linkReachable && unsignedDenied;
+        out["publicReachable"] = !cancelled.load() && linkReachable && unsignedDenied;
 
-        // Conditional cleanup of the exact test generation.
+        // Conditional cleanup of the exact test generation (still runs if cancelled so the test object isn't orphaned).
+        const bool cancelledBeforeCleanup = cancelled.exchange(false);
         request_["receipt"] = recorded.toJson();
         request_["progress"] = QJsonObject{};
         Error cleanup;
         bool cleanupUncertain = false;
         const auto removed = remove(cleanup, cleanupUncertain);
+        if (cancelledBeforeCleanup) cancelled.store(true);
         out["cleanupStatus"] = removed["status"];
         out["cleanupProgress"] = removed["progress"];
+
+        if (cancelled.load()) {
+            error = cleanup ? cleanup : stoppedError();
+            return out;
+        }
 
         // Probe resumable upload initiate + cancel without uploading object data.
         // Record the created session URI durably before cancelling and preserve it if cancel fails.
@@ -1368,9 +1399,11 @@ private:
                                 ? QStringLiteral("Uploads work and the V4 signed link opened, but unsigned access was also allowed. Make the bucket private in Google Cloud Storage, or switch to Public bucket.")
                                 : QStringLiteral("Uploads work, but expiring link access didn't work as expected. The V4 signed link must open and unsigned access must be denied."))
                          : QStringLiteral("Uploads work, but the public link didn't open. Make the bucket publicly readable (allUsers: Storage Object Viewer), check Link domain, or select Private bucket: links that expire."),
-                     {{"httpStatus", fetched.status}}};
+                     {{"httpStatus", linkStatus}}};
         } else if (resumableError) {
             error = resumableError;
+        } else if (cancelled.load()) {
+            error = stoppedError();
         }
         return out;
     }

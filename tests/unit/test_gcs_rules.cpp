@@ -23,17 +23,19 @@ struct RsaKeyPair {
 
 RsaKeyPair generateTestRsaKey() {
     std::unique_ptr<EVP_PKEY_CTX, decltype(&EVP_PKEY_CTX_free)> ctx(EVP_PKEY_CTX_new_id(EVP_PKEY_RSA, nullptr), &EVP_PKEY_CTX_free);
-    Q_ASSERT(ctx);
-    Q_ASSERT(EVP_PKEY_keygen_init(ctx.get()) == 1);
-    Q_ASSERT(EVP_PKEY_CTX_set_rsa_keygen_bits(ctx.get(), 2048) == 1);
+    if (!ctx || EVP_PKEY_keygen_init(ctx.get()) != 1 || EVP_PKEY_CTX_set_rsa_keygen_bits(ctx.get(), 2048) != 1)
+        qFatal("failed to initialize RSA keygen context");
     EVP_PKEY* raw = nullptr;
-    Q_ASSERT(EVP_PKEY_keygen(ctx.get(), &raw) == 1);
+    if (EVP_PKEY_keygen(ctx.get(), &raw) != 1 || !raw)
+        qFatal("failed to generate RSA test key");
     std::shared_ptr<EVP_PKEY> pkey(raw, &EVP_PKEY_free);
 
     std::unique_ptr<BIO, decltype(&BIO_free)> bio(BIO_new(BIO_s_mem()), &BIO_free);
-    Q_ASSERT(PEM_write_bio_PrivateKey(bio.get(), pkey.get(), nullptr, nullptr, 0, nullptr, nullptr) == 1);
+    if (!bio || PEM_write_bio_PrivateKey(bio.get(), pkey.get(), nullptr, nullptr, 0, nullptr, nullptr) != 1)
+        qFatal("failed to serialize RSA private key");
     char* ptr = nullptr;
     const long len = BIO_get_mem_data(bio.get(), &ptr);
+    if (!ptr || len <= 0) qFatal("empty RSA private key PEM");
     return {QString::fromLatin1(ptr, qsizetype(len)), std::move(pkey)};
 }
 

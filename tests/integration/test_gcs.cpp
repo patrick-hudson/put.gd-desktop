@@ -41,20 +41,26 @@ struct RsaPair {
 
 RsaPair generateKeyPair() {
     std::unique_ptr<EVP_PKEY_CTX, decltype(&EVP_PKEY_CTX_free)> ctx(EVP_PKEY_CTX_new_id(EVP_PKEY_RSA, nullptr), &EVP_PKEY_CTX_free);
-    Q_ASSERT(ctx && EVP_PKEY_keygen_init(ctx.get()) == 1 && EVP_PKEY_CTX_set_rsa_keygen_bits(ctx.get(), 2048) == 1);
+    if (!ctx || EVP_PKEY_keygen_init(ctx.get()) != 1 || EVP_PKEY_CTX_set_rsa_keygen_bits(ctx.get(), 2048) != 1)
+        qFatal("failed to initialize RSA keygen context");
     EVP_PKEY* raw = nullptr;
-    Q_ASSERT(EVP_PKEY_keygen(ctx.get(), &raw) == 1);
+    if (EVP_PKEY_keygen(ctx.get(), &raw) != 1 || !raw)
+        qFatal("failed to generate RSA keypair");
     std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> pkey(raw, &EVP_PKEY_free);
 
     std::unique_ptr<BIO, decltype(&BIO_free)> privBio(BIO_new(BIO_s_mem()), &BIO_free);
-    Q_ASSERT(PEM_write_bio_PrivateKey(privBio.get(), pkey.get(), nullptr, nullptr, 0, nullptr, nullptr) == 1);
+    if (!privBio || PEM_write_bio_PrivateKey(privBio.get(), pkey.get(), nullptr, nullptr, 0, nullptr, nullptr) != 1)
+        qFatal("failed to serialize RSA private key");
     char* privPtr = nullptr;
     const long privLen = BIO_get_mem_data(privBio.get(), &privPtr);
 
     std::unique_ptr<BIO, decltype(&BIO_free)> pubBio(BIO_new(BIO_s_mem()), &BIO_free);
-    Q_ASSERT(PEM_write_bio_PUBKEY(pubBio.get(), pkey.get()) == 1);
+    if (!pubBio || PEM_write_bio_PUBKEY(pubBio.get(), pkey.get()) != 1)
+        qFatal("failed to serialize RSA public key");
     char* pubPtr = nullptr;
     const long pubLen = BIO_get_mem_data(pubBio.get(), &pubPtr);
+    if (!privPtr || privLen <= 0 || !pubPtr || pubLen <= 0)
+        qFatal("empty RSA key PEM");
 
     return {QString::fromLatin1(privPtr, qsizetype(privLen)), QString::fromLatin1(pubPtr, qsizetype(pubLen))};
 }
@@ -599,7 +605,7 @@ private slots:
             providers.add(gcs::providerId, std::shared_ptr<StorageProvider>(&f.provider, [](StorageProvider*) {}));
             test::Source source;
             OperationService ops(appDir.path(), settings, providers, source);
-            QDir().mkpath(QFileInfo(ops.databasePath()).absolutePath());
+            PUTGD_TRY_VERIFY(ops.ready());
             HistoryStore store(ops.databasePath());
             QVERIFY2(!store.error(), qPrintable(store.error().code + ": " + store.error().message));
             Operation op;
@@ -620,6 +626,12 @@ private slots:
             QVERIFY2(!saveErr, qPrintable(saveErr.code + ": " + saveErr.message));
             QCOMPARE(store.journaledOperations(), QStringList{op.id});
 
+            // Public HistoryStore::detail must never expose private uploadJournal session URIs.
+            Error detailErr;
+            const auto detail = store.detail(item.artifact.id, &detailErr);
+            QVERIFY2(!detailErr, qPrintable(detailErr.code + ": " + detailErr.message));
+            QVERIFY(!detail.contains("uploadJournal"));
+
             QJsonObject cleanupOut;
             Error cleanupErr;
             QEventLoop loop;
@@ -629,6 +641,42 @@ private slots:
             QCOMPARE(cleanupOut["abortedUploads"].toInt(), 1);
             QCOMPARE(activeResumables(), 0);
             QVERIFY(store.journaledOperations().isEmpty());
+        }
+
+        // S2 overflow guard: Range: bytes=0-9223372036854775807 (INT64_MAX) must reject cleanly without signed overflow.
+        {
+            GcsFixture f({256 * kib, 256 * kib});
+            f.reset();
+            auto req = f.request(QStringLiteral("max-range.bin"), synthetic(600 * kib));
+            f.rules({QJsonObject{{"call", "resumable_chunk"}, {"times", 1}, {"status", 308},
+                                 {"headers", QJsonObject{{"Range", "bytes=0-9223372036854775807"}}}}});
+            const auto out = f.upload(req);
+            QCOMPARE(out.status, QString("failed"));
+            QCOMPARE(out.error.code, QString("gcs_protocol"));
+        }
+
+        // Multipart retry: a transient 503 followed by 200 must clear the prior attempt's error and succeed.
+        {
+            GcsFixture f;
+            f.reset();
+            auto req = f.request(QStringLiteral("retry-ok.txt"), QByteArray("hello retry"));
+            f.rules({QJsonObject{{"call", "upload_multipart"}, {"times", 1}, {"status", 503}}});
+            const auto out = f.upload(req);
+            QCOMPARE(out.status, QString("uploaded"));
+            QVERIFY(!out.error);
+        }
+
+        // Uncertainty preservation: if a multipart upload gets 503 after sending the body and the follow-up
+        // metadata lookup fails with 403 (gcs_permission_denied), the upload outcome stays unknown (not failed).
+        {
+            GcsFixture f;
+            f.reset();
+            auto req = f.request(QStringLiteral("uncertain-403.txt"), QByteArray("uncertain body"));
+            f.rules({QJsonObject{{"call", "upload_multipart"}, {"times", 1}, {"status", 503}},
+                     QJsonObject{{"call", "object_get"}, {"times", 1}, {"status", 403}}});
+            const auto out = f.upload(req);
+            QCOMPARE(out.status, QString("unknown"));
+            QCOMPARE(out.error.code, QString("gcs_permission_denied"));
         }
     }
 };

@@ -15,22 +15,14 @@ Error parseError(const QJsonObject& value) {
             value["message"].toString(QStringLiteral("Google Cloud Storage request failed.")),
             value["details"].toObject()};
 }
-// Errors the worker reports before any request that could change GCS.
-bool definite(const QString& code) {
-    static const QStringList codes{
-        QStringLiteral("gcs_settings_invalid"), QStringLiteral("gcs_protocol"), QStringLiteral("gcs_authentication_failed"),
-        QStringLiteral("gcs_key_invalid"), QStringLiteral("gcs_permission_denied"), QStringLiteral("gcs_bucket_not_found"),
-        QStringLiteral("gcs_name_invalid"), QStringLiteral("unsupported_capability"), QStringLiteral("artifact_invalid"),
-        QStringLiteral("artifact_changed"), QStringLiteral("credential_setup_required"), QStringLiteral("credential_invalid"),
-        QStringLiteral("gcs_crypto_error"), QStringLiteral("link_refresh_unsupported")};
-    return codes.contains(code);
-}
 }
 
 GcsProvider::GcsProvider(CredentialStore& credentials, gcs::UploadPolicy policy)
     : credentials_(credentials), policy_(policy) {}
 
-GcsProvider::~GcsProvider() { stopping_ = true; }
+GcsProvider::~GcsProvider() { shutdown(); }
+
+void GcsProvider::shutdown() { stopping_ = true; }
 
 QString GcsProvider::workerPath() {
     const auto app = QDir::cleanPath(QCoreApplication::applicationDirPath());
@@ -115,7 +107,7 @@ QJsonObject GcsProvider::call(const QString& method, const Destination& destinat
     if (error) return {};
     if (!final["ok"].toBool()) {
         error = parseError(final["error"].toObject());
-        if (uncertain) *uncertain = final["uncertain"].toBool() && !definite(error.code);
+        if (uncertain) *uncertain = final["uncertain"].toBool();
         return final["result"].toObject();
     }
     if (uncertain) *uncertain = false;
@@ -200,9 +192,10 @@ void GcsProvider::abandonUpload(const Destination& destination, const QJsonObjec
 }
 
 void GcsProvider::testDestination(const Destination& destination, DurableCheckpoint checkpoint,
-                                  std::function<void(QJsonObject, Error)> reply) {
+                                  std::function<void(QJsonObject, Error)> reply,
+                                  std::shared_ptr<std::atomic_bool> cancellation) {
     Error e;
-    const auto r = call(QStringLiteral("testDestination"), destination, {}, e, nullptr, {}, {}, checkpoint);
+    const auto r = call(QStringLiteral("testDestination"), destination, {}, e, nullptr, std::move(cancellation), {}, checkpoint);
     reply(r, e);
 }
 

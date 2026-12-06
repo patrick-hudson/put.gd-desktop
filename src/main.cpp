@@ -419,6 +419,7 @@ int main(int argc,char* argv[]) {
  }
 #endif
  if(bindSource){bindSource();QObject::connect(&settings,&putgd::SettingsService::accepted,&app,bindSource);}
+ putgd::SetupService* setupPtr=nullptr;
  auto tester=[&](const QString& profileId,const QJsonObject& profile,std::function<void(putgd::Error)> reply) {
   const auto provider=profile["provider"].toString();
   if(provider!="s3"&&provider!="backblaze-b2"&&provider!=putgd::r2::providerId&&provider!=putgd::gcs::providerId){reply({"test_unsupported","This destination doesn't support connection tests.",{}});return;}
@@ -453,8 +454,9 @@ int main(int argc,char* argv[]) {
   if(provider=="s3"){s3->testDestination(destination,checkpoint,finished);return;}
   if(provider==putgd::r2::providerId){r2->testDestination(destination,checkpoint,finished);return;}
   if(provider==putgd::gcs::providerId){
-   operations.background([gcs,destination,checkpoint](putgd::Error& error){
-    QJsonObject out;gcs->testDestination(destination,checkpoint,[&](QJsonObject result,putgd::Error e){out=result;error=e;});return out;
+   const auto cancellation=setupPtr?setupPtr->cancellation(profileId,QStringLiteral("testDestination")):std::shared_ptr<std::atomic_bool>{};
+   operations.background([gcs,destination,checkpoint,cancellation](putgd::Error& error){
+    QJsonObject out;gcs->testDestination(destination,checkpoint,[&](QJsonObject result,putgd::Error e){out=result;error=e;},cancellation);return out;
    },[finished](putgd::Error error,QJsonObject result){finished(result,error);});
    return;
   }
@@ -476,6 +478,7 @@ int main(int argc,char* argv[]) {
  destinationStatus.load();destinationStatus.prune();destinationStatus.follow(operations);
  server.setDestinationStatus(&destinationStatus);
  putgd::SetupService setup(settings,credentials,tester);
+ setupPtr=&setup;
  setup.setDestinationStatus(&destinationStatus);
  QObject::connect(&setup,&putgd::SetupService::changed,&errorLog,[&setup,&errorLog](const QString& id){
   setup.inspect(id,[guard=QPointer<putgd::ErrorLog>(&errorLog)](putgd::Error error,QJsonObject job){if(guard&&!error)guard->setupFinished(job);});
@@ -941,7 +944,7 @@ int main(int argc,char* argv[]) {
 #endif
  }
  // A quit that did not come through quitApplication (a signal) stops deletions here.
- QObject::connect(&app,&QCoreApplication::aboutToQuit,&operations,[&]{history.stopDeletions();proton->shutdown();sftp->shutdown();operations.shutdown();errorLog.flush();});
+ QObject::connect(&app,&QCoreApplication::aboutToQuit,&operations,[&]{history.stopDeletions();proton->shutdown();sftp->shutdown();gcs->shutdown();operations.shutdown();errorLog.flush();});
  const int status=app.exec();
  putgd::logging::info(putgd::logApp(),"Resident stopped",{{"exitCode",status}});
 #ifdef Q_OS_LINUX

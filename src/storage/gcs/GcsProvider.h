@@ -29,7 +29,9 @@ public:
     void reconcile(const UploadRequest&, std::function<void(StatResult)>) override;
     void remove(const DeleteRequest&, DurableCheckpoint, std::function<void(DeleteResult)>) override;
     void abandonUpload(const Destination&, const QJsonObject& journal, std::function<void(Error)>) override;
-    void testDestination(const Destination&, DurableCheckpoint, std::function<void(QJsonObject, Error)>);
+    void testDestination(const Destination&, DurableCheckpoint, std::function<void(QJsonObject, Error)>,
+                         std::shared_ptr<std::atomic_bool> cancellation = {});
+    void shutdown();
     static QString workerPath();
 
 private:
