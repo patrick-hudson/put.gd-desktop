@@ -594,13 +594,13 @@ credential reference and `apiUrl` (`config_conflict` otherwise, attempting best-
 the newly written detached entry only when `SettingsService::save` did not write the file; when
 `Result::written` is true alongside a read-back error, the detached entry is kept and
 `details.destinationWritten: true` is reported); as a safeguard before worker launch,
-`GDriveProvider` re-checks the saved profile's current credential binding (matched in saved
-document order) right before starting the refresh or operation worker (workers already launched
-cannot be stopped by this check), and resolves re-added destinations matching `(apiUrl, accountId,
-folderId)` via `Settings::profileForDestination` for History deletion, link-sharing
-(`inspect`/`revoke`), and **Unlock saved credentials** without rewriting the stored receipt's
-recorded destination or credential reference and without falling back to removed keychain entries
-(while rejecting removed profiles with no matching replacement). Ordinary sign-out retains
+`GDriveProvider` re-checks the saved profile's current credential binding (matching exact profile ID
+first, then replacement destinations for the same `(apiUrl, accountId, folderId)` in saved document
+order) right before starting the refresh or operation worker (workers already launched cannot be
+stopped by this check), and resolves re-added destinations via `Settings::profileForDestination` for
+History deletion, link-sharing (`inspect`/`revoke`), and **Unlock saved credentials** without
+rewriting the stored receipt's recorded destination or credential reference and without falling back
+to removed keychain entries (while rejecting removed profiles with no matching replacement). Ordinary sign-out retains
 any custom `oauthClientJson`; destination removal passes `eraseAll: true` to clear it as well
 (unless shared). Non-empty Google Drive-only `setup.signOut` options (`localOnly`, `eraseAll`) are
 rejected with `invalid_request` before starting a job on any other provider. The worker scrubs client secrets and tokens with `OPENSSL_cleanse` before exiting.
