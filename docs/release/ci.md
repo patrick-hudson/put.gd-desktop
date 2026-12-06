@@ -195,7 +195,20 @@ provides, and a load check per plugin (`putgd-<fm>-check`, QPluginLoader for
 Peony); changes under `src/filemanager/` select the package jobs. Its `sbom` job writes a CycloneDX SBOM of every package and
 scans them with Grype ([SBOMs and vulnerability scans](release.md#sboms-and-vulnerability-scans)).
 With a release tag, `collect` verifies and assembles the
-public asset set. See [releases](release.md).
+public asset set. Both `ci.yml` and `package.yml` declare optional `workflow_call` secrets
+`PUTGD_GDRIVE_OAUTH_CLIENT_ID` and `PUTGD_GDRIVE_OAUTH_CLIENT_SECRET` (`required: false`),
+forwarded explicitly from `nightly.yml`, `release.yml`, and `ci.yml` (including `nightly`
+push-CI runs reused by `nightly.yml`) into only the `native`, `arch`, and `appimage`
+packaging build steps (`Build production release and audit native package`, `Build verified
+dependencies and production package`, and `Build and audit AppImage`). Within those build
+steps, `tools/releases/build-arch.sh` explicitly strips both variables with `env -u` when
+running `verify_tag.py`, `sdk-source.sh`, `provision-sdk.sh`, and `provision_runtime.py`; all
+three packaging paths `unset` both variables immediately after `cmake --preset release` (and
+`tools/releases/arch.py` also strips them before `makepkg`); and `cmake/GDrive.cmake` clears
+`CXX_COMPILER_LAUNCHER` on `putgd-gdrive-worker` so credential-bearing objects never enter
+`ccache`. The `appimage-sources`, `sbom`, `collect`, `linux`, and `sanitizers` jobs never
+receive these secrets. Fork pull requests receive empty values for both secrets and build
+cleanly with built-in Google Drive OAuth disabled. See [releases](release.md).
 
 The linux, sanitizers, native, Arch, AppImage and PipeWire jobs run in prebuilt
 images ([CI images](#ci-images)), so they download no distro packages. Only the
