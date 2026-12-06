@@ -92,7 +92,7 @@ REVIEW_EDIT_KINDS = {'cut', 'cover', 'trim'}
 # The timeline's zoom ladder depends on the recording (inspect's timeline.zoomLevels); the window checks the level.
 REVIEW_SPEEDS = {0.5, 1, 2, 4}
 # The put.gd window's file choosers (#259) and the actions on each.
-FILE_DIALOGS = {'editImage', 'historySaveAs', 'outputFolder', 'diagnosticsFolder', 'sftpKey', 'gcsKey', 'uploadFiles', 'albumImages'}
+FILE_DIALOGS = {'editImage', 'historySaveAs', 'outputFolder', 'diagnosticsFolder', 'sftpKey', 'gcsKey', 'gdriveClient', 'uploadFiles', 'albumImages'}
 FILE_DIALOG_ACTIONS = {'open', 'inspect', 'cancel'}
 HISTORY_ACTIONS = {'inspect', 'copyDeletionDetails', 'retryLoading', 'clearFilters', 'select', 'clearSelection', 'openDetails', 'closeDetails', 'toggleDetails',
                    'nextPage', 'previousPage', 'goToPage', 'setFilter', 'removeFilter', 'showCategory', 'setView', 'copySelectedLinks', 'copySelectedMarkdown', 'finishShareLink', 'deleteSelected',
@@ -1534,6 +1534,33 @@ def create_server(adapter: CliAdapter) -> MCPServer:
             if item is not None:
                 params[key] = item
         return await adapter.call('ui.gcsDestination', params)
+
+    @server.tool(annotations=effect)
+    async def drive_gdrive_destination(action: str, field: str = OMITTED, value: str = OMITTED, label: str = OMITTED,
+                                       name: str = OMITTED, profile_id: str = OMITTED) -> Json:
+        """Drive the Google Drive destination form in the open Destinations page as a user does (#2346). Each action takes only its own fields; omit the others (null is refused). inspect (optional profile_id) reads the form: provider, builtInOAuthClient, accountId, accountName, account, folderId, folderName, folderDisplay, folders, shareByDefault, signIn (idle, starting, waiting, browserFailed), signInUrl (the Google OAuth URL while signIn is waiting), hasClientInput, clientInputValid, clientFromFile, clientStored, sessionStored, storedKnown, clientProblem, customClientShown, clientChooser, actions, saved, setupRunning, storedHint and status. set (field, value, optional profile_id) sets folderId, shareByDefault (true|false), connectTimeoutMs, requestTimeoutMs or advanced (open|closed). add (label) adds a Google Drive destination. signIn, cancelSignIn, openBrowser, signOut, refreshFolders, clearClient, store, test and unlock press their buttons. createFolder (name, optional profile_id) creates a new folder in Google Drive and selects it. customClient (value show|hide, optional profile_id) toggles Use your own OAuth client when a built-in client is present. ui.fileDialog dialog gdriveClient opens its Import JSON file… chooser. Carries no credentials or tokens. Open Destinations first (ui.show destinations)."""
+        allowed = {'inspect': {'profile_id'}, 'set': {'field', 'value', 'profile_id'}, 'add': {'label'},
+                   'signIn': {'profile_id'}, 'cancelSignIn': {'profile_id'}, 'openBrowser': {'profile_id'},
+                   'signOut': {'profile_id'}, 'refreshFolders': {'profile_id'}, 'createFolder': {'name', 'profile_id'},
+                   'customClient': {'value', 'profile_id'}, 'clearClient': {'profile_id'}, 'store': {'profile_id'},
+                   'test': {'profile_id'}, 'unlock': {'profile_id'}}
+        field_names = {'folderId', 'shareByDefault', 'connectTimeoutMs', 'requestTimeoutMs', 'advanced'}
+        given = {k for k, item in (('field', field), ('value', value), ('label', label), ('name', name), ('profile_id', profile_id)) if item is not OMITTED}
+        field, value, label, name, profile_id = (None if item is OMITTED else item for item in (field, value, label, name, profile_id))
+        if (action not in allowed or not given <= allowed[action] or
+                (action == 'set' and (field not in field_names or value is None or (field == 'advanced' and value not in {'open', 'closed'}))) or
+                (action == 'add' and label is None) or
+                (action == 'createFolder' and (name is None or not identifier(name, 255))) or
+                (action == 'customClient' and value not in {'show', 'hide'}) or
+                (value is not None and (not isinstance(value, str) or len(value) > 512)) or
+                (label is not None and not identifier(label, 128)) or
+                (profile_id is not None and not identifier(profile_id, 64))):
+            return invalid()
+        params: Json = {'action': action}
+        for key, item in (('field', field), ('value', value), ('label', label), ('name', name), ('profileId', profile_id)):
+            if item is not None:
+                params[key] = item
+        return await adapter.call('ui.gdriveDestination', params)
 
     @server.tool(annotations=read)
     async def inspect_proton_destination() -> Json:

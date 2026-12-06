@@ -86,6 +86,11 @@ QJsonObject pageDetail(const QJsonObject& record,const Operation* op,OperationCa
 }
 QJsonObject HistoryService::recordedShare(const StorageReceipt& receipt,const QJsonObject& previous,const QString& action){
  QJsonObject recorded;
+ if(receipt.destination.providerId==QLatin1String("google-drive")){
+  if(const auto permId=previous.value("permissionId");permId.isString()&&!permId.toString().isEmpty())recorded["permissionId"]=permId;
+  if(const auto phase=previous.value("phase");phase.isString()&&!phase.toString().isEmpty())recorded["phase"]=phase;
+  return recorded;
+ }
  // Only Nextcloud reads these; every other provider's request progress stays as it was.
  if(receipt.destination.providerId!=QLatin1String("nextcloud"))return recorded;
  if(const auto shareId=previous.value("shareId");shareId.isString())recorded["shareId"]=shareId;

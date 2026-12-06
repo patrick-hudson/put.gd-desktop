@@ -53,6 +53,8 @@ include(cmake/Dav.cmake)
 include(cmake/Sftp.cmake)
 # Google Cloud Storage destination (#2339)
 include(cmake/Gcs.cmake)
+# Google Drive destination (#2346)
+include(cmake/GDrive.cmake)
 # The crash handler and debug splitting for every product binary.
 include(cmake/ProductBinaries.cmake)
 # The file-manager menu plugins.
@@ -99,6 +101,8 @@ include(cmake/DavTests.cmake)
 include(cmake/SftpTests.cmake)
 # Google Cloud Storage destination tests (#2339)
 include(cmake/GcsTests.cmake)
+# Google Drive destination tests (#2346)
+include(cmake/GDriveTests.cmake)
 # The scroll-capture stitcher, control loop and helper session tests.
 include(cmake/TestsScroll.cmake)
 # Package metadata.

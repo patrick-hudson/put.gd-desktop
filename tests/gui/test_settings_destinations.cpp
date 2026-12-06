@@ -7,8 +7,10 @@
 #include "storage/s3/R2Settings.h"
 #include "storage/sftp/SftpProvider.h"
 #include "storage/gcs/GcsProvider.h"
+#include "storage/gdrive/GDriveProvider.h"
 #include "ui/SftpPanel.h"
 #include "ui/GcsPanel.h"
+#include "ui/GDrivePanel.h"
 #include "ui/ActivityStrip.h"
 #include <QFormLayout>
 #include <QClipboard>
@@ -665,6 +667,49 @@ private slots:
   auto* jsonInput=window.findChild<QLineEdit*>("gcsServiceAccountJson");
   QVERIFY(jsonInput);
   QCOMPARE(jsonInput->echoMode(),QLineEdit::Password);
+ }
+ // #2346: Google Drive destination form in Destinations: Cloud drives entry, share/private default toggle,
+ // masked OAuth Desktop client JSON input without leaking secrets, and hidden Encrypted links card.
+ void gdriveDestinationFormDrivesCleanlyAndHidesSecrets(){
+  QTemporaryDir dir;CredentialStore secrets;GDriveProvider gdrive(secrets);S3Provider s3(secrets);
+  SettingsService service(dir.filePath("config.json"),[&](const QString& provider,const QJsonObject& value){
+   return provider==gdrive::providerId?gdrive.validateSettings(value):s3.validateSettings(value);
+  });
+  QVERIFY(service.save(Settings::developmentTemplate(),{}));
+  UiSessionFixture fixture(service,secrets);
+  fixture.setup.setNamedCredentials(gdrive::namedCredentials);
+  MainWindow window(fixture.session);window.navigate("destinations");window.show();
+  auto* settings=window.settings();QVERIFY(settings);
+  const auto drive=[&](const QJsonObject& cmd,QJsonObject& out){
+   Error err;
+   settings->gdriveCommand(cmd,[&out,&err](Error e,QJsonObject r){err=e;out=r;});
+   QVERIFY2(!err,qPrintable(err.code+": "+err.message));
+  };
+  QJsonObject state;
+  drive({{"action","add"},{"label","My Google Drive"}},state);
+  QCOMPARE(state["provider"].toString(),QString("google-drive"));
+  QCOMPARE(state["shareByDefault"].toBool(),true);
+  QCOMPARE(state["signIn"].toString(),QString("idle"));
+
+  // Toggle default sharing to Keep private (upload only) and back.
+  drive({{"action","set"},{"field","shareByDefault"},{"value","false"}},state);
+  QCOMPARE(state["shareByDefault"].toBool(),false);
+  auto* testBtn=window.findChild<QPushButton*>("testDestination");
+  QVERIFY(testBtn);
+  QCOMPARE(testBtn->text(),QString("Test upload"));
+
+  drive({{"action","set"},{"field","shareByDefault"},{"value","true"}},state);
+  QCOMPARE(state["shareByDefault"].toBool(),true);
+  QCOMPARE(testBtn->text(),QString("Test upload and link"));
+
+  // Masked OAuth client JSON input never exposes secrets in state or labels.
+  auto* clientInput=window.findChild<QLineEdit*>("gdriveClientJson");
+  QVERIFY(clientInput);
+  QCOMPARE(clientInput->echoMode(),QLineEdit::Password);
+
+  // Encrypted links card stays hidden for Google Drive.
+  auto* encryptSection=window.findChild<QWidget*>("encryptedLinksSection");
+  if(encryptSection)QVERIFY(!encryptSection->isVisibleTo(&window));
  }
 };
 QTEST_MAIN(SettingsGui)

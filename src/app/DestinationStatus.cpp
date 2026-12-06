@@ -19,6 +19,7 @@ QSet<QString> ownedBy(const QString& id,const QJsonObject& profile) {
  if(const auto reference=profile["credentials"].toObject().value("reference");reference.isString()&&!reference.toString().isEmpty())owned.insert(reference.toString());
  if(profile["provider"]=="sftp")owned.insert("putgd/sftp/"+id);
  if(profile["provider"]=="gcs")owned.insert("putgd/gcs/"+id);
+ if(profile["provider"]=="google-drive")owned.insert("putgd/gdrive/"+id);
  return owned;
 }
 QSet<QString> ownedEntries(const QHash<QString,QJsonObject>& profiles) {

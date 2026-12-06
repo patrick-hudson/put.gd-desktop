@@ -3071,6 +3071,8 @@ void OperationService::announceIncompleteUploads(QJsonObject& outcome,bool autom
   ?QStringLiteral("Give put.gd's B2 application key writeFiles, or cancel the unfinished large file in the Backblaze web console.")
   :providers.contains("gcs")
   ?QStringLiteral("Give put.gd's Google Cloud Service Account storage.objects.delete on the bucket, or add a lifecycle rule to abort incomplete multipart uploads.")
+  :providers.contains("google-drive")
+  ?QStringLiteral("Sign in to Google Drive again if needed; unfinished resumable upload sessions expire automatically after a week.")
   :QStringLiteral("Check that put.gd's account may cancel uploads at the destination.");
  notice["hint"]=hint;notice["labels"]=QJsonArray::fromStringList(labels);notice["notified"]=automatic;notice["at"]=outcome["finished"];
  // S3's own words for a refused abort already name the permission and the lifecycle rule.

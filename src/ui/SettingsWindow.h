@@ -16,7 +16,7 @@
 class QAction;class QToolButton;class QTabWidget;class QListWidget;class QSpinBox;class QDoubleSpinBox;class QTimer;class QComboBox;class QLineEdit;class QCheckBox;class QLabel;class QPushButton;class QPlainTextEdit;class QDialog;class QFormLayout;class QGridLayout;class QProgressBar;
 namespace putgd {
 class ShortcutEditor;class CustomUploaderPanel;class DavDestinationPanel;class SftpPanel;
-class GcsPanel;class ErrorLogPage;namespace Ui{class Banner;class ActivityStrip;}
+class GcsPanel;class GDrivePanel;class ErrorLogPage;namespace Ui{class Banner;class ActivityStrip;}
 class SettingsWindow final:public RetainedWindow {
  Q_OBJECT
 public:
@@ -93,6 +93,8 @@ public:
  void sftpCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
  // ui.gcsDestination (#2339): the Google Cloud Storage form, edited and tested as a user does.
  void gcsCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
+ // ui.gdriveDestination (#2346): the Google Drive form, signed in, folder-picked and tested as a user does.
+ void gdriveCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
  // ui.protonDestination (#2149): inspect reads the shown Proton destination: its account line,
  // folder and what the helper is loading for it now.
  void protonCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
@@ -257,7 +259,13 @@ private:
  // A finished setup job of a Nextcloud or WebDAV destination; true when it was handled whole.
  bool davSetupFinished(const QJsonObject& job,const QJsonObject& data,const Error& error,bool currentTest);
  // #1871: the SFTP form; inspectProfile_ is the destination whose ssh -G line is being read.
- SftpPanel* sftpPanel_=nullptr;GcsPanel* gcsPanel_=nullptr;QComboBox* gcsStorageClass_=nullptr;class EncryptedLinksPanel* encryptPanel_=nullptr;QWidget* encryptSection_=nullptr;void loadEncryptPanel(bool edited);QString revealEncryptFor_,revealEncryptFocus_;void revealEncryptedLinks();std::function<void(Error,QJsonObject)> encryptTestReply_;QString encryptTestFor_;QHash<QString,QJsonObject> testOutcomes_;QString sftpInspected_;void inspectSftp();QString sftpInspectKey()const;
+ SftpPanel* sftpPanel_=nullptr;GcsPanel* gcsPanel_=nullptr;QComboBox* gcsStorageClass_=nullptr;GDrivePanel* gdrivePanel_=nullptr;QString gdriveSignInSetup_,gdriveRemoving_,gdriveAdoptedSetup_;bool gdriveCancelPending_=false;
+ void gdriveSignInEvent(const QString& setupId,const QUrl& url);
+ void openGDriveBrowser();
+ void cancelGDriveSignIn();
+ void revokeGDriveBeforeRemoving(const QString& profileId);
+ bool gdriveSetupFinished(const QJsonObject& job,const QJsonObject& data,const Error& error,bool currentTest);
+ class EncryptedLinksPanel* encryptPanel_=nullptr;QWidget* encryptSection_=nullptr;void loadEncryptPanel(bool edited);QString revealEncryptFor_,revealEncryptFocus_;void revealEncryptedLinks();std::function<void(Error,QJsonObject)> encryptTestReply_;QString encryptTestFor_;QHash<QString,QJsonObject> testOutcomes_;QString sftpInspected_;void inspectSftp();QString sftpInspectKey()const;
  // #1871: a Clear about to start; its setup job record carries the mark from then on.
  bool sftpClearPending_=false;
  QVector<QHash<QString,CredentialInputs>> credentialDrafts_;

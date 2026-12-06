@@ -662,7 +662,8 @@
             "provider": {
               "enum": [
                 "proton-drive",
-                "nextcloud"
+                "nextcloud",
+                "google-drive"
               ]
             }
           }
@@ -938,6 +939,22 @@
               "properties": {
                 "settings": {
                   "$ref": "#/$defs/gcsSettings"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "provider": {
+                  "const": "google-drive"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "settings": {
+                  "$ref": "#/$defs/googleDriveSettings"
                 }
               }
             }
@@ -2157,6 +2174,72 @@
             "ARCHIVE"
           ],
           "default": "DEFAULT"
+        },
+        "connectTimeoutMs": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 120000,
+          "default": 10000
+        },
+        "requestTimeoutMs": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 3600000,
+          "default": 600000
+        }
+      }
+    },
+    "googleDriveSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "apiUrl",
+        "accountId",
+        "accountName",
+        "folderId",
+        "folderName",
+        "shareByDefault",
+        "connectTimeoutMs",
+        "requestTimeoutMs"
+      ],
+      "properties": {
+        "apiUrl": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 2048,
+          "default": "https://www.googleapis.com",
+          "description": "Google Drive API origin. Production accepts only https://www.googleapis.com; tests may use a literal loopback HTTP fixture."
+        },
+        "accountId": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Stable Google Drive account identifier (about.user.permissionId) for account-change detection and credential binding."
+        },
+        "accountName": {
+          "type": "string",
+          "maxLength": 256,
+          "not": {
+            "pattern": "[\\u0000-\\u001F\\u007F]"
+          },
+          "description": "Display hint shown as Signed in as in Destinations; never a credential."
+        },
+        "folderId": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Google Drive target folder ID, 'root' for My Drive (root), or empty when not yet chosen."
+        },
+        "folderName": {
+          "type": "string",
+          "maxLength": 255,
+          "not": {
+            "pattern": "[\\u0000-\\u001F\\u007F]"
+          },
+          "description": "Display hint for folderId; uploads always target folderId."
+        },
+        "shareByDefault": {
+          "type": "boolean",
+          "default": true,
+          "description": "When true, uploads create a public read-only share link; when false, uploads stay private unless overridden in Save & share."
         },
         "connectTimeoutMs": {
           "type": "integer",

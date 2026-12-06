@@ -238,6 +238,27 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(!uiCommand_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
   uiCommand_("gcsDestination",p,std::move(reply));return;
  }
+ // #2346: the Google Drive form in the open Destinations page, driven as a user drives it.
+ // Settings values and button presses only, never OAuth client secrets or tokens.
+ if(method=="ui.gdriveDestination") {
+  static const QHash<QString,QStringList> allowed{{"inspect",{"profileId"}},{"set",{"field","value","profileId"}},{"add",{"label"}},
+   {"signIn",{"profileId"}},{"cancelSignIn",{"profileId"}},{"openBrowser",{"profileId"}},{"signOut",{"profileId"}},
+   {"refreshFolders",{"profileId"}},{"createFolder",{"name","profileId"}},{"customClient",{"value","profileId"}},
+   {"clearClient",{"profileId"}},{"store",{"profileId"}},{"test",{"profileId"}},{"unlock",{"profileId"}}};
+  static const QStringList fieldNames{"folderId","shareByDefault","connectTimeoutMs","requestTimeoutMs","advanced"};
+  const auto action=p["action"].toString();
+  bool valid=allowed.contains(action)&&p["action"].isString();
+  for(auto it=p.begin();valid&&it!=p.end();++it)valid=it.key()=="action"||allowed.value(action).contains(it.key());
+  if(valid&&action=="set")valid=p.contains("field")&&p.contains("value")&&fieldNames.contains(p["field"].toString())&&p["value"].isString()&&p["value"].toString().size()<=512
+   &&(p["field"]!="advanced"||p["value"]=="open"||p["value"]=="closed");
+  if(valid&&action=="add")valid=string(p,"label",128);
+  if(valid&&action=="createFolder")valid=string(p,"name",255);
+  if(valid&&action=="customClient")valid=p["value"]=="show"||p["value"]=="hide";
+  if(valid&&p.contains("profileId"))valid=string(p,"profileId",64);
+  if(!valid){reply(invalid(),{});return;}
+  if(!uiCommand_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
+  uiCommand_("gdriveDestination",p,std::move(reply));return;
+ }
  // #1872: the Nextcloud and WebDAV forms in the open Destinations page, edited and signed in as a
  // user does. Settings values and button presses only, never a credential.
  // #2079: Destinations → Encrypted links as a user drives it: inspect, mode {mode}, unlock or (#2118) test.
@@ -756,7 +777,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  // #259: open, inspect or cancel a file chooser in the open put.gd window, as its
  // button opens it: the desktop's own through the XDG portal, or the fallback.
  if(method=="ui.fileDialog") {
-  static const QStringList dialogs{"editImage","historySaveAs","outputFolder","diagnosticsFolder","sftpKey","gcsKey","uploadFiles","albumImages"};
+  static const QStringList dialogs{"editImage","historySaveAs","outputFolder","diagnosticsFolder","sftpKey","gcsKey","gdriveClient","uploadFiles","albumImages"};
   static const QStringList actions{"open","inspect","cancel"};
   static const QStringList folderFields{"root","images","videos","text","other"};
   const auto dialog=p["dialog"].toString();
