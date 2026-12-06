@@ -5,7 +5,8 @@ must be pure and must not read source content, unlock secrets or contact the net
 No profile is accepted without its registered validator. The production registry has
 no test provider. S3 implementation belongs exclusively under `src/storage/s3/`,
 Backblaze B2's under `src/storage/b2/` ([b2.md](../user/b2.md)), Cloudflare R2's under
-`src/storage/s3/` as a provider over the S3 one (`R2Provider`, [r2.md](../user/r2.md)) and the custom HTTP
+`src/storage/s3/` as a provider over the S3 one (`R2Provider`, [r2.md](../user/r2.md)), Google Cloud Storage's under
+`src/storage/gcs/` ([gcs.md](../user/gcs.md), [below](#google-cloud-storage)), the custom HTTP
 uploader's under `src/storage/http/` ([custom-uploader.md](../user/custom-uploader.md)), Nextcloud's and
 plain WebDAV's under `src/storage/dav/` ([nextcloud.md](../user/nextcloud.md)), and the SFTP
 destination's under `src/storage/sftp/` ([sftp.md](../user/sftp.md), [below](#sftp)).
@@ -133,6 +134,7 @@ Per provider:
 | --- | --- | --- |
 | S3 and R2 | Always empty, presigned links included | True unless `linkMode` is `presigned` |
 | Backblaze B2 | Always empty, authorized links included | True only for `linkMode` `public` |
+| Google Cloud Storage | Always empty, V4 signed links included | True only for `linkMode` `public` |
 | WebDAV | Empty | True |
 | Nextcloud | "Nextcloud share links download HTML files instead of opening them, so an encrypted page can't open there." | False |
 | SFTP | Empty with a Link address, else "Encrypted links need a Link address for this destination." | True with a Link address |
@@ -165,7 +167,7 @@ URL, assume bucket/key/ETag fields, or reroute through current profiles. Upload 
 are uploaded, collision, failed or unknown. Reconciliation is own, foreign, missing or
 unknown and must inspect the saved publication identity before any retry/rename.
 
-`refreshLink` is an explicit copy-time operation. S3 and B2 verify the saved
+`refreshLink` is an explicit copy-time operation. S3, B2 and GCS verify the saved
 publication and use only its original destination and cached credential reference;
 they never unlock credentials. History commits a changed URL and `linkExpiresAt`
 only after checking that every other receipt field still matches. `stat` leaves an expiring link’s saved URL and expiry unchanged, so deletion
@@ -445,3 +447,46 @@ file that isn't the test's, and is `removed` or `missing` only when the server c
 `unconfirmed` with `cleanupPath`, which fails the test with the file's path. The result's
 `summary` is given only when every step passed. The test writes its journal on its own path, as the custom
 uploader's does. Without a Link address the test passes without the link step.
+
+## Google Cloud Storage
+
+The `gcs` provider (#2339) talks to the Google Cloud Storage JSON API from a dedicated helper
+process, `putgd-gcs-worker`. The resident links only the pure settings rules (`putgd_gcs_rules`)
+and the provider (`putgd_gcs`); `putgd-gcs-worker` is the only GCS product binary linking
+`Qt6::Network` and `OpenSSL::Crypto`.
+
+**Authentication and secrets.** Credentials are stored under one named secret (`serviceAccountJson`)
+in `CredentialStore` (keychain default `putgd/gcs/<profile id>`, or session memory). The worker
+parses the Service Account JSON, validates `token_uri` against Google's HTTPS OAuth2 token
+endpoints (loopback HTTP allowed only when `apiUrl` is loopback for tests), signs a short-lived
+RS256 JWT assertion with OpenSSL `EVP_DigestSign`, and exchanges it for a Bearer token cached in
+worker memory. Private keys, emails and access tokens are scrubbed from worker memory on exit and
+never appear in settings, History, logs, test journals or diagnostics. `diagnosticSettings` reports
+only non-secret flags and timeouts (never bucket, prefix, or domain).
+
+**Transfers and preconditions.** `checkName` queries object metadata (`GET /storage/v1/b/<bucket>/o/<obj>`);
+a 404 is `absent` (unless the error reports a missing bucket). Small uploads use
+`uploadType=multipart` with `ifGenerationMatch=0` (or `ifGenerationMatch`/`ifMetagenerationMatch`
+for conditional replace); HTTP 412 is reported as a `collision`. Larger uploads use
+`uploadType=resumable` in 256 KiB-aligned chunks with `ManualRedirectPolicy` (so GCS's
+`HTTP 308 Resume Incomplete` is handled directly rather than treated as a redirect). The session URI
+is validated against `apiUrl`/`.googleapis.com` and durably checkpointed before the first chunk;
+retries probe committed offsets via `Content-Range: bytes */<total>`, and cancellation sends `DELETE`
+to the upload URI (accepting GCS's HTTP `499 Client Closed Request` alongside 2xx/404/410). Uploaded
+objects record `putgd-publication-id` and `putgd-sha256` custom metadata and verify returned size
+and MD5 before committing a receipt.
+
+**Links, receipts and deletion.** Public mode (`linkMode: "public"`) produces
+`https://storage.googleapis.com/<bucket>/<encodedPath>` when `publicUrlBase` is null or
+`https://<publicUrlBase>/<encodedPath>` when set. Signed mode (`linkMode: "signed"`) signs local
+V4 Signed URLs (`GOOG4-RSA-SHA256`, path-style `/<bucket>/<encodedPath>`, 1–7 days) and supports
+`refreshLink` after verifying the live object matches the receipt. Receipts store `bucket`, `key`,
+`generation`, `metageneration`, `etag`, `sha256`, `bytes`, optional `crc32c`/`md5Hash`, and
+`linkExpiresAt`, with `generation` as `concurrencyToken`. `remove` checkpoints `delete_intent`
+durably before sending `DELETE /storage/v1/b/<bucket>/o/<obj>?generation=<gen>&ifGenerationMatch=<gen>&ifMetagenerationMatch=<metagen>`,
+atomically deleting the exact uploaded generation on both versioned and non-versioned buckets.
+`testDestination` probes `GET /storage/v1/b/<bucket>/o?maxResults=1` (failing fast on 404 while
+tolerating 403 for least-privilege object-only service accounts that lack `storage.buckets.get`),
+runs synthetic upload, strips V4 signature query parameters before journaling/returning receipts,
+fetches the link anonymously (following redirects only for that public check), conditionally deletes
+the test generation, and probes resumable initiate+cancel.

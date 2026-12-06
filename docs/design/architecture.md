@@ -176,8 +176,9 @@ It is sent up to twice more (#2051). Uploads and parts get no SDK resend; the ad
 reconciles its own bounded attempts. A crashed, timed-out or abnormal
 worker never authorizes blind replay of a possible mutation. See [S3](../user/s3.md).
 
-`putgd-b2-worker` performs B2 HTTP in a fresh process per request, and
-`putgd-http-worker` the one request of a custom HTTP uploader, `putgd-webdav-worker`
+`putgd-b2-worker` performs B2 HTTP in a fresh process per request, `putgd-gcs-worker`
+performs Google Cloud Storage JSON API and OpenSSL V4/JWT signing work in a fresh process
+per request (#2339), `putgd-http-worker` performs the one request of a custom HTTP uploader, `putgd-webdav-worker`
 the one request of a Nextcloud or WebDAV destination (#1872), and `putgd-sftp-worker`
 runs the user's own `ssh` and keeps that connection for a destination's requests
 (see [storage providers](storage-providers.md#sftp)). Proton uses the
@@ -195,7 +196,7 @@ follows (`UploadRequest::linkFollows`) and which storage host the account last
 used, both only to save time. The provider checks
 the runtime's hash once per file, in the background after start when a Proton
 destination is configured. Their distinct collision, version and sharing semantics remain
-behind the common receipt contract. See [B2](../user/b2.md), [SFTP](../user/sftp.md) and [Proton](../user/proton-drive.md).
+behind the common receipt contract. See [B2](../user/b2.md), [GCS](../user/gcs.md), [SFTP](../user/sftp.md) and [Proton](../user/proton-drive.md).
 
 `SetupService` owns explicit credential storage/unlock and destination/account
 setup. Configuration and journals contain references, never secret inputs.

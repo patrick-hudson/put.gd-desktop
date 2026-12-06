@@ -9,6 +9,7 @@ Everyday use of the app, its failures and its storage destinations.
 - The S3 adapter never changes ACL selection, bucket policy, ownership, retention, versioning or DNS.
 - S3 requests verify HTTPS certificates. Plain HTTP is accepted only for a literal loopback address.
 - Backblaze B2 uses B2's native API, because B2's S3-compatible API has no conditional writes.
+- Google Cloud Storage uses the native GCS JSON API with OAuth2 Service Account JWT authentication, generation-guarded writes and deletion, and local V4 Signed URLs; the Service Account JSON key stays in the credential store and never enters settings, logs, or diagnostics.
 - A custom uploader's header, parameter, argument and body values are secrets unless a row says otherwise. An imported `.sxcu` token is held in the Settings window until it is stored in the keychain or the session cache; it never reaches `config.json`, a checkpoint, a log, History or a diagnostics package.
 - An SFTP destination connects with the user's own OpenSSH client and never writes `~/.ssh` files; an unknown host key is trusted only by its exact fingerprint, into put.gd's own `known_hosts`.
 - SFTP uploads create the final name only when it is free and never create folders; a deletion first checks the file is still the one uploaded.
@@ -22,6 +23,7 @@ Everyday use of the app, its failures and its storage destinations.
 - [S3 adapter](s3.md): S3 and S3-compatible destinations, addressing, transfers and version safeguards.
 - [Backblaze B2 destination](b2.md): setting up and using B2 through its native API.
 - [Cloudflare R2 destination](r2.md): setting up R2 from its account ID or S3 API address, its links, and moving an S3 destination on R2 to it.
+- [Google Cloud Storage destination](gcs.md): setting up GCS with a Service Account JSON key, public or V4 signed links, resumable uploads and generation-guarded deletion.
 - [Nextcloud destination](nextcloud.md#nextcloud): signing in to Nextcloud through the browser, share links and chunked uploads.
 - [Proton Drive](proton-drive.md): the provider, its build checks, release gates and lab sessions.
 - [SFTP destination](sftp.md): your own server over SFTP with your OpenSSH client, host keys, uploads without links and deletion.
