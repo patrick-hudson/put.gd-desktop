@@ -300,6 +300,30 @@ in the second round of [removed tests](removed-tests.md#second-round).
   Create folder, a wrong password, and with `PUTGD_TEST_NEXTCLOUD_EXPECT` a full quota, public
   links off, an enforced link password and an enforced expiry.
 
+### Google Cloud Storage suites
+
+The Google Cloud Storage destination (#2339) is tested in four layers:
+
+- `gcs_rules` (`tests/unit/test_gcs_rules.cpp`, unit, no network or files): GCS bucket naming
+  rules, pure settings validation, RFC 3986 path encoding and public URLs, Service Account JSON
+  parsing and `namedCredentials`, OAuth2 RS256 JWT assertions, and V4 Signed URL
+  (`GOOG4-RSA-SHA256`) generation and signature verification.
+- `gcs_integration` (`tests/integration/test_gcs.cpp`, integration): the production `GcsProvider`
+  and `putgd-gcs-worker` against the scripted offline loopback fixture `tests/fixtures/gcs_server.py`.
+  It covers multipart upload, public and custom-domain URLs, `stat`, `reconcile`, atomic
+  conditional deletion, V4 signed URLs and `refreshLink`, multi-chunk resumable uploads with
+  `308 Resume Incomplete` offset probing, retry and `DELETE` (HTTP 499) cancellation, failed
+  durable checkpoints blocking destructive deletion, least-privilege object-only `testDestination`,
+  and security/edge-case regressions.
+- Settings GUI, catalog and MCP contracts: `gcsDestinationFormDrivesCleanlyAndHidesSecrets` in
+  `gui_settings_destinations` (`tests/gui/test_settings_destinations.cpp`),
+  `addDestinationAndServiceMenusMatchSingleOrderedCatalog` in `gui_settings_destination_drafts`,
+  the `settings-gcs` capture in `putgd-ui-catalog`, and MCP `drive_gcs_destination` /
+  `drive_file_dialog` (`gcsKey`) schema rejection checks in `tests/integration/test_mcp.py`.
+- `gcs_live_probe` (`tests/performance/gcs_live_probe.cpp`, opt-in `EXCLUDE_FROM_ALL`, not a CTest
+  entry): live GCS acceptance probe reading a Service Account JSON key in memory from environment
+  or file.
+
 ## Scrolling capture suites
 
 A wrong stitch looks like a valid image, and the feature sends input to a live desktop, so

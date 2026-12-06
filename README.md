@@ -25,7 +25,7 @@ to paste into a chat, a ticket or a pull request. put.gd takes screenshots, scro
 pages and screen recordings. You can mark up and redact an image, trim, cut and cover
 parts of a clip, or copy text and QR codes straight off your screen. Uploads go to
 storage you control: Amazon S3 or an S3-compatible server, Backblaze B2, Cloudflare R2,
-Nextcloud, Proton Drive, SFTP, WebDAV or a custom HTTP uploader. There is no put.gd
+Google Cloud Storage, Nextcloud, Proton Drive, SFTP, WebDAV or a custom HTTP uploader. There is no put.gd
 account and no put.gd cloud.
 
 If you've used ShareX on Windows or CleanShot X on a Mac, it's that idea, built for Linux.
@@ -89,7 +89,8 @@ A few desktops need one more thing:
 
 1. Open put.gd, go to **Destinations** and select **Add destination**. Choose from
    **Object storage** ([Amazon S3 / S3-compatible](https://app.put.gd/userguide/destinations-s3.html),
-   [Backblaze B2](https://app.put.gd/userguide/destinations-b2.html), [Cloudflare R2](https://app.put.gd/userguide/destinations-r2.html)),
+   [Backblaze B2](https://app.put.gd/userguide/destinations-b2.html), [Cloudflare R2](https://app.put.gd/userguide/destinations-r2.html),
+   [Google Cloud Storage](docs/user/gcs.md)),
    **Cloud drives** ([Nextcloud](https://app.put.gd/userguide/destinations-nextcloud.html#nextcloud),
    [Proton Drive](https://app.put.gd/userguide/destinations-proton.html)),
    **File servers** ([SFTP](https://app.put.gd/userguide/destinations-sftp.html),
@@ -168,7 +169,7 @@ text in the editor, or run **Copy text** on local images in History.
 [Copy text →](https://app.put.gd/userguide/copy-text.html)
 
 **Find it again.** History keeps your captures in a list or a gallery, searchable by name
-and filterable. Copy a link again, refresh an expired S3, R2 or B2 link, show a link as a
+and filterable. Copy a link again, refresh an expired S3, R2, B2 or Google Cloud Storage link, show a link as a
 QR code for your phone, delete a remote upload where supported, or retry a failed upload.
 [History →](https://app.put.gd/userguide/history.html)
 
@@ -182,7 +183,7 @@ gives AI agents the same controls.
 | --- | --- |
 | **Desktops** | [Cinnamon](https://app.put.gd/userguide/desktops.html#cinnamon), [GNOME 50](https://app.put.gd/userguide/desktops.html#gnome), [KDE Plasma](https://app.put.gd/userguide/desktops.html#kde-plasma), [Budgie](https://app.put.gd/userguide/desktops.html#budgie), [Hyprland](https://app.put.gd/userguide/desktops.html#hyprland) (tested on Omarchy) |
 | **Packages** | Signed `apt` repos for Ubuntu 24.04 and 26.04, Linux Mint 22 and Debian 13 (DEB). Signed `dnf` repos for Fedora 44 and 45 (RPM). Signed `pacman` repo for Arch and Arch-based distributions. Self-updating AppImage for any other distribution with glibc 2.39 or newer and FUSE. x86_64 only. |
-| **Storage** | [Amazon S3 and S3-compatible servers](https://app.put.gd/userguide/destinations-s3.html#s3-compatible-services) (such as Garage), [Backblaze B2](https://app.put.gd/userguide/destinations-b2.html), [Cloudflare R2](https://app.put.gd/userguide/destinations-r2.html), [Nextcloud](https://app.put.gd/userguide/destinations-nextcloud.html#nextcloud), [Proton Drive](https://app.put.gd/userguide/destinations-proton.html) (experimental, links open a share page), [SFTP](https://app.put.gd/userguide/destinations-sftp.html) (using your OpenSSH client), [WebDAV](https://app.put.gd/userguide/destinations-nextcloud.html#webdav), and [custom HTTP uploaders](https://app.put.gd/userguide/destinations-custom.html) (ShareX `.sxcu`, tested with Zipline, Chibisafe and XBackBone) |
+| **Storage** | [Amazon S3 and S3-compatible servers](https://app.put.gd/userguide/destinations-s3.html#s3-compatible-services) (such as Garage), [Backblaze B2](https://app.put.gd/userguide/destinations-b2.html), [Cloudflare R2](https://app.put.gd/userguide/destinations-r2.html), [Google Cloud Storage](docs/user/gcs.md), [Nextcloud](https://app.put.gd/userguide/destinations-nextcloud.html#nextcloud), [Proton Drive](https://app.put.gd/userguide/destinations-proton.html) (experimental, links open a share page), [SFTP](https://app.put.gd/userguide/destinations-sftp.html) (using your OpenSSH client), [WebDAV](https://app.put.gd/userguide/destinations-nextcloud.html#webdav), and [custom HTTP uploaders](https://app.put.gd/userguide/destinations-custom.html) (ShareX `.sxcu`, tested with Zipline, Chibisafe and XBackBone) |
 
 [Your desktop](https://app.put.gd/userguide/desktops.html) says what put.gd can and can't do on each one.
 

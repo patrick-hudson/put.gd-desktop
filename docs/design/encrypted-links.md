@@ -357,7 +357,7 @@ Encryption sits in the shared pipeline between the immutable artifact and naming
    - `encrypt_too_large`: the file is over 2 GB, the largest file the format encrypts.
    - `encrypt_split_unavailable`: the file is over 64 MB, so it needs the page and a data file
      beside it, and the destination's links can't serve the two side by side (S3 and R2 with
-     expiring links, B2 with authorized links, custom uploaders). An SFTP destination without
+     expiring links, B2 with authorized links, GCS with V4 signed links, custom uploaders). An SFTP destination without
      a Link address can't encrypt any file, so it answers `encrypt_unavailable`.
    - `encrypt_failed` (or `encrypt_viewer_changed`): the encryption helper is missing, failed, timed out
      or wrote files that didn't match its answer, or the resident couldn't create the job's
@@ -544,7 +544,7 @@ load a record whose revision isn't the destination's current one is dropped, so 
 outlives the keys it ran with across a restart. A check made with session-only credentials is never written, so like the
 destination's own Test it ends with the session. A check is made with session-only credentials
 when the destination's `credentials.mode` is `session` and it uses the keys of S3, B2, R2,
-Nextcloud or WebDAV (`SetupService::storesKeys`), a custom uploader's named secret values, or,
+Nextcloud or WebDAV (`SetupService::storesKeys`), a Google Cloud Storage Service Account key, a custom uploader's named secret values, or,
 for SFTP, a password or key passphrase that the session cache holds. That standing is decided
 once, when the check is recorded (`DestinationStatus::sessionOnlyNow`), and kept with the record,
 so switching the destination's credential storage later never writes it. An SFTP destination that signs in with the SSH agent

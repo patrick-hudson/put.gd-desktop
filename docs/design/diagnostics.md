@@ -32,7 +32,8 @@ itself and its helpers, so their Qt warnings reach that pipe instead of the jour
 (`putgd-b2-worker`, #282) also writes nothing to disk; its stderr is read and discarded,
 and its outcome is recorded with the upload or deletion that started it. The custom
 uploader worker (`putgd-http-worker`, #1361), the Nextcloud and WebDAV worker
-(`putgd-webdav-worker`, #1872) and the SFTP worker (`putgd-sftp-worker`, #1871) follow the same
+(`putgd-webdav-worker`, #1872), the SFTP worker (`putgd-sftp-worker`, #1871) and
+the Google Cloud Storage worker (`putgd-gcs-worker`, #2339) follow the same
 rule: no log files. The SFTP worker's files are put.gd's own `known_hosts` and its `known_hosts.lock`, written on
 **Trust key** and kept, and private temporary known_hosts files and an askpass socket directory,
 which it removes; its stderr goes to `/dev/null`. An SFTP destination's server, user, folder and SSH key path are redacted in a package, its profile shows
@@ -282,7 +283,7 @@ The last 10 records are kept in `unclean-exits.json`. `diagnostics.uncleanExit` 
 ## Crash records
 
 Every put.gd executable (`putgd`, `putgd-ui`, `putgd-capture`, `putgd-region`,
-`putgd-record`, `putgd-s3-worker`, `putgd-b2-worker`, `putgd-http-worker`, `putgd-webdav-worker` and `putgd-sftp-worker`) links a small crash handler (#124,
+`putgd-record`, `putgd-s3-worker`, `putgd-b2-worker`, `putgd-http-worker`, `putgd-webdav-worker`, `putgd-sftp-worker` and `putgd-gcs-worker`) links a small crash handler (#124,
 `src/core/CrashHandler.cpp`) that installs itself before `main`, from the
 executable's `.preinit_array`. ld.so runs that before any shared library's
 constructor, so the handler is in place before any other code in the process
@@ -331,7 +332,7 @@ audit rejects a crash-handled program that doesn't export it.
   `putgd-crash` lines become one `Helper crash record` (level `error`, field
   `crash`), outside the 64 KiB per-generation output bound, before `Helper crashed`.
   The storage workers (`putgd-b2-worker`, `putgd-http-worker`, `putgd-webdav-worker`,
-  `putgd-sftp-worker`) are the exception: their stderr isn't kept, so a worker's crash record
+  `putgd-sftp-worker`, `putgd-gcs-worker`) are the exception: their stderr isn't kept, so a worker's crash record
   is lost. The action it was running (an upload, deletion, destination test or setup job) still
   ends with an error, or with an unknown outcome when the worker stopped before answering.
 
@@ -744,8 +745,11 @@ skipped or failed upload still answers successfully with `path`, plus
   the operation's) whatever the naming templates say. A name clash renames, never
   overwrites. The package is not archived a second time, and its link is copied
   only with `copyLink`.
-- **Sharing:** on S3 the link is the object's public URL: on a public-read bucket
-  anyone with the link can download the package. On Proton Drive the share link
+- **Sharing:** on S3, R2, B2 and GCS in public mode the link is the object's public URL:
+  on a public-read bucket anyone with the link can download the package. On S3/R2 presigned,
+  B2 authorized and GCS V4 signed destinations the warning reflects the destination's
+  `linkValidityDays` expiry (and the package should still be deleted from History when no
+  longer needed). On Proton Drive the share link
   expires after 7 days: Proton reported a link created at 17:48:43Z expiring
   7 days later, and the link opened without a Proton session (checked live
   on 2026-10-20, [evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-round10-proton/README.md)).

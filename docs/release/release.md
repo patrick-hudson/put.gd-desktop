@@ -486,6 +486,18 @@ ssh's askpass program, which links only the C library so that ssh can start it u
 library path from the AppImage. `audit_native.py` requires it at mode 0755 and requires the DEB and
 RPM dependency above (`RUNTIME_PACKAGES` in `tools/releases/native.py`).
 
+### Google Cloud Storage helper (#2339)
+
+The Google Cloud Storage destination ([design](../design/storage-providers.md#google-cloud-storage),
+[user guide](../user/gcs.md)) runs every GCS API request and local RS256 signing operation in one
+packaged helper executable, `putgd-gcs-worker`. It is installed with every package (DEB, RPM,
+pacman) and in the AppImage, links `Qt6::Core`, `Qt6::Network`, `OpenSSL::Crypto` and the crash
+handler, produces a split `.debug` file in release debug-split builds (verified by
+`debug_symbols.py` against its GNU build ID), and provides the `--version-json` build identity
+checked by the install step, `check_source_build.py` and `audit_native.py`. Neither `putgd` nor
+`putgd-ui` links `Qt6::Network` or `OpenSSL::Crypto` for GCS, and OpenSSL is already a standard
+runtime library across packages, so the SBOM adds no new third-party dependency.
+
 ### Codec distribution decision (#419)
 
 Patrick delegated the distribution choice on 2026-10-23. Retain the software

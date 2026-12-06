@@ -93,7 +93,9 @@ may be retained with the final result. Providers without progress remain valid.
 Providers with reliable upload-phase reporting override `reportsUploadProgress()`
 to return true. The tray then waits for `uploading` or `finalizing` before turning
 green, remaining blue through provider setup and `preparing`. Other providers keep
-request-boundary activity tracking. S3, Backblaze B2 and Proton declare phase reporting.
+request-boundary activity tracking. All current production providers (S3, Cloudflare R2,
+Backblaze B2, Google Cloud Storage, Nextcloud, WebDAV, SFTP, custom HTTP uploaders and
+Proton Drive) declare phase reporting.
 
 Capabilities explicitly describe conditional create/replace/delete, version addressing,
 stat, removal, URL availability, naming byte limits and deletion effects. Unsupported

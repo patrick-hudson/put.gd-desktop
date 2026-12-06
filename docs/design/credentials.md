@@ -10,7 +10,8 @@ S3 never uses the environment/profile/IMDS credential chain. Each effective requ
 uses an explicit cached access key, secret key and optional session token. Credentials
 are resolved by a setup action; uploads and hotkeys cannot trigger unlock. Unless
 `preferences.unlockCredentialsAtStartup` is `false`, the resident starts one
-`unlockCredentials` job for each saved S3 keychain profile about three seconds after
+`unlockCredentials` job for each saved keychain profile that uses `CredentialStore`
+(S3, R2, B2, GCS, Nextcloud, WebDAV, custom uploaders with secrets, and keychain-mode SFTP) about three seconds after
 it starts. A locked desktop keyring may show its own unlock prompt for that read. A
 dismissed prompt leaves the cache empty until the user chooses Unlock.
 Missing credentials return `credential_setup_required` for the original destination.
@@ -164,32 +165,47 @@ with the agent and key files. Switching it to the keychain in Settings fills an 
 destination starts in session mode, so startup unlock never asks the keychain about one that
 has nothing stored.
 
+A Google Cloud Storage destination (`gcs`, #2339) stores one named secret, `serviceAccountJson`,
+in `CredentialStore` (keychain default `putgd/gcs/<profile id>`, or session memory).
+`setup.storeCredentials` takes `{"values":{"serviceAccountJson":…}}`, structurally validated
+at setup time by `gcs::parseServiceAccountJson` (valid JSON up to 32 KB,
+`"type": "service_account"`, valid `client_email`, a PEM `private_key` envelope—`PRIVATE KEY`
+or `RSA PRIVATE KEY`—and an allowed Google HTTPS `token_uri`, with loopback HTTP permitted only
+when `apiUrl` is a literal loopback fixture); `putgd-gcs-worker` separately parses the PEM with
+OpenSSL and verifies that it is an RSA key of at least 1024 bits. `setup.credentialHint`
+reports `storedValues` and `missingValues` by name only, never the JSON, `client_email` or
+`private_key`. The Service Account JSON travels to `putgd-gcs-worker` only in its private
+standard-input request. As best-effort scrubbing (not guaranteed erasure of every copy in
+process memory), the worker overwrites its `QString` key, email and OAuth2 Bearer token buffers
+with `fill('\0')` and calls `OPENSSL_cleanse` on the temporary PEM byte buffer used during
+signing ([storage providers](storage-providers.md#google-cloud-storage)).
+
 What is looked for as a credential in a server's replies and addresses is narrower
 than what is stored: see
 [What counts as a credential](../user/custom-uploader.md#what-counts-as-a-credential).
 
 Configuration stores `{"mode":"keychain","reference":"putgd/profile-name"}` or
 `{"mode":"session","reference":null}`. Receipts preserve this reference to restore
-access to an original destination. They never preserve access keys, secret keys or session tokens. Expiring S3/B2
+access to an original destination. They never preserve access keys, secret keys, Service Account keys or session tokens. Expiring S3/R2/B2/GCS
 download URLs are bearer secrets retained as History links; they do not serve as
 object identity and their query values never enter logs or diagnostics.
-Access keys, secret keys and session tokens are never written to configuration,
+Access keys, secret keys, Service Account JSON keys and session tokens are never written to configuration,
 operation journals, payload spools, the persistent log or exported diagnostics.
 Operation journals and the History database can retain bearer download links in
 receipts; treat those private records as sensitive. **Test upload and link** opens
-its expiring S3 link or authorized B2 link but writes it to the destination-test
+its expiring S3/R2 link, authorized B2 link or V4 signed GCS link but writes it to the destination-test
 journal and result without its query or fragment, so they hold no signature, access
-key ID or download token (#1680). The resident strips these links at its storage
+key ID, `client_email` or download token (#1680, #2339). The resident strips these links at its storage
 test journal boundary, from every checkpoint of every storage destination test it
-writes (S3 and B2, and any later provider whose test goes through that writer), whatever the worker sends and
+writes (S3, R2, B2 and GCS, and any later provider whose test goes through that writer), whatever the worker sends and
 whatever provider a receipt names. The Custom uploader test writes its journal on
 its own path, which this boundary doesn't touch. During journal
-recovery, under the resident lock and before any S3 or B2 destination test starts
+recovery, under the resident lock and before any S3, B2 or GCS destination test starts
 (History recovery is not waited for), it also rewrites the same links in journals
-written by earlier builds. That pass covers only the S3 and B2 receipt links (the
+written by earlier builds. That pass covers only the S3, B2 and GCS receipt links (the
 receipt, a cleanup target, and both inside a finished result), and only in a
-journal whose own records show an S3 or B2 test: every destination saved by the
-records that save one (an S3 upload intent and the multipart check's records) names
+journal whose own records show an S3, B2 or GCS test: every destination saved by the
+records that save one (an S3/B2/GCS upload intent, multipart check, or GCS resumable check record) names
 that same provider, or, when none was saved, there is at least one receipt and every
 receipt carries non-empty B2 file and bucket IDs. A journal is not rewritten when its
 saved destinations disagree, when it saves an S3 destination but has receipts that all
@@ -215,7 +231,7 @@ this implementation does not promise locked or securely wiped process memory.
 
 The explicit GUI **Show** action can read an unlocked saved S3 secret access key through `setup.revealCredentialSecret`. It returns only that secret from the resident cache for the saved profile and accepted/observed revision; it does no keychain IO. If the cache is empty, unlock saved credentials explicitly first. The CLI rejects this method and the MCP helper does not expose it. The UI holds the revealed value read-only until Hide, a destination/provider change, page hide, close, reload, or credential clearing. Revealed saved values never become credential drafts, setup job records, snapshots, diagnostics, or checkpoints.
 
-Copying an expired S3/B2 History link reads only cached credentials. A missing
+Copying an expired S3/R2/B2/GCS History link reads only cached credentials. A missing
 cache returns `credential_setup_required` and offers **Unlock saved credentials**;
 History never unlocks as part of copying or browsing. The separate explicit
 `history.unlockLinkCredentials` action (also available through CLI/MCP) reads only
