@@ -380,11 +380,19 @@ one label set at every width, with a divider between groups that share a row:
 ```
 
 The scope labels' accessible names are the full action names. **The ▾ rule:** a
-command that is a tray row of its own but not a button sits in its group's split
+command that belongs to a group but is not a top-level command-band button sits in its group's split
 button, never in another group's, and a ▾ entry is a Qt menu entry that may carry an
-IconArt glyph. The native tray (dbusmenu) shows no glyphs; the Qt fallback tray shows
-the new rows' glyphs too (`upload`, `lock`, `page-stack`, `images`), and its Capture
-region (encrypted) shows `lock`. The ▾ menus are:
+IconArt glyph. The native tray (dbusmenu) shows no glyphs and consolidates secondary
+actions into depth-1 submenus (council 2026-12-06, #2342) so the idle menu stays at
+16 top-level rows in 4 groups (`Other captures`, `Edit image`, `Copy from region`,
+`Files & albums`, `Capture delay`, and `Output`), swapping `Record screen` in place
+for `Show recording (<phase>)` while recording and shortening top-level status titles
+(`Output: <short mode>`, `Capture delay: none|Ns`, `Update: X.Y.Z`) so every
+top-level row fits inside Omarchy's 24-glyph tray card. The Qt fallback tray shows
+glyphs for the submenu headers too (`desktop` for `Other captures`, `copy` for
+`Copy from region`, `upload` for `Files & albums`, `record` for `Show recording`),
+as well as the submenu entries (`upload`, `lock`, `page-stack`, `images`, and `lock`
+for `Capture region (encrypted)`). The ▾ menus are:
 
 | Button | Primary click | ▾ menu |
 | --- | --- | --- |
@@ -418,8 +426,10 @@ type in `onAccent` on `accent`, drawn by `Style::drawButtonLabel` from the butto
 typed text only. It is painted over the button, clear of the label, so the
 button's width never changes. The accessible name stays "Make an album"; the
 tooltip and accessible description say "Unfinished album: 4 items, not shared yet.
-Select to continue it." The tray says it in its own short text, "Continue album (4)", which keeps the
-count inside the 24 characters Omarchy's tray card shows of a row.
+Select to continue it." In the tray, the **Files & albums** submenu relabels to
+**Album draft & files** while an unfinished album exists, and its entry reads
+"Continue album (4)" (or "Continue album" for typed text only), keeping both labels
+inside the 24 characters Omarchy's tray card shows of a row.
 
 The status band holds **Capture output: …** (hidden on Settings → Save & share, where
 the page shows it) and **Capture delay: …**, which shows on every page, never
@@ -521,14 +531,16 @@ the tray's shortcut column, the command band's menus/tooltips, and every global
 shortcut backend, without changing the tray or command-band groupings, output
 lists, or `action.invoke` capture routes.
 
-The tray separates its groups with separators, the command band with its dividers
-or rows, and Settings → Hotkeys groups its 17 rows into four named cards
+The tray places its top-level capture, edit, copy, and record actions in one
+capture group followed by separators before upload/files, delay/output, and
+app/quit; the command band separates its four groups with dividers or rows, and
+Settings → Hotkeys groups its 17 rows into four named cards
 (`Screen capture`, `Copy to clipboard`, `Upload`, and `Albums`). Output lists leave out `repeat`
 (it follows Capture region), `scrolledit` (it follows Capture region & edit),
 `text` and `copyimage` (neither has an output: the result goes only to the
 clipboard). The words of the
 capture output summary and its rows come from one function
-(`commandtext::outputSummary`) for the tray, the status band and its popup; a
+(`commandtext::outputSummary`) for the tray (`Output: <short mode>`), the status band and its popup; a
 timing word ("Uploads right away", "Upload when you choose") goes only on a row
 it is true for.
 

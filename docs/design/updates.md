@@ -31,7 +31,7 @@ Once a day the resident asks app.put.gd for the newest version on its channel:
 
 | Build | Channel it follows | Notification | Tray menu | Settings and main window |
 | --- | --- | --- | --- | --- |
-| Stable release | stable | once per new version | **Update available: X.Y.Z** | yes |
+| Stable release | stable | once per new version | **Update: X.Y.Z** | yes |
 | DEB/RPM that updates from put.gd's repository | its repository's channel ([switching](../release/package-repositories.md#switching-channels)) | never: the system updater tells you | yes, while that repository has a newer version | yes, with **Open software updates** |
 | Nightly | nightly | never | no | yes |
 | Nightly AppImage watching Stable | stable | once per new stable version, so you hear about the first one; never for the first result after you change the channel | yes, while the stable version is newer | yes, with **Switch to stable X** ([switching](#switching-channels)) |
