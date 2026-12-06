@@ -284,7 +284,10 @@ class Workflows(unittest.TestCase):
                       (ROOT / 'tools/releases/build-appimage.sh').read_text())
         self.assertIn("'PUTGD_GDRIVE_OAUTH_CLIENT_SECRET'", (ROOT / 'tools/releases/arch.py').read_text())
 
-        # cmake/GDrive.cmake never caches or passes the secret via -D flags; it writes a 0600 private header.
+        # cmake/GDrive.cmake never caches or passes the secret via -D flags; it writes a 0600 private header
+        # and disables compiler caching for the credential-bearing worker target.
+        root_cmake = (ROOT / 'CMakeLists.txt').read_text()
+        self.assertIn('unset(${_putgd_gdrive_cache_var} CACHE)', root_cmake)
         gdrive_cmake = (ROOT / 'cmake/GDrive.cmake').read_text()
         self.assertNotIn('CACHE STRING', gdrive_cmake)
         self.assertNotIn('target_compile_definitions(putgd-gdrive-worker', gdrive_cmake)
@@ -292,6 +295,7 @@ class Workflows(unittest.TestCase):
         self.assertIn('$ENV{PUTGD_GDRIVE_OAUTH_CLIENT_SECRET}', gdrive_cmake)
         self.assertIn('GDriveBuiltInOAuth.h', gdrive_cmake)
         self.assertIn('PERMISSIONS OWNER_READ OWNER_WRITE', gdrive_cmake)
+        self.assertIn('set_target_properties(putgd-gdrive-worker PROPERTIES CXX_COMPILER_LAUNCHER "")', gdrive_cmake)
 
 if __name__ == '__main__':
     unittest.main()
