@@ -3,8 +3,8 @@
 The `hyprland-wayland` adapter runs put.gd's resident on Hyprland in the Core
 route: region, desktop and window capture, hotkeys, clipboard import
 and result copy, and screen recording, with no picker, no dialog and no
-substitute tool. Tray, notifications, file dialogs and the Nautilus upload menu
-use the desktop's own services. Tracking issue
+substitute tool. Tray, notifications, file dialogs and the Folio upload menu
+(Nautilus on Omarchy 4.5) use the desktop's own services. Tracking issue
 [#1275](https://github.com/patrick-hudson/put.gd-desktop/issues/1275).
 
 ## Status
@@ -350,15 +350,19 @@ adapter never writes the user's Hyprland configuration and uses no `hl.unbind` o
   History keeps each failed operation with its diagnostics; a file-manager upload
   refused before it became an operation (no destination, another installation
   running) is not in History, so that notice is the only record of it.
-- File dialogs go through the GTK portal. On the accepted Omarchy 4.5 golden
+- File dialogs go through the GTK or Folio portal. On the accepted Omarchy 4.5 golden
   (`omarchy-hyprland-20261108`), Nautilus 51 showed **Upload with put.gd** (the
   packaged nautilus extension), accepted with a real S3 destination for a hotkey
   upload and a Nautilus upload, each link opened from put.gd in Omarchy's
   default browser (Chromium, through the portal)
   ([#1300](https://github.com/patrick-hudson/put.gd-desktop/issues/1300)), with
   the packaged Nautilus entry refusing while an AppImage resident ran. Omarchy
-  4.6 (`omarchy-hyprland-20261206`) replaced Nautilus with Folio (`0.8.4-1`),
-  and file-manager integration for Folio is pending. System, Dark and Light
+  4.6 (`omarchy-hyprland-20261206`) replaced Nautilus with Folio (`0.8.4-1`);
+  put.gd integrates through Folio's v1 plugin interface
+  (`/usr/share/folio/plugins/putgd/manifest.json` in packages, and
+  `$XDG_DATA_HOME/folio/plugins/putgd/manifest.json` + `./upload` for the
+  AppImage), showing **Upload with put.gd** and **Upload encrypted with put.gd**
+  directly in Folio's top-level right-click menu. System, Dark and Light
   follow the portal's `color-scheme` (Omarchy: dark).
 
 ## Lab
