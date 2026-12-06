@@ -199,7 +199,7 @@ def admit(ctx):
     # The VM-only desktops are bound to their one lab golden: its profile and its exact image.
     golden = {'fedora-budgie-wayland': ('fedora45-budgie', 'work/put.gd/work/lab-images/fedora45-budgie/image.qcow2'),
               'omarchy-hyprland-wayland': ('omarchy-hyprland',
-                                           'work/put.gd/work/lab-images/omarchy-hyprland-20261108/image.qcow2')}.get(ctx.desktop)
+                                           'work/put.gd/work/lab-images/omarchy-hyprland-20261206/image.qcow2')}.get(ctx.desktop)
     if golden:
         from tools.lab import lab
         state = lab.state(ctx.target.run)
