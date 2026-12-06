@@ -97,15 +97,22 @@ void SettingsWindow::revokeGDriveBeforeRemoving(const QString& profileId) {
             if (*inFlight || !timer) return;
             if (++*polls > 400) { timer->stop(); timer->deleteLater(); proceed(false, false); return; }
             *inFlight = true;
-            settings_.request("setup.inspect", {{"id", id}}, this, [timer, inFlight, proceed](Error e, QJsonObject job) {
+            settings_.request("setup.inspect", {{"id", id}}, this, [this, timer, inFlight, proceed](Error e, QJsonObject job) {
                 *inFlight = false;
                 if (!timer || !timer->isActive()) return;
                 if (!e && job["state"] == QLatin1String("running")) return;
                 timer->stop();
                 timer->deleteLater();
                 const auto res = job["result"].toObject();
-                proceed(!e && job["state"] == QLatin1String("completed") && res["revoked"].toBool(),
-                        res["sharedGrantPreserved"].toBool());
+                const bool confirmed = !e && job["state"] == QLatin1String("completed") && res["revoked"].toBool();
+                const bool sharedPreserved = res["sharedGrantPreserved"].toBool();
+                if (!e && res["credentialReferenceDetached"].toBool()) {
+                    settings_.refreshSnapshot([proceed, confirmed, sharedPreserved](Error) {
+                        proceed(confirmed, sharedPreserved);
+                    });
+                    return;
+                }
+                proceed(confirmed, sharedPreserved);
             });
         });
         timer->start(300);
@@ -239,7 +246,13 @@ bool SettingsWindow::gdriveSetupFinished(const QJsonObject& job, const QJsonObje
 
     if (kind == QLatin1String("signOut")) {
         if (error) { status(error); return true; }
-        if (shown && !conflict_) {
+        if (result["credentialReferenceDetached"].toBool()) {
+            settings_.refreshSnapshot();
+            if (shown) {
+                gdrivePanel_->setFolders({});
+                gdrivePanel_->setNotice({});
+            }
+        } else if (shown && !conflict_) {
             auto s = gdrivePanel_->settings();
             s["accountId"] = QString();
             s["accountName"] = QString();

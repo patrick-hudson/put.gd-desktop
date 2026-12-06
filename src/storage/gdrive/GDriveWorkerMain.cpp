@@ -527,6 +527,7 @@ struct DriveClient {
     OAuthSession session;
     bool sessionUpdated = false;
     bool authExpired = false;
+    bool mutationStarted = false;
     int connectTimeoutMs = 10000;
     int requestTimeoutMs = 600000;
 
@@ -1199,7 +1200,7 @@ bool initDriveClient(const QJsonObject& request, DriveClient& dc, Destination& d
 
 QJsonObject attachUpdatedSession(const DriveClient& dc, QJsonObject out) {
     if (dc.sessionUpdated) out["updatedSession"] = sessionJsonForProvider(dc.session);
-    if (dc.authExpired) out["authExpired"] = true;
+    if (dc.authExpired && !dc.mutationStarted) out["authExpired"] = true;
     return out;
 }
 
@@ -1427,7 +1428,7 @@ QJsonObject uploadResumable(DriveClient& dc, const Destination& destination, con
             uploadUri.clear();
         } else {
             // Transient or auth error: preserve the existing session URI rather than creating a second one.
-            uncertain = probe.status != 401;
+            uncertain = true;
             error = mapApiError(probe, QStringLiteral("gdrive_transport_unknown"),
                                 QStringLiteral("Couldn't check the progress of the unfinished Google Drive upload."));
             return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
@@ -1461,6 +1462,7 @@ QJsonObject uploadResumable(DriveClient& dc, const Destination& destination, con
                         : mapApiError(init, QStringLiteral("gdrive_upload_failed"), QStringLiteral("Couldn't start the resumable Google Drive upload."));
             return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}});
         }
+        dc.mutationStarted = true;
         uploadUri = init.location;
         if (auto cpErr = checkpoint({{"uploadId", uploadUri}, {"publicationId", publicationId}})) {
             abortResumableSession(dc, uploadUri);
@@ -1472,6 +1474,7 @@ QJsonObject uploadResumable(DriveClient& dc, const Destination& destination, con
 
     int noProgressAttempts = 0;
     bool finalChunkSent = false;
+    dc.mutationStarted = true;
 
     while (offset < hashes.bytes) {
         if (isCancelled()) {
@@ -1553,14 +1556,15 @@ QJsonObject uploadResumable(DriveClient& dc, const Destination& destination, con
             continue;
         }
 
-        // HTTP 401 during chunk transfer: delegate serialized refresh to GDriveProvider.
-        // Because uploadUri is already durably checkpointed, a retry will probe and resume cleanly.
+        // HTTP 401 during chunk transfer: preserve the checkpointed resumable session as unknown
+        // rather than replaying upload initialization from scratch; an explicit retry will refresh
+        // and resume from the confirmed byte offset.
         if (r.status == 401 && !isCancelled()) {
             dc.authExpired = true;
-            uncertain = finalChunkSent;
+            uncertain = true;
             error = mapApiError(r, QStringLiteral("gdrive_auth_failed"),
                                 QStringLiteral("Google Drive rejected the access token during upload."));
-            return attachUpdatedSession(dc, {{"status", finalChunkSent ? QStringLiteral("unknown") : QStringLiteral("failed")}});
+            return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
         }
 
         // Transient transport/5xx/429: probe committed offset before failing.
@@ -1629,10 +1633,10 @@ QJsonObject handleUpload(DriveClient& dc, const Destination& destination, const 
     // Private upload protection: Google Drive children inherit parent folder permissions.
     // Refuse to upload a private file into a folder that has an anyone/domain sharing permission
     // or whose effective sharing permissions cannot be verified.
-    const bool willShare = request.contains(QStringLiteral("linkFollows"))
-                               ? request["linkFollows"].toBool()
-                               : destination.settings["shareByDefault"].toBool(true);
-    if (!willShare && folderId != rootFolderId) {
+    const bool isPrivate = request.contains(QStringLiteral("privateUpload"))
+                               ? request["privateUpload"].toBool()
+                               : !destination.settings["shareByDefault"].toBool(true);
+    if (isPrivate && folderId != rootFolderId) {
         QJsonArray folderPerms;
         Error permErr;
         if (!listFilePermissions(dc, folderId, folderPerms, permErr)) {
@@ -1888,6 +1892,7 @@ QJsonObject handleShare(DriveClient& dc, const QJsonObject& request, Error& erro
             }
         }
 
+        dc.mutationStarted = true;
         if (auto cpErr = checkpoint({{"phase", QStringLiteral("create_intent")}, {"fileId", fileId}})) {
             error = cpErr;
             return attachUpdatedSession(dc, {{"status", QStringLiteral("private")}, {"receipt", receipt.toJson()}, {"progress", progress}});
@@ -2023,6 +2028,7 @@ QJsonObject handleShare(DriveClient& dc, const QJsonObject& request, Error& erro
                      QStringLiteral("The recorded Google Drive permission is no longer a public read-only link, so put.gd left it unchanged."), {}};
             return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}, {"receipt", receipt.toJson()}, {"progress", progress}});
         }
+        dc.mutationStarted = true;
         if (auto cpErr = checkpoint({{"phase", QStringLiteral("revoke_intent")}, {"permissionId", recordedPermId}})) {
             error = cpErr;
             return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}, {"receipt", receipt.toJson()}, {"progress", progress}});
@@ -2033,17 +2039,25 @@ QJsonObject handleShare(DriveClient& dc, const QJsonObject& request, Error& erro
                  QStringLiteral("/permissions/") + encodePathSegment(recordedPermId)),
             {}, nullptr, qMax(15000, dc.connectTimeoutMs));
         if (del.ok() || del.status == 404) {
-            // Re-list permissions completely to confirm no other effective public permission remains.
+            // Re-list permissions completely to confirm the recorded permission is gone and
+            // no other effective public permission remains. Retain recordedPermId until its
+            // absence is confirmed so a later retry can still target it.
             QJsonArray afterPerms;
             Error listErr;
             if (!listFilePermissions(dc, fileId, afterPerms, listErr)) {
                 error = listErr ? listErr
                                 : Error{QStringLiteral("gdrive_share_revoke_failed"),
-                                        QStringLiteral("Removed the recorded share link, but couldn't verify whether other public access remains in Google Drive."), {}};
+                                        QStringLiteral("Couldn't verify that the Google Drive share link was removed."), {}};
                 return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")},
                                                  {"receipt", receipt.toJson()},
-                                                 {"progress", QJsonObject{}},
-                                                 {"forgetPermissionId", recordedPermId}});
+                                                 {"progress", progress}});
+            }
+            if (findPermission(afterPerms, recordedPermId).has_value()) {
+                error = {QStringLiteral("gdrive_share_revoke_failed"),
+                         QStringLiteral("Google Drive still reports the recorded share link permission as active. Try revoking again."), {}};
+                return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")},
+                                                 {"receipt", receipt.toJson()},
+                                                 {"progress", progress}});
             }
             if (hasAnyPublicPermission(afterPerms)) {
                 error = {QStringLiteral("gdrive_share_ambiguous"),
@@ -2082,6 +2096,7 @@ QJsonObject handleRemove(DriveClient& dc, const QJsonObject& request, Error& err
 
     const bool hadDeleteIntent = progress["phase"].toString() == QLatin1String("delete_intent");
     if (!hadDeleteIntent) {
+        dc.mutationStarted = true;
         progress = QJsonObject{{"schemaVersion", 1}, {"phase", QStringLiteral("delete_intent")}, {"fileId", fileId}};
         if (auto cpErr = checkpoint(progress)) {
             error = cpErr;
@@ -2120,6 +2135,7 @@ QJsonObject handleRemove(DriveClient& dc, const QJsonObject& request, Error& err
         return attachUpdatedSession(dc, {{"status", QStringLiteral("changed")}, {"progress", progress}});
     }
 
+    dc.mutationStarted = true;
     const Response del = dc.request("DELETE", QUrl(dc.apiBase() + QStringLiteral("/drive/v3/files/") + encodePathSegment(fileId)),
                                     {}, nullptr, qMax(15000, dc.connectTimeoutMs));
     if (del.ok()) return attachUpdatedSession(dc, {{"status", QStringLiteral("removed")}, {"progress", progress}});
@@ -2187,6 +2203,7 @@ QJsonObject handleTestDestination(DriveClient& dc, const Destination& destinatio
     const QByteArray md5Hex = QCryptographicHash::hash(testBytes, QCryptographicHash::Md5).toHex().toLower();
     const QByteArray sha256Hex = QCryptographicHash::hash(testBytes, QCryptographicHash::Sha256).toHex().toLower();
 
+    dc.mutationStarted = true;
     if (auto cpErr = checkpoint({{"schemaVersion", 1},
                                  {"phase", QStringLiteral("synthetic_upload_intent")},
                                  {"destination", destination.toJson()},

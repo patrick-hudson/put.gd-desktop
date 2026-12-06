@@ -608,9 +608,31 @@ int main(int argc,char* argv[]) {
     }
     return false;
    };
+   const putgd::GDriveProvider::DetachReference detachReference=[&settings](const QString& profileId,const QJsonObject& newRef) -> putgd::Error {
+    auto doc=settings.document();
+    auto profiles=doc["profiles"].toArray();
+    bool found=false;
+    for(int i=0;i<profiles.size();++i){
+     auto p=profiles[i].toObject();
+     if(p["id"].toString()!=profileId||p["provider"].toString()!=putgd::gdrive::providerId)continue;
+     p["credentials"]=newRef;
+     auto s=p["settings"].toObject();
+     s["accountId"]=QString();
+     s["accountName"]=QString();
+     s["folderId"]=QString();
+     s["folderName"]=QString();
+     p["settings"]=s;
+     profiles[i]=p;
+     found=true;
+     break;
+    }
+    if(!found)return {"profile_not_found","This destination is no longer saved.",{}};
+    doc["profiles"]=profiles;
+    return settings.save(doc,settings.revision()).error;
+   };
    const putgd::GDriveProvider::Background background=[&operations](auto work,auto done){operations.background(std::move(work),std::move(done));};
    if(kind!="testDestination"){
-    gdrive->setup(kind,destination,input,background,std::move(reply),std::move(event),setup.cancellation(destination.profileId,kind),current,sharesGrant,sharesReference);
+    gdrive->setup(kind,destination,input,background,std::move(reply),std::move(event),setup.cancellation(destination.profileId,kind),current,sharesGrant,sharesReference,detachReference);
     return;
    }
    if(!operations.destinationTestsReady()){auto error=operations.notReadyError();error.details["notAttempted"]=true;reply(error,{});return;}

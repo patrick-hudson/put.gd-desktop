@@ -38,9 +38,16 @@ class State:
         self.omit_range_once = False
         self.fail_next_multipart_503_after_save = False
         self.fail_next_probe_503 = False
+        self.fail_next_probe_401 = False
+        self.fail_next_refresh = False
+        self.fail_next_file_delete_401 = False
+        self.fail_next_perm_list_503 = False
+        self.fail_next_perm_delete_404_keep = False
         self.force_list_page_size = 0
         self.root_get_calls = 0
         self.refresh_count = 0
+        self.upload_count = 0
+        self.permission_create_count = 0
         self.files = {}  # file_id -> {id, name, mimeType, parents, data, md5, version, trashed, appProperties, permissions}
         self.uploads = {}  # upload_id -> {meta, total, chunks: bytearray, aborted: bool}
         self.aborted_uploads = []
@@ -190,6 +197,8 @@ def make_handler(state: State):
                             "abortedUploads": list(state.aborted_uploads),
                             "rootGetCalls": state.root_get_calls,
                             "refreshCount": state.refresh_count,
+                            "uploadCount": state.upload_count,
+                            "permissionCreateCount": state.permission_create_count,
                             "fileIds": list(state.files.keys()),
                         },
                     )
@@ -266,6 +275,10 @@ def make_handler(state: State):
             if m_perms:
                 fid = urllib.parse.unquote(m_perms.group(1))
                 with state.lock:
+                    if state.fail_next_perm_list_503:
+                        state.fail_next_perm_list_503 = False
+                        self.send_json(503, {"error": {"code": 503, "message": "Temporary permissions error"}})
+                        return
                     f = state.files.get(fid)
                     if not f:
                         self.send_json(404, {"error": {"code": 404, "message": "Not found"}})
@@ -316,6 +329,16 @@ def make_handler(state: State):
                         state.fail_next_multipart_503_after_save = bool(cfg["failNextMultipart503AfterSave"])
                     if "failNextProbe503" in cfg:
                         state.fail_next_probe_503 = bool(cfg["failNextProbe503"])
+                    if "failNextProbe401" in cfg:
+                        state.fail_next_probe_401 = bool(cfg["failNextProbe401"])
+                    if "failNextRefresh" in cfg:
+                        state.fail_next_refresh = bool(cfg["failNextRefresh"])
+                    if "failNextFileDelete401" in cfg:
+                        state.fail_next_file_delete_401 = bool(cfg["failNextFileDelete401"])
+                    if "failNextPermList503" in cfg:
+                        state.fail_next_perm_list_503 = bool(cfg["failNextPermList503"])
+                    if "failNextPermDelete404Keep" in cfg:
+                        state.fail_next_perm_delete_404_keep = bool(cfg["failNextPermDelete404Keep"])
                     if "forceListPageSize" in cfg:
                         state.force_list_page_size = int(cfg["forceListPageSize"])
                     if "addPermission" in cfg:
@@ -396,6 +419,10 @@ def make_handler(state: State):
                 if grant == "refresh_token":
                     rt = form.get("refresh_token", [""])[0]
                     with state.lock:
+                        if state.fail_next_refresh:
+                            state.fail_next_refresh = False
+                            self.send_json(400, {"error": "invalid_grant"})
+                            return
                         info = state.refresh_tokens.get(rt)
                         if not info or not info["active"]:
                             self.send_json(400, {"error": "invalid_grant"})
@@ -480,6 +507,7 @@ def make_handler(state: State):
                     f["permissions"][pid] = perm
                     # Real Google Drive API v3 increments file.version on permission mutations.
                     f["version"] += 1
+                    state.permission_create_count += 1
                 self.send_json(200, perm)
                 return
 
@@ -505,6 +533,7 @@ def make_handler(state: State):
                         "permissions": {},
                     }
                     with state.lock:
+                        state.upload_count += 1
                         state.files[fid] = entry
                         out = state.make_file_resource(entry)
                         fail_after = state.fail_next_multipart_503_after_save
@@ -546,6 +575,10 @@ def make_handler(state: State):
 
             with state.lock:
                 # Status probe: bytes */total
+                if cr.startswith("bytes */") and state.fail_next_probe_401:
+                    state.fail_next_probe_401 = False
+                    self.send_json(401, {"error": {"code": 401, "message": "Expired token during probe"}})
+                    return
                 if cr.startswith("bytes */") and state.fail_next_probe_503:
                     state.fail_next_probe_503 = False
                     self.send_json(503, {"error": {"code": 503, "message": "Transient probe error"}})
@@ -633,6 +666,10 @@ def make_handler(state: State):
                 fid = urllib.parse.unquote(m_perm.group(1))
                 pid = urllib.parse.unquote(m_perm.group(2))
                 with state.lock:
+                    if state.fail_next_perm_delete_404_keep:
+                        state.fail_next_perm_delete_404_keep = False
+                        self.send_empty(404)
+                        return
                     f = state.files.get(fid)
                     if not f or pid not in f["permissions"]:
                         self.send_empty(404)
@@ -647,6 +684,10 @@ def make_handler(state: State):
             if m_file:
                 fid = urllib.parse.unquote(m_file.group(1))
                 with state.lock:
+                    if state.fail_next_file_delete_401:
+                        state.fail_next_file_delete_401 = False
+                        self.send_json(401, {"error": {"code": 401, "message": "Expired token during delete"}})
+                        return
                     if fid not in state.files:
                         self.send_empty(404)
                         return

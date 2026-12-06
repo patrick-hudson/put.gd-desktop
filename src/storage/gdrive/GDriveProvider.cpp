@@ -3,10 +3,13 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
+#include <QEventLoop>
 #include <QJsonDocument>
 #include <QMetaObject>
 #include <QPointer>
 #include <QThread>
+#include <QTimer>
+#include <QUuid>
 #include <future>
 
 namespace putgd {
@@ -40,19 +43,6 @@ bool definiteFailure(const QString& code) {
         QStringLiteral("unsupported_capability"), QStringLiteral("credential_setup_required"),
         QStringLiteral("artifact_invalid"), QStringLiteral("artifact_changed")};
     return codes.contains(code);
-}
-
-QJsonObject sessionToJson(const gdrive::OAuthSession& s) {
-    return {{"refreshToken", s.refreshToken},
-            {"accessToken", s.accessToken},
-            {"expiresAt", double(s.expiresAt)},
-            {"clientId", s.clientId},
-            {"tokenUri", s.tokenUri},
-            {"revokeUri", s.revokeUri},
-            {"accountId", s.accountId},
-            {"accountEmail", s.accountEmail},
-            {"accountName", s.accountName},
-            {"apiOrigin", s.apiOrigin}};
 }
 
 std::optional<gdrive::OAuthSession> sessionFromJson(const QJsonObject& obj, const gdrive::OAuthSession* fallback = nullptr) {
@@ -212,11 +202,34 @@ bool GDriveProvider::applyUpdatedSession(const QString& key, const Destination& 
 
     Error saveErr;
     const quint64 expectedGen = generationInOut;
-    if (isSessionMode || QThread::currentThread() == credentials_.thread()) {
-        // Session mode is purely synchronous under CredentialStore::mutex_; on the store's own
-        // thread we can invoke directly.
+    if (isSessionMode) {
+        // Session mode is purely synchronous under CredentialStore::mutex_.
         credentials_.updateIfGeneration(destination.profileId, destination.credentialReference, expectedGen,
                                         std::move(merged), [&saveErr](Error e) { saveErr = e; });
+    } else if (QThread::currentThread() == credentials_.thread()) {
+        // Keychain mode completes asynchronously on CredentialStore's own thread: wait in a
+        // local event loop with heap-owned state so the callback can never reference a dead frame.
+        auto sharedErr = std::make_shared<Error>();
+        auto completed = std::make_shared<bool>(false);
+        auto loop = std::make_shared<QEventLoop>();
+        QTimer timeout;
+        timeout.setSingleShot(true);
+        QObject::connect(&timeout, &QTimer::timeout, loop.get(), &QEventLoop::quit);
+        timeout.start(15000);
+        credentials_.updateIfGeneration(destination.profileId, destination.credentialReference, expectedGen,
+                                        std::move(merged),
+                                        [sharedErr, completed, loop](Error e) {
+                                            *sharedErr = std::move(e);
+                                            *completed = true;
+                                            if (loop->isRunning()) loop->quit();
+                                        });
+        if (!*completed) loop->exec();
+        if (*completed) {
+            saveErr = *sharedErr;
+        } else {
+            saveErr = {QStringLiteral("credential_store_unavailable"),
+                       QStringLiteral("Timed out while saving rotated Google Drive credentials."), {}};
+        }
     } else {
         auto done = std::make_shared<std::promise<Error>>();
         auto fut = done->get_future();
@@ -380,15 +393,20 @@ QJsonObject GDriveProvider::call(const QString& method, const Destination& desti
             return false;
         }
         currentGen = latestCached->generation;
-        if (const auto latestBase = gdrive::parseOAuthSessionJson(latestCached->values.value(gdrive::oauthSessionKey()))) {
-            if (latestBase->accountId != activeSession.accountId || latestBase->clientId != activeSession.clientId ||
-                latestBase->apiOrigin != expectedOrigin) {
-                error = {QStringLiteral("credential_setup_required"),
-                         QStringLiteral("Google Drive credentials changed while refreshing the session."), {}};
-                return false;
-            }
-            activeSession = *latestBase;
+        const auto latestBase = gdrive::parseOAuthSessionJson(latestCached->values.value(gdrive::oauthSessionKey()));
+        if (!latestBase) {
+            clearLiveSession(key);
+            error = signInRequiredError();
+            return false;
         }
+        if (latestBase->accountId != activeSession.accountId || latestBase->clientId != activeSession.clientId ||
+            latestBase->apiOrigin != expectedOrigin) {
+            clearLiveSession(key);
+            error = {QStringLiteral("credential_setup_required"),
+                     QStringLiteral("Google Drive credentials changed while refreshing the session."), {}};
+            return false;
+        }
+        activeSession = *latestBase;
         {
             std::lock_guard lock(cacheMutex_);
             const auto it = liveSessions_.constFind(key);
@@ -432,22 +450,42 @@ QJsonObject GDriveProvider::call(const QString& method, const Destination& desti
         if (!ensureFreshToken(false, {})) return {};
     }
 
-    auto runWithSession = [&](const QJsonObject& baseParams) {
+    auto runWithSession = [&](const QJsonObject& baseParams, DurableCheckpoint activeCheckpoint) {
         QJsonObject reqParams = baseParams;
         reqParams["credentials"] = QJsonObject{
             {gdrive::oauthClientKey(), oauthClientJson},
             {gdrive::oauthSessionKey(), gdrive::serializeOAuthSession(activeSession)}};
-        return invokeWorker(method, destination, std::move(reqParams), error, uncertain, cancellation, progress, checkpoint, kill);
+        return invokeWorker(method, destination, std::move(reqParams), error, uncertain, cancellation, progress,
+                            std::move(activeCheckpoint), kill);
     };
+
+    bool checkpointed = false;
+    DurableCheckpoint trackedCheckpoint;
+    if (checkpoint) {
+        trackedCheckpoint = [checkpoint, &checkpointed](const QJsonObject& journal, std::function<void(Error)> ack) {
+            checkpointed = true;
+            checkpoint(journal, std::move(ack));
+        };
+    }
 
     const QJsonObject savedParams = params;
     const QString firstAccessToken = activeSession.accessToken;
-    auto result = runWithSession(savedParams);
-    if (result.take(QStringLiteral("authExpired")).toBool() && !(uncertain && *uncertain) &&
+    auto result = runWithSession(savedParams, trackedCheckpoint);
+    const bool authExpired = result.take(QStringLiteral("authExpired")).toBool();
+    if (error && authExpired && !checkpointed &&
         !(cancellation && cancellation->load()) && !(kill && kill->load())) {
+        const QJsonObject firstResult = result;
+        const bool firstUncertain = (uncertain && *uncertain) ||
+                                    firstResult["status"].toString() == QLatin1String("unknown");
         error = {};
-        if (!ensureFreshToken(true, firstAccessToken)) return {};
-        result = runWithSession(savedParams);
+        if (!ensureFreshToken(true, firstAccessToken)) {
+            if (firstUncertain) {
+                if (uncertain) *uncertain = true;
+                return firstResult;
+            }
+            return {};
+        }
+        result = runWithSession(savedParams, checkpoint);
         result.remove(QStringLiteral("authExpired"));
     }
     return result;
@@ -471,11 +509,14 @@ void GDriveProvider::upload(const UploadRequest& request, std::function<void(Upl
     }
     Error e;
     bool uncertain = false;
-    const auto r = call(QStringLiteral("upload"), request.destination,
-                        {{"artifact", request.artifact.toJson()}, {"candidate", request.candidate},
-                         {"publicationId", request.publicationId}, {"condition", request.condition},
-                         {"objectReference", request.objectReference}, {"resume", request.resume},
-                         {"linkFollows", request.linkFollows}},
+    QJsonObject uploadParams{{"artifact", request.artifact.toJson()},
+                             {"candidate", request.candidate},
+                             {"publicationId", request.publicationId},
+                             {"condition", request.condition},
+                             {"objectReference", request.objectReference},
+                             {"resume", request.resume}};
+    if (request.privateUpload.has_value()) uploadParams["privateUpload"] = *request.privateUpload;
+    const auto r = call(QStringLiteral("upload"), request.destination, std::move(uploadParams),
                         e, &uncertain, request.cancellation, request.progress, request.checkpoint);
     const auto status = r["status"].toString();
     if (status == QLatin1String("uploaded") && !e) {
@@ -576,7 +617,7 @@ void GDriveProvider::setup(const QString& kind, const Destination& destination, 
                            const Background& background, std::function<void(Error, QJsonObject)> reply,
                            std::function<void(QJsonObject)> event, std::shared_ptr<std::atomic_bool> cancelled,
                            std::function<bool(const Destination&)> current, SharedGrantCheck sharesGrant,
-                           SharedReferenceCheck sharesReference) {
+                           SharedReferenceCheck sharesReference, DetachReference detachReference) {
     auto* store = &credentials_;
     const QString key = credentialKey(destination);
     const auto revokeRemote = [this, background, destination](const QString& oauthClientJson, const gdrive::OAuthSession& session,
@@ -703,18 +744,49 @@ void GDriveProvider::setup(const QString& kind, const Destination& destination, 
     if (kind == QLatin1String("signOut")) {
         const bool localOnly = input["localOnly"].toBool(false);
         const bool eraseAll = input["eraseAll"].toBool(false);
-        const auto proceed = [this, store, key, destination, localOnly, eraseAll, sharesGrant, sharesReference, revokeRemote, reply]() {
+        const auto proceed = [this, store, key, destination, localOnly, eraseAll, sharesGrant, sharesReference, detachReference, revokeRemote, reply]() {
             const auto loaded = store->cached(destination.profileId, destination.credentialReference);
             const QString oauthClientJson = loaded ? loaded->values.value(gdrive::oauthClientKey()) : QString();
             const auto session = loaded ? gdrive::parseOAuthSessionJson(loaded->values.value(gdrive::oauthSessionKey())) : std::nullopt;
-            const bool sharedRef = sharesReference && sharesReference(destination.profileId, destination.credentialReference);
+            const bool sharedRef = destination.credentialReference["mode"].toString() == QLatin1String("keychain") &&
+                                   sharesReference && sharesReference(destination.profileId, destination.credentialReference);
 
-            const auto clearLocal = [this, store, key, destination, oauthClientJson, eraseAll, sharedRef, reply](QJsonObject out) {
+            const auto clearLocal = [this, store, key, destination, oauthClientJson, eraseAll, sharedRef, detachReference, reply](QJsonObject out) {
                 if (sharedRef) {
                     // Another saved destination shares this exact keychain credential reference:
-                    // preserve both the local keychain entry and live session for the other destination.
-                    out["sharedCredentialPreserved"] = true;
-                    reply({}, out);
+                    // preserve the shared keychain entry and live session for the other destination,
+                    // and detach this destination onto its own unshared reference without any OAuth session.
+                    if (!detachReference) {
+                        reply({QStringLiteral("gdrive_signout_detach_failed"),
+                               QStringLiteral("Couldn't detach this Google Drive destination from its shared keychain reference."), {}}, {});
+                        return;
+                    }
+                    const QJsonObject detachedRef = eraseAll
+                        ? QJsonObject{{"mode", QStringLiteral("session")}, {"reference", QJsonValue::Null}}
+                        : QJsonObject{{"mode", QStringLiteral("keychain")},
+                                      {"reference", QStringLiteral("putgd/gdrive/") + destination.profileId + QLatin1Char('-') +
+                                                        QUuid::createUuid().toString(QUuid::WithoutBraces).left(8)}};
+                    const auto completeDetach = [detachReference, destination, detachedRef, reply](QJsonObject resultOut) {
+                        if (auto detachErr = detachReference(destination.profileId, detachedRef)) {
+                            reply(detachErr, {});
+                            return;
+                        }
+                        resultOut["sharedCredentialPreserved"] = true;
+                        resultOut["credentialReferenceDetached"] = true;
+                        resultOut["credentialReference"] = detachedRef;
+                        reply({}, resultOut);
+                    };
+                    if (!eraseAll && !oauthClientJson.isEmpty()) {
+                        Credentials kept;
+                        kept.values.insert(gdrive::oauthClientKey(), oauthClientJson);
+                        store->save(destination.profileId, detachedRef, std::move(kept),
+                                    [completeDetach, out, reply](Error e) mutable {
+                                        if (e) { reply(e, {}); return; }
+                                        completeDetach(std::move(out));
+                                    });
+                        return;
+                    }
+                    completeDetach(std::move(out));
                     return;
                 }
                 clearLiveSession(key);

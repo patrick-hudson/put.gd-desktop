@@ -44,13 +44,17 @@ public:
     using SharedGrantCheck = std::function<bool(const QString& profileId, const QString& accountId, const QString& clientId)>;
     // Checks whether another saved destination shares the exact same keychain credential reference.
     using SharedReferenceCheck = std::function<bool(const QString& profileId, const QJsonObject& credentialReference)>;
+    // Detaches a signing-out destination from a shared keychain reference by giving it its own
+    // unshared credential reference and clearing its bound account/folder settings.
+    using DetachReference = std::function<Error(const QString& profileId, const QJsonObject& newReference)>;
 
     void setup(const QString& kind, const Destination&, const QJsonObject& input, const Background&,
                std::function<void(Error, QJsonObject)> reply, std::function<void(QJsonObject)> event,
                std::shared_ptr<std::atomic_bool> cancelled,
                std::function<bool(const Destination&)> current = {},
                SharedGrantCheck sharesGrant = {},
-               SharedReferenceCheck sharesReference = {});
+               SharedReferenceCheck sharesReference = {},
+               DetachReference detachReference = {});
 
     void shutdown();
     static QString workerPath();
