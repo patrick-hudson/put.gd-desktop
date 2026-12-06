@@ -19,6 +19,13 @@ on:
         description: Build under the nightly tag this commit will get; the tag exists only in each job's checkout
         type: boolean
         default: false
+    secrets:
+      PUTGD_GDRIVE_OAUTH_CLIENT_ID:
+        description: Optional built-in Google Drive Desktop OAuth client_id
+        required: false
+      PUTGD_GDRIVE_OAUTH_CLIENT_SECRET:
+        description: Optional built-in Google Drive Desktop OAuth client_secret
+        required: false
 permissions:
   contents: read
 env:
@@ -136,10 +143,13 @@ jobs:
           FILE_MANAGER_PLUGINS: ${{ matrix.plugins }}
           # The update check offers this package's own download (#293).
           PACKAGE_TARGET: ${{ matrix.name }}
+          PUTGD_GDRIVE_OAUTH_CLIENT_ID: ${{ secrets.PUTGD_GDRIVE_OAUTH_CLIENT_ID }}
+          PUTGD_GDRIVE_OAUTH_CLIENT_SECRET: ${{ secrets.PUTGD_GDRIVE_OAUTH_CLIENT_SECRET }}
         run: |
           echo "CCACHE_BUILD_START=$(date +%s)" >> "$GITHUB_ENV"
           ccache --zero-stats
           cmake --preset release -DPUTGD_OCR=ON -DBUILD_TESTING=OFF -DPUTGD_LAB_FIXTURE=OFF -DPUTGD_PHYSICAL_BENCHMARKS=OFF -DPUTGD_RELEASE_TAG="$RELEASE_TAG" -DPUTGD_BUNDLE_PROTON=ON -DCMAKE_INSTALL_PREFIX=/usr -DPUTGD_PACKAGE_TARGET="$PACKAGE_TARGET" $FILE_MANAGER_PLUGINS
+          unset PUTGD_GDRIVE_OAUTH_CLIENT_ID PUTGD_GDRIVE_OAUTH_CLIENT_SECRET
           cmake --build --preset release --parallel "$(nproc)"
           python3 tools/releases/native.py --build build/release --format "$FORMAT" --output "$PWD/build/release-packages" --proton-manifest build/dependencies/proton-runtime/manifest.json --require-proton $KDE_REQUIREMENT --package-target "$PACKAGE_TARGET"
           ccache --show-stats
@@ -258,6 +268,8 @@ jobs:
         env:
           CMAKE_C_COMPILER_LAUNCHER: ccache
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          PUTGD_GDRIVE_OAUTH_CLIENT_ID: ${{ secrets.PUTGD_GDRIVE_OAUTH_CLIENT_ID }}
+          PUTGD_GDRIVE_OAUTH_CLIENT_SECRET: ${{ secrets.PUTGD_GDRIVE_OAUTH_CLIENT_SECRET }}
         run: |
           echo "CCACHE_BUILD_START=$(date +%s)" >> "$GITHUB_ENV"
           runuser -u builder -- bash tools/releases/build-arch.sh
@@ -385,6 +397,8 @@ jobs:
         env:
           CMAKE_C_COMPILER_LAUNCHER: ccache
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          PUTGD_GDRIVE_OAUTH_CLIENT_ID: ${{ secrets.PUTGD_GDRIVE_OAUTH_CLIENT_ID }}
+          PUTGD_GDRIVE_OAUTH_CLIENT_SECRET: ${{ secrets.PUTGD_GDRIVE_OAUTH_CLIENT_SECRET }}
         run: |
           echo "CCACHE_BUILD_START=$(date +%s)" >> "$GITHUB_ENV"
           ccache --zero-stats

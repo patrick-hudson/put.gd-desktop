@@ -233,5 +233,65 @@ class Workflows(unittest.TestCase):
             with self.subTest(workflow=path.name):
                 self.assertFalse([line for line in commands if '--publish' in line or '--draft=false' in line])
 
+    def test_builtin_gdrive_oauth_secrets_are_scoped_to_package_configure_only(self):
+        secret_names = ('PUTGD_GDRIVE_OAUTH_CLIENT_ID', 'PUTGD_GDRIVE_OAUTH_CLIENT_SECRET')
+        packages = workflow('package.yml')
+        ci = workflow('ci.yml')
+        nightly = workflow('nightly.yml')
+        release = workflow('release.yml')
+
+        # Reusable workflows declare both secrets as optional so fork PRs build cleanly without them.
+        for wf_name, wf_text in (('package.yml', packages), ('ci.yml', ci)):
+            header = wf_text.split('\npermissions:\n', 1)[0]
+            with self.subTest(workflow=wf_name):
+                for name in secret_names:
+                    self.assertRegex(header, rf'{name}:\n\s+description: .+\n\s+required: false')
+
+        # Workflow-level env in package.yml must never carry the OAuth secrets.
+        pkg_top_env = packages.split('\nenv:\n', 1)[1].split('\njobs:\n', 1)[0]
+        for name in secret_names:
+            self.assertNotIn(name, pkg_top_env)
+
+        # Callers forward both secrets explicitly into ci.yml -> package.yml, and nowhere else.
+        for caller, block in (('ci.yml:packages', job(ci, 'packages')),
+                              ('nightly.yml:ci', job(nightly, 'ci')),
+                              ('release.yml:ci', job(release, 'ci'))):
+            with self.subTest(caller=caller):
+                for name in secret_names:
+                    self.assertIn(f'{name}: ${{{{ secrets.{name} }}}}', block)
+        for non_package_job in ('changes', 'images', 'contracts', 'linux', 'sanitizers', 'caches', 'pipewire', 'ci'):
+            block = job(ci, non_package_job)
+            for name in secret_names:
+                self.assertNotIn(name, block)
+
+        # Only native, arch and appimage build steps receive the secrets; sources/sbom/collect never do.
+        for pkg_job in ('native', 'arch', 'appimage'):
+            block = job(packages, pkg_job)
+            for name in secret_names:
+                self.assertIn(f'{name}: ${{{{ secrets.{name} }}}}', block)
+        for no_secret_job in ('arch-install', 'appimage-sources', 'appimage-pipewire', 'sbom', 'collect'):
+            block = job(packages, no_secret_job)
+            for name in secret_names:
+                self.assertNotIn(name, block)
+
+        # Native workflow step and helper packaging scripts scrub both vars right after CMake configure.
+        self.assertIn('unset PUTGD_GDRIVE_OAUTH_CLIENT_ID PUTGD_GDRIVE_OAUTH_CLIENT_SECRET', job(packages, 'native'))
+        build_arch = (ROOT / 'tools/releases/build-arch.sh').read_text()
+        for cmd in ('sdk-source.sh', 'provision-sdk.sh', 'provision_runtime.py'):
+            self.assertRegex(build_arch, rf'env -u PUTGD_GDRIVE_OAUTH_CLIENT_ID -u PUTGD_GDRIVE_OAUTH_CLIENT_SECRET [^\n]*{re.escape(cmd)}')
+        self.assertIn('unset PUTGD_GDRIVE_OAUTH_CLIENT_ID PUTGD_GDRIVE_OAUTH_CLIENT_SECRET', build_arch)
+        self.assertIn('unset PUTGD_GDRIVE_OAUTH_CLIENT_ID PUTGD_GDRIVE_OAUTH_CLIENT_SECRET',
+                      (ROOT / 'tools/releases/build-appimage.sh').read_text())
+        self.assertIn("'PUTGD_GDRIVE_OAUTH_CLIENT_SECRET'", (ROOT / 'tools/releases/arch.py').read_text())
+
+        # cmake/GDrive.cmake never caches or passes the secret via -D flags; it writes a 0600 private header.
+        gdrive_cmake = (ROOT / 'cmake/GDrive.cmake').read_text()
+        self.assertNotIn('CACHE STRING', gdrive_cmake)
+        self.assertNotIn('target_compile_definitions(putgd-gdrive-worker', gdrive_cmake)
+        self.assertIn('$ENV{PUTGD_GDRIVE_OAUTH_CLIENT_ID}', gdrive_cmake)
+        self.assertIn('$ENV{PUTGD_GDRIVE_OAUTH_CLIENT_SECRET}', gdrive_cmake)
+        self.assertIn('GDriveBuiltInOAuth.h', gdrive_cmake)
+        self.assertIn('PERMISSIONS OWNER_READ OWNER_WRITE', gdrive_cmake)
+
 if __name__ == '__main__':
     unittest.main()

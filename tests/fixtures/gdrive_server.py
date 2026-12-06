@@ -23,6 +23,9 @@ class State:
         self.lock = threading.Lock()
         self.client_id = "test-client-id.apps.googleusercontent.com"
         self.client_secret = "test-client-secret-value"
+        self.accept_any_nonempty_client = False
+        self.last_token_client_id = ""
+        self.last_token_had_secret = False
         self.account = {
             "permissionId": "acct-perm-001",
             "displayName": "Alex Synthetic",
@@ -207,6 +210,8 @@ def make_handler(state: State):
                             "filesListCount": state.files_list_count,
                             "uploadCount": state.upload_count,
                             "permissionCreateCount": state.permission_create_count,
+                            "lastTokenClientId": state.last_token_client_id,
+                            "lastTokenHadSecret": state.last_token_had_secret,
                             "fileIds": list(state.files.keys()),
                         },
                     )
@@ -334,6 +339,8 @@ def make_handler(state: State):
                         state.account.update(cfg["account"])
                     if "clientSecret" in cfg:
                         state.client_secret = str(cfg["clientSecret"])
+                    if "acceptAnyNonEmptyClient" in cfg:
+                        state.accept_any_nonempty_client = bool(cfg["acceptAnyNonEmptyClient"])
                     if "holdNextRefresh" in cfg:
                         state.hold_next_refresh = bool(cfg["holdNextRefresh"])
                         if state.hold_next_refresh:
@@ -401,7 +408,15 @@ def make_handler(state: State):
                 grant = form.get("grant_type", [""])[0]
                 cid = form.get("client_id", [""])[0]
                 csec = form.get("client_secret", [""])[0]
-                if cid != state.client_id or csec != state.client_secret:
+                with state.lock:
+                    state.last_token_client_id = cid
+                    state.last_token_had_secret = bool(csec.strip())
+                    client_ok = (
+                        bool(cid.strip()) and bool(csec.strip())
+                        if state.accept_any_nonempty_client
+                        else (cid == state.client_id and csec == state.client_secret)
+                    )
+                if not client_ok:
                     self.send_json(401, {"error": "invalid_client"})
                     return
                 if grant == "authorization_code":

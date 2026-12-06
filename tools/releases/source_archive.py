@@ -84,7 +84,7 @@ def _included(path):
     parts = path.split('/')
     if any(p in EXCLUDED_COMPONENTS for p in parts):
         return False
-    if any(p in ('credentials.txt', 'AGENTS.md', 'CLAUDE.md', 'MEMORY.md') or p == '.env' or p.startswith('.env.') for p in parts):
+    if any(p in ('credentials.txt', 'GDriveBuiltInOAuth.h', 'AGENTS.md', 'CLAUDE.md', 'MEMORY.md') or p == '.env' or p.startswith('.env.') for p in parts):
         return False
     return path in EXACT_PATHS or any(path == prefix or path.startswith(prefix + '/') for prefix in PREFIXES)
 

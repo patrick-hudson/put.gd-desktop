@@ -66,7 +66,7 @@ def validate_inventory(root: Path, expected_manifest: dict | None = None, *, req
     for path in files:
         name = path.name.lower()
         relative = path.relative_to(root)
-        if name == "credentials.txt" or "fixture" in name or "bench" in name or any(
+        if name in ("credentials.txt", "gdrivebuiltinoauth.h") or "fixture" in name or "bench" in name or any(
                 part in ("tests", "tools", ".context", "work", ".aws") for part in relative.parts):
             raise ValueError(f"Forbidden release file: {relative}")
         if name.startswith("libqt6"):

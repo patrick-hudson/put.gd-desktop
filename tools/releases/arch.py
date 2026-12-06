@@ -44,7 +44,9 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     recipe = Path('packaging/arch/PKGBUILD').read_text().replace('pkgver=0.0.0', 'pkgver=' + pkgver(identity['version']))
     (output / 'PKGBUILD').write_text(recipe)
-    env = dict(os.environ, PUTGD_BUILD=str(build), PKGEXT='.pkg.tar.zst')
+    env = {k: v for k, v in os.environ.items()
+           if k not in ('PUTGD_GDRIVE_OAUTH_CLIENT_ID', 'PUTGD_GDRIVE_OAUTH_CLIENT_SECRET')}
+    env.update(PUTGD_BUILD=str(build), PKGEXT='.pkg.tar.zst')
     subprocess.run(['makepkg', '--nodeps', '--noconfirm'], cwd=output, env=env, check=True)
     packages = list(output.glob('*.pkg.tar.zst'))
     if len(packages) != 1:
