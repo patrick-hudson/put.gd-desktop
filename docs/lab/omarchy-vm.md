@@ -128,8 +128,11 @@ python3 tools/lab/lab.py launch --profile omarchy-hyprland \
   links, via `prepare_pacman()` in `tools/lab/nightly_desktop_guest.py`. Before installing it
   refuses a plan that would change an installed package's version; after installing it compares
   the whole installed inventory and fails the row if any package changed or disappeared.
-  `omarchy-hyprland-20261206` pre-installs all of these packages so `prepare_pacman()` returns
-  `NIGHTLY_PACMAN_OK` with zero packages moved even as the rolling mirror advances.
+  `omarchy-hyprland-20261206` pre-installs all of these packages so `prepare_pacman()` returned
+  `NIGHTLY_PACMAN_OK` with zero packages moved when provisioned and verified on 2026-12-06.
+  Because `prepare_pacman()` still runs `pacman -Sy` before checking `--needed`, a future
+  mirror bump to any pre-installed probe package can still cause a refusal until the golden is
+  refreshed again.
 - Omarchy `4.6.0-1` replaced Nautilus with `folio` (`0.8.4-1`), and both packages own
   `/usr/share/dbus-1/services/org.freedesktop.FileManager1.service`, so `nautilus` cannot be
   installed alongside `folio`. Updating the nightly `Right-click upload` cell for `folio` is

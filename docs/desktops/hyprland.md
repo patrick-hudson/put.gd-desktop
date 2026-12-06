@@ -350,14 +350,16 @@ adapter never writes the user's Hyprland configuration and uses no `hl.unbind` o
   History keeps each failed operation with its diagnostics; a file-manager upload
   refused before it became an operation (no destination, another installation
   running) is not in History, so that notice is the only record of it.
-- File dialogs go through the GTK portal; Nautilus 51 shows **Upload with
-  put.gd** (the packaged nautilus extension). Accepted with a real S3
-  destination: a hotkey upload and a Nautilus upload, each link opened from
-  put.gd in Omarchy's default browser (Chromium, through the portal)
-  ([#1300](https://github.com/patrick-hudson/put.gd-desktop/issues/1300)). With
-  the Arch package installed, its Nautilus entry refuses while an AppImage
-  resident runs, as on every desktop. System, Dark and Light follow the
-  portal's `color-scheme` (Omarchy: dark).
+- File dialogs go through the GTK portal. On the accepted Omarchy 4.5 golden
+  (`omarchy-hyprland-20261108`), Nautilus 51 showed **Upload with put.gd** (the
+  packaged nautilus extension), accepted with a real S3 destination for a hotkey
+  upload and a Nautilus upload, each link opened from put.gd in Omarchy's
+  default browser (Chromium, through the portal)
+  ([#1300](https://github.com/patrick-hudson/put.gd-desktop/issues/1300)), with
+  the packaged Nautilus entry refusing while an AppImage resident ran. Omarchy
+  4.6 (`omarchy-hyprland-20261206`) replaced Nautilus with Folio (`0.8.4-1`),
+  and file-manager integration for Folio is pending. System, Dark and Light
+  follow the portal's `color-scheme` (Omarchy: dark).
 
 ## Lab
 
