@@ -527,8 +527,9 @@ Google Drive product binary linking `Qt6::Network` and `OpenSSL::Crypto`.
 **Authentication, OAuth2 PKCE and secrets.** Credentials live under two named values in
 `CredentialStore` (keychain default `putgd/gdrive/<profile id>`, or session memory):
 `oauthClientJson` (optional user-supplied Desktop app `"installed"` JSON; required when no
-built-in OAuth client is compiled via `PUTGD_GDRIVE_OAUTH_CLIENT_ID` /
-`PUTGD_GDRIVE_OAUTH_CLIENT_SECRET`) and `oauthSessionJson` (managed exclusively by sign-in and
+built-in OAuth client is compiled into `putgd-gdrive-worker` via the
+`PUTGD_GDRIVE_OAUTH_CLIENT_ID` and `PUTGD_GDRIVE_OAUTH_CLIENT_SECRET` configure-time
+environment variables and private build-tree header) and `oauthSessionJson` (managed exclusively by sign-in and
 token refresh; direct injection via `setup.storeCredentials` is refused). `connectAccount` starts
 a hardened RFC 8252 loopback HTTP listener on `127.0.0.1:0` (`/callback`), generates a 32-byte
 OpenSSL `RAND_bytes` PKCE verifier (`S256`) and `state`, opens Google's OAuth2 consent page for
