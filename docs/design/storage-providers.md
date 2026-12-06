@@ -538,23 +538,34 @@ duplicate parameters and mismatched `Host` headers), rejects any nonempty return
 missing `drive.file`, exchanges the code using the exact redirect URI, and fetches `about.user`
 (`displayName`, `emailAddress`, `permissionId`) to bind the session to `(accountId, clientId,
 apiOrigin)`. All token refreshes—both preemptive expiry refreshes and reactive retries after a
-pre-mutation worker request receives HTTP 401 (`authExpired`)—are centralized and serialized per
-credential identity inside `GDriveProvider` (refusing to refresh if sign-out removed
-`oauthSessionJson`, preserving the existing refresh token when Google omits a replacement, and never
-replaying a worker call once a checkpoint or mutating step has started; if reactive refresh fails
-after a 401 on a resumable upload probe, the unfinished upload stays `unknown`). Session-mode
-updates and rotated keychain refresh tokens persist through `CredentialStore::updateIfGeneration`,
-which serializes keychain jobs per credential key on `CredentialStore`'s thread and checks the
-cached generation and erasure counter before starting, before retrying, and after completion
-(returning `credential_stale` without updating the cache if credentials changed). Because Google's
-`/revoke` revokes the entire `(accountId, clientId)` grant across all destinations using it,
-`signOut` skips remote revocation when another saved Google Drive destination shares that pair, or
-conservatively when another saved destination has the same `accountId` and its credentials are not
-loaded or cannot be parsed (and when reconnecting the same account). When another saved destination
-shares the exact same local keychain credential reference, `signOut` preserves that shared keychain
-entry for the peer destination and detaches the signing-out destination onto its own unshared
-credential reference (preserving any custom `oauthClientJson` without a session unless
-`eraseAll: true`) while clearing its bound account and folder settings. Ordinary sign-out retains
+worker receives HTTP 401 (`authExpired`)—are centralized and serialized per credential identity
+inside `GDriveProvider`. The provider refuses to refresh if sign-out removed `oauthSessionJson`,
+preserves the existing refresh token when Google omits a replacement, and runs a reactive 401 retry
+only when the worker returned an error with `authExpired` set, no durable checkpoint fired in that
+attempt, and `DriveClient::mutationStarted` remained false (so read-only requests, `createFolder`,
+multipart `POST`, and resumable session init/probe 401s can refresh and retry once, while
+checkpointed or post-`mutationStarted` steps such as resumable chunk uploads, share mutations,
+deletes, and destination-test steps after `synthetic_upload_intent` are never replayed; if reactive
+refresh fails after a 401 on a resumable upload probe, the unfinished upload stays `unknown`).
+Session-mode updates and rotated keychain refresh tokens persist through
+`CredentialStore::updateIfGeneration`, which serializes keychain jobs per credential key on
+`CredentialStore`'s thread, checks the cached generation and erasure counter before starting,
+before retrying (returning `credential_setup_required` if erased before a retry or
+`credential_stale` if the generation changed), and after completion, and returns the exact committed
+generation; `GDriveProvider` confirms that exact committed generation and session are still current
+in `CredentialStore` before adopting them. Because Google's `/revoke` revokes the entire
+`(accountId, clientId)` grant across all destinations using it, `signOut` skips remote revocation
+when another saved Google Drive destination shares that pair, or conservatively when another saved
+destination has the same `accountId` and its credentials are not loaded or cannot be parsed (and
+when reconnecting the same account). `SetupService` holds the shared keychain-entry slot across
+`signOut` and `connectAccount` through completion so two destinations sharing one keychain
+reference serialize sign-out and detachment. When another saved destination shares the exact same
+local keychain credential reference, `signOut` preserves that shared keychain entry for the peer
+destination and detaches the signing-out destination onto its own unshared credential reference
+(preserving any custom `oauthClientJson` without a session unless `eraseAll: true`) while clearing
+its bound account and folder settings; `GDriveProvider` also checks the saved profile's current
+credential reference so historical operations or History receipts carrying the old shared reference
+cannot authenticate through the peer's preserved keychain entry after detachment or removal. Ordinary sign-out retains
 any custom `oauthClientJson`; destination removal passes `eraseAll: true` to clear it as well
 (unless shared). The worker scrubs client secrets and tokens with `OPENSSL_cleanse` before exiting.
 `diagnosticSettings` reports only non-secret flags (`accountSet`, `folderSet`, `isRootFolder`,
