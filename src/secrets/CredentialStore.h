@@ -26,7 +26,7 @@ public:
     explicit CredentialStore(QObject* parent = nullptr);
     void setSession(const QString& profileId, Credentials credentials);
     void forget(const QString& profileId, const QJsonObject& reference);
-    std::optional<Credentials> cached(const QString& profileId, const QJsonObject& reference) const;
+    virtual std::optional<Credentials> cached(const QString& profileId, const QJsonObject& reference) const;
     virtual void unlock(const QString& profileId, const QJsonObject& reference, std::function<void(Error)>);
     // save and erase can wait on the secret store for as long as its prompt stays open.
     // Virtual so a test can stand in a store that never answers.

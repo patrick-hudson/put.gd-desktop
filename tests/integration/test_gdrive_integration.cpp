@@ -1255,6 +1255,17 @@ private slots:
             bool holdNextUpdate = false;
             QList<std::function<void()>> heldUpdates;
             int updateDelayMs = 10;
+            mutable std::atomic<quint64> watchedCachedGeneration{0};
+            mutable std::atomic_int watchedCachedHits{0};
+
+            std::optional<Credentials> cached(const QString& profileId, const QJsonObject& reference) const override {
+                auto res = CredentialStore::cached(profileId, reference);
+                const quint64 target = watchedCachedGeneration.load(std::memory_order_acquire);
+                if (target != 0 && res && res->generation == target) {
+                    watchedCachedHits.fetch_add(1, std::memory_order_release);
+                }
+                return res;
+            }
 
             void putBacked(const QString& refName, const Credentials& c, bool loadIntoCache = false, const QString& profileId = {}) {
                 backing.insert(refName, c);
@@ -1834,12 +1845,6 @@ private slots:
                             true, dest.profileId);
 
             // Thread 1 starts refresh with c1 and blocks at server barrier.
-            std::atomic_int lookupCalls{0};
-            provider.setCurrentReferenceLookup([&](const Destination& d) -> std::optional<GDriveProvider::ResolvedCredential> {
-                lookupCalls.fetch_add(1);
-                return GDriveProvider::ResolvedCredential{d.profileId, kcRef};
-            });
-
             NameCheck peerRes;
             std::atomic_bool peerDone{false};
             std::thread t1([&] {
@@ -1849,10 +1854,12 @@ private slots:
                 });
             });
             PUTGD_TRY_VERIFY(server.adminGet(QStringLiteral("/__admin/state"))["refreshWaiting"].toBool());
-            const int lookupsAfterPeer = lookupCalls.load();
 
-            // Thread 2 enters call() while cache STILL has G1 (c1), then blocks waiting for refresh slot!
-            // Wait deterministically until t2 has entered call() and read G1 (before replacing cache with G2).
+            // Thread 2 enters call() while cache STILL has G1 (c1), reads G1, then waits for refresh slot.
+            // Confirm deterministically via MockKeychainStore::cached() that t2 actually read G1 before writing G2.
+            const quint64 g1Gen5a = store.cached(dest.profileId, kcRef)->generation;
+            store.watchedCachedHits.store(0, std::memory_order_release);
+            store.watchedCachedGeneration.store(g1Gen5a, std::memory_order_release);
             NameCheck waiterRes;
             std::atomic_bool waiterDone{false};
             std::thread t2([&] {
@@ -1861,10 +1868,8 @@ private slots:
                     waiterDone.store(true);
                 });
             });
-            PUTGD_TRY_VERIFY(lookupCalls.load() > lookupsAfterPeer);
-            // Give t2 a brief turn past initial lookup to read G1 and enter acquireRefreshSlot;
-            // verify it has NOT completed yet (still blocked behind t1).
-            QThread::msleep(20);
+            PUTGD_TRY_VERIFY(store.watchedCachedHits.load(std::memory_order_acquire) >= 1);
+            store.watchedCachedGeneration.store(0, std::memory_order_release);
             QVERIFY(!waiterDone.load());
 
             // Update cache to G2 with c2 and switch server to require newSecret; fail t1's refresh so t2 refreshes!
@@ -1895,12 +1900,14 @@ private slots:
                 provider.checkName(dest, QStringLiteral("item5-m1.txt"), [&](NameCheck) { t3Done.store(true); });
             });
             PUTGD_TRY_VERIFY(server.adminGet(QStringLiteral("/__admin/state"))["refreshWaiting"].toBool());
-            const int lookupsBeforeT4 = lookupCalls.load();
+            const quint64 g1Gen5b = store.cached(dest.profileId, kcRef)->generation;
+            store.watchedCachedHits.store(0, std::memory_order_release);
+            store.watchedCachedGeneration.store(g1Gen5b, std::memory_order_release);
             std::thread t4([&] {
                 provider.checkName(dest, QStringLiteral("item5-m2.txt"), [&](NameCheck n) { t4Res = n; t4Done.store(true); });
             });
-            PUTGD_TRY_VERIFY(lookupCalls.load() > lookupsBeforeT4);
-            QThread::msleep(20);
+            PUTGD_TRY_VERIFY(store.watchedCachedHits.load(std::memory_order_acquire) >= 1);
+            store.watchedCachedGeneration.store(0, std::memory_order_release);
             QVERIFY(!t4Done.load());
             // Replace cache with mismatched oauthClientJson while keeping fresh session (even fast path must refuse!).
             store.putBacked(QStringLiteral("putgd/gdrive/item5"),
@@ -1910,7 +1917,6 @@ private slots:
             PUTGD_TRY_VERIFY(t3Done.load() && t4Done.load());
             t3.join();
             t4.join();
-            provider.setCurrentReferenceLookup({});
             QCOMPARE(t4Res.error.code, QStringLiteral("credential_setup_required"));
             QCOMPARE(t4Res.error.details["reason"].toString(), QStringLiteral("binding"));
 
