@@ -14,6 +14,7 @@ library). `putgd-ui` and `putgd-record` both link it; the resident does not.
 | **Make an album from images…** (command band, tray, the album window's **Add images…**) | open many | Pictures (home when there is none) | Images (`*.png *.jpg *.jpeg *.gif *.webp *.avif *.bmp *.svg`), All files |
 | Settings → Save & share → Local copies **Browse…** | folder | the field's folder | — |
 | Create diagnostics package → **Choose folder…** | folder | the package folder | — |
+| Settings → Destinations → Google Cloud Storage → **Import key file…** | open | Documents (home when there is none) | JSON files (`*.json`) |
 
 ## The desktop's chooser through the XDG portal
 
@@ -126,7 +127,7 @@ The methods that save to a given path without a dialog remain:
 | --- | --- | --- |
 | `recording.review {id, action: saveCopyDialog \| closeFileDialog}`; `inspect` reports `fileDialog` | `drive_recording_review` | Review's Save copy…; other review actions wait while it is open |
 | `editor.fileDialog {id, action: open \| inspect \| cancel}` | `editor_file_dialog` | the editor's Save a copy… |
-| `ui.fileDialog {dialog, action: open \| inspect \| cancel, field?, id?}` | `drive_file_dialog` | `editImage`; `historySaveAs`, for the selected file or the row with history or operation `id`; `outputFolder`, with `field` `root`, `images`, `videos`, `text` or `other`; `diagnosticsFolder` (open the package dialog first); `sftpKey`, SSH key's **Choose…** (show an SFTP destination in Destinations first); `uploadFiles`, Upload files… (its state adds `encrypt`; `open` is refused with the upload route's error before anything opens, and the encrypted chooser opens only through `ui.show uploadFiles` with `encrypt`, which `drive_file_dialog` sends for `encrypt: true`); `albumImages`, Make an album from images… (it also works with only the album window open). The open-many choosers report every chosen path in `last.paths` |
+| `ui.fileDialog {dialog, action: open \| inspect \| cancel, field?, id?}` | `drive_file_dialog` | `editImage`; `historySaveAs`, for the selected file or the row with history or operation `id`; `outputFolder`, with `field` `root`, `images`, `videos`, `text` or `other`; `diagnosticsFolder` (open the package dialog first); `sftpKey`, SSH key's **Choose…** (show an SFTP destination in Destinations first); `gcsKey`, **Import key file…** beside Service account key (show a Google Cloud Storage destination in Destinations first); `uploadFiles`, Upload files… (its state adds `encrypt`; `open` is refused with the upload route's error before anything opens, and the encrypted chooser opens only through `ui.show uploadFiles` with `encrypt`, which `drive_file_dialog` sends for `encrypt: true`); `albumImages`, Make an album from images… (it also works with only the album window open). The open-many choosers report every chosen path in `last.paths` |
 
 Each step also logs a `putgd.filedialog` line naming the backend and, for the
 fallback, the reason. Each portal `Response` is logged with its code and how long

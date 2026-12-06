@@ -10,7 +10,8 @@ and the behavioral contracts shared by GUI, hotkeys and agent clients.
 `putgd` owns `SettingsService`, `ProviderRegistry`, the native `SourceAdapter`,
 `OperationService`, `HistoryService`, `RecordingService`, `SetupService`,
 `UpdateService`, the tray and the private `LocalServer` command endpoint.
-The production registry contains S3, Backblaze B2 and Proton Drive. Shared core,
+The production registry contains Amazon S3, Backblaze B2, Cloudflare R2, Google Cloud
+Storage, Nextcloud, WebDAV, SFTP, custom HTTP uploaders and Proton Drive. Shared core,
 GUI, history and platform contracts are provider-neutral; AWS headers stay under
 `src/storage/s3/`.
 

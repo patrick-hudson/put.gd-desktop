@@ -6,8 +6,8 @@ folders from a file manager. It can capture a scrolling region as one tall image
 copy the text and QR codes out of a region of the screen,
 edit a still image or record the screen,
 review the result privately, then upload only after an explicit action. Output
-can stay local, go to S3-compatible storage, Backblaze B2, Proton Drive or a
-custom HTTP uploader, and
+can stay local, go to S3-compatible storage, Backblaze B2, Cloudflare R2, Google Cloud
+Storage, Nextcloud, Proton Drive, SFTP, WebDAV or a custom HTTP uploader, and
 appear in searchable local history with the resulting link copied to the
 clipboard. Hotkeys and the tray keep these actions available while
 the main window is closed. See the [user guide](../user/user-guide.md) for everyday use.
@@ -46,7 +46,7 @@ packages use dynamically linked distribution Qt. See
 
 Executable definitions: [cmake/Executables.cmake](../../cmake/Executables.cmake),
 [recording helper](../../cmake/Recording.cmake), [B2 rules](../../cmake/B2.cmake),
-custom uploader rules (`cmake/Http.cmake`),
+[GCS rules](../../cmake/Gcs.cmake), custom uploader rules (`cmake/Http.cmake`),
 [Proton packaging](../../cmake/Proton.cmake) and
 [Linux packaging](../../packaging/linux/CMakeLists.txt). Recording is built when
 `PUTGD_RECORDING` and its GStreamer/FFmpeg dependencies are available; shipping
