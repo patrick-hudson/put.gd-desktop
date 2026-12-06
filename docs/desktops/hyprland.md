@@ -12,6 +12,7 @@ use the desktop's own services. Tracking issue
 | Target | Session | Status |
 | --- | --- | --- |
 | Omarchy 4.5.0 (Hyprland 0.56.2, Lua config) | Wayland, SDDM autologin, uwsm | **Accepted** on the `omarchy-hyprland-20261108` VM golden, AppImage and the Arch package ([acceptance matrix](../testing/acceptance-matrix.md#hyprland-omarchy-vm-row)) |
+| Omarchy 4.6.0 (Hyprland 0.57.2, Lua config) | Wayland, greetd autologin, uwsm | Current nightly VM golden `omarchy-hyprland-20261206` (AppImage on `m74`, baked probe tools, OpenSSL `4.1.1-1`, Folio `0.8.4-1`); full matrix re-acceptance pending |
 | Other Hyprland 0.56+ sessions with a Lua config (plain Arch, other dotfiles) | Wayland | Same adapter by protocol; **not accepted** |
 | Hyprland on the legacy `hyprland.conf` parser | Wayland | Capture, clipboard and recording work; hotkeys report unavailable with that reason |
 
@@ -19,11 +20,18 @@ Omarchy runs in VMs only in the lab (software rendering, `virtio-vga`); no
 physical Hyprland machine has been tested. Hyprland is an acceptance-matrix VM
 row and a nightly desktop check row (AppImage, on m74), not a release gate.
 
-Versions on the accepted golden: Omarchy 4.5.0-3, kernel 7.2.15-1-omarchy,
-Hyprland 0.56.2, quickshell (Omarchy's bar, dock, tray, notifications, lock and
-idle), xdg-desktop-portal 1.22.1 with xdg-desktop-portal-hyprland 1.4.1 and
--gtk 1.15.3, Qt 6.12.0, layer-shell-qt 6.8.1, GStreamer 1.28.8, PipeWire 1.6.9,
-Nautilus 51.1, Chromium 155.
+Versions on the accepted 4.5.0 golden (`omarchy-hyprland-20261108`): Omarchy
+4.5.0-3, kernel 7.2.15-1-omarchy, Hyprland 0.56.2, quickshell (Omarchy's bar,
+dock, tray, notifications, lock and idle), xdg-desktop-portal 1.22.1 with
+xdg-desktop-portal-hyprland 1.4.1 and -gtk 1.15.3, Qt 6.12.0, layer-shell-qt
+6.8.1, GStreamer 1.28.8, PipeWire 1.6.9, Nautilus 51.1, Chromium 155.
+
+Versions on the current nightly golden (`omarchy-hyprland-20261206`): Omarchy
+4.6.0-1, kernel 7.3.6-11-omarchy, Hyprland 0.57.2-12, greetd 0.10.3-2.1,
+quickshell, xdg-desktop-portal 1.22.1-2 with xdg-desktop-portal-hyprland 1.5.0-2
+and -gtk 1.15.3-2, Qt 6.12.1-1, layer-shell-qt 6.8.3-2, GStreamer 1.28.9-3,
+PipeWire 1.6.12-1, Mesa 26.3.1-3, OpenSSL 4.1.1-1, Folio 0.8.4-1, Chromium
+158.0.8127.107-3.
 
 ## Routing
 
@@ -342,18 +350,21 @@ adapter never writes the user's Hyprland configuration and uses no `hl.unbind` o
   History keeps each failed operation with its diagnostics; a file-manager upload
   refused before it became an operation (no destination, another installation
   running) is not in History, so that notice is the only record of it.
-- File dialogs go through the GTK portal; Nautilus 51 shows **Upload with
-  put.gd** (the packaged nautilus extension). Accepted with a real S3
-  destination: a hotkey upload and a Nautilus upload, each link opened from
-  put.gd in Omarchy's default browser (Chromium, through the portal)
-  ([#1300](https://github.com/patrick-hudson/put.gd-desktop/issues/1300)). With
-  the Arch package installed, its Nautilus entry refuses while an AppImage
-  resident runs, as on every desktop. System, Dark and Light follow the
-  portal's `color-scheme` (Omarchy: dark).
+- File dialogs go through the GTK portal. On the accepted Omarchy 4.5 golden
+  (`omarchy-hyprland-20261108`), Nautilus 51 showed **Upload with put.gd** (the
+  packaged nautilus extension), accepted with a real S3 destination for a hotkey
+  upload and a Nautilus upload, each link opened from put.gd in Omarchy's
+  default browser (Chromium, through the portal)
+  ([#1300](https://github.com/patrick-hudson/put.gd-desktop/issues/1300)), with
+  the packaged Nautilus entry refusing while an AppImage resident ran. Omarchy
+  4.6 (`omarchy-hyprland-20261206`) replaced Nautilus with Folio (`0.8.4-1`),
+  and file-manager integration for Folio is pending. System, Dark and Light
+  follow the portal's `color-scheme` (Omarchy: dark).
 
 ## Lab
 
-Golden `omarchy-hyprland-20261108`, profile `omarchy-hyprland`
+Current nightly golden `omarchy-hyprland-20261206` (parent accepted golden
+`omarchy-hyprland-20261108`), profile `omarchy-hyprland`
 ([Omarchy VM](../lab/omarchy-vm.md)). Animations are off in that VM
 (`animations:enabled = false`). To observe the selector's `no_anim` layer rule
 ([#1301](https://github.com/patrick-hudson/put.gd-desktop/issues/1301)), turn
@@ -361,11 +372,7 @@ them on at runtime with a multi-second `layers`/`fadeLayers` animation and give
 slurp a later rule with `no_anim = false` (Omarchy ships `no_anim` for its
 `selection` layer): slurp then fades in over the animation while put.gd's
 selector appears in one step, and a capture contains no selector.
-Acceptance evidence: [2026-11-08-hyprland-omarchy-1275](https://github.com/patrick-hudson/put.gd-evidence/tree/82185b9d2ccfa39c976ab2fd36b45eac4ebe5c35/records/2026-11-08-hyprland-omarchy-1275). The Omarchy golden has no pacman sync databases: run
-`sudo pacman -Sy` before `pacman -U`, never `-Syu`. The Arch package is built against Arch's OpenSSL 4 and Omarchy 4.5 has OpenSSL 3.6.5 after its own
-full update, so on Omarchy the package's `putgd-cli` and S3 and R2 libraries do not load
-([#1525](https://github.com/patrick-hudson/put.gd-desktop/issues/1525)); the install script installs the
-AppImage there, and the Arch package works again once Omarchy ships OpenSSL 4. Hyprland cannot run headless
+Acceptance evidence (Omarchy 4.5.0 on `omarchy-hyprland-20261108`): [2026-11-08-hyprland-omarchy-1275](https://github.com/patrick-hudson/put.gd-evidence/tree/82185b9d2ccfa39c976ab2fd36b45eac4ebe5c35/records/2026-11-08-hyprland-omarchy-1275). On `omarchy-hyprland-20261108` (Omarchy 4.5.0), the Arch package built against Arch's OpenSSL 4 could not load against Omarchy's OpenSSL 3.6.5 ([#1525](https://github.com/patrick-hudson/put.gd-desktop/issues/1525)); `omarchy-hyprland-20261206` upgrades to Omarchy 4.6.0 with OpenSSL 4.1.1-1 (`libcrypto.so.4`) and pre-installs all nightly `PACMAN_TOOLS`. Hyprland cannot run headless
 in CI (aquamarine needs a DRM device), so CI covers routing, key and bind
 normalisation, the bind plan, refusal frames and the hotkey backend against a
 fake IPC server; the compositor itself is covered by the golden.

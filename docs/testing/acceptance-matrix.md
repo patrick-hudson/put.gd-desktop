@@ -122,16 +122,18 @@ still test each format, and the AppImage profile does not replace them.
 
 ## Hyprland (Omarchy) VM row
 
-Hyprland is accepted on Omarchy 4.5 in a VM only (no physical Hyprland machine);
-it is not a release gate. The nightly desktop check runs it with the AppImage. Both packages run on fresh overlays of
-`omarchy-hyprland-20261108`, profile `omarchy-hyprland`, with real keyboard and
-tablet input through QEMU ([Hyprland adapter](../desktops/hyprland.md),
+Hyprland was accepted on Omarchy 4.5 (`omarchy-hyprland-20261108`) in a VM only
+(no physical Hyprland machine); it is not a release gate. The nightly desktop
+check runs it with the AppImage on fresh overlays of the current golden
+`omarchy-hyprland-20261206` (Omarchy `4.6.0-1`, Hyprland `0.57.2-12`, OpenSSL
+`4.1.1-1`, Folio `0.8.4-1`, baked probe tools), profile `omarchy-hyprland`, with
+real keyboard and tablet input through QEMU ([Hyprland adapter](../desktops/hyprland.md),
 [Omarchy VM](../lab/omarchy-vm.md)).
 
 | Package | Golden | Must show |
 | --- | --- | --- |
-| AppImage (no Arch package installed) | `omarchy-hyprland-20261108` | Everything below, with Nautilus through the entry under **Scripts**; the AppImage has no Nautilus plugin |
-| Arch package (`pacman -U` after `pacman -Sy`) | same | Everything below, with the Nautilus plugin, which refuses while an AppImage resident runs; its dependencies pull the GStreamer plugins Omarchy lacks. With OpenSSL 3.6 (Omarchy 4.5, 2026-11-18) the package's `putgd-cli` and S3 and R2 libraries do not load, so this row waits for Omarchy to ship OpenSSL 4; the install script installs the AppImage there |
+| AppImage (no Arch package installed) | `omarchy-hyprland-20261206` (accepted on `omarchy-hyprland-20261108`) | Everything below; file-manager integration on Omarchy 4.6 is pending Folio (`0.8.4-1`) support (Nautilus was accepted on Omarchy 4.5 / `omarchy-hyprland-20261108` through **Scripts**) |
+| Arch package (`pacman -U` after `pacman -Sy`) | same | Everything below; file-manager integration on Omarchy 4.6 is pending Folio (`0.8.4-1`) support (the packaged Nautilus plugin was accepted on Omarchy 4.5 / `omarchy-hyprland-20261108`, refusing while an AppImage resident runs). `omarchy-hyprland-20261206` ships OpenSSL `4.1.1-1` (`libcrypto.so.4`), unblocking Arch-package re-verification after [#1525](https://github.com/patrick-hudson/put.gd-desktop/issues/1525) |
 
 - A drag that starts right after the region hotkey (from about 0.1 s) selects
   exactly what was dragged, on one and on two settled outputs. Just after an
@@ -155,11 +157,13 @@ tablet input through QEMU ([Hyprland adapter](../desktops/hyprland.md),
 - An output rotated and set back captures at the new geometry with the same
   resident.
 - A real upload to an isolated `acceptance/` prefix (credentials lent through
-  `tools/lab/provision_live_credentials.py`), from a hotkey and from Nautilus,
-  each link opened from put.gd in Chromium; then the objects, history,
-  profile and keychain entries are removed.
+  `tools/lab/provision_live_credentials.py`), from a hotkey (and from Nautilus
+  on Omarchy 4.5 / `omarchy-hyprland-20261108`; file-manager upload is pending
+  Folio support on Omarchy 4.6), each link opened from put.gd in Chromium; then
+  the objects, history, profile and keychain entries are removed.
 - Tray menu with one action run from it, notifications (a failure notice does
-  not return after a reboot), Nautilus upload menu, file dialogs,
+  not return after a reboot), file-manager upload menu (accepted on Nautilus in
+  Omarchy 4.5; pending Folio support in Omarchy 4.6), file dialogs,
   System/Dark/Light.
 
 ## Capture monitor, delay and repeat rows
