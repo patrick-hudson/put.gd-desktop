@@ -97,6 +97,12 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             ('drive_sftp_destination', {'action': 'set', 'field': 'keyFile', 'value': None}),
             ('drive_sftp_destination', {'action': 'set', 'field': 'keyFile', 'value': '/k' * 2049}),
             ('drive_file_dialog', {'dialog': 'sftpKey', 'action': 'open', 'field': 'root'}),
+            # #2339: the GCS form never accepts credentials or unknown fields.
+            ('drive_gcs_destination', {'action': 'set', 'field': 'serviceAccountJson', 'value': '{}'}),
+            ('drive_gcs_destination', {'action': 'set', 'field': 'bucket', 'value': None}),
+            ('drive_gcs_destination', {'action': 'add'}),
+            ('drive_gcs_destination', {'action': 'inspect', 'field': 'bucket'}),
+            ('drive_file_dialog', {'dialog': 'gcsKey', 'action': 'open', 'field': 'root'}),
             # Sol U4: encrypt opens only the upload picker, and only as open.
             ('drive_file_dialog', {'dialog': 'albumImages', 'action': 'open', 'encrypt': True}),
             ('drive_file_dialog', {'dialog': 'uploadFiles', 'action': 'inspect', 'encrypt': True}),

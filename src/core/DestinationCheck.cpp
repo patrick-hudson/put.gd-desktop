@@ -8,6 +8,7 @@ QStringList connectionKeys(const QString& provider) {
  // test opened (linkMode, publicUrlBase). Timeouts and link validity days only tune it.
  if(provider=="s3")return {"endpoint","bucket","region","addressing","objectPrefix","storageClass","aclMode","linkMode","publicUrlBase"};
  if(provider=="backblaze-b2")return {"apiUrl","bucket","objectPrefix","linkMode","publicUrlBase"};
+ if(provider=="gcs")return {"apiUrl","bucket","objectPrefix","linkMode","publicUrlBase","storageClass"};
  // Proton: the signed-in account and the upload folder. Its folder name is only shown, and
  // share preferences apply after an upload.
  if(provider=="proton-drive")return {"accountRootUid","folderUid"};
@@ -37,6 +38,7 @@ bool rejectsDestination(const Error& error) {
  static const QStringList codes{
   "s3_authentication_failed","s3_permission_denied","s3_bucket_not_found",
   "b2_authentication_failed","b2_permission_denied","b2_key_restricted","b2_bucket_not_found",
+  "gcs_authentication_failed","gcs_permission_denied","gcs_bucket_not_found","gcs_key_invalid",
   "proton_credentials_invalid","proton_account_changed","proton_folder_unavailable",
   // The Proton helper's own codes, which only the Proton provider passes on.
   "authentication_required","permission_denied","account_changed","destination_unavailable",

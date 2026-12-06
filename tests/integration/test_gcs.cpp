@@ -1,0 +1,372 @@
+// Google Cloud Storage JSON API v1 destination (#2339) against the offline mock GCS oracle.
+#include "storage/gcs/GcsProvider.h"
+#include "storage/gcs/GcsCrypto.h"
+#include "fixtures/ChildProcesses.h"
+#include "fixtures/HttpControl.h"
+#include "fixtures/U2Fixtures.h"
+#include "fixtures/Waits.h"
+#include <QCryptographicHash>
+#include <QEventLoop>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QProcess>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QUrl>
+#include <future>
+#include <memory>
+#include <openssl/bio.h>
+#include <openssl/evp.h>
+#include <openssl/pem.h>
+#include <openssl/rsa.h>
+
+using namespace putgd;
+
+namespace {
+constexpr qint64 kib = 1024;
+QByteArray synthetic(qint64 bytes, quint32 seed = 2339) {
+    QByteArray out(bytes, Qt::Uninitialized);
+    quint32 x = seed;
+    for (qint64 i = 0; i < bytes; ++i) { x = x * 1664525u + 1013904223u; out[i] = char(x >> 24); }
+    return out;
+}
+
+struct RsaPair {
+    QString privatePem;
+    QString publicPem;
+};
+
+RsaPair generateKeyPair() {
+    std::unique_ptr<EVP_PKEY_CTX, decltype(&EVP_PKEY_CTX_free)> ctx(EVP_PKEY_CTX_new_id(EVP_PKEY_RSA, nullptr), &EVP_PKEY_CTX_free);
+    Q_ASSERT(ctx && EVP_PKEY_keygen_init(ctx.get()) == 1 && EVP_PKEY_CTX_set_rsa_keygen_bits(ctx.get(), 2048) == 1);
+    EVP_PKEY* raw = nullptr;
+    Q_ASSERT(EVP_PKEY_keygen(ctx.get(), &raw) == 1);
+    std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> pkey(raw, &EVP_PKEY_free);
+
+    std::unique_ptr<BIO, decltype(&BIO_free)> privBio(BIO_new(BIO_s_mem()), &BIO_free);
+    Q_ASSERT(PEM_write_bio_PrivateKey(privBio.get(), pkey.get(), nullptr, nullptr, 0, nullptr, nullptr) == 1);
+    char* privPtr = nullptr;
+    const long privLen = BIO_get_mem_data(privBio.get(), &privPtr);
+
+    std::unique_ptr<BIO, decltype(&BIO_free)> pubBio(BIO_new(BIO_s_mem()), &BIO_free);
+    Q_ASSERT(PEM_write_bio_PUBKEY(pubBio.get(), pkey.get()) == 1);
+    char* pubPtr = nullptr;
+    const long pubLen = BIO_get_mem_data(pubBio.get(), &pubPtr);
+
+    return {QString::fromLatin1(privPtr, qsizetype(privLen)), QString::fromLatin1(pubPtr, qsizetype(pubLen))};
+}
+
+class GcsFixture {
+public:
+    QProcess process;
+    QTemporaryDir directory;
+    CredentialStore credentials;
+    GcsProvider provider;
+    RsaPair keyPair;
+    QString base;
+    Destination destination;
+
+    explicit GcsFixture(gcs::UploadPolicy policy = {512 * kib, 256 * kib})
+        : provider(credentials, policy), keyPair(generateKeyPair()) {
+        process.start(QStringLiteral("python3"), {QStringLiteral(GCS_FIXTURE_PATH)});
+        if (!process.waitForStarted() || !process.waitForReadyRead()) qFatal("gcs fixture failed to start");
+        base = QStringLiteral("http://127.0.0.1:") + QString::fromUtf8(process.readLine()).trimmed();
+        auto settings = gcs::defaults();
+        settings["apiUrl"] = base;
+        settings["bucket"] = QStringLiteral("gcs.put.gd");
+        settings["objectPrefix"] = QStringLiteral("prefix é");
+        settings["requestTimeoutMs"] = 10000;
+        settings["connectTimeoutMs"] = 2000;
+        destination = {gcs::providerId, QStringLiteral("fixture-gcs"), QStringLiteral("rev-1"), settings,
+                       {{"mode", QStringLiteral("session")}, {"reference", QJsonValue::Null}}};
+        const QJsonObject sa{
+            {"type", QStringLiteral("service_account")},
+            {"client_email", QStringLiteral("synthetic@example-project.iam.gserviceaccount.com")},
+            {"private_key", keyPair.privatePem},
+            {"token_uri", base + QStringLiteral("/token")},
+        };
+        Credentials c;
+        c.values.insert(gcs::serviceAccountKey(), QString::fromUtf8(QJsonDocument(sa).toJson(QJsonDocument::Compact)));
+        credentials.setSession(destination.profileId, c);
+    }
+    ~GcsFixture() { process.terminate(); process.waitForFinished(); }
+
+    QJsonObject control(const QString& path, const QJsonObject& value = {}, bool post = false) {
+        return test::httpControl(base, path, value, post);
+    }
+    void reset(QJsonObject value = {}) {
+        value["publicKeyPem"] = keyPair.publicPem;
+        value["clientEmail"] = QStringLiteral("synthetic@example-project.iam.gserviceaccount.com");
+        control(QStringLiteral("/__reset"), value, true);
+    }
+    void rules(const QJsonArray& list) { control(QStringLiteral("/__rules"), {{"rules", list}}, true); }
+    QJsonObject state() { return control(QStringLiteral("/__state")); }
+    QJsonObject putForeign(const QString& name, const QString& body = QStringLiteral("foreign")) {
+        return control(QStringLiteral("/__put_foreign"), {{"name", name}, {"body", body}}, true);
+    }
+
+    template<class T, class F> T await(F start) {
+        auto promise = std::make_shared<std::promise<T>>();
+        auto future = promise->get_future();
+        start([promise](T value) { promise->set_value(std::move(value)); });
+        return future.get();
+    }
+
+    UploadRequest request(const QString& name = QStringLiteral("a b.png"), const QByteArray& bytes = "synthetic gcs payload") {
+        Artifact artifact;
+        artifact.id = QStringLiteral("synthetic-item-") + name;
+        artifact.path = directory.filePath(name);
+        artifact.name = name;
+        artifact.mime = QStringLiteral("image/png");
+        artifact.sha256 = QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+        artifact.bytes = bytes.size();
+        QFile file(artifact.path);
+        if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()) qFatal("artifact write failed");
+        file.close();
+        const auto checked = await<NameCheck>([&](auto cb) { provider.checkName(destination, name, cb); });
+        return UploadRequest{destination, artifact, name, QStringLiteral("pub-") + name, QStringLiteral("absent"),
+                             checked.objectReference, checked.concurrencyToken, std::make_shared<std::atomic_bool>(false)};
+    }
+
+    UploadResult upload(const UploadRequest& r) { return await<UploadResult>([&](auto cb) { provider.upload(r, cb); }); }
+    StatResult stat(const StorageReceipt& receipt) { return await<StatResult>([&](auto cb) { provider.stat(receipt, cb); }); }
+    StatResult refresh(const StorageReceipt& receipt) { return await<StatResult>([&](auto cb) { provider.refreshLink(receipt, cb); }); }
+    StatResult reconcile(const UploadRequest& r) { return await<StatResult>([&](auto cb) { provider.reconcile(r, cb); }); }
+    DeleteResult remove(const StorageReceipt& receipt, QJsonObject progress = {}, DurableCheckpoint save = {}) {
+        if (!save) save = [](auto, auto ack) { ack({}); };
+        return await<DeleteResult>([&](auto cb) { provider.remove({QStringLiteral("del-1"), receipt, progress, {}}, save, cb); });
+    }
+    QPair<int, QByteArray> fetch(const QString& urlText) {
+        QNetworkAccessManager nam;
+        QNetworkRequest req{QUrl(urlText, QUrl::StrictMode)};
+        auto* reply = nam.get(req);
+        QEventLoop loop;
+        QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
+        loop.exec();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QByteArray body = reply->readAll();
+        reply->deleteLater();
+        return {status, body};
+    }
+};
+}
+
+class GcsIntegrationTest : public QObject {
+    Q_OBJECT
+private slots:
+    void multipartUploadPublicAndCustomDomainStatReconcileDelete() {
+        GcsFixture f;
+        f.reset();
+        const auto caps = f.provider.capabilities(f.destination);
+        QVERIFY(caps.conditionalCreate);
+        QVERIFY(caps.conditionalReplace);
+        QVERIFY(caps.conditionalDelete);
+        QVERIFY(caps.versionAddressing);
+        QVERIFY(caps.safeRemoval());
+        QVERIFY(caps.encryptUnavailable.isEmpty());
+        QVERIFY(caps.encryptSplit);
+        QVERIFY(caps.pageUnavailable.isEmpty());
+
+        const QByteArray payload = "hello google cloud storage!";
+        auto req = f.request(QStringLiteral("shot 1.png"), payload);
+        const auto uploaded = f.upload(req);
+        QCOMPARE(uploaded.status, QString("uploaded"));
+        QVERIFY(!uploaded.error);
+        const auto& receipt = uploaded.receipt;
+        const QString expectedKey = QStringLiteral("prefix é/shot 1.png");
+        QCOMPARE(receipt.objectReference["key"].toString(), expectedKey);
+        QVERIFY(!receipt.objectReference["generation"].toString().isEmpty());
+        QVERIFY(!receipt.objectReference["metageneration"].toString().isEmpty());
+        QCOMPARE(receipt.directUrl, f.base + QStringLiteral("/gcs.put.gd/prefix%20%C3%A9/shot%201.png"));
+
+        // Anonymous public fetch works.
+        const auto [status, body] = f.fetch(receipt.directUrl);
+        QCOMPARE(status, 200);
+        QCOMPARE(body, payload);
+
+        // Stat confirms own without mutating URL.
+        const auto st = f.stat(receipt);
+        QCOMPARE(st.status, QString("own"));
+        QCOMPARE(st.receipt.directUrl, receipt.directUrl);
+
+        // Reconcile finds own object by putgd-publication-id + sha256.
+        const auto rec = f.reconcile(req);
+        QCOMPARE(rec.status, QString("own"));
+        QCOMPARE(rec.receipt.objectReference["generation"], receipt.objectReference["generation"]);
+
+        // Second upload with condition=absent hits HTTP 412 -> collision.
+        const auto dup = f.upload(req);
+        QCOMPARE(dup.status, QString("collision"));
+        QCOMPARE(dup.error.code, QString("precondition_changed"));
+
+        // Conditional delete checkpoints delete_intent BEFORE DELETE, then marks done.
+        QList<QJsonObject> checkpoints;
+        const auto del = f.remove(receipt, {}, [&](const QJsonObject& cp, std::function<void(Error)> ack) {
+            checkpoints.append(cp);
+            ack({});
+        });
+        QCOMPARE(del.status, QString("removed"));
+        QVERIFY(checkpoints.size() >= 2);
+        QCOMPARE(checkpoints.first()["phase"].toString(), QString("delete_intent"));
+        QCOMPARE(checkpoints.last()["phase"].toString(), QString("done"));
+        QCOMPARE(f.stat(receipt).status, QString("missing"));
+
+        // Custom domain URL formatting & fetch.
+        f.destination.settings["publicUrlBase"] = f.base + QStringLiteral("/cdn");
+        auto reqCdn = f.request(QStringLiteral("cdn.png"), payload);
+        const auto upCdn = f.upload(reqCdn);
+        QCOMPARE(upCdn.status, QString("uploaded"));
+        QCOMPARE(upCdn.receipt.directUrl, f.base + QStringLiteral("/cdn/prefix%20%C3%A9/cdn.png"));
+        const auto [cdnStatus, cdnBody] = f.fetch(upCdn.receipt.directUrl);
+        QCOMPARE(cdnStatus, 200);
+        QCOMPARE(cdnBody, payload);
+    }
+
+    void v4SignedUrlPrivateBucketAndRefreshLink() {
+        GcsFixture f;
+        f.reset({{"publicBucket", false}});
+        f.destination.settings["linkMode"] = QStringLiteral("signed");
+        f.destination.settings["linkValidityDays"] = 3;
+
+        const auto caps = f.provider.capabilities(f.destination);
+        QVERIFY(caps.encryptUnavailable.isEmpty());
+        QVERIFY(!caps.encryptSplit); // Signed URLs sign one object only.
+
+        const QByteArray payload = "private gcs payload";
+        auto req = f.request(QStringLiteral("priv.png"), payload);
+        const auto uploaded = f.upload(req);
+        QCOMPARE(uploaded.status, QString("uploaded"));
+        const auto& receipt = uploaded.receipt;
+        QVERIFY(receipt.directUrl.contains(QStringLiteral("X-Goog-Algorithm=GOOG4-RSA-SHA256")));
+        QVERIFY(receipt.directUrl.contains(QStringLiteral("X-Goog-Signature=")));
+        QVERIFY(!receipt.objectReference["linkExpiresAt"].toString().isEmpty());
+
+        // Unsigned URL is rejected (403); signed URL passes full RS256 verification on fixture (200).
+        const QString unsignedUrl = f.base + QStringLiteral("/gcs.put.gd/prefix%20%C3%A9/priv.png");
+        QCOMPARE(f.fetch(unsignedUrl).first, 403);
+        const auto [signedStatus, signedBody] = f.fetch(receipt.directUrl);
+        QCOMPARE(signedStatus, 200);
+        QCOMPARE(signedBody, payload);
+
+        // stat NEVER mutates saved signed URL or linkExpiresAt.
+        const auto st = f.stat(receipt);
+        QCOMPARE(st.status, QString("own"));
+        QCOMPARE(st.receipt.directUrl, receipt.directUrl);
+        QCOMPARE(st.receipt.objectReference["linkExpiresAt"], receipt.objectReference["linkExpiresAt"]);
+
+        // refreshLink generates a fresh valid V4 signed URL without mutating any other receipt field.
+        QTest::qSleep(1100);
+        const auto refreshed = f.refresh(receipt);
+        QCOMPARE(refreshed.status, QString("own"));
+        QVERIFY(refreshed.receipt.directUrl != receipt.directUrl);
+        QVERIFY(refreshed.receipt.objectReference["linkExpiresAt"] != receipt.objectReference["linkExpiresAt"]);
+        QCOMPARE(refreshed.receipt.objectReference["generation"], receipt.objectReference["generation"]);
+        const auto [refStatus, refBody] = f.fetch(refreshed.receipt.directUrl);
+        QCOMPARE(refStatus, 200);
+        QCOMPARE(refBody, payload);
+
+        // Replacing object with a foreign object makes stat/refreshLink/remove refuse cleanly!
+        f.putForeign(QStringLiteral("prefix é/priv.png"), QStringLiteral("replaced"));
+        QCOMPARE(f.stat(receipt).status, QString("foreign"));
+        QCOMPARE(f.refresh(receipt).status, QString("foreign"));
+        QCOMPARE(f.remove(receipt).status, QString("changed"));
+    }
+
+    void resumableUploadMultiChunkRetryAndAbort() {
+        GcsFixture f({256 * kib, 256 * kib});
+        f.reset();
+        const QByteArray big = synthetic(700 * kib);
+        auto req = f.request(QStringLiteral("large.bin"), big);
+        QList<QJsonObject> checkpoints;
+        req.checkpoint = [&](const QJsonObject& cp, std::function<void(Error)> ack) {
+            checkpoints.append(cp);
+            ack({});
+        };
+        QList<UploadProgress> updates;
+        req.progress = [&](const UploadProgress& p) { updates.append(p); };
+
+        // Inject a 503 on the second chunk: worker probes offset and resumes cleanly!
+        f.rules({QJsonObject{{"call", "resumable_chunk"}, {"times", 1}, {"status", 503}}});
+        const auto uploaded = f.upload(req);
+        QCOMPARE(uploaded.status, QString("uploaded"));
+        QVERIFY(!checkpoints.isEmpty());
+        QVERIFY(checkpoints.first()["uploadUri"].isString());
+        QVERIFY(checkpoints.last().isEmpty()); // Journal cleared on completion.
+        QVERIFY(!updates.isEmpty());
+
+        const auto [status, body] = f.fetch(uploaded.receipt.directUrl);
+        QCOMPARE(status, 200);
+        QCOMPARE(body, big);
+
+        // Test versioned bucket permanent delete (leaves zero noncurrent copies!).
+        f.reset({{"versioning", true}});
+        auto vReq = f.request(QStringLiteral("ver.txt"), "versioned data");
+        const auto vUp = f.upload(vReq);
+        QCOMPARE(vUp.status, QString("uploaded"));
+        const auto vDel = f.remove(vUp.receipt);
+        QCOMPARE(vDel.status, QString("removed"));
+        QCOMPARE(f.state()["noncurrent"].toArray().size(), 0);
+        QCOMPARE(f.state()["objects"].toObject().size(), 0);
+    }
+
+    void failedCheckpointBlocksDestructiveDelete() {
+        GcsFixture f;
+        f.reset();
+        auto req = f.request(QStringLiteral("keep.txt"), "must not delete");
+        const auto up = f.upload(req);
+        QCOMPARE(up.status, QString("uploaded"));
+
+        const auto del = f.remove(up.receipt, {}, [](const QJsonObject&, std::function<void(Error)> ack) {
+            ack({QStringLiteral("journal_failed"), QStringLiteral("disk full"), {}});
+        });
+        QCOMPARE(del.status, QString("failed"));
+        QCOMPARE(f.stat(up.receipt).status, QString("own"));
+    }
+
+    void testDestinationWorksWithLeastPrivilegeObjectOnlyIam() {
+        GcsFixture f;
+        // Both buckets.get (403) AND objects.list (403) denied! Only objects.get/create/delete work.
+        f.reset({{"publicBucket", false}, {"bucketGetStatus", 403}, {"listStatus", 403}});
+        f.destination.settings["linkMode"] = QStringLiteral("signed");
+
+        QList<QJsonObject> checkpoints;
+        QJsonObject out;
+        Error err;
+        auto promise = std::make_shared<std::promise<void>>();
+        auto future = promise->get_future();
+        f.provider.testDestination(
+            f.destination,
+            [&](const QJsonObject& cp, std::function<void(Error)> ack) {
+                checkpoints.append(cp);
+                ack({});
+            },
+            [&](QJsonObject result, Error e) {
+                out = std::move(result);
+                err = std::move(e);
+                promise->set_value();
+            });
+        future.get();
+
+        QVERIFY2(!err, qPrintable(err.code + ": " + err.message));
+        QCOMPARE(out["bucketListProbe"].toString(), QString("skipped"));
+        QCOMPARE(out["uploadStatus"].toString(), QString("uploaded"));
+        QVERIFY(out["publicReachable"].toBool());
+        QCOMPARE(out["cleanupStatus"].toString(), QString("removed"));
+        QCOMPARE(out["resumable"].toObject()["start"].toString(), QString("ok"));
+        QCOMPARE(out["resumable"].toObject()["cancel"].toString(), QString("cancelled"));
+        // Verify V4 signature was scrubbed from recorded receipt and all checkpoints!
+        QVERIFY(!out["receipt"].toObject()["directUrl"].toString().contains("X-Goog-Signature"));
+        for (const auto& cp : checkpoints) {
+            const auto raw = QString::fromUtf8(QJsonDocument(cp).toJson(QJsonDocument::Compact));
+            QVERIFY(!raw.contains("X-Goog-Signature"));
+        }
+        // Bucket is completely clean after testDestination.
+        QCOMPARE(f.state()["objects"].toObject().size(), 0);
+    }
+};
+
+QTEST_GUILESS_MAIN(GcsIntegrationTest)
+#include "test_gcs.moc"

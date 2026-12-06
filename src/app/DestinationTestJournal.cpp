@@ -62,7 +62,7 @@ QString journalProvider(const QJsonArray& checkpoints) {
             b2Receipts = b2Receipts && !reference.value("fileId").toString().isEmpty() && !reference.value("bucketId").toString().isEmpty();
         }
     }
-    if (!saved.isEmpty()) return (saved == "s3" && !(anyReceipt && b2Receipts)) || saved == "backblaze-b2" ? saved : QString();
+    if (!saved.isEmpty()) return (saved == "s3" && !(anyReceipt && b2Receipts)) || saved == "backblaze-b2" || saved == "gcs" ? saved : QString();
     return anyReceipt && b2Receipts ? QStringLiteral("backblaze-b2") : QString();
 }
 }

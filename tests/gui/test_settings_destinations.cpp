@@ -6,7 +6,9 @@
 #include "storage/s3/R2Provider.h"
 #include "storage/s3/R2Settings.h"
 #include "storage/sftp/SftpProvider.h"
+#include "storage/gcs/GcsProvider.h"
 #include "ui/SftpPanel.h"
+#include "ui/GcsPanel.h"
 #include "ui/ActivityStrip.h"
 #include <QFormLayout>
 #include <QClipboard>
@@ -619,6 +621,50 @@ private slots:
   PUTGD_TRY_VERIFY(fileLine->isVisible()&&fileLine->text().startsWith("Couldn't load the configuration file"));
   PUTGD_VERIFY_STEADY(banner->isVisible()&&fixture.client.held.isEmpty(),800);
   QVERIFY(read.open(QIODevice::ReadOnly));QCOMPARE(read.readAll(),written);
+ }
+ // #2339: Google Cloud Storage destination form in Destinations: bucket, link modes (public & V4 signed),
+ // custom domain example link, storage class, and masked Service Account JSON input without leaking secrets.
+ void gcsDestinationFormDrivesCleanlyAndHidesSecrets(){
+  QTemporaryDir dir;CredentialStore secrets;GcsProvider gcs(secrets);S3Provider s3(secrets);
+  SettingsService service(dir.filePath("config.json"),[&](const QString& provider,const QJsonObject& value){
+   return provider==gcs::providerId?gcs.validateSettings(value):s3.validateSettings(value);
+  });
+  QVERIFY(service.save(Settings::developmentTemplate(),{}));
+  UiSessionFixture fixture(service,secrets);
+  fixture.setup.setNamedCredentials(gcs::namedCredentials);
+  MainWindow window(fixture.session);window.navigate("destinations");window.show();
+  auto* settings=window.settings();QVERIFY(settings);
+  const auto drive=[&](const QJsonObject& cmd,QJsonObject& out){
+   Error err;
+   settings->gcsCommand(cmd,[&out,&err](Error e,QJsonObject r){err=e;out=r;});
+   QVERIFY2(!err,qPrintable(err.code+": "+err.message));
+  };
+  QJsonObject state;
+  drive({{"action","add"},{"label","GCS Bucket"}},state);
+  QCOMPARE(state["provider"].toString(),QString("gcs"));
+  QCOMPARE(state["linkMode"].toString(),QString("public"));
+  QCOMPARE(state["storageClass"].toString(),QString("DEFAULT"));
+
+  drive({{"action","set"},{"field","bucket"},{"value","gcs.put.gd"}},state);
+  QCOMPARE(state["bucket"].toString(),QString("gcs.put.gd"));
+  QCOMPARE(state["exampleLink"].toString(),QString("https://storage.googleapis.com/gcs.put.gd/Screenshot.png"));
+
+  drive({{"action","set"},{"field","publicUrlBase"},{"value","https://gcs.put.gd"}},state);
+  QCOMPARE(state["exampleLink"].toString(),QString("https://gcs.put.gd/Screenshot.png"));
+
+  drive({{"action","set"},{"field","linkMode"},{"value","signed"}},state);
+  QCOMPARE(state["linkMode"].toString(),QString("signed"));
+  QVERIFY(state["exampleLink"].toString().startsWith("https://storage.googleapis.com/gcs.put.gd/Screenshot.png?X-Goog-Algorithm=GOOG4-RSA-SHA256"));
+
+  drive({{"action","set"},{"field","advanced"},{"value","open"}},state);
+  QVERIFY(state["advancedOpen"].toBool());
+  drive({{"action","set"},{"field","storageClass"},{"value","NEARLINE"}},state);
+  QCOMPARE(state["storageClass"].toString(),QString("NEARLINE"));
+
+  // Masked Service Account JSON input never exposes secrets in state or labels.
+  auto* jsonInput=window.findChild<QLineEdit*>("gcsServiceAccountJson");
+  QVERIFY(jsonInput);
+  QCOMPARE(jsonInput->echoMode(),QLineEdit::Password);
  }
 };
 QTEST_MAIN(SettingsGui)
