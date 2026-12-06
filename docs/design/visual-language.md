@@ -369,8 +369,9 @@ height it is given and scrolls when its rows don't fit, and a name too wide for
 the shared rail width wraps rather than eliding (Settings' seven pages, #2151). The command band
 keeps capture and upload actions available across pages.
 
-The command band (council 2026-12-02) has ten action buttons in the tray's four groups,
-one label set at every width, with a divider between groups that share a row:
+The command band (council 2026-12-02) has ten action buttons in four groups
+(Capture, Edit/Record, Copy, Upload/Make), one label set at every width, with a
+divider between groups that share a row:
 
 ```
 [Capture region |▾]  Window  Monitor  Desktop  Scrolling region
@@ -501,11 +502,16 @@ guards the source:
 
 How each kind of string is worded is in [interface wording](voice.md).
 
-Use the same action names in the tray, menus, help, accessible names and hotkey
-settings. One table, `Settings::actionTable()`, holds them with their order and
-group; every surface filters and places from it. The command band shows a
-shorter scope label beside the lead for four of them. The four groups are the
-tray's (council 2026-12-02), and each starts with a shared verb.
+Use the same canonical action names across menus, help, accessible names and
+hotkey settings. One table, `Settings::actionTable()`, holds them with their
+order and group for the command band, outputs, and help; the command band shows
+a shorter scope label beside the lead for four of them, and its four groups
+(council 2026-12-02) each start with a shared verb. The tray menu defines its
+consolidated depth-1 display order independently of `Settings::actionTable()`
+(council 2026-12-06, #2342) and uses concise tray-only labels where needed to
+stay within 24 glyphs (`Scroll capture & edit`, `Album from images…`,
+`Output: <short mode>`, `Capture delay: none|Ns`, `Show recording (<phase>)`,
+`Update: X.Y.Z`, and `Album draft & files` while an unfinished album exists).
 
 | Group | Action ID | Visible action | Command band label |
 | --- | --- | --- | --- |
