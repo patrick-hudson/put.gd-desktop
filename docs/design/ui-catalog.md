@@ -183,14 +183,19 @@ table both trays read (`src/ui/TrayMenu.cpp`), in thirteen states: idle, uploadi
 several uploads, failure, recording, update, mixed outputs with a long
 destination name, a delay set (hotkeys at once, and hotkeys waiting), the
 encrypted entries shown (Capture region (encrypted) and Upload encrypted files…),
-an unfinished album of 4 items ("Continue album (4)"), one with a
+an unfinished album of 4 items ("Continue album (4)" under "Album draft & files"), one with a
 typed title only ("Continue album"), and everything at once (with both
-encrypted entries and a 1-item album). Idle has 21 rows in 7 groups. The file ends with the
+encrypted entries and a 1-item album). Idle has 16 top-level rows in 4 groups
+(16 with encrypted entries shown, 21 worst-case), with depth-1 submenus for
+`Other captures`, `Edit image`, `Copy from region`, `Files & albums`, `Capture delay`,
+and `Output`. The file ends with the
 same menu as Omarchy's tray card shows it (its quickshell card: a monospace font, 24 glyphs to a row
-and no shortcut column) for idle and the two unfinished-album states: each row with its length out of
+and no shortcut column) across idle, recording, update, delay, encrypted, the two unfinished-album
+states, and everything at once: each row with its length out of
 24, a longer row cut to 23 characters and "…", and a `cut:` list naming every cut row (`none` when
-nothing is cut). It is catalog output for review, never a failing check. Hidden rows are left out, `[…]` marks a disabled row and
-`#n` its native menu ID. The `00-tray-*` captures are the Qt fallback menu.
+nothing is cut; every top-level row fits within 24 glyphs). It is catalog output for review, never a failing check. Hidden rows are left out, `[…]` marks a disabled row and
+`#n` its native menu ID. The `00-tray-*` captures are the Qt fallback menu, including
+the `Other captures`, `Edit image`, `Copy from region`, `Files & albums`, and `Output` submenus.
 
 The command band renders at 1,320 px (`80-command-band-1320`), at the default
 1,440 px (`80a-command-band-1440`, two rows) and at 1,060 × 680 (`81-command-band-1060`),
