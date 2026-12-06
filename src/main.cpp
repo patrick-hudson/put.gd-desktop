@@ -677,7 +677,7 @@ int main(int argc,char* argv[]) {
     const auto resumable=result["resumable"].toObject();
     const bool resumableOk=resumable["start"].toString()==QLatin1String("ok")&&resumable["cancel"].toString()==QLatin1String("ok");
     if(!error&&(cancellation&&cancellation->load()))
-     error={"operation_cancelled","The destination test was cancelled before every check finished.",{}};
+     error={"cancelled","The destination test was cancelled before every check finished.",{}};
     if(!error&&(!result["publicReachable"].toBool()||!QStringList{"removed","missing"}.contains(result["cleanupStatus"].toString())||!resumableOk))
      error={"destination_test_incomplete","The test file may not be reachable, may still be in Google Drive, or the resumable upload check didn't complete. Check Google Drive and test again.",{}};
     reply(error,result);
