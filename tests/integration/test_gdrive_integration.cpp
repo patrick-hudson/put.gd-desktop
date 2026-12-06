@@ -1,8 +1,13 @@
 #include "storage/gdrive/GDriveProvider.h"
 #include "app/DestinationTestJournal.h"
+#include "app/HistoryService.h"
+#include "app/OperationService.h"
 #include "app/SetupService.h"
+#include "core/HistoryStore.h"
 #include "core/Settings.h"
 #include "core/SettingsService.h"
+#include "fixtures/U2Fixtures.h"
+#include "fixtures/Waits.h"
 #include "secrets/CredentialStore.h"
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -75,11 +80,12 @@ public:
         return code >= 200 && code < 300;
     }
 
-    QString clientJson() const {
+    QString clientJson(const QString& clientId = QStringLiteral("test-client-id.apps.googleusercontent.com"),
+                       const QString& clientSecret = QStringLiteral("test-client-secret-value")) const {
         const QJsonObject doc{
             {"installed", QJsonObject{
-                {"client_id", QStringLiteral("test-client-id.apps.googleusercontent.com")},
-                {"client_secret", QStringLiteral("test-client-secret-value")},
+                {"client_id", clientId},
+                {"client_secret", clientSecret},
                 {"auth_uri", url_ + QStringLiteral("/o/oauth2/v2/auth")},
                 {"token_uri", url_ + QStringLiteral("/token")},
                 {"revoke_uri", url_ + QStringLiteral("/revoke")}}}};
@@ -965,10 +971,12 @@ private slots:
                        [&](Error e, QJsonObject r) { signOutErr = e; signOutRes = r; }, {}, {}, {},
                        [](const QString&, const QString&, const QString&) { return false; },
                        [](const QString&, const QJsonObject&) { return true; },
-                       [&](const QString& pid, const QJsonObject& newRef) -> Error {
+                       [&](const QString& pid, const QJsonObject& expectedRef, const QJsonObject& newRef) -> Result {
+                           if (expectedRef != kcRef)
+                               return {{QStringLiteral("config_conflict"), QStringLiteral("mismatch"), {}}, false, false};
                            detachedPid = pid;
                            detachedKeepClientRef = newRef;
-                           return {};
+                           return {{}, true, true};
                        });
         QVERIFY2(!signOutErr, qPrintable(signOutErr.message));
         QCOMPARE(detachedPid, dest.profileId);
@@ -999,9 +1007,11 @@ private slots:
                        [&](Error e, QJsonObject r) { signOutErr = e; signOutRes = r; }, {}, {}, {},
                        [](const QString&, const QString&, const QString&) { return false; },
                        [](const QString&, const QJsonObject&) { return true; },
-                       [&](const QString&, const QJsonObject& newRef) -> Error {
+                       [&](const QString&, const QJsonObject& expectedRef, const QJsonObject& newRef) -> Result {
+                           if (expectedRef != kcRef)
+                               return {{QStringLiteral("config_conflict"), QStringLiteral("mismatch"), {}}, false, false};
                            detachedEraseRef = newRef;
-                           return {};
+                           return {{}, true, true};
                        });
         QVERIFY2(!signOutErr, qPrintable(signOutErr.message));
         QCOMPARE(detachedEraseRef["mode"].toString(), QStringLiteral("session"));
@@ -1061,10 +1071,10 @@ private slots:
         QHash<QString, QJsonObject> liveRefs{
             {dest.profileId, detachedKeepClientRef},
             {QStringLiteral("peer-gd"), kcRef}};
-        provider.setCurrentReferenceLookup([&liveRefs](const QString& pid) -> std::optional<QJsonObject> {
-            const auto it = liveRefs.constFind(pid);
+        provider.setCurrentReferenceLookup([&liveRefs](const Destination& d) -> std::optional<GDriveProvider::ResolvedCredential> {
+            const auto it = liveRefs.constFind(d.profileId);
             if (it == liveRefs.cend()) return std::nullopt;
-            return *it;
+            return GDriveProvider::ResolvedCredential{d.profileId, *it};
         });
         // Historical operation carrying dest's OLD shared kcRef is refused while signed out:
         NameCheck historicalCheck;
@@ -1221,6 +1231,976 @@ private slots:
         NameCheck afterSignOut;
         provider.checkName(dest, QStringLiteral("signed-out.txt"), [&](NameCheck n) { afterSignOut = n; });
         QCOMPARE(afterSignOut.error.code, QStringLiteral("credential_setup_required"));
+    }
+
+    // #2349: deterministic regression tests for items 2, 3, 4, 5, 6, 7, and 8.
+    void hardening2349Regressions() {
+        MockGDriveServer server;
+        QVERIFY(server.start());
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+
+        // Controllable async keychain stand-in supporting backing storage, held prompts,
+        // transient update failures, and FIFO queueing of updateIfGeneration calls.
+        class MockKeychainStore final : public CredentialStore {
+        public:
+            QHash<QString, Credentials> backing;
+            QStringList unlockAttempts;
+            QStringList erasedRefs;
+            bool failNextUpdate = false;
+            Error nextUpdateError{QStringLiteral("credential_store_unavailable"), QStringLiteral("keychain locked"), {}};
+            bool failNextSave = false;
+            bool holdNextSave = false;
+            std::function<void()> resumeHeldSave;
+            bool holdNextUpdate = false;
+            QList<std::function<void()>> heldUpdates;
+            int updateDelayMs = 10;
+            mutable std::atomic<quint64> watchedCachedGeneration{0};
+            mutable std::atomic_int watchedCachedHits{0};
+
+            std::optional<Credentials> cached(const QString& profileId, const QJsonObject& reference) const override {
+                auto res = CredentialStore::cached(profileId, reference);
+                const quint64 target = watchedCachedGeneration.load(std::memory_order_acquire);
+                if (target != 0 && res && res->generation == target) {
+                    watchedCachedHits.fetch_add(1, std::memory_order_release);
+                }
+                return res;
+            }
+
+            void putBacked(const QString& refName, const Credentials& c, bool loadIntoCache = false, const QString& profileId = {}) {
+                backing.insert(refName, c);
+                if (loadIntoCache) {
+                    const QJsonObject ref{{"mode", QStringLiteral("keychain")}, {"reference", refName}};
+                    rememberRead(profileId, ref, c);
+                }
+            }
+            void unlock(const QString& profileId, const QJsonObject& reference, std::function<void(Error)> reply) override {
+                if (reference["mode"].toString() == QLatin1String("keychain")) {
+                    const QString refName = reference["reference"].toString();
+                    unlockAttempts.append(refName);
+                    if (backing.contains(refName)) {
+                        rememberRead(profileId, reference, backing.value(refName));
+                        reply({});
+                    } else {
+                        reply({QStringLiteral("credential_store_unavailable"), QStringLiteral("missing"), {{"missing", true}}});
+                    }
+                    return;
+                }
+                CredentialStore::unlock(profileId, reference, std::move(reply));
+            }
+            void save(const QString& profileId, const QJsonObject& reference, Credentials value, std::function<void(Error)> reply) override {
+                if (reference["mode"].toString() == QLatin1String("keychain")) {
+                    if (failNextSave) {
+                        failNextSave = false;
+                        reply({QStringLiteral("credential_store_unavailable"), QStringLiteral("save refused"),
+                               {{"durableWriteCommitted", false}}});
+                        return;
+                    }
+                    const QString refName = reference["reference"].toString();
+                    auto finish = [this, profileId, reference, refName, value = std::move(value), reply = std::move(reply)]() mutable {
+                        backing.insert(refName, value);
+                        rememberRead(profileId, reference, std::move(value));
+                        reply({});
+                    };
+                    if (holdNextSave) {
+                        holdNextSave = false;
+                        resumeHeldSave = std::move(finish);
+                        return;
+                    }
+                    finish();
+                    return;
+                }
+                CredentialStore::save(profileId, reference, std::move(value), std::move(reply));
+            }
+            void erase(const QString& profileId, const QJsonObject& reference, std::function<void(Error)> reply) override {
+                if (reference["mode"].toString() == QLatin1String("keychain")) {
+                    const QString refName = reference["reference"].toString();
+                    erasedRefs.append(refName);
+                    backing.remove(refName);
+                    forget(profileId, reference);
+                    reply({});
+                    return;
+                }
+                CredentialStore::erase(profileId, reference, std::move(reply));
+            }
+            void updateIfGeneration(const QString& profileId, const QJsonObject& reference, quint64 expectedGeneration,
+                                    Credentials value, std::function<void(Error, quint64)> reply) override {
+                if (reference["mode"].toString() == QLatin1String("keychain")) {
+                    const QString refName = reference["reference"].toString();
+                    auto run = [this, profileId, reference, refName, expectedGeneration,
+                                value = std::move(value), reply = std::move(reply)]() mutable {
+                        if (failNextUpdate) {
+                            failNextUpdate = false;
+                            reply(nextUpdateError, 0);
+                            return;
+                        }
+                        const auto cur = cached(profileId, reference);
+                        if (!cur || cur->generation != expectedGeneration) {
+                            reply({QStringLiteral("credential_stale"), QStringLiteral("stale"),
+                                   {{"durableWriteCommitted", false}}}, 0);
+                            return;
+                        }
+                        backing.insert(refName, value);
+                        rememberRead(profileId, reference, std::move(value));
+                        reply({}, cached(profileId, reference)->generation);
+                    };
+                    if (holdNextUpdate) {
+                        heldUpdates.append(std::move(run));
+                        return;
+                    }
+                    QTimer::singleShot(updateDelayMs, this, std::move(run));
+                    return;
+                }
+                CredentialStore::updateIfGeneration(profileId, reference, expectedGeneration, std::move(value), std::move(reply));
+            }
+        };
+
+        auto makeSession = [&](const QString& rt, const QString& at, qint64 expiresAt,
+                               const QString& accountId = QStringLiteral("acct-perm-001"),
+                               const QString& clientId = QStringLiteral("test-client-id.apps.googleusercontent.com")) {
+            OAuthSession s;
+            s.refreshToken = rt;
+            s.accessToken = at;
+            s.expiresAt = expiresAt;
+            s.clientId = clientId;
+            s.tokenUri = server.url() + QStringLiteral("/token");
+            s.revokeUri = server.url() + QStringLiteral("/revoke");
+            s.accountId = accountId;
+            s.accountEmail = QStringLiteral("alex@example.test");
+            s.accountName = QStringLiteral("Alex Synthetic");
+            s.apiOrigin = server.url();
+            return s;
+        };
+
+        auto makeCreds = [&](const OAuthSession& s, const QString& cJson) {
+            Credentials c;
+            if (!cJson.isEmpty()) c.values.insert(oauthClientKey(), cJson);
+            c.values.insert(oauthSessionKey(), serializeOAuthSession(s));
+            return c;
+        };
+
+        const GDriveProvider::Background asyncBg = [this](std::function<QJsonObject(Error&)> work, std::function<void(Error, QJsonObject)> done) {
+            std::thread([this, work = std::move(work), done = std::move(done)]() mutable {
+                Error e;
+                auto r = work(e);
+                QMetaObject::invokeMethod(this, [done = std::move(done), e, r]() mutable { done(e, r); }, Qt::QueuedConnection);
+            }).detach();
+        };
+
+        // ------------------------------------------------------------------
+        // Item 2: Re-added Google Drive destination History sharing & unlock
+        // ------------------------------------------------------------------
+        {
+            MockKeychainStore store;
+            auto gdrive = std::make_shared<GDriveProvider>(store);
+            ProviderRegistry providers;
+            providers.add(providerId, gdrive);
+
+            SettingsService settings(tmp.filePath(QStringLiteral("item2-config.json")),
+                                     [&](const QString& p, const QJsonObject& sObj) { return providers.validate(p, sObj); });
+            auto gdSettings = defaults();
+            gdSettings["apiUrl"] = server.url();
+            gdSettings["accountId"] = QStringLiteral("acct-perm-001");
+            gdSettings["accountName"] = QStringLiteral("Alex Synthetic");
+            gdSettings["folderId"] = rootFolderId;
+            gdSettings["folderName"] = QStringLiteral("My Drive (root)");
+            gdSettings["shareByDefault"] = true;
+
+            const QJsonObject refA{{"mode", QStringLiteral("keychain")}, {"reference", QStringLiteral("putgd/gdrive/item2-a")}};
+            const QJsonObject refB{{"mode", QStringLiteral("keychain")}, {"reference", QStringLiteral("putgd/gdrive/item2-b")}};
+            const QJsonObject refOther{{"mode", QStringLiteral("keychain")}, {"reference", QStringLiteral("putgd/gdrive/item2-other")}};
+
+            auto doc = Settings::defaults();
+            doc["profiles"] = QJsonArray{QJsonObject{{"id", QStringLiteral("gd-a")}, {"label", QStringLiteral("Drive A")},
+                                                     {"provider", providerId}, {"settings", gdSettings}, {"credentials", refA}}};
+            QVERIFY(!settings.save(doc, QString()).error);
+
+            // Wire CurrentReferenceLookup exactly like main.cpp (via Settings::profileForDestination).
+            auto profilesMutex = std::make_shared<std::mutex>();
+            auto liveProfiles = std::make_shared<QJsonArray>();
+            auto syncProfiles = [&]() {
+                QJsonArray next;
+                const auto map = settings.snapshot().profiles;
+                for (auto it = map.cbegin(); it != map.cend(); ++it)
+                    if (it.value()["provider"].toString() == providerId) next.append(it.value());
+                std::lock_guard lock(*profilesMutex);
+                *liveProfiles = std::move(next);
+            };
+            syncProfiles();
+            QObject::connect(&settings, &SettingsService::accepted, this, [&](const QString&) { syncProfiles(); });
+            gdrive->setCurrentReferenceLookup([profilesMutex, liveProfiles](const Destination& d) -> std::optional<GDriveProvider::ResolvedCredential> {
+                QJsonArray cur;
+                {
+                    std::lock_guard lock(*profilesMutex);
+                    cur = *liveProfiles;
+                }
+                const auto matched = Settings::profileForDestination(d.toJson(), cur);
+                if (matched.isEmpty()) return std::nullopt;
+                return GDriveProvider::ResolvedCredential{matched["id"].toString(), matched["credentials"].toObject()};
+            });
+
+            // Seed gd-a credentials and upload + share one file.
+            QVERIFY(server.adminPost(QStringLiteral("/__admin/config"),
+                                     {{"seedSession", QJsonObject{{"refreshToken", QStringLiteral("1//rt-item2-a")},
+                                                                  {"accessToken", QStringLiteral("ya29.at-item2-a")}}}}));
+            store.putBacked(QStringLiteral("putgd/gdrive/item2-a"),
+                            makeCreds(makeSession(QStringLiteral("1//rt-item2-a"), QStringLiteral("ya29.at-item2-a"),
+                                                  QDateTime::currentSecsSinceEpoch() + 3600),
+                                      server.clientJson()),
+                            true, QStringLiteral("gd-a"));
+
+            Destination destA{providerId, QStringLiteral("gd-a"), settings.revision(), gdSettings, refA};
+            const Artifact art = writeTempArtifact(tmp, QStringLiteral("readded-share.txt"), "readded destination history share");
+            UploadRequest upReq;
+            upReq.destination = destA;
+            upReq.artifact = art;
+            upReq.candidate = QStringLiteral("readded-share.txt");
+            upReq.publicationId = QStringLiteral("pub-item2");
+            upReq.condition = QStringLiteral("absent");
+            upReq.privateUpload = false;
+            UploadResult upRes;
+            gdrive->upload(upReq, [&](UploadResult r) { upRes = r; });
+            QCOMPARE(upRes.status, QStringLiteral("uploaded"));
+
+            test::Source source;
+            OperationService ops(tmp.filePath(QStringLiteral("item2-data")), settings, providers, source);
+            HistoryService history(ops);
+            PUTGD_TRY_VERIFY(ops.ready());
+
+            HistoryStore ledger(ops.databasePath());
+            Operation op;
+            op.id = QStringLiteral("op-item2");
+            op.created = QStringLiteral("2026-12-06T00:00:00.000Z");
+            op.settings = settings.snapshot();
+            OperationItem opItem;
+            opItem.artifact = art;
+            opItem.artifact.id = QStringLiteral("hist-item2");
+            opItem.artifact.name = QStringLiteral("readded-share.txt");
+            opItem.uploadStatus = QStringLiteral("uploaded");
+            opItem.receipt = upRes.receipt;
+            op.items = {opItem};
+            QVERIFY(!ledger.saveOperation(op));
+
+            // Create the initial share link through HistoryService while gd-a is active.
+            QString createOpId;
+            history.changeSharing(QStringLiteral("hist-item2"), QStringLiteral("create"), {}, [&](Error e, QJsonObject r) {
+                QVERIFY2(!e, qPrintable(e.code + ": " + e.message));
+                createOpId = r["shareOperationId"].toString();
+            });
+            PUTGD_TRY_VERIFY(!createOpId.isEmpty());
+            PUTGD_TRY_COMPARE(ledger.sharing(createOpId)["state"].toString(), QStringLiteral("completed"));
+            QCOMPARE(ledger.sharing(createOpId)["status"].toString(), QStringLiteral("shared"));
+            const QJsonObject originalReceiptJson = ledger.detail(QStringLiteral("hist-item2"))["receipt"].toObject();
+
+            // 2a) Remove gd-a with NO replacement -> reject History inspect/revoke & unlock without touching removed keychain entry!
+            doc["profiles"] = QJsonArray{};
+            QVERIFY(!settings.save(doc, settings.revision()).error);
+            store.forget(QStringLiteral("gd-a"), refA);
+            store.unlockAttempts.clear();
+
+            Error inspectRemovedErr, revokeRemovedErr, unlockRemovedErr;
+            bool inspectRemovedDone = false, revokeRemovedDone = false, unlockRemovedDone = false;
+            history.changeSharing(QStringLiteral("hist-item2"), QStringLiteral("inspect"), {},
+                                  [&](Error e, QJsonObject) { inspectRemovedErr = e; inspectRemovedDone = true; });
+            history.changeSharing(QStringLiteral("hist-item2"), QStringLiteral("revoke"), {},
+                                  [&](Error e, QJsonObject) { revokeRemovedErr = e; revokeRemovedDone = true; });
+            history.unlockItemCredentials(QStringLiteral("hist-item2"),
+                                          [&](Error e, QJsonObject) { unlockRemovedErr = e; unlockRemovedDone = true; });
+            PUTGD_TRY_VERIFY(inspectRemovedDone && revokeRemovedDone && unlockRemovedDone);
+            QCOMPARE(inspectRemovedErr.code, QStringLiteral("destination_removed"));
+            QCOMPARE(revokeRemovedErr.code, QStringLiteral("destination_removed"));
+            QCOMPARE(unlockRemovedErr.code, QStringLiteral("credential_setup_required"));
+            QVERIFY(store.unlockAttempts.isEmpty()); // Never fell back to removed gd-a keychain entry!
+
+            // 2b) Add a NON-matching Drive destination (different folderId) -> still rejected!
+            auto otherSettings = gdSettings;
+            otherSettings["folderId"] = QStringLiteral("other-folder-123");
+            doc["profiles"] = QJsonArray{QJsonObject{{"id", QStringLiteral("gd-other")}, {"label", QStringLiteral("Other")},
+                                                     {"provider", providerId}, {"settings", otherSettings}, {"credentials", refOther}}};
+            QVERIFY(!settings.save(doc, settings.revision()).error);
+            Error unlockWrongFolderErr;
+            bool unlockWrongFolderDone = false;
+            history.unlockItemCredentials(QStringLiteral("hist-item2"),
+                                          [&](Error e, QJsonObject) { unlockWrongFolderErr = e; unlockWrongFolderDone = true; });
+            PUTGD_TRY_VERIFY(unlockWrongFolderDone);
+            QCOMPARE(unlockWrongFolderErr.code, QStringLiteral("credential_setup_required"));
+            QVERIFY(store.unlockAttempts.isEmpty());
+
+            // 2c) Re-add matching Drive destination gd-b (same apiUrl, accountId, folderId, new keychain refB, NOT yet cached)!
+            QVERIFY(server.adminPost(QStringLiteral("/__admin/config"),
+                                     {{"seedSession", QJsonObject{{"refreshToken", QStringLiteral("1//rt-item2-b")},
+                                                                  {"accessToken", QStringLiteral("ya29.at-item2-b")}}}}));
+            store.putBacked(QStringLiteral("putgd/gdrive/item2-b"),
+                            makeCreds(makeSession(QStringLiteral("1//rt-item2-b"), QStringLiteral("ya29.at-item2-b"),
+                                                  QDateTime::currentSecsSinceEpoch() + 3600),
+                                      server.clientJson()),
+                            false, QStringLiteral("gd-b"));
+            doc["profiles"] = QJsonArray{
+                QJsonObject{{"id", QStringLiteral("gd-other")}, {"label", QStringLiteral("Other")},
+                            {"provider", providerId}, {"settings", otherSettings}, {"credentials", refOther}},
+                QJsonObject{{"id", QStringLiteral("gd-b")}, {"label", QStringLiteral("Drive B")},
+                            {"provider", providerId}, {"settings", gdSettings}, {"credentials", refB}}};
+            QVERIFY(!settings.save(doc, settings.revision()).error);
+
+            // Unlock saved credentials resolves gd-b (NOT removed refA) without mutating stored receipt!
+            Error unlockReaddedErr;
+            QJsonObject unlockReaddedRes;
+            bool unlockReaddedDone = false;
+            history.unlockItemCredentials(QStringLiteral("hist-item2"), [&](Error e, QJsonObject r) {
+                unlockReaddedErr = e; unlockReaddedRes = r; unlockReaddedDone = true;
+            });
+            PUTGD_TRY_VERIFY(unlockReaddedDone);
+            QVERIFY2(!unlockReaddedErr, qPrintable(unlockReaddedErr.code + ": " + unlockReaddedErr.message));
+            QCOMPARE(unlockReaddedRes["unlocked"].toBool(), true);
+            QCOMPARE(unlockReaddedRes["profileId"].toString(), QStringLiteral("gd-b"));
+            QCOMPARE(store.unlockAttempts, QStringList{QStringLiteral("putgd/gdrive/item2-b")});
+            QVERIFY(!store.cached(QStringLiteral("gd-a"), refA).has_value());
+
+            // History inspect via re-added gd-b succeeds AND preserves original stored receipt destination!
+            QString inspectOpId;
+            history.changeSharing(QStringLiteral("hist-item2"), QStringLiteral("inspect"), {}, [&](Error e, QJsonObject r) {
+                QVERIFY2(!e, qPrintable(e.code + ": " + e.message));
+                inspectOpId = r["shareOperationId"].toString();
+            });
+            PUTGD_TRY_VERIFY(!inspectOpId.isEmpty());
+            PUTGD_TRY_COMPARE(ledger.sharing(inspectOpId)["state"].toString(), QStringLiteral("completed"));
+            QCOMPARE(ledger.sharing(inspectOpId)["status"].toString(), QStringLiteral("shared"));
+            QCOMPARE(ledger.detail(QStringLiteral("hist-item2"))["receipt"].toObject()["destination"].toObject(),
+                     originalReceiptJson["destination"].toObject());
+
+            // History revoke via re-added gd-b succeeds AND preserves original stored receipt destination!
+            QString revokeOpId;
+            history.changeSharing(QStringLiteral("hist-item2"), QStringLiteral("revoke"), {}, [&](Error e, QJsonObject r) {
+                QVERIFY2(!e, qPrintable(e.code + ": " + e.message));
+                revokeOpId = r["shareOperationId"].toString();
+            });
+            PUTGD_TRY_VERIFY(!revokeOpId.isEmpty());
+            PUTGD_TRY_COMPARE(ledger.sharing(revokeOpId)["state"].toString(), QStringLiteral("completed"));
+            QCOMPARE(ledger.sharing(revokeOpId)["status"].toString(), QStringLiteral("private"));
+            QCOMPARE(ledger.detail(QStringLiteral("hist-item2"))["receipt"].toObject()["destination"].toObject(),
+                     originalReceiptJson["destination"].toObject());
+            QVERIFY(!ledger.detail(QStringLiteral("hist-item2"))["linkAvailable"].toBool());
+
+            // S4: if the replacement destination gd-b changes folderId, re-validation against the
+            // original recorded receipt rejects it instead of bypassing the folder check via gd-b's ID.
+            auto movedSettings = gdSettings;
+            movedSettings["folderId"] = QStringLiteral("moved-folder-999");
+            doc["profiles"] = QJsonArray{
+                QJsonObject{{"id", QStringLiteral("gd-b")}, {"label", QStringLiteral("Drive B Moved")},
+                            {"provider", providerId}, {"settings", movedSettings}, {"credentials", refB}}};
+            QVERIFY(!settings.save(doc, settings.revision()).error);
+            ShareResult movedShare;
+            gdrive->share({QStringLiteral("sh-moved"), QStringLiteral("inspect"),
+                           StorageReceipt::fromJson(originalReceiptJson), {}, {}, {}},
+                          [](const QJsonObject&, std::function<void(Error)> ack) { ack({}); },
+                          [&](ShareResult r) { movedShare = r; });
+            QCOMPARE(movedShare.error.code, QStringLiteral("credential_setup_required"));
+        }
+
+        // ------------------------------------------------------------------
+        // Item 3: Check original credential reference before detaching profile on sign-out
+        // ------------------------------------------------------------------
+        {
+            MockKeychainStore store;
+            GDriveProvider provider(store);
+            const QJsonObject sharedRef{{"mode", QStringLiteral("keychain")}, {"reference", QStringLiteral("putgd/gdrive/item3-shared")}};
+            const QJsonObject newerRef{{"mode", QStringLiteral("keychain")}, {"reference", QStringLiteral("putgd/gdrive/item3-newer")}};
+            auto sObj = defaults();
+            sObj["apiUrl"] = server.url();
+            sObj["accountId"] = QStringLiteral("acct-perm-001");
+            sObj["folderId"] = rootFolderId;
+
+            SettingsService settings(tmp.filePath(QStringLiteral("item3-config.json")),
+                                     [](const QString& p, const QJsonObject& s) { return p == providerId ? validateSettings(s) : Error{}; });
+            auto doc = Settings::defaults();
+            doc["profiles"] = QJsonArray{
+                QJsonObject{{"id", QStringLiteral("gd-a")}, {"label", QStringLiteral("Drive A")},
+                            {"provider", providerId}, {"settings", sObj}, {"credentials", sharedRef}},
+                QJsonObject{{"id", QStringLiteral("gd-b")}, {"label", QStringLiteral("Drive B")},
+                            {"provider", providerId}, {"settings", sObj}, {"credentials", sharedRef}}};
+            QVERIFY(!settings.save(doc, QString()).error);
+
+            // Direct unit check of detachProfileInDocument on mismatched binding vs apiUrl.
+            {
+                QJsonObject copy = settings.document();
+                const Error badRefErr = GDriveProvider::detachProfileInDocument(copy, QStringLiteral("gd-a"), newerRef, sObj["apiUrl"], newerRef);
+                QCOMPARE(badRefErr.code, QStringLiteral("config_conflict"));
+                QCOMPARE(copy, settings.document());
+                const Error badUrlErr = GDriveProvider::detachProfileInDocument(copy, QStringLiteral("gd-a"), sharedRef, QStringLiteral("https://www.googleapis.com"), newerRef);
+                QCOMPARE(badUrlErr.code, QStringLiteral("config_conflict"));
+                QCOMPARE(copy, settings.document());
+            }
+
+            // Hold keychain save of the detached client-only entry while another settings save replaces gd-a's binding.
+            store.putBacked(QStringLiteral("putgd/gdrive/item3-shared"),
+                            makeCreds(makeSession(QStringLiteral("1//rt-item3"), QStringLiteral("ya29.at-item3"),
+                                                  QDateTime::currentSecsSinceEpoch() + 3600),
+                                      server.clientJson()),
+                            true, QStringLiteral("gd-a"));
+            store.holdNextSave = true;
+
+            Destination destA{providerId, QStringLiteral("gd-a"), settings.revision(), sObj, sharedRef};
+            Error signOutErr;
+            bool signOutDone = false;
+            provider.setup(
+                QStringLiteral("signOut"), destA, {{"eraseAll", false}}, asyncBg,
+                [&](Error e, QJsonObject) { signOutErr = e; signOutDone = true; }, {}, {},
+                {}, // Let detachReference catch the binding conflict after save completes.
+                [](const QString&, const QString&, const QString&) { return false; },
+                [](const QString&, const QJsonObject&) { return true; },
+                [&](const QString& pid, const QJsonObject& expectedRef, const QJsonObject& newRef) -> Result {
+                    auto curDoc = settings.document();
+                    const auto rev = settings.revision();
+                    if (auto err = GDriveProvider::detachProfileInDocument(curDoc, pid, expectedRef, sObj["apiUrl"], newRef))
+                        return {err, false, false};
+                    return settings.save(curDoc, rev);
+                });
+
+            // Save is now suspended; another settings save replaces gd-a's credential reference & account.
+            QVERIFY(bool(store.resumeHeldSave));
+            auto updatedDoc = settings.document();
+            auto profiles = updatedDoc["profiles"].toArray();
+            auto p0 = profiles[0].toObject();
+            p0["credentials"] = newerRef;
+            auto p0s = p0["settings"].toObject();
+            p0s["accountId"] = QStringLiteral("acct-new-777");
+            p0["settings"] = p0s;
+            profiles[0] = p0;
+            updatedDoc["profiles"] = profiles;
+            QVERIFY(!settings.save(updatedDoc, settings.revision()).error);
+
+            // Resume the suspended keychain save -> detach must abort with config_conflict, leave newer profile intact,
+            // and clean up the orphaned newly written detachedRef entry!
+            store.resumeHeldSave();
+            PUTGD_TRY_VERIFY(signOutDone);
+            QCOMPARE(signOutErr.code, QStringLiteral("config_conflict"));
+            const auto afterProfile = settings.snapshot().profiles.value(QStringLiteral("gd-a"));
+            QCOMPARE(afterProfile["credentials"].toObject(), newerRef);
+            QCOMPARE(afterProfile["settings"].toObject()["accountId"].toString(), QStringLiteral("acct-new-777"));
+            QCOMPARE(store.erasedRefs.size(), 1);
+            QVERIFY(store.erasedRefs.first().startsWith(QStringLiteral("putgd/gdrive/gd-a-")));
+
+            // S5: when detachReference reports Result::written == true alongside a read-back error,
+            // completeDetach MUST NOT erase the newly written detached keychain entry (since config on disk now references it).
+            store.erasedRefs.clear();
+            QJsonObject writtenDetachedRef;
+            Error readBackErr;
+            bool readBackDone = false;
+            provider.setup(
+                QStringLiteral("signOut"), destA, {{"eraseAll", false}}, asyncBg,
+                [&](Error e, QJsonObject) { readBackErr = e; readBackDone = true; }, {}, {},
+                {},
+                [](const QString&, const QString&, const QString&) { return false; },
+                [](const QString&, const QJsonObject&) { return true; },
+                [&](const QString&, const QJsonObject&, const QJsonObject& newRef) -> Result {
+                    writtenDetachedRef = newRef;
+                    return {{QStringLiteral("settings_reload_failed"), QStringLiteral("read-back failed"), {}}, true, true};
+                });
+            PUTGD_TRY_VERIFY(readBackDone);
+            QCOMPARE(readBackErr.code, QStringLiteral("settings_reload_failed"));
+            QCOMPARE(readBackErr.details["destinationWritten"].toBool(), true);
+            QVERIFY(store.erasedRefs.isEmpty());
+            QVERIFY(store.backing.contains(writtenDetachedRef["reference"].toString()));
+        }
+
+        // ------------------------------------------------------------------
+        // Item 4: Settle in-flight token rotation before revoking on sign-out
+        // ------------------------------------------------------------------
+        {
+            MockKeychainStore store;
+            GDriveProvider provider(store);
+            const QJsonObject kcRef{{"mode", QStringLiteral("keychain")}, {"reference", QStringLiteral("putgd/gdrive/item4")}};
+            Destination dest = makeDest(server.url(), rootFolderId, QStringLiteral("acct-perm-001"));
+            dest.credentialReference = kcRef;
+
+            const QString rt1 = QStringLiteral("1//rt-item4-old");
+            const QString at1 = QStringLiteral("ya29.at-item4-old");
+            QVERIFY(server.adminPost(QStringLiteral("/__admin/config"),
+                                     {{"seedSession", QJsonObject{{"refreshToken", rt1}, {"accessToken", at1}}},
+                                      {"rotateRefreshNext", true},
+                                      {"holdNextRefresh", true}}));
+            store.putBacked(QStringLiteral("putgd/gdrive/item4"),
+                            makeCreds(makeSession(rt1, at1, 1), server.clientJson()),
+                            true, dest.profileId);
+
+            const int refreshBefore = server.adminGet(QStringLiteral("/__admin/state"))["refreshCount"].toInt();
+            const int listBefore = server.adminGet(QStringLiteral("/__admin/state"))["filesListCount"].toInt();
+
+            // Launch Drive call 1 on a worker thread so it hits the server's /token barrier.
+            NameCheck check1;
+            std::atomic_bool check1Done{false};
+            std::thread worker1([&] {
+                provider.checkName(dest, QStringLiteral("during-signout.txt"), [&](NameCheck n) {
+                    check1 = n;
+                    check1Done.store(true);
+                });
+            });
+
+            // Wait deterministically until the refresh request is inside the mock server barrier.
+            PUTGD_TRY_VERIFY(server.adminGet(QStringLiteral("/__admin/state"))["refreshWaiting"].toBool());
+
+            // Start signOut on the main thread (must NOT block main thread, or updateIfGeneration would deadlock!).
+            Error signOutErr;
+            QJsonObject signOutRes;
+            bool signOutDone = false;
+            provider.setup(QStringLiteral("signOut"), dest, {}, asyncBg,
+                           [&](Error e, QJsonObject r) { signOutErr = e; signOutRes = r; signOutDone = true; }, {}, {});
+
+            // Launch Drive call 2 while sign-out is active -> must be rejected immediately without starting a second refresh!
+            NameCheck check2;
+            std::atomic_bool check2Done{false};
+            std::thread worker2([&] {
+                provider.checkName(dest, QStringLiteral("blocked-by-signout.txt"), [&](NameCheck n) {
+                    check2 = n;
+                    check2Done.store(true);
+                });
+            });
+            PUTGD_TRY_VERIFY(check2Done.load());
+            worker2.join();
+            QCOMPARE(check2.error.code, QStringLiteral("credential_setup_required"));
+            QVERIFY(!signOutDone); // Still waiting for in-flight rotation to settle!
+
+            // Release the barrier -> rotation completes, commits RT2 on main thread, signOut reloads and revokes RT2!
+            QVERIFY(server.adminPost(QStringLiteral("/__admin/releaseRefresh"), {}));
+            PUTGD_TRY_VERIFY(signOutDone && check1Done.load());
+            worker1.join();
+
+            QVERIFY2(!signOutErr, qPrintable(signOutErr.code + ": " + signOutErr.message));
+            QCOMPARE(signOutRes["revoked"].toBool(), true);
+            QCOMPARE(check1.error.code, QStringLiteral("credential_setup_required")); // Blocked before Drive API call!
+
+            const auto st = server.adminGet(QStringLiteral("/__admin/state"));
+            const QString rotatedRt = st["lastRotatedRefreshToken"].toString();
+            QVERIFY(!rotatedRt.isEmpty() && rotatedRt != rt1);
+            QCOMPARE(st["refreshCount"].toInt() - refreshBefore, 1);
+            QCOMPARE(st["filesListCount"].toInt(), listBefore); // Neither call hit Drive API!
+            QStringList revoked;
+            for (const auto& v : st["revokedTokens"].toArray()) revoked.append(v.toString());
+            QVERIFY2(revoked.contains(rotatedRt), qPrintable(QStringLiteral("Expected rotated RT to be revoked, got: ") + revoked.join(',')));
+            QVERIFY(!revoked.contains(rt1));
+
+            // S1: if an in-flight token rotation does NOT settle before sign-out's settle timeout,
+            // sign-out MUST fail with gdrive_signout_busy without revoking the superseded token or discarding credentials.
+            const QString rtSlow = QStringLiteral("1//rt-item4-slow");
+            const QString atSlow = QStringLiteral("ya29.at-item4-slow");
+            QVERIFY(server.adminPost(QStringLiteral("/__admin/config"),
+                                     {{"seedSession", QJsonObject{{"refreshToken", rtSlow}, {"accessToken", atSlow}}},
+                                      {"rotateRefreshNext", true},
+                                      {"holdNextRefresh", true}}));
+            Destination slowDest = dest;
+            slowDest.settings["requestTimeoutMs"] = 1000; // 1s settle timeout
+            store.putBacked(QStringLiteral("putgd/gdrive/item4"),
+                            makeCreds(makeSession(rtSlow, atSlow, 1), server.clientJson()),
+                            true, slowDest.profileId);
+            const int revokedBeforeSlow = server.adminGet(QStringLiteral("/__admin/state"))["revokedTokens"].toArray().size();
+
+            std::atomic_bool slowRefreshDone{false};
+            std::thread slowWorker([&] {
+                provider.checkName(slowDest, QStringLiteral("slow-rotation.txt"), [&](NameCheck) { slowRefreshDone.store(true); });
+            });
+            PUTGD_TRY_VERIFY(server.adminGet(QStringLiteral("/__admin/state"))["refreshWaiting"].toBool());
+
+            Error busyErr;
+            bool busyDone = false;
+            provider.setup(QStringLiteral("signOut"), slowDest, {}, asyncBg,
+                           [&](Error e, QJsonObject) { busyErr = e; busyDone = true; }, {}, {});
+            PUTGD_TRY_VERIFY_WITH_TIMEOUT(busyDone, 5000);
+            QCOMPARE(busyErr.code, QStringLiteral("gdrive_signout_busy"));
+            QCOMPARE(server.adminGet(QStringLiteral("/__admin/state"))["revokedTokens"].toArray().size(), revokedBeforeSlow);
+            QVERIFY(store.cached(slowDest.profileId, kcRef).has_value()); // Credentials NOT discarded!
+
+            // Release the held refresh and verify rotation completes cleanly without losing the rotated token.
+            QVERIFY(server.adminPost(QStringLiteral("/__admin/releaseRefresh"), {}));
+            PUTGD_TRY_VERIFY(slowRefreshDone.load());
+            slowWorker.join();
+            const QString slowRotatedRt = server.adminGet(QStringLiteral("/__admin/state"))["lastRotatedRefreshToken"].toString();
+            QCOMPARE(parseOAuthSessionJson(store.cached(slowDest.profileId, kcRef)->values.value(oauthSessionKey()))->refreshToken, slowRotatedRt);
+        }
+
+        // ------------------------------------------------------------------
+        // Item 5: Read OAuth client JSON and session from same credential generation
+        // ------------------------------------------------------------------
+        {
+            MockKeychainStore store;
+            GDriveProvider provider(store);
+            const QJsonObject kcRef{{"mode", QStringLiteral("keychain")}, {"reference", QStringLiteral("putgd/gdrive/item5")}};
+            Destination dest = makeDest(server.url(), rootFolderId, QStringLiteral("acct-perm-001"));
+            dest.credentialReference = kcRef;
+
+            // 5a) Updated valid client JSON (rotated client_secret for same client_id) in latestCached:
+            // Peer holds refresh slot while server & cache rotate to newSecret; waiter must read
+            // latestClientJson from latestCached, succeed /token with newSecret, and preserve it!
+            const QString oldSecret = QStringLiteral("test-client-secret-value");
+            const QString newSecret = QStringLiteral("rotated-client-secret-v2");
+            const QString c1 = server.clientJson(QStringLiteral("test-client-id.apps.googleusercontent.com"), oldSecret);
+            const QString c2 = server.clientJson(QStringLiteral("test-client-id.apps.googleusercontent.com"), newSecret);
+
+            const QString rtPeer = QStringLiteral("1//rt-item5-peer");
+            const QString atPeer = QStringLiteral("ya29.at-item5-peer");
+            QVERIFY(server.adminPost(QStringLiteral("/__admin/config"),
+                                     {{"seedSession", QJsonObject{{"refreshToken", rtPeer}, {"accessToken", atPeer}}},
+                                      {"holdNextRefresh", true}}));
+            store.putBacked(QStringLiteral("putgd/gdrive/item5"),
+                            makeCreds(makeSession(rtPeer, atPeer, 1), c1),
+                            true, dest.profileId);
+
+            // Thread 1 starts refresh with c1 and blocks at server barrier.
+            NameCheck peerRes;
+            std::atomic_bool peerDone{false};
+            std::thread t1([&] {
+                provider.checkName(dest, QStringLiteral("item5-peer.txt"), [&](NameCheck n) {
+                    peerRes = n;
+                    peerDone.store(true);
+                });
+            });
+            PUTGD_TRY_VERIFY(server.adminGet(QStringLiteral("/__admin/state"))["refreshWaiting"].toBool());
+
+            // Thread 2 enters call() while cache STILL has G1 (c1), reads G1, then waits for refresh slot.
+            // Confirm deterministically via MockKeychainStore::cached() that t2 actually read G1 before writing G2.
+            const quint64 g1Gen5a = store.cached(dest.profileId, kcRef)->generation;
+            store.watchedCachedHits.store(0, std::memory_order_release);
+            store.watchedCachedGeneration.store(g1Gen5a, std::memory_order_release);
+            NameCheck waiterRes;
+            std::atomic_bool waiterDone{false};
+            std::thread t2([&] {
+                provider.checkName(dest, QStringLiteral("item5-waiter.txt"), [&](NameCheck n) {
+                    waiterRes = n;
+                    waiterDone.store(true);
+                });
+            });
+            PUTGD_TRY_VERIFY(store.watchedCachedHits.load(std::memory_order_acquire) >= 1);
+            store.watchedCachedGeneration.store(0, std::memory_order_release);
+            QVERIFY(!waiterDone.load());
+
+            // Update cache to G2 with c2 and switch server to require newSecret; fail t1's refresh so t2 refreshes!
+            QVERIFY(server.adminPost(QStringLiteral("/__admin/config"),
+                                     {{"clientSecret", newSecret}, {"failNextRefresh", true}}));
+            store.putBacked(QStringLiteral("putgd/gdrive/item5"),
+                            makeCreds(makeSession(rtPeer, atPeer, 1), c2),
+                            true, dest.profileId);
+            QVERIFY(server.adminPost(QStringLiteral("/__admin/releaseRefresh"), {}));
+            PUTGD_TRY_VERIFY(peerDone.load() && waiterDone.load());
+            t1.join();
+            t2.join();
+
+            QVERIFY(peerRes.error); // t1 failed because failNextRefresh triggered
+            QVERIFY2(!waiterRes.error, qPrintable(waiterRes.error.code + ": " + waiterRes.error.message));
+            QCOMPARE(store.cached(dest.profileId, kcRef)->values.value(oauthClientKey()), c2);
+
+            // 5b) Mismatched client_id in latestCached: waiter MUST refuse to adopt latestCached!
+            const QString cMismatch = server.clientJson(QStringLiteral("other-client-id.apps.googleusercontent.com"), newSecret);
+            QVERIFY(server.adminPost(QStringLiteral("/__admin/config"),
+                                     {{"holdNextRefresh", true}}));
+            store.putBacked(QStringLiteral("putgd/gdrive/item5"),
+                            makeCreds(makeSession(rtPeer, atPeer, 1), c2),
+                            true, dest.profileId);
+            std::atomic_bool t3Done{false}, t4Done{false};
+            NameCheck t4Res;
+            std::thread t3([&] {
+                provider.checkName(dest, QStringLiteral("item5-m1.txt"), [&](NameCheck) { t3Done.store(true); });
+            });
+            PUTGD_TRY_VERIFY(server.adminGet(QStringLiteral("/__admin/state"))["refreshWaiting"].toBool());
+            const quint64 g1Gen5b = store.cached(dest.profileId, kcRef)->generation;
+            store.watchedCachedHits.store(0, std::memory_order_release);
+            store.watchedCachedGeneration.store(g1Gen5b, std::memory_order_release);
+            std::thread t4([&] {
+                provider.checkName(dest, QStringLiteral("item5-m2.txt"), [&](NameCheck n) { t4Res = n; t4Done.store(true); });
+            });
+            PUTGD_TRY_VERIFY(store.watchedCachedHits.load(std::memory_order_acquire) >= 1);
+            store.watchedCachedGeneration.store(0, std::memory_order_release);
+            QVERIFY(!t4Done.load());
+            // Replace cache with mismatched oauthClientJson while keeping fresh session (even fast path must refuse!).
+            store.putBacked(QStringLiteral("putgd/gdrive/item5"),
+                            makeCreds(makeSession(rtPeer, atPeer, QDateTime::currentSecsSinceEpoch() + 3600), cMismatch),
+                            true, dest.profileId);
+            QVERIFY(server.adminPost(QStringLiteral("/__admin/releaseRefresh"), {}));
+            PUTGD_TRY_VERIFY(t3Done.load() && t4Done.load());
+            t3.join();
+            t4.join();
+            QCOMPARE(t4Res.error.code, QStringLiteral("credential_setup_required"));
+            QCOMPARE(t4Res.error.details["reason"].toString(), QStringLiteral("binding"));
+
+            // Restore server clientSecret for subsequent sections.
+            QVERIFY(server.adminPost(QStringLiteral("/__admin/config"), {{"clientSecret", oldSecret}}));
+        }
+
+        // ------------------------------------------------------------------
+        // Item 6: Prevent client-only save from overwriting a freshly rotated session
+        // ------------------------------------------------------------------
+        {
+            MockKeychainStore store;
+            const QJsonObject kcRef{{"mode", QStringLiteral("keychain")}, {"reference", QStringLiteral("putgd/gdrive/item6")}};
+            auto sObj = defaults();
+            sObj["apiUrl"] = server.url();
+            sObj["accountId"] = QStringLiteral("acct-perm-001");
+            sObj["folderId"] = rootFolderId;
+
+            SettingsService settings(tmp.filePath(QStringLiteral("item6-config.json")),
+                                     [](const QString& p, const QJsonObject& s) { return p == providerId ? validateSettings(s) : Error{}; });
+            auto doc = Settings::defaults();
+            doc["profiles"] = QJsonArray{QJsonObject{{"id", QStringLiteral("gd-6")}, {"label", QStringLiteral("Drive 6")},
+                                                     {"provider", providerId}, {"settings", sObj}, {"credentials", kcRef}}};
+            QVERIFY(!settings.save(doc, QString()).error);
+
+            SetupService setup(settings, store, {});
+            setup.setNamedCredentials(namedCredentials);
+
+            const QString c1 = server.clientJson(QStringLiteral("test-client-id.apps.googleusercontent.com"), QStringLiteral("secret-v1"));
+            const QString c2 = server.clientJson(QStringLiteral("test-client-id.apps.googleusercontent.com"), QStringLiteral("secret-v2"));
+            store.putBacked(QStringLiteral("putgd/gdrive/item6"),
+                            makeCreds(makeSession(QStringLiteral("1//rt-item6-old"), QStringLiteral("ya29.at-item6-old"),
+                                                  QDateTime::currentSecsSinceEpoch() + 3600),
+                                      c1),
+                            true, QStringLiteral("gd-6"));
+            const quint64 gen1 = store.cached(QStringLiteral("gd-6"), kcRef)->generation;
+
+            // Queue BOTH a refresh-rotation update (for G1 -> G2 with RT2) AND a client-only storeCredentials
+            // (also started against G1 with C2) behind the hold queue!
+            store.holdNextUpdate = true;
+            Error rotErr;
+            quint64 rotGen = 0;
+            store.updateIfGeneration(QStringLiteral("gd-6"), kcRef, gen1,
+                                     makeCreds(makeSession(QStringLiteral("1//rt-item6-rotated"), QStringLiteral("ya29.at-item6-rotated"),
+                                                           QDateTime::currentSecsSinceEpoch() + 3600),
+                                               c1),
+                                     [&](Error e, quint64 g) { rotErr = e; rotGen = g; });
+
+            QString setupId;
+            Error startErr;
+            setup.start(QStringLiteral("storeCredentials"), QStringLiteral("gd-6"), settings.revision(),
+                        {{"values", QJsonObject{{oauthClientKey(), c2}}}},
+                        [&](Error e, QJsonObject r) { startErr = e; setupId = r["setupId"].toString(); });
+            QVERIFY2(!startErr, qPrintable(startErr.code + ": " + startErr.message));
+            QCOMPARE(store.heldUpdates.size(), 2);
+
+            // Release the held queue in order:
+            // 1) Rotation commits G2 = {C1, RT2}.
+            // 2) Client-only save's attempt against G1 gets credential_stale -> re-merges C2 over G2 -> commits G3 = {C2, RT2}!
+            store.holdNextUpdate = false;
+            auto first = store.heldUpdates.takeFirst();
+            auto second = store.heldUpdates.takeFirst();
+            first();
+            second();
+
+            PUTGD_TRY_VERIFY([&] {
+                QJsonObject job;
+                setup.inspect(setupId, [&](Error, QJsonObject j) { job = j; });
+                return job["state"].toString() == QLatin1String("completed");
+            }());
+            QVERIFY(!rotErr);
+            QVERIFY(rotGen > gen1);
+
+            const auto finalCreds = store.cached(QStringLiteral("gd-6"), kcRef);
+            QVERIFY(finalCreds.has_value());
+            QCOMPARE(finalCreds->values.value(oauthClientKey()), c2);
+            const auto finalSession = parseOAuthSessionJson(finalCreds->values.value(oauthSessionKey()));
+            QVERIFY(finalSession.has_value());
+            QCOMPARE(finalSession->refreshToken, QStringLiteral("1//rt-item6-rotated")); // Rotated token preserved!
+
+            // S2 (opposite commit order): client-only save commits FIRST while a refresh rotation is in flight;
+            // when Google returns the rotated token, GDriveProvider rebases onto the newer generation + new client JSON
+            // so neither the new client JSON nor the rotated refresh token is lost!
+            GDriveProvider provider6(store);
+            const QString rtOrder2 = QStringLiteral("1//rt-item6-order2");
+            const QString atOrder2 = QStringLiteral("ya29.at-item6-order2");
+            QVERIFY(server.adminPost(QStringLiteral("/__admin/config"),
+                                     {{"seedSession", QJsonObject{{"refreshToken", rtOrder2}, {"accessToken", atOrder2}}},
+                                      {"rotateRefreshNext", true},
+                                      {"holdNextRefresh", true}}));
+            store.putBacked(QStringLiteral("putgd/gdrive/item6"),
+                            makeCreds(makeSession(rtOrder2, atOrder2, 1), server.clientJson()),
+                            true, QStringLiteral("gd-6"));
+            Destination dest6{providerId, QStringLiteral("gd-6"), settings.revision(), sObj, kcRef};
+            NameCheck order2Check;
+            std::atomic_bool order2Done{false};
+            std::thread order2Thread([&] {
+                provider6.checkName(dest6, QStringLiteral("order2-rebase.txt"), [&](NameCheck n) {
+                    order2Check = n;
+                    order2Done.store(true);
+                });
+            });
+            PUTGD_TRY_VERIFY(server.adminGet(QStringLiteral("/__admin/state"))["refreshWaiting"].toBool());
+
+            // Commit client-only save C2 while /token rotation is still in flight (advances generation G1 -> G2).
+            QString setupId2;
+            Error startErr2;
+            setup.start(QStringLiteral("storeCredentials"), QStringLiteral("gd-6"), settings.revision(),
+                        {{"values", QJsonObject{{oauthClientKey(), c2}}}},
+                        [&](Error e, QJsonObject r) { startErr2 = e; setupId2 = r["setupId"].toString(); });
+            QVERIFY2(!startErr2, qPrintable(startErr2.code + ": " + startErr2.message));
+            PUTGD_TRY_VERIFY([&] {
+                QJsonObject job;
+                setup.inspect(setupId2, [&](Error, QJsonObject j) { job = j; });
+                return job["state"].toString() == QLatin1String("completed");
+            }());
+            QCOMPARE(store.cached(QStringLiteral("gd-6"), kcRef)->values.value(oauthClientKey()), c2);
+
+            // Release the in-flight rotation -> must rebase onto G2 + C2 instead of discarding the rotated token!
+            QVERIFY(server.adminPost(QStringLiteral("/__admin/releaseRefresh"), {}));
+            PUTGD_TRY_VERIFY(order2Done.load());
+            order2Thread.join();
+            QVERIFY2(!order2Check.error, qPrintable(order2Check.error.code + ": " + order2Check.error.message));
+            const QString order2RotatedRt = server.adminGet(QStringLiteral("/__admin/state"))["lastRotatedRefreshToken"].toString();
+            const auto afterOrder2 = store.cached(QStringLiteral("gd-6"), kcRef);
+            QVERIFY(afterOrder2.has_value());
+            QCOMPARE(afterOrder2->values.value(oauthClientKey()), c2);
+            QCOMPARE(parseOAuthSessionJson(afterOrder2->values.value(oauthSessionKey()))->refreshToken, order2RotatedRt);
+        }
+
+        // ------------------------------------------------------------------
+        // Item 7: Keep rotated refresh token available for persistence retry
+        // ------------------------------------------------------------------
+        {
+            MockKeychainStore store;
+            GDriveProvider provider(store);
+            const QJsonObject kcRef{{"mode", QStringLiteral("keychain")}, {"reference", QStringLiteral("putgd/gdrive/item7")}};
+            Destination dest = makeDest(server.url(), rootFolderId, QStringLiteral("acct-perm-001"));
+            dest.credentialReference = kcRef;
+
+            const QString rt1 = QStringLiteral("1//rt-item7-1");
+            const QString at1 = QStringLiteral("ya29.at-item7-1");
+            QVERIFY(server.adminPost(QStringLiteral("/__admin/config"),
+                                     {{"seedSession", QJsonObject{{"refreshToken", rt1}, {"accessToken", at1}}},
+                                      {"rotateRefreshNext", true}}));
+            store.putBacked(QStringLiteral("putgd/gdrive/item7"),
+                            makeCreds(makeSession(rt1, at1, 1), server.clientJson()),
+                            true, dest.profileId);
+
+            const int refreshBefore = server.adminGet(QStringLiteral("/__admin/state"))["refreshCount"].toInt();
+            const int listBefore = server.adminGet(QStringLiteral("/__admin/state"))["filesListCount"].toInt();
+
+            // Fail the keychain persistence of the rotated refresh token.
+            store.failNextUpdate = true;
+            NameCheck failedPersist;
+            provider.checkName(dest, QStringLiteral("item7-blocked.txt"), [&](NameCheck n) { failedPersist = n; });
+            QCOMPARE(failedPersist.error.code, QStringLiteral("credential_store_unavailable"));
+            // Drive mutation/call was blocked, /token rotated RT1 -> RT2 once, cache still has RT1:
+            const auto st1 = server.adminGet(QStringLiteral("/__admin/state"));
+            const QString rt2 = st1["lastRotatedRefreshToken"].toString();
+            QVERIFY(!rt2.isEmpty() && rt2 != rt1);
+            QCOMPARE(st1["refreshCount"].toInt() - refreshBefore, 1);
+            QCOMPARE(st1["filesListCount"].toInt(), listBefore);
+            QCOMPARE(parseOAuthSessionJson(store.cached(dest.profileId, kcRef)->values.value(oauthSessionKey()))->refreshToken, rt1);
+
+            // S2: an explicit unlock() (and/or client-only save) while a rotated token is pending persistence
+            // advances the cache generation without changing the underlying session — pending persistence MUST
+            // survive and persist RT2 cleanly without re-exchanging the superseded RT1!
+            {
+                bool unlocked = false;
+                Error unlockErr;
+                store.unlock(dest.profileId, kcRef, [&](Error e) { unlockErr = e; unlocked = true; });
+                PUTGD_TRY_VERIFY(unlocked);
+                QVERIFY2(!unlockErr, qPrintable(unlockErr.message));
+            }
+            // Next call: keychain is healthy again -> persists pending RT2 WITHOUT calling /token with superseded RT1!
+            NameCheck retryOk;
+            provider.checkName(dest, QStringLiteral("item7-recovered.txt"), [&](NameCheck n) { retryOk = n; });
+            QVERIFY2(!retryOk.error, qPrintable(retryOk.error.code + ": " + retryOk.error.message));
+            QCOMPARE(retryOk.status, QStringLiteral("absent"));
+            const auto st2 = server.adminGet(QStringLiteral("/__admin/state"));
+            QCOMPARE(st2["refreshCount"].toInt() - refreshBefore, 1); // Zero extra /token calls!
+            QCOMPARE(parseOAuthSessionJson(store.cached(dest.profileId, kcRef)->values.value(oauthSessionKey()))->refreshToken, rt2);
+
+            // Also test: if a rotated token RT3 is pending persistence and user signs out, sign-out revokes RT3 (not RT2) and discards it!
+            QVERIFY(server.adminPost(QStringLiteral("/__admin/config"), {{"rotateRefreshNext", true}}));
+            auto expiredRt2 = makeSession(rt2, QStringLiteral("ya29.at-item7-exp"), 1);
+            store.putBacked(QStringLiteral("putgd/gdrive/item7"), makeCreds(expiredRt2, server.clientJson()), true, dest.profileId);
+            store.failNextUpdate = true;
+            NameCheck failedPersist2;
+            provider.checkName(dest, QStringLiteral("item7-pending-signout.txt"), [&](NameCheck n) { failedPersist2 = n; });
+            QCOMPARE(failedPersist2.error.code, QStringLiteral("credential_store_unavailable"));
+            const QString rt3 = server.adminGet(QStringLiteral("/__admin/state"))["lastRotatedRefreshToken"].toString();
+            QVERIFY(!rt3.isEmpty() && rt3 != rt2);
+
+            // A pre-write keychain failure during localOnly sign-out must preserve pending RT3 so a retry
+            // can still select RT3 for remote revocation.
+            store.failNextSave = true;
+            Error soFailErr;
+            bool soFailDone = false;
+            provider.setup(QStringLiteral("signOut"), dest, {{"localOnly", true}}, asyncBg,
+                           [&](Error e, QJsonObject) { soFailErr = e; soFailDone = true; }, {}, {});
+            PUTGD_TRY_VERIFY(soFailDone);
+            QCOMPARE(soFailErr.code, QStringLiteral("credential_store_unavailable"));
+
+            Error soErr;
+            QJsonObject soRes;
+            bool soDone = false;
+            provider.setup(QStringLiteral("signOut"), dest, {}, asyncBg,
+                           [&](Error e, QJsonObject r) { soErr = e; soRes = r; soDone = true; }, {}, {});
+            PUTGD_TRY_VERIFY(soDone);
+            QVERIFY2(!soErr, qPrintable(soErr.code + ": " + soErr.message));
+            QCOMPARE(soRes["revoked"].toBool(), true);
+            QStringList revoked;
+            for (const auto& v : server.adminGet(QStringLiteral("/__admin/state"))["revokedTokens"].toArray()) revoked.append(v.toString());
+            QVERIFY(revoked.contains(rt3));
+            QVERIFY(!revoked.contains(rt2));
+        }
+
+        // ------------------------------------------------------------------
+        // Item 8: Re-check profile detachment before launching worker on shared credentials
+        // ------------------------------------------------------------------
+        {
+            MockKeychainStore store;
+            GDriveProvider provider(store);
+            const QJsonObject sharedRef{{"mode", QStringLiteral("keychain")}, {"reference", QStringLiteral("putgd/gdrive/item8-shared")}};
+            const QJsonObject detachedRef{{"mode", QStringLiteral("keychain")}, {"reference", QStringLiteral("putgd/gdrive/item8-detached")}};
+
+            Destination destA = makeDest(server.url(), rootFolderId, QStringLiteral("acct-perm-001"));
+            destA.profileId = QStringLiteral("gd-8a");
+            destA.credentialReference = sharedRef;
+            Destination destB = destA;
+            destB.profileId = QStringLiteral("gd-8b");
+
+            std::mutex refMutex;
+            QHash<QString, QJsonObject> liveRefs{
+                {QStringLiteral("gd-8a"), sharedRef},
+                {QStringLiteral("gd-8b"), sharedRef}};
+            provider.setCurrentReferenceLookup([&](const Destination& d) -> std::optional<GDriveProvider::ResolvedCredential> {
+                std::lock_guard lock(refMutex);
+                const auto it = liveRefs.constFind(d.profileId);
+                if (it == liveRefs.cend()) return std::nullopt;
+                return GDriveProvider::ResolvedCredential{d.profileId, *it};
+            });
+
+            const QString rt = QStringLiteral("1//rt-item8");
+            const QString at = QStringLiteral("ya29.at-item8");
+            QVERIFY(server.adminPost(QStringLiteral("/__admin/config"),
+                                     {{"seedSession", QJsonObject{{"refreshToken", rt}, {"accessToken", at}}},
+                                      {"holdNextRefresh", true}}));
+            store.putBacked(QStringLiteral("putgd/gdrive/item8-shared"),
+                            makeCreds(makeSession(rt, at, 1), server.clientJson()),
+                            true, QStringLiteral("gd-8a"));
+            const int listBefore = server.adminGet(QStringLiteral("/__admin/state"))["filesListCount"].toInt();
+
+            // gd-8a starts call() while still attached to sharedRef, and blocks at the refresh barrier.
+            NameCheck checkA;
+            std::atomic_bool doneA{false};
+            std::thread workerA([&] {
+                provider.checkName(destA, QStringLiteral("detached-midflight.txt"), [&](NameCheck n) {
+                    checkA = n;
+                    doneA.store(true);
+                });
+            });
+            PUTGD_TRY_VERIFY(server.adminGet(QStringLiteral("/__admin/state"))["refreshWaiting"].toBool());
+
+            // While gd-8a is in flight, gd-8a detaches onto detachedRef while gd-8b keeps sharedRef!
+            {
+                std::lock_guard lock(refMutex);
+                liveRefs[QStringLiteral("gd-8a")] = detachedRef;
+            }
+            QVERIFY(server.adminPost(QStringLiteral("/__admin/releaseRefresh"), {}));
+            PUTGD_TRY_VERIFY(doneA.load());
+            workerA.join();
+
+            // gd-8a MUST be refused before launching the Drive worker, and gd-8b still succeeds!
+            QCOMPARE(checkA.error.code, QStringLiteral("credential_setup_required"));
+            QCOMPARE(server.adminGet(QStringLiteral("/__admin/state"))["filesListCount"].toInt(), listBefore);
+
+            NameCheck checkB;
+            provider.checkName(destB, QStringLiteral("peer-still-works.txt"), [&](NameCheck n) { checkB = n; });
+            QVERIFY2(!checkB.error, qPrintable(checkB.error.code + ": " + checkB.error.message));
+            QCOMPARE(checkB.status, QStringLiteral("absent"));
+        }
     }
 };
 

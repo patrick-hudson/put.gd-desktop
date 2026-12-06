@@ -282,24 +282,27 @@ int main(int argc,char* argv[]) {
  auto webdav=std::make_shared<putgd::DavProvider>(credentials,putgd::dav::webdavId);providers.add(putgd::dav::webdavId,webdav);
  auto http=std::make_shared<putgd::HttpUploaderProvider>(credentials);providers.add(putgd::http::providerId,http);
  putgd::SettingsService settings(locations.configPath(),[&providers](const auto& id,const auto& value) {return providers.validate(id,value);},nullptr,[&providers](const auto& id,const auto& value){return providers.validateCredentials(id,value);},[&providers](const auto& id,const auto& value){return providers.validateStored(id,value);});
- auto gdriveRefsMutex=std::make_shared<std::mutex>();
- auto gdriveRefs=std::make_shared<QHash<QString,QJsonObject>>();
- auto syncGDriveRefs=[&settings,gdriveRefsMutex,gdriveRefs]{
-  QHash<QString,QJsonObject> next;
-  const auto profiles=settings.snapshot().profiles;
-  for(auto it=profiles.cbegin();it!=profiles.cend();++it)
-   if(it.value()["provider"].toString()==putgd::gdrive::providerId)
-    next.insert(it.key(),it.value()["credentials"].toObject());
-  std::lock_guard lock(*gdriveRefsMutex);
-  *gdriveRefs=std::move(next);
+ auto gdriveProfilesMutex=std::make_shared<std::mutex>();
+ auto gdriveProfiles=std::make_shared<QJsonArray>();
+ auto syncGDriveProfiles=[&settings,gdriveProfilesMutex,gdriveProfiles]{
+  QJsonArray next;
+  for(const auto& entry:settings.snapshot().document["profiles"].toArray())
+   if(entry.toObject()["provider"].toString()==putgd::gdrive::providerId)
+    next.append(entry.toObject());
+  std::lock_guard lock(*gdriveProfilesMutex);
+  *gdriveProfiles=std::move(next);
  };
- syncGDriveRefs();
- QObject::connect(&settings,&putgd::SettingsService::accepted,&settings,[syncGDriveRefs](const QString&){syncGDriveRefs();});
- gdrive->setCurrentReferenceLookup([gdriveRefsMutex,gdriveRefs](const QString& profileId) -> std::optional<QJsonObject> {
-  std::lock_guard lock(*gdriveRefsMutex);
-  const auto it=gdriveRefs->constFind(profileId);
-  if(it==gdriveRefs->cend())return std::nullopt;
-  return *it;
+ syncGDriveProfiles();
+ QObject::connect(&settings,&putgd::SettingsService::accepted,&settings,[syncGDriveProfiles](const QString&){syncGDriveProfiles();});
+ gdrive->setCurrentReferenceLookup([gdriveProfilesMutex,gdriveProfiles](const putgd::Destination& dest) -> std::optional<putgd::GDriveProvider::ResolvedCredential> {
+  QJsonArray profiles;
+  {
+   std::lock_guard lock(*gdriveProfilesMutex);
+   profiles=*gdriveProfiles;
+  }
+  const auto matched=putgd::Settings::profileForDestination(dest.toJson(),profiles);
+  if(matched.isEmpty())return std::nullopt;
+  return putgd::GDriveProvider::ResolvedCredential{matched["id"].toString(),matched["credentials"].toObject()};
  });
  std::unique_ptr<putgd::SourceAdapter> source;
  std::function<void()> bindSource;
@@ -633,27 +636,11 @@ int main(int argc,char* argv[]) {
     }
     return false;
    };
-   const putgd::GDriveProvider::DetachReference detachReference=[&settings](const QString& profileId,const QJsonObject& newRef) -> putgd::Error {
+   const putgd::GDriveProvider::DetachReference detachReference=[&settings,expectedApiUrl=destination.settings["apiUrl"]](const QString& profileId,const QJsonObject& expectedRef,const QJsonObject& newRef) -> putgd::Result {
     auto doc=settings.document();
-    auto profiles=doc["profiles"].toArray();
-    bool found=false;
-    for(int i=0;i<profiles.size();++i){
-     auto p=profiles[i].toObject();
-     if(p["id"].toString()!=profileId||p["provider"].toString()!=putgd::gdrive::providerId)continue;
-     p["credentials"]=newRef;
-     auto s=p["settings"].toObject();
-     s["accountId"]=QString();
-     s["accountName"]=QString();
-     s["folderId"]=QString();
-     s["folderName"]=QString();
-     p["settings"]=s;
-     profiles[i]=p;
-     found=true;
-     break;
-    }
-    if(!found)return {"profile_not_found","This destination is no longer saved.",{}};
-    doc["profiles"]=profiles;
-    return settings.save(doc,settings.revision()).error;
+    const auto rev=settings.revision();
+    if(auto err=putgd::GDriveProvider::detachProfileInDocument(doc,profileId,expectedRef,expectedApiUrl,newRef))return {err,false,false};
+    return settings.save(doc,rev);
    };
    const putgd::GDriveProvider::Background background=[&operations](auto work,auto done){operations.background(std::move(work),std::move(done));};
    if(kind!="testDestination"){

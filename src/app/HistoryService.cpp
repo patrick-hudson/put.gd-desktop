@@ -83,6 +83,22 @@ QJsonObject pageDetail(const QJsonObject& record,const Operation* op,OperationCa
  page["missingCopies"]=missing;
  return page;
 }
+// Resolves the currently saved profile serving a receipt's destination without mutating the receipt:
+// matches by exact profileId first, then by validated replacement place (e.g. a re-added Google Drive
+// destination for the same API URL, account and folder). For Google Drive receipts whose destination
+// settings omitted accountId/folderId, fills them from objectReference only in the lookup copy.
+QJsonObject servingProfileForReceipt(const StorageReceipt& receipt,const QJsonArray& profiles) {
+ auto dest=receipt.destination.toJson();
+ if(receipt.destination.providerId==QLatin1String("google-drive")){
+  auto settings=dest["settings"].toObject();
+  if(settings["accountId"].toString().isEmpty()&&!receipt.objectReference["accountId"].toString().isEmpty())
+   settings["accountId"]=receipt.objectReference["accountId"];
+  if(settings["folderId"].toString().isEmpty()&&!receipt.objectReference["folderId"].toString().isEmpty())
+   settings["folderId"]=receipt.objectReference["folderId"];
+  dest["settings"]=settings;
+ }
+ return Settings::profileForDestination(dest,profiles);
+}
 }
 QJsonObject HistoryService::recordedShare(const StorageReceipt& receipt,const QJsonObject& previous,const QString& action){
  QJsonObject recorded;
@@ -187,15 +203,27 @@ void HistoryService::unlockLinkCredentials(const QString& id,JsonReply reply) {
  });
 }
 // The saved keychain credentials of the destination a stored item went to, as its
-// receipt names them: what a deletion or link refresh of that item needs (#1753).
+// receipt names them (or, for Google Drive, its validated replacement destination when
+// re-added, resolved by the provider against the original recorded receipt): what a
+// deletion, sharing change, or link refresh of that item needs (#1753, #2349).
 void HistoryService::unlockItemCredentials(const QString& id,JsonReply reply) {
  detail(id,[this,reply](Error e,QJsonObject data){
   if(e){reply(e,{});return;}
   const auto receipt=StorageReceipt::fromJson(data["receipt"].toObject());
   auto provider=operations_.providers().find(receipt.destination.providerId);
   if(receipt.validate()||!provider){reply({"provider_unavailable","Destination is unavailable. Restore access to it in Destinations.",{}},{});return;}
-  if(receipt.destination.credentialReference["mode"]!="keychain"){reply({"credential_setup_required","This file's destination used credentials for one session only. Enter them again in Destinations.",{{"profileId",receipt.destination.profileId}}},{});return;}
-  provider->unlockLinkCredentials(receipt,[reply,profileId=receipt.destination.profileId](Error e){reply(e,{{"unlocked",!e},{"profileId",profileId}});});
+  QString replyProfileId=receipt.destination.profileId;
+  QJsonObject activeRef=receipt.destination.credentialReference;
+  if(receipt.destination.providerId==QLatin1String("google-drive")) {
+   const auto serving=servingProfileForReceipt(receipt,currentProfiles());
+   if(serving.isEmpty()) {
+    reply({"credential_setup_required","This file's destination was removed. Add a destination for the same Google Drive account and folder to unlock its credentials.",{{"profileId",receipt.destination.profileId}}},{});return;
+   }
+   replyProfileId=serving["id"].toString();
+   activeRef=serving["credentials"].toObject();
+  }
+  if(activeRef["mode"]!="keychain"){reply({"credential_setup_required","This file's destination used credentials for one session only. Enter them again in Destinations.",{{"profileId",replyProfileId}}},{});return;}
+  provider->unlockLinkCredentials(receipt,[reply,profileId=replyProfileId](Error e){reply(e,{{"unlocked",!e},{"profileId",profileId}});});
  });
 }
 void HistoryService::copyLink(const QString& id,JsonReply reply,const QString& format) {
@@ -488,6 +516,10 @@ void HistoryService::changeSharing(const QString& historyId,const QString& actio
   HistoryStore store(path);auto item=store.detail(historyId,&e);if(e)return QJsonObject{};
   auto receipt=StorageReceipt::fromJson(item["receipt"].toObject());auto provider=operations_.providers().find(receipt.destination.providerId);
   if(receipt.validate()||!provider||!provider->capabilities(receipt.destination).sharing){e={"sharing_unsupported","This destination doesn't support managing share links.",{}};return QJsonObject{};}
+  if(receipt.destination.providerId==QLatin1String("google-drive")&&servingProfileForReceipt(receipt,currentProfiles()).isEmpty()){
+   e={"destination_removed","This file's destination was removed. Add a destination for the same Google Drive account and folder to manage its share link.",{{"historyId",historyId}}};
+   return QJsonObject{};
+  }
   auto lock=operations_.objectLock(receipt.destination,receipt.objectReference,{});std::unique_lock guard(*lock);
   item=store.detail(historyId,&e);if(e)return QJsonObject{};
   const auto previousId=item["shareOperationId"].toString();
@@ -527,6 +559,14 @@ void HistoryService::runSharing(QJsonObject doc,std::shared_ptr<std::atomic_bool
   if(!provider){e={"provider_unavailable","Destination is unavailable. Restore access to it in Destinations.",{}};return doc;}
   auto lock=operations_.objectLock(receipt.destination,receipt.objectReference,{});std::unique_lock guard(*lock);
   doc["state"]="running";if((e=store.saveSharing(doc)))return doc;
+  // Pass the original recorded receipt to the provider without rewriting profileId, so Google Drive
+  // resolves and revalidates any re-added replacement against the recorded (apiUrl, accountId, folderId).
+  if(receipt.destination.providerId==QLatin1String("google-drive")&&servingProfileForReceipt(receipt,currentProfiles()).isEmpty()){
+   doc["state"]="completed";doc["status"]="failed";
+   auto failedReceipt=receipt;failedReceipt.directUrl.clear();doc["receipt"]=failedReceipt.toJson();
+   doc["error"]=Error{"destination_removed","This file's destination was removed. Add a destination for the same Google Drive account and folder to manage its share link.",{{"historyId",doc["historyId"]}}}.toJson();
+   e=store.saveSharing(doc);return doc;
+  }
   auto checkpoint=[path,&doc](const QJsonObject& progress,std::function<void(Error)> ack){auto proposed=doc;proposed["progress"]=progress;HistoryStore durable(path);const auto error=durable.saveSharing(proposed);if(!error)doc=std::move(proposed);ack(error);};
   ShareRequest request{doc["id"].toString(),doc["action"].toString(),receipt,doc["options"].toObject(),doc["progress"].toObject(),cancelled};
   auto result=awaitProvider<ShareResult>([&](auto cb){provider->share(request,checkpoint,cb);});

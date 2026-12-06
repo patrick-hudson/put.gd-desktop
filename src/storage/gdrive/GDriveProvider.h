@@ -4,9 +4,11 @@
 #include "secrets/CredentialStore.h"
 #include <QHash>
 #include <atomic>
+#include <condition_variable>
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 
 namespace putgd {
 // Google Drive API v3 destination (#2346). Every network request and loopback OAuth2
@@ -44,9 +46,17 @@ public:
     using SharedGrantCheck = std::function<bool(const QString& profileId, const QString& accountId, const QString& clientId)>;
     // Checks whether another saved destination shares the exact same keychain credential reference.
     using SharedReferenceCheck = std::function<bool(const QString& profileId, const QJsonObject& credentialReference)>;
-    // Detaches a signing-out destination from a shared keychain reference by giving it its own
-    // unshared credential reference and clearing its bound account/folder settings.
-    using DetachReference = std::function<Error(const QString& profileId, const QJsonObject& newReference)>;
+    // Detaches a signing-out destination from a shared keychain reference by verifying the profile
+    // still holds expectedReference before giving it newReference and clearing bound account/folder settings.
+    // Returns Result so callers can tell an uncommitted error from a write that succeeded on disk
+    // before read-back failed (Result::written).
+    using DetachReference = std::function<Result(const QString& profileId, const QJsonObject& expectedReference, const QJsonObject& newReference)>;
+
+    // Verifies that profileId in a settings document still holds expectedReference and expectedApiUrl
+    // before replacing its credential reference with newReference and clearing account/folder metadata.
+    static Error detachProfileInDocument(QJsonObject& document, const QString& profileId,
+                                         const QJsonObject& expectedReference, const QJsonValue& expectedApiUrl,
+                                         const QJsonObject& newReference);
 
     void setup(const QString& kind, const Destination&, const QJsonObject& input, const Background&,
                std::function<void(Error, QJsonObject)> reply, std::function<void(QJsonObject)> event,
@@ -56,10 +66,14 @@ public:
                SharedReferenceCheck sharesReference = {},
                DetachReference detachReference = {});
 
-    // Returns the current saved credential reference for a Google Drive profile, or std::nullopt
-    // if that profile no longer exists in settings. Prevents historical operations and receipts
-    // from authenticating through a preserved shared keychain entry after detachment or removal.
-    using CurrentReferenceLookup = std::function<std::optional<QJsonObject>(const QString& profileId)>;
+    struct ResolvedCredential {
+        QString profileId;
+        QJsonObject credentialReference;
+    };
+    // Resolves the currently saved profile and credential reference serving a Google Drive destination
+    // (exact profileId match, or a validated replacement for a removed/re-added destination), or
+    // std::nullopt if no matching saved destination exists.
+    using CurrentReferenceLookup = std::function<std::optional<ResolvedCredential>(const Destination& destination)>;
     void setCurrentReferenceLookup(CurrentReferenceLookup lookup) { currentReference_ = std::move(lookup); }
 
     void shutdown();
@@ -70,13 +84,34 @@ private:
         quint64 generation = 0;
         gdrive::OAuthSession session;
     };
+    struct PendingRotation {
+        quint64 baseGeneration = 0;
+        QString supersededRefreshToken;
+        gdrive::OAuthSession rotatedSession;
+    };
+    struct CredentialCoord {
+        bool refreshInFlight = false;
+        int signOutCount = 0;
+    };
+    struct CoordTable {
+        std::mutex mutex;
+        std::condition_variable cv;
+        QHash<QString, CredentialCoord> map;
+    };
 
     static QString credentialKey(const Destination& destination);
-    std::shared_ptr<std::mutex> refreshMutexFor(const QString& key);
-    void clearLiveSession(const QString& key);
+    static bool pendingMatchesSession(const PendingRotation& pending, const gdrive::OAuthSession& cachedSession);
+    void clearLiveSession(const QString& key, std::optional<quint64> expectedGen = std::nullopt);
+    bool hasPendingRotation(const QString& key, const gdrive::OAuthSession& cachedSession) const;
+    bool acquireRefreshSlot(const QString& key, Error& error);
+    void releaseRefreshSlot(const QString& key);
+    bool hasRefreshInFlight(const QString& key) const;
+    bool isSigningOut(const QString& key) const;
+    std::shared_ptr<void> enterSignOut(const QString& key);
+    bool waitForRefreshToSettle(const QString& key, int timeoutMs);
     bool applyUpdatedSession(const QString& key, const Destination& destination, quint64& generationInOut,
-                             const QString& oauthClientJson, const gdrive::OAuthSession& previous,
-                             const QJsonObject& updatedObj, Error& error);
+                             QString& oauthClientJsonInOut, const gdrive::OAuthSession& previous,
+                             const gdrive::OAuthSession& updated, Error& error);
 
     QJsonObject invokeWorker(const QString& method, const Destination&, QJsonObject params, Error&,
                              bool* uncertain = nullptr, std::shared_ptr<std::atomic_bool> cancellation = {},
@@ -92,9 +127,10 @@ private:
     CredentialStore& credentials_;
     gdrive::UploadPolicy policy_;
     CurrentReferenceLookup currentReference_;
-    std::mutex cacheMutex_;
-    QHash<QString, std::shared_ptr<std::mutex>> refreshLocks_;
+    mutable std::mutex cacheMutex_;
+    std::shared_ptr<CoordTable> coord_ = std::make_shared<CoordTable>();
     QHash<QString, LiveSession> liveSessions_;
+    QHash<QString, PendingRotation> pendingRotations_;
     std::atomic_int active_{0};
     std::atomic_bool stopping_{false};
 };

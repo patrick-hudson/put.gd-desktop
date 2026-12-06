@@ -221,6 +221,77 @@ private slots:
         QVERIFY(service.items.isEmpty());
         QVERIFY(!store.cached("profile", reference));
     }
+    // #2349 Item 9: updateIfGeneration distinguishes a pre-write stale rejection
+    // (durableWriteCommitted=false) from a stale cache commit after the durable keychain
+    // write already succeeded (durableWriteCommitted=true, with eraseQueued distinguishing
+    // cache-only invalidation from a queued erase).
+    void updateIfGenerationDistinguishesPreAndPostWriteStale() {
+        reset("healthy");
+        CredentialStore store;
+        bool initDone = false;
+        Error initErr;
+        store.save("profile", reference, {"key-1", "secret-1", {}}, [&](Error e) { initErr = e; initDone = true; });
+        PUTGD_TRY_VERIFY(initDone);
+        QVERIFY2(!initErr, qPrintable(initErr.code));
+        const auto gen1 = store.cached("profile", reference)->generation;
+
+        // 1) Pre-write stale generation: keychain untouched, durableWriteCommitted == false.
+        bool preDone = false;
+        Error preErr;
+        quint64 preGen = 99;
+        store.updateIfGeneration("profile", reference, gen1 + 100, {"key-bad", "secret-bad", {}},
+                                 [&](Error e, quint64 g) { preErr = e; preGen = g; preDone = true; });
+        PUTGD_TRY_VERIFY(preDone);
+        QCOMPARE(preErr.code, QString("credential_stale"));
+        QCOMPARE(preGen, quint64(0));
+        QCOMPARE(preErr.details["durableWriteCommitted"].toBool(), false);
+        QCOMPARE(QJsonDocument::fromJson(QByteArray::fromBase64(service.items.first().value)).object()["secretKey"].toString(),
+                 QString("secret-1"));
+
+        // 2) Cache invalidation (forget) while WritePasswordJob is in flight:
+        //    durable keychain write already succeeded (durableWriteCommitted == true, eraseQueued == false).
+        bool forgetDone = false;
+        Error forgetErr;
+        quint64 forgetGen = 99;
+        service.duringStore = [&] { store.forget("profile", reference); };
+        store.updateIfGeneration("profile", reference, gen1, {"key-2", "secret-2", {}},
+                                 [&](Error e, quint64 g) { forgetErr = e; forgetGen = g; forgetDone = true; });
+        PUTGD_TRY_VERIFY(forgetDone);
+        QCOMPARE(forgetErr.code, QString("credential_stale"));
+        QCOMPARE(forgetGen, quint64(0));
+        QCOMPARE(forgetErr.details["durableWriteCommitted"].toBool(), true);
+        QCOMPARE(forgetErr.details["eraseQueued"].toBool(), false);
+        QVERIFY(!store.cached("profile", reference).has_value());
+        QCOMPARE(QJsonDocument::fromJson(QByteArray::fromBase64(service.items.first().value)).object()["secretKey"].toString(),
+                 QString("secret-2"));
+
+        // Re-unlock so we have a fresh generation for the erase-in-flight check.
+        bool unlocked = false;
+        Error unlockErr;
+        store.unlock("profile", reference, [&](Error e) { unlockErr = e; unlocked = true; });
+        PUTGD_TRY_VERIFY(unlocked);
+        QVERIFY2(!unlockErr, qPrintable(unlockErr.code));
+        const auto gen2 = store.cached("profile", reference)->generation;
+
+        // 3) erase() while WritePasswordJob is in flight:
+        //    durableWriteCommitted == true, eraseQueued == true, and queued DeletePasswordJob clears keychain.
+        bool updateDone = false, eraseDone = false;
+        Error updateErr, eraseErr;
+        quint64 updateGen = 99;
+        service.duringStore = [&] {
+            store.erase("profile", reference, [&](Error e) { eraseErr = e; eraseDone = true; });
+        };
+        store.updateIfGeneration("profile", reference, gen2, {"key-3", "secret-3", {}},
+                                 [&](Error e, quint64 g) { updateErr = e; updateGen = g; updateDone = true; });
+        PUTGD_TRY_VERIFY(updateDone && eraseDone);
+        QCOMPARE(updateErr.code, QString("credential_stale"));
+        QCOMPARE(updateGen, quint64(0));
+        QCOMPARE(updateErr.details["durableWriteCommitted"].toBool(), true);
+        QCOMPARE(updateErr.details["eraseQueued"].toBool(), true);
+        QVERIFY2(!eraseErr, qPrintable(eraseErr.code));
+        QVERIFY(service.items.isEmpty());
+        QVERIFY(!store.cached("profile", reference).has_value());
+    }
 };
 QTEST_GUILESS_MAIN(KeychainLibsecretTest)
 #include "test_keychain_libsecret.moc"
