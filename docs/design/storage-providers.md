@@ -457,36 +457,54 @@ and the provider (`putgd_gcs`); `putgd-gcs-worker` is the only GCS product binar
 
 **Authentication and secrets.** Credentials are stored under one named secret (`serviceAccountJson`)
 in `CredentialStore` (keychain default `putgd/gcs/<profile id>`, or session memory). The worker
-parses the Service Account JSON, validates `token_uri` against Google's HTTPS OAuth2 token
-endpoints (loopback HTTP allowed only when `apiUrl` is loopback for tests), signs a short-lived
-RS256 JWT assertion with OpenSSL `EVP_DigestSign`, and exchanges it for a Bearer token cached in
-worker memory. Private keys, emails and access tokens are scrubbed from worker memory on exit and
-never appear in settings, History, logs, test journals or diagnostics. `diagnosticSettings` reports
-only non-secret flags and timeouts (never bucket, prefix, or domain).
+re-validates destination settings on start, parses the Service Account JSON, validates `token_uri`
+against Google's HTTPS OAuth2 token endpoints (loopback HTTP allowed only when `apiUrl` is a
+literal loopback fixture), signs a short-lived RS256 JWT assertion with OpenSSL `EVP_DigestSign`,
+and exchanges it for a Bearer token cached in worker memory. The worker performs best-effort
+scrubbing (`fill('\0')` and `OPENSSL_cleanse`) of its private key, email and access-token buffers
+before exiting. The Service Account JSON key, private key and Bearer tokens never enter settings,
+History, logs, test journals or diagnostics; V4 Signed URLs stored in History necessarily include
+the Service Account's `client_email` in `X-Goog-Credential` (test journals strip query parameters
+before writing). `diagnosticSettings` reports only non-secret flags and timeouts (never bucket,
+prefix, or domain).
 
-**Transfers and preconditions.** `checkName` queries object metadata (`GET /storage/v1/b/<bucket>/o/<obj>`);
-a 404 is `absent` (unless the error reports a missing bucket). Small uploads use
-`uploadType=multipart` with `ifGenerationMatch=0` (or `ifGenerationMatch`/`ifMetagenerationMatch`
-for conditional replace); HTTP 412 is reported as a `collision`. Larger uploads use
-`uploadType=resumable` in 256 KiB-aligned chunks with `ManualRedirectPolicy` (so GCS's
-`HTTP 308 Resume Incomplete` is handled directly rather than treated as a redirect). The session URI
-is validated against `apiUrl`/`.googleapis.com` and durably checkpointed before the first chunk;
-retries probe committed offsets via `Content-Range: bytes */<total>`, and cancellation sends `DELETE`
-to the upload URI (accepting GCS's HTTP `499 Client Closed Request` alongside 2xx/404/410). Uploaded
-objects record `putgd-publication-id` and `putgd-sha256` custom metadata and verify returned size
-and MD5 before committing a receipt.
+**Transfers and preconditions.** Authenticated API requests accept only the official GCS origin
+`https://storage.googleapis.com` (default port 443, empty or `/` path) or a literal loopback HTTP
+fixture (`127.0.0.1`, `::1`, `localhost`), and resumable session URIs are restricted to matching
+`/upload/storage/v1/` paths on that origin. `checkName` queries object metadata
+(`GET /storage/v1/b/<bucket>/o/<obj>`); a 404 is `absent` (unless the error reports a missing
+bucket). Uploads up to 8 MiB use `uploadType=multipart` with `ifGenerationMatch=0` (or
+`ifGenerationMatch`/`ifMetagenerationMatch` for conditional replace); HTTP 412 is reported as a
+`collision`. Uploads over 8 MiB use `uploadType=resumable` in 256 KiB-aligned chunks with
+`ManualRedirectPolicy` (so GCS's `HTTP 308 Resume Incomplete` is handled directly rather than
+treated as a redirect). The session URI is durably checkpointed under `uploadId` before the first
+chunk (matching `HistoryStore::journaledOperations` and `OperationService::cleanup`); HTTP 308
+without a `Range` header means 0 bytes confirmed (never advancing past server-confirmed offsets,
+with bounded no-progress retries), retries probe committed offsets via
+`Content-Range: bytes */<total>`, and cancellation sends `DELETE` to the upload URI (accepting
+GCS's HTTP `499 Client Closed Request` alongside 2xx/404/410; final-chunk cancellation after all
+bytes are sent reconciles or stays `unknown`). Uploaded objects record `putgd-publication-id` and
+`putgd-sha256` custom metadata; `reconcile` requires exact publication ID, SHA-256 and byte-size
+matches before claiming ownership, and `buildReceipt` requires exact returned object name,
+generation, metageneration and parsed byte size (checking `md5Hash` when GCS supplies it), keeping
+incomplete 200/201 replies `unknown` rather than `failed`.
 
 **Links, receipts and deletion.** Public mode (`linkMode: "public"`) produces
-`https://storage.googleapis.com/<bucket>/<encodedPath>` when `publicUrlBase` is null or
-`https://<publicUrlBase>/<encodedPath>` when set. Signed mode (`linkMode: "signed"`) signs local
-V4 Signed URLs (`GOOG4-RSA-SHA256`, path-style `/<bucket>/<encodedPath>`, 1–7 days) and supports
-`refreshLink` after verifying the live object matches the receipt. Receipts store `bucket`, `key`,
-`generation`, `metageneration`, `etag`, `sha256`, `bytes`, optional `crc32c`/`md5Hash`, and
-`linkExpiresAt`, with `generation` as `concurrencyToken`. `remove` checkpoints `delete_intent`
-durably before sending `DELETE /storage/v1/b/<bucket>/o/<obj>?generation=<gen>&ifGenerationMatch=<gen>&ifMetagenerationMatch=<metagen>`,
+`<apiUrl>/<bucket>/<encodedPath>` (`https://storage.googleapis.com/<bucket>/<encodedPath>` in
+production) when `publicUrlBase` is null or `<publicUrlBase>/<encodedPath>` when set. Signed mode
+(`linkMode: "signed"`) signs local V4 Signed URLs (`GOOG4-RSA-SHA256`, path-style
+`/<bucket>/<encodedPath>` on `apiUrl`, 1–7 days) and supports `refreshLink` after verifying the
+live object matches the receipt. Receipts store `bucket`, `key`, `generation`, `metageneration`,
+`etag`, `sha256`, `bytes`, optional `crc32c`/`md5Hash`, and `linkExpiresAt`, with `generation` as
+`concurrencyToken`. `serializationKey` canonicalizes `apiUrl` (lowercased scheme/host, default
+port stripped, no trailing slash). `remove` checkpoints `delete_intent` (and
+`purge_generation_intent` before a noncurrent-generation purge on retry) durably before sending
+`DELETE /storage/v1/b/<bucket>/o/<obj>?generation=<gen>&ifGenerationMatch=<gen>&ifMetagenerationMatch=<metagen>`,
 atomically deleting the exact uploaded generation on both versioned and non-versioned buckets.
-`testDestination` probes `GET /storage/v1/b/<bucket>/o?maxResults=1` (failing fast on 404 while
-tolerating 403 for least-privilege object-only service accounts that lack `storage.buckets.get`),
-runs synthetic upload, strips V4 signature query parameters before journaling/returning receipts,
-fetches the link anonymously (following redirects only for that public check), conditionally deletes
-the test generation, and probes resumable initiate+cancel.
+`testDestination` requires only object-level permissions (`storage.objects.create`,
+`storage.objects.get`, `storage.objects.delete` — no `storage.buckets.get` or
+`storage.objects.list`), runs synthetic upload, strips V4 signature query parameters before
+journaling/returning receipts, fetches the link with a fresh unauthenticated client (requiring
+unsigned anonymous access to return 401/403 in signed mode), conditionally deletes the test
+generation, and durably checkpoints `synthetic_resumable_started` (`uploadId`) before cancelling
+the resumable initiate+cancel probe.

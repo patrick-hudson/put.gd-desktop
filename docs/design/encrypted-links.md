@@ -579,6 +579,8 @@ capabilities JSON gives them as `encryptedLinks` (true when `encryptUnavailable`
 | S3 and Cloudflare R2 with expiring (presigned) links | One page only, up to 64 MB |
 | Backblaze B2 with public links | Both forms |
 | Backblaze B2 with authorized links | One page only: the token is in the link's query, which the page's `./NAME.bin` drops |
+| Google Cloud Storage with public links (default `storage.googleapis.com` or Link domain) | Both forms |
+| Google Cloud Storage with expiring (V4 signed) links | One page only, up to 64 MB: the V4 signature is in the link's query, which `./NAME.bin` drops |
 | WebDAV with a Link address | Both forms, if the web server serves `.html` as `text/html` |
 | SFTP with a Link address | Both forms, if the web server serves `.html` as `text/html`. Without a Link address: "Encrypted links need a Link address for this destination." |
 | Custom uploaders (HTTP) | One page only, and only when the Test check passes. The server names what it stores, so the link has the server's name, not put.gd's random one. |

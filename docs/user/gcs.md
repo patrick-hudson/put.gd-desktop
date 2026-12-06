@@ -13,56 +13,72 @@ writes and deletion.
    ending with a letter or digit, and not starting with `goog` or containing `google` or `g00gle`.
 2. Create a Service Account and grant it object-level permissions on that bucket (such as
    **Storage Object User** or **Storage Object Admin**: `storage.objects.create`,
-   `storage.objects.get`, `storage.objects.delete`, and optionally `storage.objects.list`).
-   put.gd does **not** need `storage.buckets.get` or project-wide permissions.
+   `storage.objects.get`, and `storage.objects.delete`). put.gd does **not** need
+   `storage.buckets.get`, `storage.objects.list`, or project-wide permissions.
 3. Under the Service Account's **Keys** tab, create a JSON key (`.json` file with
    `"type": "service_account"`).
 4. In put.gd, open **Destinations → Add destination → Google Cloud Storage**.
-5. Enter the **Bucket** name. **Folder in bucket** is optional: uploads go under that prefix
-   when set, and to the bucket root when empty.
+5. Enter the **Bucket** name. **Folder in bucket** is optional (no leading `/`, `//`, `.` or `..`
+   segments): uploads go under that prefix when set, and to the bucket root when empty.
 6. Choose who can open files (see [Links](#links)).
 7. Under **Credentials**, paste the Service Account JSON key into the masked **Service account
    key** field or choose **Import key file…** to select the `.json` file. Choose **Save to
    keychain** to store it in the system keychain, or **Use for this session** to keep it in
-   memory until put.gd quits. The key never enters `config.json`, History, logs, or diagnostics.
-8. Press **Test upload and link**. It checks bucket reachability without requiring
-   `storage.buckets.get`, uploads a synthetic file, fetches the link anonymously, removes the
-   test generation conditionally, and probes resumable upload initiation and cancellation.
+   memory until put.gd quits. The Service Account JSON key, private key and access tokens never
+   enter `config.json`, History, logs, test journals, or diagnostics.
+8. Press **Test upload and link**. It uploads a synthetic file with `ifGenerationMatch=0`,
+   verifies anonymous link access with a fresh unauthenticated client (and in **Private bucket**
+   mode also verifies that unsigned access is denied with HTTP 401/403), removes the test
+   generation conditionally, and probes resumable upload initiation and cancellation.
 
 ## Links
 
 - **Public bucket: links that never expire** (the default for a new GCS destination):
-  - When **Link domain** is empty, put.gd builds default public HTTPS URLs using path-style
-    addressing: `https://storage.googleapis.com/<bucket>/<object>` (which works for both plain
-    and dotted bucket names).
+  - When **Link domain** is empty, put.gd builds default public HTTPS URLs from the API endpoint
+    (`https://storage.googleapis.com/<bucket>/<object>` in production), using path-style
+    addressing so both plain and dotted bucket names work cleanly.
   - When **Link domain** is set (for example `https://gcs.example.com`), put.gd builds
     `https://<customDomain>/<object>`.
-  - Make sure the bucket (or its CloudFront / Cloud CDN / Load Balancer origin) allows public
-    object reads (`allUsers` with `roles/storage.objectViewer` for direct
-    `storage.googleapis.com` URLs). put.gd never changes bucket IAM policies or ACLs.
+  - Use a **dedicated public bucket** for public links. Granting `allUsers` **Storage Object
+    Viewer** (`roles/storage.objectViewer`) on a bucket exposes both object contents and bucket
+    object listings to anyone on the internet; never grant it on a bucket that holds private
+    files. Alternatively, keep the bucket private to the public internet and serve public reads
+    through your own CloudFront, Cloud CDN, or Load Balancer custom domain. put.gd never changes
+    bucket IAM policies or ACLs.
 - **Private bucket: links that expire**:
   - put.gd signs V4 Signed URLs (`GOOG4-RSA-SHA256`) locally with the Service Account private
     key for 1–7 days (default 7 days, capped at GCS's 7-day maximum).
-  - V4 Signed URLs always target `https://storage.googleapis.com/<bucket>/<object>`, ignoring
-    **Link domain**.
-  - **Copy link** in History generates a fresh V4 Signed URL (`refreshLink`) after verifying the
-    recorded object generation and publication metadata still exist.
+  - V4 Signed URLs derive from the API endpoint (`https://storage.googleapis.com/<bucket>/<object>`
+    in production), ignoring **Link domain**, and carry the Service Account's `client_email` in
+    the `X-Goog-Credential` query parameter as required by the GCS V4 signing format.
+  - Link expiry stops the signed URL from working; it does **not** delete the object from the
+    bucket. Signed URLs address the object name rather than an immutable generation.
+  - **Copy link** in History refreshes an **expired** V4 Signed URL (`refreshLink`) once the
+    destination's saved credentials are loaded and `stat` confirms the recorded object generation
+    and publication metadata still match.
+  - **Test upload and link** fails in this mode if unsigned anonymous access is allowed, so a
+    publicly readable bucket cannot silently pass as a private bucket.
 
 ## Transfers, storage class and deletion
 
-- **Uploads:** Small files upload in one `uploadType=multipart` request with `ifGenerationMatch=0`
-  (HTTP 412 is reported as a collision, never silently overwritten). Larger files use GCS
-  resumable uploads (`uploadType=resumable`) in 256 KiB-aligned chunks with durable resume
-  checkpoints before the first chunk, `308 Resume Incomplete` offset probing, and clean
-  cancellation (`DELETE` handling GCS's HTTP 499 response).
+- **Uploads:** Files up to 8 MiB upload in one `uploadType=multipart` request; files over 8 MiB
+  use GCS resumable uploads (`uploadType=resumable`) in 256 KiB-aligned chunks with a durable
+  resume checkpoint (`uploadId`) before the first chunk, `308 Resume Incomplete` confirmed-offset
+  probing, and clean cancellation (`DELETE`, accepting GCS's HTTP 499 response). New uploads use
+  `ifGenerationMatch=0` (HTTP 412 is reported as a collision); explicit conditional replacements
+  send `ifGenerationMatch` and `ifMetagenerationMatch`. If resumable cancellation cannot be
+  confirmed, the session URI stays recorded in the upload journal for retry or cleanup
+  abandonment.
 - **Storage class:** Under **Advanced connection settings**, **Storage class** defaults to
   **Bucket default** (omits `storageClass` so the bucket's configured default applies), or you
   can choose `STANDARD`, `NEARLINE`, `COLDLINE`, or `ARCHIVE`.
 - **Deletion:** History deletion checkpoints intent durably, verifies the live object's
-  `generation`, `metageneration`, and `putgd-publication-id` metadata, and sends an atomic
-  conditional `DELETE` naming `generation`, `ifGenerationMatch`, and `ifMetagenerationMatch`.
-  This deletes only the exact uploaded version on both versioned and non-versioned buckets
-  without leaving noncurrent copies behind.
+  `generation`, `metageneration`, and `putgd-publication-id` metadata (refusing with `changed` if
+  the live object was replaced or modified), and sends an atomic conditional `DELETE` naming
+  `generation`, `ifGenerationMatch`, and `ifMetagenerationMatch`. This targets only the exact
+  uploaded generation without leaving noncurrent copies behind on versioned buckets; however,
+  bucket soft-delete policies, retention policies, object holds, and browser or CDN caches can
+  still affect when deleted bytes are permanently purged or stop being served.
 - **Encrypted links and albums:** Both public and V4 signed GCS destinations support
   [encrypted links](../design/encrypted-links.md) and albums once **Test upload and link** passes
   the HTML viewer check. Two-file encrypted uploads over 64 MB require public links; V4 signed
@@ -71,7 +87,9 @@ writes and deletion.
 ## Agents
 
 `ui.gcsDestination` (`putgd-cli`) and `drive_gcs_destination` (MCP) inspect and edit the
-Google Cloud Storage destination form, add a GCS destination, open the key file chooser, and
-inspect validation state without ever exposing the Service Account JSON key, `client_email`, or
-`private_key`. Settings changes can also go through `settings.patch`; a `gcs` profile's fields
-are described in [configuration.md](../design/configuration.md).
+Google Cloud Storage destination form, add a GCS destination, and report key-chooser and
+validation state without ever exposing the Service Account JSON key, `client_email`, or
+`private_key`. Opening or driving the key file chooser uses `ui.fileDialog` (`dialog: "gcsKey"`)
+or `drive_file_dialog` (`dialog: "gcsKey"`). Settings changes can also go through
+`settings.patch`; a `gcs` profile's fields are described in
+[configuration.md](../design/configuration.md).
