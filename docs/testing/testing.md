@@ -324,6 +324,34 @@ The Google Cloud Storage destination (#2339) is tested in four layers:
   entry): live GCS acceptance probe reading a Service Account JSON key in memory from environment
   or file.
 
+### Google Drive suites
+
+The Google Drive destination (#2346) is tested in four layers:
+
+- `gdrive_rules` (`tests/unit/test_gdrive_rules.cpp`, unit, no network or files): pure settings
+  validation, Drive query escaping and filename checks, RFC 7636 PKCE `S256` vector verification,
+  Desktop OAuth client JSON validation (rejecting web and service-account JSONs and untrusted
+  endpoints), auth/upload URL allowlists, diagnostic/test-journal redaction, and `namedCredentials`
+  (refusing direct `oauthSessionJson` injection).
+- `gdrive_integration` (`tests/integration/test_gdrive_integration.cpp`, integration): the
+  production `GDriveProvider` and `putgd-gdrive-worker` against the scripted offline loopback
+  fixture `tests/fixtures/gdrive_server.py`. It covers RFC 8252 loopback PKCE sign-in and invalid
+  callback resilience, token refresh and rotation persistence, shared-grant preservation on
+  sign-out, `"root"` handling without calling `files.get("root")`, multipart and multi-chunk
+  resumable uploads with `308` recovery probing and `DELETE` cancellation, `stat`, `reconcile`,
+  two-step sharing (`create`/`inspect`/`revoke` with simulated Drive `version` increments on
+  permission mutations), conditional deletion refusing modified files, and `testDestination` for
+  both shared and private modes.
+- Settings GUI, catalog and MCP contracts: `gdriveDestinationFormDrivesCleanlyAndHidesSecrets` in
+  `gui_settings_destinations` (`tests/gui/test_settings_destinations.cpp`),
+  `addDestinationAndServiceMenusMatchSingleOrderedCatalog` in `gui_settings_destination_drafts`,
+  the `settings-gdrive` capture in `putgd-ui-catalog`, and MCP `drive_gdrive_destination` /
+  `drive_file_dialog` (`gdriveClient`) schema rejection checks in `tests/integration/test_mcp.py`.
+- `gdrive_live_probe` (`tests/performance/gdrive_live_probe.cpp`, opt-in `EXCLUDE_FROM_ALL`, not a
+  CTest entry): live Google Drive API v3 acceptance probe reading Desktop OAuth client JSON and
+  refresh-token JSON paths from environment variables in memory and deleting every synthetic test
+  file and folder before exiting.
+
 ## Scrolling capture suites
 
 A wrong stitch looks like a valid image, and the feature sends input to a live desktop, so

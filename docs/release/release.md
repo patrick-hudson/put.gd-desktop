@@ -498,6 +498,20 @@ checked by the install step, `check_source_build.py` and `audit_native.py`. Neit
 `putgd-ui` links `Qt6::Network` or `OpenSSL::Crypto` for GCS, and OpenSSL is already a standard
 runtime library across packages, so the SBOM adds no new third-party dependency.
 
+### Google Drive helper (#2346)
+
+The Google Drive destination ([design](../design/storage-providers.md#google-drive),
+[user guide](../user/google-drive.md)) runs every Google OAuth2 and Drive API v3 request in one
+packaged helper executable, `putgd-gdrive-worker`. It is installed with every package (DEB, RPM,
+pacman) and in the AppImage, links `Qt6::Core`, `Qt6::Network`, `OpenSSL::Crypto` and the crash
+handler, produces a split `.debug` file in release debug-split builds (verified by
+`debug_symbols.py` against its GNU build ID), and provides the `--version-json` build identity
+checked by the install step, `check_source_build.py` and `audit_native.py`. Official builds can
+optionally inject Desktop OAuth client credentials at CMake configure time via
+`PUTGD_GDRIVE_OAUTH_CLIENT_ID` and `PUTGD_GDRIVE_OAUTH_CLIENT_SECRET`, while builds without them
+accept user-provided Desktop OAuth client JSON in Settings. Neither `putgd` nor `putgd-ui` links
+`Qt6::Network` or `OpenSSL::Crypto` for Google Drive, adding no new third-party dependency.
+
 ### Codec distribution decision (#419)
 
 Patrick delegated the distribution choice on 2026-10-23. Retain the software

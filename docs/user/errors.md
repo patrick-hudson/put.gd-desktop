@@ -264,6 +264,24 @@ These come from the [Google Cloud Storage destination](gcs.md) (#2339).
 | `gcs_name_invalid`, `gcs_receipt_invalid`, `gcs_journal_invalid`, `gcs_failed` | none | Invalid GCS object name, incomplete saved receipt or resumable upload journal, or generic GCS failure. Inspect the message and check the bucket before retrying |
 | `gcs_not_selected` | none | `ui.gcsDestination` ran without a Google Cloud Storage destination selected in Destinations (select one or pass `profileId`), or `ui.fileDialog` `open` for `gcsKey` ran without a Google Cloud Storage destination currently shown (`ui.fileDialog` does not accept `profileId`, so select the destination first) |
 
+## Google Drive
+
+These come from the Google Drive destination (`google-drive`, #2346; [google-drive.md](google-drive.md)).
+
+| Code | `details` | User action |
+|---|---|---|
+| `gdrive_settings_invalid` | none | One or more Google Drive settings failed validation (for example an unsupported `apiUrl`, invalid `folderId`, or out-of-range timeout). Review the Google Drive settings in Destinations |
+| `gdrive_client_required`, `gdrive_client_invalid` | none | No Google OAuth Desktop client is available, or the pasted/imported JSON isn't a valid Desktop app (`"installed"`) OAuth client. Import a Desktop app OAuth client JSON from Google Cloud Console under Credentials |
+| `gdrive_signin_cancelled`, `gdrive_signin_timeout`, `gdrive_signin_failed`, `gdrive_scope_missing` | none | Browser OAuth2 sign-in was cancelled, timed out, returned an error, or did not grant the `drive.file` permission. Select **Sign in with Google…** again and allow Google Drive file access |
+| `gdrive_authentication_failed`, `gdrive_session_required` | optional `httpStatus` | The stored OAuth session is missing, expired, or revoked by Google. Select **Sign in with Google…** in Destinations to reconnect |
+| `gdrive_account_changed` | none | The stored OAuth session belongs to a different Google account or OAuth client than this destination. Re-sign in and confirm your upload folder |
+| `gdrive_folder_required`, `gdrive_folder_unavailable` | optional `folderId` | No upload folder is selected, or the configured folder was deleted, trashed, or is no longer accessible to put.gd. Choose **My Drive (root)**, pick another folder, or select **New folder…** |
+| `gdrive_permission_denied`, `gdrive_rate_limited`, `gdrive_service_unavailable`, `gdrive_request_failed` | optional `httpStatus` | Google Drive refused permission, rate-limited (429), or returned a server error. Wait and retry, or re-run **Test upload and link** |
+| `gdrive_file_changed`, `remote_changed` (Google Drive) | none | The file's content (`size`, `md5Checksum`, or `headRevisionId`) or `putgd_publication_id` changed in Google Drive since upload, so put.gd did not modify its share link or delete it |
+| `gdrive_share_failed`, `gdrive_link_unreachable` | optional `httpStatus` | Google Drive refused to create/verify the `anyone`/`reader` share permission or the test share link wasn't reachable anonymously. Check Google Workspace sharing policies or switch to **Keep private (upload only)** |
+| `gdrive_worker_start`, `gdrive_transport_unknown`, `gdrive_protocol` | optional `reason` | `putgd-gdrive-worker` couldn't start, lost connection, timed out, or received an unexpected response. Check your network and retry to reconcile before sending again |
+| `gdrive_not_selected` | none | `ui.gdriveDestination` ran without a Google Drive destination selected in Destinations (select one or pass `profileId`), or `ui.fileDialog` `open` for `gdriveClient` ran without a Google Drive destination currently shown |
+
 ## Encrypted links
 
 These come from [encrypted links](../design/encrypted-links.md). When an upload was to be encrypted and
