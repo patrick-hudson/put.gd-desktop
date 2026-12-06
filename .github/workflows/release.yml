@@ -60,6 +60,9 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       release_tag: ${{ needs.tag.outputs.tag }}
+    secrets:
+      PUTGD_GDRIVE_OAUTH_CLIENT_ID: ${{ secrets.PUTGD_GDRIVE_OAUTH_CLIENT_ID }}
+      PUTGD_GDRIVE_OAUTH_CLIENT_SECRET: ${{ secrets.PUTGD_GDRIVE_OAUTH_CLIENT_SECRET }}
 
   draft:
     needs: [tag, ci]

@@ -27,6 +27,13 @@ on:
         description: Reuse passing source tests for this exact nightly commit, otherwise run them
         type: boolean
         default: false
+    secrets:
+      PUTGD_GDRIVE_OAUTH_CLIENT_ID:
+        description: Optional built-in Google Drive Desktop OAuth client_id
+        required: false
+      PUTGD_GDRIVE_OAUTH_CLIENT_SECRET:
+        description: Optional built-in Google Drive Desktop OAuth client_secret
+        required: false
 permissions:
   contents: read
 concurrency:
@@ -409,6 +416,9 @@ jobs:
       # Nightly pushes build under the nightly name, so the nightly cut can publish
       # these packages instead of rebuilding the same commit (nightly.yml).
       planned_nightly: ${{ !inputs.release_tag && ((github.event_name == 'push' && github.ref == 'refs/heads/nightly') || (github.event_name == 'workflow_dispatch' && inputs.planned_nightly == true)) }}
+    secrets:
+      PUTGD_GDRIVE_OAUTH_CLIENT_ID: ${{ secrets.PUTGD_GDRIVE_OAUTH_CLIENT_ID }}
+      PUTGD_GDRIVE_OAUTH_CLIENT_SECRET: ${{ secrets.PUTGD_GDRIVE_OAUTH_CLIENT_SECRET }}
 
   pipewire:
     # Package runs test their own image immediately after assembly. Only

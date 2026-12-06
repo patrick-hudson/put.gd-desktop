@@ -1,4 +1,23 @@
 cmake_minimum_required(VERSION 3.24)
+
+# Reject and scrub Google Drive OAuth credentials passed via -D before project()
+# or any later configure step can fail and flush them to CMakeCache.txt.
+set(_putgd_gdrive_cached_err "")
+foreach(_putgd_gdrive_cache_var IN ITEMS PUTGD_GDRIVE_OAUTH_CLIENT_ID PUTGD_GDRIVE_OAUTH_CLIENT_SECRET)
+  if(DEFINED CACHE{${_putgd_gdrive_cache_var}})
+    if(NOT "$CACHE{${_putgd_gdrive_cache_var}}" STREQUAL "")
+      list(APPEND _putgd_gdrive_cached_err "${_putgd_gdrive_cache_var}")
+    endif()
+    unset(${_putgd_gdrive_cache_var} CACHE)
+  endif()
+endforeach()
+unset(_putgd_gdrive_cache_var)
+if(_putgd_gdrive_cached_err)
+  string(JOIN ", " _putgd_gdrive_cached_err ${_putgd_gdrive_cached_err})
+  message(FATAL_ERROR "${_putgd_gdrive_cached_err} must be supplied via the environment, never as a -D CMake cache variable")
+endif()
+unset(_putgd_gdrive_cached_err)
+
 project(putgd LANGUAGES C CXX)
 
 include(CTest)

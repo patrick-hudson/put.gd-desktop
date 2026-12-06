@@ -3,6 +3,7 @@
 // The resident writes one request line on stdin: {schemaVersion:1, method, destination,
 // credentials:{oauthClientJson?, oauthSessionJson?}, policy:{...}, ...}. Secrets arrive
 // only on stdin, never in argv or the environment, and are scrubbed before exit.
+#include "GDriveBuiltInOAuth.h"
 #include "GDriveCommon.h"
 #include "core/BuildInfo.h"
 #include "core/CaBundle.h"
@@ -292,11 +293,13 @@ std::optional<OAuthClient> resolveOAuthClient(const QString& oauthClientJson, bo
     if (!oauthClientJson.trimmed().isEmpty()) {
         return parseOAuthClientJson(oauthClientJson, allowLoopback, &error);
     }
-    const QString builtInId = QString::fromUtf8(PUTGD_GDRIVE_OAUTH_CLIENT_ID).trimmed();
-    const QString builtInSecret = QString::fromUtf8(PUTGD_GDRIVE_OAUTH_CLIENT_SECRET).trimmed();
+    QString builtInId = QString::fromUtf8(PUTGD_GDRIVE_OAUTH_CLIENT_ID).trimmed();
+    QString builtInSecret = QString::fromUtf8(PUTGD_GDRIVE_OAUTH_CLIENT_SECRET).trimmed();
     if (!builtInId.isEmpty() && !builtInSecret.isEmpty()) {
-        return OAuthClient{builtInId, builtInSecret, defaultAuthUri, defaultTokenUri, defaultRevokeUri};
+        return OAuthClient{std::move(builtInId), std::move(builtInSecret), defaultAuthUri, defaultTokenUri, defaultRevokeUri};
     }
+    cleanse(builtInId);
+    cleanse(builtInSecret);
     error = {QStringLiteral("gdrive_client_required"),
              QStringLiteral("Add a Google OAuth Desktop client JSON under Credentials first, then select Sign in with Google…"),
              {}};

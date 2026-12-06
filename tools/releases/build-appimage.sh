@@ -13,6 +13,7 @@ cmake --preset release -DPUTGD_OCR=ON -DPUTGD_BUNDLE_PROTON=ON -DBUILD_TESTING=O
   -DPUTGD_NAUTILUS_PLUGIN=OFF -DPUTGD_CAJA_PLUGIN=OFF -DPUTGD_PEONY_PLUGIN=OFF -DPUTGD_KIO_PLUGIN=OFF \
   -DPUTGD_RELEASE_TAG="$release_tag" -DPUTGD_PACKAGE_TARGET=appimage -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
   -DCMAKE_PREFIX_PATH="$PWD/build/appimage-deps;$QT_ROOT_DIR;$PWD/build/sdk"
+unset PUTGD_GDRIVE_OAUTH_CLIENT_ID PUTGD_GDRIVE_OAUTH_CLIENT_SECRET
 cmake --build --preset release --parallel "${PUTGD_BUILD_JOBS:-2}"
 # The helper must link the pinned FFmpeg, never the builder's distro libraries.
 # Each library's soname comes from the pinned build itself, so a new FFmpeg major

@@ -2202,6 +2202,91 @@ private slots:
             QCOMPARE(checkB.status, QStringLiteral("absent"));
         }
     }
+
+    void builtInOAuthClientBehavior() {
+        MockGDriveServer server;
+        QVERIFY(server.start());
+        CredentialStore store;
+        GDriveProvider provider(store);
+        QCOMPARE(provider.diagnostics()["builtInOAuthClient"].toBool(), hasBuiltInOAuthClient());
+
+        const GDriveProvider::Background bg = [this](std::function<QJsonObject(Error&)> work, std::function<void(Error, QJsonObject)> done) {
+            std::thread([this, work = std::move(work), done = std::move(done)]() mutable {
+                Error e;
+                auto res = work(e);
+                QMetaObject::invokeMethod(this, [done = std::move(done), e, res]() mutable { done(e, res); }, Qt::QueuedConnection);
+            }).detach();
+        };
+
+        const Destination dest = makeDest(server.url(), rootFolderId, QStringLiteral("acct-perm-001"));
+
+        if (!hasBuiltInOAuthClient()) {
+            Error setupErr;
+            bool done = false;
+            provider.setup(QStringLiteral("connectAccount"), dest, {}, bg,
+                           [&](Error e, QJsonObject) { setupErr = e; done = true; }, {}, {});
+            PUTGD_TRY_VERIFY(done);
+            QCOMPARE(setupErr.code, QStringLiteral("gdrive_client_required"));
+            return;
+        }
+
+        // Built-in OAuth client compiled in: connectAccount without stored oauthClientJson
+        // must launch putgd-gdrive-worker and emit a valid Google signIn URL carrying client_id
+        // (and never client_secret), then cancel cleanly.
+        QUrl capturedAuthUrl;
+        Error setupErr;
+        bool done = false;
+        auto cancel = std::make_shared<std::atomic_bool>(false);
+        provider.setup(
+            QStringLiteral("connectAccount"), dest, {}, bg,
+            [&](Error e, QJsonObject) { setupErr = e; done = true; },
+            [&](const QJsonObject& ev) {
+                if (ev["event"].toString() == QLatin1String("signIn") && !capturedAuthUrl.isValid()) {
+                    capturedAuthUrl = QUrl(ev["url"].toString(), QUrl::StrictMode);
+                    cancel->store(true);
+                }
+            },
+            cancel);
+        PUTGD_TRY_VERIFY(done);
+        QVERIFY(capturedAuthUrl.isValid());
+        QCOMPARE(capturedAuthUrl.scheme(), QStringLiteral("https"));
+        QCOMPARE(capturedAuthUrl.host(), QStringLiteral("accounts.google.com"));
+        const QUrlQuery authQuery(capturedAuthUrl);
+        const QString builtInClientId = authQuery.queryItemValue(QStringLiteral("client_id"), QUrl::FullyDecoded);
+        QVERIFY(!builtInClientId.isEmpty());
+        QVERIFY(!authQuery.hasQueryItem(QStringLiteral("client_secret")));
+        QVERIFY2(setupErr.code == QLatin1String("cancelled") || setupErr.code == QLatin1String("gdrive_signin_cancelled"),
+                 qPrintable(setupErr.code));
+
+        // Refreshing an expired session without stored oauthClientJson must send the worker's
+        // built-in client_id and client_secret to the token endpoint and succeed.
+        QVERIFY(server.adminPost(QStringLiteral("/__admin/config"),
+                                 {{"acceptAnyNonEmptyClient", true},
+                                  {"seedSession", QJsonObject{
+                                      {"accessToken", QStringLiteral("ya29.builtin-old")},
+                                      {"refreshToken", QStringLiteral("1//builtin-rt")}}}}));
+        OAuthSession session;
+        session.accessToken = QStringLiteral("ya29.builtin-old");
+        session.refreshToken = QStringLiteral("1//builtin-rt");
+        session.expiresAt = 1; // Expired -> triggers preemptive refresh via putgd-gdrive-worker
+        session.clientId = builtInClientId;
+        session.tokenUri = server.url() + QStringLiteral("/token");
+        session.revokeUri = server.url() + QStringLiteral("/revoke");
+        session.accountId = QStringLiteral("acct-perm-001");
+        session.accountName = QStringLiteral("Alex Synthetic");
+        session.apiOrigin = canonicalApiUrl(dest.settings);
+        Credentials creds;
+        creds.values.insert(oauthSessionKey(), serializeOAuthSession(session));
+        store.setSession(dest.profileId, creds);
+
+        NameCheck check;
+        provider.checkName(dest, QStringLiteral("builtin-refresh-check.txt"), [&](NameCheck n) { check = n; });
+        QVERIFY2(!check.error, qPrintable(check.error.code + ": " + check.error.message));
+        QCOMPARE(check.status, QStringLiteral("absent"));
+        const auto state = server.adminGet(QStringLiteral("/__admin/state"));
+        QCOMPARE(state["lastTokenClientId"].toString(), builtInClientId);
+        QCOMPARE(state["lastTokenHadSecret"].toBool(), true);
+    }
 };
 
 QTEST_GUILESS_MAIN(GDriveIntegrationTest)

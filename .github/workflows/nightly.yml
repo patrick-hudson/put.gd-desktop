@@ -86,6 +86,9 @@ jobs:
     with:
       release_tag: ${{ needs.plan.outputs.tag }}
       reuse_source_ci: true
+    secrets:
+      PUTGD_GDRIVE_OAUTH_CLIENT_ID: ${{ secrets.PUTGD_GDRIVE_OAUTH_CLIENT_ID }}
+      PUTGD_GDRIVE_OAUTH_CLIENT_SECRET: ${{ secrets.PUTGD_GDRIVE_OAUTH_CLIENT_SECRET }}
 
   publish:
     needs: [plan, ci]
