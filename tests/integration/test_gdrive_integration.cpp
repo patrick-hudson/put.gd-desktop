@@ -971,12 +971,12 @@ private slots:
                        [&](Error e, QJsonObject r) { signOutErr = e; signOutRes = r; }, {}, {}, {},
                        [](const QString&, const QString&, const QString&) { return false; },
                        [](const QString&, const QJsonObject&) { return true; },
-                       [&](const QString& pid, const QJsonObject& expectedRef, const QJsonObject& newRef) -> Error {
+                       [&](const QString& pid, const QJsonObject& expectedRef, const QJsonObject& newRef) -> Result {
                            if (expectedRef != kcRef)
-                               return {QStringLiteral("config_conflict"), QStringLiteral("mismatch"), {}};
+                               return {{QStringLiteral("config_conflict"), QStringLiteral("mismatch"), {}}, false, false};
                            detachedPid = pid;
                            detachedKeepClientRef = newRef;
-                           return {};
+                           return {{}, true, true};
                        });
         QVERIFY2(!signOutErr, qPrintable(signOutErr.message));
         QCOMPARE(detachedPid, dest.profileId);
@@ -1007,11 +1007,11 @@ private slots:
                        [&](Error e, QJsonObject r) { signOutErr = e; signOutRes = r; }, {}, {}, {},
                        [](const QString&, const QString&, const QString&) { return false; },
                        [](const QString&, const QJsonObject&) { return true; },
-                       [&](const QString&, const QJsonObject& expectedRef, const QJsonObject& newRef) -> Error {
+                       [&](const QString&, const QJsonObject& expectedRef, const QJsonObject& newRef) -> Result {
                            if (expectedRef != kcRef)
-                               return {QStringLiteral("config_conflict"), QStringLiteral("mismatch"), {}};
+                               return {{QStringLiteral("config_conflict"), QStringLiteral("mismatch"), {}}, false, false};
                            detachedEraseRef = newRef;
-                           return {};
+                           return {{}, true, true};
                        });
         QVERIFY2(!signOutErr, qPrintable(signOutErr.message));
         QCOMPARE(detachedEraseRef["mode"].toString(), QStringLiteral("session"));
@@ -1562,6 +1562,21 @@ private slots:
             QCOMPARE(ledger.detail(QStringLiteral("hist-item2"))["receipt"].toObject()["destination"].toObject(),
                      originalReceiptJson["destination"].toObject());
             QVERIFY(!ledger.detail(QStringLiteral("hist-item2"))["linkAvailable"].toBool());
+
+            // S4: if the replacement destination gd-b changes folderId, re-validation against the
+            // original recorded receipt rejects it instead of bypassing the folder check via gd-b's ID.
+            auto movedSettings = gdSettings;
+            movedSettings["folderId"] = QStringLiteral("moved-folder-999");
+            doc["profiles"] = QJsonArray{
+                QJsonObject{{"id", QStringLiteral("gd-b")}, {"label", QStringLiteral("Drive B Moved")},
+                            {"provider", providerId}, {"settings", movedSettings}, {"credentials", refB}}};
+            QVERIFY(!settings.save(doc, settings.revision()).error);
+            ShareResult movedShare;
+            gdrive->share({QStringLiteral("sh-moved"), QStringLiteral("inspect"),
+                           StorageReceipt::fromJson(originalReceiptJson), {}, {}, {}},
+                          [](const QJsonObject&, std::function<void(Error)> ack) { ack({}); },
+                          [&](ShareResult r) { movedShare = r; });
+            QCOMPARE(movedShare.error.code, QStringLiteral("credential_setup_required"));
         }
 
         // ------------------------------------------------------------------
@@ -1615,12 +1630,12 @@ private slots:
                 {}, // Let detachReference catch the binding conflict after save completes.
                 [](const QString&, const QString&, const QString&) { return false; },
                 [](const QString&, const QJsonObject&) { return true; },
-                [&](const QString& pid, const QJsonObject& expectedRef, const QJsonObject& newRef) -> Error {
+                [&](const QString& pid, const QJsonObject& expectedRef, const QJsonObject& newRef) -> Result {
                     auto curDoc = settings.document();
                     const auto rev = settings.revision();
                     if (auto err = GDriveProvider::detachProfileInDocument(curDoc, pid, expectedRef, sObj["apiUrl"], newRef))
-                        return err;
-                    return settings.save(curDoc, rev).error;
+                        return {err, false, false};
+                    return settings.save(curDoc, rev);
                 });
 
             // Save is now suspended; another settings save replaces gd-a's credential reference & account.
@@ -1646,6 +1661,28 @@ private slots:
             QCOMPARE(afterProfile["settings"].toObject()["accountId"].toString(), QStringLiteral("acct-new-777"));
             QCOMPARE(store.erasedRefs.size(), 1);
             QVERIFY(store.erasedRefs.first().startsWith(QStringLiteral("putgd/gdrive/gd-a-")));
+
+            // S5: when detachReference reports Result::written == true alongside a read-back error,
+            // completeDetach MUST NOT erase the newly written detached keychain entry (since config on disk now references it).
+            store.erasedRefs.clear();
+            QJsonObject writtenDetachedRef;
+            Error readBackErr;
+            bool readBackDone = false;
+            provider.setup(
+                QStringLiteral("signOut"), destA, {{"eraseAll", false}}, asyncBg,
+                [&](Error e, QJsonObject) { readBackErr = e; readBackDone = true; }, {}, {},
+                {},
+                [](const QString&, const QString&, const QString&) { return false; },
+                [](const QString&, const QJsonObject&) { return true; },
+                [&](const QString&, const QJsonObject&, const QJsonObject& newRef) -> Result {
+                    writtenDetachedRef = newRef;
+                    return {{QStringLiteral("settings_reload_failed"), QStringLiteral("read-back failed"), {}}, true, true};
+                });
+            PUTGD_TRY_VERIFY(readBackDone);
+            QCOMPARE(readBackErr.code, QStringLiteral("settings_reload_failed"));
+            QCOMPARE(readBackErr.details["destinationWritten"].toBool(), true);
+            QVERIFY(store.erasedRefs.isEmpty());
+            QVERIFY(store.backing.contains(writtenDetachedRef["reference"].toString()));
         }
 
         // ------------------------------------------------------------------
@@ -1723,6 +1760,43 @@ private slots:
             for (const auto& v : st["revokedTokens"].toArray()) revoked.append(v.toString());
             QVERIFY2(revoked.contains(rotatedRt), qPrintable(QStringLiteral("Expected rotated RT to be revoked, got: ") + revoked.join(',')));
             QVERIFY(!revoked.contains(rt1));
+
+            // S1: if an in-flight token rotation does NOT settle before sign-out's settle timeout,
+            // sign-out MUST fail with gdrive_signout_busy without revoking the superseded token or discarding credentials.
+            const QString rtSlow = QStringLiteral("1//rt-item4-slow");
+            const QString atSlow = QStringLiteral("ya29.at-item4-slow");
+            QVERIFY(server.adminPost(QStringLiteral("/__admin/config"),
+                                     {{"seedSession", QJsonObject{{"refreshToken", rtSlow}, {"accessToken", atSlow}}},
+                                      {"rotateRefreshNext", true},
+                                      {"holdNextRefresh", true}}));
+            Destination slowDest = dest;
+            slowDest.settings["requestTimeoutMs"] = 1000; // 1s settle timeout
+            store.putBacked(QStringLiteral("putgd/gdrive/item4"),
+                            makeCreds(makeSession(rtSlow, atSlow, 1), server.clientJson()),
+                            true, slowDest.profileId);
+            const int revokedBeforeSlow = server.adminGet(QStringLiteral("/__admin/state"))["revokedTokens"].toArray().size();
+
+            std::atomic_bool slowRefreshDone{false};
+            std::thread slowWorker([&] {
+                provider.checkName(slowDest, QStringLiteral("slow-rotation.txt"), [&](NameCheck) { slowRefreshDone.store(true); });
+            });
+            PUTGD_TRY_VERIFY(server.adminGet(QStringLiteral("/__admin/state"))["refreshWaiting"].toBool());
+
+            Error busyErr;
+            bool busyDone = false;
+            provider.setup(QStringLiteral("signOut"), slowDest, {}, asyncBg,
+                           [&](Error e, QJsonObject) { busyErr = e; busyDone = true; }, {}, {});
+            PUTGD_TRY_VERIFY_WITH_TIMEOUT(busyDone, 5000);
+            QCOMPARE(busyErr.code, QStringLiteral("gdrive_signout_busy"));
+            QCOMPARE(server.adminGet(QStringLiteral("/__admin/state"))["revokedTokens"].toArray().size(), revokedBeforeSlow);
+            QVERIFY(store.cached(slowDest.profileId, kcRef).has_value()); // Credentials NOT discarded!
+
+            // Release the held refresh and verify rotation completes cleanly without losing the rotated token.
+            QVERIFY(server.adminPost(QStringLiteral("/__admin/releaseRefresh"), {}));
+            PUTGD_TRY_VERIFY(slowRefreshDone.load());
+            slowWorker.join();
+            const QString slowRotatedRt = server.adminGet(QStringLiteral("/__admin/state"))["lastRotatedRefreshToken"].toString();
+            QCOMPARE(parseOAuthSessionJson(store.cached(slowDest.profileId, kcRef)->values.value(oauthSessionKey()))->refreshToken, slowRotatedRt);
         }
 
         // ------------------------------------------------------------------
@@ -1895,6 +1969,55 @@ private slots:
             const auto finalSession = parseOAuthSessionJson(finalCreds->values.value(oauthSessionKey()));
             QVERIFY(finalSession.has_value());
             QCOMPARE(finalSession->refreshToken, QStringLiteral("1//rt-item6-rotated")); // Rotated token preserved!
+
+            // S2 (opposite commit order): client-only save commits FIRST while a refresh rotation is in flight;
+            // when Google returns the rotated token, GDriveProvider rebases onto the newer generation + new client JSON
+            // so neither the new client JSON nor the rotated refresh token is lost!
+            GDriveProvider provider6(store);
+            const QString rtOrder2 = QStringLiteral("1//rt-item6-order2");
+            const QString atOrder2 = QStringLiteral("ya29.at-item6-order2");
+            QVERIFY(server.adminPost(QStringLiteral("/__admin/config"),
+                                     {{"seedSession", QJsonObject{{"refreshToken", rtOrder2}, {"accessToken", atOrder2}}},
+                                      {"rotateRefreshNext", true},
+                                      {"holdNextRefresh", true}}));
+            store.putBacked(QStringLiteral("putgd/gdrive/item6"),
+                            makeCreds(makeSession(rtOrder2, atOrder2, 1), server.clientJson()),
+                            true, QStringLiteral("gd-6"));
+            Destination dest6{providerId, QStringLiteral("gd-6"), settings.revision(), sObj, kcRef};
+            NameCheck order2Check;
+            std::atomic_bool order2Done{false};
+            std::thread order2Thread([&] {
+                provider6.checkName(dest6, QStringLiteral("order2-rebase.txt"), [&](NameCheck n) {
+                    order2Check = n;
+                    order2Done.store(true);
+                });
+            });
+            PUTGD_TRY_VERIFY(server.adminGet(QStringLiteral("/__admin/state"))["refreshWaiting"].toBool());
+
+            // Commit client-only save C2 while /token rotation is still in flight (advances generation G1 -> G2).
+            QString setupId2;
+            Error startErr2;
+            setup.start(QStringLiteral("storeCredentials"), QStringLiteral("gd-6"), settings.revision(),
+                        {{"values", QJsonObject{{oauthClientKey(), c2}}}},
+                        [&](Error e, QJsonObject r) { startErr2 = e; setupId2 = r["setupId"].toString(); });
+            QVERIFY2(!startErr2, qPrintable(startErr2.code + ": " + startErr2.message));
+            PUTGD_TRY_VERIFY([&] {
+                QJsonObject job;
+                setup.inspect(setupId2, [&](Error, QJsonObject j) { job = j; });
+                return job["state"].toString() == QLatin1String("completed");
+            }());
+            QCOMPARE(store.cached(QStringLiteral("gd-6"), kcRef)->values.value(oauthClientKey()), c2);
+
+            // Release the in-flight rotation -> must rebase onto G2 + C2 instead of discarding the rotated token!
+            QVERIFY(server.adminPost(QStringLiteral("/__admin/releaseRefresh"), {}));
+            PUTGD_TRY_VERIFY(order2Done.load());
+            order2Thread.join();
+            QVERIFY2(!order2Check.error, qPrintable(order2Check.error.code + ": " + order2Check.error.message));
+            const QString order2RotatedRt = server.adminGet(QStringLiteral("/__admin/state"))["lastRotatedRefreshToken"].toString();
+            const auto afterOrder2 = store.cached(QStringLiteral("gd-6"), kcRef);
+            QVERIFY(afterOrder2.has_value());
+            QCOMPARE(afterOrder2->values.value(oauthClientKey()), c2);
+            QCOMPARE(parseOAuthSessionJson(afterOrder2->values.value(oauthSessionKey()))->refreshToken, order2RotatedRt);
         }
 
         // ------------------------------------------------------------------
@@ -1932,6 +2055,16 @@ private slots:
             QCOMPARE(st1["filesListCount"].toInt(), listBefore);
             QCOMPARE(parseOAuthSessionJson(store.cached(dest.profileId, kcRef)->values.value(oauthSessionKey()))->refreshToken, rt1);
 
+            // S2: an explicit unlock() (and/or client-only save) while a rotated token is pending persistence
+            // advances the cache generation without changing the underlying session — pending persistence MUST
+            // survive and persist RT2 cleanly without re-exchanging the superseded RT1!
+            {
+                bool unlocked = false;
+                Error unlockErr;
+                store.unlock(dest.profileId, kcRef, [&](Error e) { unlockErr = e; unlocked = true; });
+                PUTGD_TRY_VERIFY(unlocked);
+                QVERIFY2(!unlockErr, qPrintable(unlockErr.message));
+            }
             // Next call: keychain is healthy again -> persists pending RT2 WITHOUT calling /token with superseded RT1!
             NameCheck retryOk;
             provider.checkName(dest, QStringLiteral("item7-recovered.txt"), [&](NameCheck n) { retryOk = n; });

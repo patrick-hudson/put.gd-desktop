@@ -48,7 +48,9 @@ public:
     using SharedReferenceCheck = std::function<bool(const QString& profileId, const QJsonObject& credentialReference)>;
     // Detaches a signing-out destination from a shared keychain reference by verifying the profile
     // still holds expectedReference before giving it newReference and clearing bound account/folder settings.
-    using DetachReference = std::function<Error(const QString& profileId, const QJsonObject& expectedReference, const QJsonObject& newReference)>;
+    // Returns Result so callers can tell an uncommitted error from a write that succeeded on disk
+    // before read-back failed (Result::written).
+    using DetachReference = std::function<Result(const QString& profileId, const QJsonObject& expectedReference, const QJsonObject& newReference)>;
 
     // Verifies that profileId in a settings document still holds expectedReference and expectedApiUrl
     // before replacing its credential reference with newReference and clearing account/folder metadata.
@@ -98,16 +100,17 @@ private:
     };
 
     static QString credentialKey(const Destination& destination);
+    static bool pendingMatchesSession(const PendingRotation& pending, const gdrive::OAuthSession& cachedSession);
     void clearLiveSession(const QString& key, std::optional<quint64> expectedGen = std::nullopt);
-    bool hasPendingRotation(const QString& key, quint64 generation) const;
+    bool hasPendingRotation(const QString& key, const gdrive::OAuthSession& cachedSession) const;
     bool acquireRefreshSlot(const QString& key, Error& error);
     void releaseRefreshSlot(const QString& key);
     bool hasRefreshInFlight(const QString& key) const;
     bool isSigningOut(const QString& key) const;
     std::shared_ptr<void> enterSignOut(const QString& key);
-    void waitForRefreshToSettle(const QString& key);
+    bool waitForRefreshToSettle(const QString& key, int timeoutMs);
     bool applyUpdatedSession(const QString& key, const Destination& destination, quint64& generationInOut,
-                             const QString& oauthClientJson, const gdrive::OAuthSession& previous,
+                             QString& oauthClientJsonInOut, const gdrive::OAuthSession& previous,
                              const gdrive::OAuthSession& updated, Error& error);
 
     QJsonObject invokeWorker(const QString& method, const Destination&, QJsonObject params, Error&,

@@ -637,11 +637,11 @@ int main(int argc,char* argv[]) {
     }
     return false;
    };
-   const putgd::GDriveProvider::DetachReference detachReference=[&settings,expectedApiUrl=destination.settings["apiUrl"]](const QString& profileId,const QJsonObject& expectedRef,const QJsonObject& newRef) -> putgd::Error {
+   const putgd::GDriveProvider::DetachReference detachReference=[&settings,expectedApiUrl=destination.settings["apiUrl"]](const QString& profileId,const QJsonObject& expectedRef,const QJsonObject& newRef) -> putgd::Result {
     auto doc=settings.document();
     const auto rev=settings.revision();
-    if(auto err=putgd::GDriveProvider::detachProfileInDocument(doc,profileId,expectedRef,expectedApiUrl,newRef))return err;
-    return settings.save(doc,rev).error;
+    if(auto err=putgd::GDriveProvider::detachProfileInDocument(doc,profileId,expectedRef,expectedApiUrl,newRef))return {err,false,false};
+    return settings.save(doc,rev);
    };
    const putgd::GDriveProvider::Background background=[&operations](auto work,auto done){operations.background(std::move(work),std::move(done));};
    if(kind!="testDestination"){

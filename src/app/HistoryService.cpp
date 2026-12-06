@@ -196,36 +196,34 @@ QJsonObject HistoryService::copyableLink(const QString& id,Error& e) {
 void HistoryService::unlockLinkCredentials(const QString& id,JsonReply reply) {
  detail(id,[this,reply](Error e,QJsonObject data){
   if(e){reply(e,{});return;}
-  auto receipt=StorageReceipt::fromJson(data["receipt"].toObject());
+  const auto receipt=StorageReceipt::fromJson(data["receipt"].toObject());
   auto provider=operations_.providers().find(receipt.destination.providerId);
-  if(!data["linkRefreshable"].toBool()||!provider){reply({"credential_setup_required","Credentials for this destination are unavailable. Restore them in Destinations.",{}},{});return;}
-  if(const auto serving=servingProfileForReceipt(receipt,currentProfiles());!serving.isEmpty()) {
-   receipt.destination.profileId=serving["id"].toString();
-   receipt.destination.credentialReference=serving["credentials"].toObject();
-  } else if(receipt.destination.providerId==QLatin1String("google-drive")) {
-   reply({"credential_setup_required","This file's destination was removed. Add a destination for the same Google Drive account and folder to unlock its credentials.",{{"profileId",receipt.destination.profileId}}},{});return;
-  }
-  if(receipt.destination.credentialReference["mode"]!="keychain"){reply({"credential_setup_required","Credentials for this destination are unavailable. Restore them in Destinations.",{}},{});return;}
+  if(!data["linkRefreshable"].toBool()||!provider||receipt.destination.credentialReference["mode"]!="keychain"){reply({"credential_setup_required","Credentials for this destination are unavailable. Restore them in Destinations.",{}},{});return;}
   provider->unlockLinkCredentials(receipt,[reply](Error e){reply(e,{{"unlocked",!e}});});
  });
 }
 // The saved keychain credentials of the destination a stored item went to, as its
-// receipt names them (or its validated replacement destination when re-added): what a
+// receipt names them (or, for Google Drive, its validated replacement destination when
+// re-added, resolved by the provider against the original recorded receipt): what a
 // deletion, sharing change, or link refresh of that item needs (#1753, #2349).
 void HistoryService::unlockItemCredentials(const QString& id,JsonReply reply) {
  detail(id,[this,reply](Error e,QJsonObject data){
   if(e){reply(e,{});return;}
-  auto receipt=StorageReceipt::fromJson(data["receipt"].toObject());
+  const auto receipt=StorageReceipt::fromJson(data["receipt"].toObject());
   auto provider=operations_.providers().find(receipt.destination.providerId);
   if(receipt.validate()||!provider){reply({"provider_unavailable","Destination is unavailable. Restore access to it in Destinations.",{}},{});return;}
-  if(const auto serving=servingProfileForReceipt(receipt,currentProfiles());!serving.isEmpty()) {
-   receipt.destination.profileId=serving["id"].toString();
-   receipt.destination.credentialReference=serving["credentials"].toObject();
-  } else if(receipt.destination.providerId==QLatin1String("google-drive")) {
-   reply({"credential_setup_required","This file's destination was removed. Add a destination for the same Google Drive account and folder to unlock its credentials.",{{"profileId",receipt.destination.profileId}}},{});return;
+  QString replyProfileId=receipt.destination.profileId;
+  QJsonObject activeRef=receipt.destination.credentialReference;
+  if(receipt.destination.providerId==QLatin1String("google-drive")) {
+   const auto serving=servingProfileForReceipt(receipt,currentProfiles());
+   if(serving.isEmpty()) {
+    reply({"credential_setup_required","This file's destination was removed. Add a destination for the same Google Drive account and folder to unlock its credentials.",{{"profileId",receipt.destination.profileId}}},{});return;
+   }
+   replyProfileId=serving["id"].toString();
+   activeRef=serving["credentials"].toObject();
   }
-  if(receipt.destination.credentialReference["mode"]!="keychain"){reply({"credential_setup_required","This file's destination used credentials for one session only. Enter them again in Destinations.",{{"profileId",receipt.destination.profileId}}},{});return;}
-  provider->unlockLinkCredentials(receipt,[reply,profileId=receipt.destination.profileId](Error e){reply(e,{{"unlocked",!e},{"profileId",profileId}});});
+  if(activeRef["mode"]!="keychain"){reply({"credential_setup_required","This file's destination used credentials for one session only. Enter them again in Destinations.",{{"profileId",replyProfileId}}},{});return;}
+  provider->unlockLinkCredentials(receipt,[reply,profileId=replyProfileId](Error e){reply(e,{{"unlocked",!e},{"profileId",profileId}});});
  });
 }
 void HistoryService::copyLink(const QString& id,JsonReply reply,const QString& format) {
@@ -557,32 +555,23 @@ void HistoryService::recordStoppedSharing(QJsonObject doc,const Error& error){
 void HistoryService::runSharing(QJsonObject doc,std::shared_ptr<std::atomic_bool> cancelled){
  const auto path=operations_.databasePath(),id=doc["id"].toString();
  operations_.background([this,path,doc,cancelled](Error& e) mutable {
-  HistoryStore store(path);
-  const auto recorded=StorageReceipt::fromJson(doc["receipt"].toObject());
-  auto activeReceipt=recorded;
-  auto provider=operations_.providers().find(recorded.destination.providerId);
+  HistoryStore store(path);auto receipt=StorageReceipt::fromJson(doc["receipt"].toObject());auto provider=operations_.providers().find(receipt.destination.providerId);
   if(!provider){e={"provider_unavailable","Destination is unavailable. Restore access to it in Destinations.",{}};return doc;}
-  auto lock=operations_.objectLock(recorded.destination,recorded.objectReference,{});std::unique_lock guard(*lock);
+  auto lock=operations_.objectLock(receipt.destination,receipt.objectReference,{});std::unique_lock guard(*lock);
   doc["state"]="running";if((e=store.saveSharing(doc)))return doc;
-  const auto serving=servingProfileForReceipt(recorded,currentProfiles());
-  if(recorded.destination.providerId==QLatin1String("google-drive")&&serving.isEmpty()){
+  // Pass the original recorded receipt to the provider without rewriting profileId, so Google Drive
+  // resolves and revalidates any re-added replacement against the recorded (apiUrl, accountId, folderId).
+  if(receipt.destination.providerId==QLatin1String("google-drive")&&servingProfileForReceipt(receipt,currentProfiles()).isEmpty()){
    doc["state"]="completed";doc["status"]="failed";
-   auto failedReceipt=recorded;failedReceipt.directUrl.clear();doc["receipt"]=failedReceipt.toJson();
+   auto failedReceipt=receipt;failedReceipt.directUrl.clear();doc["receipt"]=failedReceipt.toJson();
    doc["error"]=Error{"destination_removed","This file's destination was removed. Add a destination for the same Google Drive account and folder to manage its share link.",{{"historyId",doc["historyId"]}}}.toJson();
    e=store.saveSharing(doc);return doc;
   }
-  if(!serving.isEmpty()){
-   activeReceipt.destination.profileId=serving["id"].toString();
-   activeReceipt.destination.credentialReference=serving["credentials"].toObject();
-  }
   auto checkpoint=[path,&doc](const QJsonObject& progress,std::function<void(Error)> ack){auto proposed=doc;proposed["progress"]=progress;HistoryStore durable(path);const auto error=durable.saveSharing(proposed);if(!error)doc=std::move(proposed);ack(error);};
-  ShareRequest request{doc["id"].toString(),doc["action"].toString(),activeReceipt,doc["options"].toObject(),doc["progress"].toObject(),cancelled};
+  ShareRequest request{doc["id"].toString(),doc["action"].toString(),receipt,doc["options"].toObject(),doc["progress"].toObject(),cancelled};
   auto result=awaitProvider<ShareResult>([&](auto cb){provider->share(request,checkpoint,cb);});
-  if(!shareResultMatchesReceipt(result,activeReceipt)){
-   result.status="unknown";result.receipt=recorded;result.expiresAt.clear();result.error={"share_identity_changed","Couldn't confirm that the share link belongs to this uploaded file.",{}};
-  }else{
-   // Keep the stored receipt's original destination untouched even when executed through a re-added replacement.
-   result.receipt.destination=recorded.destination;
+  if(!shareResultMatchesReceipt(result,receipt)){
+   result.status="unknown";result.receipt=receipt;result.expiresAt.clear();result.error={"share_identity_changed","Couldn't confirm that the share link belongs to this uploaded file.",{}};
   }
   if(!result.expiresAt.isEmpty())doc["expiresAt"]=result.expiresAt;
   if(result.status!="shared")result.receipt.directUrl.clear();
