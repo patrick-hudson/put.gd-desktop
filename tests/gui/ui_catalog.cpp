@@ -1335,7 +1335,17 @@ int main(int argc,char** argv){
    if(!waitUntil([&]{return window.settings()->flushAutosave()&&resolved->text().endsWith("id_deploy");}))return 2;
    if(!save("settings-sftp-sign-in",scrollPose(destinationScroll,window.findChild<QWidget*>("credentialsEditor"),40)))return 2;
    keyFile->clear();emit keyFile->editingFinished();if(!waitUntil([&]{return window.settings()->flushAutosave();}))return 2;
-  }provider->setCurrentIndex(provider->findData("s3"));if(!waitUntil([&]{return window.settings()->flushAutosave();}))return 2;
+  }
+  // #2339: the Google Cloud Storage form: public bucket + custom domain and V4 signed link mode.
+  {
+   provider->setCurrentIndex(provider->findData("gcs"));
+   if(!waitUntil([&]{return window.settings()->flushAutosave()&&window.findChild<QPushButton*>("gcsImportKey")->isVisible();}))return 2;
+   auto* bucket=window.findChild<QLineEdit*>("s3Bucket");bucket->setText("example-shots");emit bucket->editingFinished();
+   auto* domain=window.findChild<QLineEdit*>("s3PublicUrlBase");domain->setText("https://i.example.test");emit domain->editingFinished();
+   if(!waitUntil([&]{return window.settings()->flushAutosave();}))return 2;
+   destinationScroll->verticalScrollBar()->setValue(0);if(!save("settings-gcs"))return 2;
+  }
+  provider->setCurrentIndex(provider->findData("s3"));if(!waitUntil([&]{return window.settings()->flushAutosave();}))return 2;
  }
  // #1361: the custom uploader form: new, filled from an imported .sxcu with its token
  // masked, and with its values stored for the session. The token is synthetic.

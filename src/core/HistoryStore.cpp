@@ -37,6 +37,8 @@ QJsonObject publicRecord(QJsonObject data) {
  data["linkAvailable"]=available&&!(expires.isValid()&&expires<=QDateTime::currentDateTimeUtc());
  // #2079: the link to copy, open and show as a QR code: with an encrypted link's key after #.
  data["link"]=data["linkAvailable"].toBool()?OperationItem::recordLink(data):QString();
+ // Keep provider upload journals (such as GCS resumable session URIs) private to internal recovery.
+ data.remove("uploadJournal");
  if(data.contains("encrypt")) {
   auto encrypt=data["encrypt"].toObject();auto page=encrypt["page"].toObject();page.remove("path");encrypt["page"]=page;
   if(encrypt.contains("data")){auto part=encrypt["data"].toObject();auto file=part["artifact"].toObject();file.remove("path");part["artifact"]=file;part.remove("uploadJournal");encrypt["data"]=part;}

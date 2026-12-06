@@ -92,7 +92,7 @@ REVIEW_EDIT_KINDS = {'cut', 'cover', 'trim'}
 # The timeline's zoom ladder depends on the recording (inspect's timeline.zoomLevels); the window checks the level.
 REVIEW_SPEEDS = {0.5, 1, 2, 4}
 # The put.gd window's file choosers (#259) and the actions on each.
-FILE_DIALOGS = {'editImage', 'historySaveAs', 'outputFolder', 'diagnosticsFolder', 'sftpKey', 'uploadFiles', 'albumImages'}
+FILE_DIALOGS = {'editImage', 'historySaveAs', 'outputFolder', 'diagnosticsFolder', 'sftpKey', 'gcsKey', 'uploadFiles', 'albumImages'}
 FILE_DIALOG_ACTIONS = {'open', 'inspect', 'cancel'}
 HISTORY_ACTIONS = {'inspect', 'copyDeletionDetails', 'retryLoading', 'clearFilters', 'select', 'clearSelection', 'openDetails', 'closeDetails', 'toggleDetails',
                    'nextPage', 'previousPage', 'goToPage', 'setFilter', 'removeFilter', 'showCategory', 'setView', 'copySelectedLinks', 'copySelectedMarkdown', 'finishShareLink', 'deleteSelected',
@@ -1511,6 +1511,29 @@ def create_server(adapter: CliAdapter) -> MCPServer:
             if item is not None:
                 params[key] = item
         return await adapter.call('ui.sftpDestination', params)
+
+    @server.tool(annotations=effect)
+    async def drive_gcs_destination(action: str, field: str = OMITTED, value: str = OMITTED, label: str = OMITTED,
+                                    profile_id: str = OMITTED) -> Json:
+        """Drive the Google Cloud Storage destination form in the open Destinations page as a user does (#2339). Each action takes only its own fields; omit the others (null is refused). inspect (optional profile_id) reads the form: bucket, objectPrefix, linkMode (public or signed), linkValidityDays (1–7), publicUrlBase, storageClass (DEFAULT, STANDARD, NEARLINE, COLDLINE, ARCHIVE), connectTimeoutMs, requestTimeoutMs, advancedOpen, exampleLink, hasKeyInput, keyInputValid, keyFromFile, keyStored, keyStoredKnown, keyProblem, keyChooser, saved, setupRunning and status. set (field, value, optional profile_id) sets bucket, objectPrefix, linkMode, linkValidityDays, publicUrlBase, storageClass, connectTimeoutMs, requestTimeoutMs or advanced (open|closed). test (optional profile_id) presses Test upload and link. store (optional profile_id) presses Save to keychain or Use for this session for a Service Account JSON key a person imported or pasted into the form; no credential value travels through this tool. add (label) adds a Google Cloud Storage destination with that name. ui.fileDialog dialog gcsKey opens its Import key file… chooser. Open Destinations first (ui.show destinations)."""
+        allowed = {'inspect': {'profile_id'}, 'set': {'field', 'value', 'profile_id'}, 'test': {'profile_id'},
+                   'store': {'profile_id'}, 'add': {'label'}}
+        field_names = {'bucket', 'objectPrefix', 'linkMode', 'linkValidityDays', 'publicUrlBase',
+                       'storageClass', 'connectTimeoutMs', 'requestTimeoutMs', 'advanced'}
+        given = {name for name, item in (('field', field), ('value', value), ('label', label), ('profile_id', profile_id)) if item is not OMITTED}
+        field, value, label, profile_id = (None if item is OMITTED else item for item in (field, value, label, profile_id))
+        if (action not in allowed or not given <= allowed[action] or
+                (action == 'set' and (field not in field_names or value is None or (field == 'advanced' and value not in {'open', 'closed'}))) or
+                (action == 'add' and label is None) or
+                (value is not None and (not isinstance(value, str) or len(value) > 2048)) or
+                (label is not None and not identifier(label, 128)) or
+                (profile_id is not None and not identifier(profile_id, 64))):
+            return invalid()
+        params: Json = {'action': action}
+        for key, item in (('field', field), ('value', value), ('label', label), ('profileId', profile_id)):
+            if item is not None:
+                params[key] = item
+        return await adapter.call('ui.gcsDestination', params)
 
     @server.tool(annotations=read)
     async def inspect_proton_destination() -> Json:

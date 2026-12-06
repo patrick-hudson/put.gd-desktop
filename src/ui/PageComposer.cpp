@@ -48,7 +48,7 @@ using Ui::Space;using Ui::space;
 namespace {
 constexpr auto rowMime="application/x-putgd-page-row";
 QString service(const QString& provider){
- if(provider=="s3")return QStringLiteral("S3");if(provider=="cloudflare-r2")return QStringLiteral("Cloudflare R2");if(provider=="backblaze-b2")return QStringLiteral("Backblaze B2");
+ if(provider=="s3")return QStringLiteral("S3");if(provider=="cloudflare-r2")return QStringLiteral("Cloudflare R2");if(provider=="backblaze-b2")return QStringLiteral("Backblaze B2");if(provider=="gcs")return QStringLiteral("Google Cloud Storage");
  if(provider=="webdav")return QStringLiteral("WebDAV");if(provider=="sftp")return QStringLiteral("SFTP");if(provider=="custom-http")return QStringLiteral("Custom uploader");
  if(provider=="nextcloud")return QStringLiteral("Nextcloud");if(provider=="proton-drive")return QStringLiteral("Proton Drive");return provider;
 }

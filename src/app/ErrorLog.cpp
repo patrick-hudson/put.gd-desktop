@@ -36,6 +36,7 @@ QString providerName(const QString& provider) {
  if(provider=="nextcloud")return "Nextcloud";
  if(provider=="webdav")return "WebDAV";
  if(provider=="sftp")return "SFTP";
+ if(provider=="gcs")return "Google Cloud Storage";
  return provider;
 }
 }

@@ -33,9 +33,10 @@ public:
     QJsonObject completed(QJsonObject result) const;
 private:
     mutable std::mutex mutex_;
-    bool intent_ = false, multipartOpen_ = false, multipartFinished_ = false, largeOpen_ = false, largeFinished_ = false;
+    bool intent_ = false, multipartOpen_ = false, multipartFinished_ = false, largeOpen_ = false, largeFinished_ = false,
+         resumableOpen_ = false, resumableFinished_ = false;
     QJsonObject receipt_, cleanup_;
-    QString largeFileId_;
-    QJsonValue abort_, cancel_;
+    QString largeFileId_, resumableUploadId_;
+    QJsonValue abort_, cancel_, resumableCancel_;
 };
 }

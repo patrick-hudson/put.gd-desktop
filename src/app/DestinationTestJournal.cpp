@@ -40,7 +40,8 @@ QList<QJsonObject> receipts(const QJsonObject& checkpoint) {
 // Anything shaped like a Custom uploader's records vetoes the rewrite: its deletion URL may
 // carry a token the server needs, whatever the journal is labelled.
 QString journalProvider(const QJsonArray& checkpoints) {
-    static const QStringList savesDestination{"synthetic_upload_intent", "synthetic_multipart_intent", "synthetic_multipart_created", "synthetic_multipart_finished"};
+    static const QStringList savesDestination{"synthetic_upload_intent", "synthetic_multipart_intent", "synthetic_multipart_created", "synthetic_multipart_finished",
+                                              "synthetic_resumable_intent", "synthetic_resumable_started", "synthetic_resumable_finished"};
     QString saved;
     bool b2Receipts = true, anyReceipt = false;
     for (const auto& value : checkpoints) {
@@ -62,7 +63,7 @@ QString journalProvider(const QJsonArray& checkpoints) {
             b2Receipts = b2Receipts && !reference.value("fileId").toString().isEmpty() && !reference.value("bucketId").toString().isEmpty();
         }
     }
-    if (!saved.isEmpty()) return (saved == "s3" && !(anyReceipt && b2Receipts)) || saved == "backblaze-b2" ? saved : QString();
+    if (!saved.isEmpty()) return (saved == "s3" && !(anyReceipt && b2Receipts)) || saved == "backblaze-b2" || saved == "gcs" ? saved : QString();
     return anyReceipt && b2Receipts ? QStringLiteral("backblaze-b2") : QString();
 }
 }
@@ -128,6 +129,14 @@ void DestinationTestTrail::record(const QJsonObject& checkpoint) {
         // It names the file and the cancel's outcome on its own, even if the start record wasn't saved.
         largeOpen_ = false; largeFinished_ = true; cancel_ = checkpoint.value("cancel");
         if (!checkpoint.value("fileId").toString().isEmpty()) largeFileId_ = checkpoint.value("fileId").toString();
+    } else if (phase == "synthetic_resumable_intent") {
+        resumableOpen_ = true;
+    } else if (phase == "synthetic_resumable_started") {
+        resumableOpen_ = true;
+        resumableUploadId_ = checkpoint.value("uploadId").toString();
+    } else if (phase == "synthetic_resumable_finished") {
+        resumableOpen_ = false; resumableFinished_ = true; resumableCancel_ = checkpoint.value("cancel");
+        if (!checkpoint.value("uploadId").toString().isEmpty()) resumableUploadId_ = checkpoint.value("uploadId").toString();
     }
     // A cleanup checkpoint carries its target.
     if (checkpoint.value("target").isObject()) cleanup_ = checkpoint;
@@ -154,6 +163,9 @@ QJsonObject DestinationTestTrail::completed(QJsonObject result) const {
     if (!largeFileId_.isEmpty())
         result["largeFile"] = QJsonObject{{"start", "ok"}, {"fileId", largeFileId_}, {"cancel", largeFinished_ ? cancel_ : QJsonValue("unknown")}};
     else if (largeOpen_) result["largeFile"] = QJsonObject{{"start", "unknown"}};
+    if (!resumableUploadId_.isEmpty())
+        result["resumable"] = QJsonObject{{"start", "ok"}, {"uploadId", resumableUploadId_}, {"cancel", resumableFinished_ ? resumableCancel_ : QJsonValue("unknown")}};
+    else if (resumableOpen_) result["resumable"] = QJsonObject{{"start", "unknown"}};
     return result;
 }
 }
