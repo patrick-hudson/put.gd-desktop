@@ -35,6 +35,16 @@ namespace {
 constexpr qint64 maximumLine = 256 * 1024;
 worker::Stdio stdio{maximumLine, QStringLiteral("gcs")};
 auto& cancelled = stdio.cancelled;
+bool cancelShielded = false;
+bool isCancelled() { return !cancelShielded && cancelled.load(); }
+
+// Temporarily shields cleanup/abort requests from cancelling without ever clearing stdio.cancelled,
+// so cancellation arriving before or during cleanup is always preserved for the caller.
+struct CancelShield {
+    bool previous;
+    CancelShield() : previous(cancelShielded) { cancelShielded = true; }
+    ~CancelShield() { cancelShielded = previous; }
+};
 
 Error checkpoint(const QJsonObject& journal) { return stdio.checkpoint(journal); }
 Error stoppedError() {
@@ -276,7 +286,7 @@ public:
         QElapsedTimer clock;
         clock.start();
         QObject::connect(&poll, &QTimer::timeout, &loop, [&] {
-            if (cancelled.load() || (!isFileData && clock.elapsed() > deadline)) { out.aborted = true; reply->abort(); }
+            if (isCancelled() || (!isFileData && clock.elapsed() > deadline)) { out.aborted = true; reply->abort(); }
         });
         poll.start();
         if (!reply->isFinished()) loop.exec();
@@ -290,7 +300,7 @@ public:
             out.transport = true;
             const bool timedOut = !out.aborted &&
                                   (reply->error() == QNetworkReply::OperationCanceledError || reply->error() == QNetworkReply::TimeoutError);
-            out.detail = out.aborted ? (cancelled.load() ? QStringLiteral("cancelled") : QStringLiteral("deadline"))
+            out.detail = out.aborted ? (isCancelled() ? QStringLiteral("cancelled") : QStringLiteral("deadline"))
                        : timedOut ? QStringLiteral("the transfer timed out")
                                   : QStringLiteral("network error %1").arg(int(reply->error()));
         }
@@ -345,7 +355,7 @@ public:
         Response r;
         for (int attempt = 0; attempt < 3; ++attempt) {
             if (attempt) QThread::msleep(400 * attempt);
-            if (cancelled.load()) return stoppedError();
+            if (isCancelled()) return stoppedError();
             r = send("POST", QUrl(account_.tokenUri, QUrl::StrictMode),
                      {{"Content-Type", "application/x-www-form-urlencoded"}}, form);
             if (r.aborted || r.ok() || !(r.transport || r.status == 429 || r.status >= 500)) break;
@@ -400,7 +410,7 @@ public:
         QJsonObject details{{"requestStage", stage},
                             {"httpStatus", r.status},
                             {"serviceCode", known.contains(reason) ? reason : QStringLiteral("unclassified")}};
-        if (r.aborted && cancelled.load()) return {QStringLiteral("cancelled"), stoppedError().message, details};
+        if (r.aborted && isCancelled()) return {QStringLiteral("cancelled"), stoppedError().message, details};
         if (r.transport) {
             details["transport"] = r.detail;
             return {QStringLiteral("gcs_transport_unknown"),
@@ -663,9 +673,8 @@ private:
             return {QStringLiteral("gcs_journal_invalid"),
                     QStringLiteral("The saved resumable upload URI does not belong to this destination."), {}};
         }
-        const bool wasCancelled = cancelled.exchange(false);
+        CancelShield shield;
         const auto r = client_.apiCall("DELETE", QUrl(uploadUri, QUrl::StrictMode), {{"Content-Length", "0"}}, {}, true);
-        cancelled = wasCancelled;
         // GCS returns HTTP 499 (Client Closed Request) when a resumable upload is successfully cancelled.
         if (r.status == 499 || r.ok() || r.status == 404 || r.status == 410) return {};
         return Client::failure(r, QStringLiteral("resumable_abort"));
@@ -1177,7 +1186,7 @@ private:
                 const auto versioned = fetchLiveObject(key, verErr, gen);
                 if (!versioned) { error = verErr; uncertain = true; return {{"status", QStringLiteral("unknown")}, {"progress", progress}}; }
                 if (versioned->isEmpty()) return finish(QStringLiteral("removed"));
-                if (cancelled.load()) { error = stoppedError(); return {{"status", QStringLiteral("failed")}, {"progress", progress}}; }
+                if (isCancelled()) { error = stoppedError(); return {{"status", QStringLiteral("failed")}, {"progress", progress}}; }
                 // Durable checkpoint BEFORE sending destructive noncurrent-generation purge.
                 progress["phase"] = QStringLiteral("purge_generation_intent");
                 progress["generation"] = gen;
@@ -1200,7 +1209,7 @@ private:
         }
         if (status == QLatin1String("foreign")) return {{"status", QStringLiteral("changed")}, {"progress", progress}};
         if (status != QLatin1String("own")) return {{"status", QStringLiteral("unknown")}, {"progress", progress}};
-        if (cancelled.load()) { error = stoppedError(); return {{"status", QStringLiteral("failed")}, {"progress", progress}}; }
+        if (isCancelled()) { error = stoppedError(); return {{"status", QStringLiteral("failed")}, {"progress", progress}}; }
 
         // Durable checkpoint BEFORE sending destructive DELETE.
         progress["phase"] = QStringLiteral("delete_intent");
@@ -1326,14 +1335,17 @@ private:
         }
         out["publicReachable"] = !cancelled.load() && linkReachable && unsignedDenied;
 
-        // Conditional cleanup of the exact test generation (still runs if cancelled so the test object isn't orphaned).
-        const bool cancelledBeforeCleanup = cancelled.exchange(false);
+        // Conditional cleanup of the exact test generation (shielded from cancellation so the test object
+        // isn't orphaned, while preserving any cancellation received before or during cleanup).
         request_["receipt"] = recorded.toJson();
         request_["progress"] = QJsonObject{};
         Error cleanup;
         bool cleanupUncertain = false;
-        const auto removed = remove(cleanup, cleanupUncertain);
-        if (cancelledBeforeCleanup) cancelled.store(true);
+        QJsonObject removed;
+        {
+            CancelShield shield;
+            removed = remove(cleanup, cleanupUncertain);
+        }
         out["cleanupStatus"] = removed["status"];
         out["cleanupProgress"] = removed["progress"];
 

@@ -16,8 +16,10 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QUrl>
+#include <chrono>
 #include <future>
 #include <memory>
+#include <thread>
 #include <openssl/bio.h>
 #include <openssl/evp.h>
 #include <openssl/pem.h>
@@ -677,6 +679,64 @@ private slots:
             const auto out = f.upload(req);
             QCOMPARE(out.status, QString("unknown"));
             QCOMPARE(out.error.code, QString("gcs_permission_denied"));
+        }
+
+        // S14: cancellation arriving during synthetic cleanup's identity lookup must NOT abort cleanup or
+        // orphan the test object, and must still skip the resumable probe and report cancelled.
+        {
+            GcsFixture f;
+            f.reset();
+            auto cancel = std::make_shared<std::atomic_bool>(false);
+            std::thread trigger;
+            QJsonObject out;
+            Error err;
+            f.provider.testDestination(f.destination,
+                [&](const QJsonObject& cp, std::function<void(Error)> ack) {
+                    if (cp["phase"].toString() == QLatin1String("synthetic_uploaded")) {
+                        f.rules({QJsonObject{{"call", "object_get"}, {"times", 1}, {"delayMs", 500}}});
+                        trigger = std::thread([cancel] {
+                            std::this_thread::sleep_for(std::chrono::milliseconds(150));
+                            cancel->store(true);
+                        });
+                    }
+                    ack({});
+                },
+                [&](QJsonObject r, Error e) { out = r; err = e; },
+                cancel);
+            if (trigger.joinable()) trigger.join();
+            QCOMPARE(out["cleanupStatus"].toString(), QString("removed"));
+            QVERIFY(f.state()["objects"].toObject().isEmpty());
+            QVERIFY(!out.contains("resumable"));
+            QCOMPARE(err.code, QString("cancelled"));
+        }
+
+        // S15: cancellation arriving during resumable-probe DELETE must NOT be discarded when abort finishes;
+        // the session must be aborted cleanly and testDestination must still report cancelled.
+        {
+            GcsFixture f;
+            f.reset();
+            auto cancel = std::make_shared<std::atomic_bool>(false);
+            std::thread trigger;
+            QJsonObject out;
+            Error err;
+            f.provider.testDestination(f.destination,
+                [&](const QJsonObject& cp, std::function<void(Error)> ack) {
+                    if (cp["phase"].toString() == QLatin1String("synthetic_resumable_started")) {
+                        f.rules({QJsonObject{{"call", "resumable_abort"}, {"times", 1}, {"delayMs", 500}}});
+                        trigger = std::thread([cancel] {
+                            std::this_thread::sleep_for(std::chrono::milliseconds(150));
+                            cancel->store(true);
+                        });
+                    }
+                    ack({});
+                },
+                [&](QJsonObject r, Error e) { out = r; err = e; },
+                cancel);
+            if (trigger.joinable()) trigger.join();
+            QCOMPARE(out["cleanupStatus"].toString(), QString("removed"));
+            QCOMPARE(out["resumable"].toObject()["cancel"].toString(), QString("cancelled"));
+            QVERIFY(f.state()["objects"].toObject().isEmpty());
+            QCOMPARE(err.code, QString("cancelled"));
         }
     }
 };
