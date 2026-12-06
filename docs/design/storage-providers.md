@@ -552,8 +552,22 @@ Session-mode updates and rotated keychain refresh tokens persist through
 `CredentialStore`'s thread, checks the cached generation and erasure counter before starting,
 before retrying (returning `credential_setup_required` if erased before a retry or
 `credential_stale` if the generation changed), and after completion, and returns the exact committed
-generation; `GDriveProvider` confirms that exact committed generation and session are still current
-in `CredentialStore` before adopting them. Because Google's `/revoke` revokes the entire
+generation; `error.details.durableWriteCommitted` distinguishes a skipped write (`false`) from a
+durable keychain write that already succeeded before cache commit saw staleness or erasure (`true`,
+paired with `error.details.eraseQueued`). `GDriveProvider` confirms that exact committed generation
+and session are still current in `CredentialStore` before adopting them. When adopting a newer
+cached session (`latestCached`), `GDriveProvider` reads and validates `oauthClientJson` from that
+same generation (preserving the fast path when unchanged), and `SetupService` commits Google Drive
+client-only `storeCredentials` updates through `CredentialStore::updateIfGeneration` with bounded
+re-merge retries so a queued client-only save never overwrites a freshly rotated refresh token. If
+Google rotates the refresh token and keychain persistence fails transiently, `GDriveProvider` holds
+the rotated token in a per-credential, generation-scoped pending-persistence slot and keeps blocking
+Drive mutations until durable persistence succeeds, retrying persistence directly without
+re-exchanging the superseded refresh token and discarding the pending slot on owner change or
+sign-out. Non-shared `signOut` coordinates with refresh per credential identity: it immediately
+blocks new refreshes and worker launches, waits off `CredentialStore`'s thread for any in-flight
+rotation to finish persisting, and then reloads the cached session (preferring any matching pending
+rotated token) so revocation targets the active refresh token. Because Google's `/revoke` revokes the entire
 `(accountId, clientId)` grant across all destinations using it, `signOut` skips remote revocation
 when another saved Google Drive destination shares that pair, or conservatively when another saved
 destination has the same `accountId` and its credentials are not loaded or cannot be parsed (and
@@ -563,11 +577,17 @@ reference serialize sign-out and detachment. When another saved destination shar
 local keychain credential reference, `signOut` preserves that shared keychain entry for the peer
 destination and detaches the signing-out destination onto its own unshared credential reference
 (preserving any custom `oauthClientJson` without a session unless `eraseAll: true`) while clearing
-its bound account and folder settings; `GDriveProvider` also checks the saved profile's current
-credential reference so historical operations or History receipts carrying the old shared reference
-cannot authenticate through the peer's preserved keychain entry after detachment or removal. Ordinary sign-out retains
+its bound account and folder settings, verifying first that the profile still holds its original
+credential reference and `apiUrl` (`config_conflict` otherwise, cleaning up any newly written
+detached entry); `GDriveProvider` re-checks the saved profile's current credential binding right
+before launching workers so in-flight calls cannot use a detached peer's shared grant, and
+resolves re-added destinations matching `(apiUrl, accountId, folderId)` via
+`Settings::profileForDestination` for History deletion, link-sharing (`inspect`/`revoke`), and
+**Unlock saved credentials** without mutating stored receipts or falling back to removed keychain
+entries (while rejecting removed profiles with no matching replacement). Ordinary sign-out retains
 any custom `oauthClientJson`; destination removal passes `eraseAll: true` to clear it as well
-(unless shared). The worker scrubs client secrets and tokens with `OPENSSL_cleanse` before exiting.
+(unless shared). Google Drive-only `setup.signOut` options (`localOnly`, `eraseAll`) are rejected
+with `invalid_request` before starting a job on any other provider. The worker scrubs client secrets and tokens with `OPENSSL_cleanse` before exiting.
 `diagnosticSettings` reports only non-secret flags (`accountSet`, `folderSet`, `isRootFolder`,
 `shareByDefault`, `customApiUrl`, `builtInOAuthClient`) and timeouts—never `accountName`,
 `folderId`, `folderName`, client JSON, or tokens.

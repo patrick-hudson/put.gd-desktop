@@ -91,6 +91,11 @@ access files and folders that put.gd itself creates or opens.
   deleted. Because Google Drive returns HTTP 404 both for deleted files and for files no longer
   accessible under `drive.file`, HTTP 404 in `stat` or `remove` preserves `unknown` rather than
   reporting the file gone.
+- **Removed and re-added destinations:** If you remove a Google Drive destination and later add a
+  replacement for the same Google account, API endpoint, and folder, History deletion, share-link
+  actions (`inspect` and `revoke`), and **Unlock saved credentials** use that replacement
+  destination without modifying older History receipts. Removed destinations with no matching
+  replacement stay rejected and never fall back to removed keychain entries.
 - **Encrypted links and albums:** Google Drive serves previews through Drive's viewer rather than
   raw static HTML/JS hosting, so [encrypted links](../design/encrypted-links.md) and albums are not
   available on Google Drive destinations.
