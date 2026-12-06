@@ -419,18 +419,80 @@ private slots:
             QCOMPARE(f.state()["objects"].toObject().size(), 0);
         }
 
-        // S3: HTTP 200 with empty/incomplete metadata on resumable completion stays unknown (never failed) and keeps journal.
+        // S3: HTTP 200 with generation/metageneration but missing size/name stays unknown and keeps journal.
         {
             GcsFixture f({256 * kib, 256 * kib});
             f.reset();
             auto req = f.request(QStringLiteral("empty200.bin"), synthetic(300 * kib));
             QList<QJsonObject> cps;
             req.checkpoint = [&](const QJsonObject& cp, std::function<void(Error)> ack) { cps.append(cp); ack({}); };
-            f.rules({QJsonObject{{"call", "resumable_chunk"}, {"times", 1}, {"status", 200}, {"body", "{}"}}});
+            f.rules({QJsonObject{{"call", "resumable_chunk"}, {"times", 1}, {"status", 200},
+                                 {"body", R"({"generation":"99","metageneration":"1"})"}}});
             const auto up = f.upload(req);
             QCOMPARE(up.status, QString("unknown"));
             QCOMPARE(up.error.code, QString("gcs_upload_unconfirmed"));
             QVERIFY(!cps.isEmpty() && !cps.last().isEmpty()); // Journal was NOT cleared!
+        }
+
+        // S2 recovery probe: malformed Range on 308 probe fails with gcs_protocol instead of advancing.
+        {
+            GcsFixture f({256 * kib, 256 * kib});
+            f.reset();
+            auto req = f.request(QStringLiteral("badprobe.bin"), synthetic(600 * kib));
+            req.checkpoint = [](const QJsonObject&, std::function<void(Error)> ack) { ack({}); };
+            f.rules({QJsonObject{{"call", "resumable_chunk"}, {"times", 1}, {"status", 503}},
+                     QJsonObject{{"call", "resumable_probe"}, {"times", 1}, {"status", 308},
+                                 {"headers", QJsonObject{{"Range", "bytes=garbage"}}}}});
+            const auto up = f.upload(req);
+            QCOMPARE(up.status, QString("failed"));
+            QCOMPARE(up.error.code, QString("gcs_protocol"));
+        }
+
+        // S7 invalid URI: mismatched saved session with invalid URI returns error and never clears journal.
+        {
+            GcsFixture f({256 * kib, 256 * kib});
+            f.reset();
+            auto req = f.request(QStringLiteral("baduri.bin"), synthetic(300 * kib));
+            req.resume = QJsonObject{
+                {"schemaVersion", 1}, {"bucket", "gcs.put.gd"}, {"key", "prefix é/other.bin"},
+                {"uploadId", "https://evil.example.com/upload/storage/v1/b/gcs.put.gd/o?upload_id=x"},
+                {"artifactId", "other"}, {"sha256", "other"}, {"bytes", 1234}};
+            bool journalCleared = false;
+            req.checkpoint = [&](const QJsonObject& cp, std::function<void(Error)> ack) {
+                if (cp.isEmpty()) journalCleared = true;
+                ack({});
+            };
+            const auto up = f.upload(req);
+            QCOMPARE(up.status, QString("failed"));
+            QCOMPARE(up.error.code, QString("gcs_journal_invalid"));
+            QVERIFY(!journalCleared);
+        }
+
+        // S11: if synthetic_resumable_started checkpoint fails, worker still cancels the created session.
+        {
+            GcsFixture f;
+            f.reset({{"publicBucket", true}});
+            QJsonObject out;
+            Error err;
+            auto p = std::make_shared<std::promise<void>>();
+            auto fut = p->get_future();
+            f.provider.testDestination(
+                f.destination,
+                [](const QJsonObject& cp, std::function<void(Error)> ack) {
+                    if (cp["phase"].toString() == QLatin1String("synthetic_resumable_started"))
+                        ack({QStringLiteral("journal_failed"), QStringLiteral("disk full"), {}});
+                    else
+                        ack({});
+                },
+                [&](QJsonObject result, Error e) { out = std::move(result); err = std::move(e); p->set_value(); });
+            fut.get();
+            QCOMPARE(err.code, QString("journal_failed"));
+            QCOMPARE(out["resumable"].toObject()["cancel"].toString(), QString("cancelled"));
+            int active = 0;
+            const auto map = f.state()["resumable"].toObject();
+            for (auto it = map.begin(); it != map.end(); ++it)
+                if (!it.value().toObject()["aborted"].toBool()) ++active;
+            QCOMPARE(active, 0);
         }
 
         // S5: reconcile requires exact publication ID, SHA-256, and size (rejects missing putgd-sha256).

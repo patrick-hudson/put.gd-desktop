@@ -150,7 +150,7 @@ class Handler(BaseHTTPRequestHandler):
         if "status" in rule:
             body = rule.get("body", {"error": {"code": rule["status"], "message": "injected",
                                                "errors": [{"reason": rule.get("reason", "backendError")}]}})
-            self.send_json(rule["status"], body)
+            self.send_json(rule["status"], body, rule.get("headers"))
             return True
         return False
 

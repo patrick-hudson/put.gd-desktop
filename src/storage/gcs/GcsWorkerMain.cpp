@@ -191,7 +191,7 @@ bool validUploadUri(const QString& uri, const QJsonObject& settings) {
                url.path().startsWith(QLatin1String("/upload/storage/v1/"));
     }
     return isLoopbackUrl(api.toString()) && url.scheme() == QLatin1String("http") &&
-           url.host().compare(api.host(), Qt::CaseInsensitive) == 0 && url.port() == api.port() &&
+           url.host().compare(api.host(), Qt::CaseInsensitive) == 0 && url.port(80) == api.port(80) &&
            url.path().startsWith(QLatin1String("/upload/storage/v1/"));
 }
 
@@ -643,7 +643,11 @@ private:
     }
 
     Error abortResumableSession(const QString& uploadUri) {
-        if (uploadUri.isEmpty() || !validUploadUri(uploadUri, settings())) return {};
+        if (uploadUri.isEmpty()) return {};
+        if (!validUploadUri(uploadUri, settings())) {
+            return {QStringLiteral("gcs_journal_invalid"),
+                    QStringLiteral("The saved resumable upload URI does not belong to this destination."), {}};
+        }
         const bool wasCancelled = cancelled.exchange(false);
         const auto r = client_.apiCall("DELETE", QUrl(uploadUri, QUrl::StrictMode), {{"Content-Length", "0"}}, {}, true);
         cancelled = wasCancelled;
@@ -686,7 +690,7 @@ private:
         QJsonObject gcsObj;
         bool collision = false;
         if (useResumable) {
-            gcsObj = uploadResumable(artifact, key, publication, precondition, error, uncertain, collision);
+            gcsObj = uploadResumable(artifact, key, publication, whole->md5Base64, precondition, error, uncertain, collision);
         } else {
             gcsObj = uploadMultipart(artifact, key, publication, precondition, error, uncertain, collision);
         }
@@ -778,23 +782,35 @@ private:
     }
 
     QJsonObject uploadResumable(const Artifact& artifact, const QString& key, const QString& publication,
-                                const QString& precondition, Error& error, bool& uncertain, bool& collision) {
+                                const QByteArray& expectedMd5Base64, const QString& precondition,
+                                Error& error, bool& uncertain, bool& collision) {
         const qint64 chunkSize = qMax(chunkGranularityBytes, (policy_.chunkBytes / chunkGranularityBytes) * chunkGranularityBytes);
         auto journal = request_["resume"].toObject();
         QString uploadUri;
         qint64 offset = 0;
 
+        const auto validCommitMetadata = [&](const QJsonObject& obj) -> bool {
+            if (obj["generation"].toString().isEmpty() || obj["metageneration"].toString().isEmpty()) return false;
+            if (obj["name"].toString() != key) return false;
+            bool sizeOk = false;
+            const qint64 sz = obj["size"].toString().toLongLong(&sizeOk);
+            if (!sizeOk || sz != artifact.bytes) return false;
+            const auto md5Hash = obj["md5Hash"].toString();
+            if (!expectedMd5Base64.isEmpty() && !md5Hash.isEmpty() && md5Hash.toLatin1() != expectedMd5Base64) return false;
+            return true;
+        };
+
         const auto confirmCommitted = [&](const Response& resp, const QString& stage) -> QJsonObject {
-            if (!resp.json["generation"].toString().isEmpty() && !resp.json["metageneration"].toString().isEmpty()) {
+            if (validCommitMetadata(resp.json)) {
                 progress(QStringLiteral("uploading"), artifact.bytes, artifact.bytes);
                 checkpoint({});
                 return resp.json;
             }
-            // Server answered 200/201 without complete object metadata: reconcile live object before
-            // clearing the journal, otherwise keep the outcome unknown so Retry reconciles first.
+            // Server answered 200/201 without complete, verified object metadata: reconcile live object
+            // before clearing the journal, otherwise keep the journal and return unknown.
             Error lookup;
             const auto live = fetchLiveObject(key, lookup);
-            if (live && matchesPublication(*live, publication, artifact.sha256, artifact.bytes)) {
+            if (live && matchesPublication(*live, publication, artifact.sha256, artifact.bytes) && validCommitMetadata(*live)) {
                 progress(QStringLiteral("uploading"), artifact.bytes, artifact.bytes);
                 checkpoint({});
                 return *live;
@@ -999,12 +1015,20 @@ private:
                                                        {}, true);
                     if (probe.ok()) return confirmCommitted(probe, QStringLiteral("resumable_probe"));
                     if (probe.status == 308) {
+                        qint64 confirmed = 0;
                         if (const auto end = parseRangeEnd(probe.range)) {
-                            const qint64 confirmed = *end + 1;
-                            if (confirmed >= 0 && confirmed <= artifact.bytes) offset = confirmed;
-                        } else if (probe.range.trimmed().isEmpty()) {
-                            offset = 0;
+                            confirmed = *end + 1;
+                        } else if (!probe.range.trimmed().isEmpty()) {
+                            return failAndAbort({QStringLiteral("gcs_protocol"),
+                                                 QStringLiteral("Google Cloud Storage returned an unreadable byte range while recovering the upload."),
+                                                 {{"requestStage", QStringLiteral("resumable_probe")}}}, true);
                         }
+                        if (confirmed < 0 || confirmed > offset + len || confirmed > artifact.bytes) {
+                            return failAndAbort({QStringLiteral("gcs_protocol"),
+                                                 QStringLiteral("Google Cloud Storage returned an out-of-range byte offset while recovering the upload."),
+                                                 {{"requestStage", QStringLiteral("resumable_probe")}}}, true);
+                        }
+                        offset = confirmed;
                         continue;
                     }
                     if (probe.status == 412) {
@@ -1313,8 +1337,10 @@ private:
                 const QString sessionUri = init.location;
                 if (auto e = checkpoint({{"schemaVersion", 1}, {"phase", QStringLiteral("synthetic_resumable_started")},
                                          {"destination", destination_.toJson()}, {"name", resumableName}, {"uploadId", sessionUri}})) {
-                    resumable["uploadId"] = sessionUri;
-                    resumable["cancel"] = QStringLiteral("not_confirmed");
+                    // Best-effort abort so a newly created session isn't left active without a durable record.
+                    const auto abortErr = abortResumableSession(sessionUri);
+                    resumable["cancel"] = abortErr ? QStringLiteral("not_confirmed") : QStringLiteral("cancelled");
+                    if (abortErr) resumable["uploadId"] = sessionUri;
                     resumableError = e;
                 } else {
                     const auto abortErr = abortResumableSession(sessionUri);
