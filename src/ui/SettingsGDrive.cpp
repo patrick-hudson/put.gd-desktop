@@ -345,16 +345,23 @@ void SettingsWindow::gdriveCommand(const QJsonObject& params, std::function<void
             if (!usable(radio)) { reply(unavailable, {}); return; }
             radio->click();
         } else if (field == QLatin1String("connectTimeoutMs") || field == QLatin1String("requestTimeoutMs")) {
+            if (!setupJobs_.isEmpty() || !usable(gdrivePanel_)) { reply(unavailable, {}); return; }
             bool ok = false;
             const int ms = value.toInt(&ok);
-            if (!ok) { reply({QStringLiteral("invalid_request"), QStringLiteral("Timeout must be an integer in milliseconds."), {}}, {}); return; }
+            const int maxMs = field == QLatin1String("connectTimeoutMs") ? 120000 : 3600000;
+            if (!ok || ms < 1000 || ms > maxMs) {
+                reply({QStringLiteral("invalid_request"),
+                       QStringLiteral("Timeout must be an integer between 1000 and %1 milliseconds.").arg(maxMs), {}}, {});
+                return;
+            }
             auto s = gdrivePanel_->settings();
             s[field] = ms;
             gdrivePanel_->setSettings(s);
             dirty();
             queueEdit(gdrivePanel_, "/profiles/{profile}/settings");
-        } else if (field == QLatin1String("advanced")) {
-            // No separate advanced disclosure on Google Drive; accept cleanly as a no-op.
+        } else {
+            reply({QStringLiteral("invalid_request"), QStringLiteral("Unsupported Google Drive field."), {}}, {});
+            return;
         }
     } else if (action == QLatin1String("createFolder")) {
         if (!usable(findControl<QPushButton*>("gdriveCreateFolder"))) { reply(unavailable, {}); return; }

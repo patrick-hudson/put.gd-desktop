@@ -1,4 +1,6 @@
 #include "storage/gdrive/GDriveProvider.h"
+#include "app/DestinationTestJournal.h"
+#include "core/Settings.h"
 #include "secrets/CredentialStore.h"
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -467,14 +469,32 @@ private slots:
         delCheckpoints.clear();
         DeleteResult removed;
         provider.remove({QStringLiteral("del-2"), up2.receipt, {}, {}, {}},
-                        [&](const QJsonObject& j, std::function<void(Error)> ack) { delCheckpoints.append(j); ack({}); },
+                        [&](const QJsonObject& j, std::function<void(Error)> ack) {
+                            // SA2: enforce HistoryService's schemaVersion >= 1 requirement!
+                            if (!j["schemaVersion"].isDouble() || j["schemaVersion"].toInt() < 1) {
+                                ack({QStringLiteral("delete_checkpoint_invalid"), QStringLiteral("Driver progress requires a version"), {}});
+                                return;
+                            }
+                            delCheckpoints.append(j);
+                            ack({});
+                        },
                         [&](DeleteResult r) { removed = r; });
         QCOMPARE(removed.status, QStringLiteral("removed"));
         QCOMPARE(delCheckpoints.first()["phase"].toString(), QStringLiteral("delete_intent"));
+        QCOMPARE(delCheckpoints.first()["schemaVersion"].toInt(), 1);
 
+        // SA7: HTTP 404 in stat and remove preserves unknown (cannot prove deletion vs lost access under drive.file).
         StatResult afterDel;
         provider.stat(up2.receipt, [&](StatResult r) { afterDel = r; });
-        QCOMPARE(afterDel.status, QStringLiteral("missing"));
+        QCOMPARE(afterDel.status, QStringLiteral("unknown"));
+        QCOMPARE(afterDel.error.code, QStringLiteral("gdrive_not_found"));
+
+        DeleteResult del404;
+        provider.remove({QStringLiteral("del-3"), up2.receipt, {}, {}, {}},
+                        [](const QJsonObject&, std::function<void(Error)> ack) { ack({}); },
+                        [&](DeleteResult r) { del404 = r; });
+        QCOMPARE(del404.status, QStringLiteral("unknown"));
+        QCOMPARE(del404.error.code, QStringLiteral("gdrive_not_found"));
     }
 
     void resumableUploadProbeAndCancel() {
@@ -539,31 +559,203 @@ private slots:
         seedCredentials(store, server, destShare);
 
         // Share ON (default): uploads, shares publicly, checks anonymous reachability, revokes, deletes, tests resumable.
+        // SA3: verify through production DestinationTestTrail so cleanupStatus stays "removed"!
         QCOMPARE(provider.defaultPublicationMode(destShare), QStringLiteral("share"));
+        DestinationTestTrail trailOn;
         QJsonObject resOn;
         Error errOn;
-        provider.testDestination(destShare, [](const QJsonObject&, std::function<void(Error)> ack) { ack({}); },
+        provider.testDestination(destShare,
+                                 [&](const QJsonObject& cp, std::function<void(Error)> ack) {
+                                     trailOn.record(cp);
+                                     ack({});
+                                 },
                                  [&](QJsonObject r, Error e) { resOn = r; errOn = e; });
         QVERIFY2(!errOn, qPrintable(errOn.code + ": " + errOn.message));
-        QCOMPARE(resOn["shareTested"].toBool(), true);
-        QCOMPARE(resOn["shareVerified"].toBool(), true);
-        QCOMPARE(resOn["publicReachable"].toBool(), true);
-        QCOMPARE(resOn["cleanupStatus"].toString(), QStringLiteral("removed"));
-        QCOMPARE(resOn["resumable"].toObject()["start"].toString(), QStringLiteral("ok"));
-        QCOMPARE(resOn["resumable"].toObject()["cancel"].toString(), QStringLiteral("ok"));
+        const QJsonObject completedOn = trailOn.completed(resOn);
+        QCOMPARE(completedOn["shareTested"].toBool(), true);
+        QCOMPARE(completedOn["shareVerified"].toBool(), true);
+        QCOMPARE(completedOn["publicReachable"].toBool(), true);
+        QCOMPARE(completedOn["cleanupStatus"].toString(), QStringLiteral("removed"));
+        QCOMPARE(completedOn["resumable"].toObject()["start"].toString(), QStringLiteral("ok"));
+        QCOMPARE(completedOn["resumable"].toObject()["cancel"].toString(), QStringLiteral("ok"));
 
         // Share OFF (private upload): skips permission creation, cleans up test file cleanly.
         auto destPrivate = makeDest(server.url(), rootFolderId, QStringLiteral("acct-perm-001"), false);
         QCOMPARE(provider.defaultPublicationMode(destPrivate), QStringLiteral("private"));
+        DestinationTestTrail trailOff;
         QJsonObject resOff;
         Error errOff;
-        provider.testDestination(destPrivate, [](const QJsonObject&, std::function<void(Error)> ack) { ack({}); },
+        provider.testDestination(destPrivate,
+                                 [&](const QJsonObject& cp, std::function<void(Error)> ack) {
+                                     trailOff.record(cp);
+                                     ack({});
+                                 },
                                  [&](QJsonObject r, Error e) { resOff = r; errOff = e; });
         QVERIFY2(!errOff, qPrintable(errOff.code + ": " + errOff.message));
-        QCOMPARE(resOff["shareTested"].toBool(), false);
-        QCOMPARE(resOff["publicReachable"].toBool(), true);
-        QCOMPARE(resOff["cleanupStatus"].toString(), QStringLiteral("removed"));
+        const QJsonObject completedOff = trailOff.completed(resOff);
+        QCOMPARE(completedOff["shareTested"].toBool(), false);
+        QCOMPARE(completedOff["publicReachable"].toBool(), true);
+        QCOMPARE(completedOff["cleanupStatus"].toString(), QStringLiteral("removed"));
         QCOMPARE(server.adminGet(QStringLiteral("/__admin/state"))["fileIds"].toArray().size(), 0);
+
+        // SA8: failing the cleanup_intent checkpoint prevents DELETE and reports unconfirmed cleanup!
+        QJsonObject resFailCp;
+        Error errFailCp;
+        provider.testDestination(destPrivate,
+                                 [](const QJsonObject& cp, std::function<void(Error)> ack) {
+                                     if (cp["phase"].toString() == QLatin1String("synthetic_cleanup_intent")) {
+                                         ack({QStringLiteral("checkpoint_failed"), QStringLiteral("disk full"), {}});
+                                         return;
+                                     }
+                                     ack({});
+                                 },
+                                 [&](QJsonObject r, Error e) { resFailCp = r; errFailCp = e; });
+        QVERIFY(errFailCp);
+        QCOMPARE(resFailCp["cleanupStatus"].toString(), QStringLiteral("unconfirmed"));
+        QCOMPARE(server.adminGet(QStringLiteral("/__admin/state"))["fileIds"].toArray().size(), 1);
+    }
+
+    void securityAndProtocolEdgeCases() {
+        MockGDriveServer server;
+        QVERIFY(server.start());
+        CredentialStore store;
+        GDriveProvider provider(store, UploadPolicy{1024, 256 * 1024});
+
+        const auto bg = [](std::function<QJsonObject(Error&)> work, std::function<void(Error, QJsonObject)> done) {
+            Error e;
+            auto r = work(e);
+            done(e, r);
+        };
+
+        auto dest = makeDest(server.url(), rootFolderId, QStringLiteral("acct-perm-001"), true);
+        seedCredentials(store, server, dest);
+
+        // SA1: checkName on absent file returns a non-empty proposed objectReference whose
+        // serializationKey matches the uploaded receipt's serializationKey.
+        NameCheck absentCheck;
+        provider.checkName(dest, QStringLiteral("preflight.txt"), [&](NameCheck c) { absentCheck = c; });
+        QVERIFY2(!absentCheck.error, qPrintable(absentCheck.error.message));
+        QCOMPARE(absentCheck.status, QStringLiteral("absent"));
+        QVERIFY(!absentCheck.objectReference.isEmpty());
+        QCOMPARE(absentCheck.objectReference["name"].toString(), QStringLiteral("preflight.txt"));
+        QCOMPARE(absentCheck.objectReference["folderId"].toString(), rootFolderId);
+
+        // SA9: multipart HTTP 503 after server commit returns unknown -> reconcile confirms the file.
+        QTemporaryDir tmp;
+        const Artifact art = writeTempArtifact(tmp, QStringLiteral("ambig.txt"), "ambiguous commit payload");
+        QVERIFY(server.adminPost(QStringLiteral("/__admin/config"), {{"failNextMultipart503AfterSave", true}}));
+        UploadRequest req;
+        req.destination = dest;
+        req.artifact = art;
+        req.candidate = QStringLiteral("ambig.txt");
+        req.publicationId = QStringLiteral("pub-ambig-503");
+        req.condition = QStringLiteral("absent");
+        req.linkFollows = true;
+        UploadResult res503;
+        provider.upload(req, [&](UploadResult r) { res503 = r; });
+        QCOMPARE(res503.status, QStringLiteral("unknown"));
+
+        // SA10: paginate files.list with pageSize=1 and reconcile cleanly.
+        QVERIFY(server.adminPost(QStringLiteral("/__admin/config"), {{"forceListPageSize", 1}}));
+        StatResult rec;
+        provider.reconcile(req, [&](StatResult r) { rec = r; });
+        QCOMPARE(rec.status, QStringLiteral("own"));
+        QCOMPARE(provider.serializationKey(dest, absentCheck.objectReference, QStringLiteral("preflight.txt")),
+                 provider.serializationKey(dest, {}, QStringLiteral("preflight.txt")));
+        QVERIFY(server.adminPost(QStringLiteral("/__admin/config"), {{"forceListPageSize", 0}}));
+
+        // SA5: private upload into a shared folder (anyone permission) is refused before uploading.
+        QJsonObject folderRes;
+        Error folderErr;
+        provider.setup(QStringLiteral("createFolder"), dest, {{"name", QStringLiteral("SharedFolder")}}, bg,
+                       [&](Error e, QJsonObject r) { folderErr = e; folderRes = r; }, {}, {});
+        QVERIFY2(!folderErr, qPrintable(folderErr.message));
+        const QString sharedFolderId = folderRes["folderId"].toString();
+        QVERIFY(server.adminPost(QStringLiteral("/__admin/config"),
+                                 {{"addPermission", QJsonObject{{"fileId", sharedFolderId}, {"type", QStringLiteral("anyone")}, {"role", QStringLiteral("reader")}}}}));
+        auto privateDest = makeDest(server.url(), sharedFolderId, QStringLiteral("acct-perm-001"), false);
+        UploadRequest privReq;
+        privReq.destination = privateDest;
+        privReq.artifact = art;
+        privReq.candidate = QStringLiteral("secret.txt");
+        privReq.publicationId = QStringLiteral("pub-priv-refused");
+        privReq.condition = QStringLiteral("absent");
+        privReq.linkFollows = false;
+        UploadResult privRes;
+        provider.upload(privReq, [&](UploadResult r) { privRes = r; });
+        QCOMPARE(privRes.status, QStringLiteral("failed"));
+        QCOMPARE(privRes.error.code, QStringLiteral("gdrive_folder_shared"));
+
+        // SA12: share inspect & revoke refuse to report private when another anyone permission remains.
+        ShareResult sh;
+        provider.share({QStringLiteral("s-extra-1"), QStringLiteral("create"), rec.receipt, {}, {}, {}},
+                       [](const QJsonObject&, std::function<void(Error)> ack) { ack({}); },
+                       [&](ShareResult r) { sh = r; });
+        QCOMPARE(sh.status, QStringLiteral("shared"));
+        QVERIFY(server.adminPost(QStringLiteral("/__admin/config"),
+                                 {{"addPermission", QJsonObject{{"fileId", rec.receipt.objectReference["fileId"].toString()},
+                                                                {"id", QStringLiteral("ext-anyone-writer")},
+                                                                {"type", QStringLiteral("anyone")},
+                                                                {"role", QStringLiteral("writer")}}}}));
+        ShareResult revExtra;
+        provider.share({QStringLiteral("s-extra-2"), QStringLiteral("revoke"), sh.receipt, {}, sh.progress, {}},
+                       [](const QJsonObject&, std::function<void(Error)> ack) { ack({}); },
+                       [&](ShareResult r) { revExtra = r; });
+        QCOMPARE(revExtra.status, QStringLiteral("unknown"));
+        QCOMPARE(revExtra.error.code, QStringLiteral("gdrive_share_ambiguous"));
+
+        // SA11: transient 503 on resumable probe preserves session URI and returns unknown without creating a second session.
+        QByteArray big(300 * 1024, 'R');
+        const Artifact bigArt = writeTempArtifact(tmp, QStringLiteral("probe503.bin"), big);
+        UploadRequest resReq;
+        resReq.destination = dest;
+        resReq.artifact = bigArt;
+        resReq.candidate = QStringLiteral("probe503.bin");
+        resReq.publicationId = QStringLiteral("pub-probe-503");
+        resReq.condition = QStringLiteral("absent");
+        resReq.linkFollows = true;
+        resReq.resume = QJsonObject{{"uploadId", server.url() + QStringLiteral("/upload/drive/v3/files?uploadType=resumable&upload_id=existing-session-1")}};
+        QVERIFY(server.adminPost(QStringLiteral("/__admin/config"), {{"failNextProbe503", true}}));
+        int newSessionCheckpoints = 0;
+        resReq.checkpoint = [&](const QJsonObject&, std::function<void(Error)> ack) {
+            ++newSessionCheckpoints;
+            ack({});
+        };
+        UploadResult probeRes;
+        provider.upload(resReq, [&](UploadResult r) { probeRes = r; });
+        QCOMPARE(probeRes.status, QStringLiteral("unknown"));
+        QCOMPARE(newSessionCheckpoints, 0);
+
+        // SA6: updateIfGeneration atomically rejects stale generations without modifying cached credentials.
+        const auto curCred = store.cached(dest.profileId, dest.credentialReference);
+        QVERIFY(curCred.has_value());
+        Error staleErr;
+        store.updateIfGeneration(dest.profileId, dest.credentialReference, curCred->generation + 999, *curCred,
+                                 [&](Error e) { staleErr = e; });
+        QCOMPARE(staleErr.code, QStringLiteral("credential_stale"));
+
+        // SB3: signOut preserves local credentials when sharesReference returns true.
+        QJsonObject signOutRes;
+        Error signOutErr;
+        provider.setup(QStringLiteral("signOut"), dest, {{"eraseAll", true}}, bg,
+                       [&](Error e, QJsonObject r) { signOutErr = e; signOutRes = r; }, {}, {}, {},
+                       [](const QString&, const QString&, const QString&) { return false; },
+                       [](const QString&, const QJsonObject&) { return true; });
+        QVERIFY2(!signOutErr, qPrintable(signOutErr.message));
+        QCOMPARE(signOutRes["sharedCredentialPreserved"].toBool(), true);
+        QVERIFY(store.cached(dest.profileId, dest.credentialReference).has_value());
+
+        // SB5: Settings::profileForDestination matches re-added Google Drive destination by (apiUrl, accountId, folderId).
+        const QJsonObject recordedDest{
+            {"providerId", providerId},
+            {"profileId", QStringLiteral("removed-gd")},
+            {"settings", dest.settings}};
+        const QJsonArray newProfiles{QJsonObject{
+            {"id", QStringLiteral("readded-gd")},
+            {"provider", providerId},
+            {"settings", dest.settings}}};
+        const QJsonObject matched = Settings::profileForDestination(recordedDest, newProfiles);
+        QCOMPARE(matched["id"].toString(), QStringLiteral("readded-gd"));
     }
 };
 

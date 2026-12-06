@@ -42,12 +42,15 @@ public:
     // Checks whether another saved Google Drive destination shares the same Google account & OAuth client
     // (Google's OAuth revoke endpoint revokes the grant project-wide for that user+client).
     using SharedGrantCheck = std::function<bool(const QString& profileId, const QString& accountId, const QString& clientId)>;
+    // Checks whether another saved destination shares the exact same keychain credential reference.
+    using SharedReferenceCheck = std::function<bool(const QString& profileId, const QJsonObject& credentialReference)>;
 
     void setup(const QString& kind, const Destination&, const QJsonObject& input, const Background&,
                std::function<void(Error, QJsonObject)> reply, std::function<void(QJsonObject)> event,
                std::shared_ptr<std::atomic_bool> cancelled,
                std::function<bool(const Destination&)> current = {},
-               SharedGrantCheck sharesGrant = {});
+               SharedGrantCheck sharesGrant = {},
+               SharedReferenceCheck sharesReference = {});
 
     void shutdown();
     static QString workerPath();
@@ -61,9 +64,9 @@ private:
     static QString credentialKey(const Destination& destination);
     std::shared_ptr<std::mutex> refreshMutexFor(const QString& key);
     void clearLiveSession(const QString& key);
-    void applyUpdatedSession(const QString& key, const Destination& destination, quint64 usedGeneration,
+    bool applyUpdatedSession(const QString& key, const Destination& destination, quint64& generationInOut,
                              const QString& oauthClientJson, const gdrive::OAuthSession& previous,
-                             const QJsonObject& updatedObj);
+                             const QJsonObject& updatedObj, Error& error);
 
     QJsonObject invokeWorker(const QString& method, const Destination&, QJsonObject params, Error&,
                              bool* uncertain = nullptr, std::shared_ptr<std::atomic_bool> cancellation = {},

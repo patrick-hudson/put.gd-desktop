@@ -2213,6 +2213,7 @@
         "accountId": {
           "type": "string",
           "maxLength": 256,
+          "pattern": "^$|^[A-Za-z0-9._@+-]{1,256}$",
           "description": "Stable Google Drive account identifier (about.user.permissionId) for account-change detection and credential binding."
         },
         "accountName": {
@@ -2226,6 +2227,7 @@
         "folderId": {
           "type": "string",
           "maxLength": 256,
+          "pattern": "^$|^[A-Za-z0-9_-]{1,256}$",
           "description": "Google Drive target folder ID, 'root' for My Drive (root), or empty when not yet chosen."
         },
         "folderName": {

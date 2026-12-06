@@ -29,6 +29,11 @@ public:
     // save and erase can wait on the secret store for as long as its prompt stays open.
     // Virtual so a test can stand in a store that never answers.
     virtual void save(const QString& profileId, const QJsonObject& reference, Credentials, std::function<void(Error)>);
+    // Atomically updates cached (and for keychain mode, stored) credentials only if the current
+    // cached entry still has expectedGeneration and was not erased since the operation began.
+    // Fails with credential_stale without modifying cache or keychain if generation changed.
+    virtual void updateIfGeneration(const QString& profileId, const QJsonObject& reference, quint64 expectedGeneration,
+                                    Credentials, std::function<void(Error)>);
     // Removes what save stored: the cached values at once, and the secret-store entry
     // of a keychain reference. An entry that is not there is not an error.
     virtual void erase(const QString& profileId, const QJsonObject& reference, std::function<void(Error)>);

@@ -121,7 +121,7 @@ QString unavailableOutput(const QJsonObject& document,const QString& action){
  if(route["destination"]!="upload"||route["profileId"].toString().isEmpty())return local?QString{}:noOutputText();
  QJsonObject profile;for(const auto& value:document["profiles"].toArray())if(value.toObject()["id"]==route["profileId"])profile=value.toObject();
  if(profile.isEmpty())return "The upload destination is unavailable. Choose an output in Settings → Save & share.";
- if(route["publicationMode"]=="private"&&profile["provider"]!="proton-drive")return "This destination doesn't support private uploads. Change Sharing or Destination in Settings → Save & share.";
+ if(route["publicationMode"]=="private"&&profile["provider"]!="proton-drive"&&profile["provider"]!="google-drive")return "This destination doesn't support private uploads. Change Sharing or Destination in Settings → Save & share.";
  return {};
 }
 // The hotkey a row or tooltip names: the key the desktop confirms for the configured one

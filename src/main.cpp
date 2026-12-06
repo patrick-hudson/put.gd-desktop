@@ -597,9 +597,20 @@ int main(int argc,char* argv[]) {
     }
     return false;
    };
+   const putgd::GDriveProvider::SharedReferenceCheck sharesReference=[&settings](const QString& profileId,const QJsonObject& ref){
+    if(ref["mode"].toString()!="keychain"||ref["reference"].toString().isEmpty())return false;
+    const auto target=ref["reference"].toString();
+    const auto profiles=settings.snapshot().profiles;
+    for(auto it=profiles.cbegin();it!=profiles.cend();++it){
+     if(it.key()==profileId)continue;
+     const auto otherRef=it.value()["credentials"].toObject();
+     if(otherRef["mode"].toString()=="keychain"&&otherRef["reference"].toString()==target)return true;
+    }
+    return false;
+   };
    const putgd::GDriveProvider::Background background=[&operations](auto work,auto done){operations.background(std::move(work),std::move(done));};
    if(kind!="testDestination"){
-    gdrive->setup(kind,destination,input,background,std::move(reply),std::move(event),setup.cancellation(destination.profileId,kind),current,sharesGrant);
+    gdrive->setup(kind,destination,input,background,std::move(reply),std::move(event),setup.cancellation(destination.profileId,kind),current,sharesGrant,sharesReference);
     return;
    }
    if(!operations.destinationTestsReady()){auto error=operations.notReadyError();error.details["notAttempted"]=true;reply(error,{});return;}

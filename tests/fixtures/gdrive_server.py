@@ -36,6 +36,9 @@ class State:
         self.fail_next_auth_once = False
         self.fail_resumable_chunk_once = False
         self.omit_range_once = False
+        self.fail_next_multipart_503_after_save = False
+        self.fail_next_probe_503 = False
+        self.force_list_page_size = 0
         self.root_get_calls = 0
         self.refresh_count = 0
         self.files = {}  # file_id -> {id, name, mimeType, parents, data, md5, version, trashed, appProperties, permissions}
@@ -245,11 +248,18 @@ def make_handler(state: State):
 
             if path == "/drive/v3/files":
                 q = qs.get("q", [""])[0]
+                pt = int(qs.get("pageToken", ["0"])[0] or "0")
                 with state.lock:
                     matched = parse_drive_query(q, list(state.files.values()))
                     matched.sort(key=lambda item: item["name"])
-                    out = [state.make_file_resource(item) for item in matched]
-                self.send_json(200, {"files": out})
+                    page_sz = state.force_list_page_size if state.force_list_page_size > 0 else len(matched) + 1
+                    chunk = matched[pt:pt + page_sz]
+                    next_pt = str(pt + page_sz) if (pt + page_sz) < len(matched) else ""
+                    out = [state.make_file_resource(item) for item in chunk]
+                resp = {"files": out}
+                if next_pt:
+                    resp["nextPageToken"] = next_pt
+                self.send_json(200, resp)
                 return
 
             m_perms = re.match(r"^/drive/v3/files/([^/]+)/permissions$", path)
@@ -302,6 +312,22 @@ def make_handler(state: State):
                         state.fail_resumable_chunk_once = bool(cfg["failResumableChunkOnce"])
                     if "omitRangeOnce" in cfg:
                         state.omit_range_once = bool(cfg["omitRangeOnce"])
+                    if "failNextMultipart503AfterSave" in cfg:
+                        state.fail_next_multipart_503_after_save = bool(cfg["failNextMultipart503AfterSave"])
+                    if "failNextProbe503" in cfg:
+                        state.fail_next_probe_503 = bool(cfg["failNextProbe503"])
+                    if "forceListPageSize" in cfg:
+                        state.force_list_page_size = int(cfg["forceListPageSize"])
+                    if "addPermission" in cfg:
+                        ap = cfg["addPermission"]
+                        fid = ap["fileId"]
+                        if fid in state.files:
+                            pid = ap.get("id") or ("perm-" + uuid.uuid4().hex[:10])
+                            state.files[fid]["permissions"][pid] = {
+                                "id": pid,
+                                "type": ap.get("type", "anyone"),
+                                "role": ap.get("role", "reader"),
+                            }
                     if "renameFile" in cfg:
                         fid = cfg["renameFile"]["id"]
                         if fid in state.files:
@@ -481,6 +507,11 @@ def make_handler(state: State):
                     with state.lock:
                         state.files[fid] = entry
                         out = state.make_file_resource(entry)
+                        fail_after = state.fail_next_multipart_503_after_save
+                        state.fail_next_multipart_503_after_save = False
+                    if fail_after:
+                        self.send_json(503, {"error": {"code": 503, "message": "Backend Error after commit"}})
+                        return
                     self.send_json(200, out)
                     return
 
@@ -514,6 +545,11 @@ def make_handler(state: State):
             cr = self.headers.get("Content-Range", "")
 
             with state.lock:
+                # Status probe: bytes */total
+                if cr.startswith("bytes */") and state.fail_next_probe_503:
+                    state.fail_next_probe_503 = False
+                    self.send_json(503, {"error": {"code": 503, "message": "Transient probe error"}})
+                    return
                 session = state.uploads.get(uid)
                 if not session or session["aborted"]:
                     self.send_json(404, {"error": {"code": 404, "message": "Upload not found"}})

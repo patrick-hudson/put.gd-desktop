@@ -710,6 +710,47 @@ private slots:
   // Encrypted links card stays hidden for Google Drive.
   auto* encryptSection=window.findChild<QWidget*>("encryptedLinksSection");
   if(encryptSection)QVERIFY(!encryptSection->isVisibleTo(&window));
+
+  // SB6: invalid timeout range and unsupported advanced field are rejected cleanly.
+  Error badTimeoutErr;
+  settings->gdriveCommand({{"action","set"},{"field","connectTimeoutMs"},{"value","500"}},[&badTimeoutErr](Error e,QJsonObject){badTimeoutErr=e;});
+  QCOMPARE(badTimeoutErr.code,QString("invalid_request"));
+  Error badAdvErr;
+  settings->gdriveCommand({{"action","set"},{"field","advanced"},{"value","open"}},[&badAdvErr](Error e,QJsonObject){badAdvErr=e;});
+  QCOMPARE(badAdvErr.code,QString("invalid_request"));
+
+  // SB4: switching to a second Google Drive destination clears the first destination's folders.
+  auto* gdrivePanel=window.findChild<GDrivePanel*>("gdriveDestinationEditor");
+  QVERIFY(gdrivePanel);
+  gdrivePanel->setFolders(QJsonArray{QJsonObject{{"id","fld-acct-a"},{"name","Account A Only"}}});
+  QJsonObject state2;
+  drive({{"action","add"},{"label","Second Google Drive"}},state2);
+  bool leakedFolder=false;
+  for(const auto& f:state2["folders"].toArray())
+   if(f.toObject()["id"].toString()=="fld-acct-a")leakedFolder=true;
+  QVERIFY(!leakedFolder);
+
+  // SB2: MainWindow capture buttons accept explicit publicationMode: "private" for Google Drive.
+  auto doc=service.document();
+  auto profiles=doc["profiles"].toArray();
+  profiles.append(QJsonObject{
+   {"id","gd-priv"},{"label","Private Drive"},{"provider","google-drive"},
+   {"settings",gdrive::defaults()},
+   {"credentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}},
+   {"encrypt",QJsonObject{{"mode","off"}}}});
+  doc["profiles"]=profiles;
+  auto actions=doc["actions"].toObject();
+  auto region=actions["region"].toObject();
+  region["destination"]="upload";
+  region["profileId"]="gd-priv";
+  region["publicationMode"]="private";
+  actions["region"]=region;
+  doc["actions"]=actions;
+  QVERIFY(service.save(doc,service.revision()));
+  QVERIFY(waitFor([&]{
+   auto* regionBtn=window.findChild<QWidget*>("captureRegionButton");
+   return !regionBtn||!regionBtn->property("outputProblem").toString().contains("doesn't support private uploads");
+  }));
  }
 };
 QTEST_MAIN(SettingsGui)

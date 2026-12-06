@@ -245,12 +245,11 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
    {"signIn",{"profileId"}},{"cancelSignIn",{"profileId"}},{"openBrowser",{"profileId"}},{"signOut",{"profileId"}},
    {"refreshFolders",{"profileId"}},{"createFolder",{"name","profileId"}},{"customClient",{"value","profileId"}},
    {"clearClient",{"profileId"}},{"store",{"profileId"}},{"test",{"profileId"}},{"unlock",{"profileId"}}};
-  static const QStringList fieldNames{"folderId","shareByDefault","connectTimeoutMs","requestTimeoutMs","advanced"};
+  static const QStringList fieldNames{"folderId","shareByDefault","connectTimeoutMs","requestTimeoutMs"};
   const auto action=p["action"].toString();
   bool valid=allowed.contains(action)&&p["action"].isString();
   for(auto it=p.begin();valid&&it!=p.end();++it)valid=it.key()=="action"||allowed.value(action).contains(it.key());
-  if(valid&&action=="set")valid=p.contains("field")&&p.contains("value")&&fieldNames.contains(p["field"].toString())&&p["value"].isString()&&p["value"].toString().size()<=512
-   &&(p["field"]!="advanced"||p["value"]=="open"||p["value"]=="closed");
+  if(valid&&action=="set")valid=p.contains("field")&&p.contains("value")&&fieldNames.contains(p["field"].toString())&&p["value"].isString()&&p["value"].toString().size()<=512;
   if(valid&&action=="add")valid=string(p,"label",128);
   if(valid&&action=="createFolder")valid=string(p,"name",255);
   if(valid&&action=="customClient")valid=p["value"]=="show"||p["value"]=="hide";
@@ -591,7 +590,20 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  }
  if(QStringList{"setup.connectAccount","setup.inspectAccount","setup.createFolder","setup.storeSharePassword","setup.signOut","setup.trustHostKey","setup.storeEncryptPassphrase","setup.unlockEncryptPassphrase"}.contains(method)) {
   const bool hasInput=method=="setup.createFolder"||method=="setup.storeSharePassword"||method=="setup.trustHostKey"||method=="setup.storeEncryptPassphrase";
-  if(!fields(p,hasInput?QStringList{"profileId","expectedRevision","input"}:QStringList{"profileId","expectedRevision"})||!string(p,"profileId")||!p["expectedRevision"].isString()||(hasInput&&!p["input"].isObject())){reply(invalid(),{});return;}
+  const bool optionalInput=method=="setup.signOut";
+  const bool validFields=optionalInput
+      ? fields(p,{"profileId","expectedRevision"},{"input"})
+      : fields(p,hasInput?QStringList{"profileId","expectedRevision","input"}:QStringList{"profileId","expectedRevision"});
+  bool validInput=true;
+  if(p.contains("input")) {
+   validInput=p["input"].isObject();
+   if(validInput&&optionalInput) {
+    const auto obj=p["input"].toObject();
+    for(auto it=obj.begin();it!=obj.end();++it)
+     if((it.key()!="localOnly"&&it.key()!="eraseAll")||!it.value().isBool()){validInput=false;break;}
+   }
+  }
+  if(!validFields||!string(p,"profileId")||!p["expectedRevision"].isString()||(hasInput&&!p["input"].isObject())||!validInput){reply(invalid(),{});return;}
   if(!setup_){reply({"setup_unavailable","This resident has no setup service",{}},{});return;}
   setup_->start(method.mid(6),p["profileId"].toString(),p["expectedRevision"].toString(),p["input"].toObject(),std::move(reply));return;
  }

@@ -191,6 +191,66 @@ void CredentialStore::save(const QString& profile, const QJsonObject& reference,
         reply({});
     });
 }
+void CredentialStore::updateIfGeneration(const QString& profile, const QJsonObject& reference, quint64 expectedGeneration,
+                                         Credentials value, std::function<void(Error)> reply) {
+    if (auto error = validCredentials(value)) {
+        reply(error);
+        return;
+    }
+    const auto key = cacheKey(profile, reference);
+    if (key.isEmpty()) {
+        reply({"credential_setup_required", "Choose Save to keychain or Use for this session first.", {}});
+        return;
+    }
+    if (reference["mode"] == "session") {
+        QMutexLocker lock(&mutex_);
+        const auto it = cache_.constFind(key);
+        if (it == cache_.cend() || it->generation != expectedGeneration) {
+            lock.unlock();
+            reply({"credential_stale", "Credentials changed before the refreshed session could be saved.", {}});
+            return;
+        }
+        value.generation = ++generation_;
+        cache_.insert(key, std::move(value));
+        lock.unlock();
+        reply({});
+        return;
+    }
+    if (reference["mode"] != "keychain") {
+        reply({"credential_setup_required", "Choose Save to keychain or Use for this session first.", {}});
+        return;
+    }
+    quint64 erasedBefore = 0;
+    {
+        QMutexLocker lock(&mutex_);
+        const auto it = cache_.constFind(key);
+        if (it == cache_.cend() || it->generation != expectedGeneration) {
+            lock.unlock();
+            reply({"credential_stale", "Credentials changed before the refreshed session could be saved.", {}});
+            return;
+        }
+        erasedBefore = erased_.value(key);
+    }
+    write(reference["reference"].toString(), encode(value), key, erasedBefore, true,
+          [this, key, value, expectedGeneration, erasedBefore, reply](Error error) mutable {
+              if (error) {
+                  reply(error);
+                  return;
+              }
+              {
+                  QMutexLocker lock(&mutex_);
+                  const auto it = cache_.constFind(key);
+                  if (erased_.value(key) != erasedBefore || it == cache_.cend() || it->generation != expectedGeneration) {
+                      lock.unlock();
+                      reply({"credential_stale", "Credentials changed while put.gd was saving the refreshed session.", {}});
+                      return;
+                  }
+                  value.generation = ++generation_;
+                  cache_.insert(key, std::move(value));
+              }
+              reply({});
+          });
+}
 // Writes one entry. A store refused for any reason but access is written once more on a new
 // session (#2305), unless the entry was erased (a sign-out) since the save began.
 void CredentialStore::write(const QString& name, const QByteArray& bytes, const QString& key, quint64 erasedBefore, bool again,
