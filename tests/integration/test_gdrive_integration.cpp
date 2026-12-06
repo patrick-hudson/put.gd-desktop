@@ -1054,27 +1054,85 @@ private slots:
             if (it == liveRefs.cend()) return std::nullopt;
             return *it;
         });
-        // Historical operation carrying dest's OLD shared kcRef is refused:
+        // Historical operation carrying dest's OLD shared kcRef is refused while signed out:
         NameCheck historicalCheck;
         provider.checkName(dest, QStringLiteral("historical-retry.txt"), [&](NameCheck n) { historicalCheck = n; });
         QCOMPARE(historicalCheck.error.code, QStringLiteral("credential_setup_required"));
-        // Historical receipt carrying dest's OLD shared kcRef cannot unlock link credentials either:
+        // Historical receipt carrying dest's OLD shared kcRef fails stat while signed out:
         StorageReceipt historicalReceipt = upRes.receipt;
         historicalReceipt.destination = dest;
-        Error unlockOldErr;
-        provider.unlockLinkCredentials(historicalReceipt, [&](Error e) { unlockOldErr = e; });
-        QCOMPARE(unlockOldErr.code, QStringLiteral("credential_setup_required"));
+        StatResult statWhileSignedOut;
+        provider.stat(historicalReceipt, [&](StatResult sr) { statWhileSignedOut = sr; });
+        QCOMPARE(statWhileSignedOut.error.code, QStringLiteral("credential_setup_required"));
+
+        // S4-1: signing back into a DIFFERENT Google account on detachedKeepClientRef still refuses
+        // access to historicalReceipt (account binding mismatch).
+        {
+            const QString rtOther = QStringLiteral("1//refresh-other-acct");
+            const QString atOther = QStringLiteral("ya29.access-other-acct");
+            QVERIFY(server.adminPost(QStringLiteral("/__admin/config"),
+                                     {{"seedSession", QJsonObject{{"refreshToken", rtOther}, {"accessToken", atOther}}}}));
+            OAuthSession sOther = s;
+            sOther.accountId = QStringLiteral("acct-other-999");
+            sOther.refreshToken = rtOther;
+            sOther.accessToken = atOther;
+            sOther.expiresAt = QDateTime::currentSecsSinceEpoch() + 3600;
+            Credentials cOther;
+            cOther.values.insert(oauthClientKey(), server.clientJson());
+            cOther.values.insert(oauthSessionKey(), serializeOAuthSession(sOther));
+            store.seedKeychain(dest.profileId, detachedKeepClientRef, cOther);
+
+            StatResult statWrongAccount;
+            provider.stat(historicalReceipt, [&](StatResult sr) { statWrongAccount = sr; });
+            QCOMPARE(statWrongAccount.error.code, QStringLiteral("credential_setup_required"));
+            QCOMPARE(statWrongAccount.error.details["reason"].toString(), QStringLiteral("binding"));
+        }
+
+        // S4-1: signing back into the SAME Google account on detachedKeepClientRef restores access
+        // to historicalReceipt (stat and conditional remove) through the new detached credentials
+        // without touching peer-gd's preserved shared keychain entry.
+        {
+            const QString rtSame = QStringLiteral("1//refresh-same-reconnected");
+            const QString atSame = QStringLiteral("ya29.access-same-reconnected");
+            QVERIFY(server.adminPost(QStringLiteral("/__admin/config"),
+                                     {{"seedSession", QJsonObject{{"refreshToken", rtSame}, {"accessToken", atSame}}}}));
+            OAuthSession sSame = s;
+            sSame.accountId = QStringLiteral("acct-perm-001");
+            sSame.refreshToken = rtSame;
+            sSame.accessToken = atSame;
+            sSame.expiresAt = QDateTime::currentSecsSinceEpoch() + 3600;
+            Credentials cSame;
+            cSame.values.insert(oauthClientKey(), server.clientJson());
+            cSame.values.insert(oauthSessionKey(), serializeOAuthSession(sSame));
+            store.seedKeychain(dest.profileId, detachedKeepClientRef, cSame);
+
+            StatResult statReconnected;
+            provider.stat(historicalReceipt, [&](StatResult sr) { statReconnected = sr; });
+            QVERIFY2(!statReconnected.error, qPrintable(statReconnected.error.message));
+            QCOMPARE(statReconnected.status, QStringLiteral("own"));
+
+            DeleteResult delReconnected;
+            provider.remove({QStringLiteral("del-reconnected"), historicalReceipt, {}, {}, {}},
+                            [](const QJsonObject&, std::function<void(Error)> ack) { ack({}); },
+                            [&](DeleteResult dr) { delReconnected = dr; });
+            QVERIFY2(!delReconnected.error, qPrintable(delReconnected.error.message));
+            QCOMPARE(delReconnected.status, QStringLiteral("removed"));
+        }
+
         // Peer destination still mapped to kcRef continues succeeding:
         Destination peerDest = dest;
         peerDest.profileId = QStringLiteral("peer-gd");
         NameCheck peerCheck;
         provider.checkName(peerDest, QStringLiteral("peer-still-ok.txt"), [&](NameCheck n) { peerCheck = n; });
         QVERIFY2(!peerCheck.error, qPrintable(peerCheck.error.message));
-        // Removed profile (absent from liveRefs) is also refused:
+        // Removed profile (absent from liveRefs) is also refused (both call and unlockLinkCredentials):
         liveRefs.remove(dest.profileId);
         NameCheck removedProfileCheck;
         provider.checkName(dest, QStringLiteral("removed-profile.txt"), [&](NameCheck n) { removedProfileCheck = n; });
         QCOMPARE(removedProfileCheck.error.code, QStringLiteral("credential_setup_required"));
+        Error unlockRemovedErr;
+        provider.unlockLinkCredentials(historicalReceipt, [&](Error e) { unlockRemovedErr = e; });
+        QCOMPARE(unlockRemovedErr.code, QStringLiteral("credential_setup_required"));
         provider.setCurrentReferenceLookup({});
 
         // S3-1: SetupService serializes concurrent signOut on two profiles sharing one keychain reference.
