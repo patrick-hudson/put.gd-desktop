@@ -607,12 +607,18 @@ int main(int argc,char* argv[]) {
     const auto profiles=settings.snapshot().profiles;
     for(auto it=profiles.cbegin();it!=profiles.cend();++it){
      if(it.key()==profileId||it.value()["provider"]!=putgd::gdrive::providerId)continue;
-     if(it.value()["settings"].toObject()["accountId"].toString()!=accountId)continue;
-     if(clientId.isEmpty())return true;
+     const QString savedAccount=it.value()["settings"].toObject()["accountId"].toString();
      const auto otherCred=credentials.cached(it.key(),it.value()["credentials"].toObject());
-     if(!otherCred)return true; // Conservatively preserve grant if other destination's client isn't loaded.
-     const auto otherSession=putgd::gdrive::parseOAuthSessionJson(otherCred->values.value(putgd::gdrive::oauthSessionKey()));
-     if(!otherSession||otherSession->clientId==clientId)return true;
+     if(otherCred){
+      const auto otherSession=putgd::gdrive::parseOAuthSessionJson(otherCred->values.value(putgd::gdrive::oauthSessionKey()));
+      if(otherSession){
+       if(otherSession->accountId==accountId&&(clientId.isEmpty()||otherSession->clientId==clientId))return true;
+       continue;
+      }
+      if(savedAccount==accountId)return true;
+      continue;
+     }
+     if(savedAccount==accountId)return true; // Conservatively preserve grant if other destination's credentials aren't loaded.
     }
     return false;
    };
@@ -664,12 +670,16 @@ int main(int argc,char* argv[]) {
    const auto cancellation=setup.cancellation(destination.profileId,QStringLiteral("testDestination"));
    operations.background([gdrive,destination,checkpoint,cancellation](putgd::Error& error){
     QJsonObject out;gdrive->testDestination(destination,checkpoint,[&](QJsonObject result,putgd::Error e){out=result;error=e;},cancellation);return out;
-   },[path,trail,reply=std::move(reply)](putgd::Error error,QJsonObject result){
+   },[path,trail,cancellation,reply=std::move(reply)](putgd::Error error,QJsonObject result){
     result=trail->completed(result);
     auto journalError=checkpointFile(path,putgd::gdrive::redactSensitiveTestFields(QJsonValue(putgd::withoutSignedTestLinks({{"schemaVersion",1},{"phase","finished"},{"result",result},{"error",error.toJson()}}))).toObject());
     if(!error&&journalError)error=journalError;
-    if(!error&&(!result["publicReachable"].toBool()||!QStringList{"removed","missing"}.contains(result["cleanupStatus"].toString())))
-     error={"destination_test_incomplete","The test file may not be reachable or may still be in Google Drive. Check Google Drive and remove the test file if it is still there.",{}};
+    const auto resumable=result["resumable"].toObject();
+    const bool resumableOk=resumable["start"].toString()==QLatin1String("ok")&&resumable["cancel"].toString()==QLatin1String("ok");
+    if(!error&&(cancellation&&cancellation->load()))
+     error={"operation_cancelled","The destination test was cancelled before every check finished.",{}};
+    if(!error&&(!result["publicReachable"].toBool()||!QStringList{"removed","missing"}.contains(result["cleanupStatus"].toString())||!resumableOk))
+     error={"destination_test_incomplete","The test file may not be reachable, may still be in Google Drive, or the resumable upload check didn't complete. Check Google Drive and test again.",{}};
     reply(error,result);
    });
    return;

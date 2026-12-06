@@ -745,11 +745,15 @@ void GDriveProvider::setup(const QString& kind, const Destination& destination, 
             }, [this, store, key, destination, oauthClientJson, previousSession, reply, cancelled, current, sharesGrant, revokeRemote, unlockFailed](Error error, QJsonObject result) mutable {
                 const auto sessionObj = result.take(QStringLiteral("session")).toObject();
                 const auto newSession = sessionFromJson(sessionObj);
-                const auto refuse = [reply, revokeRemote, oauthClientJson, newSession, destination, sharesGrant](Error e) {
+                const auto refuse = [reply, revokeRemote, oauthClientJson, previousSession, newSession, destination, sharesGrant](Error e) {
                     if (!newSession) { reply(e, {}); return; }
-                    // Google revocation revokes the entire account+client grant; skip remote revoke if another
-                    // saved destination uses the same grant.
-                    if (sharesGrant && sharesGrant(destination.profileId, newSession->accountId, newSession->clientId)) {
+                    // Google revocation revokes the entire account+client grant; skip remote revoke if
+                    // this profile's existing saved session or another saved destination uses the same grant.
+                    const bool matchesSaved = previousSession &&
+                                              previousSession->accountId == newSession->accountId &&
+                                              previousSession->clientId == newSession->clientId &&
+                                              previousSession->apiOrigin == newSession->apiOrigin;
+                    if (matchesSaved || (sharesGrant && sharesGrant(destination.profileId, newSession->accountId, newSession->clientId))) {
                         e.details["grantRevoked"] = false;
                         e.details["sharedGrantPreserved"] = true;
                         reply(e, {});

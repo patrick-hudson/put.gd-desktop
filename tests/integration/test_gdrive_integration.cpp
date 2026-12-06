@@ -113,8 +113,9 @@ int rawHttpStatus(const QString& host, quint16 port, const QByteArray& rawReques
 Artifact writeTempArtifact(const QTemporaryDir& dir, const QString& name, const QByteArray& bytes, const QString& mime = QStringLiteral("text/plain")) {
     const QString path = dir.filePath(name);
     QFile f(path);
-    Q_ASSERT(f.open(QIODevice::WriteOnly));
-    f.write(bytes);
+    if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size()) {
+        qFatal("Failed to write temporary test artifact: %s", qPrintable(path));
+    }
     f.close();
     Artifact a;
     a.path = path;

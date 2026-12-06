@@ -2378,7 +2378,9 @@ QJsonObject handleTestDestination(DriveClient& dc, const Destination& destinatio
     // Resumable initiate + cancel probe (proves large-file upload support).
     QJsonObject resumableResult{{"start", QStringLiteral("skipped")}};
     Error resumableErr;
-    if (!shareErr && !cleanupErr && !isCancelled()) {
+    if (!shareErr && !cleanupErr && isCancelled()) {
+        resumableErr = stoppedError();
+    } else if (!shareErr && !cleanupErr && !isCancelled()) {
         if (auto cpErr = checkpoint({{"schemaVersion", 1},
                                      {"phase", QStringLiteral("synthetic_resumable_intent")},
                                      {"destination", destination.toJson()}})) {

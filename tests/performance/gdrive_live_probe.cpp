@@ -97,11 +97,22 @@ int main(int argc, char** argv) {
     std::printf("PASS refresh + inspectAccount (folders=%d, accountIdPresent=%s)\n",
                 int(inspected["folders"].toArray().size()), realAccountId.isEmpty() ? "false" : "true");
 
-    // Re-bind session to real accountId for strict binding checks.
+    // Re-bind the refreshed session from CredentialStore to realAccountId, preserving the
+    // newly refreshed access token and any rotated refresh token.
+    const auto refreshedCreds = store.cached(dest.profileId, dest.credentialReference);
+    const auto refreshedSession = refreshedCreds
+        ? parseOAuthSessionJson(refreshedCreds->values.value(oauthSessionKey()))
+        : std::nullopt;
+    if (!refreshedSession) {
+        std::fprintf(stderr, "FAIL inspectAccount: refreshed session missing from CredentialStore\n");
+        return 1;
+    }
     dest.settings["accountId"] = realAccountId;
-    session.accountId = realAccountId;
-    creds.values.insert(oauthSessionKey(), serializeOAuthSession(session));
-    store.setSession(dest.profileId, creds);
+    OAuthSession boundSession = *refreshedSession;
+    boundSession.accountId = realAccountId;
+    Credentials boundCreds = *refreshedCreds;
+    boundCreds.values.insert(oauthSessionKey(), serializeOAuthSession(boundSession));
+    store.setSession(dest.profileId, boundCreds);
 
     // 2. Create a synthetic test folder.
     const QString folderName = QStringLiteral("putgd-live-probe-") + QUuid::createUuid().toString(QUuid::WithoutBraces).left(8);
