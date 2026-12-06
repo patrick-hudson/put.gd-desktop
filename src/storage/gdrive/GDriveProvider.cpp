@@ -389,7 +389,11 @@ QJsonObject GDriveProvider::call(const QString& method, const Destination& desti
                  {{"reason", QStringLiteral("binding")}}};
         return {};
     }
-    const QString expectedAccount = destination.settings["accountId"].toString();
+    QString expectedAccount = destination.settings["accountId"].toString();
+    if (expectedAccount.isEmpty())
+        expectedAccount = params["receipt"].toObject()["objectReference"].toObject()["accountId"].toString();
+    if (expectedAccount.isEmpty())
+        expectedAccount = params["objectReference"].toObject()["accountId"].toString();
     const bool referenceMigrated = credDest.credentialReference != destination.credentialReference;
     if ((referenceMigrated && expectedAccount.isEmpty()) ||
         (!expectedAccount.isEmpty() && baseSession->accountId != expectedAccount)) {
@@ -654,7 +658,33 @@ void GDriveProvider::unlockLinkCredentials(const StorageReceipt& receipt, std::f
         }
         activeRef = *liveRef;
     }
-    credentials_.unlock(receipt.destination.profileId, activeRef, std::move(reply));
+    const bool referenceMigrated = activeRef != receipt.destination.credentialReference;
+    const QString expectedOrigin = gdrive::canonicalApiUrl(receipt.destination.settings);
+    QString expectedAccount = receipt.destination.settings["accountId"].toString();
+    if (expectedAccount.isEmpty()) expectedAccount = receipt.objectReference["accountId"].toString();
+    const QString profileId = receipt.destination.profileId;
+    credentials_.unlock(profileId, activeRef, [this, profileId, activeRef, referenceMigrated, expectedOrigin, expectedAccount,
+                                               reply = std::move(reply)](Error err) {
+        if (err) {
+            reply(std::move(err));
+            return;
+        }
+        const auto loaded = credentials_.cached(profileId, activeRef);
+        const auto session = loaded ? gdrive::parseOAuthSessionJson(loaded->values.value(gdrive::oauthSessionKey())) : std::nullopt;
+        if (!session) {
+            reply(signInRequiredError());
+            return;
+        }
+        if (session->apiOrigin != expectedOrigin ||
+            (referenceMigrated && expectedAccount.isEmpty()) ||
+            (!expectedAccount.isEmpty() && session->accountId != expectedAccount)) {
+            reply({QStringLiteral("credential_setup_required"),
+                   QStringLiteral("The saved Google Drive session belongs to a different account or endpoint. Select Sign in again… to reconnect."),
+                   {{"reason", QStringLiteral("binding")}}});
+            return;
+        }
+        reply({});
+    });
 }
 
 void GDriveProvider::testDestination(const Destination& destination, DurableCheckpoint checkpoint,

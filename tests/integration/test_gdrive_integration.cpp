@@ -790,6 +790,17 @@ private slots:
                 }
                 CredentialStore::save(profileId, reference, std::move(value), std::move(reply));
             }
+            void unlock(const QString& profileId, const QJsonObject& reference, std::function<void(Error)> reply) override {
+                if (reference["mode"].toString() == QLatin1String("keychain")) {
+                    if (cached(profileId, reference).has_value()) {
+                        reply({});
+                    } else {
+                        reply({QStringLiteral("credential_store_unavailable"), QStringLiteral("missing"), {{"missing", true}}});
+                    }
+                    return;
+                }
+                CredentialStore::unlock(profileId, reference, std::move(reply));
+            }
             void updateIfGeneration(const QString& profileId, const QJsonObject& reference, quint64 expectedGeneration,
                                     Credentials value, std::function<void(Error, quint64)> reply) override {
                 if (reference["mode"].toString() == QLatin1String("keychain")) {
@@ -1058,12 +1069,16 @@ private slots:
         NameCheck historicalCheck;
         provider.checkName(dest, QStringLiteral("historical-retry.txt"), [&](NameCheck n) { historicalCheck = n; });
         QCOMPARE(historicalCheck.error.code, QStringLiteral("credential_setup_required"));
-        // Historical receipt carrying dest's OLD shared kcRef fails stat while signed out:
+        // Historical receipt carrying dest's OLD shared kcRef fails stat AND unlockLinkCredentials
+        // while signed out (even though detachedKeepClientRef holds the retained OAuth client JSON: S5-2).
         StorageReceipt historicalReceipt = upRes.receipt;
         historicalReceipt.destination = dest;
         StatResult statWhileSignedOut;
         provider.stat(historicalReceipt, [&](StatResult sr) { statWhileSignedOut = sr; });
         QCOMPARE(statWhileSignedOut.error.code, QStringLiteral("credential_setup_required"));
+        Error unlockWhileSignedOutErr;
+        provider.unlockLinkCredentials(historicalReceipt, [&](Error e) { unlockWhileSignedOutErr = e; });
+        QCOMPARE(unlockWhileSignedOutErr.code, QStringLiteral("credential_setup_required"));
 
         // S4-1: signing back into a DIFFERENT Google account on detachedKeepClientRef still refuses
         // access to historicalReceipt (account binding mismatch).
@@ -1086,11 +1101,16 @@ private slots:
             provider.stat(historicalReceipt, [&](StatResult sr) { statWrongAccount = sr; });
             QCOMPARE(statWrongAccount.error.code, QStringLiteral("credential_setup_required"));
             QCOMPARE(statWrongAccount.error.details["reason"].toString(), QStringLiteral("binding"));
+            Error unlockWrongAccountErr;
+            provider.unlockLinkCredentials(historicalReceipt, [&](Error e) { unlockWrongAccountErr = e; });
+            QCOMPARE(unlockWrongAccountErr.code, QStringLiteral("credential_setup_required"));
+            QCOMPARE(unlockWrongAccountErr.details["reason"].toString(), QStringLiteral("binding"));
         }
 
-        // S4-1: signing back into the SAME Google account on detachedKeepClientRef restores access
-        // to historicalReceipt (stat and conditional remove) through the new detached credentials
-        // without touching peer-gd's preserved shared keychain entry.
+        // S4-1 + S5-1 + S5-2: signing back into the SAME Google account on detachedKeepClientRef
+        // restores access to historicalReceipt (including receipts whose destination.settings.accountId
+        // was empty and whose account binding lives in receipt.objectReference.accountId), as well as
+        // unlockLinkCredentials, without touching peer-gd's preserved shared keychain entry.
         {
             const QString rtSame = QStringLiteral("1//refresh-same-reconnected");
             const QString atSame = QStringLiteral("ya29.access-same-reconnected");
@@ -1105,6 +1125,19 @@ private slots:
             cSame.values.insert(oauthClientKey(), server.clientJson());
             cSame.values.insert(oauthSessionKey(), serializeOAuthSession(sSame));
             store.seedKeychain(dest.profileId, detachedKeepClientRef, cSame);
+
+            Error unlockReconnectedErr;
+            provider.unlockLinkCredentials(historicalReceipt, [&](Error e) { unlockReconnectedErr = e; });
+            QVERIFY2(!unlockReconnectedErr, qPrintable(unlockReconnectedErr.message));
+
+            // S5-1: receipt with empty destination.settings["accountId"] still recovers via
+            // receipt.objectReference["accountId"].
+            StorageReceipt emptySettingsAcctReceipt = historicalReceipt;
+            emptySettingsAcctReceipt.destination.settings["accountId"] = QString();
+            StatResult statEmptySettingsAcct;
+            provider.stat(emptySettingsAcctReceipt, [&](StatResult sr) { statEmptySettingsAcct = sr; });
+            QVERIFY2(!statEmptySettingsAcct.error, qPrintable(statEmptySettingsAcct.error.message));
+            QCOMPARE(statEmptySettingsAcct.status, QStringLiteral("own"));
 
             StatResult statReconnected;
             provider.stat(historicalReceipt, [&](StatResult sr) { statReconnected = sr; });
