@@ -538,16 +538,23 @@ duplicate parameters and mismatched `Host` headers), rejects any nonempty return
 missing `drive.file`, exchanges the code using the exact redirect URI, and fetches `about.user`
 (`displayName`, `emailAddress`, `permissionId`) to bind the session to `(accountId, clientId,
 apiOrigin)`. All token refreshes—both preemptive expiry refreshes and reactive retries after a
-worker receives HTTP 401 (`authExpired`)—are centralized and serialized per credential identity
-inside `GDriveProvider`, preserving the existing refresh token when Google omits a replacement and
-committing session-mode updates and rotated keychain refresh tokens atomically through
-`CredentialStore::updateIfGeneration` before continuing so stale completions cannot overwrite newer
-sign-ins or restore signed-out sessions. Because Google's `/revoke` revokes the entire `(accountId,
-clientId)` grant across all destinations using it, `signOut` skips remote revocation when another
-saved Google Drive destination shares that pair, or conservatively when another saved destination
-has the same `accountId` and its credentials are not loaded or cannot be parsed (and when
-reconnecting the same account). When another saved destination shares the exact same local keychain
-credential reference, `signOut` also preserves that local keychain entry. Ordinary sign-out retains
+pre-mutation worker request receives HTTP 401 (`authExpired`)—are centralized and serialized per
+credential identity inside `GDriveProvider` (refusing to refresh if sign-out removed
+`oauthSessionJson`, preserving the existing refresh token when Google omits a replacement, and never
+replaying a worker call once a checkpoint or mutating step has started; if reactive refresh fails
+after a 401 on a resumable upload probe, the unfinished upload stays `unknown`). Session-mode
+updates and rotated keychain refresh tokens persist through `CredentialStore::updateIfGeneration`,
+which serializes keychain jobs per credential key on `CredentialStore`'s thread and checks the
+cached generation and erasure counter before starting, before retrying, and after completion
+(returning `credential_stale` without updating the cache if credentials changed). Because Google's
+`/revoke` revokes the entire `(accountId, clientId)` grant across all destinations using it,
+`signOut` skips remote revocation when another saved Google Drive destination shares that pair, or
+conservatively when another saved destination has the same `accountId` and its credentials are not
+loaded or cannot be parsed (and when reconnecting the same account). When another saved destination
+shares the exact same local keychain credential reference, `signOut` preserves that shared keychain
+entry for the peer destination and detaches the signing-out destination onto its own unshared
+credential reference (preserving any custom `oauthClientJson` without a session unless
+`eraseAll: true`) while clearing its bound account and folder settings. Ordinary sign-out retains
 any custom `oauthClientJson`; destination removal passes `eraseAll: true` to clear it as well
 (unless shared). The worker scrubs client secrets and tokens with `OPENSSL_cleanse` before exiting.
 `diagnosticSettings` reports only non-secret flags (`accountSet`, `folderSet`, `isRootFolder`,
@@ -559,17 +566,18 @@ any custom `oauthClientJson`; destination removal passes `eraseAll: true` to cle
 `ManualRedirectPolicy` on credential-bearing requests. Selecting `"root"` (**My Drive (root)**)
 skips `GET /drive/v3/files/root` (which returns HTTP 404 under `drive.file`) and uploads with
 `parents: ["root"]`; subfolders are checked with `files.get` and rejected if trashed or missing.
-Shared Drives are excluded. Before private uploads (`!linkFollows` / `shareByDefault: false`) into
-a non-root folder, the worker lists that folder's permissions and refuses the upload with
-`gdrive_folder_shared` if any `anyone` or `domain` permission applies (or
-`gdrive_folder_sharing_unknown` if permissions cannot be verified). `checkName` paginates
+Shared Drives are excluded. Before private uploads (`UploadRequest::privateUpload`, or
+`shareByDefault: false` when unset) into a non-root folder, the worker lists that folder's
+permissions and refuses the upload with `gdrive_folder_shared` if any `anyone` or `domain`
+permission applies, or propagates the permission-listing error (such as `gdrive_share_failed` or a
+transport/auth error) if permissions cannot be verified. `checkName` paginates
 `files.list` via `nextPageToken` and returns a stable proposed `objectReference` (`name`,
 `folderId`, `accountId`) on `absent` matching `serializationKey`. Uploads up to 5 MiB use
 `uploadType=multipart` (treating HTTP 5xx after bytes are transmitted as `unknown` so retries
 reconcile); uploads over 5 MiB use `uploadType=resumable` in 256 KiB-aligned chunks with durable
 `uploadId` checkpointing, `308 Resume Incomplete` offset validation, `Content-Range: bytes */<total>`
-recovery probing (preserving the saved session URI on transient probe errors and replacing it only
-on HTTP 404/410), and `DELETE` abort on cancellation. Files carry
+recovery probing (preserving the saved session URI on transient or auth probe errors and replacing it
+only on HTTP 404/410), and `DELETE` abort on cancellation. Files carry
 `appProperties.putgd_publication_id` and `appProperties.putgd_sha256`; `reconcile` exhausts
 `nextPageToken` (treating truncated listings or multiple matches as `unknown`), and `buildReceipt`
 validates returned `id`, `name`, `size`, `version`, `trashed`, `appProperties`, and `md5Checksum`,
@@ -581,7 +589,9 @@ permission mutations). Public sharing runs through the two-step sharing pipeline
 `permissionId` and `webViewLink`; `inspect` and `revoke` act on the recorded permission ID, with
 one recovery exception where `inspect` after an interrupted `create_intent` may adopt a single
 existing `anyone`/`reader` permission when no other public permission exists; neither reports
-`private` while any `anyone` permission remains active or while permission listing is incomplete).
+`private` while any `anyone` permission remains active or while permission listing is incomplete,
+and `revoke` retains the recorded `permissionId` until post-delete permission listing confirms its
+absence).
 `remove` checkpoints `delete_intent` (`schemaVersion: 1`) durably, verifies
 `liveFileMatchesReceipt` (refusing with `changed` if modified externally), and sends
 `DELETE /drive/v3/files/<id>`, which permanently deletes the file bypassing trash. Google Drive has
