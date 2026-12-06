@@ -17,11 +17,11 @@ struct State {
  int uploads = 0;                       // upload operations; more than one offers "Cancel all uploads…"
  bool attention = false;                // a failure or setup step waits to be looked at
  QString attentionLabel = QStringLiteral("Failed uploads");
- QString output = QStringLiteral("Capture output");   // the output submenu's title
+ QString output = QStringLiteral("Output");           // the output submenu's title
  QStringList outputRows;                // its disabled detail rows (commandtext::OutputSummary::rows)
  int delay = 0;                         // the capture delay in seconds
  bool hotkeysDelay = false;             // preferences.captureDelayShortcuts
- QString update;                        // "Update available: <version>"; empty hides the row
+ QString update;                        // "Update: <version>"; empty hides the row
  QHash<QString, QString> shortcuts;     // action -> the desktop's bound key (portable text)
  bool encryptedRegion = false;             // #2079: Capture region's destination can encrypt (its check passed),
                                            // or (#2118) encrypts by default and its check needs Test upload and link

@@ -1089,39 +1089,52 @@ def window_recording(ctx):
             selectors._cancel_record(ctx, rid)
 
 
-# The agreed tray layout (#1532; docs/user/user-guide.md lists it), idle and with no update. It must
-# list the idle rows tests/integration/test_native_tray.cpp reads from NativeTray's own menu, in that
-# order; tests/desktop/test_surface_recipes_outcomes.py fails PR CI when a tray row is added without it.
-TRAY_LAYOUT = ('Capture region', 'Repeat last region', 'Capture window', 'Capture monitor', 'Capture desktop',
-               'Capture scrolling region', 'Capture region & edit', 'Capture scrolling region & edit',
-               'Edit image', 'Record screen', 'Copy text from region', 'Copy image from region',
-               'Upload clipboard', 'Upload files…', 'Make an album', 'Make an album from images…',
-               'Capture delay: *', 'Capture output: *', 'Open put.gd', 'Settings', 'Quit put.gd')
-# The tray's two conditional rows (council 2026-12-02, #2300) and the row each follows. Each has its own
-# condition by design: Upload encrypted files… shows wherever the file manager's encrypted entry does,
-# that is wherever the destination can make encrypted links (OperationService::encryptedEntryState, so
-# also before the check passed, when it opens the Encrypted links card); Capture region (encrypted)
-# captures at once, so it shows only once the check passed or the destination encrypts by default
+# The agreed consolidated tray layout (#1532, #2342; docs/user/user-guide.md lists it), idle and
+# with no update. It must list the idle top-level rows tests/integration/test_native_tray.cpp reads
+# from NativeTray's own menu, in that order; tests/desktop/test_surface_recipes_outcomes.py fails
+# PR CI when a tray row is added without it.
+TRAY_LAYOUT = ('Capture region', 'Other captures', 'Capture region & edit', 'Edit image',
+               'Copy from region', 'Record screen', 'Upload clipboard', 'Files & albums',
+               'Capture delay: *', 'Output: *', 'Open put.gd', 'Settings', 'Quit put.gd')
+# The depth-1 action submenus and their idle non-separator rows, in order.
+TRAY_SUBMENUS = {
+    'Other captures': ('Repeat last region', 'Capture window', 'Capture monitor',
+                       'Capture desktop', 'Capture scrolling region'),
+    'Edit image': ('Scroll capture & edit', 'Edit clipboard image', 'Edit an image file…'),
+    'Copy from region': ('Copy text from region', 'Copy image from region'),
+    'Files & albums': ('Upload files…', 'Make an album', 'Album from images…'),
+}
+# The tray's two conditional rows (council 2026-12-02, #2300, reparented into depth-1 submenus by
+# #2342), naming (submenu, row, after). Each has its own condition by design: Upload encrypted
+# files… shows wherever the file manager's encrypted entry does (OperationService::encryptedEntryState);
+# Capture region (encrypted) shows only once the check passed or the destination encrypts by default
 # (OperationService::encryptedRegionEntry).
-TRAY_CONDITIONAL = (('Capture region (encrypted)', 'Capture region'), ('Upload encrypted files…', 'Upload files…'))
+TRAY_CONDITIONAL = (('Other captures', 'Capture region (encrypted)', 'Capture scrolling region'),
+                    ('Files & albums', 'Upload encrypted files…', 'Upload files…'))
 
 
 def tray_layout(encrypted_region=False, encrypted_upload=False):
-    """TRAY_LAYOUT with the conditional rows put.gd must show in this state, each in its agreed place."""
+    """Top-level tray rows put.gd shows in this state (conditional rows sit inside depth-1 submenus)."""
+    return TRAY_LAYOUT
+
+
+def tray_submenu_layout(submenu, encrypted_region=False, encrypted_upload=False):
+    """TRAY_SUBMENUS[submenu] with its conditional row when active, in agreed order."""
     shown = {'Capture region (encrypted)': encrypted_region, 'Upload encrypted files…': encrypted_upload}
     rows = []
-    for row in TRAY_LAYOUT:
+    for row in TRAY_SUBMENUS[submenu]:
         rows.append(row)
-        rows += [extra for extra, after in TRAY_CONDITIONAL if after == row and shown[extra]]
+        rows += [extra for parent, extra, after in TRAY_CONDITIONAL
+                 if parent == submenu and after == row and shown[extra]]
     return tuple(rows)
 
 
 def _lane_tray_layout(ctx):
-    """The rows the tray must show on the lane's one loopback S3 destination, Encrypted links off.
+    """The top-level rows and submenu children the tray must show on the lane's loopback S3 destination.
 
-    S3 can always make encrypted links, so the file manager's encrypted entry shows there, and with it
-    Upload encrypted files…. The lane never runs the encrypted-page check, so Capture region
-    (encrypted) stays hidden. The resident must report the same, as the action bar reads it there.
+    S3 can always make encrypted links, so Upload encrypted files… shows inside Files & albums.
+    The lane never runs the encrypted-page check, so Capture region (encrypted) stays hidden inside
+    Other captures. Top-level rows stay 13 non-separator items (16 total with separators).
     """
     capabilities = ctx.call('capabilities')
     entry = capabilities.get('uploadFiles', {}).get('encryptedEntry', {})
@@ -1132,6 +1145,22 @@ def _lane_tray_layout(ctx):
     ctx.expect(region.get('shown') is False, 'Capture region (encrypted) is hidden while the lane\'s destination '
                'has not passed its encrypted-page check and Encrypted links is off: ' + json.dumps(region, sort_keys=True))
     return tray_layout(encrypted_upload=True)
+
+
+def _lane_tray_submenus():
+    return {name: tray_submenu_layout(name, encrypted_upload=True) for name in TRAY_SUBMENUS}
+
+
+def _verify_served_submenus(ctx, rows):
+    """Check submenu children put.gd served (NativeTray::menuActivity) against the lane oracle."""
+    by_label = {r.get('label'): r for r in rows if r.get('submenu')}
+    for name, expected in _lane_tray_submenus().items():
+        row = by_label.get(name)
+        ctx.expect(row is not None and isinstance(row.get('children'), list),
+                   'served tray menu includes submenu children for: ' + name)
+        actual = tuple(c.get('label', '') for c in row['children'] if c.get('visible'))
+        ctx.expect(actual == expected,
+                   f'tray submenu "{name}" served {list(actual)}, expected {list(expected)}')
 
 
 def _box(node):
@@ -1198,6 +1227,8 @@ def _tray_menu_by_accessibility(ctx):
               if n.get('name') and n.get('visible', True) and n.get('showing', True) and _menu_chain(n) in menus]
     extra = sorted({n['name'] for n in inside} - {r['name'] for r in rows})
     ctx.expect(not extra, 'tray menu shows only the agreed rows; also: ' + ', '.join(extra))
+    menu = tray._menu_activity(ctx)
+    _verify_served_submenus(ctx, [r for r in menu['rows'] if r.get('visible')])
     tray._menu_frame(ctx, 'tray-menu-agreed-layout')
     tray._press(ctx, 'region', 'menu item')
 
@@ -1223,6 +1254,7 @@ def _tray_menu_by_pixels(ctx):
             ctx.note('tray_rows=' + json.dumps(labels, ensure_ascii=False))
             ctx.expect(len(labels) == len(layout) and all(_agreed(a, b) for a, b in zip(labels, layout)),
                        'put.gd served its tray host the agreed rows, in order, and no other: ' + ', '.join(labels))
+            _verify_served_submenus(ctx, opened['rows'])
             unread = [label for label in layout if not opened['read'].get(label)]
             if unread:
                 ctx.blocked('the drawn tray menu could not be read for: ' + ', '.join(unread), 670)

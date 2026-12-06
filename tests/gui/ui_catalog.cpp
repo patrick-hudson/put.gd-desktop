@@ -462,16 +462,16 @@ bool writeTrayLayouts(const QString& output){
  {auto s=idle;s.upload="Uploading 3 files…";s.uploads=2;states.append({"several uploads",s});}
  {auto s=idle;s.attention=true;s.attentionLabel="Failed uploads (2)";states.append({"failure",s});}
  {auto s=idle;s.recording="Recording paused";states.append({"recording",s});}
- {auto s=idle;s.update="Update available: 26.1231.1";states.append({"update",s});}
+ {auto s=idle;s.update="Update: 26.1231.1";states.append({"update",s});}
  {auto s=idle;s.output=mixedSummary.tray;s.outputRows=mixedSummary.rows;states.append({"mixed outputs, long destination name",s});}
  {auto s=idle;s.delay=5;states.append({"delay set, hotkeys capture at once",s});}
  {auto s=idle;s.delay=5;s.hotkeysDelay=true;states.append({"delay set, hotkeys wait too",s});}
- // Council 2026-12-02: the conditional rows (encrypted region and upload) and the unfinished album's count.
+ // Council 2026-12-02 / #2342: the conditional rows (encrypted region and upload) and the unfinished album's count.
  {auto s=idle;s.encryptedRegion=true;s.encryptedUpload=true;states.append({"encrypted entries shown",s});}
  {auto s=idle;s.albumItems=4;s.albumTyped=true;states.append({"unfinished album, 4 items",s});}
  {auto s=idle;s.albumTyped=true;states.append({"unfinished album, typed title only",s});}
- {auto s=idle;s.recording="Recording";s.upload="Uploading 2 files…";s.uploads=2;s.attention=true;s.attentionLabel="Failed uploads (1)";s.update="Update available: 26.1231.1";s.delay=3;s.output=mixedSummary.tray;s.outputRows=mixedSummary.rows;s.encryptedRegion=true;s.encryptedUpload=true;s.albumItems=1;states.append({"everything at once",s});}
- QString text;for(const auto& [name,state]:states)text+="## "+name+"\n\n"+traymenu::text(state)+"\n";
+ {auto s=idle;s.recording="Recording";s.upload="Uploading 2 files…";s.uploads=2;s.attention=true;s.attentionLabel="Failed uploads (1)";s.update="Update: 26.1231.1";s.delay=3;s.output=mixedSummary.tray;s.outputRows=mixedSummary.rows;s.encryptedRegion=true;s.encryptedUpload=true;s.albumItems=1;states.append({"everything at once",s});}
+ QString text;for(const auto& [name,state]:states){int topRows=0;for(const int child:traymenu::children(0))if(traymenu::shown(child,state).visible)++topRows;text+=QString("## %1 (%2 top-level rows)\n\n").arg(name).arg(topRows)+traymenu::text(state)+"\n";}
  // Omarchy's tray card (quickshell), measured on the 2026-12-03 acceptance frame: 229 px wide (420 px is its height cap), a
  // monospace font, 24 glyphs to a row ("Upload encrypted files…" fits; a longer row shows 23 characters and "…", as
  // "Continue unfinished alb…" did), and no shortcut column (hotkey hints draw only on KDE). Each row's label against
@@ -494,7 +494,7 @@ bool writeTrayLayouts(const QString& output){
   walk(0,0);
   return lines.join('\n')+"\n\ncut: "+(cut.isEmpty()?QStringLiteral("none"):cut.join(QStringLiteral(", ")))+"\n";
  };
- for(const auto& [name,state]:states)if(name=="idle"||name.startsWith("unfinished album"))text+="## Omarchy tray card (24 glyphs): "+name+"\n\n"+card(state)+"\n";
+ for(const auto& [name,state]:states)if(QStringList{"idle","recording","update","delay set, hotkeys capture at once","encrypted entries shown","everything at once"}.contains(name)||name.startsWith("unfinished album"))text+="## Omarchy tray card (24 glyphs): "+name+"\n\n"+card(state)+"\n";
  QSaveFile file(catalogShard().path(output,"tray-native-layout.txt"));
  return file.open(QIODevice::WriteOnly)&&file.write(text.toUtf8())>0&&file.commit();
 }
@@ -528,8 +528,14 @@ bool captureTrayMenus(const QString& output,QJsonArray& captures){
   captures.append(QJsonObject{{"file",name+".png"},{"controls",name+".controls.json"},{"width",image.width()},{"height",image.height()}});root.close();return true;
  };
  if(!shot(*menu,"00-tray-menu-idle"))return false;
- QAction* editSources=nullptr;for(auto* action:menu->actions())if(action->data()=="edit-sources")editSources=action;
- if(!editSources||!editSources->menu()||!shot(*editSources->menu(),"00-tray-edit-submenu"))return false;
+ const auto shotSubmenu=[&](const char* data,const QString& file){
+  for(auto* action:menu->actions())if(action->data()==data&&action->menu())return shot(*action->menu(),file);
+  return false;
+ };
+ if(!shotSubmenu("other-captures","00-tray-other-captures-submenu"))return false;
+ if(!shotSubmenu("edit-sources","00-tray-edit-submenu"))return false;
+ if(!shotSubmenu("copy-sources","00-tray-copy-submenu"))return false;
+ if(!shotSubmenu("files-and-albums","00-tray-files-albums-submenu"))return false;
  auto* summary=menu->findChild<QAction*>("trayOutputSummary");if(!summary||!summary->menu()||!shot(*summary->menu(),"00-tray-output-submenu"))return false;
  auto* uploading=menu->findChild<QAction*>("trayUploadStatus");auto* attention=menu->findChild<QAction*>("trayFailedUploads");if(!uploading||!attention)return false;
  operations.invoke("clipboard",[&](Error error,QJsonObject result){invokeError=error;operationId=result["operationId"].toString();});

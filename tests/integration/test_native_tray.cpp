@@ -403,19 +403,34 @@ private slots:
   tray.setActivity(Theme::trayTints(false).idle,"Recording paused",50,2);QVERIFY(recording!=pixels());const auto paused=pixels();tray.setActivity(Theme::trayTints(false).idle,"Recording paused",75,2);QVERIFY(paused!=pixels());
   tray.setActivity(Theme::trayTints(false).error,"Failed uploads\nRecording paused",-2,2);const auto failed=pixels();// Paused stays in the badge; failure tints the glyph.
   tray.setActivity(Theme::trayTints(false).error,"Failed uploads\nRecording paused",-2);QVERIFY(pixels()!=failed);QVERIFY(qdbus_cast<WireTooltip>(properties()["ToolTip"]).description.contains("Recording paused"));
-  // The live block shows the recording's phase, the upload and the failure together;
-  // Record screen keeps its label and Show recording raises the session.
+  // The live block shows the upload and failure together; during a recording,
+  // Show recording (<phase>) replaces Record screen in-place (#2342) and 42 is retired.
   traymenu::State state;state.upload="Uploading a file";state.uploads=1;state.attention=true;state.recording="Recording paused";state.attentionLabel="Local save failed";tray.setMenu(state);
   auto property=[&](int id,const QString& name){return qdbus_cast<QDBusVariant>(call("/Menu","com.canonical.dbusmenu","GetProperty",{id,name}).arguments().first()).variant();};
-  QCOMPARE(property(22,"label").toString(),QString("Local save failed"));QCOMPARE(property(16,"label").toString(),QString("Record screen"));QCOMPARE(property(42,"label").toString(),QString("Recording paused"));QVERIFY(!property(42,"enabled").toBool());
-  for(const int id:{42,43,19,20,22,21})QVERIFY2(property(id,"visible").toBool(),qPrintable(QString::number(id)));
-  QSignalSpy actions(&tray,&NativeTray::actionActivated);click(42);PUTGD_VERIFY_STEADY(actions.isEmpty(),30);click(43);PUTGD_TRY_COMPARE(actions.size(),1);QCOMPARE(actions.first().first().toString(),QString("show-recording"));
-  tray.setMenu({});for(const int id:{42,43,19,20,22,21})QVERIFY(!property(id,"visible").toBool());click(43);PUTGD_COMPARE_STEADY(actions.size(),1,30);
+  QCOMPARE(property(22,"label").toString(),QString("Local save failed"));
+  QCOMPARE(property(43,"label").toString(),QString("Show recording (paused)"));
+  QVERIFY(!property(16,"visible").toBool());QVERIFY(property(43,"visible").toBool());
+  QCOMPARE(call("/Menu","com.canonical.dbusmenu","GetProperty",{42,QString("label")}).type(),QDBusMessage::ErrorMessage);
+  for(const int id:{19,20,22,21,43})QVERIFY2(property(id,"visible").toBool(),qPrintable(QString::number(id)));
+  QSignalSpy actions(&tray,&NativeTray::actionActivated);
+  QCOMPARE(click(42).type(),QDBusMessage::ErrorMessage);
+  // Stale click on hidden Record screen while recording is dropped; Show recording dispatches.
+  click(16);PUTGD_VERIFY_STEADY(actions.isEmpty(),30);
+  click(43);PUTGD_TRY_COMPARE(actions.size(),1);QCOMPARE(actions.first().first().toString(),QString("show-recording"));
+  // A recording alone does not open the live upload/attention block (separator 21 stays hidden).
+  {traymenu::State recOnly;recOnly.recording="Recording";tray.setMenu(recOnly);
+   QCOMPARE(property(43,"label").toString(),QString("Show recording (live)"));
+   QVERIFY(property(43,"visible").toBool());QVERIFY(!property(16,"visible").toBool());
+   for(const int id:{19,20,22,21})QVERIFY(!property(id,"visible").toBool());}
+  tray.setMenu({});for(const int id:{43,19,20,22,21})QVERIFY(!property(id,"visible").toBool());
+  QVERIFY(property(16,"visible").toBool());
+  // Stale click on hidden Show recording after recording ends is dropped.
+  click(43);PUTGD_COMPARE_STEADY(actions.size(),1,30);
  }
  void outputSummaryExportsPerActionDetailsAndRecovery(){
   // Up to nine detail rows (the default and every routed action), then Change output… in the same submenu.
-  NativeTray tray;PUTGD_TRY_VERIFY(tray.available());QSignalSpy actions(&tray,&NativeTray::actionActivated);traymenu::State state;state.output="Capture output: mixed";state.outputRows<<"Default: synthetic";for(const auto& action:Settings::presentationOrder())state.outputRows<<action+": synthetic output";tray.setMenu(state);
-  auto output=qdbus_cast<WireLayout>(call("/Menu","com.canonical.dbusmenu","GetLayout",{23,-1,QStringList{}}).arguments().at(1));QCOMPARE(output.props["label"].toString(),QString("Capture output: mixed"));QCOMPARE(output.children.size(),11);
+  NativeTray tray;PUTGD_TRY_VERIFY(tray.available());QSignalSpy actions(&tray,&NativeTray::actionActivated);traymenu::State state;state.output="Output: mixed";state.outputRows<<"Default: synthetic";for(const auto& action:Settings::presentationOrder())state.outputRows<<action+": synthetic output";tray.setMenu(state);
+  auto output=qdbus_cast<WireLayout>(call("/Menu","com.canonical.dbusmenu","GetLayout",{23,-1,QStringList{}}).arguments().at(1));QCOMPARE(output.props["label"].toString(),QString("Output: mixed"));QCOMPARE(output.children.size(),11);
   for(int i=0;i<state.outputRows.size();++i){const auto row=qdbus_cast<WireLayout>(output.children[i].variant());QCOMPARE(row.props["label"].toString(),state.outputRows[i]);QVERIFY(!row.props["enabled"].toBool());QVERIFY(row.props["visible"].toBool());click(row.id);}
   QCOMPARE(qdbus_cast<WireLayout>(output.children[9].variant()).props["type"].toString(),QString("separator"));const auto change=qdbus_cast<WireLayout>(output.children[10].variant());QCOMPARE(change.id,30);QCOMPARE(change.props["label"].toString(),QString("Change output…"));
   PUTGD_VERIFY_STEADY(actions.isEmpty(),30);click(30);PUTGD_TRY_COMPARE(actions.size(),1);QCOMPARE(actions.first().first().toString(),QString("capture-settings"));
@@ -442,54 +457,93 @@ private slots:
   }
   reply = call("/Menu", "com.canonical.dbusmenu", "GetLayout", {0, -1, QStringList{}});
   QCOMPARE(reply.signature(), QString("u(ia{sv}av)")); QCOMPARE(reply.arguments().at(0).toUInt(), uint(1));
-  auto layout = qdbus_cast<WireLayout>(reply.arguments().at(1)); QCOMPARE(layout.id, 0); QCOMPARE(layout.children.size(), 36);
+  auto layout = qdbus_cast<WireLayout>(reply.arguments().at(1)); QCOMPARE(layout.id, 0); QCOMPARE(layout.children.size(), 22);
   // The live block leads and stays hidden while nothing happens.
-  for(int i=0;i<6;++i){const auto item=qdbus_cast<WireLayout>(layout.children[i].variant());QCOMPARE(item.id,QList<int>({42,43,19,20,22,21})[i]);QVERIFY(!item.props["visible"].toBool());}
-  layout.children.erase(layout.children.begin(),layout.children.begin()+6);
+  for(int i=0;i<4;++i){const auto item=qdbus_cast<WireLayout>(layout.children[i].variant());QCOMPARE(item.id,QList<int>({19,20,22,21})[i]);QVERIFY(!item.props["visible"].toBool());}
+  layout.children.erase(layout.children.begin(),layout.children.begin()+4);
   QCOMPARE(layout.props["children-display"].toString(), QString("submenu"));
-  // The agreed order (council 2026-12-02), each group closed by a separator; "-" is a separator. IDs 1-52 keep
-  // their meaning; the Upload/Make group's separator and rows are new from 53.
-  const QStringList order{"Capture region","Capture region (encrypted)","Repeat last region","Capture window","Capture monitor","Capture desktop","Capture scrolling region","-","Capture region & edit","Capture scrolling region & edit","Edit image","Record screen","-","Copy text from region","Copy image from region","-","Upload clipboard","Upload files…","Upload encrypted files…","Make an album","Make an album from images…","-","Capture delay: none","Capture output","-","Open put.gd","Settings","Update available","-","Quit put.gd"};
-  const QList<int> ids{1,50,32,2,31,3,39,6,5,52,13,16,10,41,51,53,4,54,55,56,57,47,33,23,48,8,7,17,49,12};
+  // The agreed consolidated layout (council 2026-12-06, #2342): 16 idle rows (13 items + 3 separators),
+  // "-" is a separator. IDs 1-57 keep their meaning; 6, 10, 42, 49 are retired; 58-62 are new.
+  const QStringList order{"Capture region","Other captures","Capture region & edit","Edit image","Copy from region","Record screen","Show recording","-","Upload clipboard","Files & albums","-","Capture delay: none","Output","-","Open put.gd","Settings","Update available","Quit put.gd"};
+  const QList<int> ids{1,58,5,13,59,16,43,53,4,60,47,33,23,48,8,7,17,12};
   QCOMPARE(layout.children.size(),order.size());
   for (int i = 0; i < order.size(); ++i) {const auto item=qdbus_cast<WireLayout>(layout.children.at(i).variant());QCOMPARE(item.id,ids[i]);if(order[i]=="-")QCOMPARE(item.props["type"].toString(),QString("separator"));else QCOMPARE(item.props["label"].toString(),order[i]);}
-  QVERIFY(!qdbus_cast<WireLayout>(layout.children.at(27).variant()).props["visible"].toBool());
-  // Upload encrypted files… (55) shows only where the file manager's encrypted entry does.
-  QVERIFY(!qdbus_cast<WireLayout>(layout.children.at(18).variant()).props["visible"].toBool());
-  {traymenu::State state;state.encryptedUpload=true;tray.setMenu(state);QVERIFY(qdbus_cast<QDBusVariant>(call("/Menu","com.canonical.dbusmenu","GetProperty",{55,QString("visible")}).arguments().first()).variant().toBool());
-   // The Make an album row (56) names the unfinished album while one exists.
-   state.albumItems=4;tray.setMenu(state);QCOMPARE(qdbus_cast<QDBusVariant>(call("/Menu","com.canonical.dbusmenu","GetProperty",{56,QString("label")}).arguments().first()).variant().toString(),QString("Continue album (4)"));
-   tray.setMenu({});}
-  // #2079: Capture region (encrypted), command 50, shows only once its destination passed the encrypted-link check.
-  const auto encryptedRow=[](const WireLayout& menu){for(const auto& child:menu.children){const auto item=qdbus_cast<WireLayout>(child.variant());if(item.id==50)return item;}return WireLayout{};};
-  QCOMPARE(encryptedRow(layout).id,50);QVERIFY(!encryptedRow(layout).props["visible"].toBool());
-  // Once it passed, the row shows and starts an encrypted region capture.
+  QVERIFY(qdbus_cast<WireLayout>(layout.children.at(5).variant()).props["visible"].toBool());
+  QVERIFY(!qdbus_cast<WireLayout>(layout.children.at(6).variant()).props["visible"].toBool());
+  QVERIFY(!qdbus_cast<WireLayout>(layout.children.at(16).variant()).props["visible"].toBool());
+  // Other captures (#58): secondary capture commands and conditional Capture region (encrypted) (#50).
+  const auto otherCaptures = qdbus_cast<WireLayout>(layout.children.at(1).variant());
+  QCOMPARE(otherCaptures.id, 58); QCOMPARE(otherCaptures.props["children-display"].toString(), QString("submenu"));
+  const QList<int> otherIds{32,2,31,3,39,50};
+  const QStringList otherLabels{"Repeat last region","Capture window","Capture monitor","Capture desktop","Capture scrolling region","Capture region (encrypted)"};
+  QCOMPARE(otherCaptures.children.size(), otherIds.size());
+  for (int i = 0; i < otherIds.size(); ++i) {
+   const auto item = qdbus_cast<WireLayout>(otherCaptures.children.at(i).variant());
+   QCOMPARE(item.id, otherIds[i]); QCOMPARE(item.props["label"].toString(), otherLabels[i]);
+  }
+  QVERIFY(!qdbus_cast<WireLayout>(otherCaptures.children.at(5).variant()).props["visible"].toBool());
+  // Once its destination passed the encrypted-link check, #50 shows inside #58 and dispatches region-encrypted.
   {QSignalSpy encryptedActions(&tray,&NativeTray::actionActivated);traymenu::State encrypted;encrypted.encryptedRegion=true;tray.setMenu(encrypted);
-   const auto shown=qdbus_cast<WireLayout>(call("/Menu","com.canonical.dbusmenu","GetLayout",{0,-1,QStringList{}}).arguments().at(1));
-   const auto row=encryptedRow(shown);QCOMPARE(row.id,50);QVERIFY(row.props["visible"].toBool());
+   const auto shown=qdbus_cast<WireLayout>(call("/Menu","com.canonical.dbusmenu","GetLayout",{58,-1,QStringList{}}).arguments().at(1));
+   const auto row=qdbus_cast<WireLayout>(shown.children.at(5).variant());QCOMPARE(row.id,50);QVERIFY(row.props["visible"].toBool());
    QCOMPARE(click(50).type(),QDBusMessage::ReplyMessage);PUTGD_TRY_COMPARE(encryptedActions.size(),1);QCOMPARE(encryptedActions.first().first().toString(),QString("region-encrypted"));
    tray.setMenu({});}
+  // Edit image (#13): Scroll capture & edit (#52), separator (#61), clipboard (#14) and file (#15).
+  const auto editImage = qdbus_cast<WireLayout>(layout.children.at(3).variant());
+  QCOMPARE(editImage.id, 13); QCOMPARE(editImage.props["children-display"].toString(), QString("submenu"));
+  QCOMPARE(editImage.children.size(), 4);
+  QCOMPARE(qdbus_cast<WireLayout>(editImage.children.at(0).variant()).id, 52);
+  QCOMPARE(qdbus_cast<WireLayout>(editImage.children.at(0).variant()).props["label"].toString(), QString("Scroll capture & edit"));
+  QCOMPARE(qdbus_cast<WireLayout>(editImage.children.at(1).variant()).id, 61);
+  QCOMPARE(qdbus_cast<WireLayout>(editImage.children.at(1).variant()).props["type"].toString(), QString("separator"));
+  QCOMPARE(qdbus_cast<WireLayout>(editImage.children.at(2).variant()).id, 14);
+  QCOMPARE(qdbus_cast<WireLayout>(editImage.children.at(2).variant()).props["label"].toString(), QString("Edit clipboard image"));
+  QCOMPARE(qdbus_cast<WireLayout>(editImage.children.at(3).variant()).id, 15);
+  QCOMPARE(qdbus_cast<WireLayout>(editImage.children.at(3).variant()).props["label"].toString(), QString("Edit an image file…"));
+  // Copy from region (#59): Copy text (#41) and Copy image (#51).
+  const auto copySources = qdbus_cast<WireLayout>(layout.children.at(4).variant());
+  QCOMPARE(copySources.id, 59); QCOMPARE(copySources.props["children-display"].toString(), QString("submenu"));
+  QCOMPARE(copySources.children.size(), 2);
+  QCOMPARE(qdbus_cast<WireLayout>(copySources.children.at(0).variant()).id, 41);
+  QCOMPARE(qdbus_cast<WireLayout>(copySources.children.at(0).variant()).props["label"].toString(), QString("Copy text from region"));
+  QCOMPARE(qdbus_cast<WireLayout>(copySources.children.at(1).variant()).id, 51);
+  QCOMPARE(qdbus_cast<WireLayout>(copySources.children.at(1).variant()).props["label"].toString(), QString("Copy image from region"));
+  // Files & albums (#60): Upload files (#54), conditional Upload encrypted files (#55), separator (#62), Make an album (#56), Album from images (#57).
+  const auto filesAlbums = qdbus_cast<WireLayout>(layout.children.at(9).variant());
+  QCOMPARE(filesAlbums.id, 60); QCOMPARE(filesAlbums.props["children-display"].toString(), QString("submenu"));
+  QCOMPARE(filesAlbums.children.size(), 5);
+  QCOMPARE(qdbus_cast<WireLayout>(filesAlbums.children.at(0).variant()).id, 54);
+  QCOMPARE(qdbus_cast<WireLayout>(filesAlbums.children.at(0).variant()).props["label"].toString(), QString("Upload files…"));
+  QCOMPARE(qdbus_cast<WireLayout>(filesAlbums.children.at(1).variant()).id, 55);
+  QCOMPARE(qdbus_cast<WireLayout>(filesAlbums.children.at(1).variant()).props["label"].toString(), QString("Upload encrypted files…"));
+  QVERIFY(!qdbus_cast<WireLayout>(filesAlbums.children.at(1).variant()).props["visible"].toBool());
+  QCOMPARE(qdbus_cast<WireLayout>(filesAlbums.children.at(2).variant()).id, 62);
+  QCOMPARE(qdbus_cast<WireLayout>(filesAlbums.children.at(2).variant()).props["type"].toString(), QString("separator"));
+  QCOMPARE(qdbus_cast<WireLayout>(filesAlbums.children.at(3).variant()).id, 56);
+  QCOMPARE(qdbus_cast<WireLayout>(filesAlbums.children.at(3).variant()).props["label"].toString(), QString("Make an album"));
+  QCOMPARE(qdbus_cast<WireLayout>(filesAlbums.children.at(4).variant()).id, 57);
+  QCOMPARE(qdbus_cast<WireLayout>(filesAlbums.children.at(4).variant()).props["label"].toString(), QString("Album from images…"));
+  {traymenu::State state;state.encryptedUpload=true;tray.setMenu(state);QVERIFY(qdbus_cast<QDBusVariant>(call("/Menu","com.canonical.dbusmenu","GetProperty",{55,QString("visible")}).arguments().first()).variant().toBool());
+   // An unfinished album relabels both #60 (top-level cue) and #56 (row count).
+   state.albumItems=4;tray.setMenu(state);
+   QCOMPARE(qdbus_cast<QDBusVariant>(call("/Menu","com.canonical.dbusmenu","GetProperty",{60,QString("label")}).arguments().first()).variant().toString(),QString("Album draft & files"));
+   QCOMPARE(qdbus_cast<QDBusVariant>(call("/Menu","com.canonical.dbusmenu","GetProperty",{56,QString("label")}).arguments().first()).variant().toString(),QString("Continue album (4)"));
+   tray.setMenu({});}
   // The capture delay is a radio group one level down, None chosen until told otherwise.
-  const auto delay = qdbus_cast<WireLayout>(layout.children.at(22).variant());
+  const auto delay = qdbus_cast<WireLayout>(layout.children.at(11).variant());
   QCOMPARE(delay.id, 33); QCOMPARE(delay.props["children-display"].toString(), QString("submenu")); QCOMPARE(delay.children.size(), 5);
   for (int i = 0; i < 4; ++i) {
    const auto choice = qdbus_cast<WireLayout>(delay.children.at(i).variant());
    QCOMPARE(choice.id, 34 + i); QCOMPARE(choice.props["label"].toString(), QStringList({"None", "3 seconds", "5 seconds", "10 seconds"})[i]);
    QCOMPARE(choice.props["toggle-type"].toString(), QString("radio")); QCOMPARE(choice.props["toggle-state"].toInt(), i == 0 ? 1 : 0);
   }
-  // "Hotkeys capture at once" only while a delay is set and hotkeys skip it.
+  // "Hotkeys capture at once" only while a delay is set and hotkeys skip it; tray title uses concise "5s".
   const auto hotkeys=qdbus_cast<WireLayout>(delay.children.at(4).variant());QCOMPARE(hotkeys.id,44);QVERIFY(!hotkeys.props["visible"].toBool());
-  {traymenu::State state;state.delay=5;tray.setMenu(state);const auto set=qdbus_cast<WireLayout>(call("/Menu","com.canonical.dbusmenu","GetLayout",{33,-1,QStringList{}}).arguments().at(1));QCOMPARE(set.props["label"].toString(),QString("Capture delay: 5 seconds"));QCOMPARE(qdbus_cast<WireLayout>(set.children.at(2).variant()).props["toggle-state"].toInt(),1);const auto row=qdbus_cast<WireLayout>(set.children.at(4).variant());QCOMPARE(row.props["label"].toString(),QString("Hotkeys capture at once"));QVERIFY(row.props["visible"].toBool());QVERIFY(!row.props["enabled"].toBool());
+  {traymenu::State state;state.delay=5;tray.setMenu(state);const auto set=qdbus_cast<WireLayout>(call("/Menu","com.canonical.dbusmenu","GetLayout",{33,-1,QStringList{}}).arguments().at(1));QCOMPARE(set.props["label"].toString(),QString("Capture delay: 5s"));QCOMPARE(qdbus_cast<WireLayout>(set.children.at(2).variant()).props["toggle-state"].toInt(),1);const auto row=qdbus_cast<WireLayout>(set.children.at(4).variant());QCOMPARE(row.props["label"].toString(),QString("Hotkeys capture at once"));QVERIFY(row.props["visible"].toBool());QVERIFY(!row.props["enabled"].toBool());
    state.hotkeysDelay=true;tray.setMenu(state);QVERIFY(!qdbus_cast<QDBusVariant>(call("/Menu","com.canonical.dbusmenu","GetProperty",{44,QString("visible")}).arguments().first()).variant().toBool());tray.setMenu({});}
-  // Other editor sources sit in one submenu.
-  const auto editImage = qdbus_cast<WireLayout>(layout.children.at(10).variant());
-  QCOMPARE(editImage.id, 13); QCOMPARE(editImage.props["children-display"].toString(), QString("submenu"));
-  QCOMPARE(editImage.children.size(), 2);
-  QCOMPARE(qdbus_cast<WireLayout>(editImage.children.at(0).variant()).props["label"].toString(), QString("Edit clipboard image"));
-  QCOMPARE(qdbus_cast<WireLayout>(editImage.children.at(1).variant()).props["label"].toString(), QString("Edit an image file…"));
-  // Depth 1 lists the submenu header without expanding it.
+  // Depth 1 lists submenu headers without expanding them.
   layout = qdbus_cast<WireLayout>(call("/Menu", "com.canonical.dbusmenu", "GetLayout", {0, 1, QStringList{}}).arguments().at(1));
-  QVERIFY(qdbus_cast<WireLayout>(layout.children.at(6+10).variant()).children.isEmpty());
+  for (int idx : {4+1, 4+3, 4+4, 4+9, 4+11, 4+12}) QVERIFY(qdbus_cast<WireLayout>(layout.children.at(idx).variant()).children.isEmpty());
   reply = call("/Menu", "com.canonical.dbusmenu", "GetLayout", {0, 0, QStringList{"label"}});
   layout = qdbus_cast<WireLayout>(reply.arguments().at(1)); QVERIFY(layout.children.isEmpty()); QVERIFY(layout.props.isEmpty());
   QCOMPARE(call("/Menu", "com.canonical.dbusmenu", "AboutToShow", {0}).arguments().at(0).toBool(), false);
@@ -503,17 +557,27 @@ private slots:
   const QList<int> ids{1,2,3,4,5,7,8,12,14,15,31,32,39,41,51,52,54,56,57};
   const QStringList expected{"region","window","desktop","clipboard","edit","settings","history","quit","edit-clipboard","edit-file","monitor","repeat","scroll","text","copyimage","scrolledit","upload-files","album","album-images"};
   for (int i = 0; i < ids.size(); ++i) { QCOMPARE(click(ids[i]).type(), QDBusMessage::ReplyMessage); PUTGD_TRY_COMPARE(actions.size(), i+1); QCOMPARE(actions.at(i).at(0).toString(), expected[i]); }
-  // Separators and the submenu header dispatch nothing.
-  QCOMPARE(click(6).type(), QDBusMessage::ReplyMessage); QCOMPARE(click(10).type(), QDBusMessage::ReplyMessage); QCOMPARE(click(13).type(), QDBusMessage::ReplyMessage); QCOMPARE(click(53).type(), QDBusMessage::ReplyMessage);
-  // Upload encrypted files… while hidden (no destination can encrypt) starts nothing.
+  // Active separators and submenu headers dispatch nothing.
+  for (const int id : {13, 21, 23, 33, 46, 47, 48, 53, 58, 59, 60, 61, 62}) QCOMPARE(click(id).type(), QDBusMessage::ReplyMessage);
+  // Upload encrypted files… and Capture region (encrypted) while hidden start nothing.
+  QCOMPARE(click(50).type(), QDBusMessage::ReplyMessage);
   QCOMPARE(click(55).type(), QDBusMessage::ReplyMessage);
   QCOMPARE(click(1, "hovered").type(), QDBusMessage::ReplyMessage); QCOMPARE(click(99).type(), QDBusMessage::ErrorMessage);
-  // Retired rows keep their IDs rather than shifting the others: 9 was "Recent
-  // activity", 11 "About put.gd" and 18 "Destinations".
-  for(const int id:{9,11,18}){QCOMPARE(click(id).type(), QDBusMessage::ErrorMessage);QCOMPARE(call("/Menu", "com.canonical.dbusmenu", "GetProperty", {id, QString("label")}).type(), QDBusMessage::ErrorMessage);}
+  // Retired rows keep their IDs rather than shifting the others: 6, 10, 42, 49 (#2342) and 9, 11, 18.
+  for(const int id:{6,9,10,11,18,42,49}){QCOMPARE(click(id).type(), QDBusMessage::ErrorMessage);QCOMPARE(call("/Menu", "com.canonical.dbusmenu", "GetProperty", {id, QString("label")}).type(), QDBusMessage::ErrorMessage);}
   // Show recording does nothing while no recording shows it.
   QCOMPARE(click(43).type(), QDBusMessage::ReplyMessage);
   QCOMPARE(actions.size(), ids.size());
+  // Group guards allow up to 128 items (above the 62-row table) and reject 129.
+  {QList<int> ids128(128, 1), ids129(129, 1);
+   QCOMPARE(call("/Menu", "com.canonical.dbusmenu", "GetGroupProperties", {QVariant::fromValue(ids128), QStringList{"label"}}).type(), QDBusMessage::ReplyMessage);
+   QCOMPARE(call("/Menu", "com.canonical.dbusmenu", "GetGroupProperties", {QVariant::fromValue(ids129), QStringList{"label"}}).type(), QDBusMessage::ErrorMessage);
+   QCOMPARE(call("/Menu", "com.canonical.dbusmenu", "AboutToShowGroup", {QVariant::fromValue(ids128)}).type(), QDBusMessage::ReplyMessage);
+   QCOMPARE(call("/Menu", "com.canonical.dbusmenu", "AboutToShowGroup", {QVariant::fromValue(ids129)}).type(), QDBusMessage::ErrorMessage);
+   WireEvents ev128, ev129; for (int i = 0; i < 128; ++i) ev128.append({1, "hovered", QDBusVariant(0), 0});
+   ev129 = ev128; ev129.append({1, "hovered", QDBusVariant(0), 0});
+   QCOMPARE(call("/Menu", "com.canonical.dbusmenu", "EventGroup", {QVariant::fromValue(ev128)}).type(), QDBusMessage::ReplyMessage);
+   QCOMPARE(call("/Menu", "com.canonical.dbusmenu", "EventGroup", {QVariant::fromValue(ev129)}).type(), QDBusMessage::ErrorMessage);}
   // Left-click opens History.
   QCOMPARE(call("/StatusNotifierItem", "org.kde.StatusNotifierItem", "Activate", {0,0}).type(), QDBusMessage::ReplyMessage);
   PUTGD_TRY_COMPARE(actions.size(), ids.size()+1); QCOMPARE(actions.last().at(0).toString(), QString("icon"));
@@ -530,22 +594,36 @@ private slots:
   QCOMPARE(activity["shows"].toInt(), 0); QCOMPARE(activity["opened"].toInt(), 0); QCOMPARE(activity["closed"].toInt(), 0);
   QVERIFY(activity["clicked"].toArray().isEmpty());
   QStringList shown;
+  QHash<QString, QStringList> submenus;
   for (const auto& value : activity["rows"].toArray()) {
    const auto row = value.toObject(); QVERIFY(!row["name"].toString().isEmpty());
    if (row["visible"].toBool()) shown << row["label"].toString();
+   if (row["submenu"].toBool()) {
+    QVERIFY(row.contains("children"));
+    QStringList kids;
+    for (const auto& childVal : row["children"].toArray()) {
+     const auto child = childVal.toObject();
+     if (child["visible"].toBool()) kids << child["label"].toString();
+    }
+    submenus.insert(row["name"].toString(), kids);
+   }
   }
-  // The agreed idle rows (#1532), separators left out. Tier 1's oracle (outcomes.TRAY_LAYOUT) must list
+  // The agreed idle rows (#1532, #2342), separators left out. Tier 1's oracle (outcomes.TRAY_LAYOUT) must list
   // the same rows; tests/desktop/test_surface_recipes_outcomes.py compares the two.
-  QCOMPARE(shown, (QStringList{"Capture region", "Repeat last region", "Capture window", "Capture monitor", "Capture desktop",
-   "Capture scrolling region", "Capture region & edit", "Capture scrolling region & edit", "Edit image", "Record screen", "Copy text from region", "Copy image from region", "Upload clipboard",
-   "Upload files…", "Make an album", "Make an album from images…", "Capture delay: none", "Capture output", "Open put.gd", "Settings", "Quit put.gd"}));
+  QCOMPARE(shown, (QStringList{"Capture region", "Other captures", "Capture region & edit", "Edit image",
+   "Copy from region", "Record screen", "Upload clipboard", "Files & albums",
+   "Capture delay: none", "Output", "Open put.gd", "Settings", "Quit put.gd"}));
+  QCOMPARE(submenus.value("other-captures"), (QStringList{"Repeat last region", "Capture window", "Capture monitor", "Capture desktop", "Capture scrolling region"}));
+  QCOMPARE(submenus.value("edit-sources"), (QStringList{"Scroll capture & edit", "Edit clipboard image", "Edit an image file…"}));
+  QCOMPARE(submenus.value("copy-sources"), (QStringList{"Copy text from region", "Copy image from region"}));
+  QCOMPARE(submenus.value("files-and-albums"), (QStringList{"Upload files…", "Make an album", "Album from images…"}));
   // Cinnamon's xapp-sn-watcher asks with AboutToShowGroup, other hosts with AboutToShow; a submenu counts nothing.
   const auto group = [&](const QList<int>& ids) { return call("/Menu", "com.canonical.dbusmenu", "AboutToShowGroup", {QVariant::fromValue(ids)}); };
-  QCOMPARE(group({0}).type(), QDBusMessage::ReplyMessage); QCOMPARE(group({13}).type(), QDBusMessage::ReplyMessage);
+  QCOMPARE(group({0}).type(), QDBusMessage::ReplyMessage); QCOMPARE(group({13, 58, 59, 60}).type(), QDBusMessage::ReplyMessage);
   QCOMPARE(call("/Menu", "com.canonical.dbusmenu", "AboutToShow", {0}).type(), QDBusMessage::ReplyMessage);
-  QCOMPARE(call("/Menu", "com.canonical.dbusmenu", "AboutToShow", {13}).type(), QDBusMessage::ReplyMessage);
+  for (const int id : {13, 58, 59, 60}) QCOMPARE(call("/Menu", "com.canonical.dbusmenu", "AboutToShow", {id}).type(), QDBusMessage::ReplyMessage);
   QCOMPARE(group({99}).type(), QDBusMessage::ErrorMessage);
-  QCOMPARE(click(0, "opened").type(), QDBusMessage::ReplyMessage); QCOMPARE(click(13, "opened").type(), QDBusMessage::ReplyMessage);
+  QCOMPARE(click(0, "opened").type(), QDBusMessage::ReplyMessage); QCOMPARE(click(58, "opened").type(), QDBusMessage::ReplyMessage);
   QCOMPARE(click(0, "closed").type(), QDBusMessage::ReplyMessage);
   activity = tray.menuActivity();
   QCOMPARE(activity["shows"].toInt(), 2); QCOMPARE(activity["opened"].toInt(), 1); QCOMPARE(activity["closed"].toInt(), 1);
@@ -578,14 +656,14 @@ private slots:
   QCOMPARE(call("/StatusNotifierItem", "org.kde.StatusNotifierItem", "Activate", {0,0}).type(), QDBusMessage::ReplyMessage);
   PUTGD_TRY_COMPARE(actions.size(), 3); QCOMPARE(actions.at(2).at(0).toString(), QString("icon")); QCOMPARE(actions.at(2).at(1).toString(), QString("kwin-0123456789abcdef"));
   // A click that dispatches nothing still uses up its token.
-  QCOMPARE(provide("unused-token").type(), QDBusMessage::ReplyMessage); QCOMPARE(click(6).type(), QDBusMessage::ReplyMessage);
+  QCOMPARE(provide("unused-token").type(), QDBusMessage::ReplyMessage); QCOMPARE(click(53).type(), QDBusMessage::ReplyMessage);
   QCOMPARE(click(2).type(), QDBusMessage::ReplyMessage); PUTGD_TRY_COMPARE(actions.size(), 4); QVERIFY(actions.at(3).at(1).toString().isEmpty());
   for (const auto& bad : {QString(), QString("has space"), QString("tab\there"), QString(513, 'a')}) QCOMPARE(provide(bad).type(), QDBusMessage::ErrorMessage);
   QCOMPARE(call("/StatusNotifierItem", "org.kde.StatusNotifierItem", "ProvideXdgActivationToken", {42}).type(), QDBusMessage::ErrorMessage);
   QCOMPARE(click(7).type(), QDBusMessage::ReplyMessage); PUTGD_TRY_COMPARE(actions.size(), 5); QVERIFY(actions.at(4).at(1).toString().isEmpty());
  }
  void shortcutsAndLiveUploadEntriesUseStableIds(){
-  NativeTray tray;PUTGD_TRY_VERIFY(tray.available());QSignalSpy actions(&tray,&NativeTray::actionActivated);traymenu::State state;state.shortcuts={{"region","Ctrl+Shift+R"}};state.upload="Uploading 2 files…";state.uploads=2;state.attention=true;tray.setMenu(state);auto reply=call("/Menu","com.canonical.dbusmenu","GetLayout",{0,-1,QStringList{}});auto root=qdbus_cast<WireLayout>(reply.arguments().at(1));auto status=qdbus_cast<WireLayout>(root.children[2].variant());QCOMPARE(status.id,19);QCOMPARE(status.props["label"].toString(),QString("Uploading 2 files…"));QVERIFY(status.props["visible"].toBool());QVERIFY(!status.props["enabled"].toBool());auto cancel=qdbus_cast<WireLayout>(root.children[3].variant());QCOMPARE(cancel.id,20);QVERIFY(cancel.props["enabled"].toBool());QCOMPARE(cancel.props["label"].toString(),QString("Cancel all uploads…"));QCOMPARE(call("/Menu","com.canonical.dbusmenu","GetProperty",{22,QString("visible")}).arguments().first().value<QDBusVariant>().variant().toBool(),true);auto region=qdbus_cast<WireLayout>(root.children[6].variant());QCOMPARE(region.id,1);QCOMPARE(qdbus_cast<QList<QStringList>>(region.props["shortcut"]),QList<QStringList>({{"Control","Shift","R"}}));for(const auto& child:root.children){const auto item=qdbus_cast<WireLayout>(child.variant());if(item.id!=1)QVERIFY2(!item.props.contains("shortcut"),qPrintable(QString("item %1 sends an empty shortcut (#1294)").arg(item.id)));}click(19);PUTGD_VERIFY_STEADY(actions.isEmpty(),30);click(20);PUTGD_TRY_COMPARE(actions.size(),1);QCOMPARE(actions.first().first().toString(),QString("cancel-upload"));tray.setMenu({});click(20);PUTGD_COMPARE_STEADY(actions.size(),1,30);
+  NativeTray tray;PUTGD_TRY_VERIFY(tray.available());QSignalSpy actions(&tray,&NativeTray::actionActivated);traymenu::State state;state.shortcuts={{"region","Ctrl+Shift+R"}};state.upload="Uploading 2 files…";state.uploads=2;state.attention=true;tray.setMenu(state);auto reply=call("/Menu","com.canonical.dbusmenu","GetLayout",{0,-1,QStringList{}});auto root=qdbus_cast<WireLayout>(reply.arguments().at(1));auto status=qdbus_cast<WireLayout>(root.children[0].variant());QCOMPARE(status.id,19);QCOMPARE(status.props["label"].toString(),QString("Uploading 2 files…"));QVERIFY(status.props["visible"].toBool());QVERIFY(!status.props["enabled"].toBool());auto cancel=qdbus_cast<WireLayout>(root.children[1].variant());QCOMPARE(cancel.id,20);QVERIFY(cancel.props["enabled"].toBool());QCOMPARE(cancel.props["label"].toString(),QString("Cancel all uploads…"));QCOMPARE(call("/Menu","com.canonical.dbusmenu","GetProperty",{22,QString("visible")}).arguments().first().value<QDBusVariant>().variant().toBool(),true);auto region=qdbus_cast<WireLayout>(root.children[4].variant());QCOMPARE(region.id,1);QCOMPARE(qdbus_cast<QList<QStringList>>(region.props["shortcut"]),QList<QStringList>({{"Control","Shift","R"}}));for(const auto& child:root.children){const auto item=qdbus_cast<WireLayout>(child.variant());if(item.id!=1)QVERIFY2(!item.props.contains("shortcut"),qPrintable(QString("item %1 sends an empty shortcut (#1294)").arg(item.id)));}click(19);PUTGD_VERIFY_STEADY(actions.isEmpty(),30);click(20);PUTGD_TRY_COMPARE(actions.size(),1);QCOMPARE(actions.first().first().toString(),QString("cancel-upload"));tray.setMenu({});click(20);PUTGD_COMPARE_STEADY(actions.size(),1,30);
  }
  void updateEntryShowsItsVersionAndBumpsTheLayout() {
   // #293: hidden until a stable update is available, then labelled with it.
@@ -600,16 +678,16 @@ private slots:
   auto [revision, update] = entry();
   QCOMPARE(revision, uint(1)); QCOMPARE(update.id, 17); QCOMPARE(update.props["visible"].toBool(), false);
   QCOMPARE(qdbus_cast<QDBusVariant>(call("/Menu", "com.canonical.dbusmenu", "GetProperty", {17, QString("visible")}).arguments().at(0)).variant().toBool(), false);
-  tray.setUpdateLabel("Update available: 0.1.2"); PUTGD_TRY_COMPARE(observer.updates, 1); QCOMPARE(observer.revision, uint(2)); QCOMPARE(observer.parent, 0);
+  tray.setUpdateLabel("Update: 0.1.2"); PUTGD_TRY_COMPARE(observer.updates, 1); QCOMPARE(observer.revision, uint(2)); QCOMPARE(observer.parent, 0);
   std::tie(revision, update) = entry();
   // #304: visible is sent explicitly, in the layout and as a property change, because
   // Plasma's and GNOME's hosts apply only the properties they are sent to a known item.
-  QCOMPARE(revision, uint(2)); QCOMPARE(update.props["label"].toString(), QString("Update available: 0.1.2")); QCOMPARE(update.props["visible"].toBool(), true);
+  QCOMPARE(revision, uint(2)); QCOMPARE(update.props["label"].toString(), QString("Update: 0.1.2")); QCOMPARE(update.props["visible"].toBool(), true);
   PUTGD_TRY_COMPARE(observer.itemUpdates, 1); QCOMPARE(observer.items.size(), 1); QCOMPARE(observer.items.at(0).first, 17);
-  QCOMPARE(observer.items.at(0).second["visible"].toBool(), true); QCOMPARE(observer.items.at(0).second["label"].toString(), QString("Update available: 0.1.2"));
+  QCOMPARE(observer.items.at(0).second["visible"].toBool(), true); QCOMPARE(observer.items.at(0).second["label"].toString(), QString("Update: 0.1.2"));
   QCOMPARE(qdbus_cast<QDBusVariant>(call("/Menu", "com.canonical.dbusmenu", "GetProperty", {17, QString("visible")}).arguments().at(0)).variant().toBool(), true);
   QCOMPARE(click(17).type(), QDBusMessage::ReplyMessage); PUTGD_TRY_COMPARE(actions.size(), 1); QCOMPARE(actions.at(0).at(0).toString(), QString("update"));
-  tray.setUpdateLabel("Update available: 0.1.2"); putgd::test::settle(50); PUTGD_TRY_COMPARE(observer.updates, 1);
+  tray.setUpdateLabel("Update: 0.1.2"); putgd::test::settle(50); PUTGD_TRY_COMPARE(observer.updates, 1);
   tray.setUpdateLabel({}); PUTGD_TRY_COMPARE(observer.updates, 2); QCOMPARE(entry().second.props["visible"].toBool(), false);
   PUTGD_TRY_COMPARE(observer.itemUpdates, 2); QCOMPARE(observer.items.at(0).second["visible"].toBool(), false);
  }
@@ -894,10 +972,22 @@ private slots:
   PUTGD_TRY_COMPARE(views, QStringList({"page", "albumImages"})); PUTGD_VERIFY_STEADY(views.size() == 2, 100);
   {const auto saved = settings.save(configuration(directory.path()), settings.revision()); QVERIFY2(saved, qPrintable(saved.error.code + ": " + saved.error.message));}
   QCOMPARE(click(54).type(), QDBusMessage::ReplyMessage); PUTGD_TRY_COMPARE(views.size(), 3); QCOMPARE(views.last(), QString("uploadFiles"));
-  // While an album is unfinished the row says so, the tray state counts it, and the row still opens the composer.
-  const auto row = [&](int id) { for (const auto& value : native->menuActivity()["rows"].toArray()) if (value.toObject()["id"].toInt() == id) return value.toObject(); return QJsonObject{}; };
+  // While an album is unfinished both the submenu (#60) and the row (#56) say so, and #56 still opens the composer.
+  const auto row = [&](int id) {
+   std::function<QJsonObject(const QJsonArray&)> find = [&](const QJsonArray& rows) -> QJsonObject {
+    for (const auto& value : rows) {
+     const auto obj = value.toObject();
+     if (obj["id"].toInt() == id) return obj;
+     if (const auto nested = find(obj["children"].toArray()); !nested.isEmpty()) return nested;
+    }
+    return {};
+   };
+   return find(native->menuActivity()["rows"].toArray());
+  };
+  QCOMPARE(row(60)["label"].toString(), QString("Files & albums"));
   QCOMPARE(row(56)["label"].toString(), QString("Make an album"));
   controller.setPageDraft({{"revision", 3}, {"rows", 4}, {"typed", false}});
+  PUTGD_TRY_COMPARE(row(60)["label"].toString(), QString("Album draft & files"));
   PUTGD_TRY_COMPARE(row(56)["label"].toString(), QString("Continue album (4)"));
   QCOMPARE(controller.trayMenuState()["album"].toObject()["items"].toInt(), 4);
   controller.setPageDraft({{"revision", 4}, {"rows", 1}, {"typed", true}});PUTGD_TRY_COMPARE(row(56)["label"].toString(), QString("Continue album (1)"));
