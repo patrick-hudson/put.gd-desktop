@@ -552,22 +552,34 @@ Session-mode updates and rotated keychain refresh tokens persist through
 `CredentialStore`'s thread, checks the cached generation and erasure counter before starting,
 before retrying (returning `credential_setup_required` if erased before a retry or
 `credential_stale` if the generation changed), and after completion, and returns the exact committed
-generation; `error.details.durableWriteCommitted` distinguishes a skipped write (`false`) from a
-durable keychain write that already succeeded before cache commit saw staleness or erasure (`true`,
-paired with `error.details.eraseQueued`). `GDriveProvider` confirms that exact committed generation
-and session are still current in `CredentialStore` before adopting them. When adopting a newer
-cached session (`latestCached`), `GDriveProvider` reads and validates `oauthClientJson` from that
-same generation (preserving the fast path when unchanged), and `SetupService` commits Google Drive
-client-only `storeCredentials` updates through `CredentialStore::updateIfGeneration` with bounded
-re-merge retries so a queued client-only save never overwrites a freshly rotated refresh token. If
-Google rotates the refresh token and keychain persistence fails transiently, `GDriveProvider` holds
-the rotated token in a per-credential, generation-scoped pending-persistence slot and keeps blocking
-Drive mutations until durable persistence succeeds, retrying persistence directly without
-re-exchanging the superseded refresh token and discarding the pending slot on owner change or
-sign-out. Non-shared `signOut` coordinates with refresh per credential identity: it immediately
-blocks new refreshes and worker launches, waits off `CredentialStore`'s thread for any in-flight
-rotation to finish persisting, and then reloads the cached session (preferring any matching pending
-rotated token) so revocation targets the active refresh token. Because Google's `/revoke` revokes the entire
+generation; `error.details.durableWriteCommitted` is `false` when no durable keychain write was
+confirmed (including pre-write rejections and skipped retries after a failed write) and `true` when
+a durable keychain write already succeeded before cache commit saw staleness or erasure (paired
+with `error.details.eraseQueued`, which indicates whether an erase job is pending in the keychain
+queue, not that deletion has already succeeded). `GDriveProvider` confirms that exact committed
+generation and session are still current in `CredentialStore` before adopting them, and when a
+pre-write `credential_stale` occurs because a concurrent client-only save or explicit unlock
+advanced the generation while leaving the underlying session identity (`refreshToken`, `accountId`,
+`clientId`, `apiOrigin`) unchanged and the updated OAuth client valid, `GDriveProvider` rebases
+onto that newer generation and client JSON rather than discarding a rotated refresh token. When
+adopting a newer cached session (`latestCached`), `GDriveProvider` reads and validates
+`oauthClientJson` from that same generation (preserving the fast path when unchanged). In
+`SetupService`, Google Drive client-only `storeCredentials` updates commit through
+`CredentialStore::updateIfGeneration` with bounded re-merge retries whenever a cached credential
+generation already exists (using ordinary `CredentialStore::save` for an initial save with no
+cached entry), and preserve a `durableWriteCommitted: true` error instead of reporting an unchanged
+cancellation. If Google rotates the refresh token and keychain persistence fails transiently,
+`GDriveProvider` holds the rotated token in a per-credential pending-persistence slot matched by
+unchanged session identity (so an explicit `unlock` or client-only save does not discard it) and
+keeps blocking Drive mutations until durable persistence succeeds, retrying persistence directly
+without re-exchanging the superseded refresh token and discarding the pending slot on owner change,
+new sign-in, or completed sign-out (preserving it if a local-only sign-out's client-only save fails
+before writing). After any required keychain unlock, non-shared `signOut` coordinates with refresh
+per credential identity: it blocks new refreshes and worker launches, waits off `CredentialStore`'s
+thread up to `qBound(1000, requestTimeoutMs, 30000)` ms for any in-flight rotation to settle, and
+fails with `gdrive_signout_busy` (or `operation_cancelled` on shutdown) without revoking or
+discarding credentials if settlement does not complete in time; once settled, it reloads the
+cached session (preferring any matching pending rotated token) before revoking. Because Google's `/revoke` revokes the entire
 `(accountId, clientId)` grant across all destinations using it, `signOut` skips remote revocation
 when another saved Google Drive destination shares that pair, or conservatively when another saved
 destination has the same `accountId` and its credentials are not loaded or cannot be parsed (and
@@ -578,16 +590,20 @@ local keychain credential reference, `signOut` preserves that shared keychain en
 destination and detaches the signing-out destination onto its own unshared credential reference
 (preserving any custom `oauthClientJson` without a session unless `eraseAll: true`) while clearing
 its bound account and folder settings, verifying first that the profile still holds its original
-credential reference and `apiUrl` (`config_conflict` otherwise, cleaning up any newly written
-detached entry); `GDriveProvider` re-checks the saved profile's current credential binding right
-before launching workers so in-flight calls cannot use a detached peer's shared grant, and
-resolves re-added destinations matching `(apiUrl, accountId, folderId)` via
-`Settings::profileForDestination` for History deletion, link-sharing (`inspect`/`revoke`), and
-**Unlock saved credentials** without mutating stored receipts or falling back to removed keychain
-entries (while rejecting removed profiles with no matching replacement). Ordinary sign-out retains
+credential reference and `apiUrl` (`config_conflict` otherwise, attempting best-effort cleanup of
+the newly written detached entry only when `SettingsService::save` did not write the file; when
+`Result::written` is true alongside a read-back error, the detached entry is kept and
+`details.destinationWritten: true` is reported); as a safeguard before worker launch,
+`GDriveProvider` re-checks the saved profile's current credential binding (matched in saved
+document order) right before starting the refresh or operation worker (workers already launched
+cannot be stopped by this check), and resolves re-added destinations matching `(apiUrl, accountId,
+folderId)` via `Settings::profileForDestination` for History deletion, link-sharing
+(`inspect`/`revoke`), and **Unlock saved credentials** without rewriting the stored receipt's
+recorded destination or credential reference and without falling back to removed keychain entries
+(while rejecting removed profiles with no matching replacement). Ordinary sign-out retains
 any custom `oauthClientJson`; destination removal passes `eraseAll: true` to clear it as well
-(unless shared). Google Drive-only `setup.signOut` options (`localOnly`, `eraseAll`) are rejected
-with `invalid_request` before starting a job on any other provider. The worker scrubs client secrets and tokens with `OPENSSL_cleanse` before exiting.
+(unless shared). Non-empty Google Drive-only `setup.signOut` options (`localOnly`, `eraseAll`) are
+rejected with `invalid_request` before starting a job on any other provider. The worker scrubs client secrets and tokens with `OPENSSL_cleanse` before exiting.
 `diagnosticSettings` reports only non-secret flags (`accountSet`, `folderSet`, `isRootFolder`,
 `shareByDefault`, `customApiUrl`, `builtInOAuthClient`) and timeouts—never `accountName`,
 `folderId`, `folderName`, client JSON, or tokens.

@@ -189,10 +189,13 @@ to `(accountId, clientId, apiOrigin)`, written exclusively by OAuth2 sign-in and
 refresh; direct writes to `oauthSessionJson` through `setup.storeCredentials` are refused).
 Client-only `setup.storeCredentials` updates commit conditionally through
 `CredentialStore::updateIfGeneration` (re-merging against any newer cached generation on a pre-write
-`credential_stale` conflict) so a queued client save cannot overwrite a freshly rotated refresh
-session, and `CredentialStore` reports `durableWriteCommitted` (`false` when skipped before touching
-the keychain, `true` with `eraseQueued` when a durable keychain write already succeeded before cache
-commit detected staleness or erasure).
+`credential_stale` conflict) whenever a cached credential generation already exists—using ordinary
+`CredentialStore::save` only for an initial save with no cached entry—so a queued client save
+cannot overwrite a freshly rotated refresh session. `CredentialStore` reports
+`durableWriteCommitted` (`false` when no durable keychain write was confirmed, including pre-write
+rejections and skipped retries after a failed write; `true` with `eraseQueued`—reporting whether an
+erase job is pending in the queue, not confirmed deletion—when a durable keychain write already
+succeeded before cache commit detected staleness or erasure).
 `setup.credentialHint` reports stored and missing names only, never client secrets, refresh
 tokens, access tokens, or authorization codes. Secrets travel to `putgd-gdrive-worker` only over
 its private standard-input request and are scrubbed with `OPENSSL_cleanse` before the worker exits
