@@ -56,8 +56,9 @@ writes and deletion.
   - **Copy link** in History refreshes an **expired** V4 Signed URL (`refreshLink`) once the
     destination's saved credentials are loaded and `stat` confirms the recorded object generation
     and publication metadata still match.
-  - **Test upload and link** fails in this mode if unsigned anonymous access is allowed, so a
-    publicly readable bucket cannot silently pass as a private bucket.
+  - **Test upload and link** fails in this mode if unsigned anonymous access to the synthetic test
+    object is allowed (requiring HTTP 401/403), catching a bucket whose objects are publicly
+    readable without proving the bucket's overall IAM policy for other objects.
 
 ## Transfers, storage class and deletion
 

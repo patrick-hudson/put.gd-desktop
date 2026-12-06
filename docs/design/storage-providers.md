@@ -485,9 +485,10 @@ with bounded no-progress retries), retries probe committed offsets via
 GCS's HTTP `499 Client Closed Request` alongside 2xx/404/410; final-chunk cancellation after all
 bytes are sent reconciles or stays `unknown`). Uploaded objects record `putgd-publication-id` and
 `putgd-sha256` custom metadata; `reconcile` requires exact publication ID, SHA-256 and byte-size
-matches before claiming ownership, and `buildReceipt` requires exact returned object name,
-generation, metageneration and parsed byte size (checking `md5Hash` when GCS supplies it), keeping
-incomplete 200/201 replies `unknown` rather than `failed`.
+matches before claiming ownership, and `buildReceipt` requires nonempty `generation` and
+`metageneration` along with exact returned object name and parsed byte size (checking `md5Hash`
+only when both an expected digest and a returned digest are present; `reconcile` supplies no
+expected MD5), keeping incomplete 200/201 replies `unknown` rather than `failed`.
 
 **Links, receipts and deletion.** Public mode (`linkMode: "public"`) produces
 `<apiUrl>/<bucket>/<encodedPath>` (`https://storage.googleapis.com/<bucket>/<encodedPath>` in
@@ -497,10 +498,14 @@ production) when `publicUrlBase` is null or `<publicUrlBase>/<encodedPath>` when
 live object matches the receipt. Receipts store `bucket`, `key`, `generation`, `metageneration`,
 `etag`, `sha256`, `bytes`, optional `crc32c`/`md5Hash`, and `linkExpiresAt`, with `generation` as
 `concurrencyToken`. `serializationKey` canonicalizes `apiUrl` (lowercased scheme/host, default
-port stripped, no trailing slash). `remove` checkpoints `delete_intent` (and
-`purge_generation_intent` before a noncurrent-generation purge on retry) durably before sending
+port stripped, no trailing slash). `remove` checkpoints `delete_intent` durably before sending the
+initial conditional delete
 `DELETE /storage/v1/b/<bucket>/o/<obj>?generation=<gen>&ifGenerationMatch=<gen>&ifMetagenerationMatch=<metagen>`,
-atomically deleting the exact uploaded generation on both versioned and non-versioned buckets.
+atomically deleting the exact uploaded generation on both versioned and non-versioned buckets. On
+retry after `delete_intent` when the live object is already missing but that generation remains
+noncurrent, `remove` checkpoints `purge_generation_intent` durably and sends
+`DELETE /storage/v1/b/<bucket>/o/<obj>?generation=<gen>&ifMetagenerationMatch=<metagen>` (without
+`ifGenerationMatch`).
 `testDestination` requires only object-level permissions (`storage.objects.create`,
 `storage.objects.get`, `storage.objects.delete` — no `storage.buckets.get` or
 `storage.objects.list`), runs synthetic upload, strips V4 signature query parameters before
