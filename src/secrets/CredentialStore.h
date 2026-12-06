@@ -4,6 +4,8 @@
 #include <QMutex>
 #include <QHash>
 #include <QMap>
+#include <QQueue>
+#include <QSet>
 #include <functional>
 #include <optional>
 namespace putgd {
@@ -29,6 +31,14 @@ public:
     // save and erase can wait on the secret store for as long as its prompt stays open.
     // Virtual so a test can stand in a store that never answers.
     virtual void save(const QString& profileId, const QJsonObject& reference, Credentials, std::function<void(Error)>);
+    // Updates cached (and for keychain mode, stored) credentials only if the current cached
+    // entry still has expectedGeneration and was not erased since the operation began.
+    // Keychain operations for the same key run serially on CredentialStore's thread and
+    // re-check generation before starting, before retrying, and after completion.
+    // Replies with the exact committed generation on success, or fails with credential_stale
+    // (committedGeneration = 0) without updating cache if generation changed.
+    virtual void updateIfGeneration(const QString& profileId, const QJsonObject& reference, quint64 expectedGeneration,
+                                    Credentials, std::function<void(Error, quint64 committedGeneration)>);
     // Removes what save stored: the cached values at once, and the secret-store entry
     // of a keychain reference. An entry that is not there is not an error.
     virtual void erase(const QString& profileId, const QJsonObject& reference, std::function<void(Error)>);
@@ -37,12 +47,18 @@ protected:
     void rememberRead(const QString& profileId, const QJsonObject& reference, Credentials value) { remember(cacheKey(profileId, reference), std::move(value)); }
 private:
     static QString cacheKey(const QString&, const QJsonObject&);
-    void write(const QString& name, const QByteArray& bytes, const QString& key, quint64 erasedBefore, bool again, std::function<void(Error)> reply);
+    void enqueueKeychain(const QString& key, std::function<void(std::function<void()>)> work);
+    void startNextKeychain(const QString& key);
+    void write(const QString& name, const QByteArray& bytes, const QString& key, quint64 erasedBefore,
+               std::optional<quint64> expectedGeneration, bool again, std::function<void(Error)> reply);
     void remember(const QString&, Credentials);
     mutable QMutex mutex_;
     QHash<QString, Credentials> cache_;
     // Erasures per cache key: a keychain read that started before one never fills the cache after it.
     QHash<QString, quint64> erased_;
     quint64 generation_ = 0;
+    // Per-key FIFO serialization for asynchronous QKeychain jobs on this object's thread.
+    QHash<QString, QQueue<std::function<void(std::function<void()>)>>> keychainQueue_;
+    QSet<QString> keychainBusy_;
 };
 }

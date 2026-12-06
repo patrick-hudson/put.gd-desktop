@@ -345,8 +345,8 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
             if (!profile["encrypt"].isObject() || !keys(encrypt, encrypt.contains("passphraseCredentials") ? QStringList{"mode", "passphraseCredentials"} : QStringList{"mode"}) || !choice(encrypt["mode"], {"off", "on", "passphrase"}) ||
                 (encrypt["mode"] == "passphrase" && !passOk) || (encrypt.contains("passphraseCredentials") && !passOk))
                 return invalid("/profiles/encrypt", "Choose Off, On or On with a passphrase for Encrypted links.");
-            // Proton Drive is end-to-end encrypted already, and Nextcloud shares download HTML.
-            if (encrypt["mode"] != "off" && (profile["provider"] == "proton-drive" || profile["provider"] == "nextcloud"))
+            // Proton Drive is end-to-end encrypted already; Nextcloud and Google Drive links don't serve HTML pages directly.
+            if (encrypt["mode"] != "off" && (profile["provider"] == "proton-drive" || profile["provider"] == "nextcloud" || profile["provider"] == "google-drive"))
                 return invalid("/profiles/encrypt", "This destination type can't encrypt links. Set Encrypted links to Off.");
             if (pass["mode"] == "keychain" && pass["reference"] == profile["credentials"].toObject()["reference"])
                 return invalid("/profiles/encrypt", "The Encrypted links passphrase needs its own keychain reference, not the destination's.");
@@ -802,7 +802,8 @@ QJsonObject Settings::profileForDestination(const QJsonObject& destination, cons
     // put.gd can't check, so those never move to another destination.
     // S3's addressing (path or virtual-hosted) decides the host a request goes to, so it is part of the place (#1778).
     static const QHash<QString, QStringList> place{{"s3", {"endpoint", "addressing", "bucket"}}, {"cloudflare-r2", {"accountId", "jurisdiction", "bucket"}},
-                                                    {"backblaze-b2", {"apiUrl", "bucket"}}, {"gcs", {"apiUrl", "bucket"}}, {"sftp", {"server", "user", "folder"}}};
+                                                    {"backblaze-b2", {"apiUrl", "bucket"}}, {"gcs", {"apiUrl", "bucket"}},
+                                                    {"google-drive", {"apiUrl", "accountId", "folderId"}}, {"sftp", {"server", "user", "folder"}}};
     const auto value = [](const QJsonObject& settings, const QString& key) {
         auto text = settings[key].toString().trimmed();
         if (key == "addressing") {

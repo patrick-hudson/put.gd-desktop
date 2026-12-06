@@ -7,8 +7,10 @@
 #include "storage/s3/R2Settings.h"
 #include "storage/sftp/SftpProvider.h"
 #include "storage/gcs/GcsProvider.h"
+#include "storage/gdrive/GDriveProvider.h"
 #include "ui/SftpPanel.h"
 #include "ui/GcsPanel.h"
+#include "ui/GDrivePanel.h"
 #include "ui/ActivityStrip.h"
 #include <QFormLayout>
 #include <QClipboard>
@@ -665,6 +667,90 @@ private slots:
   auto* jsonInput=window.findChild<QLineEdit*>("gcsServiceAccountJson");
   QVERIFY(jsonInput);
   QCOMPARE(jsonInput->echoMode(),QLineEdit::Password);
+ }
+ // #2346: Google Drive destination form in Destinations: Cloud drives entry, share/private default toggle,
+ // masked OAuth Desktop client JSON input without leaking secrets, and hidden Encrypted links card.
+ void gdriveDestinationFormDrivesCleanlyAndHidesSecrets(){
+  QTemporaryDir dir;CredentialStore secrets;GDriveProvider gdrive(secrets);S3Provider s3(secrets);
+  SettingsService service(dir.filePath("config.json"),[&](const QString& provider,const QJsonObject& value){
+   return provider==gdrive::providerId?gdrive.validateSettings(value):s3.validateSettings(value);
+  });
+  QVERIFY(service.save(Settings::developmentTemplate(),{}));
+  UiSessionFixture fixture(service,secrets);
+  fixture.setup.setNamedCredentials(gdrive::namedCredentials);
+  MainWindow window(fixture.session);window.navigate("destinations");window.show();
+  auto* settings=window.settings();QVERIFY(settings);
+  const auto drive=[&](const QJsonObject& cmd,QJsonObject& out){
+   Error err;
+   settings->gdriveCommand(cmd,[&out,&err](Error e,QJsonObject r){err=e;out=r;});
+   QVERIFY2(!err,qPrintable(err.code+": "+err.message));
+  };
+  QJsonObject state;
+  drive({{"action","add"},{"label","My Google Drive"}},state);
+  QCOMPARE(state["provider"].toString(),QString("google-drive"));
+  QCOMPARE(state["shareByDefault"].toBool(),true);
+  QCOMPARE(state["signIn"].toString(),QString("idle"));
+
+  // Toggle default sharing to Keep private (upload only) and back.
+  drive({{"action","set"},{"field","shareByDefault"},{"value","false"}},state);
+  QCOMPARE(state["shareByDefault"].toBool(),false);
+  auto* testBtn=window.findChild<QPushButton*>("testDestination");
+  QVERIFY(testBtn);
+  QCOMPARE(testBtn->text(),QString("Test upload"));
+
+  drive({{"action","set"},{"field","shareByDefault"},{"value","true"}},state);
+  QCOMPARE(state["shareByDefault"].toBool(),true);
+  QCOMPARE(testBtn->text(),QString("Test upload and link"));
+
+  // Masked OAuth client JSON input never exposes secrets in state or labels.
+  auto* clientInput=window.findChild<QLineEdit*>("gdriveClientJson");
+  QVERIFY(clientInput);
+  QCOMPARE(clientInput->echoMode(),QLineEdit::Password);
+
+  // Encrypted links card stays hidden for Google Drive.
+  auto* encryptSection=window.findChild<QWidget*>("encryptedLinksSection");
+  if(encryptSection)QVERIFY(!encryptSection->isVisibleTo(&window));
+
+  // SB6: invalid timeout range and unsupported advanced field are rejected cleanly.
+  Error badTimeoutErr;
+  settings->gdriveCommand({{"action","set"},{"field","connectTimeoutMs"},{"value","500"}},[&badTimeoutErr](Error e,QJsonObject){badTimeoutErr=e;});
+  QCOMPARE(badTimeoutErr.code,QString("invalid_request"));
+  Error badAdvErr;
+  settings->gdriveCommand({{"action","set"},{"field","advanced"},{"value","open"}},[&badAdvErr](Error e,QJsonObject){badAdvErr=e;});
+  QCOMPARE(badAdvErr.code,QString("invalid_request"));
+
+  // SB4: switching to a second Google Drive destination clears the first destination's folders.
+  auto* gdrivePanel=window.findChild<GDrivePanel*>("gdriveDestinationEditor");
+  QVERIFY(gdrivePanel);
+  gdrivePanel->setFolders(QJsonArray{QJsonObject{{"id","fld-acct-a"},{"name","Account A Only"}}});
+  QJsonObject state2;
+  drive({{"action","add"},{"label","Second Google Drive"}},state2);
+  bool leakedFolder=false;
+  for(const auto& f:state2["folders"].toArray())
+   if(f.toObject()["id"].toString()=="fld-acct-a")leakedFolder=true;
+  QVERIFY(!leakedFolder);
+
+  // SB2: MainWindow capture buttons accept explicit publicationMode: "private" for Google Drive.
+  auto doc=service.document();
+  auto profiles=doc["profiles"].toArray();
+  profiles.append(QJsonObject{
+   {"id","gd-priv"},{"label","Private Drive"},{"provider","google-drive"},
+   {"settings",gdrive::defaults()},
+   {"credentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}},
+   {"encrypt",QJsonObject{{"mode","off"}}}});
+  doc["profiles"]=profiles;
+  auto actions=doc["actions"].toObject();
+  auto region=actions["region"].toObject();
+  region["destination"]="upload";
+  region["profileId"]="gd-priv";
+  region["publicationMode"]="private";
+  actions["region"]=region;
+  doc["actions"]=actions;
+  QVERIFY(service.save(doc,service.revision()));
+  QVERIFY(waitFor([&]{
+   auto* regionBtn=window.findChild<QWidget*>("captureRegionButton");
+   return !regionBtn||!regionBtn->property("outputProblem").toString().contains("doesn't support private uploads");
+  }));
  }
 };
 QTEST_MAIN(SettingsGui)

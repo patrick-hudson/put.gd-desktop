@@ -3,6 +3,8 @@
 #include <qt6keychain/keychain.h>
 #include <QJsonDocument>
 #include <QMutexLocker>
+#include <QPointer>
+#include <memory>
 #if defined(Q_OS_LINUX)
 #include <dlfcn.h>
 #endif
@@ -118,38 +120,78 @@ std::optional<Credentials> CredentialStore::cached(const QString& profile, const
     if (it == cache_.cend()) return std::nullopt;
     return *it;
 }
+void CredentialStore::enqueueKeychain(const QString& key, std::function<void(std::function<void()>)> work) {
+    keychainQueue_[key].enqueue(std::move(work));
+    if (!keychainBusy_.contains(key)) startNextKeychain(key);
+}
+void CredentialStore::startNextKeychain(const QString& key) {
+    auto it = keychainQueue_.find(key);
+    if (it == keychainQueue_.end() || it->isEmpty()) {
+        if (it != keychainQueue_.end()) keychainQueue_.erase(it);
+        keychainBusy_.remove(key);
+        return;
+    }
+    keychainBusy_.insert(key);
+    auto work = it->dequeue();
+    if (it->isEmpty()) keychainQueue_.erase(it);
+    QPointer<CredentialStore> guard(this);
+    auto completed = std::make_shared<bool>(false);
+    work([guard, key, completed]() {
+        if (*completed) return;
+        *completed = true;
+        if (!guard) return;
+        guard->keychainBusy_.remove(key);
+        guard->startNextKeychain(key);
+    });
+}
 void CredentialStore::unlock(const QString& profile, const QJsonObject& reference, std::function<void(Error)> reply) {
     if (reference["mode"] != "keychain" || cacheKey(profile, reference).isEmpty()) {
         reply({"credential_setup_required", "No keychain credentials are saved for this destination. Save them to the keychain, or use credentials for this session.", {}});
         return;
     }
     const auto key = cacheKey(profile, reference);
+    const auto name = reference["reference"].toString();
     quint64 erasedBefore = 0;
     {
         QMutexLocker lock(&mutex_);
         erasedBefore = erased_.value(key);
     }
-    readEntry(this, reference["reference"].toString(), [this, reply, key, erasedBefore](QKeychain::ReadPasswordJob* read) {
-        if (auto error = storeError(read)) {
-            reply(error);
-            return;
-        }
-        auto value = decode(read->binaryData());
-        if (auto error = validCredentials(value)) {
-            reply(error);
-            return;
-        }
+    enqueueKeychain(key, [this, name, key, erasedBefore, reply = std::move(reply)](std::function<void()> done) mutable {
         {
-            // Erased (a sign-out) while this read was in flight: what it read is not kept.
             QMutexLocker lock(&mutex_);
             if (erased_.value(key) != erasedBefore) {
                 lock.unlock();
                 reply({"credential_setup_required", "These credentials were removed while put.gd was reading them", {}});
+                done();
                 return;
             }
         }
-        remember(key, std::move(value));
-        reply({});
+        readEntry(this, name, [this, reply = std::move(reply), key, erasedBefore, done = std::move(done)](QKeychain::ReadPasswordJob* read) mutable {
+            auto finish = [&reply, &done](Error e) {
+                reply(std::move(e));
+                done();
+            };
+            if (auto error = storeError(read)) {
+                finish(error);
+                return;
+            }
+            auto value = decode(read->binaryData());
+            if (auto error = validCredentials(value)) {
+                finish(error);
+                return;
+            }
+            {
+                // Erased (a sign-out) while this read was in flight: what it read is not kept.
+                QMutexLocker lock(&mutex_);
+                if (erased_.value(key) != erasedBefore) {
+                    lock.unlock();
+                    finish({"credential_setup_required", "These credentials were removed while put.gd was reading them", {}});
+                    return;
+                }
+            }
+            remember(key, std::move(value));
+            finish({});
+        });
     });
 }
 void CredentialStore::save(const QString& profile, const QJsonObject& reference, Credentials value, std::function<void(Error)> reply) {
@@ -167,39 +209,136 @@ void CredentialStore::save(const QString& profile, const QJsonObject& reference,
         return;
     }
     const auto key = cacheKey(profile, reference);
+    const auto name = reference["reference"].toString();
     quint64 erasedBefore = 0;
     {
         QMutexLocker lock(&mutex_);
         erasedBefore = erased_.value(key);
     }
-    write(reference["reference"].toString(), encode(value), key, erasedBefore, true, [this, key, value, erasedBefore, reply](Error error) mutable {
-        if (error) {
-            reply(error);
-            return;
-        }
+    enqueueKeychain(key, [this, name, key, value = std::move(value), erasedBefore, reply = std::move(reply)](std::function<void()> done) mutable {
         {
-            // Erased (a sign-out) while this store was in flight: what it stored is not kept.
             QMutexLocker lock(&mutex_);
             if (erased_.value(key) != erasedBefore) {
                 lock.unlock();
                 reply({"credential_setup_required", "These credentials were removed while put.gd was saving them", {}});
+                done();
                 return;
             }
-            value.generation = ++generation_;
-            cache_.insert(key, std::move(value));
         }
-        reply({});
+        const auto bytes = encode(value);
+        write(name, bytes, key, erasedBefore, std::nullopt, true,
+              [this, key, value = std::move(value), erasedBefore, reply = std::move(reply), done = std::move(done)](Error error) mutable {
+                  if (error) {
+                      reply(error);
+                      done();
+                      return;
+                  }
+                  {
+                      // Erased (a sign-out) while this store was in flight: what it stored is not kept.
+                      QMutexLocker lock(&mutex_);
+                      if (erased_.value(key) != erasedBefore) {
+                          lock.unlock();
+                          reply({"credential_setup_required", "These credentials were removed while put.gd was saving them", {}});
+                          done();
+                          return;
+                      }
+                      value.generation = ++generation_;
+                      cache_.insert(key, std::move(value));
+                  }
+                  reply({});
+                  done();
+              });
+    });
+}
+void CredentialStore::updateIfGeneration(const QString& profile, const QJsonObject& reference, quint64 expectedGeneration,
+                                         Credentials value, std::function<void(Error, quint64)> reply) {
+    if (auto error = validCredentials(value)) {
+        reply(error, 0);
+        return;
+    }
+    const auto key = cacheKey(profile, reference);
+    if (key.isEmpty()) {
+        reply({"credential_setup_required", "Choose Save to keychain or Use for this session first.", {}}, 0);
+        return;
+    }
+    if (reference["mode"] == "session") {
+        QMutexLocker lock(&mutex_);
+        const auto it = cache_.constFind(key);
+        if (it == cache_.cend() || it->generation != expectedGeneration) {
+            lock.unlock();
+            reply({"credential_stale", "Credentials changed before the refreshed session could be saved.", {}}, 0);
+            return;
+        }
+        const quint64 committedGen = ++generation_;
+        value.generation = committedGen;
+        cache_.insert(key, std::move(value));
+        lock.unlock();
+        reply({}, committedGen);
+        return;
+    }
+    if (reference["mode"] != "keychain") {
+        reply({"credential_setup_required", "Choose Save to keychain or Use for this session first.", {}}, 0);
+        return;
+    }
+    const auto name = reference["reference"].toString();
+    quint64 erasedBefore = 0;
+    {
+        QMutexLocker lock(&mutex_);
+        const auto it = cache_.constFind(key);
+        if (it == cache_.cend() || it->generation != expectedGeneration) {
+            lock.unlock();
+            reply({"credential_stale", "Credentials changed before the refreshed session could be saved.", {}}, 0);
+            return;
+        }
+        erasedBefore = erased_.value(key);
+    }
+    enqueueKeychain(key, [this, name, key, value = std::move(value), expectedGeneration, erasedBefore, reply = std::move(reply)](std::function<void()> done) mutable {
+        {
+            QMutexLocker lock(&mutex_);
+            const auto it = cache_.constFind(key);
+            if (erased_.value(key) != erasedBefore || it == cache_.cend() || it->generation != expectedGeneration) {
+                lock.unlock();
+                reply({"credential_stale", "Credentials changed before the refreshed session could be saved.", {}}, 0);
+                done();
+                return;
+            }
+        }
+        const auto bytes = encode(value);
+        write(name, bytes, key, erasedBefore, expectedGeneration, true,
+              [this, key, value = std::move(value), expectedGeneration, erasedBefore, reply = std::move(reply), done = std::move(done)](Error error) mutable {
+                  if (error) {
+                      reply(error, 0);
+                      done();
+                      return;
+                  }
+                  quint64 committedGen = 0;
+                  {
+                      QMutexLocker lock(&mutex_);
+                      const auto it = cache_.constFind(key);
+                      if (erased_.value(key) != erasedBefore || it == cache_.cend() || it->generation != expectedGeneration) {
+                          lock.unlock();
+                          reply({"credential_stale", "Credentials changed while put.gd was saving the refreshed session.", {}}, 0);
+                          done();
+                          return;
+                      }
+                      committedGen = ++generation_;
+                      value.generation = committedGen;
+                      cache_.insert(key, std::move(value));
+                  }
+                  reply({}, committedGen);
+                  done();
+              });
     });
 }
 // Writes one entry. A store refused for any reason but access is written once more on a new
-// session (#2305), unless the entry was erased (a sign-out) since the save began.
-void CredentialStore::write(const QString& name, const QByteArray& bytes, const QString& key, quint64 erasedBefore, bool again,
-                            std::function<void(Error)> reply) {
+// session (#2305), unless the entry was erased (a sign-out) or its generation changed since the save began.
+void CredentialStore::write(const QString& name, const QByteArray& bytes, const QString& key, quint64 erasedBefore,
+                            std::optional<quint64> expectedGeneration, bool again, std::function<void(Error)> reply) {
     auto* job = new QKeychain::WritePasswordJob("putgd", this);
     job->setInsecureFallback(false);
     job->setKey(name);
     job->setBinaryData(bytes);
-    connect(job, &QKeychain::Job::finished, this, [this, name, bytes, key, erasedBefore, again, reply](QKeychain::Job* base) {
+    connect(job, &QKeychain::Job::finished, this, [this, name, bytes, key, erasedBefore, expectedGeneration, again, reply](QKeychain::Job* base) {
         // A denied store is the user's answer: never asked again.
         if (!again || base->error() != QKeychain::OtherError) {
             reply(storeError(base));
@@ -212,15 +351,24 @@ void CredentialStore::write(const QString& name, const QByteArray& bytes, const 
                 reply({"credential_setup_required", "These credentials were removed while put.gd was saving them", {}});
                 return;
             }
+            if (expectedGeneration) {
+                const auto it = cache_.constFind(key);
+                if (it == cache_.cend() || it->generation != *expectedGeneration) {
+                    lock.unlock();
+                    reply({"credential_stale", "Credentials changed before the refreshed session could be saved.", {}});
+                    return;
+                }
+            }
         }
         qCInfo(logApp) << "Keychain store refused; storing it again on a new secret-service session";
         freshSecretSession();
-        write(name, bytes, key, erasedBefore, false, reply);
+        write(name, bytes, key, erasedBefore, expectedGeneration, false, reply);
     });
     job->start();
 }
 void CredentialStore::erase(const QString& profile, const QJsonObject& reference, std::function<void(Error)> reply) {
-    if (cacheKey(profile, reference).isEmpty()) {
+    const auto key = cacheKey(profile, reference);
+    if (key.isEmpty()) {
         reply({"credential_setup_required", "No stored credentials are selected.", {}});
         return;
     }
@@ -229,12 +377,16 @@ void CredentialStore::erase(const QString& profile, const QJsonObject& reference
         reply({});
         return;
     }
-    auto* job = new QKeychain::DeletePasswordJob("putgd", this);
-    job->setInsecureFallback(false);
-    job->setKey(reference["reference"].toString());
-    connect(job, &QKeychain::Job::finished, this, [reply](QKeychain::Job* base) {
-        reply(base->error() == QKeychain::EntryNotFound ? Error{} : storeError(base));
+    const auto name = reference["reference"].toString();
+    enqueueKeychain(key, [this, name, reply = std::move(reply)](std::function<void()> done) mutable {
+        auto* job = new QKeychain::DeletePasswordJob("putgd", this);
+        job->setInsecureFallback(false);
+        job->setKey(name);
+        connect(job, &QKeychain::Job::finished, this, [reply = std::move(reply), done = std::move(done)](QKeychain::Job* base) mutable {
+            reply(base->error() == QKeychain::EntryNotFound ? Error{} : storeError(base));
+            done();
+        });
+        job->start();
     });
-    job->start();
 }
 }

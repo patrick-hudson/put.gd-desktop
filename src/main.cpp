@@ -13,6 +13,7 @@
 #include "storage/dav/DavProvider.h"
 #include "storage/sftp/SftpProvider.h"
 #include "storage/gcs/GcsProvider.h"
+#include "storage/gdrive/GDriveProvider.h"
 #include "storage/proton/ProtonProvider.h"
 #include "app/LocalServer.h"
 #include "app/DiagnosticsBundle.h"
@@ -277,9 +278,29 @@ int main(int argc,char* argv[]) {
  auto proton=std::make_shared<putgd::ProtonProvider>();providers.add("proton-drive",proton);
  auto sftp=std::make_shared<putgd::SftpProvider>(credentials,locations.configRoot+"/ssh/known_hosts");providers.add(putgd::sftp::providerId,sftp);
  auto gcs=std::make_shared<putgd::GcsProvider>(credentials);providers.add(putgd::gcs::providerId,gcs);
+ auto gdrive=std::make_shared<putgd::GDriveProvider>(credentials);providers.add(putgd::gdrive::providerId,gdrive);
  auto webdav=std::make_shared<putgd::DavProvider>(credentials,putgd::dav::webdavId);providers.add(putgd::dav::webdavId,webdav);
  auto http=std::make_shared<putgd::HttpUploaderProvider>(credentials);providers.add(putgd::http::providerId,http);
  putgd::SettingsService settings(locations.configPath(),[&providers](const auto& id,const auto& value) {return providers.validate(id,value);},nullptr,[&providers](const auto& id,const auto& value){return providers.validateCredentials(id,value);},[&providers](const auto& id,const auto& value){return providers.validateStored(id,value);});
+ auto gdriveRefsMutex=std::make_shared<std::mutex>();
+ auto gdriveRefs=std::make_shared<QHash<QString,QJsonObject>>();
+ auto syncGDriveRefs=[&settings,gdriveRefsMutex,gdriveRefs]{
+  QHash<QString,QJsonObject> next;
+  const auto profiles=settings.snapshot().profiles;
+  for(auto it=profiles.cbegin();it!=profiles.cend();++it)
+   if(it.value()["provider"].toString()==putgd::gdrive::providerId)
+    next.insert(it.key(),it.value()["credentials"].toObject());
+  std::lock_guard lock(*gdriveRefsMutex);
+  *gdriveRefs=std::move(next);
+ };
+ syncGDriveRefs();
+ QObject::connect(&settings,&putgd::SettingsService::accepted,&settings,[syncGDriveRefs](const QString&){syncGDriveRefs();});
+ gdrive->setCurrentReferenceLookup([gdriveRefsMutex,gdriveRefs](const QString& profileId) -> std::optional<QJsonObject> {
+  std::lock_guard lock(*gdriveRefsMutex);
+  const auto it=gdriveRefs->constFind(profileId);
+  if(it==gdriveRefs->cend())return std::nullopt;
+  return *it;
+ });
  std::unique_ptr<putgd::SourceAdapter> source;
  std::function<void()> bindSource;
  const auto bindings=[&settings]{QHash<QString,QString> result;const auto snapshot=settings.snapshot();for(auto i=snapshot.actions.cbegin();i!=snapshot.actions.cend();++i)result.insert(i.key(),i.value().shortcut);return result;};
@@ -470,7 +491,7 @@ int main(int argc,char* argv[]) {
  // uploads found, kept in the data folder so Settings shows it after a restart.
  putgd::DestinationStatus destinationStatus(dataRoot+"/destination-status.json",settings);
  // The destinations whose keys a session-mode check would outlive: the ones SetupService stores keys for.
- destinationStatus.setUsesCredentials([](const QJsonObject& profile){QStringList names;return putgd::SetupService::storesKeys(profile)||profile["provider"]==putgd::gcs::providerId||(!putgd::http::namedCredentials(profile,{},&names)&&!names.isEmpty());});
+ destinationStatus.setUsesCredentials([](const QJsonObject& profile){QStringList names;return putgd::SetupService::storesKeys(profile)||profile["provider"]==putgd::gcs::providerId||profile["provider"]==putgd::gdrive::providerId||(!putgd::http::namedCredentials(profile,{},&names)&&!names.isEmpty());});
  // #2118: an SFTP destination's checks are the session's only while the session holds its password or passphrase.
  destinationStatus.setHoldsSessionSecret([&credentials](const QString& profileId,const QJsonObject& profile){
   const auto held=credentials.cached(profileId,profile["credentials"].toObject());
@@ -575,6 +596,94 @@ int main(int argc,char* argv[]) {
    operations.background([sftp,kind,destination,input](putgd::Error& error){return sftp->setup(kind,destination,input,error);},std::move(reply));
    return;
   }
+  if(destination.providerId==putgd::gdrive::providerId){
+   const auto current=[&settings](const putgd::Destination& d){
+    const auto p=settings.snapshot().profiles.value(d.profileId);
+    const auto s=p["settings"].toObject();
+    return p["provider"]==d.providerId&&s["apiUrl"]==d.settings["apiUrl"]&&p["credentials"].toObject()==d.credentialReference;
+   };
+   const putgd::GDriveProvider::SharedGrantCheck sharesGrant=[&settings,&credentials](const QString& profileId,const QString& accountId,const QString& clientId){
+    if(accountId.isEmpty())return false;
+    const auto profiles=settings.snapshot().profiles;
+    for(auto it=profiles.cbegin();it!=profiles.cend();++it){
+     if(it.key()==profileId||it.value()["provider"]!=putgd::gdrive::providerId)continue;
+     const QString savedAccount=it.value()["settings"].toObject()["accountId"].toString();
+     const auto otherCred=credentials.cached(it.key(),it.value()["credentials"].toObject());
+     if(otherCred){
+      const auto otherSession=putgd::gdrive::parseOAuthSessionJson(otherCred->values.value(putgd::gdrive::oauthSessionKey()));
+      if(otherSession){
+       if(otherSession->accountId==accountId&&(clientId.isEmpty()||otherSession->clientId==clientId))return true;
+       continue;
+      }
+      if(savedAccount==accountId)return true;
+      continue;
+     }
+     if(savedAccount==accountId)return true; // Conservatively preserve grant if other destination's credentials aren't loaded.
+    }
+    return false;
+   };
+   const putgd::GDriveProvider::SharedReferenceCheck sharesReference=[&settings](const QString& profileId,const QJsonObject& ref){
+    if(ref["mode"].toString()!="keychain"||ref["reference"].toString().isEmpty())return false;
+    const auto target=ref["reference"].toString();
+    const auto profiles=settings.snapshot().profiles;
+    for(auto it=profiles.cbegin();it!=profiles.cend();++it){
+     if(it.key()==profileId)continue;
+     const auto otherRef=it.value()["credentials"].toObject();
+     if(otherRef["mode"].toString()=="keychain"&&otherRef["reference"].toString()==target)return true;
+    }
+    return false;
+   };
+   const putgd::GDriveProvider::DetachReference detachReference=[&settings](const QString& profileId,const QJsonObject& newRef) -> putgd::Error {
+    auto doc=settings.document();
+    auto profiles=doc["profiles"].toArray();
+    bool found=false;
+    for(int i=0;i<profiles.size();++i){
+     auto p=profiles[i].toObject();
+     if(p["id"].toString()!=profileId||p["provider"].toString()!=putgd::gdrive::providerId)continue;
+     p["credentials"]=newRef;
+     auto s=p["settings"].toObject();
+     s["accountId"]=QString();
+     s["accountName"]=QString();
+     s["folderId"]=QString();
+     s["folderName"]=QString();
+     p["settings"]=s;
+     profiles[i]=p;
+     found=true;
+     break;
+    }
+    if(!found)return {"profile_not_found","This destination is no longer saved.",{}};
+    doc["profiles"]=profiles;
+    return settings.save(doc,settings.revision()).error;
+   };
+   const putgd::GDriveProvider::Background background=[&operations](auto work,auto done){operations.background(std::move(work),std::move(done));};
+   if(kind!="testDestination"){
+    gdrive->setup(kind,destination,input,background,std::move(reply),std::move(event),setup.cancellation(destination.profileId,kind),current,sharesGrant,sharesReference,detachReference);
+    return;
+   }
+   if(!operations.destinationTestsReady()){auto error=operations.notReadyError();error.details["notAttempted"]=true;reply(error,{});return;}
+   const auto path=dataRoot+"/destination-tests/"+QUuid::createUuid().toString(QUuid::WithoutBraces)+".json";
+   auto trail=std::make_shared<putgd::DestinationTestTrail>();
+   auto checkpoint=[path,trail](const QJsonObject& data,std::function<void(putgd::Error)> ack){
+    const auto written=putgd::gdrive::redactSensitiveTestFields(QJsonValue(putgd::withoutSignedTestLinks(data))).toObject();
+    auto error=checkpointFile(path,written);if(!error)trail->record(written);ack(error);
+   };
+   const auto cancellation=setup.cancellation(destination.profileId,QStringLiteral("testDestination"));
+   operations.background([gdrive,destination,checkpoint,cancellation](putgd::Error& error){
+    QJsonObject out;gdrive->testDestination(destination,checkpoint,[&](QJsonObject result,putgd::Error e){out=result;error=e;},cancellation);return out;
+   },[path,trail,cancellation,reply=std::move(reply)](putgd::Error error,QJsonObject result){
+    result=trail->completed(result);
+    auto journalError=checkpointFile(path,putgd::gdrive::redactSensitiveTestFields(QJsonValue(putgd::withoutSignedTestLinks({{"schemaVersion",1},{"phase","finished"},{"result",result},{"error",error.toJson()}}))).toObject());
+    if(!error&&journalError)error=journalError;
+    const auto resumable=result["resumable"].toObject();
+    const bool resumableOk=resumable["start"].toString()==QLatin1String("ok")&&resumable["cancel"].toString()==QLatin1String("ok");
+    if(!error&&(cancellation&&cancellation->load()))
+     error={"cancelled","The destination test was cancelled before every check finished.",{}};
+    if(!error&&(!result["publicReachable"].toBool()||!QStringList{"removed","missing"}.contains(result["cleanupStatus"].toString())||!resumableOk))
+     error={"destination_test_incomplete","The test file may not be reachable, may still be in Google Drive, or the resumable upload check didn't complete. Check Google Drive and test again.",{}};
+    reply(error,result);
+   });
+   return;
+  }
   if(destination.providerId!="proton-drive"){reply({"setup_unsupported","This provider has no account setup",{}},{});return;}
   const auto method=kind=="connectAccount"?QString("connect"):kind=="storeSharePassword"?QString("storeSharePassword"):kind;
   operations.background([proton,method,destination,input,event](putgd::Error& error){return proton->setup(method,destination,input,error,event);},std::move(reply));
@@ -609,7 +718,7 @@ int main(int argc,char* argv[]) {
    const auto cached=credentials.cached(putgd::encryptPassphraseId(profileId),reference);
    return cached?cached->values.value("passphrase"):QString();
   });
- setup.setNamedCredentials([](const QJsonObject& profile,const QMap<QString,QString>& values,QStringList* names){return profile["provider"]==putgd::sftp::providerId?putgd::sftp::namedCredentials(profile,values,names):profile["provider"]==putgd::gcs::providerId?putgd::gcs::namedCredentials(profile,values,names):putgd::http::namedCredentials(profile,values,names);});
+ setup.setNamedCredentials([](const QJsonObject& profile,const QMap<QString,QString>& values,QStringList* names){return profile["provider"]==putgd::sftp::providerId?putgd::sftp::namedCredentials(profile,values,names):profile["provider"]==putgd::gcs::providerId?putgd::gcs::namedCredentials(profile,values,names):profile["provider"]==putgd::gdrive::providerId?putgd::gdrive::namedCredentials(profile,values,names):putgd::http::namedCredentials(profile,values,names);});
  setup.setCredentialBinding([](const QJsonObject& profile){const auto provider=profile["provider"].toString();return putgd::dav::isDav(provider)?putgd::dav::binding(profile["settings"].toObject(),provider):QString();});
  server.setSetupService(&setup);
  server.setUploaderImport([&settings,&credentials](const QJsonObject& params,putgd::JsonReply reply){putgd::http::importUploaderFile(settings,credentials,params,std::move(reply));});
@@ -944,7 +1053,7 @@ int main(int argc,char* argv[]) {
 #endif
  }
  // A quit that did not come through quitApplication (a signal) stops deletions here.
- QObject::connect(&app,&QCoreApplication::aboutToQuit,&operations,[&]{history.stopDeletions();proton->shutdown();sftp->shutdown();gcs->shutdown();operations.shutdown();errorLog.flush();});
+ QObject::connect(&app,&QCoreApplication::aboutToQuit,&operations,[&]{history.stopDeletions();proton->shutdown();sftp->shutdown();gcs->shutdown();gdrive->shutdown();operations.shutdown();errorLog.flush();});
  const int status=app.exec();
  putgd::logging::info(putgd::logApp(),"Resident stopped",{{"exitCode",status}});
 #ifdef Q_OS_LINUX

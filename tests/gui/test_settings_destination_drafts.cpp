@@ -822,10 +822,10 @@ private slots:
  // alphabetically ordered list; section headers render visibly and keyboard navigation skips them.
  void addDestinationAndServiceMenusMatchSingleOrderedCatalog(){
   const auto& types=SettingsWindow::destinationTypes();
-  QCOMPARE(types.size(),9);
-  const QStringList expectedIds{"s3","backblaze-b2","cloudflare-r2","gcs","nextcloud","proton-drive","sftp","webdav","custom-http"};
-  const QStringList expectedLabels{"Amazon S3 / S3-compatible","Backblaze B2","Cloudflare R2","Google Cloud Storage","Nextcloud","Proton Drive","SFTP","WebDAV","Custom uploader (HTTP)"};
-  const QStringList expectedGroups{"Object storage","Object storage","Object storage","Object storage","Cloud drives","Cloud drives","File servers","File servers",{}};
+  QCOMPARE(types.size(),10);
+  const QStringList expectedIds{"s3","backblaze-b2","cloudflare-r2","gcs","google-drive","nextcloud","proton-drive","sftp","webdav","custom-http"};
+  const QStringList expectedLabels{"Amazon S3 / S3-compatible","Backblaze B2","Cloudflare R2","Google Cloud Storage","Google Drive","Nextcloud","Proton Drive","SFTP","WebDAV","Custom uploader (HTTP)"};
+  const QStringList expectedGroups{"Object storage","Object storage","Object storage","Object storage","Cloud drives","Cloud drives","Cloud drives","File servers","File servers",{}};
   QStringList ids,labels,groups;
   for(const auto& t:types){ids<<t.id;labels<<t.label;groups<<t.group;}
   QCOMPARE(ids,expectedIds);
@@ -855,7 +855,7 @@ private slots:
   };
   const QStringList expectedMenu{
    "[Object storage]","Amazon S3 / S3-compatible","Backblaze B2","Cloudflare R2","Google Cloud Storage",
-   "[Cloud drives]","Nextcloud","Proton Drive",
+   "[Cloud drives]","Google Drive","Nextcloud","Proton Drive",
    "[File servers]","SFTP","WebDAV",
    "---","Custom uploader (HTTP)"
   };
@@ -874,10 +874,10 @@ private slots:
    addMenu->popup(window.mapToGlobal(QPoint(20,20)));
    putgd::test::settle(40);
    const auto actions=addMenu->actions();
-   QVERIFY(actions.size()>=13);
+   QVERIFY(actions.size()>=14);
    const QRect firstSection=addMenu->actionGeometry(actions[0]);
    const QRect laterSection=addMenu->actionGeometry(actions[5]);
-   const QRect plainSep=addMenu->actionGeometry(actions[11]);
+   const QRect plainSep=addMenu->actionGeometry(actions[12]);
    QVERIFY2(firstSection.height()>plainSep.height(),qPrintable(QString("first %1 <= plain %2").arg(firstSection.height()).arg(plainSep.height())));
    QVERIFY2(laterSection.height()>firstSection.height(),qPrintable(QString("later %1 <= first %2").arg(laterSection.height()).arg(firstSection.height())));
    const QImage rendered=addMenu->grab().toImage().convertToFormat(QImage::Format_ARGB32);

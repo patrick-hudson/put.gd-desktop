@@ -26,7 +26,7 @@ namespace {
 const QStringList& nameKeys() {static const QStringList value{"name","candidate","fileName","folderName","label","notificationText"};return value;}
 const QStringList& urlKeys() {static const QStringList value{"url","directUrl","publicUrl","publicUrlBase","link","shareUrl","requestUrl"};return value;}
 const QStringList& objectKeys() {static const QStringList value{"key","objectKey","objectPrefix"};return value;}
-const QStringList& idKeys() {static const QStringList value{"accountRootUid","folderUid","shareUid","linkUid","volumeId","nodeUid","accountId"};return value;}
+const QStringList& idKeys() {static const QStringList value{"accountRootUid","folderUid","folderId","shareUid","linkUid","volumeId","nodeUid","accountId"};return value;}
 const QStringList& quickRedactKeys() {static const QStringList value{"quickRedactTerms","quickRedactPatterns"};return value;}
 QString iso(const QDateTime& time) {return time.toUTC().toString(Qt::ISODateWithMs);}
 QByteArray compact(const QJsonValue& value) {return value.isArray()?QJsonDocument(value.toArray()).toJson(QJsonDocument::Indented):QJsonDocument(value.toObject()).toJson(QJsonDocument::Indented);}
@@ -255,10 +255,11 @@ void DiagnosticsBundles::check(const QString& profileId,std::function<void(Error
  const auto snapshot=operations_.settingsSnapshot();const auto revision=operations_.settingsRevision();
  const auto profile=snapshot.profiles.value(profileId);
  if(profile.isEmpty()){done({"profile_not_found","No destination has this ID",{{"profileId",profileId}}},{});return;}
- const auto provider=profile["provider"].toString();const bool proton=provider=="proton-drive";
+ const auto provider=profile["provider"].toString();const bool proton=provider=="proton-drive";const bool gdrive=provider=="google-drive";
  const auto settings=profile["settings"].toObject();const bool authorizedB2=(provider=="backblaze-b2"&&settings["linkMode"]=="authorized")||((provider=="s3"||provider=="cloudflare-r2")&&settings["linkMode"]=="presigned")||(provider=="gcs"&&settings["linkMode"]=="signed");
  QJsonObject target{{"profileId",profileId},{"label",profile["label"].toString()},{"provider",provider},{"publicLink",true},
   {"warning",proton?QStringLiteral("Anyone with the link can download this package until the link expires in %1 days.").arg(OperationService::diagnosticsShareDays)
+   :gdrive?QStringLiteral("Anyone with the Google Drive link can download this package until you revoke the link or delete the file in History.")
    :authorizedB2?QStringLiteral("Anyone with the link can download this package until the link expires in %1 days. Delete it from History when it is no longer needed.").arg(settings["linkValidityDays"].toInt(7))
    :QStringLiteral("On a public-read bucket, anyone with the link can download this package. Delete it from History when it is no longer needed.")}};
  if(proton)target["shareExpirationDays"]=OperationService::diagnosticsShareDays;
@@ -362,7 +363,7 @@ QJsonObject DiagnosticsBundles::coredumps(const QString& configured,const QDateT
  // coredumpctl exits 1 with nothing on stdout when no dump matches.
  if(status==1&&listing.trimmed().isEmpty())return {{"available",true},{"entries",QJsonArray{}}};
  if(status!=0||parse.error!=QJsonParseError::NoError||!document.isArray())return {{"available",false},{"reason","coredumpctl_failed"},{"entries",QJsonArray{}}};
- static const QStringList products{"putgd","putgd-ui","putgd-capture","putgd-region","putgd-record","putgd-s3-worker","putgd-b2-worker","putgd-http-worker","putgd-webdav-worker","putgd-sftp-worker","putgd-gcs-worker","putgd-cli"};
+ static const QStringList products{"putgd","putgd-ui","putgd-capture","putgd-region","putgd-record","putgd-s3-worker","putgd-b2-worker","putgd-http-worker","putgd-webdav-worker","putgd-sftp-worker","putgd-gcs-worker","putgd-gdrive-worker","putgd-cli"};
  QList<QJsonObject> matches;
  for(const auto& value:document.array()) {
   const auto dump=value.toObject();
@@ -412,7 +413,7 @@ QJsonObject DiagnosticsBundles::build(const Context& context,const BundleRequest
   for(const auto* key:{"server","address","linkBase"})redactor.literal("url",settings[key].toString());
   redactor.literal("name",settings["accountName"].toString());redactor.literal("name",settings["folder"].toString());
   // Cloudflare R2's account ID also names its endpoint host in logs and errors (#1699).
-  for(const auto* key:{"accountRootUid","folderUid","accountId"})redactor.literal("id",settings[key].toString());
+  for(const auto* key:{"accountRootUid","folderUid","folderId","accountId"})redactor.literal("id",settings[key].toString());
   // An SFTP destination's server, user and folder name private machines and people (#1871); ssh's
   // last error line, which an error message may carry, names them too.
   if(profile["provider"]=="sftp"){const auto server=settings["server"].toString();redactor.literal("host",server);redactor.literal("host",server.startsWith('[')?server.section(']',0,0).mid(1):server.section(':',0,0));redactor.literal("name",settings["user"].toString());redactor.literal("name",settings["folder"].toString());}

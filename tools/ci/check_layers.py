@@ -46,6 +46,7 @@ ALLOWED = {
     'storage/s3': {'core', 'ipc', 'secrets', 'storage/worker'},
     'storage/sftp': {'core', 'secrets', 'storage/worker'},
     'storage/gcs': {'core', 'secrets', 'storage/worker'},
+    'storage/gdrive': {'core', 'secrets', 'storage/worker'},
     # #1941: the resident withholds a decoded code holding a secret from text.inspect with Quick redact's matcher
     # alone (the putgd_quick_redact library: Qt Core and Gui, no widgets); editor includes only core.
     'app': {'client', 'core', 'editor', 'ipc', 'secrets', 'encrypt'},
@@ -62,7 +63,7 @@ ALLOWED = {
     # The CLI checks replies with the session protocol every client shares (#2199).
     'cli': {'client', 'core', 'encrypt'},
     'main': {'app', 'core', 'platform', 'platform/budgie', 'platform/gnome', 'platform/hyprland', 'platform/kde', 'platform/wayland', 'platform/x11',
-             'storage/b2', 'storage/dav', 'storage/gcs', 'storage/http', 'storage/proton', 'storage/s3', 'storage/sftp', 'ui'},
+             'storage/b2', 'storage/dav', 'storage/gcs', 'storage/gdrive', 'storage/http', 'storage/proton', 'storage/s3', 'storage/sftp', 'ui'},
 }
 
 # (including file, included module): why that file may still do it.
@@ -87,6 +88,9 @@ TOLERATED = {
     ('src/ui/SftpPanel.cpp', 'storage/sftp'): 'the SFTP form reads a pasted address and checks its fields with the provider\'s rules',
     ('src/ui/GcsPanel.cpp', 'storage/gcs'): 'the GCS form validates imported or pasted Service Account JSON with the provider\'s rules',
     ('src/ui/SettingsWindow.cpp', 'storage/gcs'): 'Settings reads GCS defaults, link URLs and credential key names from the provider\'s rules',
+    ('src/ui/GDrivePanel.cpp', 'storage/gdrive'): 'the Google Drive form validates OAuth client JSON and folder settings with the provider\'s rules',
+    ('src/ui/SettingsGDrive.cpp', 'storage/gdrive'): 'Settings validates Google Drive sign-in URLs and defaults with the provider\'s rules',
+    ('src/ui/SettingsWindow.cpp', 'storage/gdrive'): 'Settings reads Google Drive defaults and credential key names from the provider\'s rules',
     ('src/ui/EditorWindow.h', 'editor'): 'the editor window hosts the canvas; editor and ui are not yet split',
     ('src/ui/ImageEditor.cpp', 'editor'): 'the image editor drives the edit document; editor and ui are not yet split',
     ('src/ui/QuickRedactRunner.h', 'editor'): 'the editor window runs Quick redact matching off its thread; editor and ui are not yet split',

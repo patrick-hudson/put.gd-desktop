@@ -103,6 +103,13 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             ('drive_gcs_destination', {'action': 'add'}),
             ('drive_gcs_destination', {'action': 'inspect', 'field': 'bucket'}),
             ('drive_file_dialog', {'dialog': 'gcsKey', 'action': 'open', 'field': 'root'}),
+            # #2346: the Google Drive form never accepts OAuth secrets/tokens or unknown fields.
+            ('drive_gdrive_destination', {'action': 'set', 'field': 'oauthClientJson', 'value': '{}'}),
+            ('drive_gdrive_destination', {'action': 'set', 'field': 'folderId', 'value': None}),
+            ('drive_gdrive_destination', {'action': 'add'}),
+            ('drive_gdrive_destination', {'action': 'createFolder'}),
+            ('drive_gdrive_destination', {'action': 'inspect', 'field': 'folderId'}),
+            ('drive_file_dialog', {'dialog': 'gdriveClient', 'action': 'open', 'field': 'root'}),
             # Sol U4: encrypt opens only the upload picker, and only as open.
             ('drive_file_dialog', {'dialog': 'albumImages', 'action': 'open', 'encrypt': True}),
             ('drive_file_dialog', {'dialog': 'uploadFiles', 'action': 'inspect', 'encrypt': True}),

@@ -28,9 +28,9 @@ QString outputName(const QJsonObject& document, const QJsonObject& route) {
   const auto profile = value.toObject();
   if (profile["id"] != route["profileId"]) continue;
   const auto mode = route["publicationMode"].toString("default");
-  const bool proton = profile["provider"] == "proton-drive";
-  const bool privateUpload = mode == "private" || (mode == "default" && proton && !profile["settings"].toObject()["shareByDefault"].toBool(true));
-  return (privateUpload ? (proton ? QStringLiteral("Private upload") : QStringLiteral("Private upload unavailable")) : givesLinks(profile) ? QStringLiteral("Shared link") : QStringLiteral("Upload only"))
+  const bool supportsPrivate = profile["provider"] == "proton-drive" || profile["provider"] == "google-drive";
+  const bool privateUpload = mode == "private" || (mode == "default" && supportsPrivate && !profile["settings"].toObject()["shareByDefault"].toBool(true));
+  return (privateUpload ? (supportsPrivate ? QStringLiteral("Private upload") : QStringLiteral("Private upload unavailable")) : givesLinks(profile) ? QStringLiteral("Shared link") : QStringLiteral("Upload only"))
    + " · " + profile["label"].toString() + (local ? QStringLiteral(" + local copy") : QString{});
  }
  return unchosen;

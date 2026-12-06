@@ -84,6 +84,10 @@ struct UploadRequest {
  // The operation makes a share link for this file as soon as it is uploaded. A provider
  // whose link costs local work may do that work while the file is in transit.
  bool linkFollows=false;
+ // Explicit per-item publication intent: true when this file is uploaded privately (no share
+ // link requested), false when a share link will be created, unset for direct callers that
+ // defer to the destination's default sharing setting.
+ std::optional<bool> privateUpload={};
 };
 struct UploadResult { QString status; StorageReceipt receipt; Error error; }; // uploaded, collision, failed, unknown
 struct StatResult { QString status; StorageReceipt receipt; Error error; }; // own, foreign, missing, unknown

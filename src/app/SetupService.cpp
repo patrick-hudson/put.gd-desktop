@@ -12,9 +12,16 @@ Error invalid() {return {"invalid_request","Invalid setup fields or parameter ty
 bool validInput(const QString& kind,const QJsonObject& input) {
  // An SFTP folder path may be up to 4096 bytes (#1871); Proton's folder name keeps its own 255 below.
  if(kind=="createFolder"){
-  // SFTP also names the path its test found missing (#1871); Proton names the folder only.
+  // SFTP also names the path its test found missing (#1871); Google Drive accepts an optional parentId; Proton names the folder only.
   if(input.contains("path")&&(input.size()!=2||!input["path"].isString()||input["path"].toString().isEmpty()||input["path"].toString().toUtf8().size()>4096))return false;
-  return input.size()==(input.contains("path")?2:1)&&input["name"].isString()&&!input["name"].toString().isEmpty()&&input["name"].toString().toUtf8().size()<=4096;
+  if(input.contains("parentId")&&(input.size()!=2||!input["parentId"].isString()||input["parentId"].toString().isEmpty()||input["parentId"].toString().size()>256))return false;
+  const int expectedSize=(input.contains("path")||input.contains("parentId"))?2:1;
+  return input.size()==expectedSize&&input["name"].isString()&&!input["name"].toString().isEmpty()&&input["name"].toString().toUtf8().size()<=4096;
+ }
+ if(kind=="signOut"){
+  for(auto it=input.begin();it!=input.end();++it)
+   if((it.key()!="localOnly"&&it.key()!="eraseAll")||!it.value().isBool())return false;
+  return true;
  }
  // SFTP (#1871): the host key fingerprint the user (or agent) was shown, exactly.
  if(kind=="trustHostKey")return input.size()==1&&input["fingerprint"].isString()&&!input["fingerprint"].toString().isEmpty()&&input["fingerprint"].toString().size()<=128;
@@ -84,8 +91,10 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
  const auto encryptReference=profile["encrypt"].toObject()["passphraseCredentials"].toObject();
  const bool encryptKind=kind=="storeEncryptPassphrase"||kind=="unlockEncryptPassphrase";
  // #2079: a Encrypted links passphrase's keychain entry takes the same one-at-a-time slot as any entry.
+ // Sign-out and connectAccount also hold the shared keychain-entry slot through completion so two
+ // destinations sharing one keychain reference serialize sign-out and detachment (#2346).
  const auto entry=encryptKind?(encryptReference["mode"]=="keychain"&&!encryptReference["reference"].toString().isEmpty()?"keychain:"+encryptReference["reference"].toString():QString())
-  :(kind=="storeCredentials"||kind=="unlockCredentials")&&reference["mode"]=="keychain"&&!reference["reference"].toString().isEmpty()?"keychain:"+reference["reference"].toString():QString();
+  :(kind=="storeCredentials"||kind=="unlockCredentials"||kind=="signOut"||kind=="connectAccount")&&reference["mode"]=="keychain"&&!reference["reference"].toString().isEmpty()?"keychain:"+reference["reference"].toString():QString();
  if(active_.contains(key)||(!entry.isEmpty()&&active_.contains(entry))||(!startupUnlocking_&&active_.size()-entrySlots_.size()>=32)) {reply({"setup_busy","Another setup step is already running. Wait for it to finish.",{}},{});return;}
  // Whether put.gd ever saved to this keychain entry: only such a save marks it (#1890).
  const bool storedBefore=kind=="storeCredentials"&&!entry.isEmpty()&&status_&&status_->keychainSaved(reference["reference"].toString());
@@ -137,23 +146,24 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
    if(auto error=namedCredentials_(profile,typed,&names)) {complete(error);return;}
    // Values typed now replace stored ones; the rest are kept from the loaded set.
    const bool sftp=profile["provider"]=="sftp";
-   const auto merge=[names,typed,sftp](const std::optional<Credentials>& loaded,Credentials& merged){
+   const bool gdrive=profile["provider"]=="google-drive";
+   const bool optionalNamed=sftp||gdrive;
+   const auto merge=[names,typed,optionalNamed](const std::optional<Credentials>& loaded,Credentials& merged){
     QStringList missing;
     for(const auto& name:std::as_const(names)) {
      if(typed.contains(name))merged.values.insert(name,typed.value(name));
      else if(loaded&&loaded->values.contains(name))merged.values.insert(name,loaded->values.value(name));
-     // An SFTP destination's password and key passphrase are each optional (#1871).
-     else if(sftp)merged.values.insert(name,QString());
+     // SFTP password/passphrase (#1871) and Google Drive custom client/session (#2346) are each optional.
+     else if(optionalNamed)merged.values.insert(name,QString());
      else missing.append(name);
     }
     return missing;
    };
    const auto cached=credentials_.cached(profileId,reference);
    QStringList untyped;for(const auto& name:std::as_const(names))if(!typed.contains(name))untyped.append(name);
-   // Both SFTP secrets live in one keychain entry (#1890): one stored alone keeps the other, so a
-   // saved entry that isn't loaded is read first, and one that can't be read is never overwritten.
-   if(sftp&&reference["mode"]=="keychain"&&!cached&&!untyped.isEmpty()) {
-    credentials_.unlock(profileId,reference,[guarded,profileId,reference,merge,untyped,complete,storedBefore,cancelled=cancellations_.value(id)](Error error){
+   // Both SFTP secrets (or Google Drive client + session) live in one keychain entry: one stored alone keeps the other.
+   if(optionalNamed&&reference["mode"]=="keychain"&&!cached&&!untyped.isEmpty()) {
+    credentials_.unlock(profileId,reference,[guarded,profileId,reference,merge,untyped,complete,storedBefore,gdrive,cancelled=cancellations_.value(id)](Error error){
      if(!guarded)return;
      // setup.cancel while the entry was being read: nothing is written.
      if(cancelled&&cancelled->load()){complete({"cancelled","Cancelled. Credentials weren't changed.",{}});return;}
@@ -161,7 +171,10 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
      // dismissed prompt) can also answer "not found", so that counts only while put.gd never
      // stored credentials for this destination.
      if(error&&(!error.details["missing"].toBool()||storedBefore)) {
-      complete({"credential_incomplete","Select Unlock saved credentials first, or enter both the password and the key passphrase so storing one doesn't erase the other. Credentials weren't changed.",{{"missing",QJsonArray::fromStringList(untyped)}}});
+      complete({"credential_incomplete",gdrive
+       ?QStringLiteral("Select Unlock saved credentials first so storing an OAuth client doesn't erase your saved Google Drive sign-in. Credentials weren't changed.")
+       :QStringLiteral("Select Unlock saved credentials first, or enter both the password and the key passphrase so storing one doesn't erase the other. Credentials weren't changed."),
+       {{"missing",QJsonArray::fromStringList(untyped)}}});
       return;
      }
      Credentials merged;merge(error?std::nullopt:guarded->credentials_.cached(profileId,reference),merged);
@@ -217,8 +230,9 @@ void SetupService::credentialHint(const QString& profileId,const QString& expect
  QStringList names;
  if(namedCredentials_&&!namedCredentials_(profile,{},&names)) {
   QJsonArray stored,missing;
-  // An SFTP destination stores its unused secret as empty: that one is not stored (#1871).
-  for(const auto& name:std::as_const(names))(cached&&cached->values.contains(name)&&(profile["provider"]!="sftp"||!cached->values.value(name).isEmpty())?stored:missing).append(name);
+  // SFTP and Google Drive store unused optional secrets as empty: those are not stored.
+  const bool optionalEmpty=profile["provider"]=="sftp"||profile["provider"]=="google-drive";
+  for(const auto& name:std::as_const(names))(cached&&cached->values.contains(name)&&(!optionalEmpty||!cached->values.value(name).isEmpty())?stored:missing).append(name);
   hint["storedValues"]=stored;hint["missingValues"]=missing;hint.remove("accessKeyHint");hint.remove("secretStored");hint.remove("tokenStored");
  }
  reply({},hint);
