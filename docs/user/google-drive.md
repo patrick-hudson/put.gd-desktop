@@ -28,14 +28,17 @@ access files and folders that put.gd itself creates or opens.
      upload finishes and copies the `webViewLink` according to **Settings → Save & share → After
      uploading**.
    - **Keep private (upload only)**: uploads the file without creating a share permission and
-     leaves the clipboard unchanged. Note that existing folder sharing permissions in Google Drive
-     still apply to files uploaded into a shared folder.
-6. Press **Test upload and link**. When **Create a share link** is selected, put.gd uploads a
-   synthetic file, creates and verifies the `anyone`/`reader` share permission, checks anonymous
-   reachability without signing in, revokes the test permission, conditionally deletes the test
-   file, and probes resumable upload initiation and cancellation. When **Keep private** is
-   selected, the test skips creating a share link and verifies private upload, conditional cleanup,
-   and resumable initiation/cancellation.
+     leaves the clipboard unchanged. Because Google Drive children inherit parent folder
+     permissions, put.gd checks a non-root folder's permissions before private uploads and refuses
+     to upload private files into a folder with an `anyone` or `domain` sharing permission (or
+     when folder permissions cannot be verified).
+6. Press **Test upload and link** (shown as **Test upload** when **Keep private** is selected).
+   When **Create a share link** is selected, put.gd uploads a synthetic file, creates and verifies
+   the `anyone`/`reader` share permission, checks anonymous reachability without signing in,
+   revokes the test permission, verifies and deletes the test file, and probes resumable upload
+   initiation and cancellation. When **Keep private** is selected, the test checks that a non-root
+   folder is not shared publicly, skips creating a share link, and verifies private upload,
+   cleanup, and resumable initiation/cancellation.
 
 ## Scope, accounts and signing out
 
@@ -49,12 +52,20 @@ access files and folders that put.gd itself creates or opens.
   (`about.user.permissionId`), OAuth client ID, and API origin. If you sign in again as a different
   Google account, put.gd clears the previous folder selection so uploads cannot land in the wrong
   account's folder.
-- **Signing out and shared grants:** Google's OAuth revocation endpoint revokes the entire grant
-  for a Google account and OAuth client across all destinations using that pair. When another
-  saved Google Drive destination shares the same `(accountId, clientId)`, **Sign out** disconnects
-  only this destination locally without revoking the shared grant remotely. Removing a destination
-  clears its stored session and revokes remotely only when no other saved destination shares the
-  grant. Custom OAuth client JSON stays stored until you explicitly clear it.
+- **Signing out, removal, and shared grants:** Google's OAuth revocation endpoint revokes the
+  entire grant for a Google account and OAuth client across all destinations using that pair.
+  - During ordinary **Sign out**, put.gd preserves any user-supplied OAuth client JSON so signing
+    back in stays one click away (until you explicitly clear it). During **Remove destination**,
+    put.gd requests `eraseAll: true` and erases both the stored session and any custom OAuth client
+    JSON for that entry.
+  - When another saved Google Drive destination shares the same `(accountId, clientId)` grant—or
+    conservatively when another saved destination has the same `accountId` and its credentials are
+    not loaded or cannot be parsed—put.gd skips remote revocation so the other destination stays
+    connected. When another saved destination shares the exact same local keychain credential
+    reference, put.gd also leaves that shared keychain entry intact locally.
+  - If remote revocation fails (for example offline), local sign-out or removal still completes and
+    put.gd tells you that you can remove access in your Google Account under
+    **Security → Third-party apps & services**.
 
 ## Transfers, sharing and deletion
 
@@ -64,13 +75,22 @@ access files and folders that put.gd itself creates or opens.
   (`Content-Range: bytes */<total>`), and `DELETE` cancellation. Each uploaded file stores
   `appProperties.putgd_publication_id` and `appProperties.putgd_sha256` for reconciliation.
 - **Two-step sharing:** Public links are created after upload (`POST /drive/v3/files/<id>/permissions`
-  with `role: "reader"`, `type: "anyone"`). History lets you inspect, finish, or revoke put.gd's
-  share link (`DELETE /drive/v3/files/<id>/permissions/<permissionId>`) without deleting the file.
-  put.gd revokes only the permission it created.
+  with `role: "reader"`, `type: "anyone"`), recording the returned `permissionId` and `webViewLink`.
+  History lets you inspect, finish, or revoke that share link
+  (`DELETE /drive/v3/files/<id>/permissions/<permissionId>`) without deleting the file. Put.gd
+  acts on the recorded `permissionId` (with one recovery exception: after an interrupted
+  `create_intent`, `inspect` may adopt a single existing `anyone`/`reader` permission when no other
+  public permission exists). Both `inspect` and `revoke` refuse to report a file as `private` while
+  any other `anyone` permission remains active on the file.
 - **Deletion:** History deletion checkpoints `delete_intent` durably, re-checks the live file's
   `id`, `appProperties.putgd_publication_id`, `size`, `md5Checksum`, and `headRevisionId` (not
   Drive's `version` counter, which increments on permission mutations), refuses with `changed` if
-  the file content was modified externally, and sends `DELETE /drive/v3/files/<id>`.
+  the file content was modified externally, and sends `DELETE /drive/v3/files/<id>`, which
+  **permanently deletes the file and bypasses Google Drive Trash**. Google Drive has no atomic
+  conditional-delete operation, so a file modified between verification and deletion can still be
+  deleted. Because Google Drive returns HTTP 404 both for deleted files and for files no longer
+  accessible under `drive.file`, HTTP 404 in `stat` or `remove` preserves `unknown` rather than
+  reporting the file gone.
 - **Encrypted links and albums:** Google Drive serves previews through Drive's viewer rather than
   raw static HTML/JS hosting, so [encrypted links](../design/encrypted-links.md) and albums are not
   available on Google Drive destinations.
@@ -79,10 +99,11 @@ access files and folders that put.gd itself creates or opens.
 
 `ui.gdriveDestination` (`putgd-cli`) and `drive_gdrive_destination` (MCP) inspect and edit the
 Google Drive destination form, add a Google Drive destination, toggle **Create a share link** /
-**Keep private**, trigger **Sign in with Google…**, **Create folder**, **Refresh folders**,
-**Sign out**, or **Test upload and link**, and report validation and file-chooser state without
-ever exposing OAuth client secrets, refresh tokens, access tokens, or authorization codes.
-Opening or driving the OAuth client JSON chooser uses `ui.fileDialog` (`dialog: "gdriveClient"`)
-or `drive_file_dialog` (`dialog: "gdriveClient"`). Settings changes can also go through
-`settings.patch`; a `google-drive` profile's fields are described in
-[configuration.md](../design/configuration.md).
+**Keep private**, trigger **Sign in with Google…**, **New folder…** (`createFolder`),
+**Refresh folders**, **Sign out**, or **Test upload and link** / **Test upload**, and report
+validation and file-chooser state without ever exposing OAuth client secrets, refresh tokens,
+access tokens, or authorization codes. Opening or driving the OAuth client JSON chooser uses
+`ui.fileDialog` (`dialog: "gdriveClient"`) or `drive_file_dialog` (`dialog: "gdriveClient"`),
+which requires the OAuth client import control to be visible (on a built-in-client build, expand
+**Use your own OAuth client** first). Settings changes can also go through `settings.patch`; a
+`google-drive` profile's fields are described in [configuration.md](../design/configuration.md).

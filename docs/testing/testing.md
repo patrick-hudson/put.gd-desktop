@@ -349,8 +349,9 @@ The Google Drive destination (#2346) is tested in four layers:
   `drive_file_dialog` (`gdriveClient`) schema rejection checks in `tests/integration/test_mcp.py`.
 - `gdrive_live_probe` (`tests/performance/gdrive_live_probe.cpp`, opt-in `EXCLUDE_FROM_ALL`, not a
   CTest entry): live Google Drive API v3 acceptance probe reading Desktop OAuth client JSON and
-  refresh-token JSON paths from environment variables in memory and deleting every synthetic test
-  file and folder before exiting.
+  refresh-token JSON paths from environment variables in memory and attempting to delete every
+  synthetic test file and folder it creates before exiting (if a step fails mid-run, check Google
+  Drive for any residual synthetic objects).
 
 ## Scrolling capture suites
 
