@@ -35,9 +35,10 @@ public:
     // entry still has expectedGeneration and was not erased since the operation began.
     // Keychain operations for the same key run serially on CredentialStore's thread and
     // re-check generation before starting, before retrying, and after completion.
-    // Fails with credential_stale without updating cache if generation changed.
+    // Replies with the exact committed generation on success, or fails with credential_stale
+    // (committedGeneration = 0) without updating cache if generation changed.
     virtual void updateIfGeneration(const QString& profileId, const QJsonObject& reference, quint64 expectedGeneration,
-                                    Credentials, std::function<void(Error)>);
+                                    Credentials, std::function<void(Error, quint64 committedGeneration)>);
     // Removes what save stored: the cached values at once, and the secret-store entry
     // of a keychain reference. An entry that is not there is not an error.
     virtual void erase(const QString& profileId, const QJsonObject& reference, std::function<void(Error)>);

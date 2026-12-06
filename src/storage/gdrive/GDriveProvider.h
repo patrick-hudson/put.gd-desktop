@@ -56,6 +56,12 @@ public:
                SharedReferenceCheck sharesReference = {},
                DetachReference detachReference = {});
 
+    // Returns the current saved credential reference for a Google Drive profile, or std::nullopt
+    // if that profile no longer exists in settings. Prevents historical operations and receipts
+    // from authenticating through a preserved shared keychain entry after detachment or removal.
+    using CurrentReferenceLookup = std::function<std::optional<QJsonObject>(const QString& profileId)>;
+    void setCurrentReferenceLookup(CurrentReferenceLookup lookup) { currentReference_ = std::move(lookup); }
+
     void shutdown();
     static QString workerPath();
 
@@ -85,6 +91,7 @@ private:
 
     CredentialStore& credentials_;
     gdrive::UploadPolicy policy_;
+    CurrentReferenceLookup currentReference_;
     std::mutex cacheMutex_;
     QHash<QString, std::shared_ptr<std::mutex>> refreshLocks_;
     QHash<QString, LiveSession> liveSessions_;

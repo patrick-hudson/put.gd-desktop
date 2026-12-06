@@ -251,14 +251,14 @@ void CredentialStore::save(const QString& profile, const QJsonObject& reference,
     });
 }
 void CredentialStore::updateIfGeneration(const QString& profile, const QJsonObject& reference, quint64 expectedGeneration,
-                                         Credentials value, std::function<void(Error)> reply) {
+                                         Credentials value, std::function<void(Error, quint64)> reply) {
     if (auto error = validCredentials(value)) {
-        reply(error);
+        reply(error, 0);
         return;
     }
     const auto key = cacheKey(profile, reference);
     if (key.isEmpty()) {
-        reply({"credential_setup_required", "Choose Save to keychain or Use for this session first.", {}});
+        reply({"credential_setup_required", "Choose Save to keychain or Use for this session first.", {}}, 0);
         return;
     }
     if (reference["mode"] == "session") {
@@ -266,17 +266,18 @@ void CredentialStore::updateIfGeneration(const QString& profile, const QJsonObje
         const auto it = cache_.constFind(key);
         if (it == cache_.cend() || it->generation != expectedGeneration) {
             lock.unlock();
-            reply({"credential_stale", "Credentials changed before the refreshed session could be saved.", {}});
+            reply({"credential_stale", "Credentials changed before the refreshed session could be saved.", {}}, 0);
             return;
         }
-        value.generation = ++generation_;
+        const quint64 committedGen = ++generation_;
+        value.generation = committedGen;
         cache_.insert(key, std::move(value));
         lock.unlock();
-        reply({});
+        reply({}, committedGen);
         return;
     }
     if (reference["mode"] != "keychain") {
-        reply({"credential_setup_required", "Choose Save to keychain or Use for this session first.", {}});
+        reply({"credential_setup_required", "Choose Save to keychain or Use for this session first.", {}}, 0);
         return;
     }
     const auto name = reference["reference"].toString();
@@ -286,7 +287,7 @@ void CredentialStore::updateIfGeneration(const QString& profile, const QJsonObje
         const auto it = cache_.constFind(key);
         if (it == cache_.cend() || it->generation != expectedGeneration) {
             lock.unlock();
-            reply({"credential_stale", "Credentials changed before the refreshed session could be saved.", {}});
+            reply({"credential_stale", "Credentials changed before the refreshed session could be saved.", {}}, 0);
             return;
         }
         erasedBefore = erased_.value(key);
@@ -297,7 +298,7 @@ void CredentialStore::updateIfGeneration(const QString& profile, const QJsonObje
             const auto it = cache_.constFind(key);
             if (erased_.value(key) != erasedBefore || it == cache_.cend() || it->generation != expectedGeneration) {
                 lock.unlock();
-                reply({"credential_stale", "Credentials changed before the refreshed session could be saved.", {}});
+                reply({"credential_stale", "Credentials changed before the refreshed session could be saved.", {}}, 0);
                 done();
                 return;
             }
@@ -306,23 +307,25 @@ void CredentialStore::updateIfGeneration(const QString& profile, const QJsonObje
         write(name, bytes, key, erasedBefore, expectedGeneration, true,
               [this, key, value = std::move(value), expectedGeneration, erasedBefore, reply = std::move(reply), done = std::move(done)](Error error) mutable {
                   if (error) {
-                      reply(error);
+                      reply(error, 0);
                       done();
                       return;
                   }
+                  quint64 committedGen = 0;
                   {
                       QMutexLocker lock(&mutex_);
                       const auto it = cache_.constFind(key);
                       if (erased_.value(key) != erasedBefore || it == cache_.cend() || it->generation != expectedGeneration) {
                           lock.unlock();
-                          reply({"credential_stale", "Credentials changed while put.gd was saving the refreshed session.", {}});
+                          reply({"credential_stale", "Credentials changed while put.gd was saving the refreshed session.", {}}, 0);
                           done();
                           return;
                       }
-                      value.generation = ++generation_;
+                      committedGen = ++generation_;
+                      value.generation = committedGen;
                       cache_.insert(key, std::move(value));
                   }
-                  reply({});
+                  reply({}, committedGen);
                   done();
               });
     });

@@ -201,15 +201,20 @@ bool GDriveProvider::applyUpdatedSession(const QString& key, const Destination& 
     merged.values.insert(gdrive::oauthSessionKey(), gdrive::serializeOAuthSession(*parsed));
 
     Error saveErr;
+    quint64 committedGen = 0;
     const quint64 expectedGen = generationInOut;
     if (isSessionMode) {
         // Session mode is purely synchronous under CredentialStore::mutex_.
         credentials_.updateIfGeneration(destination.profileId, destination.credentialReference, expectedGen,
-                                        std::move(merged), [&saveErr](Error e) { saveErr = e; });
+                                        std::move(merged), [&saveErr, &committedGen](Error e, quint64 gen) {
+                                            saveErr = std::move(e);
+                                            committedGen = gen;
+                                        });
     } else if (QThread::currentThread() == credentials_.thread()) {
         // Keychain mode completes asynchronously on CredentialStore's own thread: wait in a
         // local event loop with heap-owned state so the callback can never reference a dead frame.
         auto sharedErr = std::make_shared<Error>();
+        auto sharedGen = std::make_shared<quint64>(0);
         auto completed = std::make_shared<bool>(false);
         auto loop = std::make_shared<QEventLoop>();
         QTimer timeout;
@@ -218,20 +223,22 @@ bool GDriveProvider::applyUpdatedSession(const QString& key, const Destination& 
         timeout.start(15000);
         credentials_.updateIfGeneration(destination.profileId, destination.credentialReference, expectedGen,
                                         std::move(merged),
-                                        [sharedErr, completed, loop](Error e) {
+                                        [sharedErr, sharedGen, completed, loop](Error e, quint64 gen) {
                                             *sharedErr = std::move(e);
+                                            *sharedGen = gen;
                                             *completed = true;
                                             if (loop->isRunning()) loop->quit();
                                         });
         if (!*completed) loop->exec();
         if (*completed) {
             saveErr = *sharedErr;
+            committedGen = *sharedGen;
         } else {
             saveErr = {QStringLiteral("credential_store_unavailable"),
                        QStringLiteral("Timed out while saving rotated Google Drive credentials."), {}};
         }
     } else {
-        auto done = std::make_shared<std::promise<Error>>();
+        auto done = std::make_shared<std::promise<std::pair<Error, quint64>>>();
         auto fut = done->get_future();
         QPointer<CredentialStore> guard(&credentials_);
         const auto profileId = destination.profileId;
@@ -240,19 +247,22 @@ bool GDriveProvider::applyUpdatedSession(const QString& key, const Destination& 
             &credentials_,
             [guard, profileId, reference, expectedGen, merged = std::move(merged), done]() mutable {
                 if (!guard) {
-                    done->set_value({QStringLiteral("credential_store_unavailable"),
-                                     QStringLiteral("Credential store is no longer available."), {}});
+                    done->set_value({{QStringLiteral("credential_store_unavailable"),
+                                      QStringLiteral("Credential store is no longer available."), {}},
+                                     0});
                     return;
                 }
                 guard->updateIfGeneration(profileId, reference, expectedGen, std::move(merged),
-                                          [done](Error e) { done->set_value(e); });
+                                          [done](Error e, quint64 gen) { done->set_value({std::move(e), gen}); });
             },
             Qt::QueuedConnection);
         if (!queued) {
             saveErr = {QStringLiteral("credential_store_unavailable"),
                        QStringLiteral("Couldn't persist rotated Google Drive credentials."), {}};
         } else if (fut.wait_for(std::chrono::seconds(15)) == std::future_status::ready) {
-            saveErr = fut.get();
+            auto [e, gen] = fut.get();
+            saveErr = std::move(e);
+            committedGen = gen;
         } else {
             saveErr = {QStringLiteral("credential_store_unavailable"),
                        QStringLiteral("Timed out while saving rotated Google Drive credentials."), {}};
@@ -270,11 +280,27 @@ bool GDriveProvider::applyUpdatedSession(const QString& key, const Destination& 
         return false;
     }
 
-    if (const auto after = credentials_.cached(destination.profileId, destination.credentialReference)) {
-        generationInOut = after->generation;
-        std::lock_guard lock(cacheMutex_);
-        liveSessions_.insert(key, LiveSession{after->generation, *parsed});
+    // Confirm the exact committed generation and session are still current in CredentialStore
+    // before adopting them: never associate a refreshed token with a newer replacement generation
+    // or continue after credentials were erased.
+    const auto after = credentials_.cached(destination.profileId, destination.credentialReference);
+    if (committedGen == 0 || !after || after->generation != committedGen) {
+        clearLiveSession(key);
+        error = {QStringLiteral("credential_setup_required"),
+                 QStringLiteral("Google Drive credentials changed while refreshing the session."), {}};
+        return false;
     }
+    const auto committedSession = gdrive::parseOAuthSessionJson(after->values.value(gdrive::oauthSessionKey()));
+    if (!committedSession || committedSession->refreshToken != parsed->refreshToken ||
+        committedSession->accountId != parsed->accountId || committedSession->clientId != parsed->clientId) {
+        clearLiveSession(key);
+        error = {QStringLiteral("credential_setup_required"),
+                 QStringLiteral("Google Drive credentials changed while refreshing the session."), {}};
+        return false;
+    }
+    generationInOut = committedGen;
+    std::lock_guard lock(cacheMutex_);
+    liveSessions_.insert(key, LiveSession{committedGen, *parsed});
     return true;
 }
 
@@ -334,6 +360,14 @@ QJsonObject GDriveProvider::call(const QString& method, const Destination& desti
         return {};
     }
     if (auto e = gdrive::validateSettings(destination.settings)) { error = e; return {}; }
+
+    if (currentReference_) {
+        const auto liveRef = currentReference_(destination.profileId);
+        if (!liveRef || *liveRef != destination.credentialReference) {
+            error = signInRequiredError();
+            return {};
+        }
+    }
 
     const auto cached = credentials_.cached(destination.profileId, destination.credentialReference);
     if (!cached) { error = signInRequiredError(); return {}; }
@@ -602,6 +636,13 @@ void GDriveProvider::abandonUpload(const Destination& destination, const QJsonOb
 }
 
 void GDriveProvider::unlockLinkCredentials(const StorageReceipt& receipt, std::function<void(Error)> reply) {
+    if (currentReference_) {
+        const auto liveRef = currentReference_(receipt.destination.profileId);
+        if (!liveRef || *liveRef != receipt.destination.credentialReference) {
+            reply(signInRequiredError());
+            return;
+        }
+    }
     credentials_.unlock(receipt.destination.profileId, receipt.destination.credentialReference, std::move(reply));
 }
 

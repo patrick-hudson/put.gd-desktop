@@ -282,6 +282,25 @@ int main(int argc,char* argv[]) {
  auto webdav=std::make_shared<putgd::DavProvider>(credentials,putgd::dav::webdavId);providers.add(putgd::dav::webdavId,webdav);
  auto http=std::make_shared<putgd::HttpUploaderProvider>(credentials);providers.add(putgd::http::providerId,http);
  putgd::SettingsService settings(locations.configPath(),[&providers](const auto& id,const auto& value) {return providers.validate(id,value);},nullptr,[&providers](const auto& id,const auto& value){return providers.validateCredentials(id,value);},[&providers](const auto& id,const auto& value){return providers.validateStored(id,value);});
+ auto gdriveRefsMutex=std::make_shared<std::mutex>();
+ auto gdriveRefs=std::make_shared<QHash<QString,QJsonObject>>();
+ auto syncGDriveRefs=[&settings,gdriveRefsMutex,gdriveRefs]{
+  QHash<QString,QJsonObject> next;
+  const auto profiles=settings.snapshot().profiles;
+  for(auto it=profiles.cbegin();it!=profiles.cend();++it)
+   if(it.value()["provider"].toString()==putgd::gdrive::providerId)
+    next.insert(it.key(),it.value()["credentials"].toObject());
+  std::lock_guard lock(*gdriveRefsMutex);
+  *gdriveRefs=std::move(next);
+ };
+ syncGDriveRefs();
+ QObject::connect(&settings,&putgd::SettingsService::accepted,&settings,[syncGDriveRefs](const QString&){syncGDriveRefs();});
+ gdrive->setCurrentReferenceLookup([gdriveRefsMutex,gdriveRefs](const QString& profileId) -> std::optional<QJsonObject> {
+  std::lock_guard lock(*gdriveRefsMutex);
+  const auto it=gdriveRefs->constFind(profileId);
+  if(it==gdriveRefs->cend())return std::nullopt;
+  return *it;
+ });
  std::unique_ptr<putgd::SourceAdapter> source;
  std::function<void()> bindSource;
  const auto bindings=[&settings]{QHash<QString,QString> result;const auto snapshot=settings.snapshot();for(auto i=snapshot.actions.cbegin();i!=snapshot.actions.cend();++i)result.insert(i.key(),i.value().shortcut);return result;};

@@ -1,6 +1,8 @@
 #include "storage/gdrive/GDriveProvider.h"
 #include "app/DestinationTestJournal.h"
+#include "app/SetupService.h"
 #include "core/Settings.h"
+#include "core/SettingsService.h"
 #include "secrets/CredentialStore.h"
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -743,9 +745,11 @@ private slots:
         const auto curCred = store.cached(dest.profileId, dest.credentialReference);
         QVERIFY(curCred.has_value());
         Error staleErr;
+        quint64 staleGen = 999;
         store.updateIfGeneration(dest.profileId, dest.credentialReference, curCred->generation + 999, *curCred,
-                                 [&](Error e) { staleErr = e; });
+                                 [&](Error e, quint64 g) { staleErr = e; staleGen = g; });
         QCOMPARE(staleErr.code, QStringLiteral("credential_stale"));
+        QCOMPARE(staleGen, quint64(0));
 
         // SB5: Settings::profileForDestination matches re-added Google Drive destination by (apiUrl, accountId, folderId).
         const QJsonObject recordedDest{
@@ -773,6 +777,8 @@ private slots:
         public:
             int asyncUpdates = 0;
             bool completedBeforeReturn = false;
+            bool overwriteAfterCommit = false;
+            bool eraseAfterCommit = false;
             void seedKeychain(const QString& profileId, const QJsonObject& ref, Credentials c) {
                 rememberRead(profileId, ref, std::move(c));
             }
@@ -785,19 +791,30 @@ private slots:
                 CredentialStore::save(profileId, reference, std::move(value), std::move(reply));
             }
             void updateIfGeneration(const QString& profileId, const QJsonObject& reference, quint64 expectedGeneration,
-                                    Credentials value, std::function<void(Error)> reply) override {
+                                    Credentials value, std::function<void(Error, quint64)> reply) override {
                 if (reference["mode"].toString() == QLatin1String("keychain")) {
                     ++asyncUpdates;
                     QTimer::singleShot(40, this, [this, profileId, reference, expectedGeneration,
                                                   value = std::move(value), reply = std::move(reply)]() mutable {
                         const auto cur = cached(profileId, reference);
                         if (!cur || cur->generation != expectedGeneration) {
-                            reply({QStringLiteral("credential_stale"), QStringLiteral("stale"), {}});
+                            reply({QStringLiteral("credential_stale"), QStringLiteral("stale"), {}}, 0);
                             return;
                         }
                         rememberRead(profileId, reference, std::move(value));
+                        const quint64 committedGen = cached(profileId, reference)->generation;
+                        if (overwriteAfterCommit) {
+                            overwriteAfterCommit = false;
+                            // Simulate a newer sign-in replacing the cache right after commit.
+                            Credentials newer = *cached(profileId, reference);
+                            rememberRead(profileId, reference, std::move(newer));
+                        } else if (eraseAfterCommit) {
+                            eraseAfterCommit = false;
+                            // Simulate a sign-out erasing the cache right after commit.
+                            forget(profileId, reference);
+                        }
                         completedBeforeReturn = true;
-                        reply({});
+                        reply({}, committedGen);
                     });
                     return;
                 }
@@ -978,6 +995,131 @@ private slots:
         QCOMPARE(detachedEraseRef["mode"].toString(), QStringLiteral("session"));
         QVERIFY(detachedEraseRef["reference"].isNull());
         QVERIFY(store.cached(QStringLiteral("peer-gd"), kcRef).has_value());
+
+        // SA6: if credentials are replaced or erased right after updateIfGeneration commits,
+        // applyUpdatedSession refuses to adopt the newer generation or return success.
+        {
+            const QString rtRace = QStringLiteral("1//refresh-r3-race");
+            const QString atRace = QStringLiteral("ya29.access-r3-race");
+            QVERIFY(server.adminPost(QStringLiteral("/__admin/config"),
+                                     {{"seedSession", QJsonObject{{"refreshToken", rtRace}, {"accessToken", atRace}}},
+                                      {"rotateRefreshNext", true}}));
+            OAuthSession sr = s;
+            sr.refreshToken = rtRace;
+            sr.accessToken = atRace;
+            sr.expiresAt = 1;
+            Credentials cr;
+            cr.values.insert(oauthClientKey(), server.clientJson());
+            cr.values.insert(oauthSessionKey(), serializeOAuthSession(sr));
+            store.seedKeychain(dest.profileId, kcRef, cr);
+            store.overwriteAfterCommit = true;
+            NameCheck raceOverwrite;
+            provider.checkName(dest, QStringLiteral("race-overwrite.txt"), [&](NameCheck n) { raceOverwrite = n; });
+            QCOMPARE(raceOverwrite.error.code, QStringLiteral("credential_setup_required"));
+
+            // Also verify erasure right after commit refuses instead of returning success:
+            const QString rtErase = QStringLiteral("1//refresh-r3-erase");
+            const QString atErase = QStringLiteral("ya29.access-r3-erase");
+            QVERIFY(server.adminPost(QStringLiteral("/__admin/config"),
+                                     {{"seedSession", QJsonObject{{"refreshToken", rtErase}, {"accessToken", atErase}}},
+                                      {"rotateRefreshNext", true}}));
+            sr.refreshToken = rtErase;
+            sr.accessToken = atErase;
+            cr.values.insert(oauthSessionKey(), serializeOAuthSession(sr));
+            store.seedKeychain(dest.profileId, kcRef, cr);
+            store.eraseAfterCommit = true;
+            NameCheck raceErase;
+            provider.checkName(dest, QStringLiteral("race-erase.txt"), [&](NameCheck n) { raceErase = n; });
+            QCOMPARE(raceErase.error.code, QStringLiteral("credential_setup_required"));
+            // Restore valid keychain session for subsequent checks:
+            sr.expiresAt = QDateTime::currentSecsSinceEpoch() + 3600;
+            QVERIFY(server.adminPost(QStringLiteral("/__admin/config"),
+                                     {{"seedSession", QJsonObject{{"refreshToken", QStringLiteral("1//refresh-r3-restore")},
+                                                                  {"accessToken", QStringLiteral("ya29.access-r3-restore")}}}}));
+            sr.refreshToken = QStringLiteral("1//refresh-r3-restore");
+            sr.accessToken = QStringLiteral("ya29.access-r3-restore");
+            cr.values.insert(oauthSessionKey(), serializeOAuthSession(sr));
+            store.seedKeychain(dest.profileId, kcRef, cr);
+        }
+
+        // S2-4 (historical operations & History receipts): with currentReferenceLookup wired,
+        // once profileA detaches from kcRef onto detachedKeepClientRef, a historical operation or
+        // receipt still carrying {profileId: dest.profileId, credentialReference: kcRef} cannot
+        // authenticate through peer-gd's preserved shared keychain entry (nor unlock link credentials).
+        QHash<QString, QJsonObject> liveRefs{
+            {dest.profileId, detachedKeepClientRef},
+            {QStringLiteral("peer-gd"), kcRef}};
+        provider.setCurrentReferenceLookup([&liveRefs](const QString& pid) -> std::optional<QJsonObject> {
+            const auto it = liveRefs.constFind(pid);
+            if (it == liveRefs.cend()) return std::nullopt;
+            return *it;
+        });
+        // Historical operation carrying dest's OLD shared kcRef is refused:
+        NameCheck historicalCheck;
+        provider.checkName(dest, QStringLiteral("historical-retry.txt"), [&](NameCheck n) { historicalCheck = n; });
+        QCOMPARE(historicalCheck.error.code, QStringLiteral("credential_setup_required"));
+        // Historical receipt carrying dest's OLD shared kcRef cannot unlock link credentials either:
+        StorageReceipt historicalReceipt = upRes.receipt;
+        historicalReceipt.destination = dest;
+        Error unlockOldErr;
+        provider.unlockLinkCredentials(historicalReceipt, [&](Error e) { unlockOldErr = e; });
+        QCOMPARE(unlockOldErr.code, QStringLiteral("credential_setup_required"));
+        // Peer destination still mapped to kcRef continues succeeding:
+        Destination peerDest = dest;
+        peerDest.profileId = QStringLiteral("peer-gd");
+        NameCheck peerCheck;
+        provider.checkName(peerDest, QStringLiteral("peer-still-ok.txt"), [&](NameCheck n) { peerCheck = n; });
+        QVERIFY2(!peerCheck.error, qPrintable(peerCheck.error.message));
+        // Removed profile (absent from liveRefs) is also refused:
+        liveRefs.remove(dest.profileId);
+        NameCheck removedProfileCheck;
+        provider.checkName(dest, QStringLiteral("removed-profile.txt"), [&](NameCheck n) { removedProfileCheck = n; });
+        QCOMPARE(removedProfileCheck.error.code, QStringLiteral("credential_setup_required"));
+        provider.setCurrentReferenceLookup({});
+
+        // S3-1: SetupService serializes concurrent signOut on two profiles sharing one keychain reference.
+        {
+            const QString settingsPath = tmp.filePath(QStringLiteral("settings-s3-1.json"));
+            auto doc = Settings::defaults();
+            auto sA = defaults();
+            sA["apiUrl"] = server.url();
+            sA["folderId"] = QStringLiteral("root");
+            sA["accountId"] = QStringLiteral("acct-perm-001");
+            doc["profiles"] = QJsonArray{
+                QJsonObject{{"id", QStringLiteral("gd-a")}, {"label", QStringLiteral("Drive A")},
+                            {"provider", providerId}, {"settings", sA}, {"credentials", kcRef}},
+                QJsonObject{{"id", QStringLiteral("gd-b")}, {"label", QStringLiteral("Drive B")},
+                            {"provider", providerId}, {"settings", sA}, {"credentials", kcRef}}};
+            SettingsService settingsSvc(settingsPath, [](const QString& p, const QJsonObject& sObj) {
+                return p == providerId ? validateSettings(sObj) : Error{};
+            });
+            const auto saved = settingsSvc.save(doc, QString());
+            QVERIFY2(!saved.error, qPrintable(saved.error.message));
+
+            SetupService setupSvc(settingsSvc, store, {});
+            JsonReply holdFirst;
+            setupSvc.setProviderSetup([&](const QString&, const Destination&, const QJsonObject&,
+                                          JsonReply finish, std::function<void(QJsonObject)>) {
+                if (!holdFirst) holdFirst = std::move(finish);
+                else finish({}, {{"revoked", false}});
+            });
+            Error startA, startB, startBAfter;
+            setupSvc.start(QStringLiteral("signOut"), QStringLiteral("gd-a"), settingsSvc.revision(), {},
+                           [&](Error e, QJsonObject) { startA = e; });
+            QVERIFY2(!startA, qPrintable(startA.message));
+            // While gd-a's signOut holds the shared keychain entry slot, gd-b's signOut must be rejected as setup_busy:
+            setupSvc.start(QStringLiteral("signOut"), QStringLiteral("gd-b"), settingsSvc.revision(), {},
+                           [&](Error e, QJsonObject) { startB = e; });
+            QCOMPARE(startB.code, QStringLiteral("setup_busy"));
+            // Complete gd-a's signOut and process queued finish:
+            QVERIFY(bool(holdFirst));
+            holdFirst({}, {{"revoked", false}});
+            QCoreApplication::processEvents();
+            // Now gd-b's signOut is admitted:
+            setupSvc.start(QStringLiteral("signOut"), QStringLiteral("gd-b"), settingsSvc.revision(), {},
+                           [&](Error e, QJsonObject) { startBAfter = e; });
+            QVERIFY2(!startBAfter, qPrintable(startBAfter.message));
+        }
 
         // SA6: if sign-out removes oauthSessionJson while preserving oauthClientJson in CredentialStore
         // before a refresh runs, ensureFreshToken refuses to restore the old session.

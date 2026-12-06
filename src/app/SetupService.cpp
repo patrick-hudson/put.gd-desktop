@@ -91,8 +91,10 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
  const auto encryptReference=profile["encrypt"].toObject()["passphraseCredentials"].toObject();
  const bool encryptKind=kind=="storeEncryptPassphrase"||kind=="unlockEncryptPassphrase";
  // #2079: a Encrypted links passphrase's keychain entry takes the same one-at-a-time slot as any entry.
+ // Sign-out and connectAccount also hold the shared keychain-entry slot through completion so two
+ // destinations sharing one keychain reference serialize sign-out and detachment (#2346).
  const auto entry=encryptKind?(encryptReference["mode"]=="keychain"&&!encryptReference["reference"].toString().isEmpty()?"keychain:"+encryptReference["reference"].toString():QString())
-  :(kind=="storeCredentials"||kind=="unlockCredentials")&&reference["mode"]=="keychain"&&!reference["reference"].toString().isEmpty()?"keychain:"+reference["reference"].toString():QString();
+  :(kind=="storeCredentials"||kind=="unlockCredentials"||kind=="signOut"||kind=="connectAccount")&&reference["mode"]=="keychain"&&!reference["reference"].toString().isEmpty()?"keychain:"+reference["reference"].toString():QString();
  if(active_.contains(key)||(!entry.isEmpty()&&active_.contains(entry))||(!startupUnlocking_&&active_.size()-entrySlots_.size()>=32)) {reply({"setup_busy","Another setup step is already running. Wait for it to finish.",{}},{});return;}
  // Whether put.gd ever saved to this keychain entry: only such a save marks it (#1890).
  const bool storedBefore=kind=="storeCredentials"&&!entry.isEmpty()&&status_&&status_->keychainSaved(reference["reference"].toString());
