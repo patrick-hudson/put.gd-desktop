@@ -508,16 +508,23 @@ handler, produces a split `.debug` file in release debug-split builds (verified 
 `debug_symbols.py` against its GNU build ID), and provides the `--version-json` build identity
 checked by the install step, `check_source_build.py` and `audit_native.py`. Official builds inject the Desktop OAuth client credentials at CMake configure time strictly
 through the `PUTGD_GDRIVE_OAUTH_CLIENT_ID` and `PUTGD_GDRIVE_OAUTH_CLIENT_SECRET` environment
-variables (never `-D` cache variables or compiler flags): `cmake/GDrive.cmake` writes an
-escaped, non-installed `0600` header under a `0700` build-tree directory
-(`generated/gdrive-oauth/GDriveBuiltInOAuth.h`) included only by `putgd-gdrive-worker`, while
-`putgd` and `putgd-ui` receive only the boolean `PUTGD_GDRIVE_HAS_BUILTIN_OAUTH` flag. Neither
-the secret nor the generated header enters `CMakeCache.txt`, `compile_commands.json`,
-`build.ninja`, `CPackConfig.cmake`, split `.debug` files, Arch `.BUILDINFO`, or source archives.
-Builds without both environment variables set (`PUTGD_GDRIVE_HAS_BUILTIN_OAUTH=0`, including
-fork PRs and curated source-archive rebuilds) accept user-provided Desktop OAuth client JSON
-in Settings. Neither `putgd` nor `putgd-ui` links `Qt6::Network` or `OpenSSL::Crypto` for
-Google Drive, adding no new third-party dependency.
+variables (never `-D` cache variables or compiler flags; passing either via `-D` scrubs both
+from the cache at the start of `CMakeLists.txt` and fails configure). Both environment
+variables must be supplied together or both left empty; setting only one fails configure. When
+both are configured, `cmake/GDrive.cmake` writes an escaped, non-installed `0600` header under
+a `0700` build-tree directory (`generated/gdrive-oauth/GDriveBuiltInOAuth.h`) included only by
+`putgd-gdrive-worker`, clears `CXX_COMPILER_LAUNCHER` on `putgd-gdrive-worker` so
+credential-bearing object files never enter shared compiler caches such as CI `ccache`, and
+gives `putgd` and `putgd-ui` only the boolean `PUTGD_GDRIVE_HAS_BUILTIN_OAUTH` flag. An
+automatic Ninja reconfigure with both variables unset preserves an existing configured header,
+while passing both explicitly empty (`""`) disables built-in OAuth and scrubs the header.
+Neither the secret nor the generated header enters `CMakeCache.txt`, `compile_commands.json`,
+`build.ninja`, `CPackConfig.cmake`, `ccache`, split `.debug` files, Arch `.BUILDINFO`, or
+source archives. Builds configured with both environment variables empty
+(`PUTGD_GDRIVE_HAS_BUILTIN_OAUTH=0`, including fork PRs and curated source-archive rebuilds)
+accept user-provided Desktop OAuth client JSON in Settings. Neither `putgd` nor `putgd-ui`
+links `Qt6::Network` or `OpenSSL::Crypto` for Google Drive, adding no new third-party
+dependency.
 
 ### Codec distribution decision (#419)
 
