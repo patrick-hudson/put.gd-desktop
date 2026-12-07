@@ -2243,24 +2243,33 @@ private slots:
 
             auto runHistoryShare = [&](const QString& action, QJsonObject& out) {
                 out = {};
-                Error reqErr;
-                QString shareOpId;
-                bool reqDone = false;
-                history.changeSharing(historyId, action, {}, [&](Error e, QJsonObject r) {
-                    reqErr = e;
-                    shareOpId = r["shareOperationId"].toString();
-                    reqDone = true;
+                struct ReqState {
+                    Error err;
+                    QString shareOpId;
+                    bool done = false;
+                };
+                auto req = std::make_shared<ReqState>();
+                history.changeSharing(historyId, action, {}, [req](Error e, QJsonObject r) {
+                    req->err = std::move(e);
+                    req->shareOpId = r["shareOperationId"].toString();
+                    req->done = true;
                 });
-                PUTGD_TRY_VERIFY_WITH_TIMEOUT(reqDone, 5000);
-                if (reqErr) { out = QJsonObject{{"acceptError", reqErr.code}}; return; }
+                PUTGD_TRY_VERIFY_WITH_TIMEOUT(req->done, 5000);
+                if (req->err) { out = QJsonObject{{"acceptError", req->err.code}}; return; }
+                const QString shareOpId = req->shareOpId;
                 QJsonObject det;
                 PUTGD_TRY_VERIFY_WITH_TIMEOUT(([&] {
-                    bool dDone = false;
-                    history.detail(historyId, [&](Error, QJsonObject d) { det = d; dDone = true; });
+                    auto detailState = std::make_shared<std::pair<bool, QJsonObject>>(false, QJsonObject{});
+                    history.detail(historyId, [detailState](Error, QJsonObject d) {
+                        detailState->second = std::move(d);
+                        detailState->first = true;
+                    });
                     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-                    while (!dDone && std::chrono::steady_clock::now() < deadline) QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
-                    return dDone &&
-                           det["shareOperationId"].toString() == shareOpId &&
+                    while (!detailState->first && std::chrono::steady_clock::now() < deadline)
+                        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+                    if (!detailState->first) return false;
+                    det = detailState->second;
+                    return det["shareOperationId"].toString() == shareOpId &&
                            det["shareStatus"].toString() != QLatin1String("pending");
                 }()), 10000);
                 out = det;
@@ -2384,9 +2393,16 @@ private slots:
             QCOMPARE(srv.state()["counts"].toObject()["token_revoke"].toInt(), 1);
         }
 
-        // --- R6-4: Removing custom App key override during refresh persistence preserves reason:"binding" ---
-        for (const bool rotated : {false, true}) {
-            const QString pid = rotated ? QStringLiteral("r6-refresh-bind-rot") : QStringLiteral("r6-refresh-bind");
+        // --- R6-4 / R7-2: Removing custom App key override during refresh persistence preserves reason:"binding" across all 3 branches ---
+        struct RefreshCase {
+            const char* id;
+            bool rotated;
+            bool failUpdate;
+        };
+        for (const auto& tc : {RefreshCase{"r6-refresh-bind", false, false},
+                               RefreshCase{"r6-refresh-bind-stale", true, false},
+                               RefreshCase{"r6-refresh-bind-fail", true, true}}) {
+            const QString pid = QString::fromLatin1(tc.id);
             const QJsonObject kcRef{{"mode", QStringLiteral("keychain")}, {"reference", QStringLiteral("putgd/dropbox/") + pid}};
             const Destination kcDest = makeDest(srv.baseUrl(), pid, QString(), true,
                                                 QStringLiteral("dbid:AAH4f99T0taONIb-OurWxbNQ6ywGRopQngc"), kcRef);
@@ -2395,7 +2411,7 @@ private slots:
             DropboxProvider kcProv(kcStore);
             kcProv.setBuiltInAppNamespaceForTests(appNamespaceHash(QStringLiteral("builtin-app-key-r6")));
 
-            srv.control({{"reset_counts", true}, {"rotate_refresh", rotated}, {"delay_refresh_ms", 400}});
+            srv.control({{"reset_counts", true}, {"rotate_refresh", tc.rotated}, {"hold_refresh_barrier", true}});
             NameCheck nc;
             std::atomic_bool ncDone{false};
             std::thread workerThread([&] {
@@ -2404,18 +2420,29 @@ private slots:
                     ncDone.store(true);
                 });
             });
-            // Wait until the refresh HTTP request has entered the server (before its 400ms sleep ends),
-            // then remove the custom appKey override while refresh is in flight!
+            struct BarrierAndThreadGuard {
+                MockDropboxServer& srv;
+                std::thread& t;
+                ~BarrierAndThreadGuard() {
+                    srv.control({{"release_refresh_barrier", true}, {"rotate_refresh", false}});
+                    if (t.joinable()) t.join();
+                }
+            } cleanupGuard{srv, workerThread};
+
+            // Wait deterministically until refresh is paused at the explicit server barrier, then clear appKey!
             PUTGD_TRY_VERIFY_WITH_TIMEOUT(srv.state()["counts"].toObject()["token_refresh_started"].toInt() >= 1, 5000);
             const auto cur = kcStore.cached(kcDest.profileId, kcDest.credentialReference);
             QVERIFY(cur.has_value());
             Credentials cleared = *cur;
             cleared.values.remove(appKeyKey());
             kcStore.seed(kcDest.profileId, kcDest.credentialReference, std::move(cleared));
+            if (tc.failUpdate) kcStore.failNextUpdate.store(true);
 
+            // Release the barrier so refresh completes and applyUpdatedSession runs against the cleared override.
+            srv.control({{"release_refresh_barrier", true}});
             PUTGD_TRY_VERIFY_WITH_TIMEOUT(ncDone.load(), 10000);
             workerThread.join();
-            srv.control({{"delay_refresh_ms", 0}, {"rotate_refresh", false}});
+            srv.control({{"rotate_refresh", false}});
             QCOMPARE(nc.status, QStringLiteral("inconclusive"));
             QCOMPARE(nc.error.code, QStringLiteral("credential_setup_required"));
             QCOMPARE(nc.error.details["reason"].toString(), QStringLiteral("binding"));

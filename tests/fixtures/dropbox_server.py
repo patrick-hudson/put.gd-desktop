@@ -50,6 +50,9 @@ class State:
         # Fault injection & telemetry
         self.rotate_refresh = False
         self.delay_refresh_ms = 0
+        self.refresh_barrier_enabled = False
+        self.refresh_barrier = threading.Event()
+        self.refresh_barrier.set()
         self.revoke_fail = False
         self.incorrect_offset_once = False
         self.simulate_parent_rev_race = False
@@ -246,6 +249,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     st.rotate_refresh = bool(body["rotate_refresh"])
                 if "delay_refresh_ms" in body:
                     st.delay_refresh_ms = int(body["delay_refresh_ms"])
+                if body.get("hold_refresh_barrier"):
+                    st.refresh_barrier_enabled = True
+                    st.refresh_barrier.clear()
+                if body.get("release_refresh_barrier"):
+                    st.refresh_barrier_enabled = False
+                    st.refresh_barrier.set()
                 if "revoke_fail" in body:
                     st.revoke_fail = bool(body["revoke_fail"])
                 if "incorrect_offset_once" in body:
@@ -399,6 +408,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 with st.lock:
                     st.counts["token_refresh_started"] += 1
                     delay = st.delay_refresh_ms
+                    hold_barrier = st.refresh_barrier_enabled
+                if hold_barrier:
+                    st.refresh_barrier.wait(timeout=10.0)
                 if delay > 0:
                     time.sleep(delay / 1000.0)
                 with st.lock:
