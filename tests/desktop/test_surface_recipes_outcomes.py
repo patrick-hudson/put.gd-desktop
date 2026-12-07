@@ -327,8 +327,9 @@ class FileManagerUpload(unittest.TestCase):
         outcomes._right_click_file(ctx, 'role', 'fm-aaaaaaaa-1.txt', {'process': 'folio', 'files': 'drawn'},
                                    scope=scope)
         self.assertEqual(len(written), 2)
-        # 2x scaled word box (540, 174, 198, 18) -> centre (639, 183) -> 1x (319, 91) + window origin (12, 38)
-        ctx.click_at.assert_called_once_with(12 + 319, 38 + 91, button='right', head=0)
+        self.assertIn('tessedit_char_whitelist=', ctx.shell.call_args.args[0])
+        # 3x scaled word box (540, 174, 198, 18) -> centre (639, 183) -> 1x (213, 61) + window origin (12, 38)
+        ctx.click_at.assert_called_once_with(12 + 213, 38 + 61, button='right', head=0)
 
     def test_a_desktop_without_a_file_manager_is_blocked_not_green(self):
         ctx = self.context()

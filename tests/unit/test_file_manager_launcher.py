@@ -215,6 +215,20 @@ done
         self.assertFalse(upload.exists())
         self.assertFalse(folio_dir.exists())
 
+    def test_cleanup_if_missing_prunes_empty_folio_dir_when_files_already_absent(self):
+        folio_dir = self.root / "data/folio/plugins/putgd"
+        folio_dir.mkdir(parents=True)
+        manifest = folio_dir / "manifest.json"
+        upload = folio_dir / "upload"
+        record = self.own / "appimage.owned"
+        record.write_text("# X-putgd-Managed=true\n# X-putgd-IntegrationId=" + "b" * 64 + "\n"
+                          f"file {manifest}\nfile {upload}\n"
+                          f"hash {'0' * 64} {manifest}\nhash {'1' * 64} {upload}\n")
+        self.render(configured=self.images / "putgd-gone.AppImage")
+        completed, _ = self.run_launcher("--cleanup-if-missing")
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertFalse(folio_dir.exists())
+
     @unittest.skipUnless(shutil.which("cc") and shutil.which("sort"), "needs a C compiler for the fixture image")
     def test_an_update_beside_the_image_is_started(self):
         build = self.root / "fixture-build"

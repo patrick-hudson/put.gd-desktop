@@ -901,6 +901,7 @@ void moveAsideAppImageCopies(const FileManagerContext& c,FileManagerResult& resu
   const Place uploadPlace{c.dataHome,QStringLiteral("data"),folioUploadRel,nullptr,QStringLiteral("folio-upload")};
   const QDir pluginDir(QDir(c.dataHome).filePath(folioDir));
   const auto entries=pluginDir.entryList(QDir::AllEntries|QDir::NoDotAndDotDot|QDir::Hidden|QDir::System);
+  if(entries.isEmpty())pruneEmptyFolioDirectory(c,QDir(c.dataHome).filePath(folioManifestRel));
   bool untouched=!entries.isEmpty();
   for(const auto& entry:entries)if(entry!=QStringLiteral("manifest.json")&&entry!=QStringLiteral("upload"))untouched=false;
   QList<FolioItem> items;
@@ -1229,8 +1230,27 @@ FileManagerResult FileManagerIntegration::apply(const FileManagerContext& c) {
     }
     return true;
    };
-   if(systemFolioPlugin(c)||!folioReady()) {
+   auto preservePreviousFolio=[&]() {
+    for(const auto& candidate:{manifest,upload}) {
+     if(!next.files.contains(candidate)&&previous.files.contains(candidate)&&identity(candidate).mine&&managedFile(candidate)) {
+      next.files<<candidate;
+      if(previous.hashes.contains(candidate))next.hashes.insert(candidate,previous.hashes.value(candidate));
+     }
+    }
+   };
+   auto folioDirHasExtraEntries=[&]() {
+    const QDir dir(pluginDir);
+    if(!dir.exists())return false;
+    const auto entries=dir.entryList(QDir::AllEntries|QDir::NoDotAndDotDot|QDir::Hidden|QDir::System);
+    for(const auto& entry:entries)if(entry!=QStringLiteral("manifest.json")&&entry!=QStringLiteral("upload"))return true;
+    return false;
+   };
+   if(systemFolioPlugin(c)) {
     result.skipped<<manifest<<upload;
+    if(folioDirHasExtraEntries())preservePreviousFolio();
+   } else if(!folioReady()) {
+    result.skipped<<manifest<<upload;
+    preservePreviousFolio();
    } else {
     const bool hadUpload=QFileInfo::exists(upload);
     keep(upload,folioUploadText(launcher,ownedPath,manifest,upload),programMode);
@@ -1242,7 +1262,11 @@ FileManagerResult FileManagerIntegration::apply(const FileManagerContext& c) {
       QFile::remove(upload);
       next.files.removeAll(upload);next.hashes.remove(upload);result.written.removeAll(upload);
       pruneEmptyFolioDirectory(c,upload);
+     } else {
+      preservePreviousFolio();
      }
+    } else {
+     preservePreviousFolio();
     }
    }
   }

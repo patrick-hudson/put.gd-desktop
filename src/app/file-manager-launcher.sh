@@ -123,18 +123,29 @@ remove_owned() {
     return 0
 }
 
+prune_folio_dir() {
+    # An empty per-user Folio plugin folder shadows /usr/share/folio/plugins/putgd.
+    case $1 in
+        */folio/plugins/putgd/*)
+            [ -d "${1%/*}" ] && [ ! -L "${1%/*}" ] && [ -O "${1%/*}" ] && rmdir -- "${1%/*}" 2>/dev/null || :
+            ;;
+    esac
+    return 0
+}
+
 # A menu entry elsewhere goes only while it still has the bytes put.gd wrote, which
 # the record keeps as "hash <sha256> <path>" (#2132). An edited entry, one another
 # install took over, or one without a recorded hash stays where it is.
 remove_exact() {
+    if [ ! -e "$2" ] && [ ! -L "$2" ]; then
+        prune_folio_dir "$2"
+        return 0
+    fi
     ours "$2" && grep -Fq -- 'X-putgd-Managed=true' "$2" || return 0
     command -v sha256sum >/dev/null 2>&1 || return 0
     if [ "$(sha256sum <"$2" 2>/dev/null | cut -d ' ' -f 1)" = "$1" ]; then
         rm -f -- "$2"
-        # An empty per-user Folio plugin folder shadows /usr/share/folio/plugins/putgd.
-        case $2 in
-            */folio/plugins/putgd/*) rmdir -- "${2%/*}" 2>/dev/null || : ;;
-        esac
+        prune_folio_dir "$2"
     fi
     return 0
 }

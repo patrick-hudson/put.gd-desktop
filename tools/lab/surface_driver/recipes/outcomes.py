@@ -645,7 +645,7 @@ def _drawn_file(ctx, scope, role, name, manager):
 
     def read_file():
         crop = ctx.target.capture_image(box.get('head', 0)).convert('L').crop((x0, y0, x0 + w0, y0 + h0))
-        scaled = crop.resize((w0 * 2, h0 * 2), Image.Resampling.BICUBIC)
+        scaled = crop.resize((w0 * 3, h0 * 3), Image.Resampling.BICUBIC)
         histogram = scaled.histogram()
         dark = sum(histogram[:128]) >= sum(histogram[128:])
         # Selected rows in dark themes sit on a raised dark tint that Otsu merges into a box;
@@ -656,13 +656,15 @@ def _drawn_file(ctx, scope, role, name, manager):
         attempts.append(None)
         path = scope.root + '/file-' + tag + '-' + str(len(attempts)) + '.png'
         scope.write(path, stream.getvalue())
-        read = ctx.shell('tesseract ' + shlex.quote(path) + ' - --psm 6 tsv')
+        whitelist = ''.join(sorted(set('abcdefghijklmnopqrstuvwxyz0123456789-._') | set(name)))
+        read = ctx.shell('tesseract ' + shlex.quote(path) + ' - --psm 6 -c '
+                         + shlex.quote('tessedit_char_whitelist=' + whitelist) + ' tsv')
         if read['returncode']:
             ctx.blocked('tesseract could not read the drawn file list')
         return _exact_word(read['stdout'], name)
 
     line = ctx.wait(read_file, 'the file is visible in ' + manager['process'], timeout=30)
-    return box, (x0 + line[0] // 2, y0 + line[1] // 2)
+    return box, (x0 + line[0] // 3, y0 + line[1] // 3)
 
 
 def _right_click_file(ctx, role, name, manager, select_all=False, scope=None):
