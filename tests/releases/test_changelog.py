@@ -98,10 +98,10 @@ class Changelog(unittest.TestCase):
     def git(self, *args):
         return subprocess.check_output(['git', '-C', str(self.root), *args], text=True, env=ENV).strip()
 
-    def commit(self, message):
-        with (self.root / 'history.txt').open('a') as stream:
+    def commit(self, message, path='history.txt'):
+        with (self.root / path).open('a') as stream:
             stream.write(message + '\n')
-        self.git('add', 'history.txt')
+        self.git('add', path)
         self.git('commit', '-qm', message)
 
     def merge(self, number, branch, title, head=None):
@@ -114,6 +114,9 @@ class Changelog(unittest.TestCase):
         self.commit(title)
         self.git('checkout', '-q', 'nightly')
         self.merge(number, branch, title)
+
+    def squash(self, number, title, path='history.txt'):
+        self.commit(f'{title} (#{number})', path=path)
 
     def section(self, tag, metadata=METADATA):
         seen = []
@@ -211,6 +214,99 @@ class Changelog(unittest.TestCase):
         self.assertTrue(text.startswith("## What's changed\n"))
         self.assertTrue(text.endswith('## Downloads and sources\n\n'))
         self.assertTrue(stderr.write.called)
+
+    def test_squash_merges_and_mixed_history_on_nightly(self):
+        # Mix squash-merged PRs, classic merge-commit PRs with sub-commits mentioning
+        # (#issue), plumbing subjects, and non-PR commits on nightly.
+        self.squash(21, 'feat(storage): add Google Drive destination')
+        self.git('checkout', '-q', '-b', 'fix/icon')
+        self.commit('wip helper (#999)')
+        self.commit('fix(tray): polish icon (#888)')
+        self.git('checkout', '-q', 'nightly')
+        self.merge(22, 'fix/icon', 'fix(tray): polish icon (#888)')
+        self.squash(23, 'feat: add foo (#100)')
+        self.squash(24, 'fix: handle retries (#101, #102)')
+        self.squash(25, 'release: promote nightly 26.1206.1')
+        self.commit('changelog: next stable release')
+        self.git('tag', 'v26.1206.30-nightly')
+
+        pulls = changelog.merged_pulls(self.root, 'v0.1.1-nightly.15', 'v26.1206.30-nightly')
+        self.assertEqual(pulls, [
+            (21, 'feat(storage): add Google Drive destination'),
+            (22, 'fix(tray): polish icon (#888)'),
+            (23, 'feat: add foo (#100)'),
+            (24, 'fix: handle retries (#101, #102)'),
+        ])
+
+        offline = changelog.section(self.root, 'v26.1206.30-nightly', REPO, lookup=None)
+        self.assertIn(f'- Add Google Drive destination ([#21]({URL}/pull/21))\n', offline)
+        self.assertNotIn(f'closes [#21]', offline)
+        self.assertIn(f'- Polish icon ([#22]({URL}/pull/22)), closes [#888]({URL}/issues/888)\n', offline)
+        self.assertIn(f'- Add foo ([#23]({URL}/pull/23)), closes [#100]({URL}/issues/100)\n', offline)
+        self.assertIn(
+            f'- Handle retries ([#24]({URL}/pull/24)), closes [#101]({URL}/issues/101), [#102]({URL}/issues/102)\n',
+            offline)
+        self.assertNotIn('#999', offline)
+        self.assertNotIn('#25', offline)
+
+        online, looked_up = self.section('v26.1206.30-nightly', metadata={
+            21: {'labels': ['uploads'], 'closes': []},
+            22: {'labels': ['bug'], 'closes': [888]},
+            23: {'labels': ['enhancement'], 'closes': [100]},
+            24: {'labels': ['bug'], 'closes': [101, 102]},
+        })
+        self.assertEqual(looked_up, [21, 22, 23, 24])
+        self.assertIn(f'- Add foo ([#23]({URL}/pull/23)), closes [#100]({URL}/issues/100)\n', online)
+
+    def test_promotion_and_back_merge_pull_squash_merges_within_range(self):
+        self.git('tag', 'v0.1.1', 'v0.1.1-rc.1')
+        # Add squash merges and a classic merge (with a (#777) sub-commit) on nightly.
+        self.squash(31, 'feat: first squash')
+        self.git('checkout', '-q', '-b', 'feat/classic')
+        self.commit('wip (#777)')
+        self.git('checkout', '-q', 'nightly')
+        self.merge(32, 'feat/classic', 'fix: classic merge')
+        self.squash(33, 'docs: document squash')
+
+        # A hotfix on main plus a standard nightly -> main promotion merge.
+        self.git('checkout', '-q', 'main')
+        self.squash(34, 'fix: hotfix on main', path='hotfix.txt')
+        self.merge(35, 'nightly', 'release: promote nightly 26.1206.40', 'nightly')
+        self.git('tag', 'v26.1206.40')
+
+        promoted = changelog.merged_pulls(self.root, 'v0.1.1', 'v26.1206.40')
+        self.assertEqual(sorted(n for n, _ in promoted), [20, 31, 32, 33, 34])
+        self.assertEqual(len(promoted), 5)
+
+        # Older-nightly promotion from a release/* branch carries its nightly squash merges
+        # without listing the promotion PR itself or later nightly commits.
+        self.git('checkout', '-q', 'nightly')
+        self.squash(40, 'feat: pinned nightly change')
+        self.git('checkout', '-q', '-b', 'release/pinned-40')
+        self.commit('changelog: next stable release (v26.1206.42-nightly)', path='CHANGELOG.md')
+        self.git('checkout', '-q', 'nightly')
+        self.squash(41, 'feat: later nightly change')
+        self.git('checkout', '-q', 'main')
+        self.merge(42, 'release/pinned-40', 'release: promote nightly 26.1206.42 to stable exactly as shipped')
+        self.git('tag', 'v26.1206.45')
+
+        older = changelog.merged_pulls(self.root, 'v26.1206.40', 'v26.1206.45')
+        self.assertEqual(older, [(40, 'feat: pinned nightly change')])
+
+        # Back-merge main -> nightly carries hotfixes from main without duplicating PRs.
+        self.squash(43, 'fix: post-release hotfix', path='hotfix.txt')
+        self.git('checkout', '-q', 'nightly')
+        self.merge(44, 'main', 'chore: merge main into nightly', 'main')
+        self.git('tag', 'v26.1206.50-nightly')
+
+        back_merged = changelog.merged_pulls(self.root, 'v0.1.1-nightly.15', 'v26.1206.50-nightly')
+        self.assertEqual(sorted(n for n, _ in back_merged), [31, 32, 33, 34, 40, 41, 43])
+        self.assertEqual(len(back_merged), 7)
+
+    def test_entries_offline_never_lists_pr_number_as_closing_issue(self):
+        items = changelog.entries([(50, 'fix: edge (#50)'), (51, 'fix: multi (#49, #51)')], {})
+        self.assertEqual(items[0]['closes'], [])
+        self.assertEqual(items[1]['closes'], [49])
 
 
 if __name__ == '__main__':
