@@ -9,7 +9,7 @@ and the behavioral contracts shared by GUI, hotkeys and agent clients.
 
 `putgd` owns `SettingsService`, `ProviderRegistry`, the native `SourceAdapter`,
 `OperationService`, `HistoryService`, `RecordingService`, `SetupService`,
-`UpdateService`, the tray and the private `LocalServer` command endpoint.
+`UpdateService`, `OcrModelService`, the tray and the private `LocalServer` command endpoint.
 The production registry contains Amazon S3, Backblaze B2, Cloudflare R2, Google Cloud
 Storage, Nextcloud, WebDAV, SFTP, custom HTTP uploaders and Proton Drive. Shared core,
 GUI, history and platform contracts are provider-neutral; AWS headers stay under
@@ -207,7 +207,10 @@ S3, Cloudflare R2, Backblaze B2, Google Cloud Storage, Dropbox, Google Drive, Ne
 custom HTTP uploaders use `CredentialStore`; Proton account and share-password storage uses its
 helper's secret-service namespace. Startup can read saved credentials; uploads
 do not initiate unlock. `UpdateService` delegates checks and AppImage installation
-to short-lived `putgd-cli` children, keeping TLS out of the idle resident.
+to short-lived `putgd-cli` children, and `OcrModelService` delegates explicit on-demand
+PaddleOCR model downloads (`--download-ocr-model`) to short-lived `putgd-cli` children and
+ONNX Runtime probing (`--ort-probe`) to `putgd-ocr`, keeping TLS, QtNetwork and ONNX
+Runtime out of the idle resident.
 
 ## Clipboard result policy
 
