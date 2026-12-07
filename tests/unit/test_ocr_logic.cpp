@@ -433,6 +433,63 @@ private slots:
   job.words={word("o",{QRect(20,12,12,14)},95),word("@",{QRect(100,10,20,20)},60),word("end",{QRect(130,12,6,16),QRect(137,12,6,16),QRect(144,12,6,16)},96)};
   QCOMPARE(recognized(job,canvas.view()),QString::fromUtf8("o @ end\n\U0001F602 \U0001F9DC"));
  }
+ // Covers the batched coarse shortlist (>= 8 candidates on one background),
+ // direct-streaming single-background fast path, DirectPatch (scale == 1) and
+ // IntegralPatch (scale < 1) scoring, border-adjacent glyphs, glued pairs, and
+ // keepCandidates parity without false positives on syntax-like colour bars.
+ void emojiScanFastPathsAndEdgeCases(){
+  const auto& t=EmojiTemplates::builtIn();
+  const QStringList glyphs={
+   QString::fromUtf8("\U0001F602"),QString::fromUtf8("\u2764\ufe0f"),
+   QString::fromUtf8("\U0001F525"),QString::fromUtf8("\U0001F680"),
+   QString::fromUtf8("\U0001F389"),QString::fromUtf8("\U0001F44D"),
+   QString::fromUtf8("\U0001F308"),QString::fromUtf8("\U0001F355"),
+  };
+  QList<int> idx;
+  for(const auto& g:glyphs){const int i=find(t,g);QVERIFY(i>=0);idx.append(i);}
+  Canvas canvas(420,220,Rgb{30,32,38});
+  // Row 1: 8 native-scale (<= 20px) emoji on one dark background (exercises batched shortlist + DirectPatch),
+  // starting near the left/top border (x=2, y=2) so 1-px nudge reaches x0=1 / y0=1 and border checks run.
+  for(int i=0;i<8;++i){
+   const int w=std::min(20,std::max(10,int(std::lround(20*t.aspect(idx[i])))));
+   canvas.draw(t,idx[i],QRect(2+i*44,2,w,20));
+  }
+  // Row 2: large scale < 1 emoji (40px and 60px, exercises IntegralPatch 2-row streaming SAT)
+  // plus a glued touching pair (exercises wide-box left/right sub-shortlists and pending split).
+  canvas.draw(t,idx[0],QRect(12,48,int(std::lround(40*t.aspect(idx[0]))),40));
+  canvas.draw(t,idx[2],QRect(76,44,int(std::lround(60*t.aspect(idx[2]))),60));
+  const int gw0=int(std::lround(20*t.aspect(idx[1]))),gw1=int(std::lround(20*t.aspect(idx[3])));
+  canvas.draw(t,idx[1],QRect(170,56,gw0,20));
+  canvas.draw(t,idx[3],QRect(170+gw0+1,56,gw1,20));
+  // Distinct-background single-candidate panel (exercises direct-streaming groupSize <= 2 path).
+  for(int y=120;y<190;++y)for(int x=16;x<110;++x){
+   char* p=canvas.rgb.data()+3*(y*420+x);p[0]=char(244);p[1]=char(240);p[2]=char(228);
+  }
+  canvas.draw(t,idx[4],QRect(44,142,int(std::lround(20*t.aspect(idx[4]))),20));
+  // Synthetic colourful syntax-highlighted code bars that must never produce emoji hits.
+  for(int b=0;b<6;++b){
+   const Rgb col=(b%3==0)?Rgb{220,75,75}:(b%3==1)?Rgb{80,195,120}:Rgb{95,155,235};
+   for(int y=135;y<147;++y)for(int x=140+b*40;x<162+b*40;++x){
+    if((x+y)%3==0)continue;
+    char* p=canvas.rgb.data()+3*(y*420+x);p[0]=char(col.r);p[1]=char(col.g);p[2]=char(col.b);
+   }
+  }
+  const auto normal=findEmoji(canvas.view(),t);
+  QVERIFY(!normal.cut);
+  QCOMPARE(normal.hits.size(),qsizetype(13));
+  // Verify keepCandidates=true finds the exact same hits and populates examined diagnostics.
+  EmojiOptions diag;diag.keepCandidates=true;
+  const auto withDiag=findEmoji(canvas.view(),t,diag);
+  QVERIFY(!withDiag.cut);
+  QCOMPARE(withDiag.hits.size(),normal.hits.size());
+  QCOMPARE(withDiag.examined.size(),qsizetype(withDiag.candidates));
+  QVERIFY(withDiag.examined.size()>=12);
+  for(qsizetype i=0;i<normal.hits.size();++i){
+   QCOMPARE(withDiag.hits[i].text,normal.hits[i].text);
+   QCOMPARE(withDiag.hits[i].rect,normal.hits[i].rect);
+   QVERIFY(std::abs(withDiag.hits[i].distance-normal.hits[i].distance)<1e-6);
+  }
+ }
  // An emoji goes where the line reads past it: between two words of a
  // right-to-left line in their logical order, after the one word of a
  // right-to-left line when it stands left of it, inside a left-to-right run of
