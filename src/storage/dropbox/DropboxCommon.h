@@ -93,6 +93,10 @@ QString computePkceChallengeS256(const QString& verifier);
 // Dropbox block-wise SHA-256 content_hash (4 MiB blocks, SHA-256 of concatenated raw block digests).
 QByteArray computeContentHash(QByteArrayView data);
 
+// Non-secret 128-bit salted SHA-256 fingerprint identifying a Dropbox App Folder namespace without
+// exposing the raw App key in receipts or upload checkpoints.
+QString appNamespaceHash(const QString& appKey);
+
 // Verifies that all required least-privilege scopes are present in a space-delimited scope string.
 bool scopeSatisfiesRequired(const QString& scopeText);
 
@@ -103,7 +107,7 @@ bool scopeSatisfiesRequired(const QString& scopeText);
 bool authUrlAllowed(const QUrl& url, const QJsonObject& settings);
 
 // Parse and serialize the OAuth2 session stored in CredentialStore under oauthSessionKey().
-std::optional<OAuthSession> parseOAuthSessionJson(const QString& jsonText);
+std::optional<OAuthSession> parseOAuthSessionJson(const QString& jsonText, bool allowMissingAccount = false);
 QString serializeOAuthSession(const OAuthSession& session);
 
 // SetupService named-credential contract for Dropbox ("appKey" — optional user override).

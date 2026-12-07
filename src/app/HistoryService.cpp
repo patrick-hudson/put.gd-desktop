@@ -83,12 +83,12 @@ QJsonObject pageDetail(const QJsonObject& record,const Operation* op,OperationCa
  page["missingCopies"]=missing;
  return page;
 }
-// Resolves the currently saved profile serving a receipt's destination without mutating the receipt:
-// matches by exact profileId first, then by validated replacement place (e.g. a re-added Google Drive
-// destination for the same API URL, account and folder). For Google Drive receipts whose destination
-// settings omitted accountId/folderId, fills them from objectReference only in the lookup copy.
-QJsonObject servingProfileForReceipt(const StorageReceipt& receipt,const QJsonArray& profiles) {
+// Builds a non-mutating destination lookup copy for a receipt: for Google Drive and Dropbox
+// receipts whose destination settings omitted accountId or folder info, fills them from
+// objectReference only in the lookup copy. Optionally clears profileId for place-only matching.
+QJsonObject receiptDestinationForLookup(const StorageReceipt& receipt,bool clearProfileId=false) {
  auto dest=receipt.destination.toJson();
+ if(clearProfileId)dest["profileId"]=QString();
  if(receipt.destination.providerId==QLatin1String("google-drive")){
   auto settings=dest["settings"].toObject();
   if(settings["accountId"].toString().isEmpty()&&!receipt.objectReference["accountId"].toString().isEmpty())
@@ -104,7 +104,13 @@ QJsonObject servingProfileForReceipt(const StorageReceipt& receipt,const QJsonAr
    settings["folderPath"]=receipt.objectReference["folderPath"];
   dest["settings"]=settings;
  }
- return Settings::profileForDestination(dest,profiles);
+ return dest;
+}
+// Resolves the currently saved profile serving a receipt's destination without mutating the receipt:
+// matches by exact profileId first, then by validated replacement place (e.g. a re-added Google Drive
+// or Dropbox destination for the same API URL, account and folder).
+QJsonObject servingProfileForReceipt(const StorageReceipt& receipt,const QJsonArray& profiles) {
+ return Settings::profileForDestination(receiptDestinationForLookup(receipt),profiles);
 }
 }
 QJsonObject HistoryService::recordedShare(const StorageReceipt& receipt,const QJsonObject& previous,const QString& action){
@@ -355,8 +361,10 @@ Error destinationRemovedError(const QString& historyId) {
 // An uploaded file whose recorded destination is gone from Settings, with nothing else at the same place (#1759).
 bool destinationGone(const QJsonObject& record,const QJsonArray& profiles) {
  if(record["uploadStatus"]!="uploaded"||QStringList{"removed","already_missing"}.contains(record["remoteStatus"].toString()))return false;
- const auto destination=record["receipt"].toObject()["destination"].toObject();
- return !destination["providerId"].toString().isEmpty()&&Settings::profileForDestination(destination,profiles).isEmpty();
+ const auto receiptObj=record["receipt"].toObject();
+ const auto destination=receiptObj["destination"].toObject();
+ if(destination["providerId"].toString().isEmpty())return false;
+ return servingProfileForReceipt(StorageReceipt::fromJson(receiptObj),profiles).isEmpty();
 }
 // #2179: a failed SFTP upload whose partial file the server didn't confirm removed (SftpWorkerMain's abandon()):
 // part of it may be at the path its error names. The worker marks it (details.cleanup); older records only by the words.
@@ -420,9 +428,10 @@ QJsonArray HistoryService::livePages(const HistoryStore& store,const ProviderReg
    }
    QJsonArray holds;for(const auto& item:page.value("items").toArray())if(const auto id=item.toObject().value("historyId").toString();!id.isEmpty())holds.append(id);
    // Where the page is, in the words the user knows: the current destination's label, else the recorded ID.
-   const auto recorded=record.value("receipt").toObject().value("destination").toObject();
+   const auto receiptObj=record.value("receipt").toObject();
+   const auto recorded=receiptObj.value("destination").toObject();
    auto profileId=recorded.value("profileId").toString();if(profileId.isEmpty())profileId=record.value("profileId").toString();
-   auto current=recorded.isEmpty()?QJsonObject{}:Settings::profileForDestination(recorded,profiles);
+   auto current=recorded.isEmpty()?QJsonObject{}:servingProfileForReceipt(StorageReceipt::fromJson(receiptObj),profiles);
    if(current.isEmpty())for(const auto& entry:profiles)if(entry.toObject().value("id").toString()==profileId){current=entry.toObject();break;}
    if(!current.value("id").toString().isEmpty())profileId=current.value("id").toString();
    const auto label=current.value("label").toString();
@@ -463,7 +472,7 @@ QJsonObject HistoryService::prepare(const QStringList& ids,const QJsonArray& pro
   const auto remote=data["remoteStatus"].toString();
   // #1759: a removed destination is said before anything else, even after an earlier attempt
   // that failed or ended unknown; this preview offers Remove from History only, never a deletion.
-  const auto current=Settings::profileForDestination(receipt.destination.toJson(),profiles);
+  const auto current=servingProfileForReceipt(receipt,profiles);
   if(current.isEmpty()&&remote!="removed"&&remote!="already_missing"){const auto blocker=store.forgetBlocker(id,running);targets.append(QJsonObject{{"historyId",id},{"receipt",receipt.toJson()},{"destinationRemoved",true},{"forgettable",blocker.isEmpty()},{"retainedBy",blocker},{"effect",QStringLiteral("This file's destination was removed. The file stays at the destination.")},{"onPages",onPages(pages,id)}});continue;}
   if(remote=="pending"||remote=="deleting"||remote=="unknown"||remote=="changed"||remote=="hidden_version_retained") {e={"delete_target_changed","A deletion of this file is already running or didn't finish. Check its status in History.",{{"historyId",id}}};return {};}
   // An earlier deletion that may have sent a request keeps its checkpoint for Retry (#1763): a new one would start without it.
@@ -619,7 +628,7 @@ void HistoryService::runDelete(QJsonObject doc,std::shared_ptr<std::atomic_bool>
    auto receipt=StorageReceipt::fromJson(item["receipt"].toObject());auto provider=operations_.providers().find(receipt.destination.providerId);
    Error e;QString outcome;QJsonObject progress=item["progress"].toObject();
    // #1759: the destination serving this receipt now, read for each item, since Settings can change mid-batch.
-   const auto current=Settings::profileForDestination(receipt.destination.toJson(),currentProfiles());
+   const auto current=servingProfileForReceipt(receipt,currentProfiles());
    if(!provider) {e={"provider_unavailable","Destination is unavailable. Restore access to it in Destinations.",{}};outcome="failed";}
    // Removed from Settings (#1759): said plainly, not as credentials not loaded. An earlier outcome that still
    // needs reconciling (unknown, a version left) and its checkpoint are kept; only a pending item becomes failed.
@@ -640,10 +649,10 @@ void HistoryService::runDelete(QJsonObject doc,std::shared_ptr<std::atomic_bool>
     // point elsewhere, its credentials never go to this receipt's address.
     const auto profiles=currentProfiles();QJsonObject serving;
     if(bound!=receipt.destination.profileId){
-     auto place=receipt.destination.toJson();place["profileId"]=QString();
+     const auto place=receiptDestinationForLookup(receipt,true);
      for(const auto& entry:profiles)if(entry.toObject()["id"].toString()==bound&&!Settings::profileForDestination(place,QJsonArray{entry}).isEmpty())serving=entry.toObject();
     }
-    if(serving.isEmpty())serving=Settings::profileForDestination(receipt.destination.toJson(),profiles);
+    if(serving.isEmpty())serving=servingProfileForReceipt(receipt,profiles);
     if(serving.isEmpty()){e=destinationRemovedError(item["historyId"].toString());outcome=status=="pending"?QStringLiteral("failed"):status;}
     // A worker's checkpoint is bound to the destination it went through, and records the credentials it used
     // (drivers treat a different target as a changed object): another destination added back, or other
@@ -656,7 +665,7 @@ void HistoryService::runDelete(QJsonObject doc,std::shared_ptr<std::atomic_bool>
      // an outcome that says so nor a checkpoint naming a delete marker (S3's markerVersionId, which a Quit
      // can leave on an unknown item) is asked.
      const bool credentials=serving["id"].toString()==bound;
-     auto place=receipt.destination.toJson();place["profileId"]=QString();
+     const auto place=receiptDestinationForLookup(receipt,true);
      StatResult found{"",{},{}};
      if(!Settings::profileForDestination(place,QJsonArray{serving}).isEmpty()&&status!="hidden_version_retained"&&status!="version_retained"&&!progress.contains("markerVersionId")){
       auto check=receipt;check.destination.profileId=serving["id"].toString();check.destination.credentialReference=serving["credentials"].toObject();

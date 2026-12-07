@@ -73,6 +73,11 @@ public:
     using CurrentReferenceLookup = std::function<std::optional<ResolvedCredential>(const Destination& destination)>;
     void setCurrentReferenceLookup(CurrentReferenceLookup lookup) { currentReference_ = std::move(lookup); }
 
+    // Test hook invoked after credential acquisition and immediately before worker admission.
+    void setBeforeWorkerLaunchHook(std::function<void(const QString& method)> hook) {
+        beforeWorkerLaunchHook_ = std::move(hook);
+    }
+
     void shutdown();
     static QString workerPath();
 
@@ -124,6 +129,7 @@ private:
     CredentialStore& credentials_;
     dropbox::UploadPolicy policy_;
     CurrentReferenceLookup currentReference_;
+    std::function<void(const QString& method)> beforeWorkerLaunchHook_;
     mutable std::mutex cacheMutex_;
     std::shared_ptr<CoordTable> coord_ = std::make_shared<CoordTable>();
     QHash<QString, LiveSession> liveSessions_;

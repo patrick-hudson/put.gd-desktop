@@ -315,7 +315,12 @@ Response performHttp(QNetworkAccessManager& nam, const QByteArray& verb, const Q
     req.setAttribute(QNetworkRequest::Http2AllowedAttribute, true);
     req.setHeader(QNetworkRequest::UserAgentHeader, QByteArray("put.gd/") + QByteArray(putgd::buildVersion()));
     for (const auto& [k, v] : headers) req.setRawHeader(k, v);
-    if (contentLength >= 0) req.setHeader(QNetworkRequest::ContentLengthHeader, contentLength);
+    if (contentLength >= 0) {
+        req.setHeader(QNetworkRequest::ContentLengthHeader, contentLength);
+        if (bodyDevice && bodyDevice->isSequential()) {
+            req.setAttribute(QNetworkRequest::DoNotBufferUploadDataAttribute, true);
+        }
+    }
 
     QNetworkReply* reply = nullptr;
     if (verb == "GET") reply = nam.get(req);
@@ -674,7 +679,8 @@ bool verifyFolder(DropboxClient& dc, const QString& folderPath, QString* liveFol
 
 std::optional<StorageReceipt> buildReceipt(const Destination& destination, const QJsonObject& fileObj,
                                            const QString& expectedName, const QString& folderPath,
-                                           const QString& accountId, const QString& publicationId,
+                                           const QString& accountId, const QString& appNamespace,
+                                           const QString& publicationId,
                                            qint64 expectedBytes, const QByteArray& expectedContentHashHex,
                                            const QByteArray& sha256Hex, Error& error) {
     const QString tag = fileObj[".tag"].toString();
@@ -722,9 +728,33 @@ std::optional<StorageReceipt> buildReceipt(const Destination& destination, const
         {"accountId", accountId},
         {"size", double(*parsedSize)},
         {"contentHash", contentHash}};
+    if (!appNamespace.isEmpty()) ref["appNamespace"] = appNamespace;
     if (!sha256Hex.isEmpty()) ref["sha256"] = QString::fromLatin1(sha256Hex);
     receipt.objectReference = ref;
     return receipt;
+}
+
+bool sharedLinkMatchesReceipt(const QJsonObject& linkObj, const StorageReceipt& receipt) {
+    const QString expectedId = receipt.objectReference["fileId"].toString().trimmed();
+    const QString linkId = linkObj["id"].toString().trimmed();
+    if (!expectedId.isEmpty() && !linkId.isEmpty() && linkId != expectedId) return false;
+    const QString expectedRev = receipt.concurrencyToken.trimmed();
+    const QString linkRev = linkObj["rev"].toString().trimmed();
+    if (!expectedRev.isEmpty() && !linkRev.isEmpty() && linkRev != expectedRev) return false;
+    return true;
+}
+
+bool verifyAppNamespaceBinding(const QJsonObject& objectRef, const DropboxClient& dc, Error& error) {
+    const QString expectedNs = objectRef["appNamespace"].toString().trimmed();
+    if (expectedNs.isEmpty()) return true;
+    const QString actualNs = appNamespaceHash(dc.session.appKey);
+    if (actualNs.isEmpty() || actualNs != expectedNs) {
+        error = {QStringLiteral("credential_setup_required"),
+                 QStringLiteral("The saved Dropbox session belongs to a different Dropbox App key than the original upload. Sign in with the original App key to continue."),
+                 {{"reason", QStringLiteral("binding")}}};
+        return false;
+    }
+    return true;
 }
 
 bool liveFileMatchesReceipt(const QJsonObject& fileObj, const StorageReceipt& receipt) {
@@ -1067,7 +1097,7 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
     struct SessionWipe { OAuthSession& s; ~SessionWipe() { cleanseSession(s); } } wipeSession{dc.session};
 
     const auto acct = fetchCurrentAccount(dc, error);
-    if (!acct) return {{"session", sessionJsonForProvider(dc.session)}};
+    if (!acct) return {{"partialSession", sessionJsonForProvider(dc.session)}};
 
     dc.session.accountId = acct->accountId;
     dc.session.accountEmail = acct->accountEmail;
@@ -1115,11 +1145,13 @@ QJsonObject handleRefreshToken(const QJsonObject& request, Error& error) {
 
 QJsonObject handleSignOut(const QJsonObject& request, Error& error) {
     const auto destination = Destination::fromJson(request["destination"].toObject());
-    auto sessionOpt = parseOAuthSessionJson(request["credentials"].toObject()[oauthSessionKey()].toString());
+    auto sessionOpt = parseOAuthSessionJson(request["credentials"].toObject()[oauthSessionKey()].toString(),
+                                            /*allowMissingAccount=*/true);
     if (!sessionOpt) return {{"revoked", false}};
     OAuthSession session = std::move(*sessionOpt);
-    QString appKey = request["credentials"].toObject()[appKeyKey()].toString().trimmed();
-    if (appKey.isEmpty()) appKey = session.appKey;
+    // Always refresh/revoke with the App key bound to the saved session, never an unrelated override.
+    QString appKey = session.appKey.trimmed();
+    if (appKey.isEmpty()) appKey = request["credentials"].toObject()[appKeyKey()].toString().trimmed();
     struct Wipe { QString& k; OAuthSession& s; ~Wipe() { cleanse(k); cleanseSession(s); } } wipe{appKey, session};
 
     const QString revokeUri = session.revokeUri.isEmpty() ? revokeUriFor(destination.settings) : session.revokeUri;
@@ -1289,7 +1321,8 @@ QJsonObject handleCheckName(DropboxClient& dc, const Destination& destination, c
             {"objectReference", QJsonObject{{"name", candidate},
                                             {"folderPath", folderPath},
                                             {"pathLower", targetPath.toLower()},
-                                            {"accountId", dc.session.accountId}}}});
+                                            {"accountId", dc.session.accountId},
+                                            {"appNamespace", appNamespaceHash(dc.session.appKey)}}}});
     }
     return attachUpdatedSession(dc, {
         {"status", QStringLiteral("present")},
@@ -1297,7 +1330,8 @@ QJsonObject handleCheckName(DropboxClient& dc, const Destination& destination, c
                                         {"name", r.json["name"].toString(candidate)},
                                         {"folderPath", folderPath},
                                         {"pathLower", r.json["path_lower"].toString(targetPath.toLower())},
-                                        {"accountId", dc.session.accountId}}},
+                                        {"accountId", dc.session.accountId},
+                                        {"appNamespace", appNamespaceHash(dc.session.appKey)}}},
         {"concurrencyToken", r.json["rev"].toString()}});
 }
 
@@ -1361,6 +1395,7 @@ QJsonObject uploadSingleShot(DropboxClient& dc, const Destination& destination, 
     }
 
     const auto receipt = buildReceipt(destination, r.json, candidate, folderPath, dc.session.accountId,
+                                      appNamespaceHash(dc.session.appKey),
                                       publicationId, hashes.bytes, hashes.contentHashHex, hashes.sha256Hex, error);
     if (!receipt) {
         uncertain = true;
@@ -1517,7 +1552,11 @@ QJsonObject uploadResumable(DropboxClient& dc, const Destination& destination, c
                 }
                 if (*correct > offset) noProgressAttempts = 0;
                 offset = *correct;
-                checkpoint({{"sessionId", sessionId}, {"offset", double(offset)}, {"publicationId", publicationId}});
+                if (auto cpErr = checkpoint({{"sessionId", sessionId}, {"offset", double(offset)}, {"publicationId", publicationId}})) {
+                    uncertain = true;
+                    error = cpErr;
+                    return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
+                }
                 continue;
             }
             if (r.status == 401 && !isCancelled()) {
@@ -1540,7 +1579,11 @@ QJsonObject uploadResumable(DropboxClient& dc, const Destination& destination, c
                     if (const auto correct = extractIncorrectOffset(probe); correct && *correct >= 0 && *correct <= hashes.bytes) {
                         if (*correct > offset) noProgressAttempts = 0;
                         offset = *correct;
-                        checkpoint({{"sessionId", sessionId}, {"offset", double(offset)}, {"publicationId", publicationId}});
+                        if (auto cpErr = checkpoint({{"sessionId", sessionId}, {"offset", double(offset)}, {"publicationId", publicationId}})) {
+                            uncertain = true;
+                            error = cpErr;
+                            return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
+                        }
                         continue;
                     }
                 }
@@ -1573,6 +1616,7 @@ QJsonObject uploadResumable(DropboxClient& dc, const Destination& destination, c
 
         if (fin.ok()) {
             const auto receipt = buildReceipt(destination, fin.json, candidate, folderPath, dc.session.accountId,
+                                              appNamespaceHash(dc.session.appKey),
                                               publicationId, hashes.bytes, hashes.contentHashHex, hashes.sha256Hex, error);
             if (!receipt) {
                 uncertain = true;
@@ -1588,7 +1632,11 @@ QJsonObject uploadResumable(DropboxClient& dc, const Destination& destination, c
         if (const auto correct = extractIncorrectOffset(fin)) {
             if (*correct >= 0 && *correct < hashes.bytes && ++noProgressAttempts <= 3) {
                 offset = *correct;
-                checkpoint({{"sessionId", sessionId}, {"offset", double(offset)}, {"publicationId", publicationId}});
+                if (auto cpErr = checkpoint({{"sessionId", sessionId}, {"offset", double(offset)}, {"publicationId", publicationId}})) {
+                    uncertain = true;
+                    error = cpErr;
+                    return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
+                }
                 continue;
             }
             uncertain = true;
@@ -1625,6 +1673,9 @@ QJsonObject handleUpload(DropboxClient& dc, const Destination& destination, cons
     }
     if (!validFileName(candidate) || publicationId.isEmpty()) {
         error = {QStringLiteral("dropbox_name_invalid"), QStringLiteral("Invalid upload filename or publication ID."), {}};
+        return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}});
+    }
+    if (!verifyAppNamespaceBinding(request["objectReference"].toObject(), dc, error)) {
         return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}});
     }
     if (!verifyFolder(dc, folderPath, nullptr, error)) {
@@ -1666,6 +1717,9 @@ QString receiptLocator(const StorageReceipt& receipt) {
 
 QJsonObject handleStat(DropboxClient& dc, const QJsonObject& request, Error& error) {
     const auto receipt = StorageReceipt::fromJson(request["receipt"].toObject());
+    if (!verifyAppNamespaceBinding(receipt.objectReference, dc, error)) {
+        return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"receipt", receipt.toJson()}});
+    }
     const QString locator = receiptLocator(receipt);
     if (locator.isEmpty()) {
         error = {QStringLiteral("dropbox_protocol"), QStringLiteral("Receipt is missing Dropbox file identity."), {}};
@@ -1687,6 +1741,9 @@ QJsonObject handleStat(DropboxClient& dc, const QJsonObject& request, Error& err
 }
 
 QJsonObject handleReconcile(DropboxClient& dc, const Destination& destination, const QJsonObject& request, Error& error) {
+    if (!verifyAppNamespaceBinding(request["objectReference"].toObject(), dc, error)) {
+        return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
+    }
     const auto artifact = Artifact::fromJson(request["artifact"].toObject());
     const QString candidate = request["candidate"].toString();
     const QString publicationId = request["publicationId"].toString();
@@ -1716,13 +1773,21 @@ QJsonObject handleReconcile(DropboxClient& dc, const Destination& destination, c
                             QStringLiteral("Couldn't check whether the upload reached Dropbox."));
         return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
     }
-    const auto receipt = buildReceipt(destination, r.json, candidate, folderPath, dc.session.accountId,
-                                      publicationId, hashes->bytes, hashes->contentHashHex, hashes->sha256Hex, error);
-    if (!receipt) {
-        error = {};
+    // Dropbox App Folder files carry no publication-specific server metadata: matching size and
+    // content_hash alone cannot distinguish our publication from an independently uploaded identical
+    // file. A mismatching file is definitely foreign; a matching file stays unknown so we never
+    // adopt a foreign file into History and later delete it.
+    const auto liveSize = parseInt64Field(r.json["size"]);
+    const QString liveHash = r.json["content_hash"].toString().toLower();
+    if (r.json[".tag"].toString() != QLatin1String("file") ||
+        !liveSize || *liveSize != hashes->bytes ||
+        liveHash.isEmpty() || liveHash.toLatin1() != hashes->contentHashHex) {
         return attachUpdatedSession(dc, {{"status", QStringLiteral("foreign")}});
     }
-    return attachUpdatedSession(dc, {{"status", QStringLiteral("own")}, {"receipt", receipt->toJson()}});
+    error = {QStringLiteral("publication_unknown"),
+             QStringLiteral("A matching file already exists in Dropbox, but Dropbox doesn't carry publication ownership metadata to prove it came from this upload. Check Dropbox before retrying."),
+             {}};
+    return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
 }
 
 bool listDirectSharedLinks(DropboxClient& dc, const QString& locator, QJsonArray& linksOut, Error& error) {
@@ -1753,6 +1818,9 @@ QJsonObject handleShare(DropboxClient& dc, const QJsonObject& request, Error& er
     const auto options = request["options"].toObject();
     const auto action = options["action"].toString();
     auto progress = request["progress"].toObject();
+    if (!verifyAppNamespaceBinding(receipt.objectReference, dc, error)) {
+        return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}, {"receipt", receipt.toJson()}, {"progress", progress}});
+    }
     const QString locator = receiptLocator(receipt);
     if (locator.isEmpty()) {
         error = {QStringLiteral("dropbox_protocol"), QStringLiteral("Receipt is missing Dropbox file identity."), {}};
@@ -1775,7 +1843,7 @@ QJsonObject handleShare(DropboxClient& dc, const QJsonObject& request, Error& er
         error = {QStringLiteral("dropbox_file_changed"), QStringLiteral("The file in Dropbox changed since upload."), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}, {"receipt", receipt.toJson()}, {"progress", progress}});
     }
-    const QString livePath = live.json["path_lower"].toString(locator);
+    // Always address sharing endpoints by the immutable file ID (locator), never the mutable path.
     const QString recordedUrl = progress["shareUrl"].toString();
 
     const auto findLinkByUrl = [](const QJsonArray& links, const QString& url) -> std::optional<QJsonObject> {
@@ -1789,9 +1857,9 @@ QJsonObject handleShare(DropboxClient& dc, const QJsonObject& request, Error& er
     if (action == QLatin1String("create")) {
         if (!recordedUrl.isEmpty()) {
             QJsonArray links;
-            if (listDirectSharedLinks(dc, livePath, links, error)) {
+            if (listDirectSharedLinks(dc, locator, links, error)) {
                 const auto found = findLinkByUrl(links, recordedUrl);
-                if (found && isPublicSharedLink(*found)) {
+                if (found && isPublicSharedLink(*found) && sharedLinkMatchesReceipt(*found, receipt)) {
                     receipt.directUrl = recordedUrl;
                     return attachUpdatedSession(dc, {{"status", QStringLiteral("shared")}, {"receipt", receipt.toJson()}, {"progress", progress}});
                 }
@@ -1801,44 +1869,71 @@ QJsonObject handleShare(DropboxClient& dc, const QJsonObject& request, Error& er
         }
 
         dc.mutationStarted = true;
-        if (auto cpErr = checkpoint({{"phase", QStringLiteral("create_intent")}, {"fileId", locator}})) {
+        const QJsonObject createIntent{{"phase", QStringLiteral("create_intent")}, {"fileId", locator}};
+        if (auto cpErr = checkpoint(createIntent)) {
             error = cpErr;
             return attachUpdatedSession(dc, {{"status", QStringLiteral("private")}, {"receipt", receipt.toJson()}, {"progress", progress}});
         }
+        progress = createIntent;
 
         const Response created = dc.rpc(
             QStringLiteral("/2/sharing/create_shared_link_with_settings"),
-            QJsonObject{{"path", livePath},
+            QJsonObject{{"path", locator},
                         {"settings", QJsonObject{{"requested_visibility", QStringLiteral("public")}}}});
 
         QString shareUrl;
         bool publicLink = false;
-        if (created.transport || created.aborted) {
+        if (created.transport || created.aborted || created.status >= 500 || created.status == 429 || created.status == 401) {
             uncertain = true;
             error = mapApiError(created, QStringLiteral("dropbox_share_failed"),
                                 QStringLiteral("Couldn't confirm whether Dropbox created the share link."));
             return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"receipt", receipt.toJson()}, {"progress", progress}});
         }
         if (created.ok()) {
+            if (!sharedLinkMatchesReceipt(created.json, receipt)) {
+                uncertain = true;
+                error = {QStringLiteral("dropbox_file_changed"),
+                         QStringLiteral("Dropbox returned a share link for a different file version. Inspect sharing in Dropbox."), {}};
+                return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"receipt", receipt.toJson()}, {"progress", progress}});
+            }
             shareUrl = created.json["url"].toString().trimmed();
             publicLink = isPublicSharedLink(created.json);
             if (!publicLink && !shareUrl.isEmpty()) {
-                // Unexpected visibility (e.g. team policy overrode public): revoke best-effort.
+                // Unexpected visibility (e.g. team policy overrode public): revoke and verify absence
+                // before claiming private; otherwise report unknown so the active link isn't hidden.
                 CancelShield shield;
-                dc.rpc(QStringLiteral("/2/sharing/revoke_shared_link"), QJsonObject{{"url", shareUrl}}, 15000);
+                const Response rev = dc.rpc(QStringLiteral("/2/sharing/revoke_shared_link"),
+                                            QJsonObject{{"url", shareUrl}}, 15000);
+                bool confirmedClean = false;
+                if (rev.ok() || isSharedLinkNotFound(rev)) {
+                    QJsonArray afterLinks;
+                    Error listErr;
+                    if (listDirectSharedLinks(dc, locator, afterLinks, listErr) &&
+                        !findLinkByUrl(afterLinks, shareUrl).has_value() && afterLinks.isEmpty()) {
+                        confirmedClean = true;
+                    }
+                }
+                if (confirmedClean) {
+                    error = {QStringLiteral("dropbox_share_policy_restricted"),
+                             QStringLiteral("Dropbox didn't allow a public share link for this file (your account or team policy may restrict public links)."), {}};
+                    return attachUpdatedSession(dc, {{"status", QStringLiteral("private")}, {"receipt", receipt.toJson()}, {"progress", QJsonObject{}}});
+                }
+                uncertain = true;
+                progress = QJsonObject{{"phase", QStringLiteral("create_intent")}, {"fileId", locator}, {"shareUrl", shareUrl}};
+                checkpoint(progress);
                 error = {QStringLiteral("dropbox_share_policy_restricted"),
-                         QStringLiteral("Dropbox didn't allow a public share link for this file (your account or team policy may restrict public links)."), {}};
-                return attachUpdatedSession(dc, {{"status", QStringLiteral("private")}, {"receipt", receipt.toJson()}, {"progress", progress}});
+                         QStringLiteral("Dropbox created a non-public share link that couldn't be confirmed revoked. Inspect sharing directly in Dropbox."), {}};
+                return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"receipt", receipt.toJson()}, {"progress", progress}});
             }
         } else if (isSharedLinkAlreadyExists(created)) {
             QJsonArray links;
-            if (!listDirectSharedLinks(dc, livePath, links, error)) {
+            if (!listDirectSharedLinks(dc, locator, links, error)) {
                 return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"receipt", receipt.toJson()}, {"progress", progress}});
             }
             for (const auto& v : links) {
                 const auto o = v.toObject();
                 const QString u = o["url"].toString().trimmed();
-                if (isValidShareUrl(u) && isPublicSharedLink(o)) {
+                if (isValidShareUrl(u) && isPublicSharedLink(o) && sharedLinkMatchesReceipt(o, receipt)) {
                     shareUrl = u;
                     publicLink = true;
                     break;
@@ -1846,13 +1941,13 @@ QJsonObject handleShare(DropboxClient& dc, const QJsonObject& request, Error& er
             }
             if (shareUrl.isEmpty()) {
                 error = {QStringLiteral("dropbox_share_policy_restricted"),
-                         QStringLiteral("A Dropbox link already exists for this file, but it isn't a public share link. Inspect sharing in Dropbox."), {}};
+                         QStringLiteral("A Dropbox link already exists for this file, but it isn't a public share link matching this upload. Inspect sharing in Dropbox."), {}};
                 return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"receipt", receipt.toJson()}, {"progress", progress}});
             }
         } else {
             error = mapApiError(created, QStringLiteral("dropbox_share_failed"),
                                 QStringLiteral("Dropbox refused to create a public share link for this file."));
-            return attachUpdatedSession(dc, {{"status", QStringLiteral("private")}, {"receipt", receipt.toJson()}, {"progress", progress}});
+            return attachUpdatedSession(dc, {{"status", QStringLiteral("private")}, {"receipt", receipt.toJson()}, {"progress", QJsonObject{}}});
         }
 
         if (!isValidShareUrl(shareUrl) || !publicLink) {
@@ -1873,12 +1968,12 @@ QJsonObject handleShare(DropboxClient& dc, const QJsonObject& request, Error& er
 
     if (action == QLatin1String("inspect")) {
         QJsonArray links;
-        if (!listDirectSharedLinks(dc, livePath, links, error)) {
+        if (!listDirectSharedLinks(dc, locator, links, error)) {
             return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"receipt", receipt.toJson()}, {"progress", progress}});
         }
         if (!recordedUrl.isEmpty()) {
             const auto found = findLinkByUrl(links, recordedUrl);
-            if (found && isPublicSharedLink(*found)) {
+            if (found && isPublicSharedLink(*found) && sharedLinkMatchesReceipt(*found, receipt)) {
                 receipt.directUrl = recordedUrl;
                 return attachUpdatedSession(dc, {{"status", QStringLiteral("shared")}, {"receipt", receipt.toJson()}, {"progress", progress}});
             }
@@ -1903,7 +1998,7 @@ QJsonObject handleShare(DropboxClient& dc, const QJsonObject& request, Error& er
         if (links.size() == 1 && progress["phase"].toString() == QLatin1String("create_intent")) {
             const auto o = links.first().toObject();
             const QString u = o["url"].toString().trimmed();
-            if (isValidShareUrl(u) && isPublicSharedLink(o)) {
+            if (isValidShareUrl(u) && isPublicSharedLink(o) && sharedLinkMatchesReceipt(o, receipt)) {
                 progress = QJsonObject{{"shareUrl", u}};
                 receipt.directUrl = u;
                 return attachUpdatedSession(dc, {{"status", QStringLiteral("shared")}, {"receipt", receipt.toJson()}, {"progress", progress}});
@@ -1921,7 +2016,7 @@ QJsonObject handleShare(DropboxClient& dc, const QJsonObject& request, Error& er
             return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"receipt", receipt.toJson()}, {"progress", progress}});
         }
         QJsonArray links;
-        if (!listDirectSharedLinks(dc, livePath, links, error)) {
+        if (!listDirectSharedLinks(dc, locator, links, error)) {
             return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"receipt", receipt.toJson()}, {"progress", progress}});
         }
         const auto found = findLinkByUrl(links, recordedUrl);
@@ -1950,7 +2045,7 @@ QJsonObject handleShare(DropboxClient& dc, const QJsonObject& request, Error& er
         if (rev.ok() || isSharedLinkNotFound(rev)) {
             QJsonArray afterLinks;
             Error listErr;
-            if (!listDirectSharedLinks(dc, livePath, afterLinks, listErr)) {
+            if (!listDirectSharedLinks(dc, locator, afterLinks, listErr)) {
                 error = listErr ? listErr
                                 : Error{QStringLiteral("dropbox_share_revoke_failed"),
                                         QStringLiteral("Couldn't verify that the Dropbox share link was revoked."), {}};
@@ -1989,6 +2084,9 @@ QJsonObject handleShare(DropboxClient& dc, const QJsonObject& request, Error& er
 QJsonObject handleRemove(DropboxClient& dc, const QJsonObject& request, Error& error, bool& uncertain) {
     const auto receipt = StorageReceipt::fromJson(request["receipt"].toObject());
     auto progress = request["progress"].toObject();
+    if (!verifyAppNamespaceBinding(receipt.objectReference, dc, error)) {
+        return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}, {"progress", progress}});
+    }
     const QString locator = receiptLocator(receipt);
     const QString expectedRev = receipt.concurrencyToken;
     const QString expectedHash = receipt.objectReference["contentHash"].toString();
@@ -2028,11 +2126,10 @@ QJsonObject handleRemove(DropboxClient& dc, const QJsonObject& request, Error& e
         return attachUpdatedSession(dc, {{"status", QStringLiteral("changed")}, {"progress", progress}});
     }
 
-    // True server-side atomic conditional delete via parent_rev.
-    const QString deletePath = live.json["path_lower"].toString(locator);
+    // True server-side atomic conditional delete via stable file ID + parent_rev.
     dc.mutationStarted = true;
     const Response del = dc.rpc(QStringLiteral("/2/files/delete_v2"),
-                                QJsonObject{{"path", deletePath}, {"parent_rev", expectedRev}},
+                                QJsonObject{{"path", locator}, {"parent_rev", expectedRev}},
                                 qMax(15000, dc.connectTimeoutMs));
     if (del.ok()) {
         return attachUpdatedSession(dc, {{"status", QStringLiteral("removed")}, {"progress", progress}});
@@ -2097,6 +2194,7 @@ QJsonObject handleTestDestination(DropboxClient& dc, const Destination& destinat
     }
 
     const auto receipt = buildReceipt(destination, up.json, candidate, folderPath, acct->accountId,
+                                      appNamespaceHash(dc.session.appKey),
                                       pubId, testBytes.size(), contentHashHex, sha256Hex, error);
     if (!receipt) {
         return attachUpdatedSession(dc, {{"publicReachable", false}, {"cleanupStatus", QStringLiteral("unknown")}});
@@ -2106,7 +2204,7 @@ QJsonObject handleTestDestination(DropboxClient& dc, const Destination& destinat
         return attachUpdatedSession(dc, {{"publicReachable", false}, {"cleanupStatus", QStringLiteral("unconfirmed")}});
     }
 
-    const QString uploadedPath = receipt->objectReference["pathLower"].toString();
+    const QString uploadedLocator = receiptLocator(*receipt);
     const QString uploadedRev = receipt->concurrencyToken;
     bool publicReachable = !shareEnabled;
     bool shareVerified = false;
@@ -2116,16 +2214,18 @@ QJsonObject handleTestDestination(DropboxClient& dc, const Destination& destinat
     if (shareEnabled) {
         const Response shResp = dc.rpc(
             QStringLiteral("/2/sharing/create_shared_link_with_settings"),
-            QJsonObject{{"path", uploadedPath},
+            QJsonObject{{"path", uploadedLocator},
                         {"settings", QJsonObject{{"requested_visibility", QStringLiteral("public")}}}});
-        if (shResp.ok() && isValidShareUrl(shResp.json["url"].toString()) && isPublicSharedLink(shResp.json)) {
+        if (shResp.ok() && isValidShareUrl(shResp.json["url"].toString()) && isPublicSharedLink(shResp.json) &&
+            sharedLinkMatchesReceipt(shResp.json, *receipt)) {
             createdShareUrl = shResp.json["url"].toString().trimmed();
         } else if (isSharedLinkAlreadyExists(shResp)) {
             QJsonArray links;
-            if (listDirectSharedLinks(dc, uploadedPath, links, shareErr)) {
+            if (listDirectSharedLinks(dc, uploadedLocator, links, shareErr)) {
                 for (const auto& v : links) {
                     const auto o = v.toObject();
-                    if (isValidShareUrl(o["url"].toString()) && isPublicSharedLink(o)) {
+                    if (isValidShareUrl(o["url"].toString()) && isPublicSharedLink(o) &&
+                        sharedLinkMatchesReceipt(o, *receipt)) {
                         createdShareUrl = o["url"].toString().trimmed();
                         break;
                     }
@@ -2146,10 +2246,11 @@ QJsonObject handleTestDestination(DropboxClient& dc, const Destination& destinat
 
         if (!createdShareUrl.isEmpty()) {
             QJsonArray links;
-            if (listDirectSharedLinks(dc, uploadedPath, links, shareErr)) {
+            if (listDirectSharedLinks(dc, uploadedLocator, links, shareErr)) {
                 for (const auto& v : links) {
                     const auto o = v.toObject();
-                    if (o["url"].toString() == createdShareUrl && isPublicSharedLink(o)) {
+                    if (o["url"].toString() == createdShareUrl && isPublicSharedLink(o) &&
+                        sharedLinkMatchesReceipt(o, *receipt)) {
                         shareVerified = true;
                         break;
                     }
@@ -2184,7 +2285,7 @@ QJsonObject handleTestDestination(DropboxClient& dc, const Destination& destinat
         }
     }
 
-    // Conditionally delete the synthetic test file using atomic parent_rev (even if sharing check failed).
+    // Conditionally delete the synthetic test file using stable file ID + atomic parent_rev.
     QString cleanupStatus = QStringLiteral("unconfirmed");
     Error cleanupErr;
     {
@@ -2195,7 +2296,7 @@ QJsonObject handleTestDestination(DropboxClient& dc, const Destination& destinat
             cleanupErr = cpErr;
         } else {
             const Response del = dc.rpc(QStringLiteral("/2/files/delete_v2"),
-                                        QJsonObject{{"path", uploadedPath}, {"parent_rev", uploadedRev}}, 15000);
+                                        QJsonObject{{"path", uploadedLocator}, {"parent_rev", uploadedRev}}, 15000);
             if (del.ok()) {
                 cleanupStatus = QStringLiteral("removed");
             } else if (isPathNotFound(del)) {

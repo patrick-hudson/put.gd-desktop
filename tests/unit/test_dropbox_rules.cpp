@@ -122,6 +122,15 @@ private slots:
         const QByteArray d2 = QCryptographicHash::hash(block2, QCryptographicHash::Sha256);
         const QByteArray expectedTwo = QCryptographicHash::hash(d1 + d2, QCryptographicHash::Sha256).toHex().toLower();
         QCOMPARE(computeContentHash(combined), expectedTwo);
+
+        // Non-secret appNamespaceHash distinguishes distinct App keys without exposing raw keys.
+        const QString ns1 = appNamespaceHash(QStringLiteral("app-key-one"));
+        const QString ns2 = appNamespaceHash(QStringLiteral("app-key-two"));
+        QVERIFY(ns1.startsWith(QLatin1String("sha256:")));
+        QCOMPARE(ns1.size(), 7 + 32);
+        QVERIFY(ns1 != ns2);
+        QVERIFY(!ns1.contains(QLatin1String("app-key-one")));
+        QVERIFY(appNamespaceHash(QString()).isEmpty());
     }
 
     void validatesAuthUrlAndRedirectPool() {

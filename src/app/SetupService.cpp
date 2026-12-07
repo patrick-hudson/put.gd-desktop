@@ -353,7 +353,7 @@ void SetupService::finish(const QString& id,Error error,QJsonObject result) {
  active_.remove(activeKey(record["profileId"].toString(),record["kind"].toString()));
  if(const auto entry=entrySlots_.take(id);!entry.isEmpty()) {
   active_.remove(entry);
-  if(!error&&record["kind"]=="storeCredentials"&&status_)status_->keychainWritten(entry.mid(QStringLiteral("keychain:").size()));
+  if(!error&&(record["kind"]=="storeCredentials"||record["kind"]=="connectAccount")&&status_)status_->keychainWritten(entry.mid(QStringLiteral("keychain:").size()));
  }
  startupUnlocks_.remove(id);
  if(record["kind"]=="storeCredentials"||record["kind"]=="unlockCredentials"||record["kind"]=="storeEncryptPassphrase"||record["kind"]=="unlockEncryptPassphrase")++credentialGeneration_;

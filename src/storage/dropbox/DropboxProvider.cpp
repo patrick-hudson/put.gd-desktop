@@ -46,7 +46,8 @@ bool definiteFailure(const QString& code) {
     return codes.contains(code);
 }
 
-std::optional<dropbox::OAuthSession> sessionFromJson(const QJsonObject& obj, const dropbox::OAuthSession* fallback = nullptr) {
+std::optional<dropbox::OAuthSession> sessionFromJson(const QJsonObject& obj, const dropbox::OAuthSession* fallback = nullptr,
+                                                     bool allowMissingAccount = false) {
     dropbox::OAuthSession out = fallback ? *fallback : dropbox::OAuthSession{};
     if (obj["refreshToken"].isString() && !obj["refreshToken"].toString().isEmpty())
         out.refreshToken = obj["refreshToken"].toString();
@@ -69,7 +70,7 @@ std::optional<dropbox::OAuthSession> sessionFromJson(const QJsonObject& obj, con
     if (obj["apiOrigin"].isString() && !obj["apiOrigin"].toString().isEmpty())
         out.apiOrigin = obj["apiOrigin"].toString();
     if (out.refreshToken.isEmpty() || out.appKey.isEmpty() || out.tokenUri.isEmpty() ||
-        out.accountId.isEmpty() || out.apiOrigin.isEmpty()) {
+        (!allowMissingAccount && out.accountId.isEmpty()) || out.apiOrigin.isEmpty()) {
         return std::nullopt;
     }
     return out;
@@ -165,6 +166,9 @@ ProviderCapabilities DropboxProvider::capabilities(const Destination&) const {
     caps.urls = true;
     caps.sharing = true;
     caps.privateUploads = true;
+    // Dropbox add + strict_conflict only collides with a pre-existing foreign file, so OperationService
+    // must treat confirmed collisions as foreign without invoking publication reconciliation.
+    caps.settlesUploads = true;
     caps.maximumNameBytes = dropbox::maximumNameBytes;
     caps.maximumObjectBytes = dropbox::maximumObjectBytes;
     caps.encryptUnavailable = QStringLiteral("Dropbox share links open a preview page instead of serving HTML files directly, so an encrypted page can't open there.");
@@ -657,7 +661,23 @@ QJsonObject DropboxProvider::call(const QString& method, const Destination& dest
         return {};
     }
 
+    QString expectedAppNamespace = params["receipt"].toObject()["objectReference"].toObject()["appNamespace"].toString().trimmed();
+    if (expectedAppNamespace.isEmpty())
+        expectedAppNamespace = params["objectReference"].toObject()["appNamespace"].toString().trimmed();
+
+    const auto checkAppNamespace = [&](const dropbox::OAuthSession& session) -> bool {
+        if (expectedAppNamespace.isEmpty()) return true;
+        if (dropbox::appNamespaceHash(session.appKey) != expectedAppNamespace) {
+            error = {QStringLiteral("credential_setup_required"),
+                     QStringLiteral("The saved Dropbox session belongs to a different Dropbox App key than the original upload. Sign in with the original App key to continue."),
+                     {{"reason", QStringLiteral("binding")}}};
+            return false;
+        }
+        return true;
+    };
+
     if (!validateAppKeyForSession(activeAppKey, *baseSession, error)) return {};
+    if (!checkAppNamespace(*baseSession)) return {};
 
     const QString key = credentialKey(credDest);
     quint64 currentGen = cached->generation;
@@ -779,10 +799,45 @@ QJsonObject DropboxProvider::call(const QString& method, const Destination& dest
     }
 
     auto runWithSession = [&](const QJsonObject& baseParams, DurableCheckpoint activeCheckpoint) -> QJsonObject {
+        if (beforeWorkerLaunchHook_) beforeWorkerLaunchHook_(method);
         if (!verifyBindingCurrent()) return {};
-        if (isSigningOut(key)) {
-            error = signInRequiredError();
-            return {};
+        {
+            std::lock_guard lock(coord_->mutex);
+            const auto cit = coord_->map.constFind(key);
+            if (cit != coord_->map.cend() && cit->signOutCount > 0) {
+                error = signInRequiredError();
+                return {};
+            }
+            // Revalidate current cached credential generation and session at worker admission so a
+            // local-only sign-out (which clears oauthSessionJson while keeping appKey on the same
+            // credential reference) or a credential swap cannot be bypassed by a paused operation.
+            const auto admitCached = credentials_.cached(credDest.profileId, credDest.credentialReference);
+            const auto admitBase = admitCached
+                ? dropbox::parseOAuthSessionJson(admitCached->values.value(dropbox::oauthSessionKey()))
+                : std::nullopt;
+            const QString admitAppKey = admitCached ? admitCached->values.value(dropbox::appKeyKey()).trimmed() : QString();
+            if (!admitCached || !admitBase ||
+                admitBase->accountId != activeSession.accountId ||
+                admitBase->appKey != activeSession.appKey ||
+                admitBase->apiOrigin != expectedOrigin) {
+                clearLiveSession(key);
+                error = signInRequiredError();
+                return {};
+            }
+            if (!validateAppKeyForSession(admitAppKey, *admitBase, error)) {
+                clearLiveSession(key);
+                return {};
+            }
+            if (!checkAppNamespace(*admitBase)) return {};
+            if (admitCached->generation != currentGen) {
+                if (admitBase->refreshToken != activeSession.refreshToken) {
+                    clearLiveSession(key);
+                    error = signInRequiredError();
+                    return {};
+                }
+                currentGen = admitCached->generation;
+                activeAppKey = admitAppKey;
+            }
         }
         QJsonObject reqParams = baseParams;
         reqParams["credentials"] = QJsonObject{
@@ -1043,21 +1098,28 @@ void DropboxProvider::setup(const QString& kind, const Destination& destination,
                 });
             }, [this, store, key, destination, appKey, previousSession, reply, cancelled, current, sharesGrant, revokeRemote, unlockFailed](Error error, QJsonObject result) mutable {
                 const auto sessionObj = result.take(QStringLiteral("session")).toObject();
+                const auto partialSessionObj = result.take(QStringLiteral("partialSession")).toObject();
                 const auto newSession = sessionFromJson(sessionObj);
-                const auto refuse = [reply, revokeRemote, appKey, previousSession, newSession, destination, sharesGrant](Error e) {
-                    if (!newSession) { reply(e, {}); return; }
+                const auto partialSession = newSession ? std::nullopt
+                                                       : sessionFromJson(partialSessionObj, nullptr, /*allowMissingAccount=*/true);
+                const auto refuse = [reply, revokeRemote, previousSession, newSession, partialSession, destination, sharesGrant](Error e) {
+                    const auto candidate = newSession ? newSession : partialSession;
+                    if (!candidate) { reply(e, {}); return; }
                     const bool matchesSaved = previousSession &&
-                                              previousSession->accountId == newSession->accountId &&
-                                              previousSession->appKey == newSession->appKey &&
-                                              previousSession->apiOrigin == newSession->apiOrigin &&
-                                              previousSession->refreshToken == newSession->refreshToken;
-                    if (matchesSaved || (sharesGrant && sharesGrant(destination.profileId, newSession->accountId, newSession->appKey))) {
+                                              !candidate->accountId.isEmpty() &&
+                                              previousSession->accountId == candidate->accountId &&
+                                              previousSession->appKey == candidate->appKey &&
+                                              previousSession->apiOrigin == candidate->apiOrigin &&
+                                              previousSession->refreshToken == candidate->refreshToken;
+                    const bool shared = !candidate->accountId.isEmpty() &&
+                                        sharesGrant && sharesGrant(destination.profileId, candidate->accountId, candidate->appKey);
+                    if (matchesSaved || shared) {
                         e.details["grantRevoked"] = false;
                         e.details["sharedGrantPreserved"] = true;
                         reply(e, {});
                         return;
                     }
-                    revokeRemote(appKey, *newSession, [reply, e](bool revoked, Error) mutable {
+                    revokeRemote(candidate->appKey, *candidate, [reply, e](bool revoked, Error) mutable {
                         e.details["grantRevoked"] = revoked;
                         if (!revoked)
                             e.message += QStringLiteral(" put.gd couldn't revoke the Dropbox access grant it just received. You can disconnect it in Dropbox under Settings → Connected apps.");
@@ -1066,11 +1128,15 @@ void DropboxProvider::setup(const QString& kind, const Destination& destination,
                 };
 
                 if (error) {
-                    if (newSession) { refuse(error); return; }
+                    if (newSession || partialSession) { refuse(error); return; }
                     reply(error, {});
                     return;
                 }
                 if (!newSession) {
+                    if (partialSession) {
+                        refuse({QStringLiteral("dropbox_protocol"), QStringLiteral("Dropbox sign-in returned an incomplete session."), {}});
+                        return;
+                    }
                     reply({QStringLiteral("dropbox_protocol"), QStringLiteral("Dropbox sign-in returned an incomplete session."), {}}, {});
                     return;
                 }
@@ -1086,7 +1152,7 @@ void DropboxProvider::setup(const QString& kind, const Destination& destination,
                 merged.values.insert(dropbox::oauthSessionKey(), dropbox::serializeOAuthSession(*newSession));
 
                 store->save(destination.profileId, destination.credentialReference, std::move(merged),
-                            [this, store, key, destination, appKey, previousSession, newSession, result, reply, sharesGrant, revokeRemote, refuse, unlockFailed](Error saved) mutable {
+                            [this, store, key, destination, previousSession, newSession, result, reply, sharesGrant, revokeRemote, refuse, unlockFailed](Error saved) mutable {
                     if (saved) { refuse(saved); return; }
                     if (const auto updated = store->cached(destination.profileId, destination.credentialReference)) {
                         std::lock_guard lock(cacheMutex_);
@@ -1094,13 +1160,13 @@ void DropboxProvider::setup(const QString& kind, const Destination& destination,
                         liveSessions_.insert(key, LiveSession{updated->generation, *newSession});
                     }
                     // Revoke previous token when replacing it with a different refresh token on the same origin
-                    // and no other saved destination shares that grant.
+                    // and no other saved destination shares that grant, using the previous session's bound App key.
                     if (previousSession &&
                         previousSession->refreshToken != newSession->refreshToken &&
                         previousSession->accountId != newSession->accountId &&
                         previousSession->apiOrigin == newSession->apiOrigin &&
                         !(sharesGrant && sharesGrant(destination.profileId, previousSession->accountId, previousSession->appKey))) {
-                        revokeRemote(appKey, *previousSession, [result, reply](bool revoked, Error) mutable {
+                        revokeRemote(previousSession->appKey, *previousSession, [result, reply](bool revoked, Error) mutable {
                             result["previousRevoked"] = revoked;
                             if (!revoked)
                                 result["revokeWarning"] = QStringLiteral("put.gd couldn't revoke the previous Dropbox account's access. You can disconnect it in Dropbox under Settings → Connected apps.");
@@ -1251,7 +1317,7 @@ void DropboxProvider::setup(const QString& kind, const Destination& destination,
                     clearLocal(out);
                     return;
                 }
-                revokeRemote(appKey, *session, [clearLocal, signOutScope](bool revoked, Error revokeErr) {
+                revokeRemote(session->appKey, *session, [clearLocal, signOutScope](bool revoked, Error revokeErr) {
                     QJsonObject out{{"revoked", revoked}};
                     if (!revoked && revokeErr) out["revokeError"] = revokeErr.toJson();
                     clearLocal(out);

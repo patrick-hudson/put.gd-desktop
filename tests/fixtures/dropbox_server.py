@@ -56,11 +56,15 @@ class State:
         self.share_team_only = False
         self.force_missing_scope = False
         self.force_missing_refresh = False
+        self.fail_get_current_account_once = False
+        self.share_create_500_once = False
+        self.share_revoke_fail_once = False
         self.list_page_size = 200
         self.counts = {
             "token_exchange": 0,
             "token_refresh": 0,
             "token_revoke": 0,
+            "get_metadata": 0,
             "upload": 0,
             "session_start": 0,
             "session_append": 0,
@@ -243,6 +247,42 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     st.force_missing_scope = bool(body["force_missing_scope"])
                 if "force_missing_refresh" in body:
                     st.force_missing_refresh = bool(body["force_missing_refresh"])
+                if "fail_get_current_account_once" in body:
+                    st.fail_get_current_account_once = bool(body["fail_get_current_account_once"])
+                if "share_create_500_once" in body:
+                    st.share_create_500_once = bool(body["share_create_500_once"])
+                if "share_revoke_fail_once" in body:
+                    st.share_revoke_fail_once = bool(body["share_revoke_fail_once"])
+                if "add_app_key" in body:
+                    st.app_keys.add(body["add_app_key"])
+                if "move_and_replace_file" in body:
+                    spec = body["move_and_replace_file"]
+                    old_pl = spec["from"].lower()
+                    new_fp = spec["to"]
+                    new_pl = new_fp.lower()
+                    if old_pl in st.files:
+                        orig = st.files.pop(old_pl)
+                        orig["path_display"] = new_fp
+                        orig["path_lower"] = new_pl
+                        orig["name"] = new_fp.rsplit("/", 1)[-1]
+                        st.files[new_pl] = orig
+                        st.files_by_id[orig["id"]] = new_pl
+                        # Place an unrelated replacement file at the old path.
+                        repl_data = spec.get("replacement", "unrelated-file").encode("utf-8")
+                        repl_id = st.next_id("id")
+                        repl_rev = st.next_id("rev").replace(":", "")
+                        st.files[old_pl] = {
+                            ".tag": "file",
+                            "id": repl_id,
+                            "name": spec["from"].rsplit("/", 1)[-1],
+                            "path_display": spec["from"],
+                            "path_lower": old_pl,
+                            "rev": repl_rev,
+                            "size": len(repl_data),
+                            "content_hash": compute_content_hash(repl_data),
+                            "data": repl_data,
+                        }
+                        st.files_by_id[repl_id] = old_pl
                 if "list_page_size" in body:
                     st.list_page_size = int(body["list_page_size"])
                 if "set_account" in body:
@@ -369,6 +409,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 _, info = self._require_auth()
                 if not info:
                     return
+                if st.fail_get_current_account_once:
+                    st.fail_get_current_account_once = False
+                    self._send_json(500, {"error_summary": "internal_error"})
+                    return
                 self._send_json(200, {
                     "account_id": st.account["account_id"],
                     "name": {"display_name": st.account["display_name"]},
@@ -442,6 +486,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 _, info = self._require_auth()
                 if not info:
                     return
+                st.counts["get_metadata"] += 1
                 if locator.lower() in st.folders:
                     self._send_json(200, st.folders[locator.lower()])
                     return
@@ -641,6 +686,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if not info:
                     return
                 st.counts["share_create"] += 1
+                if st.share_create_500_once:
+                    st.share_create_500_once = False
+                    self._send_json(500, {"error_summary": "internal_error"})
+                    return
                 f = self._resolve_file(locator)
                 if not f:
                     self._send_json(409, {
@@ -668,6 +717,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     ".tag": "file",
                     "url": url,
                     "id": f["id"],
+                    "rev": f["rev"],
                     "name": f["name"],
                     "path_lower": f["path_lower"],
                     "link_permissions": {
@@ -693,6 +743,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                                 ".tag": "file",
                                 "url": u,
                                 "id": f["id"],
+                                "rev": f["rev"],
                                 "name": f["name"],
                                 "path_lower": f["path_lower"],
                                 "link_permissions": {
@@ -711,6 +762,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if not info:
                     return
                 st.counts["share_revoke"] += 1
+                if st.share_revoke_fail_once:
+                    st.share_revoke_fail_once = False
+                    self._send_json(500, {"error_summary": "internal_error"})
+                    return
                 if url not in st.shared_links:
                     self._send_json(409, {
                         "error_summary": "shared_link_not_found/.",

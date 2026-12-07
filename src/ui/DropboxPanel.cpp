@@ -499,7 +499,7 @@ void DropboxPanel::rebuildFolderItems() {
 void DropboxPanel::sync() {
     if (!built_) return;
     const bool signingIn = signIn_ != SignIn::Idle;
-    const bool signedIn = !accountId_.isEmpty() || !accountName_.isEmpty();
+    const bool signedIn = !accountId_.isEmpty() || !accountName_.isEmpty() || sessionStored_;
     const bool hasClient = dropbox::hasBuiltInOAuthClient() || clientStored_;
 
     QString statusText;
@@ -514,9 +514,10 @@ void DropboxPanel::sync() {
         statusText = QStringLiteral("Couldn't open the default browser for Dropbox sign-in.");
         break;
     case SignIn::Idle:
-        statusText = signedIn
-                         ? QStringLiteral("Signed in as ") + (accountName_.isEmpty() ? accountId_ : accountName_)
-                         : QStringLiteral("Signed out");
+        if (!signedIn) statusText = QStringLiteral("Signed out");
+        else if (!accountName_.isEmpty()) statusText = QStringLiteral("Signed in as ") + accountName_;
+        else if (!accountId_.isEmpty()) statusText = QStringLiteral("Signed in as ") + accountId_;
+        else statusText = QStringLiteral("Signed in");
         break;
     }
     accountStatus_->setText(statusText);

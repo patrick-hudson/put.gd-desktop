@@ -1,5 +1,11 @@
 #include "storage/dropbox/DropboxProvider.h"
+#include "app/DestinationStatus.h"
+#include "app/HistoryService.h"
+#include "app/OperationService.h"
+#include "app/SetupService.h"
+#include "core/HistoryStore.h"
 #include "core/Settings.h"
+#include "core/SettingsService.h"
 #include "secrets/CredentialStore.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -360,13 +366,14 @@ private slots:
         provider.upload(upReq, [&](UploadResult r) { dupRes = r; });
         QCOMPARE(dupRes.status, QStringLiteral("collision"));
 
-        // Stat and reconcile confirm ownership.
+        // Stat confirms ownership by receipt; reconcile never adopts by hash alone (returns unknown).
         StatResult stRes;
         provider.stat(upRes.receipt, [&](StatResult r) { stRes = r; });
         QCOMPARE(stRes.status, QStringLiteral("own"));
         StatResult recRes;
         provider.reconcile(upReq, [&](StatResult r) { recRes = r; });
-        QCOMPARE(recRes.status, QStringLiteral("own"));
+        QCOMPARE(recRes.status, QStringLiteral("unknown"));
+        QCOMPARE(recRes.error.code, QStringLiteral("publication_unknown"));
 
         // Share create, already_exists recovery, inspect, revoke.
         ShareResult sh;
@@ -662,6 +669,378 @@ private slots:
                         [](const QJsonObject&, std::function<void(Error)> ack) { ack({}); },
                         [&](DeleteResult r) { delRecovered = r; });
         QCOMPARE(delRecovered.status, QStringLiteral("removed"));
+    }
+
+    void solRound1HardeningRegressions() {
+        MockDropboxServer srv;
+        QVERIFY(srv.start());
+        srv.control({{"add_app_key", QStringLiteral("second-dropbox-app-key")}});
+
+        MockKeychainStore store;
+        DropboxProvider provider(store);
+        const QJsonObject kcRef{{"mode", QStringLiteral("keychain")}, {"reference", QStringLiteral("putgd/dropbox/dbx-hard")}};
+        const Destination dest = makeDest(srv.baseUrl(), QStringLiteral("dbx-hard"), QString(), true,
+                                          QStringLiteral("dbid:AAH4f99T0taONIb-OurWxbNQ6ywGRopQngc"), kcRef);
+        seedSession(store, srv, dest, QStringLiteral("test-dropbox-app-key"));
+
+        // W1: settlesUploads is true; identical-content file uploaded independently collides and
+        // reconcile never adopts it as "own" (returns "unknown").
+        QVERIFY(provider.capabilities(dest).settlesUploads);
+        QTemporaryDir tmp;
+        const auto art = writeArtifact(tmp, QStringLiteral("same.txt"), QByteArray("identical-payload"));
+        UploadResult firstUp;
+        provider.upload({dest, art, QStringLiteral("same.txt"), QStringLiteral("pub-orig"), QStringLiteral("absent"), {}, {}, {}, {}, {}, {}, {}, {}, {}, false, {}},
+                        [&](UploadResult r) { firstUp = r; });
+        QCOMPARE(firstUp.status, QStringLiteral("uploaded"));
+        QCOMPARE(firstUp.receipt.objectReference["appNamespace"].toString(), appNamespaceHash(QStringLiteral("test-dropbox-app-key")));
+
+        UploadResult secondUp;
+        provider.upload({dest, art, QStringLiteral("same.txt"), QStringLiteral("pub-other"), QStringLiteral("absent"), {}, {}, {}, {}, {}, {}, {}, {}, {}, false, {}},
+                        [&](UploadResult r) { secondUp = r; });
+        QCOMPARE(secondUp.status, QStringLiteral("collision"));
+
+        StatResult recSame;
+        provider.reconcile({dest, art, QStringLiteral("same.txt"), QStringLiteral("pub-other"), QStringLiteral("absent"), {}, {}, {}, {}, {}, {}, {}, {}, {}, false, {}},
+                           [&](StatResult r) { recSame = r; });
+        QCOMPARE(recSame.status, QStringLiteral("unknown"));
+
+        // W2 & W8: Move original file to /moved.txt and place an unrelated replacement at /same.txt.
+        // Share (create/inspect/revoke) and atomic delete MUST act on original immutable fileId!
+        srv.control({{"move_and_replace_file", QJsonObject{
+            {"from", QStringLiteral("/same.txt")},
+            {"to", QStringLiteral("/moved.txt")},
+            {"replacement", QStringLiteral("foreign-replacement")}}}});
+
+        ShareResult shMoved;
+        provider.share({QStringLiteral("sh-moved"), QStringLiteral("create"), firstUp.receipt, {}, {}, {}},
+                       [](const QJsonObject&, std::function<void(Error)> ack) { ack({}); },
+                       [&](ShareResult r) { shMoved = r; });
+        QCOMPARE(shMoved.status, QStringLiteral("shared"));
+        QVERIFY(shMoved.receipt.directUrl.contains(QString::fromLatin1(QUrl::toPercentEncoding(firstUp.receipt.objectReference["fileId"].toString()))));
+        QVERIFY(shMoved.receipt.directUrl.contains(QStringLiteral("moved.txt")));
+
+        // W5: HTTP 500 during share create preserves create_intent and reports "unknown" (never "private"),
+        // and non-public share whose revoke fails also reports "unknown" (never "private").
+        const auto art500 = writeArtifact(tmp, QStringLiteral("s500.txt"), QByteArray("share-500-payload"));
+        UploadResult up500;
+        provider.upload({dest, art500, QStringLiteral("s500.txt"), QStringLiteral("pub-500"), QStringLiteral("absent"), {}, {}, {}, {}, {}, {}, {}, {}, {}, false, {}},
+                        [&](UploadResult r) { up500 = r; });
+        QCOMPARE(up500.status, QStringLiteral("uploaded"));
+        srv.control({{"share_create_500_once", true}});
+        ShareResult sh500;
+        provider.share({QStringLiteral("sh-500"), QStringLiteral("create"), up500.receipt, {}, {}, {}},
+                       [](const QJsonObject&, std::function<void(Error)> ack) { ack({}); },
+                       [&](ShareResult r) { sh500 = r; });
+        QCOMPARE(sh500.status, QStringLiteral("unknown"));
+        QCOMPARE(sh500.progress["phase"].toString(), QStringLiteral("create_intent"));
+
+        srv.control({{"share_team_only", true}, {"share_revoke_fail_once", true}});
+        ShareResult shTeamFailRevoke;
+        provider.share({QStringLiteral("sh-team"), QStringLiteral("create"), up500.receipt, {}, {}, {}},
+                       [](const QJsonObject&, std::function<void(Error)> ack) { ack({}); },
+                       [&](ShareResult r) { shTeamFailRevoke = r; });
+        QCOMPARE(shTeamFailRevoke.status, QStringLiteral("unknown"));
+        srv.control({{"share_team_only", false}});
+
+        // W8: Conditional delete acts on original moved fileId, leaving the unrelated /same.txt intact!
+        DeleteResult delOrig;
+        provider.remove({QStringLiteral("del-orig"), firstUp.receipt, {}, {}, {}},
+                        [](const QJsonObject&, std::function<void(Error)> ack) { ack({}); },
+                        [&](DeleteResult r) { delOrig = r; });
+        QCOMPARE(delOrig.status, QStringLiteral("removed"));
+        NameCheck replStillThere;
+        provider.checkName(dest, QStringLiteral("same.txt"), [&](NameCheck r) { replStillThere = r; });
+        QCOMPARE(replStillThere.status, QStringLiteral("present"));
+
+        // W6: Failed durable checkpoint during incorrect_offset recovery must stop with "unknown" and
+        // never call upload_session/finish!
+        DropboxProvider smallProv(store, {40 * 1024, 24 * 1024});
+        const auto bigArt = writeArtifact(tmp, QStringLiteral("cpfail.bin"), QByteArray(70 * 1024, 'K'));
+        srv.control({{"incorrect_offset_once", true}, {"reset_counts", true}});
+        int cpCount = 0;
+        UploadResult cpFailUp;
+        UploadRequest cpReq;
+        cpReq.destination = dest;
+        cpReq.artifact = bigArt;
+        cpReq.candidate = QStringLiteral("cpfail.bin");
+        cpReq.publicationId = QStringLiteral("pub-cp");
+        cpReq.condition = QStringLiteral("absent");
+        cpReq.checkpoint = [&](const QJsonObject&, std::function<void(Error)> ack) {
+            // Succeed on initial session start checkpoint, fail on corrected-offset checkpoint!
+            if (++cpCount >= 2) ack({QStringLiteral("journal_io"), QStringLiteral("Disk full"), {}});
+            else ack({});
+        };
+        smallProv.upload(cpReq, [&](UploadResult r) { cpFailUp = r; });
+        QCOMPARE(cpFailUp.status, QStringLiteral("unknown"));
+        QCOMPARE(srv.state()["counts"].toObject()["session_finish"].toInt(), 0);
+
+        // W7: Swapping to a second App key on the same account refuses operations on earlier receipts/uploads.
+        const Destination dest2 = makeDest(srv.baseUrl(), QStringLiteral("dbx-app2"), QString(), true,
+                                           QStringLiteral("dbid:AAH4f99T0taONIb-OurWxbNQ6ywGRopQngc"),
+                                           QJsonObject{{"mode", QStringLiteral("keychain")}, {"reference", QStringLiteral("putgd/dropbox/dbx-app2")}});
+        seedSession(store, srv, dest2, QStringLiteral("second-dropbox-app-key"));
+        StorageReceipt wrongNsReceipt = up500.receipt;
+        wrongNsReceipt.destination = dest2;
+        DeleteResult delWrongNs;
+        provider.remove({QStringLiteral("del-ns"), wrongNsReceipt, {}, {}, {}},
+                        [](const QJsonObject&, std::function<void(Error)> ack) { ack({}); },
+                        [&](DeleteResult r) { delWrongNs = r; });
+        QCOMPARE(delWrongNs.status, QStringLiteral("failed"));
+        QCOMPARE(delWrongNs.error.code, QStringLiteral("credential_setup_required"));
+        QCOMPARE(delWrongNs.error.details["reason"].toString(), QStringLiteral("binding"));
+
+        // W3: Operation paused between credential acquisition and worker admission while local-only
+        // sign-out completes (keeping appKey on same credential ref) must fail with credential_setup_required
+        // and send zero API requests.
+        srv.control({{"reset_counts", true}});
+        bool signedOutDuringPause = false;
+        provider.setBeforeWorkerLaunchHook([&](const QString&) {
+            if (signedOutDuringPause) return;
+            signedOutDuringPause = true;
+            Error soErr;
+            provider.setup(QStringLiteral("signOut"), dest, {{"localOnly", true}}, syncBackground(),
+                           [&](Error e, QJsonObject) { soErr = e; }, {}, {},
+                           [](const Destination&) { return true; });
+            QVERIFY(!soErr);
+        });
+        NameCheck pausedCheck;
+        provider.checkName(dest, QStringLiteral("after-signout.txt"), [&](NameCheck r) { pausedCheck = r; });
+        provider.setBeforeWorkerLaunchHook({});
+        QCOMPARE(pausedCheck.status, QStringLiteral("inconclusive"));
+        QCOMPARE(pausedCheck.error.code, QStringLiteral("credential_setup_required"));
+        QCOMPARE(srv.state()["counts"].toObject()["get_metadata"].toInt(), 0);
+
+        // W4: Sign-out with expired access token after user changed App key override must refresh/revoke
+        // using the session's bound App key (not the new override).
+        seedSession(store, srv, dest, QStringLiteral("test-dropbox-app-key"), /*expired=*/true);
+        auto modifiedCreds = store.cached(dest.profileId, kcRef);
+        QVERIFY(modifiedCreds.has_value());
+        modifiedCreds->values.insert(appKeyKey(), QStringLiteral("second-dropbox-app-key"));
+        store.seed(dest.profileId, kcRef, *modifiedCreds);
+        srv.control({{"reset_counts", true}});
+        Error soMismatchErr;
+        QJsonObject soMismatchRes;
+        provider.setup(QStringLiteral("signOut"), dest, {}, syncBackground(),
+                       [&](Error e, QJsonObject r) { soMismatchErr = e; soMismatchRes = r; }, {}, {},
+                       [](const Destination&) { return true; });
+        QVERIFY2(!soMismatchErr, qPrintable(soMismatchErr.code + ": " + soMismatchErr.message));
+        QVERIFY(soMismatchRes["revoked"].toBool());
+        QCOMPARE(srv.state()["counts"].toObject()["token_refresh"].toInt(), 1);
+        QCOMPARE(srv.state()["counts"].toObject()["token_revoke"].toInt(), 1);
+
+        // W9: Partial sign-in (token exchange succeeds, get_current_account fails) must revoke the
+        // newly received grant and report grantRevoked accurately.
+        srv.control({{"fail_get_current_account_once", true}, {"reset_counts", true}});
+        Destination signInDest = makeDest(srv.baseUrl(), QStringLiteral("dbx-partial"), QString(), true, QString());
+        Credentials initCreds;
+        initCreds.values.insert(appKeyKey(), QStringLiteral("test-dropbox-app-key"));
+        store.setSession(signInDest.profileId, initCreds);
+        Error partialErr;
+        bool partialDone = false;
+        QEventLoop partialLoop;
+        QList<QThread*> partialThreads;
+        const DropboxProvider::Background partialBg = [&partialThreads](std::function<QJsonObject(Error&)> work,
+                                                                        std::function<void(Error, QJsonObject)> done) {
+            auto* t = QThread::create([work = std::move(work), done = std::move(done)]() mutable {
+                Error e;
+                auto r = work(e);
+                QMetaObject::invokeMethod(QCoreApplication::instance(), [done = std::move(done), e, r]() mutable {
+                    done(e, r);
+                }, Qt::QueuedConnection);
+            });
+            partialThreads.append(t);
+            t->start();
+        };
+        provider.setup(
+            QStringLiteral("connectAccount"), signInDest, {}, partialBg,
+            [&](Error e, QJsonObject) { partialErr = e; partialDone = true; partialLoop.quit(); },
+            [&](QJsonObject ev) {
+                if (ev["event"].toString() == QLatin1String("signIn")) {
+                    const QString urlStr = ev["url"].toString();
+                    QMetaObject::invokeMethod(&partialLoop, [&, urlStr]() {
+                        const QUrl u(urlStr, QUrl::StrictMode);
+                        const QUrlQuery q(u);
+                        const QString redir = q.queryItemValue(QStringLiteral("redirect_uri"), QUrl::FullyDecoded);
+                        const QString state = q.queryItemValue(QStringLiteral("state"), QUrl::FullyDecoded);
+                        const auto reg = srv.control({{"register_code", QJsonObject{
+                            {"client_id", q.queryItemValue(QStringLiteral("client_id"), QUrl::FullyDecoded)},
+                            {"redirect_uri", redir},
+                            {"code_challenge", q.queryItemValue(QStringLiteral("code_challenge"), QUrl::FullyDecoded)},
+                            {"scope", q.queryItemValue(QStringLiteral("scope"), QUrl::FullyDecoded)}}}});
+                        auto* nam = new QNetworkAccessManager(&partialLoop);
+                        QUrl cb(redir);
+                        QUrlQuery cbq;
+                        cbq.addQueryItem(QStringLiteral("state"), state);
+                        cbq.addQueryItem(QStringLiteral("code"), reg["code"].toString());
+                        cb.setQuery(cbq);
+                        auto* rep = nam->get(QNetworkRequest(cb));
+                        QObject::connect(rep, &QNetworkReply::finished, rep, &QObject::deleteLater);
+                    }, Qt::QueuedConnection);
+                }
+            },
+            {});
+        QTimer::singleShot(15000, &partialLoop, &QEventLoop::quit);
+        if (!partialDone) partialLoop.exec();
+        for (QThread* t : partialThreads) { t->wait(5000); delete t; }
+        QVERIFY(partialErr);
+        QVERIFY(partialErr.details["grantRevoked"].toBool());
+        QCOMPARE(srv.state()["counts"].toObject()["token_revoke"].toInt(), 1);
+    }
+
+    void setupMarksKeychainOnConnectAndHistoryDeletesDirectSignInReceiptAfterReAdd() {
+        // U1: Successful Dropbox connectAccount marks keychainWritten so a later App key store
+        // with a locked/missing keychain refuses to overwrite the existing OAuth session.
+        QTemporaryDir dir;
+        SettingsService settings(dir.filePath(QStringLiteral("config.json")),
+                                 [](const QString& p, const QJsonObject& s) {
+                                     return p == providerId ? validateSettings(s) : Error{};
+                                 });
+        QJsonObject doc = Settings::developmentTemplate();
+        const QJsonObject kcRef{{"mode", QStringLiteral("keychain")}, {"reference", QStringLiteral("putgd/dropbox/u1")}};
+        auto s = defaults();
+        s["apiUrl"] = QStringLiteral("http://127.0.0.1:45999");
+        auto profs = doc["profiles"].toArray();
+        profs.append(QJsonObject{
+            {"id", QStringLiteral("u1")}, {"label", QStringLiteral("Dropbox U1")},
+            {"provider", providerId}, {"settings", s}, {"credentials", kcRef}});
+        doc["profiles"] = profs;
+        QVERIFY(settings.save(doc, {}));
+
+        DestinationStatus status(dir.filePath(QStringLiteral("status.json")), settings);
+        status.load();
+        MockKeychainStore store;
+        SetupService setup(settings, store, {});
+        setup.setDestinationStatus(&status);
+        setup.setNamedCredentials([](const QJsonObject& profile, const QMap<QString, QString>& typed, QStringList* names) {
+            return namedCredentials(profile, typed, names);
+        });
+        setup.setProviderSetup([](const QString& kind, const Destination&, const QJsonObject&,
+                                  std::function<void(Error, QJsonObject)> done, std::function<void(QJsonObject)>) {
+            QCOMPARE(kind, QStringLiteral("connectAccount"));
+            done({}, {{"accountId", QStringLiteral("dbid:test")}, {"accountName", QStringLiteral("Alex")}});
+        });
+
+        const auto inspectJob = [&setup](const QString& jobId) {
+            QJsonObject out;
+            setup.inspect(jobId, [&](Error, QJsonObject r) { out = r; });
+            return out;
+        };
+
+        QString connectJobId;
+        setup.start(QStringLiteral("connectAccount"), QStringLiteral("u1"), settings.revision(), {},
+                    [&](Error e, QJsonObject r) { QVERIFY(!e); connectJobId = r["setupId"].toString(); });
+        QTRY_COMPARE(inspectJob(connectJobId)["state"].toString(), QStringLiteral("completed"));
+        QVERIFY(status.keychainSaved(QStringLiteral("putgd/dropbox/u1")));
+
+        // Simulate restart: cache is empty and keychain unlock returns missing (locked keychain).
+        // Storing an App key alone MUST refuse with credential_incomplete instead of overwriting!
+        QString storeJobId;
+        setup.start(QStringLiteral("storeCredentials"), QStringLiteral("u1"), settings.revision(),
+                    {{"values", QJsonObject{{appKeyKey(), QStringLiteral("override-app-key")}}}},
+                    [&](Error e, QJsonObject r) { QVERIFY(!e); storeJobId = r["setupId"].toString(); });
+        QTRY_COMPARE(inspectJob(storeJobId)["state"].toString(), QStringLiteral("failed"));
+        QCOMPARE(inspectJob(storeJobId)["error"].toObject()["code"].toString(), QStringLiteral("credential_incomplete"));
+
+        // U2: Receipt created when destination.settings.accountId was empty (only objectReference.accountId set)
+        // must be recognized as non-removed and deletable by HistoryService after re-adding the destination!
+        MockDropboxServer srv;
+        QVERIFY(srv.start());
+        SettingsService histSettings(dir.filePath(QStringLiteral("hist-config.json")),
+                                     [](const QString& p, const QJsonObject& cfg) {
+                                         return p == providerId ? validateSettings(cfg) : Error{};
+                                     });
+        ProviderRegistry providers;
+        auto dbxProv = std::make_shared<DropboxProvider>(store);
+        providers.add(providerId, dbxProv);
+        UnavailableSource source;
+        OperationService ops(dir.filePath(QStringLiteral("ops-data")), histSettings, providers, source);
+        HistoryService history(ops);
+
+        const QJsonObject refOld{{"mode", QStringLiteral("keychain")}, {"reference", QStringLiteral("putgd/dropbox/old-u2")}};
+        const QJsonObject refNew{{"mode", QStringLiteral("keychain")}, {"reference", QStringLiteral("putgd/dropbox/new-u2")}};
+        // Original destination had empty accountId in settings (direct session-API sign-in).
+        const Destination destOld = makeDest(srv.baseUrl(), QStringLiteral("old-u2"), QString(), true, QString(), refOld);
+        seedSession(store, srv, makeDest(srv.baseUrl(), QStringLiteral("old-u2"), QString(), true,
+                                         QStringLiteral("dbid:AAH4f99T0taONIb-OurWxbNQ6ywGRopQngc"), refOld));
+        QTemporaryDir artDir;
+        const auto artU2 = writeArtifact(artDir, QStringLiteral("u2.txt"), QByteArray("u2-body"));
+        UploadResult upU2;
+        dbxProv->upload({destOld, artU2, QStringLiteral("u2.txt"), QStringLiteral("pub-u2"), QStringLiteral("absent"), {}, {}, {}, {}, {}, {}, {}, {}, {}, false, {}},
+                        [&](UploadResult r) { upU2 = r; });
+        QCOMPARE(upU2.status, QStringLiteral("uploaded"));
+        QVERIFY(upU2.receipt.destination.settings["accountId"].toString().isEmpty());
+        QCOMPARE(upU2.receipt.objectReference["accountId"].toString(), QStringLiteral("dbid:AAH4f99T0taONIb-OurWxbNQ6ywGRopQngc"));
+
+        // Save re-added profile (with accountId populated) in histSettings and wire currentReference lookup.
+        const Destination destNew = makeDest(srv.baseUrl(), QStringLiteral("new-u2"), QString(), true,
+                                             QStringLiteral("dbid:AAH4f99T0taONIb-OurWxbNQ6ywGRopQngc"), refNew);
+        seedSession(store, srv, destNew);
+        QJsonObject histDoc = Settings::developmentTemplate();
+        auto histProfs = histDoc["profiles"].toArray();
+        histProfs.append(QJsonObject{
+            {"id", QStringLiteral("new-u2")}, {"label", QStringLiteral("Dropbox New")},
+            {"provider", providerId}, {"settings", destNew.settings}, {"credentials", refNew}});
+        histDoc["profiles"] = histProfs;
+        QVERIFY(histSettings.save(histDoc, {}));
+        dbxProv->setCurrentReferenceLookup([&](const Destination& d) -> std::optional<DropboxProvider::ResolvedCredential> {
+            const auto m = Settings::profileForDestination(d.toJson(), histSettings.document()["profiles"].toArray());
+            if (m.isEmpty()) return std::nullopt;
+            return DropboxProvider::ResolvedCredential{m["id"].toString(), m["credentials"].toObject()};
+        });
+
+        // Insert uploaded Operation into HistoryStore and prepare + confirm deletion via HistoryService.
+        HistoryStore hstore(ops.databasePath());
+        Operation op;
+        op.id = QStringLiteral("op-u2");
+        op.created = QStringLiteral("2026-12-06T00:00:00.000Z");
+        op.action = QStringLiteral("upload");
+        op.restore(OperationState::Completed);
+        op.destination = destOld;
+        OperationItem item;
+        item.artifact = artU2;
+        item.artifact.id = QStringLiteral("h-u2");
+        item.publicationId = QStringLiteral("pub-u2");
+        item.candidate = QStringLiteral("u2.txt");
+        item.uploadStatus = QStringLiteral("uploaded");
+        item.remoteStatus = QStringLiteral("present");
+        item.receipt = upU2.receipt;
+        op.items.append(item);
+        QVERIFY(!hstore.saveOperation(op, &providers));
+
+        QJsonObject detailRes;
+        bool detailDone = false;
+        history.detail(QStringLiteral("h-u2"), [&](Error e, QJsonObject r) { QVERIFY(!e); detailRes = r; detailDone = true; });
+        QTRY_VERIFY(detailDone);
+        QVERIFY(!detailRes["destinationRemoved"].toBool());
+
+        QJsonObject prepRes;
+        bool prepDone = false;
+        history.prepareDelete({QStringLiteral("h-u2")}, [&](Error e, QJsonObject r) { QVERIFY(!e); prepRes = r; prepDone = true; });
+        QTRY_VERIFY(prepDone);
+        const auto target = prepRes["targets"].toArray().first().toObject();
+        QVERIFY(!target["destinationRemoved"].toBool());
+        QCOMPARE(target["currentProfileId"].toString(), QStringLiteral("new-u2"));
+
+        // Confirm actual HistoryService deletion through the re-added destination!
+        QString delOpId;
+        bool delStarted = false;
+        history.deleteConfirmed({QStringLiteral("h-u2")}, prepRes["acknowledgement"].toString(),
+                                [&](Error e, QJsonObject r) { QVERIFY(!e); delOpId = r["deleteOperationId"].toString(); delStarted = true; });
+        QTRY_VERIFY(delStarted);
+        QVERIFY(!delOpId.isEmpty());
+        const auto inspectDel = [&]() {
+            QJsonObject out;
+            QEventLoop l;
+            history.inspectDelete(delOpId, [&](Error, QJsonObject r) { out = r; l.quit(); });
+            l.exec();
+            return out;
+        };
+        QJsonObject finalDel;
+        QTRY_VERIFY_WITH_TIMEOUT(([&] {
+            finalDel = inspectDel();
+            return finalDel["state"].toString() == QLatin1String("completed");
+        }()), 15000);
+        QCOMPARE(finalDel["items"].toArray().first().toObject()["status"].toString(), QStringLiteral("removed"));
     }
 };
 

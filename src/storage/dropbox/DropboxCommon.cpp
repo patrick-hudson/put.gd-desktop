@@ -224,6 +224,16 @@ QByteArray computeContentHash(QByteArrayView data) {
     return overall.result().toHex().toLower();
 }
 
+QString appNamespaceHash(const QString& appKey) {
+    const QString trimmed = appKey.trimmed();
+    if (trimmed.isEmpty()) return {};
+    const QByteArray digest =
+        QCryptographicHash::hash(QByteArray("putgd-dropbox-app:") + trimmed.toUtf8(), QCryptographicHash::Sha256)
+            .toHex()
+            .toLower();
+    return QStringLiteral("sha256:") + QString::fromLatin1(digest.left(32));
+}
+
 bool scopeSatisfiesRequired(const QString& scopeText) {
     const QStringList granted = scopeText.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
     for (const auto& req : requiredScopes()) {
@@ -266,7 +276,7 @@ bool authUrlAllowed(const QUrl& url, const QJsonObject& settings) {
            !query.queryItemValue(QStringLiteral("code_challenge"), QUrl::FullyDecoded).isEmpty();
 }
 
-std::optional<OAuthSession> parseOAuthSessionJson(const QString& jsonText) {
+std::optional<OAuthSession> parseOAuthSessionJson(const QString& jsonText, bool allowMissingAccount) {
     if (jsonText.trimmed().isEmpty()) return std::nullopt;
     QJsonParseError parse;
     const auto doc = QJsonDocument::fromJson(jsonText.toUtf8(), &parse);
@@ -284,7 +294,7 @@ std::optional<OAuthSession> parseOAuthSessionJson(const QString& jsonText) {
     out.accountName = obj["accountName"].toString();
     out.apiOrigin = obj["apiOrigin"].toString();
     if (out.refreshToken.isEmpty() || out.appKey.isEmpty() || out.tokenUri.isEmpty() ||
-        out.accountId.isEmpty() || out.apiOrigin.isEmpty()) {
+        (!allowMissingAccount && out.accountId.isEmpty()) || out.apiOrigin.isEmpty()) {
         return std::nullopt;
     }
     return out;

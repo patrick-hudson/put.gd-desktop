@@ -818,6 +818,15 @@ private slots:
    if(f.toObject()["path"].toString()=="/AccountA")leakedFolder=true;
   QVERIFY(!leakedFolder);
 
+  // Stored OAuth session without saved account metadata still presents as signed in (U3).
+  dropboxPanel->setStored(false,true,true);
+  const auto recovered=dropboxPanel->state();
+  QCOMPARE(recovered["sessionStored"].toBool(),true);
+  QCOMPARE(recovered["account"].toString(),QString("Signed in"));
+  QCOMPARE(recovered["actions"].toObject()["signOut"].toBool(),true);
+  QCOMPARE(recovered["actions"].toObject()["refreshFolders"].toBool(),true);
+  dropboxPanel->setStored(false,false,true);
+
   // MainWindow capture buttons accept explicit publicationMode: "private" for Dropbox.
   auto doc=service.document();
   auto profiles=doc["profiles"].toArray();
