@@ -93,7 +93,7 @@ struct PaddleOptions {
  struct TestHooks {
   std::function<void(const std::atomic<bool>* cancel)> onWarmBeforeDetSession;
   std::function<void()> onWarmDone;
-  std::function<void()> onRecJoinWatchdogArmed;
+  std::function<void(bool asyncTimerActive, bool cancelAlreadySet)> onRecJoinWatchdogArmed;
   std::function<void(const std::atomic<bool>* cancel)> onRecPreloadBeforeSession;
   std::function<void(const std::atomic<bool>* timedOut)> onBeforeDetRun;
   std::function<void(bool terminatedOk)> onDetRunTerminated;

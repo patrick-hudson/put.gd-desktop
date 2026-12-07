@@ -752,6 +752,7 @@ public:
  DeadlineWatchdog& operator=(const DeadlineWatchdog&) = delete;
 
  bool armed() const noexcept { return armed_; }
+ bool asyncArmed() const noexcept { return thread_.joinable(); }
 
  void stop() {
   {
@@ -2546,7 +2547,8 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
     return out;
    }
    if (options_.testHooks && options_.testHooks->onRecJoinWatchdogArmed) {
-    options_.testHooks->onRecJoinWatchdogArmed();
+    options_.testHooks->onRecJoinWatchdogArmed(recJoinWatch.asyncArmed(),
+                                               cancelRecPreload.load(std::memory_order_acquire));
    }
    if (recPreloadThread.joinable()) recPreloadThread.join();
   }

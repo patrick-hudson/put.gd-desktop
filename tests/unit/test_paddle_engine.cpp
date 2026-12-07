@@ -1036,17 +1036,24 @@ private slots:
    }
 
    // 2. Mid-recPreload cancellation: preWarm finishes BEFORE the budget starts,
-   //    then det runs (~2 ms), recJoinWatch is armed (proving the budget did NOT
-   //    expire before the join watchdog), and recJoinWatch signals cancelRecPreload
-   //    during recPreloadThread.join() (Sol Round 4 #2).
+   //    then det runs (~2 ms), recJoinWatch spawns its asynchronous timer thread
+   //    with cancelRecPreload still false (distinguishing async cancellation from
+   //    synchronous expiry), and the async watchdog signals cancelRecPreload
+   //    during recPreloadThread.join() (Sol Round 4 #2, Round 5).
    {
     std::atomic<bool> warmDone{false};
     std::atomic<bool> recJoinArmed{false};
+    std::atomic<bool> recJoinAsyncTimer{false};
+    std::atomic<bool> recCancelFalseAtArm{false};
     std::atomic<bool> recEntered{false};
     std::atomic<bool> recSawCancelAfterArm{false};
     PaddleOptions::TestHooks hooks;
     hooks.onWarmDone = [&] { warmDone.store(true, std::memory_order_release); };
-    hooks.onRecJoinWatchdogArmed = [&] { recJoinArmed.store(true, std::memory_order_release); };
+    hooks.onRecJoinWatchdogArmed = [&](bool asyncTimerActive, bool cancelAlreadySet) {
+     recJoinAsyncTimer.store(asyncTimerActive, std::memory_order_release);
+     recCancelFalseAtArm.store(!cancelAlreadySet, std::memory_order_release);
+     recJoinArmed.store(true, std::memory_order_release);
+    };
     hooks.onRecPreloadBeforeSession = [&](const std::atomic<bool>* cancel) {
      recEntered.store(true, std::memory_order_release);
      const bool cancelled = waitUntil([&] {
@@ -1063,7 +1070,7 @@ private slots:
     QVERIFY2(waitUntil([&] { return warmDone.load(std::memory_order_acquire); }),
              "preWarm() did not finish before recPreload test");
     JobOptions tightRecJob = multiJobOpts;
-    tightRecJob.budgetMs = 200; // Warm is done; det takes ~2 ms, so recJoinWatch arms with >150 ms margin.
+    tightRecJob.budgetMs = 300; // Warm is done; det takes ~2 ms, so recJoinWatch arms asynchronously with ~290 ms margin.
     BackendInput recIn;
     recIn.image = multiCanvas.greyView();
     recIn.options = &tightRecJob;
@@ -1073,6 +1080,10 @@ private slots:
              "recPreload did not reach onRecPreloadBeforeSession");
     QVERIFY2(recJoinArmed.load(std::memory_order_acquire),
              "budget expired before recJoinWatch was installed");
+    QVERIFY2(recJoinAsyncTimer.load(std::memory_order_acquire),
+             "recJoinWatch expired synchronously instead of running its async timer thread");
+    QVERIFY2(recCancelFalseAtArm.load(std::memory_order_acquire),
+             "cancelRecPreload was already set before recJoinWatch fired asynchronously");
     QVERIFY2(recSawCancelAfterArm.load(std::memory_order_acquire),
              "recJoinWatch did not signal cancelRecPreload after arming");
     QVERIFY2(recOut.error.isEmpty(), qPrintable(recOut.error));
