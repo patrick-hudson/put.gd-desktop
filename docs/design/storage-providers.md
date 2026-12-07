@@ -538,17 +538,24 @@ pool `http://127.0.0.1:45821/callback`..`45824/callback`, validates `peerAddress
 generates a 32-byte OpenSSL `RAND_bytes` PKCE verifier (`S256`) and `state` (compared with
 `CRYPTO_memcmp`), opens Dropbox's authorization page with `token_access_type=offline` and the
 least-privilege scopes `account_info.read files.metadata.read files.content.write sharing.read
-sharing.write` (never `files.content.read`), keeps the listener alive on stray probes or invalid
+sharing.write` (never `files.content.read`)—the `signIn` event's authorization URL intentionally
+includes the public-client App key in OAuth's `client_id` parameter while never exposing refresh
+tokens, access tokens, or authorization codes—keeps the listener alive on stray probes or invalid
 `state`, verifies every required scope is present whenever the token response includes a nonempty
 `scope` string, exchanges the code using the exact redirect URI, and fetches
 `/2/users/get_current_account` (`account_id`, `name.display_name`, `email`) to bind the session to
 `(accountId, appKey, apiOrigin)`. If `get_current_account` fails after the token exchange
-succeeds, the worker returns a `partialSession` separately from usable sessions so
-`DropboxProvider` attempts remote grant revocation and explicitly reports `details.grantRevoked`.
+succeeds, the worker returns a `partialSession` (retaining any `account_id` returned by
+`/oauth2/token`) separately from usable sessions so `DropboxProvider` preserves matching saved or
+shared grants (handling unresolved identity conservatively) and otherwise attempts remote grant
+revocation, explicitly reporting `details.grantRevoked` (and `details.sharedGrantPreserved` when
+kept).
 
 `DropboxProvider` carries the full credential-lifecycle and concurrency hardening from #2349:
-per-credential serialized token refresh and sign-out coordination (`CoordTable`), worker-admission
-revalidation of the cached credential generation and `oauthSessionJson` coordinated with sign-out,
+per-credential serialized token refresh, admitted-operation tracking, and sign-out coordination
+(`CoordTable`), atomic worker admission under `CoordTable` that revalidates the cached credential
+generation and `oauthSessionJson` before launching a worker while sign-out waits for active
+refreshes and already-admitted operations to settle,
 generation-matched session adoption and pre-write `credential_stale` rebase retries via
 `CredentialStore::updateIfGeneration`, `DestinationStatus::keychainWritten` marking on successful
 `connectAccount`, conditional client-only App key saves in `SetupService`, per-credential
@@ -557,13 +564,16 @@ expired-access-token refresh using the session's bound `appKey` prior to `POST /
 (treating `invalid_grant` as already revoked), shared-grant preservation and atomic
 credential-reference detachment (`detachProfileInDocument`) when another saved Dropbox destination
 shares the same grant or local keychain reference, pre-worker-launch credential-binding re-checks,
-non-secret `appNamespace` (salted SHA-256 hash of `appKey`) binding on upload checkpoints and
+non-secret `appNamespace` (salted SHA-256 hash of `appKey`) binding captured on accepted
+destinations (`Destination::binding`), object references, resumable upload journals, and
 receipts, and receipt-aware re-added destination resolution (`servingProfileForReceipt` /
 `Settings::profileForDestination`, matching `folderPath` case-insensitively, including the empty
 `""` App folder root) across History deletion, link-sharing, and **Unlock saved credentials**. The
 worker scrubs App keys and OAuth tokens with `OPENSSL_cleanse` before exiting. `diagnosticSettings`
 reports only non-secret flags (`accountSet`, `subfolderSet`, `isAppFolderRoot`, `shareByDefault`,
-`customApiUrl`, `builtInOAuthClient`) and timeouts.
+`customApiUrl`, `builtInOAuthClient`) and timeouts, where `folderPath == ""` reports
+`isAppFolderRoot: true` / `subfolderSet: false` and a nonempty `folderPath` reports
+`isAppFolderRoot: false` / `subfolderSet: true`.
 
 **Transfers, folders, sharing and deletion.** Authenticated API requests accept only
 `https://api.dropboxapi.com` / `https://content.dropboxapi.com` (or a literal loopback HTTP fixture
@@ -578,28 +588,37 @@ non-ASCII UTF-16 code units escaped as `\uXXXX`. Uploads are create-only (`condi
 `unsupported_capability`), and `capabilities().settlesUploads` is `true` so confirmed collisions
 are handled as foreign without adopting an identical pre-existing file. Because Dropbox carries no
 publication-ownership metadata, `reconcile` after an interrupted upload returns `missing` when
-absent, `foreign` when size or `content_hash` differs, and `unknown` (never `own`) when a matching
-file exists. Uploads up to 150 MiB use single-shot `POST /2/files/upload`; larger files use
+absent, `foreign` when size or `content_hash` differs, and `unknown` with error
+`publication_unknown` (never `own`) when a matching file exists. Uploads up to 150 MiB use single-shot `POST /2/files/upload`; larger files use
 durable-checkpointed resumable `POST /2/files/upload_session/{start,append_v2,finish}` in 4 MiB-aligned
 chunks with 0-byte offset probing and `incorrect_offset` recovery (handling both `append_v2`'s
 top-level `incorrect_offset` and `finish`'s nested `lookup_failed.incorrect_offset`, and stopping
 with `unknown` on any failed durable checkpoint acknowledgement). Persisted receipts record
 `fileId`, `rev` (and `concurrencyToken`), `name`, `folderPath`, `pathDisplay`, `pathLower`,
 `accountId`, `appNamespace`, `size`, `contentHash` (Dropbox's 4 MiB block-wise `content_hash`),
-and `sha256`. Public sharing runs through `POST /2/sharing/create_shared_link_with_settings`
-(`requested_visibility: "public"`) addressed by the immutable `fileId`, validating returned link
-metadata (`id`/`rev`), recovering from `shared_link_already_exists` via
-`POST /2/sharing/list_shared_links` (`direct_only: true`), preserving `create_intent` and returning
-`unknown` on ambiguous responses (such as HTTP 5xx or unconfirmed revocation of a non-public link),
-and revoking via `POST /2/sharing/revoke_shared_link`. History deletion checkpoints `delete_intent`
+and `sha256`. Sharing and conditional deletion require an immutable Dropbox `fileId` (`id:…`) and
+revision (path-only receipts are rejected as unsupported). Public sharing runs through
+`POST /2/sharing/create_shared_link_with_settings` (`requested_visibility: "public"`) addressed by
+the immutable `fileId`, fail-closed link metadata validation (`id` must match, and `rev` must match
+or be confirmed via a post-mutation immutable-ID `get_metadata` check when omitted), recovering from
+`shared_link_already_exists` via strictly validated `POST /2/sharing/list_shared_links`
+(`direct_only: true`), preserving `create_intent` and returning `unknown` on ambiguous responses
+(such as HTTP 5xx, malformed/incomplete link listings, or unconfirmed revocation of a non-public
+link), and revoking via `POST /2/sharing/revoke_shared_link` after verifying link identity. History deletion checkpoints `delete_intent`
 durably and sends `POST /2/files/delete_v2` addressed by the immutable `fileId` with `parent_rev`
 from the receipt, giving true server-side atomic conditional deletion (`path_lookup/not_found` →
-`already_missing` on an initial attempt or `removed` when a prior `delete_intent` exists; `rev`
-mismatch → `changed`). `testDestination` verifies both shared mode (upload, ID-addressed share
-create/verify, anonymous reachability check, share revoke, atomic `parent_rev` delete) and private
-mode (upload and atomic `parent_rev` delete); if an upload, checkpoint, or delete step fails
-mid-test, `cleanupStatus` reports `unknown` or `unconfirmed` and a synthetic test file may remain
-in Dropbox.
+`already_missing` on an initial worker attempt, or `removed` when retrying the existing worker
+deletion attempt after a prior `delete_intent` checkpoint; History's read-only reconciliation
+through a replacement destination may still report `already_missing` even when a prior checkpoint
+exists; `rev` mismatch → `changed`). `testDestination` verifies both shared mode (upload,
+ID-addressed share create/verify, anonymous reachability check, best-effort share-revoke attempt
+without independent confirmation, and atomic `parent_rev` delete; returning `shareTested: true`,
+`shareVerified`, `publicReachable`, and `cleanupStatus`) and private mode (upload and atomic
+`parent_rev` delete; returning `shareTested: false` and `cleanupStatus`, with Settings reporting
+only that upload and cleanup passed). A pre-upload failure (such as a failed initial
+`synthetic_upload_intent` checkpoint) omits `cleanupStatus`; if a failure happens once upload has
+started or during cleanup, `cleanupStatus` reports `unknown` or `unconfirmed` and a synthetic test
+file may remain in Dropbox.
 
 ## Google Drive
 

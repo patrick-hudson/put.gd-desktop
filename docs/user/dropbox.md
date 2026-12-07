@@ -42,12 +42,15 @@ custom app's own App folder.
      link and leaves the clipboard unchanged.
 6. Press **Test upload and link** (shown as **Test upload** when **Keep private** is selected).
    When **Create a share link** is selected, put.gd uploads a synthetic file, creates and verifies
-   a public share link, checks anonymous reachability without signing in, revokes the test share
-   link, and attempts atomic `parent_rev` deletion of the test file. When **Keep private** is
-   selected, the test skips share-link creation and verifies private upload and conditional
-   cleanup. If an upload, checkpoint, or cleanup step fails mid-test, `cleanupStatus` is reported
-   as `unknown` or `unconfirmed` and you should check your Dropbox App folder for any remaining
-   `putgd-test-*` file.
+   a public share link, checks anonymous reachability without signing in, attempts to revoke the
+   test share link, and attempts atomic `parent_rev` deletion of the test file (returning
+   `shareTested: true`, `shareVerified`, `publicReachable`, and `cleanupStatus`). When **Keep
+   private** is selected, the test skips share-link creation (`shareTested: false`) and verifies
+   private upload and conditional cleanup (Settings reports only that upload and cleanup passed).
+   A failure before the synthetic upload begins (such as an initial checkpoint failure) leaves no
+   remote file and omits `cleanupStatus`; if a failure occurs once upload has started or during
+   cleanup, `cleanupStatus` is reported as `unknown` or `unconfirmed` and you should check your
+   Dropbox App folder for any remaining `putgd-test-*` file.
 
 ## Scope, accounts and signing out
 
@@ -111,8 +114,11 @@ custom app's own App folder.
   `POST /2/files/delete_v2` addressed by the immutable `fileId` with the receipt's `parent_rev`.
   Dropbox enforces `parent_rev` atomically on the server: if the file was modified externally,
   Dropbox rejects the delete and put.gd reports `changed` without deleting it; if the file is
-  missing (`path_lookup/not_found`), put.gd reports `already_missing` on an initial deletion or
-  `removed` when retrying after a previously saved `delete_intent` checkpoint.
+  missing (`path_lookup/not_found`), the worker reports `already_missing` on an initial deletion
+  or `removed` when retrying the same worker deletion attempt after a previously saved
+  `delete_intent` checkpoint. (When History reconciles an interrupted deletion read-only through a
+  replacement destination, a missing file may still be reported as `already_missing` even if an
+  earlier checkpoint existed.)
 - **Removed and re-added destinations:** If you remove a Dropbox destination and later add a
   replacement for the same Dropbox account, API endpoint, and App folder path (including the empty
   `""` App folder root, matched case-insensitively), new History deletions, share-link actions

@@ -416,8 +416,9 @@ or session reference (keychain default `putgd/gcs/<profile id>`) to one named se
 `https://api.dropboxapi.com` with default port 443 and empty or `/` path, or literal loopback HTTP
 `127.0.0.1` / `::1` / `localhost` for offline tests—empty is invalid), `accountId` (stable Dropbox
 `account_id` such as `dbid:...`, empty when signed out), `accountName` (display label shown as
-Signed in as, never used for API requests), `folderPath` (`""` for the App folder root
-`/Apps/put.gd`, or a validated `/Subfolder` path inside the App folder, matched case-insensitively),
+Signed in as, never used for API requests), `folderPath` (`""` for the App folder root—`/Apps/put.gd`
+in official builds, or the custom app's dedicated folder when configured with App folder access—or a
+validated `/Subfolder` path inside it, matched case-insensitively),
 `folderName` (display label for the chosen folder), `shareByDefault` (boolean, default `true`),
 `connectTimeoutMs` (1,000–120,000, default 10,000), and `requestTimeoutMs` (1,000–3,600,000,
 default 600,000). Credentials use `CredentialStore` (keychain default `putgd/dropbox/<profile id>`,
