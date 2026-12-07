@@ -678,8 +678,8 @@ Alongside Tesseract (the built-in default), `putgd-ocr` supports an optional pur
     model pack is missing, corrupt or unsafe, recognition never silently falls back to
     Tesseract and the pre-upload sensitive-text check never silently reports clean:
     `capabilities.text` reports `engine_unavailable` for `ort_missing`, `model_missing`,
-    `model_unsafe`, and `model_corrupt` (size/type mismatches or corruption already recorded
-    by verification), and recognition itself fails explicitly with `engine_unavailable`
+    `model_unsafe`, and `model_corrupt` (incomplete packs, per-file validation failures, or
+    corruption already recorded by verification), and recognition itself fails explicitly with `engine_unavailable`
     (`details.engine: "paddle"`, with optional `details.reason`: `ort_missing`,
     `model_missing`, `model_corrupt`, or `model_unsafe`; `TextJob` omits `details.reason`
     when model verification passes or is inconclusive yet engine/ORT initialization still fails),
