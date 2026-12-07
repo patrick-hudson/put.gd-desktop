@@ -81,7 +81,10 @@ public:
  // finish loading their open directory before atomic pack swap or deletion
  // unlinks previous files (Sol S2). Waits up to `timeoutMs` (polling `isCancelled`
  // when provided) before failing with `ocr_model_busy` or `cancelled`.
- bool acquireReaderFence(Error& error, int timeoutMs = 15000, const std::function<bool()>& isCancelled = {});
+ bool acquireReaderFence(Error& error,
+                         int timeoutMs = 15000,
+                         const std::function<bool()>& isCancelled = {},
+                         const std::function<void()>& onContended = {});
  void releaseReaderFence();
  void release();
  bool locked() const { return lockFd_ >= 0; }
@@ -142,7 +145,8 @@ Status inspect(const QString& directory,
                bool verifyHashes = false,
                const Pack& pack = defaultPack(),
                const std::function<bool()>& isCancelled = {},
-               int lockTimeoutMs = -1);
+               int lockTimeoutMs = -1,
+               const std::function<void()>& onLockContended = {});
 
 // Remove any stale put.gd-owned staging directories left by an interrupted
 // download, ONLY while holding an exclusive cross-process ModelLock (Sol S3/S4).

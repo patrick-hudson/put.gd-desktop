@@ -23,6 +23,7 @@ struct OcrModelDownloadOptions {
  bool failPublicationForTesting = false;
  bool failExchangeForTesting = false;
  bool failSentinelWriteForTesting = false;
+ std::function<void()> onReaderFenceContendedForTesting;
  std::function<void()> beforeExchangeForTesting;
  int readerFenceTimeoutMs = 15000;
  std::shared_ptr<std::atomic_bool> cancel;

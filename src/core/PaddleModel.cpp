@@ -610,11 +610,15 @@ void ModelLock::release() {
  leafName_.clear();
 }
 
-bool ModelLock::acquireReaderFence(Error& error, int timeoutMs, const std::function<bool()>& isCancelled) {
+bool ModelLock::acquireReaderFence(Error& error,
+                                   int timeoutMs,
+                                   const std::function<bool()>& isCancelled,
+                                   const std::function<void()>& onContended) {
  error = {};
 #ifndef Q_OS_LINUX
  Q_UNUSED(timeoutMs);
  Q_UNUSED(isCancelled);
+ Q_UNUSED(onContended);
  error = {QStringLiteral("ocr_model_unsupported"), QStringLiteral("PaddleOCR model management is only available on Linux."), {}};
  return false;
 #else
@@ -640,6 +644,7 @@ bool ModelLock::acquireReaderFence(Error& error, int timeoutMs, const std::funct
   return false;
  }
  const QDeadlineTimer deadline(qMax(0, timeoutMs));
+ bool notifiedContended = false;
  while (true) {
   if (isCancelled && isCancelled()) {
    error = {QStringLiteral("cancelled"), QStringLiteral("Model operation cancelled."), {}};
@@ -650,6 +655,10 @@ bool ModelLock::acquireReaderFence(Error& error, int timeoutMs, const std::funct
   if (errno != EWOULDBLOCK && errno != EAGAIN) {
    error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't acquire the PaddleOCR model reader fence."), {}};
    return false;
+  }
+  if (onContended && !notifiedContended) {
+   notifiedContended = true;
+   onContended();
   }
   if (deadline.hasExpired()) {
    error = {QStringLiteral("ocr_model_busy"), QStringLiteral("PaddleOCR text recognition is currently reading the model pack; try again in a moment."), {}};
@@ -820,7 +829,12 @@ bool directoryHasOnlyPackFiles(int dirFd, const Pack& pack, QString* unexpected)
 #endif
 }
 
-Status inspect(const QString& directory, bool verifyHashes, const Pack& pack, const std::function<bool()>& isCancelled, int lockTimeoutMs) {
+Status inspect(const QString& directory,
+               bool verifyHashes,
+               const Pack& pack,
+               const std::function<bool()>& isCancelled,
+               int lockTimeoutMs,
+               const std::function<void()>& onLockContended) {
  Status out;
  out.totalBytes = pack.totalBytes();
 #ifndef Q_OS_LINUX
@@ -828,6 +842,7 @@ Status inspect(const QString& directory, bool verifyHashes, const Pack& pack, co
  Q_UNUSED(verifyHashes);
  Q_UNUSED(isCancelled);
  Q_UNUSED(lockTimeoutMs);
+ Q_UNUSED(onLockContended);
  out.state = QStringLiteral("missing");
  for (const auto& f : pack.files) out.missingFiles.append(f.fileName);
  return out;
@@ -895,6 +910,7 @@ Status inspect(const QString& directory, bool verifyHashes, const Pack& pack, co
   const int effectiveTimeoutMs = lockTimeoutMs >= 0 ? lockTimeoutMs : (verifyHashes ? 5000 : 250);
   const QDeadlineTimer deadline(qMax(0, effectiveTimeoutMs));
   bool locked = false;
+  bool notifiedContended = false;
   while (true) {
    if (isCancelled && isCancelled()) {
     out.state = QStringLiteral("unsafe");
@@ -907,6 +923,10 @@ Status inspect(const QString& directory, bool verifyHashes, const Pack& pack, co
    }
    if (errno == EINTR) continue;
    if (errno != EWOULDBLOCK && errno != EAGAIN) break;
+   if (onLockContended && !notifiedContended) {
+    notifiedContended = true;
+    onLockContended();
+   }
    if (deadline.hasExpired()) break;
    QThread::msleep(5);
   }

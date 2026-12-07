@@ -490,7 +490,7 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
   // Sol S2: wait for any in-progress OCR reader holding `LOCK_SH` on the
   // existing model directory to finish loading before atomically swapping and
   // unlinking the previous pack.
-  if (!lock.acquireReaderFence(error, options.readerFenceTimeoutMs, isCancelled)) {
+  if (!lock.acquireReaderFence(error, options.readerFenceTimeoutMs, isCancelled, options.onReaderFenceContendedForTesting)) {
    paddleModel::cleanStaleStagingLocked(lock, pack);
    return {};
   }

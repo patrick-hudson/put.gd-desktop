@@ -83,9 +83,9 @@ void OcrModelService::shutdown() {
  for (const auto& fn : probeWaiters) {
   if (fn) fn();
  }
- const auto queuedVerifies = std::exchange(verifyQueue_, {});
- for (auto& item : queuedVerifies) {
-  if (item.onDone) item.onDone({});
+ const auto queuedVerifies = std::exchange(queuedVerifyWaiters_, {});
+ for (auto& fn : queuedVerifies) {
+  if (fn) fn({});
  }
  const auto waiting = std::exchange(cancelReplies_, {});
  for (const auto& r : waiting) {
@@ -282,15 +282,29 @@ QJsonObject OcrModelService::status(bool verifyHashes) const {
 }
 
 void OcrModelService::enqueueBackgroundVerify(quint64 generation, std::function<void(const paddleModel::Status&)> onDone) {
- verifyQueue_.append({generation, std::move(onDone)});
+ // Sol R8 #1: coalesce all waiting callers for the same generation into a single
+ // pending verification pass (at most 1 in-flight + 1 queued pass), bounding
+ // every caller's worst-case wait to 2 * verifyLockTimeoutMs_ while keeping
+ // passes strictly serialized and fresh for callers arriving during an active run.
+ if (!queuedVerifyWaiters_.isEmpty() && queuedVerifyGeneration_ != generation) {
+  const auto stale = std::exchange(queuedVerifyWaiters_, {});
+  for (auto& fn : stale) {
+   if (fn) fn({});
+  }
+ }
+ queuedVerifyGeneration_ = generation;
+ queuedVerifyWaiters_.append(std::move(onDone));
  pumpBackgroundVerify();
 }
 
 void OcrModelService::pumpBackgroundVerify() {
- while (!verifyInFlight_ && !verifyQueue_.isEmpty()) {
-  auto next = verifyQueue_.takeFirst();
-  if (shutdownCancel_->load() || next.generation != verificationGeneration_) {
-   if (next.onDone) next.onDone({});
+ while (!verifyInFlight_ && !queuedVerifyWaiters_.isEmpty()) {
+  const quint64 batchGen = queuedVerifyGeneration_;
+  auto batch = std::exchange(queuedVerifyWaiters_, {});
+  if (shutdownCancel_->load() || batchGen != verificationGeneration_) {
+   for (auto& fn : batch) {
+    if (fn) fn({});
+   }
    continue;
   }
   verifyInFlight_ = true;
@@ -304,11 +318,14 @@ void OcrModelService::pumpBackgroundVerify() {
       [dir, pack, result, cancelFlag, lockTimeoutMs] {
        *result = paddleModel::inspect(dir, true, pack, [cancelFlag] { return cancelFlag->load(); }, lockTimeoutMs);
       },
-      [guard, result, onDone = std::move(next.onDone)]() mutable {
+      [guard, result, batch = std::move(batch)]() mutable {
+       if (!guard) return;
+       for (auto& fn : batch) {
+        if (fn) fn(*result);
+       }
        if (!guard) return;
        guard->verifyInFlight_ = false;
-       if (onDone) onDone(*result);
-       if (guard && !guard->shutdownCancel_->load()) guard->pumpBackgroundVerify();
+       if (!guard->shutdownCancel_->load()) guard->pumpBackgroundVerify();
       });
   return;
  }
