@@ -262,8 +262,8 @@ kernel `7.3.6-11-omarchy`, GStreamer `1.28.9-3`, OpenSSL `4.1.1-1`, greetd
 
 | Item | Verified value |
 | --- | --- |
-| Target S3 image key | `linux/omarchy-hyprland-20261206/omarchy-hyprland-20261206.qcow2.zst` (staged on `f44` at `~/work/tmp/omarchy-20261206-s3/`; S3 upload pending refreshed `aws login`) |
-| Target S3 sidecars | Same prefix: `omarchy-hyprland-20261206.manifest.json`, `sidecars/known_hosts`, `sidecars/golden-boot-verify.png` |
+| S3 image key | `linux/omarchy-hyprland-20261206/omarchy-hyprland-20261206.qcow2.zst` (`GLACIER_IR`, SSE-S3, uploaded directly from `f44` on 2026-12-06 via batched presigned multipart URLs, ETag `"92bc75fa70df0bcc146f339fae8749db-202"`) |
+| S3 sidecars | Same prefix (`STANDARD`, SSE-S3): `omarchy-hyprland-20261206.manifest.json`, `sidecars/known_hosts`, `sidecars/golden-boot-verify.png` |
 | Image SHA-256 | `3ba13d403f69b6dfa83296fe997da4135d44e9a15bc42b4b3ab1bbbf5051f202` |
 | Compressed SHA-256 | `ca80c1c890bf59efd9dddce3c9eba0f3c5a15d1e79b1a2e4487a0244d65aeda6` (`zstd --long=27`) |
 | Image / compressed / virtual bytes | 13,763,608,576 / 13,551,892,507 / 51,539,607,552 |
