@@ -92,8 +92,12 @@ struct PaddleOptions {
  // Always nullptr in production.
  struct TestHooks {
   std::function<void(const std::atomic<bool>* cancel)> onWarmBeforeDetSession;
+  std::function<void()> onWarmDone;
+  std::function<void()> onRecJoinWatchdogArmed;
   std::function<void(const std::atomic<bool>* cancel)> onRecPreloadBeforeSession;
   std::function<void(const std::atomic<bool>* timedOut)> onBeforeDetRun;
+  std::function<void(bool terminatedOk)> onDetRunTerminated;
+  std::function<void(bool runSucceeded)> onDetRunResult;
   bool failRunOptionsCreate = false;
  };
  const TestHooks* testHooks = nullptr;

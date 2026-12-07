@@ -704,11 +704,13 @@ public:
                   int budgetMs,
                   std::chrono::steady_clock::time_point startedAt,
                   std::atomic<bool>* truncatedFlag = nullptr,
-                  std::atomic<bool>* stopFlag = nullptr)
+                  std::atomic<bool>* stopFlag = nullptr,
+                  const std::function<void(bool)>* onFired = nullptr)
      : api_(api),
        targets_(std::move(targets)),
        truncatedFlag_(truncatedFlag),
-       stopFlag_(stopFlag) {
+       stopFlag_(stopFlag),
+       onFired_(onFired) {
   if (budgetMs <= 0) {
    armed_ = true;
    return;
@@ -764,13 +766,20 @@ public:
 
 private:
  void fireTerminate() noexcept {
-  if (truncatedFlag_) truncatedFlag_->store(true, std::memory_order_release);
-  if (stopFlag_) stopFlag_->store(true, std::memory_order_release);
+  bool allTerminated = api_ != nullptr && !targets_.empty();
   if (api_) {
    for (OrtRunOptions* opt : targets_) {
-    if (opt) {
-     (void)checkStatus(api_, api_->RunOptionsSetTerminate(opt));
+    if (!opt || !checkStatus(api_, api_->RunOptionsSetTerminate(opt))) {
+     allTerminated = false;
     }
+   }
+  }
+  if (truncatedFlag_) truncatedFlag_->store(true, std::memory_order_release);
+  if (stopFlag_) stopFlag_->store(true, std::memory_order_release);
+  if (onFired_ && *onFired_) {
+   try {
+    (*onFired_)(allTerminated);
+   } catch (...) {
    }
   }
  }
@@ -779,6 +788,7 @@ private:
  std::vector<OrtRunOptions*> targets_;
  std::atomic<bool>* truncatedFlag_ = nullptr;
  std::atomic<bool>* stopFlag_ = nullptr;
+ const std::function<void(bool)>* onFired_ = nullptr;
  std::mutex mu_;
  std::condition_variable cv_;
  bool done_ = false;
@@ -2089,6 +2099,9 @@ std::unique_ptr<PaddleEngine::WarmState> PaddleEngine::prepareWarmState(const st
   return st;
  }
  st->ok = true;
+ if (options_.testHooks && options_.testHooks->onWarmDone) {
+  options_.testHooks->onWarmDone();
+ }
  return st;
 }
 
@@ -2422,7 +2435,11 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
    bool detRunOk = false;
    {
     std::vector<OrtRunOptions*> targets{runOpts.get()};
-    DeadlineWatchdog detWatch(api, std::move(targets), jobOpts.budgetMs, input.startedAt, &detTimedOut);
+    const std::function<void(bool)>* onDetFired =
+        (options_.testHooks && options_.testHooks->onDetRunTerminated)
+            ? &options_.testHooks->onDetRunTerminated
+            : nullptr;
+    DeadlineWatchdog detWatch(api, std::move(targets), jobOpts.budgetMs, input.startedAt, &detTimedOut, nullptr, onDetFired);
     if (jobOpts.budgetMs > 0 && !detWatch.armed()) {
      out.error = QStringLiteral("engine_unavailable");
      return out;
@@ -2431,6 +2448,9 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
      options_.testHooks->onBeforeDetRun(&detTimedOut);
     }
     detRunOk = checkStatus(api, api->Run(warm->detSession.get(), runOpts.get(), inNames, inVals, 1, outNames, 1, &rawOutVal)) && rawOutVal;
+    if (options_.testHooks && options_.testHooks->onDetRunResult) {
+     options_.testHooks->onDetRunResult(detRunOk);
+    }
    }
    if (!detRunOk) {
     if (detTimedOut.load(std::memory_order_acquire) || budgetExpired(jobOpts.budgetMs, input.startedAt)) {
@@ -2524,6 +2544,9 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
     if (recPreloadThread.joinable()) recPreloadThread.join();
     out.error = QStringLiteral("engine_unavailable");
     return out;
+   }
+   if (options_.testHooks && options_.testHooks->onRecJoinWatchdogArmed) {
+    options_.testHooks->onRecJoinWatchdogArmed();
    }
    if (recPreloadThread.joinable()) recPreloadThread.join();
   }

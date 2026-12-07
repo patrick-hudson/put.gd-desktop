@@ -190,13 +190,21 @@ class Run(unittest.TestCase):
             oracle_id = fuzz.campaign_identity(make_args(None, None, data=[], oracle_only=True))
             self.assertTrue(oracle_id['oracleOnly'])
 
-            # Path aliases (e.g. via symlink) resolve identically for both
-            # campaign_identity() and driver_command().
+            # Path aliases (e.g. via symlink) resolve once and are reused by both
+            # campaign_identity() and driver_command(), even if the symlink later retargets;
+            # canonical --data paths containing ':' (PUTGD_TEXT_DATA separator) are refused (Sol Round 4 #1).
+            d_colon = root / 'tess:bad'
+            d_colon.mkdir()
+            with self.assertRaises(SystemExit):
+                fuzz.resolve_campaign_paths(make_args(None, None, data=[str(d_colon)]))
             d_alias = root / 'tess_alias'
             d_alias.symlink_to(d_fallback)
             alias_args = make_args(None, None, data=[str(d_alias)])
-            alias_id = fuzz.campaign_identity(alias_args)
-            alias_cmd = fuzz.driver_command(alias_args)
+            resolved_once = fuzz.resolve_campaign_paths(alias_args)
+            d_alias.unlink()
+            d_alias.symlink_to(mdir2)
+            alias_id = fuzz.campaign_identity(alias_args, resolved=resolved_once)
+            alias_cmd = fuzz.driver_command(alias_args, resolved_data=resolved_once[1], resolved_model=resolved_once[2])
             self.assertEqual(alias_id['data'][0][0], str(d_fallback.resolve()))
             self.assertIn(str(d_fallback.resolve()), alias_cmd)
 

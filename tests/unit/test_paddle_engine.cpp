@@ -1035,23 +1035,35 @@ private slots:
     QVERIFY(liveOut.truncated);
    }
 
-   // 2. Mid-recPreload cancellation: watchdog fires DURING recPreloadThread.join()
-   //    after det finishes while recPreload is paused before recSession creation.
+   // 2. Mid-recPreload cancellation: preWarm finishes BEFORE the budget starts,
+   //    then det runs (~2 ms), recJoinWatch is armed (proving the budget did NOT
+   //    expire before the join watchdog), and recJoinWatch signals cancelRecPreload
+   //    during recPreloadThread.join() (Sol Round 4 #2).
    {
+    std::atomic<bool> warmDone{false};
+    std::atomic<bool> recJoinArmed{false};
     std::atomic<bool> recEntered{false};
-    std::atomic<bool> recSawCancel{false};
+    std::atomic<bool> recSawCancelAfterArm{false};
     PaddleOptions::TestHooks hooks;
+    hooks.onWarmDone = [&] { warmDone.store(true, std::memory_order_release); };
+    hooks.onRecJoinWatchdogArmed = [&] { recJoinArmed.store(true, std::memory_order_release); };
     hooks.onRecPreloadBeforeSession = [&](const std::atomic<bool>* cancel) {
      recEntered.store(true, std::memory_order_release);
-     const bool cancelled = waitUntil([&] { return cancel && cancel->load(std::memory_order_acquire); });
-     recSawCancel.store(cancelled, std::memory_order_release);
+     const bool cancelled = waitUntil([&] {
+      return recJoinArmed.load(std::memory_order_acquire) &&
+             cancel && cancel->load(std::memory_order_acquire);
+     });
+     recSawCancelAfterArm.store(cancelled, std::memory_order_release);
     };
     PaddleOptions recCancelOpts = sharedOpts;
     recCancelOpts.preloadRec = true;
     recCancelOpts.testHooks = &hooks;
     PaddleEngine recCancelEngine(recCancelOpts);
+    recCancelEngine.preWarm();
+    QVERIFY2(waitUntil([&] { return warmDone.load(std::memory_order_acquire); }),
+             "preWarm() did not finish before recPreload test");
     JobOptions tightRecJob = multiJobOpts;
-    tightRecJob.budgetMs = 400; // Generous enough for ASan det init/run, then fires during recPreload join.
+    tightRecJob.budgetMs = 200; // Warm is done; det takes ~2 ms, so recJoinWatch arms with >150 ms margin.
     BackendInput recIn;
     recIn.image = multiCanvas.greyView();
     recIn.options = &tightRecJob;
@@ -1059,29 +1071,44 @@ private slots:
     const BackendOutput recOut = recCancelEngine.recognize(recIn);
     QVERIFY2(recEntered.load(std::memory_order_acquire),
              "recPreload did not reach onRecPreloadBeforeSession");
-    QVERIFY2(recSawCancel.load(std::memory_order_acquire),
-             "DeadlineWatchdog must signal cancelRecPreload during recPreload join");
+    QVERIFY2(recJoinArmed.load(std::memory_order_acquire),
+             "budget expired before recJoinWatch was installed");
+    QVERIFY2(recSawCancelAfterArm.load(std::memory_order_acquire),
+             "recJoinWatch did not signal cancelRecPreload after arming");
     QVERIFY2(recOut.error.isEmpty(), qPrintable(recOut.error));
     QVERIFY(recOut.truncated);
    }
 
-   // 3. Mid-inference cancellation: watchdog fires while det OrtRunOptions is
-   //    armed right before api->Run(), causing ORT Run() to terminate cleanly.
+   // 3. Mid-inference cancellation: preWarm finishes BEFORE the budget starts;
+   //    onBeforeDetRun waits until RunOptionsSetTerminate actually succeeds
+   //    (onDetRunTerminated(true)), and onDetRunResult independently verifies
+   //    that ORT api->Run() itself returned failure due to termination (Sol Round 4 #2).
    {
+    std::atomic<bool> warmDone{false};
     std::atomic<bool> detHookEntered{false};
-    std::atomic<bool> detSawTerminate{false};
+    std::atomic<bool> detTerminatedOk{false};
+    std::atomic<bool> detRunObserved{false};
+    std::atomic<bool> detRunSucceeded{true};
     PaddleOptions::TestHooks hooks;
-    hooks.onBeforeDetRun = [&](const std::atomic<bool>* timedOut) {
+    hooks.onWarmDone = [&] { warmDone.store(true, std::memory_order_release); };
+    hooks.onDetRunTerminated = [&](bool ok) { detTerminatedOk.store(ok, std::memory_order_release); };
+    hooks.onBeforeDetRun = [&](const std::atomic<bool>* /*timedOut*/) {
      detHookEntered.store(true, std::memory_order_release);
-     const bool terminated = waitUntil([&] { return timedOut && timedOut->load(std::memory_order_acquire); });
-     detSawTerminate.store(terminated, std::memory_order_release);
+     (void)waitUntil([&] { return detTerminatedOk.load(std::memory_order_acquire); });
+    };
+    hooks.onDetRunResult = [&](bool ok) {
+     detRunSucceeded.store(ok, std::memory_order_release);
+     detRunObserved.store(true, std::memory_order_release);
     };
     PaddleOptions runBudgetOpts = sharedOpts;
     runBudgetOpts.preloadRec = false;
     runBudgetOpts.testHooks = &hooks;
     PaddleEngine runEngine(runBudgetOpts);
+    runEngine.preWarm();
+    QVERIFY2(waitUntil([&] { return warmDone.load(std::memory_order_acquire); }),
+             "preWarm() did not finish before det termination test");
     JobOptions tightRunJob = multiJobOpts;
-    tightRunJob.budgetMs = 250; // Generous enough for ASan init, then fires inside onBeforeDetRun.
+    tightRunJob.budgetMs = 60; // Warm is already done; detWatch fires cleanly inside onBeforeDetRun.
     BackendInput runIn;
     runIn.image = multiCanvas.greyView();
     runIn.options = &tightRunJob;
@@ -1089,8 +1116,12 @@ private slots:
     const BackendOutput runOut = runEngine.recognize(runIn);
     QVERIFY2(detHookEntered.load(std::memory_order_acquire),
              "recognize() did not reach det Run() boundary");
-    QVERIFY2(detSawTerminate.load(std::memory_order_acquire),
-             "DeadlineWatchdog must fire RunOptionsSetTerminate during active det phase");
+    QVERIFY2(detTerminatedOk.load(std::memory_order_acquire),
+             "DeadlineWatchdog must call RunOptionsSetTerminate and succeed");
+    QVERIFY2(detRunObserved.load(std::memory_order_acquire),
+             "det api->Run() was not executed");
+    QVERIFY2(!detRunSucceeded.load(std::memory_order_acquire),
+             "ORT api->Run() must fail when RunOptionsSetTerminate was invoked");
     QVERIFY2(runOut.error.isEmpty(), qPrintable(runOut.error));
     QVERIFY(runOut.truncated);
    }

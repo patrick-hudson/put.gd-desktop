@@ -277,7 +277,10 @@ def resolve_campaign_paths(args):
         dp = Path(d).resolve()
         if not dp.is_dir():
             sys.exit(f'--data directory does not exist: {d}')
-        resolved_data.append(str(dp))
+        resolved = str(dp)
+        if ':' in resolved:
+            sys.exit(f'--data directory path cannot contain ":" (PUTGD_TEXT_DATA separator): {resolved}')
+        resolved_data.append(resolved)
 
     resolved_model = ''
     if raw_model:
@@ -305,10 +308,13 @@ def driver_command(args, resolved_data=None, resolved_model=None):
     return cmd
 
 
-def campaign_identity(args):
+def campaign_identity(args, resolved=None):
     """Canonical identity of a fuzz run's recognition setup, persisted to refuse incompatible resumes."""
     import hashlib
-    engine, resolved_data, model_dir = resolve_campaign_paths(args)
+    if resolved is None:
+        engine, resolved_data, model_dir = resolve_campaign_paths(args)
+    else:
+        engine, resolved_data, model_dir = resolved
     model_files = []
     if model_dir:
         mp = Path(model_dir)
@@ -379,8 +385,9 @@ def run(args):
         labels = [m for m in labels if keep & set(m['families'])]
     out = Path(args.out or scenes / 'results')
     out.mkdir(exist_ok=True)
-    _, resolved_data, resolved_model = resolve_campaign_paths(args)
-    ensure_campaign_identity(out, campaign_identity(args))
+    resolved = resolve_campaign_paths(args)
+    _, resolved_data, resolved_model = resolved
+    ensure_campaign_identity(out, campaign_identity(args, resolved=resolved))
     ok, gave_up = completed(out, args.oracle_only, args.retries)
     todo = [m for m in labels if m['id'] not in ok | gave_up]
     print(f'{len(todo)} scenes to run, {len(labels) - len(todo)} done or given up', flush=True)
