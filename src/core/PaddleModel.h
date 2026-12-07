@@ -5,6 +5,7 @@
 #include <QString>
 #include <QStringList>
 #include <cstdint>
+#include <functional>
 
 // Pinned PP-OCRv5 Mobile English model pack metadata, path safety, cross-process
 // locking, integrity inspection and ownership-checked removal (#2364). Qt Core
@@ -74,6 +75,13 @@ public:
  // sets error.code = "ocr_model_unsafe". When `createParent` is false and the
  // parent does not exist yet, returns false with empty error (`missingParent=true`).
  bool acquire(const QString& directory, bool createParent, Error& error, bool* missingParent = nullptr);
+ // Acquire an exclusive reader fence (`LOCK_EX` on `<parent>/.putgd-<leaf>.read.lock`)
+ // while holding the mutation lock so concurrent OCR helper readers (`LOCK_SH`)
+ // finish loading their open directory before atomic pack swap or deletion
+ // unlinks previous files (Sol S2). Waits up to `timeoutMs` (polling `isCancelled`
+ // when provided) before failing with `ocr_model_busy` or `cancelled`.
+ bool acquireReaderFence(Error& error, int timeoutMs = 15000, const std::function<bool()>& isCancelled = {});
+ void releaseReaderFence();
  void release();
  bool locked() const { return lockFd_ >= 0; }
  int parentFd() const { return parentFd_; }
@@ -83,6 +91,7 @@ public:
 private:
  int parentFd_ = -1;
  int lockFd_ = -1;
+ int readLockFd_ = -1;
  QString canonicalParent_;
  QString leafName_;
 };

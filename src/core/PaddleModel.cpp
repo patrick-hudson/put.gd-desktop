@@ -2,12 +2,14 @@
 #include "PaddleModelManifest.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
+#include <QDeadlineTimer>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QRegularExpression>
 #include <QSet>
+#include <QThread>
 #include <algorithm>
 #include <cerrno>
 #include <climits>
@@ -506,10 +508,12 @@ ModelLock::~ModelLock() { release(); }
 ModelLock::ModelLock(ModelLock&& other) noexcept
     : parentFd_(other.parentFd_),
       lockFd_(other.lockFd_),
+      readLockFd_(other.readLockFd_),
       canonicalParent_(std::move(other.canonicalParent_)),
       leafName_(std::move(other.leafName_)) {
  other.parentFd_ = -1;
  other.lockFd_ = -1;
+ other.readLockFd_ = -1;
 }
 
 ModelLock& ModelLock::operator=(ModelLock&& other) noexcept {
@@ -517,15 +521,28 @@ ModelLock& ModelLock::operator=(ModelLock&& other) noexcept {
   release();
   parentFd_ = other.parentFd_;
   lockFd_ = other.lockFd_;
+  readLockFd_ = other.readLockFd_;
   canonicalParent_ = std::move(other.canonicalParent_);
   leafName_ = std::move(other.leafName_);
   other.parentFd_ = -1;
   other.lockFd_ = -1;
+  other.readLockFd_ = -1;
  }
  return *this;
 }
 
+void ModelLock::releaseReaderFence() {
+#ifdef Q_OS_LINUX
+ if (readLockFd_ >= 0) {
+  ::flock(readLockFd_, LOCK_UN);
+  ::close(readLockFd_);
+  readLockFd_ = -1;
+ }
+#endif
+}
+
 void ModelLock::release() {
+ releaseReaderFence();
 #ifdef Q_OS_LINUX
  if (lockFd_ >= 0) {
   ::flock(lockFd_, LOCK_UN);
@@ -539,6 +556,65 @@ void ModelLock::release() {
 #endif
  canonicalParent_.clear();
  leafName_.clear();
+}
+
+bool ModelLock::acquireReaderFence(Error& error, int timeoutMs, const std::function<bool()>& isCancelled) {
+ error = {};
+#ifndef Q_OS_LINUX
+ Q_UNUSED(timeoutMs);
+ Q_UNUSED(isCancelled);
+ error = {QStringLiteral("ocr_model_unsupported"), QStringLiteral("PaddleOCR model management is only available on Linux."), {}};
+ return false;
+#else
+ if (!locked() || parentFd_ < 0 || leafName_.isEmpty()) {
+  error = {QStringLiteral("ocr_model_io"), QStringLiteral("Model lock must be held before acquiring the reader fence."), {}};
+  return false;
+ }
+ if (readLockFd_ >= 0) return true;
+ const QString lockName = QStringLiteral(".putgd-") + leafName_ + QStringLiteral(".read.lock");
+ const QByteArray lockEncoded = QFile::encodeName(lockName);
+ ScopedFd rfd(::openat(parentFd_, lockEncoded.constData(), O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600));
+ if (rfd.fd < 0) {
+  if (errno == ELOOP) {
+   error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("Refused to follow a symbolic link at the model reader lock file."), {}};
+  } else {
+   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't open the PaddleOCR model reader lock file."), {}};
+  }
+  return false;
+ }
+ struct stat lst{};
+ if (::fstat(rfd.fd, &lst) != 0 || !S_ISREG(lst.st_mode) || !ownedAndPrivate(lst)) {
+  error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("The PaddleOCR model reader lock file failed ownership checks."), {}};
+  return false;
+ }
+ const QDeadlineTimer deadline(qMax(0, timeoutMs));
+ while (true) {
+  if (isCancelled && isCancelled()) {
+   error = {QStringLiteral("cancelled"), QStringLiteral("Model operation cancelled."), {}};
+   return false;
+  }
+  if (::flock(rfd.fd, LOCK_EX | LOCK_NB) == 0) break;
+  if (errno == EINTR) continue;
+  if (errno != EWOULDBLOCK && errno != EAGAIN) {
+   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't acquire the PaddleOCR model reader fence."), {}};
+   return false;
+  }
+  if (deadline.hasExpired()) {
+   error = {QStringLiteral("ocr_model_busy"), QStringLiteral("PaddleOCR text recognition is currently reading the model pack; try again in a moment."), {}};
+   return false;
+  }
+  QThread::msleep(10);
+ }
+ struct stat cur{};
+ if (::fstatat(parentFd_, lockEncoded.constData(), &cur, AT_SYMLINK_NOFOLLOW) != 0 ||
+     cur.st_dev != lst.st_dev || cur.st_ino != lst.st_ino) {
+  ::flock(rfd.fd, LOCK_UN);
+  error = {QStringLiteral("ocr_model_busy"), QStringLiteral("The PaddleOCR model reader lock changed while acquiring it."), {}};
+  return false;
+ }
+ readLockFd_ = rfd.release();
+ return true;
+#endif
 }
 
 bool ModelLock::acquire(const QString& directory, bool createParent, Error& error, bool* missingParent) {
@@ -894,6 +970,9 @@ bool remove(const QString& directory, Error& error, bool* existed, const Pack& p
   error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("Refused to delete a model folder with unsafe ownership or permissions."), {}};
   return false;
  }
+ // Sol S2: wait briefly for any active OCR reader to release its shared lock
+ // before unlinking the installed model files.
+ if (!lock.acquireReaderFence(error, 2000)) return false;
  QString unexpected;
  if (!removeOwnedPackDirAt(lock.parentFd(), lock.leafName(), pack, false, false, &unexpected)) {
   if (!unexpected.isEmpty()) {

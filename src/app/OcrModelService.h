@@ -3,6 +3,7 @@
 #include "core/PaddleModel.h"
 #include "core/SettingsService.h"
 #include <QElapsedTimer>
+#include <QHash>
 #include <QJsonObject>
 #include <QList>
 #include <QObject>
@@ -100,8 +101,7 @@ private:
  QList<JsonReply> cancelReplies_;
  QJsonObject download_;
  mutable QList<paddleModel::FileStamp> verifiedStamps_;
- mutable QList<paddleModel::FileStamp> corruptStamps_;
- mutable QStringList corruptInvalidFiles_;
+ mutable QHash<QString, paddleModel::FileStamp> corruptFileStamps_;
 
  std::function<QString()> busy_;
  std::function<void(std::function<void()>, std::function<void()>)> background_;

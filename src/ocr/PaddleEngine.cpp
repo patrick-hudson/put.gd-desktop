@@ -1594,10 +1594,13 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
  // 2. Open/pin the model directory descriptor and discover model files strictly
  //    via openat() without re-resolving modelDir by pathname.
  ScopedFd ownedDirFd;
+ ScopedFd ownedReadLockFd;
  int dirFd = options_.modelDirFd;
  if (dirFd < 0) {
   QString canonicalDir;
-  ownedDirFd.reset(openSafeModelDirectory(options_.modelDir, canonicalDir));
+  int lockFd = -1;
+  ownedDirFd.reset(openSafeModelDirectory(options_.modelDir, canonicalDir, &lockFd));
+  ownedReadLockFd.reset(lockFd);
   dirFd = ownedDirFd.fd;
  }
  if (dirFd < 0) {

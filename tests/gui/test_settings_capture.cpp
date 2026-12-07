@@ -4,6 +4,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QJsonDocument>
+#include "app/OcrModelService.h"
 #include "SettingsGuiFixture.h"
 class SettingsGui:public SettingsGuiFixture {
  Q_OBJECT
@@ -623,6 +624,60 @@ private slots:
   rail->setCurrentRow(textRow);
   PUTGD_TRY_VERIFY(action->isEnabled());
   QVERIFY(!warning->isVisible());
+
+  // Corrupt pack recovery (Sol Round 3 #5): when model state is "corrupt" (e.g. after
+  // atomic_exchange_unsupported instructs the user to delete before re-downloading),
+  // Settings offers BOTH Download model AND Delete model, and clicking Delete clears it.
+  auto* delCorrupt=window.findChild<QPushButton*>("paddleModelDelete");QVERIFY(delCorrupt);
+  QVERIFY(!delCorrupt->isVisible()); // hidden when model is missing
+  pushPaddle({
+   {"available",false},
+   {"ort",QJsonObject{{"available",true},{"version","1.26.0"}}},
+   {"model",QJsonObject{{"state","corrupt"},{"installed",false},{"totalBytes",12687733}}},
+   {"download",QJsonObject{{"running",false},{"state","failed"},{"error",QJsonObject{{"code","ocr_model_io"},{"message","Atomic pack replacement isn't supported on this filesystem; delete the existing model before re-downloading."}}}}},
+   {"pack",QJsonObject{{"name","PP-OCRv5 Mobile (English)"},{"totalBytes",12687733},{"languages",QJsonArray{"eng"}}}},
+  });
+  PUTGD_TRY_VERIFY(delCorrupt->isVisible());
+  QVERIFY(delCorrupt->isEnabled());
+  QCOMPARE(action->text(),QString("Download model"));
+  QVERIFY(action->isEnabled());
+  QVERIFY(warning->isVisible());
+  QVERIFY(warning->text().contains("delete the existing model"));
+  // Unsafe state hides Delete model (never encourages deleting an unsafe folder).
+  pushPaddle({
+   {"available",false},
+   {"ort",QJsonObject{{"available",true},{"version","1.26.0"}}},
+   {"model",QJsonObject{{"state","unsafe"},{"installed",false},{"totalBytes",12687733}}},
+   {"download",QJsonObject{{"running",false},{"state","idle"}}},
+   {"pack",QJsonObject{{"name","PP-OCRv5 Mobile (English)"},{"totalBytes",12687733},{"languages",QJsonArray{"eng"}}}},
+  });
+  PUTGD_TRY_VERIFY(!delCorrupt->isVisible());
+  // Back to corrupt with a real damaged pack on disk: clicking Delete model invokes
+  // text.deleteModel, removes the damaged directory on disk, and restores Download model.
+  const auto corruptDir=dir.filePath("models/paddleocr");
+  QVERIFY(QDir().mkpath(corruptDir));
+  {QFile f(QDir(corruptDir).filePath("det.onnx"));QVERIFY(f.open(QIODevice::WriteOnly));f.write("truncated");}
+  OcrModelService models(service,QStringLiteral("/bin/false"),{},corruptDir);
+  models.setOrtStatusForTesting(true,QStringLiteral("1.26.0"));
+  fixture.server.setOcrModelService(&models);
+  fixture.server.setUiDiagnostics([&]{
+   auto diag=fixture.session.diagnostics();
+   auto caps=diag["capabilities"].toObject();
+   auto text=caps["text"].toObject();
+   text["engine"]="paddle";
+   text["paddle"]=models.status(false);
+   caps["text"]=text;
+   diag["capabilities"]=caps;
+   return diag;
+  });
+  pushPaddle(models.status(false));
+  PUTGD_TRY_VERIFY(delCorrupt->isVisible()&&delCorrupt->isEnabled());
+  delCorrupt->click();
+  PUTGD_TRY_VERIFY(!QFileInfo::exists(corruptDir));
+  PUTGD_TRY_VERIFY(!delCorrupt->isVisible());
+  QVERIFY(action->isEnabled());
+  QCOMPARE(action->text(),QString("Download model"));
+  fixture.server.setOcrModelService(nullptr);
  }
 };
 QTEST_MAIN(SettingsGui)

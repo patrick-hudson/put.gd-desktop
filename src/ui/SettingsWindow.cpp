@@ -1197,7 +1197,8 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
   auto* top=new QHBoxLayout;top->setContentsMargins(0,0,0,0);top->setSpacing(space(Space::s));
   paddleModelStatus_=Ui::label("Not downloaded","body",paddleModelRow_);paddleModelStatus_->setObjectName("paddleModelStatus");paddleModelStatus_->setAccessibleName("PaddleOCR model status");paddleModelStatus_->setWordWrap(true);
   paddleModelAction_=new QPushButton(Ui::icon("download"),"Download model",paddleModelRow_);paddleModelAction_->setObjectName("paddleModelAction");paddleModelAction_->setAccessibleName("Download PaddleOCR model");Ui::role(paddleModelAction_,"primary");
-  top->addWidget(paddleModelStatus_,1,Qt::AlignVCenter);top->addWidget(paddleModelAction_,0,Qt::AlignTop);
+  paddleModelDelete_=new QPushButton(Ui::icon("remove"),"Delete model",paddleModelRow_);paddleModelDelete_->setObjectName("paddleModelDelete");paddleModelDelete_->setAccessibleName("Delete damaged PaddleOCR model");Ui::role(paddleModelDelete_,"quiet");paddleModelDelete_->setToolTip(QStringLiteral("Remove the incomplete or damaged PaddleOCR model files before re-downloading."));paddleModelDelete_->hide();
+  top->addWidget(paddleModelStatus_,1,Qt::AlignVCenter);top->addWidget(paddleModelDelete_,0,Qt::AlignTop);top->addWidget(paddleModelAction_,0,Qt::AlignTop);
   column->addLayout(top);
   paddleModelProgress_=new QProgressBar(paddleModelRow_);paddleModelProgress_->setObjectName("paddleModelProgress");paddleModelProgress_->setAccessibleName("PaddleOCR model download progress");paddleModelProgress_->setTextVisible(false);paddleModelProgress_->setMaximumWidth(Ui::scaled(320));paddleModelProgress_->hide();
   column->addWidget(paddleModelProgress_);
@@ -1207,12 +1208,26 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
   column->addWidget(paddleLanguageNote_);
   textForm->addRow(Ui::settingLabel("Model",{},paddleModelAction_,this),paddleModelRow_);
   textForm->setRowVisible(paddleModelRow_,false);
-  connect(paddleModelAction_,&QPushButton::clicked,this,[this]{
+  const auto requestDeleteModel=[this]{
+   paddleTransientNotice_.clear();
+   paddleModelAction_->setEnabled(false);
+   if(paddleModelDelete_)paddleModelDelete_->setEnabled(false);
+   settings_.request("text.deleteModel",{},this,[g=QPointer<SettingsWindow>(this)](Error error,QJsonObject result){
+    if(!g)return;
+    if(error)g->paddleTransientNotice_=endSentence(error.message);
+    else if(result["removed"].toBool()&&g->textEngine_&&g->textEngine_->currentData()==QLatin1String("paddle"))
+     g->paddleTransientNotice_=QStringLiteral("Model deleted. Download it again to use PaddleOCR, or switch to Tesseract.");
+    g->settings_.refreshSnapshot([g](Error){if(g)g->showTextLanguages();});
+   });
+  };
+  connect(paddleModelDelete_,&QPushButton::clicked,this,requestDeleteModel);
+  connect(paddleModelAction_,&QPushButton::clicked,this,[this,requestDeleteModel]{
    const auto paddle=textCapabilities_["paddle"].toObject();
    const bool running=paddle["download"].toObject()["running"].toBool();
    const bool installed=paddle["model"].toObject()["installed"].toBool();
    paddleTransientNotice_.clear();
    paddleModelAction_->setEnabled(false);
+   if(paddleModelDelete_)paddleModelDelete_->setEnabled(false);
    if(running){
     settings_.request("text.cancelModelDownload",{},this,[g=QPointer<SettingsWindow>(this)](Error error,QJsonObject){
      if(!g)return;
@@ -1220,13 +1235,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
      g->settings_.refreshSnapshot([g](Error){if(g)g->showTextLanguages();});
     });
    }else if(installed){
-    settings_.request("text.deleteModel",{},this,[g=QPointer<SettingsWindow>(this)](Error error,QJsonObject result){
-     if(!g)return;
-     if(error)g->paddleTransientNotice_=endSentence(error.message);
-     else if(result["removed"].toBool()&&g->textEngine_&&g->textEngine_->currentData()==QLatin1String("paddle"))
-      g->paddleTransientNotice_=QStringLiteral("Model deleted. Download it again to use PaddleOCR, or switch to Tesseract.");
-     g->settings_.refreshSnapshot([g](Error){if(g)g->showTextLanguages();});
-    });
+    requestDeleteModel();
    }else{
     paddleDownloadStarting_=true;
     showTextEngineStatus();
@@ -2168,6 +2177,11 @@ void SettingsWindow::showTextEngineStatus(){
  const bool installed=model["installed"].toBool();
  const QString dlState=download["state"].toString(QStringLiteral("idle"));
 
+ const bool canDeleteCorrupt=!running&&!paddleDownloadStarting_&&!installed&&modelState==QLatin1String("corrupt");
+ if(paddleModelDelete_){
+  paddleModelDelete_->setVisible(canDeleteCorrupt);
+  paddleModelDelete_->setEnabled(canDeleteCorrupt);
+ }
  if(paddleDownloadStarting_&&!running){
   paddleModelStatus_->setText(QStringLiteral("Starting download…"));
   paddleModelProgress_->setRange(0,0);

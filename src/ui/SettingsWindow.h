@@ -326,7 +326,7 @@ private:
  QComboBox* textEngine_=nullptr;
  QWidget* paddleModelRow_=nullptr;
  QLabel *paddleModelStatus_=nullptr,*paddleModelWarning_=nullptr,*paddleLanguageNote_=nullptr;
- QPushButton* paddleModelAction_=nullptr;
+ QPushButton *paddleModelAction_=nullptr,*paddleModelDelete_=nullptr;
  QProgressBar* paddleModelProgress_=nullptr;
  QString paddleTransientNotice_;
  bool ortRecheckInFlight_=false;

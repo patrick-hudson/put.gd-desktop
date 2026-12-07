@@ -17,11 +17,13 @@ struct OcrModelDownloadOptions {
  // Production CLI mode always keeps this false (HTTPS-only with NoLessSafeRedirectPolicy).
  // Unit/integration tests set true only for loopback 127.0.0.1 mock servers.
  bool allowHttpForTesting = false;
- // Test seams (Sol S2): abort right before publication, or simulate
- // unsupported RENAME_EXCHANGE during replacement, to verify the existing
- // installation stays completely untouched with zero residue.
+ // Test seams (Sol S2/S4): abort right before publication, simulate
+ // unsupported RENAME_EXCHANGE during replacement, or simulate marker write
+ // failure after creating `.putgd-pack-owner`.
  bool failPublicationForTesting = false;
  bool failExchangeForTesting = false;
+ bool failSentinelWriteForTesting = false;
+ int readerFenceTimeoutMs = 15000;
  std::shared_ptr<std::atomic_bool> cancel;
 };
 

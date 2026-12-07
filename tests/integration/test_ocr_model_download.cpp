@@ -15,7 +15,10 @@
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QThread>
 #include <QTimer>
+#include <fcntl.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -545,13 +548,72 @@ private slots:
   QVERIFY(paddleModel::inspect(target, true, packV1).verified);
   QVERIFY(!hasStagingResidue(root.filePath("models")));
 
-  // S2: Real atomic swap v1 -> v2 succeeds cleanly with zero staging residue.
+  // S4: Marker write/fsync failure after creation cleans up both the marker and
+  // the staging directory with zero residue.
+  opts.failPublicationForTesting = false;
   opts.failExchangeForTesting = false;
+  opts.failSentinelWriteForTesting = true;
   err = {};
   (void)downloadOcrModel(opts, {}, err);
-  QVERIFY2(!err, qPrintable(err.code + ": " + err.message));
-  QVERIFY(paddleModel::inspect(target, true, packV2).verified);
+  QCOMPARE(err.code, QStringLiteral("ocr_model_io"));
+  QVERIFY(paddleModel::inspect(target, true, packV1).verified);
   QVERIFY(!hasStagingResidue(root.filePath("models")));
+  opts.failSentinelWriteForTesting = false;
+
+  // S2: Concurrent OCR reader holding LOCK_SH on `.putgd-<leaf>.read.lock` and an
+  // open dirfd to v1 MUST be able to read both det.onnx and rec.onnx from v1
+  // without the downloader unlinking files out from under it.
+  {
+   const QString lockPath = root.filePath("models/.putgd-paddleocr.read.lock");
+   const int rlock = ::open(QFile::encodeName(lockPath).constData(), O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600);
+   QVERIFY(rlock >= 0);
+   QCOMPARE(::flock(rlock, LOCK_SH), 0);
+   const int v1DirFd = ::open(QFile::encodeName(target).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+   QVERIFY(v1DirFd >= 0);
+
+   // While the reader holds LOCK_SH with a short fence timeout, replacement
+   // fails cleanly with ocr_model_busy and preserves v1's files intact.
+   {
+    OcrModelDownloadOptions shortOpts = opts;
+    shortOpts.readerFenceTimeoutMs = 60;
+    Error fenceErr;
+    (void)downloadOcrModel(shortOpts, {}, fenceErr);
+    QCOMPARE(fenceErr.code, QStringLiteral("ocr_model_busy"));
+    QVERIFY(!hasStagingResidue(root.filePath("models")));
+   }
+
+   // Now verify an in-progress reader releasing LOCK_SH after reading det.onnx
+   // and rec.onnx allows replacement to complete cleanly right after release.
+   const auto readAt = [](int dfd, const char* name) -> QByteArray {
+    const int f = ::openat(dfd, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    if (f < 0) return {};
+    QFile qf;
+    if (!qf.open(f, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle)) { ::close(f); return {}; }
+    return qf.readAll();
+   };
+   QCOMPARE(readAt(v1DirFd, "det.onnx"), detV1);
+
+   // Release the reader lock from a background thread after 120ms while verifying
+   // rec.onnx is STILL readable from v1DirFd immediately prior to release.
+   QByteArray recSeen;
+   QThread* releaser = QThread::create([&] {
+    QThread::msleep(120);
+    recSeen = readAt(v1DirFd, "rec.onnx");
+    ::close(v1DirFd);
+    ::flock(rlock, LOCK_UN);
+    ::close(rlock);
+   });
+   releaser->start();
+
+   Error swapErr;
+   (void)downloadOcrModel(opts, {}, swapErr);
+   releaser->wait();
+   delete releaser;
+   QCOMPARE(recSeen, recV1);
+   QVERIFY2(!swapErr, qPrintable(swapErr.code + ": " + swapErr.message));
+   QVERIFY(paddleModel::inspect(target, true, packV2).verified);
+   QVERIFY(!hasStagingResidue(root.filePath("models")));
+  }
 
   // S3: Holding cross-process ModelLock blocks overlapping download with ocr_model_busy
   // and stops cleanStaleStaging from deleting active staging dirs.
@@ -629,12 +691,21 @@ private slots:
   QVERIFY(!svc.status(false)["model"].toObject()["verified"].toBool());
   QCOMPARE(svc.status(true)["model"].toObject()["state"].toString(), QStringLiteral("corrupt"));
   // S6: Subsequent non-verifying status(false) must retain the negative
-  // verification result against file stamps until the file actually changes.
+  // verification result against per-file stamps even if an UNRELATED valid file
+  // (LICENSE) is modified or replaced.
   {
+   const auto licTmp = QDir(target).filePath("LICENSE.new");
+   {
+    QFile lf(licTmp);
+    QVERIFY(lf.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QCOMPARE(lf.write(lic), lic.size());
+   }
+   QCOMPARE(::rename(QFile::encodeName(licTmp).constData(), QFile::encodeName(QDir(target).filePath("LICENSE")).constData()), 0);
    const auto afterCorrupt = svc.status(false);
    QCOMPARE(afterCorrupt["model"].toObject()["state"].toString(), QStringLiteral("corrupt"));
    QVERIFY(!afterCorrupt["model"].toObject()["installed"].toBool());
    QVERIFY(!afterCorrupt["available"].toBool());
+   QVERIFY(afterCorrupt["model"].toObject()["invalidFiles"].toArray().contains(QStringLiteral("det.onnx")));
   }
   // Repairing the pack via downloadOcrModel atomically replaces the directory
   // (new inodes/stamps), clearing the negative cache cleanly.

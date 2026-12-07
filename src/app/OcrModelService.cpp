@@ -172,33 +172,45 @@ QJsonObject OcrModelService::downloadJson() const {
 void OcrModelService::recordVerification(const paddleModel::Status& modelStatus) const {
  if (modelStatus.installed && modelStatus.verified) {
   verifiedStamps_ = modelStatus.stamps;
-  corruptStamps_.clear();
-  corruptInvalidFiles_.clear();
- } else if (modelStatus.state == QLatin1String("corrupt") && !modelStatus.stamps.isEmpty()) {
-  // Sol S6: retain negative verification results against the exact file stamps
-  // so subsequent non-verifying status checks do not revert to "installed".
-  verifiedStamps_.clear();
-  corruptStamps_ = modelStatus.stamps;
-  corruptInvalidFiles_ = modelStatus.invalidFiles;
- } else {
-  verifiedStamps_.clear();
-  corruptStamps_.clear();
-  corruptInvalidFiles_.clear();
+  corruptFileStamps_.clear();
+  return;
+ }
+ verifiedStamps_.clear();
+ // Sol S6: associate each negative verification result with the specific
+ // failed file's stamp so modifying an unrelated valid file never clears
+ // a known corruption result for an unchanged corrupt file.
+ QHash<QString, paddleModel::FileStamp> byName;
+ for (const auto& st : modelStatus.stamps) byName.insert(st.fileName, st);
+ for (const auto& spec : pack_.files) {
+  if (modelStatus.invalidFiles.contains(spec.fileName) && byName.contains(spec.fileName)) {
+   corruptFileStamps_.insert(spec.fileName, byName.value(spec.fileName));
+  } else {
+   corruptFileStamps_.remove(spec.fileName);
+  }
  }
 }
 
 QJsonObject OcrModelService::buildStatus(const paddleModel::Status& modelStatus) const {
  const bool ortOk = ortAvailable();
  paddleModel::Status effective = modelStatus;
- if (!effective.verified && effective.installed && !corruptStamps_.isEmpty() && effective.stamps == corruptStamps_) {
-  effective.state = QStringLiteral("corrupt");
-  effective.installed = false;
-  effective.verified = false;
-  effective.invalidFiles = corruptInvalidFiles_;
-  effective.error = QStringLiteral("integrity_mismatch");
- } else if (!corruptStamps_.isEmpty() && effective.stamps != corruptStamps_) {
-  corruptStamps_.clear();
-  corruptInvalidFiles_.clear();
+ if (!effective.verified && !corruptFileStamps_.isEmpty()) {
+  QHash<QString, paddleModel::FileStamp> byName;
+  for (const auto& st : effective.stamps) byName.insert(st.fileName, st);
+  const auto tracked = corruptFileStamps_.keys();
+  for (const auto& name : tracked) {
+   const auto it = byName.constFind(name);
+   if (it != byName.constEnd() && it.value() == corruptFileStamps_.value(name)) {
+    if (!effective.invalidFiles.contains(name)) effective.invalidFiles.append(name);
+   } else {
+    corruptFileStamps_.remove(name);
+   }
+  }
+  if (!effective.invalidFiles.isEmpty()) {
+   effective.state = QStringLiteral("corrupt");
+   effective.installed = false;
+   effective.verified = false;
+   effective.error = QStringLiteral("integrity_mismatch");
+  }
  }
 
  auto modelObj = effective.toJson();
@@ -256,9 +268,9 @@ void OcrModelService::inspectStatus(bool verifyHashes, JsonReply reply) {
         reply({QStringLiteral("cancelled"), QStringLiteral("put.gd is shutting down"), {}}, {});
         return;
        }
-       const bool hadCorrupt = !guard->corruptStamps_.isEmpty();
+       const bool hadCorrupt = !guard->corruptFileStamps_.isEmpty();
        guard->recordVerification(*result);
-       if (hadCorrupt != !guard->corruptStamps_.isEmpty()) emit guard->changed();
+       if (hadCorrupt != !guard->corruptFileStamps_.isEmpty()) emit guard->changed();
        reply({}, guard->buildStatus(*result));
       });
  };
@@ -447,8 +459,7 @@ void OcrModelService::removeModel(JsonReply reply) {
   return;
  }
  verifiedStamps_.clear();
- corruptStamps_.clear();
- corruptInvalidFiles_.clear();
+ corruptFileStamps_.clear();
  download_ = QJsonObject{};
  logging::info(logApp(), "PaddleOCR model pack deleted", {{QStringLiteral("existed"), existed}});
  emit changed();

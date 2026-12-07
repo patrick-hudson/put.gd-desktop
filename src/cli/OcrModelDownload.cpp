@@ -219,18 +219,25 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
 
  // Sol S4: write and fsync the pack ownership sentinel at the start of the
  // transaction so even an interrupted download leaves an authenticated staging
- // directory that startup cleanup can safely identify and remove.
+ // directory that startup cleanup can safely identify and remove. Register it
+ // in `stagedFiles` immediately upon creation so write/fsync errors clean up cleanly.
  {
   const QString sentinelName = QString::fromLatin1(paddleModel::ownerSentinel);
   const QByteArray sentinelEncoded = QFile::encodeName(sentinelName);
   ScopedFd sfd(::openat(stageFd.fd, sentinelEncoded.constData(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600));
+  if (sfd.fd < 0) {
+   cleanupStage();
+   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't create pack ownership marker in staging."), {}};
+   return {};
+  }
+  stagedFiles.append(sentinelName);
   const QByteArray marker = pack.id.toUtf8() + '\n';
-  if (sfd.fd < 0 || !writeAll(sfd.fd, marker.constData(), marker.size()) || ::fsync(sfd.fd) != 0) {
+  if (options.failSentinelWriteForTesting || !writeAll(sfd.fd, marker.constData(), marker.size()) || ::fsync(sfd.fd) != 0) {
+   sfd.reset();
    cleanupStage();
    error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't write pack ownership marker in staging."), {}};
    return {};
   }
-  stagedFiles.append(sentinelName);
  }
 
  QNetworkAccessManager network;
@@ -473,6 +480,13 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
     return {};
    }
   }
+  // Sol S2: wait for any in-progress OCR reader holding `LOCK_SH` on the
+  // existing model directory to finish loading before atomically swapping and
+  // unlinking the previous pack.
+  if (!lock.acquireReaderFence(error, options.readerFenceTimeoutMs, isCancelled)) {
+   paddleModel::cleanStaleStagingLocked(lock, pack);
+   return {};
+  }
   // Atomic kernel directory swap (Sol S2): readers observe either the old
   // complete pack or the new complete pack. Refuse replacement rather than
   // falling back to two non-atomic renames if RENAME_EXCHANGE is unavailable.
@@ -480,6 +494,7 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
   if (options.failExchangeForTesting ||
       ::syscall(SYS_renameat2, parentFd, stageName.constData(), parentFd, leafEncoded.constData(), RENAME_EXCHANGE) != 0) {
    const bool unsupported = options.failExchangeForTesting || errno == ENOSYS || errno == EINVAL || errno == EOPNOTSUPP;
+   lock.releaseReaderFence();
    paddleModel::cleanStaleStagingLocked(lock, pack);
    error = {QStringLiteral("ocr_model_io"),
             unsupported ? QStringLiteral("Atomic pack replacement isn't supported on this filesystem; delete the existing model before re-downloading.")
@@ -488,14 +503,17 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
    return {};
   }
 #else
+  lock.releaseReaderFence();
   paddleModel::cleanStaleStagingLocked(lock, pack);
   error = {QStringLiteral("ocr_model_io"),
            QStringLiteral("Atomic pack replacement isn't supported on this platform; delete the existing model before re-downloading."),
            {{QStringLiteral("reason"), QStringLiteral("atomic_exchange_unsupported")}}};
   return {};
 #endif
-  // Remove the old pack directory now sitting under `stageName`.
+  // Remove the old pack directory now sitting under `stageName` while still
+  // holding the exclusive reader fence so no reader can observe unlinked files.
   paddleModel::removeSwappedPackDirLocked(lock, QFile::decodeName(stageName), pack);
+  lock.releaseReaderFence();
  }
  (void)::fsync(parentFd);
  paddleModel::cleanStaleStagingLocked(lock, pack);

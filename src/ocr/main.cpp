@@ -111,6 +111,7 @@ int main(int argc,char** argv){
  const bool validEngine=(engineName==QLatin1String("tesseract")||usePaddle);
  QString canonicalModelDir;
  int modelDirFd=-1;
+ int modelReadLockFd=-1;
  QStringList directories;
  QStringList grantDirectories;
  QList<int> grantFds;
@@ -118,9 +119,10 @@ int main(int argc,char** argv){
  if(cliInvalid||!validEngine){
   startupError=QStringLiteral("engine_unavailable");
  }else if(usePaddle){
-  modelDirFd=openSafeModelDirectory(requestedModelDir,canonicalModelDir);
+  modelDirFd=openSafeModelDirectory(requestedModelDir,canonicalModelDir,&modelReadLockFd);
   if(modelDirFd<0||canonicalModelDir.isEmpty()){
    if(modelDirFd>=0){::close(modelDirFd);modelDirFd=-1;}
+   if(modelReadLockFd>=0){::close(modelReadLockFd);modelReadLockFd=-1;}
    startupError=QStringLiteral("engine_unavailable");
   }else{
    grantFds={modelDirFd};
@@ -177,6 +179,7 @@ int main(int argc,char** argv){
    PaddleEngine paddleBackend(std::move(paddleOptions));
    recognized=recognizeImage({image.data,image.width,image.height,image.stride},job,&paddleBackend);
    if(modelDirFd>=0){::close(modelDirFd);modelDirFd=-1;}
+   if(modelReadLockFd>=0){::close(modelReadLockFd);modelReadLockFd=-1;}
   }else{
    recognized=recognizeImage({image.data,image.width,image.height,image.stride},job);
   }

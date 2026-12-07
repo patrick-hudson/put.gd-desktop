@@ -12,10 +12,12 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
 #include <cmath>
 #include <limits>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
 
@@ -452,11 +454,33 @@ private slots:
   QVERIFY(safeModelDirectory(throughLinkParent).isEmpty());
   QVERIFY(!paddle::discoverModels(throughLinkParent, files, err));
   QString canonicalOut;
-  const int openedFd = openSafeModelDirectory(realDir, canonicalOut);
+  int readerLockFd = -1;
+  const int openedFd = openSafeModelDirectory(realDir, canonicalOut, &readerLockFd);
   QVERIFY(openedFd >= 0);
+  QVERIFY(readerLockFd >= 0);
   ::close(openedFd);
+  ::close(readerLockFd);
   QCOMPARE(canonicalOut, QFileInfo(realDir).canonicalFilePath());
   QCOMPARE(safeModelDirectory(realDir), QFileInfo(realDir).canonicalFilePath());
+
+  // Sol S3: world-writable parent or leaf directory must be refused by the helper's
+  // openSafeModelDirectory(), matching PaddleModel's ownership/privacy policy.
+  {
+   QCOMPARE(::chmod(QFile::encodeName(realDir).constData(), 0777), 0);
+   const auto restoreLeaf = qScopeGuard([&] { ::chmod(QFile::encodeName(realDir).constData(), 0700); });
+   QVERIFY(safeModelDirectory(realDir).isEmpty());
+   int badLock = -1;
+   QCOMPARE(openSafeModelDirectory(realDir, canonicalOut, &badLock), -1);
+   QCOMPARE(badLock, -1);
+  }
+  {
+   QCOMPARE(::chmod(QFile::encodeName(realParent).constData(), 0777), 0);
+   const auto restoreParent = qScopeGuard([&] { ::chmod(QFile::encodeName(realParent).constData(), 0700); });
+   QVERIFY(safeModelDirectory(realDir).isEmpty());
+   int badLock = -1;
+   QCOMPARE(openSafeModelDirectory(realDir, canonicalOut, &badLock), -1);
+   QCOMPARE(badLock, -1);
+  }
 
   // Valid directory discovers det.onnx, rec.onnx, ppocrv5_en_dict.txt.
   QVERIFY2(paddle::discoverModels(realDir, files, err), qPrintable(err));
