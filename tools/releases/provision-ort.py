@@ -29,9 +29,17 @@ def run(*argv: str) -> None:
 def checkout(pin: dict, destination: Path, *, license_only: bool = False) -> None:
     if destination.exists():
         actual = subprocess.check_output(["git", "-C", str(destination), "rev-parse", "HEAD"], text=True).strip()
-        if actual == pin["commit"]:
-            return
-        raise ValueError("Existing ONNX Runtime checkout differs from locked commit: " + str(destination))
+        if actual != pin["commit"]:
+            raise ValueError("Existing ONNX Runtime checkout differs from locked commit: " + str(destination))
+        dirty = subprocess.check_output(
+            ["git", "-C", str(destination), "status", "--porcelain", "--untracked-files=no"], text=True
+        ).strip()
+        if dirty:
+            raise ValueError("Existing ONNX Runtime checkout has modified tracked files: " + str(destination))
+        if not license_only and not (destination / "cmake/CMakeLists.txt").is_file():
+            run("git", "-C", str(destination), "sparse-checkout", "disable")
+            run("git", "-C", str(destination), "checkout", "--detach", pin["commit"])
+        return
     destination.parent.mkdir(parents=True, exist_ok=True)
     run("git", "init", str(destination))
     run("git", "-C", str(destination), "remote", "add", "origin", pin["repository"])

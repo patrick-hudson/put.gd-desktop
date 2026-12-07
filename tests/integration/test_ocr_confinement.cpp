@@ -92,6 +92,7 @@ private slots:
  void allowsCpuinfoAndOrtUnderConfinement(){
   const QString probe=qEnvironmentVariable("PUTGD_OCR_PROBE");
   QProcessEnvironment environment;environment.insert("PUTGD_TEXT_DATA",dataDirectory());environment.insert("OMP_THREAD_LIMIT","1");
+  if(qEnvironmentVariableIsSet("LD_LIBRARY_PATH"))environment.insert("LD_LIBRARY_PATH",qEnvironmentVariable("LD_LIBRARY_PATH"));
   {
    QProcess p;p.setProcessEnvironment(environment);
    p.start(probe,{QStringLiteral("read"),QStringLiteral("/proc/cpuinfo")});

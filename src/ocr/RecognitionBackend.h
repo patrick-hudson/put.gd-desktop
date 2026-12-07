@@ -24,9 +24,10 @@ struct BackendInput {
 struct BackendRereadGroup {
  QList<Line> lines;
  QList<Word> words;
- // True when a reread word that already overlaps a first-pass word by at least
- // half its area should be skipped (e.g. Tesseract faint-line second reads).
- bool deduplicateAgainstFirst = false;
+ // True when a reread word covered >= 50% by any previously accepted word
+ // (first pass or earlier reread) should be skipped, matching Tesseract's
+ // faint-line pass; false appends every reread word as an independent candidate.
+ bool deduplicateOverlaps = false;
 };
 
 struct BackendOutput {

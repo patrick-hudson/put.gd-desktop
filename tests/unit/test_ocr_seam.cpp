@@ -157,7 +157,7 @@ private slots:
    // Reread group 1 (faint, deduplicates overlapping word, keeps new faint token).
    if (in.options->candidates) {
     BackendRereadGroup faint;
-    faint.deduplicateAgainstFirst = true;
+    faint.deduplicateOverlaps = true;
     faint.lines = {{QRect(16, 210, 300, 20), 0, 0, false}};
     faint.words = {
         makeWord(QStringLiteral("ops@testcorp.dev"), QRect(20, 132, 180, 16), 90.f, 0),
@@ -246,6 +246,14 @@ private slots:
   JobOptions opts;
   const JobResult job = recognizeImage(canvas.greyView(), opts, &backend);
   QCOMPARE(job.error, QStringLiteral("engine_unavailable"));
+
+  // Non-ASCII backend version metadata is omitted instead of breaking wire decoding.
+  JobResult badVersion;
+  badVersion.text = QStringLiteral("ok");
+  badVersion.engineVersion = QString::fromUtf8("PaddleOCR 1.0 \xce\xb2");
+  const putgd::TextResult sanitized = toTextResult(badVersion, opts);
+  QCOMPARE(sanitized.text, QStringLiteral("ok"));
+  QVERIFY(sanitized.engineVersion.isEmpty());
  }
 
  void ortLoaderVersionedCandidateDiscovery() {

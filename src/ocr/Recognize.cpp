@@ -1200,7 +1200,7 @@ public:
     Recognition part;
     mergeBand(part, outcome.text, s.band, nullptr, 0, scale, options.limits.border, 0, s.right - s.left, rect.height());
     BackendRereadGroup group;
-    group.deduplicateAgainstFirst = s.faint;
+    group.deduplicateOverlaps = s.faint;
     for (auto line : std::as_const(part.lines)) {
      line.rect.translate(origin);
      group.lines.append(line);
@@ -1424,7 +1424,7 @@ JobResult recognizeImage(const GreyView& image, const JobOptions& options, Recog
    if (!group.lines.isEmpty()) word.line += lineBase;
    word.kept = false;
    word.reread = true;
-   if (group.deduplicateAgainstFirst) {
+   if (group.deduplicateOverlaps) {
     const bool seen = std::any_of(result.recognition.words.cbegin(), result.recognition.words.cend(), [&](const Word& w) {
      const auto both = w.rect.intersected(word.rect);
      return qint64(both.width()) * both.height() * 2 >= qint64(word.rect.width()) * word.rect.height();
@@ -1449,7 +1449,12 @@ TextResult toTextResult(const JobResult& job, const JobOptions& options) {
  out.detectedScript = job.script.script;
  out.detectedLanguage = job.script.language;
  out.detectionOutcome = job.script.outcome;
- out.engineVersion = job.engineVersion.isEmpty() ? TextEngine::version() : job.engineVersion;
+ QString engineVersion = job.engineVersion.isEmpty() ? TextEngine::version() : job.engineVersion;
+ if (engineVersion.size() > 64 ||
+     std::any_of(engineVersion.cbegin(), engineVersion.cend(), [](QChar c) { return c.unicode() < 0x20 || c.unicode() > 0x7e; })) {
+  engineVersion.clear();
+ }
+ out.engineVersion = std::move(engineVersion);
  out.engineScale = job.recognition.scale;
  out.engineBands = job.recognition.bands;
  out.engineStartMs = job.timings.engineStartMs;
