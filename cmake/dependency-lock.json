@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "awsSdk": {
     "repository": "https://github.com/aws/aws-sdk-cpp.git",
-    "release": "1.11.940",
-    "commit": "4ea3296c80688fccb671b16cb1b4ac6c1bae226a",
+    "release": "1.11.945",
+    "commit": "30dc60e774b7d24512a6231b31252a347df87656",
     "submodules": [
       {
         "path": "crt/aws-crt-cpp",
