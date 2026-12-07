@@ -441,7 +441,7 @@ void OperationService::invokeCapture(const QString& requestedAction,JsonReply re
  const bool upload=route.destination=="upload"&&!route.profileId.isEmpty();
  if(!upload&&!snapshot.archive.keepUploads&&!(action=="edit"&&(source=="clipboard"||source=="file"))){reply({"output_required","No output is enabled. Choose a destination or turn on Keep a local copy in Settings → Save & share.",{}},{});return;}
  Operation op;op.id=uuid();op.action=action;op.settings=snapshot;op.settingsRevision=settings_.revision();op.created=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);op.invocation=upload?++invocation_:invalidateCopyEligibility();op.clipboardRevision=source_.clipboardRevision();
- if(upload) {const auto profile=snapshot.profiles.value(route.profileId);op.destination=acceptDestination({profile["provider"].toString(),route.profileId,settings_.revision(),profile["settings"].toObject(),profile["credentials"].toObject()});}
+ if(upload) {const auto profile=snapshot.profiles.value(route.profileId);op.destination={profile["provider"].toString(),route.profileId,settings_.revision(),profile["settings"].toObject(),profile["credentials"].toObject()};if(auto bindErr=acceptDestination(op.destination)){reply(bindErr,{});return;}}
  if(encryptValue.isBool())op.encrypt={{"requested",encryptValue.toBool()}};
  auto flag=std::make_shared<std::atomic_bool>(false);active_.insert(op.id,flag);sensitiveModes_.insert(op.id,sensitiveMode);if(upload)beginUploadCopies(op,source=="clipboard");if(interactive)selectingId_=op.id;if(action=="edit"){editingId_=op.id;editor_=std::make_shared<EditorSession>();{std::lock_guard lock(encryptHooksMutex_);encryptOpen_.insert(op.id);}if((interactive&&snapshot.captureStyle.enabled)||styleValue.toBool())styledEdits_.insert(op.id);}
  // An edit uploads only when its editor is done; every other upload follows its capture at once.
@@ -564,7 +564,8 @@ void OperationService::uploadDiagnostics(const QString& path,const QString& prof
  const auto profile=snapshot.profiles.value(profileId);
  Operation op;op.id=uuid();op.action=diagnosticsAction;op.settings=Settings::fromValidated(document);op.settingsRevision=settings_.revision();
  op.created=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);op.clipboardRevision=source_.clipboardRevision();
- op.destination=acceptDestination({profile["provider"].toString(),profileId,settings_.revision(),profile["settings"].toObject(),profile["credentials"].toObject()});
+ op.destination={profile["provider"].toString(),profileId,settings_.revision(),profile["settings"].toObject(),profile["credentials"].toObject()};
+ if(auto bindErr=acceptDestination(op.destination)){accepted(bindErr,{});return;}
  auto flag=std::make_shared<std::atomic_bool>(false);active_.insert(op.id,flag);
  if(finished)finishWatchers_.insert(op.id,std::move(finished));
  const auto database=databasePath();
@@ -604,7 +605,8 @@ void OperationService::uploadFiles(const QStringList& paths,const QString& profi
   }
   if(active_.size()>=snapshot.limits.pendingOperations+snapshot.limits.concurrentUploads) {reply({"queue_full","Too many actions are in progress. Wait for some to finish, or raise Queued actions in Settings → Advanced → Resource limits.",{}},{});return;}
   Operation op;op.id=uuid();op.action=fileManagerAction;op.settings=Settings::fromValidated(FileUploads::routedDocument(snapshot,route));op.settingsRevision=revision;
-  op.created=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);op.invocation=++invocation_;op.clipboardRevision=source_.clipboardRevision();op.destination=acceptDestination(destination);
+  op.created=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);op.invocation=++invocation_;op.clipboardRevision=source_.clipboardRevision();op.destination=destination;
+  if(auto bindErr=acceptDestination(op.destination)){reply(bindErr,{});return;}
   if(encrypt.contains("enabled"))op.encrypt={{"requested",encrypt["enabled"].toBool()}};
   const auto encryptPassphrase=encrypt["passphrase"].toString();
   // The passphrase itself is never kept; a Retry that still has to encrypt refuses without it.
@@ -1273,17 +1275,17 @@ void OperationService::setCaptureDelayPreference(int seconds) {
  settings_.patchAsync({{"preferences",QJsonObject{{"captureDelaySeconds",seconds}}}},settings_.revision(),[](Result){});
 }
 // Recording shares the editor's exclusivity: one interactive private review at a time.
-Destination OperationService::acceptDestination(const Destination& destination) const {
- if(destination.providerId.isEmpty())return destination;
+Error OperationService::acceptDestination(Destination& destination) const {
+ if(destination.providerId.isEmpty())return {};
  if(auto provider=providers_.find(destination.providerId))return provider->bindAcceptedDestination(destination);
- return destination;
+ return {};
 }
 Error OperationService::acceptScroll(Operation& op) {
  if(recording_->active())return {"recording_active","A recording is already running. Stop or cancel it first.",{}};
  const auto action=op.action;
  auto e=acceptRecording(op);if(e)return e;
  op.action=action;const auto route=op.settings.actions.value(action);op.destination={};
- if(route.destination=="upload"&&!route.profileId.isEmpty()){const auto profile=op.settings.profiles.value(route.profileId);op.destination=acceptDestination({profile["provider"].toString(),route.profileId,settings_.revision(),profile["settings"].toObject(),profile["credentials"].toObject()});}
+ if(route.destination=="upload"&&!route.profileId.isEmpty()){const auto profile=op.settings.profiles.value(route.profileId);op.destination={profile["provider"].toString(),route.profileId,settings_.revision(),profile["settings"].toObject(),profile["credentials"].toObject()};if(auto bindErr=acceptDestination(op.destination)){releaseActive(op.id);return bindErr;}}
  return {};
 }
 Error OperationService::acceptText(Operation& op,const TextService::Acceptance& acceptance) {
@@ -1506,7 +1508,7 @@ Error OperationService::acceptRecording(Operation& op) {
  const bool upload=route.destination=="upload"&&!route.profileId.isEmpty();
  if(!upload&&!snapshot.archive.keepUploads)return {"output_required","No output is enabled. Choose a destination or turn on Keep a local copy in Settings → Save & share.",{}};
  op.id=uuid();op.action=acceptedAction;op.settings=snapshot;op.settingsRevision=settings_.revision();op.created=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);op.invocation=upload?++invocation_:invalidateCopyEligibility();op.clipboardRevision=source_.clipboardRevision();
- if(upload) {const auto profile=snapshot.profiles.value(route.profileId);op.destination=acceptDestination({profile["provider"].toString(),route.profileId,settings_.revision(),profile["settings"].toObject(),profile["credentials"].toObject()});}
+ if(upload) {const auto profile=snapshot.profiles.value(route.profileId);op.destination={profile["provider"].toString(),route.profileId,settings_.revision(),profile["settings"].toObject(),profile["credentials"].toObject()};if(auto bindErr=acceptDestination(op.destination))return bindErr;}
  auto flag=std::make_shared<std::atomic_bool>(false);active_.insert(op.id,flag);if(upload)beginUploadCopies(op,false);
  if(upload){std::lock_guard lock(encryptHooksMutex_);encryptOpen_.insert(op.id);}
 #ifdef __GLIBC__
@@ -1802,7 +1804,8 @@ void OperationService::sharePage(PageAdmission admission,JsonReply reply) {
  const auto profile=snapshot.profiles.value(admission.profileId);
  Operation op;op.id=uuid();op.action=pageAction;op.settings=Settings::fromValidated(document);op.settingsRevision=revision;
  op.created=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);op.invocation=++invocation_;op.clipboardRevision=source_.clipboardRevision();
- op.destination=acceptDestination({profile["provider"].toString(),admission.profileId,revision,profile["settings"].toObject(),profile["credentials"].toObject()});
+ op.destination={profile["provider"].toString(),admission.profileId,revision,profile["settings"].toObject(),profile["credentials"].toObject()};
+ if(auto bindErr=acceptDestination(op.destination)){refuse(bindErr);return;}
  op.encrypt={{"requested",admission.encrypt.value("enabled").toBool()}};
  // The passphrase itself is never kept; a rebuild that needs it refuses without it.
  if(!admission.passphrase.isEmpty())op.encrypt["passphraseFrom"]="request";

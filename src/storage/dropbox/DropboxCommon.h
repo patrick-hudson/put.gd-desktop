@@ -107,7 +107,9 @@ bool scopeSatisfiesRequired(const QString& scopeText);
 bool authUrlAllowed(const QUrl& url, const QJsonObject& settings);
 
 // Parse and serialize the OAuth2 session stored in CredentialStore under oauthSessionKey().
-std::optional<OAuthSession> parseOAuthSessionJson(const QString& jsonText, bool allowMissingAccount = false);
+// When allowPartial is true (for sign-out / revocation of a partial sign-in session), accountId
+// and/or refreshToken may be absent as long as refreshToken or accessToken is present.
+std::optional<OAuthSession> parseOAuthSessionJson(const QString& jsonText, bool allowPartial = false);
 QString serializeOAuthSession(const OAuthSession& session);
 
 // SetupService named-credential contract for Dropbox ("appKey" — optional user override).

@@ -61,6 +61,7 @@ class State:
         self.share_revoke_fail_once = False
         self.move_and_replace_after_metadata = None
         self.omit_share_link_fields_once = []
+        self.omit_list_link_fields_once = []
         self.mutate_file_rev_after_share_create = None
         self.malform_next_list_links = None
         self.omit_token_account_id_once = False
@@ -262,6 +263,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     st.move_and_replace_after_metadata = body["move_and_replace_after_metadata"]
                 if "omit_share_link_fields_once" in body:
                     st.omit_share_link_fields_once = list(body["omit_share_link_fields_once"])
+                if "omit_list_link_fields_once" in body:
+                    st.omit_list_link_fields_once = list(body["omit_list_link_fields_once"])
                 if "mutate_file_rev_after_share_create" in body:
                     st.mutate_file_rev_after_share_create = body["mutate_file_rev_after_share_create"]
                 if "malform_next_list_links" in body:
@@ -825,7 +828,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                                     "effective_audience": {".tag": m["visibility"]},
                                 },
                             }
-                            if st.omit_share_link_fields_once:
+                            if st.omit_list_link_fields_once:
+                                for key_to_omit in st.omit_list_link_fields_once:
+                                    entry.pop(key_to_omit, None)
+                                st.omit_list_link_fields_once = []
+                            elif st.omit_share_link_fields_once:
                                 for key_to_omit in st.omit_share_link_fields_once:
                                     entry.pop(key_to_omit, None)
                                 st.omit_share_link_fields_once = []

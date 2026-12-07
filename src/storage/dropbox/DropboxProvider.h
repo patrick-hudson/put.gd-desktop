@@ -22,7 +22,7 @@ public:
     bool reconcilesDeleteProgress() const override { return true; }
     int maximumConcurrentRequests(const Destination&) const override { return 4; }
     QString defaultPublicationMode(const Destination&) const override;
-    Destination bindAcceptedDestination(const Destination&) const override;
+    Error bindAcceptedDestination(Destination&) const override;
     QJsonObject diagnostics() const override;
     ProviderCapabilities capabilities(const Destination&) const override;
     ProviderCapabilities receiptCapabilities(const StorageReceipt&) const override;

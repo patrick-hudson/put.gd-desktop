@@ -47,7 +47,7 @@ bool definiteFailure(const QString& code) {
 }
 
 std::optional<dropbox::OAuthSession> sessionFromJson(const QJsonObject& obj, const dropbox::OAuthSession* fallback = nullptr,
-                                                     bool allowMissingAccount = false) {
+                                                     bool allowPartial = false) {
     dropbox::OAuthSession out = fallback ? *fallback : dropbox::OAuthSession{};
     if (obj["refreshToken"].isString() && !obj["refreshToken"].toString().isEmpty())
         out.refreshToken = obj["refreshToken"].toString();
@@ -69,8 +69,10 @@ std::optional<dropbox::OAuthSession> sessionFromJson(const QJsonObject& obj, con
         out.accountName = obj["accountName"].toString();
     if (obj["apiOrigin"].isString() && !obj["apiOrigin"].toString().isEmpty())
         out.apiOrigin = obj["apiOrigin"].toString();
-    if (out.refreshToken.isEmpty() || out.appKey.isEmpty() || out.tokenUri.isEmpty() ||
-        (!allowMissingAccount && out.accountId.isEmpty()) || out.apiOrigin.isEmpty()) {
+    const bool hasToken = allowPartial ? (!out.refreshToken.isEmpty() || !out.accessToken.isEmpty())
+                                       : !out.refreshToken.isEmpty();
+    if (!hasToken || out.appKey.isEmpty() || out.tokenUri.isEmpty() ||
+        (!allowPartial && out.accountId.isEmpty()) || out.apiOrigin.isEmpty()) {
         return std::nullopt;
     }
     return out;
@@ -153,21 +155,36 @@ QString DropboxProvider::defaultPublicationMode(const Destination& destination) 
     return destination.settings["shareByDefault"].toBool(true) ? QStringLiteral("share") : QStringLiteral("private");
 }
 
-Destination DropboxProvider::bindAcceptedDestination(const Destination& destination) const {
-    if (destination.providerId != dropbox::providerId) return destination;
-    Destination bound = destination;
-    if (!bound.binding["appNamespace"].toString().trimmed().isEmpty()) return bound;
+Error DropboxProvider::bindAcceptedDestination(Destination& destination) const {
+    if (destination.providerId != dropbox::providerId) return {};
+    if (!destination.binding["appNamespace"].toString().trimmed().isEmpty()) return {};
     const auto cached = credentials_.cached(destination.profileId, destination.credentialReference);
-    if (!cached) return bound;
-    QString appKey;
-    if (const auto session = dropbox::parseOAuthSessionJson(cached->values.value(dropbox::oauthSessionKey()))) {
-        appKey = session->appKey;
-    } else {
-        appKey = cached->values.value(dropbox::appKeyKey()).trimmed();
+    if (!cached) {
+        return {QStringLiteral("credential_setup_required"),
+                QStringLiteral("Unlock saved Dropbox credentials or sign in to Dropbox before uploading."),
+                {{"reason", QStringLiteral("unlock_required")}}};
     }
-    const QString ns = dropbox::appNamespaceHash(appKey);
-    if (!ns.isEmpty()) bound.binding["appNamespace"] = ns;
-    return bound;
+    const auto session = dropbox::parseOAuthSessionJson(cached->values.value(dropbox::oauthSessionKey()));
+    if (!session) return signInRequiredError();
+    const QString activeAppKey = cached->values.value(dropbox::appKeyKey()).trimmed();
+    Error bindErr;
+    if (!validateAppKeyForSession(activeAppKey, *session, bindErr)) return bindErr;
+    const QString expectedOrigin = dropbox::canonicalApiUrl(destination.settings);
+    if (session->apiOrigin != expectedOrigin) {
+        return {QStringLiteral("credential_setup_required"),
+                QStringLiteral("The saved Dropbox session belongs to a different API endpoint. Select Sign in again… to reconnect."),
+                {{"reason", QStringLiteral("binding")}}};
+    }
+    const QString expectedAccount = destination.settings["accountId"].toString().trimmed();
+    if (!expectedAccount.isEmpty() && session->accountId != expectedAccount) {
+        return {QStringLiteral("credential_setup_required"),
+                QStringLiteral("The saved Dropbox session belongs to a different Dropbox account. Select Sign in again… to reconnect."),
+                {{"reason", QStringLiteral("binding")}}};
+    }
+    const QString ns = dropbox::appNamespaceHash(session->appKey);
+    if (ns.isEmpty()) return signInRequiredError();
+    destination.binding["appNamespace"] = ns;
+    return {};
 }
 
 QJsonObject DropboxProvider::diagnostics() const {
@@ -998,9 +1015,12 @@ void DropboxProvider::statForRemoval(const StorageReceipt& receipt, std::shared_
 
 void DropboxProvider::reconcile(const UploadRequest& request, std::function<void(StatResult)> reply) {
     Error e;
-    const auto r = call(QStringLiteral("reconcile"), request.destination,
-                        {{"artifact", request.artifact.toJson()}, {"candidate", request.candidate},
-                         {"publicationId", request.publicationId}, {"objectReference", request.objectReference}},
+    QJsonObject params{{"artifact", request.artifact.toJson()},
+                       {"candidate", request.candidate},
+                       {"publicationId", request.publicationId},
+                       {"objectReference", request.objectReference}};
+    if (!request.resume.isEmpty()) params["resume"] = request.resume;
+    const auto r = call(QStringLiteral("reconcile"), request.destination, std::move(params),
                         e, nullptr, request.cancellation);
     reply({e ? QStringLiteral("unknown") : r["status"].toString(QStringLiteral("unknown")),
            StorageReceipt::fromJson(r["receipt"].toObject()), e});
@@ -1163,16 +1183,20 @@ void DropboxProvider::setup(const QString& kind, const Destination& destination,
                 const auto partialSessionObj = result.take(QStringLiteral("partialSession")).toObject();
                 const auto newSession = sessionFromJson(sessionObj);
                 const auto partialSession = newSession ? std::nullopt
-                                                       : sessionFromJson(partialSessionObj, nullptr, /*allowMissingAccount=*/true);
-                const auto refuse = [reply, revokeRemote, previousSession, newSession, partialSession, destination, sharesGrant](Error e) {
+                                                       : sessionFromJson(partialSessionObj, nullptr, /*allowPartial=*/true);
+                const auto refuse = [reply, revokeRemote, previousSession, newSession, partialSession, destination, sharesGrant, unlockFailed](Error e) {
                     const auto candidate = newSession ? newSession : partialSession;
                     if (!candidate) { reply(e, {}); return; }
                     const bool unresolvedAccount = candidate->accountId.isEmpty();
+                    const QString savedAccountId = destination.settings["accountId"].toString().trimmed();
+                    const bool savedAccountMatches =
+                        !savedAccountId.isEmpty() && (unresolvedAccount || savedAccountId == candidate->accountId);
                     const bool matchesSaved =
-                        previousSession &&
-                        previousSession->appKey == candidate->appKey &&
-                        previousSession->apiOrigin == candidate->apiOrigin &&
-                        (unresolvedAccount || previousSession->accountId == candidate->accountId);
+                        (previousSession &&
+                         previousSession->appKey == candidate->appKey &&
+                         previousSession->apiOrigin == candidate->apiOrigin &&
+                         (unresolvedAccount || previousSession->accountId == candidate->accountId)) ||
+                        (*unlockFailed && (unresolvedAccount || savedAccountMatches || savedAccountId.isEmpty()));
                     const bool shared =
                         sharesGrant && sharesGrant(destination.profileId, candidate->accountId, candidate->appKey);
                     if (matchesSaved || shared) {

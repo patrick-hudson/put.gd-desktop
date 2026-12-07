@@ -518,17 +518,6 @@ bool refreshAccessToken(QNetworkAccessManager& nam, const QString& appKey, OAuth
     return true;
 }
 
-bool revokeAccessTokenBestEffort(QNetworkAccessManager& nam, const QString& revokeUri, const QString& accessToken, int timeoutMs = 10000) {
-    if (accessToken.isEmpty() || revokeUri.isEmpty()) return false;
-    const QUrl url(revokeUri, QUrl::StrictMode);
-    if (!url.isValid()) return false;
-    CancelShield shield;
-    const Response r = performHttp(nam, "POST", url,
-                                   {{"Authorization", QByteArray("Bearer ") + accessToken.toUtf8()}},
-                                   nullptr, 0, timeoutMs);
-    return r.ok();
-}
-
 struct DropboxClient {
     QNetworkAccessManager nam;
     QJsonObject settings;
@@ -1119,18 +1108,6 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
         error = {QStringLiteral("dropbox_protocol"), QStringLiteral("Dropbox returned no access token."), {}};
         return {};
     }
-    if (!grantedScope.trimmed().isEmpty() && !scopeSatisfiesRequired(grantedScope)) {
-        revokeAccessTokenBestEffort(dc.nam, revokeUri, accessToken);
-        error = {QStringLiteral("dropbox_scope_missing"),
-                 QStringLiteral("Dropbox sign-in didn't grant all required App folder permissions. Allow access and try again."), {}};
-        return {};
-    }
-    if (refreshToken.isEmpty()) {
-        revokeAccessTokenBestEffort(dc.nam, revokeUri, accessToken);
-        error = {QStringLiteral("dropbox_missing_refresh_token"),
-                 QStringLiteral("Dropbox didn't return an offline refresh token. Disconnect put.gd in Dropbox Settings → Connected apps and sign in again."), {}};
-        return {};
-    }
 
     dc.session.accessToken = accessToken;
     dc.session.refreshToken = refreshToken;
@@ -1141,6 +1118,19 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
     dc.session.accountId = tokResp.json["account_id"].toString().trimmed();
     dc.session.apiOrigin = canonicalApiUrl(destination.settings);
     struct SessionWipe { OAuthSession& s; ~SessionWipe() { cleanseSession(s); } } wipeSession{dc.session};
+
+    // Defer revocation of rejected token responses to DropboxProvider so saved/shared grants on
+    // the same account are preserved instead of unilaterally revoked by the worker.
+    if (!grantedScope.trimmed().isEmpty() && !scopeSatisfiesRequired(grantedScope)) {
+        error = {QStringLiteral("dropbox_scope_missing"),
+                 QStringLiteral("Dropbox sign-in didn't grant all required App folder permissions. Allow access and try again."), {}};
+        return {{"partialSession", sessionJsonForProvider(dc.session)}};
+    }
+    if (refreshToken.isEmpty()) {
+        error = {QStringLiteral("dropbox_missing_refresh_token"),
+                 QStringLiteral("Dropbox didn't return an offline refresh token. Disconnect put.gd in Dropbox Settings → Connected apps and sign in again."), {}};
+        return {{"partialSession", sessionJsonForProvider(dc.session)}};
+    }
 
     const auto acct = fetchCurrentAccount(dc, error);
     if (!acct) return {{"partialSession", sessionJsonForProvider(dc.session)}};
@@ -1229,6 +1219,11 @@ QJsonObject handleSignOut(const QJsonObject& request, Error& error) {
     }
 
     if (needRefresh) {
+        if (session.refreshToken.isEmpty()) {
+            error = {QStringLiteral("dropbox_revoke_failed"),
+                     QStringLiteral("Couldn't revoke Dropbox access without a refresh token."), {}};
+            return {{"revoked", false}};
+        }
         Error refreshErr;
         bool invalidGrant = false;
         if (!refreshAccessToken(nam, appKey, session, 15000, refreshErr, &invalidGrant)) {
@@ -1810,7 +1805,8 @@ QJsonObject handleStat(DropboxClient& dc, const QJsonObject& request, Error& err
 
 QJsonObject handleReconcile(DropboxClient& dc, const Destination& destination, const QJsonObject& request, Error& error) {
     if (!verifyAppNamespaceBinding(destination.binding, dc, error) ||
-        !verifyAppNamespaceBinding(request["objectReference"].toObject(), dc, error)) {
+        !verifyAppNamespaceBinding(request["objectReference"].toObject(), dc, error) ||
+        !verifyAppNamespaceBinding(request["resume"].toObject(), dc, error)) {
         return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
     }
     const auto artifact = Artifact::fromJson(request["artifact"].toObject());
@@ -2339,6 +2335,7 @@ QJsonObject handleTestDestination(DropboxClient& dc, const Destination& destinat
     const QString uploadedRev = receipt->concurrencyToken;
     bool publicReachable = !shareEnabled;
     bool shareVerified = false;
+    bool shareCleanupUnconfirmed = false;
     QString createdShareUrl;
     Error shareErr;
 
@@ -2348,8 +2345,12 @@ QJsonObject handleTestDestination(DropboxClient& dc, const Destination& destinat
             QJsonObject{{"path", uploadedLocator},
                         {"settings", QJsonObject{{"requested_visibility", QStringLiteral("public")}}}});
         Error verifyErr;
-        if (shResp.ok() && isValidShareUrl(shResp.json["url"].toString()) && isPublicSharedLink(shResp.json) &&
-            verifySharedLinkMatchesReceipt(dc, shResp.json, *receipt, uploadedLocator, verifyErr) == ShareLinkVerification::Matched) {
+        const auto createIdentity =
+            shResp.ok()
+                ? verifySharedLinkMatchesReceipt(dc, shResp.json, *receipt, uploadedLocator, verifyErr)
+                : ShareLinkVerification::Changed;
+        if (shResp.ok() && createIdentity == ShareLinkVerification::Matched &&
+            isValidShareUrl(shResp.json["url"].toString()) && isPublicSharedLink(shResp.json)) {
             createdShareUrl = shResp.json["url"].toString().trimmed();
         } else if (isSharedLinkAlreadyExists(shResp)) {
             QJsonArray links;
@@ -2366,9 +2367,12 @@ QJsonObject handleTestDestination(DropboxClient& dc, const Destination& destinat
             }
         } else if (shResp.ok()) {
             const QString badUrl = shResp.json["url"].toString().trimmed();
-            if (!badUrl.isEmpty()) {
+            if (createIdentity == ShareLinkVerification::Matched && !badUrl.isEmpty()) {
+                // Only revoke a non-public link after positive identity verification against our test file.
                 CancelShield shield;
                 dc.rpc(QStringLiteral("/2/sharing/revoke_shared_link"), QJsonObject{{"url", badUrl}}, 15000);
+            } else {
+                shareCleanupUnconfirmed = true;
             }
             shareErr = verifyErr
                            ? verifyErr
@@ -2405,18 +2409,21 @@ QJsonObject handleTestDestination(DropboxClient& dc, const Destination& destinat
                                 QStringLiteral("The Dropbox share link wasn't reachable without signing in."),
                                 {{"httpStatus", getLink.status}}};
                 }
-            } else if (!shareErr) {
-                shareErr = {QStringLiteral("dropbox_share_failed"),
-                            QStringLiteral("Couldn't verify the public share link on the test file."), {}};
-            }
-
-            CancelShield shield;
-            if (auto cpErr = checkpoint({{"schemaVersion", 1},
-                                         {"phase", QStringLiteral("synthetic_share_revoke_intent")},
-                                         {"fileId", receipt->objectReference["fileId"].toString()}})) {
-                if (!shareErr) shareErr = cpErr;
+                CancelShield shield;
+                if (auto cpErr = checkpoint({{"schemaVersion", 1},
+                                             {"phase", QStringLiteral("synthetic_share_revoke_intent")},
+                                             {"fileId", receipt->objectReference["fileId"].toString()}})) {
+                    shareCleanupUnconfirmed = true;
+                    if (!shareErr) shareErr = cpErr;
+                } else {
+                    dc.rpc(QStringLiteral("/2/sharing/revoke_shared_link"), QJsonObject{{"url", createdShareUrl}}, 15000);
+                }
             } else {
-                dc.rpc(QStringLiteral("/2/sharing/revoke_shared_link"), QJsonObject{{"url", createdShareUrl}}, 15000);
+                shareCleanupUnconfirmed = true;
+                if (!shareErr) {
+                    shareErr = {QStringLiteral("dropbox_share_failed"),
+                                QStringLiteral("Couldn't verify the public share link on the test file, so it wasn't revoked."), {}};
+                }
             }
         }
     }
@@ -2461,7 +2468,7 @@ QJsonObject handleTestDestination(DropboxClient& dc, const Destination& destinat
     if (shareErr) error = shareErr;
     else if (cleanupErr) error = cleanupErr;
 
-    return attachUpdatedSession(dc, {
+    QJsonObject testOut{
         {"accountId", acct->accountId},
         {"accountName", acct->accountName},
         {"folderPath", folderPath},
@@ -2469,7 +2476,9 @@ QJsonObject handleTestDestination(DropboxClient& dc, const Destination& destinat
         {"shareTested", shareEnabled},
         {"shareVerified", shareVerified},
         {"publicReachable", publicReachable},
-        {"cleanupStatus", cleanupStatus}});
+        {"cleanupStatus", cleanupStatus}};
+    if (shareCleanupUnconfirmed) testOut["shareCleanupStatus"] = QStringLiteral("unconfirmed");
+    return attachUpdatedSession(dc, testOut);
 }
 
 QJsonObject dispatch(QJsonObject& request, Error& error, bool& uncertain) {

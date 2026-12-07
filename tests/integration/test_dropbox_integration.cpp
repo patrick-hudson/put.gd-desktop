@@ -1,4 +1,5 @@
 #include "storage/dropbox/DropboxProvider.h"
+#include "fixtures/Waits.h"
 #include "app/DestinationStatus.h"
 #include "app/HistoryService.h"
 #include "app/OperationService.h"
@@ -103,12 +104,20 @@ class MockKeychainStore final : public CredentialStore {
 public:
     std::atomic_bool failNextUpdate{false};
     int updateCalls = 0;
+    QString unlockFailWithAppKey;
 
     void seed(const QString& profileId, const QJsonObject& ref, Credentials value) {
         rememberRead(profileId, ref, std::move(value));
     }
 
     void unlock(const QString& profileId, const QJsonObject& ref, std::function<void(Error)> reply) override {
+        if (!unlockFailWithAppKey.isEmpty()) {
+            Credentials c;
+            c.values.insert(appKeyKey(), unlockFailWithAppKey);
+            rememberRead(profileId, ref, std::move(c));
+            reply({QStringLiteral("keychain_locked"), QStringLiteral("Keychain locked"), {}});
+            return;
+        }
         if (cached(profileId, ref)) { reply({}); return; }
         reply({QStringLiteral("credential_setup_required"), QStringLiteral("Not found"), {{"missing", true}}});
     }
@@ -929,7 +938,7 @@ private slots:
         QString connectJobId;
         setup.start(QStringLiteral("connectAccount"), QStringLiteral("u1"), settings.revision(), {},
                     [&](Error e, QJsonObject r) { QVERIFY(!e); connectJobId = r["setupId"].toString(); });
-        QTRY_COMPARE(inspectJob(connectJobId)["state"].toString(), QStringLiteral("completed"));
+        PUTGD_TRY_COMPARE(inspectJob(connectJobId)["state"].toString(), QStringLiteral("completed"));
         QVERIFY(status.keychainSaved(QStringLiteral("putgd/dropbox/u1")));
 
         // Simulate restart: cache is empty and keychain unlock returns missing (locked keychain).
@@ -938,7 +947,7 @@ private slots:
         setup.start(QStringLiteral("storeCredentials"), QStringLiteral("u1"), settings.revision(),
                     {{"values", QJsonObject{{appKeyKey(), QStringLiteral("override-app-key")}}}},
                     [&](Error e, QJsonObject r) { QVERIFY(!e); storeJobId = r["setupId"].toString(); });
-        QTRY_COMPARE(inspectJob(storeJobId)["state"].toString(), QStringLiteral("failed"));
+        PUTGD_TRY_COMPARE(inspectJob(storeJobId)["state"].toString(), QStringLiteral("failed"));
         QCOMPARE(inspectJob(storeJobId)["error"].toObject()["code"].toString(), QStringLiteral("credential_incomplete"));
 
         // U2: Receipt created when destination.settings.accountId was empty (only objectReference.accountId set)
@@ -1010,13 +1019,13 @@ private slots:
         QJsonObject detailRes;
         bool detailDone = false;
         history.detail(QStringLiteral("h-u2"), [&](Error e, QJsonObject r) { QVERIFY(!e); detailRes = r; detailDone = true; });
-        QTRY_VERIFY(detailDone);
+        PUTGD_TRY_VERIFY(detailDone);
         QVERIFY(!detailRes["destinationRemoved"].toBool());
 
         QJsonObject prepRes;
         bool prepDone = false;
         history.prepareDelete({QStringLiteral("h-u2")}, [&](Error e, QJsonObject r) { QVERIFY(!e); prepRes = r; prepDone = true; });
-        QTRY_VERIFY(prepDone);
+        PUTGD_TRY_VERIFY(prepDone);
         const auto target = prepRes["targets"].toArray().first().toObject();
         QVERIFY(!target["destinationRemoved"].toBool());
         QCOMPARE(target["currentProfileId"].toString(), QStringLiteral("new-u2"));
@@ -1026,7 +1035,7 @@ private slots:
         bool delStarted = false;
         history.deleteConfirmed({QStringLiteral("h-u2")}, prepRes["acknowledgement"].toString(),
                                 [&](Error e, QJsonObject r) { QVERIFY(!e); delOpId = r["deleteOperationId"].toString(); delStarted = true; });
-        QTRY_VERIFY(delStarted);
+        PUTGD_TRY_VERIFY(delStarted);
         QVERIFY(!delOpId.isEmpty());
         const auto inspectDel = [&]() {
             QJsonObject out;
@@ -1036,7 +1045,7 @@ private slots:
             return out;
         };
         QJsonObject finalDel;
-        QTRY_VERIFY_WITH_TIMEOUT(([&] {
+        PUTGD_TRY_VERIFY_WITH_TIMEOUT(([&] {
             finalDel = inspectDel();
             return finalDel["state"].toString() == QLatin1String("completed");
         }()), 15000);
@@ -1071,7 +1080,9 @@ private slots:
         };
         auto uploadFile = [&](const QString& name, const QByteArray& bytes) {
             UploadRequest req;
-            req.destination = provider.bindAcceptedDestination(dest);
+            req.destination = dest;
+            const auto bindErr = provider.bindAcceptedDestination(req.destination);
+            Q_ASSERT(!bindErr);
             req.artifact = stageFile(name, bytes);
             req.candidate = name;
             req.publicationId = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -1162,7 +1173,8 @@ private slots:
             const int finishBefore = srv.state()["counts"].toObject()["session_finish"].toInt();
 
             UploadRequest ureq;
-            ureq.destination = provider.bindAcceptedDestination(dest);
+            ureq.destination = dest;
+            QVERIFY(!provider.bindAcceptedDestination(ureq.destination));
             ureq.artifact = stageFile(QStringLiteral("r2-probe-cp.bin"), payload);
             ureq.candidate = QStringLiteral("r2-probe-cp.bin");
             ureq.publicationId = QStringLiteral("pub-r2-probe");
@@ -1213,12 +1225,21 @@ private slots:
             QCOMPARE(dres.error.code, QStringLiteral("unsupported_capability"));
         }
 
-        // --- R2-8: True TOCTOU move-and-replace AFTER get_metadata across create, inspect, revoke, and remove ---
+        // --- R2-8 / R3-5: True TOCTOU move-and-replace AFTER get_metadata across create, inspect, revoke, and remove ---
         {
             const auto up = uploadFile(QStringLiteral("r2-toctou.txt"), "original-toctou-body");
             QCOMPARE(up.status, QStringLiteral("uploaded"));
             const QString origId = up.receipt.objectReference["fileId"].toString();
             QVERIFY(origId.startsWith(QStringLiteral("id:")));
+
+            auto sharedLinks = [&]() {
+                QStringList urls;
+                for (const auto& v : srv.state()["shared_links"].toArray()) urls.append(v.toString());
+                return urls;
+            };
+            auto fileSnap = [&](const QString& pathLower) {
+                return srv.state()["files"].toObject()[pathLower].toObject();
+            };
 
             // 1. share(create) across move-and-replace after get_metadata
             srv.control({{"move_and_replace_after_metadata", QJsonObject{
@@ -1233,6 +1254,11 @@ private slots:
                            [&](ShareResult r) { scr = r; });
             QCOMPARE(scr.status, QStringLiteral("shared"));
             QVERIFY(scr.receipt.directUrl.contains(QUrl::toPercentEncoding(origId)) || scr.receipt.directUrl.contains(origId));
+            QVERIFY(sharedLinks().contains(scr.receipt.directUrl));
+            const QJsonObject repl1Snap = fileSnap(QStringLiteral("/r2-toctou.txt"));
+            QVERIFY(!repl1Snap["id"].toString().isEmpty());
+            QVERIFY(repl1Snap["id"].toString() != origId);
+            QCOMPARE(repl1Snap["content_hash"].toString(), QString::fromLatin1(computeContentHash("repl-1")));
 
             // 2. share(inspect) across move-and-replace after get_metadata
             srv.control({{"move_and_replace_after_metadata", QJsonObject{
@@ -1247,6 +1273,11 @@ private slots:
             provider.share(si, [](const QJsonObject&, std::function<void(Error)> ack) { ack({}); },
                            [&](ShareResult r) { sir = r; });
             QCOMPARE(sir.status, QStringLiteral("shared"));
+            QVERIFY(sharedLinks().contains(scr.receipt.directUrl));
+            const QJsonObject repl2Snap = fileSnap(QStringLiteral("/r2-toctou-m1.txt"));
+            QVERIFY(!repl2Snap["id"].toString().isEmpty());
+            QVERIFY(repl2Snap["id"].toString() != origId);
+            QCOMPARE(repl2Snap["content_hash"].toString(), QString::fromLatin1(computeContentHash("repl-2")));
 
             // 3. share(revoke) across move-and-replace after get_metadata
             srv.control({{"move_and_replace_after_metadata", QJsonObject{
@@ -1261,8 +1292,13 @@ private slots:
             provider.share(sr, [](const QJsonObject&, std::function<void(Error)> ack) { ack({}); },
                            [&](ShareResult r) { srr = r; });
             QCOMPARE(srr.status, QStringLiteral("private"));
+            QVERIFY(!sharedLinks().contains(scr.receipt.directUrl));
+            const QJsonObject repl3Snap = fileSnap(QStringLiteral("/r2-toctou-m2.txt"));
+            QVERIFY(!repl3Snap["id"].toString().isEmpty());
+            QVERIFY(repl3Snap["id"].toString() != origId);
+            QCOMPARE(repl3Snap["content_hash"].toString(), QString::fromLatin1(computeContentHash("repl-3")));
 
-            // 4. remove across move-and-replace after get_metadata: deletes ONLY origId, leaving repl-4 intact!
+            // 4. remove across move-and-replace after get_metadata: deletes ONLY origId, leaving all replacements intact!
             srv.control({{"move_and_replace_after_metadata", QJsonObject{
                 {"id", origId}, {"from", QStringLiteral("/r2-toctou-m3.txt")},
                 {"to", QStringLiteral("/r2-toctou-m4.txt")}, {"replacement", QStringLiteral("repl-4")}}}});
@@ -1275,12 +1311,25 @@ private slots:
             QCOMPARE(drr.status, QStringLiteral("removed"));
             const auto filesAfter = srv.state()["files"].toObject();
             QVERIFY(!filesAfter.contains(QStringLiteral("/r2-toctou-m4.txt")));
-            QVERIFY(filesAfter.contains(QStringLiteral("/r2-toctou-m3.txt")));
+            for (const auto& pair : QList<QPair<QString, QJsonObject>>{
+                     {QStringLiteral("/r2-toctou.txt"), repl1Snap},
+                     {QStringLiteral("/r2-toctou-m1.txt"), repl2Snap},
+                     {QStringLiteral("/r2-toctou-m2.txt"), repl3Snap}}) {
+                const auto cur = filesAfter[pair.first].toObject();
+                QCOMPARE(cur["id"].toString(), pair.second["id"].toString());
+                QCOMPARE(cur["rev"].toString(), pair.second["rev"].toString());
+                QCOMPARE(cur["content_hash"].toString(), pair.second["content_hash"].toString());
+            }
+            const auto repl4 = filesAfter[QStringLiteral("/r2-toctou-m3.txt")].toObject();
+            QVERIFY(!repl4["id"].toString().isEmpty());
+            QVERIFY(repl4["id"].toString() != origId);
+            QCOMPARE(repl4["content_hash"].toString(), QString::fromLatin1(computeContentHash("repl-4")));
         }
 
         // --- R2-3: Accepted destination binds App namespace BEFORE first checkName; resumable journal also bound ---
         {
-            const Destination acceptedDest = provider.bindAcceptedDestination(dest);
+            Destination acceptedDest = dest;
+            QVERIFY(!provider.bindAcceptedDestination(acceptedDest));
             QCOMPARE(acceptedDest.binding["appNamespace"].toString(),
                      appNamespaceHash(QStringLiteral("test-dropbox-app-key")));
 
@@ -1337,7 +1386,7 @@ private slots:
             std::thread t1([&] {
                 provider.checkName(dest, QStringLiteral("r2-admit-1.txt"), [&](NameCheck r) { nc1 = r; nc1Done.store(true); });
             });
-            QTRY_VERIFY_WITH_TIMEOUT(op1Admitted.load(), 5000);
+            PUTGD_TRY_VERIFY_WITH_TIMEOUT(op1Admitted.load(), 5000);
 
             // Start local-only sign-out while op1 is admitted and paused right before invokeWorker!
             Error soErr;
@@ -1357,8 +1406,7 @@ private slots:
                            {}, {});
 
             // Give sign-out time to enterSignOut and block on waitForCoordToSettle(admittedOps > 0).
-            QTest::qWait(80);
-            QVERIFY2(!signOutDone.load(), "signOut must wait for already-admitted operation to settle");
+            PUTGD_VERIFY_STEADY(!signOutDone.load(), 80);
 
             // Meanwhile, a SECOND operation arriving while sign-out is active MUST be rejected at admission!
             NameCheck nc2;
@@ -1366,14 +1414,14 @@ private slots:
             std::thread t2([&] {
                 provider.checkName(dest, QStringLiteral("r2-admit-2.txt"), [&](NameCheck r) { nc2 = r; nc2Done.store(true); });
             });
-            QTRY_VERIFY_WITH_TIMEOUT(nc2Done.load(), 5000);
+            PUTGD_TRY_VERIFY_WITH_TIMEOUT(nc2Done.load(), 5000);
             t2.join();
             QCOMPARE(nc2.status, QStringLiteral("inconclusive"));
             QCOMPARE(nc2.error.code, QStringLiteral("credential_setup_required"));
 
             // Now release op1; both op1 and sign-out complete cleanly, in order!
             releaseOp1.store(true);
-            QTRY_VERIFY_WITH_TIMEOUT(nc1Done.load() && signOutDone.load(), 10000);
+            PUTGD_TRY_VERIFY_WITH_TIMEOUT(nc1Done.load() && signOutDone.load(), 10000);
             t1.join();
             provider.setAfterWorkerAdmissionHook({});
             for (QThread* t : bgThreads) { t->wait(5000); delete t; }
@@ -1437,6 +1485,292 @@ private slots:
             QCOMPARE(pErr.details["grantRevoked"].toBool(), false);
             QCOMPARE(pErr.details["sharedGrantPreserved"].toBool(), true);
             QCOMPARE(srv.state()["counts"].toObject()["token_revoke"].toInt(), 0);
+        }
+    }
+
+    void solRound3HardeningRegressions() {
+        MockDropboxServer srv;
+        QVERIFY(srv.start());
+        CredentialStore store;
+        DropboxProvider provider(store);
+        const Destination dest = makeDest(srv.baseUrl(), QStringLiteral("r3"));
+        seedSession(store, srv, dest);
+
+        // --- R3-1: testDestination never revokes links that fail identity verification ---
+        {
+            // Case A: create_shared_link_with_settings omits `id` -> zero revoke calls, shareCleanupStatus == "unconfirmed".
+            srv.control({{"reset_counts", true}, {"omit_share_link_fields_once", QJsonArray{QStringLiteral("id")}}});
+            QJsonObject tRes;
+            Error tErr;
+            provider.testDestination(dest, [](const QJsonObject&, std::function<void(Error)> ack) { ack({}); },
+                                     [&](QJsonObject r, Error e) { tRes = r; tErr = e; });
+            QVERIFY(tErr);
+            QCOMPARE(tErr.code, QStringLiteral("dropbox_file_changed"));
+            QCOMPARE(tRes["shareCleanupStatus"].toString(), QStringLiteral("unconfirmed"));
+            QCOMPARE(srv.state()["counts"].toObject()["share_revoke"].toInt(), 0);
+
+            // Case B: create succeeds, but list_shared_links omits `id` -> zero revoke calls, shareCleanupStatus == "unconfirmed".
+            srv.control({{"reset_counts", true}, {"omit_list_link_fields_once", QJsonArray{QStringLiteral("id")}}});
+            QJsonObject tRes2;
+            Error tErr2;
+            provider.testDestination(dest, [](const QJsonObject&, std::function<void(Error)> ack) { ack({}); },
+                                     [&](QJsonObject r, Error e) { tRes2 = r; tErr2 = e; });
+            QVERIFY(tErr2);
+            QCOMPARE(tRes2["shareVerified"].toBool(), false);
+            QCOMPARE(tRes2["shareCleanupStatus"].toString(), QStringLiteral("unconfirmed"));
+            QCOMPARE(srv.state()["counts"].toObject()["share_revoke"].toInt(), 0);
+        }
+
+        // --- R3-2: OperationService refuses uncached Dropbox destination acceptance; binds namespace once cached ---
+        {
+            QTemporaryDir dir;
+            SettingsService settings(dir.filePath(QStringLiteral("r3-ops-config.json")),
+                                     [](const QString& p, const QJsonObject& cfg) {
+                                         return p == providerId ? validateSettings(cfg) : Error{};
+                                     });
+            const QJsonObject kcRef{{"mode", QStringLiteral("keychain")}, {"reference", QStringLiteral("putgd/dropbox/r3-op")}};
+            auto cfg = defaults();
+            cfg["apiUrl"] = srv.baseUrl();
+            cfg["accountId"] = QStringLiteral("dbid:AAH4f99T0taONIb-OurWxbNQ6ywGRopQngc");
+            QJsonObject doc = Settings::developmentTemplate();
+            QJsonArray profs = doc["profiles"].toArray();
+            profs.append(QJsonObject{
+                {"id", QStringLiteral("r3-op")}, {"label", QStringLiteral("Dropbox R3 Op")},
+                {"provider", providerId}, {"settings", cfg}, {"credentials", kcRef}});
+            doc["profiles"] = profs;
+            const auto saveRes = settings.save(doc, {});
+            QVERIFY2(saveRes, qPrintable(saveRes.error.code + ": " + saveRes.error.message));
+
+            MockKeychainStore opStore; // initially uncached (locked keychain)
+            ProviderRegistry providers;
+            auto dbx = std::make_shared<DropboxProvider>(opStore);
+            providers.add(providerId, dbx);
+            UnavailableSource source;
+            OperationService ops(dir.filePath(QStringLiteral("r3-ops-data")), settings, providers, source);
+            PUTGD_TRY_VERIFY_WITH_TIMEOUT(ops.ready(), 5000);
+
+            const QString filePath = dir.filePath(QStringLiteral("queued.txt"));
+            {
+                QFile f(filePath);
+                QVERIFY(f.open(QIODevice::WriteOnly));
+                f.write("r3-acceptance-payload");
+            }
+
+            // 1. With uncached credentials, OperationService::uploadFiles MUST refuse acceptance!
+            Error uncachedErr;
+            bool uncachedDone = false;
+            ops.uploadFiles({filePath}, QStringLiteral("r3-op"), {},
+                            [&](Error e, QJsonObject) { uncachedErr = e; uncachedDone = true; });
+            PUTGD_TRY_VERIFY_WITH_TIMEOUT(uncachedDone, 5000);
+            QCOMPARE(uncachedErr.code, QStringLiteral("credential_setup_required"));
+            QCOMPARE(uncachedErr.details["reason"].toString(), QStringLiteral("unlock_required"));
+
+            // 2. Cache App A session, accept upload -> persisted op.destination.binding carries App A's namespace!
+            const Destination opDest = makeDest(srv.baseUrl(), QStringLiteral("r3-op"), QString(), true,
+                                                QStringLiteral("dbid:AAH4f99T0taONIb-OurWxbNQ6ywGRopQngc"), kcRef);
+            seedSession(opStore, srv, opDest, QStringLiteral("test-dropbox-app-key"));
+
+            // Pre-build App B credentials so we can switch them atomically before checkName runs
+            // without doing blocking HTTP/event-loop calls inside the worker thread hook.
+            srv.control({{"add_app_key", QStringLiteral("app-key-B-r3")}, {"reset_counts", true}});
+            const auto tokB = srv.control({{"seed_session", QJsonObject{
+                {"client_id", QStringLiteral("app-key-B-r3")},
+                {"account_id", opDest.settings["accountId"].toString()},
+                {"expired", false}}}});
+            OAuthSession sessB;
+            sessB.refreshToken = tokB["refresh_token"].toString();
+            sessB.accessToken = tokB["access_token"].toString();
+            sessB.expiresAt = QDateTime::currentSecsSinceEpoch() + 14400;
+            sessB.appKey = QStringLiteral("app-key-B-r3");
+            sessB.tokenUri = tokenUriFor(opDest.settings);
+            sessB.revokeUri = revokeUriFor(opDest.settings);
+            sessB.accountId = opDest.settings["accountId"].toString();
+            sessB.accountName = QStringLiteral("Alex Synthetic");
+            sessB.accountEmail = QStringLiteral("alex@example.test");
+            sessB.apiOrigin = canonicalApiUrl(opDest.settings);
+            Credentials credsB;
+            credsB.values.insert(appKeyKey(), sessB.appKey);
+            credsB.values.insert(oauthSessionKey(), serializeOAuthSession(sessB));
+
+            std::atomic_bool switchedToB{false};
+            dbx->setBeforeWorkerLaunchHook([&](const QString& method) {
+                if (method == QLatin1String("checkName") && !switchedToB.exchange(true)) {
+                    opStore.seed(opDest.profileId, opDest.credentialReference, credsB);
+                }
+            });
+
+            Error accErr;
+            QString opId;
+            bool accDone = false;
+            ops.uploadFiles({filePath}, QStringLiteral("r3-op"), {},
+                            [&](Error e, QJsonObject r) { accErr = e; opId = r["operationId"].toString(); accDone = true; });
+            PUTGD_TRY_VERIFY_WITH_TIMEOUT(accDone, 5000);
+            QVERIFY(!accErr);
+            QVERIFY(!opId.isEmpty());
+
+            // Wait for the operation to settle with upload failed (credential_setup_required) and ZERO uploads!
+            HistoryStore hs(ops.databasePath());
+            Operation persistedOp;
+            PUTGD_TRY_VERIFY2_WITH_TIMEOUT(([&] {
+                Error loadErr;
+                persistedOp = hs.operation(opId, &loadErr);
+                return !loadErr &&
+                       (persistedOp.state() == OperationState::Failed ||
+                        persistedOp.state() == OperationState::Partial ||
+                        persistedOp.state() == OperationState::Completed);
+            }()), qPrintable(operationStateName(persistedOp.state()) + "/" + persistedOp.phase), 10000);
+            dbx->setBeforeWorkerLaunchHook({});
+
+            QCOMPARE(persistedOp.destination.binding["appNamespace"].toString(),
+                     appNamespaceHash(QStringLiteral("test-dropbox-app-key")));
+            QVERIFY(!persistedOp.items.isEmpty());
+            QCOMPARE(persistedOp.items.first().uploadStatus, QStringLiteral("failed"));
+            QCOMPARE(persistedOp.items.first().error.code, QStringLiteral("credential_setup_required"));
+            QCOMPARE(srv.state()["counts"].toObject()["upload"].toInt(), 0);
+            ops.shutdown();
+        }
+
+        // --- R3-3: reconcile forwards and validates resume["appNamespace"] before launching worker ---
+        {
+            srv.control({{"add_app_key", QStringLiteral("app-key-B-r3rec")}, {"reset_counts", true}});
+            const Destination recDest = makeDest(srv.baseUrl(), QStringLiteral("r3-rec"));
+            seedSession(store, srv, recDest, QStringLiteral("app-key-B-r3rec"));
+
+            QTemporaryDir artDir;
+            const QString fp = artDir.filePath(QStringLiteral("rec.bin"));
+            {
+                QFile f(fp);
+                QVERIFY(f.open(QIODevice::WriteOnly));
+                f.write("reconcile-bytes");
+            }
+            UploadRequest rreq;
+            rreq.destination = recDest; // unbound destination
+            rreq.artifact.id = QStringLiteral("art-rec");
+            rreq.artifact.path = fp;
+            rreq.artifact.name = QStringLiteral("rec.bin");
+            rreq.artifact.bytes = 15;
+            rreq.candidate = QStringLiteral("rec.bin");
+            rreq.publicationId = QStringLiteral("pub-r3-rec");
+            // Only the resume journal identifies App A!
+            rreq.resume = QJsonObject{{"sessionId", QStringLiteral("sess-a")},
+                                      {"offset", 8},
+                                      {"publicationId", QStringLiteral("pub-r3-rec")},
+                                      {"appNamespace", appNamespaceHash(QStringLiteral("test-dropbox-app-key"))}};
+            StatResult sres;
+            provider.reconcile(rreq, [&](StatResult r) { sres = r; });
+            QCOMPARE(sres.status, QStringLiteral("unknown"));
+            QCOMPARE(sres.error.code, QStringLiteral("credential_setup_required"));
+            QCOMPARE(sres.error.details["reason"].toString(), QStringLiteral("binding"));
+            QCOMPARE(srv.state()["counts"].toObject()["get_metadata"].toInt(), 0);
+        }
+
+        // --- R3-4: Centralized partial sign-in grant preservation (missing scope, missing refresh, locked keychain, shared profile, unshared revoke) ---
+        {
+            auto runSignIn = [&](DropboxProvider& prov, CredentialStore& cs, const Destination& d,
+                                 DropboxProvider::SharedGrantCheck shares) -> Error {
+                QList<QThread*> threads;
+                auto bg = [&](std::function<QJsonObject(Error&)> work, std::function<void(Error, QJsonObject)> done) {
+                    auto* t = QThread::create([work = std::move(work), done = std::move(done), &cs]() mutable {
+                        Error e;
+                        QJsonObject r = work(e);
+                        QMetaObject::invokeMethod(&cs, [done = std::move(done), e, r]() mutable { done(e, r); }, Qt::QueuedConnection);
+                    });
+                    threads.append(t);
+                    t->start();
+                };
+                Error outErr;
+                bool done = false;
+                QEventLoop loop;
+                prov.setup(
+                    QStringLiteral("connectAccount"), d, {}, bg,
+                    [&](Error e, QJsonObject) { outErr = e; done = true; loop.quit(); },
+                    [&](QJsonObject ev) {
+                        if (ev["event"] == QLatin1String("signIn")) {
+                            const QUrl authUrl(ev["url"].toString());
+                            const QUrlQuery q(authUrl);
+                            const QString redir = q.queryItemValue(QStringLiteral("redirect_uri"), QUrl::FullyDecoded);
+                            const QString state = q.queryItemValue(QStringLiteral("state"), QUrl::FullyDecoded);
+                            const QString challenge = q.queryItemValue(QStringLiteral("code_challenge"), QUrl::FullyDecoded);
+                            const auto reg = srv.control({{"register_code", QJsonObject{
+                                {"client_id", QStringLiteral("test-dropbox-app-key")},
+                                {"redirect_uri", redir},
+                                {"code_challenge", challenge}}}});
+                            QMetaObject::invokeMethod(&loop, [&loop, redir, state, reg]() {
+                                auto* nam = new QNetworkAccessManager(&loop);
+                                QUrl cb(redir);
+                                QUrlQuery cbq;
+                                cbq.addQueryItem(QStringLiteral("state"), state);
+                                cbq.addQueryItem(QStringLiteral("code"), reg["code"].toString());
+                                cb.setQuery(cbq);
+                                auto* rep = nam->get(QNetworkRequest(cb));
+                                QObject::connect(rep, &QNetworkReply::finished, rep, &QObject::deleteLater);
+                            }, Qt::QueuedConnection);
+                        }
+                    },
+                    {}, {}, shares);
+                QTimer::singleShot(15000, &loop, &QEventLoop::quit);
+                if (!done) loop.exec();
+                for (QThread* t : threads) { t->wait(5000); delete t; }
+                return outErr;
+            };
+
+            // 1. Missing scope on reauth of same saved profile -> preserved (0 revokes)!
+            const Destination sameDest = makeDest(srv.baseUrl(), QStringLiteral("r3-same"));
+            seedSession(store, srv, sameDest, QStringLiteral("test-dropbox-app-key"));
+            srv.control({{"reset_counts", true}, {"force_missing_scope", true}});
+            const Error e1 = runSignIn(provider, store, sameDest, {});
+            srv.control({{"force_missing_scope", false}});
+            QCOMPARE(e1.code, QStringLiteral("dropbox_scope_missing"));
+            QCOMPARE(e1.details["grantRevoked"].toBool(), false);
+            QCOMPARE(e1.details["sharedGrantPreserved"].toBool(), true);
+            QCOMPARE(srv.state()["counts"].toObject()["token_revoke"].toInt(), 0);
+
+            // 2. Missing refresh token on a new profile when another profile shares the grant -> preserved (0 revokes)!
+            const Destination sharedDest = makeDest(srv.baseUrl(), QStringLiteral("r3-shared"));
+            {
+                Credentials c;
+                c.values.insert(appKeyKey(), QStringLiteral("test-dropbox-app-key"));
+                store.save(sharedDest.profileId, sharedDest.credentialReference, std::move(c), [](Error) {});
+            }
+            srv.control({{"reset_counts", true}, {"force_missing_refresh", true}});
+            const Error e2 = runSignIn(provider, store, sharedDest,
+                                       [](const QString&, const QString& acct, const QString& key) {
+                                           return acct == QLatin1String("dbid:AAH4f99T0taONIb-OurWxbNQ6ywGRopQngc") &&
+                                                  key == QLatin1String("test-dropbox-app-key");
+                                       });
+            srv.control({{"force_missing_refresh", false}});
+            QCOMPARE(e2.code, QStringLiteral("dropbox_missing_refresh_token"));
+            QCOMPARE(e2.details["grantRevoked"].toBool(), false);
+            QCOMPARE(e2.details["sharedGrantPreserved"].toBool(), true);
+            QCOMPARE(srv.state()["counts"].toObject()["token_revoke"].toInt(), 0);
+
+            // 3. Locked keychain (unlockFailed == true, previousSession unavailable) -> preserved (0 revokes)!
+            const QJsonObject lockedKcRef{{"mode", QStringLiteral("keychain")}, {"reference", QStringLiteral("putgd/dropbox/r3-locked")}};
+            const Destination lockedDest = makeDest(srv.baseUrl(), QStringLiteral("r3-locked"), QString(), true,
+                                                    QStringLiteral("dbid:AAH4f99T0taONIb-OurWxbNQ6ywGRopQngc"), lockedKcRef);
+            MockKeychainStore pufStore;
+            pufStore.unlockFailWithAppKey = QStringLiteral("test-dropbox-app-key");
+            DropboxProvider pufProv(pufStore);
+            srv.control({{"reset_counts", true}, {"fail_get_current_account_once", true}});
+            const Error e3 = runSignIn(pufProv, pufStore, lockedDest, {});
+            QVERIFY(e3);
+            QCOMPARE(e3.details["grantRevoked"].toBool(), false);
+            QCOMPARE(e3.details["sharedGrantPreserved"].toBool(), true);
+            QCOMPARE(srv.state()["counts"].toObject()["token_revoke"].toInt(), 0);
+
+            // 4. Brand-new unshared profile with missing scope -> revoked cleanly (token_revoke == 1)!
+            const Destination freshDest = makeDest(srv.baseUrl(), QStringLiteral("r3-fresh"));
+            {
+                Credentials c;
+                c.values.insert(appKeyKey(), QStringLiteral("test-dropbox-app-key"));
+                store.save(freshDest.profileId, freshDest.credentialReference, std::move(c), [](Error) {});
+            }
+            srv.control({{"reset_counts", true}, {"force_missing_scope", true}});
+            const Error e4 = runSignIn(provider, store, freshDest, {});
+            srv.control({{"force_missing_scope", false}});
+            QCOMPARE(e4.code, QStringLiteral("dropbox_scope_missing"));
+            QCOMPARE(e4.details["grantRevoked"].toBool(), true);
+            QCOMPARE(srv.state()["counts"].toObject()["token_revoke"].toInt(), 1);
         }
     }
 };

@@ -571,7 +571,7 @@ private:
  // At most one editor session exists; it holds no pixels on the session thread.
  QString editingId_,editorAppearance_=QStringLiteral("dark");std::shared_ptr<EditorSession> editor_;
  Error acceptScroll(Operation&);
- Destination acceptDestination(const Destination&) const;
+ Error acceptDestination(Destination&) const;
  QHash<QString,std::function<void()>> scrollEditorReleases_;
  std::unique_ptr<ScrollCaptureService> scroll_;
  Error acceptRecording(Operation&);

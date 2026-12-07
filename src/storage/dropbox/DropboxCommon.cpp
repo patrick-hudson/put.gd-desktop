@@ -276,7 +276,7 @@ bool authUrlAllowed(const QUrl& url, const QJsonObject& settings) {
            !query.queryItemValue(QStringLiteral("code_challenge"), QUrl::FullyDecoded).isEmpty();
 }
 
-std::optional<OAuthSession> parseOAuthSessionJson(const QString& jsonText, bool allowMissingAccount) {
+std::optional<OAuthSession> parseOAuthSessionJson(const QString& jsonText, bool allowPartial) {
     if (jsonText.trimmed().isEmpty()) return std::nullopt;
     QJsonParseError parse;
     const auto doc = QJsonDocument::fromJson(jsonText.toUtf8(), &parse);
@@ -293,8 +293,10 @@ std::optional<OAuthSession> parseOAuthSessionJson(const QString& jsonText, bool 
     out.accountEmail = obj["accountEmail"].toString();
     out.accountName = obj["accountName"].toString();
     out.apiOrigin = obj["apiOrigin"].toString();
-    if (out.refreshToken.isEmpty() || out.appKey.isEmpty() || out.tokenUri.isEmpty() ||
-        (!allowMissingAccount && out.accountId.isEmpty()) || out.apiOrigin.isEmpty()) {
+    const bool hasToken = allowPartial ? (!out.refreshToken.isEmpty() || !out.accessToken.isEmpty())
+                                       : !out.refreshToken.isEmpty();
+    if (!hasToken || out.appKey.isEmpty() || out.tokenUri.isEmpty() ||
+        (!allowPartial && out.accountId.isEmpty()) || out.apiOrigin.isEmpty()) {
         return std::nullopt;
     }
     return out;
