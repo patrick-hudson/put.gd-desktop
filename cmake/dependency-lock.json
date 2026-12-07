@@ -90,5 +90,44 @@
         "sha256": "b779c3b156cf7a57ce789d6fee4fc991ccc2913774d26c909d22bb8f26b2a793"
       }
     ]
+  },
+  "onnxRuntime": {
+    "repository": "https://salsa.debian.org/deeplearning-team/onnxruntime.git",
+    "release": "1.23.2",
+    "commit": "6fb9b818bd07257db3ae988adee1c101c2f4f5f0",
+    "apiVersion": 21,
+    "files": [
+      {
+        "path": "src/ocr/ort/onnxruntime_c_api.h",
+        "sha256": "71125e66180a991d65c9bdbad4aa20daaa1f7a48c7a5c0fa5f18f250ac839a02"
+      },
+      {
+        "path": "src/ocr/ort/onnxruntime_ep_c_api.h",
+        "sha256": "b92778f50c36ecdf53d0344e0129a78b306afed653f81bba8a9597e3e6e9546f"
+      },
+      {
+        "path": "packaging/linux/onnxruntime-LICENSE",
+        "sha256": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c"
+      }
+    ],
+    "configure": [
+      "-Donnxruntime_BUILD_SHARED_LIB=ON",
+      "-Donnxruntime_BUILD_UNIT_TESTS=OFF",
+      "-Donnxruntime_BUILD_BENCHMARKS=OFF",
+      "-Donnxruntime_ENABLE_PYTHON=OFF",
+      "-Donnxruntime_ENABLE_TRAINING=OFF",
+      "-Donnxruntime_ENABLE_TRAINING_OPS=OFF",
+      "-Donnxruntime_ENABLE_TRAINING_APIS=OFF",
+      "-Donnxruntime_ENABLE_LAZY_TENSOR=OFF",
+      "-Donnxruntime_ENABLE_CPUINFO=ON",
+      "-Donnxruntime_USE_FULL_PROTOBUF=OFF",
+      "-Donnxruntime_DISABLE_ML_OPS=ON",
+      "-Donnxruntime_DISABLE_SPARSE_TENSORS=ON",
+      "-Donnxruntime_DISABLE_OPTIONAL_TYPE=ON",
+      "-Donnxruntime_DISABLE_CONTRIB_OPS=OFF",
+      "-Donnxruntime_DISABLE_RTTI=ON",
+      "-Donnxruntime_ENABLE_LTO=OFF",
+      "-DProtobuf_USE_STATIC_LIBS=ON"
+    ]
   }
 }

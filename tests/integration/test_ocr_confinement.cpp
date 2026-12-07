@@ -53,6 +53,11 @@ private slots:
   // <home-like>: the prefix and its lib are granted only as themselves, so a
   // file in the home-like directory must stay unreadable.
   QTest::newRow("read-beside-prefix")<<"read"<<secret<<EACCES<<true;
+  // GPU device nodes remain strictly denied under Landlock (CPU-only helper, #2364).
+  if(QFileInfo::exists(QStringLiteral("/dev/dri")))
+   QTest::newRow("gpu-dri-denied")<<"read"<<QStringLiteral("/dev/dri")<<EACCES<<false;
+  if(QFileInfo::exists(QStringLiteral("/dev/kfd")))
+   QTest::newRow("gpu-kfd-denied")<<"read"<<QStringLiteral("/dev/kfd")<<EACCES<<false;
  }
  void forbidden(){
   QFETCH(QString,action);QFETCH(QString,argument);QFETCH(int,errorOrSignal);QFETCH(bool,fromHome);
@@ -82,6 +87,28 @@ private slots:
    QVERIFY2(output.contains(QByteArray("result=-1 errno=")+QByteArray::number(errorOrSignal)),output.constData());
   }
   QVERIFY(!QFileInfo::exists(home_.filePath(QStringLiteral("written"))));
+ }
+ void allowsCpuinfoAndOrtUnderConfinement(){
+  const QString probe=qEnvironmentVariable("PUTGD_OCR_PROBE");
+  QProcessEnvironment environment;environment.insert("PUTGD_TEXT_DATA",dataDirectory());environment.insert("OMP_THREAD_LIMIT","1");
+  {
+   QProcess p;p.setProcessEnvironment(environment);
+   p.start(probe,{QStringLiteral("read"),QStringLiteral("/proc/cpuinfo")});
+   QVERIFY(p.waitForFinished(30000));
+   const auto output=p.readAllStandardOutput();
+   if(output.startsWith("sanitized"))QSKIP("confinement is tested on unsanitized builds only");
+   QVERIFY2(p.exitStatus()==QProcess::NormalExit&&p.exitCode()==0,output.constData());
+   QVERIFY2(output.contains("errno=0")&&!output.contains("result=-1"),output.constData());
+  }
+  {
+   QProcess p;p.setProcessEnvironment(environment);
+   p.start(probe,{QStringLiteral("ort-load")});
+   QVERIFY(p.waitForFinished(30000));
+   const auto output=p.readAllStandardOutput();
+   if(output.startsWith("sanitized"))QSKIP("confinement is tested on unsanitized builds only");
+   QVERIFY2(p.exitStatus()==QProcess::NormalExit&&p.exitCode()==0,output.constData());
+   QVERIFY2(output.contains("ort=ok")||output.contains("ort=unavailable"),output.constData());
+  }
  }
 };
 QTEST_GUILESS_MAIN(OcrConfinement)

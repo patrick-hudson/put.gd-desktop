@@ -111,6 +111,18 @@ class Components(unittest.TestCase):
         self.assertEqual(found['aws-crt-cpp']['purl'], 'pkg:github/awslabs/aws-crt-cpp@' + 'b' * 40)
         self.assertEqual(found['aws-sdk-cpp']['version'], '1.11.907')
 
+    def test_native_bundled_onnxruntime_is_recorded_with_cpe(self):
+        lock = {**LOCK, 'onnxRuntime': {'repository': 'https://salsa.debian.org/deeplearning-team/onnxruntime.git',
+                                        'release': '1.23.2', 'commit': '9' * 40}}
+        (self.root / 'usr/share/putgd/dependency-lock.json').write_text(json.dumps(lock))
+        self.assertNotIn('onnxruntime', self.by_name(sbom.native_components(self.root)))
+        (self.root / 'usr/share/putgd/ort-runtime-manifest.json').write_text('{}')
+        found = self.by_name(sbom.native_components(self.root))
+        self.assertIn('onnxruntime', found)
+        self.assertEqual(found['onnxruntime']['version'], '1.23.2')
+        self.assertEqual(found['onnxruntime']['cpe'], 'cpe:2.3:a:microsoft:onnx_runtime:1.23.2:*:*:*:*:*:*:*')
+        self.assertEqual(properties(found['onnxruntime'])['putgd:commit'], '9' * 40)
+
     def test_proton_notices_give_bundled_npm_packages_and_the_bun_runtime(self):
         found = self.by_name(sbom.proton_components(self.root / 'usr/libexec/putgd/proton/THIRD-PARTY-NOTICES.txt'))
         self.assertEqual(set(found), {'bun', '@protontech/openpgp', 'ky'})

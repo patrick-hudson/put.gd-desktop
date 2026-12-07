@@ -17,6 +17,7 @@ EXACT_PATHS = frozenset({
     'tools/releases/native_metadata.py', 'CMakeLists.txt', 'CMakePresets.json', 'LICENSE', 'THIRD_PARTY_NOTICES.md', '.gitignore',
     'docs/release/build.md', 'docs/user/proton-drive.md', 'tools/verify_dependencies.py', 'tools/releases/provision-sdk.sh',
     'tools/releases/build-appimage.sh', 'tools/releases/provision-appimage.py',
+    'tools/releases/provision-ort.py',
     'tools/releases/portable_appimage.py', 'tools/releases/appimage_notices.py',
     'tools/releases/appimage_update.py', 'tools/releases/appimage_diagnostics.py',
     'tools/releases/http_retry.py', 'tools/releases/install-native-deps.sh',

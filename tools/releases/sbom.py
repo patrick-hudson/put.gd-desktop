@@ -42,6 +42,7 @@ BUNDLED = ('bundled', 'bundled-distro', 'detected')
 CPES = {
     'tesseract': ('tesseract-ocr:tesseract_ocr', 'tesseract_project:tesseract'),
     'leptonica': ('leptonica:leptonica',),
+    'onnxruntime': ('microsoft:onnx_runtime',),
     # No verified NVD product for ZXing-cpp or tessdata_fast; retain their
     # package identity and exact upstream commit rather than inventing a CPE.
     'qt': ('qt:qt',), 'ffmpeg': ('ffmpeg:ffmpeg',),
@@ -332,9 +333,22 @@ def appimage_components(root):
     return found
 
 
+def ort_components(root, lock):
+    if not (root / 'usr/share/putgd/ort-runtime-manifest.json').is_file():
+        return []
+    pin = lock.get('onnxRuntime')
+    if pin is None:
+        return []
+    return [component('onnxruntime', pin['release'], generic_purl('onnxruntime', pin['release']), 'bundled',
+                      cpes=cpes_for('onnxruntime', pin['release']), license='MIT',
+                      repository=pin['repository'].removesuffix('.git'), commit=pin['commit'])]
+
+
 def native_components(root):
-    found = aws_components(json.loads((root / 'usr/share/putgd/dependency-lock.json').read_text()))
-    found += qr_components(json.loads((root / 'usr/share/putgd/dependency-lock.json').read_text()))
+    lock = json.loads((root / 'usr/share/putgd/dependency-lock.json').read_text())
+    found = aws_components(lock)
+    found += qr_components(lock)
+    found += ort_components(root, lock)
     found += proton_components(root / 'usr/libexec/putgd/proton/THIRD-PARTY-NOTICES.txt')
     return found
 

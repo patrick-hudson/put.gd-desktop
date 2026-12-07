@@ -190,6 +190,33 @@ foreach(embedded IN ITEMS "src/aws-cpp-sdk-core/source/external/cjson/cJSON.cpp|
   install(FILES "${CMAKE_CURRENT_BINARY_DIR}/package-inputs/aws/${embedded_name}" DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/putgd")
 endforeach()
 putgd_install_snapshot(qrcodegen-LICENSE "${CMAKE_INSTALL_DATADIR}/doc/putgd")
+# The vendored ONNX Runtime C API header (MIT, #2364); copyright and notice for every package.
+putgd_install_snapshot(onnxruntime-LICENSE "${CMAKE_INSTALL_DATADIR}/doc/putgd")
+# Optional privately bundled CPU-only ONNX Runtime shared library (Ubuntu 24.04 DEB, #2364).
+option(PUTGD_BUNDLE_ORT "Bundle the pinned CPU-only ONNX Runtime shared library in the private library directory" OFF)
+if(PUTGD_BUNDLE_ORT)
+  set(PUTGD_ORT_RUNTIME_DIR "${PROJECT_SOURCE_DIR}/build/ort/lib" CACHE PATH "Provisioned ONNX Runtime library directory")
+  set(PUTGD_ORT_NOTICE_DIR "${PROJECT_SOURCE_DIR}/build/ort/share/doc/onnxruntime" CACHE PATH "Provisioned ONNX Runtime notice directory")
+  set(ort_runtime_lib "${PUTGD_ORT_RUNTIME_DIR}/libonnxruntime.so.1")
+  set(ort_third_party_notices "${PUTGD_ORT_NOTICE_DIR}/ThirdPartyNotices.txt")
+  if(NOT EXISTS "${ort_runtime_lib}")
+    message(FATAL_ERROR "Bundled ONNX Runtime library missing: run tools/releases/provision-ort.py or set PUTGD_ORT_RUNTIME_DIR")
+  endif()
+  if(NOT EXISTS "${ort_third_party_notices}")
+    message(FATAL_ERROR "Bundled ONNX Runtime ThirdPartyNotices.txt missing in PUTGD_ORT_NOTICE_DIR")
+  endif()
+  install(FILES "${ort_runtime_lib}" DESTINATION "${CMAKE_INSTALL_LIBDIR}/putgd")
+  putgd_install_snapshot("${ort_third_party_notices}" "${CMAKE_INSTALL_DATADIR}/doc/putgd" RENAME onnxruntime-ThirdPartyNotices.txt)
+  file(READ "${PROJECT_SOURCE_DIR}/cmake/dependency-lock.json" ort_lock_json)
+  string(JSON ort_release GET "${ort_lock_json}" onnxRuntime release)
+  string(JSON ort_commit GET "${ort_lock_json}" onnxRuntime commit)
+  string(JSON ort_repo GET "${ort_lock_json}" onnxRuntime repository)
+  string(JSON ort_api_ver GET "${ort_lock_json}" onnxRuntime apiVersion)
+  file(SHA256 "${ort_runtime_lib}" ort_hash)
+  file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/ort-runtime-manifest.json"
+    "{\n  \"schemaVersion\": 1,\n  \"release\": \"${ort_release}\",\n  \"commit\": \"${ort_commit}\",\n  \"repository\": \"${ort_repo}\",\n  \"apiVersion\": ${ort_api_ver},\n  \"file\": \"libonnxruntime.so.1\",\n  \"sha256\": \"${ort_hash}\"\n}\n")
+  install(FILES "${CMAKE_CURRENT_BINARY_DIR}/ort-runtime-manifest.json" DESTINATION "${CMAKE_INSTALL_DATADIR}/putgd")
+endif()
 # The scrolling capture's tracker ports wayscrollshot's and mark-shot's band
 # matcher (MIT): their copyright lines and permission notice, for every package.
 putgd_install_snapshot(scroll-tracker-LICENSE "${CMAKE_INSTALL_DATADIR}/doc/putgd")
@@ -298,6 +325,9 @@ if(TARGET putgd-kio)
   list(APPEND CPACK_PRE_BUILD_SCRIPTS "${CMAKE_CURRENT_BINARY_DIR}/package-inputs/kio-shlibs-local.cmake")
 endif()
 set(CPACK_DEBIAN_PACKAGE_PRIVATE_DIRS "${PUTGD_AWS_RUNTIME_DIR}")
+if(PUTGD_BUNDLE_ORT)
+  list(APPEND CPACK_DEBIAN_PACKAGE_PRIVATE_DIRS "${PUTGD_ORT_RUNTIME_DIR}")
+endif()
 # History previews of WebP recordings and images read through Qt's WebP image
 # plugin (#189), which Debian, Ubuntu and Fedora ship apart from Qt GUI (GIF and
 # JPEG come with it). The AppImage carries it already.
@@ -387,6 +417,14 @@ if(TARGET putgd-ocr)
   # tools/releases/native.py RECOMMENDED_PACKAGES and src/ocr/Script.cpp.
   string(APPEND CPACK_DEBIAN_PACKAGE_RECOMMENDS ", tesseract-ocr-osd, tesseract-ocr-chi-sim, tesseract-ocr-jpn, tesseract-ocr-kor, tesseract-ocr-rus, tesseract-ocr-ara, tesseract-ocr-heb, tesseract-ocr-hin, tesseract-ocr-tha, tesseract-ocr-ell")
   string(APPEND CPACK_RPM_PACKAGE_RECOMMENDS ", tesseract-osd, tesseract-langpack-chi_sim, tesseract-langpack-jpn, tesseract-langpack-kor, tesseract-langpack-rus, tesseract-langpack-ara, tesseract-langpack-heb, tesseract-langpack-hin, tesseract-langpack-tha, tesseract-langpack-ell")
+  # #2364: distro ONNX Runtime for PaddleOCR (dlopened on demand by putgd-ocr).
+  # Ubuntu 24.04 has no distro package and bundles /usr/lib/putgd/libonnxruntime.so.1.
+  if(PUTGD_PACKAGE_TARGET STREQUAL "debian13")
+    string(APPEND CPACK_DEBIAN_PACKAGE_RECOMMENDS ", libonnxruntime1.21")
+  elseif(PUTGD_PACKAGE_TARGET STREQUAL "ubuntu26.04")
+    string(APPEND CPACK_DEBIAN_PACKAGE_RECOMMENDS ", libonnxruntime1.23")
+  endif()
+  string(APPEND CPACK_RPM_PACKAGE_RECOMMENDS ", onnxruntime")
 endif()
 if(PUTGD_BUNDLE_PROTON)
   string(APPEND CPACK_DEBIAN_PACKAGE_DEPENDS ", xdg-utils, libsecret-1-0")

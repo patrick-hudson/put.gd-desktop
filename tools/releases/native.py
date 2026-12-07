@@ -73,14 +73,18 @@ RUNTIME_PACKAGES = {"DEB": ("qt6-image-formats-plugins", "tesseract-ocr-eng", "o
 # with packaging/linux/CMakeLists.txt and src/ocr/Script.cpp.
 SCRIPT_LANGUAGES = ("chi_sim", "jpn", "kor", "rus", "ara", "heb", "hin", "tha", "ell")
 RECOMMENDED_PACKAGES = {"DEB": ("tesseract-ocr-osd",) + tuple("tesseract-ocr-" + name.replace("_", "-") for name in SCRIPT_LANGUAGES),
-                        "RPM": ("tesseract-osd",) + tuple("tesseract-langpack-" + name for name in SCRIPT_LANGUAGES)}
+                        "RPM": ("tesseract-osd",) + tuple("tesseract-langpack-" + name for name in SCRIPT_LANGUAGES) + ("onnxruntime",)}
+# #2364: distro ONNX Runtime packages differ by Debian/Ubuntu release; Ubuntu 24.04 bundles it privately.
+TARGET_RECOMMENDED_PACKAGES = {"debian13": ("libonnxruntime1.21",),
+                               "ubuntu26.04": ("libonnxruntime1.23",)}
 
 
-def require_recommended_packages(metadata: dict) -> None:
+def require_recommended_packages(metadata: dict, package_target: str | None = None) -> None:
     recommends = metadata["recommends"]
     entries = recommends.split(",") if isinstance(recommends, str) else recommends
     names = {alternative.split()[0] for entry in entries for alternative in entry.split("|") if alternative.strip()}
-    missing = [name for name in RECOMMENDED_PACKAGES[metadata["format"]] if name not in names]
+    expected = RECOMMENDED_PACKAGES[metadata["format"]] + TARGET_RECOMMENDED_PACKAGES.get(package_target or "", ())
+    missing = [name for name in expected if name not in names]
     if missing:
         raise ValueError(metadata["format"] + " does not recommend " + ", ".join(missing))
 
@@ -118,6 +122,8 @@ def main():
     parser.add_argument("--require-kde", action="store_true")
     parser.add_argument("--require-proton", action="store_true")
     parser.add_argument("--proton-manifest", type=Path, help="Expected provisioned Proton runtime manifest")
+    parser.add_argument("--require-ort", action="store_true")
+    parser.add_argument("--ort-manifest", type=Path, help="Expected provisioned ONNX Runtime manifest")
     parser.add_argument("--package-target", help="Expected PUTGD_PACKAGE_TARGET, such as debian13 (#293)")
     args = parser.parse_args()
     build = args.build.resolve()
@@ -139,14 +145,16 @@ def main():
         package = packages[0]
         metadata = package_metadata(package, args.format)
         require_runtime_packages(metadata)
-        require_recommended_packages(metadata)
+        require_recommended_packages(metadata, args.package_target)
         if metadata["name"] != "putgd" or metadata["version"] != expected["packageVersion"]:
             raise ValueError("Native package name/version differs from compiled build manifest")
         extracted = output / "extracted"
         extract_package(package, args.format, extracted)
         proton_expected = json.loads(args.proton_manifest.read_text()) if args.proton_manifest else None
+        ort_expected = json.loads(args.ort_manifest.read_text()) if args.ort_manifest else None
         result = audit_tree(extracted, expected, require_kde=args.require_kde,
                             require_proton=args.require_proton, expected_proton_manifest=proton_expected,
+                            require_ort=args.require_ort, expected_ort_manifest=ort_expected,
                             package_target=args.package_target)
         result["fileManagerPlugins"] = audit_plugins(extracted, build, package_target=args.package_target,
                                                      package=package, metadata=metadata)

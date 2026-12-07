@@ -50,6 +50,9 @@ for library in tesseract ZXing; do
     echo "putgd-ocr does not link the pinned lib$library" >&2; exit 1
   fi
 done
+if readelf -d build/release/putgd-ocr | grep -q 'libonnxruntime'; then
+  echo 'putgd-ocr must load libonnxruntime via dlopen, never DT_NEEDED' >&2; exit 1
+fi
 # The update check offers the AppImage download (#293).
 if ! build/release/putgd-cli --update-info | grep -q '"packageTarget":"appimage"'; then
   echo 'putgd-cli was not built for the AppImage update target' >&2; exit 1
@@ -65,6 +68,8 @@ install -Dm644 build/appimage-deps/share/putgd/tessdata/eng.traineddata "$stage/
 for data in $(python3 -c 'import json; print(" ".join(json.load(open("packaging/appimage/tools.lock.json"))["buildInputs"]["tessdata_fast"]["scriptFiles"]))'); do
   install -Dm644 "build/appimage-deps/share/putgd/tessdata/$data" "$stage/usr/share/putgd/tessdata/$data"
 done
+# #2364: CPU-only ONNX Runtime shared library, loaded via dlopen by putgd-ocr.
+install -Dm755 build/appimage-deps/lib/libonnxruntime.so.1 "$stage/usr/lib/libonnxruntime.so.1"
 version=$(python3 -c 'import json; print(json.load(open("build/release/build-identity/build-info.json"))["version"])')
 # Tagged builds embed their channel's update information and write the
 # matching .zsync (tools/releases/appimage_update.py); untagged builds embed
@@ -96,6 +101,7 @@ python3 tools/releases/portable_appimage.py --stage "$stage" --output-dir "$PWD/
   --license-source build/dependencies/appimage/tesseract \
   --license-source build/dependencies/appimage/zxing \
   --license-source build/dependencies/appimage/tessdata_fast \
+  --license-source build/dependencies/appimage/onnxruntime \
   --license-source build/dependencies/appimage/ffmpeg \
   --license-source build/dependencies/appimage/mimalloc
 # The image's own putgd-record must run the lab diagnostics (docs/design/recording.md)

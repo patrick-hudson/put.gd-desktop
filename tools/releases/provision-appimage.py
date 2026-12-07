@@ -143,6 +143,17 @@ def main():
         for name in item.get('scriptFiles', {}):
             shutil.copy2(source / name, destination / name)
     records.append({'name': 'tessdata_fast', **item})
+    # CPU-only ONNX Runtime shared library for PaddleOCR (#2364), dlopened by putgd-ocr.
+    ort_cmd = ['python3', str(root / 'tools/releases/provision-ort.py'),
+               '--source', str(sources / 'onnxruntime'),
+               '--build', str(root / 'build/appimage-onnxruntime'),
+               '--prefix', str(prefix),
+               '--jobs', str(os.cpu_count() or 2)]
+    if args.skip_build:
+        ort_cmd.append('--skip-build')
+    run(*ort_cmd)
+    ort_manifest = json.loads((prefix / 'ort-runtime-manifest.json').read_text())
+    records.append({'name': 'onnxruntime', 'commit': ort_manifest['commit'], 'source': str(sources / 'onnxruntime')})
     # Licence texts only: the Qt modules the image bundles and the ICU build
     # shipped with Qt (tools/releases/appimage_notices.py).
     for item in [*lock['qtLicenseSources'], lock['icu'], lock['mimalloc']]:

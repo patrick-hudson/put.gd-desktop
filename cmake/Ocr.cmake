@@ -54,8 +54,8 @@ target_compile_definitions(putgd_ocr_emoji_data PRIVATE
   "PUTGD_EMOJI_TEMPLATES=\"${putgd_emoji_templates}\"" "PUTGD_EMOJI_TEMPLATES_SHA256=\"${putgd_emoji_templates_sha256}\"")
 set_source_files_properties(src/ocr/EmojiData.cpp PROPERTIES OBJECT_DEPENDS "${putgd_emoji_templates}")
 # The engines and the confinement.
-add_library(putgd_ocr_engine STATIC src/ocr/TextEngine.cpp src/ocr/CodeReader.cpp src/ocr/Recognize.cpp src/ocr/Confinement.cpp)
-target_link_libraries(putgd_ocr_engine PUBLIC putgd_ocr_logic PRIVATE PkgConfig::PUTGD_TESSERACT PkgConfig::PUTGD_ZXING)
+add_library(putgd_ocr_engine STATIC src/ocr/TextEngine.cpp src/ocr/CodeReader.cpp src/ocr/Recognize.cpp src/ocr/Confinement.cpp src/ocr/OrtLoader.cpp)
+target_link_libraries(putgd_ocr_engine PUBLIC putgd_ocr_logic PRIVATE PkgConfig::PUTGD_TESSERACT PkgConfig::PUTGD_ZXING ${CMAKE_DL_LIBS})
 add_executable(putgd-ocr src/ocr/main.cpp)
 target_link_libraries(putgd-ocr PRIVATE putgd_ocr_engine putgd_ocr_emoji_data putgd_text_child Qt6::Core)
 # Some distributions' tesseract.pc lists libcurl and libarchive among its own
@@ -84,6 +84,11 @@ if(BUILD_TESTING)
   add_executable(test_ocr_logic tests/unit/test_ocr_logic.cpp)
   target_link_libraries(test_ocr_logic PRIVATE putgd_ocr_logic putgd_ocr_emoji_data Qt6::Test)
   add_test(NAME ocr_logic_contract COMMAND test_ocr_logic)
+  # Engine-agnostic recognition seam (fake backend -> TextLayer & QuickRedact) and ORT dlopen loader (#2364).
+  add_executable(test_ocr_seam tests/unit/test_ocr_seam.cpp)
+  target_link_libraries(test_ocr_seam PRIVATE putgd_ocr_engine putgd_ocr_emoji_data putgd_editor Qt6::Test)
+  add_test(NAME ocr_seam_contract COMMAND test_ocr_seam)
+  set_tests_properties(ocr_seam_contract PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
   # The real helper driven by the contract's TextJob: one smoke test.
   add_executable(test_ocr_helper tests/integration/test_ocr_helper.cpp)
   target_link_libraries(test_ocr_helper PRIVATE putgd_core putgd_ocr_emoji_data Qt6::Gui Qt6::Test)

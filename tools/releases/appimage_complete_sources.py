@@ -376,7 +376,8 @@ def build(receipt_path, output, timestamp, cache, runtime_lock, *, git=git_sourc
         (stage / 'runtime/source-lock.json').write_text(json.dumps(closure, indent=2) + '\n')
         # Include exact build recipes, patches and configure options from the
         # release commit; never scrape arbitrary worktree files or payloads.
-        recipes = ['tools/releases/provision-appimage.py', 'tools/releases/build-appimage.sh',
+        recipes = ['tools/releases/provision-appimage.py', 'tools/releases/provision-ort.py',
+                   'tools/releases/build-appimage.sh',
                    'packaging/appimage/tools.lock.json', 'packaging/appimage/media.json',
                    'packaging/appimage/components.json', 'packaging/appimage/BSD-3-Clause.txt',
                    'cmake/dependency-lock.json']
