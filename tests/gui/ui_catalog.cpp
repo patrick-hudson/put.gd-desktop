@@ -1192,17 +1192,17 @@ int main(int argc,char** argv){
   QJsonObject state;if(!waitUntil([&]{state=window.settings()->saveViewState();return !state.contains("stateError");}))return 2;}
  // #2364: PaddleOCR selected — Not downloaded state and Ready / Delete model state.
  {auto* engine=window.findChild<QComboBox*>("textRecognitionEngine");auto* modelStatus=window.findChild<QLabel*>("paddleModelStatus");auto* modelAction=window.findChild<QPushButton*>("paddleModelAction");if(!engine||!modelStatus||!modelAction)return 2;
-  const QJsonObject pack{{"id","ppocrv5-mobile-en"},{"name","PP-OCRv5 Mobile English"},{"license","Apache-2.0"},{"languages",QJsonArray{"eng"}},{"totalBytes",12687733}};
-  const QJsonObject ort{{"available",true},{"probed",true},{"version","1.23.2"},{"hint",""}};
+  const QJsonObject pack{{"id","ppocrv6-tiny"},{"name","PP-OCRv6 Tiny"},{"license","Apache-2.0"},{"languages",QJsonArray{"chi_sim","deu","eng","fra"}},{"totalBytes",6310176}};
+  const QJsonObject ort{{"available",true},{"probed",true},{"version","1.26.0"},{"hint",""}};
   auto doc=settings.document();auto prefs=doc["preferences"].toObject();const auto before=prefs;
   prefs["textRecognitionEngine"]="paddle";doc["preferences"]=prefs;if(!settings.save(doc,settings.revision()))return 2;
   catalogText={{"available",false},{"engine","paddle"},{"languages",QJsonArray{QJsonObject{{"id","eng"},{"kind","packaged"},{"bytes",4113088}}}},{"tesseract",QJsonObject{{"available",true}}},
-   {"paddle",QJsonObject{{"engine","paddle"},{"available",false},{"pack",pack},{"ort",ort},{"model",QJsonObject{{"state","missing"},{"installed",false},{"verified",false},{"bytes",0},{"totalBytes",12687733}}},{"download",QJsonObject{{"state","idle"},{"running",false},{"bytes",0},{"total",12687733}}}}}};
+   {"paddle",QJsonObject{{"engine","paddle"},{"available",false},{"pack",pack},{"ort",ort},{"model",QJsonObject{{"state","missing"},{"installed",false},{"verified",false},{"bytes",0},{"totalBytes",6310176}}},{"download",QJsonObject{{"state","idle"},{"running",false},{"bytes",0},{"total",6310176}}}}}};
   fixture.session.refreshSnapshot();
   if(!waitUntil([&]{return modelStatus->isVisible()&&modelStatus->text().contains("Not downloaded")&&modelAction->text()=="Download model";}))return 2;
   scroll->verticalScrollBar()->setValue(0);putgd::test::settle(40);if(!save("settings-text-engine-paddle-download"))return 2;
   catalogText={{"available",true},{"engine","paddle"},{"languages",QJsonArray{QJsonObject{{"id","eng"},{"kind","packaged"},{"bytes",4113088}}}},{"tesseract",QJsonObject{{"available",true}}},
-   {"paddle",QJsonObject{{"engine","paddle"},{"available",true},{"pack",pack},{"ort",ort},{"model",QJsonObject{{"state","installed"},{"installed",true},{"verified",true},{"bytes",12687733},{"totalBytes",12687733}}},{"download",QJsonObject{{"state","installed"},{"running",false},{"bytes",12687733},{"total",12687733}}}}}};
+   {"paddle",QJsonObject{{"engine","paddle"},{"available",true},{"pack",pack},{"ort",ort},{"model",QJsonObject{{"state","installed"},{"installed",true},{"verified",true},{"bytes",6310176},{"totalBytes",6310176}}},{"download",QJsonObject{{"state","installed"},{"running",false},{"bytes",6310176},{"total",6310176}}}}}};
   fixture.session.refreshSnapshot();
   if(!waitUntil([&]{return modelStatus->isVisible()&&modelStatus->text().contains("Ready")&&modelAction->text()=="Delete model";}))return 2;
   scroll->verticalScrollBar()->setValue(0);putgd::test::settle(40);if(!save("settings-text-engine-paddle-ready"))return 2;

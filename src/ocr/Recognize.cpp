@@ -1361,13 +1361,15 @@ JobResult recognizeImage(const GreyView& image, const JobOptions& options, Recog
   }
  }
 
- result.profile = measure(image, areas);
+ if (activeBackend->needsProfile()) {
+  result.profile = measure(image, areas);
+ }
 
  BackendInput backendInput;
  backendInput.image = image;
  backendInput.options = &options;
  backendInput.codes = &areas;
- backendInput.profile = &result.profile;
+ backendInput.profile = activeBackend->needsProfile() ? &result.profile : nullptr;
  backendInput.startedAt = start;
  backendInput.emojiScanning = scanning;
  BackendOutput backendOut = activeBackend->recognize(backendInput);

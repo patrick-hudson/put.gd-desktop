@@ -18,7 +18,7 @@
 
 namespace putgd {
 
-// Resident manager for the optional PaddleOCR (PP-OCRv5 Mobile English) model
+// Resident manager for the optional PaddleOCR (PP-OCRv6 Tiny) model
 // pack (#2364). Downloads run strictly on demand inside a short-lived
 // `putgd-cli --download-ocr-model` child process so the resident never links
 // QtNetwork, OpenSSL or ONNX Runtime. ONNX Runtime availability is probed
@@ -46,6 +46,7 @@ public:
  void shutdown();
 
  QString modelDirectory() const { return modelDir_; }
+ const paddleModel::Pack& pack() const { return pack_; }
  bool ortAvailable() const;
  QString ortVersion() const { return ortVersion_; }
  bool downloading() const { return bool(downloader_) || verifyingPostInstall_; }

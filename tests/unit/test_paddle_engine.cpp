@@ -535,22 +535,23 @@ private slots:
   const JobResult missingOrtRes = recognizeImage(canvas.greyView(), jobOpts, &badOrtEngine);
   QCOMPARE(missingOrtRes.error, QStringLiteral("engine_unavailable"));
 
-  // Language contract validation (S5): PP-OCRv5 Mobile EN supports "eng" only.
+  // Language contract validation (S5): PP-OCRv6 Tiny covers English, Simplified
+  // Chinese, and covered Latin-script languages; uncovered scripts fail closed.
   {
-   JobOptions fraOnly = jobOpts;
-   fraOnly.languages = {QStringLiteral("fra")};
-   fraOnly.strictLanguages = false;
-   const JobResult res = recognizeImage(canvas.greyView(), fraOnly, &badOrtEngine);
+   JobOptions rusOnly = jobOpts;
+   rusOnly.languages = {QStringLiteral("rus")};
+   rusOnly.strictLanguages = false;
+   const JobResult res = recognizeImage(canvas.greyView(), rusOnly, &badOrtEngine);
    QCOMPARE(res.error, QStringLiteral("language_unavailable"));
-   QCOMPARE(res.failedLanguage, QStringLiteral("fra"));
+   QCOMPARE(res.failedLanguage, QStringLiteral("rus"));
   }
   {
    JobOptions strictMixed = jobOpts;
-   strictMixed.languages = {QStringLiteral("eng"), QStringLiteral("fra")};
+   strictMixed.languages = {QStringLiteral("eng"), QStringLiteral("rus")};
    strictMixed.strictLanguages = true;
    const JobResult res = recognizeImage(canvas.greyView(), strictMixed, &badOrtEngine);
    QCOMPARE(res.error, QStringLiteral("language_unavailable"));
-   QCOMPARE(res.failedLanguage, QStringLiteral("fra"));
+   QCOMPARE(res.failedLanguage, QStringLiteral("rus"));
   }
   {
    JobOptions emptyLangs = jobOpts;
@@ -778,12 +779,12 @@ private slots:
   // 5. Optional unsupported language in non-strict mode is reported in skipped (S5).
   {
    JobOptions mixedOpts = jobOpts;
-   mixedOpts.languages = {QStringLiteral("eng"), QStringLiteral("fra")};
+   mixedOpts.languages = {QStringLiteral("eng"), QStringLiteral("rus")};
    mixedOpts.strictLanguages = false;
    const JobResult mixedRes = recognizeImage(canvas.greyView(), mixedOpts, &engine);
    QVERIFY2(mixedRes.error.isEmpty(), qPrintable(mixedRes.error));
    QCOMPARE(mixedRes.used, QStringList{QStringLiteral("eng")});
-   QCOMPARE(mixedRes.skipped, QStringList{QStringLiteral("fra")});
+   QCOMPARE(mixedRes.skipped, QStringList{QStringLiteral("rus")});
   }
 
   // 6. Low-confidence words below recMinConfidence stay in Quick redact's unfiltered
@@ -923,6 +924,456 @@ private slots:
    const JobResult pinFail = recognizeImage(canvas.greyView(), jobOpts, &tamperedEngine);
    QCOMPARE(pinFail.error, QStringLiteral("engine_unavailable"));
    QVERIFY(QFile::remove(QDir(modelDir).filePath(QStringLiteral("det.ort"))));
+  }
+
+  // Turbo upgrades: SHARED_SESSION LPT multi-worker rec + preWarm() + preloadRec +
+  // repeated recognize() calls produce identical deterministic results to 1x1.
+  {
+   TestCanvas multiCanvas(480, 180, Rgb{255, 255, 255});
+   for (int row = 0; row < 4; ++row) {
+    const int y = 16 + row * 38;
+    multiCanvas.fillRect(QRect(20, y, 16, 20), darkRed);
+    multiCanvas.fillRect(QRect(36, y, 16, 20), darkGreen);
+    multiCanvas.fillRect(QRect(52, y, 16, 20), darkBlue);
+    multiCanvas.fillRect(QRect(68, y, 16, 20), black);
+   }
+   JobOptions multiJobOpts = jobOpts;
+   multiJobOpts.colour = multiCanvas.colourView();
+   multiJobOpts.emojiTemplates = nullptr;
+
+   PaddleOptions singleOpts = opts;
+   singleOpts.intraOpThreads = 1;
+   singleOpts.preloadRec = false;
+   PaddleEngine singleEngine(singleOpts);
+   const JobResult singleRes = recognizeImage(multiCanvas.greyView(), multiJobOpts, &singleEngine);
+   QVERIFY2(singleRes.error.isEmpty(), qPrintable(singleRes.error));
+
+   PaddleOptions sharedOpts = opts;
+   sharedOpts.intraOpThreads = 4;
+   sharedOpts.preloadRec = true;
+   PaddleEngine sharedEngine(sharedOpts);
+   sharedEngine.preWarm();
+   const JobResult sharedRes1 = recognizeImage(multiCanvas.greyView(), multiJobOpts, &sharedEngine);
+   QVERIFY2(sharedRes1.error.isEmpty(), qPrintable(sharedRes1.error));
+   QCOMPARE(sharedRes1.text, singleRes.text);
+   QCOMPARE(sharedRes1.recognition.words.size(), singleRes.recognition.words.size());
+   for (qsizetype i = 0; i < singleRes.recognition.words.size(); ++i) {
+    QCOMPARE(sharedRes1.recognition.words[i].text, singleRes.recognition.words[i].text);
+    QCOMPARE(sharedRes1.recognition.words[i].rect, singleRes.recognition.words[i].rect);
+   }
+   // Second recognize() on the same PaddleEngine after preWarm() was consumed also succeeds identically.
+   const JobResult sharedRes2 = recognizeImage(multiCanvas.greyView(), multiJobOpts, &sharedEngine);
+   QVERIFY2(sharedRes2.error.isEmpty(), qPrintable(sharedRes2.error));
+   QCOMPARE(sharedRes2.text, singleRes.text);
+
+   // Covered multilingual languages (chi_sim, deu) succeed and appear in used;
+   // uncovered scripts (rus) are skipped when mixed with a covered language.
+   JobOptions multiLangOpts = multiJobOpts;
+   multiLangOpts.languages = {QStringLiteral("chi_sim"), QStringLiteral("deu"), QStringLiteral("rus")};
+   multiLangOpts.strictLanguages = false;
+   const JobResult multiLangRes = recognizeImage(multiCanvas.greyView(), multiLangOpts, &sharedEngine);
+   QVERIFY2(multiLangRes.error.isEmpty(), qPrintable(multiLangRes.error));
+   QCOMPARE(multiLangRes.used, QStringList({QStringLiteral("chi_sim"), QStringLiteral("deu")}));
+   QCOMPARE(multiLangRes.skipped, QStringList({QStringLiteral("rus")}));
+
+   // Sol Round 1 #2 & #3: Cooperative cancellation & deadline enforcement on
+   // preWarm(), rec preload, single-worker rec, and LPT worker pool.
+   {
+    PaddleOptions cancelOpts = sharedOpts;
+    cancelOpts.preloadRec = true;
+    PaddleEngine expiredEngine(cancelOpts);
+    expiredEngine.preWarm();
+    JobOptions expiredJob = multiJobOpts;
+    expiredJob.budgetMs = 1;
+    // Start clock 5 seconds in the past so budget is already expired on entry.
+    BackendInput expiredIn;
+    expiredIn.image = multiCanvas.greyView();
+    expiredIn.options = &expiredJob;
+    expiredIn.startedAt = std::chrono::steady_clock::now() - std::chrono::seconds(5);
+    const BackendOutput expiredOut = expiredEngine.recognize(expiredIn);
+    QVERIFY2(expiredOut.error.isEmpty(), qPrintable(expiredOut.error));
+    QVERIFY(expiredOut.truncated);
+   }
+   // Sol Round 2 #1 & #5, Round 3 #4: Deterministic in-flight cancellation at
+   // initialization (preWarm + recPreload) and inference (det RunOptions)
+   // boundaries, plus injected CreateRunOptions allocation failure.
+   const auto waitUntil = [](auto&& pred, int maxMs = 5000) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(maxMs);
+    while (!pred() && std::chrono::steady_clock::now() < deadline) {
+     std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return pred();
+   };
+
+   // 1. Mid-preWarm() cancellation: watchdog fires DURING joinWarm() while
+   //    prepareWarmState() is paused before detSession creation.
+   {
+    std::atomic<bool> warmEntered{false};
+    std::atomic<bool> warmSawCancel{false};
+    PaddleOptions::TestHooks hooks;
+    hooks.onWarmBeforeDetSession = [&](const std::atomic<bool>* cancel) {
+     warmEntered.store(true, std::memory_order_release);
+     const bool cancelled = waitUntil([&] { return cancel && cancel->load(std::memory_order_acquire); });
+     warmSawCancel.store(cancelled, std::memory_order_release);
+    };
+    PaddleOptions warmCancelOpts = sharedOpts;
+    warmCancelOpts.testHooks = &hooks;
+    PaddleEngine warmCancelEngine(warmCancelOpts);
+    warmCancelEngine.preWarm();
+    QVERIFY2(waitUntil([&] { return warmEntered.load(std::memory_order_acquire); }),
+             "preWarm() did not reach onWarmBeforeDetSession");
+    JobOptions tightJob = multiJobOpts;
+    tightJob.budgetMs = 30;
+    BackendInput liveIn;
+    liveIn.image = multiCanvas.greyView();
+    liveIn.options = &tightJob;
+    liveIn.startedAt = std::chrono::steady_clock::now();
+    const BackendOutput liveOut = warmCancelEngine.recognize(liveIn);
+    QVERIFY2(warmSawCancel.load(std::memory_order_acquire),
+             "DeadlineWatchdog must signal warmCancel_ while joining preWarm()");
+    QVERIFY2(liveOut.error.isEmpty(), qPrintable(liveOut.error));
+    QVERIFY(liveOut.truncated);
+   }
+
+   // 2. Mid-recPreload cancellation: preWarm finishes BEFORE the budget starts,
+   //    then det runs (~2 ms), recJoinWatch spawns its asynchronous timer thread
+   //    with cancelRecPreload still false (distinguishing async cancellation from
+   //    synchronous expiry), and the async watchdog signals cancelRecPreload
+   //    during recPreloadThread.join() (Sol Round 4 #2, Round 5).
+   {
+    std::atomic<bool> warmDone{false};
+    std::atomic<bool> recJoinArmed{false};
+    std::atomic<bool> recJoinAsyncTimer{false};
+    std::atomic<bool> recCancelFalseAtArm{false};
+    std::atomic<bool> recEntered{false};
+    std::atomic<bool> recSawCancelAfterArm{false};
+    PaddleOptions::TestHooks hooks;
+    hooks.onWarmDone = [&] { warmDone.store(true, std::memory_order_release); };
+    hooks.onRecJoinWatchdogArmed = [&](bool asyncTimerActive, bool cancelAlreadySet) {
+     recJoinAsyncTimer.store(asyncTimerActive, std::memory_order_release);
+     recCancelFalseAtArm.store(!cancelAlreadySet, std::memory_order_release);
+     recJoinArmed.store(true, std::memory_order_release);
+    };
+    hooks.onRecPreloadBeforeSession = [&](const std::atomic<bool>* cancel) {
+     recEntered.store(true, std::memory_order_release);
+     const bool cancelled = waitUntil([&] {
+      return recJoinArmed.load(std::memory_order_acquire) &&
+             cancel && cancel->load(std::memory_order_acquire);
+     });
+     recSawCancelAfterArm.store(cancelled, std::memory_order_release);
+    };
+    PaddleOptions recCancelOpts = sharedOpts;
+    recCancelOpts.preloadRec = true;
+    recCancelOpts.testHooks = &hooks;
+    PaddleEngine recCancelEngine(recCancelOpts);
+    recCancelEngine.preWarm();
+    QVERIFY2(waitUntil([&] { return warmDone.load(std::memory_order_acquire); }),
+             "preWarm() did not finish before recPreload test");
+    JobOptions tightRecJob = multiJobOpts;
+    tightRecJob.budgetMs = 300; // Warm is done; det takes ~2 ms, so recJoinWatch arms asynchronously with ~290 ms margin.
+    BackendInput recIn;
+    recIn.image = multiCanvas.greyView();
+    recIn.options = &tightRecJob;
+    recIn.startedAt = std::chrono::steady_clock::now();
+    const BackendOutput recOut = recCancelEngine.recognize(recIn);
+    QVERIFY2(recEntered.load(std::memory_order_acquire),
+             "recPreload did not reach onRecPreloadBeforeSession");
+    QVERIFY2(recJoinArmed.load(std::memory_order_acquire),
+             "budget expired before recJoinWatch was installed");
+    QVERIFY2(recJoinAsyncTimer.load(std::memory_order_acquire),
+             "recJoinWatch expired synchronously instead of running its async timer thread");
+    QVERIFY2(recCancelFalseAtArm.load(std::memory_order_acquire),
+             "cancelRecPreload was already set before recJoinWatch fired asynchronously");
+    QVERIFY2(recSawCancelAfterArm.load(std::memory_order_acquire),
+             "recJoinWatch did not signal cancelRecPreload after arming");
+    QVERIFY2(recOut.error.isEmpty(), qPrintable(recOut.error));
+    QVERIFY(recOut.truncated);
+   }
+
+   // 3. Mid-inference cancellation: preWarm finishes BEFORE the budget starts;
+   //    onBeforeDetRun waits until RunOptionsSetTerminate actually succeeds
+   //    (onDetRunTerminated(true)), and onDetRunResult independently verifies
+   //    that ORT api->Run() itself returned failure due to termination (Sol Round 4 #2).
+   {
+    std::atomic<bool> warmDone{false};
+    std::atomic<bool> detHookEntered{false};
+    std::atomic<bool> detTerminatedOk{false};
+    std::atomic<bool> detRunObserved{false};
+    std::atomic<bool> detRunSucceeded{true};
+    PaddleOptions::TestHooks hooks;
+    hooks.onWarmDone = [&] { warmDone.store(true, std::memory_order_release); };
+    hooks.onDetRunTerminated = [&](bool ok) { detTerminatedOk.store(ok, std::memory_order_release); };
+    hooks.onBeforeDetRun = [&](const std::atomic<bool>* /*timedOut*/) {
+     detHookEntered.store(true, std::memory_order_release);
+     (void)waitUntil([&] { return detTerminatedOk.load(std::memory_order_acquire); });
+    };
+    hooks.onDetRunResult = [&](bool ok) {
+     detRunSucceeded.store(ok, std::memory_order_release);
+     detRunObserved.store(true, std::memory_order_release);
+    };
+    PaddleOptions runBudgetOpts = sharedOpts;
+    runBudgetOpts.preloadRec = false;
+    runBudgetOpts.testHooks = &hooks;
+    PaddleEngine runEngine(runBudgetOpts);
+    runEngine.preWarm();
+    QVERIFY2(waitUntil([&] { return warmDone.load(std::memory_order_acquire); }),
+             "preWarm() did not finish before det termination test");
+    JobOptions tightRunJob = multiJobOpts;
+    tightRunJob.budgetMs = 60; // Warm is already done; detWatch fires cleanly inside onBeforeDetRun.
+    BackendInput runIn;
+    runIn.image = multiCanvas.greyView();
+    runIn.options = &tightRunJob;
+    runIn.startedAt = std::chrono::steady_clock::now();
+    const BackendOutput runOut = runEngine.recognize(runIn);
+    QVERIFY2(detHookEntered.load(std::memory_order_acquire),
+             "recognize() did not reach det Run() boundary");
+    QVERIFY2(detTerminatedOk.load(std::memory_order_acquire),
+             "DeadlineWatchdog must call RunOptionsSetTerminate and succeed");
+    QVERIFY2(detRunObserved.load(std::memory_order_acquire),
+             "det api->Run() was not executed");
+    QVERIFY2(!detRunSucceeded.load(std::memory_order_acquire),
+             "ORT api->Run() must fail when RunOptionsSetTerminate was invoked");
+    QVERIFY2(runOut.error.isEmpty(), qPrintable(runOut.error));
+    QVERIFY(runOut.truncated);
+   }
+
+   // 4. CreateRunOptions allocation failure must fail closed with engine_unavailable.
+   {
+    PaddleOptions::TestHooks hooks;
+    hooks.failRunOptionsCreate = true;
+    PaddleOptions failRunOpts = sharedOpts;
+    failRunOpts.preloadRec = false;
+    failRunOpts.testHooks = &hooks;
+    PaddleEngine failRunEngine(failRunOpts);
+    JobOptions normalJob = multiJobOpts;
+    normalJob.budgetMs = 5000;
+    BackendInput failIn;
+    failIn.image = multiCanvas.greyView();
+    failIn.options = &normalJob;
+    failIn.startedAt = std::chrono::steady_clock::now();
+    const BackendOutput failOut = failRunEngine.recognize(failIn);
+    QCOMPARE(failOut.error, QStringLiteral("engine_unavailable"));
+    QVERIFY(!failOut.truncated);
+   }
+   // Preload with broken rec model during valid det fails closed cleanly (never hangs/terminates).
+   {
+    const QString brokenRecDir = dir.filePath(QStringLiteral("broken-rec-preload"));
+    QVERIFY(QDir().mkpath(brokenRecDir));
+    QVERIFY(QFile::copy(sharedOpts.modelDir + "/det.onnx", brokenRecDir + "/det.onnx"));
+    QVERIFY(QFile::copy(sharedOpts.modelDir + "/ppocrv5_en_dict.txt", brokenRecDir + "/ppocrv5_en_dict.txt"));
+    {
+     QFile badRec(brokenRecDir + "/rec.onnx");
+     QVERIFY(badRec.open(QIODevice::WriteOnly));
+     badRec.write("corrupt-rec-onnx-bytes");
+    }
+    PaddleOptions badRecOpts = sharedOpts;
+    badRecOpts.modelDir = brokenRecDir;
+    badRecOpts.preloadRec = true;
+    PaddleEngine badRecEngine(badRecOpts);
+    const JobResult badRecRes = recognizeImage(multiCanvas.greyView(), multiJobOpts, &badRecEngine);
+    QCOMPARE(badRecRes.error, QStringLiteral("engine_unavailable"));
+   }
+   // Preload size restriction applies to single-tile jobs too when sharedRecMaxModelBytes == 0 (#8).
+   {
+    PaddleOptions noSharedOpts = sharedOpts;
+    noSharedOpts.sharedRecMaxModelBytes = 0;
+    noSharedOpts.preloadRec = true;
+    PaddleEngine noSharedEngine(noSharedOpts);
+    const JobResult noSharedRes = recognizeImage(multiCanvas.greyView(), multiJobOpts, &noSharedEngine);
+    QVERIFY2(noSharedRes.error.isEmpty(), qPrintable(noSharedRes.error));
+    QCOMPARE(noSharedRes.text, singleRes.text);
+   }
+  }
+ }
+
+ void yamlDictionaryAndVectorizedCtcEdgeCases() {
+  // YAML character_dict parser handles single/double quotes, escaped quotes,
+  // comments, unrelated sections, inline comments, and preserves U+3000 ideographic space.
+  const QByteArray yml =
+      "Global:\n"
+      "  model_name: PP-OCRv6_tiny_rec\n"
+      "PreProcess:\n"
+      "  transform_ops:\n"
+      "  - KeepKeys:\n"
+      "      keep_keys:\n"
+      "      - image\n"
+      "PostProcess:\n"
+      "  name: CTCLabelDecode\n"
+      "  character_dict:\n"
+      "  - '!'\n"
+      "  - '\"'\n"
+      "  - ''''\n"
+      "  - \\\n"
+      "  - A # trailing comment\n"
+      "  - '#'\n"
+      "  - \xe3\x80\x80\n"
+      "  - \xe4\xb8\xad\n"
+      "  - \"\\t\"\n"
+      "OtherSection:\n"
+      "  - ignored\n";
+  const QStringList vocab = paddle::parseDictionaryYaml(yml);
+  QCOMPARE(vocab.size(), 10);
+  QCOMPARE(vocab[0], QString());
+  QCOMPARE(vocab[1], QStringLiteral("!"));
+  QCOMPARE(vocab[2], QStringLiteral("\""));
+  QCOMPARE(vocab[3], QStringLiteral("'"));
+  QCOMPARE(vocab[4], QStringLiteral("\\"));
+  QCOMPARE(vocab[5], QStringLiteral("A"));
+  QCOMPARE(vocab[6], QStringLiteral("#"));
+  QCOMPARE(vocab[7], QString::fromUtf8("\xe3\x80\x80"));
+  QCOMPARE(vocab[8], QString::fromUtf8("\xe4\xb8\xad"));
+  QCOMPARE(vocab[9], QStringLiteral("\t"));
+
+  // Sol Round 1 #7: Strict YAML parser fails closed on malformed syntax,
+  // unexpected lines, unclosed quotes, unsupported escapes, empty entries,
+  // and oversized dictionaries instead of silently shifting class indices.
+  for (const QByteArray& badYaml : QList<QByteArray>{
+           // Unexpected non-sequence line inside character_dict
+           "PostProcess:\n  character_dict:\n  - a\n    stray_key: 1\n  - b\n",
+           // Unclosed single quote
+           "PostProcess:\n  character_dict:\n  - 'a\n",
+           // Unclosed double quote
+           "PostProcess:\n  character_dict:\n  - \"a\n",
+           // Stray text after closing quote
+           "PostProcess:\n  character_dict:\n  - 'a' junk\n",
+           // Unsupported escape in double quotes
+           "PostProcess:\n  character_dict:\n  - \"\\q\"\n",
+           // Empty entry (with single or extra ASCII separator whitespace, Sol Round 3 #3)
+           "PostProcess:\n  character_dict:\n  - \"\"\n",
+           "PostProcess:\n  character_dict:\n  -  \"\"\n",
+           "PostProcess:\n  character_dict:\n  -  ''\n",
+           // Bare `-`, `-\t`, and comment-only sequence entries (Sol Round 2 #4, Round 3 #3)
+           "PostProcess:\n  character_dict:\n  - a\n  -\n  - b\n",
+           "PostProcess:\n  character_dict:\n  - a\n  -\t\n  - b\n",
+           "PostProcess:\n  character_dict:\n  - a\n  - # comment\n  - b\n",
+           "PostProcess:\n  character_dict:\n  - a\n  -  # comment\n  - b\n",
+           // Missing character_dict section
+           "PostProcess:\n  name: CTCLabelDecode\n",
+       }) {
+   QVERIFY2(paddle::parseDictionaryYaml(badYaml).isEmpty(), badYaml.constData());
+  }
+  // Extra ASCII whitespace before a valid quoted space still preserves the literal space.
+  {
+   const QStringList spaced = paddle::parseDictionaryYaml("PostProcess:\n  character_dict:\n  -  ' '\n  -  \"A\"\n");
+   QCOMPARE(spaced.size(), 3);
+   QCOMPARE(spaced[1], QStringLiteral(" "));
+   QCOMPARE(spaced[2], QStringLiteral("A"));
+  }
+
+  // Sol Round 1 #10: Exact equivalence test between reference scalar CTC
+  // decoder and vectorized decodeCtcGreedy() across 6,906 classes — comparing
+  // emitted token strings, timestep spans, AND confidence scores (including
+  // probability rows, raw-logit softmax rows, exact ties, NaN, +/-Inf, repeats).
+  constexpr int kClasses = 6906;
+  QStringList bigVocab;
+  bigVocab.reserve(kClasses - 1);
+  bigVocab.append(QString());
+  for (int i = 1; i < kClasses - 1; ++i) bigVocab.append(QStringLiteral("c%1").arg(i));
+
+  const auto decodeCtcScalarRef = [&](const float* output, int timesteps, int numClasses) -> QList<PaddleCtcToken> {
+   QList<PaddleCtcToken> tokens;
+   const bool autoSpace = (numClasses == bigVocab.size() + 1);
+   const int spaceClass = autoSpace ? int(bigVocab.size()) : -1;
+   int prevClass = -1;
+   for (int t = 0; t < timesteps; ++t) {
+    const float* row = output + size_t(t) * size_t(numClasses);
+    int bestClass = 0;
+    float bestVal = -std::numeric_limits<float>::infinity();
+    bool anyFinite = false;
+    float minVal = std::numeric_limits<float>::infinity();
+    for (int c = 0; c < numClasses; ++c) {
+     const float v = row[c];
+     if (!std::isfinite(v)) continue;
+     if (!anyFinite || v > bestVal) {
+      bestVal = v;
+      bestClass = c;
+      anyFinite = true;
+     }
+     if (v < minVal) minVal = v;
+    }
+    if (!anyFinite) {
+     prevClass = 0;
+     continue;
+    }
+    float prob = bestVal;
+    if (minVal < -1e-3f || bestVal > 1.001f) {
+     double sumExp = 0.0;
+     for (int c = 0; c < numClasses; ++c) {
+      if (std::isfinite(row[c])) sumExp += std::exp(double(row[c]) - double(bestVal));
+     }
+     prob = sumExp > 0.0 ? float(1.0 / sumExp) : 0.0f;
+    } else {
+     prob = std::clamp(prob, 0.0f, 1.0f);
+    }
+    if (bestClass == 0) {
+     prevClass = 0;
+     continue;
+    }
+    if (bestClass == prevClass) {
+     if (!tokens.isEmpty()) {
+      tokens.last().endStep = t + 1;
+      tokens.last().confidence = std::max(tokens.last().confidence, prob);
+     }
+     continue;
+    }
+    prevClass = bestClass;
+    QString piece;
+    if (bestClass == spaceClass) piece = QStringLiteral(" ");
+    else if (bestClass > 0 && bestClass < bigVocab.size()) piece = bigVocab[bestClass];
+    if (!piece.isEmpty()) tokens.append({piece, prob, t, t + 1});
+   }
+   return tokens;
+  };
+
+  // Edge-case matrix + randomized probability and raw-logit rows.
+  constexpr int kSteps = 18;
+  std::vector<float> logits(size_t(kSteps) * size_t(kClasses), 0.0f);
+  const auto rowAt = [&](int t) -> float* { return logits.data() + size_t(t) * size_t(kClasses); };
+  // t=0: blank wins (probabilities)
+  rowAt(0)[0] = 0.95f;
+  // t=1: tie -> lowest class (1234) wins
+  rowAt(1)[1234] = 0.88f;
+  rowAt(1)[5678] = 0.88f;
+  // t=2: repeated class 1234 merges endStep and takes max confidence
+  rowAt(2)[1234] = 0.94f;
+  // t=3: NaN at c=0 -> scalar fallback picks finite class 42
+  rowAt(3)[0] = std::numeric_limits<float>::quiet_NaN();
+  rowAt(3)[42] = 0.77f;
+  // t=4: NaN at c>0 ignored -> finite class 6905 (auto space) wins
+  rowAt(4)[10] = std::numeric_limits<float>::quiet_NaN();
+  rowAt(4)[6905] = 0.91f;
+  // t=5: +/-Inf ignored -> finite class 7 wins
+  rowAt(5)[3] = std::numeric_limits<float>::infinity();
+  rowAt(5)[4] = -std::numeric_limits<float>::infinity();
+  rowAt(5)[7] = 0.82f;
+  // t=6: all NaN -> treated as blank
+  std::fill(rowAt(6), rowAt(6) + kClasses, std::numeric_limits<float>::quiet_NaN());
+  // t=7: all -Inf -> treated as blank
+  std::fill(rowAt(7), rowAt(7) + kClasses, -std::numeric_limits<float>::infinity());
+  // t=8..17: deterministic pseudo-random raw logits (negative & > 1.0 -> softmax path)
+  uint32_t rng = 0xC0FFEE42u;
+  const auto nextFloat = [&]() {
+   rng = rng * 1664525u + 1013904223u;
+   return float(int32_t(rng >> 8) % 2000 - 1000) * 0.004f; // [-4.0, +4.0]
+  };
+  for (int t = 8; t < kSteps; ++t) {
+   for (int c = 0; c < kClasses; ++c) rowAt(t)[c] = nextFloat();
+   // Inject an explicit peak (and occasional repeat or NaN)
+   const int peak = (t == 10) ? 777 : (t == 11) ? 777 : int((rng >> 4) % uint32_t(kClasses));
+   rowAt(t)[peak] = 6.5f;
+   if (t == 12) rowAt(t)[17] = std::numeric_limits<float>::quiet_NaN();
+  }
+
+  const auto decoded = paddle::decodeCtcGreedy(logits.data(), kSteps, kClasses, bigVocab);
+  const auto expected = decodeCtcScalarRef(logits.data(), kSteps, kClasses);
+  QCOMPARE(decoded.size(), expected.size());
+  QVERIFY(decoded.size() >= 6);
+  for (qsizetype i = 0; i < expected.size(); ++i) {
+   QCOMPARE(decoded[i].text, expected[i].text);
+   QCOMPARE(decoded[i].startStep, expected[i].startStep);
+   QCOMPARE(decoded[i].endStep, expected[i].endStep);
+   QVERIFY2(std::abs(decoded[i].confidence - expected[i].confidence) <= 1e-5f,
+            qPrintable(QStringLiteral("token %1 conf=%2 expected=%3").arg(i).arg(decoded[i].confidence).arg(expected[i].confidence)));
   }
  }
 };

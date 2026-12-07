@@ -18,9 +18,11 @@
 #include <cstdio>
 #include <cstring>
 #include <limits>
+#include <memory>
 #include <QString>
 #include <QStringList>
 #include <cstdlib>
+#include <sched.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -139,15 +141,54 @@ int main(int argc,char** argv){
  const bool unhinged=qgetenv(textjob::unhingedVariable)=="1";
  const auto cpus=unhinged?QList<int>{}:preferredCpus();
  const int threads=unhinged?workerThreads(0,std::numeric_limits<int>::max()):cpus.isEmpty()?workerThreads():std::min(workerThreads(),int(cpus.size()));
+ // PaddleOCR physical-core count (capped at 6) must be measured BEFORE Landlock
+ // confinement hides /sys/devices/system/cpu/*/topology/ and /sys/fs/cgroup.
+ constexpr int maxPaddleThreads=6;
+ int paddleThreads=1;
+ if(usePaddle){
+  paddleThreads=std::min(paddle::physicalCoreCount(maxPaddleThreads),workerThreads(0,maxPaddleThreads));
+  if(!cpus.isEmpty())paddleThreads=std::min(paddleThreads,int(cpus.size()));
+  paddleThreads=std::max(1,paddleThreads);
+ }
  // The inherited hard RLIMIT_DATA bounds the scaled budget too: a limit the
  // helper can't raise to would fail its confinement.
  rlimit inherited{};const qint64 dataLimit=::getrlimit(RLIMIT_DATA,&inherited)==0&&inherited.rlim_max!=RLIM_INFINITY?qint64(inherited.rlim_max):-1;
  const auto budgets=memoryBudgets(unhinged,threads,unhinged?cpu::memoryAvailable():-1,dataLimit);
- confinement.dataBytes=budgets.ceiling*3/2;confinement.cpuSeconds=cpuSecondsPerThread*threads;
+ confinement.dataBytes=budgets.ceiling*3/2;confinement.cpuSeconds=cpuSecondsPerThread*(usePaddle?paddleThreads:threads);
  confinement.fileBytes=textjob::maximumOutputBytes;confinement.descriptors=32;
  QString failed;int abi=0;
  const bool confined=confine(confinement,failed,abi);
  if(!confined)startupError=QStringLiteral("helper_sandbox_unavailable");
+ // Strictly AFTER Landlock/seccomp confinement, overlap ORT dlopen + det
+ // session initialization with parent writePixels() and bootstrap/activate.
+ std::unique_ptr<PaddleEngine> paddleBackend;
+ if(usePaddle&&startupError.isEmpty()){
+  PaddleOptions paddleOptions;
+  paddleOptions.modelDir=canonicalModelDir;
+  paddleOptions.modelDirFd=modelDirFd;
+  paddleOptions.intraOpThreads=paddleThreads;
+  if(!allowUnverifiedTestModel){
+   paddleOptions.requirePinnedManifest=true;
+   for(std::size_t idx=0;idx<paddleManifest::entryCount;++idx){
+    const auto& e=paddleManifest::entries[idx];
+    const PinnedModelFile pin{QString::fromLatin1(e.fileName),qint64(e.bytes),QString::fromLatin1(e.sha256)};
+    if(std::strcmp(e.fileName,"det.onnx")==0)paddleOptions.expectedDet=pin;
+    else if(std::strcmp(e.fileName,"rec.onnx")==0)paddleOptions.expectedRec=pin;
+    else if(std::strcmp(e.fileName,paddleManifest::dictFileName)==0)paddleOptions.expectedDict=pin;
+    else if(std::strcmp(e.fileName,"LICENSE")==0)paddleOptions.expectedLicense=pin;
+   }
+  }
+  paddleBackend=std::make_unique<PaddleEngine>(std::move(paddleOptions));
+  // Apply preferred hybrid-CPU affinity before spawning preWarm() so the
+  // detector thread pool inherits the performance-core mask (preserve the
+  // inherited mask when no preferred CPUs were selected).
+  if(!cpus.isEmpty()){
+   cpu_set_t set;CPU_ZERO(&set);
+   for(const int c:cpus)if(c>=0&&c<CPU_SETSIZE)CPU_SET(c,&set);
+   if(CPU_COUNT(&set)>0)(void)::sched_setaffinity(0,sizeof set,&set);
+  }
+  paddleBackend->preWarm();
+ }
  const textjob::Engine engine=[&](const textjob::InputImage& image,const textjob::Options& options,const QStringList&,TextResult& result)->textjob::ChildFailure {
   JobOptions job;job.languages=options.languages;job.strictLanguages=options.languagesRequired;
   // Emoji from the colour plane (#1748), named by the templates built in.
@@ -162,22 +203,9 @@ int main(int argc,char** argv){
   if(job.languages==QStringList{QStringLiteral("eng")}&&!lowerDataLimit((budgets.base+(job.detectScript?scriptDataAllowance:0))*3/2))return {QStringLiteral("helper_sandbox_unavailable"),{}};
   JobResult recognized;
   if(usePaddle){
-   PaddleOptions paddleOptions;
-   paddleOptions.modelDir=canonicalModelDir;
-   paddleOptions.modelDirFd=modelDirFd;
-   if(!allowUnverifiedTestModel){
-    paddleOptions.requirePinnedManifest=true;
-    for(std::size_t idx=0;idx<paddleManifest::entryCount;++idx){
-     const auto& e=paddleManifest::entries[idx];
-     const PinnedModelFile pin{QString::fromLatin1(e.fileName),qint64(e.bytes),QString::fromLatin1(e.sha256)};
-     if(std::strcmp(e.fileName,"det.onnx")==0)paddleOptions.expectedDet=pin;
-     else if(std::strcmp(e.fileName,"rec.onnx")==0)paddleOptions.expectedRec=pin;
-     else if(std::strcmp(e.fileName,"ppocrv5_en_dict.txt")==0)paddleOptions.expectedDict=pin;
-     else if(std::strcmp(e.fileName,"LICENSE")==0)paddleOptions.expectedLicense=pin;
-    }
-   }
-   PaddleEngine paddleBackend(std::move(paddleOptions));
-   recognized=recognizeImage({image.data,image.width,image.height,image.stride},job,&paddleBackend);
+   if(!paddleBackend)return {QStringLiteral("engine_unavailable"),{}};
+   recognized=recognizeImage({image.data,image.width,image.height,image.stride},job,paddleBackend.get());
+   paddleBackend.reset();
    if(modelDirFd>=0){::close(modelDirFd);modelDirFd=-1;}
    if(modelReadLockFd>=0){::close(modelReadLockFd);modelReadLockFd=-1;}
   }else{
@@ -188,6 +216,9 @@ int main(int argc,char** argv){
   return {};
  };
  const int status=textjob::runChild(argc,argv,engine,startupError);
+ paddleBackend.reset();
+ if(modelDirFd>=0){::close(modelDirFd);modelDirFd=-1;}
+ if(modelReadLockFd>=0){::close(modelReadLockFd);modelReadLockFd=-1;}
  // One job, then out, without exit's destructors and without waiting for an
  // engine thread the job left behind at its time budget (still in an Init or
  // a recognition that overran): the result and checkpoint are already sent

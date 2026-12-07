@@ -123,7 +123,7 @@ struct Settings {
     // at normal priority. Memory guards stay, scaled to the RAM available. Off by default.
     bool unhingedMode = false;
     // preferences.textRecognitionEngine (#2364): "tesseract" (built-in default)
-    // or "paddle" (on-demand PP-OCRv5 Mobile English via ONNX Runtime in putgd-ocr).
+    // or "paddle" (on-demand PP-OCRv6 Tiny via ONNX Runtime in putgd-ocr).
     QString textRecognitionEngine = "tesseract";
     // preferences.textRecognitionLanguages (#1428): up to three Tesseract language
     // identifiers for Copy text, in order. Empty: the desktop locale's language

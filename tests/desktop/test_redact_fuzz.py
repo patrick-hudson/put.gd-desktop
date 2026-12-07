@@ -138,6 +138,103 @@ class Run(unittest.TestCase):
     def test_a_seed_never_becomes_a_path_and_two_seeds_never_share_a_name(self):
         for seed in ('../../etc/x', '/abs', 'lab/a'):
             self.assertRegex(fuzz.safe_name(seed), r'^[A-Za-z0-9_][A-Za-z0-9_.-]*$')
+
+    def test_campaign_identity_allows_compatible_resume_and_refuses_engine_or_model_mismatch(self):
+        import types
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            out = root / 'results'
+            out.mkdir()
+            bjson = root / 'build.json'
+            bjson.write_text('{"version":"1"}\n')
+            mdir1 = root / 'model1'
+            mdir1.mkdir()
+            (mdir1 / 'rec.onnx').write_bytes(b'v6-tiny')
+            mdir2 = root / 'model2'
+            mdir2.mkdir()
+            (mdir2 / 'rec.onnx').write_bytes(b'v5-en')
+
+            def make_args(engine=None, model_dir=None, data=None, detect=False, oracle_only=False):
+                return types.SimpleNamespace(driver='/bin/true', helper='/bin/true', engine=engine,
+                                             model_dir=model_dir, build_json=str(bjson),
+                                             data=list(data or []), detect=detect, oracle_only=oracle_only)
+
+            # First write succeeds, identical resume succeeds.
+            id_paddle = fuzz.campaign_identity(make_args('paddle', str(mdir1)))
+            fuzz.ensure_campaign_identity(out, id_paddle)
+            fuzz.ensure_campaign_identity(out, fuzz.campaign_identity(make_args('paddle', str(mdir1))))
+
+            # Different engine, different model dir, or mutated model bytes are refused.
+            d_fallback = root / 'tess_fallback'
+            d_fallback.mkdir()
+            (d_fallback / 'eng.traineddata').write_bytes(b'eng')
+            with self.assertRaises(SystemExit):
+                fuzz.ensure_campaign_identity(out, fuzz.campaign_identity(make_args(None, None, data=[str(d_fallback)])))
+            with self.assertRaises(SystemExit):
+                fuzz.ensure_campaign_identity(out, fuzz.campaign_identity(make_args('paddle', str(mdir2))))
+            (mdir1 / 'rec.onnx').write_bytes(b'mutated')
+            with self.assertRaises(SystemExit):
+                fuzz.ensure_campaign_identity(out, fuzz.campaign_identity(make_args('paddle', str(mdir1))))
+
+            # Omitted or relative --data / --model-dir are refused up front so
+            # campaign_identity() and driver_command() can never diverge (Sol Round 3 #2).
+            with self.assertRaises(SystemExit):
+                fuzz.campaign_identity(make_args(None, None, data=[]))
+            with self.assertRaises(SystemExit):
+                fuzz.campaign_identity(make_args(None, None, data=['relative/tessdata']))
+            with self.assertRaises(SystemExit):
+                fuzz.campaign_identity(make_args('paddle', None))
+            with self.assertRaises(SystemExit):
+                fuzz.campaign_identity(make_args('paddle', 'relative/model'))
+            # --oracle-only still succeeds without --data or --model-dir.
+            oracle_id = fuzz.campaign_identity(make_args(None, None, data=[], oracle_only=True))
+            self.assertTrue(oracle_id['oracleOnly'])
+
+            # Path aliases (e.g. via symlink) resolve once and are reused by both
+            # campaign_identity() and driver_command(), even if the symlink later retargets;
+            # canonical --data paths containing ':' (PUTGD_TEXT_DATA separator) are refused (Sol Round 4 #1).
+            d_colon = root / 'tess:bad'
+            d_colon.mkdir()
+            with self.assertRaises(SystemExit):
+                fuzz.resolve_campaign_paths(make_args(None, None, data=[str(d_colon)]))
+            d_alias = root / 'tess_alias'
+            d_alias.symlink_to(d_fallback)
+            alias_args = make_args(None, None, data=[str(d_alias)])
+            resolved_once = fuzz.resolve_campaign_paths(alias_args)
+            d_alias.unlink()
+            d_alias.symlink_to(mdir2)
+            alias_id = fuzz.campaign_identity(alias_args, resolved=resolved_once)
+            alias_cmd = fuzz.driver_command(alias_args, resolved_data=resolved_once[1], resolved_model=resolved_once[2])
+            self.assertEqual(alias_id['data'][0][0], str(d_fallback.resolve()))
+            self.assertIn(str(d_fallback.resolve()), alias_cmd)
+
+            # Legacy output dir containing shards but no campaign.json is also refused.
+            legacy = root / 'legacy'
+            legacy.mkdir()
+            (legacy / 'shard-0000.jsonl').write_text('{}\n')
+            with self.assertRaises(SystemExit):
+                fuzz.ensure_campaign_identity(legacy, id_paddle)
+
+            # Reversed --data directory precedence and mutated .traineddata files
+            # must produce distinct campaign identities and refuse resume (Sol Round 2 #3).
+            d1 = root / 'tess1'
+            d2 = root / 'tess2'
+            d1.mkdir()
+            d2.mkdir()
+            (d1 / 'eng.traineddata').write_bytes(b'eng-v1')
+            (d2 / 'eng.traineddata').write_bytes(b'eng-v2')
+            tess_out = root / 'tess_results'
+            tess_out.mkdir()
+            id_12 = fuzz.campaign_identity(make_args(None, None, data=[str(d1), str(d2)]))
+            id_21 = fuzz.campaign_identity(make_args(None, None, data=[str(d2), str(d1)]))
+            self.assertNotEqual(id_12, id_21)
+            fuzz.ensure_campaign_identity(tess_out, id_12)
+            with self.assertRaises(SystemExit):
+                fuzz.ensure_campaign_identity(tess_out, id_21)
+            (d1 / 'eng.traineddata').write_bytes(b'eng-v1-mutated')
+            id_12_mut = fuzz.campaign_identity(make_args(None, None, data=[str(d1), str(d2)]))
+            with self.assertRaises(SystemExit):
+                fuzz.ensure_campaign_identity(tess_out, id_12_mut)
         self.assertEqual(fuzz.safe_name('a1'), 'a1')
         self.assertNotEqual(fuzz.safe_name('lab/a'), fuzz.safe_name('lab_a'))
 

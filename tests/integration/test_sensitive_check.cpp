@@ -831,11 +831,11 @@ private slots:
    QVERIFY(!call([&](JsonReply r){f.operations->decideSensitive(id,"cancel",r);}).error);
    PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["state"].toString(),QString("cancelled"),20000);
   }
-  // Non-English language configured with installed PaddleOCR model -> incomplete check
+  // Uncovered language configured with installed PaddleOCR model -> incomplete check
   // with reason=language_missing, never clean. (Runs when PUTGD_PADDLE_MODEL_DIR is supplied.)
   const auto modelDir=qEnvironmentVariable("PUTGD_PADDLE_MODEL_DIR");
   if(!modelDir.isEmpty()){
-   Fixture f(page(card),true,false,{},QJsonArray{"deu"});PUTGD_TRY_VERIFY(f.operations->ready());
+   Fixture f(page(card),true,false,{},QJsonArray{"rus"});PUTGD_TRY_VERIFY(f.operations->ready());
    OcrModelService models(*f.settings,QStringLiteral("/bin/false"),{},modelDir);
    models.setOrtStatusForTesting(true,QStringLiteral("1.21.0"));
    f.operations->setOcrModelService(&models);

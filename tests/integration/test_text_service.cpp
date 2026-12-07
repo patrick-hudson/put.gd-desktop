@@ -385,19 +385,29 @@ private slots:
    QVERIFY(!capsAfter["available"].toBool());
    QCOMPARE(capsAfter["paddle"].toObject()["model"].toObject()["state"].toString(),QString("corrupt"));
   }
-  // Sol S5: shared Automatic-mode locale policy distinguishes English/C/POSIX
-  // from both mapped (de_DE) and unmapped (zu_ZA) non-English locales.
+  // Sol S5: shared Automatic-mode locale policy distinguishes covered locales
+  // (English, C/POSIX, German, Simplified Chinese) from uncovered scripts
+  // (Russian, Japanese) and unmapped locales (zu_ZA).
   {
    QCOMPARE(textjob::paddleAutomaticLanguages(QStringLiteral("en_US.UTF-8")).languages,QStringList({QStringLiteral("eng")}));
-   QVERIFY(!textjob::paddleAutomaticLanguages(QStringLiteral("en_US.UTF-8")).nonEnglishLocale);
+   QVERIFY(!textjob::paddleAutomaticLanguages(QStringLiteral("en_US.UTF-8")).uncoveredLocale);
    QCOMPARE(textjob::paddleAutomaticLanguages(QStringLiteral("C")).languages,QStringList({QStringLiteral("eng")}));
-   QVERIFY(!textjob::paddleAutomaticLanguages(QStringLiteral("C")).nonEnglishLocale);
+   QVERIFY(!textjob::paddleAutomaticLanguages(QStringLiteral("C")).uncoveredLocale);
    QCOMPARE(textjob::paddleAutomaticLanguages(QStringLiteral("POSIX")).languages,QStringList({QStringLiteral("eng")}));
    const auto de=textjob::paddleAutomaticLanguages(QStringLiteral("de_DE.UTF-8"));
-   QVERIFY(de.nonEnglishLocale);
+   QVERIFY(!de.uncoveredLocale);
    QCOMPARE(de.languages,QStringList({QStringLiteral("deu"),QStringLiteral("eng")}));
+   const auto zh=textjob::paddleAutomaticLanguages(QStringLiteral("zh_CN.UTF-8"));
+   QVERIFY(!zh.uncoveredLocale);
+   QCOMPARE(zh.languages,QStringList({QStringLiteral("chi_sim"),QStringLiteral("eng")}));
+   const auto ru=textjob::paddleAutomaticLanguages(QStringLiteral("ru_RU.UTF-8"));
+   QVERIFY(ru.uncoveredLocale);
+   QCOMPARE(ru.languages,QStringList({QStringLiteral("rus"),QStringLiteral("eng")}));
+   const auto ja=textjob::paddleAutomaticLanguages(QStringLiteral("ja_JP.UTF-8"));
+   QVERIFY(ja.uncoveredLocale);
+   QCOMPARE(ja.languages,QStringList({QStringLiteral("jpn"),QStringLiteral("eng")}));
    const auto zu=textjob::paddleAutomaticLanguages(QStringLiteral("zu_ZA.UTF-8"));
-   QVERIFY(zu.nonEnglishLocale);
+   QVERIFY(zu.uncoveredLocale);
    QCOMPARE(zu.languages,QStringList({QStringLiteral("und"),QStringLiteral("eng")}));
    QVERIFY(textjob::validLanguages(zu.languages));
   }

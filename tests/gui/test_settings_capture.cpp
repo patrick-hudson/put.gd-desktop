@@ -487,13 +487,20 @@ private slots:
    });
   };
 
+  const QJsonObject v6Pack{
+   {"id","ppocrv6-tiny"},
+   {"name","PP-OCRv6 Tiny"},
+   {"totalBytes",6310176},
+   {"languages",QJsonArray{"chi_sim","deu","eng","fra"}},
+  };
+
   // State 1: ORT runtime missing -> warning visible, Download button disabled.
   pushPaddle({
    {"available",false},
    {"ort",QJsonObject{{"available",false},{"error","ONNX Runtime not found"},{"hint","Install libonnxruntime"}}},
-   {"model",QJsonObject{{"state","missing"},{"installed",false},{"totalBytes",12687733}}},
+   {"model",QJsonObject{{"state","missing"},{"installed",false},{"totalBytes",6310176}}},
    {"download",QJsonObject{{"running",false},{"state","idle"}}},
-   {"pack",QJsonObject{{"name","PP-OCRv5 Mobile (English)"},{"totalBytes",12687733},{"languages",QJsonArray{"eng"}}}},
+   {"pack",v6Pack},
   });
   PUTGD_TRY_VERIFY(warning->isVisible());
   QVERIFY(warning->text().contains("Install libonnxruntime"));
@@ -503,22 +510,23 @@ private slots:
   pushPaddle({
    {"available",false},
    {"ort",QJsonObject{{"available",true},{"version","1.21.0"}}},
-   {"model",QJsonObject{{"state","missing"},{"installed",false},{"totalBytes",12687733}}},
+   {"model",QJsonObject{{"state","missing"},{"installed",false},{"totalBytes",6310176}}},
    {"download",QJsonObject{{"running",false},{"state","idle"}}},
-   {"pack",QJsonObject{{"name","PP-OCRv5 Mobile (English)"},{"totalBytes",12687733},{"languages",QJsonArray{"eng"}}}},
+   {"pack",v6Pack},
   });
   PUTGD_TRY_VERIFY(!warning->isVisible());
   QVERIFY(action->isEnabled());
   QCOMPARE(action->text(),QString("Download model"));
+  QVERIFY(status->text().contains("PP-OCRv6 Tiny"));
   QVERIFY(!progress->isVisible());
 
   // State 3: Downloading -> progress bar visible, button offers Cancel.
   pushPaddle({
    {"available",false},
    {"ort",QJsonObject{{"available",true},{"version","1.21.0"}}},
-   {"model",QJsonObject{{"state","missing"},{"installed",false},{"totalBytes",12687733}}},
-   {"download",QJsonObject{{"running",true},{"state","running"},{"phase","downloading"},{"bytes",6000000},{"total",12687733},{"file","rec.onnx"}}},
-   {"pack",QJsonObject{{"name","PP-OCRv5 Mobile (English)"},{"totalBytes",12687733},{"languages",QJsonArray{"eng"}}}},
+   {"model",QJsonObject{{"state","missing"},{"installed",false},{"totalBytes",6310176}}},
+   {"download",QJsonObject{{"running",true},{"state","running"},{"phase","downloading"},{"bytes",3000000},{"total",6310176},{"file","rec.onnx"}}},
+   {"pack",v6Pack},
   });
   PUTGD_TRY_VERIFY(progress->isVisible());
   QCOMPARE(action->text(),QString("Cancel"));
@@ -527,25 +535,31 @@ private slots:
   pushPaddle({
    {"available",true},
    {"ort",QJsonObject{{"available",true},{"version","1.21.0"}}},
-   {"model",QJsonObject{{"state","installed"},{"installed",true},{"verified",true},{"bytes",12687733},{"totalBytes",12687733}}},
+   {"model",QJsonObject{{"state","installed"},{"installed",true},{"verified",true},{"bytes",6310176},{"totalBytes",6310176}}},
    {"download",QJsonObject{{"running",false},{"state","idle"}}},
-   {"pack",QJsonObject{{"name","PP-OCRv5 Mobile (English)"},{"totalBytes",12687733},{"languages",QJsonArray{"eng"}}}},
+   {"pack",v6Pack},
   });
   PUTGD_TRY_VERIFY(!progress->isVisible());
   QVERIFY(status->text().contains("Ready"));
+  QVERIFY(status->text().contains("PP-OCRv6 Tiny"));
   QCOMPARE(action->text(),QString("Delete model"));
 
-  // Non-English language configured -> PaddleOCR English-only note appears.
+  // Uncovered script configured (Russian) -> PaddleOCR language note appears.
   auto doc=service.document();auto prefs=doc["preferences"].toObject();
-  prefs["textRecognitionLanguages"]=QJsonArray{"deu"};doc["preferences"]=prefs;
+  prefs["textRecognitionLanguages"]=QJsonArray{"rus"};doc["preferences"]=prefs;
   QVERIFY(service.save(doc,service.revision()));
   fixture.session.refreshSnapshot();
   PUTGD_TRY_VERIFY(langNote->isVisible());
-  QVERIFY(langNote->text().contains("English"));
+  QVERIFY(langNote->text().contains("PP-OCRv6 Tiny"));
 
-  // Sol S5: Automatic mode on a German desktop with German installed shows
-  // "Automatic: German (deu), then English (eng)" for Tesseract, but updates to
-  // "Automatic: English (eng)" and shows the non-English warning for PaddleOCR.
+  // Covered Latin language configured (German) -> no language warning.
+  prefs["textRecognitionLanguages"]=QJsonArray{"deu"};doc["preferences"]=prefs;
+  QVERIFY(service.save(doc,service.revision()));
+  fixture.session.refreshSnapshot();
+  PUTGD_TRY_VERIFY(!langNote->isVisible());
+
+  // Sol S5: Automatic mode on covered locales (de_DE) shows German + English with
+  // no warning; uncovered scripts (ru_RU, zu_ZA) keep Automatic at English and warn.
   prefs.remove("textRecognitionLanguages");doc["preferences"]=prefs;
   QVERIFY(service.save(doc,service.revision()));
   {
@@ -555,6 +569,7 @@ private slots:
    text["languages"]=QJsonArray{
     QJsonObject{{"id","deu"},{"kind","system"},{"bytes",1000}},
     QJsonObject{{"id","eng"},{"kind","system"},{"bytes",1000}},
+    QJsonObject{{"id","rus"},{"kind","system"},{"bytes",1000}},
    };
    caps["text"]=text;
    diag["capabilities"]=caps;
@@ -565,22 +580,26 @@ private slots:
   }
   settings->setLocaleForTesting(QStringLiteral("de_DE"));
   auto* firstLang=window.findChild<QComboBox*>("textRecognitionLanguage1");QVERIFY(firstLang);
-  // PaddleOCR active -> Automatic must say English only, and note must warn German isn't covered.
+  // PaddleOCR active on de_DE (covered) -> Automatic includes German and hides warning.
+  QCOMPARE(firstLang->itemText(0),QStringLiteral("Automatic: German (deu), then English (eng)"));
+  PUTGD_TRY_VERIFY(!langNote->isVisible());
+  // PaddleOCR active on ru_RU (uncovered Cyrillic) -> Automatic says English only and warns.
+  settings->setLocaleForTesting(QStringLiteral("ru_RU.UTF-8"));
   QCOMPARE(firstLang->itemText(0),QStringLiteral("Automatic: English (eng)"));
   PUTGD_TRY_VERIFY(langNote->isVisible());
-  QVERIFY(langNote->text().contains("German"));
-  // Unmapped non-English locale (zu_ZA) must also warn instead of hiding the note.
+  QVERIFY(langNote->text().contains("Russian"));
+  // Unmapped uncovered locale (zu_ZA) must also warn instead of hiding the note.
   settings->setLocaleForTesting(QStringLiteral("zu_ZA.UTF-8"));
   QCOMPARE(firstLang->itemText(0),QStringLiteral("Automatic: English (eng)"));
   PUTGD_TRY_VERIFY(langNote->isVisible());
   QVERIFY(langNote->text().contains("Zulu"));
-  // Neutral C locale hides the non-English warning.
+  // Neutral C locale hides the warning.
   settings->setLocaleForTesting(QStringLiteral("C"));
   PUTGD_TRY_VERIFY(!langNote->isVisible());
-  // Switch back to Tesseract on de_DE -> Automatic includes German and Paddle note hides.
-  settings->setLocaleForTesting(QStringLiteral("de_DE"));
+  // Switch back to Tesseract on ru_RU -> Automatic includes Russian and Paddle note hides.
+  settings->setLocaleForTesting(QStringLiteral("ru_RU"));
   engine->setCurrentIndex(engine->findData("tesseract"));
-  PUTGD_TRY_COMPARE(firstLang->itemText(0),QStringLiteral("Automatic: German (deu), then English (eng)"));
+  PUTGD_TRY_COMPARE(firstLang->itemText(0),QStringLiteral("Automatic: Russian (rus), then English (eng)"));
   PUTGD_TRY_VERIFY(!langNote->isVisible());
 
   // Sol S8: Navigating to Text & redaction through the visible Settings sidebar
@@ -598,9 +617,9 @@ private slots:
   pushPaddle({
    {"available",false},
    {"ort",QJsonObject{{"available",false},{"error","ONNX Runtime not found"},{"hint","Install libonnxruntime"}}},
-   {"model",QJsonObject{{"state","missing"},{"installed",false},{"totalBytes",12687733}}},
+   {"model",QJsonObject{{"state","missing"},{"installed",false},{"totalBytes",6310176}}},
    {"download",QJsonObject{{"running",false},{"state","idle"}}},
-   {"pack",QJsonObject{{"name","PP-OCRv5 Mobile (English)"},{"totalBytes",12687733},{"languages",QJsonArray{"eng"}}}},
+   {"pack",v6Pack},
   });
   QVERIFY(!action->isEnabled());
   // Now make the resident report ORT available on snapshot refresh after text.status.
@@ -612,9 +631,9 @@ private slots:
    text["paddle"]=QJsonObject{
     {"available",false},
     {"ort",QJsonObject{{"available",true},{"version","1.26.0"}}},
-    {"model",QJsonObject{{"state","missing"},{"installed",false},{"totalBytes",12687733}}},
+    {"model",QJsonObject{{"state","missing"},{"installed",false},{"totalBytes",6310176}}},
     {"download",QJsonObject{{"running",false},{"state","idle"}}},
-    {"pack",QJsonObject{{"name","PP-OCRv5 Mobile (English)"},{"totalBytes",12687733},{"languages",QJsonArray{"eng"}}}},
+    {"pack",v6Pack},
    };
    caps["text"]=text;
    diag["capabilities"]=caps;
@@ -625,17 +644,31 @@ private slots:
   PUTGD_TRY_VERIFY(action->isEnabled());
   QVERIFY(!warning->isVisible());
 
-  // Corrupt pack recovery (Sol Round 3 #5): when model state is "corrupt" (e.g. after
-  // atomic_exchange_unsupported instructs the user to delete before re-downloading),
-  // Settings offers BOTH Download model AND Delete model, and clicking Delete clears it.
+  // Outdated prior v5 pack shows a clean Update available status with both Download and Delete.
   auto* delCorrupt=window.findChild<QPushButton*>("paddleModelDelete");QVERIFY(delCorrupt);
   QVERIFY(!delCorrupt->isVisible()); // hidden when model is missing
   pushPaddle({
    {"available",false},
    {"ort",QJsonObject{{"available",true},{"version","1.26.0"}}},
-   {"model",QJsonObject{{"state","corrupt"},{"installed",false},{"totalBytes",12687733}}},
+   {"model",QJsonObject{{"state","corrupt"},{"error","outdated_pack"},{"installed",false},{"directoryExists",true},{"totalBytes",6310176}}},
+   {"download",QJsonObject{{"running",false},{"state","idle"}}},
+   {"pack",v6Pack},
+  });
+  PUTGD_TRY_VERIFY(delCorrupt->isVisible()&&delCorrupt->isEnabled());
+  QVERIFY(status->text().contains("Update available"));
+  QVERIFY(status->text().contains("PP-OCRv6 Tiny"));
+  QVERIFY(action->isEnabled());
+  QCOMPARE(action->text(),QString("Download model"));
+
+  // Corrupt pack recovery (Sol Round 3 #5): when model state is "corrupt" (e.g. after
+  // atomic_exchange_unsupported instructs the user to delete before re-downloading),
+  // Settings offers BOTH Download model AND Delete model, and clicking Delete clears it.
+  pushPaddle({
+   {"available",false},
+   {"ort",QJsonObject{{"available",true},{"version","1.26.0"}}},
+   {"model",QJsonObject{{"state","corrupt"},{"installed",false},{"totalBytes",6310176}}},
    {"download",QJsonObject{{"running",false},{"state","failed"},{"error",QJsonObject{{"code","ocr_model_io"},{"message","Atomic pack replacement isn't supported on this filesystem; delete the existing model before re-downloading."}}}}},
-   {"pack",QJsonObject{{"name","PP-OCRv5 Mobile (English)"},{"totalBytes",12687733},{"languages",QJsonArray{"eng"}}}},
+   {"pack",v6Pack},
   });
   PUTGD_TRY_VERIFY(delCorrupt->isVisible());
   QVERIFY(delCorrupt->isEnabled());
@@ -647,9 +680,9 @@ private slots:
   pushPaddle({
    {"available",false},
    {"ort",QJsonObject{{"available",true},{"version","1.26.0"}}},
-   {"model",QJsonObject{{"state","unsafe"},{"installed",false},{"totalBytes",12687733}}},
+   {"model",QJsonObject{{"state","unsafe"},{"installed",false},{"totalBytes",6310176}}},
    {"download",QJsonObject{{"running",false},{"state","idle"}}},
-   {"pack",QJsonObject{{"name","PP-OCRv5 Mobile (English)"},{"totalBytes",12687733},{"languages",QJsonArray{"eng"}}}},
+   {"pack",v6Pack},
   });
   PUTGD_TRY_VERIFY(!delCorrupt->isVisible());
   // Back to corrupt with a real damaged pack on disk: clicking Delete model invokes
@@ -691,6 +724,52 @@ private slots:
   PUTGD_TRY_VERIFY(!delCorrupt->isVisible());
   QVERIFY(action->isEnabled());
   fixture.server.setOcrModelService(nullptr);
+
+  // Sol Round 1 #4: When PaddleOCR is selected on a system where Tesseract ONLY
+  // has English installed, Paddle-covered languages (deu, chi_sim, fra) MUST be
+  // selectable in the language dropdown and NOT flagged as "(not installed)",
+  // while an uncovered saved language (rus) is flagged "(not covered)" with the
+  // Paddle language note.
+  auto* paddleLang1=window.findChild<QComboBox*>("textRecognitionLanguage1");QVERIFY(paddleLang1);
+  fixture.server.setUiDiagnostics([&]{
+   auto diag=fixture.session.diagnostics();
+   auto caps=diag["capabilities"].toObject();
+   auto text=caps["text"].toObject();
+   text["engine"]="paddle";
+   text["languages"]=QJsonArray{QJsonObject{{"id","eng"},{"kind","system"},{"bytes",4113088}}};
+   text["paddle"]=QJsonObject{
+    {"available",true},
+    {"ort",QJsonObject{{"available",true},{"version","1.26.0"}}},
+    {"model",QJsonObject{{"state","installed"},{"installed",true},{"verified",true},{"totalBytes",6310176}}},
+    {"download",QJsonObject{{"running",false},{"state","installed"}}},
+    {"pack",v6Pack},
+   };
+   caps["text"]=text;
+   diag["capabilities"]=caps;
+   return diag;
+  });
+  fixture.session.refreshSnapshot();
+  PUTGD_TRY_VERIFY(paddleLang1->findData(QStringLiteral("chi_sim"))>=0&&paddleLang1->findData(QStringLiteral("deu"))>=0);
+  QVERIFY(!paddleLang1->itemText(paddleLang1->findData(QStringLiteral("deu"))).contains("not installed"));
+  QVERIFY(!paddleLang1->itemText(paddleLang1->findData(QStringLiteral("chi_sim"))).contains("not installed"));
+  // Selecting German (deu) works cleanly, saves automatically, and shows no uncovered-language warning.
+  paddleLang1->setCurrentIndex(paddleLang1->findData(QStringLiteral("deu")));
+  PUTGD_TRY_VERIFY(Settings::fromValidated(service.document()).textRecognitionLanguages==QStringList{QStringLiteral("deu")});
+  QVERIFY(!langNote->isVisible());
+  // Saving an uncovered language (rus) keeps it chosen as "(not covered)" and shows the note.
+  {
+   auto doc=service.document();
+   auto prefs=doc["preferences"].toObject();
+   prefs["textRecognitionEngine"]="paddle";
+   prefs["textRecognitionLanguages"]=QJsonArray{"rus","eng"};
+   doc["preferences"]=prefs;
+   QVERIFY(service.save(doc,service.revision()));
+  }
+  fixture.session.refreshSnapshot();
+  PUTGD_TRY_VERIFY(paddleLang1->currentData()==QStringLiteral("rus")&&langNote->isVisible());
+  QVERIFY(paddleLang1->currentText().contains("not covered"));
+  QVERIFY(!paddleLang1->currentText().contains("not installed"));
+  QVERIFY(langNote->text().contains("Russian (rus)"));
  }
 };
 QTEST_MAIN(SettingsGui)

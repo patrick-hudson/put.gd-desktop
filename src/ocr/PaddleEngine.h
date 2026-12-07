@@ -6,18 +6,23 @@
 #include <QSize>
 #include <QString>
 #include <QStringList>
+#include <atomic>
 #include <cstdint>
+#include <functional>
+#include <memory>
+#include <thread>
 
-// Pure-C++ PP-OCRv5 Mobile EN inference backend via CPU-only ONNX Runtime C API
+// Pure-C++ PP-OCRv6 Tiny inference backend via CPU-only ONNX Runtime C API
 // (dlopen through OrtRuntime; zero OpenCV, zero DT_NEEDED on libonnxruntime).
-// Implements the Stage 0 locked configuration (#2364):
-//  - Sequential det -> destroy det session -> rec session lifecycle
-//  - Pre-optimized .ort (ORT_DISABLE_ALL) and standard .onnx (ORT_ENABLE_ALL)
-//  - CPU memory arena (kSameAsRequested + post-det shrinkage), intra_op = physical
-//    CPU cores (capped at 6), inter_op = 1, allow_spinning = 1
+// Implements the validated Turbo configuration (#2364):
+//  - Post-confinement preWarm() overlaps ORT dlopen + det init with pixel transfer
+//  - Background rec session preload during det execution, with det destroyed before rec
+//  - SHARED_SESSION LPT multi-worker rec (1 shared OrtSession, intra_op=1,
+//    DisableMemPattern, use_env_allocators=0, up to 6 physical cores widest-first)
+//    for compact pure-CNN recognizers (<= 5 MiB), with 1xN fallback for larger models
 //  - DBNet bilinear resize (limit_side_len = 768) + pure-C++ CCL with clamped
 //    perimeter min(exposedEdges, 2*(bw+bh)) + unclip + tiling for 24 MP / tall scroll
-//  - SVTR bs=1 H=48 aspect-preserving resize + ultra-wide chunking
+//  - H=48 aspect-preserving resize + ultra-wide chunking + vectorized CTC decode
 //  - Mandatory CTC timestep-to-x sub-line Word & Symbol box slicing + gap splitting.
 namespace putgd::ocr {
 
@@ -67,12 +72,35 @@ struct PaddleOptions {
  // (all recognized words remain in unfiltered candidates for Quick redact).
  float recMinConfidence = 0.15f;
 
- // Maximum intra-op threads (0 => physical CPU cores within affinity, capped at 6).
+ // Maximum worker/intra-op threads (0 => physical CPU cores within affinity, capped at 6).
  int intraOpThreads = 0;
+ // Maximum recognizer model byte size eligible for SHARED_SESSION multi-worker
+ // LPT execution (1 shared OrtSession with intra_op=1 across N worker threads).
+ // Compact pure-CNN models like PP-OCRv6_tiny_rec (4.46 MB) scale ~6x without
+ // thrashing L3; larger SVTR models fall back to 1xN intra-op parallelism.
+ // Set to 0 to force 1xN sequential crop execution.
+ qint64 sharedRecMaxModelBytes = 5ll * 1024 * 1024;
+ // Preload recSession on a background thread during det execution when the
+ // recognizer fits within sharedRecMaxModelBytes.
+ bool preloadRec = true;
 
  // Fail-closed file size caps against corrupt/malicious inputs.
  qint64 maxModelBytes = 64ll * 1024 * 1024;
  qint64 maxDictBytes = 2ll * 1024 * 1024;
+
+ // Optional test-only hooks for deterministic deadline/fault-injection testing.
+ // Always nullptr in production.
+ struct TestHooks {
+  std::function<void(const std::atomic<bool>* cancel)> onWarmBeforeDetSession;
+  std::function<void()> onWarmDone;
+  std::function<void(bool asyncTimerActive, bool cancelAlreadySet)> onRecJoinWatchdogArmed;
+  std::function<void(const std::atomic<bool>* cancel)> onRecPreloadBeforeSession;
+  std::function<void(const std::atomic<bool>* timedOut)> onBeforeDetRun;
+  std::function<void(bool terminatedOk)> onDetRunTerminated;
+  std::function<void(bool runSucceeded)> onDetRunResult;
+  bool failRunOptionsCreate = false;
+ };
+ const TestHooks* testHooks = nullptr;
 };
 
 struct PaddleModelFiles {
@@ -127,18 +155,22 @@ struct PaddleSpanToken {
 namespace paddle {
 
 // Validate and discover det (.ort/.onnx), rec (.ort/.onnx), and dictionary
-// (ppocrv5_en_dict.txt / dict.txt) inside modelDir. Rejects symlinks,
-// non-regular files, empty files, and oversized files.
+// (ppocrv6_rec.yml / inference.yml / ppocrv5_en_dict.txt / dict.txt) inside
+// modelDir. Rejects symlinks, non-regular files, empty files, and oversized files.
 bool discoverModels(const QString& modelDir,
                     PaddleModelFiles& out,
                     QString& error,
                     qint64 maxModelBytes = 64ll * 1024 * 1024,
                     qint64 maxDictBytes = 2ll * 1024 * 1024);
 
-// Parse a UTF-8 character dictionary (index 0 = CTC blank; lines become 1..N).
+// Parse a UTF-8 plain-text character dictionary (index 0 = CTC blank; lines become 1..N).
 QStringList parseDictionary(const QByteArray& bytes);
 
-// Load and parse a dictionary file with O_NOFOLLOW + regular-file + size checks.
+// Parse PostProcess.character_dict from a PaddleOCR inference.yml file
+// (index 0 = CTC blank; YAML sequence entries become 1..N).
+QStringList parseDictionaryYaml(const QByteArray& bytes);
+
+// Load and parse a dictionary file (.yml/.yaml or plain text) with O_NOFOLLOW + regular-file + size checks.
 bool loadDictionary(const QString& dictPath,
                     QStringList& vocab,
                     QString& error,
@@ -214,13 +246,27 @@ int physicalCoreCount(int maxCores = 6);
 class PaddleEngine final : public RecognitionBackend {
 public:
  explicit PaddleEngine(PaddleOptions options);
- ~PaddleEngine() override = default;
+ ~PaddleEngine() override;
 
  QString name() const override { return QStringLiteral("paddle"); }
+ bool needsProfile() const override { return false; }
+ // Start loading ORT + pinned dict + detSession on a background thread.
+ // Safe to call immediately after Landlock/seccomp confinement before input
+ // pixels arrive; idempotent if called again via warmStart().
+ void preWarm();
+ void warmStart(const JobOptions& options, std::chrono::steady_clock::time_point startedAt) override;
  BackendOutput recognize(const BackendInput& input) override;
 
 private:
+ struct WarmState;
+ void joinWarm(bool cancel = false);
+ std::unique_ptr<WarmState> prepareWarmState(const std::atomic<bool>* cancel);
+
  PaddleOptions options_;
+ std::unique_ptr<WarmState> warmState_;
+ std::thread warmThread_;
+ std::atomic<bool> warmCancel_{false};
+ bool warmStarted_ = false;
 };
 
 } // namespace putgd::ocr

@@ -31,6 +31,7 @@
 #include "ShortcutEditor.h"
 #include "PreferenceRows.h"
 #include "core/ByteSize.h"
+#include "core/PaddleModel.h"
 #include "core/TextJobProtocol.h"
 #include <QLocale>
 #include <QProgressBar>
@@ -1185,7 +1186,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  scrollFromTop_=new PreferenceCheck("Auto-scroll goes to the top first");scrollFromTop_->setObjectName("scrollCaptureFromTop");setting(scrollForm,"Start position",scrollFromTop_,"/preferences/scrollCaptureFromTop");
  // #1428, #2364: the recognition engine and languages Copy text, Quick redact and
  // the sensitive-text check use. Tesseract is built-in; PaddleOCR downloads its
- // PP-OCRv5 Mobile English model pack on demand.
+ // PP-OCRv6 Tiny model pack on demand.
  auto* textForm=textForm_=section(textPage,"Text recognition","Copy text, Quick redact and the sensitive-text check use this engine and these languages.");
  textEngine_=choices(this,"textRecognitionEngine",{});
  textEngine_->addItem("Tesseract (built-in)","tesseract");
@@ -2113,15 +2114,31 @@ void SettingsWindow::showTextLanguages(){
  textCapabilities_=settings_.diagnostics()["capabilities"].toObject()["text"].toObject();
  QList<textjob::Language> installed;for(const auto& value:textCapabilities_["languages"].toArray()){const auto language=value.toObject();installed.append({language["id"].toString(),language["kind"].toString(),{},language["bytes"].toInteger()});}
  const bool isPaddle=textEngine_&&textEngine_->currentData()==QLatin1String("paddle");
- const QString locale=localeOverride_.isEmpty()?QLocale::system().name():localeOverride_;
+ QStringList paddleLanguages;
+ if(isPaddle){
+  const auto packLangs=textCapabilities_["paddle"].toObject()["pack"].toObject()["languages"].toArray();
+  if(!packLangs.isEmpty()){
+   for(const auto& entry:packLangs)if(entry.isString())paddleLanguages.append(entry.toString());
+  }else{
+   paddleLanguages=paddleModel::defaultPack().languages;
+  }
+  paddleLanguages.removeDuplicates();
+  std::sort(paddleLanguages.begin(),paddleLanguages.end());
+ }
+ const QString locale=localeOverride_.isEmpty()?textjob::systemLocaleName():localeOverride_;
  // "German (deu)"; the identifier alone when Qt does not know the code.
  const auto name=[](const QString& id){const auto language=QLocale::codeToLanguage(id.section('_',0,0));return language==QLocale::AnyLanguage||language==QLocale::C?id:QLocale::languageToString(language)+" ("+id+")";};
- const auto listed=[&installed](const QString& id){return std::any_of(installed.begin(),installed.end(),[&](const textjob::Language& language){return language.id==id;});};
+ const auto listed=[&](const QString& id){
+  if(isPaddle)return paddleLanguages.contains(id);
+  return std::any_of(installed.begin(),installed.end(),[&](const textjob::Language& language){return language.id==id;});
+ };
  QStringList automatic;
  if(isPaddle){
-  // PaddleOCR ships the English PP-OCRv5 pack only: never claim Automatic covers
-  // a non-English desktop language (Sol S5).
-  automatic<<name(QStringLiteral("eng"));
+  // PaddleOCR covers English, Simplified Chinese, and Latin-script languages;
+  // never claim Automatic covers an uncovered script (Sol S5).
+  const auto autoLang=textjob::paddleAutomaticLanguages(locale);
+  if(autoLang.uncoveredLocale)automatic<<name(QStringLiteral("eng"));
+  else for(const auto& id:autoLang.languages)automatic<<name(id);
  }else{
   for(const auto& id:textjob::defaultLanguages({},locale,installed))automatic<<name(id);
  }
@@ -2132,9 +2149,17 @@ void SettingsWindow::showTextLanguages(){
  for(qsizetype i=0;i<textLanguages_.size();++i){
   auto* combo=textLanguages_[i];const QSignalBlocker block(combo);combo->clear();
   combo->addItem(i==0?"Automatic: "+automatic.join(", then "):QString("None"),QString());
-  for(const auto& language:std::as_const(installed))combo->addItem(name(language.id),language.id);
-  // A saved language whose data went away stays chosen, and says so.
-  const auto chosen=saved.value(i);if(!chosen.isEmpty()&&!listed(chosen)){combo->addItem(name(chosen)+" (not installed)",chosen);missing<<name(chosen);}
+  if(isPaddle){
+   for(const auto& id:std::as_const(paddleLanguages))combo->addItem(name(id),id);
+  }else{
+   for(const auto& language:std::as_const(installed))combo->addItem(name(language.id),language.id);
+  }
+  // A saved language not available in the selected engine stays chosen, and says so.
+  const auto chosen=saved.value(i);
+  if(!chosen.isEmpty()&&!listed(chosen)){
+   combo->addItem(name(chosen)+(isPaddle?QStringLiteral(" (not covered)"):QStringLiteral(" (not installed)")),chosen);
+   missing<<name(chosen);
+  }
   combo->setCurrentIndex(qMax(0,combo->findData(chosen)));combo->setEnabled(i==0||!saved.value(0).isEmpty());
  }
  const auto tesseractCaps=textCapabilities_.contains("tesseract")?textCapabilities_["tesseract"].toObject():QJsonObject{};
@@ -2168,9 +2193,10 @@ void SettingsWindow::showTextEngineStatus(){
  textForm_->setRowVisible(paddleModelRow_,showRow);
  if(!showRow)return;
 
- const qint64 totalBytes=qint64(pack["totalBytes"].toDouble(model["totalBytes"].toDouble(12687733)));
+ const auto& defaultPack=paddleModel::defaultPack();
+ const qint64 totalBytes=qint64(pack["totalBytes"].toDouble(model["totalBytes"].toDouble(double(defaultPack.totalBytes()))));
  const QString sizeLabel=ByteSize::fileSummary(totalBytes);
- const QString packName=pack["name"].toString(QStringLiteral("PP-OCRv5 Mobile English"));
+ const QString packName=pack["name"].toString(defaultPack.name);
  const bool ortKnown=paddle.contains("ort");
  const bool ortAvailable=!ortKnown||ort["available"].toBool();
  const QString modelState=model["state"].toString(QStringLiteral("missing"));
@@ -2231,7 +2257,9 @@ void SettingsWindow::showTextEngineStatus(){
    paddleModelAction_->setEnabled(true);
    paddleModelAction_->setToolTip(QStringLiteral("Remove the downloaded PaddleOCR model files from this computer."));
   }else{
-   if(modelState==QLatin1String("corrupt"))paddleModelStatus_->setText(QStringLiteral("Model files are incomplete or damaged (%1)").arg(sizeLabel));
+   const QString modelError=model["error"].toString();
+   if(modelState==QLatin1String("corrupt")&&modelError==QLatin1String("outdated_pack"))paddleModelStatus_->setText(QStringLiteral("Update available (%1, %2)").arg(packName,sizeLabel));
+   else if(modelState==QLatin1String("corrupt"))paddleModelStatus_->setText(QStringLiteral("Model files are incomplete or damaged (%1)").arg(sizeLabel));
    else if(modelState==QLatin1String("unsafe"))paddleModelStatus_->setText(QStringLiteral("Model folder failed safety checks"));
    else paddleModelStatus_->setText(QStringLiteral("Not downloaded (%1, %2)").arg(packName,sizeLabel));
    paddleModelAction_->setIcon(Ui::icon("download"));
@@ -2240,7 +2268,7 @@ void SettingsWindow::showTextEngineStatus(){
    Ui::role(paddleModelAction_,"primary");
    const bool canDownload=ortAvailable&&modelState!=QLatin1String("unsafe");
    paddleModelAction_->setEnabled(canDownload);
-   paddleModelAction_->setToolTip(canDownload?QStringLiteral("Download the Apache-2.0 PP-OCRv5 Mobile English model pack and verify its SHA-256 digests."):QStringLiteral("ONNX Runtime must be installed before downloading the PaddleOCR model."));
+   paddleModelAction_->setToolTip(canDownload?QStringLiteral("Download the Apache-2.0 %1 model pack and verify its SHA-256 digests.").arg(packName):QStringLiteral("ONNX Runtime must be installed before downloading the PaddleOCR model."));
   }
  }
 
@@ -2257,22 +2285,32 @@ void SettingsWindow::showTextEngineStatus(){
  paddleModelWarning_->setText(warning);
  paddleModelWarning_->setVisible(!warning.isEmpty());
 
+ QSet<QString> coveredLanguages;
+ const auto packLangs=pack["languages"].toArray();
+ if(!packLangs.isEmpty()){
+  for(const auto& entry:packLangs)if(entry.isString())coveredLanguages.insert(entry.toString());
+ }else{
+  for(const auto& id:defaultPack.languages)coveredLanguages.insert(id);
+ }
  const bool automaticMode=textLanguages_.isEmpty()||textLanguages_.first()->currentData().toString().isEmpty();
- QStringList nonEnglish;
+ QStringList uncovered;
  if(!automaticMode){
   for(auto* combo:std::as_const(textLanguages_)){
    const QString id=combo->currentData().toString();
-   if(!id.isEmpty()&&id!=QLatin1String("eng"))nonEnglish.append(combo->currentText());
+   if(!id.isEmpty()&&!coveredLanguages.contains(id)){
+    const auto language=QLocale::codeToLanguage(id.section('_',0,0));
+    uncovered.append(language==QLocale::AnyLanguage||language==QLocale::C?id:(QLocale::languageToString(language)+QStringLiteral(" (")+id+QLatin1Char(')')));
+   }
   }
  }
- if(isPaddle&&!nonEnglish.isEmpty()){
-  paddleLanguageNote_->setText(QStringLiteral("PaddleOCR uses the English model pack (PP-OCRv5 Mobile English). Other languages chosen below (%1) aren't covered; switch to Tesseract for multi-language recognition.").arg(nonEnglish.join(QStringLiteral(", "))));
+ if(isPaddle&&!uncovered.isEmpty()){
+  paddleLanguageNote_->setText(QStringLiteral("PaddleOCR (%1) covers English, Simplified Chinese, and Latin-script languages. Other languages chosen below (%2) aren't covered; switch to Tesseract for other scripts.").arg(packName,uncovered.join(QStringLiteral(", "))));
   paddleLanguageNote_->show();
  }else if(isPaddle&&automaticMode){
-  const QString locale=localeOverride_.isEmpty()?QLocale::system().name():localeOverride_;
+  const QString locale=localeOverride_.isEmpty()?textjob::systemLocaleName():localeOverride_;
   const auto autoLang=textjob::paddleAutomaticLanguages(locale);
-  if(autoLang.nonEnglishLocale){
-   paddleLanguageNote_->setText(QStringLiteral("PaddleOCR uses the English model pack (PP-OCRv5 Mobile English). Your system language (%1) isn't covered; switch to Tesseract for multi-language recognition.").arg(autoLang.uncoveredLabel));
+  if(autoLang.uncoveredLocale){
+   paddleLanguageNote_->setText(QStringLiteral("PaddleOCR (%1) covers English, Simplified Chinese, and Latin-script languages. Your system language (%2) isn't covered; switch to Tesseract for other scripts.").arg(packName,autoLang.uncoveredLabel));
    paddleLanguageNote_->show();
   }else{
    paddleLanguageNote_->clear();

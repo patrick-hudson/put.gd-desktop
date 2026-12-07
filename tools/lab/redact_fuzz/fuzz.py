@@ -3,14 +3,17 @@
 
   fuzz.py build  --source TREE --out DIR                   compile the driver (g++, pkg-config Qt6)
   fuzz.py render --seed S --count N --out DIR [--start I] [--families a,b] [--jobs 4]
-  fuzz.py run    --scenes DIR --driver BIN --helper BIN --build-json FILE --data DIR [--jobs 4] [--session ID] [--detect]
+  fuzz.py run    --scenes DIR --driver BIN --helper BIN --build-json FILE
+                 [--data DIR]... [--engine paddle --model-dir DIR] [--jobs 4] [--session ID] [--detect]
   fuzz.py score  --scenes DIR [--results FILE] --out DIR
 
 `render` writes DIR/images/NNNNN.png and DIR/labels.jsonl; the same seed, start and count on the
 same host (same fonts) give the same images. `run` feeds every scene to the driver (the
 package's own putgd-ocr, and quickRedact::find() and markBoxes() built from the package's
-commit), sharded over at most --jobs processes, and stops launching work while
-`desktop_lock.py guard` refuses (another session's quiet lease). `score` compares the marks
+commit; pass repeatable `--data DIR` for Tesseract tessdata or `--engine paddle --model-dir DIR`
+for PaddleOCR), sharded over at most --jobs processes, persists `campaign.json` to refuse
+incompatible resumes, and stops launching work while `desktop_lock.py guard` refuses (another
+session's quiet lease). `score` compares the marks
 with the labels and writes findings.jsonl (every false positive and false negative with the
 recognized text that caused it) and summary.json, grouped by kind, cause and tag.
 
@@ -34,7 +37,7 @@ sys.path.insert(0, str(HERE))
 ALL = ['email', 'phone', 'ip', 'card', 'key', 'name', 'list']
 CHECK = ['card', 'key', 'list']  # the upload check's default kinds (all on warn: one pass)
 TERMS = ['Falcon Ridge', 'ACME-4471']
-DRIVER_SOURCES = ['editor/QuickRedact.cpp', 'editor/TextLayer.cpp', 'core/TextJob.cpp', 'core/TextJobProtocol.cpp', 'core/HelperFiles.cpp', 'ipc/UiControl.cpp']
+DRIVER_SOURCES = ['editor/QuickRedact.cpp', 'editor/TextLayer.cpp', 'core/TextJob.cpp', 'core/TextJobProtocol.cpp', 'core/PaddleModel.cpp', 'core/HelperFiles.cpp', 'ipc/UiControl.cpp']
 
 
 # ----------------------------------------------------------------------------------- build
@@ -254,6 +257,126 @@ def completed(out, oracle_only, retries):
     return ok, {i for i, n in failures.items() if n > retries and i not in ok}
 
 
+def resolve_campaign_paths(args):
+    """Validate and canonicalize --data and --model-dir so campaign identity and driver invocation match exactly."""
+    engine = args.engine or 'tesseract'
+    oracle_only = bool(args.oracle_only)
+    raw_data = list(args.data or [])
+    raw_model = args.model_dir or ''
+
+    if not oracle_only:
+        if engine == 'tesseract' and not raw_data:
+            sys.exit('Tesseract campaigns require at least one explicit absolute --data DIR (use --oracle-only to skip OCR).')
+        if engine == 'paddle' and not raw_model:
+            sys.exit('PaddleOCR campaigns require an explicit absolute --model-dir DIR (use --oracle-only to skip OCR).')
+
+    resolved_data = []
+    for d in raw_data:
+        if not os.path.isabs(d):
+            sys.exit(f'--data must be an absolute directory path (got {d!r}).')
+        dp = Path(d).resolve()
+        if not dp.is_dir():
+            sys.exit(f'--data directory does not exist: {d}')
+        resolved = str(dp)
+        if ':' in resolved:
+            sys.exit(f'--data directory path cannot contain ":" (PUTGD_TEXT_DATA separator): {resolved}')
+        resolved_data.append(resolved)
+
+    resolved_model = ''
+    if raw_model:
+        if not os.path.isabs(raw_model):
+            sys.exit(f'--model-dir must be an absolute directory path (got {raw_model!r}).')
+        mp = Path(raw_model).resolve()
+        if not mp.is_dir():
+            sys.exit(f'--model-dir directory does not exist: {raw_model}')
+        resolved_model = str(mp)
+
+    return engine, resolved_data, resolved_model
+
+
+def driver_command(args, resolved_data=None, resolved_model=None):
+    """Build the redact_fuzz_driver argv using the exact validated absolute paths recorded in campaign.json."""
+    if resolved_data is None or resolved_model is None:
+        _, resolved_data, resolved_model = resolve_campaign_paths(args)
+    cmd = [args.driver, '--helper', args.helper, '--build-json', args.build_json] + sum((['--data', d] for d in resolved_data), [])
+    if args.engine:
+        cmd.extend(['--engine', args.engine])
+    if resolved_model:
+        cmd.extend(['--model-dir', resolved_model])
+    if args.detect:
+        cmd.append('--detect')
+    return cmd
+
+
+def campaign_identity(args, resolved=None):
+    """Canonical identity of a fuzz run's recognition setup, persisted to refuse incompatible resumes."""
+    import hashlib
+    if resolved is None:
+        engine, resolved_data, model_dir = resolve_campaign_paths(args)
+    else:
+        engine, resolved_data, model_dir = resolved
+    model_files = []
+    if model_dir:
+        mp = Path(model_dir)
+        for child in sorted(mp.iterdir(), key=lambda p: p.name):
+            if child.is_file() and not child.is_symlink():
+                h = hashlib.sha256()
+                with open(child, 'rb') as fh:
+                    for chunk in iter(lambda: fh.read(65536), b''):
+                        h.update(chunk)
+                model_files.append([child.name, child.stat().st_size, h.hexdigest()])
+    build_identity = ''
+    if getattr(args, 'build_json', None):
+        bp = Path(args.build_json)
+        if bp.is_file():
+            try:
+                build_identity = json.dumps(json.loads(bp.read_text(encoding='utf-8')), sort_keys=True, separators=(',', ':'))
+            except ValueError:
+                build_identity = hashlib.sha256(bp.read_bytes()).hexdigest()
+    # Preserve exact --data directory precedence (TextEngine loads the first
+    # matching language file in directory order) and fingerprint .traineddata files.
+    data_dirs = []
+    for d in resolved_data:
+        dp = Path(d)
+        files = []
+        for child in sorted(dp.iterdir(), key=lambda p: p.name):
+            if child.is_file() and not child.is_symlink() and child.name.endswith('.traineddata'):
+                h = hashlib.sha256()
+                with open(child, 'rb') as fh:
+                    for chunk in iter(lambda: fh.read(65536), b''):
+                        h.update(chunk)
+                files.append([child.name, child.stat().st_size, h.hexdigest()])
+        data_dirs.append([d, files])
+    return {
+        'engine': engine,
+        'modelDir': model_dir,
+        'modelFiles': model_files,
+        'buildIdentity': build_identity,
+        'data': data_dirs,
+        'detect': bool(args.detect),
+        'oracleOnly': bool(args.oracle_only),
+    }
+
+
+def ensure_campaign_identity(out, identity):
+    """Persist campaign identity on a fresh output dir and refuse incompatible resumes."""
+    marker = out / 'campaign.json'
+    if marker.exists():
+        try:
+            stored = json.loads(marker.read_text(encoding='utf-8'))
+        except ValueError as exc:
+            sys.exit(f'Incompatible resume: {marker} is not valid JSON ({exc}). Use a new --out directory.')
+        diffs = [k for k in sorted(set(stored) | set(identity)) if stored.get(k) != identity.get(k)]
+        if diffs:
+            sys.exit(f'Incompatible resume in {out}: campaign settings differ ({", ".join(diffs)}). Use a new --out directory.')
+        return
+    if any(out.glob('shard-*.jsonl')):
+        sys.exit(f'Incompatible resume in {out}: existing shards have no campaign.json identity. Use a new --out directory.')
+    tmp = out / f'.campaign-{os.getpid()}.tmp'
+    tmp.write_text(json.dumps(identity, indent=2, sort_keys=True) + '\n', encoding='utf-8')
+    os.replace(tmp, marker)
+
+
 def run(args):
     scenes = Path(args.scenes)
     labels = [json.loads(l) for l in open(scenes / 'labels.jsonl')]
@@ -262,14 +385,14 @@ def run(args):
         labels = [m for m in labels if keep & set(m['families'])]
     out = Path(args.out or scenes / 'results')
     out.mkdir(exist_ok=True)
+    resolved = resolve_campaign_paths(args)
+    _, resolved_data, resolved_model = resolved
+    ensure_campaign_identity(out, campaign_identity(args, resolved=resolved))
     ok, gave_up = completed(out, args.oracle_only, args.retries)
     todo = [m for m in labels if m['id'] not in ok | gave_up]
     print(f'{len(todo)} scenes to run, {len(labels) - len(todo)} done or given up', flush=True)
     env = dict(os.environ, QT_QPA_PLATFORM='offscreen')
-    cmd = [args.driver, '--helper', args.helper, '--build-json', args.build_json] + sum((['--data', d] for d in args.data), [])
-    # #1981: the script check, as the product runs it when no language was chosen.
-    if args.detect:
-        cmd.append('--detect')
+    cmd = driver_command(args, resolved_data=resolved_data, resolved_model=resolved_model)
     for attempt in range(args.retries + 1):
         while todo:
             procs = []
@@ -593,7 +716,9 @@ def main():
     u.add_argument('--driver', required=True)
     u.add_argument('--helper', required=True)
     u.add_argument('--build-json', required=True)
-    u.add_argument('--data', action='append', required=True)
+    u.add_argument('--data', action='append', default=[])
+    u.add_argument('--engine', help='OCR engine name passed to driver (e.g. paddle)')
+    u.add_argument('--model-dir', help='OCR model directory passed to driver')
     u.add_argument('--jobs', type=positive, default=4)
     u.add_argument('--batch', type=positive, default=10)
     u.add_argument('--retries', type=int, default=1, help='times a scene with no result is run again (default 1)')

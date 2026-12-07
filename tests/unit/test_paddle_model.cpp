@@ -1,6 +1,7 @@
-// Pinned PP-OCRv5 Mobile English model pack metadata, path safety, integrity
+// Pinned PP-OCRv6 Tiny model pack metadata, path safety, integrity
 // inspection and removal (#2364).
 #include "core/PaddleModel.h"
+#include "core/TextJobProtocol.h"
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -63,9 +64,17 @@ class PaddleModelTest final : public QObject {
 private slots:
  void defaultPackIsCommitPinnedHttpsWithValidDigests() {
   const auto& pack = paddleModel::defaultPack();
-  QCOMPARE(pack.id, QStringLiteral("ppocrv5-mobile-en"));
+  QCOMPARE(pack.id, QStringLiteral("ppocrv6-tiny"));
+  QCOMPARE(pack.name, QStringLiteral("PP-OCRv6 Tiny"));
   QCOMPARE(pack.license, QStringLiteral("Apache-2.0"));
-  QCOMPARE(pack.languages, QStringList({QStringLiteral("eng")}));
+  QVERIFY(pack.languages.contains(QStringLiteral("eng")));
+  QVERIFY(pack.languages.contains(QStringLiteral("chi_sim")));
+  QVERIFY(pack.languages.contains(QStringLiteral("deu")));
+  QVERIFY(pack.languages.contains(QStringLiteral("fra")));
+  // Uncovered scripts absent from the 6,904-char dict must never be claimed.
+  for (const auto& absent : {"rus", "ukr", "ara", "heb", "jpn", "kor", "ell", "hin", "tha", "vie", "chi_tra"}) {
+   QVERIFY2(!pack.languages.contains(QLatin1String(absent)), absent);
+  }
   QCOMPARE(pack.files.size(), 4);
   QStringList names;
   const QRegularExpression hex64(QStringLiteral("^[0-9a-f]{64}$"));
@@ -87,7 +96,7 @@ private slots:
   QCOMPARE(pack.totalBytes(), sum);
   QVERIFY(names.contains("det.onnx"));
   QVERIFY(names.contains("rec.onnx"));
-  QVERIFY(names.contains("ppocrv5_en_dict.txt"));
+  QVERIFY(names.contains("ppocrv6_rec.yml"));
   QVERIFY(names.contains("LICENSE"));
  }
 
@@ -338,6 +347,158 @@ private slots:
   QVERIFY(paddleModel::remove(dir, err, &existed, pack));
   QVERIFY(!err);
   QVERIFY(!existed);
+ }
+
+ void retiredV5PackUpgradesAndDeletesCleanlyWhileRefusingUserFiles() {
+  QTemporaryDir root;
+  const auto& v6Pack = paddleModel::defaultPack();
+  const auto dir = root.filePath("models/paddleocr");
+  QVERIFY(QDir().mkpath(dir));
+  const auto writeFile = [&](const QString& path, const QByteArray& bytes) {
+   QFile f(path);
+   QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+   QCOMPARE(f.write(bytes), bytes.size());
+  };
+  writeFile(QDir(dir).filePath("det.onnx"), QByteArray("old-v5-det"));
+  writeFile(QDir(dir).filePath("rec.onnx"), QByteArray("old-v5-rec"));
+  writeFile(QDir(dir).filePath("ppocrv5_en_dict.txt"), QByteArray("a\nb\n"));
+  writeFile(QDir(dir).filePath("LICENSE"), QByteArray("Apache-2.0\n"));
+  writeFile(QDir(dir).filePath(QString::fromLatin1(paddleModel::ownerSentinel)), QByteArray("ppocrv5-mobile-en\n"));
+
+  // inspect() marks a prior v5 install as corrupt + outdated_pack (never unsafe).
+  const auto st = paddleModel::inspect(dir, false, v6Pack);
+  QCOMPARE(st.state, QStringLiteral("corrupt"));
+  QCOMPARE(st.error, QStringLiteral("outdated_pack"));
+  QVERIFY(!st.installed);
+  QVERIFY(st.directoryExists);
+
+  // Stale v5 staging directory with v5 owner sentinel is cleaned cleanly.
+  const auto staleV5 = root.filePath(QStringLiteral("models/") + QString::fromLatin1(paddleModel::stagingPrefix) + "paddleocr-0123456789ab");
+  QVERIFY(QDir().mkpath(staleV5));
+  writeFile(QDir(staleV5).filePath(QString::fromLatin1(paddleModel::ownerSentinel)), QByteArray("ppocrv5-mobile-en\n"));
+  writeFile(QDir(staleV5).filePath("ppocrv5_en_dict.txt.part"), QByteArray("partial"));
+  paddleModel::cleanStaleStaging(dir, v6Pack);
+  QVERIFY(!QFileInfo::exists(staleV5));
+
+  // Arbitrary user files inside a v5 directory are STILL strictly refused.
+  const auto userNote = QDir(dir).filePath("user-notes.txt");
+  writeFile(userNote, QByteArray("keep me"));
+  Error err;
+  QVERIFY(!paddleModel::remove(dir, err, nullptr, v6Pack));
+  QCOMPARE(err.code, QStringLiteral("ocr_model_unsafe"));
+  QVERIFY(QFileInfo::exists(userNote));
+  QVERIFY(QFile::remove(userNote));
+
+  // Clean v5 directory deletes cleanly without unexpected-file errors.
+  bool existed = false;
+  err = {};
+  QVERIFY2(paddleModel::remove(dir, err, &existed, v6Pack), qPrintable(err.code + ": " + err.message));
+  QVERIFY(existed);
+  QVERIFY(!QFileInfo::exists(dir));
+
+  // Sol Round 1 #1: Retired filenames (ppocrv5_en_dict.txt) MUST be refused as
+  // unexpected whenever the directory does NOT carry a validated retired-pack
+  // owner sentinel (missing sentinel, foreign sentinel, or current v6 sentinel).
+  for (const auto& [caseName, sentinelBody] : QList<QPair<QString, QByteArray>>{
+           {QStringLiteral("missing-sentinel"), QByteArray()},
+           {QStringLiteral("foreign-sentinel"), QByteArray("third-party-pack\n")},
+           {QStringLiteral("current-v6-sentinel"), QByteArray("ppocrv6-tiny\n")},
+       }) {
+   const auto badDir = root.filePath(QStringLiteral("neg-") + caseName);
+   QVERIFY(QDir().mkpath(badDir));
+   const auto retiredFile = QDir(badDir).filePath("ppocrv5_en_dict.txt");
+   writeFile(retiredFile, QByteArray("user-owned-file-with-same-name\n"));
+   if (!sentinelBody.isEmpty()) {
+    writeFile(QDir(badDir).filePath(QString::fromLatin1(paddleModel::ownerSentinel)), sentinelBody);
+   }
+   const auto badInspect = paddleModel::inspect(badDir, false, v6Pack);
+   QVERIFY2(badInspect.error != QStringLiteral("outdated_pack"), qPrintable(caseName));
+   Error rmErr;
+   QVERIFY2(!paddleModel::remove(badDir, rmErr, nullptr, v6Pack), qPrintable(caseName));
+   QCOMPARE(rmErr.code, QStringLiteral("ocr_model_unsafe"));
+   QVERIFY2(QFileInfo::exists(retiredFile), qPrintable(caseName));
+  }
+
+  // Sol Round 1 #5: Uzbek (missing U+02BB/U+02BC + Cyrillic script) and
+  // script-bearing Cyrillic/Traditional-Chinese locales are never classified as covered.
+  QVERIFY(!v6Pack.languages.contains(QStringLiteral("uzb")));
+  QVERIFY(textjob::paddleAutomaticLanguages(QStringLiteral("uz_UZ")).uncoveredLocale);
+  QVERIFY(textjob::paddleAutomaticLanguages(QStringLiteral("uz_UZ@cyrillic")).uncoveredLocale);
+  QVERIFY(textjob::paddleAutomaticLanguages(QStringLiteral("uz_Cyrl_UZ")).uncoveredLocale);
+  QVERIFY(textjob::paddleAutomaticLanguages(QStringLiteral("de_DE@cyrillic")).uncoveredLocale);
+  QVERIFY(textjob::paddleAutomaticLanguages(QStringLiteral("zh_Hant_TW")).uncoveredLocale);
+  QVERIFY(textjob::paddleAutomaticLanguages(QStringLiteral("zh-Hant-CN")).uncoveredLocale);
+  QCOMPARE(textjob::paddleAutomaticLanguages(QStringLiteral("zh-Hant-CN")).uncoveredId, QStringLiteral("chi_tra"));
+  QVERIFY(textjob::paddleAutomaticLanguages(QStringLiteral("zh_HK")).uncoveredLocale);
+  // systemLocaleName() selects one effective POSIX locale (LC_ALL > LC_CTYPE >
+  // LC_MESSAGES > LANG) preserving base language, script, and @modifier together
+  // (Sol Round 2 #2, Round 3 #1).
+  {
+   const QByteArray prevLcAll = qgetenv("LC_ALL");
+   const QByteArray prevLcCtype = qgetenv("LC_CTYPE");
+   const QByteArray prevLcMessages = qgetenv("LC_MESSAGES");
+   const QByteArray prevLang = qgetenv("LANG");
+   const auto restore = qScopeGuard([&] {
+    auto putOrUnset = [](const char* key, const QByteArray& val) {
+     if (val.isNull()) qunsetenv(key);
+     else qputenv(key, val);
+    };
+    putOrUnset("LC_ALL", prevLcAll);
+    putOrUnset("LC_CTYPE", prevLcCtype);
+    putOrUnset("LC_MESSAGES", prevLcMessages);
+    putOrUnset("LANG", prevLang);
+   });
+   auto clearAll = [] {
+    qunsetenv("LC_ALL");
+    qunsetenv("LC_CTYPE");
+    qunsetenv("LC_MESSAGES");
+    qunsetenv("LANG");
+   };
+
+   // 1. LC_ALL overrides all other categories and preserves @modifier.
+   clearAll();
+   qputenv("LC_ALL", "uz_UZ.UTF-8@cyrillic");
+   qputenv("LC_CTYPE", "de_DE.UTF-8");
+   qputenv("LC_MESSAGES", "en_US.UTF-8");
+   qputenv("LANG", "en_US.UTF-8");
+   QCOMPARE(textjob::systemLocaleName(), QStringLiteral("uz_UZ.UTF-8@cyrillic"));
+   QVERIFY(textjob::paddleAutomaticLanguages(textjob::systemLocaleName()).uncoveredLocale);
+
+   // 2. Mixed categories: LC_CTYPE=ms_Arab_MY.UTF-8 + LC_MESSAGES=ms_MY.UTF-8
+   //    must preserve the Arab script instead of collapsing to Latin `ms`.
+   clearAll();
+   qputenv("LC_CTYPE", "ms_Arab_MY.UTF-8");
+   qputenv("LC_MESSAGES", "ms_MY.UTF-8");
+   qputenv("LANG", "en_US.UTF-8");
+   const QString mixedArab = textjob::systemLocaleName();
+   QCOMPARE(mixedArab, QStringLiteral("ms_Arab_MY.UTF-8"));
+   QVERIFY(textjob::paddleAutomaticLanguages(mixedArab).uncoveredLocale);
+
+   // 3. LC_MESSAGES wins over LANG when LC_ALL/LC_CTYPE are unset and preserves script.
+   clearAll();
+   qputenv("LC_MESSAGES", "zh_Hant_CN.UTF-8");
+   qputenv("LANG", "zh_CN.UTF-8");
+   const QString mixedHant = textjob::systemLocaleName();
+   QCOMPARE(mixedHant, QStringLiteral("zh_Hant_CN.UTF-8"));
+   const auto hantAuto = textjob::paddleAutomaticLanguages(mixedHant);
+   QVERIFY(hantAuto.uncoveredLocale);
+   QCOMPARE(hantAuto.uncoveredId, QStringLiteral("chi_tra"));
+
+   // 4. LANG applies when higher categories are unset.
+   clearAll();
+   qputenv("LANG", "de_DE.UTF-8");
+   QCOMPARE(textjob::systemLocaleName(), QStringLiteral("de_DE.UTF-8"));
+   const auto deuAuto = textjob::paddleAutomaticLanguages(textjob::systemLocaleName());
+   QVERIFY(!deuAuto.uncoveredLocale);
+   QCOMPARE(deuAuto.languages, QStringList({QStringLiteral("deu"), QStringLiteral("eng")}));
+  }
+  // Covered locales with neutral modifiers or Simplified Chinese script stay covered.
+  QVERIFY(!textjob::paddleAutomaticLanguages(QStringLiteral("de_DE@euro")).uncoveredLocale);
+  QCOMPARE(textjob::paddleAutomaticLanguages(QStringLiteral("de_DE@euro")).languages,
+           QStringList({QStringLiteral("deu"), QStringLiteral("eng")}));
+  QVERIFY(!textjob::paddleAutomaticLanguages(QStringLiteral("zh_CN")).uncoveredLocale);
+  QVERIFY(!textjob::paddleAutomaticLanguages(QStringLiteral("zh_SG")).uncoveredLocale);
+  QVERIFY(!textjob::paddleAutomaticLanguages(QStringLiteral("zh_Hans_HK")).uncoveredLocale);
  }
 };
 

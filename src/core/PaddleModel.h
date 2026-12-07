@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <functional>
 
-// Pinned PP-OCRv5 Mobile English model pack metadata, path safety, cross-process
+// Pinned PP-OCRv6 Tiny model pack metadata, path safety, cross-process
 // locking, integrity inspection and ownership-checked removal (#2364). Qt Core
 // only: linked by putgd_core so the resident, putgd-ui and putgd-cli share one
 // contract without linking QtNetwork, OpenSSL or ONNX Runtime into the resident
@@ -104,7 +104,7 @@ inline constexpr char stagingPrefix[] = ".putgd-stage-";
 inline constexpr char previousPrefix[] = ".putgd-prev-";
 inline constexpr char ownerSentinel[] = ".putgd-pack-owner";
 
-// The hardcoded, Apache-2.0, commit-immutable PP-OCRv5 Mobile EN pack.
+// The hardcoded, Apache-2.0, commit-immutable PP-OCRv6 Tiny pack.
 const Pack& defaultPack();
 
 // Default user-writable model directory:
