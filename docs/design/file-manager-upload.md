@@ -31,7 +31,7 @@ The design, its council review and the decisions behind it are in
 
 ## Where the entry appears
 
-| Desktop | File manager | Entry | DEB/RPM | AppImage |
+| Desktop | File manager | Entry | DEB/RPM/Arch | AppImage |
 |---|---|---|---|---|
 | GNOME, Unity, Flashback, Budgie | Nautilus 43+ | top level (plugin); AppImage: Scripts submenu | plugin `libputgd-nautilus.so` | Nautilus script |
 | GNOME desktop icons (DING) | — | Scripts submenu | per-user script | per-user script |
@@ -43,10 +43,10 @@ The design, its council review and the decisions behind it are in
 | Pantheon | Files | top level | Contractor `.contract` | per-user `.contract` |
 | COSMIC | COSMIC Files epoch-1.0.10+ | top level | per-user `context_actions` entry | per-user `context_actions` entry |
 | Hyprland (Omarchy 4.6+) | Folio | top level | Folio plugin `manifest.json` | per-user Folio plugin (`manifest.json` + `./upload`) |
-| UKUI | Peony | top level, folders and desktop | plugin `libputgd-peony.so` | not supported (use the DEB) |
+| UKUI | Peony | top level, folders and desktop | plugin `libputgd-peony.so` (DEB) | not supported (use the DEB) |
 
 Not supported: Deepin, COSMIC Files before epoch-1.0.10, the AppImage on UKUI
-and on Plasma 5.27, Enlightenment's EFM and Trinity. Supported package formats are DEB, RPM and AppImage.
+and on Plasma 5.27, Enlightenment's EFM and Trinity. Supported package formats are DEB, RPM, Arch (pacman) and AppImage.
 On Plasma 5.27 the whole AppImage doesn't run, not only its menu entry: started
 there, it shows a notification (a dialog with no notification server) saying it
 needs Plasma 6 or the DEB, then exits.
@@ -126,7 +126,7 @@ Per-user files:
 | Folio | `$XDG_DATA_HOME/folio/plugins/putgd/manifest.json` and `upload` |
 
 The DEB, RPM and Arch packages install the same menu files under `/usr/share` (including
-`/usr/share/folio/plugins/putgd/manifest.json`), and their Nautilus, Caja and Peony plugins return both items.
+`/usr/share/folio/plugins/putgd/manifest.json`), and their Nautilus, Caja and (where provided) Peony plugins return both items.
 
 The AppImage's stable launcher (`putgd-upload`), icon copy (`putgd.svg`),
 ownership record (`<installation>.owned`), version stamp
@@ -191,13 +191,15 @@ only when all of these hold:
 - **The package has its own copy.**
   - For a menu file (Dolphin, Nemo, Thunar, PCManFM, Pantheon Files, Folio), the
     highest-priority `XDG_DATA_DIRS` folder that has that file decides. It must
-    be root-owned, and so must the file. It must not be the user's own folder
-    under another name. The file must be a packaged put.gd file that offers both
-    entries, either in itself (Dolphin's service menu, Folio's `manifest.json`)
-    or together with its plain or encrypted sibling beside it. For Folio, the
-    package moves `manifest.json` and `upload` aside together only when nothing
-    else is in `~/.local/share/folio/plugins/putgd` and neither was edited, and
-    removes that empty folder so it cannot shadow `/usr/share/folio/plugins/putgd`.
+    be root-owned, and so must the file (and for Folio, the `folio/plugins/putgd`
+    plugin directory too, with no symlinks on the way). It must not be the user's
+    own folder under another name. The file must be a packaged put.gd file that
+    offers both entries, either in itself (Dolphin's service menu, Folio's
+    `manifest.json`) or together with its plain or encrypted sibling beside it.
+    For Folio, the package moves `manifest.json` and `upload` aside together only
+    when nothing else is in `$XDG_DATA_HOME/folio/plugins/putgd` and neither was
+    edited (rolling back if either move fails), and removes that empty folder so
+    it cannot shadow `/usr/share/folio/plugins/putgd`.
   - For a Files or Caja script, the package's plugin must offer that entry. That
     means a regular `libputgd-nautilus.so` or `libputgd-caja.so`, owned by root
     like its folder, in that file manager's extension folder. Every plugin offers

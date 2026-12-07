@@ -132,8 +132,8 @@ real keyboard and tablet input through QEMU ([Hyprland adapter](../desktops/hypr
 
 | Package | Golden | Must show |
 | --- | --- | --- |
-| AppImage (no Arch package installed) | `omarchy-hyprland-20261206` (accepted on `omarchy-hyprland-20261108`) | Everything below; file-manager integration on Omarchy 4.6 is pending Folio (`0.8.4-1`) support (Nautilus was accepted on Omarchy 4.5 / `omarchy-hyprland-20261108` through **Scripts**) |
-| Arch package (`pacman -U` after `pacman -Sy`) | same | Everything below; file-manager integration on Omarchy 4.6 is pending Folio (`0.8.4-1`) support (the packaged Nautilus plugin was accepted on Omarchy 4.5 / `omarchy-hyprland-20261108`, refusing while an AppImage resident runs). `omarchy-hyprland-20261206` ships OpenSSL `4.1.1-1` (`libcrypto.so.4`), unblocking Arch-package re-verification after [#1525](https://github.com/patrick-hudson/put.gd-desktop/issues/1525) |
+| AppImage (no Arch package installed) | `omarchy-hyprland-20261206` (accepted on `omarchy-hyprland-20261108`) | Everything below; Folio (`0.8.4-1`) per-user plugin integration is implemented (`$XDG_DATA_HOME/folio/plugins/putgd/`, top-level right-click menu), full Omarchy 4.6 graphical re-acceptance pending (Nautilus was accepted on Omarchy 4.5 / `omarchy-hyprland-20261108` through **Scripts**) |
+| Arch package (`pacman -U` after `pacman -Sy`) | same | Everything below; Folio (`0.8.4-1`) packaged plugin integration is implemented (`/usr/share/folio/plugins/putgd/manifest.json`, top-level right-click menu, refusing while an AppImage resident runs), full Omarchy 4.6 graphical re-acceptance pending (the packaged Nautilus plugin was accepted on Omarchy 4.5 / `omarchy-hyprland-20261108`). `omarchy-hyprland-20261206` ships OpenSSL `4.1.1-1` (`libcrypto.so.4`), unblocking Arch-package re-verification after [#1525](https://github.com/patrick-hudson/put.gd-desktop/issues/1525) |
 
 - A drag that starts right after the region hotkey (from about 0.1 s) selects
   exactly what was dragged, on one and on two settled outputs. Just after an
@@ -157,14 +157,14 @@ real keyboard and tablet input through QEMU ([Hyprland adapter](../desktops/hypr
 - An output rotated and set back captures at the new geometry with the same
   resident.
 - A real upload to an isolated `acceptance/` prefix (credentials lent through
-  `tools/lab/provision_live_credentials.py`), from a hotkey (and from Nautilus
-  on Omarchy 4.5 / `omarchy-hyprland-20261108`; file-manager upload is pending
-  Folio support on Omarchy 4.6), each link opened from put.gd in Chromium; then
-  the objects, history, profile and keychain entries are removed.
+  `tools/lab/provision_live_credentials.py`), from a hotkey and from the file
+  manager (Nautilus on Omarchy 4.5 / `omarchy-hyprland-20261108`; Folio on
+  Omarchy 4.6, live re-acceptance pending), each link opened from put.gd in
+  Chromium; then the objects, history, profile and keychain entries are removed.
 - Tray menu with one action run from it, notifications (a failure notice does
   not return after a reboot), file-manager upload menu (accepted on Nautilus in
-  Omarchy 4.5; pending Folio support in Omarchy 4.6), file dialogs,
-  System/Dark/Light.
+  Omarchy 4.5; Folio plugin implemented for Omarchy 4.6, graphical re-acceptance
+  pending), file dialogs, System/Dark/Light.
 
 ## Capture monitor, delay and repeat rows
 
