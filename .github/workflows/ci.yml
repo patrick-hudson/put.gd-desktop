@@ -283,6 +283,7 @@ jobs:
           PUTGD_CI_JOB: linux (${{ matrix.distribution }})
           PUTGD_CI_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           PUTGD_CTEST_EXCLUDE: ${{ github.event_name == 'pull_request' && '^nightly$' || '' }}
+          PUTGD_REQUIRE_ORT: ${{ matrix.distribution == '26.04' && '1' || '' }}
         run: |
           test_tmp="$(mktemp -d /tmp/pgci.XXXXXX)"
           python3 tools/ci/ctest_preflight.py --build build/dev --tmp "$test_tmp" --user putgd-ci

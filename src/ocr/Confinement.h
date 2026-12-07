@@ -1,4 +1,5 @@
 #pragma once
+#include <QList>
 #include <QString>
 #include <QStringList>
 
@@ -7,6 +8,7 @@
 namespace putgd::ocr {
 struct Confinement {
  QStringList readable;          // directories and files the helper may read; missing ones are skipped
+ QList<int> readableFds;        // already-opened validated descriptors granted directly without re-resolving paths
  qint64 dataBytes=0;            // RLIMIT_DATA: private writable memory, not the address space
  int cpuSeconds=0;              // RLIMIT_CPU
  qint64 fileBytes=0;            // RLIMIT_FSIZE: the output cap
@@ -27,11 +29,15 @@ QStringList readableDirectories(const QStringList& languageDirectories);
 // the home directory through a symlink below it (a user tessdata symlinked
 // elsewhere). The engine reads only these.
 QStringList safeLanguageDirectories(const QStringList& directories);
-// A single PaddleOCR model directory Landlock may grant (#2364): absolute,
-// no "..", leaf is a regular directory (not a symlink), resolves to a real
-// directory that is not / or the home directory or above it, and does not
-// traverse a symlink below the home directory. Returns the canonical path, or
-// empty when invalid.
+// Opens and validates a PaddleOCR model directory (#2364) by walking each path
+// component with O_DIRECTORY|O_NOFOLLOW (rejecting intermediate and leaf
+// symlinks while preserving Atomic Linux's home-directory alias), checking
+// /proc/self/fd against "/" and the user's home directory. Returns an owned
+// directory descriptor (caller must close) and writes its canonical path to
+// canonicalPath, or returns -1 when invalid.
+int openSafeModelDirectory(const QString& directory,QString& canonicalPath);
+// Convenience wrapper over openSafeModelDirectory() returning the canonical
+// path, or empty when invalid.
 QString safeModelDirectory(const QString& directory);
 // No new privileges, not dumpable, the resource limits, Landlock (ABI 3 or
 // later; at ABI 4 TCP is denied, at ABI 6 signals to and abstract sockets of

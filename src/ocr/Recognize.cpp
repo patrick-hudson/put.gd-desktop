@@ -1409,6 +1409,11 @@ JobResult recognizeImage(const GreyView& image, const JobOptions& options, Recog
  joinUrls(result.recognition);
  joinUnspaced(result.recognition);
  applyCopyFilter(result.recognition, image, options.filter);
+ if (backendOut.minCopyConfidence > 0.0f) {
+  for (auto& w : result.recognition.words) {
+   if (!w.emoji && w.confidence < backendOut.minCopyConfidence) w.kept = false;
+  }
+ }
  result.text = copiedText(result.recognition, &result.lineTops);
 
  // Quick-redact-only rereads join after copiedText() so they never enter the

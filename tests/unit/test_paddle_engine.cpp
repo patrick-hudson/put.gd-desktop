@@ -15,6 +15,7 @@
 #include <QTest>
 #include <cmath>
 #include <limits>
+#include <unistd.h>
 #include <vector>
 
 using namespace putgd::ocr;
@@ -297,6 +298,18 @@ private slots:
   const QRect wBox = rec.words[0].symbols[1].rect;
   placeEmoji(rec, {EmojiHit{QString::fromUtf8("\u2764\ufe0f"), wBox, 0.02}});
   QCOMPARE(copiedText(rec), QString::fromUtf8("I\u2764\ufe0f"));
+
+  // Sparse-line gap splitting (S9): two widely separated single-character tokens
+  // with NO explicit space token must still split into two separate words instead
+  // of letting the gap itself inflate medianPitch.
+  const QList<PaddleSpanToken> sparseSpans{
+      {QStringLiteral("A"), 0.95f, 4.0, 12.0, 4.0},
+      {QStringLiteral("B"), 0.95f, 96.0, 104.0, 4.0},
+  };
+  const QList<Word> sparseWords = paddle::sliceSpanWords(sparseSpans, QRect(10, 20, 140, 22), QSize(200, 100), 0);
+  QCOMPARE(sparseWords.size(), 2);
+  QCOMPARE(sparseWords[0].text, QStringLiteral("A"));
+  QCOMPARE(sparseWords[1].text, QStringLiteral("B"));
  }
 
  void tilingPlanAndDeduplicationFor24MpAndTallScroll() {
@@ -344,10 +357,10 @@ private slots:
   // Deduplication suppresses an internal-edge clipped fragment when an unclipped box covers it,
   // and merges near-identical overlap detections while keeping distinct lines.
   QList<PaddleBox> raw{
-      {QRect(2000, 500, 80, 24), 0.90f, true},  // clipped fragment at internal tile edge
-      {QRect(1980, 498, 160, 26), 0.88f, false}, // full unclipped line from overlapping tile
-      {QRect(1982, 500, 156, 24), 0.85f, false}, // duplicate unclipped box in overlap band
-      {QRect(1980, 560, 140, 24), 0.91f, false}, // distinct next line
+      {QRect(2000, 500, 80, 24), 0.90f, true, PaddleEdgeRight},  // clipped fragment at internal tile edge
+      {QRect(1980, 498, 160, 26), 0.88f, false, PaddleEdgeNone}, // full unclipped line from overlapping tile
+      {QRect(1982, 500, 156, 24), 0.85f, false, PaddleEdgeNone}, // duplicate unclipped box in overlap band
+      {QRect(1980, 560, 140, 24), 0.91f, false, PaddleEdgeNone}, // distinct next line
   };
   const auto dedup = paddle::deduplicateTileBoxes(raw);
   QCOMPARE(dedup.size(), 2);
@@ -355,6 +368,27 @@ private slots:
   QVERIFY(!dedup[1].touchesInternalEdge);
   QVERIFY((dedup[0].rect == QRect(1980, 498, 160, 26) && dedup[1].rect == QRect(1980, 560, 140, 24)) ||
           (dedup[1].rect == QRect(1980, 498, 160, 26) && dedup[0].rect == QRect(1980, 560, 140, 24)));
+
+  // Continuous line crossing 1 and 2 horizontal tile boundaries (S2): complementary
+  // clipped seam fragments stitch into one united crop rect without duplication.
+  QList<PaddleBox> seamBoxes{
+      {QRect(1500, 500, 628, 24), 0.90f, true, PaddleEdgeRight},                      // tile 0: [1500..2127]
+      {QRect(1936, 499, 2128, 26), 0.92f, true, PaddleEdgeLeft | PaddleEdgeRight},    // tile 1: [1936..4063]
+      {QRect(3872, 500, 728, 24), 0.91f, true, PaddleEdgeLeft},                       // tile 2: [3872..4599]
+      {QRect(1950, 580, 120, 24), 0.89f, false, PaddleEdgeNone},                      // unrelated line below
+  };
+  const auto stitched = paddle::deduplicateTileBoxes(seamBoxes);
+  QCOMPARE(stitched.size(), 2);
+  bool foundUnited = false;
+  for (const auto& b : stitched) {
+   if (b.rect.top() <= 500) {
+    QCOMPARE(b.rect, QRect(QPoint(1500, 499), QPoint(4599, 524)));
+    QVERIFY(!b.touchesInternalEdge);
+    QCOMPARE(b.internalEdges, uint8_t(PaddleEdgeNone));
+    foundUnited = true;
+   }
+  }
+  QVERIFY(foundUnited);
  }
 
  void modelDiscoveryAndFailClosedValidation() {
@@ -372,13 +406,25 @@ private slots:
   QVERIFY(safeModelDirectory(QStringLiteral("/")).isEmpty());
   QVERIFY(safeModelDirectory(QDir::homePath()).isEmpty());
 
-  // Symlink directory refused by safeModelDirectory and discoverModels.
-  const QString realDir = dir.filePath(QStringLiteral("real"));
+  // Symlink directory (leaf AND intermediate parent) refused by safeModelDirectory and discoverModels (S1).
+  const QString realParent = dir.filePath(QStringLiteral("parent"));
+  const QString realDir = realParent + QStringLiteral("/real");
+  QVERIFY(QDir().mkpath(realParent));
   QVERIFY(testmodels::writeSyntheticModelDir(realDir));
   const QString linkDir = dir.filePath(QStringLiteral("link"));
   QVERIFY(QFile::link(realDir, linkDir));
   QVERIFY(safeModelDirectory(linkDir).isEmpty());
   QVERIFY(!paddle::discoverModels(linkDir, files, err));
+  const QString linkParent = dir.filePath(QStringLiteral("link_parent"));
+  QVERIFY(QFile::link(realParent, linkParent));
+  const QString throughLinkParent = linkParent + QStringLiteral("/real");
+  QVERIFY(safeModelDirectory(throughLinkParent).isEmpty());
+  QVERIFY(!paddle::discoverModels(throughLinkParent, files, err));
+  QString canonicalOut;
+  const int openedFd = openSafeModelDirectory(realDir, canonicalOut);
+  QVERIFY(openedFd >= 0);
+  ::close(openedFd);
+  QCOMPARE(canonicalOut, QFileInfo(realDir).canonicalFilePath());
   QCOMPARE(safeModelDirectory(realDir), QFileInfo(realDir).canonicalFilePath());
 
   // Valid directory discovers det.onnx, rec.onnx, ppocrv5_en_dict.txt.
@@ -417,6 +463,37 @@ private slots:
   jobOpts.directories.clear();
   const JobResult missingOrtRes = recognizeImage(canvas.greyView(), jobOpts, &badOrtEngine);
   QCOMPARE(missingOrtRes.error, QStringLiteral("engine_unavailable"));
+
+  // Language contract validation (S5): PP-OCRv5 Mobile EN supports "eng" only.
+  {
+   JobOptions fraOnly = jobOpts;
+   fraOnly.languages = {QStringLiteral("fra")};
+   fraOnly.strictLanguages = false;
+   const JobResult res = recognizeImage(canvas.greyView(), fraOnly, &badOrtEngine);
+   QCOMPARE(res.error, QStringLiteral("language_unavailable"));
+   QCOMPARE(res.failedLanguage, QStringLiteral("fra"));
+  }
+  {
+   JobOptions strictMixed = jobOpts;
+   strictMixed.languages = {QStringLiteral("eng"), QStringLiteral("fra")};
+   strictMixed.strictLanguages = true;
+   const JobResult res = recognizeImage(canvas.greyView(), strictMixed, &badOrtEngine);
+   QCOMPARE(res.error, QStringLiteral("language_unavailable"));
+   QCOMPARE(res.failedLanguage, QStringLiteral("fra"));
+  }
+  {
+   JobOptions emptyLangs = jobOpts;
+   emptyLangs.languages.clear();
+   const JobResult res = recognizeImage(canvas.greyView(), emptyLangs, &badOrtEngine);
+   QCOMPARE(res.error, QStringLiteral("language_unavailable"));
+  }
+  {
+   JobOptions dupLangs = jobOpts;
+   dupLangs.languages = {QStringLiteral("eng"), QStringLiteral("eng")};
+   const JobResult res = recognizeImage(canvas.greyView(), dupLangs, &badOrtEngine);
+   QCOMPARE(res.error, QStringLiteral("language_unavailable"));
+   QCOMPARE(res.failedLanguage, QStringLiteral("eng"));
+  }
  }
 
  void endToEndSyntheticOnnxInferenceAndInvalidModelGuards() {
@@ -535,6 +612,135 @@ private slots:
   badRecOpts.modelDir = badRecDir;
   PaddleEngine badRecEngine(badRecOpts);
   QCOMPARE(recognizeImage(canvas.greyView(), jobOpts, &badRecEngine).error, QStringLiteral("engine_unavailable"));
+
+  // 4. Dictionary/model class-count mismatch fails closed cleanly (S6).
+  const QString badDictDir = dir.filePath(QStringLiteral("bad_dict"));
+  QVERIFY(testmodels::writeSyntheticModelDir(badDictDir));
+  {
+   QFile f(badDictDir + QStringLiteral("/ppocrv5_en_dict.txt"));
+   QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+   f.write("H\nI\n"); // vocab.size() == 3, synthetic rec outputs 5 classes -> incompatible
+  }
+  PaddleOptions badDictOpts = opts;
+  badDictOpts.modelDir = badDictDir;
+  PaddleEngine badDictEngine(badDictOpts);
+  QCOMPARE(recognizeImage(canvas.greyView(), jobOpts, &badDictEngine).error, QStringLiteral("engine_unavailable"));
+
+  // 5. Optional unsupported language in non-strict mode is reported in skipped (S5).
+  {
+   JobOptions mixedOpts = jobOpts;
+   mixedOpts.languages = {QStringLiteral("eng"), QStringLiteral("fra")};
+   mixedOpts.strictLanguages = false;
+   const JobResult mixedRes = recognizeImage(canvas.greyView(), mixedOpts, &engine);
+   QVERIFY2(mixedRes.error.isEmpty(), qPrintable(mixedRes.error));
+   QCOMPARE(mixedRes.used, QStringList{QStringLiteral("eng")});
+   QCOMPARE(mixedRes.skipped, QStringList{QStringLiteral("fra")});
+  }
+
+  // 6. Low-confidence words below recMinConfidence stay in Quick redact's unfiltered
+  //    candidates while being excluded from copied text and selection words (S3).
+  {
+   PaddleOptions highFloorOpts = opts;
+   highFloorOpts.recMinConfidence = 0.995f;
+   PaddleEngine highFloorEngine(highFloorOpts);
+   JobOptions noEmojiOpts = jobOpts;
+   noEmojiOpts.emojiTemplates = nullptr;
+   const JobResult floorJob = recognizeImage(canvas.greyView(), noEmojiOpts, &highFloorEngine);
+   QVERIFY2(floorJob.error.isEmpty(), qPrintable(floorJob.error));
+   const putgd::TextResult floorRes = toTextResult(floorJob, noEmojiOpts);
+   QVERIFY2(floorRes.text.trimmed().isEmpty(), qPrintable(floorRes.text));
+   QVERIFY(floorRes.words.isEmpty());
+   QStringList candTexts;
+   for (const auto& c : floorRes.candidates) candTexts.append(c.text);
+   QVERIFY2(candTexts.contains(QStringLiteral("HI")) && candTexts.contains(QStringLiteral("O")),
+            qPrintable(candTexts.join(QLatin1Char(','))));
+  }
+
+  // 7. Exceeding detMaxBoxes sets truncated=true (S4).
+  {
+   TestCanvas multi(320, 180, Rgb{255, 255, 255});
+   multi.fillRect(QRect(20, 20, 48, 20), darkRed);
+   multi.fillRect(QRect(20, 80, 48, 20), darkGreen);
+   multi.fillRect(QRect(20, 140, 48, 20), black);
+   JobOptions multiJobOpts;
+   multiJobOpts.directories.clear();
+   multiJobOpts.colour = multi.colourView();
+
+   PaddleOptions cappedOpts = opts;
+   cappedOpts.detMaxBoxes = 1;
+   PaddleEngine cappedEngine(cappedOpts);
+   const JobResult cappedRes = recognizeImage(multi.greyView(), multiJobOpts, &cappedEngine);
+   QVERIFY2(cappedRes.error.isEmpty(), qPrintable(cappedRes.error));
+   QVERIFY(cappedRes.truncated);
+
+   PaddleOptions uncappedOpts = opts;
+   uncappedOpts.detMaxBoxes = 10;
+   PaddleEngine uncappedEngine(uncappedOpts);
+   const JobResult uncappedRes = recognizeImage(multi.greyView(), multiJobOpts, &uncappedEngine);
+   QVERIFY2(uncappedRes.error.isEmpty(), qPrintable(uncappedRes.error));
+   QVERIFY(!uncappedRes.truncated);
+  }
+
+  // 8. Continuous line crossing a horizontal tile boundary stitches into one crop
+  //    without duplicating overlap text or dropping a fragment (S2).
+  {
+   TestCanvas wide(384, 128, Rgb{255, 255, 255});
+   // Tile split at x ~ [0..224] and [160..384] (overlap 64 px).
+   // Draw one continuous line spanning x=[100..280] right across the seam:
+   // H([100..159]), I([160..199]), ' '([200..239]), O([240..280]).
+   wide.fillRect(QRect(100, 48, 60, 24), darkRed);
+   wide.fillRect(QRect(160, 48, 40, 24), darkGreen);
+   wide.fillRect(QRect(200, 48, 40, 24), darkBlue);
+   wide.fillRect(QRect(240, 48, 40, 24), black);
+
+   PaddleOptions tiledOpts = opts;
+   tiledOpts.tileTriggerEdge = 256;
+   tiledOpts.tileMaxSide = 256;
+   tiledOpts.tileOverlap = 64;
+   PaddleEngine tiledEngine(tiledOpts);
+   JobOptions tiledJobOpts;
+   tiledJobOpts.directories.clear();
+   tiledJobOpts.words = true;
+   tiledJobOpts.colour = wide.colourView();
+   const JobResult tiledRes = recognizeImage(wide.greyView(), tiledJobOpts, &tiledEngine);
+   QVERIFY2(tiledRes.error.isEmpty(), qPrintable(tiledRes.error));
+   QVERIFY(tiledRes.recognition.banded);
+   QCOMPARE(tiledRes.text.trimmed(), QStringLiteral("HI O"));
+  }
+
+  // 9. Decoded code quads are masked during preprocessing in both det and rec so
+  //    neighboring text on the same row stays readable while the code disappears (S8).
+  {
+   TestCanvas withCode(320, 128, Rgb{255, 255, 255});
+   // Text on the left: "HI"
+   withCode.fillRect(QRect(20, 44, 20, 24), darkRed);
+   withCode.fillRect(QRect(40, 44, 20, 24), darkGreen);
+   // Synthetic QR block on the right of the same row (black -> would read "O" if unmasked).
+   withCode.fillRect(QRect(140, 36, 48, 48), black);
+
+   JobOptions codeJobOpts;
+   codeJobOpts.directories.clear();
+   codeJobOpts.colour = withCode.colourView();
+   const Profile prof = measure(withCode.greyView(), {});
+   const QList<Quad> codeQuads{{QPoint(140, 36), QPoint(187, 36), QPoint(187, 83), QPoint(140, 83)}};
+   const QList<Quad> noQuads;
+
+   BackendInput unmaskedIn{withCode.greyView(), &codeJobOpts, &noQuads, &prof, std::chrono::steady_clock::now(), {}};
+   const BackendOutput unmaskedOut = engine.recognize(unmaskedIn);
+   QVERIFY2(unmaskedOut.error.isEmpty(), qPrintable(unmaskedOut.error));
+   QStringList unmaskedTexts;
+   for (const auto& w : unmaskedOut.recognition.words) unmaskedTexts.append(w.text);
+   QVERIFY2(unmaskedTexts.contains(QStringLiteral("HI")) && unmaskedTexts.contains(QStringLiteral("O")),
+            qPrintable(unmaskedTexts.join(QLatin1Char(','))));
+
+   BackendInput maskedIn{withCode.greyView(), &codeJobOpts, &codeQuads, &prof, std::chrono::steady_clock::now(), {}};
+   const BackendOutput maskedOut = engine.recognize(maskedIn);
+   QVERIFY2(maskedOut.error.isEmpty(), qPrintable(maskedOut.error));
+   QStringList maskedTexts;
+   for (const auto& w : maskedOut.recognition.words) maskedTexts.append(w.text);
+   QVERIFY2(maskedTexts.contains(QStringLiteral("HI")), qPrintable(maskedTexts.join(QLatin1Char(','))));
+   QVERIFY2(!maskedTexts.contains(QStringLiteral("O")), qPrintable(maskedTexts.join(QLatin1Char(','))));
+  }
  }
 };
 

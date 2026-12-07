@@ -242,6 +242,19 @@ private slots:
    (void)job.recognize(img,opts,error);
    QCOMPARE(error.code,QStringLiteral("engine_unavailable"));
   }
+  // Intermediate symlink component must also be rejected (S1).
+  {
+   const QString linkParent=home_.filePath(QStringLiteral("paddle-parent-link"));
+   QFile::remove(linkParent);
+   QVERIFY(QFile::link(home_.path(),linkParent));
+   putgd::TextJob job(helper);
+   job.setEngine(QStringLiteral("paddle"));
+   job.setModelDirectory(linkParent+QStringLiteral("/paddle-helper-models"));
+   putgd::TextJob::Options opts;opts.languages={QStringLiteral("eng")};
+   putgd::Error error;
+   (void)job.recognize(img,opts,error);
+   QCOMPARE(error.code,QStringLiteral("engine_unavailable"));
+  }
  }
 };
 QTEST_MAIN(OcrConfinement)

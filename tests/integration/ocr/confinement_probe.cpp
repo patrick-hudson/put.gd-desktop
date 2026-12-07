@@ -46,19 +46,25 @@ int probe(int argc,char** argv){
  const QString action=QString::fromLatin1(argv[i]);const char* argument=i+1<argc?argv[i+1]:"";
  if(sanitizedBuild()){std::printf("sanitized\n");return 0;}
  QStringList directories;
+ QList<int> readableFds;
  QString canonicalModelDir;
+ int modelDirFd=-1;
  if(!paddleModelDir.isEmpty()){
-  canonicalModelDir=safeModelDirectory(paddleModelDir);
-  if(canonicalModelDir.isEmpty()){std::printf("paddle_dir_invalid\n");return 6;}
-  directories={canonicalModelDir};
+  modelDirFd=openSafeModelDirectory(paddleModelDir,canonicalModelDir);
+  if(modelDirFd<0||canonicalModelDir.isEmpty()){
+   if(modelDirFd>=0)::close(modelDirFd);
+   std::printf("paddle_dir_invalid\n");
+   return 6;
+  }
+  readableFds={modelDirFd};
  }else{
   for(const auto& d:qEnvironmentVariable("PUTGD_TEXT_DATA").split(QLatin1Char(':'),Qt::SkipEmptyParts))directories.append(d);
  }
- Confinement c;c.readable=readableDirectories(directories);c.dataBytes=576ll*1024*1024;c.cpuSeconds=21;c.fileBytes=putgd::textjob::maximumOutputBytes;c.descriptors=32;
+ Confinement c;c.readable=readableDirectories(directories);c.readableFds=readableFds;c.dataBytes=576ll*1024*1024;c.cpuSeconds=21;c.fileBytes=putgd::textjob::maximumOutputBytes;c.descriptors=32;
  QString failed;int abi=0;
- if(!confine(c,failed,abi)){std::printf("confine failed: %s abi=%d\n",qPrintable(failed),abi);return 3;}
+ if(!confine(c,failed,abi)){if(modelDirFd>=0)::close(modelDirFd);std::printf("confine failed: %s abi=%d\n",qPrintable(failed),abi);return 3;}
  std::printf("abi=%d\n",abi);std::fflush(stdout);
- if(!canonicalModelDir.isEmpty()){
+ if(modelDirFd>=0){
   const int width=320,height=128;
   QByteArray grey(width*height,char(255)),rgb(width*height*3,char(255));
   auto fill=[&](int x0,int y0,int w,int h,uint8_t r,uint8_t g,uint8_t b){
@@ -74,9 +80,10 @@ int probe(int argc,char** argv){
   fill(68,40,16,24,10,10,10);
   JobOptions options;options.words=true;options.candidates=true;
   options.colour={reinterpret_cast<const uint8_t*>(rgb.constData()),width,height,width*3,{}};
-  PaddleOptions po;po.modelDir=canonicalModelDir;po.intraOpThreads=1;
+  PaddleOptions po;po.modelDir=canonicalModelDir;po.modelDirFd=modelDirFd;po.intraOpThreads=1;
   PaddleEngine paddle(std::move(po));
   const auto result=recognizeImage({reinterpret_cast<const uint8_t*>(grey.constData()),width,height,width},options,&paddle);
+  ::close(modelDirFd);modelDirFd=-1;
   std::printf("paddle=%s text=%s\n",result.error.isEmpty()?"ok":qPrintable(result.error),qPrintable(result.text));std::fflush(stdout);
   if(!result.error.isEmpty())return 4;
  }else if(recognition){

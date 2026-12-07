@@ -66,6 +66,10 @@ int main(int argc,char** argv){
   else if(a=="--symbols")symbols=true;
   else images.append(a);
  }
+ if(!engineName.isEmpty()&&engineName!=QLatin1String("tesseract")&&engineName!=QLatin1String("paddle")){
+  std::fprintf(stderr,"unsupported --engine: %s\n",qPrintable(engineName));
+  return 2;
+ }
  if(!languages.isEmpty())options.languages=languages;
  if(options.directories.isEmpty())for(const auto& d:{"/usr/share/tesseract-ocr/5/tessdata","/usr/share/tesseract/tessdata","/usr/share/tessdata"})options.directories.append(QString::fromLatin1(d));
  options.words=words;

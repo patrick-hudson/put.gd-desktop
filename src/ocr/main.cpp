@@ -104,23 +104,26 @@ int main(int argc,char** argv){
  const bool usePaddle=(engineName==QLatin1String("paddle"));
  const bool validEngine=(engineName==QLatin1String("tesseract")||usePaddle);
  QString canonicalModelDir;
+ int modelDirFd=-1;
  QStringList directories;
  QStringList grantDirectories;
+ QList<int> grantFds;
  QString startupError;
  if(cliInvalid||!validEngine){
   startupError=QStringLiteral("engine_unavailable");
  }else if(usePaddle){
-  canonicalModelDir=safeModelDirectory(requestedModelDir);
-  if(canonicalModelDir.isEmpty()){
+  modelDirFd=openSafeModelDirectory(requestedModelDir,canonicalModelDir);
+  if(modelDirFd<0||canonicalModelDir.isEmpty()){
+   if(modelDirFd>=0){::close(modelDirFd);modelDirFd=-1;}
    startupError=QStringLiteral("engine_unavailable");
   }else{
-   grantDirectories={canonicalModelDir};
+   grantFds={modelDirFd};
   }
  }else{
   directories=safeLanguageDirectories(dataDirectories());
   grantDirectories=directories;
  }
- Confinement confinement;confinement.readable=readableDirectories(grantDirectories);
+ Confinement confinement;confinement.readable=readableDirectories(grantDirectories);confinement.readableFds=grantFds;
  // The engines, counted before confinement: Landlock hides the cgroup's quota.
  // On a machine of mixed cores, one engine for each of the faster CPUs (#1929).
  // Unhinged mode (#1937): every CPU, no preference, and the memory budget the
@@ -153,8 +156,10 @@ int main(int argc,char** argv){
   if(usePaddle){
    PaddleOptions paddleOptions;
    paddleOptions.modelDir=canonicalModelDir;
+   paddleOptions.modelDirFd=modelDirFd;
    PaddleEngine paddleBackend(std::move(paddleOptions));
    recognized=recognizeImage({image.data,image.width,image.height,image.stride},job,&paddleBackend);
+   if(modelDirFd>=0){::close(modelDirFd);modelDirFd=-1;}
   }else{
    recognized=recognizeImage({image.data,image.width,image.height,image.stride},job);
   }

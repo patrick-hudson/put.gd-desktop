@@ -23,6 +23,10 @@ namespace putgd::ocr {
 
 struct PaddleOptions {
  QString modelDir;
+ // Optional pre-validated open directory descriptor (from openSafeModelDirectory,
+ // non-owning). When >= 0, PaddleEngine reads model files strictly via openat()
+ // on this descriptor without re-resolving modelDir by pathname.
+ int modelDirFd = -1;
  // Optional explicit ORT library probe candidates (empty => OrtRuntime::shared()).
  QStringList ortCandidates;
 
@@ -44,7 +48,8 @@ struct PaddleOptions {
  int recHeight = 48;
  int recMinWidth = 32;
  int recMaxWidth = 2048;
- // Minimum mean CTC confidence [0, 1] to keep a recognized word.
+ // Minimum mean CTC confidence [0, 1] to keep a recognized word in copied text
+ // (all recognized words remain in unfiltered candidates for Quick redact).
  float recMinConfidence = 0.15f;
 
  // Maximum intra-op threads (0 => physical CPU cores within affinity, capped at 6).
@@ -73,10 +78,19 @@ struct PaddleTile {
  bool internalBottom = false;
 };
 
+enum PaddleInternalEdge : uint8_t {
+ PaddleEdgeNone = 0,
+ PaddleEdgeLeft = 1 << 0,
+ PaddleEdgeRight = 1 << 1,
+ PaddleEdgeTop = 1 << 2,
+ PaddleEdgeBottom = 1 << 3,
+};
+
 struct PaddleBox {
  QRect rect; // source image coordinates
  float score = 0.0f;
  bool touchesInternalEdge = false;
+ uint8_t internalEdges = PaddleEdgeNone;
 };
 
 struct PaddleCtcToken {
@@ -162,7 +176,7 @@ QList<Word> sliceSpanWords(const QList<PaddleSpanToken>& spans,
                            const QRect& cropRect,
                            const QSize& imageSize,
                            int lineIndex,
-                           float minConfidence = 0.15f);
+                           float minConfidence = 0.0f);
 
 // Convenience wrapper combining tokensToCropSpans + sliceSpanWords for a single crop.
 QList<Word> sliceLineWords(const QList<PaddleCtcToken>& tokens,
@@ -172,7 +186,7 @@ QList<Word> sliceLineWords(const QList<PaddleCtcToken>& tokens,
                            const QRect& cropRect,
                            const QSize& imageSize,
                            int lineIndex,
-                           float minConfidence = 0.15f);
+                           float minConfidence = 0.0f);
 
 // Detect physical CPU core count within current CPU affinity mask (capped at maxCores).
 int physicalCoreCount(int maxCores = 6);
