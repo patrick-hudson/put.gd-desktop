@@ -1858,6 +1858,11 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
  QElapsedTimer recClock;
  recClock.start();
  if (boxes.isEmpty()) {
+  if (budgetExpired(jobOpts.budgetMs, input.startedAt)) {
+   out.truncated = true;
+   out.recognitionMs = detRunMs + recClock.elapsed();
+   return out;
+  }
   // Always probe recognizer runtime output shape (batch, timesteps, class count)
   // with a minimal tensor so models with valid static metadata but incompatible
   // runtime output dimensions still fail closed on blank images.

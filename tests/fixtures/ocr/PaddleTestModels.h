@@ -176,9 +176,10 @@ inline QByteArray buildSyntheticRecOnnx(int64_t fixedWidth = 0, bool duplicateBa
  appendBytes(g, 5, makeFloatTensor("w", {5, 3, 1, 1}, weights));
  appendBytes(g, 5, makeFloatTensor("b", {5}, bias));
  appendBytes(g, 5, makeInt64Tensor("sq_axes", {1}, {2}));
+ const std::string batchInDim = duplicateBatch ? makeDimParam("N") : makeDimValue(1);
  const std::string widthDim = fixedWidth > 0 ? makeDimValue(fixedWidth) : makeDimParam("W");
- appendBytes(g, 11, makeValueInfo("x", 1, {makeDimValue(1), makeDimValue(3), makeDimValue(48), widthDim}));
- const std::string batchOutDim = duplicateBatch ? makeDimParam("N") : makeDimValue(1);
+ appendBytes(g, 11, makeValueInfo("x", 1, {batchInDim, makeDimValue(3), makeDimValue(48), widthDim}));
+ const std::string batchOutDim = duplicateBatch ? makeDimParam("N2") : makeDimValue(1);
  appendBytes(g, 12, makeValueInfo("y", 1, {batchOutDim, makeDimParam("T"), makeDimValue(5)}));
  return wrapModel(g, 13);
 }

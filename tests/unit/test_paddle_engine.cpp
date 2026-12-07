@@ -679,13 +679,42 @@ private slots:
   QCOMPARE(recognizeImage(blankCanvas.greyView(), blankOpts, &fixedWEngine).error, QStringLiteral("engine_unavailable"));
 
   // Valid recognizer with matching static class count (5) and dynamic batch dim,
-  // but invalid runtime batch size (2) must be caught by the blank-image probe (S17).
+  // but invalid runtime batch size (2) must be caught by the blank-image probe (S17/S19).
   const QString badBatchDir = dir.filePath(QStringLiteral("bad_runtime_batch_rec"));
   QVERIFY(testmodels::writeSyntheticModelDir(badBatchDir));
+  const QByteArray badBatchModel = testmodels::buildSyntheticRecOnnx(0, /*duplicateBatch=*/true);
   {
    QFile f(badBatchDir + QStringLiteral("/rec.onnx"));
    QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
-   f.write(testmodels::buildSyntheticRecOnnx(0, /*duplicateBatch=*/true));
+   QCOMPARE(f.write(badBatchModel), badBatchModel.size());
+  }
+  // Confirm ORT session metadata itself passes static validation ([-1, -1, 5])
+  // so rejection below proves the blank-image runtime probe executed.
+  {
+   const OrtApi* api = rt.api();
+   QVERIFY(api != nullptr);
+   OrtEnv* env = nullptr;
+   OrtSessionOptions* so = nullptr;
+   OrtSession* sess = nullptr;
+   OrtTypeInfo* ti = nullptr;
+   const OrtTensorTypeAndShapeInfo* tsi = nullptr;
+   QVERIFY(api->CreateEnv(ORT_LOGGING_LEVEL_ERROR, "s19-meta", &env) == nullptr && env);
+   QVERIFY(api->CreateSessionOptions(&so) == nullptr && so);
+   QVERIFY(api->CreateSessionFromArray(env, badBatchModel.constData(), size_t(badBatchModel.size()), so, &sess) == nullptr && sess);
+   QVERIFY(api->SessionGetOutputTypeInfo(sess, 0, &ti) == nullptr && ti);
+   QVERIFY(api->CastTypeInfoToTensorInfo(ti, &tsi) == nullptr && tsi);
+   size_t outRank = 0;
+   QVERIFY(api->GetDimensionsCount(tsi, &outRank) == nullptr);
+   QCOMPARE(outRank, size_t(3));
+   int64_t outDims[3] = {0, 0, 0};
+   QVERIFY(api->GetDimensions(tsi, outDims, 3) == nullptr);
+   QVERIFY2(outDims[0] < 0, qPrintable(QStringLiteral("expected dynamic batch dim, got %1").arg(outDims[0])));
+   QVERIFY2(outDims[1] < 0, qPrintable(QStringLiteral("expected dynamic timestep dim, got %1").arg(outDims[1])));
+   QCOMPARE(outDims[2], int64_t(5));
+   api->ReleaseTypeInfo(ti);
+   api->ReleaseSession(sess);
+   api->ReleaseSessionOptions(so);
+   api->ReleaseEnv(env);
   }
   PaddleOptions badBatchOpts = opts;
   badBatchOpts.modelDir = badBatchDir;
