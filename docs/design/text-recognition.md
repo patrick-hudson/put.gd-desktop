@@ -600,9 +600,11 @@ Alongside Tesseract (the built-in default), `putgd-ocr` supports an optional pur
 - **Pure-C++ `PaddleEngine` inference (`src/ocr/PaddleEngine.*`, zero OpenCV).**
   - **Post-confinement cold-start overlap & single shared `OrtEnv`.** Before confinement,
     `src/ocr/main.cpp` computes the PaddleOCR thread count as the minimum of physical CPU
-    cores, the cgroup-quota-aware worker count, and any preferred hybrid-CPU count, capped at
-    6 (independently of Tesseract's normal 8-engine ceiling and `jobOpts.threads`), and sets
-    `RLIMIT_CPU` to 21 seconds multiplied by that count. Immediately **after** `confine()`
+    cores (falling back to allowed logical CPUs when topology cannot be read, or hardware
+    concurrency when CPU affinity cannot be obtained), the cgroup-quota-aware worker count,
+    and any preferred hybrid-CPU count, capped at 6 (independently of Tesseract's normal
+    8-engine ceiling and `jobOpts.threads`), and sets `RLIMIT_CPU` to 21 seconds multiplied
+    by that count. Immediately **after** `confine()`
     succeeds (and after applying any preferred hybrid-CPU affinity mask), `putgd-ocr` starts
     `PaddleEngine::preWarm()` on a background thread — overlapping `dlopen(libonnxruntime)`,
     strict YAML dictionary parsing (`ppocrv6_rec.yml`, 6,904 entries), and `det` model
@@ -2501,7 +2503,7 @@ followed through `inspect`, as for scrolling capture and recording.
 | `text.inspect` | `id` | `state`, `source`. Once ended: `characterCount`, `codeCount`, `copyStatus`, `truncated`, `banded`, `languagesUsed`, `languagesSkipped`, `timings` (`spawnMs`, `engineStartMs`, `recognizeMs`, `copyMs`, `totalMs`), `error`, and `detection` `{script, language, outcome}` when the [script check](#pages-in-another-script) ran. While the result is kept also `text`, `words` `[{text, rect: [x,y,w,h], confidence}]` and `codes` `[{format, kind: "text", "binary" or "withheld", text, length, quad}]` in source pixels (a withheld code, #1941, names its secret's kind in `withheld` and has no `text`; `schemas/text-recognition.schema.json` gives it as `withheldCode`, which only session replies carry). Afterwards `resultExpired: true` |
 | `text.cancel` | `id` | The terminal record. Answers once the running job has stopped, up to 35 s. Nothing is copied |
 | `text.status` | `verify?` (boolean, default false) | The `capabilities.text` object, including `engine`, `tesseract`, and `paddle` (`pack`, `ort`, `model`, `download`). Triggers a bounded ORT re-probe when ORT was previously missing or `verify: true`; with `verify: true`, also requests an off-thread SHA-256 check of installed PaddleOCR model files. Check `paddle.model.verified` and `paddle.model.state` rather than assuming an `ok: true` reply proves integrity (lock contention or a concurrent generation change can return an unverified or inconclusive status without a session error; resident shutdown returns `cancelled`) |
-| `text.downloadModel` | empty object `{}` | Starts an explicit on-demand download of the pinned PP-OCRv6 Tiny model pack in `putgd-cli --download-ocr-model` (cleanly upgrading any retired v5 pack) and returns the `paddle` status object (`download.running: true`). Follow progress with `text.status` |
+| `text.downloadModel` | empty object `{}` | Starts an explicit on-demand download of the pinned PP-OCRv6 Tiny model pack in `putgd-cli --download-ocr-model` (cleanly replacing a validated put.gd-managed retired v5 pack) and returns the `paddle` status object (`download.running: true`). Follow progress with `text.status` |
 | `text.cancelModelDownload` | empty object `{}` | Requests cancellation of an active PaddleOCR model download, cleans temporary staging if stopped before publication, and returns the `paddle` status object. Cannot undo an atomic installation that has already committed (including during post-install verification while `download.running` is `true`); inspect the returned status |
 | `text.deleteModel` | empty object `{}` | Deletes the downloaded PaddleOCR model folder after ownership and pack-only checks and returns the `paddle` status object with `removed` (boolean). Refused while a download, text recognition job, editor, or sensitive-text check is active |
 | `capabilities` | none | A `text` block: `available`, `engine` (`"tesseract"` or `"paddle"`), `error` with the install hint or the missing confinement, `engines`, `tesseract` (`{available, error?}`), `paddle` (`{engine, available, error?, pack, ort, model, download}`), `landlockAbi`, `languages` `[{id, bytes, kind}]`, and `sources` with `available` and `error` for each source. It starts no helper |
