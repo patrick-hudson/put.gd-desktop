@@ -2443,6 +2443,9 @@ private slots:
             PUTGD_TRY_VERIFY_WITH_TIMEOUT(ncDone.load(), 10000);
             workerThread.join();
             srv.control({{"rotate_refresh", false}});
+            QCOMPARE(srv.state()["counts"].toObject()["token_refresh"].toInt(), 1);
+            QCOMPARE(kcStore.updateCalls, tc.rotated ? 1 : 0);
+            QVERIFY(!kcStore.failNextUpdate.load());
             QCOMPARE(nc.status, QStringLiteral("inconclusive"));
             QCOMPARE(nc.error.code, QStringLiteral("credential_setup_required"));
             QCOMPARE(nc.error.details["reason"].toString(), QStringLiteral("binding"));

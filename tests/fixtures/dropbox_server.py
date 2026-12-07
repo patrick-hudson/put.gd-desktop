@@ -410,7 +410,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     delay = st.delay_refresh_ms
                     hold_barrier = st.refresh_barrier_enabled
                 if hold_barrier:
-                    st.refresh_barrier.wait(timeout=10.0)
+                    if not st.refresh_barrier.wait(timeout=10.0):
+                        self._send_json(500, {"error": "barrier_timeout", "error_description": "refresh barrier timed out"})
+                        return
                 if delay > 0:
                     time.sleep(delay / 1000.0)
                 with st.lock:
