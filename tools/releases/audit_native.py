@@ -231,6 +231,16 @@ def audit_tree(root: Path, expected_manifest=None, *, require_kde=False, require
     if package_target is not None and update.get("packageTarget") != package_target:
         raise ValueError(f"Update check package target mismatch: {update.get('packageTarget')!r} is not {package_target!r}")
     result["updateCheck"] = update
+    # When ONNX Runtime is bundled (Ubuntu 24.04 DEB), verify putgd-ocr discovers
+    # and dlopens the exact packaged library with LD_LIBRARY_PATH cleared (#2364).
+    if "onnxRuntime" in result:
+        ort = result["onnxRuntime"]
+        probe = json.loads(command([str(root / "usr/bin/putgd-ocr"), "--ort-probe"], env={}))
+        expected_lib = (private / ort["file"]).resolve()
+        actual_lib = Path(probe.get("library", "")).resolve() if probe.get("library") else None
+        if not probe.get("available") or probe.get("version") != ort["release"] or actual_lib != expected_lib:
+            raise ValueError(f"Bundled ONNX Runtime probe mismatch: {probe!r} (expected {expected_lib})")
+        result["onnxRuntimeProbe"] = probe
     for path in [*(root / "usr/bin" / name for name in result["programs"] if name != "putgd-launcher"),
                  *(path for path in private.iterdir() if path.is_file()),
                  *([root / result["proton"]["helper"]] if "proton" in result else [])]:

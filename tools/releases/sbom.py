@@ -43,6 +43,12 @@ CPES = {
     'tesseract': ('tesseract-ocr:tesseract_ocr', 'tesseract_project:tesseract'),
     'leptonica': ('leptonica:leptonica',),
     'onnxruntime': ('microsoft:onnx_runtime',),
+    'protobuf': ('google:protobuf',),
+    'flatbuffers': ('google:flatbuffers',),
+    'onnx': ('onnx:onnx',),
+    're2': ('google:re2',),
+    'nlohmann-json': ('nlohmann:json',),
+    'abseil-cpp': ('abseil:abseil',),
     # No verified NVD product for ZXing-cpp or tessdata_fast; retain their
     # package identity and exact upstream commit rather than inventing a CPE.
     'qt': ('qt:qt',), 'ffmpeg': ('ffmpeg:ffmpeg',),
@@ -311,7 +317,7 @@ def appimage_components(root):
                                    'bundled-distro', license=item.get('license'),
                                    properties=[('putgd:sourcePackage', source.get('sourcePackage', ''))]))
             continue
-        if identifier in ('aws-sdk-cpp', 'proton-helper', 'qrcodegen'):
+        if identifier in ('aws-sdk-cpp', 'proton-helper', 'qrcodegen', 'onnxruntime'):
             continue  # Itemized below from their own locks.
         key = 'qt' if identifier.startswith('qt') and identifier != 'qtkeychain' else identifier
         name = 'zxing-cpp' if identifier == 'zxing' else identifier
@@ -327,21 +333,33 @@ def appimage_components(root):
         if key == 'qt':
             found += [entry for entry in (qt_embedded(identifier, embedded, embedded_scope_properties(root, item, embedded))
                                           for embedded in item.get('embedded', [])) if entry]
-    found += aws_components(json.loads((root / 'usr/share/putgd/dependency-lock.json').read_text()))
-    found += qr_components(json.loads((root / 'usr/share/putgd/dependency-lock.json').read_text()))
+    lock = json.loads((root / 'usr/share/putgd/dependency-lock.json').read_text())
+    found += aws_components(lock)
+    found += qr_components(lock)
+    if any(item['id'] == 'onnxruntime' for item in inventory['components']):
+        found += ort_components(root, lock, require_manifest=False)
     found += proton_components(root / 'usr/libexec/putgd/proton/THIRD-PARTY-NOTICES.txt')
     return found
 
 
-def ort_components(root, lock):
-    if not (root / 'usr/share/putgd/ort-runtime-manifest.json').is_file():
+def ort_components(root, lock, *, require_manifest=True):
+    if require_manifest and not (root / 'usr/share/putgd/ort-runtime-manifest.json').is_file():
         return []
     pin = lock.get('onnxRuntime')
     if pin is None:
         return []
-    return [component('onnxruntime', pin['release'], generic_purl('onnxruntime', pin['release']), 'bundled',
-                      cpes=cpes_for('onnxruntime', pin['release']), license='MIT',
-                      repository=pin['repository'].removesuffix('.git'), commit=pin['commit'])]
+    found = [component('onnxruntime', pin['release'], generic_purl('onnxruntime', pin['release']), 'bundled',
+                       cpes=cpes_for('onnxruntime', pin['release']), license='MIT',
+                       repository=pin['repository'].removesuffix('.git'), commit=pin['commit'])]
+    for embedded in pin.get('embedded', []):
+        name = embedded['name']
+        version = embedded['version']
+        found.append(component(name, version, generic_purl(name, version), 'bundled',
+                               cpes=cpes_for(name, version), license=embedded.get('license'),
+                               repository=(embedded.get('repository') or '').removesuffix('.git') or None,
+                               commit=embedded.get('commit'),
+                               properties=[('putgd:embeddedIn', 'onnxruntime')]))
+    return found
 
 
 def native_components(root):

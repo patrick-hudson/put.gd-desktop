@@ -56,6 +56,7 @@ set_source_files_properties(src/ocr/EmojiData.cpp PROPERTIES OBJECT_DEPENDS "${p
 # The engines and the confinement.
 add_library(putgd_ocr_engine STATIC src/ocr/TextEngine.cpp src/ocr/CodeReader.cpp src/ocr/Recognize.cpp src/ocr/Confinement.cpp src/ocr/OrtLoader.cpp)
 target_link_libraries(putgd_ocr_engine PUBLIC putgd_ocr_logic PRIVATE PkgConfig::PUTGD_TESSERACT PkgConfig::PUTGD_ZXING ${CMAKE_DL_LIBS})
+target_compile_definitions(putgd_ocr_engine PRIVATE "PUTGD_INSTALL_LIBDIR=\"${CMAKE_INSTALL_LIBDIR}\"")
 add_executable(putgd-ocr src/ocr/main.cpp)
 target_link_libraries(putgd-ocr PRIVATE putgd_ocr_engine putgd_ocr_emoji_data putgd_text_child Qt6::Core)
 # Some distributions' tesseract.pc lists libcurl and libarchive among its own
@@ -100,7 +101,7 @@ if(BUILD_TESTING)
   add_executable(test_ocr_confinement_probe tests/integration/ocr/confinement_probe.cpp)
   target_link_libraries(test_ocr_confinement_probe PRIVATE putgd_ocr_engine)
   add_executable(test_ocr_confinement tests/integration/test_ocr_confinement.cpp)
-  target_link_libraries(test_ocr_confinement PRIVATE Qt6::Core Qt6::Test)
+  target_link_libraries(test_ocr_confinement PRIVATE putgd_ocr_engine Qt6::Core Qt6::Test)
   add_dependencies(test_ocr_confinement test_ocr_confinement_probe)
   add_test(NAME ocr_confinement_integration COMMAND test_ocr_confinement)
   set_tests_properties(ocr_confinement_integration PROPERTIES TIMEOUT 120 ENVIRONMENT "PUTGD_OCR_PROBE=$<TARGET_FILE:test_ocr_confinement_probe>")

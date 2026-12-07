@@ -69,7 +69,7 @@ int probe(int argc,char** argv){
   return report(fd);
  }
  if(action=="ort-load"){
-  const auto rt=OrtRuntime::load();
+  const auto rt=(argument&&*argument)?OrtRuntime::load({QString::fromLocal8Bit(argument)}):OrtRuntime::load();
   if(!rt.available()){std::printf("ort=unavailable error=%s\n",qPrintable(rt.error()));std::fflush(stdout);return 0;}
   OrtEnv* env=nullptr;
   OrtStatus* st=rt.api()->CreateEnv(ORT_LOGGING_LEVEL_ERROR,"putgd-probe",&env);
@@ -80,7 +80,7 @@ int probe(int argc,char** argv){
    return 5;
   }
   rt.api()->ReleaseEnv(env);
-  std::printf("ort=ok version=%s\n",qPrintable(rt.version()));std::fflush(stdout);
+  std::printf("ort=ok version=%s library=%s\n",qPrintable(rt.version()),qPrintable(rt.libraryPath()));std::fflush(stdout);
   return 0;
  }
  if(action=="signal")return report(::kill(pid_t(std::atoi(argument)),0));

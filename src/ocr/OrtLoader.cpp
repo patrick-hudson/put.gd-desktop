@@ -125,15 +125,43 @@ QStringList OrtRuntime::defaultCandidates(const QString& executablePrefix) {
  };
 
  // 1. Private / AppImage copies under the helper's resolved installation prefix.
- // Rejects symlinks that escape the prefix tree.
+ // Rejects symlinks that escape the prefix tree. Prefer the configured
+ // installation library directory (e.g. lib/x86_64-linux-gnu on Debian/Ubuntu,
+ // lib64 on Fedora, lib on Arch/AppImage) before standard fallbacks.
  const QString prefix = executablePrefix.isEmpty() ? currentExecutablePrefix() : executablePrefix;
  const QString realPrefix = resolvedPath(prefix);
+ QStringList relativeLocations;
+#ifdef PUTGD_INSTALL_LIBDIR
+ {
+  QString libdir = QStringLiteral(PUTGD_INSTALL_LIBDIR);
+  while (libdir.endsWith(QLatin1Char('/'))) libdir.chop(1);
+  if (!libdir.isEmpty()) {
+   if (libdir.startsWith(QLatin1Char('/'))) {
+    if (executablePrefix.isEmpty()) {
+     for (const auto& abs : {libdir + QStringLiteral("/putgd/libonnxruntime.so.1"),
+                             libdir + QStringLiteral("/libonnxruntime.so.1")}) {
+      if (QFileInfo::exists(abs)) appendUnique(abs);
+     }
+    }
+   } else {
+    relativeLocations.append(libdir + QStringLiteral("/putgd/libonnxruntime.so.1"));
+    relativeLocations.append(libdir + QStringLiteral("/libonnxruntime.so.1"));
+   }
+  }
+ }
+#endif
+ for (const char* rel : {"lib/x86_64-linux-gnu/putgd/libonnxruntime.so.1",
+                         "lib/putgd/libonnxruntime.so.1",
+                         "lib64/putgd/libonnxruntime.so.1",
+                         "lib/x86_64-linux-gnu/libonnxruntime.so.1",
+                         "lib/libonnxruntime.so.1",
+                         "lib64/libonnxruntime.so.1"}) {
+  const QString relStr = QLatin1String(rel);
+  if (!relativeLocations.contains(relStr)) relativeLocations.append(relStr);
+ }
  if (!realPrefix.isEmpty()) {
-  for (const char* rel : {"lib/putgd/libonnxruntime.so.1",
-                          "lib64/putgd/libonnxruntime.so.1",
-                          "lib/libonnxruntime.so.1",
-                          "lib64/libonnxruntime.so.1"}) {
-   const QString candidate = realPrefix + QLatin1Char('/') + QLatin1String(rel);
+  for (const QString& rel : relativeLocations) {
+   const QString candidate = realPrefix + QLatin1Char('/') + rel;
    if (QFileInfo::exists(candidate) && staysUnderPrefix(candidate, realPrefix)) {
     appendUnique(candidate);
    }

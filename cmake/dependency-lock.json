@@ -128,6 +128,106 @@
       "-Donnxruntime_DISABLE_RTTI=ON",
       "-Donnxruntime_ENABLE_LTO=OFF",
       "-DProtobuf_USE_STATIC_LIBS=ON"
+    ],
+    "embedded": [
+      {
+        "name": "abseil-cpp",
+        "version": "20250512.0",
+        "license": "Apache-2.0",
+        "repository": "https://github.com/abseil/abseil-cpp",
+        "depsKey": "abseil_cpp",
+        "sha1": "3d6ff7e7ce144d9a53a53bef1f1bf79e1da4b8e1"
+      },
+      {
+        "name": "re2",
+        "version": "2024-07-02",
+        "license": "BSD-3-Clause",
+        "repository": "https://github.com/google/re2",
+        "depsKey": "re2",
+        "sha1": "646e1728269cde7fcef990bf4a8e87b047882e88"
+      },
+      {
+        "name": "protobuf",
+        "version": "21.12",
+        "license": "BSD-3-Clause",
+        "repository": "https://github.com/protocolbuffers/protobuf",
+        "depsKey": "protobuf",
+        "sha1": "7cf2733949036c7d52fda017badcab093fe73bfa"
+      },
+      {
+        "name": "date",
+        "version": "3.0.1",
+        "license": "MIT",
+        "repository": "https://github.com/HowardHinnant/date",
+        "depsKey": "date",
+        "sha1": "2dac0c81dc54ebdd8f8d073a75c053b04b56e159"
+      },
+      {
+        "name": "boost-mp11",
+        "version": "1.82.0",
+        "license": "BSL-1.0",
+        "repository": "https://github.com/boostorg/mp11",
+        "depsKey": "mp11",
+        "sha1": "9bc9e01dffb64d9e0773b2e44d2f22c51aace063"
+      },
+      {
+        "name": "nlohmann-json",
+        "version": "3.11.3",
+        "license": "MIT",
+        "repository": "https://github.com/nlohmann/json",
+        "depsKey": "json",
+        "sha1": "5e88795165cc8590138d1f47ce94ee567b85b4d6"
+      },
+      {
+        "name": "cpuinfo",
+        "version": "0.0.0+git.8a1772a0",
+        "commit": "8a1772a0c5c447df2d18edf33ec4603a8c9c04a6",
+        "license": "BSD-2-Clause",
+        "repository": "https://github.com/pytorch/cpuinfo",
+        "depsKey": "pytorch_cpuinfo",
+        "sha1": "85bf8a60dae026b99b6ccd78606c85ed83bfb2cd"
+      },
+      {
+        "name": "microsoft-gsl",
+        "version": "4.0.0",
+        "license": "MIT",
+        "repository": "https://github.com/microsoft/GSL",
+        "depsKey": "microsoft_gsl",
+        "sha1": "cf368104cd22a87b4dd0c80228919bb2df3e2a14"
+      },
+      {
+        "name": "safeint",
+        "version": "3.0.28",
+        "license": "MIT",
+        "repository": "https://github.com/dcleblanc/SafeInt",
+        "depsKey": "safeint",
+        "sha1": "23f252040ff6cb9f1fd18575b32fa8fb5928daac"
+      },
+      {
+        "name": "flatbuffers",
+        "version": "23.5.26",
+        "license": "Apache-2.0",
+        "repository": "https://github.com/google/flatbuffers",
+        "depsKey": "flatbuffers",
+        "sha1": "59422c3b5e573dd192fead2834d25951f1c1670c"
+      },
+      {
+        "name": "onnx",
+        "version": "1.18.0",
+        "license": "Apache-2.0",
+        "repository": "https://github.com/onnx/onnx",
+        "depsKey": "onnx",
+        "sha1": "f156d032a3af91b66d554e11158b33ca77bbb1f2"
+      },
+      {
+        "name": "eigen",
+        "version": "3.4.0+git.1d8b82b0",
+        "commit": "1d8b82b0740839c0de7f1242a3585e3390ff5f33",
+        "license": "MPL-2.0",
+        "repository": "https://gitlab.com/libeigen/eigen",
+        "depsKey": "eigen",
+        "sha1": "05b19b49e6fbb91246be711d801160528c135e34"
+      }
     ]
   }
 }

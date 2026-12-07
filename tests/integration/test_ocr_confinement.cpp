@@ -3,6 +3,7 @@
 // a banded recognition with the distribution's Tesseract and OpenMP, so the
 // filter is shown to hold on every thread the engine started. Runs in the CI
 // containers too, where Landlock and seccomp have to be shown to work.
+#include "ocr/OrtLoader.h"
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -100,6 +101,12 @@ private slots:
    QVERIFY2(p.exitStatus()==QProcess::NormalExit&&p.exitCode()==0,output.constData());
    QVERIFY2(output.contains("errno=0")&&!output.contains("result=-1"),output.constData());
   }
+  const auto unconfined=putgd::ocr::OrtRuntime::load();
+  const bool requireOrt=qEnvironmentVariableIntValue("PUTGD_REQUIRE_ORT")==1;
+  if(!unconfined.available()){
+   if(requireOrt)QFAIL(qPrintable(QStringLiteral("PUTGD_REQUIRE_ORT=1 but ONNX Runtime failed to load unconfined: ")+unconfined.error()));
+   QSKIP("no compatible ONNX Runtime installed on this host; optional-runtime absence is verified separately");
+  }
   {
    QProcess p;p.setProcessEnvironment(environment);
    p.start(probe,{QStringLiteral("ort-load")});
@@ -107,8 +114,20 @@ private slots:
    const auto output=p.readAllStandardOutput();
    if(output.startsWith("sanitized"))QSKIP("confinement is tested on unsanitized builds only");
    QVERIFY2(p.exitStatus()==QProcess::NormalExit&&p.exitCode()==0,output.constData());
-   QVERIFY2(output.contains("ort=ok")||output.contains("ort=unavailable"),output.constData());
+   QVERIFY2(output.contains("ort=ok"),output.constData());
+   QVERIFY2(output.contains(QByteArray("version=")+unconfined.version().toUtf8()),output.constData());
   }
+ }
+ void optionalOrtMissingUnderConfinementFailsGracefully(){
+  const QString probe=qEnvironmentVariable("PUTGD_OCR_PROBE");
+  QProcessEnvironment environment;environment.insert("PUTGD_TEXT_DATA",dataDirectory());environment.insert("OMP_THREAD_LIMIT","1");
+  QProcess p;p.setProcessEnvironment(environment);
+  p.start(probe,{QStringLiteral("ort-load"),QStringLiteral("/nonexistent/putgd/libonnxruntime.so.1")});
+  QVERIFY(p.waitForFinished(30000));
+  const auto output=p.readAllStandardOutput();
+  if(output.startsWith("sanitized"))QSKIP("confinement is tested on unsanitized builds only");
+  QVERIFY2(p.exitStatus()==QProcess::NormalExit&&p.exitCode()==0,output.constData());
+  QVERIFY2(output.contains("ort=unavailable"),output.constData());
  }
 };
 QTEST_GUILESS_MAIN(OcrConfinement)

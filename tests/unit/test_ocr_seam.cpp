@@ -269,18 +269,23 @@ private slots:
   QCOMPARE(versioned, (QStringList{dir.filePath(QStringLiteral("sys/libonnxruntime.so.1.23")),
                                    dir.filePath(QStringLiteral("sys/libonnxruntime.so.1.21"))}));
 
-  // Prefix candidates precede system libonnxruntime.so.1, and symlinks escaping
-  // the prefix are refused.
+  // Prefix candidates precede system libonnxruntime.so.1 (including Debian/Ubuntu
+  // multiarch lib/x86_64-linux-gnu/putgd), and symlinks escaping the prefix are refused.
   touch(QStringLiteral("outside/libonnxruntime.so.1"));
+  touch(QStringLiteral("prefix/lib/x86_64-linux-gnu/putgd/libonnxruntime.so.1"));
   touch(QStringLiteral("prefix/lib/putgd/libonnxruntime.so.1"));
   QDir().mkpath(dir.filePath(QStringLiteral("prefix/lib")));
   QVERIFY(QFile::link(dir.filePath(QStringLiteral("outside/libonnxruntime.so.1")),
                       dir.filePath(QStringLiteral("prefix/lib/libonnxruntime.so.1"))));
   const QStringList defaults = OrtRuntime::defaultCandidates(dir.filePath(QStringLiteral("prefix")));
-  QVERIFY(defaults.size() >= 2);
-  QCOMPARE(defaults[0], dir.filePath(QStringLiteral("prefix/lib/putgd/libonnxruntime.so.1")));
+  QVERIFY(defaults.size() >= 3);
+  QVERIFY(defaults.indexOf(dir.filePath(QStringLiteral("prefix/lib/x86_64-linux-gnu/putgd/libonnxruntime.so.1"))) >= 0);
+  QVERIFY(defaults.indexOf(dir.filePath(QStringLiteral("prefix/lib/putgd/libonnxruntime.so.1"))) >= 0);
+  QVERIFY(defaults.indexOf(dir.filePath(QStringLiteral("prefix/lib/x86_64-linux-gnu/putgd/libonnxruntime.so.1"))) <
+          defaults.indexOf(QStringLiteral("libonnxruntime.so.1")));
+  QVERIFY(defaults.indexOf(dir.filePath(QStringLiteral("prefix/lib/putgd/libonnxruntime.so.1"))) <
+          defaults.indexOf(QStringLiteral("libonnxruntime.so.1")));
   QVERIFY(!defaults.contains(dir.filePath(QStringLiteral("prefix/lib/libonnxruntime.so.1"))));
-  QCOMPARE(defaults[1], QStringLiteral("libonnxruntime.so.1"));
  }
 
  void ortLoaderMissingGracefulAndLiveProbeWhenPresent() {

@@ -111,17 +111,43 @@ class Components(unittest.TestCase):
         self.assertEqual(found['aws-crt-cpp']['purl'], 'pkg:github/awslabs/aws-crt-cpp@' + 'b' * 40)
         self.assertEqual(found['aws-sdk-cpp']['version'], '1.11.907')
 
-    def test_native_bundled_onnxruntime_is_recorded_with_cpe(self):
-        lock = {**LOCK, 'onnxRuntime': {'repository': 'https://salsa.debian.org/deeplearning-team/onnxruntime.git',
-                                        'release': '1.23.2', 'commit': '9' * 40}}
+    def test_native_and_appimage_onnxruntime_record_embedded_dependencies_with_cpes(self):
+        ort_lock = {'repository': 'https://salsa.debian.org/deeplearning-team/onnxruntime.git',
+                    'release': '1.23.2', 'commit': '9' * 40,
+                    'embedded': [
+                        {'name': 'protobuf', 'version': '21.12', 'license': 'BSD-3-Clause',
+                         'repository': 'https://github.com/protocolbuffers/protobuf',
+                         'depsKey': 'protobuf', 'sha1': 'a' * 40},
+                        {'name': 'flatbuffers', 'version': '23.5.26', 'license': 'Apache-2.0',
+                         'repository': 'https://github.com/google/flatbuffers',
+                         'depsKey': 'flatbuffers', 'sha1': 'b' * 40},
+                    ]}
+        lock = {**LOCK, 'onnxRuntime': ort_lock}
         (self.root / 'usr/share/putgd/dependency-lock.json').write_text(json.dumps(lock))
         self.assertNotIn('onnxruntime', self.by_name(sbom.native_components(self.root)))
         (self.root / 'usr/share/putgd/ort-runtime-manifest.json').write_text('{}')
-        found = self.by_name(sbom.native_components(self.root))
-        self.assertIn('onnxruntime', found)
-        self.assertEqual(found['onnxruntime']['version'], '1.23.2')
-        self.assertEqual(found['onnxruntime']['cpe'], 'cpe:2.3:a:microsoft:onnx_runtime:1.23.2:*:*:*:*:*:*:*')
-        self.assertEqual(properties(found['onnxruntime'])['putgd:commit'], '9' * 40)
+        native_found = self.by_name(sbom.native_components(self.root))
+        self.assertIn('onnxruntime', native_found)
+        self.assertEqual(native_found['onnxruntime']['version'], '1.23.2')
+        self.assertEqual(native_found['onnxruntime']['cpe'], 'cpe:2.3:a:microsoft:onnx_runtime:1.23.2:*:*:*:*:*:*:*')
+        self.assertEqual(properties(native_found['onnxruntime'])['putgd:commit'], '9' * 40)
+        self.assertIn('protobuf', native_found)
+        self.assertEqual(native_found['protobuf']['version'], '21.12')
+        self.assertEqual(native_found['protobuf']['cpe'], 'cpe:2.3:a:google:protobuf:21.12:*:*:*:*:*:*:*')
+        self.assertEqual(properties(native_found['protobuf'])['putgd:embeddedIn'], 'onnxruntime')
+        self.assertIn('flatbuffers', native_found)
+        self.assertEqual(native_found['flatbuffers']['cpe'], 'cpe:2.3:a:google:flatbuffers:23.5.26:*:*:*:*:*:*:*')
+
+        inv = copy.deepcopy(INVENTORY)
+        inv['components'].append({'id': 'onnxruntime', 'name': 'ONNX Runtime', 'version': '1.23.2', 'license': 'MIT',
+                                  'source': {'repository': ort_lock['repository'], 'commit': ort_lock['commit']}})
+        (self.root / 'usr/share/doc/putgd/bundled-components.json').write_text(json.dumps(inv))
+        (self.root / 'usr/share/putgd/ort-runtime-manifest.json').unlink()
+        appimage_found = self.by_name(sbom.appimage_components(self.root))
+        self.assertIn('onnxruntime', appimage_found)
+        self.assertIn('protobuf', appimage_found)
+        self.assertEqual(appimage_found['protobuf']['cpe'], 'cpe:2.3:a:google:protobuf:21.12:*:*:*:*:*:*:*')
+        self.assertEqual(properties(appimage_found['protobuf'])['putgd:embeddedIn'], 'onnxruntime')
 
     def test_proton_notices_give_bundled_npm_packages_and_the_bun_runtime(self):
         found = self.by_name(sbom.proton_components(self.root / 'usr/libexec/putgd/proton/THIRD-PARTY-NOTICES.txt'))

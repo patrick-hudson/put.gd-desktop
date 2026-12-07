@@ -5,10 +5,13 @@
 // confines the process and hands runChild the engine.
 #include "Confinement.h"
 #include "Cores.h"
+#include "OrtLoader.h"
 #include "Recognize.h"
 #include "TextJobChild.h"
 #include "core/BuildInfo.h"
 #include "core/CpuShare.h"
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -66,6 +69,16 @@ QStringList dataDirectories(){
 
 int main(int argc,char** argv){
  if(argc==2&&std::strcmp(argv[1],"--version-json")==0){std::printf("%s\n",putgd::buildManifestJson());return 0;}
+ if(argc==2&&std::strcmp(argv[1],"--ort-probe")==0){
+  const auto rt=OrtRuntime::load();
+  QJsonObject obj;
+  obj.insert(QStringLiteral("available"),rt.available());
+  obj.insert(QStringLiteral("version"),rt.version());
+  obj.insert(QStringLiteral("library"),rt.libraryPath());
+  obj.insert(QStringLiteral("error"),rt.error());
+  std::printf("%s\n",QJsonDocument(obj).toJson(QJsonDocument::Compact).constData());
+  return rt.available()?0:1;
+ }
  // Only the control pipes, stderr and the two memfds stay open.
  ::syscall(SYS_close_range,unsigned(textjob::outputDescriptor+1),~0u,0u);
  const auto directories=safeLanguageDirectories(dataDirectories());

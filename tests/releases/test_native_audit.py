@@ -93,6 +93,29 @@ class NativeInventoryTests(unittest.TestCase):
         self.write("usr/share/putgd/ort-runtime-manifest.json", json.dumps(ort))
         result = audit.validate_inventory(self.root, self.manifest, require_ort=True, expected_ort_manifest=ort)
         self.assertEqual(result["onnxRuntime"], ort)
+
+        # audit_tree must probe putgd-ocr --ort-probe with an empty environment
+        # and require it to load the exact extracted private runtime library.
+        seen_probe_env = []
+        expected_lib = str((self.root / "usr/lib64/putgd/libonnxruntime.so.1").resolve())
+        def commands(argv, *, env=None):
+            if argv[1:] == ["--ort-probe"]:
+                seen_probe_env.append(env)
+                return json.dumps({"available": True, "version": "1.23.2", "library": expected_lib, "error": ""})
+            return self.commands(argv, env=env)
+        with patch.object(audit, "command", side_effect=commands):
+            tree_result = audit.audit_tree(self.root, self.manifest, require_ort=True, expected_ort_manifest=ort)
+        self.assertEqual(seen_probe_env, [{}])
+        self.assertEqual(tree_result["onnxRuntimeProbe"]["library"], expected_lib)
+
+        def wrong_lib_commands(argv, *, env=None):
+            if argv[1:] == ["--ort-probe"]:
+                return json.dumps({"available": True, "version": "1.23.2", "library": "/usr/lib/libonnxruntime.so.1", "error": ""})
+            return self.commands(argv, env=env)
+        with patch.object(audit, "command", side_effect=wrong_lib_commands):
+            with self.assertRaisesRegex(ValueError, "Bundled ONNX Runtime probe mismatch"):
+                audit.audit_tree(self.root, self.manifest, require_ort=True, expected_ort_manifest=ort)
+
         self.write("usr/lib64/putgd/libonnxruntime.so.1", "tampered")
         with self.assertRaisesRegex(ValueError, "Runtime digest mismatch: libonnxruntime.so.1"):
             audit.validate_inventory(self.root, self.manifest, require_ort=True)

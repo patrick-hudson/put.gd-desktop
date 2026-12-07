@@ -42,11 +42,33 @@ def checkout(pin: dict, destination: Path, *, license_only: bool = False) -> Non
     if license_only:
         run("git", "-C", str(destination), "sparse-checkout", "init", "--no-cone")
         run("git", "-C", str(destination), "sparse-checkout", "set", "--no-cone",
-            "/LICENSE", "/ThirdPartyNotices.txt")
+            "/LICENSE", "/ThirdPartyNotices.txt", "/cmake/deps.txt")
     run("git", "-C", str(destination), "checkout", "--detach", "FETCH_HEAD")
     actual = subprocess.check_output(["git", "-C", str(destination), "rev-parse", "HEAD"], text=True).strip()
     if actual != pin["commit"]:
         raise ValueError("ONNX Runtime checkout differs from locked commit")
+
+
+def verify_embedded_deps(source: Path, pin: dict) -> None:
+    deps_file = source / "cmake/deps.txt"
+    if not deps_file.is_file():
+        raise ValueError("Missing ONNX Runtime cmake/deps.txt")
+    parsed: dict[str, str] = {}
+    for raw in deps_file.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split(";")
+        if len(parts) >= 3:
+            parsed[parts[0].strip()] = parts[2].strip().lower()
+    for entry in pin.get("embedded", []):
+        key = entry["depsKey"]
+        expected = entry["sha1"].lower()
+        actual = parsed.get(key)
+        if actual != expected:
+            raise ValueError(
+                f"ONNX Runtime embedded dependency {entry['name']} ({key}) SHA-1 {actual!r} differs from lock {expected!r}"
+            )
 
 
 def verify_library(library: Path, expected_version: str, api_version: int) -> None:
@@ -80,6 +102,7 @@ def provision(*, source: Path, build: Path, prefix: Path, jobs: int, skip_build:
               lock_path: Path = LOCK) -> dict:
     pin = json.loads(lock_path.read_text(encoding="utf-8"))["onnxRuntime"]
     checkout(pin, source, license_only=skip_build)
+    verify_embedded_deps(source, pin)
 
     notice_dir = prefix / "share/doc/onnxruntime"
     target_lib = prefix / "lib/libonnxruntime.so.1"
@@ -89,6 +112,8 @@ def provision(*, source: Path, build: Path, prefix: Path, jobs: int, skip_build:
         options = [
             "-DCMAKE_BUILD_TYPE=Release",
             "-DCMAKE_INSTALL_PREFIX=" + str(prefix),
+            "-DCMAKE_INSTALL_RPATH=$ORIGIN",
+            "-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON",
             "-DCMAKE_CXX_FLAGS=-Wno-error",
             "-DCMAKE_C_FLAGS=-Wno-error",
             *pin["configure"],

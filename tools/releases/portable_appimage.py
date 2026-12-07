@@ -640,21 +640,13 @@ def audit_ocr_runtime(appdir: Path) -> dict:
     if any(name.startswith(OCR_DLOPEN_LIBRARIES) for name in paths["putgd-ocr"]):
         raise ValueError("AppImage putgd-ocr must not DT_NEED libonnxruntime")
     dep_lock = json.loads((ROOT / "cmake/dependency-lock.json").read_text())["onnxRuntime"]
-    probe_script = """import ctypes, json, sys
-lib = ctypes.CDLL(sys.argv[1])
-class OrtApiBase(ctypes.Structure):
-    _fields_ = [("GetApi", ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_uint32)),
-                ("GetVersionString", ctypes.CFUNCTYPE(ctypes.c_char_p))]
-lib.OrtGetApiBase.restype = ctypes.POINTER(OrtApiBase)
-base = lib.OrtGetApiBase().contents
-print(json.dumps({"version": base.GetVersionString().decode("utf-8"), "api": bool(base.GetApi(int(sys.argv[2])))}))
-"""
     ort_probe = json.loads(subprocess.run(
-        [sys.executable, "-c", probe_script, str(ort_path), str(dep_lock["apiVersion"])],
+        [str(appdir / "usr/bin/putgd-ocr"), "--ort-probe"],
         env={}, check=True, capture_output=True, text=True, timeout=30,
     ).stdout)
-    if not ort_probe.get("api") or ort_probe.get("version") != dep_lock["release"]:
-        raise ValueError(f"Bundled ONNX Runtime probe failed: {ort_probe!r}")
+    actual_ort = Path(ort_probe["library"]).resolve() if ort_probe.get("library") else None
+    if not ort_probe.get("available") or ort_probe.get("version") != dep_lock["release"] or actual_ort != ort_path.resolve():
+        raise ValueError(f"Bundled ONNX Runtime probe failed: {ort_probe!r} (expected {ort_path.resolve()})")
     paths[ort_path.name] = ort_resolved
     libraries[ort_path.name] = digest(ort_path)
     return {"libraries": libraries, "resolvedEmptyEnvironment": paths, "englishSha256": digest(data),
