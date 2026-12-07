@@ -1313,6 +1313,7 @@ constexpr int coarseBatchMax=8;
 struct CoarseQuery {
  uint8_t sum80[summary5x5Stride];
  uint8_t rgb[64*64*3+32];
+ double queryShare=0.0;
  float loShare=0.f,hiShare=0.f;
  int lo=0,hi=0;
  int inRangeCount=0;
@@ -1857,9 +1858,10 @@ public:
   const InkBounds ib=InkBounds::of(bg);
   int inked=0,coloured=0;
   for(int i=0;i<cn;++i)if(ib.isInk(cq.rgb+3*i)){++inked;coloured+=colour(cq.rgb+3*i);}
-  const float share=inked>0?float(coloured)/float(inked):0.f;
-  cq.loShare=share-float(o_.colourShare)-1e-6f;
-  cq.hiShare=share+float(o_.colourShare)+1e-6f;
+  const double share=inked>0?double(coloured)/double(inked):0.0;
+  cq.queryShare=share;
+  cq.loShare=float(share-o_.colourShare)-1e-5f;
+  cq.hiShare=float(share+o_.colourShare)+1e-5f;
   cq.capLimit=capLimit;
   cq.inRangeCount=0;
   cq.heap=heap;
@@ -1869,6 +1871,8 @@ public:
   fillCoarseQueryImage(b,bg,capLimit,cq,heap);
   cq.lo=int(std::lower_bound(laid.shareSorted.begin(),laid.shareSorted.end(),cq.loShare)-laid.shareSorted.begin());
   cq.hi=int(std::upper_bound(laid.shareSorted.begin()+cq.lo,laid.shareSorted.end(),cq.hiShare)-laid.shareSorted.begin());
+  while(cq.lo<cq.hi&&std::abs(double(laid.shareSorted[size_t(cq.lo)])-cq.queryShare)>o_.colourShare)++cq.lo;
+  while(cq.hi>cq.lo&&std::abs(double(laid.shareSorted[size_t(cq.hi-1)])-cq.queryShare)>o_.colourShare)--cq.hi;
   if(laid.hasSummary){
 #ifdef PUTGD_EMOJI_X86_SIMD
    if(avx2_)computeSummary5x5Avx2(cq.rgb,cq.sum80);
@@ -1946,7 +1950,7 @@ public:
    std::memset(tmpRgb+3*n,0,size_t(stride-3*n));
    for(int q=0;q<qCount;++q){
     auto& cq=queries[q];
-    if(sh<cq.loShare||sh>cq.hiShare)continue;
+    if(std::abs(double(sh)-cq.queryShare)>o_.colourShare)continue;
     ++cq.inRangeCount;
 #ifdef PUTGD_EMOJI_X86_SIMD
     const int sum=avx2_?differencesBoundedAvx2(tmpRgb,cq.rgb,stride,boundLimit[q]):differencesSse2(tmpRgb,cq.rgb,stride);
@@ -1962,17 +1966,18 @@ public:
   }
  }
 
- void prepareShortlistBatch(const Box* boxes,const Colour* bgs,int n,int groupSize,PreparedShortlist* out)const{
+ void prepareShortlistBatch(const Box* boxes,const Colour* bgs,int n,int groupSize,PreparedShortlist* out,const Colour* forcedCoarseBg=nullptr)const{
   if(n<=0)return;
   const int cn=t_.coarseSide()*t_.coarseSide();
   if(coarseBatch_.size()<size_t(coarseBatchMax))coarseBatch_.resize(size_t(coarseBatchMax));
   CoarseQuery* batch=coarseBatch_.data();
 
+  const Colour repHint=forcedCoarseBg?*forcedCoarseBg:bgs[0];
   // For tiny groups (<= 2 candidates) whose bg is not already cached in laid_,
   // stream directly from t_.coarse() without materializing the 2.5 MB laid_ tables.
-  const bool useStreaming=(groupSize<=2&&n<=2&&laid_.key!=laidKey(bgs[0]));
+  const bool useStreaming=(groupSize<=2&&n<=2&&laid_.key!=laidKey(repHint));
   if(useStreaming){
-   const Colour coarseBg=bgs[0];
+   const Colour coarseBg=repHint;
    int qCount=0;
    struct Ref { int cand;int sub; };
    Ref refs[coarseBatchMax];
@@ -2010,7 +2015,7 @@ public:
    return;
   }
 
-  const auto& laid=laidOn(bgs[0]);
+  const auto& laid=laidOn(repHint);
   const Colour coarseBg=laid.repBg;
   int qCount=0;
   const auto flush=[&]{
@@ -2059,12 +2064,14 @@ public:
    big4[4*i+3]=0;
   }
   const UnderTable under=UnderTable::of(bg);
-  fullHeap_.clear();
-  fullHeap_.reserve(size_t(keep));
+  fullSums_.clear();
+  fullSums_.reserve(size_t(keep));
+  fullCandidates_.clear();
+  fullCandidates_.reserve(coarse.size());
   const bool canCoarseBreak=(coarseToFullSlack_>=0);
   const qint64 fullSlack=qint64(coarseToFullSlack_)+qint64(bgDelta)*4;
   for(const auto& [coarseSum,t]:coarse){
-   const int bound=int(fullHeap_.size())<keep?INT_MAX:fullHeap_.front().first+1;
+   const int bound=int(fullSums_.size())<keep?INT_MAX:fullSums_.front()+1;
    if(canCoarseBreak&&bound<INT_MAX&&qint64(coarseSum)*4-fullSlack>=qint64(bound))break;
    const uint8_t* p=t_.pixels(t);
 #ifdef PUTGD_EMOJI_X86_SIMD
@@ -2072,12 +2079,56 @@ public:
 #else
    const int sum=fullDiffSse2(p,big4,fn,under,bound);
 #endif
-   if(int(fullHeap_.size())<keep||HeapPair{sum,t}<fullHeap_.front())heapTake(fullHeap_,sum,t,keep);
+   if(sum<bound){
+    fullCandidates_.push_back({sum,t});
+    if(int(fullSums_.size())<keep){
+     fullSums_.push_back(sum);
+     std::push_heap(fullSums_.begin(),fullSums_.end());
+    }else if(sum<fullSums_.front()){
+     std::pop_heap(fullSums_.begin(),fullSums_.end());
+     fullSums_.back()=sum;
+     std::push_heap(fullSums_.begin(),fullSums_.end());
+    }
+   }
   }
+  const int cut=int(fullSums_.size())<keep?INT_MAX:fullSums_.front();
+  int nKept=0;
+  for(const auto& item:fullCandidates_)if(item.first<=cut)++nKept;
   int closest=INT_MAX;
-  for(const auto& item:fullHeap_){
-   closest=std::min(closest,item.first);
-   out.push_back(item);
+  if(nKept<=keep){
+   for(const auto& item:fullCandidates_){
+    if(item.first<=cut){
+     closest=std::min(closest,item.first);
+     out.push_back(item);
+    }
+   }
+  }else{
+   // Exact tie at the keep-th full-SAD boundary: replay the baseline descending
+   // coarse-heap order to preserve identical tie selection.
+   fullHeap_.clear();
+   fullHeap_.reserve(size_t(keep+1));
+   for(int idx=int(coarse.size())-1;idx>=0;--idx){
+    const int t=coarse[size_t(idx)].second;
+    const int bound=int(fullHeap_.size())<keep?INT_MAX:fullHeap_.front().first;
+    const uint8_t* p=t_.pixels(t);
+#ifdef PUTGD_EMOJI_X86_SIMD
+    const int sum=avx2_?fullDiffAvx2(p,big4,fn,under,bound):fullDiffSse2(p,big4,fn,under,bound);
+#else
+    const int sum=fullDiffSse2(p,big4,fn,under,bound);
+#endif
+    if(sum<bound){
+     fullHeap_.push_back({sum,t});
+     std::push_heap(fullHeap_.begin(),fullHeap_.end());
+     if(int(fullHeap_.size())>keep){
+      std::pop_heap(fullHeap_.begin(),fullHeap_.end());
+      fullHeap_.pop_back();
+     }
+    }
+   }
+   for(const auto& item:fullHeap_){
+    closest=std::min(closest,item.first);
+    out.push_back(item);
+   }
   }
   return closest==INT_MAX?9:double(closest)/(double(fn)*3*255);
  }
@@ -2379,9 +2430,9 @@ public:
   return fit;
  }
 
- Fit best(const Box& b,const Colour& bg)const{
+ Fit best(const Box& b,const Colour& bg,const Colour& coarseBg)const{
   PreparedShortlist ps;
-  prepareShortlistBatch(&b,&bg,1,1,&ps);
+  prepareShortlistBatch(&b,&bg,1,1,&ps,&coarseBg);
   return bestFromPrepared(ps);
  }
 
@@ -2396,7 +2447,8 @@ private:
  int coarseToFullSlack_=-1;
  mutable Laid laid_;
  mutable Buffer<CoarseQuery> coarseBatch_;
- mutable std::vector<HeapPair> fullHeap_,shortlistItems_;
+ mutable std::vector<int> fullSums_;
+ mutable std::vector<HeapPair> fullCandidates_,fullHeap_,shortlistItems_;
  mutable std::vector<HeapPair> subFull_[3];
  mutable std::vector<ShapeItem> allShapes_;
  mutable std::vector<std::pair<int,int>> shapeRanges_;
@@ -2512,6 +2564,7 @@ EmojiScan findEmoji(const ColourView& image,const EmojiTemplates& templates,cons
      scan.examined.append({QRect(QPoint(b.x0,b.y0),QPoint(b.x1,b.y1)),double(coloured)/(double(b.width())*b.height()),9});
     }
     int named=0;
+    const Colour groupRepBg=prepared[size_t(bi)].coarseBg;
     const auto firstFit=matcher.bestFromPrepared(prepared[size_t(bi)]);
     if(options.keepCandidates){scan.examined.last().distance=firstFit.distance;scan.examined.last().stretched=matcher.lastStretched_;}
     std::vector<Box> pending;
@@ -2525,7 +2578,7 @@ EmojiScan findEmoji(const ColourView& image,const EmojiTemplates& templates,cons
     while(!pending.empty()&&named<4){
      if(stop&&stop()){scan.cut=true;stopped=true;break;}
      const Box rest=pending.back();pending.pop_back();
-     const auto fit=matcher.best(rest,candidate.bg);
+     const auto fit=matcher.best(rest,candidate.bg,groupRepBg);
      if(fit.index<0||fit.distance>options.distance||fit.box.side()<options.minimumSize)continue;
      if(fit.distance>options.relativeDistance*matcher.contrast(fit.index,candidate.bg))continue;
      found.push_back({fit.box,fit.distance,fit.index});++named;
