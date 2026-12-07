@@ -1262,6 +1262,75 @@ private slots:
   QVERIFY(rechecked["ort"].toObject()["available"].toBool());
   QCOMPARE(rechecked["ort"].toObject()["version"].toString(), QStringLiteral("1.26.0"));
  }
+
+ void upgradesRetiredV5PackAtomicallyWithoutUnsafeError() {
+  QTemporaryDir root;
+  const QByteArray det("v6-det-bytes");
+  const QByteArray rec("v6-rec-bytes");
+  const QByteArray yml("PostProcess:\n  character_dict:\n  - a\n");
+  const QByteArray lic("Apache-2.0\n");
+
+  ModelServer server;
+  server.files["/det.onnx"] = det;
+  server.files["/rec.onnx"] = rec;
+  server.files["/ppocrv6_rec.yml"] = yml;
+  server.files["/LICENSE"] = lic;
+
+  // Use the real built-in pack id ("ppocrv6-tiny") so retired v5 recognition applies.
+  paddleModel::Pack v6Pack;
+  v6Pack.id = paddleModel::defaultPack().id;
+  v6Pack.name = paddleModel::defaultPack().name;
+  v6Pack.license = paddleModel::defaultPack().license;
+  v6Pack.languages = paddleModel::defaultPack().languages;
+  for (const auto& [name, body] : QList<QPair<QString, QByteArray>>{
+           {QStringLiteral("det.onnx"), det},
+           {QStringLiteral("rec.onnx"), rec},
+           {QStringLiteral("ppocrv6_rec.yml"), yml},
+           {QStringLiteral("LICENSE"), lic},
+       }) {
+   paddleModel::FileSpec spec;
+   spec.fileName = name;
+   spec.url = server.baseUrl() + QStringLiteral("/") + name;
+   spec.bytes = body.size();
+   spec.sha256 = QString::fromLatin1(QCryptographicHash::hash(body, QCryptographicHash::Sha256).toHex());
+   v6Pack.files.append(spec);
+  }
+
+  // Seed a pre-existing PP-OCRv5 Mobile EN directory on disk.
+  const auto target = root.filePath("models/paddleocr");
+  QVERIFY(QDir().mkpath(target));
+  for (const auto& [name, body] : QList<QPair<QString, QByteArray>>{
+           {QStringLiteral("det.onnx"), QByteArray("legacy-v5-det")},
+           {QStringLiteral("rec.onnx"), QByteArray("legacy-v5-rec")},
+           {QStringLiteral("ppocrv5_en_dict.txt"), QByteArray("a\nb\n")},
+           {QStringLiteral("LICENSE"), lic},
+           {QString::fromLatin1(paddleModel::ownerSentinel), QByteArray("ppocrv5-mobile-en\n")},
+       }) {
+   QFile f(QDir(target).filePath(name));
+   QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+   QCOMPARE(f.write(body), body.size());
+  }
+
+  const auto before = paddleModel::inspect(target, false, v6Pack);
+  QCOMPARE(before.state, QStringLiteral("corrupt"));
+  QCOMPARE(before.error, QStringLiteral("outdated_pack"));
+
+  OcrModelDownloadOptions opts;
+  opts.modelDirectory = target;
+  opts.pack = v6Pack;
+  opts.allowHttpForTesting = true;
+  Error err;
+  const QJsonObject res = downloadOcrModel(opts, {}, err);
+  QVERIFY2(!err, qPrintable(err.code + ": " + err.message));
+  QVERIFY(res["installed"].toBool());
+  QVERIFY(res["verified"].toBool());
+  QCOMPARE(res["pack"].toString(), v6Pack.id);
+  QVERIFY(!QFileInfo::exists(QDir(target).filePath("ppocrv5_en_dict.txt")));
+  QVERIFY(QFileInfo::exists(QDir(target).filePath("ppocrv6_rec.yml")));
+  const auto after = paddleModel::inspect(target, true, v6Pack);
+  QCOMPARE(after.state, QStringLiteral("installed"));
+  QVERIFY(after.installed && after.verified);
+ }
 };
 
 QTEST_GUILESS_MAIN(OcrModelDownloadTest)

@@ -535,22 +535,23 @@ private slots:
   const JobResult missingOrtRes = recognizeImage(canvas.greyView(), jobOpts, &badOrtEngine);
   QCOMPARE(missingOrtRes.error, QStringLiteral("engine_unavailable"));
 
-  // Language contract validation (S5): PP-OCRv5 Mobile EN supports "eng" only.
+  // Language contract validation (S5): PP-OCRv6 Tiny covers English, Simplified
+  // Chinese, and covered Latin-script languages; uncovered scripts fail closed.
   {
-   JobOptions fraOnly = jobOpts;
-   fraOnly.languages = {QStringLiteral("fra")};
-   fraOnly.strictLanguages = false;
-   const JobResult res = recognizeImage(canvas.greyView(), fraOnly, &badOrtEngine);
+   JobOptions rusOnly = jobOpts;
+   rusOnly.languages = {QStringLiteral("rus")};
+   rusOnly.strictLanguages = false;
+   const JobResult res = recognizeImage(canvas.greyView(), rusOnly, &badOrtEngine);
    QCOMPARE(res.error, QStringLiteral("language_unavailable"));
-   QCOMPARE(res.failedLanguage, QStringLiteral("fra"));
+   QCOMPARE(res.failedLanguage, QStringLiteral("rus"));
   }
   {
    JobOptions strictMixed = jobOpts;
-   strictMixed.languages = {QStringLiteral("eng"), QStringLiteral("fra")};
+   strictMixed.languages = {QStringLiteral("eng"), QStringLiteral("rus")};
    strictMixed.strictLanguages = true;
    const JobResult res = recognizeImage(canvas.greyView(), strictMixed, &badOrtEngine);
    QCOMPARE(res.error, QStringLiteral("language_unavailable"));
-   QCOMPARE(res.failedLanguage, QStringLiteral("fra"));
+   QCOMPARE(res.failedLanguage, QStringLiteral("rus"));
   }
   {
    JobOptions emptyLangs = jobOpts;
@@ -778,12 +779,12 @@ private slots:
   // 5. Optional unsupported language in non-strict mode is reported in skipped (S5).
   {
    JobOptions mixedOpts = jobOpts;
-   mixedOpts.languages = {QStringLiteral("eng"), QStringLiteral("fra")};
+   mixedOpts.languages = {QStringLiteral("eng"), QStringLiteral("rus")};
    mixedOpts.strictLanguages = false;
    const JobResult mixedRes = recognizeImage(canvas.greyView(), mixedOpts, &engine);
    QVERIFY2(mixedRes.error.isEmpty(), qPrintable(mixedRes.error));
    QCOMPARE(mixedRes.used, QStringList{QStringLiteral("eng")});
-   QCOMPARE(mixedRes.skipped, QStringList{QStringLiteral("fra")});
+   QCOMPARE(mixedRes.skipped, QStringList{QStringLiteral("rus")});
   }
 
   // 6. Low-confidence words below recMinConfidence stay in Quick redact's unfiltered
@@ -924,6 +925,128 @@ private slots:
    QCOMPARE(pinFail.error, QStringLiteral("engine_unavailable"));
    QVERIFY(QFile::remove(QDir(modelDir).filePath(QStringLiteral("det.ort"))));
   }
+
+  // Turbo upgrades: SHARED_SESSION LPT multi-worker rec + preWarm() + preloadRec +
+  // repeated recognize() calls produce identical deterministic results to 1x1.
+  {
+   TestCanvas multiCanvas(480, 180, Rgb{255, 255, 255});
+   for (int row = 0; row < 4; ++row) {
+    const int y = 16 + row * 38;
+    multiCanvas.fillRect(QRect(20, y, 16, 20), darkRed);
+    multiCanvas.fillRect(QRect(36, y, 16, 20), darkGreen);
+    multiCanvas.fillRect(QRect(52, y, 16, 20), darkBlue);
+    multiCanvas.fillRect(QRect(68, y, 16, 20), black);
+   }
+   JobOptions multiJobOpts = jobOpts;
+   multiJobOpts.colour = multiCanvas.colourView();
+   multiJobOpts.emojiTemplates = nullptr;
+
+   PaddleOptions singleOpts = opts;
+   singleOpts.intraOpThreads = 1;
+   singleOpts.preloadRec = false;
+   PaddleEngine singleEngine(singleOpts);
+   const JobResult singleRes = recognizeImage(multiCanvas.greyView(), multiJobOpts, &singleEngine);
+   QVERIFY2(singleRes.error.isEmpty(), qPrintable(singleRes.error));
+
+   PaddleOptions sharedOpts = opts;
+   sharedOpts.intraOpThreads = 4;
+   sharedOpts.preloadRec = true;
+   PaddleEngine sharedEngine(sharedOpts);
+   sharedEngine.preWarm();
+   const JobResult sharedRes1 = recognizeImage(multiCanvas.greyView(), multiJobOpts, &sharedEngine);
+   QVERIFY2(sharedRes1.error.isEmpty(), qPrintable(sharedRes1.error));
+   QCOMPARE(sharedRes1.text, singleRes.text);
+   QCOMPARE(sharedRes1.recognition.words.size(), singleRes.recognition.words.size());
+   for (qsizetype i = 0; i < singleRes.recognition.words.size(); ++i) {
+    QCOMPARE(sharedRes1.recognition.words[i].text, singleRes.recognition.words[i].text);
+    QCOMPARE(sharedRes1.recognition.words[i].rect, singleRes.recognition.words[i].rect);
+   }
+   // Second recognize() on the same PaddleEngine after preWarm() was consumed also succeeds identically.
+   const JobResult sharedRes2 = recognizeImage(multiCanvas.greyView(), multiJobOpts, &sharedEngine);
+   QVERIFY2(sharedRes2.error.isEmpty(), qPrintable(sharedRes2.error));
+   QCOMPARE(sharedRes2.text, singleRes.text);
+
+   // Covered multilingual languages (chi_sim, deu) succeed and appear in used;
+   // uncovered scripts (rus) are skipped when mixed with a covered language.
+   JobOptions multiLangOpts = multiJobOpts;
+   multiLangOpts.languages = {QStringLiteral("chi_sim"), QStringLiteral("deu"), QStringLiteral("rus")};
+   multiLangOpts.strictLanguages = false;
+   const JobResult multiLangRes = recognizeImage(multiCanvas.greyView(), multiLangOpts, &sharedEngine);
+   QVERIFY2(multiLangRes.error.isEmpty(), qPrintable(multiLangRes.error));
+   QCOMPARE(multiLangRes.used, QStringList({QStringLiteral("chi_sim"), QStringLiteral("deu")}));
+   QCOMPARE(multiLangRes.skipped, QStringList({QStringLiteral("rus")}));
+  }
+ }
+
+ void yamlDictionaryAndVectorizedCtcEdgeCases() {
+  // YAML character_dict parser handles single/double quotes, escaped quotes,
+  // comments, unrelated sections, and preserves U+3000 ideographic space.
+  const QByteArray yml =
+      "Global:\n"
+      "  model_name: PP-OCRv6_tiny_rec\n"
+      "PreProcess:\n"
+      "  transform_ops:\n"
+      "  - KeepKeys:\n"
+      "      keep_keys:\n"
+      "      - image\n"
+      "PostProcess:\n"
+      "  name: CTCLabelDecode\n"
+      "  character_dict:\n"
+      "  - '!'\n"
+      "  - '\"'\n"
+      "  - ''''\n"
+      "  - \\\n"
+      "  - A\n"
+      "  - \xe3\x80\x80\n"
+      "  - \xe4\xb8\xad\n"
+      "  - \"\\t\"\n"
+      "OtherSection:\n"
+      "  - ignored\n";
+  const QStringList vocab = paddle::parseDictionaryYaml(yml);
+  QCOMPARE(vocab.size(), 9);
+  QCOMPARE(vocab[0], QString());
+  QCOMPARE(vocab[1], QStringLiteral("!"));
+  QCOMPARE(vocab[2], QStringLiteral("\""));
+  QCOMPARE(vocab[3], QStringLiteral("'"));
+  QCOMPARE(vocab[4], QStringLiteral("\\"));
+  QCOMPARE(vocab[5], QStringLiteral("A"));
+  QCOMPARE(vocab[6], QString::fromUtf8("\xe3\x80\x80"));
+  QCOMPARE(vocab[7], QString::fromUtf8("\xe4\xb8\xad"));
+  QCOMPARE(vocab[8], QStringLiteral("\t"));
+
+  // Vectorized decodeCtcGreedy handles 6,906-class outputs, ties (lowest class wins),
+  // NaN at c=0 and c>0, +Inf/-Inf, and all-NaN rows identically to exact IEEE-754 rules.
+  constexpr int kClasses = 6906;
+  QStringList bigVocab;
+  bigVocab.reserve(kClasses - 1);
+  bigVocab.append(QString());
+  for (int i = 1; i < kClasses - 1; ++i) bigVocab.append(QStringLiteral("c%1").arg(i));
+  std::vector<float> logits(size_t(6) * size_t(kClasses), 0.0f);
+  const auto rowAt = [&](int t) -> float* { return logits.data() + size_t(t) * size_t(kClasses); };
+  // t=0: blank wins
+  rowAt(0)[0] = 0.95f;
+  // t=1: high class wins with tie -> lowest class (1234) wins
+  rowAt(1)[1234] = 0.88f;
+  rowAt(1)[5678] = 0.88f;
+  // t=2: NaN at c=0 -> scalar fallback picks finite class 42
+  rowAt(2)[0] = std::numeric_limits<float>::quiet_NaN();
+  rowAt(2)[42] = 0.77f;
+  // t=3: NaN at c>0 ignored -> finite class 6905 (auto space) wins
+  rowAt(3)[10] = std::numeric_limits<float>::quiet_NaN();
+  rowAt(3)[6905] = 0.91f;
+  // t=4: +Inf ignored -> finite class 7 wins
+  rowAt(4)[3] = std::numeric_limits<float>::infinity();
+  rowAt(4)[4] = -std::numeric_limits<float>::infinity();
+  rowAt(4)[7] = 0.82f;
+  // t=5: all NaN -> treated as blank (no crash, no token)
+  std::fill(rowAt(5), rowAt(5) + kClasses, std::numeric_limits<float>::quiet_NaN());
+
+  const auto decoded = paddle::decodeCtcGreedy(logits.data(), 6, kClasses, bigVocab);
+  QCOMPARE(decoded.size(), 4);
+  QCOMPARE(decoded[0].text, QStringLiteral("c1234"));
+  QCOMPARE(decoded[1].text, QStringLiteral("c42"));
+  QCOMPARE(decoded[2].text, QStringLiteral(" "));
+  QCOMPARE(decoded[3].text, QStringLiteral("c7"));
  }
 };
 

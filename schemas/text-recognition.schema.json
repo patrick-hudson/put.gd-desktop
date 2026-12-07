@@ -450,7 +450,7 @@
        "properties": {"available": {"type": "boolean"}, "error": {"$ref": "#/$defs/error"}},
        "description": "Tesseract availability status."
       },
-      "paddle": {"$ref": "#/$defs/session/$defs/paddle.status", "description": "PaddleOCR (PP-OCRv5 Mobile English) model and ONNX Runtime status."},
+      "paddle": {"$ref": "#/$defs/session/$defs/paddle.status", "description": "PaddleOCR (PP-OCRv6 Tiny) model and ONNX Runtime status."},
       "landlockAbi": {"type": "integer", "minimum": 0},
       "languages": {
        "type": "array",

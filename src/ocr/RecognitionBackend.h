@@ -57,6 +57,10 @@ class RecognitionBackend {
 public:
  virtual ~RecognitionBackend() = default;
  virtual QString name() const = 0;
+ // Whether recognizeImage() needs to compute the Tesseract layout Profile
+ // via measure(image, areas). Backends that do not use Profile return false
+ // to avoid scanning every pixel unnecessarily.
+ virtual bool needsProfile() const { return true; }
  // Optional early initialization invoked before ZXing code reading and emoji
  // scanning so model/engine startup overlaps with them.
  virtual void warmStart(const JobOptions& options, std::chrono::steady_clock::time_point startedAt) {

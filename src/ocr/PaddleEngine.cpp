@@ -1,6 +1,7 @@
 #include "PaddleEngine.h"
 #include "Confinement.h"
 #include "OrtLoader.h"
+#include "core/PaddleModelManifest.h"
 #include "core/TextJobProtocol.h"
 #include <QCryptographicHash>
 #include <QElapsedTimer>
@@ -10,6 +11,7 @@
 #include <QSet>
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cerrno>
 #include <cmath>
 #include <cstddef>
@@ -21,6 +23,7 @@
 #include <sched.h>
 #include <string>
 #include <sys/stat.h>
+#include <system_error>
 #include <thread>
 #include <unistd.h>
 #include <utility>
@@ -169,16 +172,16 @@ bool discoverModelNamesAt(int dirFd,
   return false;
  }
  QString detDetail, recDetail, dictDetail;
- if (!pickFirstFileAt(dirFd, {"det.ort", "det.onnx", "ppocrv5_det.ort", "ppocrv5_det.onnx"}, maxModelBytes, out.detName, out.detIsOrt, detDetail)) {
+ if (!pickFirstFileAt(dirFd, {"det.ort", "det.onnx", "ppocrv6_det.ort", "ppocrv6_det.onnx", "ppocrv5_det.ort", "ppocrv5_det.onnx"}, maxModelBytes, out.detName, out.detIsOrt, detDetail)) {
   error = QStringLiteral("det_model_%1").arg(detDetail);
   return false;
  }
- if (!pickFirstFileAt(dirFd, {"rec.ort", "rec.onnx", "ppocrv5_en_rec.ort", "ppocrv5_en_rec.onnx", "rec_en.ort", "rec_en.onnx"}, maxModelBytes, out.recName, out.recIsOrt, recDetail)) {
+ if (!pickFirstFileAt(dirFd, {"rec.ort", "rec.onnx", "ppocrv6_rec.ort", "ppocrv6_rec.onnx", "ppocrv5_en_rec.ort", "ppocrv5_en_rec.onnx", "rec_en.ort", "rec_en.onnx"}, maxModelBytes, out.recName, out.recIsOrt, recDetail)) {
   error = QStringLiteral("rec_model_%1").arg(recDetail);
   return false;
  }
  bool unusedOrt = false;
- if (!pickFirstFileAt(dirFd, {"ppocrv5_en_dict.txt", "dict.txt"}, maxDictBytes, out.dictName, unusedOrt, dictDetail)) {
+ if (!pickFirstFileAt(dirFd, {"ppocrv6_rec.yml", "inference.yml", "ppocrv6_dict.txt", "ppocrv5_en_dict.txt", "dict.txt"}, maxDictBytes, out.dictName, unusedOrt, dictDetail)) {
   error = QStringLiteral("dict_%1").arg(dictDetail);
   return false;
  }
@@ -265,6 +268,37 @@ QList<MaskedCode> buildMaskedCodes(const QList<Quad>& codes,
      return float(v[v.size() / 2]);
     };
     mc.bgBgr = {med(sb), med(sg), med(sr)};
+   }
+  } else if (grey.valid()) {
+   // Greyscale-only input (no colour plane): sample border pixels from grey
+   // directly so PaddleEngine never requires Tesseract's measure() profile.
+   std::vector<uint8_t> sg;
+   const auto sampleGrey = [&](int x, int y) {
+    if (x < 0 || x >= grey.width || y < 0 || y >= grey.height) return;
+    sg.push_back(grey.row(y)[x]);
+   };
+   const int x0 = std::clamp(mc.bounds.left() - 1, 0, grey.width - 1);
+   const int x1 = std::clamp(mc.bounds.right() + 1, 0, grey.width - 1);
+   const int y0 = std::clamp(mc.bounds.top() - 1, 0, grey.height - 1);
+   const int y1 = std::clamp(mc.bounds.bottom() + 1, 0, grey.height - 1);
+   const int stepX = std::max(1, (x1 - x0 + 1) / 16);
+   const int stepY = std::max(1, (y1 - y0 + 1) / 16);
+   if (mc.bounds.top() - 1 >= 0) {
+    for (int x = x0; x <= x1; x += stepX) sampleGrey(x, y0);
+   }
+   if (mc.bounds.bottom() + 1 < grey.height) {
+    for (int x = x0; x <= x1; x += stepX) sampleGrey(x, y1);
+   }
+   if (mc.bounds.left() - 1 >= 0) {
+    for (int y = y0; y <= y1; y += stepY) sampleGrey(x0, y);
+   }
+   if (mc.bounds.right() + 1 < grey.width) {
+    for (int y = y0; y <= y1; y += stepY) sampleGrey(x1, y);
+   }
+   if (!sg.empty()) {
+    std::nth_element(sg.begin(), sg.begin() + sg.size() / 2, sg.end());
+    const float v = float(sg[sg.size() / 2]);
+    mc.bgBgr = {v, v, v};
    }
   }
   out.append(mc);
@@ -584,41 +618,85 @@ bool verifyPinnedBytes(const std::vector<uint8_t>& bytes, const PinnedModelFile&
  return QString::fromLatin1(actual) == expected.sha256;
 }
 
-SessionPtr createOrtSession(const OrtApi* api,
-                            OrtEnv* env,
-                            int dirFd,
-                            const QString& modelName,
-                            bool isOrt,
-                            int intraOpThreads,
-                            bool useEnvAllocator,
-                            qint64 maxModelBytes,
-                            const PinnedModelFile* expected = nullptr) {
- std::vector<uint8_t> bytes;
- QString readErr;
- if (!readRegularFileAt(dirFd, modelName, maxModelBytes, bytes, readErr)) return {};
- if (expected && !verifyPinnedBytes(bytes, *expected)) return {};
+struct ScopedOrtContext {
+ EnvPtr env;
+ MemoryInfoPtr memInfo;
+ bool useEnvAllocator = false;
+};
 
+bool makeOrtContext(const OrtApi* api, const char* tag, bool registerEnvAllocator, ScopedOrtContext& ctx) {
+ ctx = {};
+ OrtEnv* rawEnv = nullptr;
+ if (!checkStatus(api, api->CreateEnv(ORT_LOGGING_LEVEL_ERROR, tag, &rawEnv)) || !rawEnv) return false;
+ ctx.env.reset(api, rawEnv);
+ OrtMemoryInfo* rawMemInfo = nullptr;
+ if (!checkStatus(api, api->CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault, &rawMemInfo)) || !rawMemInfo) return false;
+ ctx.memInfo.reset(api, rawMemInfo);
+ if (registerEnvAllocator) {
+  const char* keys[] = {"arena_extend_strategy"};
+  const size_t values[] = {1}; // 1 = kSameAsRequested
+  OrtArenaCfg* rawArena = nullptr;
+  if (checkStatus(api, api->CreateArenaCfgV2(keys, values, 1, &rawArena)) && rawArena) {
+   ArenaCfgPtr arenaCfg(api, rawArena);
+   if (checkStatus(api, api->CreateAndRegisterAllocator(ctx.env.get(), ctx.memInfo.get(), arenaCfg.get()))) {
+    ctx.useEnvAllocator = true;
+   }
+  }
+ }
+ return true;
+}
+
+bool readAndVerifyModelBytes(int dirFd,
+                             const QString& modelName,
+                             qint64 maxModelBytes,
+                             const PinnedModelFile* expected,
+                             std::vector<uint8_t>& bytes) {
+ bytes.clear();
+ QString readErr;
+ if (!readRegularFileAt(dirFd, modelName, maxModelBytes, bytes, readErr)) return false;
+ if (expected && !verifyPinnedBytes(bytes, *expected)) {
+  std::vector<uint8_t>().swap(bytes);
+  return false;
+ }
+ return true;
+}
+
+SessionPtr createOrtSessionFromBytes(const OrtApi* api,
+                                     OrtEnv* env,
+                                     std::vector<uint8_t>& bytes,
+                                     bool isOrt,
+                                     int intraOpThreads,
+                                     bool useEnvAllocator,
+                                     bool enableMemPattern,
+                                     bool allowSpinning) {
  OrtSessionOptions* rawOpts = nullptr;
- if (!checkStatus(api, api->CreateSessionOptions(&rawOpts)) || !rawOpts) return {};
+ if (!checkStatus(api, api->CreateSessionOptions(&rawOpts)) || !rawOpts) {
+  std::vector<uint8_t>().swap(bytes);
+  return {};
+ }
  SessionOptionsPtr opts(api, rawOpts);
 
+ const bool memPatternOk = enableMemPattern
+                               ? checkStatus(api, api->EnableMemPattern(opts.get()))
+                               : checkStatus(api, api->DisableMemPattern(opts.get()));
  if (!checkStatus(api, api->SetIntraOpNumThreads(opts.get(), intraOpThreads)) ||
      !checkStatus(api, api->SetInterOpNumThreads(opts.get(), 1)) ||
      !checkStatus(api, api->SetSessionExecutionMode(opts.get(), ORT_SEQUENTIAL)) ||
      !checkStatus(api, api->EnableCpuMemArena(opts.get())) ||
-     !checkStatus(api, api->EnableMemPattern(opts.get())) ||
+     !memPatternOk ||
      !checkStatus(api, api->SetSessionGraphOptimizationLevel(opts.get(), isOrt ? ORT_DISABLE_ALL : ORT_ENABLE_ALL))) {
+  std::vector<uint8_t>().swap(bytes);
   return {};
  }
 
- // Stage 0 locked setting: keep intra-op threads spinning for lowest rec latency.
- (void)checkStatus(api, api->AddSessionConfigEntry(opts.get(), "session.intra_op.allow_spinning", "1"));
+ (void)checkStatus(api, api->AddSessionConfigEntry(opts.get(), "session.intra_op.allow_spinning", allowSpinning ? "1" : "0"));
  (void)checkStatus(api, api->AddSessionConfigEntry(opts.get(), "session.set_denormal_as_zero", "1"));
  if (useEnvAllocator) {
   (void)checkStatus(api, api->AddSessionConfigEntry(opts.get(), "session.use_env_allocators", "1"));
  }
  if (isOrt) {
   if (!checkStatus(api, api->AddSessionConfigEntry(opts.get(), "session.load_model_format", "ORT"))) {
+   std::vector<uint8_t>().swap(bytes);
    return {};
   }
  }
@@ -629,6 +707,11 @@ SessionPtr createOrtSession(const OrtApi* api,
  std::vector<uint8_t>().swap(bytes);
  if (!checkStatus(api, st) || !rawSession) return {};
  return SessionPtr(api, rawSession);
+}
+
+bool isYamlDictName(const QString& name) {
+ return name.endsWith(QLatin1String(".yml"), Qt::CaseInsensitive) ||
+        name.endsWith(QLatin1String(".yaml"), Qt::CaseInsensitive);
 }
 
 QString sanitizeAsciiVersion(const QString& raw) {
@@ -731,12 +814,108 @@ QStringList parseDictionary(const QByteArray& bytes) {
  return vocab;
 }
 
+QStringList parseDictionaryYaml(const QByteArray& bytes) {
+ QStringList vocab;
+ // Index 0 is always the CTC blank token.
+ vocab.append(QString());
+ if (bytes.isEmpty()) return vocab;
+
+ qsizetype pos = 0;
+ if (bytes.size() >= 3 && uint8_t(bytes[0]) == 0xEF && uint8_t(bytes[1]) == 0xBB && uint8_t(bytes[2]) == 0xBF) {
+  pos = 3;
+ }
+
+ const auto rtrimAscii = [](QByteArrayView v) -> QByteArrayView {
+  qsizetype n = v.size();
+  while (n > 0 && (v[n - 1] == ' ' || v[n - 1] == '\t')) --n;
+  return v.first(n);
+ };
+
+ bool inPostProcess = false;
+ bool inCharDict = false;
+ qsizetype dictIndent = -1;
+ const qsizetype total = bytes.size();
+ while (pos < total) {
+  qsizetype end = bytes.indexOf('\n', pos);
+  if (end < 0) end = total;
+  qsizetype lineEnd = end;
+  if (lineEnd > pos && bytes[lineEnd - 1] == '\r') --lineEnd;
+  const QByteArrayView line(bytes.constData() + pos, lineEnd - pos);
+  pos = end + 1;
+
+  // Measure leading ASCII spaces only so non-ASCII whitespace entries
+  // (such as U+3000 ideographic space in PP-OCRv6 inference.yml) are preserved.
+  qsizetype indent = 0;
+  while (indent < line.size() && line[indent] == ' ') ++indent;
+  const QByteArrayView rest = line.sliced(indent);
+  if (rest.isEmpty() || rest[0] == '#') continue;
+
+  if (!inPostProcess) {
+   if (indent == 0 && rtrimAscii(rest) == QByteArrayView("PostProcess:")) {
+    inPostProcess = true;
+   }
+   continue;
+  }
+  if (indent == 0) break;
+  if (!inCharDict) {
+   if (rtrimAscii(rest) == QByteArrayView("character_dict:")) {
+    inCharDict = true;
+    dictIndent = indent;
+   }
+   continue;
+  }
+  if (indent < dictIndent || (indent == dictIndent && !rest.startsWith("- "))) break;
+  if (!rest.startsWith("- ")) continue;
+
+  const QByteArrayView rawVal = rest.sliced(2);
+  const QByteArrayView trimmedVal = rtrimAscii(rawVal);
+  QString decoded;
+  if (trimmedVal.size() >= 2 && trimmedVal.front() == '\'' && trimmedVal.back() == '\'') {
+   QByteArray unescaped;
+   unescaped.reserve(trimmedVal.size() - 2);
+   for (qsizetype i = 1; i + 1 < trimmedVal.size(); ++i) {
+    if (trimmedVal[i] == '\'' && i + 2 < trimmedVal.size() && trimmedVal[i + 1] == '\'') {
+     unescaped.append('\'');
+     ++i;
+    } else {
+     unescaped.append(trimmedVal[i]);
+    }
+   }
+   decoded = QString::fromUtf8(unescaped);
+  } else if (trimmedVal.size() >= 2 && trimmedVal.front() == '"' && trimmedVal.back() == '"') {
+   QByteArray unescaped;
+   unescaped.reserve(trimmedVal.size() - 2);
+   for (qsizetype i = 1; i + 1 < trimmedVal.size(); ++i) {
+    if (trimmedVal[i] == '\\' && i + 2 < trimmedVal.size()) {
+     const char nxt = trimmedVal[++i];
+     switch (nxt) {
+     case 'n': unescaped.append('\n'); break;
+     case 't': unescaped.append('\t'); break;
+     case 'r': unescaped.append('\r'); break;
+     case '"': unescaped.append('"'); break;
+     case '\\': unescaped.append('\\'); break;
+     default: unescaped.append(nxt); break;
+     }
+    } else {
+     unescaped.append(trimmedVal[i]);
+    }
+   }
+   decoded = QString::fromUtf8(unescaped);
+  } else if (!trimmedVal.isEmpty()) {
+   decoded = QString::fromUtf8(trimmedVal.data(), trimmedVal.size());
+  }
+  if (!decoded.isEmpty()) vocab.append(std::move(decoded));
+ }
+ return vocab;
+}
+
 bool loadDictionary(const QString& dictPath, QStringList& vocab, QString& error, qint64 maxBytes) {
  vocab.clear();
  error.clear();
  std::vector<uint8_t> raw;
  if (!readRegularFile(dictPath, maxBytes, raw, error)) return false;
- vocab = parseDictionary(QByteArray(reinterpret_cast<const char*>(raw.data()), qsizetype(raw.size())));
+ const QByteArray payload(reinterpret_cast<const char*>(raw.data()), qsizetype(raw.size()));
+ vocab = isYamlDictName(dictPath) ? parseDictionaryYaml(payload) : parseDictionary(payload);
  if (vocab.size() <= 1) {
   error = QStringLiteral("empty_dictionary");
   return false;
@@ -1226,21 +1405,54 @@ QList<PaddleCtcToken> decodeCtcGreedy(const float* output,
  int prevClass = 0;
  for (int t = 0; t < timesteps; ++t) {
   const float* row = output + size_t(t) * size_t(numClasses);
-  int bestClass = 0;
-  float bestVal = -std::numeric_limits<float>::infinity();
-  float minVal = std::numeric_limits<float>::infinity();
-  bool anyFinite = false;
-  for (int c = 0; c < numClasses; ++c) {
+
+  // Branchless SIMD-friendly reduction over all classes (cuts 6,906-class CTC
+  // decode ~7x by eliminating per-element std::isfinite() branches). Under
+  // IEEE-754, NaN at c>0 is ignored by `>` / `<`, while NaN at c=0 or any
+  // +/-Inf makes maxVal or minVal non-finite and falls back to the exact scalar
+  // loop below.
+  float maxVal = row[0];
+  float minVal = row[0];
+  for (int c = 1; c < numClasses; ++c) {
    const float v = row[c];
-   if (!std::isfinite(v)) continue;
-   anyFinite = true;
-   if (v > bestVal) {
-    bestVal = v;
-    bestClass = c;
-   }
+   if (v > maxVal) maxVal = v;
    if (v < minVal) minVal = v;
   }
-  if (!anyFinite) {
+
+  int bestClass = 0;
+  float bestVal = maxVal;
+  if (std::isfinite(maxVal) && std::isfinite(minVal)) {
+   // Most CTC timesteps are class 0 (blank); check it in O(1) before scanning.
+   if (row[0] != maxVal) {
+    for (int c = 1; c < numClasses; ++c) {
+     if (row[c] == maxVal) {
+      bestClass = c;
+      break;
+     }
+    }
+   }
+  } else {
+   bestClass = 0;
+   bestVal = -std::numeric_limits<float>::infinity();
+   minVal = std::numeric_limits<float>::infinity();
+   bool anyFinite = false;
+   for (int c = 0; c < numClasses; ++c) {
+    const float v = row[c];
+    if (!std::isfinite(v)) continue;
+    anyFinite = true;
+    if (v > bestVal) {
+     bestVal = v;
+     bestClass = c;
+    }
+    if (v < minVal) minVal = v;
+   }
+   if (!anyFinite) {
+    prevClass = 0;
+    continue;
+   }
+  }
+
+  if (bestClass == 0) {
    prevClass = 0;
    continue;
   }
@@ -1257,10 +1469,6 @@ QList<PaddleCtcToken> decodeCtcGreedy(const float* output,
   }
   prob = std::clamp(prob, 0.0f, 1.0f);
 
-  if (bestClass == 0) {
-   prevClass = 0;
-   continue;
-  }
   if (bestClass == prevClass) {
    if (!tokens.isEmpty()) {
     tokens.last().endStep = t + 1;
@@ -1539,11 +1747,154 @@ int physicalCoreCount(int maxCores) {
 
 } // namespace paddle
 
+struct PaddleEngine::WarmState {
+ // Declaration order guarantees reverse destruction:
+ // detSession -> ortCtx -> ownedRuntime -> ownedDirFd -> ownedReadLockFd.
+ // Sharing one OrtEnv across det and rec prevents concurrent CreateEnv()
+ // OpSchemaRegistry collisions on ONNX Runtime 1.21 while detSession is still
+ // destroyed before rec inference runs.
+ ScopedFd ownedReadLockFd;
+ ScopedFd ownedDirFd;
+ int dirFd = -1;
+ DiscoveredModelNames modelNames;
+ QStringList vocab;
+ OrtRuntime ownedRuntime;
+ const OrtRuntime* rt = nullptr;
+ ScopedOrtContext ortCtx;
+ SessionPtr detSession;
+ std::string detInName;
+ std::string detOutName;
+ int workerCount = 1;
+ qint64 detStartMs = 0;
+ bool ok = false;
+};
+
 PaddleEngine::PaddleEngine(PaddleOptions options) : options_(std::move(options)) {}
+
+PaddleEngine::~PaddleEngine() {
+ joinWarm();
+ warmState_.reset();
+}
+
+void PaddleEngine::joinWarm() {
+ if (warmThread_.joinable()) {
+  warmThread_.join();
+ }
+}
+
+std::unique_ptr<PaddleEngine::WarmState> PaddleEngine::prepareWarmState() {
+ auto st = std::make_unique<WarmState>();
+ st->workerCount = options_.intraOpThreads > 0
+                       ? std::clamp(options_.intraOpThreads, 1, 6)
+                       : paddle::physicalCoreCount(6);
+
+ QElapsedTimer startClock;
+ startClock.start();
+
+ // 1. Open/pin the model directory descriptor and discover model files strictly
+ //    via openat() without re-resolving modelDir by pathname.
+ int dirFd = options_.modelDirFd;
+ if (dirFd < 0) {
+  QString canonicalDir;
+  int lockFd = -1;
+  st->ownedDirFd.reset(openSafeModelDirectory(options_.modelDir, canonicalDir, &lockFd));
+  st->ownedReadLockFd.reset(lockFd);
+  dirFd = st->ownedDirFd.fd;
+ }
+ st->dirFd = dirFd;
+ if (dirFd < 0) return st;
+
+ QString modelErr;
+ if (options_.requirePinnedManifest) {
+  if (options_.expectedDet.fileName.isEmpty() || options_.expectedRec.fileName.isEmpty() || options_.expectedDict.fileName.isEmpty()) {
+   return st;
+  }
+  st->modelNames.detName = options_.expectedDet.fileName;
+  st->modelNames.recName = options_.expectedRec.fileName;
+  st->modelNames.dictName = options_.expectedDict.fileName;
+  st->modelNames.detIsOrt = false;
+  st->modelNames.recIsOrt = false;
+  if (!options_.expectedLicense.fileName.isEmpty()) {
+   std::vector<uint8_t> licRaw;
+   if (!readRegularFileAt(dirFd, options_.expectedLicense.fileName, options_.maxDictBytes, licRaw, modelErr) ||
+       !verifyPinnedBytes(licRaw, options_.expectedLicense)) {
+    return st;
+   }
+  }
+ } else {
+  if (!discoverModelNamesAt(dirFd, st->modelNames, modelErr, options_.maxModelBytes, options_.maxDictBytes)) {
+   return st;
+  }
+ }
+
+ {
+  std::vector<uint8_t> dictRaw;
+  if (!readRegularFileAt(dirFd, st->modelNames.dictName, options_.maxDictBytes, dictRaw, modelErr)) {
+   return st;
+  }
+  if (options_.requirePinnedManifest && !verifyPinnedBytes(dictRaw, options_.expectedDict)) {
+   return st;
+  }
+  const QByteArray payload(reinterpret_cast<const char*>(dictRaw.data()), qsizetype(dictRaw.size()));
+  st->vocab = isYamlDictName(st->modelNames.dictName)
+                  ? paddle::parseDictionaryYaml(payload)
+                  : paddle::parseDictionary(payload);
+  if (st->vocab.size() <= 1) return st;
+ }
+
+ // 2. Load ONNX Runtime lazily via dlopen.
+ if (options_.ortCandidates.isEmpty()) {
+  st->rt = &OrtRuntime::shared();
+ } else {
+  st->ownedRuntime = OrtRuntime::load(options_.ortCandidates);
+  st->rt = &st->ownedRuntime;
+ }
+ if (!st->rt || !st->rt->available() || !st->rt->api()) return st;
+ const OrtApi* api = st->rt->api();
+
+ // 3. Initialize one shared OrtEnv + DBNet detSession with kSameAsRequested arena and intra_op = workerCount.
+ if (!makeOrtContext(api, "putgd-paddle", /*registerEnvAllocator=*/true, st->ortCtx)) return st;
+ std::vector<uint8_t> detBytes;
+ if (!readAndVerifyModelBytes(dirFd, st->modelNames.detName, options_.maxModelBytes,
+                              options_.requirePinnedManifest ? &options_.expectedDet : nullptr, detBytes)) {
+  return st;
+ }
+ st->detSession = createOrtSessionFromBytes(api, st->ortCtx.env.get(), detBytes, st->modelNames.detIsOrt,
+                                            st->workerCount, st->ortCtx.useEnvAllocator,
+                                            /*enableMemPattern=*/true, /*allowSpinning=*/true);
+ st->detStartMs = startClock.elapsed();
+ if (!st->detSession) return st;
+ if (!sessionIoNames(api, st->detSession.get(), st->detInName, st->detOutName) ||
+     !validateNchwInput(api, st->detSession.get())) {
+  st->detSession.reset();
+  return st;
+ }
+ st->ok = true;
+ return st;
+}
+
+void PaddleEngine::preWarm() {
+ if (warmStarted_) return;
+ warmStarted_ = true;
+ try {
+  warmThread_ = std::thread([this] { warmState_ = prepareWarmState(); });
+ } catch (const std::system_error&) {
+  warmState_ = prepareWarmState();
+ }
+}
+
+void PaddleEngine::warmStart(const JobOptions& options, std::chrono::steady_clock::time_point startedAt) {
+ Q_UNUSED(options);
+ Q_UNUSED(startedAt);
+ preWarm();
+}
 
 BackendOutput PaddleEngine::recognize(const BackendInput& input) {
  BackendOutput out;
  if (!input.image.valid() || !input.options) {
+  joinWarm();
+  warmState_.reset();
+  warmStarted_ = false;
   out.error = QStringLiteral("input_excessive");
   return out;
  }
@@ -1554,119 +1905,78 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
  const auto& codes = input.codes ? *input.codes : emptyCodes;
  const QSize imageSize(image.width, image.height);
 
- // 1. Validate requested languages against PP-OCRv5 Mobile EN ("eng" only),
+ // 1. Validate requested languages against PP-OCRv6 Tiny's genuine dictionary
+ //    coverage (English, Simplified Chinese, and covered Latin-script languages),
  //    matching TextEngine::start()'s language contract.
  const QStringList& requested = jobOpts.languages;
  if (requested.isEmpty() || requested.size() > textjob::maximumLanguages) {
+  joinWarm();
+  warmState_.reset();
+  warmStarted_ = false;
   out.error = QStringLiteral("language_unavailable");
   out.failedLanguage = requested.value(textjob::maximumLanguages);
   return out;
  }
  for (const auto& lang : requested) {
   if (!textjob::validLanguage(lang) || requested.count(lang) > 1) {
+   joinWarm();
+   warmState_.reset();
+   warmStarted_ = false;
    out.error = QStringLiteral("language_unavailable");
    out.failedLanguage = lang;
    return out;
   }
  }
+ QStringList supported;
  QStringList unsupported;
- bool hasEng = false;
  for (const auto& lang : requested) {
-  if (lang == QLatin1String("eng")) {
-   hasEng = true;
+  if (paddleManifest::supportsLanguage(lang.toLatin1().constData())) {
+   supported.append(lang);
   } else {
    unsupported.append(lang);
   }
  }
  if (jobOpts.strictLanguages && !unsupported.isEmpty()) {
+  joinWarm();
+  warmState_.reset();
+  warmStarted_ = false;
   out.error = QStringLiteral("language_unavailable");
   out.failedLanguage = unsupported.first();
   return out;
  }
- if (!hasEng) {
+ if (supported.isEmpty()) {
+  joinWarm();
+  warmState_.reset();
+  warmStarted_ = false;
   out.error = QStringLiteral("language_unavailable");
   out.failedLanguage = requested.first();
   return out;
  }
- out.used = {QStringLiteral("eng")};
+ out.used = std::move(supported);
  out.skipped = std::move(unsupported);
 
- // 2. Open/pin the model directory descriptor and discover model files strictly
- //    via openat() without re-resolving modelDir by pathname.
- ScopedFd ownedDirFd;
- ScopedFd ownedReadLockFd;
- int dirFd = options_.modelDirFd;
- if (dirFd < 0) {
-  QString canonicalDir;
-  int lockFd = -1;
-  ownedDirFd.reset(openSafeModelDirectory(options_.modelDir, canonicalDir, &lockFd));
-  ownedReadLockFd.reset(lockFd);
-  dirFd = ownedDirFd.fd;
+ // 2. Consume pre-warmed ORT runtime, dictionary, and detSession (or initialize synchronously).
+ joinWarm();
+ std::unique_ptr<WarmState> warm = std::move(warmState_);
+ warmStarted_ = false;
+ if (!warm) {
+  warm = prepareWarmState();
  }
- if (dirFd < 0) {
+ if (!warm || !warm->ok || !warm->rt || !warm->rt->api() || !warm->detSession) {
   out.error = QStringLiteral("engine_unavailable");
   return out;
- }
- DiscoveredModelNames modelNames;
- QString modelErr;
- if (options_.requirePinnedManifest) {
-  if (options_.expectedDet.fileName.isEmpty() || options_.expectedRec.fileName.isEmpty() || options_.expectedDict.fileName.isEmpty()) {
-   out.error = QStringLiteral("engine_unavailable");
-   return out;
-  }
-  modelNames.detName = options_.expectedDet.fileName;
-  modelNames.recName = options_.expectedRec.fileName;
-  modelNames.dictName = options_.expectedDict.fileName;
-  modelNames.detIsOrt = false;
-  modelNames.recIsOrt = false;
-  if (!options_.expectedLicense.fileName.isEmpty()) {
-   std::vector<uint8_t> licRaw;
-   if (!readRegularFileAt(dirFd, options_.expectedLicense.fileName, options_.maxDictBytes, licRaw, modelErr) ||
-       !verifyPinnedBytes(licRaw, options_.expectedLicense)) {
-    out.error = QStringLiteral("engine_unavailable");
-    return out;
-   }
-  }
- } else {
-  if (!discoverModelNamesAt(dirFd, modelNames, modelErr, options_.maxModelBytes, options_.maxDictBytes)) {
-   out.error = QStringLiteral("engine_unavailable");
-   return out;
-  }
- }
- QStringList vocab;
- {
-  std::vector<uint8_t> dictRaw;
-  if (!readRegularFileAt(dirFd, modelNames.dictName, options_.maxDictBytes, dictRaw, modelErr)) {
-   out.error = QStringLiteral("engine_unavailable");
-   return out;
-  }
-  if (options_.requirePinnedManifest && !verifyPinnedBytes(dictRaw, options_.expectedDict)) {
-   out.error = QStringLiteral("engine_unavailable");
-   return out;
-  }
-  vocab = paddle::parseDictionary(QByteArray(reinterpret_cast<const char*>(dictRaw.data()), qsizetype(dictRaw.size())));
-  if (vocab.size() <= 1) {
-   out.error = QStringLiteral("engine_unavailable");
-   return out;
-  }
  }
 
- // 3. Load ONNX Runtime lazily via dlopen.
- OrtRuntime ownedRuntime;
- const OrtRuntime* rt = nullptr;
- if (options_.ortCandidates.isEmpty()) {
-  rt = &OrtRuntime::shared();
- } else {
-  ownedRuntime = OrtRuntime::load(options_.ortCandidates);
-  rt = &ownedRuntime;
- }
- if (!rt || !rt->available() || !rt->api()) {
-  out.error = QStringLiteral("engine_unavailable");
-  return out;
- }
- const OrtApi* api = rt->api();
- const QString ver = rt->version().isEmpty() ? QStringLiteral("PaddleOCR/ORT")
-                                             : QStringLiteral("PaddleOCR/ORT ") + rt->version();
+ const OrtApi* api = warm->rt->api();
+ const int dirFd = warm->dirFd;
+ const auto& modelNames = warm->modelNames;
+ const auto& vocab = warm->vocab;
+ const int workerCount = warm->workerCount;
+ const qint64 detStartMs = warm->detStartMs;
+
+ const QString ver = warm->rt->version().isEmpty()
+                         ? QStringLiteral("PaddleOCR/ORT")
+                         : QStringLiteral("PaddleOCR/ORT ") + warm->rt->version();
  out.engineVersion = sanitizeAsciiVersion(ver);
  // Keep all recognized words in unfiltered candidates (for Quick redact) while
  // filtering low-confidence words out of copied text separately.
@@ -1674,53 +1984,101 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
 
  // Precompute grown decoded-code masks applied during preprocessing in both det and rec.
  const QList<MaskedCode> maskedCodes = buildMaskedCodes(codes, image, jobOpts.colour, input.profile);
-
- // Thread count: Stage 0 locked physical cores capped at 6 (also respecting explicit caps).
- int intraThreads = options_.intraOpThreads > 0 ? std::clamp(options_.intraOpThreads, 1, 6)
-                                                : paddle::physicalCoreCount(6);
- if (jobOpts.threads > 0) {
-  intraThreads = std::min(intraThreads, std::max(1, jobOpts.threads));
- }
-
- QElapsedTimer startClock;
- startClock.start();
-
- // Helper to create a scoped OrtEnv with a kSameAsRequested CPU memory arena.
- // Using separate sequential environments for det and rec ensures destroying
- // det's session + environment frees 100% of det's arena back to the OS before
- // rec loads, while avoiding ORT's default kNextPowerOfTwo arena oversizing.
- struct ScopedOrtContext {
-  EnvPtr env;
-  MemoryInfoPtr memInfo;
-  bool useEnvAllocator = false;
- };
- auto makeOrtContext = [&](const char* tag, ScopedOrtContext& ctx) -> bool {
-  OrtEnv* rawEnv = nullptr;
-  if (!checkStatus(api, api->CreateEnv(ORT_LOGGING_LEVEL_ERROR, tag, &rawEnv)) || !rawEnv) return false;
-  ctx.env.reset(api, rawEnv);
-  OrtMemoryInfo* rawMemInfo = nullptr;
-  if (!checkStatus(api, api->CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault, &rawMemInfo)) || !rawMemInfo) return false;
-  ctx.memInfo.reset(api, rawMemInfo);
-  const char* keys[] = {"arena_extend_strategy"};
-  const size_t values[] = {1}; // 1 = kSameAsRequested
-  OrtArenaCfg* rawArena = nullptr;
-  if (checkStatus(api, api->CreateArenaCfgV2(keys, values, 1, &rawArena)) && rawArena) {
-   ArenaCfgPtr arenaCfg(api, rawArena);
-   if (checkStatus(api, api->CreateAndRegisterAllocator(ctx.env.get(), ctx.memInfo.get(), arenaCfg.get()))) {
-    ctx.useEnvAllocator = true;
-   }
-  }
-  return true;
- };
  const bool releaseColourPages = jobOpts.colour.done && qint64(image.width) * image.height >= 4000000;
 
- // 4. Phase 1: DBNet text detection (session + env created, run across tiles, then DESTROYED before rec).
+ // 3. Plan detection tiles and prepare background recSession preload.
  const QList<PaddleTile> tiles = paddle::planTiles(image.width, image.height, options_);
  out.recognition.banded = tiles.size() > 1;
  out.recognition.bands = int(tiles.size());
  out.recognition.parts = int(tiles.size());
  out.recognition.panels = 1;
- out.recognition.threads = intraThreads;
+ out.recognition.threads = workerCount;
+
+ const int recH = std::max(8, options_.recHeight);
+
+ struct RecPrepared {
+  // Declared after `warm` so recSession is always destroyed before warm->ortCtx.
+  SessionPtr recSession;
+  std::string recInName;
+  std::string recOutName;
+  bool useSharedSession = false;
+  qint64 initMs = 0;
+  bool ok = false;
+ };
+
+ const auto prepareRecSession = [&]() -> RecPrepared {
+  RecPrepared rec;
+  QElapsedTimer recInitClock;
+  recInitClock.start();
+  std::vector<uint8_t> recBytes;
+  if (!readAndVerifyModelBytes(dirFd, modelNames.recName, options_.maxModelBytes,
+                               options_.requirePinnedManifest ? &options_.expectedRec : nullptr, recBytes)) {
+   return rec;
+  }
+  const qint64 recFileBytes = qint64(recBytes.size());
+  rec.useSharedSession = workerCount > 1 &&
+                         options_.sharedRecMaxModelBytes > 0 &&
+                         recFileBytes > 0 &&
+                         recFileBytes <= options_.sharedRecMaxModelBytes;
+
+  // SHARED_SESSION mode (compact pure-CNN recognizers like PP-OCRv6_tiny_rec):
+  // 1 shared OrtSession with intra_op=1, DisableMemPattern, CPU arena enabled,
+  // use_env_allocators=0, invoked concurrently by up to 6 LPT worker threads.
+  // Large SVTR models fall back to 1xN intra-op with MemPattern + env arena.
+  const int recIntraThreads = rec.useSharedSession ? 1 : workerCount;
+  rec.recSession = createOrtSessionFromBytes(api, warm->ortCtx.env.get(), recBytes, modelNames.recIsOrt,
+                                             recIntraThreads,
+                                             !rec.useSharedSession && warm->ortCtx.useEnvAllocator,
+                                             /*enableMemPattern=*/!rec.useSharedSession,
+                                             /*allowSpinning=*/!rec.useSharedSession);
+  rec.initMs = recInitClock.elapsed();
+  if (!rec.recSession) return rec;
+  if (!sessionIoNames(api, rec.recSession.get(), rec.recInName, rec.recOutName) ||
+      !validateNchwInput(api, rec.recSession.get(), recH, /*requireDynamicWidth=*/true) ||
+      !validateRecOutputMeta(api, rec.recSession.get(), vocab)) {
+   rec.recSession.reset();
+   return rec;
+  }
+  rec.ok = true;
+  return rec;
+ };
+
+ RecPrepared recPrep;
+ std::thread recPreloadThread;
+ struct RecJoiner {
+  std::thread& t;
+  ~RecJoiner() {
+   if (t.joinable()) t.join();
+  }
+ } recJoiner{recPreloadThread};
+
+ // Preload recSession on a background thread during det execution when the
+ // recognizer fits within the compact working-set cap (so peak RSS stays well
+ // under 200 MiB even on 24 MP images while hiding rec session init behind det).
+ bool shouldPreloadRec = options_.preloadRec && !budgetExpired(jobOpts.budgetMs, input.startedAt);
+ if (shouldPreloadRec && tiles.size() > 1) {
+  if (options_.requirePinnedManifest) {
+   shouldPreloadRec = options_.sharedRecMaxModelBytes > 0 &&
+                      options_.expectedRec.bytes > 0 &&
+                      options_.expectedRec.bytes <= options_.sharedRecMaxModelBytes;
+  } else {
+   struct stat rst{};
+   const QByteArray recEnc = QFile::encodeName(modelNames.recName);
+   shouldPreloadRec = options_.sharedRecMaxModelBytes > 0 &&
+                      ::fstatat(dirFd, recEnc.constData(), &rst, AT_SYMLINK_NOFOLLOW) == 0 &&
+                      S_ISREG(rst.st_mode) && rst.st_size > 0 &&
+                      qint64(rst.st_size) <= options_.sharedRecMaxModelBytes;
+  }
+ }
+ bool recPreloadStarted = false;
+ if (shouldPreloadRec) {
+  try {
+   recPreloadThread = std::thread([&] { recPrep = prepareRecSession(); });
+   recPreloadStarted = true;
+  } catch (const std::system_error&) {
+   recPreloadStarted = false;
+  }
+ }
 
  const int maxBoxes = std::max(1, options_.detMaxBoxes);
  const int rawCap = tiles.size() > 1 ? (maxBoxes <= std::numeric_limits<int>::max() / 2 ? maxBoxes * 2 : maxBoxes) : maxBoxes;
@@ -1731,29 +2089,11 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
   out.truncated = true;
  };
 
+ // 4. Phase 1: DBNet text detection (run across tiles, then destroy detSession before rec runs).
  QList<PaddleBox> rawBoxes;
  double maxDetScale = 0.0;
- qint64 detStartMs = 0;
  qint64 detRunMs = 0;
  {
-  ScopedOrtContext detCtx;
-  if (!makeOrtContext("putgd-paddle-det", detCtx)) {
-   out.error = QStringLiteral("engine_unavailable");
-   return out;
-  }
-  SessionPtr detSession = createOrtSession(api, detCtx.env.get(), dirFd, modelNames.detName, modelNames.detIsOrt, intraThreads, detCtx.useEnvAllocator, options_.maxModelBytes,
-                                           options_.requirePinnedManifest ? &options_.expectedDet : nullptr);
-  detStartMs = startClock.elapsed();
-  if (!detSession) {
-   out.error = QStringLiteral("engine_unavailable");
-   return out;
-  }
-  std::string detInName, detOutName;
-  if (!sessionIoNames(api, detSession.get(), detInName, detOutName) || !validateNchwInput(api, detSession.get())) {
-   out.error = QStringLiteral("engine_unavailable");
-   return out;
-  }
-
   QElapsedTimer detClock;
   detClock.start();
   const std::array<float, 3> detScaleBgr{1.0f / (255.0f * 0.229f), 1.0f / (255.0f * 0.224f), 1.0f / (255.0f * 0.225f)};
@@ -1774,7 +2114,7 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
 
    const std::array<int64_t, 4> inShape{1, 3, int64_t(resized.height()), int64_t(resized.width())};
    OrtValue* rawInVal = nullptr;
-   if (!checkStatus(api, api->CreateTensorWithDataAsOrtValue(detCtx.memInfo.get(), detInput.data(), detInput.size() * sizeof(float),
+   if (!checkStatus(api, api->CreateTensorWithDataAsOrtValue(warm->ortCtx.memInfo.get(), detInput.data(), detInput.size() * sizeof(float),
                                                             inShape.data(), inShape.size(), ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &rawInVal)) ||
        !rawInVal) {
     out.error = QStringLiteral("engine_unavailable");
@@ -1783,7 +2123,7 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
    ValuePtr inVal(api, rawInVal);
 
    RunOptionsPtr runOpts;
-   if (detCtx.useEnvAllocator && ti + 1 == tiles.size()) {
+   if (warm->ortCtx.useEnvAllocator && ti + 1 == tiles.size()) {
     OrtRunOptions* rawRun = nullptr;
     if (checkStatus(api, api->CreateRunOptions(&rawRun)) && rawRun) {
      runOpts.reset(api, rawRun);
@@ -1791,11 +2131,11 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
     }
    }
 
-   const char* inNames[] = {detInName.c_str()};
-   const char* outNames[] = {detOutName.c_str()};
+   const char* inNames[] = {warm->detInName.c_str()};
+   const char* outNames[] = {warm->detOutName.c_str()};
    const OrtValue* inVals[] = {inVal.get()};
    OrtValue* rawOutVal = nullptr;
-   if (!checkStatus(api, api->Run(detSession.get(), runOpts.get(), inNames, inVals, 1, outNames, 1, &rawOutVal)) || !rawOutVal) {
+   if (!checkStatus(api, api->Run(warm->detSession.get(), runOpts.get(), inNames, inVals, 1, outNames, 1, &rawOutVal)) || !rawOutVal) {
     out.error = QStringLiteral("engine_unavailable");
     return out;
    }
@@ -1847,7 +2187,10 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
    }
   }
   detRunMs = detClock.elapsed();
-  // detSession and detInput are destroyed here before recSession is created (Stage 0 RSS lock).
+  // Destroy detSession immediately so det's weights and activation memory are
+  // freed before rec workers allocate crop activation buffers (keeping the
+  // shared warm->ortCtx alive for recSession).
+  warm->detSession.reset();
  }
 
  out.recognition.scale = maxDetScale > 0.0 ? std::clamp(maxDetScale, 0.0, 64.0) : 1.0;
@@ -1858,37 +2201,26 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
  capBoxesByScore(boxes, maxBoxes);
  paddle::sortReadingOrder(boxes);
 
+ // 5. Phase 2: Join preloaded recSession (or create synchronously).
+ qint64 recWaitMs = 0;
+ if (recPreloadStarted) {
+  QElapsedTimer waitClock;
+  waitClock.start();
+  if (recPreloadThread.joinable()) recPreloadThread.join();
+  recWaitMs = waitClock.elapsed();
+ } else if (!budgetExpired(jobOpts.budgetMs, input.startedAt)) {
+  recPrep = prepareRecSession();
+  recWaitMs = recPrep.initMs;
+ }
+ out.engineStartMs = detStartMs + recWaitMs;
+
  if (budgetExpired(jobOpts.budgetMs, input.startedAt)) {
   out.truncated = true;
-  out.engineStartMs = detStartMs;
   out.recognitionMs = detRunMs;
   return out;
  }
 
- // 5. Phase 2: SVTR recognition (bs=1, H=48, aspect-preserving resize + ultra-wide chunking).
- // Always initialize and validate the recognizer session and dictionary compatibility
- // even when detection finds no boxes, so corrupt or incompatible models fail closed.
- QElapsedTimer recInitClock;
- recInitClock.start();
- ScopedOrtContext recCtx;
- if (!makeOrtContext("putgd-paddle-rec", recCtx)) {
-  out.error = QStringLiteral("engine_unavailable");
-  return out;
- }
- SessionPtr recSession = createOrtSession(api, recCtx.env.get(), dirFd, modelNames.recName, modelNames.recIsOrt, intraThreads, recCtx.useEnvAllocator, options_.maxModelBytes,
-                                          options_.requirePinnedManifest ? &options_.expectedRec : nullptr);
- const qint64 recStartMs = recInitClock.elapsed();
- out.engineStartMs = detStartMs + recStartMs;
- if (!recSession) {
-  out.error = QStringLiteral("engine_unavailable");
-  return out;
- }
-
- std::string recInName, recOutName;
- const int recH = std::max(8, options_.recHeight);
- if (!sessionIoNames(api, recSession.get(), recInName, recOutName) ||
-     !validateNchwInput(api, recSession.get(), recH, /*requireDynamicWidth=*/true) ||
-     !validateRecOutputMeta(api, recSession.get(), vocab)) {
+ if (!recPrep.ok || !recPrep.recSession) {
   out.error = QStringLiteral("engine_unavailable");
   return out;
  }
@@ -1910,18 +2242,25 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
   std::vector<float> probeInput(size_t(3) * size_t(recH) * size_t(recMinW), 0.0f);
   const std::array<int64_t, 4> inShape{1, 3, int64_t(recH), int64_t(recMinW)};
   OrtValue* rawInVal = nullptr;
-  if (!checkStatus(api, api->CreateTensorWithDataAsOrtValue(recCtx.memInfo.get(), probeInput.data(), probeInput.size() * sizeof(float),
+  if (!checkStatus(api, api->CreateTensorWithDataAsOrtValue(warm->ortCtx.memInfo.get(), probeInput.data(), probeInput.size() * sizeof(float),
                                                            inShape.data(), inShape.size(), ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &rawInVal)) ||
       !rawInVal) {
    out.error = QStringLiteral("engine_unavailable");
    return out;
   }
   ValuePtr inVal(api, rawInVal);
-  const char* inNames[] = {recInName.c_str()};
-  const char* outNames[] = {recOutName.c_str()};
+  RunOptionsPtr probeRunOpts;
+  {
+   OrtRunOptions* rawRun = nullptr;
+   if (checkStatus(api, api->CreateRunOptions(&rawRun)) && rawRun) {
+    probeRunOpts.reset(api, rawRun);
+   }
+  }
+  const char* inNames[] = {recPrep.recInName.c_str()};
+  const char* outNames[] = {recPrep.recOutName.c_str()};
   const OrtValue* inVals[] = {inVal.get()};
   OrtValue* rawOutVal = nullptr;
-  if (!checkStatus(api, api->Run(recSession.get(), nullptr, inNames, inVals, 1, outNames, 1, &rawOutVal)) || !rawOutVal) {
+  if (!checkStatus(api, api->Run(recPrep.recSession.get(), probeRunOpts.get(), inNames, inVals, 1, outNames, 1, &rawOutVal)) || !rawOutVal) {
    out.error = QStringLiteral("engine_unavailable");
    return out;
   }
@@ -1949,24 +2288,92 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
   return out;
  }
 
+ // Flatten all crops (including ultra-wide line chunks) into independent tasks
+ // so LPT multi-worker execution schedules widest crops first while final
+ // stitching and line assembly remain 100% deterministic in reading order.
+ struct RecChunkTask {
+  int boxIndex = 0;
+  int chunkIndex = 0;
+  QRect cropRect;
+  double cropOffsetX = 0.0;
+  double stitchX = 0.0;
+  int contentW = 0;
+  int inputW = 0;
+  int drawW = 0;
+ };
+ struct BoxSlot {
+  QRect cropRect;
+  size_t firstTask = 0;
+  size_t taskCount = 0;
+ };
+
+ std::vector<BoxSlot> boxSlots;
+ boxSlots.reserve(size_t(boxes.size()));
+ std::vector<RecChunkTask> tasks;
+ tasks.reserve(size_t(boxes.size()));
+
+ for (int bi = 0; bi < boxes.size(); ++bi) {
+  const QRect cropRect = boxes[bi].rect.intersected(QRect(0, 0, image.width, image.height));
+  if (cropRect.isEmpty()) continue;
+
+  BoxSlot slot;
+  slot.cropRect = cropRect;
+  slot.firstTask = tasks.size();
+
+  const int targetW = std::max(1, int(std::ceil(double(cropRect.width()) * double(recH) / double(cropRect.height()))));
+  if (targetW <= recMaxW) {
+   const int inputW = std::max(recMinW, std::min(targetW, recMaxW));
+   const int drawW = std::min(targetW, inputW);
+   tasks.push_back({int(boxSlots.size()), 0, cropRect, 0.0, 0.0, targetW, inputW, drawW});
+  } else {
+   const int chunkSrcW = std::max(cropRect.height(), int(std::floor(double(recMaxW) * double(cropRect.height()) / double(recH))));
+   const int overlapSrcW = std::clamp(2 * cropRect.height(), 16, std::max(16, chunkSrcW / 4));
+   int x = 0;
+   int prevChunkEnd = 0;
+   int chunkIdx = 0;
+   while (x < cropRect.width()) {
+    const int xEnd = std::min(cropRect.width(), x + chunkSrcW);
+    const QRect chunkRect(cropRect.x() + x, cropRect.y(), xEnd - x, cropRect.height());
+    const int contentW = std::max(1, int(std::ceil(double(chunkRect.width()) * double(recH) / double(chunkRect.height()))));
+    const int inputW = std::max(recMinW, std::min(contentW, recMaxW));
+    const int drawW = std::min(contentW, inputW);
+    const double stitchX = chunkIdx > 0 ? 0.5 * (double(x) + double(prevChunkEnd)) : 0.0;
+    tasks.push_back({int(boxSlots.size()), chunkIdx, chunkRect, double(x), stitchX, contentW, inputW, drawW});
+    prevChunkEnd = xEnd;
+    ++chunkIdx;
+    if (xEnd >= cropRect.width()) break;
+    x = std::max(x + 1, xEnd - overlapSrcW);
+   }
+  }
+  slot.taskCount = tasks.size() - slot.firstTask;
+  boxSlots.push_back(slot);
+ }
+
  const std::array<float, 3> recScaleBgr{1.0f / 127.5f, 1.0f / 127.5f, 1.0f / 127.5f};
  const std::array<float, 3> recBiasBgr{-1.0f, -1.0f, -1.0f};
- std::vector<float> recInput;
 
- auto runRecCrop = [&](const QRect& cropRect, double cropOffsetX, QList<PaddleSpanToken>& spansOut, bool& modelError) {
+ std::vector<QList<PaddleSpanToken>> taskSpans(tasks.size());
+ std::vector<uint8_t> taskDone(tasks.size(), 0);
+ const int numWorkers = (recPrep.useSharedSession && tasks.size() > 1)
+                            ? std::min<int>(workerCount, int(tasks.size()))
+                            : 1;
+ const bool releaseInRec = releaseColourPages && numWorkers == 1;
+
+ auto runRecTask = [&](const RecChunkTask& task,
+                       std::vector<float>& recInput,
+                       OrtRunOptions* runOpts,
+                       QList<PaddleSpanToken>& spansOut,
+                       bool& modelError) {
   modelError = false;
   spansOut.clear();
-  if (cropRect.isEmpty()) return;
+  if (task.cropRect.isEmpty()) return;
 
-  const int contentW = std::max(1, int(std::ceil(double(cropRect.width()) * double(recH) / double(cropRect.height()))));
-  const int inputW = std::max(recMinW, std::min(contentW, recMaxW));
-  const int drawW = std::min(contentW, inputW);
+  resizeBilinearToNchw(image, jobOpts.colour, task.cropRect, task.drawW, recH, task.inputW,
+                       recScaleBgr, recBiasBgr, 0.0f, maskedCodes, recInput, releaseInRec);
 
-  resizeBilinearToNchw(image, jobOpts.colour, cropRect, drawW, recH, inputW, recScaleBgr, recBiasBgr, 0.0f, maskedCodes, recInput, releaseColourPages);
-
-  const std::array<int64_t, 4> inShape{1, 3, int64_t(recH), int64_t(inputW)};
+  const std::array<int64_t, 4> inShape{1, 3, int64_t(recH), int64_t(task.inputW)};
   OrtValue* rawInVal = nullptr;
-  if (!checkStatus(api, api->CreateTensorWithDataAsOrtValue(recCtx.memInfo.get(), recInput.data(), recInput.size() * sizeof(float),
+  if (!checkStatus(api, api->CreateTensorWithDataAsOrtValue(warm->ortCtx.memInfo.get(), recInput.data(), recInput.size() * sizeof(float),
                                                            inShape.data(), inShape.size(), ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &rawInVal)) ||
       !rawInVal) {
    modelError = true;
@@ -1974,11 +2381,11 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
   }
   ValuePtr inVal(api, rawInVal);
 
-  const char* inNames[] = {recInName.c_str()};
-  const char* outNames[] = {recOutName.c_str()};
+  const char* inNames[] = {recPrep.recInName.c_str()};
+  const char* outNames[] = {recPrep.recOutName.c_str()};
   const OrtValue* inVals[] = {inVal.get()};
   OrtValue* rawOutVal = nullptr;
-  if (!checkStatus(api, api->Run(recSession.get(), nullptr, inNames, inVals, 1, outNames, 1, &rawOutVal)) || !rawOutVal) {
+  if (!checkStatus(api, api->Run(recPrep.recSession.get(), runOpts, inNames, inVals, 1, outNames, 1, &rawOutVal)) || !rawOutVal) {
    modelError = true;
    return;
   }
@@ -2019,73 +2426,160 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
   }
 
   const auto tokens = paddle::decodeCtcGreedy(outPtr, int(timesteps), int(numClasses), vocab);
-  spansOut = paddle::tokensToCropSpans(tokens, int(timesteps), inputW, drawW, cropRect.width(), cropOffsetX);
+  spansOut = paddle::tokensToCropSpans(tokens, int(timesteps), task.inputW, task.drawW, task.cropRect.width(), task.cropOffsetX);
  };
 
- // Group horizontally adjacent boxes on the same visual row into shared Line objects
- // so copiedText(), placeEmoji(), and joinUrls() work seamlessly across adjacent boxes.
+ bool anyModelError = false;
+ if (numWorkers > 1) {
+  // Longest-Processing-Time-first (widest crop first) dynamic work queue.
+  std::vector<size_t> order(tasks.size());
+  for (size_t i = 0; i < tasks.size(); ++i) order[i] = i;
+  std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+   return tasks[a].inputW > tasks[b].inputW;
+  });
+
+  // Allocate one dedicated OrtRunOptions per worker slot before spawning threads
+  // so any worker hitting the budget deadline can terminate sibling Run() calls.
+  std::vector<RunOptionsPtr> workerRunOpts(static_cast<size_t>(numWorkers));
+  for (int w = 0; w < numWorkers; ++w) {
+   OrtRunOptions* rawRun = nullptr;
+   if (checkStatus(api, api->CreateRunOptions(&rawRun)) && rawRun) {
+    workerRunOpts[size_t(w)].reset(api, rawRun);
+   }
+  }
+
+  std::atomic<size_t> nextOrder{0};
+  std::atomic<bool> stopFlag{false};
+  std::atomic<bool> truncatedFlag{false};
+  std::atomic<bool> modelErrorFlag{false};
+
+  const auto terminateAllRuns = [&] {
+   for (int w = 0; w < numWorkers; ++w) {
+    if (workerRunOpts[size_t(w)]) {
+     (void)checkStatus(api, api->RunOptionsSetTerminate(workerRunOpts[size_t(w)].get()));
+    }
+   }
+  };
+
+  const auto workerLoop = [&](int workerId) {
+   std::vector<float> recInput;
+   OrtRunOptions* runOpts = workerRunOpts[size_t(workerId)].get();
+   while (!stopFlag.load(std::memory_order_acquire)) {
+    if (budgetExpired(jobOpts.budgetMs, input.startedAt)) {
+     truncatedFlag.store(true, std::memory_order_release);
+     stopFlag.store(true, std::memory_order_release);
+     terminateAllRuns();
+     break;
+    }
+    const size_t pos = nextOrder.fetch_add(1, std::memory_order_relaxed);
+    if (pos >= order.size()) break;
+    const size_t taskIdx = order[pos];
+    bool err = false;
+    runRecTask(tasks[taskIdx], recInput, runOpts, taskSpans[taskIdx], err);
+    if (err) {
+     if (truncatedFlag.load(std::memory_order_acquire) || budgetExpired(jobOpts.budgetMs, input.startedAt)) {
+      truncatedFlag.store(true, std::memory_order_release);
+      stopFlag.store(true, std::memory_order_release);
+      terminateAllRuns();
+     } else {
+      modelErrorFlag.store(true, std::memory_order_release);
+      stopFlag.store(true, std::memory_order_release);
+      terminateAllRuns();
+     }
+     break;
+    }
+    taskDone[taskIdx] = 1;
+   }
+  };
+
+  std::vector<std::thread> workers;
+  workers.reserve(size_t(numWorkers - 1));
+  struct WorkerJoiner {
+   std::vector<std::thread>& list;
+   ~WorkerJoiner() {
+    for (auto& t : list) {
+     if (t.joinable()) t.join();
+    }
+   }
+  } joinWorkers{workers};
+
+  for (int w = 1; w < numWorkers; ++w) {
+   try {
+    workers.emplace_back(workerLoop, w);
+   } catch (const std::system_error&) {
+    break;
+   }
+  }
+  workerLoop(0);
+  for (auto& t : workers) {
+   if (t.joinable()) t.join();
+  }
+  workers.clear();
+
+  if (truncatedFlag.load(std::memory_order_acquire)) out.truncated = true;
+  anyModelError = modelErrorFlag.load(std::memory_order_acquire);
+ } else {
+  std::vector<float> recInput;
+  RunOptionsPtr runOpts;
+  {
+   OrtRunOptions* rawRun = nullptr;
+   if (checkStatus(api, api->CreateRunOptions(&rawRun)) && rawRun) {
+    runOpts.reset(api, rawRun);
+   }
+  }
+  for (size_t i = 0; i < tasks.size(); ++i) {
+   if (budgetExpired(jobOpts.budgetMs, input.startedAt)) {
+    out.truncated = true;
+    break;
+   }
+   bool err = false;
+   runRecTask(tasks[i], recInput, runOpts.get(), taskSpans[i], err);
+   if (err) {
+    anyModelError = true;
+    break;
+   }
+   taskDone[i] = 1;
+  }
+ }
+
+ if (anyModelError) {
+  out.error = QStringLiteral("engine_unavailable");
+  return out;
+ }
+
+ // 6. Deterministically stitch chunks and group horizontally adjacent boxes on
+ //    the same visual row into shared Line objects in reading order.
  int currentLineIdx = -1;
  int currentBlock = 0;
  QRect currentLineRect;
 
- for (const auto& box : std::as_const(boxes)) {
-  if (budgetExpired(jobOpts.budgetMs, input.startedAt)) {
-   out.truncated = true;
-   break;
-  }
-
-  const QRect cropRect = box.rect.intersected(QRect(0, 0, image.width, image.height));
-  if (cropRect.isEmpty()) continue;
-
-  const int targetW = std::max(1, int(std::ceil(double(cropRect.width()) * double(recH) / double(cropRect.height()))));
+ for (const auto& slot : boxSlots) {
   QList<PaddleSpanToken> lineSpans;
-  bool modelError = false;
-
-  if (targetW <= recMaxW) {
-   runRecCrop(cropRect, 0.0, lineSpans, modelError);
-   if (modelError) {
-    out.error = QStringLiteral("engine_unavailable");
-    return out;
+  bool anyChunkDone = false;
+  for (size_t k = 0; k < slot.taskCount; ++k) {
+   const size_t ti = slot.firstTask + k;
+   if (!taskDone[ti]) {
+    out.truncated = true;
+    continue;
    }
-  } else {
-   // Ultra-wide line chunking with overlap and midpoint stitch.
-   const int chunkSrcW = std::max(cropRect.height(), int(std::floor(double(recMaxW) * double(cropRect.height()) / double(recH))));
-   const int overlapSrcW = std::clamp(2 * cropRect.height(), 16, std::max(16, chunkSrcW / 4));
-   int x = 0;
-   int prevChunkEnd = 0;
-   while (x < cropRect.width()) {
-    if (budgetExpired(jobOpts.budgetMs, input.startedAt)) {
-     out.truncated = true;
-     break;
+   anyChunkDone = true;
+   if (lineSpans.isEmpty()) {
+    lineSpans = std::move(taskSpans[ti]);
+   } else {
+    const double stitchX = tasks[ti].stitchX;
+    while (!lineSpans.isEmpty() && 0.5 * (lineSpans.last().x0 + lineSpans.last().x1) >= stitchX) {
+     lineSpans.removeLast();
     }
-    const int xEnd = std::min(cropRect.width(), x + chunkSrcW);
-    const QRect chunkRect(cropRect.x() + x, cropRect.y(), xEnd - x, cropRect.height());
-    QList<PaddleSpanToken> chunkSpans;
-    runRecCrop(chunkRect, double(x), chunkSpans, modelError);
-    if (modelError) {
-     out.error = QStringLiteral("engine_unavailable");
-     return out;
-    }
-    if (x == 0) {
-     lineSpans = std::move(chunkSpans);
-    } else {
-     const double stitchX = 0.5 * (double(x) + double(prevChunkEnd));
-     while (!lineSpans.isEmpty() && 0.5 * (lineSpans.last().x0 + lineSpans.last().x1) >= stitchX) {
-      lineSpans.removeLast();
-     }
-     for (auto& sp : chunkSpans) {
-      if (0.5 * (sp.x0 + sp.x1) >= stitchX) {
-       lineSpans.append(std::move(sp));
-      }
+    for (auto& sp : taskSpans[ti]) {
+     if (0.5 * (sp.x0 + sp.x1) >= stitchX) {
+      lineSpans.append(std::move(sp));
      }
     }
-    prevChunkEnd = xEnd;
-    if (xEnd >= cropRect.width()) break;
-    x = std::max(x + 1, xEnd - overlapSrcW);
    }
   }
+  if (!anyChunkDone) continue;
 
-  // Decide whether this box continues the previous visual Line or starts a new Line/block.
+  const QRect& cropRect = slot.cropRect;
   bool sameVisualLine = false;
   if (currentLineIdx >= 0) {
    const int overlapY = std::min(currentLineRect.bottom(), cropRect.bottom()) - std::max(currentLineRect.top(), cropRect.top()) + 1;

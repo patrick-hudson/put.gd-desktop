@@ -34,7 +34,7 @@ sys.path.insert(0, str(HERE))
 ALL = ['email', 'phone', 'ip', 'card', 'key', 'name', 'list']
 CHECK = ['card', 'key', 'list']  # the upload check's default kinds (all on warn: one pass)
 TERMS = ['Falcon Ridge', 'ACME-4471']
-DRIVER_SOURCES = ['editor/QuickRedact.cpp', 'editor/TextLayer.cpp', 'core/TextJob.cpp', 'core/TextJobProtocol.cpp', 'core/HelperFiles.cpp', 'ipc/UiControl.cpp']
+DRIVER_SOURCES = ['editor/QuickRedact.cpp', 'editor/TextLayer.cpp', 'core/TextJob.cpp', 'core/TextJobProtocol.cpp', 'core/PaddleModel.cpp', 'core/HelperFiles.cpp', 'ipc/UiControl.cpp']
 
 
 # ----------------------------------------------------------------------------------- build
@@ -266,7 +266,11 @@ def run(args):
     todo = [m for m in labels if m['id'] not in ok | gave_up]
     print(f'{len(todo)} scenes to run, {len(labels) - len(todo)} done or given up', flush=True)
     env = dict(os.environ, QT_QPA_PLATFORM='offscreen')
-    cmd = [args.driver, '--helper', args.helper, '--build-json', args.build_json] + sum((['--data', d] for d in args.data), [])
+    cmd = [args.driver, '--helper', args.helper, '--build-json', args.build_json] + sum((['--data', d] for d in (args.data or [])), [])
+    if args.engine:
+        cmd.extend(['--engine', args.engine])
+    if args.model_dir:
+        cmd.extend(['--model-dir', args.model_dir])
     # #1981: the script check, as the product runs it when no language was chosen.
     if args.detect:
         cmd.append('--detect')
@@ -593,7 +597,9 @@ def main():
     u.add_argument('--driver', required=True)
     u.add_argument('--helper', required=True)
     u.add_argument('--build-json', required=True)
-    u.add_argument('--data', action='append', required=True)
+    u.add_argument('--data', action='append', default=[])
+    u.add_argument('--engine', help='OCR engine name passed to driver (e.g. paddle)')
+    u.add_argument('--model-dir', help='OCR model directory passed to driver')
     u.add_argument('--jobs', type=positive, default=4)
     u.add_argument('--batch', type=positive, default=10)
     u.add_argument('--retries', type=int, default=1, help='times a scene with no result is run again (default 1)')

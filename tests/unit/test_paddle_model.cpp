@@ -1,4 +1,4 @@
-// Pinned PP-OCRv5 Mobile English model pack metadata, path safety, integrity
+// Pinned PP-OCRv6 Tiny model pack metadata, path safety, integrity
 // inspection and removal (#2364).
 #include "core/PaddleModel.h"
 #include <QCryptographicHash>
@@ -63,9 +63,17 @@ class PaddleModelTest final : public QObject {
 private slots:
  void defaultPackIsCommitPinnedHttpsWithValidDigests() {
   const auto& pack = paddleModel::defaultPack();
-  QCOMPARE(pack.id, QStringLiteral("ppocrv5-mobile-en"));
+  QCOMPARE(pack.id, QStringLiteral("ppocrv6-tiny"));
+  QCOMPARE(pack.name, QStringLiteral("PP-OCRv6 Tiny"));
   QCOMPARE(pack.license, QStringLiteral("Apache-2.0"));
-  QCOMPARE(pack.languages, QStringList({QStringLiteral("eng")}));
+  QVERIFY(pack.languages.contains(QStringLiteral("eng")));
+  QVERIFY(pack.languages.contains(QStringLiteral("chi_sim")));
+  QVERIFY(pack.languages.contains(QStringLiteral("deu")));
+  QVERIFY(pack.languages.contains(QStringLiteral("fra")));
+  // Uncovered scripts absent from the 6,904-char dict must never be claimed.
+  for (const auto& absent : {"rus", "ukr", "ara", "heb", "jpn", "kor", "ell", "hin", "tha", "vie", "chi_tra"}) {
+   QVERIFY2(!pack.languages.contains(QLatin1String(absent)), absent);
+  }
   QCOMPARE(pack.files.size(), 4);
   QStringList names;
   const QRegularExpression hex64(QStringLiteral("^[0-9a-f]{64}$"));
@@ -87,7 +95,7 @@ private slots:
   QCOMPARE(pack.totalBytes(), sum);
   QVERIFY(names.contains("det.onnx"));
   QVERIFY(names.contains("rec.onnx"));
-  QVERIFY(names.contains("ppocrv5_en_dict.txt"));
+  QVERIFY(names.contains("ppocrv6_rec.yml"));
   QVERIFY(names.contains("LICENSE"));
  }
 
@@ -338,6 +346,54 @@ private slots:
   QVERIFY(paddleModel::remove(dir, err, &existed, pack));
   QVERIFY(!err);
   QVERIFY(!existed);
+ }
+
+ void retiredV5PackUpgradesAndDeletesCleanlyWhileRefusingUserFiles() {
+  QTemporaryDir root;
+  const auto& v6Pack = paddleModel::defaultPack();
+  const auto dir = root.filePath("models/paddleocr");
+  QVERIFY(QDir().mkpath(dir));
+  const auto writeFile = [&](const QString& path, const QByteArray& bytes) {
+   QFile f(path);
+   QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+   QCOMPARE(f.write(bytes), bytes.size());
+  };
+  writeFile(QDir(dir).filePath("det.onnx"), QByteArray("old-v5-det"));
+  writeFile(QDir(dir).filePath("rec.onnx"), QByteArray("old-v5-rec"));
+  writeFile(QDir(dir).filePath("ppocrv5_en_dict.txt"), QByteArray("a\nb\n"));
+  writeFile(QDir(dir).filePath("LICENSE"), QByteArray("Apache-2.0\n"));
+  writeFile(QDir(dir).filePath(QString::fromLatin1(paddleModel::ownerSentinel)), QByteArray("ppocrv5-mobile-en\n"));
+
+  // inspect() marks a prior v5 install as corrupt + outdated_pack (never unsafe).
+  const auto st = paddleModel::inspect(dir, false, v6Pack);
+  QCOMPARE(st.state, QStringLiteral("corrupt"));
+  QCOMPARE(st.error, QStringLiteral("outdated_pack"));
+  QVERIFY(!st.installed);
+  QVERIFY(st.directoryExists);
+
+  // Stale v5 staging directory with v5 owner sentinel is cleaned cleanly.
+  const auto staleV5 = root.filePath(QStringLiteral("models/") + QString::fromLatin1(paddleModel::stagingPrefix) + "paddleocr-0123456789ab");
+  QVERIFY(QDir().mkpath(staleV5));
+  writeFile(QDir(staleV5).filePath(QString::fromLatin1(paddleModel::ownerSentinel)), QByteArray("ppocrv5-mobile-en\n"));
+  writeFile(QDir(staleV5).filePath("ppocrv5_en_dict.txt.part"), QByteArray("partial"));
+  paddleModel::cleanStaleStaging(dir, v6Pack);
+  QVERIFY(!QFileInfo::exists(staleV5));
+
+  // Arbitrary user files inside a v5 directory are STILL strictly refused.
+  const auto userNote = QDir(dir).filePath("user-notes.txt");
+  writeFile(userNote, QByteArray("keep me"));
+  Error err;
+  QVERIFY(!paddleModel::remove(dir, err, nullptr, v6Pack));
+  QCOMPARE(err.code, QStringLiteral("ocr_model_unsafe"));
+  QVERIFY(QFileInfo::exists(userNote));
+  QVERIFY(QFile::remove(userNote));
+
+  // Clean v5 directory deletes cleanly without unexpected-file errors.
+  bool existed = false;
+  err = {};
+  QVERIFY2(paddleModel::remove(dir, err, &existed, v6Pack), qPrintable(err.code + ": " + err.message));
+  QVERIFY(existed);
+  QVERIFY(!QFileInfo::exists(dir));
  }
 };
 

@@ -320,13 +320,13 @@ class TextHelperProtocolSchema(unittest.TestCase):
         validate_def('text.deleteModel.params', {}, True)
 
         pack = {
-            'id': 'ppocrv5-mobile-en',
-            'name': 'PP-OCRv5 Mobile English',
+            'id': 'ppocrv6-tiny',
+            'name': 'PP-OCRv6 Tiny',
             'license': 'Apache-2.0',
-            'languages': ['eng'],
-            'totalBytes': 12687733,
+            'languages': ['chi_sim', 'deu', 'eng', 'fra'],
+            'totalBytes': 6310176,
             'files': [
-                {'name': 'det.onnx', 'bytes': 4826518, 'sha256': 'a' * 64},
+                {'name': 'det.onnx', 'bytes': 1780590, 'sha256': 'a' * 64},
             ],
         }
         base_paddle = {
@@ -334,14 +334,14 @@ class TextHelperProtocolSchema(unittest.TestCase):
             'available': True,
             'pack': pack,
             'ort': {'available': True, 'probed': True, 'hint': 'Install onnxruntime', 'version': '1.26.0'},
-            'model': {'state': 'installed', 'installed': True, 'verified': True, 'bytes': 12687733, 'totalBytes': 12687733, 'missingFiles': [], 'invalidFiles': []},
-            'download': {'state': 'installed', 'running': False, 'phase': 'done', 'bytes': 12687733, 'total': 12687733},
+            'model': {'state': 'installed', 'installed': True, 'verified': True, 'bytes': 6310176, 'totalBytes': 6310176, 'missingFiles': [], 'invalidFiles': []},
+            'download': {'state': 'installed', 'running': False, 'phase': 'done', 'bytes': 6310176, 'total': 6310176},
         }
         # Representative verified, downloading, cancelled, failed and deleted responses.
-        validate_def('text.downloadModel.result', {**base_paddle, 'available': False, 'download': {'state': 'running', 'running': True, 'phase': 'downloading', 'file': 'det.onnx', 'bytes': 1024, 'total': 12687733, 'fileIndex': 0, 'fileCount': 4}}, True)
-        validate_def('text.cancelModelDownload.result', {**base_paddle, 'available': False, 'download': {'state': 'cancelled', 'running': False, 'phase': 'cancelled', 'bytes': 1024, 'total': 12687733}}, True)
-        validate_def('text.downloadModel.result', {**base_paddle, 'available': False, 'download': {'state': 'failed', 'running': False, 'phase': 'failed', 'bytes': 0, 'total': 12687733, 'error': {'code': 'ocr_model_download_failed', 'message': 'Failed', 'details': {}}}}, True)
-        validate_def('text.deleteModel.result', {**base_paddle, 'available': False, 'removed': True, 'model': {'state': 'missing', 'installed': False, 'verified': False, 'bytes': 0, 'totalBytes': 12687733, 'missingFiles': ['det.onnx'], 'invalidFiles': []}}, True)
+        validate_def('text.downloadModel.result', {**base_paddle, 'available': False, 'download': {'state': 'running', 'running': True, 'phase': 'downloading', 'file': 'det.onnx', 'bytes': 1024, 'total': 6310176, 'fileIndex': 0, 'fileCount': 4}}, True)
+        validate_def('text.cancelModelDownload.result', {**base_paddle, 'available': False, 'download': {'state': 'cancelled', 'running': False, 'phase': 'cancelled', 'bytes': 1024, 'total': 6310176}}, True)
+        validate_def('text.downloadModel.result', {**base_paddle, 'available': False, 'download': {'state': 'failed', 'running': False, 'phase': 'failed', 'bytes': 0, 'total': 6310176, 'error': {'code': 'ocr_model_download_failed', 'message': 'Failed', 'details': {}}}}, True)
+        validate_def('text.deleteModel.result', {**base_paddle, 'available': False, 'removed': True, 'model': {'state': 'missing', 'installed': False, 'verified': False, 'bytes': 0, 'totalBytes': 6310176, 'missingFiles': ['det.onnx'], 'invalidFiles': []}}, True)
         validate_def('text.deleteModel.result', base_paddle, False)  # missing required `removed`
         sources = {s: {'available': True} for s in ('region', 'window', 'monitor', 'desktop', 'clipboard', 'file', 'history')}
         validate_def('text.status.result', {

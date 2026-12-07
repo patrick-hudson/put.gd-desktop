@@ -196,7 +196,9 @@ TextResult TextJob::recognize(QImage image,const Options& options,Error& error,C
     if(status.error==QLatin1String("reader_lock_busy")||status.error==QLatin1String("reader_lock_changed")||status.error==QLatin1String("cancelled"))return {};
     if(!status.installed){
      error.details[QStringLiteral("reason")]=status.state==QLatin1String("missing")?QStringLiteral("model_missing"):status.state==QLatin1String("unsafe")?QStringLiteral("model_unsafe"):QStringLiteral("model_corrupt");
-     error.message=status.state==QLatin1String("corrupt")
+     error.message=status.state==QLatin1String("corrupt")&&status.error==QLatin1String("outdated_pack")
+      ?QStringLiteral("An older PaddleOCR model pack is installed. Download the updated model in Settings → Text & redaction, or switch to Tesseract.")
+      :status.state==QLatin1String("corrupt")
       ?QStringLiteral("The PaddleOCR model files are incomplete or damaged. Download them again in Settings → Text & redaction, or switch to Tesseract.")
       :status.state==QLatin1String("unsafe")
       ?QStringLiteral("The PaddleOCR model folder failed safety checks. Check ~/.local/share/putgd/models/paddleocr, or switch to Tesseract.")
@@ -206,7 +208,7 @@ TextResult TextJob::recognize(QImage image,const Options& options,Error& error,C
     }
    }else if(error.code==QLatin1String("language_unavailable")){
     error.details[QStringLiteral("engine")]=QStringLiteral("paddle");
-    error.message=QStringLiteral("PaddleOCR's English model pack does not support this language. Switch to Tesseract for other languages.");
+    error.message=QStringLiteral("PaddleOCR's model pack does not support this language. Switch to Tesseract for other languages.");
    }
   }
   return {};

@@ -1,11 +1,12 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 
-// Single source of truth for the pinned PP-OCRv5 Mobile English model pack
-// (#2364). Header-only with zero QtNetwork/OpenSSL/ORT dependencies so both
-// putgd_core (downloader/status) and putgd-ocr (confined inference) enforce the
-// exact same filenames, byte sizes and SHA-256 digests.
+// Single source of truth for the pinned PP-OCRv6 Tiny model pack (#2364).
+// Header-only with zero QtNetwork/OpenSSL/ORT dependencies so putgd_core
+// (downloader/status/protocol) and putgd-ocr (confined inference) enforce the
+// exact same filenames, byte sizes, SHA-256 digests and language coverage.
 namespace putgd::paddleManifest {
 
 struct Entry {
@@ -15,29 +16,64 @@ struct Entry {
  const char* sha256;
 };
 
-inline constexpr char packId[] = "ppocrv5-mobile-en";
-inline constexpr char packName[] = "PP-OCRv5 Mobile English";
+inline constexpr char packId[] = "ppocrv6-tiny";
+inline constexpr char packName[] = "PP-OCRv6 Tiny";
 inline constexpr char packLicense[] = "Apache-2.0";
+inline constexpr char dictFileName[] = "ppocrv6_rec.yml";
 inline constexpr char ownerSentinel[] = ".putgd-pack-owner";
+
+// Previous put.gd-managed pack IDs and pack-exclusive filenames so upgrades
+// and deletion from earlier installs never trip unexpected-file safety refusals.
+inline constexpr const char* retiredPackIds[] = {
+ "ppocrv5-mobile-en",
+};
+inline constexpr std::size_t retiredPackIdCount = sizeof(retiredPackIds) / sizeof(retiredPackIds[0]);
+
+inline constexpr const char* retiredFileNames[] = {
+ "ppocrv5_en_dict.txt",
+};
+inline constexpr std::size_t retiredFileNameCount = sizeof(retiredFileNames) / sizeof(retiredFileNames[0]);
+
+// Tesseract-style language codes genuinely covered by PP-OCRv6 Tiny's 6,904-char
+// dictionary (English, Simplified Chinese, and Latin-script languages whose
+// alphabets are present in ASCII + Latin-1 + Latin Extended-A). Scripts absent
+// or incomplete in the dictionary (Cyrillic, Arabic, Hebrew, Greek prose,
+// Korean, Japanese kana, Indic/SE Asian, Traditional Chinese, Romanian comma-
+// below, Azerbaijani, Vietnamese) are intentionally excluded.
+inline constexpr const char* supportedLanguages[] = {
+ "afr", "cat", "ces", "chi_sim", "cym", "dan", "deu", "eng", "est",
+ "eus", "fin", "fra", "gle", "glg", "hrv", "hun", "ind", "isl", "ita",
+ "lav", "lit", "mlt", "msa", "nld", "nor", "pol", "por", "slk", "slv",
+ "spa", "sqi", "swa", "swe", "tur", "uzb",
+};
+inline constexpr std::size_t supportedLanguageCount = sizeof(supportedLanguages) / sizeof(supportedLanguages[0]);
+
+inline bool supportsLanguage(const char* id) {
+ if (!id || !*id) return false;
+ for (std::size_t i = 0; i < supportedLanguageCount; ++i) {
+  if (std::strcmp(supportedLanguages[i], id) == 0) return true;
+ }
+ return false;
+}
 
 inline constexpr Entry entries[] = {
  {
   "det.onnx",
-  "https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx/resolve/e6f4fa85f00e168c862bc462aebca69eef9b3d3d/inference.onnx",
-  4826518,
-  "a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d",
+  "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx/resolve/2ba1506c0380b8f0b03dd142459aac66d4421f6c/inference.onnx",
+  1780590,
+  "193bab7a04fca699a6c82e6abb5b81bdb28177f0abd4062552b04908dafb19f8",
  },
  {
   "rec.onnx",
-  "https://huggingface.co/PaddlePaddle/en_PP-OCRv5_mobile_rec_onnx/resolve/3fafbc3b5dcf93dd72add9f48368be8a3a2cd33b/inference.onnx",
-  7848423,
-  "b5f833dfc5d0eb71da397b4efa06ebeee9b431b690a47d6af40d77d8eabc557f",
+  "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec_onnx/resolve/2612ab37152ae0a677521bae4e1e3d4fb4cf7c30/inference.onnx",
+  4462639,
+  "9ef676d6ed3c88256a2d92c640c44f25b0c40947e111b14b8be8f594091563e6",
  },
  {
-  "ppocrv5_en_dict.txt",
-  "https://raw.githubusercontent.com/PaddlePaddle/PaddleOCR/5cf92330404ea5860077b488557bdce2268e980e/ppocr/utils/dict/ppocrv5_en_dict.txt",
-  1416,
-  "e025a66d31f327ba0c232e03f407ae8d105e1e709e7ccb3f408aa778c24e70d6",
+  "ppocrv6_rec.yml",
+  "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec_onnx/resolve/2612ab37152ae0a677521bae4e1e3d4fb4cf7c30/inference.yml",
+  55571,
+  "66170210bad538e83fff3c4a3867e547d6bf20b50d64b20347c4b913f3034ea1",
  },
  {
   "LICENSE",

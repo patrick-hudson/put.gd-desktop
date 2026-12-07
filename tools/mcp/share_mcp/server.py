@@ -612,14 +612,14 @@ def create_server(adapter: CliAdapter) -> MCPServer:
 
     @server.tool(annotations=read)
     async def get_text_status(verify: bool = False) -> Json:
-        """Inspect text recognition engine and PaddleOCR model status: selected engine (tesseract or paddle), Tesseract languages, ONNX Runtime availability and version, PaddleOCR PP-OCRv5 Mobile English model installation/verification state, and any active model download progress. Set verify=True to verify installed model file SHA-256 digests."""
+        """Inspect text recognition engine and PaddleOCR model status: selected engine (tesseract or paddle), Tesseract languages, ONNX Runtime availability and version, PaddleOCR PP-OCRv6 Tiny model installation/verification state, and any active model download progress. Set verify=True to verify installed model file SHA-256 digests."""
         if type(verify) is not bool:
             return invalid()
         return await adapter.call('text.status', {'verify': True} if verify else {})
 
     @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=True))
     async def download_text_model() -> Json:
-        """Start an explicit on-demand download of the pinned Apache-2.0 PaddleOCR PP-OCRv5 Mobile English model pack (~12 MB) into the user's put.gd data directory, verifying exact byte sizes and SHA-256 digests before atomic installation. Follow progress with get_text_status."""
+        """Start an explicit on-demand download of the pinned Apache-2.0 PaddleOCR PP-OCRv6 Tiny model pack (~6 MB) into the user's put.gd data directory, verifying exact byte sizes and SHA-256 digests before atomic installation. Follow progress with get_text_status."""
         return await adapter.call('text.downloadModel', {})
 
     @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False))

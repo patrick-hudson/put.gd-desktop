@@ -103,8 +103,11 @@ QJsonObject TextService::capabilities(const QHash<QString,Error>& sourceErrors,c
     QStringLiteral("The PaddleOCR model folder failed safety checks. Check ~/.local/share/putgd/models/paddleocr, or switch to Tesseract."),
     {{QStringLiteral("engine"),QStringLiteral("paddle")},{QStringLiteral("reason"),QStringLiteral("model_unsafe")}}};
   }else if(modelState==QLatin1String("corrupt")){
+   const QString modelError=paddle["model"].toObject()["error"].toString();
    paddleError={QStringLiteral("engine_unavailable"),
-    QStringLiteral("The PaddleOCR model files are incomplete or damaged. Download them again in Settings → Text & redaction, or switch to Tesseract."),
+    modelError==QLatin1String("outdated_pack")
+     ?QStringLiteral("An older PaddleOCR model pack is installed. Download the updated model in Settings → Text & redaction, or switch to Tesseract.")
+     :QStringLiteral("The PaddleOCR model files are incomplete or damaged. Download them again in Settings → Text & redaction, or switch to Tesseract."),
     {{QStringLiteral("engine"),QStringLiteral("paddle")},{QStringLiteral("reason"),QStringLiteral("model_corrupt")}}};
   }else{
    paddleError={QStringLiteral("engine_unavailable"),
@@ -145,10 +148,11 @@ void TextService::recognize(Request request,JsonReply reply){
  // A language a caller names has to be supported by the selected engine; one from Settings may be skipped.
  if(!request.languages.isEmpty()){
   if(selectedEngine==QLatin1String("paddle")){
+   const QStringList& supported=ocrModels_?ocrModels_->pack().languages:paddleModel::defaultPack().languages;
    for(const auto& language:std::as_const(request.languages)){
-    if(language!=QLatin1String("eng")){
+    if(!supported.contains(language)){
      auto err=textjob::failure("language_unavailable",language);
-     err.message=QStringLiteral("PaddleOCR's English model pack does not support this language. Switch to Tesseract for other languages.");
+     err.message=QStringLiteral("PaddleOCR's model pack does not support this language. Switch to Tesseract for other languages.");
      err.details[QStringLiteral("engine")]=QStringLiteral("paddle");
      reply(err,{});return;
     }

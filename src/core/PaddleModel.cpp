@@ -184,6 +184,16 @@ QSet<QString> allowedPackNames(const Pack& pack, bool includeParts) {
   names.insert(f.fileName);
   if (includeParts) names.insert(f.fileName + QStringLiteral(".part"));
  }
+ // Allow clean atomic upgrade, deletion and stale-stage cleanup of retired
+ // put.gd-owned packs (e.g. PP-OCRv5 Mobile EN -> PP-OCRv6 Tiny) without
+ // relaxing unexpected-file protection for arbitrary user files.
+ if (pack.id == QLatin1String(paddleManifest::packId)) {
+  for (std::size_t i = 0; i < paddleManifest::retiredFileNameCount; ++i) {
+   const QString retired = QString::fromLatin1(paddleManifest::retiredFileNames[i]);
+   names.insert(retired);
+   if (includeParts) names.insert(retired + QStringLiteral(".part"));
+  }
+ }
  return names;
 }
 
@@ -204,7 +214,8 @@ bool validGeneratedStageName(const QString& name, const char* prefix, const QStr
  return isExactHex12(name.mid(expected.size()));
 }
 
-bool verifyOwnerSentinel(int dirFd, const Pack& pack) {
+bool readOwnerSentinelId(int dirFd, QByteArray& outId) {
+ outId.clear();
  ScopedFd sfd(::openat(dirFd, ownerSentinel, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK));
  if (sfd.fd < 0) return false;
  struct stat st{};
@@ -223,8 +234,22 @@ bool verifyOwnerSentinel(int dirFd, const Pack& pack) {
   total += n;
  }
  if (total != st.st_size) return false;
- const QByteArray content(buf, int(total));
- return content.trimmed() == pack.id.toUtf8();
+ outId = QByteArray(buf, int(total)).trimmed();
+ return !outId.isEmpty();
+}
+
+bool isRetiredPackId(const QByteArray& id) {
+ for (std::size_t i = 0; i < paddleManifest::retiredPackIdCount; ++i) {
+  if (id == paddleManifest::retiredPackIds[i]) return true;
+ }
+ return false;
+}
+
+bool verifyOwnerSentinel(int dirFd, const Pack& pack) {
+ QByteArray content;
+ if (!readOwnerSentinelId(dirFd, content)) return false;
+ if (content == pack.id.toUtf8()) return true;
+ return pack.id == QLatin1String(paddleManifest::packId) && isRetiredPackId(content);
 }
 
 // Safely remove ONLY manifest-owned files (and optional `.part` files + owner
@@ -483,7 +508,9 @@ const Pack& defaultPack() {
   p.id = QString::fromLatin1(paddleManifest::packId);
   p.name = QString::fromLatin1(paddleManifest::packName);
   p.license = QString::fromLatin1(paddleManifest::packLicense);
-  p.languages = {QStringLiteral("eng")};
+  for (std::size_t i = 0; i < paddleManifest::supportedLanguageCount; ++i) {
+   p.languages.append(QString::fromLatin1(paddleManifest::supportedLanguages[i]));
+  }
   for (std::size_t i = 0; i < paddleManifest::entryCount; ++i) {
    const auto& e = paddleManifest::entries[i];
    p.files.append(FileSpec{
@@ -1050,7 +1077,13 @@ Status inspect(const QString& directory,
   out.state = QStringLiteral("corrupt");
   out.installed = false;
   out.verified = false;
-  out.error = !out.invalidFiles.isEmpty() ? QStringLiteral("integrity_mismatch") : QStringLiteral("incomplete_pack");
+  QByteArray ownerId;
+  const bool retiredInstalled = pack.id == QLatin1String(paddleManifest::packId) &&
+                                readOwnerSentinelId(dirFd.fd, ownerId) &&
+                                isRetiredPackId(ownerId);
+  out.error = retiredInstalled        ? QStringLiteral("outdated_pack")
+              : !out.invalidFiles.isEmpty() ? QStringLiteral("integrity_mismatch")
+                                            : QStringLiteral("incomplete_pack");
  }
  return out;
 #endif

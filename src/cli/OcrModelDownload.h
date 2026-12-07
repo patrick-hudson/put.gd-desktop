@@ -30,7 +30,7 @@ struct OcrModelDownloadOptions {
 };
 
 // Download, verify SHA-256 + exact byte sizes, and atomically install the
-// pinned PP-OCRv5 Mobile English model pack into `options.modelDirectory`.
+// pinned PP-OCRv6 Tiny model pack into `options.modelDirectory`.
 // Streams progress events to `emitLine` and sets `error` on failure or cancel.
 QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
                              const std::function<void(const QJsonObject&)>& emitLine,

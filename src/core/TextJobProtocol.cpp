@@ -1,4 +1,5 @@
 #include "TextJobProtocol.h"
+#include "PaddleModelManifest.h"
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFileInfo>
@@ -398,7 +399,11 @@ PaddleAutomaticLanguages paddleAutomaticLanguages(const QString& locale){
   out.languages={QStringLiteral("eng")};
   return out;
  }
- out.nonEnglishLocale=true;
+ if(!mapped.isEmpty()&&paddleManifest::supportsLanguage(mapped.toLatin1().constData())){
+  out.languages={mapped,QStringLiteral("eng")};
+  return out;
+ }
+ out.uncoveredLocale=true;
  if(!mapped.isEmpty()){
   out.uncoveredId=mapped;
   const auto lang=QLocale::codeToLanguage(mapped.section('_',0,0));
