@@ -424,13 +424,30 @@ private slots:
    QCOMPARE(f.write(data), data.size());
   }
 
+  // Declare all callback-captured state for `service` BEFORE `service` and its
+  // RAII teardown guard (`joinBg`) so any early assertion failure shuts down
+  // `service` and joins background threads while captured locals remain alive
+  // (Sol R10 #1).
+  Error dlErr;
+  QJsonObject dlRes;
+  bool dlDone = false;
+  QJsonObject boundedRes;
+  bool boundedDone = false;
+  Error delErr;
+  QJsonObject delRes;
+  bool delDone = false;
+  Error dupErr;
+  bool dupDone = false;
+  Error cancelErr;
+  QJsonObject cancelRes;
+  bool cancelDone = false;
+  QList<QThread*> bgThreads;
+  std::atomic_int bgJobsRun{0};
   OcrModelService service(settings, okScript, {}, modelDir);
   service.setPack(pack);
   service.setOrtStatusForTesting(true, QStringLiteral("1.21.0"));
   // Sol R6 #1: exercise the real asynchronous background executor (separate
   // worker threads joined on teardown, matching OperationService::background).
-  QList<QThread*> bgThreads;
-  std::atomic_int bgJobsRun{0};
   service.setBackground([&](std::function<void()> work, std::function<void()> done) {
    QThread* t = QThread::create([&, work = std::move(work), done = std::move(done)] {
     bgJobsRun.fetch_add(1);
@@ -455,9 +472,6 @@ private slots:
   QCOMPARE(service.status()["model"].toObject()["state"].toString(), QStringLiteral("missing"));
 
   // Explicit download succeeds and runs post-install verification on the async executor.
-  Error dlErr;
-  QJsonObject dlRes;
-  bool dlDone = false;
   service.download([&](Error e, QJsonObject r) { dlErr = e; dlRes = r; dlDone = true; });
   PUTGD_TRY_VERIFY(dlDone);
   QVERIFY2(!dlErr, qPrintable(dlErr.code + ": " + dlErr.message));
@@ -475,8 +489,6 @@ private slots:
    QVERIFY2(fenceLock.acquire(modelDir, false, flErr), qPrintable(flErr.code));
    QVERIFY2(fenceLock.acquireReaderFence(flErr, 500), qPrintable(flErr.code));
    service.setVerifyLockTimeoutForTesting(80);
-   QJsonObject boundedRes;
-   bool boundedDone = false;
    service.inspectStatus(true, [&](Error, QJsonObject r) { boundedRes = r; boundedDone = true; });
    PUTGD_TRY_VERIFY(boundedDone);
    QCOMPARE(boundedRes["model"].toObject()["state"].toString(), QStringLiteral("unsafe"));
@@ -745,8 +757,8 @@ private slots:
 
   // Refuses deletion while busy.
   service.setBusy([] { return QStringLiteral("Wait for text recognition to finish before deleting the model."); });
-  Error delErr;
-  bool delDone = false;
+  delErr = {};
+  delDone = false;
   service.removeModel([&](Error e, QJsonObject) { delErr = e; delDone = true; });
   PUTGD_TRY_VERIFY(delDone);
   QCOMPARE(delErr.code, QStringLiteral("text_busy"));
@@ -755,8 +767,8 @@ private slots:
   // Clears busy and deletes cleanly.
   service.setBusy({});
   delErr = {};
+  delRes = {};
   delDone = false;
-  QJsonObject delRes;
   service.removeModel([&](Error e, QJsonObject r) { delErr = e; delRes = r; delDone = true; });
   PUTGD_TRY_VERIFY(delDone);
   QVERIFY2(!delErr, qPrintable(delErr.code + ": " + delErr.message));
@@ -779,16 +791,16 @@ private slots:
   QVERIFY(service.downloading());
 
   // Duplicate download while one is running is refused.
-  Error dupErr;
-  bool dupDone = false;
+  dupErr = {};
+  dupDone = false;
   service.download([&](Error e, QJsonObject) { dupErr = e; dupDone = true; });
   PUTGD_TRY_VERIFY(dupDone);
   QCOMPARE(dupErr.code, QStringLiteral("ocr_model_busy"));
 
   // Cancel terminates downloader cleanly.
-  Error cancelErr;
-  QJsonObject cancelRes;
-  bool cancelDone = false;
+  cancelErr = {};
+  cancelRes = {};
+  cancelDone = false;
   service.cancelDownload([&](Error e, QJsonObject r) { cancelErr = e; cancelRes = r; cancelDone = true; });
   PUTGD_TRY_VERIFY(cancelDone);
   QVERIFY2(!cancelErr, qPrintable(cancelErr.code + ": " + cancelErr.message));
@@ -988,7 +1000,16 @@ private slots:
       QThread::msleep(2);
      }
     };
-    QThread* inspector = QThread::create([&] {
+    QThread* inspector = nullptr;
+    const auto joinInspector = qScopeGuard([&] {
+     doneSwap.store(true);
+     if (inspector) {
+      inspector->wait();
+      delete inspector;
+      inspector = nullptr;
+     }
+    });
+    inspector = QThread::create([&] {
      // Phase 1: complete one verified inspection before reinstall starts, then
      // wait until publication holds the exclusive reader fence.
      const auto first = paddleModel::inspect(target, true, packV2);
@@ -1014,6 +1035,7 @@ private slots:
     doneSwap.store(true);
     inspector->wait();
     delete inspector;
+    inspector = nullptr;
     QVERIFY2(!reinstallErr, qPrintable(reinstallErr.code + ": " + reinstallErr.message));
     QVERIFY2(fenceContended.load(), "Expected kernel EWOULDBLOCK contention on reader fence during RENAME_EXCHANGE");
     QVERIFY(inspectCount.load() >= 2);
@@ -1206,6 +1228,10 @@ private slots:
    "exit 1\n");
   qputenv("LD_LIBRARY_PATH", "/tmp/should-not-leak-to-ort-probe");
   const auto restoreLd = qScopeGuard([] { qunsetenv("LD_LIBRARY_PATH"); });
+  // Sol R10 #2: declare callback-captured state before `probeSvc` so destructor
+  // shutdown draining pending probe waiters cannot touch destroyed locals.
+  QJsonObject rechecked;
+  bool recheckDone = false;
   OcrModelService probeSvc(settings, QStringLiteral("/bin/false"), probeScript, target);
   probeSvc.start();
   PUTGD_TRY_VERIFY(!probeSvc.ortAvailable() && probeSvc.status()["ort"].toObject()["probed"].toBool());
@@ -1216,8 +1242,6 @@ private slots:
    QVERIFY(f.open(QIODevice::WriteOnly));
    f.write("installed");
   }
-  QJsonObject rechecked;
-  bool recheckDone = false;
   probeSvc.inspectStatus(true, [&](Error, QJsonObject r) { rechecked = r; recheckDone = true; });
   PUTGD_TRY_VERIFY(recheckDone);
   QVERIFY(rechecked["ort"].toObject()["available"].toBool());
