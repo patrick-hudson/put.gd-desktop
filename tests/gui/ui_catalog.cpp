@@ -1357,6 +1357,12 @@ int main(int argc,char** argv){
    if(!waitUntil([&]{return window.settings()->flushAutosave()&&window.findChild<QPushButton*>("gdriveSignIn")->isVisible();}))return 2;
    destinationScroll->verticalScrollBar()->setValue(0);if(!save("settings-gdrive"))return 2;
   }
+  // #2359: the Dropbox form under Cloud drives.
+  {
+   provider->setCurrentIndex(provider->findData("dropbox"));
+   if(!waitUntil([&]{return window.settings()->flushAutosave()&&window.findChild<QPushButton*>("dropboxSignIn")->isVisible();}))return 2;
+   destinationScroll->verticalScrollBar()->setValue(0);if(!save("settings-dropbox"))return 2;
+  }
   provider->setCurrentIndex(provider->findData("s3"));if(!waitUntil([&]{return window.settings()->flushAutosave();}))return 2;
  }
  // #1361: the custom uploader form: new, filled from an imported .sxcu with its token

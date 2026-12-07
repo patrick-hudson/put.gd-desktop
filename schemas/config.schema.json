@@ -663,7 +663,8 @@
               "enum": [
                 "proton-drive",
                 "nextcloud",
-                "google-drive"
+                "google-drive",
+                "dropbox"
               ]
             }
           }
@@ -955,6 +956,22 @@
               "properties": {
                 "settings": {
                   "$ref": "#/$defs/googleDriveSettings"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "provider": {
+                  "const": "dropbox"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "settings": {
+                  "$ref": "#/$defs/dropboxSettings"
                 }
               }
             }
@@ -2242,6 +2259,76 @@
           "type": "boolean",
           "default": true,
           "description": "When true, uploads create a public read-only share link; when false, uploads stay private unless overridden in Save & share."
+        },
+        "connectTimeoutMs": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 120000,
+          "default": 10000
+        },
+        "requestTimeoutMs": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 3600000,
+          "default": 600000
+        }
+      }
+    },
+    "dropboxSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "apiUrl",
+        "accountId",
+        "accountName",
+        "folderPath",
+        "folderName",
+        "shareByDefault",
+        "connectTimeoutMs",
+        "requestTimeoutMs"
+      ],
+      "properties": {
+        "apiUrl": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 2048,
+          "default": "https://api.dropboxapi.com",
+          "description": "Dropbox API origin. Production accepts only https://api.dropboxapi.com; tests may use a literal loopback HTTP fixture."
+        },
+        "accountId": {
+          "type": "string",
+          "maxLength": 256,
+          "pattern": "^$|^[A-Za-z0-9:._@+-]{1,256}$",
+          "description": "Stable Dropbox account identifier (account_id, e.g. dbid:...) for account-change detection and credential binding."
+        },
+        "accountName": {
+          "type": "string",
+          "maxLength": 256,
+          "not": {
+            "pattern": "[\\u0000-\\u001F\\u007F]"
+          },
+          "description": "Display hint shown as Signed in as in Destinations; never a credential."
+        },
+        "folderPath": {
+          "type": "string",
+          "maxLength": 1024,
+          "not": {
+            "pattern": "[\\u0000-\\u001F\\u007F\\\\]"
+          },
+          "description": "Dropbox subfolder path inside the App folder (/Apps/put.gd), such as /Screenshots, or empty for the App folder root."
+        },
+        "folderName": {
+          "type": "string",
+          "maxLength": 255,
+          "not": {
+            "pattern": "[\\u0000-\\u001F\\u007F]"
+          },
+          "description": "Display hint for folderPath; uploads always target folderPath."
+        },
+        "shareByDefault": {
+          "type": "boolean",
+          "default": true,
+          "description": "When true, uploads create a public read-only Dropbox share link; when false, uploads stay private unless overridden in Save & share."
         },
         "connectTimeoutMs": {
           "type": "integer",

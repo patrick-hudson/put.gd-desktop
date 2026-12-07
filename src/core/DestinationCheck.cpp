@@ -10,6 +10,7 @@ QStringList connectionKeys(const QString& provider) {
  if(provider=="backblaze-b2")return {"apiUrl","bucket","objectPrefix","linkMode","publicUrlBase"};
  if(provider=="gcs")return {"apiUrl","bucket","objectPrefix","linkMode","publicUrlBase","storageClass"};
  if(provider=="google-drive")return {"apiUrl","accountId","folderId","shareByDefault"};
+ if(provider=="dropbox")return {"apiUrl","accountId","folderPath","shareByDefault"};
  // Proton: the signed-in account and the upload folder. Its folder name is only shown, and
  // share preferences apply after an upload.
  if(provider=="proton-drive")return {"accountRootUid","folderUid"};
@@ -41,6 +42,7 @@ bool rejectsDestination(const Error& error) {
   "b2_authentication_failed","b2_permission_denied","b2_key_restricted","b2_bucket_not_found",
   "gcs_authentication_failed","gcs_permission_denied","gcs_bucket_not_found","gcs_key_invalid",
   "gdrive_auth_failed","gdrive_permission_denied","gdrive_folder_unavailable","gdrive_folder_required","gdrive_client_required","gdrive_scope_missing",
+  "dropbox_auth_failed","dropbox_permission_denied","dropbox_folder_unavailable","dropbox_client_required","dropbox_scope_missing",
   "proton_credentials_invalid","proton_account_changed","proton_folder_unavailable",
   // The Proton helper's own codes, which only the Proton provider passes on.
   "authentication_required","permission_denied","account_changed","destination_unavailable",

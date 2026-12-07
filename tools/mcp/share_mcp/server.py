@@ -1562,6 +1562,33 @@ def create_server(adapter: CliAdapter) -> MCPServer:
                 params[key] = item
         return await adapter.call('ui.gdriveDestination', params)
 
+    @server.tool(annotations=effect)
+    async def drive_dropbox_destination(action: str, field: str = OMITTED, value: str = OMITTED, label: str = OMITTED,
+                                        name: str = OMITTED, profile_id: str = OMITTED) -> Json:
+        """Drive the Dropbox destination form in the open Destinations page as a user does (#2359). Each action takes only its own fields; omit the others (null is refused). inspect (optional profile_id) reads the form: provider, builtInOAuthClient, accountId, accountName, account, folderPath, folderName, folderDisplay, folders, shareByDefault, signIn (idle, starting, waiting, browserFailed), signInUrl (the Dropbox OAuth URL while signIn is waiting), hasClientInput, clientInputValid, clientStored, sessionStored, storedKnown, clientProblem, customClientShown, actions, saved, setupRunning, storedHint and status. set (field, value, optional profile_id) sets folderPath ('' for App folder root or '/Subfolder'), shareByDefault (true|false), connectTimeoutMs or requestTimeoutMs. add (label) adds a Dropbox destination. signIn, cancelSignIn, openBrowser, signOut, refreshFolders, clearClient, store, test and unlock press their buttons. createFolder (name, optional profile_id) creates a new subfolder inside /Apps/put.gd and selects it. customClient (value show|hide, optional profile_id) toggles Use your own App key when a built-in App key is present. Carries no credentials or tokens. Open Destinations first (ui.show destinations)."""
+        allowed = {'inspect': {'profile_id'}, 'set': {'field', 'value', 'profile_id'}, 'add': {'label'},
+                   'signIn': {'profile_id'}, 'cancelSignIn': {'profile_id'}, 'openBrowser': {'profile_id'},
+                   'signOut': {'profile_id'}, 'refreshFolders': {'profile_id'}, 'createFolder': {'name', 'profile_id'},
+                   'customClient': {'value', 'profile_id'}, 'clearClient': {'profile_id'}, 'store': {'profile_id'},
+                   'test': {'profile_id'}, 'unlock': {'profile_id'}}
+        field_names = {'folderPath', 'shareByDefault', 'connectTimeoutMs', 'requestTimeoutMs'}
+        given = {k for k, item in (('field', field), ('value', value), ('label', label), ('name', name), ('profile_id', profile_id)) if item is not OMITTED}
+        field, value, label, name, profile_id = (None if item is OMITTED else item for item in (field, value, label, name, profile_id))
+        if (action not in allowed or not given <= allowed[action] or
+                (action == 'set' and (field not in field_names or value is None)) or
+                (action == 'add' and label is None) or
+                (action == 'createFolder' and (name is None or not identifier(name, 255))) or
+                (action == 'customClient' and value not in {'show', 'hide'}) or
+                (value is not None and (not isinstance(value, str) or len(value) > 1024)) or
+                (label is not None and not identifier(label, 128)) or
+                (profile_id is not None and not identifier(profile_id, 64))):
+            return invalid()
+        params: Json = {'action': action}
+        for key, item in (('field', field), ('value', value), ('label', label), ('name', name), ('profileId', profile_id)):
+            if item is not None:
+                params[key] = item
+        return await adapter.call('ui.dropboxDestination', params)
+
     @server.tool(annotations=read)
     async def inspect_proton_destination() -> Json:
         """Read the Proton Drive destination shown in the open Destinations page (#2149), changing nothing on screen: profileId, label, provider, shown (a Proton destination is on screen), connected, account (the account line as shown), folder, setupRunning, status, and loading: {active, text (the line at the top of the page, such as "Loading your Proton account and folders…"), kind (connectAccount, createFolder, testDestination or inspectAccount, else null), visible}. loading.active turns on when Settings asks the Proton helper for something for this destination and off when its answer arrives, fails or another destination is shown. Open Destinations first (ui.show destinations)."""

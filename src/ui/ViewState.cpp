@@ -16,7 +16,8 @@ const QStringList& davKeys() {static const QStringList value{"server","folder","
 const QStringList& sftpKeys() {static const QStringList value{"server","user","folder","publicUrlBase","hostKeyFingerprint","keyFile"};return value;}
 const QStringList& gcsKeys() {static const QStringList value{"apiUrl","bucket","objectPrefix","linkMode","linkValidityDays","publicUrlBase","storageClass","connectTimeoutMs","requestTimeoutMs"};return value;}
 const QStringList& gdriveKeys() {static const QStringList value{"apiUrl","accountId","accountName","folderId","folderName","shareByDefault","connectTimeoutMs","requestTimeoutMs"};return value;}
-const QStringList& providerKeys(const QString& provider){return provider=="s3"?s3Keys():provider=="backblaze-b2"?b2Keys():provider=="cloudflare-r2"?r2Keys():provider=="nextcloud"||provider=="webdav"?davKeys():provider=="sftp"?sftpKeys():provider=="gcs"?gcsKeys():provider=="google-drive"?gdriveKeys():protonKeys();}
+const QStringList& dropboxKeys() {static const QStringList value{"apiUrl","accountId","accountName","folderPath","folderName","shareByDefault","connectTimeoutMs","requestTimeoutMs"};return value;}
+const QStringList& providerKeys(const QString& provider){return provider=="s3"?s3Keys():provider=="backblaze-b2"?b2Keys():provider=="cloudflare-r2"?r2Keys():provider=="nextcloud"||provider=="webdav"?davKeys():provider=="sftp"?sftpKeys():provider=="gcs"?gcsKeys():provider=="google-drive"?gdriveKeys():provider=="dropbox"?dropboxKeys():protonKeys();}
 // A custom HTTP uploader (#1361) keeps lists of rows. A row marked secret may carry
 // its name only, so a typed or imported token can never ride in a checkpoint.
 const QStringList& uploaderScalars() {static const QStringList value{"allowInsecureHttp","body","connectTimeoutMs","data","dataSecret","deletionUrl","errorMessage","fileFormName","requestMethod","requestTimeoutMs","requestUrl","responseUrl","thumbnailUrl"};return value;}
@@ -107,7 +108,7 @@ bool encryptDraft(const QJsonValue& value){
 bool safeProfile(const QJsonValue& value){
  if(!fields(value,{"id","label","provider","settings","credentials","encrypt"}))return false;
  const auto profile=value.toObject();const auto provider=profile["provider"].toString();
- return profile["id"].isString()&&profile["label"].isString()&&QStringList{"s3","proton-drive","backblaze-b2","cloudflare-r2","custom-http","nextcloud","webdav","sftp","gcs","google-drive"}.contains(provider)
+ return profile["id"].isString()&&profile["label"].isString()&&QStringList{"s3","proton-drive","backblaze-b2","cloudflare-r2","custom-http","nextcloud","webdav","sftp","gcs","google-drive","dropbox"}.contains(provider)
   &&providerSettings(provider,profile["settings"])&&scalars(profile["credentials"],{"mode","reference"})&&(!profile.contains("encrypt")||encryptDraft(profile["encrypt"]));
 }
 bool safeDocument(const QJsonValue& value){
@@ -142,7 +143,7 @@ bool profileEditor(const QJsonValue& value,bool includeProviders=true){
  if(editor.contains("proton")&&!protonEditor(editor["proton"]))return false;
  if(editor.contains("r2")&&!scalars(editor["r2"],{"accountId","jurisdiction"},true))return false;
  if(!editor.contains("providers"))return true;
- if(!fields(editor["providers"],{"s3","proton-drive","backblaze-b2","cloudflare-r2","custom-http","nextcloud","webdav","sftp","gcs","google-drive"}))return false;
+ if(!fields(editor["providers"],{"s3","proton-drive","backblaze-b2","cloudflare-r2","custom-http","nextcloud","webdav","sftp","gcs","google-drive","dropbox"}))return false;
  const auto providers=editor["providers"].toObject();
  for(auto it=providers.begin();it!=providers.end();++it){
   if(!fields(it.value(),{"settings","credentials","editor"}))return false;

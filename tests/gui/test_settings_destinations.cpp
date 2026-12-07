@@ -8,9 +8,11 @@
 #include "storage/sftp/SftpProvider.h"
 #include "storage/gcs/GcsProvider.h"
 #include "storage/gdrive/GDriveProvider.h"
+#include "storage/dropbox/DropboxProvider.h"
 #include "ui/SftpPanel.h"
 #include "ui/GcsPanel.h"
 #include "ui/GDrivePanel.h"
+#include "ui/DropboxPanel.h"
 #include "ui/ActivityStrip.h"
 #include <QFormLayout>
 #include <QClipboard>
@@ -743,6 +745,92 @@ private slots:
   auto region=actions["region"].toObject();
   region["destination"]="upload";
   region["profileId"]="gd-priv";
+  region["publicationMode"]="private";
+  actions["region"]=region;
+  doc["actions"]=actions;
+  QVERIFY(service.save(doc,service.revision()));
+  QVERIFY(waitFor([&]{
+   auto* regionBtn=window.findChild<QWidget*>("captureRegionButton");
+   return !regionBtn||!regionBtn->property("outputProblem").toString().contains("doesn't support private uploads");
+  }));
+ }
+ // #2359: Dropbox destination form in Destinations: Cloud drives entry, App folder default,
+ // share/private default toggle, masked App key override without leaking secrets, and hidden Encrypted links card.
+ void dropboxDestinationFormDrivesCleanlyAndHidesSecrets(){
+  QTemporaryDir dir;CredentialStore secrets;DropboxProvider dropbox(secrets);S3Provider s3(secrets);
+  SettingsService service(dir.filePath("config.json"),[&](const QString& provider,const QJsonObject& value){
+   return provider==dropbox::providerId?dropbox.validateSettings(value):s3.validateSettings(value);
+  });
+  QVERIFY(service.save(Settings::developmentTemplate(),{}));
+  UiSessionFixture fixture(service,secrets);
+  fixture.setup.setNamedCredentials(dropbox::namedCredentials);
+  MainWindow window(fixture.session);window.navigate("destinations");window.show();
+  auto* settings=window.settings();QVERIFY(settings);
+  const auto drive=[&](const QJsonObject& cmd,QJsonObject& out){
+   Error err;
+   settings->dropboxCommand(cmd,[&out,&err](Error e,QJsonObject r){err=e;out=r;});
+   QVERIFY2(!err,qPrintable(err.code+": "+err.message));
+  };
+  QJsonObject state;
+  drive({{"action","add"},{"label","My Dropbox"}},state);
+  QCOMPARE(state["provider"].toString(),QString("dropbox"));
+  QCOMPARE(state["folderPath"].toString(),QString(""));
+  QCOMPARE(state["folderDisplay"].toString(),QString("App folder (/Apps/put.gd)"));
+  QCOMPARE(state["shareByDefault"].toBool(),true);
+  QCOMPARE(state["signIn"].toString(),QString("idle"));
+
+  // Toggle default sharing to Keep private (upload only) and back.
+  drive({{"action","set"},{"field","shareByDefault"},{"value","false"}},state);
+  QCOMPARE(state["shareByDefault"].toBool(),false);
+  auto* testBtn=window.findChild<QPushButton*>("testDestination");
+  QVERIFY(testBtn);
+  QCOMPARE(testBtn->text(),QString("Test upload"));
+
+  drive({{"action","set"},{"field","shareByDefault"},{"value","true"}},state);
+  QCOMPARE(state["shareByDefault"].toBool(),true);
+  QCOMPARE(testBtn->text(),QString("Test upload and link"));
+
+  // Masked App key input never exposes secrets in state or labels.
+  auto* appKeyInput=window.findChild<QLineEdit*>("dropboxAppKey");
+  QVERIFY(appKeyInput);
+  QCOMPARE(appKeyInput->echoMode(),QLineEdit::Password);
+
+  // Encrypted links card stays hidden for Dropbox.
+  auto* encryptSection=window.findChild<QWidget*>("encryptedLinksSection");
+  if(encryptSection)QVERIFY(!encryptSection->isVisibleTo(&window));
+
+  // Invalid timeout range and unsupported fields are rejected cleanly.
+  Error badTimeoutErr;
+  settings->dropboxCommand({{"action","set"},{"field","connectTimeoutMs"},{"value","500"}},[&badTimeoutErr](Error e,QJsonObject){badTimeoutErr=e;});
+  QCOMPARE(badTimeoutErr.code,QString("invalid_request"));
+  Error badFieldErr;
+  settings->dropboxCommand({{"action","set"},{"field","appKey"},{"value","secret"}},[&badFieldErr](Error e,QJsonObject){badFieldErr=e;});
+  QCOMPARE(badFieldErr.code,QString("invalid_request"));
+
+  // Switching to a second Dropbox destination clears the first destination's folders.
+  auto* dropboxPanel=window.findChild<DropboxPanel*>("dropboxDestinationEditor");
+  QVERIFY(dropboxPanel);
+  dropboxPanel->setFolders(QJsonArray{QJsonObject{{"path","/AccountA"},{"name","AccountA"}}});
+  QJsonObject state2;
+  drive({{"action","add"},{"label","Second Dropbox"}},state2);
+  bool leakedFolder=false;
+  for(const auto& f:state2["folders"].toArray())
+   if(f.toObject()["path"].toString()=="/AccountA")leakedFolder=true;
+  QVERIFY(!leakedFolder);
+
+  // MainWindow capture buttons accept explicit publicationMode: "private" for Dropbox.
+  auto doc=service.document();
+  auto profiles=doc["profiles"].toArray();
+  profiles.append(QJsonObject{
+   {"id","dbx-priv"},{"label","Private Dropbox"},{"provider","dropbox"},
+   {"settings",dropbox::defaults()},
+   {"credentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}},
+   {"encrypt",QJsonObject{{"mode","off"}}}});
+  doc["profiles"]=profiles;
+  auto actions=doc["actions"].toObject();
+  auto region=actions["region"].toObject();
+  region["destination"]="upload";
+  region["profileId"]="dbx-priv";
   region["publicationMode"]="private";
   actions["region"]=region;
   doc["actions"]=actions;
