@@ -269,8 +269,10 @@ bool sanitizedBuild(){
 #endif
 }
 QStringList readableDirectories(const QStringList& languageDirectories){
+ // /proc/cpuinfo is read-only for CPU feature/topology detection (ONNX Runtime
+ // cpuinfo, #2364); landlock() grants fsReadFile only for regular files.
  QStringList out{QStringLiteral("/usr/lib"),QStringLiteral("/usr/lib64"),QStringLiteral("/lib"),QStringLiteral("/lib64"),
-                 QStringLiteral("/proc/self"),QStringLiteral("/sys/devices/system/cpu")};
+                 QStringLiteral("/proc/self"),QStringLiteral("/proc/cpuinfo"),QStringLiteral("/sys/devices/system/cpu")};
  for(const auto& d:prefixDirectories())if(!out.contains(d))out.append(d);
  for(const auto& d:safeLanguageDirectories(languageDirectories))if(!out.contains(d))out.append(d);
  return out;

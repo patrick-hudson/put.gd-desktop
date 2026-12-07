@@ -27,7 +27,8 @@ optdepends=('gvfs: network locations' 'xdg-desktop-portal: desktop portal servic
             'tesseract-data-kor: read Korean pages' 'tesseract-data-rus: read Cyrillic pages'
             'tesseract-data-ara: read Arabic pages' 'tesseract-data-heb: read Hebrew pages'
             'tesseract-data-hin: read Devanagari pages' 'tesseract-data-tha: read Thai pages'
-            'tesseract-data-ell: read Greek pages')
+            'tesseract-data-ell: read Greek pages'
+            'onnxruntime-cpu: PaddleOCR text recognition engine')
 # kio: the Dolphin plugin (#2136) builds against it and links KF6 KIO. pacman adds no
 # dependencies by itself, so KDE stays out of depends (dolphin is an optdepend above).
 makedepends=('cmake' 'ninja' 'python' 'git' 'pkgconf' 'wayland-protocols' 'nautilus' 'caja' 'kio')

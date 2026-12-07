@@ -8,6 +8,7 @@
 //   test_ocr_confinement_probe [--recognize | --bands] none|socket-inet|socket-unix|exec|fork|write PATH|read PATH|signal PID|chmod PATH|prlimit PID|vm-read PID
 // "none" prints the Landlock ABI, for the per-host record.
 #include "ocr/Confinement.h"
+#include "ocr/OrtLoader.h"
 #include "ocr/Recognize.h"
 #include <QByteArray>
 #include <QString>
@@ -62,7 +63,26 @@ int probe(int argc,char** argv){
  if(action=="exec"){char* const args[]={const_cast<char*>("/bin/true"),nullptr};return report(::execve("/bin/true",args,environ));}
  if(action=="fork"){const auto pid=::fork();if(pid==0)::_exit(0);if(pid>0)::waitpid(pid,nullptr,0);return report(pid);}
  if(action=="write")return report(::open(argument,O_WRONLY|O_CREAT|O_CLOEXEC,0600));
- if(action=="read")return report(::open(argument,O_RDONLY|O_CLOEXEC));
+ if(action=="read"){
+  const int fd=::open(argument,O_RDONLY|O_CLOEXEC);
+  if(fd>=0)::close(fd);
+  return report(fd);
+ }
+ if(action=="ort-load"){
+  const auto rt=(argument&&*argument)?OrtRuntime::load({QString::fromLocal8Bit(argument)}):OrtRuntime::load();
+  if(!rt.available()){std::printf("ort=unavailable error=%s\n",qPrintable(rt.error()));std::fflush(stdout);return 0;}
+  OrtEnv* env=nullptr;
+  OrtStatus* st=rt.api()->CreateEnv(ORT_LOGGING_LEVEL_ERROR,"putgd-probe",&env);
+  if(st){
+   const char* msg=rt.api()->GetErrorMessage(st);
+   std::printf("ort=env_failed error=%s\n",msg?msg:"unknown");std::fflush(stdout);
+   rt.api()->ReleaseStatus(st);
+   return 5;
+  }
+  rt.api()->ReleaseEnv(env);
+  std::printf("ort=ok version=%s library=%s\n",qPrintable(rt.version()),qPrintable(rt.libraryPath()));std::fflush(stdout);
+  return 0;
+ }
  if(action=="signal")return report(::kill(pid_t(std::atoi(argument)),0));
  if(action=="chmod")return report(::chmod(argument,0777));
  if(action=="prlimit"){const rlimit none{0,0};return report(::prlimit(pid_t(std::atoi(argument)),RLIMIT_CPU,&none,nullptr));}

@@ -111,6 +111,41 @@ class Components(unittest.TestCase):
         self.assertEqual(found['aws-crt-cpp']['purl'], 'pkg:github/awslabs/aws-crt-cpp@' + 'b' * 40)
         self.assertEqual(found['aws-sdk-cpp']['version'], '1.11.907')
 
+    def test_native_and_appimage_onnxruntime_record_embedded_dependencies_with_cpes(self):
+        repo_lock = json.loads((Path(__file__).resolve().parents[2] / 'cmake/dependency-lock.json').read_text())
+        ort_lock = repo_lock['onnxRuntime']
+        lock = {**LOCK, 'onnxRuntime': ort_lock}
+        (self.root / 'usr/share/putgd/dependency-lock.json').write_text(json.dumps(lock))
+        self.assertNotIn('onnxruntime', self.by_name(sbom.native_components(self.root)))
+        (self.root / 'usr/share/putgd/ort-runtime-manifest.json').write_text('{}')
+        native_found = self.by_name(sbom.native_components(self.root))
+        self.assertIn('onnxruntime', native_found)
+        self.assertEqual(native_found['onnxruntime']['version'], '1.23.2')
+        self.assertEqual(native_found['onnxruntime']['cpe'], 'cpe:2.3:a:microsoft:onnx_runtime:1.23.2:*:*:*:*:*:*:*')
+        self.assertEqual(properties(native_found['onnxruntime'])['putgd:commit'], ort_lock['commit'])
+        self.assertIn('protobuf', native_found)
+        self.assertEqual(native_found['protobuf']['version'], '3.21.12')
+        self.assertEqual(native_found['protobuf']['cpe'], 'cpe:2.3:a:google:protobuf:3.21.12:*:*:*:*:*:*:*')
+        self.assertEqual(properties(native_found['protobuf'])['putgd:embeddedIn'], 'onnxruntime')
+        self.assertEqual(native_found['abseil-cpp']['cpe'], 'cpe:2.3:a:abseil:common_libraries:20250512.0:*:*:*:*:*:*:*')
+        self.assertEqual(native_found['onnx']['cpe'], 'cpe:2.3:a:onnx:onnx:1.18.0:*:*:*:*:*:*:*')
+        self.assertEqual(native_found['flatbuffers']['cpe'], 'cpe:2.3:a:google:flatbuffers:23.5.26:*:*:*:*:*:*:*')
+        self.assertNotIn('cpe', native_found['re2'])
+        self.assertNotIn('cpe', native_found['nlohmann-json'])
+
+        inv = copy.deepcopy(INVENTORY)
+        inv['components'].append({'id': 'onnxruntime', 'name': 'ONNX Runtime', 'version': '1.23.2', 'license': 'MIT',
+                                  'source': {'repository': ort_lock['repository'], 'commit': ort_lock['commit']}})
+        (self.root / 'usr/share/doc/putgd/bundled-components.json').write_text(json.dumps(inv))
+        (self.root / 'usr/share/putgd/ort-runtime-manifest.json').unlink()
+        appimage_found = self.by_name(sbom.appimage_components(self.root))
+        self.assertIn('onnxruntime', appimage_found)
+        self.assertIn('protobuf', appimage_found)
+        self.assertEqual(appimage_found['protobuf']['version'], '3.21.12')
+        self.assertEqual(appimage_found['protobuf']['cpe'], 'cpe:2.3:a:google:protobuf:3.21.12:*:*:*:*:*:*:*')
+        self.assertEqual(appimage_found['abseil-cpp']['cpe'], 'cpe:2.3:a:abseil:common_libraries:20250512.0:*:*:*:*:*:*:*')
+        self.assertEqual(properties(appimage_found['protobuf'])['putgd:embeddedIn'], 'onnxruntime')
+
     def test_proton_notices_give_bundled_npm_packages_and_the_bun_runtime(self):
         found = self.by_name(sbom.proton_components(self.root / 'usr/libexec/putgd/proton/THIRD-PARTY-NOTICES.txt'))
         self.assertEqual(set(found), {'bun', '@protontech/openpgp', 'ky'})

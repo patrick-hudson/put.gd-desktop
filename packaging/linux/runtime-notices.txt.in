@@ -6,6 +6,8 @@ Apache-2.0 (the AWS SDK for C++) and, with the Proton Drive helper, GPL-3.0-or-l
 
   put.gd                                    MIT                 LICENSE
   Nayuki QR Code generator v1.8.0          MIT                 qrcodegen-LICENSE
+  ONNX Runtime C API header v1.23.2        MIT                 onnxruntime-LICENSE
+    (and bundled CPU runtime, when included)                    onnxruntime-ThirdPartyNotices.txt
   wayscrollshot and mark-shot band matcher  MIT                 scroll-tracker-LICENSE, and below
     (ported, in putgd-record)
   IBM Plex Sans Regular, Medium, SemiBold    OFL-1.1             fonts/OFL-sans.txt

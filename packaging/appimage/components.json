@@ -283,6 +283,33 @@
         "usr/share/doc/putgd/qrcodegen-LICENSE"
       ],
       "note": "Vendored into the core library; commit and source file hashes are pinned in dependency-lock.json."
+    },
+    {
+      "id": "onnxruntime",
+      "name": "ONNX Runtime",
+      "version": {
+        "from": "dependencyLock",
+        "key": "onnxRuntime"
+      },
+      "source": {
+        "from": "dependencyLock",
+        "key": "onnxRuntime"
+      },
+      "license": "MIT",
+      "licenseTexts": {
+        "MIT": "LICENSE"
+      },
+      "licenseFiles": [
+        "LICENSE",
+        "ThirdPartyNotices.txt"
+      ],
+      "noticeFiles": [
+        "usr/share/doc/putgd/onnxruntime-LICENSE"
+      ],
+      "files": [
+        "usr/lib/libonnxruntime.so*"
+      ],
+      "note": "CPU-only shared runtime loaded via dlopen by putgd-ocr on demand (#2364); ThirdPartyNotices.txt retains notices for statically linked dependencies."
     }
   ]
 }

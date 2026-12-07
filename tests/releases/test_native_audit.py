@@ -26,6 +26,7 @@ class NativeInventoryTests(unittest.TestCase):
             self.write("usr/share/doc/putgd/" + license_name, "license")
         self.write("usr/share/doc/putgd/runtime-notices.txt", "notice")
         self.write("usr/share/doc/putgd/qrcodegen-LICENSE", "MIT notice")
+        self.write("usr/share/doc/putgd/onnxruntime-LICENSE", "MIT notice")
         self.write("usr/share/doc/putgd/scroll-tracker-LICENSE", "MIT notice")
         self.write("usr/share/doc/putgd/copyright", "Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/\n")
         path = self.root / "usr/share/doc/putgd/changelog.gz"
@@ -64,7 +65,7 @@ class NativeInventoryTests(unittest.TestCase):
             audit.validate_inventory(self.root, self.manifest)
 
     def test_ocr_libraries_stay_out_of_resident(self):
-        for soname in ("libtesseract.so.5", "liblept.so.6", "libZXing.so.3"):
+        for soname in ("libtesseract.so.5", "liblept.so.6", "libZXing.so.3", "libonnxruntime.so.1"):
             def commands(argv, *, env=None):
                 if argv[:2] == ["readelf", "-d"] and argv[2].endswith("usr/bin/putgd"):
                     return f"(NEEDED) [{soname}]"
@@ -72,6 +73,52 @@ class NativeInventoryTests(unittest.TestCase):
             with self.subTest(soname=soname), patch.object(audit, "command", side_effect=commands):
                 with self.assertRaisesRegex(ValueError, "OCR dependency isolation"):
                     audit.audit_tree(self.root, self.manifest)
+
+    def test_onnxruntime_must_not_be_direct_needed_of_ocr_helper(self):
+        def commands(argv, *, env=None):
+            if argv[:2] == ["readelf", "-d"] and argv[2].endswith("usr/bin/putgd-ocr"):
+                return "(NEEDED) [libonnxruntime.so.1]"
+            return self.commands(argv, env=env)
+        with patch.object(audit, "command", side_effect=commands):
+            with self.assertRaisesRegex(ValueError, "OCR dependency isolation.*putgd-ocr.*libonnxruntime"):
+                audit.audit_tree(self.root, self.manifest)
+
+    def test_bundled_onnxruntime_manifest_is_verified(self):
+        self.write("usr/lib64/putgd/libonnxruntime.so.1", "ort-runtime")
+        self.write("usr/share/doc/putgd/onnxruntime-ThirdPartyNotices.txt", "third-party notices")
+        ort = {"schemaVersion": 1, "release": "1.23.2", "commit": "a" * 40,
+               "repository": "https://salsa.debian.org/deeplearning-team/onnxruntime.git",
+               "apiVersion": 21, "file": "libonnxruntime.so.1",
+               "sha256": audit.sha256(self.root / "usr/lib64/putgd/libonnxruntime.so.1")}
+        self.write("usr/share/putgd/ort-runtime-manifest.json", json.dumps(ort))
+        result = audit.validate_inventory(self.root, self.manifest, require_ort=True, expected_ort_manifest=ort)
+        self.assertEqual(result["onnxRuntime"], ort)
+
+        # audit_tree must probe putgd-ocr --ort-probe with an empty environment
+        # and require it to load the exact extracted private runtime library.
+        seen_probe_env = []
+        expected_lib = str((self.root / "usr/lib64/putgd/libonnxruntime.so.1").resolve())
+        def commands(argv, *, env=None):
+            if argv[1:] == ["--ort-probe"]:
+                seen_probe_env.append(env)
+                return json.dumps({"available": True, "version": "1.23.2", "library": expected_lib, "error": ""})
+            return self.commands(argv, env=env)
+        with patch.object(audit, "command", side_effect=commands):
+            tree_result = audit.audit_tree(self.root, self.manifest, require_ort=True, expected_ort_manifest=ort)
+        self.assertEqual(seen_probe_env, [{}])
+        self.assertEqual(tree_result["onnxRuntimeProbe"]["library"], expected_lib)
+
+        def wrong_lib_commands(argv, *, env=None):
+            if argv[1:] == ["--ort-probe"]:
+                return json.dumps({"available": True, "version": "1.23.2", "library": "/usr/lib/libonnxruntime.so.1", "error": ""})
+            return self.commands(argv, env=env)
+        with patch.object(audit, "command", side_effect=wrong_lib_commands):
+            with self.assertRaisesRegex(ValueError, "Bundled ONNX Runtime probe mismatch"):
+                audit.audit_tree(self.root, self.manifest, require_ort=True, expected_ort_manifest=ort)
+
+        self.write("usr/lib64/putgd/libonnxruntime.so.1", "tampered")
+        with self.assertRaisesRegex(ValueError, "Runtime digest mismatch: libonnxruntime.so.1"):
+            audit.validate_inventory(self.root, self.manifest, require_ort=True)
 
     def test_valid_native_inventory(self):
         result = audit.validate_inventory(self.root, self.manifest)
@@ -317,12 +364,18 @@ class RecommendedPackageTests(unittest.TestCase):
     """The script check's language data (#1981): recommended, never required."""
     def test_deb_and_rpm_recommend_the_script_data(self):
         native.require_recommended_packages({"format": "DEB", "recommends": ", ".join(native.RECOMMENDED_PACKAGES["DEB"]) + ", gvfs-fuse"})
+        native.require_recommended_packages({"format": "DEB", "recommends": ", ".join(native.RECOMMENDED_PACKAGES["DEB"]) + ", libonnxruntime1.21"}, "debian13")
+        native.require_recommended_packages({"format": "DEB", "recommends": ", ".join(native.RECOMMENDED_PACKAGES["DEB"]) + ", libonnxruntime1.23"}, "ubuntu26.04")
         native.require_recommended_packages({"format": "RPM", "recommends": list(native.RECOMMENDED_PACKAGES["RPM"]) + ["gvfs-fuse"]})
 
     def test_missing_recommendation_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "DEB does not recommend tesseract-ocr-osd"):
             native.require_recommended_packages({"format": "DEB", "recommends": "gvfs-fuse"})
-        with self.assertRaisesRegex(ValueError, "RPM does not recommend tesseract-langpack-ell"):
+        with self.assertRaisesRegex(ValueError, "DEB does not recommend libonnxruntime1.21"):
+            native.require_recommended_packages({"format": "DEB", "recommends": ", ".join(native.RECOMMENDED_PACKAGES["DEB"])}, "debian13")
+        with self.assertRaisesRegex(ValueError, "DEB does not recommend libonnxruntime1.23"):
+            native.require_recommended_packages({"format": "DEB", "recommends": ", ".join(native.RECOMMENDED_PACKAGES["DEB"])}, "ubuntu26.04")
+        with self.assertRaisesRegex(ValueError, "RPM does not recommend onnxruntime"):
             native.require_recommended_packages({"format": "RPM", "recommends": list(native.RECOMMENDED_PACKAGES["RPM"][:-1])})
 
     def test_package_configuration_declares_them(self):
@@ -330,6 +383,9 @@ class RecommendedPackageTests(unittest.TestCase):
         for names in native.RECOMMENDED_PACKAGES.values():
             for name in names:
                 self.assertRegex(text, r"CPACK_(DEBIAN|RPM)_PACKAGE_RECOMMENDS \"[^\"]*\b" + name + r"\b")
+        for names in native.TARGET_RECOMMENDED_PACKAGES.values():
+            for name in names:
+                self.assertRegex(text, r"CPACK_DEBIAN_PACKAGE_RECOMMENDS \"[^\"]*\b" + name + r"\b")
         for name in native.SCRIPT_LANGUAGES:
             self.assertIn('"' + name + '"', (REPO / "src/ocr/Script.cpp").read_text())
 

@@ -131,6 +131,34 @@ jobs:
           # npm's own per-request retries for registry errors (#368); #332's exit 152 is a CPU-time kill, not this.
           npm_config_fetch_retries: '5'
         run: python3 tools/proton/provision_runtime.py
+      - name: Identify ONNX Runtime build environment
+        if: matrix.name == 'ubuntu24.04'
+        id: ort-key
+        run: python3 tools/ci/sdk_cache.py key --contract tools/releases/provision-ort.py
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: matrix.name == 'ubuntu24.04'
+        id: ort-cache
+        with:
+          path: |
+            build/ort
+            build/ort-cache.json
+          key: ort-${{ steps.ort-key.outputs.key }}
+      - name: Verify restored ONNX Runtime
+        if: matrix.name == 'ubuntu24.04' && steps.ort-cache.outputs.cache-hit == 'true'
+        run: python3 tools/ci/sdk_cache.py verify --prefix build/ort --manifest build/ort-cache.json --key '${{ steps.ort-key.outputs.key }}'
+      - name: Build pinned CPU-only ONNX Runtime
+        if: matrix.name == 'ubuntu24.04' && steps.ort-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 35
+        run: |
+          PUTGD_ORT_JOBS="$(nproc)" python3 tools/releases/provision-ort.py
+          python3 tools/ci/sdk_cache.py seal --prefix build/ort --manifest build/ort-cache.json --key '${{ steps.ort-key.outputs.key }}'
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: matrix.name == 'ubuntu24.04' && steps.ort-cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        with:
+          path: |
+            build/ort
+            build/ort-cache.json
+          key: ort-${{ steps.ort-key.outputs.key }}
       - name: Restore release compiler cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -152,10 +180,18 @@ jobs:
         run: |
           echo "CCACHE_BUILD_START=$(date +%s)" >> "$GITHUB_ENV"
           ccache --zero-stats
-          cmake --preset release -DPUTGD_OCR=ON -DBUILD_TESTING=OFF -DPUTGD_LAB_FIXTURE=OFF -DPUTGD_PHYSICAL_BENCHMARKS=OFF -DPUTGD_RELEASE_TAG="$RELEASE_TAG" -DPUTGD_BUNDLE_PROTON=ON -DCMAKE_INSTALL_PREFIX=/usr -DPUTGD_PACKAGE_TARGET="$PACKAGE_TARGET" $FILE_MANAGER_PLUGINS
+          if [ "$PACKAGE_TARGET" = 'ubuntu24.04' ]; then
+            cmake --preset release -DPUTGD_OCR=ON -DBUILD_TESTING=OFF -DPUTGD_LAB_FIXTURE=OFF -DPUTGD_PHYSICAL_BENCHMARKS=OFF -DPUTGD_RELEASE_TAG="$RELEASE_TAG" -DPUTGD_BUNDLE_PROTON=ON -DCMAKE_INSTALL_PREFIX=/usr -DPUTGD_PACKAGE_TARGET="$PACKAGE_TARGET" $FILE_MANAGER_PLUGINS -DPUTGD_BUNDLE_ORT=ON -DPUTGD_ORT_RUNTIME_DIR="$PWD/build/ort/lib" -DPUTGD_ORT_NOTICE_DIR="$PWD/build/ort/share/doc/onnxruntime"
+          else
+            cmake --preset release -DPUTGD_OCR=ON -DBUILD_TESTING=OFF -DPUTGD_LAB_FIXTURE=OFF -DPUTGD_PHYSICAL_BENCHMARKS=OFF -DPUTGD_RELEASE_TAG="$RELEASE_TAG" -DPUTGD_BUNDLE_PROTON=ON -DCMAKE_INSTALL_PREFIX=/usr -DPUTGD_PACKAGE_TARGET="$PACKAGE_TARGET" $FILE_MANAGER_PLUGINS
+          fi
           unset PUTGD_GDRIVE_OAUTH_CLIENT_ID PUTGD_GDRIVE_OAUTH_CLIENT_SECRET PUTGD_DROPBOX_APP_KEY
           cmake --build --preset release --parallel "$(nproc)"
-          python3 tools/releases/native.py --build build/release --format "$FORMAT" --output "$PWD/build/release-packages" --proton-manifest build/dependencies/proton-runtime/manifest.json --require-proton $KDE_REQUIREMENT --package-target "$PACKAGE_TARGET"
+          if [ "$PACKAGE_TARGET" = 'ubuntu24.04' ]; then
+            python3 tools/releases/native.py --build build/release --format "$FORMAT" --output "$PWD/build/release-packages" --proton-manifest build/dependencies/proton-runtime/manifest.json --require-proton --require-ort --ort-manifest "$PWD/build/ort/ort-runtime-manifest.json" $KDE_REQUIREMENT --package-target "$PACKAGE_TARGET"
+          else
+            python3 tools/releases/native.py --build build/release --format "$FORMAT" --output "$PWD/build/release-packages" --proton-manifest build/dependencies/proton-runtime/manifest.json --require-proton $KDE_REQUIREMENT --package-target "$PACKAGE_TARGET"
+          fi
           ccache --show-stats
       - name: Keep only this build's compiler cache entries
         # Entries this build neither hit nor stored would only grow the saved cache.
@@ -354,7 +390,7 @@ jobs:
         run: bash tools/ci/sdk-source.sh
       - name: Identify AppImage dependency environment
         id: sdk-key
-        run: python3 tools/ci/sdk_cache.py key --contract tools/releases/provision-appimage.py --contract packaging/appimage/tools.lock.json --contract packaging/appimage/media.json
+        run: python3 tools/ci/sdk_cache.py key --contract tools/releases/provision-appimage.py --contract tools/releases/provision-ort.py --contract packaging/appimage/tools.lock.json --contract packaging/appimage/media.json
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: sdk-cache
         with:

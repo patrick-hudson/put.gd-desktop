@@ -12,7 +12,7 @@ import sys
 import tempfile
 import time
 
-from audit_native import sha256 as digest, audit_ocr_dependencies, OCR_LIBRARIES
+from audit_native import sha256 as digest, audit_ocr_dependencies, OCR_LIBRARIES, OCR_DLOPEN_LIBRARIES
 from audit_proton import audit_proton
 import appimage_notices
 import appimage_update
@@ -28,7 +28,7 @@ WINDOW_ICON = "usr/share/icons/hicolor/scalable/apps/putgd.svg"
 FFMPEG_LIBRARIES = ("libavcodec", "libavformat", "libavfilter", "libavutil", "libswscale", "libswresample")
 SECRET_SERVICE_LIBRARIES = ("libsecret-", "libglib-", "libgio-", "libgobject-", "libgmodule-", "libgthread-")
 # One ownership policy for every helper, including empty-environment OCR probes.
-BUNDLED_DEPENDENCY_PREFIXES = ("libQt6", "libaws", "libs2n", "libqt6keychain", "libLayerShellQt", "libgst", "libxcb-xtest", *FFMPEG_LIBRARIES, *OCR_LIBRARIES, *SECRET_SERVICE_LIBRARIES)
+BUNDLED_DEPENDENCY_PREFIXES = ("libQt6", "libaws", "libs2n", "libqt6keychain", "libLayerShellQt", "libgst", "libxcb-xtest", *FFMPEG_LIBRARIES, *OCR_LIBRARIES, *OCR_DLOPEN_LIBRARIES, *SECRET_SERVICE_LIBRARIES)
 OCR_NONMINIMAL_LIBRARIES = re.compile(r"^lib(?:curl|ssl|crypto|archive|gomp|omp|png|jpeg|tiff|webp|gif|openjp|zint)")
 # The scrolling capture's wheel steps on X11 (#1376). A host need not have it.
 SCROLL_INPUT_LIBRARY = "libxcb-xtest.so.0"
@@ -630,7 +630,27 @@ def audit_ocr_runtime(appdir: Path) -> dict:
     for prefix in OCR_LIBRARIES:
         if not any(name.startswith(prefix) for name in paths["putgd-ocr"]):
             raise ValueError("AppImage helper does not map its OCR engine: " + prefix)
-    return {"libraries": libraries, "resolvedEmptyEnvironment": paths, "englishSha256": digest(data)}
+    # #2364: CPU-only ONNX Runtime shared library, loaded via dlopen (never DT_NEEDED).
+    ort_path = appdir / "usr/lib/libonnxruntime.so.1"
+    if not ort_path.is_file() or ort_path.is_symlink():
+        raise ValueError("AppImage is missing bundled usr/lib/libonnxruntime.so.1")
+    ort_resolved = ocr_library_paths(appdir, ort_path)
+    if any(OCR_NONMINIMAL_LIBRARIES.match(name) for name in ort_resolved):
+        raise ValueError("Nonminimal ONNX Runtime dependency: " + ort_path.name)
+    if any(name.startswith(OCR_DLOPEN_LIBRARIES) for name in paths["putgd-ocr"]):
+        raise ValueError("AppImage putgd-ocr must not DT_NEED libonnxruntime")
+    dep_lock = json.loads((ROOT / "cmake/dependency-lock.json").read_text())["onnxRuntime"]
+    ort_probe = json.loads(subprocess.run(
+        [str(appdir / "usr/bin/putgd-ocr"), "--ort-probe"],
+        env={}, check=True, capture_output=True, text=True, timeout=30,
+    ).stdout)
+    actual_ort = Path(ort_probe["library"]).resolve() if ort_probe.get("library") else None
+    if not ort_probe.get("available") or ort_probe.get("version") != dep_lock["release"] or actual_ort != ort_path.resolve():
+        raise ValueError(f"Bundled ONNX Runtime probe failed: {ort_probe!r} (expected {ort_path.resolve()})")
+    paths[ort_path.name] = ort_resolved
+    libraries[ort_path.name] = digest(ort_path)
+    return {"libraries": libraries, "resolvedEmptyEnvironment": paths, "englishSha256": digest(data),
+            "onnxRuntime": ort_probe}
 
 
 def audit_deployed(appdir: Path, inventory: dict) -> dict:
@@ -669,7 +689,7 @@ def audit_deployed(appdir: Path, inventory: dict) -> dict:
                                  capture_output=True, text=True).stdout
         needed = re.findall(r"\(NEEDED\).*?\[(.*?)\]", dynamic)
         # Engine libraries themselves may depend on Leptonica; product ELFs may not.
-        if not path.name.startswith(OCR_LIBRARIES):
+        if not path.name.startswith(OCR_LIBRARIES + OCR_DLOPEN_LIBRARIES):
             audit_ocr_dependencies(path.name, needed)
         dependencies = subprocess.run(["ldd", str(path)], check=True, env=environment,
                                       capture_output=True, text=True).stdout

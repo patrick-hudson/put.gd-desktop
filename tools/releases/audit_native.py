@@ -42,14 +42,16 @@ DESKTOP_ASSETS = ("share/applications/putgd.desktop", "share/applications/putgd-
 
 
 OCR_LIBRARIES = ("libtesseract", "liblept", "libZXing")
+# Loaded strictly via dlopen by putgd-ocr on demand (#2364); no binary may DT_NEED it.
+OCR_DLOPEN_LIBRARIES = ("libonnxruntime",)
 OCR_FORBIDDEN_NEEDED = re.compile(r"^libQt6(Gui|Sql|Network|DBus)")
 
 
 def audit_ocr_dependencies(name: str, needed: list[str]) -> None:
     if name == "putgd-ocr":
-        forbidden = [lib for lib in needed if OCR_FORBIDDEN_NEEDED.match(lib)]
+        forbidden = [lib for lib in needed if OCR_FORBIDDEN_NEEDED.match(lib) or lib.startswith(OCR_DLOPEN_LIBRARIES)]
     else:
-        forbidden = [lib for lib in needed if lib.startswith(OCR_LIBRARIES)]
+        forbidden = [lib for lib in needed if lib.startswith(OCR_LIBRARIES + OCR_DLOPEN_LIBRARIES)]
     if forbidden:
         raise ValueError(f"OCR dependency isolation violated by {name}: {', '.join(forbidden)}")
 
@@ -60,7 +62,8 @@ def sha256(path: Path) -> str:
 
 
 def validate_inventory(root: Path, expected_manifest: dict | None = None, *, require_kde=False,
-                       require_proton=False, expected_proton_manifest: dict | None = None) -> dict:
+                       require_proton=False, expected_proton_manifest: dict | None = None,
+                       require_ort=False, expected_ort_manifest: dict | None = None) -> dict:
     root = root.resolve()
     files = sorted(path for path in root.rglob("*") if not path.is_dir())
     for path in files:
@@ -86,7 +89,7 @@ def validate_inventory(root: Path, expected_manifest: dict | None = None, *, req
     required += ["usr/share/putgd/" + name for name in
                  ("build-info.json", "dependency-lock.json", "aws-runtime-manifest.json")]
     required += ["usr/share/doc/putgd/" + name for name in
-                 ("LICENSE", "qrcodegen-LICENSE", "runtime-notices.txt", "copyright", "changelog.gz", "wayland-ext-data-control-v1.xml",
+                 ("LICENSE", "qrcodegen-LICENSE", "onnxruntime-LICENSE", "runtime-notices.txt", "copyright", "changelog.gz", "wayland-ext-data-control-v1.xml",
                   "wayland-wlr-data-control-unstable-v1.xml", "wayland-ext-image-copy-capture-v1.xml",
                   "wayland-ext-image-capture-source-v1.xml", "wayland-ext-foreign-toplevel-list-v1.xml",
                   "wayland-wlr-foreign-toplevel-management-unstable-v1.xml", "wayland-hyprland-global-shortcuts-v1.xml",
@@ -128,9 +131,28 @@ def validate_inventory(root: Path, expected_manifest: dict | None = None, *, req
         if not path.is_file() or sha256(path) != record["sha256"]:
             raise ValueError(f"Runtime digest mismatch: {record['file']}")
     recorded = {record["file"] for record in records}
+    ort_manifest_path = root / "usr/share/putgd/ort-runtime-manifest.json"
+    ort = None
+    if require_ort or expected_ort_manifest is not None or ort_manifest_path.exists():
+        if not ort_manifest_path.is_file():
+            raise ValueError("Required ONNX Runtime manifest missing: usr/share/putgd/ort-runtime-manifest.json")
+        ort = json.loads(ort_manifest_path.read_text())
+        if expected_ort_manifest is not None and ort != expected_ort_manifest:
+            raise ValueError("ONNX Runtime manifest mismatch against provisioned build")
+        if (ort.get("schemaVersion") != 1 or Path(ort.get("file", "")).name != ort.get("file")
+                or not ort.get("file", "").startswith("libonnxruntime.so.")
+                or not re.fullmatch(r"[0-9a-f]{64}", ort.get("sha256", ""))):
+            raise ValueError("Incomplete ONNX Runtime manifest")
+        ort_path = private / ort["file"]
+        if not ort_path.is_file() or sha256(ort_path) != ort["sha256"]:
+            raise ValueError(f"Runtime digest mismatch: {ort['file']}")
+        notices_path = root / "usr/share/doc/putgd/onnxruntime-ThirdPartyNotices.txt"
+        if not notices_path.is_file() or notices_path.stat().st_size == 0:
+            raise ValueError("Required ONNX Runtime notice missing: usr/share/doc/putgd/onnxruntime-ThirdPartyNotices.txt")
+        recorded.add(ort["file"])
     if any(path.name not in recorded for path in private.iterdir() if path.is_file()):
         raise ValueError("Unrecorded private runtime library")
-    return {**({"proton": proton} if proton else {}), "manifest": manifest, "programs": programs, "keeper": keeper,
+    return {**({"proton": proton} if proton else {}), **({"onnxRuntime": ort} if ort else {}), "manifest": manifest, "programs": programs, "keeper": keeper,
             "privateLibraryDirectory": str(private.relative_to(root)),
             "runtimeModule": module,
             "inventory": [{"path": str(path.relative_to(root)), "size": path.stat().st_size,
@@ -153,10 +175,12 @@ def command(argv: list[str], *, env=None) -> str:
 
 
 def audit_tree(root: Path, expected_manifest=None, *, require_kde=False, require_proton=False,
-               expected_proton_manifest: dict | None = None, package_target: str | None = None) -> dict:
+               expected_proton_manifest: dict | None = None, package_target: str | None = None,
+               require_ort=False, expected_ort_manifest: dict | None = None) -> dict:
     root = root.resolve()
     result = validate_inventory(root, expected_manifest, require_kde=require_kde,
-                                require_proton=require_proton, expected_proton_manifest=expected_proton_manifest)
+                                require_proton=require_proton, expected_proton_manifest=expected_proton_manifest,
+                                require_ort=require_ort, expected_ort_manifest=expected_ort_manifest)
     private = root / result["privateLibraryDirectory"]
     env = {**os.environ, "LD_LIBRARY_PATH": str(private)}
     result["compiledIdentities"] = {}
@@ -207,6 +231,16 @@ def audit_tree(root: Path, expected_manifest=None, *, require_kde=False, require
     if package_target is not None and update.get("packageTarget") != package_target:
         raise ValueError(f"Update check package target mismatch: {update.get('packageTarget')!r} is not {package_target!r}")
     result["updateCheck"] = update
+    # When ONNX Runtime is bundled (Ubuntu 24.04 DEB), verify putgd-ocr discovers
+    # and dlopens the exact packaged library with LD_LIBRARY_PATH cleared (#2364).
+    if "onnxRuntime" in result:
+        ort = result["onnxRuntime"]
+        probe = json.loads(command([str(root / "usr/bin/putgd-ocr"), "--ort-probe"], env={}))
+        expected_lib = (private / ort["file"]).resolve()
+        actual_lib = Path(probe.get("library", "")).resolve() if probe.get("library") else None
+        if not probe.get("available") or probe.get("version") != ort["release"] or actual_lib != expected_lib:
+            raise ValueError(f"Bundled ONNX Runtime probe mismatch: {probe!r} (expected {expected_lib})")
+        result["onnxRuntimeProbe"] = probe
     for path in [*(root / "usr/bin" / name for name in result["programs"] if name != "putgd-launcher"),
                  *(path for path in private.iterdir() if path.is_file()),
                  *([root / result["proton"]["helper"]] if "proton" in result else [])]:
@@ -221,7 +255,8 @@ def audit_tree(root: Path, expected_manifest=None, *, require_kde=False, require
         if path == root / "usr/bin/putgd-ui":
             if forbidden := [soname for soname in needed if UI_FORBIDDEN_NEEDED.match(soname)]:
                 raise ValueError(f"Interface helper links a networking library: {', '.join(forbidden)}")
-        audit_ocr_dependencies(path.name, needed)
+        if not path.name.startswith(OCR_DLOPEN_LIBRARIES):
+            audit_ocr_dependencies(path.name, needed)
         resolved = command(["ldd", str(path)], env=env)
         if "not found" in resolved:
             raise ValueError(f"Unresolved native dependency: {path.name}\n{resolved}")
@@ -233,7 +268,8 @@ def audit_tree(root: Path, expected_manifest=None, *, require_kde=False, require
         result["elfDependencies"][str(path.relative_to(root))] = {"needed": needed, "resolved": resolved.splitlines()}
     for path in files_in_tree(root):
         needed = re.findall(r"\(NEEDED\).*?\[(.*?)\]", command(["readelf", "-d", str(path)]))
-        audit_ocr_dependencies(path.name, needed)
+        if not path.name.startswith(OCR_DLOPEN_LIBRARIES):
+            audit_ocr_dependencies(path.name, needed)
     result["schemaVersion"] = 1
     result["scope"] = "native extracted package identity/inventory/dependencies; not desktop acceptance"
     return result
@@ -246,13 +282,17 @@ def main():
     parser.add_argument("--require-kde", action="store_true")
     parser.add_argument("--require-proton", action="store_true")
     parser.add_argument("--proton-manifest", type=Path, help="Expected provisioned Proton runtime manifest")
+    parser.add_argument("--require-ort", action="store_true")
+    parser.add_argument("--ort-manifest", type=Path, help="Expected provisioned ONNX Runtime manifest")
     parser.add_argument("--package-target", help="Expected PUTGD_PACKAGE_TARGET, such as debian13")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     expected = json.loads(args.manifest.read_text()) if args.manifest else None
     proton_expected = json.loads(args.proton_manifest.read_text()) if args.proton_manifest else None
+    ort_expected = json.loads(args.ort_manifest.read_text()) if args.ort_manifest else None
     result = audit_tree(args.root, expected, require_kde=args.require_kde,
                         require_proton=args.require_proton, expected_proton_manifest=proton_expected,
+                        require_ort=args.require_ort, expected_ort_manifest=ort_expected,
                         package_target=args.package_target)
     args.output.write_text(json.dumps(result, indent=2) + "\n")
 

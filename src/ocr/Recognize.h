@@ -80,6 +80,7 @@ struct ScriptCheck { QString script,language,outcome;int segments=0,pieces=0,eng
 struct JobResult {
  QString error;             // input_excessive, language_unavailable, engine_unavailable
  QString failedLanguage;
+ QString engineVersion;     // populated by the active RecognitionBackend
  Recognition recognition;
  QString text;
  QList<int> lineTops;       // one per line of text, source pixels
@@ -91,7 +92,9 @@ struct JobResult {
  Profile profile;
  ScriptCheck script;
 };
+class RecognitionBackend;
 JobResult recognizeImage(const GreyView& image,const JobOptions& options);
+JobResult recognizeImage(const GreyView& image,const JobOptions& options,RecognitionBackend* backend);
 // The contract's result: text with its line tops, the filtered words when
 // asked, every word as candidates when asked, codes and timings. The
 // contract's encoder applies the bounds.
