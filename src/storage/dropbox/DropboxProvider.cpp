@@ -157,7 +157,9 @@ QString DropboxProvider::defaultPublicationMode(const Destination& destination) 
 
 Error DropboxProvider::bindAcceptedDestination(Destination& destination) const {
     if (destination.providerId != dropbox::providerId) return {};
-    if (!destination.binding["appNamespace"].toString().trimmed().isEmpty()) return {};
+    const QString boundNs = destination.binding["appNamespace"].toString().trimmed();
+    const QString boundAccount = destination.binding["accountId"].toString().trimmed();
+    if (!boundNs.isEmpty() && !boundAccount.isEmpty()) return {};
     const auto cached = credentials_.cached(destination.profileId, destination.credentialReference);
     if (!cached) {
         return {QStringLiteral("credential_setup_required"),
@@ -165,10 +167,20 @@ Error DropboxProvider::bindAcceptedDestination(Destination& destination) const {
                 {{"reason", QStringLiteral("unlock_required")}}};
     }
     const auto session = dropbox::parseOAuthSessionJson(cached->values.value(dropbox::oauthSessionKey()));
-    if (!session) return signInRequiredError();
+    if (!session) {
+        return {QStringLiteral("credential_setup_required"),
+                QStringLiteral("The saved Dropbox session is missing or invalid. Select Sign in with Dropbox… in Destinations."),
+                {{"reason", QStringLiteral("binding")}}};
+    }
     const QString activeAppKey = cached->values.value(dropbox::appKeyKey()).trimmed();
     Error bindErr;
-    if (!validateAppKeyForSession(activeAppKey, *session, bindErr)) return bindErr;
+    if (!validateAppKeyForSession(activeAppKey, *session, bindErr)) {
+        return {QStringLiteral("credential_setup_required"),
+                bindErr.message.isEmpty()
+                    ? QStringLiteral("The saved Dropbox App key is missing or invalid. Select Sign in with Dropbox… in Destinations.")
+                    : bindErr.message,
+                {{"reason", QStringLiteral("binding")}}};
+    }
     const QString expectedOrigin = dropbox::canonicalApiUrl(destination.settings);
     if (session->apiOrigin != expectedOrigin) {
         return {QStringLiteral("credential_setup_required"),
@@ -181,9 +193,24 @@ Error DropboxProvider::bindAcceptedDestination(Destination& destination) const {
                 QStringLiteral("The saved Dropbox session belongs to a different Dropbox account. Select Sign in again… to reconnect."),
                 {{"reason", QStringLiteral("binding")}}};
     }
+    if (!boundAccount.isEmpty() && session->accountId != boundAccount) {
+        return {QStringLiteral("credential_setup_required"),
+                QStringLiteral("The saved Dropbox session belongs to a different Dropbox account. Select Sign in again… to reconnect."),
+                {{"reason", QStringLiteral("binding")}}};
+    }
     const QString ns = dropbox::appNamespaceHash(session->appKey);
-    if (ns.isEmpty()) return signInRequiredError();
+    if (ns.isEmpty()) {
+        return {QStringLiteral("credential_setup_required"),
+                QStringLiteral("The saved Dropbox session is missing its App key binding. Select Sign in with Dropbox… in Destinations."),
+                {{"reason", QStringLiteral("binding")}}};
+    }
+    if (!boundNs.isEmpty() && ns != boundNs) {
+        return {QStringLiteral("credential_setup_required"),
+                QStringLiteral("The saved Dropbox session belongs to a different Dropbox App key than the original upload. Sign in with the original App key to continue."),
+                {{"reason", QStringLiteral("binding")}}};
+    }
     destination.binding["appNamespace"] = ns;
+    destination.binding["accountId"] = session->accountId;
     return {};
 }
 
@@ -234,7 +261,9 @@ QJsonObject DropboxProvider::diagnosticSettings(const QJsonObject& settings) con
 QString DropboxProvider::serializationKey(const Destination& destination, const QJsonObject& object, const QString& candidate) const {
     const auto account = object["accountId"].isString() && !object["accountId"].toString().isEmpty()
                              ? object["accountId"].toString()
-                             : destination.settings["accountId"].toString();
+                             : (!destination.binding["accountId"].toString().isEmpty()
+                                    ? destination.binding["accountId"].toString()
+                                    : destination.settings["accountId"].toString());
     const auto folder = object["folderPath"].isString()
                             ? object["folderPath"].toString().toLower()
                             : destination.settings["folderPath"].toString().toLower();
@@ -654,17 +683,25 @@ QJsonObject DropboxProvider::call(const QString& method, const Destination& dest
     }
     if (auto e = dropbox::validateSettings(destination.settings)) { error = e; return {}; }
 
-    QString expectedAccount = destination.settings["accountId"].toString();
-    if (expectedAccount.isEmpty())
-        expectedAccount = params["receipt"].toObject()["objectReference"].toObject()["accountId"].toString();
-    if (expectedAccount.isEmpty())
-        expectedAccount = params["objectReference"].toObject()["accountId"].toString();
+    const auto receiptObj = params["receipt"].toObject();
+    QStringList expectedAccounts;
+    const auto addAccount = [&expectedAccounts](const QString& raw) {
+        const QString trimmed = raw.trimmed();
+        if (!trimmed.isEmpty() && !expectedAccounts.contains(trimmed))
+            expectedAccounts.append(trimmed);
+    };
+    addAccount(destination.settings["accountId"].toString());
+    addAccount(destination.binding["accountId"].toString());
+    addAccount(receiptObj["destination"].toObject()["binding"].toObject()["accountId"].toString());
+    addAccount(receiptObj["objectReference"].toObject()["accountId"].toString());
+    addAccount(params["objectReference"].toObject()["accountId"].toString());
+    addAccount(params["resume"].toObject()["accountId"].toString());
 
     Destination lookupDest = destination;
-    if (lookupDest.settings["accountId"].toString().isEmpty() && !expectedAccount.isEmpty())
-        lookupDest.settings["accountId"] = expectedAccount;
+    if (lookupDest.settings["accountId"].toString().isEmpty() && !expectedAccounts.isEmpty())
+        lookupDest.settings["accountId"] = expectedAccounts.first();
     if (lookupDest.settings["folderPath"].toString().isEmpty()) {
-        QString fallbackFolder = params["receipt"].toObject()["objectReference"].toObject()["folderPath"].toString();
+        QString fallbackFolder = receiptObj["objectReference"].toObject()["folderPath"].toString();
         if (fallbackFolder.isEmpty()) fallbackFolder = params["objectReference"].toObject()["folderPath"].toString();
         if (!fallbackFolder.isEmpty()) lookupDest.settings["folderPath"] = fallbackFolder;
     }
@@ -707,12 +744,19 @@ QJsonObject DropboxProvider::call(const QString& method, const Destination& dest
     const bool referenceMigrated =
         credDest.profileId != destination.profileId ||
         credDest.credentialReference != destination.credentialReference;
-    if ((referenceMigrated && expectedAccount.isEmpty()) ||
-        (!expectedAccount.isEmpty() && baseSession->accountId != expectedAccount)) {
+    if (referenceMigrated && expectedAccounts.isEmpty()) {
         error = {QStringLiteral("credential_setup_required"),
                  QStringLiteral("The saved Dropbox session belongs to a different Dropbox account. Select Sign in again… to reconnect."),
                  {{"reason", QStringLiteral("binding")}}};
         return {};
+    }
+    for (const auto& expectedAccount : std::as_const(expectedAccounts)) {
+        if (baseSession->accountId.isEmpty() || baseSession->accountId != expectedAccount) {
+            error = {QStringLiteral("credential_setup_required"),
+                     QStringLiteral("The saved Dropbox session belongs to a different Dropbox account. Select Sign in again… to reconnect."),
+                     {{"reason", QStringLiteral("binding")}}};
+            return {};
+        }
     }
 
     QStringList expectedAppNamespaces;
@@ -722,7 +766,6 @@ QJsonObject DropboxProvider::call(const QString& method, const Destination& dest
             expectedAppNamespaces.append(trimmed);
     };
     addNs(destination.binding["appNamespace"].toString());
-    const auto receiptObj = params["receipt"].toObject();
     addNs(receiptObj["destination"].toObject()["binding"].toObject()["appNamespace"].toString());
     addNs(receiptObj["objectReference"].toObject()["appNamespace"].toString());
     addNs(params["objectReference"].toObject()["appNamespace"].toString());
@@ -891,12 +934,18 @@ QJsonObject DropboxProvider::call(const QString& method, const Destination& dest
                 ? dropbox::parseOAuthSessionJson(admitCached->values.value(dropbox::oauthSessionKey()))
                 : std::nullopt;
             const QString admitAppKey = admitCached ? admitCached->values.value(dropbox::appKeyKey()).trimmed() : QString();
-            if (!admitCached || !admitBase ||
-                admitBase->accountId != activeSession.accountId ||
+            if (!admitCached || !admitBase) {
+                clearLiveSession(key);
+                error = signInRequiredError();
+                return {};
+            }
+            if (admitBase->accountId != activeSession.accountId ||
                 admitBase->appKey != activeSession.appKey ||
                 admitBase->apiOrigin != expectedOrigin) {
                 clearLiveSession(key);
-                error = signInRequiredError();
+                error = {QStringLiteral("credential_setup_required"),
+                         QStringLiteral("Dropbox credentials changed to a different account, App key, or API endpoint before the request started."),
+                         {{"reason", QStringLiteral("binding")}}};
                 return {};
             }
             if (!validateAppKeyForSession(admitAppKey, *admitBase, error)) {
@@ -1188,15 +1237,12 @@ void DropboxProvider::setup(const QString& kind, const Destination& destination,
                     const auto candidate = newSession ? newSession : partialSession;
                     if (!candidate) { reply(e, {}); return; }
                     const bool unresolvedAccount = candidate->accountId.isEmpty();
-                    const QString savedAccountId = destination.settings["accountId"].toString().trimmed();
-                    const bool savedAccountMatches =
-                        !savedAccountId.isEmpty() && (unresolvedAccount || savedAccountId == candidate->accountId);
                     const bool matchesSaved =
                         (previousSession &&
                          previousSession->appKey == candidate->appKey &&
                          previousSession->apiOrigin == candidate->apiOrigin &&
                          (unresolvedAccount || previousSession->accountId == candidate->accountId)) ||
-                        (*unlockFailed && (unresolvedAccount || savedAccountMatches || savedAccountId.isEmpty()));
+                        *unlockFailed;
                     const bool shared =
                         sharesGrant && sharesGrant(destination.profileId, candidate->accountId, candidate->appKey);
                     if (matchesSaved || shared) {

@@ -60,8 +60,10 @@ class State:
         self.share_create_500_once = False
         self.share_revoke_fail_once = False
         self.move_and_replace_after_metadata = None
+        self.created_replacements = []
         self.omit_share_link_fields_once = []
         self.omit_list_link_fields_once = []
+        self.force_share_already_exists_once = False
         self.mutate_file_rev_after_share_create = None
         self.malform_next_list_links = None
         self.omit_token_account_id_once = False
@@ -181,6 +183,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     "folders": list(st.folders.keys()),
                     "files": {k: {fk: fv for fk, fv in v.items() if fk != "data"} for k, v in st.files.items()},
                     "shared_links": list(st.shared_links.keys()),
+                    "created_replacements": list(st.created_replacements),
                     "revoked_refresh_count": sum(1 for v in st.refresh_tokens.values() if v["revoked"]),
                 })
             return
@@ -265,6 +268,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     st.omit_share_link_fields_once = list(body["omit_share_link_fields_once"])
                 if "omit_list_link_fields_once" in body:
                     st.omit_list_link_fields_once = list(body["omit_list_link_fields_once"])
+                if "force_share_already_exists_once" in body:
+                    st.force_share_already_exists_once = bool(body["force_share_already_exists_once"])
+                if "reset_replacements" in body:
+                    st.created_replacements = []
                 if "mutate_file_rev_after_share_create" in body:
                     st.mutate_file_rev_after_share_create = body["mutate_file_rev_after_share_create"]
                 if "malform_next_list_links" in body:
@@ -295,7 +302,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         repl_data = spec.get("replacement", "unrelated-file").encode("utf-8")
                         repl_id = st.next_id("id")
                         repl_rev = st.next_id("rev").replace(":", "")
-                        st.files[old_pl] = {
+                        repl_meta = {
                             ".tag": "file",
                             "id": repl_id,
                             "name": spec["from"].rsplit("/", 1)[-1],
@@ -306,7 +313,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                             "content_hash": compute_content_hash(repl_data),
                             "data": repl_data,
                         }
+                        st.files[old_pl] = repl_meta
                         st.files_by_id[repl_id] = old_pl
+                        st.created_replacements.append({k: v for k, v in repl_meta.items() if k != "data"})
                 if "list_page_size" in body:
                     st.list_page_size = int(body["list_page_size"])
                 if "set_account" in body:
@@ -542,7 +551,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         repl_data = spec.get("replacement", "unrelated-replacement").encode("utf-8")
                         repl_id = st.next_id("id")
                         repl_rev = st.next_id("rev").replace(":", "")
-                        st.files[old_pl] = {
+                        repl_meta = {
                             ".tag": "file",
                             "id": repl_id,
                             "name": spec["from"].rsplit("/", 1)[-1],
@@ -553,7 +562,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                             "content_hash": compute_content_hash(repl_data),
                             "data": repl_data,
                         }
+                        st.files[old_pl] = repl_meta
                         st.files_by_id[repl_id] = old_pl
+                        st.created_replacements.append({k: v for k, v in repl_meta.items() if k != "data"})
                 self._send_json(200, meta)
             return
 
@@ -751,6 +762,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     self._send_json(409, {
                         "error_summary": "path/not_found/.",
                         "error": {".tag": "path", "path": {".tag": "not_found"}},
+                    })
+                    return
+                if st.force_share_already_exists_once:
+                    st.force_share_already_exists_once = False
+                    rlkey = secrets.token_hex(8)
+                    url = f"{st.base_url}/scl/fi/{urllib.parse.quote(f['id'])}/{urllib.parse.quote(f['name'])}?rlkey={rlkey}&dl=0"
+                    st.shared_links[url] = {
+                        "file_id": f["id"],
+                        "path_lower": f["path_lower"],
+                        "visibility": "public",
+                        "rlkey": rlkey,
+                    }
+                    self._send_json(409, {
+                        "error_summary": "shared_link_already_exists/.",
+                        "error": {".tag": "shared_link_already_exists"},
                     })
                     return
                 for u, m in st.shared_links.items():
