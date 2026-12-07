@@ -266,6 +266,17 @@ private slots:
    QCOMPARE(stVerify.state, QStringLiteral("corrupt"));
    QVERIFY(stVerify.invalidFiles.contains(QStringLiteral("det.onnx")));
   }
+  // Sol R5 #1: a FIFO planted at the reader lock file must never block inspect().
+  {
+   const auto fifoLockDir = root.filePath("models/fifo-lock-pack");
+   writeSyntheticFiles(fifoLockDir);
+   const auto lockPath = root.filePath("models/.putgd-fifo-lock-pack.read.lock");
+   QCOMPARE(::mkfifo(QFile::encodeName(lockPath).constData(), 0600), 0);
+   const auto stLock = paddleModel::inspect(fifoLockDir, false, pack);
+   QCOMPARE(stLock.state, QStringLiteral("unsafe"));
+   QCOMPARE(stLock.error, QStringLiteral("unsafe_reader_lock"));
+   QVERIFY(QFile::remove(lockPath));
+  }
 
   // Sol S3: world-writable parent directory is rejected consistently by ModelLock,
   // inspect(), cleanStaleStaging(), and remove().

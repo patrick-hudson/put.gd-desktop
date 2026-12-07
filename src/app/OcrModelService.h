@@ -42,7 +42,7 @@ public:
  QString modelDirectory() const { return modelDir_; }
  bool ortAvailable() const;
  QString ortVersion() const { return ortVersion_; }
- bool downloading() const { return bool(downloader_); }
+ bool downloading() const { return bool(downloader_) || verifyingPostInstall_; }
 
  // Non-secret status of the PaddleOCR model pack, ONNX Runtime, and active download.
  QJsonObject status(bool verifyHashes = false) const;
@@ -98,6 +98,7 @@ private:
  QTimer downloadDeadline_;
  QTimer cancelKillTimer_;
  bool cancelling_ = false;
+ bool verifyingPostInstall_ = false;
  QList<JsonReply> cancelReplies_;
  QJsonObject download_;
  quint64 verificationGeneration_ = 0;

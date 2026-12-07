@@ -350,13 +350,14 @@ int openSafeModelDirectory(const QString& directory,QString& canonicalPath,int* 
    if(readerLockFd){
     const QByteArray leafEncoded=QFile::encodeName(walkParts.last());
     const QByteArray lockName=QByteArrayLiteral(".putgd-")+leafEncoded+QByteArrayLiteral(".read.lock");
-    // Sol R4 #2: retain ONLY a read-only descriptor for the shared lock so the
-    // confined OCR helper holds zero writable filesystem descriptors.
-    lockFd=::openat(fd,lockName.constData(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
+    // Sol R4 #2 / R5 #1: open non-blocking (`O_NONBLOCK`) and retain ONLY a
+    // read-only descriptor for the shared lock so a FIFO cannot block startup
+    // and the confined OCR helper holds zero writable filesystem descriptors.
+    lockFd=::openat(fd,lockName.constData(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);
     if(lockFd<0&&errno==ENOENT){
-     const int created=::openat(fd,lockName.constData(),O_CREAT|O_EXCL|O_RDWR|O_CLOEXEC|O_NOFOLLOW,0600);
+     const int created=::openat(fd,lockName.constData(),O_CREAT|O_EXCL|O_RDWR|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK,0600);
      if(created>=0)::close(created);
-     lockFd=::openat(fd,lockName.constData(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
+     lockFd=::openat(fd,lockName.constData(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);
     }
     if(lockFd<0)return fail();
     struct stat lst{};

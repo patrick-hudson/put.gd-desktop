@@ -487,6 +487,16 @@ private slots:
    QCOMPARE(openSafeModelDirectory(realDir, canonicalOut, &badLock), -1);
    QCOMPARE(badLock, -1);
   }
+  // Sol R5 #1: FIFO planted at the helper's reader lock must fail immediately without blocking.
+  {
+   const QString lockPath = realParent + QStringLiteral("/.putgd-real.read.lock");
+   QFile::remove(lockPath);
+   QCOMPARE(::mkfifo(QFile::encodeName(lockPath).constData(), 0600), 0);
+   const auto removeFifo = qScopeGuard([&] { QFile::remove(lockPath); });
+   int badLock = -1;
+   QCOMPARE(openSafeModelDirectory(realDir, canonicalOut, &badLock), -1);
+   QCOMPARE(badLock, -1);
+  }
 
   // Valid directory discovers det.onnx, rec.onnx, ppocrv5_en_dict.txt.
   QVERIFY2(paddle::discoverModels(realDir, files, err), qPrintable(err));

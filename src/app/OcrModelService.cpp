@@ -163,7 +163,7 @@ void OcrModelService::probeOrt(bool force, std::function<void()> onDone) {
 QJsonObject OcrModelService::downloadJson() const {
  QJsonObject obj = download_;
  if (!obj.contains(QStringLiteral("state"))) obj[QStringLiteral("state")] = QStringLiteral("idle");
- obj[QStringLiteral("running")] = bool(downloader_);
+ obj[QStringLiteral("running")] = bool(downloader_) || verifyingPostInstall_;
  if (!obj.contains(QStringLiteral("total"))) obj[QStringLiteral("total")] = double(pack_.totalBytes());
  if (!obj.contains(QStringLiteral("bytes"))) obj[QStringLiteral("bytes")] = 0;
  return obj;
@@ -301,7 +301,7 @@ void OcrModelService::inspectStatus(bool verifyHashes, JsonReply reply) {
 }
 
 void OcrModelService::download(JsonReply reply) {
- if (downloader_) {
+ if (downloader_ || verifyingPostInstall_) {
   reply({QStringLiteral("ocr_model_busy"), QStringLiteral("The PaddleOCR model is already downloading."), {}}, {});
   return;
  }
@@ -419,14 +419,54 @@ void OcrModelService::finishDownload(const QByteArray& lastLine, const Error& fa
   download_[QStringLiteral("error")] = error.toJson();
   logging::warning(logApp(), "PaddleOCR model download failed", {{QStringLiteral("code"), error.code}});
  } else {
+  // Sol R5 #2: run post-install SHA-256 verification on the background executor
+  // (never blocking the resident's event-loop thread on an unbounded flock) and
+  // finalize download state on its generation-checked completion.
   ++verificationGeneration_;
-  const auto postInstall = paddleModel::inspect(modelDir_, true, pack_);
-  recordVerification(postInstall);
-  download_[QStringLiteral("state")] = QStringLiteral("installed");
-  download_[QStringLiteral("phase")] = QStringLiteral("done");
-  download_[QStringLiteral("bytes")] = double(pack_.totalBytes());
-  download_.remove(QStringLiteral("error"));
-  logging::info(logApp(), "PaddleOCR model pack installed and verified", {{QStringLiteral("pack"), pack_.id}, {QStringLiteral("bytes"), result[QStringLiteral("bytes")]}});
+  const quint64 gen = verificationGeneration_;
+  auto finalize = [this, gen, result](const paddleModel::Status& postInstall) {
+   verifyingPostInstall_ = false;
+   if (verificationGeneration_ == gen) {
+    recordVerification(postInstall);
+    download_[QStringLiteral("finishedAt")] = isoNow();
+    if (postInstall.installed && postInstall.verified) {
+     download_[QStringLiteral("state")] = QStringLiteral("installed");
+     download_[QStringLiteral("phase")] = QStringLiteral("done");
+     download_[QStringLiteral("bytes")] = double(pack_.totalBytes());
+     download_.remove(QStringLiteral("error"));
+     logging::info(logApp(), "PaddleOCR model pack installed and verified", {{QStringLiteral("pack"), pack_.id}, {QStringLiteral("bytes"), result[QStringLiteral("bytes")]}});
+    } else {
+     download_[QStringLiteral("state")] = QStringLiteral("failed");
+     download_[QStringLiteral("phase")] = QStringLiteral("failed");
+     download_[QStringLiteral("error")] = Error{QStringLiteral("ocr_model_verification_failed"), QStringLiteral("Installed PaddleOCR model files failed verification."), {}}.toJson();
+     logging::warning(logApp(), "PaddleOCR model pack failed post-install verification");
+    }
+    emit changed();
+   }
+   const auto waiting = std::exchange(cancelReplies_, {});
+   if (!waiting.isEmpty()) {
+    const auto current = status(false);
+    for (const auto& r : waiting) r({}, current);
+   }
+  };
+  if (background_) {
+   verifyingPostInstall_ = true;
+   download_[QStringLiteral("phase")] = QStringLiteral("verifying");
+   emit changed();
+   auto postInstall = std::make_shared<paddleModel::Status>();
+   const QString dir = modelDir_;
+   const auto pack = pack_;
+   QPointer<OcrModelService> guard(this);
+   background_(
+       [dir, pack, postInstall] { *postInstall = paddleModel::inspect(dir, true, pack); },
+       [guard, finalize = std::move(finalize), postInstall] {
+        if (!guard) return;
+        finalize(*postInstall);
+       });
+   return;
+  }
+  finalize(paddleModel::inspect(modelDir_, true, pack_));
+  return;
  }
 
  emit changed();
@@ -438,19 +478,19 @@ void OcrModelService::finishDownload(const QByteArray& lastLine, const Error& fa
 }
 
 void OcrModelService::cancelDownload(JsonReply reply) {
- if (!downloader_) {
+ if (!downloader_ && !verifyingPostInstall_) {
   reply({}, status(false));
   return;
  }
  cancelReplies_.append(std::move(reply));
- if (cancelling_) return;
+ if (!downloader_ || cancelling_) return;
  cancelling_ = true;
  downloader_->terminate();
  cancelKillTimer_.start();
 }
 
 void OcrModelService::removeModel(JsonReply reply) {
- if (downloader_) {
+ if (downloader_ || verifyingPostInstall_) {
   reply({QStringLiteral("ocr_model_busy"), QStringLiteral("Cancel the active model download before deleting the model."), {}}, {});
   return;
  }

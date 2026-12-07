@@ -640,33 +640,30 @@ private slots:
     fenceLock.release();
    }
    if (exchangeSupported) {
-    // Concurrent inspect(true) loop across a live v2 -> v1 atomic replacement.
-    server.files["/det.onnx"] = detV1;
-    server.files["/rec.onnx"] = recV1;
-    OcrModelDownloadOptions backOpts = opts;
-    backOpts.pack = packV1;
+    // Sol R5 #3: Deterministic concurrent inspect(true) across atomic reinstallation
+    // of the SAME pinned manifest (`packV2` -> `packV2`): every single inspection
+    // must verify cleanly with zero spurious corrupt or incomplete results.
+    OcrModelDownloadOptions reinstallOpts = opts;
+    reinstallOpts.pack = packV2;
     std::atomic_bool doneSwap{false};
     std::atomic_bool sawBad{false};
     std::atomic_int inspectCount{0};
     QThread* inspector = QThread::create([&] {
      while (!doneSwap.load()) {
-      const auto s1 = paddleModel::inspect(target, true, packV1);
-      const auto s2 = paddleModel::inspect(target, true, packV2);
-      if (!(s1.verified || s2.verified)) sawBad.store(true);
+      const auto st = paddleModel::inspect(target, true, packV2);
+      if (!(st.installed && st.verified)) sawBad.store(true);
       inspectCount.fetch_add(1);
      }
     });
     inspector->start();
-    Error backErr;
-    (void)downloadOcrModel(backOpts, {}, backErr);
+    Error reinstallErr;
+    (void)downloadOcrModel(reinstallOpts, {}, reinstallErr);
     doneSwap.store(true);
     inspector->wait();
     delete inspector;
-    QVERIFY2(!backErr, qPrintable(backErr.code + ": " + backErr.message));
+    QVERIFY2(!reinstallErr, qPrintable(reinstallErr.code + ": " + reinstallErr.message));
     QVERIFY(inspectCount.load() > 0);
-    QVERIFY2(!sawBad.load(), "Concurrent inspect(true) observed an inconsistent pack during atomic replacement");
-    server.files["/det.onnx"] = detV2;
-    server.files["/rec.onnx"] = recV2;
+    QVERIFY2(!sawBad.load(), "Concurrent inspect(true) observed an inconsistent pack during atomic reinstallation");
    }
   }
 

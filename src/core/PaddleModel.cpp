@@ -620,7 +620,7 @@ bool ModelLock::acquireReaderFence(Error& error, int timeoutMs, const std::funct
  if (readLockFd_ >= 0) return true;
  const QString lockName = QStringLiteral(".putgd-") + leafName_ + QStringLiteral(".read.lock");
  const QByteArray lockEncoded = QFile::encodeName(lockName);
- ScopedFd rfd(::openat(parentFd_, lockEncoded.constData(), O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600));
+ ScopedFd rfd(::openat(parentFd_, lockEncoded.constData(), O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK, 0600));
  if (rfd.fd < 0) {
   if (errno == ELOOP) {
    error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("Refused to follow a symbolic link at the model reader lock file."), {}};
@@ -703,7 +703,7 @@ bool ModelLock::acquire(const QString& directory, bool createParent, Error& erro
 
  const QString lockName = QStringLiteral(".putgd-") + leaf + QStringLiteral(".lock");
  const QByteArray lockEncoded = QFile::encodeName(lockName);
- ScopedFd lfd(::openat(pfd.fd, lockEncoded.constData(), O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600));
+ ScopedFd lfd(::openat(pfd.fd, lockEncoded.constData(), O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK, 0600));
  if (lfd.fd < 0) {
   if (errno == ELOOP) {
    error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("Refused to follow a symbolic link at the model lock file."), {}};
@@ -845,69 +845,72 @@ Status inspect(const QString& directory, bool verifyHashes, const Pack& pack) {
   return out;
  }
 
- // Sol R4 #1: participate in the shared reader fence (`LOCK_SH` on a read-only
- // descriptor to `<parent>/.putgd-<leaf>.read.lock`) so concurrent atomic pack
- // replacement never unlinks files out from under an in-progress inspection.
+ // Sol R4 #1 / R5 #1: always open the reader lock non-blocking (`O_NONBLOCK`),
+ // validate regular-file type + ownership, and REQUIRE successful shared-lock
+ // acquisition before inspecting any existing pack (never inspect unfenced).
+ const QByteArray leafEncoded = QFile::encodeName(leaf);
  ScopedFd readLockFd;
  {
-  const QByteArray lockName = QByteArrayLiteral(".putgd-") + QFile::encodeName(leaf) + QByteArrayLiteral(".read.lock");
-  ScopedFd rfd(::openat(parentFd.fd, lockName.constData(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
+  const QByteArray lockName = QByteArrayLiteral(".putgd-") + leafEncoded + QByteArrayLiteral(".read.lock");
+  ScopedFd rfd(::openat(parentFd.fd, lockName.constData(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK));
   if (rfd.fd < 0 && errno == ENOENT) {
-   ScopedFd created(::openat(parentFd.fd, lockName.constData(), O_CREAT | O_EXCL | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600));
+   // If the leaf itself does not exist either, report missing without trying to
+   // create a lock file inside an empty or read-only parent directory.
+   struct stat preLeaf{};
+   if (::fstatat(parentFd.fd, leafEncoded.constData(), &preLeaf, AT_SYMLINK_NOFOLLOW) != 0 && errno == ENOENT) {
+    out.state = QStringLiteral("missing");
+    for (const auto& f : pack.files) out.missingFiles.append(f.fileName);
+    return out;
+   }
+   ScopedFd created(::openat(parentFd.fd, lockName.constData(), O_CREAT | O_EXCL | O_RDWR | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK, 0600));
    created.reset();
-   rfd.reset(::openat(parentFd.fd, lockName.constData(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
+   rfd.reset(::openat(parentFd.fd, lockName.constData(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK));
   }
-  if (rfd.fd >= 0) {
-   struct stat lst{};
-   if (::fstat(rfd.fd, &lst) != 0 || !S_ISREG(lst.st_mode) || !ownedAndPrivate(lst)) {
-    out.state = QStringLiteral("unsafe");
-    out.error = QStringLiteral("unsafe_reader_lock");
-    return out;
-   }
-   bool locked = false;
-   if (verifyHashes) {
-    int rc = -1;
-    do { rc = ::flock(rfd.fd, LOCK_SH); } while (rc != 0 && errno == EINTR);
-    locked = (rc == 0);
-   } else {
-    const QDeadlineTimer deadline(250);
-    while (true) {
-     if (::flock(rfd.fd, LOCK_SH | LOCK_NB) == 0) {
-      locked = true;
-      break;
-     }
-     if (errno == EINTR) continue;
-     if (errno != EWOULDBLOCK && errno != EAGAIN) break;
-     if (deadline.hasExpired()) break;
-     QThread::msleep(5);
-    }
-   }
-   if (!locked) {
-    out.state = QStringLiteral("unsafe");
-    out.error = QStringLiteral("reader_lock_busy");
-    return out;
-   }
-   struct stat cur{};
-   if (::fstatat(parentFd.fd, lockName.constData(), &cur, AT_SYMLINK_NOFOLLOW) != 0 ||
-       cur.st_dev != lst.st_dev || cur.st_ino != lst.st_ino) {
-    ::flock(rfd.fd, LOCK_UN);
-    out.state = QStringLiteral("unsafe");
-    out.error = QStringLiteral("reader_lock_changed");
-    return out;
-   }
-   readLockFd.reset(rfd.release());
-  } else if (errno == ELOOP) {
+  if (rfd.fd < 0) {
+   out.state = QStringLiteral("unsafe");
+   out.error = (errno == ELOOP) ? QStringLiteral("unsafe_reader_lock") : QStringLiteral("reader_lock_failed");
+   return out;
+  }
+  struct stat lst{};
+  if (::fstat(rfd.fd, &lst) != 0 || !S_ISREG(lst.st_mode) || !ownedAndPrivate(lst)) {
    out.state = QStringLiteral("unsafe");
    out.error = QStringLiteral("unsafe_reader_lock");
    return out;
-  } else if (errno != EROFS && errno != EACCES && errno != ENOENT) {
+  }
+  bool locked = false;
+  if (verifyHashes) {
+   int rc = -1;
+   do { rc = ::flock(rfd.fd, LOCK_SH); } while (rc != 0 && errno == EINTR);
+   locked = (rc == 0);
+  } else {
+   const QDeadlineTimer deadline(250);
+   while (true) {
+    if (::flock(rfd.fd, LOCK_SH | LOCK_NB) == 0) {
+     locked = true;
+     break;
+    }
+    if (errno == EINTR) continue;
+    if (errno != EWOULDBLOCK && errno != EAGAIN) break;
+    if (deadline.hasExpired()) break;
+    QThread::msleep(5);
+   }
+  }
+  if (!locked) {
    out.state = QStringLiteral("unsafe");
-   out.error = QStringLiteral("reader_lock_failed");
+   out.error = QStringLiteral("reader_lock_busy");
    return out;
   }
+  struct stat cur{};
+  if (::fstatat(parentFd.fd, lockName.constData(), &cur, AT_SYMLINK_NOFOLLOW) != 0 ||
+      cur.st_dev != lst.st_dev || cur.st_ino != lst.st_ino) {
+   ::flock(rfd.fd, LOCK_UN);
+   out.state = QStringLiteral("unsafe");
+   out.error = QStringLiteral("reader_lock_changed");
+   return out;
+  }
+  readLockFd.reset(rfd.release());
  }
 
- const QByteArray leafEncoded = QFile::encodeName(leaf);
  ScopedFd dirFd(::openat(parentFd.fd, leafEncoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
  if (dirFd.fd < 0) {
   if (errno == ENOENT) {
