@@ -670,17 +670,20 @@ Alongside Tesseract (the built-in default), `putgd-ocr` supports an optional pur
     stamps without hashing files, so it reports preliminary availability rather than verified
     integrity. Same-size corruption may therefore only be detected when full SHA-256 hashing
     runs — either explicitly via `text.status {"verify":true}` (where callers must check
-    `paddle.model.verified` and `paddle.model.state`, since lock contention, cancellation or a
-    concurrent generation change can return an unverified/inconclusive status without a session
-    error) or inside confined `putgd-ocr` at recognition time.
+    `paddle.model.verified` and `paddle.model.state`, since lock contention or a concurrent
+    generation change can return an unverified or inconclusive status without a session error,
+    while resident shutdown returns `cancelled`) or inside confined `putgd-ocr` at recognition
+    time.
   - When `preferences.textRecognitionEngine` is `"paddle"` and ONNX Runtime is missing or the
     model pack is missing, corrupt or unsafe, recognition never silently falls back to
     Tesseract and the pre-upload sensitive-text check never silently reports clean:
-    `capabilities.text` and recognition fail explicitly with `engine_unavailable`
+    `capabilities.text` reports `engine_unavailable` for `ort_missing`, `model_missing`,
+    `model_unsafe`, and `model_corrupt` (size/type mismatches or corruption already recorded
+    by verification), and recognition itself fails explicitly with `engine_unavailable`
     (`details.engine: "paddle"`, with optional `details.reason`: `ort_missing`,
     `model_missing`, `model_corrupt`, or `model_unsafe`; `TextJob` omits `details.reason`
     when model verification passes or is inconclusive yet engine/ORT initialization still fails),
-    and the pre-upload check prompts with `complete: false` and `reason: "unavailable"`.
+    while the pre-upload check prompts with `complete: false` and `reason: "unavailable"`.
   - Because `ppocrv5-mobile-en` covers English (`eng`) only, automatic script detection
     (`detectScript`) is disabled for PaddleOCR. An explicit non-English `languages` parameter
     fails with `language_unavailable` (`details.engine: "paddle"`). A saved Settings language
@@ -2447,7 +2450,7 @@ followed through `inspect`, as for scrolling capture and recording.
 | `text.recognize` | `source` (region, window, monitor, desktop, clipboard, file or history), `path` for `file` only, `historyId` for `history` only, `languages?` (1 to 3 identifiers supported by the selected engine; PaddleOCR accepts `eng` only), `copy?` (default false), `delaySeconds?` for the screen sources | `operationId`, `state`. Keeps its result for `text.inspect` |
 | `text.inspect` | `id` | `state`, `source`. Once ended: `characterCount`, `codeCount`, `copyStatus`, `truncated`, `banded`, `languagesUsed`, `languagesSkipped`, `timings` (`spawnMs`, `engineStartMs`, `recognizeMs`, `copyMs`, `totalMs`), `error`, and `detection` `{script, language, outcome}` when the [script check](#pages-in-another-script) ran. While the result is kept also `text`, `words` `[{text, rect: [x,y,w,h], confidence}]` and `codes` `[{format, kind: "text", "binary" or "withheld", text, length, quad}]` in source pixels (a withheld code, #1941, names its secret's kind in `withheld` and has no `text`; `schemas/text-recognition.schema.json` gives it as `withheldCode`, which only session replies carry). Afterwards `resultExpired: true` |
 | `text.cancel` | `id` | The terminal record. Answers once the running job has stopped, up to 35 s. Nothing is copied |
-| `text.status` | `verify?` (boolean, default false) | The `capabilities.text` object, including `engine`, `tesseract`, and `paddle` (`pack`, `ort`, `model`, `download`). Triggers a bounded ORT re-probe when ORT was previously missing or `verify: true`; with `verify: true`, also requests an off-thread SHA-256 check of installed PaddleOCR model files. Check `paddle.model.verified` and `paddle.model.state` rather than assuming an `ok: true` reply proves integrity (lock contention, cancellation or a concurrent generation change can return an unverified or inconclusive status without a session error) |
+| `text.status` | `verify?` (boolean, default false) | The `capabilities.text` object, including `engine`, `tesseract`, and `paddle` (`pack`, `ort`, `model`, `download`). Triggers a bounded ORT re-probe when ORT was previously missing or `verify: true`; with `verify: true`, also requests an off-thread SHA-256 check of installed PaddleOCR model files. Check `paddle.model.verified` and `paddle.model.state` rather than assuming an `ok: true` reply proves integrity (lock contention or a concurrent generation change can return an unverified or inconclusive status without a session error; resident shutdown returns `cancelled`) |
 | `text.downloadModel` | empty object `{}` | Starts an explicit on-demand download of the pinned PP-OCRv5 Mobile English model pack in `putgd-cli --download-ocr-model` and returns the `paddle` status object (`download.running: true`). Follow progress with `text.status` |
 | `text.cancelModelDownload` | empty object `{}` | Requests cancellation of an active PaddleOCR model download, cleans temporary staging if stopped before publication, and returns the `paddle` status object. Cannot undo an atomic installation that has already committed (including during post-install verification while `download.running` is `true`); inspect the returned status |
 | `text.deleteModel` | empty object `{}` | Deletes the downloaded PaddleOCR model folder after ownership and pack-only checks and returns the `paddle` status object with `removed` (boolean). Refused while a download, text recognition job, editor, or sensitive-text check is active |
@@ -2474,10 +2477,12 @@ See [the MCP helper](../automation/mcp.md#text-recognition-and-qr-codes).
 
 ### Failure codes
 
-Recognition-job failures (`putgd-ocr` / `TextJob`) carry fixed messages with no path or
-payload. PaddleOCR model-management errors (`ocr_model_*`) may carry diagnostic details such
-as an unexpected entry name (`details.entry`), the downloader executable path
-(`details.program`) or network error text. The user's side is in
+Recognition-job failures (`putgd-ocr` / `TextJob`) carry fixed messages with no
+user-specific resolved paths or recognized text/payloads (using only static troubleshooting
+guidance such as the default `~/.local/share/putgd/models/paddleocr` folder name). PaddleOCR
+model-management errors (`ocr_model_*`) may carry diagnostic details such as an unexpected
+entry name (`details.entry`), the downloader executable path (`details.program`) or network
+error text. The user's side is in
 [errors](../user/errors.md#text-recognition-and-qr-codes).
 
 | Code | From | Meaning |

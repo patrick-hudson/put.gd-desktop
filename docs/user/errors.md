@@ -149,10 +149,11 @@ under 64 px or whose `maxHeight` is outside 2,000 to 60,000.
 ## Text recognition and QR codes
 
 These come from [text recognition](../design/text-recognition.md), which runs in the temporary
-`putgd-ocr` helper. Recognition-job errors carry fixed messages with no path or recognized text;
-PaddleOCR model-management errors (`ocr_model_*`) may carry diagnostic details such as an
-unexpected entry name (`details.entry`), the downloader executable path (`details.program`), or
-network error text. `putgd-cli capabilities` has a `text` block with `available`, `engine`
+`putgd-ocr` helper. Recognition-job errors carry fixed messages with no user-specific resolved
+paths or recognized text/payloads (using only static troubleshooting guidance such as the
+default `~/.local/share/putgd/models/paddleocr` folder name); PaddleOCR model-management errors
+(`ocr_model_*`) may carry diagnostic details such as an unexpected entry name (`details.entry`),
+the downloader executable path (`details.program`), or network error text. `putgd-cli capabilities` has a `text` block with `available`, `engine`
 (`tesseract` or `paddle`), the `error` that stops it, `tesseract` and `paddle` status blocks,
 `landlockAbi`, the installed `languages` and the state of each source. It starts no helper, and
 its PaddleOCR status checks file type, ownership, exact byte sizes and cached corruption records
