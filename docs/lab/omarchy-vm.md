@@ -135,8 +135,15 @@ python3 tools/lab/lab.py launch --profile omarchy-hyprland \
   refreshed again.
 - Omarchy `4.6.0-1` replaced Nautilus with `folio` (`0.8.4-1`), and both packages own
   `/usr/share/dbus-1/services/org.freedesktop.FileManager1.service`, so `nautilus` cannot be
-  installed alongside `folio`. Updating the nightly `Right-click upload` cell for `folio` is
-  tracked separately from this golden refresh.
+  installed alongside `folio`. put.gd integrates with Folio through its v1 plugin interface
+  (`/usr/share/folio/plugins/putgd/manifest.json` in packages and
+  `$XDG_DATA_HOME/folio/plugins/putgd/` for the AppImage), and the Omarchy nightly
+  `Right-click upload` cell drives Folio in List view (`Ctrl+2`).
+- Omarchy `4.6.0-1` ships `openssl 4.1.1-1` (`Provides: libcrypto.so=4-64 libssl.so=4-64`),
+  satisfying the Arch package's OpenSSL 4 SONAME check (`#1525`). On `omarchy-hyprland-20261206`,
+  all `PKGBUILD` dependencies except `gst-plugins-good`, `gst-plugins-bad`, `gst-plugins-ugly`
+  and `gst-libav` are already pre-installed (`pacman` resolves those four from Omarchy's pinned
+  Arch mirror when installing the Arch package).
 
 ## How it was made
 
