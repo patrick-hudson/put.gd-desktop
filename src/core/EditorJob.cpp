@@ -195,6 +195,8 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
  request["recentColors"]=QJsonArray::fromStringList(recentColors_.mid(0,Settings::maximumRecentColors));
  request["appearance"]=appearance_=="light"?QStringLiteral("light"):QStringLiteral("dark");
  request["textLanguages"]=QJsonArray::fromStringList(textjob::validLanguages(textLanguages_)?textLanguages_:QStringList{});
+ if(textEngine_==QLatin1String("paddle"))request["textEngine"]=QStringLiteral("paddle");
+ if(!textModelDirectory_.isEmpty()&&QDir::isAbsolutePath(textModelDirectory_))request["textModelDirectory"]=textModelDirectory_.left(4096);
  if(allCores_)request["allCores"]=true;
  {
   // Only a list the editor would accept, and only when it is not empty.

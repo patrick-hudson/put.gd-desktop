@@ -47,3 +47,11 @@
   add_executable(test_allocator_policy tests/unit/test_allocator_policy.cpp)
   target_link_libraries(test_allocator_policy PRIVATE putgd_core Qt6::Test)
   add_test(NAME allocator_policy_contract COMMAND test_allocator_policy)
+  # PaddleOCR model pack manifest, path safety, downloader and resident manager (#2364).
+  add_executable(test_paddle_model tests/unit/test_paddle_model.cpp)
+  target_link_libraries(test_paddle_model PRIVATE putgd_core Qt6::Test)
+  add_test(NAME paddle_model_contract COMMAND test_paddle_model)
+  add_executable(test_ocr_model_download tests/integration/test_ocr_model_download.cpp src/cli/OcrModelDownload.cpp src/cli/UpdateCheck.cpp)
+  target_include_directories(test_ocr_model_download PRIVATE src tests)
+  target_link_libraries(test_ocr_model_download PRIVATE putgd_app Qt6::Network Qt6::Test)
+  add_test(NAME ocr_model_download_contract COMMAND test_ocr_model_download)

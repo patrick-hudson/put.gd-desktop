@@ -458,6 +458,21 @@ private slots:
   PUTGD_COMPARE_STEADY(text.layer().words().size(),qsizetype(0),200);
   QCOMPARE(text.identity(),quint64(0));QVERIFY(text.state()!="completed");QVERIFY(text.candidates().isEmpty());
  }
+ // #2364: EditorTextRecognition forwards the selected engine and model directory to
+ // every helper invocation (Copy text and Quick redact) and records the engine name.
+ void editorRecognitionForwardsPaddleEngineAndModelDirectory() {
+  editor::EditDocument doc(capture());EditorTextRecognition text(doc);
+  text.setEngine(QStringLiteral("paddle"),QStringLiteral("/tmp/synthetic-paddle-model"));
+  textjob::Options seen;
+  text.setRunner([&](const QImage&,const textjob::Options& opts,Error&,TextJob::Cancel){
+   seen=opts;auto r=found();r.languagesSkipped={QStringLiteral("deu")};return r;
+  });
+  text.start();PUTGD_TRY_VERIFY(done(text));
+  QCOMPARE(seen.engine,QStringLiteral("paddle"));
+  QCOMPARE(seen.modelDirectory,QStringLiteral("/tmp/synthetic-paddle-model"));
+  QCOMPARE(text.details()["engine"].toObject()["name"].toString(),QStringLiteral("paddle"));
+  QCOMPARE(text.languagesSkipped(),QStringList({QStringLiteral("deu")}));
+ }
 };
 QTEST_MAIN(EditorTextTest)
 #include "test_editor_text.moc"

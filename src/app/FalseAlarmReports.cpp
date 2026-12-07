@@ -112,7 +112,7 @@ QJsonObject FalseAlarmReports::settingsSummary(const Settings& settings,const QS
  for(const auto& category:Settings::sensitiveTextCategoryNames())
   kinds[category]=settings.sensitiveTextCover.contains(category)?QStringLiteral("redact"):settings.sensitiveTextCategories.contains(category)?QStringLiteral("warn"):QStringLiteral("off");
  return {{"sensitiveTextCheck",QJsonObject{{"enabled",settings.sensitiveTextCheck},{"kinds",kinds}}},
-  {"textRecognitionLanguages",QJsonArray::fromStringList(settings.textRecognitionLanguages)},{"unhingedMode",settings.unhingedMode},
+  {"textRecognitionEngine",settings.textRecognitionEngine},{"textRecognitionLanguages",QJsonArray::fromStringList(settings.textRecognitionLanguages)},{"unhingedMode",settings.unhingedMode},
   // The user's own words and patterns: how many, never what.
   {"quickRedact",QJsonObject{{"terms",settings.quickRedactTerms.size()},{"patterns",settings.quickRedactPatterns.size()}}},
   {"captureStyle",settings.captureStyle.enabled},{"keepLocalCopy",settings.archive.keepUploads},

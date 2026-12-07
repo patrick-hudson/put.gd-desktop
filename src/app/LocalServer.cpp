@@ -98,6 +98,8 @@ int LocalServer::replyDeadlineMs(const QString& method) {
  if(method=="desktop.setup.recheck")return desktopSetupRecheckReplyMs;
  // The checker child has 40 s of its own (#293).
  if(method=="update.check")return UpdateService::childTimeoutMs+base;
+ // PaddleOCR model SHA-256 verification and lifecycle calls (#2364).
+ if(method=="text.status"||method=="text.downloadModel"||method=="text.cancelModelDownload"||method=="text.deleteModel")return 30000+base;
  return base;
 }
 QJsonObject LocalServer::response(const QString& requestId,const Error& error,const QJsonObject& result) {return {{"schemaVersion",1},{"requestId",requestId},{"ok",!error},{"result",error?QJsonObject{}:result},{"error",error.toJson()}};}
@@ -459,6 +461,46 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  if(method=="text.inspect"||method=="text.cancel") {
   if(!fields(p,{"id"})||!string(p,"id")){reply(invalid(),{});return;}
   operations_.textCommand(method.mid(5),p,reply);return;
+ }
+ // PaddleOCR engine & model status, download, cancel and delete (#2364).
+ if(method=="text.status") {
+  if(!fields(p,{},{"verify"})||(p.contains("verify")&&!p["verify"].isBool())){reply(invalid(),{});return;}
+  const bool verify=p["verify"].toBool(false);
+  auto mergeCaps=[this](QJsonObject paddleStatus){
+   auto caps=operations_.capabilities()["text"].toObject();
+   caps["paddle"]=paddleStatus;
+   if(caps["engine"]==QLatin1String("paddle")&&caps["error"].toObject()["code"]!=QLatin1String("text_helper_missing")&&caps["error"].toObject()["code"]!=QLatin1String("helper_sandbox_unavailable")){
+    const bool ready=paddleStatus["available"].toBool();
+    caps["available"]=ready;
+    if(ready)caps.remove("error");
+   }
+   return caps;
+  };
+  if(ocrModels_){
+   QPointer<LocalServer> guarded(this);
+   ocrModels_->inspectStatus(verify,[guarded,mergeCaps,reply=std::move(reply)](Error error,QJsonObject paddleStatus){
+    if(error||!guarded){reply(error,{});return;}
+    reply({},mergeCaps(std::move(paddleStatus)));
+   });
+   return;
+  }
+  auto caps=operations_.capabilities()["text"].toObject();
+  if(verify){
+   auto paddle=caps["paddle"].toObject();
+   const auto verified=paddleModel::inspect(paddleModel::defaultDirectory(),true);
+   paddle["model"]=verified.toJson();
+   paddle["available"]=paddle["ort"].toObject()["available"].toBool()&&verified.installed;
+   caps["paddle"]=paddle;
+  }
+  reply({},caps);return;
+ }
+ if(method=="text.downloadModel"||method=="text.cancelModelDownload"||method=="text.deleteModel") {
+  if(!p.isEmpty()){reply(invalid(),{});return;}
+  if(!ocrModels_){reply({"ocr_model_unavailable","This resident cannot manage PaddleOCR models",{}},{});return;}
+  if(method=="text.downloadModel")ocrModels_->download(std::move(reply));
+  else if(method=="text.cancelModelDownload")ocrModels_->cancelDownload(std::move(reply));
+  else ocrModels_->removeModel(std::move(reply));
+  return;
  }
  if(method=="editor.recognize") {
   if(!fields(p,{"id"})||!string(p,"id")){reply(invalid(),{});return;}
@@ -923,7 +965,7 @@ void LocalServer::noteOutcome(const QString& method,const QJsonObject& p,Error& 
  if(!errorLog_)return;
  static const QHash<QString,QString> kinds{
   {"history.copyLink","copy"},{"history.copyLinks","copy"},{"history.forgetKey","history"},{"history.copyImage","copy"},{"history.qr","copy"},{"operation.copy","copy"},
-  {"history.copyText","text_recognition"},{"text.recognize","text_recognition"},
+  {"history.copyText","text_recognition"},{"text.recognize","text_recognition"},{"text.downloadModel","text_recognition"},{"text.deleteModel","text_recognition"},
   {"history.share","share_link"},{"history.revokeLink","share_link"},{"history.openLink","share_link"},
   {"history.unlockLinkCredentials","credentials"},{"history.unlockCredentials","credentials"},{"setup.unlockCredentials","credentials"},{"setup.storeCredentials","credentials"},{"setup.storeSharePassword","credentials"},{"setup.storeEncryptPassphrase","credentials"},{"setup.unlockEncryptPassphrase","credentials"},
   {"setup.testDestination","destination_test"},{"setup.connectAccount","destination_setup"},{"setup.createFolder","destination_setup"},{"setup.signOut","destination_setup"},{"setup.trustHostKey","destination_setup"},

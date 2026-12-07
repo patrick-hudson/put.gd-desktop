@@ -161,6 +161,11 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             ('drive_page_composer', {'action': 'add'}),
             ('drive_page_composer', {'action': 'add', 'history_ids': ['h'], 'paths': ['/a.png']}),
             ('page_draft', {'action': 'set', 'draft': {'rows': [{'copyId': 'c' * 32, 'sha256': 'a' * 64, 'pageSource': 'p'}]}, 'revision': 1}),
+            # #2364: PaddleOCR text model tools reject wrong types / unknown args.
+            ('get_text_status', {'verify': 'yes'}),
+            ('download_text_model', {'extra': True}),
+            ('cancel_text_model_download', {'extra': True}),
+            ('delete_text_model', {'extra': True}),
         ]:
             result = await server.call_tool(name, args)
             envelope = result.structured_content or json.loads(result.content[0].text)
@@ -354,6 +359,11 @@ class ProductionCliTests(unittest.IsolatedAsyncioTestCase):
                     ('perform_action', {'action': 'copyimage', 'delay_seconds': 3}, 'action.invoke', {'action': 'copyimage', 'delaySeconds': 3}),
                     ('recognize_text', {'source': 'file', 'path': '/tmp/synthetic.png', 'languages': ['eng', 'deu'], 'copy': True},
                      'text.recognize', {'source': 'file', 'path': '/tmp/synthetic.png', 'languages': ['eng', 'deu'], 'copy': True}),
+                    ('get_text_status', {}, 'text.status', {}),
+                    ('get_text_status', {'verify': True}, 'text.status', {'verify': True}),
+                    ('download_text_model', {}, 'text.downloadModel', {}),
+                    ('cancel_text_model_download', {}, 'text.cancelModelDownload', {}),
+                    ('delete_text_model', {}, 'text.deleteModel', {}),
                     ('get_text_recognition', {'id': 'synthetic-operation'}, 'text.inspect', {'id': 'synthetic-operation'}),
                     ('cancel_text_recognition', {'id': 'synthetic-operation'}, 'text.cancel', {'id': 'synthetic-operation'}),
                     ('recognize_editor_text', {'id': 'synthetic-operation'}, 'editor.recognize', {'id': 'synthetic-operation'}),

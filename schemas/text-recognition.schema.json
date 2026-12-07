@@ -340,8 +340,11 @@
      "required": ["available", "engines", "landlockAbi", "languages", "sources"],
      "properties": {
       "available": {"type": "boolean"},
+      "engine": {"enum": ["tesseract", "paddle"], "description": "Currently selected recognition engine from Settings."},
       "error": {"$ref": "#/$defs/error"},
       "engines": {"type": "object", "description": "Engine versions from the build manifest."},
+      "tesseract": {"type": "object", "description": "Tesseract availability status."},
+      "paddle": {"type": "object", "description": "PaddleOCR (PP-OCRv5 Mobile English) model and ONNX Runtime status."},
       "landlockAbi": {"type": "integer", "minimum": 0},
       "languages": {
        "type": "array",

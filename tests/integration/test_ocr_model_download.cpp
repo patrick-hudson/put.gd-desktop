@@ -1,0 +1,487 @@
+// On-demand PaddleOCR model downloader (putgd-cli) and resident OcrModelService
+// contract tests against a loopback mock server (#2364). Zero live network.
+#include "app/OcrModelService.h"
+#include "cli/OcrModelDownload.h"
+#include "core/SettingsService.h"
+#include "fixtures/Waits.h"
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QTimer>
+#include <unistd.h>
+
+using namespace putgd;
+using namespace putgd::test;
+
+namespace {
+
+QByteArray payload(int size, quint32 seed) {
+ QByteArray out(size, '\0');
+ for (auto& ch : out) {
+  seed = seed * 1664525u + 1013904223u;
+  ch = char(seed >> 24);
+ }
+ return out;
+}
+
+QString sha256Hex(const QByteArray& data) {
+ return QString::fromLatin1(QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex());
+}
+
+class ModelServer final : public QObject {
+ Q_OBJECT
+public:
+ QHash<QByteArray, QByteArray> files;
+ QHash<QByteArray, QByteArray> statusOverride;
+ QHash<QByteArray, qint64> declaredLengthOverride;
+ QSet<QByteArray> stallAfterPartial;
+ QList<QByteArray> requestedPaths;
+
+ ModelServer() {
+  QVERIFY(server_.listen(QHostAddress::LocalHost));
+  connect(&server_, &QTcpServer::newConnection, this, &ModelServer::accept);
+ }
+
+ QString baseUrl() const {
+  return QStringLiteral("http://127.0.0.1:%1").arg(server_.serverPort());
+ }
+
+private:
+ void accept() {
+  while (auto* socket = server_.nextPendingConnection()) {
+   auto buf = std::make_shared<QByteArray>();
+   connect(socket, &QTcpSocket::readyRead, socket, [this, socket, buf] {
+    *buf += socket->readAll();
+    const auto end = buf->indexOf("\r\n\r\n");
+    if (end < 0) return;
+    const auto line = buf->left(buf->indexOf("\r\n"));
+    const auto parts = line.split(' ');
+    const auto path = parts.value(1);
+    requestedPaths.append(path);
+
+    if (statusOverride.contains(path)) {
+     const auto status = statusOverride.value(path);
+     socket->write("HTTP/1.1 " + status + "\r\nContent-Length: 5\r\nConnection: close\r\n\r\nerror");
+     socket->disconnectFromHost();
+     return;
+    }
+
+    const auto it = files.constFind(path);
+    if (it == files.cend()) {
+     socket->write("HTTP/1.1 404 Not Found\r\nContent-Length: 7\r\nConnection: close\r\n\r\nmissing");
+     socket->disconnectFromHost();
+     return;
+    }
+
+    const QByteArray& body = *it;
+    const qint64 length = declaredLengthOverride.contains(path) ? declaredLengthOverride.value(path) : body.size();
+    if (stallAfterPartial.contains(path)) {
+     socket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(length) + "\r\nConnection: close\r\n\r\n" + body.left(qMin<qsizetype>(body.size(), 64)));
+     socket->flush();
+     return;
+    }
+
+    socket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(length) + "\r\nConnection: close\r\n\r\n" + body);
+    socket->disconnectFromHost();
+   });
+  }
+ }
+
+ QTcpServer server_;
+};
+
+paddleModel::Pack makePack(const QString& baseUrl,
+                           const QByteArray& det,
+                           const QByteArray& rec,
+                           const QByteArray& dict,
+                           const QByteArray& license) {
+ paddleModel::Pack pack;
+ pack.id = QStringLiteral("pp-ocrv5-mobile-en");
+ pack.name = QStringLiteral("PP-OCRv5 Mobile (English)");
+ pack.license = QStringLiteral("Apache-2.0");
+ pack.languages = {QStringLiteral("eng")};
+ const QList<QPair<QString, QByteArray>> items{
+  {QStringLiteral("det.onnx"), det},
+  {QStringLiteral("rec.onnx"), rec},
+  {QStringLiteral("ppocrv5_en_dict.txt"), dict},
+  {QStringLiteral("LICENSE"), license},
+ };
+ for (const auto& [name, data] : items) {
+  paddleModel::FileSpec spec;
+  spec.fileName = name;
+  spec.url = baseUrl + QStringLiteral("/") + name;
+  spec.bytes = data.size();
+  spec.sha256 = sha256Hex(data);
+  pack.files.append(spec);
+ }
+ return pack;
+}
+
+bool hasStagingResidue(const QString& dir) {
+ const QDir d(dir);
+ if (!d.exists()) return false;
+ for (const auto& entry : d.entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot)) {
+  if (entry.startsWith(QLatin1String(paddleModel::stagingPrefix)) || entry.endsWith(QStringLiteral(".part")))
+   return true;
+ }
+ return false;
+}
+
+void writeExecutableScript(const QString& path, const QByteArray& body) {
+ QFile f(path);
+ QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+ QCOMPARE(f.write(body), body.size());
+ f.close();
+ QVERIFY(f.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+}
+
+} // namespace
+
+class OcrModelDownloadTest final : public QObject {
+ Q_OBJECT
+private slots:
+ void validAtomicDownloadEmitsProgressAndVerifiesHashes() {
+  ModelServer server;
+  const auto det = payload(8192, 11);
+  const auto rec = payload(12288, 22);
+  const QByteArray dict("a\nb\nc\n");
+  const QByteArray lic("Apache-2.0\n");
+  server.files["/det.onnx"] = det;
+  server.files["/rec.onnx"] = rec;
+  server.files["/ppocrv5_en_dict.txt"] = dict;
+  server.files["/LICENSE"] = lic;
+
+  QTemporaryDir root;
+  const auto target = root.filePath("models/paddleocr");
+  OcrModelDownloadOptions opts;
+  opts.modelDirectory = target;
+  opts.pack = makePack(server.baseUrl(), det, rec, dict, lic);
+  opts.allowHttpForTesting = true;
+
+  QList<QJsonObject> events;
+  Error err;
+  const auto result = downloadOcrModel(opts, [&](const QJsonObject& ev) { events.append(ev); }, err);
+  QVERIFY2(!err, qPrintable(err.code + ": " + err.message));
+  QVERIFY(result["installed"].toBool());
+  QVERIFY(result["verified"].toBool());
+  QCOMPARE(result["bytes"].toInteger(), opts.pack.totalBytes());
+  QVERIFY(!events.isEmpty());
+  QCOMPARE(events.first()["event"].toString(), QStringLiteral("progress"));
+
+  const auto inspected = paddleModel::inspect(target, true, opts.pack);
+  QCOMPARE(inspected.state, QStringLiteral("installed"));
+  QVERIFY(inspected.installed);
+  QVERIFY(inspected.verified);
+  QVERIFY(!hasStagingResidue(target));
+ }
+
+ void productionModeRefusesNonHttpsUrls() {
+  ModelServer server;
+  const auto det = payload(1024, 1);
+  const auto rec = payload(1024, 2);
+  const QByteArray dict("a\n");
+  const QByteArray lic("Apache-2.0\n");
+  QTemporaryDir root;
+  OcrModelDownloadOptions opts;
+  opts.modelDirectory = root.filePath("models/paddleocr");
+  opts.pack = makePack(server.baseUrl(), det, rec, dict, lic);
+  opts.allowHttpForTesting = false;
+
+  Error err;
+  downloadOcrModel(opts, {}, err);
+  QCOMPARE(err.code, QStringLiteral("invalid_request"));
+  QVERIFY(server.requestedPaths.isEmpty());
+ }
+
+ void tamperedBytesRejectedWithZeroResidue() {
+  ModelServer server;
+  const auto det = payload(4096, 3);
+  const auto rec = payload(4096, 4);
+  const QByteArray dict("a\nb\n");
+  const QByteArray lic("Apache-2.0\n");
+  QByteArray badRec = rec;
+  badRec[10] = char(badRec[10] ^ 0xFF);
+
+  server.files["/det.onnx"] = det;
+  server.files["/rec.onnx"] = badRec;
+  server.files["/ppocrv5_en_dict.txt"] = dict;
+  server.files["/LICENSE"] = lic;
+
+  QTemporaryDir root;
+  const auto target = root.filePath("models/paddleocr");
+  OcrModelDownloadOptions opts;
+  opts.modelDirectory = target;
+  opts.pack = makePack(server.baseUrl(), det, rec, dict, lic);
+  opts.allowHttpForTesting = true;
+
+  Error err;
+  downloadOcrModel(opts, {}, err);
+  QCOMPARE(err.code, QStringLiteral("ocr_model_verification_failed"));
+  QCOMPARE(err.details["reason"].toString(), QStringLiteral("sha256_mismatch"));
+  QVERIFY(!QFileInfo::exists(QDir(target).filePath("det.onnx")));
+  QVERIFY(!QFileInfo::exists(QDir(target).filePath("rec.onnx")));
+  QVERIFY(!hasStagingResidue(target));
+ }
+
+ void truncatedAndOversizedTransfersRejectedWithZeroResidue() {
+  ModelServer server;
+  const auto det = payload(4096, 5);
+  const auto rec = payload(4096, 6);
+  const QByteArray dict("a\nb\n");
+  const QByteArray lic("Apache-2.0\n");
+  const auto pack = makePack(server.baseUrl(), det, rec, dict, lic);
+
+  // Truncated.
+  {
+   server.files["/det.onnx"] = det.left(1000);
+   server.files["/rec.onnx"] = rec;
+   server.files["/ppocrv5_en_dict.txt"] = dict;
+   server.files["/LICENSE"] = lic;
+
+   QTemporaryDir root;
+   const auto target = root.filePath("models/truncated");
+   OcrModelDownloadOptions opts;
+   opts.modelDirectory = target;
+   opts.pack = pack;
+   opts.allowHttpForTesting = true;
+   Error err;
+   downloadOcrModel(opts, {}, err);
+   QCOMPARE(err.code, QStringLiteral("ocr_model_verification_failed"));
+   QCOMPARE(err.details["reason"].toString(), QStringLiteral("size_mismatch"));
+   QVERIFY(!QFileInfo::exists(QDir(target).filePath("det.onnx")));
+   QVERIFY(!hasStagingResidue(target));
+  }
+
+  // Oversized.
+  {
+   server.files["/det.onnx"] = det + QByteArray(512, 'X');
+   QTemporaryDir root;
+   const auto target = root.filePath("models/oversized");
+   OcrModelDownloadOptions opts;
+   opts.modelDirectory = target;
+   opts.pack = pack;
+   opts.allowHttpForTesting = true;
+   Error err;
+   downloadOcrModel(opts, {}, err);
+   QCOMPARE(err.code, QStringLiteral("ocr_model_verification_failed"));
+   QCOMPARE(err.details["reason"].toString(), QStringLiteral("too_large"));
+   QVERIFY(!QFileInfo::exists(QDir(target).filePath("det.onnx")));
+   QVERIFY(!hasStagingResidue(target));
+  }
+
+  // HTTP 500 error.
+  {
+   server.files["/det.onnx"] = det;
+   server.statusOverride["/rec.onnx"] = "500 Internal Server Error";
+   QTemporaryDir root;
+   const auto target = root.filePath("models/http500");
+   OcrModelDownloadOptions opts;
+   opts.modelDirectory = target;
+   opts.pack = pack;
+   opts.allowHttpForTesting = true;
+   Error err;
+   downloadOcrModel(opts, {}, err);
+   QCOMPARE(err.code, QStringLiteral("ocr_model_download_failed"));
+   QVERIFY(!QFileInfo::exists(QDir(target).filePath("det.onnx")));
+   QVERIFY(!hasStagingResidue(target));
+  }
+ }
+
+ void cancelMidDownloadAbortsCleanlyWithZeroResidue() {
+  ModelServer server;
+  const auto det = payload(4096, 7);
+  const auto rec = payload(4096, 8);
+  const QByteArray dict("a\nb\n");
+  const QByteArray lic("Apache-2.0\n");
+  server.files["/det.onnx"] = det;
+  server.files["/rec.onnx"] = rec;
+  server.files["/ppocrv5_en_dict.txt"] = dict;
+  server.files["/LICENSE"] = lic;
+  server.stallAfterPartial.insert("/rec.onnx");
+
+  QTemporaryDir root;
+  const auto target = root.filePath("models/cancel");
+  OcrModelDownloadOptions opts;
+  opts.modelDirectory = target;
+  opts.pack = makePack(server.baseUrl(), det, rec, dict, lic);
+  opts.allowHttpForTesting = true;
+  opts.cancel = std::make_shared<std::atomic_bool>(false);
+
+  QTimer::singleShot(150, this, [&] { opts.cancel->store(true); });
+  Error err;
+  downloadOcrModel(opts, {}, err);
+  QCOMPARE(err.code, QStringLiteral("cancelled"));
+  QVERIFY(!QFileInfo::exists(QDir(target).filePath("det.onnx")));
+  QVERIFY(!QFileInfo::exists(QDir(target).filePath("rec.onnx")));
+  QVERIFY(!hasStagingResidue(target));
+ }
+
+ void symlinkedTargetOrLeafFileIsRefused() {
+  ModelServer server;
+  const auto det = payload(1024, 9);
+  const auto rec = payload(1024, 10);
+  const QByteArray dict("a\n");
+  const QByteArray lic("Apache-2.0\n");
+  server.files["/det.onnx"] = det;
+  server.files["/rec.onnx"] = rec;
+  server.files["/ppocrv5_en_dict.txt"] = dict;
+  server.files["/LICENSE"] = lic;
+
+  QTemporaryDir root;
+  const auto realDir = root.filePath("real");
+  QVERIFY(QDir().mkpath(realDir));
+  const auto linkedDir = root.filePath("linked");
+  QCOMPARE(::symlink(QFile::encodeName(realDir).constData(), QFile::encodeName(linkedDir).constData()), 0);
+
+  OcrModelDownloadOptions opts;
+  opts.modelDirectory = linkedDir;
+  opts.pack = makePack(server.baseUrl(), det, rec, dict, lic);
+  opts.allowHttpForTesting = true;
+  Error err;
+  downloadOcrModel(opts, {}, err);
+  QCOMPARE(err.code, QStringLiteral("ocr_model_unsafe"));
+  QVERIFY(!QFileInfo::exists(QDir(realDir).filePath("det.onnx")));
+
+  // Symlinked leaf file inside an otherwise safe directory is also refused before rename.
+  const auto safeDir = root.filePath("safe");
+  QVERIFY(QDir().mkpath(safeDir));
+  const auto outside = root.filePath("outside.txt");
+  {
+   QFile f(outside);
+   QVERIFY(f.open(QIODevice::WriteOnly));
+   f.write("preserve-me");
+  }
+  QCOMPARE(::symlink(QFile::encodeName(outside).constData(), QFile::encodeName(QDir(safeDir).filePath("det.onnx")).constData()), 0);
+  opts.modelDirectory = safeDir;
+  err = {};
+  downloadOcrModel(opts, {}, err);
+  QCOMPARE(err.code, QStringLiteral("ocr_model_unsafe"));
+  {
+   QFile f(outside);
+   QVERIFY(f.open(QIODevice::ReadOnly));
+   QCOMPARE(f.readAll(), QByteArray("preserve-me"));
+  }
+  QVERIFY(!hasStagingResidue(safeDir));
+ }
+
+ void residentServiceDownloadsCancelsVerifiesAndDeletesOnDemandOnly() {
+  QTemporaryDir root;
+  SettingsService settings(root.filePath("config.json"), [](auto, auto) { return Error{}; });
+  QVERIFY(settings.save(Settings::defaults(), {}));
+
+  const auto det = payload(512, 13);
+  const auto rec = payload(512, 14);
+  const QByteArray dict("a\n");
+  const QByteArray lic("Apache-2.0\n");
+  const auto pack = makePack(QStringLiteral("https://example.test"), det, rec, dict, lic);
+  const auto modelDir = root.filePath("models/paddleocr");
+
+  // Fake downloader script that writes the synthetic pack into the --model-dir argument.
+  const auto okScript = root.filePath("fake-dl-ok.sh");
+  writeExecutableScript(okScript, QByteArray(
+   "#!/bin/sh\n"
+   "set -eu\n"
+   "DIR=''\n"
+   "while [ $# -gt 0 ]; do\n"
+   "  if [ \"$1\" = '--model-dir' ]; then DIR=\"$2\"; shift 2; else shift; fi\n"
+   "done\n"
+   "mkdir -p \"$DIR\"\n"
+   "printf '{\"event\":\"progress\",\"phase\":\"downloading\",\"file\":\"det.onnx\",\"fileIndex\":0,\"fileCount\":4,\"bytes\":512,\"total\":1038}\\n'\n"
+   "cp \"") + QFile::encodeName(root.filePath("src/det.onnx")) + "\" \"$DIR/det.onnx\"\n"
+   "cp \"" + QFile::encodeName(root.filePath("src/rec.onnx")) + "\" \"$DIR/rec.onnx\"\n"
+   "cp \"" + QFile::encodeName(root.filePath("src/ppocrv5_en_dict.txt")) + "\" \"$DIR/ppocrv5_en_dict.txt\"\n"
+   "cp \"" + QFile::encodeName(root.filePath("src/LICENSE")) + "\" \"$DIR/LICENSE\"\n"
+   "printf '{\"schemaVersion\":1,\"ok\":true,\"result\":{\"installed\":true,\"verified\":true,\"bytes\":1038},\"error\":{\"code\":\"\",\"message\":\"\",\"details\":{}}}\\n'\n");
+
+  QVERIFY(QDir().mkpath(root.filePath("src")));
+  for (const auto& [name, data] : QList<QPair<QString, QByteArray>>{
+        {"det.onnx", det}, {"rec.onnx", rec}, {"ppocrv5_en_dict.txt", dict}, {"LICENSE", lic}}) {
+   QFile f(root.filePath("src/" + name));
+   QVERIFY(f.open(QIODevice::WriteOnly));
+   QCOMPARE(f.write(data), data.size());
+  }
+
+  OcrModelService service(settings, okScript, {}, modelDir);
+  service.setPack(pack);
+  service.setOrtStatusForTesting(true, QStringLiteral("1.21.0"));
+  service.start();
+
+  // Never auto-downloads on start().
+  QVERIFY(!service.downloading());
+  QCOMPARE(service.status()["model"].toObject()["state"].toString(), QStringLiteral("missing"));
+
+  // Explicit download succeeds and installs the model.
+  Error dlErr;
+  QJsonObject dlRes;
+  bool dlDone = false;
+  service.download([&](Error e, QJsonObject r) { dlErr = e; dlRes = r; dlDone = true; });
+  PUTGD_TRY_VERIFY(dlDone);
+  QVERIFY2(!dlErr, qPrintable(dlErr.code + ": " + dlErr.message));
+  QCOMPARE(dlRes["download"].toObject()["state"].toString(), QStringLiteral("running"));
+  PUTGD_TRY_VERIFY(!service.downloading());
+  QCOMPARE(service.status(true)["model"].toObject()["state"].toString(), QStringLiteral("installed"));
+  QVERIFY(service.status(true)["model"].toObject()["verified"].toBool());
+
+  // Refuses deletion while busy.
+  service.setBusy([] { return QStringLiteral("Wait for text recognition to finish before deleting the model."); });
+  Error delErr;
+  bool delDone = false;
+  service.removeModel([&](Error e, QJsonObject) { delErr = e; delDone = true; });
+  PUTGD_TRY_VERIFY(delDone);
+  QCOMPARE(delErr.code, QStringLiteral("text_busy"));
+  QVERIFY(service.status()["model"].toObject()["installed"].toBool());
+
+  // Clears busy and deletes cleanly.
+  service.setBusy({});
+  delErr = {};
+  delDone = false;
+  QJsonObject delRes;
+  service.removeModel([&](Error e, QJsonObject r) { delErr = e; delRes = r; delDone = true; });
+  PUTGD_TRY_VERIFY(delDone);
+  QVERIFY2(!delErr, qPrintable(delErr.code + ": " + delErr.message));
+  QVERIFY(delRes["removed"].toBool());
+  QCOMPARE(service.status()["model"].toObject()["state"].toString(), QStringLiteral("missing"));
+
+  // Stalled downloader can be cancelled cleanly.
+  const auto stallScript = root.filePath("fake-dl-stall.sh");
+  writeExecutableScript(stallScript,
+   "#!/bin/sh\n"
+   "trap 'exit 143' TERM\n"
+   "printf '{\"event\":\"progress\",\"phase\":\"downloading\",\"file\":\"det.onnx\",\"fileIndex\":0,\"fileCount\":4,\"bytes\":10,\"total\":1038}\\n'\n"
+   "sleep 30\n");
+  service.setProgram(stallScript);
+  dlErr = {};
+  dlDone = false;
+  service.download([&](Error e, QJsonObject) { dlErr = e; dlDone = true; });
+  PUTGD_TRY_VERIFY(dlDone);
+  QVERIFY(!dlErr);
+  QVERIFY(service.downloading());
+
+  // Duplicate download while one is running is refused.
+  Error dupErr;
+  bool dupDone = false;
+  service.download([&](Error e, QJsonObject) { dupErr = e; dupDone = true; });
+  PUTGD_TRY_VERIFY(dupDone);
+  QCOMPARE(dupErr.code, QStringLiteral("ocr_model_busy"));
+
+  // Cancel terminates downloader cleanly.
+  Error cancelErr;
+  QJsonObject cancelRes;
+  bool cancelDone = false;
+  service.cancelDownload([&](Error e, QJsonObject r) { cancelErr = e; cancelRes = r; cancelDone = true; });
+  PUTGD_TRY_VERIFY(cancelDone);
+  QVERIFY2(!cancelErr, qPrintable(cancelErr.code + ": " + cancelErr.message));
+  QVERIFY(!service.downloading());
+  QCOMPARE(service.status()["download"].toObject()["state"].toString(), QStringLiteral("cancelled"));
+ }
+};
+
+QTEST_GUILESS_MAIN(OcrModelDownloadTest)
+#include "test_ocr_model_download.moc"

@@ -125,6 +125,41 @@ private slots:
    QCOMPARE(error.code,QStringLiteral("language_unavailable"));
   }
  }
+ // #2364: Confined putgd-ocr --engine paddle with a downloaded PP-OCRv5 Mobile EN pack
+ // reads text, ZXing QR code and colour-plane emoji without breaking confinement.
+ void readsClearTextCodeAndEmojiWithPaddleWhenAvailable(){
+  const auto modelDir=qEnvironmentVariable("PUTGD_PADDLE_MODEL_DIR");
+  if(modelDir.isEmpty())QSKIP("PUTGD_PADDLE_MODEL_DIR is not set");
+  const auto helper=qEnvironmentVariable("PUTGD_OCR_HELPER");
+  QVERIFY(QFileInfo(helper).isExecutable());
+  putgd::TextJob job(helper);
+  auto image=helloWorld();
+  {QPainter painter(&image);painter.drawImage(QRect(40,140,300,300),QImage(QStringLiteral(PUTGD_SOURCE_DIR "/tests/fixtures/ocr/qr-url.png")));}
+  {
+   const auto& templates=putgd::ocr::EmojiTemplates::builtIn();int face=-1;
+   for(int i=0;i<templates.count()&&face<0;++i)if(templates.text(i)==QString::fromUtf8("\U0001F602")&&templates.style(i)==0)face=i;
+   QVERIFY(face>=0);
+   const int side=templates.side();
+   const QImage glyph(templates.pixels(face),side,side,side*4,QImage::Format_RGBA8888_Premultiplied);
+   QPainter painter(&image);QFont font(QStringLiteral("DejaVu Sans"));font.setPixelSize(16);painter.setFont(font);painter.setPen(Qt::black);
+   painter.drawText(400,220,QStringLiteral("Great job"));
+   painter.drawImage(QPoint(400+painter.fontMetrics().horizontalAdvance(QStringLiteral("Great job "))+2,205),glyph.copy());
+  }
+  putgd::TextJob::Options options;
+  options.engine=QStringLiteral("paddle");
+  options.modelDirectory=modelDir;
+  options.languages={QStringLiteral("eng")};
+  options.languagesRequired=true;
+  options.detectScript=false;
+  putgd::Error error;
+  const auto result=job.recognize(image,options,error);
+  QVERIFY2(!error,qPrintable(error.code+": "+error.message));
+  QVERIFY2(result.text.contains(QLatin1String("HELLO"))&&result.text.contains(QLatin1String("WORLD")),qPrintable(result.text));
+  QVERIFY2(result.text.contains(QString::fromUtf8("\U0001F602")),qPrintable(result.text));
+  QCOMPARE(result.codes.size(),1);
+  QCOMPARE(result.codes.first().format,QStringLiteral("QRCode"));
+  QCOMPARE(result.codes.first().text,QStringLiteral("https://example.test/ocr?id=1428"));
+ }
 };
 QTEST_MAIN(OcrHelper)
 #include "test_ocr_helper.moc"

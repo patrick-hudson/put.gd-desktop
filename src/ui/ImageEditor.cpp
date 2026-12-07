@@ -140,7 +140,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
  std::unique_ptr<editor::EditDocument> document;std::unique_ptr<EditorWindow> window;
  // #1893: the look saved in Settings, and whether this document starts with it (a new capture).
  CaptureStyle savedStyle;bool hasStyle=false,styleStart=false;qint64 styleMaxPixels=0;
- Error submissionError;QString nonce,destination;bool links=false;QJsonObject encrypt;QStringList recentColors,textLanguages,redactTerms,redactPatterns;bool allCores=false,bootstrapped=false,active=false,terminal=false;qint64 maxPixels=0,outputBytes=0;
+ Error submissionError;QString nonce,destination,textEngine=QStringLiteral("tesseract"),textModelDirectory;bool links=false;QJsonObject encrypt;QStringList recentColors,textLanguages,redactTerms,redactPatterns;bool allCores=false,bootstrapped=false,active=false,terminal=false;qint64 maxPixels=0,outputBytes=0;
  // #1804: check mode. The capture is recognized and matched before any window shows;
  // nothing found ends the session at once, anything else asks (or, for an agent, waits for operation.decide).
  bool checkMode=false,checkPrompt=false,checkRedact=false,checking=false,deciding=false;QStringList checkCategories,checkCover;QString checkFile,checkPage;
@@ -624,6 +624,11 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    // The saved text recognition languages (#1428); none means the locale's, then English.
    textLanguages.clear();for(const auto& language:object["textLanguages"].toArray())textLanguages.append(language.toString());
    if(!object["textLanguages"].isArray()||(!textLanguages.isEmpty()&&!textjob::validLanguages(textLanguages))){fail();return;}
+   // Selected text recognition engine (#2364): optional "tesseract" (default) or "paddle" + model dir.
+   if(object.contains("textEngine")&&object["textEngine"]!=QJsonValue("tesseract")&&object["textEngine"]!=QJsonValue("paddle")){fail();return;}
+   textEngine=object["textEngine"].toString(QStringLiteral("tesseract"));
+   if(object.contains("textModelDirectory")&&(!object["textModelDirectory"].isString()||object["textModelDirectory"].toString().size()>4096||!QDir::isAbsolutePath(object["textModelDirectory"].toString()))){fail();return;}
+   textModelDirectory=object["textModelDirectory"].toString();
    // Unhinged mode (#1937), present only when on.
    if(object.contains("allCores")&&!object["allCores"].isBool()){fail();return;}allCores=object["allCores"].toBool(false);
    // The saved Quick redact words and patterns (#1618), present only when not empty.
@@ -660,7 +665,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    // {sensitiveCheck}: whether Check captures for sensitive text is on, so the panel can say this one isn't checked.
    if(object.contains("tooLarge")&&(!object["tooLarge"].isObject()||object["tooLarge"].toObject().size()!=1||!object["tooLarge"].toObject()["sensitiveCheck"].isBool()||checkMode)){fail();return;}
    offerTooLarge=object.contains("tooLarge");tooLargeChecks=object["tooLarge"].toObject()["sensitiveCheck"].toBool();
-   if((object.contains("links")&&!object["links"].isBool())||object.size()!=11+(offerTooLarge?1:0)+(object.contains("links")?1:0)+(object.contains("encrypt")?1:0)+(object.contains("submissionError")?1:0)+(object.contains("redactTerms")?1:0)+(object.contains("redactPatterns")?1:0)+(object.contains("allCores")?1:0)+(checkMode?1:0)+(hasStyle?1:0)||(scheme!="dark"&&scheme!="light")||nonce.isEmpty()||id.isNull()||id.toString(QUuid::WithoutBraces)!=nonce||!validEnvelope(object,nonce)||object["build"].toObject()!=build
+   if((object.contains("links")&&!object["links"].isBool())||object.size()!=11+(offerTooLarge?1:0)+(object.contains("links")?1:0)+(object.contains("encrypt")?1:0)+(object.contains("submissionError")?1:0)+(object.contains("redactTerms")?1:0)+(object.contains("redactPatterns")?1:0)+(object.contains("allCores")?1:0)+(object.contains("textEngine")?1:0)+(object.contains("textModelDirectory")?1:0)+(checkMode?1:0)+(hasStyle?1:0)||(scheme!="dark"&&scheme!="light")||nonce.isEmpty()||id.isNull()||id.toString(QUuid::WithoutBraces)!=nonce||!validEnvelope(object,nonce)||object["build"].toObject()!=build
       ||limits.size()!=2||!number(limits["imagePixels"],maxPixels)||maxPixels<1||maxPixels>1000000000LL||!number(limits["outputBytes"],outputBytes)||outputBytes<1||outputBytes>maximumBytes
       ||!object["destination"].isString()||destination.isEmpty()||destination.size()>200||!object["input"].isObject()||!object["output"].isObject()
       ||!files.open(object["input"].toObject(),object["output"].toObject(),offerTooLarge?maximumBytes:maxPixels*8+64*1024*1024)){fail();return;}
@@ -751,7 +756,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    document=std::make_unique<editor::EditDocument>(image);
    window=std::make_unique<EditorWindow>(*document);window->setRecentColors(recentColors);window->setDestination(destination,links);window->setEncrypt(encrypt);
    // #2079: each change of the Encrypt toggle tells the resident, which applies it when the upload starts.
-   QObject::connect(window.get(),&EditorWindow::encryptToggled,&app,[&](bool on){auto frame=envelope(nonce);frame["on"]=on;if(control.send("encrypt",frame).isEmpty())fail();});window->text().setLanguages(textLanguages);window->text().setAllCores(allCores);window->setRedactList(redactTerms,redactPatterns);
+   QObject::connect(window.get(),&EditorWindow::encryptToggled,&app,[&](bool on){auto frame=envelope(nonce);frame["on"]=on;if(control.send("encrypt",frame).isEmpty())fail();});window->text().setLanguages(textLanguages);window->text().setEngine(textEngine,textModelDirectory);window->text().setAllCores(allCores);window->setRedactList(redactTerms,redactPatterns);
    // #1893: a new capture starts with the saved look on; a check's hidden document starts plain, so its own
    // covered export is the capture as it was (the resident styles it), and Redact and upload turns the look on.
    if(hasStyle){document->setStyleLimit(styleMaxPixels);window->setSavedStyle(savedStyle);if(styleStart&&!checkMode){auto style=savedStyle;style.enabled=true;document->setInitialStyle(style);window->documentEdited();}}
@@ -780,8 +785,8 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
      const auto counts=result["counts"].toObject();
      // #1820: a redact kind's matches are covered already; only the warn kinds are left to decide.
      for(const auto& category:checkCategories)(checkCover.contains(category)?covered:findings.found).append({category,counts[category].toInt()});
-     static const QStringList unavailable{"text_helper_missing","engine_unavailable","helper_sandbox_unavailable","language_unavailable"};
-     if(error){findings.complete=false;findings.reason=unavailable.contains(error.code)?QStringLiteral("unavailable"):QStringLiteral("recognition_failed");}
+     static const QStringList unavailable{"text_helper_missing","engine_unavailable","helper_sandbox_unavailable"};
+     if(error){findings.complete=false;findings.reason=error.code=="language_unavailable"?QStringLiteral("language_missing"):unavailable.contains(error.code)?QStringLiteral("unavailable"):QStringLiteral("recognition_failed");}
      else if(*truncated){findings.complete=false;findings.reason="truncated";}
      else if(result["unfinished"].toBool()){findings.complete=false;findings.reason="matching_unfinished";}
      else if(*languageMissing){findings.complete=false;findings.reason="language_missing";}

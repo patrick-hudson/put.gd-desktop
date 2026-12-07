@@ -1,0 +1,373 @@
+#include "OcrModelService.h"
+#include "core/Log.h"
+#include "core/TextJob.h"
+#include <QCoreApplication>
+#include <QDateTime>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <memory>
+#include <utility>
+
+namespace putgd {
+namespace {
+constexpr qint64 maximumChildOutput = 64 * 1024;
+QString isoNow() { return QDateTime::currentDateTimeUtc().toString(Qt::ISODate); }
+} // namespace
+
+OcrModelService::OcrModelService(SettingsService& settings,
+                                 QString cliProgram,
+                                 QString ocrHelperPath,
+                                 QString modelDirectory,
+                                 QObject* parent)
+    : QObject(parent),
+      settings_(settings),
+      cliProgram_(std::move(cliProgram)),
+      ocrHelperPath_(ocrHelperPath.isEmpty() ? TextJob::defaultHelper() : std::move(ocrHelperPath)),
+      modelDir_(modelDirectory.isEmpty() ? paddleModel::defaultDirectory() : std::move(modelDirectory)),
+      pack_(paddleModel::defaultPack()),
+      ortProbeDeadline_(this),
+      downloadDeadline_(this),
+      cancelKillTimer_(this) {
+ ortProbeDeadline_.setSingleShot(true);
+ ortProbeDeadline_.setInterval(ortProbeTimeoutMs);
+ connect(&ortProbeDeadline_, &QTimer::timeout, this, [this] {
+  if (ortProbe_) ortProbe_->kill();
+ });
+
+ downloadDeadline_.setSingleShot(true);
+ downloadDeadline_.setInterval(downloadTimeoutMs);
+ connect(&downloadDeadline_, &QTimer::timeout, this, [this] {
+  if (downloader_) {
+   logging::warning(logApp(), "PaddleOCR model download timed out and was stopped");
+   downloader_->kill();
+  }
+ });
+
+ cancelKillTimer_.setSingleShot(true);
+ cancelKillTimer_.setInterval(1500);
+ connect(&cancelKillTimer_, &QTimer::timeout, this, [this] {
+  if (downloader_ && downloader_->state() != QProcess::NotRunning) {
+   downloader_->kill();
+  }
+ });
+}
+
+OcrModelService::~OcrModelService() {
+ ortProbeDeadline_.stop();
+ downloadDeadline_.stop();
+ cancelKillTimer_.stop();
+ if (ortProbe_) {
+  ortProbe_->disconnect();
+  ortProbe_->kill();
+  ortProbe_->waitForFinished(500);
+ }
+ if (downloader_) {
+  downloader_->disconnect();
+  downloader_->terminate();
+  if (!downloader_->waitForFinished(500)) {
+   downloader_->kill();
+   downloader_->waitForFinished(1000);
+  }
+  paddleModel::cleanStaleStaging(modelDir_);
+ }
+}
+
+void OcrModelService::start() {
+ paddleModel::cleanStaleStaging(modelDir_);
+ probeOrt();
+}
+
+void OcrModelService::setOrtStatusForTesting(bool available, QString version, QString error) {
+ ortProbed_ = true;
+ ortAvailable_ = available;
+ ortVersion_ = std::move(version);
+ ortError_ = std::move(error);
+ emit changed();
+}
+
+bool OcrModelService::ortAvailable() const {
+ if (ortProbed_) return ortAvailable_;
+ return paddleModel::ortLibraryPresent(QFileInfo(ocrHelperPath_).absolutePath());
+}
+
+void OcrModelService::probeOrt() {
+ if (ortProbe_ || ortProbed_) return;
+ const QFileInfo helper(ocrHelperPath_);
+ if (!helper.isFile() || !helper.isExecutable()) {
+  ortProbed_ = true;
+  ortAvailable_ = false;
+  ortError_ = QStringLiteral("text_helper_missing");
+  return;
+ }
+ auto* proc = new QProcess(this);
+ ortProbe_ = proc;
+ proc->setProcessChannelMode(QProcess::SeparateChannels);
+ auto output = std::make_shared<QByteArray>();
+ connect(proc, &QProcess::readyReadStandardOutput, proc, [proc, output] {
+  *output += proc->readAllStandardOutput();
+  if (output->size() > maximumChildOutput) proc->kill();
+ });
+ connect(proc, &QProcess::errorOccurred, this, [this, proc](QProcess::ProcessError err) {
+  if (err != QProcess::FailedToStart || ortProbe_ != proc) return;
+  ortProbeDeadline_.stop();
+  ortProbe_ = nullptr;
+  proc->deleteLater();
+  ortProbed_ = true;
+  ortAvailable_ = false;
+  ortError_ = QStringLiteral("probe_failed");
+  emit changed();
+ });
+ connect(proc, &QProcess::finished, this, [this, proc, output](int, QProcess::ExitStatus) {
+  if (ortProbe_ != proc) return;
+  ortProbeDeadline_.stop();
+  *output += proc->readAllStandardOutput();
+  ortProbe_ = nullptr;
+  proc->deleteLater();
+  const auto obj = QJsonDocument::fromJson(output->trimmed()).object();
+  ortProbed_ = true;
+  ortAvailable_ = obj[QStringLiteral("available")].toBool(false);
+  ortVersion_ = obj[QStringLiteral("version")].toString();
+  ortError_ = ortAvailable_ ? QString() : obj[QStringLiteral("error")].toString(QStringLiteral("ort_unavailable"));
+  emit changed();
+ });
+ ortProbeDeadline_.start();
+ proc->start(ocrHelperPath_, {QStringLiteral("--ort-probe")}, QIODevice::ReadOnly);
+}
+
+QJsonObject OcrModelService::downloadJson() const {
+ QJsonObject obj = download_;
+ if (!obj.contains(QStringLiteral("state"))) obj[QStringLiteral("state")] = QStringLiteral("idle");
+ obj[QStringLiteral("running")] = bool(downloader_);
+ if (!obj.contains(QStringLiteral("total"))) obj[QStringLiteral("total")] = double(pack_.totalBytes());
+ if (!obj.contains(QStringLiteral("bytes"))) obj[QStringLiteral("bytes")] = 0;
+ return obj;
+}
+
+QJsonObject OcrModelService::buildStatus(const paddleModel::Status& modelStatus) const {
+ const bool ortOk = ortAvailable();
+ auto modelObj = modelStatus.toJson();
+ if (modelStatus.installed && (modelStatus.verified || verifiedOnDisk_)) {
+  modelObj[QStringLiteral("verified")] = true;
+ }
+ QJsonObject ortObj{
+     {QStringLiteral("available"), ortOk},
+     {QStringLiteral("probed"), ortProbed_},
+     {QStringLiteral("hint"), paddleModel::ortInstallHint()},
+ };
+ if (!ortVersion_.isEmpty()) ortObj[QStringLiteral("version")] = ortVersion_;
+ if (!ortOk && !ortError_.isEmpty()) ortObj[QStringLiteral("error")] = ortError_;
+
+ return QJsonObject{
+     {QStringLiteral("engine"), settings_.snapshot().textRecognitionEngine},
+     {QStringLiteral("available"), ortOk && modelStatus.installed},
+     {QStringLiteral("pack"), pack_.toJson()},
+     {QStringLiteral("ort"), ortObj},
+     {QStringLiteral("model"), modelObj},
+     {QStringLiteral("download"), downloadJson()},
+ };
+}
+
+QJsonObject OcrModelService::status(bool verifyHashes) const {
+ const auto modelStatus = paddleModel::inspect(modelDir_, verifyHashes, pack_);
+ if (verifyHashes) {
+  verifiedOnDisk_ = modelStatus.installed && modelStatus.verified;
+ } else if (!modelStatus.installed) {
+  verifiedOnDisk_ = false;
+ }
+ return buildStatus(modelStatus);
+}
+
+void OcrModelService::inspectStatus(bool verifyHashes, JsonReply reply) {
+ if (!verifyHashes || !background_) {
+  reply({}, status(verifyHashes));
+  return;
+ }
+ auto result = std::make_shared<paddleModel::Status>();
+ const QString dir = modelDir_;
+ const auto pack = pack_;
+ QPointer<OcrModelService> guard(this);
+ background_(
+     [dir, pack, result] { *result = paddleModel::inspect(dir, true, pack); },
+     [guard, result, reply = std::move(reply)] {
+      if (!guard) {
+       reply({QStringLiteral("cancelled"), QStringLiteral("put.gd is shutting down"), {}}, {});
+       return;
+      }
+      guard->verifiedOnDisk_ = result->installed && result->verified;
+      reply({}, guard->buildStatus(*result));
+     });
+}
+
+void OcrModelService::download(JsonReply reply) {
+ if (downloader_) {
+  reply({QStringLiteral("ocr_model_busy"), QStringLiteral("The PaddleOCR model is already downloading."), {}}, {});
+  return;
+ }
+ const auto current = paddleModel::inspect(modelDir_, false, pack_);
+ if (current.state == QLatin1String("unsafe")) {
+  reply({QStringLiteral("ocr_model_unsafe"),
+         QStringLiteral("The PaddleOCR model folder failed safety checks. Check ~/.local/share/putgd/models/paddleocr."),
+         {{QStringLiteral("reason"), current.error}}},
+        {});
+  return;
+ }
+
+ auto* proc = new QProcess(this);
+ downloader_ = proc;
+ cancelling_ = false;
+ proc->setProcessChannelMode(QProcess::SeparateChannels);
+ download_ = QJsonObject{
+     {QStringLiteral("state"), QStringLiteral("running")},
+     {QStringLiteral("phase"), QStringLiteral("starting")},
+     {QStringLiteral("bytes"), 0},
+     {QStringLiteral("total"), double(pack_.totalBytes())},
+     {QStringLiteral("fileIndex"), 0},
+     {QStringLiteral("fileCount"), int(pack_.files.size())},
+     {QStringLiteral("startedAt"), isoNow()},
+ };
+
+ auto buffer = std::make_shared<QByteArray>();
+ auto last = std::make_shared<QByteArray>();
+ connect(proc, &QProcess::readyReadStandardOutput, proc, [this, proc, buffer, last] {
+  *buffer += proc->readAllStandardOutput();
+  for (qsizetype end; (end = buffer->indexOf('\n')) >= 0;) {
+   const QByteArray line = buffer->left(end).trimmed();
+   buffer->remove(0, end + 1);
+   if (QJsonDocument::fromJson(line).object().contains(QStringLiteral("schemaVersion"))) {
+    *last = line;
+   } else {
+    handleDownloadLine(line);
+   }
+  }
+  if (buffer->size() > maximumChildOutput) proc->kill();
+ });
+ connect(proc, &QProcess::errorOccurred, this, [this, proc](QProcess::ProcessError err) {
+  if (err != QProcess::FailedToStart || downloader_ != proc) return;
+  downloadDeadline_.stop();
+  cancelKillTimer_.stop();
+  downloader_ = nullptr;
+  proc->deleteLater();
+  finishDownload({}, {QStringLiteral("ocr_model_download_failed"),
+                      QStringLiteral("Couldn't start the PaddleOCR model downloader."),
+                      {{QStringLiteral("program"), cliProgram_}}});
+ });
+ connect(proc, &QProcess::finished, this, [this, proc, buffer, last](int code, QProcess::ExitStatus exitStatus) {
+  if (downloader_ != proc) return;
+  downloadDeadline_.stop();
+  cancelKillTimer_.stop();
+  *buffer += proc->readAllStandardOutput();
+  const QByteArray tail = buffer->trimmed();
+  if (QJsonDocument::fromJson(tail).object().contains(QStringLiteral("schemaVersion"))) {
+   *last = tail;
+  }
+  downloader_ = nullptr;
+  proc->deleteLater();
+  const Error fallback = cancelling_
+                             ? Error{QStringLiteral("cancelled"), QStringLiteral("Model download cancelled."), {}}
+                             : Error{QStringLiteral("ocr_model_download_failed"), QStringLiteral("The PaddleOCR model downloader stopped unexpectedly."), {}};
+  finishDownload(exitStatus == QProcess::NormalExit && (code == 0 || code == 1) ? *last : QByteArray(), fallback);
+ });
+
+ QStringList args{QStringLiteral("--download-ocr-model"), QStringLiteral("--model-dir"), modelDir_};
+ logging::info(logApp(), "Downloading PaddleOCR model pack", {{QStringLiteral("pack"), pack_.id}});
+ downloadDeadline_.start();
+ proc->start(cliProgram_, prefix_ + args, QIODevice::ReadOnly);
+ emit changed();
+ reply({}, status(false));
+}
+
+void OcrModelService::handleDownloadLine(const QByteArray& line) {
+ const auto event = QJsonDocument::fromJson(line).object();
+ if (event[QStringLiteral("event")] != QLatin1String("progress")) return;
+ for (const char* key : {"phase", "file", "bytes", "total", "fileIndex", "fileCount"}) {
+  const auto qkey = QLatin1String(key);
+  if (event.contains(qkey)) download_[qkey] = event[qkey];
+ }
+ emit changed();
+}
+
+void OcrModelService::finishDownload(const QByteArray& lastLine, const Error& fallbackError) {
+ const auto replyObj = QJsonDocument::fromJson(lastLine).object();
+ Error error = fallbackError;
+ QJsonObject result;
+ if (replyObj[QStringLiteral("schemaVersion")] == 1 && replyObj[QStringLiteral("ok")] == true) {
+  error = {};
+  result = replyObj[QStringLiteral("result")].toObject();
+ } else if (replyObj[QStringLiteral("schemaVersion")] == 1 && replyObj[QStringLiteral("ok")] == false) {
+  const auto e = replyObj[QStringLiteral("error")].toObject();
+  error = {e[QStringLiteral("code")].toString(), e[QStringLiteral("message")].toString(), e[QStringLiteral("details")].toObject()};
+ }
+
+ const bool wasCancelled = cancelling_ || error.code == QLatin1String("cancelled");
+ cancelling_ = false;
+ if (error) {
+  paddleModel::cleanStaleStaging(modelDir_);
+ }
+
+ download_[QStringLiteral("finishedAt")] = isoNow();
+ if (wasCancelled) {
+  download_[QStringLiteral("state")] = QStringLiteral("cancelled");
+  download_[QStringLiteral("phase")] = QStringLiteral("cancelled");
+  download_.remove(QStringLiteral("error"));
+  logging::info(logApp(), "PaddleOCR model download cancelled");
+ } else if (error) {
+  download_[QStringLiteral("state")] = QStringLiteral("failed");
+  download_[QStringLiteral("phase")] = QStringLiteral("failed");
+  download_[QStringLiteral("error")] = error.toJson();
+  logging::warning(logApp(), "PaddleOCR model download failed", {{QStringLiteral("code"), error.code}});
+ } else {
+  verifiedOnDisk_ = result[QStringLiteral("verified")].toBool(true);
+  download_[QStringLiteral("state")] = QStringLiteral("installed");
+  download_[QStringLiteral("phase")] = QStringLiteral("done");
+  download_[QStringLiteral("bytes")] = double(pack_.totalBytes());
+  download_.remove(QStringLiteral("error"));
+  logging::info(logApp(), "PaddleOCR model pack installed and verified", {{QStringLiteral("pack"), pack_.id}, {QStringLiteral("bytes"), result[QStringLiteral("bytes")]}});
+ }
+
+ emit changed();
+ const auto waiting = std::exchange(cancelReplies_, {});
+ if (!waiting.isEmpty()) {
+  const auto current = status(false);
+  for (const auto& r : waiting) r({}, current);
+ }
+}
+
+void OcrModelService::cancelDownload(JsonReply reply) {
+ if (!downloader_) {
+  reply({}, status(false));
+  return;
+ }
+ cancelReplies_.append(std::move(reply));
+ if (cancelling_) return;
+ cancelling_ = true;
+ downloader_->terminate();
+ cancelKillTimer_.start();
+}
+
+void OcrModelService::removeModel(JsonReply reply) {
+ if (downloader_) {
+  reply({QStringLiteral("ocr_model_busy"), QStringLiteral("Cancel the active model download before deleting the model."), {}}, {});
+  return;
+ }
+ if (busy_) {
+  if (const QString reason = busy_(); !reason.isEmpty()) {
+   reply({QStringLiteral("text_busy"), reason, {}}, {});
+   return;
+  }
+ }
+ Error error;
+ bool existed = false;
+ if (!paddleModel::remove(modelDir_, error, &existed)) {
+  reply(error, {});
+  return;
+ }
+ verifiedOnDisk_ = false;
+ download_ = QJsonObject{};
+ logging::info(logApp(), "PaddleOCR model pack deleted", {{QStringLiteral("existed"), existed}});
+ emit changed();
+ auto out = status(false);
+ out[QStringLiteral("removed")] = existed;
+ reply({}, out);
+}
+
+} // namespace putgd

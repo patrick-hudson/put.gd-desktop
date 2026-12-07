@@ -100,7 +100,7 @@ private slots:
   state["section"]="Nowhere";QVERIFY(!settings->restoreViewState(state));
   // Output openers land on Save & share; Reload from file… names each setting's page.
   window.showLocalCopySettings();QCOMPARE(settings->currentPage(),QString("Output"));settings->showPage("Capture");window.showCaptureSettings();QCOMPARE(settings->currentPage(),QString("Output"));
-  for(const auto& [path,page]:QList<QPair<QString,QString>>{{"/naming/mode","Output"},{"/archive/keepUploads","Output"},{"/captureDefaults/profileId","Output"},{"/actions/record/profileId","Output"},{"/actions/region/shortcut","Shortcuts"},{"/preferences/uploadClipboardBehavior","Output"},{"/preferences/quickRedactTerms","Text"},{"/preferences/sensitiveTextCheck","Text"},{"/preferences/textRecognitionLanguages","Text"},{"/preferences/captureStyle","Capture"},{"/preferences/scrollCaptureMaxHeight","Capture"},{"/preferences/recordingFrameRate","Capture"},{"/limits/maxFiles","Advanced"},{"/preferences/notifications","General"}})QCOMPARE(SettingsWindow::settingPage(path),page);
+  for(const auto& [path,page]:QList<QPair<QString,QString>>{{"/naming/mode","Output"},{"/archive/keepUploads","Output"},{"/captureDefaults/profileId","Output"},{"/actions/record/profileId","Output"},{"/actions/region/shortcut","Shortcuts"},{"/preferences/uploadClipboardBehavior","Output"},{"/preferences/quickRedactTerms","Text"},{"/preferences/sensitiveTextCheck","Text"},{"/preferences/textRecognitionLanguages","Text"},{"/preferences/textRecognitionEngine","Text"},{"/preferences/captureStyle","Capture"},{"/preferences/scrollCaptureMaxHeight","Capture"},{"/preferences/recordingFrameRate","Capture"},{"/limits/maxFiles","Advanced"},{"/preferences/notifications","General"}})QCOMPARE(SettingsWindow::settingPage(path),page);
  }
  // #2151: the kinds hide while the check is off and come back with their saved choices; Custom
  // file-name pattern hides under Random names and keeps its open state; the no-output warning and
@@ -441,6 +441,106 @@ private slots:
    QVERIFY(putgd::test::waitFor([&]{return conflictDone;},5000));
    QCOMPARE(conflictErr.code,QString("config_conflict"));
   }
+ }
+ // #2364: Recognition engine selection under Text & redaction keeps Tesseract as the
+ // untouched default, progressively discloses the PaddleOCR Model row (missing,
+ // ORT unavailable, downloading, ready), saves cleanly and warns on non-English languages.
+ void textRecognitionEngineToggleShowsModelRowAndLanguageNote(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();
+  auto* settings=window.settings();QVERIFY(settings->showPage("Text"));
+  auto* engine=window.findChild<QComboBox*>("textRecognitionEngine");
+  auto* modelRow=window.findChild<QWidget*>("paddleModelRow");
+  auto* status=window.findChild<QLabel*>("paddleModelStatus");
+  auto* action=window.findChild<QPushButton*>("paddleModelAction");
+  auto* progress=window.findChild<QProgressBar*>("paddleModelProgress");
+  auto* warning=window.findChild<QLabel*>("paddleModelWarning");
+  auto* langNote=window.findChild<QLabel*>("paddleLanguageNote");
+  QVERIFY(engine&&modelRow&&status&&action&&progress&&warning&&langNote);
+
+  // Untouched default: Tesseract selected, Paddle model row hidden, config clean & key omitted.
+  QCOMPARE(engine->currentData().toString(),QString("tesseract"));
+  PUTGD_TRY_VERIFY(!modelRow->isVisible());
+  QJsonObject state;PUTGD_TRY_VERIFY((state=settings->saveViewState(),!state.contains("stateError")));
+  QVERIFY(!state["dirty"].toBool());
+  QVERIFY(!service.document()["preferences"].toObject().contains("textRecognitionEngine"));
+
+  // Switch to PaddleOCR: saves "paddle", reveals Model row, view state remains valid.
+  engine->setCurrentIndex(engine->findData("paddle"));
+  PUTGD_TRY_COMPARE(service.document()["preferences"].toObject()["textRecognitionEngine"].toString(),QString("paddle"));
+  PUTGD_TRY_VERIFY(modelRow->isVisible());
+  PUTGD_TRY_VERIFY((state=settings->saveViewState(),!state.contains("stateError")));
+
+  // Helper to push a diagnostics.capabilities.text.paddle snapshot through UiSession.
+  const auto pushPaddle=[&](const QJsonObject& paddle){
+   auto diag=fixture.session.diagnostics();
+   auto caps=diag["capabilities"].toObject();
+   auto text=caps["text"].toObject();
+   text["engine"]="paddle";
+   text["paddle"]=paddle;
+   caps["text"]=text;
+   diag["capabilities"]=caps;
+   fixture.session.applySnapshot(QJsonObject{
+    {"settings",QJsonObject{{"document",service.document()},{"metadata",service.metadata()}}},
+    {"diagnostics",diag},
+   });
+  };
+
+  // State 1: ORT runtime missing -> warning visible, Download button disabled.
+  pushPaddle({
+   {"available",false},
+   {"ort",QJsonObject{{"available",false},{"error","ONNX Runtime not found"},{"hint","Install libonnxruntime"}}},
+   {"model",QJsonObject{{"state","missing"},{"installed",false},{"totalBytes",12687733}}},
+   {"download",QJsonObject{{"running",false},{"state","idle"}}},
+   {"pack",QJsonObject{{"name","PP-OCRv5 Mobile (English)"},{"totalBytes",12687733},{"languages",QJsonArray{"eng"}}}},
+  });
+  PUTGD_TRY_VERIFY(warning->isVisible());
+  QVERIFY(warning->text().contains("Install libonnxruntime"));
+  QVERIFY(!action->isEnabled());
+
+  // State 2: ORT available, model missing -> warning hidden, Download model enabled.
+  pushPaddle({
+   {"available",false},
+   {"ort",QJsonObject{{"available",true},{"version","1.21.0"}}},
+   {"model",QJsonObject{{"state","missing"},{"installed",false},{"totalBytes",12687733}}},
+   {"download",QJsonObject{{"running",false},{"state","idle"}}},
+   {"pack",QJsonObject{{"name","PP-OCRv5 Mobile (English)"},{"totalBytes",12687733},{"languages",QJsonArray{"eng"}}}},
+  });
+  PUTGD_TRY_VERIFY(!warning->isVisible());
+  QVERIFY(action->isEnabled());
+  QCOMPARE(action->text(),QString("Download model"));
+  QVERIFY(!progress->isVisible());
+
+  // State 3: Downloading -> progress bar visible, button offers Cancel.
+  pushPaddle({
+   {"available",false},
+   {"ort",QJsonObject{{"available",true},{"version","1.21.0"}}},
+   {"model",QJsonObject{{"state","missing"},{"installed",false},{"totalBytes",12687733}}},
+   {"download",QJsonObject{{"running",true},{"state","running"},{"phase","downloading"},{"bytes",6000000},{"total",12687733},{"file","rec.onnx"}}},
+   {"pack",QJsonObject{{"name","PP-OCRv5 Mobile (English)"},{"totalBytes",12687733},{"languages",QJsonArray{"eng"}}}},
+  });
+  PUTGD_TRY_VERIFY(progress->isVisible());
+  QCOMPARE(action->text(),QString("Cancel"));
+
+  // State 4: Ready -> progress bar hidden, Ready status + Delete model button.
+  pushPaddle({
+   {"available",true},
+   {"ort",QJsonObject{{"available",true},{"version","1.21.0"}}},
+   {"model",QJsonObject{{"state","installed"},{"installed",true},{"verified",true},{"bytes",12687733},{"totalBytes",12687733}}},
+   {"download",QJsonObject{{"running",false},{"state","idle"}}},
+   {"pack",QJsonObject{{"name","PP-OCRv5 Mobile (English)"},{"totalBytes",12687733},{"languages",QJsonArray{"eng"}}}},
+  });
+  PUTGD_TRY_VERIFY(!progress->isVisible());
+  QVERIFY(status->text().contains("Ready"));
+  QCOMPARE(action->text(),QString("Delete model"));
+
+  // Non-English language configured -> PaddleOCR English-only note appears.
+  auto doc=service.document();auto prefs=doc["preferences"].toObject();
+  prefs["textRecognitionLanguages"]=QJsonArray{"deu"};doc["preferences"]=prefs;
+  QVERIFY(service.save(doc,service.revision()));
+  fixture.session.refreshSnapshot();
+  PUTGD_TRY_VERIFY(langNote->isVisible());
+  QVERIFY(langNote->text().contains("English"));
  }
 };
 QTEST_MAIN(SettingsGui)

@@ -315,9 +315,17 @@ private:
  // force: ask now (the page was just shown, or the device choice changed); otherwise at most every
  // recordingInputsEveryMs and only while the page is showing, because each ask starts the recording helper.
  void refreshRecordingInputs(bool force=false);
- // Settings → Text & redaction → Text recognition (#1428): the installed languages from
- // the resident's capabilities, the saved choice, and why recognition is off.
+ // Settings → Text & redaction → Text recognition (#1428, #2364): the recognition engine,
+ // optional PaddleOCR model download/delete controls, installed languages and status.
  void showTextLanguages();
+ void showTextEngineStatus();
+ QFormLayout* textForm_=nullptr;
+ QComboBox* textEngine_=nullptr;
+ QWidget* paddleModelRow_=nullptr;
+ QLabel *paddleModelStatus_=nullptr,*paddleModelWarning_=nullptr,*paddleLanguageNote_=nullptr;
+ QPushButton* paddleModelAction_=nullptr;
+ QProgressBar* paddleModelProgress_=nullptr;
+ QString paddleTransientNotice_;
  QList<QComboBox*> textLanguages_;QLabel* textRecognitionStatus_=nullptr;QJsonObject textCapabilities_;
  // #1618: Quick redact's saved words (one per line) and regular expressions (one per line).
  QPlainTextEdit *quickRedactTerms_=nullptr,*quickRedactPatterns_=nullptr;

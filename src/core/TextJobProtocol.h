@@ -113,6 +113,11 @@ struct Options {
  // Unhinged mode (#1937): the parent tells the helper in its environment
  // (unhingedVariable), before the helper confines itself; never in the bootstrap.
  bool allCores=false;
+ // Recognition engine selection (#2364): passed to putgd-ocr via --engine /
+ // --model-dir before confinement, never in the bootstrap frame. Empty means
+ // default ("tesseract").
+ QString engine;
+ QString modelDirectory;
  bool operator==(const Options&) const=default;
 };
 // Decision 1: the code kinds read. Linear barcodes and PDF417 are not.

@@ -6,6 +6,7 @@
 #include "RecordingService.h"
 #include "ScrollCaptureService.h"
 #include "TextService.h"
+#include "OcrModelService.h"
 #include "core/SettingsService.h"
 #include "UploadSlots.h"
 #include <QElapsedTimer>
@@ -80,6 +81,8 @@ public:
  TextService& text() {return *text_;}
  // Tests inject a fake backend; production runs the putgd-ocr helper.
  void setTextBackend(std::unique_ptr<TextBackend> backend) {text_->setBackend(std::move(backend));}
+ // PaddleOCR model lifecycle & ORT availability service (#2364).
+ void setOcrModelService(OcrModelService* models);
  // text.inspect and text.cancel, answered from the service's live state and terminal record.
  void textCommand(const QString& command,const QJsonObject& params,JsonReply);
  // Recognizes text from a source (decision 8): the Copy text action,
@@ -583,6 +586,7 @@ private:
  // The sources this desktop cannot read for text, each with its adapter's own error.
  QHash<QString,Error> textSourceErrors() const;
  std::unique_ptr<TextService> text_;
+ QPointer<OcrModelService> ocrModels_;
  // Copy image from region (#2178): one at a time, in memory only.
  struct ImageCopy {Operation op;std::shared_ptr<std::atomic_bool> cancel;bool delivered=false,nativeCopy=false;};
  std::optional<ImageCopy> imageCopy_;QHash<QString,QJsonObject> imageCopyRecords_;QStringList imageCopyOrder_;
