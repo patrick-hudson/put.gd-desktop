@@ -58,7 +58,7 @@ struct Status {
  QJsonObject toJson() const;
 };
 
-// Cross-process exclusive non-blocking flock guard on `<parent>/.putgd-<leaf>.lock`
+// Cross-process exclusive non-blocking flock guard on `<parent>/.putgd-mut-<leaf>.lock`
 // (Sol S3). Coordinates concurrent CLI downloads, resident startup cleanup, and
 // model deletion across independent processes.
 class ModelLock final {
@@ -76,7 +76,7 @@ public:
  // sets error.code = "ocr_model_unsafe". When `createParent` is false and the
  // parent does not exist yet, returns false with empty error (`missingParent=true`).
  bool acquire(const QString& directory, bool createParent, Error& error, bool* missingParent = nullptr);
- // Acquire an exclusive reader fence (`LOCK_EX` on `<parent>/.putgd-<leaf>.read.lock`)
+ // Acquire an exclusive reader fence (`LOCK_EX` on `<parent>/.putgd-rd-<leaf>.lock`)
  // while holding the mutation lock so concurrent OCR helper readers (`LOCK_SH`)
  // finish loading their open directory before atomic pack swap or deletion
  // unlinks previous files (Sol S2). Waits up to `timeoutMs` (polling `isCancelled`

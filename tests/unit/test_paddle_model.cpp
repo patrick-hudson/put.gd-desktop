@@ -270,12 +270,25 @@ private slots:
   {
    const auto fifoLockDir = root.filePath("models/fifo-lock-pack");
    writeSyntheticFiles(fifoLockDir);
-   const auto lockPath = root.filePath("models/.putgd-fifo-lock-pack.read.lock");
+   const auto lockPath = root.filePath("models/.putgd-rd-fifo-lock-pack.lock");
    QCOMPARE(::mkfifo(QFile::encodeName(lockPath).constData(), 0600), 0);
    const auto stLock = paddleModel::inspect(fifoLockDir, false, pack);
    QCOMPARE(stLock.state, QStringLiteral("unsafe"));
    QCOMPARE(stLock.error, QStringLiteral("unsafe_reader_lock"));
    QVERIFY(QFile::remove(lockPath));
+  }
+  // Distinct mutation vs reader lock namespaces: mutating `models/eng.read`
+  // must never block reading/inspecting `models/eng`.
+  {
+   const auto engDir = root.filePath("models/eng");
+   const auto engReadDir = root.filePath("models/eng.read");
+   writeSyntheticFiles(engDir);
+   paddleModel::ModelLock mutLock;
+   Error mutErr;
+   QVERIFY2(mutLock.acquire(engReadDir, true, mutErr), qPrintable(mutErr.code));
+   const auto engSt = paddleModel::inspect(engDir, true, pack);
+   QVERIFY(engSt.installed && engSt.verified);
+   mutLock.release();
   }
 
   // Sol S3: world-writable parent directory is rejected consistently by ModelLock,

@@ -76,10 +76,17 @@ signals:
  void changed();
 
 private:
+ struct PendingVerify {
+  quint64 generation = 0;
+  std::function<void(const paddleModel::Status&)> onDone;
+ };
+
  void probeOrt(bool force = false, std::function<void()> onDone = {});
  void finishOrtProbe(bool available, QString version, QString error);
  void handleDownloadLine(const QByteArray& line);
  void finishDownload(const QByteArray& lastLine, const Error& fallbackError);
+ void enqueueBackgroundVerify(quint64 generation, std::function<void(const paddleModel::Status&)> onDone);
+ void pumpBackgroundVerify();
  QJsonObject buildStatus(const paddleModel::Status& modelStatus) const;
  void recordVerification(const paddleModel::Status& modelStatus) const;
  QJsonObject downloadJson() const;
@@ -110,6 +117,8 @@ private:
  QJsonObject download_;
  quint64 verificationGeneration_ = 0;
  int verifyLockTimeoutMs_ = 5000;
+ bool verifyInFlight_ = false;
+ QList<PendingVerify> verifyQueue_;
  std::shared_ptr<std::atomic_bool> shutdownCancel_ = std::make_shared<std::atomic_bool>(false);
  mutable QList<paddleModel::FileStamp> verifiedStamps_;
  mutable QHash<QString, paddleModel::FileStamp> corruptFileStamps_;

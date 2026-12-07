@@ -35,7 +35,7 @@ QStringList safeLanguageDirectories(const QStringList& directories);
 // owner/private permissions on both the parent and leaf directories (Sol S3),
 // and checking /proc/self/fd against "/" and the user's home directory. When
 // `readerLockFd` is non-null, also acquires a shared flock (`LOCK_SH`) on
-// `<parent>/.putgd-<leaf>.read.lock` BEFORE opening `<leaf>` so concurrent
+// `<parent>/.putgd-rd-<leaf>.lock` BEFORE opening `<leaf>` so concurrent
 // atomic pack replacement never unlinks files out from under an in-progress
 // reader (Sol S2). Returns an owned directory descriptor (caller must close)
 // and writes its canonical path to canonicalPath, or returns -1 when invalid.

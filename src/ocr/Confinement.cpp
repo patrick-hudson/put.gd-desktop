@@ -349,7 +349,7 @@ int openSafeModelDirectory(const QString& directory,QString& canonicalPath,int* 
    if(::fstat(fd,&pst)!=0||!S_ISDIR(pst.st_mode)||!ownedAndPrivate(pst))return fail();
    if(readerLockFd){
     const QByteArray leafEncoded=QFile::encodeName(walkParts.last());
-    const QByteArray lockName=QByteArrayLiteral(".putgd-")+leafEncoded+QByteArrayLiteral(".read.lock");
+    const QByteArray lockName=QByteArrayLiteral(".putgd-rd-")+leafEncoded+QByteArrayLiteral(".lock");
     // Sol R4 #2 / R5 #1: open non-blocking (`O_NONBLOCK`) and retain ONLY a
     // read-only descriptor for the shared lock so a FIFO cannot block startup
     // and the confined OCR helper holds zero writable filesystem descriptors.

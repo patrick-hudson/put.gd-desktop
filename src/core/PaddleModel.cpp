@@ -623,7 +623,7 @@ bool ModelLock::acquireReaderFence(Error& error, int timeoutMs, const std::funct
   return false;
  }
  if (readLockFd_ >= 0) return true;
- const QString lockName = QStringLiteral(".putgd-") + leafName_ + QStringLiteral(".read.lock");
+ const QString lockName = QStringLiteral(".putgd-rd-") + leafName_ + QStringLiteral(".lock");
  const QByteArray lockEncoded = QFile::encodeName(lockName);
  ScopedFd rfd(::openat(parentFd_, lockEncoded.constData(), O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK, 0600));
  if (rfd.fd < 0) {
@@ -706,7 +706,7 @@ bool ModelLock::acquire(const QString& directory, bool createParent, Error& erro
   }
  }
 
- const QString lockName = QStringLiteral(".putgd-") + leaf + QStringLiteral(".lock");
+ const QString lockName = QStringLiteral(".putgd-mut-") + leaf + QStringLiteral(".lock");
  const QByteArray lockEncoded = QFile::encodeName(lockName);
  ScopedFd lfd(::openat(pfd.fd, lockEncoded.constData(), O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK, 0600));
  if (lfd.fd < 0) {
@@ -863,7 +863,7 @@ Status inspect(const QString& directory, bool verifyHashes, const Pack& pack, co
  const QByteArray leafEncoded = QFile::encodeName(leaf);
  ScopedFd readLockFd;
  {
-  const QByteArray lockName = QByteArrayLiteral(".putgd-") + leafEncoded + QByteArrayLiteral(".read.lock");
+  const QByteArray lockName = QByteArrayLiteral(".putgd-rd-") + leafEncoded + QByteArrayLiteral(".lock");
   ScopedFd rfd(::openat(parentFd.fd, lockName.constData(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK));
   if (rfd.fd < 0 && errno == ENOENT) {
    // If the leaf itself does not exist either, report missing without trying to

@@ -182,8 +182,18 @@ TextResult TextJob::recognize(QImage image,const Options& options,Error& error,C
   error=childError;
   if(effectiveEngine==QLatin1String("paddle")){
    if(error.code==QLatin1String("engine_unavailable")){
-    const auto status=paddleModel::inspect(effectiveModelDir,true);
+    // Sol R7 #2: keep diagnostic verification bounded by the job's remaining
+    // deadline and responsive to cancellation after the helper exits.
+    if(stopped())return {};
+    const qint64 remainingMs=timeoutMs_-clock.elapsed();
+    if(remainingMs<=0){error=textjob::failure("text_job_timeout");return {};}
+    const auto status=paddleModel::inspect(
+     effectiveModelDir,true,paddleModel::defaultPack(),
+     [&]{return (cancelled&&cancelled->load())||clock.elapsed()>=timeoutMs_;},
+     int(std::min<qint64>(remainingMs,5000)));
+    if(stopped())return {};
     error.details[QStringLiteral("engine")]=QStringLiteral("paddle");
+    if(status.error==QLatin1String("reader_lock_busy")||status.error==QLatin1String("reader_lock_changed")||status.error==QLatin1String("cancelled"))return {};
     if(!status.installed){
      error.details[QStringLiteral("reason")]=status.state==QLatin1String("missing")?QStringLiteral("model_missing"):status.state==QLatin1String("unsafe")?QStringLiteral("model_unsafe"):QStringLiteral("model_corrupt");
      error.message=status.state==QLatin1String("corrupt")

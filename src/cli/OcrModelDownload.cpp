@@ -158,7 +158,7 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
   return {};
  }
 
- // Cross-process exclusive lock on `<parent>/.putgd-<leaf>.lock` (Sol S3).
+ // Cross-process exclusive lock on `<parent>/.putgd-mut-<leaf>.lock` (Sol S3).
  paddleModel::ModelLock lock;
  if (!lock.acquire(targetDir, true, error)) return {};
  const int parentFd = lock.parentFd();
@@ -464,23 +464,28 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
    return {};
   }
  } else {
-  if (S_ISLNK(existingStat.st_mode) || !S_ISDIR(existingStat.st_mode) ||
-      !paddleModel::isOwnedAndPrivate(existingStat.st_uid, existingStat.st_gid, existingStat.st_mode)) {
-   paddleModel::cleanStaleStagingLocked(lock, pack);
-   error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("Refused to replace an unsafe path at the PaddleOCR model folder."), {}};
-   return {};
-  }
-  {
+  const auto validateExistingTarget = [&]() -> bool {
+   struct stat curStat{};
+   if (::fstatat(parentFd, leafEncoded.constData(), &curStat, AT_SYMLINK_NOFOLLOW) != 0 ||
+       S_ISLNK(curStat.st_mode) || !S_ISDIR(curStat.st_mode) ||
+       !paddleModel::isOwnedAndPrivate(curStat.st_uid, curStat.st_gid, curStat.st_mode)) {
+    error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("Refused to replace an unsafe path at the PaddleOCR model folder."), {}};
+    return false;
+   }
    ScopedFd existingFd(::openat(parentFd, leafEncoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
    QString unexpected;
    if (existingFd.fd < 0 || !paddleModel::directoryHasOnlyPackFiles(existingFd.fd, pack, &unexpected)) {
-    paddleModel::cleanStaleStagingLocked(lock, pack);
     error = {QStringLiteral("ocr_model_unsafe"),
              unexpected.isEmpty() ? QStringLiteral("The PaddleOCR model folder failed safety checks.")
                                   : QStringLiteral("Refused to overwrite unexpected file (%1) in the PaddleOCR model folder.").arg(unexpected),
              unexpected.isEmpty() ? QJsonObject{} : QJsonObject{{QStringLiteral("entry"), unexpected}}};
-    return {};
+    return false;
    }
+   return true;
+  };
+  if (!validateExistingTarget()) {
+   paddleModel::cleanStaleStagingLocked(lock, pack);
+   return {};
   }
   // Sol S2: wait for any in-progress OCR reader holding `LOCK_SH` on the
   // existing model directory to finish loading before atomically swapping and
@@ -489,6 +494,15 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
    paddleModel::cleanStaleStagingLocked(lock, pack);
    return {};
   }
+  // Revalidate immediately after acquiring the reader fence and before
+  // RENAME_EXCHANGE so any unexpected entry saved into the model folder during
+  // the fence wait is never displaced into staging.
+  if (!validateExistingTarget()) {
+   lock.releaseReaderFence();
+   paddleModel::cleanStaleStagingLocked(lock, pack);
+   return {};
+  }
+  if (options.beforeExchangeForTesting) options.beforeExchangeForTesting();
   // Atomic kernel directory swap (Sol S2): readers observe either the old
   // complete pack or the new complete pack. Refuse replacement rather than
   // falling back to two non-atomic renames if RENAME_EXCHANGE is unavailable.

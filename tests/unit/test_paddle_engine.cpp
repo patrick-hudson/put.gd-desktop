@@ -489,7 +489,7 @@ private slots:
   }
   // Sol R5 #1: FIFO planted at the helper's reader lock must fail immediately without blocking.
   {
-   const QString lockPath = realParent + QStringLiteral("/.putgd-real.read.lock");
+   const QString lockPath = realParent + QStringLiteral("/.putgd-rd-real.lock");
    QFile::remove(lockPath);
    QCOMPARE(::mkfifo(QFile::encodeName(lockPath).constData(), 0600), 0);
    const auto removeFifo = qScopeGuard([&] { QFile::remove(lockPath); });

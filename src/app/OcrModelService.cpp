@@ -79,6 +79,14 @@ void OcrModelService::shutdown() {
   paddleModel::cleanStaleStaging(modelDir_, pack_);
  }
  verifyingPostInstall_ = false;
+ const auto probeWaiters = std::exchange(ortProbeWaiters_, {});
+ for (const auto& fn : probeWaiters) {
+  if (fn) fn();
+ }
+ const auto queuedVerifies = std::exchange(verifyQueue_, {});
+ for (auto& item : queuedVerifies) {
+  if (item.onDone) item.onDone({});
+ }
  const auto waiting = std::exchange(cancelReplies_, {});
  for (const auto& r : waiting) {
   r({QStringLiteral("cancelled"), QStringLiteral("put.gd is shutting down"), {}}, {});
@@ -183,6 +191,12 @@ QJsonObject OcrModelService::downloadJson() const {
 }
 
 void OcrModelService::recordVerification(const paddleModel::Status& modelStatus) const {
+ if (modelStatus.state == QLatin1String("unsafe")) {
+  // Sol R7 #3: an inconclusive inspection (e.g. reader_lock_busy, cancelled,
+  // or unreadable/unsafe directory) did not inspect the pack files; preserve
+  // any previously established per-file corruption record.
+  return;
+ }
  if (modelStatus.installed && modelStatus.verified) {
   verifiedStamps_ = modelStatus.stamps;
   corruptFileStamps_.clear();
@@ -206,7 +220,7 @@ void OcrModelService::recordVerification(const paddleModel::Status& modelStatus)
 QJsonObject OcrModelService::buildStatus(const paddleModel::Status& modelStatus) const {
  const bool ortOk = ortAvailable();
  paddleModel::Status effective = modelStatus;
- if (!effective.verified && !corruptFileStamps_.isEmpty()) {
+ if (!effective.verified && effective.state != QLatin1String("unsafe") && !corruptFileStamps_.isEmpty()) {
   QHash<QString, paddleModel::FileStamp> byName;
   for (const auto& st : effective.stamps) byName.insert(st.fileName, st);
   const auto tracked = corruptFileStamps_.keys();
@@ -255,7 +269,10 @@ QJsonObject OcrModelService::buildStatus(const paddleModel::Status& modelStatus)
 }
 
 QJsonObject OcrModelService::status(bool verifyHashes) const {
- const auto modelStatus = paddleModel::inspect(modelDir_, verifyHashes, pack_);
+ const auto modelStatus = paddleModel::inspect(
+     modelDir_, verifyHashes, pack_,
+     [cancelFlag = shutdownCancel_] { return cancelFlag->load(); },
+     verifyHashes ? verifyLockTimeoutMs_ : -1);
  if (verifyHashes) {
   recordVerification(modelStatus);
  } else if (!modelStatus.installed || (!verifiedStamps_.isEmpty() && modelStatus.stamps != verifiedStamps_)) {
@@ -264,16 +281,22 @@ QJsonObject OcrModelService::status(bool verifyHashes) const {
  return buildStatus(modelStatus);
 }
 
-void OcrModelService::inspectStatus(bool verifyHashes, JsonReply reply) {
- auto runInspect = [this, verifyHashes, reply = std::move(reply)]() mutable {
-  if (!verifyHashes || !background_) {
-   reply({}, status(verifyHashes));
-   return;
+void OcrModelService::enqueueBackgroundVerify(quint64 generation, std::function<void(const paddleModel::Status&)> onDone) {
+ verifyQueue_.append({generation, std::move(onDone)});
+ pumpBackgroundVerify();
+}
+
+void OcrModelService::pumpBackgroundVerify() {
+ while (!verifyInFlight_ && !verifyQueue_.isEmpty()) {
+  auto next = verifyQueue_.takeFirst();
+  if (shutdownCancel_->load() || next.generation != verificationGeneration_) {
+   if (next.onDone) next.onDone({});
+   continue;
   }
+  verifyInFlight_ = true;
   auto result = std::make_shared<paddleModel::Status>();
   const QString dir = modelDir_;
   const auto pack = pack_;
-  const quint64 gen = verificationGeneration_;
   const auto cancelFlag = shutdownCancel_;
   const int lockTimeoutMs = verifyLockTimeoutMs_;
   QPointer<OcrModelService> guard(this);
@@ -281,22 +304,44 @@ void OcrModelService::inspectStatus(bool verifyHashes, JsonReply reply) {
       [dir, pack, result, cancelFlag, lockTimeoutMs] {
        *result = paddleModel::inspect(dir, true, pack, [cancelFlag] { return cancelFlag->load(); }, lockTimeoutMs);
       },
-      [guard, gen, result, reply = std::move(reply)] {
-       if (!guard || guard->shutdownCancel_->load()) {
-        reply({QStringLiteral("cancelled"), QStringLiteral("put.gd is shutting down"), {}}, {});
-        return;
-       }
-       // Ignore stale verification completions that started before a newer
-       // install, repair, delete, pack change, or model-directory change.
-       if (guard->verificationGeneration_ != gen) {
-        reply({}, guard->status(false));
-        return;
-       }
-       const bool hadCorrupt = !guard->corruptFileStamps_.isEmpty();
-       guard->recordVerification(*result);
-       if (hadCorrupt != !guard->corruptFileStamps_.isEmpty()) emit guard->changed();
-       reply({}, guard->buildStatus(*result));
+      [guard, result, onDone = std::move(next.onDone)]() mutable {
+       if (!guard) return;
+       guard->verifyInFlight_ = false;
+       if (onDone) onDone(*result);
+       if (guard && !guard->shutdownCancel_->load()) guard->pumpBackgroundVerify();
       });
+  return;
+ }
+}
+
+void OcrModelService::inspectStatus(bool verifyHashes, JsonReply reply) {
+ auto runInspect = [this, verifyHashes, reply = std::move(reply)]() mutable {
+  if (shutdownCancel_->load()) {
+   reply({QStringLiteral("cancelled"), QStringLiteral("put.gd is shutting down"), {}}, {});
+   return;
+  }
+  if (!verifyHashes || !background_) {
+   reply({}, status(verifyHashes));
+   return;
+  }
+  const quint64 gen = verificationGeneration_;
+  QPointer<OcrModelService> guard(this);
+  enqueueBackgroundVerify(gen, [guard, gen, reply = std::move(reply)](const paddleModel::Status& res) {
+   if (!guard || guard->shutdownCancel_->load()) {
+    reply({QStringLiteral("cancelled"), QStringLiteral("put.gd is shutting down"), {}}, {});
+    return;
+   }
+   // Ignore stale verification completions that started before a newer
+   // install, repair, delete, pack change, or model-directory change.
+   if (guard->verificationGeneration_ != gen) {
+    reply({}, guard->status(false));
+    return;
+   }
+   const bool hadCorrupt = !guard->corruptFileStamps_.isEmpty();
+   guard->recordVerification(res);
+   if (hadCorrupt != !guard->corruptFileStamps_.isEmpty()) emit guard->changed();
+   reply({}, guard->buildStatus(res));
+  });
  };
 
  // Bounded ORT recheck (Sol S8): after a negative startup probe (or when
@@ -436,6 +481,11 @@ void OcrModelService::finishDownload(const QByteArray& lastLine, const Error& fa
   download_[QStringLiteral("error")] = error.toJson();
   logging::warning(logApp(), "PaddleOCR model download failed", {{QStringLiteral("code"), error.code}});
  } else {
+  // Sol R7 #1: atomic publication already committed, so any cancellation that
+  // raced with downloader exit can no longer abort publication. Reply to
+  // waiting cancellation callers immediately instead of deferring them behind
+  // post-install verification.
+  const auto waitingCancels = std::exchange(cancelReplies_, {});
   // Sol R5 #2: run post-install SHA-256 verification on the background executor
   // (never blocking the resident's event-loop thread on an unbounded flock) and
   // finalize download state on its generation-checked completion.
@@ -460,33 +510,27 @@ void OcrModelService::finishDownload(const QByteArray& lastLine, const Error& fa
     }
     emit changed();
    }
-   const auto waiting = std::exchange(cancelReplies_, {});
-   if (!waiting.isEmpty()) {
-    const auto current = status(false);
-    for (const auto& r : waiting) r({}, current);
-   }
   };
   if (background_) {
    verifyingPostInstall_ = true;
    download_[QStringLiteral("phase")] = QStringLiteral("verifying");
    emit changed();
-   auto postInstall = std::make_shared<paddleModel::Status>();
-   const QString dir = modelDir_;
-   const auto pack = pack_;
-   const auto cancelFlag = shutdownCancel_;
-   const int lockTimeoutMs = verifyLockTimeoutMs_;
    QPointer<OcrModelService> guard(this);
-   background_(
-       [dir, pack, postInstall, cancelFlag, lockTimeoutMs] {
-        *postInstall = paddleModel::inspect(dir, true, pack, [cancelFlag] { return cancelFlag->load(); }, lockTimeoutMs);
-       },
-       [guard, finalize = std::move(finalize), postInstall] {
-        if (!guard || guard->shutdownCancel_->load()) return;
-        finalize(*postInstall);
-       });
+   enqueueBackgroundVerify(gen, [guard, finalize = std::move(finalize)](const paddleModel::Status& postInstall) mutable {
+    if (!guard || guard->shutdownCancel_->load()) return;
+    finalize(postInstall);
+   });
+   if (!waitingCancels.isEmpty()) {
+    const auto current = status(false);
+    for (const auto& r : waitingCancels) r({}, current);
+   }
    return;
   }
   finalize(paddleModel::inspect(modelDir_, true, pack_, [cancelFlag = shutdownCancel_] { return cancelFlag->load(); }, verifyLockTimeoutMs_));
+  if (!waitingCancels.isEmpty()) {
+   const auto current = status(false);
+   for (const auto& r : waitingCancels) r({}, current);
+  }
   return;
  }
 

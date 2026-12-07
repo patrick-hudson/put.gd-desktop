@@ -513,6 +513,116 @@ private slots:
    service.setVerifyLockTimeoutForTesting(5000);
   }
 
+  // Serialized background verification: two overlapping inspectStatus(true)
+  // calls never execute concurrently on separate worker threads.
+  {
+   std::atomic_int activeWorkers{0};
+   std::atomic_int maxActiveWorkers{0};
+   OcrModelService serialSvc(settings, okScript, {}, modelDir);
+   serialSvc.setPack(pack);
+   serialSvc.setOrtStatusForTesting(true, QStringLiteral("1.21.0"));
+   QList<QThread*> serialThreads;
+   serialSvc.setBackground([&](std::function<void()> work, std::function<void()> done) {
+    QThread* t = QThread::create([&, work = std::move(work), done = std::move(done)] {
+     const int cur = activeWorkers.fetch_add(1) + 1;
+     int prev = maxActiveWorkers.load();
+     while (cur > prev && !maxActiveWorkers.compare_exchange_weak(prev, cur)) {}
+     QThread::msleep(30);
+     work();
+     activeWorkers.fetch_sub(1);
+     QMetaObject::invokeMethod(&serialSvc, [done = std::move(done)] { done(); }, Qt::QueuedConnection);
+    });
+    serialThreads.append(t);
+    t->start();
+   });
+   bool done1 = false, done2 = false;
+   serialSvc.inspectStatus(true, [&](Error, QJsonObject) { done1 = true; });
+   serialSvc.inspectStatus(true, [&](Error, QJsonObject) { done2 = true; });
+   PUTGD_TRY_VERIFY(done1 && done2);
+   serialSvc.shutdown();
+   for (QThread* t : serialThreads) { t->wait(); delete t; }
+   QCOMPARE(maxActiveWorkers.load(), 1);
+  }
+
+  // Sol R7 #1: cancellation requested BOTH just before downloader exit (racing
+  // with committed publication) AND just after downloader exit (while async
+  // post-install verification is stalled behind a held reader fence) replies
+  // promptly without waiting for post-install verification to finish.
+  {
+   const auto commitRaceScript = root.filePath("fake-dl-commit-race.sh");
+   writeExecutableScript(commitRaceScript, QByteArray(
+    "#!/bin/sh\n"
+    "set -eu\n"
+    "trap '' TERM\n"
+    "printf '{\"event\":\"progress\",\"phase\":\"verifying\",\"bytes\":1038,\"total\":1038}\\n'\n"
+    "sleep 0.12\n"
+    "printf '{\"schemaVersion\":1,\"ok\":true,\"result\":{\"installed\":true,\"verified\":true,\"bytes\":1038},\"error\":{\"code\":\"\",\"message\":\"\",\"details\":{}}}\\n'\n"));
+
+   OcrModelService raceSvc(settings, commitRaceScript, {}, modelDir);
+   raceSvc.setPack(pack);
+   raceSvc.setOrtStatusForTesting(true, QStringLiteral("1.21.0"));
+   raceSvc.setVerifyLockTimeoutForTesting(10000);
+   QList<QThread*> raceThreads;
+   std::atomic_bool postVerifyEntered{false};
+   raceSvc.setBackground([&](std::function<void()> work, std::function<void()> done) {
+    QThread* t = QThread::create([&, work = std::move(work), done = std::move(done)] {
+     postVerifyEntered.store(true);
+     work();
+     QMetaObject::invokeMethod(&raceSvc, [done = std::move(done)] { done(); }, Qt::QueuedConnection);
+    });
+    raceThreads.append(t);
+    t->start();
+   });
+   const auto cleanupRace = qScopeGuard([&] {
+    raceSvc.shutdown();
+    for (QThread* t : raceThreads) { t->wait(); delete t; }
+   });
+
+   bool startedDl = false;
+   Error startErr;
+   raceSvc.download([&](Error e, QJsonObject) { startErr = e; startedDl = true; });
+   PUTGD_TRY_VERIFY(startedDl);
+   QVERIFY2(!startErr, qPrintable(startErr.code + ": " + startErr.message));
+   QVERIFY(raceSvc.downloading());
+
+   // Hold the exclusive reader fence while the downloader is running so
+   // post-install verification blocks until we explicitly release it (well
+   // beyond the prompt cancel reply window).
+   paddleModel::ModelLock raceFence;
+   Error rfErr;
+   QVERIFY2(raceFence.acquire(modelDir, false, rfErr), qPrintable(rfErr.code));
+   QVERIFY2(raceFence.acquireReaderFence(rfErr, 500), qPrintable(rfErr.code));
+
+   // 1) Cancel BEFORE downloader exits with ok:true.
+   QElapsedTimer beforeTimer;
+   beforeTimer.start();
+   bool beforeReplied = false;
+   Error beforeErr;
+   raceSvc.cancelDownload([&](Error e, QJsonObject) { beforeErr = e; beforeReplied = true; });
+   PUTGD_TRY_VERIFY(beforeReplied);
+   QVERIFY2(!beforeErr, qPrintable(beforeErr.code));
+   QVERIFY2(beforeTimer.elapsed() < 2000, qPrintable(QStringLiteral("Pre-exit cancel waited %1ms").arg(beforeTimer.elapsed())));
+   PUTGD_TRY_VERIFY(postVerifyEntered.load());
+   QVERIFY(raceSvc.downloading());
+
+   // 2) Cancel AFTER downloader exited while post-install verification is still blocked.
+   QElapsedTimer afterTimer;
+   afterTimer.start();
+   bool afterReplied = false;
+   Error afterErr;
+   raceSvc.cancelDownload([&](Error e, QJsonObject) { afterErr = e; afterReplied = true; });
+   PUTGD_TRY_VERIFY(afterReplied);
+   QVERIFY2(!afterErr, qPrintable(afterErr.code));
+   QVERIFY2(afterTimer.elapsed() < 2000, qPrintable(QStringLiteral("Post-exit cancel waited %1ms").arg(afterTimer.elapsed())));
+   QVERIFY(raceSvc.downloading());
+
+   // Release the fence and confirm post-install verification finishes cleanly.
+   raceFence.release();
+   PUTGD_TRY_VERIFY(!raceSvc.downloading());
+   QCOMPARE(raceSvc.status(false)["model"].toObject()["state"].toString(), QStringLiteral("installed"));
+   QVERIFY(raceSvc.status(false)["model"].toObject()["verified"].toBool());
+  }
+
   // Refuses deletion while busy.
   service.setBusy([] { return QStringLiteral("Wait for text recognition to finish before deleting the model."); });
   Error delErr;
@@ -633,11 +743,11 @@ private slots:
   QVERIFY(!hasStagingResidue(root.filePath("models")));
   opts.failSentinelWriteForTesting = false;
 
-  // S2: Concurrent OCR reader holding LOCK_SH on `.putgd-<leaf>.read.lock` and an
+  // S2: Concurrent OCR reader holding LOCK_SH on `.putgd-rd-<leaf>.lock` and an
   // open dirfd to v1 MUST be able to read both det.onnx and rec.onnx from v1
   // without the downloader unlinking files out from under it.
   {
-   const QString lockPath = root.filePath("models/.putgd-paddleocr.read.lock");
+   const QString lockPath = root.filePath("models/.putgd-rd-paddleocr.lock");
    const int rlock = ::open(QFile::encodeName(lockPath).constData(), O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600);
    QVERIFY(rlock >= 0);
    QCOMPARE(::flock(rlock, LOCK_SH), 0);
@@ -653,6 +763,33 @@ private slots:
     (void)downloadOcrModel(shortOpts, {}, fenceErr);
     QCOMPARE(fenceErr.code, QStringLiteral("ocr_model_busy"));
     QVERIFY(!hasStagingResidue(root.filePath("models")));
+   }
+
+   // If a user saves an unexpected file into the target folder DURING the
+   // reader-fence wait, revalidation after acquiring the fence refuses the swap
+   // and leaves the user file untouched at its original path.
+   {
+    const QString duringWaitFile = QDir(target).filePath("saved-during-fence-wait.txt");
+    QThread* writer = QThread::create([&] {
+     QThread::msleep(100);
+     QFile uf(duringWaitFile);
+     if (uf.open(QIODevice::WriteOnly)) {
+      uf.write("keep-me");
+      uf.close();
+     }
+     ::flock(rlock, LOCK_UN);
+    });
+    writer->start();
+    Error postFenceErr;
+    (void)downloadOcrModel(opts, {}, postFenceErr);
+    writer->wait();
+    delete writer;
+    QCOMPARE(postFenceErr.code, QStringLiteral("ocr_model_unsafe"));
+    QVERIFY(QFileInfo::exists(duringWaitFile));
+    QVERIFY(!hasStagingResidue(root.filePath("models")));
+    QVERIFY(QFile::remove(duringWaitFile));
+    // Re-acquire LOCK_SH for the reader-lifetime swap check below.
+    QCOMPARE(::flock(rlock, LOCK_SH), 0);
    }
 
    // Now verify an in-progress reader releasing LOCK_SH after reading det.onnx
@@ -710,28 +847,58 @@ private slots:
    }
    if (exchangeSupported) {
     // Sol R5 #3: Deterministic concurrent inspect(true) across atomic reinstallation
-    // of the SAME pinned manifest (`packV2` -> `packV2`): every single inspection
-    // must verify cleanly with zero spurious corrupt or incomplete results.
+    // of the SAME pinned manifest (`packV2` -> `packV2`): guarantee at least one
+    // inspection completes before reinstall starts AND at least one inspection
+    // overlaps publication via `beforeExchangeForTesting`, verifying every single
+    // inspection returns a complete verified pack with zero inconsistent results.
     OcrModelDownloadOptions reinstallOpts = opts;
     reinstallOpts.pack = packV2;
     std::atomic_bool doneSwap{false};
     std::atomic_bool sawBad{false};
+    std::atomic_bool inPublication{false};
+    std::atomic_bool overlapEntered{false};
     std::atomic_int inspectCount{0};
+    reinstallOpts.beforeExchangeForTesting = [&] {
+     inPublication.store(true);
+     QElapsedTimer waitOverlap;
+     waitOverlap.start();
+     while (!overlapEntered.load() && waitOverlap.elapsed() < 2000) {
+      QThread::msleep(5);
+     }
+     // Hold the fence briefly so the overlapping inspect(true) actually blocks
+     // on LOCK_SH before RENAME_EXCHANGE runs and releases the fence.
+     QThread::msleep(30);
+    };
     QThread* inspector = QThread::create([&] {
-     while (!doneSwap.load()) {
-      const auto st = paddleModel::inspect(target, true, packV2);
-      if (!(st.installed && st.verified)) sawBad.store(true);
-      inspectCount.fetch_add(1);
+     // Phase 1: complete one verified inspection before reinstall starts, then
+     // pause until publication holds the reader fence so Phase 2 is guaranteed
+     // to overlap RENAME_EXCHANGE without deadlocking before the fence.
+     const auto first = paddleModel::inspect(target, true, packV2);
+     if (!(first.installed && first.verified)) sawBad.store(true);
+     inspectCount.fetch_add(1);
+     while (!inPublication.load() && !doneSwap.load()) {
+      QThread::msleep(2);
+     }
+     if (inPublication.load()) {
+      overlapEntered.store(true);
+      do {
+       const auto st = paddleModel::inspect(target, true, packV2);
+       if (!(st.installed && st.verified)) sawBad.store(true);
+       inspectCount.fetch_add(1);
+      } while (!doneSwap.load());
      }
     });
     inspector->start();
+    // Guarantee at least one inspection completes before reinstall starts.
+    PUTGD_TRY_VERIFY(inspectCount.load() >= 1);
     Error reinstallErr;
     (void)downloadOcrModel(reinstallOpts, {}, reinstallErr);
     doneSwap.store(true);
     inspector->wait();
     delete inspector;
     QVERIFY2(!reinstallErr, qPrintable(reinstallErr.code + ": " + reinstallErr.message));
-    QVERIFY(inspectCount.load() > 0);
+    QVERIFY(overlapEntered.load());
+    QVERIFY(inspectCount.load() >= 2);
     QVERIFY2(!sawBad.load(), "Concurrent inspect(true) observed an inconsistent pack during atomic reinstallation");
    }
   }
@@ -868,6 +1035,29 @@ private slots:
    QVERIFY(!afterCorrupt["model"].toObject()["installed"].toBool());
    QVERIFY(!afterCorrupt["available"].toBool());
    QVERIFY(afterCorrupt["model"].toObject()["invalidFiles"].toArray().contains(QStringLiteral("det.onnx")));
+  }
+  // Sol R7 #3: an inconclusive reader_lock_busy inspection (both non-verifying
+  // and verifying) must preserve established corruption evidence so releasing
+  // the fence without repairing the model still reports corrupt/unavailable.
+  {
+   paddleModel::ModelLock busyLock;
+   Error blErr;
+   QVERIFY2(busyLock.acquire(freshTarget, false, blErr), qPrintable(blErr.code));
+   QVERIFY2(busyLock.acquireReaderFence(blErr, 500), qPrintable(blErr.code));
+   const auto busyQuick = svc.status(false);
+   QCOMPARE(busyQuick["model"].toObject()["state"].toString(), QStringLiteral("unsafe"));
+   QCOMPARE(busyQuick["model"].toObject()["error"].toString(), QStringLiteral("reader_lock_busy"));
+   svc.setVerifyLockTimeoutForTesting(60);
+   const auto busyVerify = svc.status(true);
+   QCOMPARE(busyVerify["model"].toObject()["state"].toString(), QStringLiteral("unsafe"));
+   QCOMPARE(busyVerify["model"].toObject()["error"].toString(), QStringLiteral("reader_lock_busy"));
+   svc.setVerifyLockTimeoutForTesting(5000);
+   busyLock.release();
+   const auto stillCorrupt = svc.status(false);
+   QCOMPARE(stillCorrupt["model"].toObject()["state"].toString(), QStringLiteral("corrupt"));
+   QVERIFY(!stillCorrupt["model"].toObject()["installed"].toBool());
+   QVERIFY(!stillCorrupt["available"].toBool());
+   QVERIFY(stillCorrupt["model"].toObject()["invalidFiles"].toArray().contains(QStringLiteral("det.onnx")));
   }
   // Repairing the pack (delete + re-download, which also works without RENAME_EXCHANGE)
   // gives new inodes/stamps and clears the negative cache cleanly.
