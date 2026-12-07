@@ -1231,12 +1231,21 @@ FileManagerResult FileManagerIntegration::apply(const FileManagerContext& c) {
     return true;
    };
    auto preservePreviousFolio=[&]() {
-    for(const auto& candidate:{manifest,upload}) {
-     if(!next.files.contains(candidate)&&previous.files.contains(candidate)&&identity(candidate).mine&&managedFile(candidate)) {
+    const auto canKeep=[&](const QString& path,const QString& rel) {
+     return previous.files.contains(path)&&contained(c.dataHome,rel)&&identity(path).mine&&managedFile(path);
+    };
+    const bool keepUpload=canKeep(upload,folioUploadRel);
+    // Never retain put.gd's manifest unless ./upload is also a put.gd-managed file; otherwise
+    // put.gd's menu would keep pointing at a foreign executable.
+    const bool keepManifest=keepUpload&&canKeep(manifest,folioManifestRel);
+    const auto retain=[&](const QString& candidate) {
+     if(!next.files.contains(candidate)) {
       next.files<<candidate;
       if(previous.hashes.contains(candidate))next.hashes.insert(candidate,previous.hashes.value(candidate));
      }
-    }
+    };
+    if(keepManifest)retain(manifest);
+    if(keepUpload)retain(upload);
    };
    auto folioDirHasExtraEntries=[&]() {
     const QDir dir(pluginDir);
@@ -1245,12 +1254,10 @@ FileManagerResult FileManagerIntegration::apply(const FileManagerContext& c) {
     for(const auto& entry:entries)if(entry!=QStringLiteral("manifest.json")&&entry!=QStringLiteral("upload"))return true;
     return false;
    };
-   if(systemFolioPlugin(c)) {
+   const bool ready=folioReady();
+   if(systemFolioPlugin(c)||!ready) {
     result.skipped<<manifest<<upload;
-    if(folioDirHasExtraEntries())preservePreviousFolio();
-   } else if(!folioReady()) {
-    result.skipped<<manifest<<upload;
-    preservePreviousFolio();
+    if(!ready||folioDirHasExtraEntries())preservePreviousFolio();
    } else {
     const bool hadUpload=QFileInfo::exists(upload);
     keep(upload,folioUploadText(launcher,ownedPath,manifest,upload),programMode);

@@ -25,6 +25,12 @@ if [ -f "$record" ] && [ ! -L "$record" ] && [ -O "$record" ] &&
     command -v sha256sum >/dev/null 2>&1 &&
     matches_record "$manifest" && matches_record "$self"; then
     rm -f -- "$manifest" "$self"
-    rmdir -- "${self%/*}" 2>/dev/null || :
+    folio_dir=${self%/*}
+    plugins_dir=${folio_dir%/*}
+    folio_root=${plugins_dir%/*}
+    [ -d "$folio_root" ] && [ ! -L "$folio_root" ] &&
+        [ -d "$plugins_dir" ] && [ ! -L "$plugins_dir" ] &&
+        [ -d "$folio_dir" ] && [ ! -L "$folio_dir" ] && [ -O "$folio_dir" ] &&
+        rmdir -- "$folio_dir" 2>/dev/null || :
 fi
 exit 0

@@ -125,9 +125,16 @@ remove_owned() {
 
 prune_folio_dir() {
     # An empty per-user Folio plugin folder shadows /usr/share/folio/plugins/putgd.
+    # Reject symlinked folio, plugins or putgd ancestors just as the C++ helper does.
     case $1 in
         */folio/plugins/putgd/*)
-            [ -d "${1%/*}" ] && [ ! -L "${1%/*}" ] && [ -O "${1%/*}" ] && rmdir -- "${1%/*}" 2>/dev/null || :
+            folio_dir=${1%/*}
+            plugins_dir=${folio_dir%/*}
+            folio_root=${plugins_dir%/*}
+            [ -d "$folio_root" ] && [ ! -L "$folio_root" ] &&
+                [ -d "$plugins_dir" ] && [ ! -L "$plugins_dir" ] &&
+                [ -d "$folio_dir" ] && [ ! -L "$folio_dir" ] && [ -O "$folio_dir" ] &&
+                rmdir -- "$folio_dir" 2>/dev/null || :
             ;;
     esac
     return 0

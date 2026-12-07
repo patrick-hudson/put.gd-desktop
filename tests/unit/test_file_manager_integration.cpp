@@ -1421,7 +1421,8 @@ private slots:
   const auto pluginDir=QFileInfo(manifestPath).path();
   QVERIFY(!FileManagerIntegration::apply(c).error);
   const auto origUpload=readAll(uploadPath);
-  // Replacing manifest.json with an unmarked custom manifest skips Folio without retiring ./upload.
+  // Replacing manifest.json with an unmarked custom manifest skips Folio without retiring ./upload,
+  // including when a packaged Folio plugin is also present without extra directory entries.
   const QByteArray customManifest("{\"folio\":1,\"actions\":[{\"label\":\"Custom\",\"command\":[\"./upload\"]}]}\n");
   write(manifestPath,customManifest);
   auto imgResult=FileManagerIntegration::apply(c);
@@ -1429,12 +1430,29 @@ private slots:
   QVERIFY(imgResult.skipped.contains(manifestPath));QVERIFY(imgResult.skipped.contains(uploadPath));
   QCOMPARE(readAll(manifestPath),customManifest);
   QCOMPARE(readAll(uploadPath),origUpload);
-  // Restoring managed pair, adding an unrelated file notes.txt beside a packaged manifest keeps the working pair.
+  const auto packagedManifest=FileManagerIntegration::packagedMenu("folio/plugins/putgd/manifest.json");
+  write(QDir(c.dataDirs[0]).filePath("folio/plugins/putgd/manifest.json"),packagedManifest);
+  imgResult=FileManagerIntegration::apply(c);
+  QVERIFY2(!imgResult.error,qPrintable(imgResult.error.message));
+  QCOMPARE(readAll(manifestPath),customManifest);
+  QCOMPARE(readAll(uploadPath),origUpload);
+  QVERIFY(QFile::remove(QDir(c.dataDirs[0]).filePath("folio/plugins/putgd/manifest.json")));
+  // Inverse conflict: replacing ./upload with a foreign executable retires put.gd's managed manifest
+  // so put.gd's menu never invokes an unmanaged executable.
   QVERIFY(QFile::remove(manifestPath));
+  QVERIFY(!FileManagerIntegration::apply(c).error);
+  const QByteArray foreignUpload("#!/bin/sh\necho foreign\n");
+  write(uploadPath,foreignUpload,programMode);
+  imgResult=FileManagerIntegration::apply(c);
+  QVERIFY2(!imgResult.error,qPrintable(imgResult.error.message));
+  QVERIFY(imgResult.skipped.contains(manifestPath));QVERIFY(imgResult.skipped.contains(uploadPath));
+  QVERIFY(!QFileInfo::exists(manifestPath));
+  QCOMPARE(readAll(uploadPath),foreignUpload);
+  // Restoring managed pair, adding an unrelated file notes.txt beside a packaged manifest keeps the working pair.
+  QVERIFY(QFile::remove(uploadPath));
   QVERIFY(!FileManagerIntegration::apply(c).error);
   const auto notesPath=QDir(pluginDir).filePath("notes.txt");
   write(notesPath,"keep\n");
-  const auto packagedManifest=FileManagerIntegration::packagedMenu("folio/plugins/putgd/manifest.json");
   write(QDir(c.dataDirs[0]).filePath("folio/plugins/putgd/manifest.json"),packagedManifest);
   imgResult=FileManagerIntegration::apply(c);
   QVERIFY2(!imgResult.error,qPrintable(imgResult.error.message));

@@ -229,6 +229,21 @@ done
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertFalse(folio_dir.exists())
 
+    def test_cleanup_if_missing_refuses_to_prune_folio_dir_through_symlink_ancestor(self):
+        real_plugins = self.root / "real-plugins"
+        real_putgd = real_plugins / "putgd"
+        real_putgd.mkdir(parents=True)
+        (self.root / "data/folio").mkdir(parents=True)
+        (self.root / "data/folio/plugins").symlink_to(real_plugins)
+        manifest = self.root / "data/folio/plugins/putgd/manifest.json"
+        record = self.own / "appimage.owned"
+        record.write_text("# X-putgd-Managed=true\n# X-putgd-IntegrationId=" + "b" * 64 + "\n"
+                          f"file {manifest}\nhash {'0' * 64} {manifest}\n")
+        self.render(configured=self.images / "putgd-gone.AppImage")
+        completed, _ = self.run_launcher("--cleanup-if-missing")
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertTrue(real_putgd.exists())
+
     @unittest.skipUnless(shutil.which("cc") and shutil.which("sort"), "needs a C compiler for the fixture image")
     def test_an_update_beside_the_image_is_started(self):
         build = self.root / "fixture-build"
