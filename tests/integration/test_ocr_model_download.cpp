@@ -875,6 +875,21 @@ private slots:
   QVERIFY(!hasStagingResidue(root.filePath("models")));
   opts.failSentinelWriteForTesting = false;
 
+  // Sol R11 #2: Cancellation arriving after acquiring the reader fence and
+  // completing final validation (immediately before RENAME_EXCHANGE) aborts
+  // publication cleanly, preserves v1 intact, and leaves zero staging residue.
+  {
+   auto cancelFlag = std::make_shared<std::atomic_bool>(false);
+   OcrModelDownloadOptions cancelOpts = opts;
+   cancelOpts.cancel = cancelFlag;
+   cancelOpts.beforeExchangeForTesting = [cancelFlag] { cancelFlag->store(true); };
+   Error cancelSwapErr;
+   (void)downloadOcrModel(cancelOpts, {}, cancelSwapErr);
+   QCOMPARE(cancelSwapErr.code, QStringLiteral("cancelled"));
+   QVERIFY(paddleModel::inspect(target, true, packV1).verified);
+   QVERIFY(!hasStagingResidue(root.filePath("models")));
+  }
+
   // S2: Concurrent OCR reader holding LOCK_SH on `.putgd-rd-<leaf>.lock` and an
   // open dirfd to v1 MUST be able to read both det.onnx and rec.onnx from v1
   // without the downloader unlinking files out from under it.

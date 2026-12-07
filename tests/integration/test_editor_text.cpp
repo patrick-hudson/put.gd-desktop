@@ -461,9 +461,9 @@ private slots:
  // #2364: EditorTextRecognition forwards the selected engine and model directory to
  // every helper invocation (Copy text and Quick redact) and records the engine name.
  void editorRecognitionForwardsPaddleEngineAndModelDirectory() {
+  textjob::Options seen;
   editor::EditDocument doc(capture());EditorTextRecognition text(doc);
   text.setEngine(QStringLiteral("paddle"),QStringLiteral("/tmp/synthetic-paddle-model"));
-  textjob::Options seen;
   text.setRunner([&](const QImage&,const textjob::Options& opts,Error&,TextJob::Cancel){
    seen=opts;auto r=found();r.languagesSkipped={QStringLiteral("deu")};return r;
   });
@@ -476,10 +476,10 @@ private slots:
   // Sol S5: Automatic language mode on a non-English desktop locale passes
   // {localeLang, "eng"} so PaddleEngine reports the uncovered locale in
   // languagesSkipped and sensitive checks never report false-clean.
+  textjob::Options autoSeen;
   editor::EditDocument doc2(capture());EditorTextRecognition autoText(doc2);
   autoText.setEngine(QStringLiteral("paddle"),QStringLiteral("/tmp/synthetic-paddle-model"));
   autoText.setLocaleForTesting(QStringLiteral("de_DE"));
-  textjob::Options autoSeen;
   autoText.setRunner([&](const QImage&,const textjob::Options& opts,Error&,TextJob::Cancel){
    autoSeen=opts;auto r=found();r.languagesUsed={QStringLiteral("eng")};r.languagesSkipped={QStringLiteral("deu")};return r;
   });
@@ -488,10 +488,10 @@ private slots:
   QCOMPARE(autoText.languagesSkipped(),QStringList({QStringLiteral("deu")}));
 
   // Unmapped non-English locale (zu_ZA) must NOT silently collapse to English-only.
+  textjob::Options unmappedSeen;
   editor::EditDocument doc3(capture());EditorTextRecognition unmappedText(doc3);
   unmappedText.setEngine(QStringLiteral("paddle"),QStringLiteral("/tmp/synthetic-paddle-model"));
   unmappedText.setLocaleForTesting(QStringLiteral("zu_ZA.UTF-8"));
-  textjob::Options unmappedSeen;
   unmappedText.setRunner([&](const QImage&,const textjob::Options& opts,Error&,TextJob::Cancel){
    unmappedSeen=opts;auto r=found();r.languagesUsed={QStringLiteral("eng")};r.languagesSkipped={QStringLiteral("und")};return r;
   });

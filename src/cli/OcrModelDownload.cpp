@@ -503,6 +503,15 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
    return {};
   }
   if (options.beforeExchangeForTesting) options.beforeExchangeForTesting();
+  // Sol R11 #2: recheck cancellation immediately before atomic exchange after
+  // reader-fence acquisition and final target validation so cancellation that
+  // arrives during final validation never publishes the staged pack.
+  if (isCancelled()) {
+   lock.releaseReaderFence();
+   paddleModel::cleanStaleStagingLocked(lock, pack);
+   error = {QStringLiteral("cancelled"), QStringLiteral("Model download cancelled."), {}};
+   return {};
+  }
   // Atomic kernel directory swap (Sol S2): readers observe either the old
   // complete pack or the new complete pack. Refuse replacement rather than
   // falling back to two non-atomic renames if RENAME_EXCHANGE is unavailable.
