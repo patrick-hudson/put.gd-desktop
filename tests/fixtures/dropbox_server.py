@@ -365,7 +365,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return
             grant = form.get("grant_type", "")
             client_id = form.get("client_id", "")
-            if client_id not in st.app_keys:
+            with st.lock:
+                valid_client = client_id in st.app_keys
+            if not valid_client:
                 self._send_json(400, {"error": "invalid_client"})
                 return
             if grant == "authorization_code":
@@ -410,7 +412,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     delay = st.delay_refresh_ms
                     hold_barrier = st.refresh_barrier_enabled
                 if hold_barrier:
-                    if not st.refresh_barrier.wait(timeout=10.0):
+                    if not st.refresh_barrier.wait(timeout=30.0):
                         self._send_json(500, {"error": "barrier_timeout", "error_description": "refresh barrier timed out"})
                         return
                 if delay > 0:
@@ -916,6 +918,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 class ReusableThreadedServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
     allow_reuse_address = True
     daemon_threads = True
+    request_queue_size = 64
 
 
 def main():
