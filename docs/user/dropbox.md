@@ -43,17 +43,22 @@ custom app's own App folder.
 6. Press **Test upload and link** (shown as **Test upload** when **Keep private** is selected).
    When **Create a share link** is selected, put.gd uploads a synthetic file, creates and verifies
    a public share link, checks anonymous reachability without signing in, attempts to revoke the
-   test share link, and attempts atomic `parent_rev` deletion of the test file (returning
-   `shareTested: true`, `shareVerified`, `publicReachable`, and `cleanupStatus`). When **Keep
+   test share link (only after positive link-identity verification), and attempts atomic
+   `parent_rev` deletion of the test file (returning `shareTested: true`, `shareVerified`,
+   `publicReachable`, and `cleanupStatus`, plus `shareCleanupStatus: "unconfirmed"` if link
+   identity could not be verified or the share-revocation checkpoint failed). When **Keep
    private** is selected, the test skips share-link creation and anonymous link probing (returning
    `shareTested: false`, `shareVerified: false`, `publicReachable: true` as a skipped-check
    sentinel, and `cleanupStatus`), and Settings reports only that upload and cleanup passed.
    A failure before the synthetic upload begins (such as an initial checkpoint failure) leaves no
-   remote file and omits `cleanupStatus` (as well as `shareTested` and `shareVerified`). Once the
-   synthetic file is uploaded, `cleanupStatus` reports `removed` or `missing` when cleanup is
-   confirmed (including when a sharing-policy failure still cleans up the test file cleanly), or
-   `unknown` / `unconfirmed` when the upload, post-upload checkpoint, or cleanup outcome cannot be
-   confirmed—in which case check your Dropbox App folder for any remaining `putgd-test-*` file.
+   remote file and omits `cleanupStatus` (as well as `shareTested` and `shareVerified`). An early
+   upload failure before cleanup returns `publicReachable: false` with `cleanupStatus: "unknown"`
+   or `"unconfirmed"` (omitting `shareTested` and `shareVerified`). Once the synthetic file is
+   uploaded, `cleanupStatus` reports `removed` or `missing` when cleanup and its final durable
+   checkpoint are confirmed (including when a sharing-policy failure still cleans up the test file
+   cleanly), or `unknown` / `unconfirmed` when the upload, post-upload checkpoint, cleanup, or
+   final durable checkpoint (even after a successful remote delete) cannot be confirmed—in which
+   case check your Dropbox App folder for any remaining `putgd-test-*` file.
 
 ## Scope, accounts and signing out
 
@@ -64,9 +69,11 @@ custom app's own App folder.
 - **App folder root and subfolders:** Dropbox paths inside an App folder use `""` for the root
   and `"/FolderName"` for subfolders (matched case-insensitively).
 - **Account and app isolation:** Each destination binds its stored session to the signed-in
-  Dropbox account (`account_id`), App key, and API origin, and receipts and upload checkpoints
-  record a non-secret `appNamespace` hash of the App key so switching to a different Dropbox app
-  (which has a separate App folder) cannot redirect retries or History actions to the wrong app.
+  Dropbox account (`account_id`), App key, and API origin, and accepted upload destinations,
+  receipts, and upload checkpoints record both the signed-in `accountId` and a non-secret
+  `appNamespace` hash of the App key so switching to a different Dropbox account or app (which has
+  a separate App folder) cannot redirect queued uploads, retries, or History actions to the wrong
+  account or app.
   If you sign in again as a different Dropbox account, put.gd clears the previous folder selection
   so uploads cannot land in the wrong account's folder.
 - **Signing out, removal, and shared grants:** Dropbox's `/2/auth/token/revoke` endpoint revokes

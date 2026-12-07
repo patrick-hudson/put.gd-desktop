@@ -564,14 +564,19 @@ generation-matched session adoption and pre-write `credential_stale` rebase retr
 `connectAccount`, conditional client-only App key saves in `SetupService`, per-credential
 pending-persistence storage for rotated refresh tokens when keychain persistence fails transiently,
 expired-access-token refresh using the session's bound `appKey` prior to `POST /2/auth/token/revoke`
-(treating `invalid_grant` as already revoked), shared-grant preservation and atomic
-credential-reference detachment (`detachProfileInDocument`) when another saved Dropbox destination
-shares the same grant or local keychain reference, pre-worker-launch credential-binding re-checks,
-non-secret `appNamespace` (salted SHA-256 hash of `appKey`) binding required when accepting an
-upload destination (`Destination::binding`—refusing upload acceptance with
-`credential_setup_required` if credentials are locked or invalid so no unbound Dropbox upload can
-enter the queue) and validated across object references, resumable upload journals (including
-reconciliation), and receipts, and receipt-aware re-added destination resolution (`servingProfileForReceipt` /
+(treating `invalid_grant` as already revoked), shared-grant preservation (skipping remote
+revocation whenever another saved Dropbox destination shares the same grant) and atomic
+credential-reference detachment (`detachProfileInDocument`, triggered when another saved
+destination shares the same local keychain reference so that entry stays intact locally),
+pre-worker-launch credential-binding re-checks, non-secret `appNamespace` (salted SHA-256 hash of
+`appKey`) and `accountId` binding required when accepting an upload destination
+(`Destination::binding`—refusing upload acceptance with `credential_setup_required` and
+`reason: "unlock_required"` when credentials are uncached, or `credential_setup_required` and
+`reason: "binding"` when the cached session is missing or malformed, the App key is invalid or
+unavailable, or the account, API origin, or App namespace mismatches, so no unbound Dropbox upload
+can enter the queue) and validated across object references, resumable upload journals (including
+reconciliation), and receipts, and receipt-aware re-added destination
+resolution (`servingProfileForReceipt` /
 `Settings::profileForDestination`, matching `folderPath` case-insensitively, including the empty
 `""` App folder root) across History deletion, link-sharing, and **Unlock saved credentials**. The
 worker scrubs App keys and OAuth tokens with `OPENSSL_cleanse` before exiting. `diagnosticSettings`
@@ -618,7 +623,9 @@ through a replacement destination may still report `already_missing` even when a
 exists; `rev` mismatch → `changed`). `testDestination` verifies both shared mode (upload,
 ID-addressed share create/verify, anonymous reachability check, best-effort share-revoke attempt
 only after positive link-identity verification—reporting `shareCleanupStatus: "unconfirmed"`
-without revoking when identity verification fails—and atomic `parent_rev` delete; returning `shareTested: true`,
+without revoking when identity verification fails (including `shared_link_already_exists` recovery
+when no listed link passes identity verification) or when the `synthetic_share_revoke_intent`
+checkpoint fails—and atomic `parent_rev` delete; returning `shareTested: true`,
 `shareVerified`, `publicReachable`, and `cleanupStatus`) and private mode (upload and atomic
 `parent_rev` delete; returning `shareTested: false`, `shareVerified: false`,
 `publicReachable: true` because anonymous reachability is not tested, and `cleanupStatus`, with
@@ -627,10 +634,11 @@ initial `synthetic_upload_intent` checkpoint) omits `cleanupStatus` (as well as 
 `shareVerified`), and an early upload failure before reaching the cleanup phase returns
 `publicReachable: false` with `cleanupStatus: "unknown"` or `"unconfirmed"` (omitting `shareTested`
 and `shareVerified`). Once the synthetic file is uploaded, `cleanupStatus` reports `removed` or
-`missing` whenever cleanup is confirmed—including when a sharing step fails (such as a
-policy-restricted link) and cleanup still removes the file—or `unknown` / `unconfirmed` when the
-upload, post-upload checkpoint, or cleanup cannot be confirmed and a synthetic test file may remain
-in Dropbox.
+`missing` whenever cleanup and its final durable checkpoint are confirmed—including when a sharing
+step fails (such as a policy-restricted link) and cleanup still removes the file—or `unknown` /
+`unconfirmed` when the upload, post-upload checkpoint, cleanup, or final durable checkpoint (even
+after a successful remote delete) cannot be confirmed and a synthetic test file may remain in
+Dropbox.
 
 ## Google Drive
 
