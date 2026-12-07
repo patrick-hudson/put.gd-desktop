@@ -149,6 +149,9 @@ public:
  // Providers may adopt longer execution budgets on explicit retry, without changing destination identity.
  virtual std::optional<int> retryRequestTimeout(const Destination&,const QJsonObject&) const { return {}; }
  virtual QString defaultPublicationMode(const Destination&) const { return "share"; }
+ // Captures provider-specific non-secret binding metadata when an upload operation accepts
+ // a destination (kept in Destination::binding across queues, renames, and retries).
+ virtual Destination bindAcceptedDestination(const Destination& destination) const { return destination; }
  virtual void share(const ShareRequest& request,DurableCheckpoint,std::function<void(ShareResult)> reply) {
   reply({"unsupported",request.receipt,{}, {"sharing_unsupported","This provider cannot create or revoke share links",{}}});
  }

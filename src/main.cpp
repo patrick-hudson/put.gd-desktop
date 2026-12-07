@@ -702,12 +702,20 @@ int main(int argc,char* argv[]) {
     return p["provider"]==d.providerId&&s["apiUrl"]==d.settings["apiUrl"]&&p["credentials"].toObject()==d.credentialReference;
    };
    const putgd::DropboxProvider::SharedGrantCheck sharesGrant=[&settings,&credentials](const QString& profileId,const QString& accountId,const QString& appKey){
-    if(accountId.isEmpty())return false;
     const auto profiles=settings.snapshot().profiles;
     for(auto it=profiles.cbegin();it!=profiles.cend();++it){
      if(it.key()==profileId||it.value()["provider"]!=putgd::dropbox::providerId)continue;
      const QString savedAccount=it.value()["settings"].toObject()["accountId"].toString();
      const auto otherCred=credentials.cached(it.key(),it.value()["credentials"].toObject());
+     if(accountId.isEmpty()){
+      if(otherCred){
+       const auto otherSession=putgd::dropbox::parseOAuthSessionJson(otherCred->values.value(putgd::dropbox::oauthSessionKey()));
+       if(otherSession&&(appKey.isEmpty()||otherSession->appKey==appKey))return true;
+       continue;
+      }
+      if(!savedAccount.isEmpty())return true;
+      continue;
+     }
      if(otherCred){
       const auto otherSession=putgd::dropbox::parseOAuthSessionJson(otherCred->values.value(putgd::dropbox::oauthSessionKey()));
       if(otherSession){

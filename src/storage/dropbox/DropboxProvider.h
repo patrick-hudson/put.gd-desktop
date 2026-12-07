@@ -22,6 +22,7 @@ public:
     bool reconcilesDeleteProgress() const override { return true; }
     int maximumConcurrentRequests(const Destination&) const override { return 4; }
     QString defaultPublicationMode(const Destination&) const override;
+    Destination bindAcceptedDestination(const Destination&) const override;
     QJsonObject diagnostics() const override;
     ProviderCapabilities capabilities(const Destination&) const override;
     ProviderCapabilities receiptCapabilities(const StorageReceipt&) const override;
@@ -73,9 +74,14 @@ public:
     using CurrentReferenceLookup = std::function<std::optional<ResolvedCredential>(const Destination& destination)>;
     void setCurrentReferenceLookup(CurrentReferenceLookup lookup) { currentReference_ = std::move(lookup); }
 
-    // Test hook invoked after credential acquisition and immediately before worker admission.
+    // Test hooks around worker admission: beforeWorkerLaunchHook runs before acquiring the
+    // admission lock; afterWorkerAdmissionHook runs after atomic admission while the operation
+    // is registered under sign-out coordination and immediately before launching the worker.
     void setBeforeWorkerLaunchHook(std::function<void(const QString& method)> hook) {
         beforeWorkerLaunchHook_ = std::move(hook);
+    }
+    void setAfterWorkerAdmissionHook(std::function<void(const QString& method)> hook) {
+        afterWorkerAdmissionHook_ = std::move(hook);
     }
 
     void shutdown();
@@ -94,6 +100,7 @@ private:
     struct CredentialCoord {
         bool refreshInFlight = false;
         int signOutCount = 0;
+        int admittedOps = 0;
     };
     struct CoordTable {
         std::mutex mutex;
@@ -107,10 +114,12 @@ private:
     bool hasPendingRotation(const QString& key, const dropbox::OAuthSession& cachedSession) const;
     bool acquireRefreshSlot(const QString& key, Error& error);
     void releaseRefreshSlot(const QString& key);
+    void releaseAdmittedOp(const QString& key);
     bool hasRefreshInFlight(const QString& key) const;
+    bool hasActiveWork(const QString& key) const;
     bool isSigningOut(const QString& key) const;
     std::shared_ptr<void> enterSignOut(const QString& key);
-    bool waitForRefreshToSettle(const QString& key, int timeoutMs);
+    bool waitForCoordToSettle(const QString& key, int timeoutMs);
     bool applyUpdatedSession(const QString& key, const Destination& destination, quint64& generationInOut,
                              QString& appKeyInOut, const dropbox::OAuthSession& previous,
                              const dropbox::OAuthSession& updated, Error& error);
@@ -130,6 +139,7 @@ private:
     dropbox::UploadPolicy policy_;
     CurrentReferenceLookup currentReference_;
     std::function<void(const QString& method)> beforeWorkerLaunchHook_;
+    std::function<void(const QString& method)> afterWorkerAdmissionHook_;
     mutable std::mutex cacheMutex_;
     std::shared_ptr<CoordTable> coord_ = std::make_shared<CoordTable>();
     QHash<QString, LiveSession> liveSessions_;

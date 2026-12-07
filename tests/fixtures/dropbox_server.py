@@ -59,6 +59,11 @@ class State:
         self.fail_get_current_account_once = False
         self.share_create_500_once = False
         self.share_revoke_fail_once = False
+        self.move_and_replace_after_metadata = None
+        self.omit_share_link_fields_once = []
+        self.mutate_file_rev_after_share_create = None
+        self.malform_next_list_links = None
+        self.omit_token_account_id_once = False
         self.list_page_size = 200
         self.counts = {
             "token_exchange": 0,
@@ -253,6 +258,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     st.share_create_500_once = bool(body["share_create_500_once"])
                 if "share_revoke_fail_once" in body:
                     st.share_revoke_fail_once = bool(body["share_revoke_fail_once"])
+                if "move_and_replace_after_metadata" in body:
+                    st.move_and_replace_after_metadata = body["move_and_replace_after_metadata"]
+                if "omit_share_link_fields_once" in body:
+                    st.omit_share_link_fields_once = list(body["omit_share_link_fields_once"])
+                if "mutate_file_rev_after_share_create" in body:
+                    st.mutate_file_rev_after_share_create = body["mutate_file_rev_after_share_create"]
+                if "malform_next_list_links" in body:
+                    st.malform_next_list_links = body["malform_next_list_links"]
+                if "omit_token_account_id_once" in body:
+                    st.omit_token_account_id_once = bool(body["omit_token_account_id_once"])
+                if "seed_upload_session" in body:
+                    spec = body["seed_upload_session"]
+                    sid = "sess-" + secrets.token_hex(8)
+                    st.upload_sessions[sid] = bytearray(b"x" * int(spec.get("data_len", 0)))
+                    self._send_json(200, {"session_id": sid})
+                    return
                 if "add_app_key" in body:
                     st.app_keys.add(body["add_app_key"])
                 if "move_and_replace_file" in body:
@@ -344,9 +365,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         "access_token": at,
                         "token_type": "bearer",
                         "expires_in": exp,
-                        "account_id": st.account["account_id"],
                         "scope": "account_info.read" if st.force_missing_scope else rec["scope"],
                     }
+                    if st.omit_token_account_id_once:
+                        st.omit_token_account_id_once = False
+                    else:
+                        resp["account_id"] = st.account["account_id"]
                     if not st.force_missing_refresh:
                         resp["refresh_token"] = rt
                     self._send_json(200, resp)
@@ -498,6 +522,35 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     })
                     return
                 meta = {k: v for k, v in f.items() if k != "data"}
+                if st.move_and_replace_after_metadata:
+                    spec = st.move_and_replace_after_metadata
+                    target_from = spec["from"].lower()
+                    if f["path_lower"] == target_from or f["id"] == spec.get("id"):
+                        st.move_and_replace_after_metadata = None
+                        old_pl = f["path_lower"]
+                        new_fp = spec["to"]
+                        new_pl = new_fp.lower()
+                        orig = st.files.pop(old_pl)
+                        orig["path_display"] = new_fp
+                        orig["path_lower"] = new_pl
+                        orig["name"] = new_fp.rsplit("/", 1)[-1]
+                        st.files[new_pl] = orig
+                        st.files_by_id[orig["id"]] = new_pl
+                        repl_data = spec.get("replacement", "unrelated-replacement").encode("utf-8")
+                        repl_id = st.next_id("id")
+                        repl_rev = st.next_id("rev").replace(":", "")
+                        st.files[old_pl] = {
+                            ".tag": "file",
+                            "id": repl_id,
+                            "name": spec["from"].rsplit("/", 1)[-1],
+                            "path_display": spec["from"],
+                            "path_lower": old_pl,
+                            "rev": repl_rev,
+                            "size": len(repl_data),
+                            "content_hash": compute_content_hash(repl_data),
+                            "data": repl_data,
+                        }
+                        st.files_by_id[repl_id] = old_pl
                 self._send_json(200, meta)
             return
 
@@ -713,7 +766,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     "visibility": vis,
                     "rlkey": rlkey,
                 }
-                self._send_json(200, {
+                link_resp = {
                     ".tag": "file",
                     "url": url,
                     "id": f["id"],
@@ -724,7 +777,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         "resolved_visibility": {".tag": vis},
                         "effective_audience": {".tag": vis},
                     },
-                })
+                }
+                if st.omit_share_link_fields_once:
+                    for key_to_omit in st.omit_share_link_fields_once:
+                        link_resp.pop(key_to_omit, None)
+                    st.omit_share_link_fields_once = []
+                if st.mutate_file_rev_after_share_create:
+                    target = st.mutate_file_rev_after_share_create
+                    st.mutate_file_rev_after_share_create = None
+                    tf = self._resolve_file(target)
+                    if tf:
+                        tf["rev"] = st.next_id("rev").replace(":", "")
+                self._send_json(200, link_resp)
             return
 
         if path == "/2/sharing/list_shared_links":
@@ -734,12 +798,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 _, info = self._require_auth()
                 if not info:
                     return
+                if st.malform_next_list_links:
+                    kind = st.malform_next_list_links
+                    st.malform_next_list_links = None
+                    if kind == "missing_links":
+                        self._send_json(200, {"has_more": False})
+                    elif kind == "has_more_no_cursor":
+                        self._send_json(200, {"links": [], "has_more": True})
+                    else:
+                        self._send_text(200, "not-json", "application/json")
+                    return
                 f = self._resolve_file(locator)
                 links = []
                 if f:
                     for u, m in st.shared_links.items():
                         if m["file_id"] == f["id"]:
-                            links.append({
+                            entry = {
                                 ".tag": "file",
                                 "url": u,
                                 "id": f["id"],
@@ -750,7 +824,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                                     "resolved_visibility": {".tag": m["visibility"]},
                                     "effective_audience": {".tag": m["visibility"]},
                                 },
-                            })
+                            }
+                            if st.omit_share_link_fields_once:
+                                for key_to_omit in st.omit_share_link_fields_once:
+                                    entry.pop(key_to_omit, None)
+                                st.omit_share_link_fields_once = []
+                            links.append(entry)
                 self._send_json(200, {"links": links, "has_more": False})
             return
 

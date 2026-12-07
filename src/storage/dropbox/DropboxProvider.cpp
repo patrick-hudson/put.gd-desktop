@@ -153,6 +153,23 @@ QString DropboxProvider::defaultPublicationMode(const Destination& destination) 
     return destination.settings["shareByDefault"].toBool(true) ? QStringLiteral("share") : QStringLiteral("private");
 }
 
+Destination DropboxProvider::bindAcceptedDestination(const Destination& destination) const {
+    if (destination.providerId != dropbox::providerId) return destination;
+    Destination bound = destination;
+    if (!bound.binding["appNamespace"].toString().trimmed().isEmpty()) return bound;
+    const auto cached = credentials_.cached(destination.profileId, destination.credentialReference);
+    if (!cached) return bound;
+    QString appKey;
+    if (const auto session = dropbox::parseOAuthSessionJson(cached->values.value(dropbox::oauthSessionKey()))) {
+        appKey = session->appKey;
+    } else {
+        appKey = cached->values.value(dropbox::appKeyKey()).trimmed();
+    }
+    const QString ns = dropbox::appNamespaceHash(appKey);
+    if (!ns.isEmpty()) bound.binding["appNamespace"] = ns;
+    return bound;
+}
+
 QJsonObject DropboxProvider::diagnostics() const {
     return {{"activeHelpers", active_.load()}, {"protocolVersion", 1}, {"builtInOAuthClient", dropbox::hasBuiltInOAuthClient()}};
 }
@@ -183,10 +200,12 @@ ProviderCapabilities DropboxProvider::capabilities(const Destination&) const {
 ProviderCapabilities DropboxProvider::receiptCapabilities(const StorageReceipt& receipt) const {
     auto caps = capabilities(receipt.destination);
     const auto ref = receipt.objectReference;
-    const bool hasLocator = !ref["fileId"].toString().isEmpty() || !ref["pathLower"].toString().isEmpty();
-    if (!hasLocator || receipt.concurrencyToken.isEmpty() || ref["contentHash"].toString().isEmpty()) {
+    const QString fileId = ref["fileId"].toString().trimmed();
+    const bool hasImmutableId = fileId.startsWith(QLatin1String("id:")) && fileId.size() > 3;
+    if (!hasImmutableId || receipt.concurrencyToken.isEmpty() || ref["contentHash"].toString().isEmpty()) {
         caps.remove = false;
-        caps.removeUnavailable = QStringLiteral("This upload receipt is missing the Dropbox file identity and revision required for safe conditional deletion.");
+        caps.sharing = false;
+        caps.removeUnavailable = QStringLiteral("This upload receipt is missing the immutable Dropbox file ID and revision required for safe conditional deletion.");
     }
     return caps;
 }
@@ -290,7 +309,19 @@ void DropboxProvider::releaseRefreshSlot(const QString& key) {
         auto it = coord_->map.find(key);
         if (it != coord_->map.end()) {
             it->refreshInFlight = false;
-            if (it->signOutCount <= 0) coord_->map.erase(it);
+            if (it->signOutCount <= 0 && it->admittedOps <= 0) coord_->map.erase(it);
+        }
+    }
+    coord_->cv.notify_all();
+}
+
+void DropboxProvider::releaseAdmittedOp(const QString& key) {
+    {
+        std::lock_guard lock(coord_->mutex);
+        auto it = coord_->map.find(key);
+        if (it != coord_->map.end()) {
+            if (it->admittedOps > 0) --it->admittedOps;
+            if (it->signOutCount <= 0 && !it->refreshInFlight && it->admittedOps <= 0) coord_->map.erase(it);
         }
     }
     coord_->cv.notify_all();
@@ -300,6 +331,12 @@ bool DropboxProvider::hasRefreshInFlight(const QString& key) const {
     std::lock_guard lock(coord_->mutex);
     const auto it = coord_->map.constFind(key);
     return it != coord_->map.cend() && it->refreshInFlight;
+}
+
+bool DropboxProvider::hasActiveWork(const QString& key) const {
+    std::lock_guard lock(coord_->mutex);
+    const auto it = coord_->map.constFind(key);
+    return it != coord_->map.cend() && (it->refreshInFlight || it->admittedOps > 0);
 }
 
 bool DropboxProvider::isSigningOut(const QString& key) const {
@@ -321,17 +358,17 @@ std::shared_ptr<void> DropboxProvider::enterSignOut(const QString& key) {
             auto it = table->map.find(key);
             if (it != table->map.end()) {
                 --it->signOutCount;
-                if (it->signOutCount <= 0 && !it->refreshInFlight) table->map.erase(it);
+                if (it->signOutCount <= 0 && !it->refreshInFlight && it->admittedOps <= 0) table->map.erase(it);
             }
         }
         table->cv.notify_all();
     });
 }
 
-bool DropboxProvider::waitForRefreshToSettle(const QString& key, int timeoutMs) {
+bool DropboxProvider::waitForCoordToSettle(const QString& key, int timeoutMs) {
     const auto isClear = [this, &key]() {
         const auto it = coord_->map.constFind(key);
-        return it == coord_->map.cend() || !it->refreshInFlight;
+        return it == coord_->map.cend() || (!it->refreshInFlight && it->admittedOps <= 0);
     };
     const auto wakeCondition = [this, &isClear]() { return stopping_.load() || isClear(); };
     std::unique_lock lock(coord_->mutex);
@@ -661,17 +698,29 @@ QJsonObject DropboxProvider::call(const QString& method, const Destination& dest
         return {};
     }
 
-    QString expectedAppNamespace = params["receipt"].toObject()["objectReference"].toObject()["appNamespace"].toString().trimmed();
-    if (expectedAppNamespace.isEmpty())
-        expectedAppNamespace = params["objectReference"].toObject()["appNamespace"].toString().trimmed();
+    QStringList expectedAppNamespaces;
+    const auto addNs = [&expectedAppNamespaces](const QString& raw) {
+        const QString trimmed = raw.trimmed();
+        if (!trimmed.isEmpty() && !expectedAppNamespaces.contains(trimmed))
+            expectedAppNamespaces.append(trimmed);
+    };
+    addNs(destination.binding["appNamespace"].toString());
+    const auto receiptObj = params["receipt"].toObject();
+    addNs(receiptObj["destination"].toObject()["binding"].toObject()["appNamespace"].toString());
+    addNs(receiptObj["objectReference"].toObject()["appNamespace"].toString());
+    addNs(params["objectReference"].toObject()["appNamespace"].toString());
+    addNs(params["resume"].toObject()["appNamespace"].toString());
 
     const auto checkAppNamespace = [&](const dropbox::OAuthSession& session) -> bool {
-        if (expectedAppNamespace.isEmpty()) return true;
-        if (dropbox::appNamespaceHash(session.appKey) != expectedAppNamespace) {
-            error = {QStringLiteral("credential_setup_required"),
-                     QStringLiteral("The saved Dropbox session belongs to a different Dropbox App key than the original upload. Sign in with the original App key to continue."),
-                     {{"reason", QStringLiteral("binding")}}};
-            return false;
+        if (expectedAppNamespaces.isEmpty()) return true;
+        const QString actual = dropbox::appNamespaceHash(session.appKey);
+        for (const auto& expected : std::as_const(expectedAppNamespaces)) {
+            if (actual.isEmpty() || actual != expected) {
+                error = {QStringLiteral("credential_setup_required"),
+                         QStringLiteral("The saved Dropbox session belongs to a different Dropbox App key than the original upload. Sign in with the original App key to continue."),
+                         {{"reason", QStringLiteral("binding")}}};
+                return false;
+            }
         }
         return true;
     };
@@ -801,6 +850,14 @@ QJsonObject DropboxProvider::call(const QString& method, const Destination& dest
     auto runWithSession = [&](const QJsonObject& baseParams, DurableCheckpoint activeCheckpoint) -> QJsonObject {
         if (beforeWorkerLaunchHook_) beforeWorkerLaunchHook_(method);
         if (!verifyBindingCurrent()) return {};
+        struct AdmittedOpGuard {
+            DropboxProvider* self = nullptr;
+            QString key;
+            AdmittedOpGuard() = default;
+            AdmittedOpGuard(const AdmittedOpGuard&) = delete;
+            AdmittedOpGuard& operator=(const AdmittedOpGuard&) = delete;
+            ~AdmittedOpGuard() { if (self) self->releaseAdmittedOp(key); }
+        } admittedGuard;
         {
             std::lock_guard lock(coord_->mutex);
             const auto cit = coord_->map.constFind(key);
@@ -808,9 +865,10 @@ QJsonObject DropboxProvider::call(const QString& method, const Destination& dest
                 error = signInRequiredError();
                 return {};
             }
-            // Revalidate current cached credential generation and session at worker admission so a
-            // local-only sign-out (which clears oauthSessionJson while keeping appKey on the same
-            // credential reference) or a credential swap cannot be bypassed by a paused operation.
+            // Revalidate current cached credential generation and session under coord_->mutex
+            // and atomically register this operation as admitted before releasing the lock.
+            // Sign-out waits for admittedOps to settle, and any sign-out started first rejects
+            // admission above, eliminating the TOCTOU window between admission and launch.
             const auto admitCached = credentials_.cached(credDest.profileId, credDest.credentialReference);
             const auto admitBase = admitCached
                 ? dropbox::parseOAuthSessionJson(admitCached->values.value(dropbox::oauthSessionKey()))
@@ -838,7 +896,11 @@ QJsonObject DropboxProvider::call(const QString& method, const Destination& dest
                 currentGen = admitCached->generation;
                 activeAppKey = admitAppKey;
             }
+            ++coord_->map[key].admittedOps;
+            admittedGuard.self = this;
+            admittedGuard.key = key;
         }
+        if (afterWorkerAdmissionHook_) afterWorkerAdmissionHook_(method);
         QJsonObject reqParams = baseParams;
         reqParams["credentials"] = QJsonObject{
             {dropbox::appKeyKey(), activeAppKey},
@@ -1105,14 +1167,14 @@ void DropboxProvider::setup(const QString& kind, const Destination& destination,
                 const auto refuse = [reply, revokeRemote, previousSession, newSession, partialSession, destination, sharesGrant](Error e) {
                     const auto candidate = newSession ? newSession : partialSession;
                     if (!candidate) { reply(e, {}); return; }
-                    const bool matchesSaved = previousSession &&
-                                              !candidate->accountId.isEmpty() &&
-                                              previousSession->accountId == candidate->accountId &&
-                                              previousSession->appKey == candidate->appKey &&
-                                              previousSession->apiOrigin == candidate->apiOrigin &&
-                                              previousSession->refreshToken == candidate->refreshToken;
-                    const bool shared = !candidate->accountId.isEmpty() &&
-                                        sharesGrant && sharesGrant(destination.profileId, candidate->accountId, candidate->appKey);
+                    const bool unresolvedAccount = candidate->accountId.isEmpty();
+                    const bool matchesSaved =
+                        previousSession &&
+                        previousSession->appKey == candidate->appKey &&
+                        previousSession->apiOrigin == candidate->apiOrigin &&
+                        (unresolvedAccount || previousSession->accountId == candidate->accountId);
+                    const bool shared =
+                        sharesGrant && sharesGrant(destination.profileId, candidate->accountId, candidate->appKey);
                     if (matchesSaved || shared) {
                         e.details["grantRevoked"] = false;
                         e.details["sharedGrantPreserved"] = true;
@@ -1208,12 +1270,12 @@ void DropboxProvider::setup(const QString& kind, const Destination& destination,
             std::shared_ptr<void> signOutScope = initialSharedRef ? std::shared_ptr<void>{} : enterSignOut(key);
 
             const auto continueAfterSettle = [this, store, key, destination, localOnly, eraseAll, current, sharesGrant, sharesReference, detachReference, revokeRemote, reply, signOutScope, initialSharedRef](bool settled) {
-                if (!settled || (!initialSharedRef && hasRefreshInFlight(key))) {
+                if (!settled || (!initialSharedRef && hasActiveWork(key))) {
                     reply(stopping_.load()
                               ? Error{QStringLiteral("operation_cancelled"),
                                       QStringLiteral("put.gd is closing, so sign-out didn't finish."), {}}
                               : Error{QStringLiteral("dropbox_signout_busy"),
-                                      QStringLiteral("A Dropbox token refresh is still in progress. Wait a moment and select Sign out again."), {}},
+                                      QStringLiteral("A Dropbox request or token refresh is still in progress. Wait a moment and select Sign out again."), {}},
                           {});
                     return;
                 }
@@ -1324,10 +1386,10 @@ void DropboxProvider::setup(const QString& kind, const Destination& destination,
                 });
             };
 
-            if (!initialSharedRef && hasRefreshInFlight(key)) {
+            if (!initialSharedRef && hasActiveWork(key)) {
                 const int settleTimeoutMs = qBound(1000, destination.settings["requestTimeoutMs"].toInt(20000), 30000);
                 background([this, key, settleTimeoutMs](Error&) {
-                    return QJsonObject{{"settled", waitForRefreshToSettle(key, settleTimeoutMs)}};
+                    return QJsonObject{{"settled", waitForCoordToSettle(key, settleTimeoutMs)}};
                 }, [continueAfterSettle](Error, QJsonObject res) {
                     continueAfterSettle(res["settled"].toBool(false));
                 });
