@@ -166,7 +166,7 @@ middle, and redact or blur parts of the clip before you save or upload.
 a video frame, a screenshot of a terminal) to put it on your clipboard, along with the text of any QR,
 Micro QR, Data Matrix or Aztec code it recognizes. Recognition runs on your computer in a
 sandboxed helper with no network access, using Tesseract out of the box (with automatic non-Latin script
-support when language data is installed) or an optional higher-accuracy PaddleOCR English model you can
+support when language data is installed) or an optional higher-accuracy PaddleOCR model (`PP-OCRv6 Tiny`, ~6.02 MB, covering English, Simplified Chinese and Latin-script languages) you can
 download on demand in Settings. put.gd never saves or uploads the text on its own. You can also select and copy
 text in the editor, or run **Copy text** on local images in History.
 [Copy text →](https://app.put.gd/userguide/copy-text.html)
