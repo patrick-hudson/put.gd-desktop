@@ -46,19 +46,22 @@ custom app's own App folder.
    test share link (only after positive link-identity verification), and attempts atomic
    `parent_rev` deletion of the test file (returning `shareTested: true`, `shareVerified`,
    `publicReachable`, and `cleanupStatus`, plus `shareCleanupStatus: "unconfirmed"` if link
-   identity could not be verified or the share-revocation checkpoint failed). When **Keep
+   identity could not be verified—including `shared_link_already_exists` recovery when no listed
+   link passes identity verification—if the share-revocation checkpoint failed, or if revoking the
+   test share link failed). When **Keep
    private** is selected, the test skips share-link creation and anonymous link probing (returning
    `shareTested: false`, `shareVerified: false`, `publicReachable: true` as a skipped-check
    sentinel, and `cleanupStatus`), and Settings reports only that upload and cleanup passed.
    A failure before the synthetic upload begins (such as an initial checkpoint failure) leaves no
    remote file and omits `cleanupStatus` (as well as `shareTested` and `shareVerified`). An early
-   upload failure before cleanup returns `publicReachable: false` with `cleanupStatus: "unknown"`
-   or `"unconfirmed"` (omitting `shareTested` and `shareVerified`). Once the synthetic file is
-   uploaded, `cleanupStatus` reports `removed` or `missing` when cleanup and its final durable
-   checkpoint are confirmed (including when a sharing-policy failure still cleans up the test file
-   cleanly), or `unknown` / `unconfirmed` when the upload, post-upload checkpoint, cleanup, or
-   final durable checkpoint (even after a successful remote delete) cannot be confirmed—in which
-   case check your Dropbox App folder for any remaining `putgd-test-*` file.
+   failure before cleanup returns `publicReachable: false` (omitting `shareTested` and
+   `shareVerified`) with `cleanupStatus: "unknown"` if the upload or receipt construction failed,
+   or `cleanupStatus: "unconfirmed"` if the post-upload checkpoint failed. Once the synthetic file
+   is uploaded and reaches cleanup, `cleanupStatus` reports `"removed"` or `"missing"` when
+   cleanup and its final durable checkpoint succeed (including when a sharing-policy failure still
+   cleans up the test file cleanly), or `"unconfirmed"` when the cleanup-intent checkpoint fails,
+   remote deletion fails, or the final durable checkpoint fails (even after a successful remote
+   delete)—in which case check your Dropbox App folder for any remaining `putgd-test-*` file.
 
 ## Scope, accounts and signing out
 

@@ -625,20 +625,21 @@ ID-addressed share create/verify, anonymous reachability check, best-effort shar
 only after positive link-identity verification—reporting `shareCleanupStatus: "unconfirmed"`
 without revoking when identity verification fails (including `shared_link_already_exists` recovery
 when no listed link passes identity verification) or when the `synthetic_share_revoke_intent`
-checkpoint fails—and atomic `parent_rev` delete; returning `shareTested: true`,
+checkpoint fails, and also when `revoke_shared_link` itself fails—and atomic `parent_rev` delete; returning `shareTested: true`,
 `shareVerified`, `publicReachable`, and `cleanupStatus`) and private mode (upload and atomic
 `parent_rev` delete; returning `shareTested: false`, `shareVerified: false`,
 `publicReachable: true` because anonymous reachability is not tested, and `cleanupStatus`, with
 Settings reporting only that upload and cleanup passed). A pre-upload failure (such as a failed
 initial `synthetic_upload_intent` checkpoint) omits `cleanupStatus` (as well as `shareTested` and
-`shareVerified`), and an early upload failure before reaching the cleanup phase returns
-`publicReachable: false` with `cleanupStatus: "unknown"` or `"unconfirmed"` (omitting `shareTested`
-and `shareVerified`). Once the synthetic file is uploaded, `cleanupStatus` reports `removed` or
-`missing` whenever cleanup and its final durable checkpoint are confirmed—including when a sharing
-step fails (such as a policy-restricted link) and cleanup still removes the file—or `unknown` /
-`unconfirmed` when the upload, post-upload checkpoint, cleanup, or final durable checkpoint (even
-after a successful remote delete) cannot be confirmed and a synthetic test file may remain in
-Dropbox.
+`shareVerified`). An early failure before reaching the cleanup phase returns `publicReachable: false`
+(omitting `shareTested` and `shareVerified`) with `cleanupStatus: "unknown"` when the upload or
+receipt construction fails, or `cleanupStatus: "unconfirmed"` when the post-upload
+`synthetic_uploaded` checkpoint fails. Once the synthetic file is uploaded and reaches cleanup,
+`cleanupStatus` reports `"removed"` or `"missing"` whenever cleanup and its final durable checkpoint
+succeed—including when a sharing step fails (such as a policy-restricted link) and cleanup still
+removes the file—or `"unconfirmed"` when the cleanup-intent checkpoint fails, remote deletion fails,
+or the final durable checkpoint fails (even after a successful remote delete), in which case a
+synthetic test file may remain in Dropbox.
 
 ## Google Drive
 
