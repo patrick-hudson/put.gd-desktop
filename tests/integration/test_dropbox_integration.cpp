@@ -75,47 +75,92 @@ public:
     QString baseUrl() const { return QStringLiteral("http://127.0.0.1:%1").arg(port_); }
 
     QJsonObject control(const QJsonObject& body) {
-        QNetworkAccessManager nam;
-        QNetworkRequest req(QUrl(baseUrl() + QStringLiteral("/__control")));
-        req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
-        QEventLoop loop;
-        auto* reply = nam.post(req, QJsonDocument(body).toJson(QJsonDocument::Compact));
-        QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-        QTimer timeout;
-        timeout.setSingleShot(true);
-        QObject::connect(&timeout, &QTimer::timeout, &loop, [reply, &loop]() {
-            reply->abort();
-            loop.quit();
-        });
-        timeout.start(putgd::test::scaled(15000));
-        if (!reply->isFinished()) loop.exec();
-        const auto out = QJsonDocument::fromJson(reply->readAll()).object();
-        reply->deleteLater();
-        return out;
+        return requestJson(QStringLiteral("POST"), QStringLiteral("/__control"), &body);
     }
 
     QJsonObject state() {
+        return requestJson(QStringLiteral("GET"), QStringLiteral("/__state"), nullptr);
+    }
+
+private:
+    QJsonObject requestJson(const QString& verb, const QString& path, const QJsonObject* body) {
         QNetworkAccessManager nam;
+        QNetworkRequest req(QUrl(baseUrl() + path));
         QEventLoop loop;
-        auto* reply = nam.get(QNetworkRequest(QUrl(baseUrl() + QStringLiteral("/__state"))));
+        QNetworkReply* reply = nullptr;
+        if (body) {
+            req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+            reply = nam.post(req, QJsonDocument(*body).toJson(QJsonDocument::Compact));
+        } else {
+            reply = nam.get(req);
+        }
+        bool timedOut = false;
         QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
         QTimer timeout;
         timeout.setSingleShot(true);
-        QObject::connect(&timeout, &QTimer::timeout, &loop, [reply, &loop]() {
+        QObject::connect(&timeout, &QTimer::timeout, &loop, [reply, &loop, &timedOut]() {
+            timedOut = true;
             reply->abort();
             loop.quit();
         });
         timeout.start(putgd::test::scaled(15000));
         if (!reply->isFinished()) loop.exec();
-        const auto out = QJsonDocument::fromJson(reply->readAll()).object();
+        timeout.stop();
+        const auto netErr = reply->error();
+        const auto errStr = reply->errorString();
+        const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QByteArray raw = reply->readAll();
         reply->deleteLater();
-        return out;
+        if (timedOut) {
+            QTest::qFail(qPrintable(QStringLiteral("MockDropboxServer %1 %2 timed out").arg(verb, path)), __FILE__, __LINE__);
+            return {};
+        }
+        if (netErr != QNetworkReply::NoError || httpStatus != 200) {
+            QTest::qFail(qPrintable(QStringLiteral("MockDropboxServer %1 %2 failed: http=%3 error=%4 body=%5")
+                                        .arg(verb, path)
+                                        .arg(httpStatus)
+                                        .arg(errStr, QString::fromUtf8(raw.left(256)))),
+                         __FILE__, __LINE__);
+            return {};
+        }
+        QJsonParseError parseErr;
+        const auto doc = QJsonDocument::fromJson(raw, &parseErr);
+        if (parseErr.error != QJsonParseError::NoError || !doc.isObject()) {
+            QTest::qFail(qPrintable(QStringLiteral("MockDropboxServer %1 %2 returned invalid JSON: %3")
+                                        .arg(verb, path, parseErr.errorString())),
+                         __FILE__, __LINE__);
+            return {};
+        }
+        return doc.object();
     }
 
-private:
     QProcess proc_;
     quint16 port_ = 0;
 };
+
+// Cancel (if timed out), join all background worker threads, and flush their queued completion
+// callbacks before stack-owned test state goes out of scope.
+bool drainSignIn(DropboxProvider& provider, const std::shared_ptr<std::atomic_bool>& cancelled,
+                 bool& finished, QList<QThread*>& threads) {
+    const bool timedOut = !finished;
+    if (timedOut) {
+        cancelled->store(true);
+        if (!putgd::test::waitFor([&] { return finished; }, 15000)) {
+            provider.shutdown();
+            (void)putgd::test::waitFor([&] { return finished; }, 5000);
+        }
+    }
+    while (!threads.isEmpty()) {
+        QList<QThread*> batch;
+        batch.swap(threads);
+        for (QThread* t : batch) {
+            t->wait();
+            delete t;
+        }
+        QCoreApplication::processEvents(QEventLoop::AllEvents);
+    }
+    return !timedOut;
+}
 
 // Mock keychain store supporting controlled updateIfGeneration failure / recovery for #2349 tests.
 class MockKeychainStore final : public CredentialStore {
@@ -326,12 +371,8 @@ private slots:
 
         QTimer::singleShot(putgd::test::scaled(15000), &loop, &QEventLoop::quit);
         if (!finished) loop.exec();
-        if (!finished) cancelled->store(true);
-        for (QThread* t : bgThreads) {
-            t->wait();
-            delete t;
-        }
-        QVERIFY(finished);
+        const bool completedInTime = drainSignIn(provider, cancelled, finished, bgThreads);
+        QVERIFY2(completedInTime && finished, "Dropbox signIn timed out");
 
         QVERIFY2(!setupErr, qPrintable(setupErr.code + ": " + setupErr.message));
         QVERIFY(emittedAuthUrl.isValid());
@@ -914,9 +955,8 @@ private slots:
             partialCancelled);
         QTimer::singleShot(putgd::test::scaled(15000), &partialLoop, &QEventLoop::quit);
         if (!partialDone) partialLoop.exec();
-        if (!partialDone) partialCancelled->store(true);
-        for (QThread* t : partialThreads) { t->wait(); delete t; }
-        QVERIFY(partialDone);
+        const bool partialCompletedInTime = drainSignIn(provider, partialCancelled, partialDone, partialThreads);
+        QVERIFY2(partialCompletedInTime && partialDone, "Partial signIn timed out");
         QVERIFY(partialErr);
         QVERIFY(partialErr.details["grantRevoked"].toBool());
         QCOMPARE(srv.state()["counts"].toObject()["token_revoke"].toInt(), 1);
@@ -1071,13 +1111,25 @@ private slots:
         QVERIFY2(!delErr, qPrintable(delErr.code + ": " + delErr.message));
         QVERIFY(!delOpId.isEmpty());
         const auto inspectDel = [&]() {
-            QJsonObject out;
-            bool done = false;
-            QEventLoop l;
-            history.inspectDelete(delOpId, [&](Error, QJsonObject r) { out = std::move(r); done = true; l.quit(); });
-            QTimer::singleShot(putgd::test::scaled(5000), &l, &QEventLoop::quit);
-            if (!done) l.exec();
-            return out;
+            struct State {
+                QJsonObject out;
+                Error err;
+                bool done = false;
+            };
+            auto st = std::make_shared<State>();
+            history.inspectDelete(delOpId, [st](Error e, QJsonObject r) {
+                st->err = std::move(e);
+                st->out = std::move(r);
+                st->done = true;
+            });
+            if (!putgd::test::waitFor([st] { return st->done; }, 5000)) {
+                QTest::qFail("history.inspectDelete timed out", __FILE__, __LINE__);
+            } else if (st->err) {
+                QTest::qFail(qPrintable(QStringLiteral("history.inspectDelete failed: %1: %2")
+                                            .arg(st->err.code, st->err.message)),
+                             __FILE__, __LINE__);
+            }
+            return st->out;
         };
         QJsonObject finalDel;
         PUTGD_TRY_VERIFY_WITH_TIMEOUT(([&] {
@@ -1527,9 +1579,8 @@ private slots:
                 pCancelled);
             QTimer::singleShot(putgd::test::scaled(15000), &pLoop, &QEventLoop::quit);
             if (!pDone) pLoop.exec();
-            if (!pDone) pCancelled->store(true);
-            for (QThread* t : pThreads) { t->wait(); delete t; }
-            QVERIFY(pDone);
+            const bool pCompletedInTime = drainSignIn(provider, pCancelled, pDone, pThreads);
+            QVERIFY2(pCompletedInTime && pDone, "Reauth signIn timed out");
             QVERIFY(pErr);
             QCOMPARE(pErr.details["grantRevoked"].toBool(), false);
             QCOMPARE(pErr.details["sharedGrantPreserved"].toBool(), true);
@@ -1761,8 +1812,9 @@ private slots:
                     cancelled, {}, shares);
                 QTimer::singleShot(putgd::test::scaled(15000), &loop, &QEventLoop::quit);
                 if (!done) loop.exec();
-                if (!done) cancelled->store(true);
-                for (QThread* t : threads) { t->wait(); delete t; }
+                if (!drainSignIn(prov, cancelled, done, threads) || !done) {
+                    return {QStringLiteral("test_timeout"), QStringLiteral("Dropbox signIn timed out"), {}};
+                }
                 return outErr;
             };
 
@@ -2084,9 +2136,8 @@ private slots:
                 cancelled);
             QTimer::singleShot(putgd::test::scaled(15000), &loop, &QEventLoop::quit);
             if (!done) loop.exec();
-            if (!done) cancelled->store(true);
-            for (QThread* t : threads) { t->wait(); delete t; }
-            QVERIFY(done);
+            const bool completedInTime = drainSignIn(staleProv, cancelled, done, threads);
+            QVERIFY2(completedInTime && done, "Stale locked signIn timed out");
             srv.control({{"force_missing_scope", false}});
             QCOMPARE(outErr.code, QStringLiteral("dropbox_scope_missing"));
             QCOMPARE(outErr.details["grantRevoked"].toBool(), false);
@@ -2424,8 +2475,9 @@ private slots:
                     cancelled);
                 QTimer::singleShot(putgd::test::scaled(15000), &loop, &QEventLoop::quit);
                 if (!done) loop.exec();
-                if (!done) cancelled->store(true);
-                for (QThread* t : threads) { t->wait(); delete t; }
+                if (!drainSignIn(provider, cancelled, done, threads) || !done) {
+                    return {QStringLiteral("test_timeout"), QStringLiteral("Dropbox signIn timed out"), {}};
+                }
                 return outErr;
             };
 
