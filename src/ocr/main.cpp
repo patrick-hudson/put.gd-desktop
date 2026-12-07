@@ -6,6 +6,7 @@
 #include "Confinement.h"
 #include "Cores.h"
 #include "OrtLoader.h"
+#include "PaddleEngine.h"
 #include "Recognize.h"
 #include "TextJobChild.h"
 #include "core/BuildInfo.h"
@@ -81,8 +82,48 @@ int main(int argc,char** argv){
  }
  // Only the control pipes, stderr and the two memfds stay open.
  ::syscall(SYS_close_range,unsigned(textjob::outputDescriptor+1),~0u,0u);
- const auto directories=safeLanguageDirectories(dataDirectories());
- Confinement confinement;confinement.readable=readableDirectories(directories);
+ QString engineName=QStringLiteral("tesseract");
+ QString requestedModelDir;
+ bool cliInvalid=false;
+ for(int i=1;i<argc;++i){
+  const QString arg=QString::fromLocal8Bit(argv[i]);
+  if(arg==QLatin1String("--engine")){
+   if(i+1<argc)engineName=QString::fromLocal8Bit(argv[++i]);
+   else cliInvalid=true;
+  }else if(arg.startsWith(QLatin1String("--engine="))){
+   engineName=arg.mid(9);
+  }else if(arg==QLatin1String("--model-dir")){
+   if(i+1<argc)requestedModelDir=QString::fromLocal8Bit(argv[++i]);
+   else cliInvalid=true;
+  }else if(arg.startsWith(QLatin1String("--model-dir="))){
+   requestedModelDir=arg.mid(12);
+  }else{
+   cliInvalid=true;
+  }
+ }
+ const bool usePaddle=(engineName==QLatin1String("paddle"));
+ const bool validEngine=(engineName==QLatin1String("tesseract")||usePaddle);
+ QString canonicalModelDir;
+ int modelDirFd=-1;
+ QStringList directories;
+ QStringList grantDirectories;
+ QList<int> grantFds;
+ QString startupError;
+ if(cliInvalid||!validEngine){
+  startupError=QStringLiteral("engine_unavailable");
+ }else if(usePaddle){
+  modelDirFd=openSafeModelDirectory(requestedModelDir,canonicalModelDir);
+  if(modelDirFd<0||canonicalModelDir.isEmpty()){
+   if(modelDirFd>=0){::close(modelDirFd);modelDirFd=-1;}
+   startupError=QStringLiteral("engine_unavailable");
+  }else{
+   grantFds={modelDirFd};
+  }
+ }else{
+  directories=safeLanguageDirectories(dataDirectories());
+  grantDirectories=directories;
+ }
+ Confinement confinement;confinement.readable=readableDirectories(grantDirectories);confinement.readableFds=grantFds;
  // The engines, counted before confinement: Landlock hides the cgroup's quota.
  // On a machine of mixed cores, one engine for each of the faster CPUs (#1929).
  // Unhinged mode (#1937): every CPU, no preference, and the memory budget the
@@ -98,6 +139,7 @@ int main(int argc,char** argv){
  confinement.fileBytes=textjob::maximumOutputBytes;confinement.descriptors=32;
  QString failed;int abi=0;
  const bool confined=confine(confinement,failed,abi);
+ if(!confined)startupError=QStringLiteral("helper_sandbox_unavailable");
  const textjob::Engine engine=[&](const textjob::InputImage& image,const textjob::Options& options,const QStringList&,TextResult& result)->textjob::ChildFailure {
   JobOptions job;job.languages=options.languages;job.strictLanguages=options.languagesRequired;
   // Emoji from the colour plane (#1748), named by the templates built in.
@@ -110,12 +152,22 @@ int main(int argc,char** argv){
   // An English-only job's data limit comes down to one and a half times the
   // budget; with the script check, plus room for its osd and language data.
   if(job.languages==QStringList{QStringLiteral("eng")}&&!lowerDataLimit((budgets.base+(job.detectScript?scriptDataAllowance:0))*3/2))return {QStringLiteral("helper_sandbox_unavailable"),{}};
-  const auto recognized=recognizeImage({image.data,image.width,image.height,image.stride},job);
+  JobResult recognized;
+  if(usePaddle){
+   PaddleOptions paddleOptions;
+   paddleOptions.modelDir=canonicalModelDir;
+   paddleOptions.modelDirFd=modelDirFd;
+   PaddleEngine paddleBackend(std::move(paddleOptions));
+   recognized=recognizeImage({image.data,image.width,image.height,image.stride},job,&paddleBackend);
+   if(modelDirFd>=0){::close(modelDirFd);modelDirFd=-1;}
+  }else{
+   recognized=recognizeImage({image.data,image.width,image.height,image.stride},job);
+  }
   if(!recognized.error.isEmpty())return {recognized.error,recognized.failedLanguage};
   result=toTextResult(recognized,job);
   return {};
  };
- const int status=textjob::runChild(argc,argv,engine,confined?QString():QStringLiteral("helper_sandbox_unavailable"));
+ const int status=textjob::runChild(argc,argv,engine,startupError);
  // One job, then out, without exit's destructors and without waiting for an
  // engine thread the job left behind at its time budget (still in an Init or
  // a recognition that overran): the result and checkpoint are already sent

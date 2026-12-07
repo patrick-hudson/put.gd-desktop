@@ -1,0 +1,211 @@
+#pragma once
+#include "RecognitionBackend.h"
+#include <QByteArray>
+#include <QList>
+#include <QRect>
+#include <QSize>
+#include <QString>
+#include <QStringList>
+#include <cstdint>
+
+// Pure-C++ PP-OCRv5 Mobile EN inference backend via CPU-only ONNX Runtime C API
+// (dlopen through OrtRuntime; zero OpenCV, zero DT_NEEDED on libonnxruntime).
+// Implements the Stage 0 locked configuration (#2364):
+//  - Sequential det -> destroy det session -> rec session lifecycle
+//  - Pre-optimized .ort (ORT_DISABLE_ALL) and standard .onnx (ORT_ENABLE_ALL)
+//  - CPU memory arena (kSameAsRequested + post-det shrinkage), intra_op = physical
+//    CPU cores (capped at 6), inter_op = 1, allow_spinning = 1
+//  - DBNet bilinear resize (limit_side_len = 768) + pure-C++ CCL with clamped
+//    perimeter min(exposedEdges, 2*(bw+bh)) + unclip + tiling for 24 MP / tall scroll
+//  - SVTR bs=1 H=48 aspect-preserving resize + ultra-wide chunking
+//  - Mandatory CTC timestep-to-x sub-line Word & Symbol box slicing + gap splitting.
+namespace putgd::ocr {
+
+struct PaddleOptions {
+ QString modelDir;
+ // Optional pre-validated open directory descriptor (from openSafeModelDirectory,
+ // non-owning). When >= 0, PaddleEngine reads model files strictly via openat()
+ // on this descriptor without re-resolving modelDir by pathname.
+ int modelDirFd = -1;
+ // Optional explicit ORT library probe candidates (empty => OrtRuntime::shared()).
+ QStringList ortCandidates;
+
+ // DBNet detection parameters (locked from Stage 0).
+ int detLimitSideLen = 768;
+ float detThreshold = 0.3f;
+ float detBoxThreshold = 0.5f;
+ float detUnclipRatio = 1.5f;
+ int detMinBoxSize = 3;
+ int detMaxBoxes = 4096;
+
+ // Safe tiling thresholds for oversized / 24 MP / tall scrolling captures.
+ qint64 tileTriggerPixels = 8500000;
+ int tileTriggerEdge = 4096;
+ int tileMaxSide = 2400;
+ int tileOverlap = 128;
+
+ // SVTR recognition parameters (locked from Stage 0).
+ int recHeight = 48;
+ int recMinWidth = 32;
+ int recMaxWidth = 2048;
+ // Minimum mean CTC confidence [0, 1] to keep a recognized word in copied text
+ // (all recognized words remain in unfiltered candidates for Quick redact).
+ float recMinConfidence = 0.15f;
+
+ // Maximum intra-op threads (0 => physical CPU cores within affinity, capped at 6).
+ int intraOpThreads = 0;
+
+ // Fail-closed file size caps against corrupt/malicious inputs.
+ qint64 maxModelBytes = 64ll * 1024 * 1024;
+ qint64 maxDictBytes = 2ll * 1024 * 1024;
+};
+
+struct PaddleModelFiles {
+ QString detPath;
+ QString recPath;
+ QString dictPath;
+ bool detIsOrt = false;
+ bool recIsOrt = false;
+};
+
+struct PaddleTile {
+ QRect rect; // source image coordinates
+ // True when the corresponding tile border is an internal split boundary
+ // (not the outer edge of the full image).
+ bool internalLeft = false;
+ bool internalRight = false;
+ bool internalTop = false;
+ bool internalBottom = false;
+};
+
+enum PaddleInternalEdge : uint8_t {
+ PaddleEdgeNone = 0,
+ PaddleEdgeLeft = 1 << 0,
+ PaddleEdgeRight = 1 << 1,
+ PaddleEdgeTop = 1 << 2,
+ PaddleEdgeBottom = 1 << 3,
+};
+
+struct PaddleBox {
+ QRect rect; // source image coordinates
+ float score = 0.0f;
+ bool touchesInternalEdge = false;
+ uint8_t internalEdges = PaddleEdgeNone;
+};
+
+struct PaddleCtcToken {
+ QString text;
+ float confidence = 0.0f; // [0, 1]
+ int startStep = 0;       // inclusive timestep index
+ int endStep = 0;         // exclusive timestep index
+};
+
+// Positioned CTC token in source-crop pixel coordinates [x0, x1] (for chunk merging & slicing).
+struct PaddleSpanToken {
+ QString text;
+ float confidence = 0.0f; // [0, 1]
+ double x0 = 0.0;         // crop-local pixels [0, cropWidth]
+ double x1 = 0.0;
+ double stepWidth = 1.0;  // crop-local pixels per CTC timestep
+};
+
+namespace paddle {
+
+// Validate and discover det (.ort/.onnx), rec (.ort/.onnx), and dictionary
+// (ppocrv5_en_dict.txt / dict.txt) inside modelDir. Rejects symlinks,
+// non-regular files, empty files, and oversized files.
+bool discoverModels(const QString& modelDir,
+                    PaddleModelFiles& out,
+                    QString& error,
+                    qint64 maxModelBytes = 64ll * 1024 * 1024,
+                    qint64 maxDictBytes = 2ll * 1024 * 1024);
+
+// Parse a UTF-8 character dictionary (index 0 = CTC blank; lines become 1..N).
+QStringList parseDictionary(const QByteArray& bytes);
+
+// Load and parse a dictionary file with O_NOFOLLOW + regular-file + size checks.
+bool loadDictionary(const QString& dictPath,
+                    QStringList& vocab,
+                    QString& error,
+                    qint64 maxBytes = 2ll * 1024 * 1024);
+
+// Compute DBNet resized dimensions (multiples of 32, >= 32; downscales only when
+// max(width, height) > limitSideLen).
+QSize dbNetResizeSize(int width, int height, int limitSideLen);
+
+// Plan detection tiles (single tile for standard screenshots; overlapping tiles
+// for >8.5 MP, >4096 px edges, or extreme-aspect tall/wide scrolling captures).
+QList<PaddleTile> planTiles(int width, int height, const PaddleOptions& options);
+
+// Pure-C++ DBNet probability map post-processing:
+// binarization (> detThreshold), 4-connected CCL with perimeter
+// min(exposedEdges, 2*(bw+bh)), DBNet unclip expansion, box-score & size
+// filtering, bounded top-score retention (setting *truncated when capped),
+// and mapping into tile.rect source coordinates.
+QList<PaddleBox> extractDbNetBoxes(const float* probMap,
+                                   int mapWidth,
+                                   int mapHeight,
+                                   const PaddleTile& tile,
+                                   const PaddleOptions& options,
+                                   bool* truncated = nullptr,
+                                   int maxBoxesOverride = 0);
+
+// Cross-tile deduplication and internal-edge clipped-box suppression.
+QList<PaddleBox> deduplicateTileBoxes(QList<PaddleBox> boxes);
+
+// Strict-weak-ordering reading-order sort (visual rows top-to-bottom, boxes
+// left-to-right within each row).
+void sortReadingOrder(QList<PaddleBox>& boxes);
+
+// CTC greedy decoder over [timesteps, numClasses] probabilities or raw logits.
+// Handles blank collapse, repeated-token merging, automatic space class mapping
+// when numClasses == vocab.size() + 1, UTF-8 tokens, and out-of-range guards.
+QList<PaddleCtcToken> decodeCtcGreedy(const float* output,
+                                      int timesteps,
+                                      int numClasses,
+                                      const QStringList& vocab);
+
+// Convert CTC timestep tokens to crop-local pixel span tokens.
+QList<PaddleSpanToken> tokensToCropSpans(const QList<PaddleCtcToken>& tokens,
+                                         int timesteps,
+                                         int recInputWidth,
+                                         int recContentWidth,
+                                         int cropWidth,
+                                         double cropOffsetX = 0.0);
+
+// Slice crop-local span tokens into tight source-pixel Words and Symbols,
+// splitting on whitespace tokens and wide inter-word visual gaps.
+QList<Word> sliceSpanWords(const QList<PaddleSpanToken>& spans,
+                           const QRect& cropRect,
+                           const QSize& imageSize,
+                           int lineIndex,
+                           float minConfidence = 0.0f);
+
+// Convenience wrapper combining tokensToCropSpans + sliceSpanWords for a single crop.
+QList<Word> sliceLineWords(const QList<PaddleCtcToken>& tokens,
+                           int timesteps,
+                           int recInputWidth,
+                           int recContentWidth,
+                           const QRect& cropRect,
+                           const QSize& imageSize,
+                           int lineIndex,
+                           float minConfidence = 0.0f);
+
+// Detect physical CPU core count within current CPU affinity mask (capped at maxCores).
+int physicalCoreCount(int maxCores = 6);
+
+} // namespace paddle
+
+class PaddleEngine final : public RecognitionBackend {
+public:
+ explicit PaddleEngine(PaddleOptions options);
+ ~PaddleEngine() override = default;
+
+ QString name() const override { return QStringLiteral("paddle"); }
+ BackendOutput recognize(const BackendInput& input) override;
+
+private:
+ PaddleOptions options_;
+};
+
+} // namespace putgd::ocr

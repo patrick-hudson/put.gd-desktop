@@ -51,7 +51,7 @@ constexpr uint64_t scopeAbstractUnixSocket=1ull<<0,scopeSignal=1ull<<1;
 struct RulesetAttr { uint64_t handledAccessFs=0,handledAccessNet=0,scoped=0; };
 struct __attribute__((packed)) PathBeneathAttr { uint64_t allowedAccess=0;int32_t parentFd=-1; };
 
-bool landlock(const QStringList& readable,int abi){
+bool landlock(const QStringList& readable,const QList<int>& readableFds,int abi){
  if(abi<3)return false;
  RulesetAttr attr;
  attr.handledAccessFs=fsAbi1|fsRefer|fsTruncate|(abi>=5?fsIoctlDev:0);
@@ -70,6 +70,14 @@ bool landlock(const QStringList& readable,int abi){
    if(::syscall(SYS_landlock_add_rule,ruleset,rulePathBeneath,&rule,0)!=0)ok=false;
   }
   ::close(fd);
+ }
+ // Caller-validated open descriptors are granted directly without re-resolving pathnames.
+ for(const int fd:readableFds){
+  if(fd<0){ok=false;continue;}
+  struct stat s{};
+  if(::fstat(fd,&s)!=0||(!S_ISDIR(s.st_mode)&&!S_ISREG(s.st_mode))){ok=false;continue;}
+  PathBeneathAttr rule;rule.allowedAccess=S_ISDIR(s.st_mode)?(fsReadFile|fsReadDir):fsReadFile;rule.parentFd=fd;
+  if(::syscall(SYS_landlock_add_rule,ruleset,rulePathBeneath,&rule,0)!=0)ok=false;
  }
  ok=ok&&::syscall(SYS_landlock_restrict_self,ruleset,0)==0;
  ::close(ruleset);
@@ -257,6 +265,69 @@ QStringList safeLanguageDirectories(const QStringList& directories){
  }
  return out;
 }
+int openSafeModelDirectory(const QString& directory,QString& canonicalPath){
+ canonicalPath.clear();
+ const auto rawTrimmed=trimmed(directory);
+ if(rawTrimmed.isEmpty()||!rawTrimmed.startsWith(QLatin1Char('/')))return -1;
+ const auto rawParts=rawTrimmed.split(QLatin1Char('/'),Qt::SkipEmptyParts);
+ if(rawParts.isEmpty()||rawParts.contains(QLatin1String(".."))||rawParts.contains(QLatin1String(".")))return -1;
+ const QString normPath=QLatin1Char('/')+rawParts.join(QLatin1Char('/'));
+
+ const auto home=homeDirectory();
+ // Preserve Atomic Linux's home-directory alias (e.g. /home/user -> /var/home/user)
+ // while rejecting symlinks in every other component.
+ QString walkPath=normPath;
+ if(!home.written.isEmpty()&&!home.real.isEmpty()&&home.written!=home.real){
+  if(normPath==home.written)return -1;
+  if(normPath.startsWith(home.written+QLatin1Char('/'))){
+   walkPath=home.real+normPath.mid(home.written.size());
+  }
+ }
+ const auto walkParts=walkPath.split(QLatin1Char('/'),Qt::SkipEmptyParts);
+ if(walkParts.isEmpty()||walkParts.contains(QLatin1String(".."))||walkParts.contains(QLatin1String(".")))return -1;
+ walkPath=QLatin1Char('/')+walkParts.join(QLatin1Char('/'));
+
+ int fd=::open("/",O_RDONLY|O_DIRECTORY|O_CLOEXEC);
+ if(fd<0)return -1;
+ for(const auto& part:walkParts){
+  const QByteArray encoded=QFile::encodeName(part);
+  if(encoded.isEmpty()||encoded.contains('/')){::close(fd);return -1;}
+  const int next=::openat(fd,encoded.constData(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
+  ::close(fd);
+  if(next<0)return -1;
+  fd=next;
+ }
+ struct stat st{};
+ if(::fstat(fd,&st)!=0||!S_ISDIR(st.st_mode)){::close(fd);return -1;}
+ // Verify the opened descriptor's canonical path via /proc/self/fd to guard
+ // against concurrent renames and ensure it never covers "/" or home.
+ char fdBuf[PATH_MAX+1]{};
+ const QByteArray procLink=QByteArrayLiteral("/proc/self/fd/")+QByteArray::number(fd);
+ const ssize_t n=::readlink(procLink.constData(),fdBuf,PATH_MAX);
+ if(n<=0||n>=PATH_MAX){::close(fd);return -1;}
+ fdBuf[n]='\0';
+ const QString resolved=trimmed(QFile::decodeName(QByteArray(fdBuf,int(n))));
+ if(resolved.isEmpty()||!resolved.startsWith(QLatin1Char('/'))||
+    resolved.endsWith(QLatin1String(" (deleted)"))||
+    resolved!=walkPath||coversHome(resolved,home)){
+  ::close(fd);
+  return -1;
+ }
+ if(!home.real.isEmpty()&&resolved.startsWith(home.real+QLatin1Char('/'))){
+  const bool underWritten=!home.written.isEmpty()&&normPath.startsWith(home.written+QLatin1Char('/'));
+  const bool underReal=normPath.startsWith(home.real+QLatin1Char('/'));
+  if(!underWritten&&!underReal){::close(fd);return -1;}
+ }
+ canonicalPath=resolved;
+ return fd;
+}
+QString safeModelDirectory(const QString& directory){
+ QString canonical;
+ const int fd=openSafeModelDirectory(directory,canonical);
+ if(fd<0)return {};
+ ::close(fd);
+ return canonical;
+}
 int landlockAbi(){
  const long abi=::syscall(SYS_landlock_create_ruleset,nullptr,0,createRulesetVersion);
  return abi>0?int(abi):0;
@@ -291,7 +362,7 @@ bool confine(const Confinement& c,QString& failed,int& abi){
 #ifndef PUTGD_OCR_SANITIZED
  if(c.dataBytes>0){const rlimit data{rlim_t(c.dataBytes),rlim_t(c.dataBytes)};if(::setrlimit(RLIMIT_DATA,&data)){failed=QStringLiteral("rlimit");return false;}}
 #endif
- if(!landlock(c.readable,abi)){failed=QStringLiteral("landlock");return false;}
+ if(!landlock(c.readable,c.readableFds,abi)){failed=QStringLiteral("landlock");return false;}
  if(!seccomp()){failed=QStringLiteral("seccomp");return false;}
  return true;
 }

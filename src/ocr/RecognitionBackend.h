@@ -38,6 +38,10 @@ struct BackendOutput {
  // Additional words appended after copiedText() for Quick redact candidates
  // only (never copied). Every word appended here has kept=false, reread=true.
  QList<BackendRereadGroup> rereads;
+ // Optional backend-specific minimum word confidence [0, 100] for copied text
+ // (word.kept). Words below this floor stay in recognition.words so unfiltered
+ // Quick redact candidates still see every recognized word.
+ float minCopyConfidence = 0.0f;
  bool truncated = false;
  QStringList used;
  QStringList skipped;

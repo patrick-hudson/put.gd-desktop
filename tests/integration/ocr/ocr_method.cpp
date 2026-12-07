@@ -12,6 +12,7 @@
 // Emoji (#1748) are looked for in the image's colour, with the built-in
 // templates unless --emoji-templates names a file.
 #include "ocr/Cores.h"
+#include "ocr/PaddleEngine.h"
 #include "ocr/Recognize.h"
 #include <QGuiApplication>
 #include <QFile>
@@ -21,15 +22,18 @@
 #include <QJsonObject>
 #include <QPainter>
 #include <cstdio>
+#include <memory>
 
 int main(int argc,char** argv){
  qputenv("QT_QPA_PLATFORM","offscreen");
  QGuiApplication app(argc,argv);
- putgd::ocr::JobOptions options;QStringList images,languages;bool words=false,emoji=true,symbols=false;QString templatesPath;
+ putgd::ocr::JobOptions options;QStringList images,languages;bool words=false,emoji=true,symbols=false;QString templatesPath,engineName,modelDir;
  const auto args=app.arguments();
  for(int i=1;i<args.size();++i){
   const auto& a=args[i];const auto next=[&]{return i+1<args.size()?args[++i]:QString();};
   if(a=="--data")options.directories.append(next());
+  else if(a=="--engine")engineName=next();
+  else if(a=="--model-dir")modelDir=next();
   else if(a=="--lang")languages.append(next());
   else if(a=="--psm")options.engine.pageSegmentation=next().toInt();
   else if(a=="--threshold")options.engine.thresholding=next().toInt();
@@ -62,6 +66,10 @@ int main(int argc,char** argv){
   else if(a=="--symbols")symbols=true;
   else images.append(a);
  }
+ if(!engineName.isEmpty()&&engineName!=QLatin1String("tesseract")&&engineName!=QLatin1String("paddle")){
+  std::fprintf(stderr,"unsupported --engine: %s\n",qPrintable(engineName));
+  return 2;
+ }
  if(!languages.isEmpty())options.languages=languages;
  if(options.directories.isEmpty())for(const auto& d:{"/usr/share/tesseract-ocr/5/tessdata","/usr/share/tesseract/tessdata","/usr/share/tessdata"})options.directories.append(QString::fromLatin1(d));
  options.words=words;
@@ -87,7 +95,12 @@ int main(int argc,char** argv){
   // Peak RSS from here on only: the decode above is the parent's, not the helper's.
   {QFile clear(QStringLiteral("/proc/self/clear_refs"));if(clear.open(QIODevice::WriteOnly))clear.write("5");}
   const putgd::ocr::GreyView view{grey.constBits(),grey.width(),grey.height(),int(grey.bytesPerLine())};
-  const auto result=putgd::ocr::recognizeImage(view,options);
+  std::unique_ptr<putgd::ocr::PaddleEngine> paddle;
+  if(engineName==QLatin1String("paddle")){
+   putgd::ocr::PaddleOptions po;po.modelDir=modelDir;
+   paddle=std::make_unique<putgd::ocr::PaddleEngine>(std::move(po));
+  }
+  const auto result=putgd::ocr::recognizeImage(view,options,paddle.get());
   long peak=0;{QFile status(QStringLiteral("/proc/self/status"));if(status.open(QIODevice::ReadOnly))for(const auto& l:status.readAll().split('\n'))if(l.startsWith("VmHWM:"))peak=l.mid(6).trimmed().split(' ').value(0).toLong();}
   QJsonObject line{{"image",path},{"peakKiB",qint64(peak)},{"error",result.error},{"text",result.text},{"scale",result.recognition.scale},{"bands",result.recognition.bands},
                    {"lineHeight",result.profile.lineHeight},{"dark",result.profile.dark},{"codesMs",result.timings.codesMs},

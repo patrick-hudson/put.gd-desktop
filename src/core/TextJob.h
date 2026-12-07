@@ -35,6 +35,11 @@ public:
  // by default the fixed table for this user and installation.
  void setDataDirectories(QStringList directories) {dataDirectories_=std::move(directories);}
  QStringList dataDirectories() const;
+ // Optional recognition engine selection ("tesseract" default, or "paddle" with modelDirectory).
+ void setEngine(QString engine) {engine_=std::move(engine);}
+ QString engine() const {return engine_;}
+ void setModelDirectory(QString directory) {modelDirectory_=std::move(directory);}
+ QString modelDirectory() const {return modelDirectory_;}
  // A job is running in this process.
  static bool busy();
  // `image` is any format of at most 24 megapixels; the caller applies the crop
@@ -46,5 +51,7 @@ private:
  QString helperPath_;
  int timeoutMs_;
  QStringList dataDirectories_;
+ QString engine_;
+ QString modelDirectory_;
 };
 }

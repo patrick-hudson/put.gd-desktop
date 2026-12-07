@@ -3,10 +3,16 @@
 // a banded recognition with the distribution's Tesseract and OpenMP, so the
 // filter is shown to hold on every thread the engine started. Runs in the CI
 // containers too, where Landlock and seccomp have to be shown to work.
+#include "core/TextJob.h"
+#include "ocr/Confinement.h"
 #include "ocr/OrtLoader.h"
+#include "../fixtures/ocr/PaddleTestModels.h"
+#include <QColor>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QImage>
+#include <QPainter>
 #include <QProcess>
 #include <QTemporaryDir>
 #include <QTest>
@@ -130,6 +136,126 @@ private slots:
   QVERIFY2(p.exitStatus()==QProcess::NormalExit&&p.exitCode()==0,output.constData());
   QVERIFY2(output.contains("ort=unavailable"),output.constData());
  }
+ void paddleEngineUnderConfinementRunsAndStaysDeniedOutsideModelDir(){
+  const auto unconfined=putgd::ocr::OrtRuntime::load();
+  const bool requireOrt=qEnvironmentVariableIntValue("PUTGD_REQUIRE_ORT")==1;
+  if(!unconfined.available()){
+   if(requireOrt)QFAIL(qPrintable(QStringLiteral("PUTGD_REQUIRE_ORT=1 but ONNX Runtime failed to load unconfined: ")+unconfined.error()));
+   QSKIP("no compatible ONNX Runtime installed on this host");
+  }
+  QVERIFY(home_.isValid());
+  const QString modelDir=home_.filePath(QStringLiteral("paddle-models"));
+  QVERIFY(putgd::ocr::testmodels::writeSyntheticModelDir(modelDir));
+  const QString outsideSecret=home_.filePath(QStringLiteral("outside-secret.txt"));
+  {QFile f(outsideSecret);QVERIFY(f.open(QIODevice::WriteOnly));f.write("synthetic-outside");}
+
+  // 1. Confined probe grants Landlock ONLY to modelDir, runs real PaddleEngine inference,
+  //    then proves reads outside modelDir, /dev/dri, /dev/kfd, writes, sockets and exec stay denied.
+  const QString probe=qEnvironmentVariable("PUTGD_OCR_PROBE");
+  QProcessEnvironment env;
+  env.insert("OMP_THREAD_LIMIT","1");
+  if(qEnvironmentVariableIsSet("LD_LIBRARY_PATH"))env.insert("LD_LIBRARY_PATH",qEnvironmentVariable("LD_LIBRARY_PATH"));
+  struct Case { QString action; QString arg; int expected; };
+  QList<Case> cases{
+      {QStringLiteral("read"),outsideSecret,EACCES},
+      {QStringLiteral("write"),home_.filePath(QStringLiteral("paddle-written")),EACCES},
+      {QStringLiteral("socket-inet"),QString(),EPERM},
+      {QStringLiteral("exec"),QString(),-SIGSYS},
+  };
+  if(QFileInfo::exists(QStringLiteral("/dev/dri")))cases.append({QStringLiteral("read"),QStringLiteral("/dev/dri"),EACCES});
+  if(QFileInfo::exists(QStringLiteral("/dev/kfd")))cases.append({QStringLiteral("read"),QStringLiteral("/dev/kfd"),EACCES});
+  for(const auto& c:cases){
+   QProcess p;p.setProcessEnvironment(env);
+   QStringList args{QStringLiteral("--paddle-model-dir"),modelDir,c.action};
+   if(!c.arg.isEmpty())args<<c.arg;
+   p.start(probe,args);
+   QVERIFY(p.waitForFinished(60000));
+   const auto out=p.readAllStandardOutput();
+   if(out.startsWith("sanitized"))QSKIP("confinement is tested on unsanitized builds only");
+   QVERIFY2(out.contains("paddle=ok"),out.constData());
+   QVERIFY2(out.contains("text=HI O"),out.constData());
+   if(c.expected<0){
+    QVERIFY2(p.exitStatus()==QProcess::CrashExit&&p.exitCode()==-c.expected,out.constData());
+   }else{
+    QVERIFY2(p.exitStatus()==QProcess::NormalExit&&p.exitCode()==0,out.constData());
+    QVERIFY2(out.contains(QByteArray("result=-1 errno=")+QByteArray::number(c.expected)),out.constData());
+   }
+  }
+  QVERIFY(!QFileInfo::exists(home_.filePath(QStringLiteral("paddle-written"))));
+ }
+ void realPutgdOcrHelperPaddleUnderConfinement(){
+  const auto unconfined=putgd::ocr::OrtRuntime::load();
+  const bool requireOrt=qEnvironmentVariableIntValue("PUTGD_REQUIRE_ORT")==1;
+  if(!unconfined.available()){
+   if(requireOrt)QFAIL(qPrintable(QStringLiteral("PUTGD_REQUIRE_ORT=1 but ONNX Runtime failed to load unconfined: ")+unconfined.error()));
+   QSKIP("no compatible ONNX Runtime installed on this host");
+  }
+  QVERIFY(home_.isValid());
+  const QString modelDir=home_.filePath(QStringLiteral("paddle-helper-models"));
+  QVERIFY(putgd::ocr::testmodels::writeSyntheticModelDir(modelDir));
+
+  // Real putgd-ocr --engine paddle --model-dir ... via TextJob (sealed memfd + Landlock + seccomp + rlimits).
+  const QString helper=qEnvironmentVariable("PUTGD_OCR_HELPER");
+  QVERIFY2(QFileInfo(helper).isExecutable(),qPrintable(helper));
+  QImage img(320,128,QImage::Format_RGB32);
+  img.fill(Qt::white);
+  {
+   QPainter painter(&img);
+   painter.fillRect(QRect(20,40,16,24),QColor(180,10,10));
+   painter.fillRect(QRect(36,40,16,24),QColor(10,180,10));
+   painter.fillRect(QRect(52,40,16,24),QColor(10,10,180));
+   painter.fillRect(QRect(68,40,16,24),QColor(10,10,10));
+  }
+  {
+   putgd::TextJob job(helper);
+   job.setEngine(QStringLiteral("paddle"));
+   job.setModelDirectory(modelDir);
+   putgd::TextJob::Options opts;
+   opts.languages={QStringLiteral("eng")};
+   opts.words=true;
+   opts.candidates=true;
+   putgd::Error error;
+   const auto result=job.recognize(img,opts,error);
+   QVERIFY2(!error,qPrintable(error.code));
+   QVERIFY2(result.engineVersion.startsWith(QLatin1String("PaddleOCR/ORT")),qPrintable(result.engineVersion));
+   QVERIFY2(result.text.contains(QLatin1String("HI"))&&result.text.contains(QLatin1String("O")),qPrintable(result.text));
+   QVERIFY(result.words.size()>=2);
+  }
+  // Missing or symlink model-dir must fail closed with engine_unavailable.
+  {
+   putgd::TextJob job(helper);
+   job.setEngine(QStringLiteral("paddle"));
+   putgd::TextJob::Options opts;opts.languages={QStringLiteral("eng")};
+   putgd::Error error;
+   (void)job.recognize(img,opts,error);
+   QCOMPARE(error.code,QStringLiteral("engine_unavailable"));
+  }
+  {
+   const QString symlinkDir=home_.filePath(QStringLiteral("paddle-link"));
+   QFile::remove(symlinkDir);
+   QVERIFY(QFile::link(modelDir,symlinkDir));
+   putgd::TextJob job(helper);
+   job.setEngine(QStringLiteral("paddle"));
+   job.setModelDirectory(symlinkDir);
+   putgd::TextJob::Options opts;opts.languages={QStringLiteral("eng")};
+   putgd::Error error;
+   (void)job.recognize(img,opts,error);
+   QCOMPARE(error.code,QStringLiteral("engine_unavailable"));
+  }
+  // Intermediate symlink component must also be rejected (S1).
+  {
+   const QString linkParent=home_.filePath(QStringLiteral("paddle-parent-link"));
+   QFile::remove(linkParent);
+   QVERIFY(QFile::link(home_.path(),linkParent));
+   putgd::TextJob job(helper);
+   job.setEngine(QStringLiteral("paddle"));
+   job.setModelDirectory(linkParent+QStringLiteral("/paddle-helper-models"));
+   putgd::TextJob::Options opts;opts.languages={QStringLiteral("eng")};
+   putgd::Error error;
+   (void)job.recognize(img,opts,error);
+   QCOMPARE(error.code,QStringLiteral("engine_unavailable"));
+  }
+ }
 };
-QTEST_GUILESS_MAIN(OcrConfinement)
+QTEST_MAIN(OcrConfinement)
 #include "test_ocr_confinement.moc"
