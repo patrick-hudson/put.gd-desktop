@@ -544,18 +544,21 @@ tokens, access tokens, or authorization codes—keeps the listener alive on stra
 `state`, verifies every required scope is present whenever the token response includes a nonempty
 `scope` string, exchanges the code using the exact redirect URI, and fetches
 `/2/users/get_current_account` (`account_id`, `name.display_name`, `email`) to bind the session to
-`(accountId, appKey, apiOrigin)`. If `get_current_account` fails after the token exchange
-succeeds, the worker returns a `partialSession` (retaining any `account_id` returned by
-`/oauth2/token`) separately from usable sessions so `DropboxProvider` preserves matching saved or
-shared grants (handling unresolved identity conservatively) and otherwise attempts remote grant
+`(accountId, appKey, apiOrigin)`. Whenever a post-exchange sign-in check fails (missing required
+scopes, missing offline refresh token, or failed `get_current_account`), the worker returns a
+`partialSession` (retaining any `account_id` returned by `/oauth2/token`) separately from usable
+sessions so `DropboxProvider` centrally preserves matching saved, shared, or unreadable-keychain
+grants (handling unresolved identity conservatively) and otherwise attempts remote grant
 revocation, explicitly reporting `details.grantRevoked` (and `details.sharedGrantPreserved` when
 kept).
 
 `DropboxProvider` carries the full credential-lifecycle and concurrency hardening from #2349:
 per-credential serialized token refresh, admitted-operation tracking, and sign-out coordination
 (`CoordTable`), atomic worker admission under `CoordTable` that revalidates the cached credential
-generation and `oauthSessionJson` before launching a worker while sign-out waits for active
-refreshes and already-admitted operations to settle,
+generation and `oauthSessionJson` before launching a worker while ordinary (non-shared-reference)
+sign-out enters the barrier and waits for active refreshes and already-admitted operations to
+settle (whereas shared-keychain-reference sign-out leaves the shared credential entry intact and
+detaches the signing-out profile's reference without entering that barrier),
 generation-matched session adoption and pre-write `credential_stale` rebase retries via
 `CredentialStore::updateIfGeneration`, `DestinationStatus::keychainWritten` marking on successful
 `connectAccount`, conditional client-only App key saves in `SetupService`, per-credential
@@ -564,9 +567,11 @@ expired-access-token refresh using the session's bound `appKey` prior to `POST /
 (treating `invalid_grant` as already revoked), shared-grant preservation and atomic
 credential-reference detachment (`detachProfileInDocument`) when another saved Dropbox destination
 shares the same grant or local keychain reference, pre-worker-launch credential-binding re-checks,
-non-secret `appNamespace` (salted SHA-256 hash of `appKey`) binding captured on accepted
-destinations (`Destination::binding`), object references, resumable upload journals, and
-receipts, and receipt-aware re-added destination resolution (`servingProfileForReceipt` /
+non-secret `appNamespace` (salted SHA-256 hash of `appKey`) binding required when accepting an
+upload destination (`Destination::binding`—refusing upload acceptance with
+`credential_setup_required` if credentials are locked or invalid so no unbound Dropbox upload can
+enter the queue) and validated across object references, resumable upload journals (including
+reconciliation), and receipts, and receipt-aware re-added destination resolution (`servingProfileForReceipt` /
 `Settings::profileForDestination`, matching `folderPath` case-insensitively, including the empty
 `""` App folder root) across History deletion, link-sharing, and **Unlock saved credentials**. The
 worker scrubs App keys and OAuth tokens with `OPENSSL_cleanse` before exiting. `diagnosticSettings`
@@ -612,13 +617,20 @@ deletion attempt after a prior `delete_intent` checkpoint; History's read-only r
 through a replacement destination may still report `already_missing` even when a prior checkpoint
 exists; `rev` mismatch → `changed`). `testDestination` verifies both shared mode (upload,
 ID-addressed share create/verify, anonymous reachability check, best-effort share-revoke attempt
-without independent confirmation, and atomic `parent_rev` delete; returning `shareTested: true`,
+only after positive link-identity verification—reporting `shareCleanupStatus: "unconfirmed"`
+without revoking when identity verification fails—and atomic `parent_rev` delete; returning `shareTested: true`,
 `shareVerified`, `publicReachable`, and `cleanupStatus`) and private mode (upload and atomic
-`parent_rev` delete; returning `shareTested: false` and `cleanupStatus`, with Settings reporting
-only that upload and cleanup passed). A pre-upload failure (such as a failed initial
-`synthetic_upload_intent` checkpoint) omits `cleanupStatus`; if a failure happens once upload has
-started or during cleanup, `cleanupStatus` reports `unknown` or `unconfirmed` and a synthetic test
-file may remain in Dropbox.
+`parent_rev` delete; returning `shareTested: false`, `shareVerified: false`,
+`publicReachable: true` because anonymous reachability is not tested, and `cleanupStatus`, with
+Settings reporting only that upload and cleanup passed). A pre-upload failure (such as a failed
+initial `synthetic_upload_intent` checkpoint) omits `cleanupStatus` (as well as `shareTested` and
+`shareVerified`), and an early upload failure before reaching the cleanup phase returns
+`publicReachable: false` with `cleanupStatus: "unknown"` or `"unconfirmed"` (omitting `shareTested`
+and `shareVerified`). Once the synthetic file is uploaded, `cleanupStatus` reports `removed` or
+`missing` whenever cleanup is confirmed—including when a sharing step fails (such as a
+policy-restricted link) and cleanup still removes the file—or `unknown` / `unconfirmed` when the
+upload, post-upload checkpoint, or cleanup cannot be confirmed and a synthetic test file may remain
+in Dropbox.
 
 ## Google Drive
 

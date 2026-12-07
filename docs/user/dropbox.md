@@ -45,12 +45,15 @@ custom app's own App folder.
    a public share link, checks anonymous reachability without signing in, attempts to revoke the
    test share link, and attempts atomic `parent_rev` deletion of the test file (returning
    `shareTested: true`, `shareVerified`, `publicReachable`, and `cleanupStatus`). When **Keep
-   private** is selected, the test skips share-link creation (`shareTested: false`) and verifies
-   private upload and conditional cleanup (Settings reports only that upload and cleanup passed).
+   private** is selected, the test skips share-link creation and anonymous link probing (returning
+   `shareTested: false`, `shareVerified: false`, `publicReachable: true` as a skipped-check
+   sentinel, and `cleanupStatus`), and Settings reports only that upload and cleanup passed.
    A failure before the synthetic upload begins (such as an initial checkpoint failure) leaves no
-   remote file and omits `cleanupStatus`; if a failure occurs once upload has started or during
-   cleanup, `cleanupStatus` is reported as `unknown` or `unconfirmed` and you should check your
-   Dropbox App folder for any remaining `putgd-test-*` file.
+   remote file and omits `cleanupStatus` (as well as `shareTested` and `shareVerified`). Once the
+   synthetic file is uploaded, `cleanupStatus` reports `removed` or `missing` when cleanup is
+   confirmed (including when a sharing-policy failure still cleans up the test file cleanly), or
+   `unknown` / `unconfirmed` when the upload, post-upload checkpoint, or cleanup outcome cannot be
+   confirmed—in which case check your Dropbox App folder for any remaining `putgd-test-*` file.
 
 ## Scope, accounts and signing out
 
