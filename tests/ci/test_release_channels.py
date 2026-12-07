@@ -234,13 +234,13 @@ class Workflows(unittest.TestCase):
                 self.assertFalse([line for line in commands if '--publish' in line or '--draft=false' in line])
 
     def test_builtin_gdrive_oauth_secrets_are_scoped_to_package_configure_only(self):
-        secret_names = ('PUTGD_GDRIVE_OAUTH_CLIENT_ID', 'PUTGD_GDRIVE_OAUTH_CLIENT_SECRET')
+        secret_names = ('PUTGD_GDRIVE_OAUTH_CLIENT_ID', 'PUTGD_GDRIVE_OAUTH_CLIENT_SECRET', 'PUTGD_DROPBOX_APP_KEY')
         packages = workflow('package.yml')
         ci = workflow('ci.yml')
         nightly = workflow('nightly.yml')
         release = workflow('release.yml')
 
-        # Reusable workflows declare both secrets as optional so fork PRs build cleanly without them.
+        # Reusable workflows declare all built-in OAuth secrets as optional so fork PRs build cleanly without them.
         for wf_name, wf_text in (('package.yml', packages), ('ci.yml', ci)):
             header = wf_text.split('\npermissions:\n', 1)[0]
             with self.subTest(workflow=wf_name):
@@ -252,7 +252,7 @@ class Workflows(unittest.TestCase):
         for name in secret_names:
             self.assertNotIn(name, pkg_top_env)
 
-        # Callers forward both secrets explicitly into ci.yml -> package.yml, and nowhere else.
+        # Callers forward all OAuth secrets explicitly into ci.yml -> package.yml, and nowhere else.
         for caller, block in (('ci.yml:packages', job(ci, 'packages')),
                               ('nightly.yml:ci', job(nightly, 'ci')),
                               ('release.yml:ci', job(release, 'ci'))):
@@ -274,20 +274,23 @@ class Workflows(unittest.TestCase):
             for name in secret_names:
                 self.assertNotIn(name, block)
 
-        # Native workflow step and helper packaging scripts scrub both vars right after CMake configure.
-        self.assertIn('unset PUTGD_GDRIVE_OAUTH_CLIENT_ID PUTGD_GDRIVE_OAUTH_CLIENT_SECRET', job(packages, 'native'))
+        # Native workflow step and helper packaging scripts scrub all vars right after CMake configure.
+        self.assertIn('unset PUTGD_GDRIVE_OAUTH_CLIENT_ID PUTGD_GDRIVE_OAUTH_CLIENT_SECRET PUTGD_DROPBOX_APP_KEY', job(packages, 'native'))
         build_arch = (ROOT / 'tools/releases/build-arch.sh').read_text()
         for cmd in ('sdk-source.sh', 'provision-sdk.sh', 'provision_runtime.py'):
-            self.assertRegex(build_arch, rf'env -u PUTGD_GDRIVE_OAUTH_CLIENT_ID -u PUTGD_GDRIVE_OAUTH_CLIENT_SECRET [^\n]*{re.escape(cmd)}')
-        self.assertIn('unset PUTGD_GDRIVE_OAUTH_CLIENT_ID PUTGD_GDRIVE_OAUTH_CLIENT_SECRET', build_arch)
-        self.assertIn('unset PUTGD_GDRIVE_OAUTH_CLIENT_ID PUTGD_GDRIVE_OAUTH_CLIENT_SECRET',
+            self.assertRegex(build_arch, rf'env -u PUTGD_GDRIVE_OAUTH_CLIENT_ID -u PUTGD_GDRIVE_OAUTH_CLIENT_SECRET -u PUTGD_DROPBOX_APP_KEY [^\n]*{re.escape(cmd)}')
+        self.assertIn('unset PUTGD_GDRIVE_OAUTH_CLIENT_ID PUTGD_GDRIVE_OAUTH_CLIENT_SECRET PUTGD_DROPBOX_APP_KEY', build_arch)
+        self.assertIn('unset PUTGD_GDRIVE_OAUTH_CLIENT_ID PUTGD_GDRIVE_OAUTH_CLIENT_SECRET PUTGD_DROPBOX_APP_KEY',
                       (ROOT / 'tools/releases/build-appimage.sh').read_text())
-        self.assertIn("'PUTGD_GDRIVE_OAUTH_CLIENT_SECRET'", (ROOT / 'tools/releases/arch.py').read_text())
+        arch_py = (ROOT / 'tools/releases/arch.py').read_text()
+        self.assertIn("'PUTGD_GDRIVE_OAUTH_CLIENT_SECRET'", arch_py)
+        self.assertIn("'PUTGD_DROPBOX_APP_KEY'", arch_py)
 
-        # cmake/GDrive.cmake never caches or passes the secret via -D flags; it writes a 0600 private header
-        # and disables compiler caching for the credential-bearing worker target.
+        # CMakeLists.txt, cmake/GDrive.cmake and cmake/Dropbox.cmake never cache or pass secrets via -D flags;
+        # they write 0600 private worker headers and disable compiler caching for credential-bearing worker targets.
         root_cmake = (ROOT / 'CMakeLists.txt').read_text()
-        self.assertIn('unset(${_putgd_gdrive_cache_var} CACHE)', root_cmake)
+        self.assertIn('unset(${_putgd_oauth_cache_var} CACHE)', root_cmake)
+        self.assertIn('PUTGD_DROPBOX_APP_KEY', root_cmake)
         gdrive_cmake = (ROOT / 'cmake/GDrive.cmake').read_text()
         self.assertNotIn('CACHE STRING', gdrive_cmake)
         self.assertNotIn('target_compile_definitions(putgd-gdrive-worker', gdrive_cmake)
@@ -296,6 +299,13 @@ class Workflows(unittest.TestCase):
         self.assertIn('GDriveBuiltInOAuth.h', gdrive_cmake)
         self.assertIn('PERMISSIONS OWNER_READ OWNER_WRITE', gdrive_cmake)
         self.assertIn('set_target_properties(putgd-gdrive-worker PROPERTIES CXX_COMPILER_LAUNCHER "")', gdrive_cmake)
+        dropbox_cmake = (ROOT / 'cmake/Dropbox.cmake').read_text()
+        self.assertNotIn('CACHE STRING', dropbox_cmake)
+        self.assertNotIn('target_compile_definitions(putgd-dropbox-worker', dropbox_cmake)
+        self.assertIn('$ENV{PUTGD_DROPBOX_APP_KEY}', dropbox_cmake)
+        self.assertIn('DropboxBuiltInOAuth.h', dropbox_cmake)
+        self.assertIn('PERMISSIONS OWNER_READ OWNER_WRITE', dropbox_cmake)
+        self.assertIn('set_target_properties(putgd-dropbox-worker PROPERTIES CXX_COMPILER_LAUNCHER "")', dropbox_cmake)
 
 if __name__ == '__main__':
     unittest.main()

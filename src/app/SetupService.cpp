@@ -12,10 +12,11 @@ Error invalid() {return {"invalid_request","Invalid setup fields or parameter ty
 bool validInput(const QString& kind,const QJsonObject& input) {
  // An SFTP folder path may be up to 4096 bytes (#1871); Proton's folder name keeps its own 255 below.
  if(kind=="createFolder"){
-  // SFTP also names the path its test found missing (#1871); Google Drive accepts an optional parentId; Proton names the folder only.
+  // SFTP also names the path its test found missing (#1871); Google Drive accepts an optional parentId; Dropbox accepts an optional parentPath; Proton names the folder only.
   if(input.contains("path")&&(input.size()!=2||!input["path"].isString()||input["path"].toString().isEmpty()||input["path"].toString().toUtf8().size()>4096))return false;
   if(input.contains("parentId")&&(input.size()!=2||!input["parentId"].isString()||input["parentId"].toString().isEmpty()||input["parentId"].toString().size()>256))return false;
-  const int expectedSize=(input.contains("path")||input.contains("parentId"))?2:1;
+  if(input.contains("parentPath")&&(input.size()!=2||!input["parentPath"].isString()||input["parentPath"].toString().toUtf8().size()>1024))return false;
+  const int expectedSize=(input.contains("path")||input.contains("parentId")||input.contains("parentPath"))?2:1;
   return input.size()==expectedSize&&input["name"].isString()&&!input["name"].toString().isEmpty()&&input["name"].toString().toUtf8().size()<=4096;
  }
  if(kind=="signOut"){
@@ -84,7 +85,7 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
  if(!profiles.contains(profileId)) {reply({"profile_not_found","Save the destination first.",{}},{});return;}
  const auto profile=profiles[profileId];const auto reference=profile["credentials"].toObject();
  if(kind=="createFolder"&&profile["provider"]!="sftp"&&input["name"].toString().size()>255){reply(invalid(),{});return;}
- if(kind=="signOut"&&profile["provider"]!="google-drive"&&!input.isEmpty()){reply({"invalid_request","Only Google Drive destinations support sign-out options.",{}},{});return;}
+ if(kind=="signOut"&&profile["provider"]!="google-drive"&&profile["provider"]!="dropbox"&&!input.isEmpty()){reply({"invalid_request","Only Google Drive and Dropbox destinations support sign-out options.",{}},{});return;}
  const auto key=activeKey(profileId,kind);
  // Destinations can share one keychain entry: a store (or Clear) reads, merges and writes it
  // whole, so only one at a time per entry, from the read through the write (#1890).
@@ -148,13 +149,15 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
    // Values typed now replace stored ones; the rest are kept from the loaded set.
    const bool sftp=profile["provider"]=="sftp";
    const bool gdrive=profile["provider"]=="google-drive";
-   const bool optionalNamed=sftp||gdrive;
+   const bool dropbox=profile["provider"]=="dropbox";
+   const bool oauthProvider=gdrive||dropbox;
+   const bool optionalNamed=sftp||oauthProvider;
    const auto merge=[names,typed,optionalNamed](const std::optional<Credentials>& loaded,Credentials& merged){
     QStringList missing;
     for(const auto& name:std::as_const(names)) {
      if(typed.contains(name))merged.values.insert(name,typed.value(name));
      else if(loaded&&loaded->values.contains(name))merged.values.insert(name,loaded->values.value(name));
-     // SFTP password/passphrase (#1871) and Google Drive custom client/session (#2346) are each optional.
+     // SFTP password/passphrase (#1871) and OAuth custom client/session (#2346, #2359) are each optional.
      else if(optionalNamed)merged.values.insert(name,QString());
      else missing.append(name);
     }
@@ -162,9 +165,9 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
    };
    const auto cached=credentials_.cached(profileId,reference);
    QStringList untyped;for(const auto& name:std::as_const(names))if(!typed.contains(name))untyped.append(name);
-   // Google Drive (#2349): coordinate client-only saves with CredentialStore generations so a
+   // OAuth providers (#2349, #2359): coordinate client-only saves with CredentialStore generations so a
    // queued save cannot overwrite a freshly rotated OAuth refresh session with an older snapshot.
-   struct GDriveCommit : std::enable_shared_from_this<GDriveCommit> {
+   struct OAuthCommit : std::enable_shared_from_this<OAuthCommit> {
     QPointer<SetupService> service;
     CredentialStore* store=nullptr;
     QString profileId;
@@ -198,15 +201,15 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
       });
     }
    };
-   const auto commitGDrive=[guarded,store=&credentials_,profileId,reference,merge,complete,cancelled=cancellations_.value(id)](std::optional<Credentials> base){
-    auto commit=std::make_shared<GDriveCommit>();
+   const auto commitOAuth=[guarded,store=&credentials_,profileId,reference,merge,complete,cancelled=cancellations_.value(id)](std::optional<Credentials> base){
+    auto commit=std::make_shared<OAuthCommit>();
     commit->service=guarded;commit->store=store;commit->profileId=profileId;commit->reference=reference;
     commit->merge=merge;commit->complete=complete;commit->cancelled=cancelled;
     commit->run(std::move(base),3);
    };
-   // Both SFTP secrets (or Google Drive client + session) live in one keychain entry: one stored alone keeps the other.
+   // Both SFTP secrets (or OAuth client + session) live in one keychain entry: one stored alone keeps the other.
    if(optionalNamed&&reference["mode"]=="keychain"&&!cached&&!untyped.isEmpty()) {
-    credentials_.unlock(profileId,reference,[guarded,profileId,reference,merge,untyped,complete,storedBefore,gdrive,commitGDrive,cancelled=cancellations_.value(id)](Error error){
+    credentials_.unlock(profileId,reference,[guarded,profileId,reference,merge,untyped,complete,storedBefore,oauthProvider,dropbox,commitOAuth,cancelled=cancellations_.value(id)](Error error){
      if(!guarded)return;
      // setup.cancel while the entry was being read: nothing is written.
      if(cancelled&&cancelled->load()){complete({"cancelled","Cancelled. Credentials weren't changed.",{}});return;}
@@ -214,20 +217,22 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
      // dismissed prompt) can also answer "not found", so that counts only while put.gd never
      // stored credentials for this destination.
      if(error&&(!error.details["missing"].toBool()||storedBefore)) {
-      complete({"credential_incomplete",gdrive
+      complete({"credential_incomplete",dropbox
+       ?QStringLiteral("Select Unlock saved credentials first so storing an App key doesn't erase your saved Dropbox sign-in. Credentials weren't changed.")
+       :oauthProvider
        ?QStringLiteral("Select Unlock saved credentials first so storing an OAuth client doesn't erase your saved Google Drive sign-in. Credentials weren't changed.")
        :QStringLiteral("Select Unlock saved credentials first, or enter both the password and the key passphrase so storing one doesn't erase the other. Credentials weren't changed."),
        {{"missing",QJsonArray::fromStringList(untyped)}}});
       return;
      }
      const auto loaded=error?std::nullopt:guarded->credentials_.cached(profileId,reference);
-     if(gdrive){commitGDrive(loaded);return;}
+     if(oauthProvider){commitOAuth(loaded);return;}
      Credentials merged;merge(loaded,merged);
      guarded->credentials_.save(profileId,reference,std::move(merged),complete);
     });
     return;
    }
-   if(gdrive){commitGDrive(cached);return;}
+   if(oauthProvider){commitOAuth(cached);return;}
    if(const auto missing=merge(cached,value);!missing.isEmpty()) {complete({"credential_incomplete","Enter all required secrets for this destination, or select Unlock saved credentials first.",{{"missing",QJsonArray::fromStringList(missing)}}});return;}
    if(value.values.isEmpty()) {complete({"credential_invalid","This destination has no secret values to store",{}});return;}
   }else value={input["accessKey"].toString(),input["secretKey"].toString(),input["sessionToken"].toString()};
@@ -276,8 +281,8 @@ void SetupService::credentialHint(const QString& profileId,const QString& expect
  QStringList names;
  if(namedCredentials_&&!namedCredentials_(profile,{},&names)) {
   QJsonArray stored,missing;
-  // SFTP and Google Drive store unused optional secrets as empty: those are not stored.
-  const bool optionalEmpty=profile["provider"]=="sftp"||profile["provider"]=="google-drive";
+  // SFTP, Google Drive, and Dropbox store unused optional secrets as empty: those are not stored.
+  const bool optionalEmpty=profile["provider"]=="sftp"||profile["provider"]=="google-drive"||profile["provider"]=="dropbox";
   for(const auto& name:std::as_const(names))(cached&&cached->values.contains(name)&&(!optionalEmpty||!cached->values.value(name).isEmpty())?stored:missing).append(name);
   hint["storedValues"]=stored;hint["missingValues"]=missing;hint.remove("accessKeyHint");hint.remove("secretStored");hint.remove("tokenStored");
  }
@@ -348,7 +353,7 @@ void SetupService::finish(const QString& id,Error error,QJsonObject result) {
  active_.remove(activeKey(record["profileId"].toString(),record["kind"].toString()));
  if(const auto entry=entrySlots_.take(id);!entry.isEmpty()) {
   active_.remove(entry);
-  if(!error&&record["kind"]=="storeCredentials"&&status_)status_->keychainWritten(entry.mid(QStringLiteral("keychain:").size()));
+  if(!error&&(record["kind"]=="storeCredentials"||record["kind"]=="connectAccount")&&status_)status_->keychainWritten(entry.mid(QStringLiteral("keychain:").size()));
  }
  startupUnlocks_.remove(id);
  if(record["kind"]=="storeCredentials"||record["kind"]=="unlockCredentials"||record["kind"]=="storeEncryptPassphrase"||record["kind"]=="unlockEncryptPassphrase")++credentialGeneration_;

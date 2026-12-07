@@ -20,6 +20,7 @@ QSet<QString> ownedBy(const QString& id,const QJsonObject& profile) {
  if(profile["provider"]=="sftp")owned.insert("putgd/sftp/"+id);
  if(profile["provider"]=="gcs")owned.insert("putgd/gcs/"+id);
  if(profile["provider"]=="google-drive")owned.insert("putgd/gdrive/"+id);
+ if(profile["provider"]=="dropbox")owned.insert("putgd/dropbox/"+id);
  return owned;
 }
 QSet<QString> ownedEntries(const QHash<QString,QJsonObject>& profiles) {

@@ -16,7 +16,7 @@
 class QAction;class QToolButton;class QTabWidget;class QListWidget;class QSpinBox;class QDoubleSpinBox;class QTimer;class QComboBox;class QLineEdit;class QCheckBox;class QLabel;class QPushButton;class QPlainTextEdit;class QDialog;class QFormLayout;class QGridLayout;class QProgressBar;
 namespace putgd {
 class ShortcutEditor;class CustomUploaderPanel;class DavDestinationPanel;class SftpPanel;
-class GcsPanel;class GDrivePanel;class ErrorLogPage;namespace Ui{class Banner;class ActivityStrip;}
+class GcsPanel;class GDrivePanel;class DropboxPanel;class ErrorLogPage;namespace Ui{class Banner;class ActivityStrip;}
 class SettingsWindow final:public RetainedWindow {
  Q_OBJECT
 public:
@@ -95,6 +95,8 @@ public:
  void gcsCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
  // ui.gdriveDestination (#2346): the Google Drive form, signed in, folder-picked and tested as a user does.
  void gdriveCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
+ // ui.dropboxDestination (#2359): the Dropbox form, signed in, folder-picked and tested as a user does.
+ void dropboxCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
  // ui.protonDestination (#2149): inspect reads the shown Proton destination: its account line,
  // folder and what the helper is loading for it now.
  void protonCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
@@ -265,6 +267,12 @@ private:
  void cancelGDriveSignIn();
  void revokeGDriveBeforeRemoving(const QString& profileId);
  bool gdriveSetupFinished(const QJsonObject& job,const QJsonObject& data,const Error& error,bool currentTest);
+ DropboxPanel* dropboxPanel_=nullptr;QString dropboxSignInSetup_,dropboxRemoving_,dropboxAdoptedSetup_;bool dropboxCancelPending_=false;
+ void dropboxSignInEvent(const QString& setupId,const QUrl& url);
+ void openDropboxBrowser();
+ void cancelDropboxSignIn();
+ void revokeDropboxBeforeRemoving(const QString& profileId);
+ bool dropboxSetupFinished(const QJsonObject& job,const QJsonObject& data,const Error& error,bool currentTest);
  class EncryptedLinksPanel* encryptPanel_=nullptr;QWidget* encryptSection_=nullptr;void loadEncryptPanel(bool edited);QString revealEncryptFor_,revealEncryptFocus_;void revealEncryptedLinks();std::function<void(Error,QJsonObject)> encryptTestReply_;QString encryptTestFor_;QHash<QString,QJsonObject> testOutcomes_;QString sftpInspected_;void inspectSftp();QString sftpInspectKey()const;
  // #1871: a Clear about to start; its setup job record carries the mark from then on.
  bool sftpClearPending_=false;

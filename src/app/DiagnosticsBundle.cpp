@@ -255,11 +255,12 @@ void DiagnosticsBundles::check(const QString& profileId,std::function<void(Error
  const auto snapshot=operations_.settingsSnapshot();const auto revision=operations_.settingsRevision();
  const auto profile=snapshot.profiles.value(profileId);
  if(profile.isEmpty()){done({"profile_not_found","No destination has this ID",{{"profileId",profileId}}},{});return;}
- const auto provider=profile["provider"].toString();const bool proton=provider=="proton-drive";const bool gdrive=provider=="google-drive";
+ const auto provider=profile["provider"].toString();const bool proton=provider=="proton-drive";const bool gdrive=provider=="google-drive";const bool dropbox=provider=="dropbox";
  const auto settings=profile["settings"].toObject();const bool authorizedB2=(provider=="backblaze-b2"&&settings["linkMode"]=="authorized")||((provider=="s3"||provider=="cloudflare-r2")&&settings["linkMode"]=="presigned")||(provider=="gcs"&&settings["linkMode"]=="signed");
  QJsonObject target{{"profileId",profileId},{"label",profile["label"].toString()},{"provider",provider},{"publicLink",true},
   {"warning",proton?QStringLiteral("Anyone with the link can download this package until the link expires in %1 days.").arg(OperationService::diagnosticsShareDays)
    :gdrive?QStringLiteral("Anyone with the Google Drive link can download this package until you revoke the link or delete the file in History.")
+   :dropbox?QStringLiteral("Anyone with the Dropbox link can download this package until you revoke the link or delete the file in History.")
    :authorizedB2?QStringLiteral("Anyone with the link can download this package until the link expires in %1 days. Delete it from History when it is no longer needed.").arg(settings["linkValidityDays"].toInt(7))
    :QStringLiteral("On a public-read bucket, anyone with the link can download this package. Delete it from History when it is no longer needed.")}};
  if(proton)target["shareExpirationDays"]=OperationService::diagnosticsShareDays;
@@ -363,7 +364,7 @@ QJsonObject DiagnosticsBundles::coredumps(const QString& configured,const QDateT
  // coredumpctl exits 1 with nothing on stdout when no dump matches.
  if(status==1&&listing.trimmed().isEmpty())return {{"available",true},{"entries",QJsonArray{}}};
  if(status!=0||parse.error!=QJsonParseError::NoError||!document.isArray())return {{"available",false},{"reason","coredumpctl_failed"},{"entries",QJsonArray{}}};
- static const QStringList products{"putgd","putgd-ui","putgd-capture","putgd-region","putgd-record","putgd-s3-worker","putgd-b2-worker","putgd-http-worker","putgd-webdav-worker","putgd-sftp-worker","putgd-gcs-worker","putgd-gdrive-worker","putgd-cli"};
+ static const QStringList products{"putgd","putgd-ui","putgd-capture","putgd-region","putgd-record","putgd-s3-worker","putgd-b2-worker","putgd-http-worker","putgd-webdav-worker","putgd-sftp-worker","putgd-gcs-worker","putgd-gdrive-worker","putgd-dropbox-worker","putgd-cli"};
  QList<QJsonObject> matches;
  for(const auto& value:document.array()) {
   const auto dump=value.toObject();

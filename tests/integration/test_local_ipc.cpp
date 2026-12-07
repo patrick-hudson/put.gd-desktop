@@ -173,7 +173,8 @@ private slots:
    QJsonObject{{"id","nc"},{"label","Nextcloud"},{"provider","nextcloud"},{"settings",QJsonObject{}},{"credentials",sessRef}},
    QJsonObject{{"id","wd"},{"label","WebDAV"},{"provider","webdav"},{"settings",QJsonObject{}},{"credentials",sessRef}},
    QJsonObject{{"id","pd"},{"label","Proton"},{"provider","proton-drive"},{"settings",QJsonObject{}},{"credentials",sessRef}},
-   QJsonObject{{"id","gd"},{"label","Drive"},{"provider","google-drive"},{"settings",QJsonObject{}},{"credentials",sessRef}}
+   QJsonObject{{"id","gd"},{"label","Drive"},{"provider","google-drive"},{"settings",QJsonObject{}},{"credentials",sessRef}},
+   QJsonObject{{"id","dbx"},{"label","Dropbox"},{"provider","dropbox"},{"settings",QJsonObject{}},{"credentials",sessRef}}
   };
   QVERIFY(!settings.save(doc,{}).error);
   Source source;
@@ -224,11 +225,18 @@ private slots:
   }
   QCOMPARE(startedProfiles,QStringList({"nc","wd","pd"}));
 
-  // Google Drive still accepts both localOnly and eraseAll options.
+  // Google Drive and Dropbox both accept localOnly and eraseAll options.
   const auto rGd=callSignOut(QStringLiteral("gd"),QJsonObject{{"localOnly",true},{"eraseAll",false}});
   QVERIFY2(rGd["ok"].toBool(),qPrintable(QJsonDocument(rGd).toJson(QJsonDocument::Compact)));
   QCoreApplication::processEvents();
   QCOMPARE(startedProfiles.last(),QString("gd"));
+  QCOMPARE(startedInputs.last()["localOnly"].toBool(),true);
+  QCOMPARE(startedInputs.last()["eraseAll"].toBool(),false);
+
+  const auto rDbx=callSignOut(QStringLiteral("dbx"),QJsonObject{{"localOnly",true},{"eraseAll",false}});
+  QVERIFY2(rDbx["ok"].toBool(),qPrintable(QJsonDocument(rDbx).toJson(QJsonDocument::Compact)));
+  QCoreApplication::processEvents();
+  QCOMPARE(startedProfiles.last(),QString("dbx"));
   QCOMPARE(startedInputs.last()["localOnly"].toBool(),true);
   QCOMPARE(startedInputs.last()["eraseAll"].toBool(),false);
  }

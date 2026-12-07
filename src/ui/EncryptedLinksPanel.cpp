@@ -17,6 +17,7 @@ QString typeReason(const QJsonObject& profile) {
  if(provider=="proton-drive")return QStringLiteral("Proton Drive already encrypts files end to end.");
  if(provider=="nextcloud")return QStringLiteral("Nextcloud share links download HTML files instead of opening them, so an encrypted page can't open there.");
  if(provider=="google-drive")return QStringLiteral("Google Drive share links open a viewer page instead of serving HTML files directly, so an encrypted page can't open there.");
+ if(provider=="dropbox")return QStringLiteral("Dropbox share links open a preview page instead of serving HTML files directly, so an encrypted page can't open there.");
  if(provider=="sftp"&&!profile.value("settings").toObject().value("publicUrlBase").isString())return QStringLiteral("Encrypted links need a Link address for this destination.");
  return {};
 }

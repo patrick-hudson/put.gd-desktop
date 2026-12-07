@@ -63,6 +63,7 @@ jobs:
     secrets:
       PUTGD_GDRIVE_OAUTH_CLIENT_ID: ${{ secrets.PUTGD_GDRIVE_OAUTH_CLIENT_ID }}
       PUTGD_GDRIVE_OAUTH_CLIENT_SECRET: ${{ secrets.PUTGD_GDRIVE_OAUTH_CLIENT_SECRET }}
+      PUTGD_DROPBOX_APP_KEY: ${{ secrets.PUTGD_DROPBOX_APP_KEY }}
 
   draft:
     needs: [tag, ci]
