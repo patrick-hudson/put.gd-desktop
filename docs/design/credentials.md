@@ -180,6 +180,25 @@ process memory), the worker overwrites its `QString` key, email and OAuth2 Beare
 with `fill('\0')` and calls `OPENSSL_cleanse` on the temporary PEM byte buffer used during
 signing ([storage providers](storage-providers.md#google-cloud-storage)).
 
+A Dropbox destination (`dropbox`, #2359) stores up to two named values in `CredentialStore`
+(keychain default `putgd/dropbox/<profile id>`, or session memory): `appKey` (optional
+user-provided Dropbox App Console public-client App key validated by `dropbox::validAppKey`; no
+App secret is used; required only when no built-in App key is compiled in via
+`PUTGD_DROPBOX_APP_KEY`; custom apps must be configured with App folder access) and
+`oauthSessionJson` (the OAuth2 refresh/access token session bound to `(accountId, appKey,
+apiOrigin)`, written exclusively by OAuth2 PKCE sign-in and serialized token refresh; direct
+writes to `oauthSessionJson` through `setup.storeCredentials` are refused). Successful
+`setup.connectAccount` marks the keychain entry as written (`DestinationStatus::keychainWritten`),
+and client-only `setup.storeCredentials` updates commit conditionally through
+`CredentialStore::updateIfGeneration` (with bounded re-merge retries when a cached generation
+already exists) so a queued App key save cannot overwrite a freshly rotated or locked OAuth
+session. `setup.credentialHint` reports stored and missing names only, never refresh tokens,
+access tokens, authorization codes, or the App key value (during an active browser sign-in,
+`signInUrl` carries the public-client App key in OAuth's `client_id` parameter so the browser can
+open it). Secrets travel to `putgd-dropbox-worker` only over its private standard-input request
+and are scrubbed with `OPENSSL_cleanse` before the worker exits
+([storage providers](storage-providers.md#dropbox)).
+
 A Google Drive destination (`google-drive`, #2346) stores up to two named values in
 `CredentialStore` (keychain default `putgd/gdrive/<profile id>`, or session memory):
 `oauthClientJson` (optional user-provided Google Cloud Console Desktop app `"installed"` JSON,

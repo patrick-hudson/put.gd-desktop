@@ -40,6 +40,7 @@ packages use dynamically linked distribution Qt. See
 | `putgd-sftp-worker` | SFTP v3 over the user's own `ssh`: name checks, uploads, identity checks, deletion, host-key trust, folder creation and Test | Private newline JSON request lines with ids, progress, checkpoints and results; runs `ssh` | One per destination session, reused within 50 s, exits after 60 s idle |
 | `putgd-sftp-askpass` | ssh's `SSH_ASKPASS` program for one SFTP connection | A single-use Unix socket of the worker; C library only | Started by `ssh`, one answer then exit |
 | `putgd-gcs-worker` | Native Google Cloud Storage JSON API transfers, OAuth2 Service Account JWT exchange and local V4 URL signing (#2339) | Private newline JSON input carrying Service Account JSON, progress, checkpoints and result; GCS HTTPS (`Qt6::Network` and `OpenSSL::Crypto` isolated here) | New process per request |
+| `putgd-dropbox-worker` | Dropbox API v2 transfers, public-client OAuth2 PKCE App folder sign-in, token refresh/revocation, two-step public sharing and atomic `parent_rev` deletion (#2359) | Private newline JSON input carrying optional App key and OAuth session JSON, progress, checkpoints, sign-in URL event and result; Dropbox HTTPS (`Qt6::Network` and `OpenSSL::Crypto` isolated here) | New process per request |
 | `putgd-gdrive-worker` | Google Drive API v3 transfers, RFC 8252 loopback OAuth2 PKCE sign-in, token refresh/revocation and two-step public sharing (#2346) | Private newline JSON input carrying OAuth client/session JSON, progress, checkpoints, sign-in URL event and result; Google HTTPS (`Qt6::Network` and `OpenSSL::Crypto` isolated here) | New process per request |
 | `putgd-proton-runtime` | Packaged official-SDK integration for Proton account, file and sharing work | Private helper protocol, secret service and Proton APIs | On demand from the Proton provider; separately provisioned package input |
 | `putgd-ui-catalog` | Synthetic UI catalog renderer | Test fixtures to rendered catalog images | Test build/CI, outside the resident |
@@ -47,7 +48,7 @@ packages use dynamically linked distribution Qt. See
 
 Executable definitions: [cmake/Executables.cmake](../../cmake/Executables.cmake),
 [recording helper](../../cmake/Recording.cmake), [B2 rules](../../cmake/B2.cmake),
-[GCS rules](../../cmake/Gcs.cmake), Google Drive rules (`cmake/GDrive.cmake`), custom uploader rules (`cmake/Http.cmake`),
+[GCS rules](../../cmake/Gcs.cmake), Dropbox rules (`cmake/Dropbox.cmake`), Google Drive rules (`cmake/GDrive.cmake`), custom uploader rules (`cmake/Http.cmake`),
 [Proton packaging](../../cmake/Proton.cmake) and
 [Linux packaging](../../packaging/linux/CMakeLists.txt). Recording is built when
 `PUTGD_RECORDING` and its GStreamer/FFmpeg dependencies are available; shipping
@@ -111,6 +112,7 @@ X11/Wayland combinations specified by the [acceptance matrix](../testing/accepta
 | S3 (`s3`) | Official AWS C++ SDK; AWS and compatible services with the required conditional-write semantics. Destination settings select bucket, endpoint, naming and URL behavior. Exact receipts and guarded version-aware removal preserve object identity. | [S3](../user/s3.md) |
 | Backblaze B2 (`backblaze-b2`) | Native b2api v3, public or expiring authorized links, version-ID receipts and removal. Collision handling includes a documented concurrent-name exposure window; explicit overwrite is refused. | [B2](../user/b2.md) |
 | Google Cloud Storage (`gcs`) | Native GCS JSON API in `putgd-gcs-worker`, OAuth2 RS256 Service Account JWT auth, multipart and resumable uploads, generation/metageneration-guarded writes and deletion, default `storage.googleapis.com` public links, custom-domain links, or 1–7 day V4 Signed URLs (`GOOG4-RSA-SHA256`) with `refreshLink`. | [GCS](../user/gcs.md) |
+| Dropbox (`dropbox`) | Dropbox API v2 in `putgd-dropbox-worker`, public-client loopback OAuth2 PKCE sign-in (App folder `/Apps/put.gd` in official builds, no app secret), root or subfolder selection, create-only single-shot (`<= 150 MiB`) and resumable upload sessions, ID-addressed two-step optional public share links, and ID-addressed atomic `parent_rev` History deletion. | [Dropbox](../user/dropbox.md) |
 | Google Drive (`google-drive`) | Google Drive API v3 in `putgd-gdrive-worker`, RFC 8252 loopback OAuth2 PKCE sign-in (`drive.file` scope), My Drive root or put.gd-accessible folder selection, multipart and resumable uploads, two-step optional `anyone`/`reader` share links, and content-verified conditional History deletion. | [Google Drive](../user/google-drive.md) |
 | Custom uploader (`custom-http`) | One HTTP request described in Settings or imported from a ShareX `.sxcu` file, with placeholders that read the reply. Row values are secrets kept in the credential store. The server names each upload: no name check, an unknown outcome when a reply is lost, a resend only on explicit Retry, and deletion through the returned deletion URL, verified against the link. | [Custom uploader](../user/custom-uploader.md) |
 | SFTP (`sftp`) | The user's own OpenSSH client (`ssh -s sftp`) carries put.gd's own SFTP v3 client in `putgd-sftp-worker`; `~/.ssh/config`, the agent and `known_hosts` apply. Exclusive create, an identity-checked deletion, optional Link address, host keys trusted by exact fingerprint into put.gd's own `known_hosts`. | [SFTP](../user/sftp.md) |
@@ -243,6 +245,7 @@ and earlier results establish their stated scope; hardware gates use the require
 | [File dialogs](file-dialogs.md) | Portal chooser behavior and automation. |
 | [File-manager upload](file-manager-upload.md) | Menu installation, folder handling and destination choice. |
 | [Google Cloud Storage](../user/gcs.md) | Native GCS JSON API setup, Service Account keys, public/custom-domain/V4 signed links and guarded deletion. |
+| [Dropbox](../user/dropbox.md) | Dropbox OAuth2 PKCE (App folder) sign-in, subfolder setup, optional share links and atomic conditional deletion. |
 | [Google Drive](../user/google-drive.md) | Google Drive OAuth2 PKCE (`drive.file`) sign-in, folder setup, optional share links and guarded deletion. |
 | [HTTP receivers](../lab/http-receivers.md) | Zipline, Chibisafe and XBackBone in containers for custom uploader checks. |
 | [Image editor](image-editor.md) | Editing tools, sanitized output and explicit submission. |

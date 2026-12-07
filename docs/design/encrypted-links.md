@@ -581,6 +581,7 @@ capabilities JSON gives them as `encryptedLinks` (true when `encryptUnavailable`
 | Backblaze B2 with authorized links | One page only: the token is in the link's query, which the page's `./NAME.bin` drops |
 | Google Cloud Storage with public links (default `storage.googleapis.com` or Link domain) | Both forms |
 | Google Cloud Storage with expiring (V4 signed) links | One page only, up to 64 MB: the V4 signature is in the link's query, which `./NAME.bin` drops |
+| Dropbox | No: Dropbox serves share links through Dropbox's viewer rather than raw static HTML/JS hosting |
 | Google Drive | No: Google Drive serves share links through Drive's viewer rather than raw static HTML/JS hosting |
 | WebDAV with a Link address | Both forms, if the web server serves `.html` as `text/html` |
 | SFTP with a Link address | Both forms, if the web server serves `.html` as `text/html`. Without a Link address: "Encrypted links need a Link address for this destination." |
@@ -589,13 +590,13 @@ capabilities JSON gives them as `encryptedLinks` (true when `encryptUnavailable`
 | Proton Drive | No: "Proton Drive already encrypts files end to end." |
 
 Every destination that can encrypt still needs a passed Test check, with an https link, before
-its first encrypted upload. Where a destination can never encrypt (Google Drive, Nextcloud, Proton Drive, SFTP
+its first encrypted upload. Where a destination can never encrypt (Dropbox, Google Drive, Nextcloud, Proton Drive, SFTP
 without a Link address), put.gd offers nothing about it (#2145): Settings shows no **Encrypted
 links** card, the editor and recording review show no **Encrypt** toggle, and the tray shows no
 **Capture region (encrypted)**. File managers hide **Upload encrypted with put.gd** where they
 can (#2136; the user guide lists the ones that keep it). The one exception is a mode still on
 there, which keeps the card and the toggle so **Off** stays reachable. The configuration refuses
-**On** and **On with a passphrase** on Google Drive, Nextcloud and Proton Drive
+**On** and **On with a passphrase** on Dropbox, Google Drive, Nextcloud and Proton Drive
 ([configuration](configuration.md#encrypted-links-setting)); an SFTP destination keeps its mode
 when its Link address is cleared. A request that asks to encrypt on any of them is refused with
 `encrypt_unavailable`.

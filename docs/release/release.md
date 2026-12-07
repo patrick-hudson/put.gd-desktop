@@ -498,6 +498,33 @@ checked by the install step, `check_source_build.py` and `audit_native.py`. Neit
 `putgd-ui` links `Qt6::Network` or `OpenSSL::Crypto` for GCS, and OpenSSL is already a standard
 runtime library across packages, so the SBOM adds no new third-party dependency.
 
+### Dropbox helper (#2359)
+
+The Dropbox destination ([design](../design/storage-providers.md#dropbox),
+[user guide](../user/dropbox.md)) runs every Dropbox OAuth2 PKCE and API v2 request in one
+packaged helper executable, `putgd-dropbox-worker`. It is installed with every package (DEB, RPM,
+pacman) and in the AppImage, links `Qt6::Core`, `Qt6::Network`, `OpenSSL::Crypto` and the crash
+handler, produces a split `.debug` file in release debug-split builds (verified by
+`debug_symbols.py` against its GNU build ID), and provides the `--version-json` build identity
+checked by the install step, `check_source_build.py` and `audit_native.py`. Official builds inject
+the public-client Dropbox App key at CMake configure time strictly through the
+`PUTGD_DROPBOX_APP_KEY` environment variable (never a `-D` cache variable or compiler flag;
+passing a nonempty value via `-DPUTGD_DROPBOX_APP_KEY` scrubs it from the cache at the start of
+`CMakeLists.txt` and fails configure, while a stale empty cache entry is scrubbed silently). When
+configured, `cmake/Dropbox.cmake` writes an escaped, non-installed `0600` header under a `0700`
+build-tree directory (`generated/dropbox-oauth/DropboxBuiltInOAuth.h`) included only by
+`putgd-dropbox-worker`, clears `CXX_COMPILER_LAUNCHER` on `putgd-dropbox-worker` so
+credential-bearing object files never enter shared compiler caches such as CI `ccache`, and gives
+`putgd` and `putgd-ui` only the boolean `PUTGD_DROPBOX_HAS_BUILTIN_OAUTH` flag. An automatic Ninja
+reconfigure with `PUTGD_DROPBOX_APP_KEY` unset preserves an existing configured header, while
+passing it explicitly empty (`""`) disables built-in OAuth and scrubs the header. Neither the App
+key nor the generated header enters `CMakeCache.txt`, `compile_commands.json`, `build.ninja`,
+`CPackConfig.cmake`, `ccache`, split `.debug` files, Arch `.BUILDINFO`, or source archives. Builds
+configured with `PUTGD_DROPBOX_APP_KEY` empty (`PUTGD_DROPBOX_HAS_BUILTIN_OAUTH=0`, including fork
+PRs and curated source-archive rebuilds) accept a user-provided Dropbox App key in Settings.
+Neither `putgd` nor `putgd-ui` links `Qt6::Network` or `OpenSSL::Crypto` for Dropbox, adding no
+new third-party dependency.
+
 ### Google Drive helper (#2346)
 
 The Google Drive destination ([design](../design/storage-providers.md#google-drive),

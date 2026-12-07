@@ -6,7 +6,8 @@ No profile is accepted without its registered validator. The production registry
 no test provider. S3 implementation belongs exclusively under `src/storage/s3/`,
 Backblaze B2's under `src/storage/b2/` ([b2.md](../user/b2.md)), Cloudflare R2's under
 `src/storage/s3/` as a provider over the S3 one (`R2Provider`, [r2.md](../user/r2.md)), Google Cloud Storage's under
-`src/storage/gcs/` ([gcs.md](../user/gcs.md), [below](#google-cloud-storage)), Google Drive's under
+`src/storage/gcs/` ([gcs.md](../user/gcs.md), [below](#google-cloud-storage)), Dropbox's under
+`src/storage/dropbox/` ([dropbox.md](../user/dropbox.md), [below](#dropbox)), Google Drive's under
 `src/storage/gdrive/` ([google-drive.md](../user/google-drive.md), [below](#google-drive)), the custom HTTP
 uploader's under `src/storage/http/` ([custom-uploader.md](../user/custom-uploader.md)), Nextcloud's and
 plain WebDAV's under `src/storage/dav/` ([nextcloud.md](../user/nextcloud.md)), and the SFTP
@@ -516,6 +517,129 @@ journaling/returning receipts, fetches the link with a fresh unauthenticated cli
 unsigned anonymous access to return 401/403 in signed mode), conditionally deletes the test
 generation, and durably checkpoints `synthetic_resumable_started` (`uploadId`) before cancelling
 the resumable initiate+cancel probe.
+
+## Dropbox
+
+The `dropbox` provider (#2359) talks to the Dropbox API v2 and Dropbox OAuth2 endpoints from a
+dedicated helper process, `putgd-dropbox-worker`. The resident links only the pure settings rules
+(`putgd_dropbox_rules`) and the provider (`putgd_dropbox`); `putgd-dropbox-worker` is the only
+Dropbox product binary linking `Qt6::Network` and `OpenSSL::Crypto`.
+
+**Authentication, OAuth2 PKCE and secrets.** Credentials live under two named values in
+`CredentialStore` (keychain default `putgd/dropbox/<profile id>`, or session memory):
+`appKey` (optional user-supplied public-client Dropbox App key; required when no built-in
+App key is compiled into `putgd-dropbox-worker` via the `PUTGD_DROPBOX_APP_KEY` configure-time
+environment variable and private `0700`/`0600` build-tree header; custom keys must belong to a
+Dropbox app configured for App folder access, though put.gd validates only syntax and does not
+query the app's access type) and `oauthSessionJson` (managed exclusively by sign-in and token
+refresh; direct injection via `setup.storeCredentials` is refused). Public-client PKCE sends
+**no `client_secret`**. `connectAccount` binds the first free loopback port in the exact-match
+pool `http://127.0.0.1:45821/callback`..`45824/callback`, validates `peerAddress().isLoopback()`,
+generates a 32-byte OpenSSL `RAND_bytes` PKCE verifier (`S256`) and `state` (compared with
+`CRYPTO_memcmp`), opens Dropbox's authorization page with `token_access_type=offline` and the
+least-privilege scopes `account_info.read files.metadata.read files.content.write sharing.read
+sharing.write` (never `files.content.read`)—the `signIn` event's authorization URL intentionally
+includes the public-client App key in OAuth's `client_id` parameter while never exposing refresh
+tokens, access tokens, or authorization codes—keeps the listener alive on stray probes or invalid
+`state`, verifies every required scope is present whenever the token response includes a nonempty
+`scope` string, exchanges the code using the exact redirect URI, and fetches
+`/2/users/get_current_account` (`account_id`, `name.display_name`, `email`) to bind the session to
+`(accountId, appKey, apiOrigin)`. Whenever a post-exchange sign-in check fails (missing required
+scopes, missing offline refresh token, or failed `get_current_account`), the worker returns a
+`partialSession` (retaining any `account_id` returned by `/oauth2/token`) separately from usable
+sessions so `DropboxProvider` centrally preserves matching saved, shared, or unreadable-keychain
+grants (handling unresolved identity conservatively) and otherwise attempts remote grant
+revocation, explicitly reporting `details.grantRevoked` (and `details.sharedGrantPreserved` when
+kept).
+
+`DropboxProvider` carries the full credential-lifecycle and concurrency hardening from #2349:
+per-credential serialized token refresh, admitted-operation tracking, and sign-out coordination
+(`CoordTable`), atomic worker admission under `CoordTable` that revalidates the cached credential
+generation and `oauthSessionJson` before launching a worker while ordinary (non-shared-reference)
+sign-out enters the barrier and waits for active refreshes and already-admitted operations to
+settle (whereas shared-keychain-reference sign-out leaves the shared credential entry intact and
+detaches the signing-out profile's reference without entering that barrier),
+generation-matched session adoption and pre-write `credential_stale` rebase retries via
+`CredentialStore::updateIfGeneration`, `DestinationStatus::keychainWritten` marking on successful
+`connectAccount`, conditional client-only App key saves in `SetupService`, per-credential
+pending-persistence storage for rotated refresh tokens when keychain persistence fails transiently,
+expired-access-token refresh using the session's bound `appKey` prior to `POST /2/auth/token/revoke`
+(treating `invalid_grant` as already revoked), shared-grant preservation (skipping remote
+revocation whenever another saved Dropbox destination shares the same grant) and atomic
+credential-reference detachment (`detachProfileInDocument`, triggered when another saved
+destination shares the same local keychain reference so that entry stays intact locally),
+pre-worker-launch credential-binding re-checks, non-secret `appNamespace` (salted SHA-256 hash of
+`appKey`) and `accountId` binding required when accepting an upload destination
+(`Destination::binding`—refusing upload acceptance with `credential_setup_required` and
+`reason: "unlock_required"` when credentials are uncached, or `credential_setup_required` and
+`reason: "binding"` when the cached session is missing or malformed, the App key is invalid or
+unavailable, or the account, API origin, or App namespace mismatches, so no unbound Dropbox upload
+can enter the queue) and validated across object references, resumable upload journals (including
+reconciliation), and receipts, and receipt-aware re-added destination
+resolution (`servingProfileForReceipt` /
+`Settings::profileForDestination`, matching `folderPath` case-insensitively, including the empty
+`""` App folder root) across History deletion, link-sharing, and **Unlock saved credentials**. The
+worker scrubs App keys and OAuth tokens with `OPENSSL_cleanse` before exiting. `diagnosticSettings`
+reports only non-secret flags (`accountSet`, `subfolderSet`, `isAppFolderRoot`, `shareByDefault`,
+`customApiUrl`, `builtInOAuthClient`) and timeouts, where `folderPath == ""` reports
+`isAppFolderRoot: true` / `subfolderSet: false` and a nonempty `folderPath` reports
+`isAppFolderRoot: false` / `subfolderSet: true`.
+
+**Transfers, folders, sharing and deletion.** Authenticated API requests accept only
+`https://api.dropboxapi.com` / `https://content.dropboxapi.com` (or a literal loopback HTTP fixture
+for offline tests), with `ManualRedirectPolicy` on credential-bearing requests and
+`DoNotBufferUploadDataAttribute` on sequential upload bodies with known content lengths. When the
+application is configured with App folder access (as in official builds), Dropbox confines file
+operations to that app's dedicated folder (`/Apps/put.gd` for official builds), where `""`
+addresses the root and `"/Subfolder"` addresses a subfolder. `list_folder` paginates via
+`list_folder/continue`. Every `Dropbox-API-Arg` header is encoded as strict US-ASCII JSON with
+non-ASCII UTF-16 code units escaped as `\uXXXX`. Uploads are create-only (`condition == "absent"`,
+`mode: "add"`, `strict_conflict: true`; overwriting by name is refused with
+`unsupported_capability`), and `capabilities().settlesUploads` is `true` so confirmed collisions
+are handled as foreign without adopting an identical pre-existing file. Because Dropbox carries no
+publication-ownership metadata, `reconcile` after an interrupted upload returns `missing` when
+absent, `foreign` when size or `content_hash` differs, and `unknown` with error
+`publication_unknown` (never `own`) when a matching file exists. Uploads up to 150 MiB use single-shot `POST /2/files/upload`; larger files use
+durable-checkpointed resumable `POST /2/files/upload_session/{start,append_v2,finish}` in 4 MiB-aligned
+chunks with 0-byte offset probing and `incorrect_offset` recovery (handling both `append_v2`'s
+top-level `incorrect_offset` and `finish`'s nested `lookup_failed.incorrect_offset`, and stopping
+with `unknown` on any failed durable checkpoint acknowledgement). Persisted receipts record
+`fileId`, `rev` (and `concurrencyToken`), `name`, `folderPath`, `pathDisplay`, `pathLower`,
+`accountId`, `appNamespace`, `size`, `contentHash` (Dropbox's 4 MiB block-wise `content_hash`),
+and `sha256`. Sharing and conditional deletion require an immutable Dropbox `fileId` (`id:…`) and
+revision (path-only receipts are rejected as unsupported). Public sharing runs through
+`POST /2/sharing/create_shared_link_with_settings` (`requested_visibility: "public"`) addressed by
+the immutable `fileId`, fail-closed link metadata validation (`id` must match, and `rev` must match
+or be confirmed via a post-mutation immutable-ID `get_metadata` check when omitted), recovering from
+`shared_link_already_exists` via strictly validated `POST /2/sharing/list_shared_links`
+(`direct_only: true`), preserving `create_intent` and returning `unknown` on ambiguous responses
+(such as HTTP 5xx, malformed/incomplete link listings, or unconfirmed revocation of a non-public
+link), and revoking via `POST /2/sharing/revoke_shared_link` after verifying link identity. History deletion checkpoints `delete_intent`
+durably and sends `POST /2/files/delete_v2` addressed by the immutable `fileId` with `parent_rev`
+from the receipt, giving true server-side atomic conditional deletion (`path_lookup/not_found` →
+`already_missing` on an initial worker attempt, or `removed` when retrying the existing worker
+deletion attempt after a prior `delete_intent` checkpoint; History's read-only reconciliation
+through a replacement destination may still report `already_missing` even when a prior checkpoint
+exists; `rev` mismatch → `changed`). `testDestination` verifies both shared mode (upload,
+ID-addressed share create/verify, anonymous reachability check, best-effort share-revoke attempt
+only after positive link-identity verification—reporting `shareCleanupStatus: "unconfirmed"`
+without revoking when identity verification fails (including `shared_link_already_exists` recovery
+when no listed link passes identity verification) or when the `synthetic_share_revoke_intent`
+checkpoint fails, and also when `revoke_shared_link` itself fails—and atomic `parent_rev` delete; returning `shareTested: true`,
+`shareVerified`, `publicReachable`, and `cleanupStatus`) and private mode (upload and atomic
+`parent_rev` delete; returning `shareTested: false`, `shareVerified: false`,
+`publicReachable: true` because anonymous reachability is not tested, and `cleanupStatus`, with
+Settings reporting only that upload and cleanup passed). A pre-upload failure (such as a failed
+initial `synthetic_upload_intent` checkpoint) omits `cleanupStatus` (as well as `shareTested` and
+`shareVerified`). An early failure before reaching the cleanup phase returns `publicReachable: false`
+(omitting `shareTested` and `shareVerified`) with `cleanupStatus: "unknown"` when the upload or
+receipt construction fails, or `cleanupStatus: "unconfirmed"` when the post-upload
+`synthetic_uploaded` checkpoint fails. Once the synthetic file is uploaded and reaches cleanup,
+`cleanupStatus` reports `"removed"` or `"missing"` whenever cleanup and its final durable checkpoint
+succeed—including when a sharing step fails (such as a policy-restricted link) and cleanup still
+removes the file—or `"unconfirmed"` when the cleanup-intent checkpoint fails, remote deletion fails,
+or the final durable checkpoint fails (even after a successful remote delete), in which case a
+synthetic test file may remain in Dropbox.
 
 ## Google Drive
 

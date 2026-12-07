@@ -324,6 +324,37 @@ The Google Cloud Storage destination (#2339) is tested in four layers:
   entry): live GCS acceptance probe reading a Service Account JSON key in memory from environment
   or file.
 
+### Dropbox suites
+
+The Dropbox destination (#2359) is tested in four layers:
+
+- `dropbox_rules` (`tests/unit/test_dropbox_rules.cpp`, unit, no network or files): pure settings
+  validation, App key and account/folder path rules (`""` App folder root and `/Subfolder`),
+  US-ASCII `\uXXXX` `Dropbox-API-Arg` encoding, RFC 7636 PKCE `S256` vector verification, 4 MiB
+  block-wise `content_hash` calculation, exact-match loopback redirect URI pool (`45821`–`45824`),
+  least-privilege scope validation (refusing missing required scopes), diagnostic/test-journal
+  redaction, and `namedCredentials` (refusing direct `oauthSessionJson` injection).
+- `dropbox_integration` (`tests/integration/test_dropbox_integration.cpp`, integration): the
+  production `DropboxProvider` and `putgd-dropbox-worker` against the scripted offline loopback
+  fixture `tests/fixtures/dropbox_server.py`. It covers PKCE sign-in with redirect port fallback
+  (`45821`→`45822`), paginated `list_folder` / `list_folder/continue`, Unicode `Dropbox-API-Arg`
+  single-shot uploads, multi-chunk `upload_session/{start,append_v2,finish}` with `incorrect_offset`
+  recovery, `shared_link_already_exists` fallback via `list_shared_links`, share revocation,
+  atomic server-side `parent_rev` race guard, shared and private `testDestination` leaving zero
+  residue, expired-access-token refresh before `/2/auth/token/revoke`, shared-grant preservation
+  and credential-reference detachment on sign-out, concurrent refresh serialization, rotated
+  refresh-token pending-persistence retry, and re-added App folder root History resolution.
+- Settings GUI, catalog and MCP contracts: `dropboxDestinationFormDrivesCleanlyAndHidesSecrets` in
+  `gui_settings_destinations` (`tests/gui/test_settings_destinations.cpp`),
+  `addDestinationAndServiceMenusMatchSingleOrderedCatalog` in `gui_settings_destination_drafts`,
+  the `settings-dropbox` capture in `putgd-ui-catalog`, and MCP `drive_dropbox_destination` schema
+  rejection checks in `tests/integration/test_mcp.py`.
+- `dropbox_live_probe` (`tests/performance/dropbox_live_probe.cpp`, opt-in `EXCLUDE_FROM_ALL`, not
+  a CTest entry): live Dropbox API v2 acceptance probe reading OAuth client JSON and refresh-token
+  JSON paths from environment variables in memory and deleting every synthetic test file and
+  folder it creates before exiting (if a step fails mid-run, check `/Apps/put.gd` in Dropbox for
+  any residual synthetic objects).
+
 ### Google Drive suites
 
 The Google Drive destination (#2346) is tested in four layers:
