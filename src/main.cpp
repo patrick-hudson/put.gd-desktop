@@ -767,7 +767,7 @@ int main(int argc,char* argv[]) {
     if(!error&&journalError)error=journalError;
     if(!error&&(cancellation&&cancellation->load()))
      error={"cancelled","The destination test was cancelled before every check finished.",{}};
-    if(!error&&(!result["publicReachable"].toBool()||!QStringList{"removed","missing"}.contains(result["cleanupStatus"].toString())))
+    if(!error&&(!result["publicReachable"].toBool()||!QStringList{"removed","missing"}.contains(result["cleanupStatus"].toString())||result["shareCleanupStatus"].toString()==QLatin1String("unconfirmed")))
      error={"destination_test_incomplete","The test file may not be reachable or may still be in your Dropbox App folder. Check Dropbox and test again.",{}};
     reply(error,result);
    });

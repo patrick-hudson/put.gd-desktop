@@ -67,9 +67,11 @@ class State:
         self.mutate_file_rev_after_share_create = None
         self.malform_next_list_links = None
         self.omit_token_account_id_once = False
+        self.token_account_id_override_once = None
         self.list_page_size = 200
         self.counts = {
             "token_exchange": 0,
+            "token_refresh_started": 0,
             "token_refresh": 0,
             "token_revoke": 0,
             "get_metadata": 0,
@@ -278,6 +280,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     st.malform_next_list_links = body["malform_next_list_links"]
                 if "omit_token_account_id_once" in body:
                     st.omit_token_account_id_once = bool(body["omit_token_account_id_once"])
+                if "token_account_id_override_once" in body:
+                    st.token_account_id_override_once = body["token_account_id_override_once"]
                 if "seed_upload_session" in body:
                     spec = body["seed_upload_session"]
                     sid = "sess-" + secrets.token_hex(8)
@@ -381,6 +385,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     }
                     if st.omit_token_account_id_once:
                         st.omit_token_account_id_once = False
+                    elif st.token_account_id_override_once is not None:
+                        resp["account_id"] = st.token_account_id_override_once
+                        st.token_account_id_override_once = None
                     else:
                         resp["account_id"] = st.account["account_id"]
                     if not st.force_missing_refresh:
@@ -390,6 +397,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if grant == "refresh_token":
                 rt = form.get("refresh_token", "")
                 with st.lock:
+                    st.counts["token_refresh_started"] += 1
                     delay = st.delay_refresh_ms
                 if delay > 0:
                     time.sleep(delay / 1000.0)

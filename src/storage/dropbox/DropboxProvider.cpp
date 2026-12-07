@@ -463,10 +463,13 @@ bool DropboxProvider::applyUpdatedSession(const QString& key, const Destination&
             nowBase->refreshToken != previous.refreshToken ||
             nowBase->accountId != previous.accountId ||
             nowBase->appKey != previous.appKey ||
-            nowBase->apiOrigin != previous.apiOrigin ||
-            !validateAppKeyForSession(nowAppKey, *nowBase, clientErr)) {
+            nowBase->apiOrigin != previous.apiOrigin) {
             error = {QStringLiteral("credential_setup_required"),
                      QStringLiteral("Dropbox credentials changed while refreshing the session."), {}};
+            return false;
+        }
+        if (!validateAppKeyForSession(nowAppKey, *nowBase, clientErr)) {
+            error = clientErr;
             return false;
         }
         generationInOut = nowCached->generation;
@@ -586,13 +589,14 @@ bool DropboxProvider::applyUpdatedSession(const QString& key, const Destination&
             const auto latestBase = latest ? dropbox::parseOAuthSessionJson(latest->values.value(dropbox::oauthSessionKey())) : std::nullopt;
             const QString latestAppKey = latest ? latest->values.value(dropbox::appKeyKey()).trimmed() : QString();
             Error clientErr;
-            const bool unchangedSession =
+            const bool sessionSame =
                 latest && latest->generation != expectedGen && latestBase &&
                 latestBase->refreshToken == previous.refreshToken &&
                 latestBase->accountId == previous.accountId &&
                 latestBase->appKey == previous.appKey &&
-                latestBase->apiOrigin == previous.apiOrigin &&
-                validateAppKeyForSession(latestAppKey, *latestBase, clientErr);
+                latestBase->apiOrigin == previous.apiOrigin;
+            const bool unchangedSession =
+                sessionSame && validateAppKeyForSession(latestAppKey, *latestBase, clientErr);
             if (unchangedSession) {
                 expectedGen = latest->generation;
                 currentAppKey = latestAppKey;
@@ -606,8 +610,10 @@ bool DropboxProvider::applyUpdatedSession(const QString& key, const Destination&
                 return false;
             }
             clearLiveSession(key, expectedGen);
-            error = {QStringLiteral("credential_setup_required"),
-                     QStringLiteral("Dropbox credentials changed while refreshing the session."), {}};
+            error = (sessionSame && clientErr)
+                        ? clientErr
+                        : Error{QStringLiteral("credential_setup_required"),
+                                QStringLiteral("Dropbox credentials changed while refreshing the session."), {}};
             return false;
         }
 
@@ -616,12 +622,13 @@ bool DropboxProvider::applyUpdatedSession(const QString& key, const Destination&
             const auto stillBase = still ? dropbox::parseOAuthSessionJson(still->values.value(dropbox::oauthSessionKey())) : std::nullopt;
             const QString stillAppKey = still ? still->values.value(dropbox::appKeyKey()).trimmed() : QString();
             Error clientErr;
-            if (still && stillBase &&
+            const bool sessionSame =
+                still && stillBase &&
                 stillBase->refreshToken == previous.refreshToken &&
                 stillBase->accountId == previous.accountId &&
                 stillBase->appKey == previous.appKey &&
-                stillBase->apiOrigin == previous.apiOrigin &&
-                validateAppKeyForSession(stillAppKey, *stillBase, clientErr)) {
+                stillBase->apiOrigin == previous.apiOrigin;
+            if (sessionSame && validateAppKeyForSession(stillAppKey, *stillBase, clientErr)) {
                 std::lock_guard lock(cacheMutex_);
                 liveSessions_.remove(key);
                 pendingRotations_.insert(key, PendingRotation{still->generation, previous.refreshToken, updated});
@@ -629,8 +636,10 @@ bool DropboxProvider::applyUpdatedSession(const QString& key, const Destination&
                 return false;
             }
             clearLiveSession(key, expectedGen);
-            error = {QStringLiteral("credential_setup_required"),
-                     QStringLiteral("Dropbox credentials changed while refreshing the session."), {}};
+            error = (sessionSame && clientErr)
+                        ? clientErr
+                        : Error{QStringLiteral("credential_setup_required"),
+                                QStringLiteral("Dropbox credentials changed while refreshing the session."), {}};
             return false;
         }
         error = saveErr;

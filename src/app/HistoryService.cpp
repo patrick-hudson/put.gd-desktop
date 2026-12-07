@@ -554,7 +554,8 @@ void HistoryService::changeSharing(const QString& historyId,const QString& actio
   }
   // A new link needs a file still stored as uploaded; revoke and inspect also reach older states (#1496).
   if(item["uploadStatus"]!="uploaded"||QStringList{"pending","deleting","unknown","removed","already_missing","changed"}.contains(item["remoteStatus"].toString())||(action=="create"&&!OperationItem::shareableRemote(item["remoteStatus"].toString()))){e={"share_unavailable","This item isn't uploaded or is no longer available at the destination.",{}};return QJsonObject{};}
-  if(item["shareStatus"]=="pending"||(action!="inspect"&&item["shareStatus"]=="unknown")){e={"share_result_unknown","A previous share link change is still pending or unconfirmed. Wait for it or inspect the link before changing it again.",{}};return QJsonObject{};}
+  const bool dropboxRecordedRevoke=action==QLatin1String("revoke")&&item["shareStatus"]==QLatin1String("unknown")&&receipt.destination.providerId==QLatin1String("dropbox")&&!item.value("shareProgress").toObject().value("shareUrl").toString().trimmed().isEmpty();
+  if(item["shareStatus"]=="pending"||(action!="inspect"&&item["shareStatus"]=="unknown"&&!dropboxRecordedRevoke)){e={"share_result_unknown","A previous share link change is still pending or unconfirmed. Wait for it or inspect the link before changing it again.",{}};return QJsonObject{};}
   receipt=StorageReceipt::fromJson(item["receipt"].toObject());
   // Nextcloud (#1872): what identifies the link already made goes with the request: the share ID
   // its step recorded and, for a revoke, a digest of the recorded link's token (never the link,

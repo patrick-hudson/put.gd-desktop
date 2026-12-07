@@ -1123,7 +1123,8 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
     dc.session.appKey = appKey;
     dc.session.tokenUri = tokenUri;
     dc.session.revokeUri = revokeUri;
-    dc.session.accountId = tokResp.json["account_id"].toString().trimmed();
+    const QString rawTokenAccountId = tokResp.json["account_id"].toString().trimmed();
+    dc.session.accountId = validAccountId(rawTokenAccountId) ? rawTokenAccountId : QString();
     dc.session.apiOrigin = canonicalApiUrl(destination.settings);
     struct SessionWipe { OAuthSession& s; ~SessionWipe() { cleanseSession(s); } } wipeSession{dc.session};
 
@@ -2450,7 +2451,13 @@ QJsonObject handleTestDestination(DropboxClient& dc, const Destination& destinat
                     if (!shareErr) shareErr = cpErr;
                 } else {
                     const Response rev = dc.rpc(QStringLiteral("/2/sharing/revoke_shared_link"), QJsonObject{{"url", createdShareUrl}}, 15000);
-                    if (!rev.ok() && !isSharedLinkNotFound(rev)) shareCleanupUnconfirmed = true;
+                    if (!rev.ok() && !isSharedLinkNotFound(rev)) {
+                        shareCleanupUnconfirmed = true;
+                        if (!shareErr) {
+                            shareErr = mapApiError(rev, QStringLiteral("dropbox_share_revoke_failed"),
+                                                   QStringLiteral("Couldn't confirm revoking the test share link in Dropbox."));
+                        }
+                    }
                 }
             } else {
                 shareCleanupUnconfirmed = true;
