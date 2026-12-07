@@ -8,6 +8,7 @@
 #include <QStringList>
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <thread>
 
@@ -86,6 +87,16 @@ struct PaddleOptions {
  // Fail-closed file size caps against corrupt/malicious inputs.
  qint64 maxModelBytes = 64ll * 1024 * 1024;
  qint64 maxDictBytes = 2ll * 1024 * 1024;
+
+ // Optional test-only hooks for deterministic deadline/fault-injection testing.
+ // Always nullptr in production.
+ struct TestHooks {
+  std::function<void(const std::atomic<bool>* cancel)> onWarmBeforeDetSession;
+  std::function<void(const std::atomic<bool>* cancel)> onRecPreloadBeforeSession;
+  std::function<void(const std::atomic<bool>* timedOut)> onBeforeDetRun;
+  bool failRunOptionsCreate = false;
+ };
+ const TestHooks* testHooks = nullptr;
 };
 
 struct PaddleModelFiles {

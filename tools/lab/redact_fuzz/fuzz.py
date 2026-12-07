@@ -257,21 +257,68 @@ def completed(out, oracle_only, retries):
     return ok, {i for i, n in failures.items() if n > retries and i not in ok}
 
 
+def resolve_campaign_paths(args):
+    """Validate and canonicalize --data and --model-dir so campaign identity and driver invocation match exactly."""
+    engine = args.engine or 'tesseract'
+    oracle_only = bool(args.oracle_only)
+    raw_data = list(args.data or [])
+    raw_model = args.model_dir or ''
+
+    if not oracle_only:
+        if engine == 'tesseract' and not raw_data:
+            sys.exit('Tesseract campaigns require at least one explicit absolute --data DIR (use --oracle-only to skip OCR).')
+        if engine == 'paddle' and not raw_model:
+            sys.exit('PaddleOCR campaigns require an explicit absolute --model-dir DIR (use --oracle-only to skip OCR).')
+
+    resolved_data = []
+    for d in raw_data:
+        if not os.path.isabs(d):
+            sys.exit(f'--data must be an absolute directory path (got {d!r}).')
+        dp = Path(d).resolve()
+        if not dp.is_dir():
+            sys.exit(f'--data directory does not exist: {d}')
+        resolved_data.append(str(dp))
+
+    resolved_model = ''
+    if raw_model:
+        if not os.path.isabs(raw_model):
+            sys.exit(f'--model-dir must be an absolute directory path (got {raw_model!r}).')
+        mp = Path(raw_model).resolve()
+        if not mp.is_dir():
+            sys.exit(f'--model-dir directory does not exist: {raw_model}')
+        resolved_model = str(mp)
+
+    return engine, resolved_data, resolved_model
+
+
+def driver_command(args, resolved_data=None, resolved_model=None):
+    """Build the redact_fuzz_driver argv using the exact validated absolute paths recorded in campaign.json."""
+    if resolved_data is None or resolved_model is None:
+        _, resolved_data, resolved_model = resolve_campaign_paths(args)
+    cmd = [args.driver, '--helper', args.helper, '--build-json', args.build_json] + sum((['--data', d] for d in resolved_data), [])
+    if args.engine:
+        cmd.extend(['--engine', args.engine])
+    if resolved_model:
+        cmd.extend(['--model-dir', resolved_model])
+    if args.detect:
+        cmd.append('--detect')
+    return cmd
+
+
 def campaign_identity(args):
     """Canonical identity of a fuzz run's recognition setup, persisted to refuse incompatible resumes."""
     import hashlib
-    model_dir = str(Path(args.model_dir).resolve()) if args.model_dir else ''
+    engine, resolved_data, model_dir = resolve_campaign_paths(args)
     model_files = []
     if model_dir:
         mp = Path(model_dir)
-        if mp.is_dir():
-            for child in sorted(mp.iterdir(), key=lambda p: p.name):
-                if child.is_file() and not child.is_symlink():
-                    h = hashlib.sha256()
-                    with open(child, 'rb') as fh:
-                        for chunk in iter(lambda: fh.read(65536), b''):
-                            h.update(chunk)
-                    model_files.append([child.name, child.stat().st_size, h.hexdigest()])
+        for child in sorted(mp.iterdir(), key=lambda p: p.name):
+            if child.is_file() and not child.is_symlink():
+                h = hashlib.sha256()
+                with open(child, 'rb') as fh:
+                    for chunk in iter(lambda: fh.read(65536), b''):
+                        h.update(chunk)
+                model_files.append([child.name, child.stat().st_size, h.hexdigest()])
     build_identity = ''
     if getattr(args, 'build_json', None):
         bp = Path(args.build_json)
@@ -283,20 +330,19 @@ def campaign_identity(args):
     # Preserve exact --data directory precedence (TextEngine loads the first
     # matching language file in directory order) and fingerprint .traineddata files.
     data_dirs = []
-    for d in (args.data or []):
-        dp = Path(d).resolve()
+    for d in resolved_data:
+        dp = Path(d)
         files = []
-        if dp.is_dir():
-            for child in sorted(dp.iterdir(), key=lambda p: p.name):
-                if child.is_file() and not child.is_symlink() and child.name.endswith('.traineddata'):
-                    h = hashlib.sha256()
-                    with open(child, 'rb') as fh:
-                        for chunk in iter(lambda: fh.read(65536), b''):
-                            h.update(chunk)
-                    files.append([child.name, child.stat().st_size, h.hexdigest()])
-        data_dirs.append([str(dp), files])
+        for child in sorted(dp.iterdir(), key=lambda p: p.name):
+            if child.is_file() and not child.is_symlink() and child.name.endswith('.traineddata'):
+                h = hashlib.sha256()
+                with open(child, 'rb') as fh:
+                    for chunk in iter(lambda: fh.read(65536), b''):
+                        h.update(chunk)
+                files.append([child.name, child.stat().st_size, h.hexdigest()])
+        data_dirs.append([d, files])
     return {
-        'engine': args.engine or 'tesseract',
+        'engine': engine,
         'modelDir': model_dir,
         'modelFiles': model_files,
         'buildIdentity': build_identity,
@@ -333,19 +379,13 @@ def run(args):
         labels = [m for m in labels if keep & set(m['families'])]
     out = Path(args.out or scenes / 'results')
     out.mkdir(exist_ok=True)
+    _, resolved_data, resolved_model = resolve_campaign_paths(args)
     ensure_campaign_identity(out, campaign_identity(args))
     ok, gave_up = completed(out, args.oracle_only, args.retries)
     todo = [m for m in labels if m['id'] not in ok | gave_up]
     print(f'{len(todo)} scenes to run, {len(labels) - len(todo)} done or given up', flush=True)
     env = dict(os.environ, QT_QPA_PLATFORM='offscreen')
-    cmd = [args.driver, '--helper', args.helper, '--build-json', args.build_json] + sum((['--data', d] for d in (args.data or [])), [])
-    if args.engine:
-        cmd.extend(['--engine', args.engine])
-    if args.model_dir:
-        cmd.extend(['--model-dir', args.model_dir])
-    # #1981: the script check, as the product runs it when no language was chosen.
-    if args.detect:
-        cmd.append('--detect')
+    cmd = driver_command(args, resolved_data=resolved_data, resolved_model=resolved_model)
     for attempt in range(args.retries + 1):
         while todo:
             procs = []

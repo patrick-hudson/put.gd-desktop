@@ -994,43 +994,124 @@ private slots:
     QVERIFY2(expiredOut.error.isEmpty(), qPrintable(expiredOut.error));
     QVERIFY(expiredOut.truncated);
    }
-   // Sol Round 2 #1 & #5: Deadline expiring DURING active initialization/inference
-   // (positive budget starting NOW, not pre-expired) triggers DeadlineWatchdog
-   // cleanly without hanging or leaking errors.
+   // Sol Round 2 #1 & #5, Round 3 #4: Deterministic in-flight cancellation at
+   // initialization (preWarm + recPreload) and inference (det RunOptions)
+   // boundaries, plus injected CreateRunOptions allocation failure.
+   const auto waitUntil = [](auto&& pred, int maxMs = 5000) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(maxMs);
+    while (!pred() && std::chrono::steady_clock::now() < deadline) {
+     std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return pred();
+   };
+
+   // 1. Mid-preWarm() cancellation: watchdog fires DURING joinWarm() while
+   //    prepareWarmState() is paused before detSession creation.
    {
-    PaddleOptions liveBudgetOpts = sharedOpts;
-    liveBudgetOpts.preloadRec = true;
-    PaddleEngine liveEngine(liveBudgetOpts);
-    liveEngine.preWarm();
+    std::atomic<bool> warmEntered{false};
+    std::atomic<bool> warmSawCancel{false};
+    PaddleOptions::TestHooks hooks;
+    hooks.onWarmBeforeDetSession = [&](const std::atomic<bool>* cancel) {
+     warmEntered.store(true, std::memory_order_release);
+     const bool cancelled = waitUntil([&] { return cancel && cancel->load(std::memory_order_acquire); });
+     warmSawCancel.store(cancelled, std::memory_order_release);
+    };
+    PaddleOptions warmCancelOpts = sharedOpts;
+    warmCancelOpts.testHooks = &hooks;
+    PaddleEngine warmCancelEngine(warmCancelOpts);
+    warmCancelEngine.preWarm();
+    QVERIFY2(waitUntil([&] { return warmEntered.load(std::memory_order_acquire); }),
+             "preWarm() did not reach onWarmBeforeDetSession");
     JobOptions tightJob = multiJobOpts;
-    tightJob.budgetMs = 1; // 1 ms from NOW: expires mid-preWarm or mid-Run
+    tightJob.budgetMs = 30;
     BackendInput liveIn;
     liveIn.image = multiCanvas.greyView();
     liveIn.options = &tightJob;
     liveIn.startedAt = std::chrono::steady_clock::now();
-    const auto wallStart = std::chrono::steady_clock::now();
-    const BackendOutput liveOut = liveEngine.recognize(liveIn);
-    const auto wallMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - wallStart).count();
+    const BackendOutput liveOut = warmCancelEngine.recognize(liveIn);
+    QVERIFY2(warmSawCancel.load(std::memory_order_acquire),
+             "DeadlineWatchdog must signal warmCancel_ while joining preWarm()");
     QVERIFY2(liveOut.error.isEmpty(), qPrintable(liveOut.error));
-    QVERIFY2(liveOut.truncated || !liveOut.recognition.words.isEmpty(), "expected truncated or completed result under live 1 ms budget");
-    QVERIFY2(wallMs < 5000, "deadline watchdog must keep recognize() bounded");
+    QVERIFY(liveOut.truncated);
    }
-   // Also exercise DeadlineWatchdog during active inference after preWarm() has completed.
+
+   // 2. Mid-recPreload cancellation: watchdog fires DURING recPreloadThread.join()
+   //    after det finishes while recPreload is paused before recSession creation.
    {
+    std::atomic<bool> recEntered{false};
+    std::atomic<bool> recSawCancel{false};
+    PaddleOptions::TestHooks hooks;
+    hooks.onRecPreloadBeforeSession = [&](const std::atomic<bool>* cancel) {
+     recEntered.store(true, std::memory_order_release);
+     const bool cancelled = waitUntil([&] { return cancel && cancel->load(std::memory_order_acquire); });
+     recSawCancel.store(cancelled, std::memory_order_release);
+    };
+    PaddleOptions recCancelOpts = sharedOpts;
+    recCancelOpts.preloadRec = true;
+    recCancelOpts.testHooks = &hooks;
+    PaddleEngine recCancelEngine(recCancelOpts);
+    JobOptions tightRecJob = multiJobOpts;
+    tightRecJob.budgetMs = 400; // Generous enough for ASan det init/run, then fires during recPreload join.
+    BackendInput recIn;
+    recIn.image = multiCanvas.greyView();
+    recIn.options = &tightRecJob;
+    recIn.startedAt = std::chrono::steady_clock::now();
+    const BackendOutput recOut = recCancelEngine.recognize(recIn);
+    QVERIFY2(recEntered.load(std::memory_order_acquire),
+             "recPreload did not reach onRecPreloadBeforeSession");
+    QVERIFY2(recSawCancel.load(std::memory_order_acquire),
+             "DeadlineWatchdog must signal cancelRecPreload during recPreload join");
+    QVERIFY2(recOut.error.isEmpty(), qPrintable(recOut.error));
+    QVERIFY(recOut.truncated);
+   }
+
+   // 3. Mid-inference cancellation: watchdog fires while det OrtRunOptions is
+   //    armed right before api->Run(), causing ORT Run() to terminate cleanly.
+   {
+    std::atomic<bool> detHookEntered{false};
+    std::atomic<bool> detSawTerminate{false};
+    PaddleOptions::TestHooks hooks;
+    hooks.onBeforeDetRun = [&](const std::atomic<bool>* timedOut) {
+     detHookEntered.store(true, std::memory_order_release);
+     const bool terminated = waitUntil([&] { return timedOut && timedOut->load(std::memory_order_acquire); });
+     detSawTerminate.store(terminated, std::memory_order_release);
+    };
     PaddleOptions runBudgetOpts = sharedOpts;
     runBudgetOpts.preloadRec = false;
+    runBudgetOpts.testHooks = &hooks;
     PaddleEngine runEngine(runBudgetOpts);
-    runEngine.preWarm();
-    std::this_thread::sleep_for(std::chrono::milliseconds(150));
     JobOptions tightRunJob = multiJobOpts;
-    tightRunJob.budgetMs = 1;
+    tightRunJob.budgetMs = 250; // Generous enough for ASan init, then fires inside onBeforeDetRun.
     BackendInput runIn;
     runIn.image = multiCanvas.greyView();
     runIn.options = &tightRunJob;
     runIn.startedAt = std::chrono::steady_clock::now();
     const BackendOutput runOut = runEngine.recognize(runIn);
+    QVERIFY2(detHookEntered.load(std::memory_order_acquire),
+             "recognize() did not reach det Run() boundary");
+    QVERIFY2(detSawTerminate.load(std::memory_order_acquire),
+             "DeadlineWatchdog must fire RunOptionsSetTerminate during active det phase");
     QVERIFY2(runOut.error.isEmpty(), qPrintable(runOut.error));
-    QVERIFY2(runOut.truncated || !runOut.recognition.words.isEmpty(), "expected truncated or completed result during active Run()");
+    QVERIFY(runOut.truncated);
+   }
+
+   // 4. CreateRunOptions allocation failure must fail closed with engine_unavailable.
+   {
+    PaddleOptions::TestHooks hooks;
+    hooks.failRunOptionsCreate = true;
+    PaddleOptions failRunOpts = sharedOpts;
+    failRunOpts.preloadRec = false;
+    failRunOpts.testHooks = &hooks;
+    PaddleEngine failRunEngine(failRunOpts);
+    JobOptions normalJob = multiJobOpts;
+    normalJob.budgetMs = 5000;
+    BackendInput failIn;
+    failIn.image = multiCanvas.greyView();
+    failIn.options = &normalJob;
+    failIn.startedAt = std::chrono::steady_clock::now();
+    const BackendOutput failOut = failRunEngine.recognize(failIn);
+    QCOMPARE(failOut.error, QStringLiteral("engine_unavailable"));
+    QVERIFY(!failOut.truncated);
    }
    // Preload with broken rec model during valid det fails closed cleanly (never hangs/terminates).
    {
@@ -1115,16 +1196,26 @@ private slots:
            "PostProcess:\n  character_dict:\n  - 'a' junk\n",
            // Unsupported escape in double quotes
            "PostProcess:\n  character_dict:\n  - \"\\q\"\n",
-           // Empty entry
+           // Empty entry (with single or extra ASCII separator whitespace, Sol Round 3 #3)
            "PostProcess:\n  character_dict:\n  - \"\"\n",
-           // Bare `-` empty sequence entry (Sol Round 2 #4: must fail closed, not silently truncate)
+           "PostProcess:\n  character_dict:\n  -  \"\"\n",
+           "PostProcess:\n  character_dict:\n  -  ''\n",
+           // Bare `-`, `-\t`, and comment-only sequence entries (Sol Round 2 #4, Round 3 #3)
            "PostProcess:\n  character_dict:\n  - a\n  -\n  - b\n",
-           // Sequence entry with comment only (Sol Round 2 #4: must fail closed, not emit `# comment`)
+           "PostProcess:\n  character_dict:\n  - a\n  -\t\n  - b\n",
            "PostProcess:\n  character_dict:\n  - a\n  - # comment\n  - b\n",
+           "PostProcess:\n  character_dict:\n  - a\n  -  # comment\n  - b\n",
            // Missing character_dict section
            "PostProcess:\n  name: CTCLabelDecode\n",
        }) {
    QVERIFY2(paddle::parseDictionaryYaml(badYaml).isEmpty(), badYaml.constData());
+  }
+  // Extra ASCII whitespace before a valid quoted space still preserves the literal space.
+  {
+   const QStringList spaced = paddle::parseDictionaryYaml("PostProcess:\n  character_dict:\n  -  ' '\n  -  \"A\"\n");
+   QCOMPARE(spaced.size(), 3);
+   QCOMPARE(spaced[1], QStringLiteral(" "));
+   QCOMPARE(spaced[2], QStringLiteral("A"));
   }
 
   // Sol Round 1 #10: Exact equivalence test between reference scalar CTC

@@ -214,8 +214,10 @@ struct Language {QString id,kind,path;qint64 bytes=0;};
 QList<Language> installedLanguages(const QList<DataDirectory>&);
 // The Tesseract identifier for a locale name such as de_DE, or empty.
 QString languageForLocale(const QString& locale);
-// Return the system locale preserving both ISO 15924 script subtags (via
-// QLocale::bcp47Name()) and any POSIX @modifier from LC_ALL/LC_CTYPE/LANG.
+// Return the effective system locale using a single POSIX precedence order
+// (LC_ALL > LC_CTYPE > LC_MESSAGES > LANG), preserving ISO 15924 script
+// subtags and @modifiers together, falling back to QLocale::system() only when
+// none of those variables are set.
 QString systemLocaleName();
 // Shared PaddleOCR Automatic-mode language policy (Sol S5): distinguishes
 // English, neutral C/POSIX, and locales covered by PP-OCRv6 Tiny from uncovered

@@ -430,17 +430,67 @@ private slots:
   QVERIFY(textjob::paddleAutomaticLanguages(QStringLiteral("zh-Hant-CN")).uncoveredLocale);
   QCOMPARE(textjob::paddleAutomaticLanguages(QStringLiteral("zh-Hant-CN")).uncoveredId, QStringLiteral("chi_tra"));
   QVERIFY(textjob::paddleAutomaticLanguages(QStringLiteral("zh_HK")).uncoveredLocale);
-  // systemLocaleName() preserves POSIX @modifiers (such as @cyrillic) alongside script tags.
+  // systemLocaleName() selects one effective POSIX locale (LC_ALL > LC_CTYPE >
+  // LC_MESSAGES > LANG) preserving base language, script, and @modifier together
+  // (Sol Round 2 #2, Round 3 #1).
   {
    const QByteArray prevLcAll = qgetenv("LC_ALL");
-   qputenv("LC_ALL", "uz_UZ.UTF-8@cyrillic");
+   const QByteArray prevLcCtype = qgetenv("LC_CTYPE");
+   const QByteArray prevLcMessages = qgetenv("LC_MESSAGES");
+   const QByteArray prevLang = qgetenv("LANG");
    const auto restore = qScopeGuard([&] {
-    if (prevLcAll.isNull()) qunsetenv("LC_ALL");
-    else qputenv("LC_ALL", prevLcAll);
+    auto putOrUnset = [](const char* key, const QByteArray& val) {
+     if (val.isNull()) qunsetenv(key);
+     else qputenv(key, val);
+    };
+    putOrUnset("LC_ALL", prevLcAll);
+    putOrUnset("LC_CTYPE", prevLcCtype);
+    putOrUnset("LC_MESSAGES", prevLcMessages);
+    putOrUnset("LANG", prevLang);
    });
-   const QString sysLoc = textjob::systemLocaleName();
-   QVERIFY2(sysLoc.contains(QLatin1String("@cyrillic")), qPrintable(sysLoc));
-   QVERIFY(textjob::paddleAutomaticLanguages(sysLoc).uncoveredLocale);
+   auto clearAll = [] {
+    qunsetenv("LC_ALL");
+    qunsetenv("LC_CTYPE");
+    qunsetenv("LC_MESSAGES");
+    qunsetenv("LANG");
+   };
+
+   // 1. LC_ALL overrides all other categories and preserves @modifier.
+   clearAll();
+   qputenv("LC_ALL", "uz_UZ.UTF-8@cyrillic");
+   qputenv("LC_CTYPE", "de_DE.UTF-8");
+   qputenv("LC_MESSAGES", "en_US.UTF-8");
+   qputenv("LANG", "en_US.UTF-8");
+   QCOMPARE(textjob::systemLocaleName(), QStringLiteral("uz_UZ.UTF-8@cyrillic"));
+   QVERIFY(textjob::paddleAutomaticLanguages(textjob::systemLocaleName()).uncoveredLocale);
+
+   // 2. Mixed categories: LC_CTYPE=ms_Arab_MY.UTF-8 + LC_MESSAGES=ms_MY.UTF-8
+   //    must preserve the Arab script instead of collapsing to Latin `ms`.
+   clearAll();
+   qputenv("LC_CTYPE", "ms_Arab_MY.UTF-8");
+   qputenv("LC_MESSAGES", "ms_MY.UTF-8");
+   qputenv("LANG", "en_US.UTF-8");
+   const QString mixedArab = textjob::systemLocaleName();
+   QCOMPARE(mixedArab, QStringLiteral("ms_Arab_MY.UTF-8"));
+   QVERIFY(textjob::paddleAutomaticLanguages(mixedArab).uncoveredLocale);
+
+   // 3. LC_MESSAGES wins over LANG when LC_ALL/LC_CTYPE are unset and preserves script.
+   clearAll();
+   qputenv("LC_MESSAGES", "zh_Hant_CN.UTF-8");
+   qputenv("LANG", "zh_CN.UTF-8");
+   const QString mixedHant = textjob::systemLocaleName();
+   QCOMPARE(mixedHant, QStringLiteral("zh_Hant_CN.UTF-8"));
+   const auto hantAuto = textjob::paddleAutomaticLanguages(mixedHant);
+   QVERIFY(hantAuto.uncoveredLocale);
+   QCOMPARE(hantAuto.uncoveredId, QStringLiteral("chi_tra"));
+
+   // 4. LANG applies when higher categories are unset.
+   clearAll();
+   qputenv("LANG", "de_DE.UTF-8");
+   QCOMPARE(textjob::systemLocaleName(), QStringLiteral("de_DE.UTF-8"));
+   const auto deuAuto = textjob::paddleAutomaticLanguages(textjob::systemLocaleName());
+   QVERIFY(!deuAuto.uncoveredLocale);
+   QCOMPARE(deuAuto.languages, QStringList({QStringLiteral("deu"), QStringLiteral("eng")}));
   }
   // Covered locales with neutral modifiers or Simplified Chinese script stay covered.
   QVERIFY(!textjob::paddleAutomaticLanguages(QStringLiteral("de_DE@euro")).uncoveredLocale);

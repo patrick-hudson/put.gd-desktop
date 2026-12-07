@@ -154,9 +154,10 @@ class Run(unittest.TestCase):
             mdir2.mkdir()
             (mdir2 / 'rec.onnx').write_bytes(b'v5-en')
 
-            def make_args(engine=None, model_dir=None, detect=False):
-                return types.SimpleNamespace(engine=engine, model_dir=model_dir, build_json=str(bjson),
-                                             data=[], detect=detect, oracle_only=False)
+            def make_args(engine=None, model_dir=None, data=None, detect=False, oracle_only=False):
+                return types.SimpleNamespace(driver='/bin/true', helper='/bin/true', engine=engine,
+                                             model_dir=model_dir, build_json=str(bjson),
+                                             data=list(data or []), detect=detect, oracle_only=oracle_only)
 
             # First write succeeds, identical resume succeeds.
             id_paddle = fuzz.campaign_identity(make_args('paddle', str(mdir1)))
@@ -164,13 +165,40 @@ class Run(unittest.TestCase):
             fuzz.ensure_campaign_identity(out, fuzz.campaign_identity(make_args('paddle', str(mdir1))))
 
             # Different engine, different model dir, or mutated model bytes are refused.
+            d_fallback = root / 'tess_fallback'
+            d_fallback.mkdir()
+            (d_fallback / 'eng.traineddata').write_bytes(b'eng')
             with self.assertRaises(SystemExit):
-                fuzz.ensure_campaign_identity(out, fuzz.campaign_identity(make_args(None, None)))
+                fuzz.ensure_campaign_identity(out, fuzz.campaign_identity(make_args(None, None, data=[str(d_fallback)])))
             with self.assertRaises(SystemExit):
                 fuzz.ensure_campaign_identity(out, fuzz.campaign_identity(make_args('paddle', str(mdir2))))
             (mdir1 / 'rec.onnx').write_bytes(b'mutated')
             with self.assertRaises(SystemExit):
                 fuzz.ensure_campaign_identity(out, fuzz.campaign_identity(make_args('paddle', str(mdir1))))
+
+            # Omitted or relative --data / --model-dir are refused up front so
+            # campaign_identity() and driver_command() can never diverge (Sol Round 3 #2).
+            with self.assertRaises(SystemExit):
+                fuzz.campaign_identity(make_args(None, None, data=[]))
+            with self.assertRaises(SystemExit):
+                fuzz.campaign_identity(make_args(None, None, data=['relative/tessdata']))
+            with self.assertRaises(SystemExit):
+                fuzz.campaign_identity(make_args('paddle', None))
+            with self.assertRaises(SystemExit):
+                fuzz.campaign_identity(make_args('paddle', 'relative/model'))
+            # --oracle-only still succeeds without --data or --model-dir.
+            oracle_id = fuzz.campaign_identity(make_args(None, None, data=[], oracle_only=True))
+            self.assertTrue(oracle_id['oracleOnly'])
+
+            # Path aliases (e.g. via symlink) resolve identically for both
+            # campaign_identity() and driver_command().
+            d_alias = root / 'tess_alias'
+            d_alias.symlink_to(d_fallback)
+            alias_args = make_args(None, None, data=[str(d_alias)])
+            alias_id = fuzz.campaign_identity(alias_args)
+            alias_cmd = fuzz.driver_command(alias_args)
+            self.assertEqual(alias_id['data'][0][0], str(d_fallback.resolve()))
+            self.assertIn(str(d_fallback.resolve()), alias_cmd)
 
             # Legacy output dir containing shards but no campaign.json is also refused.
             legacy = root / 'legacy'
@@ -189,17 +217,14 @@ class Run(unittest.TestCase):
             (d2 / 'eng.traineddata').write_bytes(b'eng-v2')
             tess_out = root / 'tess_results'
             tess_out.mkdir()
-            id_12 = fuzz.campaign_identity(types.SimpleNamespace(engine=None, model_dir=None, build_json=str(bjson),
-                                                                 data=[str(d1), str(d2)], detect=False, oracle_only=False))
-            id_21 = fuzz.campaign_identity(types.SimpleNamespace(engine=None, model_dir=None, build_json=str(bjson),
-                                                                 data=[str(d2), str(d1)], detect=False, oracle_only=False))
+            id_12 = fuzz.campaign_identity(make_args(None, None, data=[str(d1), str(d2)]))
+            id_21 = fuzz.campaign_identity(make_args(None, None, data=[str(d2), str(d1)]))
             self.assertNotEqual(id_12, id_21)
             fuzz.ensure_campaign_identity(tess_out, id_12)
             with self.assertRaises(SystemExit):
                 fuzz.ensure_campaign_identity(tess_out, id_21)
             (d1 / 'eng.traineddata').write_bytes(b'eng-v1-mutated')
-            id_12_mut = fuzz.campaign_identity(types.SimpleNamespace(engine=None, model_dir=None, build_json=str(bjson),
-                                                                     data=[str(d1), str(d2)], detect=False, oracle_only=False))
+            id_12_mut = fuzz.campaign_identity(make_args(None, None, data=[str(d1), str(d2)]))
             with self.assertRaises(SystemExit):
                 fuzz.ensure_campaign_identity(tess_out, id_12_mut)
         self.assertEqual(fuzz.safe_name('a1'), 'a1')

@@ -1005,7 +1005,11 @@ QStringList parseDictionaryYaml(const QByteArray& bytes) {
   // terminating or silently shifting class indices (Sol Round 1 #7, Round 2 #4).
   if (!rest.startsWith("- ")) return {};
 
-  const QByteArrayView rawVal = rest.sliced(2);
+  // Strip extra ASCII horizontal separator whitespace after `- ` before
+  // interpreting the scalar (leaving non-ASCII whitespace like U+3000 intact)
+  // so `-  ""`, `-  ''`, and `-  # comment` fail closed (Sol Round 3 #3).
+  QByteArrayView rawVal = rest.sliced(2);
+  while (!rawVal.isEmpty() && (rawVal.front() == ' ' || rawVal.front() == '\t')) rawVal = rawVal.sliced(1);
   const QByteArrayView trimmedVal = rtrimAscii(rawVal);
   if (trimmedVal.isEmpty()) return {};
 
@@ -2067,6 +2071,10 @@ std::unique_ptr<PaddleEngine::WarmState> PaddleEngine::prepareWarmState(const st
   return st;
  }
  if (isCancelled(cancel)) return st;
+ if (options_.testHooks && options_.testHooks->onWarmBeforeDetSession) {
+  options_.testHooks->onWarmBeforeDetSession(cancel);
+  if (isCancelled(cancel)) return st;
+ }
  st->detSession = createOrtSessionFromBytes(api, st->ortCtx.env.get(), detBytes, st->modelNames.detIsOrt,
                                             st->workerCount, st->ortCtx.useEnvAllocator,
                                             /*enableMemPattern=*/true, /*allowSpinning=*/true);
@@ -2269,6 +2277,10 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
    return rec;
   }
   if (isCancelled(cancel)) return rec;
+  if (options_.testHooks && options_.testHooks->onRecPreloadBeforeSession) {
+   options_.testHooks->onRecPreloadBeforeSession(cancel);
+   if (isCancelled(cancel)) return rec;
+  }
   const qint64 recFileBytes = qint64(recBytes.size());
   rec.useSharedSession = workerCount > 1 &&
                          options_.sharedRecMaxModelBytes > 0 &&
@@ -2391,7 +2403,8 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
    RunOptionsPtr runOpts;
    {
     OrtRunOptions* rawRun = nullptr;
-    if (!checkStatus(api, api->CreateRunOptions(&rawRun)) || !rawRun) {
+    if ((options_.testHooks && options_.testHooks->failRunOptionsCreate) ||
+        !checkStatus(api, api->CreateRunOptions(&rawRun)) || !rawRun) {
      out.error = QStringLiteral("engine_unavailable");
      return out;
     }
@@ -2413,6 +2426,9 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
     if (jobOpts.budgetMs > 0 && !detWatch.armed()) {
      out.error = QStringLiteral("engine_unavailable");
      return out;
+    }
+    if (options_.testHooks && options_.testHooks->onBeforeDetRun) {
+     options_.testHooks->onBeforeDetRun(&detTimedOut);
     }
     detRunOk = checkStatus(api, api->Run(warm->detSession.get(), runOpts.get(), inNames, inVals, 1, outNames, 1, &rawOutVal)) && rawOutVal;
    }
@@ -2562,7 +2578,8 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
   RunOptionsPtr probeRunOpts;
   {
    OrtRunOptions* rawRun = nullptr;
-   if (!checkStatus(api, api->CreateRunOptions(&rawRun)) || !rawRun) {
+   if ((options_.testHooks && options_.testHooks->failRunOptionsCreate) ||
+       !checkStatus(api, api->CreateRunOptions(&rawRun)) || !rawRun) {
     out.error = QStringLiteral("engine_unavailable");
     return out;
    }
@@ -2774,7 +2791,8 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
   std::vector<RunOptionsPtr> workerRunOpts(static_cast<size_t>(numWorkers));
   for (int w = 0; w < numWorkers; ++w) {
    OrtRunOptions* rawRun = nullptr;
-   if (!checkStatus(api, api->CreateRunOptions(&rawRun)) || !rawRun) {
+   if ((options_.testHooks && options_.testHooks->failRunOptionsCreate) ||
+       !checkStatus(api, api->CreateRunOptions(&rawRun)) || !rawRun) {
     out.error = QStringLiteral("engine_unavailable");
     return out;
    }
@@ -2886,7 +2904,8 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
   RunOptionsPtr runOpts;
   {
    OrtRunOptions* rawRun = nullptr;
-   if (!checkStatus(api, api->CreateRunOptions(&rawRun)) || !rawRun) {
+   if ((options_.testHooks && options_.testHooks->failRunOptionsCreate) ||
+       !checkStatus(api, api->CreateRunOptions(&rawRun)) || !rawRun) {
     out.error = QStringLiteral("engine_unavailable");
     return out;
    }

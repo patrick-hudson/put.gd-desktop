@@ -394,22 +394,17 @@ QString languageForLocale(const QString& locale){
  return {};
 }
 QString systemLocaleName(){
- // Prefer POSIX LC_ALL / LC_CTYPE / LANG when set so explicit @modifiers
- // (e.g. uz_UZ@cyrillic) and script tags stay intact; otherwise combine
- // QLocale::system().bcp47Name() (which retains ISO 15924 scripts like
- // zh-Hant-CN that QLocale::name() omits) with any @modifier.
+ // Resolve a single effective POSIX locale using one consistent precedence
+ // order (LC_ALL > LC_CTYPE > LC_MESSAGES > LANG) so base language, script,
+ // territory, and @modifier always come from the same category instead of
+ // mixing Qt's system locale with a different environment variable (Sol Round 3 #1).
+ for(const char* var:{"LC_ALL","LC_CTYPE","LC_MESSAGES","LANG"}){
+  const QString envVal=qEnvironmentVariable(var).trimmed();
+  if(!envVal.isEmpty())return envVal;
+ }
  const auto sys=QLocale::system();
  QString base=sys.bcp47Name().trimmed();
  if(base.isEmpty())base=sys.name().trimmed();
- for(const char* var:{"LC_ALL","LC_CTYPE","LANG"}){
-  const QString envVal=qEnvironmentVariable(var).trimmed();
-  if(envVal.isEmpty())continue;
-  if(envVal.contains('@')){
-   const QString mod=envVal.section('@',1).section('.',0,0).trimmed();
-   if(!mod.isEmpty()&&!base.contains('@'))base+=QLatin1Char('@')+mod;
-  }
-  break;
- }
  return base;
 }
 PaddleAutomaticLanguages paddleAutomaticLanguages(const QString& locale){
