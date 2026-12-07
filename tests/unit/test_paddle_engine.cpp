@@ -9,6 +9,7 @@
 #include "ocr/Recognize.h"
 #include "ocr/Words.h"
 #include "../fixtures/ocr/PaddleTestModels.h"
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
@@ -848,6 +849,40 @@ private slots:
    for (const auto& w : maskedOut.recognition.words) maskedTexts.append(w.text);
    QVERIFY2(maskedTexts.contains(QStringLiteral("HI")), qPrintable(maskedTexts.join(QLatin1Char(','))));
    QVERIFY2(!maskedTexts.contains(QStringLiteral("O")), qPrintable(maskedTexts.join(QLatin1Char(','))));
+  }
+
+  // Sol S1: requirePinnedManifest verifies the exact bytes handed to inference,
+  // rejects same-size corruption, and ignores alternative `.ort` files in the directory.
+  {
+   const auto pinFor = [&](const QString& name) -> PinnedModelFile {
+    QFile f(QDir(modelDir).filePath(name));
+    if (!f.open(QIODevice::ReadOnly)) return {};
+    const QByteArray bytes = f.readAll();
+    return {name, bytes.size(), QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex())};
+   };
+   // Plant an unexpected det.ort alongside det.onnx: pinned mode must ignore it and use det.onnx.
+   {
+    QFile rogue(QDir(modelDir).filePath(QStringLiteral("det.ort")));
+    QVERIFY(rogue.open(QIODevice::WriteOnly));
+    rogue.write("not-an-ort-model");
+   }
+   PaddleOptions pinnedOpts = opts;
+   pinnedOpts.requirePinnedManifest = true;
+   pinnedOpts.expectedDet = pinFor(QStringLiteral("det.onnx"));
+   pinnedOpts.expectedRec = pinFor(QStringLiteral("rec.onnx"));
+   pinnedOpts.expectedDict = pinFor(QStringLiteral("ppocrv5_en_dict.txt"));
+   PaddleEngine pinnedEngine(pinnedOpts);
+   const JobResult pinOk = recognizeImage(canvas.greyView(), jobOpts, &pinnedEngine);
+   QVERIFY2(pinOk.error.isEmpty(), qPrintable(pinOk.error));
+   QVERIFY2(pinOk.text.contains(QStringLiteral("HI")), qPrintable(pinOk.text));
+
+   // Same-size corruption (flip one byte in expectedDet digest) must fail closed.
+   PaddleOptions badPin = pinnedOpts;
+   badPin.expectedDet.sha256[0] = (badPin.expectedDet.sha256[0] == QLatin1Char('0')) ? QLatin1Char('1') : QLatin1Char('0');
+   PaddleEngine tamperedEngine(badPin);
+   const JobResult pinFail = recognizeImage(canvas.greyView(), jobOpts, &tamperedEngine);
+   QCOMPARE(pinFail.error, QStringLiteral("engine_unavailable"));
+   QVERIFY(QFile::remove(QDir(modelDir).filePath(QStringLiteral("det.ort"))));
   }
  }
 };

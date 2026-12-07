@@ -76,9 +76,9 @@ private slots:
    const QUrl url(f.url);
    QVERIFY(url.isValid());
    QCOMPARE(url.scheme(), QStringLiteral("https"));
-   // Commit-pinned URLs never point to mutable refs/heads/main or /resolve/main/.
-   QVERIFY2(!f.url.contains("/resolve/main/"), qPrintable(f.url));
-   QVERIFY2(!f.url.contains("/refs/heads/"), qPrintable(f.url));
+   // Commit-pinned URLs must carry a full 40-hex commit SHA (never mutable branches like main/master).
+   const QRegularExpression commitPinned(QStringLiteral("/(?:resolve|PaddleOCR)/[0-9a-f]{40}/"));
+   QVERIFY2(commitPinned.match(f.url).hasMatch(), qPrintable(f.url));
    QVERIFY(f.bytes > 0);
    QVERIFY2(hex64.match(f.sha256).hasMatch(), qPrintable(f.sha256));
    sum += f.bytes;
@@ -181,47 +181,66 @@ private slots:
 
  void cleanStaleStagingAndRemoveRespectSymlinks() {
   QTemporaryDir root;
+  const auto pack = syntheticPack();
   const auto dir = root.filePath("models/paddleocr");
   writeSyntheticFiles(dir);
 
-  // Create a stale staging directory and a stray .part file.
-  const auto stage = QDir(dir).filePath(QString::fromLatin1(paddleModel::stagingPrefix) + "stale123");
-  QVERIFY(QDir().mkpath(stage));
+  // Create a put.gd-owned stale staging directory in parent AND a stray non-owned `.part` file inside dir.
+  const auto parentStage = root.filePath(QStringLiteral("models/") + QString::fromLatin1(paddleModel::stagingPrefix) + "paddleocr-stale123");
+  QVERIFY(QDir().mkpath(parentStage));
   {
-   QFile f(QDir(stage).filePath("det.onnx.part"));
+   QFile f(QDir(parentStage).filePath("det.onnx.part"));
    QVERIFY(f.open(QIODevice::WriteOnly));
    f.write("partial");
   }
+  const auto legacyStage = QDir(dir).filePath(QString::fromLatin1(paddleModel::stagingPrefix) + "legacy999");
+  QVERIFY(QDir().mkpath(legacyStage));
   {
-   QFile f(QDir(dir).filePath("rec.onnx.part"));
+   QFile f(QDir(legacyStage).filePath("rec.onnx.part"));
    QVERIFY(f.open(QIODevice::WriteOnly));
    f.write("partial");
+  }
+  // Sol S4: arbitrary user `.part` file must NEVER be deleted by cleanStaleStaging.
+  const auto userPart = QDir(dir).filePath("user-notes.part");
+  {
+   QFile f(userPart);
+   QVERIFY(f.open(QIODevice::WriteOnly));
+   f.write("keep-this-file");
   }
 
-  paddleModel::cleanStaleStaging(dir);
-  QVERIFY(!QFileInfo::exists(stage));
-  QVERIFY(!QFileInfo::exists(QDir(dir).filePath("rec.onnx.part")));
+  paddleModel::cleanStaleStaging(dir, pack);
+  QVERIFY(!QFileInfo::exists(parentStage));
+  QVERIFY(!QFileInfo::exists(legacyStage));
+  QVERIFY(QFileInfo::exists(userPart));
   QVERIFY(QFileInfo::exists(QDir(dir).filePath("det.onnx")));
+
+  // Sol S4: remove() refuses when unexpected user files exist inside the model folder, preserving everything.
+  Error err;
+  QVERIFY(!paddleModel::remove(dir, err, nullptr, pack));
+  QCOMPARE(err.code, QStringLiteral("ocr_model_unsafe"));
+  QVERIFY(QFileInfo::exists(userPart));
+  QVERIFY(QFileInfo::exists(QDir(dir).filePath("det.onnx")));
+  QVERIFY(QFile::remove(userPart));
 
   // Refuses to remove a symlinked directory, leaving target intact.
   const auto linkedDir = root.filePath("symlink-target");
   QCOMPARE(::symlink(QFile::encodeName(dir).constData(), QFile::encodeName(linkedDir).constData()), 0);
-  Error err;
-  QVERIFY(!paddleModel::remove(linkedDir, err));
+  err = {};
+  QVERIFY(!paddleModel::remove(linkedDir, err, nullptr, pack));
   QCOMPARE(err.code, QStringLiteral("ocr_model_unsafe"));
   QVERIFY(QFileInfo::exists(QDir(dir).filePath("det.onnx")));
 
-  // Removes real directory cleanly.
+  // Removes real directory cleanly when it contains only manifest-owned files.
   bool existed = false;
   err = {};
-  QVERIFY(paddleModel::remove(dir, err, &existed));
+  QVERIFY(paddleModel::remove(dir, err, &existed, pack));
   QVERIFY(!err);
   QVERIFY(existed);
   QVERIFY(!QFileInfo::exists(dir));
 
   // Removing already-absent directory succeeds with existed == false.
   existed = true;
-  QVERIFY(paddleModel::remove(dir, err, &existed));
+  QVERIFY(paddleModel::remove(dir, err, &existed, pack));
   QVERIFY(!err);
   QVERIFY(!existed);
  }

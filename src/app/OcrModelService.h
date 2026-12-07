@@ -2,6 +2,7 @@
 #include "core/Error.h"
 #include "core/PaddleModel.h"
 #include "core/SettingsService.h"
+#include <QElapsedTimer>
 #include <QJsonObject>
 #include <QList>
 #include <QObject>
@@ -59,15 +60,16 @@ public:
 
  // Test seams.
  void setProgram(QString program, QStringList prefix = {}) { cliProgram_ = std::move(program); prefix_ = std::move(prefix); }
- void setModelDirectory(QString directory) { modelDir_ = std::move(directory); verifiedOnDisk_ = false; }
- void setPack(paddleModel::Pack pack) { pack_ = std::move(pack); verifiedOnDisk_ = false; }
+ void setModelDirectory(QString directory) { modelDir_ = std::move(directory); verifiedStamps_.clear(); }
+ void setPack(paddleModel::Pack pack) { pack_ = std::move(pack); verifiedStamps_.clear(); }
  void setOrtStatusForTesting(bool available, QString version = {}, QString error = {});
 
 signals:
  void changed();
 
 private:
- void probeOrt();
+ void probeOrt(bool force = false, std::function<void()> onDone = {});
+ void finishOrtProbe(bool available, QString version, QString error);
  void handleDownloadLine(const QByteArray& line);
  void finishDownload(const QByteArray& lastLine, const Error& fallbackError);
  QJsonObject buildStatus(const paddleModel::Status& modelStatus) const;
@@ -82,7 +84,10 @@ private:
 
  QPointer<QProcess> ortProbe_;
  QTimer ortProbeDeadline_;
+ QElapsedTimer lastOrtProbe_;
+ QList<std::function<void()>> ortProbeWaiters_;
  bool ortProbed_ = false;
+ bool ortTestingOverride_ = false;
  bool ortAvailable_ = false;
  QString ortVersion_;
  QString ortError_;
@@ -93,7 +98,7 @@ private:
  bool cancelling_ = false;
  QList<JsonReply> cancelReplies_;
  QJsonObject download_;
- mutable bool verifiedOnDisk_ = false;
+ mutable QList<paddleModel::FileStamp> verifiedStamps_;
 
  std::function<QString()> busy_;
  std::function<void(std::function<void()>, std::function<void()>)> background_;

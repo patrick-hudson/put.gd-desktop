@@ -472,6 +472,20 @@ private slots:
   QCOMPARE(seen.modelDirectory,QStringLiteral("/tmp/synthetic-paddle-model"));
   QCOMPARE(text.details()["engine"].toObject()["name"].toString(),QStringLiteral("paddle"));
   QCOMPARE(text.languagesSkipped(),QStringList({QStringLiteral("deu")}));
+
+  // Sol S5: Automatic language mode on a non-English desktop locale passes
+  // {localeLang, "eng"} so PaddleEngine reports the uncovered locale in
+  // languagesSkipped and sensitive checks never report false-clean.
+  editor::EditDocument doc2(capture());EditorTextRecognition autoText(doc2);
+  autoText.setEngine(QStringLiteral("paddle"),QStringLiteral("/tmp/synthetic-paddle-model"));
+  autoText.setLocaleForTesting(QStringLiteral("de_DE"));
+  textjob::Options autoSeen;
+  autoText.setRunner([&](const QImage&,const textjob::Options& opts,Error&,TextJob::Cancel){
+   autoSeen=opts;auto r=found();r.languagesUsed={QStringLiteral("eng")};r.languagesSkipped={QStringLiteral("deu")};return r;
+  });
+  autoText.start();PUTGD_TRY_VERIFY(done(autoText));
+  QCOMPARE(autoSeen.languages,QStringList({QStringLiteral("deu"),QStringLiteral("eng")}));
+  QCOMPARE(autoText.languagesSkipped(),QStringList({QStringLiteral("deu")}));
  }
 };
 QTEST_MAIN(EditorTextTest)

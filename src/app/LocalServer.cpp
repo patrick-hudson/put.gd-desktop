@@ -466,33 +466,28 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  if(method=="text.status") {
   if(!fields(p,{},{"verify"})||(p.contains("verify")&&!p["verify"].isBool())){reply(invalid(),{});return;}
   const bool verify=p["verify"].toBool(false);
-  auto mergeCaps=[this](QJsonObject paddleStatus){
-   auto caps=operations_.capabilities()["text"].toObject();
-   caps["paddle"]=paddleStatus;
-   if(caps["engine"]==QLatin1String("paddle")&&caps["error"].toObject()["code"]!=QLatin1String("text_helper_missing")&&caps["error"].toObject()["code"]!=QLatin1String("helper_sandbox_unavailable")){
-    const bool ready=paddleStatus["available"].toBool();
-    caps["available"]=ready;
-    if(ready)caps.remove("error");
-   }
-   return caps;
-  };
   if(ocrModels_){
    QPointer<LocalServer> guarded(this);
-   ocrModels_->inspectStatus(verify,[guarded,mergeCaps,reply=std::move(reply)](Error error,QJsonObject paddleStatus){
+   ocrModels_->inspectStatus(verify,[guarded,reply=std::move(reply)](Error error,QJsonObject paddleStatus){
     if(error||!guarded){reply(error,{});return;}
-    reply({},mergeCaps(std::move(paddleStatus)));
+    reply({},guarded->operations_.textCapabilities(paddleStatus));
    });
    return;
   }
-  auto caps=operations_.capabilities()["text"].toObject();
   if(verify){
-   auto paddle=caps["paddle"].toObject();
    const auto verified=paddleModel::inspect(paddleModel::defaultDirectory(),true);
-   paddle["model"]=verified.toJson();
-   paddle["available"]=paddle["ort"].toObject()["available"].toBool()&&verified.installed;
-   caps["paddle"]=paddle;
+   const bool ortOk=paddleModel::ortLibraryPresent();
+   const QJsonObject paddle{
+    {"engine",settings_.snapshot().textRecognitionEngine},
+    {"available",ortOk&&verified.installed},
+    {"pack",paddleModel::defaultPack().toJson()},
+    {"ort",QJsonObject{{"available",ortOk},{"probed",false},{"hint",paddleModel::ortInstallHint()}}},
+    {"model",verified.toJson()},
+    {"download",QJsonObject{{"state","idle"},{"running",false},{"bytes",0},{"total",double(verified.totalBytes)}}},
+   };
+   reply({},operations_.textCapabilities(paddle));return;
   }
-  reply({},caps);return;
+  reply({},operations_.textCapabilities());return;
  }
  if(method=="text.downloadModel"||method=="text.cancelModelDownload"||method=="text.deleteModel") {
   if(!p.isEmpty()){reply(invalid(),{});return;}

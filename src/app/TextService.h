@@ -108,7 +108,8 @@ public:
  void cancel(const QString& operationId,JsonReply);
  // The capabilities `text` block: the backend's report and availability per source.
  // sourceErrors names the sources this desktop cannot read, with the adapter's error.
- QJsonObject capabilities(const QHash<QString,Error>& sourceErrors={}) const;
+ // paddleOverride injects an async/verified PaddleOCR status (Sol S6).
+ QJsonObject capabilities(const QHash<QString,Error>& sourceErrors={},const QJsonObject& paddleOverride={}) const;
  bool active() const {return !id_.isEmpty();}
  QString activeId() const {return id_;}
  void shutdown();

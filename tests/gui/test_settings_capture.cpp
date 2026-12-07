@@ -541,6 +541,37 @@ private slots:
   fixture.session.refreshSnapshot();
   PUTGD_TRY_VERIFY(langNote->isVisible());
   QVERIFY(langNote->text().contains("English"));
+
+  // Sol S5: Automatic mode on a German desktop with German installed shows
+  // "Automatic: German (deu), then English (eng)" for Tesseract, but updates to
+  // "Automatic: English (eng)" and shows the non-English warning for PaddleOCR.
+  prefs.remove("textRecognitionLanguages");doc["preferences"]=prefs;
+  QVERIFY(service.save(doc,service.revision()));
+  {
+   auto diag=fixture.session.diagnostics();
+   auto caps=diag["capabilities"].toObject();
+   auto text=caps["text"].toObject();
+   text["languages"]=QJsonArray{
+    QJsonObject{{"id","deu"},{"kind","system"},{"bytes",1000}},
+    QJsonObject{{"id","eng"},{"kind","system"},{"bytes",1000}},
+   };
+   caps["text"]=text;
+   diag["capabilities"]=caps;
+   fixture.session.applySnapshot(QJsonObject{
+    {"settings",QJsonObject{{"document",service.document()},{"metadata",service.metadata()}}},
+    {"diagnostics",diag},
+   });
+  }
+  settings->setLocaleForTesting(QStringLiteral("de_DE"));
+  auto* firstLang=window.findChild<QComboBox*>("textRecognitionLanguage1");QVERIFY(firstLang);
+  // PaddleOCR active -> Automatic must say English only, and note must warn German isn't covered.
+  QCOMPARE(firstLang->itemText(0),QStringLiteral("Automatic: English (eng)"));
+  PUTGD_TRY_VERIFY(langNote->isVisible());
+  QVERIFY(langNote->text().contains("German"));
+  // Switch back to Tesseract -> Automatic includes German and Paddle note hides.
+  engine->setCurrentIndex(engine->findData("tesseract"));
+  PUTGD_TRY_COMPARE(firstLang->itemText(0),QStringLiteral("Automatic: German (deu), then English (eng)"));
+  PUTGD_TRY_VERIFY(!langNote->isVisible());
  }
 };
 QTEST_MAIN(SettingsGui)

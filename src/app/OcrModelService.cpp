@@ -68,16 +68,17 @@ OcrModelService::~OcrModelService() {
    downloader_->kill();
    downloader_->waitForFinished(1000);
   }
-  paddleModel::cleanStaleStaging(modelDir_);
+  paddleModel::cleanStaleStaging(modelDir_, pack_);
  }
 }
 
 void OcrModelService::start() {
- paddleModel::cleanStaleStaging(modelDir_);
- probeOrt();
+ paddleModel::cleanStaleStaging(modelDir_, pack_);
+ probeOrt(false);
 }
 
 void OcrModelService::setOrtStatusForTesting(bool available, QString version, QString error) {
+ ortTestingOverride_ = true;
  ortProbed_ = true;
  ortAvailable_ = available;
  ortVersion_ = std::move(version);
@@ -90,18 +91,47 @@ bool OcrModelService::ortAvailable() const {
  return paddleModel::ortLibraryPresent(QFileInfo(ocrHelperPath_).absolutePath());
 }
 
-void OcrModelService::probeOrt() {
- if (ortProbe_ || ortProbed_) return;
+void OcrModelService::finishOrtProbe(bool available, QString version, QString error) {
+ const bool changedState = !ortProbed_ || ortAvailable_ != available || ortVersion_ != version || ortError_ != error;
+ ortProbed_ = true;
+ ortAvailable_ = available;
+ ortVersion_ = std::move(version);
+ ortError_ = std::move(error);
+ lastOrtProbe_.restart();
+ if (changedState) emit changed();
+ const auto waiters = std::exchange(ortProbeWaiters_, {});
+ for (const auto& fn : waiters) {
+  if (fn) fn();
+ }
+}
+
+void OcrModelService::probeOrt(bool force, std::function<void()> onDone) {
+ if (ortTestingOverride_) {
+  if (onDone) onDone();
+  return;
+ }
+ if (ortProbe_) {
+  if (onDone) ortProbeWaiters_.append(std::move(onDone));
+  return;
+ }
+ if (ortProbed_ && !force) {
+  if (onDone) onDone();
+  return;
+ }
+ if (onDone) ortProbeWaiters_.append(std::move(onDone));
  const QFileInfo helper(ocrHelperPath_);
  if (!helper.isFile() || !helper.isExecutable()) {
-  ortProbed_ = true;
-  ortAvailable_ = false;
-  ortError_ = QStringLiteral("text_helper_missing");
+  finishOrtProbe(false, {}, QStringLiteral("text_helper_missing"));
   return;
  }
  auto* proc = new QProcess(this);
  ortProbe_ = proc;
  proc->setProcessChannelMode(QProcess::SeparateChannels);
+ // Match TextJob's cleared runtime environment so probe and recognition agree (Sol S8).
+ QProcessEnvironment env;
+ env.insert(QStringLiteral("OMP_THREAD_LIMIT"), QStringLiteral("1"));
+ env.insert(QStringLiteral("LC_ALL"), QStringLiteral("C.UTF-8"));
+ proc->setProcessEnvironment(env);
  auto output = std::make_shared<QByteArray>();
  connect(proc, &QProcess::readyReadStandardOutput, proc, [proc, output] {
   *output += proc->readAllStandardOutput();
@@ -112,10 +142,7 @@ void OcrModelService::probeOrt() {
   ortProbeDeadline_.stop();
   ortProbe_ = nullptr;
   proc->deleteLater();
-  ortProbed_ = true;
-  ortAvailable_ = false;
-  ortError_ = QStringLiteral("probe_failed");
-  emit changed();
+  finishOrtProbe(false, {}, QStringLiteral("probe_failed"));
  });
  connect(proc, &QProcess::finished, this, [this, proc, output](int, QProcess::ExitStatus) {
   if (ortProbe_ != proc) return;
@@ -124,11 +151,10 @@ void OcrModelService::probeOrt() {
   ortProbe_ = nullptr;
   proc->deleteLater();
   const auto obj = QJsonDocument::fromJson(output->trimmed()).object();
-  ortProbed_ = true;
-  ortAvailable_ = obj[QStringLiteral("available")].toBool(false);
-  ortVersion_ = obj[QStringLiteral("version")].toString();
-  ortError_ = ortAvailable_ ? QString() : obj[QStringLiteral("error")].toString(QStringLiteral("ort_unavailable"));
-  emit changed();
+  const bool avail = obj[QStringLiteral("available")].toBool(false);
+  const QString ver = obj[QStringLiteral("version")].toString();
+  const QString err = avail ? QString() : obj[QStringLiteral("error")].toString(QStringLiteral("ort_unavailable"));
+  finishOrtProbe(avail, ver, err);
  });
  ortProbeDeadline_.start();
  proc->start(ocrHelperPath_, {QStringLiteral("--ort-probe")}, QIODevice::ReadOnly);
@@ -146,8 +172,14 @@ QJsonObject OcrModelService::downloadJson() const {
 QJsonObject OcrModelService::buildStatus(const paddleModel::Status& modelStatus) const {
  const bool ortOk = ortAvailable();
  auto modelObj = modelStatus.toJson();
- if (modelStatus.installed && (modelStatus.verified || verifiedOnDisk_)) {
+ // Never carry verified:true across file modifications: require either a fresh
+ // hash check or an exact per-file (dev, ino, size, mtime, ctime) match (Sol S1).
+ const bool stampMatch = !verifiedStamps_.isEmpty() && modelStatus.stamps == verifiedStamps_;
+ if (modelStatus.installed && (modelStatus.verified || stampMatch)) {
   modelObj[QStringLiteral("verified")] = true;
+ } else {
+  modelObj[QStringLiteral("verified")] = false;
+  if (!modelStatus.installed || !stampMatch) verifiedStamps_.clear();
  }
  QJsonObject ortObj{
      {QStringLiteral("available"), ortOk},
@@ -170,32 +202,51 @@ QJsonObject OcrModelService::buildStatus(const paddleModel::Status& modelStatus)
 QJsonObject OcrModelService::status(bool verifyHashes) const {
  const auto modelStatus = paddleModel::inspect(modelDir_, verifyHashes, pack_);
  if (verifyHashes) {
-  verifiedOnDisk_ = modelStatus.installed && modelStatus.verified;
- } else if (!modelStatus.installed) {
-  verifiedOnDisk_ = false;
+  verifiedStamps_ = (modelStatus.installed && modelStatus.verified) ? modelStatus.stamps : QList<paddleModel::FileStamp>{};
+ } else if (!modelStatus.installed || (!verifiedStamps_.isEmpty() && modelStatus.stamps != verifiedStamps_)) {
+  verifiedStamps_.clear();
  }
  return buildStatus(modelStatus);
 }
 
 void OcrModelService::inspectStatus(bool verifyHashes, JsonReply reply) {
- if (!verifyHashes || !background_) {
-  reply({}, status(verifyHashes));
+ auto runInspect = [this, verifyHashes, reply = std::move(reply)]() mutable {
+  if (!verifyHashes || !background_) {
+   reply({}, status(verifyHashes));
+   return;
+  }
+  auto result = std::make_shared<paddleModel::Status>();
+  const QString dir = modelDir_;
+  const auto pack = pack_;
+  QPointer<OcrModelService> guard(this);
+  background_(
+      [dir, pack, result] { *result = paddleModel::inspect(dir, true, pack); },
+      [guard, result, reply = std::move(reply)] {
+       if (!guard) {
+        reply({QStringLiteral("cancelled"), QStringLiteral("put.gd is shutting down"), {}}, {});
+        return;
+       }
+       guard->verifiedStamps_ = (result->installed && result->verified) ? result->stamps : QList<paddleModel::FileStamp>{};
+       reply({}, guard->buildStatus(*result));
+      });
+ };
+
+ // Bounded ORT recheck (Sol S8): after a negative startup probe (or when
+ // explicit verify is requested), re-probe ORT so installing libonnxruntime
+ // takes effect without restarting put.gd.
+ constexpr qint64 recheckCooldownMs = 2000;
+ const bool shouldRecheck = !ortTestingOverride_ &&
+                            (ortProbe_ || !ortProbed_ || verifyHashes ||
+                             (!ortAvailable_ && (!lastOrtProbe_.isValid() || lastOrtProbe_.elapsed() >= recheckCooldownMs)));
+ if (shouldRecheck) {
+  QPointer<OcrModelService> guard(this);
+  auto sharedInspect = std::make_shared<std::function<void()>>(std::move(runInspect));
+  probeOrt(true, [guard, sharedInspect] {
+   if (guard && *sharedInspect) (*sharedInspect)();
+  });
   return;
  }
- auto result = std::make_shared<paddleModel::Status>();
- const QString dir = modelDir_;
- const auto pack = pack_;
- QPointer<OcrModelService> guard(this);
- background_(
-     [dir, pack, result] { *result = paddleModel::inspect(dir, true, pack); },
-     [guard, result, reply = std::move(reply)] {
-      if (!guard) {
-       reply({QStringLiteral("cancelled"), QStringLiteral("put.gd is shutting down"), {}}, {});
-       return;
-      }
-      guard->verifiedOnDisk_ = result->installed && result->verified;
-      reply({}, guard->buildStatus(*result));
-     });
+ runInspect();
 }
 
 void OcrModelService::download(JsonReply reply) {
@@ -298,10 +349,11 @@ void OcrModelService::finishDownload(const QByteArray& lastLine, const Error& fa
   error = {e[QStringLiteral("code")].toString(), e[QStringLiteral("message")].toString(), e[QStringLiteral("details")].toObject()};
  }
 
- const bool wasCancelled = cancelling_ || error.code == QLatin1String("cancelled");
+ const bool committed = (replyObj[QStringLiteral("schemaVersion")] == 1 && replyObj[QStringLiteral("ok")] == true);
+ const bool wasCancelled = !committed && (cancelling_ || error.code == QLatin1String("cancelled"));
  cancelling_ = false;
  if (error) {
-  paddleModel::cleanStaleStaging(modelDir_);
+  paddleModel::cleanStaleStaging(modelDir_, pack_);
  }
 
  download_[QStringLiteral("finishedAt")] = isoNow();
@@ -316,7 +368,8 @@ void OcrModelService::finishDownload(const QByteArray& lastLine, const Error& fa
   download_[QStringLiteral("error")] = error.toJson();
   logging::warning(logApp(), "PaddleOCR model download failed", {{QStringLiteral("code"), error.code}});
  } else {
-  verifiedOnDisk_ = result[QStringLiteral("verified")].toBool(true);
+  const auto postInstall = paddleModel::inspect(modelDir_, true, pack_);
+  verifiedStamps_ = (postInstall.installed && postInstall.verified) ? postInstall.stamps : QList<paddleModel::FileStamp>{};
   download_[QStringLiteral("state")] = QStringLiteral("installed");
   download_[QStringLiteral("phase")] = QStringLiteral("done");
   download_[QStringLiteral("bytes")] = double(pack_.totalBytes());
@@ -357,11 +410,11 @@ void OcrModelService::removeModel(JsonReply reply) {
  }
  Error error;
  bool existed = false;
- if (!paddleModel::remove(modelDir_, error, &existed)) {
+ if (!paddleModel::remove(modelDir_, error, &existed, pack_)) {
   reply(error, {});
   return;
  }
- verifiedOnDisk_ = false;
+ verifiedStamps_.clear();
  download_ = QJsonObject{};
  logging::info(logApp(), "PaddleOCR model pack deleted", {{QStringLiteral("existed"), existed}});
  emit changed();

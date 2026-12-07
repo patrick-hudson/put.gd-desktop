@@ -21,6 +21,12 @@
 //  - Mandatory CTC timestep-to-x sub-line Word & Symbol box slicing + gap splitting.
 namespace putgd::ocr {
 
+struct PinnedModelFile {
+ QString fileName;
+ qint64 bytes = 0;
+ QString sha256; // lowercase 64-hex SHA-256
+};
+
 struct PaddleOptions {
  QString modelDir;
  // Optional pre-validated open directory descriptor (from openSafeModelDirectory,
@@ -29,6 +35,15 @@ struct PaddleOptions {
  int modelDirFd = -1;
  // Optional explicit ORT library probe candidates (empty => OrtRuntime::shared()).
  QStringList ortCandidates;
+
+ // When true (always enabled by production putgd-ocr), bypasses filename
+ // discovery and enforces exact manifest filenames, byte sizes and SHA-256
+ // digests on the exact bytes handed to inference (Sol S1).
+ bool requirePinnedManifest = false;
+ PinnedModelFile expectedDet;
+ PinnedModelFile expectedRec;
+ PinnedModelFile expectedDict;
+ PinnedModelFile expectedLicense;
 
  // DBNet detection parameters (locked from Stage 0).
  int detLimitSideLen = 768;

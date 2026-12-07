@@ -82,15 +82,23 @@ void EditorTextRecognition::run() {
  const auto base=doc_.base();const auto crop=doc_.crop();const auto redactions=doc_.redactionRects();
  textjob::Options options;options.words=true;options.candidates=true;options.allCores=allCores_;
  options.engine=engine_;options.modelDirectory=modelDirectory_;
+ const QString locale=localeOverride_.isEmpty()?QLocale::system().name():localeOverride_;
  if(engine_==QLatin1String("paddle")){
-  // PaddleOCR PP-OCRv5 Mobile EN: pass configured languages verbatim so
-  // unsupported languages are honestly reported as skipped / unavailable,
-  // defaulting to English when automatic.
-  options.languages=!languages_.isEmpty()?languages_:QStringList{QStringLiteral("eng")};
+  // PaddleOCR PP-OCRv5 Mobile EN: pass configured languages verbatim; in
+  // Automatic mode on a non-English locale, request {localeLang, "eng"} so
+  // PaddleEngine reports the uncovered locale language in languagesSkipped and
+  // pre-upload sensitive checks never report a false-clean result (Sol S5).
+  if(!languages_.isEmpty()){
+   options.languages=languages_;
+  }else{
+   const auto local=textjob::languageForLocale(locale);
+   options.languages=(!local.isEmpty()&&local!=QLatin1String("eng"))
+    ?QStringList{local,QStringLiteral("eng")}:QStringList{QStringLiteral("eng")};
+  }
   options.detectScript=false;
  }else{
   // The saved preference, else the locale's language and English; installed ones only.
-  options.languages=textjob::defaultLanguages(languages_,QLocale::system().name(),textjob::installedLanguages(textjob::dataDirectories(QDir::homePath(),QCoreApplication::applicationDirPath())));
+  options.languages=textjob::defaultLanguages(languages_,locale,textjob::installedLanguages(textjob::dataDirectories(QDir::homePath(),QCoreApplication::applicationDirPath())));
   // #1981: lines in another script may be read again in its language, unless a language was chosen.
   options.detectScript=languages_.isEmpty();
  }

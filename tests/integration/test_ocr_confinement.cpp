@@ -206,10 +206,24 @@ private slots:
    painter.fillRect(QRect(52,40,16,24),QColor(10,10,180));
    painter.fillRect(QRect(68,40,16,24),QColor(10,10,10));
   }
+  // Production putgd-ocr enforces the pinned manifest by default: synthetic/unpinned
+  // model files are rejected fail-closed with engine_unavailable (Sol S1).
   {
    putgd::TextJob job(helper);
    job.setEngine(QStringLiteral("paddle"));
    job.setModelDirectory(modelDir);
+   putgd::TextJob::Options opts;
+   opts.languages={QStringLiteral("eng")};
+   putgd::Error error;
+   (void)job.recognize(img,opts,error);
+   QCOMPARE(error.code,QStringLiteral("engine_unavailable"));
+  }
+  // With the test-only synthetic seam, confined putgd-ocr runs the synthetic model end-to-end.
+  {
+   putgd::TextJob job(helper);
+   job.setEngine(QStringLiteral("paddle"));
+   job.setModelDirectory(modelDir);
+   job.setAllowUnverifiedModelForTesting(true);
    putgd::TextJob::Options opts;
    opts.languages={QStringLiteral("eng")};
    opts.words=true;

@@ -356,11 +356,49 @@ private slots:
    QVERIFY(cancel["ok"].toBool());
    QVERIFY(!cancel["result"].toObject()["cancelled"].toBool());
   }
+  // Sol S6: same-size corruption caught by text.status(verify:true) reports
+  // consistent available=false, error, paddle.error and sources.*.available=false.
+  {
+   QFile f(QDir(modelDir).filePath("det.onnx"));
+   QVERIFY(f.open(QIODevice::ReadWrite));
+   QByteArray data=f.readAll();
+   data[0]=char(data[0]^0x01);
+   QVERIFY(f.seek(0));
+   QCOMPARE(f.write(data),data.size());
+   f.close();
+   const auto bad=send("text.status",{{"verify",true}});
+   QVERIFY(bad["ok"].toBool());
+   const auto r=bad["result"].toObject();
+   QVERIFY(!r["available"].toBool());
+   QCOMPARE(r["error"].toObject()["code"].toString(),QString("engine_unavailable"));
+   QCOMPARE(r["paddle"].toObject()["error"].toObject()["details"].toObject()["reason"].toString(),QString("model_corrupt"));
+   QVERIFY(!r["sources"].toObject()["clipboard"].toObject()["available"].toBool());
+  }
   {
    const auto del=send("text.deleteModel",{});
    QVERIFY(del["ok"].toBool());
    QVERIFY(del["result"].toObject()["removed"].toBool());
    QCOMPARE(models.status()["model"].toObject()["state"].toString(),QString("missing"));
+  }
+  // Sol S7: changing engine after acceptance (before acquisition delivers) keeps
+  // the accepted operation's validated engine instead of swapping mid-flight.
+  {
+   auto tDoc=resident.settings->document();auto tPrefs=tDoc["preferences"].toObject();
+   tPrefs["textRecognitionEngine"]="tesseract";tDoc["preferences"]=tPrefs;
+   QVERIFY(resident.settings->save(tDoc,resident.settings->revision()));
+   TextService::Deliver heldDeliver;
+   TextService::Request delayed=request(false,false);
+   delayed.acquire=[&](TextService::Deliver deliver){heldDeliver=std::move(deliver);};
+   const auto id=resident.recognize(std::move(delayed));QVERIFY(!id.isEmpty());
+   PUTGD_TRY_VERIFY(bool(heldDeliver));
+   // Flip settings to PaddleOCR (whose model was just deleted!) while acquisition waits.
+   auto pDoc=resident.settings->document();auto pPrefs=pDoc["preferences"].toObject();
+   pPrefs["textRecognitionEngine"]="paddle";pDoc["preferences"]=pPrefs;
+   QVERIFY(resident.settings->save(pDoc,resident.settings->revision()));
+   heldDeliver({},[](Error&){QImage img(32,16,QImage::Format_RGB32);img.fill(Qt::white);return img;});
+   PUTGD_TRY_VERIFY(resident.ended(id));
+   QCOMPARE(resident.inspect(id)["state"].toString(),QString("completed"));
+   QCOMPARE(resident.backend->options().engine,QString("tesseract"));
   }
  }
 };

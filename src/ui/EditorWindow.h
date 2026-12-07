@@ -41,6 +41,8 @@ public:
  void setLanguages(QStringList languages) {languages_=std::move(languages);}
  // Recognition engine selection (#2364): "tesseract" (default) or "paddle" + modelDirectory.
  void setEngine(QString engine,QString modelDirectory={}) {engine_=engine.isEmpty()?QStringLiteral("tesseract"):std::move(engine);modelDirectory_=std::move(modelDirectory);}
+ // Test-only locale override (e.g. "de_DE") for Automatic language coverage tests (Sol S5).
+ void setLocaleForTesting(QString locale) {localeOverride_=std::move(locale);}
  // Unhinged mode (#1937): recognition uses every CPU.
  void setAllCores(bool allCores) {allCores_=allCores;}
  // idle (nothing for this revision), recognizing, done, failed.
@@ -99,7 +101,7 @@ private:
  editor::EditDocument& doc_;
  Runner runner_;
  QStringList languages_;
- QString engine_=QStringLiteral("tesseract"),modelDirectory_;
+ QString engine_=QStringLiteral("tesseract"),modelDirectory_,localeOverride_;
  bool allCores_=false;
  editor::TextLayer layer_;
  QList<editor::RecognizedWord> candidates_;

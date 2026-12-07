@@ -335,6 +335,105 @@
     },
     "text.cancel.params": {"type": "object", "additionalProperties": false, "required": ["id"], "properties": {"id": {"$ref": "#/$defs/operationId"}}},
     "text.cancel.result": {"$ref": "#/$defs/session/$defs/text.inspect.result", "description": "The terminal record, as text.inspect returns it."},
+    "paddle.status": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["engine", "available", "pack", "ort", "model", "download"],
+     "properties": {
+      "engine": {"enum": ["tesseract", "paddle"]},
+      "available": {"type": "boolean"},
+      "error": {"$ref": "#/$defs/error"},
+      "removed": {"type": "boolean"},
+      "pack": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": ["id", "name", "license", "languages", "totalBytes", "files"],
+       "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "name": {"type": "string", "minLength": 1},
+        "license": {"type": "string", "minLength": 1},
+        "languages": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/language"}},
+        "totalBytes": {"type": "integer", "minimum": 1},
+        "files": {
+         "type": "array",
+         "minItems": 1,
+         "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "bytes", "sha256"],
+          "properties": {
+           "name": {"type": "string", "minLength": 1},
+           "bytes": {"type": "integer", "minimum": 1},
+           "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+          }
+         }
+        }
+       }
+      },
+      "ort": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": ["available", "probed", "hint"],
+       "properties": {
+        "available": {"type": "boolean"},
+        "probed": {"type": "boolean"},
+        "hint": {"type": "string"},
+        "version": {"type": "string"},
+        "error": {"type": "string"}
+       }
+      },
+      "model": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": ["state", "installed", "verified", "bytes", "totalBytes", "missingFiles", "invalidFiles"],
+       "properties": {
+        "state": {"enum": ["missing", "installed", "corrupt", "unsafe"]},
+        "installed": {"type": "boolean"},
+        "verified": {"type": "boolean"},
+        "bytes": {"type": "integer", "minimum": 0},
+        "totalBytes": {"type": "integer", "minimum": 0},
+        "missingFiles": {"type": "array", "items": {"type": "string"}},
+        "invalidFiles": {"type": "array", "items": {"type": "string"}},
+        "error": {"type": "string"}
+       }
+      },
+      "download": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": ["state", "running", "bytes", "total"],
+       "properties": {
+        "state": {"enum": ["idle", "running", "installed", "failed", "cancelled"]},
+        "running": {"type": "boolean"},
+        "phase": {"type": "string"},
+        "file": {"type": "string"},
+        "bytes": {"type": "integer", "minimum": 0},
+        "total": {"type": "integer", "minimum": 0},
+        "fileIndex": {"type": "integer", "minimum": 0},
+        "fileCount": {"type": "integer", "minimum": 0},
+        "startedAt": {"type": "string"},
+        "finishedAt": {"type": "string"},
+        "error": {"$ref": "#/$defs/error"}
+       }
+      }
+     }
+    },
+    "text.status.params": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {"verify": {"type": "boolean", "default": false}}
+    },
+    "text.status.result": {"$ref": "#/$defs/session/$defs/capabilities.text"},
+    "text.downloadModel.params": {"type": "object", "additionalProperties": false},
+    "text.downloadModel.result": {"$ref": "#/$defs/session/$defs/paddle.status"},
+    "text.cancelModelDownload.params": {"type": "object", "additionalProperties": false},
+    "text.cancelModelDownload.result": {"$ref": "#/$defs/session/$defs/paddle.status"},
+    "text.deleteModel.params": {"type": "object", "additionalProperties": false},
+    "text.deleteModel.result": {
+     "allOf": [
+      {"$ref": "#/$defs/session/$defs/paddle.status"},
+      {"required": ["removed"]}
+     ]
+    },
     "capabilities.text": {
      "type": "object",
      "required": ["available", "engines", "landlockAbi", "languages", "sources"],
@@ -343,8 +442,14 @@
       "engine": {"enum": ["tesseract", "paddle"], "description": "Currently selected recognition engine from Settings."},
       "error": {"$ref": "#/$defs/error"},
       "engines": {"type": "object", "description": "Engine versions from the build manifest."},
-      "tesseract": {"type": "object", "description": "Tesseract availability status."},
-      "paddle": {"type": "object", "description": "PaddleOCR (PP-OCRv5 Mobile English) model and ONNX Runtime status."},
+      "tesseract": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": ["available"],
+       "properties": {"available": {"type": "boolean"}, "error": {"$ref": "#/$defs/error"}},
+       "description": "Tesseract availability status."
+      },
+      "paddle": {"$ref": "#/$defs/session/$defs/paddle.status", "description": "PaddleOCR (PP-OCRv5 Mobile English) model and ONNX Runtime status."},
       "landlockAbi": {"type": "integer", "minimum": 0},
       "languages": {
        "type": "array",

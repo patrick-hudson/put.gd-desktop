@@ -154,6 +154,7 @@ TextResult TextJob::recognize(QImage image,const Options& options,Error& error,C
  const QString effectiveModelDir=!options.modelDirectory.isEmpty()?options.modelDirectory:modelDirectory_;
  if(!effectiveEngine.isEmpty())helperArgs<<QStringLiteral("--engine")<<effectiveEngine;
  if(!effectiveModelDir.isEmpty())helperArgs<<QStringLiteral("--model-dir")<<effectiveModelDir;
+ if(allowUnverifiedModelForTesting_)helperArgs<<QStringLiteral("--unverified-test-model");
  process.start(helperPath_,helperArgs);
  bool started=false;
  while(!started&&!protocolFailed&&!stopped()){

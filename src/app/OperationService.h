@@ -301,6 +301,9 @@ public:
  void setStageFailureForTesting(bool fail) {stageFailureForTesting_=fail;}
  void shutdown();
  QJsonObject capabilities() const;
+ // Shared text capability builder (Sol S6) allowing text.status to inject an
+ // async/verified PaddleOCR status without contradicting sources or errors.
+ QJsonObject textCapabilities(const QJsonObject& paddleOverride={}) const;
  QJsonObject diagnostics() const;
  // The active configuration/data roots and any retained earlier layout (#56).
  void setLocations(QJsonObject locations) {locations_=std::move(locations);}

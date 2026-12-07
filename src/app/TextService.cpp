@@ -61,7 +61,7 @@ TextService::TextService(Host host,QObject* parent):QObject(parent),host_(std::m
 }
 TextService::~TextService(){shutdown();}
 void TextService::setBackend(std::unique_ptr<TextBackend> backend){if(!active()&&backend)backend_=std::move(backend);}
-QJsonObject TextService::capabilities(const QHash<QString,Error>& sourceErrors) const {
+QJsonObject TextService::capabilities(const QHash<QString,Error>& sourceErrors,const QJsonObject& paddleOverride) const {
  auto report=backend_->capabilities();
  const QString selectedEngine=host_.settings?host_.settings().textRecognitionEngine:QStringLiteral("tesseract");
  const QString baseErrorCode=report["error"].toObject()["code"].toString();
@@ -71,7 +71,9 @@ QJsonObject TextService::capabilities(const QHash<QString,Error>& sourceErrors) 
  if(!report["available"].toBool()&&report.contains("error"))tesseract["error"]=report["error"];
 
  QJsonObject paddle;
- if(ocrModels_){
+ if(!paddleOverride.isEmpty()){
+  paddle=paddleOverride;
+ }else if(ocrModels_){
   paddle=ocrModels_->status(false);
  }else{
   const auto modelStatus=paddleModel::inspect(paddleModel::defaultDirectory(),false);
@@ -110,6 +112,8 @@ QJsonObject TextService::capabilities(const QHash<QString,Error>& sourceErrors) 
     {{QStringLiteral("engine"),QStringLiteral("paddle")},{QStringLiteral("reason"),QStringLiteral("model_missing")}}};
   }
   paddle["error"]=paddleError.toJson();
+ }else{
+  paddle.remove("error");
  }
 
  report["engine"]=selectedEngine;
@@ -156,6 +160,9 @@ void TextService::recognize(Request request,JsonReply reply){
  }
  Operation op;op.action=Settings::textActionName();
  if(auto error=host_.accept(op,{request.interactive,request.copy})){reply(error,{});return;}
+ // Pin the validated engine onto the accepted operation snapshot so changing
+ // settings during interactive/delayed acquisition cannot swap engines (Sol S7).
+ op.settings.textRecognitionEngine=selectedEngine;
  // A kept result lasts until the next recognition is accepted.
  dropCache();
  op.phase="accepted";op.copyStatus=request.copy?"pending":"not_requested";
@@ -216,17 +223,29 @@ void TextService::acquired(const QString& id,Error error,Load load){
  QPointer<TextService> guard(this);
  // Recognition never starts before the journal says so.
  advance(id,OperationState::Recognizing,[guard,id,load]{
-  const auto settingsSnapshot=guard->host_.settings();
+  // Use the settings snapshot accepted for this operation (Sol S7).
+  const auto& settingsSnapshot=guard->op_.settings;
+  const QString locale=guard->host_.locale?guard->host_.locale():QLocale::system().name();
   textjob::Options options;options.words=guard->request_.keepResult;options.languagesRequired=!guard->request_.languages.isEmpty();options.allCores=settingsSnapshot.unhingedMode;
   options.engine=settingsSnapshot.textRecognitionEngine;
   if(options.engine==QLatin1String("paddle")){
    options.modelDirectory=guard->ocrModels_?guard->ocrModels_->modelDirectory():paddleModel::defaultDirectory();
-   options.languages=options.languagesRequired?guard->request_.languages
-    :(!settingsSnapshot.textRecognitionLanguages.isEmpty()?settingsSnapshot.textRecognitionLanguages:QStringList{QStringLiteral("eng")});
+   if(options.languagesRequired){
+    options.languages=guard->request_.languages;
+   }else if(!settingsSnapshot.textRecognitionLanguages.isEmpty()){
+    options.languages=settingsSnapshot.textRecognitionLanguages;
+   }else{
+    // Automatic on a non-English desktop locale: request {localeLang, "eng"}
+    // so PaddleEngine honestly reports the uncovered locale language in
+    // languagesSkipped while recognizing English (Sol S5).
+    const auto local=textjob::languageForLocale(locale);
+    options.languages=(!local.isEmpty()&&local!=QLatin1String("eng"))
+     ?QStringList{local,QStringLiteral("eng")}:QStringList{QStringLiteral("eng")};
+   }
    options.detectScript=false;
   }else{
    options.languages=options.languagesRequired?guard->request_.languages
-    :textjob::defaultLanguages(settingsSnapshot.textRecognitionLanguages,guard->host_.locale?guard->host_.locale():QLocale::system().name(),guard->backend_->languages());
+    :textjob::defaultLanguages(settingsSnapshot.textRecognitionLanguages,locale,guard->backend_->languages());
    // #1981: a page in another script may be read again in its language, unless someone chose the languages.
    options.detectScript=!options.languagesRequired&&settingsSnapshot.textRecognitionLanguages.isEmpty();
   }

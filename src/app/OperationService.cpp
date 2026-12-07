@@ -2985,6 +2985,9 @@ QJsonObject OperationService::capabilities() const {
    {"commands",QJsonArray{"inspect","apply","preview","saveCopy","copy","fileDialog","view","encrypt","submit","cancel","raise"}}}},
   {"scroll",scroll_->capabilities()},{"recording",recording_->capabilities()},{"text",text_->capabilities(textSourceErrors())}};
 }
+QJsonObject OperationService::textCapabilities(const QJsonObject& paddleOverride) const {
+ return text_->capabilities(textSourceErrors(),paddleOverride);
+}
 QJsonObject OperationService::diagnostics() const {
 #ifdef __GLIBC__
  constexpr bool reclaimSupported=true;

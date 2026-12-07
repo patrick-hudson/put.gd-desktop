@@ -302,6 +302,59 @@ class TextHelperProtocolSchema(unittest.TestCase):
         self.assertIn('output', kinds)
         self.assertTrue(any('engine' in case['value'] and case['valid'] for case in examples['cases'] if case['kind'] == 'output'))
 
+    # Sol S10: validate the PaddleOCR model lifecycle session IPC request and response schemas.
+    def test_text_model_lifecycle_session_schemas(self):
+        root = Path(__file__).resolve().parents[2]
+        schema = json.loads((root / 'schemas/text-recognition.schema.json').read_text(encoding='utf-8'))
+
+        def validate_def(name, value, expected=True):
+            validator = Draft202012Validator({**schema, '$ref': '#/$defs/session/$defs/' + name})
+            self.assertEqual(validator.is_valid(value), expected, (name, value, [e.message for e in validator.iter_errors(value)]))
+
+        validate_def('text.status.params', {}, True)
+        validate_def('text.status.params', {'verify': True}, True)
+        validate_def('text.status.params', {'verify': 'yes'}, False)
+        validate_def('text.downloadModel.params', {}, True)
+        validate_def('text.downloadModel.params', {'extra': 1}, False)
+        validate_def('text.cancelModelDownload.params', {}, True)
+        validate_def('text.deleteModel.params', {}, True)
+
+        pack = {
+            'id': 'ppocrv5-mobile-en',
+            'name': 'PP-OCRv5 Mobile English',
+            'license': 'Apache-2.0',
+            'languages': ['eng'],
+            'totalBytes': 12687733,
+            'files': [
+                {'name': 'det.onnx', 'bytes': 4826518, 'sha256': 'a' * 64},
+            ],
+        }
+        base_paddle = {
+            'engine': 'paddle',
+            'available': True,
+            'pack': pack,
+            'ort': {'available': True, 'probed': True, 'hint': 'Install onnxruntime', 'version': '1.26.0'},
+            'model': {'state': 'installed', 'installed': True, 'verified': True, 'bytes': 12687733, 'totalBytes': 12687733, 'missingFiles': [], 'invalidFiles': []},
+            'download': {'state': 'installed', 'running': False, 'phase': 'done', 'bytes': 12687733, 'total': 12687733},
+        }
+        # Representative verified, downloading, cancelled, failed and deleted responses.
+        validate_def('text.downloadModel.result', {**base_paddle, 'available': False, 'download': {'state': 'running', 'running': True, 'phase': 'downloading', 'file': 'det.onnx', 'bytes': 1024, 'total': 12687733, 'fileIndex': 0, 'fileCount': 4}}, True)
+        validate_def('text.cancelModelDownload.result', {**base_paddle, 'available': False, 'download': {'state': 'cancelled', 'running': False, 'phase': 'cancelled', 'bytes': 1024, 'total': 12687733}}, True)
+        validate_def('text.downloadModel.result', {**base_paddle, 'available': False, 'download': {'state': 'failed', 'running': False, 'phase': 'failed', 'bytes': 0, 'total': 12687733, 'error': {'code': 'ocr_model_download_failed', 'message': 'Failed', 'details': {}}}}, True)
+        validate_def('text.deleteModel.result', {**base_paddle, 'available': False, 'removed': True, 'model': {'state': 'missing', 'installed': False, 'verified': False, 'bytes': 0, 'totalBytes': 12687733, 'missingFiles': ['det.onnx'], 'invalidFiles': []}}, True)
+        validate_def('text.deleteModel.result', base_paddle, False)  # missing required `removed`
+        sources = {s: {'available': True} for s in ('region', 'window', 'monitor', 'desktop', 'clipboard', 'file', 'history')}
+        validate_def('text.status.result', {
+            'available': True,
+            'engine': 'paddle',
+            'engines': {'tesseract': '5.5.0'},
+            'tesseract': {'available': True},
+            'paddle': base_paddle,
+            'landlockAbi': 5,
+            'languages': [{'id': 'eng', 'bytes': 1000, 'kind': 'system'}],
+            'sources': sources,
+        }, True)
+
 
 if __name__ == '__main__':
     unittest.main()

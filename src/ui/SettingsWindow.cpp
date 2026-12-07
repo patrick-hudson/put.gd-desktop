@@ -1228,17 +1228,18 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
      g->settings_.refreshSnapshot([g](Error){if(g)g->showTextLanguages();});
     });
    }else{
-    paddleModelStatus_->setText(QStringLiteral("Starting download…"));
-    paddleModelProgress_->setRange(0,0);paddleModelProgress_->show();
+    paddleDownloadStarting_=true;
+    showTextEngineStatus();
     settings_.request("text.downloadModel",{},this,[g=QPointer<SettingsWindow>(this)](Error error,QJsonObject){
      if(!g)return;
+     g->paddleDownloadStarting_=false;
      if(error){g->paddleTransientNotice_=endSentence(error.message);g->showTextEngineStatus();return;}
      g->settings_.refreshSnapshot([g](Error){if(g)g->showTextLanguages();});
     });
    }
   });
  }
- connect(textEngine_,&QComboBox::currentIndexChanged,this,[this]{paddleTransientNotice_.clear();showTextEngineStatus();showSensitiveCheck();});
+ connect(textEngine_,&QComboBox::currentIndexChanged,this,[this]{paddleTransientNotice_.clear();if(!loading_)showTextLanguages();});
  for(const auto* caption:{"Language","Second language","Third language"}){
   auto* language=choices(this,QStringLiteral("textRecognitionLanguage%1").arg(textLanguages_.size()+1),{});textLanguages_.append(language);
   setting(textForm,caption,language,"/preferences/textRecognitionLanguages");
@@ -2102,10 +2103,19 @@ void SettingsWindow::showTextLanguages(){
  if(textLanguages_.isEmpty())return;
  textCapabilities_=settings_.diagnostics()["capabilities"].toObject()["text"].toObject();
  QList<textjob::Language> installed;for(const auto& value:textCapabilities_["languages"].toArray()){const auto language=value.toObject();installed.append({language["id"].toString(),language["kind"].toString(),{},language["bytes"].toInteger()});}
+ const bool isPaddle=textEngine_&&textEngine_->currentData()==QLatin1String("paddle");
+ const QString locale=localeOverride_.isEmpty()?QLocale::system().name():localeOverride_;
  // "German (deu)"; the identifier alone when Qt does not know the code.
  const auto name=[](const QString& id){const auto language=QLocale::codeToLanguage(id.section('_',0,0));return language==QLocale::AnyLanguage||language==QLocale::C?id:QLocale::languageToString(language)+" ("+id+")";};
  const auto listed=[&installed](const QString& id){return std::any_of(installed.begin(),installed.end(),[&](const textjob::Language& language){return language.id==id;});};
- QStringList automatic;for(const auto& id:textjob::defaultLanguages({},QLocale::system().name(),installed))automatic<<name(id);
+ QStringList automatic;
+ if(isPaddle){
+  // PaddleOCR ships the English PP-OCRv5 pack only: never claim Automatic covers
+  // a non-English desktop language (Sol S5).
+  automatic<<name(QStringLiteral("eng"));
+ }else{
+  for(const auto& id:textjob::defaultLanguages({},locale,installed))automatic<<name(id);
+ }
  QStringList saved;
  if(loading_)saved=Settings::fromValidated(draft_).textRecognitionLanguages;
  else for(auto* combo:std::as_const(textLanguages_))saved.append(combo->currentData().toString());
@@ -2118,7 +2128,6 @@ void SettingsWindow::showTextLanguages(){
   const auto chosen=saved.value(i);if(!chosen.isEmpty()&&!listed(chosen)){combo->addItem(name(chosen)+" (not installed)",chosen);missing<<name(chosen);}
   combo->setCurrentIndex(qMax(0,combo->findData(chosen)));combo->setEnabled(i==0||!saved.value(0).isEmpty());
  }
- const bool isPaddle=textEngine_&&textEngine_->currentData()==QLatin1String("paddle");
  const auto tesseractCaps=textCapabilities_.contains("tesseract")?textCapabilities_["tesseract"].toObject():QJsonObject{};
  const bool unavailable=!tesseractCaps.isEmpty()?!tesseractCaps["available"].toBool():(textCapabilities_.contains("available")&&!textCapabilities_["available"].toBool());
  const QString unavailableMessage=!tesseractCaps.isEmpty()?tesseractCaps["error"].toObject()["message"].toString():textCapabilities_["error"].toObject()["message"].toString();
@@ -2146,7 +2155,7 @@ void SettingsWindow::showTextEngineStatus(){
  const auto download=paddle["download"].toObject();
  const auto pack=paddle["pack"].toObject();
  const bool running=download["running"].toBool();
- const bool showRow=isPaddle||running;
+ const bool showRow=isPaddle||running||paddleDownloadStarting_;
  textForm_->setRowVisible(paddleModelRow_,showRow);
  if(!showRow)return;
 
@@ -2159,7 +2168,14 @@ void SettingsWindow::showTextEngineStatus(){
  const bool installed=model["installed"].toBool();
  const QString dlState=download["state"].toString(QStringLiteral("idle"));
 
- if(running){
+ if(paddleDownloadStarting_&&!running){
+  paddleModelStatus_->setText(QStringLiteral("Starting download…"));
+  paddleModelProgress_->setRange(0,0);
+  paddleModelProgress_->show();
+  paddleModelAction_->setIcon(Ui::icon("download"));
+  paddleModelAction_->setText(QStringLiteral("Download model"));
+  paddleModelAction_->setEnabled(false);
+ }else if(running){
   const qint64 bytes=qint64(download["bytes"].toDouble());
   const qint64 dlTotal=qint64(download["total"].toDouble(double(totalBytes)));
   const QString phase=download["phase"].toString();
@@ -2213,27 +2229,43 @@ void SettingsWindow::showTextEngineStatus(){
   }
  }
 
- QString warning;
+ QStringList warnings;
+ if(!paddleTransientNotice_.isEmpty())warnings.append(paddleTransientNotice_);
  if(!ortAvailable){
-  warning=QStringLiteral("ONNX Runtime isn't installed on this system. ")+ort["hint"].toString(QStringLiteral("Install libonnxruntime1.21 (Debian), libonnxruntime1.23 (Ubuntu), onnxruntime (Fedora, Arch), or use the put.gd AppImage."));
+  warnings.append(QStringLiteral("ONNX Runtime isn't installed on this system. ")+ort["hint"].toString(QStringLiteral("Install libonnxruntime1.21 (Debian), libonnxruntime1.23 (Ubuntu), onnxruntime (Fedora, Arch), or use the put.gd AppImage.")));
  }else if(modelState==QLatin1String("unsafe")){
-  warning=QStringLiteral("The model folder contains a symbolic link or unsafe path. Check ~/.local/share/putgd/models/paddleocr.");
+  warnings.append(QStringLiteral("The model folder contains a symbolic link or unsafe path. Check ~/.local/share/putgd/models/paddleocr."));
  }else if(dlState==QLatin1String("failed")&&!download["error"].toObject()["message"].toString().isEmpty()){
-  warning=QStringLiteral("Download failed: ")+endSentence(download["error"].toObject()["message"].toString());
- }else if(!paddleTransientNotice_.isEmpty()){
-  warning=paddleTransientNotice_;
+  warnings.append(QStringLiteral("Download failed: ")+endSentence(download["error"].toObject()["message"].toString()));
  }
+ const QString warning=warnings.join(QLatin1Char('\n'));
  paddleModelWarning_->setText(warning);
  paddleModelWarning_->setVisible(!warning.isEmpty());
 
  QStringList nonEnglish;
+ bool anyExplicit=false;
  for(auto* combo:std::as_const(textLanguages_)){
   const QString id=combo->currentData().toString();
-  if(!id.isEmpty()&&id!=QLatin1String("eng"))nonEnglish.append(combo->currentText());
+  if(!id.isEmpty()){
+   anyExplicit=true;
+   if(id!=QLatin1String("eng"))nonEnglish.append(combo->currentText());
+  }
  }
  if(isPaddle&&!nonEnglish.isEmpty()){
   paddleLanguageNote_->setText(QStringLiteral("PaddleOCR uses the English model pack (PP-OCRv5 Mobile English). Other languages chosen below (%1) aren't covered; switch to Tesseract for multi-language recognition.").arg(nonEnglish.join(QStringLiteral(", "))));
   paddleLanguageNote_->show();
+ }else if(isPaddle&&!anyExplicit){
+  const QString locale=localeOverride_.isEmpty()?QLocale::system().name():localeOverride_;
+  const QString localId=textjob::languageForLocale(locale);
+  if(!localId.isEmpty()&&localId!=QLatin1String("eng")){
+   const auto qlang=QLocale::codeToLanguage(localId.section('_',0,0));
+   const QString localLabel=qlang==QLocale::AnyLanguage||qlang==QLocale::C?localId:QLocale::languageToString(qlang)+QStringLiteral(" (")+localId+QStringLiteral(")");
+   paddleLanguageNote_->setText(QStringLiteral("PaddleOCR uses the English model pack (PP-OCRv5 Mobile English). Your system language (%1) isn't covered; switch to Tesseract for multi-language recognition.").arg(localLabel));
+   paddleLanguageNote_->show();
+  }else{
+   paddleLanguageNote_->clear();
+   paddleLanguageNote_->hide();
+  }
  }else{
   paddleLanguageNote_->clear();
   paddleLanguageNote_->hide();
@@ -3497,7 +3529,22 @@ const QStringList& SettingsWindow::pageKeys(){static const QStringList keys{"Gen
 QString SettingsWindow::pageName(const QString& key){static const QHash<QString,QString> names{{"Output","Save & share"},{"Text","Text & redaction"},{"Shortcuts","Hotkeys"},{"Errors","Error log"}};return names.value(key,key);}
 int SettingsWindow::pageIndex(const QString& key)const{for(int i=0;i<tabs_->count();++i)if(tabs_->tabText(i)==key)return i;return -1;}
 QString SettingsWindow::currentPage()const{return tabs_->tabText(tabs_->currentIndex());}
-bool SettingsWindow::showPage(const QString& key){const int index=pageIndex(key);if(index<0)return false;tabs_->setCurrentIndex(index);return true;}
+bool SettingsWindow::showPage(const QString& key){
+ const int index=pageIndex(key);if(index<0)return false;tabs_->setCurrentIndex(index);
+ // Sol S8: if opening Text & redaction while ORT was previously missing, trigger
+ // a bounded async recheck via text.status so installing libonnxruntime takes
+ // effect without restarting put.gd.
+ if(key==QLatin1String("Text")){
+  const auto ort=textCapabilities_["paddle"].toObject()["ort"].toObject();
+  if(!ort.isEmpty()&&!ort["available"].toBool()){
+   QPointer<SettingsWindow> g(this);
+   settings_.request("text.status",{},this,[g](Error error,QJsonObject){
+    if(g&&!error)g->settings_.refreshSnapshot([g](Error){if(g)g->showTextLanguages();});
+   });
+  }
+ }
+ return true;
+}
 void SettingsWindow::showCaptureSettings(const QStringList& affectedActions){
  outputRecoveryActions_=affectedActions;updateCaptureInheritance();
  showPage("Output");if(auto* scroll=qobject_cast<QScrollArea*>(tabs_->widget(pageIndex("Output"))))scroll->verticalScrollBar()->setValue(0);

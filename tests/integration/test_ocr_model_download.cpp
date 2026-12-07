@@ -10,6 +10,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QScopeGuard>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
@@ -314,9 +315,15 @@ private slots:
   opts.allowHttpForTesting = true;
   opts.cancel = std::make_shared<std::atomic_bool>(false);
 
-  QTimer::singleShot(150, this, [&] { opts.cancel->store(true); });
+  bool triggeredOnRec = false;
   Error err;
-  downloadOcrModel(opts, {}, err);
+  downloadOcrModel(opts, [&](const QJsonObject& ev) {
+   if (ev["file"].toString() == QLatin1String("rec.onnx") && ev["bytes"].toDouble() > det.size()) {
+    triggeredOnRec = true;
+    opts.cancel->store(true);
+   }
+  }, err);
+  QVERIFY(triggeredOnRec);
   QCOMPARE(err.code, QStringLiteral("cancelled"));
   QVERIFY(!QFileInfo::exists(QDir(target).filePath("det.onnx")));
   QVERIFY(!QFileInfo::exists(QDir(target).filePath("rec.onnx")));
@@ -480,6 +487,152 @@ private slots:
   QVERIFY2(!cancelErr, qPrintable(cancelErr.code + ": " + cancelErr.message));
   QVERIFY(!service.downloading());
   QCOMPARE(service.status()["download"].toObject()["state"].toString(), QStringLiteral("cancelled"));
+ }
+
+ // Sol S1/S2/S3/S4/S8 regressions: atomic pack replacement preserves previous install on
+ // publication failure, cross-process ModelLock prevents overlapping clobbering, unexpected
+ // files are never overwritten, same-size tampering clears verified immediately, and ORT
+ // probe uses a cleared environment and re-probes after package install.
+ void atomicPublicationLockingOwnershipTamperAndOrtRecheck() {
+  ModelServer server;
+  const auto detV1 = payload(2048, 31);
+  const auto recV1 = payload(2048, 32);
+  const auto detV2 = payload(2048, 41);
+  const auto recV2 = payload(2048, 42);
+  const QByteArray dict("a\nb\n");
+  const QByteArray lic("Apache-2.0\n");
+
+  server.files["/det.onnx"] = detV1;
+  server.files["/rec.onnx"] = recV1;
+  server.files["/ppocrv5_en_dict.txt"] = dict;
+  server.files["/LICENSE"] = lic;
+
+  QTemporaryDir root;
+  const auto target = root.filePath("models/paddleocr");
+  const auto packV1 = makePack(server.baseUrl(), detV1, recV1, dict, lic);
+  const auto packV2 = makePack(server.baseUrl(), detV2, recV2, dict, lic);
+
+  // Install v1 cleanly.
+  OcrModelDownloadOptions opts;
+  opts.modelDirectory = target;
+  opts.pack = packV1;
+  opts.allowHttpForTesting = true;
+  Error err;
+  (void)downloadOcrModel(opts, {}, err);
+  QVERIFY2(!err, qPrintable(err.code + ": " + err.message));
+  QVERIFY(paddleModel::inspect(target, true, packV1).verified);
+
+  // S2: Publication failure while replacing v1 -> v2 preserves v1 100% intact with zero staging residue.
+  server.files["/det.onnx"] = detV2;
+  server.files["/rec.onnx"] = recV2;
+  opts.pack = packV2;
+  opts.failPublicationForTesting = true;
+  err = {};
+  (void)downloadOcrModel(opts, {}, err);
+  QCOMPARE(err.code, QStringLiteral("ocr_model_io"));
+  QVERIFY(paddleModel::inspect(target, true, packV1).verified);
+  QVERIFY(!hasStagingResidue(root.filePath("models")));
+
+  // S2: Real atomic swap v1 -> v2 succeeds cleanly with zero staging residue.
+  opts.failPublicationForTesting = false;
+  err = {};
+  (void)downloadOcrModel(opts, {}, err);
+  QVERIFY2(!err, qPrintable(err.code + ": " + err.message));
+  QVERIFY(paddleModel::inspect(target, true, packV2).verified);
+  QVERIFY(!hasStagingResidue(root.filePath("models")));
+
+  // S3: Holding cross-process ModelLock blocks overlapping download with ocr_model_busy
+  // and stops cleanStaleStaging from deleting active staging dirs.
+  {
+   paddleModel::ModelLock activeLock;
+   Error lockErr;
+   QVERIFY2(activeLock.acquire(target, true, lockErr), qPrintable(lockErr.code));
+   const auto activeStage = root.filePath(QStringLiteral("models/") + QString::fromLatin1(paddleModel::stagingPrefix) + "paddleocr-in-flight");
+   QVERIFY(QDir().mkpath(activeStage));
+   {
+    QFile f(QDir(activeStage).filePath("det.onnx.part"));
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write("active");
+   }
+   Error busyErr;
+   (void)downloadOcrModel(opts, {}, busyErr);
+   QCOMPARE(busyErr.code, QStringLiteral("ocr_model_busy"));
+   paddleModel::cleanStaleStaging(target, packV2);
+   QVERIFY(QFileInfo::exists(activeStage));
+   activeLock.release();
+   // Once lock is released, stale staging is cleaned cleanly.
+   paddleModel::cleanStaleStaging(target, packV2);
+   QVERIFY(!QFileInfo::exists(activeStage));
+  }
+
+  // S4: Unexpected user file inside target dir causes downloadOcrModel to refuse without overwriting.
+  const auto userFile = QDir(target).filePath("my-notes.txt");
+  {
+   QFile f(userFile);
+   QVERIFY(f.open(QIODevice::WriteOnly));
+   f.write("precious");
+  }
+  err = {};
+  (void)downloadOcrModel(opts, {}, err);
+  QCOMPARE(err.code, QStringLiteral("ocr_model_unsafe"));
+  QVERIFY(QFileInfo::exists(userFile));
+  QVERIFY(QFile::remove(userFile));
+
+  // S1: Same-size tamper on disk immediately clears OcrModelService verified:true even on non-hashing status(false).
+  SettingsService settings(root.filePath("config.json"), [](auto, auto) { return Error{}; });
+  QVERIFY(settings.save(Settings::defaults(), {}));
+  OcrModelService svc(settings, QStringLiteral("/bin/false"), {}, target);
+  svc.setPack(packV2);
+  svc.setOrtStatusForTesting(true, QStringLiteral("1.21.0"));
+  QVERIFY(svc.status(true)["model"].toObject()["verified"].toBool());
+  QVERIFY(svc.status(false)["model"].toObject()["verified"].toBool());
+  // Flip one byte at identical file size -> ctime/mtime change invalidates stamp immediately.
+  {
+   QFile f(QDir(target).filePath("det.onnx"));
+   QVERIFY(f.open(QIODevice::ReadWrite));
+   QByteArray data = f.readAll();
+   data[0] = char(data[0] ^ 0x42);
+   QVERIFY(f.seek(0));
+   QCOMPARE(f.write(data), data.size());
+   f.close();
+  }
+  QVERIFY(!svc.status(false)["model"].toObject()["verified"].toBool());
+  QCOMPARE(svc.status(true)["model"].toObject()["state"].toString(), QStringLiteral("corrupt"));
+
+  // S8: ORT probe runs in cleared environment (ignoring LD_LIBRARY_PATH) and re-probes
+  // after a negative startup probe once ORT becomes available.
+  const auto flagFile = root.filePath("ort-ready.flag");
+  const auto probeScript = root.filePath("fake-ort-probe.sh");
+  writeExecutableScript(probeScript, QByteArray(
+   "#!/bin/sh\n"
+   "if [ -n \"${LD_LIBRARY_PATH:-}\" ]; then\n"
+   "  printf '{\"available\":false,\"error\":\"leaked_ld_library_path\"}\\n'\n"
+   "  exit 1\n"
+   "fi\n"
+   "if [ -f \"") + QFile::encodeName(flagFile) + "\" ]; then\n"
+   "  printf '{\"available\":true,\"version\":\"1.26.0\"}\\n'\n"
+   "  exit 0\n"
+   "fi\n"
+   "printf '{\"available\":false,\"error\":\"ort_unavailable\"}\\n'\n"
+   "exit 1\n");
+  qputenv("LD_LIBRARY_PATH", "/tmp/should-not-leak-to-ort-probe");
+  const auto restoreLd = qScopeGuard([] { qunsetenv("LD_LIBRARY_PATH"); });
+  OcrModelService probeSvc(settings, QStringLiteral("/bin/false"), probeScript, target);
+  probeSvc.start();
+  PUTGD_TRY_VERIFY(!probeSvc.ortAvailable() && probeSvc.status()["ort"].toObject()["probed"].toBool());
+  QCOMPARE(probeSvc.status()["ort"].toObject()["error"].toString(), QStringLiteral("ort_unavailable"));
+  // Simulate user installing libonnxruntime while putgd stays running, then calling inspectStatus(verify=true).
+  {
+   QFile f(flagFile);
+   QVERIFY(f.open(QIODevice::WriteOnly));
+   f.write("installed");
+  }
+  QJsonObject rechecked;
+  bool recheckDone = false;
+  probeSvc.inspectStatus(true, [&](Error, QJsonObject r) { rechecked = r; recheckDone = true; });
+  PUTGD_TRY_VERIFY(recheckDone);
+  QVERIFY(rechecked["ort"].toObject()["available"].toBool());
+  QCOMPARE(rechecked["ort"].toObject()["version"].toString(), QStringLiteral("1.26.0"));
  }
 };
 

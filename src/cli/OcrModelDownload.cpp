@@ -24,8 +24,13 @@
 #include <cstring>
 #ifdef Q_OS_LINUX
 #include <fcntl.h>
+#include <linux/fs.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <unistd.h>
+#ifndef RENAME_EXCHANGE
+#define RENAME_EXCHANGE (1 << 1)
+#endif
 #endif
 
 namespace putgd {
@@ -132,7 +137,7 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
   }
   lastPhase = phase;
   lastFile = file;
-  sinceLast.restart();
+  sinceLast.start();
   emitLine(QJsonObject{
       {QStringLiteral("event"), QStringLiteral("progress")},
       {QStringLiteral("phase"), phase},
@@ -153,36 +158,63 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
   return {};
  }
 
- QString canonicalDir;
- ScopedFd dirFd(paddleModel::ensureSafeDirectory(targetDir, canonicalDir, error));
- if (dirFd.fd < 0) return {};
+ // Cross-process exclusive lock on `<parent>/.putgd-<leaf>.lock` (Sol S3).
+ paddleModel::ModelLock lock;
+ if (!lock.acquire(targetDir, true, error)) return {};
+ const int parentFd = lock.parentFd();
+ const QByteArray leafEncoded = QFile::encodeName(lock.leafName());
+ const QString canonicalDir = lock.canonicalParent() + QLatin1Char('/') + lock.leafName();
 
- paddleModel::cleanStaleStaging(canonicalDir);
+ // Reject unsafe pre-existing leaf before doing network work (symlink,
+ // non-directory, bad ownership, or unexpected user files — Sol S4).
+ {
+  struct stat lst{};
+  if (::fstatat(parentFd, leafEncoded.constData(), &lst, AT_SYMLINK_NOFOLLOW) == 0) {
+   if (S_ISLNK(lst.st_mode) || !S_ISDIR(lst.st_mode) || !paddleModel::isOwnedAndPrivate(lst.st_uid, lst.st_gid, lst.st_mode)) {
+    error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("The PaddleOCR model folder failed safety and ownership checks."), {}};
+    return {};
+   }
+   ScopedFd existingFd(::openat(parentFd, leafEncoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+   QString unexpected;
+   if (existingFd.fd < 0 || !paddleModel::directoryHasOnlyPackFiles(existingFd.fd, pack, &unexpected)) {
+    error = {QStringLiteral("ocr_model_unsafe"),
+             unexpected.isEmpty() ? QStringLiteral("The PaddleOCR model folder failed safety checks.")
+                                  : QStringLiteral("Refused to overwrite unexpected file (%1) in the PaddleOCR model folder.").arg(unexpected),
+             unexpected.isEmpty() ? QJsonObject{} : QJsonObject{{QStringLiteral("entry"), unexpected}}};
+    return {};
+   }
+  } else if (errno != ENOENT) {
+   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't inspect the PaddleOCR model folder."), {}};
+   return {};
+  }
+ }
+
+ // Clean only abandoned staging directories while holding the exclusive lock.
+ paddleModel::cleanStaleStagingLocked(lock, pack);
 
  const QByteArray stageName = QByteArray(paddleModel::stagingPrefix) +
+                              leafEncoded + '-' +
                               QUuid::createUuid().toString(QUuid::WithoutBraces).left(12).toLatin1();
- if (::mkdirat(dirFd.fd, stageName.constData(), 0700) != 0) {
+ if (::mkdirat(parentFd, stageName.constData(), 0700) != 0) {
   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't create temporary staging folder for the PaddleOCR model."), {}};
   return {};
  }
- ScopedFd stageFd(::openat(dirFd.fd, stageName.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+ ScopedFd stageFd(::openat(parentFd, stageName.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
  if (stageFd.fd < 0) {
-  ::unlinkat(dirFd.fd, stageName.constData(), AT_REMOVEDIR);
+  ::unlinkat(parentFd, stageName.constData(), AT_REMOVEDIR);
   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't open temporary staging folder for the PaddleOCR model."), {}};
   return {};
  }
 
- QStringList stagedParts;
+ QStringList stagedFiles;
  const auto cleanupStage = [&]() {
   if (stageFd.fd >= 0) {
-   for (const auto& part : std::as_const(stagedParts)) {
-    ::unlinkat(stageFd.fd, QFile::encodeName(part).constData(), 0);
+   for (const auto& name : std::as_const(stagedFiles)) {
+    ::unlinkat(stageFd.fd, QFile::encodeName(name).constData(), 0);
    }
    stageFd.reset();
   }
-  if (dirFd.fd >= 0) {
-   ::unlinkat(dirFd.fd, stageName.constData(), AT_REMOVEDIR);
-  }
+  ::unlinkat(parentFd, stageName.constData(), AT_REMOVEDIR);
  };
 
  QNetworkAccessManager network;
@@ -204,7 +236,7 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
    error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't create temporary file for %1.").arg(spec.fileName), {}};
    return {};
   }
-  stagedParts.append(partName);
+  stagedFiles.append(partName);
 
   emitProgress(QStringLiteral("downloading"), spec.fileName, completedBytes, i, true);
 
@@ -279,7 +311,7 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
     reply->abort();
     return;
    }
-   emitProgress(QStringLiteral("downloading"), spec.fileName, completedBytes + transfer.bytes, i);
+   emitProgress(QStringLiteral("downloading"), spec.fileName, completedBytes + transfer.bytes, i, transfer.bytes == chunk.size());
   };
 
   QObject::connect(reply, &QNetworkReply::readyRead, reply, drain);
@@ -351,6 +383,16 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
    return {};
   }
 
+  // Promote verified file to its final name inside the private staging directory.
+  const QByteArray finalEncoded = QFile::encodeName(spec.fileName);
+  if (::renameat(stageFd.fd, partEncoded.constData(), stageFd.fd, finalEncoded.constData()) != 0) {
+   cleanupStage();
+   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't finalize verified %1 in staging.").arg(spec.fileName), {{QStringLiteral("file"), spec.fileName}}};
+   return {};
+  }
+  stagedFiles.removeAll(partName);
+  stagedFiles.append(spec.fileName);
+
   completedBytes += spec.bytes;
  }
 
@@ -362,26 +404,104 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
 
  emitProgress(QStringLiteral("verifying"), {}, completedBytes, int(pack.files.size()), true);
 
- // Atomic install into canonicalDir via renameat on the same filesystem.
- for (const auto& spec : pack.files) {
-  const QByteArray partEncoded = QFile::encodeName(spec.fileName + QStringLiteral(".part"));
-  const QByteArray finalEncoded = QFile::encodeName(spec.fileName);
-  // Refuse to replace a symlink planted at the final path.
-  struct stat lst{};
-  if (::fstatat(dirFd.fd, finalEncoded.constData(), &lst, AT_SYMLINK_NOFOLLOW) == 0 && S_ISLNK(lst.st_mode)) {
+ // Write pack ownership sentinel inside staging and fsync the staging directory.
+ {
+  const QString sentinelName = QString::fromLatin1(paddleModel::ownerSentinel);
+  const QByteArray sentinelEncoded = QFile::encodeName(sentinelName);
+  ScopedFd sfd(::openat(stageFd.fd, sentinelEncoded.constData(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600));
+  const QByteArray marker = pack.id.toUtf8() + '\n';
+  if (sfd.fd < 0 || !writeAll(sfd.fd, marker.constData(), marker.size()) || ::fsync(sfd.fd) != 0) {
    cleanupStage();
-   error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("Refused to overwrite a symbolic link at %1.").arg(spec.fileName), {{QStringLiteral("file"), spec.fileName}}};
+   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't write pack metadata in staging."), {}};
    return {};
   }
-  if (::renameat(stageFd.fd, partEncoded.constData(), dirFd.fd, finalEncoded.constData()) != 0) {
-   cleanupStage();
-   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't move verified %1 into place.").arg(spec.fileName), {{QStringLiteral("file"), spec.fileName}}};
+  stagedFiles.append(sentinelName);
+ }
+ (void)::fsync(stageFd.fd);
+ stageFd.reset();
+
+ if (options.failPublicationForTesting) {
+  paddleModel::cleanStaleStagingLocked(lock, pack);
+  error = {QStringLiteral("ocr_model_io"), QStringLiteral("Simulated publication failure before atomic swap."), {}};
+  return {};
+ }
+
+ // Check cancellation immediately before atomic commit (after emitting
+ // verifying progress) so cancellation before commit leaves the pack unpublished.
+ if (isCancelled()) {
+  paddleModel::cleanStaleStagingLocked(lock, pack);
+  error = {QStringLiteral("cancelled"), QStringLiteral("Model download cancelled."), {}};
+  return {};
+ }
+
+ // Single atomic pack-level publication (Sol S2): publish the entire verified
+ // staging directory as one transaction, preserving any existing installation
+ // intact on failure.
+ struct stat existingStat{};
+ const bool targetExists = (::fstatat(parentFd, leafEncoded.constData(), &existingStat, AT_SYMLINK_NOFOLLOW) == 0);
+ if (!targetExists && errno != ENOENT) {
+  paddleModel::cleanStaleStagingLocked(lock, pack);
+  error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't inspect the PaddleOCR model folder before publication."), {}};
+  return {};
+ }
+
+ if (!targetExists) {
+  if (::renameat(parentFd, stageName.constData(), parentFd, leafEncoded.constData()) != 0) {
+   paddleModel::cleanStaleStagingLocked(lock, pack);
+   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't publish the verified PaddleOCR model pack."), {}};
    return {};
+  }
+ } else {
+  if (S_ISLNK(existingStat.st_mode) || !S_ISDIR(existingStat.st_mode) ||
+      !paddleModel::isOwnedAndPrivate(existingStat.st_uid, existingStat.st_gid, existingStat.st_mode)) {
+   paddleModel::cleanStaleStagingLocked(lock, pack);
+   error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("Refused to replace an unsafe path at the PaddleOCR model folder."), {}};
+   return {};
+  }
+  {
+   ScopedFd existingFd(::openat(parentFd, leafEncoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+   QString unexpected;
+   if (existingFd.fd < 0 || !paddleModel::directoryHasOnlyPackFiles(existingFd.fd, pack, &unexpected)) {
+    paddleModel::cleanStaleStagingLocked(lock, pack);
+    error = {QStringLiteral("ocr_model_unsafe"),
+             unexpected.isEmpty() ? QStringLiteral("The PaddleOCR model folder failed safety checks.")
+                                  : QStringLiteral("Refused to overwrite unexpected file (%1) in the PaddleOCR model folder.").arg(unexpected),
+             unexpected.isEmpty() ? QJsonObject{} : QJsonObject{{QStringLiteral("entry"), unexpected}}};
+    return {};
+   }
+  }
+  // Atomic kernel directory swap: readers see either the old complete pack or the new complete pack.
+  bool swapped = false;
+#ifdef SYS_renameat2
+  if (::syscall(SYS_renameat2, parentFd, stageName.constData(), parentFd, leafEncoded.constData(), RENAME_EXCHANGE) == 0) {
+   swapped = true;
+  } else if (errno != ENOSYS && errno != EINVAL) {
+   paddleModel::cleanStaleStagingLocked(lock, pack);
+   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't atomically replace the PaddleOCR model pack."), {}};
+   return {};
+  }
+#endif
+  if (!swapped) {
+   const QByteArray prevName = QByteArray(paddleModel::previousPrefix) +
+                               leafEncoded + '-' +
+                               QUuid::createUuid().toString(QUuid::WithoutBraces).left(12).toLatin1();
+   if (::renameat(parentFd, leafEncoded.constData(), parentFd, prevName.constData()) != 0) {
+    paddleModel::cleanStaleStagingLocked(lock, pack);
+    error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't rotate the previous PaddleOCR model pack."), {}};
+    return {};
+   }
+   if (::renameat(parentFd, stageName.constData(), parentFd, leafEncoded.constData()) != 0) {
+    // Roll back previous installation on failure.
+    (void)::renameat(parentFd, prevName.constData(), parentFd, leafEncoded.constData());
+    paddleModel::cleanStaleStagingLocked(lock, pack);
+    error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't publish the verified PaddleOCR model pack."), {}};
+    return {};
+   }
   }
  }
- (void)::fsync(dirFd.fd);
- stagedParts.clear();
- cleanupStage();
+ (void)::fsync(parentFd);
+ // Remove the swapped-out old pack directory (now sitting under `.putgd-stage-*` / `.putgd-prev-*`).
+ paddleModel::cleanStaleStagingLocked(lock, pack);
 
  const auto verified = paddleModel::inspect(canonicalDir, true, pack);
  if (!verified.installed || !verified.verified) {

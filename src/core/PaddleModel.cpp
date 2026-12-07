@@ -1,4 +1,5 @@
 #include "PaddleModel.h"
+#include "PaddleModelManifest.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
@@ -6,6 +7,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QRegularExpression>
+#include <QSet>
 #include <algorithm>
 #include <cerrno>
 #include <climits>
@@ -13,7 +15,9 @@
 #ifdef Q_OS_LINUX
 #include <dirent.h>
 #include <fcntl.h>
+#include <grp.h>
 #include <pwd.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -94,9 +98,26 @@ bool normalizeWalkPath(const QString& directory, QString& normPath, QString& wal
  return true;
 }
 
-bool verifyFdPath(int fd, const QString& walkPath, const QString& normPath, const Home& home, QString& canonicalPath) {
+bool isUserPrivateGroup(gid_t gid) {
+ if (gid != ::getegid()) return false;
+ const struct group* gr = ::getgrgid(gid);
+ if (!gr || !gr->gr_name) return false;
+ if (gr->gr_mem && gr->gr_mem[0] != nullptr) return false;
+ const struct passwd* pw = ::getpwuid(::geteuid());
+ return pw && pw->pw_gid == gid && pw->pw_name && std::strcmp(gr->gr_name, pw->pw_name) == 0;
+}
+
+bool ownedAndPrivate(const struct stat& st) {
+ if (st.st_uid != ::geteuid()) return false;
+ if ((st.st_mode & S_IWOTH) != 0) return false;
+ if ((st.st_mode & S_IWGRP) != 0 && !isUserPrivateGroup(st.st_gid)) return false;
+ return true;
+}
+
+bool verifyFdPath(int fd, const QString& walkPath, const QString& normPath, const Home& home, QString& canonicalPath, bool checkOwnership) {
  struct stat st{};
  if (::fstat(fd, &st) != 0 || !S_ISDIR(st.st_mode)) return false;
+ if (checkOwnership && !ownedAndPrivate(st)) return false;
  char fdBuf[PATH_MAX + 1]{};
  const QByteArray procLink = QByteArrayLiteral("/proc/self/fd/") + QByteArray::number(fd);
  const ssize_t n = ::readlink(procLink.constData(), fdBuf, PATH_MAX);
@@ -117,171 +138,107 @@ bool verifyFdPath(int fd, const QString& walkPath, const QString& normPath, cons
  return true;
 }
 
-bool removeDirectoryContentsAt(int dirFd, int depth) {
- if (dirFd < 0 || depth > 4) return false;
- const int dupFd = ::fcntl(dirFd, F_DUPFD_CLOEXEC, 0);
+QSet<QString> allowedPackNames(const Pack& pack, bool includeParts) {
+ QSet<QString> names;
+ names.insert(QString::fromLatin1(ownerSentinel));
+ for (const auto& f : pack.files) {
+  names.insert(f.fileName);
+  if (includeParts) names.insert(f.fileName + QStringLiteral(".part"));
+ }
+ return names;
+}
+
+// Safely remove ONLY manifest-owned files (and optional `.part` files + owner
+// sentinel) inside an owned staging/pack directory, refusing if anything else
+// is present. Never recurses into arbitrary subdirectories.
+bool removeOwnedPackDirAt(int parentFd, const QString& dirName, const Pack& pack, bool allowParts, QString* unexpectedOut = nullptr) {
+ const QByteArray encoded = QFile::encodeName(dirName);
+ struct stat lst{};
+ if (::fstatat(parentFd, encoded.constData(), &lst, AT_SYMLINK_NOFOLLOW) != 0) {
+  return errno == ENOENT;
+ }
+ if (S_ISLNK(lst.st_mode) || !S_ISDIR(lst.st_mode) || !ownedAndPrivate(lst)) return false;
+
+ ScopedFd dirFd(::openat(parentFd, encoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+ if (dirFd.fd < 0) return false;
+ struct stat st{};
+ if (::fstat(dirFd.fd, &st) != 0 || !S_ISDIR(st.st_mode) || !ownedAndPrivate(st)) return false;
+
+ const QSet<QString> allowed = allowedPackNames(pack, allowParts);
+ QStringList toUnlink;
+ const int dupFd = ::dup(dirFd.fd);
  if (dupFd < 0) return false;
  DIR* dir = ::fdopendir(dupFd);
  if (!dir) {
   ::close(dupFd);
   return false;
  }
- bool ok = true;
+ ::rewinddir(dir);
  while (struct dirent* entry = ::readdir(dir)) {
-  if (std::strcmp(entry->d_name, ".") == 0 || std::strcmp(entry->d_name, "..") == 0) continue;
-  struct stat st{};
-  if (::fstatat(dirFd, entry->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0) {
-   if (errno == ENOENT) continue;
-   ok = false;
-   continue;
+  const char* name = entry->d_name;
+  if (std::strcmp(name, ".") == 0 || std::strcmp(name, "..") == 0) continue;
+  const QString qname = QFile::decodeName(name);
+  if (!allowed.contains(qname)) {
+   if (unexpectedOut) *unexpectedOut = qname;
+   ::closedir(dir);
+   return false;
   }
-  if (S_ISDIR(st.st_mode)) {
-   const int childFd = ::openat(dirFd, entry->d_name, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
-   if (childFd < 0) {
-    ok = false;
-    continue;
-   }
-   const bool childOk = removeDirectoryContentsAt(childFd, depth + 1);
-   ::close(childFd);
-   if (!childOk || ::unlinkat(dirFd, entry->d_name, AT_REMOVEDIR) != 0) ok = false;
-  } else {
-   if (::unlinkat(dirFd, entry->d_name, 0) != 0 && errno != ENOENT) ok = false;
+  struct stat est{};
+  if (::fstatat(dirFd.fd, name, &est, AT_SYMLINK_NOFOLLOW) != 0 || S_ISLNK(est.st_mode) || !S_ISREG(est.st_mode) || est.st_uid != ::geteuid()) {
+   if (unexpectedOut) *unexpectedOut = qname;
+   ::closedir(dir);
+   return false;
   }
+  toUnlink.append(qname);
  }
  ::closedir(dir);
- return ok;
-}
 
-bool hashRegularFd(int fd, qint64 expectedBytes, QString& outSha256) {
- outSha256.clear();
- QCryptographicHash hash(QCryptographicHash::Sha256);
- char buf[65536];
- qint64 total = 0;
- for (;;) {
-  const ssize_t n = ::read(fd, buf, sizeof(buf));
-  if (n < 0 && errno == EINTR) continue;
-  if (n < 0) return false;
-  if (n == 0) break;
-  total += n;
-  if (total > expectedBytes) return false;
-  hash.addData(QByteArrayView(buf, qsizetype(n)));
+ for (const auto& name : toUnlink) {
+  const QByteArray e = QFile::encodeName(name);
+  if (::unlinkat(dirFd.fd, e.constData(), 0) != 0 && errno != ENOENT) return false;
  }
- if (total != expectedBytes) return false;
- outSha256 = QString::fromLatin1(hash.result().toHex());
- return true;
+ dirFd.reset();
+ return ::unlinkat(parentFd, encoded.constData(), AT_REMOVEDIR) == 0 || errno == ENOENT;
 }
 
-bool hasVersionedOrtIn(const QString& directory, int minMinor = 21) {
- const QDir dir(directory);
+bool hasVersionedOrtIn(const QString& dirPath) {
+ const QDir dir(dirPath);
  if (!dir.exists()) return false;
- static const QRegularExpression pattern(QStringLiteral("^libonnxruntime\\.so\\.1\\.(\\d+)$"));
- for (const auto& name : dir.entryList({QStringLiteral("libonnxruntime.so.1.*")}, QDir::Files | QDir::Readable)) {
-  const auto match = pattern.match(name);
+ const QRegularExpression re(QStringLiteral("^libonnxruntime\\.so\\.1\\.(\\d+)$"));
+ for (const auto& name : dir.entryList(QStringList{QStringLiteral("libonnxruntime.so.1.*")}, QDir::Files | QDir::Readable)) {
+  const auto match = re.match(name);
   if (!match.hasMatch()) continue;
   bool ok = false;
   const int minor = match.captured(1).toInt(&ok);
-  if (ok && minor >= minMinor) return true;
+  if (ok && minor >= 21) return true;
  }
  return false;
 }
-#endif
 
-} // namespace
-
-qint64 Pack::totalBytes() const {
- qint64 sum = 0;
- for (const auto& f : files) sum += f.bytes;
- return sum;
-}
-
-QJsonObject Pack::toJson() const {
- QJsonArray fileArray;
- for (const auto& f : files) {
-  fileArray.append(QJsonObject{
-      {QStringLiteral("fileName"), f.fileName},
-      {QStringLiteral("bytes"), double(f.bytes)},
-      {QStringLiteral("sha256"), f.sha256},
-  });
+bool hashFileFd(int fd, qint64 expectedBytes, QString& outHex) {
+ QCryptographicHash hash(QCryptographicHash::Sha256);
+ char buf[65536];
+ qint64 total = 0;
+ while (true) {
+  const ssize_t n = ::read(fd, buf, sizeof(buf));
+  if (n < 0) {
+   if (errno == EINTR) continue;
+   return false;
+  }
+  if (n == 0) break;
+  total += n;
+  if (total > expectedBytes) return false;
+  hash.addData(QByteArrayView(buf, n));
  }
- return QJsonObject{
-     {QStringLiteral("id"), id},
-     {QStringLiteral("name"), name},
-     {QStringLiteral("license"), license},
-     {QStringLiteral("languages"), QJsonArray::fromStringList(languages)},
-     {QStringLiteral("totalBytes"), double(totalBytes())},
-     {QStringLiteral("files"), fileArray},
- };
+ if (total != expectedBytes) return false;
+ outHex = QString::fromLatin1(hash.result().toHex());
+ return true;
 }
 
-QJsonObject Status::toJson() const {
- QJsonObject obj{
-     {QStringLiteral("state"), state},
-     {QStringLiteral("installed"), installed},
-     {QStringLiteral("verified"), verified},
-     {QStringLiteral("bytes"), double(bytes)},
-     {QStringLiteral("totalBytes"), double(totalBytes)},
- };
- if (!missingFiles.isEmpty()) obj[QStringLiteral("missingFiles")] = QJsonArray::fromStringList(missingFiles);
- if (!invalidFiles.isEmpty()) obj[QStringLiteral("invalidFiles")] = QJsonArray::fromStringList(invalidFiles);
- if (!error.isEmpty()) obj[QStringLiteral("error")] = error;
- return obj;
-}
-
-const Pack& defaultPack() {
- // Official Apache-2.0 PaddlePaddle repositories pinned to immutable commit SHAs.
- // Standard .onnx format works across ONNX Runtime 1.21 (Debian 13) through 1.26+ (Fedora 45).
- static const Pack pack{
-     QStringLiteral("ppocrv5-mobile-en"),
-     QStringLiteral("PP-OCRv5 Mobile English"),
-     QStringLiteral("Apache-2.0"),
-     {QStringLiteral("eng")},
-     {
-         {
-             QStringLiteral("det.onnx"),
-             QStringLiteral("https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx/resolve/e6f4fa85f00e168c862bc462aebca69eef9b3d3d/inference.onnx"),
-             4826518,
-             QStringLiteral("a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d"),
-         },
-         {
-             QStringLiteral("rec.onnx"),
-             QStringLiteral("https://huggingface.co/PaddlePaddle/en_PP-OCRv5_mobile_rec_onnx/resolve/3fafbc3b5dcf93dd72add9f48368be8a3a2cd33b/inference.onnx"),
-             7848423,
-             QStringLiteral("b5f833dfc5d0eb71da397b4efa06ebeee9b431b690a47d6af40d77d8eabc557f"),
-         },
-         {
-             QStringLiteral("ppocrv5_en_dict.txt"),
-             QStringLiteral("https://raw.githubusercontent.com/PaddlePaddle/PaddleOCR/5cf92330404ea5860077b488557bdce2268e980e/ppocr/utils/dict/ppocrv5_en_dict.txt"),
-             1416,
-             QStringLiteral("e025a66d31f327ba0c232e03f407ae8d105e1e709e7ccb3f408aa778c24e70d6"),
-         },
-         {
-             QStringLiteral("LICENSE"),
-             QStringLiteral("https://raw.githubusercontent.com/PaddlePaddle/PaddleOCR/5cf92330404ea5860077b488557bdce2268e980e/LICENSE"),
-             11376,
-             QStringLiteral("3840c5c0c61c294264d2dd77b8777be6ddd90121ef4e0e64abcd22edea581d6e"),
-         },
-     },
- };
- return pack;
-}
-
-QString defaultDirectory() {
- const QString xdg = qEnvironmentVariable("XDG_DATA_HOME");
- const QString base = (!xdg.isEmpty() && QDir::isAbsolutePath(xdg))
-                          ? QDir::cleanPath(xdg)
-                          : QDir::cleanPath(QDir::homePath() + QStringLiteral("/.local/share"));
- return QDir::cleanPath(base + QStringLiteral("/putgd/models/paddleocr"));
-}
-
-int openSafeDirectory(const QString& directory, QString& canonicalPath, bool* missing, QString* reason) {
+int openSafeDirectoryImpl(const QString& directory, QString& canonicalPath, bool checkOwnership, bool* missing, QString* reason) {
  canonicalPath.clear();
  if (missing) *missing = false;
  if (reason) reason->clear();
-#ifndef Q_OS_LINUX
- Q_UNUSED(directory);
- if (reason) *reason = QStringLiteral("unsupported_platform");
- return -1;
-#else
  QString normPath, walkPath;
  QStringList walkParts;
  Home home;
@@ -289,244 +246,564 @@ int openSafeDirectory(const QString& directory, QString& canonicalPath, bool* mi
   if (reason) *reason = QStringLiteral("invalid_path");
   return -1;
  }
- ScopedFd fd(::open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC));
- if (fd.fd < 0) {
+ ScopedFd dirFd(::open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC));
+ if (dirFd.fd < 0) {
   if (reason) *reason = QStringLiteral("open_root_failed");
   return -1;
  }
  for (const auto& part : walkParts) {
   const QByteArray encoded = QFile::encodeName(part);
-  if (encoded.isEmpty() || encoded.contains('/')) {
-   if (reason) *reason = QStringLiteral("invalid_path");
-   return -1;
-  }
-  const int next = ::openat(fd.fd, encoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+  const int next = ::openat(dirFd.fd, encoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
   if (next < 0) {
    if (errno == ENOENT) {
     if (missing) *missing = true;
     if (reason) *reason = QStringLiteral("missing");
    } else if (errno == ELOOP || errno == ENOTDIR) {
-    if (reason) *reason = QStringLiteral("symlink_or_not_dir");
+    if (reason) *reason = QStringLiteral("symlink_or_not_directory");
    } else {
     if (reason) *reason = QStringLiteral("open_failed");
    }
    return -1;
   }
-  fd.reset(next);
+  dirFd.reset(next);
  }
- if (!verifyFdPath(fd.fd, walkPath, normPath, home, canonicalPath)) {
-  if (reason) *reason = QStringLiteral("unsafe_path");
+ if (!verifyFdPath(dirFd.fd, walkPath, normPath, home, canonicalPath, checkOwnership)) {
+  if (reason) *reason = QStringLiteral("unsafe_directory");
   return -1;
  }
- return fd.release();
-#endif
+ return dirFd.release();
 }
 
-int ensureSafeDirectory(const QString& directory, QString& canonicalPath, Error& error) {
+int ensureSafeDirectoryImpl(const QString& directory, QString& canonicalPath, bool checkOwnership, Error& error) {
  canonicalPath.clear();
  error = {};
-#ifndef Q_OS_LINUX
- Q_UNUSED(directory);
- error = {QStringLiteral("ocr_model_unsupported"), QStringLiteral("PaddleOCR models are only supported on Linux."), {}};
- return -1;
-#else
  QString normPath, walkPath;
  QStringList walkParts;
  Home home;
  if (!normalizeWalkPath(directory, normPath, walkPath, walkParts, home)) {
-  error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("The model folder path is not valid or points to an unsafe location."), {}};
+  error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("The PaddleOCR model folder path is not valid."), {}};
   return -1;
  }
- ScopedFd fd(::open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC));
- if (fd.fd < 0) {
-  error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't open the filesystem root for the model folder."), {}};
+ ScopedFd dirFd(::open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC));
+ if (dirFd.fd < 0) {
+  error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't open the filesystem root."), {}};
   return -1;
  }
  for (const auto& part : walkParts) {
   const QByteArray encoded = QFile::encodeName(part);
-  if (encoded.isEmpty() || encoded.contains('/')) {
-   error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("The model folder path is not valid."), {}};
-   return -1;
-  }
-  int next = ::openat(fd.fd, encoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+  int next = ::openat(dirFd.fd, encoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
   if (next < 0 && errno == ENOENT) {
-   if (::mkdirat(fd.fd, encoded.constData(), 0700) != 0 && errno != EEXIST) {
+   if (::mkdirat(dirFd.fd, encoded.constData(), 0700) != 0 && errno != EEXIST) {
     error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't create the PaddleOCR model folder."), {}};
     return -1;
    }
-   next = ::openat(fd.fd, encoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+   next = ::openat(dirFd.fd, encoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
   }
   if (next < 0) {
    if (errno == ELOOP || errno == ENOTDIR) {
-    error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("The PaddleOCR model folder path contains a symbolic link or non-directory, which is refused for safety."), {}};
+    error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("The PaddleOCR model folder path contains a symbolic link or non-directory."), {}};
    } else {
     error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't open the PaddleOCR model folder."), {}};
    }
    return -1;
   }
-  fd.reset(next);
+  dirFd.reset(next);
  }
- if (!verifyFdPath(fd.fd, walkPath, normPath, home, canonicalPath)) {
-  error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("The PaddleOCR model folder path failed safety checks."), {}};
+ if (!verifyFdPath(dirFd.fd, walkPath, normPath, home, canonicalPath, checkOwnership)) {
+  error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("The PaddleOCR model folder failed safety and ownership checks."), {}};
   return -1;
  }
- return fd.release();
+ return dirFd.release();
+}
+#endif
+
+} // namespace
+
+qint64 Pack::totalBytes() const {
+ qint64 sum = 0;
+ for (const auto& file : files) sum += file.bytes;
+ return sum;
+}
+
+QJsonObject Pack::toJson() const {
+ QJsonArray fileArray;
+ for (const auto& file : files) {
+  fileArray.append(QJsonObject{
+      {QStringLiteral("name"), file.fileName},
+      {QStringLiteral("bytes"), double(file.bytes)},
+      {QStringLiteral("sha256"), file.sha256},
+  });
+ }
+ QJsonArray langArray;
+ for (const auto& lang : languages) langArray.append(lang);
+ return QJsonObject{
+     {QStringLiteral("id"), id},
+     {QStringLiteral("name"), name},
+     {QStringLiteral("license"), license},
+     {QStringLiteral("languages"), langArray},
+     {QStringLiteral("totalBytes"), double(totalBytes())},
+     {QStringLiteral("files"), fileArray},
+ };
+}
+
+QJsonObject Status::toJson() const {
+ QJsonArray missingArray;
+ for (const auto& f : missingFiles) missingArray.append(f);
+ QJsonArray invalidArray;
+ for (const auto& f : invalidFiles) invalidArray.append(f);
+ QJsonObject obj{
+     {QStringLiteral("state"), state},
+     {QStringLiteral("installed"), installed},
+     {QStringLiteral("verified"), verified},
+     {QStringLiteral("bytes"), double(bytes)},
+     {QStringLiteral("totalBytes"), double(totalBytes)},
+     {QStringLiteral("missingFiles"), missingArray},
+     {QStringLiteral("invalidFiles"), invalidArray},
+ };
+ if (!error.isEmpty()) obj[QStringLiteral("error")] = error;
+ return obj;
+}
+
+const Pack& defaultPack() {
+ static const Pack pack = [] {
+  Pack p;
+  p.id = QString::fromLatin1(paddleManifest::packId);
+  p.name = QString::fromLatin1(paddleManifest::packName);
+  p.license = QString::fromLatin1(paddleManifest::packLicense);
+  p.languages = {QStringLiteral("eng")};
+  for (std::size_t i = 0; i < paddleManifest::entryCount; ++i) {
+   const auto& e = paddleManifest::entries[i];
+   p.files.append(FileSpec{
+       QString::fromLatin1(e.fileName),
+       QString::fromLatin1(e.url),
+       qint64(e.bytes),
+       QString::fromLatin1(e.sha256),
+   });
+  }
+  return p;
+ }();
+ return pack;
+}
+
+QString defaultDirectory() {
+ const QString xdg = qEnvironmentVariable("XDG_DATA_HOME").trimmed();
+ if (!xdg.isEmpty() && QDir::isAbsolutePath(xdg)) {
+  return QDir::cleanPath(xdg + QStringLiteral("/putgd/models/paddleocr"));
+ }
+ return QDir::cleanPath(QDir::homePath() + QStringLiteral("/.local/share/putgd/models/paddleocr"));
+}
+
+bool isOwnedAndPrivate(unsigned int uid, unsigned int gid, unsigned int mode) {
+#ifndef Q_OS_LINUX
+ Q_UNUSED(uid);
+ Q_UNUSED(gid);
+ Q_UNUSED(mode);
+ return false;
+#else
+ struct stat st{};
+ st.st_uid = uid_t(uid);
+ st.st_gid = gid_t(gid);
+ st.st_mode = mode_t(mode);
+ return ownedAndPrivate(st);
 #endif
 }
 
-Status inspect(const QString& directory, bool verifyHashes, const Pack& pack) {
- Status status;
- status.totalBytes = pack.totalBytes();
+bool splitParentAndLeaf(const QString& directory, QString& parentDir, QString& leafName, QString* reason) {
+ parentDir.clear();
+ leafName.clear();
+ if (reason) reason->clear();
 #ifndef Q_OS_LINUX
  Q_UNUSED(directory);
- Q_UNUSED(verifyHashes);
- status.state = QStringLiteral("unsafe");
- status.error = QStringLiteral("unsupported_platform");
- return status;
-#else
- QString canonical, reason;
- bool missing = false;
- ScopedFd dirFd(openSafeDirectory(directory, canonical, &missing, &reason));
- if (dirFd.fd < 0) {
-  if (missing) {
-   status.state = QStringLiteral("missing");
-   for (const auto& f : pack.files) status.missingFiles.append(f.fileName);
-  } else {
-   status.state = QStringLiteral("unsafe");
-   status.error = reason.isEmpty() ? QStringLiteral("unsafe_path") : reason;
-  }
-  return status;
- }
-
- bool anyPresent = false;
- bool allValid = true;
- for (const auto& spec : pack.files) {
-  const QByteArray name = QFile::encodeName(spec.fileName);
-  struct stat lst{};
-  if (::fstatat(dirFd.fd, name.constData(), &lst, AT_SYMLINK_NOFOLLOW) != 0) {
-   status.missingFiles.append(spec.fileName);
-   allValid = false;
-   continue;
-  }
-  anyPresent = true;
-  if (S_ISLNK(lst.st_mode) || !S_ISREG(lst.st_mode)) {
-   status.invalidFiles.append(spec.fileName);
-   allValid = false;
-   continue;
-  }
-  ScopedFd fileFd(::openat(dirFd.fd, name.constData(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK));
-  if (fileFd.fd < 0) {
-   status.invalidFiles.append(spec.fileName);
-   allValid = false;
-   continue;
-  }
-  struct stat st{};
-  if (::fstat(fileFd.fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size != spec.bytes) {
-   status.invalidFiles.append(spec.fileName);
-   allValid = false;
-   continue;
-  }
-  if (verifyHashes) {
-   QString actualSha;
-   if (!hashRegularFd(fileFd.fd, spec.bytes, actualSha) || actualSha != spec.sha256) {
-    status.invalidFiles.append(spec.fileName);
-    allValid = false;
-    continue;
-   }
-  }
-  status.bytes += st.st_size;
- }
-
- if (allValid) {
-  status.state = QStringLiteral("installed");
-  status.installed = true;
-  status.verified = verifyHashes;
- } else if (!anyPresent) {
-  status.state = QStringLiteral("missing");
- } else {
-  status.state = QStringLiteral("corrupt");
-  status.error = !status.invalidFiles.isEmpty() ? QStringLiteral("verification_failed") : QStringLiteral("incomplete");
- }
- return status;
-#endif
-}
-
-void cleanStaleStaging(const QString& directory) {
-#ifdef Q_OS_LINUX
- QString canonical;
- ScopedFd dirFd(openSafeDirectory(directory, canonical));
- if (dirFd.fd < 0) return;
- const int dupFd = ::fcntl(dirFd.fd, F_DUPFD_CLOEXEC, 0);
- if (dupFd < 0) return;
- DIR* dir = ::fdopendir(dupFd);
- if (!dir) {
-  ::close(dupFd);
-  return;
- }
- while (struct dirent* entry = ::readdir(dir)) {
-  const char* name = entry->d_name;
-  if (std::strcmp(name, ".") == 0 || std::strcmp(name, "..") == 0) continue;
-  const bool isStageDir = std::strncmp(name, stagingPrefix, std::strlen(stagingPrefix)) == 0;
-  const size_t len = std::strlen(name);
-  const bool isPart = len > 5 && std::strcmp(name + len - 5, ".part") == 0;
-  if (!isStageDir && !isPart) continue;
-  struct stat st{};
-  if (::fstatat(dirFd.fd, name, &st, AT_SYMLINK_NOFOLLOW) != 0) continue;
-  if (S_ISDIR(st.st_mode) && isStageDir) {
-   ScopedFd stageFd(::openat(dirFd.fd, name, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
-   if (stageFd.fd >= 0) {
-    removeDirectoryContentsAt(stageFd.fd, 0);
-    stageFd.reset();
-    ::unlinkat(dirFd.fd, name, AT_REMOVEDIR);
-   }
-  } else if (S_ISREG(st.st_mode) && isPart) {
-   ::unlinkat(dirFd.fd, name, 0);
-  }
- }
- ::closedir(dir);
-#else
- Q_UNUSED(directory);
-#endif
-}
-
-bool remove(const QString& directory, Error& error, bool* existed) {
- error = {};
- if (existed) *existed = false;
-#ifndef Q_OS_LINUX
- Q_UNUSED(directory);
- error = {QStringLiteral("ocr_model_unsupported"), QStringLiteral("PaddleOCR models are only supported on Linux."), {}};
+ if (reason) *reason = QStringLiteral("unsupported_platform");
  return false;
 #else
  QString normPath, walkPath;
  QStringList walkParts;
  Home home;
  if (!normalizeWalkPath(directory, normPath, walkPath, walkParts, home) || walkParts.size() < 2) {
-  error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("The PaddleOCR model folder path is not valid."), {}};
+  if (reason) *reason = QStringLiteral("invalid_path");
   return false;
  }
- const QString leaf = walkParts.takeLast();
- ScopedFd parentFd(::open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC));
- if (parentFd.fd < 0) {
-  error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't open the filesystem root."), {}};
+ leafName = walkParts.takeLast();
+ if (leafName.isEmpty() || leafName == QLatin1String(".") || leafName == QLatin1String("..") || leafName.contains(QLatin1Char('/'))) {
+  leafName.clear();
+  if (reason) *reason = QStringLiteral("invalid_leaf");
   return false;
  }
- for (const auto& part : walkParts) {
-  const QByteArray encoded = QFile::encodeName(part);
-  const int next = ::openat(parentFd.fd, encoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
-  if (next < 0) {
-   if (errno == ENOENT) return true; // already absent
-   if (errno == ELOOP || errno == ENOTDIR) {
-    error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("Refused to delete through a symbolic link."), {}};
-   } else {
-    error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't access the PaddleOCR model folder."), {}};
+ parentDir = QLatin1Char('/') + walkParts.join(QLatin1Char('/'));
+ // Refuse when parent itself covers "/" or home directory directly (e.g. /home/user/paddleocr).
+ if (coversHome(parentDir, home)) {
+  parentDir.clear();
+  leafName.clear();
+  if (reason) *reason = QStringLiteral("unsafe_parent");
+  return false;
+ }
+ return true;
+#endif
+}
+
+ModelLock::~ModelLock() { release(); }
+
+ModelLock::ModelLock(ModelLock&& other) noexcept
+    : parentFd_(other.parentFd_),
+      lockFd_(other.lockFd_),
+      canonicalParent_(std::move(other.canonicalParent_)),
+      leafName_(std::move(other.leafName_)) {
+ other.parentFd_ = -1;
+ other.lockFd_ = -1;
+}
+
+ModelLock& ModelLock::operator=(ModelLock&& other) noexcept {
+ if (this != &other) {
+  release();
+  parentFd_ = other.parentFd_;
+  lockFd_ = other.lockFd_;
+  canonicalParent_ = std::move(other.canonicalParent_);
+  leafName_ = std::move(other.leafName_);
+  other.parentFd_ = -1;
+  other.lockFd_ = -1;
+ }
+ return *this;
+}
+
+void ModelLock::release() {
+#ifdef Q_OS_LINUX
+ if (lockFd_ >= 0) {
+  ::flock(lockFd_, LOCK_UN);
+  ::close(lockFd_);
+  lockFd_ = -1;
+ }
+ if (parentFd_ >= 0) {
+  ::close(parentFd_);
+  parentFd_ = -1;
+ }
+#endif
+ canonicalParent_.clear();
+ leafName_.clear();
+}
+
+bool ModelLock::acquire(const QString& directory, bool createParent, Error& error, bool* missingParent) {
+ release();
+ error = {};
+ if (missingParent) *missingParent = false;
+#ifndef Q_OS_LINUX
+ Q_UNUSED(directory);
+ Q_UNUSED(createParent);
+ error = {QStringLiteral("ocr_model_unsupported"), QStringLiteral("PaddleOCR model management is only available on Linux."), {}};
+ return false;
+#else
+ QString parentDir, leaf;
+ QString reason;
+ if (!splitParentAndLeaf(directory, parentDir, leaf, &reason)) {
+  error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("The PaddleOCR model folder path is not valid."), {{QStringLiteral("reason"), reason}}};
+  return false;
+ }
+ ScopedFd pfd;
+ QString canonicalParent;
+ if (createParent) {
+  pfd.reset(ensureSafeDirectoryImpl(parentDir, canonicalParent, false, error));
+  if (pfd.fd < 0) return false;
+ } else {
+  bool missing = false;
+  QString openReason;
+  pfd.reset(openSafeDirectoryImpl(parentDir, canonicalParent, false, &missing, &openReason));
+  if (pfd.fd < 0) {
+   if (missing) {
+    if (missingParent) *missingParent = true;
+    return false;
    }
+   error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("The PaddleOCR model parent folder failed safety checks."), {{QStringLiteral("reason"), openReason}}};
    return false;
   }
-  parentFd.reset(next);
  }
- const QByteArray leafEncoded = QFile::encodeName(leaf);
+
+ const QString lockName = QStringLiteral(".putgd-") + leaf + QStringLiteral(".lock");
+ const QByteArray lockEncoded = QFile::encodeName(lockName);
+ ScopedFd lfd(::openat(pfd.fd, lockEncoded.constData(), O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600));
+ if (lfd.fd < 0) {
+  if (errno == ELOOP) {
+   error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("Refused to follow a symbolic link at the model lock file."), {}};
+  } else {
+   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't open the PaddleOCR model lock file."), {}};
+  }
+  return false;
+ }
  struct stat lst{};
- if (::fstatat(parentFd.fd, leafEncoded.constData(), &lst, AT_SYMLINK_NOFOLLOW) != 0) {
+ if (::fstat(lfd.fd, &lst) != 0 || !S_ISREG(lst.st_mode) || !ownedAndPrivate(lst)) {
+  error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("The PaddleOCR model lock file failed ownership checks."), {}};
+  return false;
+ }
+ if (::flock(lfd.fd, LOCK_EX | LOCK_NB) != 0) {
+  if (errno == EWOULDBLOCK || errno == EAGAIN) {
+   error = {QStringLiteral("ocr_model_busy"), QStringLiteral("Another PaddleOCR model operation is already running."), {}};
+  } else {
+   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't lock the PaddleOCR model folder."), {}};
+  }
+  return false;
+ }
+ struct stat cur{};
+ if (::fstatat(pfd.fd, lockEncoded.constData(), &cur, AT_SYMLINK_NOFOLLOW) != 0 ||
+     cur.st_dev != lst.st_dev || cur.st_ino != lst.st_ino) {
+  error = {QStringLiteral("ocr_model_busy"), QStringLiteral("The PaddleOCR model lock changed while acquiring it."), {}};
+  return false;
+ }
+
+ parentFd_ = pfd.release();
+ lockFd_ = lfd.release();
+ canonicalParent_ = canonicalParent;
+ leafName_ = leaf;
+ return true;
+#endif
+}
+
+int openSafeDirectory(const QString& directory, QString& canonicalPath, bool* missing, QString* reason) {
+#ifndef Q_OS_LINUX
+ Q_UNUSED(directory);
+ canonicalPath.clear();
+ if (missing) *missing = false;
+ if (reason) *reason = QStringLiteral("unsupported_platform");
+ return -1;
+#else
+ return openSafeDirectoryImpl(directory, canonicalPath, true, missing, reason);
+#endif
+}
+
+int ensureSafeDirectory(const QString& directory, QString& canonicalPath, Error& error) {
+#ifndef Q_OS_LINUX
+ Q_UNUSED(directory);
+ canonicalPath.clear();
+ error = {QStringLiteral("ocr_model_unsupported"), QStringLiteral("PaddleOCR model management is only available on Linux."), {}};
+ return -1;
+#else
+ return ensureSafeDirectoryImpl(directory, canonicalPath, true, error);
+#endif
+}
+
+bool directoryHasOnlyPackFiles(int dirFd, const Pack& pack, QString* unexpected) {
+ if (unexpected) unexpected->clear();
+#ifndef Q_OS_LINUX
+ Q_UNUSED(dirFd);
+ Q_UNUSED(pack);
+ return false;
+#else
+ if (dirFd < 0) return false;
+ struct stat st{};
+ if (::fstat(dirFd, &st) != 0 || !S_ISDIR(st.st_mode) || !ownedAndPrivate(st)) {
+  if (unexpected) *unexpected = QStringLiteral("<ownership>");
+  return false;
+ }
+ const QSet<QString> allowed = allowedPackNames(pack, false);
+ const int dupFd = ::dup(dirFd);
+ if (dupFd < 0) return false;
+ DIR* dir = ::fdopendir(dupFd);
+ if (!dir) {
+  ::close(dupFd);
+  return false;
+ }
+ ::rewinddir(dir);
+ while (struct dirent* entry = ::readdir(dir)) {
+  const char* name = entry->d_name;
+  if (std::strcmp(name, ".") == 0 || std::strcmp(name, "..") == 0) continue;
+  const QString qname = QFile::decodeName(name);
+  if (!allowed.contains(qname)) {
+   if (unexpected) *unexpected = qname;
+   ::closedir(dir);
+   return false;
+  }
+  struct stat est{};
+  if (::fstatat(dirFd, name, &est, AT_SYMLINK_NOFOLLOW) != 0 || S_ISLNK(est.st_mode) || !S_ISREG(est.st_mode) || est.st_uid != ::geteuid()) {
+   if (unexpected) *unexpected = qname;
+   ::closedir(dir);
+   return false;
+  }
+ }
+ ::closedir(dir);
+ return true;
+#endif
+}
+
+Status inspect(const QString& directory, bool verifyHashes, const Pack& pack) {
+ Status out;
+ out.totalBytes = pack.totalBytes();
+#ifndef Q_OS_LINUX
+ Q_UNUSED(directory);
+ Q_UNUSED(verifyHashes);
+ out.state = QStringLiteral("missing");
+ for (const auto& f : pack.files) out.missingFiles.append(f.fileName);
+ return out;
+#else
+ bool missing = false;
+ QString reason;
+ QString canonical;
+ ScopedFd dirFd(openSafeDirectory(directory, canonical, &missing, &reason));
+ if (dirFd.fd < 0) {
+  if (missing) {
+   out.state = QStringLiteral("missing");
+   for (const auto& f : pack.files) out.missingFiles.append(f.fileName);
+  } else {
+   out.state = QStringLiteral("unsafe");
+   out.error = reason.isEmpty() ? QStringLiteral("unsafe_directory") : reason;
+  }
+  return out;
+ }
+
+ qint64 presentBytes = 0;
+ bool allVerified = verifyHashes;
+ for (const auto& spec : pack.files) {
+  const QByteArray encoded = QFile::encodeName(spec.fileName);
+  ScopedFd fileFd(::openat(dirFd.fd, encoded.constData(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC));
+  if (fileFd.fd < 0) {
+   if (errno == ENOENT) {
+    out.missingFiles.append(spec.fileName);
+   } else {
+    out.invalidFiles.append(spec.fileName);
+   }
+   allVerified = false;
+   continue;
+  }
+  struct stat st{};
+  if (::fstat(fileFd.fd, &st) != 0 || !S_ISREG(st.st_mode) || !ownedAndPrivate(st)) {
+   out.invalidFiles.append(spec.fileName);
+   allVerified = false;
+   continue;
+  }
+  if (qint64(st.st_size) != spec.bytes) {
+   out.invalidFiles.append(spec.fileName);
+   allVerified = false;
+   continue;
+  }
+  if (verifyHashes) {
+   QString actualHex;
+   if (!hashFileFd(fileFd.fd, spec.bytes, actualHex) || actualHex != spec.sha256) {
+    out.invalidFiles.append(spec.fileName);
+    allVerified = false;
+    continue;
+   }
+  }
+  FileStamp stamp;
+  stamp.fileName = spec.fileName;
+  stamp.dev = uint64_t(st.st_dev);
+  stamp.ino = uint64_t(st.st_ino);
+  stamp.size = qint64(st.st_size);
+  stamp.mtimeSec = qint64(st.st_mtim.tv_sec);
+  stamp.mtimeNsec = qint64(st.st_mtim.tv_nsec);
+  stamp.ctimeSec = qint64(st.st_ctim.tv_sec);
+  stamp.ctimeNsec = qint64(st.st_ctim.tv_nsec);
+  out.stamps.append(stamp);
+  presentBytes += qint64(st.st_size);
+ }
+
+ out.bytes = presentBytes;
+ if (out.missingFiles.isEmpty() && out.invalidFiles.isEmpty()) {
+  out.state = QStringLiteral("installed");
+  out.installed = true;
+  out.verified = allVerified;
+ } else if (out.invalidFiles.isEmpty() && out.missingFiles.size() == pack.files.size()) {
+  out.state = QStringLiteral("missing");
+  out.installed = false;
+  out.verified = false;
+ } else {
+  out.state = QStringLiteral("corrupt");
+  out.installed = false;
+  out.verified = false;
+  out.error = !out.invalidFiles.isEmpty() ? QStringLiteral("integrity_mismatch") : QStringLiteral("incomplete_pack");
+ }
+ return out;
+#endif
+}
+
+void cleanStaleStagingLocked(const ModelLock& lock, const Pack& pack) {
+#ifndef Q_OS_LINUX
+ Q_UNUSED(lock);
+ Q_UNUSED(pack);
+#else
+ if (!lock.locked() || lock.parentFd() < 0) return;
+ const QString stagePrefix = QString::fromLatin1(stagingPrefix) + lock.leafName() + QLatin1Char('-');
+ const QString prevPrefix = QString::fromLatin1(previousPrefix) + lock.leafName() + QLatin1Char('-');
+ const int dupParent = ::dup(lock.parentFd());
+ if (dupParent >= 0) {
+  DIR* dir = ::fdopendir(dupParent);
+  if (dir) {
+   ::rewinddir(dir);
+   QStringList staleDirs;
+   while (struct dirent* entry = ::readdir(dir)) {
+    const QString name = QFile::decodeName(entry->d_name);
+    if (name.startsWith(stagePrefix) || name.startsWith(prevPrefix)) {
+     staleDirs.append(name);
+    }
+   }
+   ::closedir(dir);
+   for (const auto& name : staleDirs) {
+    (void)removeOwnedPackDirAt(lock.parentFd(), name, pack, true);
+   }
+  } else {
+   ::close(dupParent);
+  }
+ }
+
+ // Also clean any legacy `.putgd-stage-*` subdirectories inside `<leaf>` itself
+ // without ever touching non-staging files or arbitrary `.part` files (Sol S4).
+ const QByteArray leafEncoded = QFile::encodeName(lock.leafName());
+ ScopedFd leafFd(::openat(lock.parentFd(), leafEncoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+ if (leafFd.fd >= 0) {
+  struct stat lst{};
+  if (::fstat(leafFd.fd, &lst) == 0 && S_ISDIR(lst.st_mode) && ownedAndPrivate(lst)) {
+   const int dupLeaf = ::dup(leafFd.fd);
+   if (dupLeaf >= 0) {
+    DIR* ldir = ::fdopendir(dupLeaf);
+    if (ldir) {
+     ::rewinddir(ldir);
+     QStringList legacyStages;
+     const QString legacyPrefix = QString::fromLatin1(stagingPrefix);
+     while (struct dirent* entry = ::readdir(ldir)) {
+      const QString name = QFile::decodeName(entry->d_name);
+      if (name.startsWith(legacyPrefix)) legacyStages.append(name);
+     }
+     ::closedir(ldir);
+     for (const auto& name : legacyStages) {
+      (void)removeOwnedPackDirAt(leafFd.fd, name, pack, true);
+     }
+    } else {
+     ::close(dupLeaf);
+    }
+   }
+  }
+ }
+#endif
+}
+
+void cleanStaleStaging(const QString& directory, const Pack& pack) {
+ ModelLock lock;
+ Error ignored;
+ bool missingParent = false;
+ if (!lock.acquire(directory, false, ignored, &missingParent)) return;
+ cleanStaleStagingLocked(lock, pack);
+}
+
+bool remove(const QString& directory, Error& error, bool* existed, const Pack& pack) {
+ error = {};
+ if (existed) *existed = false;
+#ifndef Q_OS_LINUX
+ Q_UNUSED(directory);
+ Q_UNUSED(pack);
+ error = {QStringLiteral("ocr_model_unsupported"), QStringLiteral("PaddleOCR model removal is only available on Linux."), {}};
+ return false;
+#else
+ ModelLock lock;
+ bool missingParent = false;
+ if (!lock.acquire(directory, false, error, &missingParent)) {
+  if (missingParent) {
+   error = {};
+   return true; // already absent
+  }
+  return false;
+ }
+ // Clean any abandoned staging directories for this leaf under the exclusive lock.
+ cleanStaleStagingLocked(lock, pack);
+
+ const QByteArray leafEncoded = QFile::encodeName(lock.leafName());
+ struct stat lst{};
+ if (::fstatat(lock.parentFd(), leafEncoded.constData(), &lst, AT_SYMLINK_NOFOLLOW) != 0) {
   if (errno == ENOENT) return true;
   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't inspect the PaddleOCR model folder."), {}};
   return false;
@@ -535,23 +812,22 @@ bool remove(const QString& directory, Error& error, bool* existed) {
   error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("Refused to delete a symbolic link or non-directory at the model path."), {}};
   return false;
  }
- ScopedFd leafFd(::openat(parentFd.fd, leafEncoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
- if (leafFd.fd < 0) {
-  error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("Refused to delete through a symbolic link."), {}};
+ if (!ownedAndPrivate(lst)) {
+  error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("Refused to delete a model folder with unsafe ownership or permissions."), {}};
   return false;
  }
- QString canonical;
- if (!verifyFdPath(leafFd.fd, walkPath, normPath, home, canonical)) {
-  error = {QStringLiteral("ocr_model_unsafe"), QStringLiteral("The model folder failed safety checks."), {}};
+ QString unexpected;
+ if (!removeOwnedPackDirAt(lock.parentFd(), lock.leafName(), pack, false, &unexpected)) {
+  if (!unexpected.isEmpty()) {
+   error = {QStringLiteral("ocr_model_unsafe"),
+            QStringLiteral("Refused to delete the PaddleOCR model folder because it contains unexpected files (%1).").arg(unexpected),
+            {{QStringLiteral("entry"), unexpected}}};
+  } else {
+   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't delete all files in the PaddleOCR model folder."), {}};
+  }
   return false;
  }
  if (existed) *existed = true;
- const bool cleared = removeDirectoryContentsAt(leafFd.fd, 0);
- leafFd.reset();
- if (!cleared || (::unlinkat(parentFd.fd, leafEncoded.constData(), AT_REMOVEDIR) != 0 && errno != ENOENT)) {
-  error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't delete all files in the PaddleOCR model folder."), {}};
-  return false;
- }
  return true;
 #endif
 }
@@ -568,12 +844,19 @@ bool ortLibraryPresent(const QString& applicationDir) {
   if (!prefix.isEmpty() && prefix != QLatin1String("/")) prefixes.append(prefix);
  }
  // Bundled private / AppImage directories (matching OrtRuntime::defaultCandidates).
+#ifdef PUTGD_INSTALL_LIBDIR
+ const QString configuredLibdir = QString::fromUtf8(PUTGD_INSTALL_LIBDIR);
+ if (!configuredLibdir.isEmpty() && QDir::isAbsolutePath(configuredLibdir)) {
+  for (const auto& dir : {configuredLibdir + QStringLiteral("/putgd"), configuredLibdir}) {
+   if (QFileInfo(dir + QStringLiteral("/libonnxruntime.so.1")).isFile() || hasVersionedOrtIn(dir)) return true;
+  }
+ }
+#endif
  for (const auto& prefix : prefixes) {
   QStringList subs;
 #ifdef PUTGD_INSTALL_LIBDIR
-  const QString libdir = QString::fromUtf8(PUTGD_INSTALL_LIBDIR);
-  if (!libdir.isEmpty()) {
-   subs << (libdir + QStringLiteral("/putgd")) << libdir;
+  if (!configuredLibdir.isEmpty() && !QDir::isAbsolutePath(configuredLibdir)) {
+   subs << (configuredLibdir + QStringLiteral("/putgd")) << configuredLibdir;
   }
 #endif
   subs << QStringLiteral("lib/x86_64-linux-gnu/putgd") << QStringLiteral("lib/putgd")
@@ -583,11 +866,7 @@ bool ortLibraryPresent(const QString& applicationDir) {
    if (QFileInfo(dir + QStringLiteral("/libonnxruntime.so.1")).isFile() || hasVersionedOrtIn(dir)) return true;
   }
  }
- // LD_LIBRARY_PATH entries.
- for (const auto& entry : qEnvironmentVariable("LD_LIBRARY_PATH").split(QLatin1Char(':'), Qt::SkipEmptyParts)) {
-  if (QFileInfo(entry + QStringLiteral("/libonnxruntime.so.1")).isFile() || hasVersionedOrtIn(entry)) return true;
- }
- // System library directories (Debian 13, Ubuntu 26.04, Fedora, Arch).
+ // System library directories only (matching TextJob's cleared child environment, Sol S8).
  for (const char* dir : {"/usr/lib/x86_64-linux-gnu", "/usr/lib64", "/usr/lib"}) {
   const QString qdir = QLatin1String(dir);
   if (QFileInfo(qdir + QStringLiteral("/libonnxruntime.so.1")).isFile() || hasVersionedOrtIn(qdir)) return true;

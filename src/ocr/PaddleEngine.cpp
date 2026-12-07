@@ -2,6 +2,7 @@
 #include "Confinement.h"
 #include "OrtLoader.h"
 #include "core/TextJobProtocol.h"
+#include <QCryptographicHash>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
@@ -574,6 +575,15 @@ bool validateRecOutputMeta(const OrtApi* api, OrtSession* session, const QString
  return true;
 }
 
+bool verifyPinnedBytes(const std::vector<uint8_t>& bytes, const PinnedModelFile& expected) {
+ if (expected.fileName.isEmpty() || expected.bytes <= 0 || expected.sha256.size() != 64) return false;
+ if (qint64(bytes.size()) != expected.bytes) return false;
+ const QByteArray actual = QCryptographicHash::hash(
+     QByteArrayView(reinterpret_cast<const char*>(bytes.data()), qsizetype(bytes.size())),
+     QCryptographicHash::Sha256).toHex();
+ return QString::fromLatin1(actual) == expected.sha256;
+}
+
 SessionPtr createOrtSession(const OrtApi* api,
                             OrtEnv* env,
                             int dirFd,
@@ -581,10 +591,12 @@ SessionPtr createOrtSession(const OrtApi* api,
                             bool isOrt,
                             int intraOpThreads,
                             bool useEnvAllocator,
-                            qint64 maxModelBytes) {
+                            qint64 maxModelBytes,
+                            const PinnedModelFile* expected = nullptr) {
  std::vector<uint8_t> bytes;
  QString readErr;
  if (!readRegularFileAt(dirFd, modelName, maxModelBytes, bytes, readErr)) return {};
+ if (expected && !verifyPinnedBytes(bytes, *expected)) return {};
 
  OrtSessionOptions* rawOpts = nullptr;
  if (!checkStatus(api, api->CreateSessionOptions(&rawOpts)) || !rawOpts) return {};
@@ -1594,14 +1606,38 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
  }
  DiscoveredModelNames modelNames;
  QString modelErr;
- if (!discoverModelNamesAt(dirFd, modelNames, modelErr, options_.maxModelBytes, options_.maxDictBytes)) {
-  out.error = QStringLiteral("engine_unavailable");
-  return out;
+ if (options_.requirePinnedManifest) {
+  if (options_.expectedDet.fileName.isEmpty() || options_.expectedRec.fileName.isEmpty() || options_.expectedDict.fileName.isEmpty()) {
+   out.error = QStringLiteral("engine_unavailable");
+   return out;
+  }
+  modelNames.detName = options_.expectedDet.fileName;
+  modelNames.recName = options_.expectedRec.fileName;
+  modelNames.dictName = options_.expectedDict.fileName;
+  modelNames.detIsOrt = false;
+  modelNames.recIsOrt = false;
+  if (!options_.expectedLicense.fileName.isEmpty()) {
+   std::vector<uint8_t> licRaw;
+   if (!readRegularFileAt(dirFd, options_.expectedLicense.fileName, options_.maxDictBytes, licRaw, modelErr) ||
+       !verifyPinnedBytes(licRaw, options_.expectedLicense)) {
+    out.error = QStringLiteral("engine_unavailable");
+    return out;
+   }
+  }
+ } else {
+  if (!discoverModelNamesAt(dirFd, modelNames, modelErr, options_.maxModelBytes, options_.maxDictBytes)) {
+   out.error = QStringLiteral("engine_unavailable");
+   return out;
+  }
  }
  QStringList vocab;
  {
   std::vector<uint8_t> dictRaw;
   if (!readRegularFileAt(dirFd, modelNames.dictName, options_.maxDictBytes, dictRaw, modelErr)) {
+   out.error = QStringLiteral("engine_unavailable");
+   return out;
+  }
+  if (options_.requirePinnedManifest && !verifyPinnedBytes(dictRaw, options_.expectedDict)) {
    out.error = QStringLiteral("engine_unavailable");
    return out;
   }
@@ -1702,7 +1738,8 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
    out.error = QStringLiteral("engine_unavailable");
    return out;
   }
-  SessionPtr detSession = createOrtSession(api, detCtx.env.get(), dirFd, modelNames.detName, modelNames.detIsOrt, intraThreads, detCtx.useEnvAllocator, options_.maxModelBytes);
+  SessionPtr detSession = createOrtSession(api, detCtx.env.get(), dirFd, modelNames.detName, modelNames.detIsOrt, intraThreads, detCtx.useEnvAllocator, options_.maxModelBytes,
+                                           options_.requirePinnedManifest ? &options_.expectedDet : nullptr);
   detStartMs = startClock.elapsed();
   if (!detSession) {
    out.error = QStringLiteral("engine_unavailable");
@@ -1835,7 +1872,8 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
   out.error = QStringLiteral("engine_unavailable");
   return out;
  }
- SessionPtr recSession = createOrtSession(api, recCtx.env.get(), dirFd, modelNames.recName, modelNames.recIsOrt, intraThreads, recCtx.useEnvAllocator, options_.maxModelBytes);
+ SessionPtr recSession = createOrtSession(api, recCtx.env.get(), dirFd, modelNames.recName, modelNames.recIsOrt, intraThreads, recCtx.useEnvAllocator, options_.maxModelBytes,
+                                          options_.requirePinnedManifest ? &options_.expectedRec : nullptr);
  const qint64 recStartMs = recInitClock.elapsed();
  out.engineStartMs = detStartMs + recStartMs;
  if (!recSession) {
