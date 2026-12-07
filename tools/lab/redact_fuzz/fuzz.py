@@ -280,12 +280,27 @@ def campaign_identity(args):
                 build_identity = json.dumps(json.loads(bp.read_text(encoding='utf-8')), sort_keys=True, separators=(',', ':'))
             except ValueError:
                 build_identity = hashlib.sha256(bp.read_bytes()).hexdigest()
+    # Preserve exact --data directory precedence (TextEngine loads the first
+    # matching language file in directory order) and fingerprint .traineddata files.
+    data_dirs = []
+    for d in (args.data or []):
+        dp = Path(d).resolve()
+        files = []
+        if dp.is_dir():
+            for child in sorted(dp.iterdir(), key=lambda p: p.name):
+                if child.is_file() and not child.is_symlink() and child.name.endswith('.traineddata'):
+                    h = hashlib.sha256()
+                    with open(child, 'rb') as fh:
+                        for chunk in iter(lambda: fh.read(65536), b''):
+                            h.update(chunk)
+                    files.append([child.name, child.stat().st_size, h.hexdigest()])
+        data_dirs.append([str(dp), files])
     return {
         'engine': args.engine or 'tesseract',
         'modelDir': model_dir,
         'modelFiles': model_files,
         'buildIdentity': build_identity,
-        'data': sorted(str(Path(d).resolve()) for d in (args.data or [])),
+        'data': data_dirs,
         'detect': bool(args.detect),
         'oracleOnly': bool(args.oracle_only),
     }

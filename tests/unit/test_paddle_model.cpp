@@ -427,7 +427,21 @@ private slots:
   QVERIFY(textjob::paddleAutomaticLanguages(QStringLiteral("uz_Cyrl_UZ")).uncoveredLocale);
   QVERIFY(textjob::paddleAutomaticLanguages(QStringLiteral("de_DE@cyrillic")).uncoveredLocale);
   QVERIFY(textjob::paddleAutomaticLanguages(QStringLiteral("zh_Hant_TW")).uncoveredLocale);
+  QVERIFY(textjob::paddleAutomaticLanguages(QStringLiteral("zh-Hant-CN")).uncoveredLocale);
+  QCOMPARE(textjob::paddleAutomaticLanguages(QStringLiteral("zh-Hant-CN")).uncoveredId, QStringLiteral("chi_tra"));
   QVERIFY(textjob::paddleAutomaticLanguages(QStringLiteral("zh_HK")).uncoveredLocale);
+  // systemLocaleName() preserves POSIX @modifiers (such as @cyrillic) alongside script tags.
+  {
+   const QByteArray prevLcAll = qgetenv("LC_ALL");
+   qputenv("LC_ALL", "uz_UZ.UTF-8@cyrillic");
+   const auto restore = qScopeGuard([&] {
+    if (prevLcAll.isNull()) qunsetenv("LC_ALL");
+    else qputenv("LC_ALL", prevLcAll);
+   });
+   const QString sysLoc = textjob::systemLocaleName();
+   QVERIFY2(sysLoc.contains(QLatin1String("@cyrillic")), qPrintable(sysLoc));
+   QVERIFY(textjob::paddleAutomaticLanguages(sysLoc).uncoveredLocale);
+  }
   // Covered locales with neutral modifiers or Simplified Chinese script stay covered.
   QVERIFY(!textjob::paddleAutomaticLanguages(QStringLiteral("de_DE@euro")).uncoveredLocale);
   QCOMPARE(textjob::paddleAutomaticLanguages(QStringLiteral("de_DE@euro")).languages,

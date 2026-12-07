@@ -692,10 +692,11 @@ bool readAndVerifyModelBytes(int dirFd,
  return !isCancelled(cancel);
 }
 
-// RAII deadline watchdog that actively terminates in-flight OrtApi::Run() calls
-// via RunOptionsSetTerminate when the job's budget expires (Sol Round 1 #3).
+// RAII deadline watchdog that actively signals cooperative cancellation flags
+// and/or terminates in-flight OrtApi::Run() calls via RunOptionsSetTerminate
+// when the job's budget expires (Sol Round 1 #3, Round 2 #1 & #5).
 // Must be destroyed (and its watcher thread joined) before any watched
-// OrtRunOptions or OrtSession goes out of scope.
+// OrtRunOptions, OrtSession, or atomic flag goes out of scope.
 class DeadlineWatchdog {
 public:
  DeadlineWatchdog(const OrtApi* api,
@@ -708,10 +709,20 @@ public:
        targets_(std::move(targets)),
        truncatedFlag_(truncatedFlag),
        stopFlag_(stopFlag) {
-  if (!api_ || budgetMs <= 0 || targets_.empty()) return;
+  if (budgetMs <= 0) {
+   armed_ = true;
+   return;
+  }
+  const bool hasTargets = api_ && !targets_.empty();
+  const bool hasFlags = truncatedFlag_ || stopFlag_;
+  if (!hasTargets && !hasFlags) {
+   armed_ = false;
+   return;
+  }
   const auto deadline = startedAt + std::chrono::milliseconds(budgetMs);
   if (std::chrono::steady_clock::now() >= deadline) {
    fireTerminate();
+   armed_ = true;
    return;
   }
   try {
@@ -725,7 +736,9 @@ public:
     } catch (...) {
     }
    });
+   armed_ = true;
   } catch (const std::system_error&) {
+   armed_ = false;
   }
  }
 
@@ -735,6 +748,8 @@ public:
 
  DeadlineWatchdog(const DeadlineWatchdog&) = delete;
  DeadlineWatchdog& operator=(const DeadlineWatchdog&) = delete;
+
+ bool armed() const noexcept { return armed_; }
 
  void stop() {
   {
@@ -751,9 +766,11 @@ private:
  void fireTerminate() noexcept {
   if (truncatedFlag_) truncatedFlag_->store(true, std::memory_order_release);
   if (stopFlag_) stopFlag_->store(true, std::memory_order_release);
-  for (OrtRunOptions* opt : targets_) {
-   if (opt) {
-    (void)checkStatus(api_, api_->RunOptionsSetTerminate(opt));
+  if (api_) {
+   for (OrtRunOptions* opt : targets_) {
+    if (opt) {
+     (void)checkStatus(api_, api_->RunOptionsSetTerminate(opt));
+    }
    }
   }
  }
@@ -765,6 +782,7 @@ private:
  std::mutex mu_;
  std::condition_variable cv_;
  bool done_ = false;
+ bool armed_ = false;
  std::thread thread_;
 };
 
@@ -979,10 +997,12 @@ QStringList parseDictionaryYaml(const QByteArray& bytes) {
    }
    continue;
   }
-  if (indent < dictIndent || (indent == dictIndent && !rest.startsWith("- "))) break;
+  const bool isSeqEntry = rest.startsWith("- ") || rest == QByteArrayView("-") || rest.startsWith("-\t");
+  if (indent < dictIndent || (indent == dictIndent && !isSeqEntry)) break;
   // Strict YAML subset check: every non-blank, non-comment line inside
-  // `character_dict:` must be a sequence entry (`- <scalar>`). Unexpected
-  // lines fail closed instead of silently shifting class indices (Sol Round 1 #7).
+  // `character_dict:` must be a non-empty sequence entry (`- <scalar>`).
+  // Bare `-`, `-\t`, or unexpected lines fail closed instead of prematurely
+  // terminating or silently shifting class indices (Sol Round 1 #7, Round 2 #4).
   if (!rest.startsWith("- ")) return {};
 
   const QByteArrayView rawVal = rest.sliced(2);
@@ -1065,8 +1085,11 @@ QStringList parseDictionaryYaml(const QByteArray& bytes) {
    if (tail < trimmedVal.size() && trimmedVal[tail] != '#') return {};
    decoded = QString::fromUtf8(unescaped);
   } else {
-   // Unquoted scalar: strip an inline `# comment` only when preceded by ASCII
-   // whitespace, then trim trailing ASCII spaces/tabs while preserving U+3000.
+   // Unquoted scalar: a leading `#` (e.g. `- # comment`) is a YAML comment
+   // leaving an empty entry -> fail closed (literal `#` must be quoted `'- #'`).
+   // Strip an inline `# comment` preceded by ASCII whitespace, then trim
+   // trailing ASCII spaces/tabs while preserving U+3000.
+   if (trimmedVal.front() == '#') return {};
    QByteArrayView unquoted = trimmedVal;
    for (qsizetype i = 1; i < unquoted.size(); ++i) {
     if (unquoted[i] == '#' && (unquoted[i - 1] == ' ' || unquoted[i - 1] == '\t')) {
@@ -2155,16 +2178,41 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
  out.skipped = std::move(unsupported);
 
  // 2. Consume pre-warmed ORT runtime, dictionary, and detSession (or initialize synchronously).
- const bool warmBudgetAlreadyExpired = budgetExpired(jobOpts.budgetMs, input.startedAt);
- joinWarm(/*cancel=*/warmBudgetAlreadyExpired);
+ // Actively signal warmCancel_ if the recognition budget expires BEFORE or
+ // DURING the join, then re-check the live deadline after joining (Sol Round 2 #1).
+ if (warmThread_.joinable()) {
+  if (budgetExpired(jobOpts.budgetMs, input.startedAt)) {
+   joinWarm(/*cancel=*/true);
+  } else {
+   DeadlineWatchdog warmWatch(nullptr, {}, jobOpts.budgetMs, input.startedAt, nullptr, &warmCancel_);
+   if (jobOpts.budgetMs > 0 && !warmWatch.armed()) {
+    joinWarm(/*cancel=*/true);
+    warmState_.reset();
+    warmStarted_ = false;
+    out.error = QStringLiteral("engine_unavailable");
+    return out;
+   }
+   joinWarm(/*cancel=*/false);
+  }
+ }
  std::unique_ptr<WarmState> warm = std::move(warmState_);
  warmStarted_ = false;
- if (warmBudgetAlreadyExpired) {
+ if (budgetExpired(jobOpts.budgetMs, input.startedAt)) {
   out.truncated = true;
   return out;
  }
  if (!warm) {
-  warm = prepareWarmState(nullptr);
+  std::atomic<bool> syncWarmCancel{false};
+  DeadlineWatchdog syncWarmWatch(nullptr, {}, jobOpts.budgetMs, input.startedAt, nullptr, &syncWarmCancel);
+  if (jobOpts.budgetMs > 0 && !syncWarmWatch.armed()) {
+   out.error = QStringLiteral("engine_unavailable");
+   return out;
+  }
+  warm = prepareWarmState(&syncWarmCancel);
+  if (budgetExpired(jobOpts.budgetMs, input.startedAt)) {
+   out.truncated = true;
+   return out;
+  }
  }
  if (!warm || !warm->ok || !warm->rt || !warm->rt->api() || !warm->detSession) {
   out.error = QStringLiteral("engine_unavailable");
@@ -2343,11 +2391,13 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
    RunOptionsPtr runOpts;
    {
     OrtRunOptions* rawRun = nullptr;
-    if (checkStatus(api, api->CreateRunOptions(&rawRun)) && rawRun) {
-     runOpts.reset(api, rawRun);
-     if (warm->ortCtx.useEnvAllocator && ti + 1 == tiles.size()) {
-      (void)checkStatus(api, api->AddRunConfigEntry(runOpts.get(), "memory.enable_memory_arena_shrinkage", "cpu:0"));
-     }
+    if (!checkStatus(api, api->CreateRunOptions(&rawRun)) || !rawRun) {
+     out.error = QStringLiteral("engine_unavailable");
+     return out;
+    }
+    runOpts.reset(api, rawRun);
+    if (warm->ortCtx.useEnvAllocator && ti + 1 == tiles.size()) {
+     (void)checkStatus(api, api->AddRunConfigEntry(runOpts.get(), "memory.enable_memory_arena_shrinkage", "cpu:0"));
     }
    }
 
@@ -2358,9 +2408,12 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
    std::atomic<bool> detTimedOut{false};
    bool detRunOk = false;
    {
-    std::vector<OrtRunOptions*> targets;
-    if (runOpts) targets.push_back(runOpts.get());
+    std::vector<OrtRunOptions*> targets{runOpts.get()};
     DeadlineWatchdog detWatch(api, std::move(targets), jobOpts.budgetMs, input.startedAt, &detTimedOut);
+    if (jobOpts.budgetMs > 0 && !detWatch.armed()) {
+     out.error = QStringLiteral("engine_unavailable");
+     return out;
+    }
     detRunOk = checkStatus(api, api->Run(warm->detSession.get(), runOpts.get(), inNames, inVals, 1, outNames, 1, &rawOutVal)) && rawOutVal;
    }
    if (!detRunOk) {
@@ -2434,8 +2487,8 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
  paddle::sortReadingOrder(boxes);
 
  // 5. Phase 2: Join preloaded recSession (or create synchronously).
- // Signal cooperative cancellation before joining if the recognition budget
- // already expired during det (Sol Round 1 #2).
+ // Actively signal cancelRecPreload if the recognition budget expires BEFORE
+ // or DURING the join/init (Sol Round 1 #2, Round 2 #1).
  qint64 recWaitMs = 0;
  if (budgetExpired(jobOpts.budgetMs, input.startedAt)) {
   cancelRecPreload.store(true, std::memory_order_release);
@@ -2448,10 +2501,25 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
  if (recPreloadStarted) {
   QElapsedTimer waitClock;
   waitClock.start();
-  if (recPreloadThread.joinable()) recPreloadThread.join();
+  {
+   DeadlineWatchdog recJoinWatch(nullptr, {}, jobOpts.budgetMs, input.startedAt, nullptr, &cancelRecPreload);
+   if (jobOpts.budgetMs > 0 && !recJoinWatch.armed()) {
+    cancelRecPreload.store(true, std::memory_order_release);
+    if (recPreloadThread.joinable()) recPreloadThread.join();
+    out.error = QStringLiteral("engine_unavailable");
+    return out;
+   }
+   if (recPreloadThread.joinable()) recPreloadThread.join();
+  }
   recWaitMs = waitClock.elapsed();
  } else {
-  recPrep = prepareRecSession(nullptr);
+  std::atomic<bool> syncRecCancel{false};
+  DeadlineWatchdog syncRecWatch(nullptr, {}, jobOpts.budgetMs, input.startedAt, nullptr, &syncRecCancel);
+  if (jobOpts.budgetMs > 0 && !syncRecWatch.armed()) {
+   out.error = QStringLiteral("engine_unavailable");
+   return out;
+  }
+  recPrep = prepareRecSession(&syncRecCancel);
   recWaitMs = recPrep.initMs;
  }
  out.engineStartMs = detStartMs + recWaitMs;
@@ -2494,9 +2562,11 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
   RunOptionsPtr probeRunOpts;
   {
    OrtRunOptions* rawRun = nullptr;
-   if (checkStatus(api, api->CreateRunOptions(&rawRun)) && rawRun) {
-    probeRunOpts.reset(api, rawRun);
+   if (!checkStatus(api, api->CreateRunOptions(&rawRun)) || !rawRun) {
+    out.error = QStringLiteral("engine_unavailable");
+    return out;
    }
+   probeRunOpts.reset(api, rawRun);
   }
   const char* inNames[] = {recPrep.recInName.c_str()};
   const char* outNames[] = {recPrep.recOutName.c_str()};
@@ -2505,9 +2575,12 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
   std::atomic<bool> probeTimedOut{false};
   bool probeOk = false;
   {
-   std::vector<OrtRunOptions*> targets;
-   if (probeRunOpts) targets.push_back(probeRunOpts.get());
+   std::vector<OrtRunOptions*> targets{probeRunOpts.get()};
    DeadlineWatchdog probeWatch(api, std::move(targets), jobOpts.budgetMs, input.startedAt, &probeTimedOut);
+   if (jobOpts.budgetMs > 0 && !probeWatch.armed()) {
+    out.error = QStringLiteral("engine_unavailable");
+    return out;
+   }
    probeOk = checkStatus(api, api->Run(recPrep.recSession.get(), probeRunOpts.get(), inNames, inVals, 1, outNames, 1, &rawOutVal)) && rawOutVal;
   }
   if (!probeOk) {
@@ -2696,13 +2769,16 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
   });
 
   // Allocate one dedicated OrtRunOptions per worker slot before spawning threads
-  // so any worker hitting the budget deadline can terminate sibling Run() calls.
+  // so any worker hitting the budget deadline (or DeadlineWatchdog) can terminate
+  // sibling Run() calls. Fail closed if CreateRunOptions fails (Sol Round 2 #5).
   std::vector<RunOptionsPtr> workerRunOpts(static_cast<size_t>(numWorkers));
   for (int w = 0; w < numWorkers; ++w) {
    OrtRunOptions* rawRun = nullptr;
-   if (checkStatus(api, api->CreateRunOptions(&rawRun)) && rawRun) {
-    workerRunOpts[size_t(w)].reset(api, rawRun);
+   if (!checkStatus(api, api->CreateRunOptions(&rawRun)) || !rawRun) {
+    out.error = QStringLiteral("engine_unavailable");
+    return out;
    }
+   workerRunOpts[size_t(w)].reset(api, rawRun);
   }
 
   std::atomic<size_t> nextOrder{0};
@@ -2770,9 +2846,13 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
    std::vector<OrtRunOptions*> watchTargets;
    watchTargets.reserve(static_cast<size_t>(numWorkers));
    for (int w = 0; w < numWorkers; ++w) {
-    if (workerRunOpts[size_t(w)]) watchTargets.push_back(workerRunOpts[size_t(w)].get());
+    watchTargets.push_back(workerRunOpts[size_t(w)].get());
    }
    DeadlineWatchdog recWatch(api, std::move(watchTargets), jobOpts.budgetMs, input.startedAt, &truncatedFlag, &stopFlag);
+   if (jobOpts.budgetMs > 0 && !recWatch.armed()) {
+    out.error = QStringLiteral("engine_unavailable");
+    return out;
+   }
 
    std::vector<std::thread> workers;
    workers.reserve(size_t(numWorkers - 1));
@@ -2806,14 +2886,19 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
   RunOptionsPtr runOpts;
   {
    OrtRunOptions* rawRun = nullptr;
-   if (checkStatus(api, api->CreateRunOptions(&rawRun)) && rawRun) {
-    runOpts.reset(api, rawRun);
+   if (!checkStatus(api, api->CreateRunOptions(&rawRun)) || !rawRun) {
+    out.error = QStringLiteral("engine_unavailable");
+    return out;
    }
+   runOpts.reset(api, rawRun);
   }
   std::atomic<bool> singleTimedOut{false};
-  std::vector<OrtRunOptions*> singleTargets;
-  if (runOpts) singleTargets.push_back(runOpts.get());
+  std::vector<OrtRunOptions*> singleTargets{runOpts.get()};
   DeadlineWatchdog singleWatch(api, std::move(singleTargets), jobOpts.budgetMs, input.startedAt, &singleTimedOut);
+  if (jobOpts.budgetMs > 0 && !singleWatch.armed()) {
+   out.error = QStringLiteral("engine_unavailable");
+   return out;
+  }
   for (size_t i = 0; i < tasks.size(); ++i) {
    if (singleTimedOut.load(std::memory_order_acquire) || budgetExpired(jobOpts.budgetMs, input.startedAt)) {
     out.truncated = true;

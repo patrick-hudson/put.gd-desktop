@@ -393,6 +393,25 @@ QString languageForLocale(const QString& locale){
  for(const auto& tongue:tongues)if(language==QLatin1String(tongue.locale))return QString::fromLatin1(tongue.language);
  return {};
 }
+QString systemLocaleName(){
+ // Prefer POSIX LC_ALL / LC_CTYPE / LANG when set so explicit @modifiers
+ // (e.g. uz_UZ@cyrillic) and script tags stay intact; otherwise combine
+ // QLocale::system().bcp47Name() (which retains ISO 15924 scripts like
+ // zh-Hant-CN that QLocale::name() omits) with any @modifier.
+ const auto sys=QLocale::system();
+ QString base=sys.bcp47Name().trimmed();
+ if(base.isEmpty())base=sys.name().trimmed();
+ for(const char* var:{"LC_ALL","LC_CTYPE","LANG"}){
+  const QString envVal=qEnvironmentVariable(var).trimmed();
+  if(envVal.isEmpty())continue;
+  if(envVal.contains('@')){
+   const QString mod=envVal.section('@',1).section('.',0,0).trimmed();
+   if(!mod.isEmpty()&&!base.contains('@'))base+=QLatin1Char('@')+mod;
+  }
+  break;
+ }
+ return base;
+}
 PaddleAutomaticLanguages paddleAutomaticLanguages(const QString& locale){
  PaddleAutomaticLanguages out;
  const auto trimmed=locale.trimmed();

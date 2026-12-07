@@ -178,6 +178,30 @@ class Run(unittest.TestCase):
             (legacy / 'shard-0000.jsonl').write_text('{}\n')
             with self.assertRaises(SystemExit):
                 fuzz.ensure_campaign_identity(legacy, id_paddle)
+
+            # Reversed --data directory precedence and mutated .traineddata files
+            # must produce distinct campaign identities and refuse resume (Sol Round 2 #3).
+            d1 = root / 'tess1'
+            d2 = root / 'tess2'
+            d1.mkdir()
+            d2.mkdir()
+            (d1 / 'eng.traineddata').write_bytes(b'eng-v1')
+            (d2 / 'eng.traineddata').write_bytes(b'eng-v2')
+            tess_out = root / 'tess_results'
+            tess_out.mkdir()
+            id_12 = fuzz.campaign_identity(types.SimpleNamespace(engine=None, model_dir=None, build_json=str(bjson),
+                                                                 data=[str(d1), str(d2)], detect=False, oracle_only=False))
+            id_21 = fuzz.campaign_identity(types.SimpleNamespace(engine=None, model_dir=None, build_json=str(bjson),
+                                                                 data=[str(d2), str(d1)], detect=False, oracle_only=False))
+            self.assertNotEqual(id_12, id_21)
+            fuzz.ensure_campaign_identity(tess_out, id_12)
+            with self.assertRaises(SystemExit):
+                fuzz.ensure_campaign_identity(tess_out, id_21)
+            (d1 / 'eng.traineddata').write_bytes(b'eng-v1-mutated')
+            id_12_mut = fuzz.campaign_identity(types.SimpleNamespace(engine=None, model_dir=None, build_json=str(bjson),
+                                                                     data=[str(d1), str(d2)], detect=False, oracle_only=False))
+            with self.assertRaises(SystemExit):
+                fuzz.ensure_campaign_identity(tess_out, id_12_mut)
         self.assertEqual(fuzz.safe_name('a1'), 'a1')
         self.assertNotEqual(fuzz.safe_name('lab/a'), fuzz.safe_name('lab_a'))
 

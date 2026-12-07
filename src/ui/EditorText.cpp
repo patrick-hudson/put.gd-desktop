@@ -82,7 +82,7 @@ void EditorTextRecognition::run() {
  const auto base=doc_.base();const auto crop=doc_.crop();const auto redactions=doc_.redactionRects();
  textjob::Options options;options.words=true;options.candidates=true;options.allCores=allCores_;
  options.engine=engine_;options.modelDirectory=modelDirectory_;
- const QString locale=localeOverride_.isEmpty()?QLocale::system().name():localeOverride_;
+ const QString locale=localeOverride_.isEmpty()?textjob::systemLocaleName():localeOverride_;
  if(engine_==QLatin1String("paddle")){
   // PaddleOCR PP-OCRv6 Tiny: pass configured languages verbatim; in
   // Automatic mode on an uncovered locale, request {localeLang, "eng"} so

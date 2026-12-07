@@ -2125,7 +2125,7 @@ void SettingsWindow::showTextLanguages(){
   paddleLanguages.removeDuplicates();
   std::sort(paddleLanguages.begin(),paddleLanguages.end());
  }
- const QString locale=localeOverride_.isEmpty()?QLocale::system().name():localeOverride_;
+ const QString locale=localeOverride_.isEmpty()?textjob::systemLocaleName():localeOverride_;
  // "German (deu)"; the identifier alone when Qt does not know the code.
  const auto name=[](const QString& id){const auto language=QLocale::codeToLanguage(id.section('_',0,0));return language==QLocale::AnyLanguage||language==QLocale::C?id:QLocale::languageToString(language)+" ("+id+")";};
  const auto listed=[&](const QString& id){
@@ -2307,7 +2307,7 @@ void SettingsWindow::showTextEngineStatus(){
   paddleLanguageNote_->setText(QStringLiteral("PaddleOCR (%1) covers English, Simplified Chinese, and Latin-script languages. Other languages chosen below (%2) aren't covered; switch to Tesseract for other scripts.").arg(packName,uncovered.join(QStringLiteral(", "))));
   paddleLanguageNote_->show();
  }else if(isPaddle&&automaticMode){
-  const QString locale=localeOverride_.isEmpty()?QLocale::system().name():localeOverride_;
+  const QString locale=localeOverride_.isEmpty()?textjob::systemLocaleName():localeOverride_;
   const auto autoLang=textjob::paddleAutomaticLanguages(locale);
   if(autoLang.uncoveredLocale){
    paddleLanguageNote_->setText(QStringLiteral("PaddleOCR (%1) covers English, Simplified Chinese, and Latin-script languages. Your system language (%2) isn't covered; switch to Tesseract for other scripts.").arg(packName,autoLang.uncoveredLabel));

@@ -994,6 +994,44 @@ private slots:
     QVERIFY2(expiredOut.error.isEmpty(), qPrintable(expiredOut.error));
     QVERIFY(expiredOut.truncated);
    }
+   // Sol Round 2 #1 & #5: Deadline expiring DURING active initialization/inference
+   // (positive budget starting NOW, not pre-expired) triggers DeadlineWatchdog
+   // cleanly without hanging or leaking errors.
+   {
+    PaddleOptions liveBudgetOpts = sharedOpts;
+    liveBudgetOpts.preloadRec = true;
+    PaddleEngine liveEngine(liveBudgetOpts);
+    liveEngine.preWarm();
+    JobOptions tightJob = multiJobOpts;
+    tightJob.budgetMs = 1; // 1 ms from NOW: expires mid-preWarm or mid-Run
+    BackendInput liveIn;
+    liveIn.image = multiCanvas.greyView();
+    liveIn.options = &tightJob;
+    liveIn.startedAt = std::chrono::steady_clock::now();
+    const auto wallStart = std::chrono::steady_clock::now();
+    const BackendOutput liveOut = liveEngine.recognize(liveIn);
+    const auto wallMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - wallStart).count();
+    QVERIFY2(liveOut.error.isEmpty(), qPrintable(liveOut.error));
+    QVERIFY2(liveOut.truncated || !liveOut.recognition.words.isEmpty(), "expected truncated or completed result under live 1 ms budget");
+    QVERIFY2(wallMs < 5000, "deadline watchdog must keep recognize() bounded");
+   }
+   // Also exercise DeadlineWatchdog during active inference after preWarm() has completed.
+   {
+    PaddleOptions runBudgetOpts = sharedOpts;
+    runBudgetOpts.preloadRec = false;
+    PaddleEngine runEngine(runBudgetOpts);
+    runEngine.preWarm();
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    JobOptions tightRunJob = multiJobOpts;
+    tightRunJob.budgetMs = 1;
+    BackendInput runIn;
+    runIn.image = multiCanvas.greyView();
+    runIn.options = &tightRunJob;
+    runIn.startedAt = std::chrono::steady_clock::now();
+    const BackendOutput runOut = runEngine.recognize(runIn);
+    QVERIFY2(runOut.error.isEmpty(), qPrintable(runOut.error));
+    QVERIFY2(runOut.truncated || !runOut.recognition.words.isEmpty(), "expected truncated or completed result during active Run()");
+   }
    // Preload with broken rec model during valid det fails closed cleanly (never hangs/terminates).
    {
     const QString brokenRecDir = dir.filePath(QStringLiteral("broken-rec-preload"));
@@ -1079,6 +1117,10 @@ private slots:
            "PostProcess:\n  character_dict:\n  - \"\\q\"\n",
            // Empty entry
            "PostProcess:\n  character_dict:\n  - \"\"\n",
+           // Bare `-` empty sequence entry (Sol Round 2 #4: must fail closed, not silently truncate)
+           "PostProcess:\n  character_dict:\n  - a\n  -\n  - b\n",
+           // Sequence entry with comment only (Sol Round 2 #4: must fail closed, not emit `# comment`)
+           "PostProcess:\n  character_dict:\n  - a\n  - # comment\n  - b\n",
            // Missing character_dict section
            "PostProcess:\n  name: CTCLabelDecode\n",
        }) {

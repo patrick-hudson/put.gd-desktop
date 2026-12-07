@@ -229,7 +229,7 @@ void TextService::acquired(const QString& id,Error error,Load load){
  advance(id,OperationState::Recognizing,[guard,id,load]{
   // Use the settings snapshot accepted for this operation (Sol S7).
   const auto& settingsSnapshot=guard->op_.settings;
-  const QString locale=guard->host_.locale?guard->host_.locale():QLocale::system().name();
+  const QString locale=guard->host_.locale?guard->host_.locale():textjob::systemLocaleName();
   textjob::Options options;options.words=guard->request_.keepResult;options.languagesRequired=!guard->request_.languages.isEmpty();options.allCores=settingsSnapshot.unhingedMode;
   options.engine=settingsSnapshot.textRecognitionEngine;
   if(options.engine==QLatin1String("paddle")){
