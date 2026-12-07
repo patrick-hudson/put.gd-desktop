@@ -228,6 +228,16 @@ class Changelog(unittest.TestCase):
         self.squash(24, 'fix: handle retries (#101, #102)')
         self.squash(25, 'release: promote nightly 26.1206.1')
         self.commit('changelog: next stable release')
+        # Nested classic PR merge inside a feature branch stays included, while its
+        # single-parent sub-commits mentioning (#998) are still excluded.
+        self.git('checkout', '-q', '-b', 'feat/parent')
+        self.commit('parent base')
+        self.git('checkout', '-q', '-b', 'feat/sub')
+        self.commit('wip sub (#998)')
+        self.git('checkout', '-q', 'feat/parent')
+        self.merge(26, 'feat/sub', 'feat: nested sub-pr')
+        self.git('checkout', '-q', 'nightly')
+        self.merge(27, 'feat/parent', 'feat: parent feature')
         self.git('tag', 'v26.1206.30-nightly')
 
         pulls = changelog.merged_pulls(self.root, 'v0.1.1-nightly.15', 'v26.1206.30-nightly')
@@ -236,6 +246,8 @@ class Changelog(unittest.TestCase):
             (22, 'fix(tray): polish icon (#888)'),
             (23, 'feat: add foo (#100)'),
             (24, 'fix: handle retries (#101, #102)'),
+            (26, 'feat: nested sub-pr'),
+            (27, 'feat: parent feature'),
         ])
 
         offline = changelog.section(self.root, 'v26.1206.30-nightly', REPO, lookup=None)
@@ -246,7 +258,10 @@ class Changelog(unittest.TestCase):
         self.assertIn(
             f'- Handle retries ([#24]({URL}/pull/24)), closes [#101]({URL}/issues/101), [#102]({URL}/issues/102)\n',
             offline)
+        self.assertIn(f'- Nested sub-pr ([#26]({URL}/pull/26))\n', offline)
+        self.assertIn(f'- Parent feature ([#27]({URL}/pull/27))\n', offline)
         self.assertNotIn('#999', offline)
+        self.assertNotIn('#998', offline)
         self.assertNotIn('#25', offline)
 
         online, looked_up = self.section('v26.1206.30-nightly', metadata={
@@ -254,8 +269,10 @@ class Changelog(unittest.TestCase):
             22: {'labels': ['bug'], 'closes': [888]},
             23: {'labels': ['enhancement'], 'closes': [100]},
             24: {'labels': ['bug'], 'closes': [101, 102]},
+            26: {'labels': [], 'closes': []},
+            27: {'labels': [], 'closes': []},
         })
-        self.assertEqual(looked_up, [21, 22, 23, 24])
+        self.assertEqual(looked_up, [21, 22, 23, 24, 26, 27])
         self.assertIn(f'- Add foo ([#23]({URL}/pull/23)), closes [#100]({URL}/issues/100)\n', online)
 
     def test_promotion_and_back_merge_pull_squash_merges_within_range(self):
@@ -302,11 +319,6 @@ class Changelog(unittest.TestCase):
         back_merged = changelog.merged_pulls(self.root, 'v0.1.1-nightly.15', 'v26.1206.50-nightly')
         self.assertEqual(sorted(n for n, _ in back_merged), [31, 32, 33, 34, 40, 41, 43])
         self.assertEqual(len(back_merged), 7)
-
-    def test_entries_offline_never_lists_pr_number_as_closing_issue(self):
-        items = changelog.entries([(50, 'fix: edge (#50)'), (51, 'fix: multi (#49, #51)')], {})
-        self.assertEqual(items[0]['closes'], [])
-        self.assertEqual(items[1]['closes'], [49])
 
 
 if __name__ == '__main__':

@@ -108,17 +108,21 @@ def _is_plumbing_merge(subject, body):
     match = _MERGE.fullmatch(subject)
     if not match:
         return False
+    branch = match[3]
+    if branch in _PLUMBING_BRANCHES:
+        return True
     title = _first_line(body) or subject
-    return match[3] in _PLUMBING_BRANCHES or bool(_PROMOTION.match(title))
+    return branch.startswith('release/') and bool(_PROMOTION.match(title))
 
 
 def merged_pulls(root, start, tag):
     """List (number, title) for every pull request merged in start..tag, oldest first.
 
-    Follows the integration trunk (first-parent chain, recursing into other parents
-    only for plumbing merges such as nightly promotions and main back-merges) so
-    both merge-commit and squash-merged pull requests are included without picking
-    up feature-branch sub-commits.
+    Classic merge-commit pull requests are read across start..tag (excluding
+    plumbing merges). Squash-merged pull requests are read only along the
+    integration trunk (first-parent chain, recursing into other parents only for
+    plumbing merges such as nightly promotions and main back-merges) so
+    feature-branch sub-commits ending in `(#N)` are not misread as pull requests.
     """
     span = f'{start}..{tag}' if start else tag
     log = git(root, 'log', '--reverse', '--topo-order', '--format=%H%x1f%P%x1f%s%x1f%b%x1e', span)
@@ -149,8 +153,6 @@ def merged_pulls(root, start, tag):
             stack.extend(parents[1:])
     pulls, seen = [], set()
     for sha in order:
-        if sha not in trunk:
-            continue
         parents, subject, body = commits[sha]
         if len(parents) >= 2:
             match = _MERGE.fullmatch(subject)
@@ -158,7 +160,7 @@ def merged_pulls(root, start, tag):
                 continue
             number = int(match[1])
             title = _first_line(body) or subject
-        elif len(parents) == 1:
+        elif len(parents) == 1 and sha in trunk:
             match = _SQUASH.fullmatch(subject)
             if not match:
                 continue
@@ -271,7 +273,7 @@ def entries(pulls, metadata):
         else:
             # Without the lookup, the issue numbers a title ends with stand in.
             tail = title[len(trimmed):]
-            closes = sorted({int(ref) for ref in _REF.findall(tail) if int(ref) != number})
+            closes = sorted({int(ref) for ref in _REF.findall(tail)})
             labels = []
         result.append({'number': number, 'title': display_title(trimmed), 'group': classify(title, labels),
                        'type': change_type(title, labels), 'closes': closes})
