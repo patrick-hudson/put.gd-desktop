@@ -252,7 +252,8 @@ Error HistoryStore::indexPublications(const ProviderRegistry& providers) {
 }
 Error HistoryStore::refreshLink(const QString& id,const StorageReceipt& before,const StorageReceipt& after) {
  if(error_)return error_;
- if(!db_.transaction())return sqlError();
+ // Reads before writing: take the write lock first so SQLite waits on busy_timeout instead of failing SQLITE_BUSY on upgrade.
+ if(!beginWrite())return sqlError();
  Error e;const auto current=detail(id,&e);
  if(e||!current["linkRefreshable"].toBool()||current["receipt"].toObject()!=before.toJson()) {db_.rollback();return e?e:Error{"link_changed","The saved link changed. Select it again.",{}};}
  auto a=before.objectReference,b=after.objectReference;a.remove("linkExpiresAt");b.remove("linkExpiresAt");
@@ -606,7 +607,8 @@ Error HistoryStore::saveSharing(const QJsonObject& doc,bool requireRecord) {
  const auto id=doc["id"].toString(),historyId=doc["historyId"].toString();
  const auto receipt=StorageReceipt::fromJson(doc["receipt"].toObject());
  if(id.isEmpty()||historyId.isEmpty()||receipt.validate())return {"share_journal_invalid","Incomplete share link record.",{}};
- if(!db_.transaction())return sqlError();
+ // Reads history/item_state before writing: take the write lock first so SQLite waits on busy_timeout instead of failing SQLITE_BUSY on upgrade (#2368).
+ if(!beginWrite())return sqlError();
  QSqlQuery q(db_);
  // As for a deletion: a new link change only for a record still in History (#1759).
  if(requireRecord){q.prepare("SELECT 1 FROM history WHERE id=?");q.addBindValue(historyId);if(!q.exec()||!q.next()){db_.rollback();return {"history_not_found","History record not found",{}};}}
@@ -708,7 +710,8 @@ Error HistoryStore::saveError(QJsonObject entry,int keep,const QString& notBefor
 }
 Error HistoryStore::resolveErrors(const QString& subject,const QString& at,const QString& resolution,QStringList* ids) {
  if(error_)return error_;
- if(!db_.transaction())return sqlError();
+ // Reads open entries before updating them: take the write lock first so concurrent writers serialize on busy_timeout.
+ if(!beginWrite())return sqlError();
  QSqlQuery q(db_);q.prepare("SELECT id,data FROM error_log WHERE subject=? AND resolved=0 AND time<=?");q.addBindValue(subject);q.addBindValue(at);
  if(!q.exec()){db_.rollback();return sqlError();}
  QList<std::pair<QString,QJsonObject>> open;while(q.next())open.append({q.value(0).toString(),decode(q.value(1))});q.finish();

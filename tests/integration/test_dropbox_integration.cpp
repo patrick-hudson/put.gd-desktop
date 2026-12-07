@@ -11,6 +11,7 @@
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDateTime>
+#include <QDeadlineTimer>
 #include <QEventLoop>
 #include <QFile>
 #include <QJsonArray>
@@ -41,11 +42,13 @@ public:
         proc_.setArguments({QString::fromUtf8(DROPBOX_FIXTURE_PATH), QStringLiteral("0")});
         proc_.setProcessChannelMode(QProcess::MergedChannels);
         proc_.start();
-        if (!proc_.waitForStarted(5000)) return false;
+        if (!proc_.waitForStarted(putgd::test::scaled(10000))) return false;
         QByteArray buf;
-        const auto deadline = QDateTime::currentMSecsSinceEpoch() + 5000;
-        while (QDateTime::currentMSecsSinceEpoch() < deadline) {
-            if (proc_.waitForReadyRead(100)) buf.append(proc_.readAllStandardOutput());
+        QDeadlineTimer deadline(putgd::test::scaled(10000), Qt::PreciseTimer);
+        while (!deadline.hasExpired()) {
+            const int slice = qMin<int>(100, qMax<int>(1, int(deadline.remainingTime())));
+            if (proc_.waitForReadyRead(slice) || proc_.bytesAvailable() > 0)
+                buf.append(proc_.readAllStandardOutput());
             const int nl = buf.indexOf('\n');
             if (nl >= 0) {
                 const QString line = QString::fromUtf8(buf.left(nl)).trimmed();
@@ -54,6 +57,7 @@ public:
                     return port_ > 0;
                 }
             }
+            if (proc_.state() == QProcess::NotRunning && proc_.bytesAvailable() == 0) break;
         }
         return false;
     }
@@ -77,7 +81,14 @@ public:
         QEventLoop loop;
         auto* reply = nam.post(req, QJsonDocument(body).toJson(QJsonDocument::Compact));
         QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-        loop.exec();
+        QTimer timeout;
+        timeout.setSingleShot(true);
+        QObject::connect(&timeout, &QTimer::timeout, &loop, [reply, &loop]() {
+            reply->abort();
+            loop.quit();
+        });
+        timeout.start(putgd::test::scaled(15000));
+        if (!reply->isFinished()) loop.exec();
         const auto out = QJsonDocument::fromJson(reply->readAll()).object();
         reply->deleteLater();
         return out;
@@ -88,7 +99,14 @@ public:
         QEventLoop loop;
         auto* reply = nam.get(QNetworkRequest(QUrl(baseUrl() + QStringLiteral("/__state"))));
         QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-        loop.exec();
+        QTimer timeout;
+        timeout.setSingleShot(true);
+        QObject::connect(&timeout, &QTimer::timeout, &loop, [reply, &loop]() {
+            reply->abort();
+            loop.quit();
+        });
+        timeout.start(putgd::test::scaled(15000));
+        if (!reply->isFinished()) loop.exec();
         const auto out = QJsonDocument::fromJson(reply->readAll()).object();
         reply->deleteLater();
         return out;
@@ -259,6 +277,7 @@ private slots:
             t->start();
         };
 
+        auto cancelled = std::make_shared<std::atomic_bool>(false);
         provider.setup(
             QStringLiteral("connectAccount"), dest, {}, threadedBg,
             [&](Error e, QJsonObject r) {
@@ -303,14 +322,16 @@ private slots:
                     }, Qt::QueuedConnection);
                 }
             },
-            {});
+            cancelled);
 
-        QTimer::singleShot(15000, &loop, &QEventLoop::quit);
+        QTimer::singleShot(putgd::test::scaled(15000), &loop, &QEventLoop::quit);
         if (!finished) loop.exec();
+        if (!finished) cancelled->store(true);
         for (QThread* t : bgThreads) {
-            t->wait(5000);
+            t->wait();
             delete t;
         }
+        QVERIFY(finished);
 
         QVERIFY2(!setupErr, qPrintable(setupErr.code + ": " + setupErr.message));
         QVERIFY(emittedAuthUrl.isValid());
@@ -601,10 +622,12 @@ private slots:
             provider.checkName(dest, QStringLiteral("b.txt"), [&](NameCheck r) { r2 = r; });
             finishOne();
         });
-        QTimer::singleShot(15000, &concLoop, &QEventLoop::quit);
+        QTimer::singleShot(putgd::test::scaled(15000), &concLoop, &QEventLoop::quit);
         if (remaining.load() > 0) concLoop.exec();
+        if (remaining.load() > 0) provider.shutdown();
         t1.join();
         t2.join();
+        QCOMPARE(remaining.load(), 0);
         QVERIFY2(r1.status == QLatin1String("absent"), qPrintable(r1.error.code + ": " + r1.error.message));
         QVERIFY2(r2.status == QLatin1String("absent"), qPrintable(r2.error.code + ": " + r2.error.message));
         QCOMPARE(srv.state()["counts"].toObject()["token_refresh"].toInt(), 1);
@@ -860,6 +883,7 @@ private slots:
             partialThreads.append(t);
             t->start();
         };
+        auto partialCancelled = std::make_shared<std::atomic_bool>(false);
         provider.setup(
             QStringLiteral("connectAccount"), signInDest, {}, partialBg,
             [&](Error e, QJsonObject) { partialErr = e; partialDone = true; partialLoop.quit(); },
@@ -887,10 +911,12 @@ private slots:
                     }, Qt::QueuedConnection);
                 }
             },
-            {});
-        QTimer::singleShot(15000, &partialLoop, &QEventLoop::quit);
+            partialCancelled);
+        QTimer::singleShot(putgd::test::scaled(15000), &partialLoop, &QEventLoop::quit);
         if (!partialDone) partialLoop.exec();
-        for (QThread* t : partialThreads) { t->wait(5000); delete t; }
+        if (!partialDone) partialCancelled->store(true);
+        for (QThread* t : partialThreads) { t->wait(); delete t; }
+        QVERIFY(partialDone);
         QVERIFY(partialErr);
         QVERIFY(partialErr.details["grantRevoked"].toBool());
         QCOMPARE(srv.state()["counts"].toObject()["token_revoke"].toInt(), 1);
@@ -963,6 +989,7 @@ private slots:
         providers.add(providerId, dbxProv);
         UnavailableSource source;
         OperationService ops(dir.filePath(QStringLiteral("ops-data")), histSettings, providers, source);
+        PUTGD_TRY_VERIFY_WITH_TIMEOUT(ops.ready(), 5000);
         HistoryService history(ops);
 
         const QJsonObject refOld{{"mode", QStringLiteral("keychain")}, {"reference", QStringLiteral("putgd/dropbox/old-u2")}};
@@ -1017,31 +1044,39 @@ private slots:
         QVERIFY(!hstore.saveOperation(op, &providers));
 
         QJsonObject detailRes;
+        Error detailErr;
         bool detailDone = false;
-        history.detail(QStringLiteral("h-u2"), [&](Error e, QJsonObject r) { QVERIFY(!e); detailRes = r; detailDone = true; });
+        history.detail(QStringLiteral("h-u2"), [&](Error e, QJsonObject r) { detailErr = std::move(e); detailRes = std::move(r); detailDone = true; });
         PUTGD_TRY_VERIFY(detailDone);
+        QVERIFY2(!detailErr, qPrintable(detailErr.code + ": " + detailErr.message));
         QVERIFY(!detailRes["destinationRemoved"].toBool());
 
         QJsonObject prepRes;
+        Error prepErr;
         bool prepDone = false;
-        history.prepareDelete({QStringLiteral("h-u2")}, [&](Error e, QJsonObject r) { QVERIFY(!e); prepRes = r; prepDone = true; });
+        history.prepareDelete({QStringLiteral("h-u2")}, [&](Error e, QJsonObject r) { prepErr = std::move(e); prepRes = std::move(r); prepDone = true; });
         PUTGD_TRY_VERIFY(prepDone);
+        QVERIFY2(!prepErr, qPrintable(prepErr.code + ": " + prepErr.message));
         const auto target = prepRes["targets"].toArray().first().toObject();
         QVERIFY(!target["destinationRemoved"].toBool());
         QCOMPARE(target["currentProfileId"].toString(), QStringLiteral("new-u2"));
 
         // Confirm actual HistoryService deletion through the re-added destination!
         QString delOpId;
+        Error delErr;
         bool delStarted = false;
         history.deleteConfirmed({QStringLiteral("h-u2")}, prepRes["acknowledgement"].toString(),
-                                [&](Error e, QJsonObject r) { QVERIFY(!e); delOpId = r["deleteOperationId"].toString(); delStarted = true; });
+                                [&](Error e, QJsonObject r) { delErr = std::move(e); delOpId = r["deleteOperationId"].toString(); delStarted = true; });
         PUTGD_TRY_VERIFY(delStarted);
+        QVERIFY2(!delErr, qPrintable(delErr.code + ": " + delErr.message));
         QVERIFY(!delOpId.isEmpty());
         const auto inspectDel = [&]() {
             QJsonObject out;
+            bool done = false;
             QEventLoop l;
-            history.inspectDelete(delOpId, [&](Error, QJsonObject r) { out = r; l.quit(); });
-            l.exec();
+            history.inspectDelete(delOpId, [&](Error, QJsonObject r) { out = std::move(r); done = true; l.quit(); });
+            QTimer::singleShot(putgd::test::scaled(5000), &l, &QEventLoop::quit);
+            if (!done) l.exec();
             return out;
         };
         QJsonObject finalDel;
@@ -1050,6 +1085,7 @@ private slots:
             return finalDel["state"].toString() == QLatin1String("completed");
         }()), 15000);
         QCOMPARE(finalDel["items"].toArray().first().toObject()["status"].toString(), QStringLiteral("removed"));
+        ops.shutdown();
     }
 
     void solRound2HardeningRegressions() {
@@ -1384,7 +1420,7 @@ private slots:
             provider.setAfterWorkerAdmissionHook([&](const QString& method) {
                 if (method != QLatin1String("checkName")) return;
                 op1Admitted.store(true);
-                const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+                const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(putgd::test::scaled(15000));
                 while (!releaseOp1.load() && std::chrono::steady_clock::now() < deadline)
                     std::this_thread::sleep_for(std::chrono::milliseconds(5));
                 if (signOutDone.load()) signOutFinishedBeforeOp1Released.store(true);
@@ -1433,7 +1469,7 @@ private slots:
             PUTGD_TRY_VERIFY_WITH_TIMEOUT(nc1Done.load() && signOutDone.load(), 10000);
             t1.join();
             provider.setAfterWorkerAdmissionHook({});
-            for (QThread* t : bgThreads) { t->wait(5000); delete t; }
+            for (QThread* t : bgThreads) { t->wait(); delete t; }
             QVERIFY(!signOutFinishedBeforeOp1Released.load());
             QVERIFY(!soErr);
             QCOMPARE(nc1.status, QStringLiteral("absent"));
@@ -1460,21 +1496,23 @@ private slots:
             Error pErr;
             bool pDone = false;
             QEventLoop pLoop;
+            auto pCancelled = std::make_shared<std::atomic_bool>(false);
             provider.setup(
                 QStringLiteral("connectAccount"), reauthDest, {}, bg,
                 [&](Error e, QJsonObject) { pErr = e; pDone = true; pLoop.quit(); },
                 [&](QJsonObject ev) {
                     if (ev["event"] == QLatin1String("signIn")) {
-                        const QUrl authUrl(ev["url"].toString());
-                        const QUrlQuery q(authUrl);
-                        const QString redir = q.queryItemValue(QStringLiteral("redirect_uri"), QUrl::FullyDecoded);
-                        const QString state = q.queryItemValue(QStringLiteral("state"), QUrl::FullyDecoded);
-                        const QString challenge = q.queryItemValue(QStringLiteral("code_challenge"), QUrl::FullyDecoded);
-                        const auto reg = srv.control({{"register_code", QJsonObject{
-                            {"client_id", QStringLiteral("test-dropbox-app-key")},
-                            {"redirect_uri", redir},
-                            {"code_challenge", challenge}}}});
-                        QMetaObject::invokeMethod(&pLoop, [&pLoop, redir, state, reg]() {
+                        const QString urlStr = ev["url"].toString();
+                        QMetaObject::invokeMethod(&pLoop, [&pLoop, &srv, urlStr]() {
+                            const QUrl authUrl(urlStr, QUrl::StrictMode);
+                            const QUrlQuery q(authUrl);
+                            const QString redir = q.queryItemValue(QStringLiteral("redirect_uri"), QUrl::FullyDecoded);
+                            const QString state = q.queryItemValue(QStringLiteral("state"), QUrl::FullyDecoded);
+                            const QString challenge = q.queryItemValue(QStringLiteral("code_challenge"), QUrl::FullyDecoded);
+                            const auto reg = srv.control({{"register_code", QJsonObject{
+                                {"client_id", QStringLiteral("test-dropbox-app-key")},
+                                {"redirect_uri", redir},
+                                {"code_challenge", challenge}}}});
                             auto* nam = new QNetworkAccessManager(&pLoop);
                             QUrl cb(redir);
                             QUrlQuery cbq;
@@ -1486,10 +1524,12 @@ private slots:
                         }, Qt::QueuedConnection);
                     }
                 },
-                {});
-            QTimer::singleShot(15000, &pLoop, &QEventLoop::quit);
+                pCancelled);
+            QTimer::singleShot(putgd::test::scaled(15000), &pLoop, &QEventLoop::quit);
             if (!pDone) pLoop.exec();
-            for (QThread* t : pThreads) { t->wait(5000); delete t; }
+            if (!pDone) pCancelled->store(true);
+            for (QThread* t : pThreads) { t->wait(); delete t; }
+            QVERIFY(pDone);
             QVERIFY(pErr);
             QCOMPARE(pErr.details["grantRevoked"].toBool(), false);
             QCOMPARE(pErr.details["sharedGrantPreserved"].toBool(), true);
@@ -1690,21 +1730,23 @@ private slots:
                 Error outErr;
                 bool done = false;
                 QEventLoop loop;
+                auto cancelled = std::make_shared<std::atomic_bool>(false);
                 prov.setup(
                     QStringLiteral("connectAccount"), d, {}, bg,
                     [&](Error e, QJsonObject) { outErr = e; done = true; loop.quit(); },
                     [&](QJsonObject ev) {
                         if (ev["event"] == QLatin1String("signIn")) {
-                            const QUrl authUrl(ev["url"].toString());
-                            const QUrlQuery q(authUrl);
-                            const QString redir = q.queryItemValue(QStringLiteral("redirect_uri"), QUrl::FullyDecoded);
-                            const QString state = q.queryItemValue(QStringLiteral("state"), QUrl::FullyDecoded);
-                            const QString challenge = q.queryItemValue(QStringLiteral("code_challenge"), QUrl::FullyDecoded);
-                            const auto reg = srv.control({{"register_code", QJsonObject{
-                                {"client_id", QStringLiteral("test-dropbox-app-key")},
-                                {"redirect_uri", redir},
-                                {"code_challenge", challenge}}}});
-                            QMetaObject::invokeMethod(&loop, [&loop, redir, state, reg]() {
+                            const QString urlStr = ev["url"].toString();
+                            QMetaObject::invokeMethod(&loop, [&loop, &srv, urlStr]() {
+                                const QUrl authUrl(urlStr, QUrl::StrictMode);
+                                const QUrlQuery q(authUrl);
+                                const QString redir = q.queryItemValue(QStringLiteral("redirect_uri"), QUrl::FullyDecoded);
+                                const QString state = q.queryItemValue(QStringLiteral("state"), QUrl::FullyDecoded);
+                                const QString challenge = q.queryItemValue(QStringLiteral("code_challenge"), QUrl::FullyDecoded);
+                                const auto reg = srv.control({{"register_code", QJsonObject{
+                                    {"client_id", QStringLiteral("test-dropbox-app-key")},
+                                    {"redirect_uri", redir},
+                                    {"code_challenge", challenge}}}});
                                 auto* nam = new QNetworkAccessManager(&loop);
                                 QUrl cb(redir);
                                 QUrlQuery cbq;
@@ -1716,10 +1758,11 @@ private slots:
                             }, Qt::QueuedConnection);
                         }
                     },
-                    {}, {}, shares);
-                QTimer::singleShot(15000, &loop, &QEventLoop::quit);
+                    cancelled, {}, shares);
+                QTimer::singleShot(putgd::test::scaled(15000), &loop, &QEventLoop::quit);
                 if (!done) loop.exec();
-                for (QThread* t : threads) { t->wait(5000); delete t; }
+                if (!done) cancelled->store(true);
+                for (QThread* t : threads) { t->wait(); delete t; }
                 return outErr;
             };
 
@@ -2010,21 +2053,23 @@ private slots:
             Error outErr;
             bool done = false;
             QEventLoop loop;
+            auto cancelled = std::make_shared<std::atomic_bool>(false);
             staleProv.setup(
                 QStringLiteral("connectAccount"), staleLockedDest, {}, bg,
                 [&](Error e, QJsonObject) { outErr = e; done = true; loop.quit(); },
                 [&](QJsonObject ev) {
                     if (ev["event"] == QLatin1String("signIn")) {
-                        const QUrl authUrl(ev["url"].toString());
-                        const QUrlQuery q(authUrl);
-                        const QString redir = q.queryItemValue(QStringLiteral("redirect_uri"), QUrl::FullyDecoded);
-                        const QString state = q.queryItemValue(QStringLiteral("state"), QUrl::FullyDecoded);
-                        const QString challenge = q.queryItemValue(QStringLiteral("code_challenge"), QUrl::FullyDecoded);
-                        const auto reg = srv.control({{"register_code", QJsonObject{
-                            {"client_id", QStringLiteral("test-dropbox-app-key")},
-                            {"redirect_uri", redir},
-                            {"code_challenge", challenge}}}});
-                        QMetaObject::invokeMethod(&loop, [&loop, redir, state, reg]() {
+                        const QString urlStr = ev["url"].toString();
+                        QMetaObject::invokeMethod(&loop, [&loop, &srv, urlStr]() {
+                            const QUrl authUrl(urlStr, QUrl::StrictMode);
+                            const QUrlQuery q(authUrl);
+                            const QString redir = q.queryItemValue(QStringLiteral("redirect_uri"), QUrl::FullyDecoded);
+                            const QString state = q.queryItemValue(QStringLiteral("state"), QUrl::FullyDecoded);
+                            const QString challenge = q.queryItemValue(QStringLiteral("code_challenge"), QUrl::FullyDecoded);
+                            const auto reg = srv.control({{"register_code", QJsonObject{
+                                {"client_id", QStringLiteral("test-dropbox-app-key")},
+                                {"redirect_uri", redir},
+                                {"code_challenge", challenge}}}});
                             auto* nam = new QNetworkAccessManager(&loop);
                             QUrl cb(redir);
                             QUrlQuery cbq;
@@ -2036,10 +2081,12 @@ private slots:
                         }, Qt::QueuedConnection);
                     }
                 },
-                {});
-            QTimer::singleShot(15000, &loop, &QEventLoop::quit);
+                cancelled);
+            QTimer::singleShot(putgd::test::scaled(15000), &loop, &QEventLoop::quit);
             if (!done) loop.exec();
-            for (QThread* t : threads) { t->wait(5000); delete t; }
+            if (!done) cancelled->store(true);
+            for (QThread* t : threads) { t->wait(); delete t; }
+            QVERIFY(done);
             srv.control({{"force_missing_scope", false}});
             QCOMPARE(outErr.code, QStringLiteral("dropbox_scope_missing"));
             QCOMPARE(outErr.details["grantRevoked"].toBool(), false);
@@ -2255,24 +2302,36 @@ private slots:
                     req->done = true;
                 });
                 PUTGD_TRY_VERIFY_WITH_TIMEOUT(req->done, 5000);
-                if (req->err) { out = QJsonObject{{"acceptError", req->err.code}}; return; }
+                if (req->err) {
+                    out = QJsonObject{{"acceptError", req->err.code}, {"acceptErrorMessage", req->err.message}};
+                    return;
+                }
                 const QString shareOpId = req->shareOpId;
                 QJsonObject det;
-                PUTGD_TRY_VERIFY_WITH_TIMEOUT(([&] {
-                    auto detailState = std::make_shared<std::pair<bool, QJsonObject>>(false, QJsonObject{});
-                    history.detail(historyId, [detailState](Error, QJsonObject d) {
-                        detailState->second = std::move(d);
-                        detailState->first = true;
+                Error lastDetailErr;
+                const bool settled = putgd::test::waitFor([&] {
+                    struct DetailState {
+                        bool done = false;
+                        Error err;
+                        QJsonObject data;
+                    };
+                    auto detailState = std::make_shared<DetailState>();
+                    history.detail(historyId, [detailState](Error e, QJsonObject d) {
+                        detailState->err = std::move(e);
+                        detailState->data = std::move(d);
+                        detailState->done = true;
                     });
-                    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-                    while (!detailState->first && std::chrono::steady_clock::now() < deadline)
-                        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
-                    if (!detailState->first) return false;
-                    det = detailState->second;
+                    if (!putgd::test::waitFor([detailState] { return detailState->done; }, 5000)) return false;
+                    lastDetailErr = detailState->err;
+                    if (detailState->err) return false;
+                    det = detailState->data;
                     return det["shareOperationId"].toString() == shareOpId &&
                            det["shareStatus"].toString() != QLatin1String("pending");
-                }()), 10000);
+                }, 10000);
                 out = det;
+                QVERIFY2(settled, qPrintable(QStringLiteral("share(%1) did not settle: expected shareOpId=%2 actual=%3 shareStatus=%4 detailErr=%5:%6")
+                                                 .arg(action, shareOpId, det["shareOperationId"].toString(),
+                                                      det["shareStatus"].toString(), lastDetailErr.code, lastDetailErr.message)));
             };
 
             // 1. Create team-only link whose immediate rollback revoke fails -> unknown with shareUrl preserved.
@@ -2280,7 +2339,8 @@ private slots:
             QJsonObject afterCreate;
             runHistoryShare(QStringLiteral("create"), afterCreate);
             srv.control({{"share_team_only", false}});
-            QVERIFY(!afterCreate.contains(QStringLiteral("acceptError")));
+            QVERIFY2(!afterCreate.contains(QStringLiteral("acceptError")),
+                     qPrintable(afterCreate["acceptError"].toString() + ": " + afterCreate["acceptErrorMessage"].toString()));
             QCOMPARE(afterCreate["shareStatus"].toString(), QStringLiteral("unknown"));
             const QString recordedUrl = afterCreate["shareProgress"].toObject()["shareUrl"].toString();
             QVERIFY(!recordedUrl.isEmpty());
@@ -2288,7 +2348,8 @@ private slots:
             // 2. Inspect keeps shareStatus:"unknown" and preserves shareUrl.
             QJsonObject afterInspect;
             runHistoryShare(QStringLiteral("inspect"), afterInspect);
-            QVERIFY(!afterInspect.contains(QStringLiteral("acceptError")));
+            QVERIFY2(!afterInspect.contains(QStringLiteral("acceptError")),
+                     qPrintable(afterInspect["acceptError"].toString() + ": " + afterInspect["acceptErrorMessage"].toString()));
             QCOMPARE(afterInspect["shareStatus"].toString(), QStringLiteral("unknown"));
             QCOMPARE(afterInspect["shareProgress"].toObject()["shareUrl"].toString(), recordedUrl);
 
@@ -2296,7 +2357,7 @@ private slots:
             QJsonObject afterRevoke;
             runHistoryShare(QStringLiteral("revoke"), afterRevoke);
             QVERIFY2(!afterRevoke.contains(QStringLiteral("acceptError")),
-                     qPrintable(afterRevoke["acceptError"].toString()));
+                     qPrintable(afterRevoke["acceptError"].toString() + ": " + afterRevoke["acceptErrorMessage"].toString()));
             QCOMPARE(afterRevoke["shareStatus"].toString(), QStringLiteral("private"));
             QVERIFY(afterRevoke["shareProgress"].toObject()["shareUrl"].toString().isEmpty());
             QVERIFY(!srv.state()["shared_links"].toArray().contains(recordedUrl));
@@ -2332,21 +2393,23 @@ private slots:
                 Error outErr;
                 bool done = false;
                 QEventLoop loop;
+                auto cancelled = std::make_shared<std::atomic_bool>(false);
                 provider.setup(
                     QStringLiteral("connectAccount"), d, {}, bg,
                     [&](Error e, QJsonObject) { outErr = e; done = true; loop.quit(); },
                     [&](QJsonObject ev) {
                         if (ev["event"] == QLatin1String("signIn")) {
-                            const QUrl authUrl(ev["url"].toString());
-                            const QUrlQuery q(authUrl);
-                            const QString redir = q.queryItemValue(QStringLiteral("redirect_uri"), QUrl::FullyDecoded);
-                            const QString state = q.queryItemValue(QStringLiteral("state"), QUrl::FullyDecoded);
-                            const QString challenge = q.queryItemValue(QStringLiteral("code_challenge"), QUrl::FullyDecoded);
-                            const auto reg = srv.control({{"register_code", QJsonObject{
-                                {"client_id", QStringLiteral("test-dropbox-app-key")},
-                                {"redirect_uri", redir},
-                                {"code_challenge", challenge}}}});
-                            QMetaObject::invokeMethod(&loop, [&loop, redir, state, reg]() {
+                            const QString urlStr = ev["url"].toString();
+                            QMetaObject::invokeMethod(&loop, [&loop, &srv, urlStr]() {
+                                const QUrl authUrl(urlStr, QUrl::StrictMode);
+                                const QUrlQuery q(authUrl);
+                                const QString redir = q.queryItemValue(QStringLiteral("redirect_uri"), QUrl::FullyDecoded);
+                                const QString state = q.queryItemValue(QStringLiteral("state"), QUrl::FullyDecoded);
+                                const QString challenge = q.queryItemValue(QStringLiteral("code_challenge"), QUrl::FullyDecoded);
+                                const auto reg = srv.control({{"register_code", QJsonObject{
+                                    {"client_id", QStringLiteral("test-dropbox-app-key")},
+                                    {"redirect_uri", redir},
+                                    {"code_challenge", challenge}}}});
                                 auto* nam = new QNetworkAccessManager(&loop);
                                 QUrl cb(redir);
                                 QUrlQuery cbq;
@@ -2358,10 +2421,11 @@ private slots:
                             }, Qt::QueuedConnection);
                         }
                     },
-                    {});
-                QTimer::singleShot(15000, &loop, &QEventLoop::quit);
+                    cancelled);
+                QTimer::singleShot(putgd::test::scaled(15000), &loop, &QEventLoop::quit);
                 if (!done) loop.exec();
-                for (QThread* t : threads) { t->wait(5000); delete t; }
+                if (!done) cancelled->store(true);
+                for (QThread* t : threads) { t->wait(); delete t; }
                 return outErr;
             };
 
