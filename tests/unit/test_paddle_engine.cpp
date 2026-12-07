@@ -1,0 +1,542 @@
+// Pure-C++ PaddleEngine unit and end-to-end ONNX Runtime tests (#2364).
+// Runs in CI without network access or external weights using tiny generated
+// valid ONNX opset-13 models (PaddleTestModels.h).
+#include "editor/QuickRedact.h"
+#include "editor/TextLayer.h"
+#include "ocr/Confinement.h"
+#include "ocr/OrtLoader.h"
+#include "ocr/PaddleEngine.h"
+#include "ocr/Recognize.h"
+#include "ocr/Words.h"
+#include "../fixtures/ocr/PaddleTestModels.h"
+#include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
+#include <QTest>
+#include <cmath>
+#include <limits>
+#include <vector>
+
+using namespace putgd::ocr;
+namespace {
+
+struct Rgb {
+ uint8_t r = 255, g = 255, b = 255;
+};
+
+struct TestCanvas {
+ int width = 0, height = 0;
+ QByteArray grey;
+ QByteArray rgb;
+ TestCanvas(int w, int h, Rgb bg = {255, 255, 255})
+     : width(w), height(h), grey(qsizetype(w) * h, char(255)), rgb(qsizetype(w) * h * 3, char(255)) {
+  const uint8_t g = uint8_t((bg.r * 77 + bg.g * 150 + bg.b * 29) >> 8);
+  grey.fill(char(g));
+  for (int i = 0; i < w * h; ++i) {
+   rgb[3 * i] = char(bg.r);
+   rgb[3 * i + 1] = char(bg.g);
+   rgb[3 * i + 2] = char(bg.b);
+  }
+ }
+ void fillRect(const QRect& r, Rgb c) {
+  const uint8_t g = uint8_t((c.r * 77 + c.g * 150 + c.b * 29) >> 8);
+  for (int y = std::max(0, r.top()); y <= std::min(height - 1, r.bottom()); ++y) {
+   for (int x = std::max(0, r.left()); x <= std::min(width - 1, r.right()); ++x) {
+    grey[qsizetype(y) * width + x] = char(g);
+    const qsizetype off = qsizetype(y * width + x) * 3;
+    rgb[off] = char(c.r);
+    rgb[off + 1] = char(c.g);
+    rgb[off + 2] = char(c.b);
+   }
+  }
+ }
+ void drawEmoji(const EmojiTemplates& t, int index, const QRect& at) {
+  const int side = t.side();
+  const uint8_t* p = t.pixels(index);
+  for (int y = 0; y < at.height(); ++y) {
+   for (int x = 0; x < at.width(); ++x) {
+    const uint8_t* q = p + 4 * ((y * side / at.height()) * side + x * side / at.width());
+    char* o = rgb.data() + 3 * (qsizetype(at.y() + y) * width + at.x() + x);
+    for (int c = 0; c < 3; ++c) o[c] = char(q[c] + (255 - q[3]) * uchar(o[c]) / 255);
+    grey[qsizetype(at.y() + y) * width + at.x() + x] = char((uchar(o[0]) * 77 + uchar(o[1]) * 150 + uchar(o[2]) * 29) >> 8);
+   }
+  }
+ }
+ GreyView greyView() const { return {reinterpret_cast<const uint8_t*>(grey.constData()), width, height, width}; }
+ ColourView colourView() const { return {reinterpret_cast<const uint8_t*>(rgb.constData()), width, height, width * 3, {}}; }
+};
+
+int findEmojiIndex(const EmojiTemplates& t, const QString& text, int style = 0) {
+ for (int i = 0; i < t.count(); ++i) {
+  if (t.text(i) == text && t.style(i) == style) return i;
+ }
+ return -1;
+}
+
+} // namespace
+
+class PaddleEngineTests final : public QObject {
+ Q_OBJECT
+private slots:
+ void dbNetResizeAndCclUnclipAndFiltering() {
+  // Resize preserves aspect ratio and rounds to multiples of 32 (>= 32), only downscaling past limit.
+  QCOMPARE(paddle::dbNetResizeSize(1920, 1080, 768), QSize(768, 448));
+  QCOMPARE(paddle::dbNetResizeSize(320, 120, 768), QSize(320, 128));
+  QCOMPARE(paddle::dbNetResizeSize(20, 10, 768), QSize(32, 32));
+  QCOMPARE(paddle::dbNetResizeSize(0, 100, 768), QSize());
+
+  // Build a 128x64 probability map containing:
+  // 1) Solid high-confidence rectangle (10..50, 10..17): area=41*8=328, score=0.90 -> kept & unclipped.
+  // 2) Hollow/jagged ring (70..100, 10..24) where exposedEdges > 2*(bw+bh) -> perimeter clamped to 2*(bw+bh).
+  // 3) Low-score blob (10..30, 40..47) with prob=0.40 (>0.30 thresh, <0.50 boxThresh) -> filtered out.
+  // 4) Tiny 1px speck + NaN pixel -> safely ignored.
+  const int W = 128, H = 64;
+  std::vector<float> prob(size_t(W * H), 0.05f);
+  for (int y = 10; y <= 17; ++y)
+   for (int x = 10; x <= 50; ++x) prob[size_t(y * W + x)] = 0.90f;
+
+  // Hollow ring with internal hole (many exposed edges): 31x15 outer, 25x9 hole removed.
+  for (int y = 10; y <= 24; ++y) {
+   for (int x = 70; x <= 100; ++x) {
+    const bool innerHole = (x >= 73 && x <= 97 && y >= 13 && y <= 21);
+    if (!innerHole) prob[size_t(y * W + x)] = 0.85f;
+   }
+  }
+  // Low-score blob (< detBoxThreshold 0.5).
+  for (int y = 40; y <= 47; ++y)
+   for (int x = 10; x <= 30; ++x) prob[size_t(y * W + x)] = 0.40f;
+  // Tiny 1x2 speck and NaN pixel.
+  prob[size_t(55 * W + 100)] = 0.95f;
+  prob[size_t(56 * W + 100)] = 0.95f;
+  prob[size_t(55 * W + 110)] = std::numeric_limits<float>::quiet_NaN();
+
+  PaddleOptions opts;
+  opts.detThreshold = 0.3f;
+  opts.detBoxThreshold = 0.5f;
+  opts.detUnclipRatio = 1.5f;
+  PaddleTile tile{QRect(0, 0, 256, 128), false, false, false, false};
+
+  auto boxes = paddle::extractDbNetBoxes(prob.data(), W, H, tile, opts);
+  QCOMPARE(boxes.size(), 2);
+  paddle::sortReadingOrder(boxes);
+
+  // Box 0: solid 41x8 blob expanded via unclip (distance = 328*1.5/(2*(41+8)) = 5.02 map px)
+  // and scaled 2x into 256x128 tile space -> strictly larger than raw [20..102, 20..36].
+  QVERIFY(boxes[0].rect.left() < 20);
+  QVERIFY(boxes[0].rect.right() > 102);
+  QVERIFY(boxes[0].rect.top() < 20);
+  QVERIFY(boxes[0].rect.bottom() > 36);
+  QVERIFY(boxes[0].score >= 0.89f);
+
+  // Box 1: hollow ring has area = 31*15 - 25*9 = 240, 2*(bw+bh) = 92, exposedEdges = 92 + 68 = 160.
+  // Clamping perimeter to min(160, 92) = 92 produces distance = 240*1.5/92 = 3.91 map px (~7.8 source px)
+  // instead of under-expanding to 2.25 map px (~4.5 source px).
+  QVERIFY2(boxes[1].rect.left() <= 134, qPrintable(QStringLiteral("left=%1").arg(boxes[1].rect.left())));
+  QVERIFY2(boxes[1].rect.top() <= 14, qPrintable(QStringLiteral("top=%1").arg(boxes[1].rect.top())));
+ }
+
+ void readingOrderSortIsDeterministicAndStrictWeak() {
+  // Slightly jittered y-coordinates on two visual lines + third line below.
+  QList<PaddleBox> boxes{
+      {QRect(300, 102, 80, 20), 0.9f, false},
+      {QRect(20, 100, 90, 20), 0.9f, false},
+      {QRect(150, 98, 90, 22), 0.9f, false},
+      {QRect(200, 20, 70, 18), 0.9f, false},
+      {QRect(30, 22, 80, 18), 0.9f, false},
+      {QRect(50, 200, 120, 20), 0.9f, false},
+  };
+  paddle::sortReadingOrder(boxes);
+  QCOMPARE(boxes.size(), 6);
+  // Row 0 (y ~ 20): x=30 then x=200
+  QCOMPARE(boxes[0].rect.left(), 30);
+  QCOMPARE(boxes[1].rect.left(), 200);
+  // Row 1 (y ~ 100): x=20, x=150, x=300
+  QCOMPARE(boxes[2].rect.left(), 20);
+  QCOMPARE(boxes[3].rect.left(), 150);
+  QCOMPARE(boxes[4].rect.left(), 300);
+  // Row 2 (y ~ 200): x=50
+  QCOMPARE(boxes[5].rect.left(), 50);
+ }
+
+ void ctcGreedyDecodeEdgeCases() {
+  // Dictionary with ASCII + multi-byte UTF-8 characters (index 0 = blank, 1..4 = dict).
+  const QStringList vocab = paddle::parseDictionary(QByteArray("\xEF\xBB\xBF" "a\r\nb\né\n新\n"));
+  QCOMPARE(vocab.size(), 5);
+  QCOMPARE(vocab[0], QString());
+  QCOMPARE(vocab[1], QStringLiteral("a"));
+  QCOMPARE(vocab[3], QString::fromUtf8("é"));
+  QCOMPARE(vocab[4], QString::fromUtf8("新"));
+
+  // numClasses = 6 = vocab.size() + 1 => class 5 auto-maps to space " ".
+  // Timesteps (T=10): blank, 'a', 'a'(repeat), blank, 'a'(new!), ' '(5), 'é'(3), '新'(4), blank, 'b'(2)
+  const int T = 10, C = 6;
+  std::vector<float> probs(size_t(T * C), 0.01f);
+  const auto setStep = [&](int t, int cls, float val) {
+   for (int c = 0; c < C; ++c) probs[size_t(t * C + c)] = (1.0f - val) / float(C - 1);
+   probs[size_t(t * C + cls)] = val;
+  };
+  setStep(0, 0, 0.95f);
+  setStep(1, 1, 0.80f);
+  setStep(2, 1, 0.92f); // repeated 'a' merges into [1, 3) with max confidence 0.92
+  setStep(3, 0, 0.95f);
+  setStep(4, 1, 0.90f); // separated by blank -> second 'a'
+  setStep(5, 5, 0.88f); // auto-mapped space token
+  setStep(6, 3, 0.91f); // 'é'
+  setStep(7, 4, 0.93f); // '新'
+  setStep(8, 0, 0.99f);
+  setStep(9, 2, 0.85f); // 'b'
+
+  const auto tokens = paddle::decodeCtcGreedy(probs.data(), T, C, vocab);
+  QCOMPARE(tokens.size(), 6);
+  QCOMPARE(tokens[0].text, QStringLiteral("a"));
+  QCOMPARE(tokens[0].startStep, 1);
+  QCOMPARE(tokens[0].endStep, 3);
+  QVERIFY(std::abs(tokens[0].confidence - 0.92f) < 0.01f);
+  QCOMPARE(tokens[1].text, QStringLiteral("a"));
+  QCOMPARE(tokens[2].text, QStringLiteral(" "));
+  QCOMPARE(tokens[3].text, QString::fromUtf8("é"));
+  QCOMPARE(tokens[4].text, QString::fromUtf8("新"));
+  QCOMPARE(tokens[5].text, QStringLiteral("b"));
+
+  // Raw logits (outside [0, 1]) are softmaxed cleanly.
+  std::vector<float> logits(size_t(2 * C), -5.0f);
+  logits[0 * C + 1] = 10.0f; // 'a' -> softmax ~ 1.0
+  logits[1 * C + 2] = 6.0f;  // 'b' -> softmax ~ 1.0
+  const auto fromLogits = paddle::decodeCtcGreedy(logits.data(), 2, C, vocab);
+  QCOMPARE(fromLogits.size(), 2);
+  QCOMPARE(fromLogits[0].text, QStringLiteral("a"));
+  QVERIFY(fromLogits[0].confidence > 0.99f);
+  QCOMPARE(fromLogits[1].text, QStringLiteral("b"));
+
+  // All-blank & out-of-range class index (C > vocab.size() + 1) never crash.
+  std::vector<float> allBlank(size_t(4 * C), 0.0f);
+  for (int t = 0; t < 4; ++t) allBlank[size_t(t * C + 0)] = 1.0f;
+  QVERIFY(paddle::decodeCtcGreedy(allBlank.data(), 4, C, vocab).isEmpty());
+
+  const int hugeC = 10;
+  std::vector<float> oob(size_t(2 * hugeC), 0.0f);
+  oob[0 * hugeC + 9] = 1.0f; // out-of-range class 9
+  oob[1 * hugeC + 1] = 1.0f; // valid 'a'
+  const auto oobDecoded = paddle::decodeCtcGreedy(oob.data(), 2, hugeC, vocab);
+  QCOMPARE(oobDecoded.size(), 1);
+  QCOMPARE(oobDecoded[0].text, QStringLiteral("a"));
+ }
+
+ void subLineWordAndSymbolSlicingWithQuickRedactAndEmoji() {
+  // Simulate a 420x22 line at (20, 40) containing:
+  // "user: ops@testcorp.dev" (explicit space) + wide visual gap (no space token) + synthetic ghp_ token.
+  const QString syntheticToken = QStringLiteral("ghp_") + QStringLiteral("a1B2c3D4e5F6").repeated(3);
+  const QRect cropRect(20, 40, 620, 22);
+  const QSize imgSize(700, 120);
+
+  QList<PaddleSpanToken> spans;
+  double x = 4.0;
+  const double charW = 8.0;
+  const auto pushWord = [&](const QString& s, float conf = 0.95f) {
+   for (const QChar ch : s) {
+    spans.append({QString(ch), conf, x, x + 5.0, 4.0});
+    x += charW;
+   }
+  };
+  pushWord(QStringLiteral("ops@testcorp.dev"));
+  spans.append({QStringLiteral(" "), 0.90f, x, x + 5.0, 4.0});
+  x += charW;
+  pushWord(QStringLiteral("ready"));
+  // Wide visual gap (~36 px > 0.95 * 22 = 20.9 px) with NO explicit space token!
+  x += 36.0;
+  pushWord(syntheticToken);
+
+  const QList<Word> words = paddle::sliceSpanWords(spans, cropRect, imgSize, 0);
+  QCOMPARE(words.size(), 3);
+  QCOMPARE(words[0].text, QStringLiteral("ops@testcorp.dev"));
+  QCOMPARE(words[1].text, QStringLiteral("ready"));
+  QCOMPARE(words[2].text, syntheticToken);
+
+  // Verify tight, monotonic, non-overlapping boxes and exact UTF-16 symbol spelling invariant.
+  for (int i = 0; i < words.size(); ++i) {
+   QVERIFY(!words[i].rect.isEmpty());
+   QVERIFY(QRect(0, 0, imgSize.width(), imgSize.height()).contains(words[i].rect));
+   QVERIFY(words[i].confidence >= 94.0f);
+   int spelledLen = 0;
+   for (const auto& sym : words[i].symbols) {
+    QVERIFY(!sym.rect.isEmpty());
+    QVERIFY(words[i].rect.contains(sym.rect));
+    spelledLen += sym.length;
+   }
+   QCOMPARE(spelledLen, int(words[i].text.size()));
+   if (i > 0) QVERIFY(words[i].rect.left() > words[i - 1].rect.right());
+  }
+
+  // Verify QuickRedact finds BOTH the email and the synthetic key with tight individual boxes!
+  QList<putgd::editor::RecognizedWord> candidates;
+  for (const auto& w : words) candidates.append({w.text, w.rect, int(std::lround(w.confidence)), 0, false});
+  QList<putgd::editor::RecognizedCode> none;
+  putgd::editor::TextLayer::exclude(candidates, none, {});
+  const auto found = putgd::editor::quickRedact::find(candidates, {QStringLiteral("email"), QStringLiteral("key")});
+  bool gotEmail = false, gotKey = false;
+  for (const auto& m : found) {
+   QStringList texts;
+   for (int idx : m.words) texts.append(candidates[idx].text);
+   if (m.category == QLatin1String("email") && texts.contains(QStringLiteral("ops@testcorp.dev"))) gotEmail = true;
+   if (m.category == QLatin1String("key") && texts.contains(syntheticToken)) gotKey = true;
+  }
+  QVERIFY(gotEmail);
+  QVERIFY(gotKey);
+
+  // Verify placeEmoji splits a word using our per-symbol CTC boxes cleanly ("IW" -> "I ❤️").
+  Recognition rec;
+  rec.lines = {{QRect(20, 40, 120, 22), 0, 0, false}};
+  QList<PaddleSpanToken> emojiSpans{
+      {QStringLiteral("I"), 0.96f, 2.0, 10.0, 4.0},
+      {QStringLiteral("W"), 0.40f, 16.0, 34.0, 4.0},
+  };
+  rec.words = paddle::sliceSpanWords(emojiSpans, QRect(20, 40, 60, 22), QSize(200, 100), 0);
+  QCOMPARE(rec.words.size(), 1);
+  QCOMPARE(rec.words[0].text, QStringLiteral("IW"));
+  QCOMPARE(rec.words[0].symbols.size(), 2);
+  const QRect wBox = rec.words[0].symbols[1].rect;
+  placeEmoji(rec, {EmojiHit{QString::fromUtf8("\u2764\ufe0f"), wBox, 0.02}});
+  QCOMPARE(copiedText(rec), QString::fromUtf8("I\u2764\ufe0f"));
+ }
+
+ void tilingPlanAndDeduplicationFor24MpAndTallScroll() {
+  PaddleOptions opts;
+
+  // Normal 1080p / 4K screenshots do NOT tile (single pass).
+  const auto fhd = paddle::planTiles(1920, 1080, opts);
+  QCOMPARE(fhd.size(), 1);
+  QCOMPARE(fhd[0].rect, QRect(0, 0, 1920, 1080));
+  QVERIFY(!fhd[0].internalLeft && !fhd[0].internalRight && !fhd[0].internalTop && !fhd[0].internalBottom);
+
+  const auto uhd = paddle::planTiles(3840, 2160, opts);
+  QCOMPARE(uhd.size(), 1);
+
+  // 24 MP (6000x4000) tiles into an overlapping grid covering every pixel.
+  const auto tiles24 = paddle::planTiles(6000, 4000, opts);
+  QVERIFY(tiles24.size() >= 6);
+  int minX = 6000, maxX = 0, minY = 4000, maxY = 0;
+  for (const auto& t : tiles24) {
+   QVERIFY(t.rect.width() <= opts.tileMaxSide);
+   QVERIFY(t.rect.height() <= opts.tileMaxSide);
+   minX = std::min(minX, t.rect.left());
+   maxX = std::max(maxX, t.rect.right() + 1);
+   minY = std::min(minY, t.rect.top());
+   maxY = std::max(maxY, t.rect.bottom() + 1);
+   QCOMPARE(t.internalLeft, t.rect.left() > 0);
+   QCOMPARE(t.internalRight, t.rect.right() + 1 < 6000);
+   QCOMPARE(t.internalTop, t.rect.top() > 0);
+   QCOMPARE(t.internalBottom, t.rect.bottom() + 1 < 4000);
+  }
+  QCOMPARE(minX, 0);
+  QCOMPARE(maxX, 6000);
+  QCOMPARE(minY, 0);
+  QCOMPARE(maxY, 4000);
+
+  // Tall scrolling capture (1200x12000) tiles vertically only.
+  const auto tall = paddle::planTiles(1200, 12000, opts);
+  QVERIFY(tall.size() >= 5);
+  for (const auto& t : tall) {
+   QCOMPARE(t.rect.left(), 0);
+   QCOMPARE(t.rect.width(), 1200);
+   QVERIFY(t.rect.height() <= opts.tileMaxSide);
+  }
+
+  // Deduplication suppresses an internal-edge clipped fragment when an unclipped box covers it,
+  // and merges near-identical overlap detections while keeping distinct lines.
+  QList<PaddleBox> raw{
+      {QRect(2000, 500, 80, 24), 0.90f, true},  // clipped fragment at internal tile edge
+      {QRect(1980, 498, 160, 26), 0.88f, false}, // full unclipped line from overlapping tile
+      {QRect(1982, 500, 156, 24), 0.85f, false}, // duplicate unclipped box in overlap band
+      {QRect(1980, 560, 140, 24), 0.91f, false}, // distinct next line
+  };
+  const auto dedup = paddle::deduplicateTileBoxes(raw);
+  QCOMPARE(dedup.size(), 2);
+  QVERIFY(!dedup[0].touchesInternalEdge);
+  QVERIFY(!dedup[1].touchesInternalEdge);
+  QVERIFY((dedup[0].rect == QRect(1980, 498, 160, 26) && dedup[1].rect == QRect(1980, 560, 140, 24)) ||
+          (dedup[1].rect == QRect(1980, 498, 160, 26) && dedup[0].rect == QRect(1980, 560, 140, 24)));
+ }
+
+ void modelDiscoveryAndFailClosedValidation() {
+  QTemporaryDir dir;
+  QVERIFY(dir.isValid());
+
+  PaddleModelFiles files;
+  QString err;
+
+  // Missing directory fails closed.
+  QVERIFY(!paddle::discoverModels(dir.filePath(QStringLiteral("missing")), files, err));
+  QVERIFY(!err.isEmpty());
+  QVERIFY(safeModelDirectory(dir.filePath(QStringLiteral("missing"))).isEmpty());
+  QVERIFY(safeModelDirectory(QStringLiteral("relative/path")).isEmpty());
+  QVERIFY(safeModelDirectory(QStringLiteral("/")).isEmpty());
+  QVERIFY(safeModelDirectory(QDir::homePath()).isEmpty());
+
+  // Symlink directory refused by safeModelDirectory and discoverModels.
+  const QString realDir = dir.filePath(QStringLiteral("real"));
+  QVERIFY(testmodels::writeSyntheticModelDir(realDir));
+  const QString linkDir = dir.filePath(QStringLiteral("link"));
+  QVERIFY(QFile::link(realDir, linkDir));
+  QVERIFY(safeModelDirectory(linkDir).isEmpty());
+  QVERIFY(!paddle::discoverModels(linkDir, files, err));
+  QCOMPARE(safeModelDirectory(realDir), QFileInfo(realDir).canonicalFilePath());
+
+  // Valid directory discovers det.onnx, rec.onnx, ppocrv5_en_dict.txt.
+  QVERIFY2(paddle::discoverModels(realDir, files, err), qPrintable(err));
+  QVERIFY(!files.detIsOrt);
+  QVERIFY(!files.recIsOrt);
+  QVERIFY(files.detPath.endsWith(QLatin1String("/det.onnx")));
+  QVERIFY(files.recPath.endsWith(QLatin1String("/rec.onnx")));
+
+  // Pre-optimized .ort files take priority over .onnx when both are present.
+  {
+   QFile f(realDir + QStringLiteral("/det.ort"));
+   QVERIFY(f.open(QIODevice::WriteOnly));
+   f.write("ort-stub");
+  }
+  QVERIFY(paddle::discoverModels(realDir, files, err));
+  QVERIFY(files.detIsOrt);
+  QVERIFY(files.detPath.endsWith(QLatin1String("/det.ort")));
+  QFile::remove(realDir + QStringLiteral("/det.ort"));
+
+  // Symlink model file inside modelDir is strictly refused.
+  const QString symDir = dir.filePath(QStringLiteral("sym_file"));
+  QVERIFY(testmodels::writeSyntheticModelDir(symDir));
+  QVERIFY(QFile::remove(symDir + QStringLiteral("/det.onnx")));
+  QVERIFY(QFile::link(realDir + QStringLiteral("/det.onnx"), symDir + QStringLiteral("/det.onnx")));
+  QVERIFY(!paddle::discoverModels(symDir, files, err));
+  QVERIFY(err.contains(QLatin1String("symlink_refused")));
+
+  // Missing ORT library fails closed cleanly with engine_unavailable.
+  TestCanvas canvas(160, 64);
+  PaddleOptions badOrt;
+  badOrt.modelDir = realDir;
+  badOrt.ortCandidates = {QStringLiteral("/nonexistent/putgd/libonnxruntime.so.1")};
+  PaddleEngine badOrtEngine(badOrt);
+  JobOptions jobOpts;
+  jobOpts.directories.clear();
+  const JobResult missingOrtRes = recognizeImage(canvas.greyView(), jobOpts, &badOrtEngine);
+  QCOMPARE(missingOrtRes.error, QStringLiteral("engine_unavailable"));
+ }
+
+ void endToEndSyntheticOnnxInferenceAndInvalidModelGuards() {
+  const OrtRuntime& rt = OrtRuntime::shared();
+  const bool requireOrt = qEnvironmentVariableIntValue("PUTGD_REQUIRE_ORT") == 1;
+  if (!rt.available()) {
+   if (requireOrt) QFAIL(qPrintable(QStringLiteral("PUTGD_REQUIRE_ORT=1 but ORT unavailable: ") + rt.error()));
+   QSKIP("no compatible ONNX Runtime installed on this host");
+  }
+
+  QTemporaryDir dir;
+  QVERIFY(dir.isValid());
+  const QString modelDir = dir.filePath(QStringLiteral("models"));
+  QVERIFY(testmodels::writeSyntheticModelDir(modelDir));
+
+  // 1. End-to-end recognition on a white canvas with colored ink blocks matching our synthetic rec.onnx:
+  //    Dark red ('H') + Dark green ('I') + Dark blue (' ') + Black ('O') on line 0, plus a real heart emoji!
+  TestCanvas canvas(320, 128, Rgb{255, 255, 255});
+  const Rgb darkRed{180, 10, 10};
+  const Rgb darkGreen{10, 180, 10};
+  const Rgb darkBlue{10, 10, 180};
+  const Rgb black{10, 10, 10};
+
+  // Draw one continuous line (height 24px, y=40..63): H(20..35), I(36..51), ' '(52..67), O(68..83).
+  canvas.fillRect(QRect(20, 40, 16, 24), darkRed);
+  canvas.fillRect(QRect(36, 40, 16, 24), darkGreen);
+  canvas.fillRect(QRect(52, 40, 16, 24), darkBlue);
+  canvas.fillRect(QRect(68, 40, 16, 24), black);
+
+  const auto& templates = EmojiTemplates::builtIn();
+  const int heart = findEmojiIndex(templates, QString::fromUtf8("\u2764\ufe0f"));
+  QVERIFY(heart >= 0);
+  canvas.drawEmoji(templates, heart, QRect(110, 42, 22, 20));
+
+  PaddleOptions opts;
+  opts.modelDir = modelDir;
+  opts.intraOpThreads = 1;
+  PaddleEngine engine(opts);
+
+  JobOptions jobOpts;
+  jobOpts.directories.clear(); // proves Tesseract is never touched
+  jobOpts.words = true;
+  jobOpts.candidates = true;
+  jobOpts.colour = canvas.colourView();
+  jobOpts.emojiTemplates = &templates;
+
+  const JobResult job = recognizeImage(canvas.greyView(), jobOpts, &engine);
+  QVERIFY2(job.error.isEmpty(), qPrintable(job.error));
+  QVERIFY2(job.engineVersion.startsWith(QLatin1String("PaddleOCR/ORT")), qPrintable(job.engineVersion));
+  QCOMPARE(job.used, QStringList{QStringLiteral("eng")});
+  QVERIFY2(job.text.contains(QLatin1String("HI")), qPrintable(job.text));
+  QVERIFY2(job.text.contains(QLatin1String("O")), qPrintable(job.text));
+  QVERIFY2(job.text.contains(QString::fromUtf8("\u2764\ufe0f")), qPrintable(job.text));
+
+  // Verify sub-line Word & Symbol boxes were emitted for "HI" and "O".
+  bool sawHi = false, sawO = false;
+  for (const auto& w : job.recognition.words) {
+   if (w.text == QLatin1String("HI")) {
+    sawHi = true;
+    QCOMPARE(w.symbols.size(), 2);
+   }
+   if (w.text == QLatin1String("O")) {
+    sawO = true;
+    QCOMPARE(w.symbols.size(), 1);
+   }
+  }
+  QVERIFY2(sawHi && sawO, qPrintable(job.text));
+
+  // Verify wire-protocol encoding & strict decoding round-trip succeeds!
+  const putgd::TextResult textRes = toTextResult(job, jobOpts);
+  putgd::textjob::Options protoOpts;
+  protoOpts.words = true;
+  protoOpts.candidates = true;
+  protoOpts.languages = {QStringLiteral("eng")};
+  const QByteArray encoded = putgd::textjob::encodeResult(textRes, protoOpts);
+  putgd::TextResult decoded;
+  const putgd::textjob::InputHeader hdr{canvas.width, canvas.height, canvas.width, canvas.width * 3};
+  QVERIFY(putgd::textjob::decodeResult(encoded, hdr, protoOpts, decoded));
+  QCOMPARE(decoded.text, textRes.text);
+  QCOMPARE(decoded.engineVersion, textRes.engineVersion);
+
+  // 2. Corrupt/truncated model file fails closed cleanly (never crashes).
+  const QString corruptDir = dir.filePath(QStringLiteral("corrupt"));
+  QVERIFY(testmodels::writeSyntheticModelDir(corruptDir));
+  {
+   QFile f(corruptDir + QStringLiteral("/det.onnx"));
+   QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+   f.write("not-a-valid-onnx-protobuf");
+  }
+  PaddleOptions corruptOpts = opts;
+  corruptOpts.modelDir = corruptDir;
+  PaddleEngine corruptEngine(corruptOpts);
+  QCOMPARE(recognizeImage(canvas.greyView(), jobOpts, &corruptEngine).error, QStringLiteral("engine_unavailable"));
+
+  // 3. Valid ONNX model with wrong output tensor rank fails closed cleanly (for both det and rec).
+  const QString badDetDir = dir.filePath(QStringLiteral("bad_det_rank"));
+  QVERIFY(testmodels::writeSyntheticModelDir(badDetDir));
+  {
+   QFile f(badDetDir + QStringLiteral("/det.onnx"));
+   QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+   f.write(testmodels::buildWrongRankOnnx());
+  }
+  PaddleOptions badDetOpts = opts;
+  badDetOpts.modelDir = badDetDir;
+  PaddleEngine badDetEngine(badDetOpts);
+  QCOMPARE(recognizeImage(canvas.greyView(), jobOpts, &badDetEngine).error, QStringLiteral("engine_unavailable"));
+
+  const QString badRecDir = dir.filePath(QStringLiteral("bad_rec_rank"));
+  QVERIFY(testmodels::writeSyntheticModelDir(badRecDir));
+  {
+   QFile f(badRecDir + QStringLiteral("/rec.onnx"));
+   QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+   f.write(testmodels::buildWrongRankOnnx());
+  }
+  PaddleOptions badRecOpts = opts;
+  badRecOpts.modelDir = badRecDir;
+  PaddleEngine badRecEngine(badRecOpts);
+  QCOMPARE(recognizeImage(canvas.greyView(), jobOpts, &badRecEngine).error, QStringLiteral("engine_unavailable"));
+ }
+};
+
+QTEST_APPLESS_MAIN(PaddleEngineTests)
+#include "test_paddle_engine.moc"

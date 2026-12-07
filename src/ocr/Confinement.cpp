@@ -257,6 +257,20 @@ QStringList safeLanguageDirectories(const QStringList& directories){
  }
  return out;
 }
+QString safeModelDirectory(const QString& directory){
+ const auto path=trimmed(directory);
+ if(path.isEmpty()||!path.startsWith(QLatin1Char('/')))return {};
+ const auto parts=path.split(QLatin1Char('/'),Qt::SkipEmptyParts);
+ if(parts.contains(QLatin1String(".."))||parts.contains(QLatin1String(".")))return {};
+ // Refuse a symlink leaf or non-directory before resolving.
+ struct stat lst{};
+ if(::lstat(QFile::encodeName(path).constData(),&lst)!=0||!S_ISDIR(lst.st_mode))return {};
+ const auto safe=safeLanguageDirectories({path});
+ if(safe.size()!=1)return {};
+ struct stat rst{};
+ if(::stat(QFile::encodeName(safe.first()).constData(),&rst)!=0||!S_ISDIR(rst.st_mode))return {};
+ return safe.first();
+}
 int landlockAbi(){
  const long abi=::syscall(SYS_landlock_create_ruleset,nullptr,0,createRulesetVersion);
  return abi>0?int(abi):0;

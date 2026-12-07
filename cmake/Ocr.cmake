@@ -54,7 +54,7 @@ target_compile_definitions(putgd_ocr_emoji_data PRIVATE
   "PUTGD_EMOJI_TEMPLATES=\"${putgd_emoji_templates}\"" "PUTGD_EMOJI_TEMPLATES_SHA256=\"${putgd_emoji_templates_sha256}\"")
 set_source_files_properties(src/ocr/EmojiData.cpp PROPERTIES OBJECT_DEPENDS "${putgd_emoji_templates}")
 # The engines and the confinement.
-add_library(putgd_ocr_engine STATIC src/ocr/TextEngine.cpp src/ocr/CodeReader.cpp src/ocr/Recognize.cpp src/ocr/Confinement.cpp src/ocr/OrtLoader.cpp)
+add_library(putgd_ocr_engine STATIC src/ocr/TextEngine.cpp src/ocr/CodeReader.cpp src/ocr/Recognize.cpp src/ocr/Confinement.cpp src/ocr/OrtLoader.cpp src/ocr/PaddleEngine.cpp)
 target_link_libraries(putgd_ocr_engine PUBLIC putgd_ocr_logic PRIVATE PkgConfig::PUTGD_TESSERACT PkgConfig::PUTGD_ZXING ${CMAKE_DL_LIBS})
 target_compile_definitions(putgd_ocr_engine PRIVATE "PUTGD_INSTALL_LIBDIR=\"${CMAKE_INSTALL_LIBDIR}\"")
 add_executable(putgd-ocr src/ocr/main.cpp)
@@ -90,6 +90,11 @@ if(BUILD_TESTING)
   target_link_libraries(test_ocr_seam PRIVATE putgd_ocr_engine putgd_ocr_emoji_data putgd_editor Qt6::Test)
   add_test(NAME ocr_seam_contract COMMAND test_ocr_seam)
   set_tests_properties(ocr_seam_contract PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+  # Pure-C++ PaddleEngine DBNet/CCL/CTC/slicing/tiling/fail-closed and synthetic ONNX end-to-end tests (#2364).
+  add_executable(test_paddle_engine tests/unit/test_paddle_engine.cpp)
+  target_link_libraries(test_paddle_engine PRIVATE putgd_ocr_engine putgd_ocr_emoji_data putgd_editor Qt6::Test)
+  add_test(NAME paddle_engine_contract COMMAND test_paddle_engine)
+  set_tests_properties(paddle_engine_contract PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
   # The real helper driven by the contract's TextJob: one smoke test.
   add_executable(test_ocr_helper tests/integration/test_ocr_helper.cpp)
   target_link_libraries(test_ocr_helper PRIVATE putgd_core putgd_ocr_emoji_data Qt6::Gui Qt6::Test)
@@ -101,10 +106,10 @@ if(BUILD_TESTING)
   add_executable(test_ocr_confinement_probe tests/integration/ocr/confinement_probe.cpp)
   target_link_libraries(test_ocr_confinement_probe PRIVATE putgd_ocr_engine)
   add_executable(test_ocr_confinement tests/integration/test_ocr_confinement.cpp)
-  target_link_libraries(test_ocr_confinement PRIVATE putgd_ocr_engine Qt6::Core Qt6::Test)
-  add_dependencies(test_ocr_confinement test_ocr_confinement_probe)
+  target_link_libraries(test_ocr_confinement PRIVATE putgd_ocr_engine putgd_core Qt6::Gui Qt6::Test)
+  add_dependencies(test_ocr_confinement test_ocr_confinement_probe putgd-ocr)
   add_test(NAME ocr_confinement_integration COMMAND test_ocr_confinement)
-  set_tests_properties(ocr_confinement_integration PROPERTIES TIMEOUT 120 ENVIRONMENT "PUTGD_OCR_PROBE=$<TARGET_FILE:test_ocr_confinement_probe>")
+  set_tests_properties(ocr_confinement_integration PROPERTIES TIMEOUT 120 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;PUTGD_OCR_PROBE=$<TARGET_FILE:test_ocr_confinement_probe>;PUTGD_OCR_HELPER=$<TARGET_FILE:putgd-ocr>")
   # Measurement tools, not tests: test_ocr_run drives the real helper through
   # TextJob (stage times, the helper's peak RSS); bench_ocr_method runs the
   # method comparisons of decision 4 in process.

@@ -1,0 +1,1529 @@
+#include "PaddleEngine.h"
+#include "OrtLoader.h"
+#include "core/TextJobProtocol.h"
+#include <QElapsedTimer>
+#include <QFile>
+#include <QFileInfo>
+#include <QSet>
+#include <algorithm>
+#include <array>
+#include <cerrno>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <fcntl.h>
+#include <limits>
+#include <memory>
+#include <sched.h>
+#include <string>
+#include <sys/stat.h>
+#include <thread>
+#include <unistd.h>
+#include <utility>
+#include <vector>
+
+namespace putgd::ocr {
+namespace {
+
+constexpr int64_t kMaxTensorElements = 64ll * 1024 * 1024;
+
+// Open and read a regular, non-symlink file safely (O_NOFOLLOW | O_NONBLOCK).
+bool readRegularFile(const QString& path, qint64 maxBytes, std::vector<uint8_t>& out, QString& error) {
+ out.clear();
+ const QByteArray encoded = QFile::encodeName(path);
+ if (encoded.isEmpty()) {
+  error = QStringLiteral("invalid_model_path");
+  return false;
+ }
+ const int fd = ::open(encoded.constData(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+ if (fd < 0) {
+  error = QStringLiteral("cannot_open_model_file");
+  return false;
+ }
+ struct stat st{};
+ if (::fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0) {
+  ::close(fd);
+  error = QStringLiteral("invalid_model_file");
+  return false;
+ }
+ if (maxBytes > 0 && st.st_size > maxBytes) {
+  ::close(fd);
+  error = QStringLiteral("model_file_too_large");
+  return false;
+ }
+ out.resize(size_t(st.st_size));
+ size_t done = 0;
+ while (done < out.size()) {
+  const ssize_t n = ::read(fd, out.data() + done, out.size() - done);
+  if (n < 0 && errno == EINTR) continue;
+  if (n <= 0) {
+   ::close(fd);
+   out.clear();
+   error = QStringLiteral("model_read_failed");
+   return false;
+  }
+  done += size_t(n);
+ }
+ ::close(fd);
+ return true;
+}
+
+bool validateRegularFile(const QString& path, qint64 maxBytes, QString& reason) {
+ const QByteArray encoded = QFile::encodeName(path);
+ if (encoded.isEmpty()) {
+  reason = QStringLiteral("empty_path");
+  return false;
+ }
+ const int fd = ::open(encoded.constData(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+ if (fd < 0) {
+  reason = errno == ELOOP ? QStringLiteral("symlink_refused") : QStringLiteral("missing");
+  return false;
+ }
+ struct stat st{};
+ const bool ok = ::fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0 && (maxBytes <= 0 || st.st_size <= maxBytes);
+ ::close(fd);
+ if (!ok) {
+  reason = (!S_ISREG(st.st_mode)) ? QStringLiteral("not_regular_file")
+           : (st.st_size <= 0)    ? QStringLiteral("empty_file")
+                                  : QStringLiteral("file_too_large");
+ }
+ return ok;
+}
+
+bool pickFirstFile(const QString& dir,
+                   const std::initializer_list<const char*>& names,
+                   qint64 maxBytes,
+                   QString& foundPath,
+                   bool& isOrt,
+                   QString& detail) {
+ QString firstInvalid;
+ for (const char* name : names) {
+  const QString candidate = dir + QLatin1Char('/') + QLatin1String(name);
+  struct stat lst{};
+  if (::lstat(QFile::encodeName(candidate).constData(), &lst) != 0) continue;
+  if (S_ISLNK(lst.st_mode)) {
+   if (firstInvalid.isEmpty()) firstInvalid = QStringLiteral("symlink_refused:%1").arg(QLatin1String(name));
+   continue;
+  }
+  QString reason;
+  if (validateRegularFile(candidate, maxBytes, reason)) {
+   foundPath = candidate;
+   isOrt = candidate.endsWith(QLatin1String(".ort"), Qt::CaseInsensitive);
+   return true;
+  }
+  if (firstInvalid.isEmpty()) firstInvalid = QStringLiteral("%1:%2").arg(reason, QLatin1String(name));
+ }
+ detail = firstInvalid.isEmpty() ? QStringLiteral("missing") : firstInvalid;
+ return false;
+}
+
+// Point-in-quad check (same semantics as Recognize.cpp insideCode).
+bool insideQuad(const Quad& q, const QPoint& p) {
+ int sign = 0;
+ for (int i = 0; i < 4; ++i) {
+  const QPoint a = q[size_t(i)];
+  const QPoint b = q[size_t((i + 1) % 4)];
+  const qint64 cross = qint64(b.x() - a.x()) * (p.y() - a.y()) - qint64(b.y() - a.y()) * (p.x() - a.x());
+  if (cross == 0) continue;
+  const int s = cross > 0 ? 1 : -1;
+  if (sign != 0 && s != sign) return false;
+  sign = s;
+ }
+ return sign != 0;
+}
+
+QRect quadBounds(const Quad& q) {
+ int left = q[0].x(), right = q[0].x(), top = q[0].y(), bottom = q[0].y();
+ for (const auto& p : q) {
+  left = std::min(left, p.x());
+  right = std::max(right, p.x());
+  top = std::min(top, p.y());
+  bottom = std::max(bottom, p.y());
+ }
+ return QRect(QPoint(left, top), QPoint(right, bottom));
+}
+
+bool overlapsCode(const QRect& box, const QList<Quad>& codes) {
+ if (codes.isEmpty() || box.isEmpty()) return false;
+ const qint64 boxArea = qint64(box.width()) * box.height();
+ for (const auto& q : codes) {
+  if (insideQuad(q, box.center())) return true;
+  const QRect inter = box.intersected(quadBounds(q));
+  if (!inter.isEmpty() && qint64(inter.width()) * inter.height() * 2 >= boxArea) {
+   return true;
+  }
+ }
+ return false;
+}
+
+// Fast half-pixel aligned bilinear resize into NCHW BGR float32 tensor.
+// Supports both RGB888 ColourView (preferred when available) and 8-bit GreyView.
+struct BilinearLut {
+ std::vector<int> x0;
+ std::vector<int> x1;
+ std::vector<float> wx;
+};
+
+BilinearLut buildAxisLut(int srcLen, int dstLen) {
+ BilinearLut lut;
+ lut.x0.resize(size_t(dstLen));
+ lut.x1.resize(size_t(dstLen));
+ lut.wx.resize(size_t(dstLen));
+ const double scale = double(srcLen) / double(dstLen);
+ for (int i = 0; i < dstLen; ++i) {
+  const double src = (double(i) + 0.5) * scale - 0.5;
+  const int lo = std::clamp(int(std::floor(src)), 0, srcLen - 1);
+  const int hi = std::min(lo + 1, srcLen - 1);
+  const float w = float(std::clamp(src - double(lo), 0.0, 1.0));
+  lut.x0[size_t(i)] = lo;
+  lut.x1[size_t(i)] = hi;
+  lut.wx[size_t(i)] = w;
+ }
+ return lut;
+}
+
+void resizeBilinearToNchw(const GreyView& grey,
+                          const ColourView& colour,
+                          const QRect& srcRect,
+                          int dstW,
+                          int dstH,
+                          int paddedW,
+                          const std::array<float, 3>& scaleBgr,
+                          const std::array<float, 3>& biasBgr,
+                          float padValue,
+                          std::vector<float>& out,
+                          bool releaseColour = false) {
+ const bool useColour = colour.valid() && colour.width == grey.width && colour.height == grey.height;
+ const size_t plane = size_t(dstH) * size_t(paddedW);
+ out.assign(3 * plane, padValue);
+ float* chB = out.data();
+ float* chG = out.data() + plane;
+ float* chR = out.data() + 2 * plane;
+
+ const BilinearLut xLut = buildAxisLut(srcRect.width(), dstW);
+ const BilinearLut yLut = buildAxisLut(srcRect.height(), dstH);
+ const int ox = srcRect.x();
+ const int oy = srcRect.y();
+
+ if (useColour) {
+  int releasedUpTo = oy;
+  for (int y = 0; y < dstH; ++y) {
+   const int srcY0 = oy + yLut.x0[size_t(y)];
+   const int srcY1 = oy + yLut.x1[size_t(y)];
+   const uint8_t* row0 = colour.row(srcY0) + qsizetype(ox) * 3;
+   const uint8_t* row1 = colour.row(srcY1) + qsizetype(ox) * 3;
+   const float wy = yLut.wx[size_t(y)];
+   const float wy0 = 1.0f - wy;
+   const size_t dstRow = size_t(y) * size_t(paddedW);
+   for (int x = 0; x < dstW; ++x) {
+    const int x0 = xLut.x0[size_t(x)] * 3;
+    const int x1 = xLut.x1[size_t(x)] * 3;
+    const float wx = xLut.wx[size_t(x)];
+    const float wx0 = 1.0f - wx;
+    const float w00 = wy0 * wx0;
+    const float w01 = wy0 * wx;
+    const float w10 = wy * wx0;
+    const float w11 = wy * wx;
+    // ColourView is RGB888; PaddleOCR expects BGR channel order.
+    const float r = w00 * row0[x0] + w01 * row0[x1] + w10 * row1[x0] + w11 * row1[x1];
+    const float g = w00 * row0[x0 + 1] + w01 * row0[x1 + 1] + w10 * row1[x0 + 1] + w11 * row1[x1 + 1];
+    const float b = w00 * row0[x0 + 2] + w01 * row0[x1 + 2] + w10 * row1[x0 + 2] + w11 * row1[x1 + 2];
+    const size_t idx = dstRow + size_t(x);
+    chB[idx] = b * scaleBgr[0] + biasBgr[0];
+    chG[idx] = g * scaleBgr[1] + biasBgr[1];
+    chR[idx] = r * scaleBgr[2] + biasBgr[2];
+   }
+   if (releaseColour && colour.done && srcY0 - releasedUpTo >= 128) {
+    colour.done(releasedUpTo, srcY0);
+    releasedUpTo = srcY0;
+   }
+  }
+  if (releaseColour && colour.done && oy + srcRect.height() > releasedUpTo) {
+   colour.done(releasedUpTo, oy + srcRect.height());
+  }
+ } else {
+  for (int y = 0; y < dstH; ++y) {
+   const uint8_t* row0 = grey.row(oy + yLut.x0[size_t(y)]) + ox;
+   const uint8_t* row1 = grey.row(oy + yLut.x1[size_t(y)]) + ox;
+   const float wy = yLut.wx[size_t(y)];
+   const float wy0 = 1.0f - wy;
+   const size_t dstRow = size_t(y) * size_t(paddedW);
+   for (int x = 0; x < dstW; ++x) {
+    const int x0 = xLut.x0[size_t(x)];
+    const int x1 = xLut.x1[size_t(x)];
+    const float wx = xLut.wx[size_t(x)];
+    const float wx0 = 1.0f - wx;
+    const float v = wy0 * (wx0 * row0[x0] + wx * row0[x1]) + wy * (wx0 * row1[x0] + wx * row1[x1]);
+    const size_t idx = dstRow + size_t(x);
+    chB[idx] = v * scaleBgr[0] + biasBgr[0];
+    chG[idx] = v * scaleBgr[1] + biasBgr[1];
+    chR[idx] = v * scaleBgr[2] + biasBgr[2];
+   }
+  }
+ }
+}
+
+// RAII wrappers for ONNX Runtime C API objects (zero leak under ASan on any error path).
+template <typename T, void (*ReleaseFn)(const OrtApi*, T*)>
+class OrtUnique {
+public:
+ OrtUnique() = default;
+ OrtUnique(const OrtApi* api, T* ptr) : api_(api), ptr_(ptr) {}
+ ~OrtUnique() { reset(); }
+ OrtUnique(const OrtUnique&) = delete;
+ OrtUnique& operator=(const OrtUnique&) = delete;
+ OrtUnique(OrtUnique&& other) noexcept : api_(other.api_), ptr_(std::exchange(other.ptr_, nullptr)) {}
+ OrtUnique& operator=(OrtUnique&& other) noexcept {
+  if (this != &other) {
+   reset();
+   api_ = other.api_;
+   ptr_ = std::exchange(other.ptr_, nullptr);
+  }
+  return *this;
+ }
+ void reset(const OrtApi* api = nullptr, T* ptr = nullptr) {
+  if (ptr_ && api_) ReleaseFn(api_, ptr_);
+  api_ = api;
+  ptr_ = ptr;
+ }
+ T* get() const { return ptr_; }
+ explicit operator bool() const { return ptr_ != nullptr; }
+
+private:
+ const OrtApi* api_ = nullptr;
+ T* ptr_ = nullptr;
+};
+
+void releaseEnv(const OrtApi* api, OrtEnv* p) { api->ReleaseEnv(p); }
+void releaseSessionOptions(const OrtApi* api, OrtSessionOptions* p) { api->ReleaseSessionOptions(p); }
+void releaseSession(const OrtApi* api, OrtSession* p) { api->ReleaseSession(p); }
+void releaseMemoryInfo(const OrtApi* api, OrtMemoryInfo* p) { api->ReleaseMemoryInfo(p); }
+void releaseArenaCfg(const OrtApi* api, OrtArenaCfg* p) { api->ReleaseArenaCfg(p); }
+void releaseRunOptions(const OrtApi* api, OrtRunOptions* p) { api->ReleaseRunOptions(p); }
+void releaseValue(const OrtApi* api, OrtValue* p) { api->ReleaseValue(p); }
+void releaseTypeInfo(const OrtApi* api, OrtTypeInfo* p) { api->ReleaseTypeInfo(p); }
+void releaseTensorInfo(const OrtApi* api, OrtTensorTypeAndShapeInfo* p) { api->ReleaseTensorTypeAndShapeInfo(p); }
+
+using EnvPtr = OrtUnique<OrtEnv, releaseEnv>;
+using SessionOptionsPtr = OrtUnique<OrtSessionOptions, releaseSessionOptions>;
+using SessionPtr = OrtUnique<OrtSession, releaseSession>;
+using MemoryInfoPtr = OrtUnique<OrtMemoryInfo, releaseMemoryInfo>;
+using ArenaCfgPtr = OrtUnique<OrtArenaCfg, releaseArenaCfg>;
+using RunOptionsPtr = OrtUnique<OrtRunOptions, releaseRunOptions>;
+using ValuePtr = OrtUnique<OrtValue, releaseValue>;
+using TypeInfoPtr = OrtUnique<OrtTypeInfo, releaseTypeInfo>;
+using TensorInfoPtr = OrtUnique<OrtTensorTypeAndShapeInfo, releaseTensorInfo>;
+
+bool checkStatus(const OrtApi* api, OrtStatus* st) {
+ if (!st) return true;
+ api->ReleaseStatus(st);
+ return false;
+}
+
+bool sessionIoNames(const OrtApi* api, OrtSession* session, std::string& inputName, std::string& outputName) {
+ size_t inCount = 0, outCount = 0;
+ if (!checkStatus(api, api->SessionGetInputCount(session, &inCount)) ||
+     !checkStatus(api, api->SessionGetOutputCount(session, &outCount)) ||
+     inCount < 1 || outCount < 1) {
+  return false;
+ }
+ OrtAllocator* allocator = nullptr;
+ if (!checkStatus(api, api->GetAllocatorWithDefaultOptions(&allocator)) || !allocator) return false;
+ char* rawIn = nullptr;
+ char* rawOut = nullptr;
+ if (!checkStatus(api, api->SessionGetInputName(session, 0, allocator, &rawIn)) || !rawIn) return false;
+ inputName.assign(rawIn);
+ (void)checkStatus(api, api->AllocatorFree(allocator, rawIn));
+ if (!checkStatus(api, api->SessionGetOutputName(session, 0, allocator, &rawOut)) || !rawOut) return false;
+ outputName.assign(rawOut);
+ (void)checkStatus(api, api->AllocatorFree(allocator, rawOut));
+ return !inputName.empty() && !outputName.empty();
+}
+
+// Validates that session input 0 is a 4D float32 NCHW tensor with C==3 (or dynamic)
+// and optional expected fixed height (or dynamic).
+bool validateNchwInput(const OrtApi* api, OrtSession* session, int expectedHeight = 0) {
+ OrtTypeInfo* rawType = nullptr;
+ if (!checkStatus(api, api->SessionGetInputTypeInfo(session, 0, &rawType)) || !rawType) return false;
+ TypeInfoPtr typeInfo(api, rawType);
+ const OrtTensorTypeAndShapeInfo* tensorInfo = nullptr;
+ if (!checkStatus(api, api->CastTypeInfoToTensorInfo(typeInfo.get(), &tensorInfo)) || !tensorInfo) return false;
+ ONNXTensorElementDataType elemType = ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED;
+ if (!checkStatus(api, api->GetTensorElementType(tensorInfo, &elemType)) || elemType != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
+  return false;
+ }
+ size_t dimCount = 0;
+ if (!checkStatus(api, api->GetDimensionsCount(tensorInfo, &dimCount)) || dimCount != 4) return false;
+ std::array<int64_t, 4> dims{};
+ if (!checkStatus(api, api->GetDimensions(tensorInfo, dims.data(), dims.size()))) return false;
+ if (dims[0] > 0 && dims[0] != 1) return false;
+ if (dims[1] > 0 && dims[1] != 3) return false;
+ if (expectedHeight > 0 && dims[2] > 0 && dims[2] != expectedHeight) return false;
+ return true;
+}
+
+SessionPtr createOrtSession(const OrtApi* api,
+                            OrtEnv* env,
+                            const QString& modelPath,
+                            bool isOrt,
+                            int intraOpThreads,
+                            bool useEnvAllocator,
+                            qint64 maxModelBytes) {
+ std::vector<uint8_t> bytes;
+ QString readErr;
+ if (!readRegularFile(modelPath, maxModelBytes, bytes, readErr)) return {};
+
+ OrtSessionOptions* rawOpts = nullptr;
+ if (!checkStatus(api, api->CreateSessionOptions(&rawOpts)) || !rawOpts) return {};
+ SessionOptionsPtr opts(api, rawOpts);
+
+ if (!checkStatus(api, api->SetIntraOpNumThreads(opts.get(), intraOpThreads)) ||
+     !checkStatus(api, api->SetInterOpNumThreads(opts.get(), 1)) ||
+     !checkStatus(api, api->SetSessionExecutionMode(opts.get(), ORT_SEQUENTIAL)) ||
+     !checkStatus(api, api->EnableCpuMemArena(opts.get())) ||
+     !checkStatus(api, api->EnableMemPattern(opts.get())) ||
+     !checkStatus(api, api->SetSessionGraphOptimizationLevel(opts.get(), isOrt ? ORT_DISABLE_ALL : ORT_ENABLE_ALL))) {
+  return {};
+ }
+
+ // Stage 0 locked setting: keep intra-op threads spinning for lowest rec latency.
+ (void)checkStatus(api, api->AddSessionConfigEntry(opts.get(), "session.intra_op.allow_spinning", "1"));
+ (void)checkStatus(api, api->AddSessionConfigEntry(opts.get(), "session.set_denormal_as_zero", "1"));
+ if (useEnvAllocator) {
+  (void)checkStatus(api, api->AddSessionConfigEntry(opts.get(), "session.use_env_allocators", "1"));
+ }
+ if (isOrt) {
+  if (!checkStatus(api, api->AddSessionConfigEntry(opts.get(), "session.load_model_format", "ORT"))) {
+   return {};
+  }
+ }
+
+ OrtSession* rawSession = nullptr;
+ OrtStatus* st = api->CreateSessionFromArray(env, bytes.data(), bytes.size(), opts.get(), &rawSession);
+ // Free raw model bytes immediately after session creation regardless of outcome.
+ std::vector<uint8_t>().swap(bytes);
+ if (!checkStatus(api, st) || !rawSession) return {};
+ return SessionPtr(api, rawSession);
+}
+
+QString sanitizeAsciiVersion(const QString& raw) {
+ QString out;
+ out.reserve(std::min<qsizetype>(raw.size(), 64));
+ for (const QChar c : raw) {
+  if (c.unicode() >= 0x20 && c.unicode() <= 0x7e) {
+   out.append(c);
+   if (out.size() >= 64) break;
+  }
+ }
+ return out;
+}
+
+double boxOverlapSmaller(const QRect& a, const QRect& b) {
+ const QRect inter = a.intersected(b);
+ if (inter.isEmpty()) return 0.0;
+ const double smaller = std::min(double(a.width()) * a.height(), double(b.width()) * b.height());
+ return smaller > 0.0 ? double(inter.width()) * inter.height() / smaller : 0.0;
+}
+
+double boxIoU(const QRect& a, const QRect& b) {
+ const QRect inter = a.intersected(b);
+ if (inter.isEmpty()) return 0.0;
+ const double ia = double(inter.width()) * inter.height();
+ const double ua = double(a.width()) * a.height() + double(b.width()) * b.height() - ia;
+ return ua > 0.0 ? ia / ua : 0.0;
+}
+
+bool budgetExpired(int budgetMs, std::chrono::steady_clock::time_point startedAt) {
+ if (budgetMs <= 0) return false;
+ const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - startedAt).count();
+ return elapsed >= budgetMs;
+}
+
+QByteArray readSmallFile(const QString& path) {
+ QFile f(path);
+ if (!f.open(QIODevice::ReadOnly)) return {};
+ return f.read(4096).trimmed();
+}
+
+} // namespace
+
+namespace paddle {
+
+bool discoverModels(const QString& modelDir,
+                    PaddleModelFiles& out,
+                    QString& error,
+                    qint64 maxModelBytes,
+                    qint64 maxDictBytes) {
+ out = {};
+ error.clear();
+ if (modelDir.isEmpty()) {
+  error = QStringLiteral("model_dir_empty");
+  return false;
+ }
+ QString dir = modelDir;
+ while (dir.size() > 1 && dir.endsWith(QLatin1Char('/'))) dir.chop(1);
+ struct stat lst{};
+ if (::lstat(QFile::encodeName(dir).constData(), &lst) != 0 || !S_ISDIR(lst.st_mode)) {
+  error = QStringLiteral("model_dir_invalid");
+  return false;
+ }
+
+ QString detDetail, recDetail, dictDetail;
+ if (!pickFirstFile(dir, {"det.ort", "det.onnx", "ppocrv5_det.ort", "ppocrv5_det.onnx"}, maxModelBytes, out.detPath, out.detIsOrt, detDetail)) {
+  error = QStringLiteral("det_model_%1").arg(detDetail);
+  return false;
+ }
+ if (!pickFirstFile(dir, {"rec.ort", "rec.onnx", "ppocrv5_en_rec.ort", "ppocrv5_en_rec.onnx", "rec_en.ort", "rec_en.onnx"}, maxModelBytes, out.recPath, out.recIsOrt, recDetail)) {
+  error = QStringLiteral("rec_model_%1").arg(recDetail);
+  return false;
+ }
+ bool unusedOrt = false;
+ if (!pickFirstFile(dir, {"ppocrv5_en_dict.txt", "dict.txt"}, maxDictBytes, out.dictPath, unusedOrt, dictDetail)) {
+  error = QStringLiteral("dict_%1").arg(dictDetail);
+  return false;
+ }
+ return true;
+}
+
+QStringList parseDictionary(const QByteArray& bytes) {
+ QStringList vocab;
+ // Index 0 is always the CTC blank token.
+ vocab.append(QString());
+ if (bytes.isEmpty()) return vocab;
+
+ // Strip optional UTF-8 BOM.
+ qsizetype start = 0;
+ if (bytes.size() >= 3 && uint8_t(bytes[0]) == 0xEF && uint8_t(bytes[1]) == 0xBB && uint8_t(bytes[2]) == 0xBF) {
+  start = 3;
+ }
+ const qsizetype total = bytes.size();
+ qsizetype pos = start;
+ while (pos < total) {
+  qsizetype end = bytes.indexOf('\n', pos);
+  if (end < 0) end = total;
+  qsizetype lineEnd = end;
+  if (lineEnd > pos && bytes[lineEnd - 1] == '\r') --lineEnd;
+  // Preserve single space tokens; only skip truly empty trailing lines.
+  if (lineEnd > pos) {
+   vocab.append(QString::fromUtf8(bytes.constData() + pos, lineEnd - pos));
+  }
+  pos = end + 1;
+ }
+ return vocab;
+}
+
+bool loadDictionary(const QString& dictPath, QStringList& vocab, QString& error, qint64 maxBytes) {
+ vocab.clear();
+ error.clear();
+ std::vector<uint8_t> raw;
+ if (!readRegularFile(dictPath, maxBytes, raw, error)) return false;
+ vocab = parseDictionary(QByteArray(reinterpret_cast<const char*>(raw.data()), qsizetype(raw.size())));
+ if (vocab.size() <= 1) {
+  error = QStringLiteral("empty_dictionary");
+  return false;
+ }
+ return true;
+}
+
+QSize dbNetResizeSize(int width, int height, int limitSideLen) {
+ if (width <= 0 || height <= 0) return {};
+ const int limit = std::max(32, limitSideLen);
+ double ratio = 1.0;
+ const int maxSide = std::max(width, height);
+ if (maxSide > limit) {
+  ratio = double(limit) / double(maxSide);
+ }
+ int rw = std::max(32, int(std::round(double(width) * ratio / 32.0)) * 32);
+ int rh = std::max(32, int(std::round(double(height) * ratio / 32.0)) * 32);
+ return {rw, rh};
+}
+
+QList<PaddleTile> planTiles(int width, int height, const PaddleOptions& options) {
+ QList<PaddleTile> tiles;
+ if (width <= 0 || height <= 0) return tiles;
+
+ const qint64 pixels = qint64(width) * height;
+ const int maxSide = std::max(width, height);
+ const int minSide = std::max(1, std::min(width, height));
+ const bool extremeAspect = maxSide > 2048 && maxSide >= 3 * minSide;
+ const bool needsTiling = pixels > options.tileTriggerPixels || maxSide > options.tileTriggerEdge || extremeAspect;
+
+ if (!needsTiling) {
+  tiles.append({QRect(0, 0, width, height), false, false, false, false});
+  return tiles;
+ }
+
+ const int tileMax = std::max(256, options.tileMaxSide);
+ const int overlap = std::clamp(options.tileOverlap, 16, tileMax / 4);
+
+ const auto splitAxis = [&](int total) {
+  QList<std::pair<int, int>> spans;
+  if (total <= tileMax) {
+   spans.append({0, total});
+   return spans;
+  }
+  const int stride = std::max(1, tileMax - overlap);
+  const int count = int(std::ceil(double(total - overlap) / double(stride)));
+  // Give every tile the exact same span length so dbNetResizeSize produces one
+  // uniform input shape across all tiles (ORT MemPattern reuses one activation
+  // buffer instead of allocating multiple per-shape buffers).
+  const int uniformLen = std::min(tileMax, int(std::ceil(double(total + (count - 1) * overlap) / double(count))));
+  const double step = count > 1 ? double(total - uniformLen) / double(count - 1) : 0.0;
+  for (int i = 0; i < count; ++i) {
+   const int start = (i + 1 == count) ? std::max(0, total - uniformLen) : int(std::lround(double(i) * step));
+   const int end = std::min(total, start + uniformLen);
+   spans.append({start, end});
+  }
+  return spans;
+ };
+
+ const auto xSpans = splitAxis(width);
+ const auto ySpans = splitAxis(height);
+ for (const auto& [y0, y1] : ySpans) {
+  for (const auto& [x0, x1] : xSpans) {
+   PaddleTile t;
+   t.rect = QRect(x0, y0, x1 - x0, y1 - y0);
+   t.internalLeft = x0 > 0;
+   t.internalRight = x1 < width;
+   t.internalTop = y0 > 0;
+   t.internalBottom = y1 < height;
+   tiles.append(t);
+  }
+ }
+ return tiles;
+}
+
+QList<PaddleBox> extractDbNetBoxes(const float* probMap,
+                                   int mapWidth,
+                                   int mapHeight,
+                                   const PaddleTile& tile,
+                                   const PaddleOptions& options) {
+ QList<PaddleBox> boxes;
+ if (!probMap || mapWidth <= 0 || mapHeight <= 0 || tile.rect.isEmpty()) return boxes;
+
+ const size_t totalPixels = size_t(mapWidth) * size_t(mapHeight);
+ std::vector<uint8_t> visited(totalPixels, 0);
+ std::vector<int> queue;
+ queue.reserve(2048);
+
+ const float thresh = options.detThreshold;
+ const float boxThresh = options.detBoxThreshold;
+ const double unclipRatio = std::max(0.5, double(options.detUnclipRatio));
+ const double scaleX = double(tile.rect.width()) / double(mapWidth);
+ const double scaleY = double(tile.rect.height()) / double(mapHeight);
+ const int tileW = tile.rect.width();
+ const int tileH = tile.rect.height();
+
+ for (int y = 0; y < mapHeight; ++y) {
+  for (int x = 0; x < mapWidth; ++x) {
+   const int startIdx = y * mapWidth + x;
+   if (visited[size_t(startIdx)] || !(probMap[startIdx] > thresh)) continue;
+
+   visited[size_t(startIdx)] = 1;
+   queue.clear();
+   queue.push_back(startIdx);
+   size_t head = 0;
+
+   int minX = x, maxX = x, minY = y, maxY = y;
+   int area = 0;
+   int exposedEdges = 0;
+   double probSum = 0.0;
+
+   while (head < queue.size()) {
+    const int idx = queue[head++];
+    const int px = idx % mapWidth;
+    const int py = idx / mapWidth;
+    const float p = probMap[idx];
+    if (std::isfinite(p)) probSum += double(p);
+    ++area;
+    minX = std::min(minX, px);
+    maxX = std::max(maxX, px);
+    minY = std::min(minY, py);
+    maxY = std::max(maxY, py);
+
+    const std::array<std::pair<int, int>, 4> neighbors{{{px - 1, py}, {px + 1, py}, {px, py - 1}, {px, py + 1}}};
+    for (const auto& [nx, ny] : neighbors) {
+     if (nx < 0 || nx >= mapWidth || ny < 0 || ny >= mapHeight) {
+      ++exposedEdges;
+      continue;
+     }
+     const int nidx = ny * mapWidth + nx;
+     if (!(probMap[nidx] > thresh)) {
+      ++exposedEdges;
+      continue;
+     }
+     if (!visited[size_t(nidx)]) {
+      visited[size_t(nidx)] = 1;
+      queue.push_back(nidx);
+     }
+    }
+   }
+
+   if (area < 4) continue;
+   const int bw = maxX - minX + 1;
+   const int bh = maxY - minY + 1;
+   if (bw < 2 || bh < 2) continue;
+
+   const double score = probSum / double(area);
+   if (score < double(boxThresh)) continue;
+
+   // Stage 0 locked perimeter formula: min(exposedEdges, 2*(bw+bh)).
+   const double perimeter = std::max(1.0, std::min(double(exposedEdges), 2.0 * double(bw + bh)));
+   const double distance = double(area) * unclipRatio / perimeter;
+
+   const double ux0 = std::max(0.0, double(minX) - distance);
+   const double uy0 = std::max(0.0, double(minY) - distance);
+   const double ux1 = std::min(double(mapWidth), double(maxX + 1) + distance);
+   const double uy1 = std::min(double(mapHeight), double(maxY + 1) + distance);
+
+   const int gx0 = std::clamp(int(std::floor(ux0 * scaleX)), 0, tileW - 1);
+   const int gy0 = std::clamp(int(std::floor(uy0 * scaleY)), 0, tileH - 1);
+   const int gx1 = std::clamp(int(std::ceil(ux1 * scaleX)) - 1, gx0, tileW - 1);
+   const int gy1 = std::clamp(int(std::ceil(uy1 * scaleY)) - 1, gy0, tileH - 1);
+   const QRect rect(QPoint(tile.rect.x() + gx0, tile.rect.y() + gy0),
+                    QPoint(tile.rect.x() + gx1, tile.rect.y() + gy1));
+   if (rect.width() < options.detMinBoxSize || rect.height() < options.detMinBoxSize) continue;
+
+   const bool internalEdge = (tile.internalLeft && minX <= 1) ||
+                             (tile.internalRight && maxX >= mapWidth - 2) ||
+                             (tile.internalTop && minY <= 1) ||
+                             (tile.internalBottom && maxY >= mapHeight - 2);
+   boxes.append({rect, float(score), internalEdge});
+  }
+ }
+ return boxes;
+}
+
+QList<PaddleBox> deduplicateTileBoxes(QList<PaddleBox> boxes) {
+ if (boxes.size() <= 1) return boxes;
+ // Prefer unclipped (non-internal-edge) boxes, then larger area, then higher score.
+ std::stable_sort(boxes.begin(), boxes.end(), [](const PaddleBox& a, const PaddleBox& b) {
+  if (a.touchesInternalEdge != b.touchesInternalEdge) return !a.touchesInternalEdge;
+  const qint64 areaA = qint64(a.rect.width()) * a.rect.height();
+  const qint64 areaB = qint64(b.rect.width()) * b.rect.height();
+  if (areaA != areaB) return areaA > areaB;
+  return a.score > b.score;
+ });
+
+ QList<PaddleBox> kept;
+ kept.reserve(boxes.size());
+ for (const auto& cand : boxes) {
+  bool duplicate = false;
+  for (const auto& k : std::as_const(kept)) {
+   if (!cand.rect.intersects(k.rect)) continue;
+   const double iou = boxIoU(cand.rect, k.rect);
+   const double overlapSmall = boxOverlapSmaller(cand.rect, k.rect);
+   if (iou >= 0.40 || overlapSmall >= 0.65) {
+    duplicate = true;
+    break;
+   }
+   // If candidate was clipped at an internal tile boundary and an unclipped
+   // box covers at least half of it, suppress the clipped fragment.
+   if (cand.touchesInternalEdge && !k.touchesInternalEdge && overlapSmall >= 0.45) {
+    duplicate = true;
+    break;
+   }
+  }
+  if (!duplicate) kept.append(cand);
+ }
+ return kept;
+}
+
+void sortReadingOrder(QList<PaddleBox>& boxes) {
+ if (boxes.size() <= 1) return;
+ // Step 1: Strict weak ordering by top edge, then left edge.
+ std::stable_sort(boxes.begin(), boxes.end(), [](const PaddleBox& a, const PaddleBox& b) {
+  if (a.rect.top() != b.rect.top()) return a.rect.top() < b.rect.top();
+  if (a.rect.left() != b.rect.left()) return a.rect.left() < b.rect.left();
+  return a.rect.height() < b.rect.height();
+ });
+
+ // Step 2: Sweep into visual row clusters, then sort strictly by left edge inside each row.
+ struct RowCluster {
+  int top = 0;
+  int bottom = 0;
+  QList<PaddleBox> items;
+ };
+ QList<RowCluster> rows;
+ for (const auto& box : std::as_const(boxes)) {
+  bool placed = false;
+  if (!rows.isEmpty()) {
+   auto& row = rows.last();
+   const int overlapY = std::min(row.bottom, box.rect.bottom()) - std::max(row.top, box.rect.top()) + 1;
+   const int minH = std::max(1, std::min(row.bottom - row.top + 1, box.rect.height()));
+   const int rowMid = (row.top + row.bottom) / 2;
+   const int boxMid = box.rect.center().y();
+   if (overlapY * 2 >= minH || std::abs(boxMid - rowMid) * 2 <= minH) {
+    row.items.append(box);
+    row.top = std::min(row.top, box.rect.top());
+    row.bottom = std::max(row.bottom, box.rect.bottom());
+    placed = true;
+   }
+  }
+  if (!placed) {
+   rows.append({box.rect.top(), box.rect.bottom(), {box}});
+  }
+ }
+
+ QList<PaddleBox> ordered;
+ ordered.reserve(boxes.size());
+ for (auto& row : rows) {
+  std::stable_sort(row.items.begin(), row.items.end(), [](const PaddleBox& a, const PaddleBox& b) {
+   if (a.rect.left() != b.rect.left()) return a.rect.left() < b.rect.left();
+   return a.rect.top() < b.rect.top();
+  });
+  for (auto& item : row.items) ordered.append(std::move(item));
+ }
+ boxes = std::move(ordered);
+}
+
+QList<PaddleCtcToken> decodeCtcGreedy(const float* output,
+                                      int timesteps,
+                                      int numClasses,
+                                      const QStringList& vocab) {
+ QList<PaddleCtcToken> tokens;
+ if (!output || timesteps <= 0 || numClasses <= 1 || vocab.isEmpty()) return tokens;
+
+ // PaddleOCR models with use_space_char=true often have numClasses == vocab.size() + 1
+ // (index 0 = blank, 1..N = dict lines, N+1 = space token).
+ const int spaceClass = (numClasses == int(vocab.size()) + 1 && !vocab.contains(QStringLiteral(" ")))
+                            ? int(vocab.size())
+                            : -1;
+
+ int prevClass = 0;
+ for (int t = 0; t < timesteps; ++t) {
+  const float* row = output + size_t(t) * size_t(numClasses);
+  int bestClass = 0;
+  float bestVal = -std::numeric_limits<float>::infinity();
+  float minVal = std::numeric_limits<float>::infinity();
+  bool anyFinite = false;
+  for (int c = 0; c < numClasses; ++c) {
+   const float v = row[c];
+   if (!std::isfinite(v)) continue;
+   anyFinite = true;
+   if (v > bestVal) {
+    bestVal = v;
+    bestClass = c;
+   }
+   if (v < minVal) minVal = v;
+  }
+  if (!anyFinite) {
+   prevClass = 0;
+   continue;
+  }
+
+  // Compute probability: use directly if already post-Softmax in [0, 1], else apply softmax.
+  float prob = bestVal;
+  if (minVal < -0.01f || bestVal > 1.01f) {
+   double denom = 0.0;
+   for (int c = 0; c < numClasses; ++c) {
+    const float v = row[c];
+    if (std::isfinite(v)) denom += std::exp(double(v - bestVal));
+   }
+   prob = denom > 0.0 ? float(1.0 / denom) : 0.0f;
+  }
+  prob = std::clamp(prob, 0.0f, 1.0f);
+
+  if (bestClass == 0) {
+   prevClass = 0;
+   continue;
+  }
+  if (bestClass == prevClass) {
+   if (!tokens.isEmpty()) {
+    tokens.last().endStep = t + 1;
+    tokens.last().confidence = std::max(tokens.last().confidence, prob);
+   }
+   continue;
+  }
+
+  prevClass = bestClass;
+  QString text;
+  if (bestClass > 0 && bestClass < int(vocab.size())) {
+   text = vocab.at(bestClass);
+  } else if (bestClass == spaceClass) {
+   text = QStringLiteral(" ");
+  } else {
+   // Out-of-range class index: fail safely by skipping.
+   continue;
+  }
+  if (text.isEmpty()) continue;
+  tokens.append({std::move(text), prob, t, t + 1});
+ }
+ return tokens;
+}
+
+QList<PaddleSpanToken> tokensToCropSpans(const QList<PaddleCtcToken>& tokens,
+                                         int timesteps,
+                                         int recInputWidth,
+                                         int recContentWidth,
+                                         int cropWidth,
+                                         double cropOffsetX) {
+ QList<PaddleSpanToken> spans;
+ if (tokens.isEmpty() || timesteps <= 0 || recInputWidth <= 0 || recContentWidth <= 0 || cropWidth <= 0) {
+  return spans;
+ }
+ const double resizedPerStep = double(recInputWidth) / double(timesteps);
+ const double cropPerResized = double(cropWidth) / double(recContentWidth);
+ const double pxPerStep = resizedPerStep * cropPerResized;
+
+ spans.reserve(tokens.size());
+ for (const auto& tok : tokens) {
+  const double rawX0 = double(tok.startStep) * pxPerStep;
+  const double rawX1 = double(tok.endStep) * pxPerStep;
+  // Drop tokens that fire completely inside right-padding beyond the real crop.
+  if (rawX0 >= double(cropWidth)) continue;
+  const double x0 = std::clamp(rawX0, 0.0, double(cropWidth));
+  const double x1 = std::clamp(std::max(rawX1, x0 + pxPerStep * 0.25), x0, double(cropWidth));
+  spans.append({tok.text, tok.confidence, cropOffsetX + x0, cropOffsetX + x1, pxPerStep});
+ }
+ return spans;
+}
+
+QList<Word> sliceSpanWords(const QList<PaddleSpanToken>& spans,
+                           const QRect& cropRect,
+                           const QSize& imageSize,
+                           int lineIndex,
+                           float minConfidence) {
+ QList<Word> words;
+ if (spans.isEmpty() || cropRect.isEmpty() || imageSize.width() <= 0 || imageSize.height() <= 0) {
+  return words;
+ }
+
+ // Flatten/sanitize tokens and split any multi-character token containing whitespace.
+ struct Piece {
+  QString text;
+  float confidence = 0.0f;
+  double x0 = 0.0;
+  double x1 = 0.0;
+  double stepWidth = 1.0;
+  bool whitespace = false;
+ };
+ QList<Piece> pieces;
+ pieces.reserve(spans.size());
+ for (const auto& s : spans) {
+  const QString clean = textjob::sanitizeText(s.text);
+  if (clean.isEmpty()) continue;
+  if (clean.trimmed().isEmpty()) {
+   pieces.append({QString(), s.confidence, s.x0, s.x1, s.stepWidth, true});
+   continue;
+  }
+  // Common fast path: single non-whitespace token (no internal spaces).
+  bool hasSpace = false;
+  for (const QChar c : clean) {
+   if (c.isSpace()) {
+    hasSpace = true;
+    break;
+   }
+  }
+  if (!hasSpace) {
+   pieces.append({clean, s.confidence, s.x0, s.x1, s.stepWidth, false});
+   continue;
+  }
+  // Rare case: token itself contains internal whitespace; partition span proportionally.
+  const double totalLen = double(clean.size());
+  const double spanW = std::max(0.0, s.x1 - s.x0);
+  int i = 0;
+  while (i < clean.size()) {
+   if (clean[i].isSpace()) {
+    int j = i + 1;
+    while (j < clean.size() && clean[j].isSpace()) ++j;
+    pieces.append({QString(), s.confidence, s.x0 + spanW * (double(i) / totalLen), s.x0 + spanW * (double(j) / totalLen), s.stepWidth, true});
+    i = j;
+   } else {
+    int j = i + 1;
+    while (j < clean.size() && !clean[j].isSpace()) ++j;
+    pieces.append({clean.mid(i, j - i), s.confidence, s.x0 + spanW * (double(i) / totalLen), s.x0 + spanW * (double(j) / totalLen), s.stepWidth, false});
+    i = j;
+   }
+  }
+ }
+
+ // Estimate median intra-word center-to-center pitch for gap splitting.
+ std::vector<double> pitches;
+ for (int i = 1; i < pieces.size(); ++i) {
+  if (pieces[i - 1].whitespace || pieces[i].whitespace) continue;
+  const double cPrev = 0.5 * (pieces[i - 1].x0 + pieces[i - 1].x1);
+  const double cCurr = 0.5 * (pieces[i].x0 + pieces[i].x1);
+  const double d = cCurr - cPrev;
+  if (d > 0.0) pitches.push_back(d);
+ }
+ double medianPitch = 0.55 * double(cropRect.height());
+ if (!pitches.empty()) {
+  std::nth_element(pitches.begin(), pitches.begin() + pitches.size() / 2, pitches.end());
+  medianPitch = pitches[pitches.size() / 2];
+ }
+
+ // Group pieces into words, splitting on explicit whitespace OR wide visual gaps.
+ QList<QList<Piece>> groups;
+ QList<Piece> current;
+ const auto flushGroup = [&] {
+  if (!current.isEmpty()) {
+   groups.append(std::move(current));
+   current.clear();
+  }
+ };
+
+ const double lineH = double(cropRect.height());
+ const double edgeGapThreshold = std::max(0.65 * lineH, 1.5 * medianPitch);
+ const double centerGapThreshold = std::max(0.95 * lineH, 2.2 * medianPitch);
+
+ for (const auto& p : std::as_const(pieces)) {
+  if (p.whitespace) {
+   flushGroup();
+   continue;
+  }
+  if (!current.isEmpty()) {
+   const auto& prev = current.last();
+   const double edgeGap = p.x0 - prev.x1;
+   const double centerGap = 0.5 * (p.x0 + p.x1) - 0.5 * (prev.x0 + prev.x1);
+   if (edgeGap >= edgeGapThreshold && centerGap >= centerGapThreshold) {
+    flushGroup();
+   }
+  }
+  current.append(p);
+ }
+ flushGroup();
+
+ if (groups.isEmpty()) return words;
+
+ const int gy0 = std::clamp(cropRect.top(), 0, imageSize.height() - 1);
+ const int gy1 = std::clamp(cropRect.bottom(), gy0, imageSize.height() - 1);
+ const double cropW = double(cropRect.width());
+
+ // Convert each word group into tight source-pixel Word + Symbol boxes.
+ double prevWordRight = 0.0;
+ for (int g = 0; g < groups.size(); ++g) {
+  const auto& grp = groups[g];
+  double nextWordLeft = cropW;
+  if (g + 1 < groups.size()) {
+   const auto& nextGrp = groups[g + 1];
+   const double curLastCenter = 0.5 * (grp.last().x0 + grp.last().x1);
+   const double nextFirstCenter = 0.5 * (nextGrp.first().x0 + nextGrp.first().x1);
+   nextWordLeft = std::clamp(0.5 * (curLastCenter + nextFirstCenter), 0.0, cropW);
+  }
+
+  Word word;
+  word.line = lineIndex;
+  word.lineHeight = cropRect.height();
+  double confSum = 0.0;
+  double wordRight = prevWordRight;
+
+  for (int k = 0; k < grp.size(); ++k) {
+   const auto& tok = grp[k];
+   const double c = 0.5 * (tok.x0 + tok.x1);
+   const double edgePad = 0.5 * std::min(tok.stepWidth, lineH * 0.4);
+
+   double symLeft = 0.0;
+   if (k == 0) {
+    symLeft = std::max(prevWordRight, tok.x0 - edgePad);
+   } else {
+    const double prevC = 0.5 * (grp[k - 1].x0 + grp[k - 1].x1);
+    symLeft = 0.5 * (prevC + c);
+   }
+   double symRight = cropW;
+   if (k + 1 == grp.size()) {
+    symRight = std::min(nextWordLeft, tok.x1 + edgePad);
+   } else {
+    const double nextC = 0.5 * (grp[k + 1].x0 + grp[k + 1].x1);
+    symRight = 0.5 * (c + nextC);
+   }
+   symLeft = std::clamp(symLeft, 0.0, cropW);
+   symRight = std::clamp(std::max(symRight, symLeft + 1.0), symLeft, cropW);
+   wordRight = std::max(wordRight, symRight);
+
+   const int gx0 = std::clamp(cropRect.left() + int(std::floor(symLeft)), 0, imageSize.width() - 1);
+   const int gx1 = std::clamp(cropRect.left() + int(std::ceil(symRight)) - 1, gx0, imageSize.width() - 1);
+   const QRect symRect(QPoint(gx0, gy0), QPoint(gx1, gy1));
+
+   Symbol sym;
+   sym.rect = symRect;
+   sym.confidence = std::clamp(tok.confidence * 100.0f, 0.0f, 100.0f);
+   sym.length = int(tok.text.size());
+
+   word.text += tok.text;
+   word.symbols.append(sym);
+   word.rect = word.rect.isEmpty() ? symRect : word.rect.united(symRect);
+   confSum += double(tok.confidence);
+  }
+
+  prevWordRight = wordRight;
+  const float meanProb = float(confSum / double(grp.size()));
+  if (word.text.isEmpty() || word.rect.isEmpty() || meanProb < minConfidence) continue;
+  word.confidence = std::clamp(meanProb * 100.0f, 0.0f, 100.0f);
+  words.append(std::move(word));
+ }
+ return words;
+}
+
+QList<Word> sliceLineWords(const QList<PaddleCtcToken>& tokens,
+                           int timesteps,
+                           int recInputWidth,
+                           int recContentWidth,
+                           const QRect& cropRect,
+                           const QSize& imageSize,
+                           int lineIndex,
+                           float minConfidence) {
+ const auto spans = tokensToCropSpans(tokens, timesteps, recInputWidth, recContentWidth, cropRect.width(), 0.0);
+ return sliceSpanWords(spans, cropRect, imageSize, lineIndex, minConfidence);
+}
+
+int physicalCoreCount(int maxCores) {
+ const int cap = std::max(1, maxCores);
+ cpu_set_t set;
+ CPU_ZERO(&set);
+ QList<int> allowed;
+ if (::sched_getaffinity(0, sizeof set, &set) == 0) {
+  for (int c = 0; c < CPU_SETSIZE; ++c) {
+   if (CPU_ISSET(c, &set)) allowed.append(c);
+  }
+ }
+ if (!allowed.isEmpty()) {
+  QSet<QByteArray> cores;
+  bool allTopology = true;
+  for (const int cpu : std::as_const(allowed)) {
+   const QString base = QStringLiteral("/sys/devices/system/cpu/cpu%1/topology/").arg(cpu);
+   const QByteArray pkg = readSmallFile(base + QStringLiteral("physical_package_id"));
+   const QByteArray core = readSmallFile(base + QStringLiteral("core_id"));
+   if (pkg.isEmpty() || core.isEmpty()) {
+    allTopology = false;
+    break;
+   }
+   cores.insert(pkg + '/' + core);
+  }
+  if (allTopology && !cores.isEmpty()) {
+   return std::clamp(int(cores.size()), 1, cap);
+  }
+  return std::clamp(int(allowed.size()), 1, cap);
+ }
+ const unsigned hw = std::max(1u, std::thread::hardware_concurrency());
+ return std::clamp(int(hw), 1, cap);
+}
+
+} // namespace paddle
+
+PaddleEngine::PaddleEngine(PaddleOptions options) : options_(std::move(options)) {}
+
+BackendOutput PaddleEngine::recognize(const BackendInput& input) {
+ BackendOutput out;
+ if (!input.image.valid() || !input.options) {
+  out.error = QStringLiteral("input_excessive");
+  return out;
+ }
+
+ const auto& image = input.image;
+ const auto& jobOpts = *input.options;
+ const QList<Quad> emptyCodes;
+ const auto& codes = input.codes ? *input.codes : emptyCodes;
+ const QSize imageSize(image.width, image.height);
+
+ // 1. Discover and validate model files (det, rec, dict).
+ PaddleModelFiles files;
+ QString modelErr;
+ if (!paddle::discoverModels(options_.modelDir, files, modelErr, options_.maxModelBytes, options_.maxDictBytes)) {
+  out.error = QStringLiteral("engine_unavailable");
+  return out;
+ }
+ QStringList vocab;
+ if (!paddle::loadDictionary(files.dictPath, vocab, modelErr, options_.maxDictBytes)) {
+  out.error = QStringLiteral("engine_unavailable");
+  return out;
+ }
+
+ // 2. Load ONNX Runtime lazily via dlopen.
+ OrtRuntime ownedRuntime;
+ const OrtRuntime* rt = nullptr;
+ if (options_.ortCandidates.isEmpty()) {
+  rt = &OrtRuntime::shared();
+ } else {
+  ownedRuntime = OrtRuntime::load(options_.ortCandidates);
+  rt = &ownedRuntime;
+ }
+ if (!rt || !rt->available() || !rt->api()) {
+  out.error = QStringLiteral("engine_unavailable");
+  return out;
+ }
+ const OrtApi* api = rt->api();
+ const QString ver = rt->version().isEmpty() ? QStringLiteral("PaddleOCR/ORT")
+                                             : QStringLiteral("PaddleOCR/ORT ") + rt->version();
+ out.engineVersion = sanitizeAsciiVersion(ver);
+ out.used = {QStringLiteral("eng")};
+
+ // Thread count: Stage 0 locked physical cores capped at 6 (also respecting explicit caps).
+ int intraThreads = options_.intraOpThreads > 0 ? std::clamp(options_.intraOpThreads, 1, 6)
+                                                : paddle::physicalCoreCount(6);
+ if (jobOpts.threads > 0) {
+  intraThreads = std::min(intraThreads, std::max(1, jobOpts.threads));
+ }
+
+ QElapsedTimer startClock;
+ startClock.start();
+
+ // Helper to create a scoped OrtEnv with a kSameAsRequested CPU memory arena.
+ // Using separate sequential environments for det and rec ensures destroying
+ // det's session + environment frees 100% of det's arena back to the OS before
+ // rec loads, while avoiding ORT's default kNextPowerOfTwo arena oversizing.
+ struct ScopedOrtContext {
+  EnvPtr env;
+  MemoryInfoPtr memInfo;
+  bool useEnvAllocator = false;
+ };
+ auto makeOrtContext = [&](const char* tag, ScopedOrtContext& ctx) -> bool {
+  OrtEnv* rawEnv = nullptr;
+  if (!checkStatus(api, api->CreateEnv(ORT_LOGGING_LEVEL_ERROR, tag, &rawEnv)) || !rawEnv) return false;
+  ctx.env.reset(api, rawEnv);
+  OrtMemoryInfo* rawMemInfo = nullptr;
+  if (!checkStatus(api, api->CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault, &rawMemInfo)) || !rawMemInfo) return false;
+  ctx.memInfo.reset(api, rawMemInfo);
+  const char* keys[] = {"arena_extend_strategy"};
+  const size_t values[] = {1}; // 1 = kSameAsRequested
+  OrtArenaCfg* rawArena = nullptr;
+  if (checkStatus(api, api->CreateArenaCfgV2(keys, values, 1, &rawArena)) && rawArena) {
+   ArenaCfgPtr arenaCfg(api, rawArena);
+   if (checkStatus(api, api->CreateAndRegisterAllocator(ctx.env.get(), ctx.memInfo.get(), arenaCfg.get()))) {
+    ctx.useEnvAllocator = true;
+   }
+  }
+  return true;
+ };
+ const bool releaseColourPages = jobOpts.colour.done && qint64(image.width) * image.height >= 4000000;
+
+ // 3. Phase 1: DBNet text detection (session + env created, run across tiles, then DESTROYED before rec).
+ const QList<PaddleTile> tiles = paddle::planTiles(image.width, image.height, options_);
+ out.recognition.banded = tiles.size() > 1;
+ out.recognition.bands = int(tiles.size());
+ out.recognition.parts = int(tiles.size());
+ out.recognition.panels = 1;
+ out.recognition.threads = intraThreads;
+
+ QList<PaddleBox> rawBoxes;
+ double maxDetScale = 1.0;
+ qint64 detStartMs = 0;
+ qint64 detRunMs = 0;
+ {
+  ScopedOrtContext detCtx;
+  if (!makeOrtContext("putgd-paddle-det", detCtx)) {
+   out.error = QStringLiteral("engine_unavailable");
+   return out;
+  }
+  SessionPtr detSession = createOrtSession(api, detCtx.env.get(), files.detPath, files.detIsOrt, intraThreads, detCtx.useEnvAllocator, options_.maxModelBytes);
+  detStartMs = startClock.elapsed();
+  if (!detSession) {
+   out.error = QStringLiteral("engine_unavailable");
+   return out;
+  }
+  std::string detInName, detOutName;
+  if (!sessionIoNames(api, detSession.get(), detInName, detOutName) || !validateNchwInput(api, detSession.get())) {
+   out.error = QStringLiteral("engine_unavailable");
+   return out;
+  }
+
+  QElapsedTimer detClock;
+  detClock.start();
+  const std::array<float, 3> detScaleBgr{1.0f / (255.0f * 0.229f), 1.0f / (255.0f * 0.224f), 1.0f / (255.0f * 0.225f)};
+  const std::array<float, 3> detBiasBgr{-0.485f / 0.229f, -0.456f / 0.224f, -0.406f / 0.225f};
+  std::vector<float> detInput;
+
+  for (int ti = 0; ti < tiles.size(); ++ti) {
+   if (budgetExpired(jobOpts.budgetMs, input.startedAt)) {
+    out.truncated = true;
+    break;
+   }
+   const auto& tile = tiles[ti];
+   const QSize resized = paddle::dbNetResizeSize(tile.rect.width(), tile.rect.height(), options_.detLimitSideLen);
+   if (resized.isEmpty()) continue;
+   maxDetScale = std::max(maxDetScale, double(resized.width()) / double(tile.rect.width()));
+
+   resizeBilinearToNchw(image, jobOpts.colour, tile.rect, resized.width(), resized.height(), resized.width(), detScaleBgr, detBiasBgr, 0.0f, detInput, releaseColourPages);
+
+   const std::array<int64_t, 4> inShape{1, 3, int64_t(resized.height()), int64_t(resized.width())};
+   OrtValue* rawInVal = nullptr;
+   if (!checkStatus(api, api->CreateTensorWithDataAsOrtValue(detCtx.memInfo.get(), detInput.data(), detInput.size() * sizeof(float),
+                                                            inShape.data(), inShape.size(), ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &rawInVal)) ||
+       !rawInVal) {
+    out.error = QStringLiteral("engine_unavailable");
+    return out;
+   }
+   ValuePtr inVal(api, rawInVal);
+
+   RunOptionsPtr runOpts;
+   if (detCtx.useEnvAllocator && ti + 1 == tiles.size()) {
+    OrtRunOptions* rawRun = nullptr;
+    if (checkStatus(api, api->CreateRunOptions(&rawRun)) && rawRun) {
+     runOpts.reset(api, rawRun);
+     (void)checkStatus(api, api->AddRunConfigEntry(runOpts.get(), "memory.enable_memory_arena_shrinkage", "cpu:0"));
+    }
+   }
+
+   const char* inNames[] = {detInName.c_str()};
+   const char* outNames[] = {detOutName.c_str()};
+   const OrtValue* inVals[] = {inVal.get()};
+   OrtValue* rawOutVal = nullptr;
+   if (!checkStatus(api, api->Run(detSession.get(), runOpts.get(), inNames, inVals, 1, outNames, 1, &rawOutVal)) || !rawOutVal) {
+    out.error = QStringLiteral("engine_unavailable");
+    return out;
+   }
+   ValuePtr outVal(api, rawOutVal);
+
+   OrtTensorTypeAndShapeInfo* rawOutInfo = nullptr;
+   if (!checkStatus(api, api->GetTensorTypeAndShape(outVal.get(), &rawOutInfo)) || !rawOutInfo) {
+    out.error = QStringLiteral("engine_unavailable");
+    return out;
+   }
+   TensorInfoPtr outInfo(api, rawOutInfo);
+
+   ONNXTensorElementDataType outType = ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED;
+   size_t outRank = 0;
+   if (!checkStatus(api, api->GetTensorElementType(outInfo.get(), &outType)) || outType != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT ||
+       !checkStatus(api, api->GetDimensionsCount(outInfo.get(), &outRank)) || (outRank != 4 && outRank != 3)) {
+    out.error = QStringLiteral("engine_unavailable");
+    return out;
+   }
+   std::vector<int64_t> outDims(outRank, 0);
+   if (!checkStatus(api, api->GetDimensions(outInfo.get(), outDims.data(), outDims.size()))) {
+    out.error = QStringLiteral("engine_unavailable");
+    return out;
+   }
+   const int64_t batch = outDims[0];
+   const int64_t channels = outRank == 4 ? outDims[1] : 1;
+   const int64_t outH = outRank == 4 ? outDims[2] : outDims[1];
+   const int64_t outW = outRank == 4 ? outDims[3] : outDims[2];
+   if (batch != 1 || channels != 1 || outH <= 0 || outW <= 0 || outH * outW > kMaxTensorElements) {
+    out.error = QStringLiteral("engine_unavailable");
+    return out;
+   }
+
+   float* probPtr = nullptr;
+   if (!checkStatus(api, api->GetTensorMutableData(outVal.get(), reinterpret_cast<void**>(&probPtr))) || !probPtr) {
+    out.error = QStringLiteral("engine_unavailable");
+    return out;
+   }
+
+   const auto tileBoxes = paddle::extractDbNetBoxes(probPtr, int(outW), int(outH), tile, options_);
+   rawBoxes.append(tileBoxes);
+  }
+  detRunMs = detClock.elapsed();
+  // detSession and detInput are destroyed here before recSession is created (Stage 0 RSS lock).
+ }
+
+ out.recognition.scale = std::clamp(maxDetScale, 0.0, 64.0);
+
+ QList<PaddleBox> boxes = tiles.size() > 1 ? paddle::deduplicateTileBoxes(std::move(rawBoxes)) : std::move(rawBoxes);
+ // Suppress detections inside QR/barcode areas already decoded by ZXing.
+ if (!codes.isEmpty()) {
+  boxes.removeIf([&](const PaddleBox& b) { return overlapsCode(b.rect, codes); });
+ }
+ if (boxes.size() > options_.detMaxBoxes) {
+  std::stable_sort(boxes.begin(), boxes.end(), [](const PaddleBox& a, const PaddleBox& b) { return a.score > b.score; });
+  boxes.resize(options_.detMaxBoxes);
+ }
+ paddle::sortReadingOrder(boxes);
+
+ if (boxes.isEmpty()) {
+  out.engineStartMs = detStartMs;
+  out.recognitionMs = detRunMs;
+  return out;
+ }
+
+ // 4. Phase 2: SVTR recognition (bs=1, H=48, aspect-preserving resize + ultra-wide chunking).
+ QElapsedTimer recInitClock;
+ recInitClock.start();
+ ScopedOrtContext recCtx;
+ if (!makeOrtContext("putgd-paddle-rec", recCtx)) {
+  out.error = QStringLiteral("engine_unavailable");
+  return out;
+ }
+ SessionPtr recSession = createOrtSession(api, recCtx.env.get(), files.recPath, files.recIsOrt, intraThreads, recCtx.useEnvAllocator, options_.maxModelBytes);
+ const qint64 recStartMs = recInitClock.elapsed();
+ out.engineStartMs = detStartMs + recStartMs;
+ if (!recSession) {
+  out.error = QStringLiteral("engine_unavailable");
+  return out;
+ }
+
+ std::string recInName, recOutName;
+ const int recH = std::max(8, options_.recHeight);
+ if (!sessionIoNames(api, recSession.get(), recInName, recOutName) || !validateNchwInput(api, recSession.get(), recH)) {
+  out.error = QStringLiteral("engine_unavailable");
+  return out;
+ }
+
+ QElapsedTimer recClock;
+ recClock.start();
+ const std::array<float, 3> recScaleBgr{1.0f / 127.5f, 1.0f / 127.5f, 1.0f / 127.5f};
+ const std::array<float, 3> recBiasBgr{-1.0f, -1.0f, -1.0f};
+ std::vector<float> recInput;
+ const int recMinW = std::max(8, options_.recMinWidth);
+ const int recMaxW = std::max(recMinW, options_.recMaxWidth);
+
+ auto runRecCrop = [&](const QRect& cropRect, double cropOffsetX, QList<PaddleSpanToken>& spansOut, bool& modelError) {
+  modelError = false;
+  spansOut.clear();
+  if (cropRect.isEmpty()) return;
+
+  const int contentW = std::max(1, int(std::ceil(double(cropRect.width()) * double(recH) / double(cropRect.height()))));
+  const int inputW = std::max(recMinW, std::min(contentW, recMaxW));
+  const int drawW = std::min(contentW, inputW);
+
+  resizeBilinearToNchw(image, jobOpts.colour, cropRect, drawW, recH, inputW, recScaleBgr, recBiasBgr, 0.0f, recInput, releaseColourPages);
+
+  const std::array<int64_t, 4> inShape{1, 3, int64_t(recH), int64_t(inputW)};
+  OrtValue* rawInVal = nullptr;
+  if (!checkStatus(api, api->CreateTensorWithDataAsOrtValue(recCtx.memInfo.get(), recInput.data(), recInput.size() * sizeof(float),
+                                                           inShape.data(), inShape.size(), ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &rawInVal)) ||
+      !rawInVal) {
+   modelError = true;
+   return;
+  }
+  ValuePtr inVal(api, rawInVal);
+
+  const char* inNames[] = {recInName.c_str()};
+  const char* outNames[] = {recOutName.c_str()};
+  const OrtValue* inVals[] = {inVal.get()};
+  OrtValue* rawOutVal = nullptr;
+  if (!checkStatus(api, api->Run(recSession.get(), nullptr, inNames, inVals, 1, outNames, 1, &rawOutVal)) || !rawOutVal) {
+   modelError = true;
+   return;
+  }
+  ValuePtr outVal(api, rawOutVal);
+
+  OrtTensorTypeAndShapeInfo* rawOutInfo = nullptr;
+  if (!checkStatus(api, api->GetTensorTypeAndShape(outVal.get(), &rawOutInfo)) || !rawOutInfo) {
+   modelError = true;
+   return;
+  }
+  TensorInfoPtr outInfo(api, rawOutInfo);
+
+  ONNXTensorElementDataType outType = ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED;
+  size_t outRank = 0;
+  if (!checkStatus(api, api->GetTensorElementType(outInfo.get(), &outType)) || outType != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT ||
+      !checkStatus(api, api->GetDimensionsCount(outInfo.get(), &outRank)) || outRank != 3) {
+   modelError = true;
+   return;
+  }
+  std::array<int64_t, 3> outDims{};
+  if (!checkStatus(api, api->GetDimensions(outInfo.get(), outDims.data(), outDims.size()))) {
+   modelError = true;
+   return;
+  }
+  if (outDims[0] != 1 || outDims[1] <= 0 || outDims[2] <= 1 || outDims[1] * outDims[2] > kMaxTensorElements) {
+   modelError = true;
+   return;
+  }
+  float* outPtr = nullptr;
+  if (!checkStatus(api, api->GetTensorMutableData(outVal.get(), reinterpret_cast<void**>(&outPtr))) || !outPtr) {
+   modelError = true;
+   return;
+  }
+
+  const auto tokens = paddle::decodeCtcGreedy(outPtr, int(outDims[1]), int(outDims[2]), vocab);
+  spansOut = paddle::tokensToCropSpans(tokens, int(outDims[1]), inputW, drawW, cropRect.width(), cropOffsetX);
+ };
+
+ // Group horizontally adjacent boxes on the same visual row into shared Line objects
+ // so copiedText(), placeEmoji(), and joinUrls() work seamlessly across adjacent boxes.
+ int currentLineIdx = -1;
+ int currentBlock = 0;
+ QRect currentLineRect;
+
+ for (const auto& box : std::as_const(boxes)) {
+  if (budgetExpired(jobOpts.budgetMs, input.startedAt)) {
+   out.truncated = true;
+   break;
+  }
+
+  const QRect cropRect = box.rect.intersected(QRect(0, 0, image.width, image.height));
+  if (cropRect.isEmpty()) continue;
+
+  const int targetW = std::max(1, int(std::ceil(double(cropRect.width()) * double(recH) / double(cropRect.height()))));
+  QList<PaddleSpanToken> lineSpans;
+  bool modelError = false;
+
+  if (targetW <= recMaxW) {
+   runRecCrop(cropRect, 0.0, lineSpans, modelError);
+   if (modelError) {
+    out.error = QStringLiteral("engine_unavailable");
+    return out;
+   }
+  } else {
+   // Ultra-wide line chunking with overlap and midpoint stitch.
+   const int chunkSrcW = std::max(cropRect.height(), int(std::floor(double(recMaxW) * double(cropRect.height()) / double(recH))));
+   const int overlapSrcW = std::clamp(2 * cropRect.height(), 16, std::max(16, chunkSrcW / 4));
+   int x = 0;
+   int prevChunkEnd = 0;
+   while (x < cropRect.width()) {
+    if (budgetExpired(jobOpts.budgetMs, input.startedAt)) {
+     out.truncated = true;
+     break;
+    }
+    const int xEnd = std::min(cropRect.width(), x + chunkSrcW);
+    const QRect chunkRect(cropRect.x() + x, cropRect.y(), xEnd - x, cropRect.height());
+    QList<PaddleSpanToken> chunkSpans;
+    runRecCrop(chunkRect, double(x), chunkSpans, modelError);
+    if (modelError) {
+     out.error = QStringLiteral("engine_unavailable");
+     return out;
+    }
+    if (x == 0) {
+     lineSpans = std::move(chunkSpans);
+    } else {
+     const double stitchX = 0.5 * (double(x) + double(prevChunkEnd));
+     while (!lineSpans.isEmpty() && 0.5 * (lineSpans.last().x0 + lineSpans.last().x1) >= stitchX) {
+      lineSpans.removeLast();
+     }
+     for (auto& sp : chunkSpans) {
+      if (0.5 * (sp.x0 + sp.x1) >= stitchX) {
+       lineSpans.append(std::move(sp));
+      }
+     }
+    }
+    prevChunkEnd = xEnd;
+    if (xEnd >= cropRect.width()) break;
+    x = std::max(x + 1, xEnd - overlapSrcW);
+   }
+  }
+
+  // Decide whether this box continues the previous visual Line or starts a new Line/block.
+  bool sameVisualLine = false;
+  if (currentLineIdx >= 0) {
+   const int overlapY = std::min(currentLineRect.bottom(), cropRect.bottom()) - std::max(currentLineRect.top(), cropRect.top()) + 1;
+   const int minH = std::max(1, std::min(currentLineRect.height(), cropRect.height()));
+   const int horizGap = cropRect.left() - (currentLineRect.right() + 1);
+   const int maxSameLineGap = 3 * std::max(currentLineRect.height(), cropRect.height());
+   if (overlapY * 2 >= minH && horizGap >= -minH / 2 && horizGap <= maxSameLineGap) {
+    sameVisualLine = true;
+   }
+  }
+
+  const int tentativeLineIdx = sameVisualLine ? currentLineIdx : int(out.recognition.lines.size());
+  QList<Word> lineWords = paddle::sliceSpanWords(lineSpans, cropRect, imageSize, tentativeLineIdx, options_.recMinConfidence);
+  if (lineWords.isEmpty()) continue;
+
+  if (!sameVisualLine) {
+   if (currentLineIdx >= 0) {
+    const int vertGap = cropRect.top() - (currentLineRect.bottom() + 1);
+    const int refH = std::max(1, std::max(currentLineRect.height(), cropRect.height()));
+    if (vertGap > (refH * 6) / 5) {
+     ++currentBlock;
+    }
+   }
+   currentLineIdx = int(out.recognition.lines.size());
+   currentLineRect = cropRect;
+   out.recognition.lines.append(Line{cropRect, currentBlock, 0, false});
+  } else {
+   currentLineRect = currentLineRect.united(cropRect);
+   out.recognition.lines[currentLineIdx].rect = currentLineRect;
+  }
+
+  for (auto& w : lineWords) {
+   w.line = currentLineIdx;
+   w.lineHeight = currentLineRect.height();
+   out.recognition.words.append(std::move(w));
+  }
+ }
+
+ out.recognitionMs = detRunMs + recClock.elapsed();
+ return out;
+}
+
+} // namespace putgd::ocr

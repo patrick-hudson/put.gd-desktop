@@ -27,6 +27,12 @@ QStringList readableDirectories(const QStringList& languageDirectories);
 // the home directory through a symlink below it (a user tessdata symlinked
 // elsewhere). The engine reads only these.
 QStringList safeLanguageDirectories(const QStringList& directories);
+// A single PaddleOCR model directory Landlock may grant (#2364): absolute,
+// no "..", leaf is a regular directory (not a symlink), resolves to a real
+// directory that is not / or the home directory or above it, and does not
+// traverse a symlink below the home directory. Returns the canonical path, or
+// empty when invalid.
+QString safeModelDirectory(const QString& directory);
 // No new privileges, not dumpable, the resource limits, Landlock (ABI 3 or
 // later; at ABI 4 TCP is denied, at ABI 6 signals to and abstract sockets of
 // other processes are scoped out) and the seccomp deny-list on every thread.

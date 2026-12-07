@@ -148,7 +148,10 @@ TextResult TextJob::recognize(QImage image,const Options& options,Error& error,C
   struct rlimit limit{};const int last=::getrlimit(RLIMIT_NOFILE,&limit)==0&&limit.rlim_cur<65536?int(limit.rlim_cur):65536;
   for(int fd=textjob::outputDescriptor+1;fd<last;++fd)::fcntl(fd,F_SETFD,FD_CLOEXEC);
  });
- process.start(helperPath_,QStringList{});
+ QStringList helperArgs;
+ if(!engine_.isEmpty())helperArgs<<QStringLiteral("--engine")<<engine_;
+ if(!modelDirectory_.isEmpty())helperArgs<<QStringLiteral("--model-dir")<<modelDirectory_;
+ process.start(helperPath_,helperArgs);
  bool started=false;
  while(!started&&!protocolFailed&&!stopped()){
   if(process.waitForStarted(int(std::clamp<qint64>(timeoutMs_-clock.elapsed(),1,50)))){started=true;break;}

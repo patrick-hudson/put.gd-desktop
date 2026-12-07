@@ -85,11 +85,13 @@ QJsonObject run(const QList<editor::RecognizedWord>& words,const QJsonObject& pr
 int main(int argc,char** argv){
  qputenv("QT_QPA_PLATFORM","offscreen");
  QGuiApplication app(argc,argv);
- QString helper,buildJson;QStringList data;textjob::Options options;options.words=true;options.candidates=true;bool withText=false;
+ QString helper,buildJson,engineName,modelDir;QStringList data;textjob::Options options;options.words=true;options.candidates=true;bool withText=false;
  const auto args=app.arguments();
  for(int i=1;i<args.size();++i){
   const auto& a=args[i];
   if(a=="--helper"&&i+1<args.size())helper=args[++i];
+  else if(a=="--engine"&&i+1<args.size())engineName=args[++i];
+  else if(a=="--model-dir"&&i+1<args.size())modelDir=args[++i];
   else if(a=="--data"&&i+1<args.size())data.append(args[++i]);
   else if(a=="--build-json"&&i+1<args.size())buildJson=args[++i];
   else if(a=="--lang"&&i+1<args.size())options.languages.append(args[++i]);
@@ -99,11 +101,13 @@ int main(int argc,char** argv){
  }
  if(options.languages.isEmpty())options.languages={QStringLiteral("eng")};
  QFile build(buildJson);
- if(helper.isEmpty()||!build.open(QIODevice::ReadOnly)){std::fprintf(stderr,"usage: redact_fuzz_driver --helper PATH --data DIR --build-json FILE < jobs\n");return 2;}
+ if(helper.isEmpty()||!build.open(QIODevice::ReadOnly)){std::fprintf(stderr,"usage: redact_fuzz_driver --helper PATH [--engine NAME] [--model-dir DIR] --data DIR --build-json FILE < jobs\n");return 2;}
  // The helper compares the parsed object; keep it compact like the compiled one.
  manifest=QJsonDocument::fromJson(build.readAll()).toJson(QJsonDocument::Compact);
  if(manifest.isEmpty()||manifest=="{}"){std::fprintf(stderr,"--build-json holds no build object\n");return 2;}
  TextJob job(helper);if(!data.isEmpty())job.setDataDirectories(data);
+ if(!engineName.isEmpty())job.setEngine(engineName);
+ if(!modelDir.isEmpty())job.setModelDirectory(modelDir);
  std::string line;int failures=0;
  while(std::getline(std::cin,line)){
   if(line.empty())continue;
