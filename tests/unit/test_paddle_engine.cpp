@@ -678,6 +678,20 @@ private slots:
   PaddleEngine fixedWEngine(fixedWOpts);
   QCOMPARE(recognizeImage(blankCanvas.greyView(), blankOpts, &fixedWEngine).error, QStringLiteral("engine_unavailable"));
 
+  // Valid recognizer with matching static class count (5) and dynamic batch dim,
+  // but invalid runtime batch size (2) must be caught by the blank-image probe (S17).
+  const QString badBatchDir = dir.filePath(QStringLiteral("bad_runtime_batch_rec"));
+  QVERIFY(testmodels::writeSyntheticModelDir(badBatchDir));
+  {
+   QFile f(badBatchDir + QStringLiteral("/rec.onnx"));
+   QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+   f.write(testmodels::buildSyntheticRecOnnx(0, /*duplicateBatch=*/true));
+  }
+  PaddleOptions badBatchOpts = opts;
+  badBatchOpts.modelDir = badBatchDir;
+  PaddleEngine badBatchEngine(badBatchOpts);
+  QCOMPARE(recognizeImage(blankCanvas.greyView(), blankOpts, &badBatchEngine).error, QStringLiteral("engine_unavailable"));
+
   // 4b. Downscaled screenshot reports actual detector resize scale rather than 1.0 (S14).
   {
    TestCanvas downscaled(1600, 800, Rgb{255, 255, 255});

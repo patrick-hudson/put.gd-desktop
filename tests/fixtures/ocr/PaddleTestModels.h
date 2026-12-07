@@ -147,7 +147,7 @@ inline QByteArray buildSyntheticDetOnnx() {
  return wrapModel(g, 13);
 }
 
-inline QByteArray buildSyntheticRecOnnx(int64_t fixedWidth = 0) {
+inline QByteArray buildSyntheticRecOnnx(int64_t fixedWidth = 0, bool duplicateBatch = false) {
  using namespace detail;
  // Classes: 0=blank(white), 1='H'(dark red), 2='I'(dark green), 3='O'(black), 4=' '(dark blue).
  // Input channels are BGR normalized to [-1, 1].
@@ -166,14 +166,20 @@ inline QByteArray buildSyntheticRecOnnx(int64_t fixedWidth = 0) {
  appendBytes(g, 1, makeNode("Conv", "rec_conv", {"pool", "w", "b"}, {"logits4d"}));
  appendBytes(g, 1, makeNode("Squeeze", "rec_squeeze", {"logits4d", "sq_axes"}, {"logits3d"}));
  appendBytes(g, 1, makeNode("Transpose", "rec_transpose", {"logits3d"}, {"logits_ntc"}, {makeAttrInts("perm", {0, 2, 1})}));
- appendBytes(g, 1, makeNode("Softmax", "rec_softmax", {"logits_ntc"}, {"y"}, {makeAttrInt("axis", 2)}));
+ if (duplicateBatch) {
+  appendBytes(g, 1, makeNode("Softmax", "rec_softmax", {"logits_ntc"}, {"prob"}, {makeAttrInt("axis", 2)}));
+  appendBytes(g, 1, makeNode("Concat", "rec_dup_batch", {"prob", "prob"}, {"y"}, {makeAttrInt("axis", 0)}));
+ } else {
+  appendBytes(g, 1, makeNode("Softmax", "rec_softmax", {"logits_ntc"}, {"y"}, {makeAttrInt("axis", 2)}));
+ }
  appendBytes(g, 2, "synthetic_rec");
  appendBytes(g, 5, makeFloatTensor("w", {5, 3, 1, 1}, weights));
  appendBytes(g, 5, makeFloatTensor("b", {5}, bias));
  appendBytes(g, 5, makeInt64Tensor("sq_axes", {1}, {2}));
  const std::string widthDim = fixedWidth > 0 ? makeDimValue(fixedWidth) : makeDimParam("W");
  appendBytes(g, 11, makeValueInfo("x", 1, {makeDimValue(1), makeDimValue(3), makeDimValue(48), widthDim}));
- appendBytes(g, 12, makeValueInfo("y", 1, {makeDimValue(1), makeDimParam("T"), makeDimValue(5)}));
+ const std::string batchOutDim = duplicateBatch ? makeDimParam("N") : makeDimValue(1);
+ appendBytes(g, 12, makeValueInfo("y", 1, {batchOutDim, makeDimParam("T"), makeDimValue(5)}));
  return wrapModel(g, 13);
 }
 

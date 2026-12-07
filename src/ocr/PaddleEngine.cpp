@@ -554,8 +554,7 @@ bool validRecClassCount(int64_t numClasses, const QStringList& vocab) {
  return !vocab.contains(QStringLiteral(" ")) && numClasses == vocabSize + 1;
 }
 
-bool validateRecOutputMeta(const OrtApi* api, OrtSession* session, const QStringList& vocab, bool& classDimStatic) {
- classDimStatic = false;
+bool validateRecOutputMeta(const OrtApi* api, OrtSession* session, const QStringList& vocab) {
  OrtTypeInfo* rawType = nullptr;
  if (!checkStatus(api, api->SessionGetOutputTypeInfo(session, 0, &rawType)) || !rawType) return false;
  TypeInfoPtr typeInfo(api, rawType);
@@ -571,11 +570,7 @@ bool validateRecOutputMeta(const OrtApi* api, OrtSession* session, const QString
  if (!checkStatus(api, api->GetDimensions(tensorInfo, dims.data(), dims.size()))) return false;
  if (dims[0] == 0 || (dims[0] > 0 && dims[0] != 1)) return false;
  if (dims[1] == 0) return false;
- if (dims[2] == 0) return false;
- if (dims[2] > 0) {
-  if (!validRecClassCount(dims[2], vocab)) return false;
-  classDimStatic = true;
- }
+ if (dims[2] == 0 || (dims[2] > 0 && !validRecClassCount(dims[2], vocab))) return false;
  return true;
 }
 
@@ -1850,10 +1845,9 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
 
  std::string recInName, recOutName;
  const int recH = std::max(8, options_.recHeight);
- bool recClassDimStatic = false;
  if (!sessionIoNames(api, recSession.get(), recInName, recOutName) ||
      !validateNchwInput(api, recSession.get(), recH, /*requireDynamicWidth=*/true) ||
-     !validateRecOutputMeta(api, recSession.get(), vocab, recClassDimStatic)) {
+     !validateRecOutputMeta(api, recSession.get(), vocab)) {
   out.error = QStringLiteral("engine_unavailable");
   return out;
  }
@@ -1861,55 +1855,54 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
  const int recMinW = std::max(8, options_.recMinWidth);
  const int recMaxW = std::max(recMinW, options_.recMaxWidth);
 
+ QElapsedTimer recClock;
+ recClock.start();
  if (boxes.isEmpty()) {
-  if (!recClassDimStatic) {
-   // Recognizer output class count is dynamic in metadata: probe once with a
-   // minimal tensor so incompatible models still fail closed on blank images.
-   std::vector<float> probeInput(size_t(3) * size_t(recH) * size_t(recMinW), 0.0f);
-   const std::array<int64_t, 4> inShape{1, 3, int64_t(recH), int64_t(recMinW)};
-   OrtValue* rawInVal = nullptr;
-   if (!checkStatus(api, api->CreateTensorWithDataAsOrtValue(recCtx.memInfo.get(), probeInput.data(), probeInput.size() * sizeof(float),
-                                                            inShape.data(), inShape.size(), ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &rawInVal)) ||
-       !rawInVal) {
-    out.error = QStringLiteral("engine_unavailable");
-    return out;
-   }
-   ValuePtr inVal(api, rawInVal);
-   const char* inNames[] = {recInName.c_str()};
-   const char* outNames[] = {recOutName.c_str()};
-   const OrtValue* inVals[] = {inVal.get()};
-   OrtValue* rawOutVal = nullptr;
-   if (!checkStatus(api, api->Run(recSession.get(), nullptr, inNames, inVals, 1, outNames, 1, &rawOutVal)) || !rawOutVal) {
-    out.error = QStringLiteral("engine_unavailable");
-    return out;
-   }
-   ValuePtr outVal(api, rawOutVal);
-   OrtTensorTypeAndShapeInfo* rawOutInfo = nullptr;
-   if (!checkStatus(api, api->GetTensorTypeAndShape(outVal.get(), &rawOutInfo)) || !rawOutInfo) {
-    out.error = QStringLiteral("engine_unavailable");
-    return out;
-   }
-   TensorInfoPtr outInfo(api, rawOutInfo);
-   ONNXTensorElementDataType outType = ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED;
-   size_t outRank = 0;
-   std::array<int64_t, 3> outDims{};
-   if (!checkStatus(api, api->GetTensorElementType(outInfo.get(), &outType)) || outType != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT ||
-       !checkStatus(api, api->GetDimensionsCount(outInfo.get(), &outRank)) || outRank != 3 ||
-       !checkStatus(api, api->GetDimensions(outInfo.get(), outDims.data(), outDims.size())) ||
-       outDims[0] != 1 || outDims[1] <= 0 || outDims[2] <= 1 ||
-       outDims[1] > std::numeric_limits<int>::max() || outDims[2] > std::numeric_limits<int>::max() ||
-       outDims[1] > kMaxTensorElements / outDims[2] ||
-       !validRecClassCount(outDims[2], vocab)) {
-    out.error = QStringLiteral("engine_unavailable");
-    return out;
-   }
+  // Always probe recognizer runtime output shape (batch, timesteps, class count)
+  // with a minimal tensor so models with valid static metadata but incompatible
+  // runtime output dimensions still fail closed on blank images.
+  std::vector<float> probeInput(size_t(3) * size_t(recH) * size_t(recMinW), 0.0f);
+  const std::array<int64_t, 4> inShape{1, 3, int64_t(recH), int64_t(recMinW)};
+  OrtValue* rawInVal = nullptr;
+  if (!checkStatus(api, api->CreateTensorWithDataAsOrtValue(recCtx.memInfo.get(), probeInput.data(), probeInput.size() * sizeof(float),
+                                                           inShape.data(), inShape.size(), ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &rawInVal)) ||
+      !rawInVal) {
+   out.error = QStringLiteral("engine_unavailable");
+   return out;
   }
-  out.recognitionMs = detRunMs;
+  ValuePtr inVal(api, rawInVal);
+  const char* inNames[] = {recInName.c_str()};
+  const char* outNames[] = {recOutName.c_str()};
+  const OrtValue* inVals[] = {inVal.get()};
+  OrtValue* rawOutVal = nullptr;
+  if (!checkStatus(api, api->Run(recSession.get(), nullptr, inNames, inVals, 1, outNames, 1, &rawOutVal)) || !rawOutVal) {
+   out.error = QStringLiteral("engine_unavailable");
+   return out;
+  }
+  ValuePtr outVal(api, rawOutVal);
+  OrtTensorTypeAndShapeInfo* rawOutInfo = nullptr;
+  if (!checkStatus(api, api->GetTensorTypeAndShape(outVal.get(), &rawOutInfo)) || !rawOutInfo) {
+   out.error = QStringLiteral("engine_unavailable");
+   return out;
+  }
+  TensorInfoPtr outInfo(api, rawOutInfo);
+  ONNXTensorElementDataType outType = ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED;
+  size_t outRank = 0;
+  std::array<int64_t, 3> outDims{};
+  if (!checkStatus(api, api->GetTensorElementType(outInfo.get(), &outType)) || outType != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT ||
+      !checkStatus(api, api->GetDimensionsCount(outInfo.get(), &outRank)) || outRank != 3 ||
+      !checkStatus(api, api->GetDimensions(outInfo.get(), outDims.data(), outDims.size())) ||
+      outDims[0] != 1 || outDims[1] <= 0 || outDims[2] <= 1 ||
+      outDims[1] > std::numeric_limits<int>::max() || outDims[2] > std::numeric_limits<int>::max() ||
+      outDims[1] > kMaxTensorElements / outDims[2] ||
+      !validRecClassCount(outDims[2], vocab)) {
+   out.error = QStringLiteral("engine_unavailable");
+   return out;
+  }
+  out.recognitionMs = detRunMs + recClock.elapsed();
   return out;
  }
 
- QElapsedTimer recClock;
- recClock.start();
  const std::array<float, 3> recScaleBgr{1.0f / 127.5f, 1.0f / 127.5f, 1.0f / 127.5f};
  const std::array<float, 3> recBiasBgr{-1.0f, -1.0f, -1.0f};
  std::vector<float> recInput;
