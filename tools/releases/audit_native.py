@@ -20,7 +20,7 @@ except ModuleNotFoundError:
 RESIDENT_FORBIDDEN_NEEDED = re.compile(r"^lib(Qt6Network|ssl|crypto|gtk)")
 # The interface helper reaches the resident over a native Unix socket (#1161).
 UI_FORBIDDEN_NEEDED = re.compile(r"^libQt6Network")
-PROGRAMS = ("putgd", "putgd-cli", "putgd-ui", "putgd-capture", "putgd-s3-worker", "putgd-b2-worker", "putgd-http-worker", "putgd-webdav-worker", "putgd-sftp-worker", "putgd-gcs-worker", "putgd-gdrive-worker", "putgd-launcher", "putgd-ocr")
+PROGRAMS = ("putgd", "putgd-cli", "putgd-ui", "putgd-capture", "putgd-s3-worker", "putgd-b2-worker", "putgd-http-worker", "putgd-webdav-worker", "putgd-sftp-worker", "putgd-gcs-worker", "putgd-gdrive-worker", "putgd-dropbox-worker", "putgd-launcher", "putgd-ocr")
 SDK_LICENSES = ("aws-sdk-LICENSE", "aws-crt-cpp-LICENSE", *(
     "aws-crt-cpp-crt-" + name + "-LICENSE" for name in (
         "aws-c-auth", "aws-c-cal", "aws-c-common", "aws-c-compression", "aws-c-event-stream",
@@ -69,7 +69,7 @@ def validate_inventory(root: Path, expected_manifest: dict | None = None, *, req
     for path in files:
         name = path.name.lower()
         relative = path.relative_to(root)
-        if name in ("credentials.txt", "gdrivebuiltinoauth.h") or "fixture" in name or "bench" in name or any(
+        if name in ("credentials.txt", "gdrivebuiltinoauth.h", "dropboxbuiltinoauth.h") or "fixture" in name or "bench" in name or any(
                 part in ("tests", "tools", ".context", "work", ".aws") for part in relative.parts):
             raise ValueError(f"Forbidden release file: {relative}")
         if name.startswith("libqt6"):
@@ -220,7 +220,7 @@ def audit_tree(root: Path, expected_manifest=None, *, require_kde=False, require
         identity = json.loads(command([str(path), "--version-json"], env=env))
         if identity != result["manifest"]:
             raise ValueError(f"Compiled build manifest mismatch: {name}")
-        if name not in ("putgd-s3-worker", "putgd-b2-worker", "putgd-http-worker", "putgd-webdav-worker", "putgd-sftp-worker", "putgd-gcs-worker", "putgd-gdrive-worker", "putgd-ocr"):
+        if name not in ("putgd-s3-worker", "putgd-b2-worker", "putgd-http-worker", "putgd-webdav-worker", "putgd-sftp-worker", "putgd-gcs-worker", "putgd-gdrive-worker", "putgd-dropbox-worker", "putgd-ocr"):
             version = command([str(path), "--version"], env=env)
             if version != name + " " + result["manifest"]["version"]:
                 raise ValueError(f"Compiled version mismatch: {name}")

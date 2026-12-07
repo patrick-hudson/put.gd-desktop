@@ -83,12 +83,12 @@ QJsonObject pageDetail(const QJsonObject& record,const Operation* op,OperationCa
  page["missingCopies"]=missing;
  return page;
 }
-// Resolves the currently saved profile serving a receipt's destination without mutating the receipt:
-// matches by exact profileId first, then by validated replacement place (e.g. a re-added Google Drive
-// destination for the same API URL, account and folder). For Google Drive receipts whose destination
-// settings omitted accountId/folderId, fills them from objectReference only in the lookup copy.
-QJsonObject servingProfileForReceipt(const StorageReceipt& receipt,const QJsonArray& profiles) {
+// Builds a non-mutating destination lookup copy for a receipt: for Google Drive and Dropbox
+// receipts whose destination settings omitted accountId or folder info, fills them from
+// objectReference only in the lookup copy. Optionally clears profileId for place-only matching.
+QJsonObject receiptDestinationForLookup(const StorageReceipt& receipt,bool clearProfileId=false) {
  auto dest=receipt.destination.toJson();
+ if(clearProfileId)dest["profileId"]=QString();
  if(receipt.destination.providerId==QLatin1String("google-drive")){
   auto settings=dest["settings"].toObject();
   if(settings["accountId"].toString().isEmpty()&&!receipt.objectReference["accountId"].toString().isEmpty())
@@ -96,14 +96,32 @@ QJsonObject servingProfileForReceipt(const StorageReceipt& receipt,const QJsonAr
   if(settings["folderId"].toString().isEmpty()&&!receipt.objectReference["folderId"].toString().isEmpty())
    settings["folderId"]=receipt.objectReference["folderId"];
   dest["settings"]=settings;
+ } else if(receipt.destination.providerId==QLatin1String("dropbox")){
+  auto settings=dest["settings"].toObject();
+  if(settings["accountId"].toString().isEmpty()&&!receipt.objectReference["accountId"].toString().isEmpty())
+   settings["accountId"]=receipt.objectReference["accountId"];
+  if(settings["folderPath"].toString().isEmpty()&&!receipt.objectReference["folderPath"].toString().isEmpty())
+   settings["folderPath"]=receipt.objectReference["folderPath"];
+  dest["settings"]=settings;
  }
- return Settings::profileForDestination(dest,profiles);
+ return dest;
+}
+// Resolves the currently saved profile serving a receipt's destination without mutating the receipt:
+// matches by exact profileId first, then by validated replacement place (e.g. a re-added Google Drive
+// or Dropbox destination for the same API URL, account and folder).
+QJsonObject servingProfileForReceipt(const StorageReceipt& receipt,const QJsonArray& profiles) {
+ return Settings::profileForDestination(receiptDestinationForLookup(receipt),profiles);
 }
 }
 QJsonObject HistoryService::recordedShare(const StorageReceipt& receipt,const QJsonObject& previous,const QString& action){
  QJsonObject recorded;
  if(receipt.destination.providerId==QLatin1String("google-drive")){
   if(const auto permId=previous.value("permissionId");permId.isString()&&!permId.toString().isEmpty())recorded["permissionId"]=permId;
+  if(const auto phase=previous.value("phase");phase.isString()&&!phase.toString().isEmpty())recorded["phase"]=phase;
+  return recorded;
+ }
+ if(receipt.destination.providerId==QLatin1String("dropbox")){
+  if(const auto shareUrl=previous.value("shareUrl");shareUrl.isString()&&!shareUrl.toString().isEmpty())recorded["shareUrl"]=shareUrl;
   if(const auto phase=previous.value("phase");phase.isString()&&!phase.toString().isEmpty())recorded["phase"]=phase;
   return recorded;
  }
@@ -214,10 +232,11 @@ void HistoryService::unlockItemCredentials(const QString& id,JsonReply reply) {
   if(receipt.validate()||!provider){reply({"provider_unavailable","Destination is unavailable. Restore access to it in Destinations.",{}},{});return;}
   QString replyProfileId=receipt.destination.profileId;
   QJsonObject activeRef=receipt.destination.credentialReference;
-  if(receipt.destination.providerId==QLatin1String("google-drive")) {
+  if(receipt.destination.providerId==QLatin1String("google-drive")||receipt.destination.providerId==QLatin1String("dropbox")) {
    const auto serving=servingProfileForReceipt(receipt,currentProfiles());
    if(serving.isEmpty()) {
-    reply({"credential_setup_required","This file's destination was removed. Add a destination for the same Google Drive account and folder to unlock its credentials.",{{"profileId",receipt.destination.profileId}}},{});return;
+    const QString name=receipt.destination.providerId==QLatin1String("dropbox")?QStringLiteral("Dropbox"):QStringLiteral("Google Drive");
+    reply({"credential_setup_required",QStringLiteral("This file's destination was removed. Add a destination for the same %1 account and folder to unlock its credentials.").arg(name),{{"profileId",receipt.destination.profileId}}},{});return;
    }
    replyProfileId=serving["id"].toString();
    activeRef=serving["credentials"].toObject();
@@ -342,8 +361,10 @@ Error destinationRemovedError(const QString& historyId) {
 // An uploaded file whose recorded destination is gone from Settings, with nothing else at the same place (#1759).
 bool destinationGone(const QJsonObject& record,const QJsonArray& profiles) {
  if(record["uploadStatus"]!="uploaded"||QStringList{"removed","already_missing"}.contains(record["remoteStatus"].toString()))return false;
- const auto destination=record["receipt"].toObject()["destination"].toObject();
- return !destination["providerId"].toString().isEmpty()&&Settings::profileForDestination(destination,profiles).isEmpty();
+ const auto receiptObj=record["receipt"].toObject();
+ const auto destination=receiptObj["destination"].toObject();
+ if(destination["providerId"].toString().isEmpty())return false;
+ return servingProfileForReceipt(StorageReceipt::fromJson(receiptObj),profiles).isEmpty();
 }
 // #2179: a failed SFTP upload whose partial file the server didn't confirm removed (SftpWorkerMain's abandon()):
 // part of it may be at the path its error names. The worker marks it (details.cleanup); older records only by the words.
@@ -407,9 +428,10 @@ QJsonArray HistoryService::livePages(const HistoryStore& store,const ProviderReg
    }
    QJsonArray holds;for(const auto& item:page.value("items").toArray())if(const auto id=item.toObject().value("historyId").toString();!id.isEmpty())holds.append(id);
    // Where the page is, in the words the user knows: the current destination's label, else the recorded ID.
-   const auto recorded=record.value("receipt").toObject().value("destination").toObject();
+   const auto receiptObj=record.value("receipt").toObject();
+   const auto recorded=receiptObj.value("destination").toObject();
    auto profileId=recorded.value("profileId").toString();if(profileId.isEmpty())profileId=record.value("profileId").toString();
-   auto current=recorded.isEmpty()?QJsonObject{}:Settings::profileForDestination(recorded,profiles);
+   auto current=recorded.isEmpty()?QJsonObject{}:servingProfileForReceipt(StorageReceipt::fromJson(receiptObj),profiles);
    if(current.isEmpty())for(const auto& entry:profiles)if(entry.toObject().value("id").toString()==profileId){current=entry.toObject();break;}
    if(!current.value("id").toString().isEmpty())profileId=current.value("id").toString();
    const auto label=current.value("label").toString();
@@ -450,7 +472,7 @@ QJsonObject HistoryService::prepare(const QStringList& ids,const QJsonArray& pro
   const auto remote=data["remoteStatus"].toString();
   // #1759: a removed destination is said before anything else, even after an earlier attempt
   // that failed or ended unknown; this preview offers Remove from History only, never a deletion.
-  const auto current=Settings::profileForDestination(receipt.destination.toJson(),profiles);
+  const auto current=servingProfileForReceipt(receipt,profiles);
   if(current.isEmpty()&&remote!="removed"&&remote!="already_missing"){const auto blocker=store.forgetBlocker(id,running);targets.append(QJsonObject{{"historyId",id},{"receipt",receipt.toJson()},{"destinationRemoved",true},{"forgettable",blocker.isEmpty()},{"retainedBy",blocker},{"effect",QStringLiteral("This file's destination was removed. The file stays at the destination.")},{"onPages",onPages(pages,id)}});continue;}
   if(remote=="pending"||remote=="deleting"||remote=="unknown"||remote=="changed"||remote=="hidden_version_retained") {e={"delete_target_changed","A deletion of this file is already running or didn't finish. Check its status in History.",{{"historyId",id}}};return {};}
   // An earlier deletion that may have sent a request keeps its checkpoint for Retry (#1763): a new one would start without it.
@@ -516,8 +538,9 @@ void HistoryService::changeSharing(const QString& historyId,const QString& actio
   HistoryStore store(path);auto item=store.detail(historyId,&e);if(e)return QJsonObject{};
   auto receipt=StorageReceipt::fromJson(item["receipt"].toObject());auto provider=operations_.providers().find(receipt.destination.providerId);
   if(receipt.validate()||!provider||!provider->capabilities(receipt.destination).sharing){e={"sharing_unsupported","This destination doesn't support managing share links.",{}};return QJsonObject{};}
-  if(receipt.destination.providerId==QLatin1String("google-drive")&&servingProfileForReceipt(receipt,currentProfiles()).isEmpty()){
-   e={"destination_removed","This file's destination was removed. Add a destination for the same Google Drive account and folder to manage its share link.",{{"historyId",historyId}}};
+  if((receipt.destination.providerId==QLatin1String("google-drive")||receipt.destination.providerId==QLatin1String("dropbox"))&&servingProfileForReceipt(receipt,currentProfiles()).isEmpty()){
+   const QString name=receipt.destination.providerId==QLatin1String("dropbox")?QStringLiteral("Dropbox"):QStringLiteral("Google Drive");
+   e={"destination_removed",QStringLiteral("This file's destination was removed. Add a destination for the same %1 account and folder to manage its share link.").arg(name),{{"historyId",historyId}}};
    return QJsonObject{};
   }
   auto lock=operations_.objectLock(receipt.destination,receipt.objectReference,{});std::unique_lock guard(*lock);
@@ -531,7 +554,8 @@ void HistoryService::changeSharing(const QString& historyId,const QString& actio
   }
   // A new link needs a file still stored as uploaded; revoke and inspect also reach older states (#1496).
   if(item["uploadStatus"]!="uploaded"||QStringList{"pending","deleting","unknown","removed","already_missing","changed"}.contains(item["remoteStatus"].toString())||(action=="create"&&!OperationItem::shareableRemote(item["remoteStatus"].toString()))){e={"share_unavailable","This item isn't uploaded or is no longer available at the destination.",{}};return QJsonObject{};}
-  if(item["shareStatus"]=="pending"||(action!="inspect"&&item["shareStatus"]=="unknown")){e={"share_result_unknown","A previous share link change is still pending or unconfirmed. Wait for it or inspect the link before changing it again.",{}};return QJsonObject{};}
+  const bool dropboxRecordedRevoke=action==QLatin1String("revoke")&&item["shareStatus"]==QLatin1String("unknown")&&receipt.destination.providerId==QLatin1String("dropbox")&&!item.value("shareProgress").toObject().value("shareUrl").toString().trimmed().isEmpty();
+  if(item["shareStatus"]=="pending"||(action!="inspect"&&item["shareStatus"]=="unknown"&&!dropboxRecordedRevoke)){e={"share_result_unknown","A previous share link change is still pending or unconfirmed. Wait for it or inspect the link before changing it again.",{}};return QJsonObject{};}
   receipt=StorageReceipt::fromJson(item["receipt"].toObject());
   // Nextcloud (#1872): what identifies the link already made goes with the request: the share ID
   // its step recorded and, for a revoke, a digest of the recorded link's token (never the link,
@@ -561,10 +585,11 @@ void HistoryService::runSharing(QJsonObject doc,std::shared_ptr<std::atomic_bool
   doc["state"]="running";if((e=store.saveSharing(doc)))return doc;
   // Pass the original recorded receipt to the provider without rewriting profileId, so Google Drive
   // resolves and revalidates any re-added replacement against the recorded (apiUrl, accountId, folderId).
-  if(receipt.destination.providerId==QLatin1String("google-drive")&&servingProfileForReceipt(receipt,currentProfiles()).isEmpty()){
+  if((receipt.destination.providerId==QLatin1String("google-drive")||receipt.destination.providerId==QLatin1String("dropbox"))&&servingProfileForReceipt(receipt,currentProfiles()).isEmpty()){
+   const QString name=receipt.destination.providerId==QLatin1String("dropbox")?QStringLiteral("Dropbox"):QStringLiteral("Google Drive");
    doc["state"]="completed";doc["status"]="failed";
    auto failedReceipt=receipt;failedReceipt.directUrl.clear();doc["receipt"]=failedReceipt.toJson();
-   doc["error"]=Error{"destination_removed","This file's destination was removed. Add a destination for the same Google Drive account and folder to manage its share link.",{{"historyId",doc["historyId"]}}}.toJson();
+   doc["error"]=Error{"destination_removed",QStringLiteral("This file's destination was removed. Add a destination for the same %1 account and folder to manage its share link.").arg(name),{{"historyId",doc["historyId"]}}}.toJson();
    e=store.saveSharing(doc);return doc;
   }
   auto checkpoint=[path,&doc](const QJsonObject& progress,std::function<void(Error)> ack){auto proposed=doc;proposed["progress"]=progress;HistoryStore durable(path);const auto error=durable.saveSharing(proposed);if(!error)doc=std::move(proposed);ack(error);};
@@ -604,7 +629,7 @@ void HistoryService::runDelete(QJsonObject doc,std::shared_ptr<std::atomic_bool>
    auto receipt=StorageReceipt::fromJson(item["receipt"].toObject());auto provider=operations_.providers().find(receipt.destination.providerId);
    Error e;QString outcome;QJsonObject progress=item["progress"].toObject();
    // #1759: the destination serving this receipt now, read for each item, since Settings can change mid-batch.
-   const auto current=Settings::profileForDestination(receipt.destination.toJson(),currentProfiles());
+   const auto current=servingProfileForReceipt(receipt,currentProfiles());
    if(!provider) {e={"provider_unavailable","Destination is unavailable. Restore access to it in Destinations.",{}};outcome="failed";}
    // Removed from Settings (#1759): said plainly, not as credentials not loaded. An earlier outcome that still
    // needs reconciling (unknown, a version left) and its checkpoint are kept; only a pending item becomes failed.
@@ -625,10 +650,10 @@ void HistoryService::runDelete(QJsonObject doc,std::shared_ptr<std::atomic_bool>
     // point elsewhere, its credentials never go to this receipt's address.
     const auto profiles=currentProfiles();QJsonObject serving;
     if(bound!=receipt.destination.profileId){
-     auto place=receipt.destination.toJson();place["profileId"]=QString();
+     const auto place=receiptDestinationForLookup(receipt,true);
      for(const auto& entry:profiles)if(entry.toObject()["id"].toString()==bound&&!Settings::profileForDestination(place,QJsonArray{entry}).isEmpty())serving=entry.toObject();
     }
-    if(serving.isEmpty())serving=Settings::profileForDestination(receipt.destination.toJson(),profiles);
+    if(serving.isEmpty())serving=servingProfileForReceipt(receipt,profiles);
     if(serving.isEmpty()){e=destinationRemovedError(item["historyId"].toString());outcome=status=="pending"?QStringLiteral("failed"):status;}
     // A worker's checkpoint is bound to the destination it went through, and records the credentials it used
     // (drivers treat a different target as a changed object): another destination added back, or other
@@ -641,7 +666,7 @@ void HistoryService::runDelete(QJsonObject doc,std::shared_ptr<std::atomic_bool>
      // an outcome that says so nor a checkpoint naming a delete marker (S3's markerVersionId, which a Quit
      // can leave on an unknown item) is asked.
      const bool credentials=serving["id"].toString()==bound;
-     auto place=receipt.destination.toJson();place["profileId"]=QString();
+     const auto place=receiptDestinationForLookup(receipt,true);
      StatResult found{"",{},{}};
      if(!Settings::profileForDestination(place,QJsonArray{serving}).isEmpty()&&status!="hidden_version_retained"&&status!="version_retained"&&!progress.contains("markerVersionId")){
       auto check=receipt;check.destination.profileId=serving["id"].toString();check.destination.credentialReference=serving["credentials"].toObject();

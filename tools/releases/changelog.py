@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Write release changes and the downloads/sources boundary from merged pull requests.
 
-The changes are the pull request merge commits between the previous release and
-this tag. A nightly is compared with the previous nightly; a stable release
+The changes are the pull requests merged (by merge commit or squash merge) between
+the previous release and this tag. A nightly is compared with the previous nightly; a stable release
 (or a pre-#373 candidate) with the previous stable, and its documentation, lab
 and test changes are folded into one line. Only published releases count as
 the previous one when their list is available: a stable tag whose acceptance
@@ -40,6 +40,8 @@ _LABELS = {'documentation': 'docs', 'bug': 'fixes', 'enhancement': 'features',
            **{name: name for name, _ in GROUPS}}
 
 _MERGE = re.compile(r'Merge pull request #([1-9][0-9]*) from ([^/\s]+)/(\S+)')
+_SQUASH = re.compile(r'(.+?)\s+\(#([1-9][0-9]*)\)')
+_PROMOTION = re.compile(r'release:\s+promote\s+nightly\b', re.IGNORECASE)
 _PREFIX = re.compile(r'([A-Za-z][A-Za-z0-9 -]*?)(?:\(([^)]*)\))?!?:\s+(.*)')
 _TRAILING_REFS = re.compile(r'\s*\(#[1-9][0-9]*(?:[\s,]+#[1-9][0-9]*)*\)\s*$')
 _REF = re.compile(r'#([1-9][0-9]*)')
@@ -98,23 +100,79 @@ def released_tags(repository):
     return set(output.split())
 
 
+def _first_line(body):
+    return next((line.strip() for line in body.splitlines() if line.strip()), '')
+
+
+def _is_plumbing_merge(subject, body):
+    match = _MERGE.fullmatch(subject)
+    if not match:
+        return False
+    branch = match[3]
+    if branch in _PLUMBING_BRANCHES:
+        return True
+    title = _first_line(body) or subject
+    return branch.startswith('release/') and bool(_PROMOTION.match(title))
+
+
 def merged_pulls(root, start, tag):
-    """List (number, title) for every pull request merged in start..tag, oldest first."""
+    """List (number, title) for every pull request merged in start..tag, oldest first.
+
+    Classic merge-commit pull requests are read across start..tag (excluding
+    plumbing merges). Squash-merged pull requests are read only along the
+    integration trunk (first-parent chain, recursing into other parents only for
+    plumbing merges such as nightly promotions and main back-merges) so
+    feature-branch sub-commits ending in `(#N)` are not misread as pull requests.
+    """
     span = f'{start}..{tag}' if start else tag
-    log = git(root, 'log', '--merges', '--reverse', '--topo-order', '--format=%H%x1f%s%x1f%b%x1e', span)
-    pulls, seen = [], set()
+    log = git(root, 'log', '--reverse', '--topo-order', '--format=%H%x1f%P%x1f%s%x1f%b%x1e', span)
+    if not log:
+        return []
+    order = []
+    commits = {}
     for record in log.split('\x1e'):
         if not record.strip():
             continue
-        _, subject, body = (record.strip('\n').split('\x1f') + ['', ''])[:3]
-        match = _MERGE.fullmatch(subject.strip())
-        if not match or match[3] in _PLUMBING_BRANCHES:
+        parts = record.strip('\n').split('\x1f', 3)
+        sha, parent_str, subject, body = (parts + ['', '', ''])[:4]
+        sha = sha.strip()
+        order.append(sha)
+        commits[sha] = (parent_str.split(), subject.strip(), body)
+    tip = git(root, 'rev-parse', tag + '^{commit}')
+    trunk = set()
+    stack = [tip]
+    while stack:
+        sha = stack.pop()
+        if sha in trunk or sha not in commits:
             continue
-        number = int(match[1])
+        trunk.add(sha)
+        parents, subject, body = commits[sha]
+        if parents:
+            stack.append(parents[0])
+        if len(parents) >= 2 and _is_plumbing_merge(subject, body):
+            stack.extend(parents[1:])
+    pulls, seen = [], set()
+    for sha in order:
+        parents, subject, body = commits[sha]
+        if len(parents) >= 2:
+            match = _MERGE.fullmatch(subject)
+            if not match or _is_plumbing_merge(subject, body):
+                continue
+            number = int(match[1])
+            title = _first_line(body) or subject
+        elif len(parents) == 1 and sha in trunk:
+            match = _SQUASH.fullmatch(subject)
+            if not match:
+                continue
+            title = match[1].strip()
+            if _PROMOTION.match(title):
+                continue
+            number = int(match[2])
+        else:
+            continue
         if number in seen:
             continue
         seen.add(number)
-        title = next((line.strip() for line in body.splitlines() if line.strip()), '') or subject
         pulls.append((number, title))
     return pulls
 

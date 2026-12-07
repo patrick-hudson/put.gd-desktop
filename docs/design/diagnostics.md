@@ -284,7 +284,7 @@ The last 10 records are kept in `unclean-exits.json`. `diagnostics.uncleanExit` 
 ## Crash records
 
 Every put.gd executable (`putgd`, `putgd-ui`, `putgd-capture`, `putgd-region`,
-`putgd-record`, `putgd-s3-worker`, `putgd-b2-worker`, `putgd-http-worker`, `putgd-webdav-worker`, `putgd-sftp-worker`, `putgd-gcs-worker` and `putgd-gdrive-worker`) links a small crash handler (#124,
+`putgd-record`, `putgd-s3-worker`, `putgd-b2-worker`, `putgd-http-worker`, `putgd-webdav-worker`, `putgd-sftp-worker`, `putgd-gcs-worker`, `putgd-gdrive-worker` and `putgd-dropbox-worker`) links a small crash handler (#124,
 `src/core/CrashHandler.cpp`) that installs itself before `main`, from the
 executable's `.preinit_array`. ld.so runs that before any shared library's
 constructor, so the handler is in place before any other code in the process
@@ -333,7 +333,7 @@ audit rejects a crash-handled program that doesn't export it.
   `putgd-crash` lines become one `Helper crash record` (level `error`, field
   `crash`), outside the 64 KiB per-generation output bound, before `Helper crashed`.
   The storage workers (`putgd-b2-worker`, `putgd-http-worker`, `putgd-webdav-worker`,
-  `putgd-sftp-worker`, `putgd-gcs-worker`, `putgd-gdrive-worker`) are the exception: their stderr isn't kept, so a worker's crash record
+  `putgd-sftp-worker`, `putgd-gcs-worker`, `putgd-gdrive-worker`, `putgd-dropbox-worker`) are the exception: their stderr isn't kept, so a worker's crash record
   is lost. The action it was running (an upload, deletion, destination test or setup job) still
   ends with an error, or with an unknown outcome when the worker stopped before answering.
 

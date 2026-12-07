@@ -109,6 +109,11 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             ('drive_gdrive_destination', {'action': 'add'}),
             ('drive_gdrive_destination', {'action': 'createFolder'}),
             ('drive_gdrive_destination', {'action': 'inspect', 'field': 'folderId'}),
+            ('drive_dropbox_destination', {'action': 'set', 'field': 'appKey', 'value': 'secret'}),
+            ('drive_dropbox_destination', {'action': 'set', 'field': 'folderPath', 'value': None}),
+            ('drive_dropbox_destination', {'action': 'add'}),
+            ('drive_dropbox_destination', {'action': 'createFolder'}),
+            ('drive_dropbox_destination', {'action': 'inspect', 'field': 'folderPath'}),
             ('drive_file_dialog', {'dialog': 'gdriveClient', 'action': 'open', 'field': 'root'}),
             # Sol U4: encrypt opens only the upload picker, and only as open.
             ('drive_file_dialog', {'dialog': 'albumImages', 'action': 'open', 'encrypt': True}),

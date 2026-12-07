@@ -412,6 +412,21 @@ or session reference (keychain default `putgd/gcs/<profile id>`) to one named se
 `serviceAccountJson`. Validation performs no network or secret-store IO. See
 [Google Cloud Storage](../user/gcs.md).
 
+`dropbox` profiles (#2359) hold exactly `apiUrl` (default `https://api.dropboxapi.com`; must be
+`https://api.dropboxapi.com` with default port 443 and empty or `/` path, or literal loopback HTTP
+`127.0.0.1` / `::1` / `localhost` for offline tests—empty is invalid), `accountId` (stable Dropbox
+`account_id` such as `dbid:...`, empty when signed out), `accountName` (display label shown as
+Signed in as, never used for API requests), `folderPath` (`""` for the App folder root—`/Apps/put.gd`
+in official builds, or the custom app's dedicated folder when configured with App folder access—or a
+validated `/Subfolder` path inside it, matched case-insensitively),
+`folderName` (display label for the chosen folder), `shareByDefault` (boolean, default `true`),
+`connectTimeoutMs` (1,000–120,000, default 10,000), and `requestTimeoutMs` (1,000–3,600,000,
+default 600,000). Credentials use `CredentialStore` (keychain default `putgd/dropbox/<profile id>`,
+or session memory) with named values `appKey` (optional custom public-client App key) and
+`oauthSessionJson` (managed exclusively by OAuth2 PKCE sign-in and token refresh). `encrypt.mode`
+must stay `off`. Validation performs no network or secret-store IO. See
+[Dropbox](../user/dropbox.md).
+
 `google-drive` profiles (#2346) hold exactly `apiUrl` (default `https://www.googleapis.com`; must
 be `https://www.googleapis.com` with default port 443 and empty or `/` path, or literal loopback
 HTTP `127.0.0.1` / `::1` / `localhost` for offline tests—empty is invalid), `accountId` (stable
@@ -566,6 +581,7 @@ A record counts only while it matches the destination as saved now:
   | `s3` | `endpoint`, `bucket`, `region`, `addressing`, `objectPrefix`, `storageClass`, `aclMode`, `linkMode`, `publicUrlBase` |
   | `backblaze-b2` | `apiUrl`, `bucket`, `objectPrefix`, `linkMode`, `publicUrlBase` |
   | `gcs` | `apiUrl`, `bucket`, `objectPrefix`, `linkMode`, `publicUrlBase`, `storageClass` |
+  | `dropbox` | `apiUrl`, `accountId`, `folderPath`, `shareByDefault` |
   | `google-drive` | `apiUrl`, `accountId`, `folderId`, `shareByDefault` |
   | `proton-drive` | `accountRootUid`, `folderUid` |
   | `custom-http` | `requestMethod`, `requestUrl`, `allowInsecureHttp`, `body`, `fileFormName`, `headers`, `parameters`, `arguments`, `secrets`, `data`, `dataSecret`, `responseUrl`, `deletionUrl`, `accepts` |
@@ -599,7 +615,7 @@ for the changed settings replaces it, and new credentials outdate it for good. R
 its record.
 
 **Session-only keys.** A destination in `mode: session` whose provider keeps keys (S3,
-Backblaze B2, Cloudflare R2, Google Cloud Storage, Google Drive, Nextcloud, WebDAV, a custom uploader with secret values) has its record and revision in
+Backblaze B2, Cloudflare R2, Google Cloud Storage, Dropbox, Google Drive, Nextcloud, WebDAV, a custom uploader with secret values) has its record and revision in
 memory only; neither is written to the file. Its keys end with the resident, so after
 a restart it is untested. A destination with no keys, such as a custom uploader
 without secret values (saved in `mode: session`), and every keychain destination are

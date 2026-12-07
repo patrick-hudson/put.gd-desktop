@@ -34,6 +34,9 @@ on:
       PUTGD_GDRIVE_OAUTH_CLIENT_SECRET:
         description: Optional built-in Google Drive Desktop OAuth client_secret
         required: false
+      PUTGD_DROPBOX_APP_KEY:
+        description: Optional built-in Dropbox PKCE public-client App key
+        required: false
 permissions:
   contents: read
 concurrency:
@@ -419,6 +422,7 @@ jobs:
     secrets:
       PUTGD_GDRIVE_OAUTH_CLIENT_ID: ${{ secrets.PUTGD_GDRIVE_OAUTH_CLIENT_ID }}
       PUTGD_GDRIVE_OAUTH_CLIENT_SECRET: ${{ secrets.PUTGD_GDRIVE_OAUTH_CLIENT_SECRET }}
+      PUTGD_DROPBOX_APP_KEY: ${{ secrets.PUTGD_DROPBOX_APP_KEY }}
 
   pipewire:
     # Package runs test their own image immediately after assembly. Only

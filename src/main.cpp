@@ -14,6 +14,7 @@
 #include "storage/sftp/SftpProvider.h"
 #include "storage/gcs/GcsProvider.h"
 #include "storage/gdrive/GDriveProvider.h"
+#include "storage/dropbox/DropboxProvider.h"
 #include "storage/proton/ProtonProvider.h"
 #include "app/LocalServer.h"
 #include "app/DiagnosticsBundle.h"
@@ -279,6 +280,7 @@ int main(int argc,char* argv[]) {
  auto sftp=std::make_shared<putgd::SftpProvider>(credentials,locations.configRoot+"/ssh/known_hosts");providers.add(putgd::sftp::providerId,sftp);
  auto gcs=std::make_shared<putgd::GcsProvider>(credentials);providers.add(putgd::gcs::providerId,gcs);
  auto gdrive=std::make_shared<putgd::GDriveProvider>(credentials);providers.add(putgd::gdrive::providerId,gdrive);
+ auto dropbox=std::make_shared<putgd::DropboxProvider>(credentials);providers.add(putgd::dropbox::providerId,dropbox);
  auto webdav=std::make_shared<putgd::DavProvider>(credentials,putgd::dav::webdavId);providers.add(putgd::dav::webdavId,webdav);
  auto http=std::make_shared<putgd::HttpUploaderProvider>(credentials);providers.add(putgd::http::providerId,http);
  putgd::SettingsService settings(locations.configPath(),[&providers](const auto& id,const auto& value) {return providers.validate(id,value);},nullptr,[&providers](const auto& id,const auto& value){return providers.validateCredentials(id,value);},[&providers](const auto& id,const auto& value){return providers.validateStored(id,value);});
@@ -303,6 +305,28 @@ int main(int argc,char* argv[]) {
   const auto matched=putgd::Settings::profileForDestination(dest.toJson(),profiles);
   if(matched.isEmpty())return std::nullopt;
   return putgd::GDriveProvider::ResolvedCredential{matched["id"].toString(),matched["credentials"].toObject()};
+ });
+ auto dropboxProfilesMutex=std::make_shared<std::mutex>();
+ auto dropboxProfiles=std::make_shared<QJsonArray>();
+ auto syncDropboxProfiles=[&settings,dropboxProfilesMutex,dropboxProfiles]{
+  QJsonArray next;
+  for(const auto& entry:settings.snapshot().document["profiles"].toArray())
+   if(entry.toObject()["provider"].toString()==putgd::dropbox::providerId)
+    next.append(entry.toObject());
+  std::lock_guard lock(*dropboxProfilesMutex);
+  *dropboxProfiles=std::move(next);
+ };
+ syncDropboxProfiles();
+ QObject::connect(&settings,&putgd::SettingsService::accepted,&settings,[syncDropboxProfiles](const QString&){syncDropboxProfiles();});
+ dropbox->setCurrentReferenceLookup([dropboxProfilesMutex,dropboxProfiles](const putgd::Destination& dest) -> std::optional<putgd::DropboxProvider::ResolvedCredential> {
+  QJsonArray profiles;
+  {
+   std::lock_guard lock(*dropboxProfilesMutex);
+   profiles=*dropboxProfiles;
+  }
+  const auto matched=putgd::Settings::profileForDestination(dest.toJson(),profiles);
+  if(matched.isEmpty())return std::nullopt;
+  return putgd::DropboxProvider::ResolvedCredential{matched["id"].toString(),matched["credentials"].toObject()};
  });
  std::unique_ptr<putgd::SourceAdapter> source;
  std::function<void()> bindSource;
@@ -494,7 +518,7 @@ int main(int argc,char* argv[]) {
  // uploads found, kept in the data folder so Settings shows it after a restart.
  putgd::DestinationStatus destinationStatus(dataRoot+"/destination-status.json",settings);
  // The destinations whose keys a session-mode check would outlive: the ones SetupService stores keys for.
- destinationStatus.setUsesCredentials([](const QJsonObject& profile){QStringList names;return putgd::SetupService::storesKeys(profile)||profile["provider"]==putgd::gcs::providerId||profile["provider"]==putgd::gdrive::providerId||(!putgd::http::namedCredentials(profile,{},&names)&&!names.isEmpty());});
+ destinationStatus.setUsesCredentials([](const QJsonObject& profile){QStringList names;return putgd::SetupService::storesKeys(profile)||profile["provider"]==putgd::gcs::providerId||profile["provider"]==putgd::gdrive::providerId||profile["provider"]==putgd::dropbox::providerId||(!putgd::http::namedCredentials(profile,{},&names)&&!names.isEmpty());});
  // #2118: an SFTP destination's checks are the session's only while the session holds its password or passphrase.
  destinationStatus.setHoldsSessionSecret([&credentials](const QString& profileId,const QJsonObject& profile){
   const auto held=credentials.cached(profileId,profile["credentials"].toObject());
@@ -671,6 +695,84 @@ int main(int argc,char* argv[]) {
    });
    return;
   }
+  if(destination.providerId==putgd::dropbox::providerId){
+   const auto current=[&settings](const putgd::Destination& d){
+    const auto p=settings.snapshot().profiles.value(d.profileId);
+    const auto s=p["settings"].toObject();
+    return p["provider"]==d.providerId&&s["apiUrl"]==d.settings["apiUrl"]&&p["credentials"].toObject()==d.credentialReference;
+   };
+   const putgd::DropboxProvider::SharedGrantCheck sharesGrant=[&settings,&credentials](const QString& profileId,const QString& accountId,const QString& appKey){
+    const auto profiles=settings.snapshot().profiles;
+    for(auto it=profiles.cbegin();it!=profiles.cend();++it){
+     if(it.key()==profileId||it.value()["provider"]!=putgd::dropbox::providerId)continue;
+     const QString savedAccount=it.value()["settings"].toObject()["accountId"].toString();
+     const auto otherCred=credentials.cached(it.key(),it.value()["credentials"].toObject());
+     if(accountId.isEmpty()){
+      if(otherCred){
+       const auto otherSession=putgd::dropbox::parseOAuthSessionJson(otherCred->values.value(putgd::dropbox::oauthSessionKey()));
+       if(otherSession&&(appKey.isEmpty()||otherSession->appKey==appKey))return true;
+       continue;
+      }
+      if(!savedAccount.isEmpty())return true;
+      continue;
+     }
+     if(otherCred){
+      const auto otherSession=putgd::dropbox::parseOAuthSessionJson(otherCred->values.value(putgd::dropbox::oauthSessionKey()));
+      if(otherSession){
+       if(otherSession->accountId==accountId&&(appKey.isEmpty()||otherSession->appKey==appKey))return true;
+       continue;
+      }
+      if(savedAccount==accountId)return true;
+      continue;
+     }
+     if(savedAccount==accountId)return true;
+    }
+    return false;
+   };
+   const putgd::DropboxProvider::SharedReferenceCheck sharesReference=[&settings](const QString& profileId,const QJsonObject& ref){
+    if(ref["mode"].toString()!="keychain"||ref["reference"].toString().isEmpty())return false;
+    const auto target=ref["reference"].toString();
+    const auto profiles=settings.snapshot().profiles;
+    for(auto it=profiles.cbegin();it!=profiles.cend();++it){
+     if(it.key()==profileId)continue;
+     const auto otherRef=it.value()["credentials"].toObject();
+     if(otherRef["mode"].toString()=="keychain"&&otherRef["reference"].toString()==target)return true;
+    }
+    return false;
+   };
+   const putgd::DropboxProvider::DetachReference detachReference=[&settings,expectedApiUrl=destination.settings["apiUrl"]](const QString& profileId,const QJsonObject& expectedRef,const QJsonObject& newRef) -> putgd::Result {
+    auto doc=settings.document();
+    const auto rev=settings.revision();
+    if(auto err=putgd::DropboxProvider::detachProfileInDocument(doc,profileId,expectedRef,expectedApiUrl,newRef))return {err,false,false};
+    return settings.save(doc,rev);
+   };
+   const putgd::DropboxProvider::Background background=[&operations](auto work,auto done){operations.background(std::move(work),std::move(done));};
+   if(kind!="testDestination"){
+    dropbox->setup(kind,destination,input,background,std::move(reply),std::move(event),setup.cancellation(destination.profileId,kind),current,sharesGrant,sharesReference,detachReference);
+    return;
+   }
+   if(!operations.destinationTestsReady()){auto error=operations.notReadyError();error.details["notAttempted"]=true;reply(error,{});return;}
+   const auto path=dataRoot+"/destination-tests/"+QUuid::createUuid().toString(QUuid::WithoutBraces)+".json";
+   auto trail=std::make_shared<putgd::DestinationTestTrail>();
+   auto checkpoint=[path,trail](const QJsonObject& data,std::function<void(putgd::Error)> ack){
+    const auto written=putgd::dropbox::redactSensitiveTestFields(QJsonValue(putgd::withoutSignedTestLinks(data))).toObject();
+    auto error=checkpointFile(path,written);if(!error)trail->record(written);ack(error);
+   };
+   const auto cancellation=setup.cancellation(destination.profileId,QStringLiteral("testDestination"));
+   operations.background([dropbox,destination,checkpoint,cancellation](putgd::Error& error){
+    QJsonObject out;dropbox->testDestination(destination,checkpoint,[&](QJsonObject result,putgd::Error e){out=result;error=e;},cancellation);return out;
+   },[path,trail,cancellation,reply=std::move(reply)](putgd::Error error,QJsonObject result){
+    result=trail->completed(result);
+    auto journalError=checkpointFile(path,putgd::dropbox::redactSensitiveTestFields(QJsonValue(putgd::withoutSignedTestLinks({{"schemaVersion",1},{"phase","finished"},{"result",result},{"error",error.toJson()}}))).toObject());
+    if(!error&&journalError)error=journalError;
+    if(!error&&(cancellation&&cancellation->load()))
+     error={"cancelled","The destination test was cancelled before every check finished.",{}};
+    if(!error&&(!result["publicReachable"].toBool()||!QStringList{"removed","missing"}.contains(result["cleanupStatus"].toString())||result["shareCleanupStatus"].toString()==QLatin1String("unconfirmed")))
+     error={"destination_test_incomplete","The test file may not be reachable or may still be in your Dropbox App folder. Check Dropbox and test again.",{}};
+    reply(error,result);
+   });
+   return;
+  }
   if(destination.providerId!="proton-drive"){reply({"setup_unsupported","This provider has no account setup",{}},{});return;}
   const auto method=kind=="connectAccount"?QString("connect"):kind=="storeSharePassword"?QString("storeSharePassword"):kind;
   operations.background([proton,method,destination,input,event](putgd::Error& error){return proton->setup(method,destination,input,error,event);},std::move(reply));
@@ -705,7 +807,7 @@ int main(int argc,char* argv[]) {
    const auto cached=credentials.cached(putgd::encryptPassphraseId(profileId),reference);
    return cached?cached->values.value("passphrase"):QString();
   });
- setup.setNamedCredentials([](const QJsonObject& profile,const QMap<QString,QString>& values,QStringList* names){return profile["provider"]==putgd::sftp::providerId?putgd::sftp::namedCredentials(profile,values,names):profile["provider"]==putgd::gcs::providerId?putgd::gcs::namedCredentials(profile,values,names):profile["provider"]==putgd::gdrive::providerId?putgd::gdrive::namedCredentials(profile,values,names):putgd::http::namedCredentials(profile,values,names);});
+ setup.setNamedCredentials([](const QJsonObject& profile,const QMap<QString,QString>& values,QStringList* names){return profile["provider"]==putgd::sftp::providerId?putgd::sftp::namedCredentials(profile,values,names):profile["provider"]==putgd::gcs::providerId?putgd::gcs::namedCredentials(profile,values,names):profile["provider"]==putgd::gdrive::providerId?putgd::gdrive::namedCredentials(profile,values,names):profile["provider"]==putgd::dropbox::providerId?putgd::dropbox::namedCredentials(profile,values,names):putgd::http::namedCredentials(profile,values,names);});
  setup.setCredentialBinding([](const QJsonObject& profile){const auto provider=profile["provider"].toString();return putgd::dav::isDav(provider)?putgd::dav::binding(profile["settings"].toObject(),provider):QString();});
  server.setSetupService(&setup);
  server.setUploaderImport([&settings,&credentials](const QJsonObject& params,putgd::JsonReply reply){putgd::http::importUploaderFile(settings,credentials,params,std::move(reply));});
@@ -1040,7 +1142,7 @@ int main(int argc,char* argv[]) {
 #endif
  }
  // A quit that did not come through quitApplication (a signal) stops deletions here.
- QObject::connect(&app,&QCoreApplication::aboutToQuit,&operations,[&]{history.stopDeletions();proton->shutdown();sftp->shutdown();gcs->shutdown();gdrive->shutdown();operations.shutdown();errorLog.flush();});
+ QObject::connect(&app,&QCoreApplication::aboutToQuit,&operations,[&]{history.stopDeletions();proton->shutdown();sftp->shutdown();gcs->shutdown();gdrive->shutdown();dropbox->shutdown();operations.shutdown();errorLog.flush();});
  const int status=app.exec();
  putgd::logging::info(putgd::logApp(),"Resident stopped",{{"exitCode",status}});
 #ifdef Q_OS_LINUX
