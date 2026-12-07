@@ -22,6 +22,7 @@
 #include <QString>
 #include <QStringList>
 #include <cstdlib>
+#include <sched.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -178,6 +179,14 @@ int main(int argc,char** argv){
    }
   }
   paddleBackend=std::make_unique<PaddleEngine>(std::move(paddleOptions));
+  // Apply preferred hybrid-CPU affinity before spawning preWarm() so the
+  // detector thread pool inherits the performance-core mask (preserve the
+  // inherited mask when no preferred CPUs were selected).
+  if(!cpus.isEmpty()){
+   cpu_set_t set;CPU_ZERO(&set);
+   for(const int c:cpus)if(c>=0&&c<CPU_SETSIZE)CPU_SET(c,&set);
+   if(CPU_COUNT(&set)>0)(void)::sched_setaffinity(0,sizeof set,&set);
+  }
   paddleBackend->preWarm();
  }
  const textjob::Engine engine=[&](const textjob::InputImage& image,const textjob::Options& options,const QStringList&,TextResult& result)->textjob::ChildFailure {

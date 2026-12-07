@@ -138,6 +138,46 @@ class Run(unittest.TestCase):
     def test_a_seed_never_becomes_a_path_and_two_seeds_never_share_a_name(self):
         for seed in ('../../etc/x', '/abs', 'lab/a'):
             self.assertRegex(fuzz.safe_name(seed), r'^[A-Za-z0-9_][A-Za-z0-9_.-]*$')
+
+    def test_campaign_identity_allows_compatible_resume_and_refuses_engine_or_model_mismatch(self):
+        import types
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            out = root / 'results'
+            out.mkdir()
+            bjson = root / 'build.json'
+            bjson.write_text('{"version":"1"}\n')
+            mdir1 = root / 'model1'
+            mdir1.mkdir()
+            (mdir1 / 'rec.onnx').write_bytes(b'v6-tiny')
+            mdir2 = root / 'model2'
+            mdir2.mkdir()
+            (mdir2 / 'rec.onnx').write_bytes(b'v5-en')
+
+            def make_args(engine=None, model_dir=None, detect=False):
+                return types.SimpleNamespace(engine=engine, model_dir=model_dir, build_json=str(bjson),
+                                             data=[], detect=detect, oracle_only=False)
+
+            # First write succeeds, identical resume succeeds.
+            id_paddle = fuzz.campaign_identity(make_args('paddle', str(mdir1)))
+            fuzz.ensure_campaign_identity(out, id_paddle)
+            fuzz.ensure_campaign_identity(out, fuzz.campaign_identity(make_args('paddle', str(mdir1))))
+
+            # Different engine, different model dir, or mutated model bytes are refused.
+            with self.assertRaises(SystemExit):
+                fuzz.ensure_campaign_identity(out, fuzz.campaign_identity(make_args(None, None)))
+            with self.assertRaises(SystemExit):
+                fuzz.ensure_campaign_identity(out, fuzz.campaign_identity(make_args('paddle', str(mdir2))))
+            (mdir1 / 'rec.onnx').write_bytes(b'mutated')
+            with self.assertRaises(SystemExit):
+                fuzz.ensure_campaign_identity(out, fuzz.campaign_identity(make_args('paddle', str(mdir1))))
+
+            # Legacy output dir containing shards but no campaign.json is also refused.
+            legacy = root / 'legacy'
+            legacy.mkdir()
+            (legacy / 'shard-0000.jsonl').write_text('{}\n')
+            with self.assertRaises(SystemExit):
+                fuzz.ensure_campaign_identity(legacy, id_paddle)
         self.assertEqual(fuzz.safe_name('a1'), 'a1')
         self.assertNotEqual(fuzz.safe_name('lab/a'), fuzz.safe_name('lab_a'))
 

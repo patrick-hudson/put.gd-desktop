@@ -1,6 +1,7 @@
 // Pinned PP-OCRv6 Tiny model pack metadata, path safety, integrity
 // inspection and removal (#2364).
 #include "core/PaddleModel.h"
+#include "core/TextJobProtocol.h"
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -394,6 +395,46 @@ private slots:
   QVERIFY2(paddleModel::remove(dir, err, &existed, v6Pack), qPrintable(err.code + ": " + err.message));
   QVERIFY(existed);
   QVERIFY(!QFileInfo::exists(dir));
+
+  // Sol Round 1 #1: Retired filenames (ppocrv5_en_dict.txt) MUST be refused as
+  // unexpected whenever the directory does NOT carry a validated retired-pack
+  // owner sentinel (missing sentinel, foreign sentinel, or current v6 sentinel).
+  for (const auto& [caseName, sentinelBody] : QList<QPair<QString, QByteArray>>{
+           {QStringLiteral("missing-sentinel"), QByteArray()},
+           {QStringLiteral("foreign-sentinel"), QByteArray("third-party-pack\n")},
+           {QStringLiteral("current-v6-sentinel"), QByteArray("ppocrv6-tiny\n")},
+       }) {
+   const auto badDir = root.filePath(QStringLiteral("neg-") + caseName);
+   QVERIFY(QDir().mkpath(badDir));
+   const auto retiredFile = QDir(badDir).filePath("ppocrv5_en_dict.txt");
+   writeFile(retiredFile, QByteArray("user-owned-file-with-same-name\n"));
+   if (!sentinelBody.isEmpty()) {
+    writeFile(QDir(badDir).filePath(QString::fromLatin1(paddleModel::ownerSentinel)), sentinelBody);
+   }
+   const auto badInspect = paddleModel::inspect(badDir, false, v6Pack);
+   QVERIFY2(badInspect.error != QStringLiteral("outdated_pack"), qPrintable(caseName));
+   Error rmErr;
+   QVERIFY2(!paddleModel::remove(badDir, rmErr, nullptr, v6Pack), qPrintable(caseName));
+   QCOMPARE(rmErr.code, QStringLiteral("ocr_model_unsafe"));
+   QVERIFY2(QFileInfo::exists(retiredFile), qPrintable(caseName));
+  }
+
+  // Sol Round 1 #5: Uzbek (missing U+02BB/U+02BC + Cyrillic script) and
+  // script-bearing Cyrillic/Traditional-Chinese locales are never classified as covered.
+  QVERIFY(!v6Pack.languages.contains(QStringLiteral("uzb")));
+  QVERIFY(textjob::paddleAutomaticLanguages(QStringLiteral("uz_UZ")).uncoveredLocale);
+  QVERIFY(textjob::paddleAutomaticLanguages(QStringLiteral("uz_UZ@cyrillic")).uncoveredLocale);
+  QVERIFY(textjob::paddleAutomaticLanguages(QStringLiteral("uz_Cyrl_UZ")).uncoveredLocale);
+  QVERIFY(textjob::paddleAutomaticLanguages(QStringLiteral("de_DE@cyrillic")).uncoveredLocale);
+  QVERIFY(textjob::paddleAutomaticLanguages(QStringLiteral("zh_Hant_TW")).uncoveredLocale);
+  QVERIFY(textjob::paddleAutomaticLanguages(QStringLiteral("zh_HK")).uncoveredLocale);
+  // Covered locales with neutral modifiers or Simplified Chinese script stay covered.
+  QVERIFY(!textjob::paddleAutomaticLanguages(QStringLiteral("de_DE@euro")).uncoveredLocale);
+  QCOMPARE(textjob::paddleAutomaticLanguages(QStringLiteral("de_DE@euro")).languages,
+           QStringList({QStringLiteral("deu"), QStringLiteral("eng")}));
+  QVERIFY(!textjob::paddleAutomaticLanguages(QStringLiteral("zh_CN")).uncoveredLocale);
+  QVERIFY(!textjob::paddleAutomaticLanguages(QStringLiteral("zh_SG")).uncoveredLocale);
+  QVERIFY(!textjob::paddleAutomaticLanguages(QStringLiteral("zh_Hans_HK")).uncoveredLocale);
  }
 };
 

@@ -724,6 +724,52 @@ private slots:
   PUTGD_TRY_VERIFY(!delCorrupt->isVisible());
   QVERIFY(action->isEnabled());
   fixture.server.setOcrModelService(nullptr);
+
+  // Sol Round 1 #4: When PaddleOCR is selected on a system where Tesseract ONLY
+  // has English installed, Paddle-covered languages (deu, chi_sim, fra) MUST be
+  // selectable in the language dropdown and NOT flagged as "(not installed)",
+  // while an uncovered saved language (rus) is flagged "(not covered)" with the
+  // Paddle language note.
+  auto* paddleLang1=window.findChild<QComboBox*>("textRecognitionLanguage1");QVERIFY(paddleLang1);
+  fixture.server.setUiDiagnostics([&]{
+   auto diag=fixture.session.diagnostics();
+   auto caps=diag["capabilities"].toObject();
+   auto text=caps["text"].toObject();
+   text["engine"]="paddle";
+   text["languages"]=QJsonArray{QJsonObject{{"id","eng"},{"kind","system"},{"bytes",4113088}}};
+   text["paddle"]=QJsonObject{
+    {"available",true},
+    {"ort",QJsonObject{{"available",true},{"version","1.26.0"}}},
+    {"model",QJsonObject{{"state","installed"},{"installed",true},{"verified",true},{"totalBytes",6310176}}},
+    {"download",QJsonObject{{"running",false},{"state","installed"}}},
+    {"pack",v6Pack},
+   };
+   caps["text"]=text;
+   diag["capabilities"]=caps;
+   return diag;
+  });
+  fixture.session.refreshSnapshot();
+  PUTGD_TRY_VERIFY(paddleLang1->findData(QStringLiteral("chi_sim"))>=0&&paddleLang1->findData(QStringLiteral("deu"))>=0);
+  QVERIFY(!paddleLang1->itemText(paddleLang1->findData(QStringLiteral("deu"))).contains("not installed"));
+  QVERIFY(!paddleLang1->itemText(paddleLang1->findData(QStringLiteral("chi_sim"))).contains("not installed"));
+  // Selecting German (deu) works cleanly, saves automatically, and shows no uncovered-language warning.
+  paddleLang1->setCurrentIndex(paddleLang1->findData(QStringLiteral("deu")));
+  PUTGD_TRY_VERIFY(Settings::fromValidated(service.document()).textRecognitionLanguages==QStringList{QStringLiteral("deu")});
+  QVERIFY(!langNote->isVisible());
+  // Saving an uncovered language (rus) keeps it chosen as "(not covered)" and shows the note.
+  {
+   auto doc=service.document();
+   auto prefs=doc["preferences"].toObject();
+   prefs["textRecognitionEngine"]="paddle";
+   prefs["textRecognitionLanguages"]=QJsonArray{"rus","eng"};
+   doc["preferences"]=prefs;
+   QVERIFY(service.save(doc,service.revision()));
+  }
+  fixture.session.refreshSnapshot();
+  PUTGD_TRY_VERIFY(paddleLang1->currentData()==QStringLiteral("rus")&&langNote->isVisible());
+  QVERIFY(paddleLang1->currentText().contains("not covered"));
+  QVERIFY(!paddleLang1->currentText().contains("not installed"));
+  QVERIFY(langNote->text().contains("Russian (rus)"));
  }
 };
 QTEST_MAIN(SettingsGui)

@@ -381,37 +381,87 @@ QList<Language> installedLanguages(const QList<DataDirectory>& directories){
  return languages;
 }
 QString languageForLocale(const QString& locale){
- const auto name=locale.section('.',0,0).section('@',0,0);const auto language=name.section('_',0,0).toLower(),territory=name.section('_',1,1).toUpper();
- if(language=="zh")return territory=="TW"||territory=="HK"||territory=="MO"?QStringLiteral("chi_tra"):QStringLiteral("chi_sim");
+ auto name=locale.section('.',0,0).section('@',0,0);name.replace(QLatin1Char('-'),QLatin1Char('_'));
+ const auto parts=name.split(QLatin1Char('_'),Qt::SkipEmptyParts);
+ const auto language=parts.value(0).toLower(),second=parts.value(1).toUpper(),third=parts.value(2).toUpper();
+ if(language=="zh"){
+  if(second=="HANT")return QStringLiteral("chi_tra");
+  if(second=="HANS")return QStringLiteral("chi_sim");
+  const auto& territory=second.size()==2?second:third;
+  return territory=="TW"||territory=="HK"||territory=="MO"?QStringLiteral("chi_tra"):QStringLiteral("chi_sim");
+ }
  for(const auto& tongue:tongues)if(language==QLatin1String(tongue.locale))return QString::fromLatin1(tongue.language);
  return {};
 }
 PaddleAutomaticLanguages paddleAutomaticLanguages(const QString& locale){
  PaddleAutomaticLanguages out;
- const auto cleaned=locale.section('.',0,0).section('@',0,0).trimmed();
- const auto base=cleaned.section('_',0,0).section('-',0,0).toLower();
- if(base.isEmpty()||base==QLatin1String("c")||base==QLatin1String("posix")||base==QLatin1String("en")||base==QLatin1String("eng")){
+ const auto trimmed=locale.trimmed();
+ const auto modifier=trimmed.contains('@')?trimmed.section('@',1).section('.',0,0).trimmed().toLower():QString{};
+ auto cleaned=trimmed.section('@',0,0).section('.',0,0).trimmed();
+ cleaned.replace(QLatin1Char('-'),QLatin1Char('_'));
+ const auto parts=cleaned.split(QLatin1Char('_'),Qt::SkipEmptyParts);
+ const auto base=parts.isEmpty()?QString{}:parts.first().toLower();
+ if(base.isEmpty()||base==QLatin1String("c")||base==QLatin1String("posix")){
   out.languages={QStringLiteral("eng")};
   return out;
  }
- const auto mapped=languageForLocale(cleaned);
- if(mapped==QLatin1String("eng")){
-  out.languages={QStringLiteral("eng")};
-  return out;
+ // Preserve script-bearing subtags (ISO 15924, 4 letters like Cyrl/Arab/Hant)
+ // and POSIX @modifiers (e.g. @cyrillic, @arabic) so a non-Latin or
+ // Traditional-Chinese variant of a language is never misclassified as covered
+ // by PP-OCRv6 Tiny (Sol Round 1 #5).
+ QString explicitScript;
+ for(qsizetype i=1;i<parts.size();++i){
+  if(parts[i].size()==4&&std::all_of(parts[i].begin(),parts[i].end(),[](QChar c){return c.isLetter();})){
+   explicitScript=parts[i].toLower();
+   break;
+  }
  }
- if(!mapped.isEmpty()&&paddleManifest::supportsLanguage(mapped.toLatin1().constData())){
-  out.languages={mapped,QStringLiteral("eng")};
-  return out;
+ const bool uncoveredModifier=modifier==QLatin1String("cyrillic")||modifier==QLatin1String("arabic")||
+                              modifier==QLatin1String("hebrew")||modifier==QLatin1String("greek")||
+                              modifier==QLatin1String("devanagari")||modifier==QLatin1String("hangul")||
+                              modifier==QLatin1String("kana")||modifier==QLatin1String("traditional")||
+                              modifier==QLatin1String("hant");
+ const bool uncoveredScript=!explicitScript.isEmpty()&&explicitScript!=QLatin1String("latn")&&
+                            !(base==QLatin1String("zh")&&explicitScript==QLatin1String("hans"));
+ // For Chinese with an explicit script subtag (e.g. zh_Hant_TW or zh_Hans_HK),
+ // let the explicit script decide between chi_tra and chi_sim.
+ QString mapped;
+ if(base==QLatin1String("zh")&&explicitScript==QLatin1String("hant")){
+  mapped=QStringLiteral("chi_tra");
+ }else if(base==QLatin1String("zh")&&explicitScript==QLatin1String("hans")){
+  mapped=QStringLiteral("chi_sim");
+ }else{
+  mapped=languageForLocale(cleaned);
+ }
+ if(!uncoveredModifier&&!uncoveredScript){
+  if(base==QLatin1String("en")||base==QLatin1String("eng")||mapped==QLatin1String("eng")){
+   out.languages={QStringLiteral("eng")};
+   return out;
+  }
+  if(!mapped.isEmpty()&&paddleManifest::supportsLanguage(mapped.toLatin1().constData())){
+   out.languages={mapped,QStringLiteral("eng")};
+   return out;
+  }
  }
  out.uncoveredLocale=true;
- if(!mapped.isEmpty()){
+ if(!mapped.isEmpty()&&!uncoveredModifier&&!uncoveredScript){
   out.uncoveredId=mapped;
   const auto lang=QLocale::codeToLanguage(mapped.section('_',0,0));
   out.uncoveredLabel=(lang==QLocale::AnyLanguage||lang==QLocale::C)?mapped:(QLocale::languageToString(lang)+QStringLiteral(" (")+mapped+QLatin1Char(')'));
- }else{
+ }else if(!uncoveredModifier&&!uncoveredScript){
   out.uncoveredId=validLanguage(base)?base:QStringLiteral("und");
   const auto lang=QLocale::codeToLanguage(base);
   out.uncoveredLabel=(lang==QLocale::AnyLanguage||lang==QLocale::C)?cleaned:QLocale::languageToString(lang);
+ }else{
+  // When an uncovered script/modifier overrides a normally-covered base
+  // language (e.g. uz_Cyrl_UZ, sr_Cyrl, az_AZ@cyrillic), use a non-covered
+  // identifier so PaddleEngine always reports it in languagesSkipped.
+  if(!mapped.isEmpty()&&!paddleManifest::supportsLanguage(mapped.toLatin1().constData())){
+   out.uncoveredId=mapped;
+  }else{
+   out.uncoveredId=QStringLiteral("und");
+  }
+  out.uncoveredLabel=trimmed.isEmpty()?QStringLiteral("und"):trimmed;
  }
  out.languages={out.uncoveredId,QStringLiteral("eng")};
  return out;

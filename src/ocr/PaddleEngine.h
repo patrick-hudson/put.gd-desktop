@@ -6,6 +6,7 @@
 #include <QSize>
 #include <QString>
 #include <QStringList>
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <thread>
@@ -243,12 +244,13 @@ public:
 
 private:
  struct WarmState;
- void joinWarm();
- std::unique_ptr<WarmState> prepareWarmState();
+ void joinWarm(bool cancel = false);
+ std::unique_ptr<WarmState> prepareWarmState(const std::atomic<bool>* cancel);
 
  PaddleOptions options_;
  std::unique_ptr<WarmState> warmState_;
  std::thread warmThread_;
+ std::atomic<bool> warmCancel_{false};
  bool warmStarted_ = false;
 };
 

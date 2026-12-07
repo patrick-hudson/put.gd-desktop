@@ -177,17 +177,16 @@ bool verifyFdPath(int fd, const QString& walkPath, const QString& normPath, cons
  return true;
 }
 
-QSet<QString> allowedPackNames(const Pack& pack, bool includeParts) {
+QSet<QString> allowedPackNames(const Pack& pack, bool includeParts, bool allowRetired) {
  QSet<QString> names;
  names.insert(QString::fromLatin1(ownerSentinel));
  for (const auto& f : pack.files) {
   names.insert(f.fileName);
   if (includeParts) names.insert(f.fileName + QStringLiteral(".part"));
  }
- // Allow clean atomic upgrade, deletion and stale-stage cleanup of retired
- // put.gd-owned packs (e.g. PP-OCRv5 Mobile EN -> PP-OCRv6 Tiny) without
- // relaxing unexpected-file protection for arbitrary user files.
- if (pack.id == QLatin1String(paddleManifest::packId)) {
+ // Only allow retired pack filenames when the target directory itself carries
+ // a validated retired-pack owner sentinel (Sol Round 1 #1).
+ if (allowRetired && pack.id == QLatin1String(paddleManifest::packId)) {
   for (std::size_t i = 0; i < paddleManifest::retiredFileNameCount; ++i) {
    const QString retired = QString::fromLatin1(paddleManifest::retiredFileNames[i]);
    names.insert(retired);
@@ -245,17 +244,29 @@ bool isRetiredPackId(const QByteArray& id) {
  return false;
 }
 
-bool verifyOwnerSentinel(int dirFd, const Pack& pack) {
+bool verifyOwnerSentinel(int dirFd, const Pack& pack, bool* outRetiredOwner = nullptr) {
+ if (outRetiredOwner) *outRetiredOwner = false;
  QByteArray content;
  if (!readOwnerSentinelId(dirFd, content)) return false;
  if (content == pack.id.toUtf8()) return true;
- return pack.id == QLatin1String(paddleManifest::packId) && isRetiredPackId(content);
+ if (pack.id == QLatin1String(paddleManifest::packId) && isRetiredPackId(content)) {
+  if (outRetiredOwner) *outRetiredOwner = true;
+  return true;
+ }
+ return false;
+}
+
+bool isRetiredOwnedDir(int dirFd, const Pack& pack) {
+ bool retired = false;
+ return verifyOwnerSentinel(dirFd, pack, &retired) && retired;
 }
 
 // Safely remove ONLY manifest-owned files (and optional `.part` files + owner
 // sentinel) inside an owned staging/pack directory, refusing if anything else
 // is present. When `requireSentinel` is true (Sol S4), also requires a valid
-// `.putgd-pack-owner` file matching `pack.id`. Never recurses into subdirectories.
+// `.putgd-pack-owner` file matching `pack.id` (or a retired pack ID for the
+// default pack). Retired filenames are permitted ONLY when the directory's own
+// validated sentinel identifies a retired pack. Never recurses into subdirectories.
 bool removeOwnedPackDirAt(int parentFd, const QString& dirName, const Pack& pack, bool allowParts, bool requireSentinel, QString* unexpectedOut = nullptr) {
  const QByteArray encoded = QFile::encodeName(dirName);
  struct stat lst{};
@@ -269,9 +280,11 @@ bool removeOwnedPackDirAt(int parentFd, const QString& dirName, const Pack& pack
  struct stat st{};
  if (::fstat(dirFd.fd, &st) != 0 || !S_ISDIR(st.st_mode) || !ownedAndPrivate(st)) return false;
 
- if (requireSentinel && !verifyOwnerSentinel(dirFd.fd, pack)) return false;
+ bool retiredOwner = false;
+ const bool hasValidSentinel = verifyOwnerSentinel(dirFd.fd, pack, &retiredOwner);
+ if (requireSentinel && !hasValidSentinel) return false;
 
- const QSet<QString> allowed = allowedPackNames(pack, allowParts);
+ const QSet<QString> allowed = allowedPackNames(pack, allowParts, retiredOwner);
  QStringList toUnlink;
  const int dupFd = ::dup(dirFd.fd);
  if (dupFd < 0) return false;
@@ -817,7 +830,8 @@ bool directoryHasOnlyPackFiles(int dirFd, const Pack& pack, QString* unexpected)
   if (unexpected) *unexpected = QStringLiteral("<ownership>");
   return false;
  }
- const QSet<QString> allowed = allowedPackNames(pack, false);
+ const bool retiredOwner = isRetiredOwnedDir(dirFd, pack);
+ const QSet<QString> allowed = allowedPackNames(pack, false, retiredOwner);
  const int dupFd = ::dup(dirFd);
  if (dupFd < 0) return false;
  DIR* dir = ::fdopendir(dupFd);

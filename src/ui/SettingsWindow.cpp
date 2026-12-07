@@ -2114,10 +2114,24 @@ void SettingsWindow::showTextLanguages(){
  textCapabilities_=settings_.diagnostics()["capabilities"].toObject()["text"].toObject();
  QList<textjob::Language> installed;for(const auto& value:textCapabilities_["languages"].toArray()){const auto language=value.toObject();installed.append({language["id"].toString(),language["kind"].toString(),{},language["bytes"].toInteger()});}
  const bool isPaddle=textEngine_&&textEngine_->currentData()==QLatin1String("paddle");
+ QStringList paddleLanguages;
+ if(isPaddle){
+  const auto packLangs=textCapabilities_["paddle"].toObject()["pack"].toObject()["languages"].toArray();
+  if(!packLangs.isEmpty()){
+   for(const auto& entry:packLangs)if(entry.isString())paddleLanguages.append(entry.toString());
+  }else{
+   paddleLanguages=paddleModel::defaultPack().languages;
+  }
+  paddleLanguages.removeDuplicates();
+  std::sort(paddleLanguages.begin(),paddleLanguages.end());
+ }
  const QString locale=localeOverride_.isEmpty()?QLocale::system().name():localeOverride_;
  // "German (deu)"; the identifier alone when Qt does not know the code.
  const auto name=[](const QString& id){const auto language=QLocale::codeToLanguage(id.section('_',0,0));return language==QLocale::AnyLanguage||language==QLocale::C?id:QLocale::languageToString(language)+" ("+id+")";};
- const auto listed=[&installed](const QString& id){return std::any_of(installed.begin(),installed.end(),[&](const textjob::Language& language){return language.id==id;});};
+ const auto listed=[&](const QString& id){
+  if(isPaddle)return paddleLanguages.contains(id);
+  return std::any_of(installed.begin(),installed.end(),[&](const textjob::Language& language){return language.id==id;});
+ };
  QStringList automatic;
  if(isPaddle){
   // PaddleOCR covers English, Simplified Chinese, and Latin-script languages;
@@ -2135,9 +2149,17 @@ void SettingsWindow::showTextLanguages(){
  for(qsizetype i=0;i<textLanguages_.size();++i){
   auto* combo=textLanguages_[i];const QSignalBlocker block(combo);combo->clear();
   combo->addItem(i==0?"Automatic: "+automatic.join(", then "):QString("None"),QString());
-  for(const auto& language:std::as_const(installed))combo->addItem(name(language.id),language.id);
-  // A saved language whose data went away stays chosen, and says so.
-  const auto chosen=saved.value(i);if(!chosen.isEmpty()&&!listed(chosen)){combo->addItem(name(chosen)+" (not installed)",chosen);missing<<name(chosen);}
+  if(isPaddle){
+   for(const auto& id:std::as_const(paddleLanguages))combo->addItem(name(id),id);
+  }else{
+   for(const auto& language:std::as_const(installed))combo->addItem(name(language.id),language.id);
+  }
+  // A saved language not available in the selected engine stays chosen, and says so.
+  const auto chosen=saved.value(i);
+  if(!chosen.isEmpty()&&!listed(chosen)){
+   combo->addItem(name(chosen)+(isPaddle?QStringLiteral(" (not covered)"):QStringLiteral(" (not installed)")),chosen);
+   missing<<name(chosen);
+  }
   combo->setCurrentIndex(qMax(0,combo->findData(chosen)));combo->setEnabled(i==0||!saved.value(0).isEmpty());
  }
  const auto tesseractCaps=textCapabilities_.contains("tesseract")?textCapabilities_["tesseract"].toObject():QJsonObject{};
@@ -2275,7 +2297,10 @@ void SettingsWindow::showTextEngineStatus(){
  if(!automaticMode){
   for(auto* combo:std::as_const(textLanguages_)){
    const QString id=combo->currentData().toString();
-   if(!id.isEmpty()&&!coveredLanguages.contains(id))uncovered.append(combo->currentText());
+   if(!id.isEmpty()&&!coveredLanguages.contains(id)){
+    const auto language=QLocale::codeToLanguage(id.section('_',0,0));
+    uncovered.append(language==QLocale::AnyLanguage||language==QLocale::C?id:(QLocale::languageToString(language)+QStringLiteral(" (")+id+QLatin1Char(')')));
+   }
   }
  }
  if(isPaddle&&!uncovered.isEmpty()){

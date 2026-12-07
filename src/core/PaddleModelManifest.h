@@ -39,12 +39,13 @@ inline constexpr std::size_t retiredFileNameCount = sizeof(retiredFileNames) / s
 // alphabets are present in ASCII + Latin-1 + Latin Extended-A). Scripts absent
 // or incomplete in the dictionary (Cyrillic, Arabic, Hebrew, Greek prose,
 // Korean, Japanese kana, Indic/SE Asian, Traditional Chinese, Romanian comma-
-// below, Azerbaijani, Vietnamese) are intentionally excluded.
+// below, Azerbaijani, Uzbek U+02BB/U+02BC & Cyrillic, Vietnamese) are
+// intentionally excluded.
 inline constexpr const char* supportedLanguages[] = {
  "afr", "cat", "ces", "chi_sim", "cym", "dan", "deu", "eng", "est",
  "eus", "fin", "fra", "gle", "glg", "hrv", "hun", "ind", "isl", "ita",
  "lav", "lit", "mlt", "msa", "nld", "nor", "pol", "por", "slk", "slv",
- "spa", "sqi", "swa", "swe", "tur", "uzb",
+ "spa", "sqi", "swa", "swe", "tur",
 };
 inline constexpr std::size_t supportedLanguageCount = sizeof(supportedLanguages) / sizeof(supportedLanguages[0]);
 

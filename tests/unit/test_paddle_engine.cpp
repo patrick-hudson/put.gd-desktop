@@ -975,12 +975,59 @@ private slots:
    QVERIFY2(multiLangRes.error.isEmpty(), qPrintable(multiLangRes.error));
    QCOMPARE(multiLangRes.used, QStringList({QStringLiteral("chi_sim"), QStringLiteral("deu")}));
    QCOMPARE(multiLangRes.skipped, QStringList({QStringLiteral("rus")}));
+
+   // Sol Round 1 #2 & #3: Cooperative cancellation & deadline enforcement on
+   // preWarm(), rec preload, single-worker rec, and LPT worker pool.
+   {
+    PaddleOptions cancelOpts = sharedOpts;
+    cancelOpts.preloadRec = true;
+    PaddleEngine expiredEngine(cancelOpts);
+    expiredEngine.preWarm();
+    JobOptions expiredJob = multiJobOpts;
+    expiredJob.budgetMs = 1;
+    // Start clock 5 seconds in the past so budget is already expired on entry.
+    BackendInput expiredIn;
+    expiredIn.image = multiCanvas.greyView();
+    expiredIn.options = &expiredJob;
+    expiredIn.startedAt = std::chrono::steady_clock::now() - std::chrono::seconds(5);
+    const BackendOutput expiredOut = expiredEngine.recognize(expiredIn);
+    QVERIFY2(expiredOut.error.isEmpty(), qPrintable(expiredOut.error));
+    QVERIFY(expiredOut.truncated);
+   }
+   // Preload with broken rec model during valid det fails closed cleanly (never hangs/terminates).
+   {
+    const QString brokenRecDir = dir.filePath(QStringLiteral("broken-rec-preload"));
+    QVERIFY(QDir().mkpath(brokenRecDir));
+    QVERIFY(QFile::copy(sharedOpts.modelDir + "/det.onnx", brokenRecDir + "/det.onnx"));
+    QVERIFY(QFile::copy(sharedOpts.modelDir + "/ppocrv5_en_dict.txt", brokenRecDir + "/ppocrv5_en_dict.txt"));
+    {
+     QFile badRec(brokenRecDir + "/rec.onnx");
+     QVERIFY(badRec.open(QIODevice::WriteOnly));
+     badRec.write("corrupt-rec-onnx-bytes");
+    }
+    PaddleOptions badRecOpts = sharedOpts;
+    badRecOpts.modelDir = brokenRecDir;
+    badRecOpts.preloadRec = true;
+    PaddleEngine badRecEngine(badRecOpts);
+    const JobResult badRecRes = recognizeImage(multiCanvas.greyView(), multiJobOpts, &badRecEngine);
+    QCOMPARE(badRecRes.error, QStringLiteral("engine_unavailable"));
+   }
+   // Preload size restriction applies to single-tile jobs too when sharedRecMaxModelBytes == 0 (#8).
+   {
+    PaddleOptions noSharedOpts = sharedOpts;
+    noSharedOpts.sharedRecMaxModelBytes = 0;
+    noSharedOpts.preloadRec = true;
+    PaddleEngine noSharedEngine(noSharedOpts);
+    const JobResult noSharedRes = recognizeImage(multiCanvas.greyView(), multiJobOpts, &noSharedEngine);
+    QVERIFY2(noSharedRes.error.isEmpty(), qPrintable(noSharedRes.error));
+    QCOMPARE(noSharedRes.text, singleRes.text);
+   }
   }
  }
 
  void yamlDictionaryAndVectorizedCtcEdgeCases() {
   // YAML character_dict parser handles single/double quotes, escaped quotes,
-  // comments, unrelated sections, and preserves U+3000 ideographic space.
+  // comments, unrelated sections, inline comments, and preserves U+3000 ideographic space.
   const QByteArray yml =
       "Global:\n"
       "  model_name: PP-OCRv6_tiny_rec\n"
@@ -996,57 +1043,163 @@ private slots:
       "  - '\"'\n"
       "  - ''''\n"
       "  - \\\n"
-      "  - A\n"
+      "  - A # trailing comment\n"
+      "  - '#'\n"
       "  - \xe3\x80\x80\n"
       "  - \xe4\xb8\xad\n"
       "  - \"\\t\"\n"
       "OtherSection:\n"
       "  - ignored\n";
   const QStringList vocab = paddle::parseDictionaryYaml(yml);
-  QCOMPARE(vocab.size(), 9);
+  QCOMPARE(vocab.size(), 10);
   QCOMPARE(vocab[0], QString());
   QCOMPARE(vocab[1], QStringLiteral("!"));
   QCOMPARE(vocab[2], QStringLiteral("\""));
   QCOMPARE(vocab[3], QStringLiteral("'"));
   QCOMPARE(vocab[4], QStringLiteral("\\"));
   QCOMPARE(vocab[5], QStringLiteral("A"));
-  QCOMPARE(vocab[6], QString::fromUtf8("\xe3\x80\x80"));
-  QCOMPARE(vocab[7], QString::fromUtf8("\xe4\xb8\xad"));
-  QCOMPARE(vocab[8], QStringLiteral("\t"));
+  QCOMPARE(vocab[6], QStringLiteral("#"));
+  QCOMPARE(vocab[7], QString::fromUtf8("\xe3\x80\x80"));
+  QCOMPARE(vocab[8], QString::fromUtf8("\xe4\xb8\xad"));
+  QCOMPARE(vocab[9], QStringLiteral("\t"));
 
-  // Vectorized decodeCtcGreedy handles 6,906-class outputs, ties (lowest class wins),
-  // NaN at c=0 and c>0, +Inf/-Inf, and all-NaN rows identically to exact IEEE-754 rules.
+  // Sol Round 1 #7: Strict YAML parser fails closed on malformed syntax,
+  // unexpected lines, unclosed quotes, unsupported escapes, empty entries,
+  // and oversized dictionaries instead of silently shifting class indices.
+  for (const QByteArray& badYaml : QList<QByteArray>{
+           // Unexpected non-sequence line inside character_dict
+           "PostProcess:\n  character_dict:\n  - a\n    stray_key: 1\n  - b\n",
+           // Unclosed single quote
+           "PostProcess:\n  character_dict:\n  - 'a\n",
+           // Unclosed double quote
+           "PostProcess:\n  character_dict:\n  - \"a\n",
+           // Stray text after closing quote
+           "PostProcess:\n  character_dict:\n  - 'a' junk\n",
+           // Unsupported escape in double quotes
+           "PostProcess:\n  character_dict:\n  - \"\\q\"\n",
+           // Empty entry
+           "PostProcess:\n  character_dict:\n  - \"\"\n",
+           // Missing character_dict section
+           "PostProcess:\n  name: CTCLabelDecode\n",
+       }) {
+   QVERIFY2(paddle::parseDictionaryYaml(badYaml).isEmpty(), badYaml.constData());
+  }
+
+  // Sol Round 1 #10: Exact equivalence test between reference scalar CTC
+  // decoder and vectorized decodeCtcGreedy() across 6,906 classes — comparing
+  // emitted token strings, timestep spans, AND confidence scores (including
+  // probability rows, raw-logit softmax rows, exact ties, NaN, +/-Inf, repeats).
   constexpr int kClasses = 6906;
   QStringList bigVocab;
   bigVocab.reserve(kClasses - 1);
   bigVocab.append(QString());
   for (int i = 1; i < kClasses - 1; ++i) bigVocab.append(QStringLiteral("c%1").arg(i));
-  std::vector<float> logits(size_t(6) * size_t(kClasses), 0.0f);
+
+  const auto decodeCtcScalarRef = [&](const float* output, int timesteps, int numClasses) -> QList<PaddleCtcToken> {
+   QList<PaddleCtcToken> tokens;
+   const bool autoSpace = (numClasses == bigVocab.size() + 1);
+   const int spaceClass = autoSpace ? int(bigVocab.size()) : -1;
+   int prevClass = -1;
+   for (int t = 0; t < timesteps; ++t) {
+    const float* row = output + size_t(t) * size_t(numClasses);
+    int bestClass = 0;
+    float bestVal = -std::numeric_limits<float>::infinity();
+    bool anyFinite = false;
+    float minVal = std::numeric_limits<float>::infinity();
+    for (int c = 0; c < numClasses; ++c) {
+     const float v = row[c];
+     if (!std::isfinite(v)) continue;
+     if (!anyFinite || v > bestVal) {
+      bestVal = v;
+      bestClass = c;
+      anyFinite = true;
+     }
+     if (v < minVal) minVal = v;
+    }
+    if (!anyFinite) {
+     prevClass = 0;
+     continue;
+    }
+    float prob = bestVal;
+    if (minVal < -1e-3f || bestVal > 1.001f) {
+     double sumExp = 0.0;
+     for (int c = 0; c < numClasses; ++c) {
+      if (std::isfinite(row[c])) sumExp += std::exp(double(row[c]) - double(bestVal));
+     }
+     prob = sumExp > 0.0 ? float(1.0 / sumExp) : 0.0f;
+    } else {
+     prob = std::clamp(prob, 0.0f, 1.0f);
+    }
+    if (bestClass == 0) {
+     prevClass = 0;
+     continue;
+    }
+    if (bestClass == prevClass) {
+     if (!tokens.isEmpty()) {
+      tokens.last().endStep = t + 1;
+      tokens.last().confidence = std::max(tokens.last().confidence, prob);
+     }
+     continue;
+    }
+    prevClass = bestClass;
+    QString piece;
+    if (bestClass == spaceClass) piece = QStringLiteral(" ");
+    else if (bestClass > 0 && bestClass < bigVocab.size()) piece = bigVocab[bestClass];
+    if (!piece.isEmpty()) tokens.append({piece, prob, t, t + 1});
+   }
+   return tokens;
+  };
+
+  // Edge-case matrix + randomized probability and raw-logit rows.
+  constexpr int kSteps = 18;
+  std::vector<float> logits(size_t(kSteps) * size_t(kClasses), 0.0f);
   const auto rowAt = [&](int t) -> float* { return logits.data() + size_t(t) * size_t(kClasses); };
-  // t=0: blank wins
+  // t=0: blank wins (probabilities)
   rowAt(0)[0] = 0.95f;
-  // t=1: high class wins with tie -> lowest class (1234) wins
+  // t=1: tie -> lowest class (1234) wins
   rowAt(1)[1234] = 0.88f;
   rowAt(1)[5678] = 0.88f;
-  // t=2: NaN at c=0 -> scalar fallback picks finite class 42
-  rowAt(2)[0] = std::numeric_limits<float>::quiet_NaN();
-  rowAt(2)[42] = 0.77f;
-  // t=3: NaN at c>0 ignored -> finite class 6905 (auto space) wins
-  rowAt(3)[10] = std::numeric_limits<float>::quiet_NaN();
-  rowAt(3)[6905] = 0.91f;
-  // t=4: +Inf ignored -> finite class 7 wins
-  rowAt(4)[3] = std::numeric_limits<float>::infinity();
-  rowAt(4)[4] = -std::numeric_limits<float>::infinity();
-  rowAt(4)[7] = 0.82f;
-  // t=5: all NaN -> treated as blank (no crash, no token)
-  std::fill(rowAt(5), rowAt(5) + kClasses, std::numeric_limits<float>::quiet_NaN());
+  // t=2: repeated class 1234 merges endStep and takes max confidence
+  rowAt(2)[1234] = 0.94f;
+  // t=3: NaN at c=0 -> scalar fallback picks finite class 42
+  rowAt(3)[0] = std::numeric_limits<float>::quiet_NaN();
+  rowAt(3)[42] = 0.77f;
+  // t=4: NaN at c>0 ignored -> finite class 6905 (auto space) wins
+  rowAt(4)[10] = std::numeric_limits<float>::quiet_NaN();
+  rowAt(4)[6905] = 0.91f;
+  // t=5: +/-Inf ignored -> finite class 7 wins
+  rowAt(5)[3] = std::numeric_limits<float>::infinity();
+  rowAt(5)[4] = -std::numeric_limits<float>::infinity();
+  rowAt(5)[7] = 0.82f;
+  // t=6: all NaN -> treated as blank
+  std::fill(rowAt(6), rowAt(6) + kClasses, std::numeric_limits<float>::quiet_NaN());
+  // t=7: all -Inf -> treated as blank
+  std::fill(rowAt(7), rowAt(7) + kClasses, -std::numeric_limits<float>::infinity());
+  // t=8..17: deterministic pseudo-random raw logits (negative & > 1.0 -> softmax path)
+  uint32_t rng = 0xC0FFEE42u;
+  const auto nextFloat = [&]() {
+   rng = rng * 1664525u + 1013904223u;
+   return float(int32_t(rng >> 8) % 2000 - 1000) * 0.004f; // [-4.0, +4.0]
+  };
+  for (int t = 8; t < kSteps; ++t) {
+   for (int c = 0; c < kClasses; ++c) rowAt(t)[c] = nextFloat();
+   // Inject an explicit peak (and occasional repeat or NaN)
+   const int peak = (t == 10) ? 777 : (t == 11) ? 777 : int((rng >> 4) % uint32_t(kClasses));
+   rowAt(t)[peak] = 6.5f;
+   if (t == 12) rowAt(t)[17] = std::numeric_limits<float>::quiet_NaN();
+  }
 
-  const auto decoded = paddle::decodeCtcGreedy(logits.data(), 6, kClasses, bigVocab);
-  QCOMPARE(decoded.size(), 4);
-  QCOMPARE(decoded[0].text, QStringLiteral("c1234"));
-  QCOMPARE(decoded[1].text, QStringLiteral("c42"));
-  QCOMPARE(decoded[2].text, QStringLiteral(" "));
-  QCOMPARE(decoded[3].text, QStringLiteral("c7"));
+  const auto decoded = paddle::decodeCtcGreedy(logits.data(), kSteps, kClasses, bigVocab);
+  const auto expected = decodeCtcScalarRef(logits.data(), kSteps, kClasses);
+  QCOMPARE(decoded.size(), expected.size());
+  QVERIFY(decoded.size() >= 6);
+  for (qsizetype i = 0; i < expected.size(); ++i) {
+   QCOMPARE(decoded[i].text, expected[i].text);
+   QCOMPARE(decoded[i].startStep, expected[i].startStep);
+   QCOMPARE(decoded[i].endStep, expected[i].endStep);
+   QVERIFY2(std::abs(decoded[i].confidence - expected[i].confidence) <= 1e-5f,
+            qPrintable(QStringLiteral("token %1 conf=%2 expected=%3").arg(i).arg(decoded[i].confidence).arg(expected[i].confidence)));
+  }
  }
 };
 

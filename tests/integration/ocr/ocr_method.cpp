@@ -98,6 +98,7 @@ int main(int argc,char** argv){
   std::unique_ptr<putgd::ocr::PaddleEngine> paddle;
   if(engineName==QLatin1String("paddle")){
    putgd::ocr::PaddleOptions po;po.modelDir=modelDir;
+   if(options.threads>0)po.intraOpThreads=options.threads;
    paddle=std::make_unique<putgd::ocr::PaddleEngine>(std::move(po));
   }
   const auto result=putgd::ocr::recognizeImage(view,options,paddle.get());

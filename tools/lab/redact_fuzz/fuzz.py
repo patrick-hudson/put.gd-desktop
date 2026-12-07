@@ -3,14 +3,17 @@
 
   fuzz.py build  --source TREE --out DIR                   compile the driver (g++, pkg-config Qt6)
   fuzz.py render --seed S --count N --out DIR [--start I] [--families a,b] [--jobs 4]
-  fuzz.py run    --scenes DIR --driver BIN --helper BIN --build-json FILE --data DIR [--jobs 4] [--session ID] [--detect]
+  fuzz.py run    --scenes DIR --driver BIN --helper BIN --build-json FILE
+                 [--data DIR]... [--engine paddle --model-dir DIR] [--jobs 4] [--session ID] [--detect]
   fuzz.py score  --scenes DIR [--results FILE] --out DIR
 
 `render` writes DIR/images/NNNNN.png and DIR/labels.jsonl; the same seed, start and count on the
 same host (same fonts) give the same images. `run` feeds every scene to the driver (the
 package's own putgd-ocr, and quickRedact::find() and markBoxes() built from the package's
-commit), sharded over at most --jobs processes, and stops launching work while
-`desktop_lock.py guard` refuses (another session's quiet lease). `score` compares the marks
+commit; pass repeatable `--data DIR` for Tesseract tessdata or `--engine paddle --model-dir DIR`
+for PaddleOCR), sharded over at most --jobs processes, persists `campaign.json` to refuse
+incompatible resumes, and stops launching work while `desktop_lock.py guard` refuses (another
+session's quiet lease). `score` compares the marks
 with the labels and writes findings.jsonl (every false positive and false negative with the
 recognized text that caused it) and summary.json, grouped by kind, cause and tag.
 
@@ -254,6 +257,59 @@ def completed(out, oracle_only, retries):
     return ok, {i for i, n in failures.items() if n > retries and i not in ok}
 
 
+def campaign_identity(args):
+    """Canonical identity of a fuzz run's recognition setup, persisted to refuse incompatible resumes."""
+    import hashlib
+    model_dir = str(Path(args.model_dir).resolve()) if args.model_dir else ''
+    model_files = []
+    if model_dir:
+        mp = Path(model_dir)
+        if mp.is_dir():
+            for child in sorted(mp.iterdir(), key=lambda p: p.name):
+                if child.is_file() and not child.is_symlink():
+                    h = hashlib.sha256()
+                    with open(child, 'rb') as fh:
+                        for chunk in iter(lambda: fh.read(65536), b''):
+                            h.update(chunk)
+                    model_files.append([child.name, child.stat().st_size, h.hexdigest()])
+    build_identity = ''
+    if getattr(args, 'build_json', None):
+        bp = Path(args.build_json)
+        if bp.is_file():
+            try:
+                build_identity = json.dumps(json.loads(bp.read_text(encoding='utf-8')), sort_keys=True, separators=(',', ':'))
+            except ValueError:
+                build_identity = hashlib.sha256(bp.read_bytes()).hexdigest()
+    return {
+        'engine': args.engine or 'tesseract',
+        'modelDir': model_dir,
+        'modelFiles': model_files,
+        'buildIdentity': build_identity,
+        'data': sorted(str(Path(d).resolve()) for d in (args.data or [])),
+        'detect': bool(args.detect),
+        'oracleOnly': bool(args.oracle_only),
+    }
+
+
+def ensure_campaign_identity(out, identity):
+    """Persist campaign identity on a fresh output dir and refuse incompatible resumes."""
+    marker = out / 'campaign.json'
+    if marker.exists():
+        try:
+            stored = json.loads(marker.read_text(encoding='utf-8'))
+        except ValueError as exc:
+            sys.exit(f'Incompatible resume: {marker} is not valid JSON ({exc}). Use a new --out directory.')
+        diffs = [k for k in sorted(set(stored) | set(identity)) if stored.get(k) != identity.get(k)]
+        if diffs:
+            sys.exit(f'Incompatible resume in {out}: campaign settings differ ({", ".join(diffs)}). Use a new --out directory.')
+        return
+    if any(out.glob('shard-*.jsonl')):
+        sys.exit(f'Incompatible resume in {out}: existing shards have no campaign.json identity. Use a new --out directory.')
+    tmp = out / f'.campaign-{os.getpid()}.tmp'
+    tmp.write_text(json.dumps(identity, indent=2, sort_keys=True) + '\n', encoding='utf-8')
+    os.replace(tmp, marker)
+
+
 def run(args):
     scenes = Path(args.scenes)
     labels = [json.loads(l) for l in open(scenes / 'labels.jsonl')]
@@ -262,6 +318,7 @@ def run(args):
         labels = [m for m in labels if keep & set(m['families'])]
     out = Path(args.out or scenes / 'results')
     out.mkdir(exist_ok=True)
+    ensure_campaign_identity(out, campaign_identity(args))
     ok, gave_up = completed(out, args.oracle_only, args.retries)
     todo = [m for m in labels if m['id'] not in ok | gave_up]
     print(f'{len(todo)} scenes to run, {len(labels) - len(todo)} done or given up', flush=True)

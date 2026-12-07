@@ -1320,7 +1320,16 @@ private slots:
   opts.pack = v6Pack;
   opts.allowHttpForTesting = true;
   Error err;
-  const QJsonObject res = downloadOcrModel(opts, {}, err);
+  QJsonObject res = downloadOcrModel(opts, {}, err);
+  if (err && err.code == QLatin1String("ocr_model_io") && err.details["reason"] == QLatin1String("atomic_exchange_unsupported")) {
+   // On filesystems without renameat2(RENAME_EXCHANGE), verify v5 files stayed
+   // intact, delete cleanly via paddleModel::remove, then re-download v6.
+   QVERIFY(QFileInfo::exists(QDir(target).filePath("ppocrv5_en_dict.txt")));
+   Error rmErr;
+   QVERIFY2(paddleModel::remove(target, rmErr, nullptr, v6Pack), qPrintable(rmErr.code + ": " + rmErr.message));
+   err = {};
+   res = downloadOcrModel(opts, {}, err);
+  }
   QVERIFY2(!err, qPrintable(err.code + ": " + err.message));
   QVERIFY(res["installed"].toBool());
   QVERIFY(res["verified"].toBool());
@@ -1330,6 +1339,35 @@ private slots:
   const auto after = paddleModel::inspect(target, true, v6Pack);
   QCOMPARE(after.state, QStringLiteral("installed"));
   QVERIFY(after.installed && after.verified);
+
+  // Sol Round 1 #1: Downloading over a folder containing ppocrv5_en_dict.txt
+  // WITHOUT a retired v5 owner sentinel (missing, foreign, or current v6) MUST
+  // fail closed with ocr_model_unsafe and preserve the file untouched.
+  for (const auto& [caseName, sentinelBody] : QList<QPair<QString, QByteArray>>{
+           {QStringLiteral("missing-sentinel"), QByteArray()},
+           {QStringLiteral("foreign-sentinel"), QByteArray("foreign-pack\n")},
+           {QStringLiteral("current-v6-sentinel"), QByteArray("ppocrv6-tiny\n")},
+       }) {
+   const auto badTarget = root.filePath(QStringLiteral("models/bad-") + caseName);
+   QVERIFY(QDir().mkpath(badTarget));
+   const auto keepPath = QDir(badTarget).filePath("ppocrv5_en_dict.txt");
+   {
+    QFile f(keepPath);
+    QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    f.write("precious-user-file\n");
+   }
+   if (!sentinelBody.isEmpty()) {
+    QFile sf(QDir(badTarget).filePath(QString::fromLatin1(paddleModel::ownerSentinel)));
+    QVERIFY(sf.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    sf.write(sentinelBody);
+   }
+   OcrModelDownloadOptions badOpts = opts;
+   badOpts.modelDirectory = badTarget;
+   Error badErr;
+   (void)downloadOcrModel(badOpts, {}, badErr);
+   QCOMPARE(badErr.code, QStringLiteral("ocr_model_unsafe"));
+   QVERIFY2(QFileInfo::exists(keepPath), qPrintable(caseName));
+  }
  }
 };
 
