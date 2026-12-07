@@ -650,12 +650,13 @@ void resampleAndCompositeAvx2(const uint8_t* pixels,int s,int dw,int dh,const Co
  const float bgr=float(bg.r),bgg=float(bg.g),bgb=float(bg.b);
  constexpr float inv255=1.0f/255.0f;
  const __m128 vInv255=_mm_set1_ps(inv255);
+ const __m128 vZero=_mm_setzero_ps();
  const __m128 vOne=_mm_set1_ps(1.0f);
  const __m128 vBgr=_mm_set1_ps(bgr),vBgg=_mm_set1_ps(bgg),vBgb=_mm_set1_ps(bgb);
 
  const auto store4Comp=[&](__m128 p0,__m128 p1,__m128 p2,__m128 p3,int off){
   _MM_TRANSPOSE4_PS(p0,p1,p2,p3);
-  const __m128 a=_mm_mul_ps(p3,vInv255);
+  const __m128 a=_mm_min_ps(vOne,_mm_max_ps(vZero,_mm_mul_ps(p3,vInv255)));
   const __m128 inv=_mm_sub_ps(vOne,a);
   _mm_storeu_ps(out.compR+off,_mm_add_ps(p0,_mm_mul_ps(inv,vBgr)));
   _mm_storeu_ps(out.compG+off,_mm_add_ps(p1,_mm_mul_ps(inv,vBgg)));
@@ -787,7 +788,7 @@ void resampleAndCompositeAvx2(const uint8_t* pixels,int s,int dw,int dh,const Co
   for(;i+4<=dw;i+=4)
    store4Comp(_mm_load_ps(rowOut+4*i),_mm_load_ps(rowOut+4*(i+1)),_mm_load_ps(rowOut+4*(i+2)),_mm_load_ps(rowOut+4*(i+3)),rowBase+i);
   for(;i<dw;++i){
-   const float a=rowOut[4*i+3]*inv255,inv=1.0f-a;
+   const float a=std::clamp(rowOut[4*i+3]*inv255,0.0f,1.0f),inv=1.0f-a;
    out.compR[rowBase+i]=rowOut[4*i]+inv*bgr;
    out.compG[rowBase+i]=rowOut[4*i+1]+inv*bgg;
    out.compB[rowBase+i]=rowOut[4*i+2]+inv*bgb;
@@ -843,7 +844,7 @@ void resampleAndCompositeSse2(const uint8_t* pixels,int s,int dw,int dh,const Co
     const float* p=vRow+4*(xStart+c);
     r+=wgt*p[0];g+=wgt*p[1];b+=wgt*p[2];a+=wgt*p[3];
    }
-   const float af=a*inv255,inv=1.0f-af;
+   const float af=std::clamp(a*inv255,0.0f,1.0f),inv=1.0f-af;
    out.compR[rowBase+i]=r+inv*bgr;
    out.compG[rowBase+i]=g+inv*bgg;
    out.compB[rowBase+i]=b+inv*bgb;
@@ -1096,7 +1097,7 @@ struct PreparedBox {
 // Score a row-padded CompositedTemplateView against a row-padded flat PreparedBox (multiple of 8 floats, zero-padded).
 inline double nativeScoreFlatSse2(const CompositedTemplateView& ct,const float* hR,const float* hG,const float* hB,const float* minW,int totalFloats,double limit){
  const int activePixels=ct.dw*ct.dh;
- const double maxSumScale=limit*3.0*255.0;
+ const double maxSumScale=(limit+1e-4)*3.0*255.0;
  const int mid=(totalFloats/2)&~3;
 #if defined(__SSE2__)
  const __m128 absMask=_mm_castsi128_ps(_mm_set1_epi32(0x7FFFFFFF));
@@ -1146,7 +1147,7 @@ inline double nativeScoreFlatSse2(const CompositedTemplateView& ct,const float* 
 inline double nativeScorePatchSse2(const CompositedTemplateView& ct,const DirectPatch& patch,const Box& b,double limit){
  const int dw=ct.dw,dh=ct.dh,rStride=ct.rowStride,n=dw*dh,st=patch.stride;
  const int ox=b.x0-patch.area.x0,oy=b.y0-patch.area.y0;
- const double maxSumScale=limit*3.0*255.0;
+ const double maxSumScale=(limit+1e-4)*3.0*255.0;
  const int midY=dh/2;
 #if defined(__SSE2__)
  const __m128 absMask=_mm_castsi128_ps(_mm_set1_epi32(0x7FFFFFFF));
@@ -1202,7 +1203,7 @@ inline double nativeScorePatchSse2(const CompositedTemplateView& ct,const Direct
 PUTGD_EMOJI_TARGET_AVX2
 double nativeScoreFlatAvx2(const CompositedTemplateView& ct,const float* hR,const float* hG,const float* hB,const float* minW,int totalFloats,double limit){
  const int activePixels=ct.dw*ct.dh;
- const double maxSumScale=limit*3.0*255.0;
+ const double maxSumScale=(limit+1e-4)*3.0*255.0;
  const int mid=(totalFloats/2)&~7;
  const __m256 absMask=_mm256_castsi256_ps(_mm256_set1_epi32(0x7FFFFFFF));
  __m256 vSum=_mm256_setzero_ps(),vWgt=_mm256_setzero_ps();
@@ -1245,7 +1246,7 @@ PUTGD_EMOJI_TARGET_AVX2
 double nativeScorePatchAvx2(const CompositedTemplateView& ct,const DirectPatch& patch,const Box& b,double limit){
  const int dw=ct.dw,dh=ct.dh,rStride=ct.rowStride,n=dw*dh,st=patch.stride;
  const int ox=b.x0-patch.area.x0,oy=b.y0-patch.area.y0;
- const double maxSumScale=limit*3.0*255.0;
+ const double maxSumScale=(limit+1e-4)*3.0*255.0;
  const int midY=dh/2;
  const __m256 abs256=_mm256_castsi256_ps(_mm256_set1_epi32(0x7FFFFFFF));
  const int fullEnd=dw&~7;
@@ -1320,15 +1321,26 @@ struct CoarseQuery {
  std::vector<HeapPair>* heap=nullptr;
 };
 
+// Exact std::lround((255 - a) * bg / 255.0) lookup table for compositing template pixels.
+struct UnderTable {
+ alignas(16) uint32_t rgba[256];
+ uint8_t ch[3][256];
+ static UnderTable of(const Colour& bg){
+  UnderTable t;
+  for(int a=0;a<256;++a){
+   const uint32_t r=uint32_t(std::clamp(std::lround((255-a)*bg.r/255.0),0L,255L));
+   const uint32_t g=uint32_t(std::clamp(std::lround((255-a)*bg.g/255.0),0L,255L));
+   const uint32_t b=uint32_t(std::clamp(std::lround((255-a)*bg.b/255.0),0L,255L));
+   t.ch[0][a]=uint8_t(r);t.ch[1][a]=uint8_t(g);t.ch[2][a]=uint8_t(b);
+   t.rgba[a]=r|(g<<8)|(b<<16);
+  }
+  return t;
+ }
+};
+
 #ifdef PUTGD_EMOJI_X86_SIMD
 PUTGD_EMOJI_TARGET_AVX2
-int fullDiffAvx2(const uint8_t* p,const uint8_t* big4,int fn,const uint16_t bgQ15[4],int bound){
- const __m256i v255=_mm256_set1_epi16(255);
- const __m256i vBg=_mm256_setr_epi16(
-  int16_t(bgQ15[0]),int16_t(bgQ15[1]),int16_t(bgQ15[2]),0,
-  int16_t(bgQ15[0]),int16_t(bgQ15[1]),int16_t(bgQ15[2]),0,
-  int16_t(bgQ15[0]),int16_t(bgQ15[1]),int16_t(bgQ15[2]),0,
-  int16_t(bgQ15[0]),int16_t(bgQ15[1]),int16_t(bgQ15[2]),0);
+int fullDiffAvx2(const uint8_t* p,const uint8_t* big4,int fn,const UnderTable& under,int bound){
  const __m256i vRgbMask=_mm256_setr_epi16(-1,-1,-1,0,-1,-1,-1,0,-1,-1,-1,0,-1,-1,-1,0);
  const __m256i vOnes=_mm256_set1_epi16(1);
  __m256i acc32=_mm256_setzero_si256();
@@ -1340,15 +1352,15 @@ int fullDiffAvx2(const uint8_t* p,const uint8_t* big4,int fn,const uint16_t bgQ1
   for(;i<chunkEnd;i+=8){
    const __m256i px0=_mm256_cvtepu8_epi16(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p+4*i)));
    const __m256i bg0=_mm256_cvtepu8_epi16(_mm_loadu_si128(reinterpret_cast<const __m128i*>(big4+4*i)));
-   const __m256i a0=_mm256_shufflehi_epi16(_mm256_shufflelo_epi16(px0,0xFF),0xFF);
-   const __m256i u0=_mm256_mulhrs_epi16(_mm256_sub_epi16(v255,a0),vBg);
+   const __m256i u0=_mm256_cvtepu8_epi16(_mm_setr_epi32(
+    int(under.rgba[p[4*i+3]]),int(under.rgba[p[4*i+7]]),int(under.rgba[p[4*i+11]]),int(under.rgba[p[4*i+15]])));
    const __m256i d0=_mm256_and_si256(_mm256_abs_epi16(_mm256_sub_epi16(_mm256_add_epi16(px0,u0),bg0)),vRgbMask);
    acc16_0=_mm256_add_epi16(acc16_0,d0);
 
    const __m256i px1=_mm256_cvtepu8_epi16(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p+4*(i+4))));
    const __m256i bg1=_mm256_cvtepu8_epi16(_mm_loadu_si128(reinterpret_cast<const __m128i*>(big4+4*(i+4))));
-   const __m256i a1=_mm256_shufflehi_epi16(_mm256_shufflelo_epi16(px1,0xFF),0xFF);
-   const __m256i u1=_mm256_mulhrs_epi16(_mm256_sub_epi16(v255,a1),vBg);
+   const __m256i u1=_mm256_cvtepu8_epi16(_mm_setr_epi32(
+    int(under.rgba[p[4*(i+4)+3]]),int(under.rgba[p[4*(i+4)+7]]),int(under.rgba[p[4*(i+4)+11]]),int(under.rgba[p[4*(i+4)+15]])));
    const __m256i d1=_mm256_and_si256(_mm256_abs_epi16(_mm256_sub_epi16(_mm256_add_epi16(px1,u1),bg1)),vRgbMask);
    acc16_1=_mm256_add_epi16(acc16_1,d1);
   }
@@ -1363,11 +1375,8 @@ int fullDiffAvx2(const uint8_t* p,const uint8_t* big4,int fn,const uint16_t bgQ1
   }
  }
  for(;i<fn&&sum<bound;++i){
-  const int invA=255-int(p[4*i+3]);
-  for(int c=0;c<3;++c){
-   const int u=(invA*int(bgQ15[c])+16384)>>15;
-   sum+=std::abs(int(p[4*i+c])+u-int(big4[4*i+c]));
-  }
+  const int a=p[4*i+3];
+  for(int c=0;c<3;++c)sum+=std::abs(int(p[4*i+c])+int(under.ch[c][a])-int(big4[4*i+c]));
  }
  return sum;
 }
@@ -1532,13 +1541,7 @@ void shortlistCoarseBatchAvx2(const uint8_t* summaries,const uint8_t* rgbBuf,con
 }
 
 PUTGD_EMOJI_TARGET_AVX2
-void compositeCoarseAvx2(const uint8_t* p,uint8_t* o,int n,const uint16_t bgQ15[4],const InkBounds& ib,int& inked,int& coloured){
- const __m256i v255=_mm256_set1_epi16(255);
- const __m256i vBg=_mm256_setr_epi16(
-  int16_t(bgQ15[0]),int16_t(bgQ15[1]),int16_t(bgQ15[2]),0,
-  int16_t(bgQ15[0]),int16_t(bgQ15[1]),int16_t(bgQ15[2]),0,
-  int16_t(bgQ15[0]),int16_t(bgQ15[1]),int16_t(bgQ15[2]),0,
-  int16_t(bgQ15[0]),int16_t(bgQ15[1]),int16_t(bgQ15[2]),0);
+void compositeCoarseAvx2(const uint8_t* p,uint8_t* o,int n,const UnderTable& under,const InkBounds& ib,int& inked,int& coloured){
  const __m128i packRgbaToRgb=_mm_setr_epi8(0,1,2,4,5,6,8,9,10,12,13,14,-1,-1,-1,-1);
  const __m128i thresh=_mm_set1_epi8(chromaMinimum);
  const __m128i lo0=_mm_set1_epi8(char(ib.loLim[0])),lo1=_mm_set1_epi8(char(ib.loLim[1])),lo2=_mm_set1_epi8(char(ib.loLim[2]));
@@ -1546,16 +1549,15 @@ void compositeCoarseAvx2(const uint8_t* p,uint8_t* o,int n,const uint16_t bgQ15[
  const __m128i zero=_mm_setzero_si128();
  int i=0;
  for(;i+4<=n;i+=4){
-  const __m256i px=_mm256_cvtepu8_epi16(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p+4*i)));
-  const __m256i a=_mm256_shufflehi_epi16(_mm256_shufflelo_epi16(px,0xFF),0xFF);
-  const __m256i under=_mm256_mulhrs_epi16(_mm256_sub_epi16(v255,a),vBg);
-  const __m256i comp=_mm256_add_epi16(px,under);
-  const __m128i packed=_mm_packus_epi16(_mm256_castsi256_si128(comp),_mm256_extracti128_si256(comp,1));
-  _mm_storeu_si128(reinterpret_cast<__m128i*>(o+3*i),_mm_shuffle_epi8(packed,packRgbaToRgb));
+  const __m128i px=_mm_loadu_si128(reinterpret_cast<const __m128i*>(p+4*i));
+  const __m128i u=_mm_setr_epi32(
+   int(under.rgba[p[4*i+3]]),int(under.rgba[p[4*i+7]]),int(under.rgba[p[4*i+11]]),int(under.rgba[p[4*i+15]]));
+  const __m128i comp=_mm_adds_epu8(px,u);
+  _mm_storeu_si128(reinterpret_cast<__m128i*>(o+3*i),_mm_shuffle_epi8(comp,packRgbaToRgb));
  }
  for(;i<n;++i){
-  const int invA=255-int(p[4*i+3]);
-  for(int c=0;c<3;++c)o[3*i+c]=uint8_t(std::min(255,int(p[4*i+c])+((invA*int(bgQ15[c])+16384)>>15)));
+  const int a=p[4*i+3];
+  for(int c=0;c<3;++c)o[3*i+c]=uint8_t(std::min(255,int(p[4*i+c])+int(under.ch[c][a])));
  }
  int inCnt=0,colCnt=0;
  i=0;
@@ -1584,43 +1586,37 @@ void compositeCoarseAvx2(const uint8_t* p,uint8_t* o,int n,const uint16_t bgQ15[
 }
 #endif
 
-int fullDiffSse2(const uint8_t* p,const uint8_t* big4,int fn,const uint16_t bgQ15[4],int bound){
+int fullDiffSse2(const uint8_t* p,const uint8_t* big4,int fn,const UnderTable& under,int bound){
 #if defined(__SSE2__)
  const __m128i vZero=_mm_setzero_si128();
- const __m128i v255=_mm_set1_epi16(255);
- const __m128i vBg=_mm_setr_epi16(int16_t(bgQ15[0]),int16_t(bgQ15[1]),int16_t(bgQ15[2]),0,
-                                  int16_t(bgQ15[0]),int16_t(bgQ15[1]),int16_t(bgQ15[2]),0);
  const __m128i vRgbMask=_mm_setr_epi16(-1,-1,-1,0,-1,-1,-1,0);
  const __m128i vOnes=_mm_set1_epi16(1);
  __m128i acc=_mm_setzero_si128();
  int sum=0,i=0;
- while(i+2<=fn){
-  const int chunkEnd=std::min(fn&~1,i+48);
+ const int fn2=fn&~1;
+ while(i<fn2){
+  const int chunkEnd=std::min(fn2,i+48);
   for(;i<chunkEnd;i+=2){
    const __m128i px=_mm_unpacklo_epi8(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(p+4*i)),vZero);
    const __m128i bgx=_mm_unpacklo_epi8(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(big4+4*i)),vZero);
-   const __m128i a=_mm_shufflehi_epi16(_mm_shufflelo_epi16(px,0xFF),0xFF);
-   const __m128i invA=_mm_sub_epi16(v255,a);
-   const __m128i invA2=_mm_add_epi16(invA,invA);
-   const __m128i under=_mm_add_epi16(_mm_mulhi_epu16(invA2,vBg),_mm_srli_epi16(_mm_mullo_epi16(invA2,vBg),15));
-   const __m128i comp=_mm_add_epi16(px,under);
+   const __m128i u=_mm_unpacklo_epi8(_mm_setr_epi32(int(under.rgba[p[4*i+3]]),int(under.rgba[p[4*(i+1)+3]]),0,0),vZero);
+   const __m128i comp=_mm_add_epi16(px,u);
    const __m128i diff=_mm_and_si128(_mm_max_epi16(_mm_sub_epi16(comp,bgx),_mm_sub_epi16(bgx,comp)),vRgbMask);
    acc=_mm_add_epi32(acc,_mm_madd_epi16(diff,vOnes));
   }
-  const __m128i s2=_mm_add_epi32(acc,_mm_shuffle_epi32(acc,0x4E));
-  const __m128i s1=_mm_add_epi32(s2,_mm_shuffle_epi32(s2,0xB1));
-  sum=_mm_cvtsi128_si32(s1);
-  if(sum>=bound)return sum;
+  if(bound<INT_MAX||i==fn2){
+   const __m128i s2=_mm_add_epi32(acc,_mm_shuffle_epi32(acc,0x4E));
+   const __m128i s1=_mm_add_epi32(s2,_mm_shuffle_epi32(s2,0xB1));
+   sum=_mm_cvtsi128_si32(s1);
+   if(sum>=bound)return sum;
+  }
  }
 #else
  int sum=0,i=0;
 #endif
  for(;i<fn&&sum<bound;++i){
-  const int invA=255-int(p[4*i+3]);
-  for(int c=0;c<3;++c){
-   const int u=(invA*int(bgQ15[c])+16384)>>15;
-   sum+=std::abs(int(p[4*i+c])+u-int(big4[4*i+c]));
-  }
+  const int a=p[4*i+3];
+  for(int c=0;c<3;++c)sum+=std::abs(int(p[4*i+c])+int(under.ch[c][a])-int(big4[4*i+c]));
  }
  return sum;
 }
@@ -1667,6 +1663,40 @@ void shortlistCoarseBatchSse2(const uint8_t* summaries,const uint8_t* rgbBuf,con
  }
 }
 
+// Computes a conservative upper bound (in 4 * coarseSum units) on
+// 4 * coarseSum(t, bg) - fullSum(t, bg) across every template t and every
+// background bg in [0, 255]^3, including query resampling rounding error.
+// Returns -1 when side != 2 * coarseSide or templates are empty.
+int computeCoarseToFullSlack(const EmojiTemplates& t){
+ if(t.side()!=2*t.coarseSide()||t.count()<=0)return -1;
+ const int cs=t.coarseSide(),fs=t.side();
+ int maxTmplErr=0;
+ for(int ti=0;ti<t.count();++ti){
+  const uint8_t* cp=t.coarse(ti);
+  const uint8_t* fp=t.pixels(ti);
+  int err=0;
+  for(int y=0;y<cs;++y){
+   for(int x=0;x<cs;++x){
+    const int ci=(y*cs+x)*4;
+    const int ca=cp[ci+3],cinva=255-ca;
+    const int q0=((2*y)*fs+2*x)*4,q1=q0+4,q2=((2*y+1)*fs+2*x)*4,q3=q2+4;
+    const int fa0=fp[q0+3],fa1=fp[q1+3],fa2=fp[q2+3],fa3=fp[q3+3];
+    const int aErr=std::abs(4*ca-(fa0+fa1+fa2+fa3));
+    const bool exactA=(ca==0&&fa0==0&&fa1==0&&fa2==0&&fa3==0)||(ca==255&&fa0==255&&fa1==255&&fa2==255&&fa3==255);
+    const int rErr=exactA?0:4;
+    for(int c=0;c<3;++c){
+     const int cf=cp[ci+c];
+     const int clampErr=std::max(0,cf+cinva-255)*4;
+     const int fgErr=std::abs(4*cf-(int(fp[q0+c])+int(fp[q1+c])+int(fp[q2+c])+int(fp[q3+c])));
+     err+=fgErr+aErr+rErr+clampErr;
+    }
+   }
+  }
+  if(err>maxTmplErr)maxTmplErr=err;
+ }
+ return maxTmplErr+4*3*cs*cs;
+}
+
 class Matcher {
 public:
  Matcher(const ColourView& image,const EmojiTemplates& templates,const EmojiOptions& options)
@@ -1674,12 +1704,17 @@ public:
 #ifdef PUTGD_EMOJI_X86_SIMD
   avx2_=hasAvx2();
 #endif
+  if(t_.side()==2*t_.coarseSide()&&t_.count()>0&&t_.coarseToFullSlack()>=0)
+   coarseToFullSlack_=t_.coarseToFullSlack();
  }
  struct Fit { double distance=9;int index=-1;Box box; };
 
  struct PreparedShortlist {
   Box box;
   Colour bg;
+  Colour coarseBg;
+  bool wasStreaming=false;
+  int bgDelta=0;
   Box subBoxes[3];
   int subCount=0;
   int keep[3]={0,0,0};
@@ -1700,18 +1735,28 @@ public:
  int laidBytes()const{return (t_.coarseSide()*t_.coarseSide()*3+31)/32*32;}
  static int laidKey(const Colour& bg){return (int(bg.r)>>2)<<12|(int(bg.g)>>2)<<6|(int(bg.b)>>2);}
 
+ // Upper bound (in coarse-SAD units) on the difference caused by compositing
+ // coarse templates on representative background a instead of candidate background b.
+ static int bgCoarseDelta(const Colour& a,const Colour& b,int cn){
+  const auto chDiff=[](double x,double y){
+   return x==y?0:int(std::floor(std::abs(x-y)))+1;
+  };
+  return cn*(chDiff(a.r,b.r)+chDiff(a.g,b.g)+chDiff(a.b,b.b));
+ }
+
  // Guaranteed coarse-distance upper bound for any template capable of achieving
- // full-size 20x20 stretched distance <= o_.stretchedDistance (when side == 2 * coarseSide).
- int coarseStretchCap()const{
-  if(o_.keepCandidates||t_.side()!=2*t_.coarseSide()||o_.stretchedDistance>=1.0)return INT_MAX;
-  const double d20Max=o_.stretchedDistance*double(t_.side()*t_.side())*3.0*255.0;
-  // Triangle inequality over 2x2 averages plus conservative rounding slack (4 levels/channel).
-  const int slack=t_.coarseSide()*t_.coarseSide()*3*4;
-  return int(std::ceil(d20Max*0.25))+slack;
+ // full-size stretched distance <= o_.stretchedDistance. Disabled (INT_MAX) when
+ // coarse-to-full consistency was not validated or diagnostic mode is enabled.
+ int coarseStretchCap(int bgDelta)const{
+  if(o_.keepCandidates||coarseToFullSlack_<0||o_.stretchedDistance>=1.0)return INT_MAX;
+  const double dFullMax=o_.stretchedDistance*double(t_.side()*t_.side())*3.0*255.0;
+  const double cap=std::ceil((dFullMax+double(coarseToFullSlack_))*0.25)+double(bgDelta);
+  return cap>=double(INT_MAX)?INT_MAX:int(cap);
  }
 
  struct Laid {
   int key=-1;
+  Colour repBg;
   bool hasSummary=false;
   Buffer<uint8_t> rgb;
   Buffer<float> shareSorted;
@@ -1722,23 +1767,17 @@ public:
   Buffer<Order> bucketed;
  };
 
- static void bgQ15Of(const Colour& bg,uint16_t out[4]){
-  out[0]=uint16_t(std::min(32767,int(std::lround(bg.r*32768.0/255.0))));
-  out[1]=uint16_t(std::min(32767,int(std::lround(bg.g*32768.0/255.0))));
-  out[2]=uint16_t(std::min(32767,int(std::lround(bg.b*32768.0/255.0))));
-  out[3]=0;
- }
-
  const Laid& laidOn(const Colour& bg)const{
   const int key=laidKey(bg);
   if(laid_.key==key)return laid_;
   laid_.key=key;
+  laid_.repBg=bg;
   const int count=t_.count(),cs=t_.coarseSide(),n=cs*cs,stride=laidBytes();
   laid_.hasSummary=(cs==10);
   const size_t rgbNeed=size_t(count)*stride+16;
   if(laid_.rgb.size()!=rgbNeed)laid_.rgb.resize(rgbNeed,0);
   const InkBounds ib=InkBounds::of(bg);
-  uint16_t bgQ15[4];bgQ15Of(bg,bgQ15);
+  const UnderTable under=UnderTable::of(bg);
 
   if(laid_.order.size()!=size_t(count))laid_.order.resize(size_t(count));
   std::array<int,257> bucketCount{};
@@ -1748,13 +1787,13 @@ public:
    int inked=0,coloured=0;
 #ifdef PUTGD_EMOJI_X86_SIMD
    if(avx2_){
-    compositeCoarseAvx2(p,o,n,bgQ15,ib,inked,coloured);
+    compositeCoarseAvx2(p,o,n,under,ib,inked,coloured);
    }else
 #endif
    {
     for(int i=0;i<n;++i){
-     const int invA=255-int(p[4*i+3]);
-     for(int c=0;c<3;++c)o[3*i+c]=uint8_t(std::min(255,int(p[4*i+c])+((invA*int(bgQ15[c])+16384)>>15)));
+     const int a=p[4*i+3];
+     for(int c=0;c<3;++c)o[3*i+c]=uint8_t(std::min(255,int(p[4*i+c])+int(under.ch[c][a])));
      if(ib.isInk(o+3*i)){++inked;coloured+=colour(o+3*i);}
     }
    }
@@ -1874,7 +1913,7 @@ public:
   const int count=t_.count(),cs=t_.coarseSide(),n=cs*cs,stride=laidBytes();
   const int coarseKeep=std::max(1,o_.coarseShortlist);
   const InkBounds ib=InkBounds::of(bg);
-  uint16_t bgQ15[4];bgQ15Of(bg,bgQ15);
+  const UnderTable under=UnderTable::of(bg);
   float minLo=2.f,maxHi=-1.f;
   int boundLimit[coarseBatchMax];
   for(int q=0;q<qCount;++q){
@@ -1892,13 +1931,13 @@ public:
    int inked=0,coloured=0;
 #ifdef PUTGD_EMOJI_X86_SIMD
    if(avx2_){
-    compositeCoarseAvx2(p,tmpRgb,n,bgQ15,ib,inked,coloured);
+    compositeCoarseAvx2(p,tmpRgb,n,under,ib,inked,coloured);
    }else
 #endif
    {
     for(int i=0;i<n;++i){
-     const int invA=255-int(p[4*i+3]);
-     for(int c=0;c<3;++c)tmpRgb[3*i+c]=uint8_t(std::min(255,int(p[4*i+c])+((invA*int(bgQ15[c])+16384)>>15)));
+     const int a=p[4*i+3];
+     for(int c=0;c<3;++c)tmpRgb[3*i+c]=uint8_t(std::min(255,int(p[4*i+c])+int(under.ch[c][a])));
      if(ib.isInk(tmpRgb+3*i)){++inked;coloured+=colour(tmpRgb+3*i);}
     }
    }
@@ -1925,7 +1964,7 @@ public:
 
  void prepareShortlistBatch(const Box* boxes,const Colour* bgs,int n,int groupSize,PreparedShortlist* out)const{
   if(n<=0)return;
-  const int cap=coarseStretchCap();
+  const int cn=t_.coarseSide()*t_.coarseSide();
   if(coarseBatch_.size()<size_t(coarseBatchMax))coarseBatch_.resize(size_t(coarseBatchMax));
   CoarseQuery* batch=coarseBatch_.data();
 
@@ -1933,14 +1972,18 @@ public:
   // stream directly from t_.coarse() without materializing the 2.5 MB laid_ tables.
   const bool useStreaming=(groupSize<=2&&n<=2&&laid_.key!=laidKey(bgs[0]));
   if(useStreaming){
+   const Colour coarseBg=bgs[0];
    int qCount=0;
    struct Ref { int cand;int sub; };
    Ref refs[coarseBatchMax];
    for(int i=0;i<n;++i){
     auto& ps=out[i];
     ps.box=boxes[i];ps.bg=bgs[i];
+    ps.coarseBg=coarseBg;ps.wasStreaming=true;
+    ps.bgDelta=bgCoarseDelta(coarseBg,ps.bg,cn);
     ps.subCount=0;
     if(o_.shortlist<1)continue;
+    const int cap=coarseStretchCap(ps.bgDelta);
     const auto addSub=[&](const Box& sb,int keep){
      const int idx=ps.subCount++;
      ps.subBoxes[idx]=sb;
@@ -1958,7 +2001,7 @@ public:
      addSub(right,std::max(1,o_.shortlist/2));
     }
    }
-   runDirectStreamingGroup(bgs[0],batch,qCount);
+   runDirectStreamingGroup(coarseBg,batch,qCount);
    for(int q=0;q<qCount;++q){
     auto& ps=out[refs[q].cand];
     ps.lo[refs[q].sub]=0;
@@ -1968,6 +2011,7 @@ public:
   }
 
   const auto& laid=laidOn(bgs[0]);
+  const Colour coarseBg=laid.repBg;
   int qCount=0;
   const auto flush=[&]{
    if(qCount>0){runCoarseBatch(laid,batch,qCount);qCount=0;}
@@ -1975,8 +2019,11 @@ public:
   for(int i=0;i<n;++i){
    auto& ps=out[i];
    ps.box=boxes[i];ps.bg=bgs[i];
+   ps.coarseBg=coarseBg;ps.wasStreaming=false;
+   ps.bgDelta=bgCoarseDelta(coarseBg,ps.bg,cn);
    ps.subCount=0;
    if(o_.shortlist<1)continue;
+   const int cap=coarseStretchCap(ps.bgDelta);
    const auto addSub=[&](const Box& sb,int keep){
     if(qCount==coarseBatchMax)flush();
     const int idx=ps.subCount++;
@@ -1998,7 +2045,7 @@ public:
   flush();
  }
 
- double finishSubShortlist(const Box& sb,std::vector<HeapPair>& coarse,const Colour& bg,int keep,std::vector<HeapPair>& out)const{
+ double finishSubShortlist(const Box& sb,std::vector<HeapPair>& coarse,const Colour& bg,int bgDelta,int keep,std::vector<HeapPair>& out)const{
   if(keep<1||coarse.empty())return 9;
   std::sort(coarse.begin(),coarse.end());
   const int fs=t_.side(),fn=fs*fs;
@@ -2011,19 +2058,19 @@ public:
    big4[4*i+2]=uint8_t(std::clamp(std::lround(bigF[3*i+2]),0L,255L));
    big4[4*i+3]=0;
   }
-  uint16_t bgQ15[4];bgQ15Of(bg,bgQ15);
+  const UnderTable under=UnderTable::of(bg);
   fullHeap_.clear();
   fullHeap_.reserve(size_t(keep));
-  const bool canCoarseBreak=(t_.side()==2*t_.coarseSide());
-  const int coarseSlack=t_.coarseSide()*t_.coarseSide()*3*4;
+  const bool canCoarseBreak=(coarseToFullSlack_>=0);
+  const qint64 fullSlack=qint64(coarseToFullSlack_)+qint64(bgDelta)*4;
   for(const auto& [coarseSum,t]:coarse){
    const int bound=int(fullHeap_.size())<keep?INT_MAX:fullHeap_.front().first+1;
-   if(canCoarseBreak&&bound<INT_MAX&&qint64(coarseSum-coarseSlack)*4>=qint64(bound))break;
+   if(canCoarseBreak&&bound<INT_MAX&&qint64(coarseSum)*4-fullSlack>=qint64(bound))break;
    const uint8_t* p=t_.pixels(t);
 #ifdef PUTGD_EMOJI_X86_SIMD
-   const int sum=avx2_?fullDiffAvx2(p,big4,fn,bgQ15,bound):fullDiffSse2(p,big4,fn,bgQ15,bound);
+   const int sum=avx2_?fullDiffAvx2(p,big4,fn,under,bound):fullDiffSse2(p,big4,fn,under,bound);
 #else
-   const int sum=fullDiffSse2(p,big4,fn,bgQ15,bound);
+   const int sum=fullDiffSse2(p,big4,fn,under,bound);
 #endif
    if(int(fullHeap_.size())<keep||HeapPair{sum,t}<fullHeap_.front())heapTake(fullHeap_,sum,t,keep);
   }
@@ -2134,19 +2181,24 @@ public:
   for(int i=0;i<ps.subCount;++i)if(!ps.coarse[i].empty()){anySurvived=true;break;}
   if(!anySurvived){lastStretched_=9;return {};}
 
-  // First evaluate full-size 20x20 distances on the capped survivors. Since every
+  // First evaluate full-size distances on the capped survivors. Since every
   // template excluded by coarseStretchCap() is mathematically guaranteed to have
   // full-size distance > o_.stretchedDistance, if no survivor passes stretchedDistance
   // we can return immediately without any uncapped re-scan.
-  shortlistItems_.clear();
+  double subStretched[3]={9,9,9};
   double stretched=9;
-  for(int i=0;i<ps.subCount;++i)
-   stretched=std::min(stretched,finishSubShortlist(ps.subBoxes[i],ps.coarse[i],ps.bg,ps.keep[i],shortlistItems_));
+  for(int i=0;i<ps.subCount;++i){
+   subFull_[i].clear();
+   subStretched[i]=finishSubShortlist(ps.subBoxes[i],ps.coarse[i],ps.bg,ps.bgDelta,ps.keep[i],subFull_[i]);
+   stretched=std::min(stretched,subStretched[i]);
+  }
   lastStretched_=stretched;
   if(stretched>o_.stretchedDistance)return {};
 
   // Only when at least one sub-query passed stretchedDistance, check whether any
-  // sub-query was capped short of coarseKeep; re-run only those specific sub-queries uncapped.
+  // sub-query was capped short of coarseKeep; re-run only those specific sub-queries
+  // uncapped against the exact same representative background ps.coarseBg, replacing
+  // (never appending to) each re-run sub-query's shortlist.
   const int coarseKeep=std::max(1,o_.coarseShortlist);
   int rerunIndices[3];
   int rerunCount=0;
@@ -2155,20 +2207,36 @@ public:
    if(ps.capped[i]&&int(ps.coarse[i].size())<want)rerunIndices[rerunCount++]=i;
   }
   if(rerunCount>0){
-   const auto& laid=laidOn(ps.bg);
    if(int(coarseBatch_.size())<rerunCount)coarseBatch_.resize(size_t(rerunCount));
+   if(ps.wasStreaming){
+    for(int r=0;r<rerunCount;++r){
+     const int i=rerunIndices[r];
+     fillCoarseQueryImage(ps.subBoxes[i],ps.bg,INT_MAX,coarseBatch_[size_t(r)],&ps.coarse[i]);
+     ps.capped[i]=false;
+    }
+    runDirectStreamingGroup(ps.coarseBg,coarseBatch_.data(),rerunCount);
+   }else{
+    const auto& laid=laidOn(ps.coarseBg);
+    for(int r=0;r<rerunCount;++r){
+     const int i=rerunIndices[r];
+     prepareCoarseQuery(ps.subBoxes[i],ps.bg,laid,INT_MAX,coarseBatch_[size_t(r)],&ps.coarse[i]);
+     ps.capped[i]=false;
+    }
+    runCoarseBatch(laid,coarseBatch_.data(),rerunCount);
+   }
    for(int r=0;r<rerunCount;++r){
     const int i=rerunIndices[r];
-    prepareCoarseQuery(ps.subBoxes[i],ps.bg,laid,INT_MAX,coarseBatch_[size_t(r)],&ps.coarse[i]);
-    ps.capped[i]=false;
+    subFull_[i].clear();
+    subStretched[i]=finishSubShortlist(ps.subBoxes[i],ps.coarse[i],ps.bg,ps.bgDelta,ps.keep[i],subFull_[i]);
    }
-   runCoarseBatch(laid,coarseBatch_.data(),rerunCount);
-   for(int r=0;r<rerunCount;++r){
-    const int i=rerunIndices[r];
-    stretched=std::min(stretched,finishSubShortlist(ps.subBoxes[i],ps.coarse[i],ps.bg,ps.keep[i],shortlistItems_));
-   }
+   stretched=9;
+   for(int i=0;i<ps.subCount;++i)stretched=std::min(stretched,subStretched[i]);
    lastStretched_=stretched;
   }
+
+  shortlistItems_.clear();
+  for(int i=0;i<ps.subCount;++i)
+   shortlistItems_.insert(shortlistItems_.end(),subFull_[i].begin(),subFull_[i].end());
 
   std::sort(shortlistItems_.begin(),shortlistItems_.end(),[](const HeapPair& a,const HeapPair& c){
    return a.second<c.second||(a.second==c.second&&a.first<c.first);
@@ -2257,7 +2325,7 @@ public:
     }
     const double limit=std::min(mine.distance,top4Cap)+1e-9;
     const double d=scoreBox(ctView,sd.box,bg,sd.nativeScale,limit);
-    if(d<mine.distance)mine={d,t,sd.box};
+    if(d<mine.distance||(d==mine.distance&&sd.box<mine.box))mine={d,t,sd.box};
    }
    if(mine.index>=0){
     if(fitCount<4){
@@ -2271,19 +2339,24 @@ public:
   }
 
   Fit fit;
+  struct NudgeItem { Box box;int order; };
   for(int fi=0;fi<fitCount;++fi){
    Fit mine=fits[size_t(fi)];
+   int mineOrder=-1;
    const Box c=mine.box;
-   const std::array<Box,8> nudges={
-    Box{c.x0-1,c.y0,c.x1,c.y1},Box{c.x0,c.y0,c.x1+1,c.y1},
-    Box{c.x0+1,c.y0,c.x1,c.y1},Box{c.x0,c.y0,c.x1-1,c.y1},
-    Box{c.x0,c.y0-1,c.x1,c.y1},Box{c.x0,c.y0,c.x1,c.y1+1},
-    Box{c.x0,c.y0+1,c.x1,c.y1},Box{c.x0,c.y0,c.x1,c.y1-1},
+   // Evaluate pairs sharing identical (dw, dh) back-to-back to reuse ctView,
+   // while tagging each move with its canonical edge/step order (0..7) so exact
+   // score ties keep the same box as the original edge loop.
+   const std::array<NudgeItem,8> nudges={
+    NudgeItem{Box{c.x0-1,c.y0,c.x1,c.y1},0},NudgeItem{Box{c.x0,c.y0,c.x1+1,c.y1},5},
+    NudgeItem{Box{c.x0+1,c.y0,c.x1,c.y1},1},NudgeItem{Box{c.x0,c.y0,c.x1-1,c.y1},4},
+    NudgeItem{Box{c.x0,c.y0-1,c.x1,c.y1},2},NudgeItem{Box{c.x0,c.y0,c.x1,c.y1+1},7},
+    NudgeItem{Box{c.x0,c.y0+1,c.x1,c.y1},3},NudgeItem{Box{c.x0,c.y0,c.x1,c.y1-1},6},
    };
    int lastDw=-1,lastDh=-1;
    CompositedTemplateView ctView;
-   for(const Box& moved:nudges){
-    const int w=moved.width(),h=moved.height();
+   for(const auto& moved:nudges){
+    const int w=moved.box.width(),h=moved.box.height();
     if(w<4||h<4)continue;
     const bool nat=(std::max(w,h)<=s);
     const double scale=nat?1.0:double(s)/std::max(w,h);
@@ -2295,8 +2368,11 @@ public:
     }
     const double nudgeCap=o_.keepCandidates?9.0:o_.distance;
     const double limit=std::min({mine.distance,fit.distance,nudgeCap})+1e-9;
-    const double d=scoreBox(ctView,moved,bg,nat,limit);
-    if(d<mine.distance)mine={d,mine.index,moved};
+    const double d=scoreBox(ctView,moved.box,bg,nat,limit);
+    if(d<mine.distance||(d==mine.distance&&moved.order<mineOrder)){
+     mine={d,mine.index,moved.box};
+     mineOrder=moved.order;
+    }
    }
    if(fitBetter(mine,fit))fit=mine;
   }
@@ -2317,9 +2393,11 @@ private:
  const EmojiTemplates& t_;
  const EmojiOptions& o_;
  bool avx2_=false;
+ int coarseToFullSlack_=-1;
  mutable Laid laid_;
  mutable Buffer<CoarseQuery> coarseBatch_;
  mutable std::vector<HeapPair> fullHeap_,shortlistItems_;
+ mutable std::vector<HeapPair> subFull_[3];
  mutable std::vector<ShapeItem> allShapes_;
  mutable std::vector<std::pair<int,int>> shapeRanges_;
  mutable DirectPatch directPatch_;
@@ -2346,6 +2424,11 @@ bool EmojiTemplates::load(const uint8_t* data,qsizetype bytes){
  }
  data_=data;entries_=data+48;strings_=data+stringOffset;coarse_=data+coarseOffset;pixels_=data+pixelOffset;
  count_=int(count);side_=int(side);coarseSide_=int(coarse);stringBytes_=stringBytes;bytes_=bytes;
+ coarseToFullSlack_=-1;
+ if(side_==2*coarseSide_&&count_>0&&count_<=1024){
+  const int slack=computeCoarseToFullSlack(*this);
+  if(slack>=0&&slack<=coarseSide_*coarseSide_*3*32)coarseToFullSlack_=slack;
+ }
  return true;
 }
 void EmojiTemplates::release()const{
@@ -2404,23 +2487,24 @@ EmojiScan findEmoji(const ColourView& image,const EmojiTemplates& templates,cons
  Box batchBoxes[batchMax];
  Colour batchBgs[batchMax];
 
- for(size_t ci=0;ci<candidates.size();){
-  if(stop&&stop()){scan.cut=true;break;}
+ bool stopped=false;
+ for(size_t ci=0;ci<candidates.size()&&!stopped;){
+  if(stop&&stop()){scan.cut=true;stopped=true;break;}
   const int key=Matcher::laidKey(candidates[ci].bg);
   size_t groupEnd=ci+1;
   while(groupEnd<candidates.size()&&Matcher::laidKey(candidates[groupEnd].bg)==key)++groupEnd;
   const int groupSize=int(groupEnd-ci);
-  while(ci<groupEnd){
-   if(stop&&stop()){scan.cut=true;ci=candidates.size();break;}
+  while(ci<groupEnd&&!stopped){
+   if(stop&&stop()){scan.cut=true;stopped=true;break;}
    const int batchLen=std::min(batchMax,int(groupEnd-ci));
    for(int bi=0;bi<batchLen;++bi){
     batchBoxes[bi]=candidates[ci+size_t(bi)].box;
     batchBgs[bi]=candidates[ci+size_t(bi)].bg;
    }
    matcher.prepareShortlistBatch(batchBoxes,batchBgs,batchLen,groupSize,prepared.data());
-   for(int bi=0;bi<batchLen;++bi){
+   for(int bi=0;bi<batchLen&&!stopped;++bi){
     const auto& candidate=candidates[ci+size_t(bi)];
-    if(stop&&stop()){scan.cut=true;ci=candidates.size();break;}
+    if(stop&&stop()){scan.cut=true;stopped=true;break;}
     ++scan.candidates;
     if(options.keepCandidates){
      const Box& b=candidate.box;qint64 coloured=0;
@@ -2439,7 +2523,7 @@ EmojiScan findEmoji(const ColourView& image,const EmojiTemplates& templates,cons
       if(side.width()>=0.6*side.height()&&side.side()>=options.minimumSize)pending.push_back(side);
     }
     while(!pending.empty()&&named<4){
-     if(stop&&stop()){scan.cut=true;ci=candidates.size();break;}
+     if(stop&&stop()){scan.cut=true;stopped=true;break;}
      const Box rest=pending.back();pending.pop_back();
      const auto fit=matcher.best(rest,candidate.bg);
      if(fit.index<0||fit.distance>options.distance||fit.box.side()<options.minimumSize)continue;
@@ -2450,7 +2534,7 @@ EmojiScan findEmoji(const ColourView& image,const EmojiTemplates& templates,cons
     }
    }
    for(int bi=0;bi<batchLen;++bi)letGo(batchBoxes[bi],batchBoxes[bi].side());
-   if(ci<candidates.size())ci+=size_t(batchLen);
+   ci+=size_t(batchLen);
   }
  }
  std::sort(found.begin(),found.end(),[](const Found& a,const Found& b){return std::tie(a.distance,a.box.y0,a.box.x0)<std::tie(b.distance,b.box.y0,b.box.x0);});
