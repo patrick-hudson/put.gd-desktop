@@ -4,7 +4,7 @@ put.gd can copy the text out of a screen capture, emoji included, and read QR co
 It can also show a QR code for an uploaded file's link. This is
 [#1428](https://github.com/patrick-hudson/put.gd-desktop/issues/1428), with emoji from
 [#1748](https://github.com/patrick-hudson/put.gd-desktop/issues/1748) and the optional
-PaddleOCR engine (`PP-OCRv5 Mobile English`) from
+PaddleOCR engine (`PP-OCRv6 Tiny`) from
 [#2364](https://github.com/patrick-hudson/put.gd-desktop/issues/2364). The user's view
 is in the [user guide](../user/user-guide.md#copy-text-from-the-screen). This page is the
 contract.
@@ -12,7 +12,7 @@ contract.
 Recognition happens only when someone asks for it, and nothing recognized is ever stored.
 It runs in one temporary helper, `putgd-ocr`, that is confined to a sandbox, takes
 pixels in sealed memory and gives text back in memory. Tesseract is the built-in default
-engine; an optional PaddleOCR engine (`PP-OCRv5 Mobile English`, CPU-only ONNX Runtime
+engine; an optional PaddleOCR engine (`PP-OCRv6 Tiny`, CPU-only ONNX Runtime
 loaded lazily via `dlopen`) can be selected in Settings and powers the same surfaces. The
 resident and `putgd-ui` never link or load Tesseract, Leptonica, ZXing-cpp or ONNX Runtime.
 
@@ -110,7 +110,7 @@ confined.
 | --- | --- | --- |
 | `textjob` protocol | `src/core/TextJobProtocol.*` | The messages, bounds, error vocabularies, the filters for untrusted text, the language table and `paddleAutomaticLanguages()` |
 | `TextJob` | `src/core/TextJob.*` | The parent side, used by the resident and by the editor. Starts one helper (passing `--engine` and `--model-dir` for PaddleOCR), reaps it, reads its result |
-| `paddleModel` | `src/core/PaddleModel.*`, `src/core/PaddleModelManifest.h` | Pinned PP-OCRv5 Mobile English manifest, path/ownership validation, cross-process locking (`.putgd-mut-<leaf>.lock` and `.putgd-rd-<leaf>.lock`), SHA-256 inspection, safe removal and non-spawning ORT library probe. Qt Core only |
+| `paddleModel` | `src/core/PaddleModel.*`, `src/core/PaddleModelManifest.h` | Pinned PP-OCRv6 Tiny manifest, retired-pack upgrade/removal support, path/ownership validation, cross-process locking (`.putgd-mut-<leaf>.lock` and `.putgd-rd-<leaf>.lock`), SHA-256 inspection, safe removal and non-spawning ORT library probe. Qt Core only |
 | `OcrModelService` | `src/app/OcrModelService.*` | Resident manager for the optional PaddleOCR model pack: startup staging cleanup, async `putgd-ocr --ort-probe`, explicit download/cancel/delete via `putgd-cli --download-ocr-model`, and off-thread SHA-256 verification |
 | `OcrModelDownload` | `src/cli/OcrModelDownload.*` | Short-lived `putgd-cli --download-ocr-model [--model-dir <path>]` child: HTTPS-only download, SHA-256 and exact-size verification, and atomic publication (`renameat2` `RENAME_EXCHANGE`) |
 | `TextService` | `src/app/TextService.*` | The resident's interface that the action, `text.recognize` and History call. Owns a text operation from acceptance to its end and reports `capabilities.text` |
