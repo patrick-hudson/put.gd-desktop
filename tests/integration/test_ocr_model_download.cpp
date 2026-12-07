@@ -482,12 +482,24 @@ private slots:
    QCOMPARE(boundedRes["model"].toObject()["state"].toString(), QStringLiteral("unsafe"));
    QCOMPARE(boundedRes["model"].toObject()["error"].toString(), QStringLiteral("reader_lock_busy"));
    // Now verify shutdown() interrupts a long-timeout background inspection promptly.
+   Error sdErr;
+   bool sdReplied = false;
+   std::atomic_bool sdStarted{false};
+   QThread* sdThread = nullptr;
    OcrModelService shuttingDown(settings, okScript, {}, modelDir);
+   const auto cleanupSd = qScopeGuard([&] {
+    shuttingDown.shutdown();
+    if (sdThread) {
+     sdThread->wait();
+     delete sdThread;
+     sdThread = nullptr;
+    }
+    fenceLock.release();
+    service.setVerifyLockTimeoutForTesting(5000);
+   });
    shuttingDown.setPack(pack);
    shuttingDown.setOrtStatusForTesting(true, QStringLiteral("1.21.0"));
    shuttingDown.setVerifyLockTimeoutForTesting(30000);
-   QThread* sdThread = nullptr;
-   std::atomic_bool sdStarted{false};
    shuttingDown.setBackground([&](std::function<void()> work, std::function<void()> done) {
     sdThread = QThread::create([&, work = std::move(work), done = std::move(done)] {
      sdStarted.store(true);
@@ -496,8 +508,6 @@ private slots:
     });
     sdThread->start();
    });
-   Error sdErr;
-   bool sdReplied = false;
    shuttingDown.inspectStatus(true, [&](Error e, QJsonObject) { sdErr = e; sdReplied = true; });
    PUTGD_TRY_VERIFY(sdStarted.load());
    QElapsedTimer sdTimer;
@@ -507,25 +517,34 @@ private slots:
    QVERIFY(sdThread->wait(2000));
    QVERIFY(sdTimer.elapsed() < 2000);
    delete sdThread;
+   sdThread = nullptr;
    PUTGD_TRY_VERIFY(sdReplied);
    QCOMPARE(sdErr.code, QStringLiteral("cancelled"));
-   fenceLock.release();
-   service.setVerifyLockTimeoutForTesting(5000);
   }
 
-  // Sol R8 #1: Coalesced & serialized background verification: many concurrent
-  // inspectStatus(true) requests behind a held reader fence coalesce into at
-  // most 1 in-flight + 1 queued pass (never running concurrently and never
-  // multiplying per-request lock timeouts linearly).
+  // Sol R8 #1 / R9 #2: Coalesced & serialized background verification: many
+  // concurrent inspectStatus(true) requests behind a held reader fence coalesce
+  // into at most 1 in-flight + 1 queued pass (never running concurrently and
+  // never multiplying per-request lock timeouts linearly). All callback state
+  // is declared before the RAII cleanup guard so early failure joins safely.
   {
    std::atomic_int activeWorkers{0};
    std::atomic_int maxActiveWorkers{0};
    std::atomic_int totalWorkers{0};
+   int completed = 0;
+   int busyCount = 0;
+   QList<QThread*> serialThreads;
+   paddleModel::ModelLock coalesceFence;
    OcrModelService serialSvc(settings, okScript, {}, modelDir);
+   const auto cleanupSerial = qScopeGuard([&] {
+    coalesceFence.release();
+    serialSvc.shutdown();
+    for (QThread* t : serialThreads) { t->wait(); delete t; }
+    serialThreads.clear();
+   });
    serialSvc.setPack(pack);
    serialSvc.setOrtStatusForTesting(true, QStringLiteral("1.21.0"));
    serialSvc.setVerifyLockTimeoutForTesting(80);
-   QList<QThread*> serialThreads;
    serialSvc.setBackground([&](std::function<void()> work, std::function<void()> done) {
     QThread* t = QThread::create([&, work = std::move(work), done = std::move(done)] {
      totalWorkers.fetch_add(1);
@@ -539,13 +558,10 @@ private slots:
     serialThreads.append(t);
     t->start();
    });
-   paddleModel::ModelLock coalesceFence;
    Error cfErr;
    QVERIFY2(coalesceFence.acquire(modelDir, false, cfErr), qPrintable(cfErr.code));
    QVERIFY2(coalesceFence.acquireReaderFence(cfErr, 500), qPrintable(cfErr.code));
    constexpr int requestCount = 8;
-   int completed = 0;
-   int busyCount = 0;
    QElapsedTimer elapsed;
    elapsed.start();
    for (int i = 0; i < requestCount; ++i) {
@@ -555,18 +571,80 @@ private slots:
     });
    }
    PUTGD_TRY_VERIFY(completed == requestCount);
-   coalesceFence.release();
-   serialSvc.shutdown();
-   for (QThread* t : serialThreads) { t->wait(); delete t; }
    QCOMPARE(maxActiveWorkers.load(), 1);
    QCOMPARE(totalWorkers.load(), 2);
    QCOMPARE(busyCount, requestCount);
    QVERIFY2(elapsed.elapsed() < 1500, qPrintable(QStringLiteral("Coalesced verify took %1ms").arg(elapsed.elapsed())));
   }
 
-  // Sol R7 #1 / R8 #2: deterministic handshake verifying cancellation requested
-  // BOTH before downloader exit (after SIGTERM handler is installed, racing
-  // with committed publication) AND after downloader exit (while async
+  // Sol R9 #1: Re-entrant generation replacement during stale-waiter dispatch
+  // must NOT overwrite the newer queued generation on unwind.
+  {
+   bool firstDone = false;
+   bool oldDone = false;
+   bool midDone = false;
+   bool newerDone = false;
+   QJsonObject newerRes;
+   std::atomic_bool firstStarted{false};
+   QList<QThread*> reentThreads;
+   paddleModel::ModelLock reentFence;
+   OcrModelService reentSvc(settings, okScript, {}, modelDir);
+   const auto cleanupReent = qScopeGuard([&] {
+    reentFence.release();
+    reentSvc.shutdown();
+    for (QThread* t : reentThreads) { t->wait(); delete t; }
+    reentThreads.clear();
+   });
+   reentSvc.setPack(pack);
+   reentSvc.setOrtStatusForTesting(true, QStringLiteral("1.21.0"));
+   reentSvc.setVerifyLockTimeoutForTesting(5000);
+   reentSvc.setBackground([&](std::function<void()> work, std::function<void()> done) {
+    QThread* t = QThread::create([&, work = std::move(work), done = std::move(done)] {
+     firstStarted.store(true);
+     work();
+     QMetaObject::invokeMethod(&reentSvc, [done = std::move(done)] { done(); }, Qt::QueuedConnection);
+    });
+    reentThreads.append(t);
+    t->start();
+   });
+   Error rfErr;
+   QVERIFY2(reentFence.acquire(modelDir, false, rfErr), qPrintable(rfErr.code));
+   QVERIFY2(reentFence.acquireReaderFence(rfErr, 500), qPrintable(rfErr.code));
+
+   // Pass 1 is now in flight behind the reader fence.
+   reentSvc.inspectStatus(true, [&](Error, QJsonObject) { firstDone = true; });
+   PUTGD_TRY_VERIFY(firstStarted.load());
+
+   // Queue an older-generation waiter whose stale callback synchronously bumps
+   // the generation again and enqueues `newer`.
+   reentSvc.inspectStatus(true, [&](Error, QJsonObject) {
+    oldDone = true;
+    reentSvc.setPack(pack);
+    reentSvc.inspectStatus(true, [&](Error, QJsonObject r) {
+     newerRes = r;
+     newerDone = true;
+    });
+   });
+
+   // Replace the queued generation -> triggers stale dispatch of `old`, which
+   // re-entrantly replaces `mid` with `newer`.
+   reentSvc.setPack(pack);
+   reentSvc.inspectStatus(true, [&](Error, QJsonObject) { midDone = true; });
+   QVERIFY(oldDone);
+   QVERIFY(midDone);
+   QVERIFY(!newerDone);
+
+   // Release the fence so Pass 1 finishes and the queued `newer` pass executes
+   // and verifies the pack (never misclassified as stale).
+   reentFence.release();
+   PUTGD_TRY_VERIFY(firstDone && newerDone);
+   QCOMPARE(newerRes["model"].toObject()["state"].toString(), QStringLiteral("installed"));
+   QVERIFY(newerRes["model"].toObject()["verified"].toBool());
+  }
+
+  // Sol R7 #1 / R8 #2 / R9 #2: deterministic handshake verifying cancellation
+  // requested BOTH before downloader exit (after SIGTERM handler is installed,
+  // racing with committed publication) AND after downloader exit (while async
   // post-install verification is stalled behind a held reader fence) replies
   // promptly without waiting for post-install verification to finish.
   {
@@ -582,12 +660,30 @@ private slots:
     "while [ ! -f \"" + QFile::encodeName(releasePath) + "\" ]; do sleep 0.01; done\n"
     "printf '{\"schemaVersion\":1,\"ok\":true,\"result\":{\"installed\":true,\"verified\":true,\"bytes\":1038},\"error\":{\"code\":\"\",\"message\":\"\",\"details\":{}}}\\n'\n");
 
+   // Declare all callback-captured state before the RAII cleanup guard.
+   bool startedDl = false;
+   Error startErr;
+   bool beforeReplied = false;
+   Error beforeErr;
+   bool afterReplied = false;
+   Error afterErr;
+   std::atomic_bool postVerifyEntered{false};
+   QList<QThread*> raceThreads;
+   paddleModel::ModelLock raceFence;
    OcrModelService raceSvc(settings, commitRaceScript, {}, modelDir);
+   const auto cleanupRace = qScopeGuard([&] {
+    raceFence.release();
+    if (!QFileInfo::exists(releasePath)) {
+     QFile rf(releasePath);
+     if (rf.open(QIODevice::WriteOnly)) rf.write("cleanup");
+    }
+    raceSvc.shutdown();
+    for (QThread* t : raceThreads) { t->wait(); delete t; }
+    raceThreads.clear();
+   });
    raceSvc.setPack(pack);
    raceSvc.setOrtStatusForTesting(true, QStringLiteral("1.21.0"));
    raceSvc.setVerifyLockTimeoutForTesting(10000);
-   QList<QThread*> raceThreads;
-   std::atomic_bool postVerifyEntered{false};
    raceSvc.setBackground([&](std::function<void()> work, std::function<void()> done) {
     QThread* t = QThread::create([&, work = std::move(work), done = std::move(done)] {
      postVerifyEntered.store(true);
@@ -597,13 +693,7 @@ private slots:
     raceThreads.append(t);
     t->start();
    });
-   const auto cleanupRace = qScopeGuard([&] {
-    raceSvc.shutdown();
-    for (QThread* t : raceThreads) { t->wait(); delete t; }
-   });
 
-   bool startedDl = false;
-   Error startErr;
    raceSvc.download([&](Error e, QJsonObject) { startErr = e; startedDl = true; });
    PUTGD_TRY_VERIFY(startedDl);
    QVERIFY2(!startErr, qPrintable(startErr.code + ": " + startErr.message));
@@ -613,7 +703,6 @@ private slots:
 
    // Hold the exclusive reader fence so post-install verification blocks until
    // we explicitly release it (well beyond the prompt cancel reply window).
-   paddleModel::ModelLock raceFence;
    Error rfErr;
    QVERIFY2(raceFence.acquire(modelDir, false, rfErr), qPrintable(rfErr.code));
    QVERIFY2(raceFence.acquireReaderFence(rfErr, 500), qPrintable(rfErr.code));
@@ -621,8 +710,6 @@ private slots:
    // 1) Request cancellation BEFORE the downloader exits; it must remain pending
    // until the fixture is released, then reply immediately upon ok:true without
    // waiting for blocked post-install verification.
-   bool beforeReplied = false;
-   Error beforeErr;
    raceSvc.cancelDownload([&](Error e, QJsonObject) { beforeErr = e; beforeReplied = true; });
    QVERIFY(!beforeReplied);
    QElapsedTimer beforeTimer;
@@ -643,8 +730,6 @@ private slots:
    // 2) Cancel AFTER downloader exited while post-install verification is still blocked.
    QElapsedTimer afterTimer;
    afterTimer.start();
-   bool afterReplied = false;
-   Error afterErr;
    raceSvc.cancelDownload([&](Error e, QJsonObject) { afterErr = e; afterReplied = true; });
    PUTGD_TRY_VERIFY(afterReplied);
    QVERIFY2(!afterErr, qPrintable(afterErr.code));

@@ -282,19 +282,22 @@ QJsonObject OcrModelService::status(bool verifyHashes) const {
 }
 
 void OcrModelService::enqueueBackgroundVerify(quint64 generation, std::function<void(const paddleModel::Status&)> onDone) {
- // Sol R8 #1: coalesce all waiting callers for the same generation into a single
- // pending verification pass (at most 1 in-flight + 1 queued pass), bounding
- // every caller's worst-case wait to 2 * verifyLockTimeoutMs_ while keeping
- // passes strictly serialized and fresh for callers arriving during an active run.
+ // Sol R8 #1 / R9 #1: coalesce all waiting callers for the same generation
+ // into a single pending verification pass (at most 1 in-flight + 1 queued),
+ // installing the replacement generation and waiter BEFORE dispatching stale
+ // callbacks so a re-entrant callback that bumps the generation and enqueues
+ // a newer verification cannot have its queue state overwritten on unwind.
+ QList<std::function<void(const paddleModel::Status&)>> stale;
  if (!queuedVerifyWaiters_.isEmpty() && queuedVerifyGeneration_ != generation) {
-  const auto stale = std::exchange(queuedVerifyWaiters_, {});
-  for (auto& fn : stale) {
-   if (fn) fn({});
-  }
+  stale = std::exchange(queuedVerifyWaiters_, {});
  }
  queuedVerifyGeneration_ = generation;
  queuedVerifyWaiters_.append(std::move(onDone));
- pumpBackgroundVerify();
+ QPointer<OcrModelService> guard(this);
+ for (auto& fn : stale) {
+  if (fn) fn({});
+ }
+ if (guard && !guard->shutdownCancel_->load()) guard->pumpBackgroundVerify();
 }
 
 void OcrModelService::pumpBackgroundVerify() {
