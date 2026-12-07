@@ -421,7 +421,7 @@ Signed in as, never used for API requests), `folderPath` (`""` for the App folde
 `folderName` (display label for the chosen folder), `shareByDefault` (boolean, default `true`),
 `connectTimeoutMs` (1,000–120,000, default 10,000), and `requestTimeoutMs` (1,000–3,600,000,
 default 600,000). Credentials use `CredentialStore` (keychain default `putgd/dropbox/<profile id>`,
-or session memory) with named values `dropboxAppKey` (optional custom public-client App key) and
+or session memory) with named values `appKey` (optional custom public-client App key) and
 `oauthSessionJson` (managed exclusively by OAuth2 PKCE sign-in and token refresh). `encrypt.mode`
 must stay `off`. Validation performs no network or secret-store IO. See
 [Dropbox](../user/dropbox.md).
