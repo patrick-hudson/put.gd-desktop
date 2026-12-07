@@ -306,11 +306,16 @@ bool hasVersionedOrtIn(const QString& dirPath) {
  return false;
 }
 
-bool hashFileFd(int fd, qint64 expectedBytes, QString& outHex) {
+bool hashFileFd(int fd, qint64 expectedBytes, QString& outHex, const std::function<bool()>& isCancelled = {}, bool* cancelled = nullptr) {
+ if (cancelled) *cancelled = false;
  QCryptographicHash hash(QCryptographicHash::Sha256);
  char buf[65536];
  qint64 total = 0;
  while (true) {
+  if (isCancelled && isCancelled()) {
+   if (cancelled) *cancelled = true;
+   return false;
+  }
   const ssize_t n = ::read(fd, buf, sizeof(buf));
   if (n < 0) {
    if (errno == EINTR) continue;
@@ -815,16 +820,23 @@ bool directoryHasOnlyPackFiles(int dirFd, const Pack& pack, QString* unexpected)
 #endif
 }
 
-Status inspect(const QString& directory, bool verifyHashes, const Pack& pack) {
+Status inspect(const QString& directory, bool verifyHashes, const Pack& pack, const std::function<bool()>& isCancelled, int lockTimeoutMs) {
  Status out;
  out.totalBytes = pack.totalBytes();
 #ifndef Q_OS_LINUX
  Q_UNUSED(directory);
  Q_UNUSED(verifyHashes);
+ Q_UNUSED(isCancelled);
+ Q_UNUSED(lockTimeoutMs);
  out.state = QStringLiteral("missing");
  for (const auto& f : pack.files) out.missingFiles.append(f.fileName);
  return out;
 #else
+ if (isCancelled && isCancelled()) {
+  out.state = QStringLiteral("unsafe");
+  out.error = QStringLiteral("cancelled");
+  return out;
+ }
  QString parentDir, leaf, splitReason;
  if (!splitParentAndLeaf(directory, parentDir, leaf, &splitReason)) {
   out.state = QStringLiteral("unsafe");
@@ -877,23 +889,26 @@ Status inspect(const QString& directory, bool verifyHashes, const Pack& pack) {
    out.error = QStringLiteral("unsafe_reader_lock");
    return out;
   }
+  // Sol R6 #1: BOTH synchronous and background verification use bounded,
+  // cancellation-aware nonblocking flock polling so neither resident shutdown
+  // nor cancellation can ever hang indefinitely behind a held reader fence.
+  const int effectiveTimeoutMs = lockTimeoutMs >= 0 ? lockTimeoutMs : (verifyHashes ? 5000 : 250);
+  const QDeadlineTimer deadline(qMax(0, effectiveTimeoutMs));
   bool locked = false;
-  if (verifyHashes) {
-   int rc = -1;
-   do { rc = ::flock(rfd.fd, LOCK_SH); } while (rc != 0 && errno == EINTR);
-   locked = (rc == 0);
-  } else {
-   const QDeadlineTimer deadline(250);
-   while (true) {
-    if (::flock(rfd.fd, LOCK_SH | LOCK_NB) == 0) {
-     locked = true;
-     break;
-    }
-    if (errno == EINTR) continue;
-    if (errno != EWOULDBLOCK && errno != EAGAIN) break;
-    if (deadline.hasExpired()) break;
-    QThread::msleep(5);
+  while (true) {
+   if (isCancelled && isCancelled()) {
+    out.state = QStringLiteral("unsafe");
+    out.error = QStringLiteral("cancelled");
+    return out;
    }
+   if (::flock(rfd.fd, LOCK_SH | LOCK_NB) == 0) {
+    locked = true;
+    break;
+   }
+   if (errno == EINTR) continue;
+   if (errno != EWOULDBLOCK && errno != EAGAIN) break;
+   if (deadline.hasExpired()) break;
+   QThread::msleep(5);
   }
   if (!locked) {
    out.state = QStringLiteral("unsafe");
@@ -980,7 +995,20 @@ Status inspect(const QString& directory, bool verifyHashes, const Pack& pack) {
   out.stamps.append(stamp);
   if (verifyHashes) {
    QString actualHex;
-   if (!hashFileFd(fileFd.fd, spec.bytes, actualHex) || actualHex != spec.sha256) {
+   bool hashCancelled = false;
+   if (!hashFileFd(fileFd.fd, spec.bytes, actualHex, isCancelled, &hashCancelled)) {
+    if (hashCancelled) {
+     out = Status{};
+     out.totalBytes = pack.totalBytes();
+     out.state = QStringLiteral("unsafe");
+     out.error = QStringLiteral("cancelled");
+     return out;
+    }
+    out.invalidFiles.append(spec.fileName);
+    allVerified = false;
+    continue;
+   }
+   if (actualHex != spec.sha256) {
     out.invalidFiles.append(spec.fileName);
     allVerified = false;
     continue;

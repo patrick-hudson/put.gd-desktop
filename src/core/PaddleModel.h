@@ -136,8 +136,13 @@ bool directoryHasOnlyPackFiles(int dirFd, const Pack& pack, QString* unexpected 
 // Inspect the installed files against `pack` (defaulting to defaultPack()).
 // When `verifyHashes` is false, checks regular-file type, O_NOFOLLOW, ownership,
 // exact byte sizes and records stat stamps; when true, also verifies every
-// file's exact SHA-256 digest.
-Status inspect(const QString& directory, bool verifyHashes = false, const Pack& pack = defaultPack());
+// file's exact SHA-256 digest. Both modes acquire a bounded, cancellation-aware
+// shared reader fence before inspecting an existing pack (Sol R6 #1).
+Status inspect(const QString& directory,
+               bool verifyHashes = false,
+               const Pack& pack = defaultPack(),
+               const std::function<bool()>& isCancelled = {},
+               int lockTimeoutMs = -1);
 
 // Remove any stale put.gd-owned staging directories left by an interrupted
 // download, ONLY while holding an exclusive cross-process ModelLock (Sol S3/S4).

@@ -53,6 +53,12 @@ OcrModelService::OcrModelService(SettingsService& settings,
 }
 
 OcrModelService::~OcrModelService() {
+ shutdown();
+}
+
+void OcrModelService::shutdown() {
+ shutdownCancel_->store(true);
+ ++verificationGeneration_;
  ortProbeDeadline_.stop();
  downloadDeadline_.stop();
  cancelKillTimer_.stop();
@@ -60,6 +66,7 @@ OcrModelService::~OcrModelService() {
   ortProbe_->disconnect();
   ortProbe_->kill();
   ortProbe_->waitForFinished(500);
+  ortProbe_ = nullptr;
  }
  if (downloader_) {
   downloader_->disconnect();
@@ -68,7 +75,13 @@ OcrModelService::~OcrModelService() {
    downloader_->kill();
    downloader_->waitForFinished(1000);
   }
+  downloader_ = nullptr;
   paddleModel::cleanStaleStaging(modelDir_, pack_);
+ }
+ verifyingPostInstall_ = false;
+ const auto waiting = std::exchange(cancelReplies_, {});
+ for (const auto& r : waiting) {
+  r({QStringLiteral("cancelled"), QStringLiteral("put.gd is shutting down"), {}}, {});
  }
 }
 
@@ -261,11 +274,15 @@ void OcrModelService::inspectStatus(bool verifyHashes, JsonReply reply) {
   const QString dir = modelDir_;
   const auto pack = pack_;
   const quint64 gen = verificationGeneration_;
+  const auto cancelFlag = shutdownCancel_;
+  const int lockTimeoutMs = verifyLockTimeoutMs_;
   QPointer<OcrModelService> guard(this);
   background_(
-      [dir, pack, result] { *result = paddleModel::inspect(dir, true, pack); },
+      [dir, pack, result, cancelFlag, lockTimeoutMs] {
+       *result = paddleModel::inspect(dir, true, pack, [cancelFlag] { return cancelFlag->load(); }, lockTimeoutMs);
+      },
       [guard, gen, result, reply = std::move(reply)] {
-       if (!guard) {
+       if (!guard || guard->shutdownCancel_->load()) {
         reply({QStringLiteral("cancelled"), QStringLiteral("put.gd is shutting down"), {}}, {});
         return;
        }
@@ -456,16 +473,20 @@ void OcrModelService::finishDownload(const QByteArray& lastLine, const Error& fa
    auto postInstall = std::make_shared<paddleModel::Status>();
    const QString dir = modelDir_;
    const auto pack = pack_;
+   const auto cancelFlag = shutdownCancel_;
+   const int lockTimeoutMs = verifyLockTimeoutMs_;
    QPointer<OcrModelService> guard(this);
    background_(
-       [dir, pack, postInstall] { *postInstall = paddleModel::inspect(dir, true, pack); },
+       [dir, pack, postInstall, cancelFlag, lockTimeoutMs] {
+        *postInstall = paddleModel::inspect(dir, true, pack, [cancelFlag] { return cancelFlag->load(); }, lockTimeoutMs);
+       },
        [guard, finalize = std::move(finalize), postInstall] {
-        if (!guard) return;
+        if (!guard || guard->shutdownCancel_->load()) return;
         finalize(*postInstall);
        });
    return;
   }
-  finalize(paddleModel::inspect(modelDir_, true, pack_));
+  finalize(paddleModel::inspect(modelDir_, true, pack_, [cancelFlag = shutdownCancel_] { return cancelFlag->load(); }, verifyLockTimeoutMs_));
   return;
  }
 
@@ -478,12 +499,15 @@ void OcrModelService::finishDownload(const QByteArray& lastLine, const Error& fa
 }
 
 void OcrModelService::cancelDownload(JsonReply reply) {
- if (!downloader_ && !verifyingPostInstall_) {
+ if (!downloader_) {
+  // Either idle, or atomic publication already committed and post-install
+  // verification is finalizing: respond immediately with the committed state
+  // (never deferring cancellation behind a background verification worker).
   reply({}, status(false));
   return;
  }
  cancelReplies_.append(std::move(reply));
- if (!downloader_ || cancelling_) return;
+ if (cancelling_) return;
  cancelling_ = true;
  downloader_->terminate();
  cancelKillTimer_.start();

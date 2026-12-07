@@ -12,7 +12,9 @@
 #include <QString>
 #include <QStringList>
 #include <QTimer>
+#include <atomic>
 #include <functional>
+#include <memory>
 
 namespace putgd {
 
@@ -38,6 +40,10 @@ public:
  // Cleans abandoned staging and runs one async `putgd-ocr --ort-probe`.
  // Never downloads models automatically.
  void start();
+ // Signal any in-flight background verification workers to exit promptly and
+ // terminate active child processes. Called before OperationService joins
+ // background threads during resident shutdown (Sol R6 #1).
+ void shutdown();
 
  QString modelDirectory() const { return modelDir_; }
  bool ortAvailable() const;
@@ -64,6 +70,7 @@ public:
  void setModelDirectory(QString directory) { modelDir_ = std::move(directory); ++verificationGeneration_; verifiedStamps_.clear(); corruptFileStamps_.clear(); }
  void setPack(paddleModel::Pack pack) { pack_ = std::move(pack); ++verificationGeneration_; verifiedStamps_.clear(); corruptFileStamps_.clear(); }
  void setOrtStatusForTesting(bool available, QString version = {}, QString error = {});
+ void setVerifyLockTimeoutForTesting(int timeoutMs) { verifyLockTimeoutMs_ = timeoutMs; }
 
 signals:
  void changed();
@@ -102,6 +109,8 @@ private:
  QList<JsonReply> cancelReplies_;
  QJsonObject download_;
  quint64 verificationGeneration_ = 0;
+ int verifyLockTimeoutMs_ = 5000;
+ std::shared_ptr<std::atomic_bool> shutdownCancel_ = std::make_shared<std::atomic_bool>(false);
  mutable QList<paddleModel::FileStamp> verifiedStamps_;
  mutable QHash<QString, paddleModel::FileStamp> corruptFileStamps_;
 

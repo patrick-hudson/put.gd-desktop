@@ -6,6 +6,7 @@
 #include "fixtures/Waits.h"
 #include <QCryptographicHash>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -426,13 +427,34 @@ private slots:
   OcrModelService service(settings, okScript, {}, modelDir);
   service.setPack(pack);
   service.setOrtStatusForTesting(true, QStringLiteral("1.21.0"));
+  // Sol R6 #1: exercise the real asynchronous background executor (separate
+  // worker threads joined on teardown, matching OperationService::background).
+  QList<QThread*> bgThreads;
+  std::atomic_int bgJobsRun{0};
+  service.setBackground([&](std::function<void()> work, std::function<void()> done) {
+   QThread* t = QThread::create([&, work = std::move(work), done = std::move(done)] {
+    bgJobsRun.fetch_add(1);
+    work();
+    QMetaObject::invokeMethod(&service, [done = std::move(done)] { done(); }, Qt::QueuedConnection);
+   });
+   bgThreads.append(t);
+   t->start();
+  });
+  const auto joinBg = qScopeGuard([&] {
+   service.shutdown();
+   for (QThread* t : bgThreads) {
+    t->wait();
+    delete t;
+   }
+   bgThreads.clear();
+  });
   service.start();
 
   // Never auto-downloads on start().
   QVERIFY(!service.downloading());
   QCOMPARE(service.status()["model"].toObject()["state"].toString(), QStringLiteral("missing"));
 
-  // Explicit download succeeds and installs the model.
+  // Explicit download succeeds and runs post-install verification on the async executor.
   Error dlErr;
   QJsonObject dlRes;
   bool dlDone = false;
@@ -441,8 +463,55 @@ private slots:
   QVERIFY2(!dlErr, qPrintable(dlErr.code + ": " + dlErr.message));
   QCOMPARE(dlRes["download"].toObject()["state"].toString(), QStringLiteral("running"));
   PUTGD_TRY_VERIFY(!service.downloading());
-  QCOMPARE(service.status(true)["model"].toObject()["state"].toString(), QStringLiteral("installed"));
-  QVERIFY(service.status(true)["model"].toObject()["verified"].toBool());
+  QVERIFY(bgJobsRun.load() >= 1);
+  QCOMPARE(service.status(false)["model"].toObject()["state"].toString(), QStringLiteral("installed"));
+  QVERIFY(service.status(false)["model"].toObject()["verified"].toBool());
+
+  // Sol R6 #1: bounded lock timeout + immediate shutdown cancellation on the
+  // async background executor (never hangs when an exclusive reader fence is held).
+  {
+   paddleModel::ModelLock fenceLock;
+   Error flErr;
+   QVERIFY2(fenceLock.acquire(modelDir, false, flErr), qPrintable(flErr.code));
+   QVERIFY2(fenceLock.acquireReaderFence(flErr, 500), qPrintable(flErr.code));
+   service.setVerifyLockTimeoutForTesting(80);
+   QJsonObject boundedRes;
+   bool boundedDone = false;
+   service.inspectStatus(true, [&](Error, QJsonObject r) { boundedRes = r; boundedDone = true; });
+   PUTGD_TRY_VERIFY(boundedDone);
+   QCOMPARE(boundedRes["model"].toObject()["state"].toString(), QStringLiteral("unsafe"));
+   QCOMPARE(boundedRes["model"].toObject()["error"].toString(), QStringLiteral("reader_lock_busy"));
+   // Now verify shutdown() interrupts a long-timeout background inspection promptly.
+   OcrModelService shuttingDown(settings, okScript, {}, modelDir);
+   shuttingDown.setPack(pack);
+   shuttingDown.setOrtStatusForTesting(true, QStringLiteral("1.21.0"));
+   shuttingDown.setVerifyLockTimeoutForTesting(30000);
+   QThread* sdThread = nullptr;
+   std::atomic_bool sdStarted{false};
+   shuttingDown.setBackground([&](std::function<void()> work, std::function<void()> done) {
+    sdThread = QThread::create([&, work = std::move(work), done = std::move(done)] {
+     sdStarted.store(true);
+     work();
+     QMetaObject::invokeMethod(&shuttingDown, [done = std::move(done)] { done(); }, Qt::QueuedConnection);
+    });
+    sdThread->start();
+   });
+   Error sdErr;
+   bool sdReplied = false;
+   shuttingDown.inspectStatus(true, [&](Error e, QJsonObject) { sdErr = e; sdReplied = true; });
+   PUTGD_TRY_VERIFY(sdStarted.load());
+   QElapsedTimer sdTimer;
+   sdTimer.start();
+   shuttingDown.shutdown();
+   QVERIFY(sdThread != nullptr);
+   QVERIFY(sdThread->wait(2000));
+   QVERIFY(sdTimer.elapsed() < 2000);
+   delete sdThread;
+   PUTGD_TRY_VERIFY(sdReplied);
+   QCOMPARE(sdErr.code, QStringLiteral("cancelled"));
+   fenceLock.release();
+   service.setVerifyLockTimeoutForTesting(5000);
+  }
 
   // Refuses deletion while busy.
   service.setBusy([] { return QStringLiteral("Wait for text recognition to finish before deleting the model."); });
