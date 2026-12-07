@@ -83,6 +83,9 @@ public:
     void setAfterWorkerAdmissionHook(std::function<void(const QString& method)> hook) {
         afterWorkerAdmissionHook_ = std::move(hook);
     }
+    void setBuiltInAppNamespaceForTests(std::optional<QString> ns) {
+        builtInAppNamespaceOverride_ = std::move(ns);
+    }
 
     void shutdown();
     static QString workerPath();
@@ -109,6 +112,7 @@ private:
     };
 
     static QString credentialKey(const Destination& destination);
+    bool validateAppKeyForSession(const QString& appKeyOverride, const dropbox::OAuthSession& session, Error& err) const;
     static bool pendingMatchesSession(const PendingRotation& pending, const dropbox::OAuthSession& cachedSession);
     void clearLiveSession(const QString& key, std::optional<quint64> expectedGen = std::nullopt);
     bool hasPendingRotation(const QString& key, const dropbox::OAuthSession& cachedSession) const;
@@ -140,6 +144,7 @@ private:
     CurrentReferenceLookup currentReference_;
     std::function<void(const QString& method)> beforeWorkerLaunchHook_;
     std::function<void(const QString& method)> afterWorkerAdmissionHook_;
+    std::optional<QString> builtInAppNamespaceOverride_;
     mutable std::mutex cacheMutex_;
     std::shared_ptr<CoordTable> coord_ = std::make_shared<CoordTable>();
     QHash<QString, LiveSession> liveSessions_;

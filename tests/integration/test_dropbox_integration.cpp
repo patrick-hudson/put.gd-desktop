@@ -1905,6 +1905,8 @@ private slots:
             QCOMPARE(persistedOp.items.first().uploadStatus, QStringLiteral("failed"));
             QCOMPARE(persistedOp.items.first().error.code, QStringLiteral("credential_setup_required"));
             QCOMPARE(persistedOp.items.first().error.details["reason"].toString(), QStringLiteral("binding"));
+            QVERIFY(switchedToAcctB.load());
+            QCOMPARE(srv.state()["counts"].toObject()["get_metadata"].toInt(), 0);
             QCOMPARE(srv.state()["counts"].toObject()["upload"].toInt(), 0);
             // Direct pre-call check on the persisted accepted destination (empty settings.accountId) under Account B (same App key):
             NameCheck ncAcctB;
@@ -1912,6 +1914,7 @@ private slots:
             QCOMPARE(ncAcctB.status, QStringLiteral("inconclusive"));
             QCOMPARE(ncAcctB.error.code, QStringLiteral("credential_setup_required"));
             QCOMPARE(ncAcctB.error.details["reason"].toString(), QStringLiteral("binding"));
+            QCOMPARE(srv.state()["counts"].toObject()["get_metadata"].toInt(), 0);
             ops.shutdown();
 
             // Also verify reconcile rejects resume["accountId"] mismatch under the same App key with zero get_metadata calls.
@@ -2041,6 +2044,133 @@ private slots:
             QCOMPARE(outErr.details["grantRevoked"].toBool(), false);
             QCOMPARE(outErr.details["sharedGrantPreserved"].toBool(), true);
             QCOMPARE(srv.state()["counts"].toObject()["token_revoke"].toInt(), 0);
+        }
+    }
+
+    void solRound5HardeningRegressions() {
+        MockDropboxServer srv;
+        QVERIFY(srv.start());
+        CredentialStore store;
+        DropboxProvider provider(store);
+
+        // --- R5-1: Clearing a custom App key override when the built-in client differs is refused at acceptance ---
+        {
+            const QString builtInKey = QStringLiteral("builtin-app-key-r5");
+            const QString customKey = QStringLiteral("test-dropbox-app-key");
+            provider.setBuiltInAppNamespaceForTests(appNamespaceHash(builtInKey));
+
+            const Destination d = makeDest(srv.baseUrl(), QStringLiteral("r5-builtin-mismatch"));
+            // Session was signed in with customKey, then user cleared the custom App key override.
+            seedSession(store, srv, d, customKey);
+            const auto cur = store.cached(d.profileId, d.credentialReference);
+            QVERIFY(cur.has_value());
+            Credentials clearedOverride = *cur;
+            clearedOverride.values.remove(appKeyKey());
+            store.setSession(d.profileId, clearedOverride);
+
+            Destination destCopy = d;
+            const Error err = provider.bindAcceptedDestination(destCopy);
+            QCOMPARE(err.code, QStringLiteral("credential_setup_required"));
+            QCOMPARE(err.details["reason"].toString(), QStringLiteral("binding"));
+            QVERIFY(destCopy.binding.isEmpty());
+
+            // Also verify direct call refuses before launching worker (zero get_metadata).
+            srv.control({{"reset_counts", true}});
+            NameCheck nc;
+            provider.checkName(d, QStringLiteral("r5-mismatch.txt"), [&](NameCheck r) { nc = r; });
+            QCOMPARE(nc.status, QStringLiteral("inconclusive"));
+            QCOMPARE(nc.error.code, QStringLiteral("credential_setup_required"));
+            QCOMPARE(nc.error.details["reason"].toString(), QStringLiteral("binding"));
+            QCOMPARE(srv.state()["counts"].toObject()["get_metadata"].toInt(), 0);
+
+            // When the cached session matches the built-in App key fingerprint with no override, acceptance succeeds!
+            srv.control({{"add_app_key", builtInKey}});
+            seedSession(store, srv, d, builtInKey);
+            const auto curBuiltIn = store.cached(d.profileId, d.credentialReference);
+            QVERIFY(curBuiltIn.has_value());
+            Credentials builtInNoOverride = *curBuiltIn;
+            builtInNoOverride.values.remove(appKeyKey());
+            store.setSession(d.profileId, builtInNoOverride);
+
+            Destination okDest = d;
+            QVERIFY(!provider.bindAcceptedDestination(okDest));
+            QCOMPARE(okDest.binding["appNamespace"].toString(), appNamespaceHash(builtInKey));
+            QCOMPARE(okDest.binding["accountId"].toString(), d.settings["accountId"].toString());
+
+            provider.setBuiltInAppNamespaceForTests(std::nullopt);
+        }
+
+        // --- R5-2: Empty configured accountId + malformed/whitespace cached accountId is refused at acceptance ---
+        {
+            const Destination emptyAcctDest = makeDest(srv.baseUrl(), QStringLiteral("r5-malformed-acct"), QString(), true, QString());
+            const auto tok = srv.control({{"seed_session", QJsonObject{
+                {"client_id", QStringLiteral("test-dropbox-app-key")},
+                {"account_id", QStringLiteral("dbid:AAH4f99T0taONIb-OurWxbNQ6ywGRopQngc")},
+                {"expired", false}}}});
+            for (const QString& badAccount : {QStringLiteral("   "), QStringLiteral("dbid:has spaces"), QStringLiteral("\t\n")}) {
+                OAuthSession badSess;
+                badSess.refreshToken = tok["refresh_token"].toString();
+                badSess.accessToken = tok["access_token"].toString();
+                badSess.expiresAt = QDateTime::currentSecsSinceEpoch() + 14400;
+                badSess.appKey = QStringLiteral("test-dropbox-app-key");
+                badSess.tokenUri = tokenUriFor(emptyAcctDest.settings);
+                badSess.revokeUri = revokeUriFor(emptyAcctDest.settings);
+                badSess.accountId = badAccount;
+                badSess.apiOrigin = canonicalApiUrl(emptyAcctDest.settings);
+                Credentials creds;
+                creds.values.insert(appKeyKey(), badSess.appKey);
+                creds.values.insert(oauthSessionKey(), serializeOAuthSession(badSess));
+                store.setSession(emptyAcctDest.profileId, creds);
+
+                Destination d = emptyAcctDest;
+                const Error err = provider.bindAcceptedDestination(d);
+                QCOMPARE(err.code, QStringLiteral("credential_setup_required"));
+                QCOMPARE(err.details["reason"].toString(), QStringLiteral("binding"));
+                QVERIFY(d.binding.isEmpty());
+            }
+        }
+
+        // --- Inspect preserves recorded restricted link URL so subsequent revoke still targets it ---
+        {
+            const Destination d = makeDest(srv.baseUrl(), QStringLiteral("r5-inspect-restricted"));
+            seedSession(store, srv, d);
+            QTemporaryDir tmp;
+            const auto art = writeArtifact(tmp, QStringLiteral("r5-restricted.txt"), QByteArray("r5-restricted-body"));
+            UploadRequest ureq;
+            ureq.destination = d;
+            ureq.artifact = art;
+            ureq.candidate = QStringLiteral("r5-restricted.txt");
+            ureq.publicationId = QStringLiteral("pub-r5-restr");
+            ureq.condition = QStringLiteral("absent");
+            UploadResult ures;
+            provider.upload(ureq, [&](UploadResult r) { ures = r; });
+            QCOMPARE(ures.status, QStringLiteral("uploaded"));
+
+            // Create team-only link whose immediate rollback revoke fails -> returns unknown with shareUrl in progress.
+            srv.control({{"share_team_only", true}, {"share_revoke_fail_once", true}});
+            ShareResult cr;
+            provider.share({QStringLiteral("r5-cr"), QStringLiteral("create"), ures.receipt, {}, {}, {}},
+                           [](const QJsonObject&, std::function<void(Error)> ack) { ack({}); },
+                           [&](ShareResult r) { cr = r; });
+            srv.control({{"share_team_only", false}});
+            QCOMPARE(cr.status, QStringLiteral("unknown"));
+            const QString recorded = cr.progress["shareUrl"].toString();
+            QVERIFY(!recorded.isEmpty());
+
+            // Inspect finds the restricted link -> returns unknown and preserves recorded shareUrl in progress!
+            ShareResult insp;
+            provider.share({QStringLiteral("r5-in"), QStringLiteral("inspect"), ures.receipt, {}, cr.progress, {}},
+                           [](const QJsonObject&, std::function<void(Error)> ack) { ack({}); },
+                           [&](ShareResult r) { insp = r; });
+            QCOMPARE(insp.status, QStringLiteral("unknown"));
+            QCOMPARE(insp.progress["shareUrl"].toString(), recorded);
+
+            // Subsequent revoke still targets the preserved URL and succeeds!
+            ShareResult rev;
+            provider.share({QStringLiteral("r5-rv"), QStringLiteral("revoke"), ures.receipt, {}, insp.progress, {}},
+                           [](const QJsonObject&, std::function<void(Error)> ack) { ack({}); },
+                           [&](ShareResult r) { rev = r; });
+            QCOMPARE(rev.status, QStringLiteral("private"));
         }
     }
 };

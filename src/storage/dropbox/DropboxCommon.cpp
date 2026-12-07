@@ -1,4 +1,5 @@
 #include "DropboxCommon.h"
+#include "DropboxBuiltInNamespace.h"
 #include <QCryptographicHash>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -51,6 +52,14 @@ bool hasBuiltInOAuthClient() {
     return true;
 #else
     return false;
+#endif
+}
+
+QString builtInAppNamespace() {
+#if defined(PUTGD_DROPBOX_HAS_BUILTIN_OAUTH) && PUTGD_DROPBOX_HAS_BUILTIN_OAUTH
+    return QStringLiteral(PUTGD_DROPBOX_BUILTIN_APP_NAMESPACE);
+#else
+    return {};
 #endif
 }
 
@@ -295,8 +304,10 @@ std::optional<OAuthSession> parseOAuthSessionJson(const QString& jsonText, bool 
     out.apiOrigin = obj["apiOrigin"].toString();
     const bool hasToken = allowPartial ? (!out.refreshToken.isEmpty() || !out.accessToken.isEmpty())
                                        : !out.refreshToken.isEmpty();
-    if (!hasToken || out.appKey.isEmpty() || out.tokenUri.isEmpty() ||
-        (!allowPartial && out.accountId.isEmpty()) || out.apiOrigin.isEmpty()) {
+    if (!hasToken || !validAppKey(out.appKey) || out.tokenUri.isEmpty() ||
+        (!allowPartial && !validAccountId(out.accountId)) ||
+        (allowPartial && !out.accountId.isEmpty() && !validAccountId(out.accountId)) ||
+        out.apiOrigin.isEmpty()) {
         return std::nullopt;
     }
     return out;

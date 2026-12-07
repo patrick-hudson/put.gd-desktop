@@ -71,14 +71,18 @@ std::optional<dropbox::OAuthSession> sessionFromJson(const QJsonObject& obj, con
         out.apiOrigin = obj["apiOrigin"].toString();
     const bool hasToken = allowPartial ? (!out.refreshToken.isEmpty() || !out.accessToken.isEmpty())
                                        : !out.refreshToken.isEmpty();
-    if (!hasToken || out.appKey.isEmpty() || out.tokenUri.isEmpty() ||
-        (!allowPartial && out.accountId.isEmpty()) || out.apiOrigin.isEmpty()) {
+    if (!hasToken || !dropbox::validAppKey(out.appKey) || out.tokenUri.isEmpty() ||
+        (!allowPartial && !dropbox::validAccountId(out.accountId)) ||
+        (allowPartial && !out.accountId.isEmpty() && !dropbox::validAccountId(out.accountId)) ||
+        out.apiOrigin.isEmpty()) {
         return std::nullopt;
     }
     return out;
 }
+}
 
-bool validateAppKeyForSession(const QString& appKeyOverride, const dropbox::OAuthSession& session, Error& err) {
+bool DropboxProvider::validateAppKeyForSession(const QString& appKeyOverride, const dropbox::OAuthSession& session,
+                                               Error& err) const {
     const QString trimmed = appKeyOverride.trimmed();
     if (!trimmed.isEmpty()) {
         if (!dropbox::validAppKey(trimmed)) {
@@ -94,12 +98,19 @@ bool validateAppKeyForSession(const QString& appKeyOverride, const dropbox::OAut
         }
         return true;
     }
-    if (!dropbox::hasBuiltInOAuthClient()) {
+    const QString builtInNs = builtInAppNamespaceOverride_.value_or(dropbox::builtInAppNamespace()).trimmed();
+    if (builtInNs.isEmpty()) {
         err = clientRequiredError();
         return false;
     }
+    const QString sessionNs = dropbox::appNamespaceHash(session.appKey);
+    if (sessionNs.isEmpty() || sessionNs != builtInNs) {
+        err = {QStringLiteral("credential_setup_required"),
+               QStringLiteral("The saved Dropbox session belongs to a different Dropbox App key than the built-in client. Select Sign in with Dropbox… again."),
+               {{"reason", QStringLiteral("binding")}}};
+        return false;
+    }
     return true;
-}
 }
 
 DropboxProvider::DropboxProvider(CredentialStore& credentials, dropbox::UploadPolicy policy)
@@ -157,9 +168,9 @@ QString DropboxProvider::defaultPublicationMode(const Destination& destination) 
 
 Error DropboxProvider::bindAcceptedDestination(Destination& destination) const {
     if (destination.providerId != dropbox::providerId) return {};
-    const QString boundNs = destination.binding["appNamespace"].toString().trimmed();
-    const QString boundAccount = destination.binding["accountId"].toString().trimmed();
-    if (!boundNs.isEmpty() && !boundAccount.isEmpty()) return {};
+    const QString boundNs = destination.binding.value(QStringLiteral("appNamespace")).toString().trimmed();
+    const QString boundAccount = destination.binding.value(QStringLiteral("accountId")).toString().trimmed();
+    if (!boundNs.isEmpty() && dropbox::validAccountId(boundAccount)) return {};
     const auto cached = credentials_.cached(destination.profileId, destination.credentialReference);
     if (!cached) {
         return {QStringLiteral("credential_setup_required"),
@@ -187,13 +198,18 @@ Error DropboxProvider::bindAcceptedDestination(Destination& destination) const {
                 QStringLiteral("The saved Dropbox session belongs to a different API endpoint. Select Sign in again… to reconnect."),
                 {{"reason", QStringLiteral("binding")}}};
     }
-    const QString expectedAccount = destination.settings["accountId"].toString().trimmed();
+    const QString expectedAccount = destination.settings.value(QStringLiteral("accountId")).toString().trimmed();
+    if (!dropbox::validAccountId(session->accountId)) {
+        return {QStringLiteral("credential_setup_required"),
+                QStringLiteral("The saved Dropbox session is missing a valid account identity. Select Sign in with Dropbox… in Destinations."),
+                {{"reason", QStringLiteral("binding")}}};
+    }
     if (!expectedAccount.isEmpty() && session->accountId != expectedAccount) {
         return {QStringLiteral("credential_setup_required"),
                 QStringLiteral("The saved Dropbox session belongs to a different Dropbox account. Select Sign in again… to reconnect."),
                 {{"reason", QStringLiteral("binding")}}};
     }
-    if (!boundAccount.isEmpty() && session->accountId != boundAccount) {
+    if (!boundAccount.isEmpty() && (!dropbox::validAccountId(boundAccount) || session->accountId != boundAccount)) {
         return {QStringLiteral("credential_setup_required"),
                 QStringLiteral("The saved Dropbox session belongs to a different Dropbox account. Select Sign in again… to reconnect."),
                 {{"reason", QStringLiteral("binding")}}};

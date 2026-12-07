@@ -1976,7 +1976,8 @@ QJsonObject handleShare(DropboxClient& dc, const QJsonObject& request, Error& er
         const QJsonObject createIntent{{"phase", QStringLiteral("create_intent")}, {"fileId", locator}};
         if (auto cpErr = checkpoint(createIntent)) {
             error = cpErr;
-            return attachUpdatedSession(dc, {{"status", QStringLiteral("private")}, {"receipt", receipt.toJson()}, {"progress", progress}});
+            const QString status = recordedUrl.isEmpty() ? QStringLiteral("private") : QStringLiteral("unknown");
+            return attachUpdatedSession(dc, {{"status", status}, {"receipt", receipt.toJson()}, {"progress", progress}});
         }
         progress = createIntent;
 
@@ -2090,16 +2091,23 @@ QJsonObject handleShare(DropboxClient& dc, const QJsonObject& request, Error& er
         }
         if (!recordedUrl.isEmpty()) {
             const auto found = findLinkByUrl(links, recordedUrl);
-            if (found && isPublicSharedLink(*found)) {
-                Error verifyErr;
-                const auto check = verifySharedLinkMatchesReceipt(dc, *found, receipt, locator, verifyErr);
-                if (check == ShareLinkVerification::Matched) {
-                    receipt.directUrl = recordedUrl;
-                    return attachUpdatedSession(dc, {{"status", QStringLiteral("shared")}, {"receipt", receipt.toJson()}, {"progress", progress}});
+            if (found) {
+                if (isPublicSharedLink(*found)) {
+                    Error verifyErr;
+                    const auto check = verifySharedLinkMatchesReceipt(dc, *found, receipt, locator, verifyErr);
+                    if (check == ShareLinkVerification::Matched) {
+                        receipt.directUrl = recordedUrl;
+                        return attachUpdatedSession(dc, {{"status", QStringLiteral("shared")}, {"receipt", receipt.toJson()}, {"progress", progress}});
+                    }
+                    error = verifyErr;
+                    return attachUpdatedSession(dc, {{"status", check == ShareLinkVerification::Unknown ? QStringLiteral("unknown") : QStringLiteral("failed")},
+                                                     {"receipt", receipt.toJson()}, {"progress", progress}});
                 }
-                error = verifyErr;
-                return attachUpdatedSession(dc, {{"status", check == ShareLinkVerification::Unknown ? QStringLiteral("unknown") : QStringLiteral("failed")},
-                                                 {"receipt", receipt.toJson()}, {"progress", progress}});
+                error = {QStringLiteral("dropbox_share_policy_restricted"),
+                         QStringLiteral("The recorded Dropbox share link is still active but is not public. Revoke it or inspect sharing directly in Dropbox."), {}};
+                return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")},
+                                                 {"receipt", receipt.toJson()},
+                                                 {"progress", progress}});
             }
             if (!links.isEmpty()) {
                 error = {QStringLiteral("dropbox_share_ambiguous"),
@@ -2394,7 +2402,8 @@ QJsonObject handleTestDestination(DropboxClient& dc, const Destination& destinat
             if (createIdentity == ShareLinkVerification::Matched && !badUrl.isEmpty()) {
                 // Only revoke a non-public link after positive identity verification against our test file.
                 CancelShield shield;
-                dc.rpc(QStringLiteral("/2/sharing/revoke_shared_link"), QJsonObject{{"url", badUrl}}, 15000);
+                const Response rev = dc.rpc(QStringLiteral("/2/sharing/revoke_shared_link"), QJsonObject{{"url", badUrl}}, 15000);
+                if (!rev.ok() && !isSharedLinkNotFound(rev)) shareCleanupUnconfirmed = true;
             } else {
                 shareCleanupUnconfirmed = true;
             }
@@ -2440,7 +2449,8 @@ QJsonObject handleTestDestination(DropboxClient& dc, const Destination& destinat
                     shareCleanupUnconfirmed = true;
                     if (!shareErr) shareErr = cpErr;
                 } else {
-                    dc.rpc(QStringLiteral("/2/sharing/revoke_shared_link"), QJsonObject{{"url", createdShareUrl}}, 15000);
+                    const Response rev = dc.rpc(QStringLiteral("/2/sharing/revoke_shared_link"), QJsonObject{{"url", createdShareUrl}}, 15000);
+                    if (!rev.ok() && !isSharedLinkNotFound(rev)) shareCleanupUnconfirmed = true;
                 }
             } else {
                 shareCleanupUnconfirmed = true;

@@ -65,6 +65,7 @@ struct OAuthSession {
 // True only when PUTGD_DROPBOX_APP_KEY was configured at build time.
 // Never exposes the App key value to the resident or UI.
 bool hasBuiltInOAuthClient();
+QString builtInAppNamespace();
 
 QJsonObject defaults();
 bool isLoopbackUrl(const QString& urlText);

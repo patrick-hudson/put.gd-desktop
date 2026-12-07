@@ -131,6 +131,11 @@ private slots:
         QVERIFY(ns1 != ns2);
         QVERIFY(!ns1.contains(QLatin1String("app-key-one")));
         QVERIFY(appNamespaceHash(QString()).isEmpty());
+        QCOMPARE(hasBuiltInOAuthClient(), !builtInAppNamespace().isEmpty());
+        if (hasBuiltInOAuthClient()) {
+            QVERIFY(builtInAppNamespace().startsWith(QLatin1String("sha256:")));
+            QCOMPARE(builtInAppNamespace().size(), 7 + 32);
+        }
     }
 
     void validatesAuthUrlAndRedirectPool() {
@@ -184,6 +189,17 @@ private slots:
         QCOMPARE(parsed->refreshToken, s.refreshToken);
         QCOMPARE(parsed->appKey, s.appKey);
         QCOMPARE(parsed->accountId, s.accountId);
+
+        // R5-2: Malformed/whitespace-only accountId and invalid appKey are rejected by parseOAuthSessionJson.
+        auto badSpaceAcct = s;
+        badSpaceAcct.accountId = QStringLiteral("   ");
+        QVERIFY(!parseOAuthSessionJson(serializeOAuthSession(badSpaceAcct)).has_value());
+        auto badCharsAcct = s;
+        badCharsAcct.accountId = QStringLiteral("dbid:bad id");
+        QVERIFY(!parseOAuthSessionJson(serializeOAuthSession(badCharsAcct)).has_value());
+        auto badAppKey = s;
+        badAppKey.appKey = QStringLiteral("bad key");
+        QVERIFY(!parseOAuthSessionJson(serializeOAuthSession(badAppKey)).has_value());
 
         const QJsonObject profile{{"provider", providerId}, {"settings", defaults()}};
         QStringList names;
