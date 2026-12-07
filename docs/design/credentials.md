@@ -180,6 +180,21 @@ process memory), the worker overwrites its `QString` key, email and OAuth2 Beare
 with `fill('\0')` and calls `OPENSSL_cleanse` on the temporary PEM byte buffer used during
 signing ([storage providers](storage-providers.md#google-cloud-storage)).
 
+A Dropbox destination (`dropbox`, #2359) stores up to two named values in `CredentialStore`
+(keychain default `putgd/dropbox/<profile id>`, or session memory): `dropboxAppKey` (optional
+user-provided Dropbox App Console public-client App key validated by `dropbox::validAppKey`; no
+App secret is used; required only when no built-in App key is compiled in via
+`PUTGD_DROPBOX_APP_KEY`) and `oauthSessionJson` (the OAuth2 refresh/access token session bound to
+`(accountId, appKey, apiOrigin)`, written exclusively by OAuth2 PKCE sign-in and serialized token
+refresh; direct writes to `oauthSessionJson` through `setup.storeCredentials` are refused).
+Client-only `setup.storeCredentials` updates commit conditionally through
+`CredentialStore::updateIfGeneration` (with bounded re-merge retries when a cached generation
+already exists) so a queued App key save cannot overwrite a freshly rotated refresh session.
+`setup.credentialHint` reports stored and missing names only, never App keys, refresh tokens,
+access tokens, or authorization codes. Secrets travel to `putgd-dropbox-worker` only over its
+private standard-input request and are scrubbed with `OPENSSL_cleanse` before the worker exits
+([storage providers](storage-providers.md#dropbox)).
+
 A Google Drive destination (`google-drive`, #2346) stores up to two named values in
 `CredentialStore` (keychain default `putgd/gdrive/<profile id>`, or session memory):
 `oauthClientJson` (optional user-provided Google Cloud Console Desktop app `"installed"` JSON,

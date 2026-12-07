@@ -264,6 +264,27 @@ These come from the [Google Cloud Storage destination](gcs.md) (#2339).
 | `gcs_name_invalid`, `gcs_receipt_invalid`, `gcs_journal_invalid`, `gcs_failed` | none | Invalid GCS object name, incomplete saved receipt or resumable upload journal, or generic GCS failure. Inspect the message and check the bucket before retrying |
 | `gcs_not_selected` | none | `ui.gcsDestination` ran without a Google Cloud Storage destination selected in Destinations (select one or pass `profileId`), or `ui.fileDialog` `open` for `gcsKey` ran without a Google Cloud Storage destination currently shown (`ui.fileDialog` does not accept `profileId`, so select the destination first) |
 
+## Dropbox
+
+These come from the Dropbox destination (`dropbox`, #2359; [dropbox.md](dropbox.md)).
+
+| Code | `details` | User action |
+|---|---|---|
+| `dropbox_settings_invalid` | none | One or more Dropbox settings failed validation (for example an unsupported `apiUrl`, invalid `folderPath`, or out-of-range timeout). Review the Dropbox settings in Destinations |
+| `dropbox_client_required`, `credential_invalid` | none | No Dropbox App key is available, or the entered App key is invalid. Enter a public-client App key from the Dropbox App Console (App folder access, no app secret) under Credentials |
+| `dropbox_signin_cancelled`, `dropbox_signin_denied`, `dropbox_signin_timeout`, `dropbox_signin_failed`, `dropbox_scope_missing`, `dropbox_loopback_failed`, `dropbox_crypto_failed` | optional `grantRevoked`, `sharedGrantPreserved` (on cancel after exchange) | Browser OAuth2 sign-in was cancelled, denied on Dropbox's consent screen, timed out, could not bind a loopback callback port (`45821`–`45824`), or Dropbox returned a scope missing one of the required App folder scopes. Select **Sign in with Dropbox…** again and approve App folder access |
+| `dropbox_token_exchange_failed`, `dropbox_missing_refresh_token`, `dropbox_token_refresh_failed` | optional `httpStatus` | Dropbox rejected the authorization code exchange, omitted a refresh token on initial sign-in, or refused to refresh the access token (for example after access was revoked). Select **Sign in with Dropbox…** in Destinations to reconnect |
+| `dropbox_signout_busy`, `dropbox_signout_detach_failed`, `dropbox_revoke_failed` | optional `httpStatus` | A Dropbox token refresh was still in progress when sign-out's wait timed out, detaching a shared keychain reference failed, or remote token revocation failed. Wait a moment and retry **Sign out**, or remove put.gd under Dropbox **Settings → Connected apps** |
+| `dropbox_auth_failed`, `credential_setup_required` | optional `httpStatus`; `reason: "binding"` when account, App key, or API origin differs | The stored OAuth session is missing, expired, revoked, or belongs to a different Dropbox account, App key, or API endpoint. Select **Sign in with Dropbox…** (or **Sign in again…**) in Destinations |
+| `dropbox_folder_unavailable`, `dropbox_folder_exists`, `dropbox_folder_check_failed` | optional `folderPath`, `httpStatus` | The configured subfolder no longer exists inside `/Apps/put.gd`, a folder with that name already exists, or folder access could not be checked. Choose **App folder (/Apps/put.gd)**, pick another subfolder, or select **New folder…** |
+| `dropbox_quota_exceeded` | optional `httpStatus` | Your Dropbox account does not have enough free space for this upload. Free space in Dropbox and retry |
+| `dropbox_permission_denied`, `dropbox_rate_limited`, `dropbox_account_failed`, `dropbox_list_failed`, `dropbox_create_folder_failed`, `dropbox_name_check_failed`, `dropbox_name_invalid`, `dropbox_upload_failed`, `dropbox_upload_stalled`, `dropbox_checksum_mismatch`, `dropbox_stat_failed`, `dropbox_reconcile_failed`, `dropbox_delete_failed`, `dropbox_cleanup_failed`, `dropbox_failed` | optional `httpStatus` | Dropbox refused permission, rate-limited (`429`), reported a content-hash mismatch, or returned an error for that operation. Wait and retry, or re-run **Test upload and link** (**Test upload** in private mode) |
+| `dropbox_not_found` | optional `httpStatus` | Dropbox reported `path_lookup/not_found` for the file. Check Dropbox before removing the entry from History |
+| `dropbox_file_changed`, `remote_changed` (Dropbox) | none | The file's `rev`, `size`, or `content_hash` changed in Dropbox since upload (or Dropbox's atomic `parent_rev` check rejected deletion), so put.gd did not modify its share link or delete it |
+| `dropbox_share_failed`, `dropbox_share_policy_restricted`, `dropbox_share_ambiguous`, `dropbox_share_revoke_failed`, `dropbox_share_unknown`, `dropbox_link_unreachable` | optional `httpStatus` | Dropbox refused to create, verify, or revoke the public share link (for example team policy disallows public links), returned multiple ambiguous public links, or the test share link was not reachable anonymously. Check sharing settings in Dropbox or switch Links to **Keep private (upload only)** |
+| `dropbox_transport_unknown`, `dropbox_protocol` | optional `reason` | `putgd-dropbox-worker` couldn't start, lost connection, timed out, or received an unexpected response. Check your network and retry to reconcile before sending again |
+| `dropbox_not_selected` | none | `ui.dropboxDestination` ran without a Dropbox destination selected in Destinations (select one or pass `profileId`) |
+
 ## Google Drive
 
 These come from the Google Drive destination (`google-drive`, #2346; [google-drive.md](google-drive.md)).
