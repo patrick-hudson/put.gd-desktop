@@ -768,7 +768,8 @@ private slots:
    }
    // 5) Colour-share boundary: template with 65/100 coloured ink pixels
    //    (float 0.649999976f) against a 1.0 query and default colourShare=0.35
-   //    must be excluded (|double(0.65f) - 1.0| > 0.35), while 66/100 is included.
+   //    must be excluded (|double(0.65f) - 1.0| > 0.35), while 66/100 is included,
+   //    on both 1-candidate (direct streaming) and 3-candidate (cached laid_) groups.
    {
     const auto makeSharePack=[](int colouredCoarse){
      CustomTemplateSpec spec;
@@ -786,23 +787,34 @@ private slots:
      }
      return buildCustomTemplates(20,10,{spec});
     };
-    Canvas canvas(80,80,Rgb{255,255,255});
-    for(int y=30;y<50;++y)for(int x=30;x<50;++x){
-     char* o=canvas.rgb.data()+3*(y*80+x);
-     o[0]=char(255);o[1]=0;o[2]=0;
-    }
+    const auto paintSquare=[](Canvas& cv,int x0,int y0){
+     for(int y=y0;y<y0+20;++y)for(int x=x0;x<x0+20;++x){
+      char* o=cv.rgb.data()+3*(y*cv.width+x);
+      o[0]=char(255);o[1]=0;o[2]=0;
+     }
+    };
+    Canvas oneCand(80,80,Rgb{255,255,255});
+    paintSquare(oneCand,30,30);
+    Canvas threeCands(200,80,Rgb{255,255,255});
+    paintSquare(threeCands,20,30);paintSquare(threeCands,80,30);paintSquare(threeCands,140,30);
     EmojiOptions loose;loose.distance=0.5;loose.stretchedDistance=0.5;loose.relativeDistance=0.9;
     {
      const QByteArray blob65=makeSharePack(65);
      EmojiTemplates t65;
      QVERIFY(t65.load(reinterpret_cast<const uint8_t*>(blob65.constData()),blob65.size()));
-     QVERIFY(findEmoji(canvas.view(),t65,loose).hits.isEmpty());
+     QVERIFY(findEmoji(oneCand.view(),t65,loose).hits.isEmpty());
+     const auto cached65=findEmoji(threeCands.view(),t65,loose);
+     QCOMPARE(cached65.candidates,3);
+     QVERIFY(cached65.hits.isEmpty());
     }
     {
      const QByteArray blob66=makeSharePack(66);
      EmojiTemplates t66;
      QVERIFY(t66.load(reinterpret_cast<const uint8_t*>(blob66.constData()),blob66.size()));
-     QCOMPARE(findEmoji(canvas.view(),t66,loose).hits.size(),qsizetype(1));
+     QCOMPARE(findEmoji(oneCand.view(),t66,loose).hits.size(),qsizetype(1));
+     const auto cached66=findEmoji(threeCands.view(),t66,loose);
+     QCOMPARE(cached66.candidates,3);
+     QCOMPARE(cached66.hits.size(),qsizetype(3));
     }
    }
    // Plain shape as index 0 suppresses the tied emoji at index 1.
@@ -864,15 +876,17 @@ private slots:
   canvas.draw(t,g1,QRect(136,32,w1,20));
   canvas.draw(t,g2,QRect(136+w1+1,32,w2,20));
   canvas.draw(t,g3,QRect(272,32,int(std::lround(20*t.aspect(g3))),20));
-  // 2 panels sharing laidKey (5,5,5): (20,20,20) and (23,23,23) (exercises streaming groupSize == 2
-  // with a genuinely connected glued pair on candidate 2 so pending-box streaming runs).
-  fillPanel(10,95,120,70,Rgb{20,20,20});
-  fillPanel(145,95,120,70,Rgb{23,23,23});
-  canvas.draw(t,g4,QRect(56,118,int(std::lround(20*t.aspect(g4))),20));
+  // 2 panels comfortably inside laidKey (5,5,5): (21,21,21) with a 40x40 glyph
+  // (area 1600, sorts first as group representative) and (22,22,22) with a
+  // genuinely connected 40x20 glued pair (area ~800, sorts second so pending-box
+  // streaming runs on candidate 2 of a 2-candidate streaming group).
+  fillPanel(10,95,120,76,Rgb{21,21,21});
+  fillPanel(145,95,130,76,Rgb{22,22,22});
+  canvas.draw(t,g4,QRect(44,112,int(std::lround(40*t.aspect(g4))),40));
   const int w0=int(std::lround(20*t.aspect(g0)));
-  canvas.draw(t,g0,QRect(184,118,w0,20));
-  canvas.draw(t,g1,QRect(184+w0,118,w1,20));
-  for(int y=126;y<130;++y)for(int x=184+w0-2;x<184+w0+2;++x){
+  canvas.draw(t,g0,QRect(184,122,w0,20));
+  canvas.draw(t,g1,QRect(184+w0,122,w1,20));
+  for(int y=130;y<134;++y)for(int x=184+w0-2;x<184+w0+2;++x){
    char* o=canvas.rgb.data()+3*(y*360+x);o[0]=char(245);o[1]=char(190);o[2]=char(40);
   }
 
@@ -889,6 +903,103 @@ private slots:
    QCOMPARE(withDiag.hits[i].style,normal.hits[i].style);
    QCOMPARE(withDiag.hits[i].rect,normal.hits[i].rect);
    QVERIFY(std::abs(withDiag.hits[i].distance-normal.hits[i].distance)<1e-6);
+  }
+
+  // Deterministic S3 regression: prove pending-box matching on candidate 2 of a
+  // 2-candidate streaming group keeps candidate 1's representative background
+  // (bg1=13 vs bg2=14, both comfortably inside laidKey (3,3,3) = [12, 16)).
+  // RIGHT has 28% opaque red and 72% opaque grey (42,42,42):
+  //   - on bg2=14: |42-14|=28 (NOT ink) -> laid colour share = 1.00 (matches)
+  //   - on bg1=13: |42-13|=29 (grey ink) -> laid colour share = 0.28 (filtered out)
+  {
+   CustomTemplateSpec bigSpec;
+   bigSpec.text=QByteArrayLiteral("BIG");
+   bigSpec.coarse.resize(10*10*4);bigSpec.full.resize(20*20*4);
+   for(int i=0;i<100;++i){bigSpec.coarse[4*i]=30;bigSpec.coarse[4*i+1]=200;bigSpec.coarse[4*i+2]=60;bigSpec.coarse[4*i+3]=255;}
+   for(int i=0;i<400;++i){bigSpec.full[4*i]=30;bigSpec.full[4*i+1]=200;bigSpec.full[4*i+2]=60;bigSpec.full[4*i+3]=255;}
+
+   CustomTemplateSpec leftSpec;
+   leftSpec.text=QByteArrayLiteral("LEFT");
+   leftSpec.coarse.resize(10*10*4);leftSpec.full.resize(20*20*4);
+   for(int i=0;i<100;++i){leftSpec.coarse[4*i]=20;leftSpec.coarse[4*i+1]=80;leftSpec.coarse[4*i+2]=240;leftSpec.coarse[4*i+3]=255;}
+   for(int i=0;i<400;++i){leftSpec.full[4*i]=20;leftSpec.full[4*i+1]=80;leftSpec.full[4*i+2]=240;leftSpec.full[4*i+3]=255;}
+
+   CustomTemplateSpec rightSpec;
+   rightSpec.text=QByteArrayLiteral("RIGHT");
+   rightSpec.coarse.resize(10*10*4);rightSpec.full.resize(20*20*4);
+   for(int y=0;y<10;++y)for(int x=0;x<10;++x){
+    const int i=(y*10+x)*4;
+    const bool red=(y==0||y==9||x==0);
+    rightSpec.coarse[i]=red?255:42;rightSpec.coarse[i+1]=red?0:42;rightSpec.coarse[i+2]=red?0:42;rightSpec.coarse[i+3]=255;
+   }
+   for(int y=0;y<20;++y)for(int x=0;x<20;++x){
+    const int i=(y*20+x)*4;
+    const bool red=(y<2||y>=18||x<2);
+    rightSpec.full[i]=red?255:42;rightSpec.full[i+1]=red?0:42;rightSpec.full[i+2]=red?0:42;rightSpec.full[i+3]=255;
+   }
+
+   const QByteArray blob=buildCustomTemplates(20,10,{bigSpec,leftSpec,rightSpec});
+   EmojiTemplates custom;
+   QVERIFY(custom.load(reinterpret_cast<const uint8_t*>(blob.constData()),blob.size()));
+
+   const auto fillRect=[](Canvas& cv,int x0,int y0,int w,int h,Rgb bg){
+    for(int y=y0;y<y0+h;++y)for(int x=x0;x<x0+w;++x){
+     char* p=cv.rgb.data()+3*(y*cv.width+x);p[0]=char(bg.r);p[1]=char(bg.g);p[2]=char(bg.b);
+    }
+   };
+
+   // 1) Glued LEFT+RIGHT alone on bg2=14: 1 wide candidate splits via pending into 2 hits (LEFT + RIGHT).
+   {
+    Canvas aloneCv(120,80,Rgb{14,14,14});
+    aloneCv.draw(custom,1,QRect(40,30,20,20));
+    aloneCv.draw(custom,2,QRect(60,30,20,20));
+    const auto alone=findEmoji(aloneCv.view(),custom);
+    QCOMPARE(alone.candidates,1);
+    QCOMPARE(alone.hits.size(),qsizetype(2));
+    QCOMPARE(alone.hits[0].text,QStringLiteral("LEFT"));
+    QCOMPARE(alone.hits[1].text,QStringLiteral("RIGHT"));
+   }
+
+   // 2) Two-candidate streaming group in bucket (3,3,3):
+   //    candidate 0 = 48x48 BIG on bg1=13 (area 2304, sorts first -> representative bg=13),
+   //    candidate 1 = 40x20 LEFT+RIGHT on bg2=14 (area 800, sorts second -> pending split MUST keep repBg=13).
+   //    Reverting representative-bg propagation would match RIGHT (3 hits instead of 2).
+   {
+    Canvas streamCv(260,120,Rgb{128,128,128});
+    fillRect(streamCv,10,10,110,100,Rgb{13,13,13});
+    fillRect(streamCv,135,10,115,100,Rgb{14,14,14});
+    streamCv.draw(custom,0,QRect(40,36,48,48));
+    streamCv.draw(custom,1,QRect(172,50,20,20));
+    streamCv.draw(custom,2,QRect(192,50,20,20));
+    const auto streamRes=findEmoji(streamCv.view(),custom);
+    EmojiOptions diagOpt;diagOpt.keepCandidates=true;
+    const auto streamDiag=findEmoji(streamCv.view(),custom,diagOpt);
+    QCOMPARE(streamRes.candidates,2);
+    QCOMPARE(streamRes.hits.size(),qsizetype(2));
+    QCOMPARE(streamRes.hits[0].text,QStringLiteral("BIG"));
+    QCOMPARE(streamRes.hits[1].text,QStringLiteral("LEFT"));
+    QCOMPARE(streamDiag.hits.size(),streamRes.hits.size());
+    for(qsizetype i=0;i<streamRes.hits.size();++i)QCOMPARE(streamDiag.hits[i].text,streamRes.hits[i].text);
+   }
+
+   // 3) Three-candidate cached laid_ group in the same bucket (3,3,3) produces the exact same outcome
+   //    for the glued pair on bg2=14 (BIG, BIG, LEFT — RIGHT excluded under repBg=13).
+   {
+    Canvas cachedCv(380,120,Rgb{128,128,128});
+    fillRect(cachedCv,10,10,110,100,Rgb{13,13,13});
+    fillRect(cachedCv,130,10,110,100,Rgb{13,13,13});
+    fillRect(cachedCv,250,10,120,100,Rgb{14,14,14});
+    cachedCv.draw(custom,0,QRect(40,36,48,48));
+    cachedCv.draw(custom,0,QRect(160,36,48,48));
+    cachedCv.draw(custom,1,QRect(290,50,20,20));
+    cachedCv.draw(custom,2,QRect(310,50,20,20));
+    const auto cachedRes=findEmoji(cachedCv.view(),custom);
+    QCOMPARE(cachedRes.candidates,3);
+    QCOMPARE(cachedRes.hits.size(),qsizetype(3));
+    QCOMPARE(cachedRes.hits[0].text,QStringLiteral("BIG"));
+    QCOMPARE(cachedRes.hits[1].text,QStringLiteral("BIG"));
+    QCOMPARE(cachedRes.hits[2].text,QStringLiteral("LEFT"));
+   }
   }
  }
  // An emoji goes where the line reads past it: between two words of a
