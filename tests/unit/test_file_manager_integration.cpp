@@ -1404,6 +1404,7 @@ private slots:
   QCOMPARE(sysResult.error.code,QString("file_manager_io"));
   QVERIFY(!sysResult.removed.contains(manifestPath));QVERIFY(!sysResult.removed.contains(uploadPath));
   QCOMPARE(readAll(manifestPath),origManifest);QCOMPARE(readAll(uploadPath),origUpload);
+  QVERIFY(!QFileInfo::exists(QDir(c.stateRoot).filePath("file-manager-replaced/folio-partial/data/folio/plugins/putgd/manifest.json")));
   // A FIFO at upload must be rejected by lstat before any open/read.
   QVERIFY(QFile::remove(uploadPath));
   QCOMPARE(::mkfifo(QFile::encodeName(uploadPath).constData(),0600),0);

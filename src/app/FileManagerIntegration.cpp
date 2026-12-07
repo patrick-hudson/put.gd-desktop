@@ -795,6 +795,22 @@ public:
   if(!written||readSmall(target)!=bytes||!syncFolder(target)||!before.same(identity(path))||::unlink(from.constData())!=0) {::unlink(to.constData());return {};}
   return logged(path,target);
  }
+ // Non-overwriting restoration after a partial multi-file move: never overwrites a file recreated at
+ // `original`, never leaves a partial file, and keeps `backup` intact if restoration fails.
+ bool restore(const QString& backup,const QString& original,mode_t mode,const QByteArray& bytes) {
+  const auto from=QFile::encodeName(backup),to=QFile::encodeName(original);
+  if(::link(from.constData(),to.constData())==0) {
+   if(!syncFolder(original)) {::unlink(to.constData());return false;}
+   return ::unlink(from.constData())==0;
+  }
+  if(errno==EEXIST)return false;
+  QFile copy(original);
+  if(!copy.open(QIODevice::WriteOnly|QIODevice::NewOnly))return false;
+  const bool written=copy.write(bytes)==bytes.size()&&copy.flush()&&::fchmod(copy.handle(),mode)==0&&::fsync(copy.handle())==0;
+  copy.close();
+  if(!written||readSmall(original)!=bytes||!syncFolder(original)) {::unlink(to.constData());return false;}
+  return ::unlink(from.constData())==0;
+ }
 private:
  // The backup's folder entry is on disk before the original goes (#2132 S8).
  static bool syncFolder(const QString& file) {
@@ -914,12 +930,8 @@ void moveAsideAppImageCopies(const FileManagerContext& c,FileManagerResult& resu
    } else {
     for(auto i=folioMoved.size()-1;i>=0;--i) {
      const auto& item=folioMoved[i];
-     const auto from=QFile::encodeName(item.backup),to=QFile::encodeName(item.original);
-     if(::rename(from.constData(),to.constData())==0)continue;
-     QFile restored(item.original);
-     if(restored.open(QIODevice::WriteOnly|QIODevice::NewOnly)&&restored.write(item.bytes)==item.bytes.size()&&
-        restored.flush()&&::fchmod(restored.handle(),item.mode)==0&&::fsync(restored.handle())==0) {
-      restored.close();::unlink(from.constData());
+     if(!mover.restore(item.backup,item.original,item.mode,item.bytes)) {
+      logging::warning(logApp(),"Couldn't restore a Folio file manager entry after a partial move; backup kept",{{"path",item.original},{"backup",item.backup}});
      }
     }
    }
