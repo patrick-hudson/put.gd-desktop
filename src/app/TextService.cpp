@@ -235,12 +235,9 @@ void TextService::acquired(const QString& id,Error error,Load load){
    }else if(!settingsSnapshot.textRecognitionLanguages.isEmpty()){
     options.languages=settingsSnapshot.textRecognitionLanguages;
    }else{
-    // Automatic on a non-English desktop locale: request {localeLang, "eng"}
-    // so PaddleEngine honestly reports the uncovered locale language in
-    // languagesSkipped while recognizing English (Sol S5).
-    const auto local=textjob::languageForLocale(locale);
-    options.languages=(!local.isEmpty()&&local!=QLatin1String("eng"))
-     ?QStringList{local,QStringLiteral("eng")}:QStringList{QStringLiteral("eng")};
+    // Shared Automatic-mode policy distinguishing English/C/POSIX from mapped
+    // and unmapped non-English locales (Sol S5).
+    options.languages=textjob::paddleAutomaticLanguages(locale).languages;
    }
    options.detectScript=false;
   }else{

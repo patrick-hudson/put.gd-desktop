@@ -16,6 +16,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
+#include <sys/stat.h>
 #include <unistd.h>
 
 using namespace putgd;
@@ -533,8 +534,19 @@ private slots:
   QVERIFY(paddleModel::inspect(target, true, packV1).verified);
   QVERIFY(!hasStagingResidue(root.filePath("models")));
 
-  // S2: Real atomic swap v1 -> v2 succeeds cleanly with zero staging residue.
+  // S2: Unsupported RENAME_EXCHANGE refuses replacement rather than falling back
+  // to non-atomic two-step rename, preserving v1 intact with zero staging residue.
   opts.failPublicationForTesting = false;
+  opts.failExchangeForTesting = true;
+  err = {};
+  (void)downloadOcrModel(opts, {}, err);
+  QCOMPARE(err.code, QStringLiteral("ocr_model_io"));
+  QCOMPARE(err.details["reason"].toString(), QStringLiteral("atomic_exchange_unsupported"));
+  QVERIFY(paddleModel::inspect(target, true, packV1).verified);
+  QVERIFY(!hasStagingResidue(root.filePath("models")));
+
+  // S2: Real atomic swap v1 -> v2 succeeds cleanly with zero staging residue.
+  opts.failExchangeForTesting = false;
   err = {};
   (void)downloadOcrModel(opts, {}, err);
   QVERIFY2(!err, qPrintable(err.code + ": " + err.message));
@@ -547,8 +559,13 @@ private slots:
    paddleModel::ModelLock activeLock;
    Error lockErr;
    QVERIFY2(activeLock.acquire(target, true, lockErr), qPrintable(lockErr.code));
-   const auto activeStage = root.filePath(QStringLiteral("models/") + QString::fromLatin1(paddleModel::stagingPrefix) + "paddleocr-in-flight");
+   const auto activeStage = root.filePath(QStringLiteral("models/") + QString::fromLatin1(paddleModel::stagingPrefix) + "paddleocr-0123456789ab");
    QVERIFY(QDir().mkpath(activeStage));
+   {
+    QFile s(QDir(activeStage).filePath(QString::fromLatin1(paddleModel::ownerSentinel)));
+    QVERIFY(s.open(QIODevice::WriteOnly));
+    s.write(packV2.id.toUtf8() + '\n');
+   }
    {
     QFile f(QDir(activeStage).filePath("det.onnx.part"));
     QVERIFY(f.open(QIODevice::WriteOnly));
@@ -560,9 +577,22 @@ private slots:
    paddleModel::cleanStaleStaging(target, packV2);
    QVERIFY(QFileInfo::exists(activeStage));
    activeLock.release();
-   // Once lock is released, stale staging is cleaned cleanly.
+   // Once lock is released, marked 12-hex stale staging is cleaned cleanly.
    paddleModel::cleanStaleStaging(target, packV2);
    QVERIFY(!QFileInfo::exists(activeStage));
+  }
+
+  // S3: World-writable parent directory is refused before creating lock or staging.
+  {
+   const auto unsafeParent = root.filePath("world-parent");
+   QVERIFY(QDir().mkpath(unsafeParent));
+   QCOMPARE(::chmod(QFile::encodeName(unsafeParent).constData(), 0777), 0);
+   const auto restorePerms = qScopeGuard([&] { ::chmod(QFile::encodeName(unsafeParent).constData(), 0700); });
+   OcrModelDownloadOptions unsafeOpts = opts;
+   unsafeOpts.modelDirectory = unsafeParent + "/paddleocr";
+   Error unsafeErr;
+   (void)downloadOcrModel(unsafeOpts, {}, unsafeErr);
+   QCOMPARE(unsafeErr.code, QStringLiteral("ocr_model_unsafe"));
   }
 
   // S4: Unexpected user file inside target dir causes downloadOcrModel to refuse without overwriting.
@@ -598,6 +628,23 @@ private slots:
   }
   QVERIFY(!svc.status(false)["model"].toObject()["verified"].toBool());
   QCOMPARE(svc.status(true)["model"].toObject()["state"].toString(), QStringLiteral("corrupt"));
+  // S6: Subsequent non-verifying status(false) must retain the negative
+  // verification result against file stamps until the file actually changes.
+  {
+   const auto afterCorrupt = svc.status(false);
+   QCOMPARE(afterCorrupt["model"].toObject()["state"].toString(), QStringLiteral("corrupt"));
+   QVERIFY(!afterCorrupt["model"].toObject()["installed"].toBool());
+   QVERIFY(!afterCorrupt["available"].toBool());
+  }
+  // Repairing the pack via downloadOcrModel atomically replaces the directory
+  // (new inodes/stamps), clearing the negative cache cleanly.
+  {
+   Error repairErr;
+   (void)downloadOcrModel(opts, {}, repairErr);
+   QVERIFY2(!repairErr, qPrintable(repairErr.code + ": " + repairErr.message));
+  }
+  QCOMPARE(svc.status(false)["model"].toObject()["state"].toString(), QStringLiteral("installed"));
+  QVERIFY(svc.status(true)["model"].toObject()["verified"].toBool());
 
   // S8: ORT probe runs in cleared environment (ignoring LD_LIBRARY_PATH) and re-probes
   // after a negative startup probe once ORT becomes available.

@@ -137,6 +137,11 @@ void cleanStaleStaging(const QString& directory, const Pack& pack = defaultPack(
 // Internal variant when caller already holds an active ModelLock.
 void cleanStaleStagingLocked(const ModelLock& lock, const Pack& pack = defaultPack());
 
+// Remove a directory just atomically exchanged out of `<leaf>` during pack
+// replacement (Sol S2), verifying the generated staging name, ownership, and
+// pack-only contents without requiring a pre-existing owner sentinel.
+void removeSwappedPackDirLocked(const ModelLock& lock, const QString& swappedName, const Pack& pack = defaultPack());
+
 // Safely delete the installed model directory (only manifest-owned files +
 // owner sentinel) while holding an exclusive ModelLock, refusing if any
 // unexpected user files exist or ownership is unsafe (Sol S3/S4).

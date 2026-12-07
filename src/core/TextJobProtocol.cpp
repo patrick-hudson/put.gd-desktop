@@ -4,6 +4,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonParseError>
+#include <QLocale>
 #include <QRegularExpression>
 #include <QTextBoundaryFinder>
 #include <QtEndian>
@@ -383,6 +384,32 @@ QString languageForLocale(const QString& locale){
  if(language=="zh")return territory=="TW"||territory=="HK"||territory=="MO"?QStringLiteral("chi_tra"):QStringLiteral("chi_sim");
  for(const auto& tongue:tongues)if(language==QLatin1String(tongue.locale))return QString::fromLatin1(tongue.language);
  return {};
+}
+PaddleAutomaticLanguages paddleAutomaticLanguages(const QString& locale){
+ PaddleAutomaticLanguages out;
+ const auto cleaned=locale.section('.',0,0).section('@',0,0).trimmed();
+ const auto base=cleaned.section('_',0,0).section('-',0,0).toLower();
+ if(base.isEmpty()||base==QLatin1String("c")||base==QLatin1String("posix")||base==QLatin1String("en")||base==QLatin1String("eng")){
+  out.languages={QStringLiteral("eng")};
+  return out;
+ }
+ const auto mapped=languageForLocale(cleaned);
+ if(mapped==QLatin1String("eng")){
+  out.languages={QStringLiteral("eng")};
+  return out;
+ }
+ out.nonEnglishLocale=true;
+ if(!mapped.isEmpty()){
+  out.uncoveredId=mapped;
+  const auto lang=QLocale::codeToLanguage(mapped.section('_',0,0));
+  out.uncoveredLabel=(lang==QLocale::AnyLanguage||lang==QLocale::C)?mapped:(QLocale::languageToString(lang)+QStringLiteral(" (")+mapped+QLatin1Char(')'));
+ }else{
+  out.uncoveredId=validLanguage(base)?base:QStringLiteral("und");
+  const auto lang=QLocale::codeToLanguage(base);
+  out.uncoveredLabel=(lang==QLocale::AnyLanguage||lang==QLocale::C)?cleaned:QLocale::languageToString(lang);
+ }
+ out.languages={out.uncoveredId,QStringLiteral("eng")};
+ return out;
 }
 QStringList defaultLanguages(const QStringList& preference,const QString& locale,const QList<Language>& installed){
  if(validLanguages(preference))return preference;

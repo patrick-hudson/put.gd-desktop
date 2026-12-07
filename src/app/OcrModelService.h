@@ -73,6 +73,7 @@ private:
  void handleDownloadLine(const QByteArray& line);
  void finishDownload(const QByteArray& lastLine, const Error& fallbackError);
  QJsonObject buildStatus(const paddleModel::Status& modelStatus) const;
+ void recordVerification(const paddleModel::Status& modelStatus) const;
  QJsonObject downloadJson() const;
 
  SettingsService& settings_;
@@ -99,6 +100,8 @@ private:
  QList<JsonReply> cancelReplies_;
  QJsonObject download_;
  mutable QList<paddleModel::FileStamp> verifiedStamps_;
+ mutable QList<paddleModel::FileStamp> corruptStamps_;
+ mutable QStringList corruptInvalidFiles_;
 
  std::function<QString()> busy_;
  std::function<void(std::function<void()>, std::function<void()>)> background_;

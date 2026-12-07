@@ -17,9 +17,11 @@ struct OcrModelDownloadOptions {
  // Production CLI mode always keeps this false (HTTPS-only with NoLessSafeRedirectPolicy).
  // Unit/integration tests set true only for loopback 127.0.0.1 mock servers.
  bool allowHttpForTesting = false;
- // Test seam (Sol S2): abort right before atomic directory publication to verify
- // that an existing installation stays completely untouched with zero residue.
+ // Test seams (Sol S2): abort right before publication, or simulate
+ // unsupported RENAME_EXCHANGE during replacement, to verify the existing
+ // installation stays completely untouched with zero residue.
  bool failPublicationForTesting = false;
+ bool failExchangeForTesting = false;
  std::shared_ptr<std::atomic_bool> cancel;
 };
 

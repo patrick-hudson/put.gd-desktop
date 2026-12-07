@@ -993,7 +993,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  auto* content=new QWidget(this);outer->addWidget(content,1);auto* layout=new QVBoxLayout(content);layout->setContentsMargins(0,0,0,0);layout->setSpacing(0);
  tabs_=Ui::wheelSafe<QTabWidget>(this);tabs_->setObjectName("settingsTabs");tabs_->setAccessibleName("Settings categories");tabs_->tabBar()->hide();// The rail chooses pages: the hidden tab bar (the tab widget's focus proxy) must not take Tab, or Tab never leaves the rail.
  tabs_->tabBar()->setFocusPolicy(Qt::NoFocus);tabs_->setFocusPolicy(Qt::NoFocus);tabs_->setDocumentMode(true);layout->addWidget(tabs_,1);
- connect(navigation,&QListWidget::currentRowChanged,tabs_,[this](int row){if(row>=0)tabs_->setCurrentIndex(row);});connect(tabs_,&QTabWidget::currentChanged,this,[this]{clearCompletedFeedback();});connect(tabs_,&QTabWidget::currentChanged,navigation,[navigation](int index){const QSignalBlocker block(navigation);navigation->setCurrentRow(index);});
+ connect(navigation,&QListWidget::currentRowChanged,tabs_,[this](int row){if(row>=0)tabs_->setCurrentIndex(row);});connect(tabs_,&QTabWidget::currentChanged,this,[this](int index){clearCompletedFeedback();if(index>=0&&tabs_->tabText(index)==QLatin1String("Text"))maybeRecheckOrtOnTextPage();});connect(tabs_,&QTabWidget::currentChanged,navigation,[navigation](int index){const QSignalBlocker block(navigation);navigation->setCurrentRow(index);});
  // Hidden on purpose (CompactPageHeading); kept true for agents and accessibility.
  const QHash<QString,QString> pageIntros{{"General","Startup, notifications, appearance and updates."},{"Capture","Region selection, capture delay, scrolling capture, screen recording and capture style."},{"Output","Where captures go, sharing, local copies and file names."},{"Text","Text recognition languages, your redaction list and the sensitive-text check."},{"Shortcuts","Global shortcuts for captures and uploads."},{"Advanced","Limits, history retention, diagnostics and configuration."}};
  // Pages keep their keys in object names (settingsPageHeadingShortcuts, settingsPageHeadingOutput)
@@ -2256,11 +2256,9 @@ void SettingsWindow::showTextEngineStatus(){
   paddleLanguageNote_->show();
  }else if(isPaddle&&!anyExplicit){
   const QString locale=localeOverride_.isEmpty()?QLocale::system().name():localeOverride_;
-  const QString localId=textjob::languageForLocale(locale);
-  if(!localId.isEmpty()&&localId!=QLatin1String("eng")){
-   const auto qlang=QLocale::codeToLanguage(localId.section('_',0,0));
-   const QString localLabel=qlang==QLocale::AnyLanguage||qlang==QLocale::C?localId:QLocale::languageToString(qlang)+QStringLiteral(" (")+localId+QStringLiteral(")");
-   paddleLanguageNote_->setText(QStringLiteral("PaddleOCR uses the English model pack (PP-OCRv5 Mobile English). Your system language (%1) isn't covered; switch to Tesseract for multi-language recognition.").arg(localLabel));
+  const auto autoLang=textjob::paddleAutomaticLanguages(locale);
+  if(autoLang.nonEnglishLocale){
+   paddleLanguageNote_->setText(QStringLiteral("PaddleOCR uses the English model pack (PP-OCRv5 Mobile English). Your system language (%1) isn't covered; switch to Tesseract for multi-language recognition.").arg(autoLang.uncoveredLabel));
    paddleLanguageNote_->show();
   }else{
    paddleLanguageNote_->clear();
@@ -3529,20 +3527,26 @@ const QStringList& SettingsWindow::pageKeys(){static const QStringList keys{"Gen
 QString SettingsWindow::pageName(const QString& key){static const QHash<QString,QString> names{{"Output","Save & share"},{"Text","Text & redaction"},{"Shortcuts","Hotkeys"},{"Errors","Error log"}};return names.value(key,key);}
 int SettingsWindow::pageIndex(const QString& key)const{for(int i=0;i<tabs_->count();++i)if(tabs_->tabText(i)==key)return i;return -1;}
 QString SettingsWindow::currentPage()const{return tabs_->tabText(tabs_->currentIndex());}
+void SettingsWindow::maybeRecheckOrtOnTextPage(){
+ // Sol S8: when opening Text & redaction (via sidebar click or showPage) while
+ // ORT was previously missing, trigger a bounded async recheck via text.status
+ // so installing libonnxruntime takes effect without restarting put.gd.
+ if(ortRecheckInFlight_)return;
+ const auto ort=textCapabilities_["paddle"].toObject()["ort"].toObject();
+ if(ort.isEmpty()||ort["available"].toBool())return;
+ ortRecheckInFlight_=true;
+ QPointer<SettingsWindow> g(this);
+ settings_.request("text.status",{},this,[g](Error error,QJsonObject){
+  if(!g)return;
+  g->ortRecheckInFlight_=false;
+  if(!error)g->settings_.refreshSnapshot([g](Error){if(g)g->showTextLanguages();});
+ });
+}
 bool SettingsWindow::showPage(const QString& key){
- const int index=pageIndex(key);if(index<0)return false;tabs_->setCurrentIndex(index);
- // Sol S8: if opening Text & redaction while ORT was previously missing, trigger
- // a bounded async recheck via text.status so installing libonnxruntime takes
- // effect without restarting put.gd.
- if(key==QLatin1String("Text")){
-  const auto ort=textCapabilities_["paddle"].toObject()["ort"].toObject();
-  if(!ort.isEmpty()&&!ort["available"].toBool()){
-   QPointer<SettingsWindow> g(this);
-   settings_.request("text.status",{},this,[g](Error error,QJsonObject){
-    if(g&&!error)g->settings_.refreshSnapshot([g](Error){if(g)g->showTextLanguages();});
-   });
-  }
- }
+ const int index=pageIndex(key);if(index<0)return false;
+ const bool alreadyCurrent=(tabs_->currentIndex()==index);
+ tabs_->setCurrentIndex(index);
+ if(alreadyCurrent&&key==QLatin1String("Text"))maybeRecheckOrtOnTextPage();
  return true;
 }
 void SettingsWindow::showCaptureSettings(const QStringList& affectedActions){

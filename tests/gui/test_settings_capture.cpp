@@ -568,10 +568,61 @@ private slots:
   QCOMPARE(firstLang->itemText(0),QStringLiteral("Automatic: English (eng)"));
   PUTGD_TRY_VERIFY(langNote->isVisible());
   QVERIFY(langNote->text().contains("German"));
-  // Switch back to Tesseract -> Automatic includes German and Paddle note hides.
+  // Unmapped non-English locale (zu_ZA) must also warn instead of hiding the note.
+  settings->setLocaleForTesting(QStringLiteral("zu_ZA.UTF-8"));
+  QCOMPARE(firstLang->itemText(0),QStringLiteral("Automatic: English (eng)"));
+  PUTGD_TRY_VERIFY(langNote->isVisible());
+  QVERIFY(langNote->text().contains("Zulu"));
+  // Neutral C locale hides the non-English warning.
+  settings->setLocaleForTesting(QStringLiteral("C"));
+  PUTGD_TRY_VERIFY(!langNote->isVisible());
+  // Switch back to Tesseract on de_DE -> Automatic includes German and Paddle note hides.
+  settings->setLocaleForTesting(QStringLiteral("de_DE"));
   engine->setCurrentIndex(engine->findData("tesseract"));
   PUTGD_TRY_COMPARE(firstLang->itemText(0),QStringLiteral("Automatic: German (deu), then English (eng)"));
   PUTGD_TRY_VERIFY(!langNote->isVisible());
+
+  // Sol S8: Navigating to Text & redaction through the visible Settings sidebar
+  // (QListWidget) triggers the bounded ORT recheck when ORT was previously missing.
+  auto* rail=window.findChild<QListWidget*>("settingsNavigation");QVERIFY(rail);
+  int generalRow=-1,textRow=-1;
+  for(int row=0;row<rail->count();++row){
+   const auto key=rail->item(row)->data(Qt::UserRole).toString();
+   if(key=="General")generalRow=row;
+   if(key=="Text")textRow=row;
+  }
+  QVERIFY(generalRow>=0&&textRow>=0);
+  rail->setCurrentRow(generalRow);
+  engine->setCurrentIndex(engine->findData("paddle"));
+  pushPaddle({
+   {"available",false},
+   {"ort",QJsonObject{{"available",false},{"error","ONNX Runtime not found"},{"hint","Install libonnxruntime"}}},
+   {"model",QJsonObject{{"state","missing"},{"installed",false},{"totalBytes",12687733}}},
+   {"download",QJsonObject{{"running",false},{"state","idle"}}},
+   {"pack",QJsonObject{{"name","PP-OCRv5 Mobile (English)"},{"totalBytes",12687733},{"languages",QJsonArray{"eng"}}}},
+  });
+  QVERIFY(!action->isEnabled());
+  // Now make the resident report ORT available on snapshot refresh after text.status.
+  fixture.server.setUiDiagnostics([&]{
+   auto diag=fixture.session.diagnostics();
+   auto caps=diag["capabilities"].toObject();
+   auto text=caps["text"].toObject();
+   text["engine"]="paddle";
+   text["paddle"]=QJsonObject{
+    {"available",false},
+    {"ort",QJsonObject{{"available",true},{"version","1.26.0"}}},
+    {"model",QJsonObject{{"state","missing"},{"installed",false},{"totalBytes",12687733}}},
+    {"download",QJsonObject{{"running",false},{"state","idle"}}},
+    {"pack",QJsonObject{{"name","PP-OCRv5 Mobile (English)"},{"totalBytes",12687733},{"languages",QJsonArray{"eng"}}}},
+   };
+   caps["text"]=text;
+   diag["capabilities"]=caps;
+   return diag;
+  });
+  // Select Text via the visible sidebar (not showPage) -> triggers text.status + refresh.
+  rail->setCurrentRow(textRow);
+  PUTGD_TRY_VERIFY(action->isEnabled());
+  QVERIFY(!warning->isVisible());
  }
 };
 QTEST_MAIN(SettingsGui)

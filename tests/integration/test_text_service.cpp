@@ -357,7 +357,9 @@ private slots:
    QVERIFY(!cancel["result"].toObject()["cancelled"].toBool());
   }
   // Sol S6: same-size corruption caught by text.status(verify:true) reports
-  // consistent available=false, error, paddle.error and sources.*.available=false.
+  // consistent available=false, error, paddle.error and sources.*.available=false,
+  // AND subsequent ordinary non-verifying text.status / capabilities() keep
+  // reporting corrupt/unavailable until the files change.
   {
    QFile f(QDir(modelDir).filePath("det.onnx"));
    QVERIFY(f.open(QIODevice::ReadWrite));
@@ -373,6 +375,31 @@ private slots:
    QCOMPARE(r["error"].toObject()["code"].toString(),QString("engine_unavailable"));
    QCOMPARE(r["paddle"].toObject()["error"].toObject()["details"].toObject()["reason"].toString(),QString("model_corrupt"));
    QVERIFY(!r["sources"].toObject()["clipboard"].toObject()["available"].toBool());
+   // Ordinary non-verifying status and capabilities must NOT flip back to available.
+   const auto ordinary=send("text.status",{});
+   QVERIFY(ordinary["ok"].toBool());
+   const auto orRes=ordinary["result"].toObject();
+   QVERIFY(!orRes["available"].toBool());
+   QCOMPARE(orRes["paddle"].toObject()["model"].toObject()["state"].toString(),QString("corrupt"));
+   const auto capsAfter=resident.operations->text().capabilities();
+   QVERIFY(!capsAfter["available"].toBool());
+   QCOMPARE(capsAfter["paddle"].toObject()["model"].toObject()["state"].toString(),QString("corrupt"));
+  }
+  // Sol S5: shared Automatic-mode locale policy distinguishes English/C/POSIX
+  // from both mapped (de_DE) and unmapped (zu_ZA) non-English locales.
+  {
+   QCOMPARE(textjob::paddleAutomaticLanguages(QStringLiteral("en_US.UTF-8")).languages,QStringList({QStringLiteral("eng")}));
+   QVERIFY(!textjob::paddleAutomaticLanguages(QStringLiteral("en_US.UTF-8")).nonEnglishLocale);
+   QCOMPARE(textjob::paddleAutomaticLanguages(QStringLiteral("C")).languages,QStringList({QStringLiteral("eng")}));
+   QVERIFY(!textjob::paddleAutomaticLanguages(QStringLiteral("C")).nonEnglishLocale);
+   QCOMPARE(textjob::paddleAutomaticLanguages(QStringLiteral("POSIX")).languages,QStringList({QStringLiteral("eng")}));
+   const auto de=textjob::paddleAutomaticLanguages(QStringLiteral("de_DE.UTF-8"));
+   QVERIFY(de.nonEnglishLocale);
+   QCOMPARE(de.languages,QStringList({QStringLiteral("deu"),QStringLiteral("eng")}));
+   const auto zu=textjob::paddleAutomaticLanguages(QStringLiteral("zu_ZA.UTF-8"));
+   QVERIFY(zu.nonEnglishLocale);
+   QCOMPARE(zu.languages,QStringList({QStringLiteral("und"),QStringLiteral("eng")}));
+   QVERIFY(textjob::validLanguages(zu.languages));
   }
   {
    const auto del=send("text.deleteModel",{});

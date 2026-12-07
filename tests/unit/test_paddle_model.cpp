@@ -10,6 +10,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QUrl>
+#include <sys/stat.h>
 #include <unistd.h>
 
 using namespace putgd;
@@ -185,21 +186,45 @@ private slots:
   const auto dir = root.filePath("models/paddleocr");
   writeSyntheticFiles(dir);
 
-  // Create a put.gd-owned stale staging directory in parent AND a stray non-owned `.part` file inside dir.
-  const auto parentStage = root.filePath(QStringLiteral("models/") + QString::fromLatin1(paddleModel::stagingPrefix) + "paddleocr-stale123");
+  // Sol S4: create properly generated 12-hex staging dirs WITH `.putgd-pack-owner`,
+  // plus unmarked, wrong-pack, and wrong-name directories that MUST be preserved.
+  const auto writeSentinel = [&](const QString& d, const QByteArray& content) {
+   QFile s(QDir(d).filePath(QString::fromLatin1(paddleModel::ownerSentinel)));
+   QVERIFY(s.open(QIODevice::WriteOnly));
+   s.write(content);
+  };
+  const auto parentStage = root.filePath(QStringLiteral("models/") + QString::fromLatin1(paddleModel::stagingPrefix) + "paddleocr-0123456789ab");
   QVERIFY(QDir().mkpath(parentStage));
+  writeSentinel(parentStage, pack.id.toUtf8() + '\n');
   {
    QFile f(QDir(parentStage).filePath("det.onnx.part"));
    QVERIFY(f.open(QIODevice::WriteOnly));
    f.write("partial");
   }
-  const auto legacyStage = QDir(dir).filePath(QString::fromLatin1(paddleModel::stagingPrefix) + "legacy999");
+  const auto legacyStage = QDir(dir).filePath(QStringLiteral("%1abcdef012345").arg(QString::fromLatin1(paddleModel::stagingPrefix)));
   QVERIFY(QDir().mkpath(legacyStage));
+  writeSentinel(legacyStage, pack.id.toUtf8() + '\n');
   {
    QFile f(QDir(legacyStage).filePath("rec.onnx.part"));
    QVERIFY(f.open(QIODevice::WriteOnly));
    f.write("partial");
   }
+  // Unmarked dir matching the 12-hex pattern MUST be preserved (no owner sentinel).
+  const auto unmarkedStage = root.filePath(QStringLiteral("models/") + QString::fromLatin1(paddleModel::stagingPrefix) + "paddleocr-fedcba987654");
+  QVERIFY(QDir().mkpath(unmarkedStage));
+  {
+   QFile f(QDir(unmarkedStage).filePath("det.onnx.part"));
+   QVERIFY(f.open(QIODevice::WriteOnly));
+   f.write("unmarked");
+  }
+  // Wrong-pack sentinel MUST be preserved.
+  const auto wrongPackStage = root.filePath(QStringLiteral("models/") + QString::fromLatin1(paddleModel::stagingPrefix) + "paddleocr-112233445566");
+  QVERIFY(QDir().mkpath(wrongPackStage));
+  writeSentinel(wrongPackStage, "other-pack\n");
+  // Non-12-hex suffix MUST be preserved even with a matching sentinel.
+  const auto wrongNameStage = root.filePath(QStringLiteral("models/") + QString::fromLatin1(paddleModel::stagingPrefix) + "paddleocr-stale123");
+  QVERIFY(QDir().mkpath(wrongNameStage));
+  writeSentinel(wrongNameStage, pack.id.toUtf8() + '\n');
   // Sol S4: arbitrary user `.part` file must NEVER be deleted by cleanStaleStaging.
   const auto userPart = QDir(dir).filePath("user-notes.part");
   {
@@ -211,8 +236,44 @@ private slots:
   paddleModel::cleanStaleStaging(dir, pack);
   QVERIFY(!QFileInfo::exists(parentStage));
   QVERIFY(!QFileInfo::exists(legacyStage));
+  QVERIFY(QFileInfo::exists(unmarkedStage));
+  QVERIFY(QFileInfo::exists(wrongPackStage));
+  QVERIFY(QFileInfo::exists(wrongNameStage));
   QVERIFY(QFileInfo::exists(userPart));
   QVERIFY(QFileInfo::exists(QDir(dir).filePath("det.onnx")));
+
+  // Sol S11: a FIFO planted in place of a model file must never block inspect().
+  {
+   const auto fifoDir = root.filePath("models/fifo-pack");
+   writeSyntheticFiles(fifoDir);
+   const auto detPath = QDir(fifoDir).filePath("det.onnx");
+   QVERIFY(QFile::remove(detPath));
+   QCOMPARE(::mkfifo(QFile::encodeName(detPath).constData(), 0600), 0);
+   const auto stFast = paddleModel::inspect(fifoDir, false, pack);
+   QCOMPARE(stFast.state, QStringLiteral("corrupt"));
+   QVERIFY(stFast.invalidFiles.contains(QStringLiteral("det.onnx")));
+   const auto stVerify = paddleModel::inspect(fifoDir, true, pack);
+   QCOMPARE(stVerify.state, QStringLiteral("corrupt"));
+   QVERIFY(stVerify.invalidFiles.contains(QStringLiteral("det.onnx")));
+  }
+
+  // Sol S3: world-writable parent directory is rejected consistently by ModelLock,
+  // inspect(), cleanStaleStaging(), and remove().
+  {
+   const auto unsafeParent = root.filePath("unsafe-parent");
+   const auto unsafeDir = unsafeParent + "/paddleocr";
+   writeSyntheticFiles(unsafeDir);
+   QCOMPARE(::chmod(QFile::encodeName(unsafeParent).constData(), 0777), 0);
+   const auto restorePerms = qScopeGuard([&] { ::chmod(QFile::encodeName(unsafeParent).constData(), 0700); });
+   QCOMPARE(paddleModel::inspect(unsafeDir, false, pack).state, QStringLiteral("unsafe"));
+   paddleModel::ModelLock lock;
+   Error lockErr;
+   QVERIFY(!lock.acquire(unsafeDir, false, lockErr));
+   QCOMPARE(lockErr.code, QStringLiteral("ocr_model_unsafe"));
+   Error rmErr;
+   QVERIFY(!paddleModel::remove(unsafeDir, rmErr, nullptr, pack));
+   QCOMPARE(rmErr.code, QStringLiteral("ocr_model_unsafe"));
+  }
 
   // Sol S4: remove() refuses when unexpected user files exist inside the model folder, preserving everything.
   Error err;

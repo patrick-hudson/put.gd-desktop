@@ -321,6 +321,7 @@ private:
  // optional PaddleOCR model download/delete controls, installed languages and status.
  void showTextLanguages();
  void showTextEngineStatus();
+ void maybeRecheckOrtOnTextPage();
  QFormLayout* textForm_=nullptr;
  QComboBox* textEngine_=nullptr;
  QWidget* paddleModelRow_=nullptr;
@@ -328,6 +329,7 @@ private:
  QPushButton* paddleModelAction_=nullptr;
  QProgressBar* paddleModelProgress_=nullptr;
  QString paddleTransientNotice_;
+ bool ortRecheckInFlight_=false;
  bool paddleDownloadStarting_=false;
  QString localeOverride_;
  QList<QComboBox*> textLanguages_;QLabel* textRecognitionStatus_=nullptr;QJsonObject textCapabilities_;

@@ -194,7 +194,7 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
 
  const QByteArray stageName = QByteArray(paddleModel::stagingPrefix) +
                               leafEncoded + '-' +
-                              QUuid::createUuid().toString(QUuid::WithoutBraces).left(12).toLatin1();
+                              QUuid::createUuid().toString(QUuid::WithoutBraces).remove(QLatin1Char('-')).left(12).toLower().toLatin1();
  if (::mkdirat(parentFd, stageName.constData(), 0700) != 0) {
   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't create temporary staging folder for the PaddleOCR model."), {}};
   return {};
@@ -216,6 +216,22 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
   }
   ::unlinkat(parentFd, stageName.constData(), AT_REMOVEDIR);
  };
+
+ // Sol S4: write and fsync the pack ownership sentinel at the start of the
+ // transaction so even an interrupted download leaves an authenticated staging
+ // directory that startup cleanup can safely identify and remove.
+ {
+  const QString sentinelName = QString::fromLatin1(paddleModel::ownerSentinel);
+  const QByteArray sentinelEncoded = QFile::encodeName(sentinelName);
+  ScopedFd sfd(::openat(stageFd.fd, sentinelEncoded.constData(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600));
+  const QByteArray marker = pack.id.toUtf8() + '\n';
+  if (sfd.fd < 0 || !writeAll(sfd.fd, marker.constData(), marker.size()) || ::fsync(sfd.fd) != 0) {
+   cleanupStage();
+   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't write pack ownership marker in staging."), {}};
+   return {};
+  }
+  stagedFiles.append(sentinelName);
+ }
 
  QNetworkAccessManager network;
  const QDeadlineTimer overallDeadline(options.totalTimeoutMs);
@@ -404,19 +420,6 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
 
  emitProgress(QStringLiteral("verifying"), {}, completedBytes, int(pack.files.size()), true);
 
- // Write pack ownership sentinel inside staging and fsync the staging directory.
- {
-  const QString sentinelName = QString::fromLatin1(paddleModel::ownerSentinel);
-  const QByteArray sentinelEncoded = QFile::encodeName(sentinelName);
-  ScopedFd sfd(::openat(stageFd.fd, sentinelEncoded.constData(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600));
-  const QByteArray marker = pack.id.toUtf8() + '\n';
-  if (sfd.fd < 0 || !writeAll(sfd.fd, marker.constData(), marker.size()) || ::fsync(sfd.fd) != 0) {
-   cleanupStage();
-   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't write pack metadata in staging."), {}};
-   return {};
-  }
-  stagedFiles.append(sentinelName);
- }
  (void)::fsync(stageFd.fd);
  stageFd.reset();
 
@@ -470,37 +473,31 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
     return {};
    }
   }
-  // Atomic kernel directory swap: readers see either the old complete pack or the new complete pack.
-  bool swapped = false;
+  // Atomic kernel directory swap (Sol S2): readers observe either the old
+  // complete pack or the new complete pack. Refuse replacement rather than
+  // falling back to two non-atomic renames if RENAME_EXCHANGE is unavailable.
 #ifdef SYS_renameat2
-  if (::syscall(SYS_renameat2, parentFd, stageName.constData(), parentFd, leafEncoded.constData(), RENAME_EXCHANGE) == 0) {
-   swapped = true;
-  } else if (errno != ENOSYS && errno != EINVAL) {
+  if (options.failExchangeForTesting ||
+      ::syscall(SYS_renameat2, parentFd, stageName.constData(), parentFd, leafEncoded.constData(), RENAME_EXCHANGE) != 0) {
+   const bool unsupported = options.failExchangeForTesting || errno == ENOSYS || errno == EINVAL || errno == EOPNOTSUPP;
    paddleModel::cleanStaleStagingLocked(lock, pack);
-   error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't atomically replace the PaddleOCR model pack."), {}};
+   error = {QStringLiteral("ocr_model_io"),
+            unsupported ? QStringLiteral("Atomic pack replacement isn't supported on this filesystem; delete the existing model before re-downloading.")
+                        : QStringLiteral("Couldn't atomically replace the PaddleOCR model pack."),
+            {{QStringLiteral("reason"), unsupported ? QStringLiteral("atomic_exchange_unsupported") : QStringLiteral("atomic_exchange_failed")}}};
    return {};
   }
+#else
+  paddleModel::cleanStaleStagingLocked(lock, pack);
+  error = {QStringLiteral("ocr_model_io"),
+           QStringLiteral("Atomic pack replacement isn't supported on this platform; delete the existing model before re-downloading."),
+           {{QStringLiteral("reason"), QStringLiteral("atomic_exchange_unsupported")}}};
+  return {};
 #endif
-  if (!swapped) {
-   const QByteArray prevName = QByteArray(paddleModel::previousPrefix) +
-                               leafEncoded + '-' +
-                               QUuid::createUuid().toString(QUuid::WithoutBraces).left(12).toLatin1();
-   if (::renameat(parentFd, leafEncoded.constData(), parentFd, prevName.constData()) != 0) {
-    paddleModel::cleanStaleStagingLocked(lock, pack);
-    error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't rotate the previous PaddleOCR model pack."), {}};
-    return {};
-   }
-   if (::renameat(parentFd, stageName.constData(), parentFd, leafEncoded.constData()) != 0) {
-    // Roll back previous installation on failure.
-    (void)::renameat(parentFd, prevName.constData(), parentFd, leafEncoded.constData());
-    paddleModel::cleanStaleStagingLocked(lock, pack);
-    error = {QStringLiteral("ocr_model_io"), QStringLiteral("Couldn't publish the verified PaddleOCR model pack."), {}};
-    return {};
-   }
-  }
+  // Remove the old pack directory now sitting under `stageName`.
+  paddleModel::removeSwappedPackDirLocked(lock, QFile::decodeName(stageName), pack);
  }
  (void)::fsync(parentFd);
- // Remove the swapped-out old pack directory (now sitting under `.putgd-stage-*` / `.putgd-prev-*`).
  paddleModel::cleanStaleStagingLocked(lock, pack);
 
  const auto verified = paddleModel::inspect(canonicalDir, true, pack);

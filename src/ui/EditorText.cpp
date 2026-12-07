@@ -91,9 +91,7 @@ void EditorTextRecognition::run() {
   if(!languages_.isEmpty()){
    options.languages=languages_;
   }else{
-   const auto local=textjob::languageForLocale(locale);
-   options.languages=(!local.isEmpty()&&local!=QLatin1String("eng"))
-    ?QStringList{local,QStringLiteral("eng")}:QStringList{QStringLiteral("eng")};
+   options.languages=textjob::paddleAutomaticLanguages(locale).languages;
   }
   options.detectScript=false;
  }else{

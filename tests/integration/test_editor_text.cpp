@@ -486,6 +486,18 @@ private slots:
   autoText.start();PUTGD_TRY_VERIFY(done(autoText));
   QCOMPARE(autoSeen.languages,QStringList({QStringLiteral("deu"),QStringLiteral("eng")}));
   QCOMPARE(autoText.languagesSkipped(),QStringList({QStringLiteral("deu")}));
+
+  // Unmapped non-English locale (zu_ZA) must NOT silently collapse to English-only.
+  editor::EditDocument doc3(capture());EditorTextRecognition unmappedText(doc3);
+  unmappedText.setEngine(QStringLiteral("paddle"),QStringLiteral("/tmp/synthetic-paddle-model"));
+  unmappedText.setLocaleForTesting(QStringLiteral("zu_ZA.UTF-8"));
+  textjob::Options unmappedSeen;
+  unmappedText.setRunner([&](const QImage&,const textjob::Options& opts,Error&,TextJob::Cancel){
+   unmappedSeen=opts;auto r=found();r.languagesUsed={QStringLiteral("eng")};r.languagesSkipped={QStringLiteral("und")};return r;
+  });
+  unmappedText.start();PUTGD_TRY_VERIFY(done(unmappedText));
+  QCOMPARE(unmappedSeen.languages,QStringList({QStringLiteral("und"),QStringLiteral("eng")}));
+  QCOMPARE(unmappedText.languagesSkipped(),QStringList({QStringLiteral("und")}));
  }
 };
 QTEST_MAIN(EditorTextTest)

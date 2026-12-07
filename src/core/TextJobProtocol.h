@@ -214,6 +214,17 @@ struct Language {QString id,kind,path;qint64 bytes=0;};
 QList<Language> installedLanguages(const QList<DataDirectory>&);
 // The Tesseract identifier for a locale name such as de_DE, or empty.
 QString languageForLocale(const QString& locale);
+// Shared PaddleOCR Automatic-mode language policy (Sol S5): distinguishes
+// English and neutral C/POSIX locales from mapped and unmapped non-English
+// locales so Settings, TextService and EditorText agree on coverage and
+// incomplete-check semantics.
+struct PaddleAutomaticLanguages {
+ QStringList languages;         // Always validLanguage()-compliant: {"eng"} or {uncoveredId, "eng"}
+ bool nonEnglishLocale = false; // True when locale is neither English nor neutral C/POSIX
+ QString uncoveredId;           // e.g. "deu" or "und" when nonEnglishLocale is true
+ QString uncoveredLabel;        // Display name for Settings warning
+};
+PaddleAutomaticLanguages paddleAutomaticLanguages(const QString& locale);
 // The languages of a job that names none: the saved preference, else the
 // locale's language when installed, then English; installed ones only.
 QStringList defaultLanguages(const QStringList& preference,const QString& locale,const QList<Language>& installed);
