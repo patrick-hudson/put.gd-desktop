@@ -147,7 +147,7 @@ inline QByteArray buildSyntheticDetOnnx() {
  return wrapModel(g, 13);
 }
 
-inline QByteArray buildSyntheticRecOnnx() {
+inline QByteArray buildSyntheticRecOnnx(int64_t fixedWidth = 0) {
  using namespace detail;
  // Classes: 0=blank(white), 1='H'(dark red), 2='I'(dark green), 3='O'(black), 4=' '(dark blue).
  // Input channels are BGR normalized to [-1, 1].
@@ -171,7 +171,8 @@ inline QByteArray buildSyntheticRecOnnx() {
  appendBytes(g, 5, makeFloatTensor("w", {5, 3, 1, 1}, weights));
  appendBytes(g, 5, makeFloatTensor("b", {5}, bias));
  appendBytes(g, 5, makeInt64Tensor("sq_axes", {1}, {2}));
- appendBytes(g, 11, makeValueInfo("x", 1, {makeDimValue(1), makeDimValue(3), makeDimValue(48), makeDimParam("W")}));
+ const std::string widthDim = fixedWidth > 0 ? makeDimValue(fixedWidth) : makeDimParam("W");
+ appendBytes(g, 11, makeValueInfo("x", 1, {makeDimValue(1), makeDimValue(3), makeDimValue(48), widthDim}));
  appendBytes(g, 12, makeValueInfo("y", 1, {makeDimValue(1), makeDimParam("T"), makeDimValue(5)}));
  return wrapModel(g, 13);
 }

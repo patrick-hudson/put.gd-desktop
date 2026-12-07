@@ -406,6 +406,19 @@ private slots:
    }
   }
   QVERIFY(foundUnited);
+
+  // Mixed-axis stitching (S15): B and C stitch vertically and acquire PaddleEdgeLeft,
+  // which must then re-index and stitch horizontally with A on the next pass.
+  QList<PaddleBox> mixedAxis{
+      {QRect(QPoint(0, 100), QPoint(220, 139)), 0.90f, true, PaddleEdgeRight},
+      {QRect(QPoint(210, 112), QPoint(400, 135)), 0.91f, true, PaddleEdgeBottom},
+      {QRect(QPoint(199, 132), QPoint(400, 155)), 0.92f, true, PaddleEdgeTop | PaddleEdgeLeft},
+  };
+  const auto mixedStitched = paddle::deduplicateTileBoxes(mixedAxis);
+  QCOMPARE(mixedStitched.size(), 1);
+  QCOMPARE(mixedStitched[0].rect, QRect(QPoint(0, 100), QPoint(400, 155)));
+  QVERIFY(!mixedStitched[0].touchesInternalEdge);
+  QCOMPARE(mixedStitched[0].internalEdges, uint8_t(PaddleEdgeNone));
  }
 
  void modelDiscoveryAndFailClosedValidation() {
@@ -650,6 +663,20 @@ private slots:
   blankOpts.colour = blankCanvas.colourView();
   QCOMPARE(recognizeImage(blankCanvas.greyView(), blankOpts, &badDictEngine).error, QStringLiteral("engine_unavailable"));
   QCOMPARE(recognizeImage(blankCanvas.greyView(), blankOpts, &badRecEngine).error, QStringLiteral("engine_unavailable"));
+
+  // Valid recognizer with an unsupported fixed input width must also fail closed
+  // on a blank image (S16).
+  const QString fixedWDir = dir.filePath(QStringLiteral("fixed_w_rec"));
+  QVERIFY(testmodels::writeSyntheticModelDir(fixedWDir));
+  {
+   QFile f(fixedWDir + QStringLiteral("/rec.onnx"));
+   QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+   f.write(testmodels::buildSyntheticRecOnnx(128));
+  }
+  PaddleOptions fixedWOpts = opts;
+  fixedWOpts.modelDir = fixedWDir;
+  PaddleEngine fixedWEngine(fixedWOpts);
+  QCOMPARE(recognizeImage(blankCanvas.greyView(), blankOpts, &fixedWEngine).error, QStringLiteral("engine_unavailable"));
 
   // 4b. Downscaled screenshot reports actual detector resize scale rather than 1.0 (S14).
   {

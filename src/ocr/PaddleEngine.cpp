@@ -504,7 +504,7 @@ bool sessionIoNames(const OrtApi* api, OrtSession* session, std::string& inputNa
  size_t inCount = 0, outCount = 0;
  if (!checkStatus(api, api->SessionGetInputCount(session, &inCount)) ||
      !checkStatus(api, api->SessionGetOutputCount(session, &outCount)) ||
-     inCount < 1 || outCount < 1) {
+     inCount != 1 || outCount < 1) {
   return false;
  }
  OrtAllocator* allocator = nullptr;
@@ -520,9 +520,10 @@ bool sessionIoNames(const OrtApi* api, OrtSession* session, std::string& inputNa
  return !inputName.empty() && !outputName.empty();
 }
 
-// Validates that session input 0 is a 4D float32 NCHW tensor with C==3 (or dynamic)
-// and optional expected fixed height (or dynamic).
-bool validateNchwInput(const OrtApi* api, OrtSession* session, int expectedHeight = 0) {
+// Validates that session input 0 is a 4D float32 NCHW tensor with C==3 (or dynamic),
+// optional expected fixed height (or dynamic), non-zero dimensions, and dynamic width
+// when variable-width crops are required (SVTR recognition).
+bool validateNchwInput(const OrtApi* api, OrtSession* session, int expectedHeight = 0, bool requireDynamicWidth = false) {
  OrtTypeInfo* rawType = nullptr;
  if (!checkStatus(api, api->SessionGetInputTypeInfo(session, 0, &rawType)) || !rawType) return false;
  TypeInfoPtr typeInfo(api, rawType);
@@ -536,9 +537,10 @@ bool validateNchwInput(const OrtApi* api, OrtSession* session, int expectedHeigh
  if (!checkStatus(api, api->GetDimensionsCount(tensorInfo, &dimCount)) || dimCount != 4) return false;
  std::array<int64_t, 4> dims{};
  if (!checkStatus(api, api->GetDimensions(tensorInfo, dims.data(), dims.size()))) return false;
- if (dims[0] > 0 && dims[0] != 1) return false;
- if (dims[1] > 0 && dims[1] != 3) return false;
- if (expectedHeight > 0 && dims[2] > 0 && dims[2] != expectedHeight) return false;
+ if (dims[0] == 0 || (dims[0] > 0 && dims[0] != 1)) return false;
+ if (dims[1] == 0 || (dims[1] > 0 && dims[1] != 3)) return false;
+ if (dims[2] == 0 || (expectedHeight > 0 && dims[2] > 0 && dims[2] != expectedHeight)) return false;
+ if (dims[3] == 0 || (requireDynamicWidth && dims[3] > 0)) return false;
  return true;
 }
 
@@ -552,7 +554,8 @@ bool validRecClassCount(int64_t numClasses, const QStringList& vocab) {
  return !vocab.contains(QStringLiteral(" ")) && numClasses == vocabSize + 1;
 }
 
-bool validateRecOutputMeta(const OrtApi* api, OrtSession* session, const QStringList& vocab) {
+bool validateRecOutputMeta(const OrtApi* api, OrtSession* session, const QStringList& vocab, bool& classDimStatic) {
+ classDimStatic = false;
  OrtTypeInfo* rawType = nullptr;
  if (!checkStatus(api, api->SessionGetOutputTypeInfo(session, 0, &rawType)) || !rawType) return false;
  TypeInfoPtr typeInfo(api, rawType);
@@ -566,8 +569,13 @@ bool validateRecOutputMeta(const OrtApi* api, OrtSession* session, const QString
  if (!checkStatus(api, api->GetDimensionsCount(tensorInfo, &dimCount)) || dimCount != 3) return false;
  std::array<int64_t, 3> dims{};
  if (!checkStatus(api, api->GetDimensions(tensorInfo, dims.data(), dims.size()))) return false;
- if (dims[0] > 0 && dims[0] != 1) return false;
- if (dims[2] > 0 && !validRecClassCount(dims[2], vocab)) return false;
+ if (dims[0] == 0 || (dims[0] > 0 && dims[0] != 1)) return false;
+ if (dims[1] == 0) return false;
+ if (dims[2] == 0) return false;
+ if (dims[2] > 0) {
+  if (!validRecClassCount(dims[2], vocab)) return false;
+  classDimStatic = true;
+ }
  return true;
 }
 
@@ -965,23 +973,36 @@ QList<PaddleBox> deduplicateTileBoxesBounded(QList<PaddleBox> boxes,
  });
 
  constexpr int kBucketSize = 128;
- int maxRight = 0, maxBottom = 0;
- std::vector<int> seamSources;
- for (int i = 0; i < boxes.size(); ++i) {
-  maxRight = std::max(maxRight, boxes[i].rect.right());
-  maxBottom = std::max(maxBottom, boxes[i].rect.bottom());
-  if (boxes[i].internalEdges & (PaddleEdgeRight | PaddleEdgeBottom)) {
-   seamSources.push_back(i);
-  }
- }
-
  std::vector<uint8_t> consumed(static_cast<size_t>(boxes.size()), 0);
- if (!seamSources.empty()) {
+ std::vector<int> visitStamp(static_cast<size_t>(boxes.size()), 0);
+ int visitTick = 0;
+
+ // Rebuild seam-only spatial buckets on each pass so boxes that expand or
+ // acquire new internal-edge flags after a merge (e.g. vertical then
+ // horizontal stitching) remain accurately indexed for subsequent passes.
+ for (int pass = 0; pass < 8; ++pass) {
+  if (budgetMs > 0 && budgetExpired(budgetMs, startedAt)) {
+   if (truncated) *truncated = true;
+   break;
+  }
+  int maxRight = 0, maxBottom = 0;
+  std::vector<int> seamSources;
+  for (int i = 0; i < boxes.size(); ++i) {
+   if (consumed[size_t(i)]) continue;
+   maxRight = std::max(maxRight, boxes[i].rect.right());
+   maxBottom = std::max(maxBottom, boxes[i].rect.bottom());
+   if (boxes[i].internalEdges & (PaddleEdgeRight | PaddleEdgeBottom)) {
+    seamSources.push_back(i);
+   }
+  }
+  if (seamSources.empty()) break;
+
   const int yBucketCount = std::max(1, maxBottom / kBucketSize + 2);
   const int xBucketCount = std::max(1, maxRight / kBucketSize + 2);
   std::vector<std::vector<int>> leftYBuckets(static_cast<size_t>(yBucketCount));
   std::vector<std::vector<int>> topXBuckets(static_cast<size_t>(xBucketCount));
   for (int i = 0; i < boxes.size(); ++i) {
+   if (consumed[size_t(i)]) continue;
    const uint8_t e = boxes[i].internalEdges;
    if (e & PaddleEdgeLeft) {
     const int b0 = std::clamp(boxes[i].rect.top() / kBucketSize, 0, yBucketCount - 1);
@@ -995,81 +1016,73 @@ QList<PaddleBox> deduplicateTileBoxesBounded(QList<PaddleBox> boxes,
    }
   }
 
-  std::vector<int> visitStamp(static_cast<size_t>(boxes.size()), 0);
-  int visitTick = 0;
-  for (int pass = 0; pass < 8; ++pass) {
-   if (budgetMs > 0 && budgetExpired(budgetMs, startedAt)) {
+  bool mergedAny = false;
+  for (size_t si = 0; si < seamSources.size(); ++si) {
+   if ((si & 63u) == 0u && budgetMs > 0 && budgetExpired(budgetMs, startedAt)) {
     if (truncated) *truncated = true;
+    mergedAny = false;
     break;
    }
-   bool mergedAny = false;
-   for (size_t si = 0; si < seamSources.size(); ++si) {
-    if ((si & 63u) == 0u && budgetMs > 0 && budgetExpired(budgetMs, startedAt)) {
-     if (truncated) *truncated = true;
-     mergedAny = false;
-     break;
-    }
-    const int i = seamSources[si];
-    if (consumed[size_t(i)]) continue;
-    auto& a = boxes[i];
-    if (!(a.internalEdges & (PaddleEdgeRight | PaddleEdgeBottom))) continue;
-    int bestJ = -1;
-    int bestOverlap = -1;
-    bool bestIsHoriz = true;
-    ++visitTick;
-    if (a.internalEdges & PaddleEdgeRight) {
-     const int b0 = std::clamp(a.rect.top() / kBucketSize, 0, yBucketCount - 1);
-     const int b1 = std::clamp(a.rect.bottom() / kBucketSize, 0, yBucketCount - 1);
-     for (int b = b0; b <= b1; ++b) {
-      for (const int j : leftYBuckets[size_t(b)]) {
-       if (j == i || consumed[size_t(j)] || visitStamp[size_t(j)] == visitTick) continue;
-       visitStamp[size_t(j)] = visitTick;
-       if (stitchHorizontal(a, boxes[j])) {
-        const int ov = std::min(a.rect.bottom(), boxes[j].rect.bottom()) - std::max(a.rect.top(), boxes[j].rect.top()) + 1;
-        if (ov > bestOverlap) {
-         bestOverlap = ov;
-         bestJ = j;
-         bestIsHoriz = true;
-        }
+   const int i = seamSources[si];
+   if (consumed[size_t(i)]) continue;
+   auto& a = boxes[i];
+   if (!(a.internalEdges & (PaddleEdgeRight | PaddleEdgeBottom))) continue;
+   int bestJ = -1;
+   int bestOverlap = -1;
+   bool bestIsHoriz = true;
+   ++visitTick;
+   if (a.internalEdges & PaddleEdgeRight) {
+    const int b0 = std::clamp(a.rect.top() / kBucketSize, 0, yBucketCount - 1);
+    const int b1 = std::clamp(a.rect.bottom() / kBucketSize, 0, yBucketCount - 1);
+    for (int b = b0; b <= b1; ++b) {
+     for (const int j : leftYBuckets[size_t(b)]) {
+      if (j == i || consumed[size_t(j)] || visitStamp[size_t(j)] == visitTick) continue;
+      visitStamp[size_t(j)] = visitTick;
+      if (stitchHorizontal(a, boxes[j])) {
+       const int ov = std::min(a.rect.bottom(), boxes[j].rect.bottom()) - std::max(a.rect.top(), boxes[j].rect.top()) + 1;
+       if (ov > bestOverlap) {
+        bestOverlap = ov;
+        bestJ = j;
+        bestIsHoriz = true;
        }
       }
      }
-    }
-    if (a.internalEdges & PaddleEdgeBottom) {
-     ++visitTick;
-     const int b0 = std::clamp(a.rect.left() / kBucketSize, 0, xBucketCount - 1);
-     const int b1 = std::clamp(a.rect.right() / kBucketSize, 0, xBucketCount - 1);
-     for (int b = b0; b <= b1; ++b) {
-      for (const int j : topXBuckets[size_t(b)]) {
-       if (j == i || consumed[size_t(j)] || visitStamp[size_t(j)] == visitTick) continue;
-       visitStamp[size_t(j)] = visitTick;
-       if (stitchVertical(a, boxes[j])) {
-        const int ov = std::min(a.rect.right(), boxes[j].rect.right()) - std::max(a.rect.left(), boxes[j].rect.left()) + 1;
-        if (ov > bestOverlap) {
-         bestOverlap = ov;
-         bestJ = j;
-         bestIsHoriz = false;
-        }
-       }
-      }
-     }
-    }
-    if (bestJ >= 0) {
-     const auto& b = boxes[bestJ];
-     a.rect = a.rect.united(b.rect);
-     a.score = std::max(a.score, b.score);
-     if (bestIsHoriz) {
-      a.internalEdges = uint8_t((a.internalEdges & ~PaddleEdgeRight) | (b.internalEdges & ~PaddleEdgeLeft));
-     } else {
-      a.internalEdges = uint8_t((a.internalEdges & ~PaddleEdgeBottom) | (b.internalEdges & ~PaddleEdgeTop));
-     }
-     a.touchesInternalEdge = (a.internalEdges != PaddleEdgeNone);
-     consumed[size_t(bestJ)] = 1;
-     mergedAny = true;
     }
    }
-   if (!mergedAny) break;
+   if (a.internalEdges & PaddleEdgeBottom) {
+    ++visitTick;
+    const int b0 = std::clamp(a.rect.left() / kBucketSize, 0, xBucketCount - 1);
+    const int b1 = std::clamp(a.rect.right() / kBucketSize, 0, xBucketCount - 1);
+    for (int b = b0; b <= b1; ++b) {
+     for (const int j : topXBuckets[size_t(b)]) {
+      if (j == i || consumed[size_t(j)] || visitStamp[size_t(j)] == visitTick) continue;
+      visitStamp[size_t(j)] = visitTick;
+      if (stitchVertical(a, boxes[j])) {
+       const int ov = std::min(a.rect.right(), boxes[j].rect.right()) - std::max(a.rect.left(), boxes[j].rect.left()) + 1;
+       if (ov > bestOverlap) {
+        bestOverlap = ov;
+        bestJ = j;
+        bestIsHoriz = false;
+       }
+      }
+     }
+    }
+   }
+   if (bestJ >= 0) {
+    const auto& b = boxes[bestJ];
+    a.rect = a.rect.united(b.rect);
+    a.score = std::max(a.score, b.score);
+    if (bestIsHoriz) {
+     a.internalEdges = uint8_t((a.internalEdges & ~PaddleEdgeRight) | (b.internalEdges & ~PaddleEdgeLeft));
+    } else {
+     a.internalEdges = uint8_t((a.internalEdges & ~PaddleEdgeBottom) | (b.internalEdges & ~PaddleEdgeTop));
+    }
+    a.touchesInternalEdge = (a.internalEdges != PaddleEdgeNone);
+    consumed[size_t(bestJ)] = 1;
+    mergedAny = true;
+   }
   }
+  if (!mergedAny) break;
  }
 
  QList<PaddleBox> stitched;
@@ -1837,14 +1850,60 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
 
  std::string recInName, recOutName;
  const int recH = std::max(8, options_.recHeight);
+ bool recClassDimStatic = false;
  if (!sessionIoNames(api, recSession.get(), recInName, recOutName) ||
-     !validateNchwInput(api, recSession.get(), recH) ||
-     !validateRecOutputMeta(api, recSession.get(), vocab)) {
+     !validateNchwInput(api, recSession.get(), recH, /*requireDynamicWidth=*/true) ||
+     !validateRecOutputMeta(api, recSession.get(), vocab, recClassDimStatic)) {
   out.error = QStringLiteral("engine_unavailable");
   return out;
  }
 
+ const int recMinW = std::max(8, options_.recMinWidth);
+ const int recMaxW = std::max(recMinW, options_.recMaxWidth);
+
  if (boxes.isEmpty()) {
+  if (!recClassDimStatic) {
+   // Recognizer output class count is dynamic in metadata: probe once with a
+   // minimal tensor so incompatible models still fail closed on blank images.
+   std::vector<float> probeInput(size_t(3) * size_t(recH) * size_t(recMinW), 0.0f);
+   const std::array<int64_t, 4> inShape{1, 3, int64_t(recH), int64_t(recMinW)};
+   OrtValue* rawInVal = nullptr;
+   if (!checkStatus(api, api->CreateTensorWithDataAsOrtValue(recCtx.memInfo.get(), probeInput.data(), probeInput.size() * sizeof(float),
+                                                            inShape.data(), inShape.size(), ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &rawInVal)) ||
+       !rawInVal) {
+    out.error = QStringLiteral("engine_unavailable");
+    return out;
+   }
+   ValuePtr inVal(api, rawInVal);
+   const char* inNames[] = {recInName.c_str()};
+   const char* outNames[] = {recOutName.c_str()};
+   const OrtValue* inVals[] = {inVal.get()};
+   OrtValue* rawOutVal = nullptr;
+   if (!checkStatus(api, api->Run(recSession.get(), nullptr, inNames, inVals, 1, outNames, 1, &rawOutVal)) || !rawOutVal) {
+    out.error = QStringLiteral("engine_unavailable");
+    return out;
+   }
+   ValuePtr outVal(api, rawOutVal);
+   OrtTensorTypeAndShapeInfo* rawOutInfo = nullptr;
+   if (!checkStatus(api, api->GetTensorTypeAndShape(outVal.get(), &rawOutInfo)) || !rawOutInfo) {
+    out.error = QStringLiteral("engine_unavailable");
+    return out;
+   }
+   TensorInfoPtr outInfo(api, rawOutInfo);
+   ONNXTensorElementDataType outType = ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED;
+   size_t outRank = 0;
+   std::array<int64_t, 3> outDims{};
+   if (!checkStatus(api, api->GetTensorElementType(outInfo.get(), &outType)) || outType != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT ||
+       !checkStatus(api, api->GetDimensionsCount(outInfo.get(), &outRank)) || outRank != 3 ||
+       !checkStatus(api, api->GetDimensions(outInfo.get(), outDims.data(), outDims.size())) ||
+       outDims[0] != 1 || outDims[1] <= 0 || outDims[2] <= 1 ||
+       outDims[1] > std::numeric_limits<int>::max() || outDims[2] > std::numeric_limits<int>::max() ||
+       outDims[1] > kMaxTensorElements / outDims[2] ||
+       !validRecClassCount(outDims[2], vocab)) {
+    out.error = QStringLiteral("engine_unavailable");
+    return out;
+   }
+  }
   out.recognitionMs = detRunMs;
   return out;
  }
@@ -1854,8 +1913,6 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
  const std::array<float, 3> recScaleBgr{1.0f / 127.5f, 1.0f / 127.5f, 1.0f / 127.5f};
  const std::array<float, 3> recBiasBgr{-1.0f, -1.0f, -1.0f};
  std::vector<float> recInput;
- const int recMinW = std::max(8, options_.recMinWidth);
- const int recMaxW = std::max(recMinW, options_.recMaxWidth);
 
  auto runRecCrop = [&](const QRect& cropRect, double cropOffsetX, QList<PaddleSpanToken>& spansOut, bool& modelError) {
   modelError = false;
