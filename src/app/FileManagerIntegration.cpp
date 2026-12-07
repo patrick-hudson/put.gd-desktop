@@ -9,6 +9,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSaveFile>
@@ -33,6 +34,9 @@ constexpr auto modeBits=QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner|QFile
 constexpr qint64 textLimit=4*1024*1024;
 const QString scriptName=QStringLiteral("Upload with put.gd");
 const QString encryptedScriptName=QStringLiteral("Upload encrypted with put.gd"); // #2119
+const QString folioDir=QStringLiteral("folio/plugins/putgd");
+const QString folioManifestRel=QStringLiteral("folio/plugins/putgd/manifest.json");
+const QString folioUploadRel=QStringLiteral("folio/plugins/putgd/upload");
 
 QString hash(const QString& text) {return QString::fromLatin1(QCryptographicHash::hash(text.toUtf8(),QCryptographicHash::Sha256).toHex());}
 QString bytesHash(const QByteArray& bytes) {return QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex());}
@@ -491,6 +495,18 @@ QByteArray scriptText(const QString& launcher,const QString& self,const QString&
  return substitute(QString::fromUtf8(putgdFileManagerScript),{{"LAUNCHER",shellQuoted(launcher)},{"SELF",shellQuoted(self)},
   {"KIND",shellQuoted(kind)},{"ICON",shellQuoted(icon)},{"ENCRYPT",encrypt?QStringLiteral("true"):QStringLiteral("false")}}).toUtf8();
 }
+// Folio refuses absolute commands under any group- or world-writable ancestor (such as /tmp or
+// /dev/shm), so the AppImage's manifest runs a relative ./upload helper inside the plugin folder.
+QByteArray folioManifestText() {
+ auto text=QString::fromUtf8(putgdFolioManifest);
+ text.replace(QStringLiteral("\"folio\": 1,\n"),QStringLiteral("\"folio\": 1,\n  \"x-putgd-managed\": \"")+marker+QStringLiteral("\",\n"));
+ text.replace(QStringLiteral("\"/usr/bin/putgd-launcher\""),QStringLiteral("\"./upload\""));
+ return text.toUtf8();
+}
+QByteArray folioUploadText(const QString& launcher,const QString& record,const QString& manifest,const QString& self) {
+ return substitute(QString::fromUtf8(putgdFolioUpload),{{"LAUNCHER",shellQuoted(launcher)},{"RECORD",shellQuoted(record)},
+  {"MANIFEST",shellQuoted(manifest)},{"SELF",shellQuoted(self)}}).toUtf8();
+}
 // A script's entry: an encrypted one by its name (#2119).
 bool encryptedScript(const QString& path) {return QFileInfo(path).fileName()==encryptedScriptName;}
 // The login script's AppImage discovery (#307), the same in both scripts: an
@@ -586,6 +602,56 @@ bool contained(const QString& root,const QString& relative) {
  if(file.isSymLink()||!file.isFile())return false;
  return QFileInfo(file.absolutePath()).canonicalFilePath().startsWith(canonicalRoot+'/')||QFileInfo(file.absolutePath()).canonicalFilePath()==canonicalRoot;
 }
+// Whether the package installs Folio's plugin manifest (offering both Upload with put.gd and
+// Upload encrypted with put.gd through /usr/bin/putgd-launcher) in a root-owned system data dir.
+bool systemFolioPlugin(const FileManagerContext& c) {
+ const auto userRoot=QFileInfo(c.dataHome).canonicalFilePath();
+ for(const auto& directory:dataDirectories(c)) {
+  const QFileInfo file(QDir(directory).filePath(folioManifestRel));
+  if(!file.exists()&&!file.isSymLink())continue;
+  const auto root=QFileInfo(directory).canonicalFilePath();
+  if(root.isEmpty()||root==userRoot||root.startsWith(userRoot+'/'))return false;
+  const QFileInfo pluginDir(QDir(directory).filePath(folioDir));
+  if(!contained(directory,folioManifestRel)||file.ownerId()!=c.systemOwner||pluginDir.ownerId()!=c.systemOwner||QFileInfo(directory).ownerId()!=c.systemOwner)return false;
+  const auto doc=QJsonDocument::fromJson(readSmall(file.filePath()));
+  if(!doc.isObject()||doc.object().value(QStringLiteral("folio")).toInt()!=1)return false;
+  bool plainUpload=false,encryptedUpload=false;
+  for(const auto& item:doc.object().value(QStringLiteral("actions")).toArray()) {
+   const auto command=item.toObject().value(QStringLiteral("command")).toArray();
+   QStringList args;for(const auto& arg:command)if(arg.isString())args<<arg.toString();
+   if(args.size()!=command.size())continue;
+   if(args==QStringList{"/usr/bin/putgd-launcher","--upload","--"})plainUpload=true;
+   else if(args==QStringList{"/usr/bin/putgd-launcher","--upload","--encrypt","--"})encryptedUpload=true;
+  }
+  return plainUpload&&encryptedUpload;
+ }
+ return false;
+}
+// Folio skips any plugin whose directory is group- or other-writable (e.g. created under umask 0002).
+void tightenFolioDirectory(const QString& directory) {
+ struct stat s{};
+ const auto encoded=QFile::encodeName(directory);
+ if(::lstat(encoded.constData(),&s)!=0||!S_ISDIR(s.st_mode)||s.st_uid!=::getuid())return;
+ const mode_t mode=s.st_mode&07777,tightened=mode&~(S_IWGRP|S_IWOTH);
+ if(tightened!=mode)::chmod(encoded.constData(),tightened);
+}
+// An empty ~/.local/share/folio/plugins/putgd shadows /usr/share/folio/plugins/putgd; prune it
+// once put.gd removes its files (rmdir leaves any user-added files untouched).
+void pruneEmptyFolioDirectory(const FileManagerContext& c,const QString& path) {
+ const auto folder=QDir(c.dataHome).filePath(folioDir);
+ const auto canonicalFolder=canonicalPath(folder);
+ if(canonicalFolder.isEmpty()||!canonicalPath(path).startsWith(canonicalFolder+'/'))return;
+ const auto canonicalRoot=QFileInfo(c.dataHome).canonicalFilePath();
+ if(canonicalRoot.isEmpty())return;
+ auto step=QDir::cleanPath(c.dataHome);
+ for(const auto& part:folioDir.split('/',Qt::SkipEmptyParts)) {
+  step+='/'+part;
+  const QFileInfo info(step);
+  if(info.isSymLink()||!info.isDir())return;
+ }
+ if(QFileInfo(folder).ownerId()!=::getuid())return;
+ ::rmdir(QFile::encodeName(folder).constData());
+}
 // A regular file's identity; `mine` only when this user owns it (#2132 N6).
 struct Identity {dev_t device=0;ino_t inode=0;off_t size=-1;timespec modified{};mode_t mode=0;bool mine=false;
  bool same(const Identity& o) const {return mine&&o.mine&&device==o.device&&inode==o.inode&&size==o.size&&modified.tv_sec==o.modified.tv_sec&&modified.tv_nsec==o.modified.tv_nsec;}};
@@ -647,6 +713,17 @@ QStringList spellings(const FileManagerContext& c,const QString& path,const QStr
 // (the AppImage's stable launcher or the package's): each shipped template, current and earlier,
 // with only the launcher, icon and the script's own path filled in, each in any of its spellings.
 QList<QByteArray> renderings(const FileManagerContext& c,const QString& path,const QString& launcher,const MenuFormat* format,const QString& kind,const QStringList& known={}) {
+ if(!format&&(kind=="folio-manifest"||kind=="folio-upload")) {
+  // The package installs Folio's plugin under /usr/share/folio/plugins/putgd, never per user.
+  if(launcher==c.systemLauncher)return {};
+  if(kind=="folio-manifest")return {folioManifestText()};
+  QList<QByteArray> out;
+  const auto records=spellings(c,recordPath(c,"appimage"),known);
+  const auto manifests=spellings(c,QDir(c.dataHome).filePath(folioManifestRel),known);
+  for(const auto& spelled:spellings(c,launcher,known))for(const auto& record:records)for(const auto& manifest:manifests)
+   for(const auto& self:spellings(c,path,known))out<<folioUploadText(spelled,record,manifest,self);
+  return out;
+ }
  QStringList icons=spellings(c,QDir(ownDirectory(c)).filePath("putgd.svg"),known);icons<<QStringLiteral("putgd");
  const auto launchers=spellings(c,launcher,known),selves=spellings(c,path,known);
  QList<QByteArray> out;
@@ -679,6 +756,8 @@ Place placeOf(const FileManagerContext& c,const QString& path) {
   const auto relative=QString::fromLatin1(format.directory)+'/'+QString::fromLatin1(format.name);
   if(same(QDir(c.dataHome).filePath(relative)))return {c.dataHome,QStringLiteral("data"),relative,&format,{}};
  }
+ if(same(QDir(c.dataHome).filePath(folioManifestRel)))return {c.dataHome,QStringLiteral("data"),folioManifestRel,nullptr,QStringLiteral("folio-manifest")};
+ if(same(QDir(c.dataHome).filePath(folioUploadRel)))return {c.dataHome,QStringLiteral("data"),folioUploadRel,nullptr,QStringLiteral("folio-upload")};
  for(const auto& name:{scriptName,encryptedScriptName}) {
   if(same(QDir(c.dataHome).filePath("nautilus/scripts/"+name)))return {c.dataHome,QStringLiteral("data"),"nautilus/scripts/"+name,nullptr,QStringLiteral("nautilus")};
   if(same(QDir(c.home).filePath(".local/share/nautilus/scripts/"+name)))return {c.home,QStringLiteral("home"),".local/share/nautilus/scripts/"+name,nullptr,QStringLiteral("nautilus")};
@@ -716,6 +795,22 @@ public:
   if(!written||readSmall(target)!=bytes||!syncFolder(target)||!before.same(identity(path))||::unlink(from.constData())!=0) {::unlink(to.constData());return {};}
   return logged(path,target);
  }
+ // Non-overwriting restoration after a partial multi-file move: never overwrites a file recreated at
+ // `original`, never leaves a partial file, and keeps `backup` intact if restoration fails.
+ bool restore(const QString& backup,const QString& original,mode_t mode,const QByteArray& bytes) {
+  const auto from=QFile::encodeName(backup),to=QFile::encodeName(original);
+  if(::link(from.constData(),to.constData())==0) {
+   if(!syncFolder(original)) {::unlink(to.constData());return false;}
+   return ::unlink(from.constData())==0;
+  }
+  if(errno==EEXIST)return false;
+  QFile copy(original);
+  if(!copy.open(QIODevice::WriteOnly|QIODevice::NewOnly))return false;
+  const bool written=copy.write(bytes)==bytes.size()&&copy.flush()&&::fchmod(copy.handle(),mode)==0&&::fsync(copy.handle())==0;
+  copy.close();
+  if(!written||readSmall(original)!=bytes||!syncFolder(original)) {::unlink(to.constData());return false;}
+  return ::unlink(from.constData())==0;
+ }
 private:
  // The backup's folder entry is on disk before the original goes (#2132 S8).
  static bool syncFolder(const QString& file) {
@@ -743,9 +838,15 @@ Retired retire(const FileManagerContext& c,const QString& path,const QString& ow
  if(!read||!before.mine)return Retired::Left;
  // R2-2: the AppImage never removes what the package wrote, whatever its record still says.
  if(ownLauncher!=c.systemLauncher&&generated(c,path,bytes,place.format,place.kind,c.systemLauncher,known))return Retired::Left;
- if(generated(c,path,bytes,place.format,place.kind,ownLauncher,known,recordedHash))return before.same(identity(path))&&QFile::remove(path)?Retired::Removed:Retired::Failed;
+ if(generated(c,path,bytes,place.format,place.kind,ownLauncher,known,recordedHash)) {
+  if(!before.same(identity(path))||!QFile::remove(path))return Retired::Failed;
+  pruneEmptyFolioDirectory(c,path);
+  return Retired::Removed;
+ }
  if(!mover)return Retired::Left;
- return mover->move(path,place,before,bytes).isEmpty()?Retired::Failed:Retired::Moved;
+ if(mover->move(path,place,before,bytes).isEmpty())return Retired::Failed;
+ pruneEmptyFolioDirectory(c,path);
+ return Retired::Moved;
 }
 // Drops `paths` (compared canonically) from the AppImage's record, with their hashes; every other
 // line stays as it was (#2132 S2, S7).
@@ -791,6 +892,52 @@ void moveAsideAppImageCopies(const FileManagerContext& c,FileManagerResult& resu
   if(mover.move(path,place,before,bytes).isEmpty()) {fail(ioError("Cannot move a replaced file manager entry aside",path));continue;}
   result.removed<<path;moved<<path;
  }
+ if(systemFolioPlugin(c)) {
+  // Folio loads a plugin as one folder, and any file left in ~/.local/share/folio/plugins/putgd
+  // keeps that folder shadowing /usr/share/folio/plugins/putgd. Move manifest.json and upload
+  // together only when nothing else is in the folder, neither was edited, and both moves succeed.
+  struct FolioItem {Place place;QString path;Identity before;QByteArray bytes;};
+  const Place manifestPlace{c.dataHome,QStringLiteral("data"),folioManifestRel,nullptr,QStringLiteral("folio-manifest")};
+  const Place uploadPlace{c.dataHome,QStringLiteral("data"),folioUploadRel,nullptr,QStringLiteral("folio-upload")};
+  const QDir pluginDir(QDir(c.dataHome).filePath(folioDir));
+  const auto entries=pluginDir.entryList(QDir::AllEntries|QDir::NoDotAndDotDot|QDir::Hidden|QDir::System);
+  if(entries.isEmpty())pruneEmptyFolioDirectory(c,QDir(c.dataHome).filePath(folioManifestRel));
+  bool untouched=!entries.isEmpty();
+  for(const auto& entry:entries)if(entry!=QStringLiteral("manifest.json")&&entry!=QStringLiteral("upload"))untouched=false;
+  QList<FolioItem> items;
+  for(const auto& place:{manifestPlace,uploadPlace}) {
+   if(!untouched)break;
+   const auto path=QDir(place.root).filePath(place.relative);
+   struct stat s{};
+   if(::lstat(QFile::encodeName(path).constData(),&s)!=0&&errno==ENOENT)continue;
+   const auto before=identity(path);
+   if(!contained(place.root,place.relative)||!before.mine) {untouched=false;break;}
+   bool read=false;const auto bytes=readSmall(path,&read);
+   if(!read||!renderings(c,path,FileManagerIntegration::launcherPath(c),nullptr,place.kind,known).contains(bytes)) {untouched=false;break;}
+   items.append({place,path,before,bytes});
+  }
+  if(untouched&&!items.isEmpty()) {
+   struct MovedBack {QString original,backup;mode_t mode;QByteArray bytes;};
+   QList<MovedBack> folioMoved;
+   bool ok=true;
+   for(const auto& item:std::as_const(items)) {
+    const auto backup=mover.move(item.path,item.place,item.before,item.bytes);
+    if(backup.isEmpty()) {fail(ioError("Cannot move a replaced file manager entry aside",item.path));ok=false;break;}
+    folioMoved.append({item.path,backup,item.before.mode,item.bytes});
+   }
+   if(ok) {
+    for(const auto& item:std::as_const(folioMoved)) {result.removed<<item.original;moved<<item.original;}
+    pruneEmptyFolioDirectory(c,folioMoved.first().original);
+   } else {
+    for(auto i=folioMoved.size()-1;i>=0;--i) {
+     const auto& item=folioMoved[i];
+     if(!mover.restore(item.backup,item.original,item.mode,item.bytes)) {
+      logging::warning(logApp(),"Couldn't restore a Folio file manager entry after a partial move; backup kept",{{"path",item.original},{"backup",item.backup}});
+     }
+    }
+   }
+  }
+ }
  // The AppImage's record no longer names them; every other line stays as it was.
  dropFromAppImageRecord(c,moved,fail);
 }
@@ -820,8 +967,9 @@ void upgradeAppImageLauncher(const FileManagerContext& c,const QStringList& know
  if(!values.contains("USER_RUNTIME"))values.insert("USER_RUNTIME",shellQuoted(c.userRuntime.isEmpty()?QStringLiteral("/run/user/%1").arg(::getuid()):c.userRuntime));
  const auto current=render(putgdFileManagerLauncher,discovery);
  if(text.toUtf8()!=current) {
-  bool earlier=render(putgdFileManagerLauncher,legacyDiscovery)==text.toUtf8();
-  for(const char* legacy:{putgdFileManagerLauncher987483d,putgdFileManagerLauncher2f1bc55,putgdFileManagerLauncher217621f,putgdFileManagerLauncher4631e27,putgdFileManagerLauncherAf0b119})
+  bool earlier=render(putgdFileManagerLauncher,legacyDiscovery)==text.toUtf8()||
+   render(putgdFileManagerLauncherFd2207f,discovery)==text.toUtf8();
+  for(const char* legacy:{putgdFileManagerLauncher987483d,putgdFileManagerLauncher2f1bc55,putgdFileManagerLauncher217621f,putgdFileManagerLauncher4631e27,putgdFileManagerLauncherAf0b119,putgdFileManagerLauncherFd2207f})
    earlier|=render(legacy,legacyDiscovery)==text.toUtf8();
   if(!earlier||values.size()<9||discovery.isEmpty()) {logging::info(logApp(),"Left the AppImage's file manager launcher as it is: it isn't one put.gd wrote",{{"path",path}});return;}
   // Its own mode stays (R3-1).
@@ -893,6 +1041,7 @@ QByteArray FileManagerIntegration::earlierMenuForTesting(const FileManagerContex
  return {};
 }
 QByteArray FileManagerIntegration::packagedMenu(const QString& relative) {
+ if(relative==folioManifestRel)return QByteArray(putgdFolioManifest);
  for(const auto& format:menuFormats)if(relative==QString::fromLatin1(format.directory)+'/'+QString::fromLatin1(format.name))return QByteArray(format.source);
  return {};
 }
@@ -903,6 +1052,7 @@ QStringList FileManagerIntegration::watchedDirectories(const FileManagerContext&
  QList<std::pair<QString,QString>> wanted; // root, relative
  for(const auto& root:dataDirectories(c)) {
   for(const auto& format:menuFormats)wanted.append({root,QString::fromLatin1(format.directory)});
+  wanted.append({root,folioDir});
   wanted.append({root,QStringLiteral("gnome-shell/extensions/ding@rastersoft.com")});
   wanted.append({root,QStringLiteral("applications")});
  }
@@ -1057,6 +1207,75 @@ FileManagerResult FileManagerIntegration::apply(const FileManagerContext& c) {
    const auto path=QDir(c.dataHome).filePath(relative);
    if(systemCopy(c,format)) {result.skipped<<path;continue;}
    keep(path,menuText(format.source,format.shell?shellExec(launcher):desktopExec(launcher),icon),format.program?programMode:dataMode);
+  }
+  // Folio plugin: manifest.json + ./upload helper, skipped when the package installs its own
+  // or when an unrelated file or directory blocks either path (never point manifest.json at a foreign upload).
+  {
+   const auto pluginDir=QDir(c.dataHome).filePath(folioDir);
+   const auto manifest=QDir(c.dataHome).filePath(folioManifestRel),upload=QDir(c.dataHome).filePath(folioUploadRel);
+   auto folioReady=[&]() {
+    auto step=QDir::cleanPath(c.dataHome);
+    for(const auto& part:folioDir.split('/',Qt::SkipEmptyParts)) {
+     step+='/'+part;
+     const QFileInfo info(step);
+     if(!info.exists()&&!info.isSymLink())break;
+     if(info.isSymLink()||!info.isDir())return false;
+    }
+    const QFileInfo dirInfo(pluginDir);
+    if(dirInfo.exists()&&!ownedByUser(dirInfo))return false;
+    for(const auto& candidate:{upload,manifest}) {
+     struct stat s{};
+     if(::lstat(QFile::encodeName(candidate).constData(),&s)!=0&&errno==ENOENT)continue;
+     if(!identity(candidate).mine||!managedFile(candidate))return false;
+    }
+    return true;
+   };
+   auto preservePreviousFolio=[&]() {
+    const auto canKeep=[&](const QString& path,const QString& rel) {
+     return previous.files.contains(path)&&contained(c.dataHome,rel)&&identity(path).mine&&managedFile(path);
+    };
+    const bool keepUpload=canKeep(upload,folioUploadRel);
+    // Never retain put.gd's manifest unless ./upload is also a put.gd-managed file; otherwise
+    // put.gd's menu would keep pointing at a foreign executable.
+    const bool keepManifest=keepUpload&&canKeep(manifest,folioManifestRel);
+    const auto retain=[&](const QString& candidate) {
+     if(!next.files.contains(candidate)) {
+      next.files<<candidate;
+      if(previous.hashes.contains(candidate))next.hashes.insert(candidate,previous.hashes.value(candidate));
+     }
+    };
+    if(keepManifest)retain(manifest);
+    if(keepUpload)retain(upload);
+   };
+   auto folioDirHasExtraEntries=[&]() {
+    const QDir dir(pluginDir);
+    if(!dir.exists())return false;
+    const auto entries=dir.entryList(QDir::AllEntries|QDir::NoDotAndDotDot|QDir::Hidden|QDir::System);
+    for(const auto& entry:entries)if(entry!=QStringLiteral("manifest.json")&&entry!=QStringLiteral("upload"))return true;
+    return false;
+   };
+   const bool ready=folioReady();
+   if(systemFolioPlugin(c)||!ready) {
+    result.skipped<<manifest<<upload;
+    if(!ready||folioDirHasExtraEntries())preservePreviousFolio();
+   } else {
+    const bool hadUpload=QFileInfo::exists(upload);
+    keep(upload,folioUploadText(launcher,ownedPath,manifest,upload),programMode);
+    if(next.files.contains(upload)) {
+     keep(manifest,folioManifestText(),dataMode);
+     if(next.files.contains(manifest)) {
+      tightenFolioDirectory(pluginDir);
+     } else if(!hadUpload) {
+      QFile::remove(upload);
+      next.files.removeAll(upload);next.hashes.remove(upload);result.written.removeAll(upload);
+      pruneEmptyFolioDirectory(c,upload);
+     } else {
+      preservePreviousFolio();
+     }
+    } else {
+     preservePreviousFolio();
+    }
+   }
   }
   // Nautilus Scripts where put.gd's Nautilus plugin is missing; DING reads
   // only $HOME/.local/share/nautilus/scripts, also beside a system plugin.

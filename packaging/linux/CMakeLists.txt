@@ -42,6 +42,7 @@ if(NOT PUTGD_PACKAGE_TARGET STREQUAL "appimage")
   putgd_install_snapshot(filemanager/thunar-sendto-encrypted.desktop "${CMAKE_INSTALL_DATADIR}/Thunar/sendto" RENAME putgd-upload-encrypted.desktop)
   putgd_install_snapshot(filemanager/file-manager-action-encrypted.desktop "${CMAKE_INSTALL_DATADIR}/file-manager/actions" RENAME putgd-upload-encrypted.desktop)
   putgd_install_snapshot(filemanager/putgd-upload-encrypted.contract "${CMAKE_INSTALL_DATADIR}/contractor")
+  putgd_install_snapshot(filemanager/folio-manifest.json "${CMAKE_INSTALL_DATADIR}/folio/plugins/putgd" RENAME manifest.json)
 endif()
 # File-manager menu plugins (#1105, src/filemanager), each where its file
 # manager loads extensions, with the distros' plain shared-object mode.

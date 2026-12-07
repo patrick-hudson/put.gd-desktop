@@ -61,7 +61,8 @@ def main():
                      'usr/lib/qt6/plugins/kf6/kfileitemaction/putgd.so',
                      'usr/share/Thunar/sendto/putgd-upload.desktop',
                      'usr/share/nemo/actions/putgd-upload-encrypted.nemo_action',
-                     'usr/share/Thunar/sendto/putgd-upload-encrypted.desktop'):
+                     'usr/share/Thunar/sendto/putgd-upload-encrypted.desktop',
+                     'usr/share/folio/plugins/putgd/manifest.json'):
         if not (extracted / required).is_file():
             raise ValueError('Missing required Arch payload: ' + required)
     metadata = dict(line.split(' = ', 1) for line in (extracted / '.PKGINFO').read_text().splitlines()

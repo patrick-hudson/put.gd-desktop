@@ -191,6 +191,59 @@ done
         self.assertFalse(record.exists())
         self.assertFalse(self.script.exists())
 
+    def test_missing_image_cleanup_prunes_empty_folio_plugin_dir(self):
+        self.render(configured=self.images / "gone.AppImage")
+        record = self.own / "appimage.owned"
+        folio_dir = self.root / "data/folio/plugins/putgd"
+        folio_dir.mkdir(parents=True)
+        manifest = folio_dir / "manifest.json"
+        upload = folio_dir / "upload"
+        manifest.write_text('{"folio":1,"x-putgd-managed":"X-putgd-Managed=true"}\n')
+        upload.write_text("#!/bin/sh\n# X-putgd-Managed=true\n")
+        upload.chmod(0o755)
+        m_hash = hashlib.sha256(manifest.read_bytes()).hexdigest()
+        u_hash = hashlib.sha256(upload.read_bytes()).hexdigest()
+        record.write_text(
+            "# X-putgd-Managed=true\n# X-putgd-IntegrationId=" + "b" * 64
+            + f"\nfile {manifest}\nfile {upload}\nfile {self.script}"
+            + f"\nhash {m_hash} {manifest}\nhash {u_hash} {upload}\n"
+        )
+        self.write(self.bin / "systemctl", "#!/bin/sh\nprintf 'not-found\\n'\n")
+        completed, started = self.run_launcher("--upload", "--", "/a")
+        self.assertEqual((completed.returncode, started), (1, []))
+        self.assertFalse(manifest.exists())
+        self.assertFalse(upload.exists())
+        self.assertFalse(folio_dir.exists())
+
+    def test_cleanup_if_missing_prunes_empty_folio_dir_when_files_already_absent(self):
+        folio_dir = self.root / "data/folio/plugins/putgd"
+        folio_dir.mkdir(parents=True)
+        manifest = folio_dir / "manifest.json"
+        upload = folio_dir / "upload"
+        record = self.own / "appimage.owned"
+        record.write_text("# X-putgd-Managed=true\n# X-putgd-IntegrationId=" + "b" * 64 + "\n"
+                          f"file {manifest}\nfile {upload}\n"
+                          f"hash {'0' * 64} {manifest}\nhash {'1' * 64} {upload}\n")
+        self.render(configured=self.images / "putgd-gone.AppImage")
+        completed, _ = self.run_launcher("--cleanup-if-missing")
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertFalse(folio_dir.exists())
+
+    def test_cleanup_if_missing_refuses_to_prune_folio_dir_through_symlink_ancestor(self):
+        real_plugins = self.root / "real-plugins"
+        real_putgd = real_plugins / "putgd"
+        real_putgd.mkdir(parents=True)
+        (self.root / "data/folio").mkdir(parents=True)
+        (self.root / "data/folio/plugins").symlink_to(real_plugins)
+        manifest = self.root / "data/folio/plugins/putgd/manifest.json"
+        record = self.own / "appimage.owned"
+        record.write_text("# X-putgd-Managed=true\n# X-putgd-IntegrationId=" + "b" * 64 + "\n"
+                          f"file {manifest}\nhash {'0' * 64} {manifest}\n")
+        self.render(configured=self.images / "putgd-gone.AppImage")
+        completed, _ = self.run_launcher("--cleanup-if-missing")
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertTrue(real_putgd.exists())
+
     @unittest.skipUnless(shutil.which("cc") and shutil.which("sort"), "needs a C compiler for the fixture image")
     def test_an_update_beside_the_image_is_started(self):
         build = self.root / "fixture-build"

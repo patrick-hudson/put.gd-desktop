@@ -235,7 +235,7 @@ class FileManagerUpload(unittest.TestCase):
             order.attach_mock(history, 'history')
             outcomes.file_manager_upload(ctx)
         # Every file is selected before the right-click that opens the menu.
-        self.assertEqual(right_click.call_args_list[0].kwargs, dict(select_all=True))
+        self.assertEqual(right_click.call_args_list[0].kwargs, dict(select_all=True, scope=scope))
         # Closed first, so the History frame shows the rows.
         self.assertEqual(order.mock_calls, [call.stop('window'), call.history(ctx, details)])
 
@@ -302,6 +302,34 @@ class FileManagerUpload(unittest.TestCase):
         outcomes._right_click_file(ctx, 'role', 'fm.txt', {'process': 'nemo'}, select_all=True)
         ctx.keys.assert_called_once_with('Ctrl+A')
         ctx.click_at.assert_not_called()
+
+    def test_drawn_file_matches_exact_filename_and_ignores_folder_breadcrumb(self):
+        ctx = self.context('wayland')
+        ctx.geometry = Mock(return_value=dict(x=12, y=38, width=1256, height=750, head=0, pid=7,
+                                              screen_x=0, screen_y=0, scale=1))
+        ctx.target = SimpleNamespace(capture_image=lambda head: Image.new('RGB', (1280, 800), (26, 27, 38)))
+        tsv = (
+            'level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n'
+            '5\t1\t1\t1\t1\t1\t100\t20\t120\t20\t95\tfm-aaaaaaaa\n'
+            '5\t1\t1\t1\t2\t1\t540\t174\t198\t18\t90\tfm-aaaaaaaa-1.txt\n'
+        )
+        ctx.shell = Mock(return_value=dict(returncode=0, stdout=tsv))
+        written = set()
+        def exclusive_write(path, data):
+            self.assertNotIn(path, written, 'Scope.write uses O_EXCL and rejects duplicate paths')
+            written.add(path)
+        scope = SimpleNamespace(root='/synthetic', write=Mock(side_effect=exclusive_write))
+        ctx.keys = Mock()
+        outcomes._right_click_file(ctx, 'role', 'fm-aaaaaaaa-1.txt', {'process': 'folio', 'files': 'drawn'},
+                                   select_all=True, scope=scope)
+        ctx.keys.assert_called_once_with('Ctrl+A')
+        ctx.click_at.assert_not_called()
+        outcomes._right_click_file(ctx, 'role', 'fm-aaaaaaaa-1.txt', {'process': 'folio', 'files': 'drawn'},
+                                   scope=scope)
+        self.assertEqual(len(written), 2)
+        self.assertIn('tessedit_char_whitelist=', ctx.shell.call_args.args[0])
+        # 3x scaled word box (540, 174, 198, 18) -> centre (639, 183) -> 1x (213, 61) + window origin (12, 38)
+        ctx.click_at.assert_called_once_with(12 + 213, 38 + 61, button='right', head=0)
 
     def test_a_desktop_without_a_file_manager_is_blocked_not_green(self):
         ctx = self.context()
