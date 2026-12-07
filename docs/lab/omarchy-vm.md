@@ -65,7 +65,7 @@ sealed as a standalone qcow2 while keeping `omarchy-hyprland-20261108` immutable
 | SSH | Host key `SHA256:QXkymaRZDqZC2DYzEmSJbqiZ1HNfVfRI41Lh/vokXSs`; the golden's `known_hosts` pins `[127.0.0.1]:22440` to `:22443`. Authorized key: only the bootstrap key `putgd-lab-omarchy` (`SHA256:iujcLZEruB3NquogHdTqR4ot4OVpcc+coKpR4z6nqKg`), kept on the workstation and at `~/work/put.gd/work/lab-bootstrap-omarchy/identity` on `f44`, `d69` and `m74`. |
 | Display | Hyprland renders in software with plain `-device virtio-vga` (no virgl and no host GPU), as Omarchy's own CI runs it. It boots at 1280x800; `lab.py layout` sets other sizes. The desktop shows on the wall like any other VM. |
 | Image | Standalone qcow2, 13,763,608,576 bytes, virtual 51,539,607,552 (48 GiB), SHA-256 `3ba13d403f69b6dfa83296fe997da4135d44e9a15bc42b4b3ab1bbbf5051f202`, `qemu-img compare` identical to the provisioned overlay, `qemu-img check` clean. The encrypted root barely compresses: the `zstd --long=27` object is 13,551,892,507 bytes (SHA-256 `ca80c1c890bf59efd9dddce3c9eba0f3c5a15d1e79b1a2e4487a0244d65aeda6`). |
-| Copies | `f44`, `d69` and `m74` (S3 upload staged on `f44`, pending `aws login`); see [golden images](remote-golden-images.md#omarchy-hyprland-golden). |
+| Copies | `f44`, `d69`, `m74` and S3 (`GLACIER_IR`, SSE-S3, verified 2026-12-06); see [golden images](remote-golden-images.md#omarchy-hyprland-golden). |
 
 Use the `omarchy-hyprland` profile in `tools/lab/profiles/` with this golden. It needs
 the lab changes from [#1284](https://github.com/patrick-hudson/put.gd-desktop/pull/1284):
@@ -165,8 +165,10 @@ python3 tools/lab/lab.py launch --profile omarchy-hyprland \
 7. Replicated to `d69` and `m74` via a single workstation SSH pipe (zero workstation disk
    writes), verified `sha256sum -c restore-sha256sums.txt` and `qemu-img check` on each host,
    verified a fresh overlay (`om26m74`) on `m74` before retiring it, updated `d69` and `m74`
-   `~/.config/putgd-nightly/config.json` (with `.before-omarchy-20261206` backups), and staged
-   the `zstd --long=27` archive on `f44` for S3 upload once `aws login` is refreshed.
+   `~/.config/putgd-nightly/config.json` (with `.before-omarchy-20261206` backups), uploaded
+   the `zstd --long=27` archive and sidecars directly from `f44` to S3 (`GLACIER_IR`, SSE-S3,
+   202 parts, ETag `"92bc75fa70df0bcc146f339fae8749db-202"`, per-part MD5/ETag and `head_object`
+   verified) using batched presigned URLs, and removed the temporary `f44` staging file.
 
 ### 2026-11-08 initial EC2 build (`omarchy-hyprland-20261108`)
 
