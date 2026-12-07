@@ -134,6 +134,23 @@ private slots:
   // instead of under-expanding to 2.25 map px (~4.5 source px).
   QVERIFY2(boxes[1].rect.left() <= 134, qPrintable(QStringLiteral("left=%1").arg(boxes[1].rect.left())));
   QVERIFY2(boxes[1].rect.top() <= 14, qPrintable(QStringLiteral("top=%1").arg(boxes[1].rect.top())));
+
+  // Bounded extraction (S11): extractDbNetBoxes enforces detMaxBoxes during
+  // extraction, retains the highest-scoring detections, and propagates truncated.
+  std::vector<float> manyProb(size_t(W * H), 0.05f);
+  const float scores[5] = {0.60f, 0.95f, 0.70f, 0.88f, 0.65f};
+  for (int i = 0; i < 5; ++i) {
+   const int x0 = 6 + i * 24;
+   for (int y = 10; y <= 18; ++y)
+    for (int x = x0; x <= x0 + 12; ++x) manyProb[size_t(y * W + x)] = scores[i];
+  }
+  PaddleOptions capOpts = opts;
+  capOpts.detMaxBoxes = 2;
+  bool capped = false;
+  const auto topTwo = paddle::extractDbNetBoxes(manyProb.data(), W, H, tile, capOpts, &capped);
+  QVERIFY(capped);
+  QCOMPARE(topTwo.size(), 2);
+  QVERIFY(std::min(topTwo[0].score, topTwo[1].score) >= 0.87f);
  }
 
  void readingOrderSortIsDeterministicAndStrictWeak() {
@@ -613,7 +630,8 @@ private slots:
   PaddleEngine badRecEngine(badRecOpts);
   QCOMPARE(recognizeImage(canvas.greyView(), jobOpts, &badRecEngine).error, QStringLiteral("engine_unavailable"));
 
-  // 4. Dictionary/model class-count mismatch fails closed cleanly (S6).
+  // 4. Dictionary/model class-count mismatch fails closed cleanly (S6), including
+  //    on a completely blank image with zero detections (S13).
   const QString badDictDir = dir.filePath(QStringLiteral("bad_dict"));
   QVERIFY(testmodels::writeSyntheticModelDir(badDictDir));
   {
@@ -625,6 +643,26 @@ private slots:
   badDictOpts.modelDir = badDictDir;
   PaddleEngine badDictEngine(badDictOpts);
   QCOMPARE(recognizeImage(canvas.greyView(), jobOpts, &badDictEngine).error, QStringLiteral("engine_unavailable"));
+
+  TestCanvas blankCanvas(160, 64, Rgb{255, 255, 255});
+  JobOptions blankOpts;
+  blankOpts.directories.clear();
+  blankOpts.colour = blankCanvas.colourView();
+  QCOMPARE(recognizeImage(blankCanvas.greyView(), blankOpts, &badDictEngine).error, QStringLiteral("engine_unavailable"));
+  QCOMPARE(recognizeImage(blankCanvas.greyView(), blankOpts, &badRecEngine).error, QStringLiteral("engine_unavailable"));
+
+  // 4b. Downscaled screenshot reports actual detector resize scale rather than 1.0 (S14).
+  {
+   TestCanvas downscaled(1600, 800, Rgb{255, 255, 255});
+   JobOptions dsOpts;
+   dsOpts.directories.clear();
+   dsOpts.colour = downscaled.colourView();
+   const JobResult dsRes = recognizeImage(downscaled.greyView(), dsOpts, &engine);
+   QVERIFY2(dsRes.error.isEmpty(), qPrintable(dsRes.error));
+   // dbNetResizeSize(1600, 800, 768) == (768, 384) -> scale = 768 / 1600 = 0.48
+   QVERIFY2(std::abs(dsRes.recognition.scale - 0.48) < 0.02,
+            qPrintable(QStringLiteral("scale=%1").arg(dsRes.recognition.scale)));
+  }
 
   // 5. Optional unsupported language in non-strict mode is reported in skipped (S5).
   {

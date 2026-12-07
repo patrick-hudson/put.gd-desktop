@@ -29,6 +29,7 @@ namespace putgd::ocr {
 namespace {
 
 constexpr int64_t kMaxTensorElements = 64ll * 1024 * 1024;
+constexpr int64_t kMaxDetMapElements = 4ll * 1024 * 1024;
 
 struct ScopedFd {
  int fd = -1;
@@ -800,11 +801,18 @@ QList<PaddleBox> extractDbNetBoxes(const float* probMap,
                                    int mapWidth,
                                    int mapHeight,
                                    const PaddleTile& tile,
-                                   const PaddleOptions& options) {
+                                   const PaddleOptions& options,
+                                   bool* truncated,
+                                   int maxBoxesOverride) {
  QList<PaddleBox> boxes;
  if (!probMap || mapWidth <= 0 || mapHeight <= 0 ||
-     int64_t(mapWidth) > kMaxTensorElements / int64_t(mapHeight) ||
+     int64_t(mapWidth) > kMaxDetMapElements / int64_t(mapHeight) ||
      tile.rect.isEmpty()) return boxes;
+
+ const int boxCap = std::max(1, maxBoxesOverride > 0 ? maxBoxesOverride : options.detMaxBoxes);
+ boxes.reserve(std::min(boxCap, 256));
+ bool heapified = false;
+ const auto minScoreHeap = [](const PaddleBox& a, const PaddleBox& b) { return a.score > b.score; };
 
  const size_t totalPixels = size_t(mapWidth) * size_t(mapHeight);
  std::vector<uint8_t> visited(totalPixels, 0);
@@ -898,19 +906,37 @@ QList<PaddleBox> extractDbNetBoxes(const float* probMap,
    if (tile.internalRight && ux1 >= double(mapWidth) - edgeTol) edges |= PaddleEdgeRight;
    if (tile.internalTop && uy0 <= edgeTol) edges |= PaddleEdgeTop;
    if (tile.internalBottom && uy1 >= double(mapHeight) - edgeTol) edges |= PaddleEdgeBottom;
-   boxes.append({rect, float(score), edges != PaddleEdgeNone, edges});
+   const PaddleBox candidate{rect, float(score), edges != PaddleEdgeNone, edges};
+   if (boxes.size() < boxCap) {
+    boxes.append(candidate);
+   } else {
+    if (truncated) *truncated = true;
+    if (!heapified) {
+     std::make_heap(boxes.begin(), boxes.end(), minScoreHeap);
+     heapified = true;
+    }
+    if (candidate.score > boxes.front().score) {
+     std::pop_heap(boxes.begin(), boxes.end(), minScoreHeap);
+     boxes.back() = candidate;
+     std::push_heap(boxes.begin(), boxes.end(), minScoreHeap);
+    }
+   }
   }
  }
  return boxes;
 }
 
-QList<PaddleBox> deduplicateTileBoxes(QList<PaddleBox> boxes) {
+QList<PaddleBox> deduplicateTileBoxesBounded(QList<PaddleBox> boxes,
+                                             int budgetMs,
+                                             std::chrono::steady_clock::time_point startedAt,
+                                             bool* truncated) {
  if (boxes.size() <= 1) return boxes;
 
  // Step 1: Reconcile complementary clipped seam fragments crossing tile
  // boundaries into a single united crop before duplicate suppression and
- // ultra-wide recognition chunking. Iterate until fixed point so lines
- // spanning 3+ tiles stitch cleanly across every seam.
+ // ultra-wide recognition chunking. Only seam-touching boxes are indexed
+ // into spatial buckets (Y buckets for horizontal seams, X buckets for
+ // vertical seams), avoiding all-pairs scans on dense pages.
  const auto stitchHorizontal = [](const PaddleBox& a, const PaddleBox& b) -> bool {
   if (!(a.internalEdges & PaddleEdgeRight) || !(b.internalEdges & PaddleEdgeLeft)) return false;
   if (a.rect.left() >= b.rect.left() || a.rect.right() >= b.rect.right()) return false;
@@ -937,50 +963,113 @@ QList<PaddleBox> deduplicateTileBoxes(QList<PaddleBox> boxes) {
   if (a.rect.top() != b.rect.top()) return a.rect.top() < b.rect.top();
   return a.rect.left() < b.rect.left();
  });
- std::vector<uint8_t> consumed(size_t(boxes.size()), 0);
- for (int pass = 0; pass < 8; ++pass) {
-  bool mergedAny = false;
+
+ constexpr int kBucketSize = 128;
+ int maxRight = 0, maxBottom = 0;
+ std::vector<int> seamSources;
+ for (int i = 0; i < boxes.size(); ++i) {
+  maxRight = std::max(maxRight, boxes[i].rect.right());
+  maxBottom = std::max(maxBottom, boxes[i].rect.bottom());
+  if (boxes[i].internalEdges & (PaddleEdgeRight | PaddleEdgeBottom)) {
+   seamSources.push_back(i);
+  }
+ }
+
+ std::vector<uint8_t> consumed(static_cast<size_t>(boxes.size()), 0);
+ if (!seamSources.empty()) {
+  const int yBucketCount = std::max(1, maxBottom / kBucketSize + 2);
+  const int xBucketCount = std::max(1, maxRight / kBucketSize + 2);
+  std::vector<std::vector<int>> leftYBuckets(static_cast<size_t>(yBucketCount));
+  std::vector<std::vector<int>> topXBuckets(static_cast<size_t>(xBucketCount));
   for (int i = 0; i < boxes.size(); ++i) {
-   if (consumed[size_t(i)]) continue;
-   auto& a = boxes[i];
-   if (!(a.internalEdges & (PaddleEdgeRight | PaddleEdgeBottom))) continue;
-   int bestJ = -1;
-   int bestOverlap = -1;
-   bool bestIsHoriz = true;
-   for (int j = 0; j < boxes.size(); ++j) {
-    if (i == j || consumed[size_t(j)]) continue;
-    const auto& b = boxes[j];
-    if (stitchHorizontal(a, b)) {
-     const int ov = std::min(a.rect.bottom(), b.rect.bottom()) - std::max(a.rect.top(), b.rect.top()) + 1;
-     if (ov > bestOverlap) {
-      bestOverlap = ov;
-      bestJ = j;
-      bestIsHoriz = true;
-     }
-    } else if (stitchVertical(a, b)) {
-     const int ov = std::min(a.rect.right(), b.rect.right()) - std::max(a.rect.left(), b.rect.left()) + 1;
-     if (ov > bestOverlap) {
-      bestOverlap = ov;
-      bestJ = j;
-      bestIsHoriz = false;
-     }
-    }
+   const uint8_t e = boxes[i].internalEdges;
+   if (e & PaddleEdgeLeft) {
+    const int b0 = std::clamp(boxes[i].rect.top() / kBucketSize, 0, yBucketCount - 1);
+    const int b1 = std::clamp(boxes[i].rect.bottom() / kBucketSize, 0, yBucketCount - 1);
+    for (int b = b0; b <= b1; ++b) leftYBuckets[size_t(b)].push_back(i);
    }
-   if (bestJ >= 0) {
-    const auto& b = boxes[bestJ];
-    a.rect = a.rect.united(b.rect);
-    a.score = std::max(a.score, b.score);
-    if (bestIsHoriz) {
-     a.internalEdges = uint8_t((a.internalEdges & ~PaddleEdgeRight) | (b.internalEdges & ~PaddleEdgeLeft));
-    } else {
-     a.internalEdges = uint8_t((a.internalEdges & ~PaddleEdgeBottom) | (b.internalEdges & ~PaddleEdgeTop));
-    }
-    a.touchesInternalEdge = (a.internalEdges != PaddleEdgeNone);
-    consumed[size_t(bestJ)] = 1;
-    mergedAny = true;
+   if (e & PaddleEdgeTop) {
+    const int b0 = std::clamp(boxes[i].rect.left() / kBucketSize, 0, xBucketCount - 1);
+    const int b1 = std::clamp(boxes[i].rect.right() / kBucketSize, 0, xBucketCount - 1);
+    for (int b = b0; b <= b1; ++b) topXBuckets[size_t(b)].push_back(i);
    }
   }
-  if (!mergedAny) break;
+
+  std::vector<int> visitStamp(static_cast<size_t>(boxes.size()), 0);
+  int visitTick = 0;
+  for (int pass = 0; pass < 8; ++pass) {
+   if (budgetMs > 0 && budgetExpired(budgetMs, startedAt)) {
+    if (truncated) *truncated = true;
+    break;
+   }
+   bool mergedAny = false;
+   for (size_t si = 0; si < seamSources.size(); ++si) {
+    if ((si & 63u) == 0u && budgetMs > 0 && budgetExpired(budgetMs, startedAt)) {
+     if (truncated) *truncated = true;
+     mergedAny = false;
+     break;
+    }
+    const int i = seamSources[si];
+    if (consumed[size_t(i)]) continue;
+    auto& a = boxes[i];
+    if (!(a.internalEdges & (PaddleEdgeRight | PaddleEdgeBottom))) continue;
+    int bestJ = -1;
+    int bestOverlap = -1;
+    bool bestIsHoriz = true;
+    ++visitTick;
+    if (a.internalEdges & PaddleEdgeRight) {
+     const int b0 = std::clamp(a.rect.top() / kBucketSize, 0, yBucketCount - 1);
+     const int b1 = std::clamp(a.rect.bottom() / kBucketSize, 0, yBucketCount - 1);
+     for (int b = b0; b <= b1; ++b) {
+      for (const int j : leftYBuckets[size_t(b)]) {
+       if (j == i || consumed[size_t(j)] || visitStamp[size_t(j)] == visitTick) continue;
+       visitStamp[size_t(j)] = visitTick;
+       if (stitchHorizontal(a, boxes[j])) {
+        const int ov = std::min(a.rect.bottom(), boxes[j].rect.bottom()) - std::max(a.rect.top(), boxes[j].rect.top()) + 1;
+        if (ov > bestOverlap) {
+         bestOverlap = ov;
+         bestJ = j;
+         bestIsHoriz = true;
+        }
+       }
+      }
+     }
+    }
+    if (a.internalEdges & PaddleEdgeBottom) {
+     ++visitTick;
+     const int b0 = std::clamp(a.rect.left() / kBucketSize, 0, xBucketCount - 1);
+     const int b1 = std::clamp(a.rect.right() / kBucketSize, 0, xBucketCount - 1);
+     for (int b = b0; b <= b1; ++b) {
+      for (const int j : topXBuckets[size_t(b)]) {
+       if (j == i || consumed[size_t(j)] || visitStamp[size_t(j)] == visitTick) continue;
+       visitStamp[size_t(j)] = visitTick;
+       if (stitchVertical(a, boxes[j])) {
+        const int ov = std::min(a.rect.right(), boxes[j].rect.right()) - std::max(a.rect.left(), boxes[j].rect.left()) + 1;
+        if (ov > bestOverlap) {
+         bestOverlap = ov;
+         bestJ = j;
+         bestIsHoriz = false;
+        }
+       }
+      }
+     }
+    }
+    if (bestJ >= 0) {
+     const auto& b = boxes[bestJ];
+     a.rect = a.rect.united(b.rect);
+     a.score = std::max(a.score, b.score);
+     if (bestIsHoriz) {
+      a.internalEdges = uint8_t((a.internalEdges & ~PaddleEdgeRight) | (b.internalEdges & ~PaddleEdgeLeft));
+     } else {
+      a.internalEdges = uint8_t((a.internalEdges & ~PaddleEdgeBottom) | (b.internalEdges & ~PaddleEdgeTop));
+     }
+     a.touchesInternalEdge = (a.internalEdges != PaddleEdgeNone);
+     consumed[size_t(bestJ)] = 1;
+     mergedAny = true;
+    }
+   }
+   if (!mergedAny) break;
+  }
  }
 
  QList<PaddleBox> stitched;
@@ -1001,19 +1090,23 @@ QList<PaddleBox> deduplicateTileBoxes(QList<PaddleBox> boxes) {
   return a.score > b.score;
  });
 
- constexpr int kBucketH = 128;
- int maxBottom = 0;
- for (const auto& b : std::as_const(boxes)) maxBottom = std::max(maxBottom, b.rect.bottom());
- const int bucketCount = std::max(1, maxBottom / kBucketH + 2);
+ int dedupMaxBottom = 0;
+ for (const auto& b : std::as_const(boxes)) dedupMaxBottom = std::max(dedupMaxBottom, b.rect.bottom());
+ const int bucketCount = std::max(1, dedupMaxBottom / kBucketSize + 2);
  std::vector<std::vector<int>> buckets(static_cast<size_t>(bucketCount));
  std::vector<int> seenStamp(static_cast<size_t>(boxes.size()), 0);
  int stamp = 0;
 
  QList<PaddleBox> kept;
  kept.reserve(boxes.size());
- for (const auto& cand : std::as_const(boxes)) {
-  const int b0 = std::clamp(cand.rect.top() / kBucketH, 0, bucketCount - 1);
-  const int b1 = std::clamp(cand.rect.bottom() / kBucketH, 0, bucketCount - 1);
+ for (int ci = 0; ci < boxes.size(); ++ci) {
+  if ((ci & 63) == 0 && budgetMs > 0 && budgetExpired(budgetMs, startedAt)) {
+   if (truncated) *truncated = true;
+   break;
+  }
+  const auto& cand = boxes[ci];
+  const int b0 = std::clamp(cand.rect.top() / kBucketSize, 0, bucketCount - 1);
+  const int b1 = std::clamp(cand.rect.bottom() / kBucketSize, 0, bucketCount - 1);
   ++stamp;
   bool duplicate = false;
   for (int b = b0; b <= b1 && !duplicate; ++b) {
@@ -1043,6 +1136,10 @@ QList<PaddleBox> deduplicateTileBoxes(QList<PaddleBox> boxes) {
   }
  }
  return kept;
+}
+
+QList<PaddleBox> deduplicateTileBoxes(QList<PaddleBox> boxes) {
+ return deduplicateTileBoxesBounded(std::move(boxes), 0, {}, nullptr);
 }
 
 void sortReadingOrder(QList<PaddleBox>& boxes) {
@@ -1588,7 +1685,7 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
  };
 
  QList<PaddleBox> rawBoxes;
- double maxDetScale = 1.0;
+ double maxDetScale = 0.0;
  qint64 detStartMs = 0;
  qint64 detRunMs = 0;
  {
@@ -1679,9 +1776,11 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
    const int64_t channels = outRank == 4 ? outDims[1] : 1;
    const int64_t outH = outRank == 4 ? outDims[2] : outDims[1];
    const int64_t outW = outRank == 4 ? outDims[3] : outDims[2];
+   const int64_t maxOutH = std::max<int64_t>(int64_t(resized.height()) * 2, 64);
+   const int64_t maxOutW = std::max<int64_t>(int64_t(resized.width()) * 2, 64);
    if (batch != 1 || channels != 1 || outH <= 0 || outW <= 0 ||
-       outH > std::numeric_limits<int>::max() || outW > std::numeric_limits<int>::max() ||
-       outH > kMaxTensorElements / outW) {
+       outH > maxOutH || outW > maxOutW ||
+       outH > kMaxDetMapElements / outW) {
     out.error = QStringLiteral("engine_unavailable");
     return out;
    }
@@ -1692,11 +1791,10 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
     return out;
    }
 
-   QList<PaddleBox> tileBoxes = paddle::extractDbNetBoxes(probPtr, int(outW), int(outH), tile, options_);
-   capBoxesByScore(tileBoxes, rawCap);
+   QList<PaddleBox> tileBoxes = paddle::extractDbNetBoxes(probPtr, int(outW), int(outH), tile, options_, &out.truncated, rawCap);
    rawBoxes.append(tileBoxes);
    if (tiles.size() > 1 && rawBoxes.size() > rawCap) {
-    rawBoxes = paddle::deduplicateTileBoxes(std::move(rawBoxes));
+    rawBoxes = paddle::deduplicateTileBoxesBounded(std::move(rawBoxes), jobOpts.budgetMs, input.startedAt, &out.truncated);
     capBoxesByScore(rawBoxes, rawCap);
    }
   }
@@ -1704,17 +1802,14 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
   // detSession and detInput are destroyed here before recSession is created (Stage 0 RSS lock).
  }
 
- out.recognition.scale = std::clamp(maxDetScale, 0.0, 64.0);
+ out.recognition.scale = maxDetScale > 0.0 ? std::clamp(maxDetScale, 0.0, 64.0) : 1.0;
 
- QList<PaddleBox> boxes = tiles.size() > 1 ? paddle::deduplicateTileBoxes(std::move(rawBoxes)) : std::move(rawBoxes);
+ QList<PaddleBox> boxes = tiles.size() > 1
+                              ? paddle::deduplicateTileBoxesBounded(std::move(rawBoxes), jobOpts.budgetMs, input.startedAt, &out.truncated)
+                              : std::move(rawBoxes);
  capBoxesByScore(boxes, maxBoxes);
  paddle::sortReadingOrder(boxes);
 
- if (boxes.isEmpty()) {
-  out.engineStartMs = detStartMs;
-  out.recognitionMs = detRunMs;
-  return out;
- }
  if (budgetExpired(jobOpts.budgetMs, input.startedAt)) {
   out.truncated = true;
   out.engineStartMs = detStartMs;
@@ -1723,6 +1818,8 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
  }
 
  // 5. Phase 2: SVTR recognition (bs=1, H=48, aspect-preserving resize + ultra-wide chunking).
+ // Always initialize and validate the recognizer session and dictionary compatibility
+ // even when detection finds no boxes, so corrupt or incompatible models fail closed.
  QElapsedTimer recInitClock;
  recInitClock.start();
  ScopedOrtContext recCtx;
@@ -1744,6 +1841,11 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
      !validateNchwInput(api, recSession.get(), recH) ||
      !validateRecOutputMeta(api, recSession.get(), vocab)) {
   out.error = QStringLiteral("engine_unavailable");
+  return out;
+ }
+
+ if (boxes.isEmpty()) {
+  out.recognitionMs = detRunMs;
   return out;
  }
 

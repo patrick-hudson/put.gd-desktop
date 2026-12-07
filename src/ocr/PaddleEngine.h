@@ -140,12 +140,15 @@ QList<PaddleTile> planTiles(int width, int height, const PaddleOptions& options)
 // Pure-C++ DBNet probability map post-processing:
 // binarization (> detThreshold), 4-connected CCL with perimeter
 // min(exposedEdges, 2*(bw+bh)), DBNet unclip expansion, box-score & size
-// filtering, and mapping into tile.rect source coordinates.
+// filtering, bounded top-score retention (setting *truncated when capped),
+// and mapping into tile.rect source coordinates.
 QList<PaddleBox> extractDbNetBoxes(const float* probMap,
                                    int mapWidth,
                                    int mapHeight,
                                    const PaddleTile& tile,
-                                   const PaddleOptions& options);
+                                   const PaddleOptions& options,
+                                   bool* truncated = nullptr,
+                                   int maxBoxesOverride = 0);
 
 // Cross-tile deduplication and internal-edge clipped-box suppression.
 QList<PaddleBox> deduplicateTileBoxes(QList<PaddleBox> boxes);
