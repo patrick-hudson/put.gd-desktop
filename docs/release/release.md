@@ -360,7 +360,7 @@ These are hard dependencies of every package, because one complete package is th
   `PP-OCRv5 Mobile English` model pack (~12.1 MB, Apache-2.0) is not bundled in packages; users or agents
   download it explicitly on demand into `$XDG_DATA_HOME/putgd/models/paddleocr` with SHA-256 verification.
 - **ONNX Runtime for optional PaddleOCR (#2364).** `putgd-ocr` vendors the MIT ONNX Runtime v1.23.2 C API
-  headers (`src/ocr/ort/`) and loads `libonnxruntime` lazily via `dlopen` (`ORT_API_VERSION = 21`, CPU-only).
+  headers (`src/ocr/ort/`) and loads `libonnxruntime` lazily via `dlopen` (requesting ONNX Runtime C API v21, CPU-only).
   No binary — including `putgd-ocr` — has a `DT_NEEDED` dependency on `libonnxruntime`, and every package
   installs `/usr/share/doc/putgd/onnxruntime-LICENSE`. Debian 13 recommends `libonnxruntime1.21`, Ubuntu 26.04
   recommends `libonnxruntime1.23`, Fedora 44/45 recommends `onnxruntime`, and Arch/AUR lists `onnxruntime-cpu`
