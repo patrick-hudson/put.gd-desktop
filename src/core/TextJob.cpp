@@ -1,6 +1,7 @@
 #include "TextJob.h"
 #include "HelperFiles.h"
 #include "BuildInfo.h"
+#include "PaddleModel.h"
 #include "ParentDeath.h"
 #include "ipc/UiControl.h"
 #include <QCoreApplication>
@@ -149,8 +150,11 @@ TextResult TextJob::recognize(QImage image,const Options& options,Error& error,C
   for(int fd=textjob::outputDescriptor+1;fd<last;++fd)::fcntl(fd,F_SETFD,FD_CLOEXEC);
  });
  QStringList helperArgs;
- if(!engine_.isEmpty())helperArgs<<QStringLiteral("--engine")<<engine_;
- if(!modelDirectory_.isEmpty())helperArgs<<QStringLiteral("--model-dir")<<modelDirectory_;
+ const QString effectiveEngine=!options.engine.isEmpty()?options.engine:engine_;
+ const QString effectiveModelDir=!options.modelDirectory.isEmpty()?options.modelDirectory:modelDirectory_;
+ if(!effectiveEngine.isEmpty())helperArgs<<QStringLiteral("--engine")<<effectiveEngine;
+ if(!effectiveModelDir.isEmpty())helperArgs<<QStringLiteral("--model-dir")<<effectiveModelDir;
+ if(allowUnverifiedModelForTesting_)helperArgs<<QStringLiteral("--unverified-test-model");
  process.start(helperPath_,helperArgs);
  bool started=false;
  while(!started&&!protocolFailed&&!stopped()){
@@ -174,7 +178,39 @@ TextResult TextJob::recognize(QImage image,const Options& options,Error& error,C
  control.stop();
  if(!error&&(!started||process.state()!=QProcess::NotRunning||process.exitStatus()!=QProcess::NormalExit||process.exitCode()!=0||!ready||!result))error=textjob::failure("text_job_failed");
  if(error)return {};
- if(childError){error=childError;return {};}
+ if(childError){
+  error=childError;
+  if(effectiveEngine==QLatin1String("paddle")){
+   if(error.code==QLatin1String("engine_unavailable")){
+    // Sol R7 #2: keep diagnostic verification bounded by the job's remaining
+    // deadline and responsive to cancellation after the helper exits.
+    if(stopped())return {};
+    const qint64 remainingMs=timeoutMs_-clock.elapsed();
+    if(remainingMs<=0){error=textjob::failure("text_job_timeout");return {};}
+    const auto status=paddleModel::inspect(
+     effectiveModelDir,true,paddleModel::defaultPack(),
+     [&]{return (cancelled&&cancelled->load())||clock.elapsed()>=timeoutMs_;},
+     int(std::min<qint64>(remainingMs,5000)));
+    if(stopped())return {};
+    error.details[QStringLiteral("engine")]=QStringLiteral("paddle");
+    if(status.error==QLatin1String("reader_lock_busy")||status.error==QLatin1String("reader_lock_changed")||status.error==QLatin1String("cancelled"))return {};
+    if(!status.installed){
+     error.details[QStringLiteral("reason")]=status.state==QLatin1String("missing")?QStringLiteral("model_missing"):status.state==QLatin1String("unsafe")?QStringLiteral("model_unsafe"):QStringLiteral("model_corrupt");
+     error.message=status.state==QLatin1String("corrupt")
+      ?QStringLiteral("The PaddleOCR model files are incomplete or damaged. Download them again in Settings → Text & redaction, or switch to Tesseract.")
+      :status.state==QLatin1String("unsafe")
+      ?QStringLiteral("The PaddleOCR model folder failed safety checks. Check ~/.local/share/putgd/models/paddleocr, or switch to Tesseract.")
+      :QStringLiteral("PaddleOCR model is not downloaded. Download it in Settings → Text & redaction, or switch to Tesseract.");
+    }else{
+     error.message=QStringLiteral("PaddleOCR could not start. Check that ONNX Runtime is installed (")+paddleModel::ortInstallHint()+QStringLiteral("), or switch to Tesseract.");
+    }
+   }else if(error.code==QLatin1String("language_unavailable")){
+    error.details[QStringLiteral("engine")]=QStringLiteral("paddle");
+    error.message=QStringLiteral("PaddleOCR's English model pack does not support this language. Switch to Tesseract for other languages.");
+   }
+  }
+  return {};
+ }
  // The output is read through the descriptor opened here, never by a path.
  struct stat status{};
  if(::fstat(output.fd,&status)!=0||status.st_size!=bytes){error=textjob::failure("text_incompatible");return {};}

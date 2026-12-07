@@ -513,7 +513,7 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
         return invalid("/retention/logBytes", ByteSize::labels("Log storage is 1 MiB to 1 GiB."));
     const auto preferences = doc["preferences"].toObject();
     QStringList preferenceKeys{"notifications", "launchAtLogin"};
-    for (const auto* optional : {"scrollCaptureMaxHeight", "scrollCaptureFromTop", "scrollCaptureAutoScroll", "uploadClipboardBehavior", "linkFormat", "regionSelectionMode", "captureDelaySeconds", "captureDelayShortcuts", "recordingFrameRate", "recordingMicrophone", "recordingMicrophoneDevice", "recordingClickHighlights", "unlockCredentialsAtStartup", "editorRecentColors", "textRecognitionLanguages", "quickRedactTerms", "quickRedactPatterns", "sensitiveTextCheck", "captureStyle", "diagnostics", "appearance", "updates", "fileManagerFolders", "fileManagerMenu", "unhingedMode"})
+    for (const auto* optional : {"scrollCaptureMaxHeight", "scrollCaptureFromTop", "scrollCaptureAutoScroll", "uploadClipboardBehavior", "linkFormat", "regionSelectionMode", "captureDelaySeconds", "captureDelayShortcuts", "recordingFrameRate", "recordingMicrophone", "recordingMicrophoneDevice", "recordingClickHighlights", "unlockCredentialsAtStartup", "editorRecentColors", "textRecognitionEngine", "textRecognitionLanguages", "quickRedactTerms", "quickRedactPatterns", "sensitiveTextCheck", "captureStyle", "diagnostics", "appearance", "updates", "fileManagerFolders", "fileManagerMenu", "unhingedMode"})
         if (preferences.contains(optional)) preferenceKeys.append(optional);
     if (!doc["preferences"].isObject() || !keys(preferences, preferenceKeys) ||
         !preferences["notifications"].isBool() || !preferences["launchAtLogin"].isBool())
@@ -586,6 +586,8 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
         return invalid("/preferences/fileManagerFolders", "Choose zip or files for folders uploaded from a file manager.");
     if (preferences.contains("fileManagerMenu") && !preferences["fileManagerMenu"].isBool())
         return invalid("/preferences/fileManagerMenu", "The file manager menu setting must be true or false.");
+    if (preferences.contains("textRecognitionEngine") && !choice(preferences["textRecognitionEngine"], {"tesseract", "paddle"}))
+        return invalid("/preferences/textRecognitionEngine", "Choose tesseract or paddle for the text recognition engine.");
     if (preferences.contains("textRecognitionLanguages")) {
         // Identifiers only: whether a language's data is installed is checked when a job loads it.
         const auto languages = preferences["textRecognitionLanguages"];
@@ -774,6 +776,7 @@ Settings Settings::fromValidated(const QJsonObject& original) {
     settings.fileManagerFolders = doc["preferences"].toObject()["fileManagerFolders"].toString("zip");
     settings.fileManagerMenu = doc["preferences"].toObject()["fileManagerMenu"].toBool(true);
     for (const auto& color : doc["preferences"].toObject()["editorRecentColors"].toArray()) settings.editorRecentColors.append(color.toString());
+    settings.textRecognitionEngine = doc["preferences"].toObject()["textRecognitionEngine"].toString("tesseract");
     for (const auto& language : doc["preferences"].toObject()["textRecognitionLanguages"].toArray()) settings.textRecognitionLanguages.append(language.toString());
     // #1618: terms are trimmed and each exact repeat is dropped, in the order written.
     for (const auto& value : doc["preferences"].toObject()["quickRedactTerms"].toArray()) {

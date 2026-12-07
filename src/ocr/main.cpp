@@ -11,6 +11,7 @@
 #include "TextJobChild.h"
 #include "core/BuildInfo.h"
 #include "core/CpuShare.h"
+#include "core/PaddleModelManifest.h"
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <algorithm>
@@ -84,6 +85,7 @@ int main(int argc,char** argv){
  ::syscall(SYS_close_range,unsigned(textjob::outputDescriptor+1),~0u,0u);
  QString engineName=QStringLiteral("tesseract");
  QString requestedModelDir;
+ bool allowUnverifiedTestModel=false;
  bool cliInvalid=false;
  for(int i=1;i<argc;++i){
   const QString arg=QString::fromLocal8Bit(argv[i]);
@@ -97,6 +99,10 @@ int main(int argc,char** argv){
    else cliInvalid=true;
   }else if(arg.startsWith(QLatin1String("--model-dir="))){
    requestedModelDir=arg.mid(12);
+#ifdef PUTGD_ENABLE_UNVERIFIED_TEST_MODEL
+  }else if(arg==QLatin1String("--unverified-test-model")){
+   allowUnverifiedTestModel=true;
+#endif
   }else{
    cliInvalid=true;
   }
@@ -105,6 +111,7 @@ int main(int argc,char** argv){
  const bool validEngine=(engineName==QLatin1String("tesseract")||usePaddle);
  QString canonicalModelDir;
  int modelDirFd=-1;
+ int modelReadLockFd=-1;
  QStringList directories;
  QStringList grantDirectories;
  QList<int> grantFds;
@@ -112,9 +119,10 @@ int main(int argc,char** argv){
  if(cliInvalid||!validEngine){
   startupError=QStringLiteral("engine_unavailable");
  }else if(usePaddle){
-  modelDirFd=openSafeModelDirectory(requestedModelDir,canonicalModelDir);
+  modelDirFd=openSafeModelDirectory(requestedModelDir,canonicalModelDir,&modelReadLockFd);
   if(modelDirFd<0||canonicalModelDir.isEmpty()){
    if(modelDirFd>=0){::close(modelDirFd);modelDirFd=-1;}
+   if(modelReadLockFd>=0){::close(modelReadLockFd);modelReadLockFd=-1;}
    startupError=QStringLiteral("engine_unavailable");
   }else{
    grantFds={modelDirFd};
@@ -157,9 +165,21 @@ int main(int argc,char** argv){
    PaddleOptions paddleOptions;
    paddleOptions.modelDir=canonicalModelDir;
    paddleOptions.modelDirFd=modelDirFd;
+   if(!allowUnverifiedTestModel){
+    paddleOptions.requirePinnedManifest=true;
+    for(std::size_t idx=0;idx<paddleManifest::entryCount;++idx){
+     const auto& e=paddleManifest::entries[idx];
+     const PinnedModelFile pin{QString::fromLatin1(e.fileName),qint64(e.bytes),QString::fromLatin1(e.sha256)};
+     if(std::strcmp(e.fileName,"det.onnx")==0)paddleOptions.expectedDet=pin;
+     else if(std::strcmp(e.fileName,"rec.onnx")==0)paddleOptions.expectedRec=pin;
+     else if(std::strcmp(e.fileName,"ppocrv5_en_dict.txt")==0)paddleOptions.expectedDict=pin;
+     else if(std::strcmp(e.fileName,"LICENSE")==0)paddleOptions.expectedLicense=pin;
+    }
+   }
    PaddleEngine paddleBackend(std::move(paddleOptions));
    recognized=recognizeImage({image.data,image.width,image.height,image.stride},job,&paddleBackend);
    if(modelDirFd>=0){::close(modelDirFd);modelDirFd=-1;}
+   if(modelReadLockFd>=0){::close(modelReadLockFd);modelReadLockFd=-1;}
   }else{
    recognized=recognizeImage({image.data,image.width,image.height,image.stride},job);
   }

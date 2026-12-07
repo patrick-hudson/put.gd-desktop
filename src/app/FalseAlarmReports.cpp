@@ -112,7 +112,7 @@ QJsonObject FalseAlarmReports::settingsSummary(const Settings& settings,const QS
  for(const auto& category:Settings::sensitiveTextCategoryNames())
   kinds[category]=settings.sensitiveTextCover.contains(category)?QStringLiteral("redact"):settings.sensitiveTextCategories.contains(category)?QStringLiteral("warn"):QStringLiteral("off");
  return {{"sensitiveTextCheck",QJsonObject{{"enabled",settings.sensitiveTextCheck},{"kinds",kinds}}},
-  {"textRecognitionLanguages",QJsonArray::fromStringList(settings.textRecognitionLanguages)},{"unhingedMode",settings.unhingedMode},
+  {"textRecognitionEngine",settings.textRecognitionEngine},{"textRecognitionLanguages",QJsonArray::fromStringList(settings.textRecognitionLanguages)},{"unhingedMode",settings.unhingedMode},
   // The user's own words and patterns: how many, never what.
   {"quickRedact",QJsonObject{{"terms",settings.quickRedactTerms.size()},{"patterns",settings.quickRedactPatterns.size()}}},
   {"captureStyle",settings.captureStyle.enabled},{"keepLocalCopy",settings.archive.keepUploads},
@@ -170,7 +170,8 @@ QJsonObject cleanCheck(const QJsonObject& in){
 QJsonObject cleanRecognition(const QJsonObject& in){
  static const QRegularExpression language(QStringLiteral("^[A-Za-z0-9_+-]{1,32}$")),printable(QStringLiteral("^[ -~]{1,64}$"));
  QJsonObject out;const auto engine=in.value("engine").toObject();
- QJsonObject cleanEngine{{"name","tesseract"}};
+ const QString rawEngine=engine.value("name").toString();
+ QJsonObject cleanEngine{{"name",rawEngine==QLatin1String("paddle")?QStringLiteral("paddle"):QStringLiteral("tesseract")}};
  if(printable.match(text(engine.value("version"),64)).hasMatch())cleanEngine["version"]=text(engine.value("version"),64);
  put(cleanEngine,"scale",number(engine.value("scale"),0,64));put(cleanEngine,"bands",integer(engine.value("bands"),0,100000));
  if(engine.value("banded").isBool())cleanEngine["banded"]=engine.value("banded");

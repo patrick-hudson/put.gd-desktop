@@ -3,12 +3,14 @@
 #include "core/Operation.h"
 #include <QHash>
 #include <QObject>
+#include <QPointer>
 #include <QTimer>
 #include <functional>
 #include <memory>
 #include <optional>
 
 namespace putgd {
+class OcrModelService;
 // Text recognition in the resident (#1428): the one interface the Copy text
 // action, text.recognize and History's Copy text call. It owns a text
 // operation from acceptance to its terminal state:
@@ -93,6 +95,8 @@ public:
  ~TextService() override;
  // Tests inject a fake; production installs HelperTextBackend. Not while active.
  void setBackend(std::unique_ptr<TextBackend>);
+ // Optional PaddleOCR model & ORT availability service (#2364).
+ void setOcrModelService(OcrModelService* models) {ocrModels_=models;}
  // Answers {operationId, state} once the operation is journaled as accepted.
  void recognize(Request,JsonReply);
  // The live state, or the terminal record: state, source, characterCount,
@@ -104,7 +108,8 @@ public:
  void cancel(const QString& operationId,JsonReply);
  // The capabilities `text` block: the backend's report and availability per source.
  // sourceErrors names the sources this desktop cannot read, with the adapter's error.
- QJsonObject capabilities(const QHash<QString,Error>& sourceErrors={}) const;
+ // paddleOverride injects an async/verified PaddleOCR status (Sol S6).
+ QJsonObject capabilities(const QHash<QString,Error>& sourceErrors={},const QJsonObject& paddleOverride={}) const;
  bool active() const {return !id_.isEmpty();}
  QString activeId() const {return id_;}
  void shutdown();
@@ -132,6 +137,7 @@ private:
  Host host_;
  // Shared with the worker that runs a job, which may outlive a replaced backend.
  std::shared_ptr<TextBackend> backend_;
+ QPointer<OcrModelService> ocrModels_;
  QString id_;
  Operation op_;
  Request request_;

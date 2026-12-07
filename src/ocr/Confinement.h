@@ -31,11 +31,15 @@ QStringList readableDirectories(const QStringList& languageDirectories);
 QStringList safeLanguageDirectories(const QStringList& directories);
 // Opens and validates a PaddleOCR model directory (#2364) by walking each path
 // component with O_DIRECTORY|O_NOFOLLOW (rejecting intermediate and leaf
-// symlinks while preserving Atomic Linux's home-directory alias), checking
-// /proc/self/fd against "/" and the user's home directory. Returns an owned
-// directory descriptor (caller must close) and writes its canonical path to
-// canonicalPath, or returns -1 when invalid.
-int openSafeModelDirectory(const QString& directory,QString& canonicalPath);
+// symlinks while preserving Atomic Linux's home-directory alias), enforcing
+// owner/private permissions on both the parent and leaf directories (Sol S3),
+// and checking /proc/self/fd against "/" and the user's home directory. When
+// `readerLockFd` is non-null, also acquires a shared flock (`LOCK_SH`) on
+// `<parent>/.putgd-rd-<leaf>.lock` BEFORE opening `<leaf>` so concurrent
+// atomic pack replacement never unlinks files out from under an in-progress
+// reader (Sol S2). Returns an owned directory descriptor (caller must close)
+// and writes its canonical path to canonicalPath, or returns -1 when invalid.
+int openSafeModelDirectory(const QString& directory,QString& canonicalPath,int* readerLockFd=nullptr);
 // Convenience wrapper over openSafeModelDirectory() returning the canonical
 // path, or empty when invalid.
 QString safeModelDirectory(const QString& directory);

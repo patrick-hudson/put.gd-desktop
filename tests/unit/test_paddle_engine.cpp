@@ -9,12 +9,17 @@
 #include "ocr/Recognize.h"
 #include "ocr/Words.h"
 #include "../fixtures/ocr/PaddleTestModels.h"
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
 #include <cmath>
+#include <cerrno>
+#include <fcntl.h>
 #include <limits>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
 
@@ -451,11 +456,47 @@ private slots:
   QVERIFY(safeModelDirectory(throughLinkParent).isEmpty());
   QVERIFY(!paddle::discoverModels(throughLinkParent, files, err));
   QString canonicalOut;
-  const int openedFd = openSafeModelDirectory(realDir, canonicalOut);
+  int readerLockFd = -1;
+  const int openedFd = openSafeModelDirectory(realDir, canonicalOut, &readerLockFd);
   QVERIFY(openedFd >= 0);
+  QVERIFY(readerLockFd >= 0);
+  // Sol R4 #2: helper must retain ONLY a strictly read-only descriptor for the lock.
+  QCOMPARE(::fcntl(readerLockFd, F_GETFL) & O_ACCMODE, O_RDONLY);
+  QCOMPARE(::write(readerLockFd, "x", 1), ssize_t(-1));
+  QCOMPARE(errno, EBADF);
   ::close(openedFd);
+  ::close(readerLockFd);
   QCOMPARE(canonicalOut, QFileInfo(realDir).canonicalFilePath());
   QCOMPARE(safeModelDirectory(realDir), QFileInfo(realDir).canonicalFilePath());
+
+  // Sol S3: world-writable parent or leaf directory must be refused by the helper's
+  // openSafeModelDirectory(), matching PaddleModel's ownership/privacy policy.
+  {
+   QCOMPARE(::chmod(QFile::encodeName(realDir).constData(), 0777), 0);
+   const auto restoreLeaf = qScopeGuard([&] { ::chmod(QFile::encodeName(realDir).constData(), 0700); });
+   QVERIFY(safeModelDirectory(realDir).isEmpty());
+   int badLock = -1;
+   QCOMPARE(openSafeModelDirectory(realDir, canonicalOut, &badLock), -1);
+   QCOMPARE(badLock, -1);
+  }
+  {
+   QCOMPARE(::chmod(QFile::encodeName(realParent).constData(), 0777), 0);
+   const auto restoreParent = qScopeGuard([&] { ::chmod(QFile::encodeName(realParent).constData(), 0700); });
+   QVERIFY(safeModelDirectory(realDir).isEmpty());
+   int badLock = -1;
+   QCOMPARE(openSafeModelDirectory(realDir, canonicalOut, &badLock), -1);
+   QCOMPARE(badLock, -1);
+  }
+  // Sol R5 #1: FIFO planted at the helper's reader lock must fail immediately without blocking.
+  {
+   const QString lockPath = realParent + QStringLiteral("/.putgd-rd-real.lock");
+   QFile::remove(lockPath);
+   QCOMPARE(::mkfifo(QFile::encodeName(lockPath).constData(), 0600), 0);
+   const auto removeFifo = qScopeGuard([&] { QFile::remove(lockPath); });
+   int badLock = -1;
+   QCOMPARE(openSafeModelDirectory(realDir, canonicalOut, &badLock), -1);
+   QCOMPARE(badLock, -1);
+  }
 
   // Valid directory discovers det.onnx, rec.onnx, ppocrv5_en_dict.txt.
   QVERIFY2(paddle::discoverModels(realDir, files, err), qPrintable(err));
@@ -848,6 +889,40 @@ private slots:
    for (const auto& w : maskedOut.recognition.words) maskedTexts.append(w.text);
    QVERIFY2(maskedTexts.contains(QStringLiteral("HI")), qPrintable(maskedTexts.join(QLatin1Char(','))));
    QVERIFY2(!maskedTexts.contains(QStringLiteral("O")), qPrintable(maskedTexts.join(QLatin1Char(','))));
+  }
+
+  // Sol S1: requirePinnedManifest verifies the exact bytes handed to inference,
+  // rejects same-size corruption, and ignores alternative `.ort` files in the directory.
+  {
+   const auto pinFor = [&](const QString& name) -> PinnedModelFile {
+    QFile f(QDir(modelDir).filePath(name));
+    if (!f.open(QIODevice::ReadOnly)) return {};
+    const QByteArray bytes = f.readAll();
+    return {name, bytes.size(), QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex())};
+   };
+   // Plant an unexpected det.ort alongside det.onnx: pinned mode must ignore it and use det.onnx.
+   {
+    QFile rogue(QDir(modelDir).filePath(QStringLiteral("det.ort")));
+    QVERIFY(rogue.open(QIODevice::WriteOnly));
+    rogue.write("not-an-ort-model");
+   }
+   PaddleOptions pinnedOpts = opts;
+   pinnedOpts.requirePinnedManifest = true;
+   pinnedOpts.expectedDet = pinFor(QStringLiteral("det.onnx"));
+   pinnedOpts.expectedRec = pinFor(QStringLiteral("rec.onnx"));
+   pinnedOpts.expectedDict = pinFor(QStringLiteral("ppocrv5_en_dict.txt"));
+   PaddleEngine pinnedEngine(pinnedOpts);
+   const JobResult pinOk = recognizeImage(canvas.greyView(), jobOpts, &pinnedEngine);
+   QVERIFY2(pinOk.error.isEmpty(), qPrintable(pinOk.error));
+   QVERIFY2(pinOk.text.contains(QStringLiteral("HI")), qPrintable(pinOk.text));
+
+   // Same-size corruption (flip one byte in expectedDet digest) must fail closed.
+   PaddleOptions badPin = pinnedOpts;
+   badPin.expectedDet.sha256[0] = (badPin.expectedDet.sha256[0] == QLatin1Char('0')) ? QLatin1Char('1') : QLatin1Char('0');
+   PaddleEngine tamperedEngine(badPin);
+   const JobResult pinFail = recognizeImage(canvas.greyView(), jobOpts, &tamperedEngine);
+   QCOMPARE(pinFail.error, QStringLiteral("engine_unavailable"));
+   QVERIFY(QFile::remove(QDir(modelDir).filePath(QStringLiteral("det.ort"))));
   }
  }
 };

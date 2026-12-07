@@ -4,7 +4,9 @@
 #include "fixtures/FakeTextBackend.h"
 #include "fixtures/Waits.h"
 #include "core/Log.h"
+#include "core/PaddleModel.h"
 #include "app/LocalServer.h"
+#include "app/OcrModelService.h"
 #include <QLocalSocket>
 #include <QDirIterator>
 #include <QScopeGuard>
@@ -246,6 +248,185 @@ private slots:
   const auto kept=resident.recognize(request(false,true));QVERIFY(!kept.isEmpty());PUTGD_TRY_VERIFY(resident.ended(kept));QVERIFY(!resident.inspect(kept)["resultExpired"].toBool());
   const auto next=resident.recognize(request(false,false));QVERIFY(!next.isEmpty());
   QVERIFY(resident.inspect(kept)["resultExpired"].toBool());PUTGD_TRY_VERIFY(resident.ended(next));
+ }
+ // #2364: PaddleOCR wires through every TextService surface (region, file, clipboard,
+ // history, history.copyText), never falls back silently when model or ORT is missing,
+ // refuses unsupported non-English explicit languages, and exposes text.* model IPC.
+ void paddleEngineWiresAllSurfacesAndModelEndpoints() {
+  Resident resident;QVERIFY(resident.start());
+  const auto modelDir=resident.dir.filePath("models/paddleocr");
+  paddleModel::Pack pack;
+  pack.id="pp-ocrv5-mobile-en";pack.name="Test pack";pack.license="Apache-2.0";pack.languages={"eng"};
+  for(const auto& [name,body]:QList<QPair<QString,QByteArray>>{{"det.onnx","det-bytes"},{"rec.onnx","rec-bytes"},{"ppocrv5_en_dict.txt","a\n"},{"LICENSE","Apache-2.0\n"}}){
+   paddleModel::FileSpec spec;spec.fileName=name;spec.url="https://example.test/"+name;spec.bytes=body.size();
+   spec.sha256=QString::fromLatin1(QCryptographicHash::hash(body,QCryptographicHash::Sha256).toHex());
+   pack.files.append(spec);
+  }
+  OcrModelService models(*resident.settings,QStringLiteral("/bin/false"),{},modelDir);
+  models.setPack(pack);models.setOrtStatusForTesting(false,{},"ONNX Runtime not found");
+  resident.operations->setOcrModelService(&models);
+
+  // Switch configuration to PaddleOCR.
+  auto doc=resident.settings->document();auto prefs=doc["preferences"].toObject();prefs["textRecognitionEngine"]="paddle";doc["preferences"]=prefs;
+  QVERIFY(resident.settings->save(doc,resident.settings->revision()));
+
+  // ORT missing -> capabilities and recognize both report ort_missing (never silent fallback).
+  {
+   const auto caps=resident.operations->text().capabilities();
+   QCOMPARE(caps["engine"].toString(),QString("paddle"));
+   QVERIFY(!caps["available"].toBool());
+   QVERIFY(!caps["paddle"].toObject()["available"].toBool());
+   Error refused;QVERIFY(resident.recognizeFrom({{"source","clipboard"}},refused).isEmpty());
+   QCOMPARE(refused.code,QString("engine_unavailable"));QCOMPARE(refused.details["reason"].toString(),QString("ort_missing"));
+  }
+  // ORT present, model missing -> model_missing.
+  models.setOrtStatusForTesting(true,"1.21.0");
+  {
+   const auto caps=resident.operations->text().capabilities();
+   QVERIFY(!caps["available"].toBool());
+   Error refused;QVERIFY(resident.recognizeFrom({{"source","clipboard"}},refused).isEmpty());
+   QCOMPARE(refused.code,QString("engine_unavailable"));QCOMPARE(refused.details["reason"].toString(),QString("model_missing"));
+  }
+  // Install the synthetic pack on disk -> available across all surfaces.
+  QVERIFY(QDir().mkpath(modelDir));
+  for(const auto& [name,body]:QList<QPair<QString,QByteArray>>{{"det.onnx","det-bytes"},{"rec.onnx","rec-bytes"},{"ppocrv5_en_dict.txt","a\n"},{"LICENSE","Apache-2.0\n"}}){
+   QFile f(QDir(modelDir).filePath(name));QVERIFY(f.open(QIODevice::WriteOnly));QCOMPARE(f.write(body),body.size());
+  }
+  {
+   const auto caps=resident.operations->text().capabilities();
+   QCOMPARE(caps["engine"].toString(),QString("paddle"));
+   QVERIFY(caps["available"].toBool());
+   QVERIFY(caps["paddle"].toObject()["available"].toBool());
+   QCOMPARE(caps["paddle"].toObject()["ort"].toObject()["version"].toString(),QString("1.21.0"));
+  }
+  // Explicit non-English language is refused honestly instead of silently running English.
+  {
+   Error refused;QVERIFY(resident.recognizeFrom({{"source","clipboard"},{"languages",QJsonArray{"deu"}}},refused).isEmpty());
+   QCOMPARE(refused.code,QString("language_unavailable"));QCOMPARE(refused.details["engine"].toString(),QString("paddle"));
+  }
+  // Prepared image for clipboard, file, history, and history.copyText.
+  QImage image(32,16,QImage::Format_RGB32);image.fill(Qt::white);
+  const auto imgPath=resident.dir.filePath("sample.png");QVERIFY(image.save(imgPath,"PNG"));
+  QFile imgFile(imgPath);QVERIFY(imgFile.open(QIODevice::ReadOnly));const auto imgBytes=imgFile.readAll();imgFile.close();
+  resident.source.payload.kind="image";resident.source.payload.image=image;
+  Operation op;op.id="paddle-op";op.restore(OperationState::Completed);op.created=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);op.settings=Settings::fromValidated(Settings::defaults());
+  OperationItem item;item.artifact.id="paddle-item";item.artifact.name="sample.png";item.artifact.mime="image/png";item.artifact.bytes=imgBytes.size();
+  item.artifact.sha256=QString::fromLatin1(QCryptographicHash::hash(imgBytes,QCryptographicHash::Sha256).toHex());
+  item.local.status="saved";item.local.path=imgPath;item.uploadStatus="uploaded";op.items={item};
+  {HistoryStore store(resident.operations->databasePath());QVERIFY(!store.saveOperation(op));}
+
+  const auto checkOptions=[&](const QString& label){
+   QCOMPARE(resident.backend->options().engine,QString("paddle"));
+   QCOMPARE(resident.backend->options().modelDirectory,modelDir);
+   QVERIFY2(!resident.backend->options().detectScript,qPrintable(label));
+  };
+  // 1. Clipboard
+  {Error e;const auto id=resident.recognizeFrom({{"source","clipboard"}},e);QVERIFY2(!e,qPrintable(e.code));PUTGD_TRY_VERIFY(resident.ended(id));checkOptions("clipboard");}
+  // 2. File
+  {Error e;const auto id=resident.recognizeFrom({{"source","file"},{"path",imgPath}},e);QVERIFY2(!e,qPrintable(e.code));PUTGD_TRY_VERIFY(resident.ended(id));checkOptions("file");}
+  // 3. History
+  {Error e;const auto id=resident.recognizeFrom({{"source","history"},{"id","paddle-item"}},e);QVERIFY2(!e,qPrintable(e.code));PUTGD_TRY_VERIFY(resident.ended(id));checkOptions("history");}
+  // 4. LocalServer IPC: history.copyText, action.invoke text, text.status, text.cancelModelDownload, text.deleteModel
+  HistoryService history(*resident.operations);LocalServer server(*resident.settings,*resident.operations,history);
+  server.setOcrModelService(&models);
+  QVERIFY(!server.listen(resident.dir.filePath("runtime2")).error);
+  const auto send=[&](const QString& method,const QJsonObject& params)->QJsonObject{
+   QLocalSocket socket;socket.connectToServer(server.socketPath());if(!socket.waitForConnected(1000))return {};
+   socket.write(QJsonDocument(QJsonObject{{"schemaVersion",1},{"requestId","paddle-ipc"},{"session",server.socketPath()},{"method",method},{"params",params}}).toJson(QJsonDocument::Compact)+'\n');
+   QByteArray reply;if(!waitFor([&]{socket.waitForReadyRead(50);reply+=socket.readAll();return reply.endsWith('\n');}))return {};
+   return QJsonDocument::fromJson(reply).object();
+  };
+  {
+   const auto id=send("history.copyText",{{"id","paddle-item"}})["result"].toObject()["operationId"].toString();
+   QVERIFY(!id.isEmpty());PUTGD_TRY_VERIFY(resident.ended(id));checkOptions("history.copyText");
+  }
+  {
+   const auto id=send("action.invoke",{{"action","text"}})["result"].toObject()["operationId"].toString();
+   QVERIFY(!id.isEmpty());PUTGD_TRY_VERIFY(resident.ended(id));checkOptions("action.invoke text");
+  }
+  {
+   const auto status=send("text.status",{{"verify",true}});
+   QVERIFY(status["ok"].toBool());
+   QCOMPARE(status["result"].toObject()["engine"].toString(),QString("paddle"));
+   QVERIFY(status["result"].toObject()["paddle"].toObject()["model"].toObject()["verified"].toBool());
+   QCOMPARE(send("text.status",{{"verify","yes"}})["error"].toObject()["code"].toString(),QString("invalid_request"));
+  }
+  {
+   const auto cancel=send("text.cancelModelDownload",{});
+   QVERIFY(cancel["ok"].toBool());
+   QVERIFY(!cancel["result"].toObject()["cancelled"].toBool());
+  }
+  // Sol S6: same-size corruption caught by text.status(verify:true) reports
+  // consistent available=false, error, paddle.error and sources.*.available=false,
+  // AND subsequent ordinary non-verifying text.status / capabilities() keep
+  // reporting corrupt/unavailable until the files change.
+  {
+   QFile f(QDir(modelDir).filePath("det.onnx"));
+   QVERIFY(f.open(QIODevice::ReadWrite));
+   QByteArray data=f.readAll();
+   data[0]=char(data[0]^0x01);
+   QVERIFY(f.seek(0));
+   QCOMPARE(f.write(data),data.size());
+   f.close();
+   const auto bad=send("text.status",{{"verify",true}});
+   QVERIFY(bad["ok"].toBool());
+   const auto r=bad["result"].toObject();
+   QVERIFY(!r["available"].toBool());
+   QCOMPARE(r["error"].toObject()["code"].toString(),QString("engine_unavailable"));
+   QCOMPARE(r["paddle"].toObject()["error"].toObject()["details"].toObject()["reason"].toString(),QString("model_corrupt"));
+   QVERIFY(!r["sources"].toObject()["clipboard"].toObject()["available"].toBool());
+   // Ordinary non-verifying status and capabilities must NOT flip back to available.
+   const auto ordinary=send("text.status",{});
+   QVERIFY(ordinary["ok"].toBool());
+   const auto orRes=ordinary["result"].toObject();
+   QVERIFY(!orRes["available"].toBool());
+   QCOMPARE(orRes["paddle"].toObject()["model"].toObject()["state"].toString(),QString("corrupt"));
+   const auto capsAfter=resident.operations->text().capabilities();
+   QVERIFY(!capsAfter["available"].toBool());
+   QCOMPARE(capsAfter["paddle"].toObject()["model"].toObject()["state"].toString(),QString("corrupt"));
+  }
+  // Sol S5: shared Automatic-mode locale policy distinguishes English/C/POSIX
+  // from both mapped (de_DE) and unmapped (zu_ZA) non-English locales.
+  {
+   QCOMPARE(textjob::paddleAutomaticLanguages(QStringLiteral("en_US.UTF-8")).languages,QStringList({QStringLiteral("eng")}));
+   QVERIFY(!textjob::paddleAutomaticLanguages(QStringLiteral("en_US.UTF-8")).nonEnglishLocale);
+   QCOMPARE(textjob::paddleAutomaticLanguages(QStringLiteral("C")).languages,QStringList({QStringLiteral("eng")}));
+   QVERIFY(!textjob::paddleAutomaticLanguages(QStringLiteral("C")).nonEnglishLocale);
+   QCOMPARE(textjob::paddleAutomaticLanguages(QStringLiteral("POSIX")).languages,QStringList({QStringLiteral("eng")}));
+   const auto de=textjob::paddleAutomaticLanguages(QStringLiteral("de_DE.UTF-8"));
+   QVERIFY(de.nonEnglishLocale);
+   QCOMPARE(de.languages,QStringList({QStringLiteral("deu"),QStringLiteral("eng")}));
+   const auto zu=textjob::paddleAutomaticLanguages(QStringLiteral("zu_ZA.UTF-8"));
+   QVERIFY(zu.nonEnglishLocale);
+   QCOMPARE(zu.languages,QStringList({QStringLiteral("und"),QStringLiteral("eng")}));
+   QVERIFY(textjob::validLanguages(zu.languages));
+  }
+  {
+   const auto del=send("text.deleteModel",{});
+   QVERIFY(del["ok"].toBool());
+   QVERIFY(del["result"].toObject()["removed"].toBool());
+   QCOMPARE(models.status()["model"].toObject()["state"].toString(),QString("missing"));
+  }
+  // Sol S7: changing engine after acceptance (before acquisition delivers) keeps
+  // the accepted operation's validated engine instead of swapping mid-flight.
+  {
+   auto tDoc=resident.settings->document();auto tPrefs=tDoc["preferences"].toObject();
+   tPrefs["textRecognitionEngine"]="tesseract";tDoc["preferences"]=tPrefs;
+   QVERIFY(resident.settings->save(tDoc,resident.settings->revision()));
+   TextService::Deliver heldDeliver;
+   TextService::Request delayed=request(false,false);
+   delayed.acquire=[&](TextService::Deliver deliver){heldDeliver=std::move(deliver);};
+   const auto id=resident.recognize(std::move(delayed));QVERIFY(!id.isEmpty());
+   PUTGD_TRY_VERIFY(bool(heldDeliver));
+   // Flip settings to PaddleOCR (whose model was just deleted!) while acquisition waits.
+   auto pDoc=resident.settings->document();auto pPrefs=pDoc["preferences"].toObject();
+   pPrefs["textRecognitionEngine"]="paddle";pDoc["preferences"]=pPrefs;
+   QVERIFY(resident.settings->save(pDoc,resident.settings->revision()));
+   heldDeliver({},[](Error&){QImage img(32,16,QImage::Format_RGB32);img.fill(Qt::white);return img;});
+   PUTGD_TRY_VERIFY(resident.ended(id));
+   QCOMPARE(resident.inspect(id)["state"].toString(),QString("completed"));
+   QCOMPARE(resident.backend->options().engine,QString("tesseract"));
+  }
  }
 };
 QTEST_GUILESS_MAIN(TextServiceTest)

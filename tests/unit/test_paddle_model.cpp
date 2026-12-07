@@ -1,0 +1,345 @@
+// Pinned PP-OCRv5 Mobile English model pack metadata, path safety, integrity
+// inspection and removal (#2364).
+#include "core/PaddleModel.h"
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QRegularExpression>
+#include <QScopeGuard>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QUrl>
+#include <sys/stat.h>
+#include <unistd.h>
+
+using namespace putgd;
+
+namespace {
+
+paddleModel::Pack syntheticPack() {
+ paddleModel::Pack pack;
+ pack.id = QStringLiteral("test-pack");
+ pack.name = QStringLiteral("Test PP-OCRv5 pack");
+ pack.license = QStringLiteral("Apache-2.0");
+ pack.languages = {QStringLiteral("eng")};
+ const QList<QPair<QString, QByteArray>> items{
+  {QStringLiteral("det.onnx"), QByteArray("synthetic-det-payload-0123456789")},
+  {QStringLiteral("rec.onnx"), QByteArray("synthetic-rec-payload-abcdefghij")},
+  {QStringLiteral("ppocrv5_en_dict.txt"), QByteArray("a\nb\nc\n")},
+  {QStringLiteral("LICENSE"), QByteArray("Apache License 2.0\n")},
+ };
+ for (const auto& [name, bytes] : items) {
+  paddleModel::FileSpec spec;
+  spec.fileName = name;
+  spec.url = QStringLiteral("https://example.test/") + name;
+  spec.bytes = bytes.size();
+  spec.sha256 = QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+  pack.files.append(spec);
+ }
+ return pack;
+}
+
+void writeSyntheticFiles(const QString& dir) {
+ QVERIFY(QDir().mkpath(dir));
+ const QList<QPair<QString, QByteArray>> items{
+  {QStringLiteral("det.onnx"), QByteArray("synthetic-det-payload-0123456789")},
+  {QStringLiteral("rec.onnx"), QByteArray("synthetic-rec-payload-abcdefghij")},
+  {QStringLiteral("ppocrv5_en_dict.txt"), QByteArray("a\nb\nc\n")},
+  {QStringLiteral("LICENSE"), QByteArray("Apache License 2.0\n")},
+ };
+ for (const auto& [name, bytes] : items) {
+  QFile f(QDir(dir).filePath(name));
+  QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+  QCOMPARE(f.write(bytes), bytes.size());
+  f.close();
+ }
+}
+
+} // namespace
+
+class PaddleModelTest final : public QObject {
+ Q_OBJECT
+private slots:
+ void defaultPackIsCommitPinnedHttpsWithValidDigests() {
+  const auto& pack = paddleModel::defaultPack();
+  QCOMPARE(pack.id, QStringLiteral("ppocrv5-mobile-en"));
+  QCOMPARE(pack.license, QStringLiteral("Apache-2.0"));
+  QCOMPARE(pack.languages, QStringList({QStringLiteral("eng")}));
+  QCOMPARE(pack.files.size(), 4);
+  QStringList names;
+  const QRegularExpression hex64(QStringLiteral("^[0-9a-f]{64}$"));
+  qint64 sum = 0;
+  for (const auto& f : pack.files) {
+   names << f.fileName;
+   QVERIFY(!f.fileName.contains('/'));
+   QVERIFY(!f.fileName.contains(".."));
+   const QUrl url(f.url);
+   QVERIFY(url.isValid());
+   QCOMPARE(url.scheme(), QStringLiteral("https"));
+   // Commit-pinned URLs must carry a full 40-hex commit SHA (never mutable branches like main/master).
+   const QRegularExpression commitPinned(QStringLiteral("/(?:resolve|PaddleOCR)/[0-9a-f]{40}/"));
+   QVERIFY2(commitPinned.match(f.url).hasMatch(), qPrintable(f.url));
+   QVERIFY(f.bytes > 0);
+   QVERIFY2(hex64.match(f.sha256).hasMatch(), qPrintable(f.sha256));
+   sum += f.bytes;
+  }
+  QCOMPARE(pack.totalBytes(), sum);
+  QVERIFY(names.contains("det.onnx"));
+  QVERIFY(names.contains("rec.onnx"));
+  QVERIFY(names.contains("ppocrv5_en_dict.txt"));
+  QVERIFY(names.contains("LICENSE"));
+ }
+
+ void defaultDirectoryRespectsXdgDataHome() {
+  const QByteArray oldXdg = qgetenv("XDG_DATA_HOME");
+  const auto restore = qScopeGuard([&] {
+   if (oldXdg.isNull()) qunsetenv("XDG_DATA_HOME");
+   else qputenv("XDG_DATA_HOME", oldXdg);
+  });
+  qputenv("XDG_DATA_HOME", "/tmp/putgd-xdg-test");
+  QCOMPARE(paddleModel::defaultDirectory(), QStringLiteral("/tmp/putgd-xdg-test/putgd/models/paddleocr"));
+  // Relative XDG_DATA_HOME is ignored per XDG Base Directory Specification.
+  qputenv("XDG_DATA_HOME", "relative/path");
+  QVERIFY(paddleModel::defaultDirectory().endsWith("/.local/share/putgd/models/paddleocr"));
+ }
+
+ void inspectDetectsMissingValidTamperedTruncatedAndSymlinks() {
+  QTemporaryDir root;
+  const auto pack = syntheticPack();
+  const auto dir = root.filePath("models/paddleocr");
+
+  // Missing directory (absent on disk).
+  const auto missing = paddleModel::inspect(dir, true, pack);
+  QCOMPARE(missing.state, QStringLiteral("missing"));
+  QVERIFY(!missing.installed);
+  QVERIFY(!missing.directoryExists);
+  QCOMPARE(missing.missingFiles.size(), 4);
+
+  // Sol R4 #3: Existing empty directory is distinguished from an absent directory
+  // via directoryExists=true so Settings can offer Delete recovery when needed.
+  QVERIFY(QDir().mkpath(dir));
+  const auto emptyDir = paddleModel::inspect(dir, false, pack);
+  QCOMPARE(emptyDir.state, QStringLiteral("missing"));
+  QVERIFY(!emptyDir.installed);
+  QVERIFY(emptyDir.directoryExists);
+  QCOMPARE(emptyDir.missingFiles.size(), 4);
+
+  // Valid installation: both quick (size) and verified (SHA-256) pass.
+  writeSyntheticFiles(dir);
+  const auto quick = paddleModel::inspect(dir, false, pack);
+  QCOMPARE(quick.state, QStringLiteral("installed"));
+  QVERIFY(quick.installed);
+  QVERIFY(!quick.verified);
+  QCOMPARE(quick.bytes, pack.totalBytes());
+
+  const auto verified = paddleModel::inspect(dir, true, pack);
+  QCOMPARE(verified.state, QStringLiteral("installed"));
+  QVERIFY(verified.installed);
+  QVERIFY(verified.verified);
+  QCOMPARE(verified.bytes, pack.totalBytes());
+
+  // Same byte size, flipped byte: size check passes, SHA-256 verification catches tampering.
+  {
+   QFile f(QDir(dir).filePath("det.onnx"));
+   QVERIFY(f.open(QIODevice::ReadWrite));
+   QByteArray data = f.readAll();
+   data[0] = char(data[0] ^ 0x01);
+   QVERIFY(f.seek(0));
+   QCOMPARE(f.write(data), data.size());
+   f.close();
+  }
+  const auto tampered = paddleModel::inspect(dir, true, pack);
+  QCOMPARE(tampered.state, QStringLiteral("corrupt"));
+  QVERIFY(!tampered.installed);
+  QVERIFY(tampered.invalidFiles.contains("det.onnx"));
+
+  // Truncated file: even size check catches it.
+  {
+   QFile f(QDir(dir).filePath("rec.onnx"));
+   QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+   f.write("short");
+   f.close();
+  }
+  const auto truncated = paddleModel::inspect(dir, false, pack);
+  QCOMPARE(truncated.state, QStringLiteral("corrupt"));
+  QVERIFY(!truncated.installed);
+  QVERIFY(truncated.invalidFiles.contains("rec.onnx"));
+
+  // Symlinked leaf file is refused as corrupt/unsafe.
+  writeSyntheticFiles(dir);
+  const auto outside = root.filePath("outside.onnx");
+  {
+   QFile f(outside);
+   QVERIFY(f.open(QIODevice::WriteOnly));
+   f.write("synthetic-det-payload-0123456789");
+   f.close();
+  }
+  QVERIFY(QFile::remove(QDir(dir).filePath("det.onnx")));
+  QCOMPARE(::symlink(QFile::encodeName(outside).constData(), QFile::encodeName(QDir(dir).filePath("det.onnx")).constData()), 0);
+  const auto leafLink = paddleModel::inspect(dir, true, pack);
+  QCOMPARE(leafLink.state, QStringLiteral("corrupt"));
+  QVERIFY(!leafLink.installed);
+  QVERIFY(leafLink.invalidFiles.contains("det.onnx"));
+
+  // Symlinked directory is refused as unsafe.
+  const auto linkedDir = root.filePath("linked-models");
+  QCOMPARE(::symlink(QFile::encodeName(dir).constData(), QFile::encodeName(linkedDir).constData()), 0);
+  const auto unsafeDir = paddleModel::inspect(linkedDir, true, pack);
+  QCOMPARE(unsafeDir.state, QStringLiteral("unsafe"));
+  QVERIFY(!unsafeDir.installed);
+ }
+
+ void cleanStaleStagingAndRemoveRespectSymlinks() {
+  QTemporaryDir root;
+  const auto pack = syntheticPack();
+  const auto dir = root.filePath("models/paddleocr");
+  writeSyntheticFiles(dir);
+
+  // Sol S4: create properly generated 12-hex staging dirs WITH `.putgd-pack-owner`,
+  // plus unmarked, wrong-pack, and wrong-name directories that MUST be preserved.
+  const auto writeSentinel = [&](const QString& d, const QByteArray& content) {
+   QFile s(QDir(d).filePath(QString::fromLatin1(paddleModel::ownerSentinel)));
+   QVERIFY(s.open(QIODevice::WriteOnly));
+   s.write(content);
+  };
+  const auto parentStage = root.filePath(QStringLiteral("models/") + QString::fromLatin1(paddleModel::stagingPrefix) + "paddleocr-0123456789ab");
+  QVERIFY(QDir().mkpath(parentStage));
+  writeSentinel(parentStage, pack.id.toUtf8() + '\n');
+  {
+   QFile f(QDir(parentStage).filePath("det.onnx.part"));
+   QVERIFY(f.open(QIODevice::WriteOnly));
+   f.write("partial");
+  }
+  const auto legacyStage = QDir(dir).filePath(QStringLiteral("%1abcdef012345").arg(QString::fromLatin1(paddleModel::stagingPrefix)));
+  QVERIFY(QDir().mkpath(legacyStage));
+  writeSentinel(legacyStage, pack.id.toUtf8() + '\n');
+  {
+   QFile f(QDir(legacyStage).filePath("rec.onnx.part"));
+   QVERIFY(f.open(QIODevice::WriteOnly));
+   f.write("partial");
+  }
+  // Unmarked dir matching the 12-hex pattern MUST be preserved (no owner sentinel).
+  const auto unmarkedStage = root.filePath(QStringLiteral("models/") + QString::fromLatin1(paddleModel::stagingPrefix) + "paddleocr-fedcba987654");
+  QVERIFY(QDir().mkpath(unmarkedStage));
+  {
+   QFile f(QDir(unmarkedStage).filePath("det.onnx.part"));
+   QVERIFY(f.open(QIODevice::WriteOnly));
+   f.write("unmarked");
+  }
+  // Wrong-pack sentinel MUST be preserved.
+  const auto wrongPackStage = root.filePath(QStringLiteral("models/") + QString::fromLatin1(paddleModel::stagingPrefix) + "paddleocr-112233445566");
+  QVERIFY(QDir().mkpath(wrongPackStage));
+  writeSentinel(wrongPackStage, "other-pack\n");
+  // Non-12-hex suffix MUST be preserved even with a matching sentinel.
+  const auto wrongNameStage = root.filePath(QStringLiteral("models/") + QString::fromLatin1(paddleModel::stagingPrefix) + "paddleocr-stale123");
+  QVERIFY(QDir().mkpath(wrongNameStage));
+  writeSentinel(wrongNameStage, pack.id.toUtf8() + '\n');
+  // Sol S4: arbitrary user `.part` file must NEVER be deleted by cleanStaleStaging.
+  const auto userPart = QDir(dir).filePath("user-notes.part");
+  {
+   QFile f(userPart);
+   QVERIFY(f.open(QIODevice::WriteOnly));
+   f.write("keep-this-file");
+  }
+
+  paddleModel::cleanStaleStaging(dir, pack);
+  QVERIFY(!QFileInfo::exists(parentStage));
+  QVERIFY(!QFileInfo::exists(legacyStage));
+  QVERIFY(QFileInfo::exists(unmarkedStage));
+  QVERIFY(QFileInfo::exists(wrongPackStage));
+  QVERIFY(QFileInfo::exists(wrongNameStage));
+  QVERIFY(QFileInfo::exists(userPart));
+  QVERIFY(QFileInfo::exists(QDir(dir).filePath("det.onnx")));
+
+  // Sol S11: a FIFO planted in place of a model file must never block inspect().
+  {
+   const auto fifoDir = root.filePath("models/fifo-pack");
+   writeSyntheticFiles(fifoDir);
+   const auto detPath = QDir(fifoDir).filePath("det.onnx");
+   QVERIFY(QFile::remove(detPath));
+   QCOMPARE(::mkfifo(QFile::encodeName(detPath).constData(), 0600), 0);
+   const auto stFast = paddleModel::inspect(fifoDir, false, pack);
+   QCOMPARE(stFast.state, QStringLiteral("corrupt"));
+   QVERIFY(stFast.invalidFiles.contains(QStringLiteral("det.onnx")));
+   const auto stVerify = paddleModel::inspect(fifoDir, true, pack);
+   QCOMPARE(stVerify.state, QStringLiteral("corrupt"));
+   QVERIFY(stVerify.invalidFiles.contains(QStringLiteral("det.onnx")));
+  }
+  // Sol R5 #1: a FIFO planted at the reader lock file must never block inspect().
+  {
+   const auto fifoLockDir = root.filePath("models/fifo-lock-pack");
+   writeSyntheticFiles(fifoLockDir);
+   const auto lockPath = root.filePath("models/.putgd-rd-fifo-lock-pack.lock");
+   QCOMPARE(::mkfifo(QFile::encodeName(lockPath).constData(), 0600), 0);
+   const auto stLock = paddleModel::inspect(fifoLockDir, false, pack);
+   QCOMPARE(stLock.state, QStringLiteral("unsafe"));
+   QCOMPARE(stLock.error, QStringLiteral("unsafe_reader_lock"));
+   QVERIFY(QFile::remove(lockPath));
+  }
+  // Distinct mutation vs reader lock namespaces: mutating `models/eng.read`
+  // must never block reading/inspecting `models/eng`.
+  {
+   const auto engDir = root.filePath("models/eng");
+   const auto engReadDir = root.filePath("models/eng.read");
+   writeSyntheticFiles(engDir);
+   paddleModel::ModelLock mutLock;
+   Error mutErr;
+   QVERIFY2(mutLock.acquire(engReadDir, true, mutErr), qPrintable(mutErr.code));
+   const auto engSt = paddleModel::inspect(engDir, true, pack);
+   QVERIFY(engSt.installed && engSt.verified);
+   mutLock.release();
+  }
+
+  // Sol S3: world-writable parent directory is rejected consistently by ModelLock,
+  // inspect(), cleanStaleStaging(), and remove().
+  {
+   const auto unsafeParent = root.filePath("unsafe-parent");
+   const auto unsafeDir = unsafeParent + "/paddleocr";
+   writeSyntheticFiles(unsafeDir);
+   QCOMPARE(::chmod(QFile::encodeName(unsafeParent).constData(), 0777), 0);
+   const auto restorePerms = qScopeGuard([&] { ::chmod(QFile::encodeName(unsafeParent).constData(), 0700); });
+   QCOMPARE(paddleModel::inspect(unsafeDir, false, pack).state, QStringLiteral("unsafe"));
+   paddleModel::ModelLock lock;
+   Error lockErr;
+   QVERIFY(!lock.acquire(unsafeDir, false, lockErr));
+   QCOMPARE(lockErr.code, QStringLiteral("ocr_model_unsafe"));
+   Error rmErr;
+   QVERIFY(!paddleModel::remove(unsafeDir, rmErr, nullptr, pack));
+   QCOMPARE(rmErr.code, QStringLiteral("ocr_model_unsafe"));
+  }
+
+  // Sol S4: remove() refuses when unexpected user files exist inside the model folder, preserving everything.
+  Error err;
+  QVERIFY(!paddleModel::remove(dir, err, nullptr, pack));
+  QCOMPARE(err.code, QStringLiteral("ocr_model_unsafe"));
+  QVERIFY(QFileInfo::exists(userPart));
+  QVERIFY(QFileInfo::exists(QDir(dir).filePath("det.onnx")));
+  QVERIFY(QFile::remove(userPart));
+
+  // Refuses to remove a symlinked directory, leaving target intact.
+  const auto linkedDir = root.filePath("symlink-target");
+  QCOMPARE(::symlink(QFile::encodeName(dir).constData(), QFile::encodeName(linkedDir).constData()), 0);
+  err = {};
+  QVERIFY(!paddleModel::remove(linkedDir, err, nullptr, pack));
+  QCOMPARE(err.code, QStringLiteral("ocr_model_unsafe"));
+  QVERIFY(QFileInfo::exists(QDir(dir).filePath("det.onnx")));
+
+  // Removes real directory cleanly when it contains only manifest-owned files.
+  bool existed = false;
+  err = {};
+  QVERIFY(paddleModel::remove(dir, err, &existed, pack));
+  QVERIFY(!err);
+  QVERIFY(existed);
+  QVERIFY(!QFileInfo::exists(dir));
+
+  // Removing already-absent directory succeeds with existed == false.
+  existed = true;
+  QVERIFY(paddleModel::remove(dir, err, &existed, pack));
+  QVERIFY(!err);
+  QVERIFY(!existed);
+ }
+};
+
+QTEST_GUILESS_MAIN(PaddleModelTest)
+#include "test_paddle_model.moc"

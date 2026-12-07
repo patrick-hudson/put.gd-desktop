@@ -4,6 +4,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QJsonDocument>
+#include "app/OcrModelService.h"
 #include "SettingsGuiFixture.h"
 class SettingsGui:public SettingsGuiFixture {
  Q_OBJECT
@@ -100,7 +101,7 @@ private slots:
   state["section"]="Nowhere";QVERIFY(!settings->restoreViewState(state));
   // Output openers land on Save & share; Reload from file… names each setting's page.
   window.showLocalCopySettings();QCOMPARE(settings->currentPage(),QString("Output"));settings->showPage("Capture");window.showCaptureSettings();QCOMPARE(settings->currentPage(),QString("Output"));
-  for(const auto& [path,page]:QList<QPair<QString,QString>>{{"/naming/mode","Output"},{"/archive/keepUploads","Output"},{"/captureDefaults/profileId","Output"},{"/actions/record/profileId","Output"},{"/actions/region/shortcut","Shortcuts"},{"/preferences/uploadClipboardBehavior","Output"},{"/preferences/quickRedactTerms","Text"},{"/preferences/sensitiveTextCheck","Text"},{"/preferences/textRecognitionLanguages","Text"},{"/preferences/captureStyle","Capture"},{"/preferences/scrollCaptureMaxHeight","Capture"},{"/preferences/recordingFrameRate","Capture"},{"/limits/maxFiles","Advanced"},{"/preferences/notifications","General"}})QCOMPARE(SettingsWindow::settingPage(path),page);
+  for(const auto& [path,page]:QList<QPair<QString,QString>>{{"/naming/mode","Output"},{"/archive/keepUploads","Output"},{"/captureDefaults/profileId","Output"},{"/actions/record/profileId","Output"},{"/actions/region/shortcut","Shortcuts"},{"/preferences/uploadClipboardBehavior","Output"},{"/preferences/quickRedactTerms","Text"},{"/preferences/sensitiveTextCheck","Text"},{"/preferences/textRecognitionLanguages","Text"},{"/preferences/textRecognitionEngine","Text"},{"/preferences/captureStyle","Capture"},{"/preferences/scrollCaptureMaxHeight","Capture"},{"/preferences/recordingFrameRate","Capture"},{"/limits/maxFiles","Advanced"},{"/preferences/notifications","General"}})QCOMPARE(SettingsWindow::settingPage(path),page);
  }
  // #2151: the kinds hide while the check is off and come back with their saved choices; Custom
  // file-name pattern hides under Random names and keeps its open state; the no-output warning and
@@ -441,6 +442,255 @@ private slots:
    QVERIFY(putgd::test::waitFor([&]{return conflictDone;},5000));
    QCOMPARE(conflictErr.code,QString("config_conflict"));
   }
+ }
+ // #2364: Recognition engine selection under Text & redaction keeps Tesseract as the
+ // untouched default, progressively discloses the PaddleOCR Model row (missing,
+ // ORT unavailable, downloading, ready), saves cleanly and warns on non-English languages.
+ void textRecognitionEngineToggleShowsModelRowAndLanguageNote(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();
+  auto* settings=window.settings();QVERIFY(settings->showPage("Text"));
+  auto* engine=window.findChild<QComboBox*>("textRecognitionEngine");
+  auto* modelRow=window.findChild<QWidget*>("paddleModelRow");
+  auto* status=window.findChild<QLabel*>("paddleModelStatus");
+  auto* action=window.findChild<QPushButton*>("paddleModelAction");
+  auto* progress=window.findChild<QProgressBar*>("paddleModelProgress");
+  auto* warning=window.findChild<QLabel*>("paddleModelWarning");
+  auto* langNote=window.findChild<QLabel*>("paddleLanguageNote");
+  QVERIFY(engine&&modelRow&&status&&action&&progress&&warning&&langNote);
+
+  // Untouched default: Tesseract selected, Paddle model row hidden, config clean & key omitted.
+  QCOMPARE(engine->currentData().toString(),QString("tesseract"));
+  PUTGD_TRY_VERIFY(!modelRow->isVisible());
+  QJsonObject state;PUTGD_TRY_VERIFY((state=settings->saveViewState(),!state.contains("stateError")));
+  QVERIFY(!state["dirty"].toBool());
+  QVERIFY(!service.document()["preferences"].toObject().contains("textRecognitionEngine"));
+
+  // Switch to PaddleOCR: saves "paddle", reveals Model row, view state remains valid.
+  engine->setCurrentIndex(engine->findData("paddle"));
+  PUTGD_TRY_COMPARE(service.document()["preferences"].toObject()["textRecognitionEngine"].toString(),QString("paddle"));
+  PUTGD_TRY_VERIFY(modelRow->isVisible());
+  PUTGD_TRY_VERIFY((state=settings->saveViewState(),!state.contains("stateError")));
+
+  // Helper to push a diagnostics.capabilities.text.paddle snapshot through UiSession.
+  const auto pushPaddle=[&](const QJsonObject& paddle){
+   auto diag=fixture.session.diagnostics();
+   auto caps=diag["capabilities"].toObject();
+   auto text=caps["text"].toObject();
+   text["engine"]="paddle";
+   text["paddle"]=paddle;
+   caps["text"]=text;
+   diag["capabilities"]=caps;
+   fixture.session.applySnapshot(QJsonObject{
+    {"settings",QJsonObject{{"document",service.document()},{"metadata",service.metadata()}}},
+    {"diagnostics",diag},
+   });
+  };
+
+  // State 1: ORT runtime missing -> warning visible, Download button disabled.
+  pushPaddle({
+   {"available",false},
+   {"ort",QJsonObject{{"available",false},{"error","ONNX Runtime not found"},{"hint","Install libonnxruntime"}}},
+   {"model",QJsonObject{{"state","missing"},{"installed",false},{"totalBytes",12687733}}},
+   {"download",QJsonObject{{"running",false},{"state","idle"}}},
+   {"pack",QJsonObject{{"name","PP-OCRv5 Mobile (English)"},{"totalBytes",12687733},{"languages",QJsonArray{"eng"}}}},
+  });
+  PUTGD_TRY_VERIFY(warning->isVisible());
+  QVERIFY(warning->text().contains("Install libonnxruntime"));
+  QVERIFY(!action->isEnabled());
+
+  // State 2: ORT available, model missing -> warning hidden, Download model enabled.
+  pushPaddle({
+   {"available",false},
+   {"ort",QJsonObject{{"available",true},{"version","1.21.0"}}},
+   {"model",QJsonObject{{"state","missing"},{"installed",false},{"totalBytes",12687733}}},
+   {"download",QJsonObject{{"running",false},{"state","idle"}}},
+   {"pack",QJsonObject{{"name","PP-OCRv5 Mobile (English)"},{"totalBytes",12687733},{"languages",QJsonArray{"eng"}}}},
+  });
+  PUTGD_TRY_VERIFY(!warning->isVisible());
+  QVERIFY(action->isEnabled());
+  QCOMPARE(action->text(),QString("Download model"));
+  QVERIFY(!progress->isVisible());
+
+  // State 3: Downloading -> progress bar visible, button offers Cancel.
+  pushPaddle({
+   {"available",false},
+   {"ort",QJsonObject{{"available",true},{"version","1.21.0"}}},
+   {"model",QJsonObject{{"state","missing"},{"installed",false},{"totalBytes",12687733}}},
+   {"download",QJsonObject{{"running",true},{"state","running"},{"phase","downloading"},{"bytes",6000000},{"total",12687733},{"file","rec.onnx"}}},
+   {"pack",QJsonObject{{"name","PP-OCRv5 Mobile (English)"},{"totalBytes",12687733},{"languages",QJsonArray{"eng"}}}},
+  });
+  PUTGD_TRY_VERIFY(progress->isVisible());
+  QCOMPARE(action->text(),QString("Cancel"));
+
+  // State 4: Ready -> progress bar hidden, Ready status + Delete model button.
+  pushPaddle({
+   {"available",true},
+   {"ort",QJsonObject{{"available",true},{"version","1.21.0"}}},
+   {"model",QJsonObject{{"state","installed"},{"installed",true},{"verified",true},{"bytes",12687733},{"totalBytes",12687733}}},
+   {"download",QJsonObject{{"running",false},{"state","idle"}}},
+   {"pack",QJsonObject{{"name","PP-OCRv5 Mobile (English)"},{"totalBytes",12687733},{"languages",QJsonArray{"eng"}}}},
+  });
+  PUTGD_TRY_VERIFY(!progress->isVisible());
+  QVERIFY(status->text().contains("Ready"));
+  QCOMPARE(action->text(),QString("Delete model"));
+
+  // Non-English language configured -> PaddleOCR English-only note appears.
+  auto doc=service.document();auto prefs=doc["preferences"].toObject();
+  prefs["textRecognitionLanguages"]=QJsonArray{"deu"};doc["preferences"]=prefs;
+  QVERIFY(service.save(doc,service.revision()));
+  fixture.session.refreshSnapshot();
+  PUTGD_TRY_VERIFY(langNote->isVisible());
+  QVERIFY(langNote->text().contains("English"));
+
+  // Sol S5: Automatic mode on a German desktop with German installed shows
+  // "Automatic: German (deu), then English (eng)" for Tesseract, but updates to
+  // "Automatic: English (eng)" and shows the non-English warning for PaddleOCR.
+  prefs.remove("textRecognitionLanguages");doc["preferences"]=prefs;
+  QVERIFY(service.save(doc,service.revision()));
+  {
+   auto diag=fixture.session.diagnostics();
+   auto caps=diag["capabilities"].toObject();
+   auto text=caps["text"].toObject();
+   text["languages"]=QJsonArray{
+    QJsonObject{{"id","deu"},{"kind","system"},{"bytes",1000}},
+    QJsonObject{{"id","eng"},{"kind","system"},{"bytes",1000}},
+   };
+   caps["text"]=text;
+   diag["capabilities"]=caps;
+   fixture.session.applySnapshot(QJsonObject{
+    {"settings",QJsonObject{{"document",service.document()},{"metadata",service.metadata()}}},
+    {"diagnostics",diag},
+   });
+  }
+  settings->setLocaleForTesting(QStringLiteral("de_DE"));
+  auto* firstLang=window.findChild<QComboBox*>("textRecognitionLanguage1");QVERIFY(firstLang);
+  // PaddleOCR active -> Automatic must say English only, and note must warn German isn't covered.
+  QCOMPARE(firstLang->itemText(0),QStringLiteral("Automatic: English (eng)"));
+  PUTGD_TRY_VERIFY(langNote->isVisible());
+  QVERIFY(langNote->text().contains("German"));
+  // Unmapped non-English locale (zu_ZA) must also warn instead of hiding the note.
+  settings->setLocaleForTesting(QStringLiteral("zu_ZA.UTF-8"));
+  QCOMPARE(firstLang->itemText(0),QStringLiteral("Automatic: English (eng)"));
+  PUTGD_TRY_VERIFY(langNote->isVisible());
+  QVERIFY(langNote->text().contains("Zulu"));
+  // Neutral C locale hides the non-English warning.
+  settings->setLocaleForTesting(QStringLiteral("C"));
+  PUTGD_TRY_VERIFY(!langNote->isVisible());
+  // Switch back to Tesseract on de_DE -> Automatic includes German and Paddle note hides.
+  settings->setLocaleForTesting(QStringLiteral("de_DE"));
+  engine->setCurrentIndex(engine->findData("tesseract"));
+  PUTGD_TRY_COMPARE(firstLang->itemText(0),QStringLiteral("Automatic: German (deu), then English (eng)"));
+  PUTGD_TRY_VERIFY(!langNote->isVisible());
+
+  // Sol S8: Navigating to Text & redaction through the visible Settings sidebar
+  // (QListWidget) triggers the bounded ORT recheck when ORT was previously missing.
+  auto* rail=window.findChild<QListWidget*>("settingsNavigation");QVERIFY(rail);
+  int generalRow=-1,textRow=-1;
+  for(int row=0;row<rail->count();++row){
+   const auto key=rail->item(row)->data(Qt::UserRole).toString();
+   if(key=="General")generalRow=row;
+   if(key=="Text")textRow=row;
+  }
+  QVERIFY(generalRow>=0&&textRow>=0);
+  rail->setCurrentRow(generalRow);
+  engine->setCurrentIndex(engine->findData("paddle"));
+  pushPaddle({
+   {"available",false},
+   {"ort",QJsonObject{{"available",false},{"error","ONNX Runtime not found"},{"hint","Install libonnxruntime"}}},
+   {"model",QJsonObject{{"state","missing"},{"installed",false},{"totalBytes",12687733}}},
+   {"download",QJsonObject{{"running",false},{"state","idle"}}},
+   {"pack",QJsonObject{{"name","PP-OCRv5 Mobile (English)"},{"totalBytes",12687733},{"languages",QJsonArray{"eng"}}}},
+  });
+  QVERIFY(!action->isEnabled());
+  // Now make the resident report ORT available on snapshot refresh after text.status.
+  fixture.server.setUiDiagnostics([&]{
+   auto diag=fixture.session.diagnostics();
+   auto caps=diag["capabilities"].toObject();
+   auto text=caps["text"].toObject();
+   text["engine"]="paddle";
+   text["paddle"]=QJsonObject{
+    {"available",false},
+    {"ort",QJsonObject{{"available",true},{"version","1.26.0"}}},
+    {"model",QJsonObject{{"state","missing"},{"installed",false},{"totalBytes",12687733}}},
+    {"download",QJsonObject{{"running",false},{"state","idle"}}},
+    {"pack",QJsonObject{{"name","PP-OCRv5 Mobile (English)"},{"totalBytes",12687733},{"languages",QJsonArray{"eng"}}}},
+   };
+   caps["text"]=text;
+   diag["capabilities"]=caps;
+   return diag;
+  });
+  // Select Text via the visible sidebar (not showPage) -> triggers text.status + refresh.
+  rail->setCurrentRow(textRow);
+  PUTGD_TRY_VERIFY(action->isEnabled());
+  QVERIFY(!warning->isVisible());
+
+  // Corrupt pack recovery (Sol Round 3 #5): when model state is "corrupt" (e.g. after
+  // atomic_exchange_unsupported instructs the user to delete before re-downloading),
+  // Settings offers BOTH Download model AND Delete model, and clicking Delete clears it.
+  auto* delCorrupt=window.findChild<QPushButton*>("paddleModelDelete");QVERIFY(delCorrupt);
+  QVERIFY(!delCorrupt->isVisible()); // hidden when model is missing
+  pushPaddle({
+   {"available",false},
+   {"ort",QJsonObject{{"available",true},{"version","1.26.0"}}},
+   {"model",QJsonObject{{"state","corrupt"},{"installed",false},{"totalBytes",12687733}}},
+   {"download",QJsonObject{{"running",false},{"state","failed"},{"error",QJsonObject{{"code","ocr_model_io"},{"message","Atomic pack replacement isn't supported on this filesystem; delete the existing model before re-downloading."}}}}},
+   {"pack",QJsonObject{{"name","PP-OCRv5 Mobile (English)"},{"totalBytes",12687733},{"languages",QJsonArray{"eng"}}}},
+  });
+  PUTGD_TRY_VERIFY(delCorrupt->isVisible());
+  QVERIFY(delCorrupt->isEnabled());
+  QCOMPARE(action->text(),QString("Download model"));
+  QVERIFY(action->isEnabled());
+  QVERIFY(warning->isVisible());
+  QVERIFY(warning->text().contains("delete the existing model"));
+  // Unsafe state hides Delete model (never encourages deleting an unsafe folder).
+  pushPaddle({
+   {"available",false},
+   {"ort",QJsonObject{{"available",true},{"version","1.26.0"}}},
+   {"model",QJsonObject{{"state","unsafe"},{"installed",false},{"totalBytes",12687733}}},
+   {"download",QJsonObject{{"running",false},{"state","idle"}}},
+   {"pack",QJsonObject{{"name","PP-OCRv5 Mobile (English)"},{"totalBytes",12687733},{"languages",QJsonArray{"eng"}}}},
+  });
+  PUTGD_TRY_VERIFY(!delCorrupt->isVisible());
+  // Back to corrupt with a real damaged pack on disk: clicking Delete model invokes
+  // text.deleteModel, removes the damaged directory on disk, and restores Download model.
+  const auto corruptDir=dir.filePath("models/paddleocr");
+  QVERIFY(QDir().mkpath(corruptDir));
+  {QFile f(QDir(corruptDir).filePath("det.onnx"));QVERIFY(f.open(QIODevice::WriteOnly));f.write("truncated");}
+  OcrModelService models(service,QStringLiteral("/bin/false"),{},corruptDir);
+  models.setOrtStatusForTesting(true,QStringLiteral("1.26.0"));
+  fixture.server.setOcrModelService(&models);
+  fixture.server.setUiDiagnostics([&]{
+   auto diag=fixture.session.diagnostics();
+   auto caps=diag["capabilities"].toObject();
+   auto text=caps["text"].toObject();
+   text["engine"]="paddle";
+   text["paddle"]=models.status(false);
+   caps["text"]=text;
+   diag["capabilities"]=caps;
+   return diag;
+  });
+  pushPaddle(models.status(false));
+  PUTGD_TRY_VERIFY(delCorrupt->isVisible()&&delCorrupt->isEnabled());
+  delCorrupt->click();
+  PUTGD_TRY_VERIFY(!QFileInfo::exists(corruptDir));
+  PUTGD_TRY_VERIFY(!delCorrupt->isVisible());
+  QVERIFY(action->isEnabled());
+  QCOMPARE(action->text(),QString("Download model"));
+
+  // Sol R4 #3: Empty existing model directory (state=="missing" with directoryExists==true)
+  // also exposes Delete model recovery so users on filesystems without atomic exchange
+  // can clear the empty folder before re-downloading.
+  QVERIFY(QDir().mkpath(corruptDir));
+  pushPaddle(models.status(false));
+  QCOMPARE(models.status(false)["model"].toObject()["state"].toString(),QStringLiteral("missing"));
+  QVERIFY(models.status(false)["model"].toObject()["directoryExists"].toBool());
+  PUTGD_TRY_VERIFY(delCorrupt->isVisible()&&delCorrupt->isEnabled());
+  delCorrupt->click();
+  PUTGD_TRY_VERIFY(!QFileInfo::exists(corruptDir));
+  PUTGD_TRY_VERIFY(!delCorrupt->isVisible());
+  QVERIFY(action->isEnabled());
+  fixture.server.setOcrModelService(nullptr);
  }
 };
 QTEST_MAIN(SettingsGui)

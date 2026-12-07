@@ -458,6 +458,47 @@ private slots:
   PUTGD_COMPARE_STEADY(text.layer().words().size(),qsizetype(0),200);
   QCOMPARE(text.identity(),quint64(0));QVERIFY(text.state()!="completed");QVERIFY(text.candidates().isEmpty());
  }
+ // #2364: EditorTextRecognition forwards the selected engine and model directory to
+ // every helper invocation (Copy text and Quick redact) and records the engine name.
+ void editorRecognitionForwardsPaddleEngineAndModelDirectory() {
+  textjob::Options seen;
+  editor::EditDocument doc(capture());EditorTextRecognition text(doc);
+  text.setEngine(QStringLiteral("paddle"),QStringLiteral("/tmp/synthetic-paddle-model"));
+  text.setRunner([&](const QImage&,const textjob::Options& opts,Error&,TextJob::Cancel){
+   seen=opts;auto r=found();r.languagesSkipped={QStringLiteral("deu")};return r;
+  });
+  text.start();PUTGD_TRY_VERIFY(done(text));
+  QCOMPARE(seen.engine,QStringLiteral("paddle"));
+  QCOMPARE(seen.modelDirectory,QStringLiteral("/tmp/synthetic-paddle-model"));
+  QCOMPARE(text.details()["engine"].toObject()["name"].toString(),QStringLiteral("paddle"));
+  QCOMPARE(text.languagesSkipped(),QStringList({QStringLiteral("deu")}));
+
+  // Sol S5: Automatic language mode on a non-English desktop locale passes
+  // {localeLang, "eng"} so PaddleEngine reports the uncovered locale in
+  // languagesSkipped and sensitive checks never report false-clean.
+  textjob::Options autoSeen;
+  editor::EditDocument doc2(capture());EditorTextRecognition autoText(doc2);
+  autoText.setEngine(QStringLiteral("paddle"),QStringLiteral("/tmp/synthetic-paddle-model"));
+  autoText.setLocaleForTesting(QStringLiteral("de_DE"));
+  autoText.setRunner([&](const QImage&,const textjob::Options& opts,Error&,TextJob::Cancel){
+   autoSeen=opts;auto r=found();r.languagesUsed={QStringLiteral("eng")};r.languagesSkipped={QStringLiteral("deu")};return r;
+  });
+  autoText.start();PUTGD_TRY_VERIFY(done(autoText));
+  QCOMPARE(autoSeen.languages,QStringList({QStringLiteral("deu"),QStringLiteral("eng")}));
+  QCOMPARE(autoText.languagesSkipped(),QStringList({QStringLiteral("deu")}));
+
+  // Unmapped non-English locale (zu_ZA) must NOT silently collapse to English-only.
+  textjob::Options unmappedSeen;
+  editor::EditDocument doc3(capture());EditorTextRecognition unmappedText(doc3);
+  unmappedText.setEngine(QStringLiteral("paddle"),QStringLiteral("/tmp/synthetic-paddle-model"));
+  unmappedText.setLocaleForTesting(QStringLiteral("zu_ZA.UTF-8"));
+  unmappedText.setRunner([&](const QImage&,const textjob::Options& opts,Error&,TextJob::Cancel){
+   unmappedSeen=opts;auto r=found();r.languagesUsed={QStringLiteral("eng")};r.languagesSkipped={QStringLiteral("und")};return r;
+  });
+  unmappedText.start();PUTGD_TRY_VERIFY(done(unmappedText));
+  QCOMPARE(unmappedSeen.languages,QStringList({QStringLiteral("und"),QStringLiteral("eng")}));
+  QCOMPARE(unmappedText.languagesSkipped(),QStringList({QStringLiteral("und")}));
+ }
 };
 QTEST_MAIN(EditorTextTest)
 #include "test_editor_text.moc"

@@ -8,6 +8,7 @@
 #include "core/QrImage.h"
 #include "core/TextJob.h"
 #include "app/FalseAlarmReports.h"
+#include "app/OcrModelService.h"
 #include "app/PageService.h"
 #include <QBuffer>
 #include <QDirIterator>
@@ -807,6 +808,49 @@ private slots:
   // The user's own files are untouched, and no covered copy is left behind.
   QVERIFY(blackShare(QImage(first),digits(0))<0.4);
   QVERIFY(QDir(f.dir.filePath("data/covered")).entryList(QDir::NoDotAndDotDot|QDir::AllEntries).isEmpty());
+ }
+ // #2364: With PaddleOCR selected, a missing model or an unsupported non-English
+ // language pauses the upload as an incomplete check (reason=unavailable or
+ // language_missing), never silently reporting clean and uploading unchecked.
+ void paddleUnavailableAndNonEnglishNeverReportClean(){
+  // Missing model -> incomplete check with reason=unavailable, upload paused (0 uploads).
+  {
+   Fixture f(page(card));PUTGD_TRY_VERIFY(f.operations->ready());
+   OcrModelService models(*f.settings,QStringLiteral("/bin/false"),{},f.dir.filePath("empty-models"));
+   models.setOrtStatusForTesting(true,QStringLiteral("1.21.0"));
+   f.operations->setOcrModelService(&models);
+   auto doc=f.settings->document();auto prefs=doc["preferences"].toObject();
+   prefs["textRecognitionEngine"]="paddle";doc["preferences"]=prefs;
+   QVERIFY(f.settings->save(doc,f.settings->revision()));
+   const auto id=f.start();QVERIFY(!id.isEmpty());
+   QVERIFY(f.reaches(id,"sensitive_text_found"));
+   const auto sensitive=f.inspect(id)["sensitive"].toObject();
+   QVERIFY(!sensitive["complete"].toBool());
+   QCOMPARE(sensitive["reason"].toString(),QString("unavailable"));
+   QCOMPARE(f.provider->uploads.load(),0);
+   QVERIFY(!call([&](JsonReply r){f.operations->decideSensitive(id,"cancel",r);}).error);
+   PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["state"].toString(),QString("cancelled"),20000);
+  }
+  // Non-English language configured with installed PaddleOCR model -> incomplete check
+  // with reason=language_missing, never clean. (Runs when PUTGD_PADDLE_MODEL_DIR is supplied.)
+  const auto modelDir=qEnvironmentVariable("PUTGD_PADDLE_MODEL_DIR");
+  if(!modelDir.isEmpty()){
+   Fixture f(page(card),true,false,{},QJsonArray{"deu"});PUTGD_TRY_VERIFY(f.operations->ready());
+   OcrModelService models(*f.settings,QStringLiteral("/bin/false"),{},modelDir);
+   models.setOrtStatusForTesting(true,QStringLiteral("1.21.0"));
+   f.operations->setOcrModelService(&models);
+   auto doc=f.settings->document();auto prefs=doc["preferences"].toObject();
+   prefs["textRecognitionEngine"]="paddle";doc["preferences"]=prefs;
+   QVERIFY(f.settings->save(doc,f.settings->revision()));
+   const auto id=f.start();QVERIFY(!id.isEmpty());
+   QVERIFY(f.reaches(id,"sensitive_text_found"));
+   const auto sensitive=f.inspect(id)["sensitive"].toObject();
+   QVERIFY(!sensitive["complete"].toBool());
+   QCOMPARE(sensitive["reason"].toString(),QString("language_missing"));
+   QCOMPARE(f.provider->uploads.load(),0);
+   QVERIFY(!call([&](JsonReply r){f.operations->decideSensitive(id,"cancel",r);}).error);
+   PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["state"].toString(),QString("cancelled"),20000);
+  }
  }
 };
 QTEST_MAIN(SensitiveCheckTest)

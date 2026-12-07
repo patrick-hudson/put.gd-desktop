@@ -81,10 +81,25 @@ void EditorTextRecognition::run() {
  restart_=false;jobRevision_=revision_;state_="recognizing";error_={};
  const auto base=doc_.base();const auto crop=doc_.crop();const auto redactions=doc_.redactionRects();
  textjob::Options options;options.words=true;options.candidates=true;options.allCores=allCores_;
- // The saved preference, else the locale's language and English; installed ones only.
- options.languages=textjob::defaultLanguages(languages_,QLocale::system().name(),textjob::installedLanguages(textjob::dataDirectories(QDir::homePath(),QCoreApplication::applicationDirPath())));
- // #1981: lines in another script may be read again in its language, unless a language was chosen.
- options.detectScript=languages_.isEmpty();
+ options.engine=engine_;options.modelDirectory=modelDirectory_;
+ const QString locale=localeOverride_.isEmpty()?QLocale::system().name():localeOverride_;
+ if(engine_==QLatin1String("paddle")){
+  // PaddleOCR PP-OCRv5 Mobile EN: pass configured languages verbatim; in
+  // Automatic mode on a non-English locale, request {localeLang, "eng"} so
+  // PaddleEngine reports the uncovered locale language in languagesSkipped and
+  // pre-upload sensitive checks never report a false-clean result (Sol S5).
+  if(!languages_.isEmpty()){
+   options.languages=languages_;
+  }else{
+   options.languages=textjob::paddleAutomaticLanguages(locale).languages;
+  }
+  options.detectScript=false;
+ }else{
+  // The saved preference, else the locale's language and English; installed ones only.
+  options.languages=textjob::defaultLanguages(languages_,locale,textjob::installedLanguages(textjob::dataDirectories(QDir::homePath(),QCoreApplication::applicationDirPath())));
+  // #1981: lines in another script may be read again in its language, unless a language was chosen.
+  options.detectScript=languages_.isEmpty();
+ }
  cancel_=std::make_shared<std::atomic_bool>(false);
  auto result=std::make_shared<TextResult>();auto error=std::make_shared<Error>();
  // #1941: each decoded code's secret kind (quickRedact::codeSecret), worked out here on the worker, by index.
@@ -121,7 +136,7 @@ void EditorTextRecognition::finished(quint64 revision,Error error,std::shared_pt
  editor::TextLayer::exclude(found,codes,redactions);editor::TextLayer::exclude(every,none,redactions);
  layer_.set(nextIdentity_++,std::move(found),std::move(codes));candidates_=std::move(every);truncated_=result->truncated;languagesSkipped_=result->languagesSkipped;detection_=textjob::detectionJson(*result);
  {QJsonArray used,skipped;for(const auto& language:result->languagesUsed)used.append(language);for(const auto& language:result->languagesSkipped)skipped.append(language);
-  QJsonObject engine{{"name","tesseract"},{"version",result->engineVersion},{"scale",result->engineScale},{"bands",result->engineBands},{"banded",result->banded}};
+  QJsonObject engine{{"name",engine_==QLatin1String("paddle")?QStringLiteral("paddle"):QStringLiteral("tesseract")},{"version",result->engineVersion},{"scale",result->engineScale},{"bands",result->engineBands},{"banded",result->banded}};
   details_={{"engine",engine},{"languagesUsed",used},{"languagesSkipped",skipped},{"detection",detection_},{"truncated",result->truncated},
    {"engineStartMs",double(result->engineStartMs)},{"recognizeMs",double(result->recognizeMs)},{"totalMs",double(result->totalMs)},
    {"cropOffset",QJsonArray{offset.x(),offset.y()}},{"candidates",double(candidates_.size())},{"codes",double(layer_.codes().size())}};}

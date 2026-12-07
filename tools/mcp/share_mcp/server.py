@@ -610,6 +610,28 @@ def create_server(adapter: CliAdapter) -> MCPServer:
         """Cancel a running text recognition (a selection in progress or the helper); returns its terminal state. Nothing is copied."""
         return await adapter.call('text.cancel', {'id': id}) if identifier(id) else invalid()
 
+    @server.tool(annotations=read)
+    async def get_text_status(verify: bool = False) -> Json:
+        """Inspect text recognition engine and PaddleOCR model status: selected engine (tesseract or paddle), Tesseract languages, ONNX Runtime availability and version, PaddleOCR PP-OCRv5 Mobile English model installation/verification state, and any active model download progress. Set verify=True to verify installed model file SHA-256 digests."""
+        if type(verify) is not bool:
+            return invalid()
+        return await adapter.call('text.status', {'verify': True} if verify else {})
+
+    @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=True))
+    async def download_text_model() -> Json:
+        """Start an explicit on-demand download of the pinned Apache-2.0 PaddleOCR PP-OCRv5 Mobile English model pack (~12 MB) into the user's put.gd data directory, verifying exact byte sizes and SHA-256 digests before atomic installation. Follow progress with get_text_status."""
+        return await adapter.call('text.downloadModel', {})
+
+    @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False))
+    async def cancel_text_model_download() -> Json:
+        """Cancel an active PaddleOCR model download and remove any temporary staging files."""
+        return await adapter.call('text.cancelModelDownload', {})
+
+    @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=False))
+    async def delete_text_model() -> Json:
+        """Delete the downloaded PaddleOCR model directory from this computer. Refused while a download or text recognition job is running."""
+        return await adapter.call('text.deleteModel', {})
+
     @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False))
     async def recognize_editor_text(id: str) -> Json:
         """Start text recognition for the open editor's current revision, as choosing its Copy text tool does. It reads the original image inside the crop with every Redact mark applied as opaque black; other marks are not included and Blur does not hide text from it. Follow with get_editor: its text member has state, the result identity, words, codes and selection."""

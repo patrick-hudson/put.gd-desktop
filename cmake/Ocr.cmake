@@ -59,6 +59,9 @@ target_link_libraries(putgd_ocr_engine PUBLIC putgd_ocr_logic PRIVATE PkgConfig:
 target_compile_definitions(putgd_ocr_engine PRIVATE "PUTGD_INSTALL_LIBDIR=\"${CMAKE_INSTALL_LIBDIR}\"")
 add_executable(putgd-ocr src/ocr/main.cpp)
 target_link_libraries(putgd-ocr PRIVATE putgd_ocr_engine putgd_ocr_emoji_data putgd_text_child Qt6::Core)
+if(BUILD_TESTING)
+  target_compile_definitions(putgd-ocr PRIVATE PUTGD_ENABLE_UNVERIFIED_TEST_MODEL=1)
+endif()
 # Some distributions' tesseract.pc lists libcurl and libarchive among its own
 # Libs; the helper needs neither directly.
 target_link_options(putgd-ocr PRIVATE "LINKER:--as-needed")

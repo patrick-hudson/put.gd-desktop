@@ -1,4 +1,5 @@
 #include <cstring>
+#include "OcrModelDownload.h"
 #include "UpdateCheck.h"
 #include "UpdateInstall.h"
 #include "EncryptCommands.h"
@@ -68,6 +69,7 @@ int main(int argc,char** argv) {
  if(argc==2&&std::strcmp(argv[1],"--version-json")==0){
   std::printf("%s\n",putgd::buildManifestJson());return 0;
  }
+ if(putgd::isOcrModelDownloadMode(argc,argv))return putgd::runOcrModelDownloadMode(argc,argv);
  if(putgd::isInstallMode(argc,argv))return putgd::runInstallMode(argc,argv);
  if(putgd::isUpdateMode(argc,argv))return putgd::runUpdateMode(argc,argv);
  // Encrypted links (#2079): the resident's encrypting helper, and open, upload and the Test probe.

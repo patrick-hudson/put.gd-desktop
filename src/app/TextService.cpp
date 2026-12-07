@@ -1,5 +1,7 @@
 #include "TextService.h"
+#include "OcrModelService.h"
 #include "core/BuildInfo.h"
+#include "core/PaddleModel.h"
 #include "editor/QuickRedact.h"
 #include <QCoreApplication>
 #include <QDir>
@@ -59,8 +61,72 @@ TextService::TextService(Host host,QObject* parent):QObject(parent),host_(std::m
 }
 TextService::~TextService(){shutdown();}
 void TextService::setBackend(std::unique_ptr<TextBackend> backend){if(!active()&&backend)backend_=std::move(backend);}
-QJsonObject TextService::capabilities(const QHash<QString,Error>& sourceErrors) const {
- auto report=backend_->capabilities();const bool available=report["available"].toBool();QJsonObject perSource;
+QJsonObject TextService::capabilities(const QHash<QString,Error>& sourceErrors,const QJsonObject& paddleOverride) const {
+ auto report=backend_->capabilities();
+ const QString selectedEngine=host_.settings?host_.settings().textRecognitionEngine:QStringLiteral("tesseract");
+ const QString baseErrorCode=report["error"].toObject()["code"].toString();
+ const bool commonFailure=!report["available"].toBool()&&(baseErrorCode=="text_helper_missing"||baseErrorCode=="helper_sandbox_unavailable");
+
+ QJsonObject tesseract{{"available",report["available"].toBool()}};
+ if(!report["available"].toBool()&&report.contains("error"))tesseract["error"]=report["error"];
+
+ QJsonObject paddle;
+ if(!paddleOverride.isEmpty()){
+  paddle=paddleOverride;
+ }else if(ocrModels_){
+  paddle=ocrModels_->status(false);
+ }else{
+  const auto modelStatus=paddleModel::inspect(paddleModel::defaultDirectory(),false);
+  const bool ortOk=paddleModel::ortLibraryPresent();
+  paddle=QJsonObject{
+   {"engine",selectedEngine},
+   {"available",ortOk&&modelStatus.installed},
+   {"pack",paddleModel::defaultPack().toJson()},
+   {"ort",QJsonObject{{"available",ortOk},{"probed",false},{"hint",paddleModel::ortInstallHint()}}},
+   {"model",modelStatus.toJson()},
+   {"download",QJsonObject{{"state","idle"},{"running",false},{"bytes",0},{"total",double(modelStatus.totalBytes)}}},
+  };
+ }
+ if(commonFailure){
+  paddle["available"]=false;
+  paddle["error"]=report["error"];
+ }else if(!paddle["available"].toBool()){
+  const bool ortOk=paddle["ort"].toObject()["available"].toBool();
+  const QString modelState=paddle["model"].toObject()["state"].toString();
+  Error paddleError;
+  if(!ortOk){
+   paddleError={QStringLiteral("engine_unavailable"),
+    QStringLiteral("PaddleOCR needs ONNX Runtime. ")+paddleModel::ortInstallHint()+QStringLiteral(" Or switch to Tesseract."),
+    {{QStringLiteral("engine"),QStringLiteral("paddle")},{QStringLiteral("reason"),QStringLiteral("ort_missing")}}};
+  }else if(modelState==QLatin1String("unsafe")){
+   paddleError={QStringLiteral("engine_unavailable"),
+    QStringLiteral("The PaddleOCR model folder failed safety checks. Check ~/.local/share/putgd/models/paddleocr, or switch to Tesseract."),
+    {{QStringLiteral("engine"),QStringLiteral("paddle")},{QStringLiteral("reason"),QStringLiteral("model_unsafe")}}};
+  }else if(modelState==QLatin1String("corrupt")){
+   paddleError={QStringLiteral("engine_unavailable"),
+    QStringLiteral("The PaddleOCR model files are incomplete or damaged. Download them again in Settings → Text & redaction, or switch to Tesseract."),
+    {{QStringLiteral("engine"),QStringLiteral("paddle")},{QStringLiteral("reason"),QStringLiteral("model_corrupt")}}};
+  }else{
+   paddleError={QStringLiteral("engine_unavailable"),
+    QStringLiteral("PaddleOCR model is not downloaded. Download it in Settings → Text & redaction, or switch to Tesseract."),
+    {{QStringLiteral("engine"),QStringLiteral("paddle")},{QStringLiteral("reason"),QStringLiteral("model_missing")}}};
+  }
+  paddle["error"]=paddleError.toJson();
+ }else{
+  paddle.remove("error");
+ }
+
+ report["engine"]=selectedEngine;
+ report["tesseract"]=tesseract;
+ report["paddle"]=paddle;
+ if(selectedEngine==QLatin1String("paddle")&&!commonFailure){
+  const bool paddleReady=paddle["available"].toBool();
+  report["available"]=paddleReady;
+  if(paddleReady)report.remove("error");
+  else report["error"]=paddle["error"];
+ }
+
+ const bool available=report["available"].toBool();QJsonObject perSource;
  for(const auto& source:sources()){
   QJsonObject entry{{"available",available&&!sourceErrors.contains(source)}};
   if(sourceErrors.contains(source))entry["error"]=sourceErrors.value(source).toJson();
@@ -73,15 +139,30 @@ void TextService::recognize(Request request,JsonReply reply){
  if(!sources().contains(request.source)||!request.acquire||(!request.languages.isEmpty()&&!textjob::validLanguages(request.languages))){reply({"invalid_request","Invalid text recognition parameters",{}},{});return;}
  // Nothing queues: a second press hears that the first is still running.
  if(active()){reply(textjob::failure("text_busy"),{});return;}
- const auto report=backend_->capabilities();
+ const auto report=capabilities();
  if(!report["available"].toBool()){const auto error=report["error"].toObject();reply({error["code"].toString("engine_unavailable"),error["message"].toString(),error["details"].toObject()},{});return;}
- // A language a caller names has to be installed; one from Settings may be skipped.
+ const QString selectedEngine=report["engine"].toString("tesseract");
+ // A language a caller names has to be supported by the selected engine; one from Settings may be skipped.
  if(!request.languages.isEmpty()){
-  const auto installed=backend_->languages();
-  for(const auto& language:std::as_const(request.languages))if(std::none_of(installed.begin(),installed.end(),[&](const textjob::Language& entry){return entry.id==language;})){reply(textjob::failure("language_unavailable",language),{});return;}
+  if(selectedEngine==QLatin1String("paddle")){
+   for(const auto& language:std::as_const(request.languages)){
+    if(language!=QLatin1String("eng")){
+     auto err=textjob::failure("language_unavailable",language);
+     err.message=QStringLiteral("PaddleOCR's English model pack does not support this language. Switch to Tesseract for other languages.");
+     err.details[QStringLiteral("engine")]=QStringLiteral("paddle");
+     reply(err,{});return;
+    }
+   }
+  }else{
+   const auto installed=backend_->languages();
+   for(const auto& language:std::as_const(request.languages))if(std::none_of(installed.begin(),installed.end(),[&](const textjob::Language& entry){return entry.id==language;})){reply(textjob::failure("language_unavailable",language),{});return;}
+  }
  }
  Operation op;op.action=Settings::textActionName();
  if(auto error=host_.accept(op,{request.interactive,request.copy})){reply(error,{});return;}
+ // Pin the validated engine onto the accepted operation snapshot so changing
+ // settings during interactive/delayed acquisition cannot swap engines (Sol S7).
+ op.settings.textRecognitionEngine=selectedEngine;
  // A kept result lasts until the next recognition is accepted.
  dropCache();
  op.phase="accepted";op.copyStatus=request.copy?"pending":"not_requested";
@@ -142,11 +223,29 @@ void TextService::acquired(const QString& id,Error error,Load load){
  QPointer<TextService> guard(this);
  // Recognition never starts before the journal says so.
  advance(id,OperationState::Recognizing,[guard,id,load]{
-  textjob::Options options;options.words=guard->request_.keepResult;options.languagesRequired=!guard->request_.languages.isEmpty();options.allCores=guard->host_.settings().unhingedMode;
-  options.languages=options.languagesRequired?guard->request_.languages
-   :textjob::defaultLanguages(guard->host_.settings().textRecognitionLanguages,guard->host_.locale?guard->host_.locale():QLocale::system().name(),guard->backend_->languages());
-  // #1981: a page in another script may be read again in its language, unless someone chose the languages.
-  options.detectScript=!options.languagesRequired&&guard->host_.settings().textRecognitionLanguages.isEmpty();
+  // Use the settings snapshot accepted for this operation (Sol S7).
+  const auto& settingsSnapshot=guard->op_.settings;
+  const QString locale=guard->host_.locale?guard->host_.locale():QLocale::system().name();
+  textjob::Options options;options.words=guard->request_.keepResult;options.languagesRequired=!guard->request_.languages.isEmpty();options.allCores=settingsSnapshot.unhingedMode;
+  options.engine=settingsSnapshot.textRecognitionEngine;
+  if(options.engine==QLatin1String("paddle")){
+   options.modelDirectory=guard->ocrModels_?guard->ocrModels_->modelDirectory():paddleModel::defaultDirectory();
+   if(options.languagesRequired){
+    options.languages=guard->request_.languages;
+   }else if(!settingsSnapshot.textRecognitionLanguages.isEmpty()){
+    options.languages=settingsSnapshot.textRecognitionLanguages;
+   }else{
+    // Shared Automatic-mode policy distinguishing English/C/POSIX from mapped
+    // and unmapped non-English locales (Sol S5).
+    options.languages=textjob::paddleAutomaticLanguages(locale).languages;
+   }
+   options.detectScript=false;
+  }else{
+   options.languages=options.languagesRequired?guard->request_.languages
+    :textjob::defaultLanguages(settingsSnapshot.textRecognitionLanguages,locale,guard->backend_->languages());
+   // #1981: a page in another script may be read again in its language, unless someone chose the languages.
+   options.detectScript=!options.languagesRequired&&settingsSnapshot.textRecognitionLanguages.isEmpty();
+  }
   auto result=std::make_shared<TextResult>();auto failure=std::make_shared<Error>();
   guard->host_.background([backend=guard->backend_,load,options,result,failure,cancel=guard->cancel_]{
    auto pixels=load(*failure);if(*failure)return;

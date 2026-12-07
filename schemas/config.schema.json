@@ -1440,6 +1440,12 @@
           },
           "description": "Custom colors recently picked in the editor, most recent first. Written by put.gd."
         },
+        "textRecognitionEngine": {
+          "type": "string",
+          "enum": ["tesseract", "paddle"],
+          "default": "tesseract",
+          "description": "Text recognition engine for Copy text, Quick redact and the sensitive-text check (#2364). tesseract (built-in default) or paddle (PP-OCRv5 Mobile English, downloaded on demand)."
+        },
         "textRecognitionLanguages": {
           "type": "array",
           "minItems": 1,

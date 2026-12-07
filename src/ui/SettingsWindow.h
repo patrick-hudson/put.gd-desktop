@@ -43,6 +43,8 @@ public:
  static QString pageName(const QString& key);
  // The key of the page that shows the setting at this configuration path.
  static QString settingPage(const QString& path);
+ // Test-only locale override (e.g. "de_DE") for Automatic language display tests (Sol S5).
+ void setLocaleForTesting(QString locale) {localeOverride_=std::move(locale);showTextLanguages();}
  QString currentPage()const;
  bool showPage(const QString& key);
  // ui.settingsPage: show a page, or read one's cards and their visible rows as a user sees them.
@@ -315,9 +317,21 @@ private:
  // force: ask now (the page was just shown, or the device choice changed); otherwise at most every
  // recordingInputsEveryMs and only while the page is showing, because each ask starts the recording helper.
  void refreshRecordingInputs(bool force=false);
- // Settings → Text & redaction → Text recognition (#1428): the installed languages from
- // the resident's capabilities, the saved choice, and why recognition is off.
+ // Settings → Text & redaction → Text recognition (#1428, #2364): the recognition engine,
+ // optional PaddleOCR model download/delete controls, installed languages and status.
  void showTextLanguages();
+ void showTextEngineStatus();
+ void maybeRecheckOrtOnTextPage();
+ QFormLayout* textForm_=nullptr;
+ QComboBox* textEngine_=nullptr;
+ QWidget* paddleModelRow_=nullptr;
+ QLabel *paddleModelStatus_=nullptr,*paddleModelWarning_=nullptr,*paddleLanguageNote_=nullptr;
+ QPushButton *paddleModelAction_=nullptr,*paddleModelDelete_=nullptr;
+ QProgressBar* paddleModelProgress_=nullptr;
+ QString paddleTransientNotice_;
+ bool ortRecheckInFlight_=false;
+ bool paddleDownloadStarting_=false;
+ QString localeOverride_;
  QList<QComboBox*> textLanguages_;QLabel* textRecognitionStatus_=nullptr;QJsonObject textCapabilities_;
  // #1618: Quick redact's saved words (one per line) and regular expressions (one per line).
  QPlainTextEdit *quickRedactTerms_=nullptr,*quickRedactPatterns_=nullptr;

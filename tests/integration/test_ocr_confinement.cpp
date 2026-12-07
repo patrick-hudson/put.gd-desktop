@@ -18,6 +18,7 @@
 #include <QTest>
 #include <cerrno>
 #include <csignal>
+#include <fcntl.h>
 #include <unistd.h>
 
 namespace {
@@ -194,6 +195,20 @@ private slots:
   const QString modelDir=home_.filePath(QStringLiteral("paddle-helper-models"));
   QVERIFY(putgd::ocr::testmodels::writeSyntheticModelDir(modelDir));
 
+  // Sol R4 #2: the shared reader lock retained across confinement is strictly O_RDONLY.
+  {
+   QString canonical;
+   int lockFd=-1;
+   const int dirFd=putgd::ocr::openSafeModelDirectory(modelDir,canonical,&lockFd);
+   QVERIFY(dirFd>=0);
+   QVERIFY(lockFd>=0);
+   QCOMPARE(::fcntl(lockFd,F_GETFL)&O_ACCMODE,O_RDONLY);
+   QCOMPARE(::write(lockFd,"x",1),ssize_t(-1));
+   QCOMPARE(errno,EBADF);
+   ::close(dirFd);
+   ::close(lockFd);
+  }
+
   // Real putgd-ocr --engine paddle --model-dir ... via TextJob (sealed memfd + Landlock + seccomp + rlimits).
   const QString helper=qEnvironmentVariable("PUTGD_OCR_HELPER");
   QVERIFY2(QFileInfo(helper).isExecutable(),qPrintable(helper));
@@ -206,10 +221,24 @@ private slots:
    painter.fillRect(QRect(52,40,16,24),QColor(10,10,180));
    painter.fillRect(QRect(68,40,16,24),QColor(10,10,10));
   }
+  // Production putgd-ocr enforces the pinned manifest by default: synthetic/unpinned
+  // model files are rejected fail-closed with engine_unavailable (Sol S1).
   {
    putgd::TextJob job(helper);
    job.setEngine(QStringLiteral("paddle"));
    job.setModelDirectory(modelDir);
+   putgd::TextJob::Options opts;
+   opts.languages={QStringLiteral("eng")};
+   putgd::Error error;
+   (void)job.recognize(img,opts,error);
+   QCOMPARE(error.code,QStringLiteral("engine_unavailable"));
+  }
+  // With the test-only synthetic seam, confined putgd-ocr runs the synthetic model end-to-end.
+  {
+   putgd::TextJob job(helper);
+   job.setEngine(QStringLiteral("paddle"));
+   job.setModelDirectory(modelDir);
+   job.setAllowUnverifiedModelForTesting(true);
    putgd::TextJob::Options opts;
    opts.languages={QStringLiteral("eng")};
    opts.words=true;
