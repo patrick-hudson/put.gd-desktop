@@ -97,7 +97,7 @@ void OcrModelService::finishOrtProbe(bool available, QString version, QString er
  ortAvailable_ = available;
  ortVersion_ = std::move(version);
  ortError_ = std::move(error);
- lastOrtProbe_.restart();
+ lastOrtProbe_.start();
  if (changedState) emit changed();
  const auto waiters = std::exchange(ortProbeWaiters_, {});
  for (const auto& fn : waiters) {
@@ -260,12 +260,19 @@ void OcrModelService::inspectStatus(bool verifyHashes, JsonReply reply) {
   auto result = std::make_shared<paddleModel::Status>();
   const QString dir = modelDir_;
   const auto pack = pack_;
+  const quint64 gen = verificationGeneration_;
   QPointer<OcrModelService> guard(this);
   background_(
       [dir, pack, result] { *result = paddleModel::inspect(dir, true, pack); },
-      [guard, result, reply = std::move(reply)] {
+      [guard, gen, result, reply = std::move(reply)] {
        if (!guard) {
         reply({QStringLiteral("cancelled"), QStringLiteral("put.gd is shutting down"), {}}, {});
+        return;
+       }
+       // Ignore stale verification completions that started before a newer
+       // install, repair, delete, pack change, or model-directory change.
+       if (guard->verificationGeneration_ != gen) {
+        reply({}, guard->status(false));
         return;
        }
        const bool hadCorrupt = !guard->corruptFileStamps_.isEmpty();
@@ -412,6 +419,7 @@ void OcrModelService::finishDownload(const QByteArray& lastLine, const Error& fa
   download_[QStringLiteral("error")] = error.toJson();
   logging::warning(logApp(), "PaddleOCR model download failed", {{QStringLiteral("code"), error.code}});
  } else {
+  ++verificationGeneration_;
   const auto postInstall = paddleModel::inspect(modelDir_, true, pack_);
   recordVerification(postInstall);
   download_[QStringLiteral("state")] = QStringLiteral("installed");
@@ -458,6 +466,7 @@ void OcrModelService::removeModel(JsonReply reply) {
   reply(error, {});
   return;
  }
+ ++verificationGeneration_;
  verifiedStamps_.clear();
  corruptFileStamps_.clear();
  download_ = QJsonObject{};

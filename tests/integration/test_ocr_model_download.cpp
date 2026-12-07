@@ -129,7 +129,7 @@ paddleModel::Pack makePack(const QString& baseUrl,
  return pack;
 }
 
-bool hasStagingResidue(const QString& dir) {
+bool hasStagingResidueIn(const QString& dir) {
  const QDir d(dir);
  if (!d.exists()) return false;
  for (const auto& entry : d.entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot)) {
@@ -137,6 +137,10 @@ bool hasStagingResidue(const QString& dir) {
    return true;
  }
  return false;
+}
+
+bool hasStagingResidue(const QString& dir) {
+ return hasStagingResidueIn(dir) || hasStagingResidueIn(QFileInfo(dir).dir().path());
 }
 
 void writeExecutableScript(const QString& path, const QByteArray& body) {
@@ -610,9 +614,101 @@ private slots:
    releaser->wait();
    delete releaser;
    QCOMPARE(recSeen, recV1);
-   QVERIFY2(!swapErr, qPrintable(swapErr.code + ": " + swapErr.message));
-   QVERIFY(paddleModel::inspect(target, true, packV2).verified);
-   QVERIFY(!hasStagingResidue(root.filePath("models")));
+   // On filesystems without RENAME_EXCHANGE support, verify v1 stays intact
+   // and continue to independent tests below; fail on any other error.
+   const bool exchangeSupported = !(swapErr && swapErr.details["reason"].toString() == QLatin1String("atomic_exchange_unsupported"));
+   if (exchangeSupported) {
+    QVERIFY2(!swapErr, qPrintable(swapErr.code + ": " + swapErr.message));
+    QVERIFY(paddleModel::inspect(target, true, packV2).verified);
+   } else {
+    QVERIFY(paddleModel::inspect(target, true, packV1).verified);
+   }
+   QVERIFY(!hasStagingResidue(target));
+
+   // Sol R4 #1: paddleModel::inspect() participates in the shared reader fence:
+   // while an exclusive reader fence is held, inspect(false) respects the fence
+   // cleanly instead of reading unfenced; and concurrent inspect(true) during a
+   // real atomic replacement sees either complete verified pack, never corrupt.
+   {
+    paddleModel::ModelLock fenceLock;
+    Error flErr;
+    QVERIFY2(fenceLock.acquire(target, false, flErr), qPrintable(flErr.code));
+    QVERIFY2(fenceLock.acquireReaderFence(flErr, 500), qPrintable(flErr.code));
+    const auto blocked = paddleModel::inspect(target, false, exchangeSupported ? packV2 : packV1);
+    QCOMPARE(blocked.state, QStringLiteral("unsafe"));
+    QCOMPARE(blocked.error, QStringLiteral("reader_lock_busy"));
+    fenceLock.release();
+   }
+   if (exchangeSupported) {
+    // Concurrent inspect(true) loop across a live v2 -> v1 atomic replacement.
+    server.files["/det.onnx"] = detV1;
+    server.files["/rec.onnx"] = recV1;
+    OcrModelDownloadOptions backOpts = opts;
+    backOpts.pack = packV1;
+    std::atomic_bool doneSwap{false};
+    std::atomic_bool sawBad{false};
+    std::atomic_int inspectCount{0};
+    QThread* inspector = QThread::create([&] {
+     while (!doneSwap.load()) {
+      const auto s1 = paddleModel::inspect(target, true, packV1);
+      const auto s2 = paddleModel::inspect(target, true, packV2);
+      if (!(s1.verified || s2.verified)) sawBad.store(true);
+      inspectCount.fetch_add(1);
+     }
+    });
+    inspector->start();
+    Error backErr;
+    (void)downloadOcrModel(backOpts, {}, backErr);
+    doneSwap.store(true);
+    inspector->wait();
+    delete inspector;
+    QVERIFY2(!backErr, qPrintable(backErr.code + ": " + backErr.message));
+    QVERIFY(inspectCount.load() > 0);
+    QVERIFY2(!sawBad.load(), "Concurrent inspect(true) observed an inconsistent pack during atomic replacement");
+    server.files["/det.onnx"] = detV2;
+    server.files["/rec.onnx"] = recV2;
+   }
+  }
+
+  // Sol R4 #3: Empty existing model directory reports directoryExists=true,
+  // fails atomic replacement when exchange is unsupported, and recovers cleanly
+  // after paddleModel::remove() clears it.
+  {
+   const auto emptyTarget = root.filePath("models/empty-recovery");
+   QVERIFY(QDir().mkpath(emptyTarget));
+   const auto emptySt = paddleModel::inspect(emptyTarget, false, packV2);
+   QCOMPARE(emptySt.state, QStringLiteral("missing"));
+   QVERIFY(emptySt.directoryExists);
+   OcrModelDownloadOptions emptyOpts = opts;
+   emptyOpts.modelDirectory = emptyTarget;
+   emptyOpts.failExchangeForTesting = true;
+   Error emptyErr;
+   (void)downloadOcrModel(emptyOpts, {}, emptyErr);
+   QCOMPARE(emptyErr.code, QStringLiteral("ocr_model_io"));
+   QCOMPARE(emptyErr.details["reason"].toString(), QStringLiteral("atomic_exchange_unsupported"));
+   bool removedEmpty = false;
+   Error rmErr;
+   QVERIFY2(paddleModel::remove(emptyTarget, rmErr, &removedEmpty, packV2), qPrintable(rmErr.code));
+   QVERIFY(removedEmpty);
+   QVERIFY(!paddleModel::inspect(emptyTarget, false, packV2).directoryExists);
+   emptyOpts.failExchangeForTesting = false;
+   emptyErr = {};
+   (void)downloadOcrModel(emptyOpts, {}, emptyErr);
+   QVERIFY2(!emptyErr, qPrintable(emptyErr.code + ": " + emptyErr.message));
+   QVERIFY(paddleModel::inspect(emptyTarget, true, packV2).verified);
+  }
+
+  // Independent fixture for lock, ownership, negative-cache, and ORT tests so
+  // they run even on filesystems that do not support RENAME_EXCHANGE.
+  const auto freshTarget = root.filePath("models/fresh-pack");
+  OcrModelDownloadOptions freshOpts = opts;
+  freshOpts.modelDirectory = freshTarget;
+  freshOpts.pack = packV2;
+  {
+   Error freshErr;
+   (void)downloadOcrModel(freshOpts, {}, freshErr);
+   QVERIFY2(!freshErr, qPrintable(freshErr.code + ": " + freshErr.message));
+   QVERIFY(paddleModel::inspect(freshTarget, true, packV2).verified);
   }
 
   // S3: Holding cross-process ModelLock blocks overlapping download with ocr_model_busy
@@ -620,8 +716,8 @@ private slots:
   {
    paddleModel::ModelLock activeLock;
    Error lockErr;
-   QVERIFY2(activeLock.acquire(target, true, lockErr), qPrintable(lockErr.code));
-   const auto activeStage = root.filePath(QStringLiteral("models/") + QString::fromLatin1(paddleModel::stagingPrefix) + "paddleocr-0123456789ab");
+   QVERIFY2(activeLock.acquire(freshTarget, true, lockErr), qPrintable(lockErr.code));
+   const auto activeStage = root.filePath(QStringLiteral("models/") + QString::fromLatin1(paddleModel::stagingPrefix) + "fresh-pack-0123456789ab");
    QVERIFY(QDir().mkpath(activeStage));
    {
     QFile s(QDir(activeStage).filePath(QString::fromLatin1(paddleModel::ownerSentinel)));
@@ -634,13 +730,13 @@ private slots:
     f.write("active");
    }
    Error busyErr;
-   (void)downloadOcrModel(opts, {}, busyErr);
+   (void)downloadOcrModel(freshOpts, {}, busyErr);
    QCOMPARE(busyErr.code, QStringLiteral("ocr_model_busy"));
-   paddleModel::cleanStaleStaging(target, packV2);
+   paddleModel::cleanStaleStaging(freshTarget, packV2);
    QVERIFY(QFileInfo::exists(activeStage));
    activeLock.release();
    // Once lock is released, marked 12-hex stale staging is cleaned cleanly.
-   paddleModel::cleanStaleStaging(target, packV2);
+   paddleModel::cleanStaleStaging(freshTarget, packV2);
    QVERIFY(!QFileInfo::exists(activeStage));
   }
 
@@ -658,14 +754,14 @@ private slots:
   }
 
   // S4: Unexpected user file inside target dir causes downloadOcrModel to refuse without overwriting.
-  const auto userFile = QDir(target).filePath("my-notes.txt");
+  const auto userFile = QDir(freshTarget).filePath("my-notes.txt");
   {
    QFile f(userFile);
    QVERIFY(f.open(QIODevice::WriteOnly));
    f.write("precious");
   }
   err = {};
-  (void)downloadOcrModel(opts, {}, err);
+  (void)downloadOcrModel(freshOpts, {}, err);
   QCOMPARE(err.code, QStringLiteral("ocr_model_unsafe"));
   QVERIFY(QFileInfo::exists(userFile));
   QVERIFY(QFile::remove(userFile));
@@ -673,14 +769,14 @@ private slots:
   // S1: Same-size tamper on disk immediately clears OcrModelService verified:true even on non-hashing status(false).
   SettingsService settings(root.filePath("config.json"), [](auto, auto) { return Error{}; });
   QVERIFY(settings.save(Settings::defaults(), {}));
-  OcrModelService svc(settings, QStringLiteral("/bin/false"), {}, target);
+  OcrModelService svc(settings, QStringLiteral("/bin/false"), {}, freshTarget);
   svc.setPack(packV2);
   svc.setOrtStatusForTesting(true, QStringLiteral("1.21.0"));
   QVERIFY(svc.status(true)["model"].toObject()["verified"].toBool());
   QVERIFY(svc.status(false)["model"].toObject()["verified"].toBool());
   // Flip one byte at identical file size -> ctime/mtime change invalidates stamp immediately.
   {
-   QFile f(QDir(target).filePath("det.onnx"));
+   QFile f(QDir(freshTarget).filePath("det.onnx"));
    QVERIFY(f.open(QIODevice::ReadWrite));
    QByteArray data = f.readAll();
    data[0] = char(data[0] ^ 0x42);
@@ -694,24 +790,25 @@ private slots:
   // verification result against per-file stamps even if an UNRELATED valid file
   // (LICENSE) is modified or replaced.
   {
-   const auto licTmp = QDir(target).filePath("LICENSE.new");
+   const auto licTmp = QDir(freshTarget).filePath("LICENSE.new");
    {
     QFile lf(licTmp);
     QVERIFY(lf.open(QIODevice::WriteOnly | QIODevice::Truncate));
     QCOMPARE(lf.write(lic), lic.size());
    }
-   QCOMPARE(::rename(QFile::encodeName(licTmp).constData(), QFile::encodeName(QDir(target).filePath("LICENSE")).constData()), 0);
+   QCOMPARE(::rename(QFile::encodeName(licTmp).constData(), QFile::encodeName(QDir(freshTarget).filePath("LICENSE")).constData()), 0);
    const auto afterCorrupt = svc.status(false);
    QCOMPARE(afterCorrupt["model"].toObject()["state"].toString(), QStringLiteral("corrupt"));
    QVERIFY(!afterCorrupt["model"].toObject()["installed"].toBool());
    QVERIFY(!afterCorrupt["available"].toBool());
    QVERIFY(afterCorrupt["model"].toObject()["invalidFiles"].toArray().contains(QStringLiteral("det.onnx")));
   }
-  // Repairing the pack via downloadOcrModel atomically replaces the directory
-  // (new inodes/stamps), clearing the negative cache cleanly.
+  // Repairing the pack (delete + re-download, which also works without RENAME_EXCHANGE)
+  // gives new inodes/stamps and clears the negative cache cleanly.
   {
-   Error repairErr;
-   (void)downloadOcrModel(opts, {}, repairErr);
+   Error rmErr, repairErr;
+   QVERIFY2(paddleModel::remove(freshTarget, rmErr, nullptr, packV2), qPrintable(rmErr.code));
+   (void)downloadOcrModel(freshOpts, {}, repairErr);
    QVERIFY2(!repairErr, qPrintable(repairErr.code + ": " + repairErr.message));
   }
   QCOMPARE(svc.status(false)["model"].toObject()["state"].toString(), QStringLiteral("installed"));

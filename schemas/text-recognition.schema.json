@@ -390,6 +390,7 @@
         "state": {"enum": ["missing", "installed", "corrupt", "unsafe"]},
         "installed": {"type": "boolean"},
         "verified": {"type": "boolean"},
+        "directoryExists": {"type": "boolean"},
         "bytes": {"type": "integer", "minimum": 0},
         "totalBytes": {"type": "integer", "minimum": 0},
         "missingFiles": {"type": "array", "items": {"type": "string"}},

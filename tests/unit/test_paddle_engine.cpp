@@ -16,6 +16,8 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <cmath>
+#include <cerrno>
+#include <fcntl.h>
 #include <limits>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -458,6 +460,10 @@ private slots:
   const int openedFd = openSafeModelDirectory(realDir, canonicalOut, &readerLockFd);
   QVERIFY(openedFd >= 0);
   QVERIFY(readerLockFd >= 0);
+  // Sol R4 #2: helper must retain ONLY a strictly read-only descriptor for the lock.
+  QCOMPARE(::fcntl(readerLockFd, F_GETFL) & O_ACCMODE, O_RDONLY);
+  QCOMPARE(::write(readerLockFd, "x", 1), ssize_t(-1));
+  QCOMPARE(errno, EBADF);
   ::close(openedFd);
   ::close(readerLockFd);
   QCOMPARE(canonicalOut, QFileInfo(realDir).canonicalFilePath());

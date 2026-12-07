@@ -165,6 +165,11 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
  const QByteArray leafEncoded = QFile::encodeName(lock.leafName());
  const QString canonicalDir = lock.canonicalParent() + QLatin1Char('/') + lock.leafName();
 
+ // Clean only abandoned, sentinel-authenticated staging directories while
+ // holding the exclusive lock (BEFORE validating target contents so a marked
+ // legacy stage inside the target folder does not cause a spurious unsafe error).
+ paddleModel::cleanStaleStagingLocked(lock, pack);
+
  // Reject unsafe pre-existing leaf before doing network work (symlink,
  // non-directory, bad ownership, or unexpected user files — Sol S4).
  {
@@ -188,9 +193,6 @@ QJsonObject downloadOcrModel(const OcrModelDownloadOptions& options,
    return {};
   }
  }
-
- // Clean only abandoned staging directories while holding the exclusive lock.
- paddleModel::cleanStaleStagingLocked(lock, pack);
 
  const QByteArray stageName = QByteArray(paddleModel::stagingPrefix) +
                               leafEncoded + '-' +

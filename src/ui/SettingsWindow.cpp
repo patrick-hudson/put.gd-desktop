@@ -2177,10 +2177,11 @@ void SettingsWindow::showTextEngineStatus(){
  const bool installed=model["installed"].toBool();
  const QString dlState=download["state"].toString(QStringLiteral("idle"));
 
- const bool canDeleteCorrupt=!running&&!paddleDownloadStarting_&&!installed&&modelState==QLatin1String("corrupt");
+ const bool hasRemovableDir=model["directoryExists"].toBool()||modelState==QLatin1String("corrupt");
+ const bool canDeleteForRecovery=!running&&!paddleDownloadStarting_&&!installed&&modelState!=QLatin1String("unsafe")&&hasRemovableDir;
  if(paddleModelDelete_){
-  paddleModelDelete_->setVisible(canDeleteCorrupt);
-  paddleModelDelete_->setEnabled(canDeleteCorrupt);
+  paddleModelDelete_->setVisible(canDeleteForRecovery);
+  paddleModelDelete_->setEnabled(canDeleteForRecovery);
  }
  if(paddleDownloadStarting_&&!running){
   paddleModelStatus_->setText(QStringLiteral("Starting download…"));
@@ -2256,19 +2257,18 @@ void SettingsWindow::showTextEngineStatus(){
  paddleModelWarning_->setText(warning);
  paddleModelWarning_->setVisible(!warning.isEmpty());
 
+ const bool automaticMode=textLanguages_.isEmpty()||textLanguages_.first()->currentData().toString().isEmpty();
  QStringList nonEnglish;
- bool anyExplicit=false;
- for(auto* combo:std::as_const(textLanguages_)){
-  const QString id=combo->currentData().toString();
-  if(!id.isEmpty()){
-   anyExplicit=true;
-   if(id!=QLatin1String("eng"))nonEnglish.append(combo->currentText());
+ if(!automaticMode){
+  for(auto* combo:std::as_const(textLanguages_)){
+   const QString id=combo->currentData().toString();
+   if(!id.isEmpty()&&id!=QLatin1String("eng"))nonEnglish.append(combo->currentText());
   }
  }
  if(isPaddle&&!nonEnglish.isEmpty()){
   paddleLanguageNote_->setText(QStringLiteral("PaddleOCR uses the English model pack (PP-OCRv5 Mobile English). Other languages chosen below (%1) aren't covered; switch to Tesseract for multi-language recognition.").arg(nonEnglish.join(QStringLiteral(", "))));
   paddleLanguageNote_->show();
- }else if(isPaddle&&!anyExplicit){
+ }else if(isPaddle&&automaticMode){
   const QString locale=localeOverride_.isEmpty()?QLocale::system().name():localeOverride_;
   const auto autoLang=textjob::paddleAutomaticLanguages(locale);
   if(autoLang.nonEnglishLocale){

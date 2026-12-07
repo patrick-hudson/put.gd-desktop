@@ -182,7 +182,7 @@ TextResult TextJob::recognize(QImage image,const Options& options,Error& error,C
   error=childError;
   if(effectiveEngine==QLatin1String("paddle")){
    if(error.code==QLatin1String("engine_unavailable")){
-    const auto status=paddleModel::inspect(effectiveModelDir,false);
+    const auto status=paddleModel::inspect(effectiveModelDir,true);
     error.details[QStringLiteral("engine")]=QStringLiteral("paddle");
     if(!status.installed){
      error.details[QStringLiteral("reason")]=status.state==QLatin1String("missing")?QStringLiteral("model_missing"):status.state==QLatin1String("unsafe")?QStringLiteral("model_unsafe"):QStringLiteral("model_corrupt");

@@ -109,11 +109,21 @@ private slots:
   const auto pack = syntheticPack();
   const auto dir = root.filePath("models/paddleocr");
 
-  // Missing directory.
+  // Missing directory (absent on disk).
   const auto missing = paddleModel::inspect(dir, true, pack);
   QCOMPARE(missing.state, QStringLiteral("missing"));
   QVERIFY(!missing.installed);
+  QVERIFY(!missing.directoryExists);
   QCOMPARE(missing.missingFiles.size(), 4);
+
+  // Sol R4 #3: Existing empty directory is distinguished from an absent directory
+  // via directoryExists=true so Settings can offer Delete recovery when needed.
+  QVERIFY(QDir().mkpath(dir));
+  const auto emptyDir = paddleModel::inspect(dir, false, pack);
+  QCOMPARE(emptyDir.state, QStringLiteral("missing"));
+  QVERIFY(!emptyDir.installed);
+  QVERIFY(emptyDir.directoryExists);
+  QCOMPARE(emptyDir.missingFiles.size(), 4);
 
   // Valid installation: both quick (size) and verified (SHA-256) pass.
   writeSyntheticFiles(dir);

@@ -14,6 +14,7 @@
 #include <cerrno>
 #include <climits>
 #include <cstring>
+#include <vector>
 #ifdef Q_OS_LINUX
 #include <dirent.h>
 #include <fcntl.h>
@@ -61,10 +62,32 @@ struct Home {
  QString written, real;
 };
 
+bool lookupPasswd(uid_t uid, QString& outName, QString& outDir, gid_t& outGid) {
+ long bufLen = ::sysconf(_SC_GETPW_R_SIZE_MAX);
+ if (bufLen < 1024 || bufLen > 65536) bufLen = 4096;
+ std::vector<char> buf(static_cast<size_t>(bufLen));
+ struct passwd pwd{};
+ struct passwd* res = nullptr;
+ while (true) {
+  const int rc = ::getpwuid_r(uid, &pwd, buf.data(), buf.size(), &res);
+  if (rc == ERANGE && buf.size() < 1048576) {
+   buf.resize(buf.size() * 2);
+   continue;
+  }
+  if (rc != 0 || !res) return false;
+  outName = res->pw_name ? QString::fromLocal8Bit(res->pw_name) : QString();
+  outDir = res->pw_dir ? QFile::decodeName(res->pw_dir) : QString();
+  outGid = res->pw_gid;
+  return true;
+ }
+}
+
 Home homeDirectory() {
  Home home;
- if (const auto* user = ::getpwuid(::getuid()); user && user->pw_dir && *user->pw_dir) {
-  home.written = trimmedPath(QFile::decodeName(user->pw_dir));
+ QString userName, pwDir;
+ gid_t pwGid = 0;
+ if (lookupPasswd(::getuid(), userName, pwDir, pwGid) && !pwDir.isEmpty()) {
+  home.written = trimmedPath(pwDir);
   home.real = trimmedPath(resolvedPath(home.written));
  }
  return home;
@@ -102,11 +125,25 @@ bool normalizeWalkPath(const QString& directory, QString& normPath, QString& wal
 
 bool isUserPrivateGroup(gid_t gid) {
  if (gid != ::getegid()) return false;
- const struct group* gr = ::getgrgid(gid);
- if (!gr || !gr->gr_name) return false;
+ long bufLen = ::sysconf(_SC_GETGR_R_SIZE_MAX);
+ if (bufLen < 1024 || bufLen > 65536) bufLen = 4096;
+ std::vector<char> buf(static_cast<size_t>(bufLen));
+ struct group grp{};
+ struct group* gr = nullptr;
+ while (true) {
+  const int rc = ::getgrgid_r(gid, &grp, buf.data(), buf.size(), &gr);
+  if (rc == ERANGE && buf.size() < 1048576) {
+   buf.resize(buf.size() * 2);
+   continue;
+  }
+  if (rc != 0 || !gr || !gr->gr_name) return false;
+  break;
+ }
  if (gr->gr_mem && gr->gr_mem[0] != nullptr) return false;
- const struct passwd* pw = ::getpwuid(::geteuid());
- return pw && pw->pw_gid == gid && pw->pw_name && std::strcmp(gr->gr_name, pw->pw_name) == 0;
+ QString userName, pwDir;
+ gid_t pwGid = 0;
+ if (!lookupPasswd(::geteuid(), userName, pwDir, pwGid) || pwGid != gid || userName.isEmpty()) return false;
+ return QString::fromLocal8Bit(gr->gr_name) == userName;
 }
 
 bool ownedAndPrivate(const struct stat& st) {
@@ -219,7 +256,16 @@ bool removeOwnedPackDirAt(int parentFd, const QString& dirName, const Pack& pack
   return false;
  }
  ::rewinddir(dir);
- while (struct dirent* entry = ::readdir(dir)) {
+ while (true) {
+  errno = 0;
+  struct dirent* entry = ::readdir(dir);
+  if (!entry) {
+   if (errno != 0) {
+    ::closedir(dir);
+    return false;
+   }
+   break;
+  }
   const char* name = entry->d_name;
   if (std::strcmp(name, ".") == 0 || std::strcmp(name, "..") == 0) continue;
   const QString qname = QFile::decodeName(name);
@@ -416,6 +462,7 @@ QJsonObject Status::toJson() const {
      {QStringLiteral("state"), state},
      {QStringLiteral("installed"), installed},
      {QStringLiteral("verified"), verified},
+     {QStringLiteral("directoryExists"), directoryExists},
      {QStringLiteral("bytes"), double(bytes)},
      {QStringLiteral("totalBytes"), double(totalBytes)},
      {QStringLiteral("missingFiles"), missingArray},
@@ -738,7 +785,16 @@ bool directoryHasOnlyPackFiles(int dirFd, const Pack& pack, QString* unexpected)
   return false;
  }
  ::rewinddir(dir);
- while (struct dirent* entry = ::readdir(dir)) {
+ while (true) {
+  errno = 0;
+  struct dirent* entry = ::readdir(dir);
+  if (!entry) {
+   if (errno != 0) {
+    ::closedir(dir);
+    return false;
+   }
+   break;
+  }
   const char* name = entry->d_name;
   if (std::strcmp(name, ".") == 0 || std::strcmp(name, "..") == 0) continue;
   const QString qname = QFile::decodeName(name);
@@ -769,20 +825,115 @@ Status inspect(const QString& directory, bool verifyHashes, const Pack& pack) {
  for (const auto& f : pack.files) out.missingFiles.append(f.fileName);
  return out;
 #else
- bool missing = false;
- QString reason;
- QString canonical;
- ScopedFd dirFd(openSafeDirectory(directory, canonical, &missing, &reason));
- if (dirFd.fd < 0) {
-  if (missing) {
+ QString parentDir, leaf, splitReason;
+ if (!splitParentAndLeaf(directory, parentDir, leaf, &splitReason)) {
+  out.state = QStringLiteral("unsafe");
+  out.error = splitReason.isEmpty() ? QStringLiteral("invalid_path") : splitReason;
+  return out;
+ }
+ bool missingParent = false;
+ QString parentReason, canonicalParent;
+ ScopedFd parentFd(openSafeDirectoryImpl(parentDir, canonicalParent, true, false, &missingParent, &parentReason));
+ if (parentFd.fd < 0) {
+  if (missingParent) {
    out.state = QStringLiteral("missing");
    for (const auto& f : pack.files) out.missingFiles.append(f.fileName);
   } else {
    out.state = QStringLiteral("unsafe");
-   out.error = reason.isEmpty() ? QStringLiteral("unsafe_directory") : reason;
+   out.error = parentReason.isEmpty() ? QStringLiteral("unsafe_parent_directory") : parentReason;
   }
   return out;
  }
+
+ // Sol R4 #1: participate in the shared reader fence (`LOCK_SH` on a read-only
+ // descriptor to `<parent>/.putgd-<leaf>.read.lock`) so concurrent atomic pack
+ // replacement never unlinks files out from under an in-progress inspection.
+ ScopedFd readLockFd;
+ {
+  const QByteArray lockName = QByteArrayLiteral(".putgd-") + QFile::encodeName(leaf) + QByteArrayLiteral(".read.lock");
+  ScopedFd rfd(::openat(parentFd.fd, lockName.constData(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
+  if (rfd.fd < 0 && errno == ENOENT) {
+   ScopedFd created(::openat(parentFd.fd, lockName.constData(), O_CREAT | O_EXCL | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600));
+   created.reset();
+   rfd.reset(::openat(parentFd.fd, lockName.constData(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW));
+  }
+  if (rfd.fd >= 0) {
+   struct stat lst{};
+   if (::fstat(rfd.fd, &lst) != 0 || !S_ISREG(lst.st_mode) || !ownedAndPrivate(lst)) {
+    out.state = QStringLiteral("unsafe");
+    out.error = QStringLiteral("unsafe_reader_lock");
+    return out;
+   }
+   bool locked = false;
+   if (verifyHashes) {
+    int rc = -1;
+    do { rc = ::flock(rfd.fd, LOCK_SH); } while (rc != 0 && errno == EINTR);
+    locked = (rc == 0);
+   } else {
+    const QDeadlineTimer deadline(250);
+    while (true) {
+     if (::flock(rfd.fd, LOCK_SH | LOCK_NB) == 0) {
+      locked = true;
+      break;
+     }
+     if (errno == EINTR) continue;
+     if (errno != EWOULDBLOCK && errno != EAGAIN) break;
+     if (deadline.hasExpired()) break;
+     QThread::msleep(5);
+    }
+   }
+   if (!locked) {
+    out.state = QStringLiteral("unsafe");
+    out.error = QStringLiteral("reader_lock_busy");
+    return out;
+   }
+   struct stat cur{};
+   if (::fstatat(parentFd.fd, lockName.constData(), &cur, AT_SYMLINK_NOFOLLOW) != 0 ||
+       cur.st_dev != lst.st_dev || cur.st_ino != lst.st_ino) {
+    ::flock(rfd.fd, LOCK_UN);
+    out.state = QStringLiteral("unsafe");
+    out.error = QStringLiteral("reader_lock_changed");
+    return out;
+   }
+   readLockFd.reset(rfd.release());
+  } else if (errno == ELOOP) {
+   out.state = QStringLiteral("unsafe");
+   out.error = QStringLiteral("unsafe_reader_lock");
+   return out;
+  } else if (errno != EROFS && errno != EACCES && errno != ENOENT) {
+   out.state = QStringLiteral("unsafe");
+   out.error = QStringLiteral("reader_lock_failed");
+   return out;
+  }
+ }
+
+ const QByteArray leafEncoded = QFile::encodeName(leaf);
+ ScopedFd dirFd(::openat(parentFd.fd, leafEncoded.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+ if (dirFd.fd < 0) {
+  if (errno == ENOENT) {
+   out.state = QStringLiteral("missing");
+   for (const auto& f : pack.files) out.missingFiles.append(f.fileName);
+  } else if (errno == ELOOP || errno == ENOTDIR) {
+   out.state = QStringLiteral("unsafe");
+   out.error = QStringLiteral("symlink_or_not_directory");
+  } else {
+   out.state = QStringLiteral("unsafe");
+   out.error = QStringLiteral("open_failed");
+  }
+  return out;
+ }
+ {
+  QString normPath, walkPath, canonicalLeaf;
+  QStringList walkParts;
+  Home home;
+  if (!normalizeWalkPath(directory, normPath, walkPath, walkParts, home) ||
+      !verifyFdPath(dirFd.fd, walkPath, normPath, home, canonicalLeaf, true)) {
+   out.state = QStringLiteral("unsafe");
+   out.error = QStringLiteral("unsafe_directory");
+   return out;
+  }
+ }
+ out.directoryExists = true;
 
  qint64 presentBytes = 0;
  bool allVerified = verifyHashes;

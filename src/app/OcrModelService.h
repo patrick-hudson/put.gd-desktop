@@ -61,8 +61,8 @@ public:
 
  // Test seams.
  void setProgram(QString program, QStringList prefix = {}) { cliProgram_ = std::move(program); prefix_ = std::move(prefix); }
- void setModelDirectory(QString directory) { modelDir_ = std::move(directory); verifiedStamps_.clear(); }
- void setPack(paddleModel::Pack pack) { pack_ = std::move(pack); verifiedStamps_.clear(); }
+ void setModelDirectory(QString directory) { modelDir_ = std::move(directory); ++verificationGeneration_; verifiedStamps_.clear(); corruptFileStamps_.clear(); }
+ void setPack(paddleModel::Pack pack) { pack_ = std::move(pack); ++verificationGeneration_; verifiedStamps_.clear(); corruptFileStamps_.clear(); }
  void setOrtStatusForTesting(bool available, QString version = {}, QString error = {});
 
 signals:
@@ -100,6 +100,7 @@ private:
  bool cancelling_ = false;
  QList<JsonReply> cancelReplies_;
  QJsonObject download_;
+ quint64 verificationGeneration_ = 0;
  mutable QList<paddleModel::FileStamp> verifiedStamps_;
  mutable QHash<QString, paddleModel::FileStamp> corruptFileStamps_;
 

@@ -18,6 +18,7 @@
 #include <QTest>
 #include <cerrno>
 #include <csignal>
+#include <fcntl.h>
 #include <unistd.h>
 
 namespace {
@@ -193,6 +194,20 @@ private slots:
   QVERIFY(home_.isValid());
   const QString modelDir=home_.filePath(QStringLiteral("paddle-helper-models"));
   QVERIFY(putgd::ocr::testmodels::writeSyntheticModelDir(modelDir));
+
+  // Sol R4 #2: the shared reader lock retained across confinement is strictly O_RDONLY.
+  {
+   QString canonical;
+   int lockFd=-1;
+   const int dirFd=putgd::ocr::openSafeModelDirectory(modelDir,canonical,&lockFd);
+   QVERIFY(dirFd>=0);
+   QVERIFY(lockFd>=0);
+   QCOMPARE(::fcntl(lockFd,F_GETFL)&O_ACCMODE,O_RDONLY);
+   QCOMPARE(::write(lockFd,"x",1),ssize_t(-1));
+   QCOMPARE(errno,EBADF);
+   ::close(dirFd);
+   ::close(lockFd);
+  }
 
   // Real putgd-ocr --engine paddle --model-dir ... via TextJob (sealed memfd + Landlock + seccomp + rlimits).
   const QString helper=qEnvironmentVariable("PUTGD_OCR_HELPER");

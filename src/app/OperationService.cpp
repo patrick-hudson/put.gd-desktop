@@ -1503,7 +1503,7 @@ void OperationService::setOcrModelService(OcrModelService* models) {
   models->setBusy([owner]()->QString{
    if(!owner)return {};
    if(owner->text_&&owner->text_->active())return QStringLiteral("Text recognition is currently running. Wait for it to finish before deleting the model.");
-   if(owner->editor_||!owner->checkingId_.isEmpty())return QStringLiteral("An image editor or sensitive-text check is active. Finish it before deleting the model.");
+   if(owner->editor_||!owner->checkingId_.isEmpty()||!owner->checkSessions_.isEmpty())return QStringLiteral("An image editor or sensitive-text check is active. Finish it before deleting the model.");
    return {};
   });
   models->setBackground([owner](std::function<void()> work,std::function<void()> done){

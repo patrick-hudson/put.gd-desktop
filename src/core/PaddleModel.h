@@ -48,6 +48,7 @@ struct Status {
  QString state = QStringLiteral("missing");
  bool installed = false;
  bool verified = false;
+ bool directoryExists = false;
  qint64 bytes = 0;
  qint64 totalBytes = 0;
  QStringList missingFiles;

@@ -677,6 +677,19 @@ private slots:
   PUTGD_TRY_VERIFY(!delCorrupt->isVisible());
   QVERIFY(action->isEnabled());
   QCOMPARE(action->text(),QString("Download model"));
+
+  // Sol R4 #3: Empty existing model directory (state=="missing" with directoryExists==true)
+  // also exposes Delete model recovery so users on filesystems without atomic exchange
+  // can clear the empty folder before re-downloading.
+  QVERIFY(QDir().mkpath(corruptDir));
+  pushPaddle(models.status(false));
+  QCOMPARE(models.status(false)["model"].toObject()["state"].toString(),QStringLiteral("missing"));
+  QVERIFY(models.status(false)["model"].toObject()["directoryExists"].toBool());
+  PUTGD_TRY_VERIFY(delCorrupt->isVisible()&&delCorrupt->isEnabled());
+  delCorrupt->click();
+  PUTGD_TRY_VERIFY(!QFileInfo::exists(corruptDir));
+  PUTGD_TRY_VERIFY(!delCorrupt->isVisible());
+  QVERIFY(action->isEnabled());
   fixture.server.setOcrModelService(nullptr);
  }
 };

@@ -270,11 +270,30 @@ QStringList safeLanguageDirectories(const QStringList& directories){
 }
 static bool isUserPrivateGroup(gid_t gid){
  if(gid!=::getegid())return false;
- const struct group* gr=::getgrgid(gid);
- if(!gr||!gr->gr_name)return false;
+ long grLen=::sysconf(_SC_GETGR_R_SIZE_MAX);
+ if(grLen<1024||grLen>65536)grLen=4096;
+ std::vector<char> grBuf(static_cast<size_t>(grLen));
+ struct group grp{};
+ struct group* gr=nullptr;
+ while(true){
+  const int rc=::getgrgid_r(gid,&grp,grBuf.data(),grBuf.size(),&gr);
+  if(rc==ERANGE&&grBuf.size()<1048576){grBuf.resize(grBuf.size()*2);continue;}
+  if(rc!=0||!gr||!gr->gr_name)return false;
+  break;
+ }
  if(gr->gr_mem&&gr->gr_mem[0]!=nullptr)return false;
- const struct passwd* pw=::getpwuid(::geteuid());
- return pw&&pw->pw_gid==gid&&pw->pw_name&&std::strcmp(gr->gr_name,pw->pw_name)==0;
+ long pwLen=::sysconf(_SC_GETPW_R_SIZE_MAX);
+ if(pwLen<1024||pwLen>65536)pwLen=4096;
+ std::vector<char> pwBuf(static_cast<size_t>(pwLen));
+ struct passwd pwd{};
+ struct passwd* pw=nullptr;
+ while(true){
+  const int rc=::getpwuid_r(::geteuid(),&pwd,pwBuf.data(),pwBuf.size(),&pw);
+  if(rc==ERANGE&&pwBuf.size()<1048576){pwBuf.resize(pwBuf.size()*2);continue;}
+  if(rc!=0||!pw||!pw->pw_name)return false;
+  break;
+ }
+ return pw->pw_gid==gid&&std::strcmp(gr->gr_name,pw->pw_name)==0;
 }
 static bool ownedAndPrivate(const struct stat& st){
  if(st.st_uid!=::geteuid())return false;
@@ -304,6 +323,8 @@ int openSafeModelDirectory(const QString& directory,QString& canonicalPath,int* 
  const auto walkParts=walkPath.split(QLatin1Char('/'),Qt::SkipEmptyParts);
  if(walkParts.size()<2||walkParts.contains(QLatin1String(".."))||walkParts.contains(QLatin1String(".")))return -1;
  walkPath=QLatin1Char('/')+walkParts.join(QLatin1Char('/'));
+ const QString parentWalkPath=QLatin1Char('/')+walkParts.mid(0,walkParts.size()-1).join(QLatin1Char('/'));
+ if(coversHome(parentWalkPath,home))return -1;
 
  int fd=::open("/",O_RDONLY|O_DIRECTORY|O_CLOEXEC);
  if(fd<0)return -1;
@@ -329,8 +350,12 @@ int openSafeModelDirectory(const QString& directory,QString& canonicalPath,int* 
    if(readerLockFd){
     const QByteArray leafEncoded=QFile::encodeName(walkParts.last());
     const QByteArray lockName=QByteArrayLiteral(".putgd-")+leafEncoded+QByteArrayLiteral(".read.lock");
-    lockFd=::openat(fd,lockName.constData(),O_CREAT|O_RDWR|O_CLOEXEC|O_NOFOLLOW,0600);
-    if(lockFd<0&&(errno==EROFS||errno==EACCES)){
+    // Sol R4 #2: retain ONLY a read-only descriptor for the shared lock so the
+    // confined OCR helper holds zero writable filesystem descriptors.
+    lockFd=::openat(fd,lockName.constData(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
+    if(lockFd<0&&errno==ENOENT){
+     const int created=::openat(fd,lockName.constData(),O_CREAT|O_EXCL|O_RDWR|O_CLOEXEC|O_NOFOLLOW,0600);
+     if(created>=0)::close(created);
      lockFd=::openat(fd,lockName.constData(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
     }
     if(lockFd<0)return fail();
