@@ -43,12 +43,10 @@ CPES = {
     'tesseract': ('tesseract-ocr:tesseract_ocr', 'tesseract_project:tesseract'),
     'leptonica': ('leptonica:leptonica',),
     'onnxruntime': ('microsoft:onnx_runtime',),
-    'protobuf': ('google:protobuf',),
+    'protobuf': ('google:protobuf', 'google:protobuf-cpp'),
     'flatbuffers': ('google:flatbuffers',),
-    'onnx': ('onnx:onnx',),
-    're2': ('google:re2',),
-    'nlohmann-json': ('nlohmann:json',),
-    'abseil-cpp': ('abseil:abseil',),
+    'onnx': ('onnx:onnx', 'linuxfoundation:onnx'),
+    'abseil-cpp': ('abseil:common_libraries',),
     # No verified NVD product for ZXing-cpp or tessdata_fast; retain their
     # package identity and exact upstream commit rather than inventing a CPE.
     'qt': ('qt:qt',), 'ffmpeg': ('ffmpeg:ffmpeg',),

@@ -112,16 +112,8 @@ class Components(unittest.TestCase):
         self.assertEqual(found['aws-sdk-cpp']['version'], '1.11.907')
 
     def test_native_and_appimage_onnxruntime_record_embedded_dependencies_with_cpes(self):
-        ort_lock = {'repository': 'https://salsa.debian.org/deeplearning-team/onnxruntime.git',
-                    'release': '1.23.2', 'commit': '9' * 40,
-                    'embedded': [
-                        {'name': 'protobuf', 'version': '21.12', 'license': 'BSD-3-Clause',
-                         'repository': 'https://github.com/protocolbuffers/protobuf',
-                         'depsKey': 'protobuf', 'sha1': 'a' * 40},
-                        {'name': 'flatbuffers', 'version': '23.5.26', 'license': 'Apache-2.0',
-                         'repository': 'https://github.com/google/flatbuffers',
-                         'depsKey': 'flatbuffers', 'sha1': 'b' * 40},
-                    ]}
+        repo_lock = json.loads((Path(__file__).resolve().parents[2] / 'cmake/dependency-lock.json').read_text())
+        ort_lock = repo_lock['onnxRuntime']
         lock = {**LOCK, 'onnxRuntime': ort_lock}
         (self.root / 'usr/share/putgd/dependency-lock.json').write_text(json.dumps(lock))
         self.assertNotIn('onnxruntime', self.by_name(sbom.native_components(self.root)))
@@ -130,13 +122,16 @@ class Components(unittest.TestCase):
         self.assertIn('onnxruntime', native_found)
         self.assertEqual(native_found['onnxruntime']['version'], '1.23.2')
         self.assertEqual(native_found['onnxruntime']['cpe'], 'cpe:2.3:a:microsoft:onnx_runtime:1.23.2:*:*:*:*:*:*:*')
-        self.assertEqual(properties(native_found['onnxruntime'])['putgd:commit'], '9' * 40)
+        self.assertEqual(properties(native_found['onnxruntime'])['putgd:commit'], ort_lock['commit'])
         self.assertIn('protobuf', native_found)
-        self.assertEqual(native_found['protobuf']['version'], '21.12')
-        self.assertEqual(native_found['protobuf']['cpe'], 'cpe:2.3:a:google:protobuf:21.12:*:*:*:*:*:*:*')
+        self.assertEqual(native_found['protobuf']['version'], '3.21.12')
+        self.assertEqual(native_found['protobuf']['cpe'], 'cpe:2.3:a:google:protobuf:3.21.12:*:*:*:*:*:*:*')
         self.assertEqual(properties(native_found['protobuf'])['putgd:embeddedIn'], 'onnxruntime')
-        self.assertIn('flatbuffers', native_found)
+        self.assertEqual(native_found['abseil-cpp']['cpe'], 'cpe:2.3:a:abseil:common_libraries:20250512.0:*:*:*:*:*:*:*')
+        self.assertEqual(native_found['onnx']['cpe'], 'cpe:2.3:a:onnx:onnx:1.18.0:*:*:*:*:*:*:*')
         self.assertEqual(native_found['flatbuffers']['cpe'], 'cpe:2.3:a:google:flatbuffers:23.5.26:*:*:*:*:*:*:*')
+        self.assertNotIn('cpe', native_found['re2'])
+        self.assertNotIn('cpe', native_found['nlohmann-json'])
 
         inv = copy.deepcopy(INVENTORY)
         inv['components'].append({'id': 'onnxruntime', 'name': 'ONNX Runtime', 'version': '1.23.2', 'license': 'MIT',
@@ -146,7 +141,9 @@ class Components(unittest.TestCase):
         appimage_found = self.by_name(sbom.appimage_components(self.root))
         self.assertIn('onnxruntime', appimage_found)
         self.assertIn('protobuf', appimage_found)
-        self.assertEqual(appimage_found['protobuf']['cpe'], 'cpe:2.3:a:google:protobuf:21.12:*:*:*:*:*:*:*')
+        self.assertEqual(appimage_found['protobuf']['version'], '3.21.12')
+        self.assertEqual(appimage_found['protobuf']['cpe'], 'cpe:2.3:a:google:protobuf:3.21.12:*:*:*:*:*:*:*')
+        self.assertEqual(appimage_found['abseil-cpp']['cpe'], 'cpe:2.3:a:abseil:common_libraries:20250512.0:*:*:*:*:*:*:*')
         self.assertEqual(properties(appimage_found['protobuf'])['putgd:embeddedIn'], 'onnxruntime')
 
     def test_proton_notices_give_bundled_npm_packages_and_the_bun_runtime(self):

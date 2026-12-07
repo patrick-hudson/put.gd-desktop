@@ -148,7 +148,7 @@
       },
       {
         "name": "protobuf",
-        "version": "21.12",
+        "version": "3.21.12",
         "license": "BSD-3-Clause",
         "repository": "https://github.com/protocolbuffers/protobuf",
         "depsKey": "protobuf",
