@@ -16,6 +16,7 @@ import re
 import shlex
 import sys
 import time
+import uuid
 from urllib.parse import urlsplit
 
 from ..api import RecipeBlocked, RecipeFailed, recipe
@@ -639,6 +640,7 @@ def _drawn_file(ctx, scope, role, name, manager):
     scale = _head_scale(ctx, box)
     x0, y0 = (round((box[k] - box.get(origin, 0)) * scale) for k, origin in (('x', 'screen_x'), ('y', 'screen_y')))
     w0, h0 = (round(box[k] * scale) for k in ('width', 'height'))
+    tag = uuid.uuid4().hex[:8]
     attempts = []
 
     def read_file():
@@ -652,7 +654,7 @@ def _drawn_file(ctx, scope, role, name, manager):
         stream = io.BytesIO()
         prepared.save(stream, format='PNG')
         attempts.append(None)
-        path = scope.root + '/file-' + str(len(attempts)) + '.png'
+        path = scope.root + '/file-' + tag + '-' + str(len(attempts)) + '.png'
         scope.write(path, stream.getvalue())
         read = ctx.shell('tesseract ' + shlex.quote(path) + ' - --psm 6 tsv')
         if read['returncode']:

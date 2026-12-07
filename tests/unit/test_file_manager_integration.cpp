@@ -1353,6 +1353,66 @@ private slots:
   QVERIFY2(!sysResult.error,qPrintable(sysResult.error.message));
   QCOMPARE(readAll(manifestPath),edited);QVERIFY(QFileInfo::exists(uploadPath));
  }
+ void folioForeignHelperConflictSkipsBothAndLeavesDirPermissionsUntouched() {
+  Fixture f;auto& c=f.context;c.installation="appimage";
+  const auto manifestPath=f.menu("folio/plugins/putgd/manifest.json");
+  const auto uploadPath=f.menu("folio/plugins/putgd/upload");
+  const auto pluginDir=QFileInfo(manifestPath).path();
+  write(uploadPath,"#!/bin/sh\necho foreign\n",programMode);
+  QCOMPARE(::chmod(QFile::encodeName(pluginDir).constData(),0775),0);
+  const auto result=FileManagerIntegration::apply(c);
+  QVERIFY2(!result.error,qPrintable(result.error.message));
+  QVERIFY(result.skipped.contains(manifestPath));QVERIFY(result.skipped.contains(uploadPath));
+  QVERIFY(!QFileInfo::exists(manifestPath));
+  QCOMPARE(readAll(uploadPath),QByteArray("#!/bin/sh\necho foreign\n"));
+  struct stat st{};
+  QCOMPARE(::lstat(QFile::encodeName(pluginDir).constData(),&st),0);
+  QCOMPARE(st.st_mode&07777,mode_t(0775));
+ }
+ void folioHelperMissingLauncherUsesHashVerifiedCleanup() {
+  Fixture f;auto& c=f.context;c.installation="appimage";
+  const auto manifestPath=f.menu("folio/plugins/putgd/manifest.json");
+  const auto uploadPath=f.menu("folio/plugins/putgd/upload");
+  const auto pluginDir=QFileInfo(manifestPath).path();
+  const auto result=FileManagerIntegration::apply(c);
+  QVERIFY2(!result.error,qPrintable(result.error.message));
+  // Unmodified helper + manifest: missing launcher removes both and prunes the empty folder.
+  QVERIFY(QFile::remove(result.launcher));
+  QCOMPARE(f.run(uploadPath,{"--upload","--","/a"},pluginDir),0);
+  QVERIFY(!QFileInfo::exists(manifestPath));QVERIFY(!QFileInfo::exists(uploadPath));
+  QVERIFY(!QFileInfo::exists(pluginDir));
+  // Edited helper (still marked): missing launcher leaves both edited helper and manifest untouched.
+  QVERIFY(!FileManagerIntegration::apply(c).error);
+  const auto edited=readAll(uploadPath)+"# custom\n";
+  write(uploadPath,edited,programMode);
+  QVERIFY(QFile::remove(result.launcher));
+  QCOMPARE(f.run(uploadPath,{"--upload","--","/a"},pluginDir),0);
+  QCOMPARE(readAll(uploadPath),edited);QVERIFY(QFileInfo::exists(manifestPath));
+ }
+ void folioPartialMoveAsideRollsBackAndFifoDoesNotBlock() {
+  Fixture f;auto& c=f.context;c.installation="appimage";
+  const auto manifestPath=f.menu("folio/plugins/putgd/manifest.json");
+  const auto uploadPath=f.menu("folio/plugins/putgd/upload");
+  QVERIFY(!FileManagerIntegration::apply(c).error);
+  const auto origManifest=readAll(manifestPath),origUpload=readAll(uploadPath);
+  const auto packagedManifest=FileManagerIntegration::packagedMenu("folio/plugins/putgd/manifest.json");
+  write(QDir(c.dataDirs[0]).filePath("folio/plugins/putgd/manifest.json"),packagedManifest);
+  // Pre-populate the backup target for upload so moving the second file fails; manifest must roll back.
+  write(QDir(c.stateRoot).filePath("file-manager-replaced/folio-partial/data/folio/plugins/putgd/upload"),"occupied\n");
+  c.installation="system";c.replacedStamp="folio-partial";
+  auto sysResult=FileManagerIntegration::apply(c);
+  QCOMPARE(sysResult.error.code,QString("file_manager_io"));
+  QVERIFY(!sysResult.removed.contains(manifestPath));QVERIFY(!sysResult.removed.contains(uploadPath));
+  QCOMPARE(readAll(manifestPath),origManifest);QCOMPARE(readAll(uploadPath),origUpload);
+  // A FIFO at upload must be rejected by lstat before any open/read.
+  QVERIFY(QFile::remove(uploadPath));
+  QCOMPARE(::mkfifo(QFile::encodeName(uploadPath).constData(),0600),0);
+  c.replacedStamp="folio-fifo";
+  sysResult=FileManagerIntegration::apply(c);
+  QVERIFY2(!sysResult.error,qPrintable(sysResult.error.message));
+  QCOMPARE(readAll(manifestPath),origManifest);
+  QVERIFY(QFile::remove(uploadPath));
+ }
 };
 QTEST_GUILESS_MAIN(FileManagerIntegrationTest)
 #include "test_file_manager_integration.moc"

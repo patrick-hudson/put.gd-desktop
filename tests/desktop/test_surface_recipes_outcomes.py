@@ -314,7 +314,11 @@ class FileManagerUpload(unittest.TestCase):
             '5\t1\t1\t1\t2\t1\t540\t174\t198\t18\t90\tfm-aaaaaaaa-1.txt\n'
         )
         ctx.shell = Mock(return_value=dict(returncode=0, stdout=tsv))
-        scope = SimpleNamespace(root='/synthetic', write=Mock())
+        written = set()
+        def exclusive_write(path, data):
+            self.assertNotIn(path, written, 'Scope.write uses O_EXCL and rejects duplicate paths')
+            written.add(path)
+        scope = SimpleNamespace(root='/synthetic', write=Mock(side_effect=exclusive_write))
         ctx.keys = Mock()
         outcomes._right_click_file(ctx, 'role', 'fm-aaaaaaaa-1.txt', {'process': 'folio', 'files': 'drawn'},
                                    select_all=True, scope=scope)
@@ -322,6 +326,7 @@ class FileManagerUpload(unittest.TestCase):
         ctx.click_at.assert_not_called()
         outcomes._right_click_file(ctx, 'role', 'fm-aaaaaaaa-1.txt', {'process': 'folio', 'files': 'drawn'},
                                    scope=scope)
+        self.assertEqual(len(written), 2)
         # 2x scaled word box (540, 174, 198, 18) -> centre (639, 183) -> 1x (319, 91) + window origin (12, 38)
         ctx.click_at.assert_called_once_with(12 + 319, 38 + 91, button='right', head=0)
 

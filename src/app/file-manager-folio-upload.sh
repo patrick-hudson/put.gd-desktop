@@ -5,16 +5,26 @@
 # X-putgd-Managed=true
 set -u
 launcher=__PUTGD_LAUNCHER__
+record=__PUTGD_RECORD__
+manifest=__PUTGD_MANIFEST__
 self=__PUTGD_SELF__
 
-# Removing put.gd leaves this per-user helper behind. Then it removes itself
-# and does nothing, instead of running a missing launcher.
-if [ ! -x "$launcher" ]; then
-    if [ -f "$self" ] && [ ! -L "$self" ] && [ -O "$self" ] && grep -Fxq -- '# X-putgd-Managed=true' "$self"; then
-        rm -f -- "$self"
-        rmdir -- "${self%/*}" 2>/dev/null || :
-    fi
-    exit 0
-fi
+[ ! -x "$launcher" ] || exec "$launcher" "$@"
 
-exec "$launcher" "$@"
+# If the launcher is gone but the ownership record remains, remove both files
+# only when every present copy matches its recorded hash, then prune if empty.
+matches_record() {
+    [ ! -e "$1" ] && [ ! -L "$1" ] && return 0
+    [ -f "$1" ] && [ ! -L "$1" ] && [ -O "$1" ] && grep -Fq -- 'X-putgd-Managed=true' "$1" || return 1
+    actual=$(sha256sum <"$1" 2>/dev/null | cut -d ' ' -f 1)
+    [ -n "$actual" ] && grep -Fxq -- "hash $actual $1" "$record"
+}
+
+if [ -f "$record" ] && [ ! -L "$record" ] && [ -O "$record" ] &&
+    grep -Fxq -- '# X-putgd-Managed=true' "$record" &&
+    command -v sha256sum >/dev/null 2>&1 &&
+    matches_record "$manifest" && matches_record "$self"; then
+    rm -f -- "$manifest" "$self"
+    rmdir -- "${self%/*}" 2>/dev/null || :
+fi
+exit 0
