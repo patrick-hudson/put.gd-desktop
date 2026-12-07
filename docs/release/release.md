@@ -357,7 +357,7 @@ These are hard dependencies of every package, because one complete package is th
   system image is not changed. Mint's names come from its Ubuntu base and are confirmed in package acceptance.
 - Tesseract languages other than English come from the distribution's Tesseract language packages or from
   `~/.local/share/putgd/tessdata/`. put.gd downloads no Tesseract language data. The optional PaddleOCR
-  `PP-OCRv5 Mobile English` model pack (~12.1 MB, Apache-2.0) is not bundled in packages; users or agents
+  `PP-OCRv6 Tiny` model pack (~6.02 MB, Apache-2.0) is not bundled in packages; users or agents
   download it explicitly on demand into `$XDG_DATA_HOME/putgd/models/paddleocr` with SHA-256 verification.
 - **ONNX Runtime for optional PaddleOCR (#2364).** `putgd-ocr` vendors the MIT ONNX Runtime v1.23.2 C API
   headers (`src/ocr/ort/`) and loads `libonnxruntime` lazily via `dlopen` (requesting ONNX Runtime C API v21, CPU-only).
