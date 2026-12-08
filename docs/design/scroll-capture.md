@@ -225,7 +225,8 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     arrival is a cell that changed, shows something other than the first frame showed
     there (any pixel of it), and shows exactly the pixels the cell a step away showed in
     the frame placed before, with an edge that came along: the rows right above and
-    below the cell's, where both frames have them, must match exactly a step away too,
+    below the cell's, where both frames have them and the excluded rectangle covered
+    neither, must match exactly a step away too,
     and at least one of them must differ from the cell's own row. Brightness alone, or a
     matching plain patch without a matching edge, is no arrival; it adds only to the
     count of changes (a browser's status line fading in over a pane's foot is for a frame
@@ -258,23 +259,27 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     frame. Without such a run, the seam is the end of the pane's lowest plain rows when
     what lies under them is 8 rows or fewer (a border, the window's edge); else the pane
     is at the top whole: the last entries of a list that runs to the pane's foot are not
-    a foot. The rules for pinned parts can overrule this. The highest row of the screen
-    in which they draw something at the image's end (a widget at the pane's foot, a
-    cookie box floating over it, the window's edge) in at least two of the pane's
-    columns and an eighth of them (in a pane one column wide, in that one) decides: when
-    that row is below the top of the rows the page moves through, the seam is there,
-    moved up to the nearest rows that are plain in the bottommost frame alone (the frame
-    the part is drawn from; half the pane's width or more must show in that frame) when
-    they are within the larger of 16 rows and a sixteenth of the frame's height, and that
-    part goes to the end whole. When it is not
-    below, the seam stays where the plain rows put it. Only a part with a ground of its
-    own counts as such a foot, judged per 8-row block of it in the bottommost frame:
-    taking the pixel columns of its cells that show anything but the pane's plain row
-    there, at least seven eighths of their visible pixels together must differ from that
-    row (a box, a picture, a widget on another colour). The rules for pinned parts
-    sometimes take the last entry of a pane's list as pinned at the end; text on the
-    pane's own ground falls short of that share, and the entry stays with the list above
-    it.
+    a foot. The rules for pinned parts can overrule this, with a part they draw at the
+    image's end (a widget at the pane's foot, a cookie box floating over it). The part
+    is looked for 8-row block by block from the top of the screen: the first block in
+    which it lies in at least two of the pane's columns and an eighth of them (in a pane
+    one column wide, in that one) and has a ground of its own decides. It has one when
+    the block holds at least three solid pixel rows in the bottommost frame. A row is
+    solid when, of the pixel columns of the part's cells that show anything but the
+    pane's plain row somewhere in that block, at least half are visible in the row and at
+    least seven eighths of those show something other than the plain row (a box, a
+    picture, a widget on another colour, also one a few rows high that lies across two
+    blocks). The seam is at the block's first solid row when that row is below the top
+    of the rows the page moves through; otherwise it stays where the plain rows put it.
+    From there it moves up over the rows right above that are not plain in the
+    bottommost frame alone (the frame the part is drawn from), to the nearest row that
+    is plain in that frame, when that is within the larger of 16 rows and a sixteenth of
+    the frame's height; a row that frame shows less than half the pane's width of (under
+    the excluded rectangle) stops the move and leaves the seam at the solid row. The
+    part then goes to the end whole. The rules for pinned parts sometimes take the last
+    entry of a pane's list as pinned at the end: a line of text on the pane's own ground
+    has no solid row, and the entry stays with the list above it. A rule one or two rows
+    high is no foot either.
   - **What only the last frame shows.** A cell that changes in rows the page's step has
     just uncovered cannot be tested as an arrival: the frame before does not show where
     it would have come from. The next moving frame judges it again by the same rules: it
@@ -671,6 +676,8 @@ A positive `foundAgain` adds a History note and, when there is no other warning,
   for the last few frames only. A pinned part that passes the foot test above counts as
   a pane's foot even when it is an entry of the pane's list (a selected entry on another
   colour, alone, low in the pane); it is then drawn at the end, away from its list. A
+  coloured part fewer than three rows high in each block it lies in is not taken as a
+  foot. A
   pane cut by a column that does change (more than a twentieth of its cells) is two
   panes to the pass, each with its own seam.
 - **Pinned parts that do not line up with the tracker's 8-row blocks** can leave a row or
