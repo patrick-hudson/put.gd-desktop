@@ -1,3 +1,99 @@
+# Helper 51b50c9c: native relink and P6 (#2459)
+
+#2459's helper changes (reads joining the first connection choice, the read
+beside the link and the wait for a token refresh before exit, at the end of this
+file) made the helper
+`51b50c9c8f4a6edc6952ba697ba44a449024a7ff3b09d0386d6b2b67b0acf09c`, which
+reopened the native relink and P6 gates. Both ran again on 2026-12-08, and
+`notices/SOURCES.json` has no open gate.
+
+**Native relink.** On aurora-amd's `putgd-build` Toolbx, at head `367a73c49`,
+from 21:46 to 22:08 UTC (15:46 to 16:08 US Central). The transport
+`proton-sources-0.25.0-crypto2.2.0-bun1.4.5` was downloaded again from the
+release's public URLs, and both parts, the joined archive and all six packets
+matched `SOURCES.json`. Bun 1.4.5 then built fresh from source (`-j4`, two Rust
+jobs, no resume) with the JavaScriptCore, TinyCC and Bun Rust marker patches:
+the compilation took 13 minutes 54 seconds and the whole native driver 14
+minutes 36 seconds (11 minutes 50 seconds for 148d4c62). The compilers and the
+marker patch (`0b6cf36d…`) match the 148d4c62 run byte for byte. The helper
+relinked from the current overlay with `--compile-executable-path` ran those
+markers and compiled and ran TinyCC code. It passed 104 helper tests (963
+assertions), 12 compiled stdio cases, 3 session cases, the full 1,048,337-byte
+stdout regression and the modified Argon/OpenPGP fixture. No account or service
+was used. The production helper is unchanged, and native byte identity is not
+claimed: the source-built Bun (`3a405012…`) and the proof helper (`f3d0f17d…`)
+differ from the 148d4c62 run's. The receipt is
+`native_relink/evidence/native-proof-51b50c9c.json`. Its archive
+(`proton-native-relink-51b5`, 88 members, verified by full readback) is kept on
+aurora. The superseded 148d4c62 archive (`proton-native-relink-148d`) is retired
+and is to be deleted after this pull request merges; it has not been deleted yet
+(#1504, `native_relink/evidence/retention.json`).
+
+**Desktop/resource and package acceptance (P6).** From 22:00 to 23:12 UTC
+(16:00 to 17:12 US Central). The packages are this pull request's CI packages,
+from CI run 48168289282 (`pull_request`, attempt 1), built from GitHub's test
+merge `b51d948a8` of `367a73c49` into nightly `c4652cbba`. They are not a build
+of the head alone and not a published nightly: their build identity is
+`26.1208.8371-dev+gb51d948a89c0`. They were installed on the physical Cinnamon
+X11 (m74), GNOME Wayland (f44, with the AppIndicator tray and `putgd@put.gd`
+version 28 active) and Plasma Wayland (k72) desktops, each under its desktop
+lock, Proton lock and quiet lease. The method is #2380's, including
+`link-password`, with the changes the kept helper needs (see "Running
+desktop/resource acceptance (P6) again" in `native_relink/README.md`): after an
+upload or a cancel, within 15 seconds `activeHelpers` is 0 and every helper
+process left is counted in `keptHelpers` (at most one); the kept-helper wait
+runs after the UI exit, before the 180-second settle; and every live link met
+during revoke-all was checked for HTTP 200, not only the first.
+
+| Host | Functional | Idle window 1 / 2 (resident RSS, CPU of one core) | Active |
+| --- | --- | --- | --- |
+| m74 | 27/27 | 10.7 MiB, 0.003% / 10.7 MiB, 0.007% | 4/4 |
+| f44 | 23/23 | 19.9 MiB, 0.000% / 19.9 MiB, 0.007% | 4/4 |
+| k72 | 27/27 | 10.8 MiB, 0.007% / 10.8 MiB, 0.010% | 4/4 |
+
+Each host checked the installed helper was `51b50c9c…` before it started. It
+then passed a normal UI exit (code 0), the kept-helper wait, a 180-second
+settle and two quiet idle windows of at least 300 seconds (one process, no swap,
+no helper, host load below 1). On m74 the first idle window was rejected for
+host load (peak 1.57, source not found; its resource gates passed) and the next
+two passed; the driver allows up to four windows to get two clean ones.
+`audit_assets.py --proton-ci` passed for all seven CI installers, each carrying
+helper `51b50c9c…` with Bun 1.4.5 and SDK `js@0.25.0`. It ran on d69 from a
+`git archive` of `367a73c49`; a wrapper answered only the auditor's
+`git rev-parse HEAD` with that archive's verified commit. After each run, putgd
+was put back at the host repository's newest package (`26.1208.8361~nightly`).
+The receipt is `native_relink/evidence/desktop-resource-51b50c9c.json`, with
+`native_relink/evidence/installers-51b50c9c.json` and the evidence record
+`2026-12-08-proton-helper-51b50c9c` (put.gd-evidence `9dc8a914`).
+
+Attempts that stopped, none for a product failure:
+
+- The first attempt on every host (`p10m1`, `p10f1`, `p10k1`) stopped after
+  cancels that worked: the old driver's check wanted no helper 40 seconds after
+  a cancel, but a cancel hands an earlier upload's kept helper back to be kept.
+  The reruns check that `activeHelpers` is 0 and at most one helper is kept.
+- k72 `p10k2` stopped once: another campaign's build, already running when the
+  quiet lease was taken, kept the load above 1. The attempt of record is
+  `p10k4`/`p10k5`.
+- f44 stopped twice for other sessions' work: other tests' processes overlapped
+  `p10f2`'s idle window (11 of 1,404 samples), and a build held the load at 6.6
+  when `p10f4` checked before its quiet lease. Once (`p10f6`), the harness's own
+  pre-check ended the run while the load from put.gd's own just-finished
+  functional run was still settling (1.85; 0.32 two minutes later); that check
+  now waits. The attempt of record is `p10f8`/`p10f9`.
+- m74's attempt of record is `p10m2`/`p10m3`.
+
+Across all attempts 201 links were made and all 201 were revoked (m74 44, f44
+92, k72 65).
+
+Not claimed: a stable release's acceptance, or what a kept helper holds right
+after an upload. On every host the last Proton action before the UI exit was a
+History revoke, which ends the helper with it, so the kept-helper wait found
+none (`heldWhileWaiting` 0); a planned extra 90-second observation after an
+upload was dropped before it ran. The installed packages keep their build-time
+catalog (`38341717…`) with its pending flags; acceptance is bound here, outside
+the tested bytes.
+
 # Kept helper between operations (2026-12-08, helper unchanged)
 
 The application now keeps a session's helper for 90 seconds after its last
@@ -5,11 +101,11 @@ operation (`ProtonProvider::KeptHelperMs`, boot clock) instead of ending it; wit
 the sensitive text check on, an upload to Proton Drive is warmed when it is
 invoked, not at enqueue. That change left the helper binary alone: it was made
 and tested with `148d4c62…` and reopened none of its gates (the native relink
-proof and the desktop acceptance bound to helper 148d4c62 below). The current
-helper is `51b50c9c…`, from the helper changes at the end of this file; its
-native relink and P6 gates are open. The application's lifecycle for the helper
-has changed, the tests below are synthetic, and live account checks are a
-separate run. These rules are what the tests below hold the transport to:
+proof and the desktop acceptance of helper 148d4c62 below). The current helper
+is `51b50c9c…`, from the helper changes at the end of this file; its native
+relink and P6 gates passed on 2026-12-08 (the section above). The application's
+lifecycle for the helper has changed, the tests below are synthetic, and live
+account checks are a separate run. These rules are what the tests below hold the transport to:
 
 - every use of a kept helper follows a `warm` request written to it after it was
   last kept, answered exactly `{"ok":true,"result":{}}`; a kept helper that said
@@ -346,8 +442,8 @@ transfer mode is tracked as #2456; #2457 neither causes nor changes it.
 #2378 updated `@protontech/drive-sdk` to 0.25.0 and `ky` to 2.2.0, changing the
 helper to `148d4c6234bb26cd7b3173a03120aa45ae160781d8439d011a930e170187183b`,
 which reopened the native relink and P6 gates. Both ran again on 2026-12-08,
-and `notices/SOURCES.json` then had no open gate; the helpers since, now
-`51b50c9c…` (end of this file), have reopened both.
+and `notices/SOURCES.json` then had no open gate. The helpers since reopened
+both; for the current helper, `51b50c9c…`, both passed again (top of this file).
 
 **Native relink.** On aurora-amd's `putgd-build` Toolbx, the transport
 `proton-sources-0.25.0-crypto2.2.0-bun1.4.5` was downloaded again from the
@@ -1562,5 +1658,6 @@ The rebuilt helper is
 `51b50c9c8f4a6edc6952ba697ba44a449024a7ff3b09d0386d6b2b67b0acf09c`, provisioned on
 m74 before and after `SOURCES.json` was edited, with the same hash both times.
 `SOURCES.json` binds it and its changed overlay sources (`runtime.ts`,
-`runtime.test.ts`, `account.ts`); its native relink proof and desktop/resource
-acceptance are open gates.
+`runtime.test.ts`, `account.ts`). Its native relink proof and desktop/resource
+acceptance passed on 2026-12-08 and are bound there too; see "Helper 51b50c9c:
+native relink and P6 (#2459)" at the top of this file.
