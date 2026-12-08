@@ -116,6 +116,8 @@ public:
 protected:
     Options options_;
     pid_t pid_ = -1;
+    // The browser's process group: the guardian's, which it leads.
+    pid_t group_ = -1;
     // The write end of the guardian's pipe: when this worker ends, however it ends, the guardian
     // sees the pipe close and kills the browser's whole process group.
     int guardian_ = -1;

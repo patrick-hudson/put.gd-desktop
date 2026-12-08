@@ -824,6 +824,50 @@ struct Launch {
         for (auto& variable : variables) envp.push_back(variable.data());
         argv.push_back(nullptr);
         envp.push_back(nullptr);
+        // The guardian: a child made before the browser, leader of its own process group, which the browser joins.
+        // It only waits for this worker to end, however it ends (a SIGKILL included), and then ends the group:
+        // PR_SET_PDEATHSIG reaches only the browser's first process, not its renderers. A byte on its pipe is the
+        // worker saying it has ended the group itself. A group's number can't be handed out again while any process
+        // is in it, and the guardian is in it from before the browser starts until its last signal, so every signal
+        // sent to the group reaches only the browser's processes and the guardian. It reads one pipe; nothing else
+        // after fork.
+        int watch[2] = {-1, -1};
+        const pid_t guardian = ::pipe2(watch, O_CLOEXEC) == 0 ? ::fork() : -1;
+        if (guardian == 0) {
+            ::setpgid(0, 0);
+            // It holds nothing of the worker's: no pipe to the browser or the resident stays open through it.
+            for (int fd = 0; fd < 4096; ++fd) if (fd != watch[0]) ::close(fd);
+            struct sigaction ignore{};
+            ignore.sa_handler = SIG_IGN;
+            ::sigaction(SIGTERM, &ignore, nullptr);
+            char byte;
+            ssize_t got;
+            while ((got = ::read(watch[0], &byte, 1)) < 0 && errno == EINTR) {}
+            if (got == 1) ::_exit(0);
+            // The worker is gone. SIGTERM first, so a browser shuts down its own way (a Flatpak Chromium's portal
+            // sandboxes go with it), then after 2 s SIGKILL for whatever is left, this guardian included.
+            ::kill(0, SIGTERM);
+            const timespec pause{2, 0};
+            ::nanosleep(&pause, nullptr);
+            ::kill(0, SIGKILL);
+            ::_exit(0);
+        }
+        if (watch[0] >= 0) ::close(watch[0]);
+        // Without a guardian the browser's other processes could outlive a worker that is killed: it doesn't run.
+        if (guardian < 0) {
+            if (watch[1] >= 0) ::close(watch[1]);
+            cleanup();
+            error = {"imgur_browser_failed", "Couldn't start the browser safely.", {}};
+            return {};
+        }
+        ::setpgid(guardian, guardian);
+        const auto dismiss = [&] {
+            const char done = 1;
+            while (::write(watch[1], &done, 1) < 0 && errno == EINTR) {}
+            ::close(watch[1]);
+            int status = 0;
+            while (::waitpid(guardian, &status, 0) < 0 && errno == EINTR) {}
+        };
         const int devnull = ::open("/dev/null", O_RDWR | O_CLOEXEC);
         const pid_t parent = ::getpid();
         // A Flatpak Chromium's first process is bwrap, and a SIGKILL there kills the browser inside without
@@ -833,7 +877,7 @@ struct Launch {
         const bool deathSignal = !(chromium && !options.browser.flatpak.isEmpty());
         const pid_t pid = ::fork();
         if (pid == 0) {
-            ::setpgid(0, 0);
+            ::setpgid(0, guardian);
             if (deathSignal) ::prctl(PR_SET_PDEATHSIG, SIGKILL);
             if (::getppid() != parent) ::_exit(127);
             sigset_t none; sigemptyset(&none); ::sigprocmask(SIG_SETMASK, &none, nullptr);
@@ -852,49 +896,13 @@ struct Launch {
             ::_exit(127);
         }
         if (devnull >= 0) ::close(devnull);
-        if (pid < 0) { cleanup(); error = {"imgur_browser_failed", "Couldn't start the browser.", {}}; return {}; }
-        ::setpgid(pid, pid);
-        // The guardian: a second child that only waits for this worker to end, however it ends (a
-        // SIGKILL included), and then ends the browser's whole group. PR_SET_PDEATHSIG reaches only
-        // the browser's first process, not its renderers. It reads one pipe; nothing else after fork.
-        // A byte on the pipe is the worker saying it has ended the group itself. The guardian joins the
-        // browser's group: a group's number can't be handed out again while any process is in it, so
-        // every signal it sends to the group reaches the browser's own processes and no others.
-        int watch[2] = {-1, -1};
-        pid_t guardian = -1;
-        if (::pipe2(watch, O_CLOEXEC) == 0) {
-            guardian = ::fork();
-            if (guardian == 0) {
-                // It holds nothing of the worker's: no pipe to the browser or the resident stays open through it.
-                for (int fd = 0; fd < 4096; ++fd) if (fd != watch[0]) ::close(fd);
-                struct sigaction ignore{};
-                ignore.sa_handler = SIG_IGN;
-                ::sigaction(SIGTERM, &ignore, nullptr);
-                // A member of the group, or (the browser's group already gone) nothing to end.
-                const bool member = ::setpgid(0, pid) == 0 || ::getpgrp() == pid;
-                char byte;
-                ssize_t got;
-                while ((got = ::read(watch[0], &byte, 1)) < 0 && errno == EINTR) {}
-                if (got == 1 || !member) ::_exit(0);
-                // The worker is gone. SIGTERM first, so a browser shuts down its own way (a Flatpak Chromium's portal sandboxes
-                // go with it), then after 2 s SIGKILL for whatever is left, this guardian included.
-                ::kill(-pid, SIGTERM);
-                const timespec pause{2, 0};
-                ::nanosleep(&pause, nullptr);
-                ::kill(-pid, SIGKILL);
-                ::_exit(0);
-            }
-            ::close(watch[0]);
-            if (guardian > 0) ::setpgid(guardian, pid);
-            if (guardian < 0) { ::close(watch[1]); watch[1] = -1; }
-        }
-        // Without a guardian the browser's other processes could outlive a worker that is killed: it doesn't run.
-        if (guardian < 0) {
-            ::kill(-pid, SIGKILL);
-            int status = 0;
-            while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+        if (pid > 0) ::setpgid(pid, guardian);
+        // The browser runs only inside the guardian's group (the guardian gone, it isn't).
+        if (pid < 0 || ::getpgid(pid) != guardian) {
+            if (pid > 0) { ::kill(pid, SIGKILL); int status = 0; while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {} }
+            dismiss();
             cleanup();
-            error = {"imgur_browser_failed", "Couldn't start the browser safely.", {}};
+            error = {"imgur_browser_failed", "Couldn't start the browser.", {}};
             return {};
         }
         std::unique_ptr<Session> session;
@@ -905,14 +913,14 @@ struct Launch {
             cdp->toBrowser = toChild[1]; cdp->fromBrowser = fromChild[0];
             ::fcntl(cdp->fromBrowser, F_SETFL, ::fcntl(cdp->fromBrowser, F_GETFL) | O_NONBLOCK);
             ::fcntl(cdp->toBrowser, F_SETFL, ::fcntl(cdp->toBrowser, F_GETFL) | O_NONBLOCK);
-            cdp->options_ = options; cdp->pid_ = pid; cdp->guardian_ = watch[1]; cdp->guardianPid_ = guardian;
+            cdp->options_ = options; cdp->pid_ = pid; cdp->group_ = guardian; cdp->guardian_ = watch[1]; cdp->guardianPid_ = guardian;
             ok = cdp->begin(error);
             session = std::move(cdp);
         } else {
             auto bidi = std::make_unique<BidiSession>();
             ::close(errors[1]);
             bidi->errorPipe = errors[0];
-            bidi->options_ = options; bidi->pid_ = pid; bidi->guardian_ = watch[1]; bidi->guardianPid_ = guardian;
+            bidi->options_ = options; bidi->pid_ = pid; bidi->group_ = guardian; bidi->guardian_ = watch[1]; bidi->guardianPid_ = guardian;
             ok = bidi->begin(error);
             session = std::move(bidi);
         }
@@ -940,8 +948,8 @@ void Session::close() {
 }
 void Session::reap(int graceMs) {
     if (pid_ > 0) {
-        // Wait for the browser's first process to exit without reaping it: while it is an unreaped child its
-        // process group ID can't be reused, so the group kill below can only reach the browser's own processes.
+        // Wait for the browser's first process to exit without reaping it. The group is the guardian's, which stays in
+        // it (killed, then a zombie until it is reaped below), so its number can't be reused before the group kill.
         const auto exited = [this](int ms) {
             QElapsedTimer timer; timer.start();
             siginfo_t info{};
@@ -954,12 +962,11 @@ void Session::reap(int graceMs) {
         };
         // A browser that didn't close when asked gets SIGTERM, so it still shuts down its own way, before
         // the SIGKILL below.
-        if (graceMs > 0 && !exited(graceMs)) { ::kill(-pid_, SIGTERM); exited(2000); }
-        // The whole group: renderers, GPU and content processes, crash handlers.
-        ::kill(-pid_, SIGKILL);
+        if (graceMs > 0 && !exited(graceMs)) { ::kill(-group_, SIGTERM); exited(2000); }
+        // The whole group: renderers, GPU and content processes, crash handlers, and the guardian.
+        ::kill(-group_, SIGKILL);
     }
-    // The guardian, a member of the group, went with the SIGKILL above; one that never joined (the group was gone
-    // already) is told the group is ended and exits.
+    // The guardian went with the group's SIGKILL; the byte only matters to one that is somehow still there.
     if (guardian_ >= 0) { const char done = 1; while (::write(guardian_, &done, 1) < 0 && errno == EINTR) {} ::close(guardian_); guardian_ = -1; }
     if (guardianPid_ > 0) { int status = 0; while (::waitpid(guardianPid_, &status, 0) < 0 && errno == EINTR) {} guardianPid_ = -1; }
     if (pid_ > 0) {
