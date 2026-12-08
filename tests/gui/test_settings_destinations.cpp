@@ -10,11 +10,13 @@
 #include "storage/gdrive/GDriveProvider.h"
 #include "storage/dropbox/DropboxProvider.h"
 #include "storage/uguu/UguuProvider.h"
+#include "storage/catbox/CatboxProvider.h"
 #include "ui/SftpPanel.h"
 #include "ui/GcsPanel.h"
 #include "ui/GDrivePanel.h"
 #include "ui/DropboxPanel.h"
 #include "ui/UguuPanel.h"
+#include "ui/CatboxPanel.h"
 #include "ui/ActivityStrip.h"
 #include <QFormLayout>
 #include <QClipboard>
@@ -919,6 +921,95 @@ private slots:
    auto* regionBtn=window.findChild<QWidget*>("captureRegionButton");
    return !regionBtn||!regionBtn->property("outputProblem").toString().contains("doesn't support private uploads");
   }));
+ }
+ // Catbox and Litterbox: public file hosts the user doesn't control. Each panel says so first;
+ // Catbox's Credentials (its userhash) show only for uploads with a userhash; the test uploads
+ // nothing; neither offers Encrypted links; and no userhash leaves the window.
+ void catboxAndLitterboxFormsDiscloseAndKeepTheUserhashInside(){
+  QTemporaryDir dir;CredentialStore secrets;CatboxProvider catboxHost(secrets,catbox::catboxId),litterboxHost(secrets,catbox::litterboxId);S3Provider s3(secrets);
+  SettingsService service(dir.filePath("config.json"),[&](const QString& provider,const QJsonObject& value){
+   return provider==catbox::catboxId?catboxHost.validateSettings(value):provider==catbox::litterboxId?litterboxHost.validateSettings(value):s3.validateSettings(value);
+  });
+  QVERIFY(service.save(Settings::developmentTemplate(),{}));
+  UiSessionFixture fixture(service,secrets);
+  fixture.setup.setNamedCredentials(catbox::namedCredentials);
+  MainWindow window(fixture.session);window.navigate("destinations");window.show();
+  auto* settings=window.settings();QVERIFY(settings);
+  const auto drive=[&](const QJsonObject& cmd,QJsonObject& out){
+   Error err;settings->catboxCommand(cmd,[&out,&err](Error e,QJsonObject r){err=e;out=r;});
+   QVERIFY2(!err,qPrintable(err.code+": "+err.message));
+  };
+  // Add destination lists both under Public file hosts, after the user's own storage.
+  auto* addMenu=window.findChild<QMenu*>("destinationAddMenu");QVERIFY(addMenu);
+  QStringList seen;bool inHosts=false;
+  for(auto* action:addMenu->actions()){if(action->isSeparator()){inHosts=action->text()=="Public file hosts";continue;}if(inHosts)seen<<action->objectName();}
+  QCOMPARE(seen,QStringList({"addCatbox","addLitterbox"}));
+  QJsonObject state;
+  drive({{"action","add"},{"label","Catbox"}},state);
+  QCOMPARE(state["provider"].toString(),QString("catbox"));
+  QCOMPARE(state["uploads"].toString(),QString("anonymous"));
+  QVERIFY(state["disclosure"].toString().startsWith("Public third-party host you don't control"));
+  QCOMPARE(state["credentialsShown"].toBool(true),false);
+  auto* disclosure=window.findChild<QWidget*>("catboxDisclosure");QVERIFY(disclosure&&disclosure->isVisibleTo(&window));
+  auto* test=window.findChild<QPushButton*>("testDestination");QVERIFY(test);
+  PUTGD_TRY_VERIFY(test->isVisibleTo(&window));
+  QCOMPARE(test->text(),QString("Test connection"));
+  QVERIFY(window.findChild<QLabel*>("destinationTestScope")->text().contains("Nothing is uploaded"));
+  // The test sits in the Uploads card while Credentials is hidden.
+  // Only Catbox's own card shows, heading and all: no Litterbox Expiry heading above or below it.
+  const auto headingShown=[&](const QString& text){for(auto* label:window.findChild<CatboxPanel*>("catboxDestinationEditor")->findChildren<QLabel*>())if(label->text()==text&&label->isVisibleTo(&window))return true;return false;};
+  QVERIFY(headingShown("Uploads"));QVERIFY(!headingShown("Expiry"));
+  // Each choice is one compact row (title and one line of explanation), as Proton's are.
+  auto* anonymousRow=window.findChild<QRadioButton*>("catboxAnonymous")->parentWidget();
+  PUTGD_TRY_VERIFY2(anonymousRow->height()<100,qPrintable(QString::number(anonymousRow->height())));
+  auto* uploads=window.findChild<QWidget*>("catboxUploadsSection");QVERIFY(uploads);
+  QVERIFY(uploads->isAncestorOf(window.findChild<QWidget*>("destinationTestSection")));
+  auto* encryptSection=window.findChild<QWidget*>("encryptedLinksSection");
+  if(encryptSection)QVERIFY(!encryptSection->isVisibleTo(&window));
+  PUTGD_TRY_VERIFY([&]{for(const auto& v:service.document()["profiles"].toArray())if(v.toObject()["provider"]=="catbox")return true;return false;}());
+  // With a userhash: Credentials shows its masked row, and nothing typed leaves the window.
+  drive({{"action","set"},{"field","uploads"},{"value","userhash"}},state);
+  QCOMPARE(state["uploads"].toString(),QString("userhash"));
+  PUTGD_TRY_VERIFY([&]{QJsonObject s;drive({{"action","inspect"}},s);return s["credentialsShown"].toBool();}());
+  PUTGD_TRY_VERIFY([&]{for(const auto& v:service.document()["profiles"].toArray())if(v.toObject()["provider"]=="catbox")return v.toObject()["settings"].toObject()["useUserhash"].toBool();return false;}());
+  auto* input=window.findChild<QLineEdit*>("catboxUserhash");QVERIFY(input&&input->isVisibleTo(&window));
+  QCOMPARE(input->echoMode(),QLineEdit::Password);
+  QVERIFY(window.findChild<QWidget*>("credentialsEditor")->isAncestorOf(window.findChild<QWidget*>("destinationTestSection")));
+  input->setText("not a userhash!");
+  drive({{"action","inspect"}},state);
+  QCOMPARE(state["userhashInputValid"].toBool(true),false);
+  QVERIFY(!state["userhashProblem"].toString().isEmpty());
+  const QString typed="SyntheticUserhash0123456789";
+  input->setText(typed);
+  drive({{"action","inspect"}},state);
+  QVERIFY(state["hasUserhashInput"].toBool());
+  QVERIFY(state["userhashInputValid"].toBool());
+  QVERIFY(!QJsonDocument(state).toJson().contains(typed.toUtf8()));
+  QVERIFY(!QJsonDocument(settings->saveViewState()).toJson().contains(typed.toUtf8()));
+  QVERIFY(!QJsonDocument(service.document()).toJson().contains(typed.toUtf8()));
+  // A userhash never travels through the command, and a Catbox can't be given an expiry.
+  Error refused;settings->catboxCommand({{"action","set"},{"field","expiry"},{"value","1h"}},[&refused](Error e,QJsonObject){refused=e;});
+  QCOMPARE(refused.code,QString("invalid_request"));
+  // Litterbox: its disclosure, the expiry choice (24 hours by default), and no Credentials at all.
+  drive({{"action","add"},{"label","Litterbox"},{"provider","litterbox"}},state);
+  QCOMPARE(state["provider"].toString(),QString("litterbox"));
+  QCOMPARE(state["expiry"].toString(),QString("24h"));
+  QVERIFY(state["disclosure"].toString().startsWith("Temporary anonymous public host you don't control"));
+  QCOMPARE(state["credentialsShown"].toBool(true),false);
+  QVERIFY(!state.contains("uploads"));
+  auto* expiry=window.findChild<QComboBox*>("litterboxExpiry");QVERIFY(expiry&&expiry->isVisibleTo(&window));
+  QVERIFY(headingShown("Expiry"));QVERIFY(!headingShown("Uploads"));
+  QCOMPARE(expiry->currentText(),QString("24 hours"));
+  QCOMPARE(expiry->count(),4);
+  QVERIFY(window.findChild<QWidget*>("litterboxExpirySection")->isAncestorOf(window.findChild<QWidget*>("destinationTestSection")));
+  drive({{"action","set"},{"field","expiry"},{"value","1h"}},state);
+  QCOMPARE(state["expiry"].toString(),QString("1h"));
+  PUTGD_TRY_VERIFY([&]{for(const auto& v:service.document()["profiles"].toArray())if(v.toObject()["provider"]=="litterbox")return v.toObject()["settings"].toObject()["expiry"].toString()=="1h";return false;}());
+  // The saved Litterbox keeps no credential reference.
+  for(const auto& v:service.document()["profiles"].toArray())if(v.toObject()["provider"]=="litterbox")QCOMPARE(v.toObject()["credentials"].toObject()["mode"].toString(),QString("session"));
+  settings->catboxCommand({{"action","set"},{"field","uploads"},{"value","userhash"}},[&refused](Error e,QJsonObject){refused=e;});
+  QCOMPARE(refused.code,QString("invalid_request"));
+  if(encryptSection)QVERIFY(!encryptSection->isVisibleTo(&window));
  }
 };
 QTEST_MAIN(SettingsGui)

@@ -28,6 +28,7 @@ struct State {
  bool encryptedUpload = false;             // the file manager's encrypted entry shows (OperationService::encryptedEntryState)
  int albumItems = 0;                       // the unfinished album's (page draft's) items
  bool albumTyped = false;                  // it holds typed text (a title or a caption)
+ bool albumsAvailable = true;              // a destination can show albums (OperationService::albumEntry)
  bool operator==(const State&) const = default;
 };
 enum class Kind { Command, Separator, Submenu, Info, Choice };

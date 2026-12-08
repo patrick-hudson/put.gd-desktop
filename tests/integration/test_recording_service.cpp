@@ -46,6 +46,14 @@ void uploadRecordings(Harness& h,const QJsonObject& encrypt,const QString& label
  auto profiles=doc["profiles"].toArray();auto profile=profiles[0].toObject();if(!encrypt.isEmpty())profile["encrypt"]=encrypt;if(!label.isEmpty())profile["label"]=label;profiles[0]=profile;doc["profiles"]=profiles;
  if(!h.settings.save(doc,h.settings.revision()))qFatal("configuration rejected");
 }
+// A second saved destination, "Roomy", with no size limit of its own.
+std::shared_ptr<OpaqueProvider> addRoomy(Harness& h){
+ auto roomy=std::make_shared<OpaqueProvider>();h.registry.add("roomy",roomy);
+ auto doc=h.settings.snapshot().document;auto profiles=doc["profiles"].toArray();auto profile=profiles[0].toObject();
+ profile["id"]="roomy";profile["label"]="Roomy";profile["provider"]="roomy";profile.remove("encrypt");profiles.append(profile);doc["profiles"]=profiles;
+ if(!h.settings.save(doc,h.settings.revision()))qFatal("configuration rejected");
+ return roomy;
+}
 // The test destination can encrypt and passed its check, with this build's putgd-cli doing it.
 void encryptable(Harness& h){
  h.provider->encryptable=true;h.operations->setEncryptHelperForTesting(QStringLiteral(PUTGD_CLI_PATH));
@@ -660,6 +668,58 @@ private slots:
   // A command round trip drains queued delivery, including the stale callback.
   QVERIFY(!h.rec("start",{{"id",next}}).error);QCOMPARE(h.state(next),QString("recording"));QCOMPARE(replies,0);QVERIFY(!h.rec("inspect",{{"id",next}}).result.contains("stopReason"));
   QVERIFY(!h.rec("cancel",{{"id",next}}).error);
+ }
+ // The recording's destination takes files up to 1 000 bytes and the export is larger. The review is told the
+ // limit and the other saved destination before Upload; after the export the exact file is checked before
+ // anything is sent: refused, it names the size, the limit and Roomy, and keeps the export; Upload to Roomy
+ // then sends that export (no second one), and the operation, its route and History move there.
+ void anExportOverTheLimitIsKeptAndGoesToAnotherDestination(){
+  Harness h(false);uploadRecordings(h,{});auto roomy=addRoomy(h);PUTGD_TRY_VERIFY(h.operations->ready());
+  h.provider->maximumObjectBytes=1000;
+  const auto id=reviewing(h);QVERIFY(!id.isEmpty());
+  const auto options=h.backend->lastReviewOptions.value("upload").toObject();
+  QCOMPARE(options.value("profileId").toString(),QString("test"));
+  QCOMPARE(options.value("fileRules").toObject().value("maximumObjectBytes").toDouble(),1000.0);
+  const auto alternatives=options.value("alternatives").toArray();QCOMPARE(alternatives.size(),1);
+  QCOMPARE(alternatives[0].toObject().value("profileId").toString(),QString("roomy"));QCOMPARE(alternatives[0].toObject().value("label").toString(),QString("Roomy"));
+  // A destination that isn't saved is refused before anything is exported.
+  QCOMPARE(h.rec("upload",{{"id",id},{"revision",1},{"profileId","missing"}}).error.code,QString("profile_not_found"));QCOMPARE(h.backend->exports,0);
+  // An agent's upload to the recording's own destination: exported, refused before it is sent.
+  QVERIFY(!h.rec("upload",{{"id",id},{"revision",1}}).error);
+  PUTGD_TRY_COMPARE(h.state(id),QString("reviewing"));
+  const auto last=h.rec("inspect",{{"id",id}}).result.value("lastExport").toObject();
+  QCOMPARE(last.value("status").toString(),QString("failed"));
+  const auto error=last.value("error").toObject();
+  QCOMPARE(error.value("code").toString(),QString("destination_object_too_large"));
+  QVERIFY2(error.value("message").toString().startsWith("This file is ")&&error.value("message").toString().contains(". Synthetic opaque provider accepts files up to ")&&error.value("message").toString().endsWith("You can upload it to Roomy instead."),qPrintable(error.value("message").toString()));
+  QCOMPARE(error.value("details").toObject().value("alternatives").toArray().first().toObject().value("profileId").toString(),QString("roomy"));
+  QCOMPARE(error.value("details").toObject().value("export").toObject().value("bytes").toDouble(),double(h.backend->exportBytes.size()));
+  QCOMPARE(h.backend->exports,1);QCOMPARE(h.provider->uploads.load(),0);QCOMPARE(roomy->uploads.load(),0);
+  // The window still says why, with the exact size, and offers no Try again.
+  PUTGD_TRY_VERIFY(h.backend->log.contains("raise"));
+  QCOMPARE(h.backend->lastControlParams.value("export").toObject().value("bytes").toDouble(),double(h.backend->exportBytes.size()));QVERIFY(!h.backend->lastControlParams.value("retry").toBool(true));
+  {HistoryStore journal(h.operations->databasePath());QCOMPARE(journal.operation(id).destination.profileId,QString("test"));}
+  // The window's switcher chose Roomy and Upload was pressed: the kept export goes there.
+  h.backend->sink({{"id",id},{"event","uploadRequested"},{"revision",1},{"profileId","roomy"}});
+  Operation op;QVERIFY(settled(h,id,op));
+  QCOMPARE(op.stateName(),QString("completed"));QCOMPARE(h.backend->exports,1);
+  QCOMPARE(op.destination.profileId,QString("roomy"));QCOMPARE(op.destination.providerId,QString("roomy"));
+  QCOMPARE(op.settings.actions.value("record").profileId,QString("roomy"));
+  QCOMPARE(op.items.value(0).uploadStatus,QString("uploaded"));QCOMPARE(roomy->uploads.load(),1);QCOMPARE(h.provider->uploads.load(),0);
+ }
+ // Another destination that can't take this upload is refused before the export, with the reason, and
+ // the operation stays bound to its own destination.
+ void anotherDestinationThatCantTakeTheUploadIsRefused(){
+  Harness h(false);uploadRecordings(h,QJsonObject{{"mode","off"}});auto roomy=addRoomy(h);encryptable(h);PUTGD_TRY_VERIFY(h.operations->ready());
+  const auto id=reviewing(h);QVERIFY(!id.isEmpty());
+  // Roomy's type can't encrypt: an encrypted upload can't go there.
+  const auto refused=h.rec("upload",{{"id",id},{"revision",1},{"encrypt",true},{"profileId","roomy"}});
+  QCOMPARE(refused.error.code,QString("destination_unavailable"));QVERIFY2(refused.error.message.contains("Roomy can't take encrypted uploads"),qPrintable(refused.error.message));
+  QCOMPARE(h.backend->exports,0);QCOMPARE(h.state(id),QString("reviewing"));
+  // Its own destination still takes it.
+  QVERIFY(!h.rec("upload",{{"id",id},{"revision",1},{"profileId","test"}}).error);
+  Operation op;QVERIFY(settled(h,id,op));QCOMPARE(op.stateName(),QString("completed"));QCOMPARE(op.destination.profileId,QString("test"));
+  QCOMPARE(h.provider->uploads.load(),1);QCOMPARE(roomy->uploads.load(),0);
  }
 };
 

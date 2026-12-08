@@ -62,6 +62,11 @@ public:
  using EncryptHandler=std::function<void(bool on)>;
  void setEncryptHandler(EncryptHandler);
  EncryptHandler encryptHandler() const;
+ // The window's destination switcher chose another saved destination (empty: the operation's
+ // own). Called on the editor worker thread.
+ using DestinationHandler=std::function<void(const QString& profileId)>;
+ void setDestinationHandler(DestinationHandler);
+ DestinationHandler destinationHandler() const;
  // #2134: Not sensitive in a check's prompt or its editor. The worker hands over the original image as it was
  // staged (byte for byte, `suffix` png or jpg), the covered PNG and the helper's report JSON (checked against the
  // digests it announced), `from` prompt or editor. The resident saves the report and calls `done` once, from any
@@ -74,7 +79,7 @@ public:
  struct ReportResult {QString reportId;Error error;QJsonObject saved;};
  QList<ReportResult> takeReportResults();
 private:
- PhaseHandler phaseHandler_;int prompts_=0;EncryptHandler encryptHandler_;
+ PhaseHandler phaseHandler_;int prompts_=0;EncryptHandler encryptHandler_;DestinationHandler destinationHandler_;
  ReportHandler reportHandler_;QList<ReportResult> reportResults_;
  mutable std::mutex mutex_;
  QList<Pending> queue_;
@@ -114,6 +119,10 @@ public:
  EditorJob& withLinks(bool links){links_=links;return *this;}
  // #2079: the Encrypt toggle beside Upload, {available, on, reason?, shown?} (#2145: shown false hides it); its changes come back through the session's encrypt handler.
  EditorJob& withEncrypt(QJsonObject encrypt){encrypt_=std::move(encrypt);return *this;}
+ // What the destination takes and where else the image could go (OperationService::uploadChoices):
+ // the editor says before Upload that the PNG won't fit, and its switcher's choice comes back
+ // through the session's destination handler. Empty: none.
+ EditorJob& withUpload(QJsonObject upload){upload_=std::move(upload);return *this;}
  // "dark" or "light": the helper's scheme, the interface's resolved one.
  EditorJob& withAppearance(QString scheme){appearance_=std::move(scheme);return *this;}
  // The saved text recognition languages (#1428) for Copy text and Quick redact.
@@ -164,7 +173,7 @@ private:
  bool allCores_=false;
  Error submissionError_;
  std::optional<bool> links_;
- QJsonObject encrypt_;
+ QJsonObject encrypt_,upload_;
  std::optional<Check> check_;
  bool tooLarge_=false,tooLargeChecks_=false;
  int startupTimeoutMs_,finalizeTimeoutMs_,commandTimeoutMs_;

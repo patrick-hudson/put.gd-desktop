@@ -40,6 +40,8 @@ QString providerName(const QString& provider) {
  if(provider=="google-drive")return "Google Drive";
  if(provider=="dropbox")return "Dropbox";
  if(provider=="uguu")return "Uguu";
+ if(provider=="catbox")return "Catbox";
+ if(provider=="litterbox")return "Litterbox";
  return provider;
 }
 }

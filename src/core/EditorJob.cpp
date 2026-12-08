@@ -1,4 +1,5 @@
 #include "EditorJob.h"
+#include "DestinationRules.h"
 #include "HelperFiles.h"
 #include "Log.h"
 #include "BuildInfo.h"
@@ -61,6 +62,8 @@ void EditorSession::finishCopy(Error error){std::lock_guard lock(mutex_);copyRes
 std::optional<Error> EditorSession::takeCopyResult(){std::lock_guard lock(mutex_);return std::exchange(copyResult_,std::nullopt);}
 void EditorSession::setEncryptHandler(EncryptHandler handler){std::lock_guard lock(mutex_);encryptHandler_=std::move(handler);}
 EditorSession::EncryptHandler EditorSession::encryptHandler() const {std::lock_guard lock(mutex_);return encryptHandler_;}
+void EditorSession::setDestinationHandler(DestinationHandler handler){std::lock_guard lock(mutex_);destinationHandler_=std::move(handler);}
+EditorSession::DestinationHandler EditorSession::destinationHandler() const {std::lock_guard lock(mutex_);return destinationHandler_;}
 void EditorSession::setTextCopyHandler(TextCopyHandler handler){std::lock_guard lock(mutex_);textCopyHandler_=std::move(handler);}
 EditorSession::TextCopyHandler EditorSession::textCopyHandler() const {std::lock_guard lock(mutex_);return textCopyHandler_;}
 void EditorSession::finishTextCopy(const QString& copyId,Error error){std::lock_guard lock(mutex_);textCopyResults_.append({copyId,std::move(error)});}
@@ -192,6 +195,18 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
  request["destination"]=destination.left(200).isEmpty()?QStringLiteral("Upload"):destination.left(200);
  if(links_)request["links"]=*links_;
  if(!encrypt_.isEmpty()){QJsonObject encrypt{{"available",encrypt_.value("available").toBool()},{"on",encrypt_.value("on").toBool()}};if(encrypt_.value("reason").isString()&&!encrypt_.value("reason").toString().isEmpty())encrypt["reason"]=encrypt_.value("reason").toString().left(300);if(encrypt_.value("shown").isBool()&&!encrypt_.value("shown").toBool())encrypt["shown"]=false;request["encrypt"]=encrypt;}
+ if(!upload_.isEmpty()){
+  // Bounded and free of secrets: IDs, labels, sharing words and file rules only.
+  const auto entry=[](const QJsonObject& value){
+   QJsonObject out{{"profileId",value.value("profileId").toString().left(128)},{"label",value.value("label").toString().left(120)},{"fileRules",destinationrules::toJson(destinationrules::fromJson(value.value("fileRules").toObject()))}};
+   for(const auto* key:{"summary","sharingMode"})if(value.value(key).isString())out[key]=value.value(key).toString().left(200);
+   for(const auto* key:{"links","encrypt"})if(value.value(key).isBool())out[key]=value.value(key).toBool();
+   return out;
+  };
+  auto upload=entry(upload_);QJsonArray alternatives;
+  for(const auto& value:upload_.value("alternatives").toArray()){if(alternatives.size()==20)break;alternatives.append(entry(value.toObject()));}
+  upload["alternatives"]=alternatives;request["upload"]=upload;
+ }
  request["recentColors"]=QJsonArray::fromStringList(recentColors_.mid(0,Settings::maximumRecentColors));
  request["appearance"]=appearance_=="light"?QStringLiteral("light"):QStringLiteral("dark");
  request["textLanguages"]=QJsonArray::fromStringList(textjob::validLanguages(textLanguages_)?textLanguages_:QStringList{});
@@ -373,6 +388,12 @@ EditorResult EditorJob::supervise(const std::function<bool(QFile&)>& stage,const
   if(type=="encrypt"&&editing&&!oversized&&!finalizing&&!checkpoint){
    if(payload.size()!=4||!payload["on"].isBool()){protocolFailed=true;return;}
    if(const auto handler=session->encryptHandler())handler(payload["on"].toBool());
+   return;
+  }
+  // The destination switcher beside Upload; the resident applies its choice when this upload starts.
+  if(type=="destination"&&editing&&!oversized&&!finalizing&&!checkpoint){
+   if(payload.size()!=4||!payload["profileId"].isString()||payload["profileId"].toString().size()>128){protocolFailed=true;return;}
+   if(const auto handler=session->destinationHandler())handler(payload["profileId"].toString());
    return;
   }
   if(type=="copyText"&&editing&&!oversized&&!finalizing&&!checkpoint){

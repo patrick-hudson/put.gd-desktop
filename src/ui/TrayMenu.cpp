@@ -161,8 +161,9 @@ Shown shown(int id, const State& state) {
  case 50: s.conditional = true; s.visible = state.encryptedRegion; break;
  case 52: s.label = QStringLiteral("Scroll capture & edit"); break;
  case 55: s.conditional = true; s.visible = state.encryptedUpload; break;
- case 56: if (const auto shown = unfinishedAlbum(state); !shown.isEmpty()) s.label = shown; break;
- case 57: s.label = QStringLiteral("Album from images…"); break;
+ // No destination can show an album: a new one can't start, but an unfinished one still opens.
+ case 56: if (const auto shown = unfinishedAlbum(state); !shown.isEmpty()) s.label = shown; else s.enabled = state.albumsAvailable; break;
+ case 57: s.label = QStringLiteral("Album from images…"); s.enabled = state.albumsAvailable || !unfinishedAlbum(state).isEmpty(); break;
  case 60: if (!unfinishedAlbum(state).isEmpty()) s.label = QStringLiteral("Album draft & files"); break;
  default: break;
  }

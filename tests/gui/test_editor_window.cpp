@@ -334,6 +334,40 @@ private slots:
   SensitivePrompt automatic(covered);
   QVERIFY2(automatic.findChild<QLabel*>("sensitiveSummary")->text().contains("put.gd already covered a QR code with a key."),qPrintable(automatic.findChild<QLabel*>("sensitiveSummary")->text()));
  }
+ // An edited PNG over its destination's limit: Upload hands nothing off, the notice says the exact size and
+ // the limit, and offers the saved destination that takes it, beside a switcher listing only those; choosing
+ // one reports it to the resident and the next Upload goes there.
+ void overLimitImageOffersADestinationThatTakesIt(){
+  constexpr qint64 mib=1024*1024;
+  EditDocument doc(canvasImage());EditorWindow window(doc);window.resize(1000,700);window.show();QVERIFY(putgd::test::waitForWindowExposed(&window));
+  window.setDestination("Upload to Catbox · Shared link",true);
+  const auto rules=[](qint64 maximum){return QJsonObject{{"maximumObjectBytes",double(maximum)}};};
+  window.setUploadChoices({{"profileId","cat"},{"label","Catbox"},{"fileRules",rules(20*mib)},{"alternatives",QJsonArray{
+   QJsonObject{{"profileId","lit"},{"label","Litterbox"},{"fileRules",rules(1024*mib)},{"summary","Upload to Litterbox · Shared link"},{"links",true}},
+   QJsonObject{{"profileId","tiny"},{"label","Tiny"},{"fileRules",rules(mib)},{"summary","Upload to Tiny"}}}}});
+  // Nothing to say until Upload has the PNG.
+  QVERIFY(window.uploadState()["warning"].isNull());QVERIFY(!window.uploadState()["switcherShown"].toBool());
+  QVERIFY(!window.uploadProblem(5*mib));
+  const auto problem=window.uploadProblem(30*mib);QCOMPARE(problem.code,QString("destination_object_too_large"));
+  QSignalSpy chosen(&window,&EditorWindow::destinationChosen),uploads(&window,&EditorWindow::uploadRequested);
+  window.showUploadRefused(problem,30*mib);
+  auto state=window.uploadState();
+  QCOMPARE(state["warning"].toString(),QString("This image is 30 MB. Catbox accepts files up to 20 MB."));
+  QCOMPARE(state["bytes"].toDouble(),double(30*mib));QCOMPARE(state["action"].toString(),QString("Upload to Litterbox instead"));
+  QVERIFY(state["switcherShown"].toBool());
+  auto* choice=window.findChild<QComboBox*>("editorDestinationChoice");QVERIFY(choice&&choice->isVisible());
+  QCOMPARE(choice->count(),2);QCOMPARE(choice->itemData(1).toString(),QString("lit"));  // Tiny can't take 30 MB
+  QString refusal;QVERIFY(!window.chooseDestination("tiny",&refusal));QVERIFY2(refusal.contains("Tiny accepts files up to 1 MB"),qPrintable(refusal));
+  // Upload to Litterbox instead: chosen, reported, and Upload goes now.
+  window.findChild<QPushButton*>("editorUploadInstead")->click();
+  QCOMPARE(chosen.size(),1);QCOMPARE(chosen[0][0].toString(),QString("lit"));QCOMPARE(uploads.size(),1);
+  state=window.uploadState();QCOMPARE(state["profileId"].toString(),QString("lit"));QVERIFY(state["warning"].isNull());
+  QCOMPARE(window.findChild<QWidget*>("editorDestination")->accessibleName(),QString("Litterbox"));
+  QVERIFY(!window.uploadProblem(30*mib));
+  // Back to the capture's own destination.
+  QVERIFY(window.chooseDestination({},&refusal));QCOMPARE(chosen.size(),2);QCOMPARE(chosen[1][0].toString(),QString());
+  QCOMPARE(window.findChild<QWidget*>("editorDestination")->accessibleName(),QString("Catbox"));
+ }
 };
 QTEST_MAIN(EditorWindowTest)
 #include "test_editor_window.moc"

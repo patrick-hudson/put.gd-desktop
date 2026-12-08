@@ -258,13 +258,17 @@ void DiagnosticsBundles::check(const QString& profileId,std::function<void(Error
  const auto provider=profile["provider"].toString();const bool proton=provider=="proton-drive";const bool gdrive=provider=="google-drive";const bool dropbox=provider=="dropbox";const bool uguu=provider=="uguu";
  const auto settings=profile["settings"].toObject();const bool authorizedB2=(provider=="backblaze-b2"&&settings["linkMode"]=="authorized")||((provider=="s3"||provider=="cloudflare-r2")&&settings["linkMode"]=="presigned")||(provider=="gcs"&&settings["linkMode"]=="signed");
  QJsonObject target{{"profileId",profileId},{"label",profile["label"].toString()},{"provider",provider},{"publicLink",true},
-  {"warning",proton?QStringLiteral("Anyone with the link can download this package until the link expires in %1 days.").arg(OperationService::diagnosticsShareDays)
+  {"warning",provider=="catbox"?QStringLiteral("Anyone with the Catbox link can download this package until you delete it in History.")
+   :provider=="litterbox"?QStringLiteral("Anyone with the Litterbox link can download this package until Litterbox deletes it, %1 after the upload. It can't be deleted sooner.").arg(settings["expiry"].toString("24h")=="1h"?QStringLiteral("1 hour"):settings["expiry"].toString("24h")=="12h"?QStringLiteral("12 hours"):settings["expiry"].toString("24h")=="72h"?QStringLiteral("72 hours"):QStringLiteral("24 hours"))
+   :proton?QStringLiteral("Anyone with the link can download this package until the link expires in %1 days.").arg(OperationService::diagnosticsShareDays)
    :gdrive?QStringLiteral("Anyone with the Google Drive link can download this package until you revoke the link or delete the file in History.")
    :dropbox?QStringLiteral("Anyone with the Dropbox link can download this package until you revoke the link or delete the file in History.")
    :uguu?QStringLiteral("Anyone with the link can download this package until your Uguu server removes it. put.gd can't delete it; delete it on the server when it is no longer needed.")
    :authorizedB2?QStringLiteral("Anyone with the link can download this package until the link expires in %1 days. Delete it from History when it is no longer needed.").arg(settings["linkValidityDays"].toInt(7))
    :QStringLiteral("On a public-read bucket, anyone with the link can download this package. Delete it from History when it is no longer needed.")}};
  if(proton)target["shareExpirationDays"]=OperationService::diagnosticsShareDays;
+ // A package on a public host has to be deletable or expire: an anonymous Catbox upload is neither.
+ if(provider=="catbox"&&!settings["useUserhash"].toBool()){done({"diagnostics_destination_unsuitable","Anonymous Catbox uploads can't be deleted, so put.gd doesn't send a diagnostics package there. Choose another destination, or switch this one to uploads with your userhash.",{{"profileId",profileId}}},target);return;}
  const auto database=operations_.databasePath();QPointer<DiagnosticsBundles> guarded(this);
  const auto credentials=profile["credentials"].toObject();
  operations_.background([database,profileId,settings,credentials](Error& error){
@@ -365,7 +369,7 @@ QJsonObject DiagnosticsBundles::coredumps(const QString& configured,const QDateT
  // coredumpctl exits 1 with nothing on stdout when no dump matches.
  if(status==1&&listing.trimmed().isEmpty())return {{"available",true},{"entries",QJsonArray{}}};
  if(status!=0||parse.error!=QJsonParseError::NoError||!document.isArray())return {{"available",false},{"reason","coredumpctl_failed"},{"entries",QJsonArray{}}};
- static const QStringList products{"putgd","putgd-ui","putgd-capture","putgd-region","putgd-record","putgd-s3-worker","putgd-b2-worker","putgd-http-worker","putgd-webdav-worker","putgd-sftp-worker","putgd-gcs-worker","putgd-gdrive-worker","putgd-dropbox-worker","putgd-uguu-worker","putgd-cli"};
+ static const QStringList products{"putgd","putgd-ui","putgd-capture","putgd-region","putgd-record","putgd-s3-worker","putgd-b2-worker","putgd-http-worker","putgd-webdav-worker","putgd-sftp-worker","putgd-gcs-worker","putgd-gdrive-worker","putgd-dropbox-worker","putgd-uguu-worker","putgd-catbox-worker","putgd-cli"};
  QList<QJsonObject> matches;
  for(const auto& value:document.array()) {
   const auto dump=value.toObject();

@@ -9,6 +9,7 @@
 #include "OcrModelService.h"
 #include "core/SettingsService.h"
 #include "UploadSlots.h"
+#include "FileUploads.h"
 #include <QElapsedTimer>
 #include <QObject>
 #include <QQueue>
@@ -185,6 +186,25 @@ public:
  void setEncrypt(const QString& id,bool enabled,JsonReply reply);
  // The choice itself, from the editor's toggle or setEncrypt.
  void recordEncrypt(const QString& id,bool enabled);
+ // The shared destination check (Catbox, Litterbox and any destination with file rules): why this
+ // operation's upload can't go to `profileId` (empty: its own destination) with these files, saying
+ // which saved destinations would take them (details.alternatives); no error when it can. The
+ // alternatives always come from op.settings, the ones the review or editor offered; the Settings
+ // argument is kept for callers and no longer read.
+ Error uploadRefusal(const Operation&,const Settings& current,const QString& profileId,const QList<FileUploads::File>& files,bool encrypt) const;
+ // Moves an operation that hasn't been admitted yet (a recording in review, an edit not yet
+ // queued) to the saved destination `profileId`: its destination, its route in its own settings
+ // and so its History record. Refused, with the operation unchanged, when that destination isn't
+ // saved, can't take this upload (sharing, encryption, settings) or can't be bound.
+ Error rebindDestination(Operation&,const QString& profileId);
+ // What the recording review and the editor say before Upload: {profileId, label, fileRules,
+ // alternatives: [{profileId, label, fileRules, summary, sharingMode, links, encrypt}]}, the
+ // operation's destination's file rules and the other saved destinations it could go to instead;
+ // empty where the operation doesn't upload.
+ QJsonObject uploadChoices(const Operation&) const;
+ // The editor's destination switcher: the saved destination this edit uploads to once submitted
+ // (empty: the operation's own). Recorded only while the editor is open; applied at submission.
+ void recordDestination(const QString& id,const QString& profileId);
  // What an upload of this operation would do about encrypting: {on, setting, available,
  // reason?, passphrase, checkRequired?}. `on` is the operation's own choice, else the destination's.
  // checkRequired (#2118) is true when only the destination's encrypted-page check stands in the way.
@@ -225,6 +245,9 @@ public:
  // It shows where the region route can encrypt, or encrypts by default and its check needs Test upload and link;
  // with checkRequired, choosing it opens that destination's Encrypted links card instead of capturing.
  QJsonObject encryptedRegionEntry() const;
+ // Make an album and Album from images…: available while one destination can show a put.gd page
+ // (its provider's pageUnavailable is empty), else why not. {available, reason?, reasonCode?}
+ QJsonObject albumEntry() const;
  // #2145: why this destination can never make encrypted links (its provider's encryptUnavailable),
  // empty where it can. ui.encryptedLinks show refuses with it while the mode is off, as Settings
  // shows no card there.
@@ -608,6 +631,9 @@ private:
  QString encryptHelper_;
  qint64 encryptInlineLimit_=67108864LL,encryptTotalLimit_=2147483648LL;
  QHash<QString,bool> encryptChoices_; // guarded by encryptHooksMutex_
+ // The editor's destination choice by operation (recordDestination); session thread only.
+ QHash<QString,QString> destinationChoices_;
+ FileUploads::Policy uploadPolicy(const Operation&,bool encrypt) const;
  // Operations whose Encrypt toggle still counts (an open editor, a recording, a check's editor);
  // enqueue() closes it. Guarded by encryptHooksMutex_.
  QSet<QString> encryptOpen_;

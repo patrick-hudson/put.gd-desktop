@@ -12,6 +12,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -39,6 +40,26 @@ Settings settingsWith(const QJsonArray& profiles,const QJsonObject& captureDefau
  return Settings::fromValidated(document);
 }
 QString write(const QString& path,const QByteArray& bytes){QDir().mkpath(QFileInfo(path).absolutePath());QFile file(path);if(!file.open(QIODevice::WriteOnly))return {};file.write(bytes);return path;}
+// A destination with file rules of its own (as Catbox and Litterbox have), for the shared destination check.
+// Nothing is ever uploaded through it here.
+class RulesProvider final:public StorageProvider {
+public:
+ ProviderCapabilities rules;bool privateUploads=false,encryptable=false;
+ ProviderCapabilities capabilities(const Destination&) const override {auto c=rules;c.privateUploads=privateUploads;if(encryptable)c.encryptUnavailable.clear();return c;}
+ QString serializationKey(const Destination&,const QJsonObject&,const QString& candidate) const override {return candidate;}
+ Error validateSettings(const QJsonObject& s) const override {return s.value("broken").toBool()?Error{"config_invalid","Broken on purpose",{}}:Error{};}
+ void checkName(const Destination&,const QString&,std::function<void(NameCheck)> cb,std::shared_ptr<std::atomic_bool>) override {cb({"inconclusive",{},{},{"unsupported","Not here",{}}});}
+ void upload(const UploadRequest&,std::function<void(UploadResult)> cb) override {cb({"failed",{},{"unsupported","Not here",{}}});}
+ void stat(const StorageReceipt& r,std::function<void(StatResult)> cb) override {cb({"unknown",r,{}});}
+ void reconcile(const UploadRequest&,std::function<void(StatResult)> cb) override {cb({"unknown",{},{}});}
+ void remove(const DeleteRequest&,DurableCheckpoint,std::function<void(DeleteResult)> cb) override {cb({"failed",{},{}});}
+};
+std::shared_ptr<RulesProvider> rulesProvider(qint64 maximum,const QStringList& refused={},const QMap<QString,qint64>& typed={}){
+ auto provider=std::make_shared<RulesProvider>();provider->rules.maximumObjectBytes=maximum;provider->rules.refusedTypes=refused;provider->rules.typeMaximumBytes=typed;return provider;
+}
+QJsonObject rulesProfile(const QString& id,const QString& provider,const QString& label,bool broken=false){
+ return {{"id",id},{"label",label},{"provider",provider},{"settings",broken?QJsonObject{{"broken",true}}:QJsonObject{}},{"credentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}}};
+}
 }
 class FileUploadsContract final:public QObject {
  Q_OBJECT
@@ -191,6 +212,97 @@ private slots:
   QVERIFY(settings_->save(saved,settings_->revision()));
  }
 
+ // The shared destination check: a refused type, a file over the limit, a lower limit for one type, and the
+ // saved destinations that would take the file instead, as encryption and private sharing allow.
+ void destinationCheckNamesSizeLimitAndAlternatives() {
+  constexpr qint64 mib=1024*1024;
+  ProviderRegistry registry;
+  auto boxes=rulesProvider(200*mib,{"exe","doc*"},{{"gif",20*mib}}),litter=rulesProvider(1024*mib,{"exe","doc*"}),plain=rulesProvider(0);
+  plain->privateUploads=true;plain->encryptable=true;
+  registry.add("boxes",boxes);registry.add("litter",litter);registry.add("plain",plain);
+  const auto settings=settingsWith(QJsonArray{rulesProfile("cat","boxes","Catbox"),rulesProfile("lit","litter","Litterbox"),rulesProfile("s3","plain","Backup S3"),rulesProfile("bad","plain","Broken",true),rulesProfile("gone","missing","Missing provider")});
+  const FileUploads::Policy policy;
+  const auto ids=[](const QList<FileUploads::Candidate>& list){QStringList out;for(const auto& c:list)out.append(c.profileId);return out;};
+  // Over the limit: the size and the limit, and every usable destination that takes it.
+  auto fit=FileUploads::fit(settings,registry,"cat",policy,{{"clip.mp4",300*mib}});
+  QCOMPARE(fit.problem.code,QString("destination_object_too_large"));
+  QCOMPARE(fit.problem.message,QString("This file is 300 MB. Catbox accepts files up to 200 MB."));
+  QCOMPARE(ids(fit.alternatives),(QStringList{"lit","s3"}));
+  auto said=FileUploads::withAlternatives(fit.problem,fit.alternatives);
+  QCOMPARE(said.message,QString("This file is 300 MB. Catbox accepts files up to 200 MB. You can upload it to Litterbox or Backup S3 instead."));
+  QCOMPARE(said.details["alternatives"].toArray().size(),2);QCOMPARE(said.details["alternatives"].toArray()[0].toObject()["profileId"].toString(),QString("lit"));
+  QCOMPARE(said.details["maximumObjectBytes"].toDouble(),double(200*mib));
+  // A type with its own lower limit says so.
+  fit=FileUploads::fit(settings,registry,"cat",policy,{{"loop.gif",25*mib}});
+  QVERIFY2(fit.problem.message.contains("Catbox accepts .gif files up to 20 MB."),qPrintable(fit.problem.message));QCOMPARE(ids(fit.alternatives),(QStringList{"lit","s3"}));
+  QVERIFY(!FileUploads::fit(settings,registry,"cat",policy,{{"loop.gif",19*mib}}).problem);
+  // A refused type: only a destination that takes it, and no "choose another" once one is named.
+  fit=FileUploads::fit(settings,registry,"cat",policy,{{"setup.EXE",1024}});
+  QCOMPARE(fit.problem.code,QString("destination_type_unsupported"));QCOMPARE(ids(fit.alternatives),QStringList{"s3"});
+  said=FileUploads::withAlternatives(fit.problem,fit.alternatives);
+  QCOMPARE(said.message,QString("Catbox doesn't accept .exe files. You can upload it to Backup S3 instead."));
+  // Too large for every host with a limit.
+  QCOMPARE(ids(FileUploads::fit(settings,registry,"cat",policy,{{"long.mp4",2048*mib}}).alternatives),QStringList{"s3"});
+  // Every file of a batch must fit an alternative.
+  QCOMPARE(ids(FileUploads::fit(settings,registry,"cat",policy,{{"a.mp4",300*mib},{"b.docx",10}}).alternatives),QStringList{"s3"});
+  // Encrypted: only a destination that can encrypt and passed its check; none leaves the message as it was.
+  FileUploads::Policy encrypted;encrypted.encrypt=true;encrypted.encryptReady=[](const QString& id,const QJsonObject&){return id=="s3";};
+  QCOMPARE(ids(FileUploads::fit(settings,registry,"cat",encrypted,{{"clip.mp4",300*mib}}).alternatives),QStringList{"s3"});
+  encrypted.encryptReady=[](const QString&,const QJsonObject&){return false;};
+  fit=FileUploads::fit(settings,registry,"cat",encrypted,{{"clip.mp4",300*mib}});
+  QVERIFY(fit.alternatives.isEmpty());
+  said=FileUploads::withAlternatives(fit.problem,fit.alternatives);
+  QCOMPARE(said.message,fit.problem.message);QVERIFY(!said.details.contains("alternatives"));
+  // A private route: only destinations that upload privately.
+  FileUploads::Policy privately;privately.publicationMode="private";
+  QCOMPARE(ids(FileUploads::fit(settings,registry,"cat",privately,{{"clip.mp4",300*mib}}).alternatives),QStringList{"s3"});
+  // The one list every surface asks: with no file, every usable destination; with files, those that take them all.
+  QCOMPARE(ids(FileUploads::eligibleDestinations(settings,registry,policy,{},"cat")),(QStringList{"lit","s3"}));
+  QCOMPARE(ids(FileUploads::eligibleDestinations(settings,registry,policy,{{"clip.mp4",300*mib}})),(QStringList{"lit","s3"}));
+  QCOMPARE(ids(FileUploads::eligibleDestinations(settings,registry,policy,{{"clip.mp4",100*mib}})),(QStringList{"cat","lit","s3"}));
+  // A file that fits has neither a problem nor alternatives.
+  fit=FileUploads::fit(settings,registry,"cat",policy,{{"clip.mp4",100*mib}});QVERIFY(!fit.problem);QVERIFY(fit.alternatives.isEmpty());
+  // Past three names the message stays short.
+  auto many=QList<FileUploads::Candidate>{{"a","A",{}},{"b","B",{}},{"c","C",{}},{"d","D",{}}};
+  QVERIFY(FileUploads::withAlternatives({"destination_object_too_large","Too big.",{}},many).message.endsWith("You can upload it to A, B, C or another saved destination instead."));
+  // The review and the editor get each destination's rules in the capabilities' own field names.
+  const auto described=FileUploads::describe(settings,registry,*FileUploads::candidate(settings,registry,policy,"cat"),"default");
+  const auto rules=described["fileRules"].toObject();
+  QCOMPARE(rules["maximumObjectBytes"].toDouble(),double(200*mib));QCOMPARE(rules["refusedTypes"].toArray(),(QJsonArray{"exe","doc*"}));
+  QCOMPARE(rules["typeMaximumBytes"].toObject()["gif"].toDouble(),double(20*mib));
+  QCOMPARE(described["label"].toString(),QString("Catbox"));QVERIFY(described["summary"].toString().startsWith("Upload to Catbox"));
+  // A destination whose settings don't validate, or whose provider is missing, is never offered.
+  QVERIFY(!FileUploads::candidate(settings,registry,policy,"bad"));QVERIFY(!FileUploads::candidate(settings,registry,policy,"gone"));
+  // upload.files' selection asks the same check of every file.
+  const auto exe=write(files("tool.exe"),"MZ");
+  FileRule rule;rule.check=[&](const QString& name,qint64 bytes){return boxes->capabilities({}).fileProblem(name,bytes,"Catbox");};
+  const auto selection=FileUploads::select({exe},settings,"files",rule,-1);
+  QCOMPARE(selection.error.code,QString("destination_type_unsupported"));QVERIFY2(selection.error.message.contains("tool.exe: Catbox doesn't accept .exe files."),qPrintable(selection.error.message));
+ }
+ // upload.files and a capture's upload say the destination's limit, and the saved destination that takes the file.
+ void refusalsNameADestinationThatTakesTheFile() {
+  auto roomy=rulesProvider(0);registry_->add("roomy",roomy);
+  const auto saved=settings_->document();
+  auto document=saved;auto profiles=document["profiles"].toArray();profiles.append(rulesProfile("roomy","roomy","Roomy"));document["profiles"]=profiles;
+  QVERIFY(settings_->save(document,settings_->revision()));
+  provider_->maximumObjectBytes=3;const int uploadsBefore=provider_->uploads.load();
+  const auto restore=qScopeGuard([&]{provider_->maximumObjectBytes=0;settings_->save(saved,settings_->revision());});
+  const auto big=write(files("big.txt"),"twelve bytes");
+  Error error;wait([&](JsonReply reply){operations_->uploadFiles({big},"test","system",std::move(reply));},&error);
+  QCOMPARE(error.code,QString("destination_object_too_large"));
+  QVERIFY2(error.message.contains("Synthetic opaque provider accepts files up to")&&error.message.endsWith("You can upload it to Roomy instead."),qPrintable(error.message));
+  QCOMPARE(error.details["alternatives"].toArray().first().toObject()["profileId"].toString(),QString("roomy"));
+  // A capture is checked by the artifact store before anything is copied: History says the same.
+  const auto accepted=wait([&](JsonReply reply){operations_->invoke("clipboard",std::move(reply));},&error);
+  QVERIFY2(!error,qPrintable(error.message));
+  const auto operation=finished(accepted["operationId"].toString());
+  QCOMPARE(operation["state"].toString(),QString("failed"));
+  const auto refused=operation["error"].toObject();
+  QCOMPARE(refused["code"].toString(),QString("destination_object_too_large"));
+  QVERIFY2(refused["message"].toString().startsWith("This file is ")&&refused["message"].toString().endsWith("You can upload it to Roomy instead."),qPrintable(refused["message"].toString()));
+  QCOMPARE(refused["details"].toObject()["alternatives"].toArray().first().toObject()["label"].toString(),QString("Roomy"));
+  QCOMPARE(provider_->uploads.load(),uploadsBefore);
+ }
  // A resident started for an upload holds it until its saved credentials are read (#1105).
  void uploadGateRefusesRetryably() {
   const auto a=write(files("gated.txt"),"x");

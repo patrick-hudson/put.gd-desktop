@@ -151,7 +151,8 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
    const bool gdrive=profile["provider"]=="google-drive";
    const bool dropbox=profile["provider"]=="dropbox";
    const bool oauthProvider=gdrive||dropbox;
-   const bool optionalNamed=sftp||oauthProvider;
+   // A Catbox userhash is optional too: an empty one clears it.
+   const bool optionalNamed=sftp||oauthProvider||profile["provider"]=="catbox";
    const auto merge=[names,typed,optionalNamed](const std::optional<Credentials>& loaded,Credentials& merged){
     QStringList missing;
     for(const auto& name:std::as_const(names)) {
@@ -282,7 +283,7 @@ void SetupService::credentialHint(const QString& profileId,const QString& expect
  if(namedCredentials_&&!namedCredentials_(profile,{},&names)) {
   QJsonArray stored,missing;
   // SFTP, Google Drive, and Dropbox store unused optional secrets as empty: those are not stored.
-  const bool optionalEmpty=profile["provider"]=="sftp"||profile["provider"]=="google-drive"||profile["provider"]=="dropbox";
+  const bool optionalEmpty=profile["provider"]=="sftp"||profile["provider"]=="google-drive"||profile["provider"]=="dropbox"||profile["provider"]=="catbox";
   for(const auto& name:std::as_const(names))(cached&&cached->values.contains(name)&&(!optionalEmpty||!cached->values.value(name).isEmpty())?stored:missing).append(name);
   hint["storedValues"]=stored;hint["missingValues"]=missing;hint.remove("accessKeyHint");hint.remove("secretStored");hint.remove("tokenStored");
  }

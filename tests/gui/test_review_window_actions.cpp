@@ -2120,6 +2120,96 @@ private slots:
         discard->click(); QVERIFY(bar.confirming()); QCOMPARE(cancelled.size(), 0);
         bar.findChild<QPushButton*>("keepRecording")->click(); QVERIFY(!bar.confirming()); QCOMPARE(cancelled.size(), 0);
     }
+    // A clip over its destination's limit is said above Upload before anything exports, with
+    // its size and the limit; the switcher offers only destinations that would take it, and
+    // Upload goes to the one chosen. An estimate warns; an exact size (a refused export) also
+    // keeps Upload to that destination off.
+    void overLimitClipIsSaidBeforeUploadWithADestinationThatTakesIt() {
+        constexpr qint64 mib = 1024 * 1024;
+        auto o = options();
+        o.workingBytes = 300 * mib;
+        const auto rules = [](qint64 maximum) { return QJsonObject{{"maximumObjectBytes", double(maximum)}, {"refusedTypes", QJsonArray{"exe"}}}; };
+        o.upload = QJsonObject{{"profileId", "cat"}, {"label", "Catbox"}, {"fileRules", rules(200 * mib)},
+            {"alternatives", QJsonArray{QJsonObject{{"profileId", "lit"}, {"label", "Litterbox"}, {"fileRules", rules(1024 * mib)}, {"summary", "Upload to Litterbox · Shared link"}, {"encrypt", false}},
+                                        QJsonObject{{"profileId", "tiny"}, {"label", "Tiny"}, {"fileRules", rules(10 * mib)}}}}};
+        ReviewWindow window(o, config());
+        QSignalSpy uploads(&window, &ReviewWindow::uploadRequested);
+        window.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&window));
+        RecordingEdit edit;
+        edit.revision = 1;
+        window.setEdit(edit);
+        auto state = window.inspect()["upload"].toObject();
+        QVERIFY2(state["warning"].toString().contains("may be about 300 MB. Catbox accepts files up to 200 MB."), qPrintable(state["warning"].toString()));
+        QVERIFY(state["estimated"].toBool());
+        // An estimate warns; the exact export decides, so Upload stays on.
+        QVERIFY(!state["blocked"].toBool());
+        QVERIFY(state["uploadEnabled"].toBool());
+        QVERIFY(state["switcherShown"].toBool());
+        QCOMPARE(state["action"].toString(), QString("Upload to Litterbox instead"));
+        auto* banner = window.findChild<Ui::Banner*>("uploadLimitWarning");
+        QVERIFY(banner && banner->isVisible());
+        QCOMPARE(banner->tone(), Ui::Banner::Tone::Warning);
+        auto* choice = window.findChild<QComboBox*>("uploadDestinationChoice");
+        QVERIFY(choice && choice->isVisible());
+        QStringList offered;
+        for (int i = 0; i < choice->count(); ++i) offered << choice->itemData(i).toString();
+        QCOMPARE(offered, (QStringList{"cat", "lit"}));  // Tiny can't take it, so it isn't offered
+        for (const auto& value : state["choices"].toArray())
+            if (value.toObject()["profileId"] == "tiny") QVERIFY(!value.toObject()["eligible"].toBool());
+        // A destination that can't take it is refused with its reason.
+        QCOMPARE(window.drive({{"action", "destination"}, {"profileId", "tiny"}}).code, QString("destination_object_too_large"));
+        QCOMPARE(window.drive({{"action", "destination"}, {"profileId", "nope"}}).code, QString("profile_not_found"));
+        // Trimmed to half, it fits: no warning, no switcher.
+        auto trimmed = edit;
+        trimmed.revision = 2;
+        trimmed.trimEnd = 6000000;
+        window.setEdit(trimmed);
+        state = window.inspect()["upload"].toObject();
+        QVERIFY(state["warning"].isNull());
+        QVERIFY(!state["switcherShown"].toBool());
+        QVERIFY(!banner->isVisible());
+        // Back to the whole clip: the banner's action chooses Litterbox and uploads there.
+        edit.revision = 3;
+        window.setEdit(edit);
+        QVERIFY(banner->isVisible());
+        banner->actionButton()->click();
+        QCOMPARE(uploads.size(), 1);
+        QCOMPARE(uploads[0][0].toULongLong(), 3ull);
+        QCOMPARE(uploads[0][2].toString(), QString("lit"));
+        // An exact size its own destination refused (the resident reopens the review with it) keeps
+        // Upload to that destination off until another is chosen.
+        window.reopen({}, false, {});
+        QVERIFY(!window.drive({{"action", "destination"}, {"profileId", ""}}).code.size());
+        window.reopen(QStringLiteral("refused"), false, QJsonObject{{"bytes", double(250 * mib)}, {"revision", 3}, {"config", config().toJson()}});
+        state = window.inspect()["upload"].toObject();
+        QVERIFY(!state["estimated"].toBool());
+        QVERIFY(state["blocked"].toBool());
+        QVERIFY(!state["uploadEnabled"].toBool());
+        QVERIFY2(state["warning"].toString().startsWith("This clip is 250 MB. Catbox accepts files up to 200 MB."), qPrintable(state["warning"].toString()));
+        QVERIFY(!window.findChild<QPushButton*>("upload")->isEnabled());
+        QVERIFY(window.findChild<QPushButton*>("saveCopy")->isEnabled());
+        // The refusal is the warning, not a second error line.
+        QVERIFY(!window.inspect()["status"].toString().contains("refused"));
+        QVERIFY(!window.drive({{"action", "destination"}, {"profileId", "lit"}}).code.size());
+        QVERIFY(window.findChild<QPushButton*>("upload")->isEnabled());
+        // A format the destination never takes is certain without any size.
+        auto refusedType = options();
+        refusedType.upload = QJsonObject{{"profileId", "cat"}, {"label", "Catbox"}, {"fileRules", QJsonObject{{"refusedTypes", QJsonArray{"mp4"}}}}, {"alternatives", QJsonArray{}}};
+        ReviewWindow typed(refusedType, config());
+        typed.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&typed));
+        typed.setEdit(edit);
+        state = typed.inspect()["upload"].toObject();
+        QCOMPARE(state["code"].toString(), QString("destination_type_unsupported"));
+        QVERIFY(state["blocked"].toBool());
+        QVERIFY(state["action"].isNull());
+        QVERIFY(!state["switcherShown"].toBool());
+        QVERIFY2(state["warning"].toString().endsWith("doesn't accept .mp4 files. Use another format."), qPrintable(state["warning"].toString()));
+        // Without rules there is nothing to check.
+        ReviewWindow plain(options(), config());
+        QVERIFY(!plain.inspect()["upload"].toObject()["checked"].toBool());
+    }
 };
 
 QTEST_MAIN(ReviewWindowTest)

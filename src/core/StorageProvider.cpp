@@ -1,4 +1,6 @@
 #include "StorageProvider.h"
+#include "ByteSize.h"
+#include <QJsonArray>
 #include <cmath>
 namespace putgd {
 namespace {
@@ -39,7 +41,43 @@ QJsonObject ProviderCapabilities::toJson() const {
  value["encryptedLinks"]=encryptUnavailable.isEmpty();value["encryptSplit"]=encryptSplit;if(!encryptUnavailable.isEmpty())value["encryptUnavailable"]=encryptUnavailable;
  // #2179: whether this destination type can show a put.gd page.
  value["pages"]=pageUnavailable.isEmpty();if(!pageUnavailable.isEmpty())value["pageUnavailable"]=pageUnavailable;
+ // Which files it takes by name, for surfaces that check a file before offering its upload.
+ if(!refusedTypes.isEmpty())value["refusedTypes"]=QJsonArray::fromStringList(refusedTypes);
+ if(!acceptedTypes.isEmpty())value["acceptedTypes"]=QJsonArray::fromStringList(acceptedTypes);
+ if(!typeMaximumBytes.isEmpty()){QJsonObject limits;for(auto it=typeMaximumBytes.cbegin();it!=typeMaximumBytes.cend();++it)limits[it.key()]=double(it.value());value["typeMaximumBytes"]=limits;}
  return value;
+}
+namespace {
+QString extensionOf(const QString& fileName){
+ const auto base=fileName.section('/',-1);const auto dot=base.lastIndexOf('.');
+ return dot<=0||dot+1>=base.size()?QString():base.mid(dot+1).toLower();
+}
+bool matches(const QStringList& patterns,const QString& extension){
+ for(const auto& pattern:patterns)if(pattern.endsWith('*')?(!extension.isEmpty()&&extension.startsWith(pattern.chopped(1))):extension==pattern)return true;
+ return false;
+}
+}
+qint64 ProviderCapabilities::maximumBytesFor(const QString& fileName) const {
+ const auto extension=extensionOf(fileName);
+ qint64 limit=maximumObjectBytes;
+ for(auto it=typeMaximumBytes.cbegin();it!=typeMaximumBytes.cend();++it)
+  if(it.value()>0&&matches({it.key()},extension)&&(limit<=0||it.value()<limit))limit=it.value();
+ return limit;
+}
+Error ProviderCapabilities::fileProblem(const QString& fileName,qint64 bytes,const QString& label) const {
+ const auto extension=extensionOf(fileName);
+ const auto who=label.isEmpty()?QStringLiteral("This destination"):label;
+ const auto kind=extension.isEmpty()?QStringLiteral("files without an extension"):"."+extension+" files";
+ if(matches(refusedTypes,extension)||(!acceptedTypes.isEmpty()&&!matches(acceptedTypes,extension)))
+  return {"destination_type_unsupported",who+" doesn't accept "+kind+".",{{"extension",extension}}};
+ const auto limit=maximumBytesFor(fileName);
+ if(limit>0&&bytes>limit){
+  // Name the type only when its own limit is the one that applies.
+  const bool typed=limit!=maximumObjectBytes;
+  return {"destination_object_too_large",QStringLiteral("This file is %1. %2 accepts %3up to %4.").arg(ByteSize::fileSummary(bytes),who,typed?kind+" ":QStringLiteral("files "),ByteSize::fileSummary(limit)),
+          {{"bytes",double(bytes)},{"maximumObjectBytes",double(limit)}}};
+ }
+ return {};
 }
 void ProviderRegistry::add(const QString& id,std::shared_ptr<StorageProvider> p) {providers_.insert(id,std::move(p));}
 std::shared_ptr<StorageProvider> ProviderRegistry::find(const QString& id) const {return providers_.value(id);}

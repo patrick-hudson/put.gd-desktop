@@ -19,6 +19,9 @@ public:
  // encrypt state passed|failed|unsupported|changed|untested) and
  // whether the passphrase is loaded (setup.credentialHint's encryptPassphraseLoaded).
  void load(const QJsonObject& profile,const QJsonObject& status,bool passphraseLoaded,bool edited);
+ // What each destination type can do, as the resident reports it (diagnostics.capabilities.providers):
+ // a type whose provider can't serve an encrypted page shows its reason, not the card.
+ void setProviderCapabilities(const QJsonObject& providers);
  void setPassphraseLoaded(bool loaded);
  // #2118: whether a Test upload and link runs for this destination, and whether one can start now.
  void setTesting(bool running,bool startable);
@@ -46,6 +49,7 @@ private:
  void refresh();
  QComboBox* mode_=nullptr;QLabel* state_=nullptr;QLineEdit* passphrase_=nullptr;QPushButton* store_=nullptr;QPushButton* unlock_=nullptr;QLabel* stored_=nullptr;QPushButton* test_=nullptr;
  QFormLayout* form_=nullptr;QWidget* passphraseRow_=nullptr;
+ QJsonObject providers_;
  QString typeReason_,profileId_,credentialMode_,checkState_,checkReason_,hintFor_;bool keepsMode_=false,loaded_=false,connectionPassed_=false,testing_=false,testStartable_=true;
 };
 }

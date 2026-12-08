@@ -294,6 +294,21 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(!uiCommand_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
   uiCommand_("dropboxDestination",p,std::move(reply));return;
  }
+ // Catbox and Litterbox: their form in the open Destinations page, driven as a user drives it.
+ // Settings values and button presses only; a userhash is typed in the window, never sent here.
+ if(method=="ui.catboxDestination") {
+  static const QHash<QString,QStringList> allowed{{"inspect",{"profileId"}},{"set",{"field","value","profileId"}},{"add",{"label","provider"}},
+   {"test",{"profileId"}},{"store",{"profileId"}},{"clearUserhash",{"profileId"}},{"unlock",{"profileId"}}};
+  const auto action=p["action"].toString();
+  bool valid=allowed.contains(action)&&p["action"].isString();
+  for(auto it=p.begin();valid&&it!=p.end();++it)valid=it.key()=="action"||allowed.value(action).contains(it.key());
+  if(valid&&action=="set")valid=p["value"].isString()&&((p["field"]=="uploads"&&(p["value"]=="anonymous"||p["value"]=="userhash"))||(p["field"]=="expiry"&&QStringList{"1h","12h","24h","72h"}.contains(p["value"].toString())));
+  if(valid&&action=="add")valid=string(p,"label",128)&&(!p.contains("provider")||p["provider"]=="catbox"||p["provider"]=="litterbox");
+  if(valid&&p.contains("profileId"))valid=string(p,"profileId",64);
+  if(!valid){reply(invalid(),{});return;}
+  if(!uiCommand_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
+  uiCommand_("catboxDestination",p,std::move(reply));return;
+ }
  // #1872: the Nextcloud and WebDAV forms in the open Destinations page, edited and signed in as a
  // user does. Settings values and button presses only, never a credential.
  // #2079: Destinations → Encrypted links as a user drives it: inspect, mode {mode}, unlock or (#2118) test.
@@ -441,7 +456,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   operations_.invoke("edit",reply,p);return;
  }
  // Agent control of the one open editor; the helper validates each command.
- if(QStringList{"editor.inspect","editor.apply","editor.preview","editor.saveCopy","editor.copy","editor.fileDialog","editor.encrypt","editor.submit","editor.cancel","editor.raise"}.contains(method)) {
+ if(QStringList{"editor.inspect","editor.apply","editor.preview","editor.saveCopy","editor.copy","editor.fileDialog","editor.encrypt","editor.destination","editor.submit","editor.cancel","editor.raise"}.contains(method)) {
   if(!string(p,"id")){reply(invalid(),{});return;}
   auto params=p;params.remove("id");operations_.editorCommand(p["id"].toString(),method.mid(7),params,reply);return;
  }
@@ -575,20 +590,23 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
    // A cut's Set to playhead and the overview track.
    "setCutEdge","scrollTimeline",
    // #2079: the Encrypt toggle beside Upload.
-   "encrypt"};
+   "encrypt",
+   // The destination switcher beside Upload, shown when the clip won't fit its destination: {profileId}, "" for the recording's own.
+   "destination"};
   // The numbers are plain JSON numbers (the window checks ranges and whole values); the strings are bounded.
   const auto number=[&](const char* key){return !p.contains(key)||p[key].isDouble();};
-  if(!fields(p,{"id","action"},{"time","speed","kind","rect","maskId","strength","format","codec","start","end","cutId","editId","edge","level","mode","dx","dy","delta","open","width","height","on","at"})||!string(p,"id")||!string(p,"action",32)||!actions.contains(p["action"].toString())
+  if(!fields(p,{"id","action"},{"time","speed","kind","rect","maskId","strength","format","codec","start","end","cutId","editId","edge","level","mode","dx","dy","delta","open","width","height","on","at","profileId"})||!string(p,"id")||!string(p,"action",32)||!actions.contains(p["action"].toString())
      ||(p.contains("time")&&!p["time"].isDouble())||(p.contains("speed")&&!p["speed"].isDouble())||(p.contains("kind")&&!string(p,"kind",8))
      ||(p.contains("rect")&&(!p["rect"].isArray()||p["rect"].toArray().size()!=4))||(p.contains("maskId")&&!p["maskId"].isNull()&&!string(p,"maskId"))
      ||(p.contains("strength")&&!p["strength"].isDouble())||(p.contains("format")&&!string(p,"format",8))||(p.contains("codec")&&!p["codec"].isString())
      ||!number("start")||!(number("end")||p["end"].isNull())||(p.contains("cutId")&&!string(p,"cutId"))||(p.contains("editId")&&!string(p,"editId"))||(p.contains("edge")&&!string(p,"edge",8))
-     ||!number("level")||(p.contains("mode")&&!string(p,"mode",8))||!number("dx")||!number("dy")||!number("delta")||(p.contains("open")&&!p["open"].isBool())||(p.contains("on")&&!p["on"].isBool())||(p.contains("at")&&(!p["at"].isArray()||p["at"].toArray().size()!=2))||!number("width")||!number("height")){reply(invalid(),{});return;}
+     ||!number("level")||(p.contains("mode")&&!string(p,"mode",8))||!number("dx")||!number("dy")||!number("delta")||(p.contains("open")&&!p["open"].isBool())||(p.contains("on")&&!p["on"].isBool())||(p.contains("profileId")&&(!p["profileId"].isString()||p["profileId"].toString().size()>128))||(p.contains("at")&&(!p["at"].isArray()||p["at"].toArray().size()!=2))||!number("width")||!number("height")){reply(invalid(),{});return;}
   operations_.recordingCommand("review",p,reply);return;
  }
  if(method=="recording.saveCopy") {if(!fields(p,{"id","path"},{"overwrite"})||!string(p,"id")||!string(p,"path",4096)||(p.contains("overwrite")&&!p["overwrite"].isBool())){reply(invalid(),{});return;}operations_.recordingCommand("saveCopy",p,reply);return;}
  // #2079: encrypt decides this upload alone; the review's Encrypt toggle is left as the user set it.
- if(method=="recording.upload") {if(!fields(p,{"id","revision"},{"encrypt"})||!string(p,"id")||!p["revision"].isDouble()||(p.contains("encrypt")&&!p["encrypt"].isBool())){reply(invalid(),{});return;}
+ // profileId: another saved destination for this upload, checked with the exported file before anything is sent.
+ if(method=="recording.upload") {if(!fields(p,{"id","revision"},{"encrypt","profileId"})||!string(p,"id")||!p["revision"].isDouble()||(p.contains("encrypt")&&!p["encrypt"].isBool())||(p.contains("profileId")&&!string(p,"profileId",128))){reply(invalid(),{});return;}
   operations_.recordingCommand("upload",p,reply);return;}
  // #2079: the Encrypt toggle beside Upload in the editor and recording review, for a capture that hasn't started uploading.
  if(method=="operation.encrypt") {if(!fields(p,{"id","enabled"})||!string(p,"id")||!p["enabled"].isBool()){reply(invalid(),{});return;}operations_.setEncrypt(p["id"].toString(),p["enabled"].toBool(),reply);return;}

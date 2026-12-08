@@ -494,7 +494,9 @@ void MainWindow::refreshCommands(){
  for(auto* button:std::as_const(actionButtons_)){
   const auto action=button->property("captureAction").toString();const bool routed=Settings::presentationOrder().contains(action);
   // Make an album has no output or capture: its tooltip and description say what it does (plus any hotkey), or that an album is unfinished.
-  if(action=="album"){const auto key=commandtext::hotkeyText(shownHotkey(session_.diagnostics(),action,Settings::effectiveAction(document,action)["shortcut"].toString()));const auto text=albumState.isEmpty()?explanations_.value(action):albumState;button->setAccessibleDescription(text);button->setToolTip(button->accessibleName()+(key.isEmpty()?QString{}:QString(" · ")+key)+"\n"+text);continue;}
+  // With no destination that can show an album (OperationService::albumEntry), a new one can't start: the
+  // button says why, and an unfinished album still opens.
+  if(action=="album"){const auto key=commandtext::hotkeyText(shownHotkey(session_.diagnostics(),action,Settings::effectiveAction(document,action)["shortcut"].toString()));const auto entry=session_.diagnostics()["capabilities"].toObject()["album"].toObject();const bool refused=!unfinished&&entry.contains("available")&&!entry["available"].toBool();const auto text=refused?entry["reason"].toString():albumState.isEmpty()?explanations_.value(action):albumState;button->setEnabled(!refused);if(auto* images=findChild<QAction*>("albumFromImages"))images->setEnabled(!refused);button->setAccessibleDescription(text);button->setToolTip(button->accessibleName()+(key.isEmpty()?QString{}:QString(" · ")+key)+"\n"+text);continue;}
   const auto route=Settings::effectiveAction(document,action);const auto key=commandtext::hotkeyText(shownHotkey(session_.diagnostics(),action,route["shortcut"].toString()));
   const auto output=routed?unavailableOutput(document,action):QString{};const auto source=unavailableSource(session_.diagnostics(),action);
   const bool ownOutput=route["destination"]!=defaults["destination"]||route["profileId"]!=defaults["profileId"]||route["publicationMode"]!=defaults["publicationMode"];

@@ -1,4 +1,5 @@
 #include "EditorWindow.h"
+#include "core/DestinationRules.h"
 #include "FileDialog.h"
 #include "Theme.h"
 #include "Ui.h"
@@ -356,9 +357,11 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
  documentInfo_=new QLabel(document);documentInfo_->setObjectName("editorDocumentInfo");Ui::role(documentInfo_,"meta");documentLayout->addWidget(documentInfo_);documentLayout->addSpacing(Ui::space(Space::l));footerGrid_->addWidget(document,2,0);
  auto* warning=new Ui::Banner(Ui::Banner::Tone::Warning,{},footer);notice_=warning;notice_->setObjectName("editorPreparationFailure");auto* noticeContent=new QWidget(notice_);warning->setContentWidget(noticeContent);
  auto* noticeLayout=new QGridLayout(noticeContent);noticeLayout->setContentsMargins(0,0,0,0);noticeLayout->setSpacing(Ui::space(Space::s));
- noticeText_=new QLabel(notice_);noticeText_->setObjectName("editorPreparationReason");noticeText_->setTextFormat(Qt::PlainText);noticeText_->setWordWrap(true);Ui::role(noticeText_,"secondary");noticeLayout->addWidget(noticeText_,0,0,1,3);noticeLayout->setColumnStretch(2,1);
- keepEditing_=new QPushButton("Keep editing",notice_);keepEditing_->setObjectName("keepEditing");noticeLayout->addWidget(keepEditing_,1,0);
- saveInstead_=new QPushButton("Save a copy…",notice_);saveInstead_->setObjectName("saveCopyInstead");saveInstead_->setToolTip("Save edited image to a file (Ctrl+S)");noticeLayout->addWidget(saveInstead_,1,1);
+ noticeText_=new QLabel(notice_);noticeText_->setObjectName("editorPreparationReason");noticeText_->setTextFormat(Qt::PlainText);noticeText_->setWordWrap(true);Ui::role(noticeText_,"secondary");noticeLayout->addWidget(noticeText_,0,0,1,4);noticeLayout->setColumnStretch(3,1);
+ // A destination that refused the image: Upload to one that takes it, first.
+ uploadInstead_=new QPushButton(notice_);uploadInstead_->setObjectName("editorUploadInstead");uploadInstead_->hide();noticeLayout->addWidget(uploadInstead_,1,0);
+ keepEditing_=new QPushButton("Keep editing",notice_);keepEditing_->setObjectName("keepEditing");noticeLayout->addWidget(keepEditing_,1,1);
+ saveInstead_=new QPushButton("Save a copy…",notice_);saveInstead_->setObjectName("saveCopyInstead");saveInstead_->setToolTip("Save edited image to a file (Ctrl+S)");noticeLayout->addWidget(saveInstead_,1,2);
  notice_->hide();footerGrid_->addWidget(notice_,0,0,1,5);
  // Elision keeps the actions reachable; keyboard activation reveals the name.
  destination_=new Ui::ElidedLabel(document);destination_->setElideMode(Qt::ElideRight);destination_->setRevealable(true);destination_->setObjectName("editorDestination");destination_->setTextFormat(Qt::PlainText);Ui::role(destination_,"meta");
@@ -366,6 +369,9 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
  documentLayout->addStretch();
  auto* uploadGroup=new QWidget(footer);uploadGroup->setObjectName("editorUploadGroup");auto* uploadRow=new QHBoxLayout(uploadGroup);uploadRow->setContentsMargins(Ui::space(Space::l)-Ui::space(Space::s),0,0,0);uploadRow->setSpacing(Ui::space(Space::s));
  sharingMode_=new QLabel(uploadGroup);sharingMode_->setObjectName("editorSharingMode");sharingMode_->setTextFormat(Qt::PlainText);Ui::role(sharingMode_,"body");sharingMode_->setSizePolicy(QSizePolicy::Minimum,QSizePolicy::Preferred);sharingMode_->hide();uploadRow->addWidget(sharingMode_);
+ // Where Upload goes, offered when the image won't fit the capture's destination and another saved one takes it.
+ destinationChoice_=Ui::choiceBox(uploadGroup);destinationChoice_->setObjectName("editorDestinationChoice");destinationChoice_->setAccessibleName("Upload to");destinationChoice_->setSizeAdjustPolicy(QComboBox::AdjustToContents);destinationChoice_->hide();uploadRow->addWidget(destinationChoice_);
+ connect(destinationChoice_,qOverload<int>(&QComboBox::activated),this,[this](int index){if(index<0)return;QString refusal;if(!chooseDestination(destinationChoice_->itemData(index).toString(),&refusal))refreshUploadChoice();});
  // Saving locally never hides the separate upload destination.
  saveFeedback_=new Ui::Banner(Ui::Banner::Tone::Info,{},canvasViewport_);saveFeedback_->setObjectName("editorSaveFeedback");saveFeedback_->hide();saveFeedback_->installEventFilter(this);
  saveFeedbackTimer_=new QTimer(this);saveFeedbackTimer_->setObjectName("editorSaveFeedbackTimer");saveFeedbackTimer_->setSingleShot(true);
@@ -444,6 +450,9 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
  connect(copyPath_,&QPushButton::clicked,this,&EditorWindow::copySavedPath);
  connect(chooseAnother_,&QPushButton::clicked,this,&EditorWindow::saveCopy);
  connect(keepEditing_,&QPushButton::clicked,this,[this]{setNotice({});canvas_->setFocus();});
+ connect(uploadInstead_,&QPushButton::clicked,this,[this]{
+  const auto eligible=eligibleUploads(knownBytes());if(eligible.isEmpty())return;
+  QString refusal;if(chooseDestination(eligible.first()->profileId,&refusal))emit uploadRequested();});
  connect(saveInstead_,&QPushButton::clicked,this,&EditorWindow::saveCopy);
  connect(cancelCrop,&QPushButton::clicked,this,[this]{canvas_->cancelCrop();});
  auto undo=[this]{if(busy_||canvas_->editingText())return;if(doc_.undo()){canvas_->documentChanged();refresh();}};
@@ -556,6 +565,7 @@ void EditorWindow::rebuildRecentColors(){
 }
 
 void EditorWindow::setDestination(const QString& destination,bool links){
+ if(!applyingChoice_){ownDestination_=destination;ownLinks_=links;}
  auto summary=destination;QString mode;
  if(summary.startsWith("Private upload to ")){summary=summary.mid(18);mode="Private upload";}
  else if(summary.startsWith("Upload to ")){summary=summary.mid(10);if(!links)mode="Upload only";else{if(summary.endsWith(" · Shared link"))summary.chop(14);mode="Shared link";}}
@@ -1010,6 +1020,7 @@ void EditorWindow::showPreparationFailed(const QString& reason){
  setNotice(reason);refresh();keepEditing_->setFocus();
 }
 void EditorWindow::setNotice(const QString& reason){
+ uploadNotice_=false;uploadInstead_->hide();
  noticeText_->setText(reason);noticeText_->setAccessibleName(reason.isEmpty()?QString():QStringLiteral("Upload failed"));noticeText_->setAccessibleDescription(reason);
  notice_->setVisible(!reason.isEmpty());save_->setVisible(reason.isEmpty());placeDestination();
 }
@@ -1044,6 +1055,103 @@ bool EditorWindow::setEncryptOn(bool on,QString* refusal) {
  if(on==encrypt_->isChecked())return true;
  if(!encrypt_->isEnabled()){*refusal=QStringLiteral("Encrypt can't be changed right now.");return false;}
  encrypt_->setChecked(on);return true;
+}
+// ---- the destination check before Upload ----
+void EditorWindow::setUploadChoices(const QJsonObject& upload){
+ uploadChoices_.clear();chosenProfile_.clear();
+ const auto choice=[](const QJsonObject& value){UploadChoice c;c.profileId=value.value("profileId").toString();c.label=value.value("label").toString(c.profileId);c.summary=value.value("summary").toString();c.links=value.value("links").toBool();c.encrypt=value.value("encrypt").toBool(true);c.rules=destinationrules::fromJson(value.value("fileRules").toObject());return c;};
+ if(!upload.value("profileId").toString().isEmpty()){
+  auto own=choice(upload);own.summary=ownDestination_;own.links=ownLinks_;uploadChoices_.append(own);
+  for(const auto& value:upload.value("alternatives").toArray())if(const auto other=choice(value.toObject());!other.profileId.isEmpty()&&other.profileId!=own.profileId)uploadChoices_.append(other);
+ }
+ // A type the destination never takes is said as the editor opens; a size, once Upload has the PNG.
+ if(const auto problem=uploadProblem(0))showUploadRefused(problem,0);else refreshUploadChoice();
+}
+const EditorWindow::UploadChoice* EditorWindow::activeUpload() const {
+ if(uploadChoices_.isEmpty())return nullptr;
+ for(const auto& choice:uploadChoices_)if(!chosenProfile_.isEmpty()&&choice.profileId==chosenProfile_)return &choice;
+ return &uploadChoices_.first();
+}
+// The edited PNG's size is known for the edit Upload last prepared; any later edit makes it unknown again.
+qint64 EditorWindow::knownBytes() const {return refusedGeneration_==doc_.generation()?refusedBytes_:0;}
+Error EditorWindow::uploadProblem(qint64 bytes) const {
+ const auto* active=activeUpload();
+ return active?destinationrules::warning(active->rules,QStringLiteral("image.png"),bytes,false,active->label,QStringLiteral("This image")):Error{};
+}
+QList<const EditorWindow::UploadChoice*> EditorWindow::eligibleUploads(qint64 bytes) const {
+ QList<const UploadChoice*> eligible;const auto* active=activeUpload();
+ for(const auto& choice:uploadChoices_){
+  if(&choice==active)continue;
+  // The capture's own destination took the Encrypt choice as it is; another must be able to encrypt.
+  if(encrypt_->isChecked()&&&choice!=&uploadChoices_.first()&&!choice.encrypt)continue;
+  if(destinationrules::warning(choice.rules,QStringLiteral("image.png"),bytes,false,choice.label))continue;
+  eligible.append(&choice);
+ }
+ return eligible;
+}
+void EditorWindow::showUploadRefused(const Error& problem,qint64 bytes){
+ refusedBytes_=bytes;refusedGeneration_=doc_.generation();
+ const auto eligible=eligibleUploads(bytes);
+ auto text=problem.message;
+ if(eligible.isEmpty()&&problem.code!="destination_type_unsupported")text+=QStringLiteral(" Crop it, then select Upload again.");
+ if(busy_)showPreparationFailed(text);else setNotice(text);
+ uploadNotice_=true;
+ uploadInstead_->setText(eligible.isEmpty()?QString():QStringLiteral("Upload to %1 instead").arg(eligible.first()->label));
+ uploadInstead_->setVisible(!eligible.isEmpty());
+ refreshUploadChoice();
+}
+bool EditorWindow::chooseDestination(const QString& profileId,QString* refusal){
+ if(uploadChoices_.isEmpty()){*refusal=QStringLiteral("This edit has no other destination to choose.");return false;}
+ const bool own=profileId.isEmpty()||profileId==uploadChoices_.first().profileId;
+ const UploadChoice* found=own?&uploadChoices_.first():nullptr;
+ if(!own){
+  for(const auto& choice:uploadChoices_)if(choice.profileId==profileId)found=&choice;
+  if(!found){*refusal=QStringLiteral("No saved destination with this ID can take this image.");return false;}
+  if(encrypt_->isChecked()&&!found->encrypt){*refusal=QStringLiteral("%1 can't take encrypted uploads. Turn off Encrypt or choose another destination.").arg(found->label);return false;}
+  if(const auto problem=destinationrules::warning(found->rules,QStringLiteral("image.png"),knownBytes(),false,found->label,QStringLiteral("This image"))){*refusal=problem.message;return false;}
+ }
+ const auto chosen=own?QString():profileId;
+ const bool changed=chosen!=chosenProfile_;chosenProfile_=chosen;
+ applyingChoice_=true;setDestination(own?ownDestination_:found->summary,own?ownLinks_:found->links);applyingChoice_=false;
+ // The notice was about the destination Upload went to before.
+ if(changed&&uploadNotice_)setNotice({});
+ refreshUploadChoice();
+ if(changed)emit destinationChosen(chosenProfile_);
+ return true;
+}
+void EditorWindow::refreshUploadChoice(){
+ const auto* active=activeUpload();
+ const auto eligible=eligibleUploads(knownBytes());
+ const bool offer=active&&((uploadNotice_&&!eligible.isEmpty())||!chosenProfile_.isEmpty());
+ if(offer){
+  const QSignalBlocker block(destinationChoice_);destinationChoice_->clear();
+  for(const auto& choice:uploadChoices_){
+   if(&choice!=active&&!eligible.contains(&choice))continue;
+   destinationChoice_->addItem(QStringLiteral("Upload to %1").arg(choice.label),choice.profileId);
+   destinationChoice_->setItemData(destinationChoice_->count()-1,choice.summary.isEmpty()?choice.label:choice.summary,Qt::ToolTipRole);
+   if(&choice==active)destinationChoice_->setCurrentIndex(destinationChoice_->count()-1);
+  }
+ }
+ destinationChoice_->setVisible(offer);
+ placeDestination();
+}
+QJsonObject EditorWindow::uploadState() const {
+ const auto* active=activeUpload();
+ if(!active)return {{"checked",false}};
+ const auto bytes=knownBytes();const auto eligible=eligibleUploads(bytes);
+ QJsonArray choices;
+ for(const auto& choice:uploadChoices_){
+  const auto refusal=destinationrules::warning(choice.rules,QStringLiteral("image.png"),bytes,false,choice.label,QStringLiteral("This image"));
+  QJsonObject entry{{"profileId",choice.profileId},{"label",choice.label},{"active",&choice==active},{"eligible",&choice==active?!refusal:eligible.contains(&choice)}};
+  if(refusal)entry["reason"]=refusal.message;
+  if(const auto limit=choice.rules.maximumBytesFor(QStringLiteral("image.png"));limit>0)entry["maximumBytes"]=double(limit);
+  choices.append(entry);
+ }
+ return {{"checked",true},{"profileId",active->profileId},{"destination",active->label},{"chosen",!chosenProfile_.isEmpty()},
+  {"bytes",bytes>0?QJsonValue(double(bytes)):QJsonValue(QJsonValue::Null)},
+  {"warning",uploadNotice_&&!notice_->isHidden()?QJsonValue(noticeText_->text()):QJsonValue(QJsonValue::Null)},
+  {"action",uploadInstead_->isVisibleTo(this)?QJsonValue(uploadInstead_->text()):QJsonValue(QJsonValue::Null)},
+  {"switcherShown",destinationChoice_->isVisibleTo(this)},{"choices",choices}};
 }
 QJsonObject EditorWindow::encryptState() const {
  QJsonObject out{{"shown",!encrypt_->isHidden()},{"on",encrypt_->isChecked()},{"available",encryptAvailable_},{"enabled",encrypt_->isEnabled()}};

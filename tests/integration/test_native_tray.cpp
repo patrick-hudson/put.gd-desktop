@@ -528,6 +528,12 @@ private slots:
    state.albumItems=4;tray.setMenu(state);
    QCOMPARE(qdbus_cast<QDBusVariant>(call("/Menu","com.canonical.dbusmenu","GetProperty",{60,QString("label")}).arguments().first()).variant().toString(),QString("Album draft & files"));
    QCOMPARE(qdbus_cast<QDBusVariant>(call("/Menu","com.canonical.dbusmenu","GetProperty",{56,QString("label")}).arguments().first()).variant().toString(),QString("Continue album (4)"));
+   // No destination can show an album (only Catbox, say): an unfinished one still opens, a new one can't start.
+   state.albumsAvailable=false;tray.setMenu(state);
+   QVERIFY(traymenu::shown(56,state).enabled);QVERIFY(traymenu::shown(57,state).enabled);
+   state.albumItems=0;tray.setMenu(state);
+   QVERIFY(!traymenu::shown(56,state).enabled);QVERIFY(!traymenu::shown(57,state).enabled);
+   QCOMPARE(qdbus_cast<QDBusVariant>(call("/Menu","com.canonical.dbusmenu","GetProperty",{56,QString("enabled")}).arguments().first()).variant().toBool(),false);
    tray.setMenu({});}
   // The capture delay is a radio group one level down, None chosen until told otherwise.
   const auto delay = qdbus_cast<WireLayout>(layout.children.at(11).variant());

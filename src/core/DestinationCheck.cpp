@@ -22,6 +22,10 @@ QStringList connectionKeys(const QString& provider) {
  // Nextcloud and WebDAV (#1872): where files go and the account. The account name is only shown.
  if(provider=="nextcloud")return {"server","folder","allowInsecureHttp"};
  if(provider=="webdav")return {"address","linkBase","allowInsecureHttp"};
+ // Catbox and Litterbox: the service, and whether uploads carry the userhash. Litterbox's
+ // expiry only changes how long files stay.
+ if(provider=="catbox")return {"apiUrl","useUserhash"};
+ if(provider=="litterbox")return {"apiUrl"};
  if(provider=="custom-http")return {"requestMethod","requestUrl","allowInsecureHttp","body","fileFormName","headers","parameters","arguments","secrets","data","dataSecret","responseUrl","deletionUrl","accepts"};
  return {};
 }

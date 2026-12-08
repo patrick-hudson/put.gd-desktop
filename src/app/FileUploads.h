@@ -1,7 +1,12 @@
 #pragma once
 #include "core/ArtifactStore.h"
 #include "core/Settings.h"
+#include "core/StorageProvider.h"
+#include <QJsonArray>
 #include <QStringList>
+#include <functional>
+#include <optional>
+#include <utility>
 namespace putgd {
 // "Upload with put.gd" from a file manager (#1105): the checks and routing the
 // session method upload.files runs before any operation exists.
@@ -25,9 +30,46 @@ struct Selection {
  bool zipFolders=false;
  qint64 sourceBytes=0,diskBytes=0;
 };
-Selection select(const QStringList& paths,const Settings&,const QString& action,qint64 objectLimit,const ArtifactStore::DiskBudget& disk);
+Selection select(const QStringList& paths,const Settings&,const QString& action,const FileRule& destination,const ArtifactStore::DiskBudget& disk);
 // As if diskAvailable were simply free, with nothing kept back; negative: unknown, not checked.
-Selection select(const QStringList& paths,const Settings&,const QString& action,qint64 objectLimit,qint64 diskAvailable);
+Selection select(const QStringList& paths,const Settings&,const QString& action,const FileRule& destination,qint64 diskAvailable);
+// The destination check every surface that offers an upload shares (Catbox, Litterbox and
+// any host with its own file rules): whether a saved destination takes a file of this
+// name and size (ProviderCapabilities::fileProblem), and which other saved destinations
+// do. The review window and the editor ask it before Upload, upload.files before it
+// accepts, and the artifact store before anything is copied or sent.
+// A destination this upload could use at all: its provider is in this build, its
+// settings are valid, it uploads privately when the route does, and it can encrypt
+// when this upload is encrypted.
+struct Candidate { QString profileId,label; ProviderCapabilities caps; };
+struct Policy {
+ // The route's sharing: "default" (each destination's own), "share" or "private".
+ QString publicationMode=QStringLiteral("default");
+ bool encrypt=false;
+ // Whether a destination's encrypted-page check passed (#2118); unset: none has.
+ std::function<bool(const QString& profileId,const QJsonObject& profile)> encryptReady={};
+};
+// The label a destination is known by, else its ID.
+QString label(const Settings&,const QString& profileId);
+// The candidate for `profileId`, or none when it isn't usable for this policy.
+std::optional<Candidate> candidate(const Settings&,const ProviderRegistry&,const Policy&,const QString& profileId);
+using File=std::pair<QString,qint64>; // upload name, bytes
+// The one list of alternatives: every usable saved destination but `except` that takes
+// every one of these files (ProviderCapabilities::fileProblem), in the order Settings
+// lists them. With no files, every usable one (the review and the editor check their
+// own file against each one's rules). The resident's refusals, upload.files, the
+// recording review and the editor all ask this.
+QList<Candidate> eligibleDestinations(const Settings&,const ProviderRegistry&,const Policy&,const QList<File>& files,const QString& except={});
+struct Fit { Error problem; QList<Candidate> alternatives; };
+// Why `profileId` can't take these files (the first that doesn't fit), and the other
+// usable destinations that take every one of them. No problem: no alternatives either.
+Fit fit(const Settings&,const ProviderRegistry&,const QString& profileId,const Policy&,const QList<File>& files);
+// `problem` with the alternatives said ("You can upload it to Backup S3 or Litterbox
+// instead.") and listed in details.alternatives [{profileId, label}], at most 10.
+Error withAlternatives(Error problem,const QList<Candidate>& alternatives);
+// A destination's file rules and label for the review window and the editor:
+// {profileId, label, fileRules, summary, encrypt?}.
+QJsonObject describe(const Settings&,const ProviderRegistry&,const Candidate&,const QString& publicationMode);
 // The installation identity check, the first step of upload.files.
 Error matchInstallation(const QString& requested,const QString& resident);
 }

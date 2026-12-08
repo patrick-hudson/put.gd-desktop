@@ -2,6 +2,7 @@
 #include "editor/EditorCanvas.h"
 #include "editor/EditorCommands.h"
 #include "core/Error.h"
+#include "core/StorageProvider.h"
 #include "core/TextJob.h"
 #include "editor/FalseAlarmReport.h"
 #include "editor/QuickRedact.h"
@@ -155,6 +156,21 @@ public:
  // The toggle as a click sets it; refused while encrypting isn't available here.
  bool setEncryptOn(bool on,QString* refusal);
  QJsonObject encryptState() const;
+ // The destination check before Upload (Catbox, Litterbox, an image-only host): what Upload's destination
+ // takes and the saved destinations the image could go to instead (OperationService::uploadChoices:
+ // {profileId, label, fileRules, alternatives: [{profileId, label, fileRules, summary, links, encrypt}]}).
+ // Empty: none to check. Call after setDestination.
+ void setUploadChoices(const QJsonObject& upload);
+ // Why Upload's destination can't take the edited PNG of `bytes` ({} when it can).
+ Error uploadProblem(qint64 bytes) const;
+ // Upload found the PNG too large (or of a type) its destination doesn't take: nothing was handed off,
+ // editing resumes, and the notice says the exact size and the limit, offering Upload to a destination
+ // that takes it beside Keep editing and Save a copy….
+ void showUploadRefused(const Error& problem,qint64 bytes);
+ // The destination switcher, as a choice there sets it: a saved destination that takes this image, or ""
+ // for the capture's own. False, with the reason, for one that can't.
+ bool chooseDestination(const QString& profileId,QString* refusal);
+ QJsonObject uploadState() const;
  // Save a copy…: the desktop's chooser (#259), then the sanitized PNG; false
  // while busy or while the chooser is already open. editor.fileDialog drives it.
  bool saveCopy();
@@ -248,6 +264,8 @@ public:
 signals:
  void falseAlarmRequested();
  void encryptToggled(bool on);
+ // The destination switcher chose another saved destination ("" for the capture's own).
+ void destinationChosen(const QString& profileId);
  void uploadRequested();
  void cancelRequested();
  void copyRequested();
@@ -312,6 +330,14 @@ private:
  QGridLayout* toolbarGrid_=nullptr;QBoxLayout *toolsLayout_=nullptr,*actionsLayout_=nullptr;QWidget* actionsSeparator_=nullptr;bool toolbarWrapped_=false;
  QPushButton* encrypt_=nullptr;QString encryptReason_;bool encryptAvailable_=false;bool encryptUnsupported_=false;
  void describeEncrypt();void showEncryptReason();
+ struct UploadChoice {QString profileId,label,summary;bool links=false,encrypt=true;ProviderCapabilities rules;};
+ QList<UploadChoice> uploadChoices_;QString chosenProfile_,ownDestination_;bool ownLinks_=false,applyingChoice_=false,uploadNotice_=false;
+ qint64 refusedBytes_=0;quint64 refusedGeneration_=0;
+ QComboBox* destinationChoice_=nullptr;QPushButton* uploadInstead_=nullptr;
+ const UploadChoice* activeUpload() const;
+ qint64 knownBytes() const;
+ QList<const UploadChoice*> eligibleUploads(qint64 bytes) const;
+ void refreshUploadChoice();
  QPushButton *upload_=nullptr,*save_=nullptr,*cancel_=nullptr,*place_=nullptr,*showFolder_=nullptr,*copyPath_=nullptr,*chooseAnother_=nullptr,*remove_=nullptr;
  QSplitter* splitter_=nullptr;int propertiesWidth_=240;
  QWidget *canvasViewport_=nullptr,*side_=nullptr,*document_=nullptr;QScrollArea* propertiesScroll_=nullptr;

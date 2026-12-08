@@ -502,6 +502,8 @@ void RecordingService::handleEvent(const QJsonObject& event) {
     } else if ((kind == "uploadRequested" || kind == "saveCopyRequested" || kind == "retryExportRequested") && (s.state == RecordingState::Reviewing || s.state == RecordingState::Exporting)) {
         QJsonObject params{{"id", s.op.id}, {"revision", event["revision"]}};
         if (kind == "saveCopyRequested") { params["path"] = event["path"]; params["overwrite"] = true; }
+        // The destination the review's switcher chose, when it isn't the operation's own.
+        if (kind == "uploadRequested" && event["profileId"].isString() && !event["profileId"].toString().isEmpty()) params["profileId"] = event["profileId"].toString().left(128);
         // The helper learns the outcome from its own export command; a refused
         // request (an upload at a revision that isn't the current one, an export
         // already running, the budget) or a failed export is pushed back as the
@@ -513,8 +515,13 @@ void RecordingService::handleEvent(const QJsonObject& event) {
             if (!error || !session_) return;
             pushEdit(*session_);
             // An Encrypt refusal comes before any export, so there is nothing to try again: Upload is.
-            const bool retry = error.code != "recording_stale" && error.code != "recording_state" && error.code != "recording_config" && !error.code.startsWith(QLatin1String("encrypt_"));
-            backend_->control(session_->op.id, "raise", {{"error", error.message}, {"retry", retry}}, [](Error, QJsonObject) {});
+            // A destination that refused the file refuses it again: Upload, to another one, is.
+            const bool retry = error.code != "recording_stale" && error.code != "recording_state" && error.code != "recording_config" && !error.code.startsWith(QLatin1String("encrypt_")) && !error.code.startsWith(QLatin1String("destination_")) && error.code != "profile_not_found";
+            QJsonObject raise{{"error", error.message}, {"retry", retry}};
+            // The exact size the refused export had, so the review says it and keeps Upload to that destination off.
+            if (error.details.value("export").isObject()) raise["export"] = error.details.value("export");
+            if (error.details.value("alternatives").isArray()) raise["alternatives"] = error.details.value("alternatives");
+            backend_->control(session_->op.id, "raise", raise, [](Error, QJsonObject) {});
         };
         // An upload exports the output the window showed when Upload was pressed.
         const auto shown = event["config"].toObject();
@@ -1105,6 +1112,7 @@ void RecordingService::exportTo(const QString& command, const QJsonObject& param
         // An upload exports exactly the revision it was started at, or nothing.
         if (quint64(revision) != s.edit.revision) { reply({"recording_stale", "Your edits changed, so the upload didn't start. Check your edits, then select Upload again.", {{"currentRevision", double(s.edit.revision)}}}, {}); return; }
         if (params.contains("encrypt") && !params["encrypt"].isBool()) { reply(invalid("encrypt is true or false"), {}); return; }
+        if (params.contains("profileId") && (!params["profileId"].isString() || params["profileId"].toString().isEmpty() || params["profileId"].toString().size() > 128)) { reply(invalid("profileId names a saved destination"), {}); return; }
     }
     // #2079: the upload is admitted with one Encrypt choice, fixed now: the request's own (the
     // review's toggle is left as the user set it), else the toggle's as the window shows it. It is
@@ -1112,9 +1120,17 @@ void RecordingService::exportTo(const QString& command, const QJsonObject& param
     // to the next upload. Encryption chosen where it can't happen now is refused here, before
     // anything is exported or sent, whichever way it was chosen.
     const auto requestedEncrypt = command != "upload" ? QJsonValue() : params["encrypt"].isBool() ? params["encrypt"] : host_.encryptChoice ? QJsonValue(host_.encryptChoice(s.op)) : QJsonValue();
-    if (requestedEncrypt.toBool() && host_.encryptRefusal) {
+    // The destination the upload goes to: the review's choice of another saved one, else the operation's own.
+    // One that never takes this type (or can't take this upload at all) is said now, before an export.
+    const auto profileId = command == "upload" ? params["profileId"].toString() : QString();
+    // Encryption is judged at the destination the upload goes to: the operation's own here, another
+    // one by uploadCheck below, which also weighs whether that one can encrypt.
+    const bool ownDestination = profileId.isEmpty() || profileId == s.op.destination.profileId;
+    if (ownDestination && requestedEncrypt.toBool() && host_.encryptRefusal) {
         if (auto refusal = host_.encryptRefusal(s.op)) { reply(refusal, {}); return; }
     }
+    if (command == "upload" && host_.uploadCheck)
+        if (auto refusal = host_.uploadCheck(s.op, profileId, QStringLiteral("recording.") + s.config.extension(), 0, requestedEncrypt.toBool())) { reply(refusal, {}); return; }
     s.lastExportRequest = params;
     if (requestedEncrypt.isBool()) s.lastExportRequest["encrypt"] = requestedEncrypt;
     s.lastExportRequest["config"] = s.config.toJson();  // a retry exports exactly this output
@@ -1126,7 +1142,9 @@ void RecordingService::exportTo(const QString& command, const QJsonObject& param
         reply(error, {});
         return;
     }
-    const auto output = s.staging + QStringLiteral("/export-%1.%2").arg(++s.exports).arg(s.config.extension());
+    // An export its destination refused is sent as it is to another one: no second export.
+    const auto kept = command == "upload" ? takeKeptExport(s, s.edit.revision) : QJsonObject{};
+    const auto output = kept.isEmpty() ? s.staging + QStringLiteral("/export-%1.%2").arg(++s.exports).arg(s.config.extension()) : kept["path"].toString();
     const auto edit = s.edit;
     const auto config = s.config;
     const auto generation = s.generation;
@@ -1137,8 +1155,7 @@ void RecordingService::exportTo(const QString& command, const QJsonObject& param
     // poll inspect: `lastExport` and the operation carry the outcome.
     reply({}, publicJson(s));
     if (!session_ || session_->generation != generation) return;
-    s.helperExporting = true;
-    backend_->exportClip(s.op.id, edit, config, output, marshal(generation, [this, command, destination, overwrite, output, edit, config, done, requestedEncrypt](Error error, QJsonObject result) {
+    auto exported = [this, command, destination, overwrite, output, edit, config, done, requestedEncrypt, profileId](Error error, QJsonObject result) {
         auto& s = *session_;
         // Past its deadline the helper may still be exporting; its late result says when it stops.
         if (error.code != "recording_helper_timeout") s.helperExporting = false;
@@ -1168,6 +1185,36 @@ void RecordingService::exportTo(const QString& command, const QJsonObject& param
             if (done) done({}, publicJson(s));
             return;
         }
+        // The destination's own rules, now with the exact file and before anything is admitted: a refusal sends
+        // nothing, keeps the export for an Upload to another destination, and reopens the review with the size,
+        // the limit and the saved destinations that would take it.
+        const auto keep = [&](Error refusal) {
+            s.keptExport = {{"path", output}, {"revision", double(edit.revision)}, {"config", config.toJson()}, {"bytes", double(file.size())}, {"durationUs", result.value("durationUs")}};
+            refusal.details.insert("export", QJsonObject{{"bytes", double(file.size())}, {"revision", double(edit.revision)}, {"config", config.toJson()}});
+            s.lastExport["status"] = "failed";
+            s.lastExport["error"] = refusal.toJson();
+            logging::warning(logRecording(), "Upload refused by its destination after export", {{"operationId", s.op.id}, {"error", logging::errorFields(refusal)}, {"bytes", double(file.size())}});
+            transition(s, RecordingState::Reviewing);
+            if (done) done(refusal, {});
+            else {
+                // An agent's upload: the window still says why, with the exact size.
+                QJsonObject raise{{"error", refusal.message}, {"retry", false}, {"export", refusal.details.value("export")}};
+                if (refusal.details.value("alternatives").isArray()) raise["alternatives"] = refusal.details.value("alternatives");
+                backend_->control(s.op.id, "raise", raise, [](Error, QJsonObject) {});
+            }
+        };
+        const auto uploadName = QStringLiteral("recording.") + config.extension();
+        if (host_.uploadCheck)
+            if (auto refusal = host_.uploadCheck(s.op, profileId, uploadName, file.size(), requestedEncrypt.toBool())) { keep(refusal); return; }
+        auto op = s.op;
+        // The Encrypt choice is fixed first, so a change of destination is judged with it.
+        if (requestedEncrypt.isBool()) op.encrypt["requested"] = requestedEncrypt.toBool();
+        // Another saved destination chosen in the review (or by recording.upload's profileId): the operation
+        // goes there, with its route and History record, before it is admitted.
+        if (!profileId.isEmpty() && profileId != op.destination.profileId) {
+            if (!host_.rebind) { keep({"destination_unavailable", "This upload can't go to another destination.", {{"profileId", profileId}}}); return; }
+            if (auto refusal = host_.rebind(op, profileId)) { keep(refusal); return; }
+        }
         // Explicit Upload: these exact validated bytes become the operation's only artifact.
         checkStep(s, RecordingState::Submitted);
         auto finished = std::move(*session_);
@@ -1177,14 +1224,24 @@ void RecordingService::exportTo(const QString& command, const QJsonObject& param
         payload.kind = "recording";
         payload.files = {output};
         payload.mime = config.mime();
-        auto op = finished.op;
         if (requestedEncrypt.isBool()) op.encrypt["requested"] = requestedEncrypt.toBool();
         op.advance(OperationState::Acquiring);
         op.phase = "queued";
         const auto staging = finished.staging;
         host_.admit(op, std::move(payload), [staging] { QDir(staging).removeRecursively(); });
         emit changed(op.id);
-        if (done) done({}, {{"recordingId", op.id}, {"operationId", op.id}, {"state", "submitted"}, {"bytes", double(file.size())}, {"durationUs", result["durationUs"]}, {"mime", config.mime()}, {"revision", double(edit.revision)}});
-    }));
+        if (done) done({}, {{"recordingId", op.id}, {"operationId", op.id}, {"state", "submitted"}, {"bytes", double(file.size())}, {"durationUs", result["durationUs"]}, {"mime", config.mime()}, {"revision", double(edit.revision)}, {"profileId", op.destination.profileId}});
+    };
+    if (!kept.isEmpty()) { marshal(generation, exported)({}, {{"durationUs", kept.value("durationUs")}}); return; }
+    s.helperExporting = true;
+    backend_->exportClip(s.op.id, edit, config, output, marshal(generation, exported));
+}
+QJsonObject RecordingService::takeKeptExport(Session& s, quint64 revision) {
+    auto kept = std::exchange(s.keptExport, {});
+    if (kept.isEmpty()) return {};
+    const QFileInfo file(kept["path"].toString());
+    if (quint64(kept["revision"].toDouble()) == revision && outputChoice(kept["config"].toObject()) == outputChoice(s.config.toJson()) && file.isFile() && file.size() == qint64(kept["bytes"].toDouble())) return kept;
+    QFile::remove(kept["path"].toString());
+    return {};
 }
 }

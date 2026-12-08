@@ -16,6 +16,7 @@
 #include "storage/gdrive/GDriveProvider.h"
 #include "storage/dropbox/DropboxProvider.h"
 #include "storage/uguu/UguuProvider.h"
+#include "storage/catbox/CatboxProvider.h"
 #include "storage/proton/ProtonProvider.h"
 #include "app/LocalServer.h"
 #include "app/DiagnosticsBundle.h"
@@ -286,6 +287,9 @@ int main(int argc,char* argv[]) {
  auto http=std::make_shared<putgd::HttpUploaderProvider>(credentials);providers.add(putgd::http::providerId,http);
  // Uguu: a self-hosted server; it takes no credentials.
  auto uguu=std::make_shared<putgd::UguuProvider>();providers.add(putgd::uguu::providerId,uguu);
+ // Catbox and Litterbox: public third-party hosts with one shared helper.
+ auto catboxHost=std::make_shared<putgd::CatboxProvider>(credentials,putgd::catbox::catboxId);providers.add(putgd::catbox::catboxId,catboxHost);
+ auto litterboxHost=std::make_shared<putgd::CatboxProvider>(credentials,putgd::catbox::litterboxId);providers.add(putgd::catbox::litterboxId,litterboxHost);
  putgd::SettingsService settings(locations.configPath(),[&providers](const auto& id,const auto& value) {return providers.validate(id,value);},nullptr,[&providers](const auto& id,const auto& value){return providers.validateCredentials(id,value);},[&providers](const auto& id,const auto& value){return providers.validateStored(id,value);});
  auto gdriveProfilesMutex=std::make_shared<std::mutex>();
  auto gdriveProfiles=std::make_shared<QJsonArray>();
@@ -524,7 +528,7 @@ int main(int argc,char* argv[]) {
  // uploads found, kept in the data folder so Settings shows it after a restart.
  putgd::DestinationStatus destinationStatus(dataRoot+"/destination-status.json",settings);
  // The destinations whose keys a session-mode check would outlive: the ones SetupService stores keys for.
- destinationStatus.setUsesCredentials([](const QJsonObject& profile){QStringList names;return putgd::SetupService::storesKeys(profile)||profile["provider"]==putgd::gcs::providerId||profile["provider"]==putgd::gdrive::providerId||profile["provider"]==putgd::dropbox::providerId||(!putgd::http::namedCredentials(profile,{},&names)&&!names.isEmpty());});
+ destinationStatus.setUsesCredentials([](const QJsonObject& profile){QStringList names;return putgd::SetupService::storesKeys(profile)||profile["provider"]==putgd::gcs::providerId||profile["provider"]==putgd::gdrive::providerId||profile["provider"]==putgd::dropbox::providerId||putgd::catbox::usesUserhash(profile["provider"].toString(),profile["settings"].toObject())||(!putgd::http::namedCredentials(profile,{},&names)&&!names.isEmpty());});
  // #2118: an SFTP destination's checks are the session's only while the session holds its password or passphrase.
  destinationStatus.setHoldsSessionSecret([&credentials](const QString& profileId,const QJsonObject& profile){
   const auto held=credentials.cached(profileId,profile["credentials"].toObject());
@@ -601,6 +605,20 @@ int main(int argc,char* argv[]) {
     QJsonObject out;http->testDestination(destination,checkpoint,[&](QJsonObject result,putgd::Error e){out=result;error=e;});return out;
    },[path,trail,reply=std::move(reply)](putgd::Error error,QJsonObject result){
     result=trail->completed(result);
+    auto journalError=checkpointFile(path,{{"schemaVersion",1},{"phase","finished"},{"result",result},{"error",error.toJson()}});
+    if(!error&&journalError)error=journalError;
+    reply(error,result);
+   });
+   return;
+  }
+  // Catbox and Litterbox: the test uploads nothing (a host put.gd can't always clean up),
+  // so it only checks that the service answers and the userhash's shape. Its journal says so.
+  if(kind=="testDestination"&&putgd::catbox::isCatboxFamily(destination.providerId)){
+   const auto host=destination.providerId==putgd::catbox::catboxId?catboxHost:litterboxHost;
+   const auto path=dataRoot+"/destination-tests/"+QUuid::createUuid().toString(QUuid::WithoutBraces)+".json";
+   operations.background([host,destination](putgd::Error& error){
+    QJsonObject out;host->testDestination(destination,[&](QJsonObject result,putgd::Error e){out=result;error=e;});return out;
+   },[path,reply=std::move(reply)](putgd::Error error,QJsonObject result){
     auto journalError=checkpointFile(path,{{"schemaVersion",1},{"phase","finished"},{"result",result},{"error",error.toJson()}});
     if(!error&&journalError)error=journalError;
     reply(error,result);
@@ -826,7 +844,7 @@ int main(int argc,char* argv[]) {
    const auto cached=credentials.cached(putgd::encryptPassphraseId(profileId),reference);
    return cached?cached->values.value("passphrase"):QString();
   });
- setup.setNamedCredentials([](const QJsonObject& profile,const QMap<QString,QString>& values,QStringList* names){return profile["provider"]==putgd::sftp::providerId?putgd::sftp::namedCredentials(profile,values,names):profile["provider"]==putgd::gcs::providerId?putgd::gcs::namedCredentials(profile,values,names):profile["provider"]==putgd::gdrive::providerId?putgd::gdrive::namedCredentials(profile,values,names):profile["provider"]==putgd::dropbox::providerId?putgd::dropbox::namedCredentials(profile,values,names):putgd::http::namedCredentials(profile,values,names);});
+ setup.setNamedCredentials([](const QJsonObject& profile,const QMap<QString,QString>& values,QStringList* names){return profile["provider"]==putgd::sftp::providerId?putgd::sftp::namedCredentials(profile,values,names):profile["provider"]==putgd::gcs::providerId?putgd::gcs::namedCredentials(profile,values,names):profile["provider"]==putgd::gdrive::providerId?putgd::gdrive::namedCredentials(profile,values,names):profile["provider"]==putgd::dropbox::providerId?putgd::dropbox::namedCredentials(profile,values,names):putgd::catbox::isCatboxFamily(profile["provider"].toString())?putgd::catbox::namedCredentials(profile,values,names):putgd::http::namedCredentials(profile,values,names);});
  setup.setCredentialBinding([](const QJsonObject& profile){const auto provider=profile["provider"].toString();return putgd::dav::isDav(provider)?putgd::dav::binding(profile["settings"].toObject(),provider):QString();});
  server.setSetupService(&setup);
  server.setUploaderImport([&settings,&credentials](const QJsonObject& params,putgd::JsonReply reply){putgd::http::importUploaderFile(settings,credentials,params,std::move(reply));});
