@@ -258,12 +258,12 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     below, the seam stays where the plain rows put it.
   - **What only the last frame shows.** A cell that changes in rows the page's step has
     just uncovered cannot be tested as an arrival: the frame before does not show where
-    it would have come from. The next moving frame settles it (it stays, or it moves and
-    is an arrival). When there is no next one (a label in an empty margin that only the
-    last frame shows), the frames' own painting has the cell at its page row; if the
-    pass would draw other pixels there (the topmost frame's above the seam, the
-    bottommost frame's from the seam down, the plain row between), the pane is left as
-    the other rules drew it.
+    it would have come from. The next moving frame judges it again by the same rules: it
+    stayed, or it changed again and is tested where it can be. When there is no next one
+    (a label in an empty margin that only the last frame shows), the frames' own
+    painting has the cell at its page row; if the pass would draw other pixels there
+    (the topmost frame's above the seam, the bottommost frame's from the seam down, the
+    plain row between), the pane is left as the other rules drew it.
   - **The pane's edge.** A pane's last pixels and its border often fall inside the
     8-pixel column it shares with the page. Each pixel column there, from the pane
     outwards, is drawn with the pane while no pixel of it changed in any placed frame and
