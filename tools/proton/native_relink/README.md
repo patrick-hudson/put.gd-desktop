@@ -13,7 +13,7 @@ Proton session, user payload, host directory mount or Docker socket enters the
 build container. Marked executables are proof artifacts only.
 
 Download and verify the transport from
-[the Bun 1.4.5 source release](https://github.com/patrick-hudson/put.gd-desktop/releases/tag/proton-sources-0.23.0-crypto2.2.0-bun1.4.5).
+[the current Bun 1.4.5 source release](https://github.com/patrick-hudson/put.gd-desktop/releases/tag/proton-sources-0.25.0-crypto2.2.0-bun1.4.5).
 Join the two parts in numeric order and verify the combined archive and all six
 packets against `../notices/SOURCES.json`. Obtain the official bootstrap Bun
 executable identified in `../runtime-lock.json`.
@@ -99,7 +99,28 @@ source markers. Its exact source commit is the pinned Bun 1.4.4 commit; this
 proof does not substitute that marked native executable for the production Bun.
 
 
+## Bun 1.4.5 run for helper 148d4c62 (#592, #2378)
+
+On 2026-12-08 the run below was repeated for helper `148d4c62` (#2378's SDK
+0.25.0 and ky 2.2.0 update) in the same Toolbx, with the same toolchain and
+steps. The transport `proton-sources-0.25.0-crypto2.2.0-bun1.4.5` was
+downloaded again from the release's public URLs, and both parts, the combined
+archive and all six packets matched `../notices/SOURCES.json`. Bun built fresh
+from source in about 12 minutes, with four C/C++ jobs and two Rust jobs and no
+resume. The compilers and the marker patch match the 6ad0fbc0 and 7fc568ce runs
+byte for byte. The source-built Bun reports the same `--version` and
+`--revision`, alongside the three markers. The helper relinked from the current
+overlay calls both native markers and compiles and runs TinyCC code. The run
+passed 79 helper tests (617 assertions), 12 compiled stdio cases, 3 session
+cases, the 1,048,337-byte stdout drain and the modified Argon/OpenPGP fixture.
+See [the receipt](evidence/native-proof-148d4c62.json). Its archive is kept on
+aurora, and the superseded 6ad0fbc0 archive is retired (#1504); see
+[retention.json](evidence/retention.json).
+
 ## Bun 1.4.5 run for helper 6ad0fbc0 (#2317)
+
+This run's raw proof archive is retired: it is deleted from aurora once the
+148d4c62 receipt is bound (#1504). Its committed receipt stays.
 
 On 2026-12-03 the run below was repeated for helper `6ad0fbc0` (#2314's link
 password fix) in the same Toolbx, with the same toolchain and steps. The transport
@@ -112,8 +133,7 @@ and `--revision`, alongside the three markers. The helper relinked from the
 current overlay calls both native markers and compiles and runs TinyCC code. The
 run passed 79 helper tests (610 assertions), 12 compiled stdio cases, 3 session
 cases, the 1,048,337-byte stdout drain and the modified Argon/OpenPGP fixture.
-See [the receipt](evidence/native-proof-6ad0fbc0.json). Its archive is kept on
-aurora, and the superseded ones are retired (#1504); see [retention.json](evidence/retention.json).
+See [the receipt](evidence/native-proof-6ad0fbc0.json).
 
 ## Bun 1.4.5 run for helper 7fc568ce (#2024)
 
@@ -160,8 +180,8 @@ which verifies the final runner and the complete large-output pipe regression.
 ## Historical desktop/resource acceptance (helper 9fd4d72f)
 
 This section and its receipt describe an earlier helper, not the current helper
-`6ad0fbc0`. The current desktop/resource and package acceptance (P6) for `6ad0fbc0`
-is [desktop-resource-6ad0fbc0.json](evidence/desktop-resource-6ad0fbc0.json) (#2317),
+`148d4c62`. The current desktop/resource and package acceptance (P6) for `148d4c62`
+is [desktop-resource-148d4c62.json](evidence/desktop-resource-148d4c62.json) (#592, #2378),
 bound in `../notices/SOURCES.json`.
 
 The [receipt](evidence/desktop-resource-current.json) records live Proton

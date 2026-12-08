@@ -1,3 +1,56 @@
+# Helper 148d4c62: native relink and P6 (#592, #2378)
+
+#2378 updated `@protontech/drive-sdk` to 0.25.0 and `ky` to 2.2.0, changing the
+helper to `148d4c6234bb26cd7b3173a03120aa45ae160781d8439d011a930e170187183b`,
+which reopened the native relink and P6 gates. Both ran again on 2026-12-08,
+and `notices/SOURCES.json` has no open gate.
+
+**Native relink.** On aurora-amd's `putgd-build` Toolbx, the transport
+`proton-sources-0.25.0-crypto2.2.0-bun1.4.5` was downloaded again from the
+release's public URLs and verified. Bun 1.4.5 then built fresh from source in
+about 12 minutes (`-j4`, two Rust jobs, no resume) with the JavaScriptCore,
+TinyCC and Bun Rust marker patches, using the same compilers and byte-identical
+marker patch as the 6ad0fbc0 and 7fc568ce runs. The helper relinked from the
+current overlay with `--compile-executable-path` ran those markers and TinyCC
+code. It passed 79 helper tests (617 assertions), 12 compiled stdio cases, 3
+session cases, the full 1,048,337-byte stdout regression and the modified
+Argon/OpenPGP fixture. The production helper is unchanged, and native byte
+identity is not claimed. The receipt is
+`native_relink/evidence/native-proof-148d4c62.json`. Its archive is kept on
+aurora; the superseded 6ad0fbc0 archive (`proton-native-relink-2317`) is
+retired and scheduled for deletion after this change merges (#1504,
+`native_relink/evidence/retention.json`).
+
+**Desktop/resource and package acceptance (P6).** The packages are the push-CI
+packages of nightly `2ab2b9353` (the #2378 merge), from CI run 47963845080.
+They are not a published nightly: their build identity is
+`26.1208.8156-nightly`, and no release carries that tag. They were installed on
+the physical Cinnamon X11 (m74), GNOME Wayland (f44, with the AppIndicator tray
+and `putgd@put.gd` version 28 active) and Plasma Wayland (k72) desktops. The
+method matches #2322, including `link-password`: saving a random synthetic link
+password in each desktop's keychain through `setup.storeSharePassword`, then
+making a link with it.
+
+| Host | Functional | Idle window 1 / 2 (resident RSS, CPU of one core) | Active |
+| --- | --- | --- | --- |
+| m74 | 27/27 | 11.6 MiB, 0.007% / 11.6 MiB, 0.003% | 4/4 |
+| f44 | 23/23 | 13.1 MiB, 0.000% / 13.1 MiB, 0.000% | 4/4 |
+| k72 | 27/27 | 11.7 MiB, 0.007% / 11.7 MiB, 0.010% | 4/4 |
+
+Each host checked the installed helper was `148d4c62…` before it started. It
+then passed a normal UI exit (code 0), a 180-second settle and two quiet idle
+windows of at least 300 seconds (no swap, no helper, host load below 1). On f44
+the RPM upgrade moved `putgd@put.gd` from version 27 to 28, so `gdm` was
+restarted before testing; the first attempt (`p9f1`) passed 23/23 functional
+cases and stopped when `Alt+F4` did not close History from GNOME's post-login
+Activities Overview. After pressing `Escape` to exit Overview, `p9f2`/`p9f3`
+passed in full without reinstalling. `audit_assets.py --proton-ci` at
+`2ab2b9353` passes for all seven CI installers. After each run, putgd was put
+back at the host repository's newest package (`26.1207.8148~nightly`). The
+receipt is `native_relink/evidence/desktop-resource-148d4c62.json`, with
+`native_relink/evidence/installers-148d4c62.json` and the evidence record
+`2026-12-08-proton-helper-148d4c62`.
+
 # SDK 0.25.0 / ky 2.2.0 (#592)
 
 The helper now uses official Proton Drive JavaScript SDK **0.25.0** (upstream tag
@@ -49,9 +102,9 @@ Crypto stays at **2.2.0**, OpenPGP at **6.3.1** and Bun at **1.4.5**.
   combined archive (SHA-256 `f2e7839b…a9d9`) and all six inner packets verify.
   The receipt is
   [native_relink/evidence/source-publication-sdk025.json](native_relink/evidence/source-publication-sdk025.json).
-- **Open gates.** Native Bun 1.4.5 modification/relink proof and P6 physical
-  desktop/resource and package acceptance remain open for helper `148d4c6234bb`
-  in `notices/SOURCES.json`.
+- **Gates closed.** Both the native Bun 1.4.5 modification/relink proof and P6
+  physical desktop/resource and package acceptance for helper `148d4c6234bb`
+  passed and are bound in `notices/SOURCES.json`; see the top of this file.
 
 The records below are historical and do not establish current acceptance.
 

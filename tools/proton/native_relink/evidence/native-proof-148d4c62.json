@@ -1,0 +1,151 @@
+{
+  "host": "aurora-amd",
+  "environment": "putgd-build Toolbx",
+  "issue": 592,
+  "pr": 2378,
+  "startedUtc": "2026-12-08T02:54:32.986543+00:00",
+  "sourceBuiltRuntimeReused": false,
+  "sourceBuildCompleted": true,
+  "sourceBuildCommit": "a7733435cf40429e3b35c36072769df2052b80f1",
+  "scope": "Fresh Bun 1.4.5 native source build and current overlay helper relink; no Proton account or external-service calls. Synthetic local transport fixtures only.",
+  "temporaryDirectory": "/tmp/pg148dp",
+  "socketPreflight": {
+    "exampleSessionPath": "/tmp/pg148dp/putgd/session.sock",
+    "utf8Bytes": 31,
+    "sessionSocketCreated": false
+  },
+  "finishedUtc": "2026-12-08T02:54:45.855037+00:00",
+  "exitCode": 0,
+  "passed": true,
+  "sourceTransport": {
+    "fetchedFrom": "public release URLs in SOURCES.json delivery.parts",
+    "release": "proton-sources-0.25.0-crypto2.2.0-bun1.4.5",
+    "fetchedUtc": "2026-12-08T02:37:17Z",
+    "partsVerified": true,
+    "combinedArchiveVerified": true,
+    "packetsVerifiedAgainstCatalog": true,
+    "reusedFromEarlierRun": false
+  },
+  "nativeBuild": {
+    "buildJobs": 4,
+    "rustJobs": 2,
+    "resumed": false,
+    "startedUtc": "2026-12-08T02:42:39Z",
+    "finishedUtc": "2026-12-08T02:54:29Z",
+    "markerPatchSha256": "0b6cf36da33db74b4cb16d7c3f7025b88806c700b77facef3a1a776b4022596c",
+    "markerPatchMatchesBun144Proof": true,
+    "compilers": {
+      "clang": {
+        "sha256": "b6f5b486a13ae32eed1f62c6ae8c37296695e3b77ccffc928a045bfc703574c1",
+        "version": "clang version 23.1.5 (Fedora 23.1.5-2.fc45)"
+      },
+      "clang++": {
+        "sha256": "b6f5b486a13ae32eed1f62c6ae8c37296695e3b77ccffc928a045bfc703574c1",
+        "version": "clang version 23.1.5 (Fedora 23.1.5-2.fc45)"
+      },
+      "ld.lld": {
+        "sha256": "c4bde8f05f7d7c338202210330a35ac4d30953263ec350b9cf9302736f969342",
+        "version": "LLD 23.1.5 (compatible with GNU linkers)"
+      },
+      "rustc": {
+        "sha256": "4a049908903487fd0544422fdb8e95d0f4b5e50aca423b2da1a4c7e2773de604",
+        "version": "rustc 1.100.0-nightly (574ff7d98 2026-09-14)"
+      },
+      "cargo": {
+        "sha256": "f2fd1f22fcc012977c5d27e72a590c7133cfd9bf7881d6f40da99882290465cb",
+        "version": "cargo 1.100.0-nightly (7941be6fb 2026-09-11)"
+      }
+    },
+    "sourcePackets": [
+      {
+        "file": "putgd-proton-build-controls.tar.gz",
+        "sha256": "5872148a3e65187f1660e613d9930ed2688f51a2b9b05d0989fc52d3c3f256d7",
+        "bytes": 22575490
+      },
+      {
+        "file": "putgd-proton-helper-rebuild.tar.gz",
+        "sha256": "123ec96ebecb8087ebe786149836a2eabfb974f9b8a174d57ded4040519f9c80",
+        "bytes": 15908801
+      },
+      {
+        "file": "putgd-proton-crypto-source-and-provenance.tar.gz",
+        "sha256": "c6bcd11530ad175b42745e7bde8b820a44afa2a9ff049524a3e823adf7e83b5d",
+        "bytes": 1630506
+      },
+      {
+        "file": "putgd-proton-openpgp-preferred-source.tar.gz",
+        "sha256": "b980431b29868350e6b09cee3782db60cfaffe9ffba4b74d722e0b97984a621c",
+        "bytes": 86740453
+      },
+      {
+        "file": "putgd-proton-bun-sources-1.4.5.tar",
+        "sha256": "96fd79001c1cf6f54738edac76ed8694053b750c113b56e0c3a89660e42104f1",
+        "bytes": 2260224000
+      },
+      {
+        "file": "putgd-proton-native-rebuild-supplement.tar.gz",
+        "sha256": "a8ca1e3a313a40d55542470a01770cfd7037e221e3761156c18ee7723f7034fc",
+        "bytes": 47345002
+      }
+    ],
+    "bootstrapRevision": "1.4.5+a7733435c",
+    "nativeRevision": "1.4.5-canary.1+a7733435c"
+  },
+  "result": {
+    "nativeBunSha256": "7a0648ba5d6f078aa5bf1949e4a76cd799f40dd6f942e93f109eaeba5b6e2f4c",
+    "proofHelperSha256": "a222f3c17d0448fd23ca92c9638664bf3eeda9f1279d48140130b51f23ae0711",
+    "nativeCryptoProofSha256": "ef853fa2fdaa57fe60b1fc63f4c3a9dcbdfaf805e09a62c59075bf316e3d9efb",
+    "markers": [
+      "putgd-bun-native-proof putgd-jsc-source-proof putgd-tinycc-source-proof",
+      "1.4.5-canary.1+a7733435c"
+    ],
+    "nativeVersion": "1.4.5",
+    "tinyccCompileAndExecute": true,
+    "compiledHelperCallsNativeSourceMarkers": true,
+    "compiledHelperTinyccCompileAndExecute": true,
+    "helperTests": 79,
+    "compiledStdioCases": 12,
+    "compiledSessionCases": 3,
+    "stdoutBytes": 1048337,
+    "crypto": {
+      "argon2Packet": true,
+      "rebuildRoundtrip": true,
+      "publishedDecryptsRebuilt": true,
+      "rebuiltDecryptsPublished": true,
+      "modifiedWasmMarker": true,
+      "markedInstantiations": 1
+    },
+    "productionHelperChanged": false,
+    "productionHelperSha256": "148d4c6234bb26cd7b3173a03120aa45ae160781d8439d011a930e170187183b",
+    "sourcePins": {
+      "sdk": "792634361d6f8c5f0f7b7bd83b28bd7ddde459a0",
+      "crypto": "68b93b7d2cadd043cd08203710af382706ed1458",
+      "openpgp": "36198c3369ab8d4a02d70372d62f1aa8bc247dcb",
+      "bun": "a7733435cf40429e3b35c36072769df2052b80f1",
+      "webkit": "d6375c72affe0f70222cdcb45012b10f0bf3a9d5",
+      "tinycc": "05f0fafaa3be31e31d7b4b5c17dc60f62c991171",
+      "argon2id": "6fc76bcf69fbe07b5ec532a7912772d28f1ea43a"
+    },
+    "applicationSourceOverlayVerified": true,
+    "accountsOrServicesUsed": false,
+    "nativeBitIdentityClaimed": false
+  },
+  "controlsSha256": {
+    "run_helper_proof.py": "3122bba9423cf05d7c49f493a2251202bd77ef2b1b088abd83f3c79386cb1c33",
+    "proof_command.py": "c3cb37fcd4136212ee2e1990c2b2870fb4d684110ea78911e181a429e2dc85d5",
+    "SOURCES.json": "e79cca5e21dffaf3ba9fd1ad24cc080d6319fe42c24adf6361f74015d07bd39a"
+  },
+  "testAssertionsObserved": 617,
+  "retention": {
+    "archive": "/var/home/patrick/archives/proton-native-relink-148d/native-proof-148d4c62-complete.tar.gz",
+    "sha256": "4a9020a6701ec9257420626b7669174f917c43841e386e4b385db220cd3b3fce",
+    "bytes": 3764296312,
+    "restoreIndex": "/var/home/patrick/archives/proton-native-relink-148d/restore-index.json",
+    "restoreIndexSha256": "5f2b0c591b0706b484d2b3bb972c86fb5588f62c27b1037fb20d7cede48105a7",
+    "memberCount": 84,
+    "verifiedReadback": true,
+    "executablesRetained": true,
+    "sourcePacketsRetained": true,
+    "recordedUtc": "2026-12-08T02:55:37.137841+00:00"
+  }
+}

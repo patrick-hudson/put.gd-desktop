@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "passed": true,
+  "scope": "CI installer Proton integrity, embedded runtime identity and official Bun advisories only",
+  "date": "2026-12-08T02:39:20.644313+00:00",
+  "host": "debian",
+  "auditorCommit": "2ab2b9353a1b17458705d5d62a695a437dc94b55",
+  "auditorScriptSha256": "0c33599863785670956ff4dd44b8b758538a645654076bad0479af7afb00ef51",
+  "packages": [
+    {
+      "file": "putgd-26.1208.8156-nightly-archlinux-x86_64.pkg.tar.zst",
+      "sha256": "5de13e6e3fad7fc4da75605bc37418429eeede09be6c814070b0e55dd2e032b3",
+      "helperSha256": "148d4c6234bb26cd7b3173a03120aa45ae160781d8439d011a930e170187183b",
+      "identity": {
+        "schemaVersion": 1,
+        "runtime": "putgd-proton-runtime",
+        "appVersion": "external-drive-put_gd@0.1.1-alpha",
+        "sdkVersion": "js@0.25.0",
+        "bunVersion": "1.4.5",
+        "protocolVersion": 1
+      },
+      "sourceCatalogSha256": "e79cca5e21dffaf3ba9fd1ad24cc080d6319fe42c24adf6361f74015d07bd39a"
+    },
+    {
+      "file": "putgd-26.1208.8156-nightly-debian13-x86_64.deb",
+      "sha256": "facadd4677b40e014b379f0058efc9e7330c51b3641b677d3c5b7e36bf02eaab",
+      "helperSha256": "148d4c6234bb26cd7b3173a03120aa45ae160781d8439d011a930e170187183b",
+      "identity": {
+        "schemaVersion": 1,
+        "runtime": "putgd-proton-runtime",
+        "appVersion": "external-drive-put_gd@0.1.1-alpha",
+        "sdkVersion": "js@0.25.0",
+        "bunVersion": "1.4.5",
+        "protocolVersion": 1
+      },
+      "sourceCatalogSha256": "e79cca5e21dffaf3ba9fd1ad24cc080d6319fe42c24adf6361f74015d07bd39a"
+    },
+    {
+      "file": "putgd-26.1208.8156-nightly-fedora44-x86_64.rpm",
+      "sha256": "ea0eb99bc7ce374f009e413715a3780f1dc22639452cf2301667b647a021dc48",
+      "helperSha256": "148d4c6234bb26cd7b3173a03120aa45ae160781d8439d011a930e170187183b",
+      "identity": {
+        "schemaVersion": 1,
+        "runtime": "putgd-proton-runtime",
+        "appVersion": "external-drive-put_gd@0.1.1-alpha",
+        "sdkVersion": "js@0.25.0",
+        "bunVersion": "1.4.5",
+        "protocolVersion": 1
+      },
+      "sourceCatalogSha256": "e79cca5e21dffaf3ba9fd1ad24cc080d6319fe42c24adf6361f74015d07bd39a"
+    },
+    {
+      "file": "putgd-26.1208.8156-nightly-fedora45-x86_64.rpm",
+      "sha256": "9b67d9a747cd2f968134bfb9cc992bb1af65d3c33313ef3496db393baedf825d",
+      "helperSha256": "148d4c6234bb26cd7b3173a03120aa45ae160781d8439d011a930e170187183b",
+      "identity": {
+        "schemaVersion": 1,
+        "runtime": "putgd-proton-runtime",
+        "appVersion": "external-drive-put_gd@0.1.1-alpha",
+        "sdkVersion": "js@0.25.0",
+        "bunVersion": "1.4.5",
+        "protocolVersion": 1
+      },
+      "sourceCatalogSha256": "e79cca5e21dffaf3ba9fd1ad24cc080d6319fe42c24adf6361f74015d07bd39a"
+    },
+    {
+      "file": "putgd-26.1208.8156-nightly-ubuntu24.04-x86_64.deb",
+      "sha256": "231f2bbe75581f7886866b4c5ab15ac4c6175be2333daa034c6e4297be2261d6",
+      "helperSha256": "148d4c6234bb26cd7b3173a03120aa45ae160781d8439d011a930e170187183b",
+      "identity": {
+        "schemaVersion": 1,
+        "runtime": "putgd-proton-runtime",
+        "appVersion": "external-drive-put_gd@0.1.1-alpha",
+        "sdkVersion": "js@0.25.0",
+        "bunVersion": "1.4.5",
+        "protocolVersion": 1
+      },
+      "sourceCatalogSha256": "e79cca5e21dffaf3ba9fd1ad24cc080d6319fe42c24adf6361f74015d07bd39a"
+    },
+    {
+      "file": "putgd-26.1208.8156-nightly-ubuntu26.04-x86_64.deb",
+      "sha256": "ac25f955c6882d0d86ba7b33c17831c735d283ecfd15f59f35edaf56619a7ca1",
+      "helperSha256": "148d4c6234bb26cd7b3173a03120aa45ae160781d8439d011a930e170187183b",
+      "identity": {
+        "schemaVersion": 1,
+        "runtime": "putgd-proton-runtime",
+        "appVersion": "external-drive-put_gd@0.1.1-alpha",
+        "sdkVersion": "js@0.25.0",
+        "bunVersion": "1.4.5",
+        "protocolVersion": 1
+      },
+      "sourceCatalogSha256": "e79cca5e21dffaf3ba9fd1ad24cc080d6319fe42c24adf6361f74015d07bd39a"
+    },
+    {
+      "file": "putgd-26.1208.8156-nightly-x86_64.AppImage",
+      "sha256": "8119ce15cabe941963094b0e28481ee3b476797c3dcc55b8076aa3665a0c6502",
+      "helperSha256": "148d4c6234bb26cd7b3173a03120aa45ae160781d8439d011a930e170187183b",
+      "identity": {
+        "schemaVersion": 1,
+        "runtime": "putgd-proton-runtime",
+        "appVersion": "external-drive-put_gd@0.1.1-alpha",
+        "sdkVersion": "js@0.25.0",
+        "bunVersion": "1.4.5",
+        "protocolVersion": 1
+      },
+      "sourceCatalogSha256": "e79cca5e21dffaf3ba9fd1ad24cc080d6319fe42c24adf6361f74015d07bd39a"
+    }
+  ],
+  "errors": [],
+  "bunFindings": [],
+  "packageProducer": {
+    "workflow": "ci.yml",
+    "event": "push",
+    "branch": "nightly",
+    "run": 47963845080,
+    "conclusion": "success",
+    "headSha": "2ab2b9353a1b17458705d5d62a695a437dc94b55",
+    "requiredMergeCommit": "2ab2b9353a1b17458705d5d62a695a437dc94b55",
+    "artifacts": [
+      "release-native-ubuntu24.04",
+      "release-native-ubuntu26.04",
+      "release-native-debian13",
+      "release-native-fedora44",
+      "release-native-fedora45",
+      "release-native-archlinux",
+      "release-appimage"
+    ],
+    "published": false,
+    "statement": "CI packages from the nightly push run of the #2378 merge, not a published nightly. Their build identity is 26.1208.8156-nightly; no release with that tag exists.",
+    "assetsVerifiedAgainst": "SHA-256 of the downloaded CI artifacts, rechecked on every host before install"
+  },
+  "advisoryTransport": "Public official Bun GitHub advisory JSON fetched on the workstation (SHA-256 c6225bca6a012700cb51a7c8e53a5e9888ad385b882a394ae48aefa9cd05aa8a, byte-identical to the #2025 and #2322 snapshots), transported without credentials, then served by an exact-argument gh wrapper on d69.",
+  "fileNames": "CI artifact files renamed to release-style names on d69 so the three DEBs are distinguishable; bytes unchanged."
+}
