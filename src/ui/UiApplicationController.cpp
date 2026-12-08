@@ -292,7 +292,7 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
    if(action=="open")chooseAlbumImages();else if(action=="cancel")chooser.cancel();
    auto state=chooser.state();state["dialog"]="albumImages";answer({},state);return;
   }
-  else if(!main_||!main_->isVisible()||closing_)error={"ui_view_closed",name=="historySaveDiagnostics"||name=="history"||name=="historyQr"?"Open History before driving it.":name=="fileDialog"?"Open put.gd's window (History or Settings) before driving it.":"Open Settings before driving it.",{}};
+  else if(!main_||!main_->isVisible()||closing_)error={"ui_view_closed",name=="historySaveDiagnostics"||name=="history"||name=="historyQr"?"Open History before driving it.":"Open put.gd's window before driving it.",{}};
   // #259: the open, save and folder choosers, as their buttons open them.
   else if(name=="fileDialog"){
    const auto dialog=params["dialog"].toString(),action=params["action"].toString();

@@ -4446,7 +4446,7 @@ void SettingsWindow::closeEvent(QCloseEvent* event){clearCredentialInputs();Reta
 Error SettingsWindow::actionSaveError()const{
  if(!conflict_&&!autosaveBlocked_&&!dirty_)return {};
  // A failed save or a conflict has already said why; otherwise the draft just isn't saved yet.
- const auto message=status_->property("feedbackTone")=="error"&&!status_->text().isEmpty()?status_->text():QStringLiteral("Some changes in Settings aren’t saved yet. Finish or undo them, then try again.");
+ const auto message=status_->property("feedbackTone")=="error"&&!status_->text().isEmpty()?status_->text():QStringLiteral("Some changes aren’t saved yet. Finish or undo them, then try again.");
  return {"settings_not_saved",message,{}};
 }
 bool SettingsWindow::hasCredentialInputs()const{

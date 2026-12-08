@@ -56,7 +56,7 @@ void UiProcessController::activate(const QString& view,Reply reply,const QString
 }
 void UiProcessController::command(const QString& name,const QJsonObject& params,CommandReply reply){
  // Commands act on views the user already opened; they never start the helper.
- if(stopping_||phase_!=Phase::Ready||!control_){reply({"ui_view_closed","Open Settings before driving it.",{}},{});return;}
+ if(stopping_||phase_!=Phase::Ready||!control_){reply({"ui_view_closed","Open put.gd's window before driving it.",{}},{});return;}
  if(commands_.size()>=8){reply(unavailable("ui_busy"),{});return;}
  QPointer<UiProcessController> guard(this);
  const auto sequence=control_->send("command",{{"version",1},{"command",name},{"params",params}});
