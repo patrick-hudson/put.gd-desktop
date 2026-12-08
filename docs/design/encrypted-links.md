@@ -746,9 +746,13 @@ reachable.
   limit and an output being chosen. A destination whose own setting encrypts still fails per
   item, so **Retry upload** works once the check passes.
   A capture request with `encrypt: true` (`action.invoke`, which the **Capture region (encrypted)**
-  hotkey sends) whose destination can never encrypt (its `encryptUnavailable` isn't empty) is
-  refused at the same point with `encrypt_unavailable` (#2464): the destination's reason, then
-  "Or upload it without encryption.", with `details.profileId`. It is a destination rule
+  hotkey sends) whose destination can never encrypt (its `encryptUnavailable` isn't empty, or its
+  provider is missing from this build: "This destination is unavailable.") is refused at the same
+  point with `encrypt_unavailable` (#2464): the destination's reason, then "Or upload it without
+  encryption.", with `details.profileId`. A destination that takes only some types is handled
+  first: its encrypted capture follows its **Other uploads** link when that destination can
+  encrypt (`encryptingProfile`), and otherwise gets the image host's refusal
+  (`imageHostEncryptRefusal`, "Choose where other uploads go in Destinations → <name>…"). It is a destination rule
   (`ruleRefusal`), so the notice is "Upload didn't start" at normal urgency, and nothing is
   captured or added to History. `upload.files` already refused that case before anything is
   copied (#2136).
