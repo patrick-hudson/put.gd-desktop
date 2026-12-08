@@ -5092,13 +5092,13 @@ void ScrollTracker::noteStatic(const FrameView& f, int d) {
         // about as bright as what was a step away; and where its text goes,
         // the plain patch left looks like the plain patch under it, but it
         // was there between the letters before: neither is the page arriving.
-        // Where the step uncovered the row, nothing can tell: remembered
-        // until the next moving pair (drawStaticColumns).
-        if (!there) {
+        // Where the step uncovered the row, or the rectangle covered what
+        // would have been its source, nothing can tell: remembered until the
+        // next moving pair (drawStaticColumns).
+        if (!there || exclWas_[srcBlock + size_t(c)]) {
           if (d != 0) freshCells_.emplace_back(y, c);
           continue;
         }
-        if (exclWas_[srcBlock + size_t(c)]) continue;
         if (printAt(row, c) == firstPrint_[at + size_t(c)]) continue;
         // This cell's row y + dy shows what the frame before showed at ys + dy.
         const auto cameFrom = [&](int dy) {
