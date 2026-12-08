@@ -224,7 +224,7 @@
    "params": [
     {
      "name": "error",
-     "type": "string",
+     "type": "int",
      "expr": "int(reply->error())",
      "qt": "%1"
     }
@@ -444,7 +444,7 @@
    "params": [
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "r.status",
      "qt": "%1"
     },
@@ -1137,145 +1137,6 @@
    "count": 1
   },
   {
-   "id": "storage.common.upload_cancelled",
-   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
-   "line": 35,
-   "text": "Upload cancelled",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Upload cancelled",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.connection_refused",
-   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
-   "line": 101,
-   "text": "connection refused",
-   "occurrence": 1,
-   "category": "message",
-   "english": "connection refused",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.the_server_closed_the_connection",
-   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
-   "line": 102,
-   "text": "the server closed the connection",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the server closed the connection",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.host_found",
-   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
-   "line": 103,
-   "text": "host not found",
-   "occurrence": 1,
-   "category": "message",
-   "english": "host not found",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.the_tls_handshake_failed_the",
-   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
-   "line": 105,
-   "text": "the TLS handshake failed (the certificate may not be trusted)",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the TLS handshake failed (the certificate may not be trusted)",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.the_network_is_unavailable",
-   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
-   "line": 107,
-   "text": "the network is unavailable",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the network is unavailable",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.the_connection_closed_before_the",
-   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
-   "line": 108,
-   "text": "the connection closed before the reply",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the connection closed before the reply",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.network_error_error",
-   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
-   "line": 110,
-   "text": "network error %1",
-   "occurrence": 1,
-   "category": "message",
-   "english": "network error %{error}",
-   "params": [
-    {
-     "name": "error",
-     "type": "string",
-     "expr": "int(error)",
-     "qt": "%1"
-    }
-   ],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.could_connect_within_the_connect",
-   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
-   "line": 173,
-   "text": "could not connect within the connect timeout",
-   "occurrence": 1,
-   "category": "message",
-   "english": "could not connect within the connect timeout",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.no_reply_within_the_request",
-   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
-   "line": 173,
-   "text": "no reply within the request timeout",
-   "occurrence": 1,
-   "category": "message",
-   "english": "no reply within the request timeout",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.the_connection_closed_before_the_2",
-   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
-   "line": 179,
-   "text": "the connection closed before the reply was complete",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the connection closed before the reply was complete",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
    "id": "storage.catbox_worker_main.r_content_disposition_form_data",
    "file": "src/storage/catbox/CatboxWorkerMain.cpp",
    "line": 194,
@@ -1287,7 +1148,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "escape sequence the plan can't carry byte for byte; glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<)",
+   "refuse": "literal: multipart body and HTTP header text",
    "count": 2
   },
   {
@@ -1302,7 +1163,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<)",
+   "refuse": "literal: multipart body and HTTP header text",
    "count": 1
   },
   {
@@ -1317,7 +1178,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "escape sequence the plan can't carry byte for byte; glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "literal: multipart body and HTTP header text",
    "count": 1
   },
   {
@@ -1332,7 +1193,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "escape sequence the plan can't carry byte for byte; glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<)",
+   "refuse": "literal: multipart body and HTTP header text",
    "count": 2
   },
   {
@@ -1347,43 +1208,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
-   "count": 1
-  },
-  {
-   "id": "storage.catbox_worker_main.request_is_a_catbox_litterbox",
-   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
-   "line": 231,
-   "text": "Request is not for a Catbox or Litterbox destination",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Request is not for a Catbox or Litterbox destination",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.catbox_worker_main.the_request_carried_an_unusable",
-   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
-   "line": 233,
-   "text": "The request carried an unusable userhash",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The request carried an unusable userhash",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.unsupported_worker_method",
-   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
-   "line": 237,
-   "text": "Unsupported worker method",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Unsupported worker method",
-   "params": [],
-   "flags": [],
+   "refuse": "literal: multipart body and HTTP header text",
    "count": 1
   },
   {
@@ -1411,7 +1236,8 @@
    "flags": [
     "plural-candidate"
    ],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.catbox_worker_main.service_is_limiting_requests_http",
@@ -1438,7 +1264,8 @@
    "flags": [
     "plural-candidate"
    ],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.catbox_worker_main.service_failed_to_handle_the",
@@ -1457,7 +1284,7 @@
     },
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "r.status",
      "qt": "%2"
     },
@@ -1469,7 +1296,8 @@
     }
    ],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.catbox_worker_main.service_refused_the_request_http",
@@ -1488,7 +1316,7 @@
     },
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "r.status",
      "qt": "%2"
     },
@@ -1500,55 +1328,8 @@
     }
    ],
    "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.the_upload_request_is_incomplete",
-   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
-   "line": 264,
-   "text": "The upload request is incomplete",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The upload request is incomplete",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.the_temporary_file_upload_is",
-   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
-   "line": 271,
-   "text": "The temporary file for this upload is missing, so the upload didn't start. Capture or select the file again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The temporary file for this upload is missing, so the upload didn't start. Capture or select the file again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.the_temporary_file_changed_before",
-   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
-   "line": 275,
-   "text": "The temporary file changed before it could be uploaded, so the upload didn't start. Capture or select the file again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The temporary file changed before it could be uploaded, so the upload didn't start. Capture or select the file again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.couldnt_read_the_temporary_upload",
-   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
-   "line": 288,
-   "text": "Couldn't read the temporary upload file. Capture or select the file again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't read the temporary upload file. Capture or select the file again.",
-   "params": [],
-   "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.catbox_worker_main.the_file_may_already_be",
@@ -1560,7 +1341,7 @@
    "english": " The file may already be on the host. put.gd can't check, so Retry upload sends it again and may leave a second copy.",
    "params": [],
    "flags": [],
-   "refuse": "glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -1575,7 +1356,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -1590,7 +1371,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -1605,7 +1386,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -1620,7 +1401,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -1635,7 +1416,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 2
   },
   {
@@ -1650,7 +1431,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -1670,7 +1451,7 @@
     },
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "r.status",
      "qt": "%2"
     },
@@ -1682,31 +1463,7 @@
     }
    ],
    "flags": [],
-   "refuse": "glued: joined to what follows (+, <<, %)",
-   "count": 1
-  },
-  {
-   "id": "storage.catbox.the_reply_was_too_to",
-   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
-   "line": 327,
-   "text": "the reply was too long to be a link",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the reply was too long to be a link",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.catbox_worker_main.the_link_repeated_the_userhash",
-   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
-   "line": 331,
-   "text": "the link repeated the userhash",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the link repeated the userhash",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -1726,7 +1483,7 @@
     },
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "r.status",
      "qt": "%2"
     },
@@ -1744,31 +1501,7 @@
     }
    ],
    "flags": [],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: .arg() holds a literal fragment",
-   "count": 1
-  },
-  {
-   "id": "storage.catbox_worker_main.file_wasnt_uploaded_to_catbox",
-   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
-   "line": 372,
-   "text": "This file wasn't uploaded to Catbox with a userhash, so it can't be deleted.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This file wasn't uploaded to Catbox with a userhash, so it can't be deleted.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.catbox_worker_main.deleting_catbox_file_needs_the",
-   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
-   "line": 376,
-   "text": "Deleting this Catbox file needs the userhash it was uploaded with. Enter it in Destinations, then select Retry deletion.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Deleting this Catbox file needs the userhash it was uploaded with. Enter it in Destinations, then select Retry deletion.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -1783,7 +1516,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -1798,7 +1531,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -1813,7 +1546,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -1828,26 +1561,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
-   "count": 1
-  },
-  {
-   "id": "storage.catbox_worker_main.catbox_didnt_confirm_the_deletion",
-   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
-   "line": 404,
-   "text": "Catbox didn't confirm the deletion (HTTP %1). The file may already be deleted. Select Retry deletion to try again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Catbox didn't confirm the deletion (HTTP %{status}). The file may already be deleted. Select Retry deletion to try again.",
-   "params": [
-    {
-     "name": "status",
-     "type": "string",
-     "expr": "r.status",
-     "qt": "%1"
-    }
-   ],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -1862,26 +1576,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.catbox_worker_main.catbox_answered_the_deletion_http",
-   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
-   "line": 416,
-   "text": "Catbox answered the deletion (HTTP %1) without confirming it. The file may still be there. Select Retry deletion to try again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Catbox answered the deletion (HTTP %{status}) without confirming it. The file may still be there. Select Retry deletion to try again.",
-   "params": [
-    {
-     "name": "status",
-     "type": "string",
-     "expr": "r.status",
-     "qt": "%1"
-    }
-   ],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -1896,7 +1591,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -1911,45 +1606,8 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 2
-  },
-  {
-   "id": "storage.catbox_worker_main.service_answered_with_a_server",
-   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
-   "line": 442,
-   "text": "%1 answered with a server error (HTTP %2). Try again later.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "%{service} answered with a server error (HTTP %{status}). Try again later.",
-   "params": [
-    {
-     "name": "service",
-     "type": "string",
-     "expr": "service()",
-     "qt": "%1"
-    },
-    {
-     "name": "status",
-     "type": "string",
-     "expr": "r.status",
-     "qt": "%2"
-    }
-   ],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.catbox_worker_main.catbox_answered_but_no_userhash",
-   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
-   "line": 444,
-   "text": "Catbox answered, but no userhash is stored for this destination. Enter it and select Save to keychain or Use for this session, or choose Anonymous under Uploads.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Catbox answered, but no userhash is stored for this destination. Enter it and select Save to keychain or Use for this session, or choose Anonymous under Uploads.",
-   "params": [],
-   "flags": [],
-   "count": 1
   },
   {
    "id": "storage.dav_common.enter_an_address",
@@ -2549,7 +2207,7 @@
    "params": [
     {
      "name": "error",
-     "type": "string",
+     "type": "int",
      "expr": "int(error)",
      "qt": "%1"
     }
@@ -3186,7 +2844,7 @@
     },
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "r.status",
      "qt": "%2"
     }
@@ -3211,7 +2869,7 @@
     },
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "r.status",
      "qt": "%2"
     }
@@ -5259,7 +4917,7 @@
    "params": [
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "fetched.status",
      "qt": "%1"
     }
@@ -5333,7 +4991,7 @@
    "params": [
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "refused.status",
      "qt": "%1"
     }
@@ -5352,7 +5010,7 @@
    "params": [
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "refused.status",
      "qt": "%1"
     }
@@ -8103,7 +7761,7 @@
    "params": [
     {
      "name": "error",
-     "type": "string",
+     "type": "int",
      "expr": "int(reply->error())",
      "qt": "%1"
     }
@@ -8122,7 +7780,7 @@
    "params": [
     {
      "name": "error",
-     "type": "string",
+     "type": "int",
      "expr": "int(reply->error())",
      "qt": "%1"
     }
@@ -8293,7 +7951,7 @@
    "params": [
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "r.status",
      "qt": "%1"
     },
@@ -13520,7 +13178,7 @@
    "params": [
     {
      "name": "error",
-     "type": "string",
+     "type": "int",
      "expr": "int(error)",
      "qt": "%1"
     }
@@ -13635,7 +13293,7 @@
    "params": [
     {
      "name": "error",
-     "type": "string",
+     "type": "int",
      "expr": "int(probe.error())",
      "qt": "%1"
     }
@@ -14086,7 +13744,7 @@
    "params": [
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "r.status",
      "qt": "%1"
     },
@@ -14149,7 +13807,7 @@
    "params": [
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "r.status",
      "qt": "%1"
     },
@@ -14174,7 +13832,7 @@
    "params": [
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "r.status",
      "qt": "%1"
     },
@@ -14211,7 +13869,7 @@
    "params": [
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "r.status",
      "qt": "%1"
     }
@@ -14242,7 +13900,7 @@
    "params": [
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "r.status",
      "qt": "%1"
     }
@@ -14454,7 +14112,7 @@
    "params": [
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "r.status",
      "qt": "%1"
     }
@@ -14473,7 +14131,7 @@
    "params": [
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "r.status",
      "qt": "%1"
     }
@@ -14492,7 +14150,7 @@
    "params": [
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "r.status",
      "qt": "%1"
     }
@@ -14511,7 +14169,7 @@
    "params": [
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "r.status",
      "qt": "%1"
     },
@@ -14537,7 +14195,7 @@
    "params": [
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "r.status",
      "qt": "%1"
     },
@@ -14562,7 +14220,7 @@
    "params": [
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "r.status",
      "qt": "%1"
     }
@@ -14641,7 +14299,7 @@
    "params": [
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "r.status",
      "qt": "%1"
     },
@@ -14886,7 +14544,7 @@
    "params": [
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "after.status",
      "qt": "%1"
     }
@@ -14935,7 +14593,7 @@
    "params": [
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "r.status",
      "qt": "%1"
     }
@@ -14954,7 +14612,7 @@
    "params": [
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "r.status",
      "qt": "%1"
     },
@@ -14982,7 +14640,7 @@
    "params": [
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "after.status",
      "qt": "%1"
     }
@@ -15064,7 +14722,7 @@
    "params": [
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "r.status",
      "qt": "%1"
     }
@@ -15202,7 +14860,7 @@
    "params": [
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "fetched.status",
      "qt": "%1"
     },
@@ -15227,7 +14885,7 @@
    "params": [
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "fetched.status",
      "qt": "%1"
     }
@@ -16293,7 +15951,7 @@
    "params": [
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "a.status",
      "qt": "%1"
     }
@@ -16356,7 +16014,7 @@
    "params": [
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "upload.status",
      "qt": "%1"
     }
@@ -18309,7 +17967,7 @@
    "params": [
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "status",
      "qt": "%1"
     }
@@ -21345,7 +21003,7 @@
    "params": [
     {
      "name": "port",
-     "type": "string",
+     "type": "int",
      "expr": "port",
      "qt": "%1"
     }
@@ -21379,7 +21037,7 @@
    "params": [
     {
      "name": "port",
-     "type": "string",
+     "type": "int",
      "expr": "port",
      "qt": "%1"
     }
@@ -24223,157 +23881,6 @@
    "count": 1
   },
   {
-   "id": "storage.common.upload_cancelled",
-   "file": "src/storage/uguu/UguuWorkerMain.cpp",
-   "line": 32,
-   "text": "Upload cancelled",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Upload cancelled",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.connection_refused",
-   "file": "src/storage/uguu/UguuWorkerMain.cpp",
-   "line": 97,
-   "text": "connection refused",
-   "occurrence": 1,
-   "category": "message",
-   "english": "connection refused",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.the_server_closed_the_connection",
-   "file": "src/storage/uguu/UguuWorkerMain.cpp",
-   "line": 98,
-   "text": "the server closed the connection",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the server closed the connection",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.host_found",
-   "file": "src/storage/uguu/UguuWorkerMain.cpp",
-   "line": 99,
-   "text": "host not found",
-   "occurrence": 1,
-   "category": "message",
-   "english": "host not found",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.timed_out",
-   "file": "src/storage/uguu/UguuWorkerMain.cpp",
-   "line": 100,
-   "text": "timed out",
-   "occurrence": 1,
-   "category": "message",
-   "english": "timed out",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.the_tls_handshake_failed_the",
-   "file": "src/storage/uguu/UguuWorkerMain.cpp",
-   "line": 101,
-   "text": "the TLS handshake failed (the certificate may not be trusted)",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the TLS handshake failed (the certificate may not be trusted)",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.the_network_is_unavailable",
-   "file": "src/storage/uguu/UguuWorkerMain.cpp",
-   "line": 103,
-   "text": "the network is unavailable",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the network is unavailable",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.the_connection_closed_before_the",
-   "file": "src/storage/uguu/UguuWorkerMain.cpp",
-   "line": 104,
-   "text": "the connection closed before the reply",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the connection closed before the reply",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.network_error_error",
-   "file": "src/storage/uguu/UguuWorkerMain.cpp",
-   "line": 106,
-   "text": "network error %1",
-   "occurrence": 1,
-   "category": "message",
-   "english": "network error %{error}",
-   "params": [
-    {
-     "name": "error",
-     "type": "string",
-     "expr": "int(error)",
-     "qt": "%1"
-    }
-   ],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.could_connect_within_the_connect",
-   "file": "src/storage/uguu/UguuWorkerMain.cpp",
-   "line": 170,
-   "text": "could not connect within the connect timeout",
-   "occurrence": 1,
-   "category": "message",
-   "english": "could not connect within the connect timeout",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.no_reply_within_the_request",
-   "file": "src/storage/uguu/UguuWorkerMain.cpp",
-   "line": 170,
-   "text": "no reply within the request timeout",
-   "occurrence": 1,
-   "category": "message",
-   "english": "no reply within the request timeout",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.the_connection_closed_before_the_2",
-   "file": "src/storage/uguu/UguuWorkerMain.cpp",
-   "line": 176,
-   "text": "the connection closed before the reply was complete",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the connection closed before the reply was complete",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
    "id": "storage.uguu_worker_main.filename",
    "file": "src/storage/uguu/UguuWorkerMain.cpp",
    "line": 191,
@@ -24385,7 +23892,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<)",
+   "refuse": "literal: multipart body and HTTP header text",
    "count": 1
   },
   {
@@ -24400,7 +23907,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "escape sequence the plan can't carry byte for byte; glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "literal: multipart body and HTTP header text",
    "count": 1
   },
   {
@@ -24415,7 +23922,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "escape sequence the plan can't carry byte for byte; glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<)",
+   "refuse": "literal: multipart body and HTTP header text",
    "count": 1
   },
   {
@@ -24430,43 +23937,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
-   "count": 1
-  },
-  {
-   "id": "storage.uguu_worker_main.request_is_an_uguu_destination",
-   "file": "src/storage/uguu/UguuWorkerMain.cpp",
-   "line": 220,
-   "text": "Request is not for an Uguu destination",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Request is not for an Uguu destination",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.uguu_worker_main.enter_your_uguu_servers_address",
-   "file": "src/storage/uguu/UguuWorkerMain.cpp",
-   "line": 222,
-   "text": "Enter your Uguu server's address first.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Enter your Uguu server's address first.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.unsupported_worker_method",
-   "file": "src/storage/uguu/UguuWorkerMain.cpp",
-   "line": 225,
-   "text": "Unsupported worker method",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Unsupported worker method",
-   "params": [],
-   "flags": [],
+   "refuse": "literal: multipart body and HTTP header text",
    "count": 1
   },
   {
@@ -24494,7 +23965,8 @@
    "flags": [
     "plural-candidate"
    ],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.uguu_worker_main.your_uguu_server_at_server_2",
@@ -24519,7 +23991,8 @@
     }
    ],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.uguu_worker_main.rate_limit",
@@ -24533,7 +24006,7 @@
    "flags": [
     "latin1 wrapper"
    ],
-   "refuse": "compared or searched with startsWith()",
+   "refuse": "literal: matches the server reply text",
    "count": 1
   },
   {
@@ -24553,7 +24026,7 @@
     },
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "r.status",
      "qt": "%2"
     },
@@ -24567,7 +24040,8 @@
    "flags": [
     "plural-candidate"
    ],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.uguu_worker_main.your_uguu_server_at_server_4",
@@ -24586,7 +24060,7 @@
     },
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "r.status",
      "qt": "%2"
     },
@@ -24598,7 +24072,8 @@
     }
    ],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.uguu_worker_main.your_uguu_server_at_server_5",
@@ -24617,7 +24092,7 @@
     },
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "r.status",
      "qt": "%2"
     },
@@ -24629,55 +24104,8 @@
     }
    ],
    "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.the_upload_request_is_incomplete",
-   "file": "src/storage/uguu/UguuWorkerMain.cpp",
-   "line": 246,
-   "text": "The upload request is incomplete",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The upload request is incomplete",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.the_temporary_file_upload_is",
-   "file": "src/storage/uguu/UguuWorkerMain.cpp",
-   "line": 253,
-   "text": "The temporary file for this upload is missing, so the upload didn't start. Capture or select the file again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The temporary file for this upload is missing, so the upload didn't start. Capture or select the file again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.the_temporary_file_changed_before",
-   "file": "src/storage/uguu/UguuWorkerMain.cpp",
-   "line": 257,
-   "text": "The temporary file changed before it could be uploaded, so the upload didn't start. Capture or select the file again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The temporary file changed before it could be uploaded, so the upload didn't start. Capture or select the file again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.couldnt_read_the_temporary_upload",
-   "file": "src/storage/uguu/UguuWorkerMain.cpp",
-   "line": 265,
-   "text": "Couldn't read the temporary upload file. Capture or select the file again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't read the temporary upload file. Capture or select the file again.",
-   "params": [],
-   "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.uguu_worker_main.the_file_may_already_be",
@@ -24689,7 +24117,7 @@
    "english": " The file may already be on your Uguu server. put.gd can't check, so Retry upload sends it again and may leave a second copy.",
    "params": [],
    "flags": [],
-   "refuse": "glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -24704,7 +24132,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -24719,7 +24147,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -24734,7 +24162,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -24749,7 +24177,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -24764,7 +24192,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 2
   },
   {
@@ -24779,32 +24207,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
-   "count": 1
-  },
-  {
-   "id": "storage.uguu_worker_main.your_uguu_server_at_server_6",
-   "file": "src/storage/uguu/UguuWorkerMain.cpp",
-   "line": 285,
-   "text": "Your Uguu server at %1 answered the upload with a redirect (HTTP %2). Check the server address in Destinations; it may need https:// or a different path.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Your Uguu server at %{server} answered the upload with a redirect (HTTP %{status}). Check the server address in Destinations; it may need https:// or a different path.",
-   "params": [
-    {
-     "name": "server",
-     "type": "string",
-     "expr": "server()",
-     "qt": "%1"
-    },
-    {
-     "name": "status",
-     "type": "string",
-     "expr": "r.status",
-     "qt": "%2"
-    }
-   ],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -24818,7 +24221,7 @@
    "params": [
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "r.status",
      "qt": "%1"
     },
@@ -24830,7 +24233,7 @@
     }
    ],
    "flags": [],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -24850,7 +24253,7 @@
     },
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "r.status",
      "qt": "%2"
     },
@@ -24862,7 +24265,7 @@
     }
    ],
    "flags": [],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -24877,7 +24280,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -24892,7 +24295,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 2
   },
   {
@@ -24912,7 +24315,7 @@
     },
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "r.status",
      "qt": "%2"
     },
@@ -24924,32 +24327,7 @@
     }
    ],
    "flags": [],
-   "refuse": "glued: .arg() holds a literal fragment",
-   "count": 1
-  },
-  {
-   "id": "storage.uguu_worker_main.your_uguu_server_at_server_8",
-   "file": "src/storage/uguu/UguuWorkerMain.cpp",
-   "line": 363,
-   "text": "Your Uguu server at %1 answered with a server error (HTTP %2). Try again later.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Your Uguu server at %{server} answered with a server error (HTTP %{status}). Try again later.",
-   "params": [
-    {
-     "name": "server",
-     "type": "string",
-     "expr": "server()",
-     "qt": "%1"
-    },
-    {
-     "name": "status",
-     "type": "string",
-     "expr": "r.status",
-     "qt": "%2"
-    }
-   ],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -24969,7 +24347,7 @@
     },
     {
      "name": "status",
-     "type": "string",
+     "type": "int",
      "expr": "r.status",
      "qt": "%2"
     }
@@ -24977,7 +24355,7 @@
    "flags": [
     "plural"
    ],
-   "refuse": "plural: needs one and other forms",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {

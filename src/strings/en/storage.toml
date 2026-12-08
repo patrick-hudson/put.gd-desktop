@@ -2164,3 +2164,325 @@ context = "Message text from src/storage/http/HttpTemplate.cpp."
 [storage.http_template.xpath_is_supported_use_steps]
 text = "This XPath is not supported. Use steps such as /files/file[1]/url, //url or /file/@href."
 context = "Message text from src/storage/http/HttpTemplate.cpp."
+
+[storage.transport.stopped]
+text = "stopped"
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.uguu_worker_main.too_large_said]
+text = "Your Uguu server at %{server} says the file is too large (HTTP 413): %{said}. Its owner sets the largest file it takes."
+params = {server = "string", said = "string"}
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.uguu_worker_main.too_large]
+text = "Your Uguu server at %{server} says the file is too large (HTTP 413). Its owner sets the largest file it takes."
+params = {server = "string"}
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.uguu_worker_main.type_refused_said]
+text = "Your Uguu server at %{server} doesn't accept this type of file (HTTP 415): %{said}."
+params = {server = "string", said = "string"}
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.uguu_worker_main.type_refused]
+text = "Your Uguu server at %{server} doesn't accept this type of file (HTTP 415)."
+params = {server = "string"}
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.uguu_worker_main.rate_limited_said]
+text = "Your Uguu server at %{server} is limiting uploads (HTTP %{status}): %{said}. Wait before retrying."
+params = {server = "string", status = "int", said = "string"}
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.uguu_worker_main.rate_limited]
+text = "Your Uguu server at %{server} is limiting uploads (HTTP %{status}). Wait before retrying."
+params = {server = "string", status = "int"}
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.uguu_worker_main.server_error_said]
+text = "Your Uguu server at %{server} failed to handle the request (HTTP %{status}): %{said}."
+params = {server = "string", status = "int", said = "string"}
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.uguu_worker_main.server_error]
+text = "Your Uguu server at %{server} failed to handle the request (HTTP %{status})."
+params = {server = "string", status = "int"}
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.uguu_worker_main.refused_said]
+text = "Your Uguu server at %{server} refused the request (HTTP %{status}): %{said}."
+params = {server = "string", status = "int", said = "string"}
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.uguu_worker_main.refused]
+text = "Your Uguu server at %{server} refused the request (HTTP %{status})."
+params = {server = "string", status = "int"}
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.uguu_worker_main.resend]
+text = "The file may already be on your Uguu server. put.gd can't check, so Retry upload sends it again and may leave a second copy."
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.uguu_worker_main.upload_interrupted]
+text = "The connection ended before the upload finished sending (%{reason}), so nothing was stored. Select Retry upload when your Uguu server at %{server} is reachable."
+params = {reason = "string", server = "string"}
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.uguu_worker_main.upload_unreachable]
+text = "Couldn't reach your Uguu server at %{server} (%{reason}), so the upload didn't start. Check the server address and your network."
+params = {server = "string", reason = "string"}
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.uguu_worker_main.no_reply]
+text = "The upload was sent, but no reply arrived (%{reason})."
+params = {reason = "string"}
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.uguu_worker_main.reply_cut]
+text = "Your Uguu server's reply was cut off (HTTP %{status}, %{reason})."
+params = {status = "int", reason = "string"}
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.uguu_worker_main.link_untrusted]
+text = "Your Uguu server at %{server} answered the upload (HTTP %{status}), but not with a link put.gd trusts (%{why})."
+params = {server = "string", status = "int", why = "string"}
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.uguu_worker_main.test_unreachable]
+text = "Couldn't reach your Uguu server at %{server} (%{reason}). Check the server address and your network."
+params = {server = "string", reason = "string"}
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.uguu_worker_main.test_redirect_https]
+text = "%{server} answered with a redirect (HTTP %{status}) to https://. put.gd doesn't follow redirects; enter the address uploads should go to."
+params = {server = "string", status = "int"}
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.uguu_worker_main.test_redirect]
+text = "%{server} answered with a redirect (HTTP %{status}). put.gd doesn't follow redirects; enter the address uploads should go to."
+params = {server = "string", status = "int"}
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.uguu_worker_main.not_uguu]
+text = "%{server} answered (HTTP %{status}), but not as an Uguu server: its upload.php address should answer with Uguu's \"No input file(s)\" reply. Check the server address."
+params = {server = "string", status = "int"}
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.common.couldnt_read_the_temporary_upload]
+text = "Couldn't read the temporary upload file. Capture or select the file again."
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.common.the_temporary_file_changed_before]
+text = "The temporary file changed before it could be uploaded, so the upload didn't start. Capture or select the file again."
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.common.the_temporary_file_upload_is]
+text = "The temporary file for this upload is missing, so the upload didn't start. Capture or select the file again."
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.common.the_upload_request_is_incomplete]
+text = "The upload request is incomplete"
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.common.unsupported_worker_method]
+text = "Unsupported worker method"
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.common.upload_cancelled]
+text = "Upload cancelled"
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.transport.connection_refused]
+text = "connection refused"
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.transport.could_connect_within_the_connect]
+text = "could not connect within the connect timeout"
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.transport.host_found]
+text = "host not found"
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.transport.network_error_error]
+text = "network error %{error}"
+params = {error = "int"}
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.transport.no_reply_within_the_request]
+text = "no reply within the request timeout"
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.transport.the_connection_closed_before_the]
+text = "the connection closed before the reply"
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.transport.the_connection_closed_before_the_2]
+text = "the connection closed before the reply was complete"
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.transport.the_network_is_unavailable]
+text = "the network is unavailable"
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.transport.the_server_closed_the_connection]
+text = "the server closed the connection"
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.transport.the_tls_handshake_failed_the]
+text = "the TLS handshake failed (the certificate may not be trusted)"
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.transport.timed_out]
+text = "timed out"
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.uguu_worker_main.enter_your_uguu_servers_address]
+text = "Enter your Uguu server's address first."
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.uguu_worker_main.request_is_an_uguu_destination]
+text = "Request is not for an Uguu destination"
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.uguu_worker_main.your_uguu_server_at_server_6]
+text = "Your Uguu server at %{server} answered the upload with a redirect (HTTP %{status}). Check the server address in Destinations; it may need https:// or a different path."
+params = {server = "string", status = "int"}
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.uguu_worker_main.your_uguu_server_at_server_8]
+text = "Your Uguu server at %{server} answered with a server error (HTTP %{status}). Try again later."
+params = {server = "string", status = "int"}
+context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+
+[storage.catbox_worker_main.too_large_said]
+text = "%{service} says the file is too large (HTTP 413): %{said}"
+params = {service = "string", said = "string"}
+context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
+
+[storage.catbox_worker_main.too_large]
+text = "%{service} says the file is too large (HTTP 413)."
+params = {service = "string"}
+context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
+
+[storage.catbox_worker_main.rate_limited_said]
+text = "%{service} is limiting requests (HTTP 429): %{said} Wait before retrying."
+params = {service = "string", said = "string"}
+context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
+
+[storage.catbox_worker_main.rate_limited]
+text = "%{service} is limiting requests (HTTP 429). Wait before retrying."
+params = {service = "string"}
+context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
+
+[storage.catbox_worker_main.server_error_said]
+text = "%{service} failed to handle the request (HTTP %{status}): %{said}"
+params = {service = "string", status = "int", said = "string"}
+context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
+
+[storage.catbox_worker_main.server_error]
+text = "%{service} failed to handle the request (HTTP %{status})."
+params = {service = "string", status = "int"}
+context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
+
+[storage.catbox_worker_main.refused_said]
+text = "%{service} refused the request (HTTP %{status}): %{said}"
+params = {service = "string", status = "int", said = "string"}
+context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
+
+[storage.catbox_worker_main.refused]
+text = "%{service} refused the request (HTTP %{status})."
+params = {service = "string", status = "int"}
+context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
+
+[storage.catbox_worker_main.resend]
+text = "The file may already be on the host. put.gd can't check, so Retry upload sends it again and may leave a second copy."
+context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
+
+[storage.catbox_worker_main.upload_interrupted]
+text = "The connection ended before the upload finished sending (%{reason}), so nothing was stored. Select Retry upload when %{service} is reachable."
+params = {reason = "string", service = "string"}
+context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
+
+[storage.catbox_worker_main.upload_unreachable]
+text = "Couldn't reach %{service} (%{reason}), so the upload didn't start. Check your network."
+params = {service = "string", reason = "string"}
+context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
+
+[storage.catbox_worker_main.no_reply]
+text = "The upload was sent, but no reply arrived (%{reason})."
+params = {reason = "string"}
+context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
+
+[storage.catbox_worker_main.reply_cut]
+text = "%{service}'s reply was cut off (HTTP %{status}, %{reason})."
+params = {service = "string", status = "int", reason = "string"}
+context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
+
+[storage.catbox_worker_main.link_untrusted]
+text = "%{service} answered the upload (HTTP %{status}), but not with a link put.gd trusts (%{why})."
+params = {service = "string", status = "int", why = "string"}
+context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
+
+[storage.catbox_worker_main.link_untrusted_said]
+text = "%{service} answered the upload (HTTP %{status}), but not with a link put.gd trusts (%{why}): %{said}."
+params = {service = "string", status = "int", why = "string", said = "string"}
+context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
+
+[storage.catbox_worker_main.delete_unreachable]
+text = "Couldn't reach Catbox (%{reason}), so nothing was deleted. Select Retry deletion when Catbox is reachable."
+params = {reason = "string"}
+context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
+
+[storage.catbox_worker_main.delete_no_reply]
+text = "The deletion was sent, but no reply arrived (%{reason}). The file may already be deleted. Select Retry deletion to try again."
+params = {reason = "string"}
+context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
+
+[storage.catbox_worker_main.check_userhash]
+text = "Check that the userhash in Destinations is the one this file was uploaded with."
+context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
+
+[storage.catbox_worker_main.test_unreachable]
+text = "Couldn't reach %{service} (%{reason}). Check your network and try again."
+params = {service = "string", reason = "string"}
+context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
+
+[storage.catbox_worker_main.catbox_answered_but_no_userhash]
+text = "Catbox answered, but no userhash is stored for this destination. Enter it and select Save to keychain or Use for this session, or choose Anonymous under Uploads."
+context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
+
+[storage.catbox_worker_main.catbox_answered_the_deletion_http]
+text = "Catbox answered the deletion (HTTP %{status}) without confirming it. The file may still be there. Select Retry deletion to try again."
+params = {status = "int"}
+context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
+
+[storage.catbox_worker_main.catbox_didnt_confirm_the_deletion]
+text = "Catbox didn't confirm the deletion (HTTP %{status}). The file may already be deleted. Select Retry deletion to try again."
+params = {status = "int"}
+context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
+
+[storage.catbox_worker_main.deleting_catbox_file_needs_the]
+text = "Deleting this Catbox file needs the userhash it was uploaded with. Enter it in Destinations, then select Retry deletion."
+context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
+
+[storage.catbox_worker_main.file_wasnt_uploaded_to_catbox]
+text = "This file wasn't uploaded to Catbox with a userhash, so it can't be deleted."
+context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
+
+[storage.catbox_worker_main.request_is_a_catbox_litterbox]
+text = "Request is not for a Catbox or Litterbox destination"
+context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
+
+[storage.catbox_worker_main.service_answered_with_a_server]
+text = "%{service} answered with a server error (HTTP %{status}). Try again later."
+params = {service = "string", status = "int"}
+context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
+
+[storage.catbox_worker_main.the_link_repeated_the_userhash]
+text = "the link repeated the userhash"
+context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
+
+[storage.catbox_worker_main.the_request_carried_an_unusable]
+text = "The request carried an unusable userhash"
+context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."

@@ -31,7 +31,17 @@
   "storage.catbox_provider.file_was_uploaded_to_catbox": "This file was uploaded to Catbox anonymously, so it can't be deleted. Catbox removes anonymous files after 2 years without views.",
   "storage.catbox_provider.litterbox_files_cant_be_deleted_2": "Litterbox files can't be deleted early. This one expires on its own.",
   "storage.catbox_provider.the_request_to_the_host": "The request to the host failed",
+  "storage.catbox_worker_main.catbox_answered_but_no_userhash": "Catbox answered, but no userhash is stored for this destination. Enter it and select Save to keychain or Use for this session, or choose Anonymous under Uploads.",
+  "storage.catbox_worker_main.catbox_answered_the_deletion_http": "Catbox answered the deletion (HTTP %{status}) without confirming it. The file may still be there. Select Retry deletion to try again.",
+  "storage.catbox_worker_main.catbox_didnt_confirm_the_deletion": "Catbox didn't confirm the deletion (HTTP %{status}). The file may already be deleted. Select Retry deletion to try again.",
+  "storage.catbox_worker_main.deleting_catbox_file_needs_the": "Deleting this Catbox file needs the userhash it was uploaded with. Enter it in Destinations, then select Retry deletion.",
+  "storage.catbox_worker_main.file_wasnt_uploaded_to_catbox": "This file wasn't uploaded to Catbox with a userhash, so it can't be deleted.",
+  "storage.catbox_worker_main.request_is_a_catbox_litterbox": "Request is not for a Catbox or Litterbox destination",
+  "storage.catbox_worker_main.service_answered_with_a_server": "%{service} answered with a server error (HTTP %{status}). Try again later.",
+  "storage.catbox_worker_main.the_link_repeated_the_userhash": "the link repeated the userhash",
+  "storage.catbox_worker_main.the_request_carried_an_unusable": "The request carried an unusable userhash",
   "storage.common.connect_timeout_must_be_1": "Connect timeout must be 1 to 120 seconds.",
+  "storage.common.couldnt_read_the_temporary_upload": "Couldn't read the temporary upload file. Capture or select the file again.",
   "storage.common.couldnt_save_progress_request": "Couldn't save progress for this request.",
   "storage.common.couldnt_save_progress_request_in": "Couldn't save progress for this request in time. Try again.",
   "storage.common.credential_store_is_no_longer": "Credential store is no longer available.",
@@ -51,7 +61,12 @@
   "storage.common.the_link_carried_more_than": "the link carried more than a file address",
   "storage.common.the_link_did_name_one": "the link did not name one stored file",
   "storage.common.the_link_was_an_https": "the link was not an https address",
+  "storage.common.the_temporary_file_changed_before": "The temporary file changed before it could be uploaded, so the upload didn't start. Capture or select the file again.",
+  "storage.common.the_temporary_file_upload_is": "The temporary file for this upload is missing, so the upload didn't start. Capture or select the file again.",
   "storage.common.the_upload_failed": "The upload failed.",
+  "storage.common.the_upload_request_is_incomplete": "The upload request is incomplete",
+  "storage.common.unsupported_worker_method": "Unsupported worker method",
+  "storage.common.upload_cancelled": "Upload cancelled",
   "storage.dav_provider.a_webdav_destination_has_no": "A WebDAV destination has no browser sign-in; store its user and password instead",
   "storage.dav_provider.credentials_destination_are_locked_missing": "Credentials for this destination are locked or missing. Unlock saved credentials, or enter the WebDAV user and password and select Save to keychain or Use for this session.",
   "storage.dav_provider.credentials_destination_settings_changed_during": "Credentials or destination settings changed during the check. Try again.",
@@ -244,6 +259,18 @@
   "storage.imgur_provider.imgur_only_hosts_images_so": "Imgur only hosts images, so it can't serve encrypted links.",
   "storage.imgur_provider.imgur_only_hosts_images_so_2": "Imgur only hosts images, so it can't show put.gd albums.",
   "storage.imgur_provider.the_request_to_imgur_failed": "The request to Imgur failed",
+  "storage.transport.connection_refused": "connection refused",
+  "storage.transport.could_connect_within_the_connect": "could not connect within the connect timeout",
+  "storage.transport.host_found": "host not found",
+  "storage.transport.network_error_error": "network error %{error}",
+  "storage.transport.no_reply_within_the_request": "no reply within the request timeout",
+  "storage.transport.stopped": "stopped",
+  "storage.transport.the_connection_closed_before_the": "the connection closed before the reply",
+  "storage.transport.the_connection_closed_before_the_2": "the connection closed before the reply was complete",
+  "storage.transport.the_network_is_unavailable": "the network is unavailable",
+  "storage.transport.the_server_closed_the_connection": "the server closed the connection",
+  "storage.transport.the_tls_handshake_failed_the": "the TLS handshake failed (the certificate may not be trusted)",
+  "storage.transport.timed_out": "timed out",
   "storage.uguu.your_uguu_server": "your Uguu server",
   "storage.uguu_common.allow_plain_http_is": "Allow plain HTTP is true or false.",
   "storage.uguu_common.enter_your_uguu_servers_address": "Enter your Uguu server's address.",
@@ -266,7 +293,11 @@
   "storage.uguu_provider.uguu_cant_look_up_a": "Uguu can't look up a stored file",
   "storage.uguu_provider.uguu_has_no_way_put": "Uguu has no way for put.gd to delete a file. Delete it on your Uguu server, or let the server remove it when its files expire.",
   "storage.uguu_provider.uguu_servers_refuse_html_files": "Uguu servers refuse .html files by default and can't replace or delete a file, so an encrypted page can't be published there.",
-  "storage.uguu_provider.uguu_servers_refuse_html_files_2": "Uguu servers refuse .html files by default and can't replace or delete a file, so an album can't be published there."
+  "storage.uguu_provider.uguu_servers_refuse_html_files_2": "Uguu servers refuse .html files by default and can't replace or delete a file, so an album can't be published there.",
+  "storage.uguu_worker_main.enter_your_uguu_servers_address": "Enter your Uguu server's address first.",
+  "storage.uguu_worker_main.request_is_an_uguu_destination": "Request is not for an Uguu destination",
+  "storage.uguu_worker_main.your_uguu_server_at_server_6": "Your Uguu server at %{server} answered the upload with a redirect (HTTP %{status}). Check the server address in Destinations; it may need https:// or a different path.",
+  "storage.uguu_worker_main.your_uguu_server_at_server_8": "Your Uguu server at %{server} answered with a server error (HTTP %{status}). Try again later."
  },
  "sources": [
   {
@@ -587,6 +618,239 @@
    "occurrence": 1,
    "count": 1,
    "id": "storage.common.put_gd_is_closing_so",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
+   "text": "%1 answered with a server error (HTTP %2). Try again later.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_worker_main.service_answered_with_a_server",
+   "qt": {
+    "service": "%1",
+    "status": "%2"
+   }
+  },
+  {
+   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
+   "text": "Catbox answered the deletion (HTTP %1) without confirming it. The file may still be there. Select Retry deletion to try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_worker_main.catbox_answered_the_deletion_http",
+   "qt": {
+    "status": "%1"
+   }
+  },
+  {
+   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
+   "text": "Catbox answered, but no userhash is stored for this destination. Enter it and select Save to keychain or Use for this session, or choose Anonymous under Uploads.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_worker_main.catbox_answered_but_no_userhash",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
+   "text": "Catbox didn't confirm the deletion (HTTP %1). The file may already be deleted. Select Retry deletion to try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_worker_main.catbox_didnt_confirm_the_deletion",
+   "qt": {
+    "status": "%1"
+   }
+  },
+  {
+   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
+   "text": "Couldn't read the temporary upload file. Capture or select the file again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.couldnt_read_the_temporary_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
+   "text": "Deleting this Catbox file needs the userhash it was uploaded with. Enter it in Destinations, then select Retry deletion.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_worker_main.deleting_catbox_file_needs_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
+   "text": "Request is not for a Catbox or Litterbox destination",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_worker_main.request_is_a_catbox_litterbox",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
+   "text": "The request carried an unusable userhash",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_worker_main.the_request_carried_an_unusable",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
+   "text": "The temporary file changed before it could be uploaded, so the upload didn't start. Capture or select the file again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.the_temporary_file_changed_before",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
+   "text": "The temporary file for this upload is missing, so the upload didn't start. Capture or select the file again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.the_temporary_file_upload_is",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
+   "text": "The upload request is incomplete",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.the_upload_request_is_incomplete",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
+   "text": "This file wasn't uploaded to Catbox with a userhash, so it can't be deleted.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_worker_main.file_wasnt_uploaded_to_catbox",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
+   "text": "Unsupported worker method",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.unsupported_worker_method",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
+   "text": "Upload cancelled",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.upload_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
+   "text": "connection refused",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.connection_refused",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
+   "text": "could not connect within the connect timeout",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.could_connect_within_the_connect",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
+   "text": "host not found",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.host_found",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
+   "text": "network error %1",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.network_error_error",
+   "qt": {
+    "error": "%1"
+   }
+  },
+  {
+   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
+   "text": "no reply within the request timeout",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.no_reply_within_the_request",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
+   "text": "stopped",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.stopped",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
+   "text": "the TLS handshake failed (the certificate may not be trusted)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.the_tls_handshake_failed_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
+   "text": "the connection closed before the reply",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.the_connection_closed_before_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
+   "text": "the connection closed before the reply was complete",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.the_connection_closed_before_the_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
+   "text": "the link repeated the userhash",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_worker_main.the_link_repeated_the_userhash",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
+   "text": "the network is unavailable",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.the_network_is_unavailable",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
+   "text": "the reply was too long to be a link",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox.the_reply_was_too_to",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
+   "text": "the server closed the connection",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.the_server_closed_the_connection",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxWorkerMain.cpp",
+   "text": "timed out",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.timed_out",
    "qt": {}
   },
   {
@@ -2918,6 +3182,190 @@
    "occurrence": 1,
    "count": 1,
    "id": "storage.common.put_gd_is_closing_so",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuWorkerMain.cpp",
+   "text": "Couldn't read the temporary upload file. Capture or select the file again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.couldnt_read_the_temporary_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuWorkerMain.cpp",
+   "text": "Enter your Uguu server's address first.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.uguu_worker_main.enter_your_uguu_servers_address",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuWorkerMain.cpp",
+   "text": "Request is not for an Uguu destination",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.uguu_worker_main.request_is_an_uguu_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuWorkerMain.cpp",
+   "text": "The temporary file changed before it could be uploaded, so the upload didn't start. Capture or select the file again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.the_temporary_file_changed_before",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuWorkerMain.cpp",
+   "text": "The temporary file for this upload is missing, so the upload didn't start. Capture or select the file again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.the_temporary_file_upload_is",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuWorkerMain.cpp",
+   "text": "The upload request is incomplete",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.the_upload_request_is_incomplete",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuWorkerMain.cpp",
+   "text": "Unsupported worker method",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.unsupported_worker_method",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuWorkerMain.cpp",
+   "text": "Upload cancelled",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.upload_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuWorkerMain.cpp",
+   "text": "Your Uguu server at %1 answered the upload with a redirect (HTTP %2). Check the server address in Destinations; it may need https:// or a different path.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.uguu_worker_main.your_uguu_server_at_server_6",
+   "qt": {
+    "server": "%1",
+    "status": "%2"
+   }
+  },
+  {
+   "file": "src/storage/uguu/UguuWorkerMain.cpp",
+   "text": "Your Uguu server at %1 answered with a server error (HTTP %2). Try again later.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.uguu_worker_main.your_uguu_server_at_server_8",
+   "qt": {
+    "server": "%1",
+    "status": "%2"
+   }
+  },
+  {
+   "file": "src/storage/uguu/UguuWorkerMain.cpp",
+   "text": "connection refused",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.connection_refused",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuWorkerMain.cpp",
+   "text": "could not connect within the connect timeout",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.could_connect_within_the_connect",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuWorkerMain.cpp",
+   "text": "host not found",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.host_found",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuWorkerMain.cpp",
+   "text": "network error %1",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.network_error_error",
+   "qt": {
+    "error": "%1"
+   }
+  },
+  {
+   "file": "src/storage/uguu/UguuWorkerMain.cpp",
+   "text": "no reply within the request timeout",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.no_reply_within_the_request",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuWorkerMain.cpp",
+   "text": "stopped",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.stopped",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuWorkerMain.cpp",
+   "text": "the TLS handshake failed (the certificate may not be trusted)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.the_tls_handshake_failed_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuWorkerMain.cpp",
+   "text": "the connection closed before the reply",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.the_connection_closed_before_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuWorkerMain.cpp",
+   "text": "the connection closed before the reply was complete",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.the_connection_closed_before_the_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuWorkerMain.cpp",
+   "text": "the network is unavailable",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.the_network_is_unavailable",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuWorkerMain.cpp",
+   "text": "the server closed the connection",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.the_server_closed_the_connection",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/uguu/UguuWorkerMain.cpp",
+   "text": "timed out",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.timed_out",
    "qt": {}
   },
   {
