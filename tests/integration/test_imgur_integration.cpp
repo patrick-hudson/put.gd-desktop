@@ -120,7 +120,8 @@ private slots:
         QCOMPARE(r.status, QString("failed")); QCOMPARE(r.error.code, QString("imgur_rate_limited"));
         mode("refuse"); r = upload(destination("chromium"), a);
         QCOMPARE(r.status, QString("failed")); QCOMPARE(r.error.code, QString("imgur_upload_refused"));
-        QVERIFY(r.error.message.contains("We don't support that file type!"));
+        // put.gd's own words: Imgur's reply text never reaches a message.
+        QVERIFY(!r.error.message.contains("We don't support") && r.error.message.contains("HTTP 400"));
         mode("region"); r = upload(destination("firefox"), a);
         QCOMPARE(r.error.code, QString("imgur_unavailable_region"));
     }

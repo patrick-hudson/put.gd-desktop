@@ -45,6 +45,15 @@ def note(name, line):
         f.write(line + '\n')
 
 
+def vanish():
+    """A person closing the window: the browser ends at once (its pid file goes with it)."""
+    try:
+        os.remove(state('pids', str(os.getpid())))
+    except OSError:
+        pass
+    os._exit(0)
+
+
 def token(n=7):
     return ''.join(random.choice(string.ascii_letters + string.digits) for _ in range(n))
 
@@ -62,7 +71,7 @@ class Page:
         self.url = url
         # A person closing the visible window instead of signing in.
         if MODE == 'closes' and VISIBLE and url.endswith('/signin'):
-            os._exit(0)
+            vanish()
         scheme_host = url.split('/upload')[0] if '/upload' in url else url.rsplit('/', 1)[0]
         self.base = scheme_host
         # The page loads its own scripts and an ad; the worker decides each.
@@ -114,7 +123,7 @@ class Page:
             if not VISIBLE:
                 return
             if MODE == 'challengeclosed':
-                os._exit(0)
+                vanish()
             import time
             time.sleep(1)
         if MODE == 'ratelimit':
