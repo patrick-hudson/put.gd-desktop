@@ -738,7 +738,7 @@ skipped or failed upload still answers successfully with `path`, plus
   (changing the settings, or entering new credentials and pressing Test connection,
   clears it), and its **Test connection**
   must pass now with the credentials already loaded. An S3 Test connection writes
-  and removes a small test object, as in Settings. A passing check is reused for 10
+  and removes a small test object, as on the destination's page. A passing check is reused for 10
   minutes while the settings revision stays the same, so the dialog's check and the
   upload test the destination once.
 - **Upload:** through the normal operation pipeline as one item of an internal

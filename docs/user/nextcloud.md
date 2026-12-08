@@ -37,8 +37,7 @@ session only** under **Credential storage** before you sign in. Nextcloud lists 
 
 **Sign out** tries to revoke that app password on the server, then forgets it here. Removing a
 Nextcloud destination does the same first. When the server can't be reached put.gd says so, but
-when the server refuses (for example, the password was already revoked) Settings shows only
-**Signed out**. Remove any put.gd entry left under **Devices & sessions**.
+when the server refuses (for example, the password was already revoked) the destination's page shows only **Signed out**. Remove any put.gd entry left under **Devices & sessions**.
 
 The app password works only for the server address (scheme, host and port) and account it was
 given for; a new install path on the same address keeps it. **Sign out before you change the

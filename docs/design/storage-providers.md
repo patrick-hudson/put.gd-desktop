@@ -337,8 +337,7 @@ most once per connection. The key path is cut to its first 100 bytes, as OpenSSH
 it; when two configured key files share those 100 bytes the prompt can't name one, nothing is
 answered, and the error says so. A ProxyJump hop's password prompt, a server's keyboard-interactive
 text or a PIN prompt gets nothing. A touch notice is recorded (`touched` in the error details)
-and sent to the resident as a `notice` event; during Test it becomes the setup job's event and
-Settings shows "Touch your security key". When sign-in ends, either way, the socket and its
+and sent to the resident as a `notice` event; during Test it becomes the setup job's event and the destination's page shows "Touch your security key". When sign-in ends, either way, the socket and its
 directory are removed and the worker wipes both secrets (an upload keeps them until the request
 ends, for the cleanup reconnect below); the request's own credential fields are
 taken out of it as it arrives and dropped once read. Only requests that sign in carry the

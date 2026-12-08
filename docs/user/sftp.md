@@ -81,7 +81,7 @@ typed, or the SSH key you chose, is saved.
 
 ## What Test checks
 
-Settings shows the test's summary. Each step and what it proved comes through `setup.inspect`
+The destination's page shows the test's summary. Each step and what it proved comes through `setup.inspect`
 (see [Agents](#agents)):
 
 | Step | What passed means |
@@ -136,7 +136,7 @@ is checked by your ssh settings, as in a terminal.
   trusted but the job says the fingerprint wasn't recorded. Then test again. Trust refuses when your own
   `known_hosts` already has a key for the server (`ssh_host_key_known`: that one decides), and
   when its `HostKeyAlias` is a pattern or a list (`ssh_host_alias_pattern`).
-- **Changed key you trusted in put.gd** (`ssh_trusted_key_changed`): Settings shows the old and
+- **Changed key you trusted in put.gd** (`ssh_trusted_key_changed`): the destination's page shows the old and
   new fingerprints with a warning. Trust the new key only if your server's admin confirms it
   was replaced; **Trust new key** replaces the old one in put.gd's file, and only while the file
   still holds the key this destination trusted.
