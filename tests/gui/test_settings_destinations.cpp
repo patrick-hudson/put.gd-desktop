@@ -1188,6 +1188,84 @@ private slots:
   QCOMPARE(ImgurPanel::browserChoiceText({{"browser",chromium},{"defaultBrowser",QJsonObject{{"desktopId","org.gnome.Epiphany.desktop"},{"name","Web"},{"usable",false}}}}),QString("Uses Chromium. Your default browser, Web, isn't one put.gd can drive."));
   QCOMPARE(ImgurPanel::browserChoiceText({{"browser",chromium}}),QString("Uses Chromium, the first supported browser found."));
  }
+
+ // Add destination… links the new destination by saving only the host's otherUploads: a change made to
+ // the host outside the window, landing as the add is accepted and before the form catches up (its
+ // name here), is kept, never overwritten by the form's copy.
+ void otherUploadsAddLinksOnlyTheHostField(){
+  QTemporaryDir dir;CredentialStore secrets;ImgurProvider imgurHost;S3Provider s3(secrets);
+  SettingsService service(dir.filePath("config.json"),[&](const QString& provider,const QJsonObject& value){return provider==imgur::providerId?imgurHost.validateSettings(value):s3.validateSettings(value);});
+  QVERIFY(service.save(Settings::developmentTemplate(),{}));
+  UiSessionFixture fixture(service,secrets);
+  QString host,added;bool renamed=false;
+  // Connected before the window's own handler: it runs first on each accepted save.
+  QObject::connect(&fixture.session,&UiSession::accepted,&fixture.session,[&]{
+   if(renamed||added.isEmpty())return;bool has=false;for(const auto& v:service.document()["profiles"].toArray())has|=v.toObject()["id"]==added;if(!has)return;
+   renamed=true;auto doc=service.document();auto profiles=doc["profiles"].toArray();for(int i=0;i<profiles.size();++i){auto p=profiles[i].toObject();if(p["id"]==host){p["label"]="Renamed elsewhere";profiles[i]=p;}}doc["profiles"]=profiles;QVERIFY(service.save(doc,service.revision()));fixture.session.invalidate();});
+  MainWindow window(fixture.session);window.navigate("destinations");window.show();
+  auto* settings=window.settings();QVERIFY(settings);
+  const auto drive=[&](const QJsonObject& cmd){QJsonObject out;Error err;settings->imgurCommand(cmd,[&](Error e,QJsonObject r){err=e;out=r;});if(err)QTest::qFail(qPrintable(err.code+": "+err.message),__FILE__,__LINE__);return out;};
+  const auto saved=[&](const QString& id){for(const auto& value:service.document()["profiles"].toArray())if(value.toObject()["id"]==id)return value.toObject();return QJsonObject{};};
+  host=drive({{"action","add"},{"label","Snaps"}})["profileId"].toString();
+  PUTGD_TRY_VERIFY(!saved(host).isEmpty()&&settings->flushAutosave());
+  added=drive({{"action","addOtherUploads"},{"provider","s3"},{"label","Backup"},{"profileId",host}})["profileId"].toString();
+  QVERIFY(!added.isEmpty());
+  // Linked once the new destination is saved, which takes a bucket.
+  auto* bucket=window.findChild<QLineEdit*>("s3Bucket");QVERIFY(bucket);bucket->setText("backup-captures");emit bucket->editingFinished();
+  // The write elsewhere stops saving until Retry saving, as for any edit; the link then lands alone.
+  PUTGD_TRY_VERIFY(renamed);
+  auto* retry=window.findChild<QPushButton*>("retryDestinationAutosave");QVERIFY(retry);
+  PUTGD_TRY_VERIFY(retry->isVisible());retry->click();
+  PUTGD_TRY_COMPARE(saved(host)["otherUploads"].toString(),added);
+  PUTGD_TRY_VERIFY(settings->flushAutosave());
+  QCOMPARE(saved(host)["label"].toString(),QString("Renamed elsewhere"));
+ }
+ // A sign-in or check belongs to the browser it ran with: changing the browser, account or program
+ // starts over at "Not checked yet", and a check that ends after such a change doesn't speak for it.
+ void imgurBrowserChangeForgetsSignInAndStaleChecks(){
+  QTemporaryDir dir;CredentialStore secrets;ImgurProvider imgurHost;S3Provider s3(secrets);
+  SettingsService service(dir.filePath("config.json"),[&](const QString& provider,const QJsonObject& value){return provider==imgur::providerId?imgurHost.validateSettings(value):s3.validateSettings(value);});
+  QVERIFY(service.save(Settings::developmentTemplate(),{}));
+  UiSessionFixture fixture(service,secrets);
+  const QJsonObject chromium{{"name","chromium"},{"path","/usr/bin/chromium"},{"kind","chromium"},{"snap",""}};
+  const QJsonObject firefox{{"name","firefox"},{"path","/usr/bin/firefox"},{"kind","firefox"},{"snap",""}};
+  JsonReply heldCheck;int checks=0;
+  fixture.setup.setProviderSetup([&](const QString& kind,const Destination&,const QJsonObject&,JsonReply reply,std::function<void(QJsonObject)>){
+   if(kind=="connectAccount"){reply({},{{"signedIn",true}});return;}
+   if(kind=="inspectAccount"){if(++checks==2){heldCheck=reply;return;}reply({},{{"pageReady",true},{"signedIn",true},{"browser",chromium},{"browsers",QJsonArray{chromium,firefox}}});return;}
+   reply({"setup_unsupported","Not in this test",{}},{});});
+  MainWindow window(fixture.session);window.navigate("destinations");window.show();
+  auto* settings=window.settings();QVERIFY(settings);
+  const auto drive=[&](const QJsonObject& cmd){QJsonObject out;Error err;settings->imgurCommand(cmd,[&](Error e,QJsonObject r){err=e;out=r;});if(err)QTest::qFail(qPrintable(err.code+": "+err.message),__FILE__,__LINE__);return out;};
+  const QString unchecked("Not checked yet. Select Check browser to see.");
+  drive({{"action","add"},{"label","Snaps"}});
+  drive({{"action","set"},{"field","account"},{"value","signedIn"}});
+  PUTGD_TRY_VERIFY(settings->flushAutosave());
+  // The first check lists the browsers found.
+  drive({{"action","check"}});
+  PUTGD_TRY_VERIFY(drive({{"action","inspect"}})["browsers"].toArray().size()==2);
+  drive({{"action","signIn"}});
+  PUTGD_TRY_VERIFY(drive({{"action","inspect"}})["signInText"].toString()=="Signed in");
+  // Another browser: its own profile, not signed in as far as anyone knows.
+  auto state=drive({{"action","set"},{"field","browser"},{"value","firefox"}});
+  QCOMPARE(state["signInText"].toString(),unchecked);QVERIFY(!state.contains("checkResult"));
+  PUTGD_TRY_VERIFY(settings->flushAutosave());
+  // A check started before the browser changes back answers for the earlier browser: dropped.
+  drive({{"action","check"}});
+  PUTGD_TRY_VERIFY(bool(heldCheck));
+  // Saves wait for the running step; the form already holds the new browser.
+  drive({{"action","set"},{"field","browser"},{"value","auto"}});
+  heldCheck({},{{"pageReady",true},{"signedIn",true},{"browser",firefox},{"browsers",QJsonArray{chromium,firefox}}});
+  PUTGD_TRY_VERIFY(drive({{"action","inspect"}})["busy"].toString()=="none"&&!drive({{"action","inspect"}})["setupRunning"].toBool());
+  state=drive({{"action","inspect"}});
+  QCOMPARE(state["signInText"].toString(),unchecked);QVERIFY(!state.contains("checkResult"));
+  // The account switch forgets too.
+  PUTGD_TRY_VERIFY(settings->flushAutosave());
+  drive({{"action","check"}});
+  PUTGD_TRY_VERIFY(drive({{"action","inspect"}})["signInText"].toString()=="Signed in");
+  state=drive({{"action","set"},{"field","account"},{"value","anonymous"}});
+  QVERIFY(!state.contains("checkResult"));
+ }
 };
 QTEST_MAIN(SettingsGui)
 #include "test_settings_destinations.moc"

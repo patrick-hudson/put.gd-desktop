@@ -55,40 +55,65 @@ void SettingsWindow::refreshOtherUploads() {
 
 // A destination added from Add destination… becomes where the other uploads go once the
 // file holds both, as if the user had then chosen it: an add that was cancelled, removed or can't
-// take every type links nothing.
+// take every type links nothing. Judged on the destinations as the file has them now, and only the
+// host's otherUploads is saved: the rest of it is left as the file has it, never the form's copy.
 void SettingsWindow::finishOtherUploadsLink() {
     if (linkHost_.isEmpty()) return;
-    auto profiles = draft_["profiles"].toArray();
-    if (profileIn(profiles, linkHost_).isEmpty() || profileIn(profiles, linkNew_).isEmpty()) { linkHost_.clear(); linkNew_.clear(); return; }
-    if (!acceptedHas(linkHost_) || !acceptedHas(linkNew_)) return;
+    if (profileIn(draft_["profiles"].toArray(), linkHost_).isEmpty() || profileIn(draft_["profiles"].toArray(), linkNew_).isEmpty()) { linkHost_.clear(); linkNew_.clear(); return; }
+    const auto accepted = acceptedDocument()["profiles"].toArray();
+    const auto host = profileIn(accepted, linkHost_), added = profileIn(accepted, linkNew_);
+    if (host.isEmpty() || added.isEmpty()) return;
     const auto hostId = std::exchange(linkHost_, {}), newId = std::exchange(linkNew_, {});
+    if (!OtherUploadsCard::takesOnlySomeTypes(host) || !OtherUploadsCard::eligible(host, added)) return;
+    auto profiles = draft_["profiles"].toArray();
     int index = -1;
     for (int i = 0; i < profiles.size(); ++i)
         if (profiles[i].toObject().value("id").toString() == hostId) index = i;
-    auto host = profiles[index].toObject();
-    const auto added = profileIn(profiles, newId);
-    if (!OtherUploadsCard::takesOnlySomeTypes(host) || !OtherUploadsCard::eligible(host, added)) return;
-    host["otherUploads"] = newId;
-    profiles[index] = host;
-    draft_["profiles"] = profiles;
+    if (index >= 0) {
+        auto shown = profiles[index].toObject();
+        shown["otherUploads"] = newId;
+        profiles[index] = shown;
+        draft_["profiles"] = profiles;
+    }
     dirty();
-    if (index == profileIndex_) queueEdit(otherUploads_, "/profiles/{profile}/otherUploads");
-    else queueWholeDestination(hostId, otherUploads_);
+    if (index >= 0 && index == profileIndex_) queueEdit(otherUploads_, "/profiles/{profile}/otherUploads");
+    else {
+        SaveOperation op;
+        op.kind = SaveOperation::Kind::Fields;
+        op.key = "destination:" + hostId;
+        op.id = hostId;
+        op.profile = host;
+        op.profile["otherUploads"] = newId;
+        op.values["otherUploads"] = newId;
+        op.controls["otherUploads"] = otherUploads_;
+        for (const auto& queued : std::as_const(saveQueue_))
+            if (queued.key == op.key) { op = merged(queued, op); break; }
+        enqueue(std::move(op));
+        drainSaves();
+    }
     refreshOtherUploads();
     refreshDestinationList();
     updateCaptureInheritance();
     emit viewStateChanged();
 }
 
-bool SettingsWindow::imgurSetupFinished(const QJsonObject& job, const QJsonObject& data, const Error& error, bool) {
+bool SettingsWindow::imgurSetupFinished(const QJsonObject& job, const QJsonObject& data, const Error& error, bool currentTest) {
     const auto profileId = job["profileId"].toString();
     const auto kind = job["kind"].toString();
     if (!ImgurPanel::handles(profileIn(draft_["profiles"].toArray(), profileId).value("provider").toString())) return false;
-    const bool shown = profileId == profileId_->text() && ImgurPanel::handles(providerType_->currentData().toString());
+    const bool onScreen = profileId == profileId_->text() && ImgurPanel::handles(providerType_->currentData().toString());
     const auto result = data["result"].toObject();
-    if (shown) imgurPanel_->setBusy(ImgurPanel::Busy::None);
+    if (onScreen) imgurPanel_->setBusy(ImgurPanel::Busy::None);
     // The test's answer is the shared one: its message and the row's state follow every destination's.
     if (kind == QLatin1String("testDestination")) return false;
+    // An answer for the account or browser the form no longer has says nothing about the one it has.
+    const bool shown = onScreen && currentTest;
+    if (onScreen && !currentTest) {
+        setupFeedback(kind == QLatin1String("connectAccount") ? QStringLiteral("The account or browser changed while you were signing in. Select Sign in again.")
+                    : kind == QLatin1String("signOut") ? QStringLiteral("Signed out of the browser profile for the earlier account or browser settings.")
+                    : QStringLiteral("The account or browser changed during the check. Select Check browser again."));
+        return true;
+    }
     const auto signedIn = [&](bool yes) { if (shown) imgurPanel_->setSignIn(yes ? ImgurPanel::SignIn::SignedIn : ImgurPanel::SignIn::SignedOut); };
     if (kind == QLatin1String("inspectAccount")) {
         if (shown && result.contains("browsers")) imgurPanel_->setBrowsers(result["browsers"].toArray());

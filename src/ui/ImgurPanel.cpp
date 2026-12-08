@@ -227,8 +227,11 @@ void ImgurPanel::setSettings(const QJsonObject& settings) {
     if (!built_) return;
     loading_ = true;
     // Only Imgur's keys, its defaults filling any gap.
+    const auto before = settings_;
     settings_ = imgur::defaults();
     for (const auto& key : imgur::settingKeys()) if (settings.contains(key)) settings_[key] = settings.value(key);
+    for (const auto* key : {"account", "browser", "browserPath"})
+        if (!before.isEmpty() && before.value(QLatin1String(key)) != settings_.value(QLatin1String(key))) forgetBrowserState();
     problem_.clear();
     {
         const QSignalBlocker block(program_);
@@ -240,6 +243,13 @@ void ImgurPanel::setSettings(const QJsonObject& settings) {
 }
 QJsonObject ImgurPanel::settings() const { return settings_; }
 
+// What a sign-in or a check found belongs to the account, browser and program it ran with: each
+// browser keeps its own profile, so another one starts as not checked.
+void ImgurPanel::forgetBrowserState() {
+    signIn_ = SignIn::Unknown;
+    checkText_.clear();
+    checkProblem_ = false;
+}
 void ImgurPanel::forget() {
     browsers_ = {};
     signIn_ = SignIn::Unknown;
@@ -254,6 +264,7 @@ void ImgurPanel::setAccount(bool signedIn) {
     const auto account = signedIn ? QStringLiteral("signedIn") : QStringLiteral("anonymous");
     if (settings_.value("account").toString() == account) { sync(); return; }
     settings_["account"] = account;
+    forgetBrowserState();
     sync();
     emit edited(QStringLiteral("account"));
 }
@@ -267,6 +278,7 @@ bool ImgurPanel::setBrowser(const QString& kind, const QString& path) {
     problem_.clear();
     const bool changed = candidate.value("browser") != settings_.value("browser") || candidate.value("browserPath") != settings_.value("browserPath");
     settings_ = candidate;
+    if (changed) forgetBrowserState();
     {
         const QSignalBlocker block(program_);
         program_->setText(settings_.value("browserPath").toString());
@@ -312,6 +324,7 @@ void ImgurPanel::takeProgram() {
     if (problem_.isEmpty()) {
         const bool changed = candidate != settings_;
         settings_ = candidate;
+        if (changed) forgetBrowserState();
         if (program_->text() != typed) {
             const QSignalBlocker block(program_);
             program_->setText(typed);

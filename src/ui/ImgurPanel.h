@@ -78,6 +78,7 @@ signals:
     void checkRequested();
 private:
     void chooseProgram();
+    void forgetBrowserState();
     void takeProgram();
     void fillBrowsers();
     void sync();
