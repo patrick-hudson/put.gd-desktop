@@ -591,12 +591,27 @@ bool ScrollSession::injected(bool sent) {
     return false;
 }
 
-// One wheel step with the pointer's visit (#1514): in, put there again once the
-// application has seen it enter, the step, a moment for the application to take
-// it with the pointer on it, and back to the rest. A pause ends the visit where
-// it is: no wheel step and no way out follow, the pointer is the user's.
+// One wheel step with the pointer's visit (#1514): in beside the wheel point,
+// onto it once the application has seen it enter, the step, a moment for the
+// application to take it with the pointer on it, and back to the rest. A pause
+// ends the visit where it is: no wheel step and no way out follow, the pointer
+// is the user's.
+//
+// The second move goes somewhere else than the first so that the application
+// sees the pointer move at the wheel point, not only arrive there. Firefox
+// sends every wheel event of a run to the element under the first one, until
+// the pointer moves within the window or the wheel has been still for 1.5 s.
+// A pointer that leaves for put.gd's bar and comes back is not moving within
+// the window, and steps come faster than that. A move to the same place is no
+// event at all on KWin. So a page whose first wheel point was over a part that
+// does not scroll never moved under a later point either (#2408: a chat page
+// with a fixed side pane under the entry point).
+RunPoint ScrollSession::besidePoint(RunPoint at, int width) {
+    return {at.x + besideOffset < width ? at.x + besideOffset : std::max(0, at.x - besideOffset), at.y};
+}
 bool ScrollSession::visit(int notches) {
     const RunPoint at = wheelPoint();
+    const RunPoint beside = besidePoint(at, frameW_);
     const auto leave = [&] {
         if (opts_.pointer && away_ && !pausedNow()) injector_.movePointer(away_->x, away_->y);
         if (opts_.blindVisits) blindUntil_ = clock_.nowMs() + 60;
@@ -610,7 +625,7 @@ bool ScrollSession::visit(int notches) {
     };
     if (opts_.blindVisits) blindUntil_ = INT64_MAX;
     if (opts_.pointer) {
-        if (!injected(injector_.movePointer(at.x, at.y))) return cutShort();
+        if (!injected(injector_.movePointer(beside.x, beside.y))) return cutShort();
         pump(opts_.pointerSettleMs);
         if (!auto_ || stopping()) { leave(); return false; }
         if (pausedNow()) { handBack(HandBack::Pointer); return cutShort(); }

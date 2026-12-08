@@ -260,6 +260,11 @@ public:
     // beyond, else the centre a third down, near the right edge, two thirds down.
     static RunPoint parkPoint(int position, int width, int height);
     static RunPoint entryPoint(RunPoint away, int entryInset, int width, int height);
+    // Where a visit first puts the pointer: this many pixels beside the wheel
+    // point, inside the watch's hole around it (8 px across), so the move onto
+    // the point is a motion the application sees (#2408).
+    static constexpr int besideOffset = 2;
+    static RunPoint besidePoint(RunPoint at, int width);
     // Every point the wheel may be turned at, for a frame of this size.
     std::vector<RunPoint> wheelPoints(int width, int height) const;
 

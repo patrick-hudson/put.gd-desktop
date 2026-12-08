@@ -286,6 +286,27 @@ void testWheelTakenByAPart() {
          wrong.empty() ? counts(h) : wrong);
 }
 
+// #2408: the first wheel point is over a part that does not scroll (a chat
+// page's fixed side pane under the entry point) and a later one is over the
+// part that does, in an application whose wheel stays where its run began
+// until it sees the pointer move (Firefox). The pointer comes back from its
+// rest for every step, which is no motion within the window: the page moved
+// under no point at all and auto-scroll handed back with one frame.
+void testFirstPointMovesNothing() {
+  std::printf("The first wheel point moves nothing, a later one does\n");
+  const Document doc = page(97);
+  Harness h;
+  FakeAppSpec as;
+  as.pxPerNotch = 40;
+  as.wheelLatchMs = 1500;
+  as.deadAfterInjection = 0;
+  as.deadX = 0, as.deadY = 0, as.deadW = 120, as.deadH = H;
+  h.run(doc.img, as, options(true));
+  const std::string wrong = h.exact(doc.img, 0);
+  report("auto-scroll reaches the end under a later wheel point", h.end == SessionEnd::PageEnd && h.stats.bottom == doc.img.h && wrong.empty() && !h.saw(SessionState::Paused, HandBack::NoMovement),
+         wrong.empty() ? counts(h) : wrong);
+}
+
 // #1519: put.gd's bar drawn inside the region's bottom-right corner, its
 // counter changing every frame. None of its pixels is in the image, and the
 // page under it comes from frames where it was clear.
@@ -1204,6 +1225,7 @@ int main() {
   testUserScrolls();
   testAutoScroll();
   testWheelTakenByAPart();
+  testFirstPointMovesNothing();
   testBarInside();
   testSwitchAndPause();
   testLostAndFound();

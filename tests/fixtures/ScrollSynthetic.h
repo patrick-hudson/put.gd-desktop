@@ -193,6 +193,12 @@ struct FakeAppSpec {
   // the page. -1: off.
   int deadAfterInjection = -1;
   int deadX = 0, deadY = 0, deadW = 0, deadH = 0;
+  // The wheel stays where its run began (Firefox's wheel transaction, #2408):
+  // a wheel step goes to the place the one before it went while the last one
+  // is less than this long ago and the application has not seen the pointer
+  // move within the viewport since. A pointer that comes in from outside the
+  // viewport is no such motion, nor one put where it already is. 0: off.
+  int wheelLatchMs = 0;
   // put.gd's own bar drawn into every frame at this rectangle (viewport
   // pixels), its pixels changing from frame to frame like a height counter.
   int barX = 0, barY = 0, barW = 0, barH = 0;
@@ -266,6 +272,10 @@ class FakeApp : public putgd::record::RunInjector, public putgd::record::RunFram
   int64_t firstFrameT_ = -1;
   int64_t busyUntil_ = 0;
   int pointerX_ = -1, pointerY_ = -1;
+  int viewW_ = 0, viewH_ = 0;
+  // wheelLatchMs: where the run's wheel goes, and when it last turned (-1: no run).
+  int latchX_ = -1, latchY_ = -1;
+  int64_t latchT_ = -1;
 };
 
 }  // namespace synth
