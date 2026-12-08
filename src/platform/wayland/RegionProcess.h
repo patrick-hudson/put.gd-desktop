@@ -53,6 +53,8 @@ public:
  static constexpr int prestartMs=3000;
  bool prestarted() const { return prestarted_!=nullptr; }
  qint64 prestartedProcessId() const { return prestarted_?prestarted_->processId():0; }
+ // The press that started one opened no selector after all.
+ void dropPrestart() { dropPrestarted(); }
  void cancel(Error={"cancelled","Region selection cancelled",{}});
  // Permanently stop this request owner without calling into its dying caller.
  void shutdown();

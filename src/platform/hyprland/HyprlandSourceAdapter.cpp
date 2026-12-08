@@ -26,6 +26,7 @@ HyprlandSourceAdapter::HyprlandSourceAdapter(QObject* parent):WaylandCaptureAdap
   prestartSelector(action);
  });
  connect(&shortcuts_,&ShortcutBackend::activated,this,&HyprlandSourceAdapter::actionRequested);
+ connect(&shortcuts_,&ShortcutBackend::activated,this,&HyprlandSourceAdapter::dropUnclaimedSelector);
  connect(&region_,&WaylandRegionProcess::ended,this,[this]{catcherUnclaimed_.stop();catcher_.stop();});
  connect(&catcher_,&PressCatcher::pointer,this,[this](int kind,QPointF logical){
   if(kind==PressCatcher::Cancel){
