@@ -1455,14 +1455,17 @@ lend proof on 2026-10-29 and 2026-10-30 ([evidence](https://github.com/patrick-h
   directly in My files, named the way the lab's tools name the folders they make
   (`putgd-lab-<host>-check-<stamp>`, `putgd-lab-<profile>-<stamp>`, `putgd-tier1-<32 hex>`).
   It never touches `put.gd` or any other folder, even one a lab profile selects, only counts
-  their links, and works only in the account the registry records. It refuses to run while a
-  lend or recover is running. A link younger than 12 hours may
+  their links, and revokes only when the signed-in account is the one the registry records. It
+  refuses to run while a lend or recover is running or a lent copy is outstanding. A link
+  younger than 12 hours may
   belong to a run on another builder and is kept; `--older-than` can't go lower.
   The sweep needs a provisioned helper source tree (`--runtime`, the `build/dependencies/
   proton-runtime/build-source` of a checkout on that builder where
-  `tools/proton/provision_runtime.py` has run). Once a tree is recorded, `check` also sweeps,
-  at most every 6 hours. d69 records `~/putgd-lab/proton-helper/src/...` (2026-12-08), so the
-  nightly's d69 checks keep the lab folders clear. Use `--list-only` to look without revoking.
+  `tools/proton/provision_runtime.py` has run). Once a tree is recorded, `check` also sweeps:
+  6 hours after the last complete sweep that revoked, or on the next check after one that
+  failed, was incomplete or only listed. A failed sweep is a `linkSweep` warning in the check's
+  reply, not a failed check. d69 records `~/putgd-lab/proton-helper/src/...` (2026-12-08), so the
+  nightly's d69 checks sweep stale lab links regularly and report any sweep that failed. Use `--list-only` to look without revoking.
   The registry's `lastLinkSweep` keeps the allow-list and each lab link's name, folder, time
   and outcome, never a link. On 2026-12-08 an earlier, account-wide version of the sweep
   revoked 25 leftover links, 8 to 52 days old, 9 of them in `put.gd`.
