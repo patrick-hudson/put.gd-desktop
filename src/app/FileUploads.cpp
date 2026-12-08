@@ -100,6 +100,8 @@ Selection select(const QStringList& paths,const Settings& settings,const QString
   if(info.isDir()){
    if(!info.isReadable()||!info.isExecutable()){reject(path,"source_unavailable","can't be read");continue;}
    if(result.zipFolders){
+    // A folder zipped is one file of the batch, left out or not.
+    if(result.files.size()+oversized.size()>=limits.maxFiles){reject(path,"input_excessive",QStringLiteral("exceeds the Files in a batch limit of %1").arg(limits.maxFiles));break;}
     const auto plan=FolderZip::plan(info.absoluteFilePath());
     if(plan.error){reject(path,plan.error.code,plan.error.message);continue;}
     if(!named(path,plan.archiveName))continue;

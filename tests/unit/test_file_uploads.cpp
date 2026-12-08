@@ -190,6 +190,9 @@ private slots:
   QCOMPARE(selection.error.details["files"].toArray().size(),2);
   // Files in a batch counts every selected file, left out or not, whatever their order (Sol S3).
   {auto one=settings;one.limits.maxFiles=1;
+   // A folder zipped counts as one file too.
+   QVERIFY(QDir().mkpath(files("counted")));write(files("counted")+"/inside.txt","twelve bytes");
+   QVERIFY(FileUploads::select({small,files("counted")},one,"files",3,-1).error);
    for(const auto& order:{QStringList{good,small},QStringList{small,good}}){const auto refused=FileUploads::select(order,one,"files",3,-1);QVERIFY(refused.error);QVERIFY(refused.files.isEmpty());QVERIFY(refused.skipped.isEmpty());}}
   // Files left out at two steps of one request are named together, against what it named (Sol S4).
   {QJsonObject request;QString note=QStringLiteral("Earlier note.");

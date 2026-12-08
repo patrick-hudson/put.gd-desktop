@@ -69,7 +69,11 @@ Error inputRefusal(Error e,bool clipboardRead=false){
  // The network-share diagnosis stays the file manager client's (UploadClient unreachableOverFuse): a file on a GVfs mount that is gone is not
  // "moved or deleted", so that refusal keeps its failure path and the client's own words.
  const auto gvfs=QDir(qEnvironmentVariable("XDG_RUNTIME_DIR")).filePath(QStringLiteral("gvfs"))+'/';
- for(const auto& value:e.details.value("files").toArray())if(value.toObject().value("code").toString()=="source_missing"&&value.toObject().value("path").toString().startsWith(gvfs))return e;
+ // Only when the mount itself is gone, as the client checks: a file deleted from a connected share was deleted.
+ for(const auto& value:e.details.value("files").toArray()){
+  const auto path=value.toObject().value("path").toString();
+  if(value.toObject().value("code").toString()=="source_missing"&&path.startsWith(gvfs)&&!QFileInfo::exists(gvfs+path.mid(gvfs.size()).section('/',0,0)))return e;
+ }
  if(e.code=="files_rejected")for(const auto& value:e.details.value("files").toArray())if(value.toObject().value("code").toString()=="source_unavailable")return e;
  for(const auto lead:{QLatin1String("Upload didn't start.\n"),QLatin1String("Upload didn't start. ")})if(e.message.startsWith(lead)){e.message=e.message.mid(lead.size());break;}
  // Selected files that are gone: what happened and what to do, not a bare "no longer exists".
@@ -668,6 +672,13 @@ void OperationService::admitImported(Operation op,std::shared_ptr<std::atomic_bo
    QStringList sent;for(const auto& index:kept)sent.append(paths.value(index.toInt()));for(const auto& index:moved)sent.append(paths.value(index.toInt()));
    const auto whole=FileUploads::select(sent,folders,action,FileRule{},ArtifactStore::diskBudget(root_+"/artifacts"));
    if(whole.error)return QJsonObject{{"limits",whole.error.toJson()}};
+   // What the whole selection leaves out for the Largest file limit is left out of both parts too.
+   for(const auto& value:whole.skipped){
+    const auto entry=value.toObject();const int index=int(paths.indexOf(entry.value("path").toString()));if(index<0)continue;
+    for(auto* list:{&kept,&moved})for(qsizetype at=list->size()-1;at>=0;--at)if(list->at(at).toInt()==index)list->removeAt(at);
+    auto left=entry;left.remove("path");left["index"]=index;left["name"]=items.value(index).first;leftOut.append(left);
+   }
+   if(kept.isEmpty()&&moved.isEmpty())return QJsonObject{{"limits",Error{leftOut.first().toObject().value("code").toString(),leftOut.first().toObject().value("message").toString(),{}}.toJson()}};
   }
   QJsonObject admitted{{"kept",kept},{"moved",moved},{"because",FileUploads::typeBecause(movedNames,text)}};
   if(!leftOut.isEmpty())admitted["skipped"]=leftOut;
@@ -2937,12 +2948,6 @@ Operation OperationService::run(Job job) {
     routed(op,op.settings,from,FileUploads::typeBecause(following.names,copiedText));
     logging::info(logOperation(),"Operation followed Other uploads",{{"operationId",op.id},{"action",op.action},{"from",from},{"profileId",op.destination.profileId},{"provider",op.destination.providerId},{"followed",following.followed},{"kept",following.kept}});
    }
-  }
-  // #2428 is about uploads: a local-only save leaves nothing out, it fails on the first file too large as before.
-  if(!acquired.error&&!uploadBound&&!acquired.skipped.isEmpty()){
-   const auto first=acquired.skipped.first().toObject();
-   for(const auto& artifact:std::as_const(acquired.artifacts))if(!artifact.path.isEmpty())QFile::remove(artifact.path);
-   acquired.artifacts.clear();acquired.error={first.value("code").toString(),first.value("message").toString(),{{"itemIndex",first.value("index")}}};acquired.skipped={};
   }
   // #2429: what the input or a limit refused on an upload is a refusal; a clipboard one names what was copied.
   if(acquired.error&&uploadBound)acquired.error=inputRefusal(acquired.error);

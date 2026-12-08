@@ -180,7 +180,8 @@ Acquisition ArtifactStore::acquire(const QString& op,const ClipboardPayload& p,c
  // #2428: in a copied list of several, a file too large for the destination (its own rule, not a linked one's)
  // or for the Largest file limit is left out while the rest are stored; alone, or with nothing else left, it fails.
  QList<bool> left(count,false);
- const bool canLeaveOut=p.kind=="files"&&count>1;
+ // Only on the way to a destination (#2428 is about uploads): a local-only save fails on the first such file.
+ const bool canLeaveOut=p.kind=="files"&&count>1&&(destination.check||destination.maximumBytes>0);
  const auto leaveOut=[&](int i,const QString& name,const QString& code,const QString& message,qint64 bytes,qint64 limit){
   left[i]=true;result.skipped.append(QJsonObject{{"index",i},{"name",name},{"code",code},{"message",message},{"bytes",double(bytes)},{"maximumObjectBytes",double(limit)}});
  };

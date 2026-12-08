@@ -251,7 +251,7 @@ private slots:
   ResourceLimits limits;limits.maxFileBytes=2*mib;
   // #2428: beside a file that fits, a folder too large for one file is left out and the file is stored.
   ArtifactStore partial(d.filePath("partial"));
-  auto r=partial.acquire(id(),p,limits);QVERIFY2(!r.error,qPrintable(r.error.message));QCOMPARE(r.artifacts.size(),1);
+  auto r=partial.acquire(id(),p,limits,"clipboard",Settings::fromValidated(Settings::defaults()),{},1LL<<40);QVERIFY2(!r.error,qPrintable(r.error.message));QCOMPARE(r.artifacts.size(),1);
   QCOMPARE(r.skipped.size(),1);QCOMPARE(r.skipped.first().toObject().value("index").toInt(),1);QCOMPARE(r.skipped.first().toObject().value("code").toString(),QString("input_excessive"));
   QVERIFY2(r.skipped.first().toObject().value("message").toString().startsWith("Photos (folder) totals 3 MB. The Largest file limit is 2 MB"),qPrintable(r.skipped.first().toObject().value("message").toString()));
   // Alone, it fails the acquisition as before.

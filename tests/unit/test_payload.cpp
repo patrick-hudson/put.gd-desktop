@@ -72,8 +72,10 @@ private slots:
   QCOMPARE(left["bytes"].toDouble(),30.0);QCOMPARE(left["maximumObjectBytes"].toDouble(),20.0);
   // The Largest file limit leaves a file out the same way.
   ResourceLimits tight;tight.maxFileBytes=20;
-  result=side.acquire("limit",p,tight,"clipboard",Settings::fromValidated(Settings::defaults()));
+  result=side.acquire("limit",p,tight,"clipboard",Settings::fromValidated(Settings::defaults()),{},1LL<<40);
   QVERIFY(!result.error);QCOMPARE(result.skipped.first().toObject()["code"].toString(),QString("input_excessive"));
+  // A local-only save, with no destination, leaves nothing out: it fails on the file as before.
+  QCOMPARE(side.acquire("local",p,tight,"clipboard",Settings::fromValidated(Settings::defaults())).error.code,QString("input_excessive"));
   // Every file too large: nothing is stored and the list fails with the first one's reason, as before.
   const auto both=p.files;p.files={p.files.at(1),write("larger.bin",40)};
   result=store.acquire("operation",p,ResourceLimits{},"clipboard",Settings::fromValidated(Settings::defaults()),{},20);
