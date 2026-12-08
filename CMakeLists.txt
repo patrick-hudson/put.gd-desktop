@@ -76,6 +76,8 @@ include(cmake/Gcs.cmake)
 include(cmake/GDrive.cmake)
 # Dropbox destination (#2359)
 include(cmake/Dropbox.cmake)
+# Uguu destination (self-hosted nokonoko/Uguu)
+include(cmake/Uguu.cmake)
 # The crash handler and debug splitting for every product binary.
 include(cmake/ProductBinaries.cmake)
 # The file-manager menu plugins.
@@ -126,6 +128,8 @@ include(cmake/GcsTests.cmake)
 include(cmake/GDriveTests.cmake)
 # Dropbox destination tests (#2359)
 include(cmake/DropboxTests.cmake)
+# Uguu destination tests
+include(cmake/UguuTests.cmake)
 # The scroll-capture stitcher, control loop and helper session tests.
 include(cmake/TestsScroll.cmake)
 # Package metadata.

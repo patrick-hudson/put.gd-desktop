@@ -63,7 +63,7 @@ const QStringList& names() {static const QStringList list{"link","markdown","htm
 bool valid(const QString& format) {return names().contains(format);}
 bool showsImage(const QString& mime,const QString& provider,const QString& url,bool encrypted,const QString& davTarget) {
  if(encrypted||!drawnType(mime))return false;
- static const QStringList direct{"s3","backblaze-b2","cloudflare-r2","sftp","gcs"};
+ static const QStringList direct{"s3","backblaze-b2","cloudflare-r2","sftp","gcs","uguu"};
  if(direct.contains(provider))return true;
  // Without a Link address the link is the file's WebDAV address, which asks for the sign-in.
  if(provider==QLatin1String("webdav")){const auto link=sameAddress(url);return !link.isEmpty()&&!davTarget.isEmpty()&&link!=davTarget;}

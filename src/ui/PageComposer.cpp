@@ -50,7 +50,7 @@ constexpr auto rowMime="application/x-putgd-page-row";
 QString service(const QString& provider){
  if(provider=="s3")return QStringLiteral("S3");if(provider=="cloudflare-r2")return QStringLiteral("Cloudflare R2");if(provider=="backblaze-b2")return QStringLiteral("Backblaze B2");if(provider=="gcs")return QStringLiteral("Google Cloud Storage");
  if(provider=="webdav")return QStringLiteral("WebDAV");if(provider=="sftp")return QStringLiteral("SFTP");if(provider=="custom-http")return QStringLiteral("Custom uploader");
- if(provider=="nextcloud")return QStringLiteral("Nextcloud");if(provider=="proton-drive")return QStringLiteral("Proton Drive");if(provider=="google-drive")return QStringLiteral("Google Drive");if(provider=="dropbox")return QStringLiteral("Dropbox");return provider;
+ if(provider=="nextcloud")return QStringLiteral("Nextcloud");if(provider=="proton-drive")return QStringLiteral("Proton Drive");if(provider=="google-drive")return QStringLiteral("Google Drive");if(provider=="dropbox")return QStringLiteral("Dropbox");if(provider=="uguu")return QStringLiteral("Uguu");return provider;
 }
 QString sizeText(qint64 bytes){return HistoryModel::fileSize(bytes);}
 // "a.png", "a.png and b.png", "a.png, b.png and c.png", "a.png, b.png, c.png and 2 more".

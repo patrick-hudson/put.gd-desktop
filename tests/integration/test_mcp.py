@@ -114,6 +114,12 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             ('drive_dropbox_destination', {'action': 'add'}),
             ('drive_dropbox_destination', {'action': 'createFolder'}),
             ('drive_dropbox_destination', {'action': 'inspect', 'field': 'folderPath'}),
+            # The Uguu form takes only its own fields: no credentials, no null, no other switch value.
+            ('drive_uguu_destination', {'action': 'set', 'field': 'userhash', 'value': 'secret'}),
+            ('drive_uguu_destination', {'action': 'set', 'field': 'server', 'value': None}),
+            ('drive_uguu_destination', {'action': 'set', 'field': 'allowInsecureHttp', 'value': 'yes'}),
+            ('drive_uguu_destination', {'action': 'add'}),
+            ('drive_uguu_destination', {'action': 'inspect', 'field': 'server'}),
             ('drive_file_dialog', {'dialog': 'gdriveClient', 'action': 'open', 'field': 'root'}),
             # Sol U4: encrypt opens only the upload picker, and only as open.
             ('drive_file_dialog', {'dialog': 'albumImages', 'action': 'open', 'encrypt': True}),
