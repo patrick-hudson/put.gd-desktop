@@ -3712,10 +3712,7 @@ void ScrollTracker::compose(const FrameView& f, const Signature& cur, const Sign
     allowHi_ = lo + cap;
   }
   store_->ensure(std::max(allowLo_, pos), std::min(allowHi_, pos + H));
-  for (long long p = std::max(allowLo_, fTop); p < std::min(allowHi_, fBottom); ++p) {
-    uint8_t& shown = store_->shown[size_t(p - store_->origin)];
-    shown = uint8_t(std::min(255, shown + 1));
-  }
+  for (long long p = std::max(allowLo_, fTop); p < std::min(allowHi_, fBottom); ++p) store_->shown[size_t(p - store_->origin)] = 1;
   const int words = store_->words;
   std::vector<uint64_t> blocked;
   blockedWords(blocked);
@@ -4412,13 +4409,12 @@ void ScrollTracker::narrowPending(Pending& pend, const std::vector<uint64_t>& bl
     // A row the next frame cannot show (the page moved it out of the frame)
     // has nothing there to be judged by. A line all along the edge that looks
     // the same in the next frame, the page moved, stays there all the same,
-    // where another placed frame held the page's row as well: what only this
-    // frame ever showed is not given up on a likeness.
+    // and is given up cell by cell where another frame showed the page's cell
+    // plain (its vote stands): what no other frame showed clear (a row only
+    // this frame held, a cell the excluded rectangle covered in the others)
+    // is not given up on a likeness.
     const bool gone = ya < 0 || ya >= height_;
-    if (gone) {
-      const long long p = pend.pos + y;
-      if (!store_->has(p) || store_->shown[size_t(p - store_->origin)] < 2) continue;
-    }
+    const long long p = pend.pos + y;
     const int browA = gone ? 0 : std::min(int(ya) / R, blockRowCount_ - 1);
     const uint64_t* blkA = &blocked[size_t(browA) * words];
     // A line along the edge: most of the row's cells with texture stay, not
@@ -4436,7 +4432,7 @@ void ScrollTracker::narrowPending(Pending& pend, const std::vector<uint64_t>& bl
         ++judged;
         if (absDiff(was[c], now[c]) <= tol && (gone || absDiff(was[c], there[c]) > tol)) {
           ++kept;
-          same[size_t(w)] |= 1ull << (c & 63);
+          if (!gone || store_->lead(p, c) >= 1) same[size_t(w)] |= 1ull << (c & 63);
         }
       }
     if (kept >= kEdgeLineCells && 10 * kept >= 9 * judged)

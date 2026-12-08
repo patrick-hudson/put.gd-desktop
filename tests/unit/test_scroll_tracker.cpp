@@ -1485,6 +1485,38 @@ void testExcluded() {
            counts(r) + fmt(", %lld pixels differ (row %d), %lld hidden cells in %lld rows", bad, firstBad, r.totals.hiddenCells,
                            r.totals.hiddenRows));
   }
+  {
+    // A rule of the page that only one frame shows clear, on that frame's
+    // first rows, where the next frame shows the page's next rule: the first
+    // frame held the row under the box, the second shows it at the frame's
+    // top edge, and the third, a step of the rules' distance on, has the
+    // next rule at the same place of the screen. The rule looks like a line
+    // that stays along the frame's edge, and it is the page's all the same:
+    // no other frame showed its cells clear.
+    Document ruled = plainPage(29, W, V);
+    const uint32_t ink = 0x303438;
+    for (const int y : {162, 262})
+      for (int x = 0; x < W; ++x) ruled.img.at(x, y) = ink;
+    const Scene lined(ruled.img, ss);
+    std::vector<int> at{0, 160, 260};
+    Rng more(37);
+    while (at.back() < end) at.push_back(std::min(end, at.back() + more.range(60, 140)));
+    const TrackerRect e{0, 160, 248, 40};
+    const Played r = play(lined, at, {}, counter(e), e);
+    int firstBad = 0;
+    const long long bad = differing(r, pageRows(ruled.img, 0, ruled.img.h, W), {}, 0, &firstBad);
+    int drawn = 0;
+    if (r.totals.top <= 162 && r.totals.bottom > 162)
+      for (int x = 0; x < e.w; ++x) {
+        uint32_t v;
+        std::memcpy(&v, &r.image[(size_t(162 - r.totals.top) * W + size_t(x)) * 4], 4);
+        drawn += (v & 0xFFFFFF) == ink;
+      }
+    report("a rule only one frame showed clear, at its top edge: drawn, the page exact",
+           r.wrong == 0 && r.totals.skipped == 0 && bad == 0 && drawn == e.w && r.totals.hiddenCells == 0,
+           counts(r) + fmt(", %d wrong, %lld pixels differ (row %d), %d of %d rule pixels under the box drawn, %lld hidden cells",
+                           r.wrong, bad, firstBad, drawn, e.w, r.totals.hiddenCells));
+  }
 }
 
 // ------------------------------------------------------------------ live failures
