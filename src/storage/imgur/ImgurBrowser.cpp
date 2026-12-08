@@ -19,6 +19,7 @@
 #include <sys/prctl.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <thread>
 #include <vector>
 
 namespace putgd::imgur {
@@ -93,7 +94,7 @@ public:
     bool navigate(const QString& url, Error& error) override {
         const auto r = command("Page.navigate", {{"url", url}}, page_, 30000, error);
         if (!error && !r.value("errorText").toString().isEmpty())
-            error = {"imgur_unreachable", "The browser couldn't open Imgur (" + quotable(r.value("errorText").toString(), 80) + "). Check your network and try again.", {}};
+            error = {"imgur_unreachable", "The browser couldn't open Imgur. Check your network and try again.", {}};
         return !error;
     }
     QString evaluate(const QString& expression, int timeoutMs, Error& error) override {
@@ -137,14 +138,15 @@ private:
         if (!session.isEmpty()) message["sessionId"] = session;
         auto bytes = compact(message);
         bytes.append('\0');
+        // Bounded: a browser that stops reading for 10 s, or a cancel, ends the session.
         qsizetype written = 0;
-        while (written < bytes.size()) {
+        QElapsedTimer waited; waited.start();
+        while (written < bytes.size() && !gone_) {
             const auto n = ::write(toBrowser, bytes.constData() + written, size_t(bytes.size() - written));
             if (n > 0) { written += n; continue; }
             if (n < 0 && errno == EINTR) continue;
-            if (n < 0 && errno == EAGAIN) { pollfd p{toBrowser, POLLOUT, 0}; ::poll(&p, 1, 1000); continue; }
+            if (n < 0 && errno == EAGAIN && waited.elapsed() < 10000 && !cancelled()) { pollfd p{toBrowser, POLLOUT, 0}; ::poll(&p, 1, 250); continue; }
             gone_ = true;
-            break;
         }
         return nextId_++;
     }
@@ -175,9 +177,8 @@ private:
         const auto params = message.value("params").toObject();
         if (method == "Fetch.requestPaused") {
             const QUrl url(params.value("request").toObject().value("url").toString());
-            const bool allowed = url.scheme() == "data" || url.scheme() == "blob" || url.scheme() == "about" || allowedHost(url.host(), options_.visible) || QHostAddress(url.host()).isLoopback();
             const auto id = params.value("requestId").toString();
-            if (allowed) send("Fetch.continueRequest", {{"requestId", id}}, message.value("sessionId").toString());
+            if (this->allowed(url)) send("Fetch.continueRequest", {{"requestId", id}}, message.value("sessionId").toString());
             else send("Fetch.failRequest", {{"requestId", id}, {"errorReason", "BlockedByClient"}}, message.value("sessionId").toString());
         } else if (method == "Runtime.bindingCalled" && params.value("name").toString() == "putgdReport") {
             const auto report = QJsonDocument::fromJson(params.value("payload").toString().toUtf8()).object();
@@ -200,7 +201,8 @@ private:
             }
             if (message.value("id").toInt() == id) {
                 if (message.contains("error")) {
-                    error = {"imgur_browser_failed", "The browser refused a step of the upload (" + quotable(message.value("error").toObject().value("message").toString(), 100) + ").", {{"step", method}}};
+                    // The browser's own words may repeat what a step was given; only the step's name goes out.
+                    error = {"imgur_browser_failed", "The browser refused a step of the Imgur upload.", {{"step", method}}};
                     return {};
                 }
                 return message.value("result").toObject();
@@ -321,7 +323,12 @@ private:
 class BidiSession final : public Session {
 public:
     int errorPipe = -1;
-    ~BidiSession() override { close(); if (errorPipe >= 0) ::close(errorPipe); }
+    ~BidiSession() override {
+        close();
+        // The browser's group is gone, so its stderr has reached its end and the drain stops.
+        if (drain_.joinable()) drain_.join();
+        if (errorPipe >= 0) ::close(errorPipe);
+    }
     bool begin(Error& error) {
         // Firefox prints "WebDriver BiDi listening on ws://127.0.0.1:<port>" once it is ready.
         QByteArray err;
@@ -342,9 +349,12 @@ public:
         if (address.isEmpty()) {
             error = err.contains("already running")
                 ? Error{"imgur_browser_profile_busy", "Firefox is already using put.gd's Imgur profile. Wait for the other upload or close that window, then try again.", {}}
-                : Error{"imgur_browser_failed", "Firefox didn't start its automation channel.", {{"stderr", quotable(QString::fromUtf8(err.right(400)), 200)}}};
+                : Error{"imgur_browser_failed", "Firefox didn't start its automation channel.", {}};
             return false;
         }
+        // From here on Firefox's stderr is read and dropped, so its output can never fill the pipe and block it.
+        ::fcntl(errorPipe, F_SETFL, ::fcntl(errorPipe, F_GETFL) & ~O_NONBLOCK);
+        drain_ = std::thread([fd = errorPipe] { char chunk[4096]; while (::read(fd, chunk, sizeof chunk) > 0) {} });
         if (!socket_.open(QUrl(address + "/session"), error)) return false;
         command("session.new", {{"capabilities", QJsonObject{}}}, 20000, error);
         if (error) return false;
@@ -400,6 +410,7 @@ protected:
     }
 private:
     WebSocket socket_;
+    std::thread drain_;
     QString context_;
     int nextId_ = 1;
     int send(const QString& method, const QJsonObject& params) {
@@ -412,8 +423,7 @@ private:
         if (method == "network.beforeRequestSent" && params.value("isBlocked").toBool()) {
             const auto request = params.value("request").toObject();
             const QUrl url(request.value("url").toString());
-            const bool allowed = url.scheme() == "data" || url.scheme() == "blob" || url.scheme() == "about" || allowedHost(url.host(), options_.visible) || QHostAddress(url.host()).isLoopback();
-            send(allowed ? QStringLiteral("network.continueRequest") : QStringLiteral("network.failRequest"), {{"request", request.value("request").toString()}});
+            send(this->allowed(url) ? QStringLiteral("network.continueRequest") : QStringLiteral("network.failRequest"), {{"request", request.value("request").toString()}});
         } else if (method == "script.message" && params.value("channel").toString() == "putgd") {
             const auto report = QJsonDocument::fromJson(params.value("data").toObject().value("value").toString().toUtf8()).object();
             if (!report.isEmpty() && reports.size() < 200) reports.append(report);
@@ -434,7 +444,10 @@ private:
             const auto message = QJsonDocument::fromJson(raw).object();
             if (message.value("id").toInt() == id && message.contains("type")) {
                 if (message.value("type").toString() == "error") {
-                    error = {"imgur_browser_failed", "The browser refused a step of the upload (" + quotable(message.value("message").toString(), 100) + ").", {{"step", method}, {"bidi", message.value("error").toString()}}};
+                    // The browser's own words may repeat what a step was given; only the step and the error kind go out.
+                    static const QStringList kinds{"invalid argument", "no such element", "no such frame", "unknown command", "unknown error", "unsupported operation", "invalid session id", "no such node", "no such script", "no such intercept", "no such request", "unable to set file input"};
+                    const auto kind = message.value("error").toString();
+                    error = {"imgur_browser_failed", "The browser refused a step of the Imgur upload.", {{"step", method}, {"bidi", kinds.contains(kind) ? kind : QStringLiteral("other")}}};
                     return {};
                 }
                 return message.value("result").toObject();
@@ -562,6 +575,24 @@ struct Launch {
         if (devnull >= 0) ::close(devnull);
         if (pid < 0) { cleanup(); error = {"imgur_browser_failed", "Couldn't start the browser.", {}}; return {}; }
         ::setpgid(pid, pid);
+        // The guardian: a second child that only waits for this worker to end, however it ends (a
+        // SIGKILL included), and then kills the browser's whole group. PR_SET_PDEATHSIG reaches only
+        // the browser's first process, not its renderers. It reads one pipe; nothing else after fork.
+        int watch[2] = {-1, -1};
+        pid_t guardian = -1;
+        if (::pipe2(watch, O_CLOEXEC) == 0) {
+            guardian = ::fork();
+            if (guardian == 0) {
+                // It holds nothing of the worker's: no pipe to the browser or the resident stays open through it.
+                for (int fd = 0; fd < 4096; ++fd) if (fd != watch[0]) ::close(fd);
+                char byte;
+                while (::read(watch[0], &byte, 1) < 0 && errno == EINTR) {}
+                ::kill(-pid, SIGKILL);
+                ::_exit(0);
+            }
+            ::close(watch[0]);
+            if (guardian < 0) { ::close(watch[1]); watch[1] = -1; }
+        }
         std::unique_ptr<Session> session;
         bool ok = false;
         if (chromium) {
@@ -569,14 +600,15 @@ struct Launch {
             ::close(toChild[0]); ::close(fromChild[1]);
             cdp->toBrowser = toChild[1]; cdp->fromBrowser = fromChild[0];
             ::fcntl(cdp->fromBrowser, F_SETFL, ::fcntl(cdp->fromBrowser, F_GETFL) | O_NONBLOCK);
-            cdp->options_ = options; cdp->pid_ = pid;
+            ::fcntl(cdp->toBrowser, F_SETFL, ::fcntl(cdp->toBrowser, F_GETFL) | O_NONBLOCK);
+            cdp->options_ = options; cdp->pid_ = pid; cdp->guardian_ = watch[1]; cdp->guardianPid_ = guardian;
             ok = cdp->begin(error);
             session = std::move(cdp);
         } else {
             auto bidi = std::make_unique<BidiSession>();
             ::close(errors[1]);
             bidi->errorPipe = errors[0];
-            bidi->options_ = options; bidi->pid_ = pid;
+            bidi->options_ = options; bidi->pid_ = pid; bidi->guardian_ = watch[1]; bidi->guardianPid_ = guardian;
             ok = bidi->begin(error);
             session = std::move(bidi);
         }
@@ -603,19 +635,33 @@ void Session::close() {
     reap(1500);
 }
 void Session::reap(int graceMs) {
-    if (pid_ <= 0) return;
-    QElapsedTimer timer; timer.start();
-    int status = 0;
-    bool reaped = false;
-    while (timer.elapsed() < graceMs) {
-        const auto r = ::waitpid(pid_, &status, WNOHANG);
-        if (r == pid_ || (r < 0 && errno == ECHILD)) { reaped = true; break; }
-        ::usleep(20000);
+    if (pid_ > 0) {
+        // Wait for the browser's first process to exit without reaping it: while it is an unreaped child its
+        // process group ID can't be reused, so the group kill below can only reach the browser's own processes.
+        QElapsedTimer timer; timer.start();
+        siginfo_t info{};
+        while (timer.elapsed() < graceMs) {
+            info.si_pid = 0;
+            if (::waitid(P_PID, id_t(pid_), &info, WEXITED | WNOHANG | WNOWAIT) == 0 && info.si_pid == pid_) break;
+            ::usleep(20000);
+        }
+        // The whole group: renderers, GPU and content processes, crash handlers.
+        ::kill(-pid_, SIGKILL);
+        int status = 0;
+        while (::waitpid(pid_, &status, 0) < 0 && errno == EINTR) {}
+        pid_ = -1;
     }
-    // The whole group: renderers, GPU and content processes, crash handlers.
-    ::kill(-pid_, SIGKILL);
-    if (!reaped) while (::waitpid(pid_, &status, 0) < 0 && errno == EINTR) {}
-    pid_ = -1;
+    // The browser is gone: the guardian, told by its pipe closing, has nothing left to do and exits.
+    if (guardian_ >= 0) { ::close(guardian_); guardian_ = -1; }
+    if (guardianPid_ > 0) { int status = 0; while (::waitpid(guardianPid_, &status, 0) < 0 && errno == EINTR) {} guardianPid_ = -1; }
     gone_ = true;
+}
+bool Session::allowed(const QUrl& url) const {
+    const auto scheme = url.scheme();
+    if (scheme == QLatin1String("data") || scheme == QLatin1String("blob") || scheme == QLatin1String("about")) return true;
+    if (scheme == QLatin1String("https") && url.port(-1) == -1 && allowedHost(url.host(), options_.visible)) return true;
+    // A fixture's own origin only, never any other loopback service.
+    const auto& fixture = options_.fixtureOrigin;
+    return fixture.isValid() && !fixture.isEmpty() && scheme == fixture.scheme() && url.host() == fixture.host() && url.port() == fixture.port();
 }
 }

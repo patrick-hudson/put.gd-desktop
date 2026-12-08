@@ -3,6 +3,8 @@
 // as Firefox, and plays imgur.com's upload page. Synthetic images only; nothing reaches Imgur.
 #include "fixtures/Waits.h"
 #include "storage/imgur/ImgurProvider.h"
+#include "app/LocalServer.h"
+#include <QJsonDocument>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -114,15 +116,46 @@ private slots:
     // and a page without its file input says Imgur changed it.
     void refusalsAreSaid() {
         const auto a = artifact("shot.png", png());
-        mode("challenge"); auto r = upload(destination("chromium"), a);
-        QCOMPARE(r.status, QString("failed")); QCOMPARE(r.error.code, QString("imgur_challenge"));
-        mode("ratelimit"); r = upload(destination("firefox"), a);
+        mode("ratelimit"); auto r = upload(destination("firefox"), a);
         QCOMPARE(r.status, QString("failed")); QCOMPARE(r.error.code, QString("imgur_rate_limited"));
         mode("refuse"); r = upload(destination("chromium"), a);
         QCOMPARE(r.status, QString("failed")); QCOMPARE(r.error.code, QString("imgur_upload_refused"));
         QVERIFY(r.error.message.contains("We don't support that file type!"));
         mode("region"); r = upload(destination("firefox"), a);
         QCOMPARE(r.error.code, QString("imgur_unavailable_region"));
+    }
+    // A check Imgur asks for goes to put.gd's own browser window, visibly, on the same profile, with a note; a
+    // person completes it there and the same upload goes on. Albums the unfinished attempts made are deleted.
+    // Closed before that, nothing was sent and it says so. put.gd itself never answers the check.
+    void challengeGoesToAVisibleWindow_data() { QTest::addColumn<QString>("name"); QTest::newRow("chromium") << "chromium"; QTest::newRow("firefox") << "firefox"; }
+    void challengeGoesToAVisibleWindow() {
+        QFETCH(QString, name);
+        QFile::remove(state() + "/challenges.log");QFile::remove(state() + "/banners.log");QFile::remove(state() + "/albums-deleted.log");
+        mode("challenge");
+        const auto r = upload(destination(name), artifact("shot.png", png()));
+        QVERIFY2(r.status == "uploaded", qPrintable(r.error.code + ": " + r.error.message));
+        QCOMPARE(lines("challenges.log"), (QStringList{"headless", "visible"}));
+        QVERIFY(!lines("banners.log").isEmpty());
+        QCOMPARE(lines("albums-deleted.log").size(), 2); // the headless attempt's album, and the one the check interrupted
+        QVERIFY(!lines("albums-deleted.log").contains(r.receipt.objectReference.value("albumDeletehash").toString()));
+        const auto launches = lines("launches.log");
+        QVERIFY(!launches.last().contains("--headless"));
+        mode("challengeclosed");
+        const auto closed = upload(destination(name), artifact("shot.png", png()));
+        QCOMPARE(closed.status, QString("failed"));QCOMPARE(closed.error.code, QString("imgur_challenge"));
+        PUTGD_TRY_VERIFY(QDir(state() + "/pids").entryList(QDir::Files).isEmpty());
+    }
+    // Every reply the session gives goes without a host's delete keys, at any depth: History's list and detail,
+    // a deletion's preparation, acceptance and progress all pass through LocalServer::response.
+    void repliesNeverCarryDeleteKeys() {
+        const QJsonObject reference{{"deletehash", "SyntheticKey12345"}, {"albumDeletehash", "SyntheticAlb12345"}, {"url", "https://i.imgur.com/AbCdE12.png"}};
+        const QJsonObject result{{"items", QJsonArray{QJsonObject{{"receipt", QJsonObject{{"objectReference", reference}}}}}},
+                                 {"deleteProgress", QJsonObject{{"target", QJsonObject{{"objectReference", reference}}}}}, {"targets", QJsonArray{QJsonObject{{"objectReference", reference}}}}};
+        const auto text = QJsonDocument(LocalServer::response("r1", {}, result)).toJson();
+        QVERIFY(!text.contains("SyntheticKey12345") && !text.contains("SyntheticAlb12345"));
+        QVERIFY(text.contains("https://i.imgur.com/AbCdE12.png"));
+        const auto failed = QJsonDocument(LocalServer::response("r2", {"x", "y", {{"objectReference", reference}}}, {})).toJson();
+        QVERIFY(!failed.contains("SyntheticKey12345"));
     }
     // A type Imgur refuses or drops never starts a browser.
     void refusedTypesStartNoBrowser() {
@@ -131,12 +164,25 @@ private slots:
         QCOMPARE(r.error.code, QString("destination_type_unsupported"));
         QCOMPARE(lines("launches.log").size(), before);
     }
+    // No browser put.gd can drive: the upload is handed to the person (the resident copies the image and opens imgur.com/upload).
+    void noBrowserHandsOff() {
+        auto d = destination("chromium");
+        d.settings["browserPath"] = dir_.filePath("bin/missing-chromium");
+        const auto r = upload(d, artifact("shot.png", png()));
+        QCOMPARE(r.status, QString("failed"));
+        QCOMPARE(r.error.code, QString("imgur_browser_missing"));
+        QCOMPARE(r.error.details.value("handoff").toString(), QString("https://imgur.com/upload"));
+    }
     // Signed in: the page must say so before anything is sent.
     void signedInNeedsASignedInProfile() {
         auto d = destination("chromium");
         d.settings["account"] = "signedIn";
+        // Not signed in: put.gd's own window opens at Imgur's sign-in; closed without signing in, nothing is sent.
+        mode("closes");
         const auto r = upload(d, artifact("shot.png", png()));
+        QCOMPARE(r.status, QString("failed"));
         QCOMPARE(r.error.code, QString("imgur_sign_in_required"));
+        QVERIFY(!lines("launches.log").last().contains("--headless"));
         mode("signedin");
         const auto ok = upload(d, artifact("shot.png", png()));
         QVERIFY2(ok.status == "uploaded", qPrintable(ok.error.message));

@@ -31,6 +31,7 @@ import threading
 STATE = os.environ.get('IMGUR_FAKE_STATE', '')
 MODE = os.environ.get('IMGUR_FAKE_MODE', 'ok')
 NAME = 'chromium'
+VISIBLE = False
 
 
 def state(*parts):
@@ -59,6 +60,9 @@ class Page:
 
     def navigate(self, url, intercept):
         self.url = url
+        # A person closing the visible window instead of signing in.
+        if MODE == 'closes' and VISIBLE and url.endswith('/signin'):
+            os._exit(0)
         scheme_host = url.split('/upload')[0] if '/upload' in url else url.rsplit('/', 1)[0]
         self.base = scheme_host
         # The page loads its own scripts and an ad; the worker decides each.
@@ -69,14 +73,19 @@ class Page:
     def state_json(self):
         text = 'Content not available in your region' if MODE == 'region' else 'Upload images'
         return json.dumps({'ready': MODE not in ('layout', 'region'), 'state': 'complete', 'authed': MODE == 'signedin',
-                           'large': False, 'captcha': False, 'text': text})
+                           'large': False, 'captcha': False, 'text': text, 'origin': self.base})
 
     def evaluate(self, expression):
         if 'is_authed' in expression and 'JSON.stringify(/' in expression:
             return json.dumps(MODE == 'signedin')
         if 'readyState' in expression:
             return self.state_json()
+        if 'putgd-handoff' in expression:
+            note('banners.log', 'shown')
+            return json.dumps(True)
         if 'DELETE' in expression or '/delete/' in expression:
+            for key in re.findall(r'"(albdel[A-Za-z0-9]{8})"', expression):
+                note('albums-deleted.log', key)
             # Only the images whose delete keys the script names.
             for key in re.findall(r'"(del[A-Za-z0-9]{12})"', expression):
                 path = os.path.join(STATE, 'hashes', key)
@@ -95,10 +104,19 @@ class Page:
         # or a client_id in the call's address (played as Firefox).
         auth = 'Client-ID fixtureclient1' if not NAME.startswith('firefox') else ''
         query = '?client_id=fixtureclient1' if NAME.startswith('firefox') else ''
-        if MODE == 'challenge':
-            self.emit({'m': 'POST', 'u': api + 'album', 's': 200, 'b': json.dumps({'data': {'id': 'alb' + token(4), 'deletehash': 'albdel' + token(8)}}), 'a': auth})
-            self.emit({'m': 'POST', 'u': api + 'upload/checkcaptcha', 's': 200, 'b': json.dumps({'data': {'OverLimit': 1, 'UploadCount': 51}}), 'a': auth})
-            return
+        if MODE in ('challenge', 'challengeclosed'):
+            # Imgur asks for a check before the upload. Headless, that is all; in put.gd's visible window a
+            # person completes it (played here after a moment) and the page goes on with the upload, or
+            # (challengeclosed) closes the window instead.
+            note('challenges.log', 'visible' if VISIBLE else 'headless')
+            self.emit({'m': 'POST', 'u': api + 'album' + query, 's': 200, 'b': json.dumps({'data': {'id': 'alb' + token(4), 'deletehash': 'albdel' + token(8)}}), 'a': auth})
+            self.emit({'m': 'POST', 'u': api + 'upload/checkcaptcha' + query, 's': 200, 'b': json.dumps({'data': {'OverLimit': 1, 'UploadCount': 51}}), 'a': auth})
+            if not VISIBLE:
+                return
+            if MODE == 'challengeclosed':
+                os._exit(0)
+            import time
+            time.sleep(1)
         if MODE == 'ratelimit':
             self.emit({'m': 'POST', 'u': api + 'album', 's': 429, 'b': '{"data":{"error":"Too Many Requests"}}', 'a': auth})
             return
@@ -349,8 +367,9 @@ def main():
     name, arguments = os.path.basename(sys.argv[0]), sys.argv[1:]
     if len(arguments) >= 2 and arguments[0] == '--as':
         name, arguments = arguments[1], arguments[2:]
-    global NAME
+    global NAME, VISIBLE
     NAME = name
+    VISIBLE = not any(a.startswith('--headless') for a in arguments)
     note('launches.log', name + ' ' + ' '.join(arguments))
     open(state('pids', str(os.getpid())), 'w').close()
     try:

@@ -1,5 +1,6 @@
 #include "core/ByteSize.h"
 #include "core/LinkFormat.h"
+#include "core/StorageReceipt.h"
 #include "LocalServer.h"
 #include "RecordingBackend.h"
 #include "ScrollBackend.h"
@@ -102,7 +103,9 @@ int LocalServer::replyDeadlineMs(const QString& method) {
  if(method=="text.status"||method=="text.downloadModel"||method=="text.cancelModelDownload"||method=="text.deleteModel")return 30000+base;
  return base;
 }
-QJsonObject LocalServer::response(const QString& requestId,const Error& error,const QJsonObject& result) {return {{"schemaVersion",1},{"requestId",requestId},{"ok",!error},{"result",error?QJsonObject{}:result},{"error",error.toJson()}};}
+// A host's delete keys (Imgur's) delete an upload by themselves: History's store keeps them, and no reply carries them,
+// whichever method's document holds them (history.list and .detail, a deletion's preparation, acceptance and progress).
+QJsonObject LocalServer::response(const QString& requestId,const Error& error,const QJsonObject& result) {return {{"schemaVersion",1},{"requestId",requestId},{"ok",!error},{"result",error?QJsonObject{}:StorageReceipt::withoutDeleteKeys(result).toObject()},{"error",StorageReceipt::withoutDeleteKeys(error.toJson())}};}
 void LocalServer::accept() {
  while(auto* socket=server_.nextPendingConnection()) {
   if(clients_.size()>=64) {socket->disconnectFromServer();socket->deleteLater();continue;}

@@ -24,5 +24,7 @@ struct StorageReceipt {
  static QJsonObject publicReference(QJsonObject reference);
  // The same for a receipt's JSON.
  static QJsonObject publicReceipt(QJsonObject receipt);
+ // Every such key anywhere in a document, at any depth: what each session reply goes through.
+ static QJsonValue withoutDeleteKeys(const QJsonValue&);
 };
 }

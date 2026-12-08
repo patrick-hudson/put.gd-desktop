@@ -17,4 +17,14 @@ QJsonObject StorageReceipt::publicReceipt(QJsonObject receipt) {
  if(receipt.contains("objectReference"))receipt["objectReference"]=publicReference(receipt.value("objectReference").toObject());
  return receipt;
 }
+QJsonValue StorageReceipt::withoutDeleteKeys(const QJsonValue& value) {
+ if(value.isArray()){auto array=value.toArray();for(qsizetype i=0;i<array.size();++i)array[i]=withoutDeleteKeys(array.at(i));return array;}
+ if(!value.isObject())return value;
+ auto object=value.toObject();
+ for(auto it=object.begin();it!=object.end();++it){
+  if(it.key()==QLatin1String("deletehash")||it.key()==QLatin1String("albumDeletehash")){if(it.value().isString())it.value()=QStringLiteral("[redacted]");continue;}
+  if(it.value().isObject()||it.value().isArray())it.value()=withoutDeleteKeys(it.value());
+ }
+ return object;
+}
 }

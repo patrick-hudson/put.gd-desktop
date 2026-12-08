@@ -16,6 +16,7 @@
 #include <QProcessEnvironment>
 #include <QString>
 #include <QStringList>
+#include <QUrl>
 #include <atomic>
 #include <functional>
 #include <memory>
@@ -52,6 +53,9 @@ public:
         // Refuse every request to a host outside the allow-list (ads, trackers). Off for sign-in,
         // where a person may use Google or Apple.
         bool allowList = true;
+        // A test fixture standing in for imgur.com (a literal loopback http address): the one origin
+        // besides Imgur's own https hosts that the page may reach. Empty in production.
+        QUrl fixtureOrigin;
         QProcessEnvironment environment;
         const std::atomic_bool* cancelled = nullptr;
     };
@@ -73,9 +77,15 @@ public:
     void close();
     bool gone() const { return gone_; }
     qint64 pid() const { return pid_; }
+    // Whether the page may load this address: Imgur's own https hosts, the fixture origin, inline data.
+    bool allowed(const QUrl&) const;
 protected:
     Options options_;
     pid_t pid_ = -1;
+    // The write end of the guardian's pipe: when this worker ends, however it ends, the guardian
+    // sees the pipe close and kills the browser's whole process group.
+    int guardian_ = -1;
+    pid_t guardianPid_ = -1;
     bool gone_ = false;
     bool cancelled() const { return options_.cancelled && options_.cancelled->load(); }
     virtual void requestClose() = 0;

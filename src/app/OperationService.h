@@ -408,6 +408,9 @@ public:
  // the usual quiet. Unlike an interaction, it never postpones a release already due.
  void requestImagePageRelease();
 signals:
+ // A destination that put.gd can't reach on this computer handed the upload to the person (Imgur with no supported
+ // browser installed): the image is on the clipboard, and this page should open in their default browser.
+ void browserHandoff(const QUrl& page);
  void initialized();
  void changed(const QString& id);
  // One notification for a live observation batch, independent of durable results.
@@ -549,6 +552,7 @@ private:
  void scheduleHeapReclamation();
  Operation run(Job);
  void finish(Operation,JsonReply={});
+ void handOff(const Operation&);
  // #112: video poster frames, made one item at a time after its operation
  // ends, so a slow or failing decode never delays its upload, link or copied
  // result. #190: a preview History asks for on selection goes ahead of those

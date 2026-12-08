@@ -70,7 +70,8 @@ QJsonObject ImgurProvider::call(const QString& method, const Destination& destin
     params["secrets"] = QJsonObject{};
     ++active_;
     struct Release { std::atomic_int& count; ~Release() { --count; } } release{active_};
-    const bool sends = method == "upload" || method == "testUpload";
+    // A helper that ends without an answer after it may have sent an upload or a deletion leaves it unknown.
+    const bool sends = method == "upload" || method == "testUpload" || method == "remove";
     const auto ending = worker::unconfirmedEnding(method, sends, imgur::serviceName,
         QStringLiteral(", so the image may already be on Imgur. Check your links, or select Retry upload (this may upload a second copy)."));
     const worker::ExchangePolicy policy{"imgur", imgur::serviceName, imgur::serviceName, "imgur_outcome_unknown",
@@ -104,6 +105,11 @@ void ImgurProvider::upload(const UploadRequest& request, std::function<void(Uplo
                         e, &uncertain, request.cancellation, request.progress);
     const auto status = r["status"].toString();
     if (status == "uploaded" && !e) { reply({"uploaded", StorageReceipt::fromJson(r["receipt"].toObject()), {}}); return; }
+    // No browser put.gd can drive: the person uploads it themselves (OperationService::handOff).
+    if (e.code == QLatin1String("imgur_browser_missing")) {
+        e.message += QStringLiteral(" put.gd put the image on your clipboard and opened imgur.com/upload in your default browser, so you can paste it there.");
+        e.details.insert(QStringLiteral("handoff"), QStringLiteral("https://imgur.com/upload"));
+    }
     reply({uncertain || status == "unknown" ? "unknown" : "failed", {}, e ? e : Error{"imgur_failed", "The upload failed.", {}}});
 }
 void ImgurProvider::stat(const StorageReceipt& receipt, std::function<void(StatResult)> reply) {
