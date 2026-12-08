@@ -208,20 +208,29 @@ private slots:
   PUTGD_TRY_COMPARE([&]{std::lock_guard lock(mutex);return chosen;}(),(QStringList{"other",""}));
   QVERIFY(!ask(*session,"submit").error);worker.join();QVERIFY2(!result.error,qPrintable(result.error.code+": "+result.error.message));
  }
- // #2405: with Encrypt on, what goes out is a page, not the PNG, so the destination's PNG rules don't stop the
- // hand-off: the resident checks the page. With Encrypt off the same edit is refused in the editor.
- void encryptedEditLeavesTheFileRulesToTheResident_data(){QTest::addColumn<bool>("encrypting");QTest::newRow("encrypt-on")<<true;QTest::newRow("encrypt-off")<<false;}
- void encryptedEditLeavesTheFileRulesToTheResident(){
-  QFETCH(bool,encrypting);QTemporaryDir root;const auto staging=root.filePath("editing");
+ // #2405: with Encrypt on, what goes out is a page, not the PNG: the editor checks the page Upload would send (from
+ // the frames the resident gives it), keeps the edit open when it can't go, and hands off one that fits even where
+ // the PNG itself is over the limit's PNG-only reading. With Encrypt off the PNG is what's checked.
+ void encryptedEditIsCheckedByItsPage_data(){
+  QTest::addColumn<bool>("encrypting");QTest::addColumn<qint64>("limit");QTest::addColumn<bool>("handsOff");
+  QTest::newRow("encrypted-page-over")<<true<<qint64(1000)<<false;
+  QTest::newRow("encrypted-page-fits")<<true<<qint64(64*1024*1024)<<true;
+  QTest::newRow("plain-over")<<false<<qint64(100)<<false;
+ }
+ void encryptedEditIsCheckedByItsPage(){
+  QFETCH(bool,encrypting);QFETCH(qint64,limit);QFETCH(bool,handsOff);QTemporaryDir root;const auto staging=root.filePath("editing");
   auto session=std::make_shared<EditorSession>();EditorResult result;session->setEncryptHandler([](bool){});
-  const QJsonObject upload{{"profileId","own"},{"label","Tiny"},{"fileRules",QJsonObject{{"maximumObjectBytes",100}}},{"alternatives",QJsonArray{}}};
+  const QJsonObject upload{{"profileId","own"},{"label","Tiny"},{"fileRules",QJsonObject{{"maximumObjectBytes",double(limit)}}},{"alternatives",QJsonArray{}},
+   {"encryptedForms",QJsonObject{{"inlineFrame",70000},{"splitFrame",69000},{"inlineLimit",64*1024*1024}}}};
   std::thread worker([&]{auto image=noise({160,90},11);result=EditorJob(staging,PUTGD_PRODUCT_UI_PATH).withLinks(true).withEncrypt({{"available",true},{"on",encrypting}}).withUpload(upload).run(image,"Upload to Tiny · Shared link",64*1024*1024,session);});
   auto joined=qScopeGuard([&]{session->cancel();if(worker.joinable())worker.join();});
   QVERIFY(waitPhase(*session,"editing"));
   QVERIFY(!ask(*session,"submit").error);
-  if(encrypting){worker.join();QVERIFY2(!result.error,qPrintable(result.error.code+": "+result.error.message));QVERIFY(!result.png.isEmpty());return;}
-  // Refused before hand-off: the editor stays open and says why.
+  if(handsOff){worker.join();QVERIFY2(!result.error,qPrintable(result.error.code+": "+result.error.message));QVERIFY(!result.png.isEmpty());return;}
+  // Refused before hand-off: the editor stays open with the edit and says why.
   PUTGD_TRY_VERIFY(ask(*session,"inspect").result["upload"].toObject()["warning"].isString());
+  const auto warning=ask(*session,"inspect").result["upload"].toObject()["warning"].toString();
+  QVERIFY2(warning.contains(encrypting?"Encrypted, this file uploads as a page of up to ":"This image is "),qPrintable(warning));
   QCOMPARE(session->phase(),QString("editing"));QVERIFY(!ask(*session,"cancel").error);
  }
  // A destination that can't encrypt: the toggle shows its reason and refuses On.

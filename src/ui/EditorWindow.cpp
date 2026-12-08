@@ -1058,7 +1058,7 @@ bool EditorWindow::setEncryptOn(bool on,QString* refusal) {
 }
 // ---- the destination check before Upload ----
 void EditorWindow::setUploadChoices(const QJsonObject& upload){
- uploadChoices_.clear();chosenProfile_.clear();
+ uploadChoices_.clear();chosenProfile_.clear();encryptedForms_=destinationrules::formsFromJson(upload.value("encryptedForms").toObject());
  const auto choice=[](const QJsonObject& value){UploadChoice c;c.profileId=value.value("profileId").toString();c.label=value.value("label").toString(c.profileId);c.summary=value.value("summary").toString();c.links=value.value("links").toBool();c.encrypt=value.value("encrypt").toBool(true);c.rules=destinationrules::fromJson(value.value("fileRules").toObject());return c;};
  if(!upload.value("profileId").toString().isEmpty()){
   auto own=choice(upload);own.summary=ownDestination_;own.links=ownLinks_;uploadChoices_.append(own);
@@ -1074,11 +1074,13 @@ const EditorWindow::UploadChoice* EditorWindow::activeUpload() const {
 }
 // The edited PNG's size is known for the edit Upload last prepared; any later edit makes it unknown again.
 qint64 EditorWindow::knownBytes() const {return refusedGeneration_==doc_.generation()?refusedBytes_:0;}
-// A destination's file rules against the PNG. Encrypted (#2405), what goes out is a page, not the PNG:
-// the resident checks that page, and says what doesn't fit, before anything is encrypted.
+// A destination's file rules against the PNG. Encrypted (#2405), what goes out is a page, not the PNG: the
+// page, and the data file beside it over the inline limit, at their largest (the resident sends their frames).
+// Without them the resident's own check says it.
 Error EditorWindow::ruleProblem(const UploadChoice& choice,qint64 bytes,const QString& subject) const {
- if(encrypt_->isChecked())return {};
- return destinationrules::warning(choice.rules,QStringLiteral("image.png"),bytes,false,choice.label,subject);
+ if(!encrypt_->isChecked())return destinationrules::warning(choice.rules,QStringLiteral("image.png"),bytes,false,choice.label,subject);
+ if(!encryptedForms_.known())return {};
+ return destinationrules::encryptedProblem(choice.rules,bytes>0?bytes:-1,encryptedForms_,choice.label);
 }
 Error EditorWindow::uploadProblem(qint64 bytes) const {
  const auto* active=activeUpload();

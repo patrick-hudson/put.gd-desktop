@@ -334,6 +334,20 @@ private slots:
   QVERIFY2(refused["message"].toString().startsWith("This file is ")&&refused["message"].toString().endsWith("You can upload it to Roomy instead."),qPrintable(refused["message"].toString()));
   QCOMPARE(refused["details"].toObject()["alternatives"].toArray().first().toObject()["label"].toString(),QString("Roomy"));
   QCOMPARE(provider_->uploads.load(),uploadsBefore);
+  // A folder is checked by its zip's upper bound, and only destinations that take that zip are offered: not one that
+  // refuses .zip files, listed first.
+  auto noZip=rulesProvider(0,{"zip"});registry_->add("nozip",noZip);
+  document=settings_->document();profiles=document["profiles"].toArray();profiles.insert(1,rulesProfile("nozip","nozip","No zip"));document["profiles"]=profiles;
+  QVERIFY(settings_->save(document,settings_->revision()));
+  const auto folder=files("folder");write(folder+"/inside.txt","twelve bytes");
+  wait([&](JsonReply reply){operations_->uploadFiles({folder},"test","system",std::move(reply));},&error);
+  QCOMPARE(error.code,QString("destination_object_too_large"));
+  QVERIFY2(error.message.endsWith("You can upload it to Roomy instead."),qPrintable(error.message));
+  // With a file beside it, every one of them must fit.
+  const auto small=write(files("small.txt"),"x");
+  wait([&](JsonReply reply){operations_->uploadFiles({folder,small},"test","system",std::move(reply));},&error);
+  QVERIFY2(error.message.endsWith("You can upload them to Roomy instead.")||error.message.endsWith("You can upload it to Roomy instead."),qPrintable(error.message));
+  QVERIFY(!error.message.contains("No zip"));
  }
  // A resident started for an upload holds it until its saved credentials are read (#1105).
  void uploadGateRefusesRetryably() {

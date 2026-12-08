@@ -1,8 +1,10 @@
 #pragma once
 #include "ByteSize.h"
 #include "StorageProvider.h"
+#include "EncryptedForms.h"
 #include <QJsonArray>
 #include <QJsonObject>
+#include <algorithm>
 #include <cmath>
 // A destination's file rules (ProviderCapabilities::fileProblem's inputs) as the review
 // window and the image editor receive them from the resident, so each can say before
@@ -54,5 +56,48 @@ inline Error warning(const ProviderCapabilities& caps, const QString& fileName, 
     const auto kind = limit != caps.maximumObjectBytes && dot > 0 ? "." + base.mid(dot + 1).toLower() + " files" : QStringLiteral("files");
     return {"destination_object_too_large", QStringLiteral("%1 %2 %3. %4 accepts %5 up to %6.").arg(file, estimated ? QStringLiteral("may be about") : QStringLiteral("is"), ByteSize::fileSummary(bytes), who, kind, ByteSize::fileSummary(limit)),
             {{"bytes", double(bytes)}, {"maximumObjectBytes", double(limit)}, {"estimated", estimated}}};
+}
+// Whether a destination's links can serve a split upload: a page and the data file beside it.
+inline bool servesSplit(const ProviderCapabilities& caps) { return caps.encryptSplit && !caps.serverNamesObjects; }
+enum class EncryptedPart { Page, SplitPage, Data };
+// One output of encrypting against a destination's rules, said for the file: the inline page, a split upload's
+// page, or its data file. `upTo` when `bytes` is a largest size ("up to"), not what encrypting wrote.
+inline Error encryptedPartProblem(const ProviderCapabilities& caps, EncryptedPart part, qint64 bytes, const QString& label, bool upTo = false) {
+    const bool data = part == EncryptedPart::Data;
+    const auto extension = data ? QStringLiteral("bin") : QStringLiteral("html");
+    auto problem = caps.fileProblem(QStringLiteral("encrypted.") + extension, bytes, label);
+    if (!problem) return problem;
+    const auto who = label.isEmpty() ? QStringLiteral("This destination") : label;
+    if (problem.code == "destination_type_unsupported")
+        problem.message = data ? QStringLiteral("%1 doesn't accept .bin files, and encrypted, a file over 64 MB uploads its data as a .bin file beside its page.").arg(who)
+                               : QStringLiteral("%1 doesn't accept .html files, and encrypted, this file uploads as a .html page.").arg(who);
+    else if (problem.code == "destination_object_too_large") {
+        const auto limit = qint64(problem.details.value("maximumObjectBytes").toDouble());
+        const auto kind = limit != caps.maximumObjectBytes ? "." + extension + " files " : QStringLiteral("files ");
+        const auto amount = ByteSize::fileSummary(bytes);
+        const auto sent = data ? (upTo ? QStringLiteral("Encrypted, this file's data uploads beside its page as a file of up to %1.").arg(amount) : QStringLiteral("Encrypted, this file's data uploads beside its page as a %1 file.").arg(amount))
+                        : part == EncryptedPart::SplitPage ? QStringLiteral("Encrypted, this file uploads as a %1 page, with its data in a file beside it.").arg(amount)
+                        : (upTo ? QStringLiteral("Encrypted, this file uploads as a page of up to %1.").arg(amount) : QStringLiteral("Encrypted, this file uploads as a %1 page.").arg(amount));
+        problem.message = QStringLiteral("%1 %2 accepts %3up to %4.").arg(sent, who, kind, ByteSize::fileSummary(limit));
+    }
+    problem.details.insert("encrypted", true);
+    return problem;
+}
+// A file of `fileBytes` encrypted, against a destination's rules. A negative size is unknown (a recording before
+// its export): only the page's type is checked. `upTo`: the size is only an upper bound (a folder before it is
+// zipped), so whether a data file goes beside the page isn't known yet; refused only when every form it could take is.
+inline Error encryptedProblem(const ProviderCapabilities& caps, qint64 fileBytes, const EncryptedForms& forms, const QString& label, bool upTo = false) {
+    if (fileBytes < 0) return encryptedPartProblem(caps, EncryptedPart::Page, -1, label);
+    const auto inlineProblem = [&](qint64 bytes) { return encryptedPartProblem(caps, EncryptedPart::Page, encryptedSizes(forms, bytes, false).page, label, true); };
+    const auto splitProblem = [&](qint64 bytes) -> Error {
+        const auto sent = encryptedSizes(forms, bytes, true);
+        if (auto problem = encryptedPartProblem(caps, EncryptedPart::SplitPage, sent.page, label)) return problem;
+        return encryptedPartProblem(caps, EncryptedPart::Data, sent.data, label, true);
+    };
+    const bool split = fileBytes > forms.inlineLimit;
+    if (!upTo) return split ? splitProblem(fileBytes) : inlineProblem(fileBytes);
+    auto inlined = inlineProblem(std::min(fileBytes, forms.inlineLimit));
+    if (!inlined || !split) return inlined;
+    return splitProblem(fileBytes);
 }
 }

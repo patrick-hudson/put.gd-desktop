@@ -2742,10 +2742,16 @@ std::optional<ReviewWindow::UploadSize> ReviewWindow::uploadSize() const {
     return UploadSize{std::max<qint64>(1, qint64(bytes)), true};
 }
 Error ReviewWindow::uploadProblem(const UploadChoice& choice) const {
-    // Encrypted (#2405), what goes out is a page, not the clip: the resident checks that page, and says
-    // what doesn't fit, before anything is exported or encrypted.
-    if (encrypt_ && encrypt_->isChecked()) return {};
     const auto size = uploadSize();
+    // Encrypted (#2405), what goes out is a page, not the clip: the page, and the data file beside it over the
+    // inline limit, at their largest (the resident sends their frames). An estimate only warns, as below.
+    if (encrypt_ && encrypt_->isChecked()) {
+        const auto forms = destinationrules::formsFromJson(options_.upload.value("encryptedForms").toObject());
+        if (!forms.known()) return {};
+        auto problem = destinationrules::encryptedProblem(choice.rules, size ? size->bytes : -1, forms, choice.label);
+        if (problem && size && size->estimated) problem.details.insert("estimated", true);
+        return problem;
+    }
     return destinationrules::warning(choice.rules, QStringLiteral("recording.") + config_.extension(), size ? size->bytes : 0, size && size->estimated, choice.label, QStringLiteral("This clip"));
 }
 const ReviewWindow::UploadChoice* ReviewWindow::activeChoice() const {

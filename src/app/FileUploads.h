@@ -2,6 +2,7 @@
 #include "core/ArtifactStore.h"
 #include "core/Settings.h"
 #include "core/StorageProvider.h"
+#include "core/DestinationRules.h"
 #include <QJsonArray>
 #include <QStringList>
 #include <functional>
@@ -68,18 +69,17 @@ using File=std::pair<QString,qint64>; // upload name, bytes
 // (a folder before it is zipped); encrypted, whether a data file goes beside the page isn't
 // known yet, so the file is refused only when every form it could take would be.
 Error fileProblem(const ProviderCapabilities&,const File&,const QString& label,const Policy&,bool upTo=false);
-// One output encrypting writes, said for the file: the inline page, a split upload's page, or its
-// data file; `upTo` when `bytes` is a bound (said "up to"), not what encrypting wrote.
-enum class EncryptedPart {Page,SplitPage,Data};
-Error encryptedFileProblem(const ProviderCapabilities&,EncryptedPart,qint64 bytes,const QString& label,bool upTo=false);
-// Whether this destination's links can serve a split upload (a page and the data file beside it).
-bool servesSplit(const ProviderCapabilities&);
+// One output encrypting writes, said for the file (destinationrules::encryptedPartProblem).
+using EncryptedPart=destinationrules::EncryptedPart;
+inline Error encryptedFileProblem(const ProviderCapabilities& caps,EncryptedPart part,qint64 bytes,const QString& label,bool upTo=false){return destinationrules::encryptedPartProblem(caps,part,bytes,label,upTo);}
+using destinationrules::servesSplit;
 // The one list of alternatives: every usable saved destination but `except` that takes
 // every one of these files (ProviderCapabilities::fileProblem), in the order Settings
 // lists them. With no files, every usable one (the review and the editor check their
 // own file against each one's rules). The resident's refusals, upload.files, the
 // recording review and the editor all ask this.
-QList<Candidate> eligibleDestinations(const Settings&,const ProviderRegistry&,const Policy&,const QList<File>& files,const QString& except={});
+// `upTo[i]`: files[i]'s size is only an upper bound (a folder before it is zipped; fileProblem).
+QList<Candidate> eligibleDestinations(const Settings&,const ProviderRegistry&,const Policy&,const QList<File>& files,const QString& except={},const QList<bool>& upTo={});
 struct Fit { Error problem; QList<Candidate> alternatives; };
 // Why `profileId` can't take these files (the first that doesn't fit), and the other
 // usable destinations that take every one of them. No problem: no alternatives either.

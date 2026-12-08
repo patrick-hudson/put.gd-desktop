@@ -1,5 +1,6 @@
 #pragma once
 #include "core/Error.h"
+#include "core/EncryptedForms.h"
 #include <QByteArray>
 #include <QList>
 #include <QString>
@@ -48,6 +49,9 @@ inline QByteArray dataClose() {return QByteArrayLiteral("</script>");}
 // so what EncryptJob writes for a file of `fileBytes` is never larger.
 struct EncryptedSize {qint64 page=0,data=0;};
 EncryptedSize encryptedSize(qint64 fileBytes,bool split);
+// The current viewer's page frames, inline and split (destinationrules::EncryptedForms), with the inline limit:
+// what the resident sends with upload choices so a window can size an encrypted upload too.
+destinationrules::EncryptedForms encryptedForms(qint64 inlineLimit=67108864LL);
 // A data file name the split page may name: 1 to 128 of [A-Za-z0-9_-], then ".bin".
 bool validBinName(const QString&);
 // The Test check's page (#2079): the "probe" vector of tests/fixtures/encrypt/vectors.json as an

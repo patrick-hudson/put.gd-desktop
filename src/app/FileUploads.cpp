@@ -153,46 +153,9 @@ QString spoken(const QList<Candidate>& alternatives){
  return names.join(QStringLiteral(", "))+QStringLiteral(" or ")+last;
 }
 }
-bool servesSplit(const ProviderCapabilities& caps){return caps.encryptSplit&&!caps.serverNamesObjects;}
-Error encryptedFileProblem(const ProviderCapabilities& caps,EncryptedPart part,qint64 bytes,const QString& label,bool upTo){
- const bool data=part==EncryptedPart::Data;
- const auto extension=data?QStringLiteral("bin"):QStringLiteral("html");
- auto problem=caps.fileProblem(QStringLiteral("encrypted.")+extension,bytes,label);
- if(!problem)return problem;
- const auto who=label.isEmpty()?QStringLiteral("This destination"):label;
- if(problem.code=="destination_type_unsupported")
-  problem.message=data?QStringLiteral("%1 doesn't accept .bin files, and encrypted, a file over 64 MB uploads its data as a .bin file beside its page.").arg(who)
-                      :QStringLiteral("%1 doesn't accept .html files, and encrypted, this file uploads as a .html page.").arg(who);
- else if(problem.code=="destination_object_too_large"){
-  const auto limit=qint64(problem.details.value("maximumObjectBytes").toDouble());
-  const auto kind=limit!=caps.maximumObjectBytes?"."+extension+" files ":QStringLiteral("files ");
-  const auto amount=ByteSize::fileSummary(bytes);
-  const auto sent=part==EncryptedPart::Data?(upTo?QStringLiteral("Encrypted, this file's data uploads beside its page as a file of up to %1.").arg(amount):QStringLiteral("Encrypted, this file's data uploads beside its page as a %1 file.").arg(amount))
-                 :part==EncryptedPart::SplitPage?QStringLiteral("Encrypted, this file uploads as a %1 page, with its data in a file beside it.").arg(amount)
-                 :(upTo?QStringLiteral("Encrypted, this file uploads as a page of up to %1.").arg(amount):QStringLiteral("Encrypted, this file uploads as a %1 page.").arg(amount));
-  problem.message=QStringLiteral("%1 %2 accepts %3up to %4.").arg(sent,who,kind,ByteSize::fileSummary(limit));
- }
- problem.details.insert("encrypted",true);
- return problem;
-}
 Error fileProblem(const ProviderCapabilities& caps,const File& file,const QString& label,const Policy& policy,bool upTo){
  if(!policy.encrypt)return caps.fileProblem(file.first,file.second,label);
- // Unknown size: the page's type is all that's known (a negative size skips every size limit).
- if(file.second<0)return encryptedFileProblem(caps,EncryptedPart::Page,-1,label);
- // The inline form: one page holding the file, sized at its largest (encrypt::encryptedSize).
- const auto inlineProblem=[&](qint64 bytes){return encryptedFileProblem(caps,EncryptedPart::Page,encrypt::encryptedSize(bytes,false).page,label,true);};
- // The split form: the viewer page, exact, and the data file beside it at its largest.
- const auto splitProblem=[&](qint64 bytes)->Error{
-  const auto sent=encrypt::encryptedSize(bytes,true);
-  if(auto problem=encryptedFileProblem(caps,EncryptedPart::SplitPage,sent.page,label))return problem;
-  return encryptedFileProblem(caps,EncryptedPart::Data,sent.data,label,true);
- };
- const bool split=file.second>policy.encryptInlineBytes;
- if(!upTo)return split?splitProblem(file.second):inlineProblem(file.second);
- // Only a bound: it may end up either form. Refused only when each form it could take is.
- auto inlined=inlineProblem(std::min(file.second,policy.encryptInlineBytes));
- if(!inlined||!split)return inlined;
- return splitProblem(file.second);
+ return destinationrules::encryptedProblem(caps,file.second,encrypt::encryptedForms(policy.encryptInlineBytes),label,upTo);
 }
 std::optional<Candidate> candidate(const Settings& settings,const ProviderRegistry& providers,const Policy& policy,const QString& profileId){
  if(!settings.profiles.contains(profileId))return std::nullopt;
@@ -206,7 +169,7 @@ std::optional<Candidate> candidate(const Settings& settings,const ProviderRegist
  if(policy.encrypt&&(!caps.encryptUnavailable.isEmpty()||mode=="private"||!policy.encryptReady||!policy.encryptReady(profileId,profile)))return std::nullopt;
  return Candidate{profileId,label(settings,profileId),caps};
 }
-QList<Candidate> eligibleDestinations(const Settings& settings,const ProviderRegistry& providers,const Policy& policy,const QList<File>& files,const QString& except){
+QList<Candidate> eligibleDestinations(const Settings& settings,const ProviderRegistry& providers,const Policy& policy,const QList<File>& files,const QString& except,const QList<bool>& upTo){
  QList<Candidate> out;
  // Settings' own order, as Destinations lists them.
  for(const auto& value:settings.document.value("profiles").toArray()){
@@ -214,10 +177,11 @@ QList<Candidate> eligibleDestinations(const Settings& settings,const ProviderReg
   if(id.isEmpty()||id==except)continue;
   auto found=candidate(settings,providers,policy,id);
   if(!found)continue;
-  bool takes=true;for(const auto& file:files){
-   if(fileProblem(found->caps,file,{},policy)){takes=false;break;}
+  bool takes=true;for(qsizetype i=0;i<files.size();++i){
+   const auto& file=files[i];const bool bound=upTo.value(i,false);
+   if(fileProblem(found->caps,file,{},policy,bound)){takes=false;break;}
    // Encrypted over the inline limit: a page and a data file beside it, which its links must serve.
-   if(policy.encrypt&&file.second>policy.encryptInlineBytes&&!servesSplit(found->caps)){takes=false;break;}
+   if(policy.encrypt&&!bound&&file.second>policy.encryptInlineBytes&&!servesSplit(found->caps)){takes=false;break;}
   }
   if(takes)out.append(std::move(*found));
  }

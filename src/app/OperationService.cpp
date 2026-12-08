@@ -1,4 +1,5 @@
 #include "OperationService.h"
+#include "encrypt/EncryptPage.h"
 #include "HistoryService.h"
 #include "StorageLocations.h"
 #include "DestinationTestJournal.h"
@@ -611,20 +612,21 @@ void OperationService::uploadFiles(const QStringList& paths,const QString& profi
  background([this,paths,snapshot,destination,selected,artifactsRoot,policy](Error& e){
   // Every file is asked the destination's own rules (Catbox: no .exe, 200 MB); when some
   // don't fit, the saved destinations that take all of them are said with the refusal.
-  FileRule rule;QList<FileUploads::File> asked;
+  FileRule rule;QList<FileUploads::File> asked;QList<bool> askedUpTo;
   const auto provider=destination.providerId.isEmpty()?nullptr:providers_.find(destination.providerId);
   if(provider){
    const auto caps=provider->capabilities(destination);const auto label=FileUploads::label(snapshot,destination.profileId);
    // #2405: an encrypted upload is checked by what encrypting sends (its page, and a data file over 64 MB).
-   rule.check=[caps,label,&asked,policy](const QString& name,qint64 bytes){if(asked.size()<10000)asked.push_back(FileUploads::File(name,bytes));return FileUploads::fileProblem(caps,{name,bytes},label,policy);};
-   rule.checkUpTo=[caps,label,policy](const QString& name,qint64 bytes){return FileUploads::fileProblem(caps,{name,bytes},label,policy,true);};
+   // Every file asked about is kept, folders by their bound, for the destinations that would take them all.
+   rule.check=[caps,label,&asked,&askedUpTo,policy](const QString& name,qint64 bytes){if(asked.size()<10000){asked.push_back(FileUploads::File(name,bytes));askedUpTo.push_back(false);}return FileUploads::fileProblem(caps,{name,bytes},label,policy);};
+   rule.checkUpTo=[caps,label,&asked,&askedUpTo,policy](const QString& name,qint64 bytes){if(asked.size()<10000){asked.push_back(FileUploads::File(name,bytes));askedUpTo.push_back(true);}return FileUploads::fileProblem(caps,{name,bytes},label,policy,true);};
   }
   *selected=FileUploads::select(paths,snapshot,fileManagerAction,rule,ArtifactStore::diskBudget(artifactsRoot));
   e=selected->error;
   bool destinationProblem=false;
   for(const auto& value:e.details.value("files").toArray())if(value.toObject().value("code").toString().startsWith(QLatin1String("destination_")))destinationProblem=true;
   if(e&&destinationProblem){
-   e=FileUploads::withAlternatives(e,FileUploads::eligibleDestinations(snapshot,providers_,policy,asked,destination.profileId));selected->error=e;
+   e=FileUploads::withAlternatives(e,FileUploads::eligibleDestinations(snapshot,providers_,policy,asked,destination.profileId,askedUpTo));selected->error=e;
   }
   return QJsonObject{};
  },[this,snapshot,revision,route,destination,selected,reply,sensitiveMode,encrypt](Error e,QJsonObject) mutable {
@@ -1826,7 +1828,7 @@ Error OperationService::uploadRefusal(const Operation& op,const Settings&,const 
  Error problem;
  for(const auto& file:files)if(auto e=FileUploads::fileProblem(caps,file,label,policy,upTo)){problem=e;break;}
  if(!problem)return {};
- return FileUploads::withAlternatives(problem,FileUploads::eligibleDestinations(op.settings,providers_,policy,files,op.destination.profileId));
+ return FileUploads::withAlternatives(problem,FileUploads::eligibleDestinations(op.settings,providers_,policy,files,op.destination.profileId,QList<bool>(files.size(),upTo)));
 }
 Error OperationService::rebindDestination(Operation& op,const QString& profileId) {
  if(profileId.isEmpty()||profileId==op.destination.profileId)return {};
@@ -1883,6 +1885,8 @@ QJsonObject OperationService::uploadChoices(const Operation& op) const {
   alternatives.append(described);
  }
  out["alternatives"]=alternatives;
+ // #2405: what an encrypted upload's page and data file measure, so the review and the editor can check them too.
+ out["encryptedForms"]=destinationrules::toJson(encrypt::encryptedForms(encryptInlineLimit_));
  return out;
 }
 void OperationService::recordDestination(const QString& id,const QString& profileId) {
