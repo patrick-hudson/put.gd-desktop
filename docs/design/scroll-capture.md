@@ -214,7 +214,9 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   - **When it runs.** After at least three placed frames beyond the first, when the
     topmost and the bottommost frame are not the same one, the page was proved to move in
     two columns of some row of the screen, and at least one column, but not every one,
-    counts as static. A move of the whole view switches it off for the capture.
+    came through the count of changes and the test for arrivals below (columns the page
+    was proved to move in, and columns that repeat, are taken out after that). A move of
+    the whole view switches it off for the capture.
   - **Which columns.** Each 8-pixel column is judged by itself. It counts as static when
     the page was never proved to move in it, no more than a twentieth of its cells ever
     changed from one placed frame to the next (any pixel of the cell, compared exactly:
