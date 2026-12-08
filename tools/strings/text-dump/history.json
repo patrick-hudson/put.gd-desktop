@@ -49,12 +49,18 @@
   "history.other_uploads.title": "Other uploads",
   "history.window.a_newer_upload_replaced_file": "A newer upload replaced this file, so this link may show the newer version. Deleting still targets the original upload.",
   "history.window.a_qr_code_needs_the": "A QR code needs the item and its link",
+  "history.window.action_takes_no_key": "%{action} takes no %{key}",
   "history.window.active_filters": "Active filters",
   "history.window.active_upload_progress": "Active upload progress",
   "history.window.add_a_filter": "Add a filter",
   "history.window.add_a_history_filter": "Add a history filter",
+  "history.window.add_to_unfinished_album": "Add to unfinished album",
+  "history.window.adds_to_your_unfinished_album": "Adds to your unfinished album. Discard it in its window to start a new album.",
   "history.window.advanced_file_details": "Advanced file details",
   "history.window.advanced_original_receipt_details": "Advanced original receipt details",
+  "history.window.album_cant_be_edited": "This album can't be edited.",
+  "history.window.album_cant_be_edited_its": "This album can't be edited while it's being shared.",
+  "history.window.album_was_shared_again_as": "This album was shared again as a new album.",
   "history.window.all_filters": "All filters…",
   "history.window.all_items": "All items",
   "history.window.already_missing": "Already missing",
@@ -68,15 +74,18 @@
   "history.window.back_to_gallery_esc": "Back to gallery (Esc)",
   "history.window.back_to_list": "Back to list",
   "history.window.back_to_list_esc": "Back to list (Esc)",
+  "history.window.cancel": "Cancel",
   "history.window.cancel_active_capture_upload": "Cancel active capture or upload",
   "history.window.cancel_all_size": "Cancel all (%{size})…",
   "history.window.cancel_all_uploads_put_gd": "Cancel all uploads — put.gd",
   "history.window.cancel_count_active_uploads_stops": "Cancel %{count} active uploads?\nStops uploads that were running when this dialog opened. Newer uploads keep running.",
   "history.window.cancel_count_uploads": "Cancel %{count} uploads",
   "history.window.cancel_deletion": "Cancel deletion",
+  "history.window.cancel_deletion_requests_yet_sent": "Cancel deletion requests not yet sent",
   "history.window.cancel_upload": "Cancel this upload",
   "history.window.cancellation_requested": "Cancellation requested.",
   "history.window.cancelled": "Cancelled",
+  "history.window.cant_remove_file_from_history": "Can't remove this file from History yet because a deletion or link change started.",
   "history.window.capture": "Capture",
   "history.window.capture_a_region_upload_your": "Capture a region or upload your clipboard to get started. Captures and uploads appear here.",
   "history.window.choose_what_happens": "Choose what happens",
@@ -128,10 +137,14 @@
   "history.window.creating_share_link": "Creating share link",
   "history.window.credentials_unlocked_select_copy_as": "Credentials unlocked. Select Copy as Markdown again.",
   "history.window.credentials_unlocked_select_refresh_copy": "Credentials unlocked. Select Refresh and copy link.",
+  "history.window.custom_uploader": "Custom uploader",
   "history.window.deleted_from_destination": "Deleted from destination",
   "history.window.deletes_cached_previews_temporary_upload": "Deletes cached previews and temporary upload files. Failed uploads that still need them can't be retried.",
   "history.window.deleting_from_destination": "Deleting from destination",
+  "history.window.deletion_has_stopped_requests_already": "Deletion has stopped. Requests already sent can't be cancelled.",
   "history.window.deletion_requested": "Deletion not requested",
+  "history.window.deletion_started_results_will_update": "Deletion started. Results will update as each file finishes.",
+  "history.window.deletion_updated_requests_already_sent": "Deletion updated. Requests already sent can't be undone.",
   "history.window.destination_id": "Destination ID",
   "history.window.destinations": "Destinations",
   "history.window.details": "Details",
@@ -147,6 +160,7 @@
   "history.window.edit_the_saved_copy_earlier": "Edit the saved copy. Earlier marks are already flattened.",
   "history.window.editing_needs_a_saved_local": "Editing needs a saved local PNG or JPEG copy.",
   "history.window.encrypted_put_gd_album": "Encrypted put.gd album",
+  "history.window.entry_has_no_file": "This entry has no file.",
   "history.window.every_filter_shown": "Every filter shown",
   "history.window.exact_remote_state": "Exact remote state",
   "history.window.expand_preview": "Expand preview",
@@ -163,7 +177,11 @@
   "history.window.filter_history": "Filter history",
   "history.window.filter_menu": "Filter menu",
   "history.window.filtering_history": "Filtering history…",
+  "history.window.filters": "Filters",
+  "history.window.filters_size": "Filters · %{size}",
+  "history.window.forget_encrypted_links_key_put": "Forget this encrypted link's key?\nput.gd can't open the file or show its link again. Anyone who already has the full link can still open it until you delete the file at the destination.",
   "history.window.forget_key": "Forget key…",
+  "history.window.forget_key_put_gd": "Forget key — put.gd",
   "history.window.from": "From",
   "history.window.from_date": "From date",
   "history.window.from_destination": "Delete from destination…",
@@ -173,6 +191,7 @@
   "history.window.hidden_old_version_stored": "Hidden (old version stored)",
   "history.window.hide_details": "Hide details",
   "history.window.history_cleared": "History cleared.",
+  "history.window.history_has_no_load_failure": "History has no load failure to retry.",
   "history.window.history_items_upload_activity": "History items and upload activity",
   "history.window.history_put_gd": "History — put.gd",
   "history.window.history_status": "History status",
@@ -186,7 +205,9 @@
   "history.window.item_index_changed": "Item %{index} changed",
   "history.window.item_index_has_no_copy": "Item %{index} has no copy left",
   "history.window.items_in_album": "Items in this album",
+  "history.window.its_deletion_left_an_earlier": "Its deletion left an earlier version at the destination, so the file may still be there.",
   "history.window.keep_uploading": "Keep uploading",
+  "history.window.key_forgotten": "Key forgotten.",
   "history.window.link": "Link",
   "history.window.link_copied_as_markdown": "Link copied as Markdown.",
   "history.window.link_revoked": "Link revoked",
@@ -214,6 +235,8 @@
   "history.window.needs_attention": "Needs attention",
   "history.window.next": "Next",
   "history.window.next_page_alt_right": "Next page (Alt+Right)",
+  "history.window.no_deletion_confirmation_is_open": "No deletion confirmation is open.",
+  "history.window.no_error_is_showing_in": "No error is showing in History.",
   "history.window.no_items_yet": "No items yet",
   "history.window.no_local_copy_requested": "No local copy requested",
   "history.window.no_preview_file_type": "No preview for this file type",
@@ -222,12 +245,18 @@
   "history.window.no_stored_files": "No stored files",
   "history.window.no_text_found": "No text found",
   "history.window.no_upload_requested": "No upload requested",
+  "history.window.none_of_the_selected_items": "None of the selected items can go in an album.",
+  "history.window.none_of_those_items_is": "None of those items is on the History page shown; search or page to them first.",
+  "history.window.nothing_to_add": "Nothing to add.",
   "history.window.nothing_to_drag_item_has": "Nothing to drag. This item has no local copy or live link.",
   "history.window.nothing_was_copied_to_the": "Nothing was copied to the clipboard",
   "history.window.old_version_still_stored": "Old version still stored",
   "history.window.old_version_stored": "Old version stored",
   "history.window.only_png_jpeg_images_can": "Only PNG and JPEG images can be edited",
   "history.window.open": "Open",
+  "history.window.open_a_deletion_confirmation_before": "Open a deletion confirmation before copying its technical details.",
+  "history.window.open_a_deletion_confirmation_files": "Open a deletion confirmation for files whose destination was removed first.",
+  "history.window.open_cancel_all_before_answering": "Open Cancel all before answering its confirmation.",
   "history.window.open_destination_settings": "Open destination settings",
   "history.window.open_error_log": "Open error log",
   "history.window.open_in_browser": "Open in browser",
@@ -247,6 +276,7 @@
   "history.window.previous": "Previous",
   "history.window.previous_link_unavailable": "Previous link — unavailable",
   "history.window.previous_page_alt_left": "Previous page (Alt+Left)",
+  "history.window.put_the_selected_items_in": "Put the selected items in one album with one link",
   "history.window.qr_code": "QR code",
   "history.window.reading_text": "Reading text…",
   "history.window.recorded": "Not recorded",
@@ -260,27 +290,48 @@
   "history.window.remote_file_state": "Remote file state",
   "history.window.remote_status_unknown": "Remote status unknown",
   "history.window.remove_from_history_only": "Remove from History only…",
+  "history.window.remove_from_history_only_put": "Remove from History only — put.gd",
   "history.window.remove_only_the_history_record": "Remove only the History record. Its destination was removed, so the remote file stays.",
+  "history.window.removed_from_history_put_gd": "Removed from History. put.gd no longer tracks this file at its destination.",
+  "history.window.removed_from_history_the_files": "Removed from History. The files stay where they were uploaded.",
   "history.window.replaced_by_newer_upload": "Replaced by newer upload",
   "history.window.requested": "Not requested",
   "history.window.revoke_link": "Revoke link…",
+  "history.window.revoke_share_link_put_gd": "Revoke share link — put.gd",
+  "history.window.row_has_no_operation_to": "This row has no operation to package.",
+  "history.window.rows_selected": "%{rows} selected",
   "history.window.safe_unavailable": "Safe delete unavailable",
   "history.window.save_a_copy": "Save a copy…",
+  "history.window.save_a_copy_before_its": "Save a copy before using its path.",
   "history.window.save_a_copy_of_the": "Save a copy of the local original",
   "history.window.save_a_redacted_diagnostics_package": "Save a redacted diagnostics package (.zip) for this upload",
   "history.window.save_as_is_already_open": "Save as is already open.",
   "history.window.save_as_needs_a_selected": "Save as needs a selected file with a retained local original.",
   "history.window.save_diagnostics": "Save diagnostics…",
+  "history.window.save_diagnostics_is_offered_failed": "Save diagnostics is offered for failed, partial and interrupted uploads only.",
   "history.window.save_diagnostics_upload": "Save diagnostics for this upload",
   "history.window.save_failed": "Save failed",
   "history.window.save_original_file_as_put": "Save original file as — put.gd",
   "history.window.saved": "Saved",
   "history.window.saved_copy_path_copied": "Saved copy path copied.",
+  "history.window.saving_diagnostics_upload": "Saving diagnostics for this upload…",
   "history.window.search_history": "Search history",
   "history.window.search_history_by_file_name": "Search history by file name",
   "history.window.second_copy": "Second copy",
   "history.window.select_a_capture_to_preview": "Select a capture to preview",
   "history.window.select_a_file_in_capture": "Select a file in this capture",
+  "history.window.select_a_file_whose_deletion": "Select a file whose deletion is waiting for its destination's credentials.",
+  "history.window.select_a_file_with_a": "Select a file with a loaded preview first.",
+  "history.window.select_a_file_with_a_2": "Select a file with a failed preview first.",
+  "history.window.select_an_album_with_more": "Select an album with more than five items first.",
+  "history.window.select_at_least_one_row": "Select at least one row before opening its details.",
+  "history.window.select_at_least_one_row_2": "Select at least one row first.",
+  "history.window.select_items_that_can_go": "Select items that can go in an album first.",
+  "history.window.select_one_more_rows_with": "Select one or more rows with stored links first.",
+  "history.window.select_one_row_that_offers": "Select one row that offers Finish share link first.",
+  "history.window.select_the_items_to_put": "Select the items to put in an album first.",
+  "history.window.select_two_more_rows_with": "Select two or more rows with stored links first.",
+  "history.window.select_two_more_rows_with_2": "Select two or more rows with confirmed uploads first.",
   "history.window.selected_item_details_copied": "Selected item details copied.",
   "history.window.selected_items": "Selected items",
   "history.window.selection_actions": "Selection actions",
@@ -292,6 +343,7 @@
   "history.window.show_all_active_uploads_in": "Show all active uploads in History",
   "history.window.show_all_filters": "Show all filters",
   "history.window.show_all_items": "Show all items",
+  "history.window.show_all_total_items": "Show all %{total} items",
   "history.window.show_details": "Show details",
   "history.window.show_details_enter": "Show details (Enter)",
   "history.window.show_history_items": "Show history items",
@@ -305,6 +357,7 @@
   "history.window.size_more_active": "%{size} more active",
   "history.window.size_selected": "%{size} selected",
   "history.window.skipped": "Skipped",
+  "history.window.start_an_album_with_item": "Start an album with this item",
   "history.window.status_unknown": "Status unknown",
   "history.window.stored_at_the_destination": "Stored at the destination",
   "history.window.stored_link_copied": "Stored link copied.",
@@ -316,10 +369,15 @@
   "history.window.text_recognition_failed": "Text recognition failed",
   "history.window.text_recognition_is_still_running": "Text recognition is still running",
   "history.window.text_recognition_was_cancelled": "Text recognition was cancelled.",
+  "history.window.that_album_is_on_the": "That album is not on the History page shown; search or page to it first.",
   "history.window.that_file_is_on_the": "That file is not on the History page shown; search or page to it first.",
+  "history.window.that_item_isnt_an_album": "That item isn't an album.",
   "history.window.that_upload_had_already_finished": "That upload had already finished.",
+  "history.window.that_upload_is_on_the": "That upload is not on the History page shown; search or page to it first.",
   "history.window.the_link_was_copied": "The link was not copied.",
+  "history.window.the_pressed_row_must_be": "The pressed row must be one of the selected rows.",
   "history.window.the_stored_preview_couldnt_be": "The stored preview couldn't be read.",
+  "history.window.those_uploads_had_already_finished": "Those uploads had already finished.",
   "history.window.through": "Through",
   "history.window.through_date": "Through date",
   "history.window.to_date": "To date",
@@ -327,18 +385,22 @@
   "history.window.total_size": "Total size",
   "history.window.type": "Type",
   "history.window.unavailable_destination": "Unavailable destination",
+  "history.window.unknown_history_action": "Unknown History action",
   "history.window.unlock_saved_credentials": "Unlock saved credentials",
   "history.window.unlocking_saved_credentials": "Unlocking saved credentials…",
   "history.window.upload": "Private upload",
   "history.window.upload_2": "Upload",
   "history.window.upload_retry_requested": "Upload retry requested",
   "history.window.upload_state": "Upload state",
+  "history.window.upload_state_is_locked_to": "Upload state is locked to Failed while Failed uploads is shown.",
   "history.window.upload_states": "Upload states",
   "history.window.upload_status_unknown": "Upload status unknown",
   "history.window.uploading_2": "Uploading",
   "history.window.view_image": "View image",
+  "history.window.wait_history_to_finish_filtering": "Wait for History to finish filtering.",
   "history.window.wait_the_current_copy_to": "Wait for the current copy to finish.",
   "history.window.wait_the_current_share_link": "Wait for the current share link request to finish.",
+  "history.window.wait_the_items_to_be": "Wait for the items to be added to the album.",
   "history.window.waiting_deletion": "Waiting for deletion",
   "history.window.waiting_local_save": "Waiting for local save",
   "history.window.waiting_put_gd_to_finish": "Waiting for put.gd to finish starting…",
@@ -746,11 +808,32 @@
   {
    "file": "src/ui/HistoryWindow.cpp",
    "text": "%1 selected",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.rows_selected",
+   "qt": {
+    "rows": "%1"
+   }
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "%1 selected",
    "occurrence": 2,
    "count": 2,
    "id": "history.window.size_selected",
    "qt": {
     "size": "%1"
+   }
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "%1 takes no %2",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.action_takes_no_key",
+   "qt": {
+    "action": "%1",
+    "key": "%2"
    }
   },
   {
@@ -833,6 +916,22 @@
    "occurrence": 1,
    "count": 1,
    "id": "history.window.add_a_history_filter",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Add to unfinished album",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.add_to_unfinished_album",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Adds to your unfinished album. Discard it in its window to start a new album.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.adds_to_your_unfinished_album",
    "qt": {}
   },
   {
@@ -1021,6 +1120,22 @@
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
+   "text": "Can't remove this file from History yet because a deletion or link change started.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.cant_remove_file_from_history",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Cancel",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.cancel",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
    "text": "Cancel %1 active uploads?\nStops uploads that were running when this dialog opened. Newer uploads keep running.",
    "occurrence": 1,
    "count": 1,
@@ -1071,6 +1186,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "history.window.cancel_deletion",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Cancel deletion requests not yet sent",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.cancel_deletion_requests_yet_sent",
    "qt": {}
   },
   {
@@ -1619,6 +1742,14 @@
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
+   "text": "Custom uploader",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.custom_uploader",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
    "text": "Delete %1 from destination…",
    "occurrence": 1,
    "count": 1,
@@ -1701,10 +1832,34 @@
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
+   "text": "Deletion has stopped. Requests already sent can't be cancelled.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.deletion_has_stopped_requests_already",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
    "text": "Deletion not requested",
    "occurrence": 1,
    "count": 1,
    "id": "history.window.deletion_requested",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Deletion started. Results will update as each file finishes.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.deletion_started_results_will_update",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Deletion updated. Requests already sent can't be undone.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.deletion_updated_requests_already_sent",
    "qt": {}
   },
   {
@@ -2045,6 +2200,32 @@
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
+   "text": "Filters",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.filters",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Filters · %1",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.filters_size",
+   "qt": {
+    "size": "%1"
+   }
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Forget key — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.forget_key_put_gd",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
    "text": "Forget key…",
    "occurrence": 1,
    "count": 2,
@@ -2057,6 +2238,14 @@
    "occurrence": 2,
    "count": 2,
    "id": "history.window.forget_key",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Forget this encrypted link's key?\nput.gd can't open the file or show its link again. Anyone who already has the full link can still open it until you delete the file at the destination.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.forget_encrypted_links_key_put",
    "qt": {}
   },
   {
@@ -2129,6 +2318,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "history.window.history_cleared",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "History has no load failure to retry.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.history_has_no_load_failure",
    "qt": {}
   },
   {
@@ -2265,10 +2462,26 @@
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
+   "text": "Its deletion left an earlier version at the destination, so the file may still be there.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.its_deletion_left_an_earlier",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
    "text": "Keep uploading",
    "occurrence": 1,
    "count": 1,
    "id": "history.window.keep_uploading",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Key forgotten.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.key_forgotten",
    "qt": {}
   },
   {
@@ -2537,6 +2750,30 @@
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
+   "text": "No deletion confirmation is open.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.no_deletion_confirmation_is_open",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "No error is showing in History.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "history.window.no_error_is_showing_in",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "No error is showing in History.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "history.window.no_error_is_showing_in",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
    "text": "No items yet",
    "occurrence": 1,
    "count": 2,
@@ -2613,6 +2850,22 @@
    "occurrence": 1,
    "count": 1,
    "id": "history.window.no_upload_requested",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "None of the selected items can go in an album.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.none_of_the_selected_items",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "None of those items is on the History page shown; search or page to them first.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.none_of_those_items_is",
    "qt": {}
   },
   {
@@ -2697,6 +2950,14 @@
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
+   "text": "Nothing to add.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.nothing_to_add",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
    "text": "Nothing to drag. This item has no local copy or live link.",
    "occurrence": 1,
    "count": 1,
@@ -2745,10 +3006,34 @@
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
+   "text": "Open Cancel all before answering its confirmation.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.open_cancel_all_before_answering",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
    "text": "Open Settings → Save & share to turn on Keep a local copy",
    "occurrence": 1,
    "count": 1,
    "id": "history.window.open_settings_save_share_to",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Open a deletion confirmation before copying its technical details.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.open_a_deletion_confirmation_before",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Open a deletion confirmation for files whose destination was removed first.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.open_a_deletion_confirmation_files",
    "qt": {}
   },
   {
@@ -2937,6 +3222,14 @@
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
+   "text": "Put the selected items in one album with one link",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.put_the_selected_items_in",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
    "text": "QR code",
    "occurrence": 1,
    "count": 1,
@@ -3049,6 +3342,14 @@
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
+   "text": "Remove from History only — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.remove_from_history_only_put",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
    "text": "Remove from History only…",
    "occurrence": 1,
    "count": 3,
@@ -3081,6 +3382,22 @@
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
+   "text": "Removed from History. The files stay where they were uploaded.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.removed_from_history_the_files",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Removed from History. put.gd no longer tracks this file at its destination.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.removed_from_history_put_gd",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
    "text": "Replaced by newer upload",
    "occurrence": 1,
    "count": 2,
@@ -3105,6 +3422,14 @@
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
+   "text": "Revoke share link — put.gd",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.revoke_share_link_put_gd",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
    "text": "Safe delete unavailable",
    "occurrence": 1,
    "count": 2,
@@ -3117,6 +3442,14 @@
    "occurrence": 2,
    "count": 2,
    "id": "history.window.safe_unavailable",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Save a copy before using its path.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.save_a_copy_before_its",
    "qt": {}
   },
   {
@@ -3185,6 +3518,14 @@
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
+   "text": "Save diagnostics is offered for failed, partial and interrupted uploads only.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.save_diagnostics_is_offered_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
    "text": "Save diagnostics…",
    "occurrence": 1,
    "count": 2,
@@ -3241,6 +3582,14 @@
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
+   "text": "Saving diagnostics for this upload…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.saving_diagnostics_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
    "text": "Search history",
    "occurrence": 1,
    "count": 1,
@@ -3277,6 +3626,102 @@
    "occurrence": 1,
    "count": 1,
    "id": "history.window.select_a_file_in_capture",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Select a file whose deletion is waiting for its destination's credentials.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.select_a_file_whose_deletion",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Select a file with a failed preview first.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.select_a_file_with_a_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Select a file with a loaded preview first.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.select_a_file_with_a",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Select an album with more than five items first.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.select_an_album_with_more",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Select at least one row before opening its details.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.select_at_least_one_row",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Select at least one row first.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.select_at_least_one_row_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Select items that can go in an album first.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.select_items_that_can_go",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Select one or more rows with stored links first.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.select_one_more_rows_with",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Select one row that offers Finish share link first.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.select_one_row_that_offers",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Select the items to put in an album first.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.select_the_items_to_put",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Select two or more rows with confirmed uploads first.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.select_two_more_rows_with_2",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Select two or more rows with stored links first.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.select_two_more_rows_with",
    "qt": {}
   },
   {
@@ -3366,6 +3811,16 @@
    "count": 1,
    "id": "history.window.show_advanced_receipt_details",
    "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Show all %1 items",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.show_all_total_items",
+   "qt": {
+    "total": "%1"
+   }
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
@@ -3497,6 +3952,14 @@
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
+   "text": "Start an album with this item",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.start_an_album_with_item",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
    "text": "Status unknown",
    "occurrence": 1,
    "count": 2,
@@ -3601,10 +4064,26 @@
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
+   "text": "That album is not on the History page shown; search or page to it first.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.that_album_is_on_the",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
    "text": "That file is not on the History page shown; search or page to it first.",
    "occurrence": 1,
    "count": 1,
    "id": "history.window.that_file_is_on_the",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "That item isn't an album.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.that_item_isnt_an_album",
    "qt": {}
   },
   {
@@ -3617,10 +4096,26 @@
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
+   "text": "That upload is not on the History page shown; search or page to it first.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.that_upload_is_on_the",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
    "text": "The link was not copied.",
    "occurrence": 1,
    "count": 1,
    "id": "history.window.the_link_was_copied",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "The pressed row must be one of the selected rows.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.the_pressed_row_must_be",
    "qt": {}
   },
   {
@@ -3633,6 +4128,30 @@
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
+   "text": "This album can't be edited while it's being shared.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.album_cant_be_edited_its",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "This album can't be edited.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.album_cant_be_edited",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "This album was shared again as a new album.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.album_was_shared_again_as",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
    "text": "This device",
    "occurrence": 1,
    "count": 1,
@@ -3641,10 +4160,34 @@
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
+   "text": "This entry has no file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.entry_has_no_file",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
    "text": "This is already the saved local file.",
    "occurrence": 1,
    "count": 1,
    "id": "history.window.is_already_the_saved_local",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "This row has no operation to package.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.row_has_no_operation_to",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Those uploads had already finished.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.those_uploads_had_already_finished",
    "qt": {}
   },
   {
@@ -3701,6 +4244,14 @@
    "occurrence": 2,
    "count": 2,
    "id": "history.window.unavailable_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Unknown History action",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.unknown_history_action",
    "qt": {}
   },
   {
@@ -3769,6 +4320,14 @@
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
+   "text": "Upload state is locked to Failed while Failed uploads is shown.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.upload_state_is_locked_to",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
    "text": "Upload states",
    "occurrence": 1,
    "count": 1,
@@ -3809,6 +4368,14 @@
   },
   {
    "file": "src/ui/HistoryWindow.cpp",
+   "text": "Wait for History to finish filtering.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.wait_history_to_finish_filtering",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
    "text": "Wait for the current copy to finish.",
    "occurrence": 1,
    "count": 1,
@@ -3821,6 +4388,14 @@
    "occurrence": 1,
    "count": 2,
    "id": "history.window.wait_the_current_share_link",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/HistoryWindow.cpp",
+   "text": "Wait for the items to be added to the album.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "history.window.wait_the_items_to_be",
    "qt": {}
   },
   {

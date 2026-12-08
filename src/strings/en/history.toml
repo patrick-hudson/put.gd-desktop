@@ -3366,3 +3366,383 @@ context = "Selected albums may keep copies their deletion doesn't reach; count i
 text = "%{count} of the selected albums may have partial copies put.gd can't delete, which deleting them doesn't take down."
 params = {count = "int"}
 context = "Selected albums may keep copies their deletion doesn't reach; count is 2 or more."
+
+[history.window.action_takes_no_key]
+text = "%{action} takes no %{key}"
+params = {action = "string", key = "string"}
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.add_to_unfinished_album]
+text = "Add to unfinished album"
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.adds_to_your_unfinished_album]
+text = "Adds to your unfinished album. Discard it in its window to start a new album."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.album_cant_be_edited]
+text = "This album can't be edited."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.album_cant_be_edited_its]
+text = "This album can't be edited while it's being shared."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.album_was_shared_again_as]
+text = "This album was shared again as a new album."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.cancel]
+text = "Cancel"
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.cancel_deletion_requests_yet_sent]
+text = "Cancel deletion requests not yet sent"
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.cant_remove_file_from_history]
+text = "Can't remove this file from History yet because a deletion or link change started."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.custom_uploader]
+text = "Custom uploader"
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.deletion_has_stopped_requests_already]
+text = "Deletion has stopped. Requests already sent can't be cancelled."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.deletion_started_results_will_update]
+text = "Deletion started. Results will update as each file finishes."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.deletion_updated_requests_already_sent]
+text = "Deletion updated. Requests already sent can't be undone."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.entry_has_no_file]
+text = "This entry has no file."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.filters]
+text = "Filters"
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.filters_size]
+text = "Filters · %{size}"
+params = {size = "int"}
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.forget_encrypted_links_key_put]
+text = "Forget this encrypted link's key?\nput.gd can't open the file or show its link again. Anyone who already has the full link can still open it until you delete the file at the destination."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.forget_key_put_gd]
+text = "Forget key — put.gd"
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.history_has_no_load_failure]
+text = "History has no load failure to retry."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.its_deletion_left_an_earlier]
+text = "Its deletion left an earlier version at the destination, so the file may still be there."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.key_forgotten]
+text = "Key forgotten."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.no_deletion_confirmation_is_open]
+text = "No deletion confirmation is open."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.no_error_is_showing_in]
+text = "No error is showing in History."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.none_of_the_selected_items]
+text = "None of the selected items can go in an album."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.none_of_those_items_is]
+text = "None of those items is on the History page shown; search or page to them first."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.nothing_to_add]
+text = "Nothing to add."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.open_a_deletion_confirmation_before]
+text = "Open a deletion confirmation before copying its technical details."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.open_a_deletion_confirmation_files]
+text = "Open a deletion confirmation for files whose destination was removed first."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.open_cancel_all_before_answering]
+text = "Open Cancel all before answering its confirmation."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.put_the_selected_items_in]
+text = "Put the selected items in one album with one link"
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.remove_from_history_only_put]
+text = "Remove from History only — put.gd"
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.removed_from_history_put_gd]
+text = "Removed from History. put.gd no longer tracks this file at its destination."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.removed_from_history_the_files]
+text = "Removed from History. The files stay where they were uploaded."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.revoke_share_link_put_gd]
+text = "Revoke share link — put.gd"
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.row_has_no_operation_to]
+text = "This row has no operation to package."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.rows_selected]
+text = "%{rows} selected"
+params = {rows = "string"}
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.save_a_copy_before_its]
+text = "Save a copy before using its path."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.save_diagnostics_is_offered_failed]
+text = "Save diagnostics is offered for failed, partial and interrupted uploads only."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.saving_diagnostics_upload]
+text = "Saving diagnostics for this upload…"
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.select_a_file_whose_deletion]
+text = "Select a file whose deletion is waiting for its destination's credentials."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.select_a_file_with_a]
+text = "Select a file with a loaded preview first."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.select_a_file_with_a_2]
+text = "Select a file with a failed preview first."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.select_an_album_with_more]
+text = "Select an album with more than five items first."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.select_at_least_one_row]
+text = "Select at least one row before opening its details."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.select_at_least_one_row_2]
+text = "Select at least one row first."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.select_items_that_can_go]
+text = "Select items that can go in an album first."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.select_one_more_rows_with]
+text = "Select one or more rows with stored links first."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.select_one_row_that_offers]
+text = "Select one row that offers Finish share link first."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.select_the_items_to_put]
+text = "Select the items to put in an album first."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.select_two_more_rows_with]
+text = "Select two or more rows with stored links first."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.select_two_more_rows_with_2]
+text = "Select two or more rows with confirmed uploads first."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.show_all_total_items]
+text = "Show all %{total} items"
+params = {total = "int"}
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.start_an_album_with_item]
+text = "Start an album with this item"
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.that_album_is_on_the]
+text = "That album is not on the History page shown; search or page to it first."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.that_item_isnt_an_album]
+text = "That item isn't an album."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.that_upload_is_on_the]
+text = "That upload is not on the History page shown; search or page to it first."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.the_pressed_row_must_be]
+text = "The pressed row must be one of the selected rows."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.those_uploads_had_already_finished]
+text = "Those uploads had already finished."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.unknown_history_action]
+text = "Unknown History action"
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.upload_state_is_locked_to]
+text = "Upload state is locked to Failed while Failed uploads is shown."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.wait_history_to_finish_filtering]
+text = "Wait for History to finish filtering."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.wait_the_items_to_be]
+text = "Wait for the items to be added to the album."
+context = "User text from src/ui/HistoryWindow.cpp."
+
+[history.window.revoke_confirm]
+text = "Revoke the share link for “%{name}” in %{destination}?\nThe link stops working. The file itself stays in %{destination}, and existing member access isn't changed."
+params = {name = "string", destination = "string"}
+context = "Revoke share link confirmation; destination is where the file is."
+
+[history.window.revoke_link_button]
+text = "Revoke link"
+context = "Button of the Revoke share link confirmation."
+
+[history.window.link_state]
+text = "Link: %{state}"
+params = {state = "string"}
+context = "Status after a share link change: its error message, or its state."
+
+[history.window.forgot_one]
+text = "Removed from History. The file stays where it was uploaded."
+context = "Notice after removing one record from History only."
+
+[history.window.forgot_some]
+text = "Removed %{count} of %{total} from History. The others have a deletion or link change in progress."
+params = {count = "int", total = "int"}
+context = "Notice when only some records could be removed from History."
+
+[history.window.deletion_includes]
+text = "This deletion includes %{count} files. Retrying or cancelling applies to all of them."
+params = {count = "int"}
+context = "Inspector note after a deletion's error: it covers several files; count is 2 or more."
+
+[history.window.forget_named]
+text = "Remove %{name} from History only"
+params = {name = "string"}
+context = "Accessible name of Remove from History only."
+
+[history.window.retry_deletion_of]
+text = "Retry deletion of %{name}"
+params = {name = "string"}
+context = "Accessible name of Retry deletion."
+
+[history.window.cancel_deletion_of]
+text = "Cancel deletion of %{name}"
+params = {name = "string"}
+context = "Accessible name of Cancel deletion."
+
+[history.window.unlock_for]
+text = "Unlock saved credentials for %{name}"
+params = {name = "string"}
+context = "Accessible name of Unlock saved credentials."
+
+[history.window.not_safely_deleted]
+text = "put.gd couldn’t safely delete it, so the file may still be at its destination."
+context = "Why a file may still be at its destination: put.gd couldn't delete it safely."
+
+[history.window.forget_confirm]
+text = "Remove %{name} from History only?\n%{why} put.gd will stop tracking it and won't be able to retry this deletion. Check the file at its destination yourself."
+params = {name = "string", why = "string"}
+context = "Remove from History only confirmation; why is a sentence about the file at its destination."
+
+[history.window.a_file]
+text = "a file"
+context = "Stands in for a file's name in a deletion note when it isn't known."
+
+[history.window.handed_over]
+text = "%{name} is handled by a newer deletion. Its History entry shows that one."
+params = {name = "string"}
+context = "Deletion note: a newer deletion of the same file took it over; name is quoted or history.window.a_file."
+
+[history.window.deleting_named]
+text = "Deleting %{name} from %{destination}…"
+params = {name = "string", destination = "string"}
+context = "Status while a file is deleted."
+
+[history.window.couldnt_delete]
+text = "Couldn't delete %{name} from %{destination}: %{reason}"
+params = {name = "string", destination = "string", reason = "string"}
+context = "Error: a file couldn't be deleted; reason is the destination's message."
+
+[history.window.couldnt_delete_state]
+text = "Couldn't delete %{name} from %{destination} (%{state})."
+params = {name = "string", destination = "string", state = "code"}
+context = "Error: a file couldn't be deleted; state is the deletion's state code."
+
+[history.window.deleting]
+text = "Deleting from destination…"
+context = "Status while a deletion runs."
+
+[history.window.deleted_one]
+text = "Deleted %{name} from %{destination}."
+params = {name = "string", destination = "string"}
+context = "Notice after a file was deleted."
+
+[history.window.deleted_many]
+text = "Deleted %{count} files from their destinations."
+params = {count = "int"}
+context = "Notice after files were deleted; count is 2 or more."
+
+[history.window.pages_for_query]
+one = "History has 1 page for this query."
+other = "History has %{count} pages for this query."
+count = "count"
+params = {count = "int"}
+context = "Agent error: the History page asked for doesn't exist."
+
+[history.window.diagnostics_saved_local]
+text = "Diagnostics saved to %{path}. Nothing was uploaded."
+params = {path = "path"}
+context = "Notice after History saved a diagnostics package."
+
+[history.window.forget_key_button]
+text = "Forget key"
+context = "Button of the Forget key confirmation."
+
+[history.window.left_out_item]
+text = "%{name}: %{reason}"
+params = {name = "string", reason = "string"}
+context = "Why an item didn't go in the album: its name and the reason, a sentence."
+
+[history.window.more_left_out]
+text = "%{count} more can't go in an album."
+params = {count = "int"}
+context = "After the first three left-out items: how many more."
+
+[history.window.over_limit]
+one = "Albums hold 50 items. 1 wasn't added."
+other = "Albums hold 50 items. %{count} weren't added."
+count = "count"
+params = {count = "int"}
+context = "Album notice: items past the 50-item limit."
