@@ -738,7 +738,7 @@ skipped or failed upload still answers successfully with `path`, plus
   (changing the settings, or entering new credentials and pressing Test connection,
   clears it), and its **Test connection**
   must pass now with the credentials already loaded. An S3 Test connection writes
-  and removes a small test object, as in Settings. A passing check is reused for 10
+  and removes a small test object, as on the destination's page. A passing check is reused for 10
   minutes while the settings revision stays the same, so the dialog's check and the
   upload test the destination once.
 - **Upload:** through the normal operation pipeline as one item of an internal
@@ -774,7 +774,7 @@ The reply adds `upload` (`profileId`, `label`, `provider`, `publicLink`,
 | Code | Meaning |
 | --- | --- |
 | `diagnostics_no_destination` | No action uploads anywhere; the package is local only |
-| `diagnostics_destination_failing` | The last upload to this destination failed with a credential or configuration error (`details.lastError`, `details.operationId`); fix it in Settings first |
+| `diagnostics_destination_failing` | The last upload to this destination failed with a credential or configuration error (`details.lastError`, `details.operationId`); fix it in Destinations first |
 | `diagnostics_destination_unavailable` | Test connection failed (`details.error`) |
 | `diagnostics_destination_unsuitable` | The destination is Catbox with anonymous uploads, whose files can't be deleted (`details.profileId`); choose another destination, or switch it to uploads with the userhash |
 | `diagnostics_link_unavailable` | Uploaded, but the destination gives it no link (an S3 profile without a public URL) |
@@ -902,12 +902,12 @@ operation, item, deletion, link change or setup IDs, and its next steps as butto
 | Unlock saved credentials | `history.unlockCredentials` for the item's original destination (the keyring may prompt), or `setup.unlockCredentials` for the destination. Offered only when the credentials aren't loaded (`credential_setup_required`, or the keyring didn't answer or refused access), never for a key the destination refused (`s3_permission_denied`, `credential_invalid` …), which offers Open destination settings |
 | Open destination settings | opens Destinations on that destination |
 | Retry deletion, Retry upload, Retry local copy, Copy again, Test connection again | `delete.retry`, `operation.retry`, `operation.retryLocalSave`, `operation.copy` or `setup.testDestination`; offered only for a failed outcome, never for a refused call, whose repeat could do something else (a refused share-only retry is not an upload retry) |
-| Remove from History only | offered for `destination_removed` while the item is in History. Opens History's deletion dialog for the file from a new `delete.prepare`, so it says the same and refuses the same: no button while an earlier deletion may have reached the destination or a link change hasn't finished, and none when the destination is in Settings again (`destination_not_removed`). Its button runs `history.forget`; the file stays where it was uploaded |
+| Remove from History only | offered for `destination_removed` while the item is in History. Opens History's deletion dialog for the file from a new `delete.prepare`, so it says the same and refuses the same: no button while an earlier deletion may have reached the destination or a link change hasn't finished, and none when the destination is in Destinations again (`destination_not_removed`). Its button runs `history.forget`; the file stays where it was uploaded |
 | Show in History | opens History with the item selected |
 | Save diagnostics for this operation | a local package for that operation |
 
 A resolved entry keeps Show in History and Save diagnostics, not the steps that would
-fix it. An entry whose destination was removed from Settings (`destination_removed`)
+fix it. An entry whose destination was removed from Destinations (`destination_removed`)
 offers neither Unlock, Open destination settings nor Retry, and offers Remove from
 History only. **Technical details** shows the entry as recorded, with **Copy details**.
 

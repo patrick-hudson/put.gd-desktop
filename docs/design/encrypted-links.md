@@ -592,7 +592,7 @@ capabilities JSON gives them as `encryptedLinks` (true when `encryptUnavailable`
 
 Every destination that can encrypt still needs a passed Test check, with an https link, before
 its first encrypted upload. Where a destination can never encrypt (Dropbox, Google Drive, Nextcloud, Proton Drive, Catbox,
-Litterbox, SFTP without a Link address), put.gd offers nothing about it (#2145): Settings shows no **Encrypted
+Litterbox, SFTP without a Link address), put.gd offers nothing about it (#2145): its page in Destinations shows no **Encrypted
 links** card (it reads each type's `encryptUnavailable` from the resident's `capabilities`), the editor and recording review show no **Encrypt** toggle, and the tray shows no
 **Capture region (encrypted)**. File managers hide **Upload encrypted with put.gd** where they
 can (#2136; the user guide lists the ones that keep it). The one exception is a mode still on
@@ -606,7 +606,7 @@ when its Link address is cleared. A request that asks to encrypt on any of them 
 
 A destination's default is its profile's `encrypt` key, `{mode, passphraseCredentials}`, with
 `mode` `off` (also when absent), `on` or `passphrase`
-([configuration](configuration.md#encrypted-links-setting)). Settings → Destinations shows it as
+([configuration](configuration.md#encrypted-links-setting)). The destination's page in Destinations shows it as
 **Encrypted links**: **Off**, **On** or **On with a passphrase**, on every destination that can
 encrypt. On one that can't, the card isn't there (#2145); an SFTP destination's card appears as
 soon as a **Link address** is typed in the form and goes when it is cleared. A mode still on
@@ -621,7 +621,7 @@ store, stays typed when it is refused, and is cleared with the other typed secre
 Settings closes. Saving a destination whose **Encrypted links** mode didn't change leaves its
 `encrypt` object exactly as saved, `passphraseCredentials` included. Agents drive it with
 `ui.encryptedLinks` (MCP `drive_encrypted_links`): `inspect`, `mode`, `unlock`, `test` and `show`. Its `available` says
-whether encryption can be turned on there, `shown` whether Settings shows the card (false where
+whether encryption can be turned on there, `shown` whether the destination's page shows the card (false where
 the destination can never encrypt and its mode is off, with `reason` saying why), `modeEnabled` whether the choice can change and
 `saved` whether the file has the mode shown, with nothing for this
 destination still waiting to save. `mode` answers only once the file has the new
@@ -638,7 +638,7 @@ Nextcloud, SFTP without a Link address) has no card and no toggle at all (#2145)
 could only ever say no. The exception is a mode still on there, which keeps both so **Off** stays
 reachable.
 
-- **Settings.** Under the choice, the **Encrypted links** card says what **On** needs and why,
+- **Destinations.** Under the choice, the destination's **Encrypted links** card says what **On** needs and why,
   and shows its own **Test upload and link**, which starts the destination's own test as the
   header button does. While it runs the card says "Testing upload, link and how put.gd's links
   open…". The check proves put.gd's viewer pages, plain or encrypted, which encrypted links and
@@ -657,7 +657,7 @@ reachable.
   `ui.encryptedLinks` answers the card's words as `reason` and drives its button with `test`.
 - **Per upload.** `OperationService::encryptOptions` words the reason for the editor, recording
   review and the upload's own failure. It names the destination and points at **Test upload and
-  link** in Settings → Destinations, with the check's reason when it failed.
+  link** in Destinations → *destination name*, with the check's reason when it failed.
 - **Requests.** An otherwise eligible `upload.files` with `encrypt.enabled: true` (`putgd-cli
   upload --encrypt`) or `action.invoke` with `encrypt: true`, whose destination can encrypt but
   hasn't passed the encrypted-page check, is refused with `encrypt_check_required` before
@@ -669,7 +669,7 @@ reachable.
   item, so **Retry upload** works once the check passes.
 - **Tray.** **Capture region (encrypted)** stays where it is. It shows when the region's
   destination can encrypt, and also when that destination encrypts by default but its check
-  no longer passes. Selecting it then opens Settings at that destination's **Encrypted links**
+  no longer passes. Selecting it then opens Destinations at that destination's **Encrypted links**
   card (the UI's `encryptedLinks:<profileId>` view), with **Test upload and link** focused, and
   captures nothing. No new tray row and no dialog. `ui.encryptedLinks` `show` opens the same
   `encryptedLinks:<profileId>` target for agents. All of this is for destinations that can
@@ -684,7 +684,7 @@ reachable.
 
 The passphrase is kept like any other secret, in its own keychain entry or for this session
 only, never in `config.json` ([credentials](credentials.md)). `setup.storeEncryptPassphrase`
-saves it from Settings, `setup.unlockEncryptPassphrase` reads it, and the startup credential read
+saves it from the destination's page, `setup.unlockEncryptPassphrase` reads it, and the startup credential read
 loads a saved one. The startup read starts one job for every saved entry, even past the cap
 of 32 setup jobs at once. The two run one at a time per destination and take the passphrase
 entry's keychain lock. A passphrase reference shared with any other keychain entry, a

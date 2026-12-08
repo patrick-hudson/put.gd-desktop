@@ -22,7 +22,7 @@ hides](#when-the-encrypted-entry-hides), #2136).
 files…** beside it shows exactly where this encrypted entry shows
 (`OperationService::encryptedEntryState()`) and is refused or redirected the same way
 (`OperationService::uploadFilesView`): no destination the route can take means no chooser opens, and
-with none set up Settings opens on Destinations, as for this entry; a required check opens the
+with none set up the Destinations tab opens, as for this entry; a required check opens the
 destination's **Encrypted links** card instead of the chooser. The bar, the
 tray and the file managers can never disagree. Folders aren't offered there; the chooser picks files.
 
@@ -362,8 +362,8 @@ with the operation, so a retry or a restarted resident uses the same one:
 1. the capture default destination (**Settings → Save & share → Capture output**)
    when it is an upload with a destination;
 2. otherwise the only destination, when there is exactly one;
-3. otherwise the request is refused with `destination_required` and Settings
-   opens on Destinations.
+3. otherwise the request is refused with `destination_required` and the
+   Destinations tab opens.
 
 Sharing follows the capture default's setting (destination default, share
 link or private). Keep a local copy still applies. Links are copied as for a

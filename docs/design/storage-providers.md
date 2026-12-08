@@ -147,7 +147,7 @@ Per provider:
 | Proton Drive | "Proton Drive already encrypts files end to end." | False |
 | Catbox, Litterbox | "Catbox serves HTML files as plain text, so an encrypted page can't open there." (or Litterbox) | False |
 
-A non-empty `encryptUnavailable` also hides the ways to ask for encryption (#2145): Settings'
+A non-empty `encryptUnavailable` also hides the ways to ask for encryption (#2145): a destination page's
 **Encrypted links** card (`EncryptedLinksPanel` reads each type's `encryptUnavailable` from the
 `capabilities` the resident reports, `diagnostics.capabilities.providers`, and names the known
 types itself only before that report arrives; SFTP's answer depends on its Link address), the editor's and recording review's **Encrypt** toggle and the tray's **Capture
@@ -241,7 +241,7 @@ those rules, and every surface that offers an upload asks the same function:
 
 The shared destination check in `FileUploads` (`src/app/FileUploads.h`) builds on it:
 
-- `eligibleDestinations(settings, providers, policy, files, except)` lists, in Settings' order,
+- `eligibleDestinations(settings, providers, policy, files, except)` lists, in the Destinations tab's order,
   every saved destination but `except` that this upload could use at all (its provider is in this
   build, its settings are valid, it uploads privately when the route does, and it can encrypt and
   passed its encrypted-page check when the upload is encrypted) and that takes every one of the
@@ -337,8 +337,7 @@ most once per connection. The key path is cut to its first 100 bytes, as OpenSSH
 it; when two configured key files share those 100 bytes the prompt can't name one, nothing is
 answered, and the error says so. A ProxyJump hop's password prompt, a server's keyboard-interactive
 text or a PIN prompt gets nothing. A touch notice is recorded (`touched` in the error details)
-and sent to the resident as a `notice` event; during Test it becomes the setup job's event and
-Settings shows "Touch your security key". When sign-in ends, either way, the socket and its
+and sent to the resident as a `notice` event; during Test it becomes the setup job's event and the destination's page shows "Touch your security key". When sign-in ends, either way, the socket and its
 directory are removed and the worker wipes both secrets (an upload keeps them until the request
 ends, for the cleanup reconnect below); the request's own credential fields are
 taken out of it as it arrives and dropped once read. Only requests that sign in carry the

@@ -11,8 +11,8 @@ the items, puts them in order, adds a caption to any of them and an optional tit
 one page that shows them all, in that order, with their captions. The link is plain or encrypted, like
 any other upload. The page is put.gd's own recipient viewer
 ([encrypted links](encrypted-links.md#the-viewer-page)), so there is still no put.gd server and no
-account. A titled, captioned album is also a step guide ("1. Open Settings", "2. Choose
-Destinations", …).
+account. A titled, captioned album is also a step guide ("1. Open Destinations", "2. Choose
+your bucket", …).
 
 **Naming.** People see the feature as an **album** everywhere: the action bar, the tray, History, the
 **Album** window, notifications, resident messages and the CLI and MCP help prose. The draft is the
@@ -90,9 +90,9 @@ The encrypted container format stays **version 1, unchanged**
 
 ```json
 {"v":1,"title":"Reset a destination","items":[
-  {"name":"settings.png","type":"image/png","size":182311,"caption":"Open Settings → Destinations."},
+  {"name":"settings.png","type":"image/png","size":182311,"caption":"Open Destinations."},
   {"name":"menu.png","type":"image/png","size":90112,"caption":""},
-  {"name":"clip.webm","type":"video/webm","size":4120331,"caption":"Then select Forget."}]}
+  {"name":"clip.webm","type":"video/webm","size":4120331,"caption":"Then select Remove destination."}]}
 ```
 
 | Manifest field | Rule |
@@ -443,7 +443,7 @@ A **live page** is a page whose bytes may still be at its destination: its uploa
 (custom uploader Retry) or partial copies put.gd can't account for, even after its known copy was
 removed. `HistoryService::livePages` scans the pages by keyset, so a record removed during the scan
 never hides another. Each live page has `state` (`uploaded`, `unknown` or `partial`), `deletable` (its
-upload is `uploaded`, its destination is still in Settings, no deletion of it is running or saved for
+upload is `uploaded`, its destination is still in Destinations, no deletion of it is running or saved for
 Retry deletion, and its receipt can be deleted safely), its destination's label, and `note`
 `secondCopy` when there may be a copy put.gd can't delete.
 
@@ -794,9 +794,9 @@ entry.
 | "Adding 4 images…" | An add of images from this computer has taken more than 400 ms and hasn't answered | — |
 | "Added 3 items (7 total)." + **Replace the earlier 4** / "2 left out: …" / "Albums hold 50 items. …" | After an add, until the next change | — |
 
-**Open Destinations** opens Settings at that destination's **Encrypted links** card, focused on
+**Open Destinations** opens Destinations at that destination's **Encrypted links** card, focused on
 **Test upload and link** or the passphrase; with no destination that can show an album it opens
-Settings → Destinations. The composer follows the check and the passphrase live.
+the Destinations tab. The composer follows the check and the passphrase live.
 
 **Destination and Encrypt defaults.** **To** starts on the draft's own destination when it has one,
 else on the capture default when its type can show albums, even when its check hasn't passed (Share

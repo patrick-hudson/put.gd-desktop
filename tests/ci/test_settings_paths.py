@@ -38,8 +38,9 @@ MOVED_WORDS = re.compile(r'destination|sharing|share link|after uploading|local 
 # arrow or > entities, bold or code Markdown or a line break between the parts. A bare hyphen is a
 # file name (settings-destinations.png), not a path.
 DESTINATIONS_RE = re.compile(r'\bSettings[*`]*\s*(?:→|->|&rarr;|&#8594;|&#x2192;|&gt;|>|›|/|\\u2192|\s[-–—]\s)\s*[*`]*\s*Destinations\b')
-# Where in-app strings live (#2420). Tests keep fixed encryption vectors with old captions.
-DESTINATIONS_SCANNED = ('src',)
+# Where in-app strings and documentation live (#2420). Tests keep fixed encryption vectors with
+# old captions.
+DESTINATIONS_SCANNED = ('src', 'docs', 'README.md')
 
 
 def destination_paths(text):

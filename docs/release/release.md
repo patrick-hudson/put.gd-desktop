@@ -544,7 +544,7 @@ passing it explicitly empty (`""`) disables built-in OAuth and scrubs the header
 key nor the generated header enters `CMakeCache.txt`, `compile_commands.json`, `build.ninja`,
 `CPackConfig.cmake`, `ccache`, split `.debug` files, Arch `.BUILDINFO`, or source archives. Builds
 configured with `PUTGD_DROPBOX_APP_KEY` empty (`PUTGD_DROPBOX_HAS_BUILTIN_OAUTH=0`, including fork
-PRs and curated source-archive rebuilds) accept a user-provided Dropbox App key in Settings.
+PRs and curated source-archive rebuilds) accept a user-provided Dropbox App key on the destination's page in Destinations.
 Neither `putgd` nor `putgd-ui` links `Qt6::Network` or `OpenSSL::Crypto` for Dropbox, adding no
 new third-party dependency.
 
@@ -573,7 +573,7 @@ Neither the secret nor the generated header enters `CMakeCache.txt`, `compile_co
 `build.ninja`, `CPackConfig.cmake`, `ccache`, split `.debug` files, Arch `.BUILDINFO`, or
 source archives. Builds configured with both environment variables empty
 (`PUTGD_GDRIVE_HAS_BUILTIN_OAUTH=0`, including fork PRs and curated source-archive rebuilds)
-accept user-provided Desktop OAuth client JSON in Settings. Neither `putgd` nor `putgd-ui`
+accept user-provided Desktop OAuth client JSON on the destination's page in Destinations. Neither `putgd` nor `putgd-ui`
 links `Qt6::Network` or `OpenSSL::Crypto` for Google Drive, adding no new third-party
 dependency.
 

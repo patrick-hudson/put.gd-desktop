@@ -74,7 +74,7 @@ not an app password, or already revoked) gives `revoked` false with no error, so
 signed out; after the Server's origin changed, the binding check stops the old app password
 from being sent to revoke it, so users sign out first and remove leftovers under Devices &
 sessions; a keychain entry not read yet is read first so
-it can be revoked. Removing a Nextcloud destination in Settings waits for that sign-out and says
+it can be revoked. Removing a Nextcloud destination in Destinations waits for that sign-out and says
 when the server didn't confirm the revocation, then removes it. Sign-in and sign-out run one at a
 time per destination. A sign-in that finishes after it was cancelled, after the destination was
 removed or changed its server, or whose account lookup or keychain save fails, revokes the new
@@ -100,7 +100,7 @@ checks the bound origin against the destination and answers `credential_setup_re
 (`details.reason` `binding`) without sending anything when it differs. The account ID can only
 be checked after the authenticated `/ocs/v2.php/cloud/user` request: a mismatch there answers
 `credential_setup_required` and stops that operation before its next request. An app password made by hand is entered in
-Settings (Use an app password instead) or through the session socket; `putgd-cli` and the MCP
+Destinations (Use an app password instead) or through the session socket; `putgd-cli` and the MCP
 helper never carry it, as for every service.
 
 A custom HTTP uploader (#1361) stores named values instead of a key pair: one entry
@@ -160,7 +160,7 @@ the password and the key passphrase at most once each, answering ssh's own exact
 ([storage providers](storage-providers.md#sftp)): never ssh's command line or environment. The
 worker wipes both once sign-in ends, except that an upload keeps them until the request ends,
 since cleaning up a cancelled upload may need a new connection. A keychain-mode SFTP destination whose entry isn't loaded still connects,
-with the agent and key files. Switching it to the keychain in Settings fills an empty Reference with `putgd/<profile id>`
+with the agent and key files. Switching it to the keychain in Destinations fills an empty Reference with `putgd/<profile id>`
 (`putgd/sftp/<profile id>` if Reference is still empty when it is saved); a new SFTP
 destination starts in session mode, so startup unlock never asks the keychain about one that
 has nothing stored.
@@ -223,7 +223,7 @@ its private standard-input request and are scrubbed with `OPENSSL_cleanse` befor
 A Catbox destination (`catbox`) stores one optional named value, `userhash`, in
 `CredentialStore` (keychain default `putgd/catbox/<profile id>`, or session memory). It is checked
 as 8 to 128 letters and digits (`catbox::validUserhash`), and an empty value clears it
-(**Clear** in Settings). Settings stores it only on **Save to keychain** or **Use for this
+(**Clear** on the destination's page). The page stores it only on **Save to keychain** or **Use for this
 session**, keeps the typed text masked and never in settings or view state, and `ui.catboxDestination`
 carries no userhash. `setup.credentialHint` reports only whether it is stored. It reaches
 `putgd-catbox-worker` only in the request line on standard input, only when the destination uploads
