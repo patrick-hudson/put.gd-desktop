@@ -1076,7 +1076,8 @@ void testStaticPanes() {
   // each frame (none in the first and the last), and then only the side panes
   // are judged.
   const auto run = [&](const PaneWindow& win, const char* what, const std::vector<int>& pos, Limits limits,
-                       size_t badgeFrom = SIZE_MAX, const std::vector<PaneWindow::Status>* status = nullptr) {
+                       size_t badgeFrom = SIZE_MAX, const std::vector<PaneWindow::Status>* status = nullptr,
+                       bool firstJoin = false) {
     const Image expected = win.expected(win.frame(win.end(), badgeFrom != SIZE_MAX));
     Played r;
     MemoryCanvas canvas(PaneWindow::W);
@@ -1110,11 +1111,26 @@ void testStaticPanes() {
           std::memcpy(&v, &r.image[(size_t(y) * r.width + x) * 4], 4);
           z.bad += (v & 0xFFFFFF) != (expected.at(x, y) & 0xFFFFFF);
         }
+    // The image's rows where the first screen shows the input bar and the
+    // window's edge under it, a block either way, in the messages' columns
+    // (but the page's first cell beside the left pane, a known limit): the
+    // messages there, not that screen's bar (#2458).
+    long long joinBad = 0;
+    for (int y = PaneWindow::B - 8; y < std::min<long long>({rows, (long long)expected.h, PaneWindow::V + 8}); ++y)
+      for (int x = 200; x < 768; ++x) {
+        uint32_t v;
+        std::memcpy(&v, &r.image[(size_t(y) * r.width + x) * 4], 4);
+        joinBad += (v & 0xFFFFFF) != (expected.at(x, y) & 0xFFFFFF);
+      }
     std::string detail = counts(r) + fmt(", %d wrong%s, %lld rows (want %d); pixels that differ:", r.wrong, r.firstWrong.c_str(), rows, expected.h);
     for (const Zone& z : zones) detail += fmt(" %s %lld,", z.name, z.bad);
     detail.pop_back();
     report(fmt("three panes, %s: both side panes exact to their borders, top and foot once", what),
            r.wrong == 0 && rows == expected.h && zones[0].bad == 0 && zones[4].bad == 0, detail);
+    if (firstJoin)
+      report(fmt("three panes, %s: the first screen's input bar is not drawn again under it", what),
+             r.wrong == 0 && rows == expected.h && joinBad == 0,
+             detail + fmt("; under the first screen, rows %d to %d: %lld", PaneWindow::B - 8, PaneWindow::V + 7, joinBad));
     if (status) return;
     report(fmt("three panes, %s: the page beside them within its known limits", what),
            r.wrong == 0 && rows == expected.h && zones[1].bad <= limits.left && zones[2].bad <= limits.messages &&
@@ -1131,6 +1147,42 @@ void testStaticPanes() {
     while (slowing.back() < end) slowing.push_back(std::min(end, slowing.back() + rng.range(1, 3)));
     run(win, "wheel steps", steps(0, end, [&] { return rng.range(60, 160); }), {0, 0, 0});
     run(win, "a person's scrolling, slowing at the end", slowing, {0, 0, 0});
+    // Wheel notches drawn eased, as a browser's smooth scroll draws them
+    // (about 100 rows in 7 to 12 frames, a row or two a frame at both ends,
+    // the page at rest for a few frames between notches), all the way down;
+    // and the same with a crawl of 1 to 3 rows a frame over the last 600
+    // rows. The input bar under the page is pinned at the bottom: the first
+    // screen's picture of it is never drawn below the first screen, over the
+    // messages (#2458). Known limits: the first page cell beside the left
+    // pane, as above, and the topic bar's lower edge caught over the page's
+    // first rows where the notches start a row at a time.
+    for (int seed = 1; seed <= 4; ++seed) {
+      Rng ease(uint64_t(4000 + seed));
+      const auto notch = [&](std::vector<int>& pos, int limit) {
+        const int frames = ease.range(7, 12), total = ease.range(90, 110);
+        int done = 0;
+        for (int i = 0; i < frames && pos.back() < limit; ++i) {
+          const double t = double(i + 1) / frames;
+          const int to = int(total * t * t * (3 - 2 * t) + 0.5);
+          const int step = std::max(1, to - done);
+          done += step;
+          pos.push_back(std::min(limit, pos.back() + step));
+        }
+        for (int still = ease.range(0, 4); still > 0; --still) pos.push_back(pos.back());
+      };
+      std::vector<int> eased{0};
+      for (int still = ease.range(2, 6); still > 0; --still) eased.push_back(0);
+      while (eased.back() < end) notch(eased, end);
+      run(win, fmt("eased wheel notches, seed %d", seed).c_str(), eased, {710, 1700, 0}, SIZE_MAX, nullptr, true);
+      std::vector<int> crawl{0};
+      for (int still = ease.range(2, 6); still > 0; --still) crawl.push_back(0);
+      while (crawl.back() < end - 600) notch(crawl, end - 600);
+      while (crawl.back() < end) {
+        crawl.push_back(std::min(end, crawl.back() + ease.range(1, 3)));
+        if (ease.range(0, 3) == 0) crawl.push_back(crawl.back());
+      }
+      run(win, fmt("eased wheel notches, then a crawl, seed %d", seed).c_str(), crawl, {710, 1700, 0}, SIZE_MAX, nullptr, true);
+    }
     run(win, "from the end up, wheel steps", steps(end, 0, [&] { return rng.range(60, 160); }), {530, 1060, 0});
     // The page rests halfway down, and while it rests a mark appears on the
     // widget at the left pane's foot: the foot is drawn as the last screen

@@ -6166,6 +6166,13 @@ TrackTotals ScrollTracker::finish() {
       }
     }
   }
+  // The screen's first and last block rows the page moved through (pageRows_,
+  // as known now). Under the last one the first screen shows what is under
+  // the page (an input bar, the window's edge), and above the first one the
+  // last screen shows what is over it.
+  int pageRow0 = 0, pageRow1 = R - 1;
+  while (pageRow0 < R && !pageRows_[size_t(pageRow0)]) ++pageRow0;
+  while (pageRow1 >= 0 && !pageRows_[size_t(pageRow1)]) --pageRow1;
   // Per block of the first and the last screen, the pinned group drawn there.
   std::vector<int> drawnTop(size_t(R) * C, -1), drawnBottom(size_t(R) * C, -1);
   auto overlay = [&](const FrameCopy& copy, bool topSide) {
@@ -6181,9 +6188,19 @@ TrackTotals ScrollTracker::finish() {
           }
           // The copy's row that shows this row of the thing.
           const int y = r * BR + k + shiftOf[size_t(g)];
+          // A box's cells that are none of its group's parts are not taken
+          // from beyond the page, where the screen shows what is pinned at
+          // the other end: the first screen's input bar is at the image's
+          // end, not under the first screen (#2458). Nor from the page's own
+          // first or last block row, which such a bar shares with it.
+          const int yr = std::min(std::max(y, 0) / BR, R - 1);
+          const bool beyond =
+              pageRow0 <= pageRow1 && (topSide ? pageRow1 < R - 1 && yr >= pageRow1 : pageRow0 > 0 && yr <= pageRow0);
           const auto take = [&](int cc) {
-            return boxOf[size_t(r) * C + cc] == g && y >= 0 && y < height_ &&
-                   copy.tag[size_t(std::min(y / BR, R - 1)) * C + cc] == copy.serial;
+            if (boxOf[size_t(r) * C + cc] != g || y < 0 || y >= height_ || copy.tag[size_t(yr) * C + cc] != copy.serial)
+              return false;
+            const int l = label[size_t(r) * C + cc];
+            return !beyond || (l >= 0 && find(l) == g);
           };
           if (!take(c)) {
             ++c;
@@ -6304,10 +6321,7 @@ TrackTotals ScrollTracker::finish() {
   // title bar, an input bar, the window's edge), wherever the copy holds it:
   // kept whole (the first screen), as a row beyond the page (keepCopy), or as
   // a block held back. Those rows were left to the plain fill, which drew the
-  // bar above them on.
-  int pageRow0 = 0, pageRow1 = R - 1;
-  while (pageRow0 < R && !pageRows_[size_t(pageRow0)]) ++pageRow0;
-  while (pageRow1 >= 0 && !pageRows_[size_t(pageRow1)]) --pageRow1;
+  // bar above them on. (pageRow0 and pageRow1, above.)
   // Not a part of the page that changes in place (a video at the page's top
   // is never proved to move either): it is in the image from one frame, and
   // a second frame's pixels beside them would show two pictures of it.
