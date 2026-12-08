@@ -674,9 +674,12 @@ void OperationService::admitImported(Operation op,std::shared_ptr<std::atomic_bo
    if(whole.error)return QJsonObject{{"limits",whole.error.toJson()}};
    // What the whole selection leaves out for the Largest file limit is left out of both parts too.
    for(const auto& value:whole.skipped){
-    const auto entry=value.toObject();const int index=int(paths.indexOf(entry.value("path").toString()));if(index<0)continue;
-    for(auto* list:{&kept,&moved})for(qsizetype at=list->size()-1;at>=0;--at)if(list->at(at).toInt()==index)list->removeAt(at);
-    auto left=entry;left.remove("path");left["index"]=index;left["name"]=items.value(index).first;leftOut.append(left);
+    // Every place the list names that path: a copied list can name a file twice.
+    const auto entry=value.toObject();const auto path=entry.value("path").toString();
+    for(auto* list:{&kept,&moved})for(qsizetype at=list->size()-1;at>=0;--at){
+     const int index=list->at(at).toInt();if(paths.value(index)!=path)continue;
+     list->removeAt(at);auto left=entry;left.remove("path");left["index"]=index;left["name"]=items.value(index).first;leftOut.append(left);
+    }
    }
    if(kept.isEmpty()&&moved.isEmpty())return QJsonObject{{"limits",Error{leftOut.first().toObject().value("code").toString(),leftOut.first().toObject().value("message").toString(),{}}.toJson()}};
   }
