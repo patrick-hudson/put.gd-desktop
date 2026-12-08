@@ -135,7 +135,9 @@ private:
             error = {};
             auto session = openWith(candidates.at(i), visible, allowList, persistent, error);
             if (session || cancelled.load()) return session;
-            static const QStringList startup{"imgur_browser_failed", "imgur_browser_timeout", "imgur_browser_closed"};
+            // A browser that never answered: with a throwaway profile "busy" can only mean the browser itself.
+            QStringList startup{"imgur_browser_failed", "imgur_browser_timeout", "imgur_browser_closed"};
+            if (!persistent) startup.append(QStringLiteral("imgur_browser_profile_busy"));
             if (!startup.contains(error.code) || i + 1 == candidates.size()) return {};
             std::unique_ptr<Session> none;
             finish(none);

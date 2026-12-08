@@ -123,7 +123,10 @@ private slots:
         defaults("config/kde-mimeapps.list", "vendor-browser.desktop");
         QCOMPARE(imgur::defaultBrowser(env)->desktopId, QString("vendor-browser.desktop"));
         QCOMPARE(imgur::detect(env).value(0).path, firefox);
-        file("data/applications/unset.desktop", "[Desktop Entry]\nType=Application\nName=Unset\nExec=env -u MOZ_ENABLE_WAYLAND firefox %u\n");
+        file("data/applications/vendor-name/web.desktop", "[Desktop Entry]\nType=Application\nName=Dashed\nExec=firefox %u\n");
+        defaults("config/kde-mimeapps.list", "vendor-name-web.desktop");
+        QCOMPARE(imgur::defaultBrowser(env)->name, QString("Dashed"));
+                file("data/applications/unset.desktop", "[Desktop Entry]\nType=Application\nName=Unset\nExec=env -u MOZ_ENABLE_WAYLAND firefox %u\n");
         defaults("config/kde-mimeapps.list", "unset.desktop");
         QCOMPARE(imgur::detect(env).value(0).path, firefox);
         QVERIFY(imgur::detect(env).value(0).isDefault);

@@ -504,22 +504,23 @@ QHash<QString, QString> keyfileGroup(const QString& path, const QString& group) 
     }
     return out;
 }
+// The file a desktop ID names under one applications/ folder: each "-" may stand for a subfolder, and a
+// subfolder's own name may contain "-" too (applications/vendor-name/browser.desktop is
+// vendor-name-browser.desktop), so every split is tried.
+QString desktopFileUnder(const QString& folder, const QString& rest, int depth = 0) {
+    if (const auto path = folder + "/" + rest; QFileInfo(path).isFile()) return path;
+    if (depth > 8) return {};
+    for (int dash = rest.indexOf(QLatin1Char('-')); dash > 0; dash = rest.indexOf(QLatin1Char('-'), dash + 1))
+        if (const auto sub = folder + "/" + rest.left(dash); QFileInfo(sub).isDir())
+            if (auto found = desktopFileUnder(sub, rest.mid(dash + 1), depth + 1); !found.isEmpty()) return found;
+    return {};
+}
 QString desktopFile(const QString& desktopId, const QProcessEnvironment& env) {
-    // A desktop ID names a file under applications/, a "-" standing for a subfolder
-    // (vendor-firefox.desktop is applications/vendor/firefox.desktop); the first data root that has it wins.
+    // The first data root that has the ID wins.
     QStringList roots{dataHome(env)};
     roots += dirsOf(env, "XDG_DATA_DIRS", QStringLiteral("/usr/local/share:/usr/share"));
-    for (const auto& root : roots) {
-        QString rest = desktopId, prefix = root + "/applications";
-        while (true) {
-            if (const auto path = prefix + "/" + rest; QFileInfo(path).isFile()) return path;
-            const auto dash = rest.indexOf(QLatin1Char('-'));
-            if (dash <= 0) break;
-            prefix += "/" + rest.left(dash);
-            rest = rest.mid(dash + 1);
-            if (!QFileInfo(prefix).isDir()) break;
-        }
-    }
+    for (const auto& root : roots)
+        if (auto found = desktopFileUnder(root + "/applications", desktopId); !found.isEmpty()) return found;
     return {};
 }
 // The program a .desktop Exec line starts, past `env`, its options and VAR=value words.
