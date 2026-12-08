@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "materialsReady": true,
   "distributionReady": true,
-  "published": false,
+  "published": true,
   "distributionRequirement": "Retain public availability of this current corresponding-source transport and deliver the current application source and catalog beside installers. Earlier SDK/Crypto/Bun transports remain historical.",
   "helperSha256": "148d4c6234bb26cd7b3173a03120aa45ae160781d8439d011a930e170187183b",
   "sourcePins": {
@@ -97,7 +97,10 @@
   },
   "publication": {
     "releaseUrl": "https://github.com/patrick-hudson/put.gd-desktop/releases/tag/proton-sources-0.25.0-crypto2.2.0-bun1.4.5",
-    "scope": "SDK 0.25.0/Crypto 2.2.0/OpenPGP 6.3.1/Bun 1.4.5 corresponding-source delivery. Native and desktop/resource acceptance are independently recorded by the current application catalog."
+    "scope": "SDK 0.25.0/Crypto 2.2.0/OpenPGP 6.3.1/Bun 1.4.5 corresponding-source delivery. Native and desktop/resource acceptance are independently recorded by the current application catalog.",
+    "verificationReceipt": "tools/proton/native_relink/evidence/source-publication-sdk025.json",
+    "verificationReceiptSha256": "242d8c94d2c4a7eb464a1782cbb21e1f13f5e74b327227c79dfd261756a6fef0",
+    "sourceTagCommit": "4f24efb180911f8a55fae0578c0ea72bc188366e"
   },
   "applicationSourceOverlay": {
     "required": true,

@@ -40,6 +40,15 @@ Crypto stays at **2.2.0**, OpenPGP at **6.3.1** and Bun at **1.4.5**.
   The lab profile's existing `proton_lab.py check` passed before and after, and
   the Proton lock was released cleanly. No session material or capability URL
   was printed or retained.
+- **Corresponding-source publication.** The transport is published as the
+  prerelease
+  [proton-sources-0.25.0-crypto2.2.0-bun1.4.5](https://github.com/patrick-hudson/put.gd-desktop/releases/tag/proton-sources-0.25.0-crypto2.2.0-bun1.4.5)
+  (never Latest, targeting `4f24efb180911f8a55fae0578c0ea72bc188366e`) via
+  `tools/releases/publish_proton_sources.py`. Downloaded again on d69 through
+  its public URLs by `tools/releases/proton_sources.py`, both parts, the
+  combined archive (SHA-256 `f2e7839b…a9d9`) and all six inner packets verify.
+  The receipt is
+  [native_relink/evidence/source-publication-sdk025.json](native_relink/evidence/source-publication-sdk025.json).
 - **Open gates.** Native Bun 1.4.5 modification/relink proof and P6 physical
   desktop/resource and package acceptance remain open for helper `148d4c6234bb`
   in `notices/SOURCES.json`.
