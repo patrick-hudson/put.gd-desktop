@@ -1449,17 +1449,20 @@ QString HistoryWindow::countNote()const{
 }
 void HistoryWindow::updateCountNote(){const auto note=countNote();count_->setText(note);count_->setToolTip(note);count_->parentWidget()->setToolTip(note);count_->setAccessibleName(note.isEmpty()?QString("Counting items"):note);}
 int HistoryWindow::pageCount()const{const int limit=qMax(1,model_->query().limit);return pagerTotal_>0?int((pagerTotal_+limit-1)/limit):0;}
-// Page position from the query's offset and the files it returned, not from rows.
+// Page position from the query's offset and the files it returned, not from rows. Rows that stored no file sit on
+// the first page above its files, so the item numbers and the total count them, as All items does; pages stay by files.
 QJsonObject HistoryWindow::pageState()const{
- const auto& q=model_->query();const int limit=qMax(1,q.limit),files=model_->filesReturned();
- return {{"page",q.offset/limit+1},{"pageCount",pageCount()},{"firstItem",files?q.offset+1:0},{"lastItem",q.offset+files},{"total",double(model_->busy()?pagerTotal_:model_->total())},{"limit",limit},{"offset",q.offset},{"loading",model_->busy()}};
+ const auto& q=model_->query();const int limit=qMax(1,q.limit),files=model_->filesReturned();const qint64 extra=model_->noFileRows();
+ const qint64 first=q.offset>0?q.offset+extra+1:(files+extra?1:0),last=q.offset+extra+files;
+ return {{"page",q.offset/limit+1},{"pageCount",pageCount()},{"firstItem",double(first)},{"lastItem",double(last)},{"total",double((model_->busy()?pagerTotal_:model_->total())+extra)},{"limit",limit},{"offset",q.offset},{"loading",model_->busy()}};
 }
 void HistoryWindow::updatePager(){
  if(!footerRow_)return;if(!model_->busy())pagerTotal_=int(qMin<qint64>(model_->total(),INT_MAX));
- auto* previous=findChild<QPushButton*>("historyPrevious");auto* next=findChild<QPushButton*>("historyNext");const auto& q=model_->query();const int pages=pageCount(),page=q.offset/qMax(1,q.limit)+1,files=model_->filesReturned();
+ auto* previous=findChild<QPushButton*>("historyPrevious");auto* next=findChild<QPushButton*>("historyNext");const auto& q=model_->query();const int pages=pageCount(),page=q.offset/qMax(1,q.limit)+1;
  const bool loading=model_->busy();previous->setEnabled(!loading&&q.offset>0);next->setEnabled(!loading&&page<pages);
  // #2179: "Page N of M" read like a put.gd page; the pager says which items show.
- const auto plain=loading||!files?QString{}:QString("Items %1–%2 of %3").arg(QLocale().toString(q.offset+1),QLocale().toString(q.offset+files),QLocale().toString(model_->total()));
+ const auto position=pageState();
+ const auto plain=loading||position["lastItem"].toInteger()<position["firstItem"].toInteger()||!position["firstItem"].toInteger()?QString{}:QString("Items %1–%2 of %3").arg(QLocale().toString(position["firstItem"].toInteger()),QLocale().toString(position["lastItem"].toInteger()),QLocale().toString(position["total"].toInteger()));
  pagePosition_->setText(plain.toHtmlEscaped());
  pagePosition_->setAccessibleName(plain);pagePosition_->setToolTip(plain);footerRow_->setVisible(pages>1);
 }

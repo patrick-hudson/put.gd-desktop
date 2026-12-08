@@ -226,6 +226,9 @@ private slots:
   QCOMPARE(model->allNoFileRows(),1);
   auto* categories=window.findChild<QListWidget*>("historyCategories");PUTGD_TRY_COMPARE(categories->item(0)->data(Ui::NavigationDelegate::TrailingRole).toString(),QString("2"));
   PUTGD_TRY_COMPARE(window.findChild<QWidget*>("historyCount")->accessibleName(),QString("2 items"));
+  // Every number on the screen agrees: the day's count and the pager's range and total count it too.
+  PUTGD_TRY_COMPARE(model->index(0).data(HistoryModel::DayCountRole).toString(),QString("2 items"));
+  PUTGD_TRY_COMPARE(window.findChild<QLabel*>("historyPagePosition")->accessibleName(),QString("Items 1–2 of 2"));
  }
  // #2287: four images from one file-manager upload are four History rows, each with its own file. Retry upload
  // re-runs the whole upload, so a file's row says how many uploads it starts and names the others.
