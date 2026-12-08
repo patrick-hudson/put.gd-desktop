@@ -220,12 +220,15 @@ Image Scene::frame(int pos, int frame) const {
 // ---------------------------------------------------------------- fake app
 
 FakeApp::FakeApp(const Image& doc, ViewportSpec vs, FakeAppSpec spec, FakeClock& clock)
-    : doc_(doc), renderer_(doc, vs), spec_(spec), clock_(clock), rng_(spec.seed) {
+    : doc_(doc), renderer_(doc, vs), spec_(spec), clock_(clock), rng_(spec.seed), viewW_(vs.width), viewH_(vs.height) {
   target_ = spec_.startPos;
 }
 
 bool FakeApp::movePointer(int x, int y) {
   events.push_back({'m', x, y, clock_.nowMs()});
+  const auto inside = [&](int px, int py) { return px >= 0 && px < viewW_ && py >= 0 && py < viewH_; };
+  // A motion within the viewport ends the wheel's run; coming in from outside does not.
+  if (inside(pointerX_, pointerY_) && inside(x, y) && (x != pointerX_ || y != pointerY_)) latchT_ = -1;
   pointerX_ = x;
   pointerY_ = y;
   return true;
@@ -258,8 +261,16 @@ bool FakeApp::scroll(int n) {
   if (spec_.quietFromInjection >= 0 && idx == spec_.quietFromInjection) quiet_ = true;
   if (spec_.cancelFlag && spec_.cancelAfterInjections >= 0 && idx >= spec_.cancelAfterInjections)
     spec_.cancelFlag->store(true);
-  if (spec_.deadAfterInjection >= 0 && idx >= spec_.deadAfterInjection && pointerX_ >= spec_.deadX && pointerX_ < spec_.deadX + spec_.deadW &&
-      pointerY_ >= spec_.deadY && pointerY_ < spec_.deadY + spec_.deadH)
+  // Where the wheel goes: under the pointer, or where its run began (wheelLatchMs).
+  int wheelX = pointerX_, wheelY = pointerY_;
+  if (spec_.wheelLatchMs > 0) {
+    const int64_t now = clock_.nowMs();
+    if (latchT_ >= 0 && now - latchT_ < spec_.wheelLatchMs) wheelX = latchX_, wheelY = latchY_;
+    else latchX_ = wheelX, latchY_ = wheelY;
+    latchT_ = now;
+  }
+  if (spec_.deadAfterInjection >= 0 && idx >= spec_.deadAfterInjection && wheelX >= spec_.deadX && wheelX < spec_.deadX + spec_.deadW &&
+      wheelY >= spec_.deadY && wheelY < spec_.deadY + spec_.deadH)
     return true;  // the part under the pointer scrolled, the page did not
   if (spec_.busyMsPerNotch > 0) {
     // What it has not painted yet it paints when it has worked through all it was sent.
