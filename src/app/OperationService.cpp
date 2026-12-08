@@ -97,7 +97,12 @@ ActionSettings routeOf(const Operation& op) {
  if(op.action==OperationService::diagnosticsAction)return {"upload",op.destination.profileId,{},"share"};
  // #2179: a page goes to the destination it was shared to, always with a link.
  if(op.action==OperationService::pageAction)return {"upload",op.destination.profileId,{},"share"};
- if(op.action==OperationService::fileManagerAction)return {"upload",op.destination.profileId,{},op.settings.document["captureDefaults"].toObject()["publicationMode"].toString("default")};
+ if(op.action==OperationService::fileManagerAction){
+  const auto defaults=op.settings.document["captureDefaults"].toObject();
+  // #2407: an edit the editor's destination choice kept on this computer stays local, on Retry and after a restart too.
+  if(defaults["destination"].toString()=="local")return {"local",{},{},"default"};
+  return {"upload",op.destination.profileId,{},defaults["publicationMode"].toString("default")};
+ }
  return op.settings.actions.value(op.action);
 }
 QJsonObject uploadReviewOptions(const Operation& op,const ProviderRegistry& providers) {
@@ -755,6 +760,12 @@ void OperationService::runCheck(Job job) {
  session->setEncryptHandler([owner=QPointer<OperationService>(this),id](bool on){
   QMetaObject::invokeMethod(QCoreApplication::instance(),[owner,id,on]{if(owner&&!owner->stopping_)owner->recordEncrypt(id,on);},Qt::QueuedConnection);
  });
+ // #2407: Open in editor offers the destination's limits and the Upload to switcher, as Edit & upload does;
+ // the switcher's choice applies when the edit is handed off (checkFinished).
+ const auto uploadStart=uploadChoices(op);
+ session->setDestinationHandler([owner=QPointer<OperationService>(this),id](QString profileId){
+  QMetaObject::invokeMethod(QCoreApplication::instance(),[owner,id,profileId]{if(owner&&!owner->stopping_)owner->recordDestination(id,profileId);},Qt::QueuedConnection);
+ });
  const auto outputBytes=std::min<qint64>(op.settings.limits.maxFileBytes,qint64(512)*1024*1024);
  const auto inputBytes=std::min<qint64>(op.settings.limits.maxFileBytes,256*1024*1024);
  logging::info(logOperation(),"Sensitive text check started",{{"operationId",id},{"action",op.action},{"mode",prompt?"prompt":"report"}});
@@ -762,7 +773,7 @@ void OperationService::runCheck(Job job) {
  auto clock=std::make_shared<QElapsedTimer>();clock->start();
  background([=](Error&){
   // #1893: Open in editor (the sensitive prompt) of a capture opens with its capture style on; a selected file's starts plain.
-  const auto make=[&](EditorJob::Check check){return EditorJob(staging).withRecentColors(recentColors).withAppearance(appearance).withTextLanguages(languages).withTextEngine(textEngine,textModelDir).withAllCores(allCores).withRedactList(terms,patterns).withLinks(links).withEncrypt(encryptStart).withStyle(captureStyle,captureStyle.enabled&&QStringList{"region","window","monitor","desktop","scroll"}.contains(shared->op.action),styleLimit).withCheck(std::move(check));};
+  const auto make=[&](EditorJob::Check check){return EditorJob(staging).withRecentColors(recentColors).withAppearance(appearance).withTextLanguages(languages).withTextEngine(textEngine,textModelDir).withAllCores(allCores).withRedactList(terms,patterns).withLinks(links).withEncrypt(encryptStart).withUpload(uploadStart).withStyle(captureStyle,captureStyle.enabled&&QStringList{"region","window","monitor","desktop","scroll"}.contains(shared->op.action),styleLimit).withCheck(std::move(check));};
   if(shared->payload.kind=="image"){
    // The original stays here for Upload anyway; the helper reads a staged copy.
    QImage copy=shared->payload.image;*outcome=make({categories,prompt,true,{},cover}).run(copy,destination,outputBytes,session);
@@ -904,6 +915,8 @@ void OperationService::checkFinished(const QString& id,std::shared_ptr<Job> shar
   // #1893: Open in editor's edit drew the style the user chose; the check's own covers get it below.
   // An editor opened only after Open in editor, which moved the operation to editing.
   const bool fromEditor=op.state()==OperationState::Editing;
+  // #2407: the editor's Upload to choice, as for Edit & upload; only an edit made in the editor has one.
+  const bool keepOnly=fromEditor?applyEditorDestination(op):(destinationChoices_.remove(op.id),false);
   ClipboardPayload original;
   if(!outcome->covered.isEmpty()){recordCovered(outcome->covered);if(op.settings.archive.keepUploads)original=std::move(job.payload);}
   job.payload={};
@@ -928,9 +941,9 @@ void OperationService::checkFinished(const QString& id,std::shared_ptr<Job> shar
     written["original"]=ok?originalPath:QStringLiteral("-");
    }
    return written;
-  },[this,op,flag,finalized=std::move(finalized),fromEditor](Error e,QJsonObject written) mutable {
+  },[this,op,flag,finalized=std::move(finalized),fromEditor,keepOnly](Error e,QJsonObject written) mutable {
    if(e){if(const auto kept=written["original"].toString();!kept.isEmpty()&&kept!="-")QFile::remove(kept);op.error=e;op.advance(OperationState::Failed);finish(op);return;}
-   Job covered{op,std::move(finalized),true,flag,{}};covered.originalPath=written["original"].toString();covered.fromEditor=fromEditor;
+   Job covered{op,std::move(finalized),true,flag,{}};covered.originalPath=written["original"].toString();covered.fromEditor=fromEditor;covered.localOnly=keepOnly;
    enqueue(std::move(covered));
   });
   next();return;
@@ -1264,23 +1277,7 @@ void OperationService::startEditing(Operation op,std::shared_ptr<std::atomic_boo
    // #2183: the History row says why this capture went without the editor.
    // The capture's own note (a height cap, lost track) stays; this one follows it.
    if(edited->check=="upload_original"){const auto note=(routeOf(op).destination=="upload"&&!op.destination.profileId.isEmpty()?QStringLiteral("Too large to edit (%1 × %2 px), so it was sent without editing."):QStringLiteral("Too large to edit (%1 × %2 px), so it was kept without editing.")).arg(QLocale(QLocale::English).toString(edited->width),QLocale(QLocale::English).toString(edited->height));op.note=op.note.isEmpty()?note:op.note+" "+note;}
-   // The editor's destination switcher chose another saved destination: the edit goes there. The
-   // editor has closed, so a choice that can no longer be used neither drops the finished edit nor
-   // sends it anywhere the user didn't choose: it is only kept on this computer, and History says why.
-   bool keepOnly=false;
-   if(const auto chosen=destinationChoices_.take(op.id);!chosen.isEmpty())
-    if(auto e=rebindDestination(op,chosen)){
-     keepOnly=true;
-     // Kept in the operation itself, saved with the handoff below: a restart before it is stored
-     // recovers a local-only capture, never one routed to the destination the user moved away from.
-     {auto document=op.settings.document;auto actions=document.value("actions").toObject();
-      const auto local=[&](const QString& name){auto action=actions.value(name).toObject();action["destination"]="local";action["profileId"]=QJsonValue::Null;actions[name]=action;};
-      local(op.action);if(op.action==Settings::scrollEditActionName())local(QStringLiteral("edit"));
-      document["actions"]=actions;op.settings=Settings::fromValidated(document);}
-     const auto note=QStringLiteral("Not uploaded: the destination chosen in the editor couldn't take it (%1). It was kept on this computer.").arg(e.message);
-     op.note=op.note.isEmpty()?note:op.note+" "+note;
-     logging::info(logOperation(),"Editor destination choice not used",{{"operationId",op.id},{"profileId",chosen},{"code",e.code}});
-    }
+   const bool keepOnly=applyEditorDestination(op);
    ClipboardPayload finalized;finalized.kind="png";finalized.bytes=std::move(edited->png);finalized.mime="image/png";
    op.advance(OperationState::Acquiring);op.phase="queued";
    // The editor is gone, but the sanitized bytes are not an artifact yet.
@@ -1294,6 +1291,31 @@ void OperationService::startEditing(Operation op,std::shared_ptr<std::atomic_boo
     });
   });
  });
+}
+// The editor's destination switcher chose another saved destination: the edit goes there. The
+// editor has closed, so a choice that can no longer be used neither drops the finished edit nor
+// sends it anywhere the user didn't choose: it is only kept on this computer, and History says why.
+bool OperationService::applyEditorDestination(Operation& op) {
+ const auto chosen=destinationChoices_.take(op.id);
+ if(chosen.isEmpty())return false;
+ // The editor's last Encrypt choice is this upload's, so the destination is judged with it (enqueue() applies it again).
+ {std::lock_guard lock(encryptHooksMutex_);if(const auto choice=encryptChoices_.constFind(op.id);choice!=encryptChoices_.cend())op.encrypt["requested"]=*choice;}
+ const auto e=rebindDestination(op,chosen);
+ if(!e)return false;
+ // Kept in the operation itself, saved with the handoff: a restart before it is stored
+ // recovers a local-only capture, never one routed to the destination the user moved away from.
+ {auto document=op.settings.document;auto actions=document.value("actions").toObject();
+  const auto local=[&](const QString& name){auto action=actions.value(name).toObject();action["destination"]="local";action["profileId"]=QJsonValue::Null;actions[name]=action;};
+  // A file-manager upload is routed by its captureDefaults (routeOf).
+  if(op.action==fileManagerAction){auto defaults=document.value("captureDefaults").toObject();defaults["destination"]="local";defaults["profileId"]=QJsonValue::Null;document["captureDefaults"]=defaults;}
+  else {local(op.action);if(op.action==Settings::scrollEditActionName())local(QStringLiteral("edit"));document["actions"]=actions;}
+  op.settings=Settings::fromValidated(document);}
+ // Kept locally, as the check's own local-only paths: no destination, so History files it on this computer.
+ op.destination={};
+ const auto note=QStringLiteral("Not uploaded: the destination chosen in the editor couldn't take it (%1). It was kept on this computer.").arg(e.message);
+ op.note=op.note.isEmpty()?note:op.note+" "+note;
+ logging::info(logOperation(),"Editor destination choice not used",{{"operationId",op.id},{"profileId",chosen},{"code",e.code}});
+ return true;
 }
 void OperationService::copyEditedText(const QString& id,QString text,std::function<void(Error)> done) {
  if(editingId_!=id&&!checkSessions_.contains(id)){done({"editor_closed","The editor closed before the text was copied",{}});return;}
@@ -1820,12 +1842,17 @@ Error OperationService::rebindDestination(Operation& op,const QString& profileId
  auto document=op.settings.document;
  auto actions=document.value("actions").toObject();
  const auto routed=[&](const QString& name){auto action=actions.value(name).toObject();action["destination"]="upload";action["profileId"]=profileId;action["publicationMode"]=route.publicationMode;actions[name]=action;};
- routed(op.action);
- // #2183: Capture scrolling region & edit follows the edit route.
- if(op.action==Settings::scrollEditActionName())routed(QStringLiteral("edit"));
- document["actions"]=actions;
+ // #2407: a file-manager upload's route is its captureDefaults (FileUploads::routedDocument), not an action.
+ const bool fileManager=op.action==fileManagerAction;
+ if(fileManager){auto defaults=document.value("captureDefaults").toObject();defaults["destination"]="upload";defaults["profileId"]=profileId;defaults["publicationMode"]=route.publicationMode;document["captureDefaults"]=defaults;}
+ else {
+  routed(op.action);
+  // #2183: Capture scrolling region & edit follows the edit route.
+  if(op.action==Settings::scrollEditActionName())routed(QStringLiteral("edit"));
+  document["actions"]=actions;
+ }
  auto settings=Settings::fromValidated(document);
- const auto moved=settings.actions.value(op.action);
+ const auto moved=fileManager?ActionSettings{settings.document.value("captureDefaults").toObject().value("destination").toString(),settings.document.value("captureDefaults").toObject().value("profileId").toString(),{},route.publicationMode}:settings.actions.value(op.action);
  if(moved.destination!="upload"||moved.profileId!=profileId)return {"destination_unavailable","This capture's route can't change, so it can't go to another destination.",{{"profileId",profileId}}};
  const auto from=op.destination.profileId;
  if(!op.encrypt.contains("requested"))op.encrypt["requested"]=encrypt;
