@@ -89,11 +89,11 @@ private slots:
  // once the check passes.
  void encryptedLinksSayWhatOnNeeds_data(){
   QTest::addColumn<QJsonObject>("status");QTest::addColumn<QString>("mode");QTest::addColumn<QString>("says");QTest::addColumn<bool>("available");
-  QTest::newRow("untested")<<QJsonObject{{"state","untested"},{"encrypt",QJsonObject{{"state","untested"}}}}<<"off"<<"Needs one passed Test upload and link first. The test checks that this destination opens put.gd's encrypted links and albums in a browser over https."<<false;
-  QTest::newRow("tested before the check existed")<<QJsonObject{{"state","passed"},{"source","test"},{"encrypt",QJsonObject{{"state","untested"}}}}<<"off"<<"Needs one more Test upload and link. Uploads work here, but the test hasn't checked that put.gd's encrypted links and albums open in a browser over https."<<false;
+  QTest::newRow("untested")<<QJsonObject{{"state","untested"},{"encrypt",QJsonObject{{"state","untested"}}}}<<"off"<<"Needs one passed Test upload and link first. The test checks that this destination opens put.gd's encrypted links and albums in a browser over https (or over http on this computer)."<<false;
+  QTest::newRow("tested before the check existed")<<QJsonObject{{"state","passed"},{"source","test"},{"encrypt",QJsonObject{{"state","untested"}}}}<<"off"<<"Needs one more Test upload and link. Uploads work here, but the test hasn't checked that put.gd's encrypted links and albums open in a browser over https (or over http on this computer)."<<false;
   QTest::newRow("failed")<<QJsonObject{{"state","passed"},{"encrypt",QJsonObject{{"state","failed"},{"reason","The destination serves .html files as application/octet-stream, so browsers won't open an encrypted page."}}}}<<"off"<<"The destination serves .html files as application/octet-stream, so browsers won't open an encrypted page. Fix that, then select Test upload and link again."<<false;
   QTest::newRow("changed since the test, encrypting by default")<<QJsonObject{{"state","untested"},{"encrypt",QJsonObject{{"state","changed"}}}}<<"on"<<"Needs Test upload and link again. The destination changed after its last check for encrypted links and albums. Encrypted uploads here fail until it passes."<<false;
-  QTest::newRow("passed")<<QJsonObject{{"state","passed"},{"encrypt",QJsonObject{{"state","passed"}}}}<<"off"<<"Test upload and link showed this destination opens put.gd's encrypted links and albums in a browser over https."<<true;
+  QTest::newRow("passed")<<QJsonObject{{"state","passed"},{"encrypt",QJsonObject{{"state","passed"}}}}<<"off"<<"Test upload and link showed this destination opens put.gd's encrypted links and albums in a browser over https (or over http on this computer)."<<true;
  }
  void encryptedLinksSayWhatOnNeeds(){
   QFETCH(QJsonObject,status);QFETCH(QString,mode);QFETCH(QString,says);QFETCH(bool,available);
