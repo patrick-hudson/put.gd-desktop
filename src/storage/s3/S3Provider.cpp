@@ -86,7 +86,11 @@ struct S3Provider::State {
     }
     // The last session gone: each idle lane's kept worker is shut down on its own module worker.
     void closeSession() {
-        std::vector<Lane*> idle;
+        // The caller (an operation ending, or Quit draining it) waits until those workers have exited,
+        // so none outlives the operation that kept it. Each release is queued on its lane while the
+        // admission lock is held, so no request admitted afterwards can run on the lane ahead of it.
+        std::vector<std::future<void>> exited;
+        std::vector<Lane*> unposted;
         {
             std::lock_guard lock(mutex);
             if (--sessions > 0) return;
@@ -94,18 +98,15 @@ struct S3Provider::State {
                 if (lane->queued == 0 && lane->driver) {
                     ++lane->queued;
                     ++cleanups;
-                    idle.push_back(lane.get());
+                    auto done = std::make_shared<std::promise<void>>();
+                    exited.push_back(done->get_future());
+                    auto* held = lane.get();
+                    try { held->module->post([this, held, done] { complete(*held, true, true); done->set_value(); }); }
+                    catch (...) { unposted.push_back(held); exited.pop_back(); }
                 }
         }
-        // The caller (an operation ending, or Quit draining it) waits until those workers have exited,
-        // so none outlives the operation that kept it.
-        std::vector<std::future<void>> exited;
-        for (auto* lane : idle) {
-            auto done = std::make_shared<std::promise<void>>();
-            exited.push_back(done->get_future());
-            try { lane->module->post([this, lane, done] { complete(*lane, true, true); done->set_value(); }); }
-            catch (...) { complete(*lane, false, true); done->set_value(); }
-        }
+        // A release that couldn't be queued only gives its reservation back (complete() takes the lock).
+        for (auto* lane : unposted) complete(*lane, false, true);
         for (auto& worker : exited) worker.wait();
     }
     // An idle lane first, then a new lane up to the limit, then the shortest queue.
