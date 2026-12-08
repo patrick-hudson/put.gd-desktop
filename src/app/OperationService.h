@@ -241,8 +241,8 @@ public:
  void announceRefusal(const QString& installation,const Error&);
  // #2430: a file selection refused before anything was sent leaves a "Didn't start" row in History, as a refused
  // clipboard request does. `count` is how many paths it named. Recorded quietly: the refusal's notice is said elsewhere.
- // Returns the row's operation id, which the refusal's details name (operationId).
- QString recordRefusal(const Settings&,const QString& revision,const FileUploads::Route&,const Destination&,const Error&,int count);
+ // `recorded` gets the row's operation id once it is saved (empty when it couldn't be), which the refusal names.
+ void recordRefusal(const Settings&,const QString& revision,const FileUploads::Route&,const Destination&,const Error&,int count,std::function<void(const QString&)> recorded);
  // What the recording review and the editor say before Upload: {profileId, label, fileRules,
  // alternatives: [{profileId, label, fileRules, summary, sharingMode, links, encrypt}], otherUploads?}, the
  // operation's destination's file rules and the other saved destinations it could go to instead,

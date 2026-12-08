@@ -65,15 +65,16 @@ Selection select(const QStringList& paths,const Settings& settings,const QString
  // #2428: a file too large for the destination, or for the Largest file limit, is left out while the rest
  // upload. Only the destination's own size rule: a linked destination's refusal (`followed`) stays whole-request.
  QJsonArray oversized;
- const auto skip=[&](const QString& path,const QString& code,const QString& reason,qint64 bytes,qint64 limit){
-  if(oversized.size()<maximumProblems)oversized.append(QJsonObject{{"path",path},{"code",code},{"message",reason},{"bytes",double(bytes)},{"maximumObjectBytes",double(limit)}});
+ // Every one is kept (at most Files in a batch of them, which they count toward), so the counts said are true.
+ const auto skip=[&](const QString& path,const QString& code,const QString& reason,qint64 bytes,qint64 limit,bool encrypted=false){
+  oversized.append(QJsonObject{{"path",path},{"code",code},{"message",reason},{"bytes",double(bytes)},{"maximumObjectBytes",double(limit)},{"encrypted",encrypted}});
  };
  // What the destination takes: its own check's reason, or the plain limit's.
  const auto refusedBy=[&](const QString& path,const QString& name,qint64 bytes,const QString& plainReason,bool upTo=false){
   if(destination.check){
    if(auto e=upTo?destination.checkBound(name,bytes):destination.check(name,bytes)){
     const auto by=e.details.value("refusedBy").toString();
-    if(e.code=="destination_object_too_large"&&!e.details.value("followed").toBool()&&(by.isEmpty()||by==e.details.value("profileId").toString())){skip(path,e.code,e.message,bytes,qint64(e.details.value("maximumObjectBytes").toDouble()));if(e.details.value("encrypted").toBool()){auto last=oversized.last().toObject();last["encrypted"]=true;oversized.replace(oversized.size()-1,last);}}
+    if(e.code=="destination_object_too_large"&&!e.details.value("followed").toBool()&&(by.isEmpty()||by==e.details.value("profileId").toString())){skip(path,e.code,e.message,bytes,qint64(e.details.value("maximumObjectBytes").toDouble()),e.details.value("encrypted").toBool());}
     else reject(path,e.code,e.message);
     return true;
    }
@@ -115,14 +116,14 @@ Selection select(const QStringList& paths,const Settings& settings,const QString
    while(walk.hasNext()){
     const auto file=walk.next();const auto entry=walk.fileInfo();
     if(!entry.isFile()||entry.isSymLink())continue;
-    if(result.files.size()>=limits.maxFiles){counted=false;break;}
+    if(result.files.size()+oversized.size()>=limits.maxFiles){counted=false;break;}
     addFile(file,entry,path);
    }
    if(!counted){reject(path,"input_excessive",QStringLiteral("folder has more than %1 files (the Files in a batch limit). Upload it as a .zip, or raise the limit in Settings → Advanced → Resource limits.").arg(limits.maxFiles));break;}
    continue;
   }
   if(!info.isFile()){reject(path,"source_unsupported","is not a regular file or folder");continue;}
-  if(result.files.size()>=limits.maxFiles){reject(path,"input_excessive",QStringLiteral("exceeds the Files in a batch limit of %1").arg(limits.maxFiles));break;}
+  if(result.files.size()+oversized.size()>=limits.maxFiles){reject(path,"input_excessive",QStringLiteral("exceeds the Files in a batch limit of %1").arg(limits.maxFiles));break;}
   addFile(info.absoluteFilePath(),info,path);
  }
  // Left out only while something else uploads and no whole-request rule failed; otherwise they refuse
@@ -421,8 +422,14 @@ QString leftOut(const Settings& settings,const QString& profileId,const QJsonArr
 }
 void markLeftOut(QJsonObject& request,QString& note,const Settings& settings,const QString& profileId,const QJsonArray& skipped,int total){
  if(skipped.isEmpty())return;
- QJsonArray kept;for(const auto& value:skipped){if(kept.size()==200)break;auto entry=value.toObject();if(entry.value("name").toString().isEmpty())entry["name"]=entry.value("path").toString().section('/',-1);entry.remove("path");entry.remove("index");kept.append(entry);}
- const auto sentence=leftOut(settings,profileId,skipped,total);
+ // Files left out earlier in the same request (an image-only check before acquisition) stay named with these, and the
+ // count is still of everything the request named.
+ auto kept=request.value("skipped").toArray();
+ for(const auto& value:skipped){auto entry=value.toObject();if(entry.value("name").toString().isEmpty())entry["name"]=entry.value("path").toString().section('/',-1);entry.remove("path");entry.remove("index");kept.append(entry);}
+ if(request.contains("selected"))total=request.value("selected").toInt();
+ const auto before=request.value("leftOut").toString();
+ if(!before.isEmpty()){note.remove(before);note=note.simplified();}
+ const auto sentence=leftOut(settings,profileId,kept,total);
  request["skipped"]=kept;request["selected"]=total;request["leftOut"]=sentence;
  note=note.isEmpty()?sentence:note+" "+sentence;
 }

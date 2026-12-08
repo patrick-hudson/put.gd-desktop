@@ -360,6 +360,9 @@ private slots:
   QJsonObject operation{{"state","completed"},{"copyStatus","copied"},{"items",QJsonArray{item("https://a"),item("https://b"),item("https://c"),item("https://d")}},{"copy",QJsonObject{{"links",4},{"copied",4}}},{"request",request}};
   QCOMPARE(TrayController::completionTitle(operation),QString("4 of 5 files uploaded"));
   QCOMPARE(TrayController::completionMessage(operation,false),QString("big.mov is 3.1 GB and Files accepts files up to 2 GB, so it wasn't sent. 4 links copied to clipboard."));
+  // Only what was sent counts: a file kept by the name-collision rule wasn't uploaded (Sol S9).
+  {auto kept=operation;auto items=kept["items"].toArray();auto skipped=items[3].toObject();skipped["uploadStatus"]="skipped";items[3]=skipped;kept["items"]=items;
+   QCOMPARE(TrayController::completionTitle(kept),QString("3 of 5 files uploaded"));}
   // A request split in two names it once, after what each part uploaded.
   auto first=operation;first["id"]="a";first["items"]=QJsonArray{item("https://a"),item("https://b"),item("https://c")};first["copy"]=QJsonObject{{"links",3},{"copied",3}};
   auto second=operation;second["id"]="b";second.remove("request");second["items"]=QJsonArray{item("https://d")};second["copy"]=QJsonObject{{"links",1},{"copied",1}};

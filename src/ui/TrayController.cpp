@@ -508,7 +508,10 @@ QString TrayController::completionTitle(const QJsonObject& operation) {
  // #2179: a page says "page" where an upload says "link"; not copied, it keeps the upload's wording.
  if(!problem&&operation["action"]=="page")return operation["copyStatus"]=="copied"?QString(copiedEncrypted?"Encrypted album link copied":"Album link copied"):QString("Upload complete");
  // #2428: files left out for their size: "4 of 5 files uploaded".
- if(const auto request=operation["request"].toObject();!problem&&request.contains("skipped")&&!items.isEmpty())return QStringLiteral("%1 of %2 files uploaded").arg(items.size()).arg(request["selected"].toInt());
+ if(const auto request=operation["request"].toObject();!problem&&!localOnly&&request.contains("skipped")&&!items.isEmpty()){
+  int uploaded=0;for(const auto& value:items)uploaded+=value.toObject()["uploadStatus"]=="uploaded";
+  return QStringLiteral("%1 of %2 files uploaded").arg(uploaded).arg(request["selected"].toInt());
+ }
  if(!problem)return localOnly?QString("Saved locally"):copiedEncrypted&&operation["copyStatus"]=="copied"?QString(copiedLinks>1?"Encrypted links copied":"Encrypted link copied"):QString("Upload complete");
  if((localFailed&&localOnly)||operation["error"].toObject()["code"]=="archive_failed")return "Local save failed";
  return "Finished with errors";

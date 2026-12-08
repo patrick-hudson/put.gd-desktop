@@ -188,6 +188,16 @@ private slots:
   selection=FileUploads::select({good,small,files("missing.txt")},settings,"files",3,-1);
   QCOMPARE(selection.error.code,QString("files_rejected"));QVERIFY(selection.files.isEmpty());QVERIFY(selection.skipped.isEmpty());
   QCOMPARE(selection.error.details["files"].toArray().size(),2);
+  // Files in a batch counts every selected file, left out or not, whatever their order (Sol S3).
+  {auto one=settings;one.limits.maxFiles=1;
+   for(const auto& order:{QStringList{good,small},QStringList{small,good}}){const auto refused=FileUploads::select(order,one,"files",3,-1);QVERIFY(refused.error);QVERIFY(refused.files.isEmpty());QVERIFY(refused.skipped.isEmpty());}}
+  // Files left out at two steps of one request are named together, against what it named (Sol S4).
+  {QJsonObject request;QString note=QStringLiteral("Earlier note.");
+   FileUploads::markLeftOut(request,note,settings,"a",QJsonArray{QJsonObject{{"name","a.png"},{"code","destination_object_too_large"},{"bytes",30.0},{"maximumObjectBytes",20.0}}},5);
+   FileUploads::markLeftOut(request,note,settings,"a",QJsonArray{QJsonObject{{"path","/x/b.png"},{"code","input_excessive"},{"bytes",40.0},{"maximumObjectBytes",20.0}}},4);
+   QCOMPARE(request["skipped"].toArray().size(),2);QCOMPARE(request["selected"].toInt(),5);
+   QVERIFY2(request["leftOut"].toString().startsWith("2 of these 5 files are too large to upload (a.png and b.png)"),qPrintable(request["leftOut"].toString()));
+   QCOMPARE(note,QStringLiteral("Earlier note. ")+request["leftOut"].toString());}
   // A size refusal by the linked destination (Other uploads) is the link's own rule: the request doesn't start.
   FileRule linked;linked.check=[&](const QString& name,qint64){return name=="good.txt"?Error{"destination_object_too_large","too large for Files",{{"followed",true},{"maximumObjectBytes",3.0}}}:Error{};};
   selection=FileUploads::select({good,small},settings,"files",linked,-1);
@@ -391,6 +401,11 @@ private slots:
   auto recorded=finished(error.details["operationId"].toString());
   QCOMPARE(recorded["state"].toString(),QString("failed"));QVERIFY(refusedByRule(recorded));
   QCOMPARE(recorded["action"].toString(),QString("files"));QCOMPARE(recorded["error"].toObject().value("details").toObject().value("selected").toObject().value("count").toInt(),1);
+  // A file on a GVfs mount that is gone keeps the file manager client's network-share diagnosis (Sol S8).
+  if(const auto runtime=qEnvironmentVariable("XDG_RUNTIME_DIR");!runtime.isEmpty()){
+   wait([&](JsonReply reply){operations_->uploadFiles({runtime+"/gvfs/smb-share:server=lab,share=gone/a.txt"},"test","system",std::move(reply));},&error);
+   QVERIFY(error);QVERIFY(!isRuleRefusal(error));
+  }
   // A copied file deleted since it was copied: Upload clipboard says so, as a refusal that names what was copied.
   const auto kept=write(files("kept.txt"),"kept");
   source_->payload.kind="files";source_->payload.files={kept,gone};source_->payload.bytes.clear();

@@ -61,9 +61,15 @@ namespace {
 // #2429/#2430: what the input or a limit refused before anything was sent (a file moved since it was copied, an empty
 // or oversized item, a destination's own rule, not enough room to queue it) is a refusal, not a failure. The title
 // already says the upload didn't start, so the message doesn't repeat it.
-Error inputRefusal(Error e){
+// `clipboardRead`: the clipboard itself was read, where an empty clipboard or one holding nothing put.gd uploads
+// (source_unsupported) is the input's refusal too.
+Error inputRefusal(Error e,bool clipboardRead=false){
  static const QStringList codes{"source_missing","source_empty","invalid_path","input_excessive","destination_object_too_large","destination_type_unsupported","files_rejected","disk_space_insufficient"};
- if(!e||isRuleRefusal(e)||!codes.contains(e.code))return e;
+ if(!e||isRuleRefusal(e)||!(codes.contains(e.code)||(clipboardRead&&e.code=="source_unsupported")))return e;
+ // The network-share diagnosis stays the file manager client's (UploadClient unreachableOverFuse): a file on a GVfs mount that is gone is not
+ // "moved or deleted", so that refusal keeps its failure path and the client's own words.
+ const auto gvfs=QDir(qEnvironmentVariable("XDG_RUNTIME_DIR")).filePath(QStringLiteral("gvfs"))+'/';
+ for(const auto& value:e.details.value("files").toArray())if(value.toObject().value("code").toString()=="source_missing"&&value.toObject().value("path").toString().startsWith(gvfs))return e;
  if(e.code=="files_rejected")for(const auto& value:e.details.value("files").toArray())if(value.toObject().value("code").toString()=="source_unavailable")return e;
  for(const auto lead:{QLatin1String("Upload didn't start.\n"),QLatin1String("Upload didn't start. ")})if(e.message.startsWith(lead)){e.message=e.message.mid(lead.size());break;}
  // Selected files that are gone: what happened and what to do, not a bare "no longer exists".
@@ -595,7 +601,7 @@ void OperationService::invokeCapture(const QString& requestedAction,JsonReply re
      QMetaObject::invokeMethod(guarded,[guarded,op,flag,r=std::move(r)]() mutable {
       if(!guarded||guarded->stopping_)return;
       if(guarded->selectingId_==op.id&&!guarded->preparedOwners_.contains(op.id))guarded->selectingId_.clear();
-      if(r.error||flag->load()) {op.error=op.action=="clipboard"?inputRefusal(r.error):r.error;op.cancelled=flag->load()||r.error.code=="cancelled"||r.error.code=="source_cancelled";op.advance(op.cancelled?OperationState::Cancelled:OperationState::Failed);guarded->finish(op);return;}
+      if(r.error||flag->load()) {op.error=op.action=="clipboard"?inputRefusal(r.error,true):r.error;op.cancelled=flag->load()||r.error.code=="cancelled"||r.error.code=="source_cancelled";op.advance(op.cancelled?OperationState::Cancelled:OperationState::Failed);guarded->finish(op);return;}
       guarded->clipboardImports_.remove(op.id);
       if(op.action=="edit")guarded->startEditing(op,flag,std::move(r.payload));
       else guarded->admitImported(op,flag,std::move(r.payload));
@@ -649,19 +655,23 @@ void OperationService::admitImported(Operation op,std::shared_ptr<std::atomic_bo
   }
   // #2428: in a copied list, a file too large for this destination alone is left out while the rest go on; with any
   // other refusal, or nothing else left, the whole request doesn't start as before.
-  if(!text&&!refusals.tooLarge.isEmpty()&&refusals.notTaken.isEmpty()&&refusals.neitherTakes.isEmpty()&&refusals.tooLargeForLink.isEmpty()&&!(kept.isEmpty()&&moved.isEmpty()))
-   return QJsonObject{{"kept",kept},{"moved",moved},{"skipped",leftOut},{"because",FileUploads::typeBecause(movedNames,text)}};
+  const bool leaveOut=!text&&!refusals.tooLarge.isEmpty()&&refusals.notTaken.isEmpty()&&refusals.neitherTakes.isEmpty()&&refusals.tooLargeForLink.isEmpty()&&refusals.linkUnusable.isEmpty()&&!(kept.isEmpty()&&moved.isEmpty());
+  if(leaveOut)refusals.tooLarge.clear();else leftOut={};
   if(!refusals.tooLarge.isEmpty())refusals.tooLargeProblem=FileUploads::withAlternatives({"destination_object_too_large",tooLargeLines.join('\n'),{}},FileUploads::eligibleDestinations(settings,providers_,policy,refusals.tooLarge,profileId));
   if(const auto refused=FileUploads::refusal(settings,providers_,refusals))return QJsonObject{{"refusal",refused.toJson()}};
   // Sol A1: a split's parts are each under the limits a whole selection must meet (file count, largest file, largest
   // batch, free disk). The selection is checked as one, as its acquisition would have been, before it splits.
+  // What is left out for its size isn't sent, so it isn't counted (#2428).
   if(!kept.isEmpty()&&!moved.isEmpty()){
    // Under the payload's own folder policy, as its acquisition reads it (Sol A12).
    auto folders=settings;folders.fileManagerFolders=zipFolders?QStringLiteral("zip"):QStringLiteral("files");
-   const auto whole=FileUploads::select(paths,folders,action,FileRule{},ArtifactStore::diskBudget(root_+"/artifacts"));
+   QStringList sent;for(const auto& index:kept)sent.append(paths.value(index.toInt()));for(const auto& index:moved)sent.append(paths.value(index.toInt()));
+   const auto whole=FileUploads::select(sent,folders,action,FileRule{},ArtifactStore::diskBudget(root_+"/artifacts"));
    if(whole.error)return QJsonObject{{"limits",whole.error.toJson()}};
   }
-  return QJsonObject{{"kept",kept},{"moved",moved},{"because",FileUploads::typeBecause(movedNames,text)}};
+  QJsonObject admitted{{"kept",kept},{"moved",moved},{"because",FileUploads::typeBecause(movedNames,text)}};
+  if(!leftOut.isEmpty())admitted["skipped"]=leftOut;
+  return admitted;
  },[this,op,flag,shared,linkId](Error,QJsonObject result) mutable {
   if(stopping_)return;
   if(flag->load()){op.cancelled=true;op.advance(OperationState::Cancelled);finish(op);return;}
@@ -673,7 +683,8 @@ void OperationService::admitImported(Operation op,std::shared_ptr<std::atomic_bo
    op.advance(OperationState::Failed);finish(op);return;
   }
   if(result.contains("limits")){
-   const auto e=result.value("limits").toObject();op.error={e.value("code").toString(),e.value("message").toString(),e.value("details").toObject()};
+   const auto e=result.value("limits").toObject();op.error=inputRefusal({e.value("code").toString(),e.value("message").toString(),e.value("details").toObject()});
+   if(isRuleRefusal(op.error))op.error.details["copied"]=QJsonObject{{"kind",QStringLiteral("files")},{"count",int(shared->files.size())}};
    logging::warning(logOperation(),"Clipboard upload refused",{{"operationId",op.id},{"action",op.action},{"error",logging::errorFields(op.error)}});
    op.advance(OperationState::Failed);finish(op);return;
   }
@@ -883,7 +894,14 @@ void OperationService::uploadFiles(const QStringList& paths,const QString& profi
   if(!e)e=route.error;
   if(e){
    logging::warning(logOperation(),"File upload refused",{{"action",fileManagerAction},{"error",logging::errorFields(e)},{"requested",selected->files.size()}});
-   if(refused&&isRuleRefusal(e))e.details["operationId"]=recordRefusal(snapshot,revision,route,destination,e,int(paths.size()));
+   // The reply and the notice wait for the row, so the operationId they name already exists.
+   if(refused&&isRuleRefusal(e)){
+    recordRefusal(snapshot,revision,route,destination,e,int(paths.size()),[this,e,installation,reply](const QString& id) mutable {
+     if(!id.isEmpty())e.details["operationId"]=id;
+     announceRefusal(installation,e);reply(e,{});
+    });
+    return;
+   }
    announceRefusal(installation,e);
    if(e.code=="destination_required")emit destinationRequired();
    reply(e,{});return;
@@ -2104,7 +2122,7 @@ void OperationService::routed(Operation& op,const Settings& settings,const QStri
 void OperationService::announceRefusal(const QString& installation,const Error& error){
  if(!installation.isEmpty()&&isRuleRefusal(error))emit ruleRefused(error);
 }
-QString OperationService::recordRefusal(const Settings& snapshot,const QString& revision,const FileUploads::Route& route,const Destination& destination,const Error& error,int count){
+void OperationService::recordRefusal(const Settings& snapshot,const QString& revision,const FileUploads::Route& route,const Destination& destination,const Error& error,int count,std::function<void(const QString&)> recorded){
  Operation op;op.id=uuid();op.action=fileManagerAction;op.settingsRevision=revision;op.created=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
  op.settings=route.profileId.isEmpty()?snapshot:Settings::fromValidated(FileUploads::routedDocument(snapshot,route));
  op.invocation=++invocation_;op.clipboardRevision=source_.clipboardRevision();op.destination=destination;
@@ -2112,11 +2130,10 @@ QString OperationService::recordRefusal(const Settings& snapshot,const QString& 
  // The bounded per-file list stays in the reply; History keeps the cause, not every path.
  op.error.details.remove("files");
  op.advance(OperationState::Acquiring);op.phase="failed";op.advance(OperationState::Failed);op.copyStatus="no_result";
- background([database=databasePath(),op](Error& e){HistoryStore store(database);e=store.saveOperation(op);return QJsonObject{};},[this,id=op.id](Error e,QJsonObject){
-  if(e){logging::warning(logHistory(),"Cannot record a refused file selection",{{"operationId",id},{"error",logging::errorFields(e)}});return;}
-  emit changed(id);emit observationsChanged();
+ background([database=databasePath(),op](Error& e){HistoryStore store(database);e=store.saveOperation(op);return QJsonObject{};},[this,id=op.id,recorded=std::move(recorded)](Error e,QJsonObject){
+  if(e){logging::warning(logHistory(),"Cannot record a refused file selection",{{"operationId",id},{"error",logging::errorFields(e)}});recorded({});return;}
+  emit changed(id);emit observationsChanged();recorded(id);
  });
- return op.id;
 }
 QJsonObject OperationService::encryptStateFor(const QString& action) const {
  Operation op;op.action=action;op.settings=settings_.snapshot();
@@ -2921,12 +2938,18 @@ Operation OperationService::run(Job job) {
     logging::info(logOperation(),"Operation followed Other uploads",{{"operationId",op.id},{"action",op.action},{"from",from},{"profileId",op.destination.profileId},{"provider",op.destination.providerId},{"followed",following.followed},{"kept",following.kept}});
    }
   }
+  // #2428 is about uploads: a local-only save leaves nothing out, it fails on the first file too large as before.
+  if(!acquired.error&&!uploadBound&&!acquired.skipped.isEmpty()){
+   const auto first=acquired.skipped.first().toObject();
+   for(const auto& artifact:std::as_const(acquired.artifacts))if(!artifact.path.isEmpty())QFile::remove(artifact.path);
+   acquired.artifacts.clear();acquired.error={first.value("code").toString(),first.value("message").toString(),{{"itemIndex",first.value("index")}}};acquired.skipped={};
+  }
   // #2429: what the input or a limit refused on an upload is a refusal; a clipboard one names what was copied.
   if(acquired.error&&uploadBound)acquired.error=inputRefusal(acquired.error);
   if(acquired.error&&isRuleRefusal(acquired.error)&&op.action=="clipboard"&&!acquired.error.details.contains("copied"))acquired.error.details["copied"]=copied;
   if(acquired.error) {op.error=acquired.error;op.advance(OperationState::Failed);save();logging::warning(logOperation(),"Acquisition failed",{{"operationId",op.id},{"error",logging::errorFields(op.error)}});return op;}
   // #2428: files of a copied list left out for their size are named on the request and in History.
-  if(!acquired.skipped.isEmpty()&&!op.request.contains("skipped"))FileUploads::markLeftOut(op.request,op.note,op.settings,op.destination.profileId,acquired.skipped,copied.value("count").toInt());
+  if(!acquired.skipped.isEmpty())FileUploads::markLeftOut(op.request,op.note,op.settings,op.destination.profileId,acquired.skipped,copied.value("count").toInt());
   QList<Artifact> images;
   for(const auto& a:std::as_const(acquired.artifacts)) {OperationItem item;item.phase="stored";item.artifact=a;item.publicationId=uuid();op.items.append(item);if(a.category=="images")images.append(a);}
   if(!images.isEmpty()&&op.settings.previewCacheBytes>0){
