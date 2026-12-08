@@ -290,6 +290,25 @@ private slots:
   QCOMPARE(f.source.reads,0);QCOMPARE(f.operations->diagnostics()["activeOperations"].toInt(),0);
   HistoryStore journal(f.operations->databasePath());QCOMPARE(journal.list({}).total,qint64(0));QCOMPARE(f.provider->count(),0);
  }
+ // #2464: a capture asking to encrypt where the destination can never encrypt (the Capture region
+ // (encrypted) hotkey, or putgd-cli and MCP) is refused before the selector opens, with the
+ // destination's reason, as a destination rule: nothing is read, no operation or History row starts.
+ void captureWhereEncryptingCantWorkIsRefusedBeforeCapturing() {
+  Fixture f({});f.provider->encryptUnavailable="Catbox serves HTML files as plain text, so an encrypted page can't open there.";
+  for(const auto& check:{"untested","passed"}) {
+   f.checkState=check;PUTGD_TRY_VERIFY(f.operations->ready());
+   HistoryService history(*f.operations);LocalServer server(*f.settings,*f.operations,history);QVERIFY(server.listen(f.dir.filePath(QStringLiteral("runtime-")+check)));
+   for(const auto& action:{"region","window","desktop","edit"}) {
+    auto answer=std::make_shared<std::pair<bool,Error>>();
+    server.dispatch({{"schemaVersion",1},{"requestId","encrypt-capture"},{"session",server.socketPath()},{"method","action.invoke"},{"params",QJsonObject{{"action",action},{"encrypt",true}}}},[answer](Error e,QJsonObject){answer->first=true;answer->second=e;});
+    QVERIFY(waitFor([&]{return answer->first;}));const auto e=answer->second;
+    QCOMPARE(e.code,QString("encrypt_unavailable"));QVERIFY2(isRuleRefusal(e),qPrintable(action));QVERIFY(!otherUploadsFixes(e.details));
+    QCOMPARE(e.message,f.provider->encryptUnavailable+" Or upload it without encryption.");QCOMPARE(e.details["profileId"].toString(),QString("test"));
+   }
+  }
+  QCOMPARE(f.source.reads,0);QCOMPARE(f.operations->diagnostics()["activeOperations"].toInt(),0);
+  HistoryStore journal(f.operations->databasePath());QCOMPARE(journal.list({}).total,qint64(0));QCOMPARE(f.provider->count(),0);
+ }
  // Another installation's file-manager entry is refused as installation_mismatch before anything
  // about this resident's destinations, so it never learns or opens them.
  void anotherInstallationIsRefusedBeforeTheCheck() {
