@@ -512,13 +512,26 @@ QString signInProfile(const Browser& browser, const QString& profileId, const QP
     if (!browser.snap.isEmpty()) return homeOf(env) + "/snap/" + browser.snap + "/common/putgd/imgur/" + profileId;
     return dataHome(env) + "/putgd/imgur/" + profileId + "/" + kindName(browser.kind);
 }
+namespace {
+// A sign-in folder put.gd made: <root>/putgd/imgur/<profileId>, each of the three a real folder. A link
+// there could point at files that aren't put.gd's, so such a folder is never one to delete.
+QString ownSignInFolder(const QString& root, const QString& profileId) {
+    QString path = root;
+    for (const auto& part : {QStringLiteral("putgd"), QStringLiteral("imgur"), profileId}) {
+        path += "/" + part;
+        const QFileInfo info(path);
+        if (info.isSymLink() || !info.isDir()) return {};
+    }
+    return path;
+}
+}
 QStringList signInProfiles(const QString& profileId, const QProcessEnvironment& env) {
     QStringList found;
     if (signInProfile(Browser{}, profileId, env).isEmpty()) return found;  // not a safe id
-    if (const auto own = dataHome(env) + "/putgd/imgur/" + profileId; QFileInfo(own).isDir()) found.append(own);
+    if (const auto own = ownSignInFolder(dataHome(env), profileId); !own.isEmpty()) found.append(own);
     const QDir snaps(homeOf(env) + "/snap");
     for (const auto& snap : snaps.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
-        if (const auto profile = snaps.filePath(snap) + "/common/putgd/imgur/" + profileId; QFileInfo(profile).isDir()) found.append(profile);
+        if (const auto profile = ownSignInFolder(snaps.filePath(snap) + "/common", profileId); !profile.isEmpty()) found.append(profile);
     return found;
 }
 QString runFolder(const Browser& browser, const QProcessEnvironment& env) {

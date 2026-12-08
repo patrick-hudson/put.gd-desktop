@@ -40,7 +40,7 @@ Browser choose(const QJsonObject& settings, const QProcessEnvironment&, Error&);
 // ~/snap/<snap>/common/putgd/ for one.
 QString signInProfile(const Browser&, const QString& profileId, const QProcessEnvironment&);
 // Every existing folder that can hold a destination's sign-in: put.gd's own for each browser kind, and each
-// Snap's under ~/snap. Sign-out deletes them all.
+// Snap's under ~/snap; never one reached through a link. Sign-out deletes them all.
 QStringList signInProfiles(const QString& profileId, const QProcessEnvironment&);
 // A new private folder for one run (a throwaway profile, a copy of the image for a Snap); empty on failure.
 QString runFolder(const Browser&, const QProcessEnvironment&);

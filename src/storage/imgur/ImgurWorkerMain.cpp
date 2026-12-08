@@ -722,10 +722,16 @@ private:
     QJsonObject signOut(Error& error) {
         // Every place a sign-in for this destination can be, whichever browser made it and whether or not that
         // browser is still installed: a removed browser's profile still holds the sign-in.
-        bool removed = false;
-        for (const auto& profile : signInProfiles(destination_.profileId, env_))
-            removed |= QDir(profile).removeRecursively();
-        Q_UNUSED(error);
+        bool removed = false, left = false;
+        for (const auto& profile : signInProfiles(destination_.profileId, env_)) {
+            if (QDir(profile).removeRecursively()) removed = true;
+            else left = true;
+        }
+        // A folder that stayed may still hold the sign-in: never said to be signed out.
+        if (left) {
+            error = {"imgur_browser_profile_denied", "put.gd couldn't delete all of this destination's Imgur sign-in. Close any browser window using it, then select Sign out again.", {}};
+            return {{"profileRemoved", removed}};
+        }
         return {{"signedIn", false}, {"profileRemoved", removed}};
     }
 };

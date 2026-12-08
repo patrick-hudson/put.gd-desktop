@@ -57,6 +57,9 @@ private slots:
         QDir().mkpath(dir_.filePath("data"));QDir().mkpath(dir_.filePath("tmp"));
         qputenv("XDG_DATA_HOME", QFile::encodeName(dir_.filePath("data")));
         qputenv("TMPDIR", QFile::encodeName(dir_.filePath("tmp")));
+        // Home too: sign-out looks in every Snap's folder under it.
+        QDir().mkpath(dir_.filePath("home"));
+        qputenv("HOME", QFile::encodeName(dir_.filePath("home")));
         QDir().mkpath(dir_.filePath("bin"));
         // The scripted browser under the names the worker recognizes.
         for (const auto* name : {"chromium", "firefox"}) {
@@ -216,9 +219,20 @@ private slots:
         // The sign-in profile is the destination's own, and Sign out removes it.
         QJsonObject out; Error e;
         QVERIFY(QDir(dir_.filePath("data/putgd/imgur/imgur-fixture/chromium")).exists());
+        // A sign-in left by a Snap browser since uninstalled goes too; another destination's stays, and a
+        // folder reached through a link is never followed.
+        const auto make = [&](const QString& path) { QDir().mkpath(dir_.filePath(path)); QFile f(dir_.filePath(path + "/cookies.sqlite")); f.open(QIODevice::WriteOnly); };
+        make("home/snap/firefox/common/putgd/imgur/imgur-fixture");
+        make("home/snap/firefox/common/putgd/imgur/other-destination");
+        make("elsewhere/kept");
+        QDir().mkpath(dir_.filePath("home/snap/linked/common/putgd/imgur"));
+        QVERIFY(QFile::link(dir_.filePath("elsewhere/kept"), dir_.filePath("home/snap/linked/common/putgd/imgur/imgur-fixture")));
         provider_.signOut(d, [&](QJsonObject r, Error err) { out = r; e = err; });
         QVERIFY(!e);QVERIFY(out["profileRemoved"].toBool());
         QVERIFY(!QDir(dir_.filePath("data/putgd/imgur/imgur-fixture/chromium")).exists());
+        QVERIFY(!QDir(dir_.filePath("home/snap/firefox/common/putgd/imgur/imgur-fixture")).exists());
+        QVERIFY(QFile::exists(dir_.filePath("home/snap/firefox/common/putgd/imgur/other-destination/cookies.sqlite")));
+        QVERIFY(QFile::exists(dir_.filePath("elsewhere/kept/cookies.sqlite")));
     }
 };
 QTEST_GUILESS_MAIN(ImgurIntegration)
