@@ -18,6 +18,7 @@
 #include <aws/core/http/HttpClientFactory.h>
 #include <aws/core/http/URI.h>
 #include <aws/core/http/curl/CurlHttpClient.h>
+#include <aws/crt/io/TlsOptions.h>
 #include <aws/core/http/standard/StandardHttpRequest.h>
 #include <curl/curl.h>
 #include <csignal>
@@ -234,6 +235,11 @@ struct SdkRuntime::State {
         options.httpOptions.httpClientFactory_create_fn = [] {
             return Aws::MakeShared<NonReplayingHttpFactory>("putgd-http");
         };
+        // Every request goes through the curl factory above, which does its own TLS. Left
+        // alone, InitAPI also builds a default CRT TLS context for the CRT HTTP client and
+        // the CRT credential providers, none of which put.gd uses: it parses the system CA
+        // bundle twice, 53 of InitAPI's 82 ms on m74, once per worker process.
+        options.ioOptions.tlsConnectionOptions_create_fn = [] { return std::shared_ptr<Aws::Crt::Io::TlsConnectionOptions>(); };
 #endif
     }
     // Production module owners initialize immediately on their permanent network
