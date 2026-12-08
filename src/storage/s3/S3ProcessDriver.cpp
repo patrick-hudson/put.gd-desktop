@@ -215,10 +215,22 @@ private:
   answer("checkpoint",pendingRpc_,{{"error",s3wire::encode(error)}});pending_.reset();pendingRpc_.clear();activity_.restart();
  }
  Error run(const QString& method,const QJsonObject& request,const Destination& destination,const std::shared_ptr<std::atomic_bool>& cancellation,DurableCheckpoint checkpoint,QJsonObject& result,std::function<void(const UploadProgress&)> progress={},const std::shared_ptr<std::atomic_bool>& kill={}){
+  // A kept worker that died while it waited can still look alive to QProcess for a moment. If it never
+  // acknowledged this activation, nothing reached S3, so the call runs once more on a new worker.
+  bool retry=false;
+  auto again=checkpoint;auto progressAgain=progress;
+  const auto error=runOnce(method,request,destination,cancellation,std::move(checkpoint),result,std::move(progress),kill,retry);
+  if(!retry)return error;
+  return runOnce(method,request,destination,cancellation,std::move(again),result,std::move(progressAgain),kill,retry);
+ }
+ Error runOnce(const QString& method,const QJsonObject& request,const Destination& destination,const std::shared_ptr<std::atomic_bool>& cancellation,DurableCheckpoint checkpoint,QJsonObject& result,std::function<void(const UploadProgress&)> progress,const std::shared_ptr<std::atomic_bool>& kill,bool& retryable){
+  retryable=false;
   if(!s3wire::validateRequest(method,request))return invalidRequest(method,request);
+  const bool reused=keep_&&process_!=nullptr;
   destination_=destination;checkpoint_=std::move(checkpoint);rpc_=0;activeMethod_=method;idle_=false;
   progress_=std::move(progress);uploadBytes_=method=="upload"?request["artifact"].toObject()["bytes"].toInteger():0;
-  if(!prepare(kill,cancellation)){progress_={};return startFailure();}
+  // A kept driver outlives its calls: nothing of this one stays behind when its worker can't start.
+  if(!prepare(kill,cancellation)){checkpoint_={};progress_={};destination_={};return startFailure();}
   auto activate=envelope();activate["method"]=method;activate["request"]=request;
   activeKeep_=keep_;if(activeKeep_)activate["keep"]=true;
   // SDK CURL bounds each HTTP exchange; allow the complete driver's bounded
@@ -274,6 +286,7 @@ private:
   const bool success=!failed_&&!checkpointException_&&terminal_&&(activeKeep_?idle_&&process_->state()!=QProcess::NotRunning:
                      process_->state()==QProcess::NotRunning&&process_->exitStatus()==QProcess::NormalExit&&process_->exitCode()==0);
   if(success)result=reply_;
+  retryable=!success&&reused&&!activationAcknowledged_&&!cancelSent_&&!(kill&&kill->load())&&!(cancellation&&cancellation->load());
   // A kept worker that was asked to cancel is not used again.
   if(success&&activeKeep_&&!cancelSent_){activated_=activationAcknowledged_=terminal_=idle_=cancelSent_=checkpointException_=false;reply_={};pending_.reset();}
   else resetProcess();

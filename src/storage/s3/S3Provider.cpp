@@ -45,6 +45,7 @@ struct S3Provider::State {
     std::condition_variable drained;
     int queued = 0;
     int sessions = 0;           // Operations holding openSession(); guarded by mutex.
+    int cleanups = 0;           // Kept workers being shut down; not requests, so not admission.
     bool closing = false;
     State(CredentialStore& store, S3UploadPolicy uploads, int laneLimit) : credentials(store), policy(uploads), maximumLanes(laneLimit) {
         lanes.push_back(std::make_unique<Lane>());
@@ -54,13 +55,14 @@ struct S3Provider::State {
         {
             std::unique_lock lock(mutex);
             closing = true;
-            drained.wait(lock, [this] { return queued == 0; });
+            drained.wait(lock, [this] { return queued == 0 && cleanups == 0; });
         }
         // Destroy clients and the last SDK owner on the same worker that made them.
         for (const auto& lane : lanes)
             if (lane->driver) lane->module->destroyDriver(lane->driver);
     }
-    void complete(Lane& lane, bool releaseIdleDriver = true) {
+    // `cleanup`: the job closeSession() posted, counted apart from requests.
+    void complete(Lane& lane, bool releaseIdleDriver = true, bool cleanup = false) {
         // Whether to release and the step to an idle lane happen under one lock, so a session that
         // ends meanwhile either sees this job still queued (and this check then releases) or sees
         // the lane idle (and posts its own release).
@@ -76,7 +78,8 @@ struct S3Provider::State {
             lane.retained = false;
         }
         --lane.queued;
-        --queued;
+        if (cleanup) --cleanups;
+        else --queued;
         queuedSnapshot.store(queued);
         drained.notify_all();
     }
@@ -89,14 +92,13 @@ struct S3Provider::State {
             for (const auto& lane : lanes)
                 if (lane->queued == 0 && lane->driver) {
                     ++lane->queued;
-                    ++queued;
+                    ++cleanups;
                     idle.push_back(lane.get());
                 }
-            queuedSnapshot.store(queued);
         }
         for (auto* lane : idle) {
-            try { lane->module->post([this, lane] { complete(*lane); }); }
-            catch (...) { complete(*lane, false); }
+            try { lane->module->post([this, lane] { complete(*lane, true, true); }); }
+            catch (...) { complete(*lane, false, true); }
         }
     }
     // An idle lane first, then a new lane up to the limit, then the shortest queue.
