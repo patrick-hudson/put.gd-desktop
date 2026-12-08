@@ -62,7 +62,9 @@ class Page:
     """imgur.com's upload page as the worker sees it."""
 
     def __init__(self, emit):
-        self.emit = emit  # emit(report_dict): a hook report
+        # Each call is reported as it starts and again with its answer, as the page hook does.
+        self.emit = lambda report: (emit({'m': report['m'], 'u': report['u'], 'p': 'start', 'a': report.get('a', '')}), emit(report))
+        self.start = lambda m, u, a='': emit({'m': m, 'u': u, 'p': 'start', 'a': a})
         self.url = ''
         self.base = ''
         self.uploads = []
@@ -135,6 +137,12 @@ class Page:
         if MODE == 'refuse':
             self.emit({'m': 'POST', 'u': api + 'upload', 's': 400, 'b': json.dumps({'data': {'error': "We don't support that file type!"}}), 'a': auth})
             return
+        if MODE == 'uploadlost':
+            # The upload call goes out, and the browser dies before its answer.
+            self.start('POST', api + 'upload' + query, auth)
+            import time
+            time.sleep(0.3)
+            vanish()
         image = token(7)
         with open(state('uploaded', image), 'wb') as f:
             f.write(data)

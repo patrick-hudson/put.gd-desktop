@@ -124,6 +124,9 @@ private slots:
         QVERIFY(!r.error.message.contains("We don't support") && r.error.message.contains("HTTP 400"));
         mode("region"); r = upload(destination("firefox"), a);
         QCOMPARE(r.error.code, QString("imgur_unavailable_region"));
+        // The upload call went out and its answer never came: it may be on Imgur, never "failed".
+        mode("uploadlost"); r = upload(destination("chromium"), a);
+        QCOMPARE(r.status, QString("unknown")); QCOMPARE(r.error.code, QString("imgur_outcome_unknown"));
     }
     // A check Imgur asks for goes to put.gd's own browser window, visibly, on the same profile, with a note; a
     // person completes it there and the same upload goes on. Albums the unfinished attempts made are deleted.

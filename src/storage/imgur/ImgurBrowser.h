@@ -62,7 +62,8 @@ public:
     static std::unique_ptr<Session> start(const Options&, Error&);
     virtual ~Session();
     // The page hook reports every api.imgur.com/3/album and /3/upload exchange the page makes:
-    // {m, u, s, b, a} (method, URL, status, body, the request's Authorization header).
+    // {m, u, s, b, a} (method, URL, status, body, the request's Authorization header), and each call as it
+    // starts as {m, u, p:"start", a}, so a call that went out but never answered is still known.
     QList<QJsonObject> reports;
     // Loads a page; doesn't wait for it.
     virtual bool navigate(const QString& url, Error&) = 0;

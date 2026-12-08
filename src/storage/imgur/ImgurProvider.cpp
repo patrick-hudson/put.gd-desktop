@@ -107,7 +107,7 @@ void ImgurProvider::upload(const UploadRequest& request, std::function<void(Uplo
     if (status == "uploaded" && !e) { reply({"uploaded", StorageReceipt::fromJson(r["receipt"].toObject()), {}}); return; }
     // No browser put.gd can drive: the person uploads it themselves (OperationService::handOff).
     if (e.code == QLatin1String("imgur_browser_missing")) {
-        e.message += QStringLiteral(" put.gd put the image on your clipboard and opened imgur.com/upload in your default browser, so you can paste it there.");
+        e.message += QStringLiteral(" put.gd opens imgur.com/upload in your default browser and copies the image, so you can paste it there.");
         e.details.insert(QStringLiteral("handoff"), QStringLiteral("https://imgur.com/upload"));
     }
     reply({uncertain || status == "unknown" ? "unknown" : "failed", {}, e ? e : Error{"imgur_failed", "The upload failed.", {}}});

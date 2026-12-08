@@ -36,6 +36,8 @@ const char* hookSource = R"JS((report) => {
   X.setRequestHeader = function (k, v) { if (this.__putgd && /^authorization$/i.test(k)) this.__putgd.a = String(v); return header.apply(this, arguments); };
   X.send = function () {
     const r = this.__putgd;
+    // Each call is reported as it starts (p: 'start') and again with its answer.
+    if (r && watched(r.u)) send({ m: r.m, u: r.u, p: 'start', a: r.a });
     if (r && watched(r.u)) this.addEventListener('loadend', () => {
       let b = ''; try { b = typeof this.responseText === 'string' ? this.responseText.slice(0, 65536) : ''; } catch (e) {}
       send({ m: r.m, u: r.u, s: this.status, b, a: r.a });
@@ -46,6 +48,7 @@ const char* hookSource = R"JS((report) => {
   if (F) window.fetch = function (input, init) {
     const u = String((input && input.url) || input), m = String((init && init.method) || (input && input.method) || 'GET');
     let a = ''; try { a = new Headers((init && init.headers) || (input && input.headers) || {}).get('authorization') || ''; } catch (e) {}
+    if (watched(u)) send({ m, u, p: 'start', a });
     const p = F.apply(this, arguments);
     if (watched(u)) p.then((res) => res.clone().text().then((b) => send({ m, u, s: res.status, b: b.slice(0, 65536), a }))).catch(() => send({ m, u, s: 0, b: '', a }));
     return p;
@@ -593,6 +596,15 @@ struct Launch {
             ::close(watch[0]);
             if (guardian < 0) { ::close(watch[1]); watch[1] = -1; }
         }
+        // Without a guardian the browser's other processes could outlive a worker that is killed: it doesn't run.
+        if (guardian < 0) {
+            ::kill(-pid, SIGKILL);
+            int status = 0;
+            while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+            cleanup();
+            error = {"imgur_browser_failed", "Couldn't start the browser safely.", {}};
+            return {};
+        }
         std::unique_ptr<Session> session;
         bool ok = false;
         if (chromium) {
@@ -647,13 +659,16 @@ void Session::reap(int graceMs) {
         }
         // The whole group: renderers, GPU and content processes, crash handlers.
         ::kill(-pid_, SIGKILL);
+    }
+    // The guardian ends now, while the first process is still unreaped, so its own group kill can't reach a
+    // reused group ID either.
+    if (guardian_ >= 0) { ::close(guardian_); guardian_ = -1; }
+    if (guardianPid_ > 0) { int status = 0; while (::waitpid(guardianPid_, &status, 0) < 0 && errno == EINTR) {} guardianPid_ = -1; }
+    if (pid_ > 0) {
         int status = 0;
         while (::waitpid(pid_, &status, 0) < 0 && errno == EINTR) {}
         pid_ = -1;
     }
-    // The browser is gone: the guardian, told by its pipe closing, has nothing left to do and exits.
-    if (guardian_ >= 0) { ::close(guardian_); guardian_ = -1; }
-    if (guardianPid_ > 0) { int status = 0; while (::waitpid(guardianPid_, &status, 0) < 0 && errno == EINTR) {} guardianPid_ = -1; }
     gone_ = true;
 }
 bool Session::allowed(const QUrl& url) const {

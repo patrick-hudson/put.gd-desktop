@@ -111,7 +111,7 @@ private:
     Destination destination_;
     QProcessEnvironment env_;
     Browser browser_;
-    QString run_, profile_;
+    QString run_, profile_, client_;
 
     QString upload_page() const { return destination_.settings.value("uploadUrl").toString(uploadUrl); }
     QJsonObject detectBrowsers() {
@@ -145,14 +145,18 @@ private:
         if (!run_.isEmpty()) QDir(run_).removeRecursively();
         run_.clear();
     }
-    bool waitReady(Session& session, Page& page, Error& error) {
+    // Until the upload page offers its file input, or (headless) shows a check, which goes to the visible window.
+    // A visible window waits for the person as long as an upload may take.
+    bool waitReady(Session& session, Page& page, Error& error, bool visible = false) {
         QElapsedTimer timer; timer.start();
-        while (timer.elapsed() < 30000) {
+        qint64 lastBeat = 0;
+        while (timer.elapsed() < (visible ? 15 * 60 * 1000 : 30000)) {
+            if (visible && timer.elapsed() - lastBeat > 30000) { lastBeat = timer.elapsed(); stdio.progress("uploading", 0, 0); }
             if (!session.pump(250)) { error = cancelled.load() ? stoppedError() : Error{"imgur_browser_closed", "The browser closed before Imgur's page loaded.", {}}; return false; }
             Error e;
             page = readPage(session, e);
             if (e) continue;
-            if (page.ready) return true;
+            if (page.ready || (page.captcha && !visible)) return true;
             if (page.text.contains("not available in your region", Qt::CaseInsensitive) || page.text.contains("not viewable in your region", Qt::CaseInsensitive)) { error = regionError(); return false; }
         }
         error = {"imgur_layout_changed", "Imgur's upload page didn't offer its file input. Imgur may have changed it; put.gd needs an update before it can upload there.", {}};
@@ -179,7 +183,7 @@ private:
     Answer answer(const QList<QJsonObject>& reports, const QString& method, const QString& path, bool prefix = false) const {
         Answer a;
         for (const auto& r : reports) {
-            if (!trusted(r) || r.value("m").toString().compare(method, Qt::CaseInsensitive) != 0) continue;
+            if (!trusted(r) || r.value("p").toString() == QLatin1String("start") || r.value("m").toString().compare(method, Qt::CaseInsensitive) != 0) continue;
             const auto at = QUrl(r.value("u").toString()).path();
             if (prefix ? !at.startsWith(path) : at != path) continue;
             a.seen = true;
@@ -189,6 +193,12 @@ private:
             a.url = r.value("u").toString();
         }
         return a;
+    }
+    // Whether the page started this call at all, answered or not: an upload that started may have reached Imgur.
+    bool started(const QList<QJsonObject>& reports, const QString& method, const QString& path) const {
+        for (const auto& r : reports)
+            if (trusted(r) && r.value("p").toString() == QLatin1String("start") && r.value("m").toString().compare(method, Qt::CaseInsensitive) == 0 && QUrl(r.value("u").toString()).path() == path) return true;
+        return false;
     }
     // The client ID Imgur's own page used: its Authorization header, else the client_id in the call's address.
     static QString clientIdOf(const Answer& a) {
@@ -222,6 +232,8 @@ private:
     // visible, a person may finish the check, and the wait lasts until the upload or the window closes.
     Sent send(Session& session, const QString& path, qint64 bytes, bool visible, QJsonObject& out, Error& error, bool& uncertain) {
         stdio.progress("uploading", 0, bytes);
+        // A check Imgur already shows goes to the visible window before any file is handed over.
+        if (!visible) { Error e; if (readPage(session, e).captcha && !e) { uncertain = false; return Sent::Challenge; } }
         if (!onUploadPage(session, error)) return Sent::Failed;
         // Lab only: Imgur's check can't be asked for on demand, so acceptance runs force the headless attempt to
         // take the visible window's path before anything is handed over. Production never sets this.
@@ -237,7 +249,7 @@ private:
                 if (cancelled.load()) { error = stoppedError(); error.message = QStringLiteral("The upload was cancelled after the file was handed to Imgur. It may already be uploaded."); return Sent::Failed; }
                 const auto upload = answer(session.reports, "POST", "/3/upload");
                 // Closed while Imgur's check waited: the page never sent the upload.
-                if (visible && !upload.seen && overLimit(answer(session.reports, "POST", "/3/upload/checkcaptcha"))) { uncertain = false; error = challengeClosed(); return Sent::Failed; }
+                if (visible && !started(session.reports, "POST", "/3/upload") && overLimit(answer(session.reports, "POST", "/3/upload/checkcaptcha"))) { uncertain = false; error = challengeClosed(); return Sent::Failed; }
                 error = {"imgur_outcome_unknown", "The browser closed while Imgur was uploading, so the image may already be on Imgur. Check your links, or select Retry upload (this may upload a second copy).", {}};
                 return Sent::Failed;
             }
@@ -246,7 +258,8 @@ private:
             const auto upload = answer(session.reports, "POST", "/3/upload");
             if (!upload.seen) {
                 // Imgur asks for a check before the upload call: nothing was sent yet.
-                if (!visible && overLimit(answer(session.reports, "POST", "/3/upload/checkcaptcha"))) { uncertain = false; return Sent::Challenge; }
+                // Only while the upload call never started: then nothing was sent, and the visible window may send it.
+                if (!visible && !started(session.reports, "POST", "/3/upload") && overLimit(answer(session.reports, "POST", "/3/upload/checkcaptcha"))) { uncertain = false; return Sent::Challenge; }
                 const auto album = answer(session.reports, "POST", "/3/album");
                 if (album.seen && album.status != 200) { uncertain = false; error = refused(album, "album"); return Sent::Failed; }
             } else {
@@ -277,7 +290,7 @@ private:
                     return Sent::Failed;
                 }
                 if (!e && page.text.contains("can't upload that type of file", Qt::CaseInsensitive)) { uncertain = false; error = {"destination_type_unsupported", "Imgur doesn't accept this type of file.", {}}; return Sent::Failed; }
-                if (!e && page.captcha && !visible && !answer(session.reports, "POST", "/3/upload").seen) { uncertain = false; return Sent::Challenge; }
+                if (!e && page.captcha && !visible && !started(session.reports, "POST", "/3/upload")) { uncertain = false; return Sent::Challenge; }
                 if (!answer(session.reports, "POST", "/3/album").seen && timer.elapsed() > 20000 && !visible) {
                     // Nothing went out that put.gd saw, but the file was handed over: it stays unknown.
                     error = {"imgur_layout_changed", "Imgur's upload page didn't start the upload the way put.gd expects. Imgur may have changed it; put.gd needs an update before it can upload there.", {}};
@@ -322,12 +335,15 @@ private:
         receipt.objectReference = reference;
         return receipt.toJson();
     }
-    // Albums an attempt that didn't finish left behind (each web upload makes one first).
-    QStringList leftAlbums(const QList<QJsonObject>& reports) const {
+    // Albums an attempt that didn't finish left behind (each web upload makes one first). Remembers the client
+    // ID the page used, which deleting them needs even after its window is gone.
+    QStringList leftAlbums(const QList<QJsonObject>& reports) {
         QStringList keys;
         static const QRegularExpression keyShape(QStringLiteral("^[A-Za-z0-9]{5,40}$"));
         for (const auto& r : reports) {
-            if (!trusted(r) || r.value("m").toString().compare("POST", Qt::CaseInsensitive) != 0 || QUrl(r.value("u").toString()).path() != "/3/album" || r.value("s").toInt() != 200) continue;
+            if (!trusted(r) || r.value("p").toString() == QLatin1String("start") || r.value("m").toString().compare("POST", Qt::CaseInsensitive) != 0 || QUrl(r.value("u").toString()).path() != "/3/album" || r.value("s").toInt() != 200) continue;
+            Answer a; a.auth = r.value("a").toString(); a.url = r.value("u").toString();
+            if (const auto client = clientIdOf(a); client_.isEmpty() && keyShape.match(client).hasMatch()) client_ = client;
             const auto key = QJsonDocument::fromJson(r.value("b").toString().toUtf8()).object().value("data").toObject().value("deletehash").toString();
             if (keyShape.match(key).hasMatch()) keys.append(key);
         }
@@ -339,7 +355,8 @@ private:
         albums += leftAlbums(session->reports);
         session->close();
         session.reset();
-        auto visible = start(true, true, error);
+        // A person may sign in with Google or Apple: no allow-list for the sign-in window.
+        auto visible = start(true, why != Sent::SignIn, error);
         if (!visible) return Sent::Failed;
         session = std::move(visible);
         Page page;
@@ -360,9 +377,10 @@ private:
                 return Sent::Failed;
             }
         }
-        if (!session->navigate(upload_page(), error) || !waitReady(*session, page, error)) return Sent::Failed;
+        if (!session->navigate(upload_page(), error)) return Sent::Failed;
         Error ignored;
         session->evaluate(banner(why == Sent::SignIn ? signInNote : challengeNote), 5000, ignored);
+        if (!waitReady(*session, page, error, true)) return Sent::Failed;
         return send(*session, path, bytes, true, out, error, uncertain);
     }
     // Deletes albums an unfinished attempt left (and any the page made besides the upload's own), from
@@ -376,6 +394,21 @@ private:
             Error ignored;
             deleteFromPage(session, {{"albumDeletehash", key}, {"clientId", client}}, ignored);
         }
+    }
+    // After an upload that didn't finish: the albums its attempts made are deleted, from inside Imgur's page,
+    // in a new headless session when the window is gone. Best effort: they hold no image.
+    void tidy(std::unique_ptr<Session>& session, QStringList albums) {
+        if (session) albums += leftAlbums(session->reports);
+        albums.removeDuplicates();
+        if (albums.isEmpty() || client_.isEmpty()) return;
+        Error ignored;
+        if (!session || session->gone()) {
+            if (session) session->close();
+            session = start(false, true, ignored);
+            Page page;
+            if (!session || !session->navigate(upload_page(), ignored) || !waitReady(*session, page, ignored)) return;
+        }
+        for (const auto& key : std::as_const(albums)) deleteFromPage(*session, {{"albumDeletehash", key}, {"clientId", client_}}, ignored);
     }
     // A session on the destination's profile (the signed-in one, or this run's own).
     std::unique_ptr<Session> start(bool visible, bool allowList, Error& error) {
@@ -410,7 +443,7 @@ private:
                     if (!error) { result = {{"status", "uploaded"}, {"receipt", r}}; uncertain = false; }
                     else uncertain = true;
                     dropAlbums(*session, albums, sent.value("clientId").toString(), sent.value("album").toObject().value("deletehash").toString());
-                }
+                } else if (!uncertain) tidy(session, albums);
             }
         }
         finish(session);
@@ -485,7 +518,8 @@ private:
             return {{"status", "unsupported_safe_removal"}, {"progress", progress}};
         }
         // A Retry after the image went deletes only what is left: its album.
-        const bool imageAlreadyGone = previousPhase.toString() == "image_deleted";
+        // An attempt that stopped while it deleted only the album had already deleted the image.
+        const bool imageAlreadyGone = previousPhase.toString() == "image_deleted" || previousPhase.toString() == "album_intent";
         if (imageAlreadyGone) reference.remove("deletehash");
         progress["phase"] = imageAlreadyGone ? QStringLiteral("album_intent") : QStringLiteral("delete_intent");
         if (auto e = stdio.checkpoint(progress)) { error = e; progress["phase"] = previousPhase; return {{"status", "failed"}, {"progress", progress}}; }
@@ -606,6 +640,7 @@ private:
         auto outcome = send(*session, path, png.size(), false, sent, error, uncertain);
         if (outcome == Sent::Challenge || outcome == Sent::SignIn) outcome = handOff(session, outcome, path, png.size(), sent, error, uncertain, albums);
         QJsonObject reference;
+        if (outcome != Sent::Uploaded && !uncertain) tidy(session, albums);
         if (outcome == Sent::Uploaded && !error) {
             dropAlbums(*session, albums, sent.value("clientId").toString(), sent.value("album").toObject().value("deletehash").toString());
             const auto r = receipt(sent, artifact, error);

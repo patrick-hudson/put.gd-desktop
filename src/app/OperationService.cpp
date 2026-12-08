@@ -3349,16 +3349,22 @@ void OperationService::handOff(const Operation& op) {
  for(const auto& item:op.items){
   const QUrl page(item.error.details.value("handoff").toString());
   if(item.error.code!="imgur_browser_missing"||page!=QUrl(QStringLiteral("https://imgur.com/upload")))continue;
+  // The page opens once the clipboard has the image (or couldn't take it): the person pastes it there. Only while
+  // this upload's own action is still the newest, so a newer copy is never replaced.
+  QPointer<OperationService> owner(this);
+  const auto open=[owner,page,id=op.id](bool copied){
+   if(!owner)return;
+   logging::info(logOperation(),"Upload handed to the browser",{{"operationId",id},{"copied",copied}});
+   emit owner->browserHandoff(page);
+  };
   QFile file(item.artifact.path);
-  if(!file.open(QIODevice::ReadOnly)||file.size()>op.settings.limits.pendingImageBytes)return;
+  if(!file.open(QIODevice::ReadOnly)||file.size()>op.settings.limits.pendingImageBytes){open(false);return;}
   CopyPayload payload;
   const auto bytes=file.read(op.settings.limits.pendingImageBytes+1);
   if(bytes.startsWith("\x89PNG\r\n\x1a\n")){payload.kind="image";payload.encodedImage=bytes;}
   else{payload.kind="files";payload.files={item.artifact.path};}
-  const auto ticket=invocation_;
-  deliverCopy(payload,[](Error){},[this,ticket]{return ticket==invocation_;});
-  logging::info(logOperation(),"Upload handed to the browser",{{"operationId",op.id},{"provider",op.destination.providerId}});
-  emit browserHandoff(page);
+  const auto ticket=op.invocation;
+  deliverCopy(payload,[open](Error error){open(!error);},[this,ticket]{return ticket!=0&&ticket==invocation_;});
   return;
  }
 }
