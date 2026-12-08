@@ -2486,3 +2486,343 @@ context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
 [storage.catbox_worker_main.the_request_carried_an_unusable]
 text = "The request carried an unusable userhash"
 context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
+
+[storage.transport.cancelled]
+text = "cancelled"
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.transport.deadline]
+text = "deadline"
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.key_restricted]
+text = "This application key is restricted to another bucket. Create a key for bucket %{bucket}."
+params = {bucket = "string"}
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.bucket_not_found]
+text = "Backblaze B2 couldn't find bucket %{bucket}. Check Bucket in Destinations and make sure it exists."
+params = {bucket = "string"}
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.unreachable]
+text = "Couldn't reach Backblaze B2 (%{reason}). Check your network and try again. Any unconfirmed upload or deletion stays in History."
+params = {reason = "string"}
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.capability_missing]
+text = "The application key lacks a capability this step needs (%{stage}). Give the key listBuckets, listFiles, readFiles, writeFiles and deleteFiles, plus shareFiles for authorized links."
+params = {stage = "code"}
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.refused_code]
+text = "Backblaze B2 refused the request (HTTP %{status}, %{code})."
+params = {status = "int", code = "code"}
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.refused_unclassified]
+text = "Backblaze B2 refused the request (HTTP %{status}, unclassified)."
+params = {status = "int"}
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.capabilities_missing]
+text = "The application key is missing these capabilities: %{capabilities}. Create a key with them for this bucket."
+params = {capabilities = "code"}
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.test_large_cancel_unconfirmed]
+text = "Backblaze B2 didn't confirm cancelling the test large file %{name}. Check the bucket for it."
+params = {name = "string"}
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.a_file_with_name_already]
+text = "A file with this name already exists in Backblaze B2. The upload didn't start, and put.gd will try another name."
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.a_large_file_upload_part]
+text = "A large-file upload part failed without a server reply. Select Retry upload to try again."
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.another_file_with_name_appeared]
+text = "Another file with this name appeared in Backblaze B2 during the upload, and put.gd couldn't remove its own copy. Check the bucket before retrying."
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.another_file_with_name_appeared_2]
+text = "Another file with this name appeared in Backblaze B2 during the upload. put.gd removed its copy and will try another name."
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.backblaze_b2_accepted_the_upload]
+text = "Backblaze B2 accepted the upload without returning a file ID, so the file may already be stored. Select Retry upload to check before sending again."
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.backblaze_b2_answered_without_naming]
+text = "Backblaze B2 answered without naming the file."
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.backblaze_b2_doesnt_list_the]
+text = "Backblaze B2 doesn't list the uploaded file version yet. Check the bucket or select Retry upload."
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.backblaze_b2_is_limiting_requests]
+text = "Backblaze B2 is limiting requests. Wait before retrying."
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.backblaze_b2_no_longer_has]
+text = "Backblaze B2 no longer has this bucket."
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.backblaze_b2_refused_the_request]
+text = "Backblaze B2 refused the request because an account cap or billing limit was reached. Raise the cap in your Backblaze B2 account, then try again."
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.backblaze_b2_rejected_the_application]
+text = "Backblaze B2 rejected the Application key ID or Application key. Check that both are right and active, then select Save to keychain or Use for this session."
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.backblaze_b2_returned_a_server]
+text = "Backblaze B2 returned a server error. Try again later. Any unconfirmed upload stays in History."
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.backblaze_b2_returned_an_incomplete]
+text = "Backblaze B2 returned an incomplete authorization reply. Try again."
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.backblaze_b2_started_the_test]
+text = "Backblaze B2 started the test large file without returning a file ID, so an unfinished upload may remain in the bucket. Check the bucket for unfinished large files."
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.bucket_is_so_links_wont]
+text = "This bucket is private, so public links won't open. Make the bucket public in Backblaze B2 (requires payment history), or select Private bucket: links that expire."
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.cancelled_before_backblaze_b2_received]
+text = "Cancelled before Backblaze B2 received the whole file. Nothing was stored."
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.cancelled_requests_already_sent_to]
+text = "Cancelled. Requests already sent to Backblaze B2 may still have taken effect."
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.couldnt_start_uploading_parts_large]
+text = "Couldn't start uploading parts for this large file. Select Retry upload to try again."
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.file_name_has_more_than]
+text = "This file name has more than 100 versions in Backblaze B2. Use a different Folder in bucket or file name."
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.request_is_a_backblaze_b2]
+text = "Request is not for a Backblaze B2 destination"
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.the_file_name_is_too]
+text = "The file name is too long for Backblaze B2. Use a shorter name or Folder in bucket."
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.the_large_file_upload_plan]
+text = "The large-file upload plan doesn't meet Backblaze B2's part size or count limits. No new upload started."
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.the_name_check_upload_is]
+text = "The name check for this upload is missing"
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.the_saved_large_file_upload]
+text = "The saved large-file upload does not belong to this destination"
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.the_temporary_file_upload_is_2]
+text = "The temporary file for this upload is missing or unreadable. Capture or select the file again."
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.uploads_work_but_the_expiring]
+text = "Uploads work, but the expiring link didn't open. Check that the key has shareFiles and check Link domain."
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.b2_worker_main.uploads_work_but_the_link]
+text = "Uploads work, but the public link didn't open. Make the bucket public in Backblaze B2, or check Link domain."
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.common.couldnt_create_a_temporary_test]
+text = "Couldn't create a temporary test file. Check free disk space and permissions in your temp folder."
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.common.couldnt_reserve_a_temporary_test]
+text = "Couldn't reserve a temporary test file name. Try running Test upload and link again."
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.common.link_does_expire]
+text = "This link does not expire"
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.transport.the_transfer_timed_out]
+text = "the transfer timed out"
+context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+
+[storage.gcs_worker_main.unreachable]
+text = "Couldn't reach Google Cloud Storage (%{reason}). Check your network and try again. Any unconfirmed upload or deletion stays in History."
+params = {reason = "string"}
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.permission_missing]
+text = "The Service Account lacks permission for this step (%{stage}). Grant storage.objects.create, storage.objects.get, and storage.objects.delete on this bucket (for example Storage Object Admin)."
+params = {stage = "code"}
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.refused_code]
+text = "Google Cloud Storage refused the request (HTTP %{status}, %{code})."
+params = {status = "int", code = "code"}
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.refused_unclassified]
+text = "Google Cloud Storage refused the request (HTTP %{status}, unclassified)."
+params = {status = "int"}
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.a_file_with_name_already]
+text = "A file with this name already exists in Google Cloud Storage."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.cancelled_before_google_cloud_storage]
+text = "Cancelled before Google Cloud Storage received the whole file. Nothing was stored."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.cancelled_requests_already_sent_to]
+text = "Cancelled. Requests already sent to Google Cloud Storage may still have taken effect."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.google_cloud_storage_accepted_the]
+text = "Google Cloud Storage accepted the upload without returning a complete object identity. Select Retry upload to check before sending again."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.google_cloud_storage_accepted_the_2]
+text = "Google Cloud Storage accepted the upload without returning a generation. Select Retry upload to check before sending again."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.google_cloud_storage_accepted_the_3]
+text = "Google Cloud Storage accepted the upload without returning complete object metadata, so the file may already be stored. Select Retry upload to check before sending again."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.google_cloud_storage_couldnt_find]
+text = "Google Cloud Storage couldn't find this bucket. Check Bucket in Destinations and make sure it exists."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.google_cloud_storage_is_limiting]
+text = "Google Cloud Storage is limiting requests. Wait before retrying."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.google_cloud_storage_rejected_the]
+text = "Google Cloud Storage rejected the authorization token. Check the Service Account key in Destinations."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.google_cloud_storage_reported_a]
+text = "Google Cloud Storage reported a missing or different object size than uploaded."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.google_cloud_storage_reported_a_2]
+text = "Google Cloud Storage reported a different MD5 checksum than uploaded."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.google_cloud_storage_returned_a]
+text = "Google Cloud Storage returned a server error. Try again later. Any unconfirmed upload stays in History."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.google_cloud_storage_returned_an]
+text = "Google Cloud Storage returned an unreadable resumable upload byte range."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.google_cloud_storage_returned_an_2]
+text = "Google Cloud Storage returned an invalid resumable upload byte range."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.google_cloud_storage_returned_an_3]
+text = "Google Cloud Storage returned an unreadable byte range during upload."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.google_cloud_storage_returned_an_4]
+text = "Google Cloud Storage returned an out-of-range byte offset during upload."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.google_cloud_storage_returned_an_5]
+text = "Google Cloud Storage returned an unreadable byte range while recovering the upload."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.google_cloud_storage_returned_an_6]
+text = "Google Cloud Storage returned an out-of-range byte offset while recovering the upload."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.google_cloud_storage_started_a]
+text = "Google Cloud Storage started a resumable upload without returning a valid session URI."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.google_cloud_storage_started_the]
+text = "Google Cloud Storage started the resumable probe without a valid session URI."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.google_cloud_storage_stopped_confirming]
+text = "Google Cloud Storage stopped confirming uploaded bytes."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.google_oauth2_returned_an_incomplete]
+text = "Google OAuth2 returned an incomplete token reply. Try again."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.google_rejected_the_service_account]
+text = "Google rejected the Service Account key. Check that the key is active and your system clock is accurate, then save it again in Destinations."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.link_does_expire]
+text = "This link does not expire."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.missing_expected_generation_conditional_replace]
+text = "Missing expected generation for conditional replace."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.request_is_a_google_cloud]
+text = "Request is not for a Google Cloud Storage destination."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.resumable_upload_ended_without_confirmation]
+text = "Resumable upload ended without confirmation from Google Cloud Storage."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.the_file_name_is_invalid]
+text = "The file name is invalid or too long for Google Cloud Storage. Use a shorter name or Folder in bucket."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.the_file_name_is_invalid_2]
+text = "The file name is invalid or too long for Google Cloud Storage."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.the_object_in_google_cloud]
+text = "The object in Google Cloud Storage changed or already exists."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.the_saved_receipt_is_missing]
+text = "The saved receipt is missing object identity fields."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.the_saved_resumable_upload_does]
+text = "The saved resumable upload does not belong to this destination."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.the_saved_resumable_upload_uri]
+text = "The saved resumable upload URI does not belong to this destination."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.unsupported_worker_method]
+text = "Unsupported worker method."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.uploads_work_but_expiring_link]
+text = "Uploads work, but expiring link access didn't work as expected. The V4 signed link must open and unsigned access must be denied."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.uploads_work_but_the_link]
+text = "Uploads work, but the public link didn't open. Make the bucket publicly readable (allUsers: Storage Object Viewer), check Link domain, or select Private bucket: links that expire."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."
+
+[storage.gcs_worker_main.uploads_work_the_v4_link]
+text = "Uploads work and the V4 signed link opened, but unsigned access was also allowed. Make the bucket private in Google Cloud Storage, or switch to Public bucket."
+context = "Message text from src/storage/gcs/GcsWorkerMain.cpp."

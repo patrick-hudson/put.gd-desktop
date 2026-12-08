@@ -273,3 +273,17 @@ storage.catbox_worker_main.delete_unreachable	Glued sentence written whole as on
 storage.catbox_worker_main.delete_no_reply	Glued sentence written whole as one entry; its English reads as before.
 storage.catbox_worker_main.check_userhash	Glued sentence written whole as one entry; its English reads as before.
 storage.catbox_worker_main.test_unreachable	Glued sentence written whole as one entry; its English reads as before.
+storage.transport.cancelled	Glued sentence written whole as one entry; its English reads as before.
+storage.transport.deadline	Glued sentence written whole as one entry; its English reads as before.
+storage.b2_worker_main.key_restricted	Glued sentence written whole as one entry; its English reads as before.
+storage.b2_worker_main.bucket_not_found	Glued sentence written whole as one entry; its English reads as before.
+storage.b2_worker_main.unreachable	Glued sentence written whole as one entry; its English reads as before.
+storage.b2_worker_main.capability_missing	Glued sentence written whole as one entry; its English reads as before.
+storage.b2_worker_main.refused_code	Glued sentence written whole as one entry; its English reads as before.
+storage.b2_worker_main.refused_unclassified	Glued sentence written whole as one entry; its English reads as before.
+storage.b2_worker_main.capabilities_missing	Glued sentence written whole as one entry; its English reads as before.
+storage.b2_worker_main.test_large_cancel_unconfirmed	Glued sentence written whole as one entry; its English reads as before.
+storage.gcs_worker_main.unreachable	Glued sentence written whole as one entry; its English reads as before.
+storage.gcs_worker_main.permission_missing	Glued sentence written whole as one entry; its English reads as before.
+storage.gcs_worker_main.refused_code	Glued sentence written whole as one entry; its English reads as before.
+storage.gcs_worker_main.refused_unclassified	Glued sentence written whole as one entry; its English reads as before.

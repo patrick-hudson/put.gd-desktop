@@ -190,61 +190,6 @@
    "count": 1
   },
   {
-   "id": "storage.b2_worker_main.cancelled_requests_already_sent_to",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 46,
-   "text": "Cancelled. Requests already sent to Backblaze B2 may still have taken effect.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Cancelled. Requests already sent to Backblaze B2 may still have taken effect.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.transport.the_transfer_timed_out",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 194,
-   "text": "the transfer timed out",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the transfer timed out",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.network_error_error",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 195,
-   "text": "network error %1",
-   "occurrence": 1,
-   "category": "message",
-   "english": "network error %{error}",
-   "params": [
-    {
-     "name": "error",
-     "type": "int",
-     "expr": "int(reply->error())",
-     "qt": "%1"
-    }
-   ],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.b2_worker_main.backblaze_b2_returned_an_incomplete",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 242,
-   "text": "Backblaze B2 returned an incomplete authorization reply. Try again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Backblaze B2 returned an incomplete authorization reply. Try again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
    "id": "storage.b2_worker_main.application_key_is_restricted_to",
    "file": "src/storage/b2/B2WorkerMain.cpp",
    "line": 254,
@@ -256,7 +201,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -271,7 +216,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -286,7 +231,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -299,19 +244,8 @@
    "english": "unclassified",
    "params": [],
    "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.b2_worker_main.cancelled_requests_already_sent_to",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 274,
-   "text": "Cancelled. Requests already sent to Backblaze B2 may still have taken effect.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "Cancelled. Requests already sent to Backblaze B2 may still have taken effect.",
-   "params": [],
-   "flags": [],
-   "count": 2
+   "count": 2,
+   "refuse": "literal: serviceCode detail value, an identifier"
   },
   {
    "id": "storage.b2_worker_main.check_your_network_again_any",
@@ -325,7 +259,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -340,19 +274,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
-   "count": 1
-  },
-  {
-   "id": "storage.b2_worker_main.backblaze_b2_rejected_the_application",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 281,
-   "text": "Backblaze B2 rejected the Application key ID or Application key. Check that both are right and active, then select Save to keychain or Use for this session.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Backblaze B2 rejected the Application key ID or Application key. Check that both are right and active, then select Save to keychain or Use for this session.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -367,7 +289,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -382,55 +304,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
-   "count": 1
-  },
-  {
-   "id": "storage.b2_worker_main.backblaze_b2_refused_the_request",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 285,
-   "text": "Backblaze B2 refused the request because an account cap or billing limit was reached. Raise the cap in your Backblaze B2 account, then try again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Backblaze B2 refused the request because an account cap or billing limit was reached. Raise the cap in your Backblaze B2 account, then try again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.b2_worker_main.backblaze_b2_is_limiting_requests",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 286,
-   "text": "Backblaze B2 is limiting requests. Wait before retrying.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Backblaze B2 is limiting requests. Wait before retrying.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.b2_worker_main.backblaze_b2_returned_a_server",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 287,
-   "text": "Backblaze B2 returned a server error. Try again later. Any unconfirmed upload stays in History.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Backblaze B2 returned a server error. Try again later. Any unconfirmed upload stays in History.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.b2_worker_main.backblaze_b2_no_longer_has",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 288,
-   "text": "Backblaze B2 no longer has this bucket.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Backblaze B2 no longer has this bucket.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -458,7 +332,7 @@
    "flags": [
     "council"
    ],
-   "refuse": "glued: .arg() holds a literal fragment",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -471,284 +345,8 @@
    "english": "unclassified",
    "params": [],
    "flags": [],
-   "refuse": "glued: a fragment passed to .arg()",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 2
-  },
-  {
-   "id": "storage.b2_worker_main.file_name_has_more_than",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 300,
-   "text": "This file name has more than 100 versions in Backblaze B2. Use a different Folder in bucket or file name.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This file name has more than 100 versions in Backblaze B2. Use a different Folder in bucket or file name.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.b2_worker_main.request_is_a_backblaze_b2",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 355,
-   "text": "Request is not for a Backblaze B2 destination",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Request is not for a Backblaze B2 destination",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.link_does_expire",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 370,
-   "text": "This link does not expire",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This link does not expire",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.unsupported_worker_method",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 384,
-   "text": "Unsupported worker method",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Unsupported worker method",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.b2_worker_main.the_file_name_is_too",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 399,
-   "text": "The file name is too long for Backblaze B2. Use a shorter name or Folder in bucket.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The file name is too long for Backblaze B2. Use a shorter name or Folder in bucket.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.b2_worker_main.backblaze_b2_doesnt_list_the",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 459,
-   "text": "Backblaze B2 doesn't list the uploaded file version yet. Check the bucket or select Retry upload.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Backblaze B2 doesn't list the uploaded file version yet. Check the bucket or select Retry upload.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.b2_worker_main.another_file_with_name_appeared",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 464,
-   "text": "Another file with this name appeared in Backblaze B2 during the upload, and put.gd couldn't remove its own copy. Check the bucket before retrying.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Another file with this name appeared in Backblaze B2 during the upload, and put.gd couldn't remove its own copy. Check the bucket before retrying.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.b2_worker_main.another_file_with_name_appeared_2",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 468,
-   "text": "Another file with this name appeared in Backblaze B2 during the upload. put.gd removed its copy and will try another name.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Another file with this name appeared in Backblaze B2 during the upload. put.gd removed its copy and will try another name.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.b2.backblaze_b2_cant_safely_replace",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 479,
-   "text": "Backblaze B2 can't safely replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Backblaze B2 can't safely replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.b2_worker_main.the_name_check_upload_is",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 480,
-   "text": "The name check for this upload is missing",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The name check for this upload is missing",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.the_temporary_file_upload_is",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 484,
-   "text": "The temporary file for this upload is missing, so the upload didn't start. Capture or select the file again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The temporary file for this upload is missing, so the upload didn't start. Capture or select the file again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.the_temporary_file_changed_before",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 485,
-   "text": "The temporary file changed before it could be uploaded, so the upload didn't start. Capture or select the file again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The temporary file changed before it could be uploaded, so the upload didn't start. Capture or select the file again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.b2_worker_main.a_file_with_name_already",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 495,
-   "text": "A file with this name already exists in Backblaze B2. The upload didn't start, and put.gd will try another name.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "A file with this name already exists in Backblaze B2. The upload didn't start, and put.gd will try another name.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.couldnt_read_the_temporary_upload",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 531,
-   "text": "Couldn't read the temporary upload file. Capture or select the file again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't read the temporary upload file. Capture or select the file again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.b2_worker_main.backblaze_b2_accepted_the_upload",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 543,
-   "text": "Backblaze B2 accepted the upload without returning a file ID, so the file may already be stored. Select Retry upload to check before sending again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Backblaze B2 accepted the upload without returning a file ID, so the file may already be stored. Select Retry upload to check before sending again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.b2_worker_main.cancelled_before_backblaze_b2_received",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 553,
-   "text": "Cancelled before Backblaze B2 received the whole file. Nothing was stored.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Cancelled before Backblaze B2 received the whole file. Nothing was stored.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.b2_worker_main.the_large_file_upload_plan",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 583,
-   "text": "The large-file upload plan doesn't meet Backblaze B2's part size or count limits. No new upload started.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The large-file upload plan doesn't meet Backblaze B2's part size or count limits. No new upload started.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.b2_worker_main.the_temporary_file_upload_is_2",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 649,
-   "text": "The temporary file for this upload is missing or unreadable. Capture or select the file again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The temporary file for this upload is missing or unreadable. Capture or select the file again.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.b2_worker_main.the_temporary_file_upload_is_2",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 678,
-   "text": "The temporary file for this upload is missing or unreadable. Capture or select the file again.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "The temporary file for this upload is missing or unreadable. Capture or select the file again.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.b2_worker_main.a_large_file_upload_part",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 716,
-   "text": "A large-file upload part failed without a server reply. Select Retry upload to try again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "A large-file upload part failed without a server reply. Select Retry upload to try again.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.b2_worker_main.couldnt_start_uploading_parts_large",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 755,
-   "text": "Couldn't start uploading parts for this large file. Select Retry upload to try again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't start uploading parts for this large file. Select Retry upload to try again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.b2_worker_main.a_large_file_upload_part",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 771,
-   "text": "A large-file upload part failed without a server reply. Select Retry upload to try again.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "A large-file upload part failed without a server reply. Select Retry upload to try again.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.b2_worker_main.the_saved_large_file_upload",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 869,
-   "text": "The saved large-file upload does not belong to this destination",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The saved large-file upload does not belong to this destination",
-   "params": [],
-   "flags": [],
-   "count": 1
   },
   {
    "id": "storage.b2_worker_main.create_a_key_with_them",
@@ -762,7 +360,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -777,67 +375,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.b2_worker_main.bucket_is_so_links_wont",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 883,
-   "text": "This bucket is private, so public links won't open. Make the bucket public in Backblaze B2 (requires payment history), or select Private bucket: links that expire.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This bucket is private, so public links won't open. Make the bucket public in Backblaze B2 (requires payment history), or select Private bucket: links that expire.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.couldnt_create_a_temporary_test",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 891,
-   "text": "Couldn't create a temporary test file. Check free disk space and permissions in your temp folder.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't create a temporary test file. Check free disk space and permissions in your temp folder.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.couldnt_reserve_a_temporary_test",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 902,
-   "text": "Couldn't reserve a temporary test file name. Try running Test upload and link again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't reserve a temporary test file name. Try running Test upload and link again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.b2_worker_main.backblaze_b2_started_the_test",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 955,
-   "text": "Backblaze B2 started the test large file without returning a file ID, so an unfinished upload may remain in the bucket. Check the bucket for unfinished large files.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Backblaze B2 started the test large file without returning a file ID, so an unfinished upload may remain in the bucket. Check the bucket for unfinished large files.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.b2_worker_main.backblaze_b2_answered_without_naming",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 969,
-   "text": "Backblaze B2 answered without naming the file.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Backblaze B2 answered without naming the file.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -852,7 +390,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -867,31 +405,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.b2_worker_main.uploads_work_but_the_expiring",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 982,
-   "text": "Uploads work, but the expiring link didn't open. Check that the key has shareFiles and check Link domain.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Uploads work, but the expiring link didn't open. Check that the key has shareFiles and check Link domain.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.b2_worker_main.uploads_work_but_the_link",
-   "file": "src/storage/b2/B2WorkerMain.cpp",
-   "line": 983,
-   "text": "Uploads work, but the public link didn't open. Make the bucket public in Backblaze B2, or check Link domain.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Uploads work, but the public link didn't open. Make the bucket public in Backblaze B2, or check Link domain.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -7727,80 +7241,6 @@
    "count": 1
   },
   {
-   "id": "storage.gcs_worker_main.cancelled_requests_already_sent_to",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 52,
-   "text": "Cancelled. Requests already sent to Google Cloud Storage may still have taken effect.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Cancelled. Requests already sent to Google Cloud Storage may still have taken effect.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.the_transfer_timed_out",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 304,
-   "text": "the transfer timed out",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the transfer timed out",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.network_error_error",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 305,
-   "text": "network error %1",
-   "occurrence": 1,
-   "category": "message",
-   "english": "network error %{error}",
-   "params": [
-    {
-     "name": "error",
-     "type": "int",
-     "expr": "int(reply->error())",
-     "qt": "%1"
-    }
-   ],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.transport.network_error_error",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 340,
-   "text": "network error %1",
-   "occurrence": 2,
-   "category": "message",
-   "english": "network error %{error}",
-   "params": [
-    {
-     "name": "error",
-     "type": "int",
-     "expr": "int(reply->error())",
-     "qt": "%1"
-    }
-   ],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.gcs_worker_main.google_oauth2_returned_an_incomplete",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 368,
-   "text": "Google OAuth2 returned an incomplete token reply. Try again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Google OAuth2 returned an incomplete token reply. Try again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
    "id": "storage.common.unclassified",
    "file": "src/storage/gcs/GcsWorkerMain.cpp",
    "line": 412,
@@ -7810,7 +7250,8 @@
    "english": "unclassified",
    "params": [],
    "flags": [],
-   "count": 2
+   "count": 2,
+   "refuse": "literal: serviceCode detail value, an identifier"
   },
   {
    "id": "storage.gcs_worker_main.couldnt_reach_google_cloud_storage",
@@ -7824,7 +7265,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -7837,31 +7278,7 @@
    "english": "). Check your network and try again. Any unconfirmed upload or deletion stays in History.",
    "params": [],
    "flags": [],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_worker_main.google_rejected_the_service_account",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 423,
-   "text": "Google rejected the Service Account key. Check that the key is active and your system clock is accurate, then save it again in Destinations.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Google rejected the Service Account key. Check that the key is active and your system clock is accurate, then save it again in Destinations.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_worker_main.google_cloud_storage_rejected_the",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 427,
-   "text": "Google Cloud Storage rejected the authorization token. Check the Service Account key in Destinations.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Google Cloud Storage rejected the authorization token. Check the Service Account key in Destinations.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -7876,7 +7293,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -7889,55 +7306,7 @@
    "english": "). Grant storage.objects.create, storage.objects.get, and storage.objects.delete on this bucket (for example Storage Object Admin).",
    "params": [],
    "flags": [],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_worker_main.google_cloud_storage_couldnt_find",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 436,
-   "text": "Google Cloud Storage couldn't find this bucket. Check Bucket in Destinations and make sure it exists.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Google Cloud Storage couldn't find this bucket. Check Bucket in Destinations and make sure it exists.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_worker_main.the_object_in_google_cloud",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 440,
-   "text": "The object in Google Cloud Storage changed or already exists.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The object in Google Cloud Storage changed or already exists.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_worker_main.google_cloud_storage_is_limiting",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 444,
-   "text": "Google Cloud Storage is limiting requests. Wait before retrying.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Google Cloud Storage is limiting requests. Wait before retrying.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_worker_main.google_cloud_storage_returned_a",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 448,
-   "text": "Google Cloud Storage returned a server error. Try again later. Any unconfirmed upload stays in History.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Google Cloud Storage returned a server error. Try again later. Any unconfirmed upload stays in History.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -7965,7 +7334,7 @@
    "flags": [
     "council"
    ],
-   "refuse": "glued: .arg() holds a literal fragment",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -7978,104 +7347,8 @@
    "english": "unclassified",
    "params": [],
    "flags": [],
-   "refuse": "glued: a fragment passed to .arg()",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 2
-  },
-  {
-   "id": "storage.gcs_worker_main.request_is_a_google_cloud",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 480,
-   "text": "Request is not for a Google Cloud Storage destination.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Request is not for a Google Cloud Storage destination.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_worker_main.unsupported_worker_method",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 492,
-   "text": "Unsupported worker method.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Unsupported worker method.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_worker_main.missing_expected_generation_conditional_replace",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 524,
-   "text": "Missing expected generation for conditional replace.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Missing expected generation for conditional replace.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs.unsupported_upload_precondition_google_cloud",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 532,
-   "text": "Unsupported upload precondition for Google Cloud Storage.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Unsupported upload precondition for Google Cloud Storage.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_worker_main.google_cloud_storage_accepted_the",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 575,
-   "text": "Google Cloud Storage accepted the upload without returning a complete object identity. Select Retry upload to check before sending again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Google Cloud Storage accepted the upload without returning a complete object identity. Select Retry upload to check before sending again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_worker_main.google_cloud_storage_reported_a",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 583,
-   "text": "Google Cloud Storage reported a missing or different object size than uploaded.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Google Cloud Storage reported a missing or different object size than uploaded.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_worker_main.google_cloud_storage_reported_a_2",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 590,
-   "text": "Google Cloud Storage reported a different MD5 checksum than uploaded.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Google Cloud Storage reported a different MD5 checksum than uploaded.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_worker_main.the_file_name_is_invalid",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 626,
-   "text": "The file name is invalid or too long for Google Cloud Storage. Use a shorter name or Folder in bucket.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The file name is invalid or too long for Google Cloud Storage. Use a shorter name or Folder in bucket.",
-   "params": [],
-   "flags": [],
-   "count": 1
   },
   {
    "id": "storage.gcs_worker_main.bucket_does_exist",
@@ -8089,55 +7362,7 @@
    "flags": [
     "latin1 wrapper"
    ],
-   "refuse": "compared or searched with contains()",
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_worker_main.the_saved_resumable_upload_uri",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 674,
-   "text": "The saved resumable upload URI does not belong to this destination.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The saved resumable upload URI does not belong to this destination.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_worker_main.the_file_name_is_invalid_2",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 692,
-   "text": "The file name is invalid or too long for Google Cloud Storage.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The file name is invalid or too long for Google Cloud Storage.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.the_temporary_file_upload_is",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 703,
-   "text": "The temporary file for this upload is missing, so the upload didn't start. Capture or select the file again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The temporary file for this upload is missing, so the upload didn't start. Capture or select the file again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.the_temporary_file_changed_before",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 708,
-   "text": "The temporary file changed before it could be uploaded, so the upload didn't start. Capture or select the file again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The temporary file changed before it could be uploaded, so the upload didn't start. Capture or select the file again.",
-   "params": [],
-   "flags": [],
+   "refuse": "literal: matches Google Cloud Storage error text",
    "count": 1
   },
   {
@@ -8152,7 +7377,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "escape sequence the plan can't carry byte for byte; glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); a context that needs a constant or a char string (constexpr, const char*, QByteArray); glued: starts or ends with whitespace",
+   "refuse": "literal: HTTP header values, multipart body and Content-Range syntax",
    "count": 1
   },
   {
@@ -8167,20 +7392,8 @@
    "flags": [
     "glued"
    ],
-   "refuse": "escape sequence the plan can't carry byte for byte; glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "literal: HTTP header values, multipart body and Content-Range syntax",
    "count": 1
-  },
-  {
-   "id": "storage.common.couldnt_read_the_temporary_upload",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 752,
-   "text": "Couldn't read the temporary upload file. Capture or select the file again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't read the temporary upload file. Capture or select the file again.",
-   "params": [],
-   "flags": [],
-   "count": 2
   },
   {
    "id": "storage.gcs_worker_main.multipart_related_boundary",
@@ -8194,55 +7407,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_worker_main.google_cloud_storage_accepted_the_2",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 765,
-   "text": "Google Cloud Storage accepted the upload without returning a generation. Select Retry upload to check before sending again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Google Cloud Storage accepted the upload without returning a generation. Select Retry upload to check before sending again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_worker_main.a_file_with_name_already",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 775,
-   "text": "A file with this name already exists in Google Cloud Storage.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "A file with this name already exists in Google Cloud Storage.",
-   "params": [],
-   "flags": [],
-   "count": 3
-  },
-  {
-   "id": "storage.gcs_worker_main.cancelled_before_google_cloud_storage",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 783,
-   "text": "Cancelled before Google Cloud Storage received the whole file. Nothing was stored.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Cancelled before Google Cloud Storage received the whole file. Nothing was stored.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_worker_main.google_cloud_storage_accepted_the_3",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 845,
-   "text": "Google Cloud Storage accepted the upload without returning complete object metadata, so the file may already be stored. Select Retry upload to check before sending again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Google Cloud Storage accepted the upload without returning complete object metadata, so the file may already be stored. Select Retry upload to check before sending again.",
-   "params": [],
-   "flags": [],
+   "refuse": "literal: HTTP header values, multipart body and Content-Range syntax",
    "count": 1
   },
   {
@@ -8257,32 +7422,8 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "literal: HTTP header values, multipart body and Content-Range syntax",
    "count": 2
-  },
-  {
-   "id": "storage.gcs_worker_main.google_cloud_storage_returned_an",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 867,
-   "text": "Google Cloud Storage returned an unreadable resumable upload byte range.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Google Cloud Storage returned an unreadable resumable upload byte range.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_worker_main.google_cloud_storage_returned_an_2",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 873,
-   "text": "Google Cloud Storage returned an invalid resumable upload byte range.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Google Cloud Storage returned an invalid resumable upload byte range.",
-   "params": [],
-   "flags": [],
-   "count": 1
   },
   {
    "id": "storage.common.application_json_charset_utf_8",
@@ -8294,31 +7435,8 @@
    "english": "application/json; charset=UTF-8",
    "params": [],
    "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.gcs_worker_main.a_file_with_name_already",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 917,
-   "text": "A file with this name already exists in Google Cloud Storage.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "A file with this name already exists in Google Cloud Storage.",
-   "params": [],
-   "flags": [],
-   "count": 3
-  },
-  {
-   "id": "storage.gcs_worker_main.google_cloud_storage_started_a",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 923,
-   "text": "Google Cloud Storage started a resumable upload without returning a valid session URI.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Google Cloud Storage started a resumable upload without returning a valid session URI.",
-   "params": [],
-   "flags": [],
-   "count": 1
+   "count": 2,
+   "refuse": "literal: HTTP header values, multipart body and Content-Range syntax"
   },
   {
    "id": "storage.gcs_worker_main.bytes_0",
@@ -8330,68 +7448,8 @@
    "english": "bytes */0",
    "params": [],
    "flags": [],
-   "refuse": "a context that needs a constant or a char string (constexpr, const char*, QByteArray)",
+   "refuse": "literal: HTTP header values, multipart body and Content-Range syntax",
    "count": 1
-  },
-  {
-   "id": "storage.common.couldnt_read_the_temporary_upload",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 966,
-   "text": "Couldn't read the temporary upload file. Capture or select the file again.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "Couldn't read the temporary upload file. Capture or select the file again.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.gcs_worker_main.google_cloud_storage_returned_an_3",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 983,
-   "text": "Google Cloud Storage returned an unreadable byte range during upload.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Google Cloud Storage returned an unreadable byte range during upload.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_worker_main.google_cloud_storage_returned_an_4",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 988,
-   "text": "Google Cloud Storage returned an out-of-range byte offset during upload.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Google Cloud Storage returned an out-of-range byte offset during upload.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_worker_main.google_cloud_storage_stopped_confirming",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 995,
-   "text": "Google Cloud Storage stopped confirming uploaded bytes.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Google Cloud Storage stopped confirming uploaded bytes.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_worker_main.a_file_with_name_already",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 1011,
-   "text": "A file with this name already exists in Google Cloud Storage.",
-   "occurrence": 3,
-   "category": "message",
-   "english": "A file with this name already exists in Google Cloud Storage.",
-   "params": [],
-   "flags": [],
-   "count": 3
   },
   {
    "id": "storage.gcs_worker_main.bytes",
@@ -8405,80 +7463,8 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "literal: HTTP header values, multipart body and Content-Range syntax",
    "count": 2
-  },
-  {
-   "id": "storage.gcs_worker_main.google_cloud_storage_returned_an_5",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 1046,
-   "text": "Google Cloud Storage returned an unreadable byte range while recovering the upload.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Google Cloud Storage returned an unreadable byte range while recovering the upload.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_worker_main.google_cloud_storage_returned_an_6",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 1051,
-   "text": "Google Cloud Storage returned an out-of-range byte offset while recovering the upload.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Google Cloud Storage returned an out-of-range byte offset while recovering the upload.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_worker_main.resumable_upload_ended_without_confirmation",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 1079,
-   "text": "Resumable upload ended without confirmation from Google Cloud Storage.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Resumable upload ended without confirmation from Google Cloud Storage.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_worker_main.the_saved_receipt_is_missing",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 1109,
-   "text": "The saved receipt is missing object identity fields.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The saved receipt is missing object identity fields.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_worker_main.link_does_expire",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 1144,
-   "text": "This link does not expire.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This link does not expire.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_worker_main.the_saved_resumable_upload_does",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 1248,
-   "text": "The saved resumable upload does not belong to this destination.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The saved resumable upload does not belong to this destination.",
-   "params": [],
-   "flags": [],
-   "count": 1
   },
   {
    "id": "storage.gcs_worker_main.put_gd_connection_test",
@@ -8492,31 +7478,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.common.couldnt_create_a_temporary_test",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 1265,
-   "text": "Couldn't create a temporary test file. Check free disk space and permissions in your temp folder.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't create a temporary test file. Check free disk space and permissions in your temp folder.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.couldnt_reserve_a_temporary_test",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 1287,
-   "text": "Couldn't reserve a temporary test file name. Try running Test upload and link again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't reserve a temporary test file name. Try running Test upload and link again.",
-   "params": [],
-   "flags": [],
+   "refuse": "literal: test file content, not shown as text",
    "count": 1
   },
   {
@@ -8529,55 +7491,8 @@
    "english": "application/json; charset=UTF-8",
    "params": [],
    "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.gcs_worker_main.google_cloud_storage_started_the",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 1377,
-   "text": "Google Cloud Storage started the resumable probe without a valid session URI.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Google Cloud Storage started the resumable probe without a valid session URI.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_worker_main.uploads_work_the_v4_link",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 1411,
-   "text": "Uploads work and the V4 signed link opened, but unsigned access was also allowed. Make the bucket private in Google Cloud Storage, or switch to Public bucket.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Uploads work and the V4 signed link opened, but unsigned access was also allowed. Make the bucket private in Google Cloud Storage, or switch to Public bucket.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_worker_main.uploads_work_but_expiring_link",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 1412,
-   "text": "Uploads work, but expiring link access didn't work as expected. The V4 signed link must open and unsigned access must be denied.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Uploads work, but expiring link access didn't work as expected. The V4 signed link must open and unsigned access must be denied.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.gcs_worker_main.uploads_work_but_the_link",
-   "file": "src/storage/gcs/GcsWorkerMain.cpp",
-   "line": 1413,
-   "text": "Uploads work, but the public link didn't open. Make the bucket publicly readable (allUsers: Storage Object Viewer), check Link domain, or select Private bucket: links that expire.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Uploads work, but the public link didn't open. Make the bucket publicly readable (allUsers: Storage Object Viewer), check Link domain, or select Private bucket: links that expire.",
-   "params": [],
-   "flags": [],
-   "count": 1
+   "count": 2,
+   "refuse": "literal: HTTP header values, multipart body and Content-Range syntax"
   },
   {
    "id": "storage.gdrive_common.invalid_google_drive_settings",
