@@ -410,7 +410,7 @@ selection (`upload.files`) lists each refused file in `details.files` (at most 2
 refused file has that one code, and otherwise is `files_rejected`. A single refused file, such as
 a capture or a recording, has the file's own details instead: `bytes` and `maximumObjectBytes`
 for a size, `extension` for a type, and the optional `alternatives`. A recording whose exported file is refused keeps the export
-(`details.export` has its `bytes`, `revision`, `config` and `encrypt`, the refused request's Encrypt choice, which the review shows when it opens again), and an upload to one of the
+(`details.export` has its `bytes`, `revision`, `config` and `encrypt`, the refused request's Encrypt choice, which the review shows when it opens again where its toggle can show it), and an upload to one of the
 alternatives at the same revision sends it without exporting again. Try again isn't offered for
 these refusals, because the same destination refuses the file again.
 
