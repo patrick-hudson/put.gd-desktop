@@ -126,7 +126,8 @@ private slots:
         QCOMPARE(child.exitStatus(),QProcess::NormalExit);QCOMPARE(child.exitCode(),0);QVERIFY(!wireFailed);
     }
     // An operation's session keeps one worker from the name check to the upload and the stat: the
-    // same process serves them all over its open connection, and it exits once the session ends.
+    // same process serves them all over its open connection, a kept worker that dies is replaced,
+    // and the worker exits once the session ends.
     // Without a session, each request's worker has exited before its answer arrives, as before.
     void sessionKeepsOneWorkerUntilItEnds() {
         test::S3Fixture fixture;
@@ -143,6 +144,14 @@ private slots:
             QCOMPARE(stat.status, QString("own"));
             QCOMPARE(workers(), kept);
             QCOMPARE(fixture.provider.diagnostics()["retainedDrivers"].toInt(), 1);
+            // A kept worker that dies while it waits is replaced at the next call, which still works.
+            QCOMPARE(::kill(pid_t(kept.first()), SIGKILL), 0);
+            PUTGD_TRY_VERIFY_WITH_TIMEOUT(!test::processAlive(kept.first()), 5000);
+            const auto again = fixture.await<StatResult>([&](auto cb) { fixture.provider.stat(uploaded.receipt, cb); });
+            QCOMPARE(again.status, QString("own"));
+            const auto replaced = workers();
+            QCOMPARE(replaced.size(), 1);
+            QVERIFY(replaced != kept);
         }
         PUTGD_TRY_VERIFY_WITH_TIMEOUT(workers().isEmpty(), 10000);
         PUTGD_TRY_COMPARE_WITH_TIMEOUT(fixture.provider.diagnostics()["retainedDrivers"].toInt(), 0, 5000);

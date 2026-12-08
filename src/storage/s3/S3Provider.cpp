@@ -61,21 +61,20 @@ struct S3Provider::State {
             if (lane->driver) lane->module->destroyDriver(lane->driver);
     }
     void complete(Lane& lane, bool releaseIdleDriver = true) {
-        bool release = false;
-        {
-            std::lock_guard lock(mutex);
-            release = releaseIdleDriver && lane.queued == 1 && lane.driver && sessions == 0;
-        }
-        if (release) {
+        // Whether to release and the step to an idle lane happen under one lock, so a session that
+        // ends meanwhile either sees this job still queued (and this check then releases) or sees
+        // the lane idle (and posts its own release).
+        std::unique_lock lock(mutex);
+        if (releaseIdleDriver && lane.queued == 1 && lane.driver && sessions == 0) {
+            lock.unlock();
             // Keep this job counted until SDK shutdown finishes on its owner.
             // New admissions need not wait: their work is FIFO-queued behind
             // this cleanup and cannot access the driver until it returns.
             lane.module->destroyDriver(lane.driver);
             lane.driver = nullptr;
-            std::lock_guard lock(mutex);
+            lock.lock();
             lane.retained = false;
         }
-        std::lock_guard lock(mutex);
         --lane.queued;
         --queued;
         queuedSnapshot.store(queued);
