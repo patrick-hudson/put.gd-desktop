@@ -82,10 +82,11 @@ private slots:
         const auto chromium = file("bin/chromium", "#!/bin/sh\n");
         const auto firefox = file("bin/firefox", "#!/bin/sh\n");
         file("bin/epiphany", "#!/bin/sh\n");
+        file("bin/flatpak", "#!/bin/sh\nexit 1\n");  // a flatpak that knows no Firefox
         file("data/applications/chromium.desktop", "[Desktop Entry]\nType=Application\nName=Chromium\nExec=env FOO=1 chromium %U\n");
         file("data/applications/firefox.desktop", "[Desktop Entry]\nType=Application\nName=Firefox\nExec=" + firefox.toUtf8() + " %u\n[Desktop Action new-window]\nExec=other\n");
         file("data/applications/org.gnome.Epiphany.desktop", "[Desktop Entry]\nType=Application\nName=Web\nExec=epiphany %U\n");
-        file("data/applications/org.chromium.Chromium.desktop", "[Desktop Entry]\nType=Application\nName=Chromium\nExec=/usr/bin/flatpak run org.chromium.Chromium @@u %U @@\nX-Flatpak=org.chromium.Chromium\n");
+        file("data/applications/org.chromium.Chromium.desktop", "[Desktop Entry]\nType=Application\nName=Chromium\nExec=flatpak run org.chromium.Chromium @@u %U @@\nX-Flatpak=org.chromium.Chromium\n");
         QProcessEnvironment env;
         env.insert("HOME", dir.filePath("home"));
         env.insert("PATH", dir.filePath("bin"));
