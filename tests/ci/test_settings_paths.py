@@ -4,6 +4,10 @@ Settings → Capture was split into Capture, Save & share and Text & redaction. 
 or comment that still sends someone to "Settings → Capture" for a setting that moved points at
 the wrong page. Capture keeps Region selection, Capture delay, Scrolling capture, Screen recording
 and Capture style; every other "Settings → Capture" path is a leftover.
+
+There is no Settings → Destinations (#2420): the main window has History, Destinations and Settings
+tabs, and a destination's own page, Test upload and link, Encrypted links and Add destination are all
+on the Destinations tab. A message or document says "Destinations → <destination name>" instead.
 """
 from pathlib import Path
 import re
@@ -30,6 +34,18 @@ CAPTURE_WORDS = re.compile(r'microphone|frame rate|click ring|click highlight|ca
 MOVED_WORDS = re.compile(r'destination|sharing|share link|after uploading|local cop|keep a local|'
                          r'file name|name exists|unique suffix|duplicate|template|output|'
                          r'text recognition|redact|sensitive|language', re.I)
+# "Settings → Destinations" in any spelling: an arrow, ->, >, ›, a spaced dash, a slash, HTML's
+# arrow or > entities, bold or code Markdown or a line break between the parts. A bare hyphen is a
+# file name (settings-destinations.png), not a path.
+DESTINATIONS_RE = re.compile(r'\bSettings[*`]*\s*(?:→|->|&rarr;|&#8594;|&#x2192;|&gt;|>|›|/|\\u2192|\s[-–—]\s)\s*[*`]*\s*Destinations\b')
+# Where in-app strings and documentation live (#2420). Tests keep fixed encryption vectors with
+# old captions.
+DESTINATIONS_SCANNED = ('src', 'docs', 'README.md')
+
+
+def destination_paths(text):
+    """Each "Settings → Destinations" in text."""
+    return [text[m.start():m.end()] for m in DESTINATIONS_RE.finditer(text)]
 
 
 def leftovers(text):
@@ -89,6 +105,33 @@ class SettingsPathTests(unittest.TestCase):
                      'the device (**Settings → Capture →\nScreen recording → Microphone**).',
                      'Choose one in Settings → Save & share.'):
             self.assertEqual(leftovers(kept), [], kept)
+
+    def test_destinations_are_not_under_settings(self):
+        tracked = subprocess.run(['git', 'ls-files', '-z', '--', *DESTINATIONS_SCANNED], cwd=ROOT,
+                                 check=True, capture_output=True).stdout.decode().split('\0')
+        problems = []
+        for name in filter(None, tracked):
+            path = ROOT / name
+            if name.startswith('docs/history/') or not path.is_file():
+                continue
+            text = path.read_text(encoding='utf-8', errors='replace')
+            for match in DESTINATIONS_RE.finditer(text):
+                line = text.count('\n', 0, match.start()) + 1
+                problems.append('%s:%d: %r' % (name, line, match.group()))
+        self.assertEqual(problems, [], 'Destinations is its own tab, not part of Settings; write '
+                         '"Destinations → <destination name>" or "Destinations":\n' + '\n'.join(problems))
+
+    def test_the_check_finds_every_spelling_of_settings_destinations(self):
+        for path in ('Settings → Destinations', 'Settings -> Destinations', 'Settings > Destinations',
+                     'Settings &gt; Destinations', 'Settings - Destinations', 'Settings — Destinations',
+                     'Settings›Destinations', 'Settings / Destinations', '**Settings → Destinations**',
+                     '**Settings** → **Destinations**', '`Settings` → `Destinations`',
+                     'Settings →\n  Destinations',
+                     'Settings \\u2192 Destinations', 'Settings &#8594; Destinations'):
+            self.assertTrue(destination_paths(path), path)
+        for fine in ('Destinations → Team bucket', 'settings-destinations.png', 'Settings → Save & share',
+                     'the Destinations tab, beside Settings', 'Settings and Destinations', 'Settings → DestinationsBackup'):
+            self.assertEqual(destination_paths(fine), [], fine)
 
 
 if __name__ == '__main__':

@@ -255,19 +255,37 @@ Upload has the PNG.
   the image; once another is chosen, the capture's own destination is left out if it can't take it. When
   no other destination takes it, the notice says to crop the image. With **Encrypt** on, only
   destinations that can encrypt are offered. Any later edit makes the size unknown again.
+- **Encrypted (#2405).** With **Encrypt** on, what goes out is an encrypted `.html` page (and,
+  over 64 MB, a `.bin` data file beside it), not the PNG. The bootstrap's `upload` carries the
+  page's frames (`encryptedForms`), and the editor judges the page at its largest
+  (`destinationrules::encryptedProblem`) instead of `image.png`: the notice, **Upload to …
+  instead** and the switcher all use it, and turning **Encrypt** on or off judges again. A
+  destination whose links can't serve a page with a data file isn't offered for an edit over the
+  inline limit, and choosing it answers "Encrypted, this image uploads as a page with a data file
+  beside it, which Backup's links can't serve. Turn off Encrypt or choose another destination."
+  Without the frames the editor leaves the check to the resident, which checks the page again
+  before encrypting and by its exact size after.
+- **Open in editor (#2407).** The editor that the sensitive text check's **Open in editor** opens
+  gets the same `upload` (`EditorJob::withUpload`) and destination handler, so it shows the same
+  notice, **Upload to … instead** and switcher. That includes an image from a file manager.
 - **Upload to … instead** chooses that destination and submits the edit at once. A choice in
   the **Upload to** switcher only changes where Upload goes. Nothing is sent until Upload.
 - The destinations are offered, checked and bound from the operation's own settings
   (`op.settings`), the snapshot taken when the capture started. Changing a destination in
   Settings while the editor is open doesn't silently send this upload somewhere else.
 - A choice in the switcher is sent to the resident, which records it while the editor is open
-  and applies it when the edit is submitted (`OperationService::rebindDestination`): the
-  operation's destination, its route in its own settings with the same sharing, and so its
-  History record. The resident then checks the exact PNG again before anything is sent.
+  and applies it when the edit is handed off (`OperationService::applyEditorDestination`, for
+  Edit & upload and the sensitive text check's editor alike, through
+  `OperationService::rebindDestination`): the operation's destination, its route in its own
+  settings with the same sharing, and so its History record. A file-manager image's route is its
+  `captureDefaults`, not an action. The choice is judged with the editor's last **Encrypt**
+  choice. The resident then checks the exact PNG (or encrypted page) again before anything is
+  sent. A choice left over from a sensitive text check that ended without the editor is dropped.
 - If the chosen destination can't take the upload by then, the edited image is kept on this
   computer only. Before the handoff is saved, the operation's route for its action is set to
-  local (for **Capture scrolling region & edit**, the `edit` route too), and the job is
-  local-only. Nothing is uploaded. History's note says why: "Not uploaded: the destination
+  local (for **Capture scrolling region & edit**, the `edit` route too; for a file-manager image,
+  its `captureDefaults`), its destination is cleared, and the job is local-only, on Retry and
+  after a restart too. Nothing is uploaded. History's note says why: "Not uploaded: the destination
   chosen in the editor couldn't take it (…). It was kept on this computer."
 
 Agents use `editor.destination {id, profileId}` and read `editor.inspect`'s `upload`

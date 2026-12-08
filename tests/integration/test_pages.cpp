@@ -188,6 +188,25 @@ private slots:
   op=f.wait(id);QCOMPARE(op.items.first().uploadStatus,QString("uploaded"));
   QCOMPARE(op.items.first().uploadArtifact().id,built.id);QCOMPARE(f.provider->file(op.items.first().candidate),bytes);QCOMPARE(f.provider->count(),before+1);
  }
+ // #2406: the page an album sends meets the destination's file rules: one built over its limit isn't sent, and a
+ // Retry of a built page the destination no longer takes is refused before any request, with the reason.
+ void albumPageMeetsTheDestinationsRules() {
+  Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto first=f.upload("one.png",png('a'));const auto before=f.provider->count();const auto attempts=f.provider->storage.uploads.load();
+  f.provider->storage.maximumObjectBytes=1024;
+  auto [error,id]=f.share({{"items",QJsonArray{QJsonObject{{"historyId",first},{"caption","Step one."}}}}});QVERIFY2(!error,qPrintable(error.message));
+  auto op=f.wait(id);
+  QCOMPARE(op.items.first().uploadStatus,QString("failed"));QCOMPARE(op.items.first().error.code,QString("destination_object_too_large"));
+  QCOMPARE(f.provider->count(),before);QCOMPARE(f.provider->storage.uploads.load(),attempts);
+  // Still over it: Retry is refused before anything is asked of the destination.
+  Error retried;bool done=false;f.operations->retry(id,[&](Error e,QJsonObject){retried=e;done=true;});PUTGD_TRY_VERIFY(done);
+  QCOMPARE(retried.code,QString("destination_object_too_large"));QVERIFY2(retried.message.startsWith("Retry didn't start. "),qPrintable(retried.message));
+  QVERIFY(!retried.details.contains("alternatives"));QCOMPARE(f.provider->storage.uploads.load(),attempts);
+  // Once it takes the page, Retry sends the page that was built.
+  f.provider->storage.maximumObjectBytes=0;
+  done=false;f.operations->retry(id,[&](Error e,QJsonObject){retried=e;done=true;});PUTGD_TRY_VERIFY(done);QVERIFY2(!retried,qPrintable(retried.message));
+  op=f.wait(id);QCOMPARE(op.items.first().uploadStatus,QString("uploaded"));QCOMPARE(f.provider->count(),before+1);
+ }
  // Cleanup can't take a draft's sources, and a pin is not a hold: Retry and Forget key on the source still work.
  void cleanupKeepsTheDraftsSources() {
   Fixture f;PUTGD_TRY_VERIFY(f.operations->ready());

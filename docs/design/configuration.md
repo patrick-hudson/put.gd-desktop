@@ -129,7 +129,7 @@ the last accepted in-memory settings and the bad file so it can be corrected.
 | Each action's `shortcut` | One Qt PortableText combination; empty means unbound; independent of output inheritance. Every new or modified binding outside the permitted bare/Shift-only key list (`F1`–`F24`, `Print`, `Pause`, `ScrollLock`, and media/browser/volume/launch keys) requires Ctrl, Alt, or Meta (`Tab`, `Backtab`, `Escape`, and bare modifiers are always rejected). Legacy keys without Ctrl, Alt, or Meta that are already saved in an accepted configuration are grandfathered on load and while unchanged |
 | Each action's `publicationMode` | Optional `default`, `share` or `private`; `default` uses the destination's sharing preference |
 | `captureDefaults` | Optional shared output: `destination` (`upload` or `local`), `profileId` (configured ID or `null`), and `publicationMode` (`default`, `share` or `private`) |
-| `profiles` | At most 32 provider destinations; empty on fresh startup. Array order is the display order of Settings → Destinations and the Destination dropdowns only; everything else refers to profiles by `id`. Reorder with `settings.reorderProfiles` (see [cli.md](../automation/cli.md)) |
+| `profiles` | At most 32 provider destinations; empty on fresh startup. Array order is the display order of the Destinations tab and the Destination dropdowns only; everything else refers to profiles by `id`. Reorder with `settings.reorderProfiles` (see [cli.md](../automation/cli.md)) |
 | Each profile's `id`, `label`, `provider` | Unique stable ID, display label, registered adapter ID |
 | Each profile's `settings` | Non-secret settings validated by its provider adapter |
 | Each profile's `credentials` | `keychain` plus a nonempty `reference`, or `session` plus `null` reference |
@@ -519,7 +519,7 @@ while SSH key holds a path, so a destination without one is saved as before #189
 null already saved is kept as null); a key file
 ssh can't use yet still saves, with its problem shown beside the field. The check fingerprint below covers every field,
 so trusting a key, like any other change, makes an earlier test stale. A new SFTP destination
-has credentials `{"mode":"session","reference":null}`; switching it to the keychain in Settings fills an empty Reference field with
+has credentials `{"mode":"session","reference":null}`; switching it to the keychain in Destinations fills an empty Reference field with
 `putgd/<profile id>`, and if Reference is still empty when it is saved in keychain mode, Settings
 uses `putgd/sftp/<profile id>`. A keychain-mode destination without a reference is refused (`config_invalid`). Validation performs no network, process or secret-store IO. See
 [SFTP](../user/sftp.md).
@@ -557,7 +557,7 @@ previewCacheBytes bounds disk bytes rather than a preloaded image heap.
 ## Encrypted links setting
 
 A profile's optional `encrypt` key (#2079) is the destination's default for new uploads to it.
-It is the **Encrypted links** setting in Settings → Destinations; [encrypted links](encrypted-links.md)
+It is the **Encrypted links** setting on the destination's page in Destinations; [encrypted links](encrypted-links.md)
 has the design.
 
 ```json
@@ -582,8 +582,7 @@ has the design.
 The passphrase itself is never in this file ([credentials](credentials.md)). The setting
 affects uploads accepted after it changes; one upload can turn encryption on or off for itself.
 Other destinations that can't encrypt, such as SFTP without a Link address, keep the setting,
-and their encrypted uploads fail with `encrypt_unavailable`. Settings shows such a destination's
-**Encrypted links** card only while its mode is still on, so **Off** stays reachable (#2145). `encrypt` is not part of the connection
+and their encrypted uploads fail with `encrypt_unavailable`. The destination's page shows its **Encrypted links** card only while its mode is still on, so **Off** stays reachable (#2145). `encrypt` is not part of the connection
 fingerprint below, so changing it keeps the destination's check records.
 
 ## Destination checks
@@ -708,8 +707,8 @@ a timeout, is therefore shown after a restart as untested.
 `result.configuration.result.destinationStatus`) carry `destinationStatus`, keyed by
 profile ID, with an entry for every configured destination against its saved settings
 and current credential revision. An untested entry is `{state: "untested"}`. A passed
-entry adds `source` and `fingerprint`; a failed one adds `errorCode` too. Settings →
-Destinations shows it: **Connected** (Proton: **Account and folder checked**), **Test
+entry adds `source` and `fingerprint`; a failed one adds `errorCode` too. The
+Destinations tab shows it: **Connected** (Proton: **Account and folder checked**), **Test
 failed** (Proton: **Check failed**), **Needs testing** after an upload failure
 (Proton: **Needs checking**), and **Ready to test** (Proton: **Configured**)
 otherwise. Needs-credentials, signed-out and folder states come first. **Make

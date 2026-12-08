@@ -76,6 +76,16 @@ the resident checks again with the exact file before anything is admitted.
   warns: Upload stays on and the exported file decides. An exact size or a refused type turns off
   Upload to that destination. With **Encrypt** on, only destinations that can encrypt are
   offered.
+- **Encrypted (#2405).** With **Encrypt** on, what goes out is an encrypted `.html` page (and,
+  over 64 MB, a `.bin` data file beside it), not the clip. The review judges the page at its
+  largest from the frames `uploadChoices` sends (`encryptedForms`;
+  `destinationrules::encryptedProblem`), with an estimate still only warning. Without a size
+  (GIF and WebP before a saved copy, and the resident's check before the export, which passes
+  `-1`) only the page's type is checked; the exported file is checked after. A destination whose links can't serve
+  a page with a data file isn't offered for a clip over the inline limit, and `destination`
+  naming one answers `encrypt_split_unavailable` ("Encrypted, this recording uploads as a page
+  with a data file beside it, which Backup's links can't serve. Turn off Encrypt or choose
+  another destination.").
 - **Settings snapshot.** The alternatives are offered, checked and bound from the operation's own
   settings snapshot (`op.settings`), not the current Settings. Changing a destination in
   Settings while the review is open doesn't silently send this upload somewhere else.
@@ -83,7 +93,11 @@ the resident checks again with the exact file before anything is admitted.
   destination check twice: before the export with the type alone, and after it with the exact
   size. A refusal after the export sends nothing, keeps the export, returns the session to
   `reviewing` with `lastExport.error`, and reopens the review with the exact size
-  (`details.export`); the refusal's `details.alternatives` names the destinations that would take it. Try again isn't offered for these refusals. An Upload
+  (`details.export`, with the request's `encrypt` choice); the refusal's `details.alternatives` names the destinations that would take it.
+  The reopened review sets **Encrypt** to the refused request's choice (an agent's
+  `recording.upload` `encrypt` may differ from the toggle), so the warning, the other destinations
+  and the next Upload agree. Where the toggle can't show that choice, the window doesn't judge
+  the refused upload and shows the resident's refusal. Try again isn't offered for these refusals. An Upload
   to another destination at the same revision and output sends the kept export without exporting
   again; any other change discards it.
 - **Moving the upload.** An upload to another saved destination (`profileId`) moves the

@@ -115,7 +115,7 @@ or `Data`. put.gd treats every such value it keeps as a secret:
   link with a user name is refused, and its host is checked only for pointing at this
   computer.
 - The ID and label check for a new destination runs in put.gd's resident process, which
-  `putgd-cli` and the MCP helper also use. Importing in Settings into an existing
+  `putgd-cli` and the MCP helper also use. Importing in Destinations into an existing
   destination uses the file's name, already checked, only when it replaces the default
   label "Custom uploader".
 - A credential that is exactly a fallback put.gd generates (`imported-uploader-2`,

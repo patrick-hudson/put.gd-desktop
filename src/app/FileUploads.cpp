@@ -166,7 +166,10 @@ Error unusable(const Settings& settings,const ProviderRegistry& providers,const 
  plain.publicationMode=QStringLiteral("share");
  if(candidate(settings,providers,plain,profileId))
   return {"destination_unavailable",QStringLiteral("%1 doesn't support private uploads. Choose another destination.").arg(name),{{"profileId",profileId}}};
- return {"destination_unavailable",QStringLiteral("%1 can't take uploads right now. Check it in Settings → Destinations.").arg(name),{{"profileId",profileId}}};
+ // Where to fix it, as OperationService's destinationPage names it (#2421): "Destinations → <name>", or Destinations.
+ const auto own=settings.profiles.value(profileId).value("label").toString().trimmed();
+ const auto page=own.isEmpty()?QStringLiteral("Destinations"):QStringLiteral("Destinations → %1").arg(own);
+ return {"destination_unavailable",QStringLiteral("%1 can't take uploads right now. Check it in %2.").arg(name,page),{{"profileId",profileId}}};
 }
 std::optional<Candidate> candidate(const Settings& settings,const ProviderRegistry& providers,const Policy& policy,const QString& profileId){
  if(!settings.profiles.contains(profileId))return std::nullopt;

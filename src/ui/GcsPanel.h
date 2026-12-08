@@ -13,7 +13,7 @@ class QPushButton;
 namespace putgd {
 class FileDialog;
 
-// Settings → Destinations → Google Cloud Storage credentials controls (#2339).
+// Destinations → Google Cloud Storage credentials controls (#2339).
 // Provides a masked Service Account JSON paste field and an "Import key file…" chooser
 // inside SettingsWindow's Credentials card. Never displays private_key, client_email,
 // project_id, or raw key material in labels, tooltips, or view state.

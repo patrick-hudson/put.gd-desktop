@@ -75,7 +75,7 @@ PageComposer* UiApplicationController::composer(){
  connect(page_.get(),&PageComposer::addImagesRequested,this,&UiApplicationController::chooseAlbumImages);
  connect(page_.get(),&PageComposer::imagesDropped,this,&UiApplicationController::addAlbumImages);
  // Open Destinations: that destination's Encrypted links card, focused on what the reason needs; with no
- // destination that can show a page, Settings → Destinations.
+ // destination that can show a page, the Destinations tab.
  connect(page_.get(),&PageComposer::destinationsRequested,this,[this](const QString& profileId,const QString& focus){
   auto* window=view("destinations");if(!window)return;
   if(!profileId.isEmpty()){main_->showDestination(profileId);main_->settings()->showEncryptedLinks(profileId,focus=="passphrase"?focus:QString());}
@@ -322,7 +322,7 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
    if(action=="open")chooseAlbumImages();else if(action=="cancel")chooser.cancel();
    auto state=chooser.state();state["dialog"]="albumImages";answer({},state);return;
   }
-  else if(!main_||!main_->isVisible()||closing_)error={"ui_view_closed",name=="historySaveDiagnostics"||name=="history"||name=="historyQr"?"Open History before driving it.":name=="fileDialog"?"Open put.gd's window (History or Settings) before driving it.":"Open Settings before driving it.",{}};
+  else if(!main_||!main_->isVisible()||closing_)error={"ui_view_closed",name=="historySaveDiagnostics"||name=="history"||name=="historyQr"?"Open History before driving it.":"Open put.gd's window before driving it.",{}};
   // #259: the open, save and folder choosers, as their buttons open them.
   else if(name=="fileDialog"){
    const auto dialog=params["dialog"].toString(),action=params["action"].toString();

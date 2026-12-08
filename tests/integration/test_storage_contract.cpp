@@ -60,7 +60,7 @@ private slots:
  }
  void opaqueReceiptDeletionAndDurableProgress() {
   QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();registry.add("opaque",provider);SettingsService settings(d.filePath("config.json"),[&](auto id,auto value){return registry.validate(id,value);});QVERIFY(settings.save(configuration(d.path()),{}));Source source;source.payload=textPayload();OperationService ops(d.filePath("data"),settings,registry,source);HistoryService history(ops);PUTGD_TRY_VERIFY(ops.ready());QString operation;ops.invoke("clipboard",[&](Error e,QJsonObject r){QVERIFY(!e);operation=r["operationId"].toString();});PUTGD_TRY_COMPARE(source.copies,1);HistoryStore store(ops.databasePath());const auto uploaded=store.operation(operation);const auto id=uploaded.items[0].artifact.id;auto record=store.detail(id);auto receipt=StorageReceipt::fromJson(record["receipt"].toObject());QVERIFY(receipt.objectReference["fileId"].toString().contains("/%?#"));QVERIFY(!record.contains("bucket"));QVERIFY(!record.contains("key"));
-  // #1759: with its destination removed from Settings nothing is deleted, and the preview offers Remove from History only.
+  // #1759: with its destination removed from Destinations nothing is deleted, and the preview offers Remove from History only.
   QVERIFY(settings.save(configuration(d.path(),true),settings.revision()));QJsonObject preview;
   history.prepareDelete({id},[&](Error e,QJsonObject r){QVERIFY(!e);preview=r;});PUTGD_TRY_VERIFY(!preview.isEmpty());
   QVERIFY(preview["targets"].toArray()[0].toObject()["destinationRemoved"].toBool());QVERIFY(preview["targets"].toArray()[0].toObject()["forgettable"].toBool());

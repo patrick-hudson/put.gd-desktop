@@ -20,8 +20,8 @@ resident itself opens no network connections for them.
    install's base address, keeping a subfolder install path such as
    `https://example.com/nextcloud`.
 3. Press **Sign in…**. Your browser opens Nextcloud's **Connect to your account** page. Log in
-   there and choose **Grant access**. Settings then shows **Signed in as** your name. Until you
-   finish, Settings says it is waiting; **Cancel sign-in** stops waiting and **Open browser
+   there and choose **Grant access**. The destination's page then shows **Signed in as** your name. Until you
+   finish, the page says it is waiting; **Cancel sign-in** stops waiting and **Open browser
    again** opens the page again (**Try opening browser again** when the browser didn't open).
    Sign-in stops by itself after 20 minutes.
 4. **Folder** is `put.gd` by default: a folder in your own files, such as `put.gd` or
@@ -37,8 +37,7 @@ session only** under **Credential storage** before you sign in. Nextcloud lists 
 
 **Sign out** tries to revoke that app password on the server, then forgets it here. Removing a
 Nextcloud destination does the same first. When the server can't be reached put.gd says so, but
-when the server refuses (for example, the password was already revoked) Settings shows only
-**Signed out**. Remove any put.gd entry left under **Devices & sessions**.
+when the server refuses (for example, the password was already revoked) the destination's page shows only **Signed out**. Remove any put.gd entry left under **Devices & sessions**.
 
 The app password works only for the server address (scheme, host and port) and account it was
 given for; a new install path on the same address keeps it. **Sign out before you change the
@@ -183,5 +182,5 @@ sign-in; its job's `event.url` is the page, and `setup.cancel` (`cancel_setup_jo
 `setup.signOut` (`sign_out_destination`) tries to revoke the app password and forgets it, and
 `setup.createFolder` (`create_destination_folder`) makes a missing folder. `putgd-cli` and the
 MCP helper never carry a password: agents sign in through Login Flow v2, and an app password made
-by hand is typed into Settings. See [cli.md](../automation/cli.md), [mcp.md](../automation/mcp.md) and the settings in
+by hand is typed on the destination's page in Destinations. See [cli.md](../automation/cli.md), [mcp.md](../automation/mcp.md) and the settings in
 [configuration.md](../design/configuration.md).

@@ -757,8 +757,17 @@ def hyprland_parse(clients, monitors, layers, active):
     Hyprland does not report a z-order. Its drawing order is fixed by kind:
     background and bottom layers, tiled windows, floating windows (the one
     focused last on top, as Hyprland raises a floating window it focuses),
-    fullscreen windows, the top layer, the overlay layer. A window on a
-    workspace no output shows is reported minimized, so it never answers a pick.
+    fullscreen windows, floating windows drawn over a fullscreen one, the top
+    layer, the overlay layer. A window on a workspace no output shows is
+    reported minimized, so it never answers a pick.
+
+    Hyprland 0.57 draws a floating window over the fullscreen window of its
+    workspace when it is allowed over fullscreen: its own `allowedOverFullscreen`
+    flag (a dialog that opens over a fullscreen window has it), pinned, or in the
+    fullscreen window's group (Renderer.cpp renderWorkspaceWindowsFullscreen,
+    CWindow::isAllowedOverFullscreen). Omarchy 4.6 sets
+    `misc:on_focus_under_fullscreen = 1`, so put.gd's History takes over a
+    fullscreen kiosk and its confirmations open over it (#2433).
     """
     shown = set()
     for monitor in monitors:
@@ -767,13 +776,25 @@ def hyprland_parse(clients, monitors, layers, active):
             if workspace:
                 shown.add(workspace)
     focused = (active or {}).get('address')
+    covered = {}
+    for client in clients:
+        if client.get('mapped', True) and int(client.get('fullscreen') or 0) >= 2:
+            covered.setdefault((client.get('workspace') or {}).get('id'), set()).add(str(client['address']))
     rows = []
     for client in clients:
         if not client.get('mapped', True):
             continue
         rect = [int(v) for v in list(client['at']) + list(client['size'])]
         fullscreen = int(client.get('fullscreen') or 0) >= 2
-        band = 3 if fullscreen else 2 if client.get('floating') else 1
+        workspace = (client.get('workspace') or {}).get('id')
+        over = covered.get(workspace)
+        # Another shown workspace's fullscreen window (a special workspace drawn after this one)
+        # may still cover it, so it is lifted only when its own workspace's is the only one shown.
+        alone = not any(other != workspace and other in shown for other in covered)
+        above_fullscreen = bool(over and alone and client.get('floating') and not fullscreen and (
+            client.get('allowedOverFullscreen') is True or client.get('pinned') is True
+            or over & {str(a) for a in client.get('grouped') or []}))
+        band = 3.5 if above_fullscreen else 3 if fullscreen else 2 if client.get('floating') else 1
         recency = client.get('focusHistoryID')
         rows.append(((band, -(recency if isinstance(recency, int) and recency >= 0 else 1 << 20)), {
             'id': str(client['address']), 'title': client.get('title') or '', 'pid': _real_pid(client.get('pid')),

@@ -2347,7 +2347,10 @@ Focus starts on **Redact and upload**, or on **Cancel** when it isn't offered.
 - **Open in editor** opens the editor on the same document, with the
   suggested marks already placed and the Redact tool chosen. Nothing is recognized a second time.
   From there it is an ordinary edit: its Upload sends the edited PNG, and its Cancel stores and uploads
-  nothing. It is offered for one decodable image within the editor's 24 megapixels. It is not offered
+  nothing. It gets Edit & upload's upload choices too (#2407): the warning with the size and the
+  limit, **Upload to … instead** and the **Upload to** switcher, a file-manager image included,
+  and a choice that can no longer be used keeps the edit on this computer
+  ([destination limits](image-editor.md#destination-limits-before-upload)). It is offered for one decodable image within the editor's 24 megapixels. It is not offered
   for an image too large to edit, one the helper couldn't decode, or a selection of several files.
 - **Upload anyway** uploads the capture without covering the `warn` kinds. When `redact` kinds were covered, it keeps those covers: the helper takes off the `warn` suggestions, exports and hands off the covered PNG. Otherwise it uploads the original.
 - The body adds "put.gd already covered a card number." when `redact` kinds were covered, and the preview shows those covers with the `warn` suggestions.

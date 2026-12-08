@@ -34,8 +34,8 @@ public:
  bool requireCheckpoint=false;std::atomic_bool checkpointAnswered{false};QStringList revisionsSeen;
  int maximumConcurrentRequests(const Destination&) const override {return concurrency;}
  int concurrency=1;
- QStringList refusedTypes,acceptedTypes;
- ProviderCapabilities capabilities(const Destination& d) const override {auto c=storage.capabilities(d);c.encryptUnavailable=encryptUnavailable;c.encryptSplit=encryptSplit;c.privateUploads=privateUploads;c.refusedTypes=refusedTypes;c.acceptedTypes=acceptedTypes;return c;}
+ QStringList refusedTypes,acceptedTypes;bool serverNames=false;
+ ProviderCapabilities capabilities(const Destination& d) const override {auto c=storage.capabilities(d);c.encryptUnavailable=encryptUnavailable;c.encryptSplit=encryptSplit;c.privateUploads=privateUploads;c.refusedTypes=refusedTypes;c.acceptedTypes=acceptedTypes;if(serverNames)c.serverNamesObjects=true;return c;}
  QString serializationKey(const Destination& d,const QJsonObject& o,const QString& n) const override {return storage.serializationKey(d,o,n);}
  Error validateSettings(const QJsonObject& s) const override {return storage.validateSettings(s);}
  void checkName(const Destination& d,const QString& n,std::function<void(NameCheck)> cb,std::shared_ptr<std::atomic_bool> c={}) override {storage.checkName(d,n,cb,c);}
@@ -249,14 +249,14 @@ private slots:
  // putgd-cli or MCP is refused before anything is sent, and none is once the check passed.
  void checkRequiredSaysWhyAndWhatToDo_data() {
   QTest::addColumn<QString>("check");QTest::addColumn<QString>("says");
-  QTest::newRow("untested")<<"untested"<<"needs one passed Test upload and link before it can encrypt. It checks that encrypted pages open over https. Select it in Settings → Destinations.";
-  QTest::newRow("changed")<<"changed"<<"changed after its encrypted-page check. Select Test upload and link in Settings → Destinations again.";
-  QTest::newRow("failed")<<"failed"<<"didn't pass the encrypted-page check: Synthetic check refusal. Fix that, then select Test upload and link in Settings → Destinations.";
+  QTest::newRow("untested")<<"untested"<<"needs one passed Test upload and link before it can encrypt. It checks that encrypted pages open over https (or over http on this computer). Select it in Destinations → %1.";
+  QTest::newRow("changed")<<"changed"<<"changed after its encrypted-page check. Select Test upload and link in Destinations → %1 again.";
+  QTest::newRow("failed")<<"failed"<<"didn't pass the encrypted-page check: Synthetic check refusal. Fix that, then select Test upload and link in Destinations → %1.";
  }
  void checkRequiredSaysWhyAndWhatToDo() {
   QFETCH(QString,check);QFETCH(QString,says);
   Fixture f({{"mode","on"}});f.checkState=check;PUTGD_TRY_VERIFY(f.operations->ready());
-  const auto label=f.settings->snapshot().profiles.value("test").value("label").toString();QVERIFY(!label.isEmpty());
+  const auto label=f.settings->snapshot().profiles.value("test").value("label").toString();QVERIFY(!label.isEmpty());says=says.arg(label);
   const auto refusal=f.operations->encryptRefusal(QString::fromLatin1(OperationService::fileManagerAction),"test");
   QCOMPARE(refusal.code,QString("encrypt_check_required"));QCOMPARE(refusal.message,label+" "+says+" Or upload it without encryption.");
   const auto op=f.upload("must stay home","w.txt");
@@ -621,29 +621,115 @@ private slots:
   QCOMPARE(f.provider->count(),0);
   QVERIFY(!f.refusal("plain text","notes-plain.txt",{{"enabled",false}}));QCOMPARE(f.provider->count(),1);
  }
- // A Retry that encrypts now (the first attempt stopped before encrypting) checks the page encrypting
- // wrote, by its exact size, before it is sent; nothing goes out and the page isn't kept.
- void retryThatEncryptsChecksTheExactPage() {
+ // A Retry that would encrypt now (the first attempt stopped before encrypting) is checked by the page encrypting
+ // will write before it starts (#2406); nothing is encrypted or sent. (What encrypting wrote is checked again by its
+ // exact size before it is sent, #2405.)
+ void retryThatWouldEncryptIsCheckedFirst() {
   Fixture f({{"mode","on"}});f.checkState="failed";PUTGD_TRY_VERIFY(f.operations->ready());
   const auto op=f.upload("small secret","small.txt");QCOMPARE(op.items.first().error.code,QString("encrypt_check_required"));
   const auto folder=QFileInfo(op.items.first().artifact.path).absolutePath();
   const auto files=[&]{QStringList out;for(QDirIterator it(folder,QDir::Files);it.hasNext();){it.next();out.append(it.fileName());}out.sort();return out;};
   const auto before=files();QVERIFY(!before.isEmpty());
   f.checkState="passed";f.provider->storage.maximumObjectBytes=2048;
-  bool accepted=false;f.operations->retry(op.id,[&](Error e,QJsonObject){QVERIFY2(!e,qPrintable(e.message));accepted=true;});PUTGD_TRY_VERIFY(accepted);
+  Error refused;bool answered=false;f.operations->retry(op.id,[&](Error e,QJsonObject){refused=e;answered=true;});PUTGD_TRY_VERIFY(answered);
+  QCOMPARE(refused.code,QString("destination_object_too_large"));
+  QVERIFY2(refused.message.startsWith("Retry didn't start. small.txt: Encrypted, this file uploads as a page of up to ")&&refused.message.contains(". Synthetic opaque provider accepts files up to "),qPrintable(refused.message));
+  QVERIFY(refused.details["encrypted"].toBool());
+  HistoryStore journal(f.operations->databasePath());QCOMPARE(journal.operation(op.id).items.first().error.code,QString("encrypt_check_required"));
+  QCOMPARE(f.provider->count(),0);QCOMPARE(f.provider->storage.uploads.load(),0);QCOMPARE(files(),before);
+ }
+ // #2406: Retry checks the destination's file rules again before any request, as the first attempt did. A file the
+ // destination is bound to refuse is said with the reason and the saved destinations that take it; the upload stays
+ // as it was, and once the destination takes it a Retry sends it.
+ void retryChecksTheDestinationsFileRulesFirst() {
+  Fixture f({});PUTGD_TRY_VERIFY(f.operations->ready());f.provider->failNext=1;
+  const auto op=f.upload("synthetic notes","notes.txt",{{"enabled",false}});QCOMPARE(op.items.first().uploadStatus,QString("failed"));
+  f.provider->refusedTypes={"txt"};f.addRoomy();
+  const auto retried=[&]{auto answer=std::make_shared<std::pair<Error,std::atomic_bool>>();f.operations->retry(op.id,[answer](Error e,QJsonObject){answer->first=e;answer->second=true;});
+   if(!waitFor([&]{return answer->second.load();},10000))return Error{"test_timeout","No answer to Retry",{}};return answer->first;};
+  auto refused=retried();
+  QCOMPARE(refused.code,QString("destination_type_unsupported"));
+  QCOMPARE(refused.message,QString("Retry didn't start. notes.txt: Synthetic opaque provider doesn't accept .txt files. You can upload it to Roomy instead."));
+  QCOMPARE(refused.details["itemId"].toString(),op.items.first().artifact.id);
   HistoryStore journal(f.operations->databasePath());
+  QCOMPARE(journal.operation(op.id).items.first().uploadStatus,QString("failed"));QCOMPARE(f.provider->count(),0);QCOMPARE(f.operations->diagnostics()["activeOperations"].toInt(),0);
+  // No request was made: the destination saw only the first attempt.
+  {QMutexLocker lock(&f.provider->mutex);QCOMPARE(f.provider->revisionsSeen.size(),1);}
+  f.provider->refusedTypes.clear();
+  QVERIFY(!retried());
+  PUTGD_TRY_VERIFY(!journal.operation(op.id).active()&&f.operations->diagnostics()["activeOperations"].toInt()==0);
+  QCOMPARE(journal.operation(op.id).items.first().uploadStatus,QString("uploaded"));QCOMPARE(f.provider->count(),1);
+ }
+ // An upload whose outcome isn't known may already have landed: Retry starts and reconciles it whatever the rules say
+ // now, also in a batch with a file the rules refuse. Found missing, nothing is sent again where the rules refuse it.
+ void retryOfAnUnknownOutcomeReconcilesAndSendsNothingRefused() {
+  Fixture f({});PUTGD_TRY_VERIFY(f.operations->ready());f.provider->failNext=2;
+  const auto op=f.uploadAll({"a-notes.txt","b-notes.txt"});QCOMPARE(op.items.size(),qsizetype(2));
+  for(const auto& item:op.items)QCOMPARE(item.uploadStatus,QString("failed"));
+  HistoryStore journal(f.operations->databasePath());
+  {auto doc=journal.operation(op.id).toJson();auto items=doc["items"].toArray();auto item=items[0].toObject();item["uploadStatus"]="unknown";items[0]=item;doc["items"]=items;
+   QVERIFY(!journal.saveOperation(Operation::fromJson(doc)));}
+  int attempts=0;{QMutexLocker lock(&f.provider->mutex);attempts=f.provider->revisionsSeen.size();}
+  f.provider->refusedTypes={"txt"};
+  auto answer=std::make_shared<std::pair<Error,std::atomic_bool>>();f.operations->retry(op.id,[answer](Error e,QJsonObject){answer->first=e;answer->second=true;});
+  PUTGD_TRY_VERIFY(answer->second.load());QVERIFY2(!answer->first,qPrintable(answer->first.code+": "+answer->first.message));
+  PUTGD_TRY_VERIFY(!journal.operation(op.id).active()&&f.operations->diagnostics()["activeOperations"].toInt()==0);
+  // Reconciled as missing, then refused by the rules before any bytes went out; the other refused too.
+  for(const auto& item:journal.operation(op.id).items){QCOMPARE(item.uploadStatus,QString("failed"));QCOMPARE(item.error.code,QString("destination_type_unsupported"));}
+  {QMutexLocker lock(&f.provider->mutex);QCOMPARE(f.provider->revisionsSeen.size(),attempts);}
+  QCOMPARE(f.provider->count(),0);
+ }
+ // A destination that names its own objects can't be asked whether an uncertain upload landed: refused by the rules on
+ // Retry, the upload stays unknown (its first copy may be there), never failed.
+ void refusedResendOfAnUnknownServerNamedUploadStaysUnknown() {
+  Fixture f({});f.provider->serverNames=true;PUTGD_TRY_VERIFY(f.operations->ready());f.provider->failNext=1;
+  const auto op=f.upload("synthetic notes","notes.txt",{{"enabled",false}});QCOMPARE(op.items.first().uploadStatus,QString("failed"));
+  HistoryStore journal(f.operations->databasePath());
+  {auto doc=journal.operation(op.id).toJson();auto items=doc["items"].toArray();auto item=items[0].toObject();item["uploadStatus"]="unknown";items[0]=item;doc["items"]=items;
+   QVERIFY(!journal.saveOperation(Operation::fromJson(doc)));}
+  int attempts=0;{QMutexLocker lock(&f.provider->mutex);attempts=f.provider->revisionsSeen.size();}
+  f.provider->refusedTypes={"txt"};
+  auto answer=std::make_shared<std::pair<Error,std::atomic_bool>>();f.operations->retry(op.id,[answer](Error e,QJsonObject){answer->first=e;answer->second=true;});
+  PUTGD_TRY_VERIFY(answer->second.load());QVERIFY2(!answer->first,qPrintable(answer->first.code+": "+answer->first.message));
   PUTGD_TRY_VERIFY(!journal.operation(op.id).active()&&f.operations->diagnostics()["activeOperations"].toInt()==0);
   const auto item=journal.operation(op.id).items.first();
-  QCOMPARE(item.error.code,QString("destination_object_too_large"));
-  QVERIFY2(item.error.message.startsWith("Encrypted, this file uploads as a ")&&item.error.message.contains(" page. Synthetic opaque provider accepts files up to "),qPrintable(item.error.message));
-  QVERIFY(item.error.details["encrypted"].toBool());QVERIFY(item.encrypt.isEmpty());
-  // The exact page encrypting wrote, not the bound the check before encrypting allowed for.
-  const auto exact=qint64(item.error.details["bytes"].toDouble()),bound=encrypt::encryptedSize(item.artifact.bytes,false).page;
-  QVERIFY2(exact<bound&&exact>bound-(encrypt::maximumMetaBytes+4)*4/3-4,qPrintable(QString("%1 %2").arg(exact).arg(bound)));
-  QVERIFY(item.error.message.contains(ByteSize::fileSummary(exact)));
-  QCOMPARE(f.provider->count(),0);QCOMPARE(f.provider->storage.uploads.load(),0);
-  // The refused page was removed: the operation's folder holds what it held before the Retry.
-  QCOMPARE(files(),before);
+  QCOMPARE(item.uploadStatus,QString("unknown"));QCOMPARE(item.error.code,QString("destination_type_unsupported"));
+  {QMutexLocker lock(&f.provider->mutex);QCOMPARE(f.provider->revisionsSeen.size(),attempts);}
+ }
+ // A split upload whose data file's outcome isn't known: Retry reconciles the data file first, then sends nothing the
+ // rules now refuse (the page here). A data file with an upload journal stays unknown until the provider settles it.
+ void retryOfASplitUploadReconcilesItsDataFileFirst_data(){QTest::addColumn<bool>("journaled");QTest::newRow("reconciled")<<false;QTest::newRow("journaled")<<true;}
+ void retryOfASplitUploadReconcilesItsDataFileFirst() {
+  QFETCH(bool,journaled);
+  Fixture f({{"mode","on"}});f.operations->setEncryptLimitsForTesting(64,1LL<<30);PUTGD_TRY_VERIFY(f.operations->ready());f.provider->failNext=1;
+  const auto op=f.upload(pattern(200),"clip.webm");const auto item=op.items.first();
+  QCOMPARE(item.uploadStatus,QString("failed"));QCOMPARE(item.encrypt["form"].toString(),QString("split"));
+  HistoryStore journal(f.operations->databasePath());
+  {auto doc=journal.operation(op.id).toJson();auto items=doc["items"].toArray();auto entry=items[0].toObject();auto encrypt=entry["encrypt"].toObject();auto data=encrypt["data"].toObject();
+   data["uploadStatus"]="unknown";if(journaled)data["uploadJournal"]=QJsonObject{{"schemaVersion",1},{"temporary","synthetic"}};encrypt["data"]=data;entry["encrypt"]=encrypt;entry["uploadStatus"]="unknown";items[0]=entry;doc["items"]=items;
+   QVERIFY(!journal.saveOperation(Operation::fromJson(doc)));}
+  int attempts=0;{QMutexLocker lock(&f.provider->mutex);attempts=f.provider->revisionsSeen.size();}
+  f.provider->refusedTypes={"html"};
+  auto answer=std::make_shared<std::pair<Error,std::atomic_bool>>();f.operations->retry(op.id,[answer](Error e,QJsonObject){answer->first=e;answer->second=true;});
+  PUTGD_TRY_VERIFY(answer->second.load());QVERIFY2(!answer->first,qPrintable(answer->first.code+": "+answer->first.message));
+  PUTGD_TRY_VERIFY(!journal.operation(op.id).active()&&f.operations->diagnostics()["activeOperations"].toInt()==0);
+  const auto after=journal.operation(op.id).items.first();const auto data=after.encrypt["data"].toObject();
+  QCOMPARE(after.error.code,QString("destination_type_unsupported"));
+  if(journaled){QCOMPARE(data["uploadStatus"].toString(),QString("unknown"));QCOMPARE(after.uploadStatus,QString("unknown"));}
+  else {QVERIFY2(data["uploadStatus"].toString()!="unknown",qPrintable(data["uploadStatus"].toString()));QCOMPARE(after.uploadStatus,QString("failed"));}
+  {QMutexLocker lock(&f.provider->mutex);QCOMPARE(f.provider->revisionsSeen.size(),attempts);}
+ }
+ // An encrypted file whose page was written but not sent is checked by that page's exact size.
+ void retryChecksAnEncryptedPageByItsSize() {
+  Fixture f({{"mode","on"}});PUTGD_TRY_VERIFY(f.operations->ready());f.provider->failNext=1;
+  const auto op=f.upload("small secret","small.txt");const auto item=op.items.first();
+  QCOMPARE(item.uploadStatus,QString("failed"));QVERIFY(item.encrypted());
+  f.provider->storage.maximumObjectBytes=2048;
+  Error refused;bool answered=false;f.operations->retry(op.id,[&](Error e,QJsonObject){refused=e;answered=true;});PUTGD_TRY_VERIFY(answered);
+  QCOMPARE(refused.code,QString("destination_object_too_large"));
+  const auto page=qint64(item.encrypt["page"].toObject()["bytes"].toDouble());
+  QCOMPARE(refused.message,QStringLiteral("Retry didn't start. small.txt: Encrypted, this file uploads as a %1 page. Synthetic opaque provider accepts files up to %2.").arg(ByteSize::fileSummary(page),ByteSize::fileSummary(2048)));
+  QCOMPARE(f.provider->count(),0);
  }
  // An encrypted request that encrypting can't take is never sent unencrypted: it fails before anything
  // goes out, and Retry keeps it encrypted (#2079, the design's limits).

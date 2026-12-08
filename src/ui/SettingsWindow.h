@@ -258,7 +258,7 @@ private:
  QPushButton* showSecret_=nullptr;bool savedSecretShown_=false;quint64 secretRevealSerial_=0;
  // values: a custom uploader's typed secret values by credential-store key (#1361).
  struct CredentialInputs {QString access,secret,token,password;QMap<QString,QString> values={};bool empty()const{return access.isEmpty()&&secret.isEmpty()&&token.isEmpty()&&password.isEmpty()&&values.isEmpty();}};
- // Settings → Destinations → Custom uploader (HTTP): its form, and ui.customUploader
+ // Destinations → Custom uploader (HTTP): its form, and ui.customUploader
  // for agents (inspect, import a .sxcu file into the form, open or close its dialog).
  CustomUploaderPanel* uploader_=nullptr;
  // Nextcloud and WebDAV (#1872): the panel, the running sign-in job, and its steps (SettingsDav.cpp).

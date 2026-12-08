@@ -58,6 +58,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace putgd::scroll {
@@ -462,7 +463,54 @@ class ScrollTracker {
     std::vector<uint16_t> bands;   // full-frame band values when all blocks were kept
     uint32_t serial = 0;
     long long pos = 0;
+    // The placed frame (serial) at which the columns that may be static were
+    // last brought up to date in px (keepCopy); 0 never. And per block, what
+    // the excluded rectangle covered in that frame.
+    uint32_t syncedAt = 0;
+    std::vector<uint8_t> excl;
   };
+  // Static columns: a column of the screen that never shows the page (a side
+  // pane of a chat window, the window's own edge, a page's empty margin) looks
+  // the same in every frame. No pair of frames can tell its flat cells from
+  // the page's, so they were left to the colour vote and to the plain fill,
+  // which drew whatever flat thing a row passed under. Such a column is drawn
+  // as a taller window would show it: its top as the topmost frame shows it,
+  // its bottom as the bottommost frame does, and its own plain row between.
+  // Watched per cell column over every placed pair, against the pixels of the
+  // frame placed before (not the latest frame that stood still): the cells
+  // that ever changed (each once), and whether the page's step ever brought
+  // something to the column (a cell that changed, shows something other than
+  // the first frame showed there, and shows what the cell a step away showed
+  // before). A column out once is out for good. The steps the page made are
+  // kept too: a page that repeats at every one of them (a table of equal rows
+  // scrolled by whole rows) never changes at any place of the screen either,
+  // and is told from a pane only by looking like itself a step away
+  // (drawStaticColumns).
+  void noteStatic(const FrameView& frame, int d);
+  uint32_t printAt(const uint8_t* row, int c) const;
+  // anchored: per block of a pinned part, 1 where its rules draw it at the image's top, 2 at its end.
+  void drawStaticColumns(const std::vector<uint8_t>& anchored);
+  std::vector<int> staticCols_;         // the cell columns still static, ascending
+  std::vector<uint8_t> isStatic_;       // the same per cell column
+  std::vector<std::pair<int, int>> staticRuns_;  // the same as runs [first, past the last)
+  std::vector<std::pair<int, int>> trackRuns_;   // those runs with the cell on either side: what is watched
+  void staticRuns();
+  std::vector<uint32_t> colChanged_;    // per cell column: its cells that ever changed
+  std::vector<uint8_t> colArrived_;     // per cell column: the page's step brought something to it
+  std::vector<int> stepsSeen_;          // the distinct distances the page moved between placed frames (the first 16)
+  std::vector<uint8_t> everChanged_;    // per frame row and cell: it changed in some placed pair
+  std::vector<uint8_t> staticPx_;       // the last placed frame's pixels in the watched columns
+  std::vector<uint8_t> pxChanged_;      // per pixel column: a pixel of it changed in some placed pair while watched
+  std::vector<uint8_t> rowChanged_;     // per frame row: a watched pixel of it changed in the pair being placed
+  std::vector<uint32_t> firstPrint_;    // per frame row and cell: a fingerprint of all the cell's pixels in the first frame
+  std::vector<uint8_t> changedNow_;     // per block: a cell of a static column changed in the pair being placed
+  std::vector<uint8_t> exclWas_;        // per block: under the excluded rectangle in the frame placed before
+  // Cells (frame row, cell column) of static columns that changed in the last
+  // moving pair where the page's step uncovered them, so nothing could tell
+  // whether the page brought them: perhaps the page's, seen once.
+  std::vector<std::pair<int, int>> freshCells_;
+  int staticPairs_ = 0;                 // placed pairs counted
+  bool staticOff_ = false;              // the whole view moved once: nothing is taken as static
   void keepCopy(const FrameView& frame, const Signature& cur, FrameCopy& copy, long long pos, bool all, int fromRow);
   void placeFrame(const FrameView& frame, Signature& cur, const Signature* ref, int d, long long pos,
                   TrackResult& r);
