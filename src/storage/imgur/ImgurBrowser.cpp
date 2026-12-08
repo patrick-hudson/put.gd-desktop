@@ -21,6 +21,7 @@
 #include <poll.h>
 #include <sys/prctl.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 #include <thread>
 #include <vector>
@@ -79,16 +80,21 @@ public:
         const auto targets = command("Target.getTargets", {}, {}, 15000, error);
         if (error) return false;
         QString target;
+        bool created = false;
         for (const auto& value : targets.value("targetInfos").toArray())
             if (value.toObject().value("type").toString() == "page") { target = value.toObject().value("targetId").toString(); break; }
         if (target.isEmpty()) {
-            const auto created = command("Target.createTarget", {{"url", "about:blank"}}, {}, 15000, error);
+            const auto made = command("Target.createTarget", {{"url", "about:blank"}}, {}, 15000, error);
             if (error) return false;
-            target = created.value("targetId").toString();
+            target = made.value("targetId").toString();
+            created = true;
         }
         const auto attached = command("Target.attachToTarget", {{"targetId", target}, {"flatten", true}}, {}, 15000, error);
         if (error) return false;
         page_ = attached.value("sessionId").toString();
+        // A tab put.gd opened in Vivaldi, which starts with no page of its own, answers nothing else until it
+        // navigates (measured on 8.3, native and Flatpak).
+        if (created) { command("Page.navigate", {{"url", "about:blank"}}, page_, 15000, error); if (error) return false; }
         for (const auto* method : {"Page.enable", "Runtime.enable"}) { command(method, {}, page_, 15000, error); if (error) return false; }
         command("Runtime.addBinding", {{"name", "putgdReport"}}, page_, 15000, error);
         if (error) return false;
@@ -469,8 +475,19 @@ private:
 
 // ---- Finding and starting a browser ----
 namespace {
-// Firefox from Flathub is the one Flatpak browser put.gd drives.
-const QStringList& flatpakFirefoxIds() { static const QStringList ids{QStringLiteral("org.mozilla.firefox")}; return ids; }
+// The Flatpak browsers put.gd drives, preferred first as on PATH: Chromium-family ones over the same CDP pipe
+// as a native one (flatpak run hands fds 3 and 4 through), then Firefox over loopback BiDi.
+struct FlatpakApp { QString id, name; Kind kind; };
+const QList<FlatpakApp>& flatpakApps() {
+    static const QList<FlatpakApp> apps{
+        {QStringLiteral("org.chromium.Chromium"), QStringLiteral("chromium"), Kind::Chromium},
+        {QStringLiteral("com.google.Chrome"), QStringLiteral("google-chrome"), Kind::Chromium},
+        {QStringLiteral("com.brave.Browser"), QStringLiteral("brave-browser"), Kind::Chromium},
+        {QStringLiteral("com.microsoft.Edge"), QStringLiteral("microsoft-edge"), Kind::Chromium},
+        {QStringLiteral("com.vivaldi.Vivaldi"), QStringLiteral("vivaldi"), Kind::Chromium},
+        {QStringLiteral("org.mozilla.firefox"), QStringLiteral("firefox"), Kind::Firefox}};
+    return apps;
+}
 // What `flatpak` itself says, so its own rules decide: which installation `flatpak run` uses, and the
 // permissions with every override applied.
 QString flatpakSays(const QString& program, const QStringList& arguments, const QProcessEnvironment& env) {
@@ -486,10 +503,11 @@ QString flatpakSays(const QString& program, const QStringList& arguments, const 
     return QString::fromUtf8(process.readAllStandardOutput().left(65536));
 }
 }
-QList<Browser> flatpakFirefox(const QString& flatpakProgram, const QProcessEnvironment& env) {
+QList<Browser> flatpakBrowsers(const QString& flatpakProgram, const QProcessEnvironment& env) {
     QList<Browser> found;
     if (flatpakProgram.isEmpty()) return found;
-    for (const auto& id : flatpakFirefoxIds()) {
+    for (const auto& app : flatpakApps()) {
+        const auto& id = app.id;
         QString installation;
         for (const auto& line : flatpakSays(flatpakProgram, {QStringLiteral("info"), id}, env).split(QLatin1Char('\n')))
             if (const auto t = line.trimmed(); t.startsWith(QLatin1String("Installation:"))) installation = t.mid(13).trimmed();
@@ -497,7 +515,7 @@ QList<Browser> flatpakFirefox(const QString& flatpakProgram, const QProcessEnvir
         static const QRegularExpression named(QStringLiteral("^system \\((.+)\\)$"));
         if (const auto m = named.match(installation); m.hasMatch()) installation = m.captured(1);
         if (installation.isEmpty()) continue;
-        // BiDi listens on loopback, which the sandbox reaches only with network access.
+        // Without network access the sandbox reaches neither Imgur nor, for Firefox, its loopback BiDi socket.
         bool context = false, network = false;
         for (const auto& line : flatpakSays(flatpakProgram, {QStringLiteral("info"), QStringLiteral("--show-permissions"), id}, env).split(QLatin1Char('\n'))) {
             const auto t = line.trimmed();
@@ -505,9 +523,15 @@ QList<Browser> flatpakFirefox(const QString& flatpakProgram, const QProcessEnvir
             if (context && t.startsWith(QLatin1String("shared=")) && t.mid(7).split(QLatin1Char(';'), Qt::SkipEmptyParts).contains(QStringLiteral("network"))) network = true;
         }
         if (!network) continue;
-        Browser b{QStringLiteral("firefox"), flatpakProgram, {}, Kind::Firefox};
+        Browser b{app.name, flatpakProgram, {}, app.kind};
         b.flatpak = id;
         b.flatpakInstallation = installation;
+        // The installation's exported launcher (<installation>/exports/bin/<id>): what choosing this browser
+        // saves as its program, which choose() turns back into this Flatpak. The app lives at
+        // <installation>/app/<id>/<arch>/<branch>/<commit>.
+        const auto location = flatpakSays(flatpakProgram, {QStringLiteral("info"), QStringLiteral("--show-location"), id}, env).trimmed();
+        if (const auto at = location.lastIndexOf("/app/" + id + "/"); location.startsWith('/') && at > 0)
+            if (const auto launcher = location.left(at) + "/exports/bin/" + id; QFileInfo(launcher).isFile()) b.launcher = launcher;
         found.append(b);
     }
     return found;
@@ -521,7 +545,9 @@ QStringList flatpakRunArguments(const Browser& browser) {
     return {QStringLiteral("run"), pin, browser.flatpak};
 }
 QJsonObject Browser::toJson() const {
-    QJsonObject o{{"name", name}, {"path", path}, {"kind", kindName(kind)}, {"snap", snap}, {"flatpak", flatpak}, {"flatpakInstallation", flatpakInstallation}};
+    // A Flatpak's path is its launcher, the program a person would choose for it. One without a launcher has none: the
+    // flatpak program would be saved as a native browser, and choosing the entry means the first of its kind instead.
+    QJsonObject o{{"name", name}, {"path", flatpak.isEmpty() ? path : launcher}, {"kind", kindName(kind)}, {"snap", snap}, {"flatpak", flatpak}, {"flatpakInstallation", flatpakInstallation}};
     if (isDefault) o["default"] = true;
     return o;
 }
@@ -628,9 +654,9 @@ std::optional<DefaultBrowser> defaultBrowser(const QProcessEnvironment& env) {
             if (program.isEmpty() || resolved.isEmpty() || !QFileInfo(resolved).isExecutable()) return std::nullopt;
         }
         DefaultBrowser found{id, entry.value(QStringLiteral("Name")), std::nullopt};
-        // A Flatpak: Firefox from Flathub with network access, as flatpak itself reports it; any other isn't driven.
+        // A Flatpak put.gd drives, with network access, as flatpak itself reports it; any other isn't driven.
         if (const auto app = entry.value(QStringLiteral("X-Flatpak")); !app.isEmpty()) {
-            for (auto b : flatpakFirefox(host::findProgram(QStringLiteral("flatpak"), env), env))
+            for (auto b : flatpakBrowsers(host::findProgram(QStringLiteral("flatpak"), env), env))
                 if (b.flatpak == app) { b.isDefault = true; found.browser = b; }
             return found;
         }
@@ -671,7 +697,7 @@ QList<Browser> detect(const QProcessEnvironment& env) {
         // A wrapper script that runs a Snap: the Snap is started directly, with its own folders.
         if (const auto snap = snapBehindWrapper(path); !snap.isEmpty()) path = snap;
         const auto resolved = QFileInfo(path).canonicalFilePath();
-        // A Flatpak export (flatpak run …) can't pass the automation channel through its sandbox.
+        // A Flatpak export: Flatpaks are found below, through flatpak itself.
         if (resolved.contains("/flatpak/")) continue;
         // Every Snap launcher resolves to /usr/bin/snap: a Snap is told apart by its own name.
         const auto snap = snapName(path);
@@ -680,7 +706,7 @@ QList<Browser> detect(const QProcessEnvironment& env) {
         seen.append(key);
         found.append({candidate.name, path, snapName(path), candidate.kind});
     }
-    for (const auto& b : flatpakFirefox(host::findProgram(QStringLiteral("flatpak"), env), env))
+    for (const auto& b : flatpakBrowsers(host::findProgram(QStringLiteral("flatpak"), env), env))
         if (!seen.contains("flatpak:" + b.flatpak)) { seen.append("flatpak:" + b.flatpak); found.append(b); }
     return found;
 }
@@ -692,12 +718,12 @@ Browser choose(const QJsonObject& settings, const QProcessEnvironment& env, Erro
         const QString chosen = wrapped.isEmpty() ? explicitPath : wrapped;
         const QFileInfo info(chosen);
         if (!info.isFile() || !info.isExecutable()) { error = {"imgur_browser_missing", "The browser set for Imgur uploads isn't there any more. Choose another in Destinations → Imgur.", {}}; return {}; }
-        // A Flatpak's exported launcher (<installation>/exports/bin/<id>): Firefox with network access,
-        // started the way detect() starts it, so flatpak itself says which installation runs.
+        // A Flatpak's exported launcher (<installation>/exports/bin/<id>): one put.gd drives, with network
+        // access, started the way detect() starts it, so flatpak itself says which installation runs.
         if (info.absolutePath().endsWith(QLatin1String("/exports/bin"))) {
-            for (const auto& b : flatpakFirefox(host::findProgram(QStringLiteral("flatpak"), env), env))
+            for (const auto& b : flatpakBrowsers(host::findProgram(QStringLiteral("flatpak"), env), env))
                 if (b.flatpak == info.fileName()) return b;
-            error = {"imgur_browser_missing", "put.gd can use Firefox installed with Flatpak, with network access, but not this Flatpak browser. Choose another in Destinations → Imgur.", {}};
+            error = {"imgur_browser_missing", "put.gd can use Chromium, Chrome, Brave, Edge, Vivaldi or Firefox installed with Flatpak, with network access, but not this Flatpak browser. Choose another in Destinations → Imgur.", {}};
             return {};
         }
         Browser b{info.fileName(), chosen, snapName(chosen), kindOf(chosen)};
@@ -708,7 +734,7 @@ Browser choose(const QJsonObject& settings, const QProcessEnvironment& env, Erro
     for (const auto& b : detect(env))
         if (wanted == "auto" || kindName(b.kind) == wanted) return b;
     error = {"imgur_browser_missing", wanted == "auto"
-        ? QStringLiteral("Imgur uploads need Chromium, Chrome, Brave, Edge, Vivaldi or Firefox installed from your distribution or as a Snap, or Firefox installed with Flatpak. Install one, or choose another destination.")
+        ? QStringLiteral("Imgur uploads need Chromium, Chrome, Brave, Edge, Vivaldi or Firefox installed from your distribution or as a Snap, or with Flatpak. Install one, or choose another destination.")
         : QStringLiteral("The browser chosen for Imgur uploads isn't installed. Choose another in Destinations → Imgur."), {}};
     return {};
 }
@@ -745,7 +771,7 @@ QStringList signInProfiles(const QString& profileId, const QProcessEnvironment& 
     const QDir snaps(homeOf(env) + "/snap");
     for (const auto& snap : snaps.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
         collectSignInFolder(snaps.filePath(snap) + "/common", profileId, found, linked);
-    for (const auto& id : flatpakFirefoxIds()) collectSignInFolder(homeOf(env) + "/.var/app/" + id, profileId, found, linked);
+    for (const auto& app : flatpakApps()) collectSignInFolder(homeOf(env) + "/.var/app/" + app.id, profileId, found, linked);
     return found;
 }
 QString runFolder(const Browser& browser, const QProcessEnvironment& env) {
@@ -799,12 +825,61 @@ struct Launch {
         for (auto& variable : variables) envp.push_back(variable.data());
         argv.push_back(nullptr);
         envp.push_back(nullptr);
+        // The guardian: a child made before the browser, leader of its own process group, which the browser joins.
+        // It only waits for this worker to end, however it ends (a SIGKILL included), and then ends the group:
+        // PR_SET_PDEATHSIG reaches only the browser's first process, not its renderers. A byte on its pipe is the
+        // worker saying it has ended the group itself. A group's number can't be handed out again while any process
+        // is in it, and the guardian is in it from before the browser starts until its last signal, so every signal
+        // sent to the group reaches only the browser's processes and the guardian. It reads one pipe; nothing else
+        // after fork.
+        int watch[2] = {-1, -1};
+        const pid_t guardian = ::pipe2(watch, O_CLOEXEC) == 0 ? ::fork() : -1;
+        if (guardian == 0) {
+            ::setpgid(0, 0);
+            // It holds nothing of the worker's: no pipe to the browser or the resident stays open through it.
+            for (int fd = 0; fd < 4096; ++fd) if (fd != watch[0]) ::close(fd);
+            struct sigaction ignore{};
+            ignore.sa_handler = SIG_IGN;
+            ::sigaction(SIGTERM, &ignore, nullptr);
+            char byte;
+            ssize_t got;
+            while ((got = ::read(watch[0], &byte, 1)) < 0 && errno == EINTR) {}
+            if (got == 1) ::_exit(0);
+            // The worker is gone. SIGTERM first, so a browser shuts down its own way (a Flatpak Chromium's portal
+            // sandboxes go with it), then after 2 s SIGKILL for whatever is left, this guardian included.
+            ::kill(0, SIGTERM);
+            const timespec pause{2, 0};
+            ::nanosleep(&pause, nullptr);
+            ::kill(0, SIGKILL);
+            ::_exit(0);
+        }
+        if (watch[0] >= 0) ::close(watch[0]);
+        // Without a guardian the browser's other processes could outlive a worker that is killed: it doesn't run.
+        if (guardian < 0) {
+            if (watch[1] >= 0) ::close(watch[1]);
+            cleanup();
+            error = {"imgur_browser_failed", "Couldn't start the browser safely.", {}};
+            return {};
+        }
+        ::setpgid(guardian, guardian);
+        const auto dismiss = [&] {
+            const char done = 1;
+            while (::write(watch[1], &done, 1) < 0 && errno == EINTR) {}
+            ::close(watch[1]);
+            int status = 0;
+            while (::waitpid(guardian, &status, 0) < 0 && errno == EINTR) {}
+        };
         const int devnull = ::open("/dev/null", O_RDWR | O_CLOEXEC);
         const pid_t parent = ::getpid();
+        // A Flatpak Chromium's first process is bwrap, and a SIGKILL there kills the browser inside without
+        // its shutdown, which leaves the sandbox its zygote got from the Flatpak portal running for good.
+        // It gets no death signal: when this worker ends its pipe closes and the browser closes itself
+        // (0.1 s on aurora), and the guardian ends the rest.
+        const bool deathSignal = !(chromium && !options.browser.flatpak.isEmpty());
         const pid_t pid = ::fork();
         if (pid == 0) {
-            ::setpgid(0, 0);
-            ::prctl(PR_SET_PDEATHSIG, SIGKILL);
+            ::setpgid(0, guardian);
+            if (deathSignal) ::prctl(PR_SET_PDEATHSIG, SIGKILL);
             if (::getppid() != parent) ::_exit(127);
             sigset_t none; sigemptyset(&none); ::sigprocmask(SIG_SETMASK, &none, nullptr);
             ::signal(SIGPIPE, SIG_DFL);
@@ -822,33 +897,13 @@ struct Launch {
             ::_exit(127);
         }
         if (devnull >= 0) ::close(devnull);
-        if (pid < 0) { cleanup(); error = {"imgur_browser_failed", "Couldn't start the browser.", {}}; return {}; }
-        ::setpgid(pid, pid);
-        // The guardian: a second child that only waits for this worker to end, however it ends (a
-        // SIGKILL included), and then kills the browser's whole group. PR_SET_PDEATHSIG reaches only
-        // the browser's first process, not its renderers. It reads one pipe; nothing else after fork.
-        int watch[2] = {-1, -1};
-        pid_t guardian = -1;
-        if (::pipe2(watch, O_CLOEXEC) == 0) {
-            guardian = ::fork();
-            if (guardian == 0) {
-                // It holds nothing of the worker's: no pipe to the browser or the resident stays open through it.
-                for (int fd = 0; fd < 4096; ++fd) if (fd != watch[0]) ::close(fd);
-                char byte;
-                while (::read(watch[0], &byte, 1) < 0 && errno == EINTR) {}
-                ::kill(-pid, SIGKILL);
-                ::_exit(0);
-            }
-            ::close(watch[0]);
-            if (guardian < 0) { ::close(watch[1]); watch[1] = -1; }
-        }
-        // Without a guardian the browser's other processes could outlive a worker that is killed: it doesn't run.
-        if (guardian < 0) {
-            ::kill(-pid, SIGKILL);
-            int status = 0;
-            while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+        if (pid > 0) ::setpgid(pid, guardian);
+        // The browser runs only inside the guardian's group (the guardian gone, it isn't).
+        if (pid < 0 || ::getpgid(pid) != guardian) {
+            if (pid > 0) { ::kill(pid, SIGKILL); int status = 0; while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {} }
+            dismiss();
             cleanup();
-            error = {"imgur_browser_failed", "Couldn't start the browser safely.", {}};
+            error = {"imgur_browser_failed", "Couldn't start the browser.", {}};
             return {};
         }
         std::unique_ptr<Session> session;
@@ -859,14 +914,14 @@ struct Launch {
             cdp->toBrowser = toChild[1]; cdp->fromBrowser = fromChild[0];
             ::fcntl(cdp->fromBrowser, F_SETFL, ::fcntl(cdp->fromBrowser, F_GETFL) | O_NONBLOCK);
             ::fcntl(cdp->toBrowser, F_SETFL, ::fcntl(cdp->toBrowser, F_GETFL) | O_NONBLOCK);
-            cdp->options_ = options; cdp->pid_ = pid; cdp->guardian_ = watch[1]; cdp->guardianPid_ = guardian;
+            cdp->options_ = options; cdp->pid_ = pid; cdp->group_ = guardian; cdp->guardian_ = watch[1]; cdp->guardianPid_ = guardian;
             ok = cdp->begin(error);
             session = std::move(cdp);
         } else {
             auto bidi = std::make_unique<BidiSession>();
             ::close(errors[1]);
             bidi->errorPipe = errors[0];
-            bidi->options_ = options; bidi->pid_ = pid; bidi->guardian_ = watch[1]; bidi->guardianPid_ = guardian;
+            bidi->options_ = options; bidi->pid_ = pid; bidi->group_ = guardian; bidi->guardian_ = watch[1]; bidi->guardianPid_ = guardian;
             ok = bidi->begin(error);
             session = std::move(bidi);
         }
@@ -894,21 +949,26 @@ void Session::close() {
 }
 void Session::reap(int graceMs) {
     if (pid_ > 0) {
-        // Wait for the browser's first process to exit without reaping it: while it is an unreaped child its
-        // process group ID can't be reused, so the group kill below can only reach the browser's own processes.
-        QElapsedTimer timer; timer.start();
-        siginfo_t info{};
-        while (timer.elapsed() < graceMs) {
-            info.si_pid = 0;
-            if (::waitid(P_PID, id_t(pid_), &info, WEXITED | WNOHANG | WNOWAIT) == 0 && info.si_pid == pid_) break;
-            ::usleep(20000);
-        }
-        // The whole group: renderers, GPU and content processes, crash handlers.
-        ::kill(-pid_, SIGKILL);
+        // Wait for the browser's first process to exit without reaping it. The group is the guardian's, which stays in
+        // it (killed, then a zombie until it is reaped below), so its number can't be reused before the group kill.
+        const auto exited = [this](int ms) {
+            QElapsedTimer timer; timer.start();
+            siginfo_t info{};
+            do {
+                info.si_pid = 0;
+                if (::waitid(P_PID, id_t(pid_), &info, WEXITED | WNOHANG | WNOWAIT) == 0 && info.si_pid == pid_) return true;
+                ::usleep(20000);
+            } while (timer.elapsed() < ms);
+            return false;
+        };
+        // A browser that didn't close when asked gets SIGTERM, so it still shuts down its own way, before
+        // the SIGKILL below.
+        if (graceMs > 0 && !exited(graceMs)) { ::kill(-group_, SIGTERM); exited(2000); }
+        // The whole group: renderers, GPU and content processes, crash handlers, and the guardian.
+        ::kill(-group_, SIGKILL);
     }
-    // The guardian ends now, while the first process is still unreaped, so its own group kill can't reach a
-    // reused group ID either.
-    if (guardian_ >= 0) { ::close(guardian_); guardian_ = -1; }
+    // The guardian went with the group's SIGKILL; the byte only matters to one that is somehow still there.
+    if (guardian_ >= 0) { const char done = 1; while (::write(guardian_, &done, 1) < 0 && errno == EINTR) {} ::close(guardian_); guardian_ = -1; }
     if (guardianPid_ > 0) { int status = 0; while (::waitpid(guardianPid_, &status, 0) < 0 && errno == EINTR) {} guardianPid_ = -1; }
     if (pid_ > 0) {
         int status = 0;

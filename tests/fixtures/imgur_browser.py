@@ -13,8 +13,12 @@ channel, as the real page's hook would.
 
 State lives in IMGUR_FAKE_STATE (a folder): uploaded/<id> holds bytes, deleted/<id> marks a
 deletion, decisions.log records each allowed or refused request, launches.log each start with
-its arguments, and pids/<pid> the browser's own pid while it runs. IMGUR_FAKE_MODE chooses the
-page's behaviour: ok (default), challenge, ratelimit, refuse, layout, region, signedin.
+its arguments, pids/<pid> the browser's own pid while it runs, signals.log each SIGTERM it gets, and
+files.log each file the page was given. IMGUR_FAKE_MODE chooses the page's behaviour: ok (default),
+challenge, ratelimit, refuse, layout, region, signedin; or the browser's: noclose (ignores
+Browser.close, ends on SIGTERM), stubborn (ignores both), nopage (Vivaldi: no first page, and a tab
+it opens answers nothing until it navigates), killworker (SIGKILLs its worker on the first navigation,
+then hangs until a signal ends it).
 """
 import base64
 import hashlib
@@ -23,6 +27,7 @@ import json
 import os
 import random
 import re
+import signal
 import socket
 import string
 import sys
@@ -108,6 +113,7 @@ class Page:
         return json.dumps(None)
 
     def set_file(self, path):
+        note('files.log', path)
         with open(path, 'rb') as f:
             data = f.read()
         api = 'https://api.imgur.com/3/'
@@ -199,11 +205,19 @@ def run_cdp():
             message = json.loads(raw)
             method, params, mid = message.get('method'), message.get('params', {}), message.get('id')
             result = {}
+            if MODE == 'nopage' and 'sessionId' in message and method != 'Page.navigate' and not page.url:
+                continue  # unanswered, as Vivaldi leaves a new tab
             if method == 'Target.getTargets':
-                result = {'targetInfos': [{'targetId': 'T1', 'type': 'page', 'url': 'about:blank'}]}
+                result = {'targetInfos': [] if MODE == 'nopage' else [{'targetId': 'T1', 'type': 'page', 'url': 'about:blank'}]}
+            elif method == 'Target.createTarget':
+                result = {'targetId': 'T1'}
             elif method == 'Target.attachToTarget':
                 result = {'sessionId': 'S1'}
             elif method == 'Page.navigate':
+                if MODE == 'killworker':
+                    os.kill(os.getppid(), signal.SIGKILL)
+                    while True:
+                        signal.pause()  # a hung browser: only a signal ends it
                 send({'id': mid, 'sessionId': 'S1', 'result': {'frameId': 'F1'}})
                 page.navigate(params['url'], intercept)
                 continue
@@ -221,6 +235,8 @@ def run_cdp():
                 page.set_file(params['files'][0])
                 continue
             elif method == 'Browser.close':
+                if MODE in ('noclose', 'stubborn'):
+                    continue
                 send({'id': mid, 'result': {}})
                 return
             reply = {'id': mid, 'result': result}
@@ -399,6 +415,12 @@ def main():
     VISIBLE = not any(a.startswith('--headless') for a in arguments)
     note('launches.log', name + ' ' + ' '.join(arguments))
     open(state('pids', str(os.getpid())), 'w').close()
+
+    def terminated(signum, frame):
+        note('signals.log', 'TERM ' + name + (' ignored' if MODE == 'stubborn' else ''))
+        if MODE != 'stubborn':
+            vanish()
+    signal.signal(signal.SIGTERM, terminated)
     try:
         if name.startswith('firefox'):
             run_bidi()

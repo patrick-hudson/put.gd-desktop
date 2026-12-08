@@ -3447,7 +3447,7 @@ bool OperationService::settling(const QString& id) const {
 void OperationService::settled(const QString& id) {
  if(finishing_.remove(id)){emit changed(id);emit observationsChanged();}
 }
-// Imgur with no browser put.gd can drive (none installed, or only a Flatpak one): the upload is handed to the person.
+// Imgur with no browser put.gd can drive (none installed, or only one it can't, such as a Flatpak without network access): the upload is handed to the person.
 // The image goes on the clipboard and imgur.com's upload page opens in their default browser, once, for the first
 // such file of the upload. Nothing is uploaded by put.gd.
 void OperationService::handOff(const Operation& op) {
