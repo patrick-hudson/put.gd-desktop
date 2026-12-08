@@ -1756,7 +1756,7 @@ context = "User text from src/ui/SettingsDropbox.cpp."
 
 [settings.settings_dropbox.timeout_must_be_an_integer]
 text = "Timeout must be an integer between 1000 and %{max_ms} milliseconds."
-params = {max_ms = "string"}
+params = {max_ms = "int"}
 context = "User text from src/ui/SettingsDropbox.cpp."
 
 [settings.settings_dropbox.unsupported_dropbox_field]
@@ -1833,7 +1833,7 @@ context = "User text from src/ui/SettingsGDrive.cpp."
 
 [settings.settings_gdrive.timeout_must_be_an_integer]
 text = "Timeout must be an integer between 1000 and %{max_ms} milliseconds."
-params = {max_ms = "string"}
+params = {max_ms = "int"}
 context = "User text from src/ui/SettingsGDrive.cpp."
 
 [settings.settings_gdrive.unsupported_google_drive_field]
@@ -3476,7 +3476,7 @@ context = "User text from src/ui/SettingsWindow.cpp."
 
 [settings.settings_window.open_open]
 text = "%{open} open"
-params = {open = "string"}
+params = {open = "int"}
 context = "User text from src/ui/SettingsWindow.cpp."
 
 [settings.settings_window.open_settings_before_driving_hotkeys]
@@ -3521,11 +3521,6 @@ context = "User text from src/ui/SettingsWindow.cpp."
 
 [settings.settings_window.package_contents]
 text = "Package contents"
-context = "User text from src/ui/SettingsWindow.cpp."
-
-[settings.settings_window.package_includes_reports_alarm_reports]
-text = "This package includes %{reports} false-alarm reports"
-params = {reports = "string"}
 context = "User text from src/ui/SettingsWindow.cpp."
 
 [settings.settings_window.package_is_already_saved]
@@ -3968,7 +3963,7 @@ context = "User text from src/ui/SettingsWindow.cpp."
 
 [settings.settings_window.seconds_seconds]
 text = "%{seconds} seconds"
-params = {seconds = "string"}
+params = {seconds = "int"}
 context = "User text from src/ui/SettingsWindow.cpp."
 
 [settings.settings_window.seconds_to_wait_when_opening]
@@ -5119,3 +5114,10 @@ context = "User text from src/ui/UguuPanel.cpp."
 [settings.uguu_panel.your_uguu_install_sets_the]
 text = "Your Uguu install sets the largest file it takes, how long it keeps files and which types it refuses."
 context = "User text from src/ui/UguuPanel.cpp."
+
+[settings.settings_window.package_includes_reports]
+one = "This package includes %{count} false-alarm report, with pictures of your screen and the text read from them, which can show anything that was on screen. Apart from those, credentials, tokens, signed links, file contents, screenshots, and clipboard text are never included."
+other = "This package includes %{count} false-alarm reports, with pictures of your screen and the text read from them, which can show anything that was on screen. Apart from those, credentials, tokens, signed links, file contents, screenshots, and clipboard text are never included."
+count = "count"
+params = {count = "int"}
+context = "Diagnostics package dialog: what the package never holds, when it holds false-alarm reports."

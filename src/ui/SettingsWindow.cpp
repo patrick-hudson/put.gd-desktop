@@ -793,8 +793,7 @@ private:
  // What a package never holds, and the one exception, said before saving when the package will hold reports (#2134).
  static QString neverText(int reports){
   if(reports<1)return putgd::strings::settings::settings_window::credentials_tokens_links_file_contents();
-  return (reports==1?QString("This package includes 1 false-alarm report"):putgd::strings::settings::settings_window::package_includes_reports_alarm_reports(reports))
-   +", with pictures of your screen and the text read from them, which can show anything that was on screen. Apart from those, credentials, tokens, signed links, file contents, screenshots, and clipboard text are never included.";
+  return putgd::strings::settings::settings_window::package_includes_reports(reports);
  }
  UiSession& session_;
  QLabel *scope_,*contents_,*operations_,*redaction_,*folder_,*result_,*never_=nullptr;QCheckBox* includeNames_;QPushButton *useDefault_,*show_,*close_,*save_;FileDialog* chooser_=nullptr;
@@ -1290,7 +1289,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
   // Choosing PaddleOCR is asking to use it: the 6 MB model starts downloading, as Download model would.
   if(textEngine_->currentData()==QLatin1String("paddle"))maybeAutoDownloadPaddleModel();
  });
- for(const auto* caption:{putgd::strings::settings::settings_window::language(),putgd::strings::settings::settings_window::second_language(),putgd::strings::settings::settings_window::third_language()}){
+ for(const QString& caption:{putgd::strings::settings::settings_window::language(),putgd::strings::settings::settings_window::second_language(),putgd::strings::settings::settings_window::third_language()}){
   auto* language=choices(this,QStringLiteral("textRecognitionLanguage%1").arg(textLanguages_.size()+1),{});textLanguages_.append(language);
   setting(textForm,caption,language,"/preferences/textRecognitionLanguages");
   connect(language,&QComboBox::currentIndexChanged,this,[this]{if(!loading_)showTextEngineStatus();});

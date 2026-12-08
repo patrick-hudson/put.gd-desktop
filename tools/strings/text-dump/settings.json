@@ -875,7 +875,6 @@
   "settings.settings_window.other_s3_compatible": "Other S3-compatible",
   "settings.settings_window.overall_proton_request_timeout_in": "Overall Proton request timeout in seconds, with millisecond precision (default: 120 seconds). Allow enough time for large files. Check Proton Drive before retrying after a timeout.",
   "settings.settings_window.package_contents": "Package contents",
-  "settings.settings_window.package_includes_reports_alarm_reports": "This package includes %{reports} false-alarm reports",
   "settings.settings_window.package_is_already_saved": "This package is already saved.",
   "settings.settings_window.padding": "Padding",
   "settings.settings_window.paddleocr_higher_accuracy": "PaddleOCR (higher accuracy)",
@@ -11053,16 +11052,6 @@
    "count": 1,
    "id": "settings.settings_window.desktop_doesnt_provide_it",
    "qt": {}
-  },
-  {
-   "file": "src/ui/SettingsWindow.cpp",
-   "text": "This package includes %1 false-alarm reports",
-   "occurrence": 1,
-   "count": 1,
-   "id": "settings.settings_window.package_includes_reports_alarm_reports",
-   "qt": {
-    "reports": "%1"
-   }
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
