@@ -117,7 +117,8 @@ QJsonObject describe(const Settings&,const ProviderRegistry&,const Candidate&,co
 // The type phrase T built from ProviderCapabilities::acceptedTypes, for the Settings card, the tray's Output summary
 // and the notices: png and apng read "PNG", jpg and jpeg "JPEG", any other type its extension in capitals, joined
 // "PNG, JPEG and GIF"; "images" when every image type put.gd knows is taken (destinationrules::imageTypes, an
-// uploader set to take Images only). Empty when it takes every type.
+// uploader set to take Images only). Empty when it takes every type. Forwards to destinationrules::typePhrase
+// (core/ImageTypes.h), which Settings uses too.
 QString typePhrase(const QStringList& acceptedTypes);
 // R, the recovery sentence: "Choose where other uploads go in Destinations → Imgur, then upload again."
 QString recovery(const QString& label);

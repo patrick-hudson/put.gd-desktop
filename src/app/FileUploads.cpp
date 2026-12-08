@@ -4,6 +4,7 @@
 #include "core/CommandText.h"
 #include "core/DestinationRules.h"
 #include "core/FolderZip.h"
+#include "core/ImageTypes.h"
 #include "core/UploadNaming.h"
 #include "encrypt/EncryptPage.h"
 #include <QDirIterator>
@@ -251,21 +252,8 @@ Error withOtherUploadsFix(Error problem,const Settings& settings,const ProviderR
  problem.details.insert("cause",cause);
  return ruleRefusal(problem,true);
 }
-QString typePhrase(const QStringList& acceptedTypes){
- if(acceptedTypes.isEmpty())return {};
- QStringList lower;for(const auto& type:acceptedTypes)lower.append(type.toLower());
- bool everyImage=true;for(const auto& type:destinationrules::imageTypes())everyImage&=lower.contains(type);
- if(everyImage)return QStringLiteral("images");
- QStringList names;
- for(const auto& type:std::as_const(lower)){
-  const auto name=type=="png"||type=="apng"?QStringLiteral("PNG"):type=="jpg"||type=="jpeg"?QStringLiteral("JPEG"):type.toUpper();
-  if(!names.contains(name))names.append(name);
- }
- if(names.size()<2)return names.value(0);
- const auto last=names.takeLast();
- return names.join(QStringLiteral(", "))+QStringLiteral(" and ")+last;
-}
-QString recovery(const QString& name){return QStringLiteral("Choose where other uploads go in Destinations → %1, then upload again.").arg(name.left(120));}
+QString typePhrase(const QStringList& acceptedTypes){return destinationrules::typePhrase(acceptedTypes);}
+QString recovery(const QString& name){return destinationrules::otherUploadsRecovery(name);}
 QString typeWords(const QString& fileName){
  const auto base=fileName.section('/',-1);const auto dot=base.lastIndexOf('.');
  const auto extension=dot>0?base.mid(dot+1).toLower():QString();
