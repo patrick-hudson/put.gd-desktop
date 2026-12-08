@@ -10048,193 +10048,6 @@
    "count": 1
   },
   {
-   "id": "storage.public_url.enter_the_buckets_region_such",
-   "file": "src/storage/s3/PublicUrl.cpp",
-   "line": 57,
-   "text": "Enter the bucket's region, such as us-east-1. For Cloudflare R2, enter auto.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Enter the bucket's region, such as us-east-1. For Cloudflare R2, enter auto.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.public_url.region_must_be_a_region",
-   "file": "src/storage/s3/PublicUrl.cpp",
-   "line": 63,
-   "text": "Region must be a region code such as us-east-1 (letters, digits, and hyphens, with no spaces). For Cloudflare R2, enter auto, not the location shown in the Cloudflare dashboard.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Region must be a region code such as us-east-1 (letters, digits, and hyphens, with no spaces). For Cloudflare R2, enter auto, not the location shown in the Cloudflare dashboard.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.public_url.region_takes_the_plain_region",
-   "file": "src/storage/s3/PublicUrl.cpp",
-   "line": 68,
-   "text": "Region takes the plain region code, such as us-east-1, without fips. For FIPS, enter the FIPS endpoint in Endpoint, such as https://s3-fips.us-east-1.amazonaws.com.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Region takes the plain region code, such as us-east-1, without fips. For FIPS, enter the FIPS endpoint in Endpoint, such as https://s3-fips.us-east-1.amazonaws.com.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.public_url.aws_global_is_only_amazon",
-   "file": "src/storage/s3/PublicUrl.cpp",
-   "line": 76,
-   "text": "aws-global is only for Amazon S3. Enter the region this service gives for the bucket, such as us-east-1.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "aws-global is only for Amazon S3. Enter the region this service gives for the bucket, such as us-east-1.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.public_url.endpoint_takes_only_the_service",
-   "file": "src/storage/s3/PublicUrl.cpp",
-   "line": 93,
-   "text": "Endpoint takes only the service address. Remove the path after the hostname, put the bucket name in Bucket, and put any subfolder in Folder in bucket.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Endpoint takes only the service address. Remove the path after the hostname, put the bucket name in Bucket, and put any subfolder in Folder in bucket.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.public_url.endpoint_takes_only_the_service_2",
-   "file": "src/storage/s3/PublicUrl.cpp",
-   "line": 100,
-   "text": "Endpoint takes only the service address. Remove \"%1\" from the end of Endpoint, put the bucket name in Bucket, and put any subfolder in Folder in bucket.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Endpoint takes only the service address. Remove \"%{typed}\" from the end of Endpoint, put the bucket name in Bucket, and put any subfolder in Folder in bucket.",
-   "params": [
-    {
-     "name": "typed",
-     "type": "string",
-     "expr": "typed",
-     "qt": "%1"
-    }
-   ],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.r2_provider.cloudflare_r2_serves_links_only",
-   "file": "src/storage/s3/R2Provider.cpp",
-   "line": 19,
-   "text": "Cloudflare R2 serves public links only from the bucket's r2.dev address or a custom domain. Enter it in Link domain, or select Private bucket: links that expire.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Cloudflare R2 serves public links only from the bucket's r2.dev address or a custom domain. Enter it in Link domain, or select Private bucket: links that expire.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.r2_provider.deletes_the_object_after_verifying",
-   "file": "src/storage/s3/R2Provider.cpp",
-   "line": 23,
-   "text": "Deletes the object after verifying its identity. Cloudflare R2 ignores conditional delete headers, so an object replaced right after the check will still be deleted, and browser or CDN caches may keep serving it.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Deletes the object after verifying its identity. Cloudflare R2 ignores conditional delete headers, so an object replaced right after the check will still be deleted, and browser or CDN caches may keep serving it.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.r2_settings.enter_the_account_id_to",
-   "file": "src/storage/s3/R2Settings.cpp",
-   "line": 75,
-   "text": "Enter the Account ID to finish setting up this destination. It is in R2 overview → Account details.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Enter the Account ID to finish setting up this destination. It is in R2 overview → Account details.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.r2_settings.account_id_must_be_32",
-   "file": "src/storage/s3/R2Settings.cpp",
-   "line": 77,
-   "text": "Account ID must be 32 lowercase hex characters (0–9 and a–f) from R2 overview → Account details.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Account ID must be 32 lowercase hex characters (0–9 and a–f) from R2 overview → Account details.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.r2_settings.change_jurisdiction_to_eu_fedramp",
-   "file": "src/storage/s3/R2Settings.cpp",
-   "line": 79,
-   "text": "Change Jurisdiction to Default, EU, or FedRAMP.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Change Jurisdiction to Default, EU, or FedRAMP.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.r2_settings.enter_a_bucket_name_to",
-   "file": "src/storage/s3/R2Settings.cpp",
-   "line": 81,
-   "text": "Enter a bucket name to finish setting up this destination.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Enter a bucket name to finish setting up this destination.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.r2_settings.r2_bucket_names_have_3",
-   "file": "src/storage/s3/R2Settings.cpp",
-   "line": 83,
-   "text": "R2 bucket names have 3–63 lowercase letters, digits and hyphens, and start and end with a letter or digit.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "R2 bucket names have 3–63 lowercase letters, digits and hyphens, and start and end with a letter or digit.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.r2_settings.enter_the_buckets_address_such",
-   "file": "src/storage/s3/R2Settings.cpp",
-   "line": 91,
-   "text": "Enter the bucket's public address, such as https://pub-….r2.dev or your custom domain, without a query or fragment.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Enter the bucket's public address, such as https://pub-….r2.dev or your custom domain, without a query or fragment.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.r2_settings.that_is_the_buckets_s3",
-   "file": "src/storage/s3/R2Settings.cpp",
-   "line": 93,
-   "text": "That is the bucket's S3 API address, which doesn't serve public links. Enter its r2.dev address or a custom domain.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "That is the bucket's S3 API address, which doesn't serve public links. Enter its r2.dev address or a custom domain.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
    "id": "storage.r2_settings.is_one_of_them",
    "file": "src/storage/s3/R2Settings.cpp",
    "line": 99,
@@ -10246,7 +10059,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: whole entries",
    "count": 1
   },
   {
@@ -10261,7 +10074,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: whole entries",
    "count": 2
   },
   {
@@ -10276,7 +10089,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: whole entries",
    "count": 1
   },
   {
@@ -10291,44 +10104,8 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: whole entries",
    "count": 2
-  },
-  {
-   "id": "storage.r2_settings.invalid_cloudflare_r2_settings_links",
-   "file": "src/storage/s3/R2Settings.cpp",
-   "line": 107,
-   "text": "Invalid Cloudflare R2 settings: links are public or expire after 1–7 days",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Invalid Cloudflare R2 settings: links are public or expire after 1–7 days",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.r2_settings.folder_in_bucket_is_at",
-   "file": "src/storage/s3/R2Settings.cpp",
-   "line": 112,
-   "text": "Folder in bucket is at most 1022 bytes.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Folder in bucket is at most 1022 bytes.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.r2_settings.advanced_connection_settings_must_be",
-   "file": "src/storage/s3/R2Settings.cpp",
-   "line": 116,
-   "text": "Advanced connection settings must be whole numbers of at least 1.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Advanced connection settings must be whole numbers of at least 1.",
-   "params": [],
-   "flags": [],
-   "count": 1
   },
   {
    "id": "storage.s3_driver.folder_in_bucket_cant_contain",
@@ -11860,162 +11637,6 @@
    "count": 1
   },
   {
-   "id": "storage.s3_driver.link_refresh_unavailable",
-   "file": "src/storage/s3/S3Driver.h",
-   "line": 16,
-   "text": "Link refresh unavailable",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Link refresh unavailable",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3.s3_support_is_missing_doesnt",
-   "file": "src/storage/s3/S3Module.cpp",
-   "line": 28,
-   "text": "S3 support is missing or doesn't match this build. Restart put.gd after an update, or reinstall put.gd if it stays unavailable.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "S3 support is missing or doesn't match this build. Restart put.gd after an update, or reinstall put.gd if it stays unavailable.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3.s3_support_is_missing_doesnt",
-   "file": "src/storage/s3/S3ProcessDriver.cpp",
-   "line": 19,
-   "text": "S3 support is missing or doesn't match this build. Restart put.gd after an update, or reinstall put.gd if it stays unavailable.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "S3 support is missing or doesn't match this build. Restart put.gd after an update, or reinstall put.gd if it stays unavailable.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_process_driver.recorded_storage_receipt_is_invalid",
-   "file": "src/storage/s3/S3ProcessDriver.cpp",
-   "line": 22,
-   "text": "Recorded storage receipt is invalid",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Recorded storage receipt is invalid",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3.the_object_key_exceeds_s3s",
-   "file": "src/storage/s3/S3ProcessDriver.cpp",
-   "line": 29,
-   "text": "The object key exceeds S3's 1 KB limit or contains a null character. Use a shorter file name or Folder in bucket.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The object key exceeds S3's 1 KB limit or contains a null character. Use a shorter file name or Folder in bucket.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.s3_process_driver.retained_artifact_metadata_is_invalid",
-   "file": "src/storage/s3/S3ProcessDriver.cpp",
-   "line": 34,
-   "text": "Retained artifact metadata is invalid",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Retained artifact metadata is invalid",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3.the_object_key_exceeds_s3s",
-   "file": "src/storage/s3/S3ProcessDriver.cpp",
-   "line": 36,
-   "text": "The object key exceeds S3's 1 KB limit or contains a null character. Use a shorter file name or Folder in bucket.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "The object key exceeds S3's 1 KB limit or contains a null character. Use a shorter file name or Folder in bucket.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.s3.persist_an_exact_object_key",
-   "file": "src/storage/s3/S3ProcessDriver.cpp",
-   "line": 37,
-   "text": "Persist an exact object key and write precondition before upload",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Persist an exact object key and write precondition before upload",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_process_driver.storage_request_does_match_its",
-   "file": "src/storage/s3/S3ProcessDriver.cpp",
-   "line": 39,
-   "text": "Storage request does not match its supported schema",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Storage request does not match its supported schema",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_process_driver.the_s3_helper_exited_unexpectedly",
-   "file": "src/storage/s3/S3ProcessDriver.cpp",
-   "line": 44,
-   "text": "The S3 helper exited unexpectedly, so the file may already be in S3. Select Retry upload to check before sending again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The S3 helper exited unexpectedly, so the file may already be in S3. Select Retry upload to check before sending again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_process_driver.the_s3_helper_exited_unexpectedly_2",
-   "file": "src/storage/s3/S3ProcessDriver.cpp",
-   "line": 45,
-   "text": "The S3 helper exited unexpectedly, so the file may already be deleted. Check the bucket before you retry the deletion.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The S3 helper exited unexpectedly, so the file may already be deleted. Check the bucket before you retry the deletion.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_process_driver.the_s3_helper_exited_unexpectedly_3",
-   "file": "src/storage/s3/S3ProcessDriver.cpp",
-   "line": 46,
-   "text": "The S3 helper exited unexpectedly. Try again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The S3 helper exited unexpectedly. Try again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3.the_s3_helper_exited_unexpectedly_4",
-   "file": "src/storage/s3/S3ProcessDriver.cpp",
-   "line": 47,
-   "text": "The S3 helper exited unexpectedly, so the request may already have taken effect in S3. Check the bucket before trying again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The S3 helper exited unexpectedly, so the request may already have taken effect in S3. Check the bucket before trying again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
    "id": "storage.s3_process_driver.couldnt_start_s3_support",
    "file": "src/storage/s3/S3ProcessDriver.cpp",
    "line": 91,
@@ -12025,127 +11646,8 @@
    "english": "Couldn't start S3 support",
    "params": [],
    "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_process_driver.cancelled_before_s3_support_started",
-   "file": "src/storage/s3/S3ProcessDriver.cpp",
-   "line": 100,
-   "text": "Cancelled before S3 support started, so nothing was sent.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Cancelled before S3 support started, so nothing was sent.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_provider.credentials_destination_are_locked_missing",
-   "file": "src/storage/s3/S3Provider.cpp",
-   "line": 15,
-   "text": "Credentials for this destination are locked or missing. Unlock saved credentials, or enter them again in Destinations if they were for this session only.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Credentials for this destination are locked or missing. Unlock saved credentials, or enter them again in Destinations if they were for this session only.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3.cancelled_requests_already_sent_to",
-   "file": "src/storage/s3/S3Provider.cpp",
-   "line": 16,
-   "text": "Cancelled. Requests already sent to S3 may still have taken effect.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Cancelled. Requests already sent to S3 may still have taken effect.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_provider.too_many_s3_requests_are",
-   "file": "src/storage/s3/S3Provider.cpp",
-   "line": 17,
-   "text": "Too many S3 requests are already waiting. Wait for current uploads to finish and try again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Too many S3 requests are already waiting. Wait for current uploads to finish and try again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3.the_s3_helper_exited_unexpectedly_4",
-   "file": "src/storage/s3/S3Provider.cpp",
-   "line": 27,
-   "text": "The S3 helper exited unexpectedly, so the request may already have taken effect in S3. Check the bucket before trying again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The S3 helper exited unexpectedly, so the request may already have taken effect in S3. Check the bucket before trying again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_provider.couldnt_start_s3_support_again",
-   "file": "src/storage/s3/S3Provider.cpp",
-   "line": 138,
-   "text": "Couldn't start S3 support. Try again, or reinstall put.gd if it keeps failing.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't start S3 support. Try again, or reinstall put.gd if it keeps failing.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.s3_provider.couldnt_start_s3_support_again",
-   "file": "src/storage/s3/S3Provider.cpp",
-   "line": 178,
-   "text": "Couldn't start S3 support. Try again, or reinstall put.gd if it keeps failing.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "Couldn't start S3 support. Try again, or reinstall put.gd if it keeps failing.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.s3_provider.deletes_only_the_uploaded_object",
-   "file": "src/storage/s3/S3Provider.cpp",
-   "line": 221,
-   "text": "Deletes only the uploaded object or version if it hasn't changed. Browser or CDN caches may keep serving it.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Deletes only the uploaded object or version if it hasn't changed. Browser or CDN caches may keep serving it.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_provider.invalid_s3_settings_check_bucket",
-   "file": "src/storage/s3/S3Provider.cpp",
-   "line": 241,
-   "text": "Invalid S3 settings. Check Bucket, Endpoint, Addressing, Upload access request, Storage class, and Advanced connection settings.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Invalid S3 settings. Check Bucket, Endpoint, Addressing, Upload access request, Storage class, and Advanced connection settings.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.link_does_expire",
-   "file": "src/storage/s3/S3Provider.cpp",
-   "line": 373,
-   "text": "This link does not expire",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This link does not expire",
-   "params": [],
-   "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: now storage.exchange.start_s3_* through StartSubject::S3Support"
   },
   {
    "id": "storage.s3_sdk_context.s3_module_must_use_its",
@@ -12157,31 +11659,8 @@
    "english": "S3 module must use its permanent SDK owner thread",
    "params": [],
    "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3.the_s3_helper_exited_unexpectedly_4",
-   "file": "src/storage/s3/S3WorkerMain.cpp",
-   "line": 20,
-   "text": "The S3 helper exited unexpectedly, so the request may already have taken effect in S3. Check the bucket before trying again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The S3 helper exited unexpectedly, so the request may already have taken effect in S3. Check the bucket before trying again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.s3_worker_main.the_s3_helper_lost_contact",
-   "file": "src/storage/s3/S3WorkerMain.cpp",
-   "line": 24,
-   "text": "The S3 helper lost contact with put.gd before it sent this request to S3. Try again, and restart put.gd if this keeps happening.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The S3 helper lost contact with put.gd before it sent this request to S3. Try again, and restart put.gd if this keeps happening.",
-   "params": [],
-   "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "literal: std::logic_error text for developers"
   },
   {
    "id": "storage.sdk_runtime.only_one_owning_sdkruntime_may",
@@ -12193,7 +11672,8 @@
    "english": "Only one owning SdkRuntime may exist at a time",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "literal: std::logic_error text for developers"
   },
   {
    "id": "storage.sdk_runtime.s3_work_an_owning_sdkruntime",
@@ -12205,7 +11685,8 @@
    "english": "S3 work requires an owning SdkRuntime",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "literal: std::logic_error text for developers"
   },
   {
    "id": "storage.sftp_common.is_one_of_them",

@@ -6,15 +6,16 @@
 #include <future>
 #include <mutex>
 #include <vector>
+#include "putgd/strings/storage.h"
 namespace putgd {
 namespace {
 constexpr bool s3SafeDeleteTransport = PUTGD_SDK_CURL_TRANSPORT;
 QString objectKey(const Destination& destination, const QString& candidate) {
     return s3ObjectKey(destination.settings, candidate);
 }
-Error accessError() { return {"credential_setup_required", "Credentials for this destination are locked or missing. Unlock saved credentials, or enter them again in Destinations if they were for this session only.", {}}; }
-Error cancelled() { return {"cancelled", "Cancelled. Requests already sent to S3 may still have taken effect.", {}}; }
-Error busy() { return {"provider_busy", "Too many S3 requests are already waiting. Wait for current uploads to finish and try again.", {}}; }
+Error accessError() { return {"credential_setup_required", putgd::strings::storage::s3_provider::credentials_destination_are_locked_missing(), {}}; }
+Error cancelled() { return {"cancelled", putgd::strings::storage::s3::cancelled_requests_already_sent_to(), {}}; }
+Error busy() { return {"provider_busy", putgd::strings::storage::s3_provider::too_many_s3_requests_are(), {}}; }
 bool stopped(const std::shared_ptr<std::atomic_bool>& token) { return token && token->load(); }
 // Callback exceptions must neither redeliver a reply nor strand queue admission.
 template<class... Args> std::function<void(Args...)> once(std::function<void(Args...)> callback) {
@@ -24,7 +25,7 @@ template<class... Args> std::function<void(Args...)> once(std::function<void(Arg
     };
 }
 Error unexpected() {
-    return {"s3_transport_unknown", "The S3 helper exited unexpectedly, so the request may already have taken effect in S3. Check the bucket before trying again.", {}};
+    return {"s3_transport_unknown", putgd::strings::storage::s3::the_s3_helper_exited_unexpectedly_4(), {}};
 }
 
 }
@@ -135,7 +136,7 @@ struct S3Provider::State {
             try { lane = &select(); }
             catch (...) {
                 lock.unlock();
-                fail({"s3_module_unavailable", "Couldn't start S3 support. Try again, or reinstall put.gd if it keeps failing.", {}});
+                fail({"s3_module_unavailable", putgd::strings::storage::s3_provider::couldnt_start_s3_support_again(), {}});
                 return;
             }
             ++lane->queued;
@@ -175,7 +176,7 @@ struct S3Provider::State {
             // Rare allocation failures may retain an idle driver until the next
             // accepted job or provider destruction, without losing admission.
             complete(*lane, false);
-            fail({"s3_module_unavailable", "Couldn't start S3 support. Try again, or reinstall put.gd if it keeps failing.", {}});
+            fail({"s3_module_unavailable", putgd::strings::storage::s3_provider::couldnt_start_s3_support_again(), {}});
         }
     }
 };
@@ -218,7 +219,7 @@ QJsonObject S3Provider::diagnostics() const {
 ProviderCapabilities S3Provider::capabilities(const Destination& destination) const {
     const auto prefix = s3StoredKey(destination.settings["objectPrefix"].toString()).toUtf8().size();
     ProviderCapabilities result{true, true, s3SafeDeleteTransport, true, true, s3SafeDeleteTransport, true, int(qMax(1, 1024 - prefix - (prefix ? 1 : 0))),
-            "Deletes only the uploaded object or version if it hasn't changed. Browser or CDN caches may keep serving it."};
+            putgd::strings::storage::s3_provider::deletes_only_the_uploaded_object()};
     // Larger files upload in parts; S3 itself stores objects of at most 5 TiB.
     result.maximumObjectBytes = s3MaximumObjectBytes;
     result.settlesUploads = true;
@@ -238,7 +239,7 @@ namespace {
 // before then still runs.
 Error settingsError(const QJsonObject& settings, bool current) {
     const QStringList fields{"bucket", "region", "endpoint", "objectPrefix", "storageClass", "aclMode", "publicUrlBase", "addressing", "connectTimeoutMs", "requestTimeoutMs", "lowSpeedBytesPerSecond", "lowSpeedTimeSeconds"};
-    auto bad = [] { return Error{"s3_settings_invalid", "Invalid S3 settings. Check Bucket, Endpoint, Addressing, Upload access request, Storage class, and Advanced connection settings.", {}}; };
+    auto bad = [] { return Error{"s3_settings_invalid", putgd::strings::storage::s3_provider::invalid_s3_settings_check_bucket(), {}}; };
     auto base = settings; base.remove("linkMode"); base.remove("linkValidityDays");
     if (base.keys().size() != fields.size()) return bad();
     if (settings.contains("linkMode") && !QStringList{"public", "presigned"}.contains(settings["linkMode"].toString())) return bad();
@@ -370,7 +371,7 @@ void S3Provider::testDestination(const Destination& destination, DurableCheckpoi
 namespace putgd {
 void S3Provider::refreshLink(const StorageReceipt& receipt, std::function<void(StatResult)> reply) {refreshLinkForCopy(receipt,{},std::move(reply));}
 void S3Provider::refreshLinkForCopy(const StorageReceipt& receipt, std::shared_ptr<std::atomic_bool> kill, std::function<void(StatResult)> reply) {
-    if(receipt.destination.settings["linkMode"]!="presigned") {reply({"unknown",receipt,{"link_refresh_unsupported","This link does not expire",{}}});return;}
+    if(receipt.destination.settings["linkMode"]!="presigned") {reply({"unknown",receipt,{"link_refresh_unsupported",putgd::strings::storage::common::link_does_expire(),{}}});return;}
     reply=once(std::move(reply));
     state_->run(*this,receipt.destination,kill,[receipt,kill,reply](S3Driver& driver){driver.refreshLinkForCopy(receipt,kill,reply);},
         [reply](Error e){reply({"unknown",{},e});});

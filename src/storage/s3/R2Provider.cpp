@@ -1,5 +1,6 @@
 #include "R2Provider.h"
 #include "R2Settings.h"
+#include "putgd/strings/storage.h"
 namespace putgd {
 namespace {
 // A result about `original` names the Cloudflare R2 destination it was asked about.
@@ -16,11 +17,11 @@ Error refused(const Destination& destination) { return r2::validate(destination.
 // address or a custom domain, so a public upload without one is refused before it starts (#1699).
 Error publicLinkRefused(const Destination& destination) {
     if (destination.settings["linkMode"] != QLatin1String("public") || destination.settings["publicUrlBase"].isString()) return {};
-    return {"s3_settings_invalid", "Cloudflare R2 serves public links only from the bucket's r2.dev address or a custom domain. Enter it in Link domain, or select Private bucket: links that expire.", {{"field", "publicUrlBase"}}};
+    return {"s3_settings_invalid", putgd::strings::storage::r2_provider::cloudflare_r2_serves_links_only(), {{"field", "publicUrlBase"}}};
 }
 // What deleting from R2 does, for the deletion preparation agents and History acknowledge (#1699).
 QString deletionEffect() {
-    return QStringLiteral("Deletes the object after verifying its identity. Cloudflare R2 ignores conditional delete headers, so an object replaced right after the check will still be deleted, and browser or CDN caches may keep serving it.");
+    return putgd::strings::storage::r2_provider::deletes_the_object_after_verifying();
 }
 UploadRequest s3Request(const UploadRequest& request) {
     auto converted = request;

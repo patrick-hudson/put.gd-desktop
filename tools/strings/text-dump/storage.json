@@ -685,6 +685,43 @@
   "storage.imgur_worker_main.the_test_image_was_deleted": "The test image was deleted, but its empty Imgur album may still be there.",
   "storage.imgur_worker_main.the_upload_was_cancelled_after": "The upload was cancelled after the file was handed to Imgur. It may already be uploaded.",
   "storage.imgur_worker_main.unknown_imgur_request": "Unknown Imgur request.",
+  "storage.public_url.aws_global_is_only_amazon": "aws-global is only for Amazon S3. Enter the region this service gives for the bucket, such as us-east-1.",
+  "storage.public_url.endpoint_takes_only_the_service": "Endpoint takes only the service address. Remove the path after the hostname, put the bucket name in Bucket, and put any subfolder in Folder in bucket.",
+  "storage.public_url.endpoint_takes_only_the_service_2": "Endpoint takes only the service address. Remove \"%{typed}\" from the end of Endpoint, put the bucket name in Bucket, and put any subfolder in Folder in bucket.",
+  "storage.public_url.enter_the_buckets_region_such": "Enter the bucket's region, such as us-east-1. For Cloudflare R2, enter auto.",
+  "storage.public_url.region_must_be_a_region": "Region must be a region code such as us-east-1 (letters, digits, and hyphens, with no spaces). For Cloudflare R2, enter auto, not the location shown in the Cloudflare dashboard.",
+  "storage.public_url.region_takes_the_plain_region": "Region takes the plain region code, such as us-east-1, without fips. For FIPS, enter the FIPS endpoint in Endpoint, such as https://s3-fips.us-east-1.amazonaws.com.",
+  "storage.r2_provider.cloudflare_r2_serves_links_only": "Cloudflare R2 serves public links only from the bucket's r2.dev address or a custom domain. Enter it in Link domain, or select Private bucket: links that expire.",
+  "storage.r2_provider.deletes_the_object_after_verifying": "Deletes the object after verifying its identity. Cloudflare R2 ignores conditional delete headers, so an object replaced right after the check will still be deleted, and browser or CDN caches may keep serving it.",
+  "storage.r2_settings.account_id_must_be_32": "Account ID must be 32 lowercase hex characters (0–9 and a–f) from R2 overview → Account details.",
+  "storage.r2_settings.advanced_connection_settings_must_be": "Advanced connection settings must be whole numbers of at least 1.",
+  "storage.r2_settings.change_jurisdiction_to_eu_fedramp": "Change Jurisdiction to Default, EU, or FedRAMP.",
+  "storage.r2_settings.enter_a_bucket_name_to": "Enter a bucket name to finish setting up this destination.",
+  "storage.r2_settings.enter_the_account_id_to": "Enter the Account ID to finish setting up this destination. It is in R2 overview → Account details.",
+  "storage.r2_settings.enter_the_buckets_address_such": "Enter the bucket's public address, such as https://pub-….r2.dev or your custom domain, without a query or fragment.",
+  "storage.r2_settings.folder_in_bucket_is_at": "Folder in bucket is at most 1022 bytes.",
+  "storage.r2_settings.invalid_cloudflare_r2_settings_links": "Invalid Cloudflare R2 settings: links are public or expire after 1–7 days",
+  "storage.r2_settings.r2_bucket_names_have_3": "R2 bucket names have 3–63 lowercase letters, digits and hyphens, and start and end with a letter or digit.",
+  "storage.r2_settings.that_is_the_buckets_s3": "That is the bucket's S3 API address, which doesn't serve public links. Enter its r2.dev address or a custom domain.",
+  "storage.s3.cancelled_requests_already_sent_to": "Cancelled. Requests already sent to S3 may still have taken effect.",
+  "storage.s3.persist_an_exact_object_key": "Persist an exact object key and write precondition before upload",
+  "storage.s3.s3_support_is_missing_doesnt": "S3 support is missing or doesn't match this build. Restart put.gd after an update, or reinstall put.gd if it stays unavailable.",
+  "storage.s3.the_object_key_exceeds_s3s": "The object key exceeds S3's 1 KB limit or contains a null character. Use a shorter file name or Folder in bucket.",
+  "storage.s3.the_s3_helper_exited_unexpectedly_4": "The S3 helper exited unexpectedly, so the request may already have taken effect in S3. Check the bucket before trying again.",
+  "storage.s3_driver.link_refresh_unavailable": "Link refresh unavailable",
+  "storage.s3_process_driver.cancelled_before_s3_support_started": "Cancelled before S3 support started, so nothing was sent.",
+  "storage.s3_process_driver.recorded_storage_receipt_is_invalid": "Recorded storage receipt is invalid",
+  "storage.s3_process_driver.retained_artifact_metadata_is_invalid": "Retained artifact metadata is invalid",
+  "storage.s3_process_driver.storage_request_does_match_its": "Storage request does not match its supported schema",
+  "storage.s3_process_driver.the_s3_helper_exited_unexpectedly": "The S3 helper exited unexpectedly, so the file may already be in S3. Select Retry upload to check before sending again.",
+  "storage.s3_process_driver.the_s3_helper_exited_unexpectedly_2": "The S3 helper exited unexpectedly, so the file may already be deleted. Check the bucket before you retry the deletion.",
+  "storage.s3_process_driver.the_s3_helper_exited_unexpectedly_3": "The S3 helper exited unexpectedly. Try again.",
+  "storage.s3_provider.couldnt_start_s3_support_again": "Couldn't start S3 support. Try again, or reinstall put.gd if it keeps failing.",
+  "storage.s3_provider.credentials_destination_are_locked_missing": "Credentials for this destination are locked or missing. Unlock saved credentials, or enter them again in Destinations if they were for this session only.",
+  "storage.s3_provider.deletes_only_the_uploaded_object": "Deletes only the uploaded object or version if it hasn't changed. Browser or CDN caches may keep serving it.",
+  "storage.s3_provider.invalid_s3_settings_check_bucket": "Invalid S3 settings. Check Bucket, Endpoint, Addressing, Upload access request, Storage class, and Advanced connection settings.",
+  "storage.s3_provider.too_many_s3_requests_are": "Too many S3 requests are already waiting. Wait for current uploads to finish and try again.",
+  "storage.s3_worker_main.the_s3_helper_lost_contact": "The S3 helper lost contact with put.gd before it sent this request to S3. Try again, and restart put.gd if this keeps happening.",
   "storage.sftp.cancelled": "Cancelled",
   "storage.sftp.sftp_uploads_cant_replace_an": "SFTP uploads can't replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.",
   "storage.sftp_client.the_connection_to_the_server": "The connection to the server ended before it answered.",
@@ -8155,6 +8192,352 @@
    "occurrence": 1,
    "count": 1,
    "id": "storage.imgur_worker_main.put_gd_sign_in_to",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/PublicUrl.cpp",
+   "text": "Endpoint takes only the service address. Remove \"%1\" from the end of Endpoint, put the bucket name in Bucket, and put any subfolder in Folder in bucket.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.public_url.endpoint_takes_only_the_service_2",
+   "qt": {
+    "typed": "%1"
+   }
+  },
+  {
+   "file": "src/storage/s3/PublicUrl.cpp",
+   "text": "Endpoint takes only the service address. Remove the path after the hostname, put the bucket name in Bucket, and put any subfolder in Folder in bucket.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.public_url.endpoint_takes_only_the_service",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/PublicUrl.cpp",
+   "text": "Enter the bucket's region, such as us-east-1. For Cloudflare R2, enter auto.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.public_url.enter_the_buckets_region_such",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/PublicUrl.cpp",
+   "text": "Region must be a region code such as us-east-1 (letters, digits, and hyphens, with no spaces). For Cloudflare R2, enter auto, not the location shown in the Cloudflare dashboard.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.public_url.region_must_be_a_region",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/PublicUrl.cpp",
+   "text": "Region takes the plain region code, such as us-east-1, without fips. For FIPS, enter the FIPS endpoint in Endpoint, such as https://s3-fips.us-east-1.amazonaws.com.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.public_url.region_takes_the_plain_region",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/PublicUrl.cpp",
+   "text": "aws-global is only for Amazon S3. Enter the region this service gives for the bucket, such as us-east-1.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.public_url.aws_global_is_only_amazon",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/R2Provider.cpp",
+   "text": "Cloudflare R2 serves public links only from the bucket's r2.dev address or a custom domain. Enter it in Link domain, or select Private bucket: links that expire.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.r2_provider.cloudflare_r2_serves_links_only",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/R2Provider.cpp",
+   "text": "Deletes the object after verifying its identity. Cloudflare R2 ignores conditional delete headers, so an object replaced right after the check will still be deleted, and browser or CDN caches may keep serving it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.r2_provider.deletes_the_object_after_verifying",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/R2Settings.cpp",
+   "text": "Account ID must be 32 lowercase hex characters (0–9 and a–f) from R2 overview → Account details.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.r2_settings.account_id_must_be_32",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/R2Settings.cpp",
+   "text": "Advanced connection settings must be whole numbers of at least 1.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.r2_settings.advanced_connection_settings_must_be",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/R2Settings.cpp",
+   "text": "Change Jurisdiction to Default, EU, or FedRAMP.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.r2_settings.change_jurisdiction_to_eu_fedramp",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/R2Settings.cpp",
+   "text": "Enter a bucket name to finish setting up this destination.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.r2_settings.enter_a_bucket_name_to",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/R2Settings.cpp",
+   "text": "Enter the Account ID to finish setting up this destination. It is in R2 overview → Account details.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.r2_settings.enter_the_account_id_to",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/R2Settings.cpp",
+   "text": "Enter the bucket's public address, such as https://pub-….r2.dev or your custom domain, without a query or fragment.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.r2_settings.enter_the_buckets_address_such",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/R2Settings.cpp",
+   "text": "Folder in bucket is at most 1022 bytes.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.r2_settings.folder_in_bucket_is_at",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/R2Settings.cpp",
+   "text": "Invalid Cloudflare R2 settings: links are public or expire after 1–7 days",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.r2_settings.invalid_cloudflare_r2_settings_links",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/R2Settings.cpp",
+   "text": "R2 bucket names have 3–63 lowercase letters, digits and hyphens, and start and end with a letter or digit.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.r2_settings.r2_bucket_names_have_3",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/R2Settings.cpp",
+   "text": "That is the bucket's S3 API address, which doesn't serve public links. Enter its r2.dev address or a custom domain.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.r2_settings.that_is_the_buckets_s3",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/S3Driver.h",
+   "text": "Link refresh unavailable",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.s3_driver.link_refresh_unavailable",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/S3Module.cpp",
+   "text": "S3 support is missing or doesn't match this build. Restart put.gd after an update, or reinstall put.gd if it stays unavailable.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.s3.s3_support_is_missing_doesnt",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/S3ProcessDriver.cpp",
+   "text": "Cancelled before S3 support started, so nothing was sent.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.s3_process_driver.cancelled_before_s3_support_started",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/S3ProcessDriver.cpp",
+   "text": "Persist an exact object key and write precondition before upload",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.s3.persist_an_exact_object_key",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/S3ProcessDriver.cpp",
+   "text": "Recorded storage receipt is invalid",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.s3_process_driver.recorded_storage_receipt_is_invalid",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/S3ProcessDriver.cpp",
+   "text": "Retained artifact metadata is invalid",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.s3_process_driver.retained_artifact_metadata_is_invalid",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/S3ProcessDriver.cpp",
+   "text": "S3 support is missing or doesn't match this build. Restart put.gd after an update, or reinstall put.gd if it stays unavailable.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.s3.s3_support_is_missing_doesnt",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/S3ProcessDriver.cpp",
+   "text": "Storage request does not match its supported schema",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.s3_process_driver.storage_request_does_match_its",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/S3ProcessDriver.cpp",
+   "text": "The S3 helper exited unexpectedly, so the file may already be deleted. Check the bucket before you retry the deletion.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.s3_process_driver.the_s3_helper_exited_unexpectedly_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/S3ProcessDriver.cpp",
+   "text": "The S3 helper exited unexpectedly, so the file may already be in S3. Select Retry upload to check before sending again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.s3_process_driver.the_s3_helper_exited_unexpectedly",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/S3ProcessDriver.cpp",
+   "text": "The S3 helper exited unexpectedly, so the request may already have taken effect in S3. Check the bucket before trying again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.s3.the_s3_helper_exited_unexpectedly_4",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/S3ProcessDriver.cpp",
+   "text": "The S3 helper exited unexpectedly. Try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.s3_process_driver.the_s3_helper_exited_unexpectedly_3",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/S3ProcessDriver.cpp",
+   "text": "The object key exceeds S3's 1 KB limit or contains a null character. Use a shorter file name or Folder in bucket.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.s3.the_object_key_exceeds_s3s",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/S3ProcessDriver.cpp",
+   "text": "The object key exceeds S3's 1 KB limit or contains a null character. Use a shorter file name or Folder in bucket.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.s3.the_object_key_exceeds_s3s",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/S3Provider.cpp",
+   "text": "Cancelled. Requests already sent to S3 may still have taken effect.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.s3.cancelled_requests_already_sent_to",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/S3Provider.cpp",
+   "text": "Couldn't start S3 support. Try again, or reinstall put.gd if it keeps failing.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.s3_provider.couldnt_start_s3_support_again",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/S3Provider.cpp",
+   "text": "Couldn't start S3 support. Try again, or reinstall put.gd if it keeps failing.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.s3_provider.couldnt_start_s3_support_again",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/S3Provider.cpp",
+   "text": "Credentials for this destination are locked or missing. Unlock saved credentials, or enter them again in Destinations if they were for this session only.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.s3_provider.credentials_destination_are_locked_missing",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/S3Provider.cpp",
+   "text": "Deletes only the uploaded object or version if it hasn't changed. Browser or CDN caches may keep serving it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.s3_provider.deletes_only_the_uploaded_object",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/S3Provider.cpp",
+   "text": "Invalid S3 settings. Check Bucket, Endpoint, Addressing, Upload access request, Storage class, and Advanced connection settings.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.s3_provider.invalid_s3_settings_check_bucket",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/S3Provider.cpp",
+   "text": "The S3 helper exited unexpectedly, so the request may already have taken effect in S3. Check the bucket before trying again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.s3.the_s3_helper_exited_unexpectedly_4",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/S3Provider.cpp",
+   "text": "This link does not expire",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.link_does_expire",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/S3Provider.cpp",
+   "text": "Too many S3 requests are already waiting. Wait for current uploads to finish and try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.s3_provider.too_many_s3_requests_are",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/S3WorkerMain.cpp",
+   "text": "The S3 helper exited unexpectedly, so the request may already have taken effect in S3. Check the bucket before trying again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.s3.the_s3_helper_exited_unexpectedly_4",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/s3/S3WorkerMain.cpp",
+   "text": "The S3 helper lost contact with put.gd before it sent this request to S3. Try again, and restart put.gd if this keeps happening.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.s3_worker_main.the_s3_helper_lost_contact",
    "qt": {}
   },
   {

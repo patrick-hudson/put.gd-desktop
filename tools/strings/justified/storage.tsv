@@ -497,3 +497,5 @@ storage.sftp_worker_main.link_status	Glued sentence written whole as one entry; 
 storage.sftp_worker_main.link_failed	Glued sentence written whole as one entry; its English reads as before.
 storage.sftp_worker_main.test_delete_unconfirmed	Glued sentence written whole as one entry; its English reads as before.
 storage.sftp_worker_main.test_file_left	Glued sentence written whole as one entry; its English reads as before.
+storage.r2_settings.settings_unknown_field	Glued sentence written whole as one entry; its English reads as before.
+storage.r2_settings.settings_missing_field	Glued sentence written whole as one entry; its English reads as before.

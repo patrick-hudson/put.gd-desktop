@@ -5788,3 +5788,162 @@ context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
 [storage.sftp_worker_main.your_ssh_settings_turn_known]
 text = "Your SSH settings turn known_hosts files off for this server (UserKnownHostsFile none), so put.gd can't keep a key for it."
 context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.r2_settings.settings_unknown_field]
+text = "Invalid Cloudflare R2 settings: %{field} is not one of them"
+params = {field = "code"}
+context = "Message text from src/storage/s3/R2Settings.cpp."
+
+[storage.r2_settings.settings_missing_field]
+text = "Invalid Cloudflare R2 settings: %{field} is missing"
+params = {field = "code"}
+context = "Message text from src/storage/s3/R2Settings.cpp."
+
+[storage.public_url.aws_global_is_only_amazon]
+text = "aws-global is only for Amazon S3. Enter the region this service gives for the bucket, such as us-east-1."
+context = "Message text from src/storage/s3/PublicUrl.cpp."
+
+[storage.public_url.endpoint_takes_only_the_service]
+text = "Endpoint takes only the service address. Remove the path after the hostname, put the bucket name in Bucket, and put any subfolder in Folder in bucket."
+context = "Message text from src/storage/s3/PublicUrl.cpp."
+
+[storage.public_url.endpoint_takes_only_the_service_2]
+text = "Endpoint takes only the service address. Remove \"%{typed}\" from the end of Endpoint, put the bucket name in Bucket, and put any subfolder in Folder in bucket."
+params = {typed = "string"}
+context = "Message text from src/storage/s3/PublicUrl.cpp."
+
+[storage.public_url.enter_the_buckets_region_such]
+text = "Enter the bucket's region, such as us-east-1. For Cloudflare R2, enter auto."
+context = "Message text from src/storage/s3/PublicUrl.cpp."
+
+[storage.public_url.region_must_be_a_region]
+text = "Region must be a region code such as us-east-1 (letters, digits, and hyphens, with no spaces). For Cloudflare R2, enter auto, not the location shown in the Cloudflare dashboard."
+context = "Message text from src/storage/s3/PublicUrl.cpp."
+
+[storage.public_url.region_takes_the_plain_region]
+text = "Region takes the plain region code, such as us-east-1, without fips. For FIPS, enter the FIPS endpoint in Endpoint, such as https://s3-fips.us-east-1.amazonaws.com."
+context = "Message text from src/storage/s3/PublicUrl.cpp."
+
+[storage.r2_provider.cloudflare_r2_serves_links_only]
+text = "Cloudflare R2 serves public links only from the bucket's r2.dev address or a custom domain. Enter it in Link domain, or select Private bucket: links that expire."
+context = "Message text from src/storage/s3/R2Provider.cpp."
+
+[storage.r2_provider.deletes_the_object_after_verifying]
+text = "Deletes the object after verifying its identity. Cloudflare R2 ignores conditional delete headers, so an object replaced right after the check will still be deleted, and browser or CDN caches may keep serving it."
+context = "Message text from src/storage/s3/R2Provider.cpp."
+
+[storage.r2_settings.account_id_must_be_32]
+text = "Account ID must be 32 lowercase hex characters (0–9 and a–f) from R2 overview → Account details."
+context = "Message text from src/storage/s3/R2Settings.cpp."
+
+[storage.r2_settings.advanced_connection_settings_must_be]
+text = "Advanced connection settings must be whole numbers of at least 1."
+context = "Message text from src/storage/s3/R2Settings.cpp."
+
+[storage.r2_settings.change_jurisdiction_to_eu_fedramp]
+text = "Change Jurisdiction to Default, EU, or FedRAMP."
+context = "Message text from src/storage/s3/R2Settings.cpp."
+
+[storage.r2_settings.enter_a_bucket_name_to]
+text = "Enter a bucket name to finish setting up this destination."
+context = "Message text from src/storage/s3/R2Settings.cpp."
+
+[storage.r2_settings.enter_the_account_id_to]
+text = "Enter the Account ID to finish setting up this destination. It is in R2 overview → Account details."
+context = "Message text from src/storage/s3/R2Settings.cpp."
+
+[storage.r2_settings.enter_the_buckets_address_such]
+text = "Enter the bucket's public address, such as https://pub-….r2.dev or your custom domain, without a query or fragment."
+context = "Message text from src/storage/s3/R2Settings.cpp."
+
+[storage.r2_settings.folder_in_bucket_is_at]
+text = "Folder in bucket is at most 1022 bytes."
+context = "Message text from src/storage/s3/R2Settings.cpp."
+
+[storage.r2_settings.invalid_cloudflare_r2_settings_links]
+text = "Invalid Cloudflare R2 settings: links are public or expire after 1–7 days"
+context = "Message text from src/storage/s3/R2Settings.cpp."
+
+[storage.r2_settings.r2_bucket_names_have_3]
+text = "R2 bucket names have 3–63 lowercase letters, digits and hyphens, and start and end with a letter or digit."
+context = "Message text from src/storage/s3/R2Settings.cpp."
+
+[storage.r2_settings.that_is_the_buckets_s3]
+text = "That is the bucket's S3 API address, which doesn't serve public links. Enter its r2.dev address or a custom domain."
+context = "Message text from src/storage/s3/R2Settings.cpp."
+
+[storage.s3.cancelled_requests_already_sent_to]
+text = "Cancelled. Requests already sent to S3 may still have taken effect."
+context = "Message text from src/storage/s3/S3Provider.cpp."
+
+[storage.s3.persist_an_exact_object_key]
+text = "Persist an exact object key and write precondition before upload"
+context = "Message text from src/storage/s3/S3ProcessDriver.cpp."
+
+[storage.s3.s3_support_is_missing_doesnt]
+text = "S3 support is missing or doesn't match this build. Restart put.gd after an update, or reinstall put.gd if it stays unavailable."
+context = "Message text from src/storage/s3/S3ProcessDriver.cpp."
+
+[storage.s3.the_object_key_exceeds_s3s]
+text = "The object key exceeds S3's 1 KB limit or contains a null character. Use a shorter file name or Folder in bucket."
+context = "Message text from src/storage/s3/S3ProcessDriver.cpp."
+
+[storage.s3.the_s3_helper_exited_unexpectedly_4]
+text = "The S3 helper exited unexpectedly, so the request may already have taken effect in S3. Check the bucket before trying again."
+context = "Message text from src/storage/s3/S3WorkerMain.cpp."
+
+[storage.s3_driver.link_refresh_unavailable]
+text = "Link refresh unavailable"
+context = "Message text from src/storage/s3/S3Driver.h."
+
+[storage.s3_process_driver.cancelled_before_s3_support_started]
+text = "Cancelled before S3 support started, so nothing was sent."
+context = "Message text from src/storage/s3/S3ProcessDriver.cpp."
+
+[storage.s3_process_driver.recorded_storage_receipt_is_invalid]
+text = "Recorded storage receipt is invalid"
+context = "Message text from src/storage/s3/S3ProcessDriver.cpp."
+
+[storage.s3_process_driver.retained_artifact_metadata_is_invalid]
+text = "Retained artifact metadata is invalid"
+context = "Message text from src/storage/s3/S3ProcessDriver.cpp."
+
+[storage.s3_process_driver.storage_request_does_match_its]
+text = "Storage request does not match its supported schema"
+context = "Message text from src/storage/s3/S3ProcessDriver.cpp."
+
+[storage.s3_process_driver.the_s3_helper_exited_unexpectedly]
+text = "The S3 helper exited unexpectedly, so the file may already be in S3. Select Retry upload to check before sending again."
+context = "Message text from src/storage/s3/S3ProcessDriver.cpp."
+
+[storage.s3_process_driver.the_s3_helper_exited_unexpectedly_2]
+text = "The S3 helper exited unexpectedly, so the file may already be deleted. Check the bucket before you retry the deletion."
+context = "Message text from src/storage/s3/S3ProcessDriver.cpp."
+
+[storage.s3_process_driver.the_s3_helper_exited_unexpectedly_3]
+text = "The S3 helper exited unexpectedly. Try again."
+context = "Message text from src/storage/s3/S3ProcessDriver.cpp."
+
+[storage.s3_provider.couldnt_start_s3_support_again]
+text = "Couldn't start S3 support. Try again, or reinstall put.gd if it keeps failing."
+context = "Message text from src/storage/s3/S3Provider.cpp."
+
+[storage.s3_provider.credentials_destination_are_locked_missing]
+text = "Credentials for this destination are locked or missing. Unlock saved credentials, or enter them again in Destinations if they were for this session only."
+context = "Message text from src/storage/s3/S3Provider.cpp."
+
+[storage.s3_provider.deletes_only_the_uploaded_object]
+text = "Deletes only the uploaded object or version if it hasn't changed. Browser or CDN caches may keep serving it."
+context = "Message text from src/storage/s3/S3Provider.cpp."
+
+[storage.s3_provider.invalid_s3_settings_check_bucket]
+text = "Invalid S3 settings. Check Bucket, Endpoint, Addressing, Upload access request, Storage class, and Advanced connection settings."
+context = "Message text from src/storage/s3/S3Provider.cpp."
+
+[storage.s3_provider.too_many_s3_requests_are]
+text = "Too many S3 requests are already waiting. Wait for current uploads to finish and try again."
+context = "Message text from src/storage/s3/S3Provider.cpp."
+
+[storage.s3_worker_main.the_s3_helper_lost_contact]
+text = "The S3 helper lost contact with put.gd before it sent this request to S3. Try again, and restart put.gd if this keeps happening."
+context = "Message text from src/storage/s3/S3WorkerMain.cpp."
