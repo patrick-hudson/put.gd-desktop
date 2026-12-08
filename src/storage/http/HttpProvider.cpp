@@ -1,5 +1,6 @@
 #include "HttpProvider.h"
 #include <functional>
+#include "HttpCommon.h"
 #include "HttpTemplate.h"
 #include "storage/worker/ProviderExchange.h"
 #include <QCoreApplication>
@@ -34,6 +35,15 @@ ProviderCapabilities HttpUploaderProvider::capabilities(const Destination& desti
     // when Test upload and link shows the server serving it as a page.
     caps.encryptUnavailable.clear();
     caps.pageUnavailable.clear();
+    // An uploader set to take Images only is an image host: every surface knows that before
+    // anything is sent, and "Other uploads go to" can send the rest elsewhere. An encrypted link
+    // and an album are pages, which it never takes. The worker still checks each file's kind.
+    const auto accepts = destination.settings["accepts"].toArray();
+    if (accepts.size() == 1 && accepts.first().toString() == QLatin1String("image")) {
+        caps.acceptedTypes = http::imageTypes();
+        caps.encryptUnavailable = QStringLiteral("This uploader takes only images, so it can't serve encrypted links.");
+        caps.pageUnavailable = QStringLiteral("This uploader takes only images, so it can't show put.gd albums.");
+    }
     caps.deletionEffect = "Asks the server to delete this upload through the deletion URL it returned with the link. "
                           "What the server removes, and how soon the link stops working, is up to the server.";
     return caps;

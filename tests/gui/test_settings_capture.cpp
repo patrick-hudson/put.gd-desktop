@@ -294,7 +294,10 @@ private slots:
   // §6 command-readiness note is hidden on an idle Not set row, and appears once a key is set or while recording.
   const QJsonObject syntheticCaps{
    {"encryptedRegion",QJsonObject{{"shown",false},{"available",false},{"reason","Finish the Encrypted links check in Destinations first."},{"reasonCode","encrypt_check_required"}}},
-   {"uploadFiles",QJsonObject{{"noDestination",false},{"encryptedCheckRequired",true},{"encryptedEntry",QJsonObject{{"shown",true}}}}}
+   {"uploadFiles",QJsonObject{{"noDestination",false},{"encryptedCheckRequired",true},{"encryptedEntry",QJsonObject{{"shown",true}}}}},
+   // "Other uploads go to": a command that can't work at all says so even without a key; one that still works for some content only with one.
+   {"routes",QJsonObject{{"album",QJsonObject{{"available",false},{"reason","Pics only hosts images, so it can't show put.gd albums."},{"reasonCode","page_unavailable"}}},
+    {"clipboard",QJsonObject{{"available",true},{"reason","Pics takes only PNG files, so copied text and other files can't upload."},{"reasonCode","destination_type_unsupported"}}}}}
   };
   const QJsonObject syntheticStatus{{"holder","kde"},{"available",true},{"bindings",QJsonObject{
    {"region",QJsonObject{{"requested","Ctrl+Shift+1"},{"actual",QJsonArray{"Ctrl+Shift+1"}},{"bound",true},{"state","bound"}}}
@@ -308,6 +311,8 @@ private slots:
   };
   QVERIFY(rowFor("regionencrypted")["commandNote"].toString().isEmpty());
   QVERIFY(rowFor("uploadencrypted")["commandNote"].toString().isEmpty());
+  QCOMPARE(rowFor("album")["commandNote"].toString(),QString("Pics only hosts images, so it can't show put.gd albums."));
+  QVERIFY(rowFor("clipboard")["commandNote"].toString().isEmpty());
   // Drive via settings->hotkeysCommand (set, inspect, clear, check).
   const auto drive=[&](const QJsonObject& params,Error* outErr=nullptr){
    QJsonObject out;Error err;bool done=false;
@@ -319,6 +324,10 @@ private slots:
   auto res=drive({{"action","set"},{"hotkeyAction","regionencrypted"},{"shortcut","Ctrl+Shift+E"}},&err);
   QVERIFY2(!err,qPrintable(err.message));
   QVERIFY(rowFor("regionencrypted")["commandNote"].toString().contains("Finish the Encrypted links check"));
+  drive({{"action","set"},{"hotkeyAction","clipboard"},{"shortcut","Ctrl+Alt+Shift+K"}},&err);
+  QVERIFY2(!err,qPrintable(err.message));
+  QVERIFY(rowFor("clipboard")["commandNote"].toString().startsWith("Pics takes only PNG files"));
+  drive({{"action","clear"},{"hotkeyAction","clipboard"}},&err);
   // Bare printable key is rejected by agent set with shortcut_invalid.
   drive({{"action","set"},{"hotkeyAction","album"},{"shortcut","A"}},&err);
   QCOMPARE(err.code,QString("shortcut_invalid"));

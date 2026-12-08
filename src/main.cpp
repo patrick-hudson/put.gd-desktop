@@ -1148,6 +1148,14 @@ int main(int argc,char* argv[]) {
   encryptedEntryStatus=state;
  };
  updateEncryptedEntry();QObject::connect(&settings,&putgd::SettingsService::accepted,&app,updateEncryptedEntry);
+ // "Other uploads go to": while Upload with put.gd goes to a destination that takes only some types (an image host)
+ // and sends the rest nowhere, the menus that can read a marker offer it only for those types.
+ const auto updateImagesOnly=[&] {
+  const auto types=operations.fileManagerTypes();bool changed=false;
+  const auto error=putgd::FileManagerIntegration::setImagesOnly(markerRoot,types,&changed);
+  if(changed||error)putgd::logging::write(putgd::logApp(),error?QtWarningMsg:QtInfoMsg,"File manager images-only entry",QJsonObject{{"types",QJsonArray::fromStringList(types)},{"marker",putgd::FileManagerIntegration::imagesOnlyMarker(markerRoot)},{"error",error?QJsonValue(error.toJson()):QJsonValue()}});
+ };
+ updateImagesOnly();QObject::connect(&settings,&putgd::SettingsService::accepted,&app,updateImagesOnly);
  // The login script carries the image's update information; after an install
  // (a channel switch changes it, #344) write it from the new image at once.
  QObject::connect(&updates,&putgd::UpdateService::imageReplaced,&app,configureLogin);

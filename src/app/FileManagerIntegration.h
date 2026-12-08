@@ -77,6 +77,12 @@ public:
  // Writes the marker, its one line `why` (a provider ID, or no-destination), when hidden, and
  // removes it when not. Only a change touches the file; `changed` says whether one did.
  static Error setEncryptedEntryHidden(const QString& dataRoot,bool hidden,const QString& why,bool* changed=nullptr);
+ // "Other uploads go to": <dataRoot>/file-manager/upload-images-only (PUTGD_FM_IMAGES_ONLY), which
+ // the Nautilus, Caja and Peony plugins read to offer "Upload with put.gd" only for the types
+ // Upload with put.gd's destination takes, while it takes only some and links no other.
+ static QString imagesOnlyMarker(const QString& dataRoot);
+ // Writes the marker with `types` (lowercase extensions, one per line), or removes it when empty.
+ static Error setImagesOnly(const QString& dataRoot,const QStringList& types,bool* changed=nullptr);
  // The /bin/sh -c script that restarts a restartable file manager, its name as $1; empty for any other name.
  static QString restartScript(const QString& name);
  // #2138 L1: the folders a running resident watches to apply again when a package is installed,

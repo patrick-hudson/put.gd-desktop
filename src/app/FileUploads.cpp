@@ -196,6 +196,57 @@ Error withAlternatives(Error problem,const QList<Candidate>& alternatives){
  problem.details.insert("alternatives",listed);
  return problem;
 }
+QString otherUploads(const Settings& settings,const QString& profileId){
+ const auto link=settings.profiles.value(profileId).value("otherUploads").toString();
+ return link!=profileId&&settings.profiles.contains(link)?link:QString();
+}
+namespace {
+std::optional<ProviderCapabilities> capabilitiesOf(const Settings& settings,const ProviderRegistry& providers,const QString& profileId){
+ if(!settings.profiles.contains(profileId))return std::nullopt;
+ const auto destination=destinationOf(settings,profileId);
+ const auto provider=providers.find(destination.providerId);
+ if(!provider)return std::nullopt;
+ return provider->capabilities(destination);
+}
+}
+bool takesOnlySomeTypes(const Settings& settings,const ProviderRegistry& providers,const QString& profileId){
+ const auto caps=capabilitiesOf(settings,providers,profileId);
+ return caps&&!caps->acceptedTypes.isEmpty();
+}
+std::optional<Candidate> follow(const Settings& settings,const ProviderRegistry& providers,const Policy& policy,const QString& profileId,const File& file){
+ const auto caps=capabilitiesOf(settings,providers,profileId);
+ if(!caps||caps->fileProblem(file.first,file.second).code!=QLatin1String("destination_type_unsupported"))return std::nullopt;
+ const auto link=otherUploads(settings,profileId);
+ if(link.isEmpty())return std::nullopt;
+ auto found=candidate(settings,providers,policy,link);
+ if(!found||found->caps.fileProblem(file.first,file.second))return std::nullopt;
+ return found;
+}
+Error withOtherUploadsFix(Error problem,const Settings& settings,const ProviderRegistry& providers,const QString& profileId){
+ if(problem.code!=QLatin1String("destination_type_unsupported")||!otherUploads(settings,profileId).isEmpty()||!takesOnlySomeTypes(settings,providers,profileId))return problem;
+ problem.message+=QStringLiteral(" Choose where other uploads go in Settings → Destinations → %1.").arg(label(settings,profileId).left(120));
+ problem.details.insert("profileId",profileId);
+ problem.details.insert("otherUploads",QJsonValue::Null);
+ return problem;
+}
+QString followFor(const Settings& settings,const QString& profileId,const std::function<bool(const QString&)>& usable){
+ if(profileId.isEmpty()||usable(profileId))return profileId;
+ const auto link=otherUploads(settings,profileId);
+ return !link.isEmpty()&&usable(link)?link:QString();
+}
+Split split(const Settings& settings,const ProviderRegistry& providers,const Policy& policy,const QString& profileId,const QList<File>& files){
+ Split result;
+ const auto caps=capabilitiesOf(settings,providers,profileId);
+ const auto name=label(settings,profileId);
+ for(int i=0;i<files.size();++i){
+  const auto& file=files.at(i);
+  const auto problem=caps?caps->fileProblem(file.first,file.second,name):Error{};
+  if(!problem){result.own.append(i);continue;}
+  if(const auto link=follow(settings,providers,policy,profileId,file)){result.others.append(i);result.othersProfileId=link->profileId;continue;}
+  if(!result.problem)result.problem=problem;
+ }
+ return result;
+}
 QJsonObject describe(const Settings& settings,const ProviderRegistry& providers,const Candidate& candidate,const QString& publicationMode){
  const auto destination=destinationOf(settings,candidate.profileId);
  const auto provider=providers.find(destination.providerId);

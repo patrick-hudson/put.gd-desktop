@@ -1412,6 +1412,7 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
             own.links = options_.links;
             if (own.label.isEmpty()) own.label = options_.destination;
             uploadChoices_.append(own);
+            otherUploads_ = options_.upload.value("otherUploads").toString();
             for (const auto& value : options_.upload.value("alternatives").toArray())
                 if (const auto alternative = choice(value.toObject()); !alternative.profileId.isEmpty() && alternative.profileId != own.profileId) uploadChoices_.append(alternative);
         }
@@ -2697,12 +2698,17 @@ void ReviewWindow::refreshFooter() {
     includeAudio_->blockSignals(true);
     includeAudio_->setChecked(audioIntent_);
     includeAudio_->blockSignals(false);
-    const auto mode = sharingName(options_.sharingMode, options_.links);
-    const auto shown = options_.destination.isEmpty() ? options_.uploadSummary : options_.destination + QStringLiteral(" · ") + mode;
+    // A format the recording's own destination refuses goes where it sends other uploads, said here as it changes.
+    const auto* followed = followedChoice();
+    const auto destinationName = followed ? followed->label : options_.destination;
+    const auto mode = followed ? sharingName(followed->sharingMode, followed->links) : sharingName(options_.sharingMode, options_.links);
+    const auto summary = followed ? (followed->summary.isEmpty() ? followed->label : followed->summary) : options_.uploadSummary;
+    const auto shown = destinationName.isEmpty() ? summary : destinationName + QStringLiteral(" · ") + mode;
     destinationMenu_->setText(shown);
-    destinationMenu_->setProperty("destinationName", options_.destination.isEmpty() ? options_.uploadSummary : options_.destination);
-    destinationMenu_->setProperty("sharingSuffix", options_.destination.isEmpty() ? QString() : QStringLiteral(" · ") + mode);
-    const auto details = "Destination: " + options_.destination + "\nSharing: " + mode + "\n\n" + options_.uploadSummary + "\n" + formatLabel(config_.format, config_.codec) + "\n" + formatHint(config_.format, config_.codec) + "\nAudio: " + audioSummary();
+    destinationMenu_->setProperty("destinationName", destinationName.isEmpty() ? summary : destinationName);
+    destinationMenu_->setProperty("sharingSuffix", destinationName.isEmpty() ? QString() : QStringLiteral(" · ") + mode);
+    const auto why = followed ? QStringLiteral("%1 doesn't accept %2, so this clip goes to %3, where it sends other uploads.\n").arg(options_.destination, formatShort(config_.format), followed->label) : QString();
+    const auto details = "Destination: " + destinationName + "\nSharing: " + mode + "\n\n" + why + summary + "\n" + formatLabel(config_.format, config_.codec) + "\n" + formatHint(config_.format, config_.codec) + "\nAudio: " + audioSummary();
     destinationFull_->setText(details);
     destinationMenu_->setToolTip(details);
     destinationMenu_->setAccessibleName(shown);
@@ -2745,9 +2751,17 @@ Error ReviewWindow::uploadProblem(const UploadChoice& choice) const {
     const auto size = uploadSize();
     return destinationrules::warning(choice.rules, QStringLiteral("recording.") + config_.extension(), size ? size->bytes : 0, size && size->estimated, choice.label, QStringLiteral("This clip"));
 }
+const ReviewWindow::UploadChoice* ReviewWindow::followedChoice() const {
+    if (!chosenProfile_.isEmpty() || uploadChoices_.isEmpty() || otherUploads_.isEmpty()) return nullptr;
+    if (uploadProblem(uploadChoices_.first()).code != QLatin1String("destination_type_unsupported")) return nullptr;
+    for (const auto& choice : uploadChoices_)
+        if (choice.profileId == otherUploads_) return uploadProblem(choice) ? nullptr : &choice;
+    return nullptr;
+}
 const ReviewWindow::UploadChoice* ReviewWindow::activeChoice() const {
     if (uploadChoices_.isEmpty()) return nullptr;
     for (const auto& choice : uploadChoices_) if (!chosenProfile_.isEmpty() && choice.profileId == chosenProfile_) return &choice;
+    if (const auto* followed = followedChoice()) return followed;
     return &uploadChoices_.first();
 }
 bool ReviewWindow::uploadBlocked() const {
@@ -2822,7 +2836,7 @@ QJsonObject ReviewWindow::uploadState() const {
         if (const auto limit = choice.rules.maximumBytesFor(name); limit > 0) entry["maximumBytes"] = double(limit);
         choices.append(entry);
     }
-    return {{"checked", true}, {"profileId", active->profileId}, {"destination", active->label}, {"chosen", !chosenProfile_.isEmpty()},
+    return {{"checked", true}, {"profileId", active->profileId}, {"destination", active->label}, {"chosen", !chosenProfile_.isEmpty()}, {"followed", followedChoice() != nullptr},
         {"bytes", size ? QJsonValue(double(size->bytes)) : QJsonValue(QJsonValue::Null)}, {"estimated", size && size->estimated},
         {"warning", uploadWarningStrip_->isVisibleTo(this) ? QJsonValue(uploadWarning_->textLabel()->text()) : QJsonValue(QJsonValue::Null)},
         {"code", problem ? QJsonValue(problem.code) : QJsonValue(QJsonValue::Null)},

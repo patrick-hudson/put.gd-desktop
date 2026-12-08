@@ -590,7 +590,7 @@ void TrayController::retintMenu() {
  const auto tint=Theme::trayTints(panel_.light()).idle;
  // Menu entry IDs name actions, not glyphs: map each one, so an ID without its
  // own IconArt glyph never falls back to the generic file.
- static const QHash<QString,QString> glyphs{{"region","region"},{"other-captures","desktop"},{"trayRegionEncrypted","lock"},{"repeat","refresh"},{"edit","edit"},{"edit-sources","edit"},{"window","window"},{"monitor","monitor"},{"desktop","desktop"},{"scroll","scroll"},{"scrolledit","scroll"},{"copy-sources","copy"},{"text","copy-text"},{"copyimage","copy-image"},{"record","record"},{"trayShowRecording","record"},{"clipboard","clipboard"},{"files-and-albums","upload"},{"preferences","preferences"},{"history","history"},{"update","download"},{"trayUploadFiles","upload"},{"trayUploadEncryptedFiles","lock"},{"trayAlbum","page-stack"},{"trayAlbumImages","images"}};
+ static const QHash<QString,QString> glyphs{{"region","region"},{"other-captures","desktop"},{"trayRegionEncrypted","lock"},{"repeat","refresh"},{"edit","edit"},{"edit-sources","edit"},{"window","window"},{"monitor","monitor"},{"desktop","desktop"},{"scroll","scroll"},{"scrolledit","scroll"},{"copy-sources","copy"},{"text","copy-text"},{"copyimage","copy-image"},{"record","record"},{"trayShowRecording","record"},{"clipboard","clipboard"},{"files-and-albums","upload"},{"preferences","preferences"},{"history","history"},{"update","download"},{"trayUploadFiles","upload"},{"trayUploadEncryptedFiles","lock"},{"trayAlbum","page-stack"},{"trayAlbumImages","images"},{"trayAlbumHost","preferences"}};
  for(auto* action:std::as_const(menuRows_))if(const auto glyph=glyphs.value(action->data().toString());!glyph.isEmpty())action->setIcon(Ui::icon(glyph,tint));
 }
 QJsonObject TrayController::trayTint()const {
@@ -634,6 +634,13 @@ void TrayController::refreshMenu() {
  state.uploads=uploads;state.attention=errorPending_;state.attentionLabel=attention;state.shortcuts=shortcuts;
  // The words the window's status band and output popup use (commandtext::outputSummary).
  const auto output=commandtext::outputSummary(settings.document);state.output=output.tray;state.outputRows=output.rows;
+ // "Other uploads go to": a default that takes only some types (an image host) says so, and where the rest go (council 2026-12-08).
+ {const auto routes=operations_.routes();const auto clipboard=routes.value("clipboard").toObject();const auto id=clipboard.value("profileId").toString();
+  if(!id.isEmpty()&&clipboard.contains("acceptedTypes")&&state.outputRows.size()<9){
+   const auto name=[&](const QString& profileId){const auto label=settings.profiles.value(profileId).value("label").toString().trimmed();return label.isEmpty()?profileId:label;};
+   const auto link=clipboard.value("otherUploads").toString();
+   state.outputRows.append(QStringLiteral("%1: images only · Other uploads: %2").arg(name(id),link.isEmpty()?QStringLiteral("off"):name(link)));
+  }}
  state.delay=settings.captureDelaySeconds;state.hotkeysDelay=settings.captureDelayShortcuts;state.update=updateLabel_;
  // #2118: the row also shows when the destination encrypts by default but its check no longer passes;
  // selecting it then opens that destination's Encrypted links card instead of capturing.
@@ -831,6 +838,8 @@ void TrayController::runCommand(const QString& action) {
  else if ((action == "album" || action == "album-images") && albumRefused()) {}
  else if (action == "album") showView("page");
  else if (action == "album-images") showView("albumImages");
+ // No destination can show an album: Destinations, to add one or link one for other uploads.
+ else if (action == "album-host") showView("destinations");
  else if (action == "capture-settings") showView("captureSettings");
  else if (action == "settings") showSettings();
  else if (action == "history") showHistory();

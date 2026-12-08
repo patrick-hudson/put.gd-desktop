@@ -1122,7 +1122,10 @@ void RecordingService::exportTo(const QString& command, const QJsonObject& param
     const auto requestedEncrypt = command != "upload" ? QJsonValue() : params["encrypt"].isBool() ? params["encrypt"] : host_.encryptChoice ? QJsonValue(host_.encryptChoice(s.op)) : QJsonValue();
     // The destination the upload goes to: the review's choice of another saved one, else the operation's own.
     // One that never takes this type (or can't take this upload at all) is said now, before an export.
-    const auto profileId = command == "upload" ? params["profileId"].toString() : QString();
+    auto profileId = command == "upload" ? params["profileId"].toString() : QString();
+    // None chosen and the recording's own destination refuses this format (an MP4 on an image host): the one it
+    // names for other uploads ("Other uploads go to"), whose own rules then decide.
+    if (command == "upload" && profileId.isEmpty() && host_.follow) profileId = host_.follow(s.op, QStringLiteral("recording.") + s.config.extension(), 0, requestedEncrypt.toBool());
     // Encryption is judged at the destination the upload goes to: the operation's own here, another
     // one by uploadCheck below, which also weighs whether that one can encrypt.
     const bool ownDestination = profileId.isEmpty() || profileId == s.op.destination.profileId;

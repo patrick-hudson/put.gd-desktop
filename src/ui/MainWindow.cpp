@@ -556,7 +556,15 @@ void MainWindow::imageChooserFinished(const FileDialog::Result& result){
 }
 bool MainWindow::chooseFilesToUpload(bool encrypt){
  if(uploadChooser_->isOpen())return false;uploadEncrypted_=encrypt;
- return uploadChooser_->open({FileDialog::Mode::OpenMany,encrypt?"Upload encrypted files — put.gd":"Upload files — put.gd",{},{},{}},[this,encrypt](const FileDialog::Result& result){
+ // A destination that takes only some types and sends the rest nowhere ("Other uploads go to"): the
+ // picker starts on the files it takes, and All files stays a choice (the resident refuses the rest).
+ QList<FileDialog::Filter> filters;
+ {const auto route=session_.diagnostics()["capabilities"].toObject()["routes"].toObject().value(Settings::uploadFilesActionName()).toObject();
+  if(!encrypt&&route.contains("reason")&&!route.value("acceptedTypes").toArray().isEmpty()){
+   QStringList patterns;for(const auto& type:route.value("acceptedTypes").toArray())if(const auto name=type.toString();!name.isEmpty()&&patterns.size()<64)patterns.append(QStringLiteral("*.")+name);
+   filters={{"Files this destination takes",patterns},{"All files",{"*"}}};
+  }}
+ return uploadChooser_->open({FileDialog::Mode::OpenMany,encrypt?"Upload encrypted files — put.gd":"Upload files — put.gd",{},{},filters},[this,encrypt](const FileDialog::Result& result){
   chooserFinished(result,[this,encrypt]{chooseFilesToUpload(encrypt);});
   // Choosing the files is the consent: they upload at once, with no notice or confirmation.
   if(result.chosen())emit filesChosenForUpload(result.paths,encrypt);});

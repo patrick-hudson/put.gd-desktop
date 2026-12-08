@@ -121,6 +121,11 @@ bool acceptsKind(const QJsonObject& settings, const QString& kind) {
     const auto accepts = settings["accepts"].toArray();
     return accepts.contains("file") || accepts.contains(kind);
 }
+QStringList imageTypes() {
+    return {QStringLiteral("png"), QStringLiteral("apng"), QStringLiteral("jpg"), QStringLiteral("jpeg"), QStringLiteral("gif"), QStringLiteral("webp"),
+            QStringLiteral("avif"), QStringLiteral("bmp"), QStringLiteral("tif"), QStringLiteral("tiff"), QStringLiteral("heic"), QStringLiteral("heif"),
+            QStringLiteral("jxl"), QStringLiteral("ico"), QStringLiteral("svg")};
+}
 bool loopbackHost(const QString& host) { return QStringList{"127.0.0.1", "::1", "localhost"}.contains(host.toLower()); }
 bool transportAllowed(const QUrl& url, bool allowInsecureHttp) {
     if (url.scheme() == "https") return true;

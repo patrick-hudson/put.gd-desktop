@@ -67,6 +67,30 @@ Fit fit(const Settings&,const ProviderRegistry&,const QString& profileId,const P
 // `problem` with the alternatives said ("You can upload it to Backup S3 or Litterbox
 // instead.") and listed in details.alternatives [{profileId, label}], at most 10.
 Error withAlternatives(Error problem,const QList<Candidate>& alternatives);
+// "Other uploads go to" (otherUploads): a destination that takes only some files (an image
+// host such as Imgur) names another saved destination for the rest. Text, other files, video
+// recordings, encrypted links and albums it can't take go there without asking. Only a refusal
+// of the file's type follows the link: a file too large stays refused, with its alternatives.
+// The linked destination's ID, or empty when the destination names none (or it is gone).
+QString otherUploads(const Settings&,const QString& profileId);
+// Whether the destination takes only some types of file (ProviderCapabilities::acceptedTypes).
+bool takesOnlySomeTypes(const Settings&,const ProviderRegistry&,const QString& profileId);
+// Where a file `profileId` refuses for its type goes instead: its linked destination, when that
+// one is usable for this policy and takes the file. None when the file fits `profileId`, when the
+// refusal isn't about its type, or when there is no usable link that takes it.
+std::optional<Candidate> follow(const Settings&,const ProviderRegistry&,const Policy&,const QString& profileId,const File&);
+// A type refusal from a destination that takes only some types and links none, with where to
+// fix it said ("Choose where other uploads go in Settings → Destinations → Imgur.") and
+// details.otherUploads null. Anything else comes back as it was.
+Error withOtherUploadsFix(Error problem,const Settings&,const ProviderRegistry&,const QString& profileId);
+// The destination for something only some destinations can do (an encrypted link, an album):
+// `profileId` when `usable` says it can, else its linked destination when that one can, else empty.
+QString followFor(const Settings&,const QString& profileId,const std::function<bool(const QString&)>& usable);
+// A file batch split by destination (upload.files): the files `profileId` takes, in order, and
+// the ones it refuses for their type that its linked destination takes. `others` is empty when
+// nothing needs to follow; `problem` is the first file neither destination takes.
+struct Split { QList<int> own,others; QString othersProfileId; Error problem; };
+Split split(const Settings&,const ProviderRegistry&,const Policy&,const QString& profileId,const QList<File>& files);
 // A destination's file rules and label for the review window and the editor:
 // {profileId, label, fileRules, summary, encrypt?}.
 QJsonObject describe(const Settings&,const ProviderRegistry&,const Candidate&,const QString& publicationMode);

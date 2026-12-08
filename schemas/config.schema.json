@@ -700,6 +700,11 @@
           "settings": {
             "type": "object"
           },
+          "otherUploads": {
+            "description": "Other uploads go to: for a destination that takes only some files (an image host), the ID of another saved destination that takes the rest. Text, other files, video recordings, encrypted links and albums this destination can't take go there instead. That destination has no otherUploads of its own.",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
           "encrypt": {
             "description": "Encrypted links (#2079): this destination's default for new uploads. off (the default when absent), on, or passphrase, whose passphrase is kept under passphraseCredentials like any other secret.",
             "type": "object",

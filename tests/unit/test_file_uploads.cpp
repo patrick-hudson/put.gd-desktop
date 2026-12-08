@@ -303,6 +303,75 @@ private slots:
   QCOMPARE(refused["details"].toObject()["alternatives"].toArray().first().toObject()["label"].toString(),QString("Roomy"));
   QCOMPARE(provider_->uploads.load(),uploadsBefore);
  }
+ // "Other uploads go to": an image host refuses other files with the fix said, and sends them to the destination
+ // it links instead: a file batch splits into one operation per destination, clipboard text moves to the link,
+ // and the routes, the file manager's types and Settings' validation all agree.
+ void imageHostSendsOtherUploadsToItsLink() {
+  auto host=std::make_shared<test::OpaqueProvider>();host->acceptedTypes={"png","jp*"};registry_->add("imagehost",host);
+  const auto saved=settings_->document();
+  const auto restore=qScopeGuard([&]{settings_->save(saved,settings_->revision());});
+  const auto linked=[&](bool link){
+   auto document=saved;auto profiles=document["profiles"].toArray();
+   QJsonObject pics{{"id","pics"},{"label","Pics"},{"provider","imagehost"},{"settings",QJsonObject{{"workspace","pics"}}},{"credentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}}};
+   if(link)pics["otherUploads"]="test";
+   profiles.append(pics);document["profiles"]=profiles;
+   auto actions=document["actions"].toObject();for(const auto& name:Settings::actionNames()){auto action=actions[name].toObject();action["destination"]="upload";action["profileId"]="pics";actions[name]=action;}document["actions"]=actions;
+   document["captureDefaults"]=QJsonObject{{"destination","upload"},{"profileId","pics"},{"publicationMode","default"}};
+   return document;
+  };
+  const auto png=write(files("photo.png"),"not really a png"),txt=write(files("notes.txt"),"plain text");
+  const int hostBefore=host->uploads.load(),otherBefore=provider_->uploads.load();
+  // No link: the whole selection is refused before anything is accepted, with the fix said.
+  QVERIFY(settings_->save(linked(false),settings_->revision()));
+  QCOMPARE(operations_->fileManagerTypes(),(QStringList{"png","jp*"}));
+  auto routes=operations_->routes();
+  QCOMPARE(routes["clipboard"].toObject()["reasonCode"].toString(),QString("destination_type_unsupported"));
+  QVERIFY2(routes["clipboard"].toObject()["reason"].toString().endsWith("Choose where other uploads go in Settings → Destinations → Pics."),qPrintable(routes["clipboard"].toObject()["reason"].toString()));
+  QVERIFY(routes["clipboard"].toObject()["available"].toBool());QVERIFY(!routes["region"].toObject().contains("reason"));
+  QVERIFY(routes["record"].toObject().contains("reason"));
+  Error error;wait([&](JsonReply reply){operations_->uploadFiles({png,txt},{},"system",std::move(reply));},&error);
+  QCOMPARE(error.code,QString("destination_type_unsupported"));
+  QVERIFY2(error.message.contains("notes.txt: Pics doesn't accept .txt files.")&&error.message.contains("Choose where other uploads go in Settings → Destinations → Pics."),qPrintable(error.message));
+  QVERIFY(error.details["otherUploads"].isNull());
+  // Clipboard text is refused the same way, in History, and nothing is sent.
+  auto accepted=wait([&](JsonReply reply){operations_->invoke("clipboard",std::move(reply));},&error);
+  QVERIFY2(!error,qPrintable(error.message));
+  auto operation=finished(accepted["operationId"].toString());
+  QCOMPARE(operation["state"].toString(),QString("failed"));QCOMPARE(operation.value("error").toObject().value("code").toString(),QString("destination_type_unsupported"));
+  QVERIFY2(operation.value("error").toObject().value("message").toString().contains("Choose where other uploads go in Settings → Destinations → Pics."),qPrintable(operation.value("error").toObject().value("message").toString()));
+  QCOMPARE(host->uploads.load(),hostBefore);QCOMPARE(provider_->uploads.load(),otherBefore);
+  // Linked: the batch splits, the image to Pics and the text to the linked destination, each its own operation.
+  QVERIFY(settings_->save(linked(true),settings_->revision()));
+  QVERIFY(operations_->fileManagerTypes().isEmpty());
+  routes=operations_->routes();
+  QCOMPARE(routes["clipboard"].toObject()["otherUploads"].toString(),QString("test"));QVERIFY(!routes["clipboard"].toObject().contains("reason"));
+  accepted=wait([&](JsonReply reply){operations_->uploadFiles({txt,png},{},"system",std::move(reply));},&error);
+  QVERIFY2(!error,qPrintable(error.message));
+  const auto ids=accepted["operations"].toArray();QCOMPARE(ids.size(),2);QCOMPARE(accepted["operationId"].toString(),ids[0].toString());
+  const auto own=finished(ids[0].toString()),moved=finished(ids[1].toString());
+  QCOMPARE(own["state"].toString(),QString("completed"));QCOMPARE(own["destination"]["profileId"].toString(),QString("pics"));
+  QCOMPARE(own["items"].toArray().size(),1);QCOMPARE(own["items"][0]["artifact"]["name"].toString(),QString("photo.png"));
+  QCOMPARE(moved["state"].toString(),QString("completed"));QCOMPARE(moved["destination"]["profileId"].toString(),QString("test"));
+  QCOMPARE(moved["items"].toArray().size(),1);QCOMPARE(moved["items"][0]["artifact"]["name"].toString(),QString("notes.txt"));
+  QVERIFY2(moved["note"].toString().contains("because Pics doesn't accept these files"),qPrintable(moved["note"].toString()));
+  // Clipboard text goes to the linked destination, and History says why.
+  accepted=wait([&](JsonReply reply){operations_->invoke("clipboard",std::move(reply));},&error);
+  QVERIFY2(!error,qPrintable(error.message));
+  operation=finished(accepted["operationId"].toString());
+  QCOMPARE(operation["state"].toString(),QString("completed"));QCOMPARE(operation.value("destination").toObject().value("profileId").toString(),QString("test"));
+  QVERIFY2(operation["note"].toString().contains("because Pics doesn't accept this kind of file"),qPrintable(operation["note"].toString()));
+  QCOMPARE(host->uploads.load(),hostBefore+1);QCOMPARE(provider_->uploads.load(),otherBefore+2);
+  // Settings: one step to another saved destination; removing it unlinks.
+  const auto validator=[](const QString&,const QJsonObject&){return Error{};};
+  auto document=linked(true);auto profiles=document["profiles"].toArray();
+  auto self=profiles.last().toObject();self["otherUploads"]="pics";profiles[profiles.size()-1]=self;document["profiles"]=profiles;
+  QCOMPARE(Settings::validate(document,validator).details["path"].toString(),QString("/profiles/otherUploads"));
+  document=linked(true);profiles=document["profiles"].toArray();auto first=profiles.first().toObject();first["otherUploads"]="pics";profiles[0]=first;document["profiles"]=profiles;
+  QCOMPARE(Settings::validate(document,validator).details["path"].toString(),QString("/profiles/otherUploads"));
+  document=linked(true);profiles=document["profiles"].toArray();auto unlinked=profiles.last().toObject();unlinked["otherUploads"]="gone";profiles[profiles.size()-1]=unlinked;document["profiles"]=profiles;
+  QVERIFY(!Settings::validate(document,validator));
+  QVERIFY(!Settings::fromValidated(document).profiles.value("pics").contains("otherUploads"));
+ }
  // A resident started for an upload holds it until its saved credentials are read (#1105).
  void uploadGateRefusesRetryably() {
   const auto a=write(files("gated.txt"),"x");

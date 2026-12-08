@@ -1212,6 +1212,22 @@ private slots:
   QVERIFY(!FileManagerIntegration::announceOnce(c,Error{}));
   QVERIFY(FileManagerIntegration::announceOnce(c,second));
  }
+ // "Other uploads go to": the image host's marker lists the types Upload with put.gd takes, at the path the
+ // plugins read, and the one matcher the Nautilus, Caja and Peony plugins share reads names and URIs by it.
+ void imagesOnlyMarkerListsTheTypesThePluginsMatch() {
+  Fixture f;auto& c=f.context;
+  const auto marker=FileManagerIntegration::imagesOnlyMarker(c.dataRoot);
+  QCOMPARE(QDir(QFileInfo(c.dataRoot).path()).relativeFilePath(marker),QString::fromLatin1(PUTGD_FM_IMAGES_ONLY));
+  bool changed=true;
+  QVERIFY(!FileManagerIntegration::setImagesOnly(c.dataRoot,{},&changed));QVERIFY(!changed);QVERIFY(!QFileInfo::exists(marker));
+  QVERIFY(!FileManagerIntegration::setImagesOnly(c.dataRoot,{"png","JPG","jp*"},&changed));QVERIFY(changed);QCOMPARE(readAll(marker),QByteArray("png\njpg\njp*\n"));
+  QVERIFY(!FileManagerIntegration::setImagesOnly(c.dataRoot,{"png","jpg","jp*"},&changed));QVERIFY(!changed);
+  const auto list=readAll(marker);
+  for(const char* taken:{"file:///home/me/a%20b.PNG","/tmp/x.jpeg","shot.jpg","sftp://host/dir/y.png"})QVERIFY2(putgd_fm_takes(list.constData(),taken),taken);
+  for(const char* refused:{"notes.txt","file:///home/me/photos","file:///home/me/photos/","archive.png.zip",".png","file:///a.pn","noext",""})QVERIFY2(!putgd_fm_takes(list.constData(),refused),refused);
+  QVERIFY(!putgd_fm_takes("","a.png"));QVERIFY(putgd_fm_takes("*\n","a.anything"));QVERIFY(!putgd_fm_takes("png","a.pngx"));
+  QVERIFY(!FileManagerIntegration::setImagesOnly(c.dataRoot,{},&changed));QVERIFY(changed);QVERIFY(!QFileInfo::exists(marker));
+ }
  // #2136: the resident's marker hides Upload encrypted with put.gd. The Nemo and PCManFM-Qt
  // conditions in the per-user copies (the packaged files' text) find it the way those file
  // managers run them, through /bin/sh, under $XDG_DATA_HOME or else ~/.local/share.

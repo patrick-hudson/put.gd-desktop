@@ -211,6 +211,21 @@ QJsonObject Settings::normalized(const QJsonObject& original) {
             if (limits.value(key).isDouble() && limits.value(key).toDouble() == double(formerArtifactDefault)) { limits[key] = QStringLiteral("auto"); migrated = true; }
         if (migrated) doc["limits"] = limits;
     }
+    // "Other uploads go to" (otherUploads) naming a destination no longer saved is dropped:
+    // removing the linked destination unlinks it, whoever removed it.
+    if (doc.value("profiles").isArray()) {
+        auto profiles = doc.value("profiles").toArray();
+        QStringList ids;
+        for (const auto& entry : std::as_const(profiles)) ids.append(entry.toObject().value("id").toString());
+        bool unlinked = false;
+        for (qsizetype i = 0; i < profiles.size(); ++i) {
+            auto profile = profiles.at(i).toObject();
+            const auto link = profile.value("otherUploads");
+            if (!link.isString() || ids.contains(link.toString())) continue;
+            profile.remove("otherUploads");profiles[i] = profile;unlinked = true;
+        }
+        if (unlinked) doc["profiles"] = profiles;
+    }
     auto actions = doc.value("actions").toObject();
     if (!doc.value("actions").isObject() || !actions.value("region").isObject()) return doc;
     // Edit & upload and screen recording were added after schema 1 shipped.
@@ -329,7 +344,10 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
     for (const auto& entry : doc["profiles"].toArray()) {
         if (!entry.isObject()) return invalid("/profiles", "Each profile must be an object.");
         const auto profile = entry.toObject();
-        if (!keys(profile, profile.contains("encrypt") ? QStringList{"id", "label", "provider", "settings", "credentials", "encrypt"} : QStringList{"id", "label", "provider", "settings", "credentials"}) ||
+        QStringList fields{"id", "label", "provider", "settings", "credentials"};
+        if (profile.contains("encrypt")) fields.append("encrypt");
+        if (profile.contains("otherUploads")) fields.append("otherUploads");
+        if (!keys(profile, fields) ||
             !identifier(profile["id"]) || !text(profile["label"], 1, 128) ||
             !identifier(profile["provider"]) || !profile["settings"].isObject() || !profile["credentials"].isObject())
             return invalid("/profiles", "Profile fields or identifiers are invalid.");
@@ -382,6 +400,18 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
             if (used.contains(pass["reference"].toString())) return invalid("/profiles/encrypt", "The Encrypted links passphrase needs its own keychain reference, not another destination's.");
             used.append(pass["reference"].toString());
         }
+    }
+    // "Other uploads go to": a destination that takes only some files (an image host) names
+    // another saved destination for the rest. One step only: the linked one has no link of its own.
+    for (const auto& entry : doc["profiles"].toArray()) {
+        const auto profile = entry.toObject();
+        if (!profile.contains("otherUploads")) continue;
+        const auto link = profile.value("otherUploads");
+        if (!identifier(link) || !profileIds.contains(link.toString()) || link.toString() == profile.value("id").toString())
+            return invalid("/profiles/otherUploads", "Other uploads go to must name another saved destination.");
+        for (const auto& other : doc["profiles"].toArray())
+            if (other.toObject().value("id") == link && other.toObject().contains("otherUploads"))
+                return invalid("/profiles/otherUploads", "Other uploads go to must name a destination that doesn't send its own uploads elsewhere.");
     }
     if(doc.contains("captureDefaults")) {
         const auto output=doc["captureDefaults"].toObject();

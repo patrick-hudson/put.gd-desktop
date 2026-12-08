@@ -170,7 +170,8 @@ public:
  // fingerprint: a hash of where it uploads (its connection, as destinationcheck::fingerprint has it, and Encrypted links). The window sends back the
  // one it showed with Share, and admission refuses a destination changed since (#2179).
  QJsonArray pageDestinations() const;
- // The capture default destination (empty when there is none).
+ // The destination a new album goes to: the capture default, or its "Other uploads go to" destination
+ // when the default can't show albums and that one can (empty when there is no default).
  QString defaultProfileId() const;
  // Tests: the page limit (64 MiB of content).
  void setPageLimitForTesting(qint64 bytes) {pageLimit_=bytes;}
@@ -197,10 +198,16 @@ public:
  // and so its History record. Refused, with the operation unchanged, when that destination isn't
  // saved, can't take this upload (sharing, encryption, settings) or can't be bound.
  Error rebindDestination(Operation&,const QString& profileId);
+ // Points an accepted operation at another saved destination, as its own settings describe it,
+ // without touching the session's state (any thread): rebindDestination's checks and route rewrite.
+ Error moveDestination(Operation&,const QString& profileId,bool encrypt) const;
+ // The destination an encrypted upload routed to `profileId` goes to: that one when its provider can
+ // encrypt, else its "Other uploads go to" destination when that one can, else empty.
+ QString encryptingProfile(const Settings&,const QString& profileId) const;
  // What the recording review and the editor say before Upload: {profileId, label, fileRules,
- // alternatives: [{profileId, label, fileRules, summary, sharingMode, links, encrypt}]}, the
- // operation's destination's file rules and the other saved destinations it could go to instead;
- // empty where the operation doesn't upload.
+ // alternatives: [{profileId, label, fileRules, summary, sharingMode, links, encrypt}], otherUploads?}, the
+ // operation's destination's file rules and the other saved destinations it could go to instead,
+ // and the one a file it refuses for its type goes to without a choice; empty where it doesn't upload.
  QJsonObject uploadChoices(const Operation&) const;
  // The editor's destination switcher: the saved destination this edit uploads to once submitted
  // (empty: the operation's own). Recorded only while the editor is open; applied at submission.
@@ -235,6 +242,9 @@ public:
  // destination, private sharing and several destinations without a capture default show it, and
  // choosing it says what to change.
  QJsonObject encryptedEntryState() const;
+ // The types "Upload with put.gd" takes from a file manager when its destination takes only some
+ // and links no other for the rest ("Other uploads go to"); empty when it takes any file.
+ QStringList fileManagerTypes() const;
  // Council 2026-12-02: the view Upload files… (encrypt: Upload encrypted files…) opens from the bar, the tray and
  // ui.show, decided before any picker opens so a choice of files is never wasted: "uploadFiles" or
  // "uploadFiles:encrypted" for the picker; "encryptedLinks:<profileId>" with the encrypt_check_required refusal when
@@ -248,6 +258,11 @@ public:
  // Make an album and Album from images…: available while one destination can show a put.gd page
  // (its provider's pageUnavailable is empty), else why not. {available, reason?, reasonCode?}
  QJsonObject albumEntry() const;
+ // Every hotkey command's availability as its destination allows it, for the tray, Settings → Hotkeys,
+ // the CLI and MCP: {action: {available, profileId?, acceptedTypes?, otherUploads?, reason?, reasonCode?}}.
+ // A command that still works for some content (Upload clipboard on an image host: images go, text
+ // doesn't) stays available, with a reason that says what can't go and where to fix it.
+ QJsonObject routes() const;
  // #2145: why this destination can never make encrypted links (its provider's encryptUnavailable),
  // empty where it can. ui.encryptedLinks show refuses with it while the mode is off, as Settings
  // shows no card there.
