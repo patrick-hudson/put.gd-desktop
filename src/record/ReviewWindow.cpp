@@ -2742,6 +2742,9 @@ std::optional<ReviewWindow::UploadSize> ReviewWindow::uploadSize() const {
     return UploadSize{std::max<qint64>(1, qint64(bytes)), true};
 }
 Error ReviewWindow::uploadProblem(const UploadChoice& choice) const {
+    // Encrypted (#2405), what goes out is a page, not the clip: the resident checks that page, and says
+    // what doesn't fit, before anything is exported or encrypted.
+    if (encrypt_ && encrypt_->isChecked()) return {};
     const auto size = uploadSize();
     return destinationrules::warning(choice.rules, QStringLiteral("recording.") + config_.extension(), size ? size->bytes : 0, size && size->estimated, choice.label, QStringLiteral("This clip"));
 }

@@ -5,6 +5,7 @@
 #include "app/HistoryService.h"
 #include "app/LocalServer.h"
 #include "core/Log.h"
+#include "encrypt/EncryptPage.h"
 #include "fixtures/U2Fixtures.h"
 #include "fixtures/Waits.h"
 #include <QDir>
@@ -79,6 +80,36 @@ class FileUploadsContract final:public QObject {
  }
 private slots:
  // Sizes are KB, MB and GB with 1024 math, never a raw byte count or Qt's "kB" (#2028).
+ // #2405: an encrypted upload is checked by what it sends. An unknown size (a recording before its export) checks
+ // only the page's type; a size that is only a bound (a folder before it is zipped) is refused only when every form
+ // it could take is, so a destination that refuses .bin still takes a folder that may zip under the inline limit.
+ void encryptedChecksFollowWhatIsKnownAboutTheSize(){
+  FileUploads::Policy policy;policy.encrypt=true;policy.encryptInlineBytes=1024*1024;
+  ProviderCapabilities caps;caps.maximumObjectBytes=10*1024;
+  // Unknown: no size limit applies yet, whatever it is.
+  QVERIFY(!FileUploads::fileProblem(caps,{"recording.webm",-1},"Tiny",policy));
+  caps.refusedTypes={"html"};
+  auto problem=FileUploads::fileProblem(caps,{"recording.webm",-1},"Tiny",policy);
+  QCOMPARE(problem.code,QString("destination_type_unsupported"));QCOMPARE(problem.message,QString("Tiny doesn't accept .html files, and encrypted, this file uploads as a .html page."));
+  // A bound over the inline limit, where a page and data file would be refused for .bin but a page alone would fit.
+  ProviderCapabilities noBin;noBin.refusedTypes={"bin"};
+  QCOMPARE(FileUploads::fileProblem(noBin,{"folder.zip",2*1024*1024},"No bin",policy).code,QString("destination_type_unsupported"));
+  QVERIFY(!FileUploads::fileProblem(noBin,{"folder.zip",2*1024*1024},"No bin",policy,true));
+  // A bound refused in each form it could take: the data file's limit and the inline page's both.
+  ProviderCapabilities small;small.maximumObjectBytes=encrypt::encryptedSize(0,true).page+16;
+  problem=FileUploads::fileProblem(small,{"folder.zip",2*1024*1024},"Small",policy,true);
+  QCOMPARE(problem.code,QString("destination_object_too_large"));
+  QVERIFY2(problem.message.startsWith("Encrypted, this file's data uploads beside its page as a file of up to "),qPrintable(problem.message));
+  // An exact size says the page's size, and a bound says "up to".
+  ProviderCapabilities typed;typed.typeMaximumBytes={{"html",2048}};
+  const auto typedMessage=FileUploads::fileProblem(typed,{"notes.txt",10},"Typed",policy).message;
+  QCOMPARE(typedMessage,QStringLiteral("Encrypted, this file uploads as a page of up to %1. Typed accepts .html files up to %2.").arg(ByteSize::fileSummary(encrypt::encryptedSize(10,false).page),ByteSize::fileSummary(2048)));
+  QCOMPARE(FileUploads::encryptedFileProblem(typed,FileUploads::EncryptedPart::Page,4096,"Typed").message,QStringLiteral("Encrypted, this file uploads as a %1 page. Typed accepts .html files up to %2.").arg(ByteSize::fileSummary(4096),ByteSize::fileSummary(2048)));
+  // An image-only host takes the image, never its page.
+  ProviderCapabilities images;images.acceptedTypes={"png","jpg"};
+  QVERIFY(!FileUploads::fileProblem(images,{"shot.png",10},"Images",FileUploads::Policy{}));
+  QCOMPARE(FileUploads::fileProblem(images,{"shot.png",10},"Images",policy).code,QString("destination_type_unsupported"));
+ }
  void sizesAreKilobytesNotBytes(){
   QCOMPARE(ByteSize::fileSummary(0),QString("0 KB"));QCOMPARE(ByteSize::fileSummary(7),QString("<0.1 KB"));QCOMPARE(ByteSize::fileSummary(512),QString("0.5 KB"));
   QCOMPARE(ByteSize::fileSummary(1536),QString("1.5 KB"));QCOMPARE(ByteSize::fileSummary(20*1024),QString("20 KB"));QCOMPARE(ByteSize::fileSummary(3*1024*1024),QString("3 MB"));
@@ -218,7 +249,8 @@ private slots:
   constexpr qint64 mib=1024*1024;
   ProviderRegistry registry;
   auto boxes=rulesProvider(200*mib,{"exe","doc*"},{{"gif",20*mib}}),litter=rulesProvider(1024*mib,{"exe","doc*"}),plain=rulesProvider(0);
-  plain->privateUploads=true;plain->encryptable=true;
+  // Like S3 with public links: it can encrypt, as a page alone or with a data file beside it.
+  plain->privateUploads=true;plain->encryptable=true;plain->rules.encryptSplit=true;
   registry.add("boxes",boxes);registry.add("litter",litter);registry.add("plain",plain);
   const auto settings=settingsWith(QJsonArray{rulesProfile("cat","boxes","Catbox"),rulesProfile("lit","litter","Litterbox"),rulesProfile("s3","plain","Backup S3"),rulesProfile("bad","plain","Broken",true),rulesProfile("gone","missing","Missing provider")});
   const FileUploads::Policy policy;

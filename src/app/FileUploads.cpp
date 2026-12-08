@@ -62,8 +62,8 @@ Selection select(const QStringList& paths,const Settings& settings,const QString
   return true;
  };
  // What the destination takes: its own check's reason, or the plain limit's.
- const auto refusedBy=[&](const QString& path,const QString& name,qint64 bytes,const QString& plainReason){
-  if(destination.check){if(auto e=destination.check(name,bytes)){reject(path,e.code,e.message);return true;}return false;}
+ const auto refusedBy=[&](const QString& path,const QString& name,qint64 bytes,const QString& plainReason,bool upTo=false){
+  if(destination.check){if(auto e=upTo?destination.checkBound(name,bytes):destination.check(name,bytes)){reject(path,e.code,e.message);return true;}return false;}
   if(destination.maximumBytes>0&&bytes>destination.maximumBytes){reject(path,"destination_object_too_large",plainReason);return true;}
   return false;
  };
@@ -90,7 +90,7 @@ Selection select(const QStringList& paths,const Settings& settings,const QString
     // Checked against the archive's upper bound before writing: a compressible
     // folder whose archive would fit can still be refused here, and the message says so.
     const auto bound=std::max(plan.sourceBytes,plan.finalBound);
-    if(refusedBy(path,plan.archiveName,bound,QStringLiteral("folder could zip to %1 (this destination's limit is %2)").arg(size(bound),size(objectLimit))))continue;
+    if(refusedBy(path,plan.archiveName,bound,QStringLiteral("folder could zip to %1 (this destination's limit is %2)").arg(size(bound),size(objectLimit)),true))continue;
     if(bound>limits.maxFileBytes){reject(path,"input_excessive",QStringLiteral("folder could zip to %1 (exceeds the Largest file limit of %2)").arg(size(bound),size(limits.maxFileBytes)));continue;}
     result.files.append(info.absoluteFilePath());result.origins.append(path);batch+=plan.sourceBytes;result.diskBytes+=plan.peakBytes;
     continue;
@@ -153,7 +153,9 @@ QString spoken(const QList<Candidate>& alternatives){
  return names.join(QStringLiteral(", "))+QStringLiteral(" or ")+last;
 }
 }
-Error encryptedFileProblem(const ProviderCapabilities& caps,bool data,qint64 bytes,const QString& label){
+bool servesSplit(const ProviderCapabilities& caps){return caps.encryptSplit&&!caps.serverNamesObjects;}
+Error encryptedFileProblem(const ProviderCapabilities& caps,EncryptedPart part,qint64 bytes,const QString& label,bool upTo){
+ const bool data=part==EncryptedPart::Data;
  const auto extension=data?QStringLiteral("bin"):QStringLiteral("html");
  auto problem=caps.fileProblem(QStringLiteral("encrypted.")+extension,bytes,label);
  if(!problem)return problem;
@@ -164,19 +166,33 @@ Error encryptedFileProblem(const ProviderCapabilities& caps,bool data,qint64 byt
  else if(problem.code=="destination_object_too_large"){
   const auto limit=qint64(problem.details.value("maximumObjectBytes").toDouble());
   const auto kind=limit!=caps.maximumObjectBytes?"."+extension+" files ":QStringLiteral("files ");
-  problem.message=(data?QStringLiteral("Encrypted, this file uploads as a %1 data file beside its page. %2 accepts %3up to %4.")
-                       :QStringLiteral("Encrypted, this file uploads as a %1 page. %2 accepts %3up to %4.")).arg(ByteSize::fileSummary(bytes),who,kind,ByteSize::fileSummary(limit));
+  const auto amount=ByteSize::fileSummary(bytes);
+  const auto sent=part==EncryptedPart::Data?(upTo?QStringLiteral("Encrypted, this file's data uploads beside its page as a file of up to %1.").arg(amount):QStringLiteral("Encrypted, this file's data uploads beside its page as a %1 file.").arg(amount))
+                 :part==EncryptedPart::SplitPage?QStringLiteral("Encrypted, this file uploads as a %1 page, with its data in a file beside it.").arg(amount)
+                 :(upTo?QStringLiteral("Encrypted, this file uploads as a page of up to %1.").arg(amount):QStringLiteral("Encrypted, this file uploads as a %1 page.").arg(amount));
+  problem.message=QStringLiteral("%1 %2 accepts %3up to %4.").arg(sent,who,kind,ByteSize::fileSummary(limit));
  }
  problem.details.insert("encrypted",true);
  return problem;
 }
-Error fileProblem(const ProviderCapabilities& caps,const File& file,const QString& label,const Policy& policy){
+Error fileProblem(const ProviderCapabilities& caps,const File& file,const QString& label,const Policy& policy,bool upTo){
  if(!policy.encrypt)return caps.fileProblem(file.first,file.second,label);
+ // Unknown size: the page's type is all that's known (a negative size skips every size limit).
+ if(file.second<0)return encryptedFileProblem(caps,EncryptedPart::Page,-1,label);
+ // The inline form: one page holding the file, sized at its largest (encrypt::encryptedSize).
+ const auto inlineProblem=[&](qint64 bytes){return encryptedFileProblem(caps,EncryptedPart::Page,encrypt::encryptedSize(bytes,false).page,label,true);};
+ // The split form: the viewer page, exact, and the data file beside it at its largest.
+ const auto splitProblem=[&](qint64 bytes)->Error{
+  const auto sent=encrypt::encryptedSize(bytes,true);
+  if(auto problem=encryptedFileProblem(caps,EncryptedPart::SplitPage,sent.page,label))return problem;
+  return encryptedFileProblem(caps,EncryptedPart::Data,sent.data,label,true);
+ };
  const bool split=file.second>policy.encryptInlineBytes;
- const auto sent=encrypt::encryptedSize(file.second,split);
- if(auto problem=encryptedFileProblem(caps,false,sent.page,label))return problem;
- if(split)return encryptedFileProblem(caps,true,sent.data,label);
- return {};
+ if(!upTo)return split?splitProblem(file.second):inlineProblem(file.second);
+ // Only a bound: it may end up either form. Refused only when each form it could take is.
+ auto inlined=inlineProblem(std::min(file.second,policy.encryptInlineBytes));
+ if(!inlined||!split)return inlined;
+ return splitProblem(file.second);
 }
 std::optional<Candidate> candidate(const Settings& settings,const ProviderRegistry& providers,const Policy& policy,const QString& profileId){
  if(!settings.profiles.contains(profileId))return std::nullopt;
@@ -198,7 +214,11 @@ QList<Candidate> eligibleDestinations(const Settings& settings,const ProviderReg
   if(id.isEmpty()||id==except)continue;
   auto found=candidate(settings,providers,policy,id);
   if(!found)continue;
-  bool takes=true;for(const auto& file:files)if(fileProblem(found->caps,file,{},policy)){takes=false;break;}
+  bool takes=true;for(const auto& file:files){
+   if(fileProblem(found->caps,file,{},policy)){takes=false;break;}
+   // Encrypted over the inline limit: a page and a data file beside it, which its links must serve.
+   if(policy.encrypt&&file.second>policy.encryptInlineBytes&&!servesSplit(found->caps)){takes=false;break;}
+  }
   if(takes)out.append(std::move(*found));
  }
  return out;

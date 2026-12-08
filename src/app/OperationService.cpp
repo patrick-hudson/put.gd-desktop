@@ -617,6 +617,7 @@ void OperationService::uploadFiles(const QStringList& paths,const QString& profi
    const auto caps=provider->capabilities(destination);const auto label=FileUploads::label(snapshot,destination.profileId);
    // #2405: an encrypted upload is checked by what encrypting sends (its page, and a data file over 64 MB).
    rule.check=[caps,label,&asked,policy](const QString& name,qint64 bytes){if(asked.size()<10000)asked.push_back(FileUploads::File(name,bytes));return FileUploads::fileProblem(caps,{name,bytes},label,policy);};
+   rule.checkUpTo=[caps,label,policy](const QString& name,qint64 bytes){return FileUploads::fileProblem(caps,{name,bytes},label,policy,true);};
   }
   *selected=FileUploads::select(paths,snapshot,fileManagerAction,rule,ArtifactStore::diskBudget(artifactsRoot));
   e=selected->error;
@@ -1801,7 +1802,7 @@ Error unusableDestination(const Settings& settings,const ProviderRegistry& provi
  return {"destination_unavailable",QStringLiteral("%1 can't take uploads right now. Check it in Settings → Destinations.").arg(label),{{"profileId",profileId}}};
 }
 }
-Error OperationService::uploadRefusal(const Operation& op,const Settings&,const QString& profileId,const QList<FileUploads::File>& files,bool encrypt) const {
+Error OperationService::uploadRefusal(const Operation& op,const Settings&,const QString& profileId,const QList<FileUploads::File>& files,bool encrypt,bool upTo) const {
  const auto route=routeOf(op);
  if(route.destination!="upload"||op.destination.profileId.isEmpty()){
   if(!profileId.isEmpty())return {"destination_unavailable","This capture isn't set to upload, so it can't go to another destination. Choose a destination in Settings → Save & share.",{{"profileId",profileId}}};
@@ -1823,7 +1824,7 @@ Error OperationService::uploadRefusal(const Operation& op,const Settings&,const 
  const auto caps=provider->capabilities(op.destination);
  const auto label=FileUploads::label(op.settings,op.destination.profileId);
  Error problem;
- for(const auto& file:files)if(auto e=FileUploads::fileProblem(caps,file,label,policy)){problem=e;break;}
+ for(const auto& file:files)if(auto e=FileUploads::fileProblem(caps,file,label,policy,upTo)){problem=e;break;}
  if(!problem)return {};
  return FileUploads::withAlternatives(problem,FileUploads::eligibleDestinations(op.settings,providers_,policy,files,op.destination.profileId));
 }
@@ -1934,10 +1935,16 @@ bool OperationService::encryptItems(Operation& op,const ProviderCapabilities& ca
   // this refuses only an encryption that check didn't see (a Retry that encrypts now).
   {
    const auto label=FileUploads::label(op.settings,op.destination.profileId);
-   auto problem=FileUploads::encryptedFileProblem(capabilities,false,result.page.bytes,label);
-   if(!problem&&split)problem=FileUploads::encryptedFileProblem(capabilities,true,result.data.bytes,label);
+   auto problem=FileUploads::encryptedFileProblem(capabilities,split?FileUploads::EncryptedPart::SplitPage:FileUploads::EncryptedPart::Page,result.page.bytes,label);
+   if(!problem&&split)problem=FileUploads::encryptedFileProblem(capabilities,FileUploads::EncryptedPart::Data,result.data.bytes,label);
    if(problem){
-    QFile::remove(result.page.path);if(split)QFile::remove(result.data.path);
+    // Removed only while each path still holds what encrypting wrote (its size and SHA-256), never a file put there since.
+    const auto removeWritten=[](const Artifact& written){
+     QFile file(written.path);if(written.path.isEmpty()||!file.open(QIODevice::ReadOnly)||file.size()!=written.bytes)return;
+     const auto sha=helperfiles::digest(file,file.size());file.close();
+     if(!sha.isEmpty()&&sha==written.sha256)QFile::remove(written.path);
+    };
+    removeWritten(result.page);if(split)removeWritten(result.data);
     problem=FileUploads::withAlternatives(problem,FileUploads::eligibleDestinations(op.settings,providers_,uploadPolicy(op,true),{{item.artifact.name,item.artifact.bytes}},op.destination.profileId));
     item.uploadStatus="failed";item.phase="failed";item.error=problem;
     logging::info(logOperation(),"Encrypted upload over the destination's file rules, so not sent",{{"operationId",op.id},{"itemId",item.artifact.id},{"code",problem.code},{"pageBytes",double(result.page.bytes)},{"dataBytes",double(result.data.bytes)}});
@@ -2335,6 +2342,7 @@ Operation OperationService::run(Job job) {
   FileRule objectLimit;{const auto output=routeOf(op);if(output.destination!="local"&&!output.profileId.isEmpty()&&!job.localOnly&&providers_.find(op.destination.providerId)){
    const bool encrypt=encryptWanted(op);
    objectLimit.check=[this,&op,encrypt](const QString& name,qint64 bytes){return uploadRefusal(op,op.settings,{},{{name,bytes}},encrypt);};
+   objectLimit.checkUpTo=[this,&op,encrypt](const QString& name,qint64 bytes){return uploadRefusal(op,op.settings,{},{{name,bytes}},encrypt,true);};
   }}
   // A fixed waiting-uploads budget is checked against bytes already stored, so such
   // imports run one at a time. Without one, free disk is the only bound and its

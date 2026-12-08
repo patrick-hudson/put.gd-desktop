@@ -185,7 +185,7 @@ Acquisition ArtifactStore::acquire(const QString& op,const ClipboardPayload& p,c
    const QJsonObject details{{"itemIndex",i},{"bytes",double(plan.sourceBytes)},{"archiveBoundBytes",double(plan.finalBound)}};
    auto refuse=[&](QString code,QString message){result.error={code,message,details};QDir(staging).removeRecursively();return result;};
    if(maximumObjectBytes>0&&plan.sourceBytes>maximumObjectBytes)return refuse("destination_object_too_large",QStringLiteral("%1. This destination accepts files up to %2.").arg(totals,size(maximumObjectBytes)));
-   if(destination.check)if(auto e=refused(plan.archiveName,std::max(plan.sourceBytes,plan.finalBound),i)){result.error=e;QDir(staging).removeRecursively();return result;}
+   if(destination.check)if(auto e=destination.checkBound(plan.archiveName,std::max(plan.sourceBytes,plan.finalBound))){e.details.insert("itemIndex",i);result.error=e;QDir(staging).removeRecursively();return result;}
    if(plan.sourceBytes>limits.maxFileBytes)return refuse("input_excessive",QStringLiteral("%1. The Largest file limit is %2.").arg(totals,size(limits.maxFileBytes)));
    if(plan.sourceBytes>limits.maxBatchBytes-planned)return refuse("input_excessive",QStringLiteral("%1. This batch would pass the Largest batch limit of %2.").arg(totals,size(limits.maxBatchBytes)));
    if(maximumObjectBytes>0&&plan.finalBound>maximumObjectBytes)return refuse("destination_object_too_large",QStringLiteral("%1. This destination accepts files up to %2.").arg(zipped,size(maximumObjectBytes)));

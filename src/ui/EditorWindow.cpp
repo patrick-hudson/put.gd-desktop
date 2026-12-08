@@ -415,7 +415,7 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
  // do in the feedback line instead of turning on; a disabled button would say nothing.
  connect(encrypt_,&QPushButton::toggled,this,[this](bool on){
   if(on&&!encryptAvailable_){{const QSignalBlocker block(encrypt_);encrypt_->setChecked(false);}showEncryptReason();return;}
-  describeEncrypt();emit encryptToggled(on);});
+  describeEncrypt();refreshUploadChoice();emit encryptToggled(on);});
  upload_=new QPushButton("Upload",uploadGroup);upload_->setObjectName("editorUpload");upload_->setIcon(Ui::icon("upload"));upload_->setProperty("uiIconBase",QSize(20,20));upload_->setIconSize(QSize(Ui::scaled(20),Ui::scaled(20)));Ui::role(upload_,"primary");upload_->setToolTip("Upload edited image (Ctrl+Enter)");upload_->setAutoDefault(false);uploadRow->addWidget(upload_);footerGrid_->addWidget(uploadGroup,2,4);
  root->addWidget(footer);
 
@@ -1074,9 +1074,15 @@ const EditorWindow::UploadChoice* EditorWindow::activeUpload() const {
 }
 // The edited PNG's size is known for the edit Upload last prepared; any later edit makes it unknown again.
 qint64 EditorWindow::knownBytes() const {return refusedGeneration_==doc_.generation()?refusedBytes_:0;}
+// A destination's file rules against the PNG. Encrypted (#2405), what goes out is a page, not the PNG:
+// the resident checks that page, and says what doesn't fit, before anything is encrypted.
+Error EditorWindow::ruleProblem(const UploadChoice& choice,qint64 bytes,const QString& subject) const {
+ if(encrypt_->isChecked())return {};
+ return destinationrules::warning(choice.rules,QStringLiteral("image.png"),bytes,false,choice.label,subject);
+}
 Error EditorWindow::uploadProblem(qint64 bytes) const {
  const auto* active=activeUpload();
- return active?destinationrules::warning(active->rules,QStringLiteral("image.png"),bytes,false,active->label,QStringLiteral("This image")):Error{};
+ return active?ruleProblem(*active,bytes,QStringLiteral("This image")):Error{};
 }
 QList<const EditorWindow::UploadChoice*> EditorWindow::eligibleUploads(qint64 bytes) const {
  QList<const UploadChoice*> eligible;const auto* active=activeUpload();
@@ -1084,7 +1090,7 @@ QList<const EditorWindow::UploadChoice*> EditorWindow::eligibleUploads(qint64 by
   if(&choice==active)continue;
   // The capture's own destination took the Encrypt choice as it is; another must be able to encrypt.
   if(encrypt_->isChecked()&&&choice!=&uploadChoices_.first()&&!choice.encrypt)continue;
-  if(destinationrules::warning(choice.rules,QStringLiteral("image.png"),bytes,false,choice.label))continue;
+  if(ruleProblem(choice,bytes))continue;
   eligible.append(&choice);
  }
  return eligible;
@@ -1108,7 +1114,7 @@ bool EditorWindow::chooseDestination(const QString& profileId,QString* refusal){
   for(const auto& choice:uploadChoices_)if(choice.profileId==profileId)found=&choice;
   if(!found){*refusal=QStringLiteral("No saved destination with this ID can take this image.");return false;}
   if(encrypt_->isChecked()&&!found->encrypt){*refusal=QStringLiteral("%1 can't take encrypted uploads. Turn off Encrypt or choose another destination.").arg(found->label);return false;}
-  if(const auto problem=destinationrules::warning(found->rules,QStringLiteral("image.png"),knownBytes(),false,found->label,QStringLiteral("This image"))){*refusal=problem.message;return false;}
+  if(const auto problem=ruleProblem(*found,knownBytes(),QStringLiteral("This image"))){*refusal=problem.message;return false;}
  }
  const auto chosen=own?QString():profileId;
  const bool changed=chosen!=chosenProfile_;chosenProfile_=chosen;
@@ -1141,7 +1147,7 @@ QJsonObject EditorWindow::uploadState() const {
  const auto bytes=knownBytes();const auto eligible=eligibleUploads(bytes);
  QJsonArray choices;
  for(const auto& choice:uploadChoices_){
-  const auto refusal=destinationrules::warning(choice.rules,QStringLiteral("image.png"),bytes,false,choice.label,QStringLiteral("This image"));
+  const auto refusal=ruleProblem(choice,bytes,QStringLiteral("This image"));
   QJsonObject entry{{"profileId",choice.profileId},{"label",choice.label},{"active",&choice==active},{"eligible",&choice==active?!refusal:eligible.contains(&choice)}};
   if(refusal)entry["reason"]=refusal.message;
   if(const auto limit=choice.rules.maximumBytesFor(QStringLiteral("image.png"));limit>0)entry["maximumBytes"]=double(limit);

@@ -63,9 +63,17 @@ using File=std::pair<QString,qint64>; // upload name, bytes
 // place: a .html page and, over policy.encryptInlineBytes, a .bin data file beside it, at their
 // largest sizes (encrypt::encryptedSize), so an upload a destination is bound to refuse is
 // refused before anything is encrypted.
-Error fileProblem(const ProviderCapabilities&,const File&,const QString& label,const Policy&);
-// The same check for one output encrypting wrote: its page (data=false) or its data file, by its exact size.
-Error encryptedFileProblem(const ProviderCapabilities&,bool data,qint64 bytes,const QString& label);
+// A negative size is unknown (a recording before its export): only what no size changes is
+// checked, the file's type, or encrypted, the page's. `upTo`: the size is only an upper bound
+// (a folder before it is zipped); encrypted, whether a data file goes beside the page isn't
+// known yet, so the file is refused only when every form it could take would be.
+Error fileProblem(const ProviderCapabilities&,const File&,const QString& label,const Policy&,bool upTo=false);
+// One output encrypting writes, said for the file: the inline page, a split upload's page, or its
+// data file; `upTo` when `bytes` is a bound (said "up to"), not what encrypting wrote.
+enum class EncryptedPart {Page,SplitPage,Data};
+Error encryptedFileProblem(const ProviderCapabilities&,EncryptedPart,qint64 bytes,const QString& label,bool upTo=false);
+// Whether this destination's links can serve a split upload (a page and the data file beside it).
+bool servesSplit(const ProviderCapabilities&);
 // The one list of alternatives: every usable saved destination but `except` that takes
 // every one of these files (ProviderCapabilities::fileProblem), in the order Settings
 // lists them. With no files, every usable one (the review and the editor check their

@@ -1130,7 +1130,8 @@ void RecordingService::exportTo(const QString& command, const QJsonObject& param
         if (auto refusal = host_.encryptRefusal(s.op)) { reply(refusal, {}); return; }
     }
     if (command == "upload" && host_.uploadCheck)
-        if (auto refusal = host_.uploadCheck(s.op, profileId, QStringLiteral("recording.") + s.config.extension(), 0, requestedEncrypt.toBool())) { reply(refusal, {}); return; }
+        // Its size is unknown before the export (-1): only rules no size changes apply here; the exact file is checked after.
+        if (auto refusal = host_.uploadCheck(s.op, profileId, QStringLiteral("recording.") + s.config.extension(), -1, requestedEncrypt.toBool())) { reply(refusal, {}); return; }
     s.lastExportRequest = params;
     if (requestedEncrypt.isBool()) s.lastExportRequest["encrypt"] = requestedEncrypt;
     s.lastExportRequest["config"] = s.config.toJson();  // a retry exports exactly this output
