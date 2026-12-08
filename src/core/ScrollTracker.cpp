@@ -4994,8 +4994,9 @@ constexpr int kStaticMinPairs = 3;
 // or two sections of the list).
 constexpr int kStaticGap = 48;
 // Without such a gap, what lies under the pane's lowest plain rows still goes
-// to the image's end when it is this thin (a border, the window's edge), or
-// lies wholly beside what is under the page (a status bar across the window).
+// to the image's end when it is this thin (a border, the window's edge). More
+// than that stays at the top with the rest: the last entries of a list that
+// runs to the pane's foot are not a foot.
 constexpr int kStaticTail = 8;
 }  // namespace
 
@@ -5116,7 +5117,7 @@ void ScrollTracker::noteStatic(const FrameView& f, const Signature& cur, int d) 
 // window's edge) at the image's end as the bottommost frame shows it, and the
 // plain row between. A pane with no such gap (a list down its whole height) is
 // at the top, as the first screen shows it, over its plain row; only what is
-// thin at its foot, or lies beside what is under the page, goes to the end.
+// thin at its foot goes to the end.
 void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored) {
   const int C = cells_, R = blockRowCount_, P = opts_.cellPx, BR = opts_.blockRows, H = height_, W = width_;
   if (staticOff_ || staticCols_.empty() || int(staticCols_.size()) == C || staticPairs_ < kStaticMinPairs) return;
@@ -5256,9 +5257,8 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored) {
     }
     // The seam: the end of the pane's longest run of plain rows when that is
     // a real gap (the lowest of equals). Else the end of its lowest plain rows
-    // when what lies under them is thin, or lies wholly beside what is under
-    // the page (the pane's part of a status bar goes down with the rest of
-    // it). Else the frame's end: the whole pane at the top, once.
+    // when what lies under them is thin. Else the frame's end: the whole pane
+    // at the top, once.
     int seam = H;
     {
       int best = 0, bestEnd = H, lowestEnd = -1;
@@ -5277,18 +5277,24 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored) {
         y = e2;
       }
       if (best >= gap) seam = bestEnd;
-      else if (lowestEnd >= 0 && H - lowestEnd <= std::max(kStaticTail, H - y1)) seam = lowestEnd;
+      else if (lowestEnd >= 0 && H - lowestEnd <= kStaticTail) seam = lowestEnd;
     }
     // But what the rules for pinned parts already draw at the image's end in
     // these columns (a box floating over the pane's foot, a widget there, the
     // window's edge) goes there here too, whole: the seam is the top of the
     // highest such part, moved up over what is not plain right above it (the
-    // widget's own plain top, a box's shadow) where plain rows are near.
+    // widget's own plain top, a box's shadow) where plain rows are near. A
+    // part counts from the row where it lies in two of the pane's columns and
+    // an eighth of them or more: the block-wide rim of a part beside the pane
+    // is not in it.
     {
+      const int need = std::max(2, (c1 - c0) / 8);
       int firstFoot = R;
-      for (int c = c0; c < c1; ++c)
-        for (int r = 0; r < firstFoot; ++r)
-          if (anchored[size_t(r) * C + c] == 2) firstFoot = r;
+      for (int r = 0; r < R && firstFoot == R; ++r) {
+        int feet = 0;
+        for (int c = c0; c < c1; ++c) feet += anchored[size_t(r) * C + c] == 2;
+        if (feet >= need) firstFoot = r;
+      }
       if (firstFoot < R && firstFoot * BR > y0) {
         seam = firstFoot * BR;
         int up = seam;

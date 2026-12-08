@@ -911,8 +911,14 @@ struct PaneWindow {
   static constexpr int R = 771;             // the right pane is [R, W - 2), its border the column R - 1
   static constexpr int T = 58, B = V - 52;  // the messages show in rows [T, B) of the columns (L, R - 1)
   static constexpr int kSplit = 400;        // a row both side panes are plain in (the left one with its few entries)
-  static constexpr int kListSplit = 590;    // a plain row under the left pane's list when it fills the pane
-  bool fullList;
+  // The left pane: a few entries and a widget at its foot (None); a list down
+  // its whole height with a few plain rows under it (Full); or a list that
+  // runs past the region's lower edge, its last entry cut there (Cut).
+  enum class List { None, Full, Cut };
+  List list;
+  // The left pane's rows from here on are its foot, and this row of it is plain.
+  int leftFoot() const { return list == List::None ? kSplit : list == List::Full ? 590 : V; }
+  int leftPlain() const { return list == List::None ? kSplit : list == List::Full ? 590 : 585; }
   static constexpr uint32_t kPage = 0x1F2228, kLeft = 0x3A3F46, kRight = 0x1A2230, kBox = 0x402020, kSelected = 0x20242A,
                             kDesk = 0x1A2444;
   Image chrome, doc;
@@ -922,9 +928,8 @@ struct PaneWindow {
       for (int x = std::max(0, x0); x < std::min(img.w, x1); ++x) img.at(x, y) = colour;
   }
 
-  // fullList: the left pane holds a list down its whole height and nothing pinned at its foot.
-  PaneWindow(uint64_t seed, int docRows, bool list = false)
-      : fullList(list), chrome(W, V, kPage), doc(R - 1 - (L + 1), docRows, kPage) {
+  PaneWindow(uint64_t seed, int docRows, List leftList = List::None)
+      : list(leftList), chrome(W, V, kPage), doc(R - 1 - (L + 1), docRows, kPage) {
     Rng rng(seed);
     const int wx1 = W - 2, wy0 = 3, wy1 = V - 4;  // the window
     fill(chrome, 0, 0, W, wy0, 0x2A1030);         // the desktop above it,
@@ -940,13 +945,18 @@ struct PaneWindow {
     drawTextLine(chrome, 64, 24, 84, rng, 0xFFFFFF);
     drawTextLine(chrome, 92, 24, 96, rng, 0xA4A8AC);
     drawTextLine(chrome, 132, 12, 136, rng, 0xA4A8AC);
-    if (fullList) {
+    if (list == List::Full) {
       for (int y = 154; y + 12 < wy1 - 10; y += 22) drawTextLine(chrome, y, 24, 60 + rng.range(0, 100), rng, 0xA4A8AC);
+    } else if (list == List::Cut) {
+      // The pane runs to the region's lower edge (no desktop under it), and
+      // its last entry starts ten rows above that edge.
+      fill(chrome, 0, wy1, L, V, kLeft);
+      for (int y = 150; y < V; y += 22) drawTextLine(chrome, y, 24, 60 + rng.range(0, 100), rng, 0xA4A8AC);
     } else {
       fill(chrome, 0, wy1 - 34, L, wy1, 0x484D55);
       drawTextLine(chrome, wy1 - 24, 12, 150, rng, 0xE4E6E8);
     }
-    fill(chrome, L, 28, L + 1, wy1, 0x30343A);
+    fill(chrome, L, 28, L + 1, list == List::Cut ? V : wy1, 0x30343A);
     // The middle pane's topic bar and input bar.
     fill(chrome, L + 1, 28, R - 1, T, 0x262A30);
     drawTextLine(chrome, 36, L + 16, L + 420, rng, 0xB0B4B8);
@@ -1005,8 +1015,8 @@ struct PaneWindow {
         if (x > L && x < R - 1) {
           e.at(x, y) = y < T ? chrome.at(x, y) : y < T + doc.h ? doc.at(x - (L + 1), y - T) : last.at(x, fromEnd);
         } else {
-          const int split = fullList && x <= L ? kListSplit : kSplit;
-          e.at(x, y) = y < split ? chrome.at(x, y) : fromEnd >= split ? last.at(x, fromEnd) : chrome.at(x, split);
+          const int foot = x <= L ? leftFoot() : kSplit, plain = x <= L ? leftPlain() : kSplit;
+          e.at(x, y) = y < foot ? chrome.at(x, y) : fromEnd >= foot ? last.at(x, fromEnd) : chrome.at(x, plain);
         }
       }
     return e;
@@ -1105,9 +1115,18 @@ void testStaticPanes() {
     // image once, whole, where the first screen shows it (not cut where the
     // input bar begins beside it), and only the window's edge under it is at
     // the image's end.
-    const PaneWindow win(83, 3000, true);
+    const PaneWindow win(83, 3000, PaneWindow::List::Full);
     run(win, "a list down the whole left pane, wheel steps", steps(0, win.end(), [&] { return rng.range(60, 160); }),
         {10700, 1050, 40});
+  }
+  {
+    // The list runs past the region's lower edge, beside the input bar (a
+    // chat's channel list longer than the window): its last entries are not a
+    // foot. The pane is at the top whole, as the first screen shows it, and
+    // nothing of it is at the image's end.
+    const PaneWindow win(87, 3000, PaneWindow::List::Cut);
+    run(win, "a list cut at the left pane's foot, wheel steps", steps(0, win.end(), [&] { return rng.range(60, 160); }),
+        {11000, 1100, 60});
   }
   {
     // Nothing pinned, and the page's margins empty but for what crosses them:
