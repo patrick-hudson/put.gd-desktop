@@ -168,16 +168,19 @@ does not load AWS libraries. The worker loads the private module from the exact
 build/install path, checks its ABI/build/transport identity, and owns SDK
 initialization, clients, requests and shutdown on its SDK thread. Module code
 stays pinned for that process lifetime; normal worker exit releases its mappings.
-While an upload operation runs (it holds `StorageProvider::openSession`), each
-dispatch lane keeps its worker between calls, so the name check, the upload and
-what follows reuse one process, its S3 client and its open connection (#2388).
-After a kept call the worker answers `idle` in place of exiting, and its result
-counts only once it has; when the operation ends, the idle workers are shut down
-and exit. A kept worker that ended while idle, sent anything while idle, was asked
-to cancel or returned a result that doesn't decode is not used again. A call that a
-reused worker never acknowledged reached nothing in S3, so it runs once more on a new
-worker. Calls outside an operation (deletion, link refresh, Test connection) each
-start their own worker.
+While any upload operation runs (each holds `StorageProvider::openSession`),
+every S3 call keeps its lane's worker afterwards in place of letting it exit,
+whatever the call (a deletion or Test connection made meanwhile too). A lane's
+next call, such as an upload's name check, the upload and what follows, then uses
+that process and can reuse its S3 client and open connections (#2388). After a
+kept call the worker answers `idle` in place of exiting, and its result counts only
+once it has; when the last operation's session ends, the idle workers are shut
+down and exit. A kept worker that ended while idle, sent an unexpected protocol
+message while idle, was asked to cancel or returned a result that doesn't decode is
+not used again. When a call on a reused worker fails before the worker acknowledged
+it, and the call was neither cancelled nor stopped by Quit, nothing of it reached
+S3, so it runs once more on a new worker. With no upload operation running, each
+call starts its own worker.
 Dispatch lanes and admission are bounded. SDK automatic retries are disabled,
 except for a request whose connection was never set up (no reply, and libcurl's
 "couldn't connect" or a failed TLS handshake) that is safe to send again: a read,
