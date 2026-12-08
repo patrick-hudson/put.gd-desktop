@@ -333,11 +333,35 @@ The resident's `upload.files` refuses a request from another installation
 running AppImage, or the other way round). It checks every path before
 anything is accepted. Each must be an existing, readable regular file or
 folder; empty files, names the naming policy rejects (control characters,
-newlines, backslashes under original names), files over the Largest file
-limit or the destination's largest object, a batch over the Largest batch
-limit and a disk that can't hold the import are refused, naming every bad
-file. Nothing is uploaded then. A file that becomes unreadable while it is
-copied fails the whole operation, naming the file.
+newlines, backslashes under original names), more items than Files in a batch,
+a batch over the Largest batch limit and a disk that can't hold the import are
+refused, naming every bad file. Nothing is uploaded then.
+
+A file over the Largest file limit or over the destination's own size limit
+(a folder in zip mode by its zip's upper bound) is left out instead, and the
+rest of the selection uploads (#2428). It still counts toward Files in a batch.
+The reply lists it under `skipped` with its `path`, `code`
+(`destination_object_too_large` or `input_excessive`), `message`, `bytes` and
+`maximumObjectBytes`. The request's first operation carries `request.skipped`,
+`request.selected` (how many items the request named) and `request.leftOut`,
+the sentence its notice and its History note use: "big.mov is 3.1 GB and Files
+accepts files up to 2 GB, so it wasn't sent." (several: "2 of these 5 files are
+too large for Files (up to 2 GB), so they weren't sent."). The notice is titled
+"4 of 5 files uploaded", with normal urgency. The whole selection is still
+refused when every item is too large, when anything else in it is refused, or
+when the destination named for other uploads refuses a file for its size. A
+copied file list follows the same rule.
+
+A selection refused before anything was sent is a rule refusal
+(`details.ruleRefusal`; [errors](../user/errors.md)): the resident records it in
+History as a muted **Selected file** or **Selected files** row whose state is
+**Didn't start**, with the reason and no Retry, and names that row in the
+refusal's `details.operationId` once it is saved. A selected file that is gone
+reads "old-invoice.pdf was moved or deleted. Select it again from where it is
+now." A gone file under a GVfs mount that has itself disappeared stays a
+failure, so the client's own network-share notice (below) still explains it.
+A file that becomes unreadable while it is copied fails the whole operation,
+naming the file.
 
 After an upgrade of the DEB or RPM, the old resident keeps running, and what
 the entry does depends on how old it is:
@@ -399,7 +423,7 @@ capture.
   as its own item, named by its file name (same names get the usual collision
   handling); symlinks are skipped. The file limit (`limits.maxFiles`, 100 by
   default, up to 10,000 in Settings → Advanced) counts the expanded files, and
-  a folder over it is refused by name.
+  a folder over it is refused by name. In zip mode a folder counts as one item.
 
 Mixed selections of files and folders follow these rules per item, in one
 upload.

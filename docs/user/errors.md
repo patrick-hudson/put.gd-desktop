@@ -429,6 +429,18 @@ For an **Upload files…** selection that means every file in it, the ones the f
 accepted included. The message names up to three ("You can upload it to Backup S3, Litterbox,
 Team WebDAV or another saved destination instead.").
 
+In a selection of several files (**Upload files…**, **Upload with put.gd** or a copied file
+list), a file over the destination's own size limit or over **Largest file** doesn't stop the
+others. It is left out, the rest upload, and the notice names it once, titled **4 of 5 files
+uploaded**: "big.mov is 3.1 GB and Files accepts files up to 2 GB, so it wasn't sent." (several:
+"2 of these 5 files are too large for Files (up to 2 GB), so they weren't sent."). History's
+note on the upload says the same. `upload.files` answers with the usual `operationId` and a
+`skipped` list, `[{path, code, message, bytes, maximumObjectBytes}]`, and the operation has
+`request.skipped`, `request.selected` and `request.leftOut`. `putgd-cli upload` exits 0 for such
+a partial batch. The whole selection is still refused when every file is too large, when any
+other problem refuses it, or when the destination named for other uploads refuses a file for its
+size ([image hosts](#uploads-an-image-host-doesnt-take)).
+
 There are two kinds of refusal. A refused **Upload files…** or **Upload with put.gd**
 selection (`upload.files`) lists each refused file in `details.files` (at most 200) as
 `[{path, code, message}]`, beside the optional `alternatives`. It keeps
@@ -527,7 +539,8 @@ refused **Upload clipboard** request leaves a row titled "Copied text", "Copied 
 "Copied files" with the state "Didn't start" and the cause ("Imgur doesn't accept copied
 text."). It isn't a failure: it has no **Retry** and no **Save diagnostics**, and while the
 image host is still saved its details offer **Choose what happens**. A refused **Upload files…**
-or **Upload with put.gd** selection leaves no row.
+or **Upload with put.gd** selection leaves the same kind of row, titled "Selected file" or
+"Selected files" ([refusals before sending](#refusals-before-sending)).
 
 For agents the codes stay the same: `destination_type_unsupported`,
 `destination_object_too_large`, `files_rejected` when the refusals differ, the
@@ -544,6 +557,39 @@ file, as data only; the notice doesn't name them. A refused
 **Upload clipboard** request also has `copied` `{kind, count}`. A split request answers with
 every part's ID in `operations`, and each part that went to the other destination has the
 History note. Follow each one with `operation.inspect`.
+
+### Refusals before sending
+
+The same calm treatment covers every upload refused before anything was sent because of what
+you chose or a limit, on any destination. It doesn't count as a failure: the title is **Upload
+didn't start**, with normal urgency, no **Save diagnostics**, no tray failure badge and nothing
+in **Failed uploads**:
+
+- **Upload clipboard** with a copied file that was moved or deleted since you copied it
+  (`source_missing`): "deleted-report.txt was moved or deleted after it was copied. Copy it
+  again from where it is now."
+- An empty clipboard, or one holding nothing put.gd uploads (`source_unsupported`), and empty
+  copied text (`source_empty`).
+- Copied text, an image or a file over a limit (`input_excessive`): the message names the
+  limit, such as **Clipboard text limit**, **Largest file** or **Files in a batch**, and where to
+  raise it (Settings → Advanced → Resource limits).
+- A file the destination's own rules refuse (`destination_object_too_large`,
+  `destination_type_unsupported`), and too little disk space to queue it
+  (`disk_space_insufficient`).
+- An **Upload files…** or **Upload with put.gd** selection refused for any of these, or for a
+  selected file that's gone: "old-invoice.pdf was moved or deleted. Select it again from where it
+  is now." A file on a network share whose connection is gone keeps the file manager entry's own
+  notice, which says to reconnect the share.
+
+A screen capture over the image size limits, a file that can't be read and anything that
+failed after the upload started are still failures.
+
+History keeps every such request as a muted row whose state is **Didn't start**, with the
+reason and no **Retry**: "Copied text", "Copied file", "Copied files" or "Copied image" for
+**Upload clipboard**, "Selected file" or "Selected files" for a selection. These rows count
+toward **All items** and the day's count like every other row. For agents the error keeps its
+code, with `details.ruleRefusal` `true` and `details.cause`; a refused selection's error also
+names its History row in `details.operationId` once that row is saved.
 
 ## Encrypted links
 
