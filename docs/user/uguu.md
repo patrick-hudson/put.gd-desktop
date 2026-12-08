@@ -47,7 +47,8 @@ refusal, `{"success":false,"errorcode":400,"description":"No input file(s)"}`, a
 is what the test looks for:
 
 - That answer: the test passes, and the destination shows **Connected**.
-- Another answer below `500` (a web page, `404`, another service's refusal): the address isn't
+- Another answer that isn't a redirect or a server error (a web page, `404`, another service's
+  refusal): the address isn't
   an Uguu install, or something in front of it changed the answer. The test fails with
   `uguu_not_detected`.
 - A server error (`5xx`): `uguu_server_error`; try again later.
@@ -66,7 +67,8 @@ put.gd posts each file to `<server>/upload.php` as `files[]`, the request Uguu's
 sends. (Uguu's documentation names `/upload`, a rewrite to the same script that some installs,
 Uguu's own Docker image among them, don't have.) The file name sent is the upload's name with
 every character other than ASCII letters, digits, `.`, `-` and `_` replaced by `_`, shortened to
-200 characters before its extension; Uguu keeps only the extension.
+at most 200 characters in all; a shortened name keeps its extension when that is at most 32
+characters after the dot. Uguu keeps only the extension.
 
 The reply must be Uguu's JSON with `"success": true` and exactly one file, whose `size`, when
 given, matches what was sent. Its `url` must be:
@@ -106,7 +108,7 @@ The message names the server and quotes Uguu's own words where it gave them:
 
 A refusal in Uguu's own JSON means nothing was stored. Without that JSON, a gateway timeout or
 failure (`408`, `502`, `504`), or any other `5xx` after the whole file was sent, says nothing
-about what was stored, so the upload is unknown. Other answers without it are refusals.
+about what was stored, so the upload is unknown. Any other answer outside `2xx` and `3xx` without it is a refusal.
 
 ## Self-signed and private certificates
 
