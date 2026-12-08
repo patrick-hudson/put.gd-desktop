@@ -197,7 +197,13 @@ struct Form {
 // a plain letter, digit, dot, dash or underscore is replaced; the extension is kept as is.
 QByteArray formFileName(const QString& name) {
     QByteArray out;
-    for (const auto c : name.left(200)) out.append(c.unicode() < 0x80 && (c.isLetterOrNumber() || c == '.' || c == '-' || c == '_') ? char(c.unicode()) : '_');
+    for (const auto c : name) out.append(c.unicode() < 0x80 && (c.isLetterOrNumber() || c == '.' || c == '-' || c == '_') ? char(c.unicode()) : '_');
+    // A long name is shortened before its extension, which decides what the server accepts.
+    if (out.size() > 200) {
+        const auto dot = out.lastIndexOf('.');
+        const auto extension = dot > 0 && out.size() - dot <= 33 ? out.mid(dot) : QByteArray();
+        out = out.left(200 - extension.size()) + extension;
+    }
     return out.isEmpty() ? QByteArray("upload") : out;
 }
 QByteArray safeMime(const QString& mime) {
@@ -274,9 +280,15 @@ private:
             return {{"status", "unknown"}};
         }
         if (r.status >= 300 && r.status < 400) {
-            // A server that moved its upload route stored nothing yet: put.gd never follows it.
-            error = {"uguu_redirected", QString("Your Uguu server at %1 answered the upload with a redirect (HTTP %2), so nothing was uploaded. Check the server address in Destinations; it may need https:// or a different path.")
+            // put.gd never follows a redirect. One that came before the whole file was sent
+            // stored nothing; one after it says nothing about what the server kept.
+            error = {"uguu_redirected", QString("Your Uguu server at %1 answered the upload with a redirect (HTTP %2). Check the server address in Destinations; it may need https:// or a different path.")
                          .arg(server()).arg(r.status), {{"requestStage", "upload"}, {"httpStatus", r.status}}};
+            if (r.reached) {
+                uncertain = true;
+                error.message += resend;
+                return {{"status", "unknown"}};
+            }
             return {{"status", "failed"}};
         }
         if (r.status < 200 || r.status >= 300) {
@@ -337,7 +349,7 @@ private:
         }
         result["reachable"] = true;
         result["httpStatus"] = r.status;
-        const bool uguu = isUguuRefusal(r.body) && r.status >= 400 && r.status < 500;
+        const bool uguu = r.status == 400 && isNoFileRefusal(r.body);
         result["uguu"] = uguu;
         if (uguu) return result;
         if (r.status >= 300 && r.status < 400) {

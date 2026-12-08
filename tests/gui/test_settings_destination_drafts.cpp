@@ -874,10 +874,10 @@ private slots:
    addMenu->popup(window.mapToGlobal(QPoint(20,20)));
    putgd::test::settle(40);
    const auto actions=addMenu->actions();
-   QVERIFY(actions.size()>=15);
+   QVERIFY(actions.size()>=16);
    const QRect firstSection=addMenu->actionGeometry(actions[0]);
    const QRect laterSection=addMenu->actionGeometry(actions[5]);
-   const QRect plainSep=addMenu->actionGeometry(actions[13]);
+   const QRect plainSep=addMenu->actionGeometry(actions[14]);
    QVERIFY2(firstSection.height()>plainSep.height(),qPrintable(QString("first %1 <= plain %2").arg(firstSection.height()).arg(plainSep.height())));
    QVERIFY2(laterSection.height()>firstSection.height(),qPrintable(QString("later %1 <= first %2").arg(laterSection.height()).arg(firstSection.height())));
    const QImage rendered=addMenu->grab().toImage().convertToFormat(QImage::Format_ARGB32);

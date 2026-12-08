@@ -86,7 +86,8 @@ private slots:
         QTest::addColumn<QString>("link");
         QTest::addColumn<bool>("accepted");
         QTest::newRow("same host") << "https://uguu.example.com" << "https://uguu.example.com/AbCdEfGh.png" << true;
-        QTest::newRow("file domain sibling") << "https://uguu.example.com" << "https://files.example.com/AbCdEfGh.png" << true;
+        QTest::newRow("sibling") << "https://uguu.example.com" << "https://files.example.com/AbCdEfGh.png" << false;
+        QTest::newRow("public suffix sibling") << "https://example.co.uk" << "https://other.co.uk/AbCdEfGh.png" << false;
         QTest::newRow("file subdomain") << "https://example.com" << "https://a.example.com/AbCdEfGh.png" << true;
         QTest::newRow("files folder") << "https://example.com" << "https://example.com/files/AbCdEfGh.png" << true;
         QTest::newRow("double extension") << "https://example.com" << "https://example.com/AbCdEfGh.tar.gz" << true;
@@ -122,6 +123,9 @@ private slots:
         QVERIFY(!acceptedLink(s, success("https://example.com/AbCdEfGh.png", 5), 5, &why).isEmpty());
         QVERIFY(acceptedLink(s, success("https://example.com/AbCdEfGh.png", 6), 5, &why).isEmpty());
         QVERIFY(why.contains("size"));
+        QVERIFY(acceptedLink(s, "{\"success\":true,\"files\":[{\"url\":\"https://example.com/AbCdEfGh.png\",\"size\":5.5}]}", 5, &why).isEmpty());
+        QVERIFY(acceptedLink(s, "{\"success\":true,\"files\":[{\"url\":\"https://example.com/AbCdEfGh.png\",\"size\":1e30}]}", 5, &why).isEmpty());
+        QVERIFY(acceptedLink(s, "{\"success\":true,\"files\":[{\"url\":\"https://example.com/AbCdEfGh.png\",\"size\":\"5\"}]}", 5, &why).isEmpty());
         QVERIFY(acceptedLink(s, "https://example.com/AbCdEfGh.png", 5, &why).isEmpty());
         QVERIFY(acceptedLink(s, "{\"success\":false,\"files\":[{\"url\":\"https://example.com/AbCdEfGh.png\"}]}", 5, &why).isEmpty());
         QVERIFY(acceptedLink(s, "{\"success\":\"true\",\"files\":[{\"url\":\"https://example.com/AbCdEfGh.png\"}]}", 5, &why).isEmpty());
@@ -135,6 +139,9 @@ private slots:
         QVERIFY(isUguuRefusal("{\"success\":false,\"errorcode\":415,\"description\":\"Filetype not allowed\"}"));
         QVERIFY(!isUguuRefusal("{\"success\":true}"));
         QVERIFY(!isUguuRefusal("<html>413</html>"));
+        QVERIFY(isNoFileRefusal("{\"success\":false,\"errorcode\":400,\"description\":\"No input file(s)\"}"));
+        QVERIFY(!isNoFileRefusal("{\"success\":false,\"errorcode\":401,\"description\":\"Unauthorized\"}"));
+        QVERIFY(!isNoFileRefusal("{\"success\":false,\"errorcode\":400,\"description\":\"Bad request\"}"));
         QCOMPARE(replyDescription("<html><title>413 Request Entity Too Large</title></html>"), QString());
         QCOMPARE(replyDescription("ERROR: (400) No input file(s)"), QString("ERROR: (400) No input file(s)"));
         QCOMPARE(replyDescription("line one\nline\ttwo"), QString("line one line two"));

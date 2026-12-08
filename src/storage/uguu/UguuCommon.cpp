@@ -3,6 +3,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
+#include <cmath>
 
 namespace putgd::uguu {
 namespace {
@@ -21,18 +22,15 @@ bool ipLiteral(const QString& host) {
     static const QRegularExpression v4(QStringLiteral("^[0-9.]+$"));
     return host.contains(':') || v4.match(host).hasMatch();
 }
-// The host a link may name: the server's own, a subdomain of it, or a sibling under its
-// parent domain when that parent still has two labels (uguu.example.com → *.example.com,
-// but uguu.se never opens all of .se). An IP address matches only itself.
+// The host a link may name: the server's own, or a subdomain of it (Uguu's FILE_DOMAIN, such as
+// files.example.com for example.com). A sibling is not: without the public suffix list a
+// name's owner can't be told apart from a registry's (example.co.uk beside other.co.uk). An IP
+// address matches only itself.
 bool linkHostAllowed(const QString& link, const QString& server) {
     if (link.isEmpty() || server.isEmpty()) return false;
     if (link == server) return true;
     if (ipLiteral(server) || ipLiteral(link)) return false;
-    if (link.endsWith('.' + server)) return true;
-    const auto dot = server.indexOf('.');
-    if (dot < 0) return false;
-    const auto parent = server.mid(dot + 1);
-    return parent.count('.') >= 1 && link.endsWith('.' + parent);
+    return link.endsWith('.' + server);
 }
 }
 
@@ -120,8 +118,11 @@ QString acceptedLink(const QJsonObject& settings, const QByteArray& reply, qint6
     const auto files = object.value("files").toArray();
     if (!object.value("files").isArray() || files.size() != 1 || !files.first().isObject()) return fail("the reply did not list exactly one file");
     const auto file = files.first().toObject();
-    if (file.contains("size") && (!file.value("size").isDouble() || qint64(file.value("size").toDouble()) != bytes))
-        return fail("the reply reported a different file size");
+    if (file.contains("size")) {
+        const auto size = file.value("size").toDouble(-1);
+        if (!file.value("size").isDouble() || size != std::floor(size) || size < 0 || size > 9e15 || qint64(size) != bytes)
+            return fail("the reply reported a different file size");
+    }
     if (!file.value("url").isString()) return fail("the reply carried no link");
     const auto text = file.value("url").toString();
     if (text.isEmpty() || text.size() > 1024) return fail("the link was empty or too long");
@@ -158,6 +159,14 @@ QString replyDescription(const QByteArray& reply, int limit) {
         out += plain ? c : QChar(' ');
     }
     return out.simplified();
+}
+
+bool isNoFileRefusal(const QByteArray& reply) {
+    const auto document = QJsonDocument::fromJson(reply);
+    if (!document.isObject()) return false;
+    const auto object = document.object();
+    return object.value("success") == QJsonValue(false) && object.value("errorcode").toInt() == 400 &&
+           object.value("description").toString().startsWith(QLatin1String("No input file"));
 }
 
 bool isUguuRefusal(const QByteArray& reply) {

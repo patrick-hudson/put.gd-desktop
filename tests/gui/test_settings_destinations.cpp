@@ -792,6 +792,10 @@ private slots:
   QVERIFY(!state["problem"].isNull());
   QVERIFY(state["plainHttpShown"].toBool());
   QCOMPARE(state["server"].toString(),QString("https://files.example.com"));
+  // Test connection doesn't quietly test the last saved address instead of the one typed.
+  state=drive({{"action","test"}});
+  QVERIFY(!state["setupRunning"].toBool());
+  QVERIFY2(state["status"].toString().contains("http://"),qPrintable(state["status"].toString()));
   state=drive({{"action","set"},{"field","allowInsecureHttp"},{"value","true"}});
   QVERIFY2(state["problem"].isNull(),qPrintable(state["problem"].toString()));
   QCOMPARE(state["server"].toString(),QString("http://192.168.1.20:8080"));

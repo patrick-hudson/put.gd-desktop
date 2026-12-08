@@ -129,6 +129,12 @@ private slots:
         QCOMPARE(uploads[0].toObject()["field"].toString(), QString("files[]"));
         QCOMPARE(uploads[0].toObject()["filename"].toString(), QString("shot_one.png"));
         QCOMPARE(uploads[0].toObject()["mime"].toString(), QString("image/png"));
+        // A long name is shortened before its extension, which decides what the server accepts.
+        const auto longName = f.upload(f.artifact(QString(250, 'n') + ".png", bytes), f.destination());
+        QCOMPARE(longName.status, QString("uploaded"));
+        const auto sentName = f.uploads()[1].toObject()["filename"].toString();
+        QVERIFY2(sentName.endsWith(".png") && sentName.size() <= 200, qPrintable(sentName));
+        QVERIFY(longName.receipt.directUrl.endsWith(".png"));
         QCOMPARE(uploads[0].toObject()["sha256"].toString(), QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex()));
         QCOMPARE(result.receipt.objectReference["url"].toString(), result.receipt.directUrl);
         // History can never delete it, and says what to do instead.
@@ -197,11 +203,13 @@ private slots:
         f.rules({{{"call", "upload"}, {"status", 502}, {"body", "<html>Bad Gateway</html>"}, {"contentType", "text/html"}}});
         result = f.upload(f.artifact("c.png", "png"), f.destination());
         QCOMPARE(result.status, QString("unknown"));
-        // A redirect is never followed: nothing was sent to its target.
-        f.rules({{{"call", "upload"}, {"status", 301}, {"body", ""}}});
+        // A redirect is never followed. Once the whole file was sent, it says nothing about what
+        // the server kept, so the upload is unknown.
+        f.rules({{{"call", "upload"}, {"status", 301}, {"body", ""}, {"store", true}}});
         result = f.upload(f.artifact("d.png", "png"), f.destination());
-        QCOMPARE(result.status, QString("failed"));
+        QCOMPARE(result.status, QString("unknown"));
         QCOMPARE(result.error.code, QString("uguu_redirected"));
+        QVERIFY(result.receipt.directUrl.isEmpty());
     }
     void anUnsetServerNeverStartsARequest() {
         UguuFixture f;
@@ -223,6 +231,10 @@ private slots:
         std::tie(result, error) = f.test(f.destination());
         QCOMPARE(error.code, QString("uguu_not_detected"));
         QCOMPARE(result["uguu"].toBool(true), false);
+        // Another service's JSON refusal is not Uguu's.
+        f.rules({{{"call", "probe"}, {"status", 401}, {"body", "{\"success\":false,\"errorcode\":401,\"description\":\"Unauthorized\"}"}, {"contentType", "application/json"}}});
+        std::tie(result, error) = f.test(f.destination());
+        QCOMPARE(error.code, QString("uguu_not_detected"));
         f.rules({{{"call", "probe"}, {"status", 301}, {"body", ""}}});
         std::tie(result, error) = f.test(f.destination());
         QCOMPARE(error.code, QString("uguu_redirected"));

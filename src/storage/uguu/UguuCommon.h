@@ -36,10 +36,9 @@ QString serverLabel(const QJsonObject& settings);
 // The link a successful upload's JSON reply carries, checked strictly. The reply must be
 // {"success":true,"files":[{"url":…}]} with exactly one file; a reported size must match
 // `bytes`. The link is https (plain http only where the server address itself may use it),
-// with no user, query or fragment, on the server's host, one of its subdomains, or a sibling
-// under the same parent domain (Uguu's FILE_DOMAIN, such as files.example.com beside
-// uguu.example.com), never on this machine unless the server is, and its path ends in one
-// stored file name. Empty when anything else; `why` then says what was wrong, in words that
+// with no user, query or fragment, on the server's host or one of its subdomains (Uguu's
+// FILE_DOMAIN, such as files.example.com for example.com), never on this machine unless the
+// server is, and its path ends in one stored file name. Empty when anything else; `why` then says what was wrong, in words that
 // hold no reply text.
 QString acceptedLink(const QJsonObject& settings, const QByteArray& reply, qint64 bytes, QString* why = nullptr);
 // What an error reply said: Uguu's JSON "description", or short plain text. HTML pages and
@@ -48,4 +47,7 @@ QString replyDescription(const QByteArray& reply, int limit = 160);
 // Whether the reply is Uguu's own JSON refusal ({"success":false,…}): the server decided
 // not to store the file, so the upload did not happen.
 bool isUguuRefusal(const QByteArray& reply);
+// Whether the reply is Uguu's answer to a request without a file: {"success":false,
+// "errorcode":400,"description":"No input file(s)"}, what Test connection looks for.
+bool isNoFileRefusal(const QByteArray& reply);
 }
