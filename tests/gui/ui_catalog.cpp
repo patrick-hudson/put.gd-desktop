@@ -1382,11 +1382,22 @@ int main(int argc,char** argv){
    if(!waitUntil([&]{return window.settings()->flushAutosave()&&window.findChild<QPushButton*>("gdriveSignIn")->isVisible();}))return 2;
    destinationScroll->verticalScrollBar()->setValue(0);if(!save("settings-gdrive"))return 2;
   }
+  // #2403: a two-choice row is its title and its explanation's own lines at the row's width, and
+  // its card gives it exactly that height. Queued layout passes may still run, so it waits.
+  const auto choicesFit=[&](std::initializer_list<const char*> names,bool report){
+   for(const char* name:names){auto* radio=window.findChild<QRadioButton*>(name);if(!radio)return false;
+    auto* row=radio->parentWidget();if(qAbs(row->height()-row->minimumHeight())>2){if(report)qCritical("%s: the row is %d px tall but needs %d px",name,row->height(),row->minimumHeight());return false;}
+    for(auto* label:row->findChildren<QLabel*>()){if(!label->wordWrap()||!label->isVisibleTo(&window))continue;
+     const auto margins=label->contentsMargins();const int text=label->fontMetrics().boundingRect(QRect(0,0,qMax(1,label->contentsRect().width()),QWIDGETSIZE_MAX),Qt::TextWordWrap,label->text()).height()+margins.top()+margins.bottom();
+     if(label->height()>text+2){if(report)qCritical("%s: \"%s\" is %d px tall for %d px of text",name,qPrintable(label->text().left(40)),label->height(),text);return false;}}}
+   return true;};
+  const auto choicesCompact=[&](std::initializer_list<const char*> names){return waitUntil([&]{return choicesFit(names,false);})||choicesFit(names,true);};
   // #2359: the Dropbox form under Cloud drives.
   {
    provider->setCurrentIndex(provider->findData("dropbox"));
    if(!waitUntil([&]{return window.settings()->flushAutosave()&&window.findChild<QPushButton*>("dropboxSignIn")->isVisible();}))return 2;
    destinationScroll->verticalScrollBar()->setValue(0);if(!save("settings-dropbox"))return 2;
+   if(!choicesCompact({"dropboxCreateShareLink","dropboxKeepPrivate"})||!save("settings-dropbox-links",scrollPose(destinationScroll,window.findChild<QWidget*>("dropboxLinksSection"),40)))return 2;
   }
   // Uguu under File servers: the Add destination menu that offers it, its disclosure and Server
   // card with Test connection (new, then a saved https address), and an http:// address kept
@@ -1415,10 +1426,11 @@ int main(int argc,char** argv){
   {
    provider->setCurrentIndex(provider->findData("catbox"));
    if(!waitUntil([&]{return window.settings()->flushAutosave()&&window.findChild<QWidget*>("catboxDisclosure")->isVisible();}))return 2;
+   if(!choicesCompact({"catboxAnonymous","catboxUseUserhash"}))return 2;
    destinationScroll->verticalScrollBar()->setValue(0);if(!save("settings-catbox"))return 2;
    auto* userhash=window.findChild<QRadioButton*>("catboxUseUserhash");if(!userhash)return 2;userhash->click();
    if(!waitUntil([&]{return window.settings()->flushAutosave()&&window.findChild<QLineEdit*>("catboxUserhash")->isVisible();}))return 2;
-   if(!save("settings-catbox-userhash",scrollPose(destinationScroll,window.findChild<QWidget*>("catboxUploadsSection"),40)))return 2;
+   if(!choicesCompact({"catboxAnonymous","catboxUseUserhash"})||!save("settings-catbox-userhash",scrollPose(destinationScroll,window.findChild<QWidget*>("catboxUploadsSection"),40)))return 2;
    if(auto* anonymous=window.findChild<QRadioButton*>("catboxAnonymous"))anonymous->click();if(!waitUntil([&]{return window.settings()->flushAutosave();}))return 2;
    provider->setCurrentIndex(provider->findData("litterbox"));
    if(!waitUntil([&]{return window.settings()->flushAutosave()&&window.findChild<QComboBox*>("litterboxExpiry")->isVisible();}))return 2;
