@@ -71,16 +71,22 @@ not held. A right-click is applied when the helper arrives. A second press of th
 hotkey is ignored. A failed or cancelled helper releases the hold, and it never
 outlasts `crosshairHoldMs` (5 s).
 
-On KDE Wayland the resident shows the crosshair the same way, before `putgd-region`
-has loaded. At a region hotkey it maps a transparent overlay surface on every output
-from its own Wayland connection (one pixel stretched over the output) and sets the
-crosshair cursor shape on it. A drag begun on it reaches the selector with its real
-coordinates, as on Hyprland. It takes no keyboard, so Escape still reaches the focused
-window until the selector maps. When the selector's surface takes the pointer, the
-surface goes away, so the selector's closing frame and the capture are unchanged. The
-same press starts `putgd-region` before the operation is accepted; the selection
-takes that process over and only then sends its bootstrap. If the press opens no
-selector (refused, or a countdown first), both stop at once.
+On KDE Wayland the resident shows the crosshair at the key press too, before
+`putgd-region` has loaded, for the hotkeys that open a live selection: region, Edit &
+upload, Copy text and Copy image (not screenshot first). It maps a transparent overlay
+surface on every output from its own Wayland connection and sets the crosshair cursor
+shape on it (`wp_cursor_shape_v1`; without it the selector alone shows the crosshair).
+With `wp_viewporter` the surface is one pixel stretched over the output; without it, an
+output-sized transparent buffer. A drag begun on it reaches the selector with its real
+coordinates, as on Hyprland, and the surface keeps that drag until the release. A
+right-click on it cancels the selection. It takes no keyboard, so until the selector
+takes the keyboard, Escape goes to the focused window and cancels nothing. Once the
+pointer has left it for another surface for 100 ms with no drag under way, as when the
+selector maps above it, the surface goes away (a leave followed by an enter on another
+output's surface is the pointer crossing outputs), so the selector's closing frame and
+the capture are unchanged. The same press starts `putgd-region` before the operation is
+accepted; the selection takes that process over and only then sends its bootstrap. If
+the press opens no selector (refused, or a countdown first), both stop at once.
 
 `UiProcessController` starts one matching `putgd-ui` window helper on demand.
 `UiApplicationController` owns the main History/Destinations/Settings window and
