@@ -777,6 +777,37 @@
   "storage.sftp_ssh.the_servers_host_key_changed": "The server's host key changed since you trusted it in put.gd. Ask your server's admin whether it was replaced. Only select Trust new key in Destinations if they confirm it.",
   "storage.sftp_ssh.your_ssh_settings_name_a": "Your SSH settings name a known_hosts file with a token put.gd can't expand, so it can't tell which keys you trust.",
   "storage.sftp_wire.the_server_sent_an_invalid": "The server sent an invalid SFTP packet length (%{length}).",
+  "storage.sftp_worker_main.bad_message": "bad message",
+  "storage.sftp_worker_main.cancelled_before_the_upload_started": "Cancelled before the upload started.",
+  "storage.sftp_worker_main.couldnt_determine_the_server_path": "Couldn't determine the server path for this upload. Check the server before retrying.",
+  "storage.sftp_worker_main.couldnt_find_the_known_hosts": "Couldn't find the known_hosts entry that verified this server, so the upload didn't start.",
+  "storage.sftp_worker_main.deleted_the_test_file": "Deleted the test file",
+  "storage.sftp_worker_main.end_of_file": "end of file",
+  "storage.sftp_worker_main.failure": "failure",
+  "storage.sftp_worker_main.give_the_fingerprint_exactly_as": "Give the fingerprint exactly as put.gd showed it, such as ED25519 SHA256:….",
+  "storage.sftp_worker_main.no_link_address_is_set": "No Link address is set, so uploads give no link",
+  "storage.sftp_worker_main.no_such_file": "no such file",
+  "storage.sftp_worker_main.not_supported": "not supported",
+  "storage.sftp_worker_main.permission_denied": "permission denied",
+  "storage.sftp_worker_main.put_gd_couldnt_prepare_the": "put.gd couldn't prepare the recorded host key for this check",
+  "storage.sftp_worker_main.reached_the_server": "Reached the server",
+  "storage.sftp_worker_main.servers_hostkeyalias_isnt_one_literal": "This server's HostKeyAlias isn't one literal host name, so put.gd can't trust a key for it.",
+  "storage.sftp_worker_main.signed_in": "Signed in",
+  "storage.sftp_worker_main.test_upload_link_passed_connected": "Test upload and link passed: connected, signed in, uploaded a test file, opened its link and deleted it.",
+  "storage.sftp_worker_main.test_upload_passed_connected_in": "Test upload passed: connected, signed in, uploaded and deleted a test file. Uploads give no link without a Link address.",
+  "storage.sftp_worker_main.the_file_changed_it_was": "The file changed while it was uploading",
+  "storage.sftp_worker_main.the_folder_to_create_doesnt": "The folder to create doesn't match what the last test checked. Select Test upload or Test upload and link again.",
+  "storage.sftp_worker_main.the_host_key_matches": "The host key matches",
+  "storage.sftp_worker_main.the_host_key_matches_a": "The host key matches a trusted one",
+  "storage.sftp_worker_main.the_server_didnt_report_the_2": "The server didn't report the size, timestamp, and owner of the test file, which put.gd needs to verify uploads before deleting them.",
+  "storage.sftp_worker_main.the_servers_login_folder_path": "The server's login folder path isn't valid UTF-8, so put.gd can't resolve a relative path. Enter a full path in Folder on server.",
+  "storage.sftp_worker_main.the_temporary_upload_file_is": "The temporary upload file is unreadable or has changed, so the upload didn't start. Capture or select the file again.",
+  "storage.sftp_worker_main.the_test_file_was_already": "The test file was already gone when put.gd went to delete it",
+  "storage.sftp_worker_main.touch_your_security_key": "Touch your security key",
+  "storage.sftp_worker_main.unknown_worker_method": "Unknown worker method",
+  "storage.sftp_worker_main.uploads_record_doesnt_name_the": "This upload's record doesn't name the host key its server was verified by",
+  "storage.sftp_worker_main.uploads_record_is_missing_the": "This upload's record is missing the details put.gd needs to verify the file on the server.",
+  "storage.sftp_worker_main.your_ssh_settings_turn_known": "Your SSH settings turn known_hosts files off for this server (UserKnownHostsFile none), so put.gd can't keep a key for it.",
   "storage.transport.connection_refused": "connection refused",
   "storage.transport.could_connect_in_time": "could not connect in time",
   "storage.transport.could_connect_within_the_connect": "could not connect within the connect timeout",
@@ -8949,6 +8980,310 @@
    "qt": {
     "length": "%1"
    }
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "Cancelled",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp.cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "Cancelled before the upload started.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.sftp_worker_main.cancelled_before_the_upload_started",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "Cancelled before the upload started.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.sftp_worker_main.cancelled_before_the_upload_started",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "Couldn't determine the server path for this upload. Check the server before retrying.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_worker_main.couldnt_determine_the_server_path",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "Couldn't find the known_hosts entry that verified this server, so the upload didn't start.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_worker_main.couldnt_find_the_known_hosts",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "Couldn't save progress for this request in time. Try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.couldnt_save_progress_request_in",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "Couldn't save progress for this request.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.couldnt_save_progress_request",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "Deleted the test file",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_worker_main.deleted_the_test_file",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "Give the fingerprint exactly as put.gd showed it, such as ED25519 SHA256:….",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_worker_main.give_the_fingerprint_exactly_as",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "Invalid worker request",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.invalid_worker_request",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "No Link address is set, so uploads give no link",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_worker_main.no_link_address_is_set",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "Reached the server",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_worker_main.reached_the_server",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "Request was cancelled.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.request_was_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "SFTP uploads can't replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp.sftp_uploads_cant_replace_an",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "Signed in",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_worker_main.signed_in",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "Test upload and link passed: connected, signed in, uploaded a test file, opened its link and deleted it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_worker_main.test_upload_link_passed_connected",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "Test upload passed: connected, signed in, uploaded and deleted a test file. Uploads give no link without a Link address.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_worker_main.test_upload_passed_connected_in",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "The file changed while it was uploading",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_worker_main.the_file_changed_it_was",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "The folder to create doesn't match what the last test checked. Select Test upload or Test upload and link again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_worker_main.the_folder_to_create_doesnt",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "The host key matches",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_worker_main.the_host_key_matches",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "The host key matches a trusted one",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_worker_main.the_host_key_matches_a",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "The server didn't report the size, timestamp, and owner of the test file, which put.gd needs to verify uploads before deleting them.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_worker_main.the_server_didnt_report_the_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "The server's login folder path isn't valid UTF-8, so put.gd can't resolve a relative path. Enter a full path in Folder on server.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_worker_main.the_servers_login_folder_path",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "The temporary upload file is unreadable or has changed, so the upload didn't start. Capture or select the file again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_worker_main.the_temporary_upload_file_is",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "The test file was already gone when put.gd went to delete it",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_worker_main.the_test_file_was_already",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "This server's HostKeyAlias isn't one literal host name, so put.gd can't trust a key for it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_worker_main.servers_hostkeyalias_isnt_one_literal",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "This upload's record doesn't name the host key its server was verified by",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_worker_main.uploads_record_doesnt_name_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "This upload's record is missing the details put.gd needs to verify the file on the server.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_worker_main.uploads_record_is_missing_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "Touch your security key",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_worker_main.touch_your_security_key",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "Unknown worker method",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_worker_main.unknown_worker_method",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "Your SSH settings turn known_hosts files off for this server (UserKnownHostsFile none), so put.gd can't keep a key for it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_worker_main.your_ssh_settings_turn_known",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "bad message",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_worker_main.bad_message",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "end of file",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_worker_main.end_of_file",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "failure",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_worker_main.failure",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "no such file",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_worker_main.no_such_file",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "not supported",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_worker_main.not_supported",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "permission denied",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_worker_main.permission_denied",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/sftp/SftpWorkerMain.cpp",
+   "text": "put.gd couldn't prepare the recorded host key for this check",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.sftp_worker_main.put_gd_couldnt_prepare_the",
+   "qt": {}
   },
   {
    "file": "src/storage/uguu/UguuCommon.cpp",

@@ -5408,3 +5408,383 @@ context = "Message text from src/storage/sftp/SftpSsh.cpp."
 [storage.sftp_ssh.your_ssh_settings_name_a]
 text = "Your SSH settings name a known_hosts file with a token put.gd can't expand, so it can't tell which keys you trust."
 context = "Message text from src/storage/sftp/SftpSsh.cpp."
+
+[storage.sftp_worker_main.askpass_failed]
+text = "put.gd couldn't prepare its password prompt: %{why}"
+params = {why = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.ssh_start_failed]
+text = "put.gd couldn't start ssh: %{why}"
+params = {why = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.host_key_shown]
+text = "The server's host key is %{fingerprint}. Select Trust key only if it matches the key your server's admin gave you."
+params = {fingerprint = "code"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.host_key_changed]
+text = "The server's host key changed since you trusted it in put.gd (was %{previous}, now %{fingerprint}). Select Trust new key only if your server's admin confirms it was replaced."
+params = {previous = "code", fingerprint = "code"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.host_key_changed_unrecorded]
+text = "The server's host key changed since you trusted it in put.gd (was not recorded, now %{fingerprint}). Select Trust new key only if your server's admin confirms it was replaced."
+params = {fingerprint = "code"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.denied_open]
+text = "The server denied permission to open %{path}. Check that %{user} has write access there."
+params = {path = "string", user = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.denied_check]
+text = "The server denied permission to check %{path}. Check that %{user} has write access there."
+params = {path = "string", user = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.denied_create]
+text = "The server denied permission to create %{path}. Check that %{user} has write access there."
+params = {path = "string", user = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.denied_write]
+text = "The server denied permission to write %{path}. Check that %{user} has write access there."
+params = {path = "string", user = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.denied_save]
+text = "The server denied permission to save %{path}. Check that %{user} has write access there."
+params = {path = "string", user = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.denied_delete]
+text = "The server denied permission to delete %{path}. Check that %{user} has write access there."
+params = {path = "string", user = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.denied_create_the_folder]
+text = "The server denied permission to create the folder %{path}. Check that %{user} has write access there."
+params = {path = "string", user = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.refused_open]
+text = "The server refused to open %{path} (%{status})."
+params = {path = "string", status = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.refused_check]
+text = "The server refused to check %{path} (%{status})."
+params = {path = "string", status = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.refused_create]
+text = "The server refused to create %{path} (%{status})."
+params = {path = "string", status = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.refused_write]
+text = "The server refused to write %{path} (%{status})."
+params = {path = "string", status = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.refused_save]
+text = "The server refused to save %{path} (%{status})."
+params = {path = "string", status = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.refused_delete]
+text = "The server refused to delete %{path} (%{status})."
+params = {path = "string", status = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.refused_create_the_folder]
+text = "The server refused to create the folder %{path} (%{status})."
+params = {path = "string", status = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.folder_missing]
+text = "The folder %{path} doesn't exist on the server."
+params = {path = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.disk_full]
+text = "The server has no room for this file in %{folder} (%{free} free)."
+params = {folder = "string", free = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.folder_missing_create]
+text = "The folder %{path} doesn't exist on the server. Create it on the server, or select Create folder in Destinations."
+params = {path = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.path_not_utf8]
+text = "The server's path for %{path} isn't valid UTF-8, so put.gd can't use it. Enter a Folder on server with a UTF-8 name."
+params = {path = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.not_folder]
+text = "%{path} on the server isn't a folder. Enter a different Folder on server."
+params = {path = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.host_key_known]
+text = "Your own known_hosts already has a key for %{token}, and put.gd uses it. If the server's key changed, remove the old one with ssh-keygen -R %{token} and test again."
+params = {token = "code"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.host_key_other_name]
+text = "ssh recorded the host key under a different name than %{token}. put.gd only trusts a key for that exact name."
+params = {token = "code"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.host_key_not_expected]
+text = "The server now shows the host key %{fingerprint} instead of %{expected}, so nothing was trusted. Test again and compare the new key."
+params = {fingerprint = "code", expected = "code"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.created_no_answer]
+text = "put.gd created %{path}, but the server stopped responding. Check the file on the server."
+params = {path = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.cancelled_partial_removed]
+text = "Cancelled. The partial file was removed from the server."
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.cancelled_partial_gone]
+text = "Cancelled. The partial file was already gone from the server."
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.changed_partial_removed]
+text = "The file changed while uploading. The partial file was removed from the server."
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.changed_partial_gone]
+text = "The file changed while uploading. The partial file was already gone from the server."
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.cancelled_partial_unconfirmed]
+text = "Cancelled, and put.gd couldn't confirm whether the partial file %{path} was removed. Check the server."
+params = {path = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.changed_partial_unconfirmed]
+text = "The file changed while uploading, and put.gd couldn't confirm whether the partial file %{path} was removed. Check the server."
+params = {path = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.partial_unconfirmed]
+text = "Couldn't confirm whether the partial file %{path} was removed. Check the server."
+params = {path = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.no_attributes]
+text = "The server didn't report the size, timestamp, and owner of %{path}, which put.gd needs to verify it before deleting later."
+params = {path = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.changed_while_saved]
+text = "The file at %{path} changed while it was being saved, so put.gd couldn't confirm the upload. Check the file on the server."
+params = {path = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.server_changed]
+text = "This file was uploaded to %{host} (port %{port}) as %{user}, but this destination now connects to a different server or user. put.gd won't check or delete it there."
+params = {host = "string", port = "int", user = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.read_back_refused]
+text = "The server didn't allow reading %{path} back to verify it."
+params = {path = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.reconcile_unconfirmed]
+text = "Couldn't confirm whether %{path} is this upload. Check the file on the server."
+params = {path = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.step_reached]
+text = "Reached %{address}"
+params = {address = "code"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.the_host_key_matches_a]
+text = "The host key matches a trusted one"
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.step_host_key]
+text = "The host key %{fingerprint} matches a trusted one"
+params = {fingerprint = "code"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.step_signed_in_as]
+text = "Signed in as %{user}"
+params = {user = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.step_folder]
+text = "%{path} is a folder"
+params = {path = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.test_changed_while_saved]
+text = "The test file at %{path} changed while it was being saved, so put.gd left it alone. Check the file on the server."
+params = {path = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.step_uploaded]
+text = "Uploaded a %{size} test file as %{location}"
+params = {size = "string", location = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.step_link_same]
+text = "%{link} returned the same bytes"
+params = {link = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.link_mismatch]
+text = "The upload worked, but %{link} returned different content. Check that Link address serves Folder on server."
+params = {link = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.link_status]
+text = "The upload worked, but %{link} didn't open (HTTP %{status}). Check Link address."
+params = {link = "string", status = "int"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.link_failed]
+text = "The upload worked, but %{link} didn't open (%{reason}). Check Link address."
+params = {link = "string", reason = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.test_delete_unconfirmed]
+text = "Couldn't confirm that the test file %{path} was deleted. Check it on the server."
+params = {path = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.test_file_left]
+text = "The test file %{path} may still be on the server. Delete it there."
+params = {path = "string"}
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.bad_message]
+text = "bad message"
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.cancelled_before_the_upload_started]
+text = "Cancelled before the upload started."
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.couldnt_determine_the_server_path]
+text = "Couldn't determine the server path for this upload. Check the server before retrying."
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.couldnt_find_the_known_hosts]
+text = "Couldn't find the known_hosts entry that verified this server, so the upload didn't start."
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.deleted_the_test_file]
+text = "Deleted the test file"
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.end_of_file]
+text = "end of file"
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.failure]
+text = "failure"
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.give_the_fingerprint_exactly_as]
+text = "Give the fingerprint exactly as put.gd showed it, such as ED25519 SHA256:…."
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.no_link_address_is_set]
+text = "No Link address is set, so uploads give no link"
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.no_such_file]
+text = "no such file"
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.not_supported]
+text = "not supported"
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.permission_denied]
+text = "permission denied"
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.put_gd_couldnt_prepare_the]
+text = "put.gd couldn't prepare the recorded host key for this check"
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.reached_the_server]
+text = "Reached the server"
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.servers_hostkeyalias_isnt_one_literal]
+text = "This server's HostKeyAlias isn't one literal host name, so put.gd can't trust a key for it."
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.signed_in]
+text = "Signed in"
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.test_upload_link_passed_connected]
+text = "Test upload and link passed: connected, signed in, uploaded a test file, opened its link and deleted it."
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.test_upload_passed_connected_in]
+text = "Test upload passed: connected, signed in, uploaded and deleted a test file. Uploads give no link without a Link address."
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.the_file_changed_it_was]
+text = "The file changed while it was uploading"
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.the_folder_to_create_doesnt]
+text = "The folder to create doesn't match what the last test checked. Select Test upload or Test upload and link again."
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.the_host_key_matches]
+text = "The host key matches"
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.the_server_didnt_report_the_2]
+text = "The server didn't report the size, timestamp, and owner of the test file, which put.gd needs to verify uploads before deleting them."
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.the_servers_login_folder_path]
+text = "The server's login folder path isn't valid UTF-8, so put.gd can't resolve a relative path. Enter a full path in Folder on server."
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.the_temporary_upload_file_is]
+text = "The temporary upload file is unreadable or has changed, so the upload didn't start. Capture or select the file again."
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.the_test_file_was_already]
+text = "The test file was already gone when put.gd went to delete it"
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.touch_your_security_key]
+text = "Touch your security key"
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.unknown_worker_method]
+text = "Unknown worker method"
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.uploads_record_doesnt_name_the]
+text = "This upload's record doesn't name the host key its server was verified by"
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.uploads_record_is_missing_the]
+text = "This upload's record is missing the details put.gd needs to verify the file on the server."
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."
+
+[storage.sftp_worker_main.your_ssh_settings_turn_known]
+text = "Your SSH settings turn known_hosts files off for this server (UserKnownHostsFile none), so put.gd can't keep a key for it."
+context = "Message text from src/storage/sftp/SftpWorkerMain.cpp."

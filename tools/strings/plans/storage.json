@@ -13580,116 +13580,6 @@
    "refuse": "hand: rewritten by hand as whole entries"
   },
   {
-   "id": "storage.common.couldnt_save_progress_request_in",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 97,
-   "text": "Couldn't save progress for this request in time. Try again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't save progress for this request in time. Try again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.request_was_cancelled",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 99,
-   "text": "Request was cancelled.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Request was cancelled.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.couldnt_save_progress_request",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 104,
-   "text": "Couldn't save progress for this request.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't save progress for this request.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_worker_main.end_of_file",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 124,
-   "text": "end of file",
-   "occurrence": 1,
-   "category": "message",
-   "english": "end of file",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_worker_main.no_such_file",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 125,
-   "text": "no such file",
-   "occurrence": 1,
-   "category": "message",
-   "english": "no such file",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_worker_main.permission_denied",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 126,
-   "text": "permission denied",
-   "occurrence": 1,
-   "category": "message",
-   "english": "permission denied",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_worker_main.bad_message",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 127,
-   "text": "bad message",
-   "occurrence": 1,
-   "category": "message",
-   "english": "bad message",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_worker_main.supported",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 128,
-   "text": "not supported",
-   "occurrence": 1,
-   "category": "message",
-   "english": "not supported",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_worker_main.failure",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 129,
-   "text": "failure",
-   "occurrence": 1,
-   "category": "message",
-   "english": "failure",
-   "params": [],
-   "flags": [
-    "council"
-   ],
-   "count": 1
-  },
-  {
    "id": "storage.sftp_worker_main.createfolder",
    "file": "src/storage/sftp/SftpWorkerMain.cpp",
    "line": 201,
@@ -13702,56 +13592,8 @@
     "council",
     "latin1 wrapper"
    ],
-   "refuse": "compared: code reads its own text",
+   "refuse": "literal: method, phase, extension or error code name, an identifier",
    "count": 2
-  },
-  {
-   "id": "storage.sftp_worker_main.unknown_worker_method",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 203,
-   "text": "Unknown worker method",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Unknown worker method",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_worker_main.cancelled_before_the_upload_started",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 239,
-   "text": "Cancelled before the upload started.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Cancelled before the upload started.",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.sftp_worker_main.put_gd_couldnt_prepare_the",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 269,
-   "text": "put.gd couldn't prepare the recorded host key for this check",
-   "occurrence": 1,
-   "category": "message",
-   "english": "put.gd couldn't prepare the recorded host key for this check",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_worker_main.touch_your_security_key",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 282,
-   "text": "Touch your security key",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Touch your security key",
-   "params": [],
-   "flags": [],
-   "count": 1
   },
   {
    "id": "storage.sftp_worker_main.put_gd_couldnt_prepare_its",
@@ -13765,7 +13607,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13780,7 +13622,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13795,7 +13637,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13810,7 +13652,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13825,7 +13667,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13840,7 +13682,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13855,7 +13697,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13870,19 +13712,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_worker_main.couldnt_find_the_known_hosts",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 328,
-   "text": "Couldn't find the known_hosts entry that verified this server, so the upload didn't start.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't find the known_hosts entry that verified this server, so the upload didn't start.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13897,7 +13727,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13912,7 +13742,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 3
   },
   {
@@ -13927,7 +13757,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13942,7 +13772,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13957,7 +13787,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13973,7 +13803,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13988,7 +13818,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14003,7 +13833,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14018,7 +13848,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 2
   },
   {
@@ -14033,7 +13863,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 3
   },
   {
@@ -14048,7 +13878,8 @@
    "flags": [
     "council"
    ],
-   "count": 3
+   "count": 3,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.sftp_worker_main.isnt_valid_utf_8_so",
@@ -14062,7 +13893,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14077,7 +13908,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14092,7 +13923,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 2
   },
   {
@@ -14107,7 +13938,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 3
   },
   {
@@ -14122,7 +13953,8 @@
    "flags": [
     "council"
    ],
-   "count": 3
+   "count": 3,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.sftp_worker_main.on_the_server_isnt_a",
@@ -14136,44 +13968,8 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 2
-  },
-  {
-   "id": "storage.sftp_worker_main.give_the_fingerprint_exactly_as",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 427,
-   "text": "Give the fingerprint exactly as put.gd showed it, such as ED25519 SHA256:….",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Give the fingerprint exactly as put.gd showed it, such as ED25519 SHA256:….",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_worker_main.your_ssh_settings_turn_known",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 434,
-   "text": "Your SSH settings turn known_hosts files off for this server (UserKnownHostsFile none), so put.gd can't keep a key for it.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Your SSH settings turn known_hosts files off for this server (UserKnownHostsFile none), so put.gd can't keep a key for it.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_worker_main.servers_hostkeyalias_isnt_one_literal",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 439,
-   "text": "This server's HostKeyAlias isn't one literal host name, so put.gd can't trust a key for it.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This server's HostKeyAlias isn't one literal host name, so put.gd can't trust a key for it.",
-   "params": [],
-   "flags": [],
-   "count": 1
   },
   {
    "id": "storage.sftp_worker_main.test_again",
@@ -14187,7 +13983,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14202,7 +13998,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14217,7 +14013,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14232,7 +14028,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14247,7 +14043,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14262,7 +14058,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14277,7 +14073,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14292,7 +14088,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14307,31 +14103,8 @@
    "flags": [
     "council"
    ],
-   "count": 3
-  },
-  {
-   "id": "storage.sftp.sftp_uploads_cant_replace_an",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 536,
-   "text": "SFTP uploads can't replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "SFTP uploads can't replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_worker_main.the_temporary_upload_file_is",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 540,
-   "text": "The temporary upload file is unreadable or has changed, so the upload didn't start. Capture or select the file again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The temporary upload file is unreadable or has changed, so the upload didn't start. Capture or select the file again.",
-   "params": [],
-   "flags": [],
-   "count": 1
+   "count": 3,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.sftp_worker_main.opening",
@@ -14345,19 +14118,8 @@
    "flags": [
     "council"
    ],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_worker_main.cancelled_before_the_upload_started",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 558,
-   "text": "Cancelled before the upload started.",
-   "occurrence": 2,
-   "category": "message",
-   "english": "Cancelled before the upload started.",
-   "params": [],
-   "flags": [],
-   "count": 2
+   "count": 1,
+   "refuse": "literal: method, phase, extension or error code name, an identifier"
   },
   {
    "id": "storage.sftp_worker_main.but_the_server_stopped_responding",
@@ -14371,7 +14133,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14387,7 +14149,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14402,7 +14164,8 @@
    "flags": [
     "council"
    ],
-   "count": 2
+   "count": 2,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.sftp_worker_main.the_partial_file_was_already",
@@ -14414,7 +14177,8 @@
    "english": "The partial file was already gone from the server.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.sftp_worker_main.the_partial_file_was_removed",
@@ -14426,7 +14190,8 @@
    "english": "The partial file was removed from the server.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.sftp_worker_main.cancelled",
@@ -14441,7 +14206,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14456,7 +14221,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14471,7 +14236,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 3
   },
   {
@@ -14486,7 +14251,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14501,7 +14266,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 3
   },
   {
@@ -14516,7 +14281,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14531,7 +14296,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14546,22 +14311,8 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 3
-  },
-  {
-   "id": "storage.sftp.cancelled",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 611,
-   "text": "Cancelled",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Cancelled",
-   "params": [],
-   "flags": [
-    "council"
-   ],
-   "count": 1
   },
   {
    "id": "storage.sftp_worker_main.write",
@@ -14575,19 +14326,8 @@
    "flags": [
     "council"
    ],
-   "count": 2
-  },
-  {
-   "id": "storage.sftp_worker_main.the_file_changed_it_was",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 623,
-   "text": "The file changed while it was uploading",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The file changed while it was uploading",
-   "params": [],
-   "flags": [],
-   "count": 1
+   "count": 2,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.sftp_worker_main.fsync_openssh_com",
@@ -14601,7 +14341,8 @@
    "flags": [
     "council"
    ],
-   "count": 2
+   "count": 2,
+   "refuse": "literal: method, phase, extension or error code name, an identifier"
   },
   {
    "id": "storage.sftp_worker_main.save",
@@ -14615,7 +14356,8 @@
    "flags": [
     "council"
    ],
-   "count": 4
+   "count": 4,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.sftp_worker_main.which_put_gd_needs_to",
@@ -14629,7 +14371,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14644,7 +14386,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14659,7 +14401,8 @@
    "flags": [
     "council"
    ],
-   "count": 4
+   "count": 4,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.sftp_worker_main.changed_it_was_being_saved",
@@ -14674,7 +14417,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14689,19 +14432,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_worker_main.uploads_record_doesnt_name_the",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 685,
-   "text": "This upload's record doesn't name the host key its server was verified by",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This upload's record doesn't name the host key its server was verified by",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14716,7 +14447,8 @@
    "flags": [
     "council"
    ],
-   "count": 2
+   "count": 2,
+   "refuse": "literal: method, phase, extension or error code name, an identifier"
   },
   {
    "id": "storage.sftp_worker_main.port",
@@ -14731,7 +14463,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14746,7 +14478,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14761,7 +14493,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14777,19 +14509,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_worker_main.uploads_record_is_missing_the",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 708,
-   "text": "This upload's record is missing the details put.gd needs to verify the file on the server.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This upload's record is missing the details put.gd needs to verify the file on the server.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14804,7 +14524,8 @@
    "flags": [
     "council"
    ],
-   "count": 2
+   "count": 2,
+   "refuse": "literal: method, phase, extension or error code name, an identifier"
   },
   {
    "id": "storage.sftp_worker_main.check",
@@ -14818,7 +14539,8 @@
    "flags": [
     "council"
    ],
-   "count": 3
+   "count": 3,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.sftp_worker_main.back_to_verify_it",
@@ -14832,7 +14554,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14847,19 +14569,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_worker_main.couldnt_determine_the_server_path",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 736,
-   "text": "Couldn't determine the server path for this upload. Check the server before retrying.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't determine the server path for this upload. Check the server before retrying.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14874,7 +14584,8 @@
    "flags": [
     "council"
    ],
-   "count": 3
+   "count": 3,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.sftp_worker_main.is_upload_check_the_file",
@@ -14888,7 +14599,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14903,7 +14614,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -14918,33 +14629,8 @@
    "flags": [
     "council"
    ],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_worker_main.the_servers_login_folder_path",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 797,
-   "text": "The server's login folder path isn't valid UTF-8, so put.gd can't resolve a relative path. Enter a full path in Folder on server.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server's login folder path isn't valid UTF-8, so put.gd can't resolve a relative path. Enter a full path in Folder on server.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_worker_main.the_folder_to_create_doesnt",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 803,
-   "text": "The folder to create doesn't match what the last test checked. Select Test upload or Test upload and link again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The folder to create doesn't match what the last test checked. Select Test upload or Test upload and link again.",
-   "params": [],
-   "flags": [
-    "council"
-   ],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.sftp_worker_main.on_the_server_isnt_a",
@@ -14958,7 +14644,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 2
   },
   {
@@ -14973,7 +14659,8 @@
    "flags": [
     "council"
    ],
-   "count": 3
+   "count": 3,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.sftp_worker_main.create_the_folder",
@@ -14987,43 +14674,8 @@
    "flags": [
     "council"
    ],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_worker_main.reached_the_server",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 858,
-   "text": "Reached the server",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Reached the server",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_worker_main.the_host_key_matches",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 859,
-   "text": "The host key matches",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The host key matches",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_worker_main.in",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 860,
-   "text": "Signed in",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Signed in",
-   "params": [],
-   "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.sftp_worker_main.reached",
@@ -15038,7 +14690,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -15053,7 +14705,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -15068,7 +14720,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -15081,7 +14733,8 @@
    "english": "The host key matches a trusted one",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.sftp_worker_main.in_as",
@@ -15095,7 +14748,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -15110,7 +14763,8 @@
    "flags": [
     "council"
    ],
-   "count": 2
+   "count": 2,
+   "refuse": "literal: method, phase, extension or error code name, an identifier"
   },
   {
    "id": "storage.sftp_worker_main.is_a_folder",
@@ -15124,7 +14778,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -15139,7 +14793,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); a context that needs a constant or a char string (constexpr, const char*, QByteArray); glued: starts or ends with whitespace",
+   "refuse": "literal: test file content, not shown as text",
    "count": 1
   },
   {
@@ -15154,7 +14808,8 @@
    "flags": [
     "council"
    ],
-   "count": 2
+   "count": 2,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.sftp_worker_main.write",
@@ -15168,7 +14823,8 @@
    "flags": [
     "council"
    ],
-   "count": 2
+   "count": 2,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.sftp_worker_main.fsync_openssh_com",
@@ -15182,7 +14838,8 @@
    "flags": [
     "council"
    ],
-   "count": 2
+   "count": 2,
+   "refuse": "literal: method, phase, extension or error code name, an identifier"
   },
   {
    "id": "storage.sftp_worker_main.save",
@@ -15196,19 +14853,8 @@
    "flags": [
     "council"
    ],
-   "count": 4
-  },
-  {
-   "id": "storage.sftp_worker_main.the_server_didnt_report_the_2",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 925,
-   "text": "The server didn't report the size, timestamp, and owner of the test file, which put.gd needs to verify uploads before deleting them.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server didn't report the size, timestamp, and owner of the test file, which put.gd needs to verify uploads before deleting them.",
-   "params": [],
-   "flags": [],
-   "count": 1
+   "count": 4,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.sftp_worker_main.save",
@@ -15222,7 +14868,8 @@
    "flags": [
     "council"
    ],
-   "count": 4
+   "count": 4,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.sftp_worker_main.changed_it_was_being_saved_2",
@@ -15236,7 +14883,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -15251,7 +14898,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -15266,7 +14913,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -15281,19 +14928,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_worker_main.no_link_address_is_set",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 948,
-   "text": "No Link address is set, so uploads give no link",
-   "occurrence": 1,
-   "category": "message",
-   "english": "No Link address is set, so uploads give no link",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -15308,7 +14943,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -15323,7 +14958,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -15338,7 +14973,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 2
   },
   {
@@ -15353,7 +14988,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -15368,7 +15003,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 2
   },
   {
@@ -15383,7 +15018,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -15399,31 +15034,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_worker_main.deleted_the_test_file",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 975,
-   "text": "Deleted the test file",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Deleted the test file",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_worker_main.the_test_file_was_already",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 976,
-   "text": "The test file was already gone when put.gd went to delete it",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The test file was already gone when put.gd went to delete it",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -15438,7 +15049,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -15453,7 +15064,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -15468,7 +15079,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -15483,43 +15094,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_worker_main.test_upload_passed_connected_in",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 982,
-   "text": "Test upload passed: connected, signed in, uploaded and deleted a test file. Uploads give no link without a Link address.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Test upload passed: connected, signed in, uploaded and deleted a test file. Uploads give no link without a Link address.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.sftp_worker_main.test_upload_link_passed_connected",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 983,
-   "text": "Test upload and link passed: connected, signed in, uploaded a test file, opened its link and deleted it.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Test upload and link passed: connected, signed in, uploaded a test file, opened its link and deleted it.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.invalid_worker_request",
-   "file": "src/storage/sftp/SftpWorkerMain.cpp",
-   "line": 1020,
-   "text": "Invalid worker request",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Invalid worker request",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
