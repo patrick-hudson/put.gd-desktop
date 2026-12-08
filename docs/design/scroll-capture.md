@@ -192,14 +192,30 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   ([#1538](https://github.com/patrick-hudson/put.gd-desktop/issues/1538)). A cell is
   written when two frames show it moved by the page's step, unless more than half of its
   block's textured cells did not; a textured cell that looks the same where it was and a
-  step away counts only if it matches within a tighter tolerance (a table of equal rows). A flat cell (white
+  step away counts only if it matches within a tighter tolerance (a table of equal rows),
+  and is written only when the rows right above and below it moved by the step too: the
+  first row of a plain bar under the page has texture wherever the page's row above it
+  is another colour, is where it was, and looks like the bar's own rows a step below.
+  A flat cell (white
   space, a banner's flat inside) proves nothing either way: the frames vote on its colour,
   and the leading colour is used where nothing better was written; the first or last
   screen's copy fills a cell nothing was written for only while the lead of its vote is
-  below three. Outside the part of the
+  below three. Two votes are for one colour when the cells are as bright (within two
+  levels) and their middle pixels are the same colour (within two levels a channel): in
+  a dark window a title bar, a side pane and the desktop beside the window are about as
+  bright as the page in other colours. Outside the part of the
   screen that shows the page, in a screen column where something is held back, only the
   page's own background colour can start or take over a cell's lead, written flat except in the cell right beside that
-  part (the page's own edge). A cell seen in one
+  part (the page's own edge). The rows of the screen that never change while the page
+  moves (a title bar, an input bar, the desktop along the region's edge: block rows in
+  which no two cells ever differed from the placed frame before) are outside that part
+  too, and there the page's own background is a colour, not a brightness: the first
+  screen's commonest colour, or one behind an eighth or more of the text that moved, in
+  most of the cell's pixels. The side margins are left out of this rule: a scroll bar's
+  track is not the page's colour, and its votes from the rows under a header that stays
+  are what outweighs the thumb, which passes each row of the page once. Those
+  never-changing rows are also kept whole from the topmost frame (above the page) and
+  the bottommost (under it), and fill what no vote settled at the image's two ends. A cell seen in one
   frame only is written where the screen shows the page there: a stretch of a screen
   column with nothing held back in it (between stuck parts or the frame's edges) where the
   page moved within the last 8 placed frames. When the capture ends, the last placed
@@ -316,6 +332,15 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     8-pixel column it shares with the page. Each pixel column there, from the pane
     outwards, is drawn with the pane while no pixel of it changed in any placed frame and
     it does not repeat in that way.
+  - **The page's pixels in that column.** The cell is held back with the pane in every
+    frame, so no frame writes the page's few pixels in it. Where no frame wrote the cell
+    in nine rows of ten, they are drawn from the topmost frame (what is above the page,
+    and the page on the first screen) and the bottommost (the page on the last screen
+    and what is under it), and between those they continue the page's pixel beside them:
+    its background, a band or a rule across it. Only where the pane's own edge pixel
+    column is not the page's colour in most rows (a border, the pane's ground; an empty
+    margin that runs on into the text's first column is the page's), and not in the side
+    margins, where what is static is a scroll bar's track.
 - A pinned part that starts to move is still that part: a side column that lets go where
   its own column ends is followed, also while it slides under a header, and drawn once.
   A bar a third of the frame wide or more and a third of its height or less is held back
@@ -673,18 +698,22 @@ A positive `foundAgain` adds a History note and, when there is no other warning,
   compare. On a news article in Chrome (Plasma 6.8.2) it skipped most frames, and the banner's
   colour was drawn in strips through the image while the capture ended `done`. Read
   `framesSkipped`: a capture that skipped many frames needs a look.
-- **Window chrome as bright as the page** (a title bar's plain inside, the desktop under the
-  window's edge in a region dragged a little too wide, in a dark window) can be painted
-  into the page: the tracker tells plain cells apart by brightness, not colour. Since
-  #2393 a side pane that counts as static (above) is drawn from the frames themselves, and
-  in the test's three-pane window both panes come out exact; what is left is in the
-  columns that do show the page: the page's few pixels in the 8-pixel cell it shares with
-  a pane's border take the title bar's colour, and after a slow crawl to the page's end
-  the input bar under the page can take the desktop's
-  ([#2390](https://github.com/patrick-hudson/put.gd-desktop/issues/2390)).
-- **A slow crawl to the page's end** (1 to 3 rows a frame, a smooth scroll coming to rest)
-  can leave plain coloured squares in the last screen striped
-  ([#2391](https://github.com/patrick-hudson/put.gd-desktop/issues/2391)).
+- **Window chrome inside the page's own rows.** Chrome as bright as the page in another
+  colour is kept out of the page where it lies in rows of the screen that never change
+  (a title bar, an input bar, the desktop along the region's edge;
+  [#2390](https://github.com/patrick-hudson/put.gd-desktop/issues/2390),
+  [#2391](https://github.com/patrick-hudson/put.gd-desktop/issues/2391)). What is left in
+  the test's three-pane window: a bar's first rows share an 8-row block with the page's
+  last rows, so after a slow crawl to the page's end the page's very last row can have
+  the bar's colour; and in some pairs the 8-pixel cell a pane shares with the page is
+  taken for the pane's edge and the page's first whole cell beside it is held back with
+  it, then filled from the rows above (about a hundred rows in two of the test's seven
+  runs). A plain thing as bright as the page that stays inside the page's rows and has
+  no text to pin it is still voted like the page.
+- **Isolated pixels of a one-pixel rule beside a column that stays.** A cell that only
+  ever looked the same where it was and a step away is no longer written as proved, so
+  where a thin vertical rule crosses such a cell a few of its pixels can be drawn flat
+  (2 to 6 pixels in five of the 160 recorded sequences).
 - **A side pane is drawn as static only where it is static for the whole capture.** Each
   8-pixel column is judged by itself: one in which more than a twentieth of the cells
   change (a list that scrolls by itself, a banner that comes to cover it) goes by the
