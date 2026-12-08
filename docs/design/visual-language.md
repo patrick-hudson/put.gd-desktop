@@ -581,13 +581,21 @@ whole operation.
 The page heading is the category at the 22 px page size (20 px in a narrow
 header) with a muted count note beside it: `236 items`, or `12 of 168 items`
 while a search or filter narrows the category. The note counts stored files,
-never live activity without a file; it is blank while a query
+plus the ended rows that stored no file (a request that didn't start, a capture
+that failed before storing one, a cancelled one while Include cancelled shows it),
+never live activity without a file; Include cancelled alone doesn't make it
+"of". It is blank while a query
 loads and falls back to `12 matching items` when the category total is unknown.
-The sidebar shows each category's unfiltered total; Failed uploads uses the error
+With no search or filter, the day heading's count and the pager's "Items 1–7 of 7"
+count the same rows, so every number on the page agrees; those rows sit on the
+first page, so the page count stays by stored files. While a search or filter
+narrows the page, the counts are of stored files only, even where a search shows
+such a row (a search for "Selected file").
+The sidebar shows each category's unfiltered total, All items with those rows; Failed uploads uses the error
 colour and hides a zero. Failed uploads lists and counts uploads that failed and
 uploads whose outcome is unknown, the same ones the tray's Failed uploads row
 counts, so the row never opens an empty page. Both come from one `history.counts` request per change of
-the page's files, never per progress update.
+the page's files or of the days it shows, never per progress update.
 
 Rows sit in day sections: a 16 px semibold heading in sentence case (`Today`,
 `Yesterday`, `Saturday, November 7`, with the year only when it is not the
