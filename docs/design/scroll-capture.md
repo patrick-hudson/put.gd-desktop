@@ -205,6 +205,26 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   page moved within the last 8 placed frames. When the capture ends, the last placed
   frame's rows past what the frames before it showed are written wherever nothing is held
   back.
+- A column of the screen that never shows the page (a side pane of a window in several
+  panes, the window's own edge, a page's empty margin) is drawn as a taller window would
+  show it ([#2393](https://github.com/patrick-hudson/put.gd-desktop/pull/2393)): its top
+  as the topmost frame shows it, its foot as the bottommost frame shows it, and its own
+  plain row between, pixel for pixel, so a border down its side runs on. A column is taken
+  as such while no more than a twentieth of its cells ever changed from one placed frame
+  to the next (by brightness, or by the colour of two pixels of each cell: in a dark
+  window much is equally bright) and the page's step never brought anything into it; one
+  cell that comes to show what a different-looking cell showed a step away makes the
+  column the page's for the rest of the capture. A move of the whole view switches the
+  rule off for the capture. The seam between top and foot is the top of what the rules for
+  pinned parts already draw at the image's end in those columns (a widget at the pane's
+  foot, a cookie box floating over it, the window's edge). Without one it is the end of
+  the pane's longest run of plain rows, when that run is at least 48 rows or a twelfth of
+  the frame. Without either the pane is at the top whole (a list down its whole height),
+  and only something thin at its foot (8 rows or fewer), or what lies beside the rows
+  under the page (the pane's part of a status bar), goes to the end. The pane's last
+  pixels and its border, where they fall inside the 8-pixel cell shared with the page,
+  are drawn with it. This is a last pass over the finished image: frames are placed, and
+  the page is painted, as before.
 - A pinned part that starts to move is still that part: a side column that lets go where
   its own column ends is followed, also while it slides under a header, and drawn once.
   A bar a third of the frame wide or more and a third of its height or less is held back
@@ -562,6 +582,22 @@ A positive `foundAgain` adds a History note and, when there is no other warning,
   compare. On a news article in Chrome (Plasma 6.8.2) it skipped most frames, and the banner's
   colour was drawn in strips through the image while the capture ended `done`. Read
   `framesSkipped`: a capture that skipped many frames needs a look.
+- **Window chrome as bright as the page** (a title bar's plain inside, the desktop under the
+  window's edge in a region dragged a little too wide, in a dark window) can be painted
+  into the page: the tracker tells plain cells apart by brightness, not colour. Since
+  #2393 the side panes themselves are exact; what is left is in the columns that do show
+  the page: the page's few pixels in the 8-pixel cell it shares with a pane's border take
+  the title bar's colour, and after a slow crawl to the page's end the input bar under the
+  page can take the desktop's
+  ([#2390](https://github.com/patrick-hudson/put.gd-desktop/issues/2390)).
+- **A slow crawl to the page's end** (1 to 3 rows a frame, a smooth scroll coming to rest)
+  can leave plain coloured squares in the last screen striped
+  ([#2391](https://github.com/patrick-hudson/put.gd-desktop/issues/2391)).
+- **A side pane is drawn as static only when it is static for the whole capture.** A pane in
+  which more than a twentieth of the cells change (a list that scrolls by itself, a banner
+  that comes to cover it) goes by the rules for pinned parts, as before. Something small
+  that only the first frame showed in such a pane (a notice dismissed at once) stays in
+  the image. Two panes side by side with nothing scrolling between them share one seam.
 - **Pinned parts that do not line up with the tracker's 8-row blocks** can leave a row or
   two behind. A toolbar whose edge falls two rows into a block of the page keeps that
   block from being held back; a page row seen only there (after a flick past it) is
