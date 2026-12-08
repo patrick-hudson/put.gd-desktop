@@ -11,6 +11,8 @@ QStringList connectionKeys(const QString& provider) {
  if(provider=="gcs")return {"apiUrl","bucket","objectPrefix","linkMode","publicUrlBase","storageClass"};
  if(provider=="google-drive")return {"apiUrl","accountId","folderId","shareByDefault"};
  if(provider=="dropbox")return {"apiUrl","accountId","folderPath","shareByDefault"};
+ // Uguu: the server the test asked. Timeouts only tune it.
+ if(provider=="uguu")return {"server","allowInsecureHttp"};
  // Proton: the signed-in account and the upload folder. Its folder name is only shown, and
  // share preferences apply after an upload.
  if(provider=="proton-drive")return {"accountRootUid","folderUid"};

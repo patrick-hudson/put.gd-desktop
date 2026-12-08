@@ -345,8 +345,9 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
             if (!profile["encrypt"].isObject() || !keys(encrypt, encrypt.contains("passphraseCredentials") ? QStringList{"mode", "passphraseCredentials"} : QStringList{"mode"}) || !choice(encrypt["mode"], {"off", "on", "passphrase"}) ||
                 (encrypt["mode"] == "passphrase" && !passOk) || (encrypt.contains("passphraseCredentials") && !passOk))
                 return invalid("/profiles/encrypt", "Choose Off, On or On with a passphrase for Encrypted links.");
-            // Proton Drive is end-to-end encrypted already; Nextcloud and Google Drive links don't serve HTML pages directly.
-            if (encrypt["mode"] != "off" && (profile["provider"] == "proton-drive" || profile["provider"] == "nextcloud" || profile["provider"] == "google-drive" || profile["provider"] == "dropbox"))
+            // Proton Drive is end-to-end encrypted already; Nextcloud and Google Drive links don't serve HTML pages directly,
+            // and Uguu servers refuse .html files by default.
+            if (encrypt["mode"] != "off" && (profile["provider"] == "proton-drive" || profile["provider"] == "nextcloud" || profile["provider"] == "google-drive" || profile["provider"] == "dropbox" || profile["provider"] == "uguu"))
                 return invalid("/profiles/encrypt", "This destination type can't encrypt links. Set Encrypted links to Off.");
             if (pass["mode"] == "keychain" && pass["reference"] == profile["credentials"].toObject()["reference"])
                 return invalid("/profiles/encrypt", "The Encrypted links passphrase needs its own keychain reference, not the destination's.");

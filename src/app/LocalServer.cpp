@@ -260,6 +260,20 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(!uiCommand_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
   uiCommand_("gdriveDestination",p,std::move(reply));return;
  }
+ // Uguu: its form in the open Destinations page, driven as a user drives it. Settings values
+ // and button presses only; Uguu takes no credentials.
+ if(method=="ui.uguuDestination") {
+  static const QHash<QString,QStringList> allowed{{"inspect",{"profileId"}},{"set",{"field","value","profileId"}},{"add",{"label"}},{"test",{"profileId"}}};
+  const auto action=p["action"].toString();
+  bool valid=allowed.contains(action)&&p["action"].isString();
+  for(auto it=p.begin();valid&&it!=p.end();++it)valid=it.key()=="action"||allowed.value(action).contains(it.key());
+  if(valid&&action=="set")valid=p["value"].isString()&&((p["field"]=="server"&&p["value"].toString().size()<=2048)||(p["field"]=="allowInsecureHttp"&&(p["value"]=="true"||p["value"]=="false")));
+  if(valid&&action=="add")valid=string(p,"label",128);
+  if(valid&&p.contains("profileId"))valid=string(p,"profileId",64);
+  if(!valid){reply(invalid(),{});return;}
+  if(!uiCommand_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
+  uiCommand_("uguuDestination",p,std::move(reply));return;
+ }
  // #2359: the Dropbox form in the open Destinations page, driven as a user drives it.
  // Settings values and button presses only, never App key overrides or OAuth tokens.
  if(method=="ui.dropboxDestination") {

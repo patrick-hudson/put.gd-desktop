@@ -1387,6 +1387,27 @@ int main(int argc,char** argv){
    if(!waitUntil([&]{return window.settings()->flushAutosave()&&window.findChild<QPushButton*>("dropboxSignIn")->isVisible();}))return 2;
    destinationScroll->verticalScrollBar()->setValue(0);if(!save("settings-dropbox"))return 2;
   }
+  // Uguu under File servers: the Add destination menu that offers it, its disclosure and Server
+  // card with Test connection (new, then a saved https address), and an http:// address kept
+  // typed with its reason and the Plain HTTP row.
+  {
+   if(auto* add=window.findChild<QPushButton*>("addS3Destination");add&&add->menu()){
+    auto* menu=add->menu();menu->popup(add->mapToGlobal(QPoint(0,add->height())));putgd::test::settle(200);app.processEvents();
+    const auto image=menu->grab();menu->hide();if(!image.save(catalogShard().path(output,"settings-add-destination-menu.png")))return 2;
+    captures.append(QJsonObject{{"file","settings-add-destination-menu.png"},{"width",image.width()},{"height",image.height()}});
+   }else return 2;
+   provider->setCurrentIndex(provider->findData("uguu"));
+   if(!waitUntil([&]{return window.settings()->flushAutosave()&&window.findChild<QWidget*>("uguuDisclosure")->isVisible();}))return 2;
+   destinationScroll->verticalScrollBar()->setValue(0);if(!save("settings-uguu"))return 2;
+   auto* server=window.findChild<QLineEdit*>("uguuServer");if(!server)return 2;
+   server->setText("files.example.com/upload");emit server->editingFinished();
+   if(!waitUntil([&]{return window.settings()->flushAutosave()&&server->text()=="https://files.example.com";}))return 2;
+   destinationScroll->verticalScrollBar()->setValue(0);if(!save("settings-uguu-server"))return 2;
+   server->setText("http://192.168.1.20:8080");emit server->editingFinished();
+   if(!waitUntil([&]{auto* problem=window.findChild<QLabel*>("uguuServerProblem");return problem&&problem->isVisible();}))return 2;
+   destinationScroll->verticalScrollBar()->setValue(0);if(!save("settings-uguu-plain-http"))return 2;
+   server->setText("https://files.example.com");emit server->editingFinished();if(!waitUntil([&]{return window.settings()->flushAutosave();}))return 2;
+  }
   provider->setCurrentIndex(provider->findData("s3"));if(!waitUntil([&]{return window.settings()->flushAutosave();}))return 2;
  }
  // #1361: the custom uploader form: new, filled from an imported .sxcu with its token

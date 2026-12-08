@@ -39,6 +39,7 @@ QString providerName(const QString& provider) {
  if(provider=="gcs")return "Google Cloud Storage";
  if(provider=="google-drive")return "Google Drive";
  if(provider=="dropbox")return "Dropbox";
+ if(provider=="uguu")return "Uguu";
  return provider;
 }
 }

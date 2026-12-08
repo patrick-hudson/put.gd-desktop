@@ -9,10 +9,12 @@
 #include "storage/gcs/GcsProvider.h"
 #include "storage/gdrive/GDriveProvider.h"
 #include "storage/dropbox/DropboxProvider.h"
+#include "storage/uguu/UguuProvider.h"
 #include "ui/SftpPanel.h"
 #include "ui/GcsPanel.h"
 #include "ui/GDrivePanel.h"
 #include "ui/DropboxPanel.h"
+#include "ui/UguuPanel.h"
 #include "ui/ActivityStrip.h"
 #include <QFormLayout>
 #include <QClipboard>
@@ -756,6 +758,53 @@ private slots:
  }
  // #2359: Dropbox destination form in Destinations: Cloud drives entry, App folder default,
  // share/private default toggle, masked App key override without leaking secrets, and hidden Encrypted links card.
+ // Uguu: a self-hosted server with no credentials. The form saves only a usable base address,
+ // keeps an unusable one typed with its reason, never shows Credentials, and tests in its Server card.
+ void uguuDestinationFormSavesABaseAddressAndShowsNoCredentials(){
+  QTemporaryDir dir;CredentialStore secrets;ProviderRegistry registry;registry.add("s3",std::make_shared<S3Provider>(secrets));registry.add(uguu::providerId,std::make_shared<UguuProvider>());
+  SettingsService service(dir.filePath("config.json"),[&](auto id,auto values){return registry.validate(id,values);},nullptr,[&](auto id,auto reference){return registry.validateCredentials(id,reference);});QVERIFY(service.save(Settings::developmentTemplate(),{}));
+  UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("destinations");window.show();
+  auto* settings=window.settings();QVERIFY(settings);
+  const auto drive=[&](const QJsonObject& cmd){QJsonObject out;Error err;settings->uguuCommand(cmd,[&](Error e,QJsonObject r){err=e;out=r;});if(err)QTest::qFail(qPrintable(err.code+": "+err.message),__FILE__,__LINE__);return out;};
+  const auto saved=[&]{for(const auto& value:service.document()["profiles"].toArray())if(value.toObject()["provider"]==uguu::providerId)return value.toObject();return QJsonObject{};};
+  // Uguu is offered with the other servers people run themselves.
+  QString group;for(const auto& type:SettingsWindow::destinationTypes())if(type.id==uguu::providerId)group=type.group;
+  QCOMPARE(group,QString("File servers"));
+  auto state=drive({{"action","add"},{"label","My Uguu"}});
+  QCOMPARE(state["provider"].toString(),QString("uguu"));
+  QCOMPARE(state["server"].toString(),QString());
+  QCOMPARE(state["credentialsShown"].toBool(true),false);
+  QVERIFY(state["testShown"].toBool());
+  QVERIFY(state["disclosure"].toString().contains("can't delete")||state["disclosure"].toString().contains("no way for put.gd to delete"));
+  QVERIFY(state["testScope"].toString().contains("Nothing is uploaded"));
+  PUTGD_TRY_COMPARE(saved()["credentials"].toObject()["mode"].toString(),QString("session"));
+  // The test sits in the Server card, not in a hidden Credentials card.
+  auto* test=window.findChild<QPushButton*>("testDestination");QVERIFY(test);QVERIFY(test->isVisibleTo(&window));
+  auto* section=window.findChild<QWidget*>("uguuServerSection");QVERIFY(section);QVERIFY(section->isAncestorOf(test));
+  QCOMPARE(test->text(),QString("Test connection"));
+  // A pasted upload address becomes the install's base and is saved.
+  state=drive({{"action","set"},{"field","server"},{"value","files.example.com/upload"}});
+  QCOMPARE(state["server"].toString(),QString("https://files.example.com"));
+  QVERIFY(state["problem"].isNull());
+  PUTGD_TRY_COMPARE(saved()["settings"].toObject()["server"].toString(),QString("https://files.example.com"));
+  // Plain HTTP to another computer stays typed with its reason until the switch allows it.
+  state=drive({{"action","set"},{"field","server"},{"value","http://192.168.1.20:8080"}});
+  QVERIFY(!state["problem"].isNull());
+  QVERIFY(state["plainHttpShown"].toBool());
+  QCOMPARE(state["server"].toString(),QString("https://files.example.com"));
+  state=drive({{"action","set"},{"field","allowInsecureHttp"},{"value","true"}});
+  QVERIFY2(state["problem"].isNull(),qPrintable(state["problem"].toString()));
+  QCOMPARE(state["server"].toString(),QString("http://192.168.1.20:8080"));
+  PUTGD_TRY_VERIFY(saved()["settings"].toObject()["server"]=="http://192.168.1.20:8080"&&saved()["settings"].toObject()["allowInsecureHttp"].toBool());
+  // No credential row, store button or Encrypted links card for a destination that can't use them.
+  auto* store=window.findChild<QPushButton*>("storeCredentials");if(store)QVERIFY(!store->isVisibleTo(&window));
+  auto* encryptSection=window.findChild<QWidget*>("encryptedLinksSection");if(encryptSection)QVERIFY(!encryptSection->isVisibleTo(&window));
+  // Fields it doesn't have are refused, values it can't take too.
+  Error refused;settings->uguuCommand({{"action","set"},{"field","userhash"},{"value","x"}},[&](Error e,QJsonObject){refused=e;});
+  QCOMPARE(refused.code,QString("invalid_request"));
+  settings->uguuCommand({{"action","set"},{"field","allowInsecureHttp"},{"value","maybe"}},[&](Error e,QJsonObject){refused=e;});
+  QCOMPARE(refused.code,QString("invalid_request"));
+ }
  void dropboxDestinationFormDrivesCleanlyAndHidesSecrets(){
   QTemporaryDir dir;CredentialStore secrets;DropboxProvider dropbox(secrets);S3Provider s3(secrets);
   SettingsService service(dir.filePath("config.json"),[&](const QString& provider,const QJsonObject& value){

@@ -822,10 +822,10 @@ private slots:
  // alphabetically ordered list; section headers render visibly and keyboard navigation skips them.
  void addDestinationAndServiceMenusMatchSingleOrderedCatalog(){
   const auto& types=SettingsWindow::destinationTypes();
-  QCOMPARE(types.size(),11);
-  const QStringList expectedIds{"s3","backblaze-b2","cloudflare-r2","gcs","dropbox","google-drive","nextcloud","proton-drive","sftp","webdav","custom-http"};
-  const QStringList expectedLabels{"Amazon S3 / S3-compatible","Backblaze B2","Cloudflare R2","Google Cloud Storage","Dropbox","Google Drive","Nextcloud","Proton Drive","SFTP","WebDAV","Custom uploader (HTTP)"};
-  const QStringList expectedGroups{"Object storage","Object storage","Object storage","Object storage","Cloud drives","Cloud drives","Cloud drives","Cloud drives","File servers","File servers",{}};
+  QCOMPARE(types.size(),12);
+  const QStringList expectedIds{"s3","backblaze-b2","cloudflare-r2","gcs","dropbox","google-drive","nextcloud","proton-drive","sftp","uguu","webdav","custom-http"};
+  const QStringList expectedLabels{"Amazon S3 / S3-compatible","Backblaze B2","Cloudflare R2","Google Cloud Storage","Dropbox","Google Drive","Nextcloud","Proton Drive","SFTP","Uguu","WebDAV","Custom uploader (HTTP)"};
+  const QStringList expectedGroups{"Object storage","Object storage","Object storage","Object storage","Cloud drives","Cloud drives","Cloud drives","Cloud drives","File servers","File servers","File servers",{}};
   QStringList ids,labels,groups;
   for(const auto& t:types){ids<<t.id;labels<<t.label;groups<<t.group;}
   QCOMPARE(ids,expectedIds);
@@ -856,7 +856,7 @@ private slots:
   const QStringList expectedMenu{
    "[Object storage]","Amazon S3 / S3-compatible","Backblaze B2","Cloudflare R2","Google Cloud Storage",
    "[Cloud drives]","Dropbox","Google Drive","Nextcloud","Proton Drive",
-   "[File servers]","SFTP","WebDAV",
+   "[File servers]","SFTP","Uguu","WebDAV",
    "---","Custom uploader (HTTP)"
   };
   QCOMPARE(menuEntries(addMenu),expectedMenu);
