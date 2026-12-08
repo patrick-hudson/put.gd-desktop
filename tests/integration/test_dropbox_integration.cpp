@@ -291,9 +291,20 @@ private slots:
         srv.control({{"add_folder", QStringLiteral("/Work")}});
         srv.control({{"list_page_size", 2}});
 
-        // Occupy port 45821 to verify exact-match pool fallback to 45822.
+        // Occupy port 45821 to verify the worker falls back to the next free port in the
+        // exact-match pool. Other processes on a shared host can hold any loopback port:
+        // the pool sits inside Linux's ephemeral range (32768-60999), so a parallel test's
+        // port-0 listener or client socket sometimes lands on 45822. Expect the first port
+        // this process could bind after the blocker, not a fixed 45822.
         QTcpServer blocker;
-        const bool blockedFirst = blocker.listen(QHostAddress::LocalHost, redirectPortMin);
+        blocker.listen(QHostAddress::LocalHost, redirectPortMin);
+        quint16 expectedRedirectPort = 0;
+        for (quint16 port = redirectPortMin; port <= redirectPortMax && expectedRedirectPort == 0; ++port) {
+            QTcpServer probe;
+            if (probe.listen(QHostAddress::LocalHost, port)) expectedRedirectPort = port;
+        }
+        if (expectedRedirectPort == 0)
+            QSKIP("Every Dropbox redirect port 45821-45824 is held by another process on this host.");
 
         CredentialStore store;
         DropboxProvider provider(store);
@@ -377,10 +388,8 @@ private slots:
         QVERIFY2(!setupErr, qPrintable(setupErr.code + ": " + setupErr.message));
         QVERIFY(emittedAuthUrl.isValid());
         QVERIFY(authUrlAllowed(emittedAuthUrl, dest.settings));
-        if (blockedFirst) {
-            const QUrl redir(QUrlQuery(emittedAuthUrl).queryItemValue(QStringLiteral("redirect_uri"), QUrl::FullyDecoded));
-            QCOMPARE(redir.port(), int(redirectPortMin + 1));
-        }
+        const QUrl redir(QUrlQuery(emittedAuthUrl).queryItemValue(QStringLiteral("redirect_uri"), QUrl::FullyDecoded));
+        QCOMPARE(redir.port(), int(expectedRedirectPort));
         QCOMPARE(setupResult["accountId"].toString(), QStringLiteral("dbid:AAH4f99T0taONIb-OurWxbNQ6ywGRopQngc"));
         QCOMPARE(setupResult["accountName"].toString(), QStringLiteral("Alex Synthetic"));
         // Paginated list_folder + list_folder/continue returned all 3 folders sorted alphabetically.
