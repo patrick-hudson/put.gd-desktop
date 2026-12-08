@@ -26,7 +26,8 @@ GROUPS = {
     },
     'lab': {
         'globs': ('tests/desktop/test_*.py', 'tests/maintenance/test_*.py',
-                  'tests/performance/test_bench_ui_process.py'),
+                  'tests/performance/test_bench_ui_process.py',
+                  'tests/performance/test_wait_proton_helpers.py'),
         # The pytest workflow step owns these suites and their surface-tests.xml report.
         'exclude': ('tests/desktop/test_surface*.py', 'tests/desktop/test_review_adversarial.py'),
         'scope': 'Host protocol and storage safety contracts only; no graphical desktop acceptance',

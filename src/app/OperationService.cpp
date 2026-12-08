@@ -2902,8 +2902,13 @@ void OperationService::anticipate(const Operation& op,bool final) {
  // #2079: an encrypted request contacts its destination only once it is encrypted, so one that can't
  // be encrypted reaches nothing at all; it gives up the warm-up. Where Encrypt can still be turned on
  // later (a sensitive text check's editor), the warm-up waits for enqueue(), when the choice is final.
+ // Where it can't (the editor refuses On where the toggle's answer is neither available nor a
+ // check to pass first: Proton Drive, a private upload), the warm-up starts now, overlapping the capture.
  if(encryptWanted(op))return;
- if(!final&&op.settings.sensitiveTextCheck)return;
+ if(!final&&op.settings.sensitiveTextCheck){
+  const auto options=encryptOptions(op);
+  if(options["available"].toBool()||options["checkRequired"].toBool())return;
+ }
  if(const auto provider=providers_.find(op.destination.providerId))if(auto ready=provider->anticipate(op.destination))anticipated_.insert(op.id,std::move(ready));
 }
 namespace {

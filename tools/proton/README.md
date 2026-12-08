@@ -131,16 +131,44 @@ The application holds one session around an operation's name check, upload and
 link for a destination, on that operation's thread, and holds the account lock
 for as long as the helper lives. It starts that helper when the action is
 invoked (`StorageProvider::anticipate`), with a `warm` request, so the sign-in
-overlaps choosing and capturing the content. Starting ahead never waits for the
+overlaps choosing and capturing the content; with the sensitive text check on it
+starts then too, because Encrypt can never be turned on for Proton Drive.
+Starting ahead never waits for the
 account lock or the runtime's hash; an Edit & upload starts nothing ahead. The
 next request for the account takes the waiting helper after reading the
-warm-up's answer; a warm-up that was refused, unclear or late ends that helper
-and the request starts its own. A helper nobody used ends when its action
-does: it is left to finish what it is doing, since a helper killed during a
-session refresh loses the account. It asks a kept helper again only after a clean
+warm-up's answer, which must be exactly `{"ok":true,"result":{}}`. When the
+warm-up is written, the application records when its answer is due: 30 seconds
+later for a helper started ahead. That is the longest a request waits for an
+outstanding warm-up answer, counted from the warm-up's write (and never past the
+request's own deadline); an answer that is already there when the request looks
+is accepted whenever it arrived. A warm-up that was refused, unclear or still
+unanswered when its wait ran out ends that helper and the request starts its
+own. A helper started
+ahead that nobody used ends when its action does: it is left to finish what it
+is doing, since a helper killed during a session refresh loses the account. A
+request that finds the account held by one of the application's own helpers
+still ending this way waits for it before it starts its own helper, and hurries
+it: once three seconds (`KeptGraceMs`) have passed since its input closed, it is
+killed. That wait is given up when the request is cancelled or the application
+stops, and lasts at most the request's deadline or 8 seconds (`KeptGraceMs` plus
+5), whichever is longer (`awaitRetired`). Meanwhile an action invoked for the
+account may start a helper ahead, since starting ahead never waits. So once its
+wait ends the request looks for a waiting helper again before it starts one, and
+when the account lock is busy it looks once more: a helper it finds there is
+taken as any waiting helper is, after the warm-up answers it owes, within their
+bounds. If none is there, the lock's holder may have been one of the
+application's own helpers that has been retired since: the request waits for
+those once more and makes one more start. Only when that second start finds the
+lock busy too, about four seconds of lock waits in all, does it report
+`proton_account_busy`: another process holds the account. So a request never
+reports the account busy, and never starts a helper, while the application has
+a helper for that account waiting. Two helpers of one account are still never
+alive at once: a helper is started only after it has taken the account's lock,
+and lets the lock go only once its process has ended. It asks a session's helper again only after a clean
 answer (`ok:true` with an empty `result.error`) and only while the helper is
 running and silent; otherwise it ends that helper and starts another for the
-next request. History and setup actions use `--stdio`. After the warm-up, one
+next request. History and setup actions start a `--stdio` helper (History's use a
+kept helper instead when one waits; see below). After the warm-up, one
 64 KiB publish makes 8 requests: two for the name check, one for the upload and
 five for the link.
 
@@ -151,7 +179,57 @@ one that started the helper included, because either may get the account
 first. A session's helper, signed in and connected, passes to a registered
 operation when that session ends, in place of a new process and its sign-in. Only a helper that waits for its next request
 and has said nothing since its last clean answer is passed on; it keeps the
-account lock meanwhile, and ends when no registered operation is left to take it.
+account lock meanwhile.
+
+When no registered operation is left to take it, that helper is kept for the
+next action for 90 seconds (`KeptHelperMs`, on the boot clock, so a machine that
+slept past it finds it expired), still holding the account lock and its
+connection. Every use of a kept helper follows a `warm` request written to it
+after it was last kept: that answer is its health check. The next action invoked
+for the account writes it at once, so it overlaps the capture, after reading any
+answer the helper already gave an earlier warm-up; a request that takes a kept
+helper no warm-up was written to since (its action was cancelled first, a
+History request, a retry) writes one itself and waits for the answer. For a
+kept helper's warm-up a request waits at most 2.5 seconds (`KeptWarmMs`) instead
+of a fresh helper's 30, counted from the warm-up's write, so one written long
+before and still unanswered is replaced without a further wait; an answer already
+there is accepted whenever it arrived. A kept helper that has ended, or
+has said anything but answers to its warm-ups, is written nothing more and is
+killed. One whose warm-up is late may be in the middle of a session refresh: its
+input is closed, it is given three seconds (`KeptGraceMs`) to end by itself, it
+is killed only if it is still running then, and the request's own helper starts
+only once it has gone. The grace does not make that kill safe: a helper still
+refreshing the account's session when it ends, with Proton having accepted the
+refresh and the new token not yet saved, is killed, and the account must be
+reconnected. VERIFICATION.md records why that risk is accepted. While an action
+is registered for the account the kept
+helper's expiry waits, and it is kept again when the last one ends without
+taking it. A helper that has just been slow is neither kept nor passed on: when a
+name check, link request, `stat` or `reconcile` sent through a session's helper
+took more than 2.5 seconds (`KeptSlowMs`) from its write to its answer, the
+helper is retired like one nobody used when that session ends, and the next
+action, or an operation already waiting for the account, starts its own once it
+has gone. The rule is a heuristic, and it does not depend on why the helper was
+slow. What was measured: three uploads through one kept helper had link steps of
+3.3, 7.2 and 12.2 seconds where about 1 second is normal, and, earlier
+(2026-11-11), that Proton answers a connection from one backend for the
+connection's life. That this helper's backend was lagging behind its own writes
+is an inference from the helper's re-read pauses and was not traced. An upload's
+time is the file's and the uplink's, and a helper's first answer includes its
+start, so neither counts. History's requests, which have no session, take a kept helper after
+its warm-up and it ends with them; connect and the other setup requests end it
+first. When its time is up it is retired like a helper nobody used, and
+quitting ends it. Another process can get `proton_account_busy` during that
+time: a second resident or `proton_latency_probe` asking for the same account
+waits twice for the lock, two seconds each, and gives up while a kept helper
+holds it.
+`diagnostics()` reports the number of kept helpers as `keptHelpers`; the session's
+`diagnostics` method shows it as `storage["proton-drive"].keptHelpers`. A kept helper
+is a second process of about 83 MiB PSS, so a measurement of the drained resident
+(an idle or settled post-use window, P6) starts only once `keptHelpers` and
+`activeHelpers` are 0 and no `putgd-proton-runtime` process is left:
+`tests/performance/wait_proton_helpers.py` waits for that, at most 120 seconds,
+and never ends the helper itself.
 
 The application checks the bundled runtime's SHA-512 before it starts a helper.
 Hashing the 110 MB file takes most of a second, so one verdict stands while the
