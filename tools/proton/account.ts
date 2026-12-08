@@ -88,6 +88,8 @@ export class SharedAccountReads implements JsonReads {
     onTransfer: ((host: string) => void) | undefined;
     // Called when a request that creates a share is made.
     onShareCreate: (() => void) | undefined;
+    // Called when a request that creates a share's link is made.
+    onLinkCreate: (() => void) | undefined;
     constructor(private readonly inner: JsonReads) {}
     private transfer(url: string) {
         try { this.onTransfer?.(new URL(url).host); } catch { /* Never part of the transfer. */ }
@@ -100,6 +102,7 @@ export class SharedAccountReads implements JsonReads {
         // A file small enough for one request travels as that request's body.
         if (options.body !== undefined && options.json === undefined && options.method !== 'GET') this.transfer(options.url);
         if (options.method === 'POST' && this.onShareCreate && /\/drive\/volumes\/[^/]+\/shares$/.test(new URL(options.url).pathname)) this.onShareCreate();
+        if (options.method === 'POST' && this.onLinkCreate && /\/drive\/shares\/[^/]+\/urls$/.test(new URL(options.url).pathname)) this.onLinkCreate();
         const path = options.method === 'GET' ? new URL(options.url).pathname : '';
         const myFiles = path.endsWith('/drive/v2/shares/my-files');
         if (!myFiles && (this.rootShare === undefined || !path.endsWith('/drive/shares/' + this.rootShare))) return this.inner.fetchJson(options);
@@ -650,6 +653,8 @@ export async function openClient(opened: Awaited<ReturnType<typeof openAccount>>
         prepareLink: () => preparation.start(drawLinkPassword),
         // While a link is being made, its share's session key is wrapped beside the share's request.
         linkBeingMade: (making: boolean) => { http.onShareCreate = making ? () => setTimeout(() => pgp.wrapAhead(), AFTER_DISPATCH_MS) : undefined; },
+        // Hears of the request that creates a link, as it is made.
+        linkRequested: (seen?: () => void) => { http.onLinkCreate = seen; },
         linkPrepared: () => link.prepared,
         // Ends a preparation no link used: nothing of it is kept, and none still to come is made.
         linkUnused: preparation.unused,

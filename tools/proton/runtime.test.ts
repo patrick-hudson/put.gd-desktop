@@ -63,12 +63,14 @@ function folder(uid: string, parentUid?: string): NodeEntity {
 function context(options: { rootUid?: string; listedUids?: string[]; listThrows?: boolean; batchThrows?: boolean } = {}) {
     const calls: Call[] = [];
     let listCompleted = false, linkPrepared = false, settledBeforeChange = 0, transfers: ((host: string) => void) | undefined;
+    let linkRequested: (() => void) | undefined;
     const ctx = { auth: { isLoggedIn: () => true }, fresh: (read: () => Promise<unknown>) => read(),
         warm: () => { calls.push({ method: 'warm', args: [] }); },
         modulusAhead: () => { calls.push({ method: 'modulus', args: [] }); return () => { calls.push({ method: 'modulus-unused', args: [] }); }; },
         watchTransfers: (seen?: (host: string) => void) => { transfers = seen; },
         prepareLink: () => { calls.push({ method: 'prepare-link', args: [] }); linkPrepared = true; },
         linkBeingMade: (making: boolean) => { calls.push({ method: 'link-being-made', args: [making] }); },
+        linkRequested: (seen?: () => void) => { linkRequested = seen; },
         linkPrepared: () => linkPrepared,
         linkUnused: () => { calls.push({ method: 'link-unused', args: [] }); linkPrepared = false; },
         connectionSettled: () => { ++settledBeforeChange; }, sdk: {
@@ -104,7 +106,9 @@ function context(options: { rootUid?: string; listedUids?: string[]; listThrows?
         },
     } } as unknown as Context;
     return { ctx, calls, listCompleted: () => listCompleted, transfer: (host: string) => transfers?.(host), watching: () => !!transfers,
-        prepared: (value: boolean) => { linkPrepared = value; }, settledBeforeChange: () => settledBeforeChange };
+        prepared: (value: boolean) => { linkPrepared = value; }, settledBeforeChange: () => settledBeforeChange,
+        // What the HTTP client does as the request that creates a link is made.
+        linkRequest: () => linkRequested?.(), hearingLink: () => !!linkRequested };
 }
 function statRequest(): JsonObject {
     const upload = { schemaVersion: 1, method: 'upload', destination: {
@@ -1492,6 +1496,81 @@ test('an early answer to the read started ahead is read again, and a failed one 
         // The failed read ahead, then the share's own read before the link and the one after it.
         expect(failed.signals.length).toBe(3); expect(failed.fileReads()).toBe(2);
     } finally { REREAD_PAUSES_MS.splice(0, REREAD_PAUSES_MS.length, ...pauses); }
+});
+test('the request that creates a link is reported to its listener, and nothing else is', async () => {
+    const reads = new SharedAccountReads({ fetchBlob: async () => new Response('blob'), fetchJson: async () => new Response('{}') } as any);
+    const seen: string[] = [];
+    reads.onLinkCreate = () => { seen.push('link'); };
+    await reads.fetchJson({ url: 'https://drive-api.proton.me/drive/volumes/v/shares', method: 'POST', json: {} } as any);
+    await reads.fetchJson({ url: 'https://drive-api.proton.me/drive/shares/s/urls', method: 'GET' } as any);
+    await reads.fetchJson({ url: 'https://drive-api.proton.me/drive/shares/s/urls/u', method: 'PUT', json: {} } as any);
+    expect(seen).toEqual([]);
+    await reads.fetchJson({ url: 'https://drive-api.proton.me/drive/shares/s/urls', method: 'POST', json: {} } as any);
+    expect(seen).toEqual(['link']);
+});
+test('a new link on a file just uploaded reads the file beside the link\'s request, and again after it only when that read is unclear', async () => {
+    const pauses = [...REREAD_PAUSES_MS];
+    REREAD_PAUSES_MS.fill(1);
+    try {
+        // `shape` is what the read beside the link finds; `requested` says whether the link's request was made.
+        const run = async (shape: 'own' | 'early' | 'failed' | 'other-revision', requested = true) => {
+            const ahead = await linkAfterUpload({ earlyReads: 0 });
+            await settle(5);
+            const sdk = ahead.stub.ctx.sdk as any, events: string[] = [];
+            const whole = sdk.getNode, batch = sdk.iterateNodes;
+            let linked = false, reads = 0;
+            sdk.getNode = async (uid: string) => {
+                const node = await whole(uid);
+                if (uid === 'folder' || !linked) return node;
+                events.push('read ' + ++reads);
+                if (reads === 1 && shape === 'early') return { ...node, activeRevision: { uid: node.activeRevision.uid, state: node.activeRevision.state, contentAuthor: node.activeRevision.contentAuthor } };
+                if (reads === 1 && shape === 'other-revision') return { ...node, activeRevision: { ...node.activeRevision, uid: 'someone-elses-revision' } };
+                return node;
+            };
+            sdk.iterateNodes = async function* (uids: string[], signal: AbortSignal) {
+                if (linked && shape === 'failed' && reads === 0) { ++reads; events.push('read failed'); throw new ServerError('synthetic-private-provider-detail'); }
+                yield* batch.call(sdk, uids, signal);
+            };
+            sdk.shareNode = async () => {
+                linked = true;
+                events.push('link sent');
+                if (requested) ahead.stub.linkRequest();
+                await settle(20); events.push('link answered');
+                return { urlAccess: { url: 'https://synthetic.invalid/share#capability' } };
+            };
+            const result = await share(ahead.stub.ctx, ahead.request);
+            expect(ahead.stub.hearingLink()).toBe(false);
+            return { result, events };
+        };
+        // Clear: the read made beside the link is the one after it.
+        let { result, events } = await run('own');
+        expect(result.status).toBe('shared'); expect(result.receipt.directUrl).toContain('#capability');
+        expect(events).toEqual(['link sent', 'read 1', 'link answered']);
+        // An answer that may predate the upload, or a failed read, is made again after the link, with its pauses.
+        ({ result, events } = await run('early'));
+        expect(result.status).toBe('shared'); expect(events).toEqual(['link sent', 'read 1', 'link answered', 'read 2']);
+        ({ result, events } = await run('failed'));
+        expect(result.status).toBe('shared'); expect(events).toEqual(['link sent', 'read failed', 'link answered', 'read 2']);
+        // Another revision beside the link is believed, as it is after it: no link is returned.
+        ({ result, events } = await run('other-revision'));
+        expect(result.status).toBe('changed'); expect(result.receipt.directUrl).toBe('');
+        expect(events).toEqual(['link sent', 'read 1', 'link answered']);
+        // No link request was made (an existing link updated): the read is made after, as before.
+        ({ result, events } = await run('own', false));
+        expect(result.status).toBe('shared'); expect(events).toEqual(['link sent', 'link answered', 'read 1']);
+    } finally { REREAD_PAUSES_MS.splice(0, REREAD_PAUSES_MS.length, ...pauses); }
+    // Any other share reads after its change, never beside it.
+    for (const action of ['create', 'revoke']) {
+        const stub = sharingContext(); stub.request.options.action = action;
+        beginRequest(stub.ctx, 'stat');
+        const order: string[] = [];
+        const base = (stub.ctx.sdk as any).getNode;
+        (stub.ctx.sdk as any).getNode = async (uid: string) => { if (uid !== 'folder') order.push('read'); return base(uid); };
+        const respond = async () => { order.push(stub.hearingLink() ? 'heard' : 'change'); stub.linkRequest(); await settle(10); return { urlAccess: { url: action === 'create' ? 'https://synthetic.invalid/share#capability' : '' } }; };
+        (stub.ctx.sdk as any).shareNode = respond; (stub.ctx.sdk as any).unshareNode = respond;
+        await share(stub.ctx, stub.request);
+        expect(order).toEqual(['read', 'change', 'read']); expect(stub.hearingLink()).toBe(false);
+    }
 });
 test('a keychain exchange the service refused is made again before the refusal is believed (#1418)', async () => {
     const pauses = [1, 1, 1];

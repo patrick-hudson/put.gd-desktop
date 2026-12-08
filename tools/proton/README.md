@@ -71,8 +71,8 @@ A link with a share password of the user's own, a file over 4 MiB, a link asked
 for more than ten seconds after its preparation, and a preparation that failed
 are computed in line, as before. A preparation ends with the request after the
 upload, whatever that request is, and nothing of it is stored. The link itself
-is then four requests in sequence: the ownership read, the share, the link and
-the second ownership read. The first of them starts when the upload completes,
+is then four requests: the ownership read, the share, and the link with the
+second ownership read sent beside the link's own request. The first of them starts when the upload completes,
 on its own cancellation, so the application's work between the upload's answer
 and the share request overlaps it; only the share of that very receipt takes it,
 any other request drops it, and a read that ended in an error is made again by
@@ -118,8 +118,14 @@ wins, and again there when its stream on the winner fails; a cancelled one
 ends its streams at once. File blocks go to Proton's storage hosts through the
 ordinary client as before. An idle kept connection is pinged every 20 seconds.
 
-Sharing reads the file before and after the link is made; after an upload whose
-link follows, the read before it was started when the upload completed. For a file this
+Sharing reads the file before the link is made and again once the link's
+request has been sent; after an upload whose link follows, the read before it
+was started when the upload completed. For a new link on a file this process
+has just uploaded, the second read is made beside the link's own request rather
+than after its answer, so a change by someone else in the link's last 0.2 s is
+not seen before the link is returned; that read is made again after the link
+when it may predate the upload, cannot tell whose the file is, or failed. Every
+other share reads after its change. For a file this
 process uploaded within the last thirty seconds, a read that may predate the
 upload is made again before it is believed: one the service answered without
 an error and that either did not return the file (the pinned SDK also leaves
@@ -244,7 +250,8 @@ cache: each one is a batched service read of the account root, the configured
 folder and, for stat and sharing, the file, during which the cache answers
 nothing; when two such reads overlap, it answers again only after the last ends. The SDK reuses what that read returned for its own parent and key
 lookups, which were a request each before. Sharing still reads the file from
-the service before and after the mutation. The user and address keys load
+the service before the mutation and again after it, or beside the link's own
+request for a new link on a file just uploaded. The user and address keys load
 beside the first Drive read, and a new link's SRP modulus beside the share's
 creation, or beside the upload when the link was prepared there. One 64 KiB publish made 38 requests before these changes and makes
 20 with them from three `--stdio` helpers.
@@ -254,7 +261,7 @@ expirationDays,passwordReference}`. The caller persists its mutation checkpoint
 before launching. Create uses viewer access and preserves the SDK URL intact.
 Revoke removes URL access only. Changed identity/revision rejects mutation.
 After SDK sharing/inspection, ownership is checked again through fresh server
-reads. Changed or unknown ownership suppresses the returned URL; there is no
+reads (for a new link on a file just uploaded, one made beside the link's request). Changed or unknown ownership suppresses the returned URL; there is no
 rollback touching other member shares. Expired URL access returns private with
 `linkAvailable:false`. Only active, unexpired URL access is returned as usable.
 Create and inspect results carry the service-confirmed `expiresAt` (ISO 8601 UTC)

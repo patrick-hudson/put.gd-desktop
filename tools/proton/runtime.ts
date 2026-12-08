@@ -348,6 +348,11 @@ export async function share(ctx: Context, request: JsonObject) {
         if (!customPassword) throw new ProtocolError('keychain_unavailable');
     }
     let modulusUnused = () => {};
+    // For a new link on a file just uploaded here, the read after the link starts beside the
+    // link's own request instead of after its answer. It is used only when it is clear: an
+    // answer that may predate the upload, an unknown one or a failed read is made again after
+    // the link, as for every other share.
+    let besideLink: Promise<FileRead> | undefined;
     try {
         const uid = proof.objectReference.nodeUid;
         let info;
@@ -357,19 +362,27 @@ export async function share(ctx: Context, request: JsonObject) {
             // A link prepared during the upload has its modulus already.
             if (options.action === 'create' && !(ctx.linkPrepared() && !customPassword)) modulusUnused = ctx.modulusAhead();
             ctx.linkBeingMade(options.action === 'create');
+            if (justUploaded) ctx.linkRequested(() => {
+                if (besideLink) return;
+                besideLink = readFile(ctx, request);
+                besideLink.catch(() => {});
+            });
             info = options.action === 'revoke' ? await ctx.sdk.unshareNode(uid, { urlAccess: 'remove' }) :
                 await ctx.sdk.shareNode(uid, { urlAccess: { role: MemberRole.Viewer, customPassword,
                     expiration: expirationDays ? new Date(Date.now() + expirationDays * 86400000) : undefined } });
         }
         // URL is returned intact by the SDK, including its capability fragment. Never reconstruct it.
         const directUrl = info?.urlAccess?.url ?? '';
-        const after = await ownershipAfterUpload(ctx, request, justUploaded);
+        ctx.linkRequested();
+        const beside = besideLink ? await besideLink.catch(() => undefined) : undefined;
+        const after = beside && !beside.failed && !beside.early && beside.checked.status !== 'unknown'
+            ? beside.checked : await ownershipAfterUpload(ctx, request, justUploaded);
         return { ...shareOutcome(proof, options.action, directUrl, after.status, info?.urlAccess?.expirationTime), error: after.error };
     } catch (error) {
         const result = shareOutcome(proof, options.action, '', 'unknown');
         result.error = deadlineExpired ? deadlineError() : serviceFailure(error, 'operation_unknown', ctx.auth.isLoggedIn());
         return result;
-    } finally { customPassword = undefined; modulusUnused(); ctx.linkBeingMade(false); ctx.linkUnused(); }
+    } finally { customPassword = undefined; modulusUnused(); ctx.linkBeingMade(false); ctx.linkRequested(); ctx.linkUnused(); }
 }
 export async function createFolder(ctx: Context, request: JsonObject): Promise<JsonObject> {
     const folderName = name(request.options?.name ?? request.candidate);
