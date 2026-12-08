@@ -12,6 +12,7 @@
 #include <QTimer>
 #include <QUuid>
 #include <future>
+#include "putgd/strings/storage.h"
 
 namespace putgd {
 namespace {
@@ -580,13 +581,15 @@ QJsonObject GDriveProvider::invokeWorker(const QString& method, const Destinatio
     const bool mutation = !QStringList{QStringLiteral("checkName"), QStringLiteral("stat"), QStringLiteral("reconcile"),
                                        QStringLiteral("inspectAccount"), QStringLiteral("signIn"),
                                        QStringLiteral("refreshToken")}.contains(method);
-    const auto ending = worker::unconfirmedEnding(method, mutation, QStringLiteral("Google Drive"),
-                                                  QStringLiteral(", so the file may already be in Google Drive. Select Retry upload to check before sending again."));
+    const auto service = putgd::strings::storage::brand::google_drive();
+    const auto unconfirmed = [&](worker::Unconfirmed how, const QString& upload) {
+        return worker::unconfirmedMessage(how, service, method, mutation, worker::Place::Service, service, upload);
+    };
     const worker::ExchangePolicy policy{
-        QStringLiteral("gdrive"), QStringLiteral("Google Drive"), QStringLiteral("Google Drive"), QStringLiteral("gdrive_transport_unknown"),
-        QStringLiteral("Couldn't start the Google Drive helper. Reinstall put.gd."),
-        QStringLiteral("The Google Drive helper stopped responding") + ending,
-        QStringLiteral("The Google Drive helper exited without confirming the result") + ending,
+        QStringLiteral("gdrive"), service, service, QStringLiteral("gdrive_transport_unknown"),
+        putgd::strings::storage::exchange::start_installation(service),
+        unconfirmed(worker::Unconfirmed::Stalled, putgd::strings::storage::exchange::stalled_upload_in_service(service)),
+        unconfirmed(worker::Unconfirmed::Exited, putgd::strings::storage::exchange::exited_upload_in_service(service)),
         {QStringLiteral("upload"), QStringLiteral("remove"), QStringLiteral("share"), QStringLiteral("testDestination")},
         mutation, true};
     // Sign-in waits up to 20 minutes for the browser (3 * 7m + 1m = 22m silence budget).

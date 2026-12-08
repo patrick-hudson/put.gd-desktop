@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QUuid>
+#include "putgd/strings/storage.h"
 namespace putgd {
 namespace {
 Error parseError(const QJsonObject& value) { return {value["code"].toString("uguu_failed"), value["message"].toString("The request to the Uguu server failed"), value["details"].toObject()}; }
@@ -64,12 +65,15 @@ QJsonObject UguuProvider::call(const QString& method, const Destination& destina
     ++active_;
     struct Release { std::atomic_int& count; ~Release() { --count; } } release{active_};
     const bool mutation = method == "upload";
-    const auto ending = worker::unconfirmedEnding(method, mutation, QStringLiteral("your Uguu server"),
-        QStringLiteral(", so the file may already be on your Uguu server. Check your links, or select Retry upload (this may upload a second copy)."));
-    const worker::ExchangePolicy policy{"uguu", QStringLiteral("Uguu"), QStringLiteral("Uguu"), "uguu_outcome_unknown",
-        QStringLiteral("Couldn't start the Uguu helper. Reinstall put.gd."),
-        "The Uguu helper stopped responding" + ending,
-        "The Uguu helper exited without confirming the result" + ending,
+    const auto helper = putgd::strings::storage::brand::uguu();
+    // Uguu has no deletion or other change: every request but an upload only reads.
+    const auto unconfirmed = [&](worker::Unconfirmed how, const QString& upload) {
+        return worker::unconfirmedMessage(how, helper, method, mutation, worker::Place::Server, {}, upload);
+    };
+    const worker::ExchangePolicy policy{"uguu", helper, helper, "uguu_outcome_unknown",
+        putgd::strings::storage::exchange::start_installation(helper),
+        unconfirmed(worker::Unconfirmed::Stalled, putgd::strings::storage::uguu_provider::stalled_upload()),
+        unconfirmed(worker::Unconfirmed::Exited, putgd::strings::storage::uguu_provider::exited_upload()),
         {}, mutation};
     const auto final = worker::exchange(workerPath(), method, std::move(params), destination.settings.value("requestTimeoutMs").toInt(600000),
                                         policy, stopping_, error, uncertain, cancellation, progress, {});

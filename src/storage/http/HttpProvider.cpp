@@ -8,6 +8,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QUuid>
+#include "putgd/strings/storage.h"
 namespace putgd {
 namespace {
 Error parseError(const QJsonObject& value) { return {value["code"].toString("http_failed"), value["message"].toString("The custom uploader request failed"), value["details"].toObject()}; }
@@ -160,11 +161,15 @@ QJsonObject HttpUploaderProvider::call(const QString& method, const Destination&
     secrets = {};
     ++active_;
     struct Release { std::atomic_int& count; ~Release() { --count; } } release{active_};
-    const auto ending = worker::unconfirmedEnding(method, true, "the server", ", so the file may already be on the server. Check the server, or select Retry upload (this may create a duplicate).");
-    const worker::ExchangePolicy policy{"http", "custom uploader", "Custom uploader", "http_outcome_unknown",
-        "Couldn't start the custom uploader helper. Reinstall put.gd.",
-        "The custom uploader helper stopped responding" + ending,
-        "The custom uploader helper exited without confirming the result" + ending,
+    const auto helper = putgd::strings::storage::http_provider::custom_uploader_helper();
+    const bool mutation = true;
+    const auto unconfirmed = [&](worker::Unconfirmed how, const QString& upload) {
+        return worker::unconfirmedMessage(how, helper, method, mutation, worker::Place::Server, {}, upload);
+    };
+    const worker::ExchangePolicy policy{"http", helper, putgd::strings::storage::http::custom_uploader(), "http_outcome_unknown",
+        putgd::strings::storage::exchange::start_installation(helper),
+        unconfirmed(worker::Unconfirmed::Stalled, putgd::strings::storage::http_provider::stalled_upload()),
+        unconfirmed(worker::Unconfirmed::Exited, putgd::strings::storage::http_provider::exited_upload()),
         {"remove", "testDestination"}};
     const auto final = worker::exchange(workerPath(), method, std::move(params), destination.settings["requestTimeoutMs"].toInt(600000),
                                         policy, stopping_, error, uncertain, cancellation, progress, checkpoint, kill);

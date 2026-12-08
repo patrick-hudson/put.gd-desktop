@@ -109,7 +109,7 @@ endif()
 add_library(putgd_gdrive_rules STATIC src/storage/gdrive/GDriveCommon.cpp)
 set_target_properties(putgd_gdrive_rules PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(putgd_gdrive_rules PUBLIC src)
-target_link_libraries(putgd_gdrive_rules PUBLIC putgd_build_options Qt6::Core)
+target_link_libraries(putgd_gdrive_rules PUBLIC putgd_build_options putgd_strings Qt6::Core)
 target_compile_definitions(putgd_gdrive_rules PRIVATE PUTGD_GDRIVE_HAS_BUILTIN_OAUTH=${PUTGD_GDRIVE_HAS_BUILTIN_OAUTH})
 
 add_library(putgd_gdrive STATIC src/storage/gdrive/GDriveProvider.cpp)

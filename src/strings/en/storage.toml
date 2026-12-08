@@ -1,2 +1,482 @@
 # storage: Storage workers and destinations: src/storage.
 # Every id here starts with storage. The entry format is in tools/strings/generate.py.
+
+[storage.exchange.start_s3_temporary]
+text = "Couldn't start S3 support right now. Try again."
+context = "Message text from src/storage/worker/ProviderExchange.cpp."
+
+[storage.exchange.start_helper_temporary]
+text = "put.gd couldn't start its upload helper right now. Try again."
+context = "Message text from src/storage/worker/ProviderExchange.cpp."
+
+[storage.exchange.start_s3_unclear]
+text = "Couldn't start S3 support. Try again, or reinstall put.gd if it keeps failing."
+context = "Message text from src/storage/worker/ProviderExchange.cpp."
+
+[storage.exchange.start_helper_unclear]
+text = "put.gd couldn't start its upload helper. Try again, or reinstall put.gd if it keeps failing."
+context = "Message text from src/storage/worker/ProviderExchange.cpp."
+
+[storage.exchange.stalled_retry]
+text = "The %{helper} helper stopped responding. Try again."
+params = {helper = "string"}
+context = "Message text from src/storage/worker/ProviderExchange.cpp."
+
+[storage.exchange.exited_retry]
+text = "The %{helper} helper exited without confirming the result. Try again."
+params = {helper = "string"}
+context = "Message text from src/storage/worker/ProviderExchange.cpp."
+
+[storage.exchange.quit_retry]
+text = "put.gd quit while the %{helper} helper was running. Try again."
+params = {helper = "string"}
+context = "Message text from src/storage/worker/ProviderExchange.cpp."
+
+[storage.exchange.stalled_remove_bucket]
+text = "The %{helper} helper stopped responding, so the file may already be deleted. Check the bucket before you retry the deletion."
+params = {helper = "string"}
+context = "Message text from src/storage/worker/ProviderExchange.cpp."
+
+[storage.exchange.stalled_change_bucket]
+text = "The %{helper} helper stopped responding, so the request may already have taken effect. Check the bucket before trying again."
+params = {helper = "string"}
+context = "Message text from src/storage/worker/ProviderExchange.cpp."
+
+[storage.exchange.stalled_remove_server]
+text = "The %{helper} helper stopped responding, so the file may already be deleted. Check the server before you retry the deletion."
+params = {helper = "string"}
+context = "Message text from src/storage/worker/ProviderExchange.cpp."
+
+[storage.exchange.stalled_change_server]
+text = "The %{helper} helper stopped responding, so the request may already have taken effect. Check the server before trying again."
+params = {helper = "string"}
+context = "Message text from src/storage/worker/ProviderExchange.cpp."
+
+[storage.exchange.stalled_remove_service]
+text = "The %{helper} helper stopped responding, so the file may already be deleted. Check %{service} before you retry the deletion."
+params = {helper = "string", service = "string"}
+context = "Message text from src/storage/worker/ProviderExchange.cpp."
+
+[storage.exchange.stalled_change_service]
+text = "The %{helper} helper stopped responding, so the request may already have taken effect. Check %{service} before trying again."
+params = {helper = "string", service = "string"}
+context = "Message text from src/storage/worker/ProviderExchange.cpp."
+
+[storage.exchange.exited_remove_bucket]
+text = "The %{helper} helper exited without confirming the result, so the file may already be deleted. Check the bucket before you retry the deletion."
+params = {helper = "string"}
+context = "Message text from src/storage/worker/ProviderExchange.cpp."
+
+[storage.exchange.exited_change_bucket]
+text = "The %{helper} helper exited without confirming the result, so the request may already have taken effect. Check the bucket before trying again."
+params = {helper = "string"}
+context = "Message text from src/storage/worker/ProviderExchange.cpp."
+
+[storage.exchange.exited_remove_server]
+text = "The %{helper} helper exited without confirming the result, so the file may already be deleted. Check the server before you retry the deletion."
+params = {helper = "string"}
+context = "Message text from src/storage/worker/ProviderExchange.cpp."
+
+[storage.exchange.exited_change_server]
+text = "The %{helper} helper exited without confirming the result, so the request may already have taken effect. Check the server before trying again."
+params = {helper = "string"}
+context = "Message text from src/storage/worker/ProviderExchange.cpp."
+
+[storage.exchange.exited_remove_service]
+text = "The %{helper} helper exited without confirming the result, so the file may already be deleted. Check %{service} before you retry the deletion."
+params = {helper = "string", service = "string"}
+context = "Message text from src/storage/worker/ProviderExchange.cpp."
+
+[storage.exchange.exited_change_service]
+text = "The %{helper} helper exited without confirming the result, so the request may already have taken effect. Check %{service} before trying again."
+params = {helper = "string", service = "string"}
+context = "Message text from src/storage/worker/ProviderExchange.cpp."
+
+[storage.exchange.quit_remove]
+text = "put.gd quit while the %{helper} helper was running, so the file may already be deleted. Check the server before you retry the deletion."
+params = {helper = "string"}
+context = "Message text from src/storage/worker/ProviderExchange.cpp."
+
+[storage.exchange.quit_change]
+text = "put.gd quit while the %{helper} helper was running, so the request may already have taken effect. Check the server before trying again."
+params = {helper = "string"}
+context = "Message text from src/storage/worker/ProviderExchange.cpp."
+
+[storage.exchange.didnt_accept]
+text = "The %{helper} helper didn't accept the request. Try again."
+params = {helper = "string"}
+context = "Message text from src/storage/worker/ProviderExchange.cpp."
+
+[storage.exchange.invalid_progress]
+text = "Invalid upload progress from the %{helper} helper"
+params = {helper = "string"}
+context = "Message text from src/storage/worker/ProviderExchange.cpp."
+
+[storage.exchange.unexpected_checkpoint]
+text = "Unexpected checkpoint from the %{helper} helper"
+params = {helper = "string"}
+context = "Message text from src/storage/worker/ProviderExchange.cpp."
+
+[storage.exchange.invalid_final_reply]
+text = "The %{helper} helper returned an invalid final reply."
+params = {helper = "string"}
+context = "Message text from src/storage/worker/ProviderExchange.cpp."
+
+[storage.exchange.too_much_output]
+text = "%{helper} helper sent too much output, so put.gd stopped it."
+params = {helper = "string"}
+context = "Message text from src/storage/worker/ProviderExchange.cpp."
+
+[storage.exchange.unreadable_reply]
+text = "The %{helper} helper returned an unreadable reply."
+params = {helper = "string"}
+context = "Message text from src/storage/worker/ProviderExchange.cpp."
+
+[storage.exchange.quit_upload]
+text = "put.gd quit while the %{helper} helper was running, so the file may already be on the server. Check the server or select Retry upload."
+params = {helper = "string"}
+context = "Message text from src/storage/worker/ProviderExchange.cpp."
+
+[storage.common.couldnt_save_progress_request]
+text = "Couldn't save progress for this request."
+context = "Message text from src/storage/worker/WorkerStdio.cpp."
+
+[storage.common.couldnt_save_progress_request_in]
+text = "Couldn't save progress for this request in time. Try again."
+context = "Message text from src/storage/worker/WorkerStdio.cpp."
+
+[storage.common.invalid_worker_request]
+text = "Invalid worker request"
+context = "Message text from src/storage/worker/WorkerStdio.cpp."
+
+[storage.common.request_was_cancelled]
+text = "Request was cancelled."
+context = "Message text from src/storage/worker/WorkerStdio.cpp."
+
+[storage.b2_common.settings_fields]
+text = "Invalid Backblaze B2 settings: missing or unsupported fields"
+context = "Message text from src/storage/b2/B2Common.cpp."
+
+[storage.b2_common.settings_bucket]
+text = "Invalid Backblaze B2 settings: enter a bucket name (6–63 letters, digits, or hyphens, not starting with b2-)."
+context = "Message text from src/storage/b2/B2Common.cpp."
+
+[storage.b2_common.settings_folder]
+text = "Invalid Backblaze B2 settings: Folder in bucket is too long or has unsupported characters."
+context = "Message text from src/storage/b2/B2Common.cpp."
+
+[storage.b2_common.settings_api_address]
+text = "Invalid Backblaze B2 settings: the API address must be an HTTPS URL"
+context = "Message text from src/storage/b2/B2Common.cpp."
+
+[storage.b2_common.settings_link_mode]
+text = "Invalid Backblaze B2 settings: links are public or authorized"
+context = "Message text from src/storage/b2/B2Common.cpp."
+
+[storage.b2_common.settings_link_days]
+text = "Invalid Backblaze B2 settings: Links must last 1 to 7 days."
+context = "Message text from src/storage/b2/B2Common.cpp."
+
+[storage.b2_common.settings_link_domain]
+text = "Invalid Backblaze B2 settings: Link domain must be an HTTPS URL and applies to public buckets only."
+context = "Message text from src/storage/b2/B2Common.cpp."
+
+[storage.b2_common.settings_timeouts]
+text = "Invalid Backblaze B2 settings: Timeouts must be within their limits, with millisecond precision."
+context = "Message text from src/storage/b2/B2Common.cpp."
+
+[storage.brand.backblaze_b2]
+text = "Backblaze B2"
+translate = false
+context = "Message text from src/storage/b2/B2Provider.cpp."
+
+[storage.exchange.start_installation]
+text = "Couldn't start the %{helper} helper. Reinstall put.gd."
+params = {helper = "string"}
+context = "Message text from src/storage/b2/B2Provider.cpp."
+
+[storage.exchange.stalled_upload_bucket]
+text = "The %{helper} helper stopped responding, so the file may already be uploaded. Select Retry upload to check before sending again."
+params = {helper = "string"}
+context = "Message text from src/storage/b2/B2Provider.cpp."
+
+[storage.exchange.exited_upload_bucket]
+text = "The %{helper} helper exited without confirming the result, so the file may already be uploaded. Select Retry upload to check before sending again."
+params = {helper = "string"}
+context = "Message text from src/storage/b2/B2Provider.cpp."
+
+[storage.brand.google_cloud_storage]
+text = "Google Cloud Storage"
+translate = false
+context = "Message text from src/storage/gcs/GcsProvider.cpp."
+
+[storage.exchange.stalled_upload_second_copy]
+text = "The %{service} helper stopped responding, so the file may already be on %{service}. Check your links, or select Retry upload (this may upload a second copy)."
+params = {service = "string"}
+context = "Message text from src/storage/catbox/CatboxProvider.cpp."
+
+[storage.exchange.exited_upload_second_copy]
+text = "The %{service} helper exited without confirming the result, so the file may already be on %{service}. Check your links, or select Retry upload (this may upload a second copy)."
+params = {service = "string"}
+context = "Message text from src/storage/catbox/CatboxProvider.cpp."
+
+[storage.exchange.stalled_upload_server]
+text = "The %{helper} helper stopped responding, so the file may already be on the server. Select Retry upload to check before sending again."
+params = {helper = "string"}
+context = "Message text from src/storage/dav/DavProvider.cpp."
+
+[storage.exchange.exited_upload_server]
+text = "The %{helper} helper exited without confirming the result, so the file may already be on the server. Select Retry upload to check before sending again."
+params = {helper = "string"}
+context = "Message text from src/storage/dav/DavProvider.cpp."
+
+[storage.brand.dropbox]
+text = "Dropbox"
+translate = false
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.exchange.stalled_upload_in_service]
+text = "The %{service} helper stopped responding, so the file may already be in %{service}. Select Retry upload to check before sending again."
+params = {service = "string"}
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.exchange.exited_upload_in_service]
+text = "The %{service} helper exited without confirming the result, so the file may already be in %{service}. Select Retry upload to check before sending again."
+params = {service = "string"}
+context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+
+[storage.brand.google_drive]
+text = "Google Drive"
+translate = false
+context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+
+[storage.exchange.stalled_upload_image]
+text = "The %{service} helper stopped responding, so the image may already be on %{service}. Check your links, or select Retry upload (this may upload a second copy)."
+params = {service = "string"}
+context = "Message text from src/storage/imgur/ImgurProvider.cpp."
+
+[storage.exchange.exited_upload_image]
+text = "The %{service} helper exited without confirming the result, so the image may already be on %{service}. Check your links, or select Retry upload (this may upload a second copy)."
+params = {service = "string"}
+context = "Message text from src/storage/imgur/ImgurProvider.cpp."
+
+[storage.brand.uguu]
+text = "Uguu"
+translate = false
+context = "Message text from src/storage/uguu/UguuProvider.cpp."
+
+[storage.uguu_provider.stalled_upload]
+text = "The Uguu helper stopped responding, so the file may already be on your Uguu server. Check your links, or select Retry upload (this may upload a second copy)."
+context = "Message text from src/storage/uguu/UguuProvider.cpp."
+
+[storage.uguu_provider.exited_upload]
+text = "The Uguu helper exited without confirming the result, so the file may already be on your Uguu server. Check your links, or select Retry upload (this may upload a second copy)."
+context = "Message text from src/storage/uguu/UguuProvider.cpp."
+
+[storage.http_provider.custom_uploader_helper]
+text = "custom uploader"
+context = "Message text from src/storage/http/HttpProvider.cpp."
+
+[storage.http.custom_uploader]
+text = "Custom uploader"
+context = "Message text from src/storage/http/HttpProvider.cpp."
+
+[storage.http_provider.stalled_upload]
+text = "The custom uploader helper stopped responding, so the file may already be on the server. Check the server, or select Retry upload (this may create a duplicate)."
+context = "Message text from src/storage/http/HttpProvider.cpp."
+
+[storage.http_provider.exited_upload]
+text = "The custom uploader helper exited without confirming the result, so the file may already be on the server. Check the server, or select Retry upload (this may create a duplicate)."
+context = "Message text from src/storage/http/HttpProvider.cpp."
+
+[storage.b2.backblaze_b2_cant_safely_replace]
+text = "Backblaze B2 can't safely replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names."
+context = "Message text from src/storage/b2/B2Provider.cpp."
+
+[storage.b2_provider.backblaze_b2_request_failed]
+text = "Backblaze B2 request failed"
+context = "Message text from src/storage/b2/B2Provider.cpp."
+
+[storage.b2_provider.backblaze_b2_upload_failed]
+text = "Backblaze B2 upload failed"
+context = "Message text from src/storage/b2/B2Provider.cpp."
+
+[storage.b2_provider.credentials_destination_are_locked_missing]
+text = "Credentials for this destination are locked or missing. Unlock saved credentials, or enter the B2 application key and select Save to keychain or Use for this session."
+context = "Message text from src/storage/b2/B2Provider.cpp."
+
+[storage.b2_provider.deletes_exactly_the_uploaded_b2]
+text = "Deletes exactly the uploaded B2 file version by its ID. put.gd never uploads over a visible file, so the name then shows nothing, or an older version that was hidden before the upload. Authorized links stop working when they expire."
+context = "Message text from src/storage/b2/B2Provider.cpp."
+
+[storage.common.put_gd_is_closing_so]
+text = "put.gd is closing, so the request didn't start."
+context = "Message text from src/storage/b2/B2Provider.cpp."
+
+[storage.catbox_provider.encrypt_unavailable]
+text = "%{service} serves HTML files as plain text, so an encrypted page can't open there."
+params = {service = "string"}
+context = "Message text from src/storage/catbox/CatboxProvider.cpp."
+
+[storage.catbox_provider.page_unavailable]
+text = "%{service} serves HTML files as plain text, so an album can't open there."
+params = {service = "string"}
+context = "Message text from src/storage/catbox/CatboxProvider.cpp."
+
+[storage.catbox_provider.litterbox_expires_by]
+text = "Litterbox files can't be deleted early. This one expires on its own by %{time}."
+params = {time = "string"}
+context = "Message text from src/storage/catbox/CatboxProvider.cpp."
+
+[storage.catbox_provider.stat_unsupported]
+text = "%{service} can't look up a stored file"
+params = {service = "string"}
+context = "Message text from src/storage/catbox/CatboxProvider.cpp."
+
+[storage.catbox_provider.reconcile_unsupported]
+text = "%{service} can't check whether an upload was stored"
+params = {service = "string"}
+context = "Message text from src/storage/catbox/CatboxProvider.cpp."
+
+[storage.catbox_common.settings_unknown_field]
+text = "%{service} settings have an unknown field: %{field}"
+params = {service = "string", field = "code"}
+context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+
+[storage.catbox_common.settings_missing_field]
+text = "%{service} settings are missing %{field}."
+params = {service = "string", field = "code"}
+context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+
+[storage.catbox_common.settings_api_url]
+text = "%{service} uploads go to %{url} only."
+params = {service = "string", url = "code"}
+context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+
+[storage.catbox.the_reply_was_too_to]
+text = "the reply was too long to be a link"
+context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+
+[storage.catbox_common.a_catbox_destination]
+text = "Not a Catbox destination."
+context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+
+[storage.catbox_common.a_catbox_litterbox_destination]
+text = "Not a Catbox or Litterbox destination."
+context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+
+[storage.catbox_common.choose_anonymous_uploads_uploads_with]
+text = "Choose anonymous uploads or uploads with your userhash."
+context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+
+[storage.catbox_common.choose_how_litterbox_keeps_files]
+text = "Choose how long Litterbox keeps files: 1, 12, 24 or 72 hours."
+context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+
+[storage.catbox_common.litterbox_uploads_are_anonymous_keep]
+text = "Litterbox uploads are anonymous and keep no credentials."
+context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+
+[storage.catbox_common.n12_hours]
+text = "12 hours"
+context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+
+[storage.catbox_common.n1_hour]
+text = "1 hour"
+context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+
+[storage.catbox_common.n24_hours]
+text = "24 hours"
+context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+
+[storage.catbox_common.n72_hours]
+text = "72 hours"
+context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+
+[storage.catbox_common.that_doesnt_look_like_a]
+text = "That doesn't look like a Catbox userhash. Copy it from your Catbox account page: letters and digits only."
+context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+
+[storage.catbox_common.the_link_was_on_the]
+text = "the link was not on the test server"
+context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+
+[storage.catbox_common.the_link_was_on_the_2]
+text = "the link was not on the service's file host"
+context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+
+[storage.catbox_common.the_reply_was_a_single]
+text = "the reply was not a single address"
+context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+
+[storage.catbox_common.the_reply_was_an_address]
+text = "the reply was not an address"
+context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+
+[storage.catbox_common.the_reply_was_empty]
+text = "the reply was empty"
+context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+
+[storage.catbox_common.unknown_credential_field_catbox]
+text = "Unknown credential field for Catbox."
+context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+
+[storage.catbox_provider.asks_catbox_to_file_with]
+text = "Asks Catbox to delete this file with your userhash. Its link stops working once Catbox removes it."
+context = "Message text from src/storage/catbox/CatboxProvider.cpp."
+
+[storage.catbox_provider.catbox_destination_uploads_with_your]
+text = "This Catbox destination uploads with your userhash, which is locked or missing. Unlock saved credentials, or enter your userhash in Destinations and select Save to keychain or Use for this session. To upload anonymously instead, choose Anonymous under Uploads."
+context = "Message text from src/storage/catbox/CatboxProvider.cpp."
+
+[storage.catbox_provider.catbox_destination_uploads_with_your_2]
+text = "This Catbox destination uploads with your userhash, but none is stored. Enter it in Destinations and select Save to keychain or Use for this session, or choose Anonymous under Uploads."
+context = "Message text from src/storage/catbox/CatboxProvider.cpp."
+
+[storage.catbox_provider.deleting_catbox_file_needs_the]
+text = "Deleting this Catbox file needs the userhash it was uploaded with. Unlock saved credentials, or enter your userhash in Destinations and select Save to keychain or Use for this session, then select Retry deletion."
+context = "Message text from src/storage/catbox/CatboxProvider.cpp."
+
+[storage.catbox_provider.enter_your_catbox_userhash_in]
+text = "Enter your Catbox userhash in Destinations first."
+context = "Message text from src/storage/catbox/CatboxProvider.cpp."
+
+[storage.catbox_provider.file_was_uploaded_to_catbox]
+text = "This file was uploaded to Catbox anonymously, so it can't be deleted. Catbox removes anonymous files after 2 years without views."
+context = "Message text from src/storage/catbox/CatboxProvider.cpp."
+
+[storage.catbox_provider.litterbox_files_cant_be_deleted_2]
+text = "Litterbox files can't be deleted early. This one expires on its own."
+context = "Message text from src/storage/catbox/CatboxProvider.cpp."
+
+[storage.catbox_provider.the_request_to_the_host]
+text = "The request to the host failed"
+context = "Message text from src/storage/catbox/CatboxProvider.cpp."
+
+[storage.common.connect_timeout_must_be_1]
+text = "Connect timeout must be 1 to 120 seconds."
+context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+
+[storage.common.request_is_another_destination_type]
+text = "This request is for another destination type."
+context = "Message text from src/storage/catbox/CatboxProvider.cpp."
+
+[storage.common.request_timeout_must_be_1]
+text = "Request timeout must be 1 second to 1 hour."
+context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+
+[storage.common.the_link_carried_more_than]
+text = "the link carried more than a file address"
+context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+
+[storage.common.the_link_did_name_one]
+text = "the link did not name one stored file"
+context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+
+[storage.common.the_link_was_an_https]
+text = "the link was not an https address"
+context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+
+[storage.common.the_upload_failed]
+text = "The upload failed."
+context = "Message text from src/storage/catbox/CatboxProvider.cpp."

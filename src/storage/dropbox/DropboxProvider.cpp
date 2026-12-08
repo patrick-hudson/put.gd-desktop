@@ -12,6 +12,7 @@
 #include <QTimer>
 #include <QUuid>
 #include <future>
+#include "putgd/strings/storage.h"
 
 namespace putgd {
 namespace {
@@ -671,13 +672,15 @@ QJsonObject DropboxProvider::invokeWorker(const QString& method, const Destinati
     const bool mutation = !QStringList{QStringLiteral("checkName"), QStringLiteral("stat"), QStringLiteral("reconcile"),
                                        QStringLiteral("inspectAccount"), QStringLiteral("signIn"),
                                        QStringLiteral("refreshToken")}.contains(method);
-    const auto ending = worker::unconfirmedEnding(method, mutation, QStringLiteral("Dropbox"),
-                                                  QStringLiteral(", so the file may already be in Dropbox. Select Retry upload to check before sending again."));
+    const auto service = putgd::strings::storage::brand::dropbox();
+    const auto unconfirmed = [&](worker::Unconfirmed how, const QString& upload) {
+        return worker::unconfirmedMessage(how, service, method, mutation, worker::Place::Service, service, upload);
+    };
     const worker::ExchangePolicy policy{
-        QStringLiteral("dropbox"), QStringLiteral("Dropbox"), QStringLiteral("Dropbox"), QStringLiteral("dropbox_transport_unknown"),
-        QStringLiteral("Couldn't start the Dropbox helper. Reinstall put.gd."),
-        QStringLiteral("The Dropbox helper stopped responding") + ending,
-        QStringLiteral("The Dropbox helper exited without confirming the result") + ending,
+        QStringLiteral("dropbox"), service, service, QStringLiteral("dropbox_transport_unknown"),
+        putgd::strings::storage::exchange::start_installation(service),
+        unconfirmed(worker::Unconfirmed::Stalled, putgd::strings::storage::exchange::stalled_upload_in_service(service)),
+        unconfirmed(worker::Unconfirmed::Exited, putgd::strings::storage::exchange::exited_upload_in_service(service)),
         {QStringLiteral("upload"), QStringLiteral("remove"), QStringLiteral("share"), QStringLiteral("testDestination")},
         mutation, true};
     // Sign-in waits up to 20 minutes for the browser (3 * 7m + 1m = 22m silence budget).

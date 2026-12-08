@@ -1,0 +1,68 @@
+# storage: catalog ids whose English has no single baseline literal, or differs from it (tools/strings/check_identical.py).
+# id<TAB>why
+storage.exchange.start_s3_temporary	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.start_helper_temporary	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.start_s3_unclear	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.start_helper_unclear	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.stalled_retry	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.exited_retry	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.quit_retry	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.stalled_remove_bucket	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.stalled_change_bucket	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.stalled_remove_server	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.stalled_change_server	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.stalled_remove_service	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.stalled_change_service	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.exited_remove_bucket	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.exited_change_bucket	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.exited_remove_server	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.exited_change_server	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.exited_remove_service	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.exited_change_service	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.quit_remove	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.quit_change	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.didnt_accept	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.invalid_progress	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.unexpected_checkpoint	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.invalid_final_reply	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.too_much_output	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.unreadable_reply	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.quit_upload	Glued sentence written whole as one entry; its English reads as before.
+storage.b2_common.settings_fields	Glued sentence written whole as one entry; its English reads as before.
+storage.b2_common.settings_bucket	Glued sentence written whole as one entry; its English reads as before.
+storage.b2_common.settings_folder	Glued sentence written whole as one entry; its English reads as before.
+storage.b2_common.settings_api_address	Glued sentence written whole as one entry; its English reads as before.
+storage.b2_common.settings_link_mode	Glued sentence written whole as one entry; its English reads as before.
+storage.b2_common.settings_link_days	Glued sentence written whole as one entry; its English reads as before.
+storage.b2_common.settings_link_domain	Glued sentence written whole as one entry; its English reads as before.
+storage.b2_common.settings_timeouts	Glued sentence written whole as one entry; its English reads as before.
+storage.brand.backblaze_b2	Brand name (translate = false), moved whole from its literal.
+storage.exchange.start_installation	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.stalled_upload_bucket	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.exited_upload_bucket	Glued sentence written whole as one entry; its English reads as before.
+storage.brand.google_cloud_storage	Brand name (translate = false), moved whole from its literal.
+storage.exchange.stalled_upload_second_copy	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.exited_upload_second_copy	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.stalled_upload_server	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.exited_upload_server	Glued sentence written whole as one entry; its English reads as before.
+storage.brand.dropbox	Brand name (translate = false), moved whole from its literal.
+storage.exchange.stalled_upload_in_service	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.exited_upload_in_service	Glued sentence written whole as one entry; its English reads as before.
+storage.brand.google_drive	Brand name (translate = false), moved whole from its literal.
+storage.exchange.stalled_upload_image	Glued sentence written whole as one entry; its English reads as before.
+storage.exchange.exited_upload_image	Glued sentence written whole as one entry; its English reads as before.
+storage.brand.uguu	Brand name (translate = false), moved whole from its literal.
+storage.uguu_provider.stalled_upload	Glued sentence written whole as one entry; its English reads as before.
+storage.uguu_provider.exited_upload	Glued sentence written whole as one entry; its English reads as before.
+storage.http_provider.custom_uploader_helper	The helper name moved whole from its literal, so the policy names it once.
+storage.http.custom_uploader	Glued sentence written whole as one entry; its English reads as before.
+storage.http_provider.stalled_upload	Glued sentence written whole as one entry; its English reads as before.
+storage.http_provider.exited_upload	Glued sentence written whole as one entry; its English reads as before.
+storage.catbox_provider.encrypt_unavailable	Glued sentence written whole as one entry; its English reads as before.
+storage.catbox_provider.page_unavailable	Glued sentence written whole as one entry; its English reads as before.
+storage.catbox_provider.litterbox_expires_by	Glued sentence written whole as one entry; its English reads as before.
+storage.catbox_provider.stat_unsupported	Glued sentence written whole as one entry; its English reads as before.
+storage.catbox_provider.reconcile_unsupported	Glued sentence written whole as one entry; its English reads as before.
+storage.catbox_common.settings_unknown_field	Glued sentence written whole as one entry; its English reads as before.
+storage.catbox_common.settings_missing_field	Glued sentence written whole as one entry; its English reads as before.
+storage.catbox_common.settings_api_url	Glued sentence written whole as one entry; its English reads as before.

@@ -2,6 +2,7 @@
 #include "storage/worker/ProviderExchange.h"
 #include <QCoreApplication>
 #include <QDir>
+#include "putgd/strings/storage.h"
 
 namespace putgd {
 namespace {
@@ -92,13 +93,15 @@ QJsonObject GcsProvider::call(const QString& method, const Destination& destinat
     ++active_;
     struct Release { std::atomic_int& count; ~Release() { --count; } } release{active_};
     const bool mutation = !QStringList{QStringLiteral("checkName"), QStringLiteral("stat"), QStringLiteral("reconcile"), QStringLiteral("refreshLink")}.contains(method);
-    const auto ending = worker::unconfirmedEnding(method, mutation, QStringLiteral("the bucket"),
-                                                  QStringLiteral(", so the file may already be uploaded. Select Retry upload to check before sending again."));
+    const auto helper = putgd::strings::storage::brand::google_cloud_storage();
+    const auto unconfirmed = [&](worker::Unconfirmed how, const QString& upload) {
+        return worker::unconfirmedMessage(how, helper, method, mutation, worker::Place::Bucket, {}, upload);
+    };
     const worker::ExchangePolicy policy{
-        QStringLiteral("gcs"), QStringLiteral("Google Cloud Storage"), QStringLiteral("GCS"), QStringLiteral("gcs_transport_unknown"),
-        QStringLiteral("Couldn't start the Google Cloud Storage helper. Reinstall put.gd."),
-        QStringLiteral("The Google Cloud Storage helper stopped responding") + ending,
-        QStringLiteral("The Google Cloud Storage helper exited without confirming the result") + ending,
+        QStringLiteral("gcs"), helper, QStringLiteral("GCS"), QStringLiteral("gcs_transport_unknown"),
+        putgd::strings::storage::exchange::start_installation(helper),
+        unconfirmed(worker::Unconfirmed::Stalled, putgd::strings::storage::exchange::stalled_upload_bucket(helper)),
+        unconfirmed(worker::Unconfirmed::Exited, putgd::strings::storage::exchange::exited_upload_bucket(helper)),
         {QStringLiteral("upload"), QStringLiteral("remove"), QStringLiteral("testDestination")}, mutation, true};
     const auto perRequest = qMax(destination.settings["requestTimeoutMs"].toInt(600000),
                                  qMax(destination.settings["connectTimeoutMs"].toInt(10000), 30000));

@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QUuid>
+#include "putgd/strings/storage.h"
 namespace putgd {
 namespace {
 Error parseError(const QJsonObject& value) { return {value["code"].toString("imgur_failed"), value["message"].toString("The request to Imgur failed"), value["details"].toObject()}; }
@@ -72,12 +73,14 @@ QJsonObject ImgurProvider::call(const QString& method, const Destination& destin
     struct Release { std::atomic_int& count; ~Release() { --count; } } release{active_};
     // A helper that ends without an answer after it may have sent an upload or a deletion leaves it unknown.
     const bool sends = method == "upload" || method == "testUpload" || method == "remove";
-    const auto ending = worker::unconfirmedEnding(method, sends, imgur::serviceName,
-        QStringLiteral(", so the image may already be on Imgur. Check your links, or select Retry upload (this may upload a second copy)."));
-    const worker::ExchangePolicy policy{"imgur", imgur::serviceName, imgur::serviceName, "imgur_outcome_unknown",
-        QStringLiteral("Couldn't start the Imgur helper. Reinstall put.gd."),
-        "The Imgur helper stopped responding" + ending,
-        "The Imgur helper exited without confirming the result" + ending,
+    const auto& service = imgur::serviceName;
+    const auto unconfirmed = [&](worker::Unconfirmed how, const QString& upload) {
+        return worker::unconfirmedMessage(how, service, method, sends, worker::Place::Service, service, upload);
+    };
+    const worker::ExchangePolicy policy{"imgur", service, service, "imgur_outcome_unknown",
+        putgd::strings::storage::exchange::start_installation(service),
+        unconfirmed(worker::Unconfirmed::Stalled, putgd::strings::storage::exchange::stalled_upload_image(service)),
+        unconfirmed(worker::Unconfirmed::Exited, putgd::strings::storage::exchange::exited_upload_image(service)),
         {"remove"}, sends};
     const int timeout = method == "signIn" ? 30 * 60 * 1000 : destination.settings.value("requestTimeoutMs").toInt(180000);
     const auto final = worker::exchange(workerPath(), method, std::move(params), timeout, policy, stopping_, error, uncertain, cancellation, progress, checkpoint, kill);

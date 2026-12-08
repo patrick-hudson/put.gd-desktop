@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QPointer>
 #include <future>
+#include "putgd/strings/storage.h"
 namespace putgd {
 namespace {
 Error parseError(const QJsonObject& value) {
@@ -124,11 +125,14 @@ QJsonObject DavProvider::call(const QString& method, const Destination& destinat
     ++active_;
     struct Release { std::atomic_int& count; ~Release() { --count; } } release{active_};
     const bool mutation = !QStringList{"checkName", "stat", "reconcile", "inspectAccount", "signIn"}.contains(method);
-    const auto ending = worker::unconfirmedEnding(method, mutation, "the server", ", so the file may already be on the server. Select Retry upload to check before sending again.");
-    const worker::ExchangePolicy policy{"webdav", label(id_), label(id_), "webdav_transport_unknown",
-        "Couldn't start the " + label(id_) + " helper. Reinstall put.gd.",
-        "The " + label(id_) + " helper stopped responding" + ending,
-        "The " + label(id_) + " helper exited without confirming the result" + ending,
+    const auto helper = label(id_);
+    const auto unconfirmed = [&](worker::Unconfirmed how, const QString& upload) {
+        return worker::unconfirmedMessage(how, helper, method, mutation, worker::Place::Server, {}, upload);
+    };
+    const worker::ExchangePolicy policy{"webdav", helper, helper, "webdav_transport_unknown",
+        putgd::strings::storage::exchange::start_installation(helper),
+        unconfirmed(worker::Unconfirmed::Stalled, putgd::strings::storage::exchange::stalled_upload_server(helper)),
+        unconfirmed(worker::Unconfirmed::Exited, putgd::strings::storage::exchange::exited_upload_server(helper)),
         {"upload", "remove", "share", "testDestination"}, mutation, true};
     // Sign-in waits for the browser (up to 20 minutes) without output; assembling a large chunked
     // upload sends a heartbeat while the server works.

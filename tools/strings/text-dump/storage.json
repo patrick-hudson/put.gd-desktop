@@ -1,0 +1,401 @@
+{
+ "version": 1,
+ "ids": {
+  "storage.b2.backblaze_b2_cant_safely_replace": "Backblaze B2 can't safely replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.",
+  "storage.b2_provider.backblaze_b2_request_failed": "Backblaze B2 request failed",
+  "storage.b2_provider.backblaze_b2_upload_failed": "Backblaze B2 upload failed",
+  "storage.b2_provider.credentials_destination_are_locked_missing": "Credentials for this destination are locked or missing. Unlock saved credentials, or enter the B2 application key and select Save to keychain or Use for this session.",
+  "storage.b2_provider.deletes_exactly_the_uploaded_b2": "Deletes exactly the uploaded B2 file version by its ID. put.gd never uploads over a visible file, so the name then shows nothing, or an older version that was hidden before the upload. Authorized links stop working when they expire.",
+  "storage.catbox.the_reply_was_too_to": "the reply was too long to be a link",
+  "storage.catbox_common.a_catbox_destination": "Not a Catbox destination.",
+  "storage.catbox_common.a_catbox_litterbox_destination": "Not a Catbox or Litterbox destination.",
+  "storage.catbox_common.choose_anonymous_uploads_uploads_with": "Choose anonymous uploads or uploads with your userhash.",
+  "storage.catbox_common.choose_how_litterbox_keeps_files": "Choose how long Litterbox keeps files: 1, 12, 24 or 72 hours.",
+  "storage.catbox_common.litterbox_uploads_are_anonymous_keep": "Litterbox uploads are anonymous and keep no credentials.",
+  "storage.catbox_common.n12_hours": "12 hours",
+  "storage.catbox_common.n1_hour": "1 hour",
+  "storage.catbox_common.n24_hours": "24 hours",
+  "storage.catbox_common.n72_hours": "72 hours",
+  "storage.catbox_common.that_doesnt_look_like_a": "That doesn't look like a Catbox userhash. Copy it from your Catbox account page: letters and digits only.",
+  "storage.catbox_common.the_link_was_on_the": "the link was not on the test server",
+  "storage.catbox_common.the_link_was_on_the_2": "the link was not on the service's file host",
+  "storage.catbox_common.the_reply_was_a_single": "the reply was not a single address",
+  "storage.catbox_common.the_reply_was_an_address": "the reply was not an address",
+  "storage.catbox_common.the_reply_was_empty": "the reply was empty",
+  "storage.catbox_common.unknown_credential_field_catbox": "Unknown credential field for Catbox.",
+  "storage.catbox_provider.asks_catbox_to_file_with": "Asks Catbox to delete this file with your userhash. Its link stops working once Catbox removes it.",
+  "storage.catbox_provider.catbox_destination_uploads_with_your": "This Catbox destination uploads with your userhash, which is locked or missing. Unlock saved credentials, or enter your userhash in Destinations and select Save to keychain or Use for this session. To upload anonymously instead, choose Anonymous under Uploads.",
+  "storage.catbox_provider.catbox_destination_uploads_with_your_2": "This Catbox destination uploads with your userhash, but none is stored. Enter it in Destinations and select Save to keychain or Use for this session, or choose Anonymous under Uploads.",
+  "storage.catbox_provider.deleting_catbox_file_needs_the": "Deleting this Catbox file needs the userhash it was uploaded with. Unlock saved credentials, or enter your userhash in Destinations and select Save to keychain or Use for this session, then select Retry deletion.",
+  "storage.catbox_provider.enter_your_catbox_userhash_in": "Enter your Catbox userhash in Destinations first.",
+  "storage.catbox_provider.file_was_uploaded_to_catbox": "This file was uploaded to Catbox anonymously, so it can't be deleted. Catbox removes anonymous files after 2 years without views.",
+  "storage.catbox_provider.litterbox_files_cant_be_deleted_2": "Litterbox files can't be deleted early. This one expires on its own.",
+  "storage.catbox_provider.the_request_to_the_host": "The request to the host failed",
+  "storage.common.connect_timeout_must_be_1": "Connect timeout must be 1 to 120 seconds.",
+  "storage.common.couldnt_save_progress_request": "Couldn't save progress for this request.",
+  "storage.common.couldnt_save_progress_request_in": "Couldn't save progress for this request in time. Try again.",
+  "storage.common.invalid_worker_request": "Invalid worker request",
+  "storage.common.put_gd_is_closing_so": "put.gd is closing, so the request didn't start.",
+  "storage.common.request_is_another_destination_type": "This request is for another destination type.",
+  "storage.common.request_timeout_must_be_1": "Request timeout must be 1 second to 1 hour.",
+  "storage.common.request_was_cancelled": "Request was cancelled.",
+  "storage.common.the_link_carried_more_than": "the link carried more than a file address",
+  "storage.common.the_link_did_name_one": "the link did not name one stored file",
+  "storage.common.the_link_was_an_https": "the link was not an https address",
+  "storage.common.the_upload_failed": "The upload failed."
+ },
+ "sources": [
+  {
+   "file": "src/storage/b2/B2Provider.cpp",
+   "text": "Backblaze B2 can't safely replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.b2.backblaze_b2_cant_safely_replace",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/b2/B2Provider.cpp",
+   "text": "Backblaze B2 request failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.b2_provider.backblaze_b2_request_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/b2/B2Provider.cpp",
+   "text": "Backblaze B2 upload failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.b2_provider.backblaze_b2_upload_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/b2/B2Provider.cpp",
+   "text": "Credentials for this destination are locked or missing. Unlock saved credentials, or enter the B2 application key and select Save to keychain or Use for this session.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.b2_provider.credentials_destination_are_locked_missing",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/b2/B2Provider.cpp",
+   "text": "Deletes exactly the uploaded B2 file version by its ID. put.gd never uploads over a visible file, so the name then shows nothing, or an older version that was hidden before the upload. Authorized links stop working when they expire.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.b2_provider.deletes_exactly_the_uploaded_b2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/b2/B2Provider.cpp",
+   "text": "put.gd is closing, so the request didn't start.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.put_gd_is_closing_so",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxCommon.cpp",
+   "text": "1 hour",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_common.n1_hour",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxCommon.cpp",
+   "text": "12 hours",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_common.n12_hours",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxCommon.cpp",
+   "text": "24 hours",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_common.n24_hours",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxCommon.cpp",
+   "text": "72 hours",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_common.n72_hours",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxCommon.cpp",
+   "text": "Choose anonymous uploads or uploads with your userhash.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_common.choose_anonymous_uploads_uploads_with",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxCommon.cpp",
+   "text": "Choose how long Litterbox keeps files: 1, 12, 24 or 72 hours.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_common.choose_how_litterbox_keeps_files",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxCommon.cpp",
+   "text": "Connect timeout must be 1 to 120 seconds.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.connect_timeout_must_be_1",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxCommon.cpp",
+   "text": "Litterbox uploads are anonymous and keep no credentials.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_common.litterbox_uploads_are_anonymous_keep",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxCommon.cpp",
+   "text": "Not a Catbox destination.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_common.a_catbox_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxCommon.cpp",
+   "text": "Not a Catbox or Litterbox destination.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_common.a_catbox_litterbox_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxCommon.cpp",
+   "text": "Request timeout must be 1 second to 1 hour.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.request_timeout_must_be_1",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxCommon.cpp",
+   "text": "That doesn't look like a Catbox userhash. Copy it from your Catbox account page: letters and digits only.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_common.that_doesnt_look_like_a",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxCommon.cpp",
+   "text": "Unknown credential field for Catbox.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_common.unknown_credential_field_catbox",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxCommon.cpp",
+   "text": "the link carried more than a file address",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.the_link_carried_more_than",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxCommon.cpp",
+   "text": "the link did not name one stored file",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.the_link_did_name_one",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxCommon.cpp",
+   "text": "the link was not an https address",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.the_link_was_an_https",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxCommon.cpp",
+   "text": "the link was not on the service's file host",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_common.the_link_was_on_the_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxCommon.cpp",
+   "text": "the link was not on the test server",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_common.the_link_was_on_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxCommon.cpp",
+   "text": "the reply was empty",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_common.the_reply_was_empty",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxCommon.cpp",
+   "text": "the reply was not a single address",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_common.the_reply_was_a_single",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxCommon.cpp",
+   "text": "the reply was not an address",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_common.the_reply_was_an_address",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxCommon.cpp",
+   "text": "the reply was too long to be a link",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox.the_reply_was_too_to",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxProvider.cpp",
+   "text": "Asks Catbox to delete this file with your userhash. Its link stops working once Catbox removes it.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.catbox_provider.asks_catbox_to_file_with",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxProvider.cpp",
+   "text": "Asks Catbox to delete this file with your userhash. Its link stops working once Catbox removes it.",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.catbox_provider.asks_catbox_to_file_with",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxProvider.cpp",
+   "text": "Deleting this Catbox file needs the userhash it was uploaded with. Unlock saved credentials, or enter your userhash in Destinations and select Save to keychain or Use for this session, then select Retry deletion.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_provider.deleting_catbox_file_needs_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxProvider.cpp",
+   "text": "Enter your Catbox userhash in Destinations first.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_provider.enter_your_catbox_userhash_in",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxProvider.cpp",
+   "text": "Litterbox files can't be deleted early. This one expires on its own.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_provider.litterbox_files_cant_be_deleted_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxProvider.cpp",
+   "text": "The request to the host failed",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_provider.the_request_to_the_host",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxProvider.cpp",
+   "text": "The upload failed.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.the_upload_failed",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxProvider.cpp",
+   "text": "This Catbox destination uploads with your userhash, but none is stored. Enter it in Destinations and select Save to keychain or Use for this session, or choose Anonymous under Uploads.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_provider.catbox_destination_uploads_with_your_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxProvider.cpp",
+   "text": "This Catbox destination uploads with your userhash, which is locked or missing. Unlock saved credentials, or enter your userhash in Destinations and select Save to keychain or Use for this session. To upload anonymously instead, choose Anonymous under Uploads.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_provider.catbox_destination_uploads_with_your",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxProvider.cpp",
+   "text": "This file was uploaded to Catbox anonymously, so it can't be deleted. Catbox removes anonymous files after 2 years without views.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.catbox_provider.file_was_uploaded_to_catbox",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxProvider.cpp",
+   "text": "This request is for another destination type.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.request_is_another_destination_type",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/catbox/CatboxProvider.cpp",
+   "text": "put.gd is closing, so the request didn't start.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.put_gd_is_closing_so",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/worker/WorkerStdio.cpp",
+   "text": "Couldn't save progress for this request in time. Try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.couldnt_save_progress_request_in",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/worker/WorkerStdio.cpp",
+   "text": "Couldn't save progress for this request.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.couldnt_save_progress_request",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/worker/WorkerStdio.cpp",
+   "text": "Invalid worker request",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.invalid_worker_request",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/worker/WorkerStdio.cpp",
+   "text": "Request was cancelled.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.request_was_cancelled",
+   "qt": {}
+  }
+ ]
+}
