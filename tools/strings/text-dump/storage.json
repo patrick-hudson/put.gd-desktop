@@ -314,6 +314,27 @@
   "storage.http_template.the_regular_expression_is_valid": "The regular expression is not valid.",
   "storage.http_template.the_value_is_too": "The value is too long.",
   "storage.http_template.xpath_is_supported_use_steps": "This XPath is not supported. Use steps such as /files/file[1]/url, //url or /file/@href.",
+  "storage.http_worker_main.cant_use_request_url_2": "Can't use Request URL.",
+  "storage.http_worker_main.couldnt_reach_the_server_host": "Couldn't reach the server (host not found), so nothing was deleted.",
+  "storage.http_worker_main.it_is_an_address_put": "it is not an address put.gd can open",
+  "storage.http_worker_main.it_redirects_to_an_address": "it redirects to an address put.gd does not follow",
+  "storage.http_worker_main.it_redirects_to_another_host": "it redirects to another host, which put.gd does not follow for a deletion",
+  "storage.http_worker_main.it_redirects_too_many_times": "it redirects too many times",
+  "storage.http_worker_main.it_uses_plain_http_which": "it uses plain HTTP, which this destination does not allow",
+  "storage.http_worker_main.its_host_could_be_looked": "its host could not be looked up",
+  "storage.http_worker_main.request_is_a_custom_uploader": "Request is not for a custom uploader destination",
+  "storage.http_worker_main.the_saved_request_body_is": "The saved request body is missing. Enter it under Body text in Destinations and select Save to keychain or Use for this session.",
+  "storage.http_worker_main.the_server_accepted_the_upload": "The server accepted the upload (HTTP %{status}), but compressed its reply (%{coding}), which put.gd doesn't unpack. The file may already be on the server, and Retry upload will send it again. Turn off response compression for this endpoint, or return the link in a response header.",
+  "storage.http_worker_main.the_server_answered_the_deletion_2": "The server answered the deletion request (HTTP %{status}), but the link still serves the file, so it wasn't deleted. The server may require confirmation on its own page or may be serving a cached copy. Select Retry deletion later, or delete it on the server.",
+  "storage.http_worker_main.the_server_answered_the_test": "The server answered the test upload with a redirect (HTTP %{status}). Test upload and link sends the file once without following redirects, so put.gd can't tell whether the server stored it.",
+  "storage.http_worker_main.the_server_redirected_to_an": "The server redirected to an unencrypted address, so put.gd didn't follow it.",
+  "storage.http_worker_main.the_server_redirects_too_many": "The server redirects too many times.",
+  "storage.http_worker_main.the_server_refused_the_deletion": "The server refused the deletion (HTTP %{status}).",
+  "storage.http_worker_main.the_server_returned_a_redirect": "The server returned a redirect with no address (HTTP %{status}).",
+  "storage.http_worker_main.the_upload_worked_but_the": "The upload worked, but the returned link's reply was cut off (HTTP %{status}, %{value}). Select Test upload and link to try again.",
+  "storage.http_worker_main.the_upload_worked_but_the_2": "The upload worked, but the returned link didn't open (HTTP %{status}). Check URL under Response.",
+  "storage.http_worker_main.upload_came_back_without_a": "This upload came back without a deletion URL, so put.gd cannot delete it from the server.",
+  "storage.http_worker_main.uploads_deletion_url_is_on": "This upload's deletion URL is on another host than its destination. put.gd does not send a stored value there, so it cannot delete this upload from the server.",
   "storage.imgur.imgur_didnt_a_key_upload": "Imgur didn't return a delete key for this upload, so put.gd can't delete it.",
   "storage.imgur_browser.couldnt_connect_to_firefoxs_automation": "Couldn't connect to Firefox's automation port.",
   "storage.imgur_browser.couldnt_prepare_the_browsers_automation": "Couldn't prepare the browser's automation channel.",
@@ -3658,6 +3679,426 @@
    "occurrence": 1,
    "count": 1,
    "id": "storage.http_template.secret_must_stand_on_its",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "Can't use Request URL.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_worker_main.cant_use_request_url_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "Can't use Request URL.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_worker_main.cant_use_request_url_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "Couldn't create a temporary test file. Check free disk space and permissions in your temp folder.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.couldnt_create_a_temporary_test",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "Couldn't reach the server (host not found), so nothing was deleted.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_worker_main.couldnt_reach_the_server_host",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "Couldn't read the temporary upload file. Capture or select the file again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.couldnt_read_the_temporary_upload",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "Request is not for a custom uploader destination",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_worker_main.request_is_a_custom_uploader",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "The saved request body is missing. Enter it under Body text in Destinations and select Save to keychain or Use for this session.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_worker_main.the_saved_request_body_is",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "The server accepted the upload (HTTP %1), but compressed its reply (%2), which put.gd doesn't unpack. The file may already be on the server, and Retry upload will send it again. Turn off response compression for this endpoint, or return the link in a response header.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_worker_main.the_server_accepted_the_upload",
+   "qt": {
+    "status": "%1",
+    "coding": "%2"
+   }
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "The server answered the deletion request (HTTP %1), but the link still serves the file, so it wasn't deleted. The server may require confirmation on its own page or may be serving a cached copy. Select Retry deletion later, or delete it on the server.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_worker_main.the_server_answered_the_deletion_2",
+   "qt": {
+    "status": "%1"
+   }
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "The server answered the test upload with a redirect (HTTP %1). Test upload and link sends the file once without following redirects, so put.gd can't tell whether the server stored it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_worker_main.the_server_answered_the_test",
+   "qt": {
+    "status": "%1"
+   }
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "The server redirected to an unencrypted address, so put.gd didn't follow it.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_worker_main.the_server_redirected_to_an",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "The server redirects too many times.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_worker_main.the_server_redirects_too_many",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "The server refused the deletion (HTTP %1).",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_worker_main.the_server_refused_the_deletion",
+   "qt": {
+    "status": "%1"
+   }
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "The server returned a redirect with no address (HTTP %1).",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_worker_main.the_server_returned_a_redirect",
+   "qt": {
+    "status": "%1"
+   }
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "The temporary file changed before it could be uploaded, so the upload didn't start. Capture or select the file again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.the_temporary_file_changed_before",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "The temporary file for this upload is missing, so the upload didn't start. Capture or select the file again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.the_temporary_file_upload_is",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "The upload request is incomplete",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.the_upload_request_is_incomplete",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "The upload worked, but the returned link didn't open (HTTP %1). Check URL under Response.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_worker_main.the_upload_worked_but_the_2",
+   "qt": {
+    "status": "%1"
+   }
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "The upload worked, but the returned link's reply was cut off (HTTP %1, %2). Select Test upload and link to try again.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_worker_main.the_upload_worked_but_the",
+   "qt": {
+    "status": "%1",
+    "value": "%2"
+   }
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "This destination has no Request URL yet. Enter one in Destinations, or import a .sxcu file.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http.destination_has_no_request_url",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "This upload came back without a deletion URL, so put.gd cannot delete it from the server.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_worker_main.upload_came_back_without_a",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "This upload's deletion URL is on another host than its destination. put.gd does not send a stored value there, so it cannot delete this upload from the server.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_worker_main.uploads_deletion_url_is_on",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "Unsupported worker method",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.unsupported_worker_method",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "Upload cancelled",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.common.upload_cancelled",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "connection refused",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.transport.connection_refused",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "connection refused",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.transport.connection_refused",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "could not connect within the connect timeout",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.transport.could_connect_within_the_connect",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "could not connect within the connect timeout",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.transport.could_connect_within_the_connect",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "host not found",
+   "occurrence": 1,
+   "count": 3,
+   "id": "storage.transport.host_found",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "host not found",
+   "occurrence": 2,
+   "count": 3,
+   "id": "storage.transport.host_found",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "host not found",
+   "occurrence": 3,
+   "count": 3,
+   "id": "storage.transport.host_found",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "it is not an address put.gd can open",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_worker_main.it_is_an_address_put",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "it points at this computer",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http.it_points_at_computer",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "it redirects to an address put.gd does not follow",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_worker_main.it_redirects_to_an_address",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "it redirects to another host, which put.gd does not follow for a deletion",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_worker_main.it_redirects_to_another_host",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "it redirects too many times",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_worker_main.it_redirects_too_many_times",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "it uses plain HTTP, which this destination does not allow",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_worker_main.it_uses_plain_http_which",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "its host could not be looked up",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.http_worker_main.its_host_could_be_looked",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "network error %1",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.transport.network_error_error",
+   "qt": {
+    "error": "%1"
+   }
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "network error %1",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.transport.network_error_error",
+   "qt": {
+    "error": "%1"
+   }
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "no reply within the request timeout",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.no_reply_within_the_request",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "stopped",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.stopped",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "the TLS handshake failed (the certificate may not be trusted)",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.the_tls_handshake_failed_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "the connection closed before the reply",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.the_connection_closed_before_the",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "the connection closed before the reply was complete",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.the_connection_closed_before_the_2",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "the network is unavailable",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.transport.the_network_is_unavailable",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "the network is unavailable",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.transport.the_network_is_unavailable",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "the server closed the connection",
+   "occurrence": 1,
+   "count": 1,
+   "id": "storage.transport.the_server_closed_the_connection",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "timed out",
+   "occurrence": 1,
+   "count": 2,
+   "id": "storage.transport.timed_out",
+   "qt": {}
+  },
+  {
+   "file": "src/storage/http/HttpWorkerMain.cpp",
+   "text": "timed out",
+   "occurrence": 2,
+   "count": 2,
+   "id": "storage.transport.timed_out",
    "qt": {}
   },
   {

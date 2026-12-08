@@ -40,6 +40,7 @@
 #include <QUuid>
 #include <atomic>
 #include <memory>
+#include "putgd/strings/storage.h"
 namespace putgd::http {
 namespace {
 constexpr qint64 maximumLine = 1024 * 1024;
@@ -48,7 +49,7 @@ constexpr int maximumRedirects = 5;
 worker::Stdio stdio{maximumLine, "http"};
 auto& cancelled = stdio.cancelled;
 Error checkpoint(const QJsonObject& journal) { return stdio.checkpoint(journal); }
-Error stoppedError() { return {"cancelled", "Upload cancelled", {}}; }
+Error stoppedError() { return {"cancelled", putgd::strings::storage::common::upload_cancelled(), {}}; }
 
 // The request body: bytes before the file, the file, bytes after it; or nothing at all,
 // for a request that has no body. It can be read exactly once. Qt Network silently sends
@@ -131,16 +132,16 @@ struct Exchange {
 };
 QString transportReason(QNetworkReply::NetworkError error) {
     switch (error) {
-    case QNetworkReply::ConnectionRefusedError: return QStringLiteral("connection refused");
-    case QNetworkReply::RemoteHostClosedError: return QStringLiteral("the server closed the connection");
-    case QNetworkReply::HostNotFoundError: return QStringLiteral("host not found");
-    case QNetworkReply::TimeoutError: return QStringLiteral("timed out");
-    case QNetworkReply::SslHandshakeFailedError: return QStringLiteral("the TLS handshake failed (the certificate may not be trusted)");
+    case QNetworkReply::ConnectionRefusedError: return putgd::strings::storage::transport::connection_refused();
+    case QNetworkReply::RemoteHostClosedError: return putgd::strings::storage::transport::the_server_closed_the_connection();
+    case QNetworkReply::HostNotFoundError: return putgd::strings::storage::transport::host_found();
+    case QNetworkReply::TimeoutError: return putgd::strings::storage::transport::timed_out();
+    case QNetworkReply::SslHandshakeFailedError: return putgd::strings::storage::transport::the_tls_handshake_failed_the();
     case QNetworkReply::TemporaryNetworkFailureError:
-    case QNetworkReply::NetworkSessionFailedError: return QStringLiteral("the network is unavailable");
-    case QNetworkReply::ContentReSendError: return QStringLiteral("the connection closed before the reply");
-    case QNetworkReply::OperationCanceledError: return QStringLiteral("stopped");
-    default: return QStringLiteral("network error %1").arg(int(error));
+    case QNetworkReply::NetworkSessionFailedError: return putgd::strings::storage::transport::the_network_is_unavailable();
+    case QNetworkReply::ContentReSendError: return putgd::strings::storage::transport::the_connection_closed_before_the();
+    case QNetworkReply::OperationCanceledError: return putgd::strings::storage::transport::stopped();
+    default: return putgd::strings::storage::transport::network_error_error(int(error));
     }
 }
 
@@ -192,12 +193,12 @@ public:
     QString fetchProblem(const QUrl& url, bool allowInsecure, bool* unresolved = nullptr, bool* plainHttp = nullptr) {
         if (unresolved) *unresolved = false;
         if (plainHttp) *plainHttp = false;
-        if (!url.isValid() || url.host().isEmpty() || !QStringList{"http", "https"}.contains(url.scheme())) return QStringLiteral("it is not an address put.gd can open");
-        if (!transportAllowed(url, allowInsecure)) { if (plainHttp) *plainHttp = true; return QStringLiteral("it uses plain HTTP, which this destination does not allow"); }
+        if (!url.isValid() || url.host().isEmpty() || !QStringList{"http", "https"}.contains(url.scheme())) return putgd::strings::storage::http_worker_main::it_is_an_address_put();
+        if (!transportAllowed(url, allowInsecure)) { if (plainHttp) *plainHttp = true; return putgd::strings::storage::http_worker_main::it_uses_plain_http_which(); }
         if (const auto problem = returnedAddressProblem(url, origin_); !problem.isEmpty()) return problem;
         const auto leads = where(url.host());
-        if (leads == Where::Unresolved) { if (unresolved) *unresolved = true; return QStringLiteral("its host could not be looked up"); }
-        if (leads == Where::Here && where(origin_.host()) != Where::Here) return QStringLiteral("it points at this computer");
+        if (leads == Where::Unresolved) { if (unresolved) *unresolved = true; return putgd::strings::storage::http_worker_main::its_host_could_be_looked(); }
+        if (leads == Where::Here && where(origin_.host()) != Where::Here) return putgd::strings::storage::http::it_points_at_computer();
         return {};
     }
     // One request, no redirects followed. `sent` reports body bytes the transport has read.
@@ -239,11 +240,11 @@ public:
             tick.stop();
             if (probe.state() != QAbstractSocket::ConnectedState) {
                 // Nothing was sent: the request does not exist yet.
-                out.detail = out.stopped ? QStringLiteral("cancelled") : out.deadline ? QStringLiteral("could not connect within the connect timeout")
-                           : probe.error() == QAbstractSocket::ConnectionRefusedError ? QStringLiteral("connection refused")
-                           : probe.error() == QAbstractSocket::HostNotFoundError ? QStringLiteral("host not found")
-                           : probe.error() == QAbstractSocket::NetworkError ? QStringLiteral("the network is unavailable")
-                           : probe.error() == QAbstractSocket::SocketTimeoutError ? QStringLiteral("timed out") : QStringLiteral("network error %1").arg(int(probe.error()));
+                out.detail = out.stopped ? putgd::strings::storage::transport::cancelled() : out.deadline ? putgd::strings::storage::transport::could_connect_within_the_connect()
+                           : probe.error() == QAbstractSocket::ConnectionRefusedError ? putgd::strings::storage::transport::connection_refused()
+                           : probe.error() == QAbstractSocket::HostNotFoundError ? putgd::strings::storage::transport::host_found()
+                           : probe.error() == QAbstractSocket::NetworkError ? putgd::strings::storage::transport::the_network_is_unavailable()
+                           : probe.error() == QAbstractSocket::SocketTimeoutError ? putgd::strings::storage::transport::timed_out() : putgd::strings::storage::transport::network_error_error(int(probe.error()));
                 probe.abort();
                 return out;
             }
@@ -311,7 +312,7 @@ public:
         if (out.status == 0 || out.stopped || out.deadline) {
             // An aborted reply has no usable status even when headers had arrived.
             if (out.stopped || out.deadline) out.status = 0;
-            out.detail = out.stopped ? QStringLiteral("cancelled") : out.deadline ? (out.connected ? QStringLiteral("no reply within the request timeout") : QStringLiteral("could not connect within the connect timeout"))
+            out.detail = out.stopped ? putgd::strings::storage::transport::cancelled() : out.deadline ? (out.connected ? putgd::strings::storage::transport::no_reply_within_the_request() : putgd::strings::storage::transport::could_connect_within_the_connect())
                                                                                   : transportReason(reply->error());
         } else {
             // Whether the whole reply arrived. First by what arrived: a body shorter than
@@ -333,7 +334,7 @@ public:
                 out.detail = shortfall;
             } else if (failure != QNetworkReply::NoError && !ofStatus) {
                 out.cut = true;
-                out.detail = failure == QNetworkReply::ContentReSendError ? QStringLiteral("the connection closed before the reply was complete") : transportReason(failure);
+                out.detail = failure == QNetworkReply::ContentReSendError ? putgd::strings::storage::transport::the_connection_closed_before_the_2() : transportReason(failure);
             }
         }
         reply->deleteLater();
@@ -349,7 +350,7 @@ public:
         out.url = url;
         bool unresolved = false, plainHttp = false;
         if (const auto problem = fetchProblem(url, allowInsecure, &unresolved, &plainHttp); !problem.isEmpty()) {
-            if (unresolved) out.detail = QStringLiteral("host not found");
+            if (unresolved) out.detail = putgd::strings::storage::transport::host_found();
             else { out.blocked = problem; out.blockedPlainHttp = plainHttp; }
             return out;
         }
@@ -359,16 +360,16 @@ public:
             if (!QList<int>{301, 302, 303, 307, 308}.contains(out.status)) return out;
             const auto target = url.resolved(QUrl(out.header("location")));
             if (stay && target.isValid() && !sameHost(first, target)) {
-                if (refused) *refused = QStringLiteral("it redirects to another host, which put.gd does not follow for a deletion");
+                if (refused) *refused = putgd::strings::storage::http_worker_main::it_redirects_to_another_host();
                 return out;
             }
             if (!target.isValid() || (url.scheme() == "https" && target.scheme() != "https") || !fetchProblem(target, allowInsecure).isEmpty()) {
-                if (refused) *refused = QStringLiteral("it redirects to an address put.gd does not follow");
+                if (refused) *refused = putgd::strings::storage::http_worker_main::it_redirects_to_an_address();
                 return out;
             }
             url = target;
         }
-        if (refused) *refused = QStringLiteral("it redirects too many times");
+        if (refused) *refused = putgd::strings::storage::http_worker_main::it_redirects_too_many_times();
         return out;
     }
 private:
@@ -460,12 +461,12 @@ public:
     ~Worker() { for (auto& value : secrets_) value.fill(QChar('\0')); }
     QJsonObject run(Error& error, bool& uncertain) {
         const auto method = request_["method"].toString();
-        if (destination_.providerId != providerId) { error = {"http_protocol", "Request is not for a custom uploader destination", {}}; return {}; }
+        if (destination_.providerId != providerId) { error = {"http_protocol", putgd::strings::storage::http_worker_main::request_is_a_custom_uploader(), {}}; return {}; }
         if (auto e = validateSettings(destination_.settings)) { error = e; return {}; }
         if (method == "upload") return upload(error, uncertain);
         if (method == "remove") return remove(error, uncertain);
         if (method == "testDestination") return testDestination(error);
-        error = {"http_protocol", "Unsupported worker method", {}};
+        error = {"http_protocol", putgd::strings::storage::common::unsupported_worker_method(), {}};
         return {};
     }
 private:
@@ -502,13 +503,17 @@ private:
         const auto name = row["name"].toString();
         const auto key = secretKey(list, name);
         if (row["secret"].toBool() && !secrets_.contains(key)) {
-            error = {"credential_setup_required", "Missing saved secret value (" + secretLabel(key) + "). Enter it in Destinations and select Save to keychain or Use for this session.", {}};
+            error = {"credential_setup_required", putgd::strings::storage::http_worker_main::secret_missing(secretLabel(key)), {}};
             return false;
         }
         QString problem;bool textOnly = false;
         out = renderRequest(row["secret"].toBool() ? secrets_.value(key) : row["value"].toString(), values, &problem, &textOnly);
         if (!problem.isEmpty()) {
-            error = {textOnly ? "http_text_only" : "http_value_invalid", "Can't use the " + secretLabel(key) + ": " + problem, {}};
+            error = {textOnly ? "http_text_only" : "http_value_invalid", (secretKind(key) == SecretKind::Header ? putgd::strings::storage::http_import::cant_use_header(secretName(key), problem)
+            : secretKind(key) == SecretKind::Parameter ? putgd::strings::storage::http_import::cant_use_parameter(secretName(key), problem)
+            : secretKind(key) == SecretKind::Argument ? putgd::strings::storage::http_import::cant_use_argument(secretName(key), problem)
+            : secretKind(key) == SecretKind::Other ? putgd::strings::storage::http_import::cant_use_other(secretName(key), problem)
+            : putgd::strings::storage::http_import::cant_use_body(problem)), {}};
             return false;
         }
         return true;
@@ -524,11 +529,17 @@ private:
     bool plan(const Artifact& artifact, const QString& fileName, Plan& out, Error& error) const {
         const auto s = settings();
         const auto kind = artifactKind(artifact.mime, artifact.category);
-        if (s["requestUrl"].toString().isEmpty()) { error = {"http_setup_required", "This destination has no Request URL yet. Enter one in Destinations, or import a .sxcu file.", {}}; return false; }
+        if (s["requestUrl"].toString().isEmpty()) { error = {"http_setup_required", putgd::strings::storage::http::destination_has_no_request_url(), {}}; return false; }
         if (!acceptsKind(s, kind)) {
-            QStringList kinds;
-            for (const auto& value : s["accepts"].toArray()) kinds.append(value.toString() == "image" ? "images" : value.toString());
-            error = {"http_type_unsupported", "This uploader only accepts " + kinds.join(" and ") + ", so the upload didn't start. Change Uploads in Destinations, or use another destination.", {{"kind", kind}}};
+            // Only images and text are left to name: an uploader that takes files takes everything.
+            const auto accepts = s["accepts"].toArray();
+            const bool images = accepts.contains("image"), text = accepts.contains("text");
+            const bool textFirst = images && text && accepts.indexOf(QJsonValue("text")) < accepts.indexOf(QJsonValue("image"));
+            const auto message = images && text ? (textFirst ? putgd::strings::storage::http_worker_main::accepts_text_and_images()
+                                                             : putgd::strings::storage::http_worker_main::accepts_images_and_text())
+                               : images ? putgd::strings::storage::http_worker_main::accepts_images()
+                                        : putgd::strings::storage::http_worker_main::accepts_text();
+            error = {"http_type_unsupported", message, {{"kind", kind}}};
             return false;
         }
         const auto body = s["body"].toString();
@@ -543,7 +554,7 @@ private:
             if (file.open(QIODevice::ReadOnly)) { values.input = QString::fromUtf8(file.readAll()); values.hasInput = true; }
         }
         if (!out.file && !values.hasInput) {
-            error = {"http_text_only", "This uploader only sends text ({input}), so the upload didn't start.", {{"kind", kind}}};
+            error = {"http_text_only", putgd::strings::storage::http_worker_main::text_only(QStringLiteral("{input}")), {{"kind", kind}}};
             return false;
         }
         // A request that carries the file may still name {input}, as XBackBone's does:
@@ -555,7 +566,7 @@ private:
         const auto rendered = renderRequest(s["requestUrl"].toString(), address, &problem);
         QUrl url(rendered, QUrl::TolerantMode);
         if (!problem.isEmpty() || !url.isValid() || url.host().isEmpty() || !transportAllowed(url, allowInsecure())) {
-            error = {"http_settings_invalid", "Can't use Request URL" + (problem.isEmpty() ? QString(".") : ": " + problem), {}};
+            error = {"http_settings_invalid", problem.isEmpty() ? putgd::strings::storage::http_worker_main::cant_use_request_url_2() : putgd::strings::storage::http_worker_main::request_url_problem(problem), {}};
             return false;
         }
         QByteArray query;
@@ -566,14 +577,14 @@ private:
             query.append(QUrl::toPercentEncoding(value.toObject()["name"].toString()) + '=' + QUrl::toPercentEncoding(text));
         }
         if (!query.isEmpty()) url = QUrl::fromEncoded(url.toEncoded(QUrl::RemoveQuery | QUrl::RemoveFragment) + '?' + query, QUrl::StrictMode);
-        if (!url.isValid()) { error = {"http_settings_invalid", "Can't use Request URL.", {}}; return false; }
+        if (!url.isValid()) { error = {"http_settings_invalid", putgd::strings::storage::http_worker_main::cant_use_request_url_2(), {}}; return false; }
         out.url = url;
         bool contentType = false;
         for (const auto& value : s["headers"].toArray()) {
             QString text;
             if (!rowValue("headers", value.toObject(), values, text, error)) return false;
             const auto name = value.toObject()["name"].toString();
-            if (!controlFree(text)) { error = {"http_value_invalid", "The header " + name.left(64) + " has a line break or control character.", {}}; return false; }
+            if (!controlFree(text)) { error = {"http_value_invalid", putgd::strings::storage::http_worker_main::header_control(name.left(64)), {}}; return false; }
             if (name.compare("content-type", Qt::CaseInsensitive) == 0) contentType = true;
             out.headers.append({name.toLatin1(), text.toUtf8()});
         }
@@ -602,7 +613,7 @@ private:
             out.headers.append(QPair<QByteArray, QByteArray>("Content-Type", "application/x-www-form-urlencoded"));
         } else if (body == "json" || body == "xml") {
             if (s["dataSecret"].toBool() && !secrets_.contains(dataSecretKey())) {
-                error = {"credential_setup_required", "The saved request body is missing. Enter it under Body text in Destinations and select Save to keychain or Use for this session.", {}};
+                error = {"credential_setup_required", putgd::strings::storage::http_worker_main::the_saved_request_body_is(), {}};
                 return false;
             }
             auto data = s["dataSecret"].toBool() ? secrets_.value(dataSecretKey()) : s["data"].toString();
@@ -631,17 +642,20 @@ private:
     QString said(const ResponseValues& values) const {
         const auto text = settings()["errorMessage"].toString().isEmpty() || !compressed(values.headers).isEmpty() ? QString()
                         : shown(renderResponse(settings()["errorMessage"].toString(), values));
-        return text.isEmpty() ? QStringLiteral(".") : ": " + text;
+        return text;
     }
     Error refusal(const Exchange& r, const QString& stage, const ResponseValues& values) const {
         QJsonObject details{{"requestStage", stage}, {"httpStatus", r.status}};
-        const auto suffix = said(values);
+        // The server's own message (Error message under Response), when there is one, follows a colon.
+        const auto words = said(values);
+        const bool quoted = !words.isEmpty();
         if (r.status == 401 || r.status == 403)
-            return {"http_authentication_failed", QString("The server rejected this destination's credentials (HTTP %1)%2 Check Headers, URL parameters, and Form fields in Destinations, then select Save to keychain or Use for this session.").arg(r.status).arg(suffix), details};
-        if (r.status == 413) return {"http_too_large", QString("The server says the file is too large (HTTP 413)%1").arg(suffix), details};
-        if (r.status == 429) return {"http_rate_limited", QString("The server is limiting requests (HTTP 429)%1 Wait before retrying.").arg(suffix), details};
-        if (r.status >= 500) return {"http_server_error", QString("The server failed to handle the upload (HTTP %1)%2").arg(r.status).arg(suffix), details};
-        return {"http_request_refused", QString("The server refused the upload (HTTP %1)%2").arg(r.status).arg(suffix), details};
+            return {"http_authentication_failed", quoted ? putgd::strings::storage::http_worker_main::credentials_rejected_said(r.status, words)
+                                                         : putgd::strings::storage::http_worker_main::credentials_rejected(r.status), details};
+        if (r.status == 413) return {"http_too_large", quoted ? putgd::strings::storage::http_worker_main::too_large_said(words) : putgd::strings::storage::http_worker_main::too_large(), details};
+        if (r.status == 429) return {"http_rate_limited", quoted ? putgd::strings::storage::http_worker_main::rate_limited_said(words) : putgd::strings::storage::http_worker_main::rate_limited(), details};
+        if (r.status >= 500) return {"http_server_error", quoted ? putgd::strings::storage::http_worker_main::server_error_said(r.status, words) : putgd::strings::storage::http_worker_main::server_error(r.status), details};
+        return {"http_request_refused", quoted ? putgd::strings::storage::http_worker_main::refused_said(r.status, words) : putgd::strings::storage::http_worker_main::refused(r.status), details};
     }
     // The upload request, following redirects by hand: credentials and the file go to
     // the configured host only.
@@ -661,7 +675,7 @@ private:
                 // before the reply, and a server that had stored the file stores it twice.
                 body = plan.body ? std::make_unique<Body>(plan.before, plan.file ? artifact.path : QString(), artifact.bytes, plan.after)
                                  : std::make_unique<Body>(QByteArray(), QString(), 0, QByteArray());
-                if (!body->open(QIODevice::ReadOnly)) { error = {"artifact_invalid", "Couldn't read the temporary upload file. Capture or select the file again.", {}}; return {}; }
+                if (!body->open(QIODevice::ReadOnly)) { error = {"artifact_invalid", putgd::strings::storage::common::couldnt_read_the_temporary_upload(), {}}; return {}; }
             }
             const bool reports = configured && plan.file;
             const auto sent = [&](qint64 bytes) { progress("uploading", bytes - plan.before.size(), artifact.bytes); };
@@ -670,31 +684,29 @@ private:
             // its address or lack of one, leaves the upload unclear (#1690).
             if (configured && synthetic_ && r.status >= 300 && r.status < 400) {
                 answered = true;
-                error = {"http_outcome_unknown", QString("The server answered the test upload with a redirect (HTTP %1). Test upload and link sends the file once without following redirects, "
-                         "so put.gd can't tell whether the server stored it.").arg(r.status), {{"requestStage", "redirect"}, {"httpStatus", r.status}}};
+                error = {"http_outcome_unknown", putgd::strings::storage::http_worker_main::the_server_answered_the_test(r.status), {{"requestStage", "redirect"}, {"httpStatus", r.status}}};
                 return r;
             }
             if (!QList<int>{301, 302, 303, 307, 308}.contains(r.status)) return r;
             const auto location = r.header("location");
             const auto target = url.resolved(QUrl(location));
             const QJsonObject details{{"requestStage", "redirect"}, {"httpStatus", r.status}};
-            if (location.isEmpty() || !target.isValid() || target.host().isEmpty()) { error = {"http_redirect_refused", QString("The server returned a redirect with no address (HTTP %1).").arg(r.status), details}; return r; }
-            if (hop >= maximumRedirects) { error = {"http_redirect_refused", "The server redirects too many times.", details}; return r; }
+            if (location.isEmpty() || !target.isValid() || target.host().isEmpty()) { error = {"http_redirect_refused", putgd::strings::storage::http_worker_main::the_server_returned_a_redirect(r.status), details}; return r; }
+            if (hop >= maximumRedirects) { error = {"http_redirect_refused", putgd::strings::storage::http_worker_main::the_server_redirects_too_many(), details}; return r; }
             if (!transportAllowed(target, allowInsecure()) || (url.scheme() == "https" && target.scheme() != "https")) {
-                error = {"http_redirect_refused", "The server redirected to an unencrypted address, so put.gd didn't follow it.", details};
+                error = {"http_redirect_refused", putgd::strings::storage::http_worker_main::the_server_redirected_to_an(), details};
                 return r;
             }
             // Asked with plain HTTP let through: the transport rule was applied just above.
             if (const auto problem = client_.fetchProblem(target, true); !problem.isEmpty()) {
-                error = {"http_redirect_refused", "The server redirects to an address put.gd does not follow: " + problem + ".", details};
+                error = {"http_redirect_refused", putgd::strings::storage::http_worker_main::redirect_unfollowed(problem), details};
                 return r;
             }
             const bool same = sameHost(url, target);
             if (r.status == 307 || r.status == 308) {
                 // The server asks for the same request elsewhere: only on its own host.
                 if (configured && !same) {
-                    error = {"http_redirect_refused", "The server redirected the upload to another host (" + shown(target.host(), 96) +
-                             "). put.gd won't send the file or credentials there. If that address is right, enter it in Request URL.", details};
+                    error = {"http_redirect_refused", putgd::strings::storage::http_worker_main::redirect_other_host(shown(target.host(), 96)), details};
                     return r;
                 }
             } else {
@@ -713,11 +725,11 @@ private:
         const auto publication = request_["publicationId"].toString();
         const auto reference = request_["objectReference"].toObject();
         const auto fileName = request_["candidate"].toString();
-        if (reference["nonce"].toString().isEmpty() || fileName.isEmpty()) { error = {"http_protocol", "The upload request is incomplete", {}}; return {}; }
+        if (reference["nonce"].toString().isEmpty() || fileName.isEmpty()) { error = {"http_protocol", putgd::strings::storage::common::the_upload_request_is_incomplete(), {}}; return {}; }
         progress("preparing", 0, artifact.bytes);
         Hashes whole;
-        if (!hashFile(artifact.path, whole)) { error = cancelled.load() ? stoppedError() : Error{"artifact_invalid", "The temporary file for this upload is missing, so the upload didn't start. Capture or select the file again.", {}}; return {}; }
-        if (whole.bytes != artifact.bytes || QString::fromLatin1(whole.sha256) != artifact.sha256) { error = {"artifact_changed", "The temporary file changed before it could be uploaded, so the upload didn't start. Capture or select the file again.", {}}; return {}; }
+        if (!hashFile(artifact.path, whole)) { error = cancelled.load() ? stoppedError() : Error{"artifact_invalid", putgd::strings::storage::common::the_temporary_file_upload_is(), {}}; return {}; }
+        if (whole.bytes != artifact.bytes || QString::fromLatin1(whole.sha256) != artifact.sha256) { error = {"artifact_changed", putgd::strings::storage::common::the_temporary_file_changed_before(), {}}; return {}; }
         Plan request;
         if (!plan(artifact, fileName, request, error)) return {};
         if (cancelled.load()) { error = stoppedError(); return {}; }
@@ -733,19 +745,21 @@ private:
         // led; with no redirect it would be the request's own address, secret parameters
         // and all, which is never a link.
         ResponseValues values{r.text(), r.headers, answered ? r.url.toString(QUrl::FullyEncoded) : QString(), fileName, nullptr, false};
-        static const QString resend = QStringLiteral(" The file may already be on the server. This uploader can't check, so Retry upload sends it again and may leave a second copy.");
+        const auto resend = [](const QString& message) {
+            return putgd::strings::storage::common::two_sentences(message, putgd::strings::storage::http_worker_main::resend());
+        };
         if (r.status == 0) {
             QJsonObject details{{"requestStage", "upload"}, {"transport", r.detail}};
             if (!r.reached && !answered) {
                 // The whole request never left: nothing can be stored.
                 if (r.stopped) { error = stoppedError(); return {{"status", "failed"}}; }
                 error = {r.connected ? "http_upload_interrupted" : "http_connect_failed",
-                         r.connected ? "The connection ended before the upload finished sending (" + r.detail + "), so nothing was stored. Select Retry upload when the server is reachable."
-                                     : "Couldn't reach the server (" + r.detail + "), so the upload didn't start. Check Request URL and your network.", details};
+                         r.connected ? putgd::strings::storage::http_worker_main::upload_interrupted(r.detail)
+                                     : putgd::strings::storage::http_worker_main::upload_unreachable(r.detail), details};
                 return {{"status", "failed"}};
             }
             uncertain = true;
-            error = {"http_outcome_unknown", "The upload was sent, but no reply arrived (" + r.detail + ")." + resend, details};
+            error = {"http_outcome_unknown", resend(putgd::strings::storage::http_worker_main::no_reply(r.detail)), details};
             return {{"status", "unknown"}};
         }
         if (r.status < 200 || r.status >= 300) {
@@ -759,9 +773,10 @@ private:
                 uncertain = true;
                 error.code = "http_outcome_unknown";
                 const auto words = said(values);
-                error.message = (answered ? QString("The server redirected the upload, and the target returned HTTP %1").arg(r.status)
-                                 : gaveUp ? QString("The server gave up before answering (HTTP %1)").arg(r.status)
-                                          : QString("The server returned an error after receiving the upload (HTTP %1)").arg(r.status)) + words + resend;
+                const bool quoted = !words.isEmpty();
+                error.message = resend(answered ? (quoted ? putgd::strings::storage::http_worker_main::redirect_target_status_said(r.status, words) : putgd::strings::storage::http_worker_main::redirect_target_status(r.status))
+                                       : gaveUp ? (quoted ? putgd::strings::storage::http_worker_main::gave_up_said(r.status, words) : putgd::strings::storage::http_worker_main::gave_up(r.status))
+                                                : (quoted ? putgd::strings::storage::http_worker_main::error_after_upload_said(r.status, words) : putgd::strings::storage::http_worker_main::error_after_upload(r.status)));
                 return {{"status", "unknown"}};
             }
             return {{"status", "failed"}};
@@ -769,7 +784,7 @@ private:
         if (r.cut) {
             // Whatever its first bytes look like, a reply that ended early is not a reply.
             uncertain = true;
-            error = {"http_outcome_unknown", QString("The server's reply was cut off (HTTP %1, %2).").arg(r.status).arg(r.detail) + resend,
+            error = {"http_outcome_unknown", resend(putgd::strings::storage::http_worker_main::reply_cut(r.status, r.detail)),
                      {{"requestStage", "response"}, {"httpStatus", r.status}, {"transport", r.detail}}};
             return {{"status", "unknown"}};
         }
@@ -801,13 +816,12 @@ private:
             // arrived whole and cannot be read, which is said as what it is.
             const auto coding = compressed(r.headers);
             if (!coding.isEmpty() && why.isEmpty())
-                error = {"http_response_unreadable", QString("The server accepted the upload (HTTP %1), but compressed its reply (%2), which put.gd doesn't unpack. "
-                         "The file may already be on the server, and Retry upload will send it again. Turn off response compression for this endpoint, or return the link in a response header.").arg(r.status).arg(shown(coding, 32)),
+                error = {"http_response_unreadable", putgd::strings::storage::http_worker_main::the_server_accepted_the_upload(r.status, shown(coding, 32)),
                          {{"requestStage", "response"}, {"httpStatus", r.status}, {"replyBytes", double(r.body.size())}, {"contentEncoding", shown(coding, 32)}}};
             else
-                error = {"http_response_unreadable", QString("The server accepted the upload (HTTP %1), but ").arg(r.status) +
-                         (why.isEmpty() ? QStringLiteral("no usable link was found in its reply.") : "no usable link was found in its reply (" + why + ").") +
-                         " The file may already be on the server. Check URL under Response, then select Retry upload (this sends the file again).",
+                error = {"http_response_unreadable", why.isEmpty()
+                         ? putgd::strings::storage::http_worker_main::no_link(r.status)
+                         : putgd::strings::storage::http_worker_main::no_link_why(r.status, why),
                          {{"requestStage", "response"}, {"httpStatus", r.status}, {"replyBytes", double(r.body.size())}, {"contentType", shown(r.header("content-type"), 96)}}};
             QJsonObject out{{"status", "unknown"}};
             if (request_["includeReply"].toBool() && coding.isEmpty()) out["replyExcerpt"] = shown(values.body, 600);
@@ -819,10 +833,9 @@ private:
         if (const auto key = storedValueIn(link, secrets_); !key.isEmpty()) {
             uncertain = true;
             const bool row = !key.startsWith(extraSecretsList() + '/') && key != dataSecretKey();
-            error = {"http_link_holds_secret", QString("The server accepted the upload (HTTP %1), but the returned link contains a saved secret (%2), so put.gd didn't save or copy it. "
-                     "The file is likely on the server, and Retry upload would fail the same way. "
-                     "If that value isn't a credential, %3. Otherwise, change what the server includes in links.").arg(r.status).arg(secretLabel(key))
-                     .arg(row ? QStringLiteral("turn off Secret on its row") : key == dataSecretKey() ? QStringLiteral("remove it from Body text") : QStringLiteral("write it into the address itself and remove it from Other secret values")),
+            error = {"http_link_holds_secret", row ? putgd::strings::storage::http_worker_main::link_secret_row(r.status, secretLabel(key))
+                                             : key == dataSecretKey() ? putgd::strings::storage::http_worker_main::link_secret_body(r.status, secretLabel(key))
+                                                                      : putgd::strings::storage::http_worker_main::link_secret_other(r.status, secretLabel(key)),
                      {{"requestStage", "response"}, {"httpStatus", r.status}, {"storedValue", secretLabel(key)}}};
             return {{"status", "unknown"}};
         }
@@ -901,13 +914,13 @@ private:
         stored.secrets = &secrets_;
         for (const auto& key : secretReferences(recorded))
             if (!secrets_.contains(key)) {
-                error = {"credential_setup_required", "Deleting this upload requires a saved secret (" + secretLabel(key) + "). Unlock saved credentials, or enter them in Destinations and select Save to keychain or Use for this session, then select Retry deletion.", {}};
+                error = {"credential_setup_required", putgd::strings::storage::http_worker_main::delete_secret_missing(secretLabel(key)), {}};
                 return {{"status", "failed"}, {"progress", progress}};
             }
         const bool named = !secretReferences(recorded).isEmpty();
         const QUrl url(named ? renderResponse(recorded, stored) : recorded, QUrl::StrictMode);
         if (recorded.isEmpty()) {
-            error = {"http_delete_unsupported", "This upload came back without a deletion URL, so put.gd cannot delete it from the server.", {}};
+            error = {"http_delete_unsupported", putgd::strings::storage::http_worker_main::upload_came_back_without_a(), {}};
             return {{"status", "unsupported_safe_removal"}, {"progress", progress}};
         }
         // The recorded address is one a reply named: it is judged again before anything
@@ -915,16 +928,16 @@ private:
         bool unresolved = false;
         const auto unusable = client_.fetchProblem(url, allowInsecure(), &unresolved);
         if (unresolved) {
-            error = {"http_connect_failed", "Couldn't reach the server (host not found), so nothing was deleted.", {{"requestStage", "delete"}}};
+            error = {"http_connect_failed", putgd::strings::storage::http_worker_main::couldnt_reach_the_server_host(), {{"requestStage", "delete"}}};
             return {{"status", "failed"}, {"progress", progress}};
         }
         if (!unusable.isEmpty()) {
-            error = {"http_delete_unsupported", "Can't use this upload's deletion URL (" + unusable + "), so put.gd can't delete it from the server.", {}};
+            error = {"http_delete_unsupported", putgd::strings::storage::http_worker_main::deletion_url_unusable(unusable), {}};
             return {{"status", "unsupported_safe_removal"}, {"progress", progress}};
         }
         // A stored value goes to the destination's own host or nowhere, whatever a record says.
         if (named && !sameHost(origin_, url)) {
-            error = {"http_delete_unsupported", "This upload's deletion URL is on another host than its destination. put.gd does not send a stored value there, so it cannot delete this upload from the server.", {}};
+            error = {"http_delete_unsupported", putgd::strings::storage::http_worker_main::uploads_deletion_url_is_on(), {}};
             return {{"status", "unsupported_safe_removal"}, {"progress", progress}};
         }
         if (cancelled.load()) { error = stoppedError(); return {{"status", "failed"}, {"progress", progress}}; }
@@ -954,7 +967,7 @@ private:
             // The server received the request and answered with a redirect that is not
             // followed: whether it deleted the file is not known. Retry asks again.
             uncertain = true;
-            error = {"http_outcome_unknown", "The server answered the deletion request, but " + refused + ". The file may already be deleted. Select Retry deletion to try again.", details};
+            error = {"http_outcome_unknown", putgd::strings::storage::http_worker_main::delete_redirect_refused(refused), details};
             return {{"status", "unknown"}, {"progress", progress}};
         }
         bool confirmed = false;
@@ -994,7 +1007,7 @@ private:
             const bool deleted = r.status >= 200 && r.status < 300;
             const bool alreadyGone = !confirmed && ownAnswer && gone(r);
             // What checking the link found when it got no HTTP answer: put.gd didn't fetch it (#2449), or no reply came.
-            const auto unanswered = !after.blocked.isEmpty() ? "put.gd didn't check the link (" + after.blocked + ")" : "checking the link got no reply (" + after.detail + ")";
+            const auto unanswered = !after.blocked.isEmpty() ? putgd::strings::storage::http_worker_main::link_unchecked(after.blocked) : putgd::strings::storage::http_worker_main::link_no_reply(after.detail);
             if (!after.blocked.isEmpty()) details["checkBlocked"] = after.blocked;
             if (gone(after) && deleted) return finish("removed");
             const bool redirected = confirmed && QList<int>{301, 302, 303, 307, 308}.contains(r.status) && whole(r) && !r.header("location").isEmpty();
@@ -1004,32 +1017,32 @@ private:
             if (r.status == 202) {
                 uncertain = true;
                 error = {"http_delete_pending", after.status
-                    ? QString("The server queued the deletion (HTTP 202), but the link still responds (HTTP %1). Select Retry deletion later, or check the file on the server.").arg(after.status)
-                    : "The server queued the deletion (HTTP 202), and " + unanswered + ". Select Retry deletion later, or check the file on the server.", details};
+                    ? putgd::strings::storage::http_worker_main::delete_queued_link_answers(after.status)
+                    : putgd::strings::storage::http_worker_main::delete_queued_unchecked(unanswered), details};
                 return {{"status", "unknown"}, {"progress", progress}};
             }
             if (gone(after) && alreadyGone) return finish(phase == "delete_intent" ? "removed" : "missing");
             if (before.status == 200 && after.status == 200 && whole(before) && whole(after) && !before.body.isEmpty() && after.body == before.body) {
                 // The whole file, byte for byte, is still there: the deletion did not work.
-                error = {"http_delete_unconfirmed", QString("The server answered the deletion request (HTTP %1), but the link still serves the file, so it wasn't deleted. "
-                         "The server may require confirmation on its own page or may be serving a cached copy. Select Retry deletion later, or delete it on the server.").arg(r.status), details};
+                error = {"http_delete_unconfirmed", putgd::strings::storage::http_worker_main::the_server_answered_the_deletion_2(r.status), details};
                 return {{"status", "failed"}, {"progress", progress}};
             }
             uncertain = true;
             if (after.status == 0) details["checkTransport"] = after.detail;
-            error = {"http_outcome_unknown", QString("The server answered the deletion request (HTTP %1), and %2, so put.gd can't confirm whether the file was deleted. "
-                     "Select Retry deletion, or check the file on the server.").arg(r.status).arg(after.status ? QString("the link returned HTTP %1").arg(after.status) : unanswered), details};
+            error = {"http_outcome_unknown", after.status
+                     ? putgd::strings::storage::http_worker_main::delete_unconfirmed_status(r.status, after.status)
+                     : putgd::strings::storage::http_worker_main::delete_unconfirmed_check(r.status, unanswered), details};
             return {{"status", "unknown"}, {"progress", progress}};
         }
         if (r.status == 0) {
             details["transport"] = r.detail;
             uncertain = r.reached;
             error = {r.reached ? "http_outcome_unknown" : "http_connect_failed",
-                     r.reached ? "The deletion request was sent, but no reply arrived (" + r.detail + "). Select Retry deletion to try again."
-                               : "Couldn't reach the server (" + r.detail + "), so nothing was deleted.", details};
+                     r.reached ? putgd::strings::storage::http_worker_main::delete_no_reply(r.detail)
+                               : putgd::strings::storage::http_worker_main::delete_unreachable(r.detail), details};
             return {{"status", r.reached ? "unknown" : "failed"}, {"progress", progress}};
         }
-        error = {"http_delete_refused", QString("The server refused the deletion (HTTP %1).").arg(r.status), details};
+        error = {"http_delete_refused", putgd::strings::storage::http_worker_main::the_server_refused_the_deletion(r.status), details};
         return {{"status", "failed"}, {"progress", progress}};
     }
     // A synthetic file through the production upload path, the returned link fetched, and
@@ -1042,7 +1055,7 @@ private:
         QTemporaryDir dir;
         const auto path = dir.filePath(image ? "synthetic.png" : "synthetic.txt");
         QFile file(path);
-        if (!dir.isValid() || !file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()) { error = {"synthetic_artifact_failed", "Couldn't create a temporary test file. Check free disk space and permissions in your temp folder.", {}}; return out; }
+        if (!dir.isValid() || !file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()) { error = {"synthetic_artifact_failed", putgd::strings::storage::common::couldnt_create_a_temporary_test(), {}}; return out; }
         file.close();
         Artifact artifact;
         artifact.id = "synthetic-" + synthetic;
@@ -1091,14 +1104,15 @@ private:
         } else out["cleanupStatus"] = "unsupported";
         if (cleanup) error = cleanup;
         else if (!fetched.blocked.isEmpty())
-            error = {"public_url_unreachable", "The upload worked, but put.gd didn't open the returned link (" + fetched.blocked + "). " +
-                     (fetched.blockedPlainHttp ? QStringLiteral("Turn on Allow plain HTTP for this destination, or return an https:// link from the server.") : QStringLiteral("Check URL under Response.")),
+            error = {"public_url_unreachable", fetched.blockedPlainHttp
+                     ? putgd::strings::storage::http_worker_main::link_blocked_plain_http(fetched.blocked)
+                     : putgd::strings::storage::http_worker_main::link_blocked(fetched.blocked),
                      {{"httpStatus", 0}}};
         else if (fetched.cut && fetched.status >= 200 && fetched.status < 300)
-            error = {"public_url_unreachable", QString("The upload worked, but the returned link's reply was cut off (HTTP %1, %2). Select Test upload and link to try again.").arg(fetched.status).arg(fetched.detail), {{"httpStatus", fetched.status}}};
+            error = {"public_url_unreachable", putgd::strings::storage::http_worker_main::the_upload_worked_but_the(fetched.status, fetched.detail), {{"httpStatus", fetched.status}}};
         else if (!out["publicReachable"].toBool())
-            error = {"public_url_unreachable", fetched.status ? QString("The upload worked, but the returned link didn't open (HTTP %1). Check URL under Response.").arg(fetched.status)
-                                                              : "The upload worked, but the returned link didn't open (" + (refused.isEmpty() ? fetched.detail : refused) + "). Check URL under Response.",
+            error = {"public_url_unreachable", fetched.status ? putgd::strings::storage::http_worker_main::the_upload_worked_but_the_2(fetched.status)
+                                                              : putgd::strings::storage::http_worker_main::link_failed(refused.isEmpty() ? fetched.detail : refused),
                      {{"httpStatus", fetched.status}}};
         return out;
     }

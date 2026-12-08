@@ -3067,3 +3067,337 @@ context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
 [storage.imgur_worker_main.unknown_imgur_request]
 text = "Unknown Imgur request."
 context = "Message text from src/storage/imgur/ImgurWorkerMain.cpp."
+
+[storage.http_worker_main.secret_missing]
+text = "Missing saved secret value (%{label}). Enter it in Destinations and select Save to keychain or Use for this session."
+params = {label = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.accepts_text_and_images]
+text = "This uploader only accepts text and images, so the upload didn't start. Change Uploads in Destinations, or use another destination."
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.accepts_images_and_text]
+text = "This uploader only accepts images and text, so the upload didn't start. Change Uploads in Destinations, or use another destination."
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.accepts_images]
+text = "This uploader only accepts images, so the upload didn't start. Change Uploads in Destinations, or use another destination."
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.accepts_text]
+text = "This uploader only accepts text, so the upload didn't start. Change Uploads in Destinations, or use another destination."
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.text_only]
+text = "This uploader only sends text (%{token}), so the upload didn't start."
+params = {token = "code"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.cant_use_request_url_2]
+text = "Can't use Request URL."
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.request_url_problem]
+text = "Can't use Request URL: %{problem}"
+params = {problem = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.header_control]
+text = "The header %{name} has a line break or control character."
+params = {name = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.credentials_rejected_said]
+text = "The server rejected this destination's credentials (HTTP %{status}): %{said} Check Headers, URL parameters, and Form fields in Destinations, then select Save to keychain or Use for this session."
+params = {status = "int", said = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.credentials_rejected]
+text = "The server rejected this destination's credentials (HTTP %{status}). Check Headers, URL parameters, and Form fields in Destinations, then select Save to keychain or Use for this session."
+params = {status = "int"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.too_large_said]
+text = "The server says the file is too large (HTTP 413): %{said}"
+params = {said = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.too_large]
+text = "The server says the file is too large (HTTP 413)."
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.rate_limited_said]
+text = "The server is limiting requests (HTTP 429): %{said} Wait before retrying."
+params = {said = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.rate_limited]
+text = "The server is limiting requests (HTTP 429). Wait before retrying."
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.server_error_said]
+text = "The server failed to handle the upload (HTTP %{status}): %{said}"
+params = {status = "int", said = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.server_error]
+text = "The server failed to handle the upload (HTTP %{status})."
+params = {status = "int"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.refused_said]
+text = "The server refused the upload (HTTP %{status}): %{said}"
+params = {status = "int", said = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.refused]
+text = "The server refused the upload (HTTP %{status})."
+params = {status = "int"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.redirect_unfollowed]
+text = "The server redirects to an address put.gd does not follow: %{reason}."
+params = {reason = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.redirect_other_host]
+text = "The server redirected the upload to another host (%{host}). put.gd won't send the file or credentials there. If that address is right, enter it in Request URL."
+params = {host = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.resend]
+text = "The file may already be on the server. This uploader can't check, so Retry upload sends it again and may leave a second copy."
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.upload_interrupted]
+text = "The connection ended before the upload finished sending (%{reason}), so nothing was stored. Select Retry upload when the server is reachable."
+params = {reason = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.upload_unreachable]
+text = "Couldn't reach the server (%{reason}), so the upload didn't start. Check Request URL and your network."
+params = {reason = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.no_reply]
+text = "The upload was sent, but no reply arrived (%{reason})."
+params = {reason = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.redirect_target_status_said]
+text = "The server redirected the upload, and the target returned HTTP %{status}: %{said}"
+params = {status = "int", said = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.redirect_target_status]
+text = "The server redirected the upload, and the target returned HTTP %{status}."
+params = {status = "int"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.gave_up_said]
+text = "The server gave up before answering (HTTP %{status}): %{said}"
+params = {status = "int", said = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.gave_up]
+text = "The server gave up before answering (HTTP %{status})."
+params = {status = "int"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.error_after_upload_said]
+text = "The server returned an error after receiving the upload (HTTP %{status}): %{said}"
+params = {status = "int", said = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.error_after_upload]
+text = "The server returned an error after receiving the upload (HTTP %{status})."
+params = {status = "int"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.reply_cut]
+text = "The server's reply was cut off (HTTP %{status}, %{reason})."
+params = {status = "int", reason = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.no_link]
+text = "The server accepted the upload (HTTP %{status}), but no usable link was found in its reply. The file may already be on the server. Check URL under Response, then select Retry upload (this sends the file again)."
+params = {status = "int"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.no_link_why]
+text = "The server accepted the upload (HTTP %{status}), but no usable link was found in its reply (%{why}). The file may already be on the server. Check URL under Response, then select Retry upload (this sends the file again)."
+params = {status = "int", why = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.link_secret_row]
+text = "The server accepted the upload (HTTP %{status}), but the returned link contains a saved secret (%{label}), so put.gd didn't save or copy it. The file is likely on the server, and Retry upload would fail the same way. If that value isn't a credential, turn off Secret on its row. Otherwise, change what the server includes in links."
+params = {status = "int", label = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.link_secret_body]
+text = "The server accepted the upload (HTTP %{status}), but the returned link contains a saved secret (%{label}), so put.gd didn't save or copy it. The file is likely on the server, and Retry upload would fail the same way. If that value isn't a credential, remove it from Body text. Otherwise, change what the server includes in links."
+params = {status = "int", label = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.link_secret_other]
+text = "The server accepted the upload (HTTP %{status}), but the returned link contains a saved secret (%{label}), so put.gd didn't save or copy it. The file is likely on the server, and Retry upload would fail the same way. If that value isn't a credential, write it into the address itself and remove it from Other secret values. Otherwise, change what the server includes in links."
+params = {status = "int", label = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.delete_secret_missing]
+text = "Deleting this upload requires a saved secret (%{label}). Unlock saved credentials, or enter them in Destinations and select Save to keychain or Use for this session, then select Retry deletion."
+params = {label = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.deletion_url_unusable]
+text = "Can't use this upload's deletion URL (%{reason}), so put.gd can't delete it from the server."
+params = {reason = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.delete_redirect_refused]
+text = "The server answered the deletion request, but %{reason}. The file may already be deleted. Select Retry deletion to try again."
+params = {reason = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.link_unchecked]
+text = "put.gd didn't check the link (%{reason})"
+params = {reason = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.link_no_reply]
+text = "checking the link got no reply (%{reason})"
+params = {reason = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.delete_queued_link_answers]
+text = "The server queued the deletion (HTTP 202), but the link still responds (HTTP %{status}). Select Retry deletion later, or check the file on the server."
+params = {status = "int"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.delete_queued_unchecked]
+text = "The server queued the deletion (HTTP 202), and %{check}. Select Retry deletion later, or check the file on the server."
+params = {check = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.delete_unconfirmed_status]
+text = "The server answered the deletion request (HTTP %{status}), and the link returned HTTP %{check}, so put.gd can't confirm whether the file was deleted. Select Retry deletion, or check the file on the server."
+params = {status = "int", check = "int"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.delete_unconfirmed_check]
+text = "The server answered the deletion request (HTTP %{status}), and %{check}, so put.gd can't confirm whether the file was deleted. Select Retry deletion, or check the file on the server."
+params = {status = "int", check = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.delete_no_reply]
+text = "The deletion request was sent, but no reply arrived (%{reason}). Select Retry deletion to try again."
+params = {reason = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.delete_unreachable]
+text = "Couldn't reach the server (%{reason}), so nothing was deleted."
+params = {reason = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.link_blocked_plain_http]
+text = "The upload worked, but put.gd didn't open the returned link (%{reason}). Turn on Allow plain HTTP for this destination, or return an https:// link from the server."
+params = {reason = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.link_blocked]
+text = "The upload worked, but put.gd didn't open the returned link (%{reason}). Check URL under Response."
+params = {reason = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.link_failed]
+text = "The upload worked, but the returned link didn't open (%{reason}). Check URL under Response."
+params = {reason = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.couldnt_reach_the_server_host]
+text = "Couldn't reach the server (host not found), so nothing was deleted."
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.it_is_an_address_put]
+text = "it is not an address put.gd can open"
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.it_redirects_to_an_address]
+text = "it redirects to an address put.gd does not follow"
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.it_redirects_to_another_host]
+text = "it redirects to another host, which put.gd does not follow for a deletion"
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.it_redirects_too_many_times]
+text = "it redirects too many times"
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.it_uses_plain_http_which]
+text = "it uses plain HTTP, which this destination does not allow"
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.its_host_could_be_looked]
+text = "its host could not be looked up"
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.request_is_a_custom_uploader]
+text = "Request is not for a custom uploader destination"
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.the_saved_request_body_is]
+text = "The saved request body is missing. Enter it under Body text in Destinations and select Save to keychain or Use for this session."
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.the_server_accepted_the_upload]
+text = "The server accepted the upload (HTTP %{status}), but compressed its reply (%{coding}), which put.gd doesn't unpack. The file may already be on the server, and Retry upload will send it again. Turn off response compression for this endpoint, or return the link in a response header."
+params = {status = "int", coding = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.the_server_answered_the_deletion_2]
+text = "The server answered the deletion request (HTTP %{status}), but the link still serves the file, so it wasn't deleted. The server may require confirmation on its own page or may be serving a cached copy. Select Retry deletion later, or delete it on the server."
+params = {status = "int"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.the_server_answered_the_test]
+text = "The server answered the test upload with a redirect (HTTP %{status}). Test upload and link sends the file once without following redirects, so put.gd can't tell whether the server stored it."
+params = {status = "int"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.the_server_redirected_to_an]
+text = "The server redirected to an unencrypted address, so put.gd didn't follow it."
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.the_server_redirects_too_many]
+text = "The server redirects too many times."
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.the_server_refused_the_deletion]
+text = "The server refused the deletion (HTTP %{status})."
+params = {status = "int"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.the_server_returned_a_redirect]
+text = "The server returned a redirect with no address (HTTP %{status})."
+params = {status = "int"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.the_upload_worked_but_the]
+text = "The upload worked, but the returned link's reply was cut off (HTTP %{status}, %{value}). Select Test upload and link to try again."
+params = {status = "int", value = "string"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.the_upload_worked_but_the_2]
+text = "The upload worked, but the returned link didn't open (HTTP %{status}). Check URL under Response."
+params = {status = "int"}
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.upload_came_back_without_a]
+text = "This upload came back without a deletion URL, so put.gd cannot delete it from the server."
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."
+
+[storage.http_worker_main.uploads_deletion_url_is_on]
+text = "This upload's deletion URL is on another host than its destination. put.gd does not send a stored value there, so it cannot delete this upload from the server."
+context = "Message text from src/storage/http/HttpWorkerMain.cpp."

@@ -11973,310 +11973,6 @@
    "count": 1
   },
   {
-   "id": "storage.common.upload_cancelled",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 51,
-   "text": "Upload cancelled",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Upload cancelled",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.connection_refused",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 134,
-   "text": "connection refused",
-   "occurrence": 1,
-   "category": "message",
-   "english": "connection refused",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.transport.the_server_closed_the_connection",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 135,
-   "text": "the server closed the connection",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the server closed the connection",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.host_found",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 136,
-   "text": "host not found",
-   "occurrence": 1,
-   "category": "message",
-   "english": "host not found",
-   "params": [],
-   "flags": [],
-   "count": 3
-  },
-  {
-   "id": "storage.transport.timed_out",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 137,
-   "text": "timed out",
-   "occurrence": 1,
-   "category": "message",
-   "english": "timed out",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.transport.the_tls_handshake_failed_the",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 138,
-   "text": "the TLS handshake failed (the certificate may not be trusted)",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the TLS handshake failed (the certificate may not be trusted)",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.the_network_is_unavailable",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 140,
-   "text": "the network is unavailable",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the network is unavailable",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.transport.the_connection_closed_before_the",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 141,
-   "text": "the connection closed before the reply",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the connection closed before the reply",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.stopped",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 142,
-   "text": "stopped",
-   "occurrence": 1,
-   "category": "message",
-   "english": "stopped",
-   "params": [],
-   "flags": [
-    "council"
-   ],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.network_error_error",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 143,
-   "text": "network error %1",
-   "occurrence": 1,
-   "category": "message",
-   "english": "network error %{error}",
-   "params": [
-    {
-     "name": "error",
-     "type": "int",
-     "expr": "int(error)",
-     "qt": "%1"
-    }
-   ],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.http_worker_main.it_is_an_address_put",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 195,
-   "text": "it is not an address put.gd can open",
-   "occurrence": 1,
-   "category": "message",
-   "english": "it is not an address put.gd can open",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_worker_main.it_uses_plain_http_which",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 196,
-   "text": "it uses plain HTTP, which this destination does not allow",
-   "occurrence": 1,
-   "category": "message",
-   "english": "it uses plain HTTP, which this destination does not allow",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_worker_main.its_host_could_be_looked",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 199,
-   "text": "its host could not be looked up",
-   "occurrence": 1,
-   "category": "message",
-   "english": "its host could not be looked up",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http.it_points_at_computer",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 200,
-   "text": "it points at this computer",
-   "occurrence": 1,
-   "category": "message",
-   "english": "it points at this computer",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.could_connect_within_the_connect",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 242,
-   "text": "could not connect within the connect timeout",
-   "occurrence": 1,
-   "category": "message",
-   "english": "could not connect within the connect timeout",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.transport.connection_refused",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 243,
-   "text": "connection refused",
-   "occurrence": 2,
-   "category": "message",
-   "english": "connection refused",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.transport.host_found",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 244,
-   "text": "host not found",
-   "occurrence": 2,
-   "category": "message",
-   "english": "host not found",
-   "params": [],
-   "flags": [],
-   "count": 3
-  },
-  {
-   "id": "storage.transport.the_network_is_unavailable",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 245,
-   "text": "the network is unavailable",
-   "occurrence": 2,
-   "category": "message",
-   "english": "the network is unavailable",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.transport.network_error_error",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 246,
-   "text": "network error %1",
-   "occurrence": 2,
-   "category": "message",
-   "english": "network error %{error}",
-   "params": [
-    {
-     "name": "error",
-     "type": "int",
-     "expr": "int(probe.error())",
-     "qt": "%1"
-    }
-   ],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.transport.timed_out",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 246,
-   "text": "timed out",
-   "occurrence": 2,
-   "category": "message",
-   "english": "timed out",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.transport.could_connect_within_the_connect",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 314,
-   "text": "could not connect within the connect timeout",
-   "occurrence": 2,
-   "category": "message",
-   "english": "could not connect within the connect timeout",
-   "params": [],
-   "flags": [],
-   "count": 2
-  },
-  {
-   "id": "storage.transport.no_reply_within_the_request",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 314,
-   "text": "no reply within the request timeout",
-   "occurrence": 1,
-   "category": "message",
-   "english": "no reply within the request timeout",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.the_connection_closed_before_the_2",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 336,
-   "text": "the connection closed before the reply was complete",
-   "occurrence": 1,
-   "category": "message",
-   "english": "the connection closed before the reply was complete",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.transport.host_found",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 352,
-   "text": "host not found",
-   "occurrence": 3,
-   "category": "message",
-   "english": "host not found",
-   "params": [],
-   "flags": [],
-   "count": 3
-  },
-  {
    "id": "storage.http_worker_main.location",
    "file": "src/storage/http/HttpWorkerMain.cpp",
    "line": 360,
@@ -12286,67 +11982,8 @@
    "english": "location",
    "params": [],
    "flags": [],
-   "count": 3
-  },
-  {
-   "id": "storage.http_worker_main.it_redirects_to_another_host",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 362,
-   "text": "it redirects to another host, which put.gd does not follow for a deletion",
-   "occurrence": 1,
-   "category": "message",
-   "english": "it redirects to another host, which put.gd does not follow for a deletion",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_worker_main.it_redirects_to_an_address",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 366,
-   "text": "it redirects to an address put.gd does not follow",
-   "occurrence": 1,
-   "category": "message",
-   "english": "it redirects to an address put.gd does not follow",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_worker_main.it_redirects_too_many_times",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 371,
-   "text": "it redirects too many times",
-   "occurrence": 1,
-   "category": "message",
-   "english": "it redirects too many times",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_worker_main.request_is_a_custom_uploader",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 463,
-   "text": "Request is not for a custom uploader destination",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Request is not for a custom uploader destination",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.unsupported_worker_method",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 468,
-   "text": "Unsupported worker method",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Unsupported worker method",
-   "params": [],
-   "flags": [],
-   "count": 1
+   "count": 3,
+   "refuse": "literal: HTTP header name"
   },
   {
    "id": "storage.http_worker_main.enter_it_in_destinations_select",
@@ -12360,7 +11997,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12375,7 +12012,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12390,19 +12027,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.http.destination_has_no_request_url",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 527,
-   "text": "This destination has no Request URL yet. Enter one in Destinations, or import a .sxcu file.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This destination has no Request URL yet. Enter one in Destinations, or import a .sxcu file.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12417,7 +12042,8 @@
    "flags": [
     "council"
    ],
-   "count": 1
+   "count": 1,
+   "refuse": "literal: settings key or artifact kind, an identifier"
   },
   {
    "id": "storage.http_worker_main.images",
@@ -12431,7 +12057,7 @@
    "flags": [
     "council"
    ],
-   "refuse": "glued: added to other text with append()",
+   "refuse": "literal: settings key or artifact kind, an identifier",
    "count": 2
   },
   {
@@ -12446,7 +12072,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12462,7 +12088,7 @@
     "council",
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12475,7 +12101,7 @@
    "english": "text",
    "params": [],
    "flags": [],
-   "refuse": "compared: code reads its own text",
+   "refuse": "literal: settings key or artifact kind, an identifier",
    "count": 4
   },
   {
@@ -12488,7 +12114,7 @@
    "english": "This uploader only sends text ({input}), so the upload didn't start.",
    "params": [],
    "flags": [],
-   "refuse": "a literal {token}: pass it as a code param",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12503,19 +12129,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
-   "count": 1
-  },
-  {
-   "id": "storage.http_worker_main.cant_use_request_url_2",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 569,
-   "text": "Can't use Request URL.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Can't use Request URL.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12530,7 +12144,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12545,7 +12159,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12558,7 +12172,7 @@
    "english": "content-type",
    "params": [],
    "flags": [],
-   "refuse": "compared or searched with compare()",
+   "refuse": "literal: HTTP header name",
    "count": 2
   },
   {
@@ -12573,7 +12187,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "escape sequence the plan can't carry byte for byte; glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<)",
+   "refuse": "literal: multipart body and HTTP header text",
    "count": 2
   },
   {
@@ -12588,7 +12202,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<)",
+   "refuse": "literal: multipart body and HTTP header text",
    "count": 1
   },
   {
@@ -12603,7 +12217,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "escape sequence the plan can't carry byte for byte; glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<)",
+   "refuse": "literal: multipart body and HTTP header text",
    "count": 2
   },
   {
@@ -12618,7 +12232,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "escape sequence the plan can't carry byte for byte; glued: joined to what follows (+, <<, %); glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "literal: multipart body and HTTP header text",
    "count": 1
   },
   {
@@ -12633,19 +12247,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
-   "count": 1
-  },
-  {
-   "id": "storage.http_worker_main.the_saved_request_body_is",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 605,
-   "text": "The saved request body is missing. Enter it under Body text in Destinations and select Save to keychain or Use for this session.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The saved request body is missing. Enter it under Body text in Destinations and select Save to keychain or Use for this session.",
-   "params": [],
-   "flags": [],
+   "refuse": "literal: multipart body and HTTP header text",
    "count": 1
   },
   {
@@ -12671,7 +12273,8 @@
     }
    ],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_worker_main.the_server_says_the_file",
@@ -12690,7 +12293,8 @@
     }
    ],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_worker_main.the_server_is_limiting_requests",
@@ -12709,7 +12313,8 @@
     }
    ],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_worker_main.the_server_failed_to_handle",
@@ -12734,7 +12339,8 @@
     }
    ],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_worker_main.the_server_refused_the_upload",
@@ -12759,38 +12365,8 @@
     }
    ],
    "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.couldnt_read_the_temporary_upload",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 664,
-   "text": "Couldn't read the temporary upload file. Capture or select the file again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't read the temporary upload file. Capture or select the file again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_worker_main.the_server_answered_the_test",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 673,
-   "text": "The server answered the test upload with a redirect (HTTP %1). Test upload and link sends the file once without following redirects, so put.gd can't tell whether the server stored it.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server answered the test upload with a redirect (HTTP %{status}). Test upload and link sends the file once without following redirects, so put.gd can't tell whether the server stored it.",
-   "params": [
-    {
-     "name": "status",
-     "type": "int",
-     "expr": "r.status",
-     "qt": "%1"
-    }
-   ],
-   "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_worker_main.location",
@@ -12802,50 +12378,8 @@
    "english": "location",
    "params": [],
    "flags": [],
-   "count": 3
-  },
-  {
-   "id": "storage.http_worker_main.the_server_returned_a_redirect",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 681,
-   "text": "The server returned a redirect with no address (HTTP %1).",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server returned a redirect with no address (HTTP %{status}).",
-   "params": [
-    {
-     "name": "status",
-     "type": "int",
-     "expr": "r.status",
-     "qt": "%1"
-    }
-   ],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_worker_main.the_server_redirects_too_many",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 682,
-   "text": "The server redirects too many times.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server redirects too many times.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_worker_main.the_server_redirected_to_an",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 684,
-   "text": "The server redirected to an unencrypted address, so put.gd didn't follow it.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server redirected to an unencrypted address, so put.gd didn't follow it.",
-   "params": [],
-   "flags": [],
-   "count": 1
+   "count": 3,
+   "refuse": "literal: HTTP header name"
   },
   {
    "id": "storage.http_worker_main.the_server_redirects_to_an",
@@ -12859,7 +12393,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12874,7 +12408,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12889,43 +12423,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
-   "count": 1
-  },
-  {
-   "id": "storage.common.the_upload_request_is_incomplete",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 716,
-   "text": "The upload request is incomplete",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The upload request is incomplete",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.the_temporary_file_upload_is",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 719,
-   "text": "The temporary file for this upload is missing, so the upload didn't start. Capture or select the file again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The temporary file for this upload is missing, so the upload didn't start. Capture or select the file again.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.common.the_temporary_file_changed_before",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 720,
-   "text": "The temporary file changed before it could be uploaded, so the upload didn't start. Capture or select the file again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The temporary file changed before it could be uploaded, so the upload didn't start. Capture or select the file again.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12938,7 +12436,7 @@
    "english": " The file may already be on the server. This uploader can't check, so Retry upload sends it again and may leave a second copy.",
    "params": [],
    "flags": [],
-   "refuse": "glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12953,7 +12451,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12968,7 +12466,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12983,7 +12481,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -12998,7 +12496,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 2
   },
   {
@@ -13013,7 +12511,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13033,7 +12531,8 @@
     }
    ],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_worker_main.the_server_gave_up_before",
@@ -13052,7 +12551,8 @@
     }
    ],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_worker_main.the_server_returned_an_error",
@@ -13071,7 +12571,8 @@
     }
    ],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_worker_main.the_servers_reply_was_cut",
@@ -13096,32 +12597,7 @@
     }
    ],
    "flags": [],
-   "refuse": "glued: joined to what follows (+, <<, %)",
-   "count": 1
-  },
-  {
-   "id": "storage.http_worker_main.the_server_accepted_the_upload",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 804,
-   "text": "The server accepted the upload (HTTP %1), but compressed its reply (%2), which put.gd doesn't unpack. The file may already be on the server, and Retry upload will send it again. Turn off response compression for this endpoint, or return the link in a response header.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server accepted the upload (HTTP %{status}), but compressed its reply (%{coding}), which put.gd doesn't unpack. The file may already be on the server, and Retry upload will send it again. Turn off response compression for this endpoint, or return the link in a response header.",
-   "params": [
-    {
-     "name": "status",
-     "type": "int",
-     "expr": "r.status",
-     "qt": "%1"
-    },
-    {
-     "name": "coding",
-     "type": "string",
-     "expr": "shown(coding, 32)",
-     "qt": "%2"
-    }
-   ],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13143,7 +12619,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13158,7 +12634,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13173,7 +12649,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: the council found this sentence built from pieces",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13188,7 +12664,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13201,7 +12677,8 @@
    "english": "content-type",
    "params": [],
    "flags": [],
-   "count": 2
+   "count": 2,
+   "refuse": "literal: HTTP header name"
   },
   {
    "id": "storage.http_worker_main.the_server_accepted_the_upload_3",
@@ -13232,7 +12709,7 @@
     }
    ],
    "flags": [],
-   "refuse": "glued: .arg() holds a literal fragment",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13247,7 +12724,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: a fragment passed to .arg()",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13262,7 +12739,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: a fragment passed to .arg()",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13277,7 +12754,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: a fragment passed to .arg()",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13292,7 +12769,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13307,31 +12784,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
-   "count": 1
-  },
-  {
-   "id": "storage.http_worker_main.upload_came_back_without_a",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 910,
-   "text": "This upload came back without a deletion URL, so put.gd cannot delete it from the server.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This upload came back without a deletion URL, so put.gd cannot delete it from the server.",
-   "params": [],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_worker_main.couldnt_reach_the_server_host",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 918,
-   "text": "Couldn't reach the server (host not found), so nothing was deleted.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't reach the server (host not found), so nothing was deleted.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13346,7 +12799,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13361,19 +12814,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
-   "count": 1
-  },
-  {
-   "id": "storage.http_worker_main.uploads_deletion_url_is_on",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 927,
-   "text": "This upload's deletion URL is on another host than its destination. put.gd does not send a stored value there, so it cannot delete this upload from the server.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "This upload's deletion URL is on another host than its destination. put.gd does not send a stored value there, so it cannot delete this upload from the server.",
-   "params": [],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13388,7 +12829,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13403,7 +12844,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13418,7 +12859,7 @@
    "flags": [
     "new"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13433,7 +12874,7 @@
    "flags": [
     "new"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13446,7 +12887,8 @@
    "english": "location",
    "params": [],
    "flags": [],
-   "count": 3
+   "count": 3,
+   "refuse": "literal: HTTP header name"
   },
   {
    "id": "storage.http_worker_main.the_server_queued_the_deletion",
@@ -13465,7 +12907,8 @@
     }
    ],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_worker_main.select_retry_deletion_later_check",
@@ -13479,7 +12922,7 @@
    "flags": [
     "new"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13494,26 +12937,7 @@
    "flags": [
     "new"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
-   "count": 1
-  },
-  {
-   "id": "storage.http_worker_main.the_server_answered_the_deletion_2",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 1014,
-   "text": "The server answered the deletion request (HTTP %1), but the link still serves the file, so it wasn't deleted. The server may require confirmation on its own page or may be serving a cached copy. Select Retry deletion later, or delete it on the server.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server answered the deletion request (HTTP %{status}), but the link still serves the file, so it wasn't deleted. The server may require confirmation on its own page or may be serving a cached copy. Select Retry deletion later, or delete it on the server.",
-   "params": [
-    {
-     "name": "status",
-     "type": "int",
-     "expr": "r.status",
-     "qt": "%1"
-    }
-   ],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13541,7 +12965,7 @@
    "flags": [
     "new"
    ],
-   "refuse": "glued: .arg() holds a literal fragment",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13563,7 +12987,7 @@
    "flags": [
     "new"
    ],
-   "refuse": "glued: a fragment passed to .arg()",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13578,7 +13002,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13593,7 +13017,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13608,7 +13032,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13623,27 +13047,8 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 2
-  },
-  {
-   "id": "storage.http_worker_main.the_server_refused_the_deletion",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 1032,
-   "text": "The server refused the deletion (HTTP %1).",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The server refused the deletion (HTTP %{status}).",
-   "params": [
-    {
-     "name": "status",
-     "type": "int",
-     "expr": "r.status",
-     "qt": "%1"
-    }
-   ],
-   "flags": [],
-   "count": 1
   },
   {
    "id": "storage.http_worker_main.text",
@@ -13655,7 +13060,8 @@
    "english": "text",
    "params": [],
    "flags": [],
-   "count": 4
+   "count": 4,
+   "refuse": "literal: settings key or artifact kind, an identifier"
   },
   {
    "id": "storage.http_worker_main.put_gd_connection_test",
@@ -13669,7 +13075,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %); glued: starts or ends with whitespace",
+   "refuse": "literal: test file content, not shown as text",
    "count": 1
   },
   {
@@ -13682,19 +13088,8 @@
    "english": "text",
    "params": [],
    "flags": [],
-   "count": 4
-  },
-  {
-   "id": "storage.common.couldnt_create_a_temporary_test",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 1045,
-   "text": "Couldn't create a temporary test file. Check free disk space and permissions in your temp folder.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "Couldn't create a temporary test file. Check free disk space and permissions in your temp folder.",
-   "params": [],
-   "flags": [],
-   "count": 1
+   "count": 4,
+   "refuse": "literal: settings key or artifact kind, an identifier"
   },
   {
    "id": "storage.http_worker_main.images",
@@ -13708,7 +13103,8 @@
    "flags": [
     "council"
    ],
-   "count": 2
+   "count": 2,
+   "refuse": "literal: settings key or artifact kind, an identifier"
   },
   {
    "id": "storage.http_worker_main.text",
@@ -13720,7 +13116,8 @@
    "english": "text",
    "params": [],
    "flags": [],
-   "count": 4
+   "count": 4,
+   "refuse": "literal: settings key or artifact kind, an identifier"
   },
   {
    "id": "storage.http_worker_main.the_upload_worked_but_put",
@@ -13734,7 +13131,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13747,7 +13144,8 @@
    "english": "Check URL under Response.",
    "params": [],
    "flags": [],
-   "count": 1
+   "count": 1,
+   "refuse": "hand: rewritten by hand as whole entries"
   },
   {
    "id": "storage.http_worker_main.turn_on_allow_plain_http",
@@ -13761,51 +13159,7 @@
    "flags": [
     "selfparse"
    ],
-   "refuse": "selfparse: code reads this text; replace that with codes or state first",
-   "count": 1
-  },
-  {
-   "id": "storage.http_worker_main.the_upload_worked_but_the",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 1098,
-   "text": "The upload worked, but the returned link's reply was cut off (HTTP %1, %2). Select Test upload and link to try again.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The upload worked, but the returned link's reply was cut off (HTTP %{status}, %{value}). Select Test upload and link to try again.",
-   "params": [
-    {
-     "name": "status",
-     "type": "int",
-     "expr": "fetched.status",
-     "qt": "%1"
-    },
-    {
-     "name": "value",
-     "type": "string",
-     "expr": "fetched.detail",
-     "qt": "%2"
-    }
-   ],
-   "flags": [],
-   "count": 1
-  },
-  {
-   "id": "storage.http_worker_main.the_upload_worked_but_the_2",
-   "file": "src/storage/http/HttpWorkerMain.cpp",
-   "line": 1100,
-   "text": "The upload worked, but the returned link didn't open (HTTP %1). Check URL under Response.",
-   "occurrence": 1,
-   "category": "message",
-   "english": "The upload worked, but the returned link didn't open (HTTP %{status}). Check URL under Response.",
-   "params": [
-    {
-     "name": "status",
-     "type": "int",
-     "expr": "fetched.status",
-     "qt": "%1"
-    }
-   ],
-   "flags": [],
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13820,7 +13174,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what comes before (+, +=, <<)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
@@ -13835,7 +13189,7 @@
    "flags": [
     "glued"
    ],
-   "refuse": "glued: joined to what follows (+, <<, %)",
+   "refuse": "hand: rewritten by hand as whole entries",
    "count": 1
   },
   {
