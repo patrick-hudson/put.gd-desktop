@@ -353,9 +353,10 @@ void NativeRegionOverlay::showFrozen(){
  }
  xcb_flush(connection_);
 }
-std::thread NativeRegionOverlay::preloadFonts(){
+std::thread NativeRegionOverlay::preloadFonts(std::thread fontconfig){
  pillFonts=1;
- return std::thread([]{
+ return std::thread([fontconfig=std::move(fontconfig)]()mutable{
+  if(fontconfig.joinable())fontconfig.join();
   // Qt shares the font database under its own lock; engines stay per thread.
   QFontMetricsF(nativeRegionFont()).horizontalAdvance(regionHint());
   pillFonts=2;

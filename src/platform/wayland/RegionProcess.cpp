@@ -33,7 +33,8 @@ WaylandRegionProcess::WaylandRegionProcess(QObject* parent):WaylandRegionProcess
 WaylandRegionProcess::WaylandRegionProcess(QString helperPath,QObject* parent)
  :QObject(parent),helperPath_(std::move(helperPath)),deadline_(this),stopDeadline_(this) {
  if(helperPath_.isEmpty()) helperPath_=QCoreApplication::applicationDirPath()+"/putgd-region";
- deadline_.setSingleShot(true); stopDeadline_.setSingleShot(true); moveFlush_.setSingleShot(true);
+ deadline_.setSingleShot(true); stopDeadline_.setSingleShot(true); moveFlush_.setSingleShot(true); prestartExpiry_.setSingleShot(true);
+ connect(&prestartExpiry_,&QTimer::timeout,this,[this]{dropPrestarted();});
  connect(&moveFlush_,&QTimer::timeout,this,[this]{if(pendingMove_){flushMove();if(busy())moveFlush_.start(33);}});
  connect(&deadline_,&QTimer::timeout,this,[this]{fail(unavailable(ready_?"capture_timeout":"capture_start_timeout"));});
  connect(&stopDeadline_,&QTimer::timeout,this,[this]{
@@ -50,6 +51,7 @@ WaylandRegionProcess::~WaylandRegionProcess() { shutdown(); }
 void WaylandRegionProcess::shutdown() {
  if(closing_) return;
  closing_=true; reply_={}; deadline_.stop(); stopDeadline_.stop();
+ dropPrestarted(true);
  if(control_) control_->stop();
  if(process_) {
   auto* child=process_; child->disconnect(this); child->kill(); child->waitForFinished(1000);
@@ -74,8 +76,19 @@ void WaylandRegionProcess::start(const QList<CaptureFrame>& frames,std::function
  ready_=begun_=resultReceived_=accepted_=cancelling_=terminal_=teardownCertified_=stoppedAfterAccept_=false;
  nonce_=QUuid::createUuid().toString(QUuid::WithoutBraces); ++generation_;
  launchPid_=0; launchStartTicks_.clear();
- auto* child=new QProcess(this); process_=child;
- child->setProcessChannelMode(QProcess::SeparateChannels); child->setReadChannel(QProcess::StandardOutput);
+ // A helper started at the hotkey has loaded Qt meanwhile. It inherited no
+ // memfd, so a selection over frozen pixels starts its own.
+ QProcess* child=nullptr; bool running=false;
+ if(prestarted_ && frozenFd_<0) {
+  child=std::exchange(prestarted_,nullptr); running=std::exchange(prestartedRunning_,false); prestartExpiry_.stop();
+  child->disconnect(this);
+ } else {
+  dropPrestarted();
+  child=new QProcess(this);
+  child->setProcessChannelMode(QProcess::SeparateChannels); child->setReadChannel(QProcess::StandardOutput);
+ }
+ const bool launched=child->state()!=QProcess::NotRunning;
+ process_=child;
  control_=new CaptureControl(*child,child); const auto epoch=generation_;
  // Only this helper inherits the memfd, at its own number; every other child
  // the resident starts still sees it close on exec.
@@ -92,10 +105,12 @@ void WaylandRegionProcess::start(const QList<CaptureFrame>& frames,std::function
  });
  // A live selection counts down in the helper, after the area is chosen (#1363).
  const int delay=pixels.isEmpty()?std::exchange(delaySeconds_,0):0; delaySeconds_=0; delayMs_=delay*1000;
- connect(child,&QProcess::started,this,[this,child,epoch,layout,outcome,frozen,appearance,delay]{
+ const auto started=[this,child,epoch,layout,outcome,frozen,appearance,delay]{
   if(process_!=child || generation_!=epoch) return;
   launchPid_=child->processId(); launchStartTicks_=processStartTicks(launchPid_);
   output_.started(launchPid_,{{"generation",QString::number(generation_)}});
+  // What a helper started at the hotkey wrote before it was taken over.
+  if(const auto early=child->readAllStandardError(); !early.isEmpty()) output_.append(early);
   if(launchStartTicks_.isEmpty()) { fail(unavailable("capture_start_failed")); return; }
   QJsonObject bootstrap{{"appearance",appearance},{"build",build()},{"nonce",nonce_},{"generation",QString::number(generation_)},{"layout",layout},{"outcome",outcome}};
   if(frozen.fd>=0) bootstrap["frozen"]=QJsonObject{{"fd",frozen.fd},{"frames",frozen.frames}};
@@ -104,7 +119,8 @@ void WaylandRegionProcess::start(const QList<CaptureFrame>& frames,std::function
   // The child holds its own copy now.
   closeFrozen();
   if(!control_->send("bootstrap",bootstrap)) fail(unavailable("capture_protocol"));
- });
+ };
+ if(!running) connect(child,&QProcess::started,this,started);
  connect(child,&QProcess::errorOccurred,this,[this,child,epoch](QProcess::ProcessError error){
   if(process_!=child || generation_!=epoch) return;
   if(error==QProcess::FailedToStart) { output_.failedToStart(child->errorString()); failure_=unavailable("capture_start_failed"); finish(-1,QProcess::CrashExit); }
@@ -112,7 +128,33 @@ void WaylandRegionProcess::start(const QList<CaptureFrame>& frames,std::function
  connect(child,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,[this,child,epoch](int code,QProcess::ExitStatus status){
   if(process_==child && generation_==epoch) finish(code,status);
  });
- deadline_.start(10000); child->start(helperPath_,{});
+ deadline_.start(10000);
+ if(!launched) child->start(helperPath_,{});
+ else if(running) started();
+}
+void WaylandRegionProcess::prestart() {
+ if(closing_ || busy() || cleanupRequired_ || prestarted_) return;
+ auto* child=new QProcess(this); prestarted_=child; prestartedRunning_=false;
+ child->setProcessChannelMode(QProcess::SeparateChannels); child->setReadChannel(QProcess::StandardOutput);
+ connect(child,&QProcess::started,this,[this,child]{ if(prestarted_==child) prestartedRunning_=true; });
+ // Gone before anything took it over: forget it, and a selection starts its own.
+ connect(child,&QProcess::errorOccurred,this,[this,child](QProcess::ProcessError){ if(prestarted_==child && child->state()==QProcess::NotRunning) dropPrestarted(); });
+ connect(child,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,[this,child]{ if(prestarted_==child) dropPrestarted(); });
+ prestartExpiry_.start(prestartMs);
+ child->start(helperPath_,{});
+}
+void WaylandRegionProcess::dropPrestarted(bool wait) {
+ prestartExpiry_.stop(); prestartedRunning_=false;
+ auto* child=std::exchange(prestarted_,nullptr);
+ if(!child) return;
+ child->disconnect(this);
+ if(child->state()==QProcess::NotRunning) { child->deleteLater(); return; }
+ // It was told nothing and owns no surface: stop it, and reap it once it has
+ // gone. A start that fails instead reports an error and never finishes.
+ connect(child,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),child,&QObject::deleteLater);
+ connect(child,&QProcess::errorOccurred,child,[child]{if(child->state()==QProcess::NotRunning)child->deleteLater();});
+ child->kill();
+ if(wait) child->waitForFinished(1000);
 }
 WaylandRegionProcess::Ticket WaylandRegionProcess::prepare(const QList<CaptureFrame>& frames,QString outcome,QJsonObject appearance,std::function<void(Error)> terminal,std::function<void()> released) {
  auto ticket=std::make_shared<Preparation>(); ticket->owner_=this;

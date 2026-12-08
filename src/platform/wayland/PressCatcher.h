@@ -27,12 +27,25 @@ class PressCatcher final:public QObject {
 public:
  enum Kind {Press,Move,Release,Cancel};
  struct Area {QString output;QRectF logical;};
+ // Hyprland's catcher, above, takes the defaults. KDE's shows the selector's
+ // crosshair at the press, which is otherwise ~60 ms away, and steps aside as
+ // soon as the selector is up: crosshair sets the pointer's shape while it is
+ // over a catcher surface (needs cursor-shape-v1; without it nothing starts);
+ // keyboard takes the keyboard on demand (Esc and the arrow keys come here);
+ // tiny maps a one-pixel buffer stretched over the output (wp_viewporter), so
+ // the compositor reads no output-sized buffer; handOver ends the catcher once
+ // the pointer has left for a surface that is not one of its own for 100 ms, as
+ // it does when the selector maps above it, unless a drag is under way.
+ struct Options {bool crosshair=false,keyboard=true,tiny=false,handOver=false;};
  explicit PressCatcher(QObject* parent=nullptr);
  ~PressCatcher() override;
  // Maps a surface on every listed output. False when the compositor offers no
- // layer shell or none of the outputs: the selector then works on its own.
+ // layer shell or none of the outputs (or, with crosshair, no cursor shapes):
+ // the selector then works on its own.
  bool start(const QList<Area>&);
- // Ends it now, a drag in progress included.
+ bool start(const QList<Area>&,const Options&);
+ // Ends it now, a drag in progress included; from inside one of its own
+ // signals, as soon as that event has been handled.
  void stop();
  bool running()const;
 signals:

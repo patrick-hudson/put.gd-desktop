@@ -63,7 +63,12 @@ public:
 protected:
  void paintEvent(QPaintEvent* e) override{
   QElapsedTimer work;work.start();
-  QPainter p(this);p.setClipRegion(e->region());p.setCompositionMode(QPainter::CompositionMode_Source);p.fillRect(rect(),Qt::transparent);p.setCompositionMode(QPainter::CompositionMode_SourceOver);
+  QPainter p(this);p.setClipRegion(e->region());
+  // The first frame goes to a new shared-memory buffer, which is already
+  // transparent. Clearing the whole output again only faulted in and wrote every
+  // page before the selector could map: 7 ms per 1080p output, in front of the
+  // crosshair. A later buffer can hold the previous frame, so it is cleared.
+  if(!std::exchange(fresh_,false)){p.setCompositionMode(QPainter::CompositionMode_Source);p.fillRect(rect(),Qt::transparent);p.setCompositionMode(QPainter::CompositionMode_SourceOver);}
   if(owner_.clearing_)return;
   const int own=ownScreen();
   if(owner_.frozen_&&!owner_.frames_[own].pixels.isNull())p.drawImage(rect(),owner_.frames_[own].pixels);
@@ -96,14 +101,15 @@ protected:
   }
  }
  void closeEvent(QCloseEvent* e) override{owner_.cancel({"display_changed","The compositor dismissed a selection surface",{}});e->accept();}
-private:LayerShellRegionOverlay& owner_;QRectF logicalRect_;QString identity_;QRegion painted_;
+private:LayerShellRegionOverlay& owner_;QRectF logicalRect_;QString identity_;QRegion painted_;bool fresh_=true;
 };
 LayerShellRegionOverlay::LayerShellRegionOverlay(QList<CaptureFrame> frames,QObject* parent,bool recording,QString outcome,bool frozen):QObject(parent),frames_(std::move(frames)),outcome_(std::move(outcome)),recording_(recording),frozen_(frozen){}
 // The hint fade and the clearing commit before dismissal: clearing repaints everything.
 void LayerShellRegionOverlay::repaint(){for(auto* surface:surfaces_){if(clearing_)surface->update();else surface->updateSelection();}}
-std::thread LayerShellRegionOverlay::preloadFonts(){
+std::thread LayerShellRegionOverlay::preloadFonts(std::thread fontconfig){
  pillFonts=1;
- return std::thread([]{
+ return std::thread([fontconfig=std::move(fontconfig)]()mutable{
+  if(fontconfig.joinable())fontconfig.join();
   // Qt shares the font database under its own lock; engines stay per thread.
   QFontMetricsF(nativeRegionFont()).horizontalAdvance(regionHint());
   pillFonts=2;

@@ -1,7 +1,7 @@
 #pragma once
 #include "HyprlandIpc.h"
 #include "HyprlandShortcuts.h"
-#include "PressCatcher.h"
+#include "platform/wayland/PressCatcher.h"
 #include "ToplevelMapping.h"
 #include "platform/wayland/WaylandCaptureAdapter.h"
 #include <QJsonArray>

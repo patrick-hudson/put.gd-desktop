@@ -94,6 +94,13 @@ void WaylandCaptureAdapter::lockGate(int delay,std::function<void(Error)> next){
  if(delay<=0){next({});return;}
  sessionLocked([next=std::move(next)](bool locked){next(locked?lockedError():Error{});});
 }
+void WaylandCaptureAdapter::prestartSelector(const QString& action){
+#if defined(PUTGD_HAVE_LAYER_SHELL) && QT_VERSION >= QT_VERSION_CHECK(6,5,0)
+ if(SourceAdapter::selectsRegion(action)&&!regionScreenshotFirst_&&!region_.cleanupRequired())region_.prestart();
+#else
+ Q_UNUSED(action);
+#endif
+}
 void WaylandCaptureAdapter::countdown(int seconds,std::function<void(Error)> reply){
  if(region_.busy()){reply({"busy_selecting","Region selection is already active",{}});return;}
  countdown_.start(seconds,captureAppearance_,std::move(reply));

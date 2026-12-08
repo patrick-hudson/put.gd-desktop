@@ -36,7 +36,8 @@ public:
  // The first font metrics populate Qt's whole font database. This does it on a
  // worker; until it ends, surfaces map and draw the outline without the hint and
  // size pills, which follow. Call once after QApplication; join before it ends.
- [[nodiscard]] static std::thread preloadFonts();
+ // fontconfig: a warmFontconfig() worker, joined first on the new worker.
+ [[nodiscard]] static std::thread preloadFonts(std::thread fontconfig={});
  // Completes the selection with a logical rectangle, as a drag would (agent control).
  void select(const QRectF& logical);
  // A drag seen before these surfaces took input (kind: press, move or release; layout coordinates).

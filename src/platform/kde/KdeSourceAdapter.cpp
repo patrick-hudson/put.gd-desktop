@@ -22,7 +22,19 @@ const QString cleanupMessage="The region helper exited without confirming overla
 struct WindowSnapshot {QImage image;Error error;bool done=false;std::function<void(PayloadResult)> accepted;ResourceLimits acceptedLimits;};
 PayloadResult imageResult(const QImage& image,const ResourceLimits& limits,Error error={}){if(error)return {{},error};if(image.isNull())return {{},{"capture_failed","KWin provided no image",{}}};if(qint64(image.width())*image.height()>limits.imagePixels||image.sizeInBytes()>limits.imageBytes)return {{},{"input_excessive","Capture exceeds the image size limit.",{}}};ClipboardPayload payload;payload.kind="image";payload.mime="image/png";payload.image=image;return {payload,{}};}
 }
-KdeSourceAdapter::KdeSourceAdapter(QObject* parent):QObject(parent),core_(!qobject_cast<QGuiApplication*>(QCoreApplication::instance())){connect(&outputs_,&WaylandOutputs::changed,this,[this]{if(region_.busy())region_.cancel({"display_changed","Display layout changed during region selection",{}});emit capabilitiesChanged();});connect(&capture_,&KWinCapture::changed,this,&KdeSourceAdapter::capabilitiesChanged);connect(&clipboard_,&DataControlClipboard::changed,this,&KdeSourceAdapter::capabilitiesChanged);connect(&shortcuts_,&KdeShortcuts::changed,this,&KdeSourceAdapter::capabilitiesChanged);connect(&shortcuts_,&KdeShortcuts::activated,this,&KdeSourceAdapter::actionRequested);connect(&clipboard_,&DataControlClipboard::keyboardChanged,this,[this]{shortcuts_.setKeyboardMap(clipboard_.keyboardMap());});shortcuts_.setKeyboardMap(clipboard_.keyboardMap());}
+KdeSourceAdapter::KdeSourceAdapter(QObject* parent):QObject(parent),core_(!qobject_cast<QGuiApplication*>(QCoreApplication::instance())){connect(&outputs_,&WaylandOutputs::changed,this,[this]{if(region_.busy())region_.cancel({"display_changed","Display layout changed during region selection",{}});emit capabilitiesChanged();});connect(&capture_,&KWinCapture::changed,this,&KdeSourceAdapter::capabilitiesChanged);connect(&clipboard_,&DataControlClipboard::changed,this,&KdeSourceAdapter::capabilitiesChanged);connect(&shortcuts_,&KdeShortcuts::changed,this,&KdeSourceAdapter::capabilitiesChanged);connect(&shortcuts_,&KdeShortcuts::activated,this,&KdeSourceAdapter::shortcutActivated);connect(&clipboard_,&DataControlClipboard::keyboardChanged,this,[this]{shortcuts_.setKeyboardMap(clipboard_.keyboardMap());});shortcuts_.setKeyboardMap(clipboard_.keyboardMap());
+#if defined(PUTGD_HAVE_LAYER_SHELL) && QT_VERSION >= QT_VERSION_CHECK(6,5,0)
+ // Its own quiet Wayland connection, ready before the first press.
+ if(core_){
+  catcher_=std::make_unique<PressCatcher>();
+  connect(catcher_.get(),&PressCatcher::pointer,this,[this](int kind,QPointF logical){
+   if(kind==PressCatcher::Cancel){catcher_->stop();if(region_.busy())region_.cancel();return;}
+   region_.relayPointer(kind==PressCatcher::Press?QStringLiteral("press"):kind==PressCatcher::Move?QStringLiteral("move"):QStringLiteral("release"),logical);
+  });
+  connect(&region_,&WaylandRegionProcess::ended,this,[this]{catcher_->stop();});
+ }
+#endif
+}
 KdeSourceAdapter::~KdeSourceAdapter(){region_.shutdown();cancelAcquisition();clipboard_.cancel();for(auto* worker:workers_){worker->wait();delete worker;}const auto selectors=findChildren<LayerShellRegionOverlay*>(QString{},Qt::FindDirectChildrenOnly);for(auto* selector:selectors)delete selector;}
 quint64 KdeSourceAdapter::clipboardRevision()const{return clipboard_.revision();}
 QList<CaptureFrame> KdeSourceAdapter::layout()const{return core_?outputs_.layout():graphicalLayout();}
@@ -135,6 +147,24 @@ void KdeSourceAdapter::countdown(int seconds,std::function<void(Error)> reply){
  countdown_.start(seconds,captureAppearance_,std::move(reply));
 }
 void KdeSourceAdapter::sessionLocked(std::function<void(bool)> reply){querySessionLocked(this,std::move(reply));}
+void KdeSourceAdapter::shortcutActivated(const QString& action){
+#if defined(PUTGD_HAVE_LAYER_SHELL) && QT_VERSION >= QT_VERSION_CHECK(6,5,0)
+ const bool live=core_&&SourceAdapter::selectsRegion(action)&&!regionScreenshotFirst_&&!overlay_&&!region_.busy()&&!region_.cleanupRequired();
+ if(live) {
+  // First thing at the press, as X11's crosshair hold: the crosshair in about a
+  // frame, and the selector's helper loading while the operation is accepted.
+  QList<PressCatcher::Area> areas;for(const auto& frame:layout())areas.append({frame.identity,frame.logicalRect});
+  // No keyboard: until the selector takes it, keys still reach the focused window.
+  if(catcher_&&catcher_->start(areas,{.crosshair=true,.keyboard=false,.tiny=true,.handOver=true}))region_.armPointerRelay();
+  region_.prestart();
+ }
+ emit actionRequested(action);
+ // The press opened no selector (refused, or a countdown first): nothing waits.
+ if(live&&!region_.busy()){if(catcher_)catcher_->stop();region_.disarmPointerRelay();region_.dropPrestart();}
+#else
+ emit actionRequested(action);
+#endif
+}
 SourceAdapter::PreparedAcquisition KdeSourceAdapter::prepareAcquisition(const QString& requested,const ResourceLimits& acceptedLimits,std::function<void(Error)> terminal,std::function<void()> released){
  const bool text=SourceAdapter::regionOnly(requested);const QString action=text?QStringLiteral("region"):requested;
 #if defined(PUTGD_HAVE_LAYER_SHELL) && QT_VERSION >= QT_VERSION_CHECK(6,5,0)

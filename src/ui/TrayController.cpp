@@ -885,7 +885,10 @@ void TrayController::invokeAction(const QString& action, bool fromShortcut, cons
  // A sensitive text finding (#1804) is answered by the person at the prompt.
  effective["sensitiveText"] = "prompt";
  const bool capture=action!=Settings::recordingActionName();
- if(capture){++startPending_;startTimer_.start();failureShown_=false;completeShown_=false;failureTimer_.stop();completeTimer_.stop();refreshActivity();}
+ // Drawn one event-loop turn later, still long before the journal accepts the
+ // work: painting the icon and its menu first held the selector back by about
+ // 3 ms on every desktop, more after the kernel had reclaimed that code.
+ if(capture){++startPending_;startTimer_.start();failureShown_=false;completeShown_=false;failureTimer_.stop();completeTimer_.stop();QTimer::singleShot(0,this,&TrayController::refreshActivity);}
  operations_.invoke(action, [guard = QPointer<TrayController>(this), fromShortcut,action,capture](Error error, QJsonObject) {
   // Accepted work is an observation by now; a refusal ends the press.
   if (guard && capture) {guard->startPending_=qMax(0,guard->startPending_-1);if(!guard->startPending_)guard->startTimer_.stop();guard->refreshActivity();}
