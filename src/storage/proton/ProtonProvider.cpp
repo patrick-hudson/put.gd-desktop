@@ -110,6 +110,13 @@ struct ProtonProvider::Helper {
  bool kept=false;qint64 expires=0;
  // Already counted as retiring for its account (see leaveLocked).
  bool reserved=false;
+ // It has answered something (a warm-up or a request): its next answer's time is the request's own,
+ // not its start and sign-in.
+ bool answered=false;
+ // It took longer than KeptSlowMs to answer a request whose time is Proton's alone (see callOnce).
+ // Never cleared: Proton answers a connection from one backend for the connection's life, so a helper
+ // whose backend lags stays slow, and it is neither kept nor passed on (see Session).
+ bool slow=false;
  enum class Heard{Quiet,Spoke,Ended};
  // Reads what it has said, without waiting. Every whole line must be exactly the answer to the
  // oldest warm-up it owes, {"ok":true,"result":{}}; anything else, or a line it doesn't owe, is
@@ -120,7 +127,7 @@ struct ProtonProvider::Helper {
    const auto line=heard.left(heard.indexOf('\n'));heard.remove(0,line.size()+1);
    QJsonParseError parse;const auto value=QJsonDocument::fromJson(line,&parse);
    if(owed.empty()||parse.error!=QJsonParseError::NoError||!value.isObject()||value.object()!=QJsonObject{{"ok",true},{"result",QJsonObject{}}})return Heard::Spoke;
-   owed.pop_front();
+   owed.pop_front();answered=true;
   }
   // Part of a line is only ever the start of an answer it owes.
   if(heard.size()>=64*1024||(owed.empty()&&!heard.isEmpty()))return Heard::Spoke;
@@ -155,6 +162,9 @@ struct ProtonProvider::Session {
  // within KeptHelperMs. Only a helper that waits for its next request, and has said nothing since
  // its last clean answer, is passed on; any other ends here. The session's own operation is
  // registered too, so its helper is kept once that operation ends, if no other took it.
+ // A helper that was slow (see KeptSlowMs) is neither passed on nor kept: the pass exists only to
+ // save time. It is retired, and an operation waiting for the account waits for it to go and then
+ // starts its own, as the next action does.
  ~Session(){
   if(!helper||!waiting||!owner||!helper->lines)return;
   auto& process=helper->process;
@@ -163,11 +173,17 @@ struct ProtonProvider::Session {
   {
    std::lock_guard lock(waiting->mutex);
    if(waiting->closed||owner->stopping_.load()||waiting->helpers.count(reference))return;
-   // It has answered cleanly and owes nothing.
-   helper->serial=0;helper->passedOn=true;
-   waiting->helpers[reference]=std::move(helper);
-   // Its expiry's watch is counted here, under the mutex: a provider closing after this waits for it.
-   if(!waiting->asked.count(reference))unclean=owner->keepLocked(reference,expiry);
+   if(helper->slow){
+    // Counted as retiring before the mutex is released: a request that looks for the account's
+    // helpers from now on waits for it instead of finding the account busy.
+    owner->reserveLocked(*helper);unclean=std::move(helper);
+   }else{
+    // It has answered cleanly and owes nothing.
+    helper->serial=0;helper->passedOn=true;
+    waiting->helpers[reference]=std::move(helper);
+    // Its expiry's watch is counted here, under the mutex: a provider closing after this waits for it.
+    if(!waiting->asked.count(reference))unclean=owner->keepLocked(reference,expiry);
+   }
   }
   owner->retire(std::move(unclean));
   if(expiry)owner->watch(reference,expiry);
@@ -251,10 +267,13 @@ void ProtonProvider::retire(std::unique_ptr<Helper> helper,bool killNow) {
   retired_.notify_all();
  }).detach();
 }
+void ProtonProvider::reserveLocked(Helper& helper) {
+ {std::lock_guard lock(retiringMutex_);++retiring_;++retiringAccounts_[helper.reference];}
+ helper.reserved=true;
+}
 std::unique_ptr<ProtonProvider::Helper> ProtonProvider::leaveLocked(std::map<QString,std::unique_ptr<Helper>>::iterator found) {
  auto helper=std::move(found->second);waiting_->helpers.erase(found);
- {std::lock_guard lock(retiringMutex_);++retiring_;++retiringAccounts_[helper->reference];}
- helper->reserved=true;return helper;
+ reserveLocked(*helper);return helper;
 }
 bool ProtonProvider::awaitRetired(const QString& reference,const std::shared_ptr<std::atomic_bool>& cancelled,int boundMs) {
  const auto abandoned=[&]{return stopping_.load()||(cancelled&&cancelled->load());};
@@ -271,7 +290,7 @@ std::unique_ptr<ProtonProvider::Helper> ProtonProvider::keepLocked(const QString
  auto& helper=*found->second;
  // Clean: a session helper, running, that has said nothing since its last clean answer but answers
  // to warm-ups it owes (one re-warmed for an action that then ended unused).
- const bool clean=!stopping_.load()&&!waiting_->closed&&helper.lines&&helper.listen()==Helper::Heard::Quiet;
+ const bool clean=!stopping_.load()&&!waiting_->closed&&helper.lines&&!helper.slow&&helper.listen()==Helper::Heard::Quiet;
  if(!clean)return leaveLocked(found);
  // It is used next only after a warm-up written from now on (see reWarm).
  helper.passedOn=helper.kept=helper.keptOnce=helper.unchecked=true;
@@ -586,6 +605,12 @@ QJsonObject ProtonProvider::callOnce(const QString& method,const Destination& de
   if(elapsed.elapsed()>timeout){error={"proton_request_timeout",deadlineMessage(),{{"reason","deadline"},{"timeoutMs",timeout},{"method",method}}};process.kill();break;}
  }
  const bool waiting=helper.lines&&!error&&gotResult&&process.running();
+ // A name check, link request, stat or reconcile that took longer than KeptSlowMs from its write to
+ // its answer marks the helper slow: its connection's backend may lag, and a new helper, on a newly
+ // chosen connection, would be faster for the next action. An upload's time is the file's size and
+ // the uplink's, and a helper's first answer includes its start and sign-in: neither counts.
+ if(gotResult&&helper.answered&&elapsed.elapsed()>keptSlowMs_.load()&&QStringList{"checkName","share","stat","reconcile"}.contains(method))helper.slow=true;
+ if(gotResult)helper.answered=true;
  if(!waiting){process.waitForFinished(5000);consume();}
  if(!pending.trimmed().isEmpty()&&!error)error={"proton_protocol","The Proton helper returned an incomplete reply. Check Proton Drive before retrying.",{}};
  pending.fill('\0');pending.clear();

@@ -193,7 +193,15 @@ refresh and the new token not yet saved, is killed, and the account must be
 reconnected. VERIFICATION.md records why that risk is accepted. While an action
 is registered for the account the kept
 helper's expiry waits, and it is kept again when the last one ends without
-taking it. History's requests, which have no session, take a kept helper after
+taking it. A helper that has just been slow is neither kept nor passed on: when a
+name check, link request, `stat` or `reconcile` sent through a session's helper
+took more than 2.5 seconds (`KeptSlowMs`) from its write to its answer, the
+helper is retired like one nobody used when that session ends, and the next
+action, or an operation already waiting for the account, starts its own once it
+has gone. Proton answers a connection from one backend for the connection's
+life, so a helper on a backend that lags stays slow for as long as it is kept;
+an upload's time is the file's and the uplink's, and a helper's first answer
+includes its start, so neither counts. History's requests, which have no session, take a kept helper after
 its warm-up and it ends with them; connect and the other setup requests end it
 first. When its time is up it is retired like a helper nobody used, and
 quitting ends it. Another process can get `proton_account_busy` during that

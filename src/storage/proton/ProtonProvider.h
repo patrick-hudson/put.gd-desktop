@@ -18,15 +18,16 @@ public:
  // counts) for the next action. Every use of a kept helper follows a warm-up written to it after it
  // was kept, answered within KeptWarmMs of being written. A kept helper that is late, or one of this
  // provider's helpers ending while a request waits for its account, is given KeptGraceMs after its
- // input closes to end by itself before it is killed.
- static constexpr int KeptHelperMs=90000,KeptWarmMs=2500,KeptGraceMs=3000;
+ // input closes to end by itself before it is killed. A helper that took longer than KeptSlowMs to
+ // answer a name check, link request, stat or reconcile is neither kept nor passed on (see Session).
+ static constexpr int KeptHelperMs=90000,KeptWarmMs=2500,KeptGraceMs=3000,KeptSlowMs=2500;
  static QJsonObject defaults();
  std::optional<int> retryRequestTimeout(const Destination&,const QJsonObject&) const override;
  ProtonProvider();
  ~ProtonProvider() override;
  void shutdown();
- // Tests shorten the keep, re-warm and grace times instead of waiting them out.
- void setKeepTimesForTesting(int keptMs,int warmMs,int graceMs=KeptGraceMs){keptHelperMs_=keptMs;keptWarmMs_=warmMs;keptGraceMs_=graceMs;}
+ // Tests shorten the keep, re-warm, grace and slow-answer times instead of waiting them out.
+ void setKeepTimesForTesting(int keptMs,int warmMs,int graceMs=KeptGraceMs,int slowMs=KeptSlowMs){keptHelperMs_=keptMs;keptWarmMs_=warmMs;keptGraceMs_=graceMs;keptSlowMs_=slowMs;}
  // Checks the bundled runtime's hash on a thread of its own, ahead of the first request,
  // which otherwise waits most of a second for it. Later calls do nothing.
  void prepare();
@@ -63,6 +64,8 @@ private:
  // Takes a helper out of the waiting set to be retired (waiting mutex held): it counts as retiring
  // for its account from this moment, so a request never finds the account held by nothing it can see.
  std::unique_ptr<Helper> leaveLocked(std::map<QString,std::unique_ptr<Helper>>::iterator);
+ // Counts a helper about to be retired as retiring for its account (waiting mutex held), as leaveLocked does.
+ void reserveLocked(Helper&);
  // Waits until none of this provider's helpers for the account is retiring, hurrying them meanwhile
  // (see KeptGraceMs). False when the wait was abandoned.
  bool awaitRetired(const QString& reference,const std::shared_ptr<std::atomic_bool>& cancelled,int boundMs);
@@ -94,6 +97,6 @@ private:
                  std::shared_ptr<std::atomic_bool>,SetupEvent,bool* outcomeUncertain,
                  std::function<void(const UploadProgress&)> progress);
  std::atomic_int active_{0};std::atomic_bool stopping_{false},prepared_{false};std::thread verifier_;
- std::atomic_int keptHelperMs_{KeptHelperMs},keptWarmMs_{KeptWarmMs},keptGraceMs_{KeptGraceMs};
+ std::atomic_int keptHelperMs_{KeptHelperMs},keptWarmMs_{KeptWarmMs},keptGraceMs_{KeptGraceMs},keptSlowMs_{KeptSlowMs};
 };
 }

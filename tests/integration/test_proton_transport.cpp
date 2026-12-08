@@ -404,6 +404,83 @@ private slots:
   QCOMPARE(result.status,QString("uploaded"));QVERIFY(answer["pid"]!=pid);
   QVERIFY2(took<boundMs,qPrintable(QString::number(took)));
  }
+ static ShareResult shareLink(ProtonProvider& provider,const Destination& d) {
+  ShareRequest req;req.id="synthetic-share";req.action="create";req.receipt.destination=d;ShareResult sharing;
+  provider.share(req,[](const QJsonObject&,auto ack){ack({});},[&](ShareResult r){sharing=r;});return sharing;
+ }
+ // A publish as an action makes it, in its session: name check, upload and link. The answer is the
+ // name check's helper, the upload's, and the first error any of the three gave.
+ static QJsonObject publish(ProtonProvider& provider,const Destination& d) {
+  const auto check=ask(provider,d,d.settings["fixture"].toString());const auto stored=upload(provider,d);const auto link=shareLink(provider,d);
+  auto out=check.objectReference;out["uploadPid"]=stored.receipt.objectReference["pid"];
+  out["error"]=check.error?check.error.code:stored.error?stored.error.code:link.error.code;
+  return out;
+ }
+ // The synthetic peer answers one method late (delayMethod, delayMs); the deadline outlasts it.
+ static Destination slowly(const Destination& d,const QString& method,int delayMs) {
+  return with(d,{{"delayMethod",method},{"delayMs",delayMs},{"requestTimeoutMs",putgd::test::scaled(10000)}});
+ }
+ // A name check or link request that took longer than KeptSlowMs from its write to its answer marks the
+ // helper: it is neither kept nor passed on, it ends by itself, and the next action starts its own
+ // without finding the account busy. An upload's time is the file's and the uplink's: it marks nothing.
+ void slowAnswerEndsTheHelperWithItsSession_data(){
+  QTest::addColumn<QString>("method");QTest::addColumn<bool>("over");QTest::addColumn<bool>("keptAfter");
+  QTest::newRow("slow share")<<"share"<<true<<false;
+  QTest::newRow("slow checkName")<<"checkName"<<true<<false;
+  QTest::newRow("slow upload")<<"upload"<<true<<true;
+  QTest::newRow("share just under the threshold")<<"share"<<false<<true;
+ }
+ void slowAnswerEndsTheHelperWithItsSession(){
+  QFETCH(QString,method);QFETCH(bool,over);QFETCH(bool,keptAfter);
+  const int slowMs=putgd::test::scaled(600);
+  QTemporaryDir dir;QVERIFY(dir.isValid());ProtonProvider provider;provider.setKeepTimesForTesting(60000,2000,ProtonProvider::KeptGraceMs,slowMs);
+  const auto d=with(watched(dir,provider),{{"requestTimeoutMs",putgd::test::scaled(10000)}});
+  const auto delayed=slowly(d,method,over?slowMs+200:slowMs/2);
+  const auto first=action(provider,delayed,[&]{return publish(provider,delayed);});
+  const QJsonValue pid=first["pid"];
+  QCOMPARE(first["error"].toString(),QString());QVERIFY(pid.toInteger()>0);QCOMPARE(first["uploadPid"],pid);
+  if(keptAfter){
+   QCOMPARE(kept(provider),1);QVERIFY(running(pid));
+   QCOMPARE(action(provider,d)["pid"],pid);
+  }else{
+   QCOMPARE(kept(provider),0);
+   // At once, while it may still be ending: the action waits for it instead of finding the account busy.
+   const auto next=action(provider,d,[&]{const auto check=ask(provider,d);auto out=check.objectReference;out["error"]=check.error.code;return out;});
+   QCOMPARE(next["error"].toString(),QString());QVERIFY(next["pid"].toInteger()>0);QVERIFY(next["pid"]!=pid);
+   // Its input closed and it ended by itself; nothing killed it.
+   PUTGD_TRY_VERIFY(ended(pid));QVERIFY(story(d,pid).contains("exit"));
+  }
+  QCOMPARE(kept(provider),1);
+ }
+ // A helper's first answer includes its start and sign-in: a slow one does not mark it.
+ void slowFirstAnswerOfANewHelperDoesNotMarkIt(){
+  const int slowMs=putgd::test::scaled(600);
+  QTemporaryDir dir;QVERIFY(dir.isValid());ProtonProvider provider;provider.setKeepTimesForTesting(60000,2000,ProtonProvider::KeptGraceMs,slowMs);
+  const auto d=watched(dir,provider);
+  // A retry: a session with no action invoked, so no helper was started ahead and warmed.
+  const auto first=inSession(provider,slowly(d,"checkName",slowMs+200));
+  QCOMPARE(first["served"].toInt(),1);QCOMPARE(kept(provider),1);
+  QCOMPARE(action(provider,d)["pid"],first["pid"]);
+ }
+ // Two operations invoked together, the first's link slow: its helper is not passed to the second, which
+ // waits for it to end and then starts its own, without finding the account busy. The new one is kept.
+ void slowHelperIsNotPassedToAWaitingOperation(){
+  const int slowMs=putgd::test::scaled(600);
+  QTemporaryDir dir;QVERIFY(dir.isValid());ProtonProvider provider;provider.setKeepTimesForTesting(60000,2000,ProtonProvider::KeptGraceMs,slowMs);
+  const auto d=with(watched(dir,provider),{{"requestTimeoutMs",putgd::test::scaled(10000)}});
+  const auto delayed=slowly(d,"share",slowMs+200);
+  auto first=provider.anticipate(delayed),second=provider.anticipate(d);QVERIFY(first);QVERIFY(second);
+  QJsonObject one,other;
+  std::jthread([&]{const auto session=provider.openSession(delayed);one=publish(provider,delayed);}).join();
+  // The second is still registered when the first's session ends.
+  std::jthread([&]{const auto session=provider.openSession(d);other=publish(provider,d);}).join();
+  first.reset();second.reset();
+  QCOMPARE(one["error"].toString(),QString());QCOMPARE(other["error"].toString(),QString());
+  QVERIFY(one["pid"].toInteger()>0);QVERIFY(other["pid"].toInteger()>0);QVERIFY(other["pid"]!=one["pid"]);
+  QCOMPARE(other["served"].toInt(),1);QCOMPARE(other["uploadPid"],other["pid"]);
+  PUTGD_TRY_VERIFY(ended(one["pid"]));QVERIFY(story(d,one["pid"]).contains("exit"));
+  QCOMPARE(kept(provider),1);QVERIFY(running(other["pid"]));
+ }
  void accountBusyNeverDispatches(){
   ProtonProvider provider;auto d=destination();const auto root=QString("/tmp/putgd-proton-accounts-%1").arg(getuid());QVERIFY(::mkdir(QFile::encodeName(root).constData(),0700)==0||errno==EEXIST);const QFileInfo info(root);QVERIFY(info.isDir()&&!info.isSymLink());QCOMPARE(info.ownerId(),uint(getuid()));QVERIFY(!(info.permissions()&(QFile::ReadGroup|QFile::WriteGroup|QFile::ExeGroup|QFile::ReadOther|QFile::WriteOther|QFile::ExeOther)));
   const auto key=QString::fromLatin1(QCryptographicHash::hash(d.credentialReference["reference"].toString().toUtf8(),QCryptographicHash::Sha256).toHex());QLockFile lock(QDir(root).filePath(key+".lock"));lock.setStaleLockTime(0);QVERIFY(lock.tryLock());

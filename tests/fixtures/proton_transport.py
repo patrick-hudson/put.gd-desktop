@@ -40,6 +40,9 @@ if sys.argv[1:] == ['--session']:
                 note(log, 'warmed')
             continue
         note(log, 'request')
+        if request['method'] == settings.get('delayMethod'):
+            # Answers this one method late, as a helper whose connection's backend lags would.
+            time.sleep(settings['delayMs'] / 1000)
         answer = {'status': 'absent', 'objectReference': reference, 'concurrencyToken': '', 'error': {}}
         if request['method'] == 'upload':
             answer = {'status': 'uploaded', 'error': {}, 'receipt': {'schemaVersion': 1, 'destination': request['destination'],
