@@ -1027,6 +1027,8 @@
   "settings.settings_window.paste_a_google_oauth_desktop": "Paste a Google OAuth Desktop client JSON or import a .json file first.",
   "settings.settings_window.paste_a_session_token_optional": "Paste a session token (optional)",
   "settings.settings_window.paste_your_catbox_userhash_first": "Paste your Catbox userhash first.",
+  "settings.settings_window.pattern_example": "For example, %{pattern}",
+  "settings.settings_window.patterns_note": "One per line. Case matters unless a pattern starts with (?i). A pattern that matches empty text is refused.",
   "settings.settings_window.performance": "Performance",
   "settings.settings_window.phone_numbers": "Phone numbers",
   "settings.settings_window.picture": "Picture",
@@ -8690,6 +8692,16 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "For example, \\bJIRA-\\d+\\b",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.pattern_example",
+   "qt": {
+    "pattern": "\\bJIRA-\\d+\\b"
+   }
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "For this session",
    "occurrence": 1,
    "count": 7,
@@ -10551,6 +10563,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.one_per_line_doesnt_matter",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "One per line. Case matters unless a pattern starts with (?i). A pattern that matches empty text is refused.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.patterns_note",
    "qt": {}
   },
   {

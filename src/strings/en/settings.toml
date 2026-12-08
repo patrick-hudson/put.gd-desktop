@@ -7482,3 +7482,12 @@ other = "%{count} exceptions"
 count = "count"
 params = {count = "int"}
 context = "Capture output: how many actions use their own output, on the exceptions disclosure."
+
+[settings.settings_window.pattern_example]
+text = "For example, %{pattern}"
+params = {pattern = "code"}
+context = "Text › My redaction list: placeholder of the regular expressions box. pattern is a sample regular expression."
+
+[settings.settings_window.patterns_note]
+text = "One per line. Case matters unless a pattern starts with (?i). A pattern that matches empty text is refused."
+context = "Text › My redaction list: note under the regular expressions box. (?i) is regular expression syntax and stays as written."

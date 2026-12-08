@@ -1309,8 +1309,8 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
   const auto box=[&](QPlainTextEdit* edit,const QString& label,const QString& path,const QString& note){auto* row=setting(listForm,label,edit,path,note);if(auto* hint=row->findChild<QLabel*>(edit->objectName()+"Hint"))hint->setProperty("preferenceNote",true);};
   quickRedactTerms_=lines("quickRedactTerms",putgd::strings::settings::settings_window::example_project_apollo());
   box(quickRedactTerms_,putgd::strings::settings::settings_window::words_phrases(),"/preferences/quickRedactTerms",putgd::strings::settings::settings_window::one_per_line_doesnt_matter());
-  quickRedactPatterns_=lines("quickRedactPatterns","For example, \\bJIRA-\\d+\\b");
-  box(quickRedactPatterns_,putgd::strings::settings::settings_window::regular_expressions(),"/preferences/quickRedactPatterns","One per line. Case matters unless a pattern starts with (?i). A pattern that matches empty text is refused.");}
+  quickRedactPatterns_=lines("quickRedactPatterns",putgd::strings::settings::settings_window::pattern_example(QStringLiteral("\\bJIRA-\\d+\\b")));
+  box(quickRedactPatterns_,putgd::strings::settings::settings_window::regular_expressions(),"/preferences/quickRedactPatterns",putgd::strings::settings::settings_window::patterns_note());}
  // #1804: off by default. #1820: each kind is Off, Warn (put.gd asks first) or Redact automatically (covered, no prompt).
  // #2151: its own card after the list it refers to. The kinds show only while the check is on and
  // text recognition is available (showSensitiveCheck); hiding resets nothing.
