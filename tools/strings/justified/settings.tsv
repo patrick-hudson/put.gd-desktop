@@ -255,3 +255,4 @@ settings.settings_window.not_saved_reason	Hand rewrite of label + " wasn't saved
 settings.settings_window.order_restored	Was " The previous destination order is restored." appended; the separating space stays in code, English unchanged.
 settings.settings_window.retry_saving_when_ready	Was " Select Retry saving when ready. …" appended to the error; the separating space stays in code, English unchanged.
 settings.settings_window.before_moving_to_r2	Hand rewrite of "Before moving to Cloudflare R2: " + reason; English unchanged.
+settings.settings_window.connection_failed	Hand rewrite of "Connection failed: " + message; English unchanged.

@@ -4602,7 +4602,7 @@ void SettingsWindow::configurationChanged(){
   // rollback at the conflict's answer could only take from what the window knew then.
   if(conflict_&&!reorderPending_)showFileOrder();
   conflict_=true;if(reordered)restoreReorderBaseline();
-  if(!shown)status({"config_conflict",conflictMessage()+QString(reordered?" The previous destination order is restored.":""),{}});for(auto* button:std::as_const(retryAutosave_))button->show();showConflictActions();settleSaveWaiters(actionSaveError());emit viewStateChanged();return;}
+  if(!shown)status({"config_conflict",reordered?conflictMessage()+QLatin1Char(' ')+putgd::strings::settings::settings_window::order_restored():conflictMessage(),{}});for(auto* button:std::as_const(retryAutosave_))button->show();showConflictActions();settleSaveWaiters(actionSaveError());emit viewStateChanged();return;}
  if(!dirty_&&(baseRevision_!=settings_.revision()||observed_!=settings_.metadata()["observedRevision"].toString()))refresh();
  auto error=settings_.metadata()["validation"].toObject()["error"].toObject();if(error["code"].toString()=="config_missing")status({error["code"].toString(),error["message"].toString(),error["details"].toObject()});
 }
@@ -4621,15 +4621,15 @@ QString SettingsWindow::checkText(const QJsonObject& profile,const QString& pass
 void SettingsWindow::updateProtonAccountDisplay(){
  const bool connected=!protonAccountUid_.isEmpty();const bool tested=checkState(editedProfile())=="passed";
  PreferenceRows::sectionFor(findControl<QWidget*>("protonFolderSection")->findChild<QFormLayout*>())->setVisible(connected);findControl<QWidget*>("protonFolderPrerequisite")->setVisible(!connected);
- protonAccount_->setText(tested?QString("Account and folder checked · Upload and sharing aren't tested"):connected?(protonAccountEmail_.isEmpty()?QString("Account configured"):protonAccountEmail_):QString("Not connected"));
- findControl<QPushButton*>("connectProtonAccount")->setText(connected?"Reconnect account…":"Connect Proton Drive…");sizeProtonAccountButtons();updateProtonLoading();
+ protonAccount_->setText(tested?putgd::strings::settings::settings_window::proton_checked_not_uploaded():connected?(protonAccountEmail_.isEmpty()?putgd::strings::settings::settings_window::proton_account_configured():protonAccountEmail_):putgd::strings::settings::settings_window::proton_not_connected());
+ findControl<QPushButton*>("connectProtonAccount")->setText(connected?putgd::strings::settings::settings_window::reconnect_account():putgd::strings::settings::settings_window::connect_proton_drive());sizeProtonAccountButtons();updateProtonLoading();
 }
 // Proton's account buttons share the widest visible label; both Connect labels count, so reconnecting never resizes them.
 void SettingsWindow::sizeProtonAccountButtons(){
  auto* connect=findControl<QPushButton*>("connectProtonAccount");auto* test=findControl<QPushButton*>("testDestination");const bool proton=providerType_->currentData()=="proton-drive";
  for(auto* button:{connect,protonBrowserRetry_,test}){button->setMinimumWidth(0);button->setMaximumWidth(QWIDGETSIZE_MAX);button->ensurePolished();}
  if(!proton)return;
- const auto shown=connect->text();int width=qMax(test->sizeHint().width(),protonBrowserRetry_->isHidden()?0:protonBrowserRetry_->sizeHint().width());for(const auto& text:{"Connect Proton Drive…","Reconnect account…"}){connect->setText(text);width=qMax(width,connect->sizeHint().width());}connect->setText(shown);
+ const auto shown=connect->text();int width=qMax(test->sizeHint().width(),protonBrowserRetry_->isHidden()?0:protonBrowserRetry_->sizeHint().width());for(const auto& text:{putgd::strings::settings::settings_window::connect_proton_drive(),putgd::strings::settings::settings_window::reconnect_account()}){connect->setText(text);width=qMax(width,connect->sizeHint().width());}connect->setText(shown);
  for(auto* button:{connect,protonBrowserRetry_,test})button->setFixedWidth(width);
 }
 // An explicit Proton action (connect) writes what it found; the passive check when Destinations
@@ -4647,7 +4647,7 @@ bool SettingsWindow::applyProtonAccountResult(const QString& id,const QJsonObjec
  if(!write&&settings["accountRootUid"].toString()!=root)return false;
  if(settings["accountRootUid"]!=root){settings["folderUid"]="";settings.remove("folderName");}
  settings["accountRootUid"]=root;const auto selected=settings["folderUid"].toString();QJsonArray folders;int selectedIndex=0;
- folders.append(QJsonObject{{"uid",""},{"name",""},{"label","Choose a folder"}});
+ folders.append(QJsonObject{{"uid",""},{"name",""},{"label",putgd::strings::settings::settings_window::choose_folder_placeholder()}});
  for(const auto& value:result["folders"].toArray()){
   const auto folder=value.toObject();const auto uid=folder["uid"].toString(),name=folder["name"].toString();if(uid.isEmpty())continue;
   if(uid==selected){selectedIndex=folders.size();if(write)settings["folderName"]=name;else{const auto saved=settings.value("folderName").toString();folders.append(QJsonObject{{"uid",uid},{"name",saved},{"label",saved.isEmpty()?putgd::strings::settings::settings_window::saved_proton_folder():saved}});continue;}}
@@ -4682,11 +4682,11 @@ void SettingsWindow::setupFeedback(const QString& message,bool success){
  }
 }
 QString SettingsWindow::setupBlockedReason()const{
- if(conflict_)return "Resolve the settings conflict before saving credentials.";
+ if(conflict_)return putgd::strings::settings::settings_window::resolve_conflict_first();
  if(autosaveBlocked_)return putgd::strings::settings::settings_window::select_retry_saving_before_saving();
- if(savePending())return "Wait for settings to finish saving.";
- if(initialProfile_||profile_->currentIndex()<0||selectedDestinationChanged())return "Finish valid destination edits to continue.";
- if(setupAccepting_||!setupJobs_.isEmpty())return "Wait for destination setup to finish.";
+ if(savePending())return putgd::strings::settings::settings_window::wait_for_saving();
+ if(initialProfile_||profile_->currentIndex()<0||selectedDestinationChanged())return putgd::strings::settings::settings_window::finish_valid_edits();
+ if(setupAccepting_||!setupJobs_.isEmpty())return putgd::strings::settings::settings_window::wait_for_setup_finish();
  return {};
 }
 bool SettingsWindow::admitSetup(){
@@ -4694,9 +4694,9 @@ bool SettingsWindow::admitSetup(){
  updateSetupButton();status({"save_first",reason,{}});return false;
 }
 void SettingsWindow::beginSetup(const QString& kind,const QJsonObject& input){
- if(selectedDestinationChanged()||saving_||conflict_||initialProfile_||profile_->currentIndex()<0){status({"save_first","Finish valid destination edits before connecting. Changes save automatically.",{}});return;}
+ if(selectedDestinationChanged()||saving_||conflict_||initialProfile_||profile_->currentIndex()<0){status({"save_first",putgd::strings::settings::settings_window::finish_edits_before_connecting(),{}});return;}
  const auto profileId=profileId_->text(),revision=settings_.revision();QJsonObject params{{"profileId",profileId},{"expectedRevision",revision}};if(kind=="storeCredentials")params["credentials"]=input;else if(kind=="createFolder"||kind=="storeSharePassword"||kind=="trustHostKey"||kind=="storeEncryptPassphrase"||(kind=="signOut"&&!input.isEmpty()))params["input"]=input;
- const auto testMessage=providerType_->currentData()=="proton-drive"?QString("Checking the Proton account and selected folder…"):providerType_->currentData()==SftpPanel::provider()?QString("Connecting, signing in and testing an upload…"):UguuPanel::handles(providerType_->currentData().toString())?QString("Checking that the server answers as Uguu…"):ImgurPanel::handles(providerType_->currentData().toString())?putgd::strings::settings::settings_window::uploading_a_test_image_to():CatboxPanel::handles(providerType_->currentData().toString())?QString("Checking that %1 answers…").arg(catbox::serviceName(providerType_->currentData().toString())):QString("Testing upload, link and cleanup…");
+ const auto testMessage=providerType_->currentData()=="proton-drive"?putgd::strings::settings::settings_window::checking_proton():providerType_->currentData()==SftpPanel::provider()?putgd::strings::settings::settings_window::connecting_testing_upload():UguuPanel::handles(providerType_->currentData().toString())?putgd::strings::settings::settings_window::checking_uguu():ImgurPanel::handles(providerType_->currentData().toString())?putgd::strings::settings::settings_window::uploading_a_test_image_to():CatboxPanel::handles(providerType_->currentData().toString())?putgd::strings::settings::settings_window::checking_service(catbox::serviceName(providerType_->currentData().toString())):putgd::strings::settings::settings_window::testing_upload_link_cleanup();
  if(kind=="testDestination"){testAccepting_=true;setupFeedback(testMessage);}
  updateSetupButton();
  setupAsked_.insert(profileId,kind);
@@ -4712,7 +4712,7 @@ void SettingsWindow::beginSetup(const QString& kind,const QJsonObject& input){
   // It describes the destination it was asked for, even when another is shown by then.
   const auto answerTest=[this,kind](const Error& error){if(kind!="testDestination")return;if(auto reply=std::exchange(encryptTestReply_,{})){const auto asked=std::exchange(encryptTestFor_,{});
    if(error)reply(error,{});else if(asked==profileId_->text())reply({},encryptState());else reply({},{{"profileId",asked},{"testing",true},{"shown",false}});}};
-  if(e){updateSetupButton();status(e);answerTest(e);if(profileId==profileId_->text())imgurPanel_->setBusy(ImgurPanel::Busy::None);if(kind=="connectAccount"&&profileId==profileId_->text()){protonAccount_->setText("Connection failed: "+e.message);dav_->setSignIn(DavDestinationPanel::SignIn::Idle);davCancelPending_=false;gdrivePanel_->setSignIn(GDrivePanel::SignIn::Idle);gdriveCancelPending_=false;dropboxPanel_->setSignIn(DropboxPanel::SignIn::Idle);dropboxCancelPending_=false;}emit viewStateChanged();return;}
+  if(e){updateSetupButton();status(e);answerTest(e);if(profileId==profileId_->text())imgurPanel_->setBusy(ImgurPanel::Busy::None);if(kind=="connectAccount"&&profileId==profileId_->text()){protonAccount_->setText(putgd::strings::settings::settings_window::connection_failed(e.message));dav_->setSignIn(DavDestinationPanel::SignIn::Idle);davCancelPending_=false;gdrivePanel_->setSignIn(GDrivePanel::SignIn::Idle);gdriveCancelPending_=false;dropboxPanel_->setSignIn(DropboxPanel::SignIn::Idle);dropboxCancelPending_=false;}emit viewStateChanged();return;}
   if(kind=="connectAccount"&&dav::isDav(providerType_->currentData().toString())&&profileId==profileId_->text()){davSignInSetup_=data["setupId"].toString();
    // Cancel was pressed before the sign-in was accepted: it is cancelled now, and no browser opens.
    if(davCancelPending_){davCancelPending_=false;davAdoptedSetup_=davSignInSetup_;cancelDavSignIn();}}
@@ -4736,9 +4736,9 @@ void SettingsWindow::beginSetup(const QString& kind,const QJsonObject& input){
   setupJobs_.append(record);
   // Say what is happening; the confirmed result replaces it. Folder loading is
   // shown beside the folder, so the page status doesn't repeat it.
-  static const QHash<QString,QString> progress{{"connectAccount","Connecting account…"},{"storeCredentials","Storing credentials…"},{"unlockCredentials",putgd::strings::settings::settings_window::unlocking_saved_credentials()},{"createFolder","Creating folder…"},{"storeSharePassword","Storing link password…"},{"signOut",putgd::strings::settings::settings_window::signing_out()}};
+  static const QHash<QString,QString> progress{{"connectAccount",putgd::strings::settings::settings_window::connecting_account()},{"storeCredentials",putgd::strings::settings::settings_window::storing_credentials()},{"unlockCredentials",putgd::strings::settings::settings_window::unlocking_saved_credentials()},{"createFolder",putgd::strings::settings::settings_window::creating_folder()},{"storeSharePassword",putgd::strings::settings::settings_window::storing_link_password()},{"signOut",putgd::strings::settings::settings_window::signing_out()}};
   updateSetupButton();if(kind=="inspectAccount")Ui::feedback(plain(destinationStatus_),{});else setupFeedback(kind=="testDestination"?testMessage:progress.value(kind,putgd::strings::settings::settings_window::working()));
-  if(kind=="connectAccount"&&profileId==profileId_->text())protonAccount_->setText("Connecting to Proton…");
+  if(kind=="connectAccount"&&profileId==profileId_->text())protonAccount_->setText(putgd::strings::settings::settings_window::connecting_to_proton());
   emit viewStateChanged();setupTimer_->start();pollSetup();answerTest({});
  });
 }
@@ -4748,8 +4748,8 @@ void SettingsWindow::beginSetup(const QString& kind,const QJsonObject& input){
 void SettingsWindow::uploaderCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply){
  const auto action=params["action"].toString();
  const auto requested=params["profileId"].toString();
- if(!requested.isEmpty()&&requested!=profileId_->text()){const int index=profile_->findData(requested);if(index<0){reply({"profile_not_found","No destination has this ID.",{}},{});return;}profile_->setCurrentIndex(index);}
- if(profileIndex_<0||providerType_->currentData()!=CustomUploaderPanel::provider()){reply({"uploader_not_selected","Select a custom uploader destination in Destinations first, or name it with profileId.",{}},{});return;}
+ if(!requested.isEmpty()&&requested!=profileId_->text()){const int index=profile_->findData(requested);if(index<0){reply({"profile_not_found",putgd::strings::settings::settings_window::no_destination_has_this_id(),{}},{});return;}profile_->setCurrentIndex(index);}
+ if(profileIndex_<0||providerType_->currentData()!=CustomUploaderPanel::provider()){reply({"uploader_not_selected",putgd::strings::settings::settings_window::select_custom_uploader_first(),{}},{});return;}
  const auto answer=[this,reply](Error error){
   auto state=uploader_->state();state["profileId"]=profileId_->text();state["label"]=profileLabel_->text();
   state["storeEnabled"]=findControl<QPushButton*>("storeCredentials")->isEnabled();state["storeBlocked"]=setupBlockedReason();
@@ -4763,10 +4763,10 @@ void SettingsWindow::uploaderCommand(const QJsonObject& params,std::function<voi
  if(action=="closeImport"){if(auto* dialog=uploader_->findChild<QDialog*>("importSxcuDialog"))dialog->reject();answer({});return;}
  if(action=="store"||action=="test"){
   auto* button=findControl<QPushButton*>(action=="store"?"storeCredentials":"testDestination");
-  if(!button->isEnabled()||!button->isVisible()){answer({"setup_busy",action=="store"&&!setupBlockedReason().isEmpty()?setupBlockedReason():QStringLiteral("That action is not available right now."),{}});return;}
+  if(!button->isEnabled()||!button->isVisible()){answer({"setup_busy",action=="store"&&!setupBlockedReason().isEmpty()?setupBlockedReason():putgd::strings::settings::settings_window::action_not_available(),{}});return;}
   button->click();answer({});return;
  }
- reply({"invalid_request","Unknown custom uploader action.",{}},{});
+ reply({"invalid_request",putgd::strings::settings::settings_window::unknown_custom_uploader_action(),{}},{});
 }
 // #1871: reads what ssh resolves the shown SFTP destination to, once per saved address.
 QString SettingsWindow::sftpInspectKey()const{const auto settings=editedProfile()["settings"].toObject();return profileId_->text()+"|"+settings["server"].toString()+"|"+settings["user"].toString()+"|"+settings.value("keyFile").toString();}
@@ -4786,19 +4786,19 @@ void SettingsWindow::uguuCommand(const QJsonObject& params,std::function<void(Er
  const auto action=params["action"].toString();
  const auto shown=[this](QWidget* widget){return widget&&widget->isVisibleTo(destinationPage_);};
  const auto usable=[&shown](QWidget* widget){return shown(widget)&&widget->isEnabled();};
- const Error unavailable{"control_unavailable","That control isn't shown or can't be used for this destination right now.",{}};
- if(!destinationPage_||!destinationPage_->isVisible()){reply({"ui_view_closed","Open Destinations before driving it.",{}},{});return;}
+ const Error unavailable{"control_unavailable",putgd::strings::settings::settings_window::control_unavailable(),{}};
+ if(!destinationPage_||!destinationPage_->isVisible()){reply({"ui_view_closed",putgd::strings::settings::settings_window::open_destinations_first(),{}},{});return;}
  if(QApplication::activeModalWidget()){reply(unavailable,{});return;}
  if(action=="add"){
   if(!usable(addDestination_)){reply(unavailable,{});return;}
   const auto count=profile_->count();addS3Profile(uguu::serviceName(),params["label"].toString(),uguu::providerId);
-  if(profile_->count()==count){reply({"profile_limit","The destination could not be added.",{}},{});return;}
+  if(profile_->count()==count){reply({"profile_limit",putgd::strings::settings::settings_window::destination_not_added(),{}},{});return;}
   queueEdit(profileLabel_);
  }else{
   const auto requested=params["profileId"].toString();
-  if(!requested.isEmpty()&&requested!=profileId_->text()){const int index=profile_->findData(requested);if(index<0){reply({"profile_not_found","No destination has this ID.",{}},{});return;}if(!usable(destinationList_)){reply(unavailable,{});return;}profile_->setCurrentIndex(index);}
+  if(!requested.isEmpty()&&requested!=profileId_->text()){const int index=profile_->findData(requested);if(index<0){reply({"profile_not_found",putgd::strings::settings::settings_window::no_destination_has_this_id(),{}},{});return;}if(!usable(destinationList_)){reply(unavailable,{});return;}profile_->setCurrentIndex(index);}
  }
- if(profileIndex_<0||!UguuPanel::handles(providerType_->currentData().toString())){reply({"uguu_not_selected","Select an Uguu destination in Destinations first, or name it with profileId.",{}},{});return;}
+ if(profileIndex_<0||!UguuPanel::handles(providerType_->currentData().toString())){reply({"uguu_not_selected",putgd::strings::settings::settings_window::select_uguu_first(),{}},{});return;}
  if(action=="set"){
   const auto field=params["field"].toString(),value=params["value"].toString();
   if(field=="server"){
@@ -4811,7 +4811,7 @@ void SettingsWindow::uguuCommand(const QJsonObject& params,std::function<void(Er
   }else{reply({"invalid_request",putgd::strings::settings::settings_window::field_is_server_allowinsecurehttp(),{}},{});return;}
  }else if(action=="test"){
   auto* button=findControl<QPushButton*>("testDestination");if(!usable(button)){reply(unavailable,{});return;}button->click();
- }else if(action!="inspect"&&action!="add"){reply({"invalid_request","Unknown action.",{}},{});return;}
+ }else if(action!="inspect"&&action!="add"){reply({"invalid_request",putgd::strings::settings::settings_window::unknown_action(),{}},{});return;}
  auto state=uguuPanel_->state();
  state["profileId"]=profileId_->text();state["label"]=profileLabel_->text();
  state["credentialsShown"]=shown(credentialForm_?credentialForm_->parentWidget():nullptr);
@@ -4824,19 +4824,19 @@ void SettingsWindow::sftpCommand(const QJsonObject& params,std::function<void(Er
  const auto action=params["action"].toString();
  const auto shown=[this](QWidget* widget){return widget&&widget->isVisibleTo(destinationPage_);};
  const auto usable=[&shown](QWidget* widget){return shown(widget)&&widget->isEnabled();};
- const Error unavailable{"control_unavailable","That control isn't shown or can't be used for this destination right now.",{}};
- if(!destinationPage_||!destinationPage_->isVisible()){reply({"ui_view_closed","Open Destinations before driving it.",{}},{});return;}
+ const Error unavailable{"control_unavailable",putgd::strings::settings::settings_window::control_unavailable(),{}};
+ if(!destinationPage_||!destinationPage_->isVisible()){reply({"ui_view_closed",putgd::strings::settings::settings_window::open_destinations_first(),{}},{});return;}
  if(QApplication::activeModalWidget()){reply(unavailable,{});return;}
  if(action=="add"){
   if(!usable(addDestination_)){reply(unavailable,{});return;}
   const auto count=profile_->count();addS3Profile("SFTP",params["label"].toString(),SftpPanel::provider());
-  if(profile_->count()==count){reply({"profile_limit","The destination could not be added.",{}},{});return;}
+  if(profile_->count()==count){reply({"profile_limit",putgd::strings::settings::settings_window::destination_not_added(),{}},{});return;}
   queueEdit(profileLabel_);
  }else{
   const auto requested=params["profileId"].toString();
-  if(!requested.isEmpty()&&requested!=profileId_->text()){const int index=profile_->findData(requested);if(index<0){reply({"profile_not_found","No destination has this ID.",{}},{});return;}if(!usable(destinationList_)){reply(unavailable,{});return;}profile_->setCurrentIndex(index);}
+  if(!requested.isEmpty()&&requested!=profileId_->text()){const int index=profile_->findData(requested);if(index<0){reply({"profile_not_found",putgd::strings::settings::settings_window::no_destination_has_this_id(),{}},{});return;}if(!usable(destinationList_)){reply(unavailable,{});return;}profile_->setCurrentIndex(index);}
  }
- if(profileIndex_<0||providerType_->currentData()!=SftpPanel::provider()){reply({"sftp_not_selected","Select an SFTP destination in Destinations first, or name it with profileId.",{}},{});return;}
+ if(profileIndex_<0||providerType_->currentData()!=SftpPanel::provider()){reply({"sftp_not_selected",putgd::strings::settings::settings_window::select_sftp_first(),{}},{});return;}
  static const QHash<QString,QString> controls{{"server","sftpServer"},{"user","sftpUser"},{"folder","sftpFolder"},{"publicUrlBase","sftpPublicUrlBase"},{"keyFile","sftpKeyFile"}};
  if(action=="set"){
   // SSH key, Password and Key passphrase sit in the Sign-in card, outside the panel (#1892).
@@ -4849,7 +4849,7 @@ void SettingsWindow::sftpCommand(const QJsonObject& params,std::function<void(Er
  }else if(action=="trust"){
   auto* button=sftpPanel_->findChild<QPushButton*>("sftpTrustKey");if(!usable(button)){reply(unavailable,{});return;}
   // An agent trusts only the key it was shown: the exact fingerprint the offer names.
-  if(params["fingerprint"].toString()!=sftpPanel_->offeredFingerprint()){reply({"ssh_host_key_mismatch","That isn't the fingerprint Settings offers to trust. Read trustOffered and pass its fingerprint exactly.",{}},{});return;}
+  if(params["fingerprint"].toString()!=sftpPanel_->offeredFingerprint()){reply({"ssh_host_key_mismatch",putgd::strings::settings::settings_window::fingerprint_mismatch(),{}},{});return;}
   button->click();
  }else if(action=="createFolder"){
   auto* button=sftpPanel_->findChild<QPushButton*>("sftpCreateFolder");if(!usable(button)){reply(unavailable,{});return;}button->click();
@@ -4873,26 +4873,26 @@ void SettingsWindow::gcsCommand(const QJsonObject& params,std::function<void(Err
  const auto action=params["action"].toString();
  const auto shown=[this](QWidget* widget){return widget&&widget->isVisibleTo(destinationPage_);};
  const auto usable=[&shown](QWidget* widget){return shown(widget)&&widget->isEnabled();};
- const Error unavailable{"control_unavailable","That control isn't shown or can't be used for this destination right now.",{}};
- if(!destinationPage_||!destinationPage_->isVisible()){reply({"ui_view_closed","Open Destinations before driving it.",{}},{});return;}
+ const Error unavailable{"control_unavailable",putgd::strings::settings::settings_window::control_unavailable(),{}};
+ if(!destinationPage_||!destinationPage_->isVisible()){reply({"ui_view_closed",putgd::strings::settings::settings_window::open_destinations_first(),{}},{});return;}
  if(QApplication::activeModalWidget()){reply(unavailable,{});return;}
  if(action=="add"){
   if(!usable(addDestination_)){reply(unavailable,{});return;}
   const auto count=profile_->count();addS3Profile("Google Cloud Storage",params["label"].toString(),gcs::providerId);
-  if(profile_->count()==count){reply({"profile_limit","The destination could not be added.",{}},{});return;}
+  if(profile_->count()==count){reply({"profile_limit",putgd::strings::settings::settings_window::destination_not_added(),{}},{});return;}
   queueEdit(profileLabel_);
  }else{
   const auto requested=params["profileId"].toString();
-  if(!requested.isEmpty()&&requested!=profileId_->text()){const int index=profile_->findData(requested);if(index<0){reply({"profile_not_found","No destination has this ID.",{}},{});return;}if(!usable(destinationList_)){reply(unavailable,{});return;}profile_->setCurrentIndex(index);}
+  if(!requested.isEmpty()&&requested!=profileId_->text()){const int index=profile_->findData(requested);if(index<0){reply({"profile_not_found",putgd::strings::settings::settings_window::no_destination_has_this_id(),{}},{});return;}if(!usable(destinationList_)){reply(unavailable,{});return;}profile_->setCurrentIndex(index);}
  }
- if(profileIndex_<0||providerType_->currentData()!=gcs::providerId){reply({"gcs_not_selected","Select a Google Cloud Storage destination in Destinations first, or name it with profileId.",{}},{});return;}
+ if(profileIndex_<0||providerType_->currentData()!=gcs::providerId){reply({"gcs_not_selected",putgd::strings::settings::settings_window::select_gcs_first(),{}},{});return;}
  if(action=="set"){
   const auto field=params["field"].toString(),value=params["value"].toString();
   auto* advanced=findControl<QToolButton*>("advancedSettings");
   if(field=="advanced"){if(!usable(advanced)){reply(unavailable,{});return;}if(advanced->isChecked()!=(value=="open"))advanced->click();}
   else if(field=="linkMode"||field=="storageClass"){
    auto* box=field=="storageClass"?gcsStorageClass_:b2LinkMode_;const int index=box->findData(value);
-   if(index<0){reply({"invalid_request",field=="storageClass"?QStringLiteral("Storage class is DEFAULT, STANDARD, NEARLINE, COLDLINE, or ARCHIVE."):putgd::strings::settings::settings_window::who_can_open_files_is(),{}},{});return;}
+   if(index<0){reply({"invalid_request",field=="storageClass"?putgd::strings::settings::settings_window::storage_class_values():putgd::strings::settings::settings_window::who_can_open_files_is(),{}},{});return;}
    if(!usable(box)){reply(unavailable,{});return;}box->setCurrentIndex(index);emit box->activated(index);
   }else if(field=="linkValidityDays"){
    bool number=false;const int days=value.toInt(&number);
@@ -4925,31 +4925,31 @@ void SettingsWindow::catboxCommand(const QJsonObject& params,std::function<void(
  const auto action=params["action"].toString();
  const auto shown=[this](QWidget* widget){return widget&&widget->isVisibleTo(destinationPage_);};
  const auto usable=[&shown](QWidget* widget){return shown(widget)&&widget->isEnabled();};
- const Error unavailable{"control_unavailable","That control isn't shown or can't be used for this destination right now.",{}};
- if(!destinationPage_||!destinationPage_->isVisible()){reply({"ui_view_closed","Open Destinations before driving it.",{}},{});return;}
+ const Error unavailable{"control_unavailable",putgd::strings::settings::settings_window::control_unavailable(),{}};
+ if(!destinationPage_||!destinationPage_->isVisible()){reply({"ui_view_closed",putgd::strings::settings::settings_window::open_destinations_first(),{}},{});return;}
  if(QApplication::activeModalWidget()){reply(unavailable,{});return;}
  if(action=="add"){
   const auto type=params["provider"].toString(catbox::catboxId);
   if(!CatboxPanel::handles(type)){reply({"invalid_request",putgd::strings::settings::settings_window::provider_is_catbox_litterbox(),{}},{});return;}
   if(!usable(addDestination_)){reply(unavailable,{});return;}
   const auto count=profile_->count();addS3Profile(catbox::serviceName(type),params["label"].toString(),type);
-  if(profile_->count()==count){reply({"profile_limit","The destination could not be added.",{}},{});return;}
+  if(profile_->count()==count){reply({"profile_limit",putgd::strings::settings::settings_window::destination_not_added(),{}},{});return;}
   queueEdit(profileLabel_);
  }else{
   const auto requested=params["profileId"].toString();
-  if(!requested.isEmpty()&&requested!=profileId_->text()){const int index=profile_->findData(requested);if(index<0){reply({"profile_not_found","No destination has this ID.",{}},{});return;}if(!usable(destinationList_)){reply(unavailable,{});return;}profile_->setCurrentIndex(index);}
+  if(!requested.isEmpty()&&requested!=profileId_->text()){const int index=profile_->findData(requested);if(index<0){reply({"profile_not_found",putgd::strings::settings::settings_window::no_destination_has_this_id(),{}},{});return;}if(!usable(destinationList_)){reply(unavailable,{});return;}profile_->setCurrentIndex(index);}
  }
- if(profileIndex_<0||!CatboxPanel::handles(providerType_->currentData().toString())){reply({"catbox_not_selected","Select a Catbox or Litterbox destination in Destinations first, or name it with profileId.",{}},{});return;}
+ if(profileIndex_<0||!CatboxPanel::handles(providerType_->currentData().toString())){reply({"catbox_not_selected",putgd::strings::settings::settings_window::select_catbox_first(),{}},{});return;}
  const bool litter=providerType_->currentData()==catbox::litterboxId;
  if(action=="set"){
   const auto field=params["field"].toString(),value=params["value"].toString();
   if(field=="uploads"&&!litter){
-   if(value!="anonymous"&&value!="userhash"){reply({"invalid_request","Uploads is anonymous or userhash.",{}},{});return;}
+   if(value!="anonymous"&&value!="userhash"){reply({"invalid_request",putgd::strings::settings::settings_window::uploads_anonymous_or_userhash(),{}},{});return;}
    auto* radio=findControl<QRadioButton*>(value=="userhash"?"catboxUseUserhash":"catboxAnonymous");if(!usable(radio)){reply(unavailable,{});return;}radio->click();
   }else if(field=="expiry"&&litter){
    if(!catbox::expiries().contains(value)){reply({"invalid_request",putgd::strings::settings::settings_window::expiry_is_1h_12h_24h(),{}},{});return;}
    auto* box=findControl<QComboBox*>("litterboxExpiry");const int index=box?box->findData(value):-1;if(index<0||!usable(box)){reply(unavailable,{});return;}box->setCurrentIndex(index);emit box->activated(index);
-  }else{reply({"invalid_request",litter?QStringLiteral("Litterbox sets expiry only."):QStringLiteral("Catbox sets uploads only."),{}},{});return;}
+  }else{reply({"invalid_request",litter?putgd::strings::settings::settings_window::litterbox_expiry_only():putgd::strings::settings::settings_window::catbox_uploads_only(),{}},{});return;}
  }else if(action=="test"){
   auto* button=findControl<QPushButton*>("testDestination");if(!usable(button)){reply(unavailable,{});return;}button->click();
  }else if(action=="store"){
@@ -4958,7 +4958,7 @@ void SettingsWindow::catboxCommand(const QJsonObject& params,std::function<void(
   auto* button=findControl<QPushButton*>("catboxClearUserhash");if(!usable(button)){reply(unavailable,{});return;}button->click();
  }else if(action=="unlock"){
   auto* button=findControl<QPushButton*>("unlockCredentials");if(!usable(button)){reply(unavailable,{});return;}button->click();
- }else if(action!="inspect"&&action!="add"){reply({"invalid_request","Unknown action.",{}},{});return;}
+ }else if(action!="inspect"&&action!="add"){reply({"invalid_request",putgd::strings::settings::settings_window::unknown_action(),{}},{});return;}
  auto state=catboxPanel_->state();
  state["profileId"]=profileId_->text();state["label"]=profileLabel_->text();
  state["credentialsShown"]=shown(credentialForm_?credentialForm_->parentWidget():nullptr);
@@ -4968,8 +4968,8 @@ void SettingsWindow::catboxCommand(const QJsonObject& params,std::function<void(
 }
 // ui.protonDestination (#2149): the Proton page as shown. Reading it changes nothing on screen.
 void SettingsWindow::protonCommand(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply){
- if(params["action"]!="inspect"){reply({"invalid_request","Unknown Proton destination action.",{}},{});return;}
- if(!destinationPage_||!destinationPage_->isVisible()){reply({"ui_view_closed","Open Destinations before driving it.",{}},{});return;}
+ if(params["action"]!="inspect"){reply({"invalid_request",putgd::strings::settings::settings_window::unknown_proton_action(),{}},{});return;}
+ if(!destinationPage_||!destinationPage_->isVisible()){reply({"ui_view_closed",putgd::strings::settings::settings_window::open_destinations_first(),{}},{});return;}
  const bool proton=providerType_->currentData()=="proton-drive";
  QJsonObject loading=protonLoading_->state();loading["kind"]=protonLoadingKind_.isEmpty()?QJsonValue(QJsonValue::Null):QJsonValue(protonLoadingKind_);
  reply({},{{"profileId",profileId_->text()},{"label",profileLabel_->text()},{"provider",providerType_->currentData().toString()},{"shown",proton&&protonPanel_->isVisible()},
@@ -4981,29 +4981,29 @@ void SettingsWindow::r2Command(const QJsonObject& params,std::function<void(Erro
  const auto shown=[this](QWidget* widget){return widget&&widget->isVisibleTo(destinationPage_);};
  // A person can only act on a control they can see and use; neither can an agent.
  const auto usable=[this,&shown](QWidget* widget){return shown(widget)&&widget->isEnabled();};
- const Error unavailable{"control_unavailable","That control isn't shown or can't be used for this destination right now.",{}};
+ const Error unavailable{"control_unavailable",putgd::strings::settings::settings_window::control_unavailable(),{}};
  // Destinations as a person sees it: open, and not behind a dialog that blocks its controls.
- if(!destinationPage_||!destinationPage_->isVisible()){reply({"ui_view_closed","Open Destinations before driving it.",{}},{});return;}
+ if(!destinationPage_||!destinationPage_->isVisible()){reply({"ui_view_closed",putgd::strings::settings::settings_window::open_destinations_first(),{}},{});return;}
  if(QApplication::activeModalWidget()){reply(unavailable,{});return;}
  if(action=="add"){
   // Add destination → Cloudflare R2, named as the dialog would be.
   // The Add button as a person finds it: shown and usable, or the agent can't use it either.
   if(!usable(addDestination_)){reply(unavailable,{});return;}
   const auto count=profile_->count();addS3Profile("Cloudflare R2",params["label"].toString(),r2::providerId);
-  if(profile_->count()==count){reply({"profile_limit","The destination could not be added.",{}},{});return;}
+  if(profile_->count()==count){reply({"profile_limit",putgd::strings::settings::settings_window::destination_not_added(),{}},{});return;}
   providerType_->setCurrentIndex(providerType_->findData(r2::providerId));queueEdit(profileLabel_);
  }else{
   // Another destination is picked in the destination list, as a person picks it: only while the list
   // is shown and usable (#1699).
   const auto requested=params["profileId"].toString();
-  if(!requested.isEmpty()&&requested!=profileId_->text()){const int index=profile_->findData(requested);if(index<0){reply({"profile_not_found","No destination has this ID.",{}},{});return;}if(!usable(destinationList_)){reply(unavailable,{});return;}profile_->setCurrentIndex(index);}
+  if(!requested.isEmpty()&&requested!=profileId_->text()){const int index=profile_->findData(requested);if(index<0){reply({"profile_not_found",putgd::strings::settings::settings_window::no_destination_has_this_id(),{}},{});return;}if(!usable(destinationList_)){reply(unavailable,{});return;}profile_->setCurrentIndex(index);}
  }
  const auto provider=providerType_->currentData().toString();
  // Move to Cloudflare R2 that isn't offered for the selected destination, whatever its service, is an
  // unavailable control.
  if(action=="move"){auto* move=findControl<QPushButton*>("moveToCloudflareR2");if(profileIndex_<0||provider!="s3"||!usable(move)){reply(unavailable,{});return;}if(const auto error=moveToCloudflareR2()){reply(error,{});return;}}
  // After a Move the destination is Cloudflare R2: what is selected now decides the rest.
- if(const auto now=providerType_->currentData().toString();profileIndex_<0||(now!=r2::providerId&&!(now=="s3"&&action=="inspect"))){reply({"r2_not_selected","Select a Cloudflare R2 destination in Destinations first, or name it with profileId.",{}},{});return;}
+ if(const auto now=providerType_->currentData().toString();profileIndex_<0||(now!=r2::providerId&&!(now=="s3"&&action=="inspect"))){reply({"r2_not_selected",putgd::strings::settings::settings_window::select_r2_first(),{}},{});return;}
  // What a person does: type a value and leave the field, pick an item, step a number or open a section.
  if(action=="set"){
   const auto field=params["field"].toString(),value=params["value"].toString();
@@ -5011,7 +5011,7 @@ void SettingsWindow::r2Command(const QJsonObject& params,std::function<void(Erro
   if(field=="advanced"){if(!usable(advanced)){reply(unavailable,{});return;}if(advanced->isChecked()!=(value=="open"))advanced->click();}
   else if(field=="jurisdiction"||field=="linkMode"){
    auto* box=field=="jurisdiction"?r2Jurisdiction_:b2LinkMode_;const int index=box->findData(value);
-   if(index<0){reply({"invalid_request",field=="jurisdiction"?QStringLiteral("Jurisdiction is default, eu or fedramp."):putgd::strings::settings::settings_window::who_can_open_files_is_2(),{}},{});return;}
+   if(index<0){reply({"invalid_request",field=="jurisdiction"?putgd::strings::settings::settings_window::jurisdiction_values():putgd::strings::settings::settings_window::who_can_open_files_is_2(),{}},{});return;}
    if(!usable(box)){reply(unavailable,{});return;}box->setCurrentIndex(index);emit box->activated(index);
   }else if(field=="linkValidityDays"){
    bool number=false;const int days=value.toInt(&number);
@@ -5086,7 +5086,7 @@ void SettingsWindow::updateProtonLoading(){
  const bool otherDestination=id!=protonLoadingFor_;protonLoadingKind_=kind;protonLoadingFor_=id;
  if(kind.isEmpty()){protonLoading_->stop(otherDestination);return;}
  if(otherDestination)protonLoading_->stop(true);
- const auto text=kind=="connectAccount"?(pendingProtonUrl_.isEmpty()?QString("Connecting to Proton…"):QString("Waiting for you to sign in to Proton…")):kind=="createFolder"?QString("Creating the folder in Proton Drive…"):kind=="testDestination"?QString("Checking your Proton account and folder…"):QString("Loading your Proton account and folders…");
+ const auto text=kind=="connectAccount"?(pendingProtonUrl_.isEmpty()?putgd::strings::settings::settings_window::connecting_to_proton():putgd::strings::settings::settings_window::waiting_proton_sign_in()):kind=="createFolder"?putgd::strings::settings::settings_window::creating_proton_folder():kind=="testDestination"?putgd::strings::settings::settings_window::checking_your_proton():putgd::strings::settings::settings_window::loading_proton();
  protonLoading_->start(text);
 }
 void SettingsWindow::updateStoreButtons(){
@@ -5096,7 +5096,7 @@ void SettingsWindow::updateStoreButtons(){
 }
 void SettingsWindow::retryProtonBrowser(){
  if(pendingProtonUrl_.isEmpty()||protonBrowserOpening_)return;
- const auto id=pendingProtonSetup_;protonBrowserOpening_=true;protonBrowserRetry_->setEnabled(false);protonAccount_->setText("Finish signing in to Proton in your browser.");
+ const auto id=pendingProtonSetup_;protonBrowserOpening_=true;protonBrowserRetry_->setEnabled(false);protonAccount_->setText(putgd::strings::settings::settings_window::finish_proton_sign_in());
  host::openLink(pendingProtonUrl_,[guard=QPointer<SettingsWindow>(this),id](const QJsonObject& result){if(guard)guard->protonBrowserFinished(id,result);});
 }
 void SettingsWindow::protonBrowserFinished(const QString& id,const QJsonObject& result){
@@ -5154,7 +5154,7 @@ void SettingsWindow::pollSetup(){
    if(e){if(job["kind"]=="testDestination"&&!currentTest)e.message="Connection test failed for the original destination settings. "+e.message;
     // A custom uploader's test shows the start of a reply it could not read, so the Response fields can be fixed.
     if(const auto excerpt=data["result"].toObject()["replyExcerpt"].toString();!excerpt.isEmpty())e.message+=" The reply began: "+excerpt;
-    status(e);if(data["kind"]=="connectAccount"&&data["profileId"]==profileId_->text())protonAccount_->setText("Connection failed: "+e.message);}else {
+    status(e);if(data["kind"]=="connectAccount"&&data["profileId"]==profileId_->text())protonAccount_->setText(putgd::strings::settings::settings_window::connection_failed(e.message));}else {
     if(data["kind"]=="storeCredentials"&&data["profileId"]==profileId_->text()&&providerType_->currentData()==CustomUploaderPanel::provider()){clearCurrentCredentialInputs();uploader_->setNotice({});}
     if(data["kind"]=="storeCredentials"&&data["profileId"]==profileId_->text()&&providerType_->currentData()==SftpPanel::provider()&&!sftpClearDone)clearCurrentCredentialInputs();
     if(data["kind"]=="storeCredentials"&&data["profileId"]==profileId_->text()&&providerType_->currentData()==gcs::providerId)clearCurrentCredentialInputs();

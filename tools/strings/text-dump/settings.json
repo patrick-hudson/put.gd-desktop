@@ -495,6 +495,7 @@
   "settings.settings_window.account_id_jurisdiction_bucket_save": "Account ID, Jurisdiction and Bucket save together once all three are valid.",
   "settings.settings_window.action_is_inspect_set_clear": "action is inspect, set, clear, restore or check.",
   "settings.settings_window.action_is_inspect_show_page": "action is inspect or show; page is General, Capture, Output, Text, Shortcuts, Advanced or Errors.",
+  "settings.settings_window.action_not_available": "That action is not available right now.",
   "settings.settings_window.add_a_backdrop_padding_rounded": "Add a backdrop, padding, rounded corners, and a shadow around screenshots.",
   "settings.settings_window.add_a_destination": "Add a destination…",
   "settings.settings_window.add_a_unique_suffix": "Add a unique suffix",
@@ -570,6 +571,7 @@
   "settings.settings_window.captures_clipboard_uploads_saved_on": "Captures and clipboard uploads saved on this computer, with or without uploading.",
   "settings.settings_window.card_numbers": "Card numbers",
   "settings.settings_window.catbox_file_host": "Catbox · Public file host",
+  "settings.settings_window.catbox_uploads_only": "Catbox sets uploads only.",
   "settings.settings_window.changes_before_update": "Changes made before an update can't be merged automatically. Reload from file… discards them.",
   "settings.settings_window.changes_save_automatically_when_valid": "Changes save automatically when valid.",
   "settings.settings_window.channel": "Channel",
@@ -579,8 +581,12 @@
   "settings.settings_window.check_now": "Check now",
   "settings.settings_window.check_updates_once_a_day": "Check for updates once a day",
   "settings.settings_window.checking": "Checking…",
+  "settings.settings_window.checking_proton": "Checking the Proton account and selected folder…",
   "settings.settings_window.checking_release": "Checking the release…",
+  "settings.settings_window.checking_service": "Checking that %{service} answers…",
   "settings.settings_window.checking_the_upload_destination": "Checking the upload destination…",
+  "settings.settings_window.checking_uguu": "Checking that the server answers as Uguu…",
+  "settings.settings_window.checking_your_proton": "Checking your Proton account and folder…",
   "settings.settings_window.checks_app_put_gd_once": "Checks app.put.gd once a day for new releases (default: on), without sending your version, account, locale, or any ID. Updates are never installed automatically.",
   "settings.settings_window.checks_app_put_gd_once_2": "Checks app.put.gd once a day. Nothing installs automatically.",
   "settings.settings_window.checks_app_put_gd_when": "Checks app.put.gd when you select Check now. Nothing installs automatically.",
@@ -591,6 +597,7 @@
   "settings.settings_window.choose_a_png_jpeg_backdrop": "Choose a PNG or JPEG backdrop. Photos make styled screenshots several times larger.",
   "settings.settings_window.choose_an_existing_folder": "Choose an existing folder.",
   "settings.settings_window.choose_folder": "Choose folder…",
+  "settings.settings_window.choose_folder_placeholder": "Choose a folder",
   "settings.settings_window.choose_output_folder": "Choose default output folder",
   "settings.settings_window.choose_output_folder_title": "Choose output folder — put.gd",
   "settings.settings_window.choose_picture": "Choose picture…",
@@ -620,10 +627,15 @@
   "settings.settings_window.configuration_file": "Configuration file",
   "settings.settings_window.configuration_file_status": "Configuration file status",
   "settings.settings_window.connect_account": "Connect account…",
+  "settings.settings_window.connect_proton_drive": "Connect Proton Drive…",
   "settings.settings_window.connect_timeout": "Connect timeout",
+  "settings.settings_window.connecting_account": "Connecting account…",
+  "settings.settings_window.connecting_testing_upload": "Connecting, signing in and testing an upload…",
+  "settings.settings_window.connecting_to_proton": "Connecting to Proton…",
   "settings.settings_window.connection_test": "Connection test",
   "settings.settings_window.connects_signs_in_uploads_a": "Connects, signs in, uploads a small test file, opens its link when Link address is set, and deletes it.",
   "settings.settings_window.contents_checksums": "contents and checksums",
+  "settings.settings_window.control_unavailable": "That control isn't shown or can't be used for this destination right now.",
   "settings.settings_window.copied_uploaded_files": "Copied & uploaded files",
   "settings.settings_window.copied_uploaded_files_when_naming": "copied and uploaded files when Naming is Custom template",
   "settings.settings_window.copies_each_link_as_it": "Copies each link as it finishes (default), including each file of several uploaded together, or waits for overlapping uploads to finish and copies their links as one list. Clipboard changes cancel pending copies, but links stay in History.",
@@ -647,6 +659,8 @@
   "settings.settings_window.create_diagnostics_package": "Create diagnostics package",
   "settings.settings_window.create_diagnostics_package_put_gd": "Create diagnostics package — put.gd",
   "settings.settings_window.create_folder": "Create folder",
+  "settings.settings_window.creating_folder": "Creating folder…",
+  "settings.settings_window.creating_proton_folder": "Creating the folder in Proton Drive…",
   "settings.settings_window.cred.built_in_app_key": "Built-in App key",
   "settings.settings_window.cred.built_in_oauth_client": "Built-in OAuth client",
   "settings.settings_window.cred.custom_app_key_stored": "Custom App key stored",
@@ -694,6 +708,7 @@
   "settings.settings_window.destination_2": "Destination",
   "settings.settings_window.destination_actions": "Destination actions",
   "settings.settings_window.destination_name": "Destination name",
+  "settings.settings_window.destination_not_added": "The destination could not be added.",
   "settings.settings_window.destination_status": "Destination status",
   "settings.settings_window.destination_uploads_no_destination_to": "Destination for uploads, or No destination to turn uploads off. Local copies are set separately below. Captures are unavailable if both uploads and local copies are off.",
   "settings.settings_window.destinations": "Destinations",
@@ -771,6 +786,10 @@
   "settings.settings_window.files_in_a_batch": "Files in a batch",
   "settings.settings_window.files_stay": "Files already uploaded stay at the destination.",
   "settings.settings_window.finding_parts": "Finding the parts this version already has:",
+  "settings.settings_window.fingerprint_mismatch": "That isn't the fingerprint Settings offers to trust. Read trustOffered and pass its fingerprint exactly.",
+  "settings.settings_window.finish_edits_before_connecting": "Finish valid destination edits before connecting. Changes save automatically.",
+  "settings.settings_window.finish_proton_sign_in": "Finish signing in to Proton in your browser.",
+  "settings.settings_window.finish_valid_edits": "Finish valid destination edits to continue.",
   "settings.settings_window.folder_created": "Folder created.",
   "settings.settings_window.folder_in_bucket": "Folder in bucket",
   "settings.settings_window.folder_name": "Folder name",
@@ -830,6 +849,7 @@
   "settings.settings_window.it_reports_no_pointer_clicks": "it reports no pointer clicks.",
   "settings.settings_window.items_in_recent_list": "Items in recent list",
   "settings.settings_window.jurisdiction": "Jurisdiction",
+  "settings.settings_window.jurisdiction_values": "Jurisdiction is default, eu or fedramp.",
   "settings.settings_window.kb_s": "KB/s",
   "settings.settings_window.kde_plasma_wayland": "KDE Plasma · Wayland",
   "settings.settings_window.keep": "Keep private",
@@ -869,10 +889,12 @@
   "settings.settings_window.links_last_1_7_days_3": "Links last 1–7 days.",
   "settings.settings_window.links_on_catbox_moe_a": "Public links on catbox.moe, a host you don't control.",
   "settings.settings_window.links_on_litterbox_catbox_moe": "Public links on litterbox.catbox.moe that expire after 1 to 72 hours.",
+  "settings.settings_window.litterbox_expiry_only": "Litterbox sets expiry only.",
   "settings.settings_window.litterbox_temporary": "Litterbox (temporary)",
   "settings.settings_window.litterbox_temporary_file_host": "Litterbox · Temporary public file host",
   "settings.settings_window.live_desktop": "Live desktop",
   "settings.settings_window.live_desktop_keeps_the_screen": "Live desktop (default) keeps the screen updating while you drag. Screenshot first selects from a screenshot of all monitors, including open menus and tooltips.",
+  "settings.settings_window.loading_proton": "Loading your Proton account and folders…",
   "settings.settings_window.local_activity_logs_kept_up": "Local activity logs, kept for up to 14 days and 50 MB by default. Clear logs deletes all log files and false-alarm reports, and starts a fresh log.",
   "settings.settings_window.local_copies": "Local copies",
   "settings.settings_window.local_label_shown_in_menus": "Local label shown in menus and History.",
@@ -940,6 +962,7 @@
   "settings.settings_window.nextcloud_description": "Uploads to a folder in your Nextcloud files with a public share link.",
   "settings.settings_window.nightly": "Nightly",
   "settings.settings_window.no_destination": "No destination",
+  "settings.settings_window.no_destination_has_this_id": "No destination has this ID.",
   "settings.settings_window.no_destination_with_id": "No destination has that ID.",
   "settings.settings_window.no_destinations_yet": "No destinations yet\nAdd a destination to start uploading.",
   "settings.settings_window.no_expiration": "No expiration",
@@ -969,6 +992,7 @@
   "settings.settings_window.one_zone_infrequent_access": "One Zone infrequent access",
   "settings.settings_window.onnx_runtime_must_be_installed": "ONNX Runtime must be installed before downloading the PaddleOCR model.",
   "settings.settings_window.open_create_diagnostics_package_first": "Open Create diagnostics package first (ui.diagnostics openPackage).",
+  "settings.settings_window.open_destinations_first": "Open Destinations before driving it.",
   "settings.settings_window.open_in_editor": "Open in editor",
   "settings.settings_window.open_open": "%{open} open",
   "settings.settings_window.open_package_first": "Open Create diagnostics package first (action openPackage).",
@@ -1008,8 +1032,11 @@
   "settings.settings_window.preview_save_a_redacted_zip": "Preview and save a redacted .zip of recent failures, settings, and logs",
   "settings.settings_window.profile_limit": "At most 32 destinations are supported",
   "settings.settings_window.proton_account": "Proton account",
+  "settings.settings_window.proton_account_configured": "Account configured",
+  "settings.settings_window.proton_checked_not_uploaded": "Account and folder checked · Upload and sharing aren't tested",
   "settings.settings_window.proton_drive_third_party_integration": "Proton Drive · Third-party integration",
   "settings.settings_window.proton_folder_prerequisite": "Choose an upload folder after connecting",
+  "settings.settings_window.proton_not_connected": "Not connected",
   "settings.settings_window.proton_private_hint": "No share link is created and the clipboard stays unchanged. Existing member or folder access still applies.",
   "settings.settings_window.proton_signed_out": "Signed out",
   "settings.settings_window.proton_test_scope": "Checks account and folder access. Upload and sharing aren't tested.",
@@ -1028,6 +1055,7 @@
   "settings.settings_window.reads_saved_credentials_from_your": "Reads saved credentials from your keychain once at startup (default: on). If the keychain is locked, your desktop prompts to unlock it then. Uploads and hotkeys never unlock it.",
   "settings.settings_window.ready_pack_name_size_label": "Ready (%{pack_name}, %{size_label})",
   "settings.settings_window.recognition_engine": "Recognition engine",
+  "settings.settings_window.reconnect_account": "Reconnect account…",
   "settings.settings_window.record_screen_from_the_tray": "Record screen, from the tray, the dashboard or its hotkey.",
   "settings.settings_window.record_screen_same_as_capture": "Record screen: Same as Capture region",
   "settings.settings_window.recordings": "Recordings",
@@ -1074,6 +1102,7 @@
   "settings.settings_window.reset_resource_history_limits": "Reset resource and history limits…",
   "settings.settings_window.reset_to_the_diagnostics_folder": "Reset to the default diagnostics folder",
   "settings.settings_window.reset_upload_image_clipboard_memory": "Reset upload, image, clipboard, memory, cache, and history limits to their defaults?",
+  "settings.settings_window.resolve_conflict_first": "Resolve the settings conflict before saving credentials.",
   "settings.settings_window.resource_limits": "Resource limits",
   "settings.settings_window.restart_put_gd": "Restart put.gd",
   "settings.settings_window.restarting": "Restarting…",
@@ -1125,9 +1154,15 @@
   "settings.settings_window.secret_access_key": "Secret access key",
   "settings.settings_window.secret_store_reference": "Secret-store reference",
   "settings.settings_window.select_all": "Select all",
+  "settings.settings_window.select_catbox_first": "Select a Catbox or Litterbox destination in Destinations first, or name it with profileId.",
+  "settings.settings_window.select_custom_uploader_first": "Select a custom uploader destination in Destinations first, or name it with profileId.",
   "settings.settings_window.select_destination_first": "Select a destination first.",
+  "settings.settings_window.select_gcs_first": "Select a Google Cloud Storage destination in Destinations first, or name it with profileId.",
+  "settings.settings_window.select_r2_first": "Select a Cloudflare R2 destination in Destinations first, or name it with profileId.",
   "settings.settings_window.select_retry_saving_before_saving": "Select Retry saving before saving credentials.",
   "settings.settings_window.select_scrollable_content_capture_a": "Select scrollable content and capture a tall image.",
+  "settings.settings_window.select_sftp_first": "Select an SFTP destination in Destinations first, or name it with profileId.",
+  "settings.settings_window.select_uguu_first": "Select an Uguu destination in Destinations first, or name it with profileId.",
   "settings.settings_window.selecting": "While selecting",
   "settings.settings_window.sensitive_text": "Sensitive text",
   "settings.settings_window.sensitive_text_check_status": "Sensitive-text check status",
@@ -1200,11 +1235,14 @@
   "settings.settings_window.still_checking_the_upload_destination": "Still checking the upload destination; inspect until uploadTarget.checking is false.",
   "settings.settings_window.stopped_unexpectedly": "stopped unexpectedly (a crash, forced kill, or power loss)",
   "settings.settings_window.storage": "Storage class",
+  "settings.settings_window.storage_class_values": "Storage class is DEFAULT, STANDARD, NEARLINE, COLDLINE, or ARCHIVE.",
   "settings.settings_window.storage_service": "Storage service",
   "settings.settings_window.store_link_password": "Store link password",
   "settings.settings_window.stored_credential_identification": "Stored credential identification",
   "settings.settings_window.stored_login": "Stored login",
   "settings.settings_window.stored_values": "Stored values",
+  "settings.settings_window.storing_credentials": "Storing credentials…",
+  "settings.settings_window.storing_link_password": "Storing link password…",
   "settings.settings_window.style_screenshots": "Style screenshots",
   "settings.settings_window.styles_region_window_monitor_desktop": "Styles region, window, monitor, desktop and scrolling captures before saving or uploading (default: off). When on, Capture region & edit starts with Style this image selected. Automatically styled captures kept locally include an -original file.",
   "settings.settings_window.switch_to_nightly_commands": "Run these commands in a terminal to switch to nightly. Nightly builds update daily from the latest code.",
@@ -1222,6 +1260,7 @@
   "settings.settings_window.test_upload_link_access_cleanup": "Test upload, link access, and cleanup. Expiring links must work while unsigned access is denied.",
   "settings.settings_window.test_upload_link_couldnt_start": "Test upload and link couldn't start.",
   "settings.settings_window.test_upload_link_is_already": "Test upload and link is already starting.",
+  "settings.settings_window.testing_upload_link_cleanup": "Testing upload, link and cleanup…",
   "settings.settings_window.tests_an_upload_its_link": "Tests an upload, its link and cleanup.",
   "settings.settings_window.text_7": "Auto",
   "settings.settings_window.text_9": "Default",
@@ -1246,7 +1285,10 @@
   "settings.settings_window.uguu_your_own_server": "Uguu · Your own server",
   "settings.settings_window.unavailable_2": "Unavailable",
   "settings.settings_window.unhinged_mode": "Unhinged mode",
+  "settings.settings_window.unknown_action": "Unknown action.",
+  "settings.settings_window.unknown_custom_uploader_action": "Unknown custom uploader action.",
   "settings.settings_window.unknown_diagnostics_action": "Unknown diagnostics action.",
+  "settings.settings_window.unknown_proton_action": "Unknown Proton destination action.",
   "settings.settings_window.unknown_reason": "unknown reason",
   "settings.settings_window.unlock_saved_credentials": "Unlock saved credentials",
   "settings.settings_window.unlock_saved_credentials_when_put": "Unlock saved credentials when put.gd starts",
@@ -1277,6 +1319,7 @@
   "settings.settings_window.uploads_a_small_test_file_5": "Uploads a small test file, opens its link without signing in and compares it, then deletes it.",
   "settings.settings_window.uploads_a_small_test_file_6": "Uploads a small test file and opens its link. The file is deleted only when the server returns a deletion URL put.gd can use.",
   "settings.settings_window.uploads_and_keeps": "Uploads to the selected destination and keeps a local copy.",
+  "settings.settings_window.uploads_anonymous_or_userhash": "Uploads is anonymous or userhash.",
   "settings.settings_window.uploads_at_once": "Uploads at once",
   "settings.settings_window.uploads_no_local": "Uploads to the selected destination without a local copy.",
   "settings.settings_window.uploads_off_keeps": "Uploads are off. Keeps a local copy in your folders.",
@@ -1300,9 +1343,12 @@
   "settings.settings_window.verifying_sha_256_checksums": "Verifying SHA-256 checksums…",
   "settings.settings_window.verifying_sums": "Checking against the release's SHA256SUMS…",
   "settings.settings_window.wait_before_capturing": "Wait before capturing",
+  "settings.settings_window.wait_for_saving": "Wait for settings to finish saving.",
   "settings.settings_window.wait_for_setup": "Wait for destination setup to finish before reordering destinations.",
+  "settings.settings_window.wait_for_setup_finish": "Wait for destination setup to finish.",
   "settings.settings_window.waiting_confirmation": "Waiting for confirmation",
   "settings.settings_window.waiting_for_setup_save": "Waiting for destination setup to finish before saving your edits.",
+  "settings.settings_window.waiting_proton_sign_in": "Waiting for you to sign in to Proton…",
   "settings.settings_window.warn_2": "Warn",
   "settings.settings_window.warn_asks_before_uploading_redact": "Warn asks before uploading, and Redact automatically covers matches without asking.",
   "settings.settings_window.wayland_limited": "Wayland · Limited",
@@ -5912,6 +5958,22 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Account and folder checked · Upload and sharing aren't tested",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.proton_checked_not_uploaded",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Account configured",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.proton_account_configured",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Add a backdrop, padding, rounded corners, and a shadow around screenshots.",
    "occurrence": 1,
    "count": 1,
@@ -6578,6 +6640,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Catbox sets uploads only.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.catbox_uploads_only",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Catbox · Public file host",
    "occurrence": 1,
    "count": 1,
@@ -6674,6 +6744,32 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Checking that %1 answers…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.checking_service",
+   "qt": {
+    "service": "%1"
+   }
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Checking that the server answers as Uguu…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.checking_uguu",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Checking the Proton account and selected folder…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.checking_proton",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Checking the release…",
    "occurrence": 1,
    "count": 1,
@@ -6686,6 +6782,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.checking_the_upload_destination",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Checking your Proton account and folder…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.checking_your_proton",
    "qt": {}
   },
   {
@@ -6790,6 +6894,14 @@
    "occurrence": 1,
    "count": 3,
    "id": "settings.settings_window.state.choose_folder",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Choose a folder",
+   "occurrence": 1,
+   "count": 3,
+   "id": "settings.settings_window.choose_folder_placeholder",
    "qt": {}
   },
   {
@@ -7098,6 +7210,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Connect Proton Drive…",
+   "occurrence": 1,
+   "count": 2,
+   "id": "settings.settings_window.connect_proton_drive",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Connect account…",
    "occurrence": 1,
    "count": 1,
@@ -7118,6 +7238,30 @@
    "occurrence": 1,
    "count": 10,
    "id": "settings.settings_window.state.connected",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Connecting account…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.connecting_account",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Connecting to Proton…",
+   "occurrence": 1,
+   "count": 2,
+   "id": "settings.settings_window.connecting_to_proton",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Connecting, signing in and testing an upload…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.connecting_testing_upload",
    "qt": {}
   },
   {
@@ -7366,6 +7510,22 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.create",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Creating folder…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.creating_folder",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Creating the folder in Proton Drive…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.creating_proton_folder",
    "qt": {}
   },
   {
@@ -8359,6 +8519,30 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Finish signing in to Proton in your browser.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.finish_proton_sign_in",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Finish valid destination edits before connecting. Changes save automatically.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.finish_edits_before_connecting",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Finish valid destination edits to continue.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.finish_valid_edits",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Folder created.",
    "occurrence": 1,
    "count": 1,
@@ -8911,6 +9095,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Jurisdiction is default, eu or fedramp.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.jurisdiction_values",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "KB/s",
    "occurrence": 1,
    "count": 1,
@@ -9247,6 +9439,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Litterbox sets expiry only.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.litterbox_expiry_only",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Litterbox · Temporary public file host",
    "occurrence": 1,
    "count": 1,
@@ -9267,6 +9467,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.live_desktop_keeps_the_screen",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Loading your Proton account and folders…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.loading_proton",
    "qt": {}
   },
   {
@@ -9873,6 +10081,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "No destination has this ID.",
+   "occurrence": 1,
+   "count": 7,
+   "id": "settings.settings_window.no_destination_has_this_id",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "No destinations yet\nAdd a destination to start uploading.",
    "occurrence": 1,
    "count": 1,
@@ -10049,6 +10265,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.available_yet",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Not connected",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.proton_not_connected",
    "qt": {}
   },
   {
@@ -10260,6 +10484,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.open_create_diagnostics_package_first",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Open Destinations before driving it.",
+   "occurrence": 1,
+   "count": 8,
+   "id": "settings.settings_window.open_destinations_first",
    "qt": {}
   },
   {
@@ -10729,6 +10961,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Reconnect account…",
+   "occurrence": 1,
+   "count": 2,
+   "id": "settings.settings_window.reconnect_account",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Record screen, from the tray, the dashboard or its hotkey.",
    "occurrence": 1,
    "count": 1,
@@ -11135,6 +11375,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.reset_upload_image_clipboard_memory",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Resolve the settings conflict before saving credentials.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.resolve_conflict_first",
    "qt": {}
   },
   {
@@ -11595,6 +11843,38 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Select a Catbox or Litterbox destination in Destinations first, or name it with profileId.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.select_catbox_first",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Select a Cloudflare R2 destination in Destinations first, or name it with profileId.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.select_r2_first",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Select a Google Cloud Storage destination in Destinations first, or name it with profileId.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.select_gcs_first",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Select a custom uploader destination in Destinations first, or name it with profileId.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.select_custom_uploader_first",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Select a destination first.",
    "occurrence": 1,
    "count": 3,
@@ -11607,6 +11887,22 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.select_all",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Select an SFTP destination in Destinations first, or name it with profileId.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.select_sftp_first",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Select an Uguu destination in Destinations first, or name it with profileId.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.select_uguu_first",
    "qt": {}
   },
   {
@@ -12091,6 +12387,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Storage class is DEFAULT, STANDARD, NEARLINE, COLDLINE, or ARCHIVE.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.storage_class_values",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Storage service",
    "occurrence": 1,
    "count": 2,
@@ -12135,6 +12439,22 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.stored_values",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Storing credentials…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.storing_credentials",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Storing link password…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.storing_link_password",
    "qt": {}
   },
   {
@@ -12307,6 +12627,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Testing upload, link and cleanup…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.testing_upload_link_cleanup",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Tests an upload, its link and cleanup.",
    "occurrence": 1,
    "count": 1,
@@ -12355,6 +12683,22 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "That action is not available right now.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.action_not_available",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "That control isn't shown or can't be used for this destination right now.",
+   "occurrence": 1,
+   "count": 6,
+   "id": "settings.settings_window.control_unavailable",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "That destination can't move further in this direction.",
    "occurrence": 1,
    "count": 1,
@@ -12367,6 +12711,22 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.that_doesnt_look_like_a",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "That isn't the fingerprint Settings offers to trust. Read trustOffered and pass its fingerprint exactly.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.fingerprint_mismatch",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "The destination could not be added.",
+   "occurrence": 1,
+   "count": 5,
+   "id": "settings.settings_window.destination_not_added",
    "qt": {}
   },
   {
@@ -12609,6 +12969,30 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.unhinged_mode",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Unknown Proton destination action.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.unknown_proton_action",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Unknown action.",
+   "occurrence": 1,
+   "count": 2,
+   "id": "settings.settings_window.unknown_action",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Unknown custom uploader action.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.unknown_custom_uploader_action",
    "qt": {}
   },
   {
@@ -12888,6 +13272,14 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Uploads is anonymous or userhash.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.uploads_anonymous_or_userhash",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Uploads to a folder in your Google Drive with optional public share links.",
    "occurrence": 1,
    "count": 1,
@@ -13096,6 +13488,22 @@
   },
   {
    "file": "src/ui/SettingsWindow.cpp",
+   "text": "Wait for destination setup to finish.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.wait_for_setup_finish",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Wait for settings to finish saving.",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.wait_for_saving",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
    "text": "Waiting for confirmation",
    "occurrence": 1,
    "count": 1,
@@ -13108,6 +13516,14 @@
    "occurrence": 1,
    "count": 1,
    "id": "settings.settings_window.waiting_for_setup_save",
+   "qt": {}
+  },
+  {
+   "file": "src/ui/SettingsWindow.cpp",
+   "text": "Waiting for you to sign in to Proton…",
+   "occurrence": 1,
+   "count": 1,
+   "id": "settings.settings_window.waiting_proton_sign_in",
    "qt": {}
   },
   {

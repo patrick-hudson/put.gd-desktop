@@ -7097,3 +7097,193 @@ context = "Error when an S3 destination can't move to Cloudflare R2 yet. reason 
 [settings.settings_window.save_before_showing]
 text = "Save valid destination settings before showing credentials."
 context = "Error when Show credentials is used on unsaved settings."
+
+[settings.settings_window.proton_checked_not_uploaded]
+text = "Account and folder checked · Upload and sharing aren't tested"
+context = "Proton Drive destination: account status after a passed check."
+
+[settings.settings_window.proton_account_configured]
+text = "Account configured"
+context = "Proton Drive destination: account status when the account email isn't known."
+
+[settings.settings_window.proton_not_connected]
+text = "Not connected"
+context = "Proton Drive destination: account status."
+
+[settings.settings_window.reconnect_account]
+text = "Reconnect account…"
+context = "Proton Drive destination: button that signs in again."
+
+[settings.settings_window.connect_proton_drive]
+text = "Connect Proton Drive…"
+context = "Proton Drive destination: button that signs in."
+
+[settings.settings_window.choose_folder_placeholder]
+text = "Choose a folder"
+context = "Proton Drive destination: the folder choice before one is chosen."
+
+[settings.settings_window.resolve_conflict_first]
+text = "Resolve the settings conflict before saving credentials."
+context = "Why credentials can't be saved now."
+
+[settings.settings_window.wait_for_saving]
+text = "Wait for settings to finish saving."
+context = "Why credentials can't be saved now."
+
+[settings.settings_window.finish_valid_edits]
+text = "Finish valid destination edits to continue."
+context = "Why credentials can't be saved now."
+
+[settings.settings_window.wait_for_setup_finish]
+text = "Wait for destination setup to finish."
+context = "Why credentials can't be saved now."
+
+[settings.settings_window.finish_edits_before_connecting]
+text = "Finish valid destination edits before connecting. Changes save automatically."
+context = "Error when a test or sign-in starts on unsaved destination settings."
+
+[settings.settings_window.checking_proton]
+text = "Checking the Proton account and selected folder…"
+context = "Destination test progress for Proton Drive."
+
+[settings.settings_window.connecting_testing_upload]
+text = "Connecting, signing in and testing an upload…"
+context = "Destination test progress for SFTP."
+
+[settings.settings_window.checking_uguu]
+text = "Checking that the server answers as Uguu…"
+context = "Destination test progress for Uguu."
+
+[settings.settings_window.testing_upload_link_cleanup]
+text = "Testing upload, link and cleanup…"
+context = "Destination test progress."
+
+[settings.settings_window.connecting_account]
+text = "Connecting account…"
+context = "Destination setup progress."
+
+[settings.settings_window.storing_credentials]
+text = "Storing credentials…"
+context = "Destination setup progress."
+
+[settings.settings_window.creating_folder]
+text = "Creating folder…"
+context = "Destination setup progress."
+
+[settings.settings_window.storing_link_password]
+text = "Storing link password…"
+context = "Destination setup progress."
+
+[settings.settings_window.connecting_to_proton]
+text = "Connecting to Proton…"
+context = "Proton Drive destination: account status while connecting."
+
+[settings.settings_window.no_destination_has_this_id]
+text = "No destination has this ID."
+context = "Agent error."
+
+[settings.settings_window.select_custom_uploader_first]
+text = "Select a custom uploader destination in Destinations first, or name it with profileId."
+context = "Agent error."
+
+[settings.settings_window.action_not_available]
+text = "That action is not available right now."
+context = "Agent error."
+
+[settings.settings_window.unknown_custom_uploader_action]
+text = "Unknown custom uploader action."
+context = "Agent error."
+
+[settings.settings_window.control_unavailable]
+text = "That control isn't shown or can't be used for this destination right now."
+context = "Agent error."
+
+[settings.settings_window.open_destinations_first]
+text = "Open Destinations before driving it."
+context = "Agent error."
+
+[settings.settings_window.destination_not_added]
+text = "The destination could not be added."
+context = "Agent error."
+
+[settings.settings_window.select_uguu_first]
+text = "Select an Uguu destination in Destinations first, or name it with profileId."
+context = "Agent error."
+
+[settings.settings_window.unknown_action]
+text = "Unknown action."
+context = "Agent error."
+
+[settings.settings_window.select_sftp_first]
+text = "Select an SFTP destination in Destinations first, or name it with profileId."
+context = "Agent error."
+
+[settings.settings_window.fingerprint_mismatch]
+text = "That isn't the fingerprint Settings offers to trust. Read trustOffered and pass its fingerprint exactly."
+context = "Agent error."
+
+[settings.settings_window.select_gcs_first]
+text = "Select a Google Cloud Storage destination in Destinations first, or name it with profileId."
+context = "Agent error."
+
+[settings.settings_window.storage_class_values]
+text = "Storage class is DEFAULT, STANDARD, NEARLINE, COLDLINE, or ARCHIVE."
+context = "Agent error. The values are code and stay as written."
+
+[settings.settings_window.select_catbox_first]
+text = "Select a Catbox or Litterbox destination in Destinations first, or name it with profileId."
+context = "Agent error."
+
+[settings.settings_window.uploads_anonymous_or_userhash]
+text = "Uploads is anonymous or userhash."
+context = "Agent error. anonymous and userhash are values and stay as written."
+
+[settings.settings_window.litterbox_expiry_only]
+text = "Litterbox sets expiry only."
+context = "Agent error."
+
+[settings.settings_window.catbox_uploads_only]
+text = "Catbox sets uploads only."
+context = "Agent error."
+
+[settings.settings_window.unknown_proton_action]
+text = "Unknown Proton destination action."
+context = "Agent error."
+
+[settings.settings_window.select_r2_first]
+text = "Select a Cloudflare R2 destination in Destinations first, or name it with profileId."
+context = "Agent error."
+
+[settings.settings_window.jurisdiction_values]
+text = "Jurisdiction is default, eu or fedramp."
+context = "Agent error. The values are code and stay as written."
+
+[settings.settings_window.waiting_proton_sign_in]
+text = "Waiting for you to sign in to Proton…"
+context = "Proton Drive destination: account status while the browser sign-in is open."
+
+[settings.settings_window.creating_proton_folder]
+text = "Creating the folder in Proton Drive…"
+context = "Proton Drive destination progress."
+
+[settings.settings_window.checking_your_proton]
+text = "Checking your Proton account and folder…"
+context = "Proton Drive destination progress."
+
+[settings.settings_window.loading_proton]
+text = "Loading your Proton account and folders…"
+context = "Proton Drive destination progress."
+
+[settings.settings_window.finish_proton_sign_in]
+text = "Finish signing in to Proton in your browser."
+context = "Proton Drive destination: account status while the browser sign-in is open."
+
+[settings.settings_window.checking_service]
+text = "Checking that %{service} answers…"
+params = {service = "string"}
+context = "Destination test progress for Catbox or Litterbox. service is the host's name."
+
+[settings.settings_window.connection_failed]
+text = "Connection failed: %{reason}"
+params = {reason = "string"}
+context = "Proton Drive destination: account status when connecting failed. reason is the error message."
