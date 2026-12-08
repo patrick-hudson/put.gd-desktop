@@ -536,9 +536,13 @@ process per request ([imgur.md](../user/imgur.md)).
   Chromium-family Flatpak, so it uses the same DevTools pipe as a native one and opens no port.
   A Flatpak is reported (`detectBrowsers`) and saved by its launcher, and a chosen launcher is
   accepted only for those six.
-- **Ending a browser.** The worker asks the browser to close and waits 1.5 s for it, then sends
-  its process group SIGTERM, waits up to 2 s, and sends SIGKILL. A guardian process that the
-  worker tells when it has done this does the same if the worker dies first. A Flatpak Chromium
+- **Ending a browser.** The browser runs in its guardian's process group: the worker forks the
+  guardian first, as the group's leader, and the browser joins that group before it runs. A
+  group's number can't be handed out again while any process is in it, so the guardian's
+  signals reach only the browser's processes. The worker asks the browser to close and waits
+  1.5 s for it, then sends the group SIGTERM, waits up to 2 s, and sends SIGKILL, which ends the
+  guardian too. If the worker dies first, the guardian (its pipe closed without the worker's
+  "done" byte) sends SIGTERM to its group, waits 2 s, then sends SIGKILL. A Flatpak Chromium
   gets no SIGKILL parent-death signal: its first process is bwrap, and a hard kill there would
   leave the sandbox its zygote got from the Flatpak portal running. When the worker dies, the
   pipe closes and the browser closes itself. A tab the worker opens (Vivaldi starts with no page)
