@@ -276,8 +276,8 @@ bucket type and the key's allowed capabilities. The resident gives it, on stdin 
 the next worker for the same profile, credential reference, key, API address and bucket, which
 then skips `b2_authorize_account` and `b2_list_buckets`. It is reused for at most 12 hours (a B2
 token lasts 24, and a worker tries to authorize again when B2 says its token expired); an older one
-stays in memory, unused, until a later request replaces it, put.gd clears all of them on storing a
-33rd key and bucket, or put.gd quits. A worker request that
+stays in memory, unused, until a later request replaces it, put.gd clears the cache before storing
+an authorization when it already holds 32 entries, or put.gd quits. A worker request that
 fails drops it, and **Test upload and link** always authorizes afresh. It is never written to
 History, a journal, the log, diagnostics or disk.
 
