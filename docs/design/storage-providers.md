@@ -147,7 +147,7 @@ Per provider:
 | Proton Drive | "Proton Drive already encrypts files end to end." | False |
 | Catbox, Litterbox | "Catbox serves HTML files as plain text, so an encrypted page can't open there." (or Litterbox) | False |
 
-A non-empty `encryptUnavailable` also hides the ways to ask for encryption (#2145): Settings'
+A non-empty `encryptUnavailable` also hides the ways to ask for encryption (#2145): a destination page's
 **Encrypted links** card (`EncryptedLinksPanel` reads each type's `encryptUnavailable` from the
 `capabilities` the resident reports, `diagnostics.capabilities.providers`, and names the known
 types itself only before that report arrives; SFTP's answer depends on its Link address), the editor's and recording review's **Encrypt** toggle and the tray's **Capture

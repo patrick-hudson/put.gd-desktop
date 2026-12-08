@@ -183,5 +183,5 @@ sign-in; its job's `event.url` is the page, and `setup.cancel` (`cancel_setup_jo
 `setup.signOut` (`sign_out_destination`) tries to revoke the app password and forgets it, and
 `setup.createFolder` (`create_destination_folder`) makes a missing folder. `putgd-cli` and the
 MCP helper never carry a password: agents sign in through Login Flow v2, and an app password made
-by hand is typed into Settings. See [cli.md](../automation/cli.md), [mcp.md](../automation/mcp.md) and the settings in
+by hand is typed on the destination's page in Destinations. See [cli.md](../automation/cli.md), [mcp.md](../automation/mcp.md) and the settings in
 [configuration.md](../design/configuration.md).

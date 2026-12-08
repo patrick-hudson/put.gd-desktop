@@ -519,7 +519,7 @@ while SSH key holds a path, so a destination without one is saved as before #189
 null already saved is kept as null); a key file
 ssh can't use yet still saves, with its problem shown beside the field. The check fingerprint below covers every field,
 so trusting a key, like any other change, makes an earlier test stale. A new SFTP destination
-has credentials `{"mode":"session","reference":null}`; switching it to the keychain in Settings fills an empty Reference field with
+has credentials `{"mode":"session","reference":null}`; switching it to the keychain in Destinations fills an empty Reference field with
 `putgd/<profile id>`, and if Reference is still empty when it is saved in keychain mode, Settings
 uses `putgd/sftp/<profile id>`. A keychain-mode destination without a reference is refused (`config_invalid`). Validation performs no network, process or secret-store IO. See
 [SFTP](../user/sftp.md).

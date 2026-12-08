@@ -11,8 +11,8 @@ the items, puts them in order, adds a caption to any of them and an optional tit
 one page that shows them all, in that order, with their captions. The link is plain or encrypted, like
 any other upload. The page is put.gd's own recipient viewer
 ([encrypted links](encrypted-links.md#the-viewer-page)), so there is still no put.gd server and no
-account. A titled, captioned album is also a step guide ("1. Open Settings", "2. Choose
-Destinations", …).
+account. A titled, captioned album is also a step guide ("1. Open Destinations", "2. Choose
+your bucket", …).
 
 **Naming.** People see the feature as an **album** everywhere: the action bar, the tray, History, the
 **Album** window, notifications, resident messages and the CLI and MCP help prose. The draft is the
