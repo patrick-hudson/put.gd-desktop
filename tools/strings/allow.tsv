@@ -1,3 +1,141 @@
 # Prose literals that stay outside the catalog (src/strings/en/), checked by tests/ci/test_strings.py.
 # One per line: path<TAB>sha1 of the literal's text<TAB>why it stays. An entry that matches no
 # literal any more fails the check, so delete it with the literal.
+# storage: protocol text, identifiers and text matched in external output (tools/strings/plans/storage.json marks each literal)
+src/storage/b2/B2WorkerMain.cpp	3eff1dd36111d056ef224cb39f6d07c7ebacc05c	HTTP Authorization scheme, protocol text
+src/storage/b2/B2WorkerMain.cpp	0954ee171b57d8662ab3474947051fb6fb9a60f3	content of the test file uploaded to the server, never shown as text
+src/storage/catbox/CatboxWorkerMain.cpp	89192e0aa9c719ef4b4fd9dbeb251b86e13d56d5	HTTP header or multipart body text sent to the server
+src/storage/catbox/CatboxWorkerMain.cpp	3a6e271f322a6b8100474e70953242bf302a842d	HTTP header or multipart body text sent to the server
+src/storage/catbox/CatboxWorkerMain.cpp	ea4d304be72c39fa726ac41370433fa91ad93db7	HTTP header or multipart body text sent to the server
+src/storage/catbox/CatboxWorkerMain.cpp	44ca3b49f3d3da88867afc52bb6402c2063fa103	HTTP header or multipart body text sent to the server
+src/storage/catbox/CatboxWorkerMain.cpp	d3a845f9ef4367b9fe08dd8a3ee34fddfd16ec33	matches the server's own reply text
+src/storage/dav/DavWorkerMain.cpp	e94b2e94450480e957d25102a0c188ccb427c838	shell command the user runs; it reaches the message as a code parameter
+src/storage/dav/DavWorkerMain.cpp	f54f70b8f325916075e675251f80cc3e455a13b1	shell command the user runs; it reaches the message as a code parameter
+src/storage/dav/DavWorkerMain.cpp	082a8ce619a2d29c3089b87bfce008bb43dcdcb2	shell command the user runs; it reaches the message as a code parameter
+src/storage/dav/DavWorkerMain.cpp	38743fd579a4b56a673f7bcdb665810575406303	shell command the user runs; it reaches the message as a code parameter
+src/storage/dav/DavWorkerMain.cpp	3eff1dd36111d056ef224cb39f6d07c7ebacc05c	HTTP Authorization scheme, protocol text
+src/storage/dav/DavWorkerMain.cpp	6469ac84a89748bb67b923c833ed0c778a17aea3	HTTP header name looked up in a reply
+src/storage/dav/DavWorkerMain.cpp	ae0cd81ae79214f4f4a7144a12f235725dcd4c0e	WebDAV PROPFIND request body
+src/storage/dav/DavWorkerMain.cpp	e3470f2c2171fd87183817f0d18574de05b61b00	HTTP header or multipart body text sent to the server
+src/storage/dav/DavWorkerMain.cpp	92e200311a56800b3e475bf2d2442724535e87bf	HTTP header name looked up in a reply
+src/storage/dav/DavWorkerMain.cpp	e01fc3a1bb9962b29e9f984d1fd7d2136a31cd09	HTTP header name looked up in a reply
+src/storage/dav/DavWorkerMain.cpp	dcc7f85aa33c7321914a773afbfde9476b653757	HTTP header name looked up in a reply
+src/storage/dav/DavWorkerMain.cpp	574b28206787f2910f33def82a4ab4a7d8255154	matches the server's own reply text
+src/storage/dav/DavWorkerMain.cpp	631c8fc8a680a829fc75612eabd1724d3f4908d2	User-Agent product token
+src/storage/dav/DavWorkerMain.cpp	0954ee171b57d8662ab3474947051fb6fb9a60f3	content of the test file uploaded to the server, never shown as text
+src/storage/dav/DavWorkerMain.cpp	933eef63153662663fe810015e51e88f4c38b506	HTTP header name looked up in a reply
+src/storage/dropbox/DropboxWorkerMain.cpp	8311e512db942854a285b1091e2b455d2fe427a8	HTTP Authorization scheme, protocol text
+src/storage/dropbox/DropboxWorkerMain.cpp	0395c08c536663260e9bd2891629967c8b3a10b4	HTTP header or multipart body text sent to the server
+src/storage/dropbox/DropboxWorkerMain.cpp	8545b41e5cf30701f86a60b35735d49f08d00bf9	HTTP header or multipart body text sent to the server
+src/storage/dropbox/DropboxWorkerMain.cpp	5a94888f2bdbc257997709203f000c492871b41e	HTTP header or multipart body text sent to the server
+src/storage/dropbox/DropboxWorkerMain.cpp	e6ecf247b935342679878458119363f1999e7f90	HTTP header or multipart body text sent to the server
+src/storage/dropbox/DropboxWorkerMain.cpp	f202c158d2f718de94aa9325e604f5d099b511dd	HTTP header or multipart body text sent to the server
+src/storage/dropbox/DropboxWorkerMain.cpp	b8fb350752c5efbc10f75a75ed4b7e0deb09bf75	HTTP header or multipart body text sent to the server
+src/storage/dropbox/DropboxWorkerMain.cpp	cf278a30afa195a68cb86470fa53e8dfb3b98030	HTTP reason phrase in the status line
+src/storage/dropbox/DropboxWorkerMain.cpp	10588307553e766ab3c7d328d948dc6754893cef	HTTP reason phrase in the status line
+src/storage/dropbox/DropboxWorkerMain.cpp	50624c2bae8fe1a6da065ab4bca1c96822ae1820	HTTP reason phrase in the status line
+src/storage/dropbox/DropboxWorkerMain.cpp	d205cbd6783332a212c5ae92d73c77178c2d2f28	HTTP reason phrase in the status line
+src/storage/dropbox/DropboxWorkerMain.cpp	2010568cd1e73649fe56107ed9c77fe48d1905d4	content of the test file uploaded to the server, never shown as text
+src/storage/gcs/GcsCommon.cpp	4e23b8a4a0ec90dfbfeb74973bb3a1794c69a3a1	PEM envelope label
+src/storage/gcs/GcsCommon.cpp	d65d45369e8aef106a8ca1c3bad151ad24163494	PEM envelope label
+src/storage/gcs/GcsWorkerMain.cpp	8311e512db942854a285b1091e2b455d2fe427a8	HTTP Authorization scheme, protocol text
+src/storage/gcs/GcsWorkerMain.cpp	a4e72d0987b1bb46d5f9272719838079109e9590	matches the server's own reply text
+src/storage/gcs/GcsWorkerMain.cpp	2c7e33e287de102d8d0bc330f885131ce9e970db	HTTP header or multipart body text sent to the server
+src/storage/gcs/GcsWorkerMain.cpp	7123e98b8585d0c7795edf145566977ac49b2e3a	HTTP header or multipart body text sent to the server
+src/storage/gcs/GcsWorkerMain.cpp	894a093abd4f1c8f94116b8edfa18370e4d476b5	HTTP header or multipart body text sent to the server
+src/storage/gcs/GcsWorkerMain.cpp	6780dc22ed6f9b1eb14f013b34506722bb15cd2a	HTTP header or multipart body text sent to the server
+src/storage/gcs/GcsWorkerMain.cpp	5f813668f1c3d73523dda5b3593f4d9dee486397	HTTP header or multipart body text sent to the server
+src/storage/gcs/GcsWorkerMain.cpp	c3a16f04cf9883461d8d69d96fcca26da332871d	HTTP header or multipart body text sent to the server
+src/storage/gcs/GcsWorkerMain.cpp	0954ee171b57d8662ab3474947051fb6fb9a60f3	content of the test file uploaded to the server, never shown as text
+src/storage/gdrive/GDriveWorkerMain.cpp	8311e512db942854a285b1091e2b455d2fe427a8	HTTP Authorization scheme, protocol text
+src/storage/gdrive/GDriveWorkerMain.cpp	58acb8b5e68595a623caa7c360f3bd51bf3044f6	Google Drive API query
+src/storage/gdrive/GDriveWorkerMain.cpp	58dc2bc25e1c29b2aedb49166c41660658de4f4a	Google Drive API query
+src/storage/gdrive/GDriveWorkerMain.cpp	0395c08c536663260e9bd2891629967c8b3a10b4	HTTP header or multipart body text sent to the server
+src/storage/gdrive/GDriveWorkerMain.cpp	8545b41e5cf30701f86a60b35735d49f08d00bf9	HTTP header or multipart body text sent to the server
+src/storage/gdrive/GDriveWorkerMain.cpp	5a94888f2bdbc257997709203f000c492871b41e	HTTP header or multipart body text sent to the server
+src/storage/gdrive/GDriveWorkerMain.cpp	e6ecf247b935342679878458119363f1999e7f90	HTTP header or multipart body text sent to the server
+src/storage/gdrive/GDriveWorkerMain.cpp	f202c158d2f718de94aa9325e604f5d099b511dd	HTTP header or multipart body text sent to the server
+src/storage/gdrive/GDriveWorkerMain.cpp	b8fb350752c5efbc10f75a75ed4b7e0deb09bf75	HTTP header or multipart body text sent to the server
+src/storage/gdrive/GDriveWorkerMain.cpp	cf278a30afa195a68cb86470fa53e8dfb3b98030	HTTP reason phrase in the status line
+src/storage/gdrive/GDriveWorkerMain.cpp	10588307553e766ab3c7d328d948dc6754893cef	HTTP reason phrase in the status line
+src/storage/gdrive/GDriveWorkerMain.cpp	50624c2bae8fe1a6da065ab4bca1c96822ae1820	HTTP reason phrase in the status line
+src/storage/gdrive/GDriveWorkerMain.cpp	d205cbd6783332a212c5ae92d73c77178c2d2f28	HTTP reason phrase in the status line
+src/storage/gdrive/GDriveWorkerMain.cpp	5f813668f1c3d73523dda5b3593f4d9dee486397	HTTP header or multipart body text sent to the server
+src/storage/gdrive/GDriveWorkerMain.cpp	023d85d3840ca7265a36960212bd897105a2c6af	HTTP header or multipart body text sent to the server
+src/storage/gdrive/GDriveWorkerMain.cpp	894a093abd4f1c8f94116b8edfa18370e4d476b5	HTTP header or multipart body text sent to the server
+src/storage/gdrive/GDriveWorkerMain.cpp	6780dc22ed6f9b1eb14f013b34506722bb15cd2a	HTTP header or multipart body text sent to the server
+src/storage/gdrive/GDriveWorkerMain.cpp	5f8494d0057436a21ab719241b32fb94128e3f2d	content of the test file uploaded to the server, never shown as text
+src/storage/gdrive/GDriveWorkerMain.cpp	2c7e33e287de102d8d0bc330f885131ce9e970db	HTTP header or multipart body text sent to the server
+src/storage/gdrive/GDriveWorkerMain.cpp	ca976e6fee888cad0fce6287ff07a3575f59f875	HTTP header or multipart body text sent to the server
+src/storage/http/HttpCommon.cpp	2da600bf9404843107a9531694f654e5662959e0	ShareX .sxcu field name
+src/storage/http/HttpCommon.cpp	709a23220f2c3d64d1e1d6d18c4d5280f8d82fca	ShareX .sxcu field name
+src/storage/http/HttpWorkerMain.cpp	6469ac84a89748bb67b923c833ed0c778a17aea3	HTTP header name looked up in a reply
+src/storage/http/HttpWorkerMain.cpp	89192e0aa9c719ef4b4fd9dbeb251b86e13d56d5	HTTP header or multipart body text sent to the server
+src/storage/http/HttpWorkerMain.cpp	3a6e271f322a6b8100474e70953242bf302a842d	HTTP header or multipart body text sent to the server
+src/storage/http/HttpWorkerMain.cpp	ea4d304be72c39fa726ac41370433fa91ad93db7	HTTP header or multipart body text sent to the server
+src/storage/http/HttpWorkerMain.cpp	44ca3b49f3d3da88867afc52bb6402c2063fa103	HTTP header or multipart body text sent to the server
+src/storage/http/HttpWorkerMain.cpp	933eef63153662663fe810015e51e88f4c38b506	HTTP header name looked up in a reply
+src/storage/http/HttpWorkerMain.cpp	0954ee171b57d8662ab3474947051fb6fb9a60f3	content of the test file uploaded to the server, never shown as text
+src/storage/imgur/ImgurBrowser.cpp	cc060ce01fdd4340f9b4b9f0cc5e70a857a4e720	JavaScript run in the browser
+src/storage/imgur/ImgurBrowser.cpp	211449a940b37a018434f9f1b4dd630f757c92aa	JavaScript run in the browser
+src/storage/imgur/ImgurBrowser.cpp	f2b3e8b5972e2b91a12b1d5cde503a5eca0871bf	WebSocket handshake request text
+src/storage/imgur/ImgurBrowser.cpp	268338fa0a898908ffca271f10d4698d04bf845d	WebSocket handshake request text
+src/storage/imgur/ImgurBrowser.cpp	b66b556193eddbc93d046ac664f60d521866fd03	WebSocket handshake request text
+src/storage/imgur/ImgurBrowser.cpp	e1bb63c91eb940c5fc19b341a9a4ea56f0150adb	matches the server's own reply text
+src/storage/imgur/ImgurBrowser.cpp	af6321ca7a8b8d025769a1d8bc508d6c21f44e08	WebDriver BiDi error kind, compared and sent only as a detail
+src/storage/imgur/ImgurBrowser.cpp	7ce1cc67f13f7251d8d598a9ae9ffe68ecf9d18e	WebDriver BiDi error kind, compared and sent only as a detail
+src/storage/imgur/ImgurBrowser.cpp	d84f3af720ccfb2ff9bea41800a0cf448fa3e38c	WebDriver BiDi error kind, compared and sent only as a detail
+src/storage/imgur/ImgurBrowser.cpp	fd578a25ab78bcf42f462a44dfed031bf3890950	WebDriver BiDi error kind, compared and sent only as a detail
+src/storage/imgur/ImgurBrowser.cpp	64d75f2a513cc83d3c65b65cecddf456de5b8f74	WebDriver BiDi error kind, compared and sent only as a detail
+src/storage/imgur/ImgurBrowser.cpp	afc635b31dc9269cce05803854f58ea54201163f	WebDriver BiDi error kind, compared and sent only as a detail
+src/storage/imgur/ImgurBrowser.cpp	1172d4d0a80c0c9c0269519142fb91903180d3b2	WebDriver BiDi error kind, compared and sent only as a detail
+src/storage/imgur/ImgurBrowser.cpp	384e9c262798bcedd466fea25929995c8f16d65c	WebDriver BiDi error kind, compared and sent only as a detail
+src/storage/imgur/ImgurBrowser.cpp	22369f254374c9808ed5e592cf1d3184982fdf27	WebDriver BiDi error kind, compared and sent only as a detail
+src/storage/imgur/ImgurBrowser.cpp	7c918919ac0b6fa1e8762c92e2a52a05d9c76536	WebDriver BiDi error kind, compared and sent only as a detail
+src/storage/imgur/ImgurBrowser.cpp	bab0d8bd992c63a32ca4b48b850e6adeaadddc1d	WebDriver BiDi error kind, compared and sent only as a detail
+src/storage/imgur/ImgurBrowser.cpp	98d6765b38b9a45cbad94fbe388adc7ab2036661	WebDriver BiDi error kind, compared and sent only as a detail
+src/storage/imgur/ImgurBrowser.cpp	b0bdf2a3412327bb93fab21bf135ed503bcbceb4	desktop entry and mimeapps.list group or type name
+src/storage/imgur/ImgurBrowser.cpp	b291beb8793f4f3308c463951165dad483715a6c	desktop entry and mimeapps.list group or type name
+src/storage/imgur/ImgurBrowser.cpp	104e4c1a78bfad2c4fce7219638cb0187a2ed0ab	desktop entry and mimeapps.list group or type name
+src/storage/imgur/ImgurBrowser.cpp	39183908490d46f678938c005a0b460f23f2be8f	Firefox prefs.js content
+src/storage/imgur/ImgurWorkerMain.cpp	08820fbc5969361f748e1fada203a687f7fc2568	matches the server's own reply text
+src/storage/imgur/ImgurWorkerMain.cpp	1fe96bec1ba930f1ab6bcdc6eb92b6aaf6a5dedf	matches the server's own reply text
+src/storage/imgur/ImgurWorkerMain.cpp	61fa85c8dc97094231297456d47306151c5dfaa9	matches the server's own reply text
+src/storage/imgur/ImgurWorkerMain.cpp	90a8a6e1258abd0b2485d7ed9916a18d494574b0	JavaScript run in the browser
+src/storage/imgur/ImgurWorkerMain.cpp	6cf80b097bbde813f6ea960498bed814b99b1056	JavaScript run in the browser
+src/storage/imgur/ImgurWorkerMain.cpp	7f861bdb5a1bb0acb76b1fcd449d8f845c63bdab	PNG file signature bytes
+src/storage/s3/S3Driver.cpp	963bf2861235969eb5db5bbb2d9cedf8957dc533	matches the server's own reply text
+src/storage/s3/S3Driver.cpp	77842e9f0b8f89ede87f91091691ed65a8f78fb4	matches the server's own reply text
+src/storage/s3/S3Driver.cpp	49767b774dd46f4108311e40e8102e0481378254	matches the server's own reply text
+src/storage/s3/S3Driver.cpp	6443277374579ea15de61c1fc4a1cef760d4138e	matches the server's own reply text
+src/storage/s3/S3Driver.cpp	390c481a740bb1c12c57f33dc5263ced2ab11796	AWS SDK error field or classification name, an identifier
+src/storage/s3/S3Driver.cpp	adac69379a626c2436948a4ef1792c7d719ef929	AWS SDK error field or classification name, an identifier
+src/storage/s3/S3Driver.cpp	68f4145fee7dde76afceb910165924ad14cf0d00	AWS SDK error field or classification name, an identifier
+src/storage/s3/S3Driver.cpp	456c4f9e1f1471b377e887bd592b743e014ce7db	matches the server's own reply text
+src/storage/s3/S3Driver.cpp	4a58b90407eee7ffa96fbf0cd7631c439b43ae38	content of the test file uploaded to the server, never shown as text
+src/storage/s3/S3SdkContext.cpp	3f8407261f036d34968c9697c021d06e398bd310	std::logic_error text for developers
+src/storage/s3/S3WorkerProtocol.cpp	390c481a740bb1c12c57f33dc5263ced2ab11796	AWS SDK error field or classification name, an identifier
+src/storage/s3/SdkRuntime.cpp	ef05955066aa863b7dd9355ab4f6c582dc4a68d2	std::logic_error text for developers
+src/storage/s3/SdkRuntime.cpp	b15c4b1303bedfbec9d5bf67663af34c4088fda5	std::logic_error text for developers
+src/storage/s3/TlsCompatibility.cpp	ae9629f4ebb82c6331c0809fa9a0e54b00e578e6	OpenSSL configuration command name
+src/storage/s3/TlsCompatibility.cpp	07c83b93abf0b3e27a0cdff87660d5bd4d44c60e	OpenSSL configuration command name
+src/storage/sftp/SftpCommon.cpp	76e9c15bf0514eaf617e4a7ca8bf1b52af692832	regular expression over external text
+src/storage/sftp/SftpCommon.cpp	28468e1a12e3f8cd1666ab1f9cc28116f3ff3858	matches the prompt text ssh prints
+src/storage/sftp/SftpCommon.cpp	ee68ac53ce94b85c1e9822dd2984223754d7aae4	matches the prompt text ssh prints
+src/storage/sftp/SftpSsh.cpp	9c26d623a3b08e0fa88fcfe3b9ae79e3cbf4afa6	matches text ssh prints
+src/storage/sftp/SftpSsh.cpp	df1c5ab5558031075e77e0a4633a65ddd1975f5c	matches text ssh prints
+src/storage/sftp/SftpSsh.cpp	58cb2e40fca165d733a3365351c165ffcd4d2672	matches text ssh prints
+src/storage/sftp/SftpSsh.cpp	403588ac969f393040f0e770ebfeecee5b0201ef	matches text ssh prints
+src/storage/sftp/SftpSsh.cpp	96f7e671b1e48da4a2700769f8225126847b97cf	matches text ssh prints
+src/storage/sftp/SftpSsh.cpp	d6f1732cfb943ae6cc1b669eafde3292646023e3	matches text ssh prints
+src/storage/sftp/SftpSsh.cpp	e81f8fb8832fb8bdb7f6d17e10ebc362051ae8c8	regular expression over external text
+src/storage/sftp/SftpSsh.cpp	d016004473e0e58d7682856755147e33256bb813	matches text ssh prints
+src/storage/sftp/SftpSsh.cpp	cd1f636af0897b2aea3aebb96054c0378864d7d1	matches text ssh prints
+src/storage/sftp/SftpSsh.cpp	29652c58493a3a7e2ced046eddf466b03f1276de	matches text ssh prints
+src/storage/sftp/SftpWorkerMain.cpp	a4c66f4252e805734bad55fb31a4d88ce504e1e4	content of the test file uploaded to the server, never shown as text
+src/storage/uguu/UguuCommon.cpp	f5587ceeb1f87eae82b846605e611f4087139e7e	matches the server's own reply text
+src/storage/uguu/UguuWorkerMain.cpp	89192e0aa9c719ef4b4fd9dbeb251b86e13d56d5	HTTP header or multipart body text sent to the server
+src/storage/uguu/UguuWorkerMain.cpp	3a6e271f322a6b8100474e70953242bf302a842d	HTTP header or multipart body text sent to the server
+src/storage/uguu/UguuWorkerMain.cpp	ea4d304be72c39fa726ac41370433fa91ad93db7	HTTP header or multipart body text sent to the server
+src/storage/uguu/UguuWorkerMain.cpp	44ca3b49f3d3da88867afc52bb6402c2063fa103	HTTP header or multipart body text sent to the server
+src/storage/uguu/UguuWorkerMain.cpp	d08e55f59ddd08ee5960af55a15a76a77842fc57	matches the server's own reply text

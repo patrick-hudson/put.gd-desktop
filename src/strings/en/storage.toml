@@ -3,155 +3,155 @@
 
 [storage.exchange.start_s3_temporary]
 text = "Couldn't start S3 support right now. Try again."
-context = "Message text from src/storage/worker/ProviderExchange.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.start_helper_temporary]
 text = "put.gd couldn't start its upload helper right now. Try again."
-context = "Message text from src/storage/worker/ProviderExchange.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.start_s3_unclear]
 text = "Couldn't start S3 support. Try again, or reinstall put.gd if it keeps failing."
-context = "Message text from src/storage/worker/ProviderExchange.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.start_helper_unclear]
 text = "put.gd couldn't start its upload helper. Try again, or reinstall put.gd if it keeps failing."
-context = "Message text from src/storage/worker/ProviderExchange.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.stalled_retry]
 text = "The %{helper} helper stopped responding. Try again."
 params = {helper = "string"}
-context = "Message text from src/storage/worker/ProviderExchange.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.exited_retry]
 text = "The %{helper} helper exited without confirming the result. Try again."
 params = {helper = "string"}
-context = "Message text from src/storage/worker/ProviderExchange.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.quit_retry]
 text = "put.gd quit while the %{helper} helper was running. Try again."
 params = {helper = "string"}
-context = "Message text from src/storage/worker/ProviderExchange.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.stalled_remove_bucket]
 text = "The %{helper} helper stopped responding, so the file may already be deleted. Check the bucket before you retry the deletion."
 params = {helper = "string"}
-context = "Message text from src/storage/worker/ProviderExchange.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.stalled_change_bucket]
 text = "The %{helper} helper stopped responding, so the request may already have taken effect. Check the bucket before trying again."
 params = {helper = "string"}
-context = "Message text from src/storage/worker/ProviderExchange.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.stalled_remove_server]
 text = "The %{helper} helper stopped responding, so the file may already be deleted. Check the server before you retry the deletion."
 params = {helper = "string"}
-context = "Message text from src/storage/worker/ProviderExchange.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.stalled_change_server]
 text = "The %{helper} helper stopped responding, so the request may already have taken effect. Check the server before trying again."
 params = {helper = "string"}
-context = "Message text from src/storage/worker/ProviderExchange.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.stalled_remove_service]
 text = "The %{helper} helper stopped responding, so the file may already be deleted. Check %{service} before you retry the deletion."
 params = {helper = "string", service = "string"}
-context = "Message text from src/storage/worker/ProviderExchange.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.stalled_change_service]
 text = "The %{helper} helper stopped responding, so the request may already have taken effect. Check %{service} before trying again."
 params = {helper = "string", service = "string"}
-context = "Message text from src/storage/worker/ProviderExchange.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.exited_remove_bucket]
 text = "The %{helper} helper exited without confirming the result, so the file may already be deleted. Check the bucket before you retry the deletion."
 params = {helper = "string"}
-context = "Message text from src/storage/worker/ProviderExchange.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.exited_change_bucket]
 text = "The %{helper} helper exited without confirming the result, so the request may already have taken effect. Check the bucket before trying again."
 params = {helper = "string"}
-context = "Message text from src/storage/worker/ProviderExchange.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.exited_remove_server]
 text = "The %{helper} helper exited without confirming the result, so the file may already be deleted. Check the server before you retry the deletion."
 params = {helper = "string"}
-context = "Message text from src/storage/worker/ProviderExchange.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.exited_change_server]
 text = "The %{helper} helper exited without confirming the result, so the request may already have taken effect. Check the server before trying again."
 params = {helper = "string"}
-context = "Message text from src/storage/worker/ProviderExchange.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.exited_remove_service]
 text = "The %{helper} helper exited without confirming the result, so the file may already be deleted. Check %{service} before you retry the deletion."
 params = {helper = "string", service = "string"}
-context = "Message text from src/storage/worker/ProviderExchange.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.exited_change_service]
 text = "The %{helper} helper exited without confirming the result, so the request may already have taken effect. Check %{service} before trying again."
 params = {helper = "string", service = "string"}
-context = "Message text from src/storage/worker/ProviderExchange.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.quit_remove]
 text = "put.gd quit while the %{helper} helper was running, so the file may already be deleted. Check the server before you retry the deletion."
 params = {helper = "string"}
-context = "Message text from src/storage/worker/ProviderExchange.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.quit_change]
 text = "put.gd quit while the %{helper} helper was running, so the request may already have taken effect. Check the server before trying again."
 params = {helper = "string"}
-context = "Message text from src/storage/worker/ProviderExchange.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.didnt_accept]
 text = "The %{helper} helper didn't accept the request. Try again."
 params = {helper = "string"}
-context = "Message text from src/storage/worker/ProviderExchange.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.invalid_progress]
 text = "Invalid upload progress from the %{helper} helper"
 params = {helper = "string"}
-context = "Message text from src/storage/worker/ProviderExchange.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.unexpected_checkpoint]
 text = "Unexpected checkpoint from the %{helper} helper"
 params = {helper = "string"}
-context = "Message text from src/storage/worker/ProviderExchange.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.invalid_final_reply]
 text = "The %{helper} helper returned an invalid final reply."
 params = {helper = "string"}
-context = "Message text from src/storage/worker/ProviderExchange.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.too_much_output]
 text = "%{helper} helper sent too much output, so put.gd stopped it."
 params = {helper = "string"}
-context = "Message text from src/storage/worker/ProviderExchange.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.unreadable_reply]
 text = "The %{helper} helper returned an unreadable reply."
 params = {helper = "string"}
-context = "Message text from src/storage/worker/ProviderExchange.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.quit_upload]
 text = "put.gd quit while the %{helper} helper was running, so the file may already be on the server. Check the server or select Retry upload."
 params = {helper = "string"}
-context = "Message text from src/storage/worker/ProviderExchange.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.common.couldnt_save_progress_request]
 text = "Couldn't save progress for this request."
-context = "Message text from src/storage/worker/WorkerStdio.cpp."
+context = "Message text shared by several storage files (first: src/storage/worker/WorkerStdio.cpp)."
 
 [storage.common.couldnt_save_progress_request_in]
 text = "Couldn't save progress for this request in time. Try again."
-context = "Message text from src/storage/worker/WorkerStdio.cpp."
+context = "Message text shared by several storage files (first: src/storage/worker/WorkerStdio.cpp)."
 
 [storage.common.invalid_worker_request]
 text = "Invalid worker request"
-context = "Message text from src/storage/worker/WorkerStdio.cpp."
+context = "Message text shared by several storage files (first: src/storage/worker/WorkerStdio.cpp)."
 
 [storage.common.request_was_cancelled]
 text = "Request was cancelled."
-context = "Message text from src/storage/worker/WorkerStdio.cpp."
+context = "Message text shared by several storage files (first: src/storage/worker/WorkerStdio.cpp)."
 
 [storage.b2_common.settings_fields]
 text = "Invalid Backblaze B2 settings: missing or unsupported fields"
@@ -188,82 +188,82 @@ context = "Message text from src/storage/b2/B2Common.cpp."
 [storage.brand.backblaze_b2]
 text = "Backblaze B2"
 translate = false
-context = "Message text from src/storage/b2/B2Provider.cpp."
+context = "A storage service's name, inside messages about its helper. A brand, never translated."
 
 [storage.exchange.start_installation]
 text = "Couldn't start the %{helper} helper. Reinstall put.gd."
 params = {helper = "string"}
-context = "Message text from src/storage/b2/B2Provider.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.stalled_upload_bucket]
 text = "The %{helper} helper stopped responding, so the file may already be uploaded. Select Retry upload to check before sending again."
 params = {helper = "string"}
-context = "Message text from src/storage/b2/B2Provider.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.exited_upload_bucket]
 text = "The %{helper} helper exited without confirming the result, so the file may already be uploaded. Select Retry upload to check before sending again."
 params = {helper = "string"}
-context = "Message text from src/storage/b2/B2Provider.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.brand.google_cloud_storage]
 text = "Google Cloud Storage"
 translate = false
-context = "Message text from src/storage/gcs/GcsProvider.cpp."
+context = "A storage service's name, inside messages about its helper. A brand, never translated."
 
 [storage.exchange.stalled_upload_second_copy]
 text = "The %{service} helper stopped responding, so the file may already be on %{service}. Check your links, or select Retry upload (this may upload a second copy)."
 params = {service = "string"}
-context = "Message text from src/storage/catbox/CatboxProvider.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.exited_upload_second_copy]
 text = "The %{service} helper exited without confirming the result, so the file may already be on %{service}. Check your links, or select Retry upload (this may upload a second copy)."
 params = {service = "string"}
-context = "Message text from src/storage/catbox/CatboxProvider.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.stalled_upload_server]
 text = "The %{helper} helper stopped responding, so the file may already be on the server. Select Retry upload to check before sending again."
 params = {helper = "string"}
-context = "Message text from src/storage/dav/DavProvider.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.exited_upload_server]
 text = "The %{helper} helper exited without confirming the result, so the file may already be on the server. Select Retry upload to check before sending again."
 params = {helper = "string"}
-context = "Message text from src/storage/dav/DavProvider.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.brand.dropbox]
 text = "Dropbox"
 translate = false
-context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+context = "A storage service's name, inside messages about its helper. A brand, never translated."
 
 [storage.exchange.stalled_upload_in_service]
 text = "The %{service} helper stopped responding, so the file may already be in %{service}. Select Retry upload to check before sending again."
 params = {service = "string"}
-context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.exited_upload_in_service]
 text = "The %{service} helper exited without confirming the result, so the file may already be in %{service}. Select Retry upload to check before sending again."
 params = {service = "string"}
-context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.brand.google_drive]
 text = "Google Drive"
 translate = false
-context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+context = "A storage service's name, inside messages about its helper. A brand, never translated."
 
 [storage.exchange.stalled_upload_image]
 text = "The %{service} helper stopped responding, so the image may already be on %{service}. Check your links, or select Retry upload (this may upload a second copy)."
 params = {service = "string"}
-context = "Message text from src/storage/imgur/ImgurProvider.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.exchange.exited_upload_image]
 text = "The %{service} helper exited without confirming the result, so the image may already be on %{service}. Check your links, or select Retry upload (this may upload a second copy)."
 params = {service = "string"}
-context = "Message text from src/storage/imgur/ImgurProvider.cpp."
+context = "Error.message when a storage helper did not start, answer or confirm a request (src/storage/worker/ProviderExchange.cpp and each provider's exchange policy). helper and service name the storage service."
 
 [storage.brand.uguu]
 text = "Uguu"
 translate = false
-context = "Message text from src/storage/uguu/UguuProvider.cpp."
+context = "A storage service's name, inside messages about its helper. A brand, never translated."
 
 [storage.uguu_provider.stalled_upload]
 text = "The Uguu helper stopped responding, so the file may already be on your Uguu server. Check your links, or select Retry upload (this may upload a second copy)."
@@ -279,7 +279,7 @@ context = "Message text from src/storage/http/HttpProvider.cpp."
 
 [storage.http.custom_uploader]
 text = "Custom uploader"
-context = "Message text from src/storage/http/HttpProvider.cpp."
+context = "Message text shared by several storage files (first: src/storage/http/HttpProvider.cpp)."
 
 [storage.http_provider.stalled_upload]
 text = "The custom uploader helper stopped responding, so the file may already be on the server. Check the server, or select Retry upload (this may create a duplicate)."
@@ -291,7 +291,7 @@ context = "Message text from src/storage/http/HttpProvider.cpp."
 
 [storage.b2.backblaze_b2_cant_safely_replace]
 text = "Backblaze B2 can't safely replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names."
-context = "Message text from src/storage/b2/B2Provider.cpp."
+context = "Message text shared by several storage files (first: src/storage/b2/B2Provider.cpp)."
 
 [storage.b2_provider.backblaze_b2_request_failed]
 text = "Backblaze B2 request failed"
@@ -311,7 +311,7 @@ context = "Message text from src/storage/b2/B2Provider.cpp."
 
 [storage.common.put_gd_is_closing_so]
 text = "put.gd is closing, so the request didn't start."
-context = "Message text from src/storage/b2/B2Provider.cpp."
+context = "Message text shared by several storage files (first: src/storage/b2/B2Provider.cpp)."
 
 [storage.catbox_provider.encrypt_unavailable]
 text = "%{service} serves HTML files as plain text, so an encrypted page can't open there."
@@ -355,7 +355,7 @@ context = "Message text from src/storage/catbox/CatboxCommon.cpp."
 
 [storage.catbox.the_reply_was_too_to]
 text = "the reply was too long to be a link"
-context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+context = "Message text shared by several storage files (first: src/storage/catbox/CatboxCommon.cpp)."
 
 [storage.catbox_common.a_catbox_destination]
 text = "Not a Catbox destination."
@@ -455,31 +455,31 @@ context = "Message text from src/storage/catbox/CatboxProvider.cpp."
 
 [storage.common.connect_timeout_must_be_1]
 text = "Connect timeout must be 1 to 120 seconds."
-context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+context = "Message text shared by several storage files (first: src/storage/catbox/CatboxCommon.cpp)."
 
 [storage.common.request_is_another_destination_type]
 text = "This request is for another destination type."
-context = "Message text from src/storage/catbox/CatboxProvider.cpp."
+context = "Message text shared by several storage files (first: src/storage/catbox/CatboxProvider.cpp)."
 
 [storage.common.request_timeout_must_be_1]
 text = "Request timeout must be 1 second to 1 hour."
-context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+context = "Message text shared by several storage files (first: src/storage/catbox/CatboxCommon.cpp)."
 
 [storage.common.the_link_carried_more_than]
 text = "the link carried more than a file address"
-context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+context = "Message text shared by several storage files (first: src/storage/catbox/CatboxCommon.cpp)."
 
 [storage.common.the_link_did_name_one]
 text = "the link did not name one stored file"
-context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+context = "Message text shared by several storage files (first: src/storage/catbox/CatboxCommon.cpp)."
 
 [storage.common.the_link_was_an_https]
 text = "the link was not an https address"
-context = "Message text from src/storage/catbox/CatboxCommon.cpp."
+context = "Message text shared by several storage files (first: src/storage/catbox/CatboxCommon.cpp)."
 
 [storage.common.the_upload_failed]
 text = "The upload failed."
-context = "Message text from src/storage/catbox/CatboxProvider.cpp."
+context = "Message text shared by several storage files (first: src/storage/catbox/CatboxProvider.cpp)."
 
 [storage.dav_provider.not_this_provider]
 text = "The destination is not a %{service} destination"
@@ -508,7 +508,7 @@ context = "Message text from src/storage/dav/DavProvider.cpp."
 [storage.common.two_sentences]
 text = "%{first} %{second}"
 params = {first = "string", second = "string"}
-context = "Message text from src/storage/dav/DavProvider.cpp."
+context = "Two whole sentences shown one after the other, the second adding to the first. A language that writes no space between sentences leaves it out."
 
 [storage.dav_provider.revoke_new_failed]
 text = "put.gd couldn't revoke the app password Nextcloud had just given it."
@@ -517,7 +517,7 @@ context = "Message text from src/storage/dav/DavProvider.cpp."
 [storage.common.three_sentences]
 text = "%{first} %{second} %{third}"
 params = {first = "string", second = "string", third = "string"}
-context = "Message text from src/storage/dav/DavProvider.cpp."
+context = "Three whole sentences shown one after the other. A language that writes no space between sentences leaves it out."
 
 [storage.dav_provider.revoke_unknown]
 text = "If you had already allowed put.gd in the browser, remove its app password in Nextcloud under Personal settings → Security → Devices & sessions."
@@ -617,11 +617,11 @@ context = "Message text from src/storage/dav/DavCommon.cpp."
 
 [storage.common.credentials_destination_are_locked_missing_2]
 text = "Credentials for this destination are locked or missing. Unlock saved credentials, or enter them and select Save to keychain or Use for this session."
-context = "Message text from src/storage/dav/DavProvider.cpp."
+context = "Message text shared by several storage files (first: src/storage/dav/DavProvider.cpp)."
 
 [storage.common.sign_in_cancelled]
 text = "Sign-in cancelled."
-context = "Message text from src/storage/dav/DavProvider.cpp."
+context = "Message text shared by several storage files (first: src/storage/dav/DavProvider.cpp)."
 
 [storage.dav_provider.a_webdav_destination_has_no]
 text = "A WebDAV destination has no browser sign-in; store its user and password instead"
@@ -686,7 +686,7 @@ context = "Message text from src/storage/dav/DavProvider.cpp."
 [storage.common.settings_missing_fields]
 text = "Invalid %{service} settings: missing or unsupported fields."
 params = {service = "string"}
-context = "Message text from src/storage/dropbox/DropboxCommon.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxCommon.cpp)."
 
 [storage.dropbox_common.settings_api_url]
 text = "Invalid %{service} settings: the API address must be https://api.dropboxapi.com."
@@ -696,17 +696,17 @@ context = "Message text from src/storage/dropbox/DropboxCommon.cpp."
 [storage.common.settings_account_id_type]
 text = "Invalid %{service} settings: account ID must be a string."
 params = {service = "string"}
-context = "Message text from src/storage/dropbox/DropboxCommon.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxCommon.cpp)."
 
 [storage.common.settings_account_id_chars]
 text = "Invalid %{service} settings: account ID contains unsupported characters."
 params = {service = "string"}
-context = "Message text from src/storage/dropbox/DropboxCommon.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxCommon.cpp)."
 
 [storage.common.settings_account_name]
 text = "Invalid %{service} settings: account name is too long or has unsupported characters."
 params = {service = "string"}
-context = "Message text from src/storage/dropbox/DropboxCommon.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxCommon.cpp)."
 
 [storage.dropbox_common.settings_folder_path]
 text = "Invalid %{service} settings: folder path must be empty (App folder root) or a valid /Subfolder path."
@@ -716,17 +716,17 @@ context = "Message text from src/storage/dropbox/DropboxCommon.cpp."
 [storage.common.settings_folder_name]
 text = "Invalid %{service} settings: folder name is too long or has unsupported characters."
 params = {service = "string"}
-context = "Message text from src/storage/dropbox/DropboxCommon.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxCommon.cpp)."
 
 [storage.common.settings_share_default]
 text = "Invalid %{service} settings: default sharing must be true or false."
 params = {service = "string"}
-context = "Message text from src/storage/dropbox/DropboxCommon.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxCommon.cpp)."
 
 [storage.common.settings_timeouts]
 text = "Invalid %{service} settings: timeouts must be within their limits, with millisecond precision."
 params = {service = "string"}
-context = "Message text from src/storage/dropbox/DropboxCommon.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxCommon.cpp)."
 
 [storage.dropbox_provider.revoke_new_failed]
 text = "put.gd couldn't revoke the Dropbox access grant it just received. You can disconnect it in Dropbox under Settings → Connected apps."
@@ -753,47 +753,47 @@ context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
 
 [storage.common.credential_store_is_no_longer]
 text = "Credential store is no longer available."
-context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+context = "Message text shared by several storage files (first: src/storage/gdrive/GDriveProvider.cpp)."
 
 [storage.common.destination_changed_signing_out_reload]
 text = "This destination changed while signing out. Reload settings and try again."
-context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+context = "Message text shared by several storage files (first: src/storage/gdrive/GDriveProvider.cpp)."
 
 [storage.common.destination_has_no_such_setup]
 text = "This destination has no such setup step."
-context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+context = "Message text shared by several storage files (first: src/storage/gdrive/GDriveProvider.cpp)."
 
 [storage.common.destination_is_no_longer_saved]
 text = "This destination is no longer saved."
-context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+context = "Message text shared by several storage files (first: src/storage/gdrive/GDriveProvider.cpp)."
 
 [storage.common.put_gd_couldnt_read_the]
 text = "put.gd couldn't read the earlier saved session from the keychain before replacing it."
-context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+context = "Message text shared by several storage files (first: src/storage/gdrive/GDriveProvider.cpp)."
 
 [storage.common.put_gd_is_closing_so_2]
 text = "put.gd is closing, so sign-out didn't finish."
-context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+context = "Message text shared by several storage files (first: src/storage/gdrive/GDriveProvider.cpp)."
 
 [storage.dropbox.add_a_dropbox_app_key]
 text = "Add a Dropbox App key under Credentials first, then select Sign in with Dropbox…"
-context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxProvider.cpp)."
 
 [storage.dropbox.enter_a_valid_dropbox_app]
 text = "Enter a valid Dropbox App key (letters, numbers, dots, underscores, or hyphens)."
-context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxProvider.cpp)."
 
 [storage.dropbox.the_dropbox_app_key_changed]
 text = "The Dropbox App key changed since you signed in. Select Sign in with Dropbox… again."
-context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxProvider.cpp)."
 
 [storage.dropbox.the_saved_dropbox_session_belongs_3]
 text = "The saved Dropbox session belongs to a different Dropbox account. Select Sign in again… to reconnect."
-context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxProvider.cpp)."
 
 [storage.dropbox.the_saved_dropbox_session_belongs_4]
 text = "The saved Dropbox session belongs to a different Dropbox App key than the original upload. Sign in with the original App key to continue."
-context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxProvider.cpp)."
 
 [storage.dropbox_common.a_dropbox_destination]
 text = "Not a Dropbox destination."
@@ -913,11 +913,11 @@ context = "Message text from src/storage/dropbox/DropboxProvider.cpp."
 
 [storage.gdrive.add_a_google_oauth_desktop]
 text = "Add a Google OAuth Desktop client JSON under Credentials first, then select Sign in with Google…"
-context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+context = "Message text shared by several storage files (first: src/storage/gdrive/GDriveProvider.cpp)."
 
 [storage.gdrive.upload_receipt_is_missing_the]
 text = "This upload receipt is missing the Google Drive file identity required for safe deletion."
-context = "Message text from src/storage/gdrive/GDriveProvider.cpp."
+context = "Message text shared by several storage files (first: src/storage/gdrive/GDriveProvider.cpp)."
 
 [storage.gdrive_common.a_google_drive_destination]
 text = "Not a Google Drive destination."
@@ -1101,7 +1101,7 @@ context = "Message text from src/storage/gcs/GcsCrypto.cpp."
 
 [storage.gcs.unsupported_upload_precondition_google_cloud]
 text = "Unsupported upload precondition for Google Cloud Storage."
-context = "Message text from src/storage/gcs/GcsProvider.cpp."
+context = "Message text shared by several storage files (first: src/storage/gcs/GcsProvider.cpp)."
 
 [storage.gcs_common.a_google_cloud_storage_destination]
 text = "Not a Google Cloud Storage destination."
@@ -1214,7 +1214,7 @@ context = "Message text from src/storage/imgur/ImgurProvider.cpp."
 
 [storage.imgur.imgur_didnt_a_key_upload]
 text = "Imgur didn't return a delete key for this upload, so put.gd can't delete it."
-context = "Message text from src/storage/imgur/ImgurProvider.cpp."
+context = "Message text shared by several storage files (first: src/storage/imgur/ImgurProvider.cpp)."
 
 [storage.imgur_common.choose_a_browser_imgur_uploads]
 text = "Choose a browser for Imgur uploads."
@@ -1262,7 +1262,7 @@ context = "Message text from src/storage/imgur/ImgurProvider.cpp."
 
 [storage.uguu.your_uguu_server]
 text = "your Uguu server"
-context = "Message text from src/storage/uguu/UguuCommon.cpp."
+context = "Message text shared by several storage files (first: src/storage/uguu/UguuCommon.cpp)."
 
 [storage.uguu_common.allow_plain_http_is]
 text = "Allow plain HTTP is true or false."
@@ -1382,12 +1382,12 @@ context = "Message text from src/storage/http/HttpTemplate.cpp."
 [storage.common.comma_pair]
 text = "%{first}, %{second}"
 params = {first = "string", second = "string"}
-context = "Message text from src/storage/worker/TextList.h."
+context = "Joins names in a list, one pair at a time: \"a, b\", then \"a, b, c\" (src/storage/worker/TextList.h)."
 
 [storage.common.and_pair]
 text = "%{first} and %{second}"
 params = {first = "string", second = "string"}
-context = "Message text from src/storage/worker/TextList.h."
+context = "Joins numbers in a list with \"and\", one pair at a time: \"2 and 5 and 7\" (src/storage/worker/TextList.h)."
 
 [storage.http_common.settings_url_too_long]
 text = "Invalid custom uploader settings: Request URL is too long or has control characters."
@@ -1825,11 +1825,11 @@ context = "Message text from src/storage/http/HttpCommon.cpp."
 
 [storage.http.imported_uploader]
 text = "Imported uploader"
-context = "Message text from src/storage/http/HttpCommon.cpp."
+context = "Message text shared by several storage files (first: src/storage/http/HttpCommon.cpp)."
 
 [storage.http.it_points_at_computer]
 text = "it points at this computer"
-context = "Message text from src/storage/http/HttpCommon.cpp."
+context = "Message text shared by several storage files (first: src/storage/http/HttpCommon.cpp)."
 
 [storage.http_common.cant_import_file_because_its]
 text = "Can't import this file because its %{where} value isn't supported."
@@ -2006,11 +2006,11 @@ context = "Message text from src/storage/http/HttpProvider.cpp."
 
 [storage.common.destination_does_store_named_values]
 text = "This destination does not store named values"
-context = "Message text from src/storage/http/HttpImport.cpp."
+context = "Message text shared by several storage files (first: src/storage/http/HttpImport.cpp)."
 
 [storage.http.destination_has_no_request_url]
 text = "This destination has no Request URL yet. Enter one in Destinations, or import a .sxcu file."
-context = "Message text from src/storage/http/HttpProvider.cpp."
+context = "Message text shared by several storage files (first: src/storage/http/HttpProvider.cpp)."
 
 [storage.http_import.a_destination_with_id_already]
 text = "A destination with this ID already exists"
@@ -2167,7 +2167,7 @@ context = "Message text from src/storage/http/HttpTemplate.cpp."
 
 [storage.transport.stopped]
 text = "stopped"
-context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
 [storage.uguu_worker_main.too_large_said]
 text = "Your Uguu server at %{server} says the file is too large (HTTP 413): %{said}. Its owner sets the largest file it takes."
@@ -2270,72 +2270,72 @@ context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
 
 [storage.common.couldnt_read_the_temporary_upload]
 text = "Couldn't read the temporary upload file. Capture or select the file again."
-context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/uguu/UguuWorkerMain.cpp)."
 
 [storage.common.the_temporary_file_changed_before]
 text = "The temporary file changed before it could be uploaded, so the upload didn't start. Capture or select the file again."
-context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/uguu/UguuWorkerMain.cpp)."
 
 [storage.common.the_temporary_file_upload_is]
 text = "The temporary file for this upload is missing, so the upload didn't start. Capture or select the file again."
-context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/uguu/UguuWorkerMain.cpp)."
 
 [storage.common.the_upload_request_is_incomplete]
 text = "The upload request is incomplete"
-context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/uguu/UguuWorkerMain.cpp)."
 
 [storage.common.unsupported_worker_method]
 text = "Unsupported worker method"
-context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/uguu/UguuWorkerMain.cpp)."
 
 [storage.common.upload_cancelled]
 text = "Upload cancelled"
-context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/uguu/UguuWorkerMain.cpp)."
 
 [storage.transport.connection_refused]
 text = "connection refused"
-context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
 [storage.transport.could_connect_within_the_connect]
 text = "could not connect within the connect timeout"
-context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
 [storage.transport.host_found]
 text = "host not found"
-context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
 [storage.transport.network_error_error]
 text = "network error %{error}"
 params = {error = "int"}
-context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
 [storage.transport.no_reply_within_the_request]
 text = "no reply within the request timeout"
-context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
 [storage.transport.the_connection_closed_before_the]
 text = "the connection closed before the reply"
-context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
 [storage.transport.the_connection_closed_before_the_2]
 text = "the connection closed before the reply was complete"
-context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
 [storage.transport.the_network_is_unavailable]
 text = "the network is unavailable"
-context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
 [storage.transport.the_server_closed_the_connection]
 text = "the server closed the connection"
-context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
 [storage.transport.the_tls_handshake_failed_the]
 text = "the TLS handshake failed (the certificate may not be trusted)"
-context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
 [storage.transport.timed_out]
 text = "timed out"
-context = "Message text from src/storage/uguu/UguuWorkerMain.cpp."
+context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
 [storage.uguu_worker_main.enter_your_uguu_servers_address]
 text = "Enter your Uguu server's address first."
@@ -2489,11 +2489,11 @@ context = "Message text from src/storage/catbox/CatboxWorkerMain.cpp."
 
 [storage.transport.cancelled]
 text = "cancelled"
-context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
 [storage.transport.deadline]
 text = "deadline"
-context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
 [storage.b2_worker_main.key_restricted]
 text = "This application key is restricted to another bucket. Create a key for bucket %{bucket}."
@@ -2645,19 +2645,19 @@ context = "Message text from src/storage/b2/B2WorkerMain.cpp."
 
 [storage.common.couldnt_create_a_temporary_test]
 text = "Couldn't create a temporary test file. Check free disk space and permissions in your temp folder."
-context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/b2/B2WorkerMain.cpp)."
 
 [storage.common.couldnt_reserve_a_temporary_test]
 text = "Couldn't reserve a temporary test file name. Try running Test upload and link again."
-context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/b2/B2WorkerMain.cpp)."
 
 [storage.common.link_does_expire]
 text = "This link does not expire"
-context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/b2/B2WorkerMain.cpp)."
 
 [storage.transport.the_transfer_timed_out]
 text = "the transfer timed out"
-context = "Message text from src/storage/b2/B2WorkerMain.cpp."
+context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
 [storage.gcs_worker_main.unreachable]
 text = "Couldn't reach Google Cloud Storage (%{reason}). Check your network and try again. Any unconfirmed upload or deletion stays in History."
@@ -3817,103 +3817,103 @@ context = "Message text from src/storage/dav/DavWorkerMain.cpp."
 
 [storage.transport.could_connect_in_time]
 text = "could not connect in time"
-context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
 [storage.transport.no_reply_in_time]
 text = "no reply in time"
-context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
 [storage.transport.the_transfer_stalled]
 text = "the transfer stalled"
-context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
 [storage.common.cancelled]
 text = "Cancelled."
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxWorkerMain.cpp)."
 
 [storage.common.couldnt_generate_secure_oauth_sign]
 text = "Couldn't generate secure OAuth sign-in parameters."
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxWorkerMain.cpp)."
 
 [storage.common.couldnt_read_the_staged_file]
 text = "Couldn't read the staged file during reconciliation."
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxWorkerMain.cpp)."
 
 [storage.common.couldnt_read_the_upload_file]
 text = "Couldn't read the upload file."
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxWorkerMain.cpp)."
 
 [storage.common.enter_a_valid_folder_name]
 text = "Enter a valid folder name (1–255 UTF-8 bytes, without slashes or control characters)."
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxWorkerMain.cpp)."
 
 [storage.common.found_2]
 text = "Not found"
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxWorkerMain.cpp)."
 
 [storage.common.in_to_put_gd]
 text = "Signed in to put.gd"
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxWorkerMain.cpp)."
 
 [storage.common.in_to_put_gd_you]
 text = "Signed in to put.gd — you can close this tab."
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxWorkerMain.cpp)."
 
 [storage.common.invalid_host]
 text = "Invalid host"
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxWorkerMain.cpp)."
 
 [storage.common.invalid_request]
 text = "Invalid request"
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxWorkerMain.cpp)."
 
 [storage.common.invalid_upload_filename_publication_id]
 text = "Invalid upload filename or publication ID."
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxWorkerMain.cpp)."
 
 [storage.common.method_allowed_2]
 text = "Method not allowed"
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxWorkerMain.cpp)."
 
 [storage.common.please_restart_sign_in_in]
 text = "Please restart sign-in in put.gd."
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxWorkerMain.cpp)."
 
 [storage.common.request_timed_out]
 text = "Request timed out."
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxWorkerMain.cpp)."
 
 [storage.common.response_exceeded_size_limit]
 text = "Response exceeded size limit."
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxWorkerMain.cpp)."
 
 [storage.common.sign_in_check_failed]
 text = "Sign-in check failed"
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxWorkerMain.cpp)."
 
 [storage.common.sign_in_completed]
 text = "Sign-in not completed"
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxWorkerMain.cpp)."
 
 [storage.common.sign_in_incomplete]
 text = "Sign-in incomplete"
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxWorkerMain.cpp)."
 
 [storage.common.sign_in_link_didnt_match]
 text = "This sign-in link didn't match the active request. Return to put.gd and try again."
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxWorkerMain.cpp)."
 
 [storage.common.the_staged_file_changed_before]
 text = "The staged file changed before upload."
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxWorkerMain.cpp)."
 
 [storage.common.to_put_gd_to_finish]
 text = "Return to put.gd to finish signing in."
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxWorkerMain.cpp)."
 
 [storage.common.too_many_requests_2]
 text = "Too many requests"
-context = "Message text from src/storage/dropbox/DropboxWorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/dropbox/DropboxWorkerMain.cpp)."
 
 [storage.dropbox_worker_main.a_dropbox_link_already_exists]
 text = "A Dropbox link already exists for this file, but it isn't a public share link matching this upload. Inspect sharing in Dropbox."
@@ -4762,7 +4762,7 @@ context = "Message text from src/storage/gdrive/GDriveWorkerMain.cpp."
 
 [storage.transport.the_secure_connection_failed]
 text = "the secure connection failed"
-context = "Message text from src/storage/dav/DavWorkerMain.cpp."
+context = "Why a network request failed, as a clause inside a message such as \"Couldn't reach the server (%{reason})\". Shared by the storage workers."
 
 [storage.sftp_wire.malformed_packet]
 text = "The server sent a malformed SFTP packet"
@@ -4878,11 +4878,11 @@ context = "Message text from src/storage/sftp/SftpCommon.cpp."
 
 [storage.sftp.cancelled]
 text = "Cancelled"
-context = "Message text from src/storage/sftp/SftpClient.cpp."
+context = "Message text shared by several storage files (first: src/storage/sftp/SftpClient.cpp)."
 
 [storage.sftp.sftp_uploads_cant_replace_an]
 text = "SFTP uploads can't replace an existing file. Change When a name exists in Settings → Save & share to Add a unique suffix or Skip duplicate names."
-context = "Message text from src/storage/sftp/SftpProvider.cpp."
+context = "Message text shared by several storage files (first: src/storage/sftp/SftpProvider.cpp)."
 
 [storage.sftp_client.the_connection_to_the_server]
 text = "The connection to the server ended before it answered."
@@ -5874,23 +5874,23 @@ context = "Message text from src/storage/s3/R2Settings.cpp."
 
 [storage.s3.cancelled_requests_already_sent_to]
 text = "Cancelled. Requests already sent to S3 may still have taken effect."
-context = "Message text from src/storage/s3/S3Provider.cpp."
+context = "Message text shared by several storage files (first: src/storage/s3/S3Provider.cpp)."
 
 [storage.s3.persist_an_exact_object_key]
 text = "Persist an exact object key and write precondition before upload"
-context = "Message text from src/storage/s3/S3ProcessDriver.cpp."
+context = "Message text shared by several storage files (first: src/storage/s3/S3ProcessDriver.cpp)."
 
 [storage.s3.s3_support_is_missing_doesnt]
 text = "S3 support is missing or doesn't match this build. Restart put.gd after an update, or reinstall put.gd if it stays unavailable."
-context = "Message text from src/storage/s3/S3ProcessDriver.cpp."
+context = "Message text shared by several storage files (first: src/storage/s3/S3ProcessDriver.cpp)."
 
 [storage.s3.the_object_key_exceeds_s3s]
 text = "The object key exceeds S3's 1 KB limit or contains a null character. Use a shorter file name or Folder in bucket."
-context = "Message text from src/storage/s3/S3ProcessDriver.cpp."
+context = "Message text shared by several storage files (first: src/storage/s3/S3ProcessDriver.cpp)."
 
 [storage.s3.the_s3_helper_exited_unexpectedly_4]
 text = "The S3 helper exited unexpectedly, so the request may already have taken effect in S3. Check the bucket before trying again."
-context = "Message text from src/storage/s3/S3WorkerMain.cpp."
+context = "Message text shared by several storage files (first: src/storage/s3/S3WorkerMain.cpp)."
 
 [storage.s3_driver.link_refresh_unavailable]
 text = "Link refresh unavailable"
