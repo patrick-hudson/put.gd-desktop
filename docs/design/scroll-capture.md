@@ -281,12 +281,14 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     block). The seam is at the foot when the foot is below the top of the rows the page
     moves through; otherwise it stays where the plain rows put it. A pinned part can lie
     across two panes, cut by a column the page moves in (a box that floats over a list,
-    with what stands beside its end). Two panes take a foot together when no more than
-    two columns lie between them and, in some 8-row block, the rules for pinned parts
-    draw at the image's end in the last column of the one, the first column of the other
-    and every column between: the highest of their feet that are below the top of the
-    page's rows is then the foot of both, and the move up described next goes by the
-    rows that are not plain in either. Panes that merely stand close keep their own
+    with what stands beside its end). Two neighbouring panes are joined when no more
+    than two columns lie between them and, in some 8-row block, the rules for pinned
+    parts draw at the image's end in the last column of the one, the first column of the
+    other and every column between; a row of panes joined pair by pair is one group. If
+    any pane of the group has a foot below the top of the page's rows, the highest such
+    foot is the foot of them all and replaces each one's own seam, and the move up
+    described next passes over a row when it is known not to be plain in at least one of
+    them. A group with no such foot, and panes that merely stand close, keep their own
     seams.
     From there it moves up over the rows right above that are known not to be plain in
     the bottommost frame alone (the frame the part is drawn from), and stops right under
@@ -688,8 +690,8 @@ A positive `foundAgain` adds a History note and, when there is no other warning,
   change (a list that scrolls by itself, a banner that comes to cover it) goes by the
   rules for pinned parts, as before, while its neighbours can still be static. Something
   small that only the topmost frame showed in a static pane (a notice dismissed at once,
-  in a capture scrolled downwards) can stay in the image. Two panes side by side with
-  nothing scrolling between them share one seam. In a column not otherwise ruled out by
+  in a capture scrolled downwards) can stay in the image. Neighbouring static columns
+  are one pane with one seam. In a column not otherwise ruled out by
   the tests for motion, repetition and the last frame above,
   the count of changes rules out static drawing once more than a twentieth of its cells
   have changed; before that, an arrival needs exact pixels that moved, with an edge or in
@@ -704,15 +706,17 @@ A positive `foundAgain` adds a History note and, when there is no other warning,
   coloured part fewer than three rows high in each block it lies in, or with no stretch
   8 pixels wide free of the pane's plain row, is not taken as a foot. A
   pane cut by a column that does change (more than a twentieth of its cells) is two
-  panes to the pass, each with its own seam, unless a pinned part lies across both; the
+  panes to the pass, each with its own seam, unless they are joined by the test for a
+  shared foot above; the
   pixels between them that do not belong to either half's edge (see "The pane's edge"
   above) stay as the other rules drew them. A flat thing that comes to lie over a flat
   part of a pane in another colour, and has exactly the colour the pane shows a step
-  away (a white bubble over a grey bar in a white pane), counts as an arrival: its
-  columns are then left to the other rules for the rest of the capture. With put.gd's
-  bar inside the region, a mark that appears in a pane in the last frame, in a cell
-  whose source the bar covered, makes the pass leave that pane as the other rules drew
-  it.
+  away (a white bubble over a grey bar in a white pane), can pass the arrival test
+  above; the columns in which it does are then left to the other rules for the rest of
+  the capture. With put.gd's bar inside the region, a mark that appears in a pane in
+  the last frame, in a cell whose source the bar covered, makes the pass leave that
+  pane as the other rules drew it if the pass would draw other pixels at the mark's
+  page row.
 - **Pinned parts that do not line up with the tracker's 8-row blocks** can leave a row or
   two behind. A toolbar whose edge falls two rows into a block of the page keeps that
   block from being held back; a page row seen only there (after a flick past it) is
