@@ -8,6 +8,8 @@
 #include "encrypt/EncryptPage.h"
 #include "fixtures/U2Fixtures.h"
 #include "fixtures/Waits.h"
+#include "core/HistoryStore.h"
+#include <QUuid>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -481,33 +483,81 @@ private slots:
   QVERIFY(!Settings::validate(document,validator));
   QVERIFY(!Settings::fromValidated(document).profiles.value("pics").contains("otherUploads"));
  }
- // CodeRabbit (security): Other uploads never takes a diagnostics package to a destination it wasn't checked for, and an
- // encrypted upload that follows the link keeps the passphrase its own destination requires.
+ // Security (CodeRabbit, Sr Manager): an encrypted upload never reaches an image-only host, and when it follows that
+ // host's Other uploads link it keeps the host's passphrase rule on every route (upload.files, an encrypted capture, a
+ // recording) or is refused. A diagnostics package goes only where it was sent, never to Other uploads.
  void imageHostLinkKeepsDiagnosticsAndPassphrase() {
   auto host=std::make_shared<test::OpaqueProvider>();host->acceptedTypes={"png","jp*"};registry_->add("imagehost-sec",host);
   const auto saved=settings_->document();
-  const auto restore=qScopeGuard([&]{settings_->save(saved,settings_->revision());provider_->encryptable=false;});
-  auto document=saved;auto profiles=document["profiles"].toArray();
-  QJsonObject pics{{"id","pics"},{"label","Pics"},{"provider","imagehost-sec"},{"settings",QJsonObject{{"workspace","pics"}}},{"credentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}},{"otherUploads","test"}};
-  profiles.append(pics);document["profiles"]=profiles;
-  document["captureDefaults"]=QJsonObject{{"destination","upload"},{"profileId","pics"},{"publicationMode","default"}};
-  QVERIFY(settings_->save(document,settings_->revision()));
-  const int before=provider_->uploads.load();
-  // A diagnostics package for Pics, which takes no .zip, stays with Pics and is refused there; nothing goes to its link.
-  {const auto package=write(files("putgd-diagnostics-20261208-120000Z.zip"),"not really a zip");
+  const auto restore=qScopeGuard([&]{settings_->save(saved,settings_->revision());provider_->encryptable=false;operations_->setEncryptHooks({},{});});
+  // The link's encrypted-page check has passed, so only the passphrase rule can refuse.
+  operations_->setEncryptHooks([](const QString&,const QJsonObject&){return QJsonObject{{"state","passed"}};},[](const QString&,const QJsonObject&){return QString();});
+  provider_->encryptable=true;
+  const auto settingsWith=[&](bool link,const QString& ownMode,const QString& linkMode){
+   auto document=saved;auto profiles=document["profiles"].toArray();
+   for(qsizetype i=0;i<profiles.size();++i){auto other=profiles[i].toObject();if(other["id"]=="test"){if(linkMode=="off")other.remove("encrypt");else other["encrypt"]=QJsonObject{{"mode",linkMode},{"passphraseCredentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}}};profiles[i]=other;}}
+   QJsonObject pics{{"id","pics"},{"label","Pics"},{"provider","imagehost-sec"},{"settings",QJsonObject{{"workspace","pics"}}},{"credentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}}};
+   if(link)pics["otherUploads"]="test";
+   if(ownMode!="off")pics["encrypt"]=QJsonObject{{"mode",ownMode},{"passphraseCredentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}}};
+   profiles.append(pics);document["profiles"]=profiles;
+   auto actions=document["actions"].toObject();for(const auto& name:Settings::actionNames()){auto action=actions[name].toObject();action["destination"]="upload";action["profileId"]="pics";actions[name]=action;}document["actions"]=actions;
+   document["captureDefaults"]=QJsonObject{{"destination","upload"},{"profileId","pics"},{"publicationMode","default"}};
+   return document;
+  };
+  // A file manager's encrypted request, as upload.files runs it (LocalServer): the encrypted entry's check, then the upload.
+  const auto menuUpload=[&](const QStringList& paths){
+   if(auto refused=operations_->encryptRefusal(QString::fromLatin1(OperationService::fileManagerAction),{},"system"))return refused;
+   Error error;wait([&](JsonReply reply){operations_->uploadFiles(paths,{},"system",std::move(reply),"report",{{"enabled",true}});},&error);
+   return error;
+  };
+  const auto png=write(files("secret.png"),"not really a png");
+  // 1. No link: an encrypted upload to the image host is refused before anything is sent; it never reaches the host.
+  QVERIFY(settings_->save(settingsWith(false,"off","off"),settings_->revision()));
+  auto error=menuUpload({png});
+  QCOMPARE(error.code,QString("encrypt_unavailable"));QVERIFY(isRuleRefusal(error));
+  // 2. The host requires a passphrase and its link encrypts with a key only: refused on every route.
+  QVERIFY(settings_->save(settingsWith(true,"passphrase","on"),settings_->revision()));
+  error=menuUpload({png});
+  QCOMPARE(error.code,QString("encrypt_passphrase_required"));
+  wait([&](JsonReply reply){operations_->uploadFiles({png},{},"system",std::move(reply));},&error);
+  QCOMPARE(error.code,QString("encrypt_passphrase_required"));
+  wait([&](JsonReply reply){operations_->invoke("clipboard",std::move(reply),{{"encrypt",true}});},&error);
+  QCOMPARE(error.code,QString("encrypt_passphrase_required"));
+  {Operation clip;clip.action=Settings::recordingActionName();clip.settings=settings_->snapshot();
+   const auto profile=clip.settings.profiles.value("pics");clip.destination={"imagehost-sec","pics",{},profile["settings"].toObject(),profile["credentials"].toObject()};
+   QCOMPARE(operations_->recordingUploadCheck(clip,"test","recording.mp4",-1,true).code,QString("encrypt_passphrase_required"));
+   QCOMPARE(operations_->recordingUploadCheck(clip,"test","recording.mp4",4096,true).code,QString("encrypt_passphrase_required"));
+   // Not encrypted, the clip follows the link as before: the passphrase rule is about encryption only.
+   QVERIFY(operations_->recordingUploadCheck(clip,"test","recording.mp4",4096,false).code!=QLatin1String("encrypt_passphrase_required"));}
+  // 3. A passphrase sent with the request keeps it passphrase-protected: that upload may follow the link.
+  QVERIFY(!operations_->passphraseCarried(settings_->snapshot(),"pics","test",true));
+  // Retry: an encrypted upload already routed to the key-only link (before this rule) is never sent again that way.
+  {Operation routed;routed.id=QUuid::createUuid().toString(QUuid::WithoutBraces);routed.action=QString::fromLatin1(OperationService::fileManagerAction);
+   routed.settings=settings_->snapshot();routed.settingsRevision=settings_->revision();routed.created=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+   const auto profile=routed.settings.profiles.value("test");routed.destination={profile["provider"].toString(),"test",settings_->revision(),profile["settings"].toObject(),profile["credentials"].toObject()};
+   routed.encrypt={{"requested",true}};routed.request={{"routedFrom",QJsonObject{{"profileId","pics"},{"label","Pics"}}},{"reason","encryptedLinks"}};
+   OperationItem item;item.artifact.id=QUuid::createUuid().toString(QUuid::WithoutBraces);item.artifact.name="secret.png";item.artifact.path=png;item.artifact.mime="image/png";item.artifact.bytes=16;
+   item.uploadStatus="failed";item.publicationId=QUuid::createUuid().toString(QUuid::WithoutBraces);routed.items.append(item);routed.restore(OperationState::Failed);
+   {HistoryStore store(operations_->databasePath());const auto saved=store.saveOperation(routed);QVERIFY2(!saved,qPrintable(saved.message));}
+   const int uploads=provider_->uploads.load();
+   Error retried;wait([&](JsonReply reply){operations_->retry(routed.id,std::move(reply));},&retried);
+   QCOMPARE(retried.code,QString("encrypt_passphrase_required"));QCOMPARE(provider_->uploads.load(),uploads);}
+  // 4. The link uses a passphrase too: the same rule holds there, so the upload goes to the link, never to the host.
+  QVERIFY(settings_->save(settingsWith(true,"passphrase","passphrase"),settings_->revision()));
+  QVERIFY(!operations_->passphraseCarried(settings_->snapshot(),"pics","test",false));
+  QCOMPARE(host->uploads.load(),0);
+  // A diagnostics package for Pics, which takes no .zip, stays with Pics and is refused there; nothing goes to its link
+  // (before the fix it followed Other uploads and reached the link's destination).
+  {QVERIFY(settings_->save(settingsWith(true,"off","off"),settings_->revision()));
+   const auto uploads=provider_->uploads.load();
+   const auto package=write(files("putgd-diagnostics-20261208-120000Z.zip"),"not really a zip");
    Error refused;bool answered=false;std::optional<Operation> ended;
    operations_->uploadDiagnostics(package,"pics",[&](Error e,QJsonObject){refused=e;answered=true;},[&](const Operation& op){ended=op;});
-   PUTGD_TRY_VERIFY(ended.has_value()||(answered&&refused));
-   if(ended){QCOMPARE(ended->destination.profileId,QString("pics"));QVERIFY(ended->state()!=OperationState::Completed);}
-   QCOMPARE(provider_->uploads.load(),before);QCOMPARE(host->uploads.load(),0);}
-  // Pics encrypts with a passphrase; its link would encrypt with a key only: refused, and nothing is sent.
-  {auto withPassphrase=document;auto list=withPassphrase["profiles"].toArray();auto own=list.last().toObject();
-   own["encrypt"]=QJsonObject{{"mode","passphrase"},{"passphraseCredentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}}};list[list.size()-1]=own;withPassphrase["profiles"]=list;
-   QVERIFY(settings_->save(withPassphrase,settings_->revision()));provider_->encryptable=true;
-   const auto png=write(files("secret.png"),"not really a png");
-   Error error;wait([&](JsonReply reply){operations_->uploadFiles({png},{},"system",std::move(reply));},&error);
-   QCOMPARE(error.code,QString("encrypt_passphrase_required"));
-   QCOMPARE(provider_->uploads.load(),before);QCOMPARE(host->uploads.load(),0);}
+   PUTGD_TRY_VERIFY(ended.has_value());
+   QVERIFY2(answered&&!refused,qPrintable(refused.message));
+   QCOMPARE(ended->destination.profileId,QString("pics"));QCOMPARE(ended->state(),OperationState::Failed);
+   QCOMPARE(ended->error.code,QString("destination_type_unsupported"));
+   QCOMPARE(provider_->uploads.load(),uploads);QCOMPARE(host->uploads.load(),0);}
  }
  // The words every refusal and the Settings card build on (image-only council 2026-12-08).
  void imageHostWords() {

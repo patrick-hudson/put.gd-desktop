@@ -707,6 +707,25 @@ private slots:
   QCOMPARE(op.settings.actions.value("record").profileId,QString("roomy"));
   QCOMPARE(op.items.value(0).uploadStatus,QString("uploaded"));QCOMPARE(roomy->uploads.load(),1);QCOMPARE(h.provider->uploads.load(),0);
  }
+ // Sol A27 (security): an encrypted recording on an image host that needs a passphrase follows its Other uploads link
+ // only with that rule. The link encrypts with a key only, so recording.upload is refused before any export.
+ void encryptedRecordingFollowingTheLinkKeepsThePassphraseRule(){
+  Harness h(false);encryptable(h);PUTGD_TRY_VERIFY(h.operations->ready());
+  auto host=std::make_shared<OpaqueProvider>();host->acceptedTypes={"png","gif"};h.registry.add("imghost",host);
+  auto doc=h.settings.snapshot().document;auto profiles=doc["profiles"].toArray();
+  auto files=profiles[0].toObject();files["encrypt"]=QJsonObject{{"mode","on"}};profiles[0]=files;
+  auto pics=files;pics["id"]="pics";pics["label"]="Pics";pics["provider"]="imghost";pics["otherUploads"]="test";
+  pics["encrypt"]=QJsonObject{{"mode","passphrase"},{"passphraseCredentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}}};
+  profiles.append(pics);doc["profiles"]=profiles;
+  auto actions=doc["actions"].toObject();auto route=actions["region"].toObject();route["shortcut"]="";route["destination"]="upload";route["profileId"]="pics";actions["record"]=route;doc["actions"]=actions;
+  QVERIFY(h.settings.save(doc,h.settings.revision()));
+  const auto id=reviewing(h);QVERIFY(!id.isEmpty());
+  const auto refused=h.rec("upload",{{"id",id},{"revision",1},{"encrypt",true}});
+  QCOMPARE(refused.error.code,QString("encrypt_passphrase_required"));
+  QCOMPARE(h.backend->exports,0);QCOMPARE(h.provider->uploads.load(),0);QCOMPARE(host->uploads.load(),0);QCOMPARE(h.state(id),QString("reviewing"));
+  // The review's own Upload with the destination's default Encrypt is refused the same way, with the reason shown.
+  windowUpload(h,id);QVERIFY(refusedBeforeExport(h,id,QStringLiteral("encrypts with a passphrase")));
+ }
  // Another destination that can't take this upload is refused before the export, with the reason, and
  // the operation stays bound to its own destination.
  void anotherDestinationThatCantTakeTheUploadIsRefused(){

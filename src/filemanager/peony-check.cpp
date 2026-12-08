@@ -10,6 +10,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QUrl>
 #include <QTemporaryDir>
 #include <QApplication>
 #include <QJsonDocument>
@@ -67,6 +68,12 @@ int main(int argc, char **argv) {
   if(const QString text=offered(Peony::MenuPluginInterface::DirectoryView, selection); text != QStringLiteral("Upload encrypted with put.gd")) return fail(QStringLiteral("other files with the images-only marker offered ") + text);
   if(const QString text=offered(Peony::MenuPluginInterface::DirectoryView, {QStringLiteral("file:///tmp/a.PNG"), QStringLiteral("file:///tmp/b%20c.jpeg")}); text != QStringLiteral("Upload with put.gd | Upload encrypted with put.gd"))
     return fail(QStringLiteral("images with the images-only marker offered ") + text);
+  // A local folder passes the images-only marker: the resident checks the files inside it (CodeRabbit).
+  const QString album=dataHome.filePath(QStringLiteral("pictures-folder"));
+  if(!QDir().mkpath(album)) return fail(QStringLiteral("cannot make ") + album);
+  if(const QString text=offered(Peony::MenuPluginInterface::DirectoryView, {QUrl::fromLocalFile(album).toString()}); text != QStringLiteral("Upload with put.gd | Upload encrypted with put.gd"))
+    return fail(QStringLiteral("a folder with the images-only marker offered ") + text);
+  if(!QDir().rmdir(album)) return fail(QStringLiteral("cannot remove ") + album);
   if(!QFile::remove(images)) return fail(QStringLiteral("cannot remove ") + images);
   QJsonObject result{{QStringLiteral("iid"), metadata.value(QStringLiteral("IID"))}, {QStringLiteral("version"), QStringLiteral("3.2.2")},
                      {QStringLiteral("name"), menu->name()}, {QStringLiteral("qt"), QStringLiteral(QT_VERSION_STR)},

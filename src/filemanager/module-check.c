@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #define CHECK(condition, ...) do { if(!(condition)) { fprintf(stderr, "FAIL: " __VA_ARGS__); fputc('\n', stderr); return 1; } } while(0)
@@ -106,6 +107,17 @@ int main(int argc, char **argv) {
   CHECK(g_list_length(offered) == 2, "images with the images-only marker: %u items", g_list_length(offered));
   g_list_free_full(offered, g_object_unref);
   g_list_free_full(pictures, g_object_unref);
+  // A local folder passes the images-only marker: the resident checks the files inside it (CodeRabbit).
+  char *album = g_build_filename(data_home, "pictures-folder", NULL), *album_uri = g_filename_to_uri(album, NULL, NULL);
+  CHECK(mkdir(album, 0700) == 0 && album_uri, "cannot make %s", album);
+  GList *folders = g_list_append(NULL, check_file(album_uri, NULL));
+  GList *for_folder = fm_menu_provider_get_file_items(provider, folders);
+  CHECK(g_list_length(for_folder) == 2, "a folder with the images-only marker: %u items", g_list_length(for_folder));
+  g_list_free_full(for_folder, g_object_unref);
+  g_list_free_full(folders, g_object_unref);
+  CHECK(rmdir(album) == 0, "cannot remove %s", album);
+  g_free(album_uri);
+  g_free(album);
   CHECK(unlink(images) == 0 && rmdir(folder) == 0, "cannot remove %s", images);
   g_free(images);
   char *parent = g_path_get_dirname(folder);

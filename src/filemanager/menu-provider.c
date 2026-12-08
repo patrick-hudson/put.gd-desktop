@@ -82,7 +82,12 @@ static gboolean plain_takes(GList *files) {
   for(GList *file = files; marked && takes && file; file = file->next) {
     char *uri = fm_file_info_get_activation_uri(file->data);
     if(!uri) uri = fm_file_info_get_uri(file->data);
-    takes = uri && putgd_fm_takes(list, uri);
+    // A local folder passes: in "Upload each file" mode its files may all be images, so the resident checks
+    // its contents when it is uploaded (CodeRabbit). Remote items keep the extension rule.
+    char *path = uri ? g_filename_from_uri(uri, NULL, NULL) : NULL;
+    const gboolean folder = path && g_file_test(path, G_FILE_TEST_IS_DIR);
+    g_free(path);
+    takes = uri && (folder || putgd_fm_takes(list, uri));
     g_free(uri);
   }
   g_free(list);

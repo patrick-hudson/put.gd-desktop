@@ -7,6 +7,8 @@
 // symbol is used. QT_NO_VERSION_TAGGING drops the reference a linked QtCore would satisfy.
 // #2136: the encrypted action is left out while the resident's marker exists, one
 // access() per menu (encrypted-entry.h).
+#include <QUrl>
+#include <QFileInfo>
 #include "encrypted-entry.h"
 #include <menu-plugin-iface.h>
 #include <QAction>
@@ -36,7 +38,12 @@ bool plainTakes(const QStringList &selection) {
   if(!marker) return true;
   std::string list((std::istreambuf_iterator<char>(marker)), std::istreambuf_iterator<char>());
   if(list.size() >= 4096) return true;
-  for(const auto &uri : selection) if(!putgd_fm_takes(list.c_str(), uri.toUtf8().constData())) return false;
+  for(const auto &uri : selection) {
+    // A local folder passes: in "Upload each file" mode its files may all be images; the resident checks them.
+    const QUrl url(uri);const QString local=url.isLocalFile()?url.toLocalFile():uri.startsWith(QLatin1Char('/'))?uri:QString();
+    if(!local.isEmpty() && QFileInfo(local).isDir()) continue;
+    if(!putgd_fm_takes(list.c_str(), uri.toUtf8().constData())) return false;
+  }
   return true;
 }
 

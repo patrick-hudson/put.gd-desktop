@@ -228,6 +228,9 @@ public:
  // An encrypted upload `from` requires a passphrase for, going to `to` that would encrypt it with a key only: refused
  // (encrypt_passphrase_required), unless the request brings its own passphrase.
  Error passphraseCarried(const Settings&,const QString& from,const QString& to,bool requestPassphrase) const;
+ // The recording review's upload check (RecordingService::Host::uploadCheck): the destination's own rules, Other uploads'
+ // reasons, and the passphrase rule an encrypted clip carries when it follows the link.
+ Error recordingUploadCheck(const Operation&,const QString& profileId,const QString& name,qint64 bytes,bool encrypt) const;
  static QString privateBecause() { return QStringLiteral("doesn't support private uploads"); }
  // Image-only council 2026-12-08: the operation now goes to its own destination because `from` refused it; History's
  // note ("Destination changed to Files because Imgur …") and request.routedFrom/because for the notice.

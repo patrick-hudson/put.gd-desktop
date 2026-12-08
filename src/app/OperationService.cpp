@@ -181,18 +181,7 @@ OperationService::OperationService(QString root,SettingsService& settings,Provid
   return {};
  };
  host.encryptChoice=[this](const Operation& op){return encryptOptions(op)["on"].toBool();};
- host.uploadCheck=[this](const Operation& op,const QString& profileId,const QString& name,qint64 bytes,bool encrypt){
-  const auto refusal=uploadRefusal(op,settings_.snapshot(),profileId,{{name,bytes}},encrypt);
-  // Sol A17: a clip its image-only destination refuses for its format and its link refuses too (can't take the upload
-  // at all, or too large once exported): the council's body and recovery, refusedBy the link.
-  const auto own=op.destination.profileId;const auto link=FileUploads::otherUploads(op.settings,own);
-  if(!link.isEmpty()&&(profileId.isEmpty()||profileId==link)&&FileUploads::refusesType(op.settings,providers_,own,name)){
-   const auto policy=uploadPolicy(op,encrypt);Error problem;
-   if(profileId.isEmpty())FileUploads::follow(op.settings,providers_,policy,own,{name,bytes},false,&problem);else problem=refusal;
-   if(problem)return FileUploads::linkRefusal(op.settings,providers_,policy,own,link,{name,bytes},problem);
-  }
-  return profileId.isEmpty()?FileUploads::withOtherUploadsFix(refusal,op.settings,providers_,op.destination.profileId):refusal;
- };
+ host.uploadCheck=[this](const Operation& op,const QString& profileId,const QString& name,qint64 bytes,bool encrypt){return recordingUploadCheck(op,profileId,name,bytes,encrypt);};
  // "Other uploads go to": a clip its own destination refuses for its format (an MP4 on an image host) goes to the linked one.
  host.follow=[this](const Operation& op,const QString& name,qint64 bytes,bool encrypt){
   // An encrypted clip its image-only destination can't encrypt goes where encrypted uploads go, whatever its format
@@ -2017,6 +2006,23 @@ QString OperationService::encryptingProfile(const Settings& settings,const QStri
   return provider&&provider->capabilities({providerId,id,{},profile.value("settings").toObject(),profile.value("credentials").toObject()}).encryptUnavailable.isEmpty();
  });
 }
+Error OperationService::recordingUploadCheck(const Operation& op,const QString& profileId,const QString& name,qint64 bytes,bool encrypt) const {
+ // An encrypted clip that follows its image-only destination's link keeps that destination's passphrase rule
+ // (passphraseCarried): a link that would encrypt with a key only refuses it (Sr Manager, security).
+ if(encrypt&&!profileId.isEmpty()&&profileId!=op.destination.profileId&&profileId==encryptingProfile(op.settings,op.destination.profileId))
+  if(auto weaker=passphraseCarried(op.settings,op.destination.profileId,profileId,false))return weaker;
+
+  const auto refusal=uploadRefusal(op,settings_.snapshot(),profileId,{{name,bytes}},encrypt);
+  // Sol A17: a clip its image-only destination refuses for its format and its link refuses too (can't take the upload
+  // at all, or too large once exported): the council's body and recovery, refusedBy the link.
+  const auto own=op.destination.profileId;const auto link=FileUploads::otherUploads(op.settings,own);
+  if(!link.isEmpty()&&(profileId.isEmpty()||profileId==link)&&FileUploads::refusesType(op.settings,providers_,own,name)){
+   const auto policy=uploadPolicy(op,encrypt);Error problem;
+   if(profileId.isEmpty())FileUploads::follow(op.settings,providers_,policy,own,{name,bytes},false,&problem);else problem=refusal;
+   if(problem)return FileUploads::linkRefusal(op.settings,providers_,policy,own,link,{name,bytes},problem);
+  }
+  return profileId.isEmpty()?FileUploads::withOtherUploadsFix(refusal,op.settings,providers_,op.destination.profileId):refusal;
+}
 Error OperationService::passphraseCarried(const Settings& settings,const QString& from,const QString& to,bool requestPassphrase) const {
  if(requestPassphrase||from.isEmpty()||to.isEmpty()||from==to)return {};
  const auto mode=[&](const QString& id){return settings.profiles.value(id).value("encrypt").toObject().value("mode").toString(QStringLiteral("off"));};
@@ -2208,6 +2214,10 @@ Error OperationService::rebindDestination(Operation& op,const QString& profileId
  // The Encrypt choice the window shows stays this upload's, whichever destination's setting it started from.
  const bool encrypt=op.encrypt.contains("requested")?op.encrypt.value("requested").toBool():encryptOptions(op).value("on").toBool();
  const auto from=op.destination.profileId;
+ // Sol A27 (security): an encrypted upload moved to where its destination sends encrypted uploads keeps that
+ // destination's passphrase rule; a destination that would encrypt with a key only refuses it.
+ if(encrypt&&profileId==encryptingProfile(op.settings,from))
+  if(auto weaker=passphraseCarried(op.settings,from,profileId,op.encrypt.value("passphraseFrom").toString()=="request"))return weaker;
  if(auto e=moveDestination(op,profileId,encrypt))return e;
  if(!op.encrypt.contains("requested"))op.encrypt["requested"]=encrypt;
  // A warm-up for the old destination is let go; enqueue() warms the new one.
@@ -3527,6 +3537,9 @@ void OperationService::retry(const QString& id,JsonReply reply,bool sharingOnly)
   if(sharingOnly)for(const auto& i:std::as_const(op.items))if(!terminalUpload(i.uploadStatus)){active_.remove(id);reply({"retry_would_upload","A file in this batch still needs to be uploaded. Select Retry upload instead.",{{"itemId",i.artifact.id}}},{});return;}
   bool pending=false;for(const auto& i:std::as_const(op.items))if(!terminalUpload(i.uploadStatus)||(sharing&&i.uploadStatus=="uploaded"&&(i.shareStatus=="unknown"||(i.shareStatus=="private"&&i.shareIntent=="create")||(mode=="share"&&(i.shareStatus=="not_requested"||(i.shareStatus=="failed"&&i.shareIntent=="create"))))))pending=true;
   if(!pending) {active_.remove(id);performCopy(op,true,reply);return;}
+  // Sol A27 (security): an encrypted upload that went to Other uploads is retried only with its source's passphrase rule.
+  if(const auto from=op.request.value("routedFrom").toObject().value("profileId").toString();!from.isEmpty()&&op.encrypt.value("requested").toBool())
+   if(auto weaker=passphraseCarried(op.settings,from,op.destination.profileId,op.encrypt.value("passphraseFrom").toString()=="request")){active_.remove(id);reply(weaker,{});return;}
   // #2406: the destination's file rules (size, refused or accepted types) are checked again before any request,
   // as the first attempt's were; a file it is bound to refuse is said with the limit and where else it could go.
   if(!sharingOnly)if(auto refused=retryRefusal(op)){active_.remove(id);logging::info(logOperation(),"Retry refused by the destination's file rules",{{"operationId",id},{"code",refused.code}});reply(refused,{});return;}
