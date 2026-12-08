@@ -1152,10 +1152,14 @@ void testStaticPanes() {
     // A page column that repeats at every step (a table's empty cells, a rule
     // every 20 rows, scrolled by whole rows): no place of the screen changes
     // there either, yet it is the page's, and its rules stay in every row.
+    // So does a dashed rule one pixel wide down the other margin, alone in
+    // its 8-pixel column.
     const int W = 640, V = 400;
     Image doc = columnPage(59, W, 3600, 200, 600, 160, 200, 600);
     for (int y = 10; y < doc.h; y += 20)
       for (int x = 16; x < 120; ++x) doc.at(x, y) = 0xC8CCD0;
+    for (int y = 0; y < doc.h; ++y)
+      if (y % 20 < 10) doc.at(618, y) = 0x8088A0;
     SceneSpec ss;
     ss.width = W;
     ss.height = V;

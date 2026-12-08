@@ -4358,11 +4358,11 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     hintKnown_ = false;
   }
   if (!hasFrame_) {
-    firstCell_ = placedCell_ = cur.cell;
-    firstTint_.resize(size_t(height_) * cells_);
+    placedCell_ = cur.cell;
+    firstPrint_.resize(size_t(height_) * cells_);
     staticPx_.resize(size_t(width_) * height_ * 4);
     for (int y = 0; y < height_; ++y) {
-      for (int c = 0; c < cells_; ++c) firstTint_[size_t(y) * cells_ + c] = tintAt(frame.row(y), c);
+      for (int c = 0; c < cells_; ++c) firstPrint_[size_t(y) * cells_ + c] = printAt(frame.row(y), c);
       std::memcpy(&staticPx_[size_t(y) * width_ * 4], frame.row(y), size_t(width_) * 4);
     }
     exclWas_ = excl_;
@@ -5000,11 +5000,13 @@ constexpr int kStaticGap = 48;
 constexpr int kStaticTail = 8;
 }  // namespace
 
-// Two pixels of a cell, mixed: its colour where the brightness says nothing.
-uint32_t ScrollTracker::tintAt(const uint8_t* row, int c) const {
+// A fingerprint of every pixel of a cell (FNV-1a over their colours): the
+// same again only when the cell shows exactly what it showed.
+uint32_t ScrollTracker::printAt(const uint8_t* row, int c) const {
   const int P = opts_.cellPx;
-  const int xa = std::min(width_ - 1, c * P + 1), xb = std::min(width_ - 1, c * P + (P > 5 ? 5 : P - 1));
-  return px(row + size_t(xa) * 4) * 0x01000193u ^ px(row + size_t(xb) * 4);
+  uint32_t h = 2166136261u;
+  for (int x = c * P; x < std::min(width_, (c + 1) * P); ++x) h = (h ^ px(row + size_t(x) * 4)) * 16777619u;
+  return h;
 }
 
 void ScrollTracker::staticRuns() {
@@ -5037,7 +5039,7 @@ void ScrollTracker::noteStatic(const FrameView& f, const Signature& cur, int d) 
     staticRuns();
   }
   if (staticCols_.empty()) return;
-  if (d != 0 && stepsSeen_.size() < 64 && std::find(stepsSeen_.begin(), stepsSeen_.end(), std::abs(d)) == stepsSeen_.end())
+  if (d != 0 && stepsSeen_.size() < 16 && std::find(stepsSeen_.begin(), stepsSeen_.end(), std::abs(d)) == stepsSeen_.end())
     stepsSeen_.push_back(std::abs(d));
   // Arrived by brightness: a little wider than "the same", text that moved is
   // drawn again with other antialiasing.
@@ -5079,10 +5081,11 @@ void ScrollTracker::noteStatic(const FrameView& f, const Signature& cur, int d) 
           ++colChanged_[size_t(c)];
         }
         // Arrived: it shows something the first frame did not show here, and
-        // what the frame before showed a step away: the same pixels, or about
-        // as bright in a cell that looked otherwise than this one did.
-        if (!there || excl_[srcBlock + size_t(c)]) continue;
-        if (absDiff(a[c], firstCell_[at + size_t(c)]) <= strict && tintAt(row, c) == firstTint_[at + size_t(c)]) continue;
+        // what the frame before showed a step away (where the rectangle did
+        // not cover it then): the same pixels, or about as bright in a cell
+        // that looked otherwise than this one did.
+        if (!there || exclWas_[srcBlock + size_t(c)]) continue;
+        if (printAt(row, c) == firstPrint_[at + size_t(c)]) continue;
         bool same = true;
         for (int x = cx0; same && x < cx1; ++x) same = px(row + size_t(x) * 4) == px(src + size_t(x) * 4);
         if (same || (absDiff(a[c], from[c]) <= moved && absDiff(from[c], b[c]) > strict)) colArrived_[size_t(c)] = 1;
@@ -5177,13 +5180,13 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored) {
     }
     return any;
   };
-  // Not a column the page was proved to move in, nor one most of whose pixel
-  // columns repeat.
+  // Not a column the page was proved to move in, nor one with a pixel column
+  // that repeats (a dashed rule one pixel wide down a table is the page's too).
   const auto isPane = [&](int c) {
     if (pageCol[size_t(c)]) return false;
-    int yes = 0, no = 0;
-    for (int x = c * P; x < std::min(W, (c + 1) * P); ++x) ++(repeats(x) ? yes : no);
-    return yes <= no;
+    for (int x = c * P; x < std::min(W, (c + 1) * P); ++x)
+      if (repeats(x)) return false;
+    return true;
   };
   std::vector<uint32_t> bg, column;
   std::vector<uint8_t> sure, plain(static_cast<size_t>(H)), bgRow, buf;
@@ -5285,10 +5288,10 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored) {
     // highest such part, moved up over what is not plain right above it (the
     // widget's own plain top, a box's shadow) where plain rows are near. A
     // part counts from the row where it lies in two of the pane's columns and
-    // an eighth of them or more: the block-wide rim of a part beside the pane
-    // is not in it.
+    // an eighth of them or more (in a pane one column wide, in that one): the
+    // block-wide rim of a part beside the pane is not in it.
     {
-      const int need = std::max(2, (c1 - c0) / 8);
+      const int need = std::min(c1 - c0, std::max(2, (c1 - c0) / 8));
       int firstFoot = R;
       for (int r = 0; r < R && firstFoot == R; ++r) {
         int feet = 0;
