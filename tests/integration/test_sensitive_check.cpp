@@ -33,10 +33,12 @@ QImage page(const QStringList& lines){
  return image;
 }
 struct Call {Error error;QJsonObject result;bool done=false;};
+// The answer is kept by the callback itself, so one arriving after the timeout writes nothing of the caller's;
+// a call that never answered says so.
 Call call(std::function<void(JsonReply)> start){
- Call outcome;start([&](Error e,QJsonObject r){outcome={e,r,true};});
- (void)putgd::test::waitFor([&]{return outcome.done;},15000);
- return outcome;
+ auto outcome=std::make_shared<Call>();start([outcome](Error e,QJsonObject r){*outcome={e,r,true};});
+ if(!putgd::test::waitFor([&]{return outcome->done;},15000))return {{"test_timeout","No answer within 15 s",{}},{},false};
+ return *outcome;
 }
 struct Fixture {
  QTemporaryDir dir;ProviderRegistry registry;std::shared_ptr<OpaqueProvider> provider=std::make_shared<OpaqueProvider>();
@@ -62,6 +64,14 @@ struct Fixture {
  }
  QString start(const QJsonObject& options={}){return call([&](JsonReply r){operations->invoke("region",r,options);}).result["operationId"].toString();}
 };
+// #2407: a second saved destination, Spare, on its own provider.
+std::shared_ptr<OpaqueProvider> addSpare(Fixture& f){
+ auto spare=std::make_shared<OpaqueProvider>();f.registry.add("spare",spare);
+ auto doc=f.settings->document();auto profiles=doc["profiles"].toArray();
+ profiles.append(QJsonObject{{"id","spare"},{"label","Spare"},{"provider","spare"},{"settings",QJsonObject{{"workspace","fixture-workspace"}}},{"credentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}}});
+ doc["profiles"]=profiles;if(!f.settings->save(doc,f.settings->revision()))qFatal("spare destination rejected");
+ return spare;
+}
 const QStringList card{"Card 4111 1111 1111 1111"};
 const QStringList key{"key AKIAIOSFODNN7EXAMPLE"};
 // The kept original as the operation should name it: one PNG saved directly in the fixture's archive image folder,
@@ -354,6 +364,64 @@ private slots:
   HistoryStore journal(f.operations->databasePath());const auto item=journal.operation(id).items.first();
   QFile artifact(item.artifact.path);QVERIFY(artifact.open(QIODevice::ReadOnly));const auto bytes=artifact.readAll();QVERIFY(!inspectSanitizedPng(bytes));
   QCOMPARE(QImage::fromData(bytes,"PNG").convertToFormat(QImage::Format_RGB32).pixel(covered.center()),qRgb(0,0,0));
+ }
+ // #2407: the editor Open in editor opens offers what Edit & upload's does. An image over its destination's limit is
+ // refused in the editor with the limit, Upload to … instead and the switcher; the switcher's choice is where the
+ // edit goes.
+ void openInEditorOffersOtherDestinations(){
+  Fixture f(page(card));const auto spare=addSpare(f);f.provider->maximumObjectBytes=1000;
+  PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto id=f.start();QVERIFY(f.reaches(id,"sensitive_text_found"));
+  QVERIFY(!call([&](JsonReply r){f.operations->decideSensitive(id,"edit",r);}).error);
+  PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["phase"].toString(),QString("editing"),20000);
+  // Upload with the PNG over the limit: refused in the editor, which stays open and offers Spare.
+  QVERIFY(!call([&](JsonReply r){f.operations->editorCommand(id,"submit",{},r);}).error);
+  QJsonObject upload;PUTGD_TRY_VERIFY((upload=call([&](JsonReply r){f.operations->editorCommand(id,"inspect",{},r);}).result["upload"].toObject(),upload["warning"].isString()));
+  QVERIFY2(upload["warning"].toString().contains("Synthetic opaque provider accepts files up to"),qPrintable(QJsonDocument(upload).toJson()));
+  QCOMPARE(upload["action"].toString(),QString("Upload to Spare instead"));QVERIFY(upload["switcherShown"].toBool());
+  QCOMPARE(f.inspect(id)["phase"].toString(),QString("editing"));
+  const auto moved=call([&](JsonReply r){f.operations->editorCommand(id,"destination",{{"profileId","spare"}},r);});
+  QVERIFY2(!moved.error,qPrintable(moved.error.code+": "+moved.error.message));
+  QVERIFY(!call([&](JsonReply r){f.operations->editorCommand(id,"submit",{},r);}).error);
+  PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["state"].toString(),QString("completed"),20000);
+  QCOMPARE(spare->uploads.load(),1);QCOMPARE(f.provider->uploads.load(),0);
+  QCOMPARE(HistoryStore(f.operations->databasePath()).operation(id).destination.profileId,QString("spare"));
+ }
+ // A single image from the file manager (its route is its captureDefaults) opens the same editor; the switcher's
+ // choice goes there, and a choice that can't be used when the edit is handed off keeps it on this computer, a route
+ // Retry keeps too, with nothing sent anywhere.
+ void openInEditorChoiceForAFileManagerUpload_data(){QTest::addColumn<bool>("usable");QTest::newRow("chosen")<<true;QTest::newRow("unusable")<<false;}
+ void openInEditorChoiceForAFileManagerUpload(){
+  QFETCH(bool,usable);
+  Fixture f(page(card));const auto spare=addSpare(f);PUTGD_TRY_VERIFY(f.operations->ready());
+  const auto path=f.dir.filePath("card.png");QVERIFY(page(card).save(path,"PNG"));
+  const auto started=call([&](JsonReply r){f.operations->uploadFiles({path},"test",{},std::move(r));});
+  QVERIFY2(!started.error,qPrintable(started.error.message));const auto id=started.result["operationId"].toString();
+  QVERIFY(f.reaches(id,"sensitive_text_found"));
+  QVERIFY(!call([&](JsonReply r){f.operations->decideSensitive(id,"edit",r);}).error);
+  PUTGD_TRY_COMPARE_WITH_TIMEOUT(f.inspect(id)["phase"].toString(),QString("editing"),20000);
+  const auto moved=call([&](JsonReply r){f.operations->editorCommand(id,"destination",{{"profileId","spare"}},r);});
+  QVERIFY2(!moved.error,qPrintable(moved.error.code+": "+moved.error.message));
+  // Spare's settings unusable by the hand-off: the choice can't be used.
+  if(!usable)spare->refuseSettings=true;
+  QVERIFY(!call([&](JsonReply r){f.operations->editorCommand(id,"submit",{},r);}).error);
+  PUTGD_TRY_VERIFY_WITH_TIMEOUT(!Operation::activeState(f.inspect(id)["state"].toString()),20000);
+  HistoryStore journal(f.operations->databasePath());const auto op=journal.operation(id);
+  if(usable){QCOMPARE(op.stateName(),QString("completed"));QCOMPARE(spare->uploads.load(),1);QCOMPARE(f.provider->uploads.load(),0);QCOMPARE(op.destination.profileId,QString("spare"));return;}
+  // The edit is kept on this computer, with no destination, and History says why.
+  QCOMPARE(op.stateName(),QString("completed"));QCOMPARE(op.items.first().uploadStatus,QString("local_only"));
+  QVERIFY(QFileInfo::exists(op.items.first().artifact.path));QVERIFY(op.destination.profileId.isEmpty());
+  QVERIFY2(op.note.contains("Not uploaded: the destination chosen in the editor couldn't take it"),qPrintable(op.note));
+  QCOMPARE(op.settings.document["captureDefaults"].toObject()["destination"].toString(),QString("local"));
+  QCOMPARE(spare->uploads.load(),0);QCOMPARE(f.provider->uploads.load(),0);
+  // As if it was interrupted before it was stored: a Retry of a pending item follows the local route, never the
+  // destination the user moved away from.
+  {auto doc=op.toJson();auto items=doc["items"].toArray();auto item=items[0].toObject();item["uploadStatus"]="failed";item["phase"]="failed";items[0]=item;doc["items"]=items;doc["state"]="failed";
+   const auto stuck=Operation::fromJson(doc);QCOMPARE(stuck.items.first().uploadStatus,QString("failed"));QVERIFY(!journal.saveOperation(stuck));}
+  const auto retried=call([&](JsonReply r){f.operations->retry(id,std::move(r));});
+  QVERIFY2(!retried.error,qPrintable(retried.error.code+": "+retried.error.message));QVERIFY(retried.result["retryAccepted"].toBool());
+  PUTGD_TRY_VERIFY_WITH_TIMEOUT(!journal.operation(id).active()&&f.operations->diagnostics()["activeOperations"].toInt()==0,20000);
+  QCOMPARE(f.provider->uploads.load(),0);QCOMPARE(spare->uploads.load(),0);
  }
  // #1893 with #1898: Redact and upload with Capture style on covers first, then styles: the covers sit on the digits inside
  // the frame. Open in editor starts styled, and its export is not styled a second time.
