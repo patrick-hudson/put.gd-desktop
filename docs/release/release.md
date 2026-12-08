@@ -577,6 +577,15 @@ accept user-provided Desktop OAuth client JSON in Settings. Neither `putgd` nor 
 links `Qt6::Network` or `OpenSSL::Crypto` for Google Drive, adding no new third-party
 dependency.
 
+### Uguu helper
+
+The Uguu destination ([user guide](../user/uguu.md)) runs every request to a self-hosted Uguu server
+in one packaged helper executable, `putgd-uguu-worker`. It is installed with every package (DEB,
+RPM, pacman) and in the AppImage, links `Qt6::Core`, `Qt6::Network` and the crash handler (no new
+dependency and no credentials), produces a split `.debug` file in release debug-split builds
+(verified by `debug_symbols.py`), and provides the `--version-json` build identity checked by the
+install step, `check_source_build.py` and `audit_native.py`.
+
 ### Codec distribution decision (#419)
 
 Patrick delegated the distribution choice on 2026-10-23. Retain the software

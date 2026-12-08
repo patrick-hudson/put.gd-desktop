@@ -301,6 +301,28 @@ These come from the Dropbox destination (`dropbox`, #2359; [dropbox.md](dropbox.
 | `dropbox_transport_unknown`, `dropbox_protocol` | optional `httpStatus`, `reason` | `putgd-dropbox-worker` couldn't start, lost connection, timed out, or received an unexpected response. Check your network and retry to reconcile before sending again |
 | `dropbox_not_selected` | none | `ui.dropboxDestination` ran without a Dropbox destination selected in Destinations (select one or pass `profileId`) |
 
+## Uguu
+
+These come from the Uguu destination (`uguu`, a self-hosted nokonoko/Uguu server; [uguu.md](uguu.md)). Messages name the server by its host and quote the server's own short, plain-text answer.
+
+| Code | `details` | User action |
+|---|---|---|
+| `uguu_settings_invalid` | optional `field` (`server`, `allowInsecureHttp`, `connectTimeoutMs`, `requestTimeoutMs`) | The server address is missing, isn't a base `https://` address, or is plain `http://` to another computer without **Allow plain HTTP**. Enter the address you open your Uguu site at |
+| `uguu_connect_failed`, `uguu_upload_interrupted` | `transport`; `requestStage` on an upload | The server couldn't be reached (by **Test connection** or an upload), or an upload's connection ended before the whole file was sent; nothing was stored. Check the address and network, then test again or select **Retry upload** |
+| `uguu_not_detected` | `httpStatus` | **Test connection** reached the address, but its `upload.php` answered with something other than Uguu's `400` "No input file(s)", a redirect (`uguu_redirected`) or a server error (`uguu_server_error`). Check the address (an install in a subfolder needs that folder) |
+| `uguu_redirected` | `httpStatus`, optional `requestStage` | The server answered with a redirect, which put.gd never follows. Enter the address uploads should go to, for example with `https://`. From **Test connection**, nothing was uploaded. During an upload, a redirect before the whole file was sent stored nothing (the upload failed); one after it leaves the outcome unknown, so the file may be on the server and **Retry upload** may leave a second copy |
+| `uguu_type_refused` | `httpStatus`, `requestStage` | The server refuses this type of file (`415`, its `FILTER_EXTENSIONS` or `FILTER_MIME`). Upload it to another destination |
+| `uguu_too_large` | `httpStatus`, `requestStage` | The file is over the server's size limit (`413`). Upload it elsewhere, or ask the server's owner to raise the limit |
+| `uguu_rate_limited` | `httpStatus`, `requestStage` | The server is limiting uploads. Wait, then **Retry upload** |
+| `uguu_request_refused`, `uguu_server_error` | `httpStatus`; `requestStage` on an upload | The server refused the request or failed to handle it; the message quotes why. From **Test connection**, `uguu_server_error` is any `5xx` answer from `upload.php` |
+| `uguu_outcome_unknown` | optional `requestStage`, `httpStatus`, `transport`, `reason` | From an upload: it may have reached the server, and no answer established whether the file was stored. The reply was lost or cut off, a gateway gave up (`408`, `502`, `504`), the server answered with a `5xx` other than Uguu's rate limit after the whole file was sent (even in Uguu's own JSON, which it also uses after storing a file), or `putgd-uguu-worker` didn't take the request, stopped responding or exited. The file may be on the server. put.gd can't check: **Retry upload** sends it again and may leave a second copy. From **Test connection**, which uploads nothing, it means the helper didn't answer; test again |
+| `uguu_response_unusable` | `requestStage`, `httpStatus`, `replyBytes` | The server answered, but not with a link put.gd trusts (another domain than the server's own host or a subdomain of it, more than one file, a different size). Nothing from the reply was kept; the file may be on the server |
+| `delete_unsupported`, `unsupported_capability` (Uguu) | none | Uguu has no deletion request. Delete the file on the server, or let the server's expiry remove it |
+| `uguu_worker_start` | `reason` | `putgd-uguu-worker` didn't start. The message says whether trying again helps (the system was short of resources) or put.gd needs reinstalling |
+| `uguu_protocol` | none | `putgd-uguu-worker` got a request it doesn't support, or sent an invalid, unreadable or oversized reply. If it happened during an upload, the file may already be on the server: check your links before **Retry upload**, which may leave a second copy. Reinstall put.gd if it persists |
+| `uguu_failed` | none | The upload failed without a more specific reason. Select **Retry upload** |
+| `uguu_not_selected` | none | `ui.uguuDestination` ran without an Uguu destination selected in Destinations (select one or pass `profileId`) |
+
 ## Google Drive
 
 These come from the Google Drive destination (`google-drive`, #2346; [google-drive.md](google-drive.md)).
