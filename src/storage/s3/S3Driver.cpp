@@ -448,9 +448,13 @@ StatResult inspect(Client& client, const StorageReceipt& expected, bool current 
 // PutObject, CompleteMultipartUpload and DeleteObject, and implements the same requests without
 // them. A refused condition means the request did nothing, so put.gd checks the condition itself
 // with a HEAD of the key and sends the request again without it. That leaves the window between
-// the HEAD and the request that Garage and Zenko, which ignore the headers, always have.
+// the HEAD and the request taking effect that Garage and Zenko, which ignore the headers, always
+// have. Only S3's NotImplemented error that names a header counts ("A header you provided implies
+// functionality that is not implemented", as B2 and AWS word it): a bare 501 from a proxy, or a
+// NotImplemented about something else, keeps its own handling and never drops a condition.
 template<class E> bool conditionRefused(const E& error) {
-    return !notSent(error) && (int(error.GetResponseCode()) == 501 || qt(error.GetExceptionName()) == "NotImplemented");
+    return !notSent(error) && int(error.GetResponseCode()) == 501 && qt(error.GetExceptionName()) == "NotImplemented" &&
+           qt(error.GetMessage()).contains(QLatin1String("header you provided"), Qt::CaseInsensitive);
 }
 // The key's current object against a write's condition. Own: put.gd's own upload is already
 // there (an earlier send published it). Holds: the key is free ("absent") or still holds the
@@ -478,19 +482,22 @@ ConditionCheck checkCondition(Client& client, const StorageReceipt& expected, co
 // The endpoints and buckets that refused a condition in this worker, so later requests of the
 // operation go straight to the check and skip the refused request. A worker lasts one
 // operation (or one kept session), so a new one asks the service again.
+// Writes (PutObject, CompleteMultipartUpload) and deletes are remembered apart: a service may
+// enforce conditions on one and refuse them on the other.
 class RefusedConditions {
 public:
-    bool has(const Destination& destination) {
+    enum Kind { Write, Delete };
+    bool has(const Destination& destination, Kind kind) {
         const std::lock_guard lock(mutex_);
-        return endpoints_.contains(name(destination));
+        return endpoints_.contains(name(destination, kind));
     }
-    void add(const Destination& destination) {
+    void add(const Destination& destination, Kind kind) {
         const std::lock_guard lock(mutex_);
-        endpoints_.insert(name(destination));
+        endpoints_.insert(name(destination, kind));
     }
 private:
-    static QString name(const Destination& destination) {
-        return destination.settings["endpoint"].toString().toLower() + QChar(0) + destination.settings["bucket"].toString();
+    static QString name(const Destination& destination, Kind kind) {
+        return QString::number(kind) + QChar(0) + destination.settings["endpoint"].toString().toLower() + QChar(0) + destination.settings["bucket"].toString();
     }
     std::mutex mutex_;
     QSet<QString> endpoints_;
@@ -1090,14 +1097,14 @@ UploadResult multipartUpload(Client& client, const UploadRequest& request, const
     // #2398: on a service that refuses the condition, which completes nothing, the key decides:
     // put.gd's own object means an earlier send published it, and a key that meets the condition
     // gets the same completion without it, right after the check.
-    bool conditional = !refused.has(request.destination);
+    bool conditional = !refused.has(request.destination, RefusedConditions::Write);
     Aws::S3::Model::CompleteMultipartUploadOutcome outcome;
     if (conditional) {
         if (request.condition == "absent") finish.SetIfNoneMatch("*");
         else finish.SetIfMatch(aws(request.concurrencyToken));
         outcome = client.CompleteMultipartUpload(finish);
         if (!outcome.IsSuccess() && conditionRefused(outcome.GetError())) {
-            refused.add(request.destination);
+            refused.add(request.destination, RefusedConditions::Write);
             conditional = false;
         }
     }
@@ -1109,6 +1116,7 @@ UploadResult multipartUpload(Client& client, const UploadRequest& request, const
         }
         if (check.kind == ConditionCheck::Unknown) return {"unknown", {}, check.error};
         if (check.kind == ConditionCheck::Changed) return collided({"precondition_changed", "Another object now exists at this file's key.", {}});
+        if (stopped(request.cancellation)) return fail(cancelled());
         Aws::S3::Model::CompleteMultipartUploadRequest unconditional;
         unconditional.SetBucket(bucket);
         unconditional.SetKey(aws(key));
@@ -1431,7 +1439,7 @@ void NetworkS3Driver::upload(const UploadRequest& request, std::function<void(Up
     bool uncertain = false;
     // Cleared once the service refused the condition (#2398): put.gd then checks it itself, with
     // a HEAD right before each attempt.
-    bool conditional = !state_->refused.has(request.destination);
+    bool conditional = !state_->refused.has(request.destination, RefusedConditions::Write);
     Error last;
     for (int attempt = 0; attempt < attempts; ++attempt) {
         if (stopped(request.cancellation)) {
@@ -1450,6 +1458,10 @@ void NetworkS3Driver::upload(const UploadRequest& request, std::function<void(Up
             }
             if (check.kind == ConditionCheck::Changed) {
                 reply({uncertain ? "unknown" : "collision", {}, {"precondition_changed", "Another object now exists at this file's key.", {}}});
+                return;
+            }
+            if (stopped(request.cancellation)) {
+                reply({uncertain ? "unknown" : "failed", {}, cancelled()});
                 return;
             }
         }
@@ -1521,7 +1533,10 @@ void NetworkS3Driver::upload(const UploadRequest& request, std::function<void(Up
         // #2398: the service refused the condition, so this attempt stored nothing. The next
         // attempt checks the key and sends the same request without it.
         if (conditional && !cut && conditionRefused(outcome.GetError())) {
-            state_->refused.add(request.destination);
+            state_->refused.add(request.destination, RefusedConditions::Write);
+            // A whole body that went out may have been resent by libcurl after an earlier send
+            // published it: from here on that attempt counts as one that might have published.
+            uncertain = uncertain || wholeBodyRead;
             conditional = false;
             --attempt;
             continue;
@@ -1792,12 +1807,12 @@ void NetworkS3Driver::remove(const DeleteRequest& request, DurableCheckpoint sav
                 markerTimer.start();
                 // #2398: on a service that refuses If-Match, which adds no marker, the check above,
                 // made again right before an unconditional marker, stands in for the condition.
-                const bool markerConditional = !state_->refused.has(destination);
+                const bool markerConditional = !state_->refused.has(destination, RefusedConditions::Delete);
                 std::optional<Aws::S3::Model::DeleteObjectOutcome> marked;
                 if (markerConditional) {
                     marked = erase({}, expected.concurrencyToken);
                     if (!marked->IsSuccess() && conditionRefused(marked->GetError())) {
-                        state_->refused.add(destination);
+                        state_->refused.add(destination, RefusedConditions::Delete);
                         marked.reset();
                     }
                 }
@@ -1809,7 +1824,10 @@ void NetworkS3Driver::remove(const DeleteRequest& request, DurableCheckpoint sav
                     }
                     const auto again = head(*client, destination, key);
                     if (!again.IsSuccess() && !absent(again.GetError())) {
-                        persist(S3DeletePhase::MarkerFailed);
+                        if (auto error = persist(S3DeletePhase::MarkerFailed)) {
+                            finish("unknown", error);
+                            return;
+                        }
                         finish("failed", wireError(again.GetError(), S3Stage::DeleteCurrentHead, markerTimer.elapsed()));
                         return;
                     }
@@ -1817,8 +1835,16 @@ void NetworkS3Driver::remove(const DeleteRequest& request, DurableCheckpoint sav
                         qt(again.GetResult().GetETag()) != expected.concurrencyToken ||
                         again.GetResult().GetContentLength() != qint64(expected.objectReference["bytes"].toDouble()) ||
                         metadata(again.GetResult(), "putgd-publication") != expected.publicationId) {
-                        persist(S3DeletePhase::MarkerFailed);
+                        if (auto error = persist(S3DeletePhase::MarkerFailed)) {
+                            finish("unknown", error);
+                            return;
+                        }
                         finish("changed");
+                        return;
+                    }
+                    if (stopped(request.cancellation)) {
+                        persist(S3DeletePhase::MarkerCancelled);
+                        finish("failed", cancelled());
                         return;
                     }
                     markerTimer.restart();
@@ -1919,10 +1945,10 @@ void NetworkS3Driver::remove(const DeleteRequest& request, DurableCheckpoint sav
         // #2398: on a service that refuses If-Match, which deletes nothing, the identity check,
         // made again right before an unconditional delete, stands in for the condition.
         std::optional<Aws::S3::Model::DeleteObjectOutcome> removed;
-        if (!state_->refused.has(destination)) {
+        if (!state_->refused.has(destination, RefusedConditions::Delete)) {
             removed = erase(version, expected.concurrencyToken);
             if (!removed->IsSuccess() && conditionRefused(removed->GetError())) {
-                state_->refused.add(destination);
+                state_->refused.add(destination, RefusedConditions::Delete);
                 removed.reset();
             }
         }
@@ -1934,8 +1960,16 @@ void NetworkS3Driver::remove(const DeleteRequest& request, DurableCheckpoint sav
             }
             identity = inspect(*client, expected, true);
             if (identity.status != "own") {
-                persist(S3DeletePhase::ObjectFailed);
+                if (auto error = persist(S3DeletePhase::ObjectFailed)) {
+                    finish("unknown", error);
+                    return;
+                }
                 finish(identity.status == "unknown" ? "failed" : "changed", identity.error);
+                return;
+            }
+            if (stopped(request.cancellation)) {
+                persist(S3DeletePhase::ObjectCancelled);
+                finish("failed", cancelled());
                 return;
             }
             removeTimer.restart();

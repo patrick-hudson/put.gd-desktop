@@ -263,26 +263,24 @@ private slots:
     // HEAD of the key: ours there means uploaded, definitely absent means failed with the
     // upload aborted, and a HEAD that can't tell keeps the item unknown with its parts.
     void completionAnswerIsSettledByTheKey_data() {
-        QTest::addColumn<QJsonArray>("rules");QTest::addColumn<QString>("status");QTest::addColumn<int>("aborts");QTest::addColumn<int>("completions");
+        QTest::addColumn<QJsonArray>("rules");QTest::addColumn<QString>("status");QTest::addColumn<int>("aborts");
         // libcurl resent a completion whose reply was lost; the first published, the resend got 501.
         QTest::newRow("published-then-refused") << QJsonArray{QJsonObject{{"method", "POST"}, {"query", "uploadId="}, {"statusAfter", 501}, {"code", "NotImplemented"}}}
-                                                << QString("uploaded") << 0 << 1;
-        // A 501 is first taken for a refused condition (#2398): the key is absent, so the same
-        // completion goes again without it, and that one is refused too.
-        QTest::newRow("refused") << QJsonArray{QJsonObject{{"method", "POST"}, {"query", "uploadId="}, {"status", 501}, {"code", "NotImplemented"}, {"remaining", 2}}}
-                                 << QString("failed") << 1 << 2;
+                                                << QString("uploaded") << 0;
+        QTest::newRow("refused") << QJsonArray{QJsonObject{{"method", "POST"}, {"query", "uploadId="}, {"status", 501}, {"code", "NotImplemented"}}}
+                                 << QString("failed") << 1;
         QTest::newRow("lost-reply-absent") << QJsonArray{QJsonObject{{"method", "POST"}, {"query", "uploadId="}, {"status", 500}, {"code", "InternalError"}}}
-                                           << QString("failed") << 1 << 1;
+                                           << QString("failed") << 1;
         // The key is absent but S3 refuses the abort: the parts remain, so the item stays unknown.
-        QTest::newRow("absent-abort-refused") << QJsonArray{QJsonObject{{"method", "POST"}, {"query", "uploadId="}, {"status", 501}, {"code", "NotImplemented"}, {"remaining", 2}},
+        QTest::newRow("absent-abort-refused") << QJsonArray{QJsonObject{{"method", "POST"}, {"query", "uploadId="}, {"status", 501}, {"code", "NotImplemented"}},
                                                             QJsonObject{{"method", "DELETE"}, {"query", "uploadId="}, {"status", 403}, {"code", "AccessDenied"}}}
-                                              << QString("unknown") << 1 << 2;
+                                              << QString("unknown") << 1;
         QTest::newRow("check-fails") << QJsonArray{QJsonObject{{"method", "POST"}, {"query", "uploadId="}, {"status", 500}, {"code", "InternalError"}},
                                                    QJsonObject{{"method", "HEAD"}, {"status", 503}, {"code", "SlowDown"}}}
-                                     << QString("unknown") << 0 << 1;
+                                     << QString("unknown") << 0;
     }
     void completionAnswerIsSettledByTheKey() {
-        QFETCH(QJsonArray, rules);QFETCH(QString, status);QFETCH(int, aborts);QFETCH(int, completions);
+        QFETCH(QJsonArray, rules);QFETCH(QString, status);QFETCH(int, aborts);
         S3Fixture f(policy);
         auto request = f.request("complete.bin", synthetic(11 * mib));
         Journal journal;
@@ -290,7 +288,7 @@ private slots:
         f.reset({{"rules", rules}});
         const auto result = f.upload(request);
         QCOMPARE(result.status, status);
-        QCOMPARE(count(f, "POST", "uploadId="), completions);
+        QCOMPARE(count(f, "POST", "uploadId="), 1);
         QCOMPARE(count(f, "DELETE", "uploadId="), aborts);
         if (status == "unknown") QCOMPARE(journal.last()["phase"].toString(), QString("completing"));
         else QVERIFY(journal.last().isEmpty());
@@ -314,8 +312,7 @@ private slots:
         const auto result = f.upload(request);
         QCOMPARE(result.status, QString("failed"));
         QCOMPARE(count(f, "POST", "uploads"), 1);
-        // The refused completion, then the same without its condition (#2398).
-        QCOMPARE(count(f, "POST", "uploadId="), 2);
+        QCOMPARE(count(f, "POST", "uploadId="), 1);
         QVERIFY(f.state()["uploads"].toObject().isEmpty());
         QVERIFY(journal.last().isEmpty());
     }
@@ -352,7 +349,7 @@ private slots:
         auto renamed = f.request("new name.bin", synthetic(11 * mib));
         renamed.resume = journal.last();
         journal.attach(renamed);
-        f.control("/__rules", {{"rules", QJsonArray{QJsonObject{{"method", "POST"}, {"query", "uploadId="}, {"status", 501}, {"code", "NotImplemented"}, {"remaining", 2}}}}}, true);
+        f.control("/__rules", {{"rules", QJsonArray{QJsonObject{{"method", "POST"}, {"query", "uploadId="}, {"status", 501}, {"code", "NotImplemented"}}}}}, true);
         const auto result = f.upload(renamed);
         QCOMPARE(result.status, QString("failed"));
         QVERIFY(f.state()["uploads"].toObject().isEmpty());
@@ -361,7 +358,7 @@ private slots:
     // delete, and serves the same requests without them. put.gd checks the condition with a HEAD
     // and sends the request without it: uploads, a replacement and History deletes work, and a
     // name another object took meanwhile is still a collision. Within one worker only the first
-    // request carries a condition; the rest go straight to the check.
+    // write and the first delete carry a condition; the rest go straight to the check.
     void conditionRefusingServiceUploadsReplacesAndDeletes() {
         S3Fixture f(policy);
         f.reset({{"versioning", "Enabled"}, {"refuseConditions", true}});
@@ -382,7 +379,7 @@ private slots:
                 const auto headers = event.toObject()["headers"].toObject();
                 conditioned += headers.contains("if-none-match") || headers.contains("if-match");
             }
-        QCOMPARE(conditioned, 1);
+        QCOMPARE(conditioned, 2);
         QCOMPARE(count(f, "POST", "uploadId="), 1);
         const auto objects = f.state()["objects"].toObject();
         // The first small.txt stays as the version the replacement covered, behind the marker.
@@ -393,6 +390,22 @@ private slots:
         QCOMPARE(objects["prefix é/large.bin"].toArray().size(), 1);
         QVERIFY(objects["prefix é/large.bin"].toArray()[0].toObject()["marker"].toBool());
         QVERIFY(f.state()["uploads"].toObject().isEmpty());
+    }
+    // #2398 (S2): libcurl resent a PUT whose first send had published, and the resend's condition
+    // was refused. Whatever the check then finds, the upload may have published: never failed or
+    // a collision, so Retry reconciles it.
+    void refusedResendAfterPublishStaysUnknown_data() {
+        QTest::addColumn<QJsonObject>("head");
+        QTest::newRow("replaced") << QJsonObject{{"method", "HEAD"}, {"competitor", true}};
+        QTest::newRow("unreadable") << QJsonObject{{"method", "HEAD"}, {"status", 503}, {"code", "SlowDown"}};
+    }
+    void refusedResendAfterPublishStaysUnknown() {
+        QFETCH(QJsonObject, head);
+        S3Fixture f(policy);
+        auto request = f.request("resent.txt", "synthetic");
+        f.reset({{"rules", QJsonArray{QJsonObject{{"method", "PUT"}, {"statusAfter", 501}, {"code", "NotImplemented"}, {"message", "A header you provided implies functionality that is not implemented"}}, head}}});
+        QCOMPARE(f.upload(request).status, QString("unknown"));
+        QCOMPARE(f.events("PUT").size(), 1);
     }
     // M3: with parts on parallel lanes, a lane that finds the upload gone counts even when
     // another lane's error came first. The upload had been completed by an earlier attempt,
