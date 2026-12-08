@@ -1436,6 +1436,47 @@ int main(int argc,char** argv){
    if(!waitUntil([&]{return window.settings()->flushAutosave()&&window.findChild<QComboBox*>("litterboxExpiry")->isVisible();}))return 2;
    destinationScroll->verticalScrollBar()->setValue(0);if(!save("settings-litterbox"))return 2;
   }
+  // Imgur under Image hosts: what it takes, Anonymous with its removal note, Upload with, "Other uploads
+  // go to" at None and then linked, the whole panel at once, and How uploads reach Imgur with its test.
+  // Then Signed in, not checked.
+  {
+   const auto imgurFailed=[](int step){qCritical("Imgur catalog step %d failed",step);return 2;};
+   provider->setCurrentIndex(provider->findData("imgur"));
+   if(!waitUntil([&]{return window.settings()->flushAutosave()&&window.findChild<QWidget*>("imgurScope")->isVisible();}))return imgurFailed(1);
+   // Named as a person names it; the catalog's own name comes back at the end.
+   auto* title=window.findChild<QLineEdit*>("destinationLabel");if(!title)return imgurFailed(20);const auto hostLabel=title->text();
+   title->setText("Imgur");emit title->editingFinished();if(!waitUntil([&]{return window.settings()->flushAutosave();}))return imgurFailed(21);
+   destinationScroll->verticalScrollBar()->setValue(0);if(!save("settings-imgur"))return imgurFailed(2);
+   // The whole panel at the default width, from the title down through Other uploads, in one tall render.
+   const auto tall=[&](const QString& name){const auto size=window.size();window.resize(size.width(),1700);putgd::test::settle(200);destinationScroll->verticalScrollBar()->setValue(0);
+    const bool saved=save(name);window.resize(size);putgd::test::settle(100);return saved;};
+   if(!tall("settings-imgur-full-not-linked"))return imgurFailed(23);
+   auto* other=window.findChild<QComboBox*>("otherUploads");if(!other||!other->isVisible())return imgurFailed(3);
+   if(!save("settings-imgur-other-uploads-none",scrollPose(destinationScroll,window.findChild<QWidget*>("otherUploadsSection"),40)))return imgurFailed(4);
+   // Linked: Add another destination… adds "Backup S3",
+   // which is linked once saved. Both go again afterwards, so later renders see the same destinations.
+   {
+    const QString hostId="synthetic-archive";
+    Error added;window.settings()->imgurCommand({{"action","addOtherUploads"},{"provider","s3"},{"label","Backup S3"}},[&](Error e,QJsonObject){added=e;});if(added)return imgurFailed(7);
+    // Backup S3 with its bucket, as a working destination reads in the list.
+    if(auto* bucket=window.findChild<QLineEdit*>("s3Bucket")){bucket->setText("backup-captures");emit bucket->editingFinished();}if(!waitUntil([&]{return window.settings()->flushAutosave();}))return imgurFailed(24);
+    const auto linked=[&]{QJsonObject out;window.settings()->imgurCommand({{"action","inspect"},{"profileId",hostId}},[&](Error,QJsonObject r){out=r;});return out["otherUploads"].toObject()["otherUploads"].toString()=="backup-s3";};
+    if(!waitUntil([&]{return window.settings()->flushAutosave()&&linked();}))return imgurFailed(8);
+    if(!save("settings-imgur-other-uploads-linked",scrollPose(destinationScroll,window.findChild<QWidget*>("otherUploadsSection"),40)))return imgurFailed(9);
+    if(!tall("settings-imgur-full-linked"))return imgurFailed(22);
+    other->setCurrentIndex(0);emit other->activated(0);if(!waitUntil([&]{return window.settings()->flushAutosave();}))return imgurFailed(10);
+    auto* list=window.findChild<QListWidget*>("destinationList");if(!list)return imgurFailed(11);const int rows=list->count();
+    QTimer confirm;confirm.setInterval(50);QObject::connect(&confirm,&QTimer::timeout,&app,[&]{if(auto* box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))if(auto* yes=box->button(QMessageBox::Yes))yes->click();});confirm.start();
+    list->setCurrentRow(rows-1);window.findChild<QPushButton*>("removeDestination")->click();
+    if(!waitUntil([&]{return window.settings()->flushAutosave()&&list->count()==rows-1;}))return imgurFailed(12);confirm.stop();
+    list->setCurrentRow(1);if(!waitUntil([&]{return window.settings()->flushAutosave()&&window.findChild<QWidget*>("imgurScope")->isVisible();}))return imgurFailed(13);
+   }
+   auto* signedIn=window.findChild<QRadioButton*>("imgurSignedIn");if(!signedIn)return imgurFailed(14);signedIn->click();
+   if(!waitUntil([&]{return window.settings()->flushAutosave()&&window.findChild<QWidget*>("imgurSignInRow")->isVisible();}))return imgurFailed(15);
+   if(!save("settings-imgur-signed-in",scrollPose(destinationScroll,window.findChild<QWidget*>("imgurAccountSection"),40)))return imgurFailed(16);
+   title->setText(hostLabel);emit title->editingFinished();
+   if(auto* anonymous=window.findChild<QRadioButton*>("imgurAnonymous"))anonymous->click();if(!waitUntil([&]{return window.settings()->flushAutosave();}))return imgurFailed(17);
+  }
   provider->setCurrentIndex(provider->findData("s3"));if(!waitUntil([&]{return window.settings()->flushAutosave();}))return 2;
  }
  // #1361: the custom uploader form: new, filled from an imported .sxcu with its token

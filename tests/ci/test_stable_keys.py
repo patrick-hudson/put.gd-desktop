@@ -54,6 +54,7 @@ FORBIDDEN = [
     ('src/ui/TrayController.cpp', r'activity\.contains\(', 'tray tooltip lines de-duplicated by their words'),
     ('src/ui/EditorWindow.cpp', r'mode\s*==\s*"', "the editor's upload description chosen by the sharing label"),
     ('src/ui/TrayMenu.cpp', r'recording\s*==\s*QLatin1String', 'the recording row word chosen by the phase words'),
+    ('src/ui/OtherUploadsCard.cpp', r'(?:typePhrase\([^)]*\)|\btypes)\s*(?:==|!=)', "the Other uploads help chosen by the type phrase's words"),
 ]
 
 

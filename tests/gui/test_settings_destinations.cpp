@@ -11,12 +11,16 @@
 #include "storage/dropbox/DropboxProvider.h"
 #include "storage/uguu/UguuProvider.h"
 #include "storage/catbox/CatboxProvider.h"
+#include "storage/imgur/ImgurProvider.h"
 #include "ui/SftpPanel.h"
 #include "ui/GcsPanel.h"
 #include "ui/GDrivePanel.h"
 #include "ui/DropboxPanel.h"
 #include "ui/UguuPanel.h"
 #include "ui/CatboxPanel.h"
+#include "ui/ImgurPanel.h"
+#include "ui/OtherUploadsCard.h"
+#include "core/ImageTypes.h"
 #include "ui/ActivityStrip.h"
 #include <QFormLayout>
 #include <QClipboard>
@@ -1027,6 +1031,248 @@ private slots:
   settings->catboxCommand({{"action","set"},{"field","uploads"},{"value","userhash"}},[&refused](Error e,QJsonObject){refused=e;});
   QCOMPARE(refused.code,QString("invalid_request"));
   if(encryptSection)QVERIFY(!encryptSection->isVisibleTo(&window));
+ }
+ // Imgur: what it takes, its account and browser fields saved as edited, Check browser and Sign in
+ // as the helper answers them, and "Other uploads go to" offering only destinations that take every
+ // type, with the line that says where other uploads go or that they're off. An image host's row
+ // carries the Images only chip, and the clipboard row says (images only) until a link is set.
+ void imgurFormRoundTripsAndOtherUploadsOffersOnlyEligibleDestinations(){
+  QTemporaryDir dir;CredentialStore secrets;ImgurProvider imgurHost;S3Provider s3(secrets);
+  SettingsService service(dir.filePath("config.json"),[&](const QString& provider,const QJsonObject& value){
+   return provider==imgur::providerId?imgurHost.validateSettings(value):s3.validateSettings(value);
+  });
+  QVERIFY(service.save(Settings::developmentTemplate(),{}));
+  UiSessionFixture fixture(service,secrets);
+  const QJsonObject chromium{{"name","chromium"},{"path","/usr/bin/chromium"},{"kind","chromium"},{"snap",""}};
+  const QJsonObject firefox{{"name","firefox"},{"path","/usr/bin/firefox"},{"kind","firefox"},{"snap",""}};
+  // The helper's answers, as putgd-imgur-worker gives them.
+  fixture.setup.setProviderSetup([&](const QString& kind,const Destination&,const QJsonObject&,JsonReply reply,std::function<void(QJsonObject)>){
+   if(kind=="inspectAccount"){reply({},{{"uploaded",false},{"pageReady",true},{"signedIn",false},{"browser",chromium},{"browsers",QJsonArray{chromium,firefox}}});return;}
+   if(kind=="connectAccount"){reply({},{{"signedIn",true}});return;}
+   if(kind=="signOut"){reply({},{{"signedIn",false},{"profileRemoved",true}});return;}
+   reply({"setup_unsupported","Not in this test",{}},{});});
+  MainWindow window(fixture.session);window.navigate("destinations");window.show();
+  auto* settings=window.settings();QVERIFY(settings);
+  const auto drive=[&](const QJsonObject& cmd){QJsonObject out;Error err;settings->imgurCommand(cmd,[&](Error e,QJsonObject r){err=e;out=r;});if(err)QTest::qFail(qPrintable(err.code+": "+err.message),__FILE__,__LINE__);return out;};
+  const auto saved=[&](const QString& label){for(const auto& value:service.document()["profiles"].toArray())if(value.toObject()["label"]==label)return value.toObject();return QJsonObject{};};
+  // Add destination lists Imgur alone under Image hosts.
+  auto* addMenu=window.findChild<QMenu*>("destinationAddMenu");QVERIFY(addMenu);
+  // Found by type and object name, never by the section's words: Imgur is alone in its group, and the
+  // menu gives it its own section.
+  QString group;for(const auto& type:SettingsWindow::destinationTypes())if(type.id==imgur::providerId)group=type.group;
+  QStringList peers;for(const auto& type:SettingsWindow::destinationTypes())if(type.group==group)peers<<type.id;
+  QVERIFY(!group.isEmpty());QCOMPARE(peers,QStringList({imgur::providerId}));
+  const auto actions=addMenu->actions();int at=-1;for(int i=0;i<actions.size();++i)if(actions[i]->objectName()=="addImgur")at=i;
+  QVERIFY(at>0);QVERIFY(actions[at-1]->isSeparator());QVERIFY(at+1==actions.size()||actions[at+1]->isSeparator());
+  auto state=drive({{"action","add"},{"label","Pics"}});
+  QCOMPARE(state["provider"].toString(),QString("imgur"));
+  QCOMPARE(state["account"].toString(),QString("anonymous"));
+  QCOMPARE(state["browser"].toString(),QString("auto"));
+  QCOMPARE(state["scope"].toString(),QString("Takes PNG, JPEG and GIF images: up to 20 MB (GIFs 200 MB) anonymously, 50 MB (GIFs 400 MB) signed in."));
+  QCOMPARE(state["removalNote"].toString(),QString("Imgur may remove anonymous images. Sign in to keep them."));
+  QVERIFY(state["apiNote"].toString().contains("not an official Imgur API"));
+  QVERIFY(state["humanCheckNote"].toString().startsWith("If Imgur asks to check that a person is uploading"));
+  QVERIFY(window.findChild<QLabel*>("imgurHumanCheckNote")->isVisibleTo(&window));
+  PUTGD_TRY_COMPARE(saved("Pics")["credentials"].toObject()["mode"].toString(),QString("session"));
+  // The test sits in How uploads reach Imgur, and says what it does. Imgur can't serve encrypted links, so that card stays away.
+  {auto* encryptSection=window.findChild<QWidget*>("encryptedLinksSection");if(encryptSection)PUTGD_TRY_VERIFY(!encryptSection->isVisibleTo(&window));}
+  auto* test=window.findChild<QPushButton*>("testDestination");QVERIFY(test);PUTGD_TRY_VERIFY(test->isVisibleTo(&window));
+  QCOMPARE(test->text(),QString("Test upload and link"));
+  QVERIFY(window.findChild<QWidget*>("imgurPageSection")->isAncestorOf(test));
+  QCOMPARE(window.findChild<QLabel*>("destinationTestScope")->text(),QString("Uploads a small test image, fetches it back by its link, then deletes it and its album."));
+  auto* credentials=window.findChild<QWidget*>("credentialsEditor");if(credentials)QVERIFY(!credentials->isVisibleTo(&window));
+  // Each account choice is one compact row, as Catbox's are.
+  auto* anonymousRow=window.findChild<QRadioButton*>("imgurAnonymous")->parentWidget();
+  PUTGD_TRY_VERIFY2(anonymousRow->height()<100,qPrintable(QString::number(anonymousRow->height())));
+  // Check browser lists what it found, Automatic first, and says what the page showed.
+  state=drive({{"action","check"}});
+  PUTGD_TRY_VERIFY([&]{const auto s=drive({{"action","inspect"}});return s["busy"]=="none"&&s["browsers"].toArray().size()==2;}());
+  state=drive({{"action","inspect"}});
+  QCOMPARE(state["checkResult"].toString(),QString("Uses Chromium, the first supported browser found. Imgur's upload page opened, not signed in. Nothing was uploaded."));
+  QCOMPARE(state["signIn"].toString(),QString("signedOut"));
+  auto* browser=window.findChild<QComboBox*>("imgurBrowser");QVERIFY(browser);
+  QCOMPARE(browser->itemText(0),QString("Automatic"));QCOMPARE(browser->count(),3);QCOMPARE(browser->itemText(2),QString("Firefox"));
+  // Fields round-trip: account, a found browser, its program, and back.
+  state=drive({{"action","set"},{"field","account"},{"value","signedIn"}});
+  QCOMPARE(state["account"].toString(),QString("signedIn"));
+  QVERIFY(state["signInNote"].toString().contains("striped address bar"));
+  QVERIFY(!state.contains("removalNote"));
+  PUTGD_TRY_COMPARE(saved("Pics")["settings"].toObject()["account"].toString(),QString("signedIn"));
+  state=drive({{"action","set"},{"field","browser"},{"value","firefox"}});
+  QCOMPARE(state["browserChoice"].toString(),QString("Firefox"));
+  PUTGD_TRY_COMPARE(saved("Pics")["settings"].toObject()["browser"].toString(),QString("firefox"));
+  PUTGD_TRY_COMPARE(saved("Pics")["settings"].toObject()["browserPath"].toString(),QString("/usr/bin/firefox"));
+  // A program put.gd can't use stays typed with its reason; the saved one is kept.
+  state=drive({{"action","set"},{"field","browserPath"},{"value","relative/firefox"}});
+  QVERIFY(!state["browserPathProblem"].toString().isEmpty());
+  QCOMPARE(saved("Pics")["settings"].toObject()["browserPath"].toString(),QString("/usr/bin/firefox"));
+  state=drive({{"action","set"},{"field","browser"},{"value","auto"}});
+  PUTGD_TRY_COMPARE(saved("Pics")["settings"].toObject()["browser"].toString(),QString("auto"));
+  PUTGD_TRY_COMPARE(saved("Pics")["settings"].toObject()["browserPath"].toString(),QString());
+  // Sign in and Sign out answer with the state line; nothing about the sign-in is saved.
+  drive({{"action","signIn"}});
+  PUTGD_TRY_VERIFY([&]{return drive({{"action","inspect"}})["signInText"].toString()=="Signed in";}());
+  drive({{"action","signOut"}});
+  PUTGD_TRY_VERIFY([&]{return drive({{"action","inspect"}})["signInText"].toString()=="Not signed in";}());
+  QVERIFY(!QJsonDocument(saved("Pics")).toJson().contains("signedIn\":true"));
+  // A second image host: neither is offered to the other, only the destination that takes every type.
+  drive({{"action","add"},{"label","Snaps"}});
+  PUTGD_TRY_VERIFY(!saved("Snaps").isEmpty());
+  state=drive({{"action","inspect"}});
+  auto other=state["otherUploads"].toObject();
+  QVERIFY(other["shown"].toBool());
+  QCOMPARE(other["choices"].toArray().size(),1);
+  QCOMPARE(other["choices"].toArray().first().toObject()["profileId"].toString(),QString("development-s3"));
+  QVERIFY(other["otherUploads"].isNull());
+  QCOMPARE(other["line"].toString(),QString("Snaps takes PNG, JPEG and GIF files only. An upload holding anything else, or copied text, doesn't start. Encrypted links and albums don't upload either."));
+  auto* picker=window.findChild<QComboBox*>("otherUploads");QVERIFY(picker&&picker->isVisibleTo(&window));
+  QVERIFY(window.findChild<QWidget*>("imgurDestinationEditor")->isAncestorOf(picker));
+  QCOMPARE(picker->itemText(0),QString("Don't upload"));QCOMPARE(picker->itemText(picker->count()-1),QString("Add destination…"));QCOMPARE(picker->accessibleName(),QString("Other uploads go to"));
+  // Linking saves profiles[].otherUploads and changes the help; Don't upload removes it again.
+  state=drive({{"action","setOtherUploads"},{"otherUploads","development-s3"}});
+  {const auto help=state["otherUploads"].toObject()["line"].toString();
+   QVERIFY2(help.startsWith("Copied text and files Snaps doesn't take, such as WebP or video recordings, go to put.gd development destination without asking. ")&&help.endsWith(" Limits on put.gd development destination still apply, and images too large for Snaps aren't sent elsewhere."),qPrintable(help));}
+  PUTGD_TRY_COMPARE(saved("Snaps")["otherUploads"].toString(),QString("development-s3"));
+  // The linked S3 destination still takes Pics' other uploads; a linked image host is never offered.
+  state=drive({{"action","inspect"},{"profileId",saved("Pics")["id"].toString()}});
+  QCOMPARE(state["otherUploads"].toObject()["choices"].toArray().size(),1);
+  // Only image hosts carry the chip.
+  auto* list=window.findChild<QListWidget*>("destinationList");QVERIFY(list);
+  QStringList chips;for(int i=0;i<list->count();++i)chips<<list->item(i)->data(Qt::AccessibleDescriptionRole).toString();
+  QCOMPARE(chips,QStringList({QString(),"Images only","Images only"}));
+  drive({{"action","setOtherUploads"},{"profileId",saved("Snaps")["id"].toString()},{"otherUploads",""}});
+  PUTGD_TRY_VERIFY(!saved("Snaps").contains("otherUploads"));
+  Error refused;settings->imgurCommand({{"action","setOtherUploads"},{"otherUploads",saved("Pics")["id"].toString()}},[&refused](Error e,QJsonObject){refused=e;});
+  QCOMPARE(refused.code,QString("invalid_request"));
+  // The clipboard row: an image host with nowhere for other uploads takes images only.
+  auto* capture=window.findChild<QComboBox*>("defaultCaptureDestination");QVERIFY(capture);
+  const int snaps=capture->findData(saved("Snaps")["id"].toString());QVERIFY(snaps>=0);
+  capture->setCurrentIndex(snaps);emit capture->activated(snaps);
+  auto* clipboard=window.findChild<QLabel*>("captureSummaryClipboard");QVERIFY(clipboard);
+  PUTGD_TRY_VERIFY(clipboard->text().endsWith("(images only)"));
+  drive({{"action","setOtherUploads"},{"profileId",saved("Snaps")["id"].toString()},{"otherUploads","development-s3"}});
+  PUTGD_TRY_VERIFY(!clipboard->text().contains("images only"));
+ }
+
+ // The Other uploads help in the council's words (2026-12-08), built from the real acceptedTypes and
+ // the linked destination's encrypted links and albums.
+ void otherUploadsHelpFollowsTypesAndLinkedCapabilities(){
+  OtherUploadsCard card;
+  card.build([](QFormLayout* form,const QString& label,QWidget* control,const QString&){auto* row=new QWidget;auto* column=new QVBoxLayout(row);column->addWidget(control);form->addRow(label,row);return row;});
+  const QStringList imgurTypes{"png","apng","jpg","jpeg","gif"};const auto known=destinationrules::imageTypes();
+  QCOMPARE(destinationrules::typePhrase(imgurTypes),QString("PNG, JPEG and GIF"));
+  const QList<OtherUploadsCard::Choice> files{{"files","Files",true,true}};
+  card.setChoices("Imgur",imgurTypes,files,{});
+  QCOMPARE(card.line(),QString("Imgur takes PNG, JPEG and GIF files only. An upload holding anything else, or copied text, doesn't start. Encrypted links and albums don't upload either."));
+  card.setChoices("Imgur",imgurTypes,files,"files");
+  const auto linked=card.line();
+  QCOMPARE(linked,QString("Copied text and files Imgur doesn't take, such as WebP or video recordings, go to Files without asking. So do encrypted links and albums. Limits on Files still apply, and images too large for Imgur aren't sent elsewhere."));
+  QVERIFY(linked.split(' ',Qt::SkipEmptyParts).size()<=40);
+  card.setChoices("Imgur",imgurTypes,{{"files","Files",false,false}},"files");
+  QVERIFY(card.line().contains(" Encrypted links and albums don't upload. "));
+  card.setChoices("Imgur",imgurTypes,{{"files","Files",true,false}},"files");
+  QVERIFY(card.line().contains(" So do encrypted links, but not albums. "));
+  card.setChoices("Imgur",imgurTypes,{{"files","Files",false,true}},"files");
+  QVERIFY(card.line().contains(" So do albums, but not encrypted links. "));
+  // Every image type put.gd knows: "takes images only", and only video recordings as the example.
+  card.setChoices("Shots",known,files,{});
+  QVERIFY(card.line().startsWith("Shots takes images only. "));
+  // Chosen from the types, not the phrase: every image type plus one more still reads "images only",
+  // and one image type short names the types.
+  {auto more=known;more.append("mp4");card.setChoices("Shots",more,files,{});QVERIFY(card.line().startsWith("Shots takes images only. "));
+   auto fewer=known;fewer.removeAll("svg");card.setChoices("Shots",fewer,files,{});QVERIFY2(card.line().startsWith("Shots takes ")&&card.line().contains(" files only. "),qPrintable(card.line()));}
+  card.setChoices("Shots",known,files,"files");
+  QVERIFY(card.line().startsWith("Copied text and files Shots doesn't take, such as video recordings, go to Files without asking."));
+  // A link that isn't offered shows as Don't upload; choosing one that isn't offered changes nothing.
+  card.setChoices("Imgur",imgurTypes,files,"gone");
+  QCOMPARE(card.current(),QString());QVERIFY(!card.choose("gone"));QCOMPARE(card.picker()->currentText(),QString("Don't upload"));
+ }
+
+ // Check browser says which browser it used and why: the desktop's default, a default put.gd can't drive, or none set.
+ void imgurCheckBrowserNamesTheBrowserAndWhy(){
+  const QJsonObject firefox{{"name","firefox"},{"path","/usr/bin/firefox"},{"kind","firefox"},{"snap",""},{"default",true}};
+  const QJsonObject chromium{{"name","chromium"},{"path","/usr/bin/chromium"},{"kind","chromium"},{"snap",""}};
+  QCOMPARE(ImgurPanel::browserChoiceText({{"browser",firefox},{"defaultBrowser",QJsonObject{{"desktopId","firefox.desktop"},{"name","Firefox"},{"usable",true}}}}),QString("Uses Firefox, your default browser."));
+  QCOMPARE(ImgurPanel::browserChoiceText({{"browser",chromium},{"defaultBrowser",QJsonObject{{"desktopId","org.gnome.Epiphany.desktop"},{"name","Web"},{"usable",false}}}}),QString("Uses Chromium. Your default browser, Web, isn't one put.gd can drive."));
+  QCOMPARE(ImgurPanel::browserChoiceText({{"browser",chromium}}),QString("Uses Chromium, the first supported browser found."));
+ }
+
+ // Add destination… links the new destination by saving only the host's otherUploads: a change made to
+ // the host outside the window, landing as the add is accepted and before the form catches up (its
+ // name here), is kept, never overwritten by the form's copy.
+ void otherUploadsAddLinksOnlyTheHostField(){
+  QTemporaryDir dir;CredentialStore secrets;ImgurProvider imgurHost;S3Provider s3(secrets);
+  SettingsService service(dir.filePath("config.json"),[&](const QString& provider,const QJsonObject& value){return provider==imgur::providerId?imgurHost.validateSettings(value):s3.validateSettings(value);});
+  QVERIFY(service.save(Settings::developmentTemplate(),{}));
+  UiSessionFixture fixture(service,secrets);
+  QString host,added;bool renamed=false;
+  // Connected before the window's own handler: it runs first on each accepted save.
+  QObject::connect(&fixture.session,&UiSession::accepted,&fixture.session,[&]{
+   if(renamed||added.isEmpty())return;bool has=false;for(const auto& v:service.document()["profiles"].toArray())has|=v.toObject()["id"]==added;if(!has)return;
+   renamed=true;auto doc=service.document();auto profiles=doc["profiles"].toArray();for(int i=0;i<profiles.size();++i){auto p=profiles[i].toObject();if(p["id"]==host){p["label"]="Renamed elsewhere";profiles[i]=p;}}doc["profiles"]=profiles;QVERIFY(service.save(doc,service.revision()));fixture.session.invalidate();});
+  MainWindow window(fixture.session);window.navigate("destinations");window.show();
+  auto* settings=window.settings();QVERIFY(settings);
+  const auto drive=[&](const QJsonObject& cmd){QJsonObject out;Error err;settings->imgurCommand(cmd,[&](Error e,QJsonObject r){err=e;out=r;});if(err)QTest::qFail(qPrintable(err.code+": "+err.message),__FILE__,__LINE__);return out;};
+  const auto saved=[&](const QString& id){for(const auto& value:service.document()["profiles"].toArray())if(value.toObject()["id"]==id)return value.toObject();return QJsonObject{};};
+  host=drive({{"action","add"},{"label","Snaps"}})["profileId"].toString();
+  PUTGD_TRY_VERIFY(!saved(host).isEmpty()&&settings->flushAutosave());
+  added=drive({{"action","addOtherUploads"},{"provider","s3"},{"label","Backup"},{"profileId",host}})["profileId"].toString();
+  QVERIFY(!added.isEmpty());
+  // Linked once the new destination is saved, which takes a bucket.
+  auto* bucket=window.findChild<QLineEdit*>("s3Bucket");QVERIFY(bucket);bucket->setText("backup-captures");emit bucket->editingFinished();
+  // The write elsewhere stops saving until Retry saving, as for any edit; the link then lands alone.
+  PUTGD_TRY_VERIFY(renamed);
+  auto* retry=window.findChild<QPushButton*>("retryDestinationAutosave");QVERIFY(retry);
+  PUTGD_TRY_VERIFY(retry->isVisible());retry->click();
+  PUTGD_TRY_COMPARE(saved(host)["otherUploads"].toString(),added);
+  PUTGD_TRY_VERIFY(settings->flushAutosave());
+  QCOMPARE(saved(host)["label"].toString(),QString("Renamed elsewhere"));
+ }
+ // A sign-in or check belongs to the browser it ran with: changing the browser, account or program
+ // starts over at "Not checked yet", and a check that ends after such a change doesn't speak for it.
+ void imgurBrowserChangeForgetsSignInAndStaleChecks(){
+  QTemporaryDir dir;CredentialStore secrets;ImgurProvider imgurHost;S3Provider s3(secrets);
+  SettingsService service(dir.filePath("config.json"),[&](const QString& provider,const QJsonObject& value){return provider==imgur::providerId?imgurHost.validateSettings(value):s3.validateSettings(value);});
+  QVERIFY(service.save(Settings::developmentTemplate(),{}));
+  UiSessionFixture fixture(service,secrets);
+  const QJsonObject chromium{{"name","chromium"},{"path","/usr/bin/chromium"},{"kind","chromium"},{"snap",""}};
+  const QJsonObject firefox{{"name","firefox"},{"path","/usr/bin/firefox"},{"kind","firefox"},{"snap",""}};
+  JsonReply heldCheck;int checks=0;
+  fixture.setup.setProviderSetup([&](const QString& kind,const Destination&,const QJsonObject&,JsonReply reply,std::function<void(QJsonObject)>){
+   if(kind=="connectAccount"){reply({},{{"signedIn",true}});return;}
+   if(kind=="inspectAccount"){if(++checks==2){heldCheck=reply;return;}reply({},{{"pageReady",true},{"signedIn",true},{"browser",chromium},{"browsers",QJsonArray{chromium,firefox}}});return;}
+   reply({"setup_unsupported","Not in this test",{}},{});});
+  MainWindow window(fixture.session);window.navigate("destinations");window.show();
+  auto* settings=window.settings();QVERIFY(settings);
+  const auto drive=[&](const QJsonObject& cmd){QJsonObject out;Error err;settings->imgurCommand(cmd,[&](Error e,QJsonObject r){err=e;out=r;});if(err)QTest::qFail(qPrintable(err.code+": "+err.message),__FILE__,__LINE__);return out;};
+  const QString unchecked("Not checked yet. Select Check browser to see.");
+  drive({{"action","add"},{"label","Snaps"}});
+  drive({{"action","set"},{"field","account"},{"value","signedIn"}});
+  PUTGD_TRY_VERIFY(settings->flushAutosave());
+  // The first check lists the browsers found.
+  drive({{"action","check"}});
+  PUTGD_TRY_VERIFY(drive({{"action","inspect"}})["browsers"].toArray().size()==2);
+  drive({{"action","signIn"}});
+  PUTGD_TRY_VERIFY(drive({{"action","inspect"}})["signInText"].toString()=="Signed in");
+  // Another browser: its own profile, not signed in as far as anyone knows.
+  auto state=drive({{"action","set"},{"field","browser"},{"value","firefox"}});
+  QCOMPARE(state["signInText"].toString(),unchecked);QVERIFY(!state.contains("checkResult"));
+  PUTGD_TRY_VERIFY(settings->flushAutosave());
+  // A check started before the browser changes back answers for the earlier browser: dropped.
+  drive({{"action","check"}});
+  PUTGD_TRY_VERIFY(bool(heldCheck));
+  // Saves wait for the running step; the form already holds the new browser.
+  drive({{"action","set"},{"field","browser"},{"value","auto"}});
+  heldCheck({},{{"pageReady",true},{"signedIn",true},{"browser",firefox},{"browsers",QJsonArray{chromium,firefox}}});
+  PUTGD_TRY_VERIFY(drive({{"action","inspect"}})["busy"].toString()=="none"&&!drive({{"action","inspect"}})["setupRunning"].toBool());
+  state=drive({{"action","inspect"}});
+  QCOMPARE(state["signInText"].toString(),unchecked);QVERIFY(!state.contains("checkResult"));
+  // The account switch forgets too.
+  PUTGD_TRY_VERIFY(settings->flushAutosave());
+  drive({{"action","check"}});
+  PUTGD_TRY_VERIFY(drive({{"action","inspect"}})["signInText"].toString()=="Signed in");
+  state=drive({{"action","set"},{"field","account"},{"value","anonymous"}});
+  QVERIFY(!state.contains("checkResult"));
  }
 };
 QTEST_MAIN(SettingsGui)

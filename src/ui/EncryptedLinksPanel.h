@@ -22,6 +22,9 @@ public:
  // What each destination type can do, as the resident reports it (diagnostics.capabilities.providers):
  // a type whose provider can't serve an encrypted page shows its reason, not the card.
  void setProviderCapabilities(const QJsonObject& providers);
+ // Why this destination can't make encrypted links before any check, or empty: its provider's own
+ // report (providers as above), else the types known not to.
+ static QString typeUnavailable(const QJsonObject& profile,const QJsonObject& providers);
  void setPassphraseLoaded(bool loaded);
  // #2118: whether a Test upload and link runs for this destination, and whether one can start now.
  void setTesting(bool running,bool startable);

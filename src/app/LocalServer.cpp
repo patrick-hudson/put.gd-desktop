@@ -153,9 +153,14 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  if(method=="ui.show") {
   // updates: Settings scrolled to Updates, as the rail's Update available link opens it (#293).
   // Council 2026-12-02: uploadFiles (encrypt: Upload encrypted files…) and albumImages open their pickers.
-  if(!fields(p,{"view"},{"encrypt"})||!QStringList{"settings","updates","history","activity","destinations","about","editFile","errors","uploadFiles","albumImages"}.contains(p["view"].toString())
-     ||(p.contains("encrypt")&&(p["view"]!="uploadFiles"||!p["encrypt"].isBool()))){reply(invalid(),{});return;}
+  // otherUploads (profileId): that destination's "Other uploads go to", focused, as a refusal's Choose what happens opens it.
+  if(!fields(p,{"view"},{"encrypt","profileId"})||!QStringList{"settings","updates","history","activity","destinations","about","editFile","errors","uploadFiles","albumImages","otherUploads"}.contains(p["view"].toString())
+     ||(p.contains("encrypt")&&(p["view"]!="uploadFiles"||!p["encrypt"].isBool()))||(p["view"]=="otherUploads")!=p.contains("profileId")||(p.contains("profileId")&&!string(p,"profileId",64))){reply(invalid(),{});return;}
   if(!uiActivation_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
+  if(p["view"]=="otherUploads"){
+   const auto id=p["profileId"].toString();if(!settings_.snapshot().profiles.contains(id)){reply({"profile_not_found","No destination has this ID.",{}},{});return;}
+   uiActivation_("otherUploads:"+id,[reply=std::move(reply),id](Error error){reply(error,{{"shown","otherUploads"},{"profileId",id}});});return;
+  }
   auto view=p["view"].toString();
   // The bar, the tray and agents decide alike (OperationService::uploadFilesView): an encrypted upload whose check
   // hasn't passed opens that destination's Encrypted links card and answers its refusal; nothing else opens.
@@ -311,6 +316,25 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(!valid){reply(invalid(),{});return;}
   if(!uiCommand_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
   uiCommand_("catboxDestination",p,std::move(reply));return;
+ }
+ // Imgur: its form in the open Destinations page, driven as a user drives it, and the "Other uploads
+ // go to" card of any destination that shows it. Settings values and button presses only; Imgur
+ // takes no credentials, and signing in happens in the browser window Sign in opens.
+ if(method=="ui.imgurDestination") {
+  static const QHash<QString,QStringList> allowed{{"inspect",{"profileId"}},{"add",{"label"}},{"set",{"field","value","profileId"}},
+   {"setOtherUploads",{"otherUploads","profileId"}},{"addOtherUploads",{"provider","label","profileId"}},
+   {"test",{"profileId"}},{"check",{"profileId"}},{"signIn",{"profileId"}},{"signOut",{"profileId"}}};
+  const auto action=p["action"].toString();
+  bool valid=allowed.contains(action)&&p["action"].isString();
+  for(auto it=p.begin();valid&&it!=p.end();++it)valid=it.key()=="action"||allowed.value(action).contains(it.key());
+  if(valid&&action=="set")valid=p["value"].isString()&&((p["field"]=="account"&&(p["value"]=="anonymous"||p["value"]=="signedIn"))||(p["field"]=="browser"&&QStringList{"auto","chromium","firefox"}.contains(p["value"].toString()))||(p["field"]=="browserPath"&&p["value"].toString().size()<=4096&&!p["value"].toString().contains('\n')));
+  if(valid&&action=="add")valid=string(p,"label",128);
+  if(valid&&action=="setOtherUploads")valid=p["otherUploads"].isString()&&p["otherUploads"].toString().size()<=64;
+  if(valid&&action=="addOtherUploads")valid=string(p,"label",128)&&string(p,"provider",64);
+  if(valid&&p.contains("profileId"))valid=string(p,"profileId",64);
+  if(!valid){reply(invalid(),{});return;}
+  if(!uiCommand_){reply({"ui_unavailable","This resident has no graphical interface",{}},{});return;}
+  uiCommand_("imgurDestination",p,std::move(reply));return;
  }
  // #1872: the Nextcloud and WebDAV forms in the open Destinations page, edited and signed in as a
  // user does. Settings values and button presses only, never a credential.

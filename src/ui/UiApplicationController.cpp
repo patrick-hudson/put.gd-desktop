@@ -306,7 +306,7 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
   auto answer=[guard=QPointer<UiApplicationController>(this),sequence](Error error,QJsonObject result){if(guard&&!guard->exiting_)guard->control_.send("commandResult",{{"replyTo",sequence},{"error",error.toJson()},{"result",result}});};
   Error error;QJsonObject result;
   if(payload["version"]!=1)error={"ui_command_unsupported","This window does not support that command version.",{{"version",payload["version"]}}};
-  else if(!QStringList{"moveDestination","diagnostics","historySaveDiagnostics","history","historyQr","fileDialog","customUploader","r2Destination","davDestination","sftpDestination","gcsDestination","gdriveDestination","dropboxDestination","catboxDestination","protonDestination","errorLog","encryptedLinks","settingsPage","hotkeys","page","uguuDestination"}.contains(name))error={"ui_command_unknown","This window does not support that command.",{}};
+  else if(!QStringList{"moveDestination","diagnostics","historySaveDiagnostics","history","historyQr","fileDialog","customUploader","r2Destination","davDestination","sftpDestination","gcsDestination","gdriveDestination","dropboxDestination","catboxDestination","protonDestination","errorLog","encryptedLinks","settingsPage","hotkeys","page","uguuDestination","imgurDestination"}.contains(name))error={"ui_command_unknown","This window does not support that command.",{}};
   // #2179: ui.page drives the composer; the resident opens it first for open and editPage.
   else if(name=="page"){
    if(closing_||!page_||!page_->isVisible()){answer({"ui_view_closed","Open the album before driving it.",{}},{});return;}
@@ -374,6 +374,8 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
   else if(name=="uguuDestination"){main_->settings()->uguuCommand(params,answer);return;}
   // The Catbox and Litterbox form in Destinations; it carries no userhash.
   else if(name=="catboxDestination"){main_->settings()->catboxCommand(params,answer);return;}
+  // The Imgur form and any destination's "Other uploads go to"; Imgur takes no credentials.
+  else if(name=="imgurDestination"){main_->settings()->imgurCommand(params,answer);return;}
   // #2149: the Proton page and what its helper is loading; inspect only.
   else if(name=="protonDestination"){main_->settings()->protonCommand(params,answer);return;}
   // #2079: the Encrypted links card of the destination shown; a passphrase is typed in the window only.

@@ -592,6 +592,18 @@ void paintText(QPainter& p, const QRectF& rect, const QString& text, const QColo
     p.drawText(QPointF(x, baseline), shown);
     p.restore();
 }
+QSize chipSize(const QString& text) {
+    const QFontMetrics metrics(font(Type::metadata));
+    return {metrics.horizontalAdvance(text) + 2 * scaled(6), metrics.height() + scaled(4)};
+}
+void paintChip(QPainter& p, const QPointF& topLeft, const QString& text, bool enabled) {
+    const QRectF box(topLeft, chipSize(text));
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing);
+    paintRoundedBox(&p, box.adjusted(0.5, 0.5, -0.5, -0.5), {}, t().borderStrong, Metric::smallRadius, 1);
+    paintText(p, box, text, enabled ? t().textSecondary : t().textDisabled, font(Type::metadata), Qt::AlignCenter);
+    p.restore();
+}
 
 // ---------------------------------------------------------------- Style
 Style::Style() : QProxyStyle(QStyleFactory::create(QStringLiteral("Fusion"))) { setObjectName(QStringLiteral("putgd")); }
@@ -701,6 +713,7 @@ void Style::polish(QWidget* widget) {
     // Editable technical values use the quieter 13 px Mono role.
     else if (name == "technical") f = monoFont(Type::technical);
     else if (name == "pill") { f = font(Type::technical); colour = c.textSecondary; }
+    else if (name == "chip") { f = font(Type::metadata); colour = c.textSecondary; }
     else if (name == "editableTitle") f = font(widget->property("compactHeading").toBool() ? Type::compactPage : Type::page, true);
     else if (bodyControl) {
         f = font(Type::body);
@@ -763,6 +776,12 @@ void Style::polish(QWidget* widget) {
     }
     if (auto* text = qobject_cast<QLabel*>(widget); text && (name == "status" || name == "notice")) {
         text->setMargin(9);
+        widget->setProperty("uiMargin", true);
+    }
+    if (auto* text = qobject_cast<QLabel*>(widget); text && name == "chip") {
+        const auto size = chipSize(text->text());
+        text->setAlignment(Qt::AlignCenter);
+        text->setFixedSize(size);
         widget->setProperty("uiMargin", true);
     }
     if (auto* text = qobject_cast<QLabel*>(widget); text && (name == "pill" || name == "unitSuffix")) {
@@ -1615,6 +1634,7 @@ void Style::drawControl(ControlElement element, const QStyleOption* option, QPai
         // A recessed area for media: previews and thumbnails sit on it.
         if (name == "well") { rounded(p, r, c.well, {}, Metric::containerRadius); return; }
         if (name == "pill") { rounded(p, r, c.selected, {}, Metric::smallRadius); return; }
+        if (name == "chip") { rounded(p, QRectF(r).adjusted(0.5, 0.5, -0.5, -0.5), {}, c.borderStrong, Metric::smallRadius, 1); return; }
         if (name == "unitSuffix") {
             rounded(p, r, widget->isEnabled() ? c.surfaceRaised : c.surface, widget->isEnabled() ? controlOutline() : controlStroke(), Metric::radius, 1, RightCorners);
             return;
