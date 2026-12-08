@@ -4410,11 +4410,24 @@ void ScrollTracker::narrowPending(Pending& pend, const std::vector<uint64_t>& bl
     // has nothing there to be judged by. A line all along the edge that looks
     // the same in the next frame, the page moved, stays there all the same,
     // and is given up cell by cell where another frame showed the page's cell
-    // plain (its vote stands): what no other frame showed clear (a row only
-    // this frame held, a cell the excluded rectangle covered in the others)
-    // is not given up on a likeness.
+    // plain: its vote stands, or it waits with a frame before this one (while
+    // the mask is young no frame's votes are cast yet). What no other frame
+    // showed clear (a row only this frame held, a cell the excluded rectangle
+    // covered in the others) is not given up on a likeness.
     const bool gone = ya < 0 || ya >= height_;
     const long long p = pend.pos + y;
+    std::vector<uint64_t> waitsPlain;
+    if (gone) {
+      waitsPlain.assign(static_cast<size_t>(words), 0);
+      for (const Pending& other : pending_) {
+        const long long yo = p - other.pos;
+        if (&other == &pend || yo < 0 || yo >= height_) continue;
+        const auto it = std::lower_bound(other.rows.begin(), other.rows.end(), int(yo));
+        if (it == other.rows.end() || *it != int(yo)) continue;
+        const size_t at = size_t(it - other.rows.begin()) * size_t(words);
+        for (int w = 0; w < words; ++w) waitsPlain[size_t(w)] |= other.open[at + size_t(w)] & other.plain[at + size_t(w)];
+      }
+    }
     const int browA = gone ? 0 : std::min(int(ya) / R, blockRowCount_ - 1);
     const uint64_t* blkA = &blocked[size_t(browA) * words];
     // A line along the edge: most of the row's cells with texture stay, not
@@ -4432,7 +4445,8 @@ void ScrollTracker::narrowPending(Pending& pend, const std::vector<uint64_t>& bl
         ++judged;
         if (absDiff(was[c], now[c]) <= tol && (gone || absDiff(was[c], there[c]) > tol)) {
           ++kept;
-          if (!gone || store_->lead(p, c) >= 1) same[size_t(w)] |= 1ull << (c & 63);
+          const uint64_t bit = 1ull << (c & 63);
+          if (!gone || store_->lead(p, c) >= 1 || (waitsPlain[size_t(w)] & bit)) same[size_t(w)] |= bit;
         }
       }
     if (kept >= kEdgeLineCells && 10 * kept >= 9 * judged)
