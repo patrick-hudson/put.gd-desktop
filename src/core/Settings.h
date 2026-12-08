@@ -246,7 +246,7 @@ struct Settings {
     // destination while it exists with the same service, else, for S3, Cloudflare R2 and Backblaze
     // B2 only, one of the same service that points at the same place (S3: endpoint and bucket; R2:
     // account, jurisdiction and bucket; B2: API address and bucket). Empty when the destination was
-    // removed from Settings. `destination` is a receipt's Destination::toJson.
+    // removed from Destinations. `destination` is a receipt's Destination::toJson.
     static QJsonObject profileForDestination(const QJsonObject& destination, const QJsonArray& profiles);
 };
 }

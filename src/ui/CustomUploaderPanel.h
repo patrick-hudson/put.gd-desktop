@@ -44,7 +44,7 @@ private:
     bool storedKnown_ = false, loading_ = false, alwaysSecret_ = false;
 };
 
-// Settings → Destinations → Custom uploader (HTTP) (#1361): the request, what the
+// Destinations → Custom uploader (HTTP) (#1361): the request, what the
 // destination takes, and where the reply holds the link. Settings builds the rows
 // with its own row style; this class owns the fields, the .sxcu import and the rule
 // that a secret value never enters settings().

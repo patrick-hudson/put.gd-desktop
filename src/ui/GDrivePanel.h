@@ -17,7 +17,7 @@ class QRadioButton;
 namespace putgd {
 class FileDialog;
 
-// Settings → Destinations → Google Drive (#2346).
+// Destinations → Google Drive (#2346).
 // Owns the Account, Where files go, and Links cards plus the Credentials OAuth client
 // JSON row and FileDialog. Never echoes or persists OAuth client secrets or tokens.
 class GDrivePanel final : public QWidget {

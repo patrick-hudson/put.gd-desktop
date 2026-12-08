@@ -8,7 +8,7 @@ class QLabel;
 class QLineEdit;
 namespace putgd {
 namespace Ui { class Banner; }
-// Settings → Destinations → Uguu: the user's own nokonoko/Uguu server. A disclosure of what
+// Destinations → Uguu: the user's own nokonoko/Uguu server. A disclosure of what
 // the server does with files (public links put.gd can't delete), then the Server card: its
 // address and Allow plain HTTP. Uguu takes no credentials, so there is no Credentials card;
 // the connection test sits in the Server card.

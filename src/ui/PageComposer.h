@@ -71,7 +71,7 @@ public:
 signals:
  void historyRequested();
  // Open Destinations: the destination's Encrypted links card, focused on what the reason needs ("test" or
- // "passphrase"); an empty profile opens Settings → Destinations.
+ // "passphrase"); an empty profile opens the Destinations tab.
  void destinationsRequested(const QString& profileId,const QString& focus);
  // The resident accepted Share: the window closes, the page is an ordinary operation.
  void shared(const QString& operationId);

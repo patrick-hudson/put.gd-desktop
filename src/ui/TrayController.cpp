@@ -436,7 +436,7 @@ QString TrayController::failureReason(const QJsonObject& error) {
  if(code=="diagnostics_destination_unavailable")return "the destination's connection test failed";
  if(has({"permission_denied","access_denied","multipart_permission"}))return "access denied by the destination";
  if(has({"authentication_failed","credentials_invalid","credential_invalid"}))return "the destination rejected the saved credentials";
- if(has({"setup_required","account_changed"}))return "the destination needs to be set up again in Settings";
+ if(has({"setup_required","account_changed"}))return "the destination needs to be set up again in Destinations";
  if(has({"credential_store_unavailable","keychain_unavailable"}))return "couldn't read the saved credentials from the keyring";
  if(has({"mfa_required"}))return "the destination requires multi-factor authentication";
  if(has({"bucket_not_found"}))return "the bucket doesn't exist";

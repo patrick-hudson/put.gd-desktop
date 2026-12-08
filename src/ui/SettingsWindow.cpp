@@ -1815,7 +1815,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  const int uploaded=uploadedCounts_.value(all[at].toObject()["id"].toString(),-1);
  const auto files=uploaded<0?QStringLiteral("Files already uploaded stay at the destination."):uploaded==0?QStringLiteral("No History items were uploaded to this destination."):QStringLiteral("%1 History %2 uploaded here. %3 at the destination, and put.gd can delete %4 again only if you add a destination for the same place.").arg(uploaded).arg(uploaded==1?"item was":"items were",uploaded==1?"Its file stays":"Their files stay",uploaded==1?"it":"them");
  const auto removing=all[at].toObject()["id"].toString();
- if(davRemoving_!=removing&&gdriveRemoving_!=removing&&dropboxRemoving_!=removing&&!Ui::confirm(this,"Remove destination — put.gd","Remove \""+label+"\" from Settings?\n"+files,"Remove destination",true))return;
+ if(davRemoving_!=removing&&gdriveRemoving_!=removing&&dropboxRemoving_!=removing&&!Ui::confirm(this,"Remove destination — put.gd","Remove \""+label+"\" from Destinations?\n"+files,"Remove destination",true))return;
  // #1872: a Nextcloud destination's app password is revoked on the server first (SettingsDav.cpp);
  // the removal follows once that has an answer, whatever it is.
  if(all[at].toObject()["provider"]==dav::nextcloudId&&davRemoving_!=removing&&!selectedDestinationChanged()){revokeBeforeRemoving(removing);return;}
@@ -4446,7 +4446,7 @@ void SettingsWindow::closeEvent(QCloseEvent* event){clearCredentialInputs();Reta
 Error SettingsWindow::actionSaveError()const{
  if(!conflict_&&!autosaveBlocked_&&!dirty_)return {};
  // A failed save or a conflict has already said why; otherwise the draft just isn't saved yet.
- const auto message=status_->property("feedbackTone")=="error"&&!status_->text().isEmpty()?status_->text():QStringLiteral("Some changes in Settings aren’t saved yet. Finish or undo them, then try again.");
+ const auto message=status_->property("feedbackTone")=="error"&&!status_->text().isEmpty()?status_->text():QStringLiteral("Some changes aren’t saved yet. Finish or undo them, then try again.");
  return {"settings_not_saved",message,{}};
 }
 bool SettingsWindow::hasCredentialInputs()const{
